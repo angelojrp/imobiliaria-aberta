@@ -1,2 +1,14 @@
-# open-real-estate
-Documentação de um projeto open source que permite a corretores criar e hospedar seus próprios sites imobiliários.
+# Open Real Estate
+
+Open Real Estate é um projeto de plataforma imobiliária open source para corretores independentes e pequenas imobiliárias criarem e administrarem seus próprios sites. A hospedagem gerenciada deve publicar o site ao concluir a configuração inicial. Quem quiser operar em infraestrutura própria terá uma opção de implantação independente com o mesmo núcleo do produto.
+
+A validação inicial está prevista para **Santa Cruz Cabrália, Bahia**. O projeto está em fase de concepção e documentação. A licença, a governança e a abertura do repositório serão decididas posteriormente.
+
+| Onde começar | O que você encontra |
+| --- | --- |
+| [Visão](docs/strategy/vision.md) e [princípios](docs/strategy/principles.md) | Público, problema e decisões que orientam o produto |
+| [Modelo de negócio](docs/strategy/business-model.md) | Hipóteses de oferta e custos a validar |
+| [Experiência do produto](docs/product/overview.md), [MVP](docs/product/mvp.md) e [roadmap](docs/product/roadmap.md) | Jornada do corretor, requisitos e etapas de evolução |
+| [Arquitetura](docs/architecture/overview.md), [modelo de domínio](docs/architecture/domain-model.md) e [interoperabilidade](docs/architecture/interoperability.md) | Limites do produto e propostas técnicas |
+| [Referências de produto](docs/research/competitors.md) e [padrões existentes](docs/research/existing-standards.md) | O que vale estudar antes de escolher integrações |
+| [Decisões](docs/adr/README.md) e [especificação](specification/README.md) | Histórico de decisões e ponto de partida para contratos técnicos |
