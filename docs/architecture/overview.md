@@ -18,7 +18,7 @@ flowchart LR
 | Contas e sites | Autenticar o corretor, verificar acesso ao site, editar identidade e contatos e publicar no endereço reservado. |
 | Catálogo | Manter imóveis, ofertas, localização, disponibilidade e definições de atributos adicionais por site e tipo de imóvel. |
 | Mídia | Validar imagens, remover metadados das versões entregues ao navegador e manter a associação entre arquivo e registro. |
-| Site público | Resolver o site pelo domínio, consultar ofertas visíveis e renderizar busca, detalhes e contato por WhatsApp. |
+| Sites públicos | Resolver o catálogo pelo domínio e pela rota do backend. O catálogo da imobiliária consulta seu próprio site. O catálogo da plataforma consulta uma projeção pública global de somente leitura. |
 | Infraestrutura | Receber tráfego HTTPS, executar a aplicação e suas migrações e manter banco, mídia e backups. |
 
 ## Fluxo principal
@@ -27,10 +27,13 @@ flowchart LR
 2. Ao publicar, a aplicação reserva o nome do subdomínio e ativa o site em uma transação. O DNS e o certificado curinga da hospedagem já estarão configurados.
 3. O corretor publica ofertas e atualiza a disponibilidade pelo painel. Cada alteração usa o contexto do site autorizado.
 4. O visitante abre o subdomínio. A aplicação consulta as ofertas públicas daquele site e mostra apenas os campos autorizados. O contato abre o WhatsApp configurado pelo corretor.
+5. No domínio da plataforma, a rota de catálogo global lista as ofertas públicas elegíveis dos sites gerenciados. O backend seleciona a conexão global de somente leitura.
 
 ## Dados e implantação
 
 PostgreSQL guarda identidade dos sites, catálogo, configurações e referências dos arquivos. PostGIS representa coordenadas opcionais em WGS 84. A busca inicial usa finalidade, tipo de imóvel e localidade, inclusive quando o imóvel não tem coordenadas. A publicação usa os campos de localização aprovados pelo corretor.
+
+As [políticas de RLS e os privilégios do catálogo global](tenant-isolation.md) definem o acesso às tabelas e às consultas públicas. O escopo é resolvido pelo backend para cada operação.
 
 | Ambiente | Topologia proposta |
 | --- | --- |
@@ -45,7 +48,7 @@ A primeira implantação deve acompanhar falhas e tempo de publicação, armazen
 | Verificação | Resultado esperado |
 | --- | --- |
 | Ambiente local ([#9](https://github.com/angelojrp/open-real-estate/issues/9)) | Uma cópia limpa sobe com as instruções documentadas, aplica migrações e executa a verificação do Django e uma consulta ao PostGIS. Validar a imagem do banco em ARM64 e AMD64. |
-| Isolamento ([#10](https://github.com/angelojrp/open-real-estate/issues/10)) | Contas e sites fictícios exercitam permissões, consultas públicas e acesso a arquivos em contextos distintos. |
+| Isolamento ([#10](https://github.com/angelojrp/open-real-estate/issues/10)) | Contas e sites fictícios exercitam permissões de leitura e escrita, isolamento de conexões e restrições da leitura global. |
 | Publicação ([#12](https://github.com/angelojrp/open-real-estate/issues/12)) | Um site novo fica acessível em HTTPS sem ação manual de DNS. Repetir a solicitação de publicação retorna o mesmo site ou informa uma colisão de nome de forma clara. |
 | Recuperação ([#22](https://github.com/angelojrp/open-real-estate/issues/22)) | Restaurar uma captura compatível de banco e mídia recupera um site fictício com ofertas e fotos verificadas. |
 

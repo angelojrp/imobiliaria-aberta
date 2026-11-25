@@ -4,7 +4,7 @@
 
 ## Contexto
 
-O corretor deve poder publicar em subdomínio gerenciado ao concluir a configuração. A mesma instalação atenderá diversos sites, cada um com catálogo, identidade e configurações próprias. O painel precisa proteger dados de edição e o site público precisa respeitar a visibilidade de ofertas, imagens e localização.
+O corretor deve poder publicar em subdomínio gerenciado ao concluir a configuração. A mesma instalação atenderá diversos sites, cada um com catálogo, identidade e configurações próprias. O site da imobiliária lista suas próprias ofertas. O site da plataforma reúne as ofertas públicas elegíveis da hospedagem gerenciada. O painel protege a edição, e as duas consultas públicas respeitam a visibilidade de ofertas, imagens e localização.
 
 ## Proposta
 
@@ -12,7 +12,8 @@ O corretor deve poder publicar em subdomínio gerenciado ao concluir a configura
 
 - Usar o site como unidade de isolamento no MVP. Cada site tem um identificador estável. A conta autenticada só administra os sites aos quais tem acesso.
 - Resolver o site administrativo pelo vínculo entre conta e site. Resolver o site público pelo host normalizado, registrado e ativo. Responder com 404 para hosts desconhecidos ou sites inativos. Manter os cookies de sessão restritos ao host do painel na hospedagem gerenciada.
-- Passar o contexto do site explicitamente às operações de domínio. Toda leitura ou escrita de registros do site é limitada a esse contexto. Restrições do banco devem impedir relações entre sites quando dois registros carregam a chave de isolamento.
+- Passar o contexto do site explicitamente às operações de domínio e aplicar [Row-Level Security no PostgreSQL](../architecture/tenant-isolation.md). As operações do painel e do site da imobiliária ficam limitadas ao site autorizado. Restrições compostas impedem relações entre registros de sites diferentes.
+- Reservar o acesso global de somente leitura para o catálogo da plataforma. Uma rota do backend habilitada no host configurado da plataforma usa uma conexão específica que lê somente a projeção pública do catálogo.
 - Centralizar a regra de exposição pública usada pela busca, pelos detalhes e pela mídia. Uma oferta em rascunho ou retirada fica restrita ao painel. A oferta indisponível sai da busca pública. A visibilidade da página direta de uma oferta indisponível deve seguir uma regra explícita e testada na entrega do catálogo.
 - Guardar a mídia em backend privado. No piloto, servir imagens publicadas pela aplicação após a checagem de visibilidade. Validar e reprocessar imagens antes de expor suas versões públicas, sem geocoordenadas de metadados.
 
@@ -26,7 +27,7 @@ Na implantação independente, o operador informa o domínio da instalação e c
 
 ## Verificações e consequências
 
-- Usar dois sites de teste para confirmar que consultas, gravações e acesso à mídia respeitam o contexto em toda a jornada. Cobrir solicitações sem contexto e contas sem vínculo na [issue #10](https://github.com/angelojrp/open-real-estate/issues/10).
+- Usar dois sites de teste para confirmar permissões de edição, isolamento de consultas e acesso à mídia. Validar o comportamento sem contexto e o alcance da conexão global conforme a [matriz de testes](../architecture/tenant-isolation.md#verificações-de-aceite) e a [issue #10](https://github.com/angelojrp/open-real-estate/issues/10).
 - Testar colisão simultânea de nomes, repetição após falha e resolução de host desconhecido na [issue #12](https://github.com/angelojrp/open-real-estate/issues/12). Validar DNS e HTTPS em um ambiente de teste antes do piloto.
 - Banco e execução compartilhados reduzem o trabalho de provisionamento por site. As revisões do código e os testes de isolamento fazem parte das entregas que adicionarem acesso a dados de sites.
 - Servir fotos pela aplicação simplifica a checagem de visibilidade no piloto. Medir tráfego antes de escolher cache ou CDN e definir o comportamento da retirada de conteúdo antes de introduzi-los.

@@ -16,4 +16,6 @@ O produto inicial tem duas superfícies. No painel, o corretor configura o site 
 2. Abrir uma oferta para consultar fotos, preço, localização pública e características.
 3. Acionar o WhatsApp do corretor a partir do anúncio.
 
+O site de cada imobiliária exibe apenas suas ofertas. O catálogo da plataforma reúne as ofertas publicadas e disponíveis dos sites ativos na hospedagem gerenciada e leva o visitante ao anúncio original.
+
 A personalização inicial contempla identidade visual, contatos, cidades de atuação e tipos de imóvel. Domínio próprio é uma opção proposta para a hospedagem gerenciada. Layouts alternativos e CSS personalizado ficam para etapas posteriores. O editor visual de páginas está fora do escopo inicial.
