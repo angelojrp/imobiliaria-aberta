@@ -59,12 +59,14 @@ local_environment:
     app:
       build: "Dockerfile com REQUIREMENTS=requirements-dev.txt"
       port: "127.0.0.1:${APP_PORT:-8000} → 8000"
-      volumes: ["código-fonte montado em /app", "media → /app/media"]
+      user: "${HOST_UID}:${HOST_GID}, exportados pelo Makefile; padrão 1000:1000"
+      volumes: ["código-fonte montado em /app, incluindo ./media (mídia local, fora do git)"]
       depends_on: "db saudável"
   rules:
     - "Portas publicadas só em 127.0.0.1."
     - "Segredos via .env; o compose.yaml falha se POSTGRES_* não estiverem definidos."
-    - "make clean apaga os volumes db-data e media; use só para recomeçar do zero."
+    - "O contêiner de desenvolvimento roda com o uid/gid do host; arquivos gerados no código montado pertencem ao usuário."
+    - "make clean apaga o volume db-data; a mídia local fica em ./media."
 
 tasks:
   runner: make

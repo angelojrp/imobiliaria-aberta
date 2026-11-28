@@ -24,19 +24,21 @@ services:
       context: .
       args:
         REQUIREMENTS: requirements-dev.txt
+    # Roda com o uid/gid de quem chama (o Makefile exporta HOST_UID/HOST_GID) para
+    # que arquivos criados no código montado pertençam ao usuário do host.
+    user: "${HOST_UID:-1000}:${HOST_GID:-1000}"
     env_file: .env
     environment:
+      HOME: /tmp
       DJANGO_MEDIA_ROOT: /app/media
     command: python manage.py runserver 0.0.0.0:8000
     ports:
       - "127.0.0.1:${APP_PORT:-8000}:8000"
     volumes:
-      - .:/app
-      - media:/app/media
+      - .:/app  # inclui ./media, a mídia local (fora do git)
     depends_on:
       db:
         condition: service_healthy
 
 volumes:
   db-data:
-  media:

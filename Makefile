@@ -2,6 +2,10 @@
 COMPOSE ?= docker compose
 RUN = $(COMPOSE) run --rm app
 
+# O contêiner app roda com o mesmo uid/gid do host (ver compose.yaml).
+export HOST_UID ?= $(shell id -u)
+export HOST_GID ?= $(shell id -g)
+
 .PHONY: env build up down migrate check lint test postgis docs-check verify shell clean
 
 env: ## Cria o .env a partir do exemplo, sem sobrescrever
@@ -41,5 +45,5 @@ verify: build migrate check lint test postgis docs-check ## Executa todas as ver
 shell: env
 	$(RUN) python manage.py shell
 
-clean: ## Remove contêineres e volumes locais (apaga o banco e a mídia de desenvolvimento)
+clean: ## Remove contêineres e o volume do banco (apaga o banco de desenvolvimento)
 	$(COMPOSE) down --volumes

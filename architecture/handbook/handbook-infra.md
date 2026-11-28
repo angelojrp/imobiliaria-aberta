@@ -67,7 +67,7 @@ Documentação: N arquivos conferidos, nenhum link quebrado.
 | `make docs-check` | Confere links e caminhos da documentação. |
 | `make verify` | Executa todas as verificações básicas. |
 | `make shell` | Abre o shell do Django. |
-| `make clean` | Remove contêineres **e volumes**, apagando banco e mídia locais. |
+| `make clean` | Remove contêineres **e o volume do banco**, apagando o banco local. A mídia local fica em `./media`. |
 
 ### Armadilhas
 
@@ -75,7 +75,7 @@ Documentação: N arquivos conferidos, nenhum link quebrado.
 - **Erro `defina no .env`:** o `.env` não existe ou faltam variáveis `POSTGRES_*`. Rode `make env`.
 - **`no matching manifest for linux/arm64`:** defina `POSTGIS_IMAGE=imresamu/postgis:17-3.5` no `.env`.
 - **Senha do banco trocada depois do primeiro `up`:** o volume `db-data` mantém a senha antiga. Use `make clean` e suba de novo.
-- **Arquivos criados pelo contêiner:** o usuário `app` tem uid 1000. Se o seu uid for outro, os arquivos gerados no volume montado podem ficar com outro dono.
+- **`Permission denied` no código montado:** o contêiner `app` roda com o seu uid/gid, que o `Makefile` exporta como `HOST_UID`/`HOST_GID`. Se chamar `docker compose` diretamente, rode antes `export HOST_UID=$(id -u) HOST_GID=$(id -g)`. Sem isso, o padrão é 1000:1000.
 
 ---
 
