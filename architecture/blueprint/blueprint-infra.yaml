@@ -41,8 +41,21 @@ hosting_requirements:
     provider: Hostinger
     plan: "Hospedagem de aplicações web, plano Unlimited"
     checked_at: "2026-11-28"
-    resources: { disk: "50 GB NVMe", ram: "3 GB", cpu: "2 vCPU", backups: diários, email: "contas ilimitadas, grátis no 1º ano" }
-    observed: { node: "18, 20, 22, 24", database: "MariaDB 11.8, até 3 GB por banco, 75 conexões por usuário", idle_suspension: "cerca de 5 min", app_memory: "cerca de 120 MB" }
+    resources:
+      {
+        disk: "50 GB NVMe",
+        ram: "3 GB",
+        cpu: "2 vCPU",
+        backups: diários,
+        email: "contas ilimitadas, grátis no 1º ano",
+      }
+    observed:
+      {
+        node: "18, 20, 22, 24",
+        database: "MariaDB 11.8, até 3 GB por banco, 75 conexões por usuário",
+        idle_suspension: "cerca de 5 min",
+        app_memory: "cerca de 120 MB",
+      }
   minimum_profile:
     ram: "1 GB para a conta"
     disk: "10 GB"
