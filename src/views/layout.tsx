@@ -1,8 +1,8 @@
 import type { PropsWithChildren } from "@kitajs/html";
 
-export type LayoutProps = PropsWithChildren<{ title: string }>;
+export type LayoutProps = PropsWithChildren<{ title: string; scripts?: string[] }>;
 
-export function Layout({ title, children }: LayoutProps): JSX.Element {
+export function Layout({ title, scripts = [], children }: LayoutProps): JSX.Element {
   return (
     <>
       {"<!doctype html>"}
@@ -11,6 +11,9 @@ export function Layout({ title, children }: LayoutProps): JSX.Element {
           <meta charset="utf-8" />
           <meta name="viewport" content="width=device-width, initial-scale=1" />
           <title safe>{title}</title>
+          {scripts.map((src) => (
+            <script src={src} defer></script>
+          ))}
         </head>
         <body>{children}</body>
       </html>
