@@ -1,0 +1,48 @@
+# Ambiente local de desenvolvimento. Veja architecture/handbook/handbook-infra.md.
+name: open-real-estate
+
+services:
+  db:
+    image: ${DB_IMAGE:-mysql:8.4}
+    environment:
+      MYSQL_DATABASE: ${DB_NAME:?defina no .env}
+      MYSQL_USER: ${DB_USER:?defina no .env}
+      MYSQL_PASSWORD: ${DB_PASSWORD:?defina no .env}
+      MYSQL_ROOT_PASSWORD: ${DB_ROOT_PASSWORD:?defina no .env}
+    volumes:
+      - db-data:/var/lib/mysql
+      - ./docker/mysql-init:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      # Testa via TCP: durante a inicialização, o servidor temporário não aceita rede.
+      # mysqladmin (MySQL) ou mariadb-admin (MariaDB), conforme a imagem.
+      test:
+        - CMD-SHELL
+        - >-
+          (command -v mysqladmin >/dev/null && mysqladmin ping -h 127.0.0.1 -u"$$MYSQL_USER" -p"$$MYSQL_PASSWORD" --silent)
+          || mariadb-admin ping -h 127.0.0.1 -u"$$MYSQL_USER" -p"$$MYSQL_PASSWORD" --silent
+      interval: 5s
+      timeout: 5s
+      retries: 30
+      start_period: 30s
+
+  app:
+    image: node:24-bookworm-slim
+    working_dir: /app
+    # Mesmo uid/gid do host (o Makefile exporta HOST_UID/HOST_GID): arquivos criados
+    # no código montado, como node_modules, pertencem ao usuário.
+    user: "${HOST_UID:-1000}:${HOST_GID:-1000}"
+    env_file: .env
+    environment:
+      HOME: /tmp
+      npm_config_update_notifier: "false"
+    command: npm run dev
+    ports:
+      - "127.0.0.1:${APP_PORT:-3000}:3000"
+    volumes:
+      - .:/app
+    depends_on:
+      db:
+        condition: service_healthy
+
+volumes:
+  db-data:

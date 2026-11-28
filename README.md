@@ -1,14 +1,37 @@
 # Open Real Estate
 
-Open Real Estate é um projeto de plataforma imobiliária open source para corretores independentes e pequenas imobiliárias criarem e administrarem seus próprios sites. A hospedagem gerenciada deve publicar o site ao concluir a configuração inicial. Quem quiser operar em infraestrutura própria terá uma opção de implantação independente com o mesmo núcleo do produto.
+Open Real Estate é um site imobiliário open source para corretores independentes e pequenas imobiliárias. O corretor contrata uma hospedagem compartilhada comum, instala o projeto e administra o próprio site: identidade visual, imóveis, fotos e contato por WhatsApp. Se quiser, autoriza um marketplace a buscar seus imóveis para divulgação.
 
-A validação inicial está prevista para **Santa Cruz Cabrália, Bahia**. O projeto está em fase de concepção e documentação. A licença, a governança e a abertura do repositório serão decididas posteriormente.
+A validação inicial está prevista para **Santa Cruz Cabrália, Bahia**. O projeto está no início da implementação.
 
 | Onde começar | O que você encontra |
 | --- | --- |
-| [Visão](docs/strategy/vision.md) e [princípios](docs/strategy/principles.md) | Público, problema e decisões que orientam o produto |
-| [Modelo de negócio](docs/strategy/business-model.md) | Hipóteses de oferta e custos a validar |
-| [Experiência do produto](docs/product/overview.md), [MVP](docs/product/mvp.md) e [roadmap](docs/product/roadmap.md) | Jornada do corretor, requisitos e etapas de evolução |
-| [Arquitetura](docs/architecture/overview.md), [modelo de domínio](docs/architecture/domain-model.md) e [interoperabilidade](docs/architecture/interoperability.md) | Limites do produto e propostas técnicas |
-| [Referências de produto](docs/research/competitors.md) e [padrões existentes](docs/research/existing-standards.md) | O que vale estudar antes de escolher integrações |
-| [Decisões](docs/adr/README.md) e [especificação](specification/README.md) | Histórico de decisões e ponto de partida para contratos técnicos |
+| [Visão](docs/product/vision.md) | Público, problema, modelo do projeto e princípios |
+| [MVP](docs/product/mvp.md) | Funcionalidades do MVP, critérios de aceite e próximas etapas |
+| [Decisões (ADRs)](docs/adr/README.md) | Por que cada escolha de arquitetura foi feita |
+| [Blueprints](architecture/blueprint-fastify-single-site.yaml) e [handbooks](architecture/handbook/README.md) | Regras normativas por escopo e guias práticos para codificar |
+| [Pesquisa](docs/research/competitors.md) e [padrões](docs/research/existing-standards.md) | Referências de produto e formatos de dados a estudar |
+
+## Requisitos de hospedagem
+
+- Hospedagem com **Node.js gerenciado** (22.12 ou superior), com deploy a partir de um repositório Git ou de um arquivo ZIP.
+- Banco **MySQL 8.4** ou **MariaDB 11.4**.
+- HTTPS fornecido pela hospedagem.
+
+O roteiro de instalação será publicado depois da validação em hospedagem real, descrita no [ADR-002](docs/adr/adr-002-stack-da-aplicacao.md#validação-em-hospedagem-real).
+
+## Desenvolvimento local
+
+Pré-requisitos: Docker com Compose v2 e `make`. Node.js não é necessário no host.
+
+```sh
+make env      # cria .env a partir de .env.example
+make verify   # dependências, tipos, lint, XSS, build, migrações, testes e links
+make up       # aplicação em http://localhost:3000
+```
+
+Detalhes, comandos e armadilhas estão no [handbook de infra](architecture/handbook/handbook-infra.md#2-ambiente-local).
+
+## Licença
+
+A licença será definida antes da primeira versão pública. O critério é ser atrativa para a comunidade contribuir.
