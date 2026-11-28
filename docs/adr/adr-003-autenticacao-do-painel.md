@@ -55,7 +55,7 @@ Composição em volta da biblioteca:
 - **Link por e-mail:** só sai para quem já tem acesso (sem cadastro aberto), vale por 15 minutos, é de uso único e fica no banco só como hash. A resposta ao pedido é a mesma, exista ou não o e-mail. O link abre uma página de confirmação, e só o botão dela consome o token, porque leitores automáticos de e-mail visitam links. O log não registra a querystring.
 - **Passkey:** vinculada ao domínio de `BASE_URL`. Cadastrar uma passkey exige sessão recente (até 1 dia desde a entrada); depois disso, a pessoa entra de novo.
 - **Sessões:** valem 7 dias, renovadas a cada dia de uso, sem cache em cookie: apagar a linha no banco encerra a sessão na requisição seguinte. Cookie `HttpOnly`, `SameSite=Lax` e, com `BASE_URL` em HTTPS (obrigatório em produção), `Secure` com prefixo `__Secure-`. Toda entrada cria uma sessão nova.
-- **Usuários:** o dono dá acesso a uma pessoa (dono ou assistente) informando nome e e-mail; ela recebe o link de primeiro acesso. Remover a pessoa apaga as sessões e passkeys dela. Ninguém remove o próprio acesso, então sempre resta um dono.
+- **Usuários:** o dono dá acesso a uma pessoa (dono ou assistente) informando nome e e-mail; ela recebe o link de primeiro acesso. Remover a pessoa apaga as sessões e passkeys dela. Ninguém remove o próprio acesso, e a remoção trava as linhas dos donos numa transação: mesmo dois donos removendo um ao outro ao mesmo tempo, sempre resta um.
 
 ### 6. Login com Google depois
 

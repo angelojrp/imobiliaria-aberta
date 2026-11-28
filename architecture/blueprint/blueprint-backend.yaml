@@ -161,6 +161,7 @@ authentication:
     - "Ação restrita ao dono usa onRequest: requireOwner (src/routes/panel/context.ts); o assistente recebe 403."
     - "Toda ação POST do painel, do instalador e do pedido de link confere o CSRF antes da validação do corpo (403)."
     - "Instalador exige INSTALL_CODE (comparação em tempo constante) e fecha depois do primeiro dono."
+    - "Remover usuário: ninguém remove a si mesmo, e a transação trava os donos (SELECT ... FOR UPDATE) para sempre restar um dono."
     - "Link por e-mail: só para quem já tem acesso, 15 minutos, uso único, guardado como hash; o pedido responde igual exista ou não o e-mail."
     - "O link do e-mail abre /entrar/confirmar; só o botão dessa página consome o token."
     - "O pedido de link é só por /entrar/link (o endpoint /sign-in/magic-link do Better Auth fica desligado)."

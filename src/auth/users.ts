@@ -120,9 +120,36 @@ export async function findUser(db: Database, id: string) {
   return row;
 }
 
-/** Remove a pessoa; sessões e passkeys saem junto (chave estrangeira em cascata). */
-export async function removeUser(db: Database, id: string): Promise<void> {
-  await db.delete(users).where(eq(users.id, id));
+export type RemoveUserResult = "removed" | "not-found" | "self" | "not-owner";
+
+/**
+ * O dono remove outra pessoa; sessões e passkeys saem junto (chave estrangeira
+ * em cascata). As linhas dos donos ficam travadas na transação: dois donos que
+ * se removem ao mesmo tempo não deixam a instalação sem dono, porque a segunda
+ * remoção vê que quem pediu já não é dono.
+ */
+export async function removeUser(
+  db: Database,
+  actorId: string,
+  targetId: string,
+): Promise<RemoveUserResult> {
+  if (actorId === targetId) return "self";
+  return db.transaction(async (tx) => {
+    const owners = await tx
+      .select({ id: users.id })
+      .from(users)
+      .where(eq(users.role, "owner"))
+      .for("update");
+    if (!owners.some((owner) => owner.id === actorId)) return "not-owner";
+    const [target] = await tx
+      .select({ id: users.id })
+      .from(users)
+      .where(eq(users.id, targetId))
+      .for("update");
+    if (!target) return "not-found";
+    await tx.delete(users).where(eq(users.id, targetId));
+    return "removed";
+  });
 }
 
 export async function listSessions(db: Database, userId: string) {

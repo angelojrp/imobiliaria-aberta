@@ -1,5 +1,6 @@
 import { eq } from "drizzle-orm";
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
+import { createUser } from "../src/auth/users.js";
 import { passkeys, sessions, users as usersTable } from "../src/db/schema.js";
 import {
   browse,
@@ -184,6 +185,34 @@ describe("acesso ao painel", async () => {
       ).toHaveLength(0);
       const blocked = await browse(app, assistantJar, { url: "/painel" });
       expect(blocked.statusCode).toBe(303);
+    });
+
+    it("dois donos que se removem ao mesmo tempo deixam um dono", async () => {
+      const secondOwnerId = await createUser(db, {
+        name: "Sócio Exemplo",
+        email: "socio@imobiliaria-exemplo.test",
+        role: "owner",
+      });
+      const first = await loginWithLink(app, mailer, users.owner.email);
+      const second = await loginWithLink(app, mailer, "socio@imobiliaria-exemplo.test");
+      const firstCsrf = await csrfToken(app, first, "/painel/seguranca");
+      const secondCsrf = await csrfToken(app, second, "/painel/seguranca");
+
+      await Promise.all([
+        browse(app, first, {
+          method: "POST",
+          url: `/painel/seguranca/usuarios/${secondOwnerId}/remover`,
+          form: { _csrf: firstCsrf },
+        }),
+        browse(app, second, {
+          method: "POST",
+          url: `/painel/seguranca/usuarios/${users.owner.id}/remover`,
+          form: { _csrf: secondCsrf },
+        }),
+      ]);
+
+      const owners = await db.select().from(usersTable).where(eq(usersTable.role, "owner"));
+      expect(owners).toHaveLength(1);
     });
 
     it("dono não remove o próprio acesso", async () => {

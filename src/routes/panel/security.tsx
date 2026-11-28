@@ -269,13 +269,15 @@ export const securityRoutes: FastifyPluginAsyncTypebox<SecurityOptions> = async 
     "/usuarios/:id/remover",
     { schema: { params: IdParams, body: CsrfBody }, onRequest: requireOwner },
     async (request, reply) => {
-      if (request.params.id === panelOf(request).user.id) {
-        return reply.redirect(back("proprio-usuario"), 303);
+      const result = await removeUser(db, panelOf(request).user.id, request.params.id);
+      if (result === "self") return reply.redirect(back("proprio-usuario"), 303);
+      if (result === "not-found") return reply.redirect(back("nao-encontrado"), 303);
+      if (result === "not-owner") {
+        return reply
+          .code(403)
+          .type("text/plain; charset=utf-8")
+          .send("Ação restrita ao dono da instalação.");
       }
-      if (!(await findUser(db, request.params.id))) {
-        return reply.redirect(back("nao-encontrado"), 303);
-      }
-      await removeUser(db, request.params.id);
       request.log.info("painel: acesso removido");
       return reply.redirect(back("usuario-removido"), 303);
     },
