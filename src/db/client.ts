@@ -11,6 +11,8 @@ export function createDb(databaseUrl: string) {
     connectionLimit: 5,
     maxIdle: 1,
     idleTimeout: 10_000,
+    // Datas em UTC, qualquer que seja o fuso do servidor da hospedagem.
+    timezone: "Z",
   });
   const db = drizzle(pool, { schema, mode: "default" });
   return { db, close: () => pool.end() };

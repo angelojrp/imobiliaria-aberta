@@ -1,0 +1,136 @@
+import type { FastifyPluginAsyncTypebox } from "@fastify/type-provider-typebox";
+import { Type } from "typebox";
+import { AUTH_BASE_PATH, type Auth } from "../auth/auth.js";
+import { loadPanelContext } from "../auth/fastify.js";
+import { sendAccessLink } from "../auth/links.js";
+import { CsrfField, Notice } from "../views/forms.js";
+import { Layout } from "../views/layout.js";
+import { PASSKEY_SCRIPTS } from "./assets.js";
+
+const LoginQuery = Type.Object(
+  {
+    error: Type.Optional(Type.String({ maxLength: 100 })),
+    error_description: Type.Optional(Type.String({ maxLength: 500 })),
+    saiu: Type.Optional(Type.String({ maxLength: 10 })),
+  },
+  { additionalProperties: false },
+);
+
+const LinkBody = Type.Object(
+  {
+    _csrf: Type.Optional(Type.String({ maxLength: 200 })),
+    email: Type.String({ format: "email", maxLength: 255 }),
+  },
+  { additionalProperties: false },
+);
+
+const ConfirmQuery = Type.Object(
+  { token: Type.String({ pattern: "^[A-Za-z0-9_-]{16,128}$" }) },
+  { additionalProperties: false },
+);
+
+export interface LoginOptions {
+  auth: Auth;
+  siteName: string;
+}
+
+/** Mensagens fixas para os erros que o Better Auth devolve na URL. */
+function loginError(code: string | undefined): string | undefined {
+  if (!code) return undefined;
+  if (code === "INVALID_TOKEN" || code === "EXPIRED_TOKEN") {
+    return "Este link de acesso expirou ou já foi usado. Peça um novo.";
+  }
+  if (code === "new_user_signup_disabled") return "Este e-mail não tem acesso ao painel.";
+  return "Não foi possível entrar. Tente de novo.";
+}
+
+/** Entrada no painel: passkey ou link de acesso por e-mail. */
+export const loginRoutes: FastifyPluginAsyncTypebox<LoginOptions> = async (
+  app,
+  { auth, siteName },
+) => {
+  const title = `Entrar · ${siteName}`;
+
+  const page = (csrf: string, message?: string) => (
+    <Layout title={title} scripts={PASSKEY_SCRIPTS}>
+      <main>
+        <h1 safe>{siteName}</h1>
+        <Notice message={message} />
+        <section>
+          <h2>Entrar com passkey</h2>
+          <p>Use a digital, o rosto ou o PIN deste aparelho.</p>
+          <button type="button" data-passkey-login>
+            Entrar com passkey
+          </button>
+          <p data-passkey-status role="status"></p>
+          <noscript>A passkey precisa de JavaScript. Use o link por e-mail.</noscript>
+        </section>
+        <section>
+          <h2>Receber link por e-mail</h2>
+          <p>Para o primeiro acesso, um aparelho novo ou se você perdeu a passkey.</p>
+          <form method="post" action="/entrar/link">
+            <CsrfField token={csrf} />
+            <label>
+              E-mail <input name="email" type="email" required maxlength="255" />
+            </label>{" "}
+            <button type="submit">Enviar link</button>
+          </form>
+        </section>
+      </main>
+    </Layout>
+  );
+
+  app.get("/entrar", { schema: { querystring: LoginQuery } }, async (request, reply) => {
+    if (await loadPanelContext(auth, request, reply)) return reply.redirect("/painel", 303);
+    const message = request.query.saiu ? "Você saiu do painel." : loginError(request.query.error);
+    return reply.type("text/html; charset=utf-8").send(await page(reply.generateCsrf(), message));
+  });
+
+  app.post(
+    "/entrar/link",
+    {
+      schema: { body: LinkBody },
+      attachValidation: true,
+      preValidation: app.csrfProtection,
+      config: { rateLimit: { max: 5, timeWindow: "15 minutes" } },
+    },
+    async (request, reply) => {
+      reply.type("text/html; charset=utf-8");
+      const csrf = reply.generateCsrf();
+      if (request.validationError) {
+        return reply.code(400).send(await page(csrf, "Informe um e-mail válido."));
+      }
+      await sendAccessLink(auth, request, request.body.email);
+      // Mesma resposta exista ou não o e-mail: não revela quem tem acesso.
+      const message =
+        "Se este e-mail tiver acesso ao painel, enviamos um link. Ele vale por 15 minutos.";
+      return reply.send(await page(csrf, message));
+    },
+  );
+
+  // Destino do link do e-mail. Só o botão consome o token, e leitores automáticos
+  // de e-mail que abrem links não o gastam.
+  app.get(
+    "/entrar/confirmar",
+    { schema: { querystring: ConfirmQuery } },
+    async (request, reply) => {
+      const html = (
+        <Layout title={title}>
+          <main>
+            <h1 safe>{siteName}</h1>
+            <form method="get" action={`${AUTH_BASE_PATH}/magic-link/verify`}>
+              <input type="hidden" name="token" value={request.query.token} />
+              <input type="hidden" name="callbackURL" value="/painel" />
+              <input type="hidden" name="errorCallbackURL" value="/entrar" />
+              <button type="submit">Entrar no painel</button>
+            </form>
+          </main>
+        </Layout>
+      );
+      return reply
+        .header("referrer-policy", "no-referrer")
+        .type("text/html; charset=utf-8")
+        .send(await html);
+    },
+  );
+};
