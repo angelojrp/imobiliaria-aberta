@@ -1,0 +1,38 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main, develop]
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    name: verify (${{ matrix.arch }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: amd64
+            runner: ubuntu-24.04
+            postgis_image: postgis/postgis:17-3.5
+          - arch: arm64
+            runner: ubuntu-24.04-arm
+            postgis_image: imresamu/postgis:17-3.5
+    runs-on: ${{ matrix.runner }}
+    env:
+      POSTGIS_IMAGE: ${{ matrix.postgis_image }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Verificações básicas
+        run: make verify
+      - name: Versões do ambiente
+        if: always()
+        run: |
+          docker compose run --rm app sh -c 'python --version; python -m django --version; gdal-config --version 2>/dev/null || gdalinfo --version'
+          docker compose exec -T db psql -U open_real_estate -d open_real_estate -Atc 'SELECT version(); SELECT postgis_full_version();'
+      - name: Encerrar
+        if: always()
+        run: docker compose down --volumes

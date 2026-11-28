@@ -1,0 +1,42 @@
+# Atalhos para o ambiente local. Todos os comandos rodam dentro dos contêineres.
+COMPOSE ?= docker compose
+RUN = $(COMPOSE) run --rm app
+
+.PHONY: env build up down migrate check lint test postgis verify shell clean
+
+env: ## Cria o .env a partir do exemplo, sem sobrescrever
+	@test -f .env || cp .env.example .env
+
+build: env
+	$(COMPOSE) build
+
+up: env ## Sobe banco e aplicação em http://localhost:8000
+	$(COMPOSE) up --build
+
+down:
+	$(COMPOSE) down
+
+migrate: env
+	$(RUN) python manage.py migrate
+
+check: env
+	$(RUN) python manage.py check
+	$(RUN) python manage.py makemigrations --check --dry-run
+
+lint: env
+	$(RUN) ruff check .
+	$(RUN) ruff format --check .
+
+test: env
+	$(RUN) python manage.py test
+
+postgis: env
+	$(RUN) python manage.py check_postgis
+
+verify: build migrate check lint test postgis ## Executa todas as verificações básicas
+
+shell: env
+	$(RUN) python manage.py shell
+
+clean: ## Remove contêineres e volumes locais (apaga o banco e a mídia de desenvolvimento)
+	$(COMPOSE) down --volumes

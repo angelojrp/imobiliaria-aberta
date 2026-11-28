@@ -1,0 +1,4 @@
+# Dependências de execução. Fixe versões exatas e atualize dentro das séries escolhidas no ADR 0002.
+Django==5.2.19
+psycopg[binary]==3.3.9
+gunicorn==27.0.1
