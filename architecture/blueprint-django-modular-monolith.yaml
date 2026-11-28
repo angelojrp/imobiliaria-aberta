@@ -1,0 +1,87 @@
+blueprintName: django-modular-monolith
+version: "0.1.0"
+kind: index
+status: proposed  # deriva de ADR-002 e ADR-003, ambos Propostos
+
+description: >
+  Índice do blueprint django-modular-monolith do Open Real Estate. Uma aplicação
+  Django renderizada no servidor atende o painel do corretor, os sites públicos
+  das imobiliárias e o catálogo da plataforma. PostgreSQL/PostGIS compartilhado,
+  com Row-Level Security por site, e mídia em armazenamento privado configurável.
+  A mesma imagem OCI serve a hospedagem gerenciada e a implantação independente.
+
+  Este arquivo é apenas o ÍNDICE: guarda as variáveis compartilhadas e aponta
+  para os documentos de escopo (blueprint/) e para os handbooks voltados à
+  codificação (handbook/).
+
+# ─────────────────────────────────────────────────────────────────────────────
+# VARIÁVEIS COMPARTILHADAS
+# ─────────────────────────────────────────────────────────────────────────────
+
+variables:
+  projectName: open-real-estate
+  pythonVersion: "3.13"
+  djangoVersion: "5.2"          # LTS; fixar o patch em requirements.txt
+  postgresVersion: "17"
+  postgisVersion: "3.5"
+  srid: 4326                    # WGS 84
+  settingsModule: config.settings
+  appsPackage: apps
+
+decisions:
+  - ../docs/adr/adr-001-modalidades-de-implantacao.md
+  - ../docs/adr/adr-002-base-tecnica-do-mvp.md
+  - ../docs/adr/adr-003-isolamento-e-publicacao-de-sites.md
+
+# ─────────────────────────────────────────────────────────────────────────────
+# DOCUMENTOS DE ESCOPO (fonte da verdade normativa, formato YAML)
+# ─────────────────────────────────────────────────────────────────────────────
+
+documents:
+
+  backend:
+    file: blueprint/blueprint-backend.yaml
+    handbook: handbook/handbook-backend.md
+    summary: >-
+      Layout do projeto Django, módulos do monólito, configuração por ambiente,
+      banco e GeoDjango, isolamento por site com RLS, catálogo global de somente
+      leitura, mídia, visibilidade pública e testes.
+
+  infra:
+    file: blueprint/blueprint-infra.yaml
+    handbook: handbook/handbook-infra.md
+    summary: >-
+      Layout da raiz, imagem da aplicação, ambiente local com Docker Compose,
+      Makefile, CI, modalidades de hospedagem, borda HTTPS, publicação em
+      subdomínio e backup de banco e mídia.
+
+  # frontend: o HTML é renderizado pelo Django (backend). Criar o escopo
+  # frontend quando o JavaScript do painel ganhar build próprio.
+
+# ─────────────────────────────────────────────────────────────────────────────
+# HANDBOOKS (companheiros voltados à codificação, formato Markdown)
+# ─────────────────────────────────────────────────────────────────────────────
+
+handbooks:
+  index: handbook/README.md
+  by_scope:
+    backend: handbook/handbook-backend.md
+    infra: handbook/handbook-infra.md
+
+# ─────────────────────────────────────────────────────────────────────────────
+# COMO USAR
+# ─────────────────────────────────────────────────────────────────────────────
+
+usage:
+  precedence: >-
+    Em caso de conflito, os documentos de escopo em blueprint/ prevalecem sobre
+    os handbooks, que são derivados e orientados à prática. Os ADRs registram o
+    porquê; quando um ADR muda uma regra, o blueprint e o handbook mudam no
+    mesmo PR.
+  workflow:
+    - "1. Identifique o escopo da tarefa (backend, infra)."
+    - "2. Leia o handbook do escopo (handbook/handbook-<escopo>.md) antes de codificar."
+    - "3. Consulte o blueprint do escopo (blueprint/blueprint-<escopo>.yaml) para regras normativas."
+    - "4. Para mudanças que cruzam escopos, leia os handbooks de cada escopo afetado."
+    - "5. Decisão nova que afeta outros componentes: registre um ADR (docs/adr/_ADR-TEMPLATE.md)."
+  consistency_check: "make docs-check (scripts/check_docs.py) valida links relativos e caminhos citados nos blueprints."

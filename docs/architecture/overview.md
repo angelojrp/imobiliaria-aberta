@@ -1,6 +1,6 @@
 # Arquitetura inicial do MVP
 
-O produto tem um painel de administração e um site público por corretor ou imobiliária. A proposta é atender os dois com uma aplicação Django que compartilha o núcleo de cadastro, publicação e busca. As escolhas abaixo estão em avaliação nos registros de [tecnologia e implantação](../adr/0002-base-tecnica-do-mvp.md) e [isolamento e publicação](../adr/0003-isolamento-e-publicacao-de-sites.md).
+O produto tem um painel de administração e um site público por corretor ou imobiliária. A proposta é atender os dois com uma aplicação Django que compartilha o núcleo de cadastro, publicação e busca. As escolhas abaixo estão em avaliação nos registros de [tecnologia e implantação](../adr/adr-002-base-tecnica-do-mvp.md) e [isolamento e publicação](../adr/adr-003-isolamento-e-publicacao-de-sites.md). As regras normativas por escopo ficam nos [blueprints](../../architecture/blueprint-django-modular-monolith.yaml), e os guias de codificação, nos [handbooks](../../architecture/handbook/README.md).
 
 ## Componentes
 
@@ -47,7 +47,7 @@ A primeira implantação deve acompanhar falhas e tempo de publicação, armazen
 
 | Verificação | Resultado esperado |
 | --- | --- |
-| Ambiente local ([#9](https://github.com/angelojrp/open-real-estate/issues/9)) | Uma cópia limpa sobe com as instruções documentadas, aplica migrações e executa a verificação do Django e uma consulta ao PostGIS. Validar a imagem do banco em ARM64 e AMD64. |
+| Ambiente local ([#9](https://github.com/angelojrp/open-real-estate/issues/9)) | Uma cópia limpa sobe com `make verify`, aplica migrações e executa a verificação do Django e uma consulta ao PostGIS. Validado em AMD64; ARM64 validado pelo CI. Ver o [handbook de infra](../../architecture/handbook/handbook-infra.md#2-ambiente-local). |
 | Isolamento ([#10](https://github.com/angelojrp/open-real-estate/issues/10)) | Contas e sites fictícios exercitam permissões de leitura e escrita, isolamento de conexões e restrições da leitura global. |
 | Publicação ([#12](https://github.com/angelojrp/open-real-estate/issues/12)) | Um site novo fica acessível em HTTPS sem ação manual de DNS. Repetir a solicitação de publicação retorna o mesmo site ou informa uma colisão de nome de forma clara. |
 | Recuperação ([#22](https://github.com/angelojrp/open-real-estate/issues/22)) | Restaurar uma captura compatível de banco e mídia recupera um site fictício com ofertas e fotos verificadas. |

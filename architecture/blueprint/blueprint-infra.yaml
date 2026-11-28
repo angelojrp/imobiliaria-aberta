@@ -1,0 +1,116 @@
+blueprintName: django-modular-monolith-infra
+version: "0.1.0"
+scope: infra
+status: proposed
+parent: ../blueprint-django-modular-monolith.yaml
+handbook: ../handbook/handbook-infra.md
+decisions:
+  - ../../docs/adr/adr-001-modalidades-de-implantacao.md
+  - ../../docs/adr/adr-002-base-tecnica-do-mvp.md
+  - ../../docs/adr/adr-003-isolamento-e-publicacao-de-sites.md
+
+description: >
+  Escopo infra do blueprint django-modular-monolith: layout da raiz, imagem da
+  aplicação, ambiente local, tarefas, CI, modalidades de hospedagem, publicação
+  em subdomínio e backup.
+
+# ─────────────────────────────────────────────────────────────────────────────
+# LAYOUT DA RAIZ
+# ─────────────────────────────────────────────────────────────────────────────
+
+root_layout:
+  files:
+    - "Dockerfile — imagem única da aplicação (desenvolvimento e produção)"
+    - "compose.yaml — ambiente local (serviços db e app)"
+    - "Makefile — fonte única dos comandos de desenvolvimento e do CI"
+    - ".env.example — toda variável necessária, com valores fictícios"
+    - "requirements.txt / requirements-dev.txt — dependências com versão exata"
+    - ".github/workflows/ci.yml — make verify em AMD64 e ARM64"
+    - "scripts/ — utilitários de verificação do repositório"
+  rules:
+    - ".env, credenciais e dados pessoais nunca entram no repositório."
+    - "Comandos novos entram como alvo do Makefile; o CI chama os mesmos alvos."
+
+# ─────────────────────────────────────────────────────────────────────────────
+# IMAGEM DA APLICAÇÃO
+# ─────────────────────────────────────────────────────────────────────────────
+
+application_image:
+  base: python:3.13-slim-trixie
+  native_libraries: [binutils, gdal-bin, libproj-dev]  # GDAL, GEOS e PROJ do Debian
+  rules:
+    - "Executa como usuário não-root (app, uid 1000)."
+    - "Dependências instaladas por requirements*.txt com versões exatas; o build arg REQUIREMENTS escolhe o conjunto."
+    - "Comando padrão: gunicorn config.wsgi:application na porta 8000. O Compose de desenvolvimento troca por runserver."
+    - "A mesma imagem atende hospedagem gerenciada e implantação independente; nada específico de instalação é embutido."
+
+# ─────────────────────────────────────────────────────────────────────────────
+# AMBIENTE LOCAL
+# ─────────────────────────────────────────────────────────────────────────────
+
+local_environment:
+  tool: docker compose
+  services:
+    db:
+      image: "${POSTGIS_IMAGE}, padrão postgis/postgis:17-3.5"
+      arm64_image: imresamu/postgis:17-3.5
+      healthcheck: pg_isready
+      volume: db-data
+    app:
+      build: "Dockerfile com REQUIREMENTS=requirements-dev.txt"
+      port: "127.0.0.1:${APP_PORT:-8000} → 8000"
+      volumes: ["código-fonte montado em /app", "media → /app/media"]
+      depends_on: "db saudável"
+  rules:
+    - "Portas publicadas só em 127.0.0.1."
+    - "Segredos via .env; o compose.yaml falha se POSTGRES_* não estiverem definidos."
+    - "make clean apaga os volumes db-data e media; use só para recomeçar do zero."
+
+tasks:
+  runner: make
+  targets:
+    env: "Cria .env a partir de .env.example sem sobrescrever."
+    up: "Sobe db e app em http://localhost:8000."
+    migrate: "Aplica migrações."
+    check: "manage.py check e makemigrations --check."
+    lint: "ruff check e ruff format --check."
+    test: "manage.py test."
+    postgis: "manage.py check_postgis (consulta espacial)."
+    docs-check: "Links relativos dos Markdown e caminhos dos blueprints."
+    verify: "build, migrate, check, lint, test, postgis e docs-check: as verificações básicas."
+
+ci:
+  workflow: ../../.github/workflows/ci.yml
+  triggers: [pull_request, "push em main e develop"]
+  matrix:
+    amd64: { runner: ubuntu-24.04, postgis_image: "postgis/postgis:17-3.5" }
+    arm64: { runner: ubuntu-24.04-arm, postgis_image: "imresamu/postgis:17-3.5" }
+  rules:
+    - "O job roda make verify; qualquer falha bloqueia o PR."
+    - "O job registra as versões de Python, Django, GDAL, PostgreSQL e PostGIS."
+
+# ─────────────────────────────────────────────────────────────────────────────
+# HOSPEDAGEM (ADR-001, ADR-003)
+# ─────────────────────────────────────────────────────────────────────────────
+
+hosting:
+  managed:
+    status: proposed
+    implemented_in: "#12, #22"
+    topology: "Borda HTTPS → aplicação com múltiplos sites → PostgreSQL/PostGIS compartilhado + armazenamento de objetos privado compatível com S3"
+    rules:
+      - "A borda termina o HTTPS, aceita só hosts esperados e controla os cabeçalhos de encaminhamento."
+      - "DNS curinga e certificado curinga (ACME com validação DNS) existem antes de admitir tráfego."
+      - "Publicar um site não exige ação manual de DNS."
+  self_hosted:
+    status: planned
+    implemented_in: "#24"
+    rules:
+      - "Mesmo artefato; o operador configura domínio, HTTPS, banco, mídia, atualizações e backups."
+
+backup:
+  status: planned
+  implemented_in: "#22"
+  rules:
+    - "Backup cobre o par banco + mídia com ponto de recuperação compatível."
+    - "A restauração é ensaiada em ambiente separado antes do piloto, conferindo vínculos entre ofertas e fotos."

@@ -2,7 +2,7 @@
 COMPOSE ?= docker compose
 RUN = $(COMPOSE) run --rm app
 
-.PHONY: env build up down migrate check lint test postgis verify shell clean
+.PHONY: env build up down migrate check lint test postgis docs-check verify shell clean
 
 env: ## Cria o .env a partir do exemplo, sem sobrescrever
 	@test -f .env || cp .env.example .env
@@ -33,7 +33,10 @@ test: env
 postgis: env
 	$(RUN) python manage.py check_postgis
 
-verify: build migrate check lint test postgis ## Executa todas as verificações básicas
+docs-check: env ## Confere links relativos dos Markdown e caminhos dos blueprints
+	$(RUN) python scripts/check_docs.py
+
+verify: build migrate check lint test postgis docs-check ## Executa todas as verificações básicas
 
 shell: env
 	$(RUN) python manage.py shell

@@ -1,6 +1,6 @@
 # Isolamento por site e catálogo global
 
-Esta especificação detalha o [ADR de isolamento e publicação](../adr/0003-isolamento-e-publicacao-de-sites.md). Cada site é um tenant no PostgreSQL compartilhado. O site da imobiliária consulta seu catálogo. A rota global consulta todas as ofertas públicas elegíveis da hospedagem gerenciada.
+Esta especificação detalha o [ADR de isolamento e publicação](../adr/adr-003-isolamento-e-publicacao-de-sites.md). Cada site é um tenant no PostgreSQL compartilhado. O site da imobiliária consulta seu catálogo. A rota global consulta todas as ofertas públicas elegíveis da hospedagem gerenciada.
 
 ## Contexto definido pelo backend
 

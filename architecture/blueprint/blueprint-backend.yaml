@@ -1,0 +1,166 @@
+blueprintName: django-modular-monolith-backend
+version: "0.1.0"
+scope: backend
+status: proposed
+parent: ../blueprint-django-modular-monolith.yaml
+handbook: ../handbook/handbook-backend.md
+decisions:
+  - ../../docs/adr/adr-002-base-tecnica-do-mvp.md
+  - ../../docs/adr/adr-003-isolamento-e-publicacao-de-sites.md
+
+description: >
+  Escopo backend do blueprint django-modular-monolith: layout do projeto Django,
+  módulos, configuração, banco, isolamento por site, catálogo global, mídia,
+  visibilidade pública e testes. Os itens marcados com implemented_in indicam a
+  issue que entrega o código.
+
+# ─────────────────────────────────────────────────────────────────────────────
+# LAYOUT DO PROJETO
+# ─────────────────────────────────────────────────────────────────────────────
+
+project_structure:
+  layout:
+    - "manage.py — ponto de entrada dos comandos do Django"
+    - "config/ — settings, urls e wsgi; sem regra de domínio"
+    - "apps/<módulo>/ — um app Django por módulo do monólito"
+    - "apps/<módulo>/tests/ — testes do módulo, executados contra PostgreSQL/PostGIS"
+  modules:
+    core:
+      status: implemented
+      responsibility: "Verificações técnicas (/healthz/, check_postgis) e utilitários sem regra de domínio."
+    accounts_sites:
+      status: planned
+      implemented_in: "#10, #11, #12, #13"
+      responsibility: "Contas, vínculo conta↔site, identidade visual, contatos e publicação no endereço reservado."
+    catalog:
+      status: planned
+      implemented_in: "#15, #17, #18, #19"
+      responsibility: "Imóveis, ofertas, localização, disponibilidade e atributos adicionais por tipo de imóvel."
+    media:
+      status: planned
+      implemented_in: "#16"
+      responsibility: "Validação, reprocessamento sem metadados e associação entre arquivo e registro."
+    public_sites:
+      status: planned
+      implemented_in: "#20, #21"
+      responsibility: "Resolução do site pelo host, catálogo da imobiliária e catálogo global da plataforma."
+  rules:
+    - "Módulos se comunicam por funções de serviço explícitas; views não acessam modelos de outro módulo diretamente."
+    - "Identificadores de código, tabelas, papéis e variáveis em inglês; textos ao usuário em pt-BR."
+    - "Formatação e lint com ruff (pyproject.toml); o CI rejeita código fora do padrão."
+
+# ─────────────────────────────────────────────────────────────────────────────
+# CONFIGURAÇÃO
+# ─────────────────────────────────────────────────────────────────────────────
+
+configuration:
+  source: environment
+  rules:
+    - "Toda configuração de instalação vem de variáveis de ambiente lidas em config/settings.py."
+    - "Variáveis obrigatórias sem padrão (ex.: DJANGO_SECRET_KEY, POSTGRES_*) falham na inicialização com ImproperlyConfigured."
+    - ".env.example lista toda variável usada; .env nunca é versionado."
+    - "DEBUG desligado por padrão; cookies de sessão e CSRF seguros quando DEBUG=false."
+  variables:
+    - DJANGO_DEBUG
+    - DJANGO_SECRET_KEY
+    - DJANGO_ALLOWED_HOSTS
+    - DJANGO_MEDIA_ROOT
+    - DJANGO_STATIC_ROOT
+    - POSTGRES_DB
+    - POSTGRES_USER
+    - POSTGRES_PASSWORD
+    - POSTGRES_HOST
+    - POSTGRES_PORT
+
+# ─────────────────────────────────────────────────────────────────────────────
+# BANCO DE DADOS
+# ─────────────────────────────────────────────────────────────────────────────
+
+database:
+  engine: django.contrib.gis.db.backends.postgis
+  rules:
+    - "Coordenadas opcionais como PointField com SRID 4326; a busca por localidade não depende do ponto."
+    - "Migrações versionadas; makemigrations --check roda no CI."
+    - "Testes que dependem de RLS, papéis ou PostGIS rodam em PostgreSQL real, nunca em SQLite."
+
+# ─────────────────────────────────────────────────────────────────────────────
+# ISOLAMENTO POR SITE (ADR-003) — detalhe em docs/architecture/tenant-isolation.md
+# ─────────────────────────────────────────────────────────────────────────────
+
+tenant_isolation:
+  status: proposed
+  implemented_in: "#10"
+  specification: ../../docs/architecture/tenant-isolation.md
+  tenant_unit: site
+  context_setting: app.site_id
+  roles:
+    migration_owner: "Dono das tabelas; usado só por migrações."
+    tenant_app: "Requisições do painel e do site da imobiliária; RLS forçado; sem BYPASSRLS."
+    catalog_view_owner: "Sem login; dono da view global_public_catalog."
+    global_catalog_reader: "Somente SELECT em global_public_catalog; conexão dedicada."
+  invariants:
+    - "Toda tabela por site tem site_id obrigatório e RLS habilitado e forçado (ENABLE + FORCE)."
+    - "Chaves estrangeiras compostas incluem site_id nos vínculos entre registros do mesmo site."
+    - "O backend define app.site_id com escopo local à transação (SET LOCAL / set_config(..., true)) depois de autorizar ou resolver o site."
+    - "Sem contexto, consultas retornam zero linhas e inserções são rejeitadas."
+    - "site_id nunca vem de parâmetro, formulário, cookie ou cabeçalho do cliente e nunca é campo editável."
+    - "O escopo global é escolhido pelo roteamento do servidor no host da plataforma; o cliente não consegue solicitá-lo."
+    - "Papéis de requisição não são donos das tabelas, não são superuser e não têm BYPASSRLS."
+  acceptance_tests: ../../docs/architecture/tenant-isolation.md#verificações-de-aceite
+
+global_catalog:
+  status: proposed
+  implemented_in: "#20"
+  view: global_public_catalog
+  rules:
+    - "View com security_barrier, dona catalog_view_owner, listando explicitamente os campos públicos."
+    - "Mesma regra de elegibilidade das listagens públicas: oferta publicada e disponível de site ativo da hospedagem gerenciada."
+    - "tenant_app não acessa a view; global_catalog_reader não acessa tabelas de origem."
+
+# ─────────────────────────────────────────────────────────────────────────────
+# VISIBILIDADE PÚBLICA E MÍDIA
+# ─────────────────────────────────────────────────────────────────────────────
+
+public_visibility:
+  status: proposed
+  implemented_in: "#15, #19, #20, #21"
+  rules:
+    - "Uma única função de elegibilidade pública é usada por busca, detalhe e mídia."
+    - "Rascunho ou oferta retirada: só no painel. Oferta indisponível: fora da busca pública."
+    - "A página pública mostra apenas os campos de localização autorizados pelo corretor."
+
+media:
+  status: proposed
+  implemented_in: "#16"
+  storage_contract: django.core.files.storage
+  backends:
+    development: "FileSystemStorage em DJANGO_MEDIA_ROOT (volume do Compose)"
+    managed_hosting: "Serviço privado compatível com S3"
+    self_hosted: "Volume persistente ou serviço privado compatível com S3"
+  rules:
+    - "Chave do arquivo = identificador do site + identificador opaco; nunca o nome enviado pelo usuário."
+    - "Imagens são validadas e reprocessadas antes da exposição; metadados EXIF (incluindo geocoordenadas) são removidos."
+    - "No piloto, imagens publicadas são servidas pela aplicação depois da checagem de visibilidade; o bucket não é público."
+
+# ─────────────────────────────────────────────────────────────────────────────
+# HTTP E VERIFICAÇÕES
+# ─────────────────────────────────────────────────────────────────────────────
+
+http:
+  health:
+    path: /healthz/
+    method: GET
+    behavior: "200 {status: ok, database: ok} quando o banco responde; 503 caso contrário."
+  host_resolution:
+    status: proposed
+    implemented_in: "#12"
+    rules:
+      - "Host desconhecido ou site inativo → 404."
+      - "Cookies de sessão restritos ao host do painel na hospedagem gerenciada."
+
+testing:
+  runner: "python manage.py test (Django test runner)"
+  rules:
+    - "Testes rodam dentro do contêiner app contra o serviço db do Compose (make test)."
+    - "Testes de isolamento usam os papéis reais e dois sites fictícios, A e B."
+    - "Dados de teste são fictícios; nenhum dado pessoal real em fixtures."
