@@ -47,7 +47,7 @@ O roteiro de instalação para o corretor sai junto com o instalador.
 git clone https://github.com/angelojrp/open-real-estate.git
 cd open-real-estate
 make env       # cria .env a partir de .env.example
-make verify    # dependências, tipos, lint, XSS, build, migrações, testes e links
+make verify    # dependências, licenças, tipos, lint, XSS, build, migrações, testes e links
 make up        # aplicação em http://localhost:3000
 ```
 
@@ -56,6 +56,7 @@ Com `make up` rodando, `curl http://localhost:3000/healthz` responde `{"status":
 O fim esperado de `make verify` inclui:
 
 ```text
+Licenças: N pacotes conferidos, todos compatíveis com a Apache-2.0.
 Test Files  3 passed (3)
 Documentação: N arquivos conferidos, nenhum link quebrado.
 ```
@@ -75,6 +76,7 @@ Para testar com MariaDB, defina `DB_IMAGE=mariadb:11.4` no `.env` e rode `make c
 | `make test` | Testes contra o banco. |
 | `make build` | Gera `dist/`. |
 | `make require-check` | Carrega `dist/` com `require()`, como o carregador da hospedagem (pega top-level await). |
+| `make license-check` | Licenças das dependências contra a lista aceita ([ADR-005](../../docs/adr/adr-005-licenca-do-projeto.md)). |
 | `make docs-check` | Links, âncoras e caminhos da documentação. |
 | `make verify` | Todas as verificações básicas. |
 | `make shell` | Shell no contêiner da aplicação. |
@@ -101,5 +103,5 @@ Para testar com MariaDB, defina `DB_IMAGE=mariadb:11.4` no `.env` e rode `make c
 - [ ] Variável nova? `ConfigSchema`, `.env.example` e blueprint.
 - [ ] Segredo? Só no `.env` local ou na hospedagem; nunca em arquivos versionados.
 - [ ] Comando novo? Alvo no `Makefile` e, se for verificação, em `verify`.
-- [ ] Dependência nova? Versão exata no `package.json`, `package-lock.json` atualizado e `make verify` verde.
+- [ ] Dependência nova? Versão exata no `package.json`, `package-lock.json` atualizado, licença na lista `dependency_licenses` do blueprint (`make license-check`) e `make verify` verde.
 - [ ] Mudança de build ou inicialização? Confira o contrato da seção 1 e rode `make build require-check`.
