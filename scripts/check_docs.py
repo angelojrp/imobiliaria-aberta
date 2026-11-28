@@ -12,7 +12,10 @@ from pathlib import Path
 
 SKIP_DIRS = {".git", ".venv", "node_modules", "media", "staticfiles", ".ruff_cache"}
 MD_LINK = re.compile(r"!?\[[^\]]*\]\(([^)\s]+)(?:\s+\"[^\"]*\")?\)")
-YAML_PATH = re.compile(r"(?<![\w/])((?:\.\./)+[^\s\"',\]]+|(?:blueprint|handbook)/[^\s\"',\]]+\.(?:md|yaml))")
+YAML_PATH = re.compile(
+    r"(?<![\w/])((?:\.\./)+[^\s\"',\]]+"
+    r"|(?:blueprint|handbook)/[^\s\"',\]]+\.(?:md|yaml))"
+)
 HEADING = re.compile(r"^#{1,6}\s+(.*?)\s*#*\s*$")
 
 
