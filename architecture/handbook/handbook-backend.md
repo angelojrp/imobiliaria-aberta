@@ -24,6 +24,7 @@ test/              Vitest + app.inject() contra MySQL real
 
 - **Faça:** registre cada área como plugin em `buildApp` e passe dependências (`db`, `config`) pelas opções do plugin.
 - **Faça:** termine imports relativos em `.js`, mesmo para arquivos `.ts`/`.tsx`.
+- **Não faça:** use top-level await em `src/`. A hospedagem pode carregar a entrada com `require()`, que recusa esse tipo de módulo. Coloque a inicialização numa função `main()` async. O `make require-check` falha se algum módulo de `dist/` não carregar com `require()`.
 - **Não faça:** importe o banco ou a configuração como singleton global dentro das rotas.
 - **Não faça:** acesse `process.env` fora de `src/config.ts`.
 
@@ -111,7 +112,7 @@ Use em toda mudança que envolva autenticação, formulários, upload, dados pes
 **Sessão e acesso**
 
 - [ ] Sessão no banco, revogável; cookie `HttpOnly`, `Secure`, `SameSite=Lax`; ID novo a cada login.
-- [ ] Limite de tentativas em login e envio de link.
+- [ ] Limite de tentativas em login e envio de link. Na hospedagem, o endereço remoto da conexão é sempre `127.0.0.1`: confirme a origem do IP real (cabeçalho de proxy confiável) antes de limitar por IP ([ADR-002](../../docs/adr/adr-002-stack-da-aplicacao.md#validação-em-hospedagem-real)).
 - [ ] Rota do painel registrada dentro do plugin com hook de autenticação.
 - [ ] Ação restrita ao dono confere o papel no servidor.
 - [ ] Instalador exige o código de instalação.

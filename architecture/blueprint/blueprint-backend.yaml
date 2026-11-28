@@ -54,6 +54,7 @@ project_structure:
       responsibility: "Feed autenticado e autorização do marketplace (ADR-004)."
   rules:
     - "ESM com imports relativos terminados em .js (inclusive para arquivos .ts/.tsx)."
+    - "Sem top-level await em src/: a hospedagem pode carregar a entrada com require(). Use uma função main() async."
     - "Cada área é um plugin Fastify registrado em buildApp; dependências chegam pelas opções do plugin, nunca por import global."
     - "Identificadores de código, tabelas e colunas em inglês; textos ao usuário em pt-BR."
 
@@ -104,6 +105,8 @@ database:
     - "Usar só recursos comuns a MySQL e MariaDB (o CI testa os dois)."
     - "Coordenadas: latitude decimal(9,6) e longitude decimal(9,6), opcionais."
     - "Pool com poucas conexões (5): hospedagem compartilhada limita conexões."
+    - "Conexões ociosas fecham em 10 s (idleTimeout), antes do wait_timeout curto do banco da hospedagem."
+    - "Na hospedagem, DATABASE_URL usa o host 127.0.0.1, nunca localhost (pode resolver para IPv6)."
     - "Consultas pelo Drizzle; sql.raw com dado de usuário é proibido."
 
 # ─────────────────────────────────────────────────────────────────────────────
@@ -135,6 +138,7 @@ media:
     - "Aceitar só JPEG, PNG e WebP, conferidos pelo conteúdo; SVG proibido."
     - "Remover metadados (EXIF, inclusive geolocalização) antes de publicar."
     - "Chave aleatória; nunca usar o nome enviado; arquivos fora da pasta pública, servidos com Content-Type fixo."
+    - "local_disk é o padrão, num diretório configurável fora da pasta de deploy (que é recriada a cada deploy, ADR-002)."
     - "Limites de tamanho e quantidade no multipart."
 
 # ─────────────────────────────────────────────────────────────────────────────

@@ -16,19 +16,24 @@ description: >
 # ─────────────────────────────────────────────────────────────────────────────
 
 hosting_requirements:
-  validated_in_real_hosting: false # ver ADR-002, Validação em hospedagem real
+  validated_in_real_hosting: "2026-11-28" # ver ADR-002, Validação em hospedagem real (issue #35)
   runtime: "Node.js gerenciado, >= 22.12"
-  database: "MySQL 8.4 ou MariaDB 11.4"
+  database: "MySQL 8.4 ou MariaDB 11.4 ou superior, no mesmo servidor (host 127.0.0.1)"
   deploy: "Repositório Git ou ZIP, com build automático"
   https: "Fornecido pela hospedagem"
+  persistent_storage: "Diretório gravável fora da pasta de deploy; a pasta da aplicação e a pasta pública são recriadas a cada deploy"
+  smtp: "SMTP autenticado nas portas 465 ou 587; a porta 25 pode estar bloqueada"
   build_contract:
-    install: npm ci
+    install: "npm install ou npm ci, com devDependencies (o build precisa do tsc)"
     build: npm run build
-    start: npm start # node dist/server.js
+    entry_file: dist/server.js
+    start: "npm start (node dist/server.js) ou carregador da hospedagem que faz require() do arquivo de entrada"
   runtime_contract:
-    - "A aplicação escuta HOST:PORT (PORT vem da hospedagem quando definido)."
-    - "Migrações aplicadas na inicialização (MIGRATE_ON_START=true)."
+    - "A aplicação escuta HOST:PORT (PORT vem da hospedagem quando definido). O carregador da hospedagem pode interceptar o listen() e ignorar a porta."
+    - "O arquivo de entrada e os módulos que ele importa não usam top-level await, porque o carregador da hospedagem pode usar require(). Conferido por make require-check."
+    - "Migrações aplicadas na inicialização (MIGRATE_ON_START=true), antes do listen(); devem ser rápidas."
     - "Configuração só por variáveis de ambiente; nada específico da instalação no código."
+    - "O endereço remoto da conexão pode ser sempre 127.0.0.1; o IP do visitante só vale a partir de cabeçalho de proxy confiável."
   rules:
     - "Documentação descreve requisitos, nunca nomes de provedores."
 
@@ -45,6 +50,7 @@ root_layout:
   - "biome.json, tsconfig.json, tsconfig.build.json, vitest.config.ts, drizzle.config.ts"
   - ".github/workflows/ci.yml — make verify"
   - "scripts/check-docs.ts — links e caminhos da documentação"
+  - "scripts/check-require.cjs — carrega dist/ com require() (sem top-level await)"
 
 local_environment:
   tool: docker compose
@@ -75,8 +81,9 @@ tasks:
     xss: "xss-scan."
     test: "vitest run."
     build: "tsc -p tsconfig.build.json."
+    require-check: "Carrega dist/ com require(), como o carregador da hospedagem."
     docs-check: "Links, âncoras e caminhos da documentação."
-    verify: "install, typecheck, lint, xss, build, migrate, test e docs-check."
+    verify: "install, typecheck, lint, xss, build, require-check, migrate, test e docs-check."
 
 ci:
   workflow: ../../.github/workflows/ci.yml
