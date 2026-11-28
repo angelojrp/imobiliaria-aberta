@@ -1,6 +1,6 @@
 # ADR-002 — Base técnica do MVP
 
-- **Status:** Proposto · validado no ambiente local em 2026-11-28 (ver *Validação inicial*)
+- **Status:** Proposto · validado no ambiente local em AMD64 e ARM64 em 2026-11-28 (ver *Validação inicial*)
 - **Data:** 2026-11-25
 - **Deciders:** angelojrp (dono do produto)
 - **Escopo:** transversal
@@ -69,14 +69,14 @@ Isola mais, mas multiplica provisionamento, migrações e backups por corretor. 
 
 ## Validação inicial
 
-A issue [#9](https://github.com/angelojrp/open-real-estate/issues/9) validou uma inicialização limpa com `make verify`: build da imagem, migrações, `manage.py check`, `makemigrations --check`, lint, testes e uma consulta espacial no PostGIS. O procedimento está no [handbook de infra](../../architecture/handbook/handbook-infra.md#2-ambiente-local).
+A issue [#9](https://github.com/angelojrp/open-real-estate/issues/9) validou, num clone limpo, uma inicialização com `make verify`: build da imagem, migrações, `manage.py check`, `makemigrations --check`, lint, testes e uma consulta espacial no PostGIS. O procedimento está no [handbook de infra](../../architecture/handbook/handbook-infra.md#2-ambiente-local).
 
-| Item | AMD64 (local, 2026-11-28) | ARM64 |
+| Item | AMD64 (local, 2026-11-28) | ARM64 (CI `ubuntu-24.04-arm`, 2026-11-28) |
 | --- | --- | --- |
-| Python · Django | 3.13.18 · 5.2.19 | CI em `ubuntu-24.04-arm` |
-| GDAL · GEOS | 3.10.3 · 3.13.1 (Debian trixie) | CI |
-| PostgreSQL · PostGIS | 17.5 · 3.5.2 (`postgis/postgis:17-3.5`) | CI com `imresamu/postgis:17-3.5` |
-| Resultado | 5 testes ok · `check_postgis` 18,9 km | Resultado no job `verify (arm64)` |
+| Python · Django | 3.13.18 · 5.2.19 | 3.13.18 · 5.2.19 |
+| GDAL · GEOS (aplicação) | 3.10.3 · 3.13.1 (Debian trixie) | 3.10.3 · Debian trixie |
+| PostgreSQL · PostGIS | 17.5 · 3.5.2 (`postgis/postgis:17-3.5`) | 17.6 · 3.5.3 (`imresamu/postgis:17-3.5`) |
+| Resultado | 5 testes ok · `check_postgis` 18,9 km | 5 testes ok · `check_postgis` 18,9 km |
 
 ---
 
@@ -88,5 +88,5 @@ Isolamento entre sites em [#10](https://github.com/angelojrp/open-real-estate/is
 
 ## Riscos
 
-- A variante ARM64 do PostGIS é comunitária. Revisar quando a imagem oficial publicar ARM64.
+- A variante ARM64 do PostGIS é comunitária e já usa um patch diferente da oficial (3.5.3 × 3.5.2). Fixar digests se a diferença causar comportamento divergente, e revisar quando a imagem oficial publicar ARM64.
 - A mídia servida pela aplicação pode pesar no tráfego do piloto. Medir antes de escolher cache ou CDN ([ADR-003](adr-003-isolamento-e-publicacao-de-sites.md)).

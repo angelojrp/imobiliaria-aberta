@@ -7,5 +7,5 @@ Os ADRs registram **por que** uma regra existe. A regra normativa vigente fica n
 | Registro | Escopo | Status |
 | --- | --- | --- |
 | [ADR-001 · Hospedagem gerenciada e implantação independente](adr-001-modalidades-de-implantacao.md) | transversal | Aceito como direção do produto |
-| [ADR-002 · Base técnica do MVP](adr-002-base-tecnica-do-mvp.md) | transversal | Proposto · validado no ambiente local |
+| [ADR-002 · Base técnica do MVP](adr-002-base-tecnica-do-mvp.md) | transversal | Proposto · validado em AMD64 e ARM64 |
 | [ADR-003 · Isolamento e publicação de sites](adr-003-isolamento-e-publicacao-de-sites.md) | backend, infra | Proposto |
