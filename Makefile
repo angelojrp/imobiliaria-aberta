@@ -8,7 +8,7 @@ RUN_NODB = $(COMPOSE) run --rm --no-deps app
 export HOST_UID ?= $(shell id -u)
 export HOST_GID ?= $(shell id -g)
 
-.PHONY: env install up down migrate typecheck lint xss test build docs-check verify shell clean
+.PHONY: env install up down migrate typecheck lint xss test build require-check docs-check verify shell clean
 
 env: ## Cria .env a partir de .env.example, sem sobrescrever
 	@test -f .env || cp .env.example .env
@@ -40,10 +40,13 @@ test: env
 build: env
 	$(RUN_NODB) npm run build
 
+require-check: env ## Carrega dist/ com require(), como o carregador da hospedagem
+	$(RUN_NODB) npm run check:require
+
 docs-check: env ## Confere links relativos dos Markdown e caminhos dos blueprints
 	$(RUN_NODB) npm run docs:check
 
-verify: install typecheck lint xss build migrate test docs-check ## Executa todas as verificações básicas
+verify: install typecheck lint xss build require-check migrate test docs-check ## Executa todas as verificações básicas
 
 shell: env
 	$(RUN) bash

@@ -62,7 +62,7 @@ No P1, "Entrar com Google" passa pela conta do marketplace, que faz a ponte (OID
 ### Negativas / trade-offs
 
 - A passkey fica vinculada ao domínio. Trocar de domínio exige cadastrar os aparelhos de novo, usando o link por e-mail.
-- O link por e-mail depende de SMTP na hospedagem (validação no [ADR-002](adr-002-stack-da-aplicacao.md#validação-em-hospedagem-real)).
+- O link por e-mail depende de SMTP autenticado nas portas 465 ou 587, da hospedagem ou de um serviço externo. A porta 25 pode estar bloqueada ([ADR-002](adr-002-stack-da-aplicacao.md#validação-em-hospedagem-real)).
 
 ---
 

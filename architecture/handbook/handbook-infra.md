@@ -6,17 +6,30 @@ Guia prático para hospedagem, ambiente local e CI. Fonte normativa: [`../bluepr
 
 ## 1. Hospedagem da instalação
 
-A instalação roda em hospedagem compartilhada com **Node.js gerenciado** e **MySQL** ou **MariaDB**. A documentação nunca cita provedores pelo nome: descreva requisitos.
+A instalação roda em hospedagem compartilhada com **Node.js gerenciado** e **MySQL** ou **MariaDB**. A documentação descreve requisitos e não cita provedores pelo nome, exceto no [plano de referência](../../docs/adr/adr-002-stack-da-aplicacao.md#plano-de-referência) do ADR-002.
 
 | Etapa | O que a hospedagem executa |
 | --- | --- |
-| Instalação de dependências | `npm ci` |
+| Instalação de dependências | `npm install` ou `npm ci`, **com** as dependências de desenvolvimento (o build precisa do `tsc`) |
 | Build | `npm run build` (gera `dist/`) |
-| Inicialização | `npm start` (`node dist/server.js`), que aplica as migrações e escuta `HOST:PORT` |
+| Inicialização | `npm start` (`node dist/server.js`) ou um carregador próprio que faz `require()` do arquivo de entrada `dist/server.js`. Em ambos os casos, a aplicação aplica as migrações e chama `listen()`. |
 
-Variáveis obrigatórias na hospedagem: `DATABASE_URL`. As demais têm padrão (veja [`src/config.ts`](../../src/config.ts)).
+Configuração no painel da hospedagem:
 
-> **Validação pendente.** Persistência de arquivos, variáveis de ambiente, suspensão por inatividade, versões e SMTP ainda precisam ser confirmados numa hospedagem real. Veja o [ADR-002](../../docs/adr/adr-002-stack-da-aplicacao.md#validação-em-hospedagem-real). O roteiro de instalação para o corretor sai depois disso.
+- **Versão do Node.js:** 22 ou 24.
+- **Arquivo de entrada:** `dist/server.js`. **Script de build:** `build`.
+- **Variáveis:** `DATABASE_URL` é obrigatória, no formato `mysql://usuario:senha@127.0.0.1:3306/banco`. Use `127.0.0.1`, e não `localhost`, que pode resolver para IPv6. A hospedagem não injeta as credenciais do banco. As demais variáveis têm padrão (veja [`src/config.ts`](../../src/config.ts)).
+
+O que a validação mostrou ([ADR-002](../../docs/adr/adr-002-stack-da-aplicacao.md#validação-em-hospedagem-real)):
+
+- **Cada deploy recria a pasta da aplicação e a pasta pública.** Tudo o que precisa sobreviver (fotos, arquivos enviados) fica num diretório fora delas.
+- **O carregador pode usar `require()`.** Por isso, nenhum módulo de execução pode ter top-level await. O `make require-check` confere isso.
+- **O carregador intercepta o `listen()`.** A porta é ignorada, e o endereço remoto das requisições aparece como `127.0.0.1`.
+- **O log do console** fica dentro da versão publicada e se perde com ela.
+- **O banco encerra conexões ociosas em 20 s.** O pool fecha as dele antes disso.
+- **SMTP:** a porta 25 pode estar bloqueada. Use 465 ou 587 com autenticação.
+
+O roteiro de instalação para o corretor sai junto com o instalador.
 
 ---
 
@@ -61,6 +74,7 @@ Para testar com MariaDB, defina `DB_IMAGE=mariadb:11.4` no `.env` e rode `make c
 | `make xss` | Procura conteúdo sem escape nos templates TSX. |
 | `make test` | Testes contra o banco. |
 | `make build` | Gera `dist/`. |
+| `make require-check` | Carrega `dist/` com `require()`, como o carregador da hospedagem (pega top-level await). |
 | `make docs-check` | Links, âncoras e caminhos da documentação. |
 | `make verify` | Todas as verificações básicas. |
 | `make shell` | Shell no contêiner da aplicação. |
@@ -88,4 +102,4 @@ Para testar com MariaDB, defina `DB_IMAGE=mariadb:11.4` no `.env` e rode `make c
 - [ ] Segredo? Só no `.env` local ou na hospedagem; nunca em arquivos versionados.
 - [ ] Comando novo? Alvo no `Makefile` e, se for verificação, em `verify`.
 - [ ] Dependência nova? Versão exata no `package.json`, `package-lock.json` atualizado e `make verify` verde.
-- [ ] Mudança de build ou inicialização? Confira o contrato da seção 1.
+- [ ] Mudança de build ou inicialização? Confira o contrato da seção 1 e rode `make build require-check`.
