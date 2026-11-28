@@ -16,10 +16,42 @@ export const ConfigSchema = Type.Object({
   DATABASE_URL: Type.String({ pattern: "^mysql://" }),
   MIGRATE_ON_START: Type.Boolean({ default: true }),
   SITE_NAME: Type.String({ default: "Open Real Estate", minLength: 1, maxLength: 120 }),
+
+  // Endereço público do site, sem barra no fim. As passkeys ficam vinculadas a este domínio.
+  BASE_URL: Type.String({ pattern: "^https?://[^/?#]+$" }),
+  // Segredo das sessões e do CSRF. Gere com pelo menos 32 caracteres aleatórios.
+  AUTH_SECRET: Type.String({ minLength: 32 }),
+  // Código que o instalador exige para criar o primeiro dono. Sem ele, o instalador fica fechado.
+  INSTALL_CODE: Type.Optional(Type.String({ minLength: 12 })),
+  // Proxies confiáveis para obter o IP do visitante (cabeçalho X-Forwarded-For):
+  // vazio = nenhum; "true" = qualquer um; ou lista de IPs/CIDRs separados por vírgula.
+  TRUST_PROXY: Type.String({ default: "" }),
+
+  // SMTP autenticado para o link de acesso. Porta 465 usa TLS direto; 587 exige STARTTLS.
+  SMTP_HOST: Type.Optional(Type.String({ minLength: 1 })),
+  SMTP_PORT: Type.Integer({ default: 587, minimum: 1, maximum: 65535 }),
+  SMTP_USER: Type.Optional(Type.String({ minLength: 1 })),
+  SMTP_PASSWORD: Type.Optional(Type.String({ minLength: 1 })),
+  SMTP_FROM: Type.Optional(Type.String({ minLength: 3 })),
 });
 
 export type Config = Static<typeof ConfigSchema>;
 
 export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
-  return envSchema<Config>({ schema: ConfigSchema, data: env, dotenv: false });
+  const config = envSchema<Config>({ schema: ConfigSchema, data: env, dotenv: false });
+  if (config.NODE_ENV === "production" && !config.BASE_URL.startsWith("https://")) {
+    throw new Error("BASE_URL precisa usar https:// em produção.");
+  }
+  return config;
+}
+
+/** Valor de trustProxy do Fastify a partir de TRUST_PROXY. */
+export function trustProxySetting(value: string): boolean | string[] {
+  const trimmed = value.trim();
+  if (trimmed === "" || trimmed === "false") return false;
+  if (trimmed === "true") return true;
+  return trimmed
+    .split(",")
+    .map((item) => item.trim())
+    .filter(Boolean);
 }

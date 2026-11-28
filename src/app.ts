@@ -1,24 +1,99 @@
+import fastifyCookie from "@fastify/cookie";
+import fastifyCsrfProtection from "@fastify/csrf-protection";
+import fastifyFormbody from "@fastify/formbody";
+import fastifyRateLimit from "@fastify/rate-limit";
 import type { TypeBoxTypeProvider } from "@fastify/type-provider-typebox";
-import Fastify, { type FastifyServerOptions } from "fastify";
-import type { Config } from "./config.js";
+import Fastify, { type FastifyRequest } from "fastify";
+import { createAuth, isSecureBaseUrl } from "./auth/auth.js";
+import { authBridgeRoutes } from "./auth/fastify.js";
+import { createMailer, type Mailer } from "./auth/mailer.js";
+import { type Config, trustProxySetting } from "./config.js";
 import type { Database } from "./db/client.js";
+import { assetRoutes } from "./routes/assets.js";
 import { healthRoutes } from "./routes/health.js";
 import { homeRoutes } from "./routes/home.js";
+import { installerRoutes } from "./routes/installer.js";
+import { loginRoutes } from "./routes/login.js";
+import { panelRoutes } from "./routes/panel/index.js";
 
 export interface AppDeps {
   config: Config;
   db: Database;
+  /** Envio de e-mail; os testes passam um que só guarda as mensagens. */
+  mailer?: Mailer;
 }
 
+// Política de conteúdo: só scripts e estilos do próprio site, sem inline.
+const CONTENT_SECURITY_POLICY = [
+  "default-src 'self'",
+  "script-src 'self'",
+  "style-src 'self'",
+  "img-src 'self' data:",
+  "object-src 'none'",
+  "base-uri 'self'",
+  "form-action 'self'",
+  "frame-ancestors 'none'",
+].join("; ");
+
 /** Monta a aplicação sem abrir porta; os testes usam app.inject(). */
-export async function buildApp({ config, db }: AppDeps, options: FastifyServerOptions = {}) {
+export async function buildApp(
+  { config, db, mailer }: AppDeps,
+  options: { logStream?: NodeJS.WritableStream } = {},
+) {
   const app = Fastify({
-    logger: { level: config.LOG_LEVEL },
-    ...options,
+    logger: {
+      level: config.LOG_LEVEL,
+      // Sem querystring no log: o link de acesso leva o token na URL.
+      serializers: {
+        req: (request: FastifyRequest) => ({
+          method: request.method,
+          url: request.url.split("?")[0] ?? "",
+          remoteAddress: request.ip,
+        }),
+      },
+      ...(options.logStream ? { stream: options.logStream } : {}),
+    },
+    trustProxy: trustProxySetting(config.TRUST_PROXY),
   }).withTypeProvider<TypeBoxTypeProvider>();
+
+  const secure = isSecureBaseUrl(config);
+  const auth = createAuth({
+    config,
+    db,
+    mailer: mailer ?? createMailer(config, app.log),
+    log: app.log,
+  });
+
+  app.addHook("onSend", async (_request, reply) => {
+    reply.header("x-content-type-options", "nosniff");
+    reply.header("x-frame-options", "DENY");
+    if (!reply.hasHeader("referrer-policy")) reply.header("referrer-policy", "same-origin");
+    if (String(reply.getHeader("content-type") ?? "").startsWith("text/html")) {
+      reply.header("content-security-policy", CONTENT_SECURITY_POLICY);
+    }
+  });
+
+  await app.register(fastifyFormbody);
+  await app.register(fastifyCookie, { secret: config.AUTH_SECRET });
+  await app.register(fastifyCsrfProtection, {
+    cookieKey: secure ? "__Host-ore.csrf" : "ore.csrf",
+    cookieOpts: { signed: true, httpOnly: true, sameSite: "lax", secure, path: "/" },
+  });
+  // Limites por rota (config.rateLimit), pelo IP calculado com TRUST_PROXY.
+  await app.register(fastifyRateLimit, { global: false });
 
   await app.register(healthRoutes, { db });
   await app.register(homeRoutes, { siteName: config.SITE_NAME });
+  await app.register(assetRoutes);
+  await app.register(authBridgeRoutes, { auth, baseUrl: config.BASE_URL });
+  await app.register(installerRoutes, {
+    db,
+    auth,
+    siteName: config.SITE_NAME,
+    installCode: config.INSTALL_CODE,
+  });
+  await app.register(loginRoutes, { auth, siteName: config.SITE_NAME });
+  await app.register(panelRoutes, { db, auth, siteName: config.SITE_NAME, prefix: "/painel" });
 
   return app;
 }
