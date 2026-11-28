@@ -54,7 +54,7 @@ local_environment:
     db:
       image: "${POSTGIS_IMAGE}, padrão postgis/postgis:17-3.5"
       arm64_image: imresamu/postgis:17-3.5
-      healthcheck: pg_isready
+      healthcheck: "pg_isready via TCP (-h 127.0.0.1); o socket Unix responde durante o initdb, antes do reinício"
       volume: db-data
     app:
       build: "Dockerfile com REQUIREMENTS=requirements-dev.txt"
