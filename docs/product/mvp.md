@@ -1,0 +1,33 @@
+# MVP
+
+O MVP deve permitir que um corretor instale o site numa hospedagem compartilhada, configure sua identidade, anuncie imóveis e receba contatos por WhatsApp, sem ajuda técnica. A jornada abaixo orienta a primeira implementação e o piloto em Santa Cruz Cabrália.
+
+## Funcionalidades e critérios de aceite propostos
+
+| Funcionalidade | Critério de aceite |
+| --- | --- |
+| Instalação guiada | O corretor segue o roteiro de instalação, abre o site, informa o código de instalação e cria o acesso de dono. Sem o código, ninguém assume a instalação. |
+| Acesso seguro ao painel | O dono entra com passkey ou com link enviado por e-mail, convida um assistente e consegue encerrar sessões e remover dispositivos ([ADR-003](../adr/adr-003-autenticacao-do-painel.md)). |
+| Identidade visual | O corretor edita nome comercial, cores, logotipo, foto profissional e contatos. O site exibe as alterações. |
+| Cadastro simplificado | O corretor cria, edita, publica e retira uma oferta de venda ou aluguel. |
+| Fotografias | O corretor adiciona fotos pelo celular, escolhe a principal e as vê no anúncio. As fotos publicadas não carregam a localização gravada pela câmera. |
+| Localização | O corretor registra município, bairro ou localidade e, quando quiser, um ponto no mapa. A página pública mostra só a localização autorizada. |
+| Busca simples | O visitante filtra ofertas publicadas e disponíveis por finalidade, tipo e localidade. |
+| Contato por WhatsApp | O visitante abre uma conversa com o número configurado a partir do anúncio. |
+| Confirmação de disponibilidade | O corretor confirma a disponibilidade, com a data registrada, ou marca a oferta como indisponível. A oferta indisponível sai da busca. |
+| Campo adicional por tipo | O corretor configura e preenche um atributo adicional por tipo de imóvel sem alterar o cadastro comum. |
+| Atualização | O painel avisa quando há uma versão nova, destacando correções de segurança, e o roteiro de atualização preserva os dados. |
+
+## Próximas etapas
+
+| Etapa | Entrega |
+| --- | --- |
+| P1 · Marketplace e portabilidade | Conexão autorizada com o marketplace ([ADR-004](../adr/adr-004-conexao-com-o-marketplace.md)), exportação e importação dos dados, login com Google pelo marketplace, cadastro de demandas de compra ou aluguel. |
+| P2 · Outras interfaces | Interface para agentes de IA (MCP) e casos de inteligência imobiliária, com permissões do corretor. |
+| P3 · Gestão ampliada | Avaliar um CRM, se o uso indicar necessidade recorrente. |
+
+Domínio próprio é responsabilidade da hospedagem contratada. Gestão financeira, contratos, assinatura digital e administração de aluguéis ficam fora.
+
+## Validação proposta
+
+Pedir a corretores do piloto que instalem o site, publiquem a primeira oferta, confirmem a disponibilidade e simulem um contato. Observar o tempo até a publicação, as etapas em que precisaram de ajuda e se conseguem repetir a atualização sozinhos. Reunir exemplos de termos e referências de localização usados na região.

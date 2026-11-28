@@ -1,0 +1,76 @@
+blueprintName: fastify-single-site
+version: "0.1.0"
+kind: index
+
+description: >
+  Índice do blueprint fastify-single-site do Open Real Estate. Uma aplicação
+  Fastify em TypeScript, com HTML renderizado no servidor, atende o site público
+  e o painel de UMA instalação (um corretor ou imobiliária). MySQL/MariaDB via
+  Drizzle. Roda em hospedagem compartilhada com Node.js gerenciado.
+
+  Este arquivo é apenas o ÍNDICE: guarda as variáveis compartilhadas e aponta
+  para os documentos de escopo (blueprint/) e para os handbooks (handbook/).
+
+# ─────────────────────────────────────────────────────────────────────────────
+# VARIÁVEIS COMPARTILHADAS
+# ─────────────────────────────────────────────────────────────────────────────
+
+variables:
+  projectName: open-real-estate
+  nodeVersion: ">=22.12 (local e CI: 24)"
+  typescriptVersion: "5.9 (exigido pelo xss-scan do @kitajs/html)"
+  fastifyVersion: "5"
+  database: "MySQL 8.4 ou MariaDB 11.4"
+  orm: drizzle-orm
+  moduleSystem: ESM (NodeNext)
+
+decisions:
+  - ../docs/adr/adr-001-instalacao-individual.md
+  - ../docs/adr/adr-002-stack-da-aplicacao.md
+  - ../docs/adr/adr-003-autenticacao-do-painel.md
+  - ../docs/adr/adr-004-conexao-com-o-marketplace.md
+
+# ─────────────────────────────────────────────────────────────────────────────
+# DOCUMENTOS DE ESCOPO (fonte da verdade normativa)
+# ─────────────────────────────────────────────────────────────────────────────
+
+documents:
+  backend:
+    file: blueprint/blueprint-backend.yaml
+    handbook: handbook/handbook-backend.md
+    summary: >-
+      Layout de src/, módulos, configuração, rotas e schemas, views TSX,
+      banco e migrações, autenticação, mídia, feed do marketplace, segurança
+      e testes.
+
+  infra:
+    file: blueprint/blueprint-infra.yaml
+    handbook: handbook/handbook-infra.md
+    summary: >-
+      Requisitos de hospedagem, build e inicialização, ambiente local com
+      Docker Compose, Makefile, CI e roteiro de atualização.
+
+  # O HTML é renderizado no servidor e pertence ao escopo backend.
+
+handbooks:
+  index: handbook/README.md
+  by_scope:
+    backend: handbook/handbook-backend.md
+    infra: handbook/handbook-infra.md
+
+# ─────────────────────────────────────────────────────────────────────────────
+# COMO USAR
+# ─────────────────────────────────────────────────────────────────────────────
+
+usage:
+  precedence: >-
+    Em caso de conflito, os documentos de escopo em blueprint/ prevalecem sobre
+    os handbooks. Os ADRs registram o porquê; quando um ADR muda uma regra, o
+    blueprint e o handbook mudam no mesmo PR.
+  workflow:
+    - "1. Identifique o escopo da tarefa (backend, infra)."
+    - "2. Leia o handbook do escopo antes de codificar."
+    - "3. Consulte o blueprint do escopo para regras normativas."
+    - "4. Para mudanças que cruzam escopos, leia os handbooks de cada escopo afetado."
+    - "5. Decisão nova que afeta outros componentes: registre um ADR (docs/adr/_ADR-TEMPLATE.md)."
+  consistency_check: "make docs-check (scripts/check-docs.ts) valida links relativos, âncoras e caminhos citados nos blueprints."

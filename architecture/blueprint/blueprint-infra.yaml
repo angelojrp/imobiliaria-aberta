@@ -1,0 +1,96 @@
+blueprintName: fastify-single-site-infra
+version: "0.1.0"
+scope: infra
+parent: ../blueprint-fastify-single-site.yaml
+handbook: ../handbook/handbook-infra.md
+decisions:
+  - ../../docs/adr/adr-001-instalacao-individual.md
+  - ../../docs/adr/adr-002-stack-da-aplicacao.md
+
+description: >
+  Escopo infra: requisitos de hospedagem, build e inicialização, ambiente
+  local, tarefas, CI e atualização. Provedores não são citados pelo nome.
+
+# ─────────────────────────────────────────────────────────────────────────────
+# HOSPEDAGEM (instalação individual)
+# ─────────────────────────────────────────────────────────────────────────────
+
+hosting_requirements:
+  validated_in_real_hosting: false # ver ADR-002, Validação em hospedagem real
+  runtime: "Node.js gerenciado, >= 22.12"
+  database: "MySQL 8.4 ou MariaDB 11.4"
+  deploy: "Repositório Git ou ZIP, com build automático"
+  https: "Fornecido pela hospedagem"
+  build_contract:
+    install: npm ci
+    build: npm run build
+    start: npm start # node dist/server.js
+  runtime_contract:
+    - "A aplicação escuta HOST:PORT (PORT vem da hospedagem quando definido)."
+    - "Migrações aplicadas na inicialização (MIGRATE_ON_START=true)."
+    - "Configuração só por variáveis de ambiente; nada específico da instalação no código."
+  rules:
+    - "Documentação descreve requisitos, nunca nomes de provedores."
+
+# ─────────────────────────────────────────────────────────────────────────────
+# AMBIENTE LOCAL
+# ─────────────────────────────────────────────────────────────────────────────
+
+root_layout:
+  - "compose.yaml — serviços db (MySQL/MariaDB) e app (Node 24)"
+  - "docker/mysql-init/ — cria o banco de testes (carregado pelo entrypoint do banco)"
+  - "Makefile — fonte única dos comandos; o CI chama os mesmos alvos"
+  - ".env.example — todas as variáveis, valores fictícios"
+  - "package.json / package-lock.json — dependências com versões exatas"
+  - "biome.json, tsconfig.json, tsconfig.build.json, vitest.config.ts, drizzle.config.ts"
+  - ".github/workflows/ci.yml — make verify"
+  - "scripts/check-docs.ts — links e caminhos da documentação"
+
+local_environment:
+  tool: docker compose
+  services:
+    db:
+      image: "${DB_IMAGE}, padrão mysql:8.4; alternativa mariadb:11.4"
+      healthcheck: "ping via TCP (127.0.0.1): o servidor temporário da inicialização não aceita rede"
+      init: "docker/mysql-init/01-test-database.sh, sem bit de execução (o entrypoint faz source)"
+    app:
+      image: node:24-bookworm-slim
+      user: "${HOST_UID}:${HOST_GID}, exportados pelo Makefile"
+      port: "127.0.0.1:${APP_PORT:-3000} → 3000"
+      command: "npm run dev (tsx watch)"
+  rules:
+    - "Portas publicadas só em 127.0.0.1."
+    - "Segredos só no .env, que não é versionado."
+    - "Nada roda no host além de docker e make."
+
+tasks:
+  runner: make
+  targets:
+    env: "Cria .env a partir de .env.example."
+    install: "npm ci."
+    up: "Sobe db e app."
+    migrate: "Aplica migrações."
+    typecheck: "tsc --noEmit."
+    lint: "biome check."
+    xss: "xss-scan."
+    test: "vitest run."
+    build: "tsc -p tsconfig.build.json."
+    docs-check: "Links, âncoras e caminhos da documentação."
+    verify: "install, typecheck, lint, xss, build, migrate, test e docs-check."
+
+ci:
+  workflow: ../../.github/workflows/ci.yml
+  triggers: [pull_request, "push em main e develop"]
+  matrix:
+    - { arch: amd64, db: "mysql:8.4" }
+    - { arch: arm64, db: "mysql:8.4" }
+    - { arch: amd64, db: "mariadb:11.4" }
+  rules:
+    - "Qualquer falha de make verify bloqueia o PR."
+
+updates:
+  status: planned
+  rules:
+    - "Atualização pelo mesmo caminho do deploy (Git ou ZIP); migrações aplicadas na inicialização."
+    - "Painel avisa quando há versão nova, destacando correções de segurança."
+    - "Notas de versão indicam migrações e mudanças de configuração."
