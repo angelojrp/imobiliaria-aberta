@@ -20,8 +20,9 @@ A validação inicial está prevista para **Santa Cruz Cabrália, Bahia**. O pro
 - Um **diretório gravável fora da pasta de deploy**, para as fotos sobreviverem às atualizações.
 - **SMTP autenticado** nas portas 465 ou 587, da própria hospedagem ou de um serviço externo, para o link de acesso por e-mail.
 - HTTPS fornecido pela hospedagem.
+- Pelo menos **1 GB de RAM** e **10 GB de disco**, com **backup diário** do banco e dos arquivos.
 
-Esses requisitos foram validados numa hospedagem compartilhada real. Os resultados estão no [ADR-002](docs/adr/adr-002-stack-da-aplicacao.md#validação-em-hospedagem-real). O roteiro de instalação para o corretor será publicado junto com o instalador.
+Esses requisitos foram validados numa hospedagem compartilhada real. Os resultados e o [plano de referência](docs/adr/adr-002-stack-da-aplicacao.md#plano-de-referência) estão no [ADR-002](docs/adr/adr-002-stack-da-aplicacao.md#validação-em-hospedagem-real). O roteiro de instalação para o corretor será publicado junto com o instalador.
 
 ## Desenvolvimento local
 

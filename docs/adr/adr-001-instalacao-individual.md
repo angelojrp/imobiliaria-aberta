@@ -26,7 +26,7 @@ O projeto aberto atende **uma instalação por corretor ou imobiliária**, admin
 
 ### 2. Hospedagem compartilhada comum como alvo
 
-A instalação roda em hospedagem compartilhada com Node.js gerenciado e MySQL, que o corretor contrata por conta própria. A documentação descreve **requisitos**, sem citar provedores, para que qualquer hospedagem compatível sirva.
+A instalação roda em hospedagem compartilhada com Node.js gerenciado e MySQL, que o corretor contrata por conta própria. A documentação descreve **requisitos**, sem citar provedores, para que qualquer hospedagem compatível sirva. A exceção é o [plano de referência](adr-002-stack-da-aplicacao.md#plano-de-referência) do ADR-002, usado como parâmetro de recursos.
 
 ### 3. Marketplace e versão cloud fora deste repositório
 

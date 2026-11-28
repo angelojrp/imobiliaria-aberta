@@ -6,7 +6,7 @@ Guia prático para hospedagem, ambiente local e CI. Fonte normativa: [`../bluepr
 
 ## 1. Hospedagem da instalação
 
-A instalação roda em hospedagem compartilhada com **Node.js gerenciado** e **MySQL** ou **MariaDB**. A documentação nunca cita provedores pelo nome: descreva requisitos.
+A instalação roda em hospedagem compartilhada com **Node.js gerenciado** e **MySQL** ou **MariaDB**. A documentação descreve requisitos e não cita provedores pelo nome, exceto no [plano de referência](../../docs/adr/adr-002-stack-da-aplicacao.md#plano-de-referência) do ADR-002.
 
 | Etapa | O que a hospedagem executa |
 | --- | --- |

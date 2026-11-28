@@ -9,7 +9,8 @@ decisions:
 
 description: >
   Escopo infra: requisitos de hospedagem, build e inicialização, ambiente
-  local, tarefas, CI e atualização. Provedores não são citados pelo nome.
+  local, tarefas, CI e atualização. Provedores não são citados pelo nome,
+  exceto no plano de referência (reference_plan).
 
 # ─────────────────────────────────────────────────────────────────────────────
 # HOSPEDAGEM (instalação individual)
@@ -35,7 +36,18 @@ hosting_requirements:
     - "Configuração só por variáveis de ambiente; nada específico da instalação no código."
     - "O endereço remoto da conexão pode ser sempre 127.0.0.1; o IP do visitante só vale a partir de cabeçalho de proxy confiável."
   rules:
-    - "Documentação descreve requisitos, nunca nomes de provedores."
+    - "Documentação descreve requisitos, nunca nomes de provedores, exceto em reference_plan."
+  reference_plan: # ADR-002, Plano de referência. Parâmetro de recursos, não exigência.
+    provider: Hostinger
+    plan: "Hospedagem de aplicações web, plano Unlimited"
+    checked_at: "2026-11-28"
+    resources: { disk: "50 GB NVMe", ram: "3 GB", cpu: "2 vCPU", backups: diários, email: "contas ilimitadas, grátis no 1º ano" }
+    observed: { node: "18, 20, 22, 24", database: "MariaDB 11.8, até 3 GB por banco, 75 conexões por usuário", idle_suspension: "cerca de 5 min", app_memory: "cerca de 120 MB" }
+  minimum_profile:
+    ram: "1 GB para a conta"
+    disk: "10 GB"
+    backups: "diários, de banco e arquivos"
+    smtp: "uma caixa no domínio do site ou serviço SMTP externo"
 
 # ─────────────────────────────────────────────────────────────────────────────
 # AMBIENTE LOCAL

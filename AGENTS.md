@@ -5,7 +5,7 @@
 - Preserve a distinção entre decisões registradas, propostas e hipóteses. Para decisões arquiteturais que afetam outros componentes, registre um ADR a partir do [template](docs/adr/_ADR-TEMPLATE.md).
 - Atualize os documentos afetados quando uma decisão mudar. Use links relativos e confira os destinos com `make docs-check`.
 - Use dados fictícios nos exemplos. Mantenha credenciais e dados pessoais fora do repositório.
-- Não cite provedores de hospedagem pelo nome. Descreva requisitos (versões, recursos, limites) para que qualquer provedor compatível sirva.
+- Não cite provedores de hospedagem pelo nome. Descreva requisitos (versões, recursos, limites) para que qualquer provedor compatível sirva. A única exceção é o [plano de referência](docs/adr/adr-002-stack-da-aplicacao.md#plano-de-referência) do ADR-002, que registra onde a validação foi feita.
 
 ## Contexto de arquitetura: leia o handbook antes de codificar
 

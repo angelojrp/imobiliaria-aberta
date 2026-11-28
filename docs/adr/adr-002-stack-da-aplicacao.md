@@ -95,6 +95,25 @@ Outros achados:
 
 ---
 
+## Plano de referência
+
+A validação acima foi feita no plano **Unlimited** da hospedagem de aplicações web da **Hostinger**, contratado em 2026-11-28. Ele serve de **parâmetro de recursos** para os requisitos e o roteiro de instalação. Não é uma exigência: qualquer hospedagem que atenda aos [requisitos do README](../../README.md#requisitos-de-hospedagem) serve.
+
+| Recurso | Plano de referência | Uso observado da aplicação |
+| --- | --- | --- |
+| Disco | 50 GB NVMe | Cerca de 330 MB, incluindo as três versões de deploy guardadas. Fotos: cerca de 2 GB para 100 imóveis com 20 fotos em 3 tamanhos. |
+| Memória e CPU | 3 GB de RAM, 2 vCPU | Cerca de 120 MB por processo. |
+| Banco | MySQL gerenciado (MariaDB 11.8), até 3 GB por banco | Pool de até 5 das 75 conexões permitidas por usuário. |
+| Node.js | 18, 20, 22 e 24; Fastify listado entre os frameworks | Node.js 22. |
+| Backup | Diário e sob demanda | — |
+| E-mail | Contas ilimitadas, grátis no primeiro ano | Link de acesso por e-mail ([ADR-003](adr-003-autenticacao-do-painel.md)). |
+
+Condições comerciais em 2026-11-28 (mudam com frequência): R$ 12,99/mês com pagamento de 48 meses adiantado, renovação a R$ 64,99/mês. Domínio e e-mail são grátis só no primeiro ano. O plano Premium, mais barato, também lista Node.js, mas tem 20 GB de SSD e backup semanal, e não foi testado.
+
+Perfil mínimo derivado: 1 GB de RAM para a conta, 10 GB de disco, backup diário de banco e arquivos, e SMTP (caixa no domínio do site ou serviço externo).
+
+---
+
 ## Plano de execução
 
 A base da aplicação, o ambiente local e o CI foram entregues na issue [#9](https://github.com/angelojrp/open-real-estate/issues/9). A validação em hospedagem real foi feita na issue [#35](https://github.com/angelojrp/open-real-estate/issues/35). As funcionalidades do [MVP](../product/mvp.md) entram nas issues seguintes.
