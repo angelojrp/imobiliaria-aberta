@@ -30,7 +30,7 @@ Pré-requisitos: Docker com Compose v2 e `make`. Node.js não é necessário no 
 
 ```sh
 make env      # cria .env a partir de .env.example
-make verify   # dependências, tipos, lint, XSS, build, migrações, testes e links
+make verify   # dependências, licenças, tipos, lint, XSS, build, migrações, testes e links
 make up       # aplicação em http://localhost:3000
 ```
 
@@ -38,4 +38,4 @@ Detalhes, comandos e armadilhas estão no [handbook de infra](architecture/handb
 
 ## Licença
 
-A licença será definida antes da primeira versão pública. O critério é ser atrativa para a comunidade contribuir.
+O Open Real Estate é distribuído sob a [Apache License 2.0](LICENSE). Ao enviar uma contribuição, você concorda que ela seja distribuída sob a mesma licença. Dependências novas precisam ter licença compatível, conferida por `make verify`. A escolha e as alternativas estão no [ADR-005](docs/adr/adr-005-licenca-do-projeto.md).

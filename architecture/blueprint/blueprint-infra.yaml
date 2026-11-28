@@ -6,6 +6,7 @@ handbook: ../handbook/handbook-infra.md
 decisions:
   - ../../docs/adr/adr-001-instalacao-individual.md
   - ../../docs/adr/adr-002-stack-da-aplicacao.md
+  - ../../docs/adr/adr-005-licenca-do-projeto.md
 
 description: >
   Escopo infra: requisitos de hospedagem, build e inicialização, ambiente
@@ -76,6 +77,8 @@ root_layout:
   - ".github/workflows/ci.yml — make verify"
   - "scripts/check-docs.ts — links e caminhos da documentação"
   - "scripts/check-require.cjs — carrega dist/ com require() (sem top-level await)"
+  - "scripts/check-licenses.cjs — licenças das dependências (dependency_licenses)"
+  - "LICENSE e NOTICE — Apache-2.0 (ADR-005)"
 
 local_environment:
   tool: docker compose
@@ -107,8 +110,31 @@ tasks:
     test: "vitest run."
     build: "tsc -p tsconfig.build.json."
     require-check: "Carrega dist/ com require(), como o carregador da hospedagem."
+    license-check: "Licenças do package-lock.json contra dependency_licenses."
     docs-check: "Links, âncoras e caminhos da documentação."
-    verify: "install, typecheck, lint, xss, build, require-check, migrate, test e docs-check."
+    verify: "install, license-check, typecheck, lint, xss, build, require-check, migrate, test e docs-check."
+
+dependency_licenses:
+  project: Apache-2.0
+  decision: ../../docs/adr/adr-005-licenca-do-projeto.md
+  checker: "scripts/check-licenses.cjs (make license-check)"
+  allowed:
+    - 0BSD
+    - Apache-2.0
+    - BlueOak-1.0.0
+    - BSD-2-Clause
+    - BSD-3-Clause
+    - CC0-1.0
+    - ISC
+    - MIT
+    - MIT-0
+    - MPL-2.0
+    - Unlicense
+  rules:
+    - "Vale para todo o package-lock.json, inclusive dependências transitivas e de desenvolvimento."
+    - "Expressão SPDX com OR passa se uma opção for aceita; com AND, todas precisam ser."
+    - "GPL, LGPL, AGPL e pacotes sem licença declarada são recusados; exceção só com novo ADR."
+    - "A lista em scripts/check-licenses.cjs acompanha allowed."
 
 ci:
   workflow: ../../.github/workflows/ci.yml
