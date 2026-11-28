@@ -10,13 +10,15 @@ export async function runMigrations(db: Database): Promise<void> {
   await migrate(db, { migrationsFolder });
 }
 
-// Execução direta: npm run db:migrate
+// Execução direta: npm run db:migrate. Sem top-level await, porque o carregador do
+// Node.js gerenciado da hospedagem importa a aplicação com require().
 if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
   const { db, close } = createDb(loadConfig().DATABASE_URL);
-  try {
-    await runMigrations(db);
-    console.log("Migrações aplicadas.");
-  } finally {
-    await close();
-  }
+  runMigrations(db)
+    .then(() => console.log("Migrações aplicadas."))
+    .catch((error: unknown) => {
+      console.error(error);
+      process.exitCode = 1;
+    })
+    .finally(() => close());
 }
