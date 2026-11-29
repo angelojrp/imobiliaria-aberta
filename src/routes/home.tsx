@@ -1,8 +1,8 @@
 import type { FastifyPluginAsyncTypebox } from "@fastify/type-provider-typebox";
 import { Type } from "typebox";
 import {
-  listPublishedOffers,
-  type PublicOffer,
+  listPublishedListings,
+  type PublicListing,
   type PublicOfferFilters,
 } from "../catalog/catalog.js";
 import {
@@ -23,7 +23,7 @@ import { type SiteIdentity, type SiteSettings, whatsappUrl } from "../site/setti
 import { listPublicTeam, type TeamMember } from "../site/team.js";
 import { Icon, type IconName } from "../views/icons.js";
 import { photoOgUrl, responsivePhoto } from "../views/images.js";
-import { OfferCard, PUBLIC_PHOTO_PREFIX } from "../views/offer-card.js";
+import { ListingCard, listingUrl, PUBLIC_PHOTO_PREFIX } from "../views/offer-card.js";
 import { AgentBand, EmptyState, IDENTITY_PREFIX, PublicPage } from "../views/site.js";
 import { MemberBand } from "../views/team.js";
 
@@ -230,18 +230,24 @@ function FilterChips({ values }: { values: SearchValues }): JSX.Element {
   );
 }
 
-function OfferGrid({ offers }: { offers: PublicOffer[] }): JSX.Element {
+function OfferGrid({
+  offers,
+  highlight,
+}: {
+  offers: PublicListing[];
+  highlight?: OfferPurpose | undefined;
+}): JSX.Element {
   return (
     <ul class="cards">
-      {offers.map((offer, index) => (
-        <OfferCard offer={offer} eager={index === 0} />
+      {offers.map((listing, index) => (
+        <ListingCard listing={listing} highlight={highlight} eager={index === 0} />
       ))}
     </ul>
   );
 }
 
 /** Atalhos por tipo, com a quantidade de ofertas; só os tipos que têm alguma. */
-function TypePills({ offers }: { offers: PublicOffer[] }): JSX.Element {
+function TypePills({ offers }: { offers: PublicListing[] }): JSX.Element {
   const counts = new Map<PropertyType, number>();
   for (const offer of offers) {
     counts.set(offer.property.type, (counts.get(offer.property.type) ?? 0) + 1);
@@ -273,7 +279,7 @@ function HeroMedia({
   latest,
 }: {
   identity: SiteIdentity;
-  latest: PublicOffer | undefined;
+  latest: PublicListing | undefined;
 }): JSX.Element {
   const cover = identity.cover;
   const photo: PublicPhoto | undefined = latest?.photos[0];
@@ -299,12 +305,12 @@ function HeroMedia({
         fetchpriority="high"
       />
       {!cover && latest ? (
-        <p class="hero-tag">
+        <a class="hero-tag" href={listingUrl(latest.id)}>
           <b safe>{latest.property.title}</b>
           <span class="t2 num" safe>
-            {formatOfferPrice(latest.purpose, latest.priceCents)}
+            {formatOfferPrice(latest.featured.purpose, latest.featured.priceCents)}
           </span>
-        </p>
+        </a>
       ) : (
         ""
       )}
@@ -348,7 +354,7 @@ function HomeContent({
   solo,
 }: {
   identity: SiteIdentity;
-  offers: PublicOffer[];
+  offers: PublicListing[];
   solo: TeamMember | undefined;
 }): JSX.Element {
   if (offers.length === 0) {
@@ -417,7 +423,7 @@ function ResultsContent({
 }: {
   identity: SiteIdentity;
   values: SearchValues;
-  offers: PublicOffer[];
+  offers: PublicListing[];
   invalid: boolean;
 }): JSX.Element {
   if (invalid) {
@@ -461,7 +467,10 @@ function ResultsContent({
         <FilterChips values={values} />
       </div>
       {offers.length > 0 ? (
-        <OfferGrid offers={offers} />
+        <OfferGrid
+          offers={offers}
+          highlight={isOfferPurpose(values.finalidade) ? values.finalidade : undefined}
+        />
       ) : (
         <EmptyState icon="search" title="Nenhum imóvel com esses filtros">
           <p>Tire um dos filtros ou veja o que temos em toda a região.</p>
@@ -478,7 +487,8 @@ function ResultsContent({
 /**
  * Página inicial do site público (ADR-008): chamada, busca por finalidade, tipo
  * e localidade (#20), imóveis recentes e o corretor. Com filtros, mostra os
- * resultados. Só mostra ofertas publicadas e disponíveis (listPublishedOffers).
+ * resultados. Cada imóvel aparece uma vez, com as ofertas publicadas e
+ * disponíveis (listPublishedListings, #74).
  * A página de cada oferta (#21) parte da mesma consulta.
  */
 export const homeRoutes: FastifyPluginAsyncTypebox<HomeOptions> = async (app, opts) => {
@@ -491,7 +501,7 @@ export const homeRoutes: FastifyPluginAsyncTypebox<HomeOptions> = async (app, op
       const filtered = Boolean(values.finalidade || values.tipo || values.local);
       const [identity, offers] = await Promise.all([
         opts.site.identity(),
-        search ? listPublishedOffers(opts.db, search.filters) : [],
+        search ? listPublishedListings(opts.db, search.filters) : [],
       ]);
 
       // Com uma só pessoa visível na equipe, o cartão dela fica na home.
