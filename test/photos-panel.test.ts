@@ -465,4 +465,33 @@ describe("fotos do anúncio", async () => {
     await post(jar, `/painel/imoveis/${id}/fotos/${replaced.id}/remover`);
     expect(storedFiles()).toHaveLength(0);
   });
+
+  it("excluir uma foto pede confirmação, com página sem JavaScript e diálogo com ele", async () => {
+    const jar = await loginWithLink(app, mailer, users.assistant.email);
+    const id = await createListing(jar);
+    await upload(jar, `/painel/imoveis/${id}/fotos`, [photo("a.jpg", JPEG), photo("b.jpg", JPEG)]);
+    const [first, second] = await photosOf(id);
+    if (!first || !second) throw new Error("sem fotos");
+
+    const page = (await browse(app, jar, { url: `/painel/imoveis/${id}` })).body;
+    // O link leva à confirmação; o script troca por um <dialog> que envia o mesmo POST.
+    expect(page).toContain(`href="/painel/imoveis/${id}/fotos/${second.id}/excluir"`);
+    expect(page).toContain(
+      `data-confirm-action="/painel/imoveis/${id}/fotos/${second.id}/remover"`,
+    );
+    expect(page).toContain('aria-label="Excluir a foto 2"');
+    expect(page).toContain('aria-label="Subir a foto 2"');
+    expect(page).toContain('src="/assets/confirmar.js"');
+
+    const confirm = await browse(app, jar, {
+      url: `/painel/imoveis/${id}/fotos/${second.id}/excluir`,
+    });
+    expect(confirm.statusCode).toBe(200);
+    expect(confirm.body).toContain("Excluir a foto 2?");
+    expect(confirm.body).toContain(`href="/painel/imoveis/${id}#fotos"`);
+    expect(await photosOf(id)).toHaveLength(2);
+
+    await post(jar, `/painel/imoveis/${id}/fotos/${second.id}/remover`);
+    expect(await photosOf(id)).toHaveLength(1);
+  });
 });

@@ -37,7 +37,8 @@ import {
   TAGLINE_MAX,
 } from "../../site/settings.js";
 import { CsrfField, Notice, Section } from "../../views/forms.js";
-import { Layout } from "../../views/layout.js";
+import { Icon } from "../../views/icons.js";
+import { PanelHead, PanelPage, type PanelShell, panelShell } from "../../views/panel.js";
 import { scaledSize, siteImageUrl } from "../../views/site.js";
 import { requireOwner } from "./context.js";
 
@@ -205,7 +206,7 @@ interface PageState {
 
 function FieldError({ message }: { message: string | undefined }): JSX.Element {
   return message ? (
-    <span role="alert" safe>
+    <span class="err-msg" role="alert" safe>
       {` ${message}`}
     </span>
   ) : (
@@ -230,9 +231,11 @@ function ImageSection({
   const size = image ? scaledSize(image, kind === "logo" ? { height: 64 } : { width: 160 }) : null;
   return (
     <Section title={info.label}>
-      <p safe>{info.hint}</p>
+      <p class="small t2" safe>
+        {info.hint}
+      </p>
       {error ? (
-        <p role="alert" safe>
+        <p class="alert alert-err" role="alert" safe>
           {`A imagem não foi salva. ${error}`}
         </p>
       ) : (
@@ -250,19 +253,25 @@ function ImageSection({
       ) : (
         <p>Nenhuma imagem enviada.</p>
       )}
-      <form method="post" action={action} enctype="multipart/form-data">
+      <form method="post" action={action} enctype="multipart/form-data" class="drop">
         <CsrfField token={csrf} />
-        <label>
+        <label class="label">
           {image ? "Trocar por outra imagem " : "Escolher imagem "}
           <input type="file" name="imagem" accept={ACCEPT} required />
         </label>
-        <p>{`JPEG, PNG ou WebP, até ${MAX_MEGABYTES} MB. O site apaga os metadados da imagem.`}</p>
-        <button type="submit">{image ? "Substituir" : "Enviar"}</button>
+        <p class="hint">{`JPEG, PNG ou WebP, até ${MAX_MEGABYTES} MB. O site apaga os metadados da imagem.`}</p>
+        <button type="submit" class="btn btn-primary btn-sm">
+          {image ? "Substituir" : "Enviar"}
+        </button>
       </form>
       {image ? (
         <form method="post" action={`${action}/remover`} class="inline">
           <CsrfField token={csrf} />
-          <button type="submit" safe>{`Remover ${info.label.toLowerCase()}`}</button>
+          <button
+            type="submit"
+            class="btn btn-secondary btn-sm"
+            safe
+          >{`Remover ${info.label.toLowerCase()}`}</button>
         </form>
       ) : (
         ""
@@ -271,29 +280,69 @@ function ImageSection({
   );
 }
 
+/** Abas de Identidade: Dados, Sobre e Equipe (#69). */
+export function IdentityTabs({ current }: { current: "dados" | "sobre" | "equipe" }): JSX.Element {
+  const tabs = [
+    { id: "dados", href: "/painel/site", label: "Dados" },
+    { id: "sobre", href: "/painel/site/sobre", label: "Sobre" },
+    { id: "equipe", href: "/painel/site/equipe", label: "Equipe" },
+  ] as const;
+  return (
+    <nav class="tabs" aria-label="Identidade do site">
+      {tabs.map((tab) =>
+        tab.id === current ? (
+          <a class="tab" href={tab.href} aria-current="page">
+            {tab.label}
+          </a>
+        ) : (
+          <a class="tab" href={tab.href}>
+            {tab.label}
+          </a>
+        ),
+      )}
+    </nav>
+  );
+}
+
+type SiteTab = "dados" | "sobre";
+
+/** Aba de cada imagem: a foto da página Sobre fica na aba Sobre. */
+const IMAGE_TAB: Record<SiteImageKind, SiteTab> = {
+  logo: "dados",
+  portrait: "dados",
+  cover: "dados",
+  about: "sobre",
+};
+
 function SitePage({
   identity,
-  csrf,
+  shell,
+  tab,
   state,
 }: {
   identity: SiteIdentity;
-  csrf: string;
+  shell: PanelShell;
+  tab: SiteTab;
   state: PageState;
 }): JSX.Element {
+  const csrf = shell.csrf;
   const values = state.values ?? profileValues(identity);
   const errors = state.errors ?? {};
   const hasErrors = state.invalidForm || Object.keys(errors).length > 0;
   return (
-    <Layout title={`Site · ${identity.name}`}>
-      <main>
-        <p>
-          <a href="/painel">← Painel</a> · <a href="/">Ver o site</a>
-        </p>
-        <h1>Identidade e contatos do site</h1>
-        <Notice message={state.notice} />
-        <Section title="Dados do site">
+    <PanelPage shell={shell} title="Identidade do site" current="site">
+      <PanelHead title="Identidade do site">
+        <a class="btn btn-secondary btn-sm" href="/">
+          <Icon name="external" size={18} />
+          Ver o site
+        </a>
+      </PanelHead>
+      <IdentityTabs current={tab} />
+      <Notice message={state.notice} />
+      {tab === "dados" ? (
+        <Section title="Dados do site" id="dados">
           {hasErrors ? (
-            <p role="alert">
+            <p class="alert alert-err" role="alert">
               {state.invalidForm
                 ? "Nada foi salvo. Confira os dados e envie de novo."
                 : "Nada foi salvo. Corrija os campos indicados."}
@@ -301,7 +350,7 @@ function SitePage({
           ) : (
             ""
           )}
-          <form method="post" action="/painel/site">
+          <form method="post" action="/painel/site" class="pn-form">
             <CsrfField token={csrf} />
             <p>
               <label>
@@ -444,26 +493,23 @@ function SitePage({
                 <FieldError message={errors.hours} />
               </p>
             </fieldset>
-            <button type="submit">Salvar dados do site</button>
+            <button type="submit" class="btn btn-primary">
+              Salvar dados do site
+            </button>
           </form>
         </Section>
+      ) : (
         <AboutSection identity={identity} csrf={csrf} state={state} />
-        <Section title="Equipe">
-          <p>
-            Corretores com foto e WhatsApp próprio, na página Equipe do site.{" "}
-            <a href="/painel/site/equipe">Gerenciar a equipe</a>
-          </p>
-        </Section>
-        {SITE_IMAGE_KINDS.map((kind) => (
-          <ImageSection
-            kind={kind}
-            identity={identity}
-            csrf={csrf}
-            error={state.imageErrors?.[kind]}
-          />
-        ))}
-      </main>
-    </Layout>
+      )}
+      {SITE_IMAGE_KINDS.filter((kind) => IMAGE_TAB[kind] === tab).map((kind) => (
+        <ImageSection
+          kind={kind}
+          identity={identity}
+          csrf={csrf}
+          error={state.imageErrors?.[kind]}
+        />
+      ))}
+    </PanelPage>
   );
 }
 
@@ -499,7 +545,7 @@ function AboutSection({
       ) : (
         ""
       )}
-      <form method="post" action="/painel/site/sobre">
+      <form method="post" action="/painel/site/sobre" class="pn-form">
         <CsrfField token={csrf} />
         <p>
           <label>
@@ -537,7 +583,9 @@ function AboutSection({
           <FieldError message={errors.creci} />
         </p>
         <p>O CRECI também aparece no rodapé de todas as páginas.</p>
-        <button type="submit">Salvar página Sobre</button>
+        <button type="submit" class="btn btn-primary">
+          Salvar página Sobre
+        </button>
       </form>
     </Section>
   );
@@ -569,13 +617,19 @@ export const siteRoutes: FastifyPluginAsyncTypebox<SiteRoutesOptions> = async (
 ) => {
   app.addHook("onRequest", requireOwner);
 
-  const render = async (reply: FastifyReply, state: PageState, status = 200) => {
+  const render = async (
+    reply: FastifyReply,
+    state: PageState,
+    status = 200,
+    tab: SiteTab = "dados",
+  ) => {
     const identity = await site.identity();
-    const html = await (<SitePage identity={identity} csrf={reply.generateCsrf()} state={state} />);
+    const shell = panelShell(reply.request, reply, identity.name);
+    const html = await (<SitePage identity={identity} shell={shell} tab={tab} state={state} />);
     return reply.code(status).type("text/html; charset=utf-8").send(html);
   };
-  const back = (reply: FastifyReply, notice: NoticeCode) =>
-    reply.redirect(`/painel/site?aviso=${notice}`, 303);
+  const back = (reply: FastifyReply, notice: NoticeCode, tab: SiteTab = "dados") =>
+    reply.redirect(`/painel/site${tab === "sobre" ? "/sobre" : ""}?aviso=${notice}`, 303);
 
   // Limites do multipart estourados antes do handler: a página volta com a mensagem.
   app.setErrorHandler(async (error, request, reply) => {
@@ -586,13 +640,19 @@ export const siteRoutes: FastifyPluginAsyncTypebox<SiteRoutesOptions> = async (
     );
     if (!reason || !kind) throw error;
     request.log.info({ code }, "identidade: envio recusado pelos limites");
-    return render(reply, { imageErrors: { [kind]: REJECTIONS[reason] } }, 413);
+    return render(reply, { imageErrors: { [kind]: REJECTIONS[reason] } }, 413, IMAGE_TAB[kind]);
   });
 
   app.get("/", { schema: { querystring: SiteQuery } }, async (request, reply) => {
     const code = request.query.aviso;
     const notice = code && code in NOTICES ? NOTICES[code as NoticeCode] : undefined;
     return render(reply, { notice });
+  });
+
+  app.get("/sobre", { schema: { querystring: SiteQuery } }, async (request, reply) => {
+    const code = request.query.aviso;
+    const notice = code && code in NOTICES ? NOTICES[code as NoticeCode] : undefined;
+    return render(reply, { notice }, 200, "sobre");
   });
 
   app.post(
@@ -631,7 +691,7 @@ export const siteRoutes: FastifyPluginAsyncTypebox<SiteRoutesOptions> = async (
     "/sobre",
     { schema: { body: AboutBody }, attachValidation: true },
     async (request, reply) => {
-      if (request.validationError) return render(reply, { invalidForm: true }, 400);
+      if (request.validationError) return render(reply, { invalidForm: true }, 400, "sobre");
       const { body } = request;
       const aboutValues: SiteAboutInput = {
         aboutText: body.aboutText ?? "",
@@ -639,10 +699,12 @@ export const siteRoutes: FastifyPluginAsyncTypebox<SiteRoutesOptions> = async (
         creci: body.creci ?? "",
       };
       const parsed = parseSiteAbout(aboutValues);
-      if (!parsed.ok) return render(reply, { aboutValues, aboutErrors: parsed.errors }, 400);
+      if (!parsed.ok) {
+        return render(reply, { aboutValues, aboutErrors: parsed.errors }, 400, "sobre");
+      }
       await saveSiteAbout(db, parsed.about);
       request.log.info("identidade: página Sobre salva");
-      return back(reply, "sobre-salvo");
+      return back(reply, "sobre-salvo", "sobre");
     },
   );
 
@@ -654,7 +716,7 @@ export const siteRoutes: FastifyPluginAsyncTypebox<SiteRoutesOptions> = async (
       { schema: { body: ImageBody }, attachValidation: true },
       async (request, reply) => {
         const fail = (reason: keyof typeof REJECTIONS) =>
-          render(reply, { imageErrors: { [kind]: REJECTIONS[reason] } }, 400);
+          render(reply, { imageErrors: { [kind]: REJECTIONS[reason] } }, 400, IMAGE_TAB[kind]);
         if (request.validationError) return fail("invalid-upload");
         const file = uploadedFile(request.body.imagem);
         if (typeof file === "string") return fail(file);
@@ -666,14 +728,14 @@ export const siteRoutes: FastifyPluginAsyncTypebox<SiteRoutesOptions> = async (
         }
         await replaceSiteImage(db, storage, kind, result);
         request.log.info({ kind }, "identidade: imagem salva");
-        return back(reply, info.saved);
+        return back(reply, info.saved, IMAGE_TAB[kind]);
       },
     );
 
     app.post(`/${info.path}/remover`, { schema: { body: CsrfBody } }, async (request, reply) => {
       const removed = await removeSiteImage(db, storage, kind);
       if (removed) request.log.info({ kind }, "identidade: imagem removida");
-      return back(reply, removed ? info.removed : "sem-imagem");
+      return back(reply, removed ? info.removed : "sem-imagem", IMAGE_TAB[kind]);
     });
   }
 };

@@ -37,11 +37,12 @@ import {
   OFFER_PURPOSE_LABELS,
   OFFER_PURPOSES,
   OFFER_STATUS_LABELS,
+  type OfferStatus,
   PROPERTY_TYPE_LABELS,
   publicLocation,
   trimDecimal,
 } from "../../catalog/model.js";
-import { listPhotos, type Photo } from "../../catalog/photos.js";
+import { listPhotos, type Photo, photoSummaries } from "../../catalog/photos.js";
 import type { Database } from "../../db/client.js";
 import type { MediaStorage } from "../../media/storage.js";
 import type { SiteSettings } from "../../site/settings.js";
@@ -54,7 +55,9 @@ import {
   PropertyFields,
 } from "../../views/catalog.js";
 import { ActionButton, CsrfField, formatDate, Notice, Section } from "../../views/forms.js";
-import { Layout } from "../../views/layout.js";
+import { Icon } from "../../views/icons.js";
+import { photoVariantUrl } from "../../views/images.js";
+import { Chip, PanelHead, PanelPage, type PanelShell, panelShell } from "../../views/panel.js";
 import { panelOf } from "./context.js";
 import { PHOTO_NOTICES, PHOTO_SCRIPTS, PhotosSection, photoRoutes } from "./photos.js";
 
@@ -75,9 +78,22 @@ const NOTICES: Record<string, string> = {
   ...PHOTO_NOTICES,
 };
 
+/** Aviso no topo: de sucesso (verde) ou, nos textos de erro, um alerta de correção. */
+function FormAlert({ message }: { message: string | undefined }): JSX.Element {
+  if (!message) return "";
+  if (!ERROR_MESSAGES.has(message)) return <Notice message={message} />;
+  return (
+    <div class="alert alert-err" role="alert">
+      <Icon name="x-circle" />
+      <span safe>{message}</span>
+    </div>
+  );
+}
+
 const FORM_ERROR = "Confira os campos destacados.";
 const FORM_ERROR_PHOTOS = "Confira as fotos enviadas.";
 const INVALID_FORM = "Não foi possível ler o formulário. Confira os dados e tente de novo.";
+const ERROR_MESSAGES = new Set<string>([FORM_ERROR, FORM_ERROR_PHOTOS, INVALID_FORM]);
 
 const NoticeQuery = Type.Object(
   { aviso: Type.Optional(Type.String({ maxLength: 40 })) },
@@ -169,6 +185,75 @@ interface PropertyPageState {
   photoErrors?: string[];
 }
 
+/** Filtros da lista de imóveis por situação das ofertas. */
+const LIST_FILTERS = {
+  todos: { label: "Todos", match: () => true },
+  publicadas: {
+    label: "Publicadas",
+    match: (p: PropertyWithOffers) => p.offers.some((o) => o.status === "published"),
+  },
+  rascunhos: {
+    label: "Rascunhos",
+    match: (p: PropertyWithOffers) => p.offers.some((o) => o.status === "draft"),
+  },
+  retiradas: {
+    label: "Retiradas",
+    match: (p: PropertyWithOffers) => p.offers.some((o) => o.status === "withdrawn"),
+  },
+  indisponiveis: {
+    label: "Indisponíveis",
+    match: (p: PropertyWithOffers) => p.offers.some((o) => !o.available),
+  },
+} as const;
+type ListFilter = keyof typeof LIST_FILTERS;
+const LIST_FILTER_KEYS = Object.keys(LIST_FILTERS) as ListFilter[];
+const isListFilter = (value: string | undefined): value is ListFilter =>
+  value !== undefined && value in LIST_FILTERS;
+
+const ListQuery = Type.Object(
+  {
+    aviso: Type.Optional(Type.String({ maxLength: 40 })),
+    situacao: Type.Optional(Type.String({ maxLength: 20 })),
+  },
+  { additionalProperties: false },
+);
+
+/** Situação da oferta com ícone e texto. */
+function OfferStatusChip({ status }: { status: OfferStatus }): JSX.Element {
+  if (status === "published") {
+    return (
+      <Chip tone="ok" icon="check">
+        <span safe>{OFFER_STATUS_LABELS[status]}</span>
+      </Chip>
+    );
+  }
+  if (status === "draft") {
+    return (
+      <Chip tone="line" icon="edit">
+        <span safe>{OFFER_STATUS_LABELS[status]}</span>
+      </Chip>
+    );
+  }
+  return (
+    <Chip tone="neutral" icon="eye-off">
+      <span safe>{OFFER_STATUS_LABELS[status]}</span>
+    </Chip>
+  );
+}
+
+/** Disponibilidade com ícone e texto. */
+function AvailabilityChip({ available }: { available: boolean }): JSX.Element {
+  return available ? (
+    <Chip tone="ok" icon="check-circle">
+      Disponível
+    </Chip>
+  ) : (
+    <Chip tone="warn" icon="clock">
+      Indisponível
+    </Chip>
+  );
+}
+
 export interface CatalogOptions {
   db: Database;
   site: SiteSettings;
@@ -193,67 +278,147 @@ export const catalogRoutes: FastifyPluginAsyncTypebox<CatalogOptions> = async (
 
   // ── Lista ──────────────────────────────────────────────────────────────────
 
-  app.get("/", { schema: { querystring: NoticeQuery } }, async (request, reply) => {
+  app.get("/", { schema: { querystring: ListQuery } }, async (request, reply) => {
     const isOwner = panelOf(request).user.role === "owner";
-    const [list, name] = await Promise.all([listProperties(db), siteName()]);
+    const [list, name, photos] = await Promise.all([
+      listProperties(db),
+      siteName(),
+      photoSummaries(db),
+    ]);
     const notice = request.query.aviso ? NOTICES[request.query.aviso] : undefined;
+    const filter = isListFilter(request.query.situacao) ? request.query.situacao : "todos";
+    const shown = list.filter((property) => LIST_FILTERS[filter].match(property));
+    const shell = panelShell(request, reply, name);
     const html = (
-      <Layout title={`Imóveis · ${name}`}>
-        <main>
-          <p>
-            <a href="/painel">← Painel</a>
-          </p>
-          <h1>Imóveis</h1>
-          <Notice message={notice} />
-          <p>
-            <a href={`${base}/novo`}>Cadastrar imóvel</a>
-            {isOwner ? (
-              <>
-                {" · "}
-                <a href={`${base}/campos`}>Campos adicionais por tipo</a>
-              </>
+      <PanelPage shell={shell} title="Imóveis" current="imoveis">
+        <PanelHead title="Imóveis">
+          <a class="btn btn-primary" href={`${base}/novo`}>
+            <Icon name="plus" />
+            Cadastrar imóvel
+          </a>
+        </PanelHead>
+        <Notice message={notice} />
+        {list.length === 0 ? (
+          <div class="empty">
+            <span class="ic">
+              <Icon name="house" size={28} />
+            </span>
+            <h2>Nenhum imóvel cadastrado ainda.</h2>
+            <p>
+              Comece pelo que você mais quer anunciar. Dá para salvar como rascunho e publicar
+              depois.
+            </p>
+            <a class="btn btn-primary" href={`${base}/novo`}>
+              <Icon name="plus" />
+              Cadastrar imóvel
+            </a>
+          </div>
+        ) : (
+          <>
+            <nav class="tabs" aria-label="Filtrar por situação">
+              {LIST_FILTER_KEYS.map((key) => {
+                const total = list.filter((property) => LIST_FILTERS[key].match(property)).length;
+                const href = key === "todos" ? base : `${base}?situacao=${key}`;
+                return key === filter ? (
+                  <a class="tab" href={href} aria-current="page">
+                    <span>{LIST_FILTERS[key].label}</span>
+                    <span class="n" safe>
+                      {String(total)}
+                    </span>
+                  </a>
+                ) : (
+                  <a class="tab" href={href}>
+                    <span>{LIST_FILTERS[key].label}</span>
+                    <span class="n" safe>
+                      {String(total)}
+                    </span>
+                  </a>
+                );
+              })}
+            </nav>
+            {shown.length === 0 ? (
+              <p class="t2">Nenhum imóvel nesta situação.</p>
             ) : (
-              ""
+              <ul class="box prop-list">
+                {shown.map((property) => {
+                  const summary = photos.get(property.id);
+                  const main = summary?.main;
+                  return (
+                    <li class="prop-row">
+                      <div class="th">
+                        {main ? (
+                          <img
+                            src={photoVariantUrl(`${base}/${property.id}/fotos`, main, "160")}
+                            width="88"
+                            height="66"
+                            alt=""
+                            loading="lazy"
+                          />
+                        ) : (
+                          <span class="th-empty">
+                            <Icon name="photo" />
+                          </span>
+                        )}
+                      </div>
+                      <div class="stack prop-info">
+                        <div class="stack prop-name">
+                          <a class="prop-title" href={propertyUrl(property.id)} safe>
+                            {property.title}
+                          </a>
+                          <span class="small t2" safe>
+                            {[
+                              PROPERTY_TYPE_LABELS[property.type],
+                              property.city ?? "",
+                              summary
+                                ? `${summary.count} ${summary.count === 1 ? "foto" : "fotos"}`
+                                : "sem fotos",
+                              `alterado em ${formatDate(property.updatedAt)}`,
+                            ]
+                              .filter(Boolean)
+                              .join(" · ")}
+                          </span>
+                        </div>
+                        <ul class="offer-lines">
+                          {property.offers.map((offer) => (
+                            <li class="row">
+                              <b class="small" safe>
+                                {OFFER_PURPOSE_LABELS[offer.purpose]}
+                              </b>
+                              <span class="small num" safe>
+                                {formatOfferPrice(offer.purpose, offer.priceCents)}
+                              </span>
+                              <OfferStatusChip status={offer.status} />
+                              <AvailabilityChip available={offer.available} />
+                              <span class="xs muted">
+                                {offer.availabilityCheckedAt
+                                  ? `confirmada em ${formatDate(offer.availabilityCheckedAt)}`
+                                  : "disponibilidade nunca confirmada"}
+                              </span>
+                            </li>
+                          ))}
+                        </ul>
+                      </div>
+                      <div class="acts">
+                        <a class="btn btn-secondary btn-sm" href={propertyUrl(property.id)}>
+                          <Icon name="edit" size={18} />
+                          Editar
+                        </a>
+                      </div>
+                    </li>
+                  );
+                })}
+              </ul>
             )}
+          </>
+        )}
+        {isOwner ? (
+          <p class="small">
+            <a href={`${base}/campos`}>Campos adicionais por tipo</a>
           </p>
-          {list.length === 0 ? (
-            <p>Nenhum imóvel cadastrado ainda.</p>
-          ) : (
-            <table>
-              <thead>
-                <tr>
-                  <th>Imóvel</th>
-                  <th>Tipo</th>
-                  <th>Ofertas</th>
-                  <th>Alterado em</th>
-                </tr>
-              </thead>
-              <tbody>
-                {list.map((property) => (
-                  <tr>
-                    <td>
-                      <a href={propertyUrl(property.id)} safe>
-                        {property.title}
-                      </a>
-                    </td>
-                    <td safe>{PROPERTY_TYPE_LABELS[property.type]}</td>
-                    <td>
-                      <ul>
-                        {property.offers.map((offer) => (
-                          <li safe>
-                            {`${OFFER_PURPOSE_LABELS[offer.purpose]} · ${formatOfferPrice(offer.purpose, offer.priceCents)} · ${OFFER_STATUS_LABELS[offer.status]}`}
-                          </li>
-                        ))}
-                      </ul>
-                    </td>
-                    <td safe>{formatDate(property.updatedAt)}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          )}
-        </main>
-      </Layout>
+        ) : (
+          ""
+        )}
+      </PanelPage>
     );
     return send(reply, await html);
   });
@@ -261,34 +426,33 @@ export const catalogRoutes: FastifyPluginAsyncTypebox<CatalogOptions> = async (
   // ── Cadastro ───────────────────────────────────────────────────────────────
 
   const newPage = async (
-    csrf: string,
+    shell: PanelShell,
     values: FormValues,
     errors: FieldErrors,
     notice?: string,
   ) => (
-    <Layout title={`Cadastrar imóvel · ${await siteName()}`}>
-      <main>
-        <p>
-          <a href={base}>← Imóveis</a>
-        </p>
-        <h1>Cadastrar imóvel</h1>
-        <Notice message={notice} />
-        <form method="post" action={base}>
-          <CsrfField token={csrf} />
-          <PropertyFields values={values} errors={errors} />
-          <fieldset>
-            <legend>Oferta</legend>
-            <OfferFields values={values} errors={errors} />
-          </fieldset>
-          <p>A oferta fica em rascunho até você publicá-la na página do imóvel.</p>
-          <button type="submit">Salvar</button>
-        </form>
-      </main>
-    </Layout>
+    <PanelPage shell={shell} title="Cadastrar imóvel" current="imoveis">
+      <PanelHead title="Cadastrar imóvel" back={{ href: base, label: "Imóveis" }} />
+      <FormAlert message={notice} />
+      <form method="post" action={base} class="box pn-form">
+        <CsrfField token={shell.csrf} />
+        <PropertyFields values={values} errors={errors} />
+        <fieldset>
+          <legend>Oferta</legend>
+          <OfferFields values={values} errors={errors} />
+        </fieldset>
+        <p class="hint">A oferta fica em rascunho até você publicá-la na página do imóvel.</p>
+        <button type="submit" class="btn btn-primary">
+          Salvar
+        </button>
+      </form>
+    </PanelPage>
   );
 
+  const shellOf = async (reply: FastifyReply) => panelShell(reply.request, reply, await siteName());
+
   app.get("/novo", async (_request, reply) => {
-    return send(reply, await newPage(reply.generateCsrf(), {}, {}));
+    return send(reply, await newPage(await shellOf(reply), {}, {}));
   });
 
   app.post(
@@ -297,7 +461,7 @@ export const catalogRoutes: FastifyPluginAsyncTypebox<CatalogOptions> = async (
     async (request, reply) => {
       const values = formValues(request.body, [...PROPERTY_FIELDS, ...OFFER_FIELDS]);
       if (request.validationError) {
-        return send(reply.code(400), await newPage(reply.generateCsrf(), values, {}, INVALID_FORM));
+        return send(reply.code(400), await newPage(await shellOf(reply), values, {}, INVALID_FORM));
       }
       const property = parseProperty(values);
       const offer = parseOffer(values);
@@ -308,7 +472,7 @@ export const catalogRoutes: FastifyPluginAsyncTypebox<CatalogOptions> = async (
         };
         return send(
           reply.code(400),
-          await newPage(reply.generateCsrf(), values, errors, FORM_ERROR),
+          await newPage(await shellOf(reply), values, errors, FORM_ERROR),
         );
       }
       const id = await createListing(db, property.value, offer.value);
@@ -320,14 +484,14 @@ export const catalogRoutes: FastifyPluginAsyncTypebox<CatalogOptions> = async (
   // ── Página do imóvel ───────────────────────────────────────────────────────
 
   const propertyPage = async (
-    csrf: string,
+    shell: PanelShell,
     property: PropertyWithOffers,
     attributes: AttributeWithValue[],
     isOwner: boolean,
     photos: Photo[],
     state: PropertyPageState,
   ) => {
-    const name = await siteName();
+    const csrf = shell.csrf;
     const attributeForm = state.attributes ?? {
       values: attributeFormValues(attributes),
       errors: {},
@@ -339,50 +503,68 @@ export const catalogRoutes: FastifyPluginAsyncTypebox<CatalogOptions> = async (
     const propertyForm = state.property ?? { values: propertyValues(property), errors: {} };
     const newOffer = state.newOffer ?? { values: {}, errors: {} };
     return (
-      <Layout title={`${property.title} · ${name}`} scripts={PHOTO_SCRIPTS}>
-        <main>
-          <p>
-            <a href={base}>← Imóveis</a>
-          </p>
-          <h1 safe>{property.title}</h1>
-          <Notice message={state.notice} />
+      <PanelPage shell={shell} title={property.title} current="imoveis" scripts={PHOTO_SCRIPTS}>
+        <PanelHead title={property.title} back={{ href: base, label: "Imóveis" }}>
+          {property.offers.some((offer) => offer.status === "published" && offer.available) ? (
+            <a class="btn btn-secondary btn-sm" href="/">
+              <Icon name="external" size={18} />
+              Ver no site
+            </a>
+          ) : (
+            ""
+          )}
+        </PanelHead>
+        <nav class="anchor-nav" aria-label="Seções do imóvel">
+          <a href="#ofertas">Ofertas</a>
+          <a href="#fotos">Fotos</a>
+          <a href="#dados">Dados</a>
+          <a href="#campos">Campos adicionais</a>
+        </nav>
+        <FormAlert message={state.notice} />
 
-          <Section title="Ofertas">
-            {property.offers.map((offer) => {
-              const price =
-                state.price?.offerId === offer.id
-                  ? state.price
-                  : { values: { price: formatPriceInput(offer.priceCents) }, errors: {} };
-              const offerUrl = `${action}/ofertas/${offer.id}`;
-              return (
-                <article>
+        <Section title="Ofertas" id="ofertas">
+          {property.offers.map((offer) => {
+            const price =
+              state.price?.offerId === offer.id
+                ? state.price
+                : { values: { price: formatPriceInput(offer.priceCents) }, errors: {} };
+            const offerUrl = `${action}/ofertas/${offer.id}`;
+            return (
+              <article class="offer">
+                <div class="offer-h">
                   <h3 safe>
                     {`${OFFER_PURPOSE_LABELS[offer.purpose]} · ${formatOfferPrice(offer.purpose, offer.priceCents)}`}
                   </h3>
-                  <p>
-                    Situação: <strong safe>{OFFER_STATUS_LABELS[offer.status]}</strong>
-                    {offer.status === "published" ? (
-                      <>
-                        {" "}
-                        desde <span safe>{formatDate(offer.publishedAt)}</span>
-                      </>
-                    ) : (
-                      ""
-                    )}
-                  </p>
-                  <p>
-                    Disponibilidade:{" "}
-                    <strong>{offer.available ? "Disponível" : "Indisponível"}</strong>
-                    {" · "}
-                    {offer.availabilityCheckedAt ? (
-                      <>
-                        última confirmação em{" "}
-                        <span safe>{formatDate(offer.availabilityCheckedAt)}</span>
-                      </>
-                    ) : (
-                      "nunca confirmada"
-                    )}
-                  </p>
+                  <div class="row">
+                    <OfferStatusChip status={offer.status} />
+                    <AvailabilityChip available={offer.available} />
+                  </div>
+                </div>
+                <p class="small t2">
+                  Situação: <strong safe>{OFFER_STATUS_LABELS[offer.status]}</strong>
+                  {offer.status === "published" ? (
+                    <>
+                      {" "}
+                      desde <span safe>{formatDate(offer.publishedAt)}</span>
+                    </>
+                  ) : (
+                    ""
+                  )}
+                </p>
+                <p class="small t2">
+                  Disponibilidade:{" "}
+                  <strong>{offer.available ? "Disponível" : "Indisponível"}</strong>
+                  {" · "}
+                  {offer.availabilityCheckedAt ? (
+                    <>
+                      última confirmação em{" "}
+                      <span safe>{formatDate(offer.availabilityCheckedAt)}</span>
+                    </>
+                  ) : (
+                    "nunca confirmada"
+                  )}
+                </p>
+                <div class="row offer-acts">
                   <ActionButton
                     action={`${offerUrl}/disponivel`}
                     csrf={csrf}
@@ -397,11 +579,6 @@ export const catalogRoutes: FastifyPluginAsyncTypebox<CatalogOptions> = async (
                   ) : (
                     ""
                   )}
-                  <form method="post" action={`${offerUrl}/preco`}>
-                    <CsrfField token={csrf} />
-                    <PriceInput values={price.values} errors={price.errors} />
-                    <button type="submit">Salvar preço</button>
-                  </form>
                   {offer.status === "published" ? (
                     <ActionButton
                       action={`${offerUrl}/retirar`}
@@ -413,72 +590,86 @@ export const catalogRoutes: FastifyPluginAsyncTypebox<CatalogOptions> = async (
                       action={`${offerUrl}/publicar`}
                       csrf={csrf}
                       label="Publicar no site"
+                      variant="primary"
                     />
                   )}
-                </article>
-              );
-            })}
-            {missing.length > 0 ? (
-              <form method="post" action={`${action}/ofertas`}>
-                <h3>Nova oferta</h3>
-                <CsrfField token={csrf} />
-                <OfferFields values={newOffer.values} errors={newOffer.errors} purposes={missing} />
-                <button type="submit">Criar oferta</button>
-              </form>
-            ) : (
-              ""
-            )}
-          </Section>
-
-          <PhotosSection
-            propertyId={property.id}
-            photos={photos}
-            csrf={csrf}
-            errors={state.photoErrors}
-          />
-
-          <Section title="Dados do imóvel">
-            <p safe>{characteristicsText(property)}</p>
-            {property.city ? (
-              <>
-                <p>O anúncio mostra esta localização:</p>
-                <LocationLine location={publicLocation(property)} />
-              </>
-            ) : (
-              <p>Localização ainda não informada.</p>
-            )}
-            <form method="post" action={action}>
+                </div>
+                <form method="post" action={`${offerUrl}/preco`} class="price-form">
+                  <CsrfField token={csrf} />
+                  <PriceInput values={price.values} errors={price.errors} />
+                  <button type="submit" class="btn btn-secondary btn-sm">
+                    Salvar preço
+                  </button>
+                </form>
+              </article>
+            );
+          })}
+          {missing.length > 0 ? (
+            <form method="post" action={`${action}/ofertas`} class="offer pn-form">
+              <h3>Nova oferta</h3>
               <CsrfField token={csrf} />
-              <PropertyFields values={propertyForm.values} errors={propertyForm.errors} />
-              <button type="submit">Salvar dados do imóvel</button>
+              <OfferFields values={newOffer.values} errors={newOffer.errors} purposes={missing} />
+              <button type="submit" class="btn btn-secondary">
+                Criar oferta
+              </button>
             </form>
-          </Section>
+          ) : (
+            ""
+          )}
+        </Section>
 
-          <Section title="Campos adicionais">
-            {attributes.length === 0 ? (
-              <p safe>{`Nenhum campo adicional para ${PROPERTY_TYPE_LABELS[property.type]}.`}</p>
-            ) : (
-              <form method="post" action={`${action}/campos`}>
-                <CsrfField token={csrf} />
-                <p>Deixe em branco o que não se aplica.</p>
-                <AttributeValueFields
-                  attributes={attributes}
-                  values={attributeForm.values}
-                  errors={attributeForm.errors}
-                />
-                <button type="submit">Salvar campos adicionais</button>
-              </form>
-            )}
-            {isOwner ? (
-              <p>
-                <a href={`${base}/campos`}>Configurar os campos de cada tipo</a>
-              </p>
-            ) : (
-              ""
-            )}
-          </Section>
-        </main>
-      </Layout>
+        <PhotosSection
+          propertyId={property.id}
+          photos={photos}
+          csrf={csrf}
+          errors={state.photoErrors}
+        />
+
+        <Section title="Dados do imóvel" id="dados">
+          <p safe>{characteristicsText(property)}</p>
+          {property.city ? (
+            <>
+              <p>O anúncio mostra esta localização:</p>
+              <LocationLine location={publicLocation(property)} />
+            </>
+          ) : (
+            <p>Localização ainda não informada.</p>
+          )}
+          <form method="post" action={action} class="pn-form">
+            <CsrfField token={csrf} />
+            <PropertyFields values={propertyForm.values} errors={propertyForm.errors} />
+            <button type="submit" class="btn btn-primary">
+              Salvar dados do imóvel
+            </button>
+          </form>
+        </Section>
+
+        <Section title="Campos adicionais" id="campos">
+          {attributes.length === 0 ? (
+            <p safe>{`Nenhum campo adicional para ${PROPERTY_TYPE_LABELS[property.type]}.`}</p>
+          ) : (
+            <form method="post" action={`${action}/campos`} class="pn-form">
+              <CsrfField token={csrf} />
+              <p>Deixe em branco o que não se aplica.</p>
+              <AttributeValueFields
+                attributes={attributes}
+                values={attributeForm.values}
+                errors={attributeForm.errors}
+              />
+              <button type="submit" class="btn btn-primary">
+                Salvar campos adicionais
+              </button>
+            </form>
+          )}
+          {isOwner ? (
+            <p>
+              <a href={`${base}/campos`}>Configurar os campos de cada tipo</a>
+            </p>
+          ) : (
+            ""
+          )}
+        </Section>
+      </PanelPage>
     );
   };
 
@@ -496,7 +687,7 @@ export const catalogRoutes: FastifyPluginAsyncTypebox<CatalogOptions> = async (
       const photos = await listPhotos(db, property.id);
       return send(
         reply,
-        await propertyPage(reply.generateCsrf(), property, attributes, isOwner, photos, {
+        await propertyPage(await shellOf(reply), property, attributes, isOwner, photos, {
           notice,
         }),
       );
@@ -517,7 +708,7 @@ export const catalogRoutes: FastifyPluginAsyncTypebox<CatalogOptions> = async (
     const photos = await listPhotos(db, id);
     return send(
       reply.code(status),
-      await propertyPage(reply.generateCsrf(), property, attributes, isOwner, photos, state),
+      await propertyPage(await shellOf(reply), property, attributes, isOwner, photos, state),
     );
   }
 
@@ -675,5 +866,6 @@ export const catalogRoutes: FastifyPluginAsyncTypebox<CatalogOptions> = async (
       rerender(reply, id, { notice: FORM_ERROR_PHOTOS, photoErrors }, status),
     redirectTo: (reply, id, notice) => reply.redirect(propertyUrl(id, notice), 303),
     notFound,
+    shellOf,
   });
 };

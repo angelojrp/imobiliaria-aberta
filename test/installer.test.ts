@@ -40,7 +40,7 @@ describe("instalador", async () => {
 
     const jar = await loginWithLink(app, mailer, owner.email);
     const panel = await browse(app, jar, { url: "/painel" });
-    expect(panel.body).toContain("(dono)");
+    expect(panel.body).toContain('<span class="xs muted">dono</span>');
   });
 
   it("mostra as verificações de ambiente antes do formulário", async () => {

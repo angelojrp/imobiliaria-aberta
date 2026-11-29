@@ -324,3 +324,21 @@ export async function publicPhotosByProperty(
   }
   return byProperty;
 }
+
+/** Foto principal (posição 1) e total de fotos de cada imóvel, para a lista do painel. */
+export async function photoSummaries(
+  db: Database,
+): Promise<Map<string, { main: Photo | undefined; count: number }>> {
+  const rows = await db
+    .select()
+    .from(propertyPhotos)
+    .orderBy(asc(propertyPhotos.position), asc(propertyPhotos.createdAt));
+  const result = new Map<string, { main: Photo | undefined; count: number }>();
+  for (const row of rows) {
+    const current = result.get(row.propertyId) ?? { main: undefined, count: 0 };
+    current.count++;
+    current.main ??= row;
+    result.set(row.propertyId, current);
+  }
+  return result;
+}

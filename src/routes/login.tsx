@@ -5,6 +5,7 @@ import { loadPanelContext } from "../auth/fastify.js";
 import { sendAccessLink } from "../auth/links.js";
 import type { SiteSettings } from "../site/settings.js";
 import { CsrfField, Notice } from "../views/forms.js";
+import { Icon } from "../views/icons.js";
 import { Layout } from "../views/layout.js";
 import { PASSKEY_SCRIPTS } from "./assets.js";
 
@@ -51,29 +52,41 @@ export const loginRoutes: FastifyPluginAsyncTypebox<LoginOptions> = async (app, 
     const siteName = (await site.identity()).name;
     return (
       <Layout title={`Entrar · ${siteName}`} scripts={PASSKEY_SCRIPTS}>
-        <main>
-          <h1 safe>{siteName}</h1>
-          <Notice message={message} />
-          <section>
-            <h2>Entrar com passkey</h2>
-            <p>Use a digital, o rosto ou o PIN deste aparelho.</p>
-            <button type="button" data-passkey-login>
-              Entrar com passkey
-            </button>
-            <p data-passkey-status role="status"></p>
-            <noscript>A passkey precisa de JavaScript. Use o link por e-mail.</noscript>
-          </section>
-          <section>
-            <h2>Receber link por e-mail</h2>
-            <p>Para o primeiro acesso, um aparelho novo ou se você perdeu a passkey.</p>
-            <form method="post" action="/entrar/link">
-              <CsrfField token={csrf} />
-              <label>
-                E-mail <input name="email" type="email" required maxlength="255" />
-              </label>{" "}
-              <button type="submit">Enviar link</button>
-            </form>
-          </section>
+        <main class="auth">
+          <div class="box auth-card">
+            <div class="stack auth-head">
+              <p class="eyebrow">Painel</p>
+              <h1 safe>{siteName}</h1>
+            </div>
+            <Notice message={message} />
+            <section class="stack">
+              <h2>Entrar com passkey</h2>
+              <p class="small t2">Use a digital, o rosto ou o PIN deste aparelho.</p>
+              <button type="button" class="btn btn-primary btn-block" data-passkey-login>
+                <Icon name="shield" />
+                Entrar com passkey
+              </button>
+              <p data-passkey-status role="status"></p>
+              <noscript>A passkey precisa de JavaScript. Use o link por e-mail.</noscript>
+            </section>
+            <p class="auth-sep">ou</p>
+            <section class="stack">
+              <h2>Receber link por e-mail</h2>
+              <p class="small t2">
+                Para o primeiro acesso, um aparelho novo ou se você perdeu a passkey.
+              </p>
+              <form method="post" action="/entrar/link" class="stack">
+                <CsrfField token={csrf} />
+                <label>
+                  E-mail <input name="email" type="email" required maxlength="255" />
+                </label>
+                <button type="submit" class="btn btn-secondary btn-block">
+                  <Icon name="mail" />
+                  Enviar link
+                </button>
+              </form>
+            </section>
+          </div>
         </main>
       </Layout>
     );
@@ -116,14 +129,22 @@ export const loginRoutes: FastifyPluginAsyncTypebox<LoginOptions> = async (app, 
       const siteName = (await site.identity()).name;
       const html = (
         <Layout title={`Entrar · ${siteName}`}>
-          <main>
-            <h1 safe>{siteName}</h1>
-            <form method="get" action={`${AUTH_BASE_PATH}/magic-link/verify`}>
-              <input type="hidden" name="token" value={request.query.token} />
-              <input type="hidden" name="callbackURL" value="/painel" />
-              <input type="hidden" name="errorCallbackURL" value="/entrar" />
-              <button type="submit">Entrar no painel</button>
-            </form>
+          <main class="auth">
+            <div class="box auth-card">
+              <div class="stack auth-head">
+                <p class="eyebrow">Painel</p>
+                <h1 safe>{siteName}</h1>
+              </div>
+              <p class="t2">Confirme para entrar no painel com este link de acesso.</p>
+              <form method="get" action={`${AUTH_BASE_PATH}/magic-link/verify`}>
+                <input type="hidden" name="token" value={request.query.token} />
+                <input type="hidden" name="callbackURL" value="/painel" />
+                <input type="hidden" name="errorCallbackURL" value="/entrar" />
+                <button type="submit" class="btn btn-primary btn-block">
+                  Entrar no painel
+                </button>
+              </form>
+            </div>
           </main>
         </Layout>
       );

@@ -63,7 +63,7 @@ describe("acesso ao painel", async () => {
 
       const panel = await browse(app, jar, { url: "/painel" });
       expect(panel.statusCode).toBe(200);
-      expect(panel.body).toContain("(assistente)");
+      expect(panel.body).toContain('<span class="xs muted">assistente</span>');
 
       const security = await browse(app, jar, { url: "/painel/seguranca" });
       expect(security.statusCode).toBe(200);

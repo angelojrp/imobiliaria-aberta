@@ -116,7 +116,8 @@ Cada componente é uma classe no CSS base. Estado, cor e variação são classe 
 | Rodapé | `.ftr`, `.ftr-bottom` | Contatos, redes, cidades e CRECI quando houver. |
 | Estado vazio | `.empty` | Ícone, frase curta e uma ação. |
 | Painel | `.pn`, `.pn-side`, `.pn-nav`, `.pn-link`, `.pn-main`, `.pn-head`, `.tabs`/`.tab`, `.prop-row`, `.offer`, `.form-grid`, `.drop`, `.ph-grid`/`.ph-item`, `.chk` (verificações do instalador), `.steps`, `.update` | Menu lateral a partir de 880 px; abas e menu rolam na horizontal no celular. |
-| Diálogo | `<dialog class="dlg">` + `.dlg-acts` | `showModal()`, foco inicial em "Cancelar", Esc fecha e o foco volta ao botão de origem. Sem JavaScript, a confirmação é uma página. |
+| Diálogo | `<dialog class="dlg">` + `.dlg-acts` | `showModal()`, foco inicial em "Cancelar", Esc fecha e o foco volta ao botão de origem. Sem JavaScript, a confirmação é uma página. No painel, use `ConfirmLink` e `ConfirmContent` de `src/views/panel.tsx`; o `assets/confirmar.js` monta o diálogo. |
+| Estrutura do painel | `PanelPage`, `PanelHead`, `Chip` (`src/views/panel.tsx`); `.pn`, `.pn-side`, `.pn-main`, `.tabs`, `.prop-row`, `.offer`, `.ph-grid`, `.drop`, `.list`, `.auth-card` | Menu lateral a partir de 880 px; no celular, uma faixa que rola. Os campos sem classe dos formulários do painel ganham o visual do sistema. |
 
 ### Foco e movimento
 
@@ -183,6 +184,9 @@ Telas reais com dados e imagens fictícias, tiradas com a cor padrão em 360 px 
 | Sobre | [sobre-celular.png](capturas/sobre-celular.png) | [sobre-desktop.png](capturas/sobre-desktop.png) |
 | Equipe | [equipe-celular.png](capturas/equipe-celular.png) | [equipe-desktop.png](capturas/equipe-desktop.png) |
 | Contato | [contato-celular.png](capturas/contato-celular.png) | [contato-desktop.png](capturas/contato-desktop.png) |
+| Painel · Entrar | [painel-entrar-celular.png](capturas/painel-entrar-celular.png) | |
+| Painel · Início | | [painel-inicio-desktop.png](capturas/painel-inicio-desktop.png) |
+| Painel · Imóveis e edição | [painel-imovel-celular.png](capturas/painel-imovel-celular.png) | [painel-imoveis-desktop.png](capturas/painel-imoveis-desktop.png) |
 | Modo escuro | [home-escuro-celular.png](capturas/home-escuro-celular.png) | [contato-escuro-desktop.png](capturas/contato-escuro-desktop.png) |
 
 ## Checklist WCAG AA

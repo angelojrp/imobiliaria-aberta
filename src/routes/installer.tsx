@@ -18,6 +18,7 @@ import {
 } from "../installer/environment.js";
 import { COLOR_PATTERN, DEFAULT_COLOR, identityRows, type SiteSettings } from "../site/settings.js";
 import { CsrfField } from "../views/forms.js";
+import { Icon } from "../views/icons.js";
 import { Layout } from "../views/layout.js";
 
 const InstallBody = Type.Object(
@@ -77,17 +78,33 @@ const STATUS_LABELS: Record<EnvironmentCheck["status"], string> = {
   warning: "Atenção",
   error: "Corrigir",
 };
+/** Selo de cada estado: ícone e texto, nunca só cor. */
+const STATUS_CHIPS: Record<EnvironmentCheck["status"], string> = {
+  ok: "chip-ok",
+  warning: "chip-warn",
+  error: "chip-err",
+};
+const STATUS_ICONS: Record<EnvironmentCheck["status"], "check-circle" | "alert" | "x-circle"> = {
+  ok: "check-circle",
+  warning: "alert",
+  error: "x-circle",
+};
 
 function EnvironmentChecks({ checks }: { checks: EnvironmentCheck[] }): JSX.Element {
   return (
-    <section>
+    <section class="stack">
       <h2>1. Verificação do ambiente</h2>
       <ul class="checks">
         {checks.map((check) => (
           <li class={check.status} data-check={check.id} data-status={check.status}>
-            <strong safe>{`${STATUS_LABELS[check.status]} · ${check.label}`}</strong>
-            <br />
-            <span safe>{check.message}</span>
+            <strong safe>{check.label}</strong>
+            <span class={`chip ${STATUS_CHIPS[check.status]}`}>
+              <Icon name={STATUS_ICONS[check.status]} size={16} />
+              <span safe>{STATUS_LABELS[check.status]}</span>
+            </span>
+            <span class="small t2 check-msg" safe>
+              {check.message}
+            </span>
           </li>
         ))}
       </ul>
@@ -105,12 +122,12 @@ function InstallForm({
   values?: InstallValues;
 }): JSX.Element {
   return (
-    <section>
+    <section class="stack">
       <h2>2. Seus dados e os do site</h2>
-      <form method="post" action="/instalar">
+      <form method="post" action="/instalar" class="stack">
         <CsrfField token={csrf} />
         {error ? (
-          <p role="alert" safe>
+          <p class="alert alert-err" role="alert" safe>
             {error}
           </p>
         ) : (
@@ -178,7 +195,9 @@ function InstallForm({
           </p>
           <p>Você poderá ajustar o nome, a cidade e a cor depois.</p>
         </fieldset>
-        <button type="submit">Concluir instalação</button>
+        <button type="submit" class="btn btn-primary">
+          Concluir instalação
+        </button>
       </form>
     </section>
   );
@@ -197,9 +216,11 @@ export const installerRoutes: FastifyPluginAsyncTypebox<InstallerOptions> = asyn
     const { name } = await site.identity().catch(() => ({ name: config.SITE_NAME }));
     return (
       <Layout title={`${heading} · ${name}`}>
-        <main>
-          <h1 safe>{heading}</h1>
-          {body}
+        <main class="auth">
+          <div class="box auth-card wide">
+            <h1 safe>{heading}</h1>
+            {body}
+          </div>
         </main>
       </Layout>
     );

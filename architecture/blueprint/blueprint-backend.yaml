@@ -33,7 +33,7 @@ project_structure:
     - "src/site/ — identidade do site (settings.ts): nome, cidades, cor, WhatsApp, redes sociais, logotipo e foto"
     - "src/updates/ — versão instalada e consulta das versões publicadas (releases.ts)"
     - "src/routes/ — um plugin Fastify por área (health, home, theme, maintenance, installer, login, photos, identity, panel/ com security, site, catalog, attributes e photos; depois public, feed)"
-    - "assets/ — arquivos do navegador servidos por src/routes/assets.ts (sem build, sem inline): passkey.js, photos.js, site.css (CSS base), icones.svg (sprite) e fonts/ (Figtree, OFL-1.1)"
+    - "assets/ — arquivos do navegador servidos por src/routes/assets.ts (sem build, sem inline): passkey.js, photos.js, confirmar.js (diálogo de confirmação do painel), site.css (CSS base), icones.svg (sprite) e fonts/ (Figtree, OFL-1.1)"
     - "src/views/ — componentes TSX compartilhados (layout, formulários, campos do catálogo, aviso de versão)"
     - "drizzle/ — migrações SQL geradas pelo drizzle-kit, versionadas"
     - "test/ — testes Vitest contra MySQL real"
@@ -174,13 +174,15 @@ views:
     - "Sem atributo style= nem <style> nas páginas (CSP): variações de cor, aparência e estado viram classe ou atributo data-*."
     - "Mesmo HTML no celular e no desktop; o layout muda só pelo CSS, com pontos de quebra em 560 px e 880 px (ADR-008)."
     - "Toda tela funciona sem JavaScript e passa no checklist WCAG AA de docs/design/identidade-visual.md."
+    - "Painel (#69): toda tela usa PanelPage (src/views/panel.tsx). Ação destrutiva passa por uma rota GET de confirmação (ConfirmContent) e um POST; assets/confirmar.js troca a página por um <dialog> com foco inicial em Cancelar. Rotas de confirmação: /painel/imoveis/:id/fotos/:photoId/excluir, /painel/imoveis/campos/:id/excluir, /painel/site/equipe/:id/excluir, /painel/seguranca/passkeys/:id/excluir e /painel/seguranca/usuarios/:id/excluir (só o dono)."
+    - "Identidade no painel em abas: Dados (/painel/site), Sobre (/painel/site/sobre) e Equipe (/painel/site/equipe)."
 
 # Sistema visual (ADR-008).
 theme:
   status: partial
   guide: ../../docs/design/identidade-visual.md
   implemented: "Paleta (src/site/palette.ts), /tema.css só com as variáveis, CSS base (assets/site.css), fonte, sprite de ícones (assets/icones.svg, componente Icon em src/views/icons.tsx) e componentes (#63)."
-  planned: "Redesenho do painel (#69). Aparência clara, escura ou automática entregue em #70 (site.appearance, data-aparencia no <html> das páginas públicas; o painel fica claro). As versões reduzidas das imagens (#64) estão em media."
+  planned: "Painel redesenhado em #69. Aparência clara, escura ou automática entregue em #70 (site.appearance, data-aparencia no <html> das páginas públicas; o painel fica claro). As versões reduzidas das imagens (#64) estão em media."
   palette: "src/site/palette.ts deriva de --brand as variáveis --brand-fill, --brand-hover, --brand-contrast, --brand-ink, --brand-soft, --brand-line, --brand-ink-d e --brand-soft-d por contraste WCAG 2.x (misturas em sRGB)."
   rules:
     - "Contraste garantido por cálculo para qualquer cor #rrggbb: texto da cor e texto sobre botão >= 4,5:1 contra os fundos em que aparecem; nunca aviso ao corretor."

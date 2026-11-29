@@ -4,6 +4,7 @@ import { Type } from "typebox";
 import type { Database } from "../../db/client.js";
 import { sanitizeImage } from "../../media/images.js";
 import type { MediaStorage } from "../../media/storage.js";
+import type { SiteSettings } from "../../site/settings.js";
 import { formatWhatsapp } from "../../site/settings.js";
 import {
   createMember,
@@ -28,11 +29,20 @@ import {
   updateMember,
 } from "../../site/team.js";
 import { ActionButton, CsrfField, Notice, Section } from "../../views/forms.js";
-import { Layout } from "../../views/layout.js";
+import { Icon } from "../../views/icons.js";
+import {
+  Chip,
+  ConfirmContent,
+  ConfirmLink,
+  PanelHead,
+  PanelPage,
+  type PanelShell,
+  panelShell,
+} from "../../views/panel.js";
 import { MemberPhoto } from "../../views/team.js";
 import { imageFilePattern, requestedImage, sendStoredImage } from "../photos.js";
 import { requireOwner } from "./context.js";
-import { REJECTIONS, UPLOAD_ERRORS, uploadedFile } from "./site.js";
+import { IdentityTabs, REJECTIONS, UPLOAD_ERRORS, uploadedFile } from "./site.js";
 
 /** Endereço base da equipe no painel. */
 const BASE = "/painel/site/equipe";
@@ -183,172 +193,207 @@ function MemberFields({ values, errors }: { values: MemberInput; errors: MemberE
 }
 
 function TeamPage({
+  shell,
   team,
-  csrf,
   notice,
   values = EMPTY,
   errors = {},
 }: {
+  shell: PanelShell;
   team: TeamMember[];
-  csrf: string;
   notice?: string | undefined;
   values?: MemberInput;
   errors?: MemberErrors;
 }): JSX.Element {
+  const csrf = shell.csrf;
   const visible = team.filter((member) => member.isPublic).length;
   return (
-    <Layout title="Equipe · Painel">
-      <main>
-        <p>
-          <a href="/painel/site">← Identidade do site</a>
-        </p>
-        <h1>Equipe</h1>
-        <Notice message={notice} />
-        <p>
-          {visible >= TEAM_PAGE_MIN
-            ? `${visible} pessoas aparecem na página Equipe do site.`
-            : visible === 1
-              ? "Com uma pessoa visível, o cartão dela aparece na página inicial. A página Equipe entra no site a partir de 2 pessoas."
-              : "Ninguém aparece no site ainda. A página Equipe entra no site a partir de 2 pessoas visíveis."}
-        </p>
-        {team.length > 0 ? (
-          <ol>
-            {team.map((member, index) => (
-              <li>
+    <PanelPage shell={shell} title="Equipe" current="site">
+      <PanelHead title="Identidade do site" />
+      <IdentityTabs current="equipe" />
+      <Notice message={notice} />
+      <p class="t2">
+        {visible >= TEAM_PAGE_MIN
+          ? `${visible} pessoas aparecem na página Equipe do site.`
+          : visible === 1
+            ? "Com uma pessoa visível, o cartão dela aparece na página inicial. A página Equipe entra no site a partir de 2 pessoas."
+            : "Ninguém aparece no site ainda. A página Equipe entra no site a partir de 2 pessoas visíveis."}
+      </p>
+      {team.length > 0 ? (
+        <ol class="box prop-list">
+          {team.map((member, index) => (
+            <li class="prop-row team-row">
+              <div class="th th-square">
                 <MemberPhoto member={member} size={64} prefix={PANEL_PHOTO_PREFIX} />
-                <p>
-                  <strong safe>{member.name}</strong>
-                  {member.role ? <span safe>{` · ${member.role}`}</span> : ""}
-                  {member.isPublic ? " · no site" : " · oculta"}
-                </p>
-                <p>
-                  <a href={`${BASE}/${member.id}`}>Editar</a>
-                </p>
+              </div>
+              <div class="stack prop-name">
+                <a class="prop-title" href={`${BASE}/${member.id}`} safe>
+                  {member.name}
+                </a>
+                <span class="row">
+                  {member.role ? (
+                    <span class="small t2" safe>
+                      {member.role}
+                    </span>
+                  ) : (
+                    ""
+                  )}
+                  {member.isPublic ? (
+                    <Chip tone="ok" icon="eye">
+                      No site
+                    </Chip>
+                  ) : (
+                    <Chip tone="neutral" icon="eye-off">
+                      Oculta
+                    </Chip>
+                  )}
+                </span>
+              </div>
+              <div class="acts">
+                <a class="btn btn-secondary btn-sm" href={`${BASE}/${member.id}`}>
+                  <Icon name="edit" size={18} />
+                  Editar
+                </a>
                 {index > 0 ? (
-                  <ActionButton action={`${BASE}/${member.id}/subir`} csrf={csrf} label="Subir" />
+                  <ActionButton
+                    action={`${BASE}/${member.id}/subir`}
+                    csrf={csrf}
+                    label="Subir"
+                    ariaLabel={`Subir ${member.name}`}
+                  />
                 ) : (
                   ""
                 )}
                 {index < team.length - 1 ? (
-                  <ActionButton action={`${BASE}/${member.id}/descer`} csrf={csrf} label="Descer" />
+                  <ActionButton
+                    action={`${BASE}/${member.id}/descer`}
+                    csrf={csrf}
+                    label="Descer"
+                    ariaLabel={`Descer ${member.name}`}
+                  />
                 ) : (
                   ""
                 )}
-              </li>
-            ))}
-          </ol>
+              </div>
+            </li>
+          ))}
+        </ol>
+      ) : (
+        ""
+      )}
+      <Section title="Acrescentar pessoa">
+        {Object.keys(errors).length > 0 ? (
+          <p role="alert">Nada foi salvo. Corrija os campos indicados.</p>
         ) : (
           ""
         )}
-        <Section title="Acrescentar pessoa">
-          {Object.keys(errors).length > 0 ? (
-            <p role="alert">Nada foi salvo. Corrija os campos indicados.</p>
-          ) : (
-            ""
-          )}
-          <form method="post" action={BASE}>
-            <CsrfField token={csrf} />
-            <MemberFields values={values} errors={errors} />
-            <button type="submit">Acrescentar à equipe</button>
-          </form>
-        </Section>
-      </main>
-    </Layout>
+        <form method="post" action={BASE} class="pn-form">
+          <CsrfField token={csrf} />
+          <MemberFields values={values} errors={errors} />
+          <button type="submit" class="btn btn-primary">
+            Acrescentar à equipe
+          </button>
+        </form>
+      </Section>
+    </PanelPage>
   );
 }
 
 function MemberPage({
+  shell,
   member,
-  csrf,
   notice,
   values,
   errors = {},
   photoError,
 }: {
+  shell: PanelShell;
   member: TeamMember;
-  csrf: string;
   notice?: string | undefined;
   values?: MemberInput;
   errors?: MemberErrors;
   photoError?: string;
 }): JSX.Element {
+  const csrf = shell.csrf;
   const action = `${BASE}/${member.id}`;
   return (
-    <Layout title={`${member.name} · Equipe`}>
-      <main>
-        <p>
-          <a href={BASE}>← Equipe</a>
-        </p>
-        <h1 safe>{member.name}</h1>
-        <Notice message={notice} />
-        <Section title="Dados">
-          {Object.keys(errors).length > 0 ? (
-            <p role="alert">Nada foi salvo. Corrija os campos indicados.</p>
-          ) : (
-            ""
-          )}
-          <form method="post" action={action}>
-            <CsrfField token={csrf} />
-            <MemberFields values={values ?? valuesOf(member)} errors={errors} />
-            <button type="submit">Salvar</button>
-          </form>
-        </Section>
-        <Section title="Foto">
-          <p>Prefira uma foto quadrada, de rosto. O site apaga os metadados da imagem.</p>
-          {photoError ? (
-            <p role="alert" safe>
-              {`A foto não foi salva. ${photoError}`}
-            </p>
-          ) : (
-            ""
-          )}
-          <MemberPhoto member={member} size={160} prefix={PANEL_PHOTO_PREFIX} />
-          <form method="post" action={`${action}/foto`} enctype="multipart/form-data">
-            <CsrfField token={csrf} />
-            <label>
-              Escolher foto{" "}
-              <input type="file" name="imagem" accept="image/jpeg,image/png,image/webp" required />
-            </label>
-            <button type="submit">Enviar</button>
-          </form>
-          {member.photoKey ? (
-            <ActionButton action={`${action}/foto/remover`} csrf={csrf} label="Remover foto" />
-          ) : (
-            ""
-          )}
-        </Section>
-        <Section title="Excluir">
-          <p>A pessoa sai da equipe e do site. Os imóveis não mudam.</p>
-          <p>
-            <a href={`${action}/excluir`}>Excluir da equipe</a>
+    <PanelPage shell={shell} title={member.name} current="site">
+      <PanelHead title={member.name} back={{ href: BASE, label: "Equipe" }} />
+      <Notice message={notice} />
+      <Section title="Dados">
+        {Object.keys(errors).length > 0 ? (
+          <p role="alert">Nada foi salvo. Corrija os campos indicados.</p>
+        ) : (
+          ""
+        )}
+        <form method="post" action={action} class="pn-form">
+          <CsrfField token={csrf} />
+          <MemberFields values={values ?? valuesOf(member)} errors={errors} />
+          <button type="submit" class="btn btn-primary">
+            Salvar
+          </button>
+        </form>
+      </Section>
+      <Section title="Foto">
+        <p>Prefira uma foto quadrada, de rosto. O site apaga os metadados da imagem.</p>
+        {photoError ? (
+          <p class="alert alert-err" role="alert" safe>
+            {`A foto não foi salva. ${photoError}`}
           </p>
-        </Section>
-      </main>
-    </Layout>
+        ) : (
+          ""
+        )}
+        <div class="member-preview">
+          <MemberPhoto member={member} size={160} prefix={PANEL_PHOTO_PREFIX} />
+        </div>
+        <form method="post" action={`${action}/foto`} enctype="multipart/form-data" class="drop">
+          <CsrfField token={csrf} />
+          <label class="label">
+            Escolher foto{" "}
+            <input type="file" name="imagem" accept="image/jpeg,image/png,image/webp" required />
+          </label>
+          <button type="submit" class="btn btn-primary btn-sm">
+            Enviar
+          </button>
+        </form>
+        {member.photoKey ? (
+          <ActionButton action={`${action}/foto/remover`} csrf={csrf} label="Remover foto" />
+        ) : (
+          ""
+        )}
+      </Section>
+      <Section title="Excluir">
+        <p>A pessoa sai da equipe e do site. Os imóveis não mudam.</p>
+        <ConfirmLink
+          href={`${action}/excluir`}
+          action={`${action}/remover`}
+          csrf={csrf}
+          message={`Excluir ${member.name} da equipe?`}
+          label="Excluir da equipe"
+        />
+      </Section>
+    </PanelPage>
   );
 }
 
 /** Confirmação antes de excluir; funciona sem JavaScript. */
-function ConfirmDeletePage({ member, csrf }: { member: TeamMember; csrf: string }): JSX.Element {
+function ConfirmDeletePage({ shell, member }: { shell: PanelShell; member: TeamMember }) {
   return (
-    <Layout title={`Excluir ${member.name} · Equipe`}>
-      <main>
-        <h1 safe>{`Excluir ${member.name} da equipe?`}</h1>
-        <p>A pessoa sai do site, e a foto dela é apagada. Não dá para desfazer.</p>
-        <p>
-          <a href={`${BASE}/${member.id}`}>Cancelar</a>
-        </p>
-        <form method="post" action={`${BASE}/${member.id}/remover`}>
-          <CsrfField token={csrf} />
-          <button type="submit">Excluir</button>
-        </form>
-      </main>
-    </Layout>
+    <PanelPage shell={shell} title={`Excluir ${member.name}`} current="site">
+      <ConfirmContent
+        title={`Excluir ${member.name} da equipe?`}
+        text="A pessoa sai do site, e a foto dela é apagada. Não dá para desfazer."
+        action={`${BASE}/${member.id}/remover`}
+        csrf={shell.csrf}
+        cancelHref={`${BASE}/${member.id}`}
+      />
+    </PanelPage>
   );
 }
 
 export interface TeamRoutesOptions {
   db: Database;
+  site: SiteSettings;
   storage: MediaStorage;
 }
 
@@ -369,9 +414,11 @@ function inputOf(body: Partial<Record<keyof MemberInput, string>>): MemberInput 
  */
 export const teamPanelRoutes: FastifyPluginAsyncTypebox<TeamRoutesOptions> = async (
   app,
-  { db, storage },
+  { db, site, storage },
 ) => {
   app.addHook("onRequest", requireOwner);
+  const shellOf = async (reply: FastifyReply) =>
+    panelShell(reply.request, reply, (await site.identity()).name);
 
   const html = (reply: FastifyReply, page: JSX.Element, status = 200) =>
     Promise.resolve(page).then((body) =>
@@ -392,7 +439,7 @@ export const teamPanelRoutes: FastifyPluginAsyncTypebox<TeamRoutesOptions> = asy
     if (!reason || !member) throw error;
     return html(
       reply,
-      <MemberPage member={member} csrf={reply.generateCsrf()} photoError={REJECTIONS[reason]} />,
+      <MemberPage member={member} shell={await shellOf(reply)} photoError={REJECTIONS[reason]} />,
       413,
     );
   });
@@ -402,7 +449,7 @@ export const teamPanelRoutes: FastifyPluginAsyncTypebox<TeamRoutesOptions> = asy
       reply,
       <TeamPage
         team={await listTeam(db)}
-        csrf={reply.generateCsrf()}
+        shell={await shellOf(reply)}
         notice={noticeOf(request.query.aviso)}
       />,
     ),
@@ -419,7 +466,7 @@ export const teamPanelRoutes: FastifyPluginAsyncTypebox<TeamRoutesOptions> = asy
           reply,
           <TeamPage
             team={await listTeam(db)}
-            csrf={reply.generateCsrf()}
+            shell={await shellOf(reply)}
             values={values}
             errors={parsed.errors}
           />,
@@ -449,7 +496,7 @@ export const teamPanelRoutes: FastifyPluginAsyncTypebox<TeamRoutesOptions> = asy
       reply,
       <MemberPage
         member={member}
-        csrf={reply.generateCsrf()}
+        shell={await shellOf(reply)}
         notice={noticeOf(request.query.aviso)}
       />,
     );
@@ -468,7 +515,7 @@ export const teamPanelRoutes: FastifyPluginAsyncTypebox<TeamRoutesOptions> = asy
           reply,
           <MemberPage
             member={member}
-            csrf={reply.generateCsrf()}
+            shell={await shellOf(reply)}
             values={values}
             errors={parsed.errors}
           />,
@@ -502,12 +549,12 @@ export const teamPanelRoutes: FastifyPluginAsyncTypebox<TeamRoutesOptions> = asy
     async (request, reply) => {
       const member = await findMember(db, request.params.id);
       if (!member) return notFound(reply);
-      const fail = (reason: keyof typeof REJECTIONS) =>
+      const fail = async (reason: keyof typeof REJECTIONS) =>
         html(
           reply,
           <MemberPage
             member={member}
-            csrf={reply.generateCsrf()}
+            shell={await shellOf(reply)}
             photoError={REJECTIONS[reason]}
           />,
           400,
@@ -538,7 +585,7 @@ export const teamPanelRoutes: FastifyPluginAsyncTypebox<TeamRoutesOptions> = asy
   app.get("/:id/excluir", { schema: { params: IdParams } }, async (request, reply) => {
     const member = await findMember(db, request.params.id);
     if (!member) return notFound(reply);
-    return html(reply, <ConfirmDeletePage member={member} csrf={reply.generateCsrf()} />);
+    return html(reply, <ConfirmDeletePage member={member} shell={await shellOf(reply)} />);
   });
 
   app.post(

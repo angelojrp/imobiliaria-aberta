@@ -93,7 +93,7 @@ describe("página Sobre", async () => {
       creci: "J-00000",
     });
     expect(saved.statusCode).toBe(303);
-    expect(saved.headers.location).toBe("/painel/site?aviso=sobre-salvo");
+    expect(saved.headers.location).toBe("/painel/site/sobre?aviso=sobre-salvo");
     expect(await setting(SITE_KEYS.creci)).toBe("J-00000");
 
     const page = await app.inject({ url: "/sobre" });
