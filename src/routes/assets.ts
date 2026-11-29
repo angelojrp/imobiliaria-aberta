@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { dirname, join } from "node:path";
@@ -10,26 +11,84 @@ const browserPackageRoot = dirname(
   dirname(createRequire(import.meta.url).resolve("@simplewebauthn/browser")),
 );
 
-/** Scripts publicados, lidos uma vez na montagem. Sem scripts inline (CSP). */
-const ASSETS = {
-  "/assets/simplewebauthn-browser.js": join(browserPackageRoot, "dist/bundle/index.umd.min.js"),
-  // Pasta assets/ na raiz do projeto, válida em src/ (tsx) e em dist/ (build).
-  "/assets/passkey.js": fileURLToPath(new URL("../../assets/passkey.js", import.meta.url)),
+/** Arquivo na pasta assets/ da raiz do projeto, válido em src/ (tsx) e em dist/ (build). */
+const projectAsset = (name: string) =>
+  fileURLToPath(new URL(`../../assets/${name}`, import.meta.url));
+
+const JS = "text/javascript; charset=utf-8";
+
+/**
+ * Arquivos publicados em /assets, lidos uma vez na montagem. Sem scripts nem
+ * estilos inline (CSP). A ordem importa: um arquivo que cita outro (o CSS cita
+ * a fonte) vem depois dele, para receber o endereço versionado.
+ */
+const SOURCES: [url: string, file: string, type: string][] = [
+  [
+    "/assets/simplewebauthn-browser.js",
+    join(browserPackageRoot, "dist/bundle/index.umd.min.js"),
+    JS,
+  ],
+  ["/assets/passkey.js", projectAsset("passkey.js"), JS],
   // Redução das fotos antes do envio, na página do imóvel.
-  "/assets/photos.js": fileURLToPath(new URL("../../assets/photos.js", import.meta.url)),
-} as const;
+  ["/assets/photos.js", projectAsset("photos.js"), JS],
+  // Sistema visual (ADR-008): fonte, ícones e CSS base.
+  ["/assets/fonts/figtree.woff2", projectAsset("fonts/figtree.woff2"), "font/woff2"],
+  ["/assets/icones.svg", projectAsset("icones.svg"), "image/svg+xml"],
+  ["/assets/site.css", projectAsset("site.css"), "text/css; charset=utf-8"],
+];
+
+interface Asset {
+  content: Buffer;
+  type: string;
+  /** Hash do conteúdo: vai no endereço (?v=) para o cache longo nunca servir versão velha. */
+  version: string;
+}
+
+const hashOf = (content: Buffer) => createHash("sha256").update(content).digest("hex").slice(0, 12);
+
+function loadAssets(): Map<string, Asset> {
+  const assets = new Map<string, Asset>();
+  for (const [url, file, type] of SOURCES) {
+    let content = readFileSync(file);
+    if (type.startsWith("text/css")) {
+      // Referências a outros assets ganham a versão de cada um.
+      const css = content
+        .toString("utf8")
+        .replace(/url\((\/assets\/[^)?#\s]+)\)/g, (match, path) => {
+          const target = assets.get(path);
+          return target ? `url(${path}?v=${target.version})` : match;
+        });
+      content = Buffer.from(css, "utf8");
+    }
+    assets.set(url, { content, type, version: hashOf(content) });
+  }
+  return assets;
+}
+
+const ASSETS = loadAssets();
+
+/** Endereço de um asset com a versão do conteúdo, para usar nas páginas. */
+export function assetUrl(path: string): string {
+  const asset = ASSETS.get(path);
+  if (!asset) throw new Error(`Asset desconhecido: ${path}`);
+  return `${path}?v=${asset.version}`;
+}
 
 /** Scripts das telas que usam passkey (entrada e Segurança). */
 export const PASSKEY_SCRIPTS = ["/assets/simplewebauthn-browser.js", "/assets/passkey.js"];
 
+const ONE_YEAR = "public, max-age=31536000, immutable";
+const ONE_HOUR = "public, max-age=3600";
+
 export async function assetRoutes(app: FastifyInstance): Promise<void> {
-  for (const [url, file] of Object.entries(ASSETS)) {
-    const content = readFileSync(file);
-    app.get(url, async (_request, reply) =>
-      reply
-        .type("text/javascript; charset=utf-8")
-        .header("cache-control", "public, max-age=3600")
-        .send(content),
-    );
+  for (const [url, asset] of ASSETS) {
+    app.get(url, async (request, reply) => {
+      // Só o endereço com a versão atual vai para o cache longo.
+      const { v } = request.query as { v?: unknown };
+      return reply
+        .type(asset.type)
+        .header("cache-control", v === asset.version ? ONE_YEAR : ONE_HOUR)
+        .send(asset.content);
+    });
   }
 }

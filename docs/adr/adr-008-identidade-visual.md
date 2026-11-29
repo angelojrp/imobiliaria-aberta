@@ -49,7 +49,7 @@ O contraste é **garantido pelo cálculo**, nunca por aviso ao corretor: qualque
 
 ### 2. CSS base estático; `/tema.css` só com as variáveis
 
-- O CSS dos componentes vira um arquivo estático versionado, servido em `/assets/site.css?v=<versão>` com cache de um ano (`immutable`). A versão é a da aplicação, então cada atualização troca o endereço.
+- O CSS dos componentes vira um arquivo estático versionado, servido em `/assets/site.css?v=<hash>` com cache de um ano (`immutable`). A versão é o hash do conteúdo, calculado na inicialização, então qualquer mudança no arquivo troca o endereço (mesmo entre versões de desenvolvimento, em que o número da aplicação não muda). O mesmo vale para a fonte e o sprite de ícones; o endereço sem a versão atual recebe cache de 1 hora.
 - O `/tema.css` passa a emitir só as variáveis da cor e da aparência (cerca de 400 bytes), com `Cache-Control: no-cache` e `ETag` pelo hash da cor e da aparência. A troca da cor no painel aparece na próxima página, sem cache velho.
 - Variações de estado, cor e aparência viram classe ou atributo `data-*`, nunca `style=`.
 
@@ -59,13 +59,13 @@ O dono escolhe em Identidade (issue #70); o padrão é automática. O `<html>` r
 
 ### 4. Fonte Figtree servida pelo próprio site
 
-- Figtree, um único `woff2` variável com subconjunto latino (cerca de 30 kB), em `assets/fonts/`, com `font-display: swap` e `<link rel="preload">`. A pilha de reserva é `system-ui, -apple-system, "Segoe UI", Roboto, sans-serif`: a hierarquia depende de peso e tamanho, não da família.
-- **Licença:** a Figtree é distribuída sob a SIL Open Font License 1.1 (OFL-1.1). A OFL não está na lista de licenças de dependências do [ADR-005](adr-005-licenca-do-projeto.md#3-licenças-aceitas-nas-dependências), e este ADR registra a exceção: **OFL-1.1 é aceita só para arquivos de fonte** copiados em `assets/fonts/`, nunca para código. A OFL permite embutir e redistribuir a fonte com software sob qualquer licença, desde que o arquivo vá acompanhado do aviso de copyright e do texto da licença, e que a fonte não seja vendida sozinha. Por isso o arquivo entra com `assets/fonts/OFL.txt` ao lado e uma linha no `NOTICE`. A fonte não é pacote npm, então o `make license-check` continua conferindo só o `package-lock.json`.
+- Figtree, um único `woff2` variável com subconjunto latino (cerca de 20 kB), em `assets/fonts/`, com `font-display: swap` e `<link rel="preload">`. A pilha de reserva é `system-ui, -apple-system, "Segoe UI", Roboto, sans-serif`: a hierarquia depende de peso e tamanho, não da família.
+- **Licença:** a Figtree é distribuída sob a SIL Open Font License 1.1 (OFL-1.1). A OFL não está na lista de licenças de dependências do [ADR-005](adr-005-licenca-do-projeto.md#3-licenças-aceitas-nas-dependências), e este ADR registra a exceção: **OFL-1.1 é aceita só para arquivos de fonte** copiados em `assets/fonts/`, nunca para código. A OFL permite embutir e redistribuir a fonte com software sob qualquer licença, desde que o arquivo vá acompanhado do aviso de copyright e do texto da licença, e que a fonte não seja vendida sozinha. Por isso o arquivo entra com `assets/fonts/OFL.txt` ao lado e uma linha no `NOTICE`. A fonte não é pacote npm: o `make license-check` confere o `package-lock.json` e, para os arquivos de terceiros em `assets/`, a presença da licença e do aviso.
 - Nada é carregado de serviço de fontes de terceiros (CSP e privacidade do visitante).
 
 ### 5. Ícones num sprite SVG próprio
 
-Os ícones ficam num único arquivo `/assets/icones.svg`, com um `<symbol>` por ícone, usados com `<svg aria-hidden="true"><use href="/assets/icones.svg#cama"/></svg>`. Ícone decorativo leva `aria-hidden`; botão só de ícone leva `aria-label`. Os desenhos são do projeto ou copiados de um conjunto com licença aceita pelo ADR-005 (por exemplo, ISC), com a origem registrada no `NOTICE`.
+Os ícones ficam num único arquivo `/assets/icones.svg`, com um `<symbol>` por ícone (identificadores em inglês, como `bed`), usados pelo componente `Icon` (`src/views/icons.tsx`), que gera `<svg aria-hidden="true"><use href="/assets/icones.svg?v=<hash>#bed"/></svg>`. Ícone decorativo leva `aria-hidden`; botão só de ícone leva `aria-label`. Os desenhos vêm do Lucide 0.469.0 (ISC, com parte derivada do Feather, MIT), com a licença em `assets/icons-LICENSE.txt` e o aviso no `NOTICE`. O `make license-check` confere a licença e o aviso de cada arquivo de terceiros em `assets/`.
 
 ### 6. JavaScript só como melhoria progressiva
 
@@ -131,7 +131,7 @@ Toda tela passa no checklist do [guia de identidade visual](../design/identidade
 ### Negativas / trade-offs
 
 - A cor exibida em botões e links pode ser um pouco mais escura (ou mais clara) que a escolhida.
-- A fonte acrescenta cerca de 30 kB na primeira visita e uma exceção de licença para arquivos de fonte.
+- A fonte acrescenta cerca de 20 kB na primeira visita e uma exceção de licença para arquivos de fonte.
 - Decodificar imagens em JavaScript ou WebAssembly é mais lento e usa mais memória que uma biblioteca nativa.
 - O CSS, os ícones e a fonte passam a ser arquivos do repositório, mantidos à mão.
 
