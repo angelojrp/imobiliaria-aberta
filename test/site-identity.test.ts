@@ -178,6 +178,7 @@ describe("identidade e contatos no painel", async () => {
 
   it("o dono corrige nome, cor, cidades e contatos, e o site público mostra", async () => {
     const owner = await loginWithLink(app, mailer, users.owner.email);
+    const before = await app.inject({ url: "/tema.css" });
     const response = await saveProfile(owner, profile);
     expect(response.statusCode).toBe(303);
     expect(response.headers.location).toBe("/painel/site?aviso=dados-salvos");
@@ -193,7 +194,12 @@ describe("identidade e contatos no painel", async () => {
     expect(home.body).toContain('href="https://instagram.com/corretora.exemplo"');
     expect(home.body).toContain('href="https://youtube.com/@corretoraexemplo"');
     expect(home.body).not.toContain("Facebook");
-    const theme = await app.inject({ url: "/tema.css" });
+    // A troca da cor aparece na hora: o ETag antigo não vale mais.
+    const theme = await app.inject({
+      url: "/tema.css",
+      headers: { "if-none-match": String(before.headers.etag) },
+    });
+    expect(theme.statusCode).toBe(200);
     expect(theme.body).toContain("--brand:#8b1e3f");
 
     const page = await browse(app, owner, { url: "/painel/site?aviso=dados-salvos" });

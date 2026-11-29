@@ -33,7 +33,7 @@ project_structure:
     - "src/site/ — identidade do site (settings.ts): nome, cidades, cor, WhatsApp, redes sociais, logotipo e foto"
     - "src/updates/ — versão instalada e consulta das versões publicadas (releases.ts)"
     - "src/routes/ — um plugin Fastify por área (health, home, theme, maintenance, installer, login, photos, identity, panel/ com security, site, catalog, attributes e photos; depois public, feed)"
-    - "assets/ — scripts do navegador servidos por src/routes/assets.ts (sem build, sem inline): passkey.js e photos.js"
+    - "assets/ — arquivos do navegador servidos por src/routes/assets.ts (sem build, sem inline): passkey.js, photos.js, site.css (CSS base), icones.svg (sprite) e fonts/ (Figtree, OFL-1.1)"
     - "src/views/ — componentes TSX compartilhados (layout, formulários, campos do catálogo, aviso de versão)"
     - "drizzle/ — migrações SQL geradas pelo drizzle-kit, versionadas"
     - "test/ — testes Vitest contra MySQL real"
@@ -54,7 +54,7 @@ project_structure:
         - "Verificação com erro esconde o formulário (GET 503) e recusa o envio (POST 503)."
         - "Página pública até o primeiro dono: as mensagens não ecoam erro bruto do banco, caminhos do servidor nem o Host da requisição."
         - "Depois da instalação, /instalar responde 404 sem rodar as verificações."
-        - "Migrações que falham na inicialização abrem o modo de manutenção (src/routes/maintenance.tsx, hook onRequest): só /instalar e /tema.css respondem, e a verificação do banco fica em erro até a aplicação reiniciar."
+        - "Migrações que falham na inicialização abrem o modo de manutenção (src/routes/maintenance.tsx, hook onRequest): só /instalar, /tema.css e os arquivos de /assets respondem, e a verificação do banco fica em erro até a aplicação reiniciar."
         - "MEDIA_DIR é comparado com a pasta da aplicação depois de resolver links simbólicos (realpath do ancestral existente mais próximo)."
         - "O dono e a identidade do site são gravados na mesma transação da marca de instalação."
     auth:
@@ -146,7 +146,8 @@ http:
     - "Respostas HTML usam reply.type('text/html; charset=utf-8')."
     - "Exceção: a rota-ponte /api/auth/* (src/auth/fastify.ts) não declara schema; o Better Auth valida cada endpoint."
     - "Toda resposta leva nosniff, X-Frame-Options DENY e Referrer-Policy; HTML leva CSP só com 'self' (src/app.ts)."
-    - "/tema.css responde text/css com cache-control no-cache, gerado a partir da identidade do site."
+    - "/tema.css responde text/css com cache-control no-cache e ETag, gerado a partir da identidade do site (só as variáveis da paleta)."
+    - "/assets/* responde com Content-Type fixo por arquivo; com ?v= igual ao hash atual, cache-control public, max-age=31536000, immutable; sem ele, max-age=3600."
     - "/identidade/:arquivo responde só o logotipo ou a foto em uso, com cache-control public, max-age=3600."
     - "O log de requisição não registra a querystring (o link de acesso leva o token na URL)."
   health:
@@ -166,15 +167,16 @@ views:
 
 # Sistema visual (ADR-008).
 theme:
-  status: planned
+  status: partial
   guide: ../../docs/design/identidade-visual.md
-  issues: "#63 (tema e CSS base), #64 (imagens), #70 (aparência)"
+  implemented: "Paleta (src/site/palette.ts), /tema.css só com as variáveis, CSS base (assets/site.css), fonte, sprite de ícones (assets/icones.svg, componente Icon em src/views/icons.tsx) e componentes (#63)."
+  planned: "Versões reduzidas das imagens (#64), aparência clara, escura ou automática (#70) e o redesenho das telas (#65 a #69)."
   palette: "src/site/palette.ts deriva de --brand as variáveis --brand-fill, --brand-hover, --brand-contrast, --brand-ink, --brand-soft, --brand-line, --brand-ink-d e --brand-soft-d por contraste WCAG 2.x (misturas em sRGB)."
   rules:
     - "Contraste garantido por cálculo para qualquer cor #rrggbb: texto da cor e texto sobre botão >= 4,5:1 contra os fundos em que aparecem; nunca aviso ao corretor."
     - "Neutros e cores de estado fixos no CSS base: --bg #f7f5f1, --field #8f877b (>= 3:1), rodapé grafite; versões escuras para a aparência escura."
-    - "/tema.css emite só as variáveis da cor e da aparência, com cache-control no-cache e ETag pelo hash da cor e da aparência."
-    - "CSS base estático e versionado em /assets/site.css?v=<versão da aplicação>, com cache de um ano (immutable)."
+    - "/tema.css emite só as variáveis da cor e da aparência, com cache-control no-cache e ETag pelo hash do conteúdo (If-None-Match igual responde 304)."
+    - "CSS base estático e versionado em /assets/site.css?v=<hash do conteúdo>, com cache de um ano (immutable); o Layout usa assetUrl() de src/routes/assets.ts. Referências url(/assets/...) do CSS recebem a versão na inicialização."
     - "Aparência automática (padrão), clara ou escura: data-aparencia no <html>; os neutros escuros valem em prefers-color-scheme: dark sob :root:not([data-aparencia=clara]) e em :root[data-aparencia=escura]."
     - "Fonte Figtree em woff2 (subconjunto latino) servida de assets/fonts/, com font-display: swap e preload; reserva system-ui. OFL-1.1 aceita só para arquivos de fonte, com OFL.txt ao lado e aviso no NOTICE (ADR-008 §4)."
     - "Ícones num sprite SVG próprio (/assets/icones.svg), usados com <svg aria-hidden=true><use href>; botão só de ícone com aria-label."

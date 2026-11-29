@@ -125,7 +125,23 @@ Cada componente é uma classe no CSS base. Estado, cor e variação são classe 
 
 ### Ícones
 
-Sprite próprio em `/assets/icones.svg`, usado com `<svg aria-hidden="true"><use href="/assets/icones.svg#nome"/></svg>`, em 16, 18, 20 (padrão), 24 ou 28 px, na cor do texto (`currentColor`). Conjunto da proposta: menu, busca, local, cama, banheiro, carro, área, terreno, casa, prédio, loja, árvore, foto, conversa (WhatsApp), telefone, e-mail, relógio, mapa, compartilhar, externo, seta para cima e para baixo, chevrons, fechar, mais, editar, lixeira, olho, conferido, conferido em círculo, x em círculo, alerta, informação, escudo, sair, lista, etiqueta, paleta, usuários, início, Instagram, Facebook e YouTube.
+Sprite em `/assets/icones.svg` (desenhos do Lucide, ISC), usado pelo componente `Icon` de `src/views/icons.tsx`: `<Icon name="bed" />` gera `<svg class="i" aria-hidden="true"><use href="/assets/icones.svg?v=<hash>#bed"/></svg>`, em 16, 18, 20 (padrão), 24 ou 28 px, na cor do texto (`currentColor`).
+
+| Nome | Uso | Nome | Uso |
+| --- | --- | --- | --- |
+| `menu` | abrir menu | `close` | fechar, remover filtro |
+| `search` | busca | `plus` | cadastrar |
+| `pin` | localização | `edit` | editar, rascunho |
+| `bed`, `bath`, `car`, `area`, `land` | características | `trash` | excluir |
+| `house`, `building`, `store`, `tree` | tipos de imóvel | `eye`, `eye-off` | ver no site, retirada |
+| `photo` | contagem de fotos | `check`, `check-circle`, `x-circle` | OK, disponível, corrigir |
+| `chat` | WhatsApp | `alert`, `info` | atenção, informação |
+| `phone`, `mail`, `clock`, `map` | contato | `shield`, `logout`, `users` | segurança, sair, equipe |
+| `share`, `external` | compartilhar, abrir fora | `list`, `tag`, `palette` | menu do painel |
+| `up`, `down` | subir e descer foto | `star` | foto principal |
+| `chevron-left`, `chevron-right`, `chevron-down` | navegação | `instagram`, `facebook`, `youtube` | redes sociais |
+
+Ícone novo: copie o desenho do Lucide 0.469.0 para um `<symbol>` em `assets/icones.svg` e acrescente o nome em `ICON_NAMES`.
 
 ## Imagens
 
