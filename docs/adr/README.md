@@ -11,3 +11,5 @@ Os ADRs registram **por que** uma regra existe. A regra vigente fica no [bluepri
 | [ADR-003 · Autenticação do painel](adr-003-autenticacao-do-painel.md) | backend | Aceito · Better Auth, implementado |
 | [ADR-004 · Conexão com o marketplace](adr-004-conexao-com-o-marketplace.md) | backend | Proposto |
 | [ADR-005 · Licença do projeto](adr-005-licenca-do-projeto.md) | transversal | Aceito |
+| [ADR-006 · Modelo do catálogo: imóvel e oferta](adr-006-modelo-do-catalogo.md) | backend | Aceito · implementado, em revisão |
+| [ADR-007 · Campos adicionais por tipo de imóvel](adr-007-campos-adicionais-por-tipo.md) | backend | Aceito · implementado, em revisão |

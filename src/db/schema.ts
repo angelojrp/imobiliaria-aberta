@@ -1,13 +1,26 @@
 import {
+  bigint,
   boolean,
   datetime,
+  decimal,
   index,
   int,
   mysqlTable,
+  primaryKey,
+  smallint,
   text,
   timestamp,
+  uniqueIndex,
   varchar,
 } from "drizzle-orm/mysql-core";
+import type {
+  AttributeValueType,
+  LocationPrecision,
+  OfferPurpose,
+  OfferStatus,
+  PropertyType,
+} from "../catalog/model.js";
+import type { ImageFormat } from "../media/images.js";
 
 /** Configurações da instalação definidas pelo painel (ex.: dados do instalador). */
 export const appSettings = mysqlTable("app_settings", {
@@ -116,4 +129,157 @@ export const passkeys = mysqlTable(
     index("passkeys_user_id_idx").on(table.userId),
     index("passkeys_credential_id_idx").on(table.credentialID),
   ],
+);
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Catálogo (ADR-006). Um imóvel (properties) guarda o que descreve o bem; cada
+// oferta (offers) guarda a finalidade, o preço e o estado de publicação. Um
+// imóvel tem no máximo uma oferta por finalidade. Os códigos de tipo, finalidade
+// e estado ficam em src/catalog/model.ts.
+// ─────────────────────────────────────────────────────────────────────────────
+
+/**
+ * Imóveis cadastrados no painel: tipo, título, descrição, características e
+ * localização. location_precision diz quanto da localização o site pode mostrar.
+ */
+export const properties = mysqlTable(
+  "properties",
+  {
+    id: varchar("id", { length: 36 }).primaryKey(),
+    type: varchar("type", { length: 20 }).$type<PropertyType>().notNull(),
+    title: varchar("title", { length: 120 }).notNull(),
+    description: text("description").notNull(),
+    bedrooms: smallint("bedrooms", { unsigned: true }),
+    bathrooms: smallint("bathrooms", { unsigned: true }),
+    parkingSpaces: smallint("parking_spaces", { unsigned: true }),
+    /** Área útil ou construída, em m². */
+    builtArea: int("built_area", { unsigned: true }),
+    /** Área do terreno, em m². */
+    landArea: int("land_area", { unsigned: true }),
+    /** Município. Vazio só em imóveis cadastrados antes da localização (#17). */
+    city: varchar("city", { length: 100 }).notNull().default(""),
+    /** Bairro ou localidade (distrito, povoado, comunidade); vazio se não informado. */
+    neighborhood: varchar("neighborhood", { length: 100 }).notNull().default(""),
+    /** Referência para chegar ao imóvel (rua, ponto conhecido); vazia se não informada. */
+    reference: varchar("reference", { length: 200 }).notNull().default(""),
+    /** Ponto opcional, em graus decimais; latitude e longitude vêm juntas ou nenhuma. */
+    latitude: decimal("latitude", { precision: 9, scale: 6 }),
+    longitude: decimal("longitude", { precision: 9, scale: 6 }),
+    /** Precisão exibida no site (src/catalog/model.ts); começa na menor, o município. */
+    locationPrecision: varchar("location_precision", { length: 20 })
+      .$type<LocationPrecision>()
+      .notNull()
+      .default("city"),
+    createdAt: datetime("created_at", { fsp: 3 }).notNull(),
+    updatedAt: datetime("updated_at", { fsp: 3 }).notNull(),
+  },
+  (table) => [index("properties_updated_at_idx").on(table.updatedAt)],
+);
+
+/** Ofertas de venda ou aluguel de um imóvel; só as publicadas aparecem no site. */
+export const offers = mysqlTable(
+  "offers",
+  {
+    id: varchar("id", { length: 36 }).primaryKey(),
+    propertyId: varchar("property_id", { length: 36 })
+      .notNull()
+      .references(() => properties.id, { onDelete: "cascade" }),
+    purpose: varchar("purpose", { length: 10 }).$type<OfferPurpose>().notNull(),
+    /** Preço em centavos de real: valor total na venda, mensal no aluguel. */
+    priceCents: bigint("price_cents", { mode: "number", unsigned: true }).notNull(),
+    status: varchar("status", { length: 12 }).$type<OfferStatus>().notNull(),
+    /** Última publicação; null enquanto rascunho. */
+    publishedAt: datetime("published_at", { fsp: 3 }),
+    /** Disponível para negócio; a indisponível não aparece no site mesmo publicada. */
+    available: boolean("available").notNull().default(true),
+    /** Última vez que alguém do painel confirmou ou negou a disponibilidade; null se nunca. */
+    availabilityCheckedAt: datetime("availability_checked_at", { fsp: 3 }),
+    createdAt: datetime("created_at", { fsp: 3 }).notNull(),
+    updatedAt: datetime("updated_at", { fsp: 3 }).notNull(),
+  },
+  (table) => [
+    uniqueIndex("offers_property_purpose_idx").on(table.propertyId, table.purpose),
+    index("offers_status_published_at_idx").on(table.status, table.publishedAt),
+  ],
+);
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Campos adicionais por tipo de imóvel (ADR-007). A definição (property_attributes)
+// vale para todos os imóveis de um tipo; o valor (property_attribute_values) fica
+// por imóvel, numa coluna conforme o formato do campo. Os campos comuns continuam
+// nas colunas de properties.
+// ─────────────────────────────────────────────────────────────────────────────
+
+/** Campos adicionais definidos pelo dono, um conjunto por tipo de imóvel. */
+export const propertyAttributes = mysqlTable(
+  "property_attributes",
+  {
+    id: varchar("id", { length: 36 }).primaryKey(),
+    propertyType: varchar("property_type", { length: 20 }).$type<PropertyType>().notNull(),
+    label: varchar("label", { length: 60 }).notNull(),
+    /** Formato do valor (texto ou número); não muda depois de criado. */
+    valueType: varchar("value_type", { length: 10 }).$type<AttributeValueType>().notNull(),
+    /** Unidade mostrada depois do número (ex.: "m"); vazia quando não se aplica. */
+    unit: varchar("unit", { length: 20 }).notNull(),
+    /** Só campos com is_public = true aparecem no site; padrão: só no painel. */
+    isPublic: boolean("is_public").notNull().default(false),
+    createdAt: datetime("created_at", { fsp: 3 }).notNull(),
+    updatedAt: datetime("updated_at", { fsp: 3 }).notNull(),
+  },
+  (table) => [
+    uniqueIndex("property_attributes_type_label_idx").on(table.propertyType, table.label),
+  ],
+);
+
+/**
+ * Valor de um campo adicional num imóvel. Campo em branco = sem linha. A chave
+ * estrangeira para o campo não tem cascata: um campo com valores não é excluído.
+ */
+export const propertyAttributeValues = mysqlTable(
+  "property_attribute_values",
+  {
+    propertyId: varchar("property_id", { length: 36 })
+      .notNull()
+      .references(() => properties.id, { onDelete: "cascade" }),
+    attributeId: varchar("attribute_id", { length: 36 })
+      .notNull()
+      .references(() => propertyAttributes.id),
+    /** Preenchido nos campos de texto. */
+    textValue: varchar("text_value", { length: 200 }),
+    /** Preenchido nos campos de número. */
+    numberValue: int("number_value", { unsigned: true }),
+    updatedAt: datetime("updated_at", { fsp: 3 }).notNull(),
+  },
+  (table) => [
+    primaryKey({ columns: [table.propertyId, table.attributeId] }),
+    index("property_attribute_values_attribute_idx").on(table.attributeId),
+  ],
+);
+
+/**
+ * Fotos de um imóvel (ADR-006: as fotos pertencem ao imóvel, não à oferta).
+ * A posição 1 é a foto principal. O arquivo fica no armazenamento de mídia
+ * (src/media/storage.ts) sob storage_key, gerada pela aplicação; o nome enviado
+ * pelo navegador não é guardado.
+ */
+export const propertyPhotos = mysqlTable(
+  "property_photos",
+  {
+    id: varchar("id", { length: 36 }).primaryKey(),
+    propertyId: varchar("property_id", { length: 36 })
+      .notNull()
+      .references(() => properties.id, { onDelete: "cascade" }),
+    /** Chave no armazenamento: UUID aleatório + extensão do formato. */
+    storageKey: varchar("storage_key", { length: 64 }).notNull().unique(),
+    /** Formato conferido pelo conteúdo (src/media/images.ts). */
+    format: varchar("format", { length: 10 }).$type<ImageFormat>().notNull(),
+    width: int("width", { unsigned: true }).notNull(),
+    height: int("height", { unsigned: true }).notNull(),
+    byteSize: int("byte_size", { unsigned: true }).notNull(),
+    /** Ordem na galeria, a partir de 1; a 1 é a principal. */
+    position: smallint("position", { unsigned: true }).notNull(),
+    createdAt: datetime("created_at", { fsp: 3 }).notNull(),
+    updatedAt: datetime("updated_at", { fsp: 3 }).notNull(),
+  },
+  (table) => [index("property_photos_property_position_idx").on(table.propertyId, table.position)],
 );

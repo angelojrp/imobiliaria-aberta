@@ -15,9 +15,13 @@ src/
   config.ts        ConfigSchema (TypeBox) + loadConfig()
   db/              client.ts, schema.ts, migrate.ts
   auth/            Better Auth (auth.ts), ponte com o Fastify, e-mail, usuários e sessões
-  routes/          um plugin por área (health.ts, installer.tsx, login.tsx, panel/, ...)
+  catalog/         vocabulário (model.ts), formulários (forms.ts), consultas (catalog.ts) e fotos (photos.ts) do catálogo, inclusive campos adicionais
+  installer/       verificações de ambiente do instalador (environment.ts)
+  media/           conferência e limpeza das imagens (images.ts) e armazenamento das fotos (storage.ts)
+  site/            identidade do site: nome, cidade e cor (settings.ts)
+  routes/          um plugin por área (health.ts, theme.ts, installer.tsx, login.tsx, photos.ts, panel/, ...)
   views/           componentes TSX compartilhados (layout, formulários)
-assets/            scripts do navegador (passkey.js), servidos por routes/assets.ts
+assets/            scripts do navegador (passkey.js, photos.js), servidos por routes/assets.ts
 drizzle/           migrações SQL versionadas
 test/              Vitest + app.inject() contra MySQL real
 ```
@@ -73,6 +77,8 @@ export const offerRoutes: FastifyPluginAsyncTypebox<{ db: Database }> = async (a
 - Componentes com filhos usam `PropsWithChildren` de `@kitajs/html` (veja [`src/views/layout.tsx`](../../src/views/layout.tsx)).
 - Interatividade do painel com atributos `hx-*` do htmx. Sem `<script>` inline.
 - Responda HTML com `reply.type("text/html; charset=utf-8").send(html)`.
+- Nome do site: leia de `site.identity()` ([`src/site/settings.ts`](../../src/site/settings.ts)), recebido nas opções do plugin. Não use `config.SITE_NAME`, que só vale antes da instalação.
+- Cor e estilo: a CSP proíbe `style` inline. O [`Layout`](../../src/views/layout.tsx) liga a folha `/tema.css` ([`src/routes/theme.ts`](../../src/routes/theme.ts)), que traz as variáveis `--brand` e `--brand-contrast`. Use classes e essas variáveis.
 
 ---
 
@@ -98,7 +104,7 @@ A autenticação usa o **Better Auth** (adaptador Drizzle, plugins de link por e
 | Peça | Onde |
 | --- | --- |
 | Endpoints do Better Auth (`/api/auth/*`) | rota-ponte em [`src/auth/fastify.ts`](../../src/auth/fastify.ts) |
-| Instalador (`/instalar`) | [`src/routes/installer.tsx`](../../src/routes/installer.tsx) |
+| Instalador (`/instalar`) | [`src/routes/installer.tsx`](../../src/routes/installer.tsx), com as verificações de ambiente em [`src/installer/environment.ts`](../../src/installer/environment.ts) |
 | Entrada (`/entrar`, `/entrar/link`, `/entrar/confirmar`) | [`src/routes/login.tsx`](../../src/routes/login.tsx) |
 | Painel e tela de Segurança (`/painel/*`) | [`src/routes/panel/`](../../src/routes/panel/index.tsx) |
 | Usuários, sessões e passkeys no banco | [`src/auth/users.ts`](../../src/auth/users.ts) |
@@ -135,7 +141,7 @@ Use em toda mudança que envolva autenticação, formulários, upload, dados pes
 - [ ] Limite de tentativas em login e envio de link. Na hospedagem, o endereço remoto da conexão é sempre `127.0.0.1`: confirme a origem do IP real (cabeçalho de proxy confiável) antes de limitar por IP ([ADR-002](../../docs/adr/adr-002-stack-da-aplicacao.md#validação-em-hospedagem-real)).
 - [ ] Rota do painel registrada dentro do plugin com hook de autenticação.
 - [ ] Ação restrita ao dono confere o papel no servidor.
-- [ ] Instalador exige o código de instalação.
+- [ ] Instalador exige o código de instalação, e as mensagens das verificações de ambiente não expõem erros brutos, caminhos nem o `Host` da requisição.
 - [ ] Link de acesso de uso único, com validade curta, guardado como hash e sem o token no log.
 
 **Entrada e saída**
@@ -161,12 +167,74 @@ Use em toda mudança que envolva autenticação, formulários, upload, dados pes
 
 ---
 
-## 8. Testes
+## 8. Catálogo ([ADR-006](../../docs/adr/adr-006-modelo-do-catalogo.md))
+
+Um **imóvel** (`properties`) descreve o bem; cada **oferta** (`offers`) traz finalidade, preço e estado de publicação. Um imóvel tem no máximo uma oferta por finalidade.
+
+| Peça | Onde |
+| --- | --- |
+| Tipos, finalidades, estados, precisão da localização, rótulos, preço (centavos ↔ texto) e coordenadas | [`src/catalog/model.ts`](../../src/catalog/model.ts) |
+| Schemas e validação dos formulários | [`src/catalog/forms.ts`](../../src/catalog/forms.ts) |
+| Consultas e gravações (painel e site) | [`src/catalog/catalog.ts`](../../src/catalog/catalog.ts) |
+| Telas do painel (`/painel/imoveis/*`) | [`src/routes/panel/catalog.tsx`](../../src/routes/panel/catalog.tsx) |
+| Catálogo público e busca (`/?finalidade=&tipo=&local=`) | [`src/routes/home.tsx`](../../src/routes/home.tsx) |
+| Campos e resumo das características | [`src/views/catalog.tsx`](../../src/views/catalog.tsx) |
+| Campos adicionais por tipo (`/painel/imoveis/campos`, só o dono) | [`src/routes/panel/attributes.tsx`](../../src/routes/panel/attributes.tsx) |
+
+**Campos adicionais** ([ADR-007](../../docs/adr/adr-007-campos-adicionais-por-tipo.md)): o dono define campos por tipo de imóvel em `property_attributes` (texto ou número, com unidade opcional); os valores ficam em `property_attribute_values`, um por imóvel e campo. No formulário do imóvel, cada campo se chama `campo_<id>`.
+
+### Faça / não faça
+
+- **Faça:** leia ofertas para o site público só por `listPublishedOffers` ou por uma consulta nova em `src/catalog/catalog.ts` que mantenha `status = 'published'` e `available = true` e selecione só campos públicos.
+- **Faça:** acrescente um tipo, finalidade ou estado em `model.ts`, com o rótulo. O banco guarda o código em `varchar` e não precisa de migração.
+- **Faça:** passe a localização por `publicLocation` antes de mandá-la ao site ou ao feed. O imóvel guarda município, bairro, referência e ponto, mas o anúncio mostra só até a precisão escolhida pelo corretor (`location_precision`). Uma consulta pública nunca devolve as colunas de localização cruas.
+- **Faça:** filtre a busca pública pelos parâmetros de `listPublishedOffers` (`purpose`, `type`, `locality`). A localidade é comparada com `matchesLocality` sobre a localização já cortada, sem acento nem maiúscula: buscar por um bairro que o anúncio não mostra não encontra a oferta.
+- **Faça:** guarde preço em centavos (`priceCents`) e formate com `formatOfferPrice` (venda: total; aluguel: `/mês`).
+- **Faça:** quando um formulário falhar, responda 400 com a página de novo, os valores digitados e as mensagens fixas de `forms.ts`.
+- **Não faça:** mude o estado da oferta por outro caminho que não `publishOffer` e `withdrawOffer`. Editar preço ou dados do imóvel não muda o estado.
+- **Não faça:** apague imóveis ou ofertas. Retirar do site cobre o MVP.
+- **Faça:** leve campos adicionais ao site só pelos que `listPublishedOffers` devolve em `attributes` (públicos, preenchidos e do tipo atual do imóvel).
+- **Não faça:** acrescente colunas em `properties` para uma informação que só vale para um tipo. Use um campo adicional; se ele precisar de um formato novo, acrescente o código em `ATTRIBUTE_VALUE_TYPES` (`model.ts`).
+- **Não faça:** mude o tipo do imóvel ou o formato de um campo existente, nem exclua um campo com valores.
+
+---
+
+## 9. Fotos ([ADR-002 §3](../../docs/adr/adr-002-stack-da-aplicacao.md#3-fotos))
+
+As fotos pertencem ao **imóvel** (`property_photos`), não à oferta. A posição 1 é a **foto principal**; as demais formam a galeria, na ordem salva.
+
+| Peça | Onde |
+| --- | --- |
+| Conferência do tipo pelo conteúdo e remoção de metadados | [`src/media/images.ts`](../../src/media/images.ts) |
+| Interface de armazenamento e disco local (`MEDIA_DIR`) | [`src/media/storage.ts`](../../src/media/storage.ts) |
+| Gravação, ordem, troca, exclusão e leitura pública | [`src/catalog/photos.ts`](../../src/catalog/photos.ts) |
+| Telas e ações do painel (`/painel/imoveis/:id/fotos/*`) | [`src/routes/panel/photos.tsx`](../../src/routes/panel/photos.tsx) |
+| Foto no site (`/fotos/:arquivo`) | [`src/routes/photos.ts`](../../src/routes/photos.ts) |
+| Redução no navegador antes do envio | [`assets/photos.js`](../../assets/photos.js) |
+| Limites do multipart | [`src/routes/panel/index.tsx`](../../src/routes/panel/index.tsx) |
+
+Fluxo de um envio: o navegador reduz cada foto (lado maior até 2048 px, JPEG) → o multipart lê os arquivos com os limites (10 MB, 10 por envio) → o CSRF é conferido → `sanitizeImage` confere cada arquivo e reescreve só os blocos de imagem → `addPhotos` grava os arquivos e as linhas (todas ou nenhuma, até 20 por imóvel).
+
+### Faça / não faça
+
+- **Faça:** passe todo arquivo enviado por `sanitizeImage` antes de gravar. Ela decide o formato pelo conteúdo; o nome e o `Content-Type` enviados não contam.
+- **Faça:** grave e leia arquivos só pela interface `MediaStorage`, com chaves de `newStorageKey`. Nunca monte caminho com dado do usuário.
+- **Faça:** mude a galeria só pelas funções de `src/catalog/photos.ts`: elas travam o imóvel e renumeram as posições.
+- **Faça:** mostre fotos no site só pelas URLs de `PublicPhoto` (`/fotos/:arquivo`). A rota pública aplica o mesmo filtro de `listPublishedOffers`.
+- **Faça:** responda erro de envio com a página do imóvel de novo e mensagens fixas por arquivo. O nome do arquivo só aparece escapado (`safe`).
+- **Não faça:** acrescente uma biblioteca nativa de imagem sem um ADR: o build da hospedagem compartilhada pode não ter os binários.
+- **Não faça:** sirva fotos de dentro da pasta pública nem com o tipo enviado pelo navegador.
+- **Não faça:** registre outro parser multipart no painel. O atual roda antes do hook de CSRF, para o token do formulário ser lido do corpo.
+
+---
+
+## 10. Testes
 
 - Rode `make test`. O [`test/global-setup.ts`](../../test/global-setup.ts) aplica as migrações no banco de testes.
 - Monte a aplicação com `createTestApp()` de [`test/helpers.ts`](../../test/helpers.ts) e use `app.inject()`.
 - Toda rota nova tem teste do caso feliz e de um caso de erro. Rotas do painel também testam acesso sem sessão e, nas ações do dono, a recusa ao assistente.
-- Para autenticação, use [`test/auth-helpers.ts`](../../test/auth-helpers.ts): `seedUsers()` cria dono e assistente, `loginWithLink()` entra pelo link por e-mail e devolve os cookies, `browse()` faz a requisição com os cookies e `SoftAuthenticator` gera respostas WebAuthn reais. Limpe o banco com `resetAuthData()` no `beforeEach`.
+- Para autenticação, use [`test/auth-helpers.ts`](../../test/auth-helpers.ts): `seedUsers()` cria dono e assistente, `loginWithLink()` entra pelo link por e-mail e devolve os cookies, `browse()` faz a requisição com os cookies e `SoftAuthenticator` gera respostas WebAuthn reais. Limpe o banco com `resetAuthData()` no `beforeEach` (nos testes do catálogo, chame `resetCatalogData()` antes; ele também apaga as fotos e os campos adicionais).
+- `createTestApp()` grava as fotos num diretório temporário (`config.MEDIA_DIR`). Imagens mínimas e metadados fictícios para enxertar ficam em [`test/fixtures/images.ts`](../../test/fixtures/images.ts); envios multipart estão em [`test/photos-panel.test.ts`](../../test/photos-panel.test.ts).
 - Os arquivos de teste rodam um por vez, porque compartilham o banco de testes.
 - Dados fictícios: "Imobiliária Exemplo", telefones e e-mails inventados.
 - Antes de abrir PR, rode `make verify`.

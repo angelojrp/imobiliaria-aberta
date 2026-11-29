@@ -8,6 +8,7 @@ A validação inicial está prevista para **Santa Cruz Cabrália, Bahia**. O pro
 | --- | --- |
 | [Visão](docs/product/vision.md) | Público, problema, modelo do projeto e princípios |
 | [MVP](docs/product/mvp.md) | Funcionalidades do MVP, critérios de aceite e próximas etapas |
+| [Roteiro de instalação](docs/guides/installation.md) | Passo a passo para instalar o site numa hospedagem compartilhada |
 | [Decisões (ADRs)](docs/adr/README.md) | Por que cada escolha de arquitetura foi feita |
 | [Blueprints](architecture/blueprint-fastify-single-site.yaml) e [handbooks](architecture/handbook/README.md) | Regras normativas por escopo e guias práticos para codificar |
 | [Pesquisa](docs/research/competitors.md) e [padrões](docs/research/existing-standards.md) | Referências de produto e formatos de dados a estudar |
@@ -17,12 +18,12 @@ A validação inicial está prevista para **Santa Cruz Cabrália, Bahia**. O pro
 - Hospedagem com **Node.js gerenciado** (22.12 ou superior), com deploy a partir de um repositório Git ou de um arquivo ZIP e build automático (instalação de dependências e `npm run build`).
 - **Variáveis de ambiente** definidas pelo painel da hospedagem, como `DATABASE_URL`.
 - Banco **MySQL 8.4** ou **MariaDB 11.4** ou superior, no mesmo servidor da aplicação.
-- Um **diretório gravável fora da pasta de deploy**, para as fotos sobreviverem às atualizações.
+- Um **diretório gravável fora da pasta de deploy**, para as fotos sobreviverem às atualizações. O caminho absoluto vai na variável `MEDIA_DIR`.
 - **SMTP autenticado** nas portas 465 ou 587, da própria hospedagem ou de um serviço externo, para o link de acesso por e-mail.
 - HTTPS fornecido pela hospedagem.
 - Pelo menos **1 GB de RAM** e **10 GB de disco**, com **backup diário** do banco e dos arquivos.
 
-Esses requisitos foram validados numa hospedagem compartilhada real. Os resultados e o [plano de referência](docs/adr/adr-002-stack-da-aplicacao.md#plano-de-referência) estão no [ADR-002](docs/adr/adr-002-stack-da-aplicacao.md#validação-em-hospedagem-real). O roteiro de instalação para o corretor será publicado junto com o instalador.
+Esses requisitos foram validados numa hospedagem compartilhada real. Os resultados e o [plano de referência](docs/adr/adr-002-stack-da-aplicacao.md#plano-de-referência) estão no [ADR-002](docs/adr/adr-002-stack-da-aplicacao.md#validação-em-hospedagem-real). Para instalar, siga o [roteiro de instalação](docs/guides/installation.md).
 
 ## Desenvolvimento local
 

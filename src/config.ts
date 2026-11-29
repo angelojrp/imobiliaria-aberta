@@ -1,3 +1,4 @@
+import { isAbsolute, relative, resolve } from "node:path";
 import { envSchema } from "env-schema";
 import { type Static, Type } from "typebox";
 
@@ -15,6 +16,7 @@ export const ConfigSchema = Type.Object({
   LOG_LEVEL: Type.String({ default: "info" }),
   DATABASE_URL: Type.String({ pattern: "^mysql://" }),
   MIGRATE_ON_START: Type.Boolean({ default: true }),
+  // Nome exibido antes da instalação; depois vale o nome comercial gravado pelo instalador.
   SITE_NAME: Type.String({ default: "Open Real Estate", minLength: 1, maxLength: 120 }),
 
   // Endereço público do site, sem barra no fim. As passkeys ficam vinculadas a este domínio.
@@ -33,6 +35,11 @@ export const ConfigSchema = Type.Object({
   SMTP_USER: Type.Optional(Type.String({ minLength: 1 })),
   SMTP_PASSWORD: Type.Optional(Type.String({ minLength: 1 })),
   SMTP_FROM: Type.Optional(Type.String({ minLength: 3 })),
+
+  // Diretório gravável das fotos, fora da pasta de deploy (recriada a cada deploy).
+  // Em produção, caminho absoluto obrigatório; o padrão relativo serve ao ambiente local.
+  // O instalador confere se ele aceita gravação.
+  MEDIA_DIR: Type.String({ default: "storage/media", minLength: 1 }),
 });
 
 export type Config = Static<typeof ConfigSchema>;
@@ -42,7 +49,24 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
   if (config.NODE_ENV === "production" && !config.BASE_URL.startsWith("https://")) {
     throw new Error("BASE_URL precisa usar https:// em produção.");
   }
+  if (config.NODE_ENV === "production") checkProductionMediaDir(config.MEDIA_DIR);
   return config;
+}
+
+/**
+ * Em produção, as fotos precisam ficar fora da pasta da aplicação: cada deploy
+ * recria essa pasta e apagaria os arquivos (ADR-002).
+ */
+function checkProductionMediaDir(dir: string): void {
+  if (!isAbsolute(dir)) {
+    throw new Error(
+      "MEDIA_DIR precisa ser um caminho absoluto em produção, fora da pasta de deploy.",
+    );
+  }
+  const inside = relative(process.cwd(), resolve(dir));
+  if (process.cwd() !== "/" && !inside.startsWith("..") && !isAbsolute(inside)) {
+    throw new Error("MEDIA_DIR não pode ficar dentro da pasta da aplicação: o deploy a recria.");
+  }
 }
 
 /** Valor de trustProxy do Fastify a partir de TRUST_PROXY. */

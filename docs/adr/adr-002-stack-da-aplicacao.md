@@ -37,7 +37,7 @@ O projeto também deve ser eficiente para desenvolvimento com agentes de IA: có
 
 O armazenamento fica atrás de uma interface com implementação em disco local e em serviço compatível com S3. O redimensionamento é feito no navegador do corretor, e o servidor valida o tipo real do arquivo e remove metadados.
 
-O **disco local é o padrão**, num diretório configurável **fora da pasta de deploy**. A validação mostrou que cada deploy recria a pasta da aplicação e a pasta pública, e que arquivos fora delas sobrevivem. O serviço compatível com S3 fica como alternativa para quem precisar.
+O **disco local é o padrão**, num diretório configurável (`MEDIA_DIR`) **fora da pasta de deploy**, que o instalador confere antes de liberar a instalação. A validação mostrou que cada deploy recria a pasta da aplicação e a pasta pública, e que arquivos fora delas sobrevivem. O serviço compatível com S3 fica como alternativa para quem precisar.
 
 ### 4. Ferramentas
 
@@ -116,7 +116,7 @@ Perfil mínimo derivado: 1 GB de RAM para a conta, 10 GB de disco, backup diári
 
 ## Plano de execução
 
-A base da aplicação, o ambiente local e o CI foram entregues na issue [#9](https://github.com/angelojrp/open-real-estate/issues/9). A validação em hospedagem real foi feita na issue [#35](https://github.com/angelojrp/open-real-estate/issues/35). As funcionalidades do [MVP](../product/mvp.md) entram nas issues seguintes.
+A base da aplicação, o ambiente local e o CI foram entregues na issue [#9](https://github.com/angelojrp/open-real-estate/issues/9). A validação em hospedagem real foi feita na issue [#35](https://github.com/angelojrp/open-real-estate/issues/35). As funcionalidades do [MVP](../product/mvp.md) entram nas issues seguintes. As fotos, com a interface de armazenamento e o disco local, entraram na issue [#16](https://github.com/angelojrp/open-real-estate/issues/16); a implementação compatível com S3 fica para uma issue própria.
 
 ---
 

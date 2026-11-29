@@ -24,18 +24,20 @@ Configuração no painel da hospedagem:
   - `AUTH_SECRET`: pelo menos 32 caracteres aleatórios.
   - `SMTP_HOST`, `SMTP_PORT` (465 ou 587), `SMTP_USER`, `SMTP_PASSWORD` e `SMTP_FROM`: sem SMTP a aplicação não inicia em produção.
   - `INSTALL_CODE`: pelo menos 12 caracteres, exigido pelo instalador (`/instalar`) para criar o primeiro dono. Pode sair depois.
-- **Variáveis opcionais:** `TRUST_PROXY` (proxies confiáveis para o IP do visitante, usado no limite de tentativas) e as que têm padrão em [`src/config.ts`](../../src/config.ts).
+  - `MEDIA_DIR`: caminho absoluto de um diretório gravável **fora da pasta de deploy**, onde ficam as fotos (ex.: `/home/usuario/fotos-do-site`). Sem ele, ou com um caminho relativo ou dentro da pasta da aplicação, a aplicação não inicia em produção. O instalador confere a gravação e recusa diretório dentro da aplicação, inclusive por link simbólico. Inclua esse diretório no backup.
+- **Variáveis opcionais:** `TRUST_PROXY` (proxies confiáveis para o IP do visitante, usado no limite de tentativas), `SITE_NAME` (nome exibido só antes da instalação) e as que têm padrão em [`src/config.ts`](../../src/config.ts).
 
 O que a validação mostrou ([ADR-002](../../docs/adr/adr-002-stack-da-aplicacao.md#validação-em-hospedagem-real)):
 
 - **Cada deploy recria a pasta da aplicação e a pasta pública.** Tudo o que precisa sobreviver (fotos, arquivos enviados) fica num diretório fora delas.
+- **Migrações que falham na inicialização** (banco errado, por exemplo) não derrubam o processo: a aplicação abre em modo de manutenção, com 503 em tudo menos `/instalar`, que mostra o que corrigir, e `/tema.css`. Depois de corrigir, reinicie a aplicação.
 - **O carregador pode usar `require()`.** Por isso, nenhum módulo de execução pode ter top-level await. O `make require-check` confere isso.
 - **O carregador intercepta o `listen()`.** A porta é ignorada, e o endereço remoto das requisições aparece como `127.0.0.1`.
 - **O log do console** fica dentro da versão publicada e se perde com ela.
 - **O banco encerra conexões ociosas em 20 s.** O pool fecha as dele antes disso.
 - **SMTP:** a porta 25 pode estar bloqueada. Use 465 ou 587 com autenticação.
 
-O roteiro de instalação para o corretor sai junto com o instalador.
+O passo a passo para o corretor está no [roteiro de instalação](../../docs/guides/installation.md). O instalador (`/instalar`) confere Node.js, banco (versão e tabelas), gravação em `MEDIA_DIR` e `INSTALL_CODE` antes de liberar o formulário. Mudou um requisito? Atualize o roteiro, as verificações em [`src/installer/environment.ts`](../../src/installer/environment.ts) e o README no mesmo PR.
 
 ---
 
@@ -107,7 +109,7 @@ Para testar com MariaDB, defina `DB_IMAGE=mariadb:11.4` no `.env` e rode `make c
 
 ### Checklist antes de mexer em infra
 
-- [ ] Variável nova? `ConfigSchema`, `.env.example` e blueprint.
+- [ ] Variável nova? `ConfigSchema`, `.env.example`, blueprint e, se o corretor precisar defini-la, o [roteiro de instalação](../../docs/guides/installation.md).
 - [ ] Segredo? Só no `.env` local ou na hospedagem; nunca em arquivos versionados.
 - [ ] Comando novo? Alvo no `Makefile` e, se for verificação, em `verify`.
 - [ ] Dependência nova? Versão exata no `package.json`, `package-lock.json` atualizado, licença na lista `dependency_licenses` do blueprint (`make license-check`) e `make verify` verde.

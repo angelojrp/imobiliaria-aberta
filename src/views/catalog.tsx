@@ -1,0 +1,492 @@
+import type { FieldErrors, FormValues } from "../catalog/forms.js";
+import {
+  ATTRIBUTE_LABEL_MAX,
+  ATTRIBUTE_TEXT_MAX,
+  ATTRIBUTE_UNIT_MAX,
+  attributeFieldName,
+  CITY_MAX,
+  DESCRIPTION_MAX,
+  NEIGHBORHOOD_MAX,
+  REFERENCE_MAX,
+  TITLE_MAX,
+} from "../catalog/forms.js";
+import {
+  ATTRIBUTE_VALUE_TYPE_LABELS,
+  ATTRIBUTE_VALUE_TYPES,
+  type AttributeValueType,
+  LOCATION_PRECISION_LABELS,
+  LOCATION_PRECISIONS,
+  OFFER_PURPOSE_LABELS,
+  OFFER_PURPOSES,
+  PROPERTY_TYPE_LABELS,
+  PROPERTY_TYPES,
+  type PublicLocation,
+} from "../catalog/model.js";
+
+/** Características que o imóvel pode ter; campos vazios ficam de fora. */
+export interface CharacteristicsData {
+  bedrooms: number | null;
+  bathrooms: number | null;
+  parkingSpaces: number | null;
+  builtArea: number | null;
+  landArea: number | null;
+}
+
+const integer = new Intl.NumberFormat("pt-BR");
+const plural = (value: number, one: string, many: string) =>
+  `${integer.format(value)} ${value === 1 ? one : many}`;
+
+/** "3 quartos · 2 banheiros · 1 vaga · 120 m² de área útil". */
+export function characteristicsText(item: CharacteristicsData): string {
+  const parts: string[] = [];
+  if (item.bedrooms !== null) parts.push(plural(item.bedrooms, "quarto", "quartos"));
+  if (item.bathrooms !== null) parts.push(plural(item.bathrooms, "banheiro", "banheiros"));
+  if (item.parkingSpaces !== null) parts.push(plural(item.parkingSpaces, "vaga", "vagas"));
+  if (item.builtArea !== null) parts.push(`${integer.format(item.builtArea)} m² de área útil`);
+  if (item.landArea !== null) parts.push(`${integer.format(item.landArea)} m² de terreno`);
+  return parts.join(" · ");
+}
+
+/** "Coroa Vermelha, Santa Cruz Cabrália · Referência: perto da escola"; vazio sem município. */
+export function locationText(location: PublicLocation): string {
+  if (!location.city) return "";
+  const place = location.neighborhood
+    ? `${location.neighborhood}, ${location.city}`
+    : location.city;
+  return location.reference ? `${place} · Referência: ${location.reference}` : place;
+}
+
+/**
+ * Localização autorizada para o anúncio: o texto e, se o corretor autorizou o
+ * ponto, as coordenadas com um link geo: (abre o aplicativo de mapas do celular).
+ */
+export function LocationLine({ location }: { location: PublicLocation }): JSX.Element {
+  const text = locationText(location);
+  if (!text) return "";
+  const point = location.point;
+  return (
+    <p>
+      <span safe>{text}</span>
+      {point ? (
+        <>
+          {" · "}
+          <a href={`geo:${point.latitude},${point.longitude}`} safe>
+            {`Ponto no mapa: ${point.latitude}, ${point.longitude}`}
+          </a>
+        </>
+      ) : (
+        ""
+      )}
+    </p>
+  );
+}
+
+/** Campo adicional para exibição: só o formato e a unidade importam. */
+export interface AttributeDisplay {
+  valueType: AttributeValueType;
+  unit: string;
+  value: string | number;
+}
+
+/** "300 m" num campo de número com unidade; o texto como foi digitado. */
+export function attributeValueText(attribute: AttributeDisplay): string {
+  if (attribute.valueType === "number" && typeof attribute.value === "number") {
+    const number = integer.format(attribute.value);
+    return attribute.unit ? `${number} ${attribute.unit}` : number;
+  }
+  return String(attribute.value);
+}
+
+/** Mensagem de erro de um campo, ligada a ele por aria-describedby. */
+function FieldError({ name, errors }: { name: string; errors: FieldErrors }): JSX.Element {
+  const message = errors[name];
+  if (!message) return "";
+  return (
+    <span id={`erro-${name}`} class="field-error" safe>
+      {message}
+    </span>
+  );
+}
+
+type InputProps = {
+  name: string;
+  label: string;
+  values: FormValues;
+  errors: FieldErrors;
+  hint?: string;
+  inputmode?: "numeric" | "decimal" | undefined;
+  required?: boolean;
+  maxlength?: number;
+};
+
+function Input({
+  name,
+  label,
+  values,
+  errors,
+  hint,
+  inputmode,
+  required,
+  maxlength,
+}: InputProps): JSX.Element {
+  return (
+    <p>
+      <label>
+        <span safe>{label}</span>{" "}
+        <input
+          name={name}
+          value={values[name] ?? ""}
+          inputmode={inputmode}
+          required={required}
+          maxlength={maxlength}
+          aria-invalid={errors[name] ? "true" : undefined}
+          aria-describedby={errors[name] ? `erro-${name}` : undefined}
+        />
+      </label>
+      {hint ? <small safe> {hint}</small> : ""} <FieldError name={name} errors={errors} />
+    </p>
+  );
+}
+
+type Options = { value: string; label: string }[];
+
+function Select({
+  name,
+  label,
+  options,
+  values,
+  errors,
+}: {
+  name: string;
+  label: string;
+  options: Options;
+  values: FormValues;
+  errors: FieldErrors;
+}): JSX.Element {
+  return (
+    <p>
+      <label>
+        <span safe>{label}</span>{" "}
+        <select
+          name={name}
+          required
+          aria-invalid={errors[name] ? "true" : undefined}
+          aria-describedby={errors[name] ? `erro-${name}` : undefined}
+        >
+          <option value="">Escolha…</option>
+          {options.map((option) => (
+            <option value={option.value} selected={values[name] === option.value} safe>
+              {option.label}
+            </option>
+          ))}
+        </select>
+      </label>{" "}
+      <FieldError name={name} errors={errors} />
+    </p>
+  );
+}
+
+const PRECISION_OPTIONS: Options = LOCATION_PRECISIONS.map((value) => ({
+  value,
+  label: LOCATION_PRECISION_LABELS[value],
+}));
+
+const TYPE_OPTIONS: Options = PROPERTY_TYPES.map((value) => ({
+  value,
+  label: PROPERTY_TYPE_LABELS[value],
+}));
+
+/** Campos do imóvel, comuns ao cadastro e à edição. */
+export function PropertyFields({
+  values,
+  errors,
+}: {
+  values: FormValues;
+  errors: FieldErrors;
+}): JSX.Element {
+  const count = { values, errors, inputmode: "numeric" as const, maxlength: 2 };
+  const area = { values, errors, inputmode: "numeric" as const, maxlength: 11, hint: "em m²" };
+  return (
+    <>
+      <Select name="type" label="Tipo" options={TYPE_OPTIONS} values={values} errors={errors} />
+      <Input
+        name="title"
+        label="Título do anúncio"
+        values={values}
+        errors={errors}
+        required
+        maxlength={TITLE_MAX}
+        hint="Ex.: Casa com 3 quartos perto da praia"
+      />
+      <p>
+        <label>
+          Descrição{" "}
+          <textarea
+            name="description"
+            rows="6"
+            maxlength={DESCRIPTION_MAX}
+            aria-invalid={errors.description ? "true" : undefined}
+            aria-describedby={errors.description ? "erro-description" : undefined}
+            safe
+          >
+            {values.description ?? ""}
+          </textarea>
+        </label>{" "}
+        <FieldError name="description" errors={errors} />
+      </p>
+      <fieldset>
+        <legend>Características (deixe em branco o que não se aplica)</legend>
+        <Input name="bedrooms" label="Quartos" {...count} />
+        <Input name="bathrooms" label="Banheiros" {...count} />
+        <Input name="parkingSpaces" label="Vagas de garagem" {...count} />
+        <Input name="builtArea" label="Área útil" {...area} />
+        <Input name="landArea" label="Área do terreno" {...area} />
+      </fieldset>
+      <LocationFields values={values} errors={errors} />
+    </>
+  );
+}
+
+/** Localização do imóvel e a precisão que o anúncio pode mostrar. */
+function LocationFields({
+  values,
+  errors,
+}: {
+  values: FormValues;
+  errors: FieldErrors;
+}): JSX.Element {
+  const coordinate = { values, errors, maxlength: 12 };
+  return (
+    <fieldset>
+      <legend>Localização</legend>
+      <Input
+        name="city"
+        label="Município"
+        values={values}
+        errors={errors}
+        required
+        maxlength={CITY_MAX}
+      />
+      <Input
+        name="neighborhood"
+        label="Bairro ou localidade"
+        values={values}
+        errors={errors}
+        maxlength={NEIGHBORHOOD_MAX}
+        hint="Opcional. Ex.: Coroa Vermelha, distrito, povoado"
+      />
+      <Input
+        name="reference"
+        label="Referência"
+        values={values}
+        errors={errors}
+        maxlength={REFERENCE_MAX}
+        hint="Opcional. Rua, número ou ponto conhecido"
+      />
+      <Input
+        name="latitude"
+        label="Latitude"
+        {...coordinate}
+        hint="Opcional. Em graus decimais, como -16,2861"
+      />
+      <Input
+        name="longitude"
+        label="Longitude"
+        {...coordinate}
+        hint="Opcional. Em graus decimais, como -39,0247"
+      />
+      <Select
+        name="locationPrecision"
+        label="O anúncio mostra"
+        options={PRECISION_OPTIONS}
+        values={values}
+        errors={errors}
+      />
+      <p>
+        <small>
+          O site mostra só o que você escolher aqui. Os demais dados ficam guardados no painel.
+        </small>
+      </p>
+    </fieldset>
+  );
+}
+
+/** Finalidade e preço de uma oferta nova. */
+export function OfferFields({
+  values,
+  errors,
+  purposes = OFFER_PURPOSES,
+}: {
+  values: FormValues;
+  errors: FieldErrors;
+  purposes?: readonly (typeof OFFER_PURPOSES)[number][];
+}): JSX.Element {
+  const options = purposes.map((value) => ({ value, label: OFFER_PURPOSE_LABELS[value] }));
+  return (
+    <>
+      <Select name="purpose" label="Finalidade" options={options} values={values} errors={errors} />
+      <PriceInput values={values} errors={errors} />
+    </>
+  );
+}
+
+export function PriceInput({
+  values,
+  errors,
+}: {
+  values: FormValues;
+  errors: FieldErrors;
+}): JSX.Element {
+  return (
+    <Input
+      name="price"
+      label="Preço (R$)"
+      values={values}
+      errors={errors}
+      required
+      inputmode="decimal"
+      maxlength={30}
+      hint="Valor total na venda; valor mensal no aluguel"
+    />
+  );
+}
+
+/** Campo adicional de um imóvel, como o formulário precisa. */
+export interface AttributeFieldData {
+  id: string;
+  label: string;
+  valueType: AttributeValueType;
+  unit: string;
+  isPublic: boolean;
+}
+
+/** Um campo por atributo do tipo do imóvel, com o nome campo_<id>. */
+export function AttributeValueFields({
+  attributes,
+  values,
+  errors,
+}: {
+  attributes: readonly AttributeFieldData[];
+  values: FormValues;
+  errors: FieldErrors;
+}): JSX.Element {
+  return (
+    <>
+      {attributes.map((attribute) => {
+        const isNumber = attribute.valueType === "number";
+        const unit = isNumber && attribute.unit ? ` (${attribute.unit})` : "";
+        return (
+          <Input
+            name={attributeFieldName(attribute.id)}
+            label={`${attribute.label}${unit}`}
+            values={values}
+            errors={errors}
+            inputmode={isNumber ? "numeric" : undefined}
+            maxlength={isNumber ? 11 : ATTRIBUTE_TEXT_MAX}
+            hint={attribute.isPublic ? "Aparece no site" : "Só no painel"}
+          />
+        );
+      })}
+    </>
+  );
+}
+
+/** Checkbox "Mostrar no site" de um campo adicional; desmarcado por padrão. */
+function PublicCheckbox({ values }: { values: FormValues }): JSX.Element {
+  return (
+    <p>
+      <label>
+        <input type="checkbox" name="isPublic" value="1" checked={values.isPublic === "1"} />{" "}
+        Mostrar no site, nos anúncios publicados
+      </label>
+    </p>
+  );
+}
+
+const VALUE_TYPE_OPTIONS: Options = ATTRIBUTE_VALUE_TYPES.map((value) => ({
+  value,
+  label: ATTRIBUTE_VALUE_TYPE_LABELS[value],
+}));
+
+/** Formulário de um campo adicional novo: tipo do imóvel e formato só aqui. */
+export function NewAttributeFields({
+  values,
+  errors,
+}: {
+  values: FormValues;
+  errors: FieldErrors;
+}): JSX.Element {
+  return (
+    <>
+      <Select
+        name="propertyType"
+        label="Tipo do imóvel"
+        options={TYPE_OPTIONS}
+        values={values}
+        errors={errors}
+      />
+      <Input
+        name="label"
+        label="Nome do campo"
+        values={values}
+        errors={errors}
+        required
+        maxlength={ATTRIBUTE_LABEL_MAX}
+        hint="Ex.: Distância da praia"
+      />
+      <Select
+        name="valueType"
+        label="Formato"
+        options={VALUE_TYPE_OPTIONS}
+        values={values}
+        errors={errors}
+      />
+      <Input
+        name="unit"
+        label="Unidade"
+        values={values}
+        errors={errors}
+        maxlength={ATTRIBUTE_UNIT_MAX}
+        hint="Só para números, ex.: m. Opcional"
+      />
+      <PublicCheckbox values={values} />
+    </>
+  );
+}
+
+/** Edição de um campo existente: nome, unidade (se número) e exibição no site. */
+export function AttributeFields({
+  valueType,
+  values,
+  errors,
+}: {
+  valueType: AttributeValueType;
+  values: FormValues;
+  errors: FieldErrors;
+}): JSX.Element {
+  return (
+    <>
+      <Input
+        name="label"
+        label="Nome do campo"
+        values={values}
+        errors={errors}
+        required
+        maxlength={ATTRIBUTE_LABEL_MAX}
+      />
+      {valueType === "number" ? (
+        <Input
+          name="unit"
+          label="Unidade"
+          values={values}
+          errors={errors}
+          maxlength={ATTRIBUTE_UNIT_MAX}
+          hint="Opcional"
+        />
+      ) : (
+        ""
+      )}
+      <PublicCheckbox values={values} />
+    </>
+  );
+}

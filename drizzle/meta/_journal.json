@@ -15,6 +15,41 @@
       "when": 1795905588196,
       "tag": "0001_autenticacao",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "5",
+      "when": 1795921534329,
+      "tag": "0002_catalogo",
+      "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "5",
+      "when": 1795922641540,
+      "tag": "0003_disponibilidade",
+      "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "5",
+      "when": 1795923525850,
+      "tag": "0004_localizacao",
+      "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "5",
+      "when": 1795924888467,
+      "tag": "0005_campos_adicionais",
+      "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "5",
+      "when": 1795925879230,
+      "tag": "0006_fotos",
+      "breakpoints": true
     }
   ]
 }

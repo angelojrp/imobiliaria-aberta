@@ -16,6 +16,7 @@ import {
   revokeSessions,
 } from "../../auth/users.js";
 import type { Database } from "../../db/client.js";
+import type { SiteSettings } from "../../site/settings.js";
 import { ActionButton, CsrfField, formatDate, Notice, Section } from "../../views/forms.js";
 import { Layout } from "../../views/layout.js";
 import { PASSKEY_SCRIPTS } from "../assets.js";
@@ -63,13 +64,13 @@ const CsrfBody = Type.Object(
 export interface SecurityOptions {
   db: Database;
   auth: Auth;
-  siteName: string;
+  site: SiteSettings;
 }
 
 /** Tela de Segurança (ADR-003 §3): usuários e papéis, passkeys e sessões. */
 export const securityRoutes: FastifyPluginAsyncTypebox<SecurityOptions> = async (
   app,
-  { db, auth, siteName },
+  { db, auth, site },
 ) => {
   const back = (aviso: keyof typeof NOTICES) => `/painel/seguranca?aviso=${aviso}`;
 
@@ -77,15 +78,16 @@ export const securityRoutes: FastifyPluginAsyncTypebox<SecurityOptions> = async 
     const { user, session } = panelOf(request);
     const csrf = reply.generateCsrf();
     const isOwner = user.role === "owner";
-    const [myPasskeys, mySessions, allUsers] = await Promise.all([
+    const [myPasskeys, mySessions, allUsers, identity] = await Promise.all([
       listPasskeys(db, user.id),
       listSessions(db, user.id),
       isOwner ? listUsers(db) : Promise.resolve([]),
+      site.identity(),
     ]);
     const notice = request.query.aviso ? NOTICES[request.query.aviso] : undefined;
 
     const html = (
-      <Layout title={`Segurança · ${siteName}`} scripts={PASSKEY_SCRIPTS}>
+      <Layout title={`Segurança · ${identity.name}`} scripts={PASSKEY_SCRIPTS}>
         <main>
           <p>
             <a href="/painel">← Painel</a>

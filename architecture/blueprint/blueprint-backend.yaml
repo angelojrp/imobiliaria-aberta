@@ -7,6 +7,8 @@ decisions:
   - ../../docs/adr/adr-002-stack-da-aplicacao.md
   - ../../docs/adr/adr-003-autenticacao-do-painel.md
   - ../../docs/adr/adr-004-conexao-com-o-marketplace.md
+  - ../../docs/adr/adr-006-modelo-do-catalogo.md
+  - ../../docs/adr/adr-007-campos-adicionais-por-tipo.md
 
 description: >
   Escopo backend: código em src/, rotas, views, banco, autenticação, mídia,
@@ -24,33 +26,60 @@ project_structure:
     - "src/config.ts — schema TypeBox das variáveis de ambiente"
     - "src/db/ — client, schema Drizzle e migrador"
     - "src/auth/ — Better Auth (auth.ts), ponte com o Fastify, e-mail, usuários e sessões"
-    - "src/routes/ — um plugin Fastify por área (health, home, installer, login, panel/; depois public, feed)"
-    - "assets/ — scripts do navegador servidos por src/routes/assets.ts (sem build, sem inline)"
-    - "src/views/ — componentes TSX compartilhados (layout)"
+    - "src/catalog/ — vocabulário (model.ts), formulários (forms.ts), consultas (catalog.ts) e fotos (photos.ts) do catálogo"
+    - "src/installer/ — verificações de ambiente do instalador (environment.ts)"
+    - "src/media/ — conferência e limpeza das imagens (images.ts) e armazenamento das fotos (storage.ts)"
+    - "src/site/ — identidade do site (settings.ts): nome, cidade e cor"
+    - "src/routes/ — um plugin Fastify por área (health, home, theme, maintenance, installer, login, photos, panel/ com security, catalog, attributes e photos; depois public, feed)"
+    - "assets/ — scripts do navegador servidos por src/routes/assets.ts (sem build, sem inline): passkey.js e photos.js"
+    - "src/views/ — componentes TSX compartilhados (layout, formulários, campos do catálogo)"
     - "drizzle/ — migrações SQL geradas pelo drizzle-kit, versionadas"
     - "test/ — testes Vitest contra MySQL real"
   modules:
     core:
       status: implemented
-      contents: "config, db, /healthz, página inicial provisória"
+      contents: "config, db, /healthz"
     installer:
       status: implemented
-      responsibility: "Código de instalação e criação do primeiro dono. A verificação de ambiente fica para o roteiro de instalação."
+      responsibility: "Verificação do ambiente, código de instalação, criação do primeiro dono e identidade inicial do site (nome comercial, cidade e cor)."
+      environment_checks:
+        node: "process.versions.node >= 22.12; abaixo disso, erro"
+        database: "conexão, versão >= MySQL 8.4 ou MariaDB 11.4 e tabelas migradas; erro com mensagem por código do driver"
+        storage: "MEDIA_DIR gravável (grava, lê e apaga um arquivo de teste); em produção, absoluto e fora da pasta da aplicação (erro); fora de produção, relativo ou dentro da aplicação só gera aviso"
+        install_code: "INSTALL_CODE definido; sem ele, erro"
+        warnings: "SMTP ausente (só fora de produção) e endereço acessado diferente de BASE_URL"
+      rules:
+        - "Verificação com erro esconde o formulário (GET 503) e recusa o envio (POST 503)."
+        - "Página pública até o primeiro dono: as mensagens não ecoam erro bruto do banco, caminhos do servidor nem o Host da requisição."
+        - "Depois da instalação, /instalar responde 404 sem rodar as verificações."
+        - "Migrações que falham na inicialização abrem o modo de manutenção (src/routes/maintenance.tsx, hook onRequest): só /instalar e /tema.css respondem, e a verificação do banco fica em erro até a aplicação reiniciar."
+        - "MEDIA_DIR é comparado com a pasta da aplicação depois de resolver links simbólicos (realpath do ancestral existente mais próximo)."
+        - "O dono e a identidade do site são gravados na mesma transação da marca de instalação."
     auth:
       status: implemented
       responsibility: "Passkey, link por e-mail, sessões, papéis e tela de Segurança (ADR-003)."
     site_settings:
-      status: planned
-      responsibility: "Identidade visual, contatos e WhatsApp."
+      status: partial
+      responsibility: "Identidade visual, contatos e WhatsApp. Implementado: nome comercial, cidade e cor gravados pelo instalador e lidos por src/site/settings.ts. Edição no painel, logotipo, foto e contatos: issue #13."
+      storage: "app_settings, chaves site.name, site.city e site.color"
+      rules:
+        - "Toda página lê o nome do site por SiteSettings.identity(); SITE_NAME só vale antes da instalação."
+        - "Cor só no formato #rrggbb, validada na entrada (TypeBox) e de novo na leitura; valor inválido no banco volta à cor padrão."
+        - "A cor chega às páginas pela folha /tema.css (src/routes/theme.ts), ligada pelo Layout; nunca por style inline (CSP)."
     catalog:
-      status: planned
+      status: implemented
       responsibility: "Imóveis, ofertas, localização, disponibilidade e campo adicional por tipo."
+      implemented: "Imóveis, ofertas de venda e aluguel, publicação e retirada (ADR-006, issue #15), disponibilidade (#19) e localização com precisão exibida (#17); campos adicionais por tipo (ADR-007, issue #18)."
     media:
-      status: planned
+      status: partial
       responsibility: "Upload, validação, remoção de metadados e armazenamento (disco ou S3)."
+      implemented: "Fotos do imóvel com ordem e foto principal, validação pelo conteúdo, remoção de metadados e disco local (#16)."
+      planned: "Armazenamento compatível com S3."
     public_site:
-      status: planned
+      status: partial
       responsibility: "Páginas públicas, busca e anúncio com WhatsApp."
+      implemented: "Página inicial com o catálogo e a busca por finalidade, tipo e localidade (src/routes/home.tsx, #20)."
+      planned: "Página da oferta e contato por WhatsApp (#21)."
     marketplace_feed:
       status: planned
       responsibility: "Feed autenticado e autorização do marketplace (ADR-004)."
@@ -88,11 +117,13 @@ configuration:
       SMTP_USER,
       SMTP_PASSWORD,
       SMTP_FROM,
+      MEDIA_DIR,
     ]
   required_in_production:
     - "DATABASE_URL, BASE_URL (https://) e AUTH_SECRET (32+ caracteres)"
     - "SMTP_HOST, SMTP_USER, SMTP_PASSWORD e SMTP_FROM: sem SMTP a aplicação não inicia"
     - "INSTALL_CODE (12+ caracteres) até o primeiro dono ser criado; depois pode sair"
+    - "MEDIA_DIR absoluto e fora da pasta da aplicação (o deploy a recria); fora de produção, o padrão é storage/media. O instalador confere a gravação nele antes de liberar a instalação"
 
 # ─────────────────────────────────────────────────────────────────────────────
 # ROTAS E VIEWS
@@ -105,6 +136,7 @@ http:
     - "Respostas HTML usam reply.type('text/html; charset=utf-8')."
     - "Exceção: a rota-ponte /api/auth/* (src/auth/fastify.ts) não declara schema; o Better Auth valida cada endpoint."
     - "Toda resposta leva nosniff, X-Frame-Options DENY e Referrer-Policy; HTML leva CSP só com 'self' (src/app.ts)."
+    - "/tema.css responde text/css com cache-control no-cache, gerado a partir da identidade do site."
     - "O log de requisição não registra a querystring (o link de acesso leva o token na URL)."
   health:
     path: /healthz
@@ -131,6 +163,7 @@ database:
     - "Migrações rodam na inicialização (MIGRATE_ON_START) e por npm run db:migrate."
     - "Usar só recursos comuns a MySQL e MariaDB (o CI testa os dois)."
     - "Coordenadas: latitude decimal(9,6) e longitude decimal(9,6), opcionais."
+    - "Localização pública só pelo corte de precisão publicLocation (src/catalog/model.ts); consulta pública não devolve campo de localização sem passar por ele."
     - "Pool com poucas conexões (5): hospedagem compartilhada limita conexões."
     - "Conexões ociosas fecham em 10 s (idleTimeout), antes do wait_timeout curto do banco da hospedagem."
     - "Na hospedagem, DATABASE_URL usa o host 127.0.0.1, nunca localhost (pode resolver para IPv6)."
@@ -165,24 +198,75 @@ authentication:
     - "Link por e-mail: só para quem já tem acesso, 15 minutos, uso único, guardado como hash; o pedido responde igual exista ou não o e-mail."
     - "O link do e-mail abre /entrar/confirmar; só o botão dessa página consome o token."
     - "O pedido de link é só por /entrar/link (o endpoint /sign-in/magic-link do Better Auth fica desligado)."
-    - "Limite de tentativas: /instalar e /entrar/link, 5 a cada 15 minutos; /api/auth/*, 30 por minuto, por IP."
+    - "Limite de tentativas: POST /instalar e /entrar/link, 5 a cada 15 minutos; GET /instalar e /api/auth/*, 30 por minuto, por IP."
     - "IDs gerados pelo Better Auth em formato UUID (advanced.database.generateId = uuid), para caber em varchar(36)."
     - "Telemetria do Better Auth desligada."
+
+# ─────────────────────────────────────────────────────────────────────────────
+# CATÁLOGO (ADR-006)
+# ─────────────────────────────────────────────────────────────────────────────
+
+catalog:
+  status: implemented
+  tables:
+    properties: "Imóvel: tipo, título, descrição, características opcionais (quartos, banheiros, vagas, área útil e do terreno em m²) e localização (município, bairro, referência, ponto opcional e precisão exibida)."
+    offers: "Oferta de um imóvel: finalidade, preço em centavos, estado e data da última publicação. No máximo uma por finalidade (índice único property_id + purpose)."
+    property_attributes: "Campo adicional de um tipo de imóvel (ADR-007): nome único por tipo, formato (text ou number), unidade e is_public (padrão false)."
+    property_attribute_values: "Valor de um campo num imóvel (chave property_id + attribute_id): text_value ou number_value; em branco = sem linha. FK para o campo sem cascata."
+    property_photos: "Fotos do imóvel (não da oferta): chave no armazenamento, formato conferido, dimensões de exibição, tamanho e posição (1 = principal)."
+  vocabulary:
+    source: "src/catalog/model.ts"
+    property_types: [house, apartment, land, commercial, rural]
+    purposes: [sale, rent]
+    statuses: [draft, published, withdrawn]
+    location_precisions: [city, neighborhood, reference, point]
+    attribute_value_types: [text, number]
+  panel_routes: "/painel/imoveis (src/routes/panel/catalog.tsx) e /painel/imoveis/:id/fotos (src/routes/panel/photos.tsx); dono e assistente. /painel/imoveis/campos (src/routes/panel/attributes.tsx); só o dono"
+  rules:
+    - "Códigos em inglês guardados como varchar, sem ENUM no banco; rótulos em pt-BR só em src/catalog/model.ts."
+    - "Preço inteiro em centavos (bigint unsigned), positivo, até R$ 10 bilhões; venda = total, aluguel = mensal."
+    - "Toda oferta nasce em rascunho; publicar grava published_at; retirar tira do site sem apagar; editar não muda o estado."
+    - "Sem exclusão de imóvel ou oferta no MVP."
+    - "O site público lê o catálogo só pelas consultas de src/catalog/catalog.ts (listPublishedOffers), que filtram status = published e available = true e selecionam só campos públicos."
+    - "A busca pública filtra a localidade só depois do corte publicLocation (matchesLocality): um bairro não autorizado não serve de filtro. Filtro desconhecido na querystring responde 400 com a busca limpa, sem refletir o valor."
+    - "Disponibilidade (#19): available e availability_checked_at na oferta; confirmar ou marcar indisponível grava a data da verificação; oferta indisponível não aparece no site, mesmo publicada."
+    - "Localização (#17): município obrigatório no formulário; bairro, referência e ponto opcionais; publicar não exige coordenadas."
+    - "Precisão exibida cumulativa (city < neighborhood < reference < point), escolhida pelo corretor por imóvel, sem padrão no formulário; o nível escolhido exige o próprio dado. Imóveis anteriores ficam em city."
+    - "O site e o feed recebem só a localização cortada por publicLocation; os dados não autorizados continuam no painel."
+    - "Filtros novos (disponibilidade, divulgação) se somam ao de publicação, nunca o substituem."
+    - "Formulários: o schema TypeBox limita formato e tamanho; as regras ficam em src/catalog/forms.ts, que devolve mensagens fixas por campo."
+    - "Erro de formulário responde 400 com a página de novo, os valores digitados escapados e as mensagens junto dos campos."
+    - "Campos adicionais (ADR-007): só o dono define; dono e assistente preenchem. Tipo do imóvel e formato não mudam depois de criados; até 20 campos por tipo."
+    - "O site mostra um campo adicional só se is_public = true, o valor estiver preenchido e o campo for do tipo atual do imóvel; a leitura passa por listPublishedOffers."
+    - "Campo com valores não é excluído (FK sem cascata); para tirá-lo do site, desmarca-se is_public."
 
 # ─────────────────────────────────────────────────────────────────────────────
 # MÍDIA
 # ─────────────────────────────────────────────────────────────────────────────
 
 media:
-  status: planned
-  storage_interface: "put/get/delete por chave; implementações local_disk e s3"
+  status: partial
+  storage_interface: "MediaStorage (src/media/storage.ts): put/get/delete por chave; implementações local_disk (implementada) e s3 (planejada)"
+  panel_routes: "POST /painel/imoveis/:id/fotos (envio); POST /painel/imoveis/:id/fotos/:photoId/ + substituir, remover, principal, subir ou descer; GET /painel/imoveis/:id/fotos/:arquivo"
+  public_route: "GET /fotos/:arquivo (src/routes/photos.ts)"
+  limits:
+    file_size: "10 MB por arquivo"
+    files_per_upload: 10
+    photos_per_property: 20
+    image: "até 10.000 px por lado e 50 megapixels"
   rules:
-    - "Redimensionamento no navegador; o servidor revalida tudo."
-    - "Aceitar só JPEG, PNG e WebP, conferidos pelo conteúdo; SVG proibido."
-    - "Remover metadados (EXIF, inclusive geolocalização) antes de publicar."
-    - "Chave aleatória; nunca usar o nome enviado; arquivos fora da pasta pública, servidos com Content-Type fixo."
-    - "local_disk é o padrão, num diretório configurável fora da pasta de deploy (que é recriada a cada deploy, ADR-002)."
-    - "Limites de tamanho e quantidade no multipart."
+    - "Redimensionamento no navegador (assets/photos.js: lado maior até 2048 px, JPEG); sem JavaScript, o original vai como está; o servidor revalida tudo."
+    - "Aceitar só JPEG, PNG e WebP, conferidos pelo conteúdo (assinatura e estrutura); SVG, GIF, HEIC e imagens animadas são recusados."
+    - "Remover metadados antes de gravar: o arquivo é reescrito só com os blocos de imagem (lista de permissão em src/media/images.ts); EXIF, XMP, IPTC, ICC, comentários, miniaturas e dados depois do fim saem. A orientação da câmera volta num EXIF mínimo, só com essa tag."
+    - "Sem biblioteca nativa de imagem: o servidor não decodifica pixels (build da hospedagem compartilhada, ADR-002)."
+    - "Chave aleatória (UUID + extensão do formato); nunca usar o nome enviado; arquivos fora da pasta pública, servidos com Content-Type fixo do formato conferido, nosniff e CSP sandbox."
+    - "local_disk é o padrão, em MEDIA_DIR, fora da pasta de deploy (que é recriada a cada deploy, ADR-002)."
+    - "Limites de tamanho e quantidade no multipart; um envio com qualquer arquivo recusado não grava nenhum, e a página volta com uma mensagem fixa por arquivo (o nome aparece escapado)."
+    - "O @fastify/multipart é registrado no plugin do painel antes do hook de CSRF, depois da sessão: o token vem no corpo multipart e o CSRF é conferido antes do handler."
+    - "As fotos pertencem ao imóvel; a posição 1 é a principal. Mudanças na galeria travam o imóvel (SELECT ... FOR UPDATE) e renumeram as posições de 1 a n."
+    - "Substituir mantém a posição e gera chave nova (o cache público não serve a foto antiga); excluir apaga o arquivo depois da transação."
+    - "A rota pública só entrega fotos de imóvel com oferta publicada e disponível (o filtro de listPublishedOffers), com cache público de 1 hora; o painel tem a própria rota, sob sessão e no-store."
+    - "listPublishedOffers devolve as fotos na ordem salva (url, largura, altura), para a página inicial (foto principal) e a galeria da página da oferta (#21)."
 
 # ─────────────────────────────────────────────────────────────────────────────
 # FEED DO MARKETPLACE (ADR-004)
@@ -210,3 +294,5 @@ testing:
     - "Toda rota nova tem teste do caso feliz e de um caso de erro."
     - "Os arquivos de teste rodam um por vez (fileParallelism: false): compartilham o banco de testes."
     - "Testes de autenticação usam test/auth-helpers.ts: cookies simulados, entrada por link e um autenticador WebAuthn em software."
+    - "Testes do catálogo limpam imóveis, ofertas, fotos e campos adicionais com resetCatalogData() antes de resetAuthData()."
+    - "createTestApp() grava as fotos num diretório temporário próprio (MEDIA_DIR); as imagens de teste e os metadados fictícios ficam em test/fixtures/images.ts."

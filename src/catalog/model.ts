@@ -1,0 +1,217 @@
+/**
+ * Vocabulário do catálogo (ADR-006): tipos de imóvel, finalidades e estados da
+ * oferta. Os códigos (em inglês) vão para o banco; os rótulos, para as telas.
+ */
+
+export const PROPERTY_TYPES = ["house", "apartment", "land", "commercial", "rural"] as const;
+export type PropertyType = (typeof PROPERTY_TYPES)[number];
+
+export const PROPERTY_TYPE_LABELS: Record<PropertyType, string> = {
+  house: "Casa",
+  apartment: "Apartamento",
+  land: "Terreno ou lote",
+  commercial: "Comercial",
+  rural: "Rural (chácara, sítio ou fazenda)",
+};
+
+/** Venda (preço total) ou aluguel (preço mensal). */
+export const OFFER_PURPOSES = ["sale", "rent"] as const;
+export type OfferPurpose = (typeof OFFER_PURPOSES)[number];
+
+export const OFFER_PURPOSE_LABELS: Record<OfferPurpose, string> = {
+  sale: "Venda",
+  rent: "Aluguel",
+};
+
+/**
+ * Rascunho (nunca publicada), publicada (aparece no site) ou retirada (saiu do
+ * site e pode ser publicada de novo).
+ */
+export const OFFER_STATUSES = ["draft", "published", "withdrawn"] as const;
+export type OfferStatus = (typeof OFFER_STATUSES)[number];
+
+export const OFFER_STATUS_LABELS: Record<OfferStatus, string> = {
+  draft: "Rascunho",
+  published: "Publicada",
+  withdrawn: "Retirada",
+};
+
+export function isPropertyType(value: string): value is PropertyType {
+  return (PROPERTY_TYPES as readonly string[]).includes(value);
+}
+
+export function isOfferPurpose(value: string): value is OfferPurpose {
+  return (OFFER_PURPOSES as readonly string[]).includes(value);
+}
+
+/** Maior preço aceito: R$ 10 bilhões, em centavos. */
+export const MAX_PRICE_CENTS = 1_000_000_000_000;
+
+/**
+ * Converte um preço digitado no formato brasileiro ("450.000", "1.800,50",
+ * "R$ 2500") em centavos. Ponto separa milhares; vírgula separa os centavos.
+ * Retorna null se o texto não for um preço válido e positivo.
+ */
+export function parsePriceCents(input: string): number | null {
+  const text = input.replace(/^\s*R\$\s*/i, "").trim();
+  const match = text.match(/^(\d{1,3}(?:\.\d{3})+|\d+)(?:,(\d{1,2}))?$/);
+  if (!match?.[1]) return null;
+  const reais = Number(match[1].replaceAll(".", ""));
+  const cents = Number((match[2] ?? "0").padEnd(2, "0"));
+  const total = reais * 100 + cents;
+  if (!Number.isSafeInteger(total) || total <= 0 || total > MAX_PRICE_CENTS) return null;
+  return total;
+}
+
+const currency = new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL" });
+const decimal = new Intl.NumberFormat("pt-BR", {
+  minimumFractionDigits: 2,
+  maximumFractionDigits: 2,
+});
+
+/** Preço para exibição: "R$ 450.000,00". */
+export function formatPrice(cents: number): string {
+  return currency.format(cents / 100);
+}
+
+/** Preço para preencher o formulário: "450.000,00". */
+export function formatPriceInput(cents: number): string {
+  return decimal.format(cents / 100);
+}
+
+/** Preço com a unidade da finalidade: "R$ 2.500,00/mês" no aluguel. */
+export function formatOfferPrice(purpose: OfferPurpose, cents: number): string {
+  return purpose === "rent" ? `${formatPrice(cents)}/mês` : formatPrice(cents);
+}
+
+/**
+ * Precisão da localização que o anúncio pode mostrar, da menor para a maior.
+ * Cada nível inclui os anteriores: o município aparece sempre; o bairro a partir
+ * de "neighborhood"; a referência a partir de "reference"; o ponto só em "point".
+ */
+export const LOCATION_PRECISIONS = ["city", "neighborhood", "reference", "point"] as const;
+export type LocationPrecision = (typeof LOCATION_PRECISIONS)[number];
+
+export const LOCATION_PRECISION_LABELS: Record<LocationPrecision, string> = {
+  city: "Só o município",
+  neighborhood: "Município e bairro ou localidade",
+  reference: "Município, bairro e referência",
+  point: "Município, bairro, referência e ponto no mapa",
+};
+
+export function isLocationPrecision(value: string): value is LocationPrecision {
+  return (LOCATION_PRECISIONS as readonly string[]).includes(value);
+}
+
+/** O nível autorizado inclui o nível pedido? */
+export function precisionAllows(authorized: LocationPrecision, level: LocationPrecision): boolean {
+  return LOCATION_PRECISIONS.indexOf(authorized) >= LOCATION_PRECISIONS.indexOf(level);
+}
+
+/** Localização completa, como o painel guarda. */
+export interface LocationData {
+  city: string;
+  neighborhood: string;
+  reference: string;
+  /** Graus decimais como texto ("-16.286100"); null quando não há ponto. */
+  latitude: string | null;
+  longitude: string | null;
+  locationPrecision: LocationPrecision;
+}
+
+/** Só a parte da localização que o corretor autorizou mostrar no site. */
+export interface PublicLocation {
+  city: string;
+  neighborhood?: string;
+  reference?: string;
+  point?: { latitude: string; longitude: string };
+}
+
+/**
+ * Corta a localização na precisão autorizada. Todo dado de localização que sai
+ * para o site público (ou para o feed) passa por aqui.
+ */
+export function publicLocation(location: LocationData): PublicLocation {
+  const result: PublicLocation = { city: location.city };
+  const allows = (level: LocationPrecision) => precisionAllows(location.locationPrecision, level);
+  if (allows("neighborhood") && location.neighborhood) result.neighborhood = location.neighborhood;
+  if (allows("reference") && location.reference) result.reference = location.reference;
+  if (allows("point") && location.latitude !== null && location.longitude !== null) {
+    result.point = {
+      latitude: trimDecimal(location.latitude),
+      longitude: trimDecimal(location.longitude),
+    };
+  }
+  return result;
+}
+
+/** "-16.286100" → "-16.2861"; "39.000000" → "39". */
+export function trimDecimal(value: string): string {
+  return value.includes(".") ? value.replace(/0+$/, "").replace(/\.$/, "") : value;
+}
+
+/**
+ * Lê uma coordenada em graus decimais. Aceita ponto ou vírgula como separador
+ * ("-16.2861" ou "-16,2861") e até 6 casas. Retorna o texto normalizado com ponto,
+ * ou null se for inválida ou estiver fora de [-limit, limit].
+ */
+export function parseCoordinate(input: string, limit: 90 | 180): string | null {
+  const text = input.trim().replace(",", ".");
+  const match = text.match(/^([+-]?)(\d{1,3})(?:\.(\d{1,6}))?$/);
+  if (!match?.[2]) return null;
+  const sign = match[1] === "-" ? "-" : "";
+  const integer = String(Number(match[2]));
+  const fraction = match[3] ?? "";
+  if (Math.abs(Number(`${integer}.${fraction || "0"}`)) > limit) return null;
+  const normalized = `${sign}${integer}${fraction ? `.${fraction}` : ""}`;
+  return Number(normalized) === 0 ? normalized.replace(/^-/, "") : normalized;
+}
+
+/** Maior texto aceito no filtro de localidade da busca. */
+export const LOCALITY_QUERY_MAX = 100;
+
+/**
+ * Texto para comparar na busca: sem acentos, em minúsculas e com os espaços
+ * reduzidos ("  São  João " → "sao joao").
+ */
+export function normalizeSearchText(value: string): string {
+  return value
+    .normalize("NFD")
+    .replace(/\p{Diacritic}/gu, "")
+    .toLowerCase()
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+/**
+ * A localização pública contém o texto buscado no município ou no bairro?
+ * Compara só o que já passou por publicLocation: um bairro que o corretor não
+ * autorizou mostrar não serve de filtro, senão a busca o revelaria.
+ */
+export function matchesLocality(location: PublicLocation, query: string): boolean {
+  const wanted = normalizeSearchText(query);
+  if (!wanted) return true;
+  return [location.city, location.neighborhood ?? ""].some((place) =>
+    normalizeSearchText(place).includes(wanted),
+  );
+}
+
+/**
+ * Campos adicionais por tipo de imóvel (ADR-007): o dono define o campo para um
+ * tipo (ex.: "Distância da praia", número, em metros, para casas) e o valor é
+ * preenchido em cada imóvel desse tipo. Texto livre curto ou número inteiro.
+ */
+export const ATTRIBUTE_VALUE_TYPES = ["text", "number"] as const;
+export type AttributeValueType = (typeof ATTRIBUTE_VALUE_TYPES)[number];
+
+export const ATTRIBUTE_VALUE_TYPE_LABELS: Record<AttributeValueType, string> = {
+  text: "Texto",
+  number: "Número",
+};
+
+export function isAttributeValueType(value: string): value is AttributeValueType {
+  return (ATTRIBUTE_VALUE_TYPES as readonly string[]).includes(value);
+}
+
+/** Campos adicionais por tipo de imóvel, no máximo. */
+export const MAX_ATTRIBUTES_PER_TYPE = 20;

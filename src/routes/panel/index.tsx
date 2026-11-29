@@ -1,17 +1,24 @@
+import fastifyMultipart from "@fastify/multipart";
 import type { FastifyInstance } from "fastify";
 import type { Auth } from "../../auth/auth.js";
 import { authHeaders, forwardSetCookies, loadPanelContext } from "../../auth/fastify.js";
 import { listPasskeys } from "../../auth/users.js";
+import { MAX_PHOTO_BYTES, MAX_PHOTOS_PER_UPLOAD } from "../../catalog/photos.js";
 import type { Database } from "../../db/client.js";
+import type { MediaStorage } from "../../media/storage.js";
+import type { SiteSettings } from "../../site/settings.js";
 import { ActionButton, Notice } from "../../views/forms.js";
 import { Layout } from "../../views/layout.js";
+import { attributeRoutes } from "./attributes.js";
+import { catalogRoutes } from "./catalog.js";
 import { panelOf, ROLE_LABELS } from "./context.js";
 import { securityRoutes } from "./security.js";
 
 export interface PanelOptions {
   db: Database;
   auth: Auth;
-  siteName: string;
+  site: SiteSettings;
+  storage: MediaStorage;
 }
 
 /**
@@ -19,7 +26,7 @@ export interface PanelOptions {
  * (bloqueio por padrão) e, em métodos que alteram dados, o token CSRF.
  */
 export async function panelRoutes(app: FastifyInstance, opts: PanelOptions): Promise<void> {
-  const { db, auth, siteName } = opts;
+  const { db, auth, site, storage } = opts;
   app.decorateRequest("panel", null);
 
   app.addHook("onRequest", async (_request, reply) => {
@@ -39,6 +46,27 @@ export async function panelRoutes(app: FastifyInstance, opts: PanelOptions): Pro
     request.panel = context;
   });
 
+  // Envio de fotos (multipart). Registrado antes do hook de CSRF: o token do
+  // formulário vem no corpo, que precisa estar lido quando o CSRF é conferido.
+  // Só roda depois da sessão conferida, e os limites cortam o envio no meio.
+  await app.register(fastifyMultipart, {
+    attachFieldsToBody: "keyValues",
+    limits: {
+      fileSize: MAX_PHOTO_BYTES,
+      files: MAX_PHOTOS_PER_UPLOAD,
+      fields: 5,
+      fieldSize: 1000,
+      fieldNameSize: 100,
+      parts: MAX_PHOTOS_PER_UPLOAD + 5,
+      headerPairs: 100,
+    },
+    // Guarda o nome só para a mensagem de erro; o arquivo nunca é salvo com ele.
+    async onFile(part) {
+      const data = await part.toBuffer();
+      (part as unknown as { value: unknown }).value = { filename: part.filename, data };
+    },
+  });
+
   // CSRF antes da validação do corpo: requisição sem token recebe 403, nunca 400.
   app.addHook("preValidation", (request, reply, done) => {
     if (request.method === "GET" || request.method === "HEAD") return done();
@@ -48,6 +76,7 @@ export async function panelRoutes(app: FastifyInstance, opts: PanelOptions): Pro
   app.get("/", async (request, reply) => {
     const { user } = panelOf(request);
     const hasPasskey = (await listPasskeys(db, user.id)).length > 0;
+    const siteName = (await site.identity()).name;
     const html = (
       <Layout title={`Painel · ${siteName}`}>
         <main>
@@ -63,7 +92,7 @@ export async function panelRoutes(app: FastifyInstance, opts: PanelOptions): Pro
             }
           />
           <nav>
-            <a href="/painel/seguranca">Segurança</a>
+            <a href="/painel/imoveis">Imóveis</a> · <a href="/painel/seguranca">Segurança</a>
           </nav>
           <ActionButton action="/painel/sair" csrf={reply.generateCsrf()} label="Sair" />
         </main>
@@ -78,5 +107,7 @@ export async function panelRoutes(app: FastifyInstance, opts: PanelOptions): Pro
     return reply.redirect("/entrar?saiu=1", 303);
   });
 
-  await app.register(securityRoutes, { db, auth, siteName, prefix: "/seguranca" });
+  await app.register(securityRoutes, { db, auth, site, prefix: "/seguranca" });
+  await app.register(catalogRoutes, { db, site, storage, prefix: "/imoveis" });
+  await app.register(attributeRoutes, { db, site, prefix: "/imoveis/campos" });
 }

@@ -101,14 +101,14 @@ Feita em 2026-11-28, com Better Auth 1.7.28 e `@better-auth/passkey` 1.7.28, ant
 ### Negativas / trade-offs
 
 - A passkey fica vinculada ao domínio. Trocar de domínio exige cadastrar os aparelhos de novo, usando o link por e-mail.
-- O corretor define três valores na instalação: `BASE_URL`, `AUTH_SECRET` e `INSTALL_CODE`, além do SMTP. O roteiro de instalação precisa ensinar a gerar valores aleatórios.
+- O corretor define três valores na instalação: `BASE_URL`, `AUTH_SECRET` e `INSTALL_CODE`, além do SMTP. O [roteiro de instalação](../guides/installation.md) ensina a gerar valores aleatórios.
 - O link por e-mail depende de SMTP autenticado nas portas 465 ou 587, da hospedagem ou de um serviço externo. A porta 25 pode estar bloqueada ([ADR-002](adr-002-stack-da-aplicacao.md#validação-em-hospedagem-real)).
 
 ---
 
 ## Plano de execução
 
-Prova da biblioteca e implementação na issue [#10](https://github.com/angelojrp/open-real-estate/issues/10): instalador, entrada por passkey e por link, papéis, tela de Segurança e testes dos itens de sessão e acesso do [checklist de segurança](../../architecture/handbook/handbook-backend.md#7-checklist-de-segurança).
+Prova da biblioteca e implementação na issue [#10](https://github.com/angelojrp/open-real-estate/issues/10): instalador, entrada por passkey e por link, papéis, tela de Segurança e testes dos itens de sessão e acesso do [checklist de segurança](../../architecture/handbook/handbook-backend.md#7-checklist-de-segurança). A issue [#11](https://github.com/angelojrp/open-real-estate/issues/11) completou o instalador com a verificação de ambiente e a identidade inicial do site.
 
 ---
 
