@@ -1,6 +1,6 @@
-import { eq, inArray } from "drizzle-orm";
+import { count, eq, inArray } from "drizzle-orm";
 import type { Database } from "../db/client.js";
-import { appSettings } from "../db/schema.js";
+import { appSettings, teamMembers } from "../db/schema.js";
 import {
   IMAGE_EXTENSIONS,
   IMAGE_FORMATS,
@@ -120,6 +120,8 @@ export interface SiteIdentity {
   activeSince: number | undefined;
   /** Registro no CRECI, também no rodapé. */
   creci: string | undefined;
+  /** Pessoas da equipe visíveis no site (a página /equipe entra no menu com 2 ou mais). */
+  teamSize: number;
   /** true depois que o instalador gravou a identidade. */
   configured: boolean;
 }
@@ -325,10 +327,15 @@ export function identityRows(identity: { name: string; city: string; color: stri
 
 /** Lê a identidade do site no banco, com o nome padrão para o que faltar. */
 export async function loadSiteIdentity(db: Database, defaultName: string): Promise<SiteIdentity> {
+  // Em sequência: com o banco fora do ar, a primeira falha e nenhuma conexão fica pendente.
   const rows = await db
     .select({ key: appSettings.key, value: appSettings.value })
     .from(appSettings)
     .where(inArray(appSettings.key, Object.values(SITE_KEYS)));
+  const [team] = await db
+    .select({ total: count() })
+    .from(teamMembers)
+    .where(eq(teamMembers.isPublic, true));
   const value = (key: string) => rows.find((row) => row.key === key)?.value || undefined;
   const name = value(SITE_KEYS.name);
   const color = value(SITE_KEYS.color);
@@ -352,6 +359,7 @@ export async function loadSiteIdentity(db: Database, defaultName: string): Promi
     tagline: parseTagline(value(SITE_KEYS.tagline)),
     about: parseSiteImage(value(SITE_KEYS.about)),
     ...parseStoredAbout(value),
+    teamSize: team?.total ?? 0,
     configured: name !== undefined,
   };
 }

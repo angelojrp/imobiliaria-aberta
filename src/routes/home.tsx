@@ -20,10 +20,12 @@ import {
 import type { PublicPhoto } from "../catalog/photos.js";
 import type { Database } from "../db/client.js";
 import { type SiteIdentity, type SiteSettings, whatsappUrl } from "../site/settings.js";
+import { listPublicTeam, type TeamMember } from "../site/team.js";
 import { Icon, type IconName } from "../views/icons.js";
 import { photoOgUrl, responsivePhoto } from "../views/images.js";
 import { OfferCard, PUBLIC_PHOTO_PREFIX } from "../views/offer-card.js";
 import { AgentBand, EmptyState, IDENTITY_PREFIX, PublicPage } from "../views/site.js";
+import { MemberBand } from "../views/team.js";
 
 export interface HomeOptions {
   db: Database;
@@ -329,12 +331,25 @@ function WhatsappInvite({ identity }: { identity: SiteIdentity }): JSX.Element {
 }
 
 /** Home sem filtros: chamada, busca, atalhos por tipo, imóveis recentes e o corretor. */
+/** Com uma pessoa visível na equipe, o cartão dela; senão, o convite do site. */
+function ContactBand({
+  identity,
+  solo,
+}: {
+  identity: SiteIdentity;
+  solo: TeamMember | undefined;
+}): JSX.Element {
+  return solo ? <MemberBand member={solo} /> : <AgentBand identity={identity} />;
+}
+
 function HomeContent({
   identity,
   offers,
+  solo,
 }: {
   identity: SiteIdentity;
   offers: PublicOffer[];
+  solo: TeamMember | undefined;
 }): JSX.Element {
   if (offers.length === 0) {
     // Sem nenhuma oferta, a busca fica escondida: não há o que filtrar.
@@ -358,7 +373,7 @@ function HomeContent({
             ""
           )}
         </EmptyState>
-        <AgentBand identity={identity} />
+        <ContactBand identity={identity} solo={solo} />
       </div>
     );
   }
@@ -387,7 +402,7 @@ function HomeContent({
         </div>
       </section>
       <div class="wrap sec-end">
-        <AgentBand identity={identity} />
+        <ContactBand identity={identity} solo={solo} />
       </div>
     </>
   );
@@ -479,6 +494,10 @@ export const homeRoutes: FastifyPluginAsyncTypebox<HomeOptions> = async (app, op
         search ? listPublishedOffers(opts.db, search.filters) : [],
       ]);
 
+      // Com uma só pessoa visível na equipe, o cartão dela fica na home.
+      const team = identity.teamSize === 1 ? await listPublicTeam(opts.db) : [];
+      const solo = team.length === 1 ? team[0] : undefined;
+
       // Prévia ao compartilhar o site: a foto principal do anúncio mais recente.
       const cover = offers[0]?.photos[0];
       const ogImage = cover
@@ -489,7 +508,7 @@ export const homeRoutes: FastifyPluginAsyncTypebox<HomeOptions> = async (app, op
         !search || filtered ? (
           <ResultsContent identity={identity} values={values} offers={offers} invalid={!search} />
         ) : (
-          <HomeContent identity={identity} offers={offers} />
+          <HomeContent identity={identity} offers={offers} solo={solo} />
         );
 
       const html = await (

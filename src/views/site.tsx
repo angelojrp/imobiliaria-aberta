@@ -50,6 +50,7 @@ export interface SitePage {
 export function sitePages(identity: SiteIdentity): SitePage[] {
   const pages: SitePage[] = [{ id: "imoveis", href: "/", label: "Imóveis" }];
   if (identity.aboutText) pages.push({ id: "sobre", href: "/sobre", label: "Sobre" });
+  if (identity.teamSize >= 2) pages.push({ id: "equipe", href: "/equipe", label: "Equipe" });
   return pages;
 }
 
@@ -294,6 +295,14 @@ export function AgentBand({ identity }: { identity: SiteIdentity }): JSX.Element
           <span class="t2 num" safe>
             {formatWhatsapp(whatsapp)}
           </span>
+          {identity.teamSize >= 2 ? (
+            <a class="btn btn-secondary" href="/equipe">
+              <Icon name="users" />
+              Conheça a equipe
+            </a>
+          ) : (
+            ""
+          )}
         </div>
       ) : (
         ""

@@ -16,6 +16,7 @@ import { catalogRoutes } from "./catalog.js";
 import { panelOf, ROLE_LABELS } from "./context.js";
 import { securityRoutes } from "./security.js";
 import { siteRoutes } from "./site.js";
+import { teamPanelRoutes } from "./team.js";
 
 export interface PanelOptions {
   db: Database;
@@ -129,4 +130,5 @@ export async function panelRoutes(app: FastifyInstance, opts: PanelOptions): Pro
   await app.register(catalogRoutes, { db, site, storage, prefix: "/imoveis" });
   await app.register(attributeRoutes, { db, site, prefix: "/imoveis/campos" });
   await app.register(siteRoutes, { db, site, storage, prefix: "/site" });
+  await app.register(teamPanelRoutes, { db, storage, prefix: "/site/equipe" });
 }
