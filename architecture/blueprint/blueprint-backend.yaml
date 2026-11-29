@@ -7,6 +7,7 @@ decisions:
   - ../../docs/adr/adr-002-stack-da-aplicacao.md
   - ../../docs/adr/adr-003-autenticacao-do-painel.md
   - ../../docs/adr/adr-004-conexao-com-o-marketplace.md
+  - ../../docs/adr/adr-006-modelo-do-catalogo.md
 
 description: >
   Escopo backend: código em src/, rotas, views, banco, autenticação, mídia,
@@ -24,15 +25,16 @@ project_structure:
     - "src/config.ts — schema TypeBox das variáveis de ambiente"
     - "src/db/ — client, schema Drizzle e migrador"
     - "src/auth/ — Better Auth (auth.ts), ponte com o Fastify, e-mail, usuários e sessões"
-    - "src/routes/ — um plugin Fastify por área (health, home, installer, login, panel/; depois public, feed)"
+    - "src/catalog/ — vocabulário (model.ts), formulários (forms.ts) e consultas (catalog.ts) do catálogo"
+    - "src/routes/ — um plugin Fastify por área (health, home, installer, login, panel/ com security e catalog; depois public, feed)"
     - "assets/ — scripts do navegador servidos por src/routes/assets.ts (sem build, sem inline)"
-    - "src/views/ — componentes TSX compartilhados (layout)"
+    - "src/views/ — componentes TSX compartilhados (layout, formulários, campos do catálogo)"
     - "drizzle/ — migrações SQL geradas pelo drizzle-kit, versionadas"
     - "test/ — testes Vitest contra MySQL real"
   modules:
     core:
       status: implemented
-      contents: "config, db, /healthz, página inicial provisória"
+      contents: "config, db, /healthz, página inicial com as ofertas publicadas (provisória até a busca, #20)"
     installer:
       status: implemented
       responsibility: "Código de instalação e criação do primeiro dono. A verificação de ambiente fica para o roteiro de instalação."
@@ -43,8 +45,10 @@ project_structure:
       status: planned
       responsibility: "Identidade visual, contatos e WhatsApp."
     catalog:
-      status: planned
+      status: partial
       responsibility: "Imóveis, ofertas, localização, disponibilidade e campo adicional por tipo."
+      implemented: "Imóveis, ofertas de venda e aluguel, publicação e retirada (ADR-006, issue #15)."
+      planned: "Localização (#17), campo adicional por tipo (#18) e disponibilidade (#19)."
     media:
       status: planned
       responsibility: "Upload, validação, remoção de metadados e armazenamento (disco ou S3)."
@@ -170,6 +174,31 @@ authentication:
     - "Telemetria do Better Auth desligada."
 
 # ─────────────────────────────────────────────────────────────────────────────
+# CATÁLOGO (ADR-006)
+# ─────────────────────────────────────────────────────────────────────────────
+
+catalog:
+  status: partial
+  tables:
+    properties: "Imóvel: tipo, título, descrição e características opcionais (quartos, banheiros, vagas, área útil e do terreno em m²)."
+    offers: "Oferta de um imóvel: finalidade, preço em centavos, estado e data da última publicação. No máximo uma por finalidade (índice único property_id + purpose)."
+  vocabulary:
+    source: "src/catalog/model.ts"
+    property_types: [house, apartment, land, commercial, rural]
+    purposes: [sale, rent]
+    statuses: [draft, published, withdrawn]
+  panel_routes: "/painel/imoveis (src/routes/panel/catalog.tsx); dono e assistente"
+  rules:
+    - "Códigos em inglês guardados como varchar, sem ENUM no banco; rótulos em pt-BR só em src/catalog/model.ts."
+    - "Preço inteiro em centavos (bigint unsigned), positivo, até R$ 10 bilhões; venda = total, aluguel = mensal."
+    - "Toda oferta nasce em rascunho; publicar grava published_at; retirar tira do site sem apagar; editar não muda o estado."
+    - "Sem exclusão de imóvel ou oferta no MVP."
+    - "O site público lê o catálogo só pelas consultas de src/catalog/catalog.ts (listPublishedOffers), que filtram status = published e selecionam só campos públicos."
+    - "Filtros novos (disponibilidade, divulgação) se somam ao de publicação, nunca o substituem."
+    - "Formulários: o schema TypeBox limita formato e tamanho; as regras ficam em src/catalog/forms.ts, que devolve mensagens fixas por campo."
+    - "Erro de formulário responde 400 com a página de novo, os valores digitados escapados e as mensagens junto dos campos."
+
+# ─────────────────────────────────────────────────────────────────────────────
 # MÍDIA
 # ─────────────────────────────────────────────────────────────────────────────
 
@@ -210,3 +239,4 @@ testing:
     - "Toda rota nova tem teste do caso feliz e de um caso de erro."
     - "Os arquivos de teste rodam um por vez (fileParallelism: false): compartilham o banco de testes."
     - "Testes de autenticação usam test/auth-helpers.ts: cookies simulados, entrada por link e um autenticador WebAuthn em software."
+    - "Testes do catálogo limpam imóveis e ofertas com resetCatalogData() antes de resetAuthData()."

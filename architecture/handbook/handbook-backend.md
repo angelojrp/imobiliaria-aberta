@@ -15,6 +15,7 @@ src/
   config.ts        ConfigSchema (TypeBox) + loadConfig()
   db/              client.ts, schema.ts, migrate.ts
   auth/            Better Auth (auth.ts), ponte com o Fastify, e-mail, usuários e sessões
+  catalog/         vocabulário (model.ts), formulários (forms.ts) e consultas (catalog.ts) do catálogo
   routes/          um plugin por área (health.ts, installer.tsx, login.tsx, panel/, ...)
   views/           componentes TSX compartilhados (layout, formulários)
 assets/            scripts do navegador (passkey.js), servidos por routes/assets.ts
@@ -161,12 +162,35 @@ Use em toda mudança que envolva autenticação, formulários, upload, dados pes
 
 ---
 
-## 8. Testes
+## 8. Catálogo ([ADR-006](../../docs/adr/adr-006-modelo-do-catalogo.md))
+
+Um **imóvel** (`properties`) descreve o bem; cada **oferta** (`offers`) traz finalidade, preço e estado de publicação. Um imóvel tem no máximo uma oferta por finalidade.
+
+| Peça | Onde |
+| --- | --- |
+| Tipos, finalidades, estados, rótulos e preço (centavos ↔ texto) | [`src/catalog/model.ts`](../../src/catalog/model.ts) |
+| Schemas e validação dos formulários | [`src/catalog/forms.ts`](../../src/catalog/forms.ts) |
+| Consultas e gravações (painel e site) | [`src/catalog/catalog.ts`](../../src/catalog/catalog.ts) |
+| Telas do painel (`/painel/imoveis/*`) | [`src/routes/panel/catalog.tsx`](../../src/routes/panel/catalog.tsx) |
+| Campos e resumo das características | [`src/views/catalog.tsx`](../../src/views/catalog.tsx) |
+
+### Faça / não faça
+
+- **Faça:** leia ofertas para o site público só por `listPublishedOffers` ou por uma consulta nova em `src/catalog/catalog.ts` que mantenha `status = 'published'` e selecione só campos públicos.
+- **Faça:** acrescente um tipo, finalidade ou estado em `model.ts`, com o rótulo. O banco guarda o código em `varchar` e não precisa de migração.
+- **Faça:** guarde preço em centavos (`priceCents`) e formate com `formatOfferPrice` (venda: total; aluguel: `/mês`).
+- **Faça:** quando um formulário falhar, responda 400 com a página de novo, os valores digitados e as mensagens fixas de `forms.ts`.
+- **Não faça:** mude o estado da oferta por outro caminho que não `publishOffer` e `withdrawOffer`. Editar preço ou dados do imóvel não muda o estado.
+- **Não faça:** apague imóveis ou ofertas. Retirar do site cobre o MVP.
+
+---
+
+## 9. Testes
 
 - Rode `make test`. O [`test/global-setup.ts`](../../test/global-setup.ts) aplica as migrações no banco de testes.
 - Monte a aplicação com `createTestApp()` de [`test/helpers.ts`](../../test/helpers.ts) e use `app.inject()`.
 - Toda rota nova tem teste do caso feliz e de um caso de erro. Rotas do painel também testam acesso sem sessão e, nas ações do dono, a recusa ao assistente.
-- Para autenticação, use [`test/auth-helpers.ts`](../../test/auth-helpers.ts): `seedUsers()` cria dono e assistente, `loginWithLink()` entra pelo link por e-mail e devolve os cookies, `browse()` faz a requisição com os cookies e `SoftAuthenticator` gera respostas WebAuthn reais. Limpe o banco com `resetAuthData()` no `beforeEach`.
+- Para autenticação, use [`test/auth-helpers.ts`](../../test/auth-helpers.ts): `seedUsers()` cria dono e assistente, `loginWithLink()` entra pelo link por e-mail e devolve os cookies, `browse()` faz a requisição com os cookies e `SoftAuthenticator` gera respostas WebAuthn reais. Limpe o banco com `resetAuthData()` no `beforeEach` (nos testes do catálogo, chame `resetCatalogData()` antes).
 - Os arquivos de teste rodam um por vez, porque compartilham o banco de testes.
 - Dados fictícios: "Imobiliária Exemplo", telefones e e-mails inventados.
 - Antes de abrir PR, rode `make verify`.

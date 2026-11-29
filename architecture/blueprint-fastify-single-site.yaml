@@ -30,6 +30,7 @@ decisions:
   - ../docs/adr/adr-003-autenticacao-do-painel.md
   - ../docs/adr/adr-004-conexao-com-o-marketplace.md
   - ../docs/adr/adr-005-licenca-do-projeto.md
+  - ../docs/adr/adr-006-modelo-do-catalogo.md
 
 # ─────────────────────────────────────────────────────────────────────────────
 # DOCUMENTOS DE ESCOPO (fonte da verdade normativa)

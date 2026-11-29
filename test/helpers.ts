@@ -5,7 +5,9 @@ import { createDb, type Database } from "../src/db/client.js";
 import {
   accounts,
   appSettings,
+  offers,
   passkeys,
+  properties,
   sessions,
   users,
   verifications,
@@ -64,4 +66,10 @@ export async function resetAuthData(db: Database): Promise<void> {
   await db.delete(verifications);
   await db.delete(users);
   await db.delete(appSettings);
+}
+
+/** Apaga imóveis e ofertas do banco de testes. */
+export async function resetCatalogData(db: Database): Promise<void> {
+  await db.delete(offers);
+  await db.delete(properties);
 }

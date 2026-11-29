@@ -5,6 +5,7 @@ import { listPasskeys } from "../../auth/users.js";
 import type { Database } from "../../db/client.js";
 import { ActionButton, Notice } from "../../views/forms.js";
 import { Layout } from "../../views/layout.js";
+import { catalogRoutes } from "./catalog.js";
 import { panelOf, ROLE_LABELS } from "./context.js";
 import { securityRoutes } from "./security.js";
 
@@ -63,7 +64,7 @@ export async function panelRoutes(app: FastifyInstance, opts: PanelOptions): Pro
             }
           />
           <nav>
-            <a href="/painel/seguranca">Segurança</a>
+            <a href="/painel/imoveis">Imóveis</a> · <a href="/painel/seguranca">Segurança</a>
           </nav>
           <ActionButton action="/painel/sair" csrf={reply.generateCsrf()} label="Sair" />
         </main>
@@ -79,4 +80,5 @@ export async function panelRoutes(app: FastifyInstance, opts: PanelOptions): Pro
   });
 
   await app.register(securityRoutes, { db, auth, siteName, prefix: "/seguranca" });
+  await app.register(catalogRoutes, { db, siteName, prefix: "/imoveis" });
 }

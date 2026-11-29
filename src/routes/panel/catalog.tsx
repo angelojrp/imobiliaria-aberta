@@ -1,0 +1,469 @@
+import type { FastifyPluginAsyncTypebox } from "@fastify/type-provider-typebox";
+import type { FastifyReply } from "fastify";
+import { Type } from "typebox";
+import {
+  addOffer,
+  createListing,
+  DuplicatePurposeError,
+  findProperty,
+  listProperties,
+  type PropertyWithOffers,
+  publishOffer,
+  updateOfferPrice,
+  updateProperty,
+  withdrawOffer,
+} from "../../catalog/catalog.js";
+import {
+  type FieldErrors,
+  type FormValues,
+  NewListingBody,
+  NewOfferBody,
+  OfferPriceBody,
+  PropertyBody,
+  parseOffer,
+  parsePrice,
+  parseProperty,
+} from "../../catalog/forms.js";
+import {
+  formatOfferPrice,
+  formatPriceInput,
+  OFFER_PURPOSE_LABELS,
+  OFFER_PURPOSES,
+  OFFER_STATUS_LABELS,
+  PROPERTY_TYPE_LABELS,
+} from "../../catalog/model.js";
+import type { Database } from "../../db/client.js";
+import {
+  characteristicsText,
+  OfferFields,
+  PriceInput,
+  PropertyFields,
+} from "../../views/catalog.js";
+import { ActionButton, CsrfField, formatDate, Notice, Section } from "../../views/forms.js";
+import { Layout } from "../../views/layout.js";
+
+/** Avisos depois de cada ação; a URL só carrega o código, nunca o texto. */
+const NOTICES: Record<string, string> = {
+  "imovel-criado": "Imóvel cadastrado. A oferta está em rascunho: publique quando quiser.",
+  "imovel-salvo": "Dados do imóvel salvos.",
+  "oferta-criada": "Oferta criada em rascunho.",
+  "preco-salvo": "Preço salvo.",
+  "oferta-publicada": "Oferta publicada. Ela já aparece no site.",
+  "oferta-retirada": "Oferta retirada do site. Ela continua aqui e pode ser publicada de novo.",
+  "ja-publicada": "A oferta já estava publicada.",
+  "nao-publicada": "A oferta não estava publicada.",
+  "nao-encontrado": "Item não encontrado.",
+};
+
+const FORM_ERROR = "Confira os campos destacados.";
+const INVALID_FORM = "Não foi possível ler o formulário. Confira os dados e tente de novo.";
+
+const NoticeQuery = Type.Object(
+  { aviso: Type.Optional(Type.String({ maxLength: 40 })) },
+  { additionalProperties: false },
+);
+
+const PropertyParams = Type.Object(
+  { id: Type.String({ format: "uuid" }) },
+  { additionalProperties: false },
+);
+
+const OfferParams = Type.Object(
+  { id: Type.String({ format: "uuid" }), offerId: Type.String({ format: "uuid" }) },
+  { additionalProperties: false },
+);
+
+const CsrfBody = Type.Object(
+  { _csrf: Type.Optional(Type.String({ maxLength: 200 })) },
+  { additionalProperties: false },
+);
+
+/** Só os campos de texto conhecidos, para repreencher o formulário depois de um erro. */
+function formValues(body: unknown, fields: readonly string[]): FormValues {
+  const values: FormValues = {};
+  if (typeof body !== "object" || body === null) return values;
+  for (const field of fields) {
+    const value = (body as Record<string, unknown>)[field];
+    if (typeof value === "string") values[field] = value.slice(0, 5000);
+  }
+  return values;
+}
+
+const PROPERTY_FIELDS = [
+  "type",
+  "title",
+  "description",
+  "bedrooms",
+  "bathrooms",
+  "parkingSpaces",
+  "builtArea",
+  "landArea",
+] as const;
+const OFFER_FIELDS = ["purpose", "price"] as const;
+
+const numberValue = (value: number | null) => (value === null ? "" : String(value));
+
+function propertyValues(property: PropertyWithOffers): FormValues {
+  return {
+    type: property.type,
+    title: property.title,
+    description: property.description,
+    bedrooms: numberValue(property.bedrooms),
+    bathrooms: numberValue(property.bathrooms),
+    parkingSpaces: numberValue(property.parkingSpaces),
+    builtArea: numberValue(property.builtArea),
+    landArea: numberValue(property.landArea),
+  };
+}
+
+/** Estado de um formulário da página do imóvel que voltou com erro. */
+interface PropertyPageState {
+  notice?: string | undefined;
+  property?: { values: FormValues; errors: FieldErrors };
+  newOffer?: { values: FormValues; errors: FieldErrors };
+  price?: { offerId: string; values: FormValues; errors: FieldErrors };
+}
+
+export interface CatalogOptions {
+  db: Database;
+  siteName: string;
+}
+
+/**
+ * Cadastro do catálogo no painel (/painel/imoveis): imóveis, ofertas de venda e
+ * aluguel, publicação e retirada. Dono e assistente têm acesso (ADR-003).
+ */
+export const catalogRoutes: FastifyPluginAsyncTypebox<CatalogOptions> = async (
+  app,
+  { db, siteName },
+) => {
+  const base = "/painel/imoveis";
+  const propertyUrl = (id: string, aviso?: keyof typeof NOTICES) =>
+    `${base}/${id}${aviso ? `?aviso=${aviso}` : ""}`;
+
+  const send = (reply: FastifyReply, html: JSX.Element) =>
+    reply.type("text/html; charset=utf-8").send(html);
+
+  // ── Lista ──────────────────────────────────────────────────────────────────
+
+  app.get("/", { schema: { querystring: NoticeQuery } }, async (request, reply) => {
+    const list = await listProperties(db);
+    const notice = request.query.aviso ? NOTICES[request.query.aviso] : undefined;
+    const html = (
+      <Layout title={`Imóveis · ${siteName}`}>
+        <main>
+          <p>
+            <a href="/painel">← Painel</a>
+          </p>
+          <h1>Imóveis</h1>
+          <Notice message={notice} />
+          <p>
+            <a href={`${base}/novo`}>Cadastrar imóvel</a>
+          </p>
+          {list.length === 0 ? (
+            <p>Nenhum imóvel cadastrado ainda.</p>
+          ) : (
+            <table>
+              <thead>
+                <tr>
+                  <th>Imóvel</th>
+                  <th>Tipo</th>
+                  <th>Ofertas</th>
+                  <th>Alterado em</th>
+                </tr>
+              </thead>
+              <tbody>
+                {list.map((property) => (
+                  <tr>
+                    <td>
+                      <a href={propertyUrl(property.id)} safe>
+                        {property.title}
+                      </a>
+                    </td>
+                    <td safe>{PROPERTY_TYPE_LABELS[property.type]}</td>
+                    <td>
+                      <ul>
+                        {property.offers.map((offer) => (
+                          <li safe>
+                            {`${OFFER_PURPOSE_LABELS[offer.purpose]} · ${formatOfferPrice(offer.purpose, offer.priceCents)} · ${OFFER_STATUS_LABELS[offer.status]}`}
+                          </li>
+                        ))}
+                      </ul>
+                    </td>
+                    <td safe>{formatDate(property.updatedAt)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          )}
+        </main>
+      </Layout>
+    );
+    return send(reply, await html);
+  });
+
+  // ── Cadastro ───────────────────────────────────────────────────────────────
+
+  const newPage = (csrf: string, values: FormValues, errors: FieldErrors, notice?: string) => (
+    <Layout title={`Cadastrar imóvel · ${siteName}`}>
+      <main>
+        <p>
+          <a href={base}>← Imóveis</a>
+        </p>
+        <h1>Cadastrar imóvel</h1>
+        <Notice message={notice} />
+        <form method="post" action={base}>
+          <CsrfField token={csrf} />
+          <PropertyFields values={values} errors={errors} />
+          <fieldset>
+            <legend>Oferta</legend>
+            <OfferFields values={values} errors={errors} />
+          </fieldset>
+          <p>A oferta fica em rascunho até você publicá-la na página do imóvel.</p>
+          <button type="submit">Salvar</button>
+        </form>
+      </main>
+    </Layout>
+  );
+
+  app.get("/novo", async (_request, reply) => {
+    return send(reply, await newPage(reply.generateCsrf(), {}, {}));
+  });
+
+  app.post(
+    "/",
+    { schema: { body: NewListingBody }, attachValidation: true },
+    async (request, reply) => {
+      const values = formValues(request.body, [...PROPERTY_FIELDS, ...OFFER_FIELDS]);
+      if (request.validationError) {
+        return send(reply.code(400), await newPage(reply.generateCsrf(), values, {}, INVALID_FORM));
+      }
+      const property = parseProperty(values);
+      const offer = parseOffer(values);
+      if (!property.ok || !offer.ok) {
+        const errors = {
+          ...(property.ok ? {} : property.errors),
+          ...(offer.ok ? {} : offer.errors),
+        };
+        return send(
+          reply.code(400),
+          await newPage(reply.generateCsrf(), values, errors, FORM_ERROR),
+        );
+      }
+      const id = await createListing(db, property.value, offer.value);
+      request.log.info({ purpose: offer.value.purpose }, "catálogo: imóvel cadastrado");
+      return reply.redirect(propertyUrl(id, "imovel-criado"), 303);
+    },
+  );
+
+  // ── Página do imóvel ───────────────────────────────────────────────────────
+
+  const propertyPage = (csrf: string, property: PropertyWithOffers, state: PropertyPageState) => {
+    const action = propertyUrl(property.id);
+    const missing = OFFER_PURPOSES.filter(
+      (purpose) => !property.offers.some((offer) => offer.purpose === purpose),
+    );
+    const propertyForm = state.property ?? { values: propertyValues(property), errors: {} };
+    const newOffer = state.newOffer ?? { values: {}, errors: {} };
+    return (
+      <Layout title={`${property.title} · ${siteName}`}>
+        <main>
+          <p>
+            <a href={base}>← Imóveis</a>
+          </p>
+          <h1 safe>{property.title}</h1>
+          <Notice message={state.notice} />
+
+          <Section title="Ofertas">
+            {property.offers.map((offer) => {
+              const price =
+                state.price?.offerId === offer.id
+                  ? state.price
+                  : { values: { price: formatPriceInput(offer.priceCents) }, errors: {} };
+              const offerUrl = `${action}/ofertas/${offer.id}`;
+              return (
+                <article>
+                  <h3 safe>
+                    {`${OFFER_PURPOSE_LABELS[offer.purpose]} · ${formatOfferPrice(offer.purpose, offer.priceCents)}`}
+                  </h3>
+                  <p>
+                    Situação: <strong safe>{OFFER_STATUS_LABELS[offer.status]}</strong>
+                    {offer.status === "published" ? (
+                      <>
+                        {" "}
+                        desde <span safe>{formatDate(offer.publishedAt)}</span>
+                      </>
+                    ) : (
+                      ""
+                    )}
+                  </p>
+                  <form method="post" action={`${offerUrl}/preco`}>
+                    <CsrfField token={csrf} />
+                    <PriceInput values={price.values} errors={price.errors} />
+                    <button type="submit">Salvar preço</button>
+                  </form>
+                  {offer.status === "published" ? (
+                    <ActionButton
+                      action={`${offerUrl}/retirar`}
+                      csrf={csrf}
+                      label="Retirar do site"
+                    />
+                  ) : (
+                    <ActionButton
+                      action={`${offerUrl}/publicar`}
+                      csrf={csrf}
+                      label="Publicar no site"
+                    />
+                  )}
+                </article>
+              );
+            })}
+            {missing.length > 0 ? (
+              <form method="post" action={`${action}/ofertas`}>
+                <h3>Nova oferta</h3>
+                <CsrfField token={csrf} />
+                <OfferFields values={newOffer.values} errors={newOffer.errors} purposes={missing} />
+                <button type="submit">Criar oferta</button>
+              </form>
+            ) : (
+              ""
+            )}
+          </Section>
+
+          <Section title="Dados do imóvel">
+            <p safe>{characteristicsText(property)}</p>
+            <form method="post" action={action}>
+              <CsrfField token={csrf} />
+              <PropertyFields values={propertyForm.values} errors={propertyForm.errors} />
+              <button type="submit">Salvar dados do imóvel</button>
+            </form>
+          </Section>
+        </main>
+      </Layout>
+    );
+  };
+
+  const notFound = (reply: FastifyReply) => reply.redirect(`${base}?aviso=nao-encontrado`, 303);
+
+  app.get(
+    "/:id",
+    { schema: { params: PropertyParams, querystring: NoticeQuery } },
+    async (request, reply) => {
+      const property = await findProperty(db, request.params.id);
+      if (!property) return notFound(reply);
+      const notice = request.query.aviso ? NOTICES[request.query.aviso] : undefined;
+      return send(reply, await propertyPage(reply.generateCsrf(), property, { notice }));
+    },
+  );
+
+  /** Mostra a página do imóvel de novo, com o formulário que falhou preenchido. */
+  async function rerender(
+    reply: FastifyReply,
+    id: string,
+    state: PropertyPageState,
+  ): Promise<FastifyReply> {
+    const property = await findProperty(db, id);
+    if (!property) return notFound(reply);
+    return send(reply.code(400), await propertyPage(reply.generateCsrf(), property, state));
+  }
+
+  app.post(
+    "/:id",
+    { schema: { params: PropertyParams, body: PropertyBody }, attachValidation: true },
+    async (request, reply) => {
+      const { id } = request.params;
+      const values = formValues(request.body, PROPERTY_FIELDS);
+      if (request.validationError) {
+        return rerender(reply, id, { notice: INVALID_FORM, property: { values, errors: {} } });
+      }
+      const parsed = parseProperty(values);
+      if (!parsed.ok) {
+        return rerender(reply, id, {
+          notice: FORM_ERROR,
+          property: { values, errors: parsed.errors },
+        });
+      }
+      if (!(await updateProperty(db, id, parsed.value))) return notFound(reply);
+      return reply.redirect(propertyUrl(id, "imovel-salvo"), 303);
+    },
+  );
+
+  // ── Ofertas ────────────────────────────────────────────────────────────────
+
+  app.post(
+    "/:id/ofertas",
+    { schema: { params: PropertyParams, body: NewOfferBody }, attachValidation: true },
+    async (request, reply) => {
+      const { id } = request.params;
+      const values = formValues(request.body, OFFER_FIELDS);
+      if (request.validationError) {
+        return rerender(reply, id, { notice: INVALID_FORM, newOffer: { values, errors: {} } });
+      }
+      const parsed = parseOffer(values);
+      if (!parsed.ok) {
+        return rerender(reply, id, {
+          notice: FORM_ERROR,
+          newOffer: { values, errors: parsed.errors },
+        });
+      }
+      try {
+        if ((await addOffer(db, id, parsed.value)) === "not-found") return notFound(reply);
+      } catch (error) {
+        if (!(error instanceof DuplicatePurposeError)) throw error;
+        // O formulário só oferece as finalidades que faltam: o aviso vai no topo.
+        return rerender(reply, id, {
+          notice: "O imóvel já tem uma oferta com essa finalidade. Altere a oferta existente.",
+        });
+      }
+      return reply.redirect(propertyUrl(id, "oferta-criada"), 303);
+    },
+  );
+
+  app.post(
+    "/:id/ofertas/:offerId/preco",
+    { schema: { params: OfferParams, body: OfferPriceBody }, attachValidation: true },
+    async (request, reply) => {
+      const { id, offerId } = request.params;
+      const values = formValues(request.body, ["price"]);
+      const parsed = request.validationError ? null : parsePrice(values.price);
+      if (!parsed?.ok) {
+        return rerender(reply, id, {
+          notice: parsed ? FORM_ERROR : INVALID_FORM,
+          price: { offerId, values, errors: parsed?.ok === false ? parsed.errors : {} },
+        });
+      }
+      if (!(await updateOfferPrice(db, id, offerId, parsed.value))) return notFound(reply);
+      return reply.redirect(propertyUrl(id, "preco-salvo"), 303);
+    },
+  );
+
+  app.post(
+    "/:id/ofertas/:offerId/publicar",
+    { schema: { params: OfferParams, body: CsrfBody } },
+    async (request, reply) => {
+      const { id, offerId } = request.params;
+      const result = await publishOffer(db, id, offerId);
+      if (result === "not-found") return notFound(reply);
+      if (result === "changed") request.log.info("catálogo: oferta publicada");
+      return reply.redirect(
+        propertyUrl(id, result === "changed" ? "oferta-publicada" : "ja-publicada"),
+        303,
+      );
+    },
+  );
+
+  app.post(
+    "/:id/ofertas/:offerId/retirar",
+    { schema: { params: OfferParams, body: CsrfBody } },
+    async (request, reply) => {
+      const { id, offerId } = request.params;
+      const result = await withdrawOffer(db, id, offerId);
+      if (result === "not-found") return notFound(reply);
+      if (result === "changed") request.log.info("catálogo: oferta retirada");
+      return reply.redirect(
+        propertyUrl(id, result === "changed" ? "oferta-retirada" : "nao-publicada"),
+        303,
+      );
+    },
+  );
+};

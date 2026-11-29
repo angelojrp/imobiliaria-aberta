@@ -1,0 +1,116 @@
+# ADR-006 — Modelo do catálogo: imóvel e oferta
+
+- **Status:** Aceito · implementado na issue #15, em revisão no PR
+- **Data:** 2026-11-29
+- **Deciders:** agente autônomo na issue #15, a confirmar pelo dono do produto (angelojrp) na revisão do PR
+- **Escopo:** backend
+- **Relacionado:** [ADR-002](adr-002-stack-da-aplicacao.md), [ADR-003](adr-003-autenticacao-do-painel.md), [ADR-004](adr-004-conexao-com-o-marketplace.md), issue [#15](https://github.com/angelojrp/open-real-estate/issues/15), [blueprint-backend.yaml](../../architecture/blueprint/blueprint-backend.yaml), [padrões a estudar](../research/existing-standards.md)
+
+---
+
+## Contexto
+
+O corretor precisa criar, editar, publicar e retirar ofertas de venda ou aluguel ([MVP](../product/mvp.md)). O modelo de dados do catálogo é a base das fotos (#16), da localização (#17), dos campos adicionais por tipo (#18), da disponibilidade (#19), da busca (#20), da página da oferta (#21), da exportação (#25) e do feed do marketplace ([ADR-004](adr-004-conexao-com-o-marketplace.md)). Um erro aqui se propaga para todas essas peças.
+
+Restrições: MySQL 8.4 e MariaDB 11.4 sem recursos específicos de um deles ([ADR-002](adr-002-stack-da-aplicacao.md)); telas simples para quem não é técnico; o site público nunca pode mostrar uma oferta que o corretor não publicou.
+
+### O que existe hoje (e por que não basta)
+
+Antes desta decisão, o banco só tinha as tabelas da instalação e da autenticação, e a página inicial dizia "Instalação em configuração".
+
+---
+
+## Decisão
+
+### 1. Imóvel e oferta são registros separados
+
+- **Imóvel** (`properties`): o que descreve o bem e não muda com a negociação. Tipo, título, descrição e características (quartos, banheiros, vagas, área útil e área do terreno, em m²). As características são opcionais, porque um terreno não tem quartos.
+- **Oferta** (`offers`): a negociação do imóvel. Finalidade, preço e estado de publicação. Pertence a um imóvel e sai junto com ele (chave estrangeira em cascata).
+- Um imóvel tem **no máximo uma oferta por finalidade** (índice único em `property_id, purpose`). O mesmo imóvel pode estar à venda e para alugar ao mesmo tempo, com preços e publicação independentes.
+
+Localização (#17), fotos (#16), disponibilidade (#19) e campos adicionais (#18) acrescentam colunas ou tabelas a esse modelo nas próprias issues. A localização e as fotos pertencem ao imóvel; a disponibilidade pertence à oferta.
+
+### 2. Vocabulário fechado, guardado como código
+
+Os códigos ficam em inglês no banco (`varchar`) e os rótulos em português nas telas, num só arquivo (`src/catalog/model.ts`). O banco não usa `ENUM`: acrescentar um valor não exige migração.
+
+| Campo | Códigos | Rótulos |
+| --- | --- | --- |
+| Tipo do imóvel | `house`, `apartment`, `land`, `commercial`, `rural` | Casa, Apartamento, Terreno ou lote, Comercial, Rural (chácara, sítio ou fazenda) |
+| Finalidade | `sale`, `rent` | Venda, Aluguel |
+| Estado da oferta | `draft`, `published`, `withdrawn` | Rascunho, Publicada, Retirada |
+
+A lista de tipos é pequena de propósito. Ela deve ser revista com os exemplos do piloto e com o mapeamento VRSync/RESO (#26), que pode pedir tipos novos ou a divisão de algum deles.
+
+### 3. Preço em centavos
+
+O preço é um inteiro em centavos de real (`price_cents bigint unsigned`), positivo, até R$ 10 bilhões. Na venda é o valor total; no aluguel, o valor mensal. Inteiro evita erro de arredondamento e lê como `number` no Drizzle. O formulário aceita o formato brasileiro (`450.000`, `2.500,00`), em que o ponto separa milhares e a vírgula separa centavos.
+
+Aluguel por temporada (diária), condomínio, IPTU e "preço sob consulta" ficam fora do MVP. Quando entrarem, serão uma finalidade nova ou colunas novas na oferta.
+
+### 4. Ciclo de publicação
+
+```text
+rascunho ──publicar──▶ publicada ──retirar──▶ retirada
+                           ▲                      │
+                           └──────publicar────────┘
+```
+
+- Toda oferta nasce em **rascunho**.
+- **Publicar** grava a data em `published_at`; publicar uma oferta já publicada não muda nada.
+- **Retirar** tira a oferta do site sem apagá-la. Ela continua no painel e pode ser publicada de novo.
+- Mudar preço ou dados do imóvel não altera o estado: uma oferta publicada continua publicada, com os valores novos.
+- Não há exclusão no MVP. Retirar cobre o caso de uso, preserva o histórico para a exportação (#25) e evita perda de dados por engano.
+
+### 5. Uma consulta pública só
+
+O site público só lê o catálogo por `listPublishedOffers` (`src/catalog/catalog.ts`), que filtra `status = 'published'` e seleciona apenas campos públicos. A busca (#20), a página da oferta (#21) e o feed (ADR-004) partem dela ou de variações no mesmo arquivo, que acrescentam os próprios filtros (disponibilidade, divulgação no marketplace) sem relaxar o de publicação.
+
+### 6. Quem cadastra
+
+Dono e assistente cadastram, editam, publicam e retiram ofertas ([ADR-003](adr-003-autenticacao-do-painel.md): o assistente "gerencia imóveis e fotos"). As rotas ficam em `/painel/imoveis`, dentro do plugin do painel, com sessão e CSRF conferidos.
+
+---
+
+## Alternativas consideradas
+
+### A — Uma tabela só, com o imóvel e a oferta juntos — *rejeitada porque* o mesmo imóvel à venda e para alugar viraria dois cadastros com fotos e localização duplicadas, e as duas cópias divergiriam com o tempo.
+
+### B — Várias ofertas por finalidade, com histórico de preços — *rejeitada por ora porque* o MVP não precisa de histórico e duas ofertas de venda ativas para o mesmo imóvel confundiriam o visitante. O histórico pode entrar depois numa tabela própria.
+
+### C — Preço em `decimal(12,2)` — *rejeitada porque* o Drizzle devolve `decimal` como texto, o que espalha conversões pelo código. Centavos inteiros são exatos e simples de comparar.
+
+### D — Estado como `ENUM` no banco — *rejeitada porque* cada valor novo exigiria migração com `ALTER TABLE`, e o comportamento de `ENUM` difere em detalhes entre MySQL e MariaDB.
+
+### E — Excluir ofertas e imóveis pelo painel — *adiada porque* retirar já atende o MVP e a exclusão é irreversível. Se o piloto mostrar a necessidade, entra como ação restrita ao dono, com confirmação.
+
+---
+
+## Consequências
+
+### Positivas
+
+- O mesmo imóvel pode ter venda e aluguel, com fotos e localização num lugar só.
+- A regra "só ofertas publicadas aparecem no site" fica numa consulta, coberta por testes.
+- Tipos, finalidades e estados mudam sem migração.
+
+### Negativas / trade-offs
+
+- Os códigos fechados exigem validação na aplicação, porque o banco aceita qualquer texto na coluna.
+- O formulário de cadastro junta imóvel e primeira oferta; a segunda oferta é criada na página do imóvel.
+- Sem exclusão, imóveis cadastrados por engano ficam no painel como rascunho.
+
+---
+
+## Plano de execução
+
+- #15: tabelas `properties` e `offers`, painel em `/painel/imoveis` e lista de ofertas publicadas na página inicial.
+- #16, #17, #18 e #19 estendem o modelo nas próprias issues; #20 e #21 usam a consulta pública.
+- #26 revisa os tipos de imóvel e as finalidades à luz do VRSync e do RESO.
+
+---
+
+## Riscos
+
+- **Vazamento de oferta não publicada** por uma consulta pública nova escrita fora de `src/catalog/catalog.ts`. Mitigação: regra no blueprint e no handbook e teste de que rascunho e oferta retirada não aparecem no site.
+- **Tipos de imóvel insuficientes** para o mercado local. Mitigação: revisão com os exemplos do piloto e com o mapeamento #26; acrescentar um código não exige migração.
