@@ -182,6 +182,7 @@ Telas reais com dados e imagens fictícias, tiradas com a cor padrão em 360 px 
 | Resultados da busca | [busca-celular.png](capturas/busca-celular.png) | [busca-desktop.png](capturas/busca-desktop.png) |
 | Sobre | [sobre-celular.png](capturas/sobre-celular.png) | [sobre-desktop.png](capturas/sobre-desktop.png) |
 | Equipe | [equipe-celular.png](capturas/equipe-celular.png) | [equipe-desktop.png](capturas/equipe-desktop.png) |
+| Contato | [contato-celular.png](capturas/contato-celular.png) | [contato-desktop.png](capturas/contato-desktop.png) |
 
 ## Checklist WCAG AA
 

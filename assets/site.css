@@ -1397,6 +1397,76 @@ main.site-main {
 .who-text {
   gap: 2px;
 }
+.contact-grid {
+  display: grid;
+  gap: 16px;
+}
+.contact-main {
+  padding: 24px;
+  box-shadow: var(--sh-2);
+}
+.contact-main p,
+.contact-grid p {
+  margin: 0;
+}
+.contact-h {
+  margin: 0;
+  font-size: 20px;
+}
+.contact-wa {
+  flex-wrap: nowrap;
+  gap: 14px;
+}
+.contact-wa .stack {
+  gap: 0;
+}
+.contact-number {
+  font-size: 20px;
+  font-weight: 650;
+}
+.contact-lines {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.contact-line {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  min-height: 56px;
+  padding: 8px 0;
+  border-bottom: 1px solid var(--line);
+  color: var(--text);
+  text-decoration: none;
+}
+.contact-lines li:last-child .contact-line,
+.contact-lines li.contact-line:last-child {
+  border-bottom: 0;
+}
+.contact-line .stack {
+  gap: 0;
+}
+.contact-line .grow {
+  flex: 1;
+  min-width: 0;
+}
+.contact-line > .i {
+  color: var(--ink);
+}
+.contact-line .ic {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 44px;
+  height: 44px;
+  border-radius: 12px;
+  background: var(--soft);
+  color: var(--ink);
+}
+.avatar-frame.av-48 {
+  width: 48px;
+  height: 48px;
+}
 .ftr-creci {
   font-size: 14px;
 }
@@ -1602,6 +1672,11 @@ form.inline {
     width: 100%;
     height: auto;
     aspect-ratio: 1;
+  }
+  .contact-grid {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    gap: 24px;
+    align-items: start;
   }
   .about-grid.no-photo {
     grid-template-columns: minmax(0, 760px);

@@ -45,6 +45,14 @@ export const ABOUT_TEXT_MAX = 2000;
 export const CRECI_MAX = 30;
 /** CRECI: letras, números, espaço, ponto, barra e hífen (ex.: "12345-F", "J-00000/BA"). */
 const CRECI_REGEX = /^[\p{L}\p{N} ./-]+$/u;
+/** Tamanho máximo do e-mail de contato. */
+export const EMAIL_MAX = 254;
+/** Tamanho máximo do endereço do escritório. */
+export const ADDRESS_MAX = 200;
+/** Tamanho máximo do horário de atendimento. */
+export const HOURS_MAX = 200;
+/** E-mail simples: algo@domínio.tld, sem espaços nem sinais de HTML. */
+const EMAIL_REGEX = /^[^\s@<>"']+@[^\s@<>"']+\.[^\s@<>"']{2,}$/;
 /** Primeiro ano aceito em "Atuando desde". */
 export const ACTIVE_SINCE_MIN = 1900;
 
@@ -83,6 +91,10 @@ export const SITE_KEYS = {
   aboutText: "site.about",
   activeSince: "site.active_since",
   creci: "site.creci",
+  email: "site.email",
+  phone: "site.phone",
+  address: "site.address",
+  hours: "site.hours",
 } as const;
 
 /** Imagem da identidade guardada no armazenamento de mídia. */
@@ -122,6 +134,14 @@ export interface SiteIdentity {
   creci: string | undefined;
   /** Pessoas da equipe visíveis no site (a página /equipe entra no menu com 2 ou mais). */
   teamSize: number;
+  /** E-mail de contato. */
+  email: string | undefined;
+  /** Telefone fixo (ou celular) só com dígitos e o DDI 55. */
+  phone: string | undefined;
+  /** Endereço do escritório, numa linha. */
+  address: string | undefined;
+  /** Horário de atendimento; até 3 linhas. */
+  hours: string | undefined;
   /** true depois que o instalador gravou a identidade. */
   configured: boolean;
 }
@@ -248,6 +268,87 @@ function cleanMultiline(value: string): string {
     .trim();
 }
 
+/** Contatos da página Contato (#68), todos opcionais. */
+interface SiteContacts {
+  email: string | undefined;
+  phone: string | undefined;
+  address: string | undefined;
+  hours: string | undefined;
+}
+
+function normalizeEmail(value: string): string | null {
+  const email = value.trim();
+  if (!email || email.length > EMAIL_MAX || !EMAIL_REGEX.test(email)) return null;
+  const at = email.lastIndexOf("@");
+  return `${email.slice(0, at)}@${email.slice(at + 1).toLowerCase()}`;
+}
+
+function cleanHours(value: string): string {
+  return cleanMultiline(value).split("\n").filter(Boolean).slice(0, 3).join("\n");
+}
+
+/** Confere os contatos do formulário, acrescentando as mensagens em `errors`. */
+function parseContacts(input: SiteProfileInput, errors: SiteProfileErrors): SiteContacts {
+  const contacts: SiteContacts = {
+    email: undefined,
+    phone: undefined,
+    address: undefined,
+    hours: undefined,
+  };
+  if (input.email?.trim()) {
+    contacts.email = normalizeEmail(input.email) ?? undefined;
+    if (!contacts.email) errors.email = "Informe um e-mail válido, como contato@exemplo.com.br.";
+  }
+  if (input.phone?.trim()) {
+    contacts.phone = normalizeWhatsapp(input.phone) ?? undefined;
+    if (!contacts.phone) errors.phone = "Informe o telefone com DDD, por exemplo (73) 3288-0000.";
+  }
+  const address = collapse(input.address ?? "");
+  if (address.length > ADDRESS_MAX) {
+    errors.address = `O endereço pode ter até ${ADDRESS_MAX} caracteres.`;
+  } else if (address) contacts.address = address;
+  const hours = cleanHours(input.hours ?? "");
+  if (hours.length > HOURS_MAX) {
+    errors.hours = `O horário pode ter até ${HOURS_MAX} caracteres.`;
+  } else if (hours) contacts.hours = hours;
+  return contacts;
+}
+
+/** Contatos gravados, conferidos de novo na leitura. */
+function parseStoredContacts(value: (key: string) => string | undefined): SiteContacts {
+  const phone = value(SITE_KEYS.phone);
+  const address = collapse(value(SITE_KEYS.address) ?? "");
+  const hours = cleanHours(value(SITE_KEYS.hours) ?? "");
+  const email = value(SITE_KEYS.email);
+  return {
+    email: (email && normalizeEmail(email)) || undefined,
+    phone: (phone && normalizeWhatsapp(phone)) || undefined,
+    address: address && address.length <= ADDRESS_MAX ? address : undefined,
+    hours: hours && hours.length <= HOURS_MAX ? hours : undefined,
+  };
+}
+
+/** Telefone para o link tel:, com o DDI. */
+export function phoneUrl(digits: string): string {
+  return `tel:+${digits}`;
+}
+
+/** Link geo: com o endereço como busca (abre o aplicativo de mapas do aparelho). */
+export function addressGeoUrl(address: string): string {
+  return `geo:0,0?q=${encodeURIComponent(address)}`;
+}
+
+/** Há algum meio de contato configurado? (a página /contato só existe com um) */
+export function hasContact(identity: SiteIdentity): boolean {
+  return Boolean(
+    identity.whatsapp ||
+      identity.email ||
+      identity.phone ||
+      identity.address ||
+      Object.keys(identity.social).length > 0,
+  );
+}
+
 /** Dados da página Sobre. */
 export interface SiteAbout {
   aboutText: string | undefined;
@@ -360,6 +461,7 @@ export async function loadSiteIdentity(db: Database, defaultName: string): Promi
     about: parseSiteImage(value(SITE_KEYS.about)),
     ...parseStoredAbout(value),
     teamSize: team?.total ?? 0,
+    ...parseStoredContacts(value),
     configured: name !== undefined,
   };
 }
@@ -372,13 +474,17 @@ export interface SiteProfile {
   whatsapp: string | undefined;
   social: Partial<Record<SocialNetwork, string>>;
   tagline: string | undefined;
+  email: string | undefined;
+  phone: string | undefined;
+  address: string | undefined;
+  hours: string | undefined;
 }
 
 /** Campos do formulário de identidade, como digitados. A chamada é opcional no envio. */
 export type SiteProfileInput = Record<
   "name" | "cities" | "color" | "whatsapp" | SocialNetwork,
   string
-> & { tagline?: string };
+> & { tagline?: string; email?: string; phone?: string; address?: string; hours?: string };
 
 export type SiteProfileErrors = Partial<Record<keyof SiteProfileInput, string>>;
 
@@ -421,6 +527,7 @@ export function parseSiteProfile(
   if (tagline.length > TAGLINE_MAX) {
     errors.tagline = `A chamada pode ter até ${TAGLINE_MAX} caracteres.`;
   }
+  const contacts = parseContacts(input, errors);
   if (Object.keys(errors).length > 0) return { ok: false, errors };
   return {
     ok: true,
@@ -431,6 +538,7 @@ export function parseSiteProfile(
       whatsapp,
       social,
       tagline: tagline || undefined,
+      ...contacts,
     },
   };
 }
@@ -443,6 +551,10 @@ export async function saveSiteProfile(db: Database, profile: SiteProfile): Promi
     [SITE_KEYS.color, profile.color],
     [SITE_KEYS.whatsapp, profile.whatsapp],
     [SITE_KEYS.tagline, profile.tagline],
+    [SITE_KEYS.email, profile.email],
+    [SITE_KEYS.phone, profile.phone],
+    [SITE_KEYS.address, profile.address],
+    [SITE_KEYS.hours, profile.hours],
     ...SOCIAL_KEYS.map((network): [string, string | undefined] => [
       SITE_KEYS[network],
       profile.social[network],

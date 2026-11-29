@@ -1,6 +1,7 @@
 import type { PropsWithChildren } from "@kitajs/html";
 import {
   formatWhatsapp,
+  hasContact,
   type SiteIdentity,
   type SiteImage,
   SOCIAL_KEYS,
@@ -51,10 +52,11 @@ export function sitePages(identity: SiteIdentity): SitePage[] {
   const pages: SitePage[] = [{ id: "imoveis", href: "/", label: "Imóveis" }];
   if (identity.aboutText) pages.push({ id: "sobre", href: "/sobre", label: "Sobre" });
   if (identity.teamSize >= 2) pages.push({ id: "equipe", href: "/equipe", label: "Equipe" });
+  if (hasContact(identity)) pages.push({ id: "contato", href: "/contato", label: "Contato" });
   return pages;
 }
 
-const SOCIAL_ICONS: Record<SocialNetwork, IconName> = {
+export const SOCIAL_ICONS: Record<SocialNetwork, IconName> = {
   instagram: "instagram",
   facebook: "facebook",
   youtube: "youtube",
