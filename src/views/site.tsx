@@ -47,8 +47,10 @@ export interface SitePage {
  * Páginas do menu. Só entram as que existem: uma página institucional sem
  * dados responde 404 e não aparece aqui (ADR-008).
  */
-export function sitePages(_identity: SiteIdentity): SitePage[] {
-  return [{ id: "imoveis", href: "/", label: "Imóveis" }];
+export function sitePages(identity: SiteIdentity): SitePage[] {
+  const pages: SitePage[] = [{ id: "imoveis", href: "/", label: "Imóveis" }];
+  if (identity.aboutText) pages.push({ id: "sobre", href: "/sobre", label: "Sobre" });
+  return pages;
 }
 
 const SOCIAL_ICONS: Record<SocialNetwork, IconName> = {
@@ -192,6 +194,7 @@ export function SiteFooter({ identity }: { identity: SiteIdentity }): JSX.Elemen
             </span>
           </a>
           {cities ? <p safe>{`${cities}.`}</p> : ""}
+          {identity.creci ? <p class="ftr-creci" safe>{`CRECI ${identity.creci}`}</p> : ""}
         </div>
         <div>
           <h2 class="ftr-h">Navegação</h2>
@@ -313,6 +316,22 @@ export function EmptyState({
       </span>
       {heading === "h1" ? <h1 safe>{title}</h1> : <h2 safe>{title}</h2>}
       {children}
+    </div>
+  );
+}
+
+/** Página que não existe (ou uma página institucional sem dados): 404 com caminho de volta. */
+export function NotFoundContent(): JSX.Element {
+  return (
+    <div class="wrap page-body stack not-found">
+      <p class="eyebrow">Erro 404</p>
+      <h1>Não achamos esta página</h1>
+      <p class="t2">O endereço pode ter mudado. Os imóveis continuam aqui:</p>
+      <div class="row">
+        <a class="btn btn-primary" href="/">
+          Ver os imóveis
+        </a>
+      </div>
     </div>
   );
 }

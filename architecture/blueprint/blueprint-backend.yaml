@@ -63,8 +63,8 @@ project_structure:
     site_settings:
       status: implemented
       responsibility: "Identidade visual e contatos do site: nome comercial, cor, cidades de atuação, WhatsApp, redes sociais (Instagram, Facebook, YouTube), logotipo e foto profissional. O instalador grava nome, cidade e cor; o dono edita tudo em /painel/site (src/routes/panel/site.tsx, issue #13)."
-      storage: "app_settings, chaves site.name, site.city (cidades, uma por linha), site.color, site.whatsapp, site.instagram, site.facebook, site.youtube, site.logo, site.portrait e site.cover (JSON com chave no MediaStorage, formato e dimensões) e site.tagline (chamada da home, até 160 caracteres, opcional)"
-      panel_routes: "GET/POST /painel/site; POST /painel/site/logotipo, /painel/site/foto e /painel/site/capa (multipart, um arquivo) e /painel/site/{logotipo,foto,capa}/remover; só o dono (requireOwner)"
+      storage: "app_settings, chaves site.name, site.city (cidades, uma por linha), site.color, site.whatsapp, site.instagram, site.facebook, site.youtube, site.logo, site.portrait e site.cover e site.about_photo (JSON com chave no MediaStorage, formato e dimensões), site.tagline (chamada da home, até 160 caracteres), site.about (história, até 2.000 caracteres, com quebras de linha), site.active_since (ano) e site.creci (até 30 caracteres); todos opcionais e conferidos de novo na leitura"
+      panel_routes: "GET/POST /painel/site; POST /painel/site/logotipo, /painel/site/foto e /painel/site/capa e /painel/site/foto-sobre (multipart, um arquivo) e /painel/site/{logotipo,foto,capa,foto-sobre}/remover; POST /painel/site/sobre (história, ano e CRECI); só o dono (requireOwner)"
       public_route: "GET /identidade/:arquivo (src/routes/identity.ts): só a chave do logotipo ou da foto atuais; outra chave responde 404"
       rules:
         - "Toda página lê a identidade por SiteSettings.identity(); SITE_NAME só vale antes da instalação."
@@ -87,7 +87,7 @@ project_structure:
     public_site:
       status: partial
       responsibility: "Páginas públicas, busca e anúncio com WhatsApp."
-      implemented: "Página inicial com o catálogo e a busca por finalidade, tipo e localidade (src/routes/home.tsx, #20), redesenhada com o sistema visual (ADR-008, #65): cabeçalho, chamada, busca, atalhos por tipo, cartões, resultados com filtros removíveis, estados vazios e rodapé (src/views/site.tsx, src/views/offer-card.tsx)."
+      implemented: "Página inicial com o catálogo e a busca por finalidade, tipo e localidade (src/routes/home.tsx, #20), redesenhada com o sistema visual (ADR-008, #65): cabeçalho, chamada, busca, atalhos por tipo, cartões, resultados com filtros removíveis, estados vazios e rodapé (src/views/site.tsx, src/views/offer-card.tsx). Página Sobre (/sobre, src/routes/about.tsx, #66): 404 e fora do menu sem a história."
       planned: "Página da oferta e contato por WhatsApp (#21)."
     marketplace_feed:
       status: planned

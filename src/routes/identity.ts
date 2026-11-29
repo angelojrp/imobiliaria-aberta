@@ -9,6 +9,7 @@ const ALL_VARIANTS = {
   ...SITE_IMAGE_VARIANTS.logo,
   ...SITE_IMAGE_VARIANTS.portrait,
   ...SITE_IMAGE_VARIANTS.cover,
+  ...SITE_IMAGE_VARIANTS.about,
 };
 
 const FileParams = Type.Object(
