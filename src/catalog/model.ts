@@ -195,3 +195,23 @@ export function matchesLocality(location: PublicLocation, query: string): boolea
     normalizeSearchText(place).includes(wanted),
   );
 }
+
+/**
+ * Campos adicionais por tipo de imóvel (ADR-007): o dono define o campo para um
+ * tipo (ex.: "Distância da praia", número, em metros, para casas) e o valor é
+ * preenchido em cada imóvel desse tipo. Texto livre curto ou número inteiro.
+ */
+export const ATTRIBUTE_VALUE_TYPES = ["text", "number"] as const;
+export type AttributeValueType = (typeof ATTRIBUTE_VALUE_TYPES)[number];
+
+export const ATTRIBUTE_VALUE_TYPE_LABELS: Record<AttributeValueType, string> = {
+  text: "Texto",
+  number: "Número",
+};
+
+export function isAttributeValueType(value: string): value is AttributeValueType {
+  return (ATTRIBUTE_VALUE_TYPES as readonly string[]).includes(value);
+}
+
+/** Campos adicionais por tipo de imóvel, no máximo. */
+export const MAX_ATTRIBUTES_PER_TYPE = 20;

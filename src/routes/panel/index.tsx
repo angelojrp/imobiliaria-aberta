@@ -5,6 +5,7 @@ import { listPasskeys } from "../../auth/users.js";
 import type { Database } from "../../db/client.js";
 import { ActionButton, Notice } from "../../views/forms.js";
 import { Layout } from "../../views/layout.js";
+import { attributeRoutes } from "./attributes.js";
 import { catalogRoutes } from "./catalog.js";
 import { panelOf, ROLE_LABELS } from "./context.js";
 import { securityRoutes } from "./security.js";
@@ -81,4 +82,5 @@ export async function panelRoutes(app: FastifyInstance, opts: PanelOptions): Pro
 
   await app.register(securityRoutes, { db, auth, siteName, prefix: "/seguranca" });
   await app.register(catalogRoutes, { db, siteName, prefix: "/imoveis" });
+  await app.register(attributeRoutes, { db, siteName, prefix: "/imoveis/campos" });
 }

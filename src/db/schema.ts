@@ -6,6 +6,7 @@ import {
   index,
   int,
   mysqlTable,
+  primaryKey,
   smallint,
   text,
   timestamp,
@@ -13,6 +14,7 @@ import {
   varchar,
 } from "drizzle-orm/mysql-core";
 import type {
+  AttributeValueType,
   LocationPrecision,
   OfferPurpose,
   OfferStatus,
@@ -197,5 +199,58 @@ export const offers = mysqlTable(
   (table) => [
     uniqueIndex("offers_property_purpose_idx").on(table.propertyId, table.purpose),
     index("offers_status_published_at_idx").on(table.status, table.publishedAt),
+  ],
+);
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Campos adicionais por tipo de imóvel (ADR-007). A definição (property_attributes)
+// vale para todos os imóveis de um tipo; o valor (property_attribute_values) fica
+// por imóvel, numa coluna conforme o formato do campo. Os campos comuns continuam
+// nas colunas de properties.
+// ─────────────────────────────────────────────────────────────────────────────
+
+/** Campos adicionais definidos pelo dono, um conjunto por tipo de imóvel. */
+export const propertyAttributes = mysqlTable(
+  "property_attributes",
+  {
+    id: varchar("id", { length: 36 }).primaryKey(),
+    propertyType: varchar("property_type", { length: 20 }).$type<PropertyType>().notNull(),
+    label: varchar("label", { length: 60 }).notNull(),
+    /** Formato do valor (texto ou número); não muda depois de criado. */
+    valueType: varchar("value_type", { length: 10 }).$type<AttributeValueType>().notNull(),
+    /** Unidade mostrada depois do número (ex.: "m"); vazia quando não se aplica. */
+    unit: varchar("unit", { length: 20 }).notNull(),
+    /** Só campos com is_public = true aparecem no site; padrão: só no painel. */
+    isPublic: boolean("is_public").notNull().default(false),
+    createdAt: datetime("created_at", { fsp: 3 }).notNull(),
+    updatedAt: datetime("updated_at", { fsp: 3 }).notNull(),
+  },
+  (table) => [
+    uniqueIndex("property_attributes_type_label_idx").on(table.propertyType, table.label),
+  ],
+);
+
+/**
+ * Valor de um campo adicional num imóvel. Campo em branco = sem linha. A chave
+ * estrangeira para o campo não tem cascata: um campo com valores não é excluído.
+ */
+export const propertyAttributeValues = mysqlTable(
+  "property_attribute_values",
+  {
+    propertyId: varchar("property_id", { length: 36 })
+      .notNull()
+      .references(() => properties.id, { onDelete: "cascade" }),
+    attributeId: varchar("attribute_id", { length: 36 })
+      .notNull()
+      .references(() => propertyAttributes.id),
+    /** Preenchido nos campos de texto. */
+    textValue: varchar("text_value", { length: 200 }),
+    /** Preenchido nos campos de número. */
+    numberValue: int("number_value", { unsigned: true }),
+    updatedAt: datetime("updated_at", { fsp: 3 }).notNull(),
+  },
+  (table) => [
+    primaryKey({ columns: [table.propertyId, table.attributeId] }),
+    index("property_attribute_values_attribute_idx").on(table.attributeId),
   ],
 );

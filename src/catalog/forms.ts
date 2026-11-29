@@ -1,5 +1,7 @@
 import { Type } from "typebox";
 import {
+  type AttributeValueType,
+  isAttributeValueType,
   isLocationPrecision,
   isOfferPurpose,
   isPropertyType,
@@ -233,4 +235,133 @@ export function parseOffer(body: FormValues): ParseResult<OfferInput> {
   if (!price.ok) Object.assign(errors, price.errors);
   if (!isOfferPurpose(purpose) || !price.ok) return { ok: false, errors };
   return { ok: true, value: { purpose, priceCents: price.value } };
+}
+
+// ── Campos adicionais (ADR-007) ──────────────────────────────────────────────
+
+export const ATTRIBUTE_LABEL_MIN = 2;
+export const ATTRIBUTE_LABEL_MAX = 60;
+export const ATTRIBUTE_UNIT_MAX = 20;
+export const ATTRIBUTE_TEXT_MAX = 200;
+/** Maior número aceito num campo adicional. */
+export const ATTRIBUTE_NUMBER_MAX = 999_999_999;
+
+const attributeFields = {
+  label: text(100),
+  unit: text(40),
+  isPublic: text(5),
+};
+
+/** Novo campo: tipo de imóvel e formato só se escolhem na criação. */
+export const NewAttributeBody = Type.Object(
+  { ...csrf, ...attributeFields, propertyType: text(20), valueType: text(10) },
+  { additionalProperties: false },
+);
+export const AttributeBody = Type.Object(
+  { ...csrf, ...attributeFields },
+  { additionalProperties: false },
+);
+
+/** Prefixo do nome dos campos adicionais no formulário do imóvel: campo_<id>. */
+export const ATTRIBUTE_FIELD_PREFIX = "campo_";
+export const attributeFieldName = (attributeId: string) =>
+  `${ATTRIBUTE_FIELD_PREFIX}${attributeId}`;
+
+/**
+ * Valores dos campos adicionais de um imóvel. Só aceita o token CSRF e nomes
+ * campo_<uuid>; os ids que não forem campos do tipo do imóvel são ignorados.
+ */
+export const AttributeValuesBody = Type.Unsafe<Record<string, string>>({
+  type: "object",
+  properties: { _csrf: { type: "string", maxLength: 200 } },
+  patternProperties: {
+    [`^${ATTRIBUTE_FIELD_PREFIX}[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$`]: {
+      type: "string",
+      maxLength: 400,
+    },
+  },
+  additionalProperties: false,
+  maxProperties: 64,
+});
+
+export interface AttributeInput {
+  label: string;
+  unit: string;
+  isPublic: boolean;
+}
+
+export interface NewAttributeInput extends AttributeInput {
+  propertyType: PropertyType;
+  valueType: AttributeValueType;
+}
+
+export function parseAttribute(body: FormValues): ParseResult<AttributeInput> {
+  const errors: FieldErrors = {};
+  const label = (body.label ?? "").trim().replace(/\s+/g, " ");
+  if (label.length < ATTRIBUTE_LABEL_MIN || label.length > ATTRIBUTE_LABEL_MAX) {
+    errors.label = `Escreva um nome de ${ATTRIBUTE_LABEL_MIN} a ${ATTRIBUTE_LABEL_MAX} caracteres.`;
+  }
+  const unit = (body.unit ?? "").trim().replace(/\s+/g, " ");
+  if (unit.length > ATTRIBUTE_UNIT_MAX) {
+    errors.unit = `A unidade pode ter até ${ATTRIBUTE_UNIT_MAX} caracteres.`;
+  }
+  if (Object.keys(errors).length > 0) return { ok: false, errors };
+  return { ok: true, value: { label, unit, isPublic: body.isPublic === "1" } };
+}
+
+export function parseNewAttribute(body: FormValues): ParseResult<NewAttributeInput> {
+  const errors: FieldErrors = {};
+  const propertyType = (body.propertyType ?? "").trim();
+  if (!isPropertyType(propertyType)) errors.propertyType = "Escolha o tipo do imóvel.";
+  const valueType = (body.valueType ?? "").trim();
+  if (!isAttributeValueType(valueType)) errors.valueType = "Escolha texto ou número.";
+  const common = parseAttribute(body);
+  if (!common.ok) Object.assign(errors, common.errors);
+  if (!common.ok || !isPropertyType(propertyType) || !isAttributeValueType(valueType)) {
+    return { ok: false, errors };
+  }
+  // Unidade só se aplica a números.
+  const unit = valueType === "number" ? common.value.unit : "";
+  return { ok: true, value: { ...common.value, unit, propertyType, valueType } };
+}
+
+/** Definição mínima de um campo para validar o valor digitado. */
+export interface AttributeDefinition {
+  id: string;
+  valueType: AttributeValueType;
+}
+
+/** Valor de um campo: texto ou número; null apaga o valor. */
+export type AttributeValue = { text: string } | { number: number } | null;
+
+/**
+ * Valores dos campos adicionais. Lê só os campos da lista (os do tipo do imóvel);
+ * campo ausente ou em branco vira null. Os erros saem pelo nome campo_<id>.
+ */
+export function parseAttributeValues(
+  body: FormValues,
+  attributes: readonly AttributeDefinition[],
+): ParseResult<Map<string, AttributeValue>> {
+  const errors: FieldErrors = {};
+  const values = new Map<string, AttributeValue>();
+  for (const attribute of attributes) {
+    const name = attributeFieldName(attribute.id);
+    const raw = (body[name] ?? "").trim().replace(/\s+/g, " ");
+    if (raw === "") {
+      values.set(attribute.id, null);
+    } else if (attribute.valueType === "number") {
+      const number = optionalInteger(raw, 0, ATTRIBUTE_NUMBER_MAX);
+      if (number === undefined || number === null) {
+        errors[name] = "Use um número inteiro, sem letras, ou deixe em branco.";
+      } else {
+        values.set(attribute.id, { number });
+      }
+    } else if (raw.length > ATTRIBUTE_TEXT_MAX) {
+      errors[name] = `Use até ${ATTRIBUTE_TEXT_MAX} caracteres.`;
+    } else {
+      values.set(attribute.id, { text: raw });
+    }
+  }
+  if (Object.keys(errors).length > 0) return { ok: false, errors };
+  return { ok: true, value: values };
 }
