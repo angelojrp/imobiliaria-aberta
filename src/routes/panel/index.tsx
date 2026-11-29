@@ -6,6 +6,7 @@ import { listPasskeys } from "../../auth/users.js";
 import { MAX_PHOTO_BYTES, MAX_PHOTOS_PER_UPLOAD } from "../../catalog/photos.js";
 import type { Database } from "../../db/client.js";
 import type { MediaStorage } from "../../media/storage.js";
+import type { SiteSettings } from "../../site/settings.js";
 import { ActionButton, Notice } from "../../views/forms.js";
 import { Layout } from "../../views/layout.js";
 import { attributeRoutes } from "./attributes.js";
@@ -16,8 +17,8 @@ import { securityRoutes } from "./security.js";
 export interface PanelOptions {
   db: Database;
   auth: Auth;
+  site: SiteSettings;
   storage: MediaStorage;
-  siteName: string;
 }
 
 /**
@@ -25,7 +26,7 @@ export interface PanelOptions {
  * (bloqueio por padrão) e, em métodos que alteram dados, o token CSRF.
  */
 export async function panelRoutes(app: FastifyInstance, opts: PanelOptions): Promise<void> {
-  const { db, auth, storage, siteName } = opts;
+  const { db, auth, site, storage } = opts;
   app.decorateRequest("panel", null);
 
   app.addHook("onRequest", async (_request, reply) => {
@@ -75,6 +76,7 @@ export async function panelRoutes(app: FastifyInstance, opts: PanelOptions): Pro
   app.get("/", async (request, reply) => {
     const { user } = panelOf(request);
     const hasPasskey = (await listPasskeys(db, user.id)).length > 0;
+    const siteName = (await site.identity()).name;
     const html = (
       <Layout title={`Painel · ${siteName}`}>
         <main>
@@ -105,7 +107,7 @@ export async function panelRoutes(app: FastifyInstance, opts: PanelOptions): Pro
     return reply.redirect("/entrar?saiu=1", 303);
   });
 
-  await app.register(securityRoutes, { db, auth, siteName, prefix: "/seguranca" });
-  await app.register(catalogRoutes, { db, storage, siteName, prefix: "/imoveis" });
-  await app.register(attributeRoutes, { db, siteName, prefix: "/imoveis/campos" });
+  await app.register(securityRoutes, { db, auth, site, prefix: "/seguranca" });
+  await app.register(catalogRoutes, { db, site, storage, prefix: "/imoveis" });
+  await app.register(attributeRoutes, { db, site, prefix: "/imoveis/campos" });
 }

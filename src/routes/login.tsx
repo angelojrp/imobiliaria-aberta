@@ -3,6 +3,7 @@ import { Type } from "typebox";
 import { AUTH_BASE_PATH, type Auth } from "../auth/auth.js";
 import { loadPanelContext } from "../auth/fastify.js";
 import { sendAccessLink } from "../auth/links.js";
+import type { SiteSettings } from "../site/settings.js";
 import { CsrfField, Notice } from "../views/forms.js";
 import { Layout } from "../views/layout.js";
 import { PASSKEY_SCRIPTS } from "./assets.js";
@@ -31,7 +32,7 @@ const ConfirmQuery = Type.Object(
 
 export interface LoginOptions {
   auth: Auth;
-  siteName: string;
+  site: SiteSettings;
 }
 
 /** Mensagens fixas para os erros que o Better Auth devolve na URL. */
@@ -45,40 +46,38 @@ function loginError(code: string | undefined): string | undefined {
 }
 
 /** Entrada no painel: passkey ou link de acesso por e-mail. */
-export const loginRoutes: FastifyPluginAsyncTypebox<LoginOptions> = async (
-  app,
-  { auth, siteName },
-) => {
-  const title = `Entrar · ${siteName}`;
-
-  const page = (csrf: string, message?: string) => (
-    <Layout title={title} scripts={PASSKEY_SCRIPTS}>
-      <main>
-        <h1 safe>{siteName}</h1>
-        <Notice message={message} />
-        <section>
-          <h2>Entrar com passkey</h2>
-          <p>Use a digital, o rosto ou o PIN deste aparelho.</p>
-          <button type="button" data-passkey-login>
-            Entrar com passkey
-          </button>
-          <p data-passkey-status role="status"></p>
-          <noscript>A passkey precisa de JavaScript. Use o link por e-mail.</noscript>
-        </section>
-        <section>
-          <h2>Receber link por e-mail</h2>
-          <p>Para o primeiro acesso, um aparelho novo ou se você perdeu a passkey.</p>
-          <form method="post" action="/entrar/link">
-            <CsrfField token={csrf} />
-            <label>
-              E-mail <input name="email" type="email" required maxlength="255" />
-            </label>{" "}
-            <button type="submit">Enviar link</button>
-          </form>
-        </section>
-      </main>
-    </Layout>
-  );
+export const loginRoutes: FastifyPluginAsyncTypebox<LoginOptions> = async (app, { auth, site }) => {
+  const page = async (csrf: string, message?: string) => {
+    const siteName = (await site.identity()).name;
+    return (
+      <Layout title={`Entrar · ${siteName}`} scripts={PASSKEY_SCRIPTS}>
+        <main>
+          <h1 safe>{siteName}</h1>
+          <Notice message={message} />
+          <section>
+            <h2>Entrar com passkey</h2>
+            <p>Use a digital, o rosto ou o PIN deste aparelho.</p>
+            <button type="button" data-passkey-login>
+              Entrar com passkey
+            </button>
+            <p data-passkey-status role="status"></p>
+            <noscript>A passkey precisa de JavaScript. Use o link por e-mail.</noscript>
+          </section>
+          <section>
+            <h2>Receber link por e-mail</h2>
+            <p>Para o primeiro acesso, um aparelho novo ou se você perdeu a passkey.</p>
+            <form method="post" action="/entrar/link">
+              <CsrfField token={csrf} />
+              <label>
+                E-mail <input name="email" type="email" required maxlength="255" />
+              </label>{" "}
+              <button type="submit">Enviar link</button>
+            </form>
+          </section>
+        </main>
+      </Layout>
+    );
+  };
 
   app.get("/entrar", { schema: { querystring: LoginQuery } }, async (request, reply) => {
     if (await loadPanelContext(auth, request, reply)) return reply.redirect("/painel", 303);
@@ -114,8 +113,9 @@ export const loginRoutes: FastifyPluginAsyncTypebox<LoginOptions> = async (
     "/entrar/confirmar",
     { schema: { querystring: ConfirmQuery } },
     async (request, reply) => {
+      const siteName = (await site.identity()).name;
       const html = (
-        <Layout title={title}>
+        <Layout title={`Entrar · ${siteName}`}>
           <main>
             <h1 safe>{siteName}</h1>
             <form method="get" action={`${AUTH_BASE_PATH}/magic-link/verify`}>

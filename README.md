@@ -8,6 +8,7 @@ A validação inicial está prevista para **Santa Cruz Cabrália, Bahia**. O pro
 | --- | --- |
 | [Visão](docs/product/vision.md) | Público, problema, modelo do projeto e princípios |
 | [MVP](docs/product/mvp.md) | Funcionalidades do MVP, critérios de aceite e próximas etapas |
+| [Roteiro de instalação](docs/guides/installation.md) | Passo a passo para instalar o site numa hospedagem compartilhada |
 | [Decisões (ADRs)](docs/adr/README.md) | Por que cada escolha de arquitetura foi feita |
 | [Blueprints](architecture/blueprint-fastify-single-site.yaml) e [handbooks](architecture/handbook/README.md) | Regras normativas por escopo e guias práticos para codificar |
 | [Pesquisa](docs/research/competitors.md) e [padrões](docs/research/existing-standards.md) | Referências de produto e formatos de dados a estudar |
@@ -22,7 +23,7 @@ A validação inicial está prevista para **Santa Cruz Cabrália, Bahia**. O pro
 - HTTPS fornecido pela hospedagem.
 - Pelo menos **1 GB de RAM** e **10 GB de disco**, com **backup diário** do banco e dos arquivos.
 
-Esses requisitos foram validados numa hospedagem compartilhada real. Os resultados e o [plano de referência](docs/adr/adr-002-stack-da-aplicacao.md#plano-de-referência) estão no [ADR-002](docs/adr/adr-002-stack-da-aplicacao.md#validação-em-hospedagem-real). O roteiro de instalação para o corretor será publicado junto com o instalador.
+Esses requisitos foram validados numa hospedagem compartilhada real. Os resultados e o [plano de referência](docs/adr/adr-002-stack-da-aplicacao.md#plano-de-referência) estão no [ADR-002](docs/adr/adr-002-stack-da-aplicacao.md#validação-em-hospedagem-real). Para instalar, siga o [roteiro de instalação](docs/guides/installation.md).
 
 ## Desenvolvimento local
 

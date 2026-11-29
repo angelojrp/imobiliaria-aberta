@@ -44,6 +44,7 @@ import {
 import { listPhotos, type Photo } from "../../catalog/photos.js";
 import type { Database } from "../../db/client.js";
 import type { MediaStorage } from "../../media/storage.js";
+import type { SiteSettings } from "../../site/settings.js";
 import {
   AttributeValueFields,
   characteristicsText,
@@ -170,8 +171,8 @@ interface PropertyPageState {
 
 export interface CatalogOptions {
   db: Database;
+  site: SiteSettings;
   storage: MediaStorage;
-  siteName: string;
 }
 
 /**
@@ -180,8 +181,9 @@ export interface CatalogOptions {
  */
 export const catalogRoutes: FastifyPluginAsyncTypebox<CatalogOptions> = async (
   app,
-  { db, storage, siteName },
+  { db, site, storage },
 ) => {
+  const siteName = async () => (await site.identity()).name;
   const base = "/painel/imoveis";
   const propertyUrl = (id: string, aviso?: keyof typeof NOTICES) =>
     `${base}/${id}${aviso ? `?aviso=${aviso}` : ""}`;
@@ -193,10 +195,10 @@ export const catalogRoutes: FastifyPluginAsyncTypebox<CatalogOptions> = async (
 
   app.get("/", { schema: { querystring: NoticeQuery } }, async (request, reply) => {
     const isOwner = panelOf(request).user.role === "owner";
-    const list = await listProperties(db);
+    const [list, name] = await Promise.all([listProperties(db), siteName()]);
     const notice = request.query.aviso ? NOTICES[request.query.aviso] : undefined;
     const html = (
-      <Layout title={`Imóveis · ${siteName}`}>
+      <Layout title={`Imóveis · ${name}`}>
         <main>
           <p>
             <a href="/painel">← Painel</a>
@@ -258,8 +260,13 @@ export const catalogRoutes: FastifyPluginAsyncTypebox<CatalogOptions> = async (
 
   // ── Cadastro ───────────────────────────────────────────────────────────────
 
-  const newPage = (csrf: string, values: FormValues, errors: FieldErrors, notice?: string) => (
-    <Layout title={`Cadastrar imóvel · ${siteName}`}>
+  const newPage = async (
+    csrf: string,
+    values: FormValues,
+    errors: FieldErrors,
+    notice?: string,
+  ) => (
+    <Layout title={`Cadastrar imóvel · ${await siteName()}`}>
       <main>
         <p>
           <a href={base}>← Imóveis</a>
@@ -312,7 +319,7 @@ export const catalogRoutes: FastifyPluginAsyncTypebox<CatalogOptions> = async (
 
   // ── Página do imóvel ───────────────────────────────────────────────────────
 
-  const propertyPage = (
+  const propertyPage = async (
     csrf: string,
     property: PropertyWithOffers,
     attributes: AttributeWithValue[],
@@ -320,6 +327,7 @@ export const catalogRoutes: FastifyPluginAsyncTypebox<CatalogOptions> = async (
     photos: Photo[],
     state: PropertyPageState,
   ) => {
+    const name = await siteName();
     const attributeForm = state.attributes ?? {
       values: attributeFormValues(attributes),
       errors: {},
@@ -331,7 +339,7 @@ export const catalogRoutes: FastifyPluginAsyncTypebox<CatalogOptions> = async (
     const propertyForm = state.property ?? { values: propertyValues(property), errors: {} };
     const newOffer = state.newOffer ?? { values: {}, errors: {} };
     return (
-      <Layout title={`${property.title} · ${siteName}`} scripts={PHOTO_SCRIPTS}>
+      <Layout title={`${property.title} · ${name}`} scripts={PHOTO_SCRIPTS}>
         <main>
           <p>
             <a href={base}>← Imóveis</a>

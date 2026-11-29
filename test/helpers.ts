@@ -46,6 +46,7 @@ export class CapturingMailer implements Mailer {
 
 export async function createTestApp(
   overrides: Partial<Record<keyof Config, string | undefined>> = {},
+  deps: { migrationError?: unknown } = {},
 ) {
   const config = loadConfig({
     ...process.env,
@@ -61,7 +62,7 @@ export async function createTestApp(
   });
   const { db, close } = createDb(config.DATABASE_URL);
   const mailer = new CapturingMailer();
-  const app = await buildApp({ config, db, mailer });
+  const app = await buildApp({ config, db, mailer, ...deps });
   app.addHook("onClose", async () => close());
   return { app, db, mailer, config };
 }

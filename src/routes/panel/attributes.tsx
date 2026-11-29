@@ -27,6 +27,7 @@ import {
   PROPERTY_TYPES,
 } from "../../catalog/model.js";
 import type { Database } from "../../db/client.js";
+import type { SiteSettings } from "../../site/settings.js";
 import { AttributeFields, NewAttributeFields } from "../../views/catalog.js";
 import { ActionButton, CsrfField, Notice, Section } from "../../views/forms.js";
 import { Layout } from "../../views/layout.js";
@@ -85,7 +86,7 @@ interface PageState {
 
 export interface AttributesOptions {
   db: Database;
-  siteName: string;
+  site: SiteSettings;
 }
 
 /**
@@ -94,7 +95,7 @@ export interface AttributesOptions {
  */
 export const attributeRoutes: FastifyPluginAsyncTypebox<AttributesOptions> = async (
   app,
-  { db, siteName },
+  { db, site },
 ) => {
   const base = "/painel/imoveis/campos";
   app.addHook("onRequest", requireOwner);
@@ -103,10 +104,14 @@ export const attributeRoutes: FastifyPluginAsyncTypebox<AttributesOptions> = asy
     reply.type("text/html; charset=utf-8").send(html);
 
   async function page(csrf: string, state: PageState) {
-    const [attributes, usage] = await Promise.all([listAttributes(db), countAttributeUsage(db)]);
+    const [attributes, usage, identity] = await Promise.all([
+      listAttributes(db),
+      countAttributeUsage(db),
+      site.identity(),
+    ]);
     const create = state.create ?? { values: {}, errors: {} };
     return (
-      <Layout title={`Campos adicionais · ${siteName}`}>
+      <Layout title={`Campos adicionais · ${identity.name}`}>
         <main>
           <p>
             <a href="/painel/imoveis">← Imóveis</a>
