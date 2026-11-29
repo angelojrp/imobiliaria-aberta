@@ -1322,6 +1322,81 @@ main.site-main {
 .about-cta {
   margin-top: 40px;
 }
+.team {
+  display: grid;
+  gap: 16px;
+  grid-template-columns: minmax(0, 1fr);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.member {
+  display: flex;
+  gap: 14px;
+  align-items: center;
+  padding: 14px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--r-lg);
+}
+.member .ph {
+  flex: none;
+  width: 88px;
+  height: 88px;
+  overflow: hidden;
+  border-radius: var(--r-md);
+  background: var(--surface-2);
+}
+.member .ph img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+/* biome-ignore lint/style/noDescendingSpecificity: foto dentro de uma moldura de tamanho fixo. */
+.avatar-frame img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.member-nophoto {
+  display: grid;
+  place-items: center;
+  width: 100%;
+  height: 100%;
+  color: var(--muted);
+}
+.member .info {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  flex: 1;
+}
+.member-name {
+  margin: 0;
+  font-size: 17px;
+}
+.member .acts {
+  display: flex;
+  gap: 8px;
+  margin-top: 8px;
+}
+.member .acts .btn {
+  flex: 1;
+}
+.avatar-frame {
+  flex: none;
+  width: 80px;
+  height: 80px;
+  overflow: hidden;
+  border-radius: 50%;
+  background: var(--surface-2);
+}
+.who-text {
+  gap: 2px;
+}
 .ftr-creci {
   font-size: 14px;
 }
@@ -1431,7 +1506,8 @@ form.inline {
 
 /* ---------- Pontos de quebra (o mesmo HTML no celular e no desktop) ---------- */
 @media (min-width: 560px) {
-  .cards {
+  .cards,
+  .team {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
@@ -1512,6 +1588,20 @@ form.inline {
     grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.1fr);
     gap: 56px;
     align-items: start;
+  }
+  .team {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 20px;
+  }
+  .team .member {
+    flex-direction: column;
+    align-items: stretch;
+    text-align: left;
+  }
+  .team .member .ph {
+    width: 100%;
+    height: auto;
+    aspect-ratio: 1;
   }
   .about-grid.no-photo {
     grid-template-columns: minmax(0, 760px);

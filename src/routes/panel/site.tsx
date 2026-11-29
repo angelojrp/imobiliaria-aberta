@@ -91,7 +91,7 @@ const IMAGES: Record<
   },
 };
 
-const REJECTIONS: Record<
+export const REJECTIONS: Record<
   ImageRejection | "empty" | "too-big" | "missing" | "invalid-upload",
   string
 > = {
@@ -152,7 +152,7 @@ const CsrfBody = Type.Object(
 );
 
 /** Arquivo recebido pelo multipart do painel (src/routes/panel/index.tsx, onFile). */
-function uploadedFile(value: unknown): Buffer | "missing" | "invalid-upload" {
+export function uploadedFile(value: unknown): Buffer | "missing" | "invalid-upload" {
   if (value === undefined) return "missing";
   if (Array.isArray(value)) return "invalid-upload";
   const file = value as { filename?: unknown; data?: unknown };
@@ -364,6 +364,12 @@ function SitePage({
           </form>
         </Section>
         <AboutSection identity={identity} csrf={csrf} state={state} />
+        <Section title="Equipe">
+          <p>
+            Corretores com foto e WhatsApp próprio, na página Equipe do site.{" "}
+            <a href="/painel/site/equipe">Gerenciar a equipe</a>
+          </p>
+        </Section>
         {SITE_IMAGE_KINDS.map((kind) => (
           <ImageSection
             kind={kind}
@@ -460,7 +466,7 @@ export interface SiteRoutesOptions {
 }
 
 /** Códigos de erro do @fastify/multipart que viram mensagem na página. */
-const UPLOAD_ERRORS: Record<string, keyof typeof REJECTIONS> = {
+export const UPLOAD_ERRORS: Record<string, keyof typeof REJECTIONS> = {
   FST_REQ_FILE_TOO_LARGE: "too-big",
   FST_FILES_LIMIT: "invalid-upload",
   FST_PARTS_LIMIT: "invalid-upload",

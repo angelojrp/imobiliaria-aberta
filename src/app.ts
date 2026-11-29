@@ -20,6 +20,7 @@ import { loginRoutes } from "./routes/login.js";
 import { maintenanceHook } from "./routes/maintenance.js";
 import { panelRoutes } from "./routes/panel/index.js";
 import { publicPhotoRoutes } from "./routes/photos.js";
+import { teamRoutes } from "./routes/team.js";
 import { themeRoutes } from "./routes/theme.js";
 import { createSiteSettings } from "./site/settings.js";
 import { createUpdateChecker } from "./updates/releases.js";
@@ -106,6 +107,7 @@ export async function buildApp(
   await app.register(healthRoutes, { db });
   await app.register(homeRoutes, { db, site, baseUrl: config.BASE_URL });
   await app.register(aboutRoutes, { site });
+  await app.register(teamRoutes, { db, site, storage });
   await app.register(themeRoutes, { site });
   await app.register(assetRoutes);
   await app.register(publicPhotoRoutes, { db, storage });

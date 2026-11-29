@@ -75,6 +75,16 @@ project_structure:
         - "Rede social só por endereço https do domínio da rede (ou subdomínio), sem usuário, senha nem porta; javascript:, data: e outros esquemas são recusados. Tudo é validado de novo na leitura."
         - "Campo opcional vazio apaga a chave; o site deixa de mostrar o contato."
         - "Logotipo e foto seguem as regras de mídia (sanitizeImage, newStorageKey, MediaStorage, sendImage). Trocar grava o arquivo novo, troca a chave e apaga o antigo; remover apaga a chave e o arquivo."
+    team:
+      status: implemented
+      responsibility: "Equipe de corretores do site (#67), separada dos usuários do painel: nome, função, CRECI, WhatsApp, Instagram, foto 1:1, ordem e visibilidade (src/site/team.ts)."
+      storage: "tabela team_members (migração 0007, só aditiva; para reverter, DROP TABLE team_members e apagar as fotos)"
+      panel_routes: "GET/POST /painel/site/equipe; GET/POST /painel/site/equipe/:id; POST :id/subir, :id/descer, :id/foto, :id/foto/remover; GET :id/excluir (confirmação) e POST :id/remover; só o dono (requireOwner)"
+      public_routes: "GET /equipe (404 com menos de 2 pessoas visíveis) e GET /equipe/fotos/:arquivo (só de pessoas visíveis, com as variantes 400 e 800)"
+      rules:
+        - "WhatsApp com a mesma validação do WhatsApp do site; Instagram só https do domínio da rede; tudo conferido de novo na leitura pública."
+        - "Até 50 pessoas. Subir e descer renumeram as posições de 1 a n, com a lista travada (FOR UPDATE)."
+        - "Excluir passa por uma página de confirmação e apaga a foto com as variantes."
     catalog:
       status: implemented
       responsibility: "Imóveis, ofertas, localização, disponibilidade e campo adicional por tipo."
@@ -87,7 +97,7 @@ project_structure:
     public_site:
       status: partial
       responsibility: "Páginas públicas, busca e anúncio com WhatsApp."
-      implemented: "Página inicial com o catálogo e a busca por finalidade, tipo e localidade (src/routes/home.tsx, #20), redesenhada com o sistema visual (ADR-008, #65): cabeçalho, chamada, busca, atalhos por tipo, cartões, resultados com filtros removíveis, estados vazios e rodapé (src/views/site.tsx, src/views/offer-card.tsx). Página Sobre (/sobre, src/routes/about.tsx, #66): 404 e fora do menu sem a história."
+      implemented: "Página inicial com o catálogo e a busca por finalidade, tipo e localidade (src/routes/home.tsx, #20), redesenhada com o sistema visual (ADR-008, #65): cabeçalho, chamada, busca, atalhos por tipo, cartões, resultados com filtros removíveis, estados vazios e rodapé (src/views/site.tsx, src/views/offer-card.tsx). Página Sobre (/sobre, src/routes/about.tsx, #66): 404 e fora do menu sem a história. Página Equipe (/equipe, src/routes/team.tsx, #67): só com 2 ou mais pessoas visíveis; com 1, o cartão dela fica na home."
       planned: "Página da oferta e contato por WhatsApp (#21)."
     marketplace_feed:
       status: planned

@@ -15,6 +15,7 @@ import {
   propertyAttributeValues,
   propertyPhotos,
   sessions,
+  teamMembers,
   users,
   verifications,
 } from "../src/db/schema.js";
@@ -77,6 +78,7 @@ export async function resetAuthData(db: Database): Promise<void> {
   await db.delete(verifications);
   await db.delete(users);
   await db.delete(appSettings);
+  await db.delete(teamMembers);
 }
 
 /** Apaga imóveis, ofertas, fotos e campos adicionais do banco de testes. */
