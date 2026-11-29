@@ -30,6 +30,12 @@ const listing = {
   parkingSpaces: "",
   builtArea: "",
   landArea: "",
+  city: "Cidade Exemplo",
+  neighborhood: "Praia do Exemplo",
+  reference: "",
+  latitude: "",
+  longitude: "",
+  locationPrecision: "neighborhood",
   purpose: "sale",
   price: "380.000",
 };
