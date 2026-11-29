@@ -79,8 +79,14 @@ root_layout:
   - "package.json / package-lock.json — dependências com versões exatas"
   - "biome.json, tsconfig.json, tsconfig.build.json, vitest.config.ts, drizzle.config.ts"
   - ".github/workflows/ci.yml — make verify"
-  - ".github/workflows/release.yml — confere a tag e anexa o ZIP à release publicada"
+  - ".github/workflows/commits.yml — make commit-check nos PRs"
+  - ".github/workflows/release.yml — publica tag, release e ZIP depois do CI verde na main"
+  - "docs/releases/vX.Y.Z.md — notas de cada versão"
   - "scripts/check-docs.ts — links e caminhos da documentação"
+  - "scripts/release/conventional.ts — padrão de commits, cálculo SemVer e rascunho das notas"
+  - "scripts/check-commits.ts, scripts/check-release.ts, scripts/release-prepare.ts — commit-check, release-check e release-prepare"
+  - "scripts/git-input.sh — extrai do git do host os dados dos scripts de versão"
+  - "scripts/release-publish.sh — publicação chamada pelo release.yml (DRY_RUN=1 para testar)"
   - "scripts/check-require.cjs — carrega dist/ com require() (sem top-level await)"
   - "scripts/check-licenses.cjs — licenças das dependências (dependency_licenses)"
   - "LICENSE e NOTICE — Apache-2.0 (ADR-005)"
@@ -116,8 +122,11 @@ tasks:
     build: "tsc -p tsconfig.build.json."
     require-check: "Carrega dist/ com require(), como o carregador da hospedagem."
     license-check: "Licenças do package-lock.json contra dependency_licenses."
+    release-check: "Mesma versão no package.json e no package-lock.json; notas de docs/releases/vX.Y.Z.md sem marcas REVISAR."
+    commit-check: "Padrão de commits em COMMIT_RANGE (padrão origin/develop..HEAD) e de PR_TITLE."
+    release-prepare: "Próxima versão (ou VERSION=X.Y.Z): package.json, package-lock.json e rascunho das notas."
     docs-check: "Links, âncoras e caminhos da documentação."
-    verify: "install, license-check, typecheck, lint, xss, build, require-check, migrate, test e docs-check."
+    verify: "install, license-check, release-check, typecheck, lint, xss, build, require-check, migrate, test e docs-check."
 
 dependency_licenses:
   project: Apache-2.0
@@ -148,14 +157,19 @@ ci:
     - { arch: amd64, db: "mysql:8.4" }
     - { arch: arm64, db: "mysql:8.4" }
     - { arch: amd64, db: "mariadb:11.4" }
+  commits_workflow: ../../.github/workflows/commits.yml
+  release_workflow: ../../.github/workflows/release.yml
   rules:
     - "Qualquer falha de make verify bloqueia o PR."
+    - "main e develop só aceitam código por PR, sem exceções; nenhum workflow faz push nelas."
+    - "commits.yml confere os commits que não são merge e o título do PR; o título não é conferido quando a origem é wip/* ou develop."
 
 updates:
   status: implemented # issue #24
   update_guide: ../../docs/guides/updating.md
   release_guide: ../../docs/guides/releasing.md
   release_workflow: ../../.github/workflows/release.yml
+  release_notes: ../../docs/releases
   installed_version: "campo version do package.json, lido por src/updates/releases.ts"
   version_source:
     variable: UPDATE_CHECK_URL
@@ -175,3 +189,36 @@ updates:
     - "Rascunhos, pré-releases e tags fora de vX.Y.Z são ignorados; só links https entram no painel."
     - "Notas com um título 'Segurança' marcam a versão como correção de segurança."
     - "Falha na consulta não apaga as versões já conhecidas nem bloqueia o painel."
+
+releases:
+  status: implemented # issue #51
+  guide: ../../docs/guides/releasing.md
+  versioning: "SemVer X.Y.Z no version do package.json e do package-lock.json; tag vX.Y.Z"
+  commit_convention:
+    format: "tipo(escopo opcional)!: descrição"
+    types: [feat, fix, perf, refactor, docs, test, build, ci, style, chore, revert]
+    breaking: "! antes dos dois-pontos ou rodapé BREAKING CHANGE:"
+    note_scopes: { security: "Segurança", db: "Migrações", config: "Configuração" }
+  bump:
+    feat: minor
+    fix_perf: patch
+    breaking: "major; em 0.x, minor"
+    first_major: "1.0.0 só com VERSION explícito"
+  notes:
+    path: "docs/releases/vX.Y.Z.md"
+    sections: [Segurança, Migrações, Configuração, Novidades, Correções]
+    draft: "make release-prepare: commits desde a última tag, migrações novas em drizzle/, variáveis do .env.example; marcas REVISAR"
+  flow:
+    prepare: "make release-prepare numa branch da develop; PR chore(release): vX.Y.Z para a develop"
+    promote: "PR develop → main com merge commit"
+    publish: "release.yml (workflow_run do CI com sucesso em push na main): tag no commit da main, release com as notas e o ZIP"
+  artifact:
+    name: "open-real-estate-vX.Y.Z.zip"
+    content: "git archive do commit: código-fonte com os arquivos na raiz; a hospedagem instala e faz o build"
+    check: "npm ci, npm run build e check:require no ZIP antes de publicar"
+  rules:
+    - "A versão sobe por PR; o CI só cria a tag e a release, nunca faz push em main ou develop."
+    - "make verify falha com notas ausentes ou com marcas REVISAR na versão do package.json."
+    - "Push na main sem versão nova não publica nada; release já existente não é refeita."
+    - "Tag existente em outro commit faz a publicação falhar."
+    - "Sem pré-versões automáticas; pré-release manual é ignorada pelo painel."

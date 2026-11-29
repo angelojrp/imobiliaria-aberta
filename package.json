@@ -12,6 +12,8 @@
     "dev": "tsx watch src/server.ts",
     "build": "tsc -p tsconfig.build.json",
     "check:licenses": "node scripts/check-licenses.cjs",
+    "check:commits": "tsx scripts/check-commits.ts",
+    "check:release": "tsx scripts/check-release.ts",
     "check:require": "node scripts/check-require.cjs",
     "start": "node dist/server.js",
     "typecheck": "tsc --noEmit",
@@ -21,7 +23,8 @@
     "test": "vitest run",
     "db:generate": "drizzle-kit generate",
     "db:migrate": "tsx src/db/migrate.ts",
-    "docs:check": "tsx scripts/check-docs.ts"
+    "docs:check": "tsx scripts/check-docs.ts",
+    "release:prepare": "tsx scripts/release-prepare.ts"
   },
   "dependencies": {
     "@better-auth/passkey": "1.7.28",

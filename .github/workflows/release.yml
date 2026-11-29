@@ -1,38 +1,35 @@
 name: Release
 
-# Ao publicar uma versão (release), anexa o ZIP do código com os arquivos na
-# raiz, para quem instala ou atualiza por ZIP pelo painel da hospedagem.
-# Convenções em docs/guides/releasing.md.
+# Publica a versão do package.json depois do CI verde num push na main:
+# tag vX.Y.Z, release com as notas de docs/releases/vX.Y.Z.md e o ZIP com os
+# arquivos na raiz. Se a versão já foi publicada, não faz nada.
+# Convenções em docs/guides/releasing.md. O workflow_run usa este arquivo como
+# está na branch padrão (develop).
 
 on:
-  release:
-    types: [published]
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+    branches: [main]
 
 permissions:
   contents: write
 
+concurrency:
+  group: release
+  cancel-in-progress: false
+
 jobs:
-  zip:
+  publish:
+    if: github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push'
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: ${{ github.event.release.tag_name }}
-      - name: Conferir a tag com o package.json
-        env:
-          TAG: ${{ github.event.release.tag_name }}
-        run: |
-          version="$(node -p 'require("./package.json").version')"
-          if [ "$TAG" != "v$version" ]; then
-            echo "A tag $TAG não corresponde à versão $version do package.json (esperado v$version)." >&2
-            exit 1
-          fi
-      - name: Gerar o ZIP
-        env:
-          TAG: ${{ github.event.release.tag_name }}
-        run: git archive --format=zip --output "open-real-estate-$TAG.zip" "$TAG"
-      - name: Anexar à versão
+          ref: ${{ github.event.workflow_run.head_sha }}
+          # Histórico e tags, para conferir se a versão já tem tag.
+          fetch-depth: 0
+      - name: Publicar a versão
         env:
           GH_TOKEN: ${{ github.token }}
-          TAG: ${{ github.event.release.tag_name }}
-        run: gh release upload "$TAG" "open-real-estate-$TAG.zip" --clobber
+        run: sh scripts/release-publish.sh
