@@ -361,7 +361,7 @@ export function PublicPage({
   ogImage?: string | undefined;
 }>): JSX.Element {
   return (
-    <Layout title={title} ogImage={ogImage}>
+    <Layout title={title} ogImage={ogImage} appearance={identity.appearance}>
       <a class="skip" href="#conteudo">
         Pular para o conteúdo
       </a>

@@ -1,18 +1,31 @@
 import type { PropsWithChildren } from "@kitajs/html";
 import { assetUrl } from "../routes/assets.js";
+import type { Appearance } from "../site/settings.js";
 
 export type LayoutProps = PropsWithChildren<{
   title: string;
   scripts?: string[];
   /** Endereço absoluto da imagem de compartilhamento (1200 × 630), para og:image. */
   ogImage?: string | undefined;
+  /**
+   * Aparência (#70): "auto" segue o aparelho; "clara" e "escura" fixam. O padrão
+   * é "clara", para as telas do painel e do instalador; o site público passa a
+   * escolha do dono.
+   */
+  appearance?: Appearance;
 }>;
 
-export function Layout({ title, scripts = [], ogImage, children }: LayoutProps): JSX.Element {
+export function Layout({
+  title,
+  scripts = [],
+  ogImage,
+  appearance = "clara",
+  children,
+}: LayoutProps): JSX.Element {
   return (
     <>
       {"<!doctype html>"}
-      <html lang="pt-BR">
+      <html lang="pt-BR" data-aparencia={appearance === "auto" ? undefined : appearance}>
         <head>
           <meta charset="utf-8" />
           <meta name="viewport" content="width=device-width, initial-scale=1" />

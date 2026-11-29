@@ -45,6 +45,20 @@ export const ABOUT_TEXT_MAX = 2000;
 export const CRECI_MAX = 30;
 /** CRECI: letras, números, espaço, ponto, barra e hífen (ex.: "12345-F", "J-00000/BA"). */
 const CRECI_REGEX = /^[\p{L}\p{N} ./-]+$/u;
+/**
+ * Aparência do site (#70): automática (segue o aparelho), sempre clara ou
+ * sempre escura. O código é o valor do atributo data-aparencia do <html>.
+ */
+export const APPEARANCES = ["auto", "clara", "escura"] as const;
+export type Appearance = (typeof APPEARANCES)[number];
+export const APPEARANCE_LABELS: Record<Appearance, string> = {
+  auto: "Automática (segue o aparelho do visitante)",
+  clara: "Sempre clara",
+  escura: "Sempre escura",
+};
+const isAppearance = (value: string): value is Appearance =>
+  (APPEARANCES as readonly string[]).includes(value);
+
 /** Tamanho máximo do e-mail de contato. */
 export const EMAIL_MAX = 254;
 /** Tamanho máximo do endereço do escritório. */
@@ -95,6 +109,7 @@ export const SITE_KEYS = {
   phone: "site.phone",
   address: "site.address",
   hours: "site.hours",
+  appearance: "site.appearance",
 } as const;
 
 /** Imagem da identidade guardada no armazenamento de mídia. */
@@ -142,6 +157,8 @@ export interface SiteIdentity {
   address: string | undefined;
   /** Horário de atendimento; até 3 linhas. */
   hours: string | undefined;
+  /** Aparência do site público; padrão: automática. */
+  appearance: Appearance;
   /** true depois que o instalador gravou a identidade. */
   configured: boolean;
 }
@@ -266,6 +283,10 @@ function cleanMultiline(value: string): string {
     .join("\n")
     .replace(/\n{3,}/g, "\n\n")
     .trim();
+}
+
+function storedAppearance(value: string | undefined): Appearance {
+  return value && isAppearance(value) ? value : "auto";
 }
 
 /** Contatos da página Contato (#68), todos opcionais. */
@@ -462,6 +483,7 @@ export async function loadSiteIdentity(db: Database, defaultName: string): Promi
     ...parseStoredAbout(value),
     teamSize: team?.total ?? 0,
     ...parseStoredContacts(value),
+    appearance: storedAppearance(value(SITE_KEYS.appearance)),
     configured: name !== undefined,
   };
 }
@@ -478,13 +500,21 @@ export interface SiteProfile {
   phone: string | undefined;
   address: string | undefined;
   hours: string | undefined;
+  appearance: Appearance;
 }
 
 /** Campos do formulário de identidade, como digitados. A chamada é opcional no envio. */
 export type SiteProfileInput = Record<
   "name" | "cities" | "color" | "whatsapp" | SocialNetwork,
   string
-> & { tagline?: string; email?: string; phone?: string; address?: string; hours?: string };
+> & {
+  tagline?: string;
+  email?: string;
+  phone?: string;
+  address?: string;
+  hours?: string;
+  appearance?: string;
+};
 
 export type SiteProfileErrors = Partial<Record<keyof SiteProfileInput, string>>;
 
@@ -528,6 +558,8 @@ export function parseSiteProfile(
     errors.tagline = `A chamada pode ter até ${TAGLINE_MAX} caracteres.`;
   }
   const contacts = parseContacts(input, errors);
+  const appearance = input.appearance || "auto";
+  if (!isAppearance(appearance)) errors.appearance = "Escolha uma das aparências da lista.";
   if (Object.keys(errors).length > 0) return { ok: false, errors };
   return {
     ok: true,
@@ -539,6 +571,7 @@ export function parseSiteProfile(
       social,
       tagline: tagline || undefined,
       ...contacts,
+      appearance: appearance as Appearance,
     },
   };
 }
@@ -555,6 +588,8 @@ export async function saveSiteProfile(db: Database, profile: SiteProfile): Promi
     [SITE_KEYS.phone, profile.phone],
     [SITE_KEYS.address, profile.address],
     [SITE_KEYS.hours, profile.hours],
+    // Automática é o padrão: não precisa de chave.
+    [SITE_KEYS.appearance, profile.appearance === "auto" ? undefined : profile.appearance],
     ...SOCIAL_KEYS.map((network): [string, string | undefined] => [
       SITE_KEYS[network],
       profile.social[network],

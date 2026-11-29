@@ -149,3 +149,23 @@ describe("/tema.css", () => {
     expect(css.length).toBeLessThan(400);
   });
 });
+
+describe("neutros do modo escuro", () => {
+  // Valores de :root[data-aparencia="escura"] em assets/site.css.
+  const BG = "#121314";
+  const SURFACE = "#1b1d1f";
+  const pairs: [string, string, string, number][] = [
+    ["texto", "#f1efeb", SURFACE, TEXT_CONTRAST],
+    ["texto de apoio", "#c9c4bc", SURFACE, TEXT_CONTRAST],
+    ["rótulos", "#a8a298", BG, TEXT_CONTRAST],
+    ["rótulos sobre cartão", "#a8a298", SURFACE, TEXT_CONTRAST],
+    ["OK no selo", "#6cc47e", "#1b2e20", TEXT_CONTRAST],
+    ["Atenção no selo", "#e8b25a", "#33281a", TEXT_CONTRAST],
+    ["Corrigir no selo", "#f08a80", "#3a1f1c", TEXT_CONTRAST],
+    ["texto do botão Excluir", "#1b0d0b", "#f08a80", TEXT_CONTRAST],
+    ["borda de campo", "#7f786e", SURFACE, NON_TEXT_CONTRAST],
+  ];
+  it.each(pairs)("%s passa no AA", (_what, fg, bg, min) => {
+    expect(contrastRatio(fg, bg)).toBeGreaterThanOrEqual(min);
+  });
+});

@@ -8,6 +8,8 @@ import type { MediaStorage } from "../../media/storage.js";
 import {
   ABOUT_TEXT_MAX,
   ADDRESS_MAX,
+  APPEARANCE_LABELS,
+  APPEARANCES,
   CITY_MAX,
   CRECI_MAX,
   EMAIL_MAX,
@@ -130,6 +132,7 @@ const ProfileBody = Type.Object(
     phone: Type.Optional(Type.String({ maxLength: 100 })),
     address: Type.Optional(Type.String({ maxLength: 1000 })),
     hours: Type.Optional(Type.String({ maxLength: 1000 })),
+    appearance: Type.Optional(Type.String({ maxLength: 20 })),
   },
   { additionalProperties: false },
 );
@@ -185,6 +188,7 @@ function profileValues(identity: SiteIdentity): SiteProfileInput {
     phone: identity.phone ? formatWhatsapp(identity.phone) : "",
     address: identity.address ?? "",
     hours: identity.hours ?? "",
+    appearance: identity.appearance,
   };
 }
 
@@ -317,6 +321,23 @@ function SitePage({
                 Cor principal <input name="color" type="color" value={values.color} required />
               </label>
               <FieldError message={errors.color} />
+            </p>
+            <p>
+              Qualquer cor funciona: o site ajusta os tons de botões e links para manter o texto
+              legível.
+            </p>
+            <p>
+              <label>
+                Aparência do site{" "}
+                <select name="appearance">
+                  {APPEARANCES.map((option) => (
+                    <option value={option} selected={(values.appearance || "auto") === option} safe>
+                      {APPEARANCE_LABELS[option]}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <FieldError message={errors.appearance} />
             </p>
             <p>
               <label>
@@ -596,6 +617,7 @@ export const siteRoutes: FastifyPluginAsyncTypebox<SiteRoutesOptions> = async (
         phone: body.phone ?? "",
         address: body.address ?? "",
         hours: body.hours ?? "",
+        appearance: body.appearance ?? "",
       };
       const parsed = parseSiteProfile(values);
       if (!parsed.ok) return render(reply, { values, errors: parsed.errors }, 400);

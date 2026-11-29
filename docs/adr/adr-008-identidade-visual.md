@@ -55,7 +55,7 @@ O contraste é **garantido pelo cálculo**, nunca por aviso ao corretor: qualque
 
 ### 3. Aparência clara, escura ou automática
 
-O dono escolhe em Identidade (issue #70); o padrão é automática. O `<html>` recebe `data-aparencia="clara"` ou `"escura"` quando a escolha não é automática. O tema aplica os neutros escuros em `@media (prefers-color-scheme: dark)` sob `:root:not([data-aparencia=clara])`, e em `:root[data-aparencia=escura]`. Nenhum script é necessário.
+O dono escolhe em Identidade (issue #70); o padrão é automática. O `<html>` das páginas públicas recebe `data-aparencia="clara"` ou `"escura"` quando a escolha não é automática. As telas do painel e do instalador usam `data-aparencia="clara"` até o redesenho do painel decidir o contrário. O tema aplica os neutros escuros em `@media (prefers-color-scheme: dark)` sob `:root:not([data-aparencia=clara])`, e em `:root[data-aparencia=escura]`. Nenhum script é necessário.
 
 ### 4. Fonte Figtree servida pelo próprio site
 
