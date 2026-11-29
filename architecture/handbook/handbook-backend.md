@@ -19,6 +19,7 @@ src/
   installer/       verificações de ambiente do instalador (environment.ts)
   media/           conferência e limpeza das imagens (images.ts) e armazenamento das fotos (storage.ts)
   site/            identidade do site: nome, cidades, cor, contatos, logotipo e foto (settings.ts)
+  updates/         versão instalada e consulta das versões publicadas (releases.ts)
   routes/          um plugin por área (health.ts, theme.ts, identity.ts, installer.tsx, login.tsx, photos.ts, panel/, ...)
   views/           componentes TSX compartilhados (layout, formulários)
 assets/            scripts do navegador (passkey.js, photos.js), servidos por routes/assets.ts

@@ -21,6 +21,7 @@ import { panelRoutes } from "./routes/panel/index.js";
 import { publicPhotoRoutes } from "./routes/photos.js";
 import { themeRoutes } from "./routes/theme.js";
 import { createSiteSettings } from "./site/settings.js";
+import { createUpdateChecker } from "./updates/releases.js";
 
 export interface AppDeps {
   config: Config;
@@ -31,6 +32,8 @@ export interface AppDeps {
   migrationError?: unknown;
   /** Armazenamento das fotos; por padrão, o disco local em MEDIA_DIR. */
   storage?: MediaStorage;
+  /** Cliente HTTP da consulta de versões; os testes passam um falso. */
+  fetch?: typeof fetch;
 }
 
 // Política de conteúdo: só scripts e estilos do próprio site, sem inline.
@@ -47,7 +50,7 @@ const CONTENT_SECURITY_POLICY = [
 
 /** Monta a aplicação sem abrir porta; os testes usam app.inject(). */
 export async function buildApp(
-  { config, db, mailer, migrationError, storage = createStorage(config) }: AppDeps,
+  { config, db, mailer, migrationError, storage = createStorage(config), fetch }: AppDeps,
   options: { logStream?: NodeJS.WritableStream } = {},
 ) {
   const app = Fastify({
@@ -108,7 +111,13 @@ export async function buildApp(
   await app.register(authBridgeRoutes, { auth, baseUrl: config.BASE_URL });
   await app.register(installerRoutes, { db, auth, site, config, migrationFailed: maintenance });
   await app.register(loginRoutes, { auth, site });
-  await app.register(panelRoutes, { db, auth, site, storage, prefix: "/painel" });
+  const updates = createUpdateChecker({
+    db,
+    url: config.UPDATE_CHECK_URL,
+    log: app.log,
+    ...(fetch ? { fetch } : {}),
+  });
+  await app.register(panelRoutes, { db, auth, site, storage, updates, prefix: "/painel" });
 
   return app;
 }

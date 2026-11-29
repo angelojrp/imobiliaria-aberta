@@ -7,8 +7,10 @@ import { MAX_PHOTO_BYTES, MAX_PHOTOS_PER_UPLOAD } from "../../catalog/photos.js"
 import type { Database } from "../../db/client.js";
 import type { MediaStorage } from "../../media/storage.js";
 import type { SiteSettings } from "../../site/settings.js";
+import { INSTALLED_VERSION, type UpdateChecker } from "../../updates/releases.js";
 import { ActionButton, Notice } from "../../views/forms.js";
 import { Layout } from "../../views/layout.js";
+import { InstalledVersion, UpdateNotice } from "../../views/updates.js";
 import { attributeRoutes } from "./attributes.js";
 import { catalogRoutes } from "./catalog.js";
 import { panelOf, ROLE_LABELS } from "./context.js";
@@ -20,6 +22,7 @@ export interface PanelOptions {
   auth: Auth;
   site: SiteSettings;
   storage: MediaStorage;
+  updates: UpdateChecker;
 }
 
 /**
@@ -27,7 +30,7 @@ export interface PanelOptions {
  * (bloqueio por padrão) e, em métodos que alteram dados, o token CSRF.
  */
 export async function panelRoutes(app: FastifyInstance, opts: PanelOptions): Promise<void> {
-  const { db, auth, site, storage } = opts;
+  const { db, auth, site, storage, updates } = opts;
   app.decorateRequest("panel", null);
 
   app.addHook("onRequest", async (_request, reply) => {
@@ -78,6 +81,8 @@ export async function panelRoutes(app: FastifyInstance, opts: PanelOptions): Pro
     const { user } = panelOf(request);
     const hasPasskey = (await listPasskeys(db, user.id)).length > 0;
     const siteName = (await site.identity()).name;
+    // Só o dono atualiza o site, então só ele dispara a consulta e vê o aviso.
+    const updateStatus = user.role === "owner" ? await updates.status() : undefined;
     const html = (
       <Layout title={`Painel · ${siteName}`}>
         <main>
@@ -85,6 +90,7 @@ export async function panelRoutes(app: FastifyInstance, opts: PanelOptions): Pro
           <p>
             Olá, <span safe>{user.name}</span> ({ROLE_LABELS[user.role]}).
           </p>
+          {updateStatus ? <UpdateNotice status={updateStatus} /> : ""}
           <Notice
             message={
               hasPasskey
@@ -107,6 +113,7 @@ export async function panelRoutes(app: FastifyInstance, opts: PanelOptions): Pro
           </nav>
           <ActionButton action="/painel/sair" csrf={reply.generateCsrf()} label="Sair" />
         </main>
+        <InstalledVersion version={updateStatus?.installed ?? INSTALLED_VERSION} />
       </Layout>
     );
     return reply.type("text/html; charset=utf-8").send(await html);

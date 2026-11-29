@@ -42,7 +42,7 @@ No painel da hospedagem, crie uma aplicação Node.js para o domínio do site:
 
 | Opção | Valor |
 | --- | --- |
-| Origem | O repositório Git do projeto (ou o seu fork), branch `main`, ou o arquivo ZIP de uma versão publicada |
+| Origem | O repositório Git do projeto (ou o seu fork), branch `main`, ou o arquivo `open-real-estate-vX.Y.Z.zip` da versão mais recente, na lista de arquivos (*Assets*) da página de versões do projeto |
 | Versão do Node.js | 22 ou 24 |
 | Instalação de dependências | `npm install` ou `npm ci`, **com** as dependências de desenvolvimento |
 | Script de build | `build` |
@@ -70,7 +70,7 @@ Cuidados:
 - Guarde o `AUTH_SECRET` no gerenciador de senhas e não o compartilhe. Se ele mudar, todas as sessões do painel são encerradas.
 - Não use o `INSTALL_CODE` em outro lugar. Quem souber o código antes de você concluir a instalação consegue criar o acesso de dono.
 - Deixe `TRUST_PROXY` vazio, a menos que a hospedagem informe o endereço do proxy que repassa o IP dos visitantes.
-- As demais variáveis têm valores padrão e não precisam ser criadas.
+- As demais variáveis têm valores padrão e não precisam ser criadas. Uma delas, `UPDATE_CHECK_URL`, permite desligar o aviso de versão nova: veja o [roteiro de atualização](updating.md#como-saber-que-há-versão-nova).
 
 ## 5. Publique o site
 
@@ -114,6 +114,7 @@ Ao concluir, o site já mostra o nome, a cidade e a cor. O e-mail com o link de 
 - O endereço `/instalar` passa a mostrar "Instalação concluída" e não aceita outra instalação.
 - Se quiser, apague a variável `INSTALL_CODE`. Ela não é mais usada.
 - Confira se o backup diário da hospedagem inclui o banco e a pasta de `MEDIA_DIR`.
+- O rodapé do painel mostra a versão instalada, e o painel avisa quando há versão nova. Para atualizar, siga o [roteiro de atualização](updating.md).
 
 ## Problemas comuns
 

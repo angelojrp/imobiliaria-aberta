@@ -40,6 +40,13 @@ export const ConfigSchema = Type.Object({
   // Em produção, caminho absoluto obrigatório; o padrão relativo serve ao ambiente local.
   // O instalador confere se ele aceita gravação.
   MEDIA_DIR: Type.String({ default: "storage/media", minLength: 1 }),
+
+  // Lista das versões publicadas, consultada no máximo uma vez por dia quando o dono
+  // abre o painel, para avisar sobre versões novas. Vazio desliga a consulta.
+  UPDATE_CHECK_URL: Type.String({
+    default: "https://api.github.com/repos/angelojrp/open-real-estate/releases?per_page=20",
+    pattern: "^(https://[^\\s]+)?$",
+  }),
 });
 
 export type Config = Static<typeof ConfigSchema>;
