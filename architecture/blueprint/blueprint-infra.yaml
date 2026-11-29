@@ -79,8 +79,15 @@ root_layout:
   - "package.json / package-lock.json — dependências com versões exatas"
   - "biome.json, tsconfig.json, tsconfig.build.json, vitest.config.ts, drizzle.config.ts"
   - ".github/workflows/ci.yml — make verify"
-  - ".github/workflows/release.yml — confere a tag e anexa o ZIP à release publicada"
+  - ".github/workflows/commits.yml — make commit-check nos PRs"
+  - ".github/workflows/release.yml — release-please na main: PR de release, tag, ZIP, notas e back-merge"
+  - "release-please-config.json e .release-please-manifest.json — configuração e versão da última release"
+  - "CHANGELOG.md — histórico das versões, gerado pelo release-please"
   - "scripts/check-docs.ts — links e caminhos da documentação"
+  - "scripts/release/conventional.ts — padrão de commits e seções Segurança, Migrações e Configuração das notas"
+  - "scripts/check-commits.ts, scripts/check-versions.ts, scripts/release-notes.ts — commit-check, version-check e release-notes"
+  - "scripts/git-input.sh — extrai do git do host os dados dos scripts de versão"
+  - "scripts/release-zip.sh — monta e testa o ZIP da versão (release.yml)"
   - "scripts/check-require.cjs — carrega dist/ com require() (sem top-level await)"
   - "scripts/check-licenses.cjs — licenças das dependências (dependency_licenses)"
   - "LICENSE e NOTICE — Apache-2.0 (ADR-005)"
@@ -116,8 +123,11 @@ tasks:
     build: "tsc -p tsconfig.build.json."
     require-check: "Carrega dist/ com require(), como o carregador da hospedagem."
     license-check: "Licenças do package-lock.json contra dependency_licenses."
+    version-check: "Mesma versão no package.json, no package-lock.json e no .release-please-manifest.json."
+    commit-check: "Padrão de commits em COMMIT_RANGE (padrão origin/develop..HEAD) e de PR_TITLE."
+    release-notes: "Notas da release TAG (arquivo BODY do release-please) com Segurança, Migrações e Configuração; usado pelo release.yml."
     docs-check: "Links, âncoras e caminhos da documentação."
-    verify: "install, license-check, typecheck, lint, xss, build, require-check, migrate, test e docs-check."
+    verify: "install, license-check, version-check, typecheck, lint, xss, build, require-check, migrate, test e docs-check."
 
 dependency_licenses:
   project: Apache-2.0
@@ -148,8 +158,13 @@ ci:
     - { arch: amd64, db: "mysql:8.4" }
     - { arch: arm64, db: "mysql:8.4" }
     - { arch: amd64, db: "mariadb:11.4" }
+  commits_workflow: ../../.github/workflows/commits.yml
+  release_workflow: ../../.github/workflows/release.yml
   rules:
     - "Qualquer falha de make verify bloqueia o PR."
+    - "main e develop só aceitam código por PR, sem exceções; os workflows abrem PRs (release e back-merge), mas não fazem push nelas."
+    - "PRs abertos pelo GITHUB_TOKEN não disparam o CI sozinhos; o CI é disparado à mão na branch do PR."
+    - "commits.yml confere os commits que não são merge e o título do PR; o título não é conferido quando a origem é wip/* ou develop."
 
 updates:
   status: implemented # issue #24
@@ -175,3 +190,43 @@ updates:
     - "Rascunhos, pré-releases e tags fora de vX.Y.Z são ignorados; só links https entram no painel."
     - "Notas com um título 'Segurança' marcam a versão como correção de segurança."
     - "Falha na consulta não apaga as versões já conhecidas nem bloqueia o painel."
+
+releases:
+  status: implemented # issue #51
+  guide: ../../docs/guides/releasing.md
+  tool: "release-please (googleapis/release-please-action@v4), o mesmo fluxo do repositório de referência da organização"
+  config: ../../release-please-config.json
+  manifest: ../../.release-please-manifest.json
+  versioning: "SemVer X.Y.Z no package.json, no package-lock.json e no manifest; tag vX.Y.Z"
+  commit_convention:
+    format: "tipo(escopo opcional)!: descrição"
+    types: [feat, fix, perf, refactor, docs, test, build, ci, style, chore, revert]
+    breaking: "! antes dos dois-pontos ou rodapé BREAKING CHANGE:"
+    note_scopes: { security: "Segurança", db: "Migrações", config: "Configuração" }
+  bump:
+    feat: minor
+    fix_perf: patch
+    breaking: "major; em 0.x, minor (bump-minor-pre-major)"
+    first_release: "0.1.0 (initial-version)"
+    forced: "rodapé Release-As: X.Y.Z"
+  notes:
+    changelog: "CHANGELOG.md da versão, do release-please: feat em Novidades; fix e perf em Correções"
+    extra_sections: "Segurança, Migrações e Configuração, acrescentadas pelo job publicar (make release-notes)"
+    baseline: "maior tag vX.Y.Z abaixo da nova; não depende do histórico, porque as tags ficam em commits da main"
+  flow:
+    promote: "PR develop → main com merge commit"
+    release_pr: "a cada push na main, o release-please abre ou atualiza o PR de release (versões e CHANGELOG.md)"
+    release: "mesclar o PR de release cria a tag e a release em rascunho (draft, force-tag-creation)"
+    publish: "jobs zip e publicar no mesmo workflow: ZIP testado, seções das notas, anexo e saída do rascunho"
+    back_merge: "PR main → develop com o commit de release, mesclado com merge commit"
+    manual: "workflow_dispatch: sem tag, só monta o ZIP como artefato; com tag, conclui a release em rascunho"
+  artifact:
+    name: "open-real-estate-vX.Y.Z.zip"
+    content: "git archive da tag: código-fonte com os arquivos na raiz; a hospedagem instala e faz o build"
+    check: "npm ci, npm run build e check:require no ZIP antes de publicar"
+  rules:
+    - "Ninguém edita as versões à mão; make version-check (no verify) falha se elas divergirem."
+    - "O painel ignora rascunhos: a versão só aparece para os sites com o ZIP anexado e as notas completas."
+    - "Back-merge e PRs develop → main com merge commit, nunca squash."
+    - "A opção do repositório que permite ao GitHub Actions criar PRs precisa estar ligada."
+    - "Sem pré-versões automáticas; pré-release manual é ignorada pelo painel."
