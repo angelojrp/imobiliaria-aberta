@@ -1,0 +1,369 @@
+import { eq } from "drizzle-orm";
+import { afterAll, beforeEach, describe, expect, it } from "vitest";
+import { offers, properties } from "../src/db/schema.js";
+import {
+  browse,
+  type CookieJar,
+  csrfToken,
+  loginWithLink,
+  type SeededUsers,
+  seedUsers,
+} from "./auth-helpers.js";
+import { createTestApp, resetAuthData, resetCatalogData } from "./helpers.js";
+
+const MISSING_ID = "00000000-0000-4000-8000-000000000000";
+
+const listing = {
+  type: "house",
+  title: "Casa com 3 quartos perto da praia",
+  description: "Quintal amplo, a duas quadras do mar.",
+  bedrooms: "3",
+  bathrooms: "2",
+  parkingSpaces: "1",
+  builtArea: "120",
+  landArea: "360",
+  purpose: "sale",
+  price: "450.000",
+};
+
+describe("cadastro de imóveis e ofertas no painel", async () => {
+  const { app, db, mailer } = await createTestApp();
+  let users: SeededUsers;
+  afterAll(async () => {
+    await resetCatalogData(db);
+    await app.close();
+  });
+  beforeEach(async () => {
+    await resetCatalogData(db);
+    await resetAuthData(db);
+    mailer.messages.length = 0;
+    users = await seedUsers(db);
+  });
+
+  /** Cadastra pelo formulário e devolve o id do imóvel. */
+  async function createListing(jar: CookieJar, form: Record<string, string> = listing) {
+    const csrf = await csrfToken(app, jar, "/painel/imoveis/novo");
+    const response = await browse(app, jar, {
+      method: "POST",
+      url: "/painel/imoveis",
+      form: { _csrf: csrf, ...form },
+    });
+    expect(response.statusCode).toBe(303);
+    const match = String(response.headers.location).match(
+      /^\/painel\/imoveis\/([0-9a-f-]{36})\?aviso=imovel-criado$/,
+    );
+    if (!match?.[1]) throw new Error(`redirecionamento inesperado: ${response.headers.location}`);
+    return match[1];
+  }
+
+  async function post(jar: CookieJar, url: string, form: Record<string, string> = {}) {
+    const csrf = await csrfToken(app, jar, "/painel/imoveis/novo");
+    return browse(app, jar, { method: "POST", url, form: { _csrf: csrf, ...form } });
+  }
+
+  async function offerOf(propertyId: string, purpose = "sale") {
+    const list = await db.select().from(offers).where(eq(offers.propertyId, propertyId));
+    const offer = list.find((item) => item.purpose === purpose);
+    if (!offer) throw new Error("oferta não encontrada");
+    return offer;
+  }
+
+  const home = async () => (await app.inject({ url: "/" })).body;
+
+  describe("sem sessão", () => {
+    it.each(["/painel/imoveis", "/painel/imoveis/novo", `/painel/imoveis/${MISSING_ID}`])(
+      "GET %s leva à tela de entrada",
+      async (url) => {
+        const response = await app.inject({ url });
+        expect(response.statusCode).toBe(303);
+        expect(response.headers.location).toBe("/entrar");
+      },
+    );
+
+    it.each([
+      "/painel/imoveis",
+      `/painel/imoveis/${MISSING_ID}`,
+      `/painel/imoveis/${MISSING_ID}/ofertas`,
+      `/painel/imoveis/${MISSING_ID}/ofertas/${MISSING_ID}/publicar`,
+      `/painel/imoveis/${MISSING_ID}/ofertas/${MISSING_ID}/retirar`,
+      `/painel/imoveis/${MISSING_ID}/ofertas/${MISSING_ID}/preco`,
+    ])("POST %s responde 401 e não grava nada", async (url) => {
+      const response = await app.inject({ method: "POST", url, payload: listing });
+      expect(response.statusCode).toBe(401);
+      expect(await db.select().from(properties)).toHaveLength(0);
+    });
+  });
+
+  it("recusa cadastro sem token CSRF", async () => {
+    const jar = await loginWithLink(app, mailer, users.assistant.email);
+    const response = await browse(app, jar, {
+      method: "POST",
+      url: "/painel/imoveis",
+      form: listing,
+    });
+    expect(response.statusCode).toBe(403);
+    expect(await db.select().from(properties)).toHaveLength(0);
+  });
+
+  it("assistente cadastra um imóvel com oferta em rascunho, que não aparece no site", async () => {
+    const jar = await loginWithLink(app, mailer, users.assistant.email);
+    const id = await createListing(jar);
+
+    const [property] = await db.select().from(properties).where(eq(properties.id, id));
+    expect(property).toMatchObject({
+      type: "house",
+      title: listing.title,
+      description: listing.description,
+      bedrooms: 3,
+      bathrooms: 2,
+      parkingSpaces: 1,
+      builtArea: 120,
+      landArea: 360,
+    });
+    const offer = await offerOf(id);
+    expect(offer).toMatchObject({ purpose: "sale", priceCents: 45_000_000, status: "draft" });
+    expect(offer.publishedAt).toBeNull();
+
+    const page = await browse(app, jar, { url: `/painel/imoveis/${id}?aviso=imovel-criado` });
+    expect(page.statusCode).toBe(200);
+    expect(page.body).toContain("Imóvel cadastrado");
+    expect(page.body).toContain("Rascunho");
+    expect(page.body).toContain('value="450.000,00"');
+
+    const list = await browse(app, jar, { url: "/painel/imoveis" });
+    expect(list.body).toContain(listing.title);
+    expect(list.body).toContain("Rascunho");
+
+    expect(await home()).not.toContain(listing.title);
+    expect(await home()).toContain("Nenhum imóvel anunciado no momento.");
+  });
+
+  it("mostra os erros e mantém o que foi digitado, sem gravar", async () => {
+    const jar = await loginWithLink(app, mailer, users.owner.email);
+    const csrf = await csrfToken(app, jar, "/painel/imoveis/novo");
+    const response = await browse(app, jar, {
+      method: "POST",
+      url: "/painel/imoveis",
+      form: {
+        _csrf: csrf,
+        ...listing,
+        title: "ab",
+        description: '<img src=x onerror="alert(1)">',
+        price: "muito caro",
+      },
+    });
+
+    expect(response.statusCode).toBe(400);
+    expect(response.body).toContain("Confira os campos destacados.");
+    expect(response.body).toContain("Escreva um título de 3 a 120 caracteres.");
+    expect(response.body).toContain("Informe o preço em reais");
+    expect(response.body).toContain('value="muito caro"');
+    expect(response.body).toContain("&lt;img src=x");
+    expect(response.body).not.toContain("<img");
+    expect(response.body).toMatch(/<option value="house" selected>/);
+    expect(await db.select().from(properties)).toHaveLength(0);
+  });
+
+  it("ignora campos fora do formulário, como o estado da oferta", async () => {
+    const jar = await loginWithLink(app, mailer, users.owner.email);
+    const id = await createListing(jar, { ...listing, status: "published" });
+    expect((await offerOf(id)).status).toBe("draft");
+    expect(await home()).not.toContain(listing.title);
+  });
+
+  it("publica, retira e publica de novo; o site mostra só a oferta publicada", async () => {
+    const jar = await loginWithLink(app, mailer, users.assistant.email);
+    const id = await createListing(jar);
+    const offer = await offerOf(id);
+    const offerUrl = `/painel/imoveis/${id}/ofertas/${offer.id}`;
+
+    const published = await post(jar, `${offerUrl}/publicar`);
+    expect(published.statusCode).toBe(303);
+    expect(published.headers.location).toBe(`/painel/imoveis/${id}?aviso=oferta-publicada`);
+    const afterPublish = await offerOf(id);
+    expect(afterPublish.status).toBe("published");
+    expect(afterPublish.publishedAt).toBeInstanceOf(Date);
+
+    let site = await home();
+    expect(site).toContain(listing.title);
+    expect(site.replace(/\s/g, " ")).toContain("Venda · Casa · R$ 450.000,00");
+    expect(site).toContain("3 quartos · 2 banheiros · 1 vaga · 120 m² de área útil");
+
+    const again = await post(jar, `${offerUrl}/publicar`);
+    expect(again.headers.location).toBe(`/painel/imoveis/${id}?aviso=ja-publicada`);
+    expect((await offerOf(id)).publishedAt).toEqual(afterPublish.publishedAt);
+
+    const withdrawn = await post(jar, `${offerUrl}/retirar`);
+    expect(withdrawn.headers.location).toBe(`/painel/imoveis/${id}?aviso=oferta-retirada`);
+    expect((await offerOf(id)).status).toBe("withdrawn");
+    site = await home();
+    expect(site).not.toContain(listing.title);
+
+    const withdrawnAgain = await post(jar, `${offerUrl}/retirar`);
+    expect(withdrawnAgain.headers.location).toBe(`/painel/imoveis/${id}?aviso=nao-publicada`);
+
+    await post(jar, `${offerUrl}/publicar`);
+    expect((await offerOf(id)).status).toBe("published");
+    expect(await home()).toContain(listing.title);
+  });
+
+  it("edita os dados do imóvel e o preço, e o site mostra os novos valores", async () => {
+    const jar = await loginWithLink(app, mailer, users.owner.email);
+    const id = await createListing(jar);
+    const offer = await offerOf(id);
+    await post(jar, `/painel/imoveis/${id}/ofertas/${offer.id}/publicar`);
+
+    const edited = await post(jar, `/painel/imoveis/${id}`, {
+      type: "apartment",
+      title: "Apartamento de frente para o mar",
+      description: "",
+      bedrooms: "2",
+      bathrooms: "",
+      parkingSpaces: "",
+      builtArea: "",
+      landArea: "",
+    });
+    expect(edited.statusCode).toBe(303);
+    expect(edited.headers.location).toBe(`/painel/imoveis/${id}?aviso=imovel-salvo`);
+
+    const price = await post(jar, `/painel/imoveis/${id}/ofertas/${offer.id}/preco`, {
+      price: "399.900,50",
+    });
+    expect(price.headers.location).toBe(`/painel/imoveis/${id}?aviso=preco-salvo`);
+
+    const [property] = await db.select().from(properties).where(eq(properties.id, id));
+    expect(property).toMatchObject({
+      type: "apartment",
+      title: "Apartamento de frente para o mar",
+      bedrooms: 2,
+      bathrooms: null,
+      builtArea: null,
+    });
+    expect((await offerOf(id)).priceCents).toBe(39_990_050);
+    expect((await offerOf(id)).status).toBe("published");
+
+    const site = (await home()).replace(/\s/g, " ");
+    expect(site).toContain("Apartamento de frente para o mar");
+    expect(site).toContain("Venda · Apartamento · R$ 399.900,50");
+    expect(site).not.toContain(listing.title);
+  });
+
+  it("recusa preço inválido na edição e mostra o erro junto da oferta", async () => {
+    const jar = await loginWithLink(app, mailer, users.owner.email);
+    const id = await createListing(jar);
+    const offer = await offerOf(id);
+
+    const response = await post(jar, `/painel/imoveis/${id}/ofertas/${offer.id}/preco`, {
+      price: "0",
+    });
+    expect(response.statusCode).toBe(400);
+    expect(response.body).toContain("Informe o preço em reais");
+    expect((await offerOf(id)).priceCents).toBe(45_000_000);
+  });
+
+  it("recusa dados inválidos na edição do imóvel", async () => {
+    const jar = await loginWithLink(app, mailer, users.owner.email);
+    const id = await createListing(jar);
+
+    const { purpose: _purpose, price: _price, ...propertyForm } = listing;
+    const response = await post(jar, `/painel/imoveis/${id}`, { ...propertyForm, type: "" });
+    expect(response.statusCode).toBe(400);
+    expect(response.body).toContain("Escolha o tipo do imóvel.");
+    const [property] = await db.select().from(properties).where(eq(properties.id, id));
+    expect(property?.type).toBe("house");
+  });
+
+  it("acrescenta a oferta de aluguel e recusa uma segunda oferta de venda", async () => {
+    const jar = await loginWithLink(app, mailer, users.owner.email);
+    const id = await createListing(jar);
+
+    const page = await browse(app, jar, { url: `/painel/imoveis/${id}` });
+    expect(page.body).toContain("Nova oferta");
+    expect(page.body).toContain('<option value="rent">Aluguel</option>');
+    expect(page.body).not.toContain('<option value="sale">');
+
+    const rent = await post(jar, `/painel/imoveis/${id}/ofertas`, {
+      purpose: "rent",
+      price: "2.500",
+    });
+    expect(rent.headers.location).toBe(`/painel/imoveis/${id}?aviso=oferta-criada`);
+    const rentOffer = await offerOf(id, "rent");
+    expect(rentOffer).toMatchObject({ priceCents: 250_000, status: "draft" });
+
+    const full = await browse(app, jar, { url: `/painel/imoveis/${id}` });
+    expect(full.body).not.toContain("Nova oferta");
+
+    const duplicate = await post(jar, `/painel/imoveis/${id}/ofertas`, {
+      purpose: "sale",
+      price: "500.000",
+    });
+    expect(duplicate.statusCode).toBe(400);
+    expect(duplicate.body).toContain("já tem uma oferta com essa finalidade");
+    expect(await db.select().from(offers).where(eq(offers.propertyId, id))).toHaveLength(2);
+
+    // Só a oferta publicada aparece, com o preço mensal.
+    await post(jar, `/painel/imoveis/${id}/ofertas/${rentOffer.id}/publicar`);
+    const site = (await home()).replace(/\s/g, " ");
+    expect(site).toContain("Aluguel · Casa · R$ 2.500,00/mês");
+    expect(site).not.toContain("Venda · Casa");
+  });
+
+  it("não age sobre imóvel ou oferta inexistente, nem sobre oferta de outro imóvel", async () => {
+    const jar = await loginWithLink(app, mailer, users.owner.email);
+    const first = await createListing(jar);
+    const second = await createListing(jar, { ...listing, title: "Terreno no centro" });
+    const offerOfFirst = await offerOf(first);
+
+    const page = await browse(app, jar, { url: `/painel/imoveis/${MISSING_ID}` });
+    expect(page.statusCode).toBe(303);
+    expect(page.headers.location).toBe("/painel/imoveis?aviso=nao-encontrado");
+
+    const crossed = await post(
+      jar,
+      `/painel/imoveis/${second}/ofertas/${offerOfFirst.id}/publicar`,
+    );
+    expect(crossed.headers.location).toBe("/painel/imoveis?aviso=nao-encontrado");
+    expect((await offerOf(first)).status).toBe("draft");
+
+    const crossedPrice = await post(
+      jar,
+      `/painel/imoveis/${second}/ofertas/${offerOfFirst.id}/preco`,
+      { price: "1" },
+    );
+    expect(crossedPrice.headers.location).toBe("/painel/imoveis?aviso=nao-encontrado");
+    expect((await offerOf(first)).priceCents).toBe(45_000_000);
+
+    const missingOffer = await post(jar, `/painel/imoveis/${MISSING_ID}/ofertas`, {
+      purpose: "rent",
+      price: "1.000",
+    });
+    expect(missingOffer.headers.location).toBe("/painel/imoveis?aviso=nao-encontrado");
+
+    const badId = await browse(app, jar, { url: "/painel/imoveis/nao-e-uuid" });
+    expect(badId.statusCode).toBe(400);
+  });
+
+  it("escapa o título no painel e no site público", async () => {
+    const jar = await loginWithLink(app, mailer, users.owner.email);
+    const id = await createListing(jar, { ...listing, title: '<script>alert("x")</script>' });
+    await post(jar, `/painel/imoveis/${id}/ofertas/${(await offerOf(id)).id}/publicar`);
+
+    const panel = await browse(app, jar, { url: "/painel/imoveis" });
+    expect(panel.body).toContain("&lt;script>");
+    expect(panel.body).not.toContain("<script>alert");
+    const site = await home();
+    expect(site).toContain("&lt;script>");
+    expect(site).not.toContain("<script>alert");
+  });
+
+  it("mostra o link para os imóveis no painel e ignora avisos desconhecidos", async () => {
+    const jar = await loginWithLink(app, mailer, users.assistant.email);
+    const panel = await browse(app, jar, { url: "/painel" });
+    expect(panel.body).toContain('href="/painel/imoveis"');
+
+    const list = await browse(app, jar, { url: "/painel/imoveis?aviso=%3Cb%3Einjetado" });
+    expect(list.statusCode).toBe(200);
+    expect(list.body).toContain("Nenhum imóvel cadastrado ainda.");
+    expect(list.body).not.toContain("injetado");
+  });
+});

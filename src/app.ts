@@ -83,7 +83,7 @@ export async function buildApp(
   await app.register(fastifyRateLimit, { global: false });
 
   await app.register(healthRoutes, { db });
-  await app.register(homeRoutes, { siteName: config.SITE_NAME });
+  await app.register(homeRoutes, { db, siteName: config.SITE_NAME });
   await app.register(assetRoutes);
   await app.register(authBridgeRoutes, { auth, baseUrl: config.BASE_URL });
   await app.register(installerRoutes, {

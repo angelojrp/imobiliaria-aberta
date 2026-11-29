@@ -1,0 +1,85 @@
+/**
+ * Vocabulário do catálogo (ADR-006): tipos de imóvel, finalidades e estados da
+ * oferta. Os códigos (em inglês) vão para o banco; os rótulos, para as telas.
+ */
+
+export const PROPERTY_TYPES = ["house", "apartment", "land", "commercial", "rural"] as const;
+export type PropertyType = (typeof PROPERTY_TYPES)[number];
+
+export const PROPERTY_TYPE_LABELS: Record<PropertyType, string> = {
+  house: "Casa",
+  apartment: "Apartamento",
+  land: "Terreno ou lote",
+  commercial: "Comercial",
+  rural: "Rural (chácara, sítio ou fazenda)",
+};
+
+/** Venda (preço total) ou aluguel (preço mensal). */
+export const OFFER_PURPOSES = ["sale", "rent"] as const;
+export type OfferPurpose = (typeof OFFER_PURPOSES)[number];
+
+export const OFFER_PURPOSE_LABELS: Record<OfferPurpose, string> = {
+  sale: "Venda",
+  rent: "Aluguel",
+};
+
+/**
+ * Rascunho (nunca publicada), publicada (aparece no site) ou retirada (saiu do
+ * site e pode ser publicada de novo).
+ */
+export const OFFER_STATUSES = ["draft", "published", "withdrawn"] as const;
+export type OfferStatus = (typeof OFFER_STATUSES)[number];
+
+export const OFFER_STATUS_LABELS: Record<OfferStatus, string> = {
+  draft: "Rascunho",
+  published: "Publicada",
+  withdrawn: "Retirada",
+};
+
+export function isPropertyType(value: string): value is PropertyType {
+  return (PROPERTY_TYPES as readonly string[]).includes(value);
+}
+
+export function isOfferPurpose(value: string): value is OfferPurpose {
+  return (OFFER_PURPOSES as readonly string[]).includes(value);
+}
+
+/** Maior preço aceito: R$ 10 bilhões, em centavos. */
+export const MAX_PRICE_CENTS = 1_000_000_000_000;
+
+/**
+ * Converte um preço digitado no formato brasileiro ("450.000", "1.800,50",
+ * "R$ 2500") em centavos. Ponto separa milhares; vírgula separa os centavos.
+ * Retorna null se o texto não for um preço válido e positivo.
+ */
+export function parsePriceCents(input: string): number | null {
+  const text = input.replace(/^\s*R\$\s*/i, "").trim();
+  const match = text.match(/^(\d{1,3}(?:\.\d{3})+|\d+)(?:,(\d{1,2}))?$/);
+  if (!match?.[1]) return null;
+  const reais = Number(match[1].replaceAll(".", ""));
+  const cents = Number((match[2] ?? "0").padEnd(2, "0"));
+  const total = reais * 100 + cents;
+  if (!Number.isSafeInteger(total) || total <= 0 || total > MAX_PRICE_CENTS) return null;
+  return total;
+}
+
+const currency = new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL" });
+const decimal = new Intl.NumberFormat("pt-BR", {
+  minimumFractionDigits: 2,
+  maximumFractionDigits: 2,
+});
+
+/** Preço para exibição: "R$ 450.000,00". */
+export function formatPrice(cents: number): string {
+  return currency.format(cents / 100);
+}
+
+/** Preço para preencher o formulário: "450.000,00". */
+export function formatPriceInput(cents: number): string {
+  return decimal.format(cents / 100);
+}
+
+/** Preço com a unidade da finalidade: "R$ 2.500,00/mês" no aluguel. */
+export function formatOfferPrice(purpose: OfferPurpose, cents: number): string {
+  return purpose === "rent" ? `${formatPrice(cents)}/mês` : formatPrice(cents);
+}

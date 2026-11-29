@@ -1,13 +1,17 @@
 import {
+  bigint,
   boolean,
   datetime,
   index,
   int,
   mysqlTable,
+  smallint,
   text,
   timestamp,
+  uniqueIndex,
   varchar,
 } from "drizzle-orm/mysql-core";
+import type { OfferPurpose, OfferStatus, PropertyType } from "../catalog/model.js";
 
 /** Configurações da instalação definidas pelo painel (ex.: dados do instalador). */
 export const appSettings = mysqlTable("app_settings", {
@@ -115,5 +119,56 @@ export const passkeys = mysqlTable(
   (table) => [
     index("passkeys_user_id_idx").on(table.userId),
     index("passkeys_credential_id_idx").on(table.credentialID),
+  ],
+);
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Catálogo (ADR-006). Um imóvel (properties) guarda o que descreve o bem; cada
+// oferta (offers) guarda a finalidade, o preço e o estado de publicação. Um
+// imóvel tem no máximo uma oferta por finalidade. Os códigos de tipo, finalidade
+// e estado ficam em src/catalog/model.ts.
+// ─────────────────────────────────────────────────────────────────────────────
+
+/** Imóveis cadastrados no painel: tipo, título, descrição e características. */
+export const properties = mysqlTable(
+  "properties",
+  {
+    id: varchar("id", { length: 36 }).primaryKey(),
+    type: varchar("type", { length: 20 }).$type<PropertyType>().notNull(),
+    title: varchar("title", { length: 120 }).notNull(),
+    description: text("description").notNull(),
+    bedrooms: smallint("bedrooms", { unsigned: true }),
+    bathrooms: smallint("bathrooms", { unsigned: true }),
+    parkingSpaces: smallint("parking_spaces", { unsigned: true }),
+    /** Área útil ou construída, em m². */
+    builtArea: int("built_area", { unsigned: true }),
+    /** Área do terreno, em m². */
+    landArea: int("land_area", { unsigned: true }),
+    createdAt: datetime("created_at", { fsp: 3 }).notNull(),
+    updatedAt: datetime("updated_at", { fsp: 3 }).notNull(),
+  },
+  (table) => [index("properties_updated_at_idx").on(table.updatedAt)],
+);
+
+/** Ofertas de venda ou aluguel de um imóvel; só as publicadas aparecem no site. */
+export const offers = mysqlTable(
+  "offers",
+  {
+    id: varchar("id", { length: 36 }).primaryKey(),
+    propertyId: varchar("property_id", { length: 36 })
+      .notNull()
+      .references(() => properties.id, { onDelete: "cascade" }),
+    purpose: varchar("purpose", { length: 10 }).$type<OfferPurpose>().notNull(),
+    /** Preço em centavos de real: valor total na venda, mensal no aluguel. */
+    priceCents: bigint("price_cents", { mode: "number", unsigned: true }).notNull(),
+    status: varchar("status", { length: 12 }).$type<OfferStatus>().notNull(),
+    /** Última publicação; null enquanto rascunho. */
+    publishedAt: datetime("published_at", { fsp: 3 }),
+    createdAt: datetime("created_at", { fsp: 3 }).notNull(),
+    updatedAt: datetime("updated_at", { fsp: 3 }).notNull(),
+  },
+  (table) => [
+    uniqueIndex("offers_property_purpose_idx").on(table.propertyId, table.purpose),
+    index("offers_status_published_at_idx").on(table.status, table.publishedAt),
   ],
 );
