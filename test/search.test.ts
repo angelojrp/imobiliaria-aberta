@@ -1,0 +1,171 @@
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import {
+  addOffer,
+  createListing,
+  findProperty,
+  publishOffer,
+  setOfferAvailability,
+} from "../src/catalog/catalog.js";
+import type { PropertyInput } from "../src/catalog/forms.js";
+import type { OfferPurpose } from "../src/catalog/model.js";
+import { createTestApp, resetCatalogData } from "./helpers.js";
+
+const base: PropertyInput = {
+  type: "house",
+  title: "",
+  description: "",
+  bedrooms: null,
+  bathrooms: null,
+  parkingSpaces: null,
+  builtArea: null,
+  landArea: null,
+  city: "Porto Seguro",
+  neighborhood: "",
+  reference: "",
+  latitude: null,
+  longitude: null,
+  locationPrecision: "city",
+};
+
+describe("busca no catálogo público", async () => {
+  const { app, db } = await createTestApp();
+
+  /** Cadastra um imóvel com uma oferta e a publica (ou não). Retorna os ids. */
+  async function seed(
+    property: Partial<PropertyInput> & { title: string },
+    purpose: OfferPurpose = "sale",
+    publish = true,
+  ) {
+    const id = await createListing(db, { ...base, ...property }, { purpose, priceCents: 100_000 });
+    const offer = (await findProperty(db, id))?.offers[0];
+    if (!offer) throw new Error("oferta não criada");
+    if (publish) await publishOffer(db, id, offer.id);
+    return { id, offerId: offer.id };
+  }
+
+  beforeAll(async () => {
+    await resetCatalogData(db);
+    const house = await seed({
+      title: "Casa Arraial",
+      neighborhood: "Arraial d'Ajuda",
+      locationPrecision: "neighborhood",
+    });
+    await addOffer(db, house.id, { purpose: "rent", priceCents: 300_000 });
+    const rent = (await findProperty(db, house.id))?.offers.find((o) => o.purpose === "rent");
+    if (rent) await publishOffer(db, house.id, rent.id);
+
+    await seed({ title: "Apartamento Centro", type: "apartment", city: "Eunápolis" }, "rent");
+    await seed({
+      title: "Terreno Escondido",
+      type: "land",
+      neighborhood: "Trancoso",
+      locationPrecision: "city",
+    });
+    await seed({ title: "Casa Rascunho" }, "sale", false);
+    const unavailable = await seed({ title: "Casa Indisponível" });
+    await setOfferAvailability(db, unavailable.id, unavailable.offerId, false);
+  });
+  afterAll(async () => {
+    await resetCatalogData(db);
+    await app.close();
+  });
+
+  const search = (url: string) => app.inject({ method: "GET", url });
+  const titles = (body: string) => [...body.matchAll(/<h3>([^<]*)<\/h3>/g)].map((m) => m[1]);
+
+  it("sem filtros, lista só as ofertas publicadas e disponíveis", async () => {
+    const response = await search("/");
+    expect(response.statusCode).toBe(200);
+    expect(titles(response.body).sort()).toEqual([
+      "Apartamento Centro",
+      "Casa Arraial",
+      "Casa Arraial",
+      "Terreno Escondido",
+    ]);
+    expect(response.body).not.toContain("Limpar filtros");
+  });
+
+  it("filtra por finalidade", async () => {
+    const response = await search("/?finalidade=rent");
+    expect(titles(response.body).sort()).toEqual(["Apartamento Centro", "Casa Arraial"]);
+    expect(response.body).toContain('<option value="rent" selected>');
+    expect(response.body).toContain("2 imóveis encontrados.");
+  });
+
+  it("filtra por tipo", async () => {
+    const response = await search("/?tipo=apartment");
+    expect(titles(response.body)).toEqual(["Apartamento Centro"]);
+    expect(response.body).toContain("1 imóvel encontrado.");
+  });
+
+  it("filtra por município ou bairro, sem diferença de acento e maiúscula", async () => {
+    expect(titles((await search("/?local=eunapolis")).body)).toEqual(["Apartamento Centro"]);
+    expect(titles((await search("/?local=ARRAIAL%20D%27AJUDA")).body)).toEqual([
+      "Casa Arraial",
+      "Casa Arraial",
+    ]);
+    const porto = await search("/?local=%20porto%20%20seguro%20");
+    expect(titles(porto.body).sort()).toEqual([
+      "Casa Arraial",
+      "Casa Arraial",
+      "Terreno Escondido",
+    ]);
+    expect(porto.body).toContain('value="porto seguro"');
+  });
+
+  it("não encontra pelo bairro que o anúncio não mostra", async () => {
+    const response = await search("/?local=Trancoso");
+    expect(titles(response.body)).toEqual([]);
+    expect(response.body).toContain("Nenhum imóvel encontrado com esses filtros.");
+  });
+
+  it("combina os filtros", async () => {
+    const response = await search("/?finalidade=sale&tipo=house&local=porto");
+    expect(titles(response.body)).toEqual(["Casa Arraial"]);
+    expect(response.body.replace(/\s/g, " ")).toContain("Venda · Casa");
+    expect(response.body).toContain('<a href="/">Limpar filtros</a>');
+  });
+
+  it("informa quando não há resultado e oferece limpar os filtros", async () => {
+    const response = await search("/?finalidade=rent&tipo=land");
+    expect(response.statusCode).toBe(200);
+    expect(titles(response.body)).toEqual([]);
+    expect(response.body).toContain("Nenhum imóvel encontrado com esses filtros.");
+    expect(response.body).toContain('<a href="/">Limpar filtros</a>');
+  });
+
+  it("não encontra ofertas em rascunho ou indisponíveis", async () => {
+    const body = (await search("/?finalidade=sale&tipo=house&local=porto")).body;
+    expect(body).not.toContain("Casa Rascunho");
+    expect(body).not.toContain("Casa Indisponível");
+  });
+
+  it("campos vazios do formulário equivalem a sem filtro", async () => {
+    const response = await search("/?finalidade=&tipo=&local=");
+    expect(titles(response.body)).toHaveLength(4);
+    expect(response.body).not.toContain("Limpar filtros");
+  });
+
+  it("recusa filtro desconhecido com 400, sem refletir o valor", async () => {
+    for (const url of [
+      "/?tipo=castelo%3Cb%3E",
+      "/?finalidade=troca",
+      `/?local=${"a".repeat(101)}`,
+    ]) {
+      const response = await search(url);
+      expect(response.statusCode).toBe(400);
+      expect(response.headers["content-type"]).toContain("text/html");
+      expect(response.body).toContain("A busca tem um filtro inválido.");
+      expect(response.body).not.toContain("castelo");
+      expect(titles(response.body)).toEqual([]);
+    }
+  });
+
+  it("escapa o texto buscado no formulário", async () => {
+    const response = await search("/?local=%22%3E%3Cscript%3E");
+    expect(response.statusCode).toBe(200);
+    // As aspas saem escapadas: o texto não fecha o atributo value.
+    expect(response.body).toContain('value="&#34;><script>"');
+    expect(response.body).not.toContain('value="">');
+  });
+});
