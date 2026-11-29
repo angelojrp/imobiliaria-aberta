@@ -28,6 +28,7 @@
     "@fastify/cookie": "11.1.5",
     "@fastify/csrf-protection": "8.0.2",
     "@fastify/formbody": "9.0.2",
+    "@fastify/multipart": "10.1.9",
     "@fastify/rate-limit": "11.3.0",
     "@fastify/type-provider-typebox": "6.3.0",
     "@kitajs/html": "4.2.13",

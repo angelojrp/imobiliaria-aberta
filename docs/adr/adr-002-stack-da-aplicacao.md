@@ -116,7 +116,7 @@ Perfil mínimo derivado: 1 GB de RAM para a conta, 10 GB de disco, backup diári
 
 ## Plano de execução
 
-A base da aplicação, o ambiente local e o CI foram entregues na issue [#9](https://github.com/angelojrp/open-real-estate/issues/9). A validação em hospedagem real foi feita na issue [#35](https://github.com/angelojrp/open-real-estate/issues/35). As funcionalidades do [MVP](../product/mvp.md) entram nas issues seguintes.
+A base da aplicação, o ambiente local e o CI foram entregues na issue [#9](https://github.com/angelojrp/open-real-estate/issues/9). A validação em hospedagem real foi feita na issue [#35](https://github.com/angelojrp/open-real-estate/issues/35). As funcionalidades do [MVP](../product/mvp.md) entram nas issues seguintes. As fotos, com a interface de armazenamento e o disco local, entraram na issue [#16](https://github.com/angelojrp/open-real-estate/issues/16); a implementação compatível com S3 fica para uma issue própria.
 
 ---
 

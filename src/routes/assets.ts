@@ -15,10 +15,12 @@ const ASSETS = {
   "/assets/simplewebauthn-browser.js": join(browserPackageRoot, "dist/bundle/index.umd.min.js"),
   // Pasta assets/ na raiz do projeto, válida em src/ (tsx) e em dist/ (build).
   "/assets/passkey.js": fileURLToPath(new URL("../../assets/passkey.js", import.meta.url)),
+  // Redução das fotos antes do envio, na página do imóvel.
+  "/assets/photos.js": fileURLToPath(new URL("../../assets/photos.js", import.meta.url)),
 } as const;
 
 /** Scripts das telas que usam passkey (entrada e Segurança). */
-export const PASSKEY_SCRIPTS = Object.keys(ASSETS);
+export const PASSKEY_SCRIPTS = ["/assets/simplewebauthn-browser.js", "/assets/passkey.js"];
 
 export async function assetRoutes(app: FastifyInstance): Promise<void> {
   for (const [url, file] of Object.entries(ASSETS)) {

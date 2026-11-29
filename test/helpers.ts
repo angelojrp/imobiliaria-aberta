@@ -1,3 +1,6 @@
+import { mkdtempSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { buildApp } from "../src/app.js";
 import type { Mailer, MailMessage } from "../src/auth/mailer.js";
 import { type Config, loadConfig } from "../src/config.js";
@@ -10,6 +13,7 @@ import {
   properties,
   propertyAttributes,
   propertyAttributeValues,
+  propertyPhotos,
   sessions,
   users,
   verifications,
@@ -51,6 +55,8 @@ export async function createTestApp(
     AUTH_SECRET: "test-secret-0123456789abcdef0123456789",
     INSTALL_CODE: TEST_INSTALL_CODE,
     TRUST_PROXY: "",
+    // Cada aplicação de teste grava fotos num diretório temporário próprio.
+    MEDIA_DIR: mkdtempSync(join(tmpdir(), "ore-media-")),
     ...overrides,
   });
   const { db, close } = createDb(config.DATABASE_URL);
@@ -70,8 +76,9 @@ export async function resetAuthData(db: Database): Promise<void> {
   await db.delete(appSettings);
 }
 
-/** Apaga imóveis, ofertas e campos adicionais do banco de testes. */
+/** Apaga imóveis, ofertas, fotos e campos adicionais do banco de testes. */
 export async function resetCatalogData(db: Database): Promise<void> {
+  await db.delete(propertyPhotos);
   await db.delete(propertyAttributeValues);
   await db.delete(propertyAttributes);
   await db.delete(offers);

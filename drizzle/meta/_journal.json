@@ -43,6 +43,13 @@
       "when": 1795924888467,
       "tag": "0005_campos_adicionais",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "5",
+      "when": 1795925879230,
+      "tag": "0006_fotos",
+      "breakpoints": true
     }
   ]
 }

@@ -6,7 +6,7 @@
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { dirname, extname, join, relative, resolve } from "node:path";
 
-const SKIP_DIRS = new Set([".git", "node_modules", "dist", "uploads", "coverage"]);
+const SKIP_DIRS = new Set([".git", "node_modules", "dist", "uploads", "storage", "coverage"]);
 const MD_LINK = /!?\[[^\]]*\]\(([^)\s]+)(?:\s+"[^"]*")?\)/g;
 const YAML_PATH =
   /(?<![\w/])((?:\.\.\/)+[^\s"',\]]+|(?:blueprint|handbook)\/[^\s"',\]]+\.(?:md|yaml))/g;

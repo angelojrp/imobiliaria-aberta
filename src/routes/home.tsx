@@ -131,9 +131,21 @@ function OfferList({ offers }: { offers: PublicOffer[] }): JSX.Element {
     <ul>
       {offers.map((offer) => {
         const characteristics = characteristicsText(offer.property);
+        const [cover] = offer.photos;
         return (
           <li>
             <article>
+              {cover ? (
+                <img
+                  src={cover.url}
+                  width="480"
+                  height={String(Math.max(1, Math.round((480 * cover.height) / cover.width)))}
+                  alt={`Foto principal: ${offer.property.title}`}
+                  loading="lazy"
+                />
+              ) : (
+                ""
+              )}
               <h3 safe>{offer.property.title}</h3>
               <p safe>
                 {`${OFFER_PURPOSE_LABELS[offer.purpose]} · ${PROPERTY_TYPE_LABELS[offer.property.type]} · ${formatOfferPrice(offer.purpose, offer.priceCents)}`}

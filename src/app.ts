@@ -9,18 +9,22 @@ import { authBridgeRoutes } from "./auth/fastify.js";
 import { createMailer, type Mailer } from "./auth/mailer.js";
 import { type Config, trustProxySetting } from "./config.js";
 import type { Database } from "./db/client.js";
+import { createStorage, type MediaStorage } from "./media/storage.js";
 import { assetRoutes } from "./routes/assets.js";
 import { healthRoutes } from "./routes/health.js";
 import { homeRoutes } from "./routes/home.js";
 import { installerRoutes } from "./routes/installer.js";
 import { loginRoutes } from "./routes/login.js";
 import { panelRoutes } from "./routes/panel/index.js";
+import { publicPhotoRoutes } from "./routes/photos.js";
 
 export interface AppDeps {
   config: Config;
   db: Database;
   /** Envio de e-mail; os testes passam um que só guarda as mensagens. */
   mailer?: Mailer;
+  /** Armazenamento das fotos; por padrão, o disco local em MEDIA_DIR. */
+  storage?: MediaStorage;
 }
 
 // Política de conteúdo: só scripts e estilos do próprio site, sem inline.
@@ -37,7 +41,7 @@ const CONTENT_SECURITY_POLICY = [
 
 /** Monta a aplicação sem abrir porta; os testes usam app.inject(). */
 export async function buildApp(
-  { config, db, mailer }: AppDeps,
+  { config, db, mailer, storage = createStorage(config) }: AppDeps,
   options: { logStream?: NodeJS.WritableStream } = {},
 ) {
   const app = Fastify({
@@ -85,6 +89,7 @@ export async function buildApp(
   await app.register(healthRoutes, { db });
   await app.register(homeRoutes, { db, siteName: config.SITE_NAME });
   await app.register(assetRoutes);
+  await app.register(publicPhotoRoutes, { db, storage });
   await app.register(authBridgeRoutes, { auth, baseUrl: config.BASE_URL });
   await app.register(installerRoutes, {
     db,
@@ -93,7 +98,13 @@ export async function buildApp(
     installCode: config.INSTALL_CODE,
   });
   await app.register(loginRoutes, { auth, siteName: config.SITE_NAME });
-  await app.register(panelRoutes, { db, auth, siteName: config.SITE_NAME, prefix: "/painel" });
+  await app.register(panelRoutes, {
+    db,
+    auth,
+    storage,
+    siteName: config.SITE_NAME,
+    prefix: "/painel",
+  });
 
   return app;
 }

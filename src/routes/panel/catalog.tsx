@@ -41,7 +41,9 @@ import {
   publicLocation,
   trimDecimal,
 } from "../../catalog/model.js";
+import { listPhotos, type Photo } from "../../catalog/photos.js";
 import type { Database } from "../../db/client.js";
+import type { MediaStorage } from "../../media/storage.js";
 import {
   AttributeValueFields,
   characteristicsText,
@@ -53,6 +55,7 @@ import {
 import { ActionButton, CsrfField, formatDate, Notice, Section } from "../../views/forms.js";
 import { Layout } from "../../views/layout.js";
 import { panelOf } from "./context.js";
+import { PHOTO_NOTICES, PHOTO_SCRIPTS, PhotosSection, photoRoutes } from "./photos.js";
 
 /** Avisos depois de cada ação; a URL só carrega o código, nunca o texto. */
 const NOTICES: Record<string, string> = {
@@ -68,9 +71,11 @@ const NOTICES: Record<string, string> = {
   "oferta-indisponivel": "Oferta marcada como indisponível. Ela não aparece no site.",
   "campos-salvos": "Campos adicionais salvos.",
   "nao-encontrado": "Item não encontrado.",
+  ...PHOTO_NOTICES,
 };
 
 const FORM_ERROR = "Confira os campos destacados.";
+const FORM_ERROR_PHOTOS = "Confira as fotos enviadas.";
 const INVALID_FORM = "Não foi possível ler o formulário. Confira os dados e tente de novo.";
 
 const NoticeQuery = Type.Object(
@@ -159,10 +164,13 @@ interface PropertyPageState {
   property?: { values: FormValues; errors: FieldErrors };
   newOffer?: { values: FormValues; errors: FieldErrors };
   price?: { offerId: string; values: FormValues; errors: FieldErrors };
+  /** Mensagens do envio de fotos que falhou. */
+  photoErrors?: string[];
 }
 
 export interface CatalogOptions {
   db: Database;
+  storage: MediaStorage;
   siteName: string;
 }
 
@@ -172,7 +180,7 @@ export interface CatalogOptions {
  */
 export const catalogRoutes: FastifyPluginAsyncTypebox<CatalogOptions> = async (
   app,
-  { db, siteName },
+  { db, storage, siteName },
 ) => {
   const base = "/painel/imoveis";
   const propertyUrl = (id: string, aviso?: keyof typeof NOTICES) =>
@@ -309,6 +317,7 @@ export const catalogRoutes: FastifyPluginAsyncTypebox<CatalogOptions> = async (
     property: PropertyWithOffers,
     attributes: AttributeWithValue[],
     isOwner: boolean,
+    photos: Photo[],
     state: PropertyPageState,
   ) => {
     const attributeForm = state.attributes ?? {
@@ -322,7 +331,7 @@ export const catalogRoutes: FastifyPluginAsyncTypebox<CatalogOptions> = async (
     const propertyForm = state.property ?? { values: propertyValues(property), errors: {} };
     const newOffer = state.newOffer ?? { values: {}, errors: {} };
     return (
-      <Layout title={`${property.title} · ${siteName}`}>
+      <Layout title={`${property.title} · ${siteName}`} scripts={PHOTO_SCRIPTS}>
         <main>
           <p>
             <a href={base}>← Imóveis</a>
@@ -413,6 +422,13 @@ export const catalogRoutes: FastifyPluginAsyncTypebox<CatalogOptions> = async (
             )}
           </Section>
 
+          <PhotosSection
+            propertyId={property.id}
+            photos={photos}
+            csrf={csrf}
+            errors={state.photoErrors}
+          />
+
           <Section title="Dados do imóvel">
             <p safe>{characteristicsText(property)}</p>
             {property.city ? (
@@ -469,9 +485,12 @@ export const catalogRoutes: FastifyPluginAsyncTypebox<CatalogOptions> = async (
       const notice = request.query.aviso ? NOTICES[request.query.aviso] : undefined;
       const attributes = await attributesOfProperty(db, property.id, property.type);
       const isOwner = panelOf(request).user.role === "owner";
+      const photos = await listPhotos(db, property.id);
       return send(
         reply,
-        await propertyPage(reply.generateCsrf(), property, attributes, isOwner, { notice }),
+        await propertyPage(reply.generateCsrf(), property, attributes, isOwner, photos, {
+          notice,
+        }),
       );
     },
   );
@@ -481,14 +500,16 @@ export const catalogRoutes: FastifyPluginAsyncTypebox<CatalogOptions> = async (
     reply: FastifyReply,
     id: string,
     state: PropertyPageState,
+    status = 400,
   ): Promise<FastifyReply> {
     const property = await findProperty(db, id);
     if (!property) return notFound(reply);
     const attributes = await attributesOfProperty(db, property.id, property.type);
     const isOwner = panelOf(reply.request).user.role === "owner";
+    const photos = await listPhotos(db, id);
     return send(
-      reply.code(400),
-      await propertyPage(reply.generateCsrf(), property, attributes, isOwner, state),
+      reply.code(status),
+      await propertyPage(reply.generateCsrf(), property, attributes, isOwner, photos, state),
     );
   }
 
@@ -636,4 +657,15 @@ export const catalogRoutes: FastifyPluginAsyncTypebox<CatalogOptions> = async (
       },
     );
   }
+
+  // ── Fotos ──────────────────────────────────────────────────────────────────
+
+  await app.register(photoRoutes, {
+    db,
+    storage,
+    rerender: (reply, id, photoErrors, status) =>
+      rerender(reply, id, { notice: FORM_ERROR_PHOTOS, photoErrors }, status),
+    redirectTo: (reply, id, notice) => reply.redirect(propertyUrl(id, notice), 303),
+    notFound,
+  });
 };
