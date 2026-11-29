@@ -28,7 +28,7 @@ Antes desta decisão, o banco só tinha as tabelas da instalação e da autentic
 - **Oferta** (`offers`): a negociação do imóvel. Finalidade, preço e estado de publicação. Pertence a um imóvel e sai junto com ele (chave estrangeira em cascata).
 - Um imóvel tem **no máximo uma oferta por finalidade** (índice único em `property_id, purpose`). O mesmo imóvel pode estar à venda e para alugar ao mesmo tempo, com preços e publicação independentes.
 
-Localização (#17), fotos (#16), disponibilidade (#19) e campos adicionais (#18) acrescentam colunas ou tabelas a esse modelo nas próprias issues. A localização e as fotos pertencem ao imóvel; a disponibilidade pertence à oferta.
+Localização (#17), fotos (#16), disponibilidade (#19) e campos adicionais (#18, [ADR-007](adr-007-campos-adicionais-por-tipo.md)) acrescentam colunas ou tabelas a esse modelo nas próprias issues. A localização e as fotos pertencem ao imóvel; a disponibilidade pertence à oferta.
 
 ### 2. Vocabulário fechado, guardado como código
 

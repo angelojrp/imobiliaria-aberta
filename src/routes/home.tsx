@@ -17,7 +17,7 @@ import {
   PROPERTY_TYPES,
 } from "../catalog/model.js";
 import type { Database } from "../db/client.js";
-import { characteristicsText, LocationLine } from "../views/catalog.js";
+import { attributeValueText, characteristicsText, LocationLine } from "../views/catalog.js";
 import { Layout } from "../views/layout.js";
 
 export interface HomeOptions {
@@ -140,6 +140,18 @@ function OfferList({ offers }: { offers: PublicOffer[] }): JSX.Element {
               </p>
               <LocationLine location={offer.location} />
               {characteristics ? <p safe>{characteristics}</p> : ""}
+              {offer.attributes.length > 0 ? (
+                <dl>
+                  {offer.attributes.map((attribute) => (
+                    <>
+                      <dt safe>{attribute.label}</dt>
+                      <dd safe>{attributeValueText(attribute)}</dd>
+                    </>
+                  ))}
+                </dl>
+              ) : (
+                ""
+              )}
               {offer.property.description ? <p safe>{offer.property.description}</p> : ""}
             </article>
           </li>

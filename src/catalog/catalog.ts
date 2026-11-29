@@ -1,9 +1,17 @@
 import { randomUUID } from "node:crypto";
-import { and, asc, desc, eq, ne } from "drizzle-orm";
+import { and, asc, count, desc, eq, inArray, ne } from "drizzle-orm";
 import type { Database } from "../db/client.js";
-import { offers, properties } from "../db/schema.js";
-import type { OfferInput, PropertyInput } from "./forms.js";
+import { offers, properties, propertyAttributes, propertyAttributeValues } from "../db/schema.js";
+import type {
+  AttributeInput,
+  AttributeValue,
+  NewAttributeInput,
+  OfferInput,
+  PropertyInput,
+} from "./forms.js";
 import {
+  type AttributeValueType,
+  MAX_ATTRIBUTES_PER_TYPE,
   matchesLocality,
   type OfferPurpose,
   type PropertyType,
@@ -233,6 +241,16 @@ export interface PublicOffer {
   >;
   /** Só o que o corretor autorizou mostrar (publicLocation). */
   location: PublicLocation;
+  /** Campos adicionais do tipo do imóvel autorizados para o site e preenchidos. */
+  attributes: PublicAttribute[];
+}
+
+/** Campo adicional pronto para o site: nome, valor e unidade. */
+export interface PublicAttribute {
+  label: string;
+  valueType: AttributeValueType;
+  unit: string;
+  value: string | number;
 }
 
 /** Filtros da busca pública; os ausentes não restringem. */
@@ -259,6 +277,7 @@ export async function listPublishedOffers(
   const rows = await db
     .select({
       id: offers.id,
+      propertyId: offers.propertyId,
       purpose: offers.purpose,
       priceCents: offers.priceCents,
       publishedAt: offers.publishedAt,
@@ -289,9 +308,14 @@ export async function listPublishedOffers(
       ),
     )
     .orderBy(desc(offers.publishedAt), asc(offers.id));
+  const attributes = await publicAttributesOf(
+    db,
+    rows.map((row) => row.propertyId),
+  );
   const list = rows.map(
     ({
       id,
+      propertyId,
       purpose,
       priceCents,
       publishedAt,
@@ -316,8 +340,241 @@ export async function listPublishedOffers(
         longitude,
         locationPrecision,
       }),
+      attributes: attributes.get(propertyId) ?? [],
     }),
   );
   const locality = filters.locality;
   return locality ? list.filter((offer) => matchesLocality(offer.location, locality)) : list;
+}
+
+/**
+ * Campos adicionais que o site pode mostrar: só os marcados como públicos, do
+ * tipo atual do imóvel (o valor de um tipo antigo fica guardado, mas oculto) e
+ * preenchidos. Ordem de criação dos campos.
+ */
+async function publicAttributesOf(
+  db: Database,
+  propertyIds: string[],
+): Promise<Map<string, PublicAttribute[]>> {
+  const result = new Map<string, PublicAttribute[]>();
+  if (propertyIds.length === 0) return result;
+  const rows = await db
+    .select({
+      propertyId: propertyAttributeValues.propertyId,
+      label: propertyAttributes.label,
+      valueType: propertyAttributes.valueType,
+      unit: propertyAttributes.unit,
+      textValue: propertyAttributeValues.textValue,
+      numberValue: propertyAttributeValues.numberValue,
+    })
+    .from(propertyAttributeValues)
+    .innerJoin(propertyAttributes, eq(propertyAttributeValues.attributeId, propertyAttributes.id))
+    .innerJoin(properties, eq(propertyAttributeValues.propertyId, properties.id))
+    .where(
+      and(
+        inArray(propertyAttributeValues.propertyId, [...new Set(propertyIds)]),
+        eq(propertyAttributes.isPublic, true),
+        eq(propertyAttributes.propertyType, properties.type),
+      ),
+    )
+    .orderBy(asc(propertyAttributes.createdAt), asc(propertyAttributes.id));
+  for (const row of rows) {
+    const value = row.valueType === "number" ? row.numberValue : row.textValue;
+    if (value === null) continue;
+    const list = result.get(row.propertyId) ?? [];
+    list.push({ label: row.label, valueType: row.valueType, unit: row.unit, value });
+    result.set(row.propertyId, list);
+  }
+  return result;
+}
+
+// ── Campos adicionais por tipo de imóvel (ADR-007) ───────────────────────────
+
+export type Attribute = typeof propertyAttributes.$inferSelect;
+/** Campo adicional com o valor preenchido no imóvel (null = em branco). */
+export type AttributeWithValue = Attribute & { value: string | number | null };
+
+export class DuplicateAttributeError extends Error {
+  constructor() {
+    super("Já existe um campo com esse nome para esse tipo de imóvel.");
+  }
+}
+
+export class AttributeLimitError extends Error {
+  constructor() {
+    super(`Cada tipo de imóvel aceita até ${MAX_ATTRIBUTES_PER_TYPE} campos adicionais.`);
+  }
+}
+
+/** Campos de todos os tipos, na ordem de criação. */
+export async function listAttributes(db: Database): Promise<Attribute[]> {
+  return db
+    .select()
+    .from(propertyAttributes)
+    .orderBy(asc(propertyAttributes.createdAt), asc(propertyAttributes.id));
+}
+
+export async function findAttribute(db: Database, id: string): Promise<Attribute | null> {
+  const [row] = await db
+    .select()
+    .from(propertyAttributes)
+    .where(eq(propertyAttributes.id, id))
+    .limit(1);
+  return row ?? null;
+}
+
+/** Quantos imóveis preencheram cada campo: só campos sem valores podem ser excluídos. */
+export async function countAttributeUsage(db: Database): Promise<Map<string, number>> {
+  const rows = await db
+    .select({ attributeId: propertyAttributeValues.attributeId, total: count() })
+    .from(propertyAttributeValues)
+    .groupBy(propertyAttributeValues.attributeId);
+  return new Map(rows.map((row) => [row.attributeId, row.total]));
+}
+
+/** Cria um campo para um tipo de imóvel. Retorna o id. */
+export async function createAttribute(db: Database, input: NewAttributeInput): Promise<string> {
+  const now = new Date();
+  const id = randomUUID();
+  try {
+    await db.transaction(async (tx) => {
+      // Trava os campos do tipo para que dois cadastros simultâneos não passem do limite.
+      const existing = await tx
+        .select({ id: propertyAttributes.id })
+        .from(propertyAttributes)
+        .where(eq(propertyAttributes.propertyType, input.propertyType))
+        .for("update");
+      if (existing.length >= MAX_ATTRIBUTES_PER_TYPE) throw new AttributeLimitError();
+      await tx.insert(propertyAttributes).values({ id, ...input, createdAt: now, updatedAt: now });
+    });
+  } catch (error) {
+    if (isDuplicateKey(error)) throw new DuplicateAttributeError();
+    throw error;
+  }
+  return id;
+}
+
+/** Muda nome, unidade e exibição no site. Tipo e formato não mudam. */
+export async function updateAttribute(
+  db: Database,
+  id: string,
+  input: AttributeInput,
+): Promise<boolean> {
+  try {
+    const [result] = await db
+      .update(propertyAttributes)
+      .set({ ...input, updatedAt: new Date() })
+      .where(eq(propertyAttributes.id, id));
+    return result.affectedRows > 0;
+  } catch (error) {
+    if (isDuplicateKey(error)) throw new DuplicateAttributeError();
+    throw error;
+  }
+}
+
+function isReferenced(error: unknown): boolean {
+  const cause = (error as { cause?: { code?: string } }).cause ?? error;
+  const code = (cause as { code?: string }).code;
+  return code === "ER_ROW_IS_REFERENCED_2" || code === "ER_ROW_IS_REFERENCED";
+}
+
+/**
+ * Exclui um campo que nenhum imóvel preencheu. A chave estrangeira sem cascata
+ * garante que um valor gravado ao mesmo tempo impeça a exclusão.
+ */
+export async function deleteAttribute(
+  db: Database,
+  id: string,
+): Promise<"deleted" | "in-use" | "not-found"> {
+  try {
+    const [result] = await db.delete(propertyAttributes).where(eq(propertyAttributes.id, id));
+    return result.affectedRows > 0 ? "deleted" : "not-found";
+  } catch (error) {
+    if (isReferenced(error)) return "in-use";
+    throw error;
+  }
+}
+
+/** Campos do tipo de imóvel, com o valor preenchido neste imóvel. */
+export async function attributesOfProperty(
+  db: Database,
+  propertyId: string,
+  propertyType: PropertyType,
+): Promise<AttributeWithValue[]> {
+  const rows = await db
+    .select({
+      attribute: propertyAttributes,
+      textValue: propertyAttributeValues.textValue,
+      numberValue: propertyAttributeValues.numberValue,
+    })
+    .from(propertyAttributes)
+    .leftJoin(
+      propertyAttributeValues,
+      and(
+        eq(propertyAttributeValues.attributeId, propertyAttributes.id),
+        eq(propertyAttributeValues.propertyId, propertyId),
+      ),
+    )
+    .where(eq(propertyAttributes.propertyType, propertyType))
+    .orderBy(asc(propertyAttributes.createdAt), asc(propertyAttributes.id));
+  return rows.map(({ attribute, textValue, numberValue }) => ({
+    ...attribute,
+    value: attribute.valueType === "number" ? numberValue : textValue,
+  }));
+}
+
+/**
+ * Grava os valores dos campos adicionais de um imóvel: null apaga o valor.
+ * Só grava campos do tipo atual do imóvel. Retorna false se o imóvel não existir.
+ */
+export async function saveAttributeValues(
+  db: Database,
+  propertyId: string,
+  values: Map<string, AttributeValue>,
+): Promise<boolean> {
+  const now = new Date();
+  return db.transaction(async (tx) => {
+    const [property] = await tx
+      .select({ id: properties.id, type: properties.type })
+      .from(properties)
+      .where(eq(properties.id, propertyId))
+      .for("update");
+    if (!property) return false;
+    const ids = [...values.keys()];
+    const allowed =
+      ids.length === 0
+        ? []
+        : await tx
+            .select({ id: propertyAttributes.id, valueType: propertyAttributes.valueType })
+            .from(propertyAttributes)
+            .where(
+              and(
+                inArray(propertyAttributes.id, ids),
+                eq(propertyAttributes.propertyType, property.type),
+              ),
+            );
+    for (const attribute of allowed) {
+      const value = values.get(attribute.id) ?? null;
+      const where = and(
+        eq(propertyAttributeValues.propertyId, propertyId),
+        eq(propertyAttributeValues.attributeId, attribute.id),
+      );
+      if (value === null) {
+        await tx.delete(propertyAttributeValues).where(where);
+        continue;
+      }
+      const row = {
+        textValue: "text" in value && attribute.valueType === "text" ? value.text : null,
+        numberValue: "number" in value && attribute.valueType === "number" ? value.number : null,
+        updatedAt: now,
+      };
+      if (row.textValue === null && row.numberValue === null) continue;
+      await tx
+        .insert(propertyAttributeValues)
+        .values({ propertyId, attributeId: attribute.id, ...row })
+        .onDuplicateKeyUpdate({ set: row });
+    }
+    await tx.update(properties).set({ updatedAt: now }).where(eq(properties.id, propertyId));
+    return true;
+  });
 }

@@ -8,6 +8,8 @@ import {
   offers,
   passkeys,
   properties,
+  propertyAttributes,
+  propertyAttributeValues,
   sessions,
   users,
   verifications,
@@ -68,8 +70,10 @@ export async function resetAuthData(db: Database): Promise<void> {
   await db.delete(appSettings);
 }
 
-/** Apaga imóveis e ofertas do banco de testes. */
+/** Apaga imóveis, ofertas e campos adicionais do banco de testes. */
 export async function resetCatalogData(db: Database): Promise<void> {
+  await db.delete(propertyAttributeValues);
+  await db.delete(propertyAttributes);
   await db.delete(offers);
   await db.delete(properties);
 }

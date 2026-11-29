@@ -15,7 +15,7 @@ src/
   config.ts        ConfigSchema (TypeBox) + loadConfig()
   db/              client.ts, schema.ts, migrate.ts
   auth/            Better Auth (auth.ts), ponte com o Fastify, e-mail, usuários e sessões
-  catalog/         vocabulário (model.ts), formulários (forms.ts) e consultas (catalog.ts) do catálogo
+  catalog/         vocabulário (model.ts), formulários (forms.ts) e consultas (catalog.ts) do catálogo, inclusive campos adicionais
   routes/          um plugin por área (health.ts, installer.tsx, login.tsx, panel/, ...)
   views/           componentes TSX compartilhados (layout, formulários)
 assets/            scripts do navegador (passkey.js), servidos por routes/assets.ts
@@ -174,6 +174,9 @@ Um **imóvel** (`properties`) descreve o bem; cada **oferta** (`offers`) traz fi
 | Telas do painel (`/painel/imoveis/*`) | [`src/routes/panel/catalog.tsx`](../../src/routes/panel/catalog.tsx) |
 | Catálogo público e busca (`/?finalidade=&tipo=&local=`) | [`src/routes/home.tsx`](../../src/routes/home.tsx) |
 | Campos e resumo das características | [`src/views/catalog.tsx`](../../src/views/catalog.tsx) |
+| Campos adicionais por tipo (`/painel/imoveis/campos`, só o dono) | [`src/routes/panel/attributes.tsx`](../../src/routes/panel/attributes.tsx) |
+
+**Campos adicionais** ([ADR-007](../../docs/adr/adr-007-campos-adicionais-por-tipo.md)): o dono define campos por tipo de imóvel em `property_attributes` (texto ou número, com unidade opcional); os valores ficam em `property_attribute_values`, um por imóvel e campo. No formulário do imóvel, cada campo se chama `campo_<id>`.
 
 ### Faça / não faça
 
@@ -185,6 +188,9 @@ Um **imóvel** (`properties`) descreve o bem; cada **oferta** (`offers`) traz fi
 - **Faça:** quando um formulário falhar, responda 400 com a página de novo, os valores digitados e as mensagens fixas de `forms.ts`.
 - **Não faça:** mude o estado da oferta por outro caminho que não `publishOffer` e `withdrawOffer`. Editar preço ou dados do imóvel não muda o estado.
 - **Não faça:** apague imóveis ou ofertas. Retirar do site cobre o MVP.
+- **Faça:** leve campos adicionais ao site só pelos que `listPublishedOffers` devolve em `attributes` (públicos, preenchidos e do tipo atual do imóvel).
+- **Não faça:** acrescente colunas em `properties` para uma informação que só vale para um tipo. Use um campo adicional; se ele precisar de um formato novo, acrescente o código em `ATTRIBUTE_VALUE_TYPES` (`model.ts`).
+- **Não faça:** mude o tipo do imóvel ou o formato de um campo existente, nem exclua um campo com valores.
 
 ---
 
@@ -193,7 +199,7 @@ Um **imóvel** (`properties`) descreve o bem; cada **oferta** (`offers`) traz fi
 - Rode `make test`. O [`test/global-setup.ts`](../../test/global-setup.ts) aplica as migrações no banco de testes.
 - Monte a aplicação com `createTestApp()` de [`test/helpers.ts`](../../test/helpers.ts) e use `app.inject()`.
 - Toda rota nova tem teste do caso feliz e de um caso de erro. Rotas do painel também testam acesso sem sessão e, nas ações do dono, a recusa ao assistente.
-- Para autenticação, use [`test/auth-helpers.ts`](../../test/auth-helpers.ts): `seedUsers()` cria dono e assistente, `loginWithLink()` entra pelo link por e-mail e devolve os cookies, `browse()` faz a requisição com os cookies e `SoftAuthenticator` gera respostas WebAuthn reais. Limpe o banco com `resetAuthData()` no `beforeEach` (nos testes do catálogo, chame `resetCatalogData()` antes).
+- Para autenticação, use [`test/auth-helpers.ts`](../../test/auth-helpers.ts): `seedUsers()` cria dono e assistente, `loginWithLink()` entra pelo link por e-mail e devolve os cookies, `browse()` faz a requisição com os cookies e `SoftAuthenticator` gera respostas WebAuthn reais. Limpe o banco com `resetAuthData()` no `beforeEach` (nos testes do catálogo, chame `resetCatalogData()` antes; ele também apaga os campos adicionais).
 - Os arquivos de teste rodam um por vez, porque compartilham o banco de testes.
 - Dados fictícios: "Imobiliária Exemplo", telefones e e-mails inventados.
 - Antes de abrir PR, rode `make verify`.

@@ -1,5 +1,9 @@
 import type { FieldErrors, FormValues } from "../catalog/forms.js";
 import {
+  ATTRIBUTE_LABEL_MAX,
+  ATTRIBUTE_TEXT_MAX,
+  ATTRIBUTE_UNIT_MAX,
+  attributeFieldName,
   CITY_MAX,
   DESCRIPTION_MAX,
   NEIGHBORHOOD_MAX,
@@ -7,6 +11,9 @@ import {
   TITLE_MAX,
 } from "../catalog/forms.js";
 import {
+  ATTRIBUTE_VALUE_TYPE_LABELS,
+  ATTRIBUTE_VALUE_TYPES,
+  type AttributeValueType,
   LOCATION_PRECISION_LABELS,
   LOCATION_PRECISIONS,
   OFFER_PURPOSE_LABELS,
@@ -74,6 +81,22 @@ export function LocationLine({ location }: { location: PublicLocation }): JSX.El
   );
 }
 
+/** Campo adicional para exibição: só o formato e a unidade importam. */
+export interface AttributeDisplay {
+  valueType: AttributeValueType;
+  unit: string;
+  value: string | number;
+}
+
+/** "300 m" num campo de número com unidade; o texto como foi digitado. */
+export function attributeValueText(attribute: AttributeDisplay): string {
+  if (attribute.valueType === "number" && typeof attribute.value === "number") {
+    const number = integer.format(attribute.value);
+    return attribute.unit ? `${number} ${attribute.unit}` : number;
+  }
+  return String(attribute.value);
+}
+
 /** Mensagem de erro de um campo, ligada a ele por aria-describedby. */
 function FieldError({ name, errors }: { name: string; errors: FieldErrors }): JSX.Element {
   const message = errors[name];
@@ -91,7 +114,7 @@ type InputProps = {
   values: FormValues;
   errors: FieldErrors;
   hint?: string;
-  inputmode?: "numeric" | "decimal";
+  inputmode?: "numeric" | "decimal" | undefined;
   required?: boolean;
   maxlength?: number;
 };
@@ -325,5 +348,145 @@ export function PriceInput({
       maxlength={30}
       hint="Valor total na venda; valor mensal no aluguel"
     />
+  );
+}
+
+/** Campo adicional de um imóvel, como o formulário precisa. */
+export interface AttributeFieldData {
+  id: string;
+  label: string;
+  valueType: AttributeValueType;
+  unit: string;
+  isPublic: boolean;
+}
+
+/** Um campo por atributo do tipo do imóvel, com o nome campo_<id>. */
+export function AttributeValueFields({
+  attributes,
+  values,
+  errors,
+}: {
+  attributes: readonly AttributeFieldData[];
+  values: FormValues;
+  errors: FieldErrors;
+}): JSX.Element {
+  return (
+    <>
+      {attributes.map((attribute) => {
+        const isNumber = attribute.valueType === "number";
+        const unit = isNumber && attribute.unit ? ` (${attribute.unit})` : "";
+        return (
+          <Input
+            name={attributeFieldName(attribute.id)}
+            label={`${attribute.label}${unit}`}
+            values={values}
+            errors={errors}
+            inputmode={isNumber ? "numeric" : undefined}
+            maxlength={isNumber ? 11 : ATTRIBUTE_TEXT_MAX}
+            hint={attribute.isPublic ? "Aparece no site" : "Só no painel"}
+          />
+        );
+      })}
+    </>
+  );
+}
+
+/** Checkbox "Mostrar no site" de um campo adicional; desmarcado por padrão. */
+function PublicCheckbox({ values }: { values: FormValues }): JSX.Element {
+  return (
+    <p>
+      <label>
+        <input type="checkbox" name="isPublic" value="1" checked={values.isPublic === "1"} />{" "}
+        Mostrar no site, nos anúncios publicados
+      </label>
+    </p>
+  );
+}
+
+const VALUE_TYPE_OPTIONS: Options = ATTRIBUTE_VALUE_TYPES.map((value) => ({
+  value,
+  label: ATTRIBUTE_VALUE_TYPE_LABELS[value],
+}));
+
+/** Formulário de um campo adicional novo: tipo do imóvel e formato só aqui. */
+export function NewAttributeFields({
+  values,
+  errors,
+}: {
+  values: FormValues;
+  errors: FieldErrors;
+}): JSX.Element {
+  return (
+    <>
+      <Select
+        name="propertyType"
+        label="Tipo do imóvel"
+        options={TYPE_OPTIONS}
+        values={values}
+        errors={errors}
+      />
+      <Input
+        name="label"
+        label="Nome do campo"
+        values={values}
+        errors={errors}
+        required
+        maxlength={ATTRIBUTE_LABEL_MAX}
+        hint="Ex.: Distância da praia"
+      />
+      <Select
+        name="valueType"
+        label="Formato"
+        options={VALUE_TYPE_OPTIONS}
+        values={values}
+        errors={errors}
+      />
+      <Input
+        name="unit"
+        label="Unidade"
+        values={values}
+        errors={errors}
+        maxlength={ATTRIBUTE_UNIT_MAX}
+        hint="Só para números, ex.: m. Opcional"
+      />
+      <PublicCheckbox values={values} />
+    </>
+  );
+}
+
+/** Edição de um campo existente: nome, unidade (se número) e exibição no site. */
+export function AttributeFields({
+  valueType,
+  values,
+  errors,
+}: {
+  valueType: AttributeValueType;
+  values: FormValues;
+  errors: FieldErrors;
+}): JSX.Element {
+  return (
+    <>
+      <Input
+        name="label"
+        label="Nome do campo"
+        values={values}
+        errors={errors}
+        required
+        maxlength={ATTRIBUTE_LABEL_MAX}
+      />
+      {valueType === "number" ? (
+        <Input
+          name="unit"
+          label="Unidade"
+          values={values}
+          errors={errors}
+          maxlength={ATTRIBUTE_UNIT_MAX}
+          hint="Opcional"
+        />
+      ) : (
+        ""
+      )}
+      <PublicCheckbox values={values} />
+    </>
   );
 }

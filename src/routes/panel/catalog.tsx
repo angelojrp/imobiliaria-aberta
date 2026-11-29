@@ -2,25 +2,31 @@ import type { FastifyPluginAsyncTypebox } from "@fastify/type-provider-typebox";
 import type { FastifyReply } from "fastify";
 import { Type } from "typebox";
 import {
+  type AttributeWithValue,
   addOffer,
+  attributesOfProperty,
   createListing,
   DuplicatePurposeError,
   findProperty,
   listProperties,
   type PropertyWithOffers,
   publishOffer,
+  saveAttributeValues,
   setOfferAvailability,
   updateOfferPrice,
   updateProperty,
   withdrawOffer,
 } from "../../catalog/catalog.js";
 import {
+  AttributeValuesBody,
+  attributeFieldName,
   type FieldErrors,
   type FormValues,
   NewListingBody,
   NewOfferBody,
   OfferPriceBody,
   PropertyBody,
+  parseAttributeValues,
   parseOffer,
   parsePrice,
   parseProperty,
@@ -37,6 +43,7 @@ import {
 } from "../../catalog/model.js";
 import type { Database } from "../../db/client.js";
 import {
+  AttributeValueFields,
   characteristicsText,
   LocationLine,
   OfferFields,
@@ -45,6 +52,7 @@ import {
 } from "../../views/catalog.js";
 import { ActionButton, CsrfField, formatDate, Notice, Section } from "../../views/forms.js";
 import { Layout } from "../../views/layout.js";
+import { panelOf } from "./context.js";
 
 /** Avisos depois de cada ação; a URL só carrega o código, nunca o texto. */
 const NOTICES: Record<string, string> = {
@@ -58,6 +66,7 @@ const NOTICES: Record<string, string> = {
   "nao-publicada": "A oferta não estava publicada.",
   "disponibilidade-confirmada": "Disponibilidade confirmada.",
   "oferta-indisponivel": "Oferta marcada como indisponível. Ela não aparece no site.",
+  "campos-salvos": "Campos adicionais salvos.",
   "nao-encontrado": "Item não encontrado.",
 };
 
@@ -134,8 +143,18 @@ function propertyValues(property: PropertyWithOffers): FormValues {
   };
 }
 
+function attributeFormValues(attributes: readonly AttributeWithValue[]): FormValues {
+  const values: FormValues = {};
+  for (const attribute of attributes) {
+    values[attributeFieldName(attribute.id)] =
+      attribute.value === null ? "" : String(attribute.value);
+  }
+  return values;
+}
+
 /** Estado de um formulário da página do imóvel que voltou com erro. */
 interface PropertyPageState {
+  attributes?: { values: FormValues; errors: FieldErrors };
   notice?: string | undefined;
   property?: { values: FormValues; errors: FieldErrors };
   newOffer?: { values: FormValues; errors: FieldErrors };
@@ -165,6 +184,7 @@ export const catalogRoutes: FastifyPluginAsyncTypebox<CatalogOptions> = async (
   // ── Lista ──────────────────────────────────────────────────────────────────
 
   app.get("/", { schema: { querystring: NoticeQuery } }, async (request, reply) => {
+    const isOwner = panelOf(request).user.role === "owner";
     const list = await listProperties(db);
     const notice = request.query.aviso ? NOTICES[request.query.aviso] : undefined;
     const html = (
@@ -177,6 +197,14 @@ export const catalogRoutes: FastifyPluginAsyncTypebox<CatalogOptions> = async (
           <Notice message={notice} />
           <p>
             <a href={`${base}/novo`}>Cadastrar imóvel</a>
+            {isOwner ? (
+              <>
+                {" · "}
+                <a href={`${base}/campos`}>Campos adicionais por tipo</a>
+              </>
+            ) : (
+              ""
+            )}
           </p>
           {list.length === 0 ? (
             <p>Nenhum imóvel cadastrado ainda.</p>
@@ -276,7 +304,17 @@ export const catalogRoutes: FastifyPluginAsyncTypebox<CatalogOptions> = async (
 
   // ── Página do imóvel ───────────────────────────────────────────────────────
 
-  const propertyPage = (csrf: string, property: PropertyWithOffers, state: PropertyPageState) => {
+  const propertyPage = (
+    csrf: string,
+    property: PropertyWithOffers,
+    attributes: AttributeWithValue[],
+    isOwner: boolean,
+    state: PropertyPageState,
+  ) => {
+    const attributeForm = state.attributes ?? {
+      values: attributeFormValues(attributes),
+      errors: {},
+    };
     const action = propertyUrl(property.id);
     const missing = OFFER_PURPOSES.filter(
       (purpose) => !property.offers.some((offer) => offer.purpose === purpose),
@@ -391,6 +429,30 @@ export const catalogRoutes: FastifyPluginAsyncTypebox<CatalogOptions> = async (
               <button type="submit">Salvar dados do imóvel</button>
             </form>
           </Section>
+
+          <Section title="Campos adicionais">
+            {attributes.length === 0 ? (
+              <p safe>{`Nenhum campo adicional para ${PROPERTY_TYPE_LABELS[property.type]}.`}</p>
+            ) : (
+              <form method="post" action={`${action}/campos`}>
+                <CsrfField token={csrf} />
+                <p>Deixe em branco o que não se aplica.</p>
+                <AttributeValueFields
+                  attributes={attributes}
+                  values={attributeForm.values}
+                  errors={attributeForm.errors}
+                />
+                <button type="submit">Salvar campos adicionais</button>
+              </form>
+            )}
+            {isOwner ? (
+              <p>
+                <a href={`${base}/campos`}>Configurar os campos de cada tipo</a>
+              </p>
+            ) : (
+              ""
+            )}
+          </Section>
         </main>
       </Layout>
     );
@@ -405,7 +467,12 @@ export const catalogRoutes: FastifyPluginAsyncTypebox<CatalogOptions> = async (
       const property = await findProperty(db, request.params.id);
       if (!property) return notFound(reply);
       const notice = request.query.aviso ? NOTICES[request.query.aviso] : undefined;
-      return send(reply, await propertyPage(reply.generateCsrf(), property, { notice }));
+      const attributes = await attributesOfProperty(db, property.id, property.type);
+      const isOwner = panelOf(request).user.role === "owner";
+      return send(
+        reply,
+        await propertyPage(reply.generateCsrf(), property, attributes, isOwner, { notice }),
+      );
     },
   );
 
@@ -417,7 +484,12 @@ export const catalogRoutes: FastifyPluginAsyncTypebox<CatalogOptions> = async (
   ): Promise<FastifyReply> {
     const property = await findProperty(db, id);
     if (!property) return notFound(reply);
-    return send(reply.code(400), await propertyPage(reply.generateCsrf(), property, state));
+    const attributes = await attributesOfProperty(db, property.id, property.type);
+    const isOwner = panelOf(reply.request).user.role === "owner";
+    return send(
+      reply.code(400),
+      await propertyPage(reply.generateCsrf(), property, attributes, isOwner, state),
+    );
   }
 
   app.post(
@@ -438,6 +510,35 @@ export const catalogRoutes: FastifyPluginAsyncTypebox<CatalogOptions> = async (
       }
       if (!(await updateProperty(db, id, parsed.value))) return notFound(reply);
       return reply.redirect(propertyUrl(id, "imovel-salvo"), 303);
+    },
+  );
+
+  // ── Campos adicionais (ADR-007) ────────────────────────────────────────────
+
+  app.post(
+    "/:id/campos",
+    { schema: { params: PropertyParams, body: AttributeValuesBody }, attachValidation: true },
+    async (request, reply) => {
+      const { id } = request.params;
+      const property = await findProperty(db, id);
+      if (!property) return notFound(reply);
+      const attributes = await attributesOfProperty(db, id, property.type);
+      const values = formValues(
+        request.body,
+        attributes.map((attribute) => attributeFieldName(attribute.id)),
+      );
+      if (request.validationError) {
+        return rerender(reply, id, { notice: INVALID_FORM, attributes: { values, errors: {} } });
+      }
+      const parsed = parseAttributeValues(values, attributes);
+      if (!parsed.ok) {
+        return rerender(reply, id, {
+          notice: FORM_ERROR,
+          attributes: { values, errors: parsed.errors },
+        });
+      }
+      if (!(await saveAttributeValues(db, id, parsed.value))) return notFound(reply);
+      return reply.redirect(propertyUrl(id, "campos-salvos"), 303);
     },
   );
 
