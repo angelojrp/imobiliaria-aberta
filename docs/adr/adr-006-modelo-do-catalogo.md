@@ -118,3 +118,33 @@ Dono e assistente cadastram, editam, publicam e retiram ofertas ([ADR-003](adr-0
 ## Atualização — disponibilidade (#19)
 
 A oferta ganhou `available` (padrão verdadeiro) e `availability_checked_at` (null até a primeira verificação). Confirmar ou marcar como indisponível grava a data; `listPublishedOffers` passou a filtrar `available = true`. Disponibilidade é independente do estado de publicação: a oferta indisponível continua publicada e volta ao site quando confirmada de novo.
+
+## Atualização — localização (#17)
+
+O imóvel ganhou a localização, com seis colunas:
+
+| Coluna | Conteúdo |
+| --- | --- |
+| `city` | Município, obrigatório no formulário. Vazio só em imóveis cadastrados antes desta atualização. |
+| `neighborhood` | Bairro ou localidade (distrito, povoado), opcional. |
+| `reference` | Referência para chegar (rua, número, ponto conhecido), opcional. |
+| `latitude`, `longitude` | Ponto opcional, `decimal(9,6)` em graus decimais. Os dois vêm juntos ou nenhum. |
+| `location_precision` | Quanto da localização o site pode mostrar. |
+
+A precisão é um vocabulário fechado em `src/catalog/model.ts`, cumulativo:
+
+| Código | O anúncio mostra |
+| --- | --- |
+| `city` | Só o município |
+| `neighborhood` | Município e bairro ou localidade |
+| `reference` | Município, bairro e referência |
+| `point` | Município, bairro, referência e o ponto no mapa |
+
+- O corretor escolhe a precisão em cada imóvel; o formulário não tem valor padrão, para que a escolha seja explícita. Imóveis anteriores recebem `city`, o nível que menos expõe.
+- Escolher um nível exige o dado do nível: `neighborhood` exige o bairro, `reference` a referência e `point` as coordenadas. Os dados não exibidos continuam guardados no painel.
+- Publicar não exige coordenadas.
+- O corte acontece em `publicLocation` (`src/catalog/model.ts`), chamado por `listPublishedOffers`. O que não foi autorizado não sai do módulo do catálogo; a busca (#20), a página da oferta (#21) e o feed ([ADR-004](adr-004-conexao-com-o-marketplace.md)) usam o mesmo corte.
+- O site mostra o ponto como texto e como link `geo:`, que abre o aplicativo de mapas do celular sem depender de um serviço de mapas externo. Um mapa embutido fica para a página da oferta (#21), se o piloto pedir.
+- O formulário aceita coordenadas com ponto ou vírgula decimal (`-16,2861`), até seis casas.
+
+Fora do escopo: estado (UF) e CEP, porque a instalação atende um mercado local; geocodificação de endereço, que dependeria de um serviço externo; e ponto aproximado (deslocado), que pode entrar como mais um nível de precisão.

@@ -83,3 +83,86 @@ export function formatPriceInput(cents: number): string {
 export function formatOfferPrice(purpose: OfferPurpose, cents: number): string {
   return purpose === "rent" ? `${formatPrice(cents)}/mês` : formatPrice(cents);
 }
+
+/**
+ * Precisão da localização que o anúncio pode mostrar, da menor para a maior.
+ * Cada nível inclui os anteriores: o município aparece sempre; o bairro a partir
+ * de "neighborhood"; a referência a partir de "reference"; o ponto só em "point".
+ */
+export const LOCATION_PRECISIONS = ["city", "neighborhood", "reference", "point"] as const;
+export type LocationPrecision = (typeof LOCATION_PRECISIONS)[number];
+
+export const LOCATION_PRECISION_LABELS: Record<LocationPrecision, string> = {
+  city: "Só o município",
+  neighborhood: "Município e bairro ou localidade",
+  reference: "Município, bairro e referência",
+  point: "Município, bairro, referência e ponto no mapa",
+};
+
+export function isLocationPrecision(value: string): value is LocationPrecision {
+  return (LOCATION_PRECISIONS as readonly string[]).includes(value);
+}
+
+/** O nível autorizado inclui o nível pedido? */
+export function precisionAllows(authorized: LocationPrecision, level: LocationPrecision): boolean {
+  return LOCATION_PRECISIONS.indexOf(authorized) >= LOCATION_PRECISIONS.indexOf(level);
+}
+
+/** Localização completa, como o painel guarda. */
+export interface LocationData {
+  city: string;
+  neighborhood: string;
+  reference: string;
+  /** Graus decimais como texto ("-16.286100"); null quando não há ponto. */
+  latitude: string | null;
+  longitude: string | null;
+  locationPrecision: LocationPrecision;
+}
+
+/** Só a parte da localização que o corretor autorizou mostrar no site. */
+export interface PublicLocation {
+  city: string;
+  neighborhood?: string;
+  reference?: string;
+  point?: { latitude: string; longitude: string };
+}
+
+/**
+ * Corta a localização na precisão autorizada. Todo dado de localização que sai
+ * para o site público (ou para o feed) passa por aqui.
+ */
+export function publicLocation(location: LocationData): PublicLocation {
+  const result: PublicLocation = { city: location.city };
+  const allows = (level: LocationPrecision) => precisionAllows(location.locationPrecision, level);
+  if (allows("neighborhood") && location.neighborhood) result.neighborhood = location.neighborhood;
+  if (allows("reference") && location.reference) result.reference = location.reference;
+  if (allows("point") && location.latitude !== null && location.longitude !== null) {
+    result.point = {
+      latitude: trimDecimal(location.latitude),
+      longitude: trimDecimal(location.longitude),
+    };
+  }
+  return result;
+}
+
+/** "-16.286100" → "-16.2861"; "39.000000" → "39". */
+export function trimDecimal(value: string): string {
+  return value.includes(".") ? value.replace(/0+$/, "").replace(/\.$/, "") : value;
+}
+
+/**
+ * Lê uma coordenada em graus decimais. Aceita ponto ou vírgula como separador
+ * ("-16.2861" ou "-16,2861") e até 6 casas. Retorna o texto normalizado com ponto,
+ * ou null se for inválida ou estiver fora de [-limit, limit].
+ */
+export function parseCoordinate(input: string, limit: 90 | 180): string | null {
+  const text = input.trim().replace(",", ".");
+  const match = text.match(/^([+-]?)(\d{1,3})(?:\.(\d{1,6}))?$/);
+  if (!match?.[2]) return null;
+  const sign = match[1] === "-" ? "-" : "";
+  const integer = String(Number(match[2]));
+  const fraction = match[3] ?? "";
+  if (Math.abs(Number(`${integer}.${fraction || "0"}`)) > limit) return null;
+  const normalized = `${sign}${integer}${fraction ? `.${fraction}` : ""}`;
+  return Number(normalized) === 0 ? normalized.replace(/^-/, "") : normalized;
+}

@@ -1,9 +1,12 @@
 import { Type } from "typebox";
 import {
+  isLocationPrecision,
   isOfferPurpose,
   isPropertyType,
+  type LocationData,
   type OfferPurpose,
   type PropertyType,
+  parseCoordinate,
   parsePriceCents,
 } from "./model.js";
 
@@ -24,6 +27,12 @@ const propertyFields = {
   parkingSpaces: text(10),
   builtArea: text(20),
   landArea: text(20),
+  city: text(200),
+  neighborhood: text(200),
+  reference: text(400),
+  latitude: text(30),
+  longitude: text(30),
+  locationPrecision: text(20),
 };
 
 const offerFields = {
@@ -57,7 +66,7 @@ export type FieldErrors = Partial<Record<string, string>>;
 
 export type ParseResult<T> = { ok: true; value: T } | { ok: false; errors: FieldErrors };
 
-export interface PropertyInput {
+export interface PropertyInput extends LocationData {
   type: PropertyType;
   title: string;
   description: string;
@@ -79,6 +88,9 @@ export const DESCRIPTION_MAX = 5000;
 const COUNT_MAX = 99;
 /** 10.000 hectares, em m². */
 const AREA_MAX = 100_000_000;
+export const CITY_MAX = 100;
+export const NEIGHBORHOOD_MAX = 100;
+export const REFERENCE_MAX = 200;
 
 /** Inteiro opcional; aceita ponto de milhar ("1.200"). undefined = inválido. */
 function optionalInteger(raw: string | undefined, min: number, max: number) {
@@ -117,8 +129,12 @@ export function parseProperty(body: FormValues): ParseResult<PropertyInput> {
   if (builtArea === undefined) errors.builtArea = areaError;
   if (landArea === undefined) errors.landArea = areaError;
 
+  const location = parseLocation(body);
+  if (!location.ok) Object.assign(errors, location.errors);
+
   if (
     Object.keys(errors).length > 0 ||
+    !location.ok ||
     !isPropertyType(type) ||
     bedrooms === undefined ||
     bathrooms === undefined ||
@@ -130,7 +146,74 @@ export function parseProperty(body: FormValues): ParseResult<PropertyInput> {
   }
   return {
     ok: true,
-    value: { type, title, description, bedrooms, bathrooms, parkingSpaces, builtArea, landArea },
+    value: {
+      type,
+      title,
+      description,
+      bedrooms,
+      bathrooms,
+      parkingSpaces,
+      builtArea,
+      landArea,
+      ...location.value,
+    },
+  };
+}
+
+const oneLine = (raw: string | undefined) => (raw ?? "").trim().replace(/\s+/g, " ");
+
+/**
+ * Localização do imóvel: município obrigatório; bairro, referência e ponto
+ * opcionais. A precisão escolhida precisa do próprio dado: mostrar o bairro
+ * exige o bairro, a referência exige a referência e o ponto exige as coordenadas.
+ */
+export function parseLocation(body: FormValues): ParseResult<LocationData> {
+  const errors: FieldErrors = {};
+  const city = oneLine(body.city);
+  const neighborhood = oneLine(body.neighborhood);
+  const reference = oneLine(body.reference);
+  if (city.length < 2 || city.length > CITY_MAX) {
+    errors.city = `Informe o município, com até ${CITY_MAX} caracteres.`;
+  }
+  if (neighborhood.length > NEIGHBORHOOD_MAX) {
+    errors.neighborhood = `O bairro ou localidade pode ter até ${NEIGHBORHOOD_MAX} caracteres.`;
+  }
+  if (reference.length > REFERENCE_MAX) {
+    errors.reference = `A referência pode ter até ${REFERENCE_MAX} caracteres.`;
+  }
+
+  const rawLatitude = (body.latitude ?? "").trim();
+  const rawLongitude = (body.longitude ?? "").trim();
+  let latitude: string | null = null;
+  let longitude: string | null = null;
+  if (rawLatitude !== "" || rawLongitude !== "") {
+    latitude = parseCoordinate(rawLatitude, 90);
+    longitude = parseCoordinate(rawLongitude, 180);
+    if (latitude === null) {
+      errors.latitude = "Use a latitude em graus decimais, de -90 a 90, como -16,2861.";
+    }
+    if (longitude === null) {
+      errors.longitude = "Use a longitude em graus decimais, de -180 a 180, como -39,0247.";
+    }
+  }
+
+  const locationPrecision = (body.locationPrecision ?? "").trim();
+  if (!isLocationPrecision(locationPrecision)) {
+    errors.locationPrecision = "Escolha o que o anúncio mostra da localização.";
+  } else if (locationPrecision === "neighborhood" && neighborhood === "") {
+    errors.locationPrecision = "Para mostrar o bairro, informe o bairro ou localidade.";
+  } else if (locationPrecision === "reference" && reference === "") {
+    errors.locationPrecision = "Para mostrar a referência, informe a referência.";
+  } else if (locationPrecision === "point" && (rawLatitude === "" || rawLongitude === "")) {
+    errors.locationPrecision = "Para mostrar o ponto no mapa, informe a latitude e a longitude.";
+  }
+
+  if (Object.keys(errors).length > 0 || !isLocationPrecision(locationPrecision)) {
+    return { ok: false, errors };
+  }
+  return {
+    ok: true,
+    value: { city, neighborhood, reference, latitude, longitude, locationPrecision },
   };
 }
 

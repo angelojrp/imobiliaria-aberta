@@ -32,10 +32,13 @@ import {
   OFFER_PURPOSES,
   OFFER_STATUS_LABELS,
   PROPERTY_TYPE_LABELS,
+  publicLocation,
+  trimDecimal,
 } from "../../catalog/model.js";
 import type { Database } from "../../db/client.js";
 import {
   characteristicsText,
+  LocationLine,
   OfferFields,
   PriceInput,
   PropertyFields,
@@ -101,6 +104,12 @@ const PROPERTY_FIELDS = [
   "parkingSpaces",
   "builtArea",
   "landArea",
+  "city",
+  "neighborhood",
+  "reference",
+  "latitude",
+  "longitude",
+  "locationPrecision",
 ] as const;
 const OFFER_FIELDS = ["purpose", "price"] as const;
 
@@ -116,6 +125,12 @@ function propertyValues(property: PropertyWithOffers): FormValues {
     parkingSpaces: numberValue(property.parkingSpaces),
     builtArea: numberValue(property.builtArea),
     landArea: numberValue(property.landArea),
+    city: property.city,
+    neighborhood: property.neighborhood,
+    reference: property.reference,
+    latitude: property.latitude === null ? "" : trimDecimal(property.latitude),
+    longitude: property.longitude === null ? "" : trimDecimal(property.longitude),
+    locationPrecision: property.locationPrecision,
   };
 }
 
@@ -362,6 +377,14 @@ export const catalogRoutes: FastifyPluginAsyncTypebox<CatalogOptions> = async (
 
           <Section title="Dados do imóvel">
             <p safe>{characteristicsText(property)}</p>
+            {property.city ? (
+              <>
+                <p>O anúncio mostra esta localização:</p>
+                <LocationLine location={publicLocation(property)} />
+              </>
+            ) : (
+              <p>Localização ainda não informada.</p>
+            )}
             <form method="post" action={action}>
               <CsrfField token={csrf} />
               <PropertyFields values={propertyForm.values} errors={propertyForm.errors} />
