@@ -30,9 +30,10 @@ project_structure:
     - "src/installer/ — verificações de ambiente do instalador (environment.ts)"
     - "src/media/ — conferência e limpeza das imagens (images.ts) e armazenamento das fotos (storage.ts)"
     - "src/site/ — identidade do site (settings.ts): nome, cidades, cor, WhatsApp, redes sociais, logotipo e foto"
+    - "src/updates/ — versão instalada e consulta das versões publicadas (releases.ts)"
     - "src/routes/ — um plugin Fastify por área (health, home, theme, maintenance, installer, login, photos, identity, panel/ com security, site, catalog, attributes e photos; depois public, feed)"
     - "assets/ — scripts do navegador servidos por src/routes/assets.ts (sem build, sem inline): passkey.js e photos.js"
-    - "src/views/ — componentes TSX compartilhados (layout, formulários, campos do catálogo)"
+    - "src/views/ — componentes TSX compartilhados (layout, formulários, campos do catálogo, aviso de versão)"
     - "drizzle/ — migrações SQL geradas pelo drizzle-kit, versionadas"
     - "test/ — testes Vitest contra MySQL real"
   modules:
@@ -125,6 +126,7 @@ configuration:
       SMTP_PASSWORD,
       SMTP_FROM,
       MEDIA_DIR,
+      UPDATE_CHECK_URL,
     ]
   required_in_production:
     - "DATABASE_URL, BASE_URL (https://) e AUTH_SECRET (32+ caracteres)"

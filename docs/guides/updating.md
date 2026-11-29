@@ -1,0 +1,54 @@
+# Roteiro de atualização
+
+Este roteiro é para o corretor que já instalou o site pelo [roteiro de instalação](installation.md) e quer passar para uma versão nova. A atualização usa o mesmo caminho da instalação: o repositório Git ou o arquivo ZIP. Os nomes dos menus mudam de uma hospedagem para outra, mas as etapas são as mesmas.
+
+## Como saber que há versão nova
+
+Entre no painel com o acesso de dono. A página inicial mostra, no rodapé, a **versão instalada**. Quando há versão nova, aparece o aviso **Versão nova disponível**, com o link para as notas de cada versão.
+
+Se o aviso disser **Atualização de segurança disponível**, a versão nova corrige uma falha de segurança. Atualize o quanto antes.
+
+O painel consulta a lista de versões do projeto no máximo uma vez por dia, quando o dono abre o painel. A consulta não envia dados do site. Para desligá-la, crie a variável `UPDATE_CHECK_URL` vazia; nesse caso, acompanhe as versões na página do projeto.
+
+## Antes de atualizar
+
+1. **Leia as notas da versão.** Elas dizem se a versão muda o banco (seção **Migrações**) ou pede uma variável nova (seção **Configuração**). Se pular várias versões, leia as notas de todas elas.
+2. **Faça o backup.** No painel da hospedagem, gere um backup do **banco** e da **pasta das fotos** (a de `MEDIA_DIR`). Se a hospedagem só faz backup diário automático, gere um sob demanda.
+3. **Escolha um horário calmo.** O site fica fora do ar por alguns minutos, enquanto o build roda.
+
+## Atualizar pelo Git
+
+Use este caminho se a aplicação foi criada a partir do repositório Git.
+
+1. Se você usa um **fork** (uma cópia do repositório na sua conta), traga as mudanças do projeto para ele: na página do fork, use a opção de sincronizar com o repositório original (*Sync fork*), na branch `main`.
+2. No painel da hospedagem, abra a aplicação Node.js e inicie uma nova publicação (deploy) da branch `main`. Se a implantação automática estiver ligada, a sincronização da etapa 1 já dispara a publicação.
+3. Aguarde o build terminar.
+
+## Atualizar por ZIP
+
+Use este caminho se a aplicação foi criada a partir de um arquivo ZIP.
+
+1. Na página da versão (o link **Notas da versão** do aviso), baixe o arquivo `open-real-estate-vX.Y.Z.zip` da lista de arquivos (*Assets*). Não use o ZIP do código-fonte gerado automaticamente: ele coloca os arquivos dentro de uma pasta, e a hospedagem não encontra o `package.json`.
+2. No painel da hospedagem, abra a aplicação Node.js e envie o ZIP novo, com as mesmas opções da instalação (Node.js 22 ou 24, build `build`, arquivo de entrada `dist/server.js`).
+3. Aguarde o build terminar.
+
+## Depois de publicar
+
+Na primeira inicialização da versão nova, a aplicação aplica sozinha as migrações do banco. Os dados ficam: imóveis, ofertas, usuários e identidade do site estão no banco, e as fotos ficam na pasta de `MEDIA_DIR`, fora da pasta que a publicação recria.
+
+Confira:
+
+1. Abra o site e uma página de imóvel. As fotos devem aparecer.
+2. Entre no painel. O rodapé deve mostrar a versão nova, e o aviso deve sumir.
+3. Se as notas pediram uma variável nova, crie-a e reinicie a aplicação.
+
+## Se algo der errado
+
+| Problema | O que fazer |
+| --- | --- |
+| O site mostra "Site em manutenção" | As migrações falharam na inicialização. Abra `https://seu-endereco/instalar`: o diagnóstico do banco diz o que corrigir. Corrija e reinicie a aplicação. |
+| A aplicação não inicia | Veja o log no painel da hospedagem. Confira se as notas da versão pediram uma variável nova e se a versão do Node.js continua 22 ou 24. |
+| As fotos sumiram | Confira se `MEDIA_DIR` ainda aponta para a mesma pasta, fora da pasta da aplicação. |
+| Quer voltar à versão anterior | Publique a versão anterior (pelo Git, escolhendo a tag `vX.Y.Z` dela; por ZIP, enviando o arquivo dela). Se a versão nova aplicou migrações, restaure também o **backup do banco** feito antes da atualização: a versão anterior pode não funcionar com o banco migrado. |
+
+Detalhes técnicos estão no [handbook de infra](../../architecture/handbook/handbook-infra.md#4-atualizações).
