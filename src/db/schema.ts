@@ -20,6 +20,7 @@ import type {
   OfferStatus,
   PropertyType,
 } from "../catalog/model.js";
+import type { ImageFormat } from "../media/images.js";
 
 /** Configurações da instalação definidas pelo painel (ex.: dados do instalador). */
 export const appSettings = mysqlTable("app_settings", {
@@ -253,4 +254,32 @@ export const propertyAttributeValues = mysqlTable(
     primaryKey({ columns: [table.propertyId, table.attributeId] }),
     index("property_attribute_values_attribute_idx").on(table.attributeId),
   ],
+);
+
+/**
+ * Fotos de um imóvel (ADR-006: as fotos pertencem ao imóvel, não à oferta).
+ * A posição 1 é a foto principal. O arquivo fica no armazenamento de mídia
+ * (src/media/storage.ts) sob storage_key, gerada pela aplicação; o nome enviado
+ * pelo navegador não é guardado.
+ */
+export const propertyPhotos = mysqlTable(
+  "property_photos",
+  {
+    id: varchar("id", { length: 36 }).primaryKey(),
+    propertyId: varchar("property_id", { length: 36 })
+      .notNull()
+      .references(() => properties.id, { onDelete: "cascade" }),
+    /** Chave no armazenamento: UUID aleatório + extensão do formato. */
+    storageKey: varchar("storage_key", { length: 64 }).notNull().unique(),
+    /** Formato conferido pelo conteúdo (src/media/images.ts). */
+    format: varchar("format", { length: 10 }).$type<ImageFormat>().notNull(),
+    width: int("width", { unsigned: true }).notNull(),
+    height: int("height", { unsigned: true }).notNull(),
+    byteSize: int("byte_size", { unsigned: true }).notNull(),
+    /** Ordem na galeria, a partir de 1; a 1 é a principal. */
+    position: smallint("position", { unsigned: true }).notNull(),
+    createdAt: datetime("created_at", { fsp: 3 }).notNull(),
+    updatedAt: datetime("updated_at", { fsp: 3 }).notNull(),
+  },
+  (table) => [index("property_photos_property_position_idx").on(table.propertyId, table.position)],
 );

@@ -18,6 +18,7 @@ import {
   type PublicLocation,
   publicLocation,
 } from "./model.js";
+import { type PublicPhoto, publicPhotosByProperty } from "./photos.js";
 
 /**
  * Consultas e gravações do catálogo. As rotas do painel e do site público só
@@ -243,6 +244,8 @@ export interface PublicOffer {
   location: PublicLocation;
   /** Campos adicionais do tipo do imóvel autorizados para o site e preenchidos. */
   attributes: PublicAttribute[];
+  /** Galeria na ordem salva; a primeira é a foto principal. */
+  photos: PublicPhoto[];
 }
 
 /** Campo adicional pronto para o site: nome, valor e unidade. */
@@ -308,10 +311,9 @@ export async function listPublishedOffers(
       ),
     )
     .orderBy(desc(offers.publishedAt), asc(offers.id));
-  const attributes = await publicAttributesOf(
-    db,
-    rows.map((row) => row.propertyId),
-  );
+  const propertyIds = rows.map((row) => row.propertyId);
+  const attributes = await publicAttributesOf(db, propertyIds);
+  const photos = await publicPhotosByProperty(db, propertyIds);
   const list = rows.map(
     ({
       id,
@@ -341,6 +343,7 @@ export async function listPublishedOffers(
         locationPrecision,
       }),
       attributes: attributes.get(propertyId) ?? [],
+      photos: photos.get(propertyId) ?? [],
     }),
   );
   const locality = filters.locality;

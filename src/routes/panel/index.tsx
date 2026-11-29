@@ -1,8 +1,11 @@
+import fastifyMultipart from "@fastify/multipart";
 import type { FastifyInstance } from "fastify";
 import type { Auth } from "../../auth/auth.js";
 import { authHeaders, forwardSetCookies, loadPanelContext } from "../../auth/fastify.js";
 import { listPasskeys } from "../../auth/users.js";
+import { MAX_PHOTO_BYTES, MAX_PHOTOS_PER_UPLOAD } from "../../catalog/photos.js";
 import type { Database } from "../../db/client.js";
+import type { MediaStorage } from "../../media/storage.js";
 import { ActionButton, Notice } from "../../views/forms.js";
 import { Layout } from "../../views/layout.js";
 import { attributeRoutes } from "./attributes.js";
@@ -13,6 +16,7 @@ import { securityRoutes } from "./security.js";
 export interface PanelOptions {
   db: Database;
   auth: Auth;
+  storage: MediaStorage;
   siteName: string;
 }
 
@@ -21,7 +25,7 @@ export interface PanelOptions {
  * (bloqueio por padrão) e, em métodos que alteram dados, o token CSRF.
  */
 export async function panelRoutes(app: FastifyInstance, opts: PanelOptions): Promise<void> {
-  const { db, auth, siteName } = opts;
+  const { db, auth, storage, siteName } = opts;
   app.decorateRequest("panel", null);
 
   app.addHook("onRequest", async (_request, reply) => {
@@ -39,6 +43,27 @@ export async function panelRoutes(app: FastifyInstance, opts: PanelOptions): Pro
         .send("Sessão inválida ou encerrada.");
     }
     request.panel = context;
+  });
+
+  // Envio de fotos (multipart). Registrado antes do hook de CSRF: o token do
+  // formulário vem no corpo, que precisa estar lido quando o CSRF é conferido.
+  // Só roda depois da sessão conferida, e os limites cortam o envio no meio.
+  await app.register(fastifyMultipart, {
+    attachFieldsToBody: "keyValues",
+    limits: {
+      fileSize: MAX_PHOTO_BYTES,
+      files: MAX_PHOTOS_PER_UPLOAD,
+      fields: 5,
+      fieldSize: 1000,
+      fieldNameSize: 100,
+      parts: MAX_PHOTOS_PER_UPLOAD + 5,
+      headerPairs: 100,
+    },
+    // Guarda o nome só para a mensagem de erro; o arquivo nunca é salvo com ele.
+    async onFile(part) {
+      const data = await part.toBuffer();
+      (part as unknown as { value: unknown }).value = { filename: part.filename, data };
+    },
   });
 
   // CSRF antes da validação do corpo: requisição sem token recebe 403, nunca 400.
@@ -81,6 +106,6 @@ export async function panelRoutes(app: FastifyInstance, opts: PanelOptions): Pro
   });
 
   await app.register(securityRoutes, { db, auth, siteName, prefix: "/seguranca" });
-  await app.register(catalogRoutes, { db, siteName, prefix: "/imoveis" });
+  await app.register(catalogRoutes, { db, storage, siteName, prefix: "/imoveis" });
   await app.register(attributeRoutes, { db, siteName, prefix: "/imoveis/campos" });
 }

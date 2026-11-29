@@ -17,7 +17,7 @@ A validação inicial está prevista para **Santa Cruz Cabrália, Bahia**. O pro
 - Hospedagem com **Node.js gerenciado** (22.12 ou superior), com deploy a partir de um repositório Git ou de um arquivo ZIP e build automático (instalação de dependências e `npm run build`).
 - **Variáveis de ambiente** definidas pelo painel da hospedagem, como `DATABASE_URL`.
 - Banco **MySQL 8.4** ou **MariaDB 11.4** ou superior, no mesmo servidor da aplicação.
-- Um **diretório gravável fora da pasta de deploy**, para as fotos sobreviverem às atualizações.
+- Um **diretório gravável fora da pasta de deploy**, para as fotos sobreviverem às atualizações. O caminho absoluto vai na variável `MEDIA_DIR`.
 - **SMTP autenticado** nas portas 465 ou 587, da própria hospedagem ou de um serviço externo, para o link de acesso por e-mail.
 - HTTPS fornecido pela hospedagem.
 - Pelo menos **1 GB de RAM** e **10 GB de disco**, com **backup diário** do banco e dos arquivos.
