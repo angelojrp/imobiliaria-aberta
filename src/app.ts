@@ -10,6 +10,7 @@ import { createMailer, type Mailer } from "./auth/mailer.js";
 import { type Config, trustProxySetting } from "./config.js";
 import type { Database } from "./db/client.js";
 import { createStorage, type MediaStorage } from "./media/storage.js";
+import { aboutRoutes } from "./routes/about.js";
 import { assetRoutes } from "./routes/assets.js";
 import { healthRoutes } from "./routes/health.js";
 import { homeRoutes } from "./routes/home.js";
@@ -104,6 +105,7 @@ export async function buildApp(
 
   await app.register(healthRoutes, { db });
   await app.register(homeRoutes, { db, site, baseUrl: config.BASE_URL });
+  await app.register(aboutRoutes, { site });
   await app.register(themeRoutes, { site });
   await app.register(assetRoutes);
   await app.register(publicPhotoRoutes, { db, storage });

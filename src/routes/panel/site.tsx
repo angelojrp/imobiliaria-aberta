@@ -6,14 +6,19 @@ import type { Database } from "../../db/client.js";
 import { type ImageRejection, MAX_IMAGE_SIDE, sanitizeImage } from "../../media/images.js";
 import type { MediaStorage } from "../../media/storage.js";
 import {
+  ABOUT_TEXT_MAX,
   CITY_MAX,
+  CRECI_MAX,
   formatWhatsapp,
   MAX_CITIES,
   NAME_MAX,
+  parseSiteAbout,
   parseSiteProfile,
   removeSiteImage,
   replaceSiteImage,
   SITE_IMAGE_KINDS,
+  type SiteAboutErrors,
+  type SiteAboutInput,
   type SiteIdentity,
   type SiteImageKind,
   type SiteProfileErrors,
@@ -22,6 +27,7 @@ import {
   SOCIAL_KEYS,
   SOCIAL_NETWORKS,
   SOCIAL_URL_MAX,
+  saveSiteAbout,
   saveSiteProfile,
   TAGLINE_MAX,
 } from "../../site/settings.js";
@@ -43,6 +49,9 @@ const NOTICES = {
   "foto-removida": "Foto profissional removida.",
   "capa-salva": "Foto de capa salva.",
   "capa-removida": "Foto de capa removida.",
+  "sobre-salvo": "Página Sobre salva. Sem a história, ela sai do site.",
+  "foto-sobre-salva": "Foto da página Sobre salva.",
+  "foto-sobre-removida": "Foto da página Sobre removida.",
   "sem-imagem": "Não havia imagem para remover.",
 } as const;
 type NoticeCode = keyof typeof NOTICES;
@@ -72,6 +81,13 @@ const IMAGES: Record<
     saved: "capa-salva",
     removed: "capa-removida",
     hint: "Abre a página inicial, ao lado da busca. Sem ela, o site usa a foto principal do anúncio mais recente.",
+  },
+  about: {
+    path: "foto-sobre",
+    label: "Foto da página Sobre",
+    saved: "foto-sobre-salva",
+    removed: "foto-sobre-removida",
+    hint: "Aparece ao lado da história. Sem ela, a página usa a foto profissional.",
   },
 };
 
@@ -107,6 +123,16 @@ const ProfileBody = Type.Object(
     facebook: Type.Optional(Type.String({ maxLength: 1000 })),
     youtube: Type.Optional(Type.String({ maxLength: 1000 })),
     tagline: Type.Optional(Type.String({ maxLength: 1000 })),
+  },
+  { additionalProperties: false },
+);
+
+const AboutBody = Type.Object(
+  {
+    _csrf: Type.Optional(Type.String({ maxLength: 200 })),
+    aboutText: Type.Optional(Type.String({ maxLength: 10000 })),
+    activeSince: Type.Optional(Type.String({ maxLength: 20 })),
+    creci: Type.Optional(Type.String({ maxLength: 200 })),
   },
   { additionalProperties: false },
 );
@@ -154,6 +180,8 @@ function profileValues(identity: SiteIdentity): SiteProfileInput {
 interface PageState {
   values?: SiteProfileInput;
   errors?: SiteProfileErrors;
+  aboutValues?: SiteAboutInput;
+  aboutErrors?: SiteAboutErrors;
   imageErrors?: Partial<Record<SiteImageKind, string>>;
   notice?: string | undefined;
   /** Envio fora do formato do formulário: aviso geral, sem refletir o corpo. */
@@ -335,6 +363,7 @@ function SitePage({
             <button type="submit">Salvar dados do site</button>
           </form>
         </Section>
+        <AboutSection identity={identity} csrf={csrf} state={state} />
         {SITE_IMAGE_KINDS.map((kind) => (
           <ImageSection
             kind={kind}
@@ -345,6 +374,82 @@ function SitePage({
         ))}
       </main>
     </Layout>
+  );
+}
+
+/** Formulário da página Sobre: história, ano de início e CRECI. */
+function AboutSection({
+  identity,
+  csrf,
+  state,
+}: {
+  identity: SiteIdentity;
+  csrf: string;
+  state: PageState;
+}): JSX.Element {
+  const values = state.aboutValues ?? {
+    aboutText: identity.aboutText ?? "",
+    activeSince: identity.activeSince ? String(identity.activeSince) : "",
+    creci: identity.creci ?? "",
+  };
+  const errors = state.aboutErrors ?? {};
+  return (
+    <Section title="Página Sobre">
+      <p>
+        {identity.aboutText ? (
+          <>
+            A página está no site: <a href="/sobre">ver a página Sobre</a>.
+          </>
+        ) : (
+          "Escreva a história para a página Sobre aparecer no site e no menu."
+        )}
+      </p>
+      {Object.keys(errors).length > 0 ? (
+        <p role="alert">Nada foi salvo. Corrija os campos indicados.</p>
+      ) : (
+        ""
+      )}
+      <form method="post" action="/painel/site/sobre">
+        <CsrfField token={csrf} />
+        <p>
+          <label>
+            <span>{`Nossa história (até ${ABOUT_TEXT_MAX} caracteres)`}</span>
+            <br />
+            <textarea name="aboutText" rows="8" cols="60" maxlength={String(ABOUT_TEXT_MAX)} safe>
+              {values.aboutText}
+            </textarea>
+          </label>
+          <FieldError message={errors.aboutText} />
+        </p>
+        <p>
+          <label>
+            Atuando desde (ano){" "}
+            <input
+              name="activeSince"
+              value={values.activeSince}
+              inputmode="numeric"
+              maxlength="4"
+              placeholder="2009"
+            />
+          </label>
+          <FieldError message={errors.activeSince} />
+        </p>
+        <p>
+          <label>
+            CRECI{" "}
+            <input
+              name="creci"
+              value={values.creci}
+              maxlength={String(CRECI_MAX)}
+              placeholder="J-00000"
+            />
+          </label>
+          <FieldError message={errors.creci} />
+        </p>
+        <p>O CRECI também aparece no rodapé de todas as páginas.</p>
+        <button type="submit">Salvar página Sobre</button>
+      </form>
+    </Section>
   );
 }
 
@@ -424,6 +529,25 @@ export const siteRoutes: FastifyPluginAsyncTypebox<SiteRoutesOptions> = async (
       await saveSiteProfile(db, parsed.profile);
       request.log.info("identidade: dados do site salvos");
       return back(reply, "dados-salvos");
+    },
+  );
+
+  app.post(
+    "/sobre",
+    { schema: { body: AboutBody }, attachValidation: true },
+    async (request, reply) => {
+      if (request.validationError) return render(reply, { invalidForm: true }, 400);
+      const { body } = request;
+      const aboutValues: SiteAboutInput = {
+        aboutText: body.aboutText ?? "",
+        activeSince: body.activeSince ?? "",
+        creci: body.creci ?? "",
+      };
+      const parsed = parseSiteAbout(aboutValues);
+      if (!parsed.ok) return render(reply, { aboutValues, aboutErrors: parsed.errors }, 400);
+      await saveSiteAbout(db, parsed.about);
+      request.log.info("identidade: página Sobre salva");
+      return back(reply, "sobre-salvo");
     },
   );
 

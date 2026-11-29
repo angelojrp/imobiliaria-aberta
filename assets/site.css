@@ -1257,6 +1257,79 @@ main.site-main {
   color: #bdb6ab;
 }
 
+/* ---------- Páginas institucionais ---------- */
+.page-hero {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 8px 0 16px;
+}
+.page-hero h1,
+.page-hero p {
+  margin: 0;
+}
+.about-grid {
+  display: grid;
+  gap: 24px;
+}
+.about-photo {
+  overflow: hidden;
+  border-radius: var(--r-xl);
+  aspect-ratio: 4 / 5;
+  max-height: 520px;
+  background: var(--surface-2);
+}
+.about-photo img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.about-story {
+  margin: 0;
+  font-size: 18px;
+  line-height: 1.65;
+  color: var(--text-2);
+}
+.about-text h2 {
+  margin: 0;
+}
+.facts-inline {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+  margin: 0;
+}
+.facts-inline .box {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 16px;
+}
+.facts-inline dd {
+  margin: 0;
+  font-size: 22px;
+  font-weight: 700;
+  white-space: nowrap;
+  overflow-wrap: normal;
+}
+.city-list {
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.about-cta {
+  margin-top: 40px;
+}
+.ftr-creci {
+  font-size: 14px;
+}
+.not-found h1,
+.not-found p {
+  margin: 0;
+}
+
 /*
  * ---------- Telas ainda não redesenhadas ----------
  * Elementos sem classe das telas atuais, com os tokens novos. Cada issue de
@@ -1434,6 +1507,14 @@ form.inline {
   }
   .ftr .wrap {
     grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr) minmax(0, 1fr);
+  }
+  .about-grid {
+    grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.1fr);
+    gap: 56px;
+    align-items: start;
+  }
+  .about-grid.no-photo {
+    grid-template-columns: minmax(0, 760px);
   }
   .ftr-bottom {
     grid-column: 1 / -1;

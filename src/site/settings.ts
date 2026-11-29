@@ -20,6 +20,7 @@ export const SITE_IMAGE_VARIANTS = {
   logo: LOGO_VARIANTS,
   portrait: PORTRAIT_VARIANTS,
   cover: PHOTO_VARIANTS,
+  about: PHOTO_VARIANTS,
 } as const;
 
 /** Cor inicial sugerida no instalador e usada antes da instalação. */
@@ -38,6 +39,14 @@ export const MAX_CITIES = 10;
 export const SOCIAL_URL_MAX = 300;
 /** Tamanho máximo da chamada da home. */
 export const TAGLINE_MAX = 160;
+/** Tamanho máximo do texto "Nossa história" da página Sobre. */
+export const ABOUT_TEXT_MAX = 2000;
+/** Tamanho máximo do CRECI. */
+export const CRECI_MAX = 30;
+/** CRECI: letras, números, espaço, ponto, barra e hífen (ex.: "12345-F", "J-00000/BA"). */
+const CRECI_REGEX = /^[\p{L}\p{N} ./-]+$/u;
+/** Primeiro ano aceito em "Atuando desde". */
+export const ACTIVE_SINCE_MIN = 1900;
 
 /** Redes sociais aceitas e os domínios de cada uma (o endereço precisa ser https). */
 export const SOCIAL_NETWORKS = {
@@ -48,8 +57,8 @@ export const SOCIAL_NETWORKS = {
 export type SocialNetwork = keyof typeof SOCIAL_NETWORKS;
 export const SOCIAL_KEYS = Object.keys(SOCIAL_NETWORKS) as SocialNetwork[];
 
-/** Imagens da identidade: logotipo, foto profissional e foto de capa da home. */
-export const SITE_IMAGE_KINDS = ["logo", "portrait", "cover"] as const;
+/** Imagens da identidade: logotipo, foto profissional, capa da home e foto da página Sobre. */
+export const SITE_IMAGE_KINDS = ["logo", "portrait", "cover", "about"] as const;
 export type SiteImageKind = (typeof SITE_IMAGE_KINDS)[number];
 
 /**
@@ -70,6 +79,10 @@ export const SITE_KEYS = {
   portrait: "site.portrait",
   cover: "site.cover",
   tagline: "site.tagline",
+  about: "site.about_photo",
+  aboutText: "site.about",
+  activeSince: "site.active_since",
+  creci: "site.creci",
 } as const;
 
 /** Imagem da identidade guardada no armazenamento de mídia. */
@@ -99,6 +112,14 @@ export interface SiteIdentity {
   cover: SiteImage | undefined;
   /** Chamada da home; sem ela, um texto padrão com as cidades. */
   tagline: string | undefined;
+  /** Foto da página Sobre; sem ela, a página usa a foto profissional. */
+  about: SiteImage | undefined;
+  /** "Nossa história": sem ele, a página Sobre não existe. Quebras de linha preservadas. */
+  aboutText: string | undefined;
+  /** Ano de início das atividades. */
+  activeSince: number | undefined;
+  /** Registro no CRECI, também no rodapé. */
+  creci: string | undefined;
   /** true depois que o instalador gravou a identidade. */
   configured: boolean;
 }
@@ -214,6 +235,85 @@ function parseTagline(value: string | undefined): string | undefined {
   return text && text.length <= TAGLINE_MAX ? text : undefined;
 }
 
+/** Texto com as quebras de linha normalizadas, sem espaços nas pontas e sem 3+ linhas vazias. */
+function cleanMultiline(value: string): string {
+  return value
+    .replace(/\r\n?/g, "\n")
+    .split("\n")
+    .map((line) => line.replace(/[^\S\n]+/g, " ").trim())
+    .join("\n")
+    .replace(/\n{3,}/g, "\n\n")
+    .trim();
+}
+
+/** Dados da página Sobre. */
+export interface SiteAbout {
+  aboutText: string | undefined;
+  activeSince: number | undefined;
+  creci: string | undefined;
+}
+
+/** Campos do formulário Sobre, como digitados. */
+export type SiteAboutInput = Record<"aboutText" | "activeSince" | "creci", string>;
+export type SiteAboutErrors = Partial<Record<keyof SiteAboutInput, string>>;
+
+function validCreci(value: string): boolean {
+  return value.length <= CRECI_MAX && CRECI_REGEX.test(value);
+}
+
+function validYear(value: number): boolean {
+  return Number.isInteger(value) && value >= ACTIVE_SINCE_MIN && value <= new Date().getFullYear();
+}
+
+/** Confere o formulário Sobre; tudo é opcional, mas sem texto a página não existe. */
+export function parseSiteAbout(
+  input: SiteAboutInput,
+): { ok: true; about: SiteAbout } | { ok: false; errors: SiteAboutErrors } {
+  const errors: SiteAboutErrors = {};
+  const aboutText = cleanMultiline(input.aboutText);
+  if (aboutText.length > ABOUT_TEXT_MAX) {
+    errors.aboutText = `A história pode ter até ${ABOUT_TEXT_MAX} caracteres.`;
+  }
+  const yearText = input.activeSince.trim();
+  const activeSince = yearText ? Number(yearText) : undefined;
+  if (activeSince !== undefined && (!/^\d{4}$/.test(yearText) || !validYear(activeSince))) {
+    errors.activeSince = `Informe o ano com quatro dígitos, de ${ACTIVE_SINCE_MIN} até hoje.`;
+  }
+  const creci = collapse(input.creci);
+  if (creci && !validCreci(creci)) {
+    errors.creci = `Informe o CRECI com até ${CRECI_MAX} caracteres: letras, números, ponto, barra e hífen.`;
+  }
+  if (Object.keys(errors).length > 0) return { ok: false, errors };
+  return {
+    ok: true,
+    about: { aboutText: aboutText || undefined, activeSince, creci: creci || undefined },
+  };
+}
+
+/** Dados da página Sobre gravados, conferidos de novo na leitura. */
+function parseStoredAbout(value: (key: string) => string | undefined): SiteAbout {
+  const text = cleanMultiline(value(SITE_KEYS.aboutText) ?? "");
+  const year = Number(value(SITE_KEYS.activeSince));
+  const creci = collapse(value(SITE_KEYS.creci) ?? "");
+  return {
+    aboutText: text && text.length <= ABOUT_TEXT_MAX ? text : undefined,
+    activeSince: validYear(year) ? year : undefined,
+    creci: creci && validCreci(creci) ? creci : undefined,
+  };
+}
+
+/** Grava os dados da página Sobre; campo vazio apaga a chave. */
+export async function saveSiteAbout(db: Database, about: SiteAbout): Promise<void> {
+  await saveSettings(db, [
+    [SITE_KEYS.aboutText, about.aboutText],
+    [
+      SITE_KEYS.activeSince,
+      about.activeSince === undefined ? undefined : String(about.activeSince),
+    ],
+    [SITE_KEYS.creci, about.creci],
+  ]);
+}
+
 /** Linhas de app_settings para a identidade informada no instalador. */
 export function identityRows(identity: { name: string; city: string; color: string }) {
   return [
@@ -250,6 +350,8 @@ export async function loadSiteIdentity(db: Database, defaultName: string): Promi
     portrait: parseSiteImage(value(SITE_KEYS.portrait)),
     cover: parseSiteImage(value(SITE_KEYS.cover)),
     tagline: parseTagline(value(SITE_KEYS.tagline)),
+    about: parseSiteImage(value(SITE_KEYS.about)),
+    ...parseStoredAbout(value),
     configured: name !== undefined,
   };
 }
@@ -338,6 +440,11 @@ export async function saveSiteProfile(db: Database, profile: SiteProfile): Promi
       profile.social[network],
     ]),
   ];
+  await saveSettings(db, values);
+}
+
+/** Grava as chaves com valor e apaga as sem valor, numa transação. */
+async function saveSettings(db: Database, values: [string, string | undefined][]): Promise<void> {
   await db.transaction(async (tx) => {
     const present = values.filter((entry): entry is [string, string] => entry[1] !== undefined);
     const absent = values.filter(([, value]) => value === undefined).map(([key]) => key);
