@@ -47,7 +47,7 @@ export function characteristicsText(item: CharacteristicsData): string {
   return parts.join(" · ");
 }
 
-/** "Coroa Vermelha, Santa Cruz Cabrália · Referência: perto da escola"; vazio sem município. */
+/** "Centro, Cidade Exemplo · Referência: perto da escola"; vazio sem município. */
 export function locationText(location: PublicLocation): string {
   if (!location.city) return "";
   const place = location.neighborhood

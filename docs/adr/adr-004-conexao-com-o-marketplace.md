@@ -59,7 +59,7 @@ A instalação expõe um **feed autenticado** das ofertas autorizadas. O marketp
 
 ## Plano de execução
 
-Entrega prevista para P1 ([MVP](../product/mvp.md#próximas-etapas)). Antes de implementar, definir o contrato a partir de exemplos reais de ofertas de Santa Cruz Cabrália.
+Entrega prevista para P1 ([MVP](../product/mvp.md#próximas-etapas)). Antes de implementar, definir o contrato a partir de exemplos reais de ofertas coletados no piloto.
 
 ---
 
