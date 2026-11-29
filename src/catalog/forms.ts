@@ -336,7 +336,9 @@ export type AttributeValue = { text: string } | { number: number } | null;
 
 /**
  * Valores dos campos adicionais. Lê só os campos da lista (os do tipo do imóvel);
- * campo ausente ou em branco vira null. Os erros saem pelo nome campo_<id>.
+ * campo em branco vira null (apaga o valor); campo ausente do envio fica de fora
+ * do resultado e mantém o valor gravado (ex.: formulário aberto antes de o imóvel
+ * mudar de tipo). Os erros saem pelo nome campo_<id>.
  */
 export function parseAttributeValues(
   body: FormValues,
@@ -346,7 +348,9 @@ export function parseAttributeValues(
   const values = new Map<string, AttributeValue>();
   for (const attribute of attributes) {
     const name = attributeFieldName(attribute.id);
-    const raw = (body[name] ?? "").trim().replace(/\s+/g, " ");
+    const submitted = body[name];
+    if (submitted === undefined) continue;
+    const raw = submitted.trim().replace(/\s+/g, " ");
     if (raw === "") {
       values.set(attribute.id, null);
     } else if (attribute.valueType === "number") {
