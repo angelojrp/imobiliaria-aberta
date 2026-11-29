@@ -172,6 +172,15 @@ Cada linha aponta para a prancheta do canvas (acesso restrito) e para a issue qu
 | Painel: Entrar, Instalador, Início, Imóveis, Edição, Identidade, Segurança, Excluir | [Painel-Entrar](https://claude.ai/artifact/2tZoUzCCeMePJPzP5LcKFm#artboard-Painel-Entrar) e seguintes | #69 |
 | Aparência clara, escura ou automática | [Cores](https://claude.ai/artifact/2tZoUzCCeMePJPzP5LcKFm#artboard-Cores) | #70 |
 
+### Capturas
+
+Telas reais com dados e imagens fictícias, tiradas com a cor padrão em 360 px e 1280 px.
+
+| Tela | Celular | Desktop |
+| --- | --- | --- |
+| Home | [home-celular.png](capturas/home-celular.png) | [home-desktop.png](capturas/home-desktop.png) |
+| Resultados da busca | [busca-celular.png](capturas/busca-celular.png) | [busca-desktop.png](capturas/busca-desktop.png) |
+
 ## Checklist WCAG AA
 
 ### Todas as telas

@@ -71,7 +71,8 @@ describe("busca no catálogo público", async () => {
   });
 
   const search = (url: string) => app.inject({ method: "GET", url });
-  const titles = (body: string) => [...body.matchAll(/<h3>([^<]*)<\/h3>/g)].map((m) => m[1]);
+  const titles = (body: string) =>
+    [...body.matchAll(/<h3 class="card-title">([^<]*)<\/h3>/g)].map((m) => m[1]);
 
   it("sem filtros, lista só as ofertas publicadas e disponíveis", async () => {
     const response = await search("/");
@@ -88,7 +89,7 @@ describe("busca no catálogo público", async () => {
   it("filtra por finalidade", async () => {
     const response = await search("/?finalidade=rent");
     expect(titles(response.body).sort()).toEqual(["Apartamento Centro", "Casa Arraial"]);
-    expect(response.body).toContain('<option value="rent" selected>');
+    expect(response.body).toContain('value="rent" checked');
     expect(response.body).toContain("2 imóveis encontrados.");
   });
 
@@ -122,8 +123,8 @@ describe("busca no catálogo público", async () => {
   it("combina os filtros", async () => {
     const response = await search("/?finalidade=sale&tipo=house&local=porto");
     expect(titles(response.body)).toEqual(["Casa Arraial"]);
-    expect(response.body.replace(/\s/g, " ")).toContain("Venda · Casa");
-    expect(response.body).toContain('<a href="/">Limpar filtros</a>');
+    expect(response.body).toContain('<span class="chip chip-solid">À venda</span>');
+    expect(response.body).toContain('<a href="/" class="btn btn-ghost btn-sm">Limpar filtros</a>');
   });
 
   it("informa quando não há resultado e oferece limpar os filtros", async () => {
@@ -131,13 +132,35 @@ describe("busca no catálogo público", async () => {
     expect(response.statusCode).toBe(200);
     expect(titles(response.body)).toEqual([]);
     expect(response.body).toContain("Nenhum imóvel encontrado com esses filtros.");
-    expect(response.body).toContain('<a href="/">Limpar filtros</a>');
+    expect(response.body).toContain('<a href="/" class="btn btn-ghost btn-sm">Limpar filtros</a>');
   });
 
   it("não encontra ofertas em rascunho ou indisponíveis", async () => {
     const body = (await search("/?finalidade=sale&tipo=house&local=porto")).body;
     expect(body).not.toContain("Casa Rascunho");
     expect(body).not.toContain("Casa Indisponível");
+  });
+
+  it("mostra o título da busca e um link para tirar cada filtro", async () => {
+    const response = await search("/?finalidade=sale&tipo=house");
+    expect(response.body).toContain("<h1>Casas à venda</h1>");
+    expect(response.body).toContain("<title>Casas à venda · ");
+    expect(response.body).toContain(
+      '<a class="chip chip-x" href="/?tipo=house" aria-label="Remover filtro À venda">',
+    );
+    expect(response.body).toContain(
+      '<a class="chip chip-x" href="/?finalidade=sale" aria-label="Remover filtro Casa">',
+    );
+    // Um só menu: com uma página, o cabeçalho não mostra navegação.
+    expect(response.body).not.toContain('aria-label="Principal"');
+  });
+
+  it("sem filtros, mostra a chamada, a busca e os atalhos por tipo", async () => {
+    const response = await search("/");
+    expect(response.body).toContain('role="search"');
+    expect(response.body).toContain('<h2 id="recentes">Imóveis recentes</h2>');
+    expect(response.body).toContain('href="/?tipo=house"');
+    expect(response.body).toContain('href="/?tipo=apartment"');
   });
 
   it("campos vazios do formulário equivalem a sem filtro", async () => {

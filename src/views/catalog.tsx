@@ -36,6 +36,27 @@ const integer = new Intl.NumberFormat("pt-BR");
 const plural = (value: number, one: string, many: string) =>
   `${integer.format(value)} ${value === 1 ? one : many}`;
 
+/** Características com o ícone de cada uma, para os cartões. */
+export function characteristicItems(
+  item: CharacteristicsData,
+): { icon: "bed" | "bath" | "car" | "area" | "land"; text: string }[] {
+  const items: { icon: "bed" | "bath" | "car" | "area" | "land"; text: string }[] = [];
+  if (item.bedrooms !== null)
+    items.push({ icon: "bed", text: plural(item.bedrooms, "quarto", "quartos") });
+  if (item.bathrooms !== null) {
+    items.push({ icon: "bath", text: plural(item.bathrooms, "banheiro", "banheiros") });
+  }
+  if (item.parkingSpaces !== null) {
+    items.push({ icon: "car", text: plural(item.parkingSpaces, "vaga", "vagas") });
+  }
+  if (item.builtArea !== null)
+    items.push({ icon: "area", text: `${integer.format(item.builtArea)} m²` });
+  if (item.landArea !== null) {
+    items.push({ icon: "land", text: `${integer.format(item.landArea)} m² de terreno` });
+  }
+  return items;
+}
+
 /** "3 quartos · 2 banheiros · 1 vaga · 120 m² de área útil". */
 export function characteristicsText(item: CharacteristicsData): string {
   const parts: string[] = [];

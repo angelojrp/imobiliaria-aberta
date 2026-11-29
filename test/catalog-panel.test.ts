@@ -197,8 +197,12 @@ describe("cadastro de imóveis e ofertas no painel", async () => {
 
     let site = await home();
     expect(site).toContain(listing.title);
-    expect(site.replace(/\s/g, " ")).toContain("Venda · Casa · R$ 450.000,00");
-    expect(site).toContain("3 quartos · 2 banheiros · 1 vaga · 120 m² de área útil");
+    expect(site).toContain('<span class="chip chip-solid">À venda</span>');
+    expect(site.replace(/\s/g, " ")).toContain("R$ 450.000,00");
+    expect(site).toContain("<span>3 quartos</span>");
+    expect(site).toContain("<span>2 banheiros</span>");
+    expect(site).toContain("<span>1 vaga</span>");
+    expect(site).toContain("<span>120 m²</span>");
 
     const again = await post(jar, `${offerUrl}/publicar`);
     expect(again.headers.location).toBe(`/painel/imoveis/${id}?aviso=ja-publicada`);
@@ -294,7 +298,7 @@ describe("cadastro de imóveis e ofertas no painel", async () => {
 
     const site = (await home()).replace(/\s/g, " ");
     expect(site).toContain("Apartamento de frente para o mar");
-    expect(site).toContain("Venda · Apartamento · R$ 399.900,50");
+    expect(site.replace(/\s/g, " ")).toContain("R$ 399.900,50");
     expect(site).toContain("Porto Seguro");
     expect(site).not.toContain("Coroa Vermelha");
     expect(site).not.toContain(listing.title);
@@ -356,8 +360,9 @@ describe("cadastro de imóveis e ofertas no painel", async () => {
     // Só a oferta publicada aparece, com o preço mensal.
     await post(jar, `/painel/imoveis/${id}/ofertas/${rentOffer.id}/publicar`);
     const site = (await home()).replace(/\s/g, " ");
-    expect(site).toContain("Aluguel · Casa · R$ 2.500,00/mês");
-    expect(site).not.toContain("Venda · Casa");
+    expect(site).toContain('<span class="chip chip-solid">Para alugar</span>');
+    expect(site.replace(/\s/g, " ")).toContain('R$ 2.500,00</span><span class="per">/mês</span>');
+    expect(site).not.toContain('<span class="chip chip-solid">À venda</span>');
   });
 
   it("não age sobre imóvel ou oferta inexistente, nem sobre oferta de outro imóvel", async () => {
