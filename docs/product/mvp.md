@@ -16,7 +16,7 @@ O MVP deve permitir que um corretor instale o site numa hospedagem compartilhada
 | Contato por WhatsApp | O visitante abre uma conversa com o número configurado a partir do anúncio. |
 | Confirmação de disponibilidade | O corretor confirma a disponibilidade, com a data registrada, ou marca a oferta como indisponível. A oferta indisponível sai da busca. |
 | Campo adicional por tipo | O corretor configura e preenche um atributo adicional por tipo de imóvel sem alterar o cadastro comum. |
-| Atualização | O painel avisa quando há uma versão nova, destacando correções de segurança, e o roteiro de atualização preserva os dados. |
+| Atualização | O painel mostra a versão instalada e avisa quando há uma versão nova, destacando correções de segurança, e o [roteiro de atualização](../guides/updating.md) preserva os dados. |
 
 ## Próximas etapas
 

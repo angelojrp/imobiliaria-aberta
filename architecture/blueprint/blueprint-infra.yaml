@@ -38,6 +38,7 @@ hosting_requirements:
     - "Configuração só por variáveis de ambiente; nada específico da instalação no código."
     - "O endereço remoto da conexão pode ser sempre 127.0.0.1; o IP do visitante só vale a partir de cabeçalho de proxy confiável."
   installation_guide: ../../docs/guides/installation.md
+  update_guide: ../../docs/guides/updating.md
   rules:
     - "Documentação descreve requisitos, nunca nomes de provedores, exceto em reference_plan."
     - "Requisito novo ou alterado entra no README, no roteiro de instalação e nas verificações do instalador (src/installer/environment.ts) no mesmo PR."
@@ -78,6 +79,7 @@ root_layout:
   - "package.json / package-lock.json — dependências com versões exatas"
   - "biome.json, tsconfig.json, tsconfig.build.json, vitest.config.ts, drizzle.config.ts"
   - ".github/workflows/ci.yml — make verify"
+  - ".github/workflows/release.yml — confere a tag e anexa o ZIP à release publicada"
   - "scripts/check-docs.ts — links e caminhos da documentação"
   - "scripts/check-require.cjs — carrega dist/ com require() (sem top-level await)"
   - "scripts/check-licenses.cjs — licenças das dependências (dependency_licenses)"
@@ -150,8 +152,26 @@ ci:
     - "Qualquer falha de make verify bloqueia o PR."
 
 updates:
-  status: planned
+  status: implemented # issue #24
+  update_guide: ../../docs/guides/updating.md
+  release_guide: ../../docs/guides/releasing.md
+  release_workflow: ../../.github/workflows/release.yml
+  installed_version: "campo version do package.json, lido por src/updates/releases.ts"
+  version_source:
+    variable: UPDATE_CHECK_URL
+    default: "lista pública de releases do repositório do projeto"
+    disable: "UPDATE_CHECK_URL vazio"
+  check:
+    trigger: "o dono abre a página inicial do painel; o assistente vê só a versão instalada"
+    interval: "24 h depois de uma consulta bem-sucedida; 1 h depois de uma falha"
+    timeout_ms: 3000
+    cache: "app_settings, chave updates.check (sobrevive à suspensão do processo)"
+    request: "GET sem cookies nem dados do site; User-Agent open-real-estate/<versão>; sem seguir redirecionamentos"
   rules:
     - "Atualização pelo mesmo caminho do deploy (Git ou ZIP); migrações aplicadas na inicialização."
     - "Painel avisa quando há versão nova, destacando correções de segurança."
     - "Notas de versão indicam migrações e mudanças de configuração."
+    - "Tag vX.Y.Z igual ao version do package.json; o workflow de release confere e anexa o ZIP com os arquivos na raiz."
+    - "Rascunhos, pré-releases e tags fora de vX.Y.Z são ignorados; só links https entram no painel."
+    - "Notas com um título 'Segurança' marcam a versão como correção de segurança."
+    - "Falha na consulta não apaga as versões já conhecidas nem bloqueia o painel."

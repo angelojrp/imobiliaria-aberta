@@ -46,7 +46,7 @@ export class CapturingMailer implements Mailer {
 
 export async function createTestApp(
   overrides: Partial<Record<keyof Config, string | undefined>> = {},
-  deps: { migrationError?: unknown } = {},
+  deps: { migrationError?: unknown; fetch?: typeof fetch } = {},
 ) {
   const config = loadConfig({
     ...process.env,
@@ -58,6 +58,8 @@ export async function createTestApp(
     TRUST_PROXY: "",
     // Cada aplicação de teste grava fotos num diretório temporário próprio.
     MEDIA_DIR: mkdtempSync(join(tmpdir(), "ore-media-")),
+    // Sem consulta de versões pela rede; os testes de atualização passam um fetch falso.
+    UPDATE_CHECK_URL: "",
     ...overrides,
   });
   const { db, close } = createDb(config.DATABASE_URL);
