@@ -233,6 +233,8 @@ async function offerExists(db: Database, propertyId: string, offerId: string) {
 /** Campos de uma oferta que podem aparecer no site público. */
 export interface PublicOffer {
   id: string;
+  /** Imóvel da oferta: agrupa as ofertas na busca (#74) e leva à página do imóvel (#21). */
+  propertyId: string;
   purpose: OfferPurpose;
   priceCents: number;
   publishedAt: Date | null;
@@ -274,6 +276,8 @@ export interface PublicOfferFilters {
   type?: PropertyType;
   /** Trecho do município ou do bairro, sem diferença de acento ou maiúscula. */
   locality?: string;
+  /** Só as ofertas de um imóvel (página do imóvel, #21). */
+  propertyId?: string;
 }
 
 /**
@@ -321,6 +325,7 @@ export async function listPublishedOffers(
         eq(offers.available, true),
         filters.purpose ? eq(offers.purpose, filters.purpose) : undefined,
         filters.type ? eq(properties.type, filters.type) : undefined,
+        filters.propertyId ? eq(properties.id, filters.propertyId) : undefined,
       ),
     )
     .orderBy(desc(offers.publishedAt), asc(offers.id));
@@ -347,6 +352,7 @@ export async function listPublishedOffers(
       ...property
     }) => ({
       id,
+      propertyId,
       purpose,
       priceCents,
       publishedAt,
@@ -634,4 +640,97 @@ export async function setResponsibleMember(
     .set({ responsibleMemberId: memberId, updatedAt: new Date() })
     .where(eq(properties.id, propertyId));
   return result.affectedRows > 0 ? "saved" : "not-found";
+}
+
+/** Oferta dentro de um imóvel do site: finalidade e preço. */
+export type PublicOfferSummary = Pick<PublicOffer, "id" | "purpose" | "priceCents" | "publishedAt">;
+
+/**
+ * Imóvel do site público (#74): aparece uma vez, com todas as ofertas
+ * publicadas e disponíveis. `featured` é a oferta em destaque (a da finalidade
+ * filtrada, ou a publicada mais recente); `offers` começa por ela.
+ */
+export interface PublicListing
+  extends Omit<PublicOffer, "id" | "purpose" | "priceCents" | "publishedAt"> {
+  id: string;
+  offers: PublicOfferSummary[];
+  featured: PublicOfferSummary;
+  /** Publicação mais recente entre as ofertas, para a ordem da busca. */
+  publishedAt: Date | null;
+}
+
+/** Agrupa ofertas (já na ordem das mais recentes) por imóvel, destacando a finalidade pedida. */
+export function groupListings(list: PublicOffer[], purpose?: OfferPurpose): PublicListing[] {
+  const byProperty = new Map<string, PublicOffer[]>();
+  for (const offer of list) {
+    const group = byProperty.get(offer.propertyId) ?? [];
+    group.push(offer);
+    byProperty.set(offer.propertyId, group);
+  }
+  const listings: PublicListing[] = [];
+  for (const group of byProperty.values()) {
+    const featured = purpose ? group.find((offer) => offer.purpose === purpose) : group[0];
+    if (!featured) continue;
+    const {
+      id: _id,
+      purpose: _purpose,
+      priceCents: _price,
+      publishedAt,
+      propertyId,
+      ...rest
+    } = featured;
+    const summary = (offer: PublicOffer): PublicOfferSummary => ({
+      id: offer.id,
+      purpose: offer.purpose,
+      priceCents: offer.priceCents,
+      publishedAt: offer.publishedAt,
+    });
+    listings.push({
+      ...rest,
+      propertyId,
+      id: propertyId,
+      featured: summary(featured),
+      offers: [featured, ...group.filter((offer) => offer !== featured)].map(summary),
+      publishedAt: group[0]?.publishedAt ?? publishedAt,
+    });
+  }
+  return listings;
+}
+
+/**
+ * Imóveis que o site público pode mostrar (#74): cada um uma vez, com todas as
+ * ofertas publicadas e disponíveis. O filtro de finalidade encontra o imóvel se
+ * alguma oferta combinar e destaca o preço dela; tipo e localidade como em
+ * listPublishedOffers. Ordem: publicação mais recente primeiro.
+ */
+export async function listPublishedListings(
+  db: Database,
+  filters: PublicOfferFilters = {},
+): Promise<PublicListing[]> {
+  const { purpose, ...rest } = filters;
+  return groupListings(await listPublishedOffers(db, rest), purpose);
+}
+
+/**
+ * Imóvel para a página pública (#21): o imóvel com as ofertas publicadas e
+ * disponíveis, ou "gone" se ele existe mas nenhuma está no ar, ou null se não
+ * existe.
+ */
+export async function findPublicListing(
+  db: Database,
+  propertyId: string,
+  purpose?: OfferPurpose,
+): Promise<PublicListing | "gone" | null> {
+  const [listing] = groupListings(await listPublishedOffers(db, { propertyId }));
+  if (listing) {
+    if (!purpose) return listing;
+    // Quem chega da busca com uma finalidade vê essa oferta em destaque.
+    return groupListings(await listPublishedOffers(db, { propertyId }), purpose)[0] ?? listing;
+  }
+  const [row] = await db
+    .select({ id: properties.id })
+    .from(properties)
+    .where(eq(properties.id, propertyId))
+    .limit(1);
+  return row ? "gone" : null;
 }

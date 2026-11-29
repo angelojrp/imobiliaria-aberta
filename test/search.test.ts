@@ -72,23 +72,32 @@ describe("busca no catálogo público", async () => {
 
   const search = (url: string) => app.inject({ method: "GET", url });
   const titles = (body: string) =>
-    [...body.matchAll(/<h3 class="card-title">([^<]*)<\/h3>/g)].map((m) => m[1]);
+    [...body.matchAll(/<a class="card-link" href="[^"]*">([^<]*)<\/a>/g)].map((m) => m[1]);
 
-  it("sem filtros, lista só as ofertas publicadas e disponíveis", async () => {
+  it("sem filtros, lista cada imóvel uma vez, só com ofertas publicadas e disponíveis", async () => {
     const response = await search("/");
     expect(response.statusCode).toBe(200);
     expect(titles(response.body).sort()).toEqual([
       "Apartamento Centro",
       "Casa Arraial",
-      "Casa Arraial",
       "Terreno Escondido",
     ]);
+    // A casa à venda e para alugar aparece uma vez, com os dois preços: em destaque, o da
+    // oferta publicada mais recente (o aluguel); a venda vem como "também".
+    const body = response.body.replace(/\s/g, " ");
+    expect(body).toContain('<span>R$ 3.000,00</span><span class="per">/mês</span>');
+    expect(body).toContain("Também à venda · R$ 1.000,00");
     expect(response.body).not.toContain("Limpar filtros");
   });
 
-  it("filtra por finalidade", async () => {
+  it("filtra por finalidade e destaca o preço dela no cartão e na página", async () => {
     const response = await search("/?finalidade=rent");
     expect(titles(response.body).sort()).toEqual(["Apartamento Centro", "Casa Arraial"]);
+    // Na casa, o preço em destaque é o do aluguel, e a venda vem como "também".
+    const body = response.body.replace(/\s/g, " ");
+    expect(body).toContain('<span>R$ 3.000,00</span><span class="per">/mês</span>');
+    expect(body).toContain("Também à venda · R$ 1.000,00");
+    expect(response.body).toMatch(/href="\/imoveis\/[0-9a-f-]{36}\?finalidade=rent">Casa Arraial</);
     expect(response.body).toContain('value="rent" checked');
     expect(response.body).toContain("2 imóveis encontrados.");
   });
@@ -101,16 +110,9 @@ describe("busca no catálogo público", async () => {
 
   it("filtra por município ou bairro, sem diferença de acento e maiúscula", async () => {
     expect(titles((await search("/?local=eunapolis")).body)).toEqual(["Apartamento Centro"]);
-    expect(titles((await search("/?local=ARRAIAL%20D%27AJUDA")).body)).toEqual([
-      "Casa Arraial",
-      "Casa Arraial",
-    ]);
+    expect(titles((await search("/?local=ARRAIAL%20D%27AJUDA")).body)).toEqual(["Casa Arraial"]);
     const porto = await search("/?local=%20porto%20%20seguro%20");
-    expect(titles(porto.body).sort()).toEqual([
-      "Casa Arraial",
-      "Casa Arraial",
-      "Terreno Escondido",
-    ]);
+    expect(titles(porto.body).sort()).toEqual(["Casa Arraial", "Terreno Escondido"]);
     expect(porto.body).toContain('value="porto seguro"');
   });
 
@@ -165,7 +167,7 @@ describe("busca no catálogo público", async () => {
 
   it("campos vazios do formulário equivalem a sem filtro", async () => {
     const response = await search("/?finalidade=&tipo=&local=");
-    expect(titles(response.body)).toHaveLength(4);
+    expect(titles(response.body)).toHaveLength(3);
     expect(response.body).not.toContain("Limpar filtros");
   });
 

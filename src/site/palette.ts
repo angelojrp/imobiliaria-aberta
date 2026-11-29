@@ -20,10 +20,14 @@ export const NEUTRALS = {
   black: "#000000",
   /** --bg: fundo da página no modo claro. */
   bg: "#f7f5f1",
+  /** --surface-2: abas, contadores e trilhos no modo claro. */
+  surface2: "#f0ede7",
   /** --bg no modo escuro. */
   bgDark: "#121314",
   /** --surface no modo escuro (cartões e campos). */
   surfaceDark: "#1b1d1f",
+  /** --surface-2 no modo escuro. */
+  surface2Dark: "#24272a",
 } as const;
 
 export interface Palette {
@@ -35,7 +39,7 @@ export interface Palette {
   hover: string;
   /** Texto sobre `fill`: branco ou quase preto. */
   contrast: string;
-  /** Texto, links e ícones da cor no modo claro: ≥ 4,5:1 contra branco, --bg e `soft`. */
+  /** Texto, links e ícones da cor no modo claro: ≥ 4,5:1 contra branco, --bg, --surface-2 e `soft`. */
   ink: string;
   /** Fundo de selo e destaque no modo claro. */
   soft: string;
@@ -112,7 +116,7 @@ function until(
 export function palette(color: string): Palette {
   if (!isValidColor(color)) throw new Error("Cor inválida para a paleta.");
   const brand = color.toLowerCase();
-  const { white, black, bg, bgDark, surfaceDark } = NEUTRALS;
+  const { white, black, bg, surface2, bgDark, surfaceDark, surface2Dark } = NEUTRALS;
 
   const contrast = contrastColor(brand);
   // Para o texto do botão passar, a cor se afasta do texto: escurece sob texto
@@ -125,9 +129,10 @@ export function palette(color: string): Palette {
   const line = mix(brand, white, 0.7);
   const softDark = mix(brand, bgDark, 0.8);
 
-  // O texto da cor aparece sobre branco, sobre --bg e sobre o próprio selo.
-  const ink = until(brand, black, () => [white, bg, soft]);
-  const inkDark = until(brand, white, () => [surfaceDark, bgDark, softDark]);
+  // O texto da cor aparece sobre branco, sobre --bg, sobre --surface-2 (abas e
+  // contadores) e sobre o próprio selo.
+  const ink = until(brand, black, () => [white, bg, surface2, soft]);
+  const inkDark = until(brand, white, () => [surfaceDark, bgDark, surface2Dark, softDark]);
 
   return { brand, fill, hover, contrast, ink, soft, line, inkDark, softDark };
 }

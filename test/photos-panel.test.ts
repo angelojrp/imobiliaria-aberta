@@ -300,7 +300,14 @@ describe("fotos do anúncio", async () => {
     await publish(jar, id);
     const home = (await app.inject({ url: "/" })).body;
     expect(home).toContain(`src="/fotos/${variantOf(b.storageKey)}"`);
-    expect(home).toContain('alt="Foto principal: Apartamento com vista para o mar"');
+    // O cartão leva à página do imóvel, onde a principal abre o carrossel.
+    const link =
+      /class="card-link" href="(\/imoveis\/[^"]+)">Apartamento com vista para o mar</.exec(
+        home,
+      )?.[1];
+    expect(link).toBeDefined();
+    const listing = (await app.inject({ url: link as string })).body;
+    expect(listing).toContain('alt="Foto principal: Apartamento com vista para o mar"');
     expect(home).not.toContain(c.storageKey.slice(0, 36));
   });
 

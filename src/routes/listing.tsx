@@ -1,0 +1,713 @@
+import type { FastifyPluginAsyncTypebox } from "@fastify/type-provider-typebox";
+import type { FastifyReply } from "fastify";
+import { Type } from "typebox";
+import {
+  findPublicListing,
+  offerWhatsapp,
+  type PublicListing,
+  type PublicOfferSummary,
+} from "../catalog/catalog.js";
+import {
+  formatOfferPrice,
+  isOfferPurpose,
+  type OfferPurpose,
+  PROPERTY_TYPE_LABELS,
+} from "../catalog/model.js";
+import type { PublicPhoto } from "../catalog/photos.js";
+import type { Database } from "../db/client.js";
+import {
+  type SiteIdentity,
+  type SiteSettings,
+  SOCIAL_KEYS,
+  SOCIAL_NETWORKS,
+  whatsappUrl,
+} from "../site/settings.js";
+import { attributeValueText, characteristicItems, locationText } from "../views/catalog.js";
+import { Icon } from "../views/icons.js";
+import { photoOgUrl, photoVariantUrl, portraitImage, responsivePhoto } from "../views/images.js";
+import { PriceLine, PUBLIC_PHOTO_PREFIX, PURPOSE_BADGES } from "../views/offer-card.js";
+import {
+  EmptyState,
+  IDENTITY_PREFIX,
+  NotFoundContent,
+  PublicPage,
+  SOCIAL_ICONS,
+} from "../views/site.js";
+import { MemberPhoto } from "../views/team.js";
+import { assetUrl } from "./assets.js";
+
+export interface ListingOptions {
+  db: Database;
+  site: SiteSettings;
+  /** Endereço público do site, para o link da mensagem e o Open Graph. */
+  baseUrl: string;
+}
+
+/** Script do carrossel e do lightbox (melhoria progressiva). */
+export const GALLERY_SCRIPT = "/assets/galeria.js";
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+
+const Params = Type.Object({ id: Type.String({ maxLength: 60 }) }, { additionalProperties: false });
+const Query = Type.Object(
+  { finalidade: Type.Optional(Type.String({ maxLength: 20 })) },
+  { additionalProperties: false },
+);
+
+/** Código curto do imóvel, para a mensagem e o cabeçalho: o começo do id. */
+export function listingCode(id: string): string {
+  return id.slice(0, 8).toUpperCase();
+}
+
+const PURPOSE_PHRASES: Record<OfferPurpose, string> = {
+  sale: "à venda por",
+  rent: "para alugar por",
+};
+const PRICE_LABELS: Record<OfferPurpose, string> = {
+  sale: "Valor de venda",
+  rent: "Aluguel mensal",
+};
+
+/** Mensagem pré-preenchida do WhatsApp (tela Compartilhar da proposta). */
+export function whatsappMessage(listing: PublicListing, url: string): string {
+  const offer = listing.featured;
+  return `Olá! Vi no site o imóvel "${listing.property.title}" (cód. ${listingCode(listing.id)}), ${PURPOSE_PHRASES[offer.purpose]} ${formatOfferPrice(offer.purpose, offer.priceCents)}. Ainda está disponível?\n${url}`;
+}
+
+/** Resumo para a busca e a prévia: "À venda · 3 quartos · 120 m² · Centro, Cidade". */
+function summaryText(listing: PublicListing): string {
+  const purposes = listing.offers.map((offer) => PURPOSE_BADGES[offer.purpose]).join(" e ");
+  const features = characteristicItems(listing.property).map((item) => item.text);
+  const place = locationText({ ...listing.location, reference: "" });
+  return [purposes, ...features, place].filter(Boolean).join(" · ");
+}
+
+/** Outra oferta do imóvel, com o link que a destaca. */
+function OtherOffer({ id, offer }: { id: string; offer: PublicOfferSummary }): JSX.Element {
+  const label = offer.purpose === "rent" ? "Também para alugar" : "Também à venda";
+  return (
+    <a class="small other-offer" href={`/imoveis/${id}?finalidade=${offer.purpose}`} safe>
+      {`${label}: ${formatOfferPrice(offer.purpose, offer.priceCents)}`}
+    </a>
+  );
+}
+
+/** Carrossel: scroll-snap e âncoras #foto-n, funciona sem JavaScript. */
+function Gallery({ listing }: { listing: PublicListing }): JSX.Element {
+  const photos = listing.photos;
+  const total = photos.length;
+  const title = listing.property.title;
+  return (
+    <section class="wrap gal-wrap" aria-roledescription="carrossel" aria-label="Fotos do imóvel">
+      <div class="gal" data-gal>
+        <div class="gal-track" tabindex="0">
+          {photos.map((photo, index) => {
+            const image = responsivePhoto(PUBLIC_PHOTO_PREFIX, photo, 1200);
+            const n = index + 1;
+            return (
+              <figure
+                class="gal-slide"
+                id={`foto-${n}`}
+                aria-roledescription="foto"
+                aria-label={`${n} de ${total}`}
+              >
+                <img
+                  src={image.src}
+                  srcset={image.srcset}
+                  sizes="(min-width: 880px) 1136px, 100vw"
+                  width={image.width}
+                  height={image.height}
+                  alt={n === 1 ? `Foto principal: ${title}` : `Foto ${n} de ${title}`}
+                  loading={index === 0 ? "eager" : "lazy"}
+                  fetchpriority={index === 0 ? "high" : "auto"}
+                  decoding="async"
+                />
+                <span class="gal-count" aria-hidden="true" safe>{`${n} / ${total}`}</span>
+                {index > 0 ? (
+                  <a class="gal-nav prev" href={`#foto-${n - 1}`} aria-label="Foto anterior">
+                    <Icon name="chevron-left" />
+                  </a>
+                ) : (
+                  ""
+                )}
+                {n < total ? (
+                  <a class="gal-nav next" href={`#foto-${n + 1}`} aria-label="Próxima foto">
+                    <Icon name="chevron-right" />
+                  </a>
+                ) : (
+                  ""
+                )}
+                <a
+                  class="gal-full"
+                  href={`/imoveis/${listing.id}/fotos#foto-${n}`}
+                  data-lightbox={String(index)}
+                >
+                  <Icon name="photo" size={18} />
+                  Tela cheia
+                </a>
+              </figure>
+            );
+          })}
+        </div>
+        {total > 1 ? (
+          <ul class="gal-thumbs" aria-label="Miniaturas">
+            {photos.map((photo, index) => (
+              <li>
+                <button
+                  class="gal-thumb"
+                  type="button"
+                  data-index={String(index)}
+                  aria-label={`Foto ${index + 1} de ${total}`}
+                  aria-current={index === 0 ? "true" : undefined}
+                >
+                  <img
+                    src={photoVariantUrl(PUBLIC_PHOTO_PREFIX, photo, "160")}
+                    alt=""
+                    width="96"
+                    height="68"
+                  />
+                </button>
+              </li>
+            ))}
+          </ul>
+        ) : (
+          ""
+        )}
+      </div>
+    </section>
+  );
+}
+
+/**
+ * Lightbox: o mesmo <dialog> para a página toda, vazio de imagens grandes até
+ * abrir (o galeria.js põe src e srcset). Sem JavaScript, "Tela cheia" leva a
+ * /imoveis/:id/fotos.
+ */
+function Lightbox({ listing }: { listing: PublicListing }): JSX.Element {
+  const photos = listing.photos;
+  const total = photos.length;
+  return (
+    <dialog class="lb" aria-label={`Fotos de ${listing.property.title}`} data-lightbox-dialog>
+      <div class="lb-top">
+        <span class="count" aria-live="polite" data-lb-count safe>{`1 / ${total}`}</span>
+        <span class="small lb-title" safe>
+          {listing.property.title}
+        </span>
+        <form method="dialog">
+          <button class="lb-btn" type="submit" aria-label="Fechar">
+            <Icon name="close" size={24} />
+          </button>
+        </form>
+      </div>
+      <div class="lb-stage">
+        <div class="lb-track" data-lb-track>
+          {photos.map((photo, index) => {
+            const image = responsivePhoto(PUBLIC_PHOTO_PREFIX, photo, 1600);
+            return (
+              <figure class="lb-slide" aria-label={`${index + 1} de ${total}`}>
+                <img
+                  alt={`Foto ${index + 1} de ${listing.property.title}`}
+                  width={image.width}
+                  height={image.height}
+                  data-src={image.src}
+                  data-srcset={image.srcset}
+                  sizes="100vw"
+                />
+              </figure>
+            );
+          })}
+        </div>
+        <button class="lb-btn prev" type="button" aria-label="Foto anterior" data-lb-prev>
+          <Icon name="chevron-left" size={24} />
+        </button>
+        <button class="lb-btn next" type="button" aria-label="Próxima foto" data-lb-next>
+          <Icon name="chevron-right" size={24} />
+        </button>
+      </div>
+      {total > 1 ? (
+        <ul class="lb-thumbs" aria-label="Miniaturas">
+          {photos.map((photo, index) => (
+            <li>
+              <button
+                class="lb-thumb"
+                type="button"
+                data-index={String(index)}
+                aria-label={`Foto ${index + 1} de ${total}`}
+              >
+                <img
+                  alt=""
+                  width="64"
+                  height="64"
+                  data-src={photoVariantUrl(PUBLIC_PHOTO_PREFIX, photo, "160")}
+                />
+              </button>
+            </li>
+          ))}
+        </ul>
+      ) : (
+        ""
+      )}
+    </dialog>
+  );
+}
+
+/** Quem atende: o corretor responsável (#71) ou o site. */
+function AgentCard({
+  listing,
+  identity,
+}: {
+  listing: PublicListing;
+  identity: SiteIdentity;
+}): JSX.Element {
+  const member = listing.responsible;
+  if (member) {
+    return (
+      <section class="box agent-card" aria-label="Quem atende">
+        <div class="who">
+          <span class="avatar-frame av-64">
+            <MemberPhoto member={member} size={64} />
+          </span>
+          <div class="stack who-text">
+            <b safe>{member.name}</b>
+            <span class="small t2" safe>
+              {["Corretor responsável", member.creci ? `CRECI ${member.creci}` : ""]
+                .filter(Boolean)
+                .join(" · ")}
+            </span>
+          </div>
+        </div>
+        {member.instagram ? (
+          <div class="row">
+            <a
+              class="icon-btn"
+              href={member.instagram}
+              rel="noopener noreferrer"
+              aria-label={`Instagram de ${member.name}`}
+            >
+              <Icon name="instagram" />
+            </a>
+          </div>
+        ) : (
+          ""
+        )}
+      </section>
+    );
+  }
+  const networks = SOCIAL_KEYS.filter((network) => identity.social[network]);
+  const portrait = identity.portrait
+    ? portraitImage(IDENTITY_PREFIX, identity.portrait, 64)
+    : undefined;
+  return (
+    <section class="box agent-card" aria-label="Quem atende">
+      <div class="who">
+        {portrait ? (
+          <img
+            class="avatar av-64"
+            src={portrait.src}
+            srcset={portrait.srcset}
+            sizes="64px"
+            width={portrait.width}
+            height={portrait.height}
+            alt={`Foto de ${identity.name}`}
+            loading="lazy"
+          />
+        ) : (
+          ""
+        )}
+        <div class="stack who-text">
+          <b safe>{identity.name}</b>
+          {identity.creci ? <span class="small t2" safe>{`CRECI ${identity.creci}`}</span> : ""}
+        </div>
+      </div>
+      {networks.length > 0 ? (
+        <div class="row">
+          {networks.map((network) => (
+            <a
+              class="icon-btn"
+              href={identity.social[network]}
+              rel="noopener noreferrer me"
+              aria-label={SOCIAL_NETWORKS[network].label}
+            >
+              <Icon name={SOCIAL_ICONS[network]} />
+            </a>
+          ))}
+        </div>
+      ) : (
+        ""
+      )}
+    </section>
+  );
+}
+
+function ListingPage({
+  listing,
+  identity,
+  url,
+}: {
+  listing: PublicListing;
+  identity: SiteIdentity;
+  url: string;
+}): JSX.Element {
+  const { property, featured } = listing;
+  const others = listing.offers.slice(1);
+  const whatsapp = offerWhatsapp(listing, identity.whatsapp);
+  const chatUrl = whatsapp
+    ? `${whatsappUrl(whatsapp)}?text=${encodeURIComponent(whatsappMessage(listing, url))}`
+    : undefined;
+  const shareUrl = `https://wa.me/?text=${encodeURIComponent(`${property.title}\n${url}`)}`;
+  const place = locationText({ ...listing.location, reference: "" });
+  const fullPlace = locationText(listing.location);
+  const point = listing.location.point;
+  const features = characteristicItems(property);
+  const featureLabels: Record<string, string> = {
+    bed: "quartos",
+    bath: "banheiros",
+    car: "vagas",
+    area: "área útil",
+    land: "terreno",
+  };
+
+  const priceBlock = (
+    <>
+      <span class="small t2" safe>
+        {PRICE_LABELS[featured.purpose]}
+      </span>
+      <PriceLine offer={featured} large />
+      <span class="avail">
+        <Icon name="check-circle" size={18} />
+        Disponível
+      </span>
+      {others.map((offer) => (
+        <OtherOffer id={listing.id} offer={offer} />
+      ))}
+    </>
+  );
+
+  return (
+    <>
+      <div class="wrap crumbs">
+        <a class="back" href="/">
+          <Icon name="chevron-left" size={18} />
+          Ver todos os imóveis
+        </a>
+        <a
+          class="icon-btn"
+          href={shareUrl}
+          rel="noopener noreferrer"
+          aria-label="Compartilhar este imóvel no WhatsApp"
+        >
+          <Icon name="share" />
+        </a>
+      </div>
+      {listing.photos.length > 0 ? <Gallery listing={listing} /> : ""}
+      <div class="wrap pp">
+        <div class="pp-main">
+          <div class="pp-head">
+            <div class="row chips">
+              {listing.offers.map((offer) => (
+                <span class="chip chip-brand" safe>
+                  {PURPOSE_BADGES[offer.purpose]}
+                </span>
+              ))}
+              <span class="chip">
+                <Icon name="house" size={16} />
+                <span safe>{PROPERTY_TYPE_LABELS[property.type]}</span>
+              </span>
+              <span class="chip" safe>{`Cód. ${listingCode(listing.id)}`}</span>
+            </div>
+            <h1 safe>{property.title}</h1>
+            {place ? (
+              <span class="loc">
+                <Icon name="pin" />
+                <span safe>{place}</span>
+              </span>
+            ) : (
+              ""
+            )}
+            <div class="hide-wide stack pp-price">{priceBlock}</div>
+          </div>
+          {features.length > 0 ? (
+            <ul class="facts" aria-label="Características">
+              {features.map((feature) => {
+                const [value, ...rest] = feature.text.split(" ");
+                const label =
+                  feature.icon === "area" || feature.icon === "land"
+                    ? featureLabels[feature.icon]
+                    : rest.join(" ");
+                const shown =
+                  feature.icon === "area" || feature.icon === "land"
+                    ? `${value} m²`
+                    : (value ?? "");
+                return (
+                  <li class="fact">
+                    <span class="ic">
+                      <Icon name={feature.icon} />
+                    </span>
+                    <span>
+                      <b class="num" safe>
+                        {shown}
+                      </b>
+                      <small safe>{label}</small>
+                    </span>
+                  </li>
+                );
+              })}
+            </ul>
+          ) : (
+            ""
+          )}
+          {property.description ? (
+            <section class="stack" aria-labelledby="descricao">
+              <h2 id="descricao">Descrição</h2>
+              <p class="pre t2" safe>
+                {property.description}
+              </p>
+            </section>
+          ) : (
+            ""
+          )}
+          {listing.attributes.length > 0 ? (
+            <section class="stack" aria-labelledby="detalhes">
+              <h2 id="detalhes">Mais detalhes</h2>
+              <dl class="dl">
+                {listing.attributes.map((attribute) => (
+                  <div>
+                    <dt safe>{attribute.label}</dt>
+                    <dd safe>{attributeValueText(attribute)}</dd>
+                  </div>
+                ))}
+              </dl>
+            </section>
+          ) : (
+            ""
+          )}
+          {fullPlace ? (
+            <section class="stack" aria-labelledby="localizacao">
+              <h2 id="localizacao">Localização</h2>
+              <div class="box stack">
+                <p safe>{fullPlace}</p>
+                {point ? (
+                  <>
+                    <a class="btn btn-secondary" href={`geo:${point.latitude},${point.longitude}`}>
+                      <Icon name="map" />
+                      Abrir no aplicativo de mapas
+                    </a>
+                    <span class="small t2 num" safe>
+                      {`Ponto no mapa: ${point.latitude}, ${point.longitude}`}
+                    </span>
+                  </>
+                ) : (
+                  ""
+                )}
+              </div>
+            </section>
+          ) : (
+            ""
+          )}
+          <div class="hide-wide">
+            <AgentCard listing={listing} identity={identity} />
+          </div>
+        </div>
+        <aside class="pp-aside" aria-label="Preço e contato">
+          <div class="box stack show-wide-flex">
+            {priceBlock}
+            {chatUrl ? (
+              <a class="btn btn-primary btn-lg btn-block" href={chatUrl} rel="noopener noreferrer">
+                <Icon name="chat" />
+                Conversar no WhatsApp
+              </a>
+            ) : (
+              ""
+            )}
+            <a class="btn btn-secondary btn-block" href={shareUrl} rel="noopener noreferrer">
+              <Icon name="share" size={18} />
+              Compartilhar
+            </a>
+          </div>
+          <div class="show-wide">
+            <AgentCard listing={listing} identity={identity} />
+          </div>
+        </aside>
+      </div>
+      {chatUrl ? (
+        <div class="cta-bar">
+          <span class="p">
+            <b safe>{formatOfferPrice(featured.purpose, featured.priceCents)}</b>
+            <span class="xs muted" safe>
+              {[PROPERTY_TYPE_LABELS[property.type], listing.location.neighborhood]
+                .filter(Boolean)
+                .join(" · ")}
+            </span>
+          </span>
+          <a class="btn btn-primary" href={chatUrl} rel="noopener noreferrer">
+            <Icon name="chat" />
+            WhatsApp
+          </a>
+        </div>
+      ) : (
+        ""
+      )}
+      {listing.photos.length > 0 ? <Lightbox listing={listing} /> : ""}
+    </>
+  );
+}
+
+/** Todas as fotos grandes em coluna: o "Tela cheia" de quem navega sem JavaScript. */
+function PhotosPage({ listing }: { listing: PublicListing }): JSX.Element {
+  const total = listing.photos.length;
+  return (
+    <div class="wrap page-body stack">
+      <a class="back" href={`/imoveis/${listing.id}`}>
+        <Icon name="chevron-left" size={18} />
+        Voltar ao anúncio
+      </a>
+      <h1 safe>{`Fotos de ${listing.property.title}`}</h1>
+      <ol class="photo-column">
+        {listing.photos.map((photo: PublicPhoto, index) => {
+          const image = responsivePhoto(PUBLIC_PHOTO_PREFIX, photo, 1600);
+          return (
+            <li id={`foto-${index + 1}`}>
+              <img
+                src={image.src}
+                srcset={image.srcset}
+                sizes="100vw"
+                width={image.width}
+                height={image.height}
+                alt={`Foto ${index + 1} de ${total}`}
+                loading={index === 0 ? "eager" : "lazy"}
+              />
+            </li>
+          );
+        })}
+      </ol>
+    </div>
+  );
+}
+
+/**
+ * Página pública do imóvel (/imoveis/:id, #21): todas as ofertas publicadas e
+ * disponíveis, carrossel, lightbox, características, campos adicionais,
+ * localização autorizada, descrição e WhatsApp (do corretor responsável ou do
+ * site) com mensagem pronta. Imóvel sem oferta no ar: 410. Endereço que não
+ * existe: 404.
+ */
+export const listingRoutes: FastifyPluginAsyncTypebox<ListingOptions> = async (
+  app,
+  { db, site, baseUrl },
+) => {
+  const notFound = async (reply: FastifyReply, identity: SiteIdentity) =>
+    reply
+      .code(404)
+      .type("text/html; charset=utf-8")
+      .send(
+        await (
+          <PublicPage
+            identity={identity}
+            title={`Página não encontrada · ${identity.name}`}
+            current=""
+          >
+            <NotFoundContent />
+          </PublicPage>
+        ),
+      );
+
+  const gone = async (reply: FastifyReply, identity: SiteIdentity) =>
+    reply
+      .code(410)
+      .type("text/html; charset=utf-8")
+      .send(
+        await (
+          <PublicPage
+            identity={identity}
+            title={`Imóvel fora do site · ${identity.name}`}
+            current="imoveis"
+          >
+            <div class="wrap page-body">
+              <EmptyState icon="clock" title="Este imóvel não está mais disponível" heading="h1">
+                <p>
+                  Ele foi vendido, alugado ou saiu do site. Veja outras opções ou fale com a gente.
+                </p>
+                <a class="btn btn-primary" href="/">
+                  <Icon name="search" />
+                  Ver os imóveis disponíveis
+                </a>
+                {identity.whatsapp ? (
+                  <a
+                    class="btn btn-secondary"
+                    href={whatsappUrl(identity.whatsapp)}
+                    rel="noopener noreferrer"
+                  >
+                    <Icon name="chat" />
+                    Perguntar no WhatsApp
+                  </a>
+                ) : (
+                  ""
+                )}
+              </EmptyState>
+            </div>
+          </PublicPage>
+        ),
+      );
+
+  async function load(id: string, finalidade: string | undefined) {
+    if (!UUID.test(id)) return null;
+    const purpose = finalidade && isOfferPurpose(finalidade) ? finalidade : undefined;
+    return findPublicListing(db, id, purpose);
+  }
+
+  app.get(
+    "/imoveis/:id",
+    { schema: { params: Params, querystring: Query } },
+    async (request, reply) => {
+      const [identity, listing] = await Promise.all([
+        site.identity(),
+        load(request.params.id, request.query.finalidade),
+      ]);
+      if (!listing) return notFound(reply, identity);
+      if (listing === "gone") return gone(reply, identity);
+      const url = new URL(`/imoveis/${listing.id}`, baseUrl).href;
+      const cover = listing.photos[0];
+      const price = formatOfferPrice(listing.featured.purpose, listing.featured.priceCents);
+      const html = await (
+        <PublicPage
+          identity={identity}
+          title={`${listing.property.title} · ${price} · ${identity.name}`}
+          current="imoveis"
+          scripts={listing.photos.length > 0 ? [assetUrl(GALLERY_SCRIPT)] : []}
+          meta={{
+            description: summaryText(listing),
+            siteName: identity.name,
+            ogTitle: `${listing.property.title} · ${price}`,
+            canonical: url,
+            ogImage: cover
+              ? new URL(photoOgUrl(PUBLIC_PHOTO_PREFIX, cover), baseUrl).href
+              : undefined,
+            ogImageAlt: cover ? `Foto principal: ${listing.property.title}` : undefined,
+          }}
+        >
+          <ListingPage listing={listing} identity={identity} url={url} />
+        </PublicPage>
+      );
+      return reply.type("text/html; charset=utf-8").send(html);
+    },
+  );
+
+  app.get("/imoveis/:id/fotos", { schema: { params: Params } }, async (request, reply) => {
+    const [identity, listing] = await Promise.all([
+      site.identity(),
+      load(request.params.id, undefined),
+    ]);
+    if (!listing) return notFound(reply, identity);
+    if (listing === "gone") return gone(reply, identity);
+    const html = await (
+      <PublicPage
+        identity={identity}
+        title={`Fotos · ${listing.property.title} · ${identity.name}`}
+        current="imoveis"
+      >
+        <PhotosPage listing={listing} />
+      </PublicPage>
+    );
+    return reply.type("text/html; charset=utf-8").send(html);
+  });
+};

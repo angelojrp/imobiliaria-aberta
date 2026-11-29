@@ -1,6 +1,6 @@
-import type { PublicOffer } from "../catalog/catalog.js";
+import type { PublicListing, PublicOfferSummary } from "../catalog/catalog.js";
 import { formatOfferPrice, type OfferPurpose } from "../catalog/model.js";
-import { attributeValueText, characteristicItems, LocationLine } from "./catalog.js";
+import { characteristicItems, locationText } from "./catalog.js";
 import { Icon } from "./icons.js";
 import { responsivePhoto } from "./images.js";
 
@@ -13,12 +13,29 @@ export const PURPOSE_BADGES: Record<OfferPurpose, string> = {
   rent: "Para alugar",
 };
 
-/** Preço sem o "/mês", que vai à parte, menor. */
-function PriceLine({ offer }: { offer: PublicOffer }): JSX.Element {
+/** "Também para alugar" etc., para as ofertas além da destacada. */
+const ALSO_LABELS: Record<OfferPurpose, string> = {
+  sale: "Também à venda",
+  rent: "Também para alugar",
+};
+
+/** Endereço da página do imóvel; com a finalidade, a página destaca essa oferta. */
+export function listingUrl(id: string, purpose?: OfferPurpose): string {
+  return purpose ? `/imoveis/${id}?finalidade=${purpose}` : `/imoveis/${id}`;
+}
+
+/** Preço com o "/mês" à parte, menor. */
+export function PriceLine({
+  offer,
+  large = false,
+}: {
+  offer: PublicOfferSummary;
+  large?: boolean;
+}): JSX.Element {
   const price = formatOfferPrice(offer.purpose, offer.priceCents);
   const [value, per] = price.split("/");
   return (
-    <span class="price">
+    <span class={large ? "price-lg" : "price"}>
       <span safe>{value}</span>
       {per ? <span class="per" safe>{`/${per}`}</span> : ""}
     </span>
@@ -26,15 +43,26 @@ function PriceLine({ offer }: { offer: PublicOffer }): JSX.Element {
 }
 
 /**
- * Cartão de uma oferta na home e nos resultados: foto, finalidade, preço,
- * título, localização autorizada e características. Até a página do imóvel
- * existir (#21), a descrição e os campos adicionais ficam em "Mais detalhes".
+ * Cartão de um imóvel na home e nos resultados (#74): foto, finalidades,
+ * preço da oferta em destaque, as demais ofertas, título, localização
+ * autorizada e características. O título é o único link, e ele se estende
+ * sobre o cartão inteiro: a foto e qualquer ponto do cartão abrem a página
+ * do imóvel (#21), com um só ponto de foco para o teclado.
  */
-export function OfferCard({ offer, eager = false }: { offer: PublicOffer; eager?: boolean }) {
-  const [cover] = offer.photos;
+export function ListingCard({
+  listing,
+  highlight,
+  eager = false,
+}: {
+  listing: PublicListing;
+  highlight?: OfferPurpose | undefined;
+  eager?: boolean;
+}) {
+  const [cover] = listing.photos;
   const image = cover ? responsivePhoto(PUBLIC_PHOTO_PREFIX, cover, 400) : undefined;
-  const features = characteristicItems(offer.property);
-  const hasDetails = Boolean(offer.property.description) || offer.attributes.length > 0;
+  const features = characteristicItems(listing.property);
+  const others = listing.offers.slice(1);
+  const place = locationText({ ...listing.location, reference: "" });
   return (
     <li>
       <article class="card">
@@ -46,7 +74,7 @@ export function OfferCard({ offer, eager = false }: { offer: PublicOffer; eager?
               sizes="(min-width: 880px) 380px, (min-width: 560px) 50vw, 100vw"
               width={image.width}
               height={image.height}
-              alt={`Foto principal: ${offer.property.title}`}
+              alt=""
               loading={eager ? "eager" : "lazy"}
             />
           ) : (
@@ -56,29 +84,37 @@ export function OfferCard({ offer, eager = false }: { offer: PublicOffer; eager?
             </span>
           )}
           <div class="card-badges">
-            <span class="chip chip-solid" safe>
-              {PURPOSE_BADGES[offer.purpose]}
-            </span>
+            {listing.offers.map((offer) => (
+              <span class="chip chip-solid" safe>
+                {PURPOSE_BADGES[offer.purpose]}
+              </span>
+            ))}
           </div>
-          {offer.photos.length > 1 ? (
+          {listing.photos.length > 1 ? (
             <span class="card-count">
               <Icon name="photo" />
               <span class="sr-only">Fotos:</span>
-              <span safe>{String(offer.photos.length)}</span>
+              <span safe>{String(listing.photos.length)}</span>
             </span>
           ) : (
             ""
           )}
         </div>
         <div class="card-body">
-          <PriceLine offer={offer} />
-          <h3 class="card-title" safe>
-            {offer.property.title}
+          <PriceLine offer={listing.featured} />
+          <h3 class="card-title">
+            <a class="card-link" href={listingUrl(listing.id, highlight)} safe>
+              {listing.property.title}
+            </a>
           </h3>
-          <div class="loc">
-            <Icon name="pin" />
-            <LocationLine location={offer.location} />
-          </div>
+          {place ? (
+            <span class="loc">
+              <Icon name="pin" />
+              <span safe>{place}</span>
+            </span>
+          ) : (
+            ""
+          )}
           {features.length > 0 ? (
             <ul class="feats">
               {features.map((feature) => (
@@ -91,32 +127,11 @@ export function OfferCard({ offer, eager = false }: { offer: PublicOffer; eager?
           ) : (
             ""
           )}
-          {hasDetails ? (
-            <details class="card-more">
-              <summary>Mais detalhes</summary>
-              {offer.attributes.length > 0 ? (
-                <dl class="dl">
-                  {offer.attributes.map((attribute) => (
-                    <div>
-                      <dt safe>{attribute.label}</dt>
-                      <dd safe>{attributeValueText(attribute)}</dd>
-                    </div>
-                  ))}
-                </dl>
-              ) : (
-                ""
-              )}
-              {offer.property.description ? (
-                <p class="pre" safe>
-                  {offer.property.description}
-                </p>
-              ) : (
-                ""
-              )}
-            </details>
-          ) : (
-            ""
-          )}
+          {others.map((offer) => (
+            <span class="also" safe>
+              {`${ALSO_LABELS[offer.purpose]} · ${formatOfferPrice(offer.purpose, offer.priceCents)}`}
+            </span>
+          ))}
         </div>
       </article>
     </li>

@@ -11,7 +11,7 @@ import {
 } from "../site/settings.js";
 import { Icon, type IconName } from "./icons.js";
 import { logoImage, portraitImage } from "./images.js";
-import { Layout } from "./layout.js";
+import { Layout, type PageMeta } from "./layout.js";
 
 /** Prefixo das imagens da identidade (src/routes/identity.ts). */
 export const IDENTITY_PREFIX = "/identidade";
@@ -353,15 +353,25 @@ export function PublicPage({
   title,
   current,
   ogImage,
+  meta,
+  scripts,
   children,
 }: PropsWithChildren<{
   identity: SiteIdentity;
   title: string;
   current: string;
   ogImage?: string | undefined;
+  meta?: PageMeta | undefined;
+  scripts?: string[];
 }>): JSX.Element {
   return (
-    <Layout title={title} ogImage={ogImage} appearance={identity.appearance}>
+    <Layout
+      title={title}
+      ogImage={ogImage}
+      meta={meta}
+      scripts={scripts}
+      appearance={identity.appearance}
+    >
       <a class="skip" href="#conteudo">
         Pular para o conteúdo
       </a>

@@ -109,7 +109,7 @@ Cada componente é uma classe no CSS base. Estado, cor e variação são classe 
 | Alerta | `.alert` + `.alert-ok`, `.alert-warn`, `.alert-err`, `.alert-info` | Ícone e a palavra "OK.", "Atenção." ou "Corrigir." no início. Resumo de erro de formulário com `role="alert"` só depois do envio. |
 | Caixa | `.box`, `.box-soft`, `.divider` | Superfícies de agrupamento. |
 | Cabeçalho público | `.hdr-band` (faixa da cor com as cidades) + `.hdr-bar` (logotipo, nome, menu, WhatsApp); `<details class="menu">` no celular | Menu só com as páginas que existem; página atual com `aria-current="page"`. |
-| Cartão de oferta | `.card` > `.card-media` (foto 4:3, `.card-badges`, `.card-count`) + `.card-body` (`.price`, `.card-title`, `.loc`, `.feats`, `.also`) | O cartão inteiro é um link; a foto é decorativa (`alt=""`) porque o título está no texto. |
+| Cartão do imóvel | `.card` > `.card-media` (foto 4:3, `.card-badges`, `.card-count`) + `.card-body` (`.price`, `.card-title` com `.card-link`, `.loc`, `.feats`, `.also`) | Um cartão por imóvel, com todas as ofertas (#74). O título é o único link e cobre o cartão inteiro (`.card-link::after`): cursor de link e contorno de foco no cartão. A foto é decorativa (`alt=""`) porque o título está no texto. |
 | Busca | `.search`, `.search-fields`, `.type-pills`, `.filter-sum` (resumo em `<details>` no celular), `.filter-chips` | Os parâmetros da busca não mudam. |
 | Carrossel e lightbox | `.gal`, `.gal-track`, `.gal-slide`, `.gal-nav`, `.gal-full`, `.gal-thumbs`; `dialog.lb` | Ver a issue #21 e o [ADR-008 §6](../adr/adr-008-identidade-visual.md#6-javascript-só-como-melhoria-progressiva). |
 | Faixa do corretor | `.agent-band`, `.avatar` (`.av-48` a `.av-112`) | WhatsApp como ação principal. |
@@ -182,6 +182,7 @@ Telas reais com dados e imagens fictícias, tiradas com a cor padrão em 360 px 
 | Home | [home-celular.png](capturas/home-celular.png) | [home-desktop.png](capturas/home-desktop.png) |
 | Resultados da busca | [busca-celular.png](capturas/busca-celular.png) | [busca-desktop.png](capturas/busca-desktop.png) |
 | Sobre | [sobre-celular.png](capturas/sobre-celular.png) | [sobre-desktop.png](capturas/sobre-desktop.png) |
+| Página do imóvel | [imovel-celular.png](capturas/imovel-celular.png) | [imovel-desktop.png](capturas/imovel-desktop.png) · [lightbox-desktop.png](capturas/lightbox-desktop.png) |
 | Equipe | [equipe-celular.png](capturas/equipe-celular.png) | [equipe-desktop.png](capturas/equipe-desktop.png) |
 | Contato | [contato-celular.png](capturas/contato-celular.png) | [contato-desktop.png](capturas/contato-desktop.png) |
 | Painel · Entrar | [painel-entrar-celular.png](capturas/painel-entrar-celular.png) | |

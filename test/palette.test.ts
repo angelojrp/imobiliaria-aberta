@@ -14,13 +14,15 @@ const SURFACE_DARK_2 = "#24272a";
 /** Toda combinação de texto e borda que usa a cor do corretor. */
 function expectAccessible(color: string) {
   const p = palette(color);
-  const { white, bg, bgDark, surfaceDark } = NEUTRALS;
+  const { white, bg, surface2, bgDark, surfaceDark, surface2Dark } = NEUTRALS;
   const text: [string, string, string][] = [
     ["texto do botão", p.contrast, p.fill],
     ["texto do botão em hover", p.contrast, p.hover],
     ["link sobre branco", p.ink, white],
     ["link sobre o fundo", p.ink, bg],
     ["selo da cor", p.ink, p.soft],
+    ["aba ativa e contador", p.ink, surface2],
+    ["aba ativa no modo escuro", p.inkDark, surface2Dark],
     ["link no modo escuro", p.inkDark, surfaceDark],
     ["link sobre o fundo escuro", p.inkDark, bgDark],
     ["selo no modo escuro", p.inkDark, p.softDark],
