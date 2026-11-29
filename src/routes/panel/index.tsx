@@ -1,0 +1,82 @@
+import type { FastifyInstance } from "fastify";
+import type { Auth } from "../../auth/auth.js";
+import { authHeaders, forwardSetCookies, loadPanelContext } from "../../auth/fastify.js";
+import { listPasskeys } from "../../auth/users.js";
+import type { Database } from "../../db/client.js";
+import { ActionButton, Notice } from "../../views/forms.js";
+import { Layout } from "../../views/layout.js";
+import { panelOf, ROLE_LABELS } from "./context.js";
+import { securityRoutes } from "./security.js";
+
+export interface PanelOptions {
+  db: Database;
+  auth: Auth;
+  siteName: string;
+}
+
+/**
+ * Painel em /painel. Toda rota registrada aqui dentro exige sessão válida
+ * (bloqueio por padrão) e, em métodos que alteram dados, o token CSRF.
+ */
+export async function panelRoutes(app: FastifyInstance, opts: PanelOptions): Promise<void> {
+  const { db, auth, siteName } = opts;
+  app.decorateRequest("panel", null);
+
+  app.addHook("onRequest", async (_request, reply) => {
+    reply.header("cache-control", "no-store");
+  });
+
+  // Sessão conferida no onRequest, antes de qualquer validação ou leitura do corpo.
+  app.addHook("onRequest", async (request, reply) => {
+    const context = await loadPanelContext(auth, request, reply);
+    if (!context) {
+      if (request.method === "GET") return reply.redirect("/entrar", 303);
+      return reply
+        .code(401)
+        .type("text/plain; charset=utf-8")
+        .send("Sessão inválida ou encerrada.");
+    }
+    request.panel = context;
+  });
+
+  // CSRF antes da validação do corpo: requisição sem token recebe 403, nunca 400.
+  app.addHook("preValidation", (request, reply, done) => {
+    if (request.method === "GET" || request.method === "HEAD") return done();
+    app.csrfProtection(request, reply, done);
+  });
+
+  app.get("/", async (request, reply) => {
+    const { user } = panelOf(request);
+    const hasPasskey = (await listPasskeys(db, user.id)).length > 0;
+    const html = (
+      <Layout title={`Painel · ${siteName}`}>
+        <main>
+          <h1 safe>{siteName}</h1>
+          <p>
+            Olá, <span safe>{user.name}</span> ({ROLE_LABELS[user.role]}).
+          </p>
+          <Notice
+            message={
+              hasPasskey
+                ? undefined
+                : "Cadastre uma passkey em Segurança para entrar sem esperar o e-mail."
+            }
+          />
+          <nav>
+            <a href="/painel/seguranca">Segurança</a>
+          </nav>
+          <ActionButton action="/painel/sair" csrf={reply.generateCsrf()} label="Sair" />
+        </main>
+      </Layout>
+    );
+    return reply.type("text/html; charset=utf-8").send(await html);
+  });
+
+  app.post("/sair", async (request, reply) => {
+    const result = await auth.api.signOut({ headers: authHeaders(request), returnHeaders: true });
+    forwardSetCookies(reply, result.headers);
+    return reply.redirect("/entrar?saiu=1", 303);
+  });
+
+  await app.register(securityRoutes, { db, auth, siteName, prefix: "/seguranca" });
+}

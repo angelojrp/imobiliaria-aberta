@@ -14,8 +14,10 @@ src/
   app.ts           buildApp(): registra os plugins; sem abrir porta
   config.ts        ConfigSchema (TypeBox) + loadConfig()
   db/              client.ts, schema.ts, migrate.ts
-  routes/          um plugin por área (health.ts, home.tsx, ...)
-  views/           componentes TSX compartilhados
+  auth/            Better Auth (auth.ts), ponte com o Fastify, e-mail, usuários e sessões
+  routes/          um plugin por área (health.ts, installer.tsx, login.tsx, panel/, ...)
+  views/           componentes TSX compartilhados (layout, formulários)
+assets/            scripts do navegador (passkey.js), servidos por routes/assets.ts
 drizzle/           migrações SQL versionadas
 test/              Vitest + app.inject() contra MySQL real
 ```
@@ -89,21 +91,39 @@ Regras:
 
 ---
 
-## 6. Autenticação e painel (*planejado*, [ADR-003](../../docs/adr/adr-003-autenticacao-do-painel.md))
+## 6. Autenticação e painel ([ADR-003](../../docs/adr/adr-003-autenticacao-do-painel.md))
 
-- Acesso por passkey e por link enviado por e-mail, com biblioteca pronta. Não escreva fluxo de autenticação nem criptografia à mão.
-- Rotas do painel ficam **dentro de um plugin encapsulado** com o hook de autenticação. Assim, toda rota nova do painel já nasce protegida:
+A autenticação usa o **Better Auth** (adaptador Drizzle, plugins de link por e-mail e de passkey), configurado em [`src/auth/auth.ts`](../../src/auth/auth.ts). Não escreva fluxo de autenticação nem criptografia à mão: mude a configuração da biblioteca ou use `auth.api.*`.
 
-  ```ts
-  app.register(async (panel) => {
-    panel.addHook("preHandler", requireSession);   // bloqueio por padrão
-    await panel.register(offerPanelRoutes, { db });
-  }, { prefix: "/painel" });
-  ```
+| Peça | Onde |
+| --- | --- |
+| Endpoints do Better Auth (`/api/auth/*`) | rota-ponte em [`src/auth/fastify.ts`](../../src/auth/fastify.ts) |
+| Instalador (`/instalar`) | [`src/routes/installer.tsx`](../../src/routes/installer.tsx) |
+| Entrada (`/entrar`, `/entrar/link`, `/entrar/confirmar`) | [`src/routes/login.tsx`](../../src/routes/login.tsx) |
+| Painel e tela de Segurança (`/painel/*`) | [`src/routes/panel/`](../../src/routes/panel/index.tsx) |
+| Usuários, sessões e passkeys no banco | [`src/auth/users.ts`](../../src/auth/users.ts) |
+| Script de passkey no navegador | [`assets/passkey.js`](../../assets/passkey.js) |
 
-- Papéis: `owner` e `assistant`. Confira o papel no servidor em toda ação sensível.
+### Rota nova do painel
 
----
+Registre dentro de `panelRoutes` (ou de um plugin registrado por ele). O plugin confere a sessão no `onRequest` e o CSRF no `preValidation`, então toda rota nova já nasce protegida:
+
+```ts
+// src/routes/panel/index.tsx
+await app.register(offerPanelRoutes, { db, prefix: "/imoveis" });
+
+// dentro de offerPanelRoutes
+app.get("/", async (request, reply) => {
+  const { user } = panelOf(request); // usuário e sessão já conferidos
+});
+app.post("/:id/remover", { schema: { params, body }, onRequest: requireOwner }, handler);
+```
+
+- Papéis: `owner` (dono) e `assistant` (assistente). Ação restrita ao dono usa `onRequest: requireOwner`.
+- Formulário POST inclui `<CsrfField token={reply.generateCsrf()} />`. Com htmx, envie o token no cabeçalho `x-csrf-token`. No schema, `_csrf` é `Type.Optional`.
+- Depois de uma ação, redirecione com `303` e um código de aviso fixo (`?aviso=...`). Nunca reflita texto da URL na página.
+- Formulário público (fora do painel) com efeito colateral: `preValidation: app.csrfProtection` e `config: { rateLimit: { max, timeWindow } }`.
+- Para mudar quem recebe e-mail ou o texto do link, altere `sendMagicLink` em `auth.ts`. Testes recebem o e-mail pelo `CapturingMailer`.
 
 ## 7. Checklist de segurança
 
@@ -116,6 +136,7 @@ Use em toda mudança que envolva autenticação, formulários, upload, dados pes
 - [ ] Rota do painel registrada dentro do plugin com hook de autenticação.
 - [ ] Ação restrita ao dono confere o papel no servidor.
 - [ ] Instalador exige o código de instalação.
+- [ ] Link de acesso de uso único, com validade curta, guardado como hash e sem o token no log.
 
 **Entrada e saída**
 
@@ -144,6 +165,8 @@ Use em toda mudança que envolva autenticação, formulários, upload, dados pes
 
 - Rode `make test`. O [`test/global-setup.ts`](../../test/global-setup.ts) aplica as migrações no banco de testes.
 - Monte a aplicação com `createTestApp()` de [`test/helpers.ts`](../../test/helpers.ts) e use `app.inject()`.
-- Toda rota nova tem teste do caso feliz e de um caso de erro. Rotas do painel também testam acesso sem sessão.
+- Toda rota nova tem teste do caso feliz e de um caso de erro. Rotas do painel também testam acesso sem sessão e, nas ações do dono, a recusa ao assistente.
+- Para autenticação, use [`test/auth-helpers.ts`](../../test/auth-helpers.ts): `seedUsers()` cria dono e assistente, `loginWithLink()` entra pelo link por e-mail e devolve os cookies, `browse()` faz a requisição com os cookies e `SoftAuthenticator` gera respostas WebAuthn reais. Limpe o banco com `resetAuthData()` no `beforeEach`.
+- Os arquivos de teste rodam um por vez, porque compartilham o banco de testes.
 - Dados fictícios: "Imobiliária Exemplo", telefones e e-mails inventados.
 - Antes de abrir PR, rode `make verify`.

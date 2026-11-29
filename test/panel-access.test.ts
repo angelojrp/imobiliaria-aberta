@@ -1,0 +1,322 @@
+import { eq } from "drizzle-orm";
+import { afterAll, beforeEach, describe, expect, it } from "vitest";
+import { createUser } from "../src/auth/users.js";
+import { passkeys, sessions, users as usersTable } from "../src/db/schema.js";
+import {
+  browse,
+  CookieJar,
+  csrfToken,
+  loginWithLink,
+  SESSION_COOKIE,
+  type SeededUsers,
+  seedUsers,
+} from "./auth-helpers.js";
+import { createTestApp, resetAuthData } from "./helpers.js";
+
+describe("acesso ao painel", async () => {
+  const { app, db, mailer } = await createTestApp();
+  let users: SeededUsers;
+  afterAll(() => app.close());
+  beforeEach(async () => {
+    await resetAuthData(db);
+    mailer.messages.length = 0;
+    users = await seedUsers(db);
+  });
+
+  describe("sem sessão", () => {
+    it.each(["/painel", "/painel/seguranca"])("GET %s leva à tela de entrada", async (url) => {
+      const response = await app.inject({ url });
+      expect(response.statusCode).toBe(303);
+      expect(response.headers.location).toBe("/entrar");
+    });
+
+    it.each([
+      "/painel/sair",
+      "/painel/seguranca/usuarios",
+      "/painel/seguranca/sessoes/encerrar-todas",
+      `/painel/seguranca/usuarios/00000000-0000-4000-8000-000000000000/remover`,
+    ])("POST %s responde 401", async (url) => {
+      const response = await app.inject({ method: "POST", url, payload: {} });
+      expect(response.statusCode).toBe(401);
+    });
+
+    it("recusa cookie de sessão forjado", async () => {
+      const response = await app.inject({
+        url: "/painel",
+        headers: { cookie: `${SESSION_COOKIE}=token-forjado.assinatura` },
+      });
+      expect(response.statusCode).toBe(303);
+    });
+
+    it("recusa sessão vencida", async () => {
+      const jar = await loginWithLink(app, mailer, users.owner.email);
+      await db.update(sessions).set({ expiresAt: new Date(Date.now() - 1000) });
+
+      const response = await browse(app, jar, { url: "/painel" });
+      expect(response.statusCode).toBe(303);
+    });
+  });
+
+  describe("papéis", () => {
+    it("assistente entra no painel e na tela de Segurança, sem a lista de usuários", async () => {
+      const jar = await loginWithLink(app, mailer, users.assistant.email);
+
+      const panel = await browse(app, jar, { url: "/painel" });
+      expect(panel.statusCode).toBe(200);
+      expect(panel.body).toContain("(assistente)");
+
+      const security = await browse(app, jar, { url: "/painel/seguranca" });
+      expect(security.statusCode).toBe(200);
+      expect(security.body).toContain("Suas sessões");
+      expect(security.body).not.toContain("Dar acesso a uma pessoa");
+      expect(security.body).not.toContain(users.owner.email);
+    });
+
+    it("assistente não convida pessoas", async () => {
+      const jar = await loginWithLink(app, mailer, users.assistant.email);
+      const csrf = await csrfToken(app, jar, "/painel/seguranca");
+
+      const response = await browse(app, jar, {
+        method: "POST",
+        url: "/painel/seguranca/usuarios",
+        form: { _csrf: csrf, name: "Intrusa", email: "intrusa@exemplo.test", role: "owner" },
+      });
+
+      expect(response.statusCode).toBe(403);
+      const created = await db
+        .select()
+        .from(usersTable)
+        .where(eq(usersTable.email, "intrusa@exemplo.test"));
+      expect(created).toHaveLength(0);
+    });
+
+    it("assistente não remove o dono nem encerra as sessões dele", async () => {
+      const ownerJar = await loginWithLink(app, mailer, users.owner.email);
+      const jar = await loginWithLink(app, mailer, users.assistant.email);
+      const csrf = await csrfToken(app, jar, "/painel/seguranca");
+
+      for (const action of ["remover", "encerrar-sessoes"]) {
+        const response = await browse(app, jar, {
+          method: "POST",
+          url: `/painel/seguranca/usuarios/${users.owner.id}/${action}`,
+          form: { _csrf: csrf },
+        });
+        expect(response.statusCode).toBe(403);
+      }
+      const panel = await browse(app, ownerJar, { url: "/painel" });
+      expect(panel.statusCode).toBe(200);
+    });
+
+    it("dono convida um assistente, que recebe o link de primeiro acesso", async () => {
+      const jar = await loginWithLink(app, mailer, users.owner.email);
+      const csrf = await csrfToken(app, jar, "/painel/seguranca");
+
+      const response = await browse(app, jar, {
+        method: "POST",
+        url: "/painel/seguranca/usuarios",
+        form: {
+          _csrf: csrf,
+          name: "Corretor Exemplo",
+          email: "Corretor@Exemplo.test",
+          role: "assistant",
+        },
+      });
+
+      expect(response.statusCode).toBe(303);
+      expect(response.headers.location).toBe("/painel/seguranca?aviso=convite-enviado");
+      const [created] = await db
+        .select()
+        .from(usersTable)
+        .where(eq(usersTable.email, "corretor@exemplo.test"));
+      expect(created?.role).toBe("assistant");
+      expect(mailer.lastLinkTo("corretor@exemplo.test")).toBeDefined();
+
+      const invited = await loginWithLink(app, mailer, "corretor@exemplo.test");
+      const panel = await browse(app, invited, { url: "/painel" });
+      expect(panel.body).toContain("Corretor Exemplo");
+    });
+
+    it("dono não convida um e-mail já cadastrado", async () => {
+      const jar = await loginWithLink(app, mailer, users.owner.email);
+      const csrf = await csrfToken(app, jar, "/painel/seguranca");
+
+      const response = await browse(app, jar, {
+        method: "POST",
+        url: "/painel/seguranca/usuarios",
+        form: { _csrf: csrf, name: "Outra", email: users.assistant.email, role: "owner" },
+      });
+
+      expect(response.headers.location).toBe("/painel/seguranca?aviso=email-em-uso");
+      const [assistant] = await db
+        .select()
+        .from(usersTable)
+        .where(eq(usersTable.id, users.assistant.id));
+      expect(assistant?.role).toBe("assistant");
+    });
+
+    it("dono remove o assistente, e as sessões dele deixam de valer", async () => {
+      const assistantJar = await loginWithLink(app, mailer, users.assistant.email);
+      await db.insert(passkeys).values({
+        id: "11111111-1111-4111-8111-111111111111",
+        name: "Celular fictício",
+        publicKey: "chave-ficticia",
+        userId: users.assistant.id,
+        credentialID: "credencial-ficticia",
+        counter: 0,
+        deviceType: "singleDevice",
+        backedUp: false,
+        createdAt: new Date(),
+      });
+      const jar = await loginWithLink(app, mailer, users.owner.email);
+      const csrf = await csrfToken(app, jar, "/painel/seguranca");
+
+      const response = await browse(app, jar, {
+        method: "POST",
+        url: `/painel/seguranca/usuarios/${users.assistant.id}/remover`,
+        form: { _csrf: csrf },
+      });
+
+      expect(response.headers.location).toBe("/painel/seguranca?aviso=usuario-removido");
+      expect(
+        await db.select().from(sessions).where(eq(sessions.userId, users.assistant.id)),
+      ).toHaveLength(0);
+      expect(
+        await db.select().from(passkeys).where(eq(passkeys.userId, users.assistant.id)),
+      ).toHaveLength(0);
+      const blocked = await browse(app, assistantJar, { url: "/painel" });
+      expect(blocked.statusCode).toBe(303);
+    });
+
+    it("dois donos que se removem ao mesmo tempo deixam um dono", async () => {
+      const secondOwnerId = await createUser(db, {
+        name: "Sócio Exemplo",
+        email: "socio@imobiliaria-exemplo.test",
+        role: "owner",
+      });
+      const first = await loginWithLink(app, mailer, users.owner.email);
+      const second = await loginWithLink(app, mailer, "socio@imobiliaria-exemplo.test");
+      const firstCsrf = await csrfToken(app, first, "/painel/seguranca");
+      const secondCsrf = await csrfToken(app, second, "/painel/seguranca");
+
+      await Promise.all([
+        browse(app, first, {
+          method: "POST",
+          url: `/painel/seguranca/usuarios/${secondOwnerId}/remover`,
+          form: { _csrf: firstCsrf },
+        }),
+        browse(app, second, {
+          method: "POST",
+          url: `/painel/seguranca/usuarios/${users.owner.id}/remover`,
+          form: { _csrf: secondCsrf },
+        }),
+      ]);
+
+      const owners = await db.select().from(usersTable).where(eq(usersTable.role, "owner"));
+      expect(owners).toHaveLength(1);
+    });
+
+    it("dono não remove o próprio acesso", async () => {
+      const jar = await loginWithLink(app, mailer, users.owner.email);
+      const csrf = await csrfToken(app, jar, "/painel/seguranca");
+
+      const response = await browse(app, jar, {
+        method: "POST",
+        url: `/painel/seguranca/usuarios/${users.owner.id}/remover`,
+        form: { _csrf: csrf },
+      });
+
+      expect(response.headers.location).toBe("/painel/seguranca?aviso=proprio-usuario");
+      expect(
+        await db.select().from(usersTable).where(eq(usersTable.id, users.owner.id)),
+      ).toHaveLength(1);
+    });
+  });
+
+  describe("endpoints do Better Auth", () => {
+    it("assistente não muda o próprio papel", async () => {
+      const jar = await loginWithLink(app, mailer, users.assistant.email);
+      const response = await browse(app, jar, {
+        method: "POST",
+        url: "/api/auth/update-user",
+        json: { role: "owner" },
+      });
+
+      expect(response.statusCode).toBeGreaterThanOrEqual(400);
+      const [row] = await db.select().from(usersTable).where(eq(usersTable.id, users.assistant.id));
+      expect(row?.role).toBe("assistant");
+    });
+
+    it("não há cadastro aberto por e-mail e senha", async () => {
+      const response = await browse(app, new CookieJar(), {
+        method: "POST",
+        url: "/api/auth/sign-up/email",
+        json: { name: "Intrusa", email: "intrusa@exemplo.test", password: "senha-ficticia-123" },
+      });
+
+      expect(response.statusCode).toBeGreaterThanOrEqual(400);
+      expect(await db.select().from(usersTable)).toHaveLength(2);
+    });
+
+    it("não apaga a própria conta pelo Better Auth", async () => {
+      const jar = await loginWithLink(app, mailer, users.owner.email);
+      const response = await browse(app, jar, {
+        method: "POST",
+        url: "/api/auth/delete-user",
+        json: {},
+      });
+
+      expect(response.statusCode).toBeGreaterThanOrEqual(400);
+      expect(await db.select().from(usersTable)).toHaveLength(2);
+    });
+  });
+
+  describe("CSRF", () => {
+    it("recusa ação do painel sem token", async () => {
+      const jar = await loginWithLink(app, mailer, users.owner.email);
+      const response = await browse(app, jar, {
+        method: "POST",
+        url: "/painel/seguranca/sessoes/encerrar-todas",
+        form: {},
+      });
+
+      expect(response.statusCode).toBe(403);
+      expect(await db.select().from(sessions)).toHaveLength(1);
+    });
+
+    it("recusa token de outro navegador", async () => {
+      const jar = await loginWithLink(app, mailer, users.owner.email);
+      const other = new CookieJar();
+      const foreign = await csrfToken(app, other, "/entrar");
+
+      const response = await browse(app, jar, {
+        method: "POST",
+        url: "/painel/seguranca/sessoes/encerrar-todas",
+        form: { _csrf: foreign },
+      });
+
+      expect(response.statusCode).toBe(403);
+    });
+
+    it("aceita o token no cabeçalho, como o htmx envia", async () => {
+      const jar = await loginWithLink(app, mailer, users.owner.email);
+      const csrf = await csrfToken(app, jar, "/painel");
+
+      const response = await browse(app, jar, {
+        method: "POST",
+        url: "/painel/sair",
+        headers: { "x-csrf-token": csrf },
+      });
+
+      expect(response.statusCode).toBe(303);
+    });
+  });
+
+  it("responde o painel com cabeçalhos de segurança e sem cache", async () => {
+    const jar = await loginWithLink(app, mailer, users.owner.email);
+    const response = await browse(app, jar, { url: "/painel" });
+
+    expect(response.headers["cache-control"]).toBe("no-store");
+    expect(response.headers["x-frame-options"]).toBe("DENY");
+    expect(response.headers["content-security-policy"]).toContain("script-src 'self'");
+  });
+});

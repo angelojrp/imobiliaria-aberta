@@ -18,7 +18,13 @@ Configuração no painel da hospedagem:
 
 - **Versão do Node.js:** 22 ou 24.
 - **Arquivo de entrada:** `dist/server.js`. **Script de build:** `build`.
-- **Variáveis:** `DATABASE_URL` é obrigatória, no formato `mysql://usuario:senha@127.0.0.1:3306/banco`. Use `127.0.0.1`, e não `localhost`, que pode resolver para IPv6. A hospedagem não injeta as credenciais do banco. As demais variáveis têm padrão (veja [`src/config.ts`](../../src/config.ts)).
+- **Variáveis obrigatórias:**
+  - `DATABASE_URL`, no formato `mysql://usuario:senha@127.0.0.1:3306/banco`. Use `127.0.0.1`, e não `localhost`, que pode resolver para IPv6. A hospedagem não injeta as credenciais do banco.
+  - `BASE_URL`: o endereço público do site, com `https://`. As passkeys ficam vinculadas a esse domínio.
+  - `AUTH_SECRET`: pelo menos 32 caracteres aleatórios.
+  - `SMTP_HOST`, `SMTP_PORT` (465 ou 587), `SMTP_USER`, `SMTP_PASSWORD` e `SMTP_FROM`: sem SMTP a aplicação não inicia em produção.
+  - `INSTALL_CODE`: pelo menos 12 caracteres, exigido pelo instalador (`/instalar`) para criar o primeiro dono. Pode sair depois.
+- **Variáveis opcionais:** `TRUST_PROXY` (proxies confiáveis para o IP do visitante, usado no limite de tentativas) e as que têm padrão em [`src/config.ts`](../../src/config.ts).
 
 O que a validação mostrou ([ADR-002](../../docs/adr/adr-002-stack-da-aplicacao.md#validação-em-hospedagem-real)):
 
@@ -47,7 +53,7 @@ O roteiro de instalação para o corretor sai junto com o instalador.
 git clone https://github.com/angelojrp/open-real-estate.git
 cd open-real-estate
 make env       # cria .env a partir de .env.example
-make verify    # dependências, tipos, lint, XSS, build, migrações, testes e links
+make verify    # dependências, licenças, tipos, lint, XSS, build, migrações, testes e links
 make up        # aplicação em http://localhost:3000
 ```
 
@@ -56,7 +62,8 @@ Com `make up` rodando, `curl http://localhost:3000/healthz` responde `{"status":
 O fim esperado de `make verify` inclui:
 
 ```text
-Test Files  3 passed (3)
+Licenças: N pacotes conferidos, todos compatíveis com a Apache-2.0.
+Test Files  N passed (N)
 Documentação: N arquivos conferidos, nenhum link quebrado.
 ```
 
@@ -75,6 +82,7 @@ Para testar com MariaDB, defina `DB_IMAGE=mariadb:11.4` no `.env` e rode `make c
 | `make test` | Testes contra o banco. |
 | `make build` | Gera `dist/`. |
 | `make require-check` | Carrega `dist/` com `require()`, como o carregador da hospedagem (pega top-level await). |
+| `make license-check` | Licenças das dependências contra a lista aceita ([ADR-005](../../docs/adr/adr-005-licenca-do-projeto.md)). |
 | `make docs-check` | Links, âncoras e caminhos da documentação. |
 | `make verify` | Todas as verificações básicas. |
 | `make shell` | Shell no contêiner da aplicação. |
@@ -87,6 +95,7 @@ Para testar com MariaDB, defina `DB_IMAGE=mariadb:11.4` no `.env` e rode `make c
 - **Senha do banco trocada depois do primeiro `up`:** o volume mantém a senha antiga. Rode `make clean` e suba de novo.
 - **`Permission denied` em `node_modules` ou `dist`:** o contêiner roda com o seu uid/gid, que o `Makefile` exporta. Se chamar `docker compose` diretamente, rode antes `export HOST_UID=$(id -u) HOST_GID=$(id -g)`.
 - **Script de inicialização do banco:** os arquivos em `docker/mysql-init/` **não** podem ter bit de execução. O entrypoint só carrega com `source` os scripts não executáveis.
+- **Link de acesso no ambiente local:** sem `SMTP_*` no `.env`, o e-mail com o link aparece no log do `make up` (só em desenvolvimento). O link aponta para o `BASE_URL` do `.env.example` (`http://localhost:3000`). Para criar o primeiro dono, abra `/instalar` e use o `INSTALL_CODE` do `.env`. A passkey funciona em `localhost` sem HTTPS.
 - **Banco "pronto" cedo demais:** o healthcheck testa via TCP (`127.0.0.1`), porque o servidor temporário da inicialização só aceita socket.
 
 ---
@@ -101,5 +110,5 @@ Para testar com MariaDB, defina `DB_IMAGE=mariadb:11.4` no `.env` e rode `make c
 - [ ] Variável nova? `ConfigSchema`, `.env.example` e blueprint.
 - [ ] Segredo? Só no `.env` local ou na hospedagem; nunca em arquivos versionados.
 - [ ] Comando novo? Alvo no `Makefile` e, se for verificação, em `verify`.
-- [ ] Dependência nova? Versão exata no `package.json`, `package-lock.json` atualizado e `make verify` verde.
+- [ ] Dependência nova? Versão exata no `package.json`, `package-lock.json` atualizado, licença na lista `dependency_licenses` do blueprint (`make license-check`) e `make verify` verde.
 - [ ] Mudança de build ou inicialização? Confira o contrato da seção 1 e rode `make build require-check`.
