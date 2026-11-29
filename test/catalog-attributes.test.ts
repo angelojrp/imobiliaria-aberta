@@ -70,7 +70,7 @@ describe("validação dos campos adicionais", () => {
     expect(Object.keys(result.errors).sort()).toEqual(["label", "propertyType", "valueType"]);
   });
 
-  it("lê valores de texto e número e trata vazio como apagar", () => {
+  it("lê valores de texto e número, trata vazio como apagar e ignora ausentes", () => {
     const attrs = [
       { id: "a", valueType: "number" as const },
       { id: "b", valueType: "text" as const },
@@ -89,9 +89,10 @@ describe("validação dos campos adicionais", () => {
       value: new Map([
         ["a", { number: 1200 }],
         ["b", { text: "pé na areia" }],
-        ["c", null],
       ]),
     });
+    const blank = parseAttributeValues({ [attributeFieldName("c")]: "  " }, attrs);
+    expect(blank).toEqual({ ok: true, value: new Map([["c", null]]) });
     const bad = parseAttributeValues({ [attributeFieldName("a")]: "300m" }, attrs);
     expect(bad).toMatchObject({
       ok: false,
@@ -260,9 +261,29 @@ describe("campos adicionais no painel e no site", async () => {
     const page = await browse(app, owner, { url: `/painel/imoveis/${id}` });
     expect(page.body).toContain("Nenhum campo adicional para Apartamento.");
 
+    // Formulário antigo (do tipo anterior) não apaga valores do tipo atual.
+    const floor = await createField(owner, {
+      propertyType: "apartment",
+      label: "Andar",
+      valueType: "number",
+    });
+    await post(owner, `/painel/imoveis/${id}/campos`, { [attributeFieldName(floor.id)]: "7" });
+    const stale = await post(owner, `/painel/imoveis/${id}/campos`, {
+      [attributeFieldName(beach.id)]: "60",
+    });
+    expect(stale.statusCode).toBe(303);
+    const kept = await db
+      .select()
+      .from(propertyAttributeValues)
+      .where(eq(propertyAttributeValues.attributeId, floor.id));
+    expect(kept[0]?.numberValue).toBe(7);
+
     // Um id de outro tipo enviado à mão é ignorado.
     await post(owner, `/painel/imoveis/${id}/campos`, { [attributeFieldName(beach.id)]: "999" });
-    const [value] = await db.select().from(propertyAttributeValues);
+    const [value] = await db
+      .select()
+      .from(propertyAttributeValues)
+      .where(eq(propertyAttributeValues.attributeId, beach.id));
     expect(value?.numberValue).toBe(50);
   });
 
