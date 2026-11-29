@@ -1,18 +1,13 @@
-import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import {
-  bumpFor,
   type ConventionalCommit,
   envVariables,
-  nextVersion,
-  notesProblems,
+  mergeNotes,
+  NOTES_MARKER,
   parseCommitMessage,
   parseGitInput,
   parseVersion,
-  releaseBody,
-  renderNotes,
-  setLockVersion,
-  setTopLevelVersion,
+  releaseSections,
 } from "../scripts/release/conventional.js";
 import { parseReleases } from "../src/updates/releases.js";
 
@@ -32,6 +27,7 @@ describe("padrão das mensagens de commit", () => {
     });
     expect(commit("fix(security): limita tentativas de login").scope).toBe("security");
     expect(commit('Revert "feat: busca"').type).toBe("revert");
+    expect(commit("chore(main): release 0.13.0").type).toBe("chore");
   });
 
   it("marca mudança incompatível com ! ou com o rodapé BREAKING CHANGE", () => {
@@ -52,27 +48,8 @@ describe("padrão das mensagens de commit", () => {
   ])("recusa %j", (message) => {
     expect(parseCommitMessage(message).ok).toBe(false);
   });
-});
 
-describe("cálculo da versão", () => {
-  it("usa o maior aumento pedido pelos commits", () => {
-    expect(bumpFor([commit("docs: guia"), commit("test: casos")])).toBeNull();
-    expect(bumpFor([commit("docs: guia"), commit("fix: erro")])).toBe("patch");
-    expect(bumpFor([commit("perf: consulta")])).toBe("patch");
-    expect(bumpFor([commit("fix: erro"), commit("feat: busca")])).toBe("minor");
-    expect(bumpFor([commit("feat: busca"), commit("fix!: muda resposta")])).toBe("major");
-  });
-
-  it("em 0.x, uma mudança incompatível sobe o número do meio", () => {
-    expect(nextVersion([0, 3, 2], "major")).toEqual([0, 4, 0]);
-    expect(nextVersion([0, 3, 2], "minor")).toEqual([0, 4, 0]);
-    expect(nextVersion([0, 3, 2], "patch")).toEqual([0, 3, 3]);
-    expect(nextVersion([0, 0, 0], "minor")).toEqual([0, 1, 0]);
-    expect(nextVersion([1, 3, 2], "major")).toEqual([2, 0, 0]);
-    expect(nextVersion([1, 3, 2], "minor")).toEqual([1, 4, 0]);
-  });
-
-  it("lê só X.Y.Z, com v opcional", () => {
+  it("lê só versões X.Y.Z, com v opcional", () => {
     expect(parseVersion("v1.2.3")).toEqual([1, 2, 3]);
     expect(parseVersion("0.10.0")).toEqual([0, 10, 0]);
     expect(parseVersion("1.2.3-rc.1")).toBeNull();
@@ -80,111 +57,87 @@ describe("cálculo da versão", () => {
   });
 });
 
-describe("rascunho das notas", () => {
+describe("seções das notas da release", () => {
   const base = {
-    version: "0.4.0",
     previousTag: "v0.3.2",
     migrations: [] as string[],
     configAdded: [] as string[],
     configRemoved: [] as string[],
-    configChanged: false,
   };
 
-  it("separa segurança, migrações, configuração, novidades e correções", () => {
-    const notes = renderNotes({
+  it("separa segurança, migrações e configuração", () => {
+    const sections = releaseSections({
       ...base,
       commits: [
         commit("feat: busca por bairro"),
-        commit("fix: foto principal some ao reordenar"),
         commit("fix(security): escapa o nome do site no título"),
         commit("feat(config): limite de fotos por anúncio"),
+        commit("refactor(db)!: renomeia a tabela de fotos"),
         commit("docs: atualiza o roteiro"),
-        commit("feat!: novo formato do feed"),
       ],
       migrations: ["drizzle/0007_bairros.sql"],
       configAdded: ["MAX_PHOTOS"],
       configRemoved: ["OLD_FLAG"],
-      configChanged: true,
     });
-    const headings = [...notes.matchAll(/^## (.+)$/gm)].map((match) => match[1]);
-    expect(headings).toEqual(["Segurança", "Migrações", "Configuração", "Novidades", "Correções"]);
-    expect(notes).toMatch(/^# Versão 0\.4\.0$/m);
-    expect(notes).toContain("## Segurança\n\n- Escapa o nome do site no título.");
-    expect(notes).toContain("- `drizzle/0007_bairros.sql`.");
-    expect(notes).toContain("- Limite de fotos por anúncio.");
-    expect(notes).toContain("- Variável nova: `MAX_PHOTOS`.");
-    expect(notes).toContain("- Variável removida: `OLD_FLAG`.");
-    expect(notes).toContain("- **Incompatível:** Novo formato do feed.");
-    expect(notes).not.toContain("roteiro");
-    expect(notesProblems(notes)).toEqual(["ainda há marcas REVISAR para revisar e apagar"]);
+    const headings = [...sections.matchAll(/^### (.+)$/gm)].map((match) => match[1]);
+    expect(headings).toEqual(["Segurança", "Migrações", "Configuração"]);
+    expect(sections.startsWith(NOTES_MARKER)).toBe(true);
+    expect(sections).toContain("- Escapa o nome do site no título.");
+    expect(sections).toContain("- **Incompatível:** Renomeia a tabela de fotos.");
+    expect(sections).toContain("- `drizzle/0007_bairros.sql`.");
+    expect(sections).toContain("- Limite de fotos por anúncio.");
+    expect(sections).toContain("- Variável nova: `MAX_PHOTOS`.");
+    expect(sections).toContain("- Variável removida: `OLD_FLAG`.");
+    expect(sections).not.toContain("bairro.");
+    expect(sections).not.toContain("Atualiza o roteiro");
   });
 
-  it("sem correção de segurança, não cria a seção que dispara o alerta no painel", () => {
-    const notes = renderNotes({ ...base, commits: [commit("fix: erro de digitação")] });
-    expect(notes).not.toContain("Segurança");
-    expect(notes).not.toContain("## Migrações");
-    expect(notes).not.toContain("## Configuração");
-  });
-
-  it("mostra mudança incompatível de qualquer tipo", () => {
-    const notes = renderNotes({ ...base, commits: [commit("refactor!: remove a API antiga")] });
-    expect(notes).toContain("## Novidades\n\n- **Incompatível:** Remove a API antiga.");
-  });
-
-  it("pede revisão da configuração quando só o config.ts mudou", () => {
-    const notes = renderNotes({ ...base, commits: [commit("fix: erro")], configChanged: true });
-    expect(notes).toContain("## Configuração\n\n<!-- REVISAR:");
+  it("sem segurança, migração nem configuração, não acrescenta nada", () => {
+    expect(
+      releaseSections({ ...base, commits: [commit("feat: busca"), commit("fix: erro")] }),
+    ).toBe("");
   });
 
   it("na primeira versão, não lista migrações nem variáveis", () => {
-    const notes = renderNotes({
+    const sections = releaseSections({
       ...base,
       previousTag: undefined,
       commits: [commit("feat: catálogo")],
       migrations: ["drizzle/0000_init.sql"],
       configAdded: ["DATABASE_URL"],
     });
-    expect(notes).toContain("primeira versão publicada");
-    expect(notes).not.toContain("## Migrações");
-    expect(notes).not.toContain("## Configuração");
+    expect(sections).toBe("");
   });
 
-  it("notas revisadas viram o corpo da release, que o painel reconhece como de segurança", () => {
-    const reviewed = "# Versão 0.4.1\n\n## Segurança\n\n- Corrige o escape do título.\n";
-    expect(notesProblems(reviewed)).toEqual([]);
-    const body = releaseBody(reviewed);
-    expect(body).toBe("## Segurança\n\n- Corrige o escape do título.\n");
+  it("entram depois do título da versão, e o painel reconhece a correção de segurança", () => {
+    const body =
+      "## [0.4.1](https://exemplo.test/compare/v0.4.0...v0.4.1) (2026-11-29)\n\n\n### Correções\n\n* **security:** escapa o título\n";
+    const sections = releaseSections({
+      ...base,
+      commits: [commit("fix(security): escapa o título")],
+    });
+    const notes = mergeNotes(body, sections);
+    expect(notes.split("\n")[0]).toBe(body.split("\n")[0]);
+    expect(notes.indexOf("### Segurança")).toBeLessThan(notes.indexOf("### Correções"));
+    expect(notes).toContain("* **security:** escapa o título");
+    // Num re-run do job, as seções não se repetem.
+    expect(mergeNotes(notes, sections)).toBe(notes);
+
     const [release] = parseReleases([
       {
         tag_name: "v0.4.1",
         html_url: "https://versoes.exemplo.test/releases/tag/v0.4.1",
         draft: false,
         prerelease: false,
-        body,
+        body: notes,
       },
     ]);
     expect(release).toMatchObject({ version: "0.4.1", security: true });
   });
 
-  it("recusa notas sem seção", () => {
-    expect(notesProblems("# Versão 0.4.1\n\nSem seções.\n")).toEqual(["nenhuma seção (## Título)"]);
-  });
-});
-
-describe("arquivos do npm", () => {
-  it("troca a versão do package.json e do package-lock.json sem reformatar", () => {
-    const pkg = readFileSync(new URL("../package.json", import.meta.url), "utf8");
-    const lock = readFileSync(new URL("../package-lock.json", import.meta.url), "utf8");
-    const newPkg = setTopLevelVersion(pkg, "9.8.7");
-    const newLock = setLockVersion(lock, "9.8.7");
-    expect(JSON.parse(newPkg).version).toBe("9.8.7");
-    expect(JSON.parse(newLock).version).toBe("9.8.7");
-    expect(JSON.parse(newLock).packages[""].version).toBe("9.8.7");
-    // Só as linhas de versão mudam; as dependências continuam com as versões delas.
-    const changed = (a: string, b: string) =>
-      a.split("\n").filter((line, index) => line !== b.split("\n")[index]).length;
-    expect(changed(pkg, newPkg)).toBe(1);
-    expect(changed(lock, newLock)).toBe(2);
+  it("notas sem título de versão recebem as seções no início; sem seções, ficam iguais", () => {
+    expect(mergeNotes("* item\n", "SECOES\n")).toBe("SECOES\n\n* item\n");
+    expect(mergeNotes("## [0.1.0]\n\n* item", "")).toBe("## [0.1.0]\n\n* item\n");
   });
 
   it("lê as variáveis do .env.example, inclusive as comentadas", () => {

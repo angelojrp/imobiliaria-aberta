@@ -1,7 +1,7 @@
 /**
- * Regras de versão do projeto: padrão das mensagens de commit, cálculo do
- * próximo número SemVer e rascunho das notas da versão.
- * Convenções em docs/guides/releasing.md.
+ * Regras de versão do projeto: padrão das mensagens de commit (que o
+ * release-please usa para calcular a versão) e as seções que o job de
+ * publicação acrescenta às notas da release. Convenções em docs/guides/releasing.md.
  */
 
 /** Tipos aceitos no início da mensagem de commit e do título do PR. */
@@ -90,7 +90,6 @@ export function parseCommitMessage(message: string): ParseResult {
 }
 
 export type Version = readonly [number, number, number];
-export type Bump = "major" | "minor" | "patch";
 
 const VERSION = /^v?(0|[1-9]\d{0,5})\.(0|[1-9]\d{0,5})\.(0|[1-9]\d{0,5})$/;
 
@@ -99,35 +98,6 @@ export function parseVersion(value: string): Version | null {
   const match = VERSION.exec(value.trim());
   if (!match) return null;
   return [Number(match[1]), Number(match[2]), Number(match[3])];
-}
-
-export const formatVersion = (version: Version): string => version.join(".");
-
-export function compareVersions(a: Version, b: Version): number {
-  return a[0] - b[0] || a[1] - b[1] || a[2] - b[2];
-}
-
-/** Maior aumento pedido pelos commits; null se nenhum muda a versão. */
-export function bumpFor(commits: readonly ConventionalCommit[]): Bump | null {
-  let bump: Bump | null = null;
-  for (const commit of commits) {
-    if (commit.breaking) return "major";
-    if (commit.type === "feat") bump = "minor";
-    else if ((commit.type === "fix" || commit.type === "perf") && bump === null) bump = "patch";
-  }
-  return bump;
-}
-
-/**
- * Próxima versão. Enquanto a versão for 0.x, uma mudança incompatível sobe o
- * número do meio; a 1.0.0 é escolhida à mão.
- */
-export function nextVersion(current: Version, bump: Bump): Version {
-  const [major, minor, patch] = current;
-  if (bump === "major" && major === 0) return [0, minor + 1, 0];
-  if (bump === "major") return [major + 1, 0, 0];
-  if (bump === "minor") return [major, minor + 1, 0];
-  return [major, minor, patch + 1];
 }
 
 /** Nomes das variáveis de um .env.example, inclusive as comentadas (# NOME=). */
@@ -140,12 +110,10 @@ export function envVariables(text: string): Set<string> {
   return names;
 }
 
-/** Marca de trecho que o mantenedor precisa revisar antes de publicar. */
-export const REVIEW_MARKER = "REVISAR";
-const review = (text: string) => `<!-- ${REVIEW_MARKER}: ${text} -->`;
+/** Marca das seções acrescentadas; evita repeti-las quando o job roda de novo. */
+export const NOTES_MARKER = "<!-- open-real-estate:notas -->";
 
-export interface NotesInput {
-  version: string;
+export interface SectionsInput {
   /** Tag da versão anterior; undefined na primeira versão. */
   previousTag: string | undefined;
   commits: readonly ConventionalCommit[];
@@ -154,22 +122,6 @@ export interface NotesInput {
   /** Variáveis que entraram e saíram do .env.example. */
   configAdded: readonly string[];
   configRemoved: readonly string[];
-  /** .env.example ou src/config.ts mudaram desde a versão anterior. */
-  configChanged: boolean;
-}
-
-/** Ordem das seções, a mesma de docs/guides/releasing.md. */
-const SECTIONS = ["Segurança", "Migrações", "Configuração", "Novidades", "Correções"] as const;
-type Section = (typeof SECTIONS)[number];
-
-function sectionFor(commit: ConventionalCommit): Section | undefined {
-  const scoped = commit.scope && NOTE_SCOPES[commit.scope as keyof typeof NOTE_SCOPES];
-  if (scoped) return scoped;
-  if (commit.type === "feat") return "Novidades";
-  if (commit.type === "fix" || commit.type === "perf") return "Correções";
-  // Mudança incompatível de outro tipo (refactor!, build!...) também precisa aparecer.
-  if (commit.breaking) return "Novidades";
-  return undefined;
 }
 
 const sentence = (text: string) => {
@@ -177,82 +129,83 @@ const sentence = (text: string) => {
   return `${trimmed.charAt(0).toUpperCase()}${trimmed.slice(1)}.`;
 };
 
-/** Rascunho das notas da versão, em Markdown, com marcas REVISAR. */
-export function renderNotes(input: NotesInput): string {
-  const items = new Map<Section, string[]>(SECTIONS.map((section) => [section, []]));
-  for (const commit of input.commits) {
-    const section = sectionFor(commit);
-    if (!section) continue;
-    const prefix = commit.breaking ? "**Incompatível:** " : "";
-    items.get(section)?.push(`- ${prefix}${sentence(commit.description)}`);
+const scoped = (commits: readonly ConventionalCommit[], scope: keyof typeof NOTE_SCOPES) =>
+  commits
+    .filter((commit) => commit.scope === scope)
+    .map(
+      (commit) => `- ${commit.breaking ? "**Incompatível:** " : ""}${sentence(commit.description)}`,
+    );
+
+/**
+ * Seções Segurança, Migrações e Configuração, que o release-please não separa
+ * (ele agrupa só pelo tipo do commit). O título "Segurança" faz o painel dos
+ * sites instalados mostrar o aviso como atualização de segurança. Vazio se a
+ * versão não tem nada disso.
+ */
+export function releaseSections(input: SectionsInput): string {
+  const sections: string[] = [];
+
+  const security = scoped(input.commits, "security");
+  if (security.length > 0) {
+    sections.push(
+      [
+        "### Segurança",
+        "",
+        "Esta versão corrige falhas de segurança. Atualize o quanto antes.",
+        "",
+        ...security,
+      ].join("\n"),
+    );
   }
 
-  if (input.previousTag) {
-    const migrations = items.get("Migrações") ?? [];
-    for (const file of input.migrations) migrations.push(`- \`${file}\`.`);
-    if (migrations.length > 0) {
-      migrations.push(
-        review(
-          "diga o que muda no banco e se a volta para a versão anterior exige restaurar o backup do banco.",
-        ),
-      );
-    }
-    const config = items.get("Configuração") ?? [];
-    for (const name of input.configAdded) config.push(`- Variável nova: \`${name}\`.`);
-    for (const name of input.configRemoved) config.push(`- Variável removida: \`${name}\`.`);
-    if (config.length > 0 || input.configChanged) {
-      config.push(
-        review(
-          "a configuração mudou (.env.example ou src/config.ts). Diga o que o corretor precisa criar, mudar ou apagar no painel da hospedagem; se nada, apague esta seção.",
-        ),
-      );
-    }
+  // Na primeira versão, tudo é novo: migrações e variáveis estão no roteiro de instalação.
+  const first = input.previousTag === undefined;
+  const migrations = [
+    ...scoped(input.commits, "db"),
+    ...(first ? [] : input.migrations.map((file) => `- \`${file}\`.`)),
+  ];
+  if (migrations.length > 0) {
+    sections.push(
+      [
+        "### Migrações",
+        "",
+        "Esta versão altera o banco. As migrações rodam sozinhas na primeira inicialização. Faça o backup do banco antes de atualizar: para voltar à versão anterior, é preciso restaurá-lo.",
+        "",
+        ...migrations,
+      ].join("\n"),
+    );
   }
 
-  const lines = [`# Versão ${input.version}`, ""];
-  lines.push(
-    review(
-      input.previousTag
-        ? `rascunho gerado a partir dos commits desde ${input.previousTag}. Reescreva os itens para o corretor, confira as seções e apague todas as marcas ${REVIEW_MARKER}.`
-        : `primeira versão publicada. Resuma o que o site já faz e apague todas as marcas ${REVIEW_MARKER}.`,
-    ),
-  );
-  for (const section of SECTIONS) {
-    const sectionItems = items.get(section) ?? [];
-    if (sectionItems.length === 0) continue;
-    lines.push("", `## ${section}`, "", ...sectionItems);
+  const config = [
+    ...scoped(input.commits, "config"),
+    ...(first ? [] : input.configAdded.map((name) => `- Variável nova: \`${name}\`.`)),
+    ...(first ? [] : input.configRemoved.map((name) => `- Variável removida: \`${name}\`.`)),
+  ];
+  if (config.length > 0) {
+    sections.push(
+      [
+        "### Configuração",
+        "",
+        "Confira as variáveis no painel da hospedagem antes de reiniciar a aplicação. O roteiro de instalação descreve cada uma.",
+        "",
+        ...config,
+      ].join("\n"),
+    );
   }
-  return `${lines.join("\n")}\n`;
+
+  return sections.length === 0 ? "" : `${NOTES_MARKER}\n${sections.join("\n\n")}\n`;
 }
 
-/** Problemas que impedem publicar as notas; vazio se estão prontas. */
-export function notesProblems(text: string): string[] {
-  const problems: string[] = [];
-  if (text.includes(REVIEW_MARKER)) {
-    problems.push(`ainda há marcas ${REVIEW_MARKER} para revisar e apagar`);
-  }
-  if (!/^## \S/m.test(text)) problems.push("nenhuma seção (## Título)");
-  return problems;
-}
-
-/** Corpo da release: as notas sem o título "# Versão X.Y.Z". */
-export function releaseBody(text: string): string {
-  return `${text.replace(/^# .*\n+/, "").trim()}\n`;
-}
-
-/** Troca o primeiro campo "version" de nível superior de um JSON do npm, sem reformatar. */
-export function setTopLevelVersion(json: string, version: string): string {
-  const pattern = /^( {2}"version": )"[^"]*"/m;
-  if (!pattern.test(json)) throw new Error('campo "version" de nível superior não encontrado');
-  return json.replace(pattern, `$1"${version}"`);
-}
-
-/** Atualiza a versão no package-lock.json: no topo e no pacote raiz (packages[""]). */
-export function setLockVersion(json: string, version: string): string {
-  const updated = setTopLevelVersion(json, version);
-  const root = /^( {4}"": \{\n(?: {6}.*\n)*? {6}"version": )"[^"]*"/m;
-  if (!root.test(updated)) throw new Error('versão de packages[""] não encontrada');
-  return updated.replace(root, `$1"${version}"`);
+/**
+ * Junta as seções às notas geradas pelo release-please, logo depois do título
+ * da versão ("## [X.Y.Z](...)"). Notas que já têm as seções ficam como estão.
+ */
+export function mergeNotes(body: string, sections: string): string {
+  const text = body.trim();
+  if (sections === "" || text.includes(NOTES_MARKER)) return `${text}\n`;
+  const [first = "", ...rest] = text.split("\n");
+  if (!first.startsWith("## ")) return `${sections}\n${text}\n`;
+  return `${first}\n\n${sections}\n${rest.join("\n").replace(/^\n+/, "\n")}\n`;
 }
 
 /**

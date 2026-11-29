@@ -13,7 +13,7 @@ COMMIT_RANGE ?= origin/develop..HEAD
 export HOST_UID ?= $(shell id -u)
 export HOST_GID ?= $(shell id -g)
 
-.PHONY: env install up down migrate typecheck lint xss test build require-check license-check release-check commit-check release-prepare docs-check verify shell clean
+.PHONY: env install up down migrate typecheck lint xss test build require-check license-check version-check commit-check release-notes docs-check verify shell clean
 
 env: ## Cria .env a partir de .env.example, sem sobrescrever
 	@test -f .env || cp .env.example .env
@@ -51,21 +51,21 @@ require-check: env ## Carrega dist/ com require(), como o carregador da hospedag
 license-check: env ## Confere se as licenças das dependências são compatíveis com a Apache-2.0
 	$(RUN_NODB) npm run check:licenses
 
-release-check: env ## Confere a versão do package.json, do package-lock.json e as notas da versão
-	$(RUN_NODB) npm run --silent check:release
+version-check: env ## Confere a mesma versão no package.json, no package-lock.json e no manifest do release-please
+	$(RUN_NODB) npm run --silent check:versions
 
 commit-check: env ## Confere o padrão das mensagens de commit em COMMIT_RANGE (e PR_TITLE, se definido)
 	input=$$(sh scripts/git-input.sh commits "$(COMMIT_RANGE)") && \
 	  printf '%s' "$$input" | $(RUN_PIPE) -e PR_TITLE app npm run --silent check:commits
 
-release-prepare: env ## Prepara a próxima versão (ou VERSION=X.Y.Z): package.json, package-lock.json e notas
-	input=$$(sh scripts/git-input.sh release) && \
-	  printf '%s' "$$input" | $(RUN_PIPE) app npm run --silent release:prepare -- $(VERSION)
+release-notes: env ## Notas da release TAG: as do release-please (arquivo BODY) com Segurança, Migrações e Configuração
+	input=$$(sh scripts/git-input.sh notes "$(TAG)") && \
+	  printf '%s' "$$input" | $(RUN_PIPE) app npm run --silent release:notes -- "$(BODY)"
 
 docs-check: env ## Confere links relativos dos Markdown e caminhos dos blueprints
 	$(RUN_NODB) npm run docs:check
 
-verify: install license-check release-check typecheck lint xss build require-check migrate test docs-check ## Executa todas as verificações básicas
+verify: install license-check version-check typecheck lint xss build require-check migrate test docs-check ## Executa todas as verificações básicas
 
 shell: env
 	$(RUN) bash

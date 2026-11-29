@@ -85,9 +85,9 @@ Para testar com MariaDB, defina `DB_IMAGE=mariadb:11.4` no `.env` e rode `make c
 | `make build` | Gera `dist/`. |
 | `make require-check` | Carrega `dist/` com `require()`, como o carregador da hospedagem (pega top-level await). |
 | `make license-check` | Licenças das dependências contra a lista aceita ([ADR-005](../../docs/adr/adr-005-licenca-do-projeto.md)). |
-| `make release-check` | Mesma versão no `package.json` e no `package-lock.json` e notas revisadas em `docs/releases/vX.Y.Z.md`. |
+| `make version-check` | Mesma versão no `package.json`, no `package-lock.json` e no `.release-please-manifest.json`. |
 | `make commit-check` | Padrão das mensagens de commit em `COMMIT_RANGE` (padrão `origin/develop..HEAD`) e em `PR_TITLE`, se definido. |
-| `make release-prepare` | Prepara a próxima versão: número, `package.json`, `package-lock.json` e rascunho das notas. `VERSION=X.Y.Z` escolhe o número. |
+| `make release-notes` | Usado pelo `release.yml`: notas da release `TAG` (as do release-please, no arquivo `BODY`) com as seções Segurança, Migrações e Configuração. |
 | `make docs-check` | Links, âncoras e caminhos da documentação. |
 | `make verify` | Todas as verificações básicas. |
 | `make shell` | Shell no contêiner da aplicação. |
@@ -101,7 +101,7 @@ Para testar com MariaDB, defina `DB_IMAGE=mariadb:11.4` no `.env` e rode `make c
 - **`Permission denied` em `node_modules` ou `dist`:** o contêiner roda com o seu uid/gid, que o `Makefile` exporta. Se chamar `docker compose` diretamente, rode antes `export HOST_UID=$(id -u) HOST_GID=$(id -g)`.
 - **Script de inicialização do banco:** os arquivos em `docker/mysql-init/` **não** podem ter bit de execução. O entrypoint só carrega com `source` os scripts não executáveis.
 - **Link de acesso no ambiente local:** sem `SMTP_*` no `.env`, o e-mail com o link aparece no log do `make up` (só em desenvolvimento). O link aponta para o `BASE_URL` do `.env.example` (`http://localhost:3000`). Para criar o primeiro dono, abra `/instalar` e use o `INSTALL_CODE` do `.env`. A passkey funciona em `localhost` sem HTTPS.
-- **`make commit-check` e `make release-prepare` usam o git do host:** o contêiner não tem git. O `scripts/git-input.sh` extrai os commits e as tags e os passa pela entrada padrão. A última versão é a maior tag `vX.Y.Z`, buscada no `origin`, e não a alcançável pelo `HEAD`: a tag fica no merge commit da `main`, fora do histórico da `develop`.
+- **`make commit-check` e `make release-notes` usam o git do host:** o contêiner não tem git. O `scripts/git-input.sh` extrai os commits e as tags e os passa pela entrada padrão. A versão anterior é a maior tag `vX.Y.Z` abaixo da nova, e não a alcançável pelo histórico, porque as tags ficam em commits da `main`.
 - **Banco "pronto" cedo demais:** o healthcheck testa via TCP (`127.0.0.1`), porque o servidor temporário da inicialização só aceita socket.
 
 ---
@@ -111,8 +111,9 @@ Para testar com MariaDB, defina `DB_IMAGE=mariadb:11.4` no `.env` e rode `make c
 - O [`ci.yml`](../../.github/workflows/ci.yml) roda `make verify` em PRs e em pushes para `main` e `develop`.
 - Matriz: MySQL 8.4 em AMD64 e ARM64, e MariaDB 11.4 em AMD64.
 - O [`commits.yml`](../../.github/workflows/commits.yml) roda `make commit-check` em cada PR: commits que não são merge e título no padrão `tipo(escopo opcional): descrição`. Nos PRs com origem em `wip/*` ou `develop`, que entram por merge commit, o título não é conferido.
-- O [`release.yml`](../../.github/workflows/release.yml) roda depois do CI verde num push da `main` e publica a versão do `package.json` (seção 4).
-- `main` e `develop` só aceitam código por PR, sem exceções, nem para os workflows. Nenhum workflow faz push nessas branches.
+- O [`release.yml`](../../.github/workflows/release.yml) roda a cada push na `main`: abre ou atualiza o PR de release e, quando ele é mesclado, publica a versão (seção 4).
+- `main` e `develop` só aceitam código por PR, sem exceções, nem para os workflows. Os workflows abrem PRs (o de release e o de back-merge), mas não fazem push nessas branches. A opção do repositório que permite ao GitHub Actions criar PRs precisa estar ligada.
+- PRs abertos pelo `GITHUB_TOKEN` não disparam o CI sozinhos. Dispare o workflow `CI` na branch do PR ou feche e reabra o PR.
 
 ---
 
@@ -123,10 +124,12 @@ O corretor atualiza pelo mesmo caminho da instalação (Git ou ZIP), seguindo o 
 - **Versão instalada:** o `version` do `package.json`, lido por [`src/updates/releases.ts`](../../src/updates/releases.ts) e mostrado no rodapé do painel.
 - **Aviso de versão nova:** quando o dono abre o painel, a aplicação consulta `UPDATE_CHECK_URL` (padrão: a lista pública de releases do projeto) se o resultado guardado em `app_settings` (`updates.check`) tiver mais de 24 h, ou 1 h depois de uma falha. Tempo limite de 3 s; a falha não bloqueia o painel nem apaga as versões já conhecidas.
 - **Segurança:** uma release cujas notas têm um título `Segurança` vira alerta no painel. Rascunhos, pré-releases e tags fora de `vX.Y.Z` são ignorados.
-- **Número da versão:** SemVer, calculado por `make release-prepare` a partir dos commits desde a última tag `vX.Y.Z`. `feat` sobe o número do meio, `fix` e `perf` sobem o último, e uma mudança incompatível (`!` ou `BREAKING CHANGE:`) sobe o primeiro. Enquanto a versão for `0.x`, a mudança incompatível sobe o do meio.
-- **Notas da versão:** `docs/releases/vX.Y.Z.md`, com as seções Segurança, Migrações, Configuração, Novidades e Correções. O rascunho vem com marcas `REVISAR`, e o `make release-check` (parte do `verify`) falha enquanto elas existirem.
-- **Publicar uma versão:** siga o [guia de publicação](../../docs/guides/releasing.md). A versão sobe num PR para a `develop`. Quando a `develop` chega à `main` e o CI fica verde, o [`release.yml`](../../.github/workflows/release.yml) roda o [`scripts/release-publish.sh`](../../scripts/release-publish.sh), que cria a tag `vX.Y.Z` no commit da `main`, a release com as notas e o ZIP `open-real-estate-vX.Y.Z.zip`, com os arquivos na raiz. Antes de publicar, ele confere se o ZIP passa no `npm ci`, no build e no `require()`. Se a release já existe, não faz nada.
-- **Pré-versões** não são geradas pelo fluxo. Uma pré-release criada à mão é ignorada pelo painel.
+- **Número da versão:** SemVer, calculado pelo [release-please](../../release-please-config.json) a partir dos commits convencionais. `feat` sobe o número do meio, `fix` e `perf` sobem o último. Enquanto a versão for `0.x`, uma mudança incompatível (`!` ou `BREAKING CHANGE:`) também sobe o do meio (`bump-minor-pre-major`). A primeira versão é a `0.1.0` (`initial-version`).
+- **Publicar uma versão:** siga o [guia de publicação](../../docs/guides/releasing.md). A `develop` vai para a `main` por PR. O [`release.yml`](../../.github/workflows/release.yml) abre o PR de release (versão no `package.json`, no `package-lock.json` e no manifest, mais o `CHANGELOG.md`). Mesclar esse PR cria a tag `vX.Y.Z` e a release em rascunho. No mesmo workflow:
+  - o job `zip` monta o `open-real-estate-vX.Y.Z.zip` com os arquivos na raiz ([`scripts/release-zip.sh`](../../scripts/release-zip.sh)) e confere se ele passa no `npm ci`, no build e no `require()`;
+  - o job `publicar` acrescenta às notas as seções Segurança (escopo `security`), Migrações (escopo `db` e `drizzle/*.sql` novos) e Configuração (escopo `config` e variáveis do `.env.example`), anexa o ZIP e tira a release do rascunho;
+  - o job `back-merge` abre o PR da `main` para a `develop`, que deve ser mesclado com merge commit.
+- **Pré-versões** não são geradas pelo fluxo. O disparo manual do `release.yml` numa branch monta o ZIP como artefato, para testar antes de publicar.
 
 Nos testes, `createTestApp()` deixa `UPDATE_CHECK_URL` vazio; os testes de atualização passam um `fetch` falso em `buildApp`.
 
@@ -139,4 +142,4 @@ Nos testes, `createTestApp()` deixa `UPDATE_CHECK_URL` vazio; os testes de atual
 - [ ] Comando novo? Alvo no `Makefile` e, se for verificação, em `verify`.
 - [ ] Dependência nova? Versão exata no `package.json`, `package-lock.json` atualizado, licença na lista `dependency_licenses` do blueprint (`make license-check`) e `make verify` verde.
 - [ ] Mudança de build ou inicialização? Confira o contrato da seção 1 e rode `make build require-check`.
-- [ ] Mudança no fluxo de versão (`scripts/release*`, `release.yml`, `commits.yml`)? Atualize o [guia de publicação](../../docs/guides/releasing.md) e confira com `DRY_RUN=1 sh scripts/release-publish.sh`, que monta e testa o ZIP sem publicar.
+- [ ] Mudança no fluxo de versão (`release-please-config.json`, `scripts/release*`, `release.yml`, `commits.yml`)? Atualize o [guia de publicação](../../docs/guides/releasing.md) e teste o ZIP com o disparo manual do `release.yml` na branch.
