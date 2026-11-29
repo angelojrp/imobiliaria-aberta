@@ -34,6 +34,8 @@ function offerRow(propertyId: string, offer: OfferInput, now: Date) {
     priceCents: offer.priceCents,
     status: "draft" as const,
     publishedAt: null,
+    available: true,
+    availabilityCheckedAt: null,
     createdAt: now,
     updatedAt: now,
   };
@@ -177,6 +179,26 @@ export async function withdrawOffer(
   return (await offerExists(db, propertyId, offerId)) ? "unchanged" : "not-found";
 }
 
+/**
+ * Registra a disponibilidade da oferta e a data da verificação. Confirmar de
+ * novo atualiza a data: é o registro de que alguém conferiu.
+ */
+export async function setOfferAvailability(
+  db: Database,
+  propertyId: string,
+  offerId: string,
+  available: boolean,
+): Promise<boolean> {
+  const now = new Date();
+  const [result] = await db
+    .update(offers)
+    .set({ available, availabilityCheckedAt: now, updatedAt: now })
+    .where(offerOf(propertyId, offerId));
+  if (result.affectedRows === 0) return false;
+  await touchProperty(db, propertyId, now);
+  return true;
+}
+
 async function offerExists(db: Database, propertyId: string, offerId: string) {
   const [row] = await db
     .select({ id: offers.id })
@@ -206,7 +228,7 @@ export interface PublicOffer {
 }
 
 /**
- * Ofertas que o site público pode mostrar: só as publicadas, das mais recentes
+ * Ofertas que o site público pode mostrar: só as publicadas e disponíveis, das mais recentes
  * às mais antigas. Seleciona só campos públicos. Toda consulta pública do
  * catálogo parte daqui.
  */
@@ -228,7 +250,7 @@ export async function listPublishedOffers(db: Database): Promise<PublicOffer[]> 
     })
     .from(offers)
     .innerJoin(properties, eq(offers.propertyId, properties.id))
-    .where(eq(offers.status, "published"))
+    .where(and(eq(offers.status, "published"), eq(offers.available, true)))
     .orderBy(desc(offers.publishedAt), asc(offers.id));
   return rows.map(({ id, purpose, priceCents, publishedAt, ...property }) => ({
     id,

@@ -9,6 +9,7 @@ import {
   listProperties,
   type PropertyWithOffers,
   publishOffer,
+  setOfferAvailability,
   updateOfferPrice,
   updateProperty,
   withdrawOffer,
@@ -52,6 +53,8 @@ const NOTICES: Record<string, string> = {
   "oferta-retirada": "Oferta retirada do site. Ela continua aqui e pode ser publicada de novo.",
   "ja-publicada": "A oferta já estava publicada.",
   "nao-publicada": "A oferta não estava publicada.",
+  "disponibilidade-confirmada": "Disponibilidade confirmada.",
+  "oferta-indisponivel": "Oferta marcada como indisponível. Ela não aparece no site.",
   "nao-encontrado": "Item não encontrado.",
 };
 
@@ -297,6 +300,33 @@ export const catalogRoutes: FastifyPluginAsyncTypebox<CatalogOptions> = async (
                       ""
                     )}
                   </p>
+                  <p>
+                    Disponibilidade:{" "}
+                    <strong>{offer.available ? "Disponível" : "Indisponível"}</strong>
+                    {" · "}
+                    {offer.availabilityCheckedAt ? (
+                      <>
+                        última confirmação em{" "}
+                        <span safe>{formatDate(offer.availabilityCheckedAt)}</span>
+                      </>
+                    ) : (
+                      "nunca confirmada"
+                    )}
+                  </p>
+                  <ActionButton
+                    action={`${offerUrl}/disponivel`}
+                    csrf={csrf}
+                    label="Confirmar disponibilidade"
+                  />
+                  {offer.available ? (
+                    <ActionButton
+                      action={`${offerUrl}/indisponivel`}
+                      csrf={csrf}
+                      label="Marcar como indisponível"
+                    />
+                  ) : (
+                    ""
+                  )}
                   <form method="post" action={`${offerUrl}/preco`}>
                     <CsrfField token={csrf} />
                     <PriceInput values={price.values} errors={price.errors} />
@@ -466,4 +496,20 @@ export const catalogRoutes: FastifyPluginAsyncTypebox<CatalogOptions> = async (
       );
     },
   );
+
+  for (const [path, available, notice] of [
+    ["disponivel", true, "disponibilidade-confirmada"],
+    ["indisponivel", false, "oferta-indisponivel"],
+  ] as const) {
+    app.post(
+      `/:id/ofertas/:offerId/${path}`,
+      { schema: { params: OfferParams, body: CsrfBody } },
+      async (request, reply) => {
+        const { id, offerId } = request.params;
+        if (!(await setOfferAvailability(db, id, offerId, available))) return notFound(reply);
+        request.log.info(`catálogo: disponibilidade ${available ? "confirmada" : "negada"}`);
+        return reply.redirect(propertyUrl(id, notice), 303);
+      },
+    );
+  }
 };

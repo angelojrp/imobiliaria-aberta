@@ -114,3 +114,7 @@ Dono e assistente cadastram, editam, publicam e retiram ofertas ([ADR-003](adr-0
 
 - **Vazamento de oferta não publicada** por uma consulta pública nova escrita fora de `src/catalog/catalog.ts`. Mitigação: regra no blueprint e no handbook e teste de que rascunho e oferta retirada não aparecem no site.
 - **Tipos de imóvel insuficientes** para o mercado local. Mitigação: revisão com os exemplos do piloto e com o mapeamento #26; acrescentar um código não exige migração.
+
+## Atualização — disponibilidade (#19)
+
+A oferta ganhou `available` (padrão verdadeiro) e `availability_checked_at` (null até a primeira verificação). Confirmar ou marcar como indisponível grava a data; `listPublishedOffers` passou a filtrar `available = true`. Disponibilidade é independente do estado de publicação: a oferta indisponível continua publicada e volta ao site quando confirmada de novo.
