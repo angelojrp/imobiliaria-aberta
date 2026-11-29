@@ -164,6 +164,10 @@ export const offers = mysqlTable(
     status: varchar("status", { length: 12 }).$type<OfferStatus>().notNull(),
     /** Última publicação; null enquanto rascunho. */
     publishedAt: datetime("published_at", { fsp: 3 }),
+    /** Disponível para negócio; a indisponível não aparece no site mesmo publicada. */
+    available: boolean("available").notNull().default(true),
+    /** Última vez que alguém do painel confirmou ou negou a disponibilidade; null se nunca. */
+    availabilityCheckedAt: datetime("availability_checked_at", { fsp: 3 }),
     createdAt: datetime("created_at", { fsp: 3 }).notNull(),
     updatedAt: datetime("updated_at", { fsp: 3 }).notNull(),
   },

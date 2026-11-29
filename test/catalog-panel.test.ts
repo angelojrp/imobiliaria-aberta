@@ -87,6 +87,8 @@ describe("cadastro de imóveis e ofertas no painel", async () => {
       `/painel/imoveis/${MISSING_ID}/ofertas/${MISSING_ID}/publicar`,
       `/painel/imoveis/${MISSING_ID}/ofertas/${MISSING_ID}/retirar`,
       `/painel/imoveis/${MISSING_ID}/ofertas/${MISSING_ID}/preco`,
+      `/painel/imoveis/${MISSING_ID}/ofertas/${MISSING_ID}/disponivel`,
+      `/painel/imoveis/${MISSING_ID}/ofertas/${MISSING_ID}/indisponivel`,
     ])("POST %s responde 401 e não grava nada", async (url) => {
       const response = await app.inject({ method: "POST", url, payload: listing });
       expect(response.statusCode).toBe(401);
@@ -205,6 +207,39 @@ describe("cadastro de imóveis e ofertas no painel", async () => {
     await post(jar, `${offerUrl}/publicar`);
     expect((await offerOf(id)).status).toBe("published");
     expect(await home()).toContain(listing.title);
+  });
+
+  it("confirma a disponibilidade e tira do site a oferta indisponível", async () => {
+    const jar = await loginWithLink(app, mailer, users.assistant.email);
+    const id = await createListing(jar);
+    const offer = await offerOf(id);
+    const offerUrl = `/painel/imoveis/${id}/ofertas/${offer.id}`;
+    expect(offer.available).toBe(true);
+    expect(offer.availabilityCheckedAt).toBeNull();
+    await post(jar, `${offerUrl}/publicar`);
+    expect(await home()).toContain(listing.title);
+
+    const unavailable = await post(jar, `${offerUrl}/indisponivel`);
+    expect(unavailable.statusCode).toBe(303);
+    expect(unavailable.headers.location).toBe(`/painel/imoveis/${id}?aviso=oferta-indisponivel`);
+    const after = await offerOf(id);
+    expect(after.available).toBe(false);
+    expect(after.status).toBe("published");
+    expect(after.availabilityCheckedAt).toBeInstanceOf(Date);
+    expect(await home()).not.toContain(listing.title);
+
+    const confirmed = await post(jar, `${offerUrl}/disponivel`);
+    expect(confirmed.headers.location).toBe(
+      `/painel/imoveis/${id}?aviso=disponibilidade-confirmada`,
+    );
+    expect((await offerOf(id)).available).toBe(true);
+    expect(await home()).toContain(listing.title);
+
+    const panel = await browse(app, jar, { url: `/painel/imoveis/${id}` });
+    expect(panel.body).toContain("última confirmação em");
+
+    const missing = await post(jar, `/painel/imoveis/${id}/ofertas/${MISSING_ID}/disponivel`);
+    expect(missing.headers.location).toBe("/painel/imoveis?aviso=nao-encontrado");
   });
 
   it("edita os dados do imóvel e o preço, e o site mostra os novos valores", async () => {
