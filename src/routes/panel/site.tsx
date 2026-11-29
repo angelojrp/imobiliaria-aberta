@@ -7,9 +7,12 @@ import { type ImageRejection, MAX_IMAGE_SIDE, sanitizeImage } from "../../media/
 import type { MediaStorage } from "../../media/storage.js";
 import {
   ABOUT_TEXT_MAX,
+  ADDRESS_MAX,
   CITY_MAX,
   CRECI_MAX,
+  EMAIL_MAX,
   formatWhatsapp,
+  HOURS_MAX,
   MAX_CITIES,
   NAME_MAX,
   parseSiteAbout,
@@ -123,6 +126,10 @@ const ProfileBody = Type.Object(
     facebook: Type.Optional(Type.String({ maxLength: 1000 })),
     youtube: Type.Optional(Type.String({ maxLength: 1000 })),
     tagline: Type.Optional(Type.String({ maxLength: 1000 })),
+    email: Type.Optional(Type.String({ maxLength: 1000 })),
+    phone: Type.Optional(Type.String({ maxLength: 100 })),
+    address: Type.Optional(Type.String({ maxLength: 1000 })),
+    hours: Type.Optional(Type.String({ maxLength: 1000 })),
   },
   { additionalProperties: false },
 );
@@ -174,6 +181,10 @@ function profileValues(identity: SiteIdentity): SiteProfileInput {
     facebook: identity.social.facebook ?? "",
     youtube: identity.social.youtube ?? "",
     tagline: identity.tagline ?? "",
+    email: identity.email ?? "",
+    phone: identity.phone ? formatWhatsapp(identity.phone) : "",
+    address: identity.address ?? "",
+    hours: identity.hours ?? "",
   };
 }
 
@@ -360,6 +371,58 @@ function SitePage({
               </label>
               <FieldError message={errors.tagline} />
             </p>
+            <fieldset>
+              <legend>Contato (opcional; aparece na página Contato)</legend>
+              <p>
+                <label>
+                  E-mail{" "}
+                  <input
+                    name="email"
+                    type="email"
+                    value={values.email ?? ""}
+                    maxlength={String(EMAIL_MAX)}
+                    autocomplete="email"
+                  />
+                </label>
+                <FieldError message={errors.email} />
+              </p>
+              <p>
+                <label>
+                  Telefone com DDD{" "}
+                  <input
+                    name="phone"
+                    type="tel"
+                    value={values.phone ?? ""}
+                    maxlength="25"
+                    placeholder="(73) 3288-0000"
+                  />
+                </label>
+                <FieldError message={errors.phone} />
+              </p>
+              <p>
+                <label>
+                  Endereço do escritório{" "}
+                  <input
+                    name="address"
+                    value={values.address ?? ""}
+                    maxlength={String(ADDRESS_MAX)}
+                    placeholder="Rua Exemplo, 100 · Centro · Cidade Exemplo"
+                    autocomplete="street-address"
+                  />
+                </label>
+                <FieldError message={errors.address} />
+              </p>
+              <p>
+                <label>
+                  <span>Horário de atendimento (até 3 linhas)</span>
+                  <br />
+                  <textarea name="hours" rows="3" cols="40" maxlength={String(HOURS_MAX)} safe>
+                    {values.hours ?? ""}
+                  </textarea>
+                </label>
+                <FieldError message={errors.hours} />
+              </p>
+            </fieldset>
             <button type="submit">Salvar dados do site</button>
           </form>
         </Section>
@@ -529,6 +592,10 @@ export const siteRoutes: FastifyPluginAsyncTypebox<SiteRoutesOptions> = async (
         facebook: body.facebook ?? "",
         youtube: body.youtube ?? "",
         tagline: body.tagline ?? "",
+        email: body.email ?? "",
+        phone: body.phone ?? "",
+        address: body.address ?? "",
+        hours: body.hours ?? "",
       };
       const parsed = parseSiteProfile(values);
       if (!parsed.ok) return render(reply, { values, errors: parsed.errors }, 400);
