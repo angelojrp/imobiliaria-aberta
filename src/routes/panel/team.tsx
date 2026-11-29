@@ -306,6 +306,7 @@ function MemberPage({
   values,
   errors = {},
   photoError,
+  invalidForm = false,
 }: {
   shell: PanelShell;
   member: TeamMember;
@@ -313,6 +314,8 @@ function MemberPage({
   values?: MemberInput;
   errors?: MemberErrors;
   photoError?: string;
+  /** Envio fora do formato do formulário: aviso geral, sem refletir o corpo. */
+  invalidForm?: boolean;
 }): JSX.Element {
   const csrf = shell.csrf;
   const action = `${BASE}/${member.id}`;
@@ -321,7 +324,11 @@ function MemberPage({
       <PanelHead title={member.name} back={{ href: BASE, label: "Equipe" }} />
       <Notice message={notice} />
       <Section title="Dados">
-        {Object.keys(errors).length > 0 ? (
+        {invalidForm ? (
+          <p class="alert alert-err" role="alert">
+            Nada foi salvo. Confira os dados e envie de novo.
+          </p>
+        ) : Object.keys(errors).length > 0 ? (
           <p role="alert">Nada foi salvo. Corrija os campos indicados.</p>
         ) : (
           ""
@@ -508,7 +515,15 @@ export const teamPanelRoutes: FastifyPluginAsyncTypebox<TeamRoutesOptions> = asy
     async (request, reply) => {
       const member = await findMember(db, request.params.id);
       if (!member) return notFound(reply);
-      const values = request.validationError ? valuesOf(member) : inputOf(request.body);
+      if (request.validationError) {
+        // Envio fora do formulário: nada é salvo, e a página volta com os dados gravados.
+        return html(
+          reply,
+          <MemberPage member={member} shell={await shellOf(reply)} invalidForm />,
+          400,
+        );
+      }
+      const values = inputOf(request.body);
       const parsed = parseMember(values);
       if (!parsed.ok) {
         return html(

@@ -99,6 +99,17 @@ describe("equipe no painel e no site", async () => {
     expect(anonymous.statusCode).not.toBe(200);
   });
 
+  it("não salva uma edição fora do formulário nem diz que salvou", async () => {
+    const owner = await loginWithLink(app, mailer, users.owner.email);
+    const id = await addPerson(owner, "Ana Exemplo");
+    const response = await post(owner, `/painel/site/equipe/${id}`, person("x".repeat(501)));
+    expect(response.statusCode).toBe(400);
+    expect(response.headers.location).toBeUndefined();
+    expect(response.body).toContain("Nada foi salvo. Confira os dados e envie de novo.");
+    const [member] = await listTeam(db);
+    expect(member?.name).toBe("Ana Exemplo");
+  });
+
   it("recusa dados inválidos e mantém o digitado", async () => {
     const owner = await loginWithLink(app, mailer, users.owner.email);
     const response = await post(owner, "/painel/site/equipe", person("Ana", { whatsapp: "12" }));
