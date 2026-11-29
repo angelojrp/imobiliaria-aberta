@@ -13,3 +13,4 @@ Os ADRs registram **por que** uma regra existe. A regra vigente fica no [bluepri
 | [ADR-005 · Licença do projeto](adr-005-licenca-do-projeto.md) | transversal | Aceito |
 | [ADR-006 · Modelo do catálogo: imóvel e oferta](adr-006-modelo-do-catalogo.md) | backend | Aceito · implementado, em revisão |
 | [ADR-007 · Campos adicionais por tipo de imóvel](adr-007-campos-adicionais-por-tipo.md) | backend | Aceito · implementado, em revisão |
+| [ADR-008 · Identidade visual derivada de uma cor](adr-008-identidade-visual.md) | backend | Aceito · implementação no épico #61 |

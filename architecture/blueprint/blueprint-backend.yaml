@@ -9,6 +9,7 @@ decisions:
   - ../../docs/adr/adr-004-conexao-com-o-marketplace.md
   - ../../docs/adr/adr-006-modelo-do-catalogo.md
   - ../../docs/adr/adr-007-campos-adicionais-por-tipo.md
+  - ../../docs/adr/adr-008-identidade-visual.md
 
 description: >
   Escopo backend: código em src/, rotas, views, banco, autenticação, mídia,
@@ -159,6 +160,27 @@ views:
     - "Todo conteúdo dinâmico em elemento usa o atributo safe; o xss-scan no CI bloqueia o contrário."
     - "Componentes que recebem filhos usam PropsWithChildren de @kitajs/html."
     - "Sem scripts inline: compatível com CSP estrita."
+    - "Sem atributo style= nem <style> nas páginas (CSP): variações de cor, aparência e estado viram classe ou atributo data-*."
+    - "Mesmo HTML no celular e no desktop; o layout muda só pelo CSS, com pontos de quebra em 560 px e 880 px (ADR-008)."
+    - "Toda tela funciona sem JavaScript e passa no checklist WCAG AA de docs/design/identidade-visual.md."
+
+# Sistema visual (ADR-008).
+theme:
+  status: planned
+  guide: ../../docs/design/identidade-visual.md
+  issues: "#63 (tema e CSS base), #64 (imagens), #70 (aparência)"
+  palette: "src/site/palette.ts deriva de --brand as variáveis --brand-fill, --brand-hover, --brand-contrast, --brand-ink, --brand-soft, --brand-line, --brand-ink-d e --brand-soft-d por contraste WCAG 2.x (misturas em sRGB)."
+  rules:
+    - "Contraste garantido por cálculo para qualquer cor #rrggbb: texto da cor e texto sobre botão >= 4,5:1 contra os fundos em que aparecem; nunca aviso ao corretor."
+    - "Neutros e cores de estado fixos no CSS base: --bg #f7f5f1, --field #8f877b (>= 3:1), rodapé grafite; versões escuras para a aparência escura."
+    - "/tema.css emite só as variáveis da cor e da aparência, com cache-control no-cache e ETag pelo hash da cor e da aparência."
+    - "CSS base estático e versionado em /assets/site.css?v=<versão da aplicação>, com cache de um ano (immutable)."
+    - "Aparência automática (padrão), clara ou escura: data-aparencia no <html>; os neutros escuros valem em prefers-color-scheme: dark sob :root:not([data-aparencia=clara]) e em :root[data-aparencia=escura]."
+    - "Fonte Figtree em woff2 (subconjunto latino) servida de assets/fonts/, com font-display: swap e preload; reserva system-ui. OFL-1.1 aceita só para arquivos de fonte, com OFL.txt ao lado e aviso no NOTICE (ADR-008 §4)."
+    - "Ícones num sprite SVG próprio (/assets/icones.svg), usados com <svg aria-hidden=true><use href>; botão só de ícone com aria-label."
+    - "JavaScript só como melhoria progressiva: arquivos em /assets com defer e sem dependências (passkey.js, photos.js, galeria.js, confirmar.js)."
+    - "Sem mapa embutido de terceiros: ponto e endereço viram link geo:, respeitando a precisão de localização."
+    - "Foco visível de 3 px (--focus), alvos de toque >= 44 px, estado nunca só por cor, prefers-reduced-motion respeitado."
 
 # ─────────────────────────────────────────────────────────────────────────────
 # BANCO
@@ -268,7 +290,8 @@ media:
     - "Redimensionamento no navegador (assets/photos.js: lado maior até 2048 px, JPEG); sem JavaScript, o original vai como está; o servidor revalida tudo."
     - "Aceitar só JPEG, PNG e WebP, conferidos pelo conteúdo (assinatura e estrutura); SVG, GIF, HEIC e imagens animadas são recusados."
     - "Remover metadados antes de gravar: o arquivo é reescrito só com os blocos de imagem (lista de permissão em src/media/images.ts); EXIF, XMP, IPTC, ICC, comentários, miniaturas e dados depois do fim saem. A orientação da câmera volta num EXIF mínimo, só com essa tag."
-    - "Sem biblioteca nativa de imagem: o servidor não decodifica pixels (build da hospedagem compartilhada, ADR-002)."
+    - "Sem biblioteca nativa de imagem (build da hospedagem compartilhada, ADR-002). Hoje o servidor não decodifica pixels; com as variantes (ADR-008 §8, #64), passa a decodificar só para gerá-las, com codecs em JavaScript ou WebAssembly, um arquivo por vez e com limite de pixels."
+    - "Variantes planejadas (ADR-008 §8, #64): fotos com 160, 480, 800, 1200 e 1600 px de largura; retratos 1:1 com 400 e 800 px; logotipo com 128 px de altura; imagem Open Graph 1200 x 630. Geradas a partir do arquivo já limpo, sem metadados, com nome pelo hash do conteúdo e cache imutável; apagadas junto com a original."
     - "Chave aleatória (UUID + extensão do formato); nunca usar o nome enviado; arquivos fora da pasta pública, servidos com Content-Type fixo do formato conferido, nosniff e CSP sandbox."
     - "local_disk é o padrão, em MEDIA_DIR, fora da pasta de deploy (que é recriada a cada deploy, ADR-002)."
     - "Limites de tamanho e quantidade no multipart; um envio com qualquer arquivo recusado não grava nenhum, e a página volta com uma mensagem fixa por arquivo (o nome aparece escapado)."
