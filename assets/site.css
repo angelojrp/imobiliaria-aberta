@@ -48,10 +48,14 @@
   --sh-2: 0 6px 20px rgba(28, 26, 23, 0.08), 0 1px 3px rgba(28, 26, 23, 0.06);
   --sh-3: 0 24px 60px rgba(28, 26, 23, 0.22);
   --font: "Figtree", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --select-arrow: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%236b655d' stroke-width='2' stroke-linecap='round'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E");
   color-scheme: light;
 }
 
-/* Neutros escuros. A escolha da aparência (automática, clara ou escura) chega na issue #70. */
+/*
+ * Neutros escuros (#70). A aparência vem do atributo data-aparencia do <html>:
+ * "escura" força o modo escuro; sem "clara", o site segue o aparelho.
+ */
 :root[data-aparencia="escura"] {
   --bg: #121314;
   --surface: #1b1d1f;
@@ -76,6 +80,35 @@
   --sh-2: 0 6px 20px rgba(0, 0, 0, 0.45);
   --sh-3: 0 24px 60px rgba(0, 0, 0, 0.6);
   color-scheme: dark;
+  --select-arrow: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23a8a298' stroke-width='2' stroke-linecap='round'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E");
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-aparencia="clara"]) {
+    --bg: #121314;
+    --surface: #1b1d1f;
+    --surface-2: #24272a;
+    --line: #2f3337;
+    --line-strong: #4a4f54;
+    --field: #7f786e;
+    --text: #f1efeb;
+    --text-2: #c9c4bc;
+    --muted: #a8a298;
+    --ok: #6cc47e;
+    --ok-soft: #1b2e20;
+    --warn: #e8b25a;
+    --warn-soft: #33281a;
+    --err: #f08a80;
+    --err-soft: #3a1f1c;
+    --on-err: #1b0d0b;
+    --ink: var(--brand-ink-d);
+    --soft: var(--brand-soft-d);
+    --focus: var(--brand-ink-d);
+    --sh-1: 0 1px 2px rgba(0, 0, 0, 0.4);
+    --sh-2: 0 6px 20px rgba(0, 0, 0, 0.45);
+    --sh-3: 0 24px 60px rgba(0, 0, 0, 0.6);
+    color-scheme: dark;
+    --select-arrow: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23a8a298' stroke-width='2' stroke-linecap='round'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E");
+  }
 }
 
 /* ---------- Base ---------- */
@@ -408,7 +441,7 @@ a.chip-x {
 .select {
   appearance: none;
   padding-right: 40px;
-  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%236b655d' stroke-width='2' stroke-linecap='round'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E");
+  background-image: var(--select-arrow);
   background-repeat: no-repeat;
   background-position: right 12px center;
   background-size: 20px;

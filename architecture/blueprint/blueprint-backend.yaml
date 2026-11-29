@@ -63,7 +63,7 @@ project_structure:
     site_settings:
       status: implemented
       responsibility: "Identidade visual e contatos do site: nome comercial, cor, cidades de atuação, WhatsApp, redes sociais (Instagram, Facebook, YouTube), logotipo e foto profissional. O instalador grava nome, cidade e cor; o dono edita tudo em /painel/site (src/routes/panel/site.tsx, issue #13)."
-      storage: "app_settings, chaves site.name, site.city (cidades, uma por linha), site.color, site.whatsapp, site.instagram, site.facebook, site.youtube, site.logo, site.portrait e site.cover e site.about_photo (JSON com chave no MediaStorage, formato e dimensões), site.tagline (chamada da home, até 160 caracteres), site.about (história, até 2.000 caracteres, com quebras de linha), site.active_since (ano), site.creci (até 30 caracteres), site.email, site.phone (com DDD, só dígitos e DDI 55), site.address (até 200) e site.hours (até 3 linhas, 200 caracteres); todos opcionais e conferidos de novo na leitura"
+      storage: "app_settings, chaves site.name, site.city (cidades, uma por linha), site.color, site.whatsapp, site.instagram, site.facebook, site.youtube, site.logo, site.portrait e site.cover e site.about_photo (JSON com chave no MediaStorage, formato e dimensões), site.tagline (chamada da home, até 160 caracteres), site.about (história, até 2.000 caracteres, com quebras de linha), site.active_since (ano), site.creci (até 30 caracteres), site.email, site.phone (com DDD, só dígitos e DDI 55), site.address (até 200), site.hours (até 3 linhas, 200 caracteres) e site.appearance (clara ou escura; sem a chave, automática); todos opcionais e conferidos de novo na leitura"
       panel_routes: "GET/POST /painel/site; POST /painel/site/logotipo, /painel/site/foto e /painel/site/capa e /painel/site/foto-sobre (multipart, um arquivo) e /painel/site/{logotipo,foto,capa,foto-sobre}/remover; POST /painel/site/sobre (história, ano e CRECI); só o dono (requireOwner)"
       public_route: "GET /identidade/:arquivo (src/routes/identity.ts): só a chave do logotipo ou da foto atuais; outra chave responde 404"
       rules:
@@ -180,7 +180,7 @@ theme:
   status: partial
   guide: ../../docs/design/identidade-visual.md
   implemented: "Paleta (src/site/palette.ts), /tema.css só com as variáveis, CSS base (assets/site.css), fonte, sprite de ícones (assets/icones.svg, componente Icon em src/views/icons.tsx) e componentes (#63)."
-  planned: "Aparência clara, escura ou automática (#70) e o redesenho das telas (#65 a #69). As versões reduzidas das imagens (#64) estão em media."
+  planned: "Redesenho do painel (#69). Aparência clara, escura ou automática entregue em #70 (site.appearance, data-aparencia no <html> das páginas públicas; o painel fica claro). As versões reduzidas das imagens (#64) estão em media."
   palette: "src/site/palette.ts deriva de --brand as variáveis --brand-fill, --brand-hover, --brand-contrast, --brand-ink, --brand-soft, --brand-line, --brand-ink-d e --brand-soft-d por contraste WCAG 2.x (misturas em sRGB)."
   rules:
     - "Contraste garantido por cálculo para qualquer cor #rrggbb: texto da cor e texto sobre botão >= 4,5:1 contra os fundos em que aparecem; nunca aviso ao corretor."
