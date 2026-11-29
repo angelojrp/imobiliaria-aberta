@@ -17,12 +17,13 @@ import {
   PROPERTY_TYPES,
 } from "../catalog/model.js";
 import type { Database } from "../db/client.js";
+import type { SiteSettings } from "../site/settings.js";
 import { attributeValueText, characteristicsText, LocationLine } from "../views/catalog.js";
 import { Layout } from "../views/layout.js";
 
 export interface HomeOptions {
   db: Database;
-  siteName: string;
+  site: SiteSettings;
 }
 
 /**
@@ -177,7 +178,8 @@ const resultCount = (count: number) =>
   count === 1 ? "1 imóvel encontrado." : `${count} imóveis encontrados.`;
 
 /**
- * Página inicial do site público: o catálogo com a busca por finalidade, tipo e
+ * Página inicial do site público: nome, cidade e cor gravados pelo instalador
+ * (#11) e o catálogo com a busca por finalidade, tipo e
  * localidade (#20). Só mostra ofertas publicadas e disponíveis (listPublishedOffers).
  * A página de cada oferta (#21) parte da mesma consulta.
  */
@@ -189,7 +191,10 @@ export const homeRoutes: FastifyPluginAsyncTypebox<HomeOptions> = async (app, op
       const search = request.validationError ? null : parseSearch(request.query);
       const values = search?.values ?? EMPTY_SEARCH;
       const filtered = Boolean(values.finalidade || values.tipo || values.local);
-      const offers = search ? await listPublishedOffers(opts.db, search.filters) : [];
+      const [identity, offers] = await Promise.all([
+        opts.site.identity(),
+        search ? listPublishedOffers(opts.db, search.filters) : [],
+      ]);
 
       let status: JSX.Element;
       if (!search) {
@@ -207,9 +212,13 @@ export const homeRoutes: FastifyPluginAsyncTypebox<HomeOptions> = async (app, op
       }
 
       const html = await (
-        <Layout title={opts.siteName}>
+        <Layout title={identity.name}>
+          <header class="site-header">
+            <h1 safe>{identity.name}</h1>
+            {identity.city ? <p safe>{`Imóveis em ${identity.city}`}</p> : ""}
+          </header>
           <main>
-            <h1 safe>{opts.siteName}</h1>
+            {identity.configured ? "" : <p>Instalação em configuração.</p>}
             <h2>Imóveis</h2>
             <SearchForm values={values} />
             <section aria-live="polite">{status}</section>

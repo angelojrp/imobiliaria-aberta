@@ -10,11 +10,22 @@ async function main() {
   const { db, close } = createDb(config.DATABASE_URL);
 
   // Hospedagem compartilhada pode não oferecer terminal: as migrações rodam na inicialização.
+  // Se falharem (ex.: DATABASE_URL errada), a aplicação abre em modo de manutenção, e o
+  // instalador mostra o que corrigir, em vez de o processo encerrar sem explicação.
+  let migrationError: unknown;
   if (config.MIGRATE_ON_START) {
-    await runMigrations(db);
+    try {
+      await runMigrations(db);
+    } catch (error) {
+      migrationError = error;
+      console.error(
+        "Migrações falharam na inicialização: site em modo de manutenção. Veja /instalar.",
+        error,
+      );
+    }
   }
 
-  const app = await buildApp({ config, db });
+  const app = await buildApp({ config, db, migrationError });
   app.addHook("onClose", async () => close());
 
   for (const signal of ["SIGINT", "SIGTERM"] as const) {

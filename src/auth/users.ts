@@ -63,15 +63,21 @@ function userRow({ name, email, role }: NewUser) {
 }
 
 /**
- * Cria o primeiro dono. A marca de instalação tem chave primária fixa: duas
+ * Cria o primeiro dono e grava as configurações iniciais (ex.: identidade do
+ * site) na mesma transação. A marca de instalação tem chave primária fixa: duas
  * instalações simultâneas não criam dois donos, porque a segunda falha na marca.
  */
-export async function installOwner(db: Database, owner: Omit<NewUser, "role">): Promise<string> {
+export async function installOwner(
+  db: Database,
+  owner: Omit<NewUser, "role">,
+  settings: { key: string; value: string }[] = [],
+): Promise<string> {
   const row = userRow({ ...owner, role: "owner" });
   try {
     await db.transaction(async (tx) => {
       await tx.insert(appSettings).values({ key: INSTALLED_KEY, value: new Date().toISOString() });
       await tx.insert(users).values(row);
+      if (settings.length > 0) await tx.insert(appSettings).values(settings);
     });
   } catch (error) {
     if (isDuplicateKey(error)) throw new AlreadyInstalledError();

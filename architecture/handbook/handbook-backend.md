@@ -16,8 +16,10 @@ src/
   db/              client.ts, schema.ts, migrate.ts
   auth/            Better Auth (auth.ts), ponte com o Fastify, e-mail, usuários e sessões
   catalog/         vocabulário (model.ts), formulários (forms.ts), consultas (catalog.ts) e fotos (photos.ts) do catálogo, inclusive campos adicionais
+  installer/       verificações de ambiente do instalador (environment.ts)
   media/           conferência e limpeza das imagens (images.ts) e armazenamento das fotos (storage.ts)
-  routes/          um plugin por área (health.ts, installer.tsx, login.tsx, photos.ts, panel/, ...)
+  site/            identidade do site: nome, cidade e cor (settings.ts)
+  routes/          um plugin por área (health.ts, theme.ts, installer.tsx, login.tsx, photos.ts, panel/, ...)
   views/           componentes TSX compartilhados (layout, formulários)
 assets/            scripts do navegador (passkey.js, photos.js), servidos por routes/assets.ts
 drizzle/           migrações SQL versionadas
@@ -75,6 +77,8 @@ export const offerRoutes: FastifyPluginAsyncTypebox<{ db: Database }> = async (a
 - Componentes com filhos usam `PropsWithChildren` de `@kitajs/html` (veja [`src/views/layout.tsx`](../../src/views/layout.tsx)).
 - Interatividade do painel com atributos `hx-*` do htmx. Sem `<script>` inline.
 - Responda HTML com `reply.type("text/html; charset=utf-8").send(html)`.
+- Nome do site: leia de `site.identity()` ([`src/site/settings.ts`](../../src/site/settings.ts)), recebido nas opções do plugin. Não use `config.SITE_NAME`, que só vale antes da instalação.
+- Cor e estilo: a CSP proíbe `style` inline. O [`Layout`](../../src/views/layout.tsx) liga a folha `/tema.css` ([`src/routes/theme.ts`](../../src/routes/theme.ts)), que traz as variáveis `--brand` e `--brand-contrast`. Use classes e essas variáveis.
 
 ---
 
@@ -100,7 +104,7 @@ A autenticação usa o **Better Auth** (adaptador Drizzle, plugins de link por e
 | Peça | Onde |
 | --- | --- |
 | Endpoints do Better Auth (`/api/auth/*`) | rota-ponte em [`src/auth/fastify.ts`](../../src/auth/fastify.ts) |
-| Instalador (`/instalar`) | [`src/routes/installer.tsx`](../../src/routes/installer.tsx) |
+| Instalador (`/instalar`) | [`src/routes/installer.tsx`](../../src/routes/installer.tsx), com as verificações de ambiente em [`src/installer/environment.ts`](../../src/installer/environment.ts) |
 | Entrada (`/entrar`, `/entrar/link`, `/entrar/confirmar`) | [`src/routes/login.tsx`](../../src/routes/login.tsx) |
 | Painel e tela de Segurança (`/painel/*`) | [`src/routes/panel/`](../../src/routes/panel/index.tsx) |
 | Usuários, sessões e passkeys no banco | [`src/auth/users.ts`](../../src/auth/users.ts) |
@@ -137,7 +141,7 @@ Use em toda mudança que envolva autenticação, formulários, upload, dados pes
 - [ ] Limite de tentativas em login e envio de link. Na hospedagem, o endereço remoto da conexão é sempre `127.0.0.1`: confirme a origem do IP real (cabeçalho de proxy confiável) antes de limitar por IP ([ADR-002](../../docs/adr/adr-002-stack-da-aplicacao.md#validação-em-hospedagem-real)).
 - [ ] Rota do painel registrada dentro do plugin com hook de autenticação.
 - [ ] Ação restrita ao dono confere o papel no servidor.
-- [ ] Instalador exige o código de instalação.
+- [ ] Instalador exige o código de instalação, e as mensagens das verificações de ambiente não expõem erros brutos, caminhos nem o `Host` da requisição.
 - [ ] Link de acesso de uso único, com validade curta, guardado como hash e sem o token no log.
 
 **Entrada e saída**

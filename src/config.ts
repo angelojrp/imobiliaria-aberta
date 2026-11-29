@@ -16,6 +16,7 @@ export const ConfigSchema = Type.Object({
   LOG_LEVEL: Type.String({ default: "info" }),
   DATABASE_URL: Type.String({ pattern: "^mysql://" }),
   MIGRATE_ON_START: Type.Boolean({ default: true }),
+  // Nome exibido antes da instalação; depois vale o nome comercial gravado pelo instalador.
   SITE_NAME: Type.String({ default: "Open Real Estate", minLength: 1, maxLength: 120 }),
 
   // Endereço público do site, sem barra no fim. As passkeys ficam vinculadas a este domínio.
@@ -37,6 +38,7 @@ export const ConfigSchema = Type.Object({
 
   // Diretório gravável das fotos, fora da pasta de deploy (recriada a cada deploy).
   // Em produção, caminho absoluto obrigatório; o padrão relativo serve ao ambiente local.
+  // O instalador confere se ele aceita gravação.
   MEDIA_DIR: Type.String({ default: "storage/media", minLength: 1 }),
 });
 

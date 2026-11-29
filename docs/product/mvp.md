@@ -6,7 +6,7 @@ O MVP deve permitir que um corretor instale o site numa hospedagem compartilhada
 
 | Funcionalidade | Critério de aceite |
 | --- | --- |
-| Instalação guiada | O corretor segue o roteiro de instalação, abre o site, informa o código de instalação e cria o acesso de dono. Sem o código, ninguém assume a instalação. |
+| Instalação guiada | O corretor segue o [roteiro de instalação](../guides/installation.md), abre o site, vê o resultado da verificação do ambiente com o que corrigir, informa o código de instalação e cria o acesso de dono com o nome comercial, a cidade e a cor do site. Sem o código, ninguém assume a instalação. |
 | Acesso seguro ao painel | O dono entra com passkey ou com link enviado por e-mail, convida um assistente e consegue encerrar sessões e remover dispositivos ([ADR-003](../adr/adr-003-autenticacao-do-painel.md)). |
 | Identidade visual | O corretor edita nome comercial, cores, logotipo, foto profissional e contatos. O site exibe as alterações. |
 | Cadastro simplificado | O corretor cria, edita, publica e retira uma oferta de venda ou aluguel. |

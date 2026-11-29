@@ -27,8 +27,10 @@ project_structure:
     - "src/db/ — client, schema Drizzle e migrador"
     - "src/auth/ — Better Auth (auth.ts), ponte com o Fastify, e-mail, usuários e sessões"
     - "src/catalog/ — vocabulário (model.ts), formulários (forms.ts), consultas (catalog.ts) e fotos (photos.ts) do catálogo"
+    - "src/installer/ — verificações de ambiente do instalador (environment.ts)"
     - "src/media/ — conferência e limpeza das imagens (images.ts) e armazenamento das fotos (storage.ts)"
-    - "src/routes/ — um plugin Fastify por área (health, home, installer, login, photos, panel/ com security, catalog, attributes e photos; depois public, feed)"
+    - "src/site/ — identidade do site (settings.ts): nome, cidade e cor"
+    - "src/routes/ — um plugin Fastify por área (health, home, theme, maintenance, installer, login, photos, panel/ com security, catalog, attributes e photos; depois public, feed)"
     - "assets/ — scripts do navegador servidos por src/routes/assets.ts (sem build, sem inline): passkey.js e photos.js"
     - "src/views/ — componentes TSX compartilhados (layout, formulários, campos do catálogo)"
     - "drizzle/ — migrações SQL geradas pelo drizzle-kit, versionadas"
@@ -39,13 +41,31 @@ project_structure:
       contents: "config, db, /healthz"
     installer:
       status: implemented
-      responsibility: "Código de instalação e criação do primeiro dono. A verificação de ambiente fica para o roteiro de instalação."
+      responsibility: "Verificação do ambiente, código de instalação, criação do primeiro dono e identidade inicial do site (nome comercial, cidade e cor)."
+      environment_checks:
+        node: "process.versions.node >= 22.12; abaixo disso, erro"
+        database: "conexão, versão >= MySQL 8.4 ou MariaDB 11.4 e tabelas migradas; erro com mensagem por código do driver"
+        storage: "MEDIA_DIR gravável (grava, lê e apaga um arquivo de teste); em produção, absoluto e fora da pasta da aplicação (erro); fora de produção, relativo ou dentro da aplicação só gera aviso"
+        install_code: "INSTALL_CODE definido; sem ele, erro"
+        warnings: "SMTP ausente (só fora de produção) e endereço acessado diferente de BASE_URL"
+      rules:
+        - "Verificação com erro esconde o formulário (GET 503) e recusa o envio (POST 503)."
+        - "Página pública até o primeiro dono: as mensagens não ecoam erro bruto do banco, caminhos do servidor nem o Host da requisição."
+        - "Depois da instalação, /instalar responde 404 sem rodar as verificações."
+        - "Migrações que falham na inicialização abrem o modo de manutenção (src/routes/maintenance.tsx, hook onRequest): só /instalar e /tema.css respondem, e a verificação do banco fica em erro até a aplicação reiniciar."
+        - "MEDIA_DIR é comparado com a pasta da aplicação depois de resolver links simbólicos (realpath do ancestral existente mais próximo)."
+        - "O dono e a identidade do site são gravados na mesma transação da marca de instalação."
     auth:
       status: implemented
       responsibility: "Passkey, link por e-mail, sessões, papéis e tela de Segurança (ADR-003)."
     site_settings:
-      status: planned
-      responsibility: "Identidade visual, contatos e WhatsApp."
+      status: partial
+      responsibility: "Identidade visual, contatos e WhatsApp. Implementado: nome comercial, cidade e cor gravados pelo instalador e lidos por src/site/settings.ts. Edição no painel, logotipo, foto e contatos: issue #13."
+      storage: "app_settings, chaves site.name, site.city e site.color"
+      rules:
+        - "Toda página lê o nome do site por SiteSettings.identity(); SITE_NAME só vale antes da instalação."
+        - "Cor só no formato #rrggbb, validada na entrada (TypeBox) e de novo na leitura; valor inválido no banco volta à cor padrão."
+        - "A cor chega às páginas pela folha /tema.css (src/routes/theme.ts), ligada pelo Layout; nunca por style inline (CSP)."
     catalog:
       status: implemented
       responsibility: "Imóveis, ofertas, localização, disponibilidade e campo adicional por tipo."
@@ -103,7 +123,7 @@ configuration:
     - "DATABASE_URL, BASE_URL (https://) e AUTH_SECRET (32+ caracteres)"
     - "SMTP_HOST, SMTP_USER, SMTP_PASSWORD e SMTP_FROM: sem SMTP a aplicação não inicia"
     - "INSTALL_CODE (12+ caracteres) até o primeiro dono ser criado; depois pode sair"
-    - "MEDIA_DIR absoluto e fora da pasta da aplicação (o deploy a recria); fora de produção, o padrão é storage/media"
+    - "MEDIA_DIR absoluto e fora da pasta da aplicação (o deploy a recria); fora de produção, o padrão é storage/media. O instalador confere a gravação nele antes de liberar a instalação"
 
 # ─────────────────────────────────────────────────────────────────────────────
 # ROTAS E VIEWS
@@ -116,6 +136,7 @@ http:
     - "Respostas HTML usam reply.type('text/html; charset=utf-8')."
     - "Exceção: a rota-ponte /api/auth/* (src/auth/fastify.ts) não declara schema; o Better Auth valida cada endpoint."
     - "Toda resposta leva nosniff, X-Frame-Options DENY e Referrer-Policy; HTML leva CSP só com 'self' (src/app.ts)."
+    - "/tema.css responde text/css com cache-control no-cache, gerado a partir da identidade do site."
     - "O log de requisição não registra a querystring (o link de acesso leva o token na URL)."
   health:
     path: /healthz
@@ -177,7 +198,7 @@ authentication:
     - "Link por e-mail: só para quem já tem acesso, 15 minutos, uso único, guardado como hash; o pedido responde igual exista ou não o e-mail."
     - "O link do e-mail abre /entrar/confirmar; só o botão dessa página consome o token."
     - "O pedido de link é só por /entrar/link (o endpoint /sign-in/magic-link do Better Auth fica desligado)."
-    - "Limite de tentativas: /instalar e /entrar/link, 5 a cada 15 minutos; /api/auth/*, 30 por minuto, por IP."
+    - "Limite de tentativas: POST /instalar e /entrar/link, 5 a cada 15 minutos; GET /instalar e /api/auth/*, 30 por minuto, por IP."
     - "IDs gerados pelo Better Auth em formato UUID (advanced.database.generateId = uuid), para caber em varchar(36)."
     - "Telemetria do Better Auth desligada."
 

@@ -15,14 +15,19 @@ import { healthRoutes } from "./routes/health.js";
 import { homeRoutes } from "./routes/home.js";
 import { installerRoutes } from "./routes/installer.js";
 import { loginRoutes } from "./routes/login.js";
+import { maintenanceHook } from "./routes/maintenance.js";
 import { panelRoutes } from "./routes/panel/index.js";
 import { publicPhotoRoutes } from "./routes/photos.js";
+import { themeRoutes } from "./routes/theme.js";
+import { createSiteSettings } from "./site/settings.js";
 
 export interface AppDeps {
   config: Config;
   db: Database;
   /** Envio de e-mail; os testes passam um que só guarda as mensagens. */
   mailer?: Mailer;
+  /** Erro das migrações na inicialização: a aplicação abre em modo de manutenção. */
+  migrationError?: unknown;
   /** Armazenamento das fotos; por padrão, o disco local em MEDIA_DIR. */
   storage?: MediaStorage;
 }
@@ -41,7 +46,7 @@ const CONTENT_SECURITY_POLICY = [
 
 /** Monta a aplicação sem abrir porta; os testes usam app.inject(). */
 export async function buildApp(
-  { config, db, mailer, storage = createStorage(config) }: AppDeps,
+  { config, db, mailer, migrationError, storage = createStorage(config) }: AppDeps,
   options: { logStream?: NodeJS.WritableStream } = {},
 ) {
   const app = Fastify({
@@ -86,25 +91,22 @@ export async function buildApp(
   // Limites por rota (config.rateLimit), pelo IP calculado com TRUST_PROXY.
   await app.register(fastifyRateLimit, { global: false });
 
+  // Modo de manutenção: sem as migrações, só o instalador (diagnóstico) e o tema respondem.
+  const maintenance = migrationError !== undefined;
+  if (maintenance) app.addHook("onRequest", maintenanceHook);
+
+  // Nome, cidade e cor gravados pelo instalador; SITE_NAME vale até a instalação.
+  const site = createSiteSettings(db, config.SITE_NAME);
+
   await app.register(healthRoutes, { db });
-  await app.register(homeRoutes, { db, siteName: config.SITE_NAME });
+  await app.register(homeRoutes, { db, site });
+  await app.register(themeRoutes, { site });
   await app.register(assetRoutes);
   await app.register(publicPhotoRoutes, { db, storage });
   await app.register(authBridgeRoutes, { auth, baseUrl: config.BASE_URL });
-  await app.register(installerRoutes, {
-    db,
-    auth,
-    siteName: config.SITE_NAME,
-    installCode: config.INSTALL_CODE,
-  });
-  await app.register(loginRoutes, { auth, siteName: config.SITE_NAME });
-  await app.register(panelRoutes, {
-    db,
-    auth,
-    storage,
-    siteName: config.SITE_NAME,
-    prefix: "/painel",
-  });
+  await app.register(installerRoutes, { db, auth, site, config, migrationFailed: maintenance });
+  await app.register(loginRoutes, { auth, site });
+  await app.register(panelRoutes, { db, auth, site, storage, prefix: "/painel" });
 
   return app;
 }
