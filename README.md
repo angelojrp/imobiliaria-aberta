@@ -2,7 +2,7 @@
 
 Open Real Estate é um site imobiliário open source para corretores independentes e pequenas imobiliárias. O corretor contrata uma hospedagem compartilhada comum, instala o projeto e administra o próprio site: identidade visual, imóveis, fotos e contato por WhatsApp. Se quiser, autoriza um marketplace a buscar seus imóveis para divulgação.
 
-A validação inicial está prevista para **Santa Cruz Cabrália, Bahia**. O projeto está no início da implementação.
+A validação inicial será um piloto com corretores independentes e pequenas imobiliárias. O projeto está no início da implementação.
 
 | Onde começar | O que você encontra |
 | --- | --- |

@@ -1,6 +1,6 @@
 # MVP
 
-O MVP deve permitir que um corretor instale o site numa hospedagem compartilhada, configure sua identidade, anuncie imóveis e receba contatos por WhatsApp, sem ajuda técnica. A jornada abaixo orienta a primeira implementação e o piloto em Santa Cruz Cabrália.
+O MVP deve permitir que um corretor instale o site numa hospedagem compartilhada, configure sua identidade, anuncie imóveis e receba contatos por WhatsApp, sem ajuda técnica. A jornada abaixo orienta a primeira implementação e o piloto com corretores.
 
 ## Funcionalidades e critérios de aceite propostos
 
@@ -30,4 +30,4 @@ Domínio próprio é responsabilidade da hospedagem contratada. Gestão financei
 
 ## Validação proposta
 
-Pedir a corretores do piloto que instalem o site, publiquem a primeira oferta, confirmem a disponibilidade e simulem um contato. Observar o tempo até a publicação, as etapas em que precisaram de ajuda e se conseguem repetir a atualização sozinhos. Reunir exemplos de termos e referências de localização usados na região.
+Pedir a corretores do piloto que instalem o site, publiquem a primeira oferta, confirmem a disponibilidade e simulem um contato. Observar o tempo até a publicação, as etapas em que precisaram de ajuda e se conseguem repetir a atualização sozinhos. Reunir exemplos de termos e referências de localização usados pelos participantes.
