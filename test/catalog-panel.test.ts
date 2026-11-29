@@ -77,7 +77,21 @@ describe("cadastro de imóveis e ofertas no painel", async () => {
     return offer;
   }
 
-  const home = async () => (await app.inject({ url: "/" })).body;
+  /**
+   * O que o site mostra: a home e a página de cada imóvel listado nela (#21),
+   * onde ficam a descrição, os campos adicionais e a localização.
+   */
+  const siteBody = async () => {
+    const page = (await app.inject({ url: "/" })).body;
+    const links = [...page.matchAll(/class="card-link" href="(\/imoveis\/[^"?]+)/g)].map(
+      (m) => m[1] as string,
+    );
+    const pages = await Promise.all(links.map(async (url) => (await app.inject({ url })).body));
+    return [page, ...pages].join("\n");
+  };
+  const home = siteBody;
+  /** O HTML sem os valores de atributo, que podem conter < sem abrir elemento. */
+  const outsideAttributes = (html: string) => html.replace(/="[^"]*"/g, '=""');
 
   describe("sem sessão", () => {
     it.each(["/painel/imoveis", "/painel/imoveis/novo", `/painel/imoveis/${MISSING_ID}`])(
@@ -529,8 +543,9 @@ describe("cadastro de imóveis e ofertas no painel", async () => {
         locationPrecision: "reference",
       });
       expect(site).toContain("&lt;b>Centro&lt;/b>");
-      expect(site).not.toContain("<b>Centro");
-      expect(site).not.toContain("<script>alert");
+      // Fora dos valores de atributo (meta tags, com as aspas escapadas), nada vira elemento.
+      expect(outsideAttributes(site)).not.toContain("<b>Centro");
+      expect(outsideAttributes(site)).not.toContain("<script>alert");
     });
   });
 
@@ -544,7 +559,7 @@ describe("cadastro de imóveis e ofertas no painel", async () => {
     expect(panel.body).not.toContain("<script>alert");
     const site = await home();
     expect(site).toContain("&lt;script>");
-    expect(site).not.toContain("<script>alert");
+    expect(outsideAttributes(site)).not.toContain("<script>alert");
   });
 
   it("mostra o link para os imóveis no painel e ignora avisos desconhecidos", async () => {

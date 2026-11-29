@@ -112,6 +112,16 @@ function headline(identity: SiteIdentity): string {
     : "Imóveis à venda e para alugar";
 }
 
+/**
+ * Descrição para buscadores e para a prévia ao compartilhar (meta description
+ * e og:description): a chamada, ou o título da busca, e quem atende.
+ */
+function homeDescription(identity: SiteIdentity, values: SearchValues | undefined): string {
+  const lead = values ? resultsTitle(values) : headline(identity);
+  const contact = identity.whatsapp ? " pelo WhatsApp" : "";
+  return `${lead}. Veja fotos, preços e fale direto com ${identity.name}${contact}.`;
+}
+
 /** "Casas à venda em Centro": o título da busca a partir dos filtros. */
 function resultsTitle(values: SearchValues): string {
   const type = isPropertyType(values.tipo) ? TYPE_PLURALS[values.tipo] : "Imóveis";
@@ -526,7 +536,13 @@ export const homeRoutes: FastifyPluginAsyncTypebox<HomeOptions> = async (app, op
           identity={identity}
           title={filtered && search ? `${resultsTitle(values)} · ${identity.name}` : identity.name}
           current="imoveis"
-          ogImage={ogImage}
+          meta={{
+            description: homeDescription(identity, filtered && search ? values : undefined),
+            siteName: identity.name,
+            canonical: new URL(filtered && search ? searchUrl(values) : "/", opts.baseUrl).href,
+            ogImage,
+            ogImageAlt: offers[0] ? `Foto principal: ${offers[0].property.title}` : undefined,
+          }}
         >
           {identity.configured ? (
             ""

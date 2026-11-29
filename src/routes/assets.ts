@@ -31,6 +31,8 @@ const SOURCES: [url: string, file: string, type: string][] = [
   ["/assets/passkey.js", projectAsset("passkey.js"), JS],
   // Redução das fotos antes do envio, na página do imóvel.
   ["/assets/photos.js", projectAsset("photos.js"), JS],
+  // Carrossel e lightbox da página do imóvel (melhoria progressiva, #21).
+  ["/assets/galeria.js", projectAsset("galeria.js"), JS],
   // Confirmação antes de excluir num <dialog> (painel, melhoria progressiva).
   ["/assets/confirmar.js", projectAsset("confirmar.js"), JS],
   // Sistema visual (ADR-008): fonte, ícones e CSS base.
