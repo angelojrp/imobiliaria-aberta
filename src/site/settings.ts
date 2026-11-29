@@ -1,6 +1,13 @@
-import { inArray } from "drizzle-orm";
+import { eq, inArray } from "drizzle-orm";
 import type { Database } from "../db/client.js";
 import { appSettings } from "../db/schema.js";
+import {
+  IMAGE_EXTENSIONS,
+  IMAGE_FORMATS,
+  type ImageFormat,
+  type SanitizedImage,
+} from "../media/images.js";
+import { type MediaStorage, newStorageKey, STORAGE_KEY_PATTERN } from "../media/storage.js";
 
 /** Cor inicial sugerida no instalador e usada antes da instalação. */
 export const DEFAULT_COLOR = "#1f5f8b";
@@ -9,21 +16,68 @@ export const DEFAULT_COLOR = "#1f5f8b";
 export const COLOR_PATTERN = "^#[0-9a-fA-F]{6}$";
 const COLOR_REGEX = new RegExp(COLOR_PATTERN);
 
-/** Chaves da identidade do site na tabela app_settings. */
+/** Tamanho máximo do nome comercial e de cada cidade. */
+export const NAME_MAX = 120;
+export const CITY_MAX = 120;
+/** Máximo de cidades de atuação. */
+export const MAX_CITIES = 10;
+/** Tamanho máximo do endereço de uma rede social. */
+export const SOCIAL_URL_MAX = 300;
+
+/** Redes sociais aceitas e os domínios de cada uma (o endereço precisa ser https). */
+export const SOCIAL_NETWORKS = {
+  instagram: { label: "Instagram", domains: ["instagram.com"] },
+  facebook: { label: "Facebook", domains: ["facebook.com", "fb.com"] },
+  youtube: { label: "YouTube", domains: ["youtube.com", "youtu.be"] },
+} as const;
+export type SocialNetwork = keyof typeof SOCIAL_NETWORKS;
+export const SOCIAL_KEYS = Object.keys(SOCIAL_NETWORKS) as SocialNetwork[];
+
+/** Imagens da identidade: logotipo e foto profissional. */
+export const SITE_IMAGE_KINDS = ["logo", "portrait"] as const;
+export type SiteImageKind = (typeof SITE_IMAGE_KINDS)[number];
+
+/**
+ * Chaves da identidade do site na tabela app_settings. site.city guarda as
+ * cidades de atuação, uma por linha (o instalador grava uma só). site.logo e
+ * site.portrait guardam, em JSON, a chave do arquivo no MediaStorage, o formato
+ * e as dimensões.
+ */
 export const SITE_KEYS = {
   name: "site.name",
   city: "site.city",
   color: "site.color",
+  whatsapp: "site.whatsapp",
+  instagram: "site.instagram",
+  facebook: "site.facebook",
+  youtube: "site.youtube",
+  logo: "site.logo",
+  portrait: "site.portrait",
 } as const;
+
+/** Imagem da identidade guardada no armazenamento de mídia. */
+export interface SiteImage {
+  /** Chave no MediaStorage (UUID + extensão), também usada no endereço público. */
+  key: string;
+  format: ImageFormat;
+  width: number;
+  height: number;
+}
 
 /** Identidade do site exibida nas páginas. */
 export interface SiteIdentity {
   /** Nome comercial; antes da instalação, o SITE_NAME da configuração. */
   name: string;
-  /** Cidade de atuação, se informada. */
-  city: string | undefined;
+  /** Cidades de atuação, na ordem informada (pode ser vazia). */
+  cities: string[];
   /** Cor principal, sempre no formato #rrggbb. */
   color: string;
+  /** WhatsApp só com dígitos, com o DDI 55 (ex.: 5573999990000). */
+  whatsapp: string | undefined;
+  /** Endereços https das redes sociais informadas. */
+  social: Partial<Record<SocialNetwork, string>>;
+  logo: SiteImage | undefined;
+  portrait: SiteImage | undefined;
   /** true depois que o instalador gravou a identidade. */
   configured: boolean;
 }
@@ -32,11 +86,112 @@ export function isValidColor(value: string): boolean {
   return COLOR_REGEX.test(value);
 }
 
+const collapse = (value: string) => value.replace(/\s+/g, " ").trim();
+
+/**
+ * Cidades digitadas uma por linha: espaços extras saem, linhas vazias e
+ * repetidas (sem diferença de maiúsculas) também.
+ */
+export function parseCities(value: string): string[] {
+  const seen = new Set<string>();
+  const cities: string[] = [];
+  for (const line of value.split(/\r?\n/)) {
+    const city = collapse(line);
+    const folded = city.toLocaleLowerCase("pt-BR");
+    if (!city || seen.has(folded)) continue;
+    seen.add(folded);
+    cities.push(city);
+  }
+  return cities;
+}
+
+/**
+ * Número de WhatsApp brasileiro: aceita pontuação, espaços e o +55 opcional.
+ * Devolve só os dígitos com o DDI 55, ou null se não for um celular ou fixo
+ * válido (DDD de 11 a 99 e 8 ou 9 dígitos; com 9, o primeiro é 9).
+ */
+export function normalizeWhatsapp(value: string): string | null {
+  if (!/^[\d\s()+.-]*$/.test(value)) return null;
+  let digits = value.replace(/\D/g, "");
+  if ((digits.length === 12 || digits.length === 13) && digits.startsWith("55")) {
+    digits = digits.slice(2);
+  }
+  if (!/^[1-9][1-9]\d{8,9}$/.test(digits)) return null;
+  if (digits.length === 11 && digits[2] !== "9") return null;
+  return `55${digits}`;
+}
+
+/** WhatsApp para exibição: +55 (73) 99999-0000. */
+export function formatWhatsapp(digits: string): string {
+  const national = digits.slice(2);
+  const area = national.slice(0, 2);
+  const number = national.slice(2);
+  const split = number.length - 4;
+  return `+55 (${area}) ${number.slice(0, split)}-${number.slice(split)}`;
+}
+
+/** Endereço que abre a conversa no WhatsApp. */
+export function whatsappUrl(digits: string): string {
+  return `https://wa.me/${digits}`;
+}
+
+/**
+ * Endereço de uma rede social: só https, no domínio da rede (ou subdomínio),
+ * sem usuário, senha nem porta. Sem esquema, recebe https://; http vira https.
+ * Devolve o endereço normalizado, ou null se não servir.
+ */
+export function normalizeSocialUrl(network: SocialNetwork, value: string): string | null {
+  const trimmed = value.trim();
+  if (!trimmed || trimmed.length > SOCIAL_URL_MAX || /\s/.test(trimmed)) return null;
+  const withScheme = /^[a-z][a-z0-9+.-]*:/i.test(trimmed) ? trimmed : `https://${trimmed}`;
+  let url: URL;
+  try {
+    url = new URL(withScheme);
+  } catch {
+    return null;
+  }
+  if (url.protocol === "http:") url.protocol = "https:";
+  if (url.protocol !== "https:" || url.username || url.password || url.port) return null;
+  const host = url.hostname.toLowerCase();
+  const domains: readonly string[] = SOCIAL_NETWORKS[network].domains;
+  if (!domains.some((domain) => host === domain || host.endsWith(`.${domain}`))) return null;
+  return url.href.length > SOCIAL_URL_MAX ? null : url.href;
+}
+
+const STORAGE_KEY_REGEX = new RegExp(STORAGE_KEY_PATTERN);
+
+function parseSiteImage(value: string | undefined): SiteImage | undefined {
+  if (!value) return undefined;
+  try {
+    const parsed = JSON.parse(value) as Partial<SiteImage>;
+    const { key, format, width, height } = parsed;
+    if (
+      typeof key === "string" &&
+      STORAGE_KEY_REGEX.test(key) &&
+      IMAGE_FORMATS.includes(format as ImageFormat) &&
+      Number.isInteger(width) &&
+      Number.isInteger(height) &&
+      (width as number) > 0 &&
+      (height as number) > 0
+    ) {
+      return {
+        key,
+        format: format as ImageFormat,
+        width: width as number,
+        height: height as number,
+      };
+    }
+  } catch {
+    // Valor corrompido: o site segue sem a imagem.
+  }
+  return undefined;
+}
+
 /** Linhas de app_settings para a identidade informada no instalador. */
 export function identityRows(identity: { name: string; city: string; color: string }) {
   return [
     { key: SITE_KEYS.name, value: identity.name.trim() },
-    { key: SITE_KEYS.city, value: identity.city.trim() },
+    { key: SITE_KEYS.city, value: parseCities(identity.city).join("\n") },
     { key: SITE_KEYS.color, value: identity.color.toLowerCase() },
   ];
 }
@@ -50,13 +205,164 @@ export async function loadSiteIdentity(db: Database, defaultName: string): Promi
   const value = (key: string) => rows.find((row) => row.key === key)?.value || undefined;
   const name = value(SITE_KEYS.name);
   const color = value(SITE_KEYS.color);
+  const whatsapp = value(SITE_KEYS.whatsapp);
+  // Tudo é validado de novo na leitura: vai para folha de estilo, links e imagens.
+  const social: Partial<Record<SocialNetwork, string>> = {};
+  for (const network of SOCIAL_KEYS) {
+    const stored = value(SITE_KEYS[network]);
+    const url = stored ? normalizeSocialUrl(network, stored) : null;
+    if (url) social[network] = url;
+  }
   return {
     name: name ?? defaultName,
-    city: value(SITE_KEYS.city),
-    // Validada de novo na leitura: a cor vai para uma folha de estilo.
+    cities: parseCities(value(SITE_KEYS.city) ?? ""),
     color: color && isValidColor(color) ? color.toLowerCase() : DEFAULT_COLOR,
+    whatsapp: (whatsapp && normalizeWhatsapp(whatsapp)) || undefined,
+    social,
+    logo: parseSiteImage(value(SITE_KEYS.logo)),
+    portrait: parseSiteImage(value(SITE_KEYS.portrait)),
     configured: name !== undefined,
   };
+}
+
+/** Dados de texto da identidade, já conferidos e normalizados. */
+export interface SiteProfile {
+  name: string;
+  cities: string[];
+  color: string;
+  whatsapp: string | undefined;
+  social: Partial<Record<SocialNetwork, string>>;
+}
+
+/** Campos do formulário de identidade, como digitados. */
+export type SiteProfileInput = Record<
+  "name" | "cities" | "color" | "whatsapp" | SocialNetwork,
+  string
+>;
+
+export type SiteProfileErrors = Partial<Record<keyof SiteProfileInput, string>>;
+
+/** Confere o formulário de identidade; devolve os dados limpos ou uma mensagem por campo. */
+export function parseSiteProfile(
+  input: SiteProfileInput,
+): { ok: true; profile: SiteProfile } | { ok: false; errors: SiteProfileErrors } {
+  const errors: SiteProfileErrors = {};
+  const name = collapse(input.name);
+  if (!name || name.length > NAME_MAX) {
+    errors.name = `Informe o nome comercial (até ${NAME_MAX} caracteres).`;
+  }
+  const cities = parseCities(input.cities);
+  if (cities.length === 0) {
+    errors.cities = "Informe ao menos uma cidade de atuação.";
+  } else if (cities.length > MAX_CITIES) {
+    errors.cities = `Informe no máximo ${MAX_CITIES} cidades.`;
+  } else if (cities.some((city) => city.length > CITY_MAX)) {
+    errors.cities = `Cada cidade pode ter até ${CITY_MAX} caracteres.`;
+  }
+  if (!isValidColor(input.color)) errors.color = "Escolha uma cor no formato #rrggbb.";
+  let whatsapp: string | undefined;
+  if (input.whatsapp.trim()) {
+    whatsapp = normalizeWhatsapp(input.whatsapp) ?? undefined;
+    if (!whatsapp) {
+      errors.whatsapp = "Informe o WhatsApp com DDD, por exemplo (73) 99999-0000.";
+    }
+  }
+  const social: Partial<Record<SocialNetwork, string>> = {};
+  for (const network of SOCIAL_KEYS) {
+    if (!input[network].trim()) continue;
+    const url = normalizeSocialUrl(network, input[network]);
+    if (url) social[network] = url;
+    else {
+      const { label, domains } = SOCIAL_NETWORKS[network];
+      errors[network] = `Informe o endereço do ${label} (https://${domains[0]}/...).`;
+    }
+  }
+  if (Object.keys(errors).length > 0) return { ok: false, errors };
+  return {
+    ok: true,
+    profile: { name, cities, color: input.color.toLowerCase(), whatsapp, social },
+  };
+}
+
+/** Grava os dados de texto da identidade; campo opcional vazio apaga a chave. */
+export async function saveSiteProfile(db: Database, profile: SiteProfile): Promise<void> {
+  const values: [string, string | undefined][] = [
+    [SITE_KEYS.name, profile.name],
+    [SITE_KEYS.city, profile.cities.join("\n")],
+    [SITE_KEYS.color, profile.color],
+    [SITE_KEYS.whatsapp, profile.whatsapp],
+    ...SOCIAL_KEYS.map((network): [string, string | undefined] => [
+      SITE_KEYS[network],
+      profile.social[network],
+    ]),
+  ];
+  await db.transaction(async (tx) => {
+    const present = values.filter((entry): entry is [string, string] => entry[1] !== undefined);
+    const absent = values.filter(([, value]) => value === undefined).map(([key]) => key);
+    for (const [key, value] of present) {
+      await tx.insert(appSettings).values({ key, value }).onDuplicateKeyUpdate({ set: { value } });
+    }
+    if (absent.length > 0) await tx.delete(appSettings).where(inArray(appSettings.key, absent));
+  });
+}
+
+/**
+ * Troca o logotipo ou a foto: grava o arquivo novo, troca a chave no banco e
+ * apaga o arquivo antigo. Se a troca falhar, o arquivo novo é apagado.
+ */
+export async function replaceSiteImage(
+  db: Database,
+  storage: MediaStorage,
+  kind: SiteImageKind,
+  image: SanitizedImage,
+): Promise<void> {
+  const key = newStorageKey(IMAGE_EXTENSIONS[image.format]);
+  await storage.put(key, image.data);
+  const value = JSON.stringify({
+    key,
+    format: image.format,
+    width: image.width,
+    height: image.height,
+  } satisfies SiteImage);
+  let previous: SiteImage | undefined;
+  try {
+    previous = await db.transaction(async (tx) => {
+      const [row] = await tx
+        .select({ value: appSettings.value })
+        .from(appSettings)
+        .where(eq(appSettings.key, SITE_KEYS[kind]))
+        .for("update");
+      await tx
+        .insert(appSettings)
+        .values({ key: SITE_KEYS[kind], value })
+        .onDuplicateKeyUpdate({ set: { value } });
+      return parseSiteImage(row?.value);
+    });
+  } catch (error) {
+    await storage.delete(key);
+    throw error;
+  }
+  if (previous && previous.key !== key) await storage.delete(previous.key);
+}
+
+/** Remove o logotipo ou a foto. Devolve false se não havia imagem. */
+export async function removeSiteImage(
+  db: Database,
+  storage: MediaStorage,
+  kind: SiteImageKind,
+): Promise<boolean> {
+  const previous = await db.transaction(async (tx) => {
+    const [row] = await tx
+      .select({ value: appSettings.value })
+      .from(appSettings)
+      .where(eq(appSettings.key, SITE_KEYS[kind]))
+      .for("update");
+    if (!row) return null;
+    await tx.delete(appSettings).where(eq(appSettings.key, SITE_KEYS[kind]));
+    return parseSiteImage(row.value) ?? null;
+  });
+  if (previous) await storage.delete(previous.key);
+  return previous !== null;
 }
 
 /** Acesso à identidade do site para as rotas. */

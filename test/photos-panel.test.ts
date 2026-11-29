@@ -1,4 +1,3 @@
-import { randomBytes } from "node:crypto";
 import { existsSync, readdirSync, readFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { asc, eq } from "drizzle-orm";
@@ -22,6 +21,7 @@ import {
   SVG,
   WEBP_LOSSY,
 } from "./fixtures/images.js";
+import { multipart, type Upload } from "./fixtures/multipart.js";
 import { createTestApp, resetAuthData, resetCatalogData } from "./helpers.js";
 
 const MISSING_ID = "00000000-0000-4000-8000-000000000000";
@@ -44,40 +44,6 @@ const listing = {
   purpose: "rent",
   price: "2.500",
 };
-
-interface Upload {
-  field: string;
-  filename: string;
-  data: Buffer;
-  type?: string;
-}
-
-/** Corpo multipart/form-data, como um formulário com enctype multipart. */
-function multipart(fields: Record<string, string>, files: Upload[]) {
-  const boundary = `----teste${randomBytes(8).toString("hex")}`;
-  const parts: Buffer[] = [];
-  for (const [name, value] of Object.entries(fields)) {
-    parts.push(
-      Buffer.from(
-        `--${boundary}\r\nContent-Disposition: form-data; name="${name}"\r\n\r\n${value}\r\n`,
-      ),
-    );
-  }
-  for (const file of files) {
-    parts.push(
-      Buffer.from(
-        `--${boundary}\r\nContent-Disposition: form-data; name="${file.field}"; filename="${file.filename}"\r\nContent-Type: ${file.type ?? "image/jpeg"}\r\n\r\n`,
-      ),
-      file.data,
-      Buffer.from("\r\n"),
-    );
-  }
-  parts.push(Buffer.from(`--${boundary}--\r\n`));
-  return {
-    payload: Buffer.concat(parts),
-    contentType: `multipart/form-data; boundary=${boundary}`,
-  };
-}
 
 describe("fotos do anúncio", async () => {
   const { app, db, mailer, config } = await createTestApp();

@@ -1,0 +1,435 @@
+import type { FastifyPluginAsyncTypebox } from "@fastify/type-provider-typebox";
+import type { FastifyReply } from "fastify";
+import { Type } from "typebox";
+import { MAX_PHOTO_BYTES } from "../../catalog/photos.js";
+import type { Database } from "../../db/client.js";
+import { type ImageRejection, MAX_IMAGE_SIDE, sanitizeImage } from "../../media/images.js";
+import type { MediaStorage } from "../../media/storage.js";
+import {
+  CITY_MAX,
+  formatWhatsapp,
+  MAX_CITIES,
+  NAME_MAX,
+  parseSiteProfile,
+  removeSiteImage,
+  replaceSiteImage,
+  SITE_IMAGE_KINDS,
+  type SiteIdentity,
+  type SiteImageKind,
+  type SiteProfileErrors,
+  type SiteProfileInput,
+  type SiteSettings,
+  SOCIAL_KEYS,
+  SOCIAL_NETWORKS,
+  SOCIAL_URL_MAX,
+  saveSiteProfile,
+} from "../../site/settings.js";
+import { CsrfField, Notice, Section } from "../../views/forms.js";
+import { Layout } from "../../views/layout.js";
+import { scaledSize, siteImageUrl } from "../../views/site.js";
+import { requireOwner } from "./context.js";
+
+const ACCEPT = "image/jpeg,image/png,image/webp";
+const MAX_MEGABYTES = MAX_PHOTO_BYTES / (1024 * 1024);
+const integer = new Intl.NumberFormat("pt-BR");
+
+/** Avisos depois de cada ação; a URL só carrega o código, nunca o texto. */
+const NOTICES = {
+  "dados-salvos": "Dados do site salvos. O site público já mostra as alterações.",
+  "logo-salvo": "Logotipo salvo.",
+  "logo-removido": "Logotipo removido.",
+  "foto-salva": "Foto profissional salva.",
+  "foto-removida": "Foto profissional removida.",
+  "sem-imagem": "Não havia imagem para remover.",
+} as const;
+type NoticeCode = keyof typeof NOTICES;
+
+/** Nome de cada imagem no endereço e nos textos. */
+const IMAGES: Record<
+  SiteImageKind,
+  { path: string; label: string; saved: NoticeCode; removed: NoticeCode; hint: string }
+> = {
+  logo: {
+    path: "logotipo",
+    label: "Logotipo",
+    saved: "logo-salvo",
+    removed: "logo-removido",
+    hint: "Aparece no topo do site, ao lado do nome. Prefira PNG com fundo transparente.",
+  },
+  portrait: {
+    path: "foto",
+    label: "Foto profissional",
+    saved: "foto-salva",
+    removed: "foto-removida",
+    hint: "Aparece no contato, no fim da página. Prefira uma foto quadrada, de rosto.",
+  },
+};
+
+const REJECTIONS: Record<
+  ImageRejection | "empty" | "too-big" | "missing" | "invalid-upload",
+  string
+> = {
+  unsupported:
+    "O arquivo não é uma imagem JPEG, PNG ou WebP. SVG e outros formatos não são aceitos.",
+  invalid: "O arquivo está corrompido ou incompleto. Exporte a imagem de novo e tente outra vez.",
+  animated: "A imagem é animada. Envie uma imagem sem animação.",
+  dimensions: `A imagem é grande demais (mais de ${integer.format(MAX_IMAGE_SIDE)} pixels de lado ou 50 megapixels). Reduza e tente de novo.`,
+  empty: "O arquivo está vazio.",
+  "too-big": `O arquivo passa de ${MAX_MEGABYTES} MB. Reduza a imagem e tente de novo.`,
+  missing: "Escolha uma imagem.",
+  "invalid-upload": "Não foi possível ler o envio. Escolha a imagem e tente de novo.",
+};
+
+const SiteQuery = Type.Object(
+  { aviso: Type.Optional(Type.String({ maxLength: 40 })) },
+  { additionalProperties: false },
+);
+
+/** Limites largos: a conferência fina (e a mensagem por campo) fica em parseSiteProfile. */
+const ProfileBody = Type.Object(
+  {
+    _csrf: Type.Optional(Type.String({ maxLength: 200 })),
+    name: Type.Optional(Type.String({ maxLength: 500 })),
+    cities: Type.Optional(Type.String({ maxLength: 3000 })),
+    color: Type.Optional(Type.String({ maxLength: 20 })),
+    whatsapp: Type.Optional(Type.String({ maxLength: 100 })),
+    instagram: Type.Optional(Type.String({ maxLength: 1000 })),
+    facebook: Type.Optional(Type.String({ maxLength: 1000 })),
+    youtube: Type.Optional(Type.String({ maxLength: 1000 })),
+  },
+  { additionalProperties: false },
+);
+
+const ImageBody = Type.Object(
+  {
+    _csrf: Type.Optional(Type.String({ maxLength: 200 })),
+    /** Arquivo do multipart: a forma é conferida em uploadedFile. */
+    imagem: Type.Optional(Type.Unknown()),
+  },
+  { additionalProperties: false },
+);
+
+const CsrfBody = Type.Object(
+  { _csrf: Type.Optional(Type.String({ maxLength: 200 })) },
+  { additionalProperties: false },
+);
+
+/** Arquivo recebido pelo multipart do painel (src/routes/panel/index.tsx, onFile). */
+function uploadedFile(value: unknown): Buffer | "missing" | "invalid-upload" {
+  if (value === undefined) return "missing";
+  if (Array.isArray(value)) return "invalid-upload";
+  const file = value as { filename?: unknown; data?: unknown };
+  if (typeof file !== "object" || file === null || !Buffer.isBuffer(file.data)) {
+    return "invalid-upload";
+  }
+  if (file.filename === "" && file.data.length === 0) return "missing";
+  return file.data;
+}
+
+/** Valores do formulário a partir da identidade gravada. */
+function profileValues(identity: SiteIdentity): SiteProfileInput {
+  return {
+    name: identity.name,
+    cities: identity.cities.join("\n"),
+    color: identity.color,
+    whatsapp: identity.whatsapp ? formatWhatsapp(identity.whatsapp) : "",
+    instagram: identity.social.instagram ?? "",
+    facebook: identity.social.facebook ?? "",
+    youtube: identity.social.youtube ?? "",
+  };
+}
+
+interface PageState {
+  values?: SiteProfileInput;
+  errors?: SiteProfileErrors;
+  imageErrors?: Partial<Record<SiteImageKind, string>>;
+  notice?: string | undefined;
+  /** Envio fora do formato do formulário: aviso geral, sem refletir o corpo. */
+  invalidForm?: boolean;
+}
+
+function FieldError({ message }: { message: string | undefined }): JSX.Element {
+  return message ? (
+    <span role="alert" safe>
+      {` ${message}`}
+    </span>
+  ) : (
+    ""
+  );
+}
+
+function ImageSection({
+  kind,
+  identity,
+  csrf,
+  error,
+}: {
+  kind: SiteImageKind;
+  identity: SiteIdentity;
+  csrf: string;
+  error: string | undefined;
+}): JSX.Element {
+  const info = IMAGES[kind];
+  const image = identity[kind];
+  const action = `/painel/site/${info.path}`;
+  const size = image ? scaledSize(image, kind === "logo" ? { height: 64 } : { width: 160 }) : null;
+  return (
+    <Section title={info.label}>
+      <p safe>{info.hint}</p>
+      {error ? (
+        <p role="alert" safe>
+          {`A imagem não foi salva. ${error}`}
+        </p>
+      ) : (
+        ""
+      )}
+      {image && size ? (
+        <p>
+          <img
+            src={siteImageUrl(image)}
+            width={String(size.width)}
+            height={String(size.height)}
+            alt={`${info.label} atual`}
+          />
+        </p>
+      ) : (
+        <p>Nenhuma imagem enviada.</p>
+      )}
+      <form method="post" action={action} enctype="multipart/form-data">
+        <CsrfField token={csrf} />
+        <label>
+          {image ? "Trocar por outra imagem " : "Escolher imagem "}
+          <input type="file" name="imagem" accept={ACCEPT} required />
+        </label>
+        <p>{`JPEG, PNG ou WebP, até ${MAX_MEGABYTES} MB. O site apaga os metadados da imagem.`}</p>
+        <button type="submit">{image ? "Substituir" : "Enviar"}</button>
+      </form>
+      {image ? (
+        <form method="post" action={`${action}/remover`} class="inline">
+          <CsrfField token={csrf} />
+          <button type="submit" safe>{`Remover ${info.label.toLowerCase()}`}</button>
+        </form>
+      ) : (
+        ""
+      )}
+    </Section>
+  );
+}
+
+function SitePage({
+  identity,
+  csrf,
+  state,
+}: {
+  identity: SiteIdentity;
+  csrf: string;
+  state: PageState;
+}): JSX.Element {
+  const values = state.values ?? profileValues(identity);
+  const errors = state.errors ?? {};
+  const hasErrors = state.invalidForm || Object.keys(errors).length > 0;
+  return (
+    <Layout title={`Site · ${identity.name}`}>
+      <main>
+        <p>
+          <a href="/painel">← Painel</a> · <a href="/">Ver o site</a>
+        </p>
+        <h1>Identidade e contatos do site</h1>
+        <Notice message={state.notice} />
+        <Section title="Dados do site">
+          {hasErrors ? (
+            <p role="alert">
+              {state.invalidForm
+                ? "Nada foi salvo. Confira os dados e envie de novo."
+                : "Nada foi salvo. Corrija os campos indicados."}
+            </p>
+          ) : (
+            ""
+          )}
+          <form method="post" action="/painel/site">
+            <CsrfField token={csrf} />
+            <p>
+              <label>
+                Nome comercial{" "}
+                <input
+                  name="name"
+                  value={values.name}
+                  maxlength={String(NAME_MAX)}
+                  required
+                  autocomplete="organization"
+                />
+              </label>
+              <FieldError message={errors.name} />
+            </p>
+            <p>
+              <label>
+                Cor principal <input name="color" type="color" value={values.color} required />
+              </label>
+              <FieldError message={errors.color} />
+            </p>
+            <p>
+              <label>
+                <span>{`Cidades de atuação (uma por linha, até ${MAX_CITIES})`}</span>
+                <br />
+                <textarea name="cities" rows="4" cols="40" required safe>
+                  {values.cities}
+                </textarea>
+              </label>
+              <FieldError message={errors.cities} />
+            </p>
+            <p>{`Cada cidade com até ${CITY_MAX} caracteres. Elas aparecem no topo do site.`}</p>
+            <p>
+              <label>
+                WhatsApp com DDD{" "}
+                <input
+                  name="whatsapp"
+                  type="tel"
+                  value={values.whatsapp}
+                  maxlength="25"
+                  placeholder="(73) 99999-0000"
+                  autocomplete="tel"
+                />
+              </label>
+              <FieldError message={errors.whatsapp} />
+            </p>
+            {SOCIAL_KEYS.map((network) => (
+              <p>
+                <label>
+                  <span>{SOCIAL_NETWORKS[network].label}</span>{" "}
+                  <input
+                    name={network}
+                    type="url"
+                    value={values[network]}
+                    maxlength={String(SOCIAL_URL_MAX)}
+                    placeholder={`https://${SOCIAL_NETWORKS[network].domains[0]}/...`}
+                  />
+                </label>
+                <FieldError message={errors[network]} />
+              </p>
+            ))}
+            <p>Deixe em branco o WhatsApp ou a rede social que não quiser mostrar.</p>
+            <button type="submit">Salvar dados do site</button>
+          </form>
+        </Section>
+        {SITE_IMAGE_KINDS.map((kind) => (
+          <ImageSection
+            kind={kind}
+            identity={identity}
+            csrf={csrf}
+            error={state.imageErrors?.[kind]}
+          />
+        ))}
+      </main>
+    </Layout>
+  );
+}
+
+export interface SiteRoutesOptions {
+  db: Database;
+  site: SiteSettings;
+  storage: MediaStorage;
+}
+
+/** Códigos de erro do @fastify/multipart que viram mensagem na página. */
+const UPLOAD_ERRORS: Record<string, keyof typeof REJECTIONS> = {
+  FST_REQ_FILE_TOO_LARGE: "too-big",
+  FST_FILES_LIMIT: "invalid-upload",
+  FST_PARTS_LIMIT: "invalid-upload",
+  FST_FIELDS_LIMIT: "invalid-upload",
+  FST_PROTO_VIOLATION: "invalid-upload",
+};
+
+/**
+ * Identidade e contatos do site no painel (/painel/site, issue #13): nome
+ * comercial, cor, cidades, WhatsApp, redes sociais, logotipo e foto
+ * profissional. Só o dono acessa (ADR-003).
+ */
+export const siteRoutes: FastifyPluginAsyncTypebox<SiteRoutesOptions> = async (
+  app,
+  { db, site, storage },
+) => {
+  app.addHook("onRequest", requireOwner);
+
+  const render = async (reply: FastifyReply, state: PageState, status = 200) => {
+    const identity = await site.identity();
+    const html = await (<SitePage identity={identity} csrf={reply.generateCsrf()} state={state} />);
+    return reply.code(status).type("text/html; charset=utf-8").send(html);
+  };
+  const back = (reply: FastifyReply, notice: NoticeCode) =>
+    reply.redirect(`/painel/site?aviso=${notice}`, 303);
+
+  // Limites do multipart estourados antes do handler: a página volta com a mensagem.
+  app.setErrorHandler(async (error, request, reply) => {
+    const code = (error as { code?: string }).code ?? "";
+    const reason = UPLOAD_ERRORS[code];
+    const kind = SITE_IMAGE_KINDS.find((item) =>
+      request.url.split("?")[0]?.endsWith(`/${IMAGES[item].path}`),
+    );
+    if (!reason || !kind) throw error;
+    request.log.info({ code }, "identidade: envio recusado pelos limites");
+    return render(reply, { imageErrors: { [kind]: REJECTIONS[reason] } }, 413);
+  });
+
+  app.get("/", { schema: { querystring: SiteQuery } }, async (request, reply) => {
+    const code = request.query.aviso;
+    const notice = code && code in NOTICES ? NOTICES[code as NoticeCode] : undefined;
+    return render(reply, { notice });
+  });
+
+  app.post(
+    "/",
+    { schema: { body: ProfileBody }, attachValidation: true },
+    async (request, reply) => {
+      if (request.validationError) {
+        // Envio fora do formulário: volta com os dados gravados, sem refletir o corpo.
+        return render(reply, { invalidForm: true }, 400);
+      }
+      const { body } = request;
+      const values: SiteProfileInput = {
+        name: body.name ?? "",
+        cities: body.cities ?? "",
+        color: body.color ?? "",
+        whatsapp: body.whatsapp ?? "",
+        instagram: body.instagram ?? "",
+        facebook: body.facebook ?? "",
+        youtube: body.youtube ?? "",
+      };
+      const parsed = parseSiteProfile(values);
+      if (!parsed.ok) return render(reply, { values, errors: parsed.errors }, 400);
+      await saveSiteProfile(db, parsed.profile);
+      request.log.info("identidade: dados do site salvos");
+      return back(reply, "dados-salvos");
+    },
+  );
+
+  for (const kind of SITE_IMAGE_KINDS) {
+    const info = IMAGES[kind];
+
+    app.post(
+      `/${info.path}`,
+      { schema: { body: ImageBody }, attachValidation: true },
+      async (request, reply) => {
+        const fail = (reason: keyof typeof REJECTIONS) =>
+          render(reply, { imageErrors: { [kind]: REJECTIONS[reason] } }, 400);
+        if (request.validationError) return fail("invalid-upload");
+        const file = uploadedFile(request.body.imagem);
+        if (typeof file === "string") return fail(file);
+        if (file.length === 0) return fail("empty");
+        const result = sanitizeImage(file);
+        if (!result.ok) {
+          request.log.info({ reason: result.reason }, "identidade: imagem recusada");
+          return fail(result.reason);
+        }
+        await replaceSiteImage(db, storage, kind, result);
+        request.log.info({ kind }, "identidade: imagem salva");
+        return back(reply, info.saved);
+      },
+    );
+
+    app.post(`/${info.path}/remover`, { schema: { body: CsrfBody } }, async (request, reply) => {
+      const removed = await removeSiteImage(db, storage, kind);
+      if (removed) request.log.info({ kind }, "identidade: imagem removida");
+      return back(reply, removed ? info.removed : "sem-imagem");
+    });
+  }
+};

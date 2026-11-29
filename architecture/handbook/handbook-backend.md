@@ -18,8 +18,8 @@ src/
   catalog/         vocabulário (model.ts), formulários (forms.ts), consultas (catalog.ts) e fotos (photos.ts) do catálogo, inclusive campos adicionais
   installer/       verificações de ambiente do instalador (environment.ts)
   media/           conferência e limpeza das imagens (images.ts) e armazenamento das fotos (storage.ts)
-  site/            identidade do site: nome, cidade e cor (settings.ts)
-  routes/          um plugin por área (health.ts, theme.ts, installer.tsx, login.tsx, photos.ts, panel/, ...)
+  site/            identidade do site: nome, cidades, cor, contatos, logotipo e foto (settings.ts)
+  routes/          um plugin por área (health.ts, theme.ts, identity.ts, installer.tsx, login.tsx, photos.ts, panel/, ...)
   views/           componentes TSX compartilhados (layout, formulários)
 assets/            scripts do navegador (passkey.js, photos.js), servidos por routes/assets.ts
 drizzle/           migrações SQL versionadas
@@ -78,6 +78,7 @@ export const offerRoutes: FastifyPluginAsyncTypebox<{ db: Database }> = async (a
 - Interatividade do painel com atributos `hx-*` do htmx. Sem `<script>` inline.
 - Responda HTML com `reply.type("text/html; charset=utf-8").send(html)`.
 - Nome do site: leia de `site.identity()` ([`src/site/settings.ts`](../../src/site/settings.ts)), recebido nas opções do plugin. Não use `config.SITE_NAME`, que só vale antes da instalação.
+- Cabeçalho e contato do site público: use `SiteHeader` e `SiteContact` de [`src/views/site.tsx`](../../src/views/site.tsx). Eles mostram o logotipo, as cidades, o WhatsApp, as redes e a foto já validados por `loadSiteIdentity`. Para o WhatsApp de um anúncio, use `identity.whatsapp` com `whatsappUrl()`.
 - Cor e estilo: a CSP proíbe `style` inline. O [`Layout`](../../src/views/layout.tsx) liga a folha `/tema.css` ([`src/routes/theme.ts`](../../src/routes/theme.ts)), que traz as variáveis `--brand` e `--brand-contrast`. Use classes e essas variáveis.
 
 ---
@@ -210,6 +211,7 @@ As fotos pertencem ao **imóvel** (`property_photos`), não à oferta. A posiç�
 | Gravação, ordem, troca, exclusão e leitura pública | [`src/catalog/photos.ts`](../../src/catalog/photos.ts) |
 | Telas e ações do painel (`/painel/imoveis/:id/fotos/*`) | [`src/routes/panel/photos.tsx`](../../src/routes/panel/photos.tsx) |
 | Foto no site (`/fotos/:arquivo`) | [`src/routes/photos.ts`](../../src/routes/photos.ts) |
+| Logotipo e foto profissional (`/painel/site`, `/identidade/:arquivo`) | [`src/routes/panel/site.tsx`](../../src/routes/panel/site.tsx), [`src/routes/identity.ts`](../../src/routes/identity.ts) e [`src/site/settings.ts`](../../src/site/settings.ts) |
 | Redução no navegador antes do envio | [`assets/photos.js`](../../assets/photos.js) |
 | Limites do multipart | [`src/routes/panel/index.tsx`](../../src/routes/panel/index.tsx) |
 
@@ -234,7 +236,7 @@ Fluxo de um envio: o navegador reduz cada foto (lado maior até 2048 px, JPEG) �
 - Monte a aplicação com `createTestApp()` de [`test/helpers.ts`](../../test/helpers.ts) e use `app.inject()`.
 - Toda rota nova tem teste do caso feliz e de um caso de erro. Rotas do painel também testam acesso sem sessão e, nas ações do dono, a recusa ao assistente.
 - Para autenticação, use [`test/auth-helpers.ts`](../../test/auth-helpers.ts): `seedUsers()` cria dono e assistente, `loginWithLink()` entra pelo link por e-mail e devolve os cookies, `browse()` faz a requisição com os cookies e `SoftAuthenticator` gera respostas WebAuthn reais. Limpe o banco com `resetAuthData()` no `beforeEach` (nos testes do catálogo, chame `resetCatalogData()` antes; ele também apaga as fotos e os campos adicionais).
-- `createTestApp()` grava as fotos num diretório temporário (`config.MEDIA_DIR`). Imagens mínimas e metadados fictícios para enxertar ficam em [`test/fixtures/images.ts`](../../test/fixtures/images.ts); envios multipart estão em [`test/photos-panel.test.ts`](../../test/photos-panel.test.ts).
+- `createTestApp()` grava as fotos num diretório temporário (`config.MEDIA_DIR`). Imagens mínimas e metadados fictícios para enxertar ficam em [`test/fixtures/images.ts`](../../test/fixtures/images.ts); o corpo multipart de um envio é montado por `multipart()` de [`test/fixtures/multipart.ts`](../../test/fixtures/multipart.ts).
 - Os arquivos de teste rodam um por vez, porque compartilham o banco de testes.
 - Dados fictícios: "Imobiliária Exemplo", telefones e e-mails inventados.
 - Antes de abrir PR, rode `make verify`.

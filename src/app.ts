@@ -13,6 +13,7 @@ import { createStorage, type MediaStorage } from "./media/storage.js";
 import { assetRoutes } from "./routes/assets.js";
 import { healthRoutes } from "./routes/health.js";
 import { homeRoutes } from "./routes/home.js";
+import { identityImageRoutes } from "./routes/identity.js";
 import { installerRoutes } from "./routes/installer.js";
 import { loginRoutes } from "./routes/login.js";
 import { maintenanceHook } from "./routes/maintenance.js";
@@ -95,7 +96,7 @@ export async function buildApp(
   const maintenance = migrationError !== undefined;
   if (maintenance) app.addHook("onRequest", maintenanceHook);
 
-  // Nome, cidade e cor gravados pelo instalador; SITE_NAME vale até a instalação.
+  // Identidade do site (instalador e painel); SITE_NAME vale até a instalação.
   const site = createSiteSettings(db, config.SITE_NAME);
 
   await app.register(healthRoutes, { db });
@@ -103,6 +104,7 @@ export async function buildApp(
   await app.register(themeRoutes, { site });
   await app.register(assetRoutes);
   await app.register(publicPhotoRoutes, { db, storage });
+  await app.register(identityImageRoutes, { site, storage });
   await app.register(authBridgeRoutes, { auth, baseUrl: config.BASE_URL });
   await app.register(installerRoutes, { db, auth, site, config, migrationFailed: maintenance });
   await app.register(loginRoutes, { auth, site });
