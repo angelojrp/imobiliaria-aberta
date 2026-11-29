@@ -126,6 +126,11 @@ describe("rascunho das notas", () => {
     expect(notes).not.toContain("## Configuração");
   });
 
+  it("mostra mudança incompatível de qualquer tipo", () => {
+    const notes = renderNotes({ ...base, commits: [commit("refactor!: remove a API antiga")] });
+    expect(notes).toContain("## Novidades\n\n- **Incompatível:** Remove a API antiga.");
+  });
+
   it("pede revisão da configuração quando só o config.ts mudou", () => {
     const notes = renderNotes({ ...base, commits: [commit("fix: erro")], configChanged: true });
     expect(notes).toContain("## Configuração\n\n<!-- REVISAR:");

@@ -101,7 +101,7 @@ Para testar com MariaDB, defina `DB_IMAGE=mariadb:11.4` no `.env` e rode `make c
 - **`Permission denied` em `node_modules` ou `dist`:** o contêiner roda com o seu uid/gid, que o `Makefile` exporta. Se chamar `docker compose` diretamente, rode antes `export HOST_UID=$(id -u) HOST_GID=$(id -g)`.
 - **Script de inicialização do banco:** os arquivos em `docker/mysql-init/` **não** podem ter bit de execução. O entrypoint só carrega com `source` os scripts não executáveis.
 - **Link de acesso no ambiente local:** sem `SMTP_*` no `.env`, o e-mail com o link aparece no log do `make up` (só em desenvolvimento). O link aponta para o `BASE_URL` do `.env.example` (`http://localhost:3000`). Para criar o primeiro dono, abra `/instalar` e use o `INSTALL_CODE` do `.env`. A passkey funciona em `localhost` sem HTTPS.
-- **`make commit-check` e `make release-prepare` usam o git do host:** o contêiner não tem git. O `scripts/git-input.sh` extrai os commits e as tags e os passa pela entrada padrão. Rode `git fetch --tags` antes, para enxergar a última versão.
+- **`make commit-check` e `make release-prepare` usam o git do host:** o contêiner não tem git. O `scripts/git-input.sh` extrai os commits e as tags e os passa pela entrada padrão. A última versão é a maior tag `vX.Y.Z`, buscada no `origin`, e não a alcançável pelo `HEAD`: a tag fica no merge commit da `main`, fora do histórico da `develop`.
 - **Banco "pronto" cedo demais:** o healthcheck testa via TCP (`127.0.0.1`), porque o servidor temporário da inicialização só aceita socket.
 
 ---

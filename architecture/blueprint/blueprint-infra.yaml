@@ -207,6 +207,7 @@ releases:
   notes:
     path: "docs/releases/vX.Y.Z.md"
     sections: [Segurança, Migrações, Configuração, Novidades, Correções]
+    baseline: "maior tag vX.Y.Z (sem pré-versão), buscada no origin; não depende do histórico do HEAD, porque a tag fica no merge commit da main"
     draft: "make release-prepare: commits desde a última tag, migrações novas em drizzle/, variáveis do .env.example; marcas REVISAR"
   flow:
     prepare: "make release-prepare numa branch da develop; PR chore(release): vX.Y.Z para a develop"

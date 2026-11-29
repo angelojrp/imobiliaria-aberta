@@ -19,8 +19,12 @@ case "${1:-}" in
     commits "${2:?informe o intervalo, por exemplo origin/develop..HEAD}"
     ;;
   release)
-    # Última versão publicada: a tag vX.Y.Z mais recente alcançável a partir do HEAD.
-    tag=$(git describe --tags --abbrev=0 --match 'v[0-9]*.[0-9]*.[0-9]*' --exclude '*-*' 2>/dev/null || true)
+    # Última versão publicada: a maior tag vX.Y.Z, sem pré-versões. A tag fica no
+    # merge commit da main, que não é ancestral da develop; por isso a busca não
+    # depende do histórico do HEAD (git describe não a encontraria).
+    git fetch --quiet --tags origin 2>/dev/null ||
+      echo "Aviso: não foi possível buscar as tags do origin; usando as tags locais." >&2
+    tag=$(git tag --list 'v*' --sort=-v:refname | grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' | head -n 1 || true)
     printf 'tag%s%s%s' "$US" "$tag" "$RS"
     if [ -n "$tag" ]; then
       commits "$tag..HEAD"

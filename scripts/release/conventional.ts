@@ -167,6 +167,8 @@ function sectionFor(commit: ConventionalCommit): Section | undefined {
   if (scoped) return scoped;
   if (commit.type === "feat") return "Novidades";
   if (commit.type === "fix" || commit.type === "perf") return "Correções";
+  // Mudança incompatível de outro tipo (refactor!, build!...) também precisa aparecer.
+  if (commit.breaking) return "Novidades";
   return undefined;
 }
 
