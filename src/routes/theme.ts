@@ -16,8 +16,16 @@ main{max-width:48rem;margin:0 auto;padding:1rem}
 a{color:var(--brand)}
 h1,h2{line-height:1.2}
 .site-header{background:var(--brand);color:var(--brand-contrast);padding:1.5rem 1rem}
-.site-header h1{margin:0;max-width:48rem;margin-inline:auto}
-.site-header p{margin:.25rem auto 0;max-width:48rem}
+.site-header .brand{display:flex;align-items:center;gap:1rem;max-width:48rem;margin:0 auto}
+.site-header h1{margin:0}
+.site-header p{margin:.25rem 0 0}
+.site-header img{height:4rem;width:auto;max-width:12rem;object-fit:contain;background:#fff;border-radius:.375rem}
+.site-contact{max-width:48rem;margin:2rem auto 0;padding:1rem;border-top:.25rem solid var(--brand)}
+.site-contact img{border-radius:50%;object-fit:cover;width:10rem;height:10rem}
+.social{list-style:none;padding:0;display:flex;gap:1rem;flex-wrap:wrap}
+a.button{display:inline-block;text-decoration:none}
+img{max-width:100%;height:auto}
+textarea{font:inherit;padding:.375rem;max-width:100%}
 button,.button{background:var(--brand);color:var(--brand-contrast);border:0;border-radius:.375rem;padding:.5rem 1rem;font:inherit;cursor:pointer}
 input{font:inherit;padding:.375rem;max-width:100%}
 label{display:block}

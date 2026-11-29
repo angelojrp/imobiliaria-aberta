@@ -105,7 +105,7 @@ Preencha o formulário:
 
 - **Código de instalação:** o valor de `INSTALL_CODE`.
 - **Seu nome** e **seu e-mail:** o e-mail recebe o link de acesso. Confira com atenção, porque o instalador fecha depois da instalação.
-- **Nome comercial**, **cidade de atuação** e **cor principal:** aparecem no site público. Você poderá ajustá-los depois.
+- **Nome comercial**, **cidade de atuação** e **cor principal:** aparecem no site público. Depois, em **Painel → Site**, você corrige esses dados e acrescenta outras cidades, WhatsApp, redes sociais, logotipo e foto profissional.
 
 Ao concluir, o site já mostra o nome, a cidade e a cor. O e-mail com o link de acesso chega em seguida e vale por 15 minutos. Abra-o no aparelho que você vai usar e, no painel, vá a **Segurança** e cadastre uma passkey para os próximos acessos.
 

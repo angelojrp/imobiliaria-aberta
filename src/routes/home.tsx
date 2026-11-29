@@ -20,6 +20,7 @@ import type { Database } from "../db/client.js";
 import type { SiteSettings } from "../site/settings.js";
 import { attributeValueText, characteristicsText, LocationLine } from "../views/catalog.js";
 import { Layout } from "../views/layout.js";
+import { SiteContact, SiteHeader } from "../views/site.js";
 
 export interface HomeOptions {
   db: Database;
@@ -178,8 +179,8 @@ const resultCount = (count: number) =>
   count === 1 ? "1 imóvel encontrado." : `${count} imóveis encontrados.`;
 
 /**
- * Página inicial do site público: nome, cidade e cor gravados pelo instalador
- * (#11) e o catálogo com a busca por finalidade, tipo e
+ * Página inicial do site público: identidade do site (nome, logotipo, cidades,
+ * cor e contatos, editados no painel em #13) e o catálogo com a busca por finalidade, tipo e
  * localidade (#20). Só mostra ofertas publicadas e disponíveis (listPublishedOffers).
  * A página de cada oferta (#21) parte da mesma consulta.
  */
@@ -213,10 +214,7 @@ export const homeRoutes: FastifyPluginAsyncTypebox<HomeOptions> = async (app, op
 
       const html = await (
         <Layout title={identity.name}>
-          <header class="site-header">
-            <h1 safe>{identity.name}</h1>
-            {identity.city ? <p safe>{`Imóveis em ${identity.city}`}</p> : ""}
-          </header>
+          <SiteHeader identity={identity} />
           <main>
             {identity.configured ? "" : <p>Instalação em configuração.</p>}
             <h2>Imóveis</h2>
@@ -224,6 +222,7 @@ export const homeRoutes: FastifyPluginAsyncTypebox<HomeOptions> = async (app, op
             <section aria-live="polite">{status}</section>
             {offers.length > 0 ? <OfferList offers={offers} /> : ""}
           </main>
+          <SiteContact identity={identity} />
         </Layout>
       );
       return reply

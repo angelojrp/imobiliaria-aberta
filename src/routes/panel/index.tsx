@@ -13,6 +13,7 @@ import { attributeRoutes } from "./attributes.js";
 import { catalogRoutes } from "./catalog.js";
 import { panelOf, ROLE_LABELS } from "./context.js";
 import { securityRoutes } from "./security.js";
+import { siteRoutes } from "./site.js";
 
 export interface PanelOptions {
   db: Database;
@@ -92,7 +93,17 @@ export async function panelRoutes(app: FastifyInstance, opts: PanelOptions): Pro
             }
           />
           <nav>
-            <a href="/painel/imoveis">Imóveis</a> · <a href="/painel/seguranca">Segurança</a>
+            <a href="/painel/imoveis">Imóveis</a>
+            {user.role === "owner" ? (
+              <>
+                {" · "}
+                <a href="/painel/site">Site</a>
+              </>
+            ) : (
+              ""
+            )}
+            {" · "}
+            <a href="/painel/seguranca">Segurança</a>
           </nav>
           <ActionButton action="/painel/sair" csrf={reply.generateCsrf()} label="Sair" />
         </main>
@@ -110,4 +121,5 @@ export async function panelRoutes(app: FastifyInstance, opts: PanelOptions): Pro
   await app.register(securityRoutes, { db, auth, site, prefix: "/seguranca" });
   await app.register(catalogRoutes, { db, site, storage, prefix: "/imoveis" });
   await app.register(attributeRoutes, { db, site, prefix: "/imoveis/campos" });
+  await app.register(siteRoutes, { db, site, storage, prefix: "/site" });
 }

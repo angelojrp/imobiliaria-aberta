@@ -1,0 +1,343 @@
+import { existsSync, readdirSync, rmSync } from "node:fs";
+import { eq } from "drizzle-orm";
+import { afterAll, beforeEach, describe, expect, it } from "vitest";
+import { appSettings } from "../src/db/schema.js";
+import {
+  formatWhatsapp,
+  identityRows,
+  normalizeSocialUrl,
+  normalizeWhatsapp,
+  parseCities,
+  SITE_KEYS,
+} from "../src/site/settings.js";
+import {
+  browse,
+  type CookieJar,
+  csrfToken,
+  loginWithLink,
+  type SeededUsers,
+  seedUsers,
+} from "./auth-helpers.js";
+import { JPEG, PNG, pngWithMetadata, SECRET_MARKERS, SVG, WEBP_LOSSY } from "./fixtures/images.js";
+import { multipart } from "./fixtures/multipart.js";
+import { createTestApp, resetAuthData } from "./helpers.js";
+
+describe("validação da identidade do site", () => {
+  it("normaliza o WhatsApp brasileiro com DDD e recusa o resto", () => {
+    expect(normalizeWhatsapp("(73) 99999-0000")).toBe("5573999990000");
+    expect(normalizeWhatsapp("+55 73 99999-0000")).toBe("5573999990000");
+    expect(normalizeWhatsapp("73 3288-0000")).toBe("557332880000");
+    expect(normalizeWhatsapp("55 99999-0000")).toBe("5555999990000");
+    for (const invalid of ["99999-0000", "(73) 89999-0000", "(03) 99999-0000", "abc", "+1 555"]) {
+      expect(normalizeWhatsapp(invalid)).toBeNull();
+    }
+    expect(formatWhatsapp("5573999990000")).toBe("+55 (73) 99999-0000");
+    expect(formatWhatsapp("557332880000")).toBe("+55 (73) 3288-0000");
+  });
+
+  it("aceita só endereços https do domínio de cada rede", () => {
+    expect(normalizeSocialUrl("instagram", "instagram.com/exemplo")).toBe(
+      "https://instagram.com/exemplo",
+    );
+    expect(normalizeSocialUrl("instagram", "http://www.instagram.com/exemplo")).toBe(
+      "https://www.instagram.com/exemplo",
+    );
+    expect(normalizeSocialUrl("youtube", "https://youtu.be/abc")).toBe("https://youtu.be/abc");
+    for (const invalid of [
+      "javascript:alert(1)",
+      "https://instagram.com.exemplo.test/x",
+      "https://exemplo.test/instagram.com",
+      "https://usuario:senha@instagram.com/x",
+      "https://instagram.com:8443/x",
+      "ftp://instagram.com/x",
+      "data:text/html,oi",
+    ]) {
+      expect(normalizeSocialUrl("instagram", invalid)).toBeNull();
+    }
+    expect(normalizeSocialUrl("facebook", "https://instagram.com/x")).toBeNull();
+  });
+
+  it("separa as cidades por linha, sem vazias nem repetidas", () => {
+    expect(parseCities(" Porto Seguro \n\nsanta cruz  cabrália\nPORTO SEGURO\r\n")).toEqual([
+      "Porto Seguro",
+      "santa cruz cabrália",
+    ]);
+    expect(identityRows({ name: "X", city: "Cidade Exemplo", color: "#AABBCC" })[1]).toEqual({
+      key: SITE_KEYS.city,
+      value: "Cidade Exemplo",
+    });
+  });
+});
+
+describe("identidade e contatos no painel", async () => {
+  const { app, db, mailer, config } = await createTestApp();
+  const mediaDir = config.MEDIA_DIR;
+  let users: SeededUsers;
+  afterAll(async () => {
+    await resetAuthData(db);
+    await app.close();
+  });
+  beforeEach(async () => {
+    await resetAuthData(db);
+    mailer.messages.length = 0;
+    rmSync(mediaDir, { recursive: true, force: true });
+    users = await seedUsers(db);
+    await db
+      .insert(appSettings)
+      .values(
+        identityRows({ name: "Imobiliária Exemplo", city: "Cidade Exemplo", color: "#1f5f8b" }),
+      );
+  });
+
+  const profile = {
+    name: "Corretora Exemplo",
+    color: "#8B1E3F",
+    cities: "Porto Seguro\nSanta Cruz Cabrália",
+    whatsapp: "(73) 99999-0000",
+    instagram: "https://instagram.com/corretora.exemplo",
+    facebook: "",
+    youtube: "youtube.com/@corretoraexemplo",
+  };
+
+  async function saveProfile(jar: CookieJar, values: Record<string, string>) {
+    const csrf = await csrfToken(app, jar, "/painel/site");
+    return browse(app, jar, {
+      method: "POST",
+      url: "/painel/site",
+      form: { _csrf: csrf, ...values },
+    });
+  }
+
+  async function upload(jar: CookieJar, url: string, filename: string, data: Buffer) {
+    // Qualquer página do painel serve para o token; a de Segurança abre para os dois papéis.
+    const csrf = await csrfToken(app, jar, "/painel/seguranca");
+    const body = multipart({ _csrf: csrf }, [{ field: "imagem", filename, data }]);
+    const response = await app.inject({
+      method: "POST",
+      url,
+      headers: { cookie: jar.header(), "content-type": body.contentType },
+      payload: body.payload,
+    });
+    jar.store(response);
+    return response;
+  }
+
+  async function setting(key: string) {
+    const [row] = await db.select().from(appSettings).where(eq(appSettings.key, key));
+    return row?.value;
+  }
+
+  const storedFiles = () => (existsSync(mediaDir) ? readdirSync(mediaDir) : []);
+  const imageUrl = (html: string, alt: string) =>
+    html.match(new RegExp(`src="(/identidade/[^"]+)"[^>]*alt="${alt}`))?.[1];
+
+  it("exige sessão e restringe a tela ao dono", async () => {
+    const anonymous = await app.inject({ url: "/painel/site" });
+    expect(anonymous.statusCode).toBe(303);
+    expect(anonymous.headers.location).toBe("/entrar");
+    const anonymousPost = await app.inject({
+      method: "POST",
+      url: "/painel/site",
+      payload: { name: "Invasor" },
+    });
+    expect(anonymousPost.statusCode).toBe(401);
+
+    const assistant = await loginWithLink(app, mailer, users.assistant.email);
+    expect((await browse(app, assistant, { url: "/painel/site" })).statusCode).toBe(403);
+    const home = await browse(app, assistant, { url: "/painel" });
+    expect(home.body).not.toContain('href="/painel/site"');
+    const csrf = await csrfToken(app, assistant, "/painel/seguranca");
+    const post = await browse(app, assistant, {
+      method: "POST",
+      url: "/painel/site",
+      form: { _csrf: csrf, ...profile },
+    });
+    expect(post.statusCode).toBe(403);
+    const image = await upload(assistant, "/painel/site/logotipo", "logo.png", PNG);
+    expect(image.statusCode).toBe(403);
+    expect(await setting(SITE_KEYS.name)).toBe("Imobiliária Exemplo");
+    expect(storedFiles()).toHaveLength(0);
+
+    const owner = await loginWithLink(app, mailer, users.owner.email);
+    expect((await browse(app, owner, { url: "/painel" })).body).toContain('href="/painel/site"');
+    const page = await browse(app, owner, { url: "/painel/site" });
+    expect(page.statusCode).toBe(200);
+    expect(page.body).toContain('value="Imobiliária Exemplo"');
+  });
+
+  it("recusa envio sem token CSRF", async () => {
+    const owner = await loginWithLink(app, mailer, users.owner.email);
+    const response = await browse(app, owner, {
+      method: "POST",
+      url: "/painel/site",
+      form: profile,
+    });
+    expect(response.statusCode).toBe(403);
+    expect(await setting(SITE_KEYS.name)).toBe("Imobiliária Exemplo");
+  });
+
+  it("o dono corrige nome, cor, cidades e contatos, e o site público mostra", async () => {
+    const owner = await loginWithLink(app, mailer, users.owner.email);
+    const response = await saveProfile(owner, profile);
+    expect(response.statusCode).toBe(303);
+    expect(response.headers.location).toBe("/painel/site?aviso=dados-salvos");
+    expect(await setting(SITE_KEYS.city)).toBe("Porto Seguro\nSanta Cruz Cabrália");
+    expect(await setting(SITE_KEYS.whatsapp)).toBe("5573999990000");
+    expect(await setting(SITE_KEYS.facebook)).toBeUndefined();
+
+    const home = await app.inject({ url: "/" });
+    expect(home.body).toContain("<h1>Corretora Exemplo</h1>");
+    expect(home.body).toContain("Imóveis em Porto Seguro e Santa Cruz Cabrália");
+    expect(home.body).toContain('href="https://wa.me/5573999990000"');
+    expect(home.body).toContain("+55 (73) 99999-0000");
+    expect(home.body).toContain('href="https://instagram.com/corretora.exemplo"');
+    expect(home.body).toContain('href="https://youtube.com/@corretoraexemplo"');
+    expect(home.body).not.toContain("Facebook");
+    const theme = await app.inject({ url: "/tema.css" });
+    expect(theme.body).toContain("--brand:#8b1e3f");
+
+    const page = await browse(app, owner, { url: "/painel/site?aviso=dados-salvos" });
+    expect(page.body).toContain("Dados do site salvos");
+    expect(page.body).toContain('value="+55 (73) 99999-0000"');
+
+    // Apagar o WhatsApp e as redes tira o contato do site.
+    await saveProfile(owner, { ...profile, whatsapp: "", instagram: "", youtube: "" });
+    expect(await setting(SITE_KEYS.whatsapp)).toBeUndefined();
+    const after = await app.inject({ url: "/" });
+    expect(after.body).not.toContain("wa.me");
+    expect(after.body).not.toContain("instagram.com");
+    expect(after.body).not.toContain("<h2>Contato</h2>");
+  });
+
+  it("recusa dados inválidos sem gravar nada e sem executar o que foi digitado", async () => {
+    const owner = await loginWithLink(app, mailer, users.owner.email);
+    const response = await saveProfile(owner, {
+      ...profile,
+      name: '"><script>alert(1)</script>',
+      color: "red;}body{x}",
+      cities: "",
+      whatsapp: "123",
+      instagram: "javascript:alert(1)",
+    });
+    expect(response.statusCode).toBe(400);
+    expect(response.body).toContain("Nada foi salvo");
+    expect(response.body).toContain("Escolha uma cor no formato #rrggbb.");
+    expect(response.body).toContain("Informe ao menos uma cidade de atuação.");
+    expect(response.body).toContain("Informe o WhatsApp com DDD");
+    expect(response.body).toContain("Informe o endereço do Instagram");
+    // O valor volta no atributo, com as aspas escapadas: não fecha a tag.
+    expect(response.body).not.toContain('"><script>');
+    expect(response.body).toContain("&#34;><script>");
+    expect(await setting(SITE_KEYS.name)).toBe("Imobiliária Exemplo");
+    expect(await setting(SITE_KEYS.whatsapp)).toBeUndefined();
+
+    const tooMany = await saveProfile(owner, {
+      ...profile,
+      cities: Array.from({ length: 11 }, (_, i) => `Cidade ${i}`).join("\n"),
+    });
+    expect(tooMany.statusCode).toBe(400);
+    expect(tooMany.body).toContain("no máximo 10 cidades");
+
+    const extra = await saveProfile(owner, { ...profile, name: "x".repeat(600) });
+    expect(extra.statusCode).toBe(400);
+    expect(extra.body).toContain("Confira os dados e envie de novo.");
+    expect(await setting(SITE_KEYS.name)).toBe("Imobiliária Exemplo");
+  });
+
+  it("o dono envia, substitui e remove o logotipo, sem metadados", async () => {
+    const owner = await loginWithLink(app, mailer, users.owner.email);
+    const sent = await upload(owner, "/painel/site/logotipo", "logo.png", pngWithMetadata());
+    expect(sent.statusCode).toBe(303);
+    expect(sent.headers.location).toBe("/painel/site?aviso=logo-salvo");
+    expect(storedFiles()).toHaveLength(1);
+
+    const home = await app.inject({ url: "/" });
+    const first = imageUrl(home.body, "Logotipo de Imobiliária Exemplo");
+    expect(first).toMatch(/^\/identidade\/[0-9a-f-]{36}\.png$/);
+    const file = await app.inject({ url: first as string });
+    expect(file.statusCode).toBe(200);
+    expect(file.headers["content-type"]).toBe("image/png");
+    expect(file.headers["content-security-policy"]).toBe("default-src 'none'; sandbox");
+    for (const marker of SECRET_MARKERS)
+      expect(file.rawPayload.toString("latin1")).not.toContain(marker);
+
+    const replaced = await upload(owner, "/painel/site/logotipo", "novo.webp", WEBP_LOSSY);
+    expect(replaced.statusCode).toBe(303);
+    const second = imageUrl(
+      (await app.inject({ url: "/" })).body,
+      "Logotipo de Imobiliária Exemplo",
+    );
+    expect(second).toMatch(/\.webp$/);
+    expect((await app.inject({ url: first as string })).statusCode).toBe(404);
+    expect(storedFiles()).toEqual([second?.split("/").at(-1)]);
+
+    const csrf = await csrfToken(app, owner, "/painel/site");
+    const removed = await browse(app, owner, {
+      method: "POST",
+      url: "/painel/site/logotipo/remover",
+      form: { _csrf: csrf },
+    });
+    expect(removed.headers.location).toBe("/painel/site?aviso=logo-removido");
+    expect((await app.inject({ url: second as string })).statusCode).toBe(404);
+    expect(storedFiles()).toHaveLength(0);
+    expect((await app.inject({ url: "/" })).body).not.toContain("/identidade/");
+
+    const again = await browse(app, owner, {
+      method: "POST",
+      url: "/painel/site/logotipo/remover",
+      form: { _csrf: await csrfToken(app, owner, "/painel/site") },
+    });
+    expect(again.headers.location).toBe("/painel/site?aviso=sem-imagem");
+  });
+
+  it("a foto profissional aparece no contato do site", async () => {
+    const owner = await loginWithLink(app, mailer, users.owner.email);
+    const sent = await upload(owner, "/painel/site/foto", "eu.jpg", JPEG);
+    expect(sent.statusCode).toBe(303);
+    expect(sent.headers.location).toBe("/painel/site?aviso=foto-salva");
+    const home = await app.inject({ url: "/" });
+    const url = imageUrl(home.body, "Foto de Imobiliária Exemplo");
+    expect(url).toMatch(/\.jpg$/);
+    expect(home.body).toContain("<h2>Contato</h2>");
+    expect((await app.inject({ url: url as string })).headers["content-type"]).toBe("image/jpeg");
+  });
+
+  it("recusa SVG, arquivo vazio e envio sem arquivo, sem gravar nada", async () => {
+    const owner = await loginWithLink(app, mailer, users.owner.email);
+    const svg = await upload(owner, "/painel/site/logotipo", "logo.svg", SVG);
+    expect(svg.statusCode).toBe(400);
+    expect(svg.body).toContain("SVG e outros formatos não são aceitos");
+    const empty = await upload(owner, "/painel/site/foto", "vazio.jpg", Buffer.alloc(0));
+    expect(empty.statusCode).toBe(400);
+    const csrf = await csrfToken(app, owner, "/painel/site");
+    const none = multipart({ _csrf: csrf }, []);
+    const missing = await app.inject({
+      method: "POST",
+      url: "/painel/site/foto",
+      headers: { cookie: owner.header(), "content-type": none.contentType },
+      payload: none.payload,
+    });
+    expect(missing.statusCode).toBe(400);
+    expect(missing.body).toContain("Escolha uma imagem.");
+    expect(storedFiles()).toHaveLength(0);
+    expect(await setting(SITE_KEYS.logo)).toBeUndefined();
+    expect(await setting(SITE_KEYS.portrait)).toBeUndefined();
+  });
+
+  it("recusa arquivo acima do limite com a página e a mensagem", async () => {
+    const owner = await loginWithLink(app, mailer, users.owner.email);
+    const big = Buffer.concat([JPEG, Buffer.alloc(11 * 1024 * 1024)]);
+    const response = await upload(owner, "/painel/site/logotipo", "grande.jpg", big);
+    expect(response.statusCode).toBe(413);
+    expect(response.body).toContain("passa de 10 MB");
+    expect(storedFiles()).toHaveLength(0);
+  });
+
+  it("não serve arquivo que não seja o logotipo ou a foto atuais", async () => {
+    const response = await app.inject({
+      url: "/identidade/00000000-0000-4000-8000-000000000000.jpg",
+    });
+    expect(response.statusCode).toBe(404);
+    expect((await app.inject({ url: "/identidade/..%2F.env" })).statusCode).toBe(400);
+  });
+});

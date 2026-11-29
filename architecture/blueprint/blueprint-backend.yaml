@@ -29,8 +29,8 @@ project_structure:
     - "src/catalog/ — vocabulário (model.ts), formulários (forms.ts), consultas (catalog.ts) e fotos (photos.ts) do catálogo"
     - "src/installer/ — verificações de ambiente do instalador (environment.ts)"
     - "src/media/ — conferência e limpeza das imagens (images.ts) e armazenamento das fotos (storage.ts)"
-    - "src/site/ — identidade do site (settings.ts): nome, cidade e cor"
-    - "src/routes/ — um plugin Fastify por área (health, home, theme, maintenance, installer, login, photos, panel/ com security, catalog, attributes e photos; depois public, feed)"
+    - "src/site/ — identidade do site (settings.ts): nome, cidades, cor, WhatsApp, redes sociais, logotipo e foto"
+    - "src/routes/ — um plugin Fastify por área (health, home, theme, maintenance, installer, login, photos, identity, panel/ com security, site, catalog, attributes e photos; depois public, feed)"
     - "assets/ — scripts do navegador servidos por src/routes/assets.ts (sem build, sem inline): passkey.js e photos.js"
     - "src/views/ — componentes TSX compartilhados (layout, formulários, campos do catálogo)"
     - "drizzle/ — migrações SQL geradas pelo drizzle-kit, versionadas"
@@ -59,13 +59,20 @@ project_structure:
       status: implemented
       responsibility: "Passkey, link por e-mail, sessões, papéis e tela de Segurança (ADR-003)."
     site_settings:
-      status: partial
-      responsibility: "Identidade visual, contatos e WhatsApp. Implementado: nome comercial, cidade e cor gravados pelo instalador e lidos por src/site/settings.ts. Edição no painel, logotipo, foto e contatos: issue #13."
-      storage: "app_settings, chaves site.name, site.city e site.color"
+      status: implemented
+      responsibility: "Identidade visual e contatos do site: nome comercial, cor, cidades de atuação, WhatsApp, redes sociais (Instagram, Facebook, YouTube), logotipo e foto profissional. O instalador grava nome, cidade e cor; o dono edita tudo em /painel/site (src/routes/panel/site.tsx, issue #13)."
+      storage: "app_settings, chaves site.name, site.city (cidades, uma por linha), site.color, site.whatsapp, site.instagram, site.facebook, site.youtube, site.logo e site.portrait (JSON com chave no MediaStorage, formato e dimensões)"
+      panel_routes: "GET/POST /painel/site; POST /painel/site/logotipo e /painel/site/foto (multipart, um arquivo) e /painel/site/{logotipo,foto}/remover; só o dono (requireOwner)"
+      public_route: "GET /identidade/:arquivo (src/routes/identity.ts): só a chave do logotipo ou da foto atuais; outra chave responde 404"
       rules:
-        - "Toda página lê o nome do site por SiteSettings.identity(); SITE_NAME só vale antes da instalação."
-        - "Cor só no formato #rrggbb, validada na entrada (TypeBox) e de novo na leitura; valor inválido no banco volta à cor padrão."
+        - "Toda página lê a identidade por SiteSettings.identity(); SITE_NAME só vale antes da instalação."
+        - "Cor só no formato #rrggbb, validada na entrada (TypeBox e parseSiteProfile) e de novo na leitura; valor inválido no banco volta à cor padrão."
         - "A cor chega às páginas pela folha /tema.css (src/routes/theme.ts), ligada pelo Layout; nunca por style inline (CSP)."
+        - "Cidades: até 10, cada uma com até 120 caracteres, sem vazias nem repetidas."
+        - "WhatsApp brasileiro com DDD (10 ou 11 dígitos), gravado só com dígitos e DDI 55; o site liga para https://wa.me/<dígitos>."
+        - "Rede social só por endereço https do domínio da rede (ou subdomínio), sem usuário, senha nem porta; javascript:, data: e outros esquemas são recusados. Tudo é validado de novo na leitura."
+        - "Campo opcional vazio apaga a chave; o site deixa de mostrar o contato."
+        - "Logotipo e foto seguem as regras de mídia (sanitizeImage, newStorageKey, MediaStorage, sendImage). Trocar grava o arquivo novo, troca a chave e apaga o antigo; remover apaga a chave e o arquivo."
     catalog:
       status: implemented
       responsibility: "Imóveis, ofertas, localização, disponibilidade e campo adicional por tipo."
@@ -137,6 +144,7 @@ http:
     - "Exceção: a rota-ponte /api/auth/* (src/auth/fastify.ts) não declara schema; o Better Auth valida cada endpoint."
     - "Toda resposta leva nosniff, X-Frame-Options DENY e Referrer-Policy; HTML leva CSP só com 'self' (src/app.ts)."
     - "/tema.css responde text/css com cache-control no-cache, gerado a partir da identidade do site."
+    - "/identidade/:arquivo responde só o logotipo ou a foto em uso, com cache-control public, max-age=3600."
     - "O log de requisição não registra a querystring (o link de acesso leva o token na URL)."
   health:
     path: /healthz
@@ -248,7 +256,7 @@ media:
   status: partial
   storage_interface: "MediaStorage (src/media/storage.ts): put/get/delete por chave; implementações local_disk (implementada) e s3 (planejada)"
   panel_routes: "POST /painel/imoveis/:id/fotos (envio); POST /painel/imoveis/:id/fotos/:photoId/ + substituir, remover, principal, subir ou descer; GET /painel/imoveis/:id/fotos/:arquivo"
-  public_route: "GET /fotos/:arquivo (src/routes/photos.ts)"
+  public_route: "GET /fotos/:arquivo (src/routes/photos.ts); logotipo e foto do site em GET /identidade/:arquivo (site_settings)"
   limits:
     file_size: "10 MB por arquivo"
     files_per_upload: 10
