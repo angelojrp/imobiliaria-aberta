@@ -103,7 +103,7 @@ export async function buildApp(
   const site = createSiteSettings(db, config.SITE_NAME);
 
   await app.register(healthRoutes, { db });
-  await app.register(homeRoutes, { db, site });
+  await app.register(homeRoutes, { db, site, baseUrl: config.BASE_URL });
   await app.register(themeRoutes, { site });
   await app.register(assetRoutes);
   await app.register(publicPhotoRoutes, { db, storage });

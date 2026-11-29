@@ -4,11 +4,13 @@ import type { Database } from "../db/client.js";
 import { offers, properties, propertyPhotos } from "../db/schema.js";
 import { IMAGE_EXTENSIONS, type ImageFormat, type SanitizedImage } from "../media/images.js";
 import { type MediaStorage, newStorageKey } from "../media/storage.js";
+import { deleteWithVariants, PHOTO_VARIANTS } from "../media/variants.js";
 
 /**
  * Fotos dos imóveis: gravação no armazenamento e no banco, ordem da galeria e
  * leitura pública. A foto na posição 1 é a principal. Os arquivos chegam aqui
- * já conferidos e sem metadados (src/media/images.ts).
+ * já conferidos e sem metadados (src/media/images.ts). As versões reduzidas
+ * (src/media/variants.ts) são geradas na primeira leitura e apagadas com a foto.
  */
 
 /** Máximo de fotos por imóvel. */
@@ -20,9 +22,19 @@ export const MAX_PHOTO_BYTES = 10 * 1024 * 1024;
 
 export type Photo = typeof propertyPhotos.$inferSelect;
 
-/** Foto que o site público pode mostrar: endereço e dimensões, nada mais. */
+/** Foto que o site público pode mostrar: endereço, chave e dimensões, nada mais. */
 export interface PublicPhoto {
   url: string;
+  /** Chave da original, base dos endereços das variantes. */
+  storageKey: string;
+  width: number;
+  height: number;
+}
+
+/** Original de uma foto: chave, formato e dimensões, para servir a foto ou uma variante. */
+export interface PhotoFile {
+  storageKey: string;
+  format: ImageFormat;
   width: number;
   height: number;
 }
@@ -89,8 +101,9 @@ async function storeAll(storage: MediaStorage, images: SanitizedImage[]): Promis
   }
 }
 
+/** Apaga as originais e as variantes já geradas: nada fica órfão no armazenamento. */
 async function removeFiles(storage: MediaStorage, keys: string[]): Promise<void> {
-  for (const key of keys) await storage.delete(key);
+  for (const key of keys) await deleteWithVariants(storage, key, PHOTO_VARIANTS);
 }
 
 export type AddPhotosResult = "added" | "not-found" | "limit";
@@ -168,8 +181,8 @@ export async function replacePhoto(
       return photo.storageKey;
     });
   } finally {
-    // Sem troca, o arquivo novo sai; com troca, sai o antigo.
-    await storage.delete(oldKey ?? (key as string));
+    // Sem troca, o arquivo novo sai; com troca, sai o antigo, com as variantes.
+    await removeFiles(storage, [oldKey ?? (key as string)]);
   }
   return oldKey !== null;
 }
@@ -197,7 +210,7 @@ export async function deletePhoto(
     return photo.storageKey;
   });
   if (removedKey === null) return false;
-  await storage.delete(removedKey);
+  await removeFiles(storage, [removedKey]);
   return true;
 }
 
@@ -231,18 +244,28 @@ export async function movePhoto(
   });
 }
 
-/** Arquivo de uma foto do imóvel, para o painel; null se a chave não for dele. */
+const photoFileColumns = {
+  storageKey: propertyPhotos.storageKey,
+  format: propertyPhotos.format,
+  width: propertyPhotos.width,
+  height: propertyPhotos.height,
+};
+
+/**
+ * Arquivo de uma foto do imóvel, para o painel; null se a chave não for dele.
+ * Aceita mais de uma chave candidata (a original de uma variante pode ter
+ * qualquer extensão).
+ */
 export async function findPropertyPhoto(
   db: Database,
   propertyId: string,
-  storageKey: string,
-): Promise<{ storageKey: string; format: ImageFormat } | null> {
+  storageKey: string | string[],
+): Promise<PhotoFile | null> {
+  const keys = Array.isArray(storageKey) ? storageKey : [storageKey];
   const [photo] = await db
-    .select({ storageKey: propertyPhotos.storageKey, format: propertyPhotos.format })
+    .select(photoFileColumns)
     .from(propertyPhotos)
-    .where(
-      and(eq(propertyPhotos.storageKey, storageKey), eq(propertyPhotos.propertyId, propertyId)),
-    )
+    .where(and(inArray(propertyPhotos.storageKey, keys), eq(propertyPhotos.propertyId, propertyId)))
     .limit(1);
   return photo ?? null;
 }
@@ -253,15 +276,16 @@ export async function findPropertyPhoto(
  */
 export async function findPublicPhoto(
   db: Database,
-  storageKey: string,
-): Promise<{ storageKey: string; format: ImageFormat } | null> {
+  storageKey: string | string[],
+): Promise<PhotoFile | null> {
+  const keys = Array.isArray(storageKey) ? storageKey : [storageKey];
   const [photo] = await db
-    .select({ storageKey: propertyPhotos.storageKey, format: propertyPhotos.format })
+    .select(photoFileColumns)
     .from(propertyPhotos)
     .innerJoin(offers, eq(offers.propertyId, propertyPhotos.propertyId))
     .where(
       and(
-        eq(propertyPhotos.storageKey, storageKey),
+        inArray(propertyPhotos.storageKey, keys),
         eq(offers.status, "published"),
         eq(offers.available, true),
       ),
@@ -290,7 +314,12 @@ export async function publicPhotosByProperty(
     .orderBy(asc(propertyPhotos.position), asc(propertyPhotos.createdAt));
   for (const row of rows) {
     const list = byProperty.get(row.propertyId) ?? [];
-    list.push({ url: publicPhotoUrl(row.storageKey), width: row.width, height: row.height });
+    list.push({
+      url: publicPhotoUrl(row.storageKey),
+      storageKey: row.storageKey,
+      width: row.width,
+      height: row.height,
+    });
     byProperty.set(row.propertyId, list);
   }
   return byProperty;

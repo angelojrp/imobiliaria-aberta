@@ -8,6 +8,10 @@ import {
   type SanitizedImage,
 } from "../media/images.js";
 import { type MediaStorage, newStorageKey, STORAGE_KEY_PATTERN } from "../media/storage.js";
+import { deleteWithVariants, LOGO_VARIANTS, PORTRAIT_VARIANTS } from "../media/variants.js";
+
+/** Versões reduzidas de cada imagem da identidade (ADR-008 §8). */
+const SITE_IMAGE_VARIANTS = { logo: LOGO_VARIANTS, portrait: PORTRAIT_VARIANTS } as const;
 
 /** Cor inicial sugerida no instalador e usada antes da instalação. */
 export const DEFAULT_COLOR = "#1f5f8b";
@@ -342,7 +346,9 @@ export async function replaceSiteImage(
     await storage.delete(key);
     throw error;
   }
-  if (previous && previous.key !== key) await storage.delete(previous.key);
+  if (previous && previous.key !== key) {
+    await deleteWithVariants(storage, previous.key, SITE_IMAGE_VARIANTS[kind]);
+  }
 }
 
 /** Remove o logotipo ou a foto. Devolve false se não havia imagem. */
@@ -361,7 +367,7 @@ export async function removeSiteImage(
     await tx.delete(appSettings).where(eq(appSettings.key, SITE_KEYS[kind]));
     return parseSiteImage(row.value) ?? null;
   });
-  if (previous) await storage.delete(previous.key);
+  if (previous) await deleteWithVariants(storage, previous.key, SITE_IMAGE_VARIANTS[kind]);
   return previous !== null;
 }
 

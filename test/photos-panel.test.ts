@@ -1,6 +1,7 @@
 import { existsSync, readdirSync, readFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { asc, eq } from "drizzle-orm";
+import jpeg from "jpeg-js";
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import { MAX_PHOTOS_PER_PROPERTY } from "../src/catalog/photos.js";
 import { offers, propertyPhotos } from "../src/db/schema.js";
@@ -12,6 +13,7 @@ import {
   type SeededUsers,
   seedUsers,
 } from "./auth-helpers.js";
+import { gradientJpeg } from "./fixtures/bitmaps.js";
 import {
   JPEG,
   jpegWithMetadata,
@@ -25,6 +27,9 @@ import { multipart, type Upload } from "./fixtures/multipart.js";
 import { createTestApp, resetAuthData, resetCatalogData } from "./helpers.js";
 
 const MISSING_ID = "00000000-0000-4000-8000-000000000000";
+
+/** Endereço de uma versão reduzida (ADR-008 §8): `<uuid>-<variante>.jpg`. */
+const variantOf = (storageKey: string, name = "480") => `${storageKey.slice(0, 36)}-${name}.jpg`;
 
 const listing = {
   type: "apartment",
@@ -181,7 +186,8 @@ describe("fotos do anúncio", async () => {
     expect(page.body).not.toContain("fachada.jpg");
     const first = list[0];
     if (!first) throw new Error("sem fotos");
-    expect(page.body).toContain(`/painel/imoveis/${id}/fotos/${first.storageKey}`);
+    // A miniatura do painel usa a versão reduzida.
+    expect(page.body).toContain(`/painel/imoveis/${id}/fotos/${variantOf(first.storageKey)}`);
 
     // O painel serve a foto do rascunho, com o tipo fixo do formato conferido.
     const file = await browse(app, jar, { url: `/painel/imoveis/${id}/fotos/${first.storageKey}` });
@@ -285,17 +291,17 @@ describe("fotos do anúncio", async () => {
 
     // No painel, a galeria aparece na ordem salva.
     const page = (await browse(app, jar, { url: `/painel/imoveis/${id}` })).body;
-    const positions = [b, c, a].map((item) => page.indexOf(item.storageKey));
+    const positions = [b, c, a].map((item) => page.indexOf(item.storageKey.slice(0, 36)));
     expect(positions.every((value) => value > 0)).toBe(true);
     expect([...positions].sort((x, y) => x - y)).toEqual(positions);
 
     // No site, a principal (b) depois de publicar.
-    expect((await app.inject({ url: "/" })).body).not.toContain(b.storageKey);
+    expect((await app.inject({ url: "/" })).body).not.toContain(b.storageKey.slice(0, 36));
     await publish(jar, id);
     const home = (await app.inject({ url: "/" })).body;
-    expect(home).toContain(`src="/fotos/${b.storageKey}"`);
+    expect(home).toContain(`src="/fotos/${variantOf(b.storageKey)}"`);
     expect(home).toContain('alt="Foto principal: Apartamento com vista para o mar"');
-    expect(home).not.toContain(c.storageKey);
+    expect(home).not.toContain(c.storageKey.slice(0, 36));
   });
 
   it("substitui uma foto mantendo a posição e apaga o arquivo antigo", async () => {
@@ -388,5 +394,75 @@ describe("fotos do anúncio", async () => {
     // Nome fora do padrão de chave: recusado antes de tocar no disco.
     expect((await app.inject({ url: "/fotos/..%2F..%2Fetc%2Fpasswd" })).statusCode).toBe(400);
     expect((await app.inject({ url: "/fotos/foto.svg" })).statusCode).toBe(400);
+  });
+
+  it("gera versões reduzidas sem metadados e apaga todas com a foto", async () => {
+    const jar = await loginWithLink(app, mailer, users.owner.email);
+    const id = await createListing(jar);
+    // 1000 × 750 com orientação 6: a câmera gravou deitada, a foto é 750 × 1000 em pé.
+    const sent = await upload(jar, `/painel/imoveis/${id}/fotos`, [
+      photo("grande.jpg", jpegWithMetadata(gradientJpeg(1000, 750), 6)),
+    ]);
+    expect(sent.statusCode).toBe(303);
+    const [stored] = await photosOf(id);
+    if (!stored) throw new Error("sem foto");
+    expect([stored.width, stored.height]).toEqual([750, 1000]);
+
+    // Rascunho: nem a original nem as variantes aparecem no site.
+    expect((await app.inject({ url: `/fotos/${variantOf(stored.storageKey)}` })).statusCode).toBe(
+      404,
+    );
+    await publish(jar, id);
+
+    const home = (await app.inject({ url: "/" })).body;
+    expect(home).toContain(`srcset="/fotos/${variantOf(stored.storageKey)} 480w`);
+    expect(home).toContain(`/fotos/${variantOf(stored.storageKey, "800")} 750w`);
+    // A prévia de compartilhamento usa a variante 1200 × 630 da foto principal, com endereço absoluto.
+    expect(home).toMatch(
+      new RegExp(
+        `<meta property="og:image" content="https://[^"]+/fotos/${variantOf(stored.storageKey, "og")}"`,
+      ),
+    );
+
+    const expected: [string, number, number][] = [
+      ["160", 160, 213],
+      ["480", 480, 640],
+      ["800", 750, 1000],
+      ["og", 750, 394],
+    ];
+    for (const [name, width, height] of expected) {
+      const response = await app.inject({ url: `/fotos/${variantOf(stored.storageKey, name)}` });
+      expect(response.statusCode).toBe(200);
+      expect(response.headers["content-type"]).toBe("image/jpeg");
+      expect(response.headers["cache-control"]).toBe("public, max-age=3600");
+      const text = response.rawPayload.toString("latin1");
+      for (const marker of SECRET_MARKERS) expect(text).not.toContain(marker);
+      expect(text).not.toContain("Exif");
+      const decoded = jpeg.decode(response.rawPayload);
+      expect([decoded.width, decoded.height]).toEqual([width, height]);
+    }
+    // Segunda leitura vem do armazenamento, igual.
+    const again = await app.inject({ url: `/fotos/${variantOf(stored.storageKey)}` });
+    expect(again.rawPayload.length).toBeGreaterThan(0);
+    expect(storedFiles()).toHaveLength(1 + expected.length);
+
+    // Nome de variante desconhecido: recusado pelo schema.
+    expect(
+      (await app.inject({ url: `/fotos/${variantOf(stored.storageKey, "999")}` })).statusCode,
+    ).toBe(400);
+
+    // Substituir apaga a original antiga e as variantes dela.
+    await upload(jar, `/painel/imoveis/${id}/fotos/${stored.id}/substituir`, [
+      photo("nova.jpg", gradientJpeg(640, 480), "foto"),
+    ]);
+    const [replaced] = await photosOf(id);
+    if (!replaced) throw new Error("sem foto");
+    expect(storedFiles()).toEqual([replaced.storageKey]);
+    await app.inject({ url: `/fotos/${variantOf(replaced.storageKey)}` });
+    expect(storedFiles()).toHaveLength(2);
+
+    // Excluir não deixa nada órfão.
+    await post(jar, `/painel/imoveis/${id}/fotos/${replaced.id}/remover`);
+    expect(storedFiles()).toHaveLength(0);
   });
 });

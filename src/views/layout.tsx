@@ -1,9 +1,14 @@
 import type { PropsWithChildren } from "@kitajs/html";
 import { assetUrl } from "../routes/assets.js";
 
-export type LayoutProps = PropsWithChildren<{ title: string; scripts?: string[] }>;
+export type LayoutProps = PropsWithChildren<{
+  title: string;
+  scripts?: string[];
+  /** Endereço absoluto da imagem de compartilhamento (1200 × 630), para og:image. */
+  ogImage?: string | undefined;
+}>;
 
-export function Layout({ title, scripts = [], children }: LayoutProps): JSX.Element {
+export function Layout({ title, scripts = [], ogImage, children }: LayoutProps): JSX.Element {
   return (
     <>
       {"<!doctype html>"}
@@ -12,6 +17,14 @@ export function Layout({ title, scripts = [], children }: LayoutProps): JSX.Elem
           <meta charset="utf-8" />
           <meta name="viewport" content="width=device-width, initial-scale=1" />
           <title safe>{title}</title>
+          {ogImage ? (
+            <>
+              <meta property="og:title" content={title} />
+              <meta property="og:image" content={ogImage} />
+            </>
+          ) : (
+            ""
+          )}
           <link
             rel="preload"
             href={assetUrl("/assets/fonts/figtree.woff2")}
