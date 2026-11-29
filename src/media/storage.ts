@@ -19,7 +19,9 @@ export interface MediaStorage {
 /** Chave gerada pela aplicação: UUID aleatório e extensão do formato. Nunca o nome enviado. */
 export const STORAGE_KEY_PATTERN =
   "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\\.(jpg|png|webp)$";
-const KEY = new RegExp(STORAGE_KEY_PATTERN);
+/** Chave aceita pelo armazenamento: a original ou uma variante (`<uuid>-<nome>.<ext>`, ADR-008). */
+const KEY =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}(-[a-z0-9]{2,8})?\.(jpg|png|webp)$/;
 
 export function newStorageKey(extension: string): string {
   const key = `${randomUUID()}.${extension}`;

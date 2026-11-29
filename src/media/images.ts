@@ -211,6 +211,18 @@ function sanitizeJpeg(data: Buffer): SanitizedImage {
   };
 }
 
+/**
+ * Orientação EXIF de um JPEG já limpo por sanitizeImage (o EXIF mínimo, quando
+ * existe, é o primeiro segmento depois do início). 1 se não houver.
+ */
+export function readJpegOrientation(data: Buffer): number {
+  if (data.length < 12 || data[2] !== 0xff || data[3] !== APP1) return 1;
+  const length = data.readUInt16BE(4);
+  const payload = data.subarray(6, 4 + length);
+  if (payload.toString("latin1", 0, 6) !== "Exif\0\0") return 1;
+  return exifOrientation(payload.subarray(6));
+}
+
 /** Orientação (tag 0x0112 do IFD0) de um bloco TIFF do EXIF; 1 se ausente ou inválida. */
 export function exifOrientation(tiff: Buffer): number {
   try {

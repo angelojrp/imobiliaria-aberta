@@ -16,16 +16,23 @@ import {
   PROPERTY_TYPE_LABELS,
   PROPERTY_TYPES,
 } from "../catalog/model.js";
+import type { PublicPhoto } from "../catalog/photos.js";
 import type { Database } from "../db/client.js";
 import type { SiteSettings } from "../site/settings.js";
 import { attributeValueText, characteristicsText, LocationLine } from "../views/catalog.js";
+import { photoOgUrl, responsivePhoto } from "../views/images.js";
 import { Layout } from "../views/layout.js";
 import { SiteContact, SiteHeader } from "../views/site.js";
 
 export interface HomeOptions {
   db: Database;
   site: SiteSettings;
+  /** Endereço público do site, para a imagem de compartilhamento (og:image). */
+  baseUrl: string;
 }
+
+/** Prefixo das fotos públicas (src/routes/photos.ts). */
+const PUBLIC_PHOTO_PREFIX = "/fotos";
 
 /**
  * Filtros da busca na querystring. O formulário envia o campo vazio para
@@ -128,6 +135,22 @@ function SearchForm({ values }: { values: SearchValues }): JSX.Element {
   );
 }
 
+/** Foto principal no tamanho em que aparece: até 480 px de largura. */
+function CoverImage({ cover, title }: { cover: PublicPhoto; title: string }): JSX.Element {
+  const image = responsivePhoto(PUBLIC_PHOTO_PREFIX, cover, 480);
+  return (
+    <img
+      src={image.src}
+      srcset={image.srcset}
+      sizes="(min-width: 560px) 480px, 100vw"
+      width={image.width}
+      height={image.height}
+      alt={`Foto principal: ${title}`}
+      loading="lazy"
+    />
+  );
+}
+
 function OfferList({ offers }: { offers: PublicOffer[] }): JSX.Element {
   return (
     <ul>
@@ -137,17 +160,7 @@ function OfferList({ offers }: { offers: PublicOffer[] }): JSX.Element {
         return (
           <li>
             <article>
-              {cover ? (
-                <img
-                  src={cover.url}
-                  width="480"
-                  height={String(Math.max(1, Math.round((480 * cover.height) / cover.width)))}
-                  alt={`Foto principal: ${offer.property.title}`}
-                  loading="lazy"
-                />
-              ) : (
-                ""
-              )}
+              {cover ? <CoverImage cover={cover} title={offer.property.title} /> : ""}
               <h3 safe>{offer.property.title}</h3>
               <p safe>
                 {`${OFFER_PURPOSE_LABELS[offer.purpose]} · ${PROPERTY_TYPE_LABELS[offer.property.type]} · ${formatOfferPrice(offer.purpose, offer.priceCents)}`}
@@ -212,8 +225,13 @@ export const homeRoutes: FastifyPluginAsyncTypebox<HomeOptions> = async (app, op
         status = <p>Nenhum imóvel anunciado no momento.</p>;
       }
 
+      // Prévia ao compartilhar o site: a foto principal do anúncio mais recente.
+      const cover = offers[0]?.photos[0];
+      const ogImage = cover
+        ? new URL(photoOgUrl(PUBLIC_PHOTO_PREFIX, cover), opts.baseUrl).href
+        : undefined;
       const html = await (
-        <Layout title={identity.name}>
+        <Layout title={identity.name} ogImage={ogImage}>
           <SiteHeader identity={identity} />
           <main>
             {identity.configured ? "" : <p>Instalação em configuração.</p>}

@@ -16,15 +16,16 @@ import {
 } from "../../catalog/photos.js";
 import type { Database } from "../../db/client.js";
 import {
-  IMAGE_MEDIA_TYPES,
   type ImageRejection,
   MAX_IMAGE_SIDE,
   type SanitizedImage,
   sanitizeImage,
 } from "../../media/images.js";
-import { type MediaStorage, STORAGE_KEY_PATTERN } from "../../media/storage.js";
+import type { MediaStorage } from "../../media/storage.js";
+import { PHOTO_VARIANTS } from "../../media/variants.js";
 import { ActionButton, CsrfField, Section } from "../../views/forms.js";
-import { sendImage } from "../photos.js";
+import { responsivePhoto } from "../../views/images.js";
+import { imageFilePattern, requestedImage, sendStoredImage } from "../photos.js";
 
 /** Script que reduz as fotos no navegador antes do envio (assets/photos.js). */
 export const PHOTO_SCRIPTS = ["/assets/photos.js"];
@@ -109,6 +110,8 @@ function thumbnailSize(photo: Pick<Photo, "width" | "height">, width = 240) {
 export const panelPhotoUrl = (propertyId: string, storageKey: string) =>
   `/painel/imoveis/${propertyId}/fotos/${storageKey}`;
 
+const panelPhotoPrefix = (propertyId: string) => `/painel/imoveis/${propertyId}/fotos`;
+
 export interface PhotosSectionProps {
   propertyId: string;
   photos: Photo[];
@@ -145,11 +148,14 @@ export function PhotosSection({ propertyId, photos, csrf, errors = [] }: PhotosS
           {photos.map((photo, index) => {
             const photoAction = `${action}/${photo.id}`;
             const size = thumbnailSize(photo);
+            const image = responsivePhoto(panelPhotoPrefix(propertyId), photo, size.width);
             const last = index === photos.length - 1;
             return (
               <li>
                 <img
-                  src={panelPhotoUrl(propertyId, photo.storageKey)}
+                  src={image.src}
+                  srcset={image.srcset}
+                  sizes={`${size.width}px`}
                   width={String(size.width)}
                   height={String(size.height)}
                   alt={index === 0 ? "Foto principal" : `Foto ${index + 1}`}
@@ -224,7 +230,10 @@ const PhotoParams = Type.Object(
   { additionalProperties: false },
 );
 const FileParams = Type.Object(
-  { id: Type.String({ format: "uuid" }), file: Type.String({ pattern: STORAGE_KEY_PATTERN }) },
+  {
+    id: Type.String({ format: "uuid" }),
+    file: Type.String({ pattern: imageFilePattern(PHOTO_VARIANTS) }),
+  },
   { additionalProperties: false },
 );
 const CsrfBody = Type.Object(
@@ -370,11 +379,18 @@ export const photoRoutes: FastifyPluginAsyncTypebox<PhotoRoutesOptions> = async 
   // Arquivo da foto para o painel, de qualquer imóvel (inclusive rascunho), sob sessão.
   app.get("/:id/fotos/:file", { schema: { params: FileParams } }, async (request, reply) => {
     const { id, file } = request.params;
-    const photo = await findPropertyPhoto(db, id, file);
-    const data = photo ? await storage.get(photo.storageKey) : null;
-    if (!photo || !data) {
+    const { keys, variant } = requestedImage(file, PHOTO_VARIANTS);
+    const photo = await findPropertyPhoto(db, id, keys);
+    if (!photo) {
       return reply.code(404).type("text/plain; charset=utf-8").send("Foto não encontrada.");
     }
-    return sendImage(reply, IMAGE_MEDIA_TYPES[photo.format], data);
+    return sendStoredImage(
+      request,
+      reply,
+      storage,
+      { ...photo, key: photo.storageKey },
+      variant,
+      PHOTO_VARIANTS,
+    );
   });
 };

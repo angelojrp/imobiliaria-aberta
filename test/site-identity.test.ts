@@ -258,14 +258,19 @@ describe("identidade e contatos no painel", async () => {
     expect(storedFiles()).toHaveLength(1);
 
     const home = await app.inject({ url: "/" });
+    // O cabeçalho usa a versão de 128 px de altura, em PNG (mantém a transparência).
     const first = imageUrl(home.body, "Logotipo de Imobiliária Exemplo");
-    expect(first).toMatch(/^\/identidade\/[0-9a-f-]{36}\.png$/);
+    expect(first).toMatch(/^\/identidade\/[0-9a-f-]{36}-h128\.png$/);
     const file = await app.inject({ url: first as string });
     expect(file.statusCode).toBe(200);
     expect(file.headers["content-type"]).toBe("image/png");
     expect(file.headers["content-security-policy"]).toBe("default-src 'none'; sandbox");
     for (const marker of SECRET_MARKERS)
       expect(file.rawPayload.toString("latin1")).not.toContain(marker);
+    // A original continua no ar, e a variante fica gravada ao lado dela.
+    const original = `${(first as string).slice(0, -"-h128.png".length)}.png`;
+    expect((await app.inject({ url: original })).statusCode).toBe(200);
+    expect(storedFiles()).toHaveLength(2);
 
     const replaced = await upload(owner, "/painel/site/logotipo", "novo.webp", WEBP_LOSSY);
     expect(replaced.statusCode).toBe(303);
@@ -273,9 +278,17 @@ describe("identidade e contatos no painel", async () => {
       (await app.inject({ url: "/" })).body,
       "Logotipo de Imobiliária Exemplo",
     );
-    expect(second).toMatch(/\.webp$/);
+    expect(second).toMatch(/-h128\.png$/);
     expect((await app.inject({ url: first as string })).statusCode).toBe(404);
-    expect(storedFiles()).toEqual([second?.split("/").at(-1)]);
+    expect((await app.inject({ url: original })).statusCode).toBe(404);
+    // Trocar apaga a original antiga e as variantes dela.
+    const secondUuid = (second as string).split("/").at(-1)?.slice(0, 36);
+    expect(storedFiles()).toEqual([`${secondUuid}.webp`]);
+    // O WebP é lido pelo decodificador WebAssembly e vira PNG.
+    const webpVariant = await app.inject({ url: second as string });
+    expect(webpVariant.statusCode).toBe(200);
+    expect(webpVariant.headers["content-type"]).toBe("image/png");
+    expect(storedFiles()).toHaveLength(2);
 
     const csrf = await csrfToken(app, owner, "/painel/site");
     const removed = await browse(app, owner, {

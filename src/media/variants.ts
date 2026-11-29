@@ -1,0 +1,479 @@
+import { readFileSync } from "node:fs";
+import { createRequire } from "node:module";
+import jpeg from "jpeg-js";
+import pngjs from "pngjs";
+import { type ImageFormat, readJpegOrientation } from "./images.js";
+import type { MediaStorage } from "./storage.js";
+
+/**
+ * Versões reduzidas das imagens (ADR-008 §8).
+ *
+ * Cada variante sai da imagem original, já limpa por sanitizeImage, e é gravada
+ * no armazenamento ao lado dela, com o nome `<uuid>-<variante>.<ext>`. É gerada
+ * na primeira vez que alguém a pede (assim as fotos antigas também ganham
+ * variantes) e apagada junto com a original. Os codecs são JavaScript puro
+ * (JPEG e PNG) e WebAssembly (leitura de WebP), sem binário nativo: a geração
+ * roda um arquivo por vez e recusa imagens acima de VARIANT_MAX_PIXELS.
+ */
+
+/** Como recortar ou reduzir a original. Nunca amplia. */
+export type VariantSpec =
+  /** Largura fixa, altura proporcional. */
+  | { kind: "width"; width: number }
+  /** Quadrado recortado ao centro. */
+  | { kind: "square"; size: number }
+  /** Altura fixa, largura proporcional (logotipo). */
+  | { kind: "height"; height: number }
+  /** Retângulo recortado ao centro (imagem de compartilhamento). */
+  | { kind: "cover"; width: number; height: number };
+
+/** Fotos do imóvel: miniaturas, cartões, carrossel, lightbox e compartilhamento. */
+export const PHOTO_VARIANTS = {
+  "160": { kind: "width", width: 160 },
+  "480": { kind: "width", width: 480 },
+  "800": { kind: "width", width: 800 },
+  "1200": { kind: "width", width: 1200 },
+  "1600": { kind: "width", width: 1600 },
+  og: { kind: "cover", width: 1200, height: 630 },
+} as const satisfies Record<string, VariantSpec>;
+
+/** Retratos (foto profissional): quadrados de 400 e 800 px. */
+export const PORTRAIT_VARIANTS = {
+  "400": { kind: "square", size: 400 },
+  "800": { kind: "square", size: 800 },
+} as const satisfies Record<string, VariantSpec>;
+
+/** Logotipo: 128 px de altura (2x os 64 px do cabeçalho). */
+export const LOGO_VARIANTS = {
+  h128: { kind: "height", height: 128 },
+} as const satisfies Record<string, VariantSpec>;
+
+export type VariantSet = Record<string, VariantSpec>;
+
+/** Larguras das fotos usadas em srcset, em ordem crescente. */
+export const PHOTO_WIDTHS = [480, 800, 1200, 1600] as const;
+
+/** Maior imagem que o servidor decodifica para gerar variantes (25 megapixels, ~100 MB). */
+export const VARIANT_MAX_PIXELS = 25_000_000;
+
+/** Qualidade do JPEG das variantes. */
+const JPEG_QUALITY = 80;
+
+const UUID = "[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}";
+
+/**
+ * Formato da variante: JPEG, exceto o logotipo PNG ou WebP, que continua PNG
+ * para manter a transparência. Decidido só pelo formato da original, para a
+ * página montar o endereço sem abrir o arquivo.
+ */
+export function variantFormat(spec: VariantSpec, source: ImageFormat): "jpeg" | "png" {
+  return spec.kind === "height" && source !== "jpeg" ? "png" : "jpeg";
+}
+
+const EXTENSION = { jpeg: "jpg", png: "png" } as const;
+
+/** Chave da variante no armazenamento (e no endereço público). */
+export function variantKey(
+  originalKey: string,
+  name: string,
+  spec: VariantSpec,
+  source: ImageFormat,
+): string {
+  const uuid = originalKey.slice(0, originalKey.indexOf("."));
+  return `${uuid}-${name}.${EXTENSION[variantFormat(spec, source)]}`;
+}
+
+/** Padrão de chave de variante de um conjunto, para o schema das rotas. */
+export function variantKeyPattern(set: VariantSet): string {
+  const names = Object.keys(set).join("|");
+  return `^${UUID}-(${names})\\.(jpg|png)$`;
+}
+
+/** UUID e nome da variante de uma chave, ou null se não for variante do conjunto. */
+export function parseVariantKey(
+  key: string,
+  set: VariantSet,
+): { uuid: string; name: string } | null {
+  const match = new RegExp(variantKeyPattern(set)).exec(key);
+  if (!match?.[1]) return null;
+  return { uuid: key.slice(0, 36), name: match[1] };
+}
+
+/** Chaves possíveis da original de uma variante (o formato da original não está no nome). */
+export function originalKeyCandidates(uuid: string): string[] {
+  return ["jpg", "png", "webp"].map((extension) => `${uuid}.${extension}`);
+}
+
+/**
+ * Todas as chaves de variante possíveis de uma original, nos dois formatos de
+ * saída: apagar não depende de saber o formato da original.
+ */
+export function variantKeys(originalKey: string, set: VariantSet): string[] {
+  const uuid = originalKey.slice(0, originalKey.indexOf("."));
+  return Object.keys(set).flatMap((name) => [`${uuid}-${name}.jpg`, `${uuid}-${name}.png`]);
+}
+
+/** Apaga a original e todas as variantes possíveis (chave inexistente não é erro). */
+export async function deleteWithVariants(
+  storage: MediaStorage,
+  originalKey: string,
+  set: VariantSet,
+): Promise<void> {
+  await storage.delete(originalKey);
+  for (const key of variantKeys(originalKey, set)) await storage.delete(key);
+}
+
+/** Dimensões de saída de uma variante para uma original de largura × altura (já orientada). */
+export function variantSize(
+  spec: VariantSpec,
+  width: number,
+  height: number,
+): { width: number; height: number } {
+  switch (spec.kind) {
+    case "width": {
+      const w = Math.min(spec.width, width);
+      return { width: w, height: Math.max(1, Math.round((height * w) / width)) };
+    }
+    case "height": {
+      const h = Math.min(spec.height, height);
+      return { width: Math.max(1, Math.round((width * h) / height)), height: h };
+    }
+    case "square": {
+      const side = Math.min(spec.size, width, height);
+      return { width: side, height: side };
+    }
+    case "cover": {
+      // Mantém a proporção pedida; reduz se a original for menor.
+      const scale = Math.min(1, width / spec.width, height / spec.height);
+      return {
+        width: Math.max(1, Math.round(spec.width * scale)),
+        height: Math.max(1, Math.round(spec.height * scale)),
+      };
+    }
+  }
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Pixels
+// ─────────────────────────────────────────────────────────────────────────────
+
+/** Imagem RGBA, 4 bytes por pixel. */
+export interface Bitmap {
+  width: number;
+  height: number;
+  data: Uint8Array;
+}
+
+export class VariantError extends Error {}
+
+/** Pixels decodificados de um WebP (o ImageData do decodificador). */
+interface DecodedWebp {
+  width: number;
+  height: number;
+  data: Uint8ClampedArray;
+}
+type WebpDecoder = (data: ArrayBuffer) => Promise<DecodedWebp>;
+
+/** API do módulo @jsquash/webp/decode.js usada aqui (as tipagens dele dependem do DOM). */
+interface WebpModule {
+  init(module: unknown): Promise<void>;
+  default: WebpDecoder;
+}
+
+/** WebAssembly do Node (a tipagem do projeto não inclui o DOM). */
+const wasm = (
+  globalThis as unknown as { WebAssembly: { compile(bytes: Uint8Array): Promise<unknown> } }
+).WebAssembly;
+
+let webpDecoder: Promise<WebpDecoder> | undefined;
+
+/** Carrega o decodificador WebP (WebAssembly) uma vez, só quando o primeiro WebP aparece. */
+function loadWebpDecoder(): Promise<WebpDecoder> {
+  webpDecoder ??= (async () => {
+    const module = (await import("@jsquash/webp/decode.js")) as unknown as WebpModule;
+    const file = createRequire(import.meta.url).resolve("@jsquash/webp/codec/dec/webp_dec.wasm");
+    await module.init(await wasm.compile(readFileSync(file)));
+    return module.default;
+  })();
+  return webpDecoder;
+}
+
+async function decode(data: Buffer, format: ImageFormat): Promise<Bitmap> {
+  if (format === "jpeg") {
+    const image = jpeg.decode(data, {
+      useTArray: true,
+      formatAsRGBA: true,
+      maxResolutionInMP: VARIANT_MAX_PIXELS / 1_000_000,
+      maxMemoryUsageInMB: 512,
+    });
+    return applyOrientation(
+      { width: image.width, height: image.height, data: image.data },
+      readJpegOrientation(data),
+    );
+  }
+  if (format === "png") {
+    const image = pngjs.PNG.sync.read(data);
+    return { width: image.width, height: image.height, data: image.data };
+  }
+  const decodeWebp = await loadWebpDecoder();
+  const copy = new Uint8Array(data.byteLength);
+  copy.set(data);
+  const image = await decodeWebp(copy.buffer);
+  return {
+    width: image.width,
+    height: image.height,
+    data: new Uint8Array(image.data.buffer, image.data.byteOffset, image.data.byteLength),
+  };
+}
+
+/** Gira ou espelha os pixels conforme a orientação EXIF (1 a 8). */
+export function applyOrientation(image: Bitmap, orientation: number): Bitmap {
+  if (orientation <= 1 || orientation > 8) return image;
+  const { width: w, height: h, data } = image;
+  const swap = orientation >= 5;
+  const outW = swap ? h : w;
+  const outH = swap ? w : h;
+  const out = new Uint8Array(outW * outH * 4);
+  for (let y = 0; y < h; y++) {
+    for (let x = 0; x < w; x++) {
+      let nx: number;
+      let ny: number;
+      switch (orientation) {
+        case 2:
+          nx = w - 1 - x;
+          ny = y;
+          break;
+        case 3:
+          nx = w - 1 - x;
+          ny = h - 1 - y;
+          break;
+        case 4:
+          nx = x;
+          ny = h - 1 - y;
+          break;
+        case 5:
+          nx = y;
+          ny = x;
+          break;
+        case 6:
+          nx = h - 1 - y;
+          ny = x;
+          break;
+        case 7:
+          nx = h - 1 - y;
+          ny = w - 1 - x;
+          break;
+        default:
+          nx = y;
+          ny = w - 1 - x;
+          break;
+      }
+      const from = (y * w + x) * 4;
+      const to = (ny * outW + nx) * 4;
+      out[to] = data[from] as number;
+      out[to + 1] = data[from + 1] as number;
+      out[to + 2] = data[from + 2] as number;
+      out[to + 3] = data[from + 3] as number;
+    }
+  }
+  return { width: outW, height: outH, data: out };
+}
+
+/** Recorta um retângulo. */
+function crop(image: Bitmap, left: number, top: number, width: number, height: number): Bitmap {
+  const out = new Uint8Array(width * height * 4);
+  for (let y = 0; y < height; y++) {
+    const start = ((top + y) * image.width + left) * 4;
+    out.set(image.data.subarray(start, start + width * 4), y * width * 4);
+  }
+  return { width, height, data: out };
+}
+
+/**
+ * Reduz pela média das áreas (cada pixel de saída é a média ponderada dos
+ * pixels de origem que ele cobre), com as cores pré-multiplicadas pelo alfa.
+ * Boa qualidade para redução, sem serrilhado.
+ */
+export function resize(image: Bitmap, width: number, height: number): Bitmap {
+  if (width === image.width && height === image.height) return image;
+  const horizontal = resampleAxis(image.data, image.width, image.height, width, true);
+  const data = resampleAxis(horizontal, width, image.height, height, false);
+  const out = new Uint8Array(width * height * 4);
+  for (let i = 0; i < out.length; i += 4) {
+    const alpha = data[i + 3] as number;
+    const factor = alpha > 0 ? 255 / alpha : 0;
+    out[i] = Math.round((data[i] as number) * factor);
+    out[i + 1] = Math.round((data[i + 1] as number) * factor);
+    out[i + 2] = Math.round((data[i + 2] as number) * factor);
+    out[i + 3] = Math.round(alpha);
+  }
+  return { width, height, data: out };
+}
+
+/**
+ * Reamostra um eixo. Na primeira passada (horizontal) a entrada são bytes RGBA
+ * e as cores são pré-multiplicadas; a saída é Float32 pré-multiplicada.
+ */
+function resampleAxis(
+  source: Uint8Array | Float32Array,
+  width: number,
+  height: number,
+  size: number,
+  horizontal: boolean,
+): Float32Array {
+  const inLength = horizontal ? width : height;
+  const lines = horizontal ? height : width;
+  const outW = horizontal ? size : width;
+  const out = new Float32Array(outW * (horizontal ? height : size) * 4);
+  const scale = inLength / size;
+  const premultiply = source instanceof Uint8Array;
+  // Pesos de cada pixel de saída, calculados uma vez por eixo.
+  const starts = new Int32Array(size);
+  const weights: Float32Array[] = [];
+  for (let o = 0; o < size; o++) {
+    const from = o * scale;
+    const to = Math.min(inLength, from + scale);
+    const first = Math.floor(from);
+    const last = Math.min(inLength - 1, Math.ceil(to) - 1);
+    const w = new Float32Array(last - first + 1);
+    for (let i = first; i <= last; i++) {
+      w[i - first] = (Math.min(i + 1, to) - Math.max(i, from)) / scale;
+    }
+    starts[o] = first;
+    weights.push(w);
+  }
+  for (let line = 0; line < lines; line++) {
+    for (let o = 0; o < size; o++) {
+      const w = weights[o] as Float32Array;
+      const first = starts[o] as number;
+      let r = 0;
+      let g = 0;
+      let b = 0;
+      let a = 0;
+      for (let k = 0; k < w.length; k++) {
+        const i = first + k;
+        const index = (horizontal ? line * width + i : i * width + line) * 4;
+        const weight = w[k] as number;
+        const alpha = source[index + 3] as number;
+        const m = premultiply ? alpha / 255 : 1;
+        r += (source[index] as number) * m * weight;
+        g += (source[index + 1] as number) * m * weight;
+        b += (source[index + 2] as number) * m * weight;
+        a += alpha * weight;
+      }
+      const target = (horizontal ? line * outW + o : o * outW + line) * 4;
+      out[target] = r;
+      out[target + 1] = g;
+      out[target + 2] = b;
+      out[target + 3] = a;
+    }
+  }
+  return out;
+}
+
+/** Aplica o fundo branco onde houver transparência (o JPEG não tem alfa). */
+function flatten(image: Bitmap): Bitmap {
+  const data = new Uint8Array(image.data);
+  for (let i = 0; i < data.length; i += 4) {
+    const alpha = (data[i + 3] as number) / 255;
+    if (alpha === 1) continue;
+    data[i] = Math.round((data[i] as number) * alpha + 255 * (1 - alpha));
+    data[i + 1] = Math.round((data[i + 1] as number) * alpha + 255 * (1 - alpha));
+    data[i + 2] = Math.round((data[i + 2] as number) * alpha + 255 * (1 - alpha));
+    data[i + 3] = 255;
+  }
+  return { ...image, data };
+}
+
+/** Recorte (quando houver) e redução de uma imagem já orientada. */
+export function transform(image: Bitmap, spec: VariantSpec): Bitmap {
+  const size = variantSize(spec, image.width, image.height);
+  if (spec.kind === "square" || spec.kind === "cover") {
+    // Maior retângulo central com a proporção da saída.
+    const ratio = size.width / size.height;
+    const cropW = Math.min(image.width, Math.round(image.height * ratio));
+    const cropH = Math.min(image.height, Math.round(image.width / ratio));
+    const left = Math.floor((image.width - cropW) / 2);
+    const top = Math.floor((image.height - cropH) / 2);
+    return resize(crop(image, left, top, cropW, cropH), size.width, size.height);
+  }
+  return resize(image, size.width, size.height);
+}
+
+export interface RenderedVariant {
+  format: "jpeg" | "png";
+  width: number;
+  height: number;
+  /** Arquivo novo, sem nenhum metadado (só os pixels). */
+  data: Buffer;
+}
+
+/** Gera a variante de uma original já limpa por sanitizeImage. */
+export async function renderVariant(
+  original: Buffer,
+  source: ImageFormat,
+  spec: VariantSpec,
+): Promise<RenderedVariant> {
+  let image: Bitmap;
+  try {
+    image = await decode(original, source);
+  } catch (error) {
+    throw new VariantError(`não foi possível ler a imagem: ${(error as Error).message}`);
+  }
+  if (image.width * image.height > VARIANT_MAX_PIXELS) {
+    throw new VariantError("imagem grande demais para gerar variantes");
+  }
+  const result = transform(image, spec);
+  const format = variantFormat(spec, source);
+  if (format === "png") {
+    const png = new pngjs.PNG({ width: result.width, height: result.height });
+    png.data = Buffer.from(result.data.buffer, result.data.byteOffset, result.data.byteLength);
+    return { format, width: result.width, height: result.height, data: pngjs.PNG.sync.write(png) };
+  }
+  const flat = flatten(result);
+  const encoded = jpeg.encode(
+    { width: flat.width, height: flat.height, data: Buffer.from(flat.data) },
+    JPEG_QUALITY,
+  );
+  return { format, width: flat.width, height: flat.height, data: encoded.data };
+}
+
+// Uma geração por vez: decodificar consome memória, e a hospedagem é compartilhada.
+let queue: Promise<unknown> = Promise.resolve();
+function serialized<T>(task: () => Promise<T>): Promise<T> {
+  const run = queue.then(task, task);
+  queue = run.catch(() => undefined);
+  return run;
+}
+
+/**
+ * Conteúdo da variante: do armazenamento, ou gerada agora a partir da original
+ * e gravada para as próximas vezes. Devolve null se a original não existir.
+ */
+export async function ensureVariant(
+  storage: MediaStorage,
+  original: { key: string; format: ImageFormat; width: number; height: number },
+  name: string,
+  spec: VariantSpec,
+): Promise<{ format: "jpeg" | "png"; data: Buffer } | null> {
+  const key = variantKey(original.key, name, spec, original.format);
+  const format = variantFormat(spec, original.format);
+  const stored = await storage.get(key);
+  if (stored) return { format, data: stored };
+  // Confere o tamanho pelo banco antes de ler o arquivo: nada é decodificado à toa.
+  if (original.width * original.height > VARIANT_MAX_PIXELS) {
+    throw new VariantError("imagem grande demais para gerar variantes");
+  }
+  const originalKey = original.key;
+  const source = original.format;
+  return serialized(async () => {
+    // Outra requisição pode ter gerado a mesma variante enquanto esta esperava.
+    const again = await storage.get(key);
+    if (again) return { format, data: again };
+    const original = await storage.get(originalKey);
+    if (!original) return null;
+    const variant = await renderVariant(original, source, spec);
+    await storage.put(key, variant.data);
+    return { format, data: variant.data };
+  });
+}

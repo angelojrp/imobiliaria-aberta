@@ -6,9 +6,13 @@ import {
   SOCIAL_NETWORKS,
   whatsappUrl,
 } from "../site/settings.js";
+import { logoImage, portraitImage } from "./images.js";
 
-/** Endereço público do logotipo ou da foto (src/routes/identity.ts). */
-export const siteImageUrl = (image: SiteImage) => `/identidade/${image.key}`;
+/** Prefixo das imagens da identidade (src/routes/identity.ts). */
+const IDENTITY_PREFIX = "/identidade";
+
+/** Endereço público do logotipo ou da foto original (src/routes/identity.ts). */
+export const siteImageUrl = (image: SiteImage) => `${IDENTITY_PREFIX}/${image.key}`;
 
 /** Largura e altura para uma altura ou largura fixa, mantendo a proporção. */
 export function scaledSize(image: SiteImage, fixed: { width?: number; height?: number }) {
@@ -29,17 +33,17 @@ export function citiesText(cities: string[]): string {
 
 /** Cabeçalho do site público: logotipo, nome comercial e cidades de atuação. */
 export function SiteHeader({ identity }: { identity: SiteIdentity }): JSX.Element {
-  const logo = identity.logo;
-  const size = logo ? scaledSize(logo, { height: 64 }) : undefined;
+  // Logotipo reduzido a 128 px de altura (2x os 64 px exibidos).
+  const logo = identity.logo ? logoImage(IDENTITY_PREFIX, identity.logo, 64) : undefined;
   const cities = citiesText(identity.cities);
   return (
     <header class="site-header">
       <div class="brand">
-        {logo && size ? (
+        {logo ? (
           <img
-            src={siteImageUrl(logo)}
-            width={String(size.width)}
-            height={String(size.height)}
+            src={logo.src}
+            width={logo.width}
+            height={logo.height}
             alt={`Logotipo de ${identity.name}`}
           />
         ) : (
@@ -59,15 +63,18 @@ export function SiteContact({ identity }: { identity: SiteIdentity }): JSX.Eleme
   const { portrait, whatsapp, social } = identity;
   const networks = SOCIAL_KEYS.filter((network) => social[network]);
   if (!portrait && !whatsapp && networks.length === 0) return "";
-  const size = portrait ? scaledSize(portrait, { width: 160 }) : undefined;
+  // Foto quadrada de 400 px (e 800 px em telas densas), exibida com 160 px.
+  const photo = portrait ? portraitImage(IDENTITY_PREFIX, portrait, 160) : undefined;
   return (
     <footer class="site-contact">
       <h2>Contato</h2>
-      {portrait && size ? (
+      {photo ? (
         <img
-          src={siteImageUrl(portrait)}
-          width={String(size.width)}
-          height={String(size.height)}
+          src={photo.src}
+          srcset={photo.srcset}
+          sizes="160px"
+          width={photo.width}
+          height={photo.height}
           alt={`Foto de ${identity.name}`}
           loading="lazy"
         />

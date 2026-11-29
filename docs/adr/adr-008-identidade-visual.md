@@ -83,11 +83,11 @@ O mesmo HTML serve as duas telas; o layout muda só pelo CSS, a partir de **880 
 
 ### 8. Versões reduzidas das imagens, geradas no servidor
 
-- **Fotos do imóvel:** 480, 800 e 1200 px de largura (1600 px para o lightbox), e 160 px para o painel e as miniaturas. **Retratos** (foto profissional, equipe): 400 e 800 px, 1:1. **Logotipo:** 128 px de altura, mantendo PNG ou WebP quando houver transparência. **Imagem de compartilhamento (Open Graph):** 1200 × 630, recortada ao centro da foto principal.
-- As variantes são geradas no envio, a partir do arquivo já limpo por `sanitizeImage`, e gravadas sem metadados (nem EXIF, nem GPS). As fotos já enviadas ganham variantes na migração ou na primeira leitura.
-- **Sem binário nativo:** a decodificação e o redimensionamento usam codecs em JavaScript ou WebAssembly, que rodam em qualquer Node.js compatível, um arquivo por vez e com limite de pixels. A regra do blueprint "o servidor não decodifica pixels" passa a ser "o servidor só decodifica pixels para gerar variantes". A biblioteca escolhida e sua licença são registradas na issue #64, que atualiza este ADR. O navegador continua reduzindo a foto antes do envio ([ADR-002 §3](adr-002-stack-da-aplicacao.md#3-fotos)).
-- Nomes com hash do conteúdo e cache imutável de um ano; substituir gera nome novo. Substituir ou excluir apaga as variantes com a original.
-- As páginas usam `srcset`, `sizes`, `width` e `height`, e `loading="lazy"` fora da primeira dobra.
+- **Fotos do imóvel:** 480, 800 e 1200 px de largura (1600 px para o lightbox), e 160 px para o painel e as miniaturas. **Retratos** (foto profissional, equipe): 400 e 800 px, 1:1. **Logotipo:** 128 px de altura, em PNG quando a original é PNG ou WebP (mantém a transparência). **Imagem de compartilhamento (Open Graph):** 1200 × 630, recortada ao centro da foto principal. Nenhuma variante amplia a original. As demais variantes são JPEG (qualidade 80), com a transparência sobre fundo branco.
+- **Geração na primeira leitura:** cada variante sai do arquivo já limpo por `sanitizeImage`, com a orientação da câmera aplicada aos pixels, e é gravada sem nenhum metadado (nem EXIF, nem GPS) ao lado da original, com o nome `<uuid>-<variante>.<ext>` (`src/media/variants.ts`). É gerada na primeira vez que alguém a pede e lida do armazenamento depois. Assim as fotos já enviadas ganham variantes sem migração, e o envio continua rápido. Numa foto de 2048 px, cada variante leva de 150 a 230 ms.
+- **Sem binário nativo:** JPEG com o `jpeg-js` (BSD-3-Clause, JavaScript puro), PNG com o `pngjs` (MIT, JavaScript puro) e leitura de WebP com o `@jsquash/webp` (Apache-2.0, WebAssembly carregado só quando aparece o primeiro WebP). A geração roda um arquivo por vez e só para imagens de até 25 megapixels, conferidas pelas dimensões gravadas no banco, antes de ler o arquivo. Acima disso, ou se o codec não ler o arquivo, a rota envia a original. A regra do blueprint "o servidor não decodifica pixels" passa a ser "o servidor só decodifica pixels para gerar variantes". O navegador continua reduzindo a foto antes do envio ([ADR-002 §3](adr-002-stack-da-aplicacao.md#3-fotos)).
+- **Cache:** a chave muda a cada troca (UUID novo), então o endereço nunca serve uma versão velha. A resposta tem o mesmo cache da original (`public, max-age=3600`): a foto de uma oferta retirada sai do ar em até uma hora. Substituir ou excluir apaga a original e todas as variantes.
+- As páginas usam `srcset`, `sizes`, `width` e `height`, e `loading="lazy"` fora da primeira dobra. A página inicial publica `og:image` com a variante de compartilhamento da foto principal do anúncio mais recente.
 
 ### 9. Mapa sem iframe
 
@@ -156,6 +156,7 @@ A página do imóvel, com carrossel e lightbox, é entregue na issue #21, seguin
 
 ## Riscos
 
-- **Memória ao decodificar imagens grandes:** uma foto de 50 megapixels enviada sem JavaScript ocupa cerca de 200 MB decodificada. A #64 define o limite de pixels para gerar variantes e o comportamento acima dele, e mede o tempo e a memória no plano de referência.
+- **Memória ao decodificar imagens grandes:** uma foto de 25 megapixels ocupa cerca de 100 MB decodificada, mais as áreas de trabalho da redução. A geração é serializada (uma por vez) e recusa imagens maiores, que continuam servidas pela original. Se o plano de referência mostrar falta de memória, o limite baixa em `VARIANT_MAX_PIXELS`.
+- **Primeira visita mais lenta:** a primeira página que pede uma variante espera a geração (cerca de 0,2 s por imagem, em fila). O painel pede as miniaturas logo depois do envio, o que costuma gerar as variantes antes do primeiro visitante.
 - **Cores no limite do cálculo:** cores muito saturadas podem exigir ajuste grande. Os testes da #63 cobrem cores claras, escuras e de contraste difícil (terracota `#c4572b`, mostarda `#d9a21b`).
 - **Divergência entre canvas e código:** o canvas não é versionado no repositório. Mudanças de regra entram neste ADR, no guia e no blueprint.
