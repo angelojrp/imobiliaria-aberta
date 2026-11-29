@@ -34,7 +34,7 @@ project_structure:
   modules:
     core:
       status: implemented
-      contents: "config, db, /healthz, página inicial com as ofertas publicadas (provisória até a busca, #20)"
+      contents: "config, db, /healthz"
     installer:
       status: implemented
       responsibility: "Código de instalação e criação do primeiro dono. A verificação de ambiente fica para o roteiro de instalação."
@@ -53,8 +53,10 @@ project_structure:
       status: planned
       responsibility: "Upload, validação, remoção de metadados e armazenamento (disco ou S3)."
     public_site:
-      status: planned
+      status: partial
       responsibility: "Páginas públicas, busca e anúncio com WhatsApp."
+      implemented: "Página inicial com o catálogo e a busca por finalidade, tipo e localidade (src/routes/home.tsx, #20)."
+      planned: "Página da oferta e contato por WhatsApp (#21)."
     marketplace_feed:
       status: planned
       responsibility: "Feed autenticado e autorização do marketplace (ADR-004)."
@@ -196,6 +198,7 @@ catalog:
     - "Toda oferta nasce em rascunho; publicar grava published_at; retirar tira do site sem apagar; editar não muda o estado."
     - "Sem exclusão de imóvel ou oferta no MVP."
     - "O site público lê o catálogo só pelas consultas de src/catalog/catalog.ts (listPublishedOffers), que filtram status = published e available = true e selecionam só campos públicos."
+    - "A busca pública filtra a localidade só depois do corte publicLocation (matchesLocality): um bairro não autorizado não serve de filtro. Filtro desconhecido na querystring responde 400 com a busca limpa, sem refletir o valor."
     - "Disponibilidade (#19): available e availability_checked_at na oferta; confirmar ou marcar indisponível grava a data da verificação; oferta indisponível não aparece no site, mesmo publicada."
     - "Localização (#17): município obrigatório no formulário; bairro, referência e ponto opcionais; publicar não exige coordenadas."
     - "Precisão exibida cumulativa (city < neighborhood < reference < point), escolhida pelo corretor por imóvel, sem padrão no formulário; o nível escolhido exige o próprio dado. Imóveis anteriores ficam em city."

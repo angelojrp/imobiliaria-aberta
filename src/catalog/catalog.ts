@@ -3,7 +3,13 @@ import { and, asc, desc, eq, ne } from "drizzle-orm";
 import type { Database } from "../db/client.js";
 import { offers, properties } from "../db/schema.js";
 import type { OfferInput, PropertyInput } from "./forms.js";
-import { type OfferPurpose, type PublicLocation, publicLocation } from "./model.js";
+import {
+  matchesLocality,
+  type OfferPurpose,
+  type PropertyType,
+  type PublicLocation,
+  publicLocation,
+} from "./model.js";
 
 /**
  * Consultas e gravações do catálogo. As rotas do painel e do site público só
@@ -229,12 +235,27 @@ export interface PublicOffer {
   location: PublicLocation;
 }
 
+/** Filtros da busca pública; os ausentes não restringem. */
+export interface PublicOfferFilters {
+  purpose?: OfferPurpose;
+  type?: PropertyType;
+  /** Trecho do município ou do bairro, sem diferença de acento ou maiúscula. */
+  locality?: string;
+}
+
 /**
  * Ofertas que o site público pode mostrar: só as publicadas e disponíveis, das mais recentes
  * às mais antigas. Devolve só campos públicos: a localização sai cortada na
  * precisão autorizada pelo corretor. Toda consulta pública do catálogo parte daqui.
+ *
+ * Os filtros se somam. Finalidade e tipo vão para a consulta; a localidade é
+ * comparada depois do corte de precisão (matchesLocality), para que a busca
+ * nunca encontre uma oferta por um bairro que o anúncio não mostra.
  */
-export async function listPublishedOffers(db: Database): Promise<PublicOffer[]> {
+export async function listPublishedOffers(
+  db: Database,
+  filters: PublicOfferFilters = {},
+): Promise<PublicOffer[]> {
   const rows = await db
     .select({
       id: offers.id,
@@ -259,9 +280,16 @@ export async function listPublishedOffers(db: Database): Promise<PublicOffer[]> 
     })
     .from(offers)
     .innerJoin(properties, eq(offers.propertyId, properties.id))
-    .where(and(eq(offers.status, "published"), eq(offers.available, true)))
+    .where(
+      and(
+        eq(offers.status, "published"),
+        eq(offers.available, true),
+        filters.purpose ? eq(offers.purpose, filters.purpose) : undefined,
+        filters.type ? eq(properties.type, filters.type) : undefined,
+      ),
+    )
     .orderBy(desc(offers.publishedAt), asc(offers.id));
-  return rows.map(
+  const list = rows.map(
     ({
       id,
       purpose,
@@ -290,4 +318,6 @@ export async function listPublishedOffers(db: Database): Promise<PublicOffer[]> 
       }),
     }),
   );
+  const locality = filters.locality;
+  return locality ? list.filter((offer) => matchesLocality(offer.location, locality)) : list;
 }

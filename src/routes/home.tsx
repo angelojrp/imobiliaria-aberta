@@ -1,6 +1,21 @@
-import type { FastifyInstance } from "fastify";
-import { listPublishedOffers } from "../catalog/catalog.js";
-import { formatOfferPrice, OFFER_PURPOSE_LABELS, PROPERTY_TYPE_LABELS } from "../catalog/model.js";
+import type { FastifyPluginAsyncTypebox } from "@fastify/type-provider-typebox";
+import { Type } from "typebox";
+import {
+  listPublishedOffers,
+  type PublicOffer,
+  type PublicOfferFilters,
+} from "../catalog/catalog.js";
+import {
+  formatOfferPrice,
+  isOfferPurpose,
+  isPropertyType,
+  LOCALITY_QUERY_MAX,
+  normalizeSearchText,
+  OFFER_PURPOSE_LABELS,
+  OFFER_PURPOSES,
+  PROPERTY_TYPE_LABELS,
+  PROPERTY_TYPES,
+} from "../catalog/model.js";
 import type { Database } from "../db/client.js";
 import { characteristicsText, LocationLine } from "../views/catalog.js";
 import { Layout } from "../views/layout.js";
@@ -11,42 +26,177 @@ export interface HomeOptions {
 }
 
 /**
- * Página inicial do site público: as ofertas publicadas. A busca (#20) e a
- * página de cada oferta (#21) partem da mesma consulta (listPublishedOffers).
+ * Filtros da busca na querystring. O formulário envia o campo vazio para
+ * "todas"/"todos"; os valores de finalidade e tipo são os códigos de model.ts.
  */
-export async function homeRoutes(app: FastifyInstance, opts: HomeOptions): Promise<void> {
-  app.get("/", async (_request, reply) => {
-    const offers = await listPublishedOffers(opts.db);
-    const html = await (
-      <Layout title={opts.siteName}>
-        <main>
-          <h1 safe>{opts.siteName}</h1>
-          <h2>Imóveis</h2>
-          {offers.length === 0 ? (
-            <p>Nenhum imóvel anunciado no momento.</p>
-          ) : (
-            <ul>
-              {offers.map((offer) => {
-                const characteristics = characteristicsText(offer.property);
-                return (
-                  <li>
-                    <article>
-                      <h3 safe>{offer.property.title}</h3>
-                      <p safe>
-                        {`${OFFER_PURPOSE_LABELS[offer.purpose]} · ${PROPERTY_TYPE_LABELS[offer.property.type]} · ${formatOfferPrice(offer.purpose, offer.priceCents)}`}
-                      </p>
-                      <LocationLine location={offer.location} />
-                      {characteristics ? <p safe>{characteristics}</p> : ""}
-                      {offer.property.description ? <p safe>{offer.property.description}</p> : ""}
-                    </article>
-                  </li>
-                );
-              })}
-            </ul>
-          )}
-        </main>
-      </Layout>
-    );
-    return reply.type("text/html; charset=utf-8").send(html);
-  });
+const SearchQuery = Type.Object(
+  {
+    finalidade: Type.Optional(Type.String({ maxLength: 20 })),
+    tipo: Type.Optional(Type.String({ maxLength: 20 })),
+    local: Type.Optional(Type.String({ maxLength: LOCALITY_QUERY_MAX })),
+  },
+  { additionalProperties: false },
+);
+
+/** Valores do formulário, como o visitante os enviou (já conferidos). */
+interface SearchValues {
+  finalidade: string;
+  tipo: string;
+  local: string;
 }
+
+const EMPTY_SEARCH: SearchValues = { finalidade: "", tipo: "", local: "" };
+
+/**
+ * Confere os filtros. Retorna null se algum não for reconhecido (link antigo ou
+ * editado à mão): a página responde 400 com a busca limpa, sem refletir o valor.
+ */
+function parseSearch(query: Partial<SearchValues>): {
+  values: SearchValues;
+  filters: PublicOfferFilters;
+} | null {
+  const finalidade = query.finalidade ?? "";
+  const tipo = query.tipo ?? "";
+  const local = (query.local ?? "").replace(/\s+/g, " ").trim();
+  const filters: PublicOfferFilters = {};
+  if (finalidade) {
+    if (!isOfferPurpose(finalidade)) return null;
+    filters.purpose = finalidade;
+  }
+  if (tipo) {
+    if (!isPropertyType(tipo)) return null;
+    filters.type = tipo;
+  }
+  if (normalizeSearchText(local)) filters.locality = local;
+  return { values: { finalidade, tipo, local }, filters };
+}
+
+function SearchForm({ values }: { values: SearchValues }): JSX.Element {
+  const filtered = Boolean(values.finalidade || values.tipo || values.local);
+  return (
+    <form method="get" action="/" aria-label="Buscar imóveis">
+      <p>
+        <label>
+          Finalidade{" "}
+          <select name="finalidade">
+            <option value="" selected={!values.finalidade}>
+              Venda ou aluguel
+            </option>
+            {OFFER_PURPOSES.map((purpose) => (
+              <option value={purpose} selected={values.finalidade === purpose} safe>
+                {OFFER_PURPOSE_LABELS[purpose]}
+              </option>
+            ))}
+          </select>
+        </label>
+      </p>
+      <p>
+        <label>
+          Tipo de imóvel{" "}
+          <select name="tipo">
+            <option value="" selected={!values.tipo}>
+              Todos os tipos
+            </option>
+            {PROPERTY_TYPES.map((type) => (
+              <option value={type} selected={values.tipo === type} safe>
+                {PROPERTY_TYPE_LABELS[type]}
+              </option>
+            ))}
+          </select>
+        </label>
+      </p>
+      <p>
+        <label>
+          Município ou bairro{" "}
+          <input name="local" type="search" value={values.local} maxlength={LOCALITY_QUERY_MAX} />
+        </label>
+      </p>
+      <p>
+        <button type="submit">Buscar</button>
+        {filtered ? (
+          <>
+            {" "}
+            <a href="/">Limpar filtros</a>
+          </>
+        ) : (
+          ""
+        )}
+      </p>
+    </form>
+  );
+}
+
+function OfferList({ offers }: { offers: PublicOffer[] }): JSX.Element {
+  return (
+    <ul>
+      {offers.map((offer) => {
+        const characteristics = characteristicsText(offer.property);
+        return (
+          <li>
+            <article>
+              <h3 safe>{offer.property.title}</h3>
+              <p safe>
+                {`${OFFER_PURPOSE_LABELS[offer.purpose]} · ${PROPERTY_TYPE_LABELS[offer.property.type]} · ${formatOfferPrice(offer.purpose, offer.priceCents)}`}
+              </p>
+              <LocationLine location={offer.location} />
+              {characteristics ? <p safe>{characteristics}</p> : ""}
+              {offer.property.description ? <p safe>{offer.property.description}</p> : ""}
+            </article>
+          </li>
+        );
+      })}
+    </ul>
+  );
+}
+
+const resultCount = (count: number) =>
+  count === 1 ? "1 imóvel encontrado." : `${count} imóveis encontrados.`;
+
+/**
+ * Página inicial do site público: o catálogo com a busca por finalidade, tipo e
+ * localidade (#20). Só mostra ofertas publicadas e disponíveis (listPublishedOffers).
+ * A página de cada oferta (#21) parte da mesma consulta.
+ */
+export const homeRoutes: FastifyPluginAsyncTypebox<HomeOptions> = async (app, opts) => {
+  app.get(
+    "/",
+    { schema: { querystring: SearchQuery }, attachValidation: true },
+    async (request, reply) => {
+      const search = request.validationError ? null : parseSearch(request.query);
+      const values = search?.values ?? EMPTY_SEARCH;
+      const filtered = Boolean(values.finalidade || values.tipo || values.local);
+      const offers = search ? await listPublishedOffers(opts.db, search.filters) : [];
+
+      let status: JSX.Element;
+      if (!search) {
+        status = <p>A busca tem um filtro inválido. Escolha os filtros de novo.</p>;
+      } else if (offers.length > 0) {
+        status = filtered ? <p safe>{resultCount(offers.length)}</p> : "";
+      } else if (filtered) {
+        status = (
+          <p>
+            Nenhum imóvel encontrado com esses filtros. <a href="/">Limpar filtros</a>
+          </p>
+        );
+      } else {
+        status = <p>Nenhum imóvel anunciado no momento.</p>;
+      }
+
+      const html = await (
+        <Layout title={opts.siteName}>
+          <main>
+            <h1 safe>{opts.siteName}</h1>
+            <h2>Imóveis</h2>
+            <SearchForm values={values} />
+            <section aria-live="polite">{status}</section>
+            {offers.length > 0 ? <OfferList offers={offers} /> : ""}
+          </main>
+        </Layout>
+      );
+      return reply
+        .code(search ? 200 : 400)
+        .type("text/html; charset=utf-8")
+        .send(html);
+    },
+  );
+};

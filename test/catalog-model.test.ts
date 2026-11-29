@@ -4,6 +4,8 @@ import {
   formatOfferPrice,
   formatPriceInput,
   type LocationData,
+  matchesLocality,
+  normalizeSearchText,
   parseCoordinate,
   parsePriceCents,
   publicLocation,
@@ -258,5 +260,27 @@ describe("precisão exibida", () => {
       "Porto Seguro · Referência: Praça central",
     );
     expect(locationText({ city: "" })).toBe("");
+  });
+});
+
+describe("busca por localidade", () => {
+  it("normaliza acentos, maiúsculas e espaços", () => {
+    expect(normalizeSearchText("  São   JOÃO ")).toBe("sao joao");
+  });
+
+  it("compara só o município e o bairro autorizados", () => {
+    const location = publicLocation({
+      city: "Santa Cruz Cabrália",
+      neighborhood: "Coroa Vermelha",
+      reference: "Rua das Jangadas",
+      latitude: null,
+      longitude: null,
+      locationPrecision: "city",
+    });
+    expect(matchesLocality(location, "cabralia")).toBe(true);
+    expect(matchesLocality(location, "coroa")).toBe(false);
+    expect(matchesLocality(location, "jangadas")).toBe(false);
+    expect(matchesLocality({ ...location, neighborhood: "Coroa Vermelha" }, "coroa")).toBe(true);
+    expect(matchesLocality(location, "   ")).toBe(true);
   });
 });

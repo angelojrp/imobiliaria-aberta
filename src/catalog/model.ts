@@ -166,3 +166,32 @@ export function parseCoordinate(input: string, limit: 90 | 180): string | null {
   const normalized = `${sign}${integer}${fraction ? `.${fraction}` : ""}`;
   return Number(normalized) === 0 ? normalized.replace(/^-/, "") : normalized;
 }
+
+/** Maior texto aceito no filtro de localidade da busca. */
+export const LOCALITY_QUERY_MAX = 100;
+
+/**
+ * Texto para comparar na busca: sem acentos, em minúsculas e com os espaços
+ * reduzidos ("  São  João " → "sao joao").
+ */
+export function normalizeSearchText(value: string): string {
+  return value
+    .normalize("NFD")
+    .replace(/\p{Diacritic}/gu, "")
+    .toLowerCase()
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+/**
+ * A localização pública contém o texto buscado no município ou no bairro?
+ * Compara só o que já passou por publicLocation: um bairro que o corretor não
+ * autorizou mostrar não serve de filtro, senão a busca o revelaria.
+ */
+export function matchesLocality(location: PublicLocation, query: string): boolean {
+  const wanted = normalizeSearchText(query);
+  if (!wanted) return true;
+  return [location.city, location.neighborhood ?? ""].some((place) =>
+    normalizeSearchText(place).includes(wanted),
+  );
+}
