@@ -1,7 +1,14 @@
 import { randomUUID } from "node:crypto";
 import { and, asc, count, desc, eq, inArray, ne } from "drizzle-orm";
 import type { Database } from "../db/client.js";
-import { offers, properties, propertyAttributes, propertyAttributeValues } from "../db/schema.js";
+import {
+  offers,
+  properties,
+  propertyAttributes,
+  propertyAttributeValues,
+  teamMembers,
+} from "../db/schema.js";
+import { listPublicTeam, type TeamMember } from "../site/team.js";
 import type {
   AttributeInput,
   AttributeValue,
@@ -246,6 +253,11 @@ export interface PublicOffer {
   attributes: PublicAttribute[];
   /** Galeria na ordem salva; a primeira é a foto principal. */
   photos: PublicPhoto[];
+  /**
+   * Corretor responsável (#71), só se estiver visível no site e com WhatsApp
+   * válido. Sem ele, o anúncio usa o WhatsApp do site (offerWhatsapp).
+   */
+  responsible: TeamMember | undefined;
 }
 
 /** Campo adicional pronto para o site: nome, valor e unidade. */
@@ -299,6 +311,7 @@ export async function listPublishedOffers(
       latitude: properties.latitude,
       longitude: properties.longitude,
       locationPrecision: properties.locationPrecision,
+      responsibleMemberId: properties.responsibleMemberId,
     })
     .from(offers)
     .innerJoin(properties, eq(offers.propertyId, properties.id))
@@ -314,6 +327,9 @@ export async function listPublishedOffers(
   const propertyIds = rows.map((row) => row.propertyId);
   const attributes = await publicAttributesOf(db, propertyIds);
   const photos = await publicPhotosByProperty(db, propertyIds);
+  // Só pessoas visíveis no site: ocultar ou excluir devolve o anúncio ao WhatsApp do site.
+  const team = rows.some((row) => row.responsibleMemberId) ? await listPublicTeam(db) : [];
+  const members = new Map(team.map((member) => [member.id, member]));
   const list = rows.map(
     ({
       id,
@@ -327,6 +343,7 @@ export async function listPublishedOffers(
       latitude,
       longitude,
       locationPrecision,
+      responsibleMemberId,
       ...property
     }) => ({
       id,
@@ -344,6 +361,7 @@ export async function listPublishedOffers(
       }),
       attributes: attributes.get(propertyId) ?? [],
       photos: photos.get(propertyId) ?? [],
+      responsible: responsibleMemberId ? members.get(responsibleMemberId) : undefined,
     }),
   );
   const locality = filters.locality;
@@ -580,4 +598,40 @@ export async function saveAttributeValues(
     await tx.update(properties).set({ updatedAt: now }).where(eq(properties.id, propertyId));
     return true;
   });
+}
+
+/**
+ * WhatsApp do anúncio (#71): o do corretor responsável, se houver um visível no
+ * site, ou o do site. Undefined se nenhum dos dois existir.
+ */
+export function offerWhatsapp(
+  offer: Pick<PublicOffer, "responsible">,
+  siteWhatsapp: string | undefined,
+): string | undefined {
+  return offer.responsible?.whatsapp || siteWhatsapp;
+}
+
+/**
+ * Define (ou tira, com null) o corretor responsável pelo imóvel. Devolve
+ * "not-found" se o imóvel não existir e "invalid-member" se a pessoa não for
+ * da equipe.
+ */
+export async function setResponsibleMember(
+  db: Database,
+  propertyId: string,
+  memberId: string | null,
+): Promise<"saved" | "not-found" | "invalid-member"> {
+  if (memberId) {
+    const [member] = await db
+      .select({ id: teamMembers.id })
+      .from(teamMembers)
+      .where(eq(teamMembers.id, memberId))
+      .limit(1);
+    if (!member) return "invalid-member";
+  }
+  const [result] = await db
+    .update(properties)
+    .set({ responsibleMemberId: memberId, updatedAt: new Date() })
+    .where(eq(properties.id, propertyId));
+  return result.affectedRows > 0 ? "saved" : "not-found";
 }

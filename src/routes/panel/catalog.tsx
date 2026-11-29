@@ -13,6 +13,7 @@ import {
   publishOffer,
   saveAttributeValues,
   setOfferAvailability,
+  setResponsibleMember,
   updateOfferPrice,
   updateProperty,
   withdrawOffer,
@@ -46,6 +47,7 @@ import { listPhotos, type Photo, photoSummaries } from "../../catalog/photos.js"
 import type { Database } from "../../db/client.js";
 import type { MediaStorage } from "../../media/storage.js";
 import type { SiteSettings } from "../../site/settings.js";
+import { listTeam } from "../../site/team.js";
 import {
   AttributeValueFields,
   characteristicsText,
@@ -74,6 +76,7 @@ const NOTICES: Record<string, string> = {
   "disponibilidade-confirmada": "Disponibilidade confirmada.",
   "oferta-indisponivel": "Oferta marcada como indisponível. Ela não aparece no site.",
   "campos-salvos": "Campos adicionais salvos.",
+  "responsavel-salvo": "Corretor responsável salvo.",
   "nao-encontrado": "Item não encontrado.",
   ...PHOTO_NOTICES,
 };
@@ -107,6 +110,14 @@ const PropertyParams = Type.Object(
 
 const OfferParams = Type.Object(
   { id: Type.String({ format: "uuid" }), offerId: Type.String({ format: "uuid" }) },
+  { additionalProperties: false },
+);
+
+const ResponsibleBody = Type.Object(
+  {
+    _csrf: Type.Optional(Type.String({ maxLength: 200 })),
+    memberId: Type.Union([Type.Literal(""), Type.String({ format: "uuid" })]),
+  },
   { additionalProperties: false },
 );
 
@@ -492,6 +503,8 @@ export const catalogRoutes: FastifyPluginAsyncTypebox<CatalogOptions> = async (
     state: PropertyPageState,
   ) => {
     const csrf = shell.csrf;
+    const team = await listTeam(db);
+    const responsible = team.find((member) => member.id === property.responsibleMemberId);
     const attributeForm = state.attributes ?? {
       values: attributeFormValues(attributes),
       errors: {},
@@ -516,6 +529,7 @@ export const catalogRoutes: FastifyPluginAsyncTypebox<CatalogOptions> = async (
         </PanelHead>
         <nav class="anchor-nav" aria-label="Seções do imóvel">
           <a href="#ofertas">Ofertas</a>
+          <a href="#responsavel">Responsável</a>
           <a href="#fotos">Fotos</a>
           <a href="#dados">Dados</a>
           <a href="#campos">Campos adicionais</a>
@@ -615,6 +629,58 @@ export const catalogRoutes: FastifyPluginAsyncTypebox<CatalogOptions> = async (
             </form>
           ) : (
             ""
+          )}
+        </Section>
+
+        <Section title="Corretor responsável" id="responsavel">
+          <p class="small t2">
+            O WhatsApp do anúncio vai para esta pessoa enquanto ela estiver visível no site. Sem
+            ninguém, vale o WhatsApp do site.
+          </p>
+          {responsible && !responsible.isPublic ? (
+            <div class="alert alert-warn" role="status">
+              <Icon name="alert" />
+              <span safe>
+                {`${responsible.name} está oculta no site: o anúncio usa o WhatsApp do site.`}
+              </span>
+            </div>
+          ) : (
+            ""
+          )}
+          {team.length === 0 ? (
+            <p class="small">
+              Ninguém na equipe ainda.
+              {isOwner ? (
+                <>
+                  {" "}
+                  <a href="/painel/site/equipe">Acrescentar pessoas à equipe</a>
+                </>
+              ) : (
+                ""
+              )}
+            </p>
+          ) : (
+            <form method="post" action={`${action}/responsavel`} class="price-form">
+              <CsrfField token={csrf} />
+              <p>
+                <label>
+                  Corretor responsável
+                  <select name="memberId">
+                    <option value="" selected={!responsible}>
+                      Ninguém (WhatsApp do site)
+                    </option>
+                    {team.map((member) => (
+                      <option value={member.id} selected={member.id === responsible?.id} safe>
+                        {member.isPublic ? member.name : `${member.name} (oculta no site)`}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              </p>
+              <button type="submit" class="btn btn-secondary btn-sm">
+                Salvar responsável
+              </button>
+            </form>
           )}
         </Section>
 
@@ -856,6 +922,23 @@ export const catalogRoutes: FastifyPluginAsyncTypebox<CatalogOptions> = async (
       },
     );
   }
+
+  // ── Corretor responsável (#71) ─────────────────────────────────────────────
+
+  app.post(
+    "/:id/responsavel",
+    { schema: { params: PropertyParams, body: ResponsibleBody } },
+    async (request, reply) => {
+      const memberId = request.body.memberId || null;
+      const result = await setResponsibleMember(db, request.params.id, memberId);
+      if (result === "not-found") return notFound(reply);
+      if (result === "invalid-member") {
+        return reply.redirect(propertyUrl(request.params.id, "nao-encontrado"), 303);
+      }
+      request.log.info("catálogo: corretor responsável salvo");
+      return reply.redirect(propertyUrl(request.params.id, "responsavel-salvo"), 303);
+    },
+  );
 
   // ── Fotos ──────────────────────────────────────────────────────────────────
 

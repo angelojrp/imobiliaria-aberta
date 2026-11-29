@@ -85,6 +85,7 @@ project_structure:
         - "WhatsApp com a mesma validação do WhatsApp do site; Instagram só https do domínio da rede; tudo conferido de novo na leitura pública."
         - "Até 50 pessoas. Subir e descer renumeram as posições de 1 a n, com a lista travada (FOR UPDATE)."
         - "Excluir passa por uma página de confirmação e apaga a foto com as variantes."
+        - "Corretor responsável pelo imóvel (#71): properties.responsible_member_id (migração 0008, FK com ON DELETE SET NULL), definido por dono ou assistente em POST /painel/imoveis/:id/responsavel. listPublishedOffers devolve responsible só se a pessoa estiver visível e com WhatsApp válido; offerWhatsapp escolhe o dela ou o do site. A página do imóvel (#21) usa os dois."
     catalog:
       status: implemented
       responsibility: "Imóveis, ofertas, localização, disponibilidade e campo adicional por tipo."
