@@ -79,7 +79,8 @@ export const offerRoutes: FastifyPluginAsyncTypebox<{ db: Database }> = async (a
 - Interatividade do painel com atributos `hx-*` do htmx. Sem `<script>` inline.
 - Responda HTML com `reply.type("text/html; charset=utf-8").send(html)`.
 - Nome do site: leia de `site.identity()` ([`src/site/settings.ts`](../../src/site/settings.ts)), recebido nas opções do plugin. Não use `config.SITE_NAME`, que só vale antes da instalação.
-- Cabeçalho e contato do site público: use `SiteHeader` e `SiteContact` de [`src/views/site.tsx`](../../src/views/site.tsx). Eles mostram o logotipo, as cidades, o WhatsApp, as redes e a foto já validados por `loadSiteIdentity`. Para o WhatsApp de um anúncio, use `identity.whatsapp` com `whatsappUrl()`.
+- Página do site público: envolva o conteúdo em `PublicPage` de [`src/views/site.tsx`](../../src/views/site.tsx), que monta o cabeçalho (faixa com as cidades, logotipo, menu e WhatsApp), o `<main id="conteudo">` e o rodapé com os contatos, já validados por `loadSiteIdentity`. Use `AgentBand` para o convite ao WhatsApp com a foto profissional e `EmptyState` para estados vazios. O menu vem de `sitePages()`: uma página nova só entra lá quando tem dados. Para o WhatsApp de um anúncio, use `identity.whatsapp` com `whatsappUrl()`.
+- Cartão de oferta: `OfferCard` de [`src/views/offer-card.tsx`](../../src/views/offer-card.tsx), dentro de `<ul class="cards">`.
 - Cor e estilo: a CSP proíbe `style` inline. O [`Layout`](../../src/views/layout.tsx) liga a folha `/tema.css` ([`src/routes/theme.ts`](../../src/routes/theme.ts)), com as variáveis da paleta, e o CSS base [`assets/site.css`](../../assets/site.css), com os componentes. Use as classes do CSS base.
 
 ### Sistema visual ([ADR-008](../../docs/adr/adr-008-identidade-visual.md))

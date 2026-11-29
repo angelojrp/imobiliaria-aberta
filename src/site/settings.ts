@@ -8,10 +8,19 @@ import {
   type SanitizedImage,
 } from "../media/images.js";
 import { type MediaStorage, newStorageKey, STORAGE_KEY_PATTERN } from "../media/storage.js";
-import { deleteWithVariants, LOGO_VARIANTS, PORTRAIT_VARIANTS } from "../media/variants.js";
+import {
+  deleteWithVariants,
+  LOGO_VARIANTS,
+  PHOTO_VARIANTS,
+  PORTRAIT_VARIANTS,
+} from "../media/variants.js";
 
-/** Versões reduzidas de cada imagem da identidade (ADR-008 §8). */
-const SITE_IMAGE_VARIANTS = { logo: LOGO_VARIANTS, portrait: PORTRAIT_VARIANTS } as const;
+/** Versões reduzidas de cada imagem da identidade (ADR-008 §8). A capa usa as das fotos. */
+export const SITE_IMAGE_VARIANTS = {
+  logo: LOGO_VARIANTS,
+  portrait: PORTRAIT_VARIANTS,
+  cover: PHOTO_VARIANTS,
+} as const;
 
 /** Cor inicial sugerida no instalador e usada antes da instalação. */
 export const DEFAULT_COLOR = "#1f5f8b";
@@ -27,6 +36,8 @@ export const CITY_MAX = 120;
 export const MAX_CITIES = 10;
 /** Tamanho máximo do endereço de uma rede social. */
 export const SOCIAL_URL_MAX = 300;
+/** Tamanho máximo da chamada da home. */
+export const TAGLINE_MAX = 160;
 
 /** Redes sociais aceitas e os domínios de cada uma (o endereço precisa ser https). */
 export const SOCIAL_NETWORKS = {
@@ -37,8 +48,8 @@ export const SOCIAL_NETWORKS = {
 export type SocialNetwork = keyof typeof SOCIAL_NETWORKS;
 export const SOCIAL_KEYS = Object.keys(SOCIAL_NETWORKS) as SocialNetwork[];
 
-/** Imagens da identidade: logotipo e foto profissional. */
-export const SITE_IMAGE_KINDS = ["logo", "portrait"] as const;
+/** Imagens da identidade: logotipo, foto profissional e foto de capa da home. */
+export const SITE_IMAGE_KINDS = ["logo", "portrait", "cover"] as const;
 export type SiteImageKind = (typeof SITE_IMAGE_KINDS)[number];
 
 /**
@@ -57,6 +68,8 @@ export const SITE_KEYS = {
   youtube: "site.youtube",
   logo: "site.logo",
   portrait: "site.portrait",
+  cover: "site.cover",
+  tagline: "site.tagline",
 } as const;
 
 /** Imagem da identidade guardada no armazenamento de mídia. */
@@ -82,6 +95,10 @@ export interface SiteIdentity {
   social: Partial<Record<SocialNetwork, string>>;
   logo: SiteImage | undefined;
   portrait: SiteImage | undefined;
+  /** Foto de capa da home; sem ela, a home usa a foto principal do anúncio mais recente. */
+  cover: SiteImage | undefined;
+  /** Chamada da home; sem ela, um texto padrão com as cidades. */
+  tagline: string | undefined;
   /** true depois que o instalador gravou a identidade. */
   configured: boolean;
 }
@@ -191,6 +208,12 @@ function parseSiteImage(value: string | undefined): SiteImage | undefined {
   return undefined;
 }
 
+/** Chamada da home sem quebras nem espaços extras, ou undefined se vazia ou longa demais. */
+function parseTagline(value: string | undefined): string | undefined {
+  const text = collapse(value ?? "");
+  return text && text.length <= TAGLINE_MAX ? text : undefined;
+}
+
 /** Linhas de app_settings para a identidade informada no instalador. */
 export function identityRows(identity: { name: string; city: string; color: string }) {
   return [
@@ -225,6 +248,8 @@ export async function loadSiteIdentity(db: Database, defaultName: string): Promi
     social,
     logo: parseSiteImage(value(SITE_KEYS.logo)),
     portrait: parseSiteImage(value(SITE_KEYS.portrait)),
+    cover: parseSiteImage(value(SITE_KEYS.cover)),
+    tagline: parseTagline(value(SITE_KEYS.tagline)),
     configured: name !== undefined,
   };
 }
@@ -236,13 +261,14 @@ export interface SiteProfile {
   color: string;
   whatsapp: string | undefined;
   social: Partial<Record<SocialNetwork, string>>;
+  tagline: string | undefined;
 }
 
-/** Campos do formulário de identidade, como digitados. */
+/** Campos do formulário de identidade, como digitados. A chamada é opcional no envio. */
 export type SiteProfileInput = Record<
   "name" | "cities" | "color" | "whatsapp" | SocialNetwork,
   string
->;
+> & { tagline?: string };
 
 export type SiteProfileErrors = Partial<Record<keyof SiteProfileInput, string>>;
 
@@ -281,10 +307,21 @@ export function parseSiteProfile(
       errors[network] = `Informe o endereço do ${label} (https://${domains[0]}/...).`;
     }
   }
+  const tagline = collapse(input.tagline ?? "");
+  if (tagline.length > TAGLINE_MAX) {
+    errors.tagline = `A chamada pode ter até ${TAGLINE_MAX} caracteres.`;
+  }
   if (Object.keys(errors).length > 0) return { ok: false, errors };
   return {
     ok: true,
-    profile: { name, cities, color: input.color.toLowerCase(), whatsapp, social },
+    profile: {
+      name,
+      cities,
+      color: input.color.toLowerCase(),
+      whatsapp,
+      social,
+      tagline: tagline || undefined,
+    },
   };
 }
 
@@ -295,6 +332,7 @@ export async function saveSiteProfile(db: Database, profile: SiteProfile): Promi
     [SITE_KEYS.city, profile.cities.join("\n")],
     [SITE_KEYS.color, profile.color],
     [SITE_KEYS.whatsapp, profile.whatsapp],
+    [SITE_KEYS.tagline, profile.tagline],
     ...SOCIAL_KEYS.map((network): [string, string | undefined] => [
       SITE_KEYS[network],
       profile.social[network],

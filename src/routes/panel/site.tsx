@@ -23,6 +23,7 @@ import {
   SOCIAL_NETWORKS,
   SOCIAL_URL_MAX,
   saveSiteProfile,
+  TAGLINE_MAX,
 } from "../../site/settings.js";
 import { CsrfField, Notice, Section } from "../../views/forms.js";
 import { Layout } from "../../views/layout.js";
@@ -40,6 +41,8 @@ const NOTICES = {
   "logo-removido": "Logotipo removido.",
   "foto-salva": "Foto profissional salva.",
   "foto-removida": "Foto profissional removida.",
+  "capa-salva": "Foto de capa salva.",
+  "capa-removida": "Foto de capa removida.",
   "sem-imagem": "Não havia imagem para remover.",
 } as const;
 type NoticeCode = keyof typeof NOTICES;
@@ -62,6 +65,13 @@ const IMAGES: Record<
     saved: "foto-salva",
     removed: "foto-removida",
     hint: "Aparece no contato, no fim da página. Prefira uma foto quadrada, de rosto.",
+  },
+  cover: {
+    path: "capa",
+    label: "Foto de capa",
+    saved: "capa-salva",
+    removed: "capa-removida",
+    hint: "Abre a página inicial, ao lado da busca. Sem ela, o site usa a foto principal do anúncio mais recente.",
   },
 };
 
@@ -96,6 +106,7 @@ const ProfileBody = Type.Object(
     instagram: Type.Optional(Type.String({ maxLength: 1000 })),
     facebook: Type.Optional(Type.String({ maxLength: 1000 })),
     youtube: Type.Optional(Type.String({ maxLength: 1000 })),
+    tagline: Type.Optional(Type.String({ maxLength: 1000 })),
   },
   { additionalProperties: false },
 );
@@ -136,6 +147,7 @@ function profileValues(identity: SiteIdentity): SiteProfileInput {
     instagram: identity.social.instagram ?? "",
     facebook: identity.social.facebook ?? "",
     youtube: identity.social.youtube ?? "",
+    tagline: identity.tagline ?? "",
   };
 }
 
@@ -308,6 +320,18 @@ function SitePage({
               </p>
             ))}
             <p>Deixe em branco o WhatsApp ou a rede social que não quiser mostrar.</p>
+            <p>
+              <label>
+                {`Chamada da página inicial (opcional, até ${TAGLINE_MAX} caracteres)`}{" "}
+                <input
+                  name="tagline"
+                  value={values.tagline ?? ""}
+                  maxlength={String(TAGLINE_MAX)}
+                  placeholder="Imóveis à venda e para alugar em Cidade Exemplo e região"
+                />
+              </label>
+              <FieldError message={errors.tagline} />
+            </p>
             <button type="submit">Salvar dados do site</button>
           </form>
         </Section>
@@ -393,6 +417,7 @@ export const siteRoutes: FastifyPluginAsyncTypebox<SiteRoutesOptions> = async (
         instagram: body.instagram ?? "",
         facebook: body.facebook ?? "",
         youtube: body.youtube ?? "",
+        tagline: body.tagline ?? "",
       };
       const parsed = parseSiteProfile(values);
       if (!parsed.ok) return render(reply, { values, errors: parsed.errors }, 400);

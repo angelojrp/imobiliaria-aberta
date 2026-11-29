@@ -1,13 +1,15 @@
 import type { FastifyPluginAsyncTypebox } from "@fastify/type-provider-typebox";
 import { Type } from "typebox";
 import type { MediaStorage } from "../media/storage.js";
-import { LOGO_VARIANTS, PORTRAIT_VARIANTS } from "../media/variants.js";
-import type { SiteSettings } from "../site/settings.js";
+import { SITE_IMAGE_KINDS, SITE_IMAGE_VARIANTS, type SiteSettings } from "../site/settings.js";
 import { imageFilePattern, requestedImage, sendStoredImage } from "./photos.js";
 
-/** Variantes da identidade: o logotipo só tem as de logotipo; a foto, as de retrato. */
-export const IDENTITY_VARIANTS = { logo: LOGO_VARIANTS, portrait: PORTRAIT_VARIANTS } as const;
-const ALL_VARIANTS = { ...LOGO_VARIANTS, ...PORTRAIT_VARIANTS };
+/** Todas as variantes; cada imagem só aceita as do próprio conjunto (SITE_IMAGE_VARIANTS). */
+const ALL_VARIANTS = {
+  ...SITE_IMAGE_VARIANTS.logo,
+  ...SITE_IMAGE_VARIANTS.portrait,
+  ...SITE_IMAGE_VARIANTS.cover,
+};
 
 const FileParams = Type.Object(
   { file: Type.String({ pattern: imageFilePattern(ALL_VARIANTS) }) },
@@ -20,8 +22,9 @@ export interface IdentityImageOptions {
 }
 
 /**
- * Logotipo e foto profissional no site público (/identidade/:arquivo), e as
- * versões reduzidas de cada um (/identidade/<uuid>-h128.png, -400.jpg...). Só
+ * Logotipo, foto profissional e foto de capa no site público
+ * (/identidade/:arquivo), e as versões reduzidas de cada um
+ * (/identidade/<uuid>-h128.png, -400.jpg, -800.jpg...). Só
  * responde a chave em uso: a imagem substituída ou removida dá 404, mesmo que
  * o arquivo ainda exista no armazenamento.
  */
@@ -30,12 +33,15 @@ export const identityImageRoutes: FastifyPluginAsyncTypebox<IdentityImageOptions
   { site, storage },
 ) => {
   app.get("/identidade/:file", { schema: { params: FileParams } }, async (request, reply) => {
-    const { logo, portrait } = await site.identity();
+    const identity = await site.identity();
     const { keys, variant } = requestedImage(request.params.file, ALL_VARIANTS);
-    const kind = logo && keys.includes(logo.key) ? "logo" : "portrait";
-    const image = kind === "logo" ? logo : portrait;
-    const set = IDENTITY_VARIANTS[kind];
-    if (!image || !keys.includes(image.key) || (variant && !(variant in set))) {
+    const kind = SITE_IMAGE_KINDS.find((item) => {
+      const current = identity[item];
+      return current !== undefined && keys.includes(current.key);
+    });
+    const image = kind ? identity[kind] : undefined;
+    const set = kind ? SITE_IMAGE_VARIANTS[kind] : {};
+    if (!image || (variant && !(variant in set))) {
       return reply.code(404).type("text/plain; charset=utf-8").send("Imagem não encontrada.");
     }
     // A chave muda a cada troca; o cache curto só limita a imagem removida.

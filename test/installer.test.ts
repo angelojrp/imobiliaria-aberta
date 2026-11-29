@@ -78,7 +78,7 @@ describe("instalador", async () => {
     expect(response.statusCode).toBe(200);
 
     const home = await app.inject({ url: "/" });
-    expect(home.body).toContain("<h1>Imobiliária Exemplo</h1>");
+    expect(home.body).toContain('<span class="brand-name">Imobiliária Exemplo</span>');
     expect(home.body).toContain("Imóveis em Cidade Exemplo");
     expect(home.body).toContain('<link rel="stylesheet" href="/tema.css"');
     expect(home.body).not.toContain("Instalação em configuração");

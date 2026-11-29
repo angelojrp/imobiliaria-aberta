@@ -13,12 +13,14 @@ describe("GET /", async () => {
 
     expect(response.statusCode).toBe(200);
     expect(response.headers["content-type"]).toContain("text/html");
-    expect(response.body).toContain("<h1>Imobiliária &lt;script");
+    expect(response.body).toContain('<span class="brand-name">Imobiliária &lt;script');
     expect(response.body).not.toContain("<script");
   });
 
   it("informa quando não há ofertas publicadas", async () => {
     const response = await app.inject({ method: "GET", url: "/" });
     expect(response.body).toContain("Nenhum imóvel anunciado no momento.");
+    // Sem ofertas, a busca fica escondida.
+    expect(response.body).not.toContain('role="search"');
   });
 });
