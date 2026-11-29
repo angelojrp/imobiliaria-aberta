@@ -29,6 +29,13 @@
       "when": 1795922641540,
       "tag": "0003_disponibilidade",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "5",
+      "when": 1795923525850,
+      "tag": "0004_localizacao",
+      "breakpoints": true
     }
   ]
 }

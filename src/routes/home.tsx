@@ -2,7 +2,7 @@ import type { FastifyInstance } from "fastify";
 import { listPublishedOffers } from "../catalog/catalog.js";
 import { formatOfferPrice, OFFER_PURPOSE_LABELS, PROPERTY_TYPE_LABELS } from "../catalog/model.js";
 import type { Database } from "../db/client.js";
-import { characteristicsText } from "../views/catalog.js";
+import { characteristicsText, LocationLine } from "../views/catalog.js";
 import { Layout } from "../views/layout.js";
 
 export interface HomeOptions {
@@ -35,6 +35,7 @@ export async function homeRoutes(app: FastifyInstance, opts: HomeOptions): Promi
                       <p safe>
                         {`${OFFER_PURPOSE_LABELS[offer.purpose]} · ${PROPERTY_TYPE_LABELS[offer.property.type]} · ${formatOfferPrice(offer.purpose, offer.priceCents)}`}
                       </p>
+                      <LocationLine location={offer.location} />
                       {characteristics ? <p safe>{characteristics}</p> : ""}
                       {offer.property.description ? <p safe>{offer.property.description}</p> : ""}
                     </article>

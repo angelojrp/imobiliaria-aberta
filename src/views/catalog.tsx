@@ -1,10 +1,19 @@
 import type { FieldErrors, FormValues } from "../catalog/forms.js";
-import { DESCRIPTION_MAX, TITLE_MAX } from "../catalog/forms.js";
 import {
+  CITY_MAX,
+  DESCRIPTION_MAX,
+  NEIGHBORHOOD_MAX,
+  REFERENCE_MAX,
+  TITLE_MAX,
+} from "../catalog/forms.js";
+import {
+  LOCATION_PRECISION_LABELS,
+  LOCATION_PRECISIONS,
   OFFER_PURPOSE_LABELS,
   OFFER_PURPOSES,
   PROPERTY_TYPE_LABELS,
   PROPERTY_TYPES,
+  type PublicLocation,
 } from "../catalog/model.js";
 
 /** Características que o imóvel pode ter; campos vazios ficam de fora. */
@@ -29,6 +38,40 @@ export function characteristicsText(item: CharacteristicsData): string {
   if (item.builtArea !== null) parts.push(`${integer.format(item.builtArea)} m² de área útil`);
   if (item.landArea !== null) parts.push(`${integer.format(item.landArea)} m² de terreno`);
   return parts.join(" · ");
+}
+
+/** "Coroa Vermelha, Santa Cruz Cabrália · Referência: perto da escola"; vazio sem município. */
+export function locationText(location: PublicLocation): string {
+  if (!location.city) return "";
+  const place = location.neighborhood
+    ? `${location.neighborhood}, ${location.city}`
+    : location.city;
+  return location.reference ? `${place} · Referência: ${location.reference}` : place;
+}
+
+/**
+ * Localização autorizada para o anúncio: o texto e, se o corretor autorizou o
+ * ponto, as coordenadas com um link geo: (abre o aplicativo de mapas do celular).
+ */
+export function LocationLine({ location }: { location: PublicLocation }): JSX.Element {
+  const text = locationText(location);
+  if (!text) return "";
+  const point = location.point;
+  return (
+    <p>
+      <span safe>{text}</span>
+      {point ? (
+        <>
+          {" · "}
+          <a href={`geo:${point.latitude},${point.longitude}`} safe>
+            {`Ponto no mapa: ${point.latitude}, ${point.longitude}`}
+          </a>
+        </>
+      ) : (
+        ""
+      )}
+    </p>
+  );
 }
 
 /** Mensagem de erro de um campo, ligada a ele por aria-describedby. */
@@ -120,6 +163,11 @@ function Select({
   );
 }
 
+const PRECISION_OPTIONS: Options = LOCATION_PRECISIONS.map((value) => ({
+  value,
+  label: LOCATION_PRECISION_LABELS[value],
+}));
+
 const TYPE_OPTIONS: Options = PROPERTY_TYPES.map((value) => ({
   value,
   label: PROPERTY_TYPE_LABELS[value],
@@ -171,7 +219,72 @@ export function PropertyFields({
         <Input name="builtArea" label="Área útil" {...area} />
         <Input name="landArea" label="Área do terreno" {...area} />
       </fieldset>
+      <LocationFields values={values} errors={errors} />
     </>
+  );
+}
+
+/** Localização do imóvel e a precisão que o anúncio pode mostrar. */
+function LocationFields({
+  values,
+  errors,
+}: {
+  values: FormValues;
+  errors: FieldErrors;
+}): JSX.Element {
+  const coordinate = { values, errors, maxlength: 12 };
+  return (
+    <fieldset>
+      <legend>Localização</legend>
+      <Input
+        name="city"
+        label="Município"
+        values={values}
+        errors={errors}
+        required
+        maxlength={CITY_MAX}
+      />
+      <Input
+        name="neighborhood"
+        label="Bairro ou localidade"
+        values={values}
+        errors={errors}
+        maxlength={NEIGHBORHOOD_MAX}
+        hint="Opcional. Ex.: Coroa Vermelha, distrito, povoado"
+      />
+      <Input
+        name="reference"
+        label="Referência"
+        values={values}
+        errors={errors}
+        maxlength={REFERENCE_MAX}
+        hint="Opcional. Rua, número ou ponto conhecido"
+      />
+      <Input
+        name="latitude"
+        label="Latitude"
+        {...coordinate}
+        hint="Opcional. Em graus decimais, como -16,2861"
+      />
+      <Input
+        name="longitude"
+        label="Longitude"
+        {...coordinate}
+        hint="Opcional. Em graus decimais, como -39,0247"
+      />
+      <Select
+        name="locationPrecision"
+        label="O anúncio mostra"
+        options={PRECISION_OPTIONS}
+        values={values}
+        errors={errors}
+      />
+      <p>
+        <small>
+          O site mostra só o que você escolher aqui. Os demais dados ficam guardados no painel.
+        </small>
+      </p>
+    </fieldset>
   );
 }
 

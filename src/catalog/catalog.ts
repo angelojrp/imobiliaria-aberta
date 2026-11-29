@@ -3,7 +3,7 @@ import { and, asc, desc, eq, ne } from "drizzle-orm";
 import type { Database } from "../db/client.js";
 import { offers, properties } from "../db/schema.js";
 import type { OfferInput, PropertyInput } from "./forms.js";
-import type { OfferPurpose } from "./model.js";
+import { type OfferPurpose, type PublicLocation, publicLocation } from "./model.js";
 
 /**
  * Consultas e gravações do catálogo. As rotas do painel e do site público só
@@ -225,12 +225,14 @@ export interface PublicOffer {
     | "builtArea"
     | "landArea"
   >;
+  /** Só o que o corretor autorizou mostrar (publicLocation). */
+  location: PublicLocation;
 }
 
 /**
  * Ofertas que o site público pode mostrar: só as publicadas e disponíveis, das mais recentes
- * às mais antigas. Seleciona só campos públicos. Toda consulta pública do
- * catálogo parte daqui.
+ * às mais antigas. Devolve só campos públicos: a localização sai cortada na
+ * precisão autorizada pelo corretor. Toda consulta pública do catálogo parte daqui.
  */
 export async function listPublishedOffers(db: Database): Promise<PublicOffer[]> {
   const rows = await db
@@ -247,16 +249,45 @@ export async function listPublishedOffers(db: Database): Promise<PublicOffer[]> 
       parkingSpaces: properties.parkingSpaces,
       builtArea: properties.builtArea,
       landArea: properties.landArea,
+      // Lidos para o corte de precisão abaixo; o que não for autorizado não sai daqui.
+      city: properties.city,
+      neighborhood: properties.neighborhood,
+      reference: properties.reference,
+      latitude: properties.latitude,
+      longitude: properties.longitude,
+      locationPrecision: properties.locationPrecision,
     })
     .from(offers)
     .innerJoin(properties, eq(offers.propertyId, properties.id))
     .where(and(eq(offers.status, "published"), eq(offers.available, true)))
     .orderBy(desc(offers.publishedAt), asc(offers.id));
-  return rows.map(({ id, purpose, priceCents, publishedAt, ...property }) => ({
-    id,
-    purpose,
-    priceCents,
-    publishedAt,
-    property,
-  }));
+  return rows.map(
+    ({
+      id,
+      purpose,
+      priceCents,
+      publishedAt,
+      city,
+      neighborhood,
+      reference,
+      latitude,
+      longitude,
+      locationPrecision,
+      ...property
+    }) => ({
+      id,
+      purpose,
+      priceCents,
+      publishedAt,
+      property,
+      location: publicLocation({
+        city,
+        neighborhood,
+        reference,
+        latitude,
+        longitude,
+        locationPrecision,
+      }),
+    }),
+  );
 }

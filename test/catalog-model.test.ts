@@ -1,7 +1,14 @@
 import { describe, expect, it } from "vitest";
-import { parseOffer, parseProperty } from "../src/catalog/forms.js";
-import { formatOfferPrice, formatPriceInput, parsePriceCents } from "../src/catalog/model.js";
-import { characteristicsText } from "../src/views/catalog.js";
+import { parseLocation, parseOffer, parseProperty } from "../src/catalog/forms.js";
+import {
+  formatOfferPrice,
+  formatPriceInput,
+  type LocationData,
+  parseCoordinate,
+  parsePriceCents,
+  publicLocation,
+} from "../src/catalog/model.js";
+import { characteristicsText, locationText } from "../src/views/catalog.js";
 
 describe("preço no formato brasileiro", () => {
   it.each([
@@ -46,6 +53,12 @@ describe("formulário do imóvel", () => {
     parkingSpaces: "0",
     builtArea: "1.200",
     landArea: "",
+    city: " Santa Cruz  Cabrália ",
+    neighborhood: "",
+    reference: "",
+    latitude: "",
+    longitude: "",
+    locationPrecision: "city",
   };
 
   it("normaliza os valores e trata campos vazios como ausentes", () => {
@@ -61,6 +74,12 @@ describe("formulário do imóvel", () => {
         parkingSpaces: 0,
         builtArea: 1200,
         landArea: null,
+        city: "Santa Cruz Cabrália",
+        neighborhood: "",
+        reference: "",
+        latitude: null,
+        longitude: null,
+        locationPrecision: "city",
       },
     });
   });
@@ -73,11 +92,12 @@ describe("formulário do imóvel", () => {
       bedrooms: "-1",
       bathrooms: "2,5",
       builtArea: "0",
+      city: "",
     });
     expect(result.ok).toBe(false);
     if (result.ok) return;
     expect(Object.keys(result.errors).sort()).toEqual(
-      ["bathrooms", "bedrooms", "builtArea", "title", "type"].sort(),
+      ["bathrooms", "bedrooms", "builtArea", "city", "title", "type"].sort(),
     );
   });
 
@@ -110,5 +130,133 @@ describe("formulário do imóvel", () => {
         landArea: null,
       }),
     ).toBe("");
+  });
+});
+
+describe("coordenadas", () => {
+  it.each([
+    ["-16.2861", 90, "-16.2861"],
+    ["-16,2861", 90, "-16.2861"],
+    [" -39,024712 ", 180, "-39.024712"],
+    ["+12.5", 90, "12.5"],
+    ["007", 180, "7"],
+    ["-0", 90, "0"],
+    ["90", 90, "90"],
+    ["-180.000000", 180, "-180.000000"],
+  ] as const)("%j vira %j", (input, limit, expected) => {
+    expect(parseCoordinate(input, limit)).toBe(expected);
+  });
+
+  it.each([
+    ["", 90],
+    ["abc", 90],
+    ["90.000001", 90],
+    ["-180.5", 180],
+    ["1.1234567", 90],
+    ["1.234,5", 90],
+    ["1e2", 180],
+    ["16°17'S", 90],
+  ] as const)("recusa %j", (input, limit) => {
+    expect(parseCoordinate(input, limit)).toBeNull();
+  });
+});
+
+describe("formulário da localização", () => {
+  const base = {
+    city: "Santa Cruz Cabrália",
+    neighborhood: "Coroa Vermelha",
+    reference: "Rua Fictícia, 100",
+    latitude: "",
+    longitude: "",
+    locationPrecision: "neighborhood",
+  };
+
+  it("aceita localização sem coordenadas", () => {
+    expect(parseLocation(base)).toEqual({
+      ok: true,
+      value: { ...base, latitude: null, longitude: null },
+    });
+  });
+
+  it("aceita o ponto com vírgula decimal", () => {
+    const result = parseLocation({
+      ...base,
+      latitude: "-16,2861",
+      longitude: "-39,0247",
+      locationPrecision: "point",
+    });
+    expect(result).toMatchObject({
+      ok: true,
+      value: { latitude: "-16.2861", longitude: "-39.0247", locationPrecision: "point" },
+    });
+  });
+
+  it.each([
+    [{ city: " " }, "city"],
+    [{ locationPrecision: "" }, "locationPrecision"],
+    [{ locationPrecision: "exact" }, "locationPrecision"],
+    [{ neighborhood: "", locationPrecision: "neighborhood" }, "locationPrecision"],
+    [{ reference: "", locationPrecision: "reference" }, "locationPrecision"],
+    [{ locationPrecision: "point" }, "locationPrecision"],
+    [{ latitude: "-16.2861" }, "longitude"],
+    [{ latitude: "-95", longitude: "-39" }, "latitude"],
+    [{ reference: "x".repeat(201) }, "reference"],
+  ])("recusa %j no campo %s", (change, field) => {
+    const result = parseLocation({ ...base, ...change });
+    expect(result.ok).toBe(false);
+    if (!result.ok) expect(Object.keys(result.errors)).toContain(field);
+  });
+});
+
+describe("precisão exibida", () => {
+  const full: LocationData = {
+    city: "Santa Cruz Cabrália",
+    neighborhood: "Coroa Vermelha",
+    reference: "Rua Fictícia, 100",
+    latitude: "-16.286100",
+    longitude: "-39.024700",
+    locationPrecision: "city",
+  };
+
+  it("corta a localização no nível autorizado", () => {
+    expect(publicLocation(full)).toEqual({ city: "Santa Cruz Cabrália" });
+    expect(publicLocation({ ...full, locationPrecision: "neighborhood" })).toEqual({
+      city: "Santa Cruz Cabrália",
+      neighborhood: "Coroa Vermelha",
+    });
+    expect(publicLocation({ ...full, locationPrecision: "reference" })).toEqual({
+      city: "Santa Cruz Cabrália",
+      neighborhood: "Coroa Vermelha",
+      reference: "Rua Fictícia, 100",
+    });
+    expect(publicLocation({ ...full, locationPrecision: "point" })).toEqual({
+      city: "Santa Cruz Cabrália",
+      neighborhood: "Coroa Vermelha",
+      reference: "Rua Fictícia, 100",
+      point: { latitude: "-16.2861", longitude: "-39.0247" },
+    });
+  });
+
+  it("omite dados vazios mesmo quando autorizados", () => {
+    expect(
+      publicLocation({
+        ...full,
+        neighborhood: "",
+        latitude: null,
+        longitude: null,
+        locationPrecision: "point",
+      }),
+    ).toEqual({ city: "Santa Cruz Cabrália", reference: "Rua Fictícia, 100" });
+  });
+
+  it("monta o texto do anúncio", () => {
+    expect(locationText({ city: "Porto Seguro" })).toBe("Porto Seguro");
+    expect(locationText({ city: "Porto Seguro", neighborhood: "Arraial" })).toBe(
+      "Arraial, Porto Seguro",
+    );
+    expect(locationText({ city: "Porto Seguro", reference: "Praça central" })).toBe(
+      "Porto Seguro · Referência: Praça central",
+    );
+    expect(locationText({ city: "" })).toBe("");
   });
 });

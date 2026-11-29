@@ -2,6 +2,7 @@ import {
   bigint,
   boolean,
   datetime,
+  decimal,
   index,
   int,
   mysqlTable,
@@ -11,7 +12,12 @@ import {
   uniqueIndex,
   varchar,
 } from "drizzle-orm/mysql-core";
-import type { OfferPurpose, OfferStatus, PropertyType } from "../catalog/model.js";
+import type {
+  LocationPrecision,
+  OfferPurpose,
+  OfferStatus,
+  PropertyType,
+} from "../catalog/model.js";
 
 /** Configurações da instalação definidas pelo painel (ex.: dados do instalador). */
 export const appSettings = mysqlTable("app_settings", {
@@ -129,7 +135,10 @@ export const passkeys = mysqlTable(
 // e estado ficam em src/catalog/model.ts.
 // ─────────────────────────────────────────────────────────────────────────────
 
-/** Imóveis cadastrados no painel: tipo, título, descrição e características. */
+/**
+ * Imóveis cadastrados no painel: tipo, título, descrição, características e
+ * localização. location_precision diz quanto da localização o site pode mostrar.
+ */
 export const properties = mysqlTable(
   "properties",
   {
@@ -144,6 +153,20 @@ export const properties = mysqlTable(
     builtArea: int("built_area", { unsigned: true }),
     /** Área do terreno, em m². */
     landArea: int("land_area", { unsigned: true }),
+    /** Município. Vazio só em imóveis cadastrados antes da localização (#17). */
+    city: varchar("city", { length: 100 }).notNull().default(""),
+    /** Bairro ou localidade (distrito, povoado, comunidade); vazio se não informado. */
+    neighborhood: varchar("neighborhood", { length: 100 }).notNull().default(""),
+    /** Referência para chegar ao imóvel (rua, ponto conhecido); vazia se não informada. */
+    reference: varchar("reference", { length: 200 }).notNull().default(""),
+    /** Ponto opcional, em graus decimais; latitude e longitude vêm juntas ou nenhuma. */
+    latitude: decimal("latitude", { precision: 9, scale: 6 }),
+    longitude: decimal("longitude", { precision: 9, scale: 6 }),
+    /** Precisão exibida no site (src/catalog/model.ts); começa na menor, o município. */
+    locationPrecision: varchar("location_precision", { length: 20 })
+      .$type<LocationPrecision>()
+      .notNull()
+      .default("city"),
     createdAt: datetime("created_at", { fsp: 3 }).notNull(),
     updatedAt: datetime("updated_at", { fsp: 3 }).notNull(),
   },

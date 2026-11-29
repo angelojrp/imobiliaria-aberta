@@ -47,8 +47,8 @@ project_structure:
     catalog:
       status: partial
       responsibility: "Imóveis, ofertas, localização, disponibilidade e campo adicional por tipo."
-      implemented: "Imóveis, ofertas de venda e aluguel, publicação e retirada (ADR-006, issue #15)."
-      planned: "Localização (#17), campo adicional por tipo (#18) e disponibilidade (#19)."
+      implemented: "Imóveis, ofertas de venda e aluguel, publicação e retirada (ADR-006, issue #15), disponibilidade (#19) e localização com precisão exibida (#17)."
+      planned: "Campo adicional por tipo (#18)."
     media:
       status: planned
       responsibility: "Upload, validação, remoção de metadados e armazenamento (disco ou S3)."
@@ -135,6 +135,7 @@ database:
     - "Migrações rodam na inicialização (MIGRATE_ON_START) e por npm run db:migrate."
     - "Usar só recursos comuns a MySQL e MariaDB (o CI testa os dois)."
     - "Coordenadas: latitude decimal(9,6) e longitude decimal(9,6), opcionais."
+    - "Localização pública só pelo corte de precisão publicLocation (src/catalog/model.ts); consulta pública não devolve campo de localização sem passar por ele."
     - "Pool com poucas conexões (5): hospedagem compartilhada limita conexões."
     - "Conexões ociosas fecham em 10 s (idleTimeout), antes do wait_timeout curto do banco da hospedagem."
     - "Na hospedagem, DATABASE_URL usa o host 127.0.0.1, nunca localhost (pode resolver para IPv6)."
@@ -180,13 +181,14 @@ authentication:
 catalog:
   status: partial
   tables:
-    properties: "Imóvel: tipo, título, descrição e características opcionais (quartos, banheiros, vagas, área útil e do terreno em m²)."
+    properties: "Imóvel: tipo, título, descrição, características opcionais (quartos, banheiros, vagas, área útil e do terreno em m²) e localização (município, bairro, referência, ponto opcional e precisão exibida)."
     offers: "Oferta de um imóvel: finalidade, preço em centavos, estado e data da última publicação. No máximo uma por finalidade (índice único property_id + purpose)."
   vocabulary:
     source: "src/catalog/model.ts"
     property_types: [house, apartment, land, commercial, rural]
     purposes: [sale, rent]
     statuses: [draft, published, withdrawn]
+    location_precisions: [city, neighborhood, reference, point]
   panel_routes: "/painel/imoveis (src/routes/panel/catalog.tsx); dono e assistente"
   rules:
     - "Códigos em inglês guardados como varchar, sem ENUM no banco; rótulos em pt-BR só em src/catalog/model.ts."
@@ -195,6 +197,9 @@ catalog:
     - "Sem exclusão de imóvel ou oferta no MVP."
     - "O site público lê o catálogo só pelas consultas de src/catalog/catalog.ts (listPublishedOffers), que filtram status = published e available = true e selecionam só campos públicos."
     - "Disponibilidade (#19): available e availability_checked_at na oferta; confirmar ou marcar indisponível grava a data da verificação; oferta indisponível não aparece no site, mesmo publicada."
+    - "Localização (#17): município obrigatório no formulário; bairro, referência e ponto opcionais; publicar não exige coordenadas."
+    - "Precisão exibida cumulativa (city < neighborhood < reference < point), escolhida pelo corretor por imóvel, sem padrão no formulário; o nível escolhido exige o próprio dado. Imóveis anteriores ficam em city."
+    - "O site e o feed recebem só a localização cortada por publicLocation; os dados não autorizados continuam no painel."
     - "Filtros novos (disponibilidade, divulgação) se somam ao de publicação, nunca o substituem."
     - "Formulários: o schema TypeBox limita formato e tamanho; as regras ficam em src/catalog/forms.ts, que devolve mensagens fixas por campo."
     - "Erro de formulário responde 400 com a página de novo, os valores digitados escapados e as mensagens junto dos campos."

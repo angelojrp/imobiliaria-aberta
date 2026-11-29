@@ -22,9 +22,18 @@ const listing = {
   parkingSpaces: "1",
   builtArea: "120",
   landArea: "360",
+  city: "Santa Cruz Cabrália",
+  neighborhood: "Coroa Vermelha",
+  reference: "Rua das Jangadas, 42",
+  latitude: "",
+  longitude: "",
+  locationPrecision: "neighborhood",
   purpose: "sale",
   price: "450.000",
 };
+
+/** Endereço e ponto fictícios para os testes de precisão. */
+const POINT = { latitude: "-16,2861", longitude: "-39,0247" };
 
 describe("cadastro de imóveis e ofertas no painel", async () => {
   const { app, db, mailer } = await createTestApp();
@@ -257,6 +266,12 @@ describe("cadastro de imóveis e ofertas no painel", async () => {
       parkingSpaces: "",
       builtArea: "",
       landArea: "",
+      city: "Porto Seguro",
+      neighborhood: "",
+      reference: "",
+      latitude: "",
+      longitude: "",
+      locationPrecision: "city",
     });
     expect(edited.statusCode).toBe(303);
     expect(edited.headers.location).toBe(`/painel/imoveis/${id}?aviso=imovel-salvo`);
@@ -280,6 +295,8 @@ describe("cadastro de imóveis e ofertas no painel", async () => {
     const site = (await home()).replace(/\s/g, " ");
     expect(site).toContain("Apartamento de frente para o mar");
     expect(site).toContain("Venda · Apartamento · R$ 399.900,50");
+    expect(site).toContain("Porto Seguro");
+    expect(site).not.toContain("Coroa Vermelha");
     expect(site).not.toContain(listing.title);
   });
 
@@ -376,6 +393,140 @@ describe("cadastro de imóveis e ofertas no painel", async () => {
 
     const badId = await browse(app, jar, { url: "/painel/imoveis/nao-e-uuid" });
     expect(badId.statusCode).toBe(400);
+  });
+
+  describe("localização", () => {
+    /** Cadastra, publica e devolve o id do imóvel e o HTML do site. */
+    async function publishWith(jar: CookieJar, form: Record<string, string>) {
+      const id = await createListing(jar, { ...listing, ...form });
+      await post(jar, `/painel/imoveis/${id}/ofertas/${(await offerOf(id)).id}/publicar`);
+      return { id, site: await home() };
+    }
+
+    it("publica oferta sem coordenadas; o site mostra município e bairro, sem a referência", async () => {
+      const jar = await loginWithLink(app, mailer, users.assistant.email);
+      const { id, site } = await publishWith(jar, {});
+
+      const [property] = await db.select().from(properties).where(eq(properties.id, id));
+      expect(property).toMatchObject({
+        city: "Santa Cruz Cabrália",
+        neighborhood: "Coroa Vermelha",
+        reference: "Rua das Jangadas, 42",
+        latitude: null,
+        longitude: null,
+        locationPrecision: "neighborhood",
+      });
+      expect((await offerOf(id)).status).toBe("published");
+      expect(site).toContain(listing.title);
+      expect(site).toContain("Coroa Vermelha, Santa Cruz Cabrália");
+      expect(site).not.toContain("Rua das Jangadas");
+      expect(site).not.toContain("geo:");
+    });
+
+    it("mostra só o município quando é o que o corretor autorizou", async () => {
+      const jar = await loginWithLink(app, mailer, users.owner.email);
+      const { site } = await publishWith(jar, { ...POINT, locationPrecision: "city" });
+      expect(site).toContain("Santa Cruz Cabrália");
+      expect(site).not.toContain("Coroa Vermelha");
+      expect(site).not.toContain("Rua das Jangadas");
+      expect(site).not.toContain("-16.2861");
+      expect(site).not.toContain("geo:");
+    });
+
+    it("mostra a referência sem o ponto quando a precisão é a referência", async () => {
+      const jar = await loginWithLink(app, mailer, users.owner.email);
+      const { site } = await publishWith(jar, { ...POINT, locationPrecision: "reference" });
+      expect(site).toContain(
+        "Coroa Vermelha, Santa Cruz Cabrália · Referência: Rua das Jangadas, 42",
+      );
+      expect(site).not.toContain("-16.2861");
+      expect(site).not.toContain("geo:");
+    });
+
+    it("mostra o ponto no mapa só com a precisão máxima", async () => {
+      const jar = await loginWithLink(app, mailer, users.owner.email);
+      const { id, site } = await publishWith(jar, { ...POINT, locationPrecision: "point" });
+      const [property] = await db.select().from(properties).where(eq(properties.id, id));
+      expect(property).toMatchObject({ latitude: "-16.286100", longitude: "-39.024700" });
+      expect(site).toContain("Rua das Jangadas, 42");
+      expect(site).toContain('href="geo:-16.2861,-39.0247"');
+
+      const panel = await browse(app, jar, { url: `/painel/imoveis/${id}` });
+      expect(panel.body).toContain('name="latitude" value="-16.2861"');
+      expect(panel.body).toContain("O anúncio mostra esta localização:");
+      expect(panel.body).toMatch(/<option value="point" selected>/);
+    });
+
+    it("recusa precisão sem o dado correspondente e coordenada inválida, sem gravar", async () => {
+      const jar = await loginWithLink(app, mailer, users.owner.email);
+      const csrf = await csrfToken(app, jar, "/painel/imoveis/novo");
+      const cases: [Record<string, string>, string][] = [
+        [{ locationPrecision: "point" }, "informe a latitude e a longitude"],
+        [{ neighborhood: "", locationPrecision: "neighborhood" }, "informe o bairro ou localidade"],
+        [{ latitude: "-16,2861" }, "Use a longitude em graus decimais"],
+        [{ latitude: "-916", longitude: "-39" }, "Use a latitude em graus decimais"],
+        [{ city: "" }, "Informe o município"],
+        [{ locationPrecision: "exact" }, "Escolha o que o anúncio mostra"],
+      ];
+      for (const [change, message] of cases) {
+        const response = await browse(app, jar, {
+          method: "POST",
+          url: "/painel/imoveis",
+          form: { _csrf: csrf, ...listing, ...change },
+        });
+        expect(response.statusCode, message).toBe(400);
+        expect(response.body).toContain(message);
+      }
+      expect(await db.select().from(properties)).toHaveLength(0);
+    });
+
+    it("muda a precisão na edição e o site acompanha", async () => {
+      const jar = await loginWithLink(app, mailer, users.owner.email);
+      const { id, site } = await publishWith(jar, { ...POINT, locationPrecision: "point" });
+      expect(site).toContain("geo:");
+
+      const { purpose: _purpose, price: _price, ...propertyForm } = listing;
+      const edited = await post(jar, `/painel/imoveis/${id}`, {
+        ...propertyForm,
+        ...POINT,
+        locationPrecision: "city",
+      });
+      expect(edited.headers.location).toBe(`/painel/imoveis/${id}?aviso=imovel-salvo`);
+      const after = await home();
+      expect(after).toContain(listing.title);
+      expect(after).not.toContain("Coroa Vermelha");
+      expect(after).not.toContain("geo:");
+
+      // Os dados não exibidos continuam guardados.
+      const [property] = await db.select().from(properties).where(eq(properties.id, id));
+      expect(property).toMatchObject({ reference: "Rua das Jangadas, 42", latitude: "-16.286100" });
+    });
+
+    it("não mostra localização de imóvel cadastrado antes dela existir", async () => {
+      const jar = await loginWithLink(app, mailer, users.owner.email);
+      const { id } = await publishWith(jar, {});
+      await db
+        .update(properties)
+        .set({ city: "", neighborhood: "", reference: "", locationPrecision: "city" })
+        .where(eq(properties.id, id));
+      const site = await home();
+      expect(site).toContain(listing.title);
+      expect(site).not.toContain("Santa Cruz Cabrália");
+      const panel = await browse(app, jar, { url: `/painel/imoveis/${id}` });
+      expect(panel.body).toContain("Localização ainda não informada.");
+    });
+
+    it("escapa a localização no site público", async () => {
+      const jar = await loginWithLink(app, mailer, users.owner.email);
+      const { site } = await publishWith(jar, {
+        neighborhood: "<b>Centro</b>",
+        reference: '"><script>alert(1)</script>',
+        locationPrecision: "reference",
+      });
+      expect(site).toContain("&lt;b>Centro&lt;/b>");
+      expect(site).not.toContain("<b>Centro");
+      expect(site).not.toContain("<script>alert");
+    });
   });
 
   it("escapa o título no painel e no site público", async () => {
