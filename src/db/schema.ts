@@ -1,4 +1,5 @@
 import {
+  type AnyMySqlColumn,
   bigint,
   boolean,
   datetime,
@@ -170,6 +171,15 @@ export const properties = mysqlTable(
       .$type<LocationPrecision>()
       .notNull()
       .default("city"),
+    /**
+     * Corretor da equipe responsável pelo imóvel (#71), opcional. O WhatsApp do
+     * anúncio vai para essa pessoa enquanto ela estiver visível no site; excluir a
+     * pessoa limpa o campo, e o anúncio volta ao WhatsApp do site.
+     */
+    responsibleMemberId: varchar("responsible_member_id", { length: 36 }).references(
+      (): AnyMySqlColumn => teamMembers.id,
+      { onDelete: "set null" },
+    ),
     createdAt: datetime("created_at", { fsp: 3 }).notNull(),
     updatedAt: datetime("updated_at", { fsp: 3 }).notNull(),
   },
