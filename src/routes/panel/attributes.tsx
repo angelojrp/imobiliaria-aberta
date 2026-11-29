@@ -29,8 +29,14 @@ import {
 import type { Database } from "../../db/client.js";
 import type { SiteSettings } from "../../site/settings.js";
 import { AttributeFields, NewAttributeFields } from "../../views/catalog.js";
-import { ActionButton, CsrfField, Notice, Section } from "../../views/forms.js";
-import { Layout } from "../../views/layout.js";
+import { CsrfField, Notice, Section } from "../../views/forms.js";
+import {
+  ConfirmContent,
+  ConfirmLink,
+  PanelHead,
+  PanelPage,
+  panelShell,
+} from "../../views/panel.js";
 import { requireOwner } from "./context.js";
 
 const NOTICES: Record<string, string> = {
@@ -103,89 +109,96 @@ export const attributeRoutes: FastifyPluginAsyncTypebox<AttributesOptions> = asy
   const send = (reply: FastifyReply, html: JSX.Element) =>
     reply.type("text/html; charset=utf-8").send(html);
 
-  async function page(csrf: string, state: PageState) {
+  async function page(reply: FastifyReply, state: PageState) {
     const [attributes, usage, identity] = await Promise.all([
       listAttributes(db),
       countAttributeUsage(db),
       site.identity(),
     ]);
     const create = state.create ?? { values: {}, errors: {} };
+    const shell = panelShell(reply.request, reply, identity.name);
+    const csrf = shell.csrf;
     return (
-      <Layout title={`Campos adicionais · ${identity.name}`}>
-        <main>
-          <p>
-            <a href="/painel/imoveis">← Imóveis</a>
-          </p>
-          <h1>Campos adicionais</h1>
-          <Notice message={state.notice} />
-          <p>
-            Acrescente informações próprias de cada tipo de imóvel, como a distância da praia. Os
-            campos comuns do cadastro não mudam. Um campo só aparece no site se “Mostrar no site”
-            estiver marcado e o valor estiver preenchido.
-          </p>
-          <Section title="Novo campo">
-            <form method="post" action={base}>
-              <CsrfField token={csrf} />
-              <NewAttributeFields values={create.values} errors={create.errors} />
-              <p>
-                <small>
-                  Até {MAX_ATTRIBUTES_PER_TYPE} campos por tipo de imóvel. O tipo e o formato não
-                  mudam depois.
-                </small>
-              </p>
-              <button type="submit">Criar campo</button>
-            </form>
-          </Section>
-          {PROPERTY_TYPES.map((type) => {
-            const list = attributes.filter((attribute) => attribute.propertyType === type);
-            return (
-              <Section title={PROPERTY_TYPE_LABELS[type]}>
-                {list.length === 0 ? <p>Nenhum campo adicional.</p> : ""}
-                {list.map((attribute) => {
-                  const edit =
-                    state.edit?.attributeId === attribute.id
-                      ? state.edit
-                      : { values: attributeValues(attribute), errors: {} };
-                  const used = usage.get(attribute.id) ?? 0;
-                  const url = `${base}/${attribute.id}`;
-                  return (
-                    <article>
-                      <h3 safe>{attribute.label}</h3>
-                      <p safe>
-                        {`${ATTRIBUTE_VALUE_TYPE_LABELS[attribute.valueType]} · ${attribute.isPublic ? "aparece no site" : "só no painel"} · preenchido em ${used} ${used === 1 ? "imóvel" : "imóveis"}`}
-                      </p>
-                      <form method="post" action={url}>
-                        <CsrfField token={csrf} />
-                        <AttributeFields
-                          valueType={attribute.valueType}
-                          values={edit.values}
-                          errors={edit.errors}
-                        />
-                        <button type="submit">Salvar campo</button>
-                      </form>
-                      {used === 0 ? (
-                        <ActionButton action={`${url}/excluir`} csrf={csrf} label="Excluir campo" />
-                      ) : (
-                        ""
-                      )}
-                    </article>
-                  );
-                })}
-              </Section>
-            );
-          })}
-        </main>
-      </Layout>
+      <PanelPage shell={shell} title="Campos adicionais" current="campos">
+        <PanelHead title="Campos adicionais" back={{ href: "/painel/imoveis", label: "Imóveis" }} />
+        <Notice message={state.notice} />
+        <p class="t2">
+          Acrescente informações próprias de cada tipo de imóvel, como a distância da praia. Os
+          campos comuns do cadastro não mudam. Um campo só aparece no site se “Mostrar no site”
+          estiver marcado e o valor estiver preenchido.
+        </p>
+        <Section title="Novo campo">
+          <form method="post" action={base} class="pn-form">
+            <CsrfField token={csrf} />
+            <NewAttributeFields values={create.values} errors={create.errors} />
+            <p>
+              <small>
+                Até {MAX_ATTRIBUTES_PER_TYPE} campos por tipo de imóvel. O tipo e o formato não
+                mudam depois.
+              </small>
+            </p>
+            <button type="submit" class="btn btn-primary">
+              Criar campo
+            </button>
+          </form>
+        </Section>
+        {PROPERTY_TYPES.map((type) => {
+          const list = attributes.filter((attribute) => attribute.propertyType === type);
+          return (
+            <Section title={PROPERTY_TYPE_LABELS[type]}>
+              {list.length === 0 ? <p>Nenhum campo adicional.</p> : ""}
+              {list.map((attribute) => {
+                const edit =
+                  state.edit?.attributeId === attribute.id
+                    ? state.edit
+                    : { values: attributeValues(attribute), errors: {} };
+                const used = usage.get(attribute.id) ?? 0;
+                const url = `${base}/${attribute.id}`;
+                return (
+                  <article class="offer">
+                    <h3 safe>{attribute.label}</h3>
+                    <p safe>
+                      {`${ATTRIBUTE_VALUE_TYPE_LABELS[attribute.valueType]} · ${attribute.isPublic ? "aparece no site" : "só no painel"} · preenchido em ${used} ${used === 1 ? "imóvel" : "imóveis"}`}
+                    </p>
+                    <form method="post" action={url} class="pn-form">
+                      <CsrfField token={csrf} />
+                      <AttributeFields
+                        valueType={attribute.valueType}
+                        values={edit.values}
+                        errors={edit.errors}
+                      />
+                      <button type="submit" class="btn btn-secondary btn-sm">
+                        Salvar campo
+                      </button>
+                    </form>
+                    {used === 0 ? (
+                      <ConfirmLink
+                        href={`${url}/excluir`}
+                        action={`${url}/excluir`}
+                        csrf={csrf}
+                        message={`Excluir o campo ${attribute.label}?`}
+                        label="Excluir campo"
+                      />
+                    ) : (
+                      ""
+                    )}
+                  </article>
+                );
+              })}
+            </Section>
+          );
+        })}
+      </PanelPage>
     );
   }
 
   app.get("/", { schema: { querystring: NoticeQuery } }, async (request, reply) => {
     const notice = request.query.aviso ? NOTICES[request.query.aviso] : undefined;
-    return send(reply, await page(reply.generateCsrf(), { notice }));
+    return send(reply, await page(reply, { notice }));
   });
 
   const rerender = async (reply: FastifyReply, state: PageState) =>
-    send(reply.code(400), await page(reply.generateCsrf(), state));
+    send(reply.code(400), await page(reply, state));
 
   app.post(
     "/",
@@ -250,6 +263,33 @@ export const attributeRoutes: FastifyPluginAsyncTypebox<AttributesOptions> = asy
         });
       }
       return reply.redirect(`${base}?aviso=campo-salvo`, 303);
+    },
+  );
+
+  // Confirmação antes de excluir, para quem navega sem JavaScript (com ele, um <dialog>).
+  app.get(
+    "/:attributeId/excluir",
+    { schema: { params: AttributeParams } },
+    async (request, reply) => {
+      const attribute = (await listAttributes(db)).find(
+        (item) => item.id === request.params.attributeId,
+      );
+      if (!attribute) return reply.redirect(`${base}?aviso=nao-encontrado`, 303);
+      const shell = panelShell(request, reply, (await site.identity()).name);
+      return send(
+        reply,
+        await (
+          <PanelPage shell={shell} title="Excluir campo" current="campos">
+            <ConfirmContent
+              title={`Excluir o campo ${attribute.label}?`}
+              text="O campo sai do cadastro deste tipo de imóvel. Só campos sem valores podem ser excluídos."
+              action={`${base}/${attribute.id}/excluir`}
+              csrf={shell.csrf}
+              cancelHref={base}
+            />
+          </PanelPage>
+        ),
+      );
     },
   );
 

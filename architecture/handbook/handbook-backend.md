@@ -128,6 +128,13 @@ A autenticação usa o **Better Auth** (adaptador Drizzle, plugins de link por e
 | Usuários, sessões e passkeys no banco | [`src/auth/users.ts`](../../src/auth/users.ts) |
 | Script de passkey no navegador | [`assets/passkey.js`](../../assets/passkey.js) |
 
+### Tela nova do painel ([ADR-008](../../docs/adr/adr-008-identidade-visual.md), #69)
+
+- Envolva a tela em `PanelPage` com `panelShell(request, reply, siteName)` e use `PanelHead` para o título, o link de volta e a ação principal ([`src/views/panel.tsx`](../../src/views/panel.tsx)). O item do menu vem de `current`.
+- Ação destrutiva (excluir, remover acesso): `ConfirmLink` aponta para uma rota GET de confirmação, que responde com `ConfirmContent`, e leva o POST real em `data-confirm-action`. Sem JavaScript, a pessoa confirma na página; com `assets/confirmar.js`, num `<dialog>`.
+- Estado sempre com ícone e texto: `Chip`. Sessões aparecem por `describeUserAgent` ([`src/auth/user-agent.ts`](../../src/auth/user-agent.ts)), nunca pelo User-Agent bruto.
+- Confira a tela em 360 px, sem rolagem horizontal.
+
 ### Rota nova do painel
 
 Registre dentro de `panelRoutes` (ou de um plugin registrado por ele). O plugin confere a sessão no `onRequest` e o CSRF no `preValidation`, então toda rota nova já nasce protegida:
