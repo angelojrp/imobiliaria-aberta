@@ -405,7 +405,7 @@ export function start({
       $("#resume").hidden = false;
       $("#resume-text").textContent =
         data.phase === "done"
-          ? `${owner.name}, instalação automática em ${data.domain} concluída. Se ainda não guardou o código de instalação, continue: o assistente grava um código novo. A chave de acesso não fica salva: o assistente pede de novo.`
+          ? `${owner.name}, instalação automática em ${data.domain} concluída. Se você já criou o acesso de dono no /instalar, não continue: use “Começar de novo”. Continuar grava um código de instalação novo e troca as chaves do site, o que desconecta o painel e apaga a senha do e-mail de envio. Continue só se ainda não abriu o /instalar e perdeu o código. A chave de acesso não fica salva: o assistente pede de novo.`
           : `${owner.name}, instalação automática em ${data.domain || "um endereço temporário"}. A chave de acesso não fica salva: o assistente pede de novo e continua de onde parou. “Começar de novo” esquece esta instalação, mas o que já foi criado fica na conta: para remover, continue e use “Desfazer”.`;
       return;
     }

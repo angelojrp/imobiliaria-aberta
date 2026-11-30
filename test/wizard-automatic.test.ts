@@ -398,6 +398,21 @@ describe("wizard automático: falha, retomada e desfazer", () => {
     expect(w.$("#a-new-code").hidden).toBe(false);
   });
 
+  it("avisa que retomar uma instalação concluída troca as chaves do site", async () => {
+    const api = new FakeHostingApi();
+    const first = setup({ api });
+    await installOwn(first);
+    const saved = first.window.localStorage.getItem(AUTO_STORAGE_KEY);
+
+    const w = setup({ api, saved });
+    await w.wizard.ready;
+    expect(w.$("#resume-text").textContent).toContain("já criou o acesso de dono no /instalar");
+    w.$("#resume-continue").click();
+    expect(w.current()).toBe("auto-connect");
+    expect(w.$("#a-resume-notice-text").textContent).toContain("já terminou");
+    expect(w.$("#a-resume-notice-text").textContent).toContain("troca as chaves do site");
+  });
+
   it("numa retomada, a troca de senha que falhou é refeita antes de gravar as variáveis", async () => {
     const api = new FakeHostingApi();
     api.failBuilds = 1;

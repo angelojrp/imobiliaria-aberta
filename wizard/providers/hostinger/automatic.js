@@ -608,9 +608,13 @@ const ssl = {
       if (value === "active") return "https ativo";
       const temporary = p.domain.endsWith(TEMP_SUFFIX);
       const installing = value === "installing" || value === "waiting_for_retry";
-      if ((value === "failed" && requested) || attempt >= POLL.sslTries) {
+      // No endereço temporário o assistente não pede o certificado: "failed" já é o resultado.
+      if ((value === "failed" && (requested || temporary)) || attempt >= POLL.sslTries) {
+        const reason = status?.last_error ? ` Motivo informado: ${status.last_error}` : "";
         throw new StepError("O certificado de segurança não foi emitido.", {
-          hint: `Confira se o domínio aponta para a hospedagem (DNS); a mudança pode levar algumas horas. Depois, tente de novo.${status?.last_error ? ` Motivo informado: ${status.last_error}` : ""}`,
+          hint: temporary
+            ? `O endereço temporário usa o certificado da hospedagem. Tente de novo daqui a alguns minutos.${reason}`
+            : `Confira se o domínio aponta para a hospedagem (DNS); a mudança pode levar algumas horas. Depois, tente de novo.${reason}`,
         });
       }
       // O endereço temporário usa o certificado da plataforma: só espera.

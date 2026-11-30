@@ -182,9 +182,13 @@ export function createAutomatic(deps) {
     $("#a-token-link").href = auto().tokenUrl;
     const resuming = progress.phase === "install" || progress.phase === "done";
     $("#a-resume-notice").hidden = !resuming;
-    $("#a-resume-notice-text").textContent = resuming
-      ? `Há uma instalação começada em ${progress.domain || "um endereço temporário"}. Cole a chave de acesso de novo: por segurança, ela não fica salva. O assistente continua de onde parou.`
-      : "";
+    $("#a-resume-notice-text").textContent = !resuming
+      ? ""
+      : progress.phase === "done"
+        ? // Refazer as configurações troca o AUTH_SECRET: a API substitui todas
+          // as variáveis e devolve os valores mascarados, então não há como manter o atual.
+          `A instalação em ${progress.domain} já terminou. Conectar de novo grava um código de instalação novo e troca as chaves do site. Se você já criou o acesso de dono no /instalar, volte: isso desconectaria o painel e apagaria a senha do e-mail de envio.`
+        : `Há uma instalação começada em ${progress.domain || "um endereço temporário"}. Cole a chave de acesso de novo: por segurança, ela não fica salva. O assistente continua de onde parou.`;
     $("#a-no-plan-req").textContent = adapter.requirements.join("; ");
   }
 
@@ -506,9 +510,16 @@ export function createAutomatic(deps) {
       ? "Gere uma chave nova no painel e conecte de novo: o assistente continua de onde parou."
       : stepError?.hint ||
         "Tente de novo: os passos concluídos não são refeitos. Se repetir, baixe o registro e peça ajuda no projeto.";
-    // Sem retry (endereço com site), a saída é escolher outro endereço.
+    // Sem retry (endereço com site), a saída é escolher outro endereço. Se algo
+    // já foi criado, repetir daria no mesmo erro: só resta desfazer.
     const action = unauthorized ? "reconnect" : stepError && !stepError.retry ? "where" : "retry";
+    const created = Boolean(progress.siteRequested || progress.dbRequested);
     const retry = $("#a-retry");
+    retry.hidden = action === "where" && created;
+    if (retry.hidden && !stepError?.hint) {
+      $("#a-fail-hint").textContent =
+        "Use “Desfazer o que foi criado” e comece de novo. Se repetir, baixe o registro e peça ajuda no projeto.";
+    }
     retry.dataset.action = action;
     retry.textContent = {
       reconnect: "Conectar de novo",
