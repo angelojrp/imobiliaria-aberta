@@ -4,7 +4,7 @@ name: release
 # cada push na main abre ou atualiza o PR de release; mesclar esse PR cria a
 # tag vX.Y.Z e a release em rascunho, que este workflow completa (ZIP e
 # seções das notas) e publica, com o ZIP também na branch dist (instalação
-# automática do wizard). Depois, abre o PR de back-merge para a develop.
+# automática do wizard, com o ZIP da versão anterior ao lado). Depois, abre o PR de back-merge para a develop.
 
 on:
   push:
@@ -129,12 +129,21 @@ jobs:
           gh release edit "$TAG" --draft=false --latest
       # O caminho automático do wizard pede à hospedagem que clone esta branch
       # pública: o navegador não consegue enviar nem baixar o ZIP (CORS, ADR-009).
-      # Um commit órfão só com o ZIP da versão publicada, sempre substituído.
+      # Um commit órfão, sempre substituído, com o ZIP da versão publicada e o da
+      # anterior: um wizard aberto antes desta release ainda pede o anterior.
       - name: ZIP na branch dist
         run: |
           zip=$(ls dist/*.zip)
+          name=$(basename "$zip")
           blob=$(git hash-object -w "$zip")
-          tree=$(printf '100644 blob %s\t%s\n' "$blob" "$(basename "$zip")" | git mktree)
+          entries=$(printf '100644 blob %s\t%s' "$blob" "$name")
+          if git fetch --quiet origin dist 2>/dev/null; then
+            prev=$(git ls-tree --name-only FETCH_HEAD | grep -v -x -F "$name" | sort -V | tail -n 1 || true)
+            if [ -n "$prev" ]; then
+              entries=$(printf '%s\n%s' "$entries" "$(git ls-tree FETCH_HEAD -- "$prev")")
+            fi
+          fi
+          tree=$(printf '%s\n' "$entries" | git mktree)
           commit=$(git -c user.name="github-actions[bot]" \
             -c user.email="41898282+github-actions[bot]@users.noreply.github.com" \
             commit-tree "$tree" -m "chore(dist): ZIP da $TAG para a instalação automática")

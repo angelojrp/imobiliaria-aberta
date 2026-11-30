@@ -398,6 +398,66 @@ describe("wizard automático: falha, retomada e desfazer", () => {
     expect(w.$("#a-new-code").hidden).toBe(false);
   });
 
+  it("numa retomada, a troca de senha que falhou é refeita antes de gravar as variáveis", async () => {
+    const api = new FakeHostingApi();
+    api.failBuilds = 1;
+    const first = setup({ api });
+    await installOwn(first, "auto-install");
+    const saved = first.window.localStorage.getItem(AUTO_STORAGE_KEY);
+
+    const original = api.fetch;
+    let rejected = false;
+    api.fetch = async (input, init) => {
+      if (!rejected && /change-password$/.test(input)) {
+        rejected = true;
+        return {
+          ok: false,
+          status: 500,
+          text: async () => JSON.stringify({ message: "Erro simulado." }),
+        } as unknown as Response;
+      }
+      return original(input, init);
+    };
+    const w = setup({ api, saved });
+    await w.wizard.ready;
+    w.$("#resume-continue").click();
+    w.fill("#a-token", VALID_TOKEN);
+    w.submit("a-connect-form");
+    await vi.waitFor(() => expect(w.$("#a-failure").hidden).toBe(false));
+    const putsBefore = api.count("PUT", /\/settings\/env$/);
+
+    w.$("#a-retry").click();
+    await vi.waitFor(() => expect(w.current()).toBe("auto-done"));
+    // A primeira troca foi recusada antes de chegar à API simulada; a segunda valeu.
+    expect(rejected).toBe(true);
+    expect(api.count("PATCH", /\/change-password$/)).toBe(1);
+    expect(api.count("PUT", /\/settings\/env$/)).toBe(putsBefore + 1);
+    const env = api.envOf("imobiliariaexemplo.com.br");
+    expect(decodeURIComponent(new URL(env.DATABASE_URL ?? "").password)).toBe(
+      api.databases[0]?.password,
+    );
+  });
+
+  it("retomada antes do deploy instala a versão publicada no momento", async () => {
+    const api = new FakeHostingApi();
+    api.failBuilds = 1;
+    const first = setup({ api });
+    await installOwn(first, "auto-install");
+    const saved = first.window.localStorage.getItem(AUTO_STORAGE_KEY);
+
+    const w = setup({ api, saved, release: { ...RELEASE, tag: "v0.3.0" } });
+    await w.wizard.ready;
+    w.$("#resume-continue").click();
+    w.fill("#a-token", VALID_TOKEN);
+    w.submit("a-connect-form");
+    await vi.waitFor(() => expect(w.current()).toBe("auto-done"));
+    const clones = api.calls.filter((call) => call.path.endsWith("/git/repositories/deploy"));
+    expect(clones.at(-1)?.body).toMatchObject({ branch: "dist", directory: "ore-release-v0.3.0" });
+    expect([...api.builds.values()].at(-1)?.body).toMatchObject({
+      source_options: { archive_path: "ore-release-v0.3.0/open-real-estate-v0.3.0.zip" },
+    });
+  });
+
   it("desfazer remove só o banco e o site criados, com confirmação", async () => {
     const api = new FakeHostingApi();
     api.failBuilds = 1;

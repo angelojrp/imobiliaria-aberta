@@ -458,6 +458,15 @@ export function createAutomatic(deps) {
       prepareResume(steps, ctx);
       resumed = before.includes("config") && !isDone(progress, "config");
       addLog(`Retomando a instalação em ${progress.domain || "endereço temporário"}.`);
+      // Sem o deploy feito, instala a versão publicada agora: a branch dist só
+      // guarda a mais recente e a anterior.
+      if (!isDone(progress, "deploy") && available() && progress.tag !== release.tag) {
+        addLog(`Versão atualizada de ${progress.tag} para ${release.tag}.`);
+        progress.tag = release.tag;
+        progress.dist = release.dist;
+        progress.repository = release.repository;
+        save();
+      }
     } else {
       addLog(`Instalação de ${progress.tag} pelo assistente (${adapter.name}).`);
     }
