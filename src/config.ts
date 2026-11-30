@@ -29,7 +29,8 @@ export const ConfigSchema = Type.Object({
   // vazio = nenhum; "true" = qualquer um; ou lista de IPs/CIDRs separados por vírgula.
   TRUST_PROXY: Type.String({ default: "" }),
 
-  // SMTP autenticado para o link de acesso. Porta 465 usa TLS direto; 587 exige STARTTLS.
+  // E-mail de envio (opcional): SMTP autenticado para o link de acesso e a recuperação.
+  // Porta 465 usa TLS direto; 587 exige STARTTLS. Sem os quatro valores, nada é enviado.
   SMTP_HOST: Type.Optional(Type.String({ minLength: 1 })),
   SMTP_PORT: Type.Integer({ default: 587, minimum: 1, maximum: 65535 }),
   SMTP_USER: Type.Optional(Type.String({ minLength: 1 })),

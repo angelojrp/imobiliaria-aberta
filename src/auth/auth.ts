@@ -7,6 +7,7 @@ import type { FastifyBaseLogger } from "fastify";
 import type { Config } from "../config.js";
 import type { Database } from "../db/client.js";
 import { accounts, passkeys, sessions, users, verifications } from "../db/schema.js";
+import { installerSessionPlugin } from "./installer-session.js";
 import type { Mailer } from "./mailer.js";
 
 /** Caminho em que o Better Auth atende (passkey, verificação do link, sessão). */
@@ -33,8 +34,9 @@ export function isSecureBaseUrl(config: Config): boolean {
 }
 
 /**
- * Configura o Better Auth (ADR-003): sessões no banco, link por e-mail para
- * quem já tem acesso e passkey vinculada ao domínio de BASE_URL.
+ * Configura o Better Auth (ADR-003): sessões no banco, passkey vinculada ao
+ * domínio de BASE_URL, link por e-mail (opcional) para quem já tem acesso e a
+ * sessão que o instalador abre para o dono recém-criado.
  */
 export function createAuth({ config, db, mailer, log }: AuthDeps) {
   const baseUrl = new URL(config.BASE_URL);
@@ -118,6 +120,8 @@ export function createAuth({ config, db, mailer, log }: AuthDeps) {
         origin: baseUrl.origin,
         schema: { passkey: { modelName: "passkeys" } },
       }),
+      // Sessão do dono aberta pelo instalador, sem e-mail (só de servidor).
+      installerSessionPlugin(),
     ],
   });
 }

@@ -9,12 +9,18 @@ import { Layout } from "./layout.js";
 /** Script que troca a página de confirmação por um <dialog> (melhoria progressiva). */
 export const CONFIRM_SCRIPT = "/assets/confirmar.js";
 
+/** Aviso fixo do painel e do instalador quando não há e-mail de envio (issue #106). */
+export const EMAIL_MISSING_WARNING =
+  "E-mail de envio não configurado: sem link de acesso nem recuperação por e-mail";
+
 /** Dados do cabeçalho do painel: quem está usando e o token para "Sair". */
 export interface PanelShell {
   userName: string;
   role: keyof typeof ROLE_LABELS;
   siteName: string;
   csrf: string;
+  /** Mostra ao dono o aviso fixo de e-mail de envio não configurado. */
+  emailMissing: boolean;
 }
 
 export function panelShell(
@@ -28,6 +34,7 @@ export function panelShell(
     role: panel.user.role,
     siteName,
     csrf: reply.generateCsrf(),
+    emailMissing: panel.user.role === "owner" && !request.server.mailer.isConfigured(),
   };
 }
 
@@ -119,6 +126,14 @@ export function PanelPage({
           </div>
         </aside>
         <main id="conteudo" class="pn-main">
+          {shell.emailMissing ? (
+            <div class="alert alert-warn" role="status" data-email-missing>
+              <Icon name="alert" />
+              <span>{`${EMAIL_MISSING_WARNING}.`}</span>
+            </div>
+          ) : (
+            ""
+          )}
           {children}
         </main>
       </div>

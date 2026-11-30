@@ -127,6 +127,8 @@ A autenticação usa o **Better Auth** (adaptador Drizzle, plugins de link por e
 | Painel e tela de Segurança (`/painel/*`) | [`src/routes/panel/`](../../src/routes/panel/index.tsx) |
 | Usuários, sessões e passkeys no banco | [`src/auth/users.ts`](../../src/auth/users.ts) |
 | Script de passkey no navegador | [`assets/passkey.js`](../../assets/passkey.js) |
+| Sessão do dono aberta pelo instalador (endpoint só de servidor) | [`src/auth/installer-session.ts`](../../src/auth/installer-session.ts) |
+| Envio de e-mail (opcional) | [`src/auth/mailer.ts`](../../src/auth/mailer.ts) |
 
 ### Tela nova do painel ([ADR-008](../../docs/adr/adr-008-identidade-visual.md), #69)
 
@@ -155,6 +157,8 @@ app.post("/:id/remover", { schema: { params, body }, onRequest: requireOwner }, 
 - Depois de uma ação, redirecione com `303` e um código de aviso fixo (`?aviso=...`). Nunca reflita texto da URL na página.
 - Formulário público (fora do painel) com efeito colateral: `preValidation: app.csrfProtection` e `config: { rateLimit: { max, timeWindow } }`.
 - Para mudar quem recebe e-mail ou o texto do link, altere `sendMagicLink` em `auth.ts`. Testes recebem o e-mail pelo `CapturingMailer`.
+- O e-mail de envio é opcional. Antes de prometer um e-mail na tela (convite, link), confira `request.server.mailer.isConfigured()`. O aviso fixo ao dono sem e-mail sai do `PanelPage` (`shell.emailMissing`); não o repita nas telas.
+- Precisa abrir sessão no servidor? Use um endpoint do Better Auth declarado com `createAuthEndpoint.serverOnly` (fora do roteador HTTP), como `src/auth/installer-session.ts`, e nunca grave a linha da sessão nem assine o cookie no projeto.
 
 ## 7. Checklist de segurança
 
@@ -166,8 +170,8 @@ Use em toda mudança que envolva autenticação, formulários, upload, dados pes
 - [ ] Limite de tentativas em login e envio de link. Na hospedagem, o endereço remoto da conexão é sempre `127.0.0.1`: confirme a origem do IP real (cabeçalho de proxy confiável) antes de limitar por IP ([ADR-002](../../docs/adr/adr-002-stack-da-aplicacao.md#validação-em-hospedagem-real)).
 - [ ] Rota do painel registrada dentro do plugin com hook de autenticação.
 - [ ] Ação restrita ao dono confere o papel no servidor.
-- [ ] Instalador exige o código de instalação, e as mensagens das verificações de ambiente não expõem erros brutos, caminhos nem o `Host` da requisição.
-- [ ] Link de acesso de uso único, com validade curta, guardado como hash e sem o token no log.
+- [ ] Instalador exige o código de instalação, e as mensagens das verificações de ambiente não expõem erros brutos, caminhos nem o `Host` da requisição. Só a requisição que criou o primeiro dono abre a sessão dele.
+- [ ] Link de acesso de uso único, com validade curta, guardado como hash e sem o token no log (nem o texto do e-mail, quando o envio está desligado em produção).
 
 **Entrada e saída**
 
@@ -268,7 +272,7 @@ Fluxo de um envio: o navegador reduz cada foto (lado maior até 2048 px, JPEG) �
 - Rode `make test`. O [`test/global-setup.ts`](../../test/global-setup.ts) aplica as migrações no banco de testes.
 - Monte a aplicação com `createTestApp()` de [`test/helpers.ts`](../../test/helpers.ts) e use `app.inject()`.
 - Toda rota nova tem teste do caso feliz e de um caso de erro. Rotas do painel também testam acesso sem sessão e, nas ações do dono, a recusa ao assistente.
-- Para autenticação, use [`test/auth-helpers.ts`](../../test/auth-helpers.ts): `seedUsers()` cria dono e assistente, `loginWithLink()` entra pelo link por e-mail e devolve os cookies, `browse()` faz a requisição com os cookies e `SoftAuthenticator` gera respostas WebAuthn reais. Limpe o banco com `resetAuthData()` no `beforeEach` (nos testes do catálogo, chame `resetCatalogData()` antes; ele também apaga as fotos e os campos adicionais).
+- Para autenticação, use [`test/auth-helpers.ts`](../../test/auth-helpers.ts): `seedUsers()` cria dono e assistente, `loginWithLink()` entra pelo link por e-mail e devolve os cookies, `browse()` faz a requisição com os cookies, `SoftAuthenticator` gera respostas WebAuthn reais, `registerPasskey()` cadastra uma passkey com a sessão do navegador simulado e `loginWithPasskey()` entra com ela. Para simular a instalação sem e-mail de envio, passe `{ emailConfigured: false }` a `createTestApp()`; para usar o envio real da configuração (por exemplo, produção sem `SMTP_*`), `{ configMailer: true }`. Limpe o banco com `resetAuthData()` no `beforeEach` (nos testes do catálogo, chame `resetCatalogData()` antes; ele também apaga as fotos e os campos adicionais).
 - `createTestApp()` grava as fotos num diretório temporário (`config.MEDIA_DIR`). Imagens mínimas e metadados fictícios para enxertar ficam em [`test/fixtures/images.ts`](../../test/fixtures/images.ts); o corpo multipart de um envio é montado por `multipart()` de [`test/fixtures/multipart.ts`](../../test/fixtures/multipart.ts).
 - Os arquivos de teste rodam um por vez, porque compartilham o banco de testes.
 - Dados fictícios: "Imobiliária Exemplo", telefones e e-mails inventados.
