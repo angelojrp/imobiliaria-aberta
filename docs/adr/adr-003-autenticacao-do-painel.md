@@ -24,7 +24,7 @@ O login social parece o caminho mais fácil, mas na instalação individual cada
 
 - **Passkey** (digital, rosto ou PIN do aparelho) como forma principal, sem senha.
 - **Link de acesso por e-mail**, opcional, para cadastrar um aparelho novo, recuperar o acesso e dar o primeiro acesso a quem o dono convida. Só funciona com o e-mail de envio (SMTP) configurado.
-- O **instalador** exige um código gerado na instalação para criar o primeiro dono. Sem o código, ninguém assume uma instalação recém-publicada. Depois de criar o dono, o instalador abre a sessão dele e pede o cadastro da passkey, sem e-mail.
+- O **instalador** exige um código gerado na instalação para criar o primeiro dono. Sem o código, ninguém assume uma instalação recém-publicada. Depois de criar o dono, o instalador abre a sessão dele e pede o cadastro da passkey, sem e-mail. Se a sessão não abrir ou a página fechar antes da passkey, o dono retoma no `/instalar` com o mesmo código (ver [retomada antes da passkey](#retomada-antes-da-passkey-118)).
 
 ### 2. Papéis
 
@@ -53,7 +53,7 @@ Composição em volta da biblioteca:
 
 ### 5. Detalhes do acesso
 
-- **Código de instalação:** é a variável `INSTALL_CODE` (pelo menos 12 caracteres), gerada pelo corretor durante a instalação e definida no painel da hospedagem, como `AUTH_SECRET`. Assim o código não aparece em log nem fica no banco. O instalador compara em tempo constante, limita as tentativas e fecha de vez quando o primeiro dono é criado. Uma marca com chave primária fixa impede dois donos em instalações simultâneas: só a requisição que criou o dono abre a sessão dele.
+- **Código de instalação:** é a variável `INSTALL_CODE` (pelo menos 12 caracteres), gerada pelo corretor durante a instalação e definida no painel da hospedagem, como `AUTH_SECRET`. Assim o código não aparece em log nem fica no banco. O instalador compara em tempo constante e limita as tentativas. Depois que o primeiro dono é criado, não cria outro, e só reabre a sessão desse dono pela retomada, enquanto o site não tem passkey e dentro de 24 horas. Uma marca com chave primária fixa impede dois donos em instalações simultâneas: só a requisição que criou o dono, ou uma retomada com o código, abre a sessão dele.
 - **Primeiro acesso:** o instalador pede o e-mail do dono, mas não envia link. A sessão aberta pelo instalador vale como qualquer outra (7 dias, renovada a cada dia de uso) e é recente, então o dono cadastra a passkey na hora. Se o navegador não aceitar passkey, o instalador avisa antes de criar o dono e, depois, explica como cadastrar a passkey em Segurança no mesmo navegador.
 - **Link por e-mail:** só sai para quem já tem acesso (sem cadastro aberto), vale por 15 minutos, é de uso único e fica no banco só como hash. A resposta ao pedido é a mesma, exista ou não o e-mail. O link abre uma página de confirmação, e só o botão dela consome o token, porque leitores automáticos de e-mail visitam links. O log não registra a querystring.
 - **Passkey:** vinculada ao domínio de `BASE_URL`. Cadastrar uma passkey exige sessão recente (até 1 dia desde a entrada); depois disso, a pessoa entra de novo.
@@ -127,6 +127,16 @@ Prova da biblioteca e implementação na issue [#10](https://github.com/angelojr
 - *Mostrar o link de primeiro acesso na tela do instalador:* rejeitada. Daria no mesmo que abrir a sessão, com um token a mais circulando na URL e no histórico do navegador.
 - *Registrar o link no log da aplicação em produção:* rejeitada. O log da hospedagem fica acessível a mais gente que o painel, e o link dá acesso de dono.
 - *Criar a sessão gravando a linha e assinando o cookie no projeto:* rejeitada. Repetiria formato de token e assinatura da biblioteca; o endpoint só de servidor usa as funções dela.
+
+### Retomada antes da passkey ([#118](https://github.com/angelojrp/open-real-estate/issues/118))
+
+**O que mudou:** o instalador fechava de vez ao criar o dono. Se a abertura da sessão falhasse (por exemplo, uma falha passageira do banco) ou a página fechasse antes da passkey, o dono ficava sem acesso: sem passkey, sem link por e-mail quando não há SMTP, e com o instalador fechado. Agora, nas 24 horas seguintes à criação do dono e enquanto o site não tem nenhuma passkey, o `/instalar` mostra só o campo do código, e `POST /instalar/retomar` reabre a sessão do primeiro dono e volta à etapa da passkey. Com a primeira passkey, ou passado o prazo, o instalador fecha de vez.
+
+**Por quê:** o code review do épico (PR #117) apontou o caminho sem saída. O código de instalação já prova quem controla a hospedagem: quem tem o código poderia ter instalado o site. A retomada não dá acesso a mais ninguém.
+
+**Limites:** a retomada não cria outro dono nem muda os dados do site. Usa o mesmo limite de tentativas e o CSRF do formulário de instalação. O prazo deixa de fora os sites instalados antes, cujo dono entrava por link de e-mail e pode nunca ter cadastrado passkey.
+
+**Alternativa considerada:** *desfazer a criação do dono quando a sessão não abre:* rejeitada. Não cobre a página fechada antes da passkey, e apagar o dono depois de gravar a identidade do site deixaria o banco pela metade.
 
 ### E-mail de envio pelo painel ([#107](https://github.com/angelojrp/open-real-estate/issues/107))
 

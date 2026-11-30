@@ -14,6 +14,7 @@ import {
   installCodeMatches,
   installOwner,
   isInstalled,
+  ownerAwaitingPasskey,
 } from "../auth/users.js";
 import type { Config } from "../config.js";
 import type { Database } from "../db/client.js";
@@ -225,6 +226,45 @@ function InstallForm({
   );
 }
 
+/** Retomada: o dono existe, mas o site ainda não tem nenhuma passkey. */
+function ResumeForm({ csrf, error }: { csrf: string; error?: string | undefined }): JSX.Element {
+  return (
+    <section class="stack">
+      <p>
+        O acesso de dono já foi criado, mas a passkey ainda não foi cadastrada. Informe o código de
+        instalação para continuar de onde parou.
+      </p>
+      <form method="post" action="/instalar/retomar" class="stack">
+        <CsrfField token={csrf} />
+        {error ? (
+          <p class="alert alert-err" role="alert" safe>
+            {error}
+          </p>
+        ) : (
+          ""
+        )}
+        <p>
+          <label>
+            Código de instalação (o valor de INSTALL_CODE){" "}
+            <input name="code" required maxlength="200" autocomplete="off" />
+          </label>
+        </p>
+        <button type="submit" class="btn btn-primary">
+          Continuar
+        </button>
+      </form>
+    </section>
+  );
+}
+
+const ResumeBody = Type.Object(
+  {
+    _csrf: Type.Optional(Type.String({ maxLength: 200 })),
+    code: Type.String({ minLength: 1, maxLength: 200 }),
+  },
+  { additionalProperties: false },
+);
+
 /**
  * Aviso antes de criar o dono, revelado por assets/passkey.js quando o navegador
  * não aceita passkey: o instalador fecha depois do primeiro dono, então o melhor
@@ -403,13 +443,64 @@ export const installerRoutes: FastifyPluginAsyncTypebox<InstallerOptions> = asyn
       </>,
     );
 
+  /** Dono à espera da passkey, só com INSTALL_CODE definido (ver ownerAwaitingPasskey). */
+  const pendingOwner = async () => {
+    if (!config.INSTALL_CODE) return undefined;
+    try {
+      return await ownerAwaitingPasskey(db);
+    } catch {
+      return undefined;
+    }
+  };
+
+  const resume = (csrf: string, error?: string) =>
+    page(<ResumeForm csrf={csrf} error={error} />, "Continuar a instalação");
+
+  /**
+   * Abre a sessão do dono e pede a passkey. Se a sessão não abrir, o dono volta
+   * ao /instalar e retoma com o código, enquanto não houver passkey.
+   */
+  const ownerSession = async (request: FastifyRequest, reply: FastifyReply, ownerId: string) => {
+    try {
+      // Sessão aberta aqui, sem e-mail: o dono cadastra a passkey na etapa seguinte.
+      const result = await auth.api.openOwnerSession({
+        body: { userId: ownerId },
+        headers: authHeaders(request),
+        returnHeaders: true,
+      });
+      forwardSetCookies(reply, result.headers);
+    } catch (error) {
+      const { name } = error as { name?: string };
+      request.log.error({ error: name }, "instalador: falha ao abrir a sessão do dono");
+      return reply.code(503).send(
+        await page(
+          <p>
+            O acesso de dono foi criado, mas não foi possível entrar no painel agora.{" "}
+            <a href="/instalar">Tente de novo</a> com o código de instalação.
+          </p>,
+          "Continuar a instalação",
+        ),
+      );
+    }
+    const next = email.source() === "hosting" ? "/painel" : "/instalar/email";
+    return reply.send(
+      await page(
+        <PasskeyStep emailConfigured={mailer.isConfigured()} next={next} />,
+        "Instalação concluída",
+      ),
+    );
+  };
+
   // Limite folgado: cada visita antes da instalação consulta o banco e grava um arquivo de teste.
   app.get(
     "/instalar",
     { config: { rateLimit: { max: 30, timeWindow: "1 minute" } } },
     async (request, reply) => {
       reply.type("text/html; charset=utf-8").header("cache-control", "no-store");
-      if (await installed()) return reply.code(404).send(await closed());
+      if (await installed()) {
+        if (await pendingOwner()) return reply.send(await resume(reply.generateCsrf()));
+        return reply.code(404).send(await closed());
+      }
       const checks = await environment(request);
       if (hasBlockingError(checks)) return reply.code(503).send(await blocked(checks));
       return reply.send(await form(checks, reply.generateCsrf()));
@@ -454,34 +545,37 @@ export const installerRoutes: FastifyPluginAsyncTypebox<InstallerOptions> = asyn
         throw error;
       }
       request.log.info("instalador: dono criado");
-      try {
-        // Sessão aberta aqui, sem e-mail: o dono cadastra a passkey na etapa seguinte.
-        const result = await auth.api.openOwnerSession({
-          body: { userId: ownerId },
-          headers: authHeaders(request),
-          returnHeaders: true,
-        });
-        forwardSetCookies(reply, result.headers);
-      } catch (error) {
-        const { name } = error as { name?: string };
-        request.log.error({ error: name }, "instalador: falha ao abrir a sessão do dono");
-        return reply.send(
-          await page(
-            <p>
-              O site está instalado, mas não foi possível entrar no painel automaticamente.{" "}
-              <a href="/entrar">Entre pela página de acesso</a>.
-            </p>,
-            "Instalação concluída",
-          ),
-        );
+      return ownerSession(request, reply, ownerId);
+    },
+  );
+
+  // Retomada com o código enquanto o site não tem passkey. Mesmo limite do
+  // formulário de instalação: o código é o único fator.
+  app.post(
+    "/instalar/retomar",
+    {
+      schema: { body: ResumeBody },
+      attachValidation: true,
+      preValidation: app.csrfProtection,
+      config: { rateLimit: { max: 5, timeWindow: "15 minutes" } },
+    },
+    async (request, reply) => {
+      reply.type("text/html; charset=utf-8").header("cache-control", "no-store");
+      if (!(await installed())) return reply.redirect("/instalar", 303);
+      const ownerId = await pendingOwner();
+      if (!ownerId) return reply.code(404).send(await closed());
+      const csrf = reply.generateCsrf();
+      if (request.validationError) {
+        return reply.code(400).send(await resume(csrf, "Informe o código de instalação."));
       }
-      const next = email.source() === "hosting" ? "/painel" : "/instalar/email";
-      return reply.send(
-        await page(
-          <PasskeyStep emailConfigured={mailer.isConfigured()} next={next} />,
-          "Instalação concluída",
-        ),
-      );
+      const body = request.body as Static<typeof ResumeBody>;
+      if (!installCodeMatches(config.INSTALL_CODE, body.code)) {
+        request.log.warn("instalador: código de instalação incorreto na retomada");
+        const error = "Código de instalação incorreto. Confira o valor de INSTALL_CODE.";
+        return reply.code(403).send(await resume(csrf, error));
+      }
+      request.log.info("instalador: sessão do dono reaberta antes da passkey");
+      return ownerSession(request, reply, ownerId);
     },
   );
 
