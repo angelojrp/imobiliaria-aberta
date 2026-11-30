@@ -122,7 +122,7 @@ Faça esta etapa no aparelho que você vai usar para entrar no painel. Se o nave
 Preencha o formulário:
 
 - **Código de instalação:** o valor de `INSTALL_CODE`.
-- **Seu nome** e **seu e-mail:** o e-mail serve para o link de acesso e a recuperação, quando o e-mail de envio estiver configurado. Confira com atenção, porque o instalador fecha depois da instalação.
+- **Seu nome** e **seu e-mail:** o e-mail serve para o link de acesso e a recuperação, quando o e-mail de envio estiver configurado. Confira com atenção: depois de criado, o dono não muda pelo instalador.
 - **Nome comercial**, **cidade de atuação** e **cor principal:** aparecem no site público. Depois, em **Painel → Site**, você corrige esses dados e acrescenta outras cidades, WhatsApp, redes sociais, logotipo e foto profissional.
 
 Ao clicar em **Criar o acesso de dono**, o site já passa a mostrar o nome, a cidade e a cor, e você entra no painel neste navegador, sem esperar e-mail. Em seguida, o instalador pede a passkey:
@@ -130,6 +130,8 @@ Ao clicar em **Criar o acesso de dono**, o site já passa a mostrar o nome, a ci
 1. Dê um nome ao aparelho (por exemplo, "Celular") e clique em **Cadastrar passkey e continuar**.
 2. Confirme com a digital, o rosto ou o PIN do aparelho.
 3. Configure o e-mail de envio (opcional; veja abaixo) ou clique em **Pular por enquanto**. O painel abre.
+
+Se a página fechar ou der erro antes da passkey, abra `/instalar` de novo nas 24 horas seguintes: ele pede só o código de instalação e volta para o cadastro da passkey.
 
 Nos próximos acessos, abra `/entrar` e use **Entrar com passkey**.
 
@@ -152,7 +154,7 @@ Se o navegador não aceitar passkey, a página explica o que fazer. Você contin
 
 ## 8. Depois da instalação
 
-- O endereço `/instalar` passa a mostrar "Instalação concluída" e não aceita outra instalação.
+- Depois da primeira passkey, o endereço `/instalar` passa a mostrar "Instalação concluída" e não aceita outra instalação.
 - Se quiser, apague a variável `INSTALL_CODE`. Ela não é mais usada.
 - Sem e-mail de envio, o painel mostra ao dono o aviso "E-mail de envio não configurado: sem link de acesso nem recuperação por e-mail". Para tirar o aviso, configure o e-mail em **Painel → E-mail de envio**, como descrito na etapa 7. Vale na hora, sem reiniciar. Com o e-mail configurado, você pode entrar num aparelho novo pelo link de acesso e cadastrar a passkey dele.
 - Se você trocar o `AUTH_SECRET`, a senha do e-mail de envio gravada pelo painel deixa de ser lida: o site para de enviar e-mail, e o painel pede a senha de novo em **Painel → E-mail de envio**.

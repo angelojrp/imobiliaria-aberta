@@ -6,6 +6,7 @@ import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import { appSettings, users } from "../src/db/schema.js";
 import { DEFAULT_COLOR } from "../src/site/settings.js";
 import {
+  ageInstallation,
   browse,
   CookieJar,
   csrfFrom,
@@ -186,11 +187,14 @@ describe("instalador", async () => {
     expect(mailer.messages).toHaveLength(0);
   });
 
-  it("fecha depois da instalação", async () => {
-    await install(TEST_INSTALL_CODE);
+  it("fecha depois da primeira passkey", async () => {
+    const jar = new CookieJar();
+    await install(TEST_INSTALL_CODE, jar);
+    await registerPasskey(app, jar);
 
     const page = await app.inject({ url: "/instalar" });
     expect(page.statusCode).toBe(404);
+    expect(page.body).not.toContain('name="code"');
 
     const again = await browse(app, new CookieJar(), {
       method: "POST",
@@ -199,6 +203,90 @@ describe("instalador", async () => {
     });
     expect(again.statusCode).toBe(403); // sem CSRF
     expect(await db.select().from(users)).toHaveLength(1);
+  });
+
+  async function resume(code: string, jar = new CookieJar()) {
+    const csrf = await csrfToken(app, jar, "/instalar");
+    return browse(app, jar, {
+      method: "POST",
+      url: "/instalar/retomar",
+      form: { _csrf: csrf, code },
+      remoteAddress: nextAddress(),
+    });
+  }
+
+  it("retoma com o código antes da passkey, sem criar outro dono", async () => {
+    await install(TEST_INSTALL_CODE);
+
+    // Outro navegador (a sessão inicial não abriu ou a página fechou).
+    const page = await app.inject({ url: "/instalar" });
+    expect(page.statusCode).toBe(200);
+    expect(page.body).toContain("a passkey ainda não foi cadastrada");
+    expect(page.body).toContain('action="/instalar/retomar"');
+    // A retomada só pede o código: nada dos dados do dono nem do site.
+    expect(page.body).not.toContain('name="email"');
+    expect(page.body).not.toContain(owner.email);
+
+    const wrongJar = new CookieJar();
+    const wrong = await resume("codigo-errado-0000", wrongJar);
+    expect(wrong.statusCode).toBe(403);
+    expect(wrong.body).toContain("Código de instalação incorreto");
+    expect(wrongJar.get(SESSION_COOKIE)).toBeUndefined();
+
+    const jar = new CookieJar();
+    const response = await resume(TEST_INSTALL_CODE, jar);
+    expect(response.statusCode).toBe(200);
+    expect(response.body).toContain("Cadastre a passkey deste aparelho");
+    expect(jar.get(SESSION_COOKIE)).toBeDefined();
+    expect(await db.select().from(users)).toHaveLength(1);
+
+    const authenticator = await registerPasskey(app, jar);
+    const passkeyJar = await loginWithPasskey(app, authenticator);
+    expect((await browse(app, passkeyJar, { url: "/painel" })).statusCode).toBe(200);
+
+    // Com a passkey cadastrada, a retomada fecha.
+    expect((await app.inject({ url: "/instalar" })).statusCode).toBe(404);
+    const late = await browse(app, new CookieJar(), {
+      method: "POST",
+      url: "/instalar/retomar",
+      form: { code: TEST_INSTALL_CODE },
+    });
+    expect(late.statusCode).toBe(403); // sem CSRF, e o formulário não existe mais
+  });
+
+  it("não retoma passado o prazo da instalação", async () => {
+    await install(TEST_INSTALL_CODE);
+    await ageInstallation(db, 25);
+
+    const page = await app.inject({ url: "/instalar" });
+    expect(page.statusCode).toBe(404);
+    expect(page.body).not.toContain('name="code"');
+  });
+
+  it("recusa a retomada sem token CSRF", async () => {
+    await install(TEST_INSTALL_CODE);
+    const response = await app.inject({
+      method: "POST",
+      url: "/instalar/retomar",
+      payload: new URLSearchParams({ code: TEST_INSTALL_CODE }).toString(),
+      headers: { "content-type": "application/x-www-form-urlencoded" },
+    });
+    expect(response.statusCode).toBe(403);
+    expect(response.headers["set-cookie"] ?? "").not.toContain(SESSION_COOKIE);
+  });
+
+  it("a retomada antes da instalação volta para o formulário", async () => {
+    const jar = new CookieJar();
+    const csrf = await csrfToken(app, jar, "/instalar");
+    const response = await browse(app, jar, {
+      method: "POST",
+      url: "/instalar/retomar",
+      form: { _csrf: csrf, code: TEST_INSTALL_CODE },
+      remoteAddress: nextAddress(),
+    });
+    expect(response.statusCode).toBe(303);
+    expect(response.headers.location).toBe("/instalar");
+    expect(await db.select().from(users)).toHaveLength(0);
   });
 
   it("não cria dois donos em instalações simultâneas", async () => {

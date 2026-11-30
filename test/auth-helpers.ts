@@ -1,9 +1,10 @@
 import { createHash, generateKeyPairSync, randomBytes, sign } from "node:crypto";
 import { isoBase64URL, isoCBOR } from "@simplewebauthn/server/helpers";
+import { eq } from "drizzle-orm";
 import type { FastifyInstance, LightMyRequestResponse } from "fastify";
 import { createUser, installOwner } from "../src/auth/users.js";
 import type { Database } from "../src/db/client.js";
-import type { Role } from "../src/db/schema.js";
+import { appSettings, type Role } from "../src/db/schema.js";
 import { type CapturingMailer, TEST_BASE_URL } from "./helpers.js";
 
 /** Cookies de um navegador simulado, alimentados pelas respostas do inject. */
@@ -155,6 +156,12 @@ export async function seedUsers(db: Database): Promise<SeededUsers> {
     owner: { id: ownerId, email: owner.email },
     assistant: { id: assistantId, email: assistant.email },
   };
+}
+
+/** Recua a marca de instalação: o site foi instalado há `hours` horas. */
+export async function ageInstallation(db: Database, hours: number): Promise<void> {
+  const value = new Date(Date.now() - hours * 60 * 60 * 1000).toISOString();
+  await db.update(appSettings).set({ value }).where(eq(appSettings.key, "owner_created_at"));
 }
 
 // ── Autenticador WebAuthn em software ────────────────────────────────────────
