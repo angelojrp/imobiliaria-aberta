@@ -3,7 +3,8 @@ name: release
 # Fluxo de versões (docs/guides/releasing.md), o mesmo do release-please:
 # cada push na main abre ou atualiza o PR de release; mesclar esse PR cria a
 # tag vX.Y.Z e a release em rascunho, que este workflow completa (ZIP e
-# seções das notas) e publica. Depois, abre o PR de back-merge para a develop.
+# seções das notas) e publica, com o ZIP também na branch dist (instalação
+# automática do wizard). Depois, abre o PR de back-merge para a develop.
 
 on:
   push:
@@ -126,6 +127,18 @@ jobs:
           gh release upload "$TAG" dist/*.zip --clobber
           gh release edit "$TAG" --notes-file "$RUNNER_TEMP/notas.md"
           gh release edit "$TAG" --draft=false --latest
+      # O caminho automático do wizard pede à hospedagem que clone esta branch
+      # pública: o navegador não consegue enviar nem baixar o ZIP (CORS, ADR-009).
+      # Um commit órfão só com o ZIP da versão publicada, sempre substituído.
+      - name: ZIP na branch dist
+        run: |
+          zip=$(ls dist/*.zip)
+          blob=$(git hash-object -w "$zip")
+          tree=$(printf '100644 blob %s\t%s\n' "$blob" "$(basename "$zip")" | git mktree)
+          commit=$(git -c user.name="github-actions[bot]" \
+            -c user.email="41898282+github-actions[bot]@users.noreply.github.com" \
+            commit-tree "$tree" -m "chore(dist): ZIP da $TAG para a instalação automática")
+          git push --force origin "$commit:refs/heads/dist"
 
   # Back-merge: com a release criada, abre o PR da main para a develop, que leva
   # de volta o commit de release (versões e CHANGELOG.md). Usa a própria main
