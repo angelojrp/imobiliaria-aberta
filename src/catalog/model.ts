@@ -184,14 +184,16 @@ export function normalizeSearchText(value: string): string {
 }
 
 /**
- * A localização pública contém o texto buscado no município ou no bairro?
- * Compara só o que já passou por publicLocation: um bairro que o corretor não
- * autorizou mostrar não serve de filtro, senão a busca o revelaria.
+ * A localização pública contém o texto buscado no município, no bairro ou na
+ * referência? Compara só o que já passou por publicLocation: um bairro ou uma
+ * referência que o corretor não autorizou mostrar não serve de filtro, senão a
+ * busca o revelaria. A comparação é de trecho de texto, então `%` e `_` valem
+ * como texto.
  */
 export function matchesLocality(location: PublicLocation, query: string): boolean {
   const wanted = normalizeSearchText(query);
   if (!wanted) return true;
-  return [location.city, location.neighborhood ?? ""].some((place) =>
+  return [location.city, location.neighborhood ?? "", location.reference ?? ""].some((place) =>
     normalizeSearchText(place).includes(wanted),
   );
 }

@@ -181,7 +181,7 @@ function SearchForm({ values, id }: { values: SearchValues; id: string }): JSX.E
         </div>
         <div class="field">
           <label class="label" for={`${id}-local`}>
-            Município ou bairro
+            Município, bairro ou referência
           </label>
           <span class="input-icon">
             <Icon name="pin" />
