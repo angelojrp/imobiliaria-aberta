@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { and, asc, count, desc, eq, inArray, ne } from "drizzle-orm";
+import { and, asc, count, desc, eq, inArray, ne, sql } from "drizzle-orm";
 import type { Database } from "../db/client.js";
 import {
   offers,
@@ -165,7 +165,11 @@ export async function updateOfferPrice(
 
 export type TransitionResult = "changed" | "unchanged" | "not-found";
 
-/** Publica a oferta (de rascunho ou retirada). Publicar de novo não muda a data. */
+/**
+ * Publica a oferta (de rascunho ou retirada). Publicar de novo não muda a data.
+ * Publicar uma oferta disponível vale como confirmação da disponibilidade e
+ * grava a data da verificação; a indisponível mantém a data que tinha.
+ */
 export async function publishOffer(
   db: Database,
   propertyId: string,
@@ -174,7 +178,12 @@ export async function publishOffer(
   const now = new Date();
   const [result] = await db
     .update(offers)
-    .set({ status: "published", publishedAt: now, updatedAt: now })
+    .set({
+      status: "published",
+      publishedAt: now,
+      availabilityCheckedAt: sql`case when ${offers.available} then ${now} else ${offers.availabilityCheckedAt} end`,
+      updatedAt: now,
+    })
     .where(and(offerOf(propertyId, offerId), ne(offers.status, "published")));
   if (result.affectedRows > 0) {
     await touchProperty(db, propertyId, now);

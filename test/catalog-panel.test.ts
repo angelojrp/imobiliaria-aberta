@@ -208,6 +208,7 @@ describe("cadastro de imóveis e ofertas no painel", async () => {
     const afterPublish = await offerOf(id);
     expect(afterPublish.status).toBe("published");
     expect(afterPublish.publishedAt).toBeInstanceOf(Date);
+    expect(afterPublish.availabilityCheckedAt).toEqual(afterPublish.publishedAt);
 
     let site = await home();
     expect(site).toContain(listing.title);
@@ -232,7 +233,12 @@ describe("cadastro de imóveis e ofertas no painel", async () => {
     expect(withdrawnAgain.headers.location).toBe(`/painel/imoveis/${id}?aviso=nao-publicada`);
 
     await post(jar, `${offerUrl}/publicar`);
-    expect((await offerOf(id)).status).toBe("published");
+    const republished = await offerOf(id);
+    expect(republished.status).toBe("published");
+    expect(republished.availabilityCheckedAt).toEqual(republished.publishedAt);
+    expect(republished.availabilityCheckedAt?.getTime()).toBeGreaterThan(
+      afterPublish.availabilityCheckedAt?.getTime() ?? 0,
+    );
     expect(await home()).toContain(listing.title);
   });
 
@@ -245,6 +251,10 @@ describe("cadastro de imóveis e ofertas no painel", async () => {
     expect(offer.availabilityCheckedAt).toBeNull();
     await post(jar, `${offerUrl}/publicar`);
     expect(await home()).toContain(listing.title);
+    expect((await offerOf(id)).availabilityCheckedAt).toBeInstanceOf(Date);
+    const published = await browse(app, jar, { url: `/painel/imoveis/${id}` });
+    expect(published.body).toContain("última confirmação em");
+    expect(published.body).not.toContain("nunca confirmada");
 
     const unavailable = await post(jar, `${offerUrl}/indisponivel`);
     expect(unavailable.statusCode).toBe(303);
@@ -254,6 +264,13 @@ describe("cadastro de imóveis e ofertas no painel", async () => {
     expect(after.status).toBe("published");
     expect(after.availabilityCheckedAt).toBeInstanceOf(Date);
     expect(await home()).not.toContain(listing.title);
+
+    // Republicar a indisponível não confirma a disponibilidade.
+    await post(jar, `${offerUrl}/retirar`);
+    await post(jar, `${offerUrl}/publicar`);
+    const republished = await offerOf(id);
+    expect(republished.available).toBe(false);
+    expect(republished.availabilityCheckedAt).toEqual(after.availabilityCheckedAt);
 
     const confirmed = await post(jar, `${offerUrl}/disponivel`);
     expect(confirmed.headers.location).toBe(
