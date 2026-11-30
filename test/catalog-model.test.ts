@@ -86,6 +86,46 @@ describe("formulário do imóvel", () => {
     });
   });
 
+  it("aceita área com uma casa decimal, com vírgula ou ponto", () => {
+    const cases: [string, number | null][] = [
+      ["120,5", 120.5],
+      ["120.5", 120.5],
+      ["1.200", 1200],
+      ["1.200,5", 1200.5],
+      ["0,5", 0.5],
+      ["", null],
+    ];
+    for (const [input, expected] of cases) {
+      const result = parseProperty({ ...valid, builtArea: input, landArea: input });
+      expect(result, input).toMatchObject({
+        ok: true,
+        value: { builtArea: expected, landArea: expected },
+      });
+    }
+  });
+
+  it("recusa área com mais de uma casa decimal ou fora do limite", () => {
+    for (const input of [
+      "120,55",
+      "120.55",
+      "1.200.5",
+      "0",
+      "0,0",
+      "abc",
+      "1,2,3",
+      "100.000.001",
+    ]) {
+      const result = parseProperty({ ...valid, builtArea: input });
+      expect(result, input).toMatchObject({
+        ok: false,
+        errors: {
+          builtArea:
+            "Use a área em m², com até uma casa decimal (ex.: 120 ou 120,5), ou deixe em branco.",
+        },
+      });
+    }
+  });
+
   it("aponta cada campo inválido", () => {
     const result = parseProperty({
       ...valid,

@@ -256,7 +256,7 @@ authentication:
 catalog:
   status: implemented
   tables:
-    properties: "Imóvel: tipo, título, descrição, características opcionais (quartos, banheiros, vagas, área útil e do terreno em m²) e localização (município, bairro, referência, ponto opcional e precisão exibida)."
+    properties: "Imóvel: tipo, título, descrição, características opcionais (quartos, banheiros, vagas, área útil e do terreno em m², com até uma casa decimal) e localização (município, bairro, referência, ponto opcional e precisão exibida)."
     offers: "Oferta de um imóvel: finalidade, preço em centavos, estado e data da última publicação. No máximo uma por finalidade (índice único property_id + purpose)."
     property_attributes: "Campo adicional de um tipo de imóvel (ADR-007): nome único por tipo, formato (text ou number), unidade e is_public (padrão false)."
     property_attribute_values: "Valor de um campo num imóvel (chave property_id + attribute_id): text_value ou number_value; em branco = sem linha. FK para o campo sem cascata."

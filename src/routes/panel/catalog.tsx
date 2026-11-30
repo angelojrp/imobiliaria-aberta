@@ -156,6 +156,8 @@ const PROPERTY_FIELDS = [
 const OFFER_FIELDS = ["purpose", "price"] as const;
 
 const numberValue = (value: number | null) => (value === null ? "" : String(value));
+/** Área no formulário com vírgula decimal: 120.5 → "120,5". */
+const areaValue = (value: number | null) => numberValue(value).replace(".", ",");
 
 function propertyValues(property: PropertyWithOffers): FormValues {
   return {
@@ -165,8 +167,8 @@ function propertyValues(property: PropertyWithOffers): FormValues {
     bedrooms: numberValue(property.bedrooms),
     bathrooms: numberValue(property.bathrooms),
     parkingSpaces: numberValue(property.parkingSpaces),
-    builtArea: numberValue(property.builtArea),
-    landArea: numberValue(property.landArea),
+    builtArea: areaValue(property.builtArea),
+    landArea: areaValue(property.landArea),
     city: property.city,
     neighborhood: property.neighborhood,
     reference: property.reference,

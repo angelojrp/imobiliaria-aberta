@@ -113,7 +113,7 @@ export interface LocationData {
   city: string;
   neighborhood: string;
   reference: string;
-  /** Graus decimais como texto ("-16.286100"); null quando não há ponto. */
+  /** Graus decimais como texto ("-12.345600"); null quando não há ponto. */
   latitude: string | null;
   longitude: string | null;
   locationPrecision: LocationPrecision;
@@ -145,14 +145,14 @@ export function publicLocation(location: LocationData): PublicLocation {
   return result;
 }
 
-/** "-16.286100" → "-16.2861"; "39.000000" → "39". */
+/** "-12.345600" → "-12.3456"; "39.000000" → "39". */
 export function trimDecimal(value: string): string {
   return value.includes(".") ? value.replace(/0+$/, "").replace(/\.$/, "") : value;
 }
 
 /**
  * Lê uma coordenada em graus decimais. Aceita ponto ou vírgula como separador
- * ("-16.2861" ou "-16,2861") e até 6 casas. Retorna o texto normalizado com ponto,
+ * ("-12.3456" ou "-12,3456") e até 6 casas. Retorna o texto normalizado com ponto,
  * ou null se for inválida ou estiver fora de [-limit, limit].
  */
 export function parseCoordinate(input: string, limit: 90 | 180): string | null {

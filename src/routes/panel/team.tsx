@@ -163,7 +163,7 @@ function MemberFields({ values, errors }: { values: MemberInput; errors: MemberE
             type="tel"
             value={values.whatsapp}
             maxlength="25"
-            placeholder="(73) 99999-0000"
+            placeholder="(DD) 99999-0000"
             required
           />
         </label>

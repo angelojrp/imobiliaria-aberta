@@ -41,7 +41,7 @@ const listing = {
 };
 
 describe("validação dos campos adicionais", () => {
-  it("cria campo de número com unidade e descarta a unidade em texto", () => {
+  it("cria campo de número com unidade e recusa unidade em texto", () => {
     expect(
       parseNewAttribute({
         propertyType: "house",
@@ -66,7 +66,18 @@ describe("validação dos campos adicionais", () => {
       valueType: "text",
       unit: "m",
     });
-    expect(text).toMatchObject({ ok: true, value: { unit: "", isPublic: false } });
+    expect(text).toEqual({
+      ok: false,
+      errors: {
+        unit: "A unidade só vale para o formato Número. Apague a unidade ou escolha Número.",
+      },
+    });
+    expect(
+      parseNewAttribute({ propertyType: "land", label: "Topografia", valueType: "text" }),
+    ).toMatchObject({
+      ok: true,
+      value: { unit: "", isPublic: false },
+    });
   });
 
   it("recusa tipo, formato e nome inválidos", () => {

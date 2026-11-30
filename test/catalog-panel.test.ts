@@ -189,6 +189,23 @@ describe("cadastro de imóveis e ofertas no painel", async () => {
     expect(await db.select().from(properties)).toHaveLength(0);
   });
 
+  it("grava a área com casa decimal e a mostra com vírgula no painel e no site", async () => {
+    const jar = await loginWithLink(app, mailer, users.owner.email);
+    const id = await createListing(jar, { ...listing, builtArea: "120,5", landArea: "360.5" });
+    const [property] = await db.select().from(properties).where(eq(properties.id, id));
+    expect(property).toMatchObject({ builtArea: 120.5, landArea: 360.5 });
+
+    const panel = await browse(app, jar, { url: `/painel/imoveis/${id}` });
+    expect(panel.body).toContain('name="builtArea" value="120,5"');
+    expect(panel.body).toContain('name="landArea" value="360,5"');
+
+    const offer = await offerOf(id);
+    await post(jar, `/painel/imoveis/${id}/ofertas/${offer.id}/publicar`);
+    const site = await home();
+    expect(site).toContain("<span>120,5 m²</span>");
+    expect(site).toContain("<span>360,5 m² de terreno</span>");
+  });
+
   it("ignora campos fora do formulário, como o estado da oferta", async () => {
     const jar = await loginWithLink(app, mailer, users.owner.email);
     const id = await createListing(jar, { ...listing, status: "published" });

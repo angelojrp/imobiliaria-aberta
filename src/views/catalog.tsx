@@ -33,6 +33,8 @@ export interface CharacteristicsData {
 }
 
 const integer = new Intl.NumberFormat("pt-BR");
+/** Área com até uma casa decimal: "1.200", "120,5". */
+const area = new Intl.NumberFormat("pt-BR", { maximumFractionDigits: 1 });
 const plural = (value: number, one: string, many: string) =>
   `${integer.format(value)} ${value === 1 ? one : many}`;
 
@@ -50,9 +52,9 @@ export function characteristicItems(
     items.push({ icon: "car", text: plural(item.parkingSpaces, "vaga", "vagas") });
   }
   if (item.builtArea !== null)
-    items.push({ icon: "area", text: `${integer.format(item.builtArea)} m²` });
+    items.push({ icon: "area", text: `${area.format(item.builtArea)} m²` });
   if (item.landArea !== null) {
-    items.push({ icon: "land", text: `${integer.format(item.landArea)} m² de terreno` });
+    items.push({ icon: "land", text: `${area.format(item.landArea)} m² de terreno` });
   }
   return items;
 }
@@ -63,8 +65,8 @@ export function characteristicsText(item: CharacteristicsData): string {
   if (item.bedrooms !== null) parts.push(plural(item.bedrooms, "quarto", "quartos"));
   if (item.bathrooms !== null) parts.push(plural(item.bathrooms, "banheiro", "banheiros"));
   if (item.parkingSpaces !== null) parts.push(plural(item.parkingSpaces, "vaga", "vagas"));
-  if (item.builtArea !== null) parts.push(`${integer.format(item.builtArea)} m² de área útil`);
-  if (item.landArea !== null) parts.push(`${integer.format(item.landArea)} m² de terreno`);
+  if (item.builtArea !== null) parts.push(`${area.format(item.builtArea)} m² de área útil`);
+  if (item.landArea !== null) parts.push(`${area.format(item.landArea)} m² de terreno`);
   return parts.join(" · ");
 }
 
@@ -226,7 +228,13 @@ export function PropertyFields({
   errors: FieldErrors;
 }): JSX.Element {
   const count = { values, errors, inputmode: "numeric" as const, maxlength: 2 };
-  const area = { values, errors, inputmode: "numeric" as const, maxlength: 11, hint: "em m²" };
+  const areaField = {
+    values,
+    errors,
+    inputmode: "decimal" as const,
+    maxlength: 13,
+    hint: "em m², ex.: 120,5",
+  };
   return (
     <>
       <Select name="type" label="Tipo" options={TYPE_OPTIONS} values={values} errors={errors} />
@@ -260,8 +268,8 @@ export function PropertyFields({
         <Input name="bedrooms" label="Quartos" {...count} />
         <Input name="bathrooms" label="Banheiros" {...count} />
         <Input name="parkingSpaces" label="Vagas de garagem" {...count} />
-        <Input name="builtArea" label="Área útil" {...area} />
-        <Input name="landArea" label="Área do terreno" {...area} />
+        <Input name="builtArea" label="Área útil" {...areaField} />
+        <Input name="landArea" label="Área do terreno" {...areaField} />
       </fieldset>
       <LocationFields values={values} errors={errors} />
     </>
@@ -308,13 +316,13 @@ function LocationFields({
         name="latitude"
         label="Latitude"
         {...coordinate}
-        hint="Opcional. Em graus decimais, como -16,2861"
+        hint="Opcional. Em graus decimais, como -12,3456"
       />
       <Input
         name="longitude"
         label="Longitude"
         {...coordinate}
-        hint="Opcional. Em graus decimais, como -39,0247"
+        hint="Opcional. Em graus decimais, como -45,6789"
       />
       <Select
         name="locationPrecision"
@@ -468,7 +476,7 @@ export function NewAttributeFields({
         values={values}
         errors={errors}
         maxlength={ATTRIBUTE_UNIT_MAX}
-        hint="Só para números, ex.: m. Opcional"
+        hint="Só para o formato Número, ex.: m. Deixe em branco no formato Texto"
       />
       <PublicCheckbox values={values} />
     </>

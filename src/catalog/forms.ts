@@ -103,6 +103,23 @@ function optionalInteger(raw: string | undefined, min: number, max: number) {
   return number >= min && number <= max ? number : undefined;
 }
 
+/**
+ * Área opcional em m², com até uma casa decimal. Aceita vírgula ou ponto como
+ * decimal ("120,5", "120.5") e ponto de milhar ("1.200", "1.200,5"): com uma só
+ * casa depois do ponto, ele é decimal; com três, é milhar. undefined = inválido.
+ */
+function optionalArea(raw: string | undefined, max: number) {
+  const value = (raw ?? "").trim();
+  if (value === "") return null;
+  let normalized: string;
+  if (/^\d+\.\d$/.test(value)) normalized = value;
+  else if (/^(\d{1,3}(\.\d{3})+|\d+)(,\d)?$/.test(value)) {
+    normalized = value.replaceAll(".", "").replace(",", ".");
+  } else return undefined;
+  const number = Number(normalized);
+  return number > 0 && number <= max ? number : undefined;
+}
+
 export function parseProperty(body: FormValues): ParseResult<PropertyInput> {
   const errors: FieldErrors = {};
   const type = (body.type ?? "").trim();
@@ -119,12 +136,13 @@ export function parseProperty(body: FormValues): ParseResult<PropertyInput> {
   }
 
   const countError = `Use um número inteiro de 0 a ${COUNT_MAX}, ou deixe em branco.`;
-  const areaError = "Use a área em m², só com números, ou deixe em branco.";
+  const areaError =
+    "Use a área em m², com até uma casa decimal (ex.: 120 ou 120,5), ou deixe em branco.";
   const bedrooms = optionalInteger(body.bedrooms, 0, COUNT_MAX);
   const bathrooms = optionalInteger(body.bathrooms, 0, COUNT_MAX);
   const parkingSpaces = optionalInteger(body.parkingSpaces, 0, COUNT_MAX);
-  const builtArea = optionalInteger(body.builtArea, 1, AREA_MAX);
-  const landArea = optionalInteger(body.landArea, 1, AREA_MAX);
+  const builtArea = optionalArea(body.builtArea, AREA_MAX);
+  const landArea = optionalArea(body.landArea, AREA_MAX);
   if (bedrooms === undefined) errors.bedrooms = countError;
   if (bathrooms === undefined) errors.bathrooms = countError;
   if (parkingSpaces === undefined) errors.parkingSpaces = countError;
@@ -192,10 +210,10 @@ export function parseLocation(body: FormValues): ParseResult<LocationData> {
     latitude = parseCoordinate(rawLatitude, 90);
     longitude = parseCoordinate(rawLongitude, 180);
     if (latitude === null) {
-      errors.latitude = "Use a latitude em graus decimais, de -90 a 90, como -16,2861.";
+      errors.latitude = "Use a latitude em graus decimais, de -90 a 90, como -12,3456.";
     }
     if (longitude === null) {
-      errors.longitude = "Use a longitude em graus decimais, de -180 a 180, como -39,0247.";
+      errors.longitude = "Use a longitude em graus decimais, de -180 a 180, como -45,6789.";
     }
   }
 
@@ -320,9 +338,16 @@ export function parseNewAttribute(body: FormValues): ParseResult<NewAttributeInp
   if (!common.ok || !isPropertyType(propertyType) || !isAttributeValueType(valueType)) {
     return { ok: false, errors };
   }
-  // Unidade só se aplica a números.
-  const unit = valueType === "number" ? common.value.unit : "";
-  return { ok: true, value: { ...common.value, unit, propertyType, valueType } };
+  // Unidade só se aplica a números: no formato texto, avisa em vez de descartá-la.
+  if (valueType === "text" && common.value.unit !== "") {
+    return {
+      ok: false,
+      errors: {
+        unit: "A unidade só vale para o formato Número. Apague a unidade ou escolha Número.",
+      },
+    };
+  }
+  return { ok: true, value: { ...common.value, propertyType, valueType } };
 }
 
 /** Definição mínima de um campo para validar o valor digitado. */
