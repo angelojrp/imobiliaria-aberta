@@ -191,6 +191,50 @@ describe("equipe no painel e no site", async () => {
     expect(stored()).toHaveLength(0);
   });
 
+  it("remover a foto pede confirmação, com o diálogo e a página sem JavaScript", async () => {
+    const owner = await loginWithLink(app, mailer, users.owner.email);
+    const id = await addPerson(owner, "Carla Exemplo");
+    const base = `/painel/site/equipe/${id}`;
+    // Sem foto, a confirmação volta à tela com o aviso.
+    expect((await browse(app, owner, { url: `${base}/foto/excluir` })).headers.location).toBe(
+      `${base}?aviso=sem-foto`,
+    );
+
+    const before = stored().length;
+    const csrf = await csrfToken(app, owner, "/painel/seguranca");
+    const body = multipart({ _csrf: csrf }, [
+      { field: "imagem", filename: "carla.jpg", data: gradientJpeg(600, 600) },
+    ]);
+    const sent = await app.inject({
+      method: "POST",
+      url: `${base}/foto`,
+      headers: { cookie: owner.header(), "content-type": body.contentType },
+      payload: body.payload,
+    });
+    expect(sent.statusCode).toBe(303);
+    expect(stored()).toHaveLength(before + 1);
+
+    const screen = (await browse(app, owner, { url: base })).body;
+    expect(screen).toContain(`href="${base}/foto/excluir"`);
+    expect(screen).toContain('data-confirm="Remover a foto de Carla Exemplo?"');
+    expect(screen).toContain(`data-confirm-action="${base}/foto/remover"`);
+    expect(screen).not.toContain(`<form method="post" action="${base}/foto/remover"`);
+
+    const confirm = await browse(app, owner, { url: `${base}/foto/excluir` });
+    expect(confirm.statusCode).toBe(200);
+    expect(confirm.body).toContain('<h1 id="confirmar">Remover a foto de Carla Exemplo?</h1>');
+    expect(confirm.body).toContain(`<a class="btn btn-secondary" href="${base}">`);
+    expect(confirm.body).toContain(`<form method="post" action="${base}/foto/remover">`);
+    expect(stored()).toHaveLength(before + 1);
+
+    const assistant = await loginWithLink(app, mailer, users.assistant.email);
+    expect((await browse(app, assistant, { url: `${base}/foto/excluir` })).statusCode).toBe(403);
+
+    const removed = await post(owner, `${base}/foto/remover`);
+    expect(removed.headers.location).toBe(`${base}?aviso=foto-removida`);
+    expect(stored()).toHaveLength(before);
+  });
+
   it("não serve no site a foto de quem está oculto", async () => {
     const owner = await loginWithLink(app, mailer, users.owner.email);
     const id = await addPerson(owner, "Davi Exemplo", { isPublic: "" });

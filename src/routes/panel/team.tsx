@@ -364,7 +364,14 @@ function MemberPage({
           </button>
         </form>
         {member.photoKey ? (
-          <ActionButton action={`${action}/foto/remover`} csrf={csrf} label="Remover foto" />
+          <ConfirmLink
+            href={`${action}/foto/excluir`}
+            action={`${action}/foto/remover`}
+            csrf={csrf}
+            message={`Remover a foto de ${member.name}?`}
+            label="Remover foto"
+            confirmLabel="Remover"
+          />
         ) : (
           ""
         )}
@@ -393,6 +400,22 @@ function ConfirmDeletePage({ shell, member }: { shell: PanelShell; member: TeamM
         action={`${BASE}/${member.id}/remover`}
         csrf={shell.csrf}
         cancelHref={`${BASE}/${member.id}`}
+      />
+    </PanelPage>
+  );
+}
+
+/** Confirmação antes de remover a foto; funciona sem JavaScript. */
+function ConfirmPhotoPage({ shell, member }: { shell: PanelShell; member: TeamMember }) {
+  return (
+    <PanelPage shell={shell} title="Remover foto" current="site">
+      <ConfirmContent
+        title={`Remover a foto de ${member.name}?`}
+        text="A foto sai do site e do armazenamento, com as versões reduzidas. Não dá para desfazer."
+        action={`${BASE}/${member.id}/foto/remover`}
+        csrf={shell.csrf}
+        cancelHref={`${BASE}/${member.id}`}
+        confirmLabel="Remover"
       />
     </PanelPage>
   );
@@ -585,6 +608,14 @@ export const teamPanelRoutes: FastifyPluginAsyncTypebox<TeamRoutesOptions> = asy
       return back(reply, `${BASE}/${member.id}`, "foto-salva");
     },
   );
+
+  // Confirmação antes de remover a foto, para quem navega sem JavaScript (com ele, um <dialog>).
+  app.get("/:id/foto/excluir", { schema: { params: IdParams } }, async (request, reply) => {
+    const member = await findMember(db, request.params.id);
+    if (!member) return notFound(reply);
+    if (!member.photoKey) return back(reply, `${BASE}/${member.id}`, "sem-foto");
+    return html(reply, <ConfirmPhotoPage member={member} shell={await shellOf(reply)} />);
+  });
 
   app.post(
     "/:id/foto/remover",
