@@ -28,7 +28,7 @@ hosting_requirements:
   persistent_storage: "Diretório gravável fora da pasta de deploy (MEDIA_DIR); a pasta da aplicação e a pasta pública são recriadas a cada deploy"
   smtp: "Recomendado, não obrigatório (ADR-003): SMTP autenticado nas portas 465 ou 587; a porta 25 pode estar bloqueada. Sem SMTP, o dono entra só com passkey"
   build_contract:
-    install: "npm install ou npm ci, com devDependencies (o build precisa do tsc)"
+    install: "npm install ou npm ci, com devDependencies (o build precisa do tsc). O .npmrc (include=dev) as mantém mesmo com NODE_ENV=production nas variáveis do site, que a hospedagem carrega no build (#118)"
     build: npm run build
     entry_file: dist/server.js
     start: "npm start (node dist/server.js) ou carregador da hospedagem que faz require() do arquivo de entrada"
