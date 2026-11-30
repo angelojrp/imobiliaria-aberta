@@ -36,6 +36,8 @@ Pela cláusula 5 da licença, toda contribuição enviada ao projeto entra sob a
 
 Dependências novas só entram com licença compatível com a Apache-2.0. A lista aceita fica em `dependency_licenses` no [blueprint-infra](../../architecture/blueprint/blueprint-infra.yaml), e `make license-check` (parte de `make verify`) confere o `package-lock.json` inteiro. Licenças copyleft fortes (GPL, LGPL, AGPL) e pacotes sem licença declarada são recusados; uma exceção exige um novo ADR.
 
+Exceção registrada: arquivos de fonte sob a SIL Open Font License 1.1, copiados em `assets/fonts/` com o texto da licença ao lado ([ADR-008 §4](adr-008-identidade-visual.md#4-fonte-figtree-servida-pelo-próprio-site)).
+
 ---
 
 ## Alternativas consideradas

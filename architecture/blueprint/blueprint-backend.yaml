@@ -9,6 +9,7 @@ decisions:
   - ../../docs/adr/adr-004-conexao-com-o-marketplace.md
   - ../../docs/adr/adr-006-modelo-do-catalogo.md
   - ../../docs/adr/adr-007-campos-adicionais-por-tipo.md
+  - ../../docs/adr/adr-008-identidade-visual.md
 
 description: >
   Escopo backend: código em src/, rotas, views, banco, autenticação, mídia,
@@ -32,7 +33,7 @@ project_structure:
     - "src/site/ — identidade do site (settings.ts): nome, cidades, cor, WhatsApp, redes sociais, logotipo e foto"
     - "src/updates/ — versão instalada e consulta das versões publicadas (releases.ts)"
     - "src/routes/ — um plugin Fastify por área (health, home, theme, maintenance, installer, login, photos, identity, panel/ com security, site, catalog, attributes e photos; depois public, feed)"
-    - "assets/ — scripts do navegador servidos por src/routes/assets.ts (sem build, sem inline): passkey.js e photos.js"
+    - "assets/ — arquivos do navegador servidos por src/routes/assets.ts (sem build, sem inline): passkey.js, photos.js, confirmar.js (diálogo de confirmação do painel), site.css (CSS base), icones.svg (sprite) e fonts/ (Figtree, OFL-1.1)"
     - "src/views/ — componentes TSX compartilhados (layout, formulários, campos do catálogo, aviso de versão)"
     - "drizzle/ — migrações SQL geradas pelo drizzle-kit, versionadas"
     - "test/ — testes Vitest contra MySQL real"
@@ -53,7 +54,7 @@ project_structure:
         - "Verificação com erro esconde o formulário (GET 503) e recusa o envio (POST 503)."
         - "Página pública até o primeiro dono: as mensagens não ecoam erro bruto do banco, caminhos do servidor nem o Host da requisição."
         - "Depois da instalação, /instalar responde 404 sem rodar as verificações."
-        - "Migrações que falham na inicialização abrem o modo de manutenção (src/routes/maintenance.tsx, hook onRequest): só /instalar e /tema.css respondem, e a verificação do banco fica em erro até a aplicação reiniciar."
+        - "Migrações que falham na inicialização abrem o modo de manutenção (src/routes/maintenance.tsx, hook onRequest): só /instalar, /tema.css e os arquivos de /assets respondem, e a verificação do banco fica em erro até a aplicação reiniciar."
         - "MEDIA_DIR é comparado com a pasta da aplicação depois de resolver links simbólicos (realpath do ancestral existente mais próximo)."
         - "O dono e a identidade do site são gravados na mesma transação da marca de instalação."
     auth:
@@ -62,8 +63,8 @@ project_structure:
     site_settings:
       status: implemented
       responsibility: "Identidade visual e contatos do site: nome comercial, cor, cidades de atuação, WhatsApp, redes sociais (Instagram, Facebook, YouTube), logotipo e foto profissional. O instalador grava nome, cidade e cor; o dono edita tudo em /painel/site (src/routes/panel/site.tsx, issue #13)."
-      storage: "app_settings, chaves site.name, site.city (cidades, uma por linha), site.color, site.whatsapp, site.instagram, site.facebook, site.youtube, site.logo e site.portrait (JSON com chave no MediaStorage, formato e dimensões)"
-      panel_routes: "GET/POST /painel/site; POST /painel/site/logotipo e /painel/site/foto (multipart, um arquivo) e /painel/site/{logotipo,foto}/remover; só o dono (requireOwner)"
+      storage: "app_settings, chaves site.name, site.city (cidades, uma por linha), site.color, site.whatsapp, site.instagram, site.facebook, site.youtube, site.logo, site.portrait e site.cover e site.about_photo (JSON com chave no MediaStorage, formato e dimensões), site.tagline (chamada da home, até 160 caracteres), site.about (história, até 2.000 caracteres, com quebras de linha), site.active_since (ano), site.creci (até 30 caracteres), site.email, site.phone (com DDD, só dígitos e DDI 55), site.address (até 200), site.hours (até 3 linhas, 200 caracteres) e site.appearance (clara ou escura; sem a chave, automática); todos opcionais e conferidos de novo na leitura"
+      panel_routes: "GET/POST /painel/site; POST /painel/site/logotipo, /painel/site/foto e /painel/site/capa e /painel/site/foto-sobre (multipart, um arquivo) e /painel/site/{logotipo,foto,capa,foto-sobre}/remover; POST /painel/site/sobre (história, ano e CRECI); só o dono (requireOwner)"
       public_route: "GET /identidade/:arquivo (src/routes/identity.ts): só a chave do logotipo ou da foto atuais; outra chave responde 404"
       rules:
         - "Toda página lê a identidade por SiteSettings.identity(); SITE_NAME só vale antes da instalação."
@@ -74,6 +75,17 @@ project_structure:
         - "Rede social só por endereço https do domínio da rede (ou subdomínio), sem usuário, senha nem porta; javascript:, data: e outros esquemas são recusados. Tudo é validado de novo na leitura."
         - "Campo opcional vazio apaga a chave; o site deixa de mostrar o contato."
         - "Logotipo e foto seguem as regras de mídia (sanitizeImage, newStorageKey, MediaStorage, sendImage). Trocar grava o arquivo novo, troca a chave e apaga o antigo; remover apaga a chave e o arquivo."
+    team:
+      status: implemented
+      responsibility: "Equipe de corretores do site (#67), separada dos usuários do painel: nome, função, CRECI, WhatsApp, Instagram, foto 1:1, ordem e visibilidade (src/site/team.ts)."
+      storage: "tabela team_members (migração 0007, só aditiva; para reverter, DROP TABLE team_members e apagar as fotos)"
+      panel_routes: "GET/POST /painel/site/equipe; GET/POST /painel/site/equipe/:id; POST :id/subir, :id/descer, :id/foto, :id/foto/remover; GET :id/excluir (confirmação) e POST :id/remover; só o dono (requireOwner)"
+      public_routes: "GET /equipe (404 com menos de 2 pessoas visíveis) e GET /equipe/fotos/:arquivo (só de pessoas visíveis, com as variantes 400 e 800)"
+      rules:
+        - "WhatsApp com a mesma validação do WhatsApp do site; Instagram só https do domínio da rede; tudo conferido de novo na leitura pública."
+        - "Até 50 pessoas. Subir e descer renumeram as posições de 1 a n, com a lista travada (FOR UPDATE)."
+        - "Excluir passa por uma página de confirmação e apaga a foto com as variantes."
+        - "Corretor responsável pelo imóvel (#71): properties.responsible_member_id (migração 0008, FK com ON DELETE SET NULL), definido por dono ou assistente em POST /painel/imoveis/:id/responsavel. listPublishedOffers devolve responsible só se a pessoa estiver visível e com WhatsApp válido; offerWhatsapp escolhe o dela ou o do site. A página do imóvel (#21) usa os dois."
     catalog:
       status: implemented
       responsibility: "Imóveis, ofertas, localização, disponibilidade e campo adicional por tipo."
@@ -84,10 +96,9 @@ project_structure:
       implemented: "Fotos do imóvel com ordem e foto principal, validação pelo conteúdo, remoção de metadados e disco local (#16)."
       planned: "Armazenamento compatível com S3."
     public_site:
-      status: partial
+      status: implemented
       responsibility: "Páginas públicas, busca e anúncio com WhatsApp."
-      implemented: "Página inicial com o catálogo e a busca por finalidade, tipo e localidade (src/routes/home.tsx, #20)."
-      planned: "Página da oferta e contato por WhatsApp (#21)."
+      implemented: "Página inicial com o catálogo e a busca por finalidade, tipo e localidade (src/routes/home.tsx, #20), redesenhada com o sistema visual (ADR-008, #65): cabeçalho, chamada, busca, atalhos por tipo, cartões, resultados com filtros removíveis, estados vazios e rodapé (src/views/site.tsx, src/views/offer-card.tsx). Página Sobre (/sobre, src/routes/about.tsx, #66): 404 e fora do menu sem a história. Página Equipe (/equipe, src/routes/team.tsx, #67): só com 2 ou mais pessoas visíveis; com 1, o cartão dela fica na home. Página Contato (/contato, src/routes/contact.tsx, #68): sem formulário nem mapa de terceiros; existe com ao menos um meio de contato (hasContact). Busca com cada imóvel uma vez (listPublishedListings, #74): o cartão traz todas as ofertas publicadas e disponíveis e destaca a da finalidade filtrada; o título é o único link e cobre o cartão. Página do imóvel (/imoveis/:id, src/routes/listing.tsx, #21): carrossel em scroll-snap com âncoras #foto-n, lightbox em <dialog> (assets/galeria.js, melhoria progressiva; sem JavaScript, /imoveis/:id/fotos), WhatsApp do corretor responsável ou do site com mensagem pronta, canonical e Open Graph; 410 quando nenhuma oferta está no ar e 404 para endereço que não existe."
     marketplace_feed:
       status: planned
       responsibility: "Feed autenticado e autorização do marketplace (ADR-004)."
@@ -145,7 +156,8 @@ http:
     - "Respostas HTML usam reply.type('text/html; charset=utf-8')."
     - "Exceção: a rota-ponte /api/auth/* (src/auth/fastify.ts) não declara schema; o Better Auth valida cada endpoint."
     - "Toda resposta leva nosniff, X-Frame-Options DENY e Referrer-Policy; HTML leva CSP só com 'self' (src/app.ts)."
-    - "/tema.css responde text/css com cache-control no-cache, gerado a partir da identidade do site."
+    - "/tema.css responde text/css com cache-control no-cache e ETag, gerado a partir da identidade do site (só as variáveis da paleta)."
+    - "/assets/* responde com Content-Type fixo por arquivo; com ?v= igual ao hash atual, cache-control public, max-age=31536000, immutable; sem ele, max-age=3600."
     - "/identidade/:arquivo responde só o logotipo ou a foto em uso, com cache-control public, max-age=3600."
     - "O log de requisição não registra a querystring (o link de acesso leva o token na URL)."
   health:
@@ -159,6 +171,30 @@ views:
     - "Todo conteúdo dinâmico em elemento usa o atributo safe; o xss-scan no CI bloqueia o contrário."
     - "Componentes que recebem filhos usam PropsWithChildren de @kitajs/html."
     - "Sem scripts inline: compatível com CSP estrita."
+    - "Sem atributo style= nem <style> nas páginas (CSP): variações de cor, aparência e estado viram classe ou atributo data-*."
+    - "Mesmo HTML no celular e no desktop; o layout muda só pelo CSS, com pontos de quebra em 560 px e 880 px (ADR-008)."
+    - "Toda tela funciona sem JavaScript e passa no checklist WCAG AA de docs/design/identidade-visual.md."
+    - "Painel (#69): toda tela usa PanelPage (src/views/panel.tsx). Ação destrutiva passa por uma rota GET de confirmação (ConfirmContent) e um POST; assets/confirmar.js troca a página por um <dialog> com foco inicial em Cancelar. Rotas de confirmação: /painel/imoveis/:id/fotos/:photoId/excluir, /painel/imoveis/campos/:id/excluir, /painel/site/equipe/:id/excluir, /painel/seguranca/passkeys/:id/excluir e /painel/seguranca/usuarios/:id/excluir (só o dono)."
+    - "Identidade no painel em abas: Dados (/painel/site), Sobre (/painel/site/sobre) e Equipe (/painel/site/equipe)."
+
+# Sistema visual (ADR-008).
+theme:
+  status: partial
+  guide: ../../docs/design/identidade-visual.md
+  implemented: "Paleta (src/site/palette.ts), /tema.css só com as variáveis, CSS base (assets/site.css), fonte, sprite de ícones (assets/icones.svg, componente Icon em src/views/icons.tsx) e componentes (#63)."
+  planned: "Painel redesenhado em #69. Aparência clara, escura ou automática entregue em #70 (site.appearance, data-aparencia no <html> das páginas públicas; o painel fica claro). As versões reduzidas das imagens (#64) estão em media."
+  palette: "src/site/palette.ts deriva de --brand as variáveis --brand-fill, --brand-hover, --brand-contrast, --brand-ink, --brand-soft, --brand-line, --brand-ink-d e --brand-soft-d por contraste WCAG 2.x (misturas em sRGB)."
+  rules:
+    - "Contraste garantido por cálculo para qualquer cor #rrggbb: texto da cor e texto sobre botão >= 4,5:1 contra os fundos em que aparecem; nunca aviso ao corretor."
+    - "Neutros e cores de estado fixos no CSS base: --bg #f7f5f1, --field #8f877b (>= 3:1), rodapé grafite; versões escuras para a aparência escura."
+    - "/tema.css emite só as variáveis da cor e da aparência, com cache-control no-cache e ETag pelo hash do conteúdo (If-None-Match igual responde 304)."
+    - "CSS base estático e versionado em /assets/site.css?v=<hash do conteúdo>, com cache de um ano (immutable); o Layout usa assetUrl() de src/routes/assets.ts. Referências url(/assets/...) do CSS recebem a versão na inicialização."
+    - "Aparência automática (padrão), clara ou escura: data-aparencia no <html>; os neutros escuros valem em prefers-color-scheme: dark sob :root:not([data-aparencia=clara]) e em :root[data-aparencia=escura]."
+    - "Fonte Figtree em woff2 (subconjunto latino) servida de assets/fonts/, com font-display: swap e preload; reserva system-ui. OFL-1.1 aceita só para arquivos de fonte, com OFL.txt ao lado e aviso no NOTICE (ADR-008 §4)."
+    - "Ícones num sprite SVG próprio (/assets/icones.svg), usados com <svg aria-hidden=true><use href>; botão só de ícone com aria-label."
+    - "JavaScript só como melhoria progressiva: arquivos em /assets com defer e sem dependências (passkey.js, photos.js, galeria.js, confirmar.js)."
+    - "Sem mapa embutido de terceiros: ponto e endereço viram link geo:, respeitando a precisão de localização."
+    - "Foco visível de 3 px (--focus), alvos de toque >= 44 px, estado nunca só por cor, prefers-reduced-motion respeitado."
 
 # ─────────────────────────────────────────────────────────────────────────────
 # BANCO
@@ -258,7 +294,8 @@ media:
   status: partial
   storage_interface: "MediaStorage (src/media/storage.ts): put/get/delete por chave; implementações local_disk (implementada) e s3 (planejada)"
   panel_routes: "POST /painel/imoveis/:id/fotos (envio); POST /painel/imoveis/:id/fotos/:photoId/ + substituir, remover, principal, subir ou descer; GET /painel/imoveis/:id/fotos/:arquivo"
-  public_route: "GET /fotos/:arquivo (src/routes/photos.ts); logotipo e foto do site em GET /identidade/:arquivo (site_settings)"
+  public_route: "GET /fotos/:arquivo (src/routes/photos.ts), também as variantes /fotos/<uuid>-<variante>.jpg; logotipo e foto do site em GET /identidade/:arquivo (site_settings), com as variantes de cada um"
+  variants: "src/media/variants.ts (ADR-008 §8): PHOTO_VARIANTS (160, 480, 800, 1200, 1600, og), PORTRAIT_VARIANTS (400, 800) e LOGO_VARIANTS (h128); endereços para as views em src/views/images.ts"
   limits:
     file_size: "10 MB por arquivo"
     files_per_upload: 10
@@ -268,7 +305,11 @@ media:
     - "Redimensionamento no navegador (assets/photos.js: lado maior até 2048 px, JPEG); sem JavaScript, o original vai como está; o servidor revalida tudo."
     - "Aceitar só JPEG, PNG e WebP, conferidos pelo conteúdo (assinatura e estrutura); SVG, GIF, HEIC e imagens animadas são recusados."
     - "Remover metadados antes de gravar: o arquivo é reescrito só com os blocos de imagem (lista de permissão em src/media/images.ts); EXIF, XMP, IPTC, ICC, comentários, miniaturas e dados depois do fim saem. A orientação da câmera volta num EXIF mínimo, só com essa tag."
-    - "Sem biblioteca nativa de imagem: o servidor não decodifica pixels (build da hospedagem compartilhada, ADR-002)."
+    - "Sem biblioteca nativa de imagem (build da hospedagem compartilhada, ADR-002). O servidor só decodifica pixels para gerar variantes: jpeg-js e pngjs (JavaScript puro) e @jsquash/webp (WebAssembly, só leitura), um arquivo por vez (fila) e até VARIANT_MAX_PIXELS (25 MP), conferido pelas dimensões do banco antes de ler o arquivo."
+    - "Variantes (ADR-008 §8): fotos com 160, 480, 800, 1200 e 1600 px de largura e og (1200 x 630, recorte central); retratos 1:1 com 400 e 800 px; logotipo com 128 px de altura (PNG se a original for PNG ou WebP). Nunca ampliam. Geradas na primeira leitura a partir da original já limpa, com a orientação aplicada e sem metadados, gravadas como <uuid>-<variante>.<ext> ao lado da original."
+    - "A rota de uma variante aplica o mesmo filtro da original (foto pública, foto do imóvel no painel, imagem em uso na identidade) e o mesmo cache. Se a variante não puder ser gerada (VariantError), envia a original."
+    - "Substituir ou excluir uma foto, o logotipo ou a foto profissional apaga a original e todas as variantes possíveis (deleteWithVariants): nada fica órfão em MEDIA_DIR."
+    - "Views usam responsivePhoto, logoImage e portraitImage (src/views/images.ts): srcset só com larguras distintas, width e height sempre."
     - "Chave aleatória (UUID + extensão do formato); nunca usar o nome enviado; arquivos fora da pasta pública, servidos com Content-Type fixo do formato conferido, nosniff e CSP sandbox."
     - "local_disk é o padrão, em MEDIA_DIR, fora da pasta de deploy (que é recriada a cada deploy, ADR-002)."
     - "Limites de tamanho e quantidade no multipart; um envio com qualquer arquivo recusado não grava nenhum, e a página volta com uma mensagem fixa por arquivo (o nome aparece escapado)."
@@ -276,7 +317,7 @@ media:
     - "As fotos pertencem ao imóvel; a posição 1 é a principal. Mudanças na galeria travam o imóvel (SELECT ... FOR UPDATE) e renumeram as posições de 1 a n."
     - "Substituir mantém a posição e gera chave nova (o cache público não serve a foto antiga); excluir apaga o arquivo depois da transação."
     - "A rota pública só entrega fotos de imóvel com oferta publicada e disponível (o filtro de listPublishedOffers), com cache público de 1 hora; o painel tem a própria rota, sob sessão e no-store."
-    - "listPublishedOffers devolve as fotos na ordem salva (url, largura, altura), para a página inicial (foto principal) e a galeria da página da oferta (#21)."
+    - "listPublishedOffers devolve as fotos na ordem salva (url, chave, largura, altura), para a página inicial (foto principal) e a galeria da página da oferta (#21)."
 
 # ─────────────────────────────────────────────────────────────────────────────
 # FEED DO MARKETPLACE (ADR-004)

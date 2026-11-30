@@ -3,19 +3,21 @@ import type { FastifyInstance } from "fastify";
 import type { Auth } from "../../auth/auth.js";
 import { authHeaders, forwardSetCookies, loadPanelContext } from "../../auth/fastify.js";
 import { listPasskeys } from "../../auth/users.js";
+import { listProperties } from "../../catalog/catalog.js";
 import { MAX_PHOTO_BYTES, MAX_PHOTOS_PER_UPLOAD } from "../../catalog/photos.js";
 import type { Database } from "../../db/client.js";
 import type { MediaStorage } from "../../media/storage.js";
 import type { SiteSettings } from "../../site/settings.js";
 import { INSTALLED_VERSION, type UpdateChecker } from "../../updates/releases.js";
-import { ActionButton, Notice } from "../../views/forms.js";
-import { Layout } from "../../views/layout.js";
+import { Icon } from "../../views/icons.js";
+import { PanelHead, PanelPage, panelShell } from "../../views/panel.js";
 import { InstalledVersion, UpdateNotice } from "../../views/updates.js";
 import { attributeRoutes } from "./attributes.js";
 import { catalogRoutes } from "./catalog.js";
-import { panelOf, ROLE_LABELS } from "./context.js";
+import { panelOf } from "./context.js";
 import { securityRoutes } from "./security.js";
 import { siteRoutes } from "./site.js";
+import { teamPanelRoutes } from "./team.js";
 
 export interface PanelOptions {
   db: Database;
@@ -79,42 +81,96 @@ export async function panelRoutes(app: FastifyInstance, opts: PanelOptions): Pro
 
   app.get("/", async (request, reply) => {
     const { user } = panelOf(request);
-    const hasPasskey = (await listPasskeys(db, user.id)).length > 0;
-    const siteName = (await site.identity()).name;
+    const [passkeys, identity, properties] = await Promise.all([
+      listPasskeys(db, user.id),
+      site.identity(),
+      listProperties(db),
+    ]);
     // Só o dono atualiza o site, então só ele dispara a consulta e vê o aviso.
     const updateStatus = user.role === "owner" ? await updates.status() : undefined;
+    const offers = properties.flatMap((property) => property.offers);
+    const published = offers.filter((offer) => offer.status === "published").length;
+    const drafts = offers.filter((offer) => offer.status === "draft").length;
+    const unavailable = offers.filter(
+      (offer) => offer.status === "published" && !offer.available,
+    ).length;
+    const shell = panelShell(request, reply, identity.name);
     const html = (
-      <Layout title={`Painel · ${siteName}`}>
-        <main>
-          <h1 safe>{siteName}</h1>
-          <p>
-            Olá, <span safe>{user.name}</span> ({ROLE_LABELS[user.role]}).
-          </p>
-          {updateStatus ? <UpdateNotice status={updateStatus} /> : ""}
-          <Notice
-            message={
-              hasPasskey
-                ? undefined
-                : "Cadastre uma passkey em Segurança para entrar sem esperar o e-mail."
-            }
-          />
-          <nav>
-            <a href="/painel/imoveis">Imóveis</a>
-            {user.role === "owner" ? (
-              <>
-                {" · "}
-                <a href="/painel/site">Site</a>
-              </>
-            ) : (
-              ""
-            )}
-            {" · "}
-            <a href="/painel/seguranca">Segurança</a>
-          </nav>
-          <ActionButton action="/painel/sair" csrf={reply.generateCsrf()} label="Sair" />
-        </main>
+      <PanelPage shell={shell} title="Início" current="inicio">
+        <PanelHead title={`Olá, ${user.name}`}>
+          <a class="btn btn-primary" href="/painel/imoveis/novo">
+            <Icon name="plus" />
+            Cadastrar imóvel
+          </a>
+        </PanelHead>
+        {updateStatus ? <UpdateNotice status={updateStatus} /> : ""}
+        {passkeys.length === 0 ? (
+          <div class="alert alert-info" role="status">
+            <Icon name="info" />
+            <span>
+              Cadastre uma passkey em <a href="/painel/seguranca">Segurança</a> para entrar sem
+              esperar o e-mail.
+            </span>
+          </div>
+        ) : (
+          ""
+        )}
+        <section class="stats" aria-label="Resumo">
+          <a class="box stat" href="/painel/imoveis">
+            <b class="num" safe>
+              {String(published)}
+            </b>
+            <span class="small t2">publicadas no site</span>
+          </a>
+          <a class="box stat" href="/painel/imoveis">
+            <b class="num" safe>
+              {String(drafts)}
+            </b>
+            <span class="small t2">em rascunho</span>
+          </a>
+          <a class="box stat" href="/painel/imoveis">
+            <b class="num" safe>
+              {String(unavailable)}
+            </b>
+            <span class="small t2">publicadas e indisponíveis</span>
+          </a>
+        </section>
+        <nav class="shortcuts" aria-label="Atalhos">
+          <a class="box shortcut" href="/painel/imoveis">
+            <Icon name="list" size={24} />
+            <span>
+              <b>Imóveis</b>
+              <span class="small t2">Cadastrar, publicar e confirmar a disponibilidade</span>
+            </span>
+          </a>
+          {user.role === "owner" ? (
+            <a class="box shortcut" href="/painel/site">
+              <Icon name="palette" size={24} />
+              <span>
+                <b>Identidade do site</b>
+                <span class="small t2">Nome, cor, contatos, Sobre e Equipe</span>
+              </span>
+            </a>
+          ) : (
+            ""
+          )}
+          <a class="box shortcut" href="/painel/seguranca">
+            <Icon name="shield" size={24} />
+            <span>
+              <b>Segurança</b>
+              <span class="small t2">Passkeys, sessões e usuários</span>
+            </span>
+          </a>
+          <a class="box shortcut" href="/">
+            <Icon name="external" size={24} />
+            <span>
+              <b>Ver o site</b>
+              <span class="small t2">Como o visitante vê</span>
+            </span>
+          </a>
+        </nav>
         <InstalledVersion version={updateStatus?.installed ?? INSTALLED_VERSION} />
-      </Layout>
+      </PanelPage>
     );
     return reply.type("text/html; charset=utf-8").send(await html);
   });
@@ -129,4 +185,5 @@ export async function panelRoutes(app: FastifyInstance, opts: PanelOptions): Pro
   await app.register(catalogRoutes, { db, site, storage, prefix: "/imoveis" });
   await app.register(attributeRoutes, { db, site, prefix: "/imoveis/campos" });
   await app.register(siteRoutes, { db, site, storage, prefix: "/site" });
+  await app.register(teamPanelRoutes, { db, site, storage, prefix: "/site/equipe" });
 }

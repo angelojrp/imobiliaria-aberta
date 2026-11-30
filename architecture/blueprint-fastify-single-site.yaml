@@ -32,6 +32,7 @@ decisions:
   - ../docs/adr/adr-005-licenca-do-projeto.md
   - ../docs/adr/adr-006-modelo-do-catalogo.md
   - ../docs/adr/adr-007-campos-adicionais-por-tipo.md
+  - ../docs/adr/adr-008-identidade-visual.md
 
 # ─────────────────────────────────────────────────────────────────────────────
 # DOCUMENTOS DE ESCOPO (fonte da verdade normativa)

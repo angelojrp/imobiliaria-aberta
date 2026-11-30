@@ -1,4 +1,5 @@
 import {
+  type AnyMySqlColumn,
   bigint,
   boolean,
   datetime,
@@ -170,6 +171,15 @@ export const properties = mysqlTable(
       .$type<LocationPrecision>()
       .notNull()
       .default("city"),
+    /**
+     * Corretor da equipe responsável pelo imóvel (#71), opcional. O WhatsApp do
+     * anúncio vai para essa pessoa enquanto ela estiver visível no site; excluir a
+     * pessoa limpa o campo, e o anúncio volta ao WhatsApp do site.
+     */
+    responsibleMemberId: varchar("responsible_member_id", { length: 36 }).references(
+      (): AnyMySqlColumn => teamMembers.id,
+      { onDelete: "set null" },
+    ),
     createdAt: datetime("created_at", { fsp: 3 }).notNull(),
     updatedAt: datetime("updated_at", { fsp: 3 }).notNull(),
   },
@@ -282,4 +292,35 @@ export const propertyPhotos = mysqlTable(
     updatedAt: datetime("updated_at", { fsp: 3 }).notNull(),
   },
   (table) => [index("property_photos_property_position_idx").on(table.propertyId, table.position)],
+);
+
+/**
+ * Equipe de corretores mostrada no site (/equipe, issue #67). Separada dos
+ * usuários do painel: nem todo assistente aparece no site, e nem todo corretor
+ * da equipe acessa o painel. A foto fica no armazenamento de mídia, como as do
+ * imóvel, com chave gerada pela aplicação.
+ */
+export const teamMembers = mysqlTable(
+  "team_members",
+  {
+    id: varchar("id", { length: 36 }).primaryKey(),
+    name: varchar("name", { length: 120 }).notNull(),
+    /** Função, ex.: "Locação residencial"; vazia quando não informada. */
+    role: varchar("role", { length: 80 }).notNull(),
+    creci: varchar("creci", { length: 30 }),
+    /** WhatsApp só com dígitos e o DDI 55, como o do site. */
+    whatsapp: varchar("whatsapp", { length: 15 }).notNull(),
+    instagram: varchar("instagram", { length: 300 }),
+    photoKey: varchar("photo_key", { length: 64 }).unique(),
+    photoFormat: varchar("photo_format", { length: 10 }).$type<ImageFormat>(),
+    photoWidth: int("photo_width", { unsigned: true }),
+    photoHeight: int("photo_height", { unsigned: true }),
+    /** Ordem na página, a partir de 1. */
+    position: smallint("position", { unsigned: true }).notNull(),
+    /** Só quem tem is_public = true aparece no site. */
+    isPublic: boolean("is_public").notNull().default(true),
+    createdAt: datetime("created_at", { fsp: 3 }).notNull(),
+    updatedAt: datetime("updated_at", { fsp: 3 }).notNull(),
+  },
+  (table) => [index("team_members_position_idx").on(table.position)],
 );

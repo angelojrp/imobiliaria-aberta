@@ -1,18 +1,33 @@
 import type { PropsWithChildren } from "@kitajs/html";
+import { Icon } from "./icons.js";
 
 /** Campo oculto com o token CSRF; toda ação POST do painel e do acesso o exige. */
 export function CsrfField({ token }: { token: string }): JSX.Element {
   return <input type="hidden" name="_csrf" value={token} />;
 }
 
-export type ActionButtonProps = { action: string; csrf: string; label: string };
+export type ActionButtonProps = {
+  action: string;
+  csrf: string;
+  label: string;
+  /** Estilo do botão (padrão: secundário). */
+  variant?: "primary" | "secondary" | "ghost";
+  /** Rótulo acessível, quando o texto visível não basta (ex.: "Subir a foto 3"). */
+  ariaLabel?: string;
+};
 
 /** Botão que envia um POST sem campos além do token CSRF. */
-export function ActionButton({ action, csrf, label }: ActionButtonProps): JSX.Element {
+export function ActionButton({
+  action,
+  csrf,
+  label,
+  variant = "secondary",
+  ariaLabel,
+}: ActionButtonProps): JSX.Element {
   return (
     <form method="post" action={action} class="inline">
       <CsrfField token={csrf} />
-      <button type="submit" safe>
+      <button type="submit" class={`btn btn-${variant} btn-sm`} aria-label={ariaLabel} safe>
         {label}
       </button>
     </form>
@@ -23,15 +38,20 @@ export function ActionButton({ action, csrf, label }: ActionButtonProps): JSX.El
 export function Notice({ message }: { message: string | undefined }): JSX.Element {
   if (!message) return "";
   return (
-    <p role="status" safe>
-      {message}
-    </p>
+    <div class="alert alert-ok" role="status">
+      <Icon name="check-circle" />
+      <span safe>{message}</span>
+    </div>
   );
 }
 
-export function Section({ title, children }: PropsWithChildren<{ title: string }>): JSX.Element {
+export function Section({
+  title,
+  id,
+  children,
+}: PropsWithChildren<{ title: string; id?: string }>): JSX.Element {
   return (
-    <section>
+    <section class="box pn-sec" id={id}>
       <h2 safe>{title}</h2>
       {children}
     </section>

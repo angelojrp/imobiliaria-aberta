@@ -1,14 +1,23 @@
+import type { PropsWithChildren } from "@kitajs/html";
 import {
   formatWhatsapp,
+  hasContact,
   type SiteIdentity,
   type SiteImage,
   SOCIAL_KEYS,
   SOCIAL_NETWORKS,
+  type SocialNetwork,
   whatsappUrl,
 } from "../site/settings.js";
+import { Icon, type IconName } from "./icons.js";
+import { logoImage, portraitImage } from "./images.js";
+import { Layout, type PageMeta } from "./layout.js";
 
-/** Endereço público do logotipo ou da foto (src/routes/identity.ts). */
-export const siteImageUrl = (image: SiteImage) => `/identidade/${image.key}`;
+/** Prefixo das imagens da identidade (src/routes/identity.ts). */
+export const IDENTITY_PREFIX = "/identidade";
+
+/** Endereço público do logotipo ou da foto original (src/routes/identity.ts). */
+export const siteImageUrl = (image: SiteImage) => `${IDENTITY_PREFIX}/${image.key}`;
 
 /** Largura e altura para uma altura ou largura fixa, mantendo a proporção. */
 export function scaledSize(image: SiteImage, fixed: { width?: number; height?: number }) {
@@ -27,76 +36,350 @@ export function citiesText(cities: string[]): string {
   return cities.length > 0 ? `Imóveis em ${cityList.format(cities)}` : "";
 }
 
-/** Cabeçalho do site público: logotipo, nome comercial e cidades de atuação. */
-export function SiteHeader({ identity }: { identity: SiteIdentity }): JSX.Element {
-  const logo = identity.logo;
-  const size = logo ? scaledSize(logo, { height: 64 }) : undefined;
-  const cities = citiesText(identity.cities);
+/** Página do site público que aparece no menu. */
+export interface SitePage {
+  /** Identificador usado para marcar a página atual. */
+  id: string;
+  href: string;
+  label: string;
+}
+
+/**
+ * Páginas do menu. Só entram as que existem: uma página institucional sem
+ * dados responde 404 e não aparece aqui (ADR-008).
+ */
+export function sitePages(identity: SiteIdentity): SitePage[] {
+  const pages: SitePage[] = [{ id: "imoveis", href: "/", label: "Imóveis" }];
+  if (identity.aboutText) pages.push({ id: "sobre", href: "/sobre", label: "Sobre" });
+  if (identity.teamSize >= 2) pages.push({ id: "equipe", href: "/equipe", label: "Equipe" });
+  if (hasContact(identity)) pages.push({ id: "contato", href: "/contato", label: "Contato" });
+  return pages;
+}
+
+export const SOCIAL_ICONS: Record<SocialNetwork, IconName> = {
+  instagram: "instagram",
+  facebook: "facebook",
+  youtube: "youtube",
+};
+
+function Logo({ identity, height }: { identity: SiteIdentity; height: number }): JSX.Element {
+  if (!identity.logo) return "";
+  // Versão de 128 px de altura (2x a exibida), num quadrado branco: legível no modo escuro.
+  const logo = logoImage(IDENTITY_PREFIX, identity.logo, height);
   return (
-    <header class="site-header">
-      <div class="brand">
-        {logo && size ? (
-          <img
-            src={siteImageUrl(logo)}
-            width={String(size.width)}
-            height={String(size.height)}
-            alt={`Logotipo de ${identity.name}`}
-          />
+    <span class="logo-tile">
+      <img
+        src={logo.src}
+        width={logo.width}
+        height={logo.height}
+        alt={`Logotipo de ${identity.name}`}
+      />
+    </span>
+  );
+}
+
+/** Menu do site: lista de links, com a página atual marcada. */
+function NavLinks({ pages, current }: { pages: SitePage[]; current: string }): JSX.Element {
+  return (
+    <>
+      {pages.map((page) =>
+        page.id === current ? (
+          <a href={page.href} aria-current="page" safe>
+            {page.label}
+          </a>
         ) : (
-          ""
-        )}
-        <div>
-          <h1 safe>{identity.name}</h1>
-          {cities ? <p safe>{cities}</p> : ""}
+          <a href={page.href} safe>
+            {page.label}
+          </a>
+        ),
+      )}
+    </>
+  );
+}
+
+/** Cabeçalho do site público: faixa com as cidades, logotipo, nome, menu e WhatsApp. */
+export function SiteHeader({
+  identity,
+  current,
+}: {
+  identity: SiteIdentity;
+  current: string;
+}): JSX.Element {
+  const cities = citiesText(identity.cities);
+  const pages = sitePages(identity);
+  // Com uma página só, o menu não leva a lugar nenhum: fica de fora.
+  const showNav = pages.length > 1;
+  return (
+    <header class="site-top">
+      {cities || identity.whatsapp ? (
+        <div class="hdr-band">
+          <div class="wrap">
+            <span class="hdr-cities" safe>
+              {cities}
+            </span>
+            {identity.whatsapp ? (
+              <a
+                class="only-wide"
+                href={whatsappUrl(identity.whatsapp)}
+                rel="noopener noreferrer"
+                safe
+              >
+                {`WhatsApp ${formatWhatsapp(identity.whatsapp)}`}
+              </a>
+            ) : (
+              ""
+            )}
+          </div>
+        </div>
+      ) : (
+        ""
+      )}
+      <div class="hdr-bar">
+        <div class="wrap">
+          <a class="brand" href="/">
+            <Logo identity={identity} height={38} />
+            <span class="brand-name" safe>
+              {identity.name}
+            </span>
+          </a>
+          {showNav ? (
+            <nav class="hdr-nav" aria-label="Principal">
+              <NavLinks pages={pages} current={current} />
+            </nav>
+          ) : (
+            ""
+          )}
+          {identity.whatsapp ? (
+            <a
+              class="btn btn-primary btn-sm hdr-cta"
+              href={whatsappUrl(identity.whatsapp)}
+              rel="noopener noreferrer"
+            >
+              <Icon name="chat" />
+              WhatsApp
+            </a>
+          ) : (
+            ""
+          )}
+          {showNav ? (
+            <details class="menu">
+              <summary aria-label="Abrir menu">
+                <Icon name="menu" />
+              </summary>
+              <nav class="menu-panel" aria-label="Principal">
+                <NavLinks pages={pages} current={current} />
+              </nav>
+            </details>
+          ) : (
+            ""
+          )}
         </div>
       </div>
     </header>
   );
 }
 
-/** Contato no site público: foto profissional, WhatsApp e redes sociais. */
-export function SiteContact({ identity }: { identity: SiteIdentity }): JSX.Element {
-  const { portrait, whatsapp, social } = identity;
-  const networks = SOCIAL_KEYS.filter((network) => social[network]);
-  if (!portrait && !whatsapp && networks.length === 0) return "";
-  const size = portrait ? scaledSize(portrait, { width: 160 }) : undefined;
+/** Rodapé grafite: nome, cidades, CRECI, menu, WhatsApp e redes sociais. */
+export function SiteFooter({ identity }: { identity: SiteIdentity }): JSX.Element {
+  const cities = citiesText(identity.cities);
+  const pages = sitePages(identity);
+  const networks = SOCIAL_KEYS.filter((network) => identity.social[network]);
+  const hasContact = Boolean(identity.whatsapp) || networks.length > 0;
+  const year = new Date().getFullYear();
   return (
-    <footer class="site-contact">
-      <h2>Contato</h2>
-      {portrait && size ? (
-        <img
-          src={siteImageUrl(portrait)}
-          width={String(size.width)}
-          height={String(size.height)}
-          alt={`Foto de ${identity.name}`}
-          loading="lazy"
-        />
-      ) : (
-        ""
-      )}
-      {whatsapp ? (
-        <p>
-          <a href={whatsappUrl(whatsapp)} rel="noopener noreferrer" class="button">
-            Conversar no WhatsApp
-          </a>{" "}
-          <span safe>{formatWhatsapp(whatsapp)}</span>
-        </p>
-      ) : (
-        ""
-      )}
-      {networks.length > 0 ? (
-        <ul class="social">
-          {networks.map((network) => (
-            <li>
-              <a href={social[network]} rel="noopener noreferrer me">
-                {SOCIAL_NETWORKS[network].label}
-              </a>
-            </li>
-          ))}
-        </ul>
-      ) : (
-        ""
-      )}
+    <footer class="ftr">
+      <div class="wrap">
+        <div class="stack ftr-about">
+          <a class="brand" href="/">
+            <Logo identity={identity} height={38} />
+            <span class="brand-name" safe>
+              {identity.name}
+            </span>
+          </a>
+          {cities ? <p safe>{`${cities}.`}</p> : ""}
+          {identity.creci ? <p class="ftr-creci" safe>{`CRECI ${identity.creci}`}</p> : ""}
+        </div>
+        <div>
+          <h2 class="ftr-h">Navegação</h2>
+          <ul>
+            {pages.map((page) => (
+              <li>
+                <a href={page.href} safe>
+                  {page.label}
+                </a>
+              </li>
+            ))}
+          </ul>
+        </div>
+        {hasContact ? (
+          <div class="stack ftr-contact">
+            <h2 class="ftr-h">Fale com a gente</h2>
+            {identity.whatsapp ? (
+              <ul>
+                <li>
+                  <a href={whatsappUrl(identity.whatsapp)} rel="noopener noreferrer">
+                    <Icon name="chat" />
+                    <span safe>{`WhatsApp ${formatWhatsapp(identity.whatsapp)}`}</span>
+                  </a>
+                </li>
+              </ul>
+            ) : (
+              ""
+            )}
+            {networks.length > 0 ? (
+              <ul class="soc">
+                {networks.map((network) => (
+                  <li>
+                    <a
+                      href={identity.social[network]}
+                      rel="noopener noreferrer me"
+                      aria-label={SOCIAL_NETWORKS[network].label}
+                    >
+                      <Icon name={SOCIAL_ICONS[network]} />
+                    </a>
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              ""
+            )}
+          </div>
+        ) : (
+          ""
+        )}
+        <div class="ftr-bottom">
+          <span safe>{`© ${year} ${identity.name}`}</span>
+          <span>Site feito com Open Real Estate</span>
+        </div>
+      </div>
     </footer>
+  );
+}
+
+/** Faixa do corretor: foto profissional, convite e WhatsApp. Some sem foto e sem WhatsApp. */
+export function AgentBand({ identity }: { identity: SiteIdentity }): JSX.Element {
+  const { portrait, whatsapp } = identity;
+  if (!portrait && !whatsapp) return "";
+  const photo = portrait ? portraitImage(IDENTITY_PREFIX, portrait, 80) : undefined;
+  return (
+    <section class="agent-band" aria-labelledby="fale-direto">
+      <div class="stack">
+        <div class="who">
+          {photo ? (
+            <img
+              class="avatar av-80"
+              src={photo.src}
+              srcset={photo.srcset}
+              sizes="80px"
+              width={photo.width}
+              height={photo.height}
+              alt={`Foto de ${identity.name}`}
+              loading="lazy"
+            />
+          ) : (
+            ""
+          )}
+          <h2 id="fale-direto" class="who-name" safe>
+            {identity.name}
+          </h2>
+        </div>
+        <p class="t2">
+          Fale direto pelo WhatsApp: mandamos fotos extras, vídeo e marcamos a visita no horário que
+          for melhor para você.
+        </p>
+      </div>
+      {whatsapp ? (
+        <div class="row">
+          <a class="btn btn-primary" href={whatsappUrl(whatsapp)} rel="noopener noreferrer">
+            <Icon name="chat" />
+            Conversar no WhatsApp
+          </a>
+          <span class="t2 num" safe>
+            {formatWhatsapp(whatsapp)}
+          </span>
+          {identity.teamSize >= 2 ? (
+            <a class="btn btn-secondary" href="/equipe">
+              <Icon name="users" />
+              Conheça a equipe
+            </a>
+          ) : (
+            ""
+          )}
+        </div>
+      ) : (
+        ""
+      )}
+    </section>
+  );
+}
+
+/** Estado vazio: ícone, título, frase e ações. */
+export function EmptyState({
+  icon,
+  title,
+  heading = "h2",
+  children,
+}: PropsWithChildren<{ icon: IconName; title: string; heading?: "h1" | "h2" }>): JSX.Element {
+  return (
+    <div class="empty">
+      <span class="ic">
+        <Icon name={icon} size={28} />
+      </span>
+      {heading === "h1" ? <h1 safe>{title}</h1> : <h2 safe>{title}</h2>}
+      {children}
+    </div>
+  );
+}
+
+/** Página que não existe (ou uma página institucional sem dados): 404 com caminho de volta. */
+export function NotFoundContent(): JSX.Element {
+  return (
+    <div class="wrap page-body stack not-found">
+      <p class="eyebrow">Erro 404</p>
+      <h1>Não achamos esta página</h1>
+      <p class="t2">O endereço pode ter mudado. Os imóveis continuam aqui:</p>
+      <div class="row">
+        <a class="btn btn-primary" href="/">
+          Ver os imóveis
+        </a>
+      </div>
+    </div>
+  );
+}
+
+/** Página do site público: cabeçalho, conteúdo e rodapé no Layout. */
+export function PublicPage({
+  identity,
+  title,
+  current,
+  ogImage,
+  meta,
+  scripts,
+  children,
+}: PropsWithChildren<{
+  identity: SiteIdentity;
+  title: string;
+  current: string;
+  ogImage?: string | undefined;
+  meta?: PageMeta | undefined;
+  scripts?: string[];
+}>): JSX.Element {
+  return (
+    <Layout
+      title={title}
+      ogImage={ogImage}
+      meta={meta}
+      scripts={scripts}
+      appearance={identity.appearance}
+    >
+      <a class="skip" href="#conteudo">
+        Pular para o conteúdo
+      </a>
+      <SiteHeader identity={identity} current={current} />
+      <main id="conteudo" class="site-main">
+        {children}
+      </main>
+      <SiteFooter identity={identity} />
+    </Layout>
   );
 }

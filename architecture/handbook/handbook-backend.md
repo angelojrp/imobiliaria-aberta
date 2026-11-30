@@ -22,7 +22,7 @@ src/
   updates/         versão instalada e consulta das versões publicadas (releases.ts)
   routes/          um plugin por área (health.ts, theme.ts, identity.ts, installer.tsx, login.tsx, photos.ts, panel/, ...)
   views/           componentes TSX compartilhados (layout, formulários)
-assets/            scripts do navegador (passkey.js, photos.js), servidos por routes/assets.ts
+assets/            arquivos do navegador servidos por routes/assets.ts: scripts (passkey.js, photos.js), CSS base (site.css), ícones (icones.svg) e fonte (fonts/)
 drizzle/           migrações SQL versionadas
 test/              Vitest + app.inject() contra MySQL real
 ```
@@ -79,8 +79,24 @@ export const offerRoutes: FastifyPluginAsyncTypebox<{ db: Database }> = async (a
 - Interatividade do painel com atributos `hx-*` do htmx. Sem `<script>` inline.
 - Responda HTML com `reply.type("text/html; charset=utf-8").send(html)`.
 - Nome do site: leia de `site.identity()` ([`src/site/settings.ts`](../../src/site/settings.ts)), recebido nas opções do plugin. Não use `config.SITE_NAME`, que só vale antes da instalação.
-- Cabeçalho e contato do site público: use `SiteHeader` e `SiteContact` de [`src/views/site.tsx`](../../src/views/site.tsx). Eles mostram o logotipo, as cidades, o WhatsApp, as redes e a foto já validados por `loadSiteIdentity`. Para o WhatsApp de um anúncio, use `identity.whatsapp` com `whatsappUrl()`.
-- Cor e estilo: a CSP proíbe `style` inline. O [`Layout`](../../src/views/layout.tsx) liga a folha `/tema.css` ([`src/routes/theme.ts`](../../src/routes/theme.ts)), que traz as variáveis `--brand` e `--brand-contrast`. Use classes e essas variáveis.
+- Página do site público: envolva o conteúdo em `PublicPage` de [`src/views/site.tsx`](../../src/views/site.tsx), que monta o cabeçalho (faixa com as cidades, logotipo, menu e WhatsApp), o `<main id="conteudo">` e o rodapé com os contatos, já validados por `loadSiteIdentity`. Use `AgentBand` para o convite ao WhatsApp com a foto profissional e `EmptyState` para estados vazios. O menu vem de `sitePages()`: uma página nova só entra lá quando tem dados. Para o WhatsApp de um anúncio, use `identity.whatsapp` com `whatsappUrl()`.
+- Cartão de oferta: `OfferCard` de [`src/views/offer-card.tsx`](../../src/views/offer-card.tsx), dentro de `<ul class="cards">`.
+- Cor e estilo: a CSP proíbe `style` inline. O [`Layout`](../../src/views/layout.tsx) liga a folha `/tema.css` ([`src/routes/theme.ts`](../../src/routes/theme.ts)), com as variáveis da paleta, e o CSS base [`assets/site.css`](../../assets/site.css), com os componentes. Use as classes do CSS base.
+
+### Sistema visual ([ADR-008](../../docs/adr/adr-008-identidade-visual.md))
+
+Os tokens, os componentes, os pontos de quebra e o checklist de acessibilidade estão no [guia de identidade visual](../../docs/design/identidade-visual.md). As regras abaixo valem para toda tela nova ou redesenhada. As telas atuais usam elementos sem classe, estilizados no fim do `site.css`; cada redesenho (#65, #69) troca a marcação e apaga o que deixar de ser usado.
+
+- **Cor:** use os apelidos `--ink` (texto e ícones da cor), `--soft` (fundos de destaque) e `--focus`, e `--brand-fill` com `--brand-contrast` em botões principais. Não use `--brand` para texto: ela pode não ter contraste. Nunca calcule cor na view; a paleta vem de `src/site/palette.ts`, pelo `/tema.css`.
+- **Componentes:** monte a tela com as classes do guia (`.btn`, `.chip`, `.field`, `.card`, `.alert`, `.empty`...). Variação de estado é classe ou atributo (`aria-current`, `aria-invalid`, `data-*`), nunca `style=`.
+- **Ícones:** `<Icon name="bed" />` de [`src/views/icons.tsx`](../../src/views/icons.tsx). Botão só de ícone leva `aria-label`. Ícone novo: `<symbol>` em `assets/icones.svg` e o nome em `ICON_NAMES`.
+- **Arquivo estático novo** (CSS, script, imagem): registre em `SOURCES` de [`src/routes/assets.ts`](../../src/routes/assets.ts) e ligue com `assetUrl()`, que acrescenta o hash do conteúdo e libera o cache longo. Arquivo de terceiros vai com a licença ao lado e o aviso no `NOTICE` (`make license-check` confere).
+- **Layout:** o mesmo HTML no celular e no desktop; o CSS muda a partir de 560 px e 880 px. Não renderize marcação diferente por dispositivo.
+- **JavaScript:** só melhoria progressiva, em arquivo de `assets/` com `defer`, registrado em [`src/routes/assets.ts`](../../src/routes/assets.ts). Toda ação funciona por link ou form POST sem ele.
+- **Imagens:** toda `<img>` com `width`, `height` e `alt` (vazio se for decorativa); `srcset` e `sizes` quando houver variantes (#64); `loading="lazy"` fora da primeira dobra.
+- **Mapa:** nunca iframe nem tiles de terceiros; use link `geo:` com a localização já cortada por `publicLocation`.
+- **Página institucional nova** (Sobre, Equipe, Contato): sem dados, responde 404 com `NotFoundContent` e não aparece no menu do cabeçalho nem do rodapé. A regra de quando ela existe fica em `sitePages()` ([`src/views/site.tsx`](../../src/views/site.tsx)); veja [`src/routes/about.tsx`](../../src/routes/about.tsx).
+- **Antes do PR:** passe a tela pelo [checklist WCAG AA](../../docs/design/identidade-visual.md#checklist-wcag-aa) em 360 px e em 1280 px, sem JavaScript, com a cor padrão e uma cor clara.
 
 ---
 
@@ -111,6 +127,13 @@ A autenticação usa o **Better Auth** (adaptador Drizzle, plugins de link por e
 | Painel e tela de Segurança (`/painel/*`) | [`src/routes/panel/`](../../src/routes/panel/index.tsx) |
 | Usuários, sessões e passkeys no banco | [`src/auth/users.ts`](../../src/auth/users.ts) |
 | Script de passkey no navegador | [`assets/passkey.js`](../../assets/passkey.js) |
+
+### Tela nova do painel ([ADR-008](../../docs/adr/adr-008-identidade-visual.md), #69)
+
+- Envolva a tela em `PanelPage` com `panelShell(request, reply, siteName)` e use `PanelHead` para o título, o link de volta e a ação principal ([`src/views/panel.tsx`](../../src/views/panel.tsx)). O item do menu vem de `current`.
+- Ação destrutiva (excluir, remover acesso): `ConfirmLink` aponta para uma rota GET de confirmação, que responde com `ConfirmContent`, e leva o POST real em `data-confirm-action`. Sem JavaScript, a pessoa confirma na página; com `assets/confirmar.js`, num `<dialog>`.
+- Estado sempre com ícone e texto: `Chip`. Sessões aparecem por `describeUserAgent` ([`src/auth/user-agent.ts`](../../src/auth/user-agent.ts)), nunca pelo User-Agent bruto.
+- Confira a tela em 360 px, sem rolagem horizontal.
 
 ### Rota nova do painel
 
@@ -190,12 +213,14 @@ Um **imóvel** (`properties`) descreve o bem; cada **oferta** (`offers`) traz fi
 - **Faça:** leia ofertas para o site público só por `listPublishedOffers` ou por uma consulta nova em `src/catalog/catalog.ts` que mantenha `status = 'published'` e `available = true` e selecione só campos públicos.
 - **Faça:** acrescente um tipo, finalidade ou estado em `model.ts`, com o rótulo. O banco guarda o código em `varchar` e não precisa de migração.
 - **Faça:** passe a localização por `publicLocation` antes de mandá-la ao site ou ao feed. O imóvel guarda município, bairro, referência e ponto, mas o anúncio mostra só até a precisão escolhida pelo corretor (`location_precision`). Uma consulta pública nunca devolve as colunas de localização cruas.
+- **Faça:** para a busca e os cartões, use `listPublishedListings` (um item por imóvel, com todas as ofertas no ar e a da finalidade filtrada em `featured`, #74); para a página do imóvel, `findPublicListing` (devolve `"gone"` para responder 410). As duas partem de `listPublishedOffers`.
 - **Faça:** filtre a busca pública pelos parâmetros de `listPublishedOffers` (`purpose`, `type`, `locality`). A localidade é comparada com `matchesLocality` sobre a localização já cortada, sem acento nem maiúscula: buscar por um bairro que o anúncio não mostra não encontra a oferta.
 - **Faça:** guarde preço em centavos (`priceCents`) e formate com `formatOfferPrice` (venda: total; aluguel: `/mês`).
 - **Faça:** quando um formulário falhar, responda 400 com a página de novo, os valores digitados e as mensagens fixas de `forms.ts`.
 - **Não faça:** mude o estado da oferta por outro caminho que não `publishOffer` e `withdrawOffer`. Editar preço ou dados do imóvel não muda o estado.
 - **Não faça:** apague imóveis ou ofertas. Retirar do site cobre o MVP.
 - **Faça:** leve campos adicionais ao site só pelos que `listPublishedOffers` devolve em `attributes` (públicos, preenchidos e do tipo atual do imóvel).
+- **Faça:** para o WhatsApp de um anúncio, use `offerWhatsapp(offer, identity.whatsapp)`: ele usa o corretor responsável (`offer.responsible`, só se visível no site) ou o WhatsApp do site (#71).
 - **Não faça:** acrescente colunas em `properties` para uma informação que só vale para um tipo. Use um campo adicional; se ele precisar de um formato novo, acrescente o código em `ATTRIBUTE_VALUE_TYPES` (`model.ts`).
 - **Não faça:** mude o tipo do imóvel ou o formato de um campo existente, nem exclua um campo com valores.
 
@@ -212,6 +237,9 @@ As fotos pertencem ao **imóvel** (`property_photos`), não à oferta. A posiç�
 | Gravação, ordem, troca, exclusão e leitura pública | [`src/catalog/photos.ts`](../../src/catalog/photos.ts) |
 | Telas e ações do painel (`/painel/imoveis/:id/fotos/*`) | [`src/routes/panel/photos.tsx`](../../src/routes/panel/photos.tsx) |
 | Foto no site (`/fotos/:arquivo`) | [`src/routes/photos.ts`](../../src/routes/photos.ts) |
+| Versões reduzidas (geração, nomes, exclusão) | [`src/media/variants.ts`](../../src/media/variants.ts) |
+| Endereços das versões para as views (`srcset`) | [`src/views/images.ts`](../../src/views/images.ts) |
+| Fotos da equipe (`/painel/site/equipe/:id/foto`, `/equipe/fotos/:arquivo`) | [`src/routes/panel/team.tsx`](../../src/routes/panel/team.tsx), [`src/routes/team.tsx`](../../src/routes/team.tsx) e [`src/site/team.ts`](../../src/site/team.ts) |
 | Logotipo e foto profissional (`/painel/site`, `/identidade/:arquivo`) | [`src/routes/panel/site.tsx`](../../src/routes/panel/site.tsx), [`src/routes/identity.ts`](../../src/routes/identity.ts) e [`src/site/settings.ts`](../../src/site/settings.ts) |
 | Redução no navegador antes do envio | [`assets/photos.js`](../../assets/photos.js) |
 | Limites do multipart | [`src/routes/panel/index.tsx`](../../src/routes/panel/index.tsx) |
@@ -225,6 +253,9 @@ Fluxo de um envio: o navegador reduz cada foto (lado maior até 2048 px, JPEG) �
 - **Faça:** mude a galeria só pelas funções de `src/catalog/photos.ts`: elas travam o imóvel e renumeram as posições.
 - **Faça:** mostre fotos no site só pelas URLs de `PublicPhoto` (`/fotos/:arquivo`). A rota pública aplica o mesmo filtro de `listPublishedOffers`.
 - **Faça:** responda erro de envio com a página do imóvel de novo e mensagens fixas por arquivo. O nome do arquivo só aparece escapado (`safe`).
+- **Faça:** mostre fotos, logotipo e retrato pelas versões reduzidas: `responsivePhoto`, `logoImage` e `portraitImage` de `src/views/images.ts`, com `sizes` do espaço em que a imagem aparece. A variante é gerada na primeira leitura ([ADR-008 §8](../../docs/adr/adr-008-identidade-visual.md#8-versões-reduzidas-das-imagens-geradas-no-servidor)).
+- **Faça:** apague imagens só por `deleteWithVariants`, para não deixar variantes órfãs.
+- **Faça:** para uma variante nova, acrescente o nome no conjunto de `src/media/variants.ts`; a rota já aceita o padrão do conjunto.
 - **Não faça:** acrescente uma biblioteca nativa de imagem sem um ADR: o build da hospedagem compartilhada pode não ter os binários.
 - **Não faça:** sirva fotos de dentro da pasta pública nem com o tipo enviado pelo navegador.
 - **Não faça:** registre outro parser multipart no painel. O atual roda antes do hook de CSRF, para o token do formulário ser lido do corpo.

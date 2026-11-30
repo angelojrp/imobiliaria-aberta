@@ -1,18 +1,85 @@
 import type { PropsWithChildren } from "@kitajs/html";
+import { assetUrl } from "../routes/assets.js";
+import type { Appearance } from "../site/settings.js";
 
-export type LayoutProps = PropsWithChildren<{ title: string; scripts?: string[] }>;
+/**
+ * Metadados de busca e de compartilhamento (Open Graph). Os endereços são
+ * absolutos (BASE_URL). Sem `description`, nada disso é emitido.
+ */
+export interface PageMeta {
+  description: string;
+  siteName: string;
+  /** Título da prévia; padrão: o título da página. */
+  ogTitle?: string | undefined;
+  canonical?: string | undefined;
+  /** Imagem de compartilhamento (1200 × 630). */
+  ogImage?: string | undefined;
+  ogImageAlt?: string | undefined;
+}
 
-export function Layout({ title, scripts = [], children }: LayoutProps): JSX.Element {
+export type LayoutProps = PropsWithChildren<{
+  title: string;
+  scripts?: string[] | undefined;
+  /** Endereço absoluto da imagem de compartilhamento (1200 × 630), para og:image. */
+  ogImage?: string | undefined;
+  meta?: PageMeta | undefined;
+  /**
+   * Aparência (#70): "auto" segue o aparelho; "clara" e "escura" fixam. O padrão
+   * é "clara", para as telas do painel e do instalador; o site público passa a
+   * escolha do dono.
+   */
+  appearance?: Appearance;
+}>;
+
+export function Layout({
+  title,
+  scripts = [],
+  ogImage,
+  meta,
+  appearance = "clara",
+  children,
+}: LayoutProps): JSX.Element {
+  const image = meta?.ogImage ?? ogImage;
   return (
     <>
       {"<!doctype html>"}
-      <html lang="pt-BR">
+      <html lang="pt-BR" data-aparencia={appearance === "auto" ? undefined : appearance}>
         <head>
           <meta charset="utf-8" />
           <meta name="viewport" content="width=device-width, initial-scale=1" />
           <title safe>{title}</title>
-          {/* Cor do site: folha gerada em src/routes/theme.ts (a CSP proíbe style inline). */}
+          {meta ? (
+            <>
+              <meta name="description" content={meta.description} />
+              {meta.canonical ? <link rel="canonical" href={meta.canonical} /> : ""}
+              <meta property="og:type" content="website" />
+              <meta property="og:site_name" content={meta.siteName} />
+              <meta property="og:title" content={meta.ogTitle ?? title} />
+              <meta property="og:description" content={meta.description} />
+              {meta.canonical ? <meta property="og:url" content={meta.canonical} /> : ""}
+            </>
+          ) : image ? (
+            <meta property="og:title" content={title} />
+          ) : (
+            ""
+          )}
+          {image ? <meta property="og:image" content={image} /> : ""}
+          {image && meta?.ogImageAlt ? (
+            <meta property="og:image:alt" content={meta.ogImageAlt} />
+          ) : (
+            ""
+          )}
+          <link
+            rel="preload"
+            href={assetUrl("/assets/fonts/figtree.woff2")}
+            as="font"
+            type="font/woff2"
+            crossorigin="anonymous"
+          />
+          {/* Cor do site: variáveis geradas em src/routes/theme.ts (a CSP proíbe style inline). */}
           <link rel="stylesheet" href="/tema.css" />
+          {/* Componentes do sistema visual (ADR-008), com cache longo. */}
+          <link rel="stylesheet" href={assetUrl("/assets/site.css")} />
           {scripts.map((src) => (
             <script src={src} defer></script>
           ))}

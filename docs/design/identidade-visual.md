@@ -1,0 +1,227 @@
+# Identidade visual "Vitrine local"
+
+Guia do sistema visual do site público e do painel: tokens, componentes, pontos de quebra e o checklist de acessibilidade de cada tela. As decisões e o porquê estão no [ADR-008](../adr/adr-008-identidade-visual.md); as regras normativas, no [blueprint backend](../../architecture/blueprint/blueprint-backend.yaml); os passos de codificação, no [handbook backend](../../architecture/handbook/handbook-backend.md#4-views-tsx).
+
+A referência visual é a [proposta de UX (canvas)](https://claude.ai/artifact/2tZoUzCCeMePJPzP5LcKFm), aprovada em 29/11/2026, com acesso restrito ao mantenedor. Quando este guia e o canvas divergirem, vale este guia; corrija-o no mesmo PR que mudar a regra.
+
+> **Estado:** este guia descreve o alvo. As issues do épico [#61](https://github.com/angelojrp/open-real-estate/issues/61) implementam cada parte; a seção [Telas](#telas) indica a issue de cada uma. As capturas de cada tela entram aqui junto com a issue que a implementa, tiradas das telas reais com dados e imagens fictícias.
+
+## Princípios
+
+- **Uma cor do corretor, usada com parcimônia:** em ações, selos e detalhes. O resto é neutro e quente, e a foto do imóvel é a protagonista.
+- **Contraste por cálculo:** qualquer cor `#rrggbb` gera um tema que passa no WCAG AA. O corretor nunca recebe aviso de contraste.
+- **Mesmo HTML no celular e no desktop:** o layout muda só pelo CSS.
+- **Funciona sem JavaScript:** scripts só melhoram a experiência.
+- **CSP só com `'self'`:** nenhum `style=`, `<style>` ou `<script>` inline, nenhum recurso de terceiros, nem mapa embutido.
+- **Dados novos são opcionais:** uma página sem dados não aparece no menu, e um site recém-instalado continua funcionando.
+
+## Tokens
+
+Os tokens são variáveis CSS. As da cor vêm do `/tema.css`, gerado pelo servidor; os neutros ficam no CSS base estático.
+
+### Derivados da cor do corretor
+
+| Variável | Uso | Regra |
+| --- | --- | --- |
+| `--brand` | a cor escolhida | sem ajuste; só em superfícies decorativas grandes (faixa do cabeçalho, borda do rodapé) |
+| `--brand-contrast` | texto e ícones sobre `--brand-fill` | branco ou `#16130f`, o de maior contraste |
+| `--brand-fill` | fundo do botão principal, pontos e passos ativos | ≥ 4,5:1 com `--brand-contrast` |
+| `--brand-hover` | botão principal em hover | `--brand-fill` com 12% a mais na mesma direção |
+| `--brand-ink` | links, ícones e texto da cor no modo claro | ≥ 4,5:1 contra `#ffffff`, `--bg` e `--brand-soft` |
+| `--brand-soft` | fundo de selo, destaque e item de menu atual | 10% da cor sobre branco |
+| `--brand-line` | bordas e tracejados decorativos | 30% da cor sobre branco; nunca a única indicação de algo |
+| `--brand-ink-d` | links no modo escuro | ≥ 4,5:1 contra `--surface` e `--bg` escuros |
+| `--brand-soft-d` | fundo de selo no modo escuro | 20% da cor sobre o fundo escuro |
+
+Os componentes não usam essas variáveis direto para texto: usam os apelidos `--ink`, `--soft` e `--focus`, que o tema aponta para a versão clara ou escura.
+
+Exemplos calculados pela regra:
+
+| Cor | Botão | Links | Observação |
+| --- | --- | --- | --- |
+| Petróleo `#16707a` | branco sobre `#16707a`, 5,8:1 | `#16707a`, 5,8:1 | a cor já passa; nada muda |
+| Terracota `#c4572b` | branco sobre `#c0552a`, 4,6:1 | `#b04e27`, 4,6:1 também sobre o selo | a original dava 4,43:1 |
+| Mostarda `#e3b23c` | `#16130f` sobre `#e3b23c`, 9,4:1 | `#886b24`, 4,6:1 | cor clara: o texto do botão fica escuro |
+| Petróleo, modo escuro | branco sobre `#16707a`, 5,8:1 | `#5fa3aa`, 5,9:1 | os neutros trocam; a cor clareia só no texto |
+
+### Neutros e estados
+
+| Variável | Claro | Escuro | Uso |
+| --- | --- | --- | --- |
+| `--bg` | `#f7f5f1` | `#121314` | fundo da página |
+| `--surface` | `#ffffff` | `#1b1d1f` | cartões, campos, cabeçalho |
+| `--surface-2` | `#f0ede7` | `#24272a` | trilhos, segmentos, hover |
+| `--line` | `#e4dfd6` | `#2f3337` | divisórias decorativas |
+| `--line-strong` | `#cbc4b8` | `#4a4f54` | borda do botão secundário |
+| `--field` | `#8f877b` | `#7f786e` | borda de campo, ≥ 3:1 |
+| `--text` | `#1c1a17` | `#f1efeb` | texto principal, 16,1:1 |
+| `--text-2` | `#57524b` | `#c9c4bc` | texto de apoio, 7,1:1 |
+| `--muted` | `#6b655d` | `#a8a298` | rótulos e notas, 5,3:1 no `--bg` |
+| `--ok` / `--ok-soft` | `#1e7d32` / `#e5f2e7` | `#6cc47e` / `#1b2e20` | OK, publicada, disponível |
+| `--warn` / `--warn-soft` | `#9a5b00` / `#fbf0dc` | `#e8b25a` / `#33281a` | Atenção, indisponível |
+| `--err` / `--err-soft` | `#b3261e` / `#fbe9e7` | `#f08a80` / `#3a1f1c` | Corrigir, excluir |
+
+O rodapé é grafite fixo (`#1c1a17`, texto `#e9e5de`), com borda superior de 4 px em `--brand-fill`, nos dois modos.
+
+### Tipografia
+
+Figtree (OFL-1.1), um `woff2` variável com subconjunto latino servido pelo próprio site, com a pilha de reserva `system-ui, -apple-system, "Segoe UI", Roboto, sans-serif`. Preços e áreas usam `font-variant-numeric: tabular-nums`.
+
+| Papel | Tamanho / peso | Exemplo |
+| --- | --- | --- |
+| Display (hero) | 32 no celular, 52 no desktop / 700 | Seu próximo endereço |
+| Título de página (`h1`) | 30 no celular, 40 no desktop / 700 | Casas à venda em Cidade Exemplo |
+| Seção (`h2`) | 22 / 700 | Imóveis recentes |
+| Subtítulo (`h3`) | 18 / 650 | Casa com quintal no Centro |
+| Preço no anúncio | 32 / 800 | R$ 450.000,00 |
+| Preço no cartão | 22 / 750, `/mês` em 15 / 550 | R$ 3.000,00/mês |
+| Texto | 16 / 400, entrelinha 1,5 | descrição do imóvel |
+| Apoio | 14 | Centro · Cidade Exemplo |
+| Rótulo (eyebrow) | 13 / 650, caixa alta, espaçamento 0,06em | Nossa história |
+
+Texto nunca abaixo de 13 px.
+
+### Espaçamento, raios e sombras
+
+- **Espaçamento:** base 4 — 4, 8, 12, 16, 24, 32, 48, 56.
+- **Raios:** 8 (miniaturas), 12 (campos e botões), 18 (cartões e caixas), 28 (fotos de destaque), 999 (selos e pílulas).
+- **Sombras:** `--sh-1` em repouso (cartões), `--sh-2` na busca e no hover, `--sh-3` em diálogos.
+
+### Layout e pontos de quebra
+
+- Conteúdo até **1200 px**, centralizado, com margem lateral de **16 px** no celular e **32 px** a partir de 880 px.
+- **560 px:** grades de cartões, equipe e fotos passam a 2 colunas.
+- **880 px:** cabeçalho com menu e botão de WhatsApp, hero em 2 colunas, cartões em 3 colunas, equipe em 4, anúncio com coluna lateral fixa, painel com menu lateral.
+- Sem rolagem horizontal em 320 px nem com zoom de 200%. Tabelas largas rolam dentro de uma caixa própria.
+
+## Componentes
+
+Cada componente é uma classe no CSS base. Estado, cor e variação são classe ou atributo (`aria-current`, `aria-invalid`, `data-*`), nunca `style=`.
+
+| Componente | Classes | Regras |
+| --- | --- | --- |
+| Botão | `.btn` + `.btn-primary`, `.btn-secondary`, `.btn-ghost`, `.btn-danger`; tamanhos `.btn-sm` (44 px), padrão (48 px), `.btn-lg` (56 px); `.btn-block` | Principal em `--brand-fill`/`--brand-contrast`; um principal por área. Desabilitado com `disabled`, nunca só pela cor. |
+| Botão só de ícone | `.icon-btn`, `.icon-btn.sq`, `.icon-btn.danger` | 44 × 44 px e `aria-label` sempre. |
+| Selo | `.chip` + `.chip-brand`, `.chip-solid`, `.chip-ok`, `.chip-warn`, `.chip-err`, `.chip-line`; filtro removível `.chip-x` | Texto e ícone; nunca só cor. |
+| Campo | `.field` > `.label` + `.input`/`.select`/`.textarea` + `.hint`/`.err-msg`; `.input-icon` | Altura 48 px, borda `--field`; erro com `aria-invalid` e `aria-describedby` apontando para `.err-msg`. |
+| Segmento | `.seg` com `<input type="radio">` dentro de `<label>` | Grupo com `role="radiogroup"` e `aria-label`; foco visível no item. |
+| Caixa de seleção e cartão de opção | `.check`, `.radio-card` | Alvo de 44 px; `accent-color: var(--brand-fill)`. |
+| Alerta | `.alert` + `.alert-ok`, `.alert-warn`, `.alert-err`, `.alert-info` | Ícone e a palavra "OK.", "Atenção." ou "Corrigir." no início. Resumo de erro de formulário com `role="alert"` só depois do envio. |
+| Caixa | `.box`, `.box-soft`, `.divider` | Superfícies de agrupamento. |
+| Cabeçalho público | `.hdr-band` (faixa da cor com as cidades) + `.hdr-bar` (logotipo, nome, menu, WhatsApp); `<details class="menu">` no celular | Menu só com as páginas que existem; página atual com `aria-current="page"`. |
+| Cartão do imóvel | `.card` > `.card-media` (foto 4:3, `.card-badges`, `.card-count`) + `.card-body` (`.price`, `.card-title` com `.card-link`, `.loc`, `.feats`, `.also`) | Um cartão por imóvel, com todas as ofertas (#74). O título é o único link e cobre o cartão inteiro (`.card-link::after`): cursor de link e contorno de foco no cartão. A foto é decorativa (`alt=""`) porque o título está no texto. |
+| Busca | `.search`, `.search-fields`, `.type-pills`, `.filter-sum` (resumo em `<details>` no celular), `.filter-chips` | Os parâmetros da busca não mudam. |
+| Carrossel e lightbox | `.gal`, `.gal-track`, `.gal-slide`, `.gal-nav`, `.gal-full`, `.gal-thumbs`; `dialog.lb` | Ver a issue #21 e o [ADR-008 §6](../adr/adr-008-identidade-visual.md#6-javascript-só-como-melhoria-progressiva). |
+| Faixa do corretor | `.agent-band`, `.avatar` (`.av-48` a `.av-112`) | WhatsApp como ação principal. |
+| Rodapé | `.ftr`, `.ftr-bottom` | Contatos, redes, cidades e CRECI quando houver. |
+| Estado vazio | `.empty` | Ícone, frase curta e uma ação. |
+| Painel | `.pn`, `.pn-side`, `.pn-nav`, `.pn-link`, `.pn-main`, `.pn-head`, `.tabs`/`.tab`, `.prop-row`, `.offer`, `.form-grid`, `.drop`, `.ph-grid`/`.ph-item`, `.chk` (verificações do instalador), `.steps`, `.update` | Menu lateral a partir de 880 px; abas e menu rolam na horizontal no celular. |
+| Diálogo | `<dialog class="dlg">` + `.dlg-acts` | `showModal()`, foco inicial em "Cancelar", Esc fecha e o foco volta ao botão de origem. Sem JavaScript, a confirmação é uma página. No painel, use `ConfirmLink` e `ConfirmContent` de `src/views/panel.tsx`; o `assets/confirmar.js` monta o diálogo. |
+| Estrutura do painel | `PanelPage`, `PanelHead`, `Chip` (`src/views/panel.tsx`); `.pn`, `.pn-side`, `.pn-main`, `.tabs`, `.prop-row`, `.offer`, `.ph-grid`, `.drop`, `.list`, `.auth-card` | Menu lateral a partir de 880 px; no celular, uma faixa que rola. Os campos sem classe dos formulários do painel ganham o visual do sistema. |
+
+### Foco e movimento
+
+- Foco visível em todo elemento interativo: `outline: 3px solid var(--focus)` com 2 px de afastamento (1 px em campos). Nunca `outline: none` sem substituto.
+- `@media (prefers-reduced-motion: reduce)` desliga `scroll-behavior: smooth` e as transições.
+
+### Ícones
+
+Sprite em `/assets/icones.svg` (desenhos do Lucide, ISC), usado pelo componente `Icon` de `src/views/icons.tsx`: `<Icon name="bed" />` gera `<svg class="i" aria-hidden="true"><use href="/assets/icones.svg?v=<hash>#bed"/></svg>`, em 16, 18, 20 (padrão), 24 ou 28 px, na cor do texto (`currentColor`).
+
+| Nome | Uso | Nome | Uso |
+| --- | --- | --- | --- |
+| `menu` | abrir menu | `close` | fechar, remover filtro |
+| `search` | busca | `plus` | cadastrar |
+| `pin` | localização | `edit` | editar, rascunho |
+| `bed`, `bath`, `car`, `area`, `land` | características | `trash` | excluir |
+| `house`, `building`, `store`, `tree` | tipos de imóvel | `eye`, `eye-off` | ver no site, retirada |
+| `photo` | contagem de fotos | `check`, `check-circle`, `x-circle` | OK, disponível, corrigir |
+| `chat` | WhatsApp | `alert`, `info` | atenção, informação |
+| `phone`, `mail`, `clock`, `map` | contato | `shield`, `logout`, `users` | segurança, sair, equipe |
+| `share`, `external` | compartilhar, abrir fora | `list`, `tag`, `palette` | menu do painel |
+| `up`, `down` | subir e descer foto | `star` | foto principal |
+| `chevron-left`, `chevron-right`, `chevron-down` | navegação | `instagram`, `facebook`, `youtube` | redes sociais |
+
+Ícone novo: copie o desenho do Lucide 0.469.0 para um `<symbol>` em `assets/icones.svg` e acrescente o nome em `ICON_NAMES`.
+
+## Imagens
+
+| Imagem | Versões | Onde aparece |
+| --- | --- | --- |
+| Foto do imóvel | 480, 800, 1200 e 1600 px de largura; 160 px para miniaturas | cartão (`sizes` até 400 px), carrossel, lightbox, painel |
+| Imagem de compartilhamento | 1200 × 630, recorte central da foto principal | `og:image` |
+| Retrato (foto profissional, equipe, Sobre) | 400 e 800 px, 1:1 | faixa do corretor, equipe, contato |
+| Logotipo | 128 px de altura, PNG ou WebP se houver transparência | cabeçalho e rodapé, num quadrado branco (`.logo-tile`) para continuar legível no modo escuro |
+
+Toda `<img>` tem `width` e `height`; fora da primeira dobra, `loading="lazy"`. A primeira foto da página tem `fetchpriority="high"`.
+
+## Telas
+
+Cada linha aponta para a prancheta do canvas (acesso restrito) e para a issue que implementa a tela.
+
+| Tela | Prancheta | Issue |
+| --- | --- | --- |
+| Fundamentos: tokens, tipografia, componentes | [Main](https://claude.ai/artifact/2tZoUzCCeMePJPzP5LcKFm#artboard-Main), [Cores](https://claude.ai/artifact/2tZoUzCCeMePJPzP5LcKFm#artboard-Cores) | #63 |
+| Home | [Home](https://claude.ai/artifact/2tZoUzCCeMePJPzP5LcKFm#artboard-Home), [Home-desktop](https://claude.ai/artifact/2tZoUzCCeMePJPzP5LcKFm#artboard-Home-desktop) | #65 |
+| Resultados da busca | [Busca](https://claude.ai/artifact/2tZoUzCCeMePJPzP5LcKFm#artboard-Busca), [Busca-desktop](https://claude.ai/artifact/2tZoUzCCeMePJPzP5LcKFm#artboard-Busca-desktop) | #65 |
+| Estados vazios e de erro | [Estados](https://claude.ai/artifact/2tZoUzCCeMePJPzP5LcKFm#artboard-Estados) | #65 |
+| Página do imóvel, carrossel e lightbox | [Imovel](https://claude.ai/artifact/2tZoUzCCeMePJPzP5LcKFm#artboard-Imovel), [Carrossel](https://claude.ai/artifact/2tZoUzCCeMePJPzP5LcKFm#artboard-Carrossel), [Lightbox](https://claude.ai/artifact/2tZoUzCCeMePJPzP5LcKFm#artboard-Lightbox) | #21 |
+| Compartilhamento no WhatsApp | [Compartilhar](https://claude.ai/artifact/2tZoUzCCeMePJPzP5LcKFm#artboard-Compartilhar) | #64, #21 |
+| Sobre | [Sobre](https://claude.ai/artifact/2tZoUzCCeMePJPzP5LcKFm#artboard-Sobre) | #66 |
+| Equipe | [Equipe](https://claude.ai/artifact/2tZoUzCCeMePJPzP5LcKFm#artboard-Equipe) | #67 |
+| Contato | [Contato](https://claude.ai/artifact/2tZoUzCCeMePJPzP5LcKFm#artboard-Contato) | #68 |
+| Painel: Entrar, Instalador, Início, Imóveis, Edição, Identidade, Segurança, Excluir | [Painel-Entrar](https://claude.ai/artifact/2tZoUzCCeMePJPzP5LcKFm#artboard-Painel-Entrar) e seguintes | #69 |
+| Aparência clara, escura ou automática | [Cores](https://claude.ai/artifact/2tZoUzCCeMePJPzP5LcKFm#artboard-Cores) | #70 |
+
+### Capturas
+
+Telas reais com dados e imagens fictícias, tiradas com a cor padrão em 360 px e 1280 px.
+
+| Tela | Celular | Desktop |
+| --- | --- | --- |
+| Home | [home-celular.png](capturas/home-celular.png) | [home-desktop.png](capturas/home-desktop.png) |
+| Resultados da busca | [busca-celular.png](capturas/busca-celular.png) | [busca-desktop.png](capturas/busca-desktop.png) |
+| Sobre | [sobre-celular.png](capturas/sobre-celular.png) | [sobre-desktop.png](capturas/sobre-desktop.png) |
+| Página do imóvel | [imovel-celular.png](capturas/imovel-celular.png) | [imovel-desktop.png](capturas/imovel-desktop.png) · [lightbox-desktop.png](capturas/lightbox-desktop.png) |
+| Equipe | [equipe-celular.png](capturas/equipe-celular.png) | [equipe-desktop.png](capturas/equipe-desktop.png) |
+| Contato | [contato-celular.png](capturas/contato-celular.png) | [contato-desktop.png](capturas/contato-desktop.png) |
+| Painel · Entrar | [painel-entrar-celular.png](capturas/painel-entrar-celular.png) | |
+| Painel · Início | | [painel-inicio-desktop.png](capturas/painel-inicio-desktop.png) |
+| Painel · Imóveis e edição | [painel-imovel-celular.png](capturas/painel-imovel-celular.png) | [painel-imoveis-desktop.png](capturas/painel-imoveis-desktop.png) |
+| Modo escuro | [home-escuro-celular.png](capturas/home-escuro-celular.png) | [contato-escuro-desktop.png](capturas/contato-escuro-desktop.png) |
+
+## Checklist WCAG AA
+
+### Todas as telas
+
+- [ ] Texto com contraste ≥ 4,5:1 (≥ 3:1 a partir de 24 px, ou 18,66 px em negrito), nos modos claro e escuro, com a cor padrão e com terracota `#c4572b` e mostarda `#d9a21b`.
+- [ ] Bordas de campo e ícones que informam algo com ≥ 3:1.
+- [ ] Foco visível de 3 px em todo elemento interativo, na ordem de leitura.
+- [ ] Alvos de toque ≥ 44 × 44 px; botões principais com 48 px.
+- [ ] Estado nunca só por cor: selos e alertas com ícone e texto.
+- [ ] Um `<h1>` por página, títulos em ordem, `<main>`, `<nav aria-label>` e `<footer>`.
+- [ ] Imagens informativas com `alt`; decorativas com `alt=""`; ícones com `aria-hidden="true"`; botões só de ícone com `aria-label`.
+- [ ] Zoom de 200% e largura de 320 px sem rolagem horizontal.
+- [ ] `prefers-reduced-motion` respeitado.
+- [ ] `lang="pt-BR"` e `<title>` próprio por página.
+- [ ] Funciona sem JavaScript.
+
+### Site público
+
+- [ ] **Cabeçalho:** menu do celular em `<details>` com `<summary aria-label="Abrir menu">`; página atual com `aria-current="page"`.
+- [ ] **Busca:** `<form role="search">` com rótulo visível em cada campo; finalidade em `role="radiogroup"`; total de resultados em `role="status"`; filtros removíveis com o nome do filtro no rótulo ("Remover filtro Casa").
+- [ ] **Cartão:** um único link por cartão, com o título do imóvel no texto; preço com `tabular-nums`.
+- [ ] **Página do imóvel:** carrossel com `aria-roledescription="carrossel"` e slides "3 de 6"; setas e miniaturas com `aria-label`; sem autoplay; lightbox em `<dialog>` com Esc, botão "Fechar" e foco de volta em "Tela cheia"; barra de WhatsApp fixa não cobre conteúdo nem o foco.
+- [ ] **Sobre:** texto com quebras de linha preservadas (`white-space: pre-line`), sem HTML do corretor.
+- [ ] **Equipe:** cada botão de WhatsApp com o nome da pessoa no rótulo ("Conversar com Ana Exemplo no WhatsApp").
+- [ ] **Contato:** links `tel:`, `mailto:` e `geo:` com o texto visível do contato; nenhum formulário.
+- [ ] **Estados:** catálogo vazio, nenhum resultado e erro de filtro com uma frase clara e uma ação.
+
+### Painel
+
+- [ ] **Entrar e instalador:** erros ligados ao campo por `aria-describedby`; verificações com ícone e as palavras OK, Atenção ou Corrigir.
+- [ ] **Lista de imóveis:** abas com `aria-current`; selos de situação e disponibilidade com ícone e texto; data da última confirmação em texto.
+- [ ] **Edição do imóvel:** cada botão de foto (subir, descer, principal, substituir, excluir) com `aria-label` que cita a posição da foto; contador de fotos em texto.
+- [ ] **Identidade:** escolha da cor com rótulo e valor em texto; prévia do tema não depende só de cor.
+- [ ] **Segurança:** sessões identificadas por navegador e sistema em texto.
+- [ ] **Excluir:** confirmação antes de excluir, com foco inicial em "Cancelar"; sem JavaScript, uma página de confirmação.

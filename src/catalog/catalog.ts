@@ -1,7 +1,14 @@
 import { randomUUID } from "node:crypto";
 import { and, asc, count, desc, eq, inArray, ne } from "drizzle-orm";
 import type { Database } from "../db/client.js";
-import { offers, properties, propertyAttributes, propertyAttributeValues } from "../db/schema.js";
+import {
+  offers,
+  properties,
+  propertyAttributes,
+  propertyAttributeValues,
+  teamMembers,
+} from "../db/schema.js";
+import { listPublicTeam, type TeamMember } from "../site/team.js";
 import type {
   AttributeInput,
   AttributeValue,
@@ -226,6 +233,8 @@ async function offerExists(db: Database, propertyId: string, offerId: string) {
 /** Campos de uma oferta que podem aparecer no site público. */
 export interface PublicOffer {
   id: string;
+  /** Imóvel da oferta: agrupa as ofertas na busca (#74) e leva à página do imóvel (#21). */
+  propertyId: string;
   purpose: OfferPurpose;
   priceCents: number;
   publishedAt: Date | null;
@@ -246,6 +255,11 @@ export interface PublicOffer {
   attributes: PublicAttribute[];
   /** Galeria na ordem salva; a primeira é a foto principal. */
   photos: PublicPhoto[];
+  /**
+   * Corretor responsável (#71), só se estiver visível no site e com WhatsApp
+   * válido. Sem ele, o anúncio usa o WhatsApp do site (offerWhatsapp).
+   */
+  responsible: TeamMember | undefined;
 }
 
 /** Campo adicional pronto para o site: nome, valor e unidade. */
@@ -262,6 +276,8 @@ export interface PublicOfferFilters {
   type?: PropertyType;
   /** Trecho do município ou do bairro, sem diferença de acento ou maiúscula. */
   locality?: string;
+  /** Só as ofertas de um imóvel (página do imóvel, #21). */
+  propertyId?: string;
 }
 
 /**
@@ -299,6 +315,7 @@ export async function listPublishedOffers(
       latitude: properties.latitude,
       longitude: properties.longitude,
       locationPrecision: properties.locationPrecision,
+      responsibleMemberId: properties.responsibleMemberId,
     })
     .from(offers)
     .innerJoin(properties, eq(offers.propertyId, properties.id))
@@ -308,12 +325,16 @@ export async function listPublishedOffers(
         eq(offers.available, true),
         filters.purpose ? eq(offers.purpose, filters.purpose) : undefined,
         filters.type ? eq(properties.type, filters.type) : undefined,
+        filters.propertyId ? eq(properties.id, filters.propertyId) : undefined,
       ),
     )
     .orderBy(desc(offers.publishedAt), asc(offers.id));
   const propertyIds = rows.map((row) => row.propertyId);
   const attributes = await publicAttributesOf(db, propertyIds);
   const photos = await publicPhotosByProperty(db, propertyIds);
+  // Só pessoas visíveis no site: ocultar ou excluir devolve o anúncio ao WhatsApp do site.
+  const team = rows.some((row) => row.responsibleMemberId) ? await listPublicTeam(db) : [];
+  const members = new Map(team.map((member) => [member.id, member]));
   const list = rows.map(
     ({
       id,
@@ -327,9 +348,11 @@ export async function listPublishedOffers(
       latitude,
       longitude,
       locationPrecision,
+      responsibleMemberId,
       ...property
     }) => ({
       id,
+      propertyId,
       purpose,
       priceCents,
       publishedAt,
@@ -344,6 +367,7 @@ export async function listPublishedOffers(
       }),
       attributes: attributes.get(propertyId) ?? [],
       photos: photos.get(propertyId) ?? [],
+      responsible: responsibleMemberId ? members.get(responsibleMemberId) : undefined,
     }),
   );
   const locality = filters.locality;
@@ -580,4 +604,133 @@ export async function saveAttributeValues(
     await tx.update(properties).set({ updatedAt: now }).where(eq(properties.id, propertyId));
     return true;
   });
+}
+
+/**
+ * WhatsApp do anúncio (#71): o do corretor responsável, se houver um visível no
+ * site, ou o do site. Undefined se nenhum dos dois existir.
+ */
+export function offerWhatsapp(
+  offer: Pick<PublicOffer, "responsible">,
+  siteWhatsapp: string | undefined,
+): string | undefined {
+  return offer.responsible?.whatsapp || siteWhatsapp;
+}
+
+/**
+ * Define (ou tira, com null) o corretor responsável pelo imóvel. Devolve
+ * "not-found" se o imóvel não existir e "invalid-member" se a pessoa não for
+ * da equipe.
+ */
+export async function setResponsibleMember(
+  db: Database,
+  propertyId: string,
+  memberId: string | null,
+): Promise<"saved" | "not-found" | "invalid-member"> {
+  if (memberId) {
+    const [member] = await db
+      .select({ id: teamMembers.id })
+      .from(teamMembers)
+      .where(eq(teamMembers.id, memberId))
+      .limit(1);
+    if (!member) return "invalid-member";
+  }
+  const [result] = await db
+    .update(properties)
+    .set({ responsibleMemberId: memberId, updatedAt: new Date() })
+    .where(eq(properties.id, propertyId));
+  return result.affectedRows > 0 ? "saved" : "not-found";
+}
+
+/** Oferta dentro de um imóvel do site: finalidade e preço. */
+export type PublicOfferSummary = Pick<PublicOffer, "id" | "purpose" | "priceCents" | "publishedAt">;
+
+/**
+ * Imóvel do site público (#74): aparece uma vez, com todas as ofertas
+ * publicadas e disponíveis. `featured` é a oferta em destaque (a da finalidade
+ * filtrada, ou a publicada mais recente); `offers` começa por ela.
+ */
+export interface PublicListing
+  extends Omit<PublicOffer, "id" | "purpose" | "priceCents" | "publishedAt"> {
+  id: string;
+  offers: PublicOfferSummary[];
+  featured: PublicOfferSummary;
+  /** Publicação mais recente entre as ofertas, para a ordem da busca. */
+  publishedAt: Date | null;
+}
+
+/** Agrupa ofertas (já na ordem das mais recentes) por imóvel, destacando a finalidade pedida. */
+export function groupListings(list: PublicOffer[], purpose?: OfferPurpose): PublicListing[] {
+  const byProperty = new Map<string, PublicOffer[]>();
+  for (const offer of list) {
+    const group = byProperty.get(offer.propertyId) ?? [];
+    group.push(offer);
+    byProperty.set(offer.propertyId, group);
+  }
+  const listings: PublicListing[] = [];
+  for (const group of byProperty.values()) {
+    const featured = purpose ? group.find((offer) => offer.purpose === purpose) : group[0];
+    if (!featured) continue;
+    const {
+      id: _id,
+      purpose: _purpose,
+      priceCents: _price,
+      publishedAt,
+      propertyId,
+      ...rest
+    } = featured;
+    const summary = (offer: PublicOffer): PublicOfferSummary => ({
+      id: offer.id,
+      purpose: offer.purpose,
+      priceCents: offer.priceCents,
+      publishedAt: offer.publishedAt,
+    });
+    listings.push({
+      ...rest,
+      propertyId,
+      id: propertyId,
+      featured: summary(featured),
+      offers: [featured, ...group.filter((offer) => offer !== featured)].map(summary),
+      publishedAt: group[0]?.publishedAt ?? publishedAt,
+    });
+  }
+  return listings;
+}
+
+/**
+ * Imóveis que o site público pode mostrar (#74): cada um uma vez, com todas as
+ * ofertas publicadas e disponíveis. O filtro de finalidade encontra o imóvel se
+ * alguma oferta combinar e destaca o preço dela; tipo e localidade como em
+ * listPublishedOffers. Ordem: publicação mais recente primeiro.
+ */
+export async function listPublishedListings(
+  db: Database,
+  filters: PublicOfferFilters = {},
+): Promise<PublicListing[]> {
+  const { purpose, ...rest } = filters;
+  return groupListings(await listPublishedOffers(db, rest), purpose);
+}
+
+/**
+ * Imóvel para a página pública (#21): o imóvel com as ofertas publicadas e
+ * disponíveis, ou "gone" se ele existe mas nenhuma está no ar, ou null se não
+ * existe.
+ */
+export async function findPublicListing(
+  db: Database,
+  propertyId: string,
+  purpose?: OfferPurpose,
+): Promise<PublicListing | "gone" | null> {
+  const [listing] = groupListings(await listPublishedOffers(db, { propertyId }));
+  if (listing) {
+    if (!purpose) return listing;
+    // Quem chega da busca com uma finalidade vê essa oferta em destaque.
+    return groupListings(await listPublishedOffers(db, { propertyId }), purpose)[0] ?? listing;
+  }
+  const [row] = await db
+    .select({ id: properties.id })
+    .from(properties)
+    .where(eq(properties.id, propertyId))
+    .limit(1);
+  return row ? "gone" : null;
 }

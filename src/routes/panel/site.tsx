@@ -6,14 +6,24 @@ import type { Database } from "../../db/client.js";
 import { type ImageRejection, MAX_IMAGE_SIDE, sanitizeImage } from "../../media/images.js";
 import type { MediaStorage } from "../../media/storage.js";
 import {
+  ABOUT_TEXT_MAX,
+  ADDRESS_MAX,
+  APPEARANCE_LABELS,
+  APPEARANCES,
   CITY_MAX,
+  CRECI_MAX,
+  EMAIL_MAX,
   formatWhatsapp,
+  HOURS_MAX,
   MAX_CITIES,
   NAME_MAX,
+  parseSiteAbout,
   parseSiteProfile,
   removeSiteImage,
   replaceSiteImage,
   SITE_IMAGE_KINDS,
+  type SiteAboutErrors,
+  type SiteAboutInput,
   type SiteIdentity,
   type SiteImageKind,
   type SiteProfileErrors,
@@ -22,10 +32,13 @@ import {
   SOCIAL_KEYS,
   SOCIAL_NETWORKS,
   SOCIAL_URL_MAX,
+  saveSiteAbout,
   saveSiteProfile,
+  TAGLINE_MAX,
 } from "../../site/settings.js";
 import { CsrfField, Notice, Section } from "../../views/forms.js";
-import { Layout } from "../../views/layout.js";
+import { Icon } from "../../views/icons.js";
+import { PanelHead, PanelPage, type PanelShell, panelShell } from "../../views/panel.js";
 import { scaledSize, siteImageUrl } from "../../views/site.js";
 import { requireOwner } from "./context.js";
 
@@ -40,6 +53,11 @@ const NOTICES = {
   "logo-removido": "Logotipo removido.",
   "foto-salva": "Foto profissional salva.",
   "foto-removida": "Foto profissional removida.",
+  "capa-salva": "Foto de capa salva.",
+  "capa-removida": "Foto de capa removida.",
+  "sobre-salvo": "Página Sobre salva. Sem a história, ela sai do site.",
+  "foto-sobre-salva": "Foto da página Sobre salva.",
+  "foto-sobre-removida": "Foto da página Sobre removida.",
   "sem-imagem": "Não havia imagem para remover.",
 } as const;
 type NoticeCode = keyof typeof NOTICES;
@@ -63,9 +81,23 @@ const IMAGES: Record<
     removed: "foto-removida",
     hint: "Aparece no contato, no fim da página. Prefira uma foto quadrada, de rosto.",
   },
+  cover: {
+    path: "capa",
+    label: "Foto de capa",
+    saved: "capa-salva",
+    removed: "capa-removida",
+    hint: "Abre a página inicial, ao lado da busca. Sem ela, o site usa a foto principal do anúncio mais recente.",
+  },
+  about: {
+    path: "foto-sobre",
+    label: "Foto da página Sobre",
+    saved: "foto-sobre-salva",
+    removed: "foto-sobre-removida",
+    hint: "Aparece ao lado da história. Sem ela, a página usa a foto profissional.",
+  },
 };
 
-const REJECTIONS: Record<
+export const REJECTIONS: Record<
   ImageRejection | "empty" | "too-big" | "missing" | "invalid-upload",
   string
 > = {
@@ -96,6 +128,22 @@ const ProfileBody = Type.Object(
     instagram: Type.Optional(Type.String({ maxLength: 1000 })),
     facebook: Type.Optional(Type.String({ maxLength: 1000 })),
     youtube: Type.Optional(Type.String({ maxLength: 1000 })),
+    tagline: Type.Optional(Type.String({ maxLength: 1000 })),
+    email: Type.Optional(Type.String({ maxLength: 1000 })),
+    phone: Type.Optional(Type.String({ maxLength: 100 })),
+    address: Type.Optional(Type.String({ maxLength: 1000 })),
+    hours: Type.Optional(Type.String({ maxLength: 1000 })),
+    appearance: Type.Optional(Type.String({ maxLength: 20 })),
+  },
+  { additionalProperties: false },
+);
+
+const AboutBody = Type.Object(
+  {
+    _csrf: Type.Optional(Type.String({ maxLength: 200 })),
+    aboutText: Type.Optional(Type.String({ maxLength: 10000 })),
+    activeSince: Type.Optional(Type.String({ maxLength: 20 })),
+    creci: Type.Optional(Type.String({ maxLength: 200 })),
   },
   { additionalProperties: false },
 );
@@ -115,7 +163,7 @@ const CsrfBody = Type.Object(
 );
 
 /** Arquivo recebido pelo multipart do painel (src/routes/panel/index.tsx, onFile). */
-function uploadedFile(value: unknown): Buffer | "missing" | "invalid-upload" {
+export function uploadedFile(value: unknown): Buffer | "missing" | "invalid-upload" {
   if (value === undefined) return "missing";
   if (Array.isArray(value)) return "invalid-upload";
   const file = value as { filename?: unknown; data?: unknown };
@@ -136,12 +184,20 @@ function profileValues(identity: SiteIdentity): SiteProfileInput {
     instagram: identity.social.instagram ?? "",
     facebook: identity.social.facebook ?? "",
     youtube: identity.social.youtube ?? "",
+    tagline: identity.tagline ?? "",
+    email: identity.email ?? "",
+    phone: identity.phone ? formatWhatsapp(identity.phone) : "",
+    address: identity.address ?? "",
+    hours: identity.hours ?? "",
+    appearance: identity.appearance,
   };
 }
 
 interface PageState {
   values?: SiteProfileInput;
   errors?: SiteProfileErrors;
+  aboutValues?: SiteAboutInput;
+  aboutErrors?: SiteAboutErrors;
   imageErrors?: Partial<Record<SiteImageKind, string>>;
   notice?: string | undefined;
   /** Envio fora do formato do formulário: aviso geral, sem refletir o corpo. */
@@ -150,7 +206,7 @@ interface PageState {
 
 function FieldError({ message }: { message: string | undefined }): JSX.Element {
   return message ? (
-    <span role="alert" safe>
+    <span class="err-msg" role="alert" safe>
       {` ${message}`}
     </span>
   ) : (
@@ -175,9 +231,11 @@ function ImageSection({
   const size = image ? scaledSize(image, kind === "logo" ? { height: 64 } : { width: 160 }) : null;
   return (
     <Section title={info.label}>
-      <p safe>{info.hint}</p>
+      <p class="small t2" safe>
+        {info.hint}
+      </p>
       {error ? (
-        <p role="alert" safe>
+        <p class="alert alert-err" role="alert" safe>
           {`A imagem não foi salva. ${error}`}
         </p>
       ) : (
@@ -195,19 +253,25 @@ function ImageSection({
       ) : (
         <p>Nenhuma imagem enviada.</p>
       )}
-      <form method="post" action={action} enctype="multipart/form-data">
+      <form method="post" action={action} enctype="multipart/form-data" class="drop">
         <CsrfField token={csrf} />
-        <label>
+        <label class="label">
           {image ? "Trocar por outra imagem " : "Escolher imagem "}
           <input type="file" name="imagem" accept={ACCEPT} required />
         </label>
-        <p>{`JPEG, PNG ou WebP, até ${MAX_MEGABYTES} MB. O site apaga os metadados da imagem.`}</p>
-        <button type="submit">{image ? "Substituir" : "Enviar"}</button>
+        <p class="hint">{`JPEG, PNG ou WebP, até ${MAX_MEGABYTES} MB. O site apaga os metadados da imagem.`}</p>
+        <button type="submit" class="btn btn-primary btn-sm">
+          {image ? "Substituir" : "Enviar"}
+        </button>
       </form>
       {image ? (
         <form method="post" action={`${action}/remover`} class="inline">
           <CsrfField token={csrf} />
-          <button type="submit" safe>{`Remover ${info.label.toLowerCase()}`}</button>
+          <button
+            type="submit"
+            class="btn btn-secondary btn-sm"
+            safe
+          >{`Remover ${info.label.toLowerCase()}`}</button>
         </form>
       ) : (
         ""
@@ -216,29 +280,69 @@ function ImageSection({
   );
 }
 
+/** Abas de Identidade: Dados, Sobre e Equipe (#69). */
+export function IdentityTabs({ current }: { current: "dados" | "sobre" | "equipe" }): JSX.Element {
+  const tabs = [
+    { id: "dados", href: "/painel/site", label: "Dados" },
+    { id: "sobre", href: "/painel/site/sobre", label: "Sobre" },
+    { id: "equipe", href: "/painel/site/equipe", label: "Equipe" },
+  ] as const;
+  return (
+    <nav class="tabs" aria-label="Identidade do site">
+      {tabs.map((tab) =>
+        tab.id === current ? (
+          <a class="tab" href={tab.href} aria-current="page">
+            {tab.label}
+          </a>
+        ) : (
+          <a class="tab" href={tab.href}>
+            {tab.label}
+          </a>
+        ),
+      )}
+    </nav>
+  );
+}
+
+type SiteTab = "dados" | "sobre";
+
+/** Aba de cada imagem: a foto da página Sobre fica na aba Sobre. */
+const IMAGE_TAB: Record<SiteImageKind, SiteTab> = {
+  logo: "dados",
+  portrait: "dados",
+  cover: "dados",
+  about: "sobre",
+};
+
 function SitePage({
   identity,
-  csrf,
+  shell,
+  tab,
   state,
 }: {
   identity: SiteIdentity;
-  csrf: string;
+  shell: PanelShell;
+  tab: SiteTab;
   state: PageState;
 }): JSX.Element {
+  const csrf = shell.csrf;
   const values = state.values ?? profileValues(identity);
   const errors = state.errors ?? {};
   const hasErrors = state.invalidForm || Object.keys(errors).length > 0;
   return (
-    <Layout title={`Site · ${identity.name}`}>
-      <main>
-        <p>
-          <a href="/painel">← Painel</a> · <a href="/">Ver o site</a>
-        </p>
-        <h1>Identidade e contatos do site</h1>
-        <Notice message={state.notice} />
-        <Section title="Dados do site">
+    <PanelPage shell={shell} title="Identidade do site" current="site">
+      <PanelHead title="Identidade do site">
+        <a class="btn btn-secondary btn-sm" href="/">
+          <Icon name="external" size={18} />
+          Ver o site
+        </a>
+      </PanelHead>
+      <IdentityTabs current={tab} />
+      <Notice message={state.notice} />
+      {tab === "dados" ? (
+        <Section title="Dados do site" id="dados">
           {hasErrors ? (
-            <p role="alert">
+            <p class="alert alert-err" role="alert">
               {state.invalidForm
                 ? "Nada foi salvo. Confira os dados e envie de novo."
                 : "Nada foi salvo. Corrija os campos indicados."}
@@ -246,7 +350,7 @@ function SitePage({
           ) : (
             ""
           )}
-          <form method="post" action="/painel/site">
+          <form method="post" action="/painel/site" class="pn-form">
             <CsrfField token={csrf} />
             <p>
               <label>
@@ -266,6 +370,23 @@ function SitePage({
                 Cor principal <input name="color" type="color" value={values.color} required />
               </label>
               <FieldError message={errors.color} />
+            </p>
+            <p>
+              Qualquer cor funciona: o site ajusta os tons de botões e links para manter o texto
+              legível.
+            </p>
+            <p>
+              <label>
+                Aparência do site{" "}
+                <select name="appearance">
+                  {APPEARANCES.map((option) => (
+                    <option value={option} selected={(values.appearance || "auto") === option} safe>
+                      {APPEARANCE_LABELS[option]}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <FieldError message={errors.appearance} />
             </p>
             <p>
               <label>
@@ -308,19 +429,165 @@ function SitePage({
               </p>
             ))}
             <p>Deixe em branco o WhatsApp ou a rede social que não quiser mostrar.</p>
-            <button type="submit">Salvar dados do site</button>
+            <p>
+              <label>
+                {`Chamada da página inicial (opcional, até ${TAGLINE_MAX} caracteres)`}{" "}
+                <input
+                  name="tagline"
+                  value={values.tagline ?? ""}
+                  maxlength={String(TAGLINE_MAX)}
+                  placeholder="Imóveis à venda e para alugar em Cidade Exemplo e região"
+                />
+              </label>
+              <FieldError message={errors.tagline} />
+            </p>
+            <fieldset>
+              <legend>Contato (opcional; aparece na página Contato)</legend>
+              <p>
+                <label>
+                  E-mail{" "}
+                  <input
+                    name="email"
+                    type="email"
+                    value={values.email ?? ""}
+                    maxlength={String(EMAIL_MAX)}
+                    autocomplete="email"
+                  />
+                </label>
+                <FieldError message={errors.email} />
+              </p>
+              <p>
+                <label>
+                  Telefone com DDD{" "}
+                  <input
+                    name="phone"
+                    type="tel"
+                    value={values.phone ?? ""}
+                    maxlength="25"
+                    placeholder="(73) 3288-0000"
+                  />
+                </label>
+                <FieldError message={errors.phone} />
+              </p>
+              <p>
+                <label>
+                  Endereço do escritório{" "}
+                  <input
+                    name="address"
+                    value={values.address ?? ""}
+                    maxlength={String(ADDRESS_MAX)}
+                    placeholder="Rua Exemplo, 100 · Centro · Cidade Exemplo"
+                    autocomplete="street-address"
+                  />
+                </label>
+                <FieldError message={errors.address} />
+              </p>
+              <p>
+                <label>
+                  <span>Horário de atendimento (até 3 linhas)</span>
+                  <br />
+                  <textarea name="hours" rows="3" cols="40" maxlength={String(HOURS_MAX)} safe>
+                    {values.hours ?? ""}
+                  </textarea>
+                </label>
+                <FieldError message={errors.hours} />
+              </p>
+            </fieldset>
+            <button type="submit" class="btn btn-primary">
+              Salvar dados do site
+            </button>
           </form>
         </Section>
-        {SITE_IMAGE_KINDS.map((kind) => (
-          <ImageSection
-            kind={kind}
-            identity={identity}
-            csrf={csrf}
-            error={state.imageErrors?.[kind]}
-          />
-        ))}
-      </main>
-    </Layout>
+      ) : (
+        <AboutSection identity={identity} csrf={csrf} state={state} />
+      )}
+      {SITE_IMAGE_KINDS.filter((kind) => IMAGE_TAB[kind] === tab).map((kind) => (
+        <ImageSection
+          kind={kind}
+          identity={identity}
+          csrf={csrf}
+          error={state.imageErrors?.[kind]}
+        />
+      ))}
+    </PanelPage>
+  );
+}
+
+/** Formulário da página Sobre: história, ano de início e CRECI. */
+function AboutSection({
+  identity,
+  csrf,
+  state,
+}: {
+  identity: SiteIdentity;
+  csrf: string;
+  state: PageState;
+}): JSX.Element {
+  const values = state.aboutValues ?? {
+    aboutText: identity.aboutText ?? "",
+    activeSince: identity.activeSince ? String(identity.activeSince) : "",
+    creci: identity.creci ?? "",
+  };
+  const errors = state.aboutErrors ?? {};
+  return (
+    <Section title="Página Sobre">
+      <p>
+        {identity.aboutText ? (
+          <>
+            A página está no site: <a href="/sobre">ver a página Sobre</a>.
+          </>
+        ) : (
+          "Escreva a história para a página Sobre aparecer no site e no menu."
+        )}
+      </p>
+      {Object.keys(errors).length > 0 ? (
+        <p role="alert">Nada foi salvo. Corrija os campos indicados.</p>
+      ) : (
+        ""
+      )}
+      <form method="post" action="/painel/site/sobre" class="pn-form">
+        <CsrfField token={csrf} />
+        <p>
+          <label>
+            <span>{`Nossa história (até ${ABOUT_TEXT_MAX} caracteres)`}</span>
+            <br />
+            <textarea name="aboutText" rows="8" cols="60" maxlength={String(ABOUT_TEXT_MAX)} safe>
+              {values.aboutText}
+            </textarea>
+          </label>
+          <FieldError message={errors.aboutText} />
+        </p>
+        <p>
+          <label>
+            Atuando desde (ano){" "}
+            <input
+              name="activeSince"
+              value={values.activeSince}
+              inputmode="numeric"
+              maxlength="4"
+              placeholder="2009"
+            />
+          </label>
+          <FieldError message={errors.activeSince} />
+        </p>
+        <p>
+          <label>
+            CRECI{" "}
+            <input
+              name="creci"
+              value={values.creci}
+              maxlength={String(CRECI_MAX)}
+              placeholder="J-00000"
+            />
+          </label>
+          <FieldError message={errors.creci} />
+        </p>
+        <p>O CRECI também aparece no rodapé de todas as páginas.</p>
+        <button type="submit" class="btn btn-primary">
+          Salvar página Sobre
+        </button>
+      </form>
+    </Section>
   );
 }
 
@@ -331,7 +598,7 @@ export interface SiteRoutesOptions {
 }
 
 /** Códigos de erro do @fastify/multipart que viram mensagem na página. */
-const UPLOAD_ERRORS: Record<string, keyof typeof REJECTIONS> = {
+export const UPLOAD_ERRORS: Record<string, keyof typeof REJECTIONS> = {
   FST_REQ_FILE_TOO_LARGE: "too-big",
   FST_FILES_LIMIT: "invalid-upload",
   FST_PARTS_LIMIT: "invalid-upload",
@@ -350,13 +617,19 @@ export const siteRoutes: FastifyPluginAsyncTypebox<SiteRoutesOptions> = async (
 ) => {
   app.addHook("onRequest", requireOwner);
 
-  const render = async (reply: FastifyReply, state: PageState, status = 200) => {
+  const render = async (
+    reply: FastifyReply,
+    state: PageState,
+    status = 200,
+    tab: SiteTab = "dados",
+  ) => {
     const identity = await site.identity();
-    const html = await (<SitePage identity={identity} csrf={reply.generateCsrf()} state={state} />);
+    const shell = panelShell(reply.request, reply, identity.name);
+    const html = await (<SitePage identity={identity} shell={shell} tab={tab} state={state} />);
     return reply.code(status).type("text/html; charset=utf-8").send(html);
   };
-  const back = (reply: FastifyReply, notice: NoticeCode) =>
-    reply.redirect(`/painel/site?aviso=${notice}`, 303);
+  const back = (reply: FastifyReply, notice: NoticeCode, tab: SiteTab = "dados") =>
+    reply.redirect(`/painel/site${tab === "sobre" ? "/sobre" : ""}?aviso=${notice}`, 303);
 
   // Limites do multipart estourados antes do handler: a página volta com a mensagem.
   app.setErrorHandler(async (error, request, reply) => {
@@ -367,13 +640,19 @@ export const siteRoutes: FastifyPluginAsyncTypebox<SiteRoutesOptions> = async (
     );
     if (!reason || !kind) throw error;
     request.log.info({ code }, "identidade: envio recusado pelos limites");
-    return render(reply, { imageErrors: { [kind]: REJECTIONS[reason] } }, 413);
+    return render(reply, { imageErrors: { [kind]: REJECTIONS[reason] } }, 413, IMAGE_TAB[kind]);
   });
 
   app.get("/", { schema: { querystring: SiteQuery } }, async (request, reply) => {
     const code = request.query.aviso;
     const notice = code && code in NOTICES ? NOTICES[code as NoticeCode] : undefined;
     return render(reply, { notice });
+  });
+
+  app.get("/sobre", { schema: { querystring: SiteQuery } }, async (request, reply) => {
+    const code = request.query.aviso;
+    const notice = code && code in NOTICES ? NOTICES[code as NoticeCode] : undefined;
+    return render(reply, { notice }, 200, "sobre");
   });
 
   app.post(
@@ -393,12 +672,39 @@ export const siteRoutes: FastifyPluginAsyncTypebox<SiteRoutesOptions> = async (
         instagram: body.instagram ?? "",
         facebook: body.facebook ?? "",
         youtube: body.youtube ?? "",
+        tagline: body.tagline ?? "",
+        email: body.email ?? "",
+        phone: body.phone ?? "",
+        address: body.address ?? "",
+        hours: body.hours ?? "",
+        appearance: body.appearance ?? "",
       };
       const parsed = parseSiteProfile(values);
       if (!parsed.ok) return render(reply, { values, errors: parsed.errors }, 400);
       await saveSiteProfile(db, parsed.profile);
       request.log.info("identidade: dados do site salvos");
       return back(reply, "dados-salvos");
+    },
+  );
+
+  app.post(
+    "/sobre",
+    { schema: { body: AboutBody }, attachValidation: true },
+    async (request, reply) => {
+      if (request.validationError) return render(reply, { invalidForm: true }, 400, "sobre");
+      const { body } = request;
+      const aboutValues: SiteAboutInput = {
+        aboutText: body.aboutText ?? "",
+        activeSince: body.activeSince ?? "",
+        creci: body.creci ?? "",
+      };
+      const parsed = parseSiteAbout(aboutValues);
+      if (!parsed.ok) {
+        return render(reply, { aboutValues, aboutErrors: parsed.errors }, 400, "sobre");
+      }
+      await saveSiteAbout(db, parsed.about);
+      request.log.info("identidade: página Sobre salva");
+      return back(reply, "sobre-salvo", "sobre");
     },
   );
 
@@ -410,7 +716,7 @@ export const siteRoutes: FastifyPluginAsyncTypebox<SiteRoutesOptions> = async (
       { schema: { body: ImageBody }, attachValidation: true },
       async (request, reply) => {
         const fail = (reason: keyof typeof REJECTIONS) =>
-          render(reply, { imageErrors: { [kind]: REJECTIONS[reason] } }, 400);
+          render(reply, { imageErrors: { [kind]: REJECTIONS[reason] } }, 400, IMAGE_TAB[kind]);
         if (request.validationError) return fail("invalid-upload");
         const file = uploadedFile(request.body.imagem);
         if (typeof file === "string") return fail(file);
@@ -422,14 +728,14 @@ export const siteRoutes: FastifyPluginAsyncTypebox<SiteRoutesOptions> = async (
         }
         await replaceSiteImage(db, storage, kind, result);
         request.log.info({ kind }, "identidade: imagem salva");
-        return back(reply, info.saved);
+        return back(reply, info.saved, IMAGE_TAB[kind]);
       },
     );
 
     app.post(`/${info.path}/remover`, { schema: { body: CsrfBody } }, async (request, reply) => {
       const removed = await removeSiteImage(db, storage, kind);
       if (removed) request.log.info({ kind }, "identidade: imagem removida");
-      return back(reply, removed ? info.removed : "sem-imagem");
+      return back(reply, removed ? info.removed : "sem-imagem", IMAGE_TAB[kind]);
     });
   }
 };

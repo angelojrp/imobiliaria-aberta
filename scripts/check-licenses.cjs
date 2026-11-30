@@ -40,9 +40,35 @@ for (const [path, info] of Object.entries(lock.packages ?? {})) {
   }
 }
 
+// Arquivos de terceiros copiados em assets/ (ADR-008): cada um precisa da
+// licença ao lado e do aviso no NOTICE.
+const { existsSync, readdirSync } = require("node:fs");
+const root = resolve(__dirname, "..");
+const notice = readFileSync(resolve(root, "NOTICE"), "utf8");
+const VENDORED = [
+  // Fontes: só OFL-1.1, com o texto da licença na mesma pasta.
+  ...readdirSync(resolve(root, "assets/fonts"))
+    .filter((file) => file.endsWith(".woff2"))
+    .map((file) => ({
+      file: `assets/fonts/${file}`,
+      license: "assets/fonts/OFL.txt",
+      notice: "Figtree",
+    })),
+  { file: "assets/icones.svg", license: "assets/icons-LICENSE.txt", notice: "Lucide" },
+];
+for (const item of VENDORED) {
+  if (!existsSync(resolve(root, item.license))) {
+    failures.push(`${item.file}: falta a licença ${item.license}`);
+  }
+  if (!notice.includes(item.notice)) failures.push(`${item.file}: falta o aviso no NOTICE`);
+  checked++;
+}
+
 if (failures.length > 0) {
-  console.error("Licenças não aceitas (ver ADR-005):");
+  console.error("Licenças não aceitas (ver ADR-005 e ADR-008):");
   for (const failure of failures) console.error(`  ${failure}`);
   process.exit(1);
 }
-console.log(`Licenças: ${checked} pacotes conferidos, todos compatíveis com a Apache-2.0.`);
+console.log(
+  `Licenças: ${checked} pacotes e arquivos conferidos, todos compatíveis com a Apache-2.0.`,
+);

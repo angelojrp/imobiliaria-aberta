@@ -33,12 +33,14 @@ describe("tela de Segurança", async () => {
 
     expect(response.statusCode).toBe(200);
     expect(response.body).toContain("Suas passkeys");
-    expect(response.body).toContain("Nenhuma passkey cadastrada.");
+    expect(response.body).toContain("Nenhuma passkey cadastrada");
     expect(response.body).toContain("Este aparelho");
     expect(response.body).toContain("Sair de todas as sessões");
     expect(response.body).toContain(users.assistant.email);
-    expect(response.body).toContain("<td>assistente</td>");
-    expect(response.body).toContain("<td>dono</td>");
+    expect(response.body).toContain(` · ${users.assistant.email} · assistente · `);
+    expect(response.body).toContain(` · ${users.owner.email} · dono · `);
+    // A sessão aparece pelo navegador e pelo sistema, não pelo User-Agent bruto.
+    expect(response.body).not.toContain("Navegador Exemplo/1.0");
   });
 
   it("encerra outra sessão da própria pessoa", async () => {

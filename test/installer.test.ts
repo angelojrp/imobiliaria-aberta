@@ -40,7 +40,7 @@ describe("instalador", async () => {
 
     const jar = await loginWithLink(app, mailer, owner.email);
     const panel = await browse(app, jar, { url: "/painel" });
-    expect(panel.body).toContain("(dono)");
+    expect(panel.body).toContain('<span class="xs muted">dono</span>');
   });
 
   it("mostra as verificações de ambiente antes do formulário", async () => {
@@ -78,7 +78,7 @@ describe("instalador", async () => {
     expect(response.statusCode).toBe(200);
 
     const home = await app.inject({ url: "/" });
-    expect(home.body).toContain("<h1>Imobiliária Exemplo</h1>");
+    expect(home.body).toContain('<span class="brand-name">Imobiliária Exemplo</span>');
     expect(home.body).toContain("Imóveis em Cidade Exemplo");
     expect(home.body).toContain('<link rel="stylesheet" href="/tema.css"');
     expect(home.body).not.toContain("Instalação em configuração");

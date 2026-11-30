@@ -1,5 +1,6 @@
 import type { UpdateStatus } from "../updates/releases.js";
 import { formatDate } from "./forms.js";
+import { Icon } from "./icons.js";
 
 /** Endereço do roteiro de atualização, para o dono seguir a partir do aviso. */
 export const UPDATE_GUIDE_URL =
@@ -14,15 +15,24 @@ export function UpdateNotice({ status }: { status: UpdateStatus }): JSX.Element 
   if (!latest) {
     if (!status.failed) return "";
     return (
-      <p role="status" safe>
-        {`Não foi possível verificar se há versão nova (${formatDate(status.checkedAt)}). O painel tenta de novo mais tarde.`}
-      </p>
+      <div class="alert alert-info" role="status">
+        <Icon name="info" />
+        <span safe>
+          {`Não foi possível verificar se há versão nova (${formatDate(status.checkedAt)}). O painel tenta de novo mais tarde.`}
+        </span>
+      </div>
     );
   }
   const others = status.newer.length - 1;
   return (
-    <section class="update" role={status.security ? "alert" : "status"}>
-      <h2>{status.security ? "Atualização de segurança disponível" : "Versão nova disponível"}</h2>
+    <section
+      class={status.security ? "update update-security" : "update"}
+      role={status.security ? "alert" : "status"}
+    >
+      <h2>
+        <Icon name={status.security ? "shield" : "info"} />
+        {status.security ? "Atualização de segurança disponível" : "Versão nova disponível"}
+      </h2>
       <p>
         A versão <strong safe>{latest.version}</strong> está disponível (instalada:{" "}
         <span safe>{status.installed}</span>)
@@ -66,7 +76,7 @@ export function UpdateNotice({ status }: { status: UpdateStatus }): JSX.Element 
 /** Versão instalada, no rodapé do painel. */
 export function InstalledVersion({ version }: { version: string }): JSX.Element {
   return (
-    <footer>
+    <footer class="pn-version">
       <small safe>{`Versão instalada: ${version}`}</small>
     </footer>
   );

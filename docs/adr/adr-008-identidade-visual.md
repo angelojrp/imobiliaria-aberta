@@ -1,0 +1,162 @@
+# ADR-008 — Identidade visual derivada de uma cor
+
+- **Status:** Aceito · proposta de UX aprovada pelo mantenedor em 2026-11-29; implementação nas issues #63 a #71
+- **Data:** 2026-11-29
+- **Deciders:** mantenedor (angelojrp), na aprovação da proposta de UX; redação e detalhes técnicos pelo agente autônomo na issue #62, a confirmar na revisão do PR
+- **Escopo:** backend
+- **Relacionado:** [ADR-002](adr-002-stack-da-aplicacao.md), [ADR-005](adr-005-licenca-do-projeto.md), épico [#61](https://github.com/angelojrp/open-real-estate/issues/61), issue [#62](https://github.com/angelojrp/open-real-estate/issues/62), [guia de identidade visual](../design/identidade-visual.md), [blueprint-backend.yaml](../../architecture/blueprint/blueprint-backend.yaml)
+
+---
+
+## Contexto
+
+O site público e o painel precisam de uma aparência bonita, acessível e fácil de manter, para corretores que não são técnicos e para visitantes que chegam pelo celular. O corretor escolhe uma única cor no instalador e em Identidade; qualquer cor `#rrggbb` é aceita.
+
+Restrições que valem para toda a interface:
+
+- **CSP só com `'self'`** (`src/app.ts`): nenhum `style=`, `<style>`, `<script>` inline nem recurso de terceiros.
+- **Hospedagem compartilhada** ([ADR-002](adr-002-stack-da-aplicacao.md)): sem etapa de build de front-end e sem biblioteca nativa.
+- **Sem dados de visitantes**: o site não guarda nada de quem visita.
+- **Licenças compatíveis com a Apache-2.0** ([ADR-005](adr-005-licenca-do-projeto.md)).
+
+A [proposta de UX (canvas)](https://claude.ai/artifact/2tZoUzCCeMePJPzP5LcKFm), aprovada em 29/11/2026, define o sistema visual "Vitrine local". O canvas tem acesso restrito ao mantenedor; este ADR e o [guia de identidade visual](../design/identidade-visual.md) são a versão escrita e pública das regras.
+
+### O que existe hoje (e por que não basta)
+
+O `/tema.css` (`src/routes/theme.ts`) emite `--brand`, `--brand-contrast` e um CSS base mínimo. A cor do corretor é usada direto em links e botões: uma cor clara (mostarda, por exemplo) deixa links ilegíveis sobre o fundo claro, e cores intermediárias (terracota `#c4572b`, 4,43:1 com branco) ficam abaixo de 4,5:1 sem aviso. Não há componentes, modo escuro, versões reduzidas das imagens nem páginas institucionais. Na rodada de testes de 29/11/2026, o logotipo exibido com 64 px era servido com 1024 px (612 KB).
+
+---
+
+## Decisão
+
+### 1. Tema derivado de uma cor, com contraste por cálculo
+
+O servidor deriva da cor do corretor (`--brand`) nove variáveis, calculadas pelo contraste WCAG 2.x com misturas em sRGB (`src/site/palette.ts`, issue #63):
+
+| Variável | Uso | Regra |
+| --- | --- | --- |
+| `--brand` | a cor original | sem ajuste |
+| `--brand-contrast` | texto sobre botões da cor | branco ou quase preto, o de maior contraste (`contrastColor`) |
+| `--brand-fill` | fundo de botão principal | `--brand` misturada para longe de `--brand-contrast` até ≥ 4,5:1 com ele |
+| `--brand-hover` | botão em hover | `--brand-fill` com 12% a mais da mesma direção |
+| `--brand-ink` | links, ícones e texto da cor sobre claro | `--brand` escurecida até ≥ 4,5:1 contra branco, `--bg` e `--brand-soft` |
+| `--brand-soft` | fundo de selo e destaque | 10% da cor sobre branco |
+| `--brand-line` | bordas e tracejados decorativos | 30% da cor sobre branco |
+| `--brand-ink-d` | links no modo escuro | `--brand` clareada até ≥ 4,5:1 contra os fundos escuros |
+| `--brand-soft-d` | fundo de selo no modo escuro | 20% da cor sobre o fundo escuro |
+
+O contraste é **garantido pelo cálculo**, nunca por aviso ao corretor: qualquer cor válida produz um tema que passa no AA. Os neutros (fundo `#f7f5f1`, superfícies, texto, bordas de campo `--field` `#8f877b` com 3:1, rodapé grafite) e as cores de estado (OK, Atenção, Corrigir) são fixos e já passam no AA.
+
+### 2. CSS base estático; `/tema.css` só com as variáveis
+
+- O CSS dos componentes vira um arquivo estático versionado, servido em `/assets/site.css?v=<hash>` com cache de um ano (`immutable`). A versão é o hash do conteúdo, calculado na inicialização, então qualquer mudança no arquivo troca o endereço (mesmo entre versões de desenvolvimento, em que o número da aplicação não muda). O mesmo vale para a fonte e o sprite de ícones; o endereço sem a versão atual recebe cache de 1 hora.
+- O `/tema.css` passa a emitir só as variáveis da cor e da aparência (cerca de 400 bytes), com `Cache-Control: no-cache` e `ETag` pelo hash da cor e da aparência. A troca da cor no painel aparece na próxima página, sem cache velho.
+- Variações de estado, cor e aparência viram classe ou atributo `data-*`, nunca `style=`.
+
+### 3. Aparência clara, escura ou automática
+
+O dono escolhe em Identidade (issue #70); o padrão é automática. O `<html>` das páginas públicas recebe `data-aparencia="clara"` ou `"escura"` quando a escolha não é automática. As telas do painel e do instalador usam `data-aparencia="clara"` até o redesenho do painel decidir o contrário. O tema aplica os neutros escuros em `@media (prefers-color-scheme: dark)` sob `:root:not([data-aparencia=clara])`, e em `:root[data-aparencia=escura]`. Nenhum script é necessário.
+
+### 4. Fonte Figtree servida pelo próprio site
+
+- Figtree, um único `woff2` variável com subconjunto latino (cerca de 20 kB), em `assets/fonts/`, com `font-display: swap` e `<link rel="preload">`. A pilha de reserva é `system-ui, -apple-system, "Segoe UI", Roboto, sans-serif`: a hierarquia depende de peso e tamanho, não da família.
+- **Licença:** a Figtree é distribuída sob a SIL Open Font License 1.1 (OFL-1.1). A OFL não está na lista de licenças de dependências do [ADR-005](adr-005-licenca-do-projeto.md#3-licenças-aceitas-nas-dependências), e este ADR registra a exceção: **OFL-1.1 é aceita só para arquivos de fonte** copiados em `assets/fonts/`, nunca para código. A OFL permite embutir e redistribuir a fonte com software sob qualquer licença, desde que o arquivo vá acompanhado do aviso de copyright e do texto da licença, e que a fonte não seja vendida sozinha. Por isso o arquivo entra com `assets/fonts/OFL.txt` ao lado e uma linha no `NOTICE`. A fonte não é pacote npm: o `make license-check` confere o `package-lock.json` e, para os arquivos de terceiros em `assets/`, a presença da licença e do aviso.
+- Nada é carregado de serviço de fontes de terceiros (CSP e privacidade do visitante).
+
+### 5. Ícones num sprite SVG próprio
+
+Os ícones ficam num único arquivo `/assets/icones.svg`, com um `<symbol>` por ícone (identificadores em inglês, como `bed`), usados pelo componente `Icon` (`src/views/icons.tsx`), que gera `<svg aria-hidden="true"><use href="/assets/icones.svg?v=<hash>#bed"/></svg>`. Ícone decorativo leva `aria-hidden`; botão só de ícone leva `aria-label`. Os desenhos vêm do Lucide 0.469.0 (ISC, com parte derivada do Feather, MIT), com a licença em `assets/icons-LICENSE.txt` e o aviso no `NOTICE`. O `make license-check` confere a licença e o aviso de cada arquivo de terceiros em `assets/`.
+
+### 6. JavaScript só como melhoria progressiva
+
+Todo o site e o painel funcionam sem JavaScript. Scripts pequenos, sem dependências, são arquivos em `/assets` carregados com `defer`:
+
+- `passkey.js` e `photos.js`, como hoje;
+- `galeria.js` (público, cerca de 2 kB): carrossel com miniaturas e lightbox (issue #21);
+- `confirmar.js` (painel, cerca de 1 kB): troca a página de confirmação de exclusão por um `<dialog>` com foco inicial em "Cancelar" (issue #69).
+
+Sem `<script>` inline, sem `onclick=` e sem biblioteca de componentes.
+
+### 7. Layout único para celular e desktop
+
+O mesmo HTML serve as duas telas; o layout muda só pelo CSS, a partir de **880 px**. Conteúdo até 1200 px, margem lateral de 16 px no celular e 32 px no desktop. A página funciona com zoom de 200% e em 320 px de largura sem rolagem horizontal.
+
+### 8. Versões reduzidas das imagens, geradas no servidor
+
+- **Fotos do imóvel:** 480, 800 e 1200 px de largura (1600 px para o lightbox), e 160 px para o painel e as miniaturas. **Retratos** (foto profissional, equipe): 400 e 800 px, 1:1. **Logotipo:** 128 px de altura, em PNG quando a original é PNG ou WebP (mantém a transparência). **Imagem de compartilhamento (Open Graph):** 1200 × 630, recortada ao centro da foto principal. Nenhuma variante amplia a original. As demais variantes são JPEG (qualidade 80), com a transparência sobre fundo branco.
+- **Geração na primeira leitura:** cada variante sai do arquivo já limpo por `sanitizeImage`, com a orientação da câmera aplicada aos pixels, e é gravada sem nenhum metadado (nem EXIF, nem GPS) ao lado da original, com o nome `<uuid>-<variante>.<ext>` (`src/media/variants.ts`). É gerada na primeira vez que alguém a pede e lida do armazenamento depois. Assim as fotos já enviadas ganham variantes sem migração, e o envio continua rápido. Numa foto de 2048 px, cada variante leva de 150 a 230 ms.
+- **Sem binário nativo:** JPEG com o `jpeg-js` (BSD-3-Clause, JavaScript puro), PNG com o `pngjs` (MIT, JavaScript puro) e leitura de WebP com o `@jsquash/webp` (Apache-2.0, WebAssembly carregado só quando aparece o primeiro WebP). A geração roda um arquivo por vez e só para imagens de até 25 megapixels, conferidas pelas dimensões gravadas no banco, antes de ler o arquivo. Acima disso, ou se o codec não ler o arquivo, a rota envia a original. A regra do blueprint "o servidor não decodifica pixels" passa a ser "o servidor só decodifica pixels para gerar variantes". O navegador continua reduzindo a foto antes do envio ([ADR-002 §3](adr-002-stack-da-aplicacao.md#3-fotos)).
+- **Cache:** a chave muda a cada troca (UUID novo), então o endereço nunca serve uma versão velha. A resposta tem o mesmo cache da original (`public, max-age=3600`): a foto de uma oferta retirada sai do ar em até uma hora. Substituir ou excluir apaga a original e todas as variantes.
+- As páginas usam `srcset`, `sizes`, `width` e `height`, e `loading="lazy"` fora da primeira dobra. A página inicial publica `og:image` com a variante de compartilhamento da foto principal do anúncio mais recente.
+
+### 9. Mapa sem iframe
+
+O site não embute mapa de terceiros (iframe ou tiles), que exigiria liberar a CSP e enviaria dados do visitante a um provedor. O ponto do imóvel ou o endereço do escritório viram um link `geo:` (que abre o aplicativo de mapas do aparelho), respeitando a precisão de localização escolhida pelo corretor ([ADR-006](adr-006-modelo-do-catalogo.md)).
+
+### 10. Acessibilidade WCAG 2.x AA como critério de aceite
+
+Toda tela passa no checklist do [guia de identidade visual](../design/identidade-visual.md#checklist-wcag-aa): texto ≥ 4,5:1, bordas de campo ≥ 3:1, foco visível de 3 px, alvos de toque ≥ 44 px, estado nunca indicado só por cor, diálogos com `<dialog>` e `showModal()`, erros ligados por `aria-describedby`, respeito a `prefers-reduced-motion`.
+
+---
+
+## Alternativas consideradas
+
+### A — Avisar o corretor quando a cor tem pouco contraste — *rejeitada porque* transfere ao corretor uma decisão técnica e não protege o visitante quando o aviso é ignorado. O cálculo ajusta só o necessário e mantém a cor reconhecível.
+
+### B — Temas prontos ou várias cores escolhidas pelo corretor — *rejeitada porque* multiplica as combinações a testar. Uma cor e neutros fixos bastam para diferenciar o site.
+
+### C — Fonte de um serviço de terceiros — *rejeitada porque* exige liberar a CSP e envia o IP do visitante a outro provedor.
+
+### D — Fonte de ícones ou pacote npm de ícones — *rejeitada porque* a fonte de ícones é pior para leitores de tela, e um pacote inteiro traz centenas de ícones para usar cerca de 40.
+
+### E — Biblioteca nativa de imagem — *rejeitada porque* o build da hospedagem compartilhada pode não ter os binários ([ADR-002](adr-002-stack-da-aplicacao.md)).
+
+### F — Variantes geradas só no navegador — *rejeitada porque* não cobre o envio sem JavaScript nem as fotos já enviadas, e o servidor teria de confiar em várias imagens vindas do cliente.
+
+### G — Framework de CSS com etapa de build — *rejeitada porque* acrescenta uma etapa de build e dependências para um conjunto pequeno de componentes, que cabe num arquivo CSS escrito à mão.
+
+### H — Mapa embutido de terceiros — *rejeitada pela CSP e pelo princípio de não depender de provedor nem compartilhar dados do visitante.*
+
+---
+
+## Consequências
+
+### Positivas
+
+- Qualquer cor válida resulta num site legível, sem trabalho do corretor.
+- O CSS base vai para cache longo; a cada página, só o `/tema.css` de cerca de 400 bytes é revalidado.
+- A CSP continua só com `'self'`, e o site não envia dados do visitante a terceiros.
+- O celular baixa imagens no tamanho em que aparecem.
+
+### Negativas / trade-offs
+
+- A cor exibida em botões e links pode ser um pouco mais escura (ou mais clara) que a escolhida.
+- A fonte acrescenta cerca de 20 kB na primeira visita e uma exceção de licença para arquivos de fonte.
+- Decodificar imagens em JavaScript ou WebAssembly é mais lento e usa mais memória que uma biblioteca nativa.
+- O CSS, os ícones e a fonte passam a ser arquivos do repositório, mantidos à mão.
+
+---
+
+## Plano de execução
+
+| Issue | Entrega |
+| --- | --- |
+| #62 | Este ADR, o [guia de identidade visual](../design/identidade-visual.md), o blueprint e o handbook |
+| #63 | `palette.ts`, `/tema.css` só com variáveis, CSS base em `/assets`, fonte, ícones e componentes |
+| #64 | Versões reduzidas das imagens e imagem de compartilhamento; escolha da biblioteca |
+| #65 | Home, resultados da busca, cabeçalho e rodapé |
+| #66, #67, #68 | Páginas Sobre, Equipe e Contato |
+| #69 | Painel no novo sistema visual, com confirmação antes de excluir |
+| #70 | Aparência clara, escura ou automática |
+| #71 | Corretor responsável pelo imóvel |
+
+A página do imóvel, com carrossel e lightbox, é entregue na issue #21, seguindo este ADR.
+
+---
+
+## Riscos
+
+- **Memória ao decodificar imagens grandes:** uma foto de 25 megapixels ocupa cerca de 100 MB decodificada, mais as áreas de trabalho da redução. A geração é serializada (uma por vez) e recusa imagens maiores, que continuam servidas pela original. Se o plano de referência mostrar falta de memória, o limite baixa em `VARIANT_MAX_PIXELS`.
+- **Primeira visita mais lenta:** a primeira página que pede uma variante espera a geração (cerca de 0,2 s por imagem, em fila). O painel pede as miniaturas logo depois do envio, o que costuma gerar as variantes antes do primeiro visitante.
+- **Cores no limite do cálculo:** cores muito saturadas podem exigir ajuste grande. Os testes da #63 cobrem cores claras, escuras e de contraste difícil (terracota `#c4572b`, mostarda `#d9a21b`).
+- **Divergência entre canvas e código:** o canvas não é versionado no repositório. Mudanças de regra entram neste ADR, no guia e no blueprint.

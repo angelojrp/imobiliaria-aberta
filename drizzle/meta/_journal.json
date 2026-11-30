@@ -50,6 +50,20 @@
       "when": 1795925879230,
       "tag": "0006_fotos",
       "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "5",
+      "when": 1795989358246,
+      "tag": "0007_equipe",
+      "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "5",
+      "when": 1795991788590,
+      "tag": "0008_corretor_responsavel",
+      "breakpoints": true
     }
   ]
 }

@@ -89,7 +89,7 @@ root_layout:
   - "scripts/git-input.sh — extrai do git do host os dados dos scripts de versão"
   - "scripts/release-zip.sh — monta e testa o ZIP da versão (release.yml)"
   - "scripts/check-require.cjs — carrega dist/ com require() (sem top-level await)"
-  - "scripts/check-licenses.cjs — licenças das dependências (dependency_licenses)"
+  - "scripts/check-licenses.cjs — licenças das dependências (dependency_licenses) e dos arquivos de terceiros em assets/ (fonte e ícones: licença ao lado e aviso no NOTICE, ADR-008)"
   - "LICENSE e NOTICE — Apache-2.0 (ADR-005)"
 
 local_environment:
@@ -122,7 +122,7 @@ tasks:
     test: "vitest run."
     build: "tsc -p tsconfig.build.json."
     require-check: "Carrega dist/ com require(), como o carregador da hospedagem."
-    license-check: "Licenças do package-lock.json contra dependency_licenses."
+    license-check: "Licenças do package-lock.json contra dependency_licenses, e licença e NOTICE dos arquivos de terceiros em assets/."
     version-check: "Mesma versão no package.json, no package-lock.json e no .release-please-manifest.json."
     commit-check: "Padrão de commits em COMMIT_RANGE (padrão origin/develop..HEAD) e de PR_TITLE."
     release-notes: "Notas da release TAG (arquivo BODY do release-please) com Segurança, Migrações e Configuração; usado pelo release.yml."

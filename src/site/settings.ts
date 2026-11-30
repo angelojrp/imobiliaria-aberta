@@ -1,6 +1,6 @@
-import { eq, inArray } from "drizzle-orm";
+import { count, eq, inArray } from "drizzle-orm";
 import type { Database } from "../db/client.js";
-import { appSettings } from "../db/schema.js";
+import { appSettings, teamMembers } from "../db/schema.js";
 import {
   IMAGE_EXTENSIONS,
   IMAGE_FORMATS,
@@ -8,6 +8,20 @@ import {
   type SanitizedImage,
 } from "../media/images.js";
 import { type MediaStorage, newStorageKey, STORAGE_KEY_PATTERN } from "../media/storage.js";
+import {
+  deleteWithVariants,
+  LOGO_VARIANTS,
+  PHOTO_VARIANTS,
+  PORTRAIT_VARIANTS,
+} from "../media/variants.js";
+
+/** Versões reduzidas de cada imagem da identidade (ADR-008 §8). A capa usa as das fotos. */
+export const SITE_IMAGE_VARIANTS = {
+  logo: LOGO_VARIANTS,
+  portrait: PORTRAIT_VARIANTS,
+  cover: PHOTO_VARIANTS,
+  about: PHOTO_VARIANTS,
+} as const;
 
 /** Cor inicial sugerida no instalador e usada antes da instalação. */
 export const DEFAULT_COLOR = "#1f5f8b";
@@ -23,6 +37,38 @@ export const CITY_MAX = 120;
 export const MAX_CITIES = 10;
 /** Tamanho máximo do endereço de uma rede social. */
 export const SOCIAL_URL_MAX = 300;
+/** Tamanho máximo da chamada da home. */
+export const TAGLINE_MAX = 160;
+/** Tamanho máximo do texto "Nossa história" da página Sobre. */
+export const ABOUT_TEXT_MAX = 2000;
+/** Tamanho máximo do CRECI. */
+export const CRECI_MAX = 30;
+/** CRECI: letras, números, espaço, ponto, barra e hífen (ex.: "12345-F", "J-00000/BA"). */
+const CRECI_REGEX = /^[\p{L}\p{N} ./-]+$/u;
+/**
+ * Aparência do site (#70): automática (segue o aparelho), sempre clara ou
+ * sempre escura. O código é o valor do atributo data-aparencia do <html>.
+ */
+export const APPEARANCES = ["auto", "clara", "escura"] as const;
+export type Appearance = (typeof APPEARANCES)[number];
+export const APPEARANCE_LABELS: Record<Appearance, string> = {
+  auto: "Automática (segue o aparelho do visitante)",
+  clara: "Sempre clara",
+  escura: "Sempre escura",
+};
+const isAppearance = (value: string): value is Appearance =>
+  (APPEARANCES as readonly string[]).includes(value);
+
+/** Tamanho máximo do e-mail de contato. */
+export const EMAIL_MAX = 254;
+/** Tamanho máximo do endereço do escritório. */
+export const ADDRESS_MAX = 200;
+/** Tamanho máximo do horário de atendimento. */
+export const HOURS_MAX = 200;
+/** E-mail simples: algo@domínio.tld, sem espaços nem sinais de HTML. */
+const EMAIL_REGEX = /^[^\s@<>"']+@[^\s@<>"']+\.[^\s@<>"']{2,}$/;
+/** Primeiro ano aceito em "Atuando desde". */
+export const ACTIVE_SINCE_MIN = 1900;
 
 /** Redes sociais aceitas e os domínios de cada uma (o endereço precisa ser https). */
 export const SOCIAL_NETWORKS = {
@@ -33,8 +79,8 @@ export const SOCIAL_NETWORKS = {
 export type SocialNetwork = keyof typeof SOCIAL_NETWORKS;
 export const SOCIAL_KEYS = Object.keys(SOCIAL_NETWORKS) as SocialNetwork[];
 
-/** Imagens da identidade: logotipo e foto profissional. */
-export const SITE_IMAGE_KINDS = ["logo", "portrait"] as const;
+/** Imagens da identidade: logotipo, foto profissional, capa da home e foto da página Sobre. */
+export const SITE_IMAGE_KINDS = ["logo", "portrait", "cover", "about"] as const;
 export type SiteImageKind = (typeof SITE_IMAGE_KINDS)[number];
 
 /**
@@ -53,6 +99,17 @@ export const SITE_KEYS = {
   youtube: "site.youtube",
   logo: "site.logo",
   portrait: "site.portrait",
+  cover: "site.cover",
+  tagline: "site.tagline",
+  about: "site.about_photo",
+  aboutText: "site.about",
+  activeSince: "site.active_since",
+  creci: "site.creci",
+  email: "site.email",
+  phone: "site.phone",
+  address: "site.address",
+  hours: "site.hours",
+  appearance: "site.appearance",
 } as const;
 
 /** Imagem da identidade guardada no armazenamento de mídia. */
@@ -78,6 +135,30 @@ export interface SiteIdentity {
   social: Partial<Record<SocialNetwork, string>>;
   logo: SiteImage | undefined;
   portrait: SiteImage | undefined;
+  /** Foto de capa da home; sem ela, a home usa a foto principal do anúncio mais recente. */
+  cover: SiteImage | undefined;
+  /** Chamada da home; sem ela, um texto padrão com as cidades. */
+  tagline: string | undefined;
+  /** Foto da página Sobre; sem ela, a página usa a foto profissional. */
+  about: SiteImage | undefined;
+  /** "Nossa história": sem ele, a página Sobre não existe. Quebras de linha preservadas. */
+  aboutText: string | undefined;
+  /** Ano de início das atividades. */
+  activeSince: number | undefined;
+  /** Registro no CRECI, também no rodapé. */
+  creci: string | undefined;
+  /** Pessoas da equipe visíveis no site (a página /equipe entra no menu com 2 ou mais). */
+  teamSize: number;
+  /** E-mail de contato. */
+  email: string | undefined;
+  /** Telefone fixo (ou celular) só com dígitos e o DDI 55. */
+  phone: string | undefined;
+  /** Endereço do escritório, numa linha. */
+  address: string | undefined;
+  /** Horário de atendimento; até 3 linhas. */
+  hours: string | undefined;
+  /** Aparência do site público; padrão: automática. */
+  appearance: Appearance;
   /** true depois que o instalador gravou a identidade. */
   configured: boolean;
 }
@@ -187,6 +268,176 @@ function parseSiteImage(value: string | undefined): SiteImage | undefined {
   return undefined;
 }
 
+/** Chamada da home sem quebras nem espaços extras, ou undefined se vazia ou longa demais. */
+function parseTagline(value: string | undefined): string | undefined {
+  const text = collapse(value ?? "");
+  return text && text.length <= TAGLINE_MAX ? text : undefined;
+}
+
+/** Texto com as quebras de linha normalizadas, sem espaços nas pontas e sem 3+ linhas vazias. */
+function cleanMultiline(value: string): string {
+  return value
+    .replace(/\r\n?/g, "\n")
+    .split("\n")
+    .map((line) => line.replace(/[^\S\n]+/g, " ").trim())
+    .join("\n")
+    .replace(/\n{3,}/g, "\n\n")
+    .trim();
+}
+
+function storedAppearance(value: string | undefined): Appearance {
+  return value && isAppearance(value) ? value : "auto";
+}
+
+/** Contatos da página Contato (#68), todos opcionais. */
+interface SiteContacts {
+  email: string | undefined;
+  phone: string | undefined;
+  address: string | undefined;
+  hours: string | undefined;
+}
+
+function normalizeEmail(value: string): string | null {
+  const email = value.trim();
+  if (!email || email.length > EMAIL_MAX || !EMAIL_REGEX.test(email)) return null;
+  const at = email.lastIndexOf("@");
+  return `${email.slice(0, at)}@${email.slice(at + 1).toLowerCase()}`;
+}
+
+function cleanHours(value: string): string {
+  return cleanMultiline(value).split("\n").filter(Boolean).slice(0, 3).join("\n");
+}
+
+/** Confere os contatos do formulário, acrescentando as mensagens em `errors`. */
+function parseContacts(input: SiteProfileInput, errors: SiteProfileErrors): SiteContacts {
+  const contacts: SiteContacts = {
+    email: undefined,
+    phone: undefined,
+    address: undefined,
+    hours: undefined,
+  };
+  if (input.email?.trim()) {
+    contacts.email = normalizeEmail(input.email) ?? undefined;
+    if (!contacts.email) errors.email = "Informe um e-mail válido, como contato@exemplo.com.br.";
+  }
+  if (input.phone?.trim()) {
+    contacts.phone = normalizeWhatsapp(input.phone) ?? undefined;
+    if (!contacts.phone) errors.phone = "Informe o telefone com DDD, por exemplo (73) 3288-0000.";
+  }
+  const address = collapse(input.address ?? "");
+  if (address.length > ADDRESS_MAX) {
+    errors.address = `O endereço pode ter até ${ADDRESS_MAX} caracteres.`;
+  } else if (address) contacts.address = address;
+  const hours = cleanHours(input.hours ?? "");
+  if (hours.length > HOURS_MAX) {
+    errors.hours = `O horário pode ter até ${HOURS_MAX} caracteres.`;
+  } else if (hours) contacts.hours = hours;
+  return contacts;
+}
+
+/** Contatos gravados, conferidos de novo na leitura. */
+function parseStoredContacts(value: (key: string) => string | undefined): SiteContacts {
+  const phone = value(SITE_KEYS.phone);
+  const address = collapse(value(SITE_KEYS.address) ?? "");
+  const hours = cleanHours(value(SITE_KEYS.hours) ?? "");
+  const email = value(SITE_KEYS.email);
+  return {
+    email: (email && normalizeEmail(email)) || undefined,
+    phone: (phone && normalizeWhatsapp(phone)) || undefined,
+    address: address && address.length <= ADDRESS_MAX ? address : undefined,
+    hours: hours && hours.length <= HOURS_MAX ? hours : undefined,
+  };
+}
+
+/** Telefone para o link tel:, com o DDI. */
+export function phoneUrl(digits: string): string {
+  return `tel:+${digits}`;
+}
+
+/** Link geo: com o endereço como busca (abre o aplicativo de mapas do aparelho). */
+export function addressGeoUrl(address: string): string {
+  return `geo:0,0?q=${encodeURIComponent(address)}`;
+}
+
+/** Há algum meio de contato configurado? (a página /contato só existe com um) */
+export function hasContact(identity: SiteIdentity): boolean {
+  return Boolean(
+    identity.whatsapp ||
+      identity.email ||
+      identity.phone ||
+      identity.address ||
+      Object.keys(identity.social).length > 0,
+  );
+}
+
+/** Dados da página Sobre. */
+export interface SiteAbout {
+  aboutText: string | undefined;
+  activeSince: number | undefined;
+  creci: string | undefined;
+}
+
+/** Campos do formulário Sobre, como digitados. */
+export type SiteAboutInput = Record<"aboutText" | "activeSince" | "creci", string>;
+export type SiteAboutErrors = Partial<Record<keyof SiteAboutInput, string>>;
+
+function validCreci(value: string): boolean {
+  return value.length <= CRECI_MAX && CRECI_REGEX.test(value);
+}
+
+function validYear(value: number): boolean {
+  return Number.isInteger(value) && value >= ACTIVE_SINCE_MIN && value <= new Date().getFullYear();
+}
+
+/** Confere o formulário Sobre; tudo é opcional, mas sem texto a página não existe. */
+export function parseSiteAbout(
+  input: SiteAboutInput,
+): { ok: true; about: SiteAbout } | { ok: false; errors: SiteAboutErrors } {
+  const errors: SiteAboutErrors = {};
+  const aboutText = cleanMultiline(input.aboutText);
+  if (aboutText.length > ABOUT_TEXT_MAX) {
+    errors.aboutText = `A história pode ter até ${ABOUT_TEXT_MAX} caracteres.`;
+  }
+  const yearText = input.activeSince.trim();
+  const activeSince = yearText ? Number(yearText) : undefined;
+  if (activeSince !== undefined && (!/^\d{4}$/.test(yearText) || !validYear(activeSince))) {
+    errors.activeSince = `Informe o ano com quatro dígitos, de ${ACTIVE_SINCE_MIN} até hoje.`;
+  }
+  const creci = collapse(input.creci);
+  if (creci && !validCreci(creci)) {
+    errors.creci = `Informe o CRECI com até ${CRECI_MAX} caracteres: letras, números, ponto, barra e hífen.`;
+  }
+  if (Object.keys(errors).length > 0) return { ok: false, errors };
+  return {
+    ok: true,
+    about: { aboutText: aboutText || undefined, activeSince, creci: creci || undefined },
+  };
+}
+
+/** Dados da página Sobre gravados, conferidos de novo na leitura. */
+function parseStoredAbout(value: (key: string) => string | undefined): SiteAbout {
+  const text = cleanMultiline(value(SITE_KEYS.aboutText) ?? "");
+  const year = Number(value(SITE_KEYS.activeSince));
+  const creci = collapse(value(SITE_KEYS.creci) ?? "");
+  return {
+    aboutText: text && text.length <= ABOUT_TEXT_MAX ? text : undefined,
+    activeSince: validYear(year) ? year : undefined,
+    creci: creci && validCreci(creci) ? creci : undefined,
+  };
+}
+
+/** Grava os dados da página Sobre; campo vazio apaga a chave. */
+export async function saveSiteAbout(db: Database, about: SiteAbout): Promise<void> {
+  await saveSettings(db, [
+    [SITE_KEYS.aboutText, about.aboutText],
+    [
+      SITE_KEYS.activeSince,
+      about.activeSince === undefined ? undefined : String(about.activeSince),
+    ],
+    [SITE_KEYS.creci, about.creci],
+  ]);
+}
+
 /** Linhas de app_settings para a identidade informada no instalador. */
 export function identityRows(identity: { name: string; city: string; color: string }) {
   return [
@@ -198,10 +449,15 @@ export function identityRows(identity: { name: string; city: string; color: stri
 
 /** Lê a identidade do site no banco, com o nome padrão para o que faltar. */
 export async function loadSiteIdentity(db: Database, defaultName: string): Promise<SiteIdentity> {
+  // Em sequência: com o banco fora do ar, a primeira falha e nenhuma conexão fica pendente.
   const rows = await db
     .select({ key: appSettings.key, value: appSettings.value })
     .from(appSettings)
     .where(inArray(appSettings.key, Object.values(SITE_KEYS)));
+  const [team] = await db
+    .select({ total: count() })
+    .from(teamMembers)
+    .where(eq(teamMembers.isPublic, true));
   const value = (key: string) => rows.find((row) => row.key === key)?.value || undefined;
   const name = value(SITE_KEYS.name);
   const color = value(SITE_KEYS.color);
@@ -221,6 +477,13 @@ export async function loadSiteIdentity(db: Database, defaultName: string): Promi
     social,
     logo: parseSiteImage(value(SITE_KEYS.logo)),
     portrait: parseSiteImage(value(SITE_KEYS.portrait)),
+    cover: parseSiteImage(value(SITE_KEYS.cover)),
+    tagline: parseTagline(value(SITE_KEYS.tagline)),
+    about: parseSiteImage(value(SITE_KEYS.about)),
+    ...parseStoredAbout(value),
+    teamSize: team?.total ?? 0,
+    ...parseStoredContacts(value),
+    appearance: storedAppearance(value(SITE_KEYS.appearance)),
     configured: name !== undefined,
   };
 }
@@ -232,13 +495,26 @@ export interface SiteProfile {
   color: string;
   whatsapp: string | undefined;
   social: Partial<Record<SocialNetwork, string>>;
+  tagline: string | undefined;
+  email: string | undefined;
+  phone: string | undefined;
+  address: string | undefined;
+  hours: string | undefined;
+  appearance: Appearance;
 }
 
-/** Campos do formulário de identidade, como digitados. */
+/** Campos do formulário de identidade, como digitados. A chamada é opcional no envio. */
 export type SiteProfileInput = Record<
   "name" | "cities" | "color" | "whatsapp" | SocialNetwork,
   string
->;
+> & {
+  tagline?: string;
+  email?: string;
+  phone?: string;
+  address?: string;
+  hours?: string;
+  appearance?: string;
+};
 
 export type SiteProfileErrors = Partial<Record<keyof SiteProfileInput, string>>;
 
@@ -277,10 +553,26 @@ export function parseSiteProfile(
       errors[network] = `Informe o endereço do ${label} (https://${domains[0]}/...).`;
     }
   }
+  const tagline = collapse(input.tagline ?? "");
+  if (tagline.length > TAGLINE_MAX) {
+    errors.tagline = `A chamada pode ter até ${TAGLINE_MAX} caracteres.`;
+  }
+  const contacts = parseContacts(input, errors);
+  const appearance = input.appearance || "auto";
+  if (!isAppearance(appearance)) errors.appearance = "Escolha uma das aparências da lista.";
   if (Object.keys(errors).length > 0) return { ok: false, errors };
   return {
     ok: true,
-    profile: { name, cities, color: input.color.toLowerCase(), whatsapp, social },
+    profile: {
+      name,
+      cities,
+      color: input.color.toLowerCase(),
+      whatsapp,
+      social,
+      tagline: tagline || undefined,
+      ...contacts,
+      appearance: appearance as Appearance,
+    },
   };
 }
 
@@ -291,11 +583,23 @@ export async function saveSiteProfile(db: Database, profile: SiteProfile): Promi
     [SITE_KEYS.city, profile.cities.join("\n")],
     [SITE_KEYS.color, profile.color],
     [SITE_KEYS.whatsapp, profile.whatsapp],
+    [SITE_KEYS.tagline, profile.tagline],
+    [SITE_KEYS.email, profile.email],
+    [SITE_KEYS.phone, profile.phone],
+    [SITE_KEYS.address, profile.address],
+    [SITE_KEYS.hours, profile.hours],
+    // Automática é o padrão: não precisa de chave.
+    [SITE_KEYS.appearance, profile.appearance === "auto" ? undefined : profile.appearance],
     ...SOCIAL_KEYS.map((network): [string, string | undefined] => [
       SITE_KEYS[network],
       profile.social[network],
     ]),
   ];
+  await saveSettings(db, values);
+}
+
+/** Grava as chaves com valor e apaga as sem valor, numa transação. */
+async function saveSettings(db: Database, values: [string, string | undefined][]): Promise<void> {
   await db.transaction(async (tx) => {
     const present = values.filter((entry): entry is [string, string] => entry[1] !== undefined);
     const absent = values.filter(([, value]) => value === undefined).map(([key]) => key);
@@ -342,7 +646,9 @@ export async function replaceSiteImage(
     await storage.delete(key);
     throw error;
   }
-  if (previous && previous.key !== key) await storage.delete(previous.key);
+  if (previous && previous.key !== key) {
+    await deleteWithVariants(storage, previous.key, SITE_IMAGE_VARIANTS[kind]);
+  }
 }
 
 /** Remove o logotipo ou a foto. Devolve false se não havia imagem. */
@@ -361,7 +667,7 @@ export async function removeSiteImage(
     await tx.delete(appSettings).where(eq(appSettings.key, SITE_KEYS[kind]));
     return parseSiteImage(row.value) ?? null;
   });
-  if (previous) await storage.delete(previous.key);
+  if (previous) await deleteWithVariants(storage, previous.key, SITE_IMAGE_VARIANTS[kind]);
   return previous !== null;
 }
 

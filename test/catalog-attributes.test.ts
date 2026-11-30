@@ -155,7 +155,19 @@ describe("campos adicionais no painel e no site", async () => {
     await post(jar, `/painel/imoveis/${propertyId}/ofertas/${offer.id}/publicar`);
   }
 
-  const home = async () => (await app.inject({ url: "/" })).body.replace(/\s+/g, " ");
+  /**
+   * O que o site mostra: a home e a página de cada imóvel listado nela (#21),
+   * onde ficam a descrição, os campos adicionais e a localização.
+   */
+  const siteBody = async () => {
+    const page = (await app.inject({ url: "/" })).body;
+    const links = [...page.matchAll(/class="card-link" href="(\/imoveis\/[^"?]+)/g)].map(
+      (m) => m[1] as string,
+    );
+    const pages = await Promise.all(links.map(async (url) => (await app.inject({ url })).body));
+    return [page, ...pages].join("\n");
+  };
+  const home = async () => (await siteBody()).replace(/\s+/g, " ");
 
   it("POST sem sessão responde 401", async () => {
     for (const url of [

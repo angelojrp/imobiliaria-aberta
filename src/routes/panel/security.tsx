@@ -3,6 +3,7 @@ import { Type } from "typebox";
 import type { Auth } from "../../auth/auth.js";
 import { authHeaders, forwardSetCookies } from "../../auth/fastify.js";
 import { sendAccessLink } from "../../auth/links.js";
+import { describeUserAgent } from "../../auth/user-agent.js";
 import {
   createUser,
   deletePasskey,
@@ -18,7 +19,14 @@ import {
 import type { Database } from "../../db/client.js";
 import type { SiteSettings } from "../../site/settings.js";
 import { ActionButton, CsrfField, formatDate, Notice, Section } from "../../views/forms.js";
-import { Layout } from "../../views/layout.js";
+import { Icon } from "../../views/icons.js";
+import {
+  ConfirmContent,
+  ConfirmLink,
+  PanelHead,
+  PanelPage,
+  panelShell,
+} from "../../views/panel.js";
 import { PASSKEY_SCRIPTS } from "../assets.js";
 import { panelOf, ROLE_LABELS, requireOwner } from "./context.js";
 
@@ -86,140 +94,205 @@ export const securityRoutes: FastifyPluginAsyncTypebox<SecurityOptions> = async 
     ]);
     const notice = request.query.aviso ? NOTICES[request.query.aviso] : undefined;
 
+    const shell = panelShell(request, reply, identity.name);
     const html = (
-      <Layout title={`Segurança · ${identity.name}`} scripts={PASSKEY_SCRIPTS}>
-        <main>
-          <p>
-            <a href="/painel">← Painel</a>
-          </p>
-          <h1>Segurança</h1>
-          <Notice message={notice} />
+      <PanelPage shell={shell} title="Segurança" current="seguranca" scripts={PASSKEY_SCRIPTS}>
+        <PanelHead title="Segurança" />
+        <Notice message={notice} />
 
-          <Section title="Suas passkeys">
-            {myPasskeys.length === 0 ? <p>Nenhuma passkey cadastrada.</p> : ""}
-            <ul>
+        <Section title="Suas passkeys">
+          <p class="small t2">
+            A passkey usa a digital, o rosto ou o PIN do aparelho. É o jeito mais seguro de entrar.
+          </p>
+          {myPasskeys.length === 0 ? (
+            <div class="alert alert-warn" role="status">
+              <Icon name="alert" />
+              <span>
+                <b>Atenção.</b> Nenhuma passkey cadastrada: você só entra pelo link por e-mail.
+              </span>
+            </div>
+          ) : (
+            <ul class="list">
               {myPasskeys.map((item) => (
                 <li>
-                  <span safe>{item.name ?? "Passkey"}</span> · cadastrada em{" "}
-                  <span safe>{formatDate(item.createdAt)}</span>
-                  {item.backedUp ? " · sincronizada" : ""}{" "}
-                  <ActionButton
+                  <Icon name="shield" />
+                  <span class="grow">
+                    <b safe>{item.name ?? "Passkey"}</b>
+                    <span class="small t2" safe>
+                      {` · cadastrada em ${formatDate(item.createdAt)}${item.backedUp ? " · sincronizada" : ""}`}
+                    </span>
+                  </span>
+                  <ConfirmLink
+                    href={`/painel/seguranca/passkeys/${item.id}/excluir`}
                     action={`/painel/seguranca/passkeys/${item.id}/remover`}
                     csrf={csrf}
+                    message={`Remover a passkey ${item.name ?? "Passkey"}?`}
                     label="Remover"
+                    confirmLabel="Remover"
                   />
                 </li>
               ))}
             </ul>
-            <form data-passkey-register>
-              <label>
-                Nome do aparelho <input name="name" maxlength="60" placeholder="Celular" />
-              </label>{" "}
-              <button type="submit">Cadastrar passkey neste aparelho</button>
-              <p data-passkey-status role="status"></p>
-            </form>
-          </Section>
+          )}
+          <form data-passkey-register class="row passkey-form">
+            <label class="field grow">
+              <span class="label">Nome do aparelho</span>
+              <input class="input" name="name" maxlength="60" placeholder="Celular" />
+            </label>
+            <button type="submit" class="btn btn-primary">
+              Cadastrar passkey neste aparelho
+            </button>
+            <p data-passkey-status role="status"></p>
+          </form>
+        </Section>
 
-          <Section title="Suas sessões">
-            <ul>
-              {mySessions.map((item) => (
-                <li>
-                  {item.id === session.id ? <strong>Este aparelho · </strong> : ""}
-                  <span safe>{item.userAgent ?? "Navegador desconhecido"}</span> · IP{" "}
-                  <span safe>{item.ipAddress ?? "—"}</span> · desde{" "}
-                  <span safe>{formatDate(item.createdAt)}</span> · vence em{" "}
-                  <span safe>{formatDate(item.expiresAt)}</span>{" "}
+        <Section title="Suas sessões">
+          <ul class="list">
+            {mySessions.map((item) => (
+              <li>
+                <Icon name={item.id === session.id ? "check-circle" : "clock"} />
+                <span class="grow">
+                  <b safe>{describeUserAgent(item.userAgent)}</b>
                   {item.id === session.id ? (
-                    ""
+                    <span class="chip chip-ok session-current">Este aparelho</span>
                   ) : (
-                    <ActionButton
-                      action={`/painel/seguranca/sessoes/${item.id}/encerrar`}
-                      csrf={csrf}
-                      label="Encerrar"
-                    />
+                    ""
+                  )}
+                  <span class="small t2 session-meta" safe>
+                    {`IP ${item.ipAddress ?? "—"} · desde ${formatDate(item.createdAt)} · vence em ${formatDate(item.expiresAt)}`}
+                  </span>
+                </span>
+                {item.id === session.id ? (
+                  ""
+                ) : (
+                  <ActionButton
+                    action={`/painel/seguranca/sessoes/${item.id}/encerrar`}
+                    csrf={csrf}
+                    label="Encerrar"
+                  />
+                )}
+              </li>
+            ))}
+          </ul>
+          <ActionButton
+            action="/painel/seguranca/sessoes/encerrar-todas"
+            csrf={csrf}
+            label="Sair de todas as sessões"
+          />
+        </Section>
+
+        {isOwner ? (
+          <Section title="Usuários">
+            <ul class="list">
+              {allUsers.map((item) => (
+                <li>
+                  <Icon name="users" />
+                  <span class="grow">
+                    <b safe>{item.name}</b>
+                    <span class="small t2" safe>
+                      {` · ${item.email} · ${ROLE_LABELS[item.role]} · ${item.passkeys} ${item.passkeys === 1 ? "passkey" : "passkeys"} · ${item.sessions} ${item.sessions === 1 ? "sessão" : "sessões"}`}
+                    </span>
+                  </span>
+                  {item.id === user.id ? (
+                    <span class="chip">você</span>
+                  ) : (
+                    <span class="row">
+                      <ActionButton
+                        action={`/painel/seguranca/usuarios/${item.id}/encerrar-sessoes`}
+                        csrf={csrf}
+                        label="Encerrar sessões"
+                      />
+                      <ConfirmLink
+                        href={`/painel/seguranca/usuarios/${item.id}/excluir`}
+                        action={`/painel/seguranca/usuarios/${item.id}/remover`}
+                        csrf={csrf}
+                        message={`Remover o acesso de ${item.name}?`}
+                        label="Remover acesso"
+                        confirmLabel="Remover acesso"
+                      />
+                    </span>
                   )}
                 </li>
               ))}
             </ul>
-            <ActionButton
-              action="/painel/seguranca/sessoes/encerrar-todas"
-              csrf={csrf}
-              label="Sair de todas as sessões"
-            />
+            <h3>Dar acesso a uma pessoa</h3>
+            <form method="post" action="/painel/seguranca/usuarios" class="pn-form form-grid two">
+              <CsrfField token={csrf} />
+              <label class="field">
+                <span class="label">Nome</span>
+                <input class="input" name="name" required maxlength="120" />
+              </label>
+              <label class="field">
+                <span class="label">E-mail</span>
+                <input class="input" name="email" type="email" required maxlength="255" />
+              </label>
+              <label class="field">
+                <span class="label">Papel</span>
+                <select class="select" name="role">
+                  <option value="assistant">Assistente (imóveis e fotos)</option>
+                  <option value="owner">Dono (tudo, inclusive segurança)</option>
+                </select>
+              </label>
+              <div class="field form-submit">
+                <button type="submit" class="btn btn-primary">
+                  Enviar convite
+                </button>
+              </div>
+            </form>
           </Section>
-
-          {isOwner ? (
-            <Section title="Usuários">
-              <table>
-                <thead>
-                  <tr>
-                    <th>Nome</th>
-                    <th>E-mail</th>
-                    <th>Papel</th>
-                    <th>Passkeys</th>
-                    <th>Sessões</th>
-                    <th>Ações</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {allUsers.map((item) => (
-                    <tr>
-                      <td safe>{item.name}</td>
-                      <td safe>{item.email}</td>
-                      <td>{ROLE_LABELS[item.role]}</td>
-                      <td safe>{String(item.passkeys)}</td>
-                      <td safe>{String(item.sessions)}</td>
-                      <td>
-                        {item.id === user.id ? (
-                          "você"
-                        ) : (
-                          <>
-                            <ActionButton
-                              action={`/painel/seguranca/usuarios/${item.id}/encerrar-sessoes`}
-                              csrf={csrf}
-                              label="Encerrar sessões"
-                            />
-                            <ActionButton
-                              action={`/painel/seguranca/usuarios/${item.id}/remover`}
-                              csrf={csrf}
-                              label="Remover acesso"
-                            />
-                          </>
-                        )}
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-              <h3>Dar acesso a uma pessoa</h3>
-              <form method="post" action="/painel/seguranca/usuarios">
-                <CsrfField token={csrf} />
-                <label>
-                  Nome <input name="name" required maxlength="120" />
-                </label>{" "}
-                <label>
-                  E-mail <input name="email" type="email" required maxlength="255" />
-                </label>{" "}
-                <label>
-                  Papel{" "}
-                  <select name="role">
-                    <option value="assistant">Assistente (imóveis e fotos)</option>
-                    <option value="owner">Dono (tudo, inclusive segurança)</option>
-                  </select>
-                </label>{" "}
-                <button type="submit">Enviar convite</button>
-              </form>
-            </Section>
-          ) : (
-            ""
-          )}
-        </main>
-      </Layout>
+        ) : (
+          ""
+        )}
+      </PanelPage>
     );
     return reply.type("text/html; charset=utf-8").send(await html);
   });
 
   // ── Ações da própria pessoa ────────────────────────────────────────────────
+
+  // Confirmações antes de remover, para quem navega sem JavaScript (com ele, um <dialog>).
+  app.get("/passkeys/:id/excluir", { schema: { params: IdParams } }, async (request, reply) => {
+    const { user } = panelOf(request);
+    const passkey = (await listPasskeys(db, user.id)).find((item) => item.id === request.params.id);
+    if (!passkey) return reply.redirect(back("nao-encontrado"), 303);
+    const shell = panelShell(request, reply, (await site.identity()).name);
+    const html = await (
+      <PanelPage shell={shell} title="Remover passkey" current="seguranca">
+        <ConfirmContent
+          title={`Remover a passkey ${passkey.name ?? "Passkey"}?`}
+          text="Este aparelho não vai mais entrar com a passkey. Você pode cadastrar de novo depois."
+          action={`/painel/seguranca/passkeys/${passkey.id}/remover`}
+          csrf={shell.csrf}
+          cancelHref="/painel/seguranca"
+          confirmLabel="Remover"
+        />
+      </PanelPage>
+    );
+    return reply.type("text/html; charset=utf-8").send(html);
+  });
+
+  app.get(
+    "/usuarios/:id/excluir",
+    { schema: { params: IdParams }, onRequest: requireOwner },
+    async (request, reply) => {
+      const target = (await listUsers(db)).find((item) => item.id === request.params.id);
+      if (!target) return reply.redirect(back("nao-encontrado"), 303);
+      const shell = panelShell(request, reply, (await site.identity()).name);
+      const html = await (
+        <PanelPage shell={shell} title="Remover acesso" current="seguranca">
+          <ConfirmContent
+            title={`Remover o acesso de ${target.name}?`}
+            text="A pessoa sai do painel na hora: as sessões e as passkeys dela são apagadas. Os imóveis não mudam."
+            action={`/painel/seguranca/usuarios/${target.id}/remover`}
+            csrf={shell.csrf}
+            cancelHref="/painel/seguranca"
+            confirmLabel="Remover acesso"
+          />
+        </PanelPage>
+      );
+      return reply.type("text/html; charset=utf-8").send(html);
+    },
+  );
 
   app.post(
     "/passkeys/:id/remover",

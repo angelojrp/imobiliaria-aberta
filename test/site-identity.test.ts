@@ -178,6 +178,7 @@ describe("identidade e contatos no painel", async () => {
 
   it("o dono corrige nome, cor, cidades e contatos, e o site público mostra", async () => {
     const owner = await loginWithLink(app, mailer, users.owner.email);
+    const before = await app.inject({ url: "/tema.css" });
     const response = await saveProfile(owner, profile);
     expect(response.statusCode).toBe(303);
     expect(response.headers.location).toBe("/painel/site?aviso=dados-salvos");
@@ -186,14 +187,19 @@ describe("identidade e contatos no painel", async () => {
     expect(await setting(SITE_KEYS.facebook)).toBeUndefined();
 
     const home = await app.inject({ url: "/" });
-    expect(home.body).toContain("<h1>Corretora Exemplo</h1>");
+    expect(home.body).toContain('<span class="brand-name">Corretora Exemplo</span>');
     expect(home.body).toContain("Imóveis em Porto Seguro e Santa Cruz Cabrália");
     expect(home.body).toContain('href="https://wa.me/5573999990000"');
     expect(home.body).toContain("+55 (73) 99999-0000");
     expect(home.body).toContain('href="https://instagram.com/corretora.exemplo"');
     expect(home.body).toContain('href="https://youtube.com/@corretoraexemplo"');
     expect(home.body).not.toContain("Facebook");
-    const theme = await app.inject({ url: "/tema.css" });
+    // A troca da cor aparece na hora: o ETag antigo não vale mais.
+    const theme = await app.inject({
+      url: "/tema.css",
+      headers: { "if-none-match": String(before.headers.etag) },
+    });
+    expect(theme.statusCode).toBe(200);
     expect(theme.body).toContain("--brand:#8b1e3f");
 
     const page = await browse(app, owner, { url: "/painel/site?aviso=dados-salvos" });
@@ -206,7 +212,7 @@ describe("identidade e contatos no painel", async () => {
     const after = await app.inject({ url: "/" });
     expect(after.body).not.toContain("wa.me");
     expect(after.body).not.toContain("instagram.com");
-    expect(after.body).not.toContain("<h2>Contato</h2>");
+    expect(after.body).not.toContain("Fale com a gente");
   });
 
   it("recusa dados inválidos sem gravar nada e sem executar o que foi digitado", async () => {
@@ -252,14 +258,19 @@ describe("identidade e contatos no painel", async () => {
     expect(storedFiles()).toHaveLength(1);
 
     const home = await app.inject({ url: "/" });
+    // O cabeçalho usa a versão de 128 px de altura, em PNG (mantém a transparência).
     const first = imageUrl(home.body, "Logotipo de Imobiliária Exemplo");
-    expect(first).toMatch(/^\/identidade\/[0-9a-f-]{36}\.png$/);
+    expect(first).toMatch(/^\/identidade\/[0-9a-f-]{36}-h128\.png$/);
     const file = await app.inject({ url: first as string });
     expect(file.statusCode).toBe(200);
     expect(file.headers["content-type"]).toBe("image/png");
     expect(file.headers["content-security-policy"]).toBe("default-src 'none'; sandbox");
     for (const marker of SECRET_MARKERS)
       expect(file.rawPayload.toString("latin1")).not.toContain(marker);
+    // A original continua no ar, e a variante fica gravada ao lado dela.
+    const original = `${(first as string).slice(0, -"-h128.png".length)}.png`;
+    expect((await app.inject({ url: original })).statusCode).toBe(200);
+    expect(storedFiles()).toHaveLength(2);
 
     const replaced = await upload(owner, "/painel/site/logotipo", "novo.webp", WEBP_LOSSY);
     expect(replaced.statusCode).toBe(303);
@@ -267,9 +278,17 @@ describe("identidade e contatos no painel", async () => {
       (await app.inject({ url: "/" })).body,
       "Logotipo de Imobiliária Exemplo",
     );
-    expect(second).toMatch(/\.webp$/);
+    expect(second).toMatch(/-h128\.png$/);
     expect((await app.inject({ url: first as string })).statusCode).toBe(404);
-    expect(storedFiles()).toEqual([second?.split("/").at(-1)]);
+    expect((await app.inject({ url: original })).statusCode).toBe(404);
+    // Trocar apaga a original antiga e as variantes dela.
+    const secondUuid = (second as string).split("/").at(-1)?.slice(0, 36);
+    expect(storedFiles()).toEqual([`${secondUuid}.webp`]);
+    // O WebP é lido pelo decodificador WebAssembly e vira PNG.
+    const webpVariant = await app.inject({ url: second as string });
+    expect(webpVariant.statusCode).toBe(200);
+    expect(webpVariant.headers["content-type"]).toBe("image/png");
+    expect(storedFiles()).toHaveLength(2);
 
     const csrf = await csrfToken(app, owner, "/painel/site");
     const removed = await browse(app, owner, {
@@ -290,6 +309,46 @@ describe("identidade e contatos no painel", async () => {
     expect(again.headers.location).toBe("/painel/site?aviso=sem-imagem");
   });
 
+  it("a chamada da home é opcional e tem limite de tamanho", async () => {
+    const owner = await loginWithLink(app, mailer, users.owner.email);
+    const home = await app.inject({ url: "/" });
+    expect(home.body).toContain("<h1>Imóveis à venda e para alugar em Cidade Exemplo</h1>");
+
+    await saveProfile(owner, { ...profile, tagline: "  Sua casa   perto do mar  " });
+    expect(await setting(SITE_KEYS.tagline)).toBe("Sua casa perto do mar");
+    expect((await app.inject({ url: "/" })).body).toContain("<h1>Sua casa perto do mar</h1>");
+
+    const long = await saveProfile(owner, { ...profile, tagline: "x".repeat(161) });
+    expect(long.statusCode).toBe(400);
+    expect(long.body).toContain("A chamada pode ter até 160 caracteres.");
+
+    await saveProfile(owner, { ...profile, tagline: "" });
+    expect(await setting(SITE_KEYS.tagline)).toBeUndefined();
+  });
+
+  it("a foto de capa tem variantes e sai com as variantes ao ser removida", async () => {
+    const owner = await loginWithLink(app, mailer, users.owner.email);
+    const sent = await upload(owner, "/painel/site/capa", "capa.jpg", JPEG);
+    expect(sent.headers.location).toBe("/painel/site?aviso=capa-salva");
+    const stored = JSON.parse(String(await setting(SITE_KEYS.cover))) as { key: string };
+    const uuid = stored.key.slice(0, 36);
+    const variant = await app.inject({ url: `/identidade/${uuid}-480.jpg` });
+    expect(variant.statusCode).toBe(200);
+    expect(variant.headers["content-type"]).toBe("image/jpeg");
+    // A capa não tem as variantes do logotipo.
+    expect((await app.inject({ url: `/identidade/${uuid}-h128.jpg` })).statusCode).toBe(404);
+    expect(storedFiles()).toHaveLength(2);
+
+    const csrf = await csrfToken(app, owner, "/painel/site");
+    const removed = await browse(app, owner, {
+      method: "POST",
+      url: "/painel/site/capa/remover",
+      form: { _csrf: csrf },
+    });
+    expect(removed.headers.location).toBe("/painel/site?aviso=capa-removida");
+    expect(storedFiles()).toHaveLength(0);
+  });
+
   it("a foto profissional aparece no contato do site", async () => {
     const owner = await loginWithLink(app, mailer, users.owner.email);
     const sent = await upload(owner, "/painel/site/foto", "eu.jpg", JPEG);
@@ -297,8 +356,8 @@ describe("identidade e contatos no painel", async () => {
     expect(sent.headers.location).toBe("/painel/site?aviso=foto-salva");
     const home = await app.inject({ url: "/" });
     const url = imageUrl(home.body, "Foto de Imobiliária Exemplo");
-    expect(url).toMatch(/\.jpg$/);
-    expect(home.body).toContain("<h2>Contato</h2>");
+    // Foto quadrada de 400 px, com a de 800 px para telas densas.
+    expect(url).toMatch(/-400\.jpg$/);
     expect((await app.inject({ url: url as string })).headers["content-type"]).toBe("image/jpeg");
   });
 

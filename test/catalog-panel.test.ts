@@ -77,7 +77,21 @@ describe("cadastro de imóveis e ofertas no painel", async () => {
     return offer;
   }
 
-  const home = async () => (await app.inject({ url: "/" })).body;
+  /**
+   * O que o site mostra: a home e a página de cada imóvel listado nela (#21),
+   * onde ficam a descrição, os campos adicionais e a localização.
+   */
+  const siteBody = async () => {
+    const page = (await app.inject({ url: "/" })).body;
+    const links = [...page.matchAll(/class="card-link" href="(\/imoveis\/[^"?]+)/g)].map(
+      (m) => m[1] as string,
+    );
+    const pages = await Promise.all(links.map(async (url) => (await app.inject({ url })).body));
+    return [page, ...pages].join("\n");
+  };
+  const home = siteBody;
+  /** O HTML sem os valores de atributo, que podem conter < sem abrir elemento. */
+  const outsideAttributes = (html: string) => html.replace(/="[^"]*"/g, '=""');
 
   describe("sem sessão", () => {
     it.each(["/painel/imoveis", "/painel/imoveis/novo", `/painel/imoveis/${MISSING_ID}`])(
@@ -197,8 +211,12 @@ describe("cadastro de imóveis e ofertas no painel", async () => {
 
     let site = await home();
     expect(site).toContain(listing.title);
-    expect(site.replace(/\s/g, " ")).toContain("Venda · Casa · R$ 450.000,00");
-    expect(site).toContain("3 quartos · 2 banheiros · 1 vaga · 120 m² de área útil");
+    expect(site).toContain('<span class="chip chip-solid">À venda</span>');
+    expect(site.replace(/\s/g, " ")).toContain("R$ 450.000,00");
+    expect(site).toContain("<span>3 quartos</span>");
+    expect(site).toContain("<span>2 banheiros</span>");
+    expect(site).toContain("<span>1 vaga</span>");
+    expect(site).toContain("<span>120 m²</span>");
 
     const again = await post(jar, `${offerUrl}/publicar`);
     expect(again.headers.location).toBe(`/painel/imoveis/${id}?aviso=ja-publicada`);
@@ -294,7 +312,7 @@ describe("cadastro de imóveis e ofertas no painel", async () => {
 
     const site = (await home()).replace(/\s/g, " ");
     expect(site).toContain("Apartamento de frente para o mar");
-    expect(site).toContain("Venda · Apartamento · R$ 399.900,50");
+    expect(site.replace(/\s/g, " ")).toContain("R$ 399.900,50");
     expect(site).toContain("Porto Seguro");
     expect(site).not.toContain("Coroa Vermelha");
     expect(site).not.toContain(listing.title);
@@ -356,8 +374,9 @@ describe("cadastro de imóveis e ofertas no painel", async () => {
     // Só a oferta publicada aparece, com o preço mensal.
     await post(jar, `/painel/imoveis/${id}/ofertas/${rentOffer.id}/publicar`);
     const site = (await home()).replace(/\s/g, " ");
-    expect(site).toContain("Aluguel · Casa · R$ 2.500,00/mês");
-    expect(site).not.toContain("Venda · Casa");
+    expect(site).toContain('<span class="chip chip-solid">Para alugar</span>');
+    expect(site.replace(/\s/g, " ")).toContain('R$ 2.500,00</span><span class="per">/mês</span>');
+    expect(site).not.toContain('<span class="chip chip-solid">À venda</span>');
   });
 
   it("não age sobre imóvel ou oferta inexistente, nem sobre oferta de outro imóvel", async () => {
@@ -524,8 +543,9 @@ describe("cadastro de imóveis e ofertas no painel", async () => {
         locationPrecision: "reference",
       });
       expect(site).toContain("&lt;b>Centro&lt;/b>");
-      expect(site).not.toContain("<b>Centro");
-      expect(site).not.toContain("<script>alert");
+      // Fora dos valores de atributo (meta tags, com as aspas escapadas), nada vira elemento.
+      expect(outsideAttributes(site)).not.toContain("<b>Centro");
+      expect(outsideAttributes(site)).not.toContain("<script>alert");
     });
   });
 
@@ -539,7 +559,7 @@ describe("cadastro de imóveis e ofertas no painel", async () => {
     expect(panel.body).not.toContain("<script>alert");
     const site = await home();
     expect(site).toContain("&lt;script>");
-    expect(site).not.toContain("<script>alert");
+    expect(outsideAttributes(site)).not.toContain("<script>alert");
   });
 
   it("mostra o link para os imóveis no painel e ignora avisos desconhecidos", async () => {

@@ -28,6 +28,13 @@ describe("modo de manutenção (migrações falharam na inicialização)", async
     expect(response.headers["content-type"]).toBe("text/css; charset=utf-8");
   });
 
+  it("serve o CSS base e a fonte", async () => {
+    const css = await app.inject({ url: "/assets/site.css" });
+    expect(css.statusCode).toBe(200);
+    const font = await app.inject({ url: "/assets/fonts/figtree.woff2" });
+    expect(font.statusCode).toBe(200);
+  });
+
   it.each(["/", "/entrar", "/painel", "/api/auth/get-session"])(
     "responde 503 em %s sem tocar no banco",
     async (url) => {
