@@ -61,6 +61,24 @@ describe("busca no catálogo público", async () => {
       neighborhood: "Trancoso",
       locationPrecision: "city",
     });
+    // A referência só entra na busca quando a precisão a mostra no anúncio.
+    for (const [title, locationPrecision] of [
+      ["Terreno Quadra Pública", "reference"],
+      ["Terreno Quadra com Ponto", "point"],
+      ["Terreno Quadra Bairro", "neighborhood"],
+      ["Terreno Quadra Município", "city"],
+    ] as const) {
+      await seed({
+        title,
+        type: "land",
+        city: "Prado",
+        neighborhood: "Novo Prado",
+        reference: `Quadra 3, lote 50% ${locationPrecision}_x`,
+        latitude: "-17.3400",
+        longitude: "-39.2200",
+        locationPrecision,
+      });
+    }
     await seed({ title: "Casa Rascunho" }, "sale", false);
     const unavailable = await seed({ title: "Casa Indisponível" });
     await setOfferAvailability(db, unavailable.id, unavailable.offerId, false);
@@ -81,6 +99,10 @@ describe("busca no catálogo público", async () => {
       "Apartamento Centro",
       "Casa Arraial",
       "Terreno Escondido",
+      "Terreno Quadra Bairro",
+      "Terreno Quadra Município",
+      "Terreno Quadra Pública",
+      "Terreno Quadra com Ponto",
     ]);
     // A casa à venda e para alugar aparece uma vez, com os dois preços: em destaque, o da
     // oferta publicada mais recente (o aluguel); a venda vem como "também".
@@ -120,6 +142,33 @@ describe("busca no catálogo público", async () => {
     const response = await search("/?local=Trancoso");
     expect(titles(response.body)).toEqual([]);
     expect(response.body).toContain("Nenhum imóvel encontrado com esses filtros.");
+  });
+
+  it("filtra pela referência quando a precisão a mostra no anúncio", async () => {
+    const response = await search("/?local=QUADRA%20%203");
+    expect(titles(response.body).sort()).toEqual([
+      "Terreno Quadra Pública",
+      "Terreno Quadra com Ponto",
+    ]);
+    expect(response.body).toContain("2 imóveis encontrados.");
+  });
+
+  it("não encontra pela referência que o anúncio não mostra", async () => {
+    for (const query of ["neighborhood", "city"]) {
+      expect(titles((await search(`/?local=${query}_x`)).body)).toEqual([]);
+    }
+    expect(titles((await search("/?local=lote")).body).sort()).toEqual([
+      "Terreno Quadra Pública",
+      "Terreno Quadra com Ponto",
+    ]);
+  });
+
+  it("trata % e _ da busca como texto", async () => {
+    expect(titles((await search("/?local=50%25%20reference_x")).body)).toEqual([
+      "Terreno Quadra Pública",
+    ]);
+    expect(titles((await search("/?local=quadra_3")).body)).toEqual([]);
+    expect(titles((await search("/?local=quadra%25lote")).body)).toEqual([]);
   });
 
   it("combina os filtros", async () => {
@@ -167,7 +216,7 @@ describe("busca no catálogo público", async () => {
 
   it("campos vazios do formulário equivalem a sem filtro", async () => {
     const response = await search("/?finalidade=&tipo=&local=");
-    expect(titles(response.body)).toHaveLength(3);
+    expect(titles(response.body)).toHaveLength(7);
     expect(response.body).not.toContain("Limpar filtros");
   });
 

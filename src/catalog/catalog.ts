@@ -283,7 +283,7 @@ export interface PublicAttribute {
 export interface PublicOfferFilters {
   purpose?: OfferPurpose;
   type?: PropertyType;
-  /** Trecho do município ou do bairro, sem diferença de acento ou maiúscula. */
+  /** Trecho do município, do bairro ou da referência públicos, sem diferença de acento ou maiúscula. */
   locality?: string;
   /** Só as ofertas de um imóvel (página do imóvel, #21). */
   propertyId?: string;
@@ -296,7 +296,7 @@ export interface PublicOfferFilters {
  *
  * Os filtros se somam. Finalidade e tipo vão para a consulta; a localidade é
  * comparada depois do corte de precisão (matchesLocality), para que a busca
- * nunca encontre uma oferta por um bairro que o anúncio não mostra.
+ * nunca encontre uma oferta por um bairro ou uma referência que o anúncio não mostra.
  */
 export async function listPublishedOffers(
   db: Database,

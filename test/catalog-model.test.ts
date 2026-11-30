@@ -268,7 +268,7 @@ describe("busca por localidade", () => {
     expect(normalizeSearchText("  São   JOÃO ")).toBe("sao joao");
   });
 
-  it("compara só o município e o bairro autorizados", () => {
+  it("compara só o município e o bairro autorizados no nível do município", () => {
     const location = publicLocation({
       city: "Santa Cruz Cabrália",
       neighborhood: "Coroa Vermelha",
@@ -282,5 +282,23 @@ describe("busca por localidade", () => {
     expect(matchesLocality(location, "jangadas")).toBe(false);
     expect(matchesLocality({ ...location, neighborhood: "Coroa Vermelha" }, "coroa")).toBe(true);
     expect(matchesLocality(location, "   ")).toBe(true);
+  });
+
+  it("compara a referência só quando a precisão a mostra", () => {
+    const full = {
+      city: "Prado",
+      neighborhood: "Novo Prado",
+      reference: "Quadra 3, lote 12",
+      latitude: "-17.340000",
+      longitude: "-39.220000",
+    };
+    for (const locationPrecision of ["reference", "point"] as const) {
+      const location = publicLocation({ ...full, locationPrecision });
+      expect(matchesLocality(location, "QUADRA  3")).toBe(true);
+    }
+    for (const locationPrecision of ["city", "neighborhood"] as const) {
+      const location = publicLocation({ ...full, locationPrecision });
+      expect(matchesLocality(location, "quadra 3")).toBe(false);
+    }
   });
 });
