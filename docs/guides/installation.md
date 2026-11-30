@@ -69,7 +69,7 @@ Na área de variáveis de ambiente da aplicação, crie:
 | `INSTALL_CODE` | Outro valor aleatório, de pelo menos 12 caracteres. O instalador vai pedi-lo | 20 letras e números do gerador de senhas |
 | `MEDIA_DIR` | O caminho da pasta da etapa 2 | `/home/usuario_exemplo/arquivos-do-site` |
 
-Se tiver a caixa de e-mail, crie também as variáveis do e-mail de envio. Sem elas, a aplicação inicia do mesmo jeito; você pode criá-las depois e reiniciar a aplicação.
+O e-mail de envio não precisa de variáveis: você o configura na última etapa do instalador ou depois, em **Painel → E-mail de envio** (veja a etapa 7). Se preferir definir pela hospedagem, crie as variáveis abaixo. Elas têm precedência sobre o painel, que passa a mostrar os dados só para leitura; para mudar, altere as variáveis e reinicie a aplicação.
 
 | Variável | O que colocar | Exemplo fictício |
 | --- | --- | --- |
@@ -109,7 +109,7 @@ Abra `https://seu-endereco/instalar` (por exemplo, `https://imobiliaria-exemplo.
 | Gravação em disco | Confira se `MEDIA_DIR` tem o caminho completo de uma pasta da sua conta, fora da pasta da aplicação e da pasta pública. |
 | Código de instalação | Crie a variável `INSTALL_CODE` e reinicie a aplicação. |
 
-Itens marcados com **Atenção** não impedem a instalação, mas leia a mensagem. O item **E-mail de envio (recomendado)** aparece quando as variáveis `SMTP_*` não estão completas: a instalação segue, e você entra com passkey. O aviso **Endereço do site** aparece quando você abre o instalador por um endereço diferente de `BASE_URL`, como um domínio temporário da hospedagem. Nesse caso, abra o site pelo endereço de `BASE_URL`: o link de acesso e a passkey só funcionam nele.
+Itens marcados com **Atenção** não impedem a instalação, mas leia a mensagem. O item **E-mail de envio (recomendado)** aparece quando o e-mail de envio não está configurado: a instalação segue, você entra com passkey e pode configurar o e-mail na última etapa. O aviso **Endereço do site** aparece quando você abre o instalador por um endereço diferente de `BASE_URL`, como um domínio temporário da hospedagem. Nesse caso, abra o site pelo endereço de `BASE_URL`: o link de acesso e a passkey só funcionam nele.
 
 Depois de corrigir uma variável, reinicie a aplicação e recarregue a página.
 
@@ -125,10 +125,26 @@ Preencha o formulário:
 
 Ao clicar em **Criar o acesso de dono**, o site já passa a mostrar o nome, a cidade e a cor, e você entra no painel neste navegador, sem esperar e-mail. Em seguida, o instalador pede a passkey:
 
-1. Dê um nome ao aparelho (por exemplo, "Celular") e clique em **Cadastrar passkey e ir para o painel**.
-2. Confirme com a digital, o rosto ou o PIN do aparelho. O painel abre.
+1. Dê um nome ao aparelho (por exemplo, "Celular") e clique em **Cadastrar passkey e continuar**.
+2. Confirme com a digital, o rosto ou o PIN do aparelho.
+3. Configure o e-mail de envio (opcional; veja abaixo) ou clique em **Pular por enquanto**. O painel abre.
 
 Nos próximos acessos, abra `/entrar` e use **Entrar com passkey**.
+
+### E-mail de envio (opcional)
+
+O site usa uma caixa de e-mail para mandar o link de acesso e a recuperação por e-mail. A hospedagem costuma mostrar os dados na área de e-mail:
+
+- **Servidor de envio (SMTP):** por exemplo, `smtp.imobiliaria-exemplo.com.br`, sem `https://`.
+- **Porta:** 465 (TLS) ou 587 (STARTTLS). Outras portas não são aceitas.
+- **Usuário** e **senha** da caixa de e-mail.
+- **Remetente:** `painel@imobiliaria-exemplo.com.br` ou `Imobiliária Exemplo <painel@imobiliaria-exemplo.com.br>`.
+
+Clique em **Enviar e-mail de teste**. O site manda uma mensagem para o seu e-mail e só grava a configuração se ela sair. Se falhar, a tela diz o que conferir, e nada muda. A senha fica guardada cifrada e nunca volta à tela: depois de gravada, aparece "senha definida", e o campo em branco mantém a senha atual.
+
+Se as variáveis `SMTP_*` estiverem definidas na hospedagem, esta etapa é pulada.
+
+### Sem passkey no navegador
 
 Se o navegador não aceitar passkey, a página explica o que fazer. Você continua no painel por este navegador: a sessão vale 7 dias e se renova a cada dia de uso. Atualize o navegador ou ative o bloqueio de tela e cadastre a passkey em **Painel → Segurança**, neste mesmo navegador, antes que a sessão termine. Sem passkey e sem e-mail de envio, não há outro jeito de entrar.
 
@@ -136,7 +152,8 @@ Se o navegador não aceitar passkey, a página explica o que fazer. Você contin
 
 - O endereço `/instalar` passa a mostrar "Instalação concluída" e não aceita outra instalação.
 - Se quiser, apague a variável `INSTALL_CODE`. Ela não é mais usada.
-- Sem e-mail de envio, o painel mostra ao dono o aviso "E-mail de envio não configurado: sem link de acesso nem recuperação por e-mail". Para tirar o aviso, crie as variáveis `SMTP_*` da etapa 4 e reinicie a aplicação. Com o e-mail configurado, você pode entrar num aparelho novo pelo link de acesso e cadastrar a passkey dele.
+- Sem e-mail de envio, o painel mostra ao dono o aviso "E-mail de envio não configurado: sem link de acesso nem recuperação por e-mail". Para tirar o aviso, configure o e-mail em **Painel → E-mail de envio**, como descrito na etapa 7. Vale na hora, sem reiniciar. Com o e-mail configurado, você pode entrar num aparelho novo pelo link de acesso e cadastrar a passkey dele.
+- Se você trocar o `AUTH_SECRET`, a senha do e-mail de envio gravada pelo painel deixa de ser lida: o site para de enviar e-mail, e o painel pede a senha de novo em **Painel → E-mail de envio**.
 - Confira se o backup diário da hospedagem inclui o banco e a pasta de `MEDIA_DIR`.
 - O rodapé do painel mostra a versão instalada, e o painel avisa quando há versão nova. Para atualizar, siga o [roteiro de atualização](updating.md).
 
@@ -144,7 +161,8 @@ Se o navegador não aceitar passkey, a página explica o que fazer. Você contin
 
 | Problema | O que fazer |
 | --- | --- |
-| O link de acesso não chegou | Confira se o painel mostra o aviso de e-mail de envio não configurado. Procure na caixa de spam. Confira as variáveis `SMTP_*` e use a porta 465 ou 587. Peça um link novo em `/entrar`. |
+| O link de acesso não chegou | Confira se o painel mostra o aviso de e-mail de envio não configurado. Procure na caixa de spam. Em **Painel → E-mail de envio**, envie um e-mail de teste (ou confira as variáveis `SMTP_*`, se a hospedagem as define) e use a porta 465 ou 587. Peça um link novo em `/entrar`. |
+| O e-mail de teste falhou | Siga a mensagem da tela: confira o servidor, a porta, o usuário, a senha e o remetente com os dados da área de e-mail da hospedagem. A configuração anterior continua valendo. |
 | O navegador não aceita passkey | Use um navegador atualizado (Chrome, Edge, Safari ou Firefox) num aparelho com bloqueio de tela (PIN, digital ou rosto). Se já instalou, cadastre a passkey em **Painel → Segurança** no mesmo navegador em que concluiu a instalação. |
 | O link expirou | Peça outro em `/entrar`. Cada link vale por 15 minutos e funciona uma vez. |
 | O instalador responde "Too Many Requests" (erro 429) | São mais de 5 tentativas em 15 minutos. Aguarde e tente de novo. |

@@ -55,7 +55,8 @@ describe("instalador", async () => {
     // A sessão já está aberta e a página pede o cadastro da passkey.
     expect(jar.get(SESSION_COOKIE)).toBeDefined();
     expect(response.body).toContain("Cadastre a passkey deste aparelho");
-    expect(response.body).toContain('data-passkey-next="/painel"');
+    // Depois da passkey, a etapa opcional do e-mail de envio (#107).
+    expect(response.body).toContain('data-passkey-next="/instalar/email"');
     expect(response.body).toContain('src="/assets/passkey.js');
     // Com e-mail de envio configurado, sem o aviso.
     expect(response.body).not.toContain("data-email-missing");
@@ -83,7 +84,8 @@ describe("instalador", async () => {
     const response = await install(TEST_INSTALL_CODE);
     expect(response.body).toContain("data-passkey-unsupported hidden");
     expect(response.body).toContain("cadastre a passkey em Painel › Segurança");
-    expect(response.body).toContain('href="/painel"');
+    // Sem passkey, segue para a etapa opcional do e-mail de envio, que leva ao painel.
+    expect(response.body).toContain('href="/instalar/email"');
   });
 
   it("não expõe por HTTP a abertura de sessão do instalador", async () => {

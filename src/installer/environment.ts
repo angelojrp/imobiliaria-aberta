@@ -284,7 +284,7 @@ export function checkEmail(production: boolean): EnvironmentCheck {
     id: "smtp",
     label: "E-mail de envio (recomendado)",
     status: "warning",
-    message: `E-mail de envio não configurado. A instalação segue: você entra com passkey. Sem e-mail, não há link de acesso nem recuperação por e-mail; configure depois, definindo SMTP_HOST, SMTP_PORT, SMTP_USER, SMTP_PASSWORD e SMTP_FROM no painel da hospedagem.${local}`,
+    message: `E-mail de envio não configurado. A instalação segue: você entra com passkey. Sem e-mail, não há link de acesso nem recuperação por e-mail; configure na última etapa da instalação ou depois, em Painel › E-mail de envio.${local}`,
   };
 }
 

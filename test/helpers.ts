@@ -2,7 +2,13 @@ import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { buildApp } from "../src/app.js";
-import type { Mailer, MailMessage } from "../src/auth/mailer.js";
+import type { SmtpSettings } from "../src/auth/email-settings.js";
+import type {
+  Mailer,
+  MailMessage,
+  SmtpTransport,
+  SmtpTransportFactory,
+} from "../src/auth/mailer.js";
 import { type Config, loadConfig } from "../src/config.js";
 import { createDb, type Database } from "../src/db/client.js";
 import {
@@ -52,6 +58,31 @@ export class CapturingMailer implements Mailer {
   }
 }
 
+/**
+ * Conexão SMTP falsa: guarda cada mensagem com os dados usados. `fail` simula a
+ * recusa do servidor com o código do nodemailer (ex.: EAUTH).
+ */
+export class CapturingTransport {
+  readonly sent: { settings: SmtpSettings; message: MailMessage & { from: string } }[] = [];
+  fail: string | undefined;
+
+  readonly factory: SmtpTransportFactory = (settings): SmtpTransport => ({
+    sendMail: async (message) => {
+      if (this.fail) {
+        throw Object.assign(new Error(`Falha simulada para ${message.to}`), { code: this.fail });
+      }
+      this.sent.push({ settings: { ...settings }, message });
+    },
+  });
+
+  /** Último link enviado para o endereço, ou undefined. */
+  lastLinkTo(email: string): URL | undefined {
+    const item = this.sent.filter((entry) => entry.message.to === email).at(-1);
+    const match = item?.message.text.match(/https?:\/\/\S+/);
+    return match ? new URL(match[0]) : undefined;
+  }
+}
+
 export async function createTestApp(
   overrides: Partial<Record<keyof Config, string | undefined>> = {},
   deps: {
@@ -61,6 +92,10 @@ export async function createTestApp(
     emailConfigured?: boolean;
     /** true: usa o envio real da configuração (createMailer), e não o mailer falso. */
     configMailer?: boolean;
+    /** Conexão SMTP falsa; implica configMailer (o e-mail de envio real da aplicação). */
+    smtpTransport?: SmtpTransportFactory;
+    /** Recebe o log da aplicação (o nível vem de LOG_LEVEL). */
+    logStream?: NodeJS.WritableStream;
   } = {},
 ) {
   const config = loadConfig({
@@ -75,12 +110,21 @@ export async function createTestApp(
     MEDIA_DIR: mkdtempSync(join(tmpdir(), "ore-media-")),
     // Sem consulta de versões pela rede; os testes de atualização passam um fetch falso.
     UPDATE_CHECK_URL: "",
+    // Sem SMTP_* do ambiente: cada teste diz se a hospedagem define o e-mail de envio.
+    SMTP_HOST: undefined,
+    SMTP_USER: undefined,
+    SMTP_PASSWORD: undefined,
+    SMTP_FROM: undefined,
     ...overrides,
   });
   const { db, close } = createDb(config.DATABASE_URL);
-  const { emailConfigured = true, configMailer = false, ...appDeps } = deps;
+  const { emailConfigured = true, configMailer = false, logStream, ...appDeps } = deps;
   const mailer = new CapturingMailer(emailConfigured);
-  const app = await buildApp({ config, db, ...(configMailer ? {} : { mailer }), ...appDeps });
+  const useConfig = configMailer || appDeps.smtpTransport !== undefined;
+  const app = await buildApp(
+    { config, db, ...(useConfig ? {} : { mailer }), ...appDeps },
+    logStream ? { logStream } : {},
+  );
   app.addHook("onClose", async () => close());
   return { app, db, mailer, config };
 }

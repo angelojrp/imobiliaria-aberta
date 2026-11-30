@@ -1,9 +1,14 @@
 import type { FastifyPluginAsyncTypebox } from "@fastify/type-provider-typebox";
-import type { FastifyRequest } from "fastify";
+import type { FastifyReply, FastifyRequest } from "fastify";
 import { type Static, Type } from "typebox";
 import type { Auth } from "../auth/auth.js";
-import { authHeaders, forwardSetCookies } from "../auth/fastify.js";
-import type { Mailer } from "../auth/mailer.js";
+import {
+  authHeaders,
+  forwardSetCookies,
+  loadPanelContext,
+  type PanelContext,
+} from "../auth/fastify.js";
+import type { AppMailer, Mailer } from "../auth/mailer.js";
 import {
   AlreadyInstalledError,
   installCodeMatches,
@@ -23,6 +28,15 @@ import { Icon } from "../views/icons.js";
 import { Layout } from "../views/layout.js";
 import { EMAIL_MISSING_WARNING } from "../views/panel.js";
 import { PASSKEY_SCRIPTS } from "./assets.js";
+import {
+  EmailBody,
+  type EmailFormErrors,
+  type EmailFormValues,
+  EmailSettingsContent,
+  statusValues,
+  submitEmailSettings,
+  typedEmailValues,
+} from "./email-settings.js";
 
 const InstallBody = Type.Object(
   {
@@ -74,6 +88,8 @@ export interface InstallerOptions {
   config: Config;
   /** Envio de e-mail; o instalador só consulta se está configurado. */
   mailer: Mailer;
+  /** E-mail de envio configurável na etapa opcional /instalar/email (issue #107). */
+  email: AppMailer;
   /** As migrações falharam na inicialização (modo de manutenção). */
   migrationFailed?: boolean;
 }
@@ -240,7 +256,14 @@ function PasskeyUnsupportedBeforeInstall(): JSX.Element {
  * Última etapa: o dono já está com a sessão aberta e cadastra a passkey deste
  * aparelho. Sem passkey no navegador, a página explica o que fazer.
  */
-function PasskeyStep({ emailConfigured }: { emailConfigured: boolean }): JSX.Element {
+function PasskeyStep({
+  emailConfigured,
+  next,
+}: {
+  emailConfigured: boolean;
+  /** Próxima etapa: o e-mail de envio, ou o painel se a hospedagem já o define. */
+  next: string;
+}): JSX.Element {
   return (
     <>
       <p>
@@ -255,19 +278,19 @@ function PasskeyStep({ emailConfigured }: { emailConfigured: boolean }): JSX.Ele
           <Icon name="alert" />
           <span>
             <b>{EMAIL_MISSING_WARNING}.</b> A passkey é o seu único acesso fora deste navegador.
-            Você pode configurar o e-mail depois.
+            Você pode configurar o e-mail na próxima etapa ou depois, pelo painel.
           </span>
         </div>
       )}
       <section class="stack">
         <h2>3. Cadastre a passkey deste aparelho</h2>
-        <form data-passkey-register data-passkey-next="/painel" class="stack">
+        <form data-passkey-register data-passkey-next={next} class="stack">
           <label>
             Nome do aparelho <input name="name" maxlength="60" placeholder="Celular" />
           </label>
           <button type="submit" class="btn btn-primary btn-block">
             <Icon name="shield" />
-            Cadastrar passkey e ir para o painel
+            Cadastrar passkey e continuar
           </button>
           <p data-passkey-status role="status"></p>
         </form>
@@ -291,7 +314,7 @@ function PasskeyStep({ emailConfigured }: { emailConfigured: boolean }): JSX.Ele
         </noscript>
       </section>
       <p>
-        <a href="/painel">Cadastrar depois e ir para o painel</a> · <a href="/">Ver o site</a>
+        <a href={next}>Cadastrar depois e continuar</a> · <a href="/">Ver o site</a>
       </p>
       <p class="small t2">
         Se quiser, apague a variável INSTALL_CODE no painel da hospedagem: o instalador já está
@@ -309,7 +332,7 @@ function PasskeyStep({ emailConfigured }: { emailConfigured: boolean }): JSX.Ele
  */
 export const installerRoutes: FastifyPluginAsyncTypebox<InstallerOptions> = async (
   app,
-  { db, auth, site, config, mailer, migrationFailed = false },
+  { db, auth, site, config, mailer, email, migrationFailed = false },
 ) => {
   const page = async (body: JSX.Element, heading = "Instalação", scripts = PASSKEY_SCRIPTS) => {
     const { name } = await site.identity().catch(() => ({ name: config.SITE_NAME }));
@@ -452,9 +475,142 @@ export const installerRoutes: FastifyPluginAsyncTypebox<InstallerOptions> = asyn
           ),
         );
       }
+      const next = email.source() === "hosting" ? "/painel" : "/instalar/email";
       return reply.send(
-        await page(<PasskeyStep emailConfigured={mailer.isConfigured()} />, "Instalação concluída"),
+        await page(
+          <PasskeyStep emailConfigured={mailer.isConfigured()} next={next} />,
+          "Instalação concluída",
+        ),
       );
+    },
+  );
+
+  // ── Etapa 4 (opcional): e-mail de envio, com a sessão que o instalador abriu ──
+
+  const emailPage = async (
+    reply: FastifyReply,
+    ownerEmail: string,
+    state: { values: EmailFormValues; error?: string; errors?: EmailFormErrors | undefined },
+  ) =>
+    page(
+      <>
+        <p>
+          Último passo, opcional: o e-mail de envio. Com ele, o site manda o link de acesso ao
+          painel e a recuperação por e-mail. Se ainda não tiver os dados da caixa de e-mail, pule e
+          configure depois em Painel › E-mail de envio.
+        </p>
+        <section class="stack">
+          <h2>4. Configure o e-mail de envio (opcional)</h2>
+          <EmailSettingsContent
+            status={email.status()}
+            csrf={reply.generateCsrf()}
+            action="/instalar/email"
+            ownerEmail={ownerEmail}
+            values={state.values}
+            error={state.error}
+            errors={state.errors}
+            skipHref="/painel"
+          />
+        </section>
+      </>,
+      "E-mail de envio",
+      [],
+    );
+
+  /** Dono conferido no onRequest do POST /instalar/email. */
+  const owners = new WeakMap<FastifyRequest, PanelContext>();
+
+  /** Só o dono, com sessão aberta, depois da instalação. */
+  const ownerOf = async (request: FastifyRequest, reply: FastifyReply) => {
+    if (!(await installed())) return null;
+    const context = await loadPanelContext(auth, request, reply);
+    return context?.user.role === "owner" ? context : null;
+  };
+
+  const EmailQuery = Type.Object(
+    { pronto: Type.Optional(Type.Literal("1")) },
+    { additionalProperties: false },
+  );
+
+  app.get(
+    "/instalar/email",
+    {
+      schema: { querystring: EmailQuery },
+      config: { rateLimit: { max: 30, timeWindow: "1 minute" } },
+    },
+    async (request, reply) => {
+      reply.header("cache-control", "no-store");
+      const owner = await ownerOf(request, reply);
+      if (!owner) return reply.redirect((await installed()) ? "/entrar" : "/instalar", 303);
+      if (email.source() === "hosting") return reply.redirect("/painel", 303);
+      reply.type("text/html; charset=utf-8");
+      if (request.query.pronto && email.source() === "panel") {
+        return reply.send(
+          await page(
+            <>
+              <p class="alert alert-ok" role="status">
+                <Icon name="check-circle" />
+                <span>
+                  E-mail de teste enviado e configuração salva. O link de acesso por e-mail já
+                  funciona.
+                </span>
+              </p>
+              <p>
+                <a class="btn btn-primary" href="/painel">
+                  Ir para o painel
+                </a>
+              </p>
+            </>,
+            "E-mail de envio",
+            [],
+          ),
+        );
+      }
+      return reply.send(
+        await emailPage(reply, owner.user.email, { values: statusValues(email.status()) }),
+      );
+    },
+  );
+
+  app.post(
+    "/instalar/email",
+    {
+      schema: { body: EmailBody },
+      attachValidation: true,
+      // Sessão conferida antes do CSRF e da validação: sem ela, nada é lido.
+      onRequest: async (request, reply) => {
+        const owner = await ownerOf(request, reply);
+        if (!owner) {
+          return reply
+            .code(401)
+            .type("text/plain; charset=utf-8")
+            .send("Sessão inválida ou encerrada.");
+        }
+        owners.set(request, owner);
+      },
+      preValidation: app.csrfProtection,
+      config: { rateLimit: { max: 5, timeWindow: "15 minutes" } },
+    },
+    async (request, reply) => {
+      reply.header("cache-control", "no-store");
+      const owner = owners.get(request);
+      if (!owner) throw new Error("Sessão do dono não conferida.");
+      const { name } = await site.identity();
+      const result = await submitEmailSettings({
+        request,
+        email,
+        ownerEmail: owner.user.email,
+        ownerId: owner.user.id,
+        siteName: name,
+      });
+      if (result.ok) return reply.redirect("/instalar/email?pronto=1", 303);
+      if (result.status === 409) return reply.redirect("/painel", 303);
+      const html = await emailPage(reply, owner.user.email, {
+        values: typedEmailValues(request.body),
+        error: result.error,
+        errors: result.errors,
+      });
+      return reply.code(result.status).type("text/html; charset=utf-8").send(html);
     },
   );
 };
