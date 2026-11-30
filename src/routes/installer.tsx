@@ -2,7 +2,8 @@ import type { FastifyPluginAsyncTypebox } from "@fastify/type-provider-typebox";
 import type { FastifyRequest } from "fastify";
 import { type Static, Type } from "typebox";
 import type { Auth } from "../auth/auth.js";
-import { sendAccessLink } from "../auth/links.js";
+import { authHeaders, forwardSetCookies } from "../auth/fastify.js";
+import type { Mailer } from "../auth/mailer.js";
 import {
   AlreadyInstalledError,
   installCodeMatches,
@@ -20,6 +21,8 @@ import { COLOR_PATTERN, DEFAULT_COLOR, identityRows, type SiteSettings } from ".
 import { CsrfField } from "../views/forms.js";
 import { Icon } from "../views/icons.js";
 import { Layout } from "../views/layout.js";
+import { EMAIL_MISSING_WARNING } from "../views/panel.js";
+import { PASSKEY_SCRIPTS } from "./assets.js";
 
 const InstallBody = Type.Object(
   {
@@ -69,6 +72,8 @@ export interface InstallerOptions {
   auth: Auth;
   site: SiteSettings;
   config: Config;
+  /** Envio de e-mail; o instalador só consulta se está configurado. */
+  mailer: Mailer;
   /** As migrações falharam na inicialização (modo de manutenção). */
   migrationFailed?: boolean;
 }
@@ -149,7 +154,7 @@ function InstallForm({
           </p>
           <p>
             <label>
-              Seu e-mail (recebe o link de acesso){" "}
+              Seu e-mail (para o link de acesso e a recuperação por e-mail){" "}
               <input
                 name="email"
                 type="email"
@@ -195,8 +200,9 @@ function InstallForm({
           </p>
           <p>Você poderá ajustar o nome, a cidade e a cor depois.</p>
         </fieldset>
+        <PasskeyUnsupportedBeforeInstall />
         <button type="submit" class="btn btn-primary">
-          Concluir instalação
+          Criar o acesso de dono
         </button>
       </form>
     </section>
@@ -204,18 +210,111 @@ function InstallForm({
 }
 
 /**
+ * Aviso antes de criar o dono, revelado por assets/passkey.js quando o navegador
+ * não aceita passkey: o instalador fecha depois do primeiro dono, então o melhor
+ * é concluir num navegador que aceite.
+ */
+function PasskeyUnsupportedBeforeInstall(): JSX.Element {
+  return (
+    <>
+      <div class="alert alert-warn" role="status" data-passkey-unsupported hidden>
+        <Icon name="alert" />
+        <span>
+          <b>Este navegador não aceita passkey.</b> A passkey é o seu acesso ao painel. Sem ela,
+          você só entra pelo navegador em que concluir a instalação, enquanto a sessão durar. Abra
+          este endereço num navegador atualizado (Chrome, Edge, Safari ou Firefox), num aparelho com
+          bloqueio de tela (PIN, digital ou rosto), e conclua a instalação por lá.
+        </span>
+      </div>
+      <noscript>
+        <p class="alert alert-warn">
+          A passkey precisa de JavaScript. Ative o JavaScript neste navegador antes de concluir a
+          instalação.
+        </p>
+      </noscript>
+    </>
+  );
+}
+
+/**
+ * Última etapa: o dono já está com a sessão aberta e cadastra a passkey deste
+ * aparelho. Sem passkey no navegador, a página explica o que fazer.
+ */
+function PasskeyStep({ emailConfigured }: { emailConfigured: boolean }): JSX.Element {
+  return (
+    <>
+      <p>
+        Pronto, o site está instalado e você já entrou no painel neste navegador. Falta o principal:
+        cadastrar a passkey, o seu acesso nos próximos dias. O aparelho usa a digital, o rosto ou o
+        PIN, sem senha.
+      </p>
+      {emailConfigured ? (
+        ""
+      ) : (
+        <div class="alert alert-warn" role="status" data-email-missing>
+          <Icon name="alert" />
+          <span>
+            <b>{EMAIL_MISSING_WARNING}.</b> A passkey é o seu único acesso fora deste navegador.
+            Você pode configurar o e-mail depois.
+          </span>
+        </div>
+      )}
+      <section class="stack">
+        <h2>3. Cadastre a passkey deste aparelho</h2>
+        <form data-passkey-register data-passkey-next="/painel" class="stack">
+          <label>
+            Nome do aparelho <input name="name" maxlength="60" placeholder="Celular" />
+          </label>
+          <button type="submit" class="btn btn-primary btn-block">
+            <Icon name="shield" />
+            Cadastrar passkey e ir para o painel
+          </button>
+          <p data-passkey-status role="status"></p>
+        </form>
+        <div class="alert alert-warn" role="status" data-passkey-unsupported hidden>
+          <Icon name="alert" />
+          <span>
+            <b>Este navegador não aceita passkey.</b> Você já está no painel por este navegador, e a
+            sessão vale 7 dias, renovada a cada dia de uso. Para não perder o acesso, atualize este
+            navegador ou ative o bloqueio de tela do aparelho (PIN, digital ou rosto) e cadastre a
+            passkey em Painel › Segurança, neste mesmo navegador.
+            {emailConfigured
+              ? " Se perder o acesso, peça um link por e-mail em /entrar."
+              : " Configure também o e-mail de envio, para poder receber o link de acesso."}
+          </span>
+        </div>
+        <noscript>
+          <p class="alert alert-warn">
+            A passkey precisa de JavaScript. Ative o JavaScript e cadastre a passkey em Painel ›
+            Segurança, neste mesmo navegador.
+          </p>
+        </noscript>
+      </section>
+      <p>
+        <a href="/painel">Cadastrar depois e ir para o painel</a> · <a href="/">Ver o site</a>
+      </p>
+      <p class="small t2">
+        Se quiser, apague a variável INSTALL_CODE no painel da hospedagem: o instalador já está
+        fechado.
+      </p>
+    </>
+  );
+}
+
+/**
  * Instalador guiado: verifica o ambiente, exige o código INSTALL_CODE, cria o
- * primeiro dono com a identidade inicial do site e envia o link de primeiro
- * acesso. Fecha de vez depois que o dono é criado.
+ * primeiro dono com a identidade inicial do site, abre a sessão dele e pede o
+ * cadastro da passkey, sem depender de e-mail (ADR-003). Fecha de vez depois
+ * que o dono é criado.
  */
 export const installerRoutes: FastifyPluginAsyncTypebox<InstallerOptions> = async (
   app,
-  { db, auth, site, config, migrationFailed = false },
+  { db, auth, site, config, mailer, migrationFailed = false },
 ) => {
-  const page = async (body: JSX.Element, heading = "Instalação") => {
+  const page = async (body: JSX.Element, heading = "Instalação", scripts = PASSKEY_SCRIPTS) => {
     const { name } = await site.identity().catch(() => ({ name: config.SITE_NAME }));
     return (
-      <Layout title={`${heading} · ${name}`}>
+      <Layout title={`${heading} · ${name}`} scripts={scripts}>
         <main class="auth">
           <div class="box auth-card wide">
             <h1 safe>{heading}</h1>
@@ -245,12 +344,18 @@ export const installerRoutes: FastifyPluginAsyncTypebox<InstallerOptions> = asyn
   };
 
   const environment = (request: FastifyRequest) =>
-    checkEnvironment({ db, config, requestHost: request.host, migrationFailed });
+    checkEnvironment({
+      db,
+      config,
+      requestHost: request.host,
+      emailConfigured: mailer.isConfigured(),
+      migrationFailed,
+    });
 
   const intro = (
     <p>
       Bem-vindo. Confira o ambiente da hospedagem e informe o código de instalação para criar o seu
-      acesso de dono.
+      acesso de dono. Em seguida, você cadastra a passkey deste aparelho.
     </p>
   );
 
@@ -314,8 +419,9 @@ export const installerRoutes: FastifyPluginAsyncTypebox<InstallerOptions> = asyn
         const error = "Código de instalação incorreto. Confira o valor de INSTALL_CODE.";
         return reply.code(403).send(await form(checks, csrf, error, values));
       }
+      let ownerId: string;
       try {
-        await installOwner(
+        ownerId = await installOwner(
           db,
           { name: body.name, email: body.email },
           identityRows({ name: body.siteName, city: body.city, color: body.color }),
@@ -325,28 +431,29 @@ export const installerRoutes: FastifyPluginAsyncTypebox<InstallerOptions> = asyn
         throw error;
       }
       request.log.info("instalador: dono criado");
-      await sendAccessLink(auth, request, body.email);
-      return reply.send(
-        await page(
-          <>
-            <p>Pronto, o site está instalado.</p>
-            <ol>
-              <li>
-                Enviamos um link de acesso para o e-mail informado. Ele vale por 15 minutos: abra-o
-                neste aparelho para entrar no painel.
-              </li>
-              <li>No painel, abra Segurança e cadastre uma passkey para os próximos acessos.</li>
-              <li>
-                Se quiser, apague a variável INSTALL_CODE no painel da hospedagem: o instalador já
-                está fechado.
-              </li>
-            </ol>
+      try {
+        // Sessão aberta aqui, sem e-mail: o dono cadastra a passkey na etapa seguinte.
+        const result = await auth.api.openOwnerSession({
+          body: { userId: ownerId },
+          headers: authHeaders(request),
+          returnHeaders: true,
+        });
+        forwardSetCookies(reply, result.headers);
+      } catch (error) {
+        const { name } = error as { name?: string };
+        request.log.error({ error: name }, "instalador: falha ao abrir a sessão do dono");
+        return reply.send(
+          await page(
             <p>
-              <a href="/">Ver o site</a>
-            </p>
-          </>,
-          "Instalação concluída",
-        ),
+              O site está instalado, mas não foi possível entrar no painel automaticamente.{" "}
+              <a href="/entrar">Entre pela página de acesso</a>.
+            </p>,
+            "Instalação concluída",
+          ),
+        );
+      }
+      return reply.send(
+        await page(<PasskeyStep emailConfigured={mailer.isConfigured()} />, "Instalação concluída"),
       );
     },
   );

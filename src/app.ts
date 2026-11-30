@@ -74,12 +74,10 @@ export async function buildApp(
   }).withTypeProvider<TypeBoxTypeProvider>();
 
   const secure = isSecureBaseUrl(config);
-  const auth = createAuth({
-    config,
-    db,
-    mailer: mailer ?? createMailer(config, app.log),
-    log: app.log,
-  });
+  // O e-mail de envio é opcional (ADR-003): o painel e o instalador consultam app.mailer.
+  const appMailer = mailer ?? createMailer(config, app.log);
+  app.decorate("mailer", appMailer);
+  const auth = createAuth({ config, db, mailer: appMailer, log: app.log });
 
   app.addHook("onSend", async (_request, reply) => {
     reply.header("x-content-type-options", "nosniff");
@@ -117,8 +115,15 @@ export async function buildApp(
   await app.register(publicPhotoRoutes, { db, storage });
   await app.register(identityImageRoutes, { site, storage });
   await app.register(authBridgeRoutes, { auth, baseUrl: config.BASE_URL });
-  await app.register(installerRoutes, { db, auth, site, config, migrationFailed: maintenance });
-  await app.register(loginRoutes, { auth, site });
+  await app.register(installerRoutes, {
+    db,
+    auth,
+    site,
+    config,
+    mailer: appMailer,
+    migrationFailed: maintenance,
+  });
+  await app.register(loginRoutes, { auth, site, mailer: appMailer });
   const updates = createUpdateChecker({
     db,
     url: config.UPDATE_CHECK_URL,

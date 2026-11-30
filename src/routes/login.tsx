@@ -3,6 +3,7 @@ import { Type } from "typebox";
 import { AUTH_BASE_PATH, type Auth } from "../auth/auth.js";
 import { loadPanelContext } from "../auth/fastify.js";
 import { sendAccessLink } from "../auth/links.js";
+import type { Mailer } from "../auth/mailer.js";
 import type { SiteSettings } from "../site/settings.js";
 import { CsrfField, Notice } from "../views/forms.js";
 import { Icon } from "../views/icons.js";
@@ -34,6 +35,8 @@ const ConfirmQuery = Type.Object(
 export interface LoginOptions {
   auth: Auth;
   site: SiteSettings;
+  /** Sem e-mail de envio, a tela avisa que o link não chega. */
+  mailer: Mailer;
 }
 
 /** Mensagens fixas para os erros que o Better Auth devolve na URL. */
@@ -47,7 +50,10 @@ function loginError(code: string | undefined): string | undefined {
 }
 
 /** Entrada no painel: passkey ou link de acesso por e-mail. */
-export const loginRoutes: FastifyPluginAsyncTypebox<LoginOptions> = async (app, { auth, site }) => {
+export const loginRoutes: FastifyPluginAsyncTypebox<LoginOptions> = async (
+  app,
+  { auth, site, mailer },
+) => {
   const page = async (csrf: string, message?: string) => {
     const siteName = (await site.identity()).name;
     return (
@@ -67,14 +73,21 @@ export const loginRoutes: FastifyPluginAsyncTypebox<LoginOptions> = async (app, 
                 Entrar com passkey
               </button>
               <p data-passkey-status role="status"></p>
-              <noscript>A passkey precisa de JavaScript. Use o link por e-mail.</noscript>
+              <noscript>
+                A passkey precisa de JavaScript. Ative-o ou use o link por e-mail.
+              </noscript>
             </section>
             <p class="auth-sep">ou</p>
             <section class="stack">
               <h2>Receber link por e-mail</h2>
-              <p class="small t2">
-                Para o primeiro acesso, um aparelho novo ou se você perdeu a passkey.
-              </p>
+              {mailer.isConfigured() ? (
+                <p class="small t2">Para um aparelho novo ou se você perdeu a passkey.</p>
+              ) : (
+                <p class="small t2" data-email-missing>
+                  O e-mail de envio deste site não está configurado: o link não chega. Entre com a
+                  passkey.
+                </p>
+              )}
               <form method="post" action="/entrar/link" class="stack">
                 <CsrfField token={csrf} />
                 <label>
@@ -114,8 +127,9 @@ export const loginRoutes: FastifyPluginAsyncTypebox<LoginOptions> = async (app, 
       }
       await sendAccessLink(auth, request, request.body.email);
       // Mesma resposta exista ou não o e-mail: não revela quem tem acesso.
-      const message =
-        "Se este e-mail tiver acesso ao painel, enviamos um link. Ele vale por 15 minutos.";
+      const message = mailer.isConfigured()
+        ? "Se este e-mail tiver acesso ao painel, enviamos um link. Ele vale por 15 minutos."
+        : "O e-mail de envio deste site não está configurado: nenhum link foi enviado. Entre com a passkey.";
       return reply.send(await page(csrf, message));
     },
   );

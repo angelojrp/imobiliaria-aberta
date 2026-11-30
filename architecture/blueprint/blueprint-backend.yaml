@@ -43,13 +43,13 @@ project_structure:
       contents: "config, db, /healthz"
     installer:
       status: implemented
-      responsibility: "Verificação do ambiente, código de instalação, criação do primeiro dono e identidade inicial do site (nome comercial, cidade e cor)."
+      responsibility: "Verificação do ambiente, código de instalação, criação do primeiro dono, sessão do dono com cadastro da passkey (sem e-mail) e identidade inicial do site (nome comercial, cidade e cor)."
       environment_checks:
         node: "process.versions.node >= 22.12; abaixo disso, erro"
         database: "conexão, versão >= MySQL 8.4 ou MariaDB 11.4 e tabelas migradas; erro com mensagem por código do driver"
         storage: "MEDIA_DIR gravável (grava, lê e apaga um arquivo de teste); em produção, absoluto e fora da pasta da aplicação (erro); fora de produção, relativo ou dentro da aplicação só gera aviso"
         install_code: "INSTALL_CODE definido; sem ele, erro"
-        warnings: "SMTP ausente (só fora de produção) e endereço acessado diferente de BASE_URL"
+        warnings: "e-mail de envio ausente ou SMTP incompleto (recomendação, em qualquer ambiente; nunca erro) e endereço acessado diferente de BASE_URL"
       rules:
         - "Verificação com erro esconde o formulário (GET 503) e recusa o envio (POST 503)."
         - "Página pública até o primeiro dono: as mensagens não ecoam erro bruto do banco, caminhos do servidor nem o Host da requisição."
@@ -57,6 +57,8 @@ project_structure:
         - "Migrações que falham na inicialização abrem o modo de manutenção (src/routes/maintenance.tsx, hook onRequest): só /instalar, /tema.css e os arquivos de /assets respondem, e a verificação do banco fica em erro até a aplicação reiniciar."
         - "MEDIA_DIR é comparado com a pasta da aplicação depois de resolver links simbólicos (realpath do ancestral existente mais próximo)."
         - "O dono e a identidade do site são gravados na mesma transação da marca de instalação."
+        - "Depois de criar o dono, a mesma requisição abre a sessão dele por auth.api.openOwnerSession (src/auth/installer-session.ts) e mostra o cadastro da passkey (data-passkey-register, data-passkey-next=/painel). O instalador não envia e-mail."
+        - "Navegador sem passkey: assets/passkey.js revela os blocos [data-passkey-unsupported] (com <noscript> equivalente), antes do formulário e na etapa da passkey."
     auth:
       status: implemented
       responsibility: "Passkey, link por e-mail, sessões, papéis e tela de Segurança (ADR-003)."
@@ -141,9 +143,10 @@ configuration:
     ]
   required_in_production:
     - "DATABASE_URL, BASE_URL (https://) e AUTH_SECRET (32+ caracteres)"
-    - "SMTP_HOST, SMTP_USER, SMTP_PASSWORD e SMTP_FROM: sem SMTP a aplicação não inicia"
     - "INSTALL_CODE (12+ caracteres) até o primeiro dono ser criado; depois pode sair"
     - "MEDIA_DIR absoluto e fora da pasta da aplicação (o deploy a recria); fora de produção, o padrão é storage/media. O instalador confere a gravação nele antes de liberar a instalação"
+  optional_in_production:
+    - "SMTP_HOST, SMTP_USER, SMTP_PASSWORD e SMTP_FROM (SMTP_PORT tem padrão 587): recomendados. Sem os quatro, a aplicação inicia, não envia e-mail e o painel avisa o dono (ADR-003)"
 
 # ─────────────────────────────────────────────────────────────────────────────
 # ROTAS E VIEWS
@@ -231,7 +234,8 @@ authentication:
     bridge: "Rota /api/auth/* converte a requisição do Fastify para Request da web e chama auth.handler."
     rate_limit: "@fastify/rate-limit por rota (global: false), com o IP de TRUST_PROXY; limitador interno do Better Auth desligado."
     csrf: "@fastify/csrf-protection (segredo em cookie assinado); token em _csrf ou x-csrf-token."
-    email: "nodemailer por SMTP autenticado; testes injetam um Mailer que guarda as mensagens."
+    email: "nodemailer por SMTP autenticado, opcional. Mailer.isConfigured() diz se há e-mail de envio; a instância fica em app.mailer. Sem SMTP: em produção, envio desligado (descarta a mensagem e não a registra no log); em desenvolvimento, a mensagem vai para o log. Testes injetam um Mailer que guarda as mensagens."
+    installer_session: "Plugin src/auth/installer-session.ts: endpoint openOwnerSession declarado com createAuthEndpoint.serverOnly (fora do roteador HTTP), que abre sessão só para usuário dono, com createSession e setSessionCookie da biblioteca."
   rules:
     - "Biblioteca pronta (ADR-003 §4); nenhum fluxo criptográfico escrito no projeto."
     - "Sessões guardadas no banco, revogáveis, sem cookieCache; cookie HttpOnly, Secure, SameSite=Lax; sessão nova a cada login."
@@ -241,6 +245,8 @@ authentication:
     - "Ação restrita ao dono usa onRequest: requireOwner (src/routes/panel/context.ts); o assistente recebe 403."
     - "Toda ação POST do painel, do instalador e do pedido de link confere o CSRF antes da validação do corpo (403)."
     - "Instalador exige INSTALL_CODE (comparação em tempo constante) e fecha depois do primeiro dono."
+    - "Só a requisição do /instalar que criou o primeiro dono abre a sessão dele (openOwnerSession); o endpoint não tem rota HTTP."
+    - "Sem e-mail de envio, todas as telas do painel mostram ao dono (nunca ao assistente) o aviso fixo 'E-mail de envio não configurado: sem link de acesso nem recuperação por e-mail' (EMAIL_MISSING_WARNING em src/views/panel.tsx); o /entrar avisa que o link não chega e o convite avisa que o link não saiu."
     - "Remover usuário: ninguém remove a si mesmo, e a transação trava os donos (SELECT ... FOR UPDATE) para sempre restar um dono."
     - "Link por e-mail: só para quem já tem acesso, 15 minutos, uso único, guardado como hash; o pedido responde igual exista ou não o e-mail."
     - "O link do e-mail abre /entrar/confirmar; só o botão dessa página consome o token."

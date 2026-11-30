@@ -6,12 +6,13 @@ Os exemplos usam dados fictícios. Troque-os pelos seus.
 
 ## Antes de começar
 
-Confira se a hospedagem atende aos [requisitos](../../README.md#requisitos-de-hospedagem): Node.js gerenciado 22.12 ou superior, MySQL 8.4 ou MariaDB 11.4 ou superior, HTTPS e SMTP.
+Confira se a hospedagem atende aos [requisitos](../../README.md#requisitos-de-hospedagem): Node.js gerenciado 22.12 ou superior, MySQL 8.4 ou MariaDB 11.4 ou superior e HTTPS. O SMTP (e-mail de envio) é recomendado, mas não obrigatório.
 
 Tenha em mãos:
 
 - O **endereço do site**, com `https://` (por exemplo, `https://imobiliaria-exemplo.com.br`). Ative o HTTPS no painel da hospedagem antes de instalar.
-- Uma **caixa de e-mail** para o site enviar o link de acesso (por exemplo, `painel@imobiliaria-exemplo.com.br`), com o servidor SMTP, a porta (465 ou 587), o usuário e a senha. A hospedagem costuma mostrar esses dados na área de e-mail.
+- Um **celular ou computador com passkey**: navegador atualizado (Chrome, Edge, Safari ou Firefox) e bloqueio de tela (PIN, digital ou rosto). É com ele que você conclui a instalação e entra no painel.
+- Opcional, mas recomendado: uma **caixa de e-mail** para o site enviar o link de acesso (por exemplo, `painel@imobiliaria-exemplo.com.br`), com o servidor SMTP, a porta (465 ou 587), o usuário e a senha. A hospedagem costuma mostrar esses dados na área de e-mail. Sem ela, o site funciona, mas não há link de acesso nem recuperação por e-mail: você entra só com passkey.
 - Um **gerador de senhas**, como o do seu gerenciador de senhas ou do navegador. Você vai criar três valores aleatórios: a senha do banco, o `AUTH_SECRET` e o `INSTALL_CODE`.
 
 ## 1. Crie o banco de dados
@@ -59,6 +60,11 @@ Na área de variáveis de ambiente da aplicação, crie:
 | `AUTH_SECRET` | Um valor aleatório de pelo menos 32 caracteres, só para este site | 40 letras e números do gerador de senhas |
 | `INSTALL_CODE` | Outro valor aleatório, de pelo menos 12 caracteres. O instalador vai pedi-lo | 20 letras e números do gerador de senhas |
 | `MEDIA_DIR` | O caminho da pasta da etapa 2 | `/home/usuario_exemplo/arquivos-do-site` |
+
+Se tiver a caixa de e-mail, crie também as variáveis do e-mail de envio. Sem elas, a aplicação inicia do mesmo jeito; você pode criá-las depois e reiniciar a aplicação.
+
+| Variável | O que colocar | Exemplo fictício |
+| --- | --- | --- |
 | `SMTP_HOST` | O servidor de envio de e-mail | `smtp.imobiliaria-exemplo.com.br` |
 | `SMTP_PORT` | `465` ou `587` | `465` |
 | `SMTP_USER` | O usuário da caixa de e-mail | `painel@imobiliaria-exemplo.com.br` |
@@ -82,7 +88,7 @@ Se a aplicação não iniciar, veja o log no painel da hospedagem. As causas mai
 
 - `BASE_URL` sem `https://`;
 - `AUTH_SECRET` com menos de 32 caracteres;
-- alguma variável `SMTP_*` faltando: sem e-mail, ninguém consegue entrar no painel, e a aplicação não inicia.
+- `MEDIA_DIR` sem o caminho completo ou dentro da pasta da aplicação.
 
 ## 6. Abra o instalador
 
@@ -95,24 +101,34 @@ Abra `https://seu-endereco/instalar` (por exemplo, `https://imobiliaria-exemplo.
 | Gravação em disco | Confira se `MEDIA_DIR` tem o caminho completo de uma pasta da sua conta, fora da pasta da aplicação e da pasta pública. |
 | Código de instalação | Crie a variável `INSTALL_CODE` e reinicie a aplicação. |
 
-Itens marcados com **Atenção** não impedem a instalação, mas leia a mensagem. O aviso **Endereço do site** aparece quando você abre o instalador por um endereço diferente de `BASE_URL`, como um domínio temporário da hospedagem. Nesse caso, abra o site pelo endereço de `BASE_URL`: o link de acesso e a passkey só funcionam nele.
+Itens marcados com **Atenção** não impedem a instalação, mas leia a mensagem. O item **E-mail de envio (recomendado)** aparece quando as variáveis `SMTP_*` não estão completas: a instalação segue, e você entra com passkey. O aviso **Endereço do site** aparece quando você abre o instalador por um endereço diferente de `BASE_URL`, como um domínio temporário da hospedagem. Nesse caso, abra o site pelo endereço de `BASE_URL`: o link de acesso e a passkey só funcionam nele.
 
 Depois de corrigir uma variável, reinicie a aplicação e recarregue a página.
 
 ## 7. Crie o acesso de dono e a identidade do site
 
+Faça esta etapa no aparelho que você vai usar para entrar no painel. Se o navegador não aceitar passkey, o instalador avisa antes de você enviar o formulário: troque para um navegador atualizado, num aparelho com bloqueio de tela.
+
 Preencha o formulário:
 
 - **Código de instalação:** o valor de `INSTALL_CODE`.
-- **Seu nome** e **seu e-mail:** o e-mail recebe o link de acesso. Confira com atenção, porque o instalador fecha depois da instalação.
+- **Seu nome** e **seu e-mail:** o e-mail serve para o link de acesso e a recuperação, quando o e-mail de envio estiver configurado. Confira com atenção, porque o instalador fecha depois da instalação.
 - **Nome comercial**, **cidade de atuação** e **cor principal:** aparecem no site público. Depois, em **Painel → Site**, você corrige esses dados e acrescenta outras cidades, WhatsApp, redes sociais, logotipo e foto profissional.
 
-Ao concluir, o site já mostra o nome, a cidade e a cor. O e-mail com o link de acesso chega em seguida e vale por 15 minutos. Abra-o no aparelho que você vai usar e, no painel, vá a **Segurança** e cadastre uma passkey para os próximos acessos.
+Ao clicar em **Criar o acesso de dono**, o site já passa a mostrar o nome, a cidade e a cor, e você entra no painel neste navegador, sem esperar e-mail. Em seguida, o instalador pede a passkey:
+
+1. Dê um nome ao aparelho (por exemplo, "Celular") e clique em **Cadastrar passkey e ir para o painel**.
+2. Confirme com a digital, o rosto ou o PIN do aparelho. O painel abre.
+
+Nos próximos acessos, abra `/entrar` e use **Entrar com passkey**.
+
+Se o navegador não aceitar passkey, a página explica o que fazer. Você continua no painel por este navegador: a sessão vale 7 dias e se renova a cada dia de uso. Atualize o navegador ou ative o bloqueio de tela e cadastre a passkey em **Painel → Segurança**, neste mesmo navegador, antes que a sessão termine. Sem passkey e sem e-mail de envio, não há outro jeito de entrar.
 
 ## 8. Depois da instalação
 
 - O endereço `/instalar` passa a mostrar "Instalação concluída" e não aceita outra instalação.
 - Se quiser, apague a variável `INSTALL_CODE`. Ela não é mais usada.
+- Sem e-mail de envio, o painel mostra ao dono o aviso "E-mail de envio não configurado: sem link de acesso nem recuperação por e-mail". Para tirar o aviso, crie as variáveis `SMTP_*` da etapa 4 e reinicie a aplicação. Com o e-mail configurado, você pode entrar num aparelho novo pelo link de acesso e cadastrar a passkey dele.
 - Confira se o backup diário da hospedagem inclui o banco e a pasta de `MEDIA_DIR`.
 - O rodapé do painel mostra a versão instalada, e o painel avisa quando há versão nova. Para atualizar, siga o [roteiro de atualização](updating.md).
 
@@ -120,7 +136,8 @@ Ao concluir, o site já mostra o nome, a cidade e a cor. O e-mail com o link de 
 
 | Problema | O que fazer |
 | --- | --- |
-| O link de acesso não chegou | Procure na caixa de spam. Confira as variáveis `SMTP_*` e use a porta 465 ou 587. Peça um link novo em `/entrar`. |
+| O link de acesso não chegou | Confira se o painel mostra o aviso de e-mail de envio não configurado. Procure na caixa de spam. Confira as variáveis `SMTP_*` e use a porta 465 ou 587. Peça um link novo em `/entrar`. |
+| O navegador não aceita passkey | Use um navegador atualizado (Chrome, Edge, Safari ou Firefox) num aparelho com bloqueio de tela (PIN, digital ou rosto). Se já instalou, cadastre a passkey em **Painel → Segurança** no mesmo navegador em que concluiu a instalação. |
 | O link expirou | Peça outro em `/entrar`. Cada link vale por 15 minutos e funciona uma vez. |
 | O instalador responde "Too Many Requests" (erro 429) | São mais de 5 tentativas em 15 minutos. Aguarde e tente de novo. |
 | Errou o e-mail do dono | O instalador já fechou. A correção exige acesso ao banco: peça ajuda a alguém de confiança com conhecimento técnico. |

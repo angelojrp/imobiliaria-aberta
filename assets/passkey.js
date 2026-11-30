@@ -1,4 +1,4 @@
-// Passkey no painel: entrada (tela /entrar) e cadastro (tela de Segurança).
+// Passkey: entrada (tela /entrar) e cadastro (tela de Segurança e última etapa do /instalar).
 // Usa o bundle do @simplewebauthn/browser (global SimpleWebAuthnBrowser) e os
 // endpoints do Better Auth em /api/auth/passkey/*. Sem dependências de build.
 (() => {
@@ -24,7 +24,7 @@
     if (error && error.code === "SESSION_NOT_FRESH") {
       return "Por segurança, saia e entre de novo antes de cadastrar uma passkey.";
     }
-    return "Não foi possível usar a passkey. Tente de novo ou use o link por e-mail.";
+    return "Não foi possível usar a passkey. Tente de novo.";
   }
 
   async function login(button) {
@@ -47,6 +47,13 @@
     }
   }
 
+  // Destino depois do cadastro: data-passkey-next (só caminho do próprio site).
+  function nextPage(form) {
+    const next = form.dataset.passkeyNext;
+    if (next && /^\/(?![/\\])/.test(next)) return next;
+    return "/painel/seguranca?aviso=passkey-cadastrada";
+  }
+
   async function register(form) {
     const name = new FormData(form).get("name")?.toString().trim() || "Aparelho";
     setStatus(form, "Aguardando o aparelho…");
@@ -63,17 +70,26 @@
           body: JSON.stringify({ response, name }),
         }),
       );
-      window.location.assign("/painel/seguranca?aviso=passkey-cadastrada");
+      window.location.assign(nextPage(form));
     } catch (error) {
       setStatus(form, friendlyError(error));
     }
   }
 
   const supported = webauthn?.browserSupportsWebAuthn();
+  // Explicações para quem está num navegador sem passkey (ex.: no /instalar).
+  if (!supported) {
+    for (const element of document.querySelectorAll("[data-passkey-unsupported]")) {
+      element.hidden = false;
+    }
+  }
   for (const button of document.querySelectorAll("[data-passkey-login]")) {
     if (!supported) {
       button.disabled = true;
-      setStatus(button, "Este navegador não aceita passkey. Use o link por e-mail.");
+      setStatus(
+        button,
+        "Este navegador não aceita passkey. Use um navegador atualizado ou o link por e-mail.",
+      );
       continue;
     }
     button.addEventListener("click", () => login(button));

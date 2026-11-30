@@ -110,7 +110,7 @@ A validação acima foi feita no plano **Unlimited** da hospedagem de aplicaçõ
 
 Condições comerciais em 2026-11-28 (mudam com frequência): R$ 12,99/mês com pagamento de 48 meses adiantado, renovação a R$ 64,99/mês. Domínio e e-mail são grátis só no primeiro ano. O plano Premium, mais barato, também lista Node.js, mas tem 20 GB de SSD e backup semanal, e não foi testado.
 
-Perfil mínimo derivado: 1 GB de RAM para a conta, 10 GB de disco, backup diário de banco e arquivos, e SMTP (caixa no domínio do site ou serviço externo).
+Perfil mínimo derivado: 1 GB de RAM para a conta, 10 GB de disco, backup diário de banco e arquivos, e SMTP (caixa no domínio do site ou serviço externo; recomendado, mas opcional desde a [revisão de 2026-11-30 do ADR-003](adr-003-autenticacao-do-painel.md#revisão-de-2026-11-30)).
 
 ---
 

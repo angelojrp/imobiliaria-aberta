@@ -22,9 +22,9 @@ Configuração no painel da hospedagem:
   - `DATABASE_URL`, no formato `mysql://usuario:senha@127.0.0.1:3306/banco`. Use `127.0.0.1`, e não `localhost`, que pode resolver para IPv6. A hospedagem não injeta as credenciais do banco.
   - `BASE_URL`: o endereço público do site, com `https://`. As passkeys ficam vinculadas a esse domínio.
   - `AUTH_SECRET`: pelo menos 32 caracteres aleatórios.
-  - `SMTP_HOST`, `SMTP_PORT` (465 ou 587), `SMTP_USER`, `SMTP_PASSWORD` e `SMTP_FROM`: sem SMTP a aplicação não inicia em produção.
   - `INSTALL_CODE`: pelo menos 12 caracteres, exigido pelo instalador (`/instalar`) para criar o primeiro dono. Pode sair depois.
   - `MEDIA_DIR`: caminho absoluto de um diretório gravável **fora da pasta de deploy**, onde ficam as fotos (ex.: `/home/usuario/fotos-do-site`). Sem ele, ou com um caminho relativo ou dentro da pasta da aplicação, a aplicação não inicia em produção. O instalador confere a gravação e recusa diretório dentro da aplicação, inclusive por link simbólico. Inclua esse diretório no backup.
+- **E-mail de envio (recomendado):** `SMTP_HOST`, `SMTP_PORT` (465 ou 587), `SMTP_USER`, `SMTP_PASSWORD` e `SMTP_FROM`. Sem os quatro obrigatórios (a porta tem padrão), a aplicação inicia em produção, mas não envia e-mail: o dono entra só com passkey, sem link de acesso nem recuperação por e-mail, e o painel mostra esse aviso a ele ([ADR-003](../../docs/adr/adr-003-autenticacao-do-painel.md)).
 - **Variáveis opcionais:** `TRUST_PROXY` (proxies confiáveis para o IP do visitante, usado no limite de tentativas), `SITE_NAME` (nome exibido só antes da instalação), `UPDATE_CHECK_URL` (lista de versões publicadas; vazio desliga o aviso de versão nova) e as que têm padrão em [`src/config.ts`](../../src/config.ts).
 
 O que a validação mostrou ([ADR-002](../../docs/adr/adr-002-stack-da-aplicacao.md#validação-em-hospedagem-real)):
@@ -35,9 +35,9 @@ O que a validação mostrou ([ADR-002](../../docs/adr/adr-002-stack-da-aplicacao
 - **O carregador intercepta o `listen()`.** A porta é ignorada, e o endereço remoto das requisições aparece como `127.0.0.1`.
 - **O log do console** fica dentro da versão publicada e se perde com ela.
 - **O banco encerra conexões ociosas em 20 s.** O pool fecha as dele antes disso.
-- **SMTP:** a porta 25 pode estar bloqueada. Use 465 ou 587 com autenticação.
+- **SMTP (quando usado):** a porta 25 pode estar bloqueada. Use 465 ou 587 com autenticação.
 
-O passo a passo para o corretor está no [roteiro de instalação](../../docs/guides/installation.md). O instalador (`/instalar`) confere Node.js, banco (versão e tabelas), gravação em `MEDIA_DIR` e `INSTALL_CODE` antes de liberar o formulário. Mudou um requisito? Atualize o roteiro, as verificações em [`src/installer/environment.ts`](../../src/installer/environment.ts) e o README no mesmo PR.
+O passo a passo para o corretor está no [roteiro de instalação](../../docs/guides/installation.md). O instalador (`/instalar`) confere Node.js, banco (versão e tabelas), gravação em `MEDIA_DIR` e `INSTALL_CODE` antes de liberar o formulário, e recomenda o e-mail de envio quando ele falta. Mudou um requisito? Atualize o roteiro, as verificações em [`src/installer/environment.ts`](../../src/installer/environment.ts) e o README no mesmo PR.
 
 ---
 
@@ -100,7 +100,7 @@ Para testar com MariaDB, defina `DB_IMAGE=mariadb:11.4` no `.env` e rode `make c
 - **Senha do banco trocada depois do primeiro `up`:** o volume mantém a senha antiga. Rode `make clean` e suba de novo.
 - **`Permission denied` em `node_modules` ou `dist`:** o contêiner roda com o seu uid/gid, que o `Makefile` exporta. Se chamar `docker compose` diretamente, rode antes `export HOST_UID=$(id -u) HOST_GID=$(id -g)`.
 - **Script de inicialização do banco:** os arquivos em `docker/mysql-init/` **não** podem ter bit de execução. O entrypoint só carrega com `source` os scripts não executáveis.
-- **Link de acesso no ambiente local:** sem `SMTP_*` no `.env`, o e-mail com o link aparece no log do `make up` (só em desenvolvimento). O link aponta para o `BASE_URL` do `.env.example` (`http://localhost:3000`). Para criar o primeiro dono, abra `/instalar` e use o `INSTALL_CODE` do `.env`. A passkey funciona em `localhost` sem HTTPS.
+- **Primeiro dono e link de acesso no ambiente local:** abra `/instalar` e use o `INSTALL_CODE` do `.env`; o instalador abre a sessão e pede a passkey, que funciona em `localhost` sem HTTPS. Sem `SMTP_*` no `.env`, o e-mail com o link de acesso aparece no log do `make up` (só em desenvolvimento; em produção, nada é registrado). O link aponta para o `BASE_URL` do `.env` (`http://localhost:3000`).
 - **`make commit-check` e `make release-notes` usam o git do host:** o contêiner não tem git. O `scripts/git-input.sh` extrai os commits e as tags e os passa pela entrada padrão. A versão anterior é a maior tag `vX.Y.Z` abaixo da nova, e não a alcançável pelo histórico, porque as tags ficam em commits da `main`.
 - **Banco "pronto" cedo demais:** o healthcheck testa via TCP (`127.0.0.1`), porque o servidor temporário da inicialização só aceita socket.
 

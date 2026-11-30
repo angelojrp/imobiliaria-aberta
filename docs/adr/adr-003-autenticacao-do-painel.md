@@ -1,10 +1,10 @@
 # ADR-003 — Autenticação do painel
 
-- **Status:** Aceito · biblioteca escolhida (Better Auth) e implementada em 2026-11-28 (ver *Decisão*, item 4, e *Prova da biblioteca*)
+- **Status:** Aceito · biblioteca escolhida (Better Auth) e implementada em 2026-11-28 (ver *Decisão*, item 4, e *Prova da biblioteca*) · revisado em 2026-11-30: SMTP opcional e passkey do dono no instalador (ver *Revisão de 2026-11-30*)
 - **Data:** 2026-11-28
 - **Deciders:** angelojrp (dono do produto)
 - **Escopo:** backend
-- **Relacionado:** [ADR-001](adr-001-instalacao-individual.md), [ADR-002](adr-002-stack-da-aplicacao.md), [ADR-004](adr-004-conexao-com-o-marketplace.md), issue [#10](https://github.com/angelojrp/open-real-estate/issues/10), [blueprint-backend.yaml](../../architecture/blueprint/blueprint-backend.yaml), [handbook backend · segurança](../../architecture/handbook/handbook-backend.md#7-checklist-de-segurança)
+- **Relacionado:** [ADR-001](adr-001-instalacao-individual.md), [ADR-002](adr-002-stack-da-aplicacao.md), [ADR-004](adr-004-conexao-com-o-marketplace.md), issues [#10](https://github.com/angelojrp/open-real-estate/issues/10) e [#106](https://github.com/angelojrp/open-real-estate/issues/106), [ADR-009](adr-009-wizard-de-instalacao.md), [blueprint-backend.yaml](../../architecture/blueprint/blueprint-backend.yaml), [handbook backend · segurança](../../architecture/handbook/handbook-backend.md#7-checklist-de-segurança)
 
 ---
 
@@ -23,8 +23,8 @@ O login social parece o caminho mais fácil, mas na instalação individual cada
 ### 1. Formas de acesso no MVP
 
 - **Passkey** (digital, rosto ou PIN do aparelho) como forma principal, sem senha.
-- **Link de acesso por e-mail** para o primeiro acesso, para cadastrar um aparelho novo e para recuperar o acesso.
-- O **instalador** exige um código gerado na instalação para criar o primeiro dono. Sem o código, ninguém assume uma instalação recém-publicada.
+- **Link de acesso por e-mail**, opcional, para cadastrar um aparelho novo, recuperar o acesso e dar o primeiro acesso a quem o dono convida. Só funciona com o e-mail de envio (SMTP) configurado.
+- O **instalador** exige um código gerado na instalação para criar o primeiro dono. Sem o código, ninguém assume uma instalação recém-publicada. Depois de criar o dono, o instalador abre a sessão dele e pede o cadastro da passkey, sem e-mail.
 
 ### 2. Papéis
 
@@ -47,15 +47,17 @@ Composição em volta da biblioteca:
 - A integração com o Fastify é uma rota `/api/auth/*` que converte a requisição para a API `Request` da web e devolve a resposta, cookies inclusive. O Better Auth não tem plugin oficial do Fastify; essa ponte é o padrão da documentação dele.
 - O **limite de tentativas** fica no `@fastify/rate-limit`, e não no limitador interno do Better Auth. Assim, um só mecanismo usa o IP calculado pelo Fastify a partir de `TRUST_PROXY` (ver *Riscos*).
 - O **CSRF** dos formulários do painel, do instalador e do pedido de link usa o `@fastify/csrf-protection` (segredo em cookie assinado; token no campo `_csrf` ou no cabeçalho `x-csrf-token`, como o htmx envia). Os endpoints do Better Auth usam a conferência de origem dele.
-- O **e-mail** sai por SMTP autenticado com o `nodemailer` (porta 465 com TLS direto ou 587 com STARTTLS obrigatório). Sem SMTP, a aplicação não inicia em produção.
+- O **e-mail** sai por SMTP autenticado com o `nodemailer` (porta 465 com TLS direto ou 587 com STARTTLS obrigatório). O SMTP é opcional: sem ele, a aplicação inicia em produção, não envia e-mail (nem registra a mensagem no log, porque ela leva o link) e o painel mostra ao dono o aviso fixo "E-mail de envio não configurado: sem link de acesso nem recuperação por e-mail". O diagnóstico do instalador trata o SMTP como recomendação.
+- A **sessão do dono no instalador** é aberta por um endpoint só de servidor do Better Auth (`createAuthEndpoint.serverOnly`, em `src/auth/installer-session.ts`), que usa a criação de sessão e o cookie da própria biblioteca, como a entrada pelo link. Ele fica fora do roteador HTTP, só abre sessão de dono e só é chamado pelo `/instalar`, na mesma requisição que cria o primeiro dono.
 
 ### 5. Detalhes do acesso
 
-- **Código de instalação:** é a variável `INSTALL_CODE` (pelo menos 12 caracteres), gerada pelo corretor durante a instalação e definida no painel da hospedagem, como `AUTH_SECRET`. Assim o código não aparece em log nem fica no banco. O instalador compara em tempo constante, limita as tentativas e fecha de vez quando o primeiro dono é criado. Uma marca com chave primária fixa impede dois donos em instalações simultâneas.
+- **Código de instalação:** é a variável `INSTALL_CODE` (pelo menos 12 caracteres), gerada pelo corretor durante a instalação e definida no painel da hospedagem, como `AUTH_SECRET`. Assim o código não aparece em log nem fica no banco. O instalador compara em tempo constante, limita as tentativas e fecha de vez quando o primeiro dono é criado. Uma marca com chave primária fixa impede dois donos em instalações simultâneas: só a requisição que criou o dono abre a sessão dele.
+- **Primeiro acesso:** o instalador pede o e-mail do dono, mas não envia link. A sessão aberta pelo instalador vale como qualquer outra (7 dias, renovada a cada dia de uso) e é recente, então o dono cadastra a passkey na hora. Se o navegador não aceitar passkey, o instalador avisa antes de criar o dono e, depois, explica como cadastrar a passkey em Segurança no mesmo navegador.
 - **Link por e-mail:** só sai para quem já tem acesso (sem cadastro aberto), vale por 15 minutos, é de uso único e fica no banco só como hash. A resposta ao pedido é a mesma, exista ou não o e-mail. O link abre uma página de confirmação, e só o botão dela consome o token, porque leitores automáticos de e-mail visitam links. O log não registra a querystring.
 - **Passkey:** vinculada ao domínio de `BASE_URL`. Cadastrar uma passkey exige sessão recente (até 1 dia desde a entrada); depois disso, a pessoa entra de novo.
 - **Sessões:** valem 7 dias, renovadas a cada dia de uso, sem cache em cookie: apagar a linha no banco encerra a sessão na requisição seguinte. Cookie `HttpOnly`, `SameSite=Lax` e, com `BASE_URL` em HTTPS (obrigatório em produção), `Secure` com prefixo `__Secure-`. Toda entrada cria uma sessão nova.
-- **Usuários:** o dono dá acesso a uma pessoa (dono ou assistente) informando nome e e-mail; ela recebe o link de primeiro acesso. Remover a pessoa apaga as sessões e passkeys dela. Ninguém remove o próprio acesso, e a remoção trava as linhas dos donos numa transação: mesmo dois donos removendo um ao outro ao mesmo tempo, sempre resta um.
+- **Usuários:** o dono dá acesso a uma pessoa (dono ou assistente) informando nome e e-mail; ela recebe o link de primeiro acesso, se o e-mail de envio estiver configurado (sem ele, o painel avisa que o link não saiu). Remover a pessoa apaga as sessões e passkeys dela. Ninguém remove o próprio acesso, e a remoção trava as linhas dos donos numa transação: mesmo dois donos removendo um ao outro ao mesmo tempo, sempre resta um.
 
 ### 6. Login com Google depois
 
@@ -101,14 +103,29 @@ Feita em 2026-11-28, com Better Auth 1.7.28 e `@better-auth/passkey` 1.7.28, ant
 ### Negativas / trade-offs
 
 - A passkey fica vinculada ao domínio. Trocar de domínio exige cadastrar os aparelhos de novo, usando o link por e-mail.
-- O corretor define três valores na instalação: `BASE_URL`, `AUTH_SECRET` e `INSTALL_CODE`, além do SMTP. O [roteiro de instalação](../guides/installation.md) ensina a gerar valores aleatórios.
+- O corretor define três valores na instalação: `BASE_URL`, `AUTH_SECRET` e `INSTALL_CODE`; o SMTP é opcional. O [roteiro de instalação](../guides/installation.md) ensina a gerar valores aleatórios.
 - O link por e-mail depende de SMTP autenticado nas portas 465 ou 587, da hospedagem ou de um serviço externo. A porta 25 pode estar bloqueada ([ADR-002](adr-002-stack-da-aplicacao.md#validação-em-hospedagem-real)).
+- Sem SMTP, não há recuperação: quem perde todas as passkeys e as sessões perde o acesso ao painel, e um aparelho novo só entra com passkey sincronizada ou pelo uso entre aparelhos (QR code). O aviso fixo do painel deixa isso visível ao dono.
 
 ---
 
 ## Plano de execução
 
-Prova da biblioteca e implementação na issue [#10](https://github.com/angelojrp/open-real-estate/issues/10): instalador, entrada por passkey e por link, papéis, tela de Segurança e testes dos itens de sessão e acesso do [checklist de segurança](../../architecture/handbook/handbook-backend.md#7-checklist-de-segurança). A issue [#11](https://github.com/angelojrp/open-real-estate/issues/11) completou o instalador com a verificação de ambiente e a identidade inicial do site.
+Prova da biblioteca e implementação na issue [#10](https://github.com/angelojrp/open-real-estate/issues/10): instalador, entrada por passkey e por link, papéis, tela de Segurança e testes dos itens de sessão e acesso do [checklist de segurança](../../architecture/handbook/handbook-backend.md#7-checklist-de-segurança). A issue [#11](https://github.com/angelojrp/open-real-estate/issues/11) completou o instalador com a verificação de ambiente e a identidade inicial do site. A issue [#106](https://github.com/angelojrp/open-real-estate/issues/106) tornou o SMTP opcional e levou o cadastro da passkey do dono para o instalador; a [#107](https://github.com/angelojrp/open-real-estate/issues/107), planejada, leva a configuração do e-mail de envio ao instalador e ao painel.
+
+---
+
+## Revisão de 2026-11-30
+
+**O que mudou:** a decisão original exigia SMTP em produção ("Sem SMTP, a aplicação não inicia em produção"), e o primeiro acesso do dono dependia do link por e-mail. Agora o SMTP é opcional e o primeiro acesso é por passkey, cadastrada no próprio `/instalar`.
+
+**Por quê:** na tentativa de instalação de 30/11/2026, feita por quem não é técnico, a instalação travou no SMTP obrigatório ([ADR-009](adr-009-wizard-de-instalacao.md#contexto)). Configurar o e-mail antes de ver o site no ar era a maior barreira.
+
+**Alternativas consideradas:**
+
+- *Mostrar o link de primeiro acesso na tela do instalador:* rejeitada. Daria no mesmo que abrir a sessão, com um token a mais circulando na URL e no histórico do navegador.
+- *Registrar o link no log da aplicação em produção:* rejeitada. O log da hospedagem fica acessível a mais gente que o painel, e o link dá acesso de dono.
+- *Criar a sessão gravando a linha e assinando o cookie no projeto:* rejeitada. Repetiria formato de token e assinatura da biblioteca; o endpoint só de servidor usa as funções dela.
 
 ---
 

@@ -274,16 +274,29 @@ export function checkInstallCode(installCode: string | undefined): EnvironmentCh
   };
 }
 
-type CheckConfig = Pick<
-  Config,
-  "NODE_ENV" | "BASE_URL" | "INSTALL_CODE" | "MEDIA_DIR" | "SMTP_HOST"
->;
+/**
+ * E-mail de envio ausente: recomendação, nunca erro (ADR-003). O dono entra com
+ * passkey; sem e-mail, não há link de acesso nem recuperação por e-mail.
+ */
+export function checkEmail(production: boolean): EnvironmentCheck {
+  const local = production ? "" : " No ambiente local, o e-mail com o link aparece no log.";
+  return {
+    id: "smtp",
+    label: "E-mail de envio (recomendado)",
+    status: "warning",
+    message: `E-mail de envio não configurado. A instalação segue: você entra com passkey. Sem e-mail, não há link de acesso nem recuperação por e-mail; configure depois, definindo SMTP_HOST, SMTP_PORT, SMTP_USER, SMTP_PASSWORD e SMTP_FROM no painel da hospedagem.${local}`,
+  };
+}
+
+type CheckConfig = Pick<Config, "NODE_ENV" | "BASE_URL" | "INSTALL_CODE" | "MEDIA_DIR">;
 
 export interface EnvironmentInput {
   db: Database;
   config: CheckConfig;
   /** Host da requisição (com porta, se houver), para comparar com BASE_URL. */
   requestHost?: string;
+  /** O e-mail de envio está configurado (Mailer.isConfigured). */
+  emailConfigured: boolean;
   /** As migrações falharam na inicialização. */
   migrationFailed?: boolean;
   nodeVersion?: string;
@@ -295,6 +308,7 @@ export async function checkEnvironment({
   db,
   config,
   requestHost,
+  emailConfigured,
   migrationFailed = false,
   nodeVersion = process.versions.node,
   appRoot,
@@ -306,16 +320,7 @@ export async function checkEnvironment({
     await checkStorage(config.MEDIA_DIR, { production, ...(appRoot ? { appRoot } : {}) }),
     checkInstallCode(config.INSTALL_CODE),
   ];
-  if (!config.SMTP_HOST) {
-    // Em produção a aplicação nem inicia sem SMTP (src/auth/mailer.ts).
-    checks.push({
-      id: "smtp",
-      label: "E-mail",
-      status: "warning",
-      message:
-        "SMTP não configurado: o link de acesso aparece no log da aplicação, e não no e-mail. Em produção, defina SMTP_HOST, SMTP_PORT, SMTP_USER, SMTP_PASSWORD e SMTP_FROM.",
-    });
-  }
+  if (!emailConfigured) checks.push(checkEmail(production));
   const expectedHost = new URL(config.BASE_URL).host;
   if (requestHost && requestHost.toLowerCase() !== expectedHost.toLowerCase()) {
     checks.push({

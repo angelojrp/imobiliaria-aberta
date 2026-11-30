@@ -26,7 +26,7 @@ hosting_requirements:
   deploy: "Repositório Git ou ZIP, com build automático"
   https: "Fornecido pela hospedagem"
   persistent_storage: "Diretório gravável fora da pasta de deploy (MEDIA_DIR); a pasta da aplicação e a pasta pública são recriadas a cada deploy"
-  smtp: "SMTP autenticado nas portas 465 ou 587; a porta 25 pode estar bloqueada"
+  smtp: "Recomendado, não obrigatório (ADR-003): SMTP autenticado nas portas 465 ou 587; a porta 25 pode estar bloqueada. Sem SMTP, o dono entra só com passkey"
   build_contract:
     install: "npm install ou npm ci, com devDependencies (o build precisa do tsc)"
     build: npm run build
@@ -67,7 +67,7 @@ hosting_requirements:
     ram: "1 GB para a conta"
     disk: "10 GB"
     backups: "diários, de banco e arquivos"
-    smtp: "uma caixa no domínio do site ou serviço SMTP externo"
+    smtp: "recomendado: uma caixa no domínio do site ou serviço SMTP externo"
 
 # ─────────────────────────────────────────────────────────────────────────────
 # AMBIENTE LOCAL

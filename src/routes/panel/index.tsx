@@ -108,8 +108,8 @@ export async function panelRoutes(app: FastifyInstance, opts: PanelOptions): Pro
           <div class="alert alert-info" role="status">
             <Icon name="info" />
             <span>
-              Cadastre uma passkey em <a href="/painel/seguranca">Segurança</a> para entrar sem
-              esperar o e-mail.
+              Cadastre uma passkey em <a href="/painel/seguranca">Segurança</a> para entrar nos
+              próximos acessos sem esperar o e-mail.
             </span>
           </div>
         ) : (

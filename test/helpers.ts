@@ -33,6 +33,13 @@ export function testDatabaseUrl(): string {
 export class CapturingMailer implements Mailer {
   readonly messages: MailMessage[] = [];
 
+  /** configured = false simula a instalação sem e-mail de envio (as mensagens são guardadas igual). */
+  constructor(private readonly configured = true) {}
+
+  isConfigured(): boolean {
+    return this.configured;
+  }
+
   async send(message: MailMessage): Promise<void> {
     this.messages.push(message);
   }
@@ -47,7 +54,14 @@ export class CapturingMailer implements Mailer {
 
 export async function createTestApp(
   overrides: Partial<Record<keyof Config, string | undefined>> = {},
-  deps: { migrationError?: unknown; fetch?: typeof fetch } = {},
+  deps: {
+    migrationError?: unknown;
+    fetch?: typeof fetch;
+    /** false: o mailer falso diz que não há e-mail de envio. */
+    emailConfigured?: boolean;
+    /** true: usa o envio real da configuração (createMailer), e não o mailer falso. */
+    configMailer?: boolean;
+  } = {},
 ) {
   const config = loadConfig({
     ...process.env,
@@ -64,8 +78,9 @@ export async function createTestApp(
     ...overrides,
   });
   const { db, close } = createDb(config.DATABASE_URL);
-  const mailer = new CapturingMailer();
-  const app = await buildApp({ config, db, mailer, ...deps });
+  const { emailConfigured = true, configMailer = false, ...appDeps } = deps;
+  const mailer = new CapturingMailer(emailConfigured);
+  const app = await buildApp({ config, db, ...(configMailer ? {} : { mailer }), ...appDeps });
   app.addHook("onClose", async () => close());
   return { app, db, mailer, config };
 }
