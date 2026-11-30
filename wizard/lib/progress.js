@@ -50,6 +50,7 @@ export const AUTO_SAVED_FIELDS = /** @type {const} */ ({
   dbName: "string",
   dbRequested: "boolean",
   buildUuid: "string",
+  checkAfter: "string",
   done: "string",
   failed: "string",
 });

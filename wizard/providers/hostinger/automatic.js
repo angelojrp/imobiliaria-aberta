@@ -214,16 +214,14 @@ export function checkTarget(account, input) {
 }
 
 /**
- * Pasta do site onde a hospedagem clona a branch com o ZIP.
+ * Pasta do site onde a hospedagem clona a branch com o ZIP. Cada clone vai
+ * para uma pasta nova: numa pasta já clonada, a hospedagem faz `git pull`, que
+ * falha depois que o release.yml regrava a branch com um commit órfão (#118).
  * @param {string} tag
+ * @param {string} [suffix]
  */
-export function releaseDir(tag) {
-  return `ore-release-${tag}`;
-}
-
-/** @param {AutoProgress} p */
-function archivePath(p) {
-  return `${releaseDir(p.tag)}/open-real-estate-${p.tag}.zip`;
+export function releaseDir(tag, suffix = randomString(6, LOWER_ALNUM)) {
+  return `ore-release-${tag}-${suffix}`;
 }
 
 /** @param {AutoProgress} p */
@@ -269,6 +267,45 @@ async function findDatabase(client, p) {
 function stripAnsi(text) {
   // biome-ignore lint/suspicious/noControlCharactersInRegex: remove as cores do log do build.
   return String(text ?? "").replace(/\u001b\[[0-9;]*[A-Za-z]/g, "");
+}
+
+/** Entidades que a análise do build usa. */
+const ENTITIES = /** @type {Record<string, string>} */ ({
+  amp: "&",
+  lt: "<",
+  gt: ">",
+  quot: '"',
+  "#39": "'",
+  nbsp: " ",
+});
+
+/**
+ * Texto simples a partir do HTML da análise do build: o registro técnico é
+ * texto, e o HTML nunca é interpretado na página.
+ * @param {string} html
+ */
+export function htmlToText(html) {
+  return stripAnsi(html)
+    .replace(/<li[^>]*>/gi, "\n- ")
+    .replace(/<\/(p|div|ul|ol|h\d)>|<br\s*\/?>/gi, "\n")
+    .replace(/<[^>]*>/g, "")
+    .replace(/&(amp|lt|gt|quot|#39|nbsp);/g, (_, name) => ENTITIES[name] ?? "")
+    .split("\n")
+    .map((line) => line.trim())
+    .filter(Boolean)
+    .join("\n");
+}
+
+/**
+ * Registra um texto de várias linhas com um rótulo na primeira.
+ * @param {AutoContext} ctx
+ * @param {string} label
+ * @param {string} text
+ */
+function logText(ctx, label, text) {
+  text.split("\n").forEach((line, index) => {
+    ctx.log(index === 0 ? `    ${label}: ${line}` : `      ${line}`);
+  });
 }
 
 // ── Etapas ────────────────────────────────────────────────────────────────
@@ -506,10 +543,11 @@ const deploy = {
     if (state !== "pending" && state !== "running") {
       // A hospedagem clona a branch pública com o ZIP da versão: o navegador
       // não consegue enviar o arquivo (CORS do servidor de arquivos, #105).
+      const directory = releaseDir(p.tag);
       const cloned = await client.post(`${sitePath(p)}/git/repositories/deploy`, {
         repository_url: `https://github.com/${p.repository}.git`,
         branch: p.dist,
-        directory: releaseDir(p.tag),
+        directory,
       });
       for (const line of stripAnsi(cloned?.output).trim().split("\n").slice(-5)) {
         if (line) ctx.log(`    ${line}`);
@@ -529,7 +567,7 @@ const deploy = {
         package_manager: "npm",
         source_type: "archive",
         source_options: {
-          archive_path: archivePath(p),
+          archive_path: `${directory}/open-real-estate-${p.tag}.zip`,
           message: `Open Real Estate ${p.tag} (assistente de instalação)`,
         },
       });
@@ -560,12 +598,18 @@ const deploy = {
           `${sitePath(p)}/nodejs/builds/${enc(p.buildUuid)}/analysis`,
         );
         if (typeof analysis?.analysis === "string") {
-          ctx.log(`    análise da hospedagem: ${analysis.analysis}`);
-          if (typeof analysis.solution === "string") ctx.log(`    sugestão: ${analysis.solution}`);
+          logText(ctx, "análise da hospedagem", htmlToText(analysis.analysis));
+          if (typeof analysis.solution === "string") {
+            logText(ctx, "sugestão", htmlToText(analysis.solution));
+          }
         }
       } catch {
         // A análise é opcional (limite de 5 por minuto): o log já está no registro.
       }
+      // Build terminado sem sucesso: a próxima tentativa clona e monta de novo,
+      // e uma retomada pode passar para a versão publicada no momento.
+      p.buildUuid = "";
+      ctx.save();
       throw new StepError("A montagem do site (build) falhou.", {
         hint: "Veja o registro técnico. Tente de novo; se repetir, baixe o registro e peça ajuda no projeto.",
       });
@@ -598,7 +642,10 @@ async function readBuildLog(ctx, from) {
 const ssl = {
   id: "ssl",
   title: "Ativar o https",
-  plan: () => "O certificado de segurança (https), gratuito",
+  plan: (p) =>
+    p.domainMode === "temp"
+      ? "O https do endereço temporário, que já vem com certificado"
+      : "O certificado de segurança (https), gratuito",
   async run(ctx) {
     const { client, progress: p } = ctx;
     let requested = false;
@@ -628,6 +675,13 @@ const ssl = {
   },
 };
 
+/**
+ * Aviso que a hospedagem registra como ERROR quando a aplicação demora mais de
+ * 3 s para chamar listen(). Na primeira inicialização (banco e migrações) isso
+ * acontece e a aplicação sobe logo depois: não é falha (#118).
+ */
+const STARTUP_WARNING = /did not call listen\(\) within \d+ seconds/i;
+
 /** @type {AutomaticStep} */
 const check = {
   id: "check",
@@ -643,14 +697,28 @@ const check = {
       ctx.log("    não foi possível ler o log da aplicação; o /instalar mostra o diagnóstico");
       return "o /instalar mostra o diagnóstico";
     }
+    // Erros desde o último deploy e, numa nova tentativa, só os registrados
+    // depois dos que já foram mostrados: o log guarda os antigos.
     const since = Date.parse(String(result?.last_deployed_at ?? "")) || 0;
-    const errors = (Array.isArray(result?.logs) ? result.logs : []).filter(
-      (/** @type {any} */ entry) =>
-        String(entry?.level ?? "").toUpperCase() === "ERROR" &&
-        (Date.parse(String(entry?.timestamp ?? "")) || 0) >= since,
-    );
+    const after = Date.parse(p.checkAfter) || 0;
+    /** @type {{ time: number, message: string }[]} */
+    const errors = [];
+    for (const entry of Array.isArray(result?.logs) ? result.logs : []) {
+      const time = Date.parse(String(entry?.timestamp ?? "")) || 0;
+      if (String(entry?.level ?? "").toUpperCase() !== "ERROR" || time < since || time <= after) {
+        continue;
+      }
+      const message = stripAnsi(entry?.message);
+      if (STARTUP_WARNING.test(message)) {
+        ctx.log(`    aviso da hospedagem (a aplicação demorou a iniciar): ${message}`);
+      } else {
+        errors.push({ time, message });
+      }
+    }
     if (errors.length > 0) {
-      for (const entry of errors.slice(-5)) ctx.log(`    ${stripAnsi(entry.message)}`);
+      for (const entry of errors.slice(-5)) ctx.log(`    ${entry.message}`);
+      p.checkAfter = new Date(Math.max(...errors.map((entry) => entry.time))).toISOString();
+      ctx.save();
       throw new StepError("A aplicação registrou erro ao iniciar.", {
         hint: "Veja o registro técnico. Tente de novo; se repetir, abra o /instalar do site para o diagnóstico ou peça ajuda no projeto.",
       });

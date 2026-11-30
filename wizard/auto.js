@@ -49,6 +49,7 @@ function emptyProgress() {
     dbName: "",
     dbRequested: false,
     buildUuid: "",
+    checkAfter: "",
     done: "",
     failed: "",
   };
@@ -462,9 +463,16 @@ export function createAutomatic(deps) {
       prepareResume(steps, ctx);
       resumed = before.includes("config") && !isDone(progress, "config");
       addLog(`Retomando a instalação em ${progress.domain || "endereço temporário"}.`);
-      // Sem o deploy feito, instala a versão publicada agora: a branch dist só
-      // guarda a mais recente e a anterior.
-      if (!isDone(progress, "deploy") && available() && progress.tag !== release.tag) {
+      // Sem build começado, instala a versão publicada agora: a branch dist só
+      // guarda a mais recente e a anterior. Com build começado, acompanha esse
+      // build com a versão dele, para não declarar instalada uma versão que
+      // não foi enviada (o deploy esquece o build quando ele falha).
+      if (
+        !isDone(progress, "deploy") &&
+        !progress.buildUuid &&
+        available() &&
+        progress.tag !== release.tag
+      ) {
         addLog(`Versão atualizada de ${progress.tag} para ${release.tag}.`);
         progress.tag = release.tag;
         progress.dist = release.dist;
