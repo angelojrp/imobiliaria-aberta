@@ -157,6 +157,7 @@ http:
     - "Exceção: a rota-ponte /api/auth/* (src/auth/fastify.ts) não declara schema; o Better Auth valida cada endpoint."
     - "Toda resposta leva nosniff, X-Frame-Options DENY e Referrer-Policy; HTML leva CSP só com 'self' (src/app.ts)."
     - "/tema.css responde text/css com cache-control no-cache e ETag, gerado a partir da identidade do site (só as variáveis da paleta)."
+    - "/imoveis/:id e /imoveis/:id/fotos respondem com cache-control no-cache em 200, 404 e 410: o navegador revalida, e uma oferta que volta ao ar não fica presa num 410 guardado."
     - "/assets/* responde com Content-Type fixo por arquivo; com ?v= igual ao hash atual, cache-control public, max-age=31536000, immutable; sem ele, max-age=3600."
     - "/identidade/:arquivo responde só o logotipo ou a foto em uso, com cache-control public, max-age=3600."
     - "O log de requisição não registra a querystring (o link de acesso leva o token na URL)."

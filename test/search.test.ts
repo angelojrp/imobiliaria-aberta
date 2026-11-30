@@ -202,8 +202,8 @@ describe("busca no catálogo público", async () => {
     expect(response.body).toContain(
       '<a class="chip chip-x" href="/?finalidade=sale" aria-label="Remover filtro Casa">',
     );
-    // Um só menu: com uma página, o cabeçalho não mostra navegação.
-    expect(response.body).not.toContain('aria-label="Principal"');
+    // Com uma página só, o menu traz Imóveis e a Área do corretor (#90).
+    expect(response.body).toContain('href="/painel" rel="nofollow">Área do corretor</a>');
   });
 
   it("sem filtros, mostra a chamada, a busca e os atalhos por tipo", async () => {

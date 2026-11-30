@@ -78,7 +78,14 @@ function Logo({ identity, height }: { identity: SiteIdentity; height: number }):
   );
 }
 
-/** Menu do site: lista de links, com a página atual marcada. */
+/** Entrada do painel no menu do site; sem sessão, /painel leva a /entrar. */
+export const STAFF_LINK = { href: "/painel", label: "Área do corretor" } as const;
+
+/**
+ * Menu do site: lista de links, com a página atual marcada, e no fim o link
+ * discreto para o painel. Ele é igual para todos os visitantes, sem depender
+ * de sessão, para a página pública continuar igual para todos (#90).
+ */
 function NavLinks({ pages, current }: { pages: SitePage[]; current: string }): JSX.Element {
   return (
     <>
@@ -93,6 +100,9 @@ function NavLinks({ pages, current }: { pages: SitePage[]; current: string }): J
           </a>
         ),
       )}
+      <a class="nav-staff" href={STAFF_LINK.href} rel="nofollow">
+        {STAFF_LINK.label}
+      </a>
     </>
   );
 }
@@ -107,8 +117,6 @@ export function SiteHeader({
 }): JSX.Element {
   const cities = citiesText(identity.cities);
   const pages = sitePages(identity);
-  // Com uma página só, o menu não leva a lugar nenhum: fica de fora.
-  const showNav = pages.length > 1;
   return (
     <header class="site-top">
       {cities || identity.whatsapp ? (
@@ -142,13 +150,9 @@ export function SiteHeader({
               {identity.name}
             </span>
           </a>
-          {showNav ? (
-            <nav class="hdr-nav" aria-label="Principal">
-              <NavLinks pages={pages} current={current} />
-            </nav>
-          ) : (
-            ""
-          )}
+          <nav class="hdr-nav" aria-label="Principal">
+            <NavLinks pages={pages} current={current} />
+          </nav>
           {identity.whatsapp ? (
             <a
               class="btn btn-primary btn-sm hdr-cta"
@@ -161,18 +165,14 @@ export function SiteHeader({
           ) : (
             ""
           )}
-          {showNav ? (
-            <details class="menu">
-              <summary aria-label="Abrir menu">
-                <Icon name="menu" />
-              </summary>
-              <nav class="menu-panel" aria-label="Principal">
-                <NavLinks pages={pages} current={current} />
-              </nav>
-            </details>
-          ) : (
-            ""
-          )}
+          <details class="menu">
+            <summary aria-label="Abrir menu">
+              <Icon name="menu" />
+            </summary>
+            <nav class="menu-panel" aria-label="Principal">
+              <NavLinks pages={pages} current={current} />
+            </nav>
+          </details>
         </div>
       </div>
     </header>
