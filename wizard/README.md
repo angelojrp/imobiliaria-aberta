@@ -20,7 +20,7 @@ Página estática que leva o corretor, etapa por etapa, até o `/instalar` do si
 | `lib/automatic.js` | Execução das etapas automáticas, retomada a partir da que falhou e desfazer na ordem inversa. |
 | `providers/contract.js` | Contrato dos adaptadores (guiado e automático), requisitos mínimos e ordem da tela inicial. |
 | `providers/index.js` | Lista dos adaptadores disponíveis. |
-| `providers/hostinger/` | Hostinger: automático pela API pública (`automatic.js`) e guiado pelo hPanel (`index.js`). |
+| `providers/hostinger/` | Provedor do [plano de referência](../docs/adr/adr-002-stack-da-aplicacao.md#plano-de-referência): automático pela API pública (`automatic.js`) e guiado pelo painel (`index.js`). |
 | `providers/other/` | "Outro provedor": o caminho guiado genérico, sem imagens. |
 
 Na publicação, o workflow acrescenta o `release.json` com a versão mais recente e a branch com o ZIP dela (`{"repository": "...", "tag": "vX.Y.Z", "dist": "dist"}`). Sem a versão, a etapa 6 do guiado aponta para a página de versões. Sem `dist`, o caminho automático fica indisponível e o wizard oferece o guiado.
@@ -29,7 +29,7 @@ Na publicação, o workflow acrescenta o `release.json` com a versão mais recen
 
 Com uma chave de acesso temporária da API do provedor, o wizard cria tudo na conta do corretor. Cada etapa (`AutomaticStep`) lê o estado da conta antes de criar, marca no progresso o que pediu para criar e roda de novo sem duplicar nada. Por isso a página pode fechar no meio: ao reabrir, o wizard pede a chave de novo e continua de onde parou.
 
-No adaptador da Hostinger, as etapas são:
+No adaptador de `providers/hostinger/`, as etapas são:
 
 1. **Criar o site:** pedido de criação (`onboardings`) no plano escolhido, acompanhado até `completed`. Para o endereço temporário, o domínio é gerado antes (`free-subdomains`), para a retomada não criar um segundo site. Se o domínio já tem site, a instalação para.
 2. **Criar o banco:** `<conta>_ore` mais 5 letras, com usuário de mesmo nome e senha gerada no navegador.
