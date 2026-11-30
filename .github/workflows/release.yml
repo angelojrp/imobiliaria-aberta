@@ -1,0 +1,160 @@
+name: release
+
+# Fluxo de versões (docs/guides/releasing.md), o mesmo do release-please:
+# cada push na main abre ou atualiza o PR de release; mesclar esse PR cria a
+# tag vX.Y.Z e a release em rascunho, que este workflow completa (ZIP e
+# seções das notas) e publica. Depois, abre o PR de back-merge para a develop.
+
+on:
+  push:
+    branches: [main]
+  # Monta e testa o ZIP da branch escolhida sem publicar nada: fica como
+  # artefato do run, para testar antes de uma release.
+  # Só funciona depois que este workflow existir na branch padrão (develop).
+  #
+  # Com `tag`, monta o ZIP dessa tag e conclui a release dela, que deve existir
+  # em rascunho. Serve para refazer uma release cujo ZIP ou notas falharam: um
+  # re-run usaria o workflow da tag, com a mesma falha.
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Tag de uma release em rascunho a concluir (ex. v0.2.0); vazio só monta o ZIP
+        required: false
+        default: ""
+
+permissions:
+  contents: read
+
+# Por ref: um disparo manual numa branch não segura a release da main.
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+# Tudo o que acontece numa release fica NESTE workflow, em jobs que dependem do
+# job release-please: tags e releases criadas com o GITHUB_TOKEN não disparam
+# outros workflows (nem `on: push: tags` nem `on: release`).
+#
+# A release nasce como rascunho (draft no release-please-config.json, com a tag
+# criada na hora por force-tag-creation). O painel dos sites instalados ignora
+# rascunhos: a versão só aparece para eles quando o job publicar termina, com o
+# ZIP anexado e as notas completas.
+jobs:
+  # Cada push na main abre ou atualiza o PR de release com a versão nova no
+  # package.json, no package-lock.json, no manifest e no CHANGELOG.md. Mesclar
+  # esse PR cria a tag vX.Y.Z e a GitHub Release em rascunho.
+  release-please:
+    if: github.event_name == 'push'
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+      pull-requests: write
+    outputs:
+      release_created: ${{ steps.rp.outputs.release_created }}
+      tag_name: ${{ steps.rp.outputs.tag_name }}
+    steps:
+      - uses: googleapis/release-please-action@v4
+        id: rp
+        with:
+          config-file: release-please-config.json
+          manifest-file: .release-please-manifest.json
+          # Explícito: a branch padrão do repositório é a develop.
+          target-branch: main
+
+  # Monta o ZIP com os arquivos na raiz e confere se ele passa no npm ci, no
+  # build e no require(), como na hospedagem. Roda na release recém-criada e
+  # no disparo manual.
+  zip:
+    needs: release-please
+    if: ${{ !cancelled() && (github.event_name != 'push' || needs.release-please.outputs.release_created == 'true') }}
+    runs-on: ubuntu-24.04
+    env:
+      # Disparo manual sem tag: a ref do próprio run.
+      REF: ${{ needs.release-please.outputs.tag_name || inputs.tag || github.sha }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.REF }}
+      - name: Montar e testar o ZIP
+        run: sh scripts/release-zip.sh "$REF" dist
+      - uses: actions/upload-artifact@v4
+        with:
+          name: zip
+          path: dist/*.zip
+          if-no-files-found: error
+          retention-days: 14
+
+  # Acrescenta às notas do release-please as seções Segurança, Migrações e
+  # Configuração, anexa o ZIP e publica a release.
+  publicar:
+    needs: [release-please, zip]
+    if: ${{ !cancelled() && needs.zip.result == 'success' && (needs.release-please.outputs.release_created == 'true' || inputs.tag != '') }}
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      TAG: ${{ needs.release-please.outputs.tag_name || inputs.tag }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.TAG }}
+          # Tags e histórico, para achar a versão anterior.
+          fetch-depth: 0
+      - uses: actions/download-artifact@v4
+        with:
+          name: zip
+          path: dist
+      - name: Conferir a release
+        run: |
+          if [ "$(gh release view "$TAG" --json isDraft --jq .isDraft)" != true ]; then
+            echo "::error::A release $TAG não existe ou já foi publicada."
+            exit 1
+          fi
+          if [ "$TAG" != "v$(jq -r .version package.json)" ]; then
+            echo "::error::A tag $TAG não corresponde à versão do package.json."
+            exit 1
+          fi
+      - name: Notas da release
+        run: |
+          gh release view "$TAG" --json body --jq .body > .release-body.md
+          make install
+          # Num re-run, as seções já estão lá e não são repetidas.
+          make -s release-notes TAG="$TAG" BODY=.release-body.md > "$RUNNER_TEMP/notas.md"
+          cat "$RUNNER_TEMP/notas.md"
+      - name: Anexar e publicar
+        run: |
+          gh release upload "$TAG" dist/*.zip --clobber
+          gh release edit "$TAG" --notes-file "$RUNNER_TEMP/notas.md"
+          gh release edit "$TAG" --draft=false --latest
+
+  # Back-merge: com a release criada, abre o PR da main para a develop, que leva
+  # de volta o commit de release (versões e CHANGELOG.md). Usa a própria main
+  # como head, então o PR precisa ser mesclado com merge commit: um squash
+  # deixaria a main e a develop divergentes. Criado com o GITHUB_TOKEN, o PR não
+  # dispara o CI sozinho; as mudanças já passaram pelo CI na main.
+  back-merge:
+    needs: release-please
+    if: needs.release-please.outputs.release_created == 'true'
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      pull-requests: write
+    steps:
+      - name: PR da main para a develop
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ needs.release-please.outputs.tag_name }}
+        run: |
+          ABERTO=$(gh pr list --base develop --head main --state open --json url --jq '.[0].url')
+          if [ -n "$ABERTO" ]; then
+            echo "Back-merge já aberto: $ABERTO"
+            exit 0
+          fi
+          printf '%s\n\n%s\n' \
+            "Leva de volta para a \`develop\` o commit da release $TAG (versões e CHANGELOG.md)." \
+            "**Mesclar com merge commit, sem squash.** Um squash deixaria a \`main\` e a \`develop\` divergentes e o próximo PR para a \`main\` teria conflito." \
+            > "$RUNNER_TEMP/corpo.md"
+          gh pr create --base develop --head main \
+            --title "chore(release): back-merge da $TAG na develop" \
+            --body-file "$RUNNER_TEMP/corpo.md"

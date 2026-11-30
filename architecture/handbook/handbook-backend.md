@@ -1,0 +1,275 @@
+# Handbook backend
+
+Guia prático para o código em `src/`, `test/` e `drizzle/`. Fonte normativa: [`../blueprint/blueprint-backend.yaml`](../blueprint/blueprint-backend.yaml). Leia este handbook **antes** de codificar.
+
+> Itens marcados como *planejado* têm regra definida, mas ainda não têm código. Ao implementá-los, siga a regra e atualize o `status` no blueprint.
+
+---
+
+## 1. Layout
+
+```text
+src/
+  server.ts        entrada: config → migrações → listen
+  app.ts           buildApp(): registra os plugins; sem abrir porta
+  config.ts        ConfigSchema (TypeBox) + loadConfig()
+  db/              client.ts, schema.ts, migrate.ts
+  auth/            Better Auth (auth.ts), ponte com o Fastify, e-mail, usuários e sessões
+  catalog/         vocabulário (model.ts), formulários (forms.ts), consultas (catalog.ts) e fotos (photos.ts) do catálogo, inclusive campos adicionais
+  installer/       verificações de ambiente do instalador (environment.ts)
+  media/           conferência e limpeza das imagens (images.ts) e armazenamento das fotos (storage.ts)
+  site/            identidade do site: nome, cidades, cor, contatos, logotipo e foto (settings.ts)
+  updates/         versão instalada e consulta das versões publicadas (releases.ts)
+  routes/          um plugin por área (health.ts, theme.ts, identity.ts, installer.tsx, login.tsx, photos.ts, panel/, ...)
+  views/           componentes TSX compartilhados (layout, formulários)
+assets/            arquivos do navegador servidos por routes/assets.ts: scripts (passkey.js, photos.js), CSS base (site.css), ícones (icones.svg) e fonte (fonts/)
+drizzle/           migrações SQL versionadas
+test/              Vitest + app.inject() contra MySQL real
+```
+
+### Faça / não faça
+
+- **Faça:** registre cada área como plugin em `buildApp` e passe dependências (`db`, `config`) pelas opções do plugin.
+- **Faça:** termine imports relativos em `.js`, mesmo para arquivos `.ts`/`.tsx`.
+- **Não faça:** use top-level await em `src/`. A hospedagem pode carregar a entrada com `require()`, que recusa esse tipo de módulo. Coloque a inicialização numa função `main()` async. O `make require-check` falha se algum módulo de `dist/` não carregar com `require()`.
+- **Não faça:** importe o banco ou a configuração como singleton global dentro das rotas.
+- **Não faça:** acesse `process.env` fora de `src/config.ts`.
+
+---
+
+## 2. Configuração
+
+Variável nova:
+
+1. Adicione ao `ConfigSchema` em [`src/config.ts`](../../src/config.ts), com `default` só se não for segredo.
+2. Adicione ao [`.env.example`](../../.env.example) com valor fictício.
+3. Adicione à lista `configuration.variables` do blueprint.
+
+---
+
+## 3. Rotas
+
+Modelo de rota com schema (veja [`src/routes/health.ts`](../../src/routes/health.ts)):
+
+```ts
+import type { FastifyPluginAsyncTypebox } from "@fastify/type-provider-typebox";
+import { Type } from "typebox";
+
+const Params = Type.Object({ id: Type.String({ format: "uuid" }) }, { additionalProperties: false });
+
+export const offerRoutes: FastifyPluginAsyncTypebox<{ db: Database }> = async (app, { db }) => {
+  app.get("/ofertas/:id", { schema: { params: Params } }, async (request, reply) => {
+    // request.params.id já validado e tipado
+  });
+};
+```
+
+- Toda rota declara `params`, `querystring`, `body` e `response` quando existirem.
+- Objetos de entrada usam `additionalProperties: false`.
+- Registre o plugin em [`src/app.ts`](../../src/app.ts).
+
+---
+
+## 4. Views (TSX)
+
+- Componentes em `.tsx`, sem React: o `@kitajs/html` transforma TSX em string.
+- **Todo conteúdo dinâmico usa `safe`:** `<h1 safe>{offer.title}</h1>`. O `make xss` falha se faltar.
+- Atributos são escapados automaticamente. Conteúdo entre tags, não.
+- Componentes com filhos usam `PropsWithChildren` de `@kitajs/html` (veja [`src/views/layout.tsx`](../../src/views/layout.tsx)).
+- Interatividade do painel com atributos `hx-*` do htmx. Sem `<script>` inline.
+- Responda HTML com `reply.type("text/html; charset=utf-8").send(html)`.
+- Nome do site: leia de `site.identity()` ([`src/site/settings.ts`](../../src/site/settings.ts)), recebido nas opções do plugin. Não use `config.SITE_NAME`, que só vale antes da instalação.
+- Página do site público: envolva o conteúdo em `PublicPage` de [`src/views/site.tsx`](../../src/views/site.tsx), que monta o cabeçalho (faixa com as cidades, logotipo, menu e WhatsApp), o `<main id="conteudo">` e o rodapé com os contatos, já validados por `loadSiteIdentity`. Use `AgentBand` para o convite ao WhatsApp com a foto profissional e `EmptyState` para estados vazios. O menu vem de `sitePages()`: uma página nova só entra lá quando tem dados. O `NavLinks` acrescenta no fim o link "Área do corretor" (`STAFF_LINK`, para `/painel`), sem depender de sessão: a página pública é igual para todos. Para o WhatsApp de um anúncio, use `identity.whatsapp` com `whatsappUrl()`.
+- Cartão de oferta: `OfferCard` de [`src/views/offer-card.tsx`](../../src/views/offer-card.tsx), dentro de `<ul class="cards">`.
+- Cor e estilo: a CSP proíbe `style` inline. O [`Layout`](../../src/views/layout.tsx) liga a folha `/tema.css` ([`src/routes/theme.ts`](../../src/routes/theme.ts)), com as variáveis da paleta, e o CSS base [`assets/site.css`](../../assets/site.css), com os componentes. Use as classes do CSS base.
+
+### Sistema visual ([ADR-008](../../docs/adr/adr-008-identidade-visual.md))
+
+Os tokens, os componentes, os pontos de quebra e o checklist de acessibilidade estão no [guia de identidade visual](../../docs/design/identidade-visual.md). As regras abaixo valem para toda tela nova ou redesenhada. As telas atuais usam elementos sem classe, estilizados no fim do `site.css`; cada redesenho (#65, #69) troca a marcação e apaga o que deixar de ser usado.
+
+- **Cor:** use os apelidos `--ink` (texto e ícones da cor), `--soft` (fundos de destaque) e `--focus`, e `--brand-fill` com `--brand-contrast` em botões principais. Não use `--brand` para texto: ela pode não ter contraste. Nunca calcule cor na view; a paleta vem de `src/site/palette.ts`, pelo `/tema.css`.
+- **Componentes:** monte a tela com as classes do guia (`.btn`, `.chip`, `.field`, `.card`, `.alert`, `.empty`...). Variação de estado é classe ou atributo (`aria-current`, `aria-invalid`, `data-*`), nunca `style=`.
+- **Ícones:** `<Icon name="bed" />` de [`src/views/icons.tsx`](../../src/views/icons.tsx). Botão só de ícone leva `aria-label`. Ícone novo: `<symbol>` em `assets/icones.svg` e o nome em `ICON_NAMES`.
+- **Arquivo estático novo** (CSS, script, imagem): registre em `SOURCES` de [`src/routes/assets.ts`](../../src/routes/assets.ts) e ligue com `assetUrl()`, que acrescenta o hash do conteúdo e libera o cache longo. Arquivo de terceiros vai com a licença ao lado e o aviso no `NOTICE` (`make license-check` confere).
+- **Layout:** o mesmo HTML no celular e no desktop; o CSS muda a partir de 560 px e 880 px. Não renderize marcação diferente por dispositivo.
+- **JavaScript:** só melhoria progressiva, em arquivo de `assets/` com `defer`, registrado em [`src/routes/assets.ts`](../../src/routes/assets.ts). Toda ação funciona por link ou form POST sem ele.
+- **Imagens:** toda `<img>` com `width`, `height` e `alt` (vazio se for decorativa); `srcset` e `sizes` quando houver variantes (#64); `loading="lazy"` fora da primeira dobra.
+- **Mapa:** nunca iframe nem tiles de terceiros; use link `geo:` com a localização já cortada por `publicLocation`.
+- **Página institucional nova** (Sobre, Equipe, Contato): sem dados, responde 404 com `NotFoundContent` e não aparece no menu do cabeçalho nem do rodapé. A regra de quando ela existe fica em `sitePages()` ([`src/views/site.tsx`](../../src/views/site.tsx)); veja [`src/routes/about.tsx`](../../src/routes/about.tsx).
+- **Antes do PR:** passe a tela pelo [checklist WCAG AA](../../docs/design/identidade-visual.md#checklist-wcag-aa) em 360 px e em 1280 px, sem JavaScript, com a cor padrão e uma cor clara.
+
+---
+
+## 5. Banco e migrações
+
+1. Altere o schema em [`src/db/schema.ts`](../../src/db/schema.ts).
+2. Gere a migração: `docker compose run --rm app npm run db:generate -- --name <descricao>`.
+3. Revise o SQL gerado em `drizzle/` e rode `make migrate test`.
+
+Regras:
+
+- Nunca edite uma migração já publicada. Crie outra.
+- Use só recursos comuns a MySQL 8.4 e MariaDB 11.4. O CI testa os dois.
+- Coordenadas: `decimal("latitude", { precision: 9, scale: 6 })` e `decimal("longitude", { precision: 9, scale: 6 })`, opcionais.
+- Consultas pelo Drizzle. **Proibido** `sql.raw` com dado vindo do usuário. Use o template `sql\`...\``, que parametriza.
+
+---
+
+## 6. Autenticação e painel ([ADR-003](../../docs/adr/adr-003-autenticacao-do-painel.md))
+
+A autenticação usa o **Better Auth** (adaptador Drizzle, plugins de link por e-mail e de passkey), configurado em [`src/auth/auth.ts`](../../src/auth/auth.ts). Não escreva fluxo de autenticação nem criptografia à mão: mude a configuração da biblioteca ou use `auth.api.*`.
+
+| Peça | Onde |
+| --- | --- |
+| Endpoints do Better Auth (`/api/auth/*`) | rota-ponte em [`src/auth/fastify.ts`](../../src/auth/fastify.ts) |
+| Instalador (`/instalar`) | [`src/routes/installer.tsx`](../../src/routes/installer.tsx), com as verificações de ambiente em [`src/installer/environment.ts`](../../src/installer/environment.ts) |
+| Entrada (`/entrar`, `/entrar/link`, `/entrar/confirmar`) | [`src/routes/login.tsx`](../../src/routes/login.tsx) |
+| Painel e tela de Segurança (`/painel/*`) | [`src/routes/panel/`](../../src/routes/panel/index.tsx) |
+| Usuários, sessões e passkeys no banco | [`src/auth/users.ts`](../../src/auth/users.ts) |
+| Script de passkey no navegador | [`assets/passkey.js`](../../assets/passkey.js) |
+
+### Tela nova do painel ([ADR-008](../../docs/adr/adr-008-identidade-visual.md), #69)
+
+- Envolva a tela em `PanelPage` com `panelShell(request, reply, siteName)` e use `PanelHead` para o título, o link de volta e a ação principal ([`src/views/panel.tsx`](../../src/views/panel.tsx)). O item do menu vem de `current`.
+- Ação destrutiva (excluir, remover acesso, remover imagem): `ConfirmLink` aponta para uma rota GET de confirmação, que responde com `ConfirmContent`, e leva o POST real em `data-confirm-action`. Sem JavaScript, a pessoa confirma na página; com `assets/confirmar.js`, num `<dialog>`.
+- Estado sempre com ícone e texto: `Chip`. Sessões aparecem por `describeUserAgent` ([`src/auth/user-agent.ts`](../../src/auth/user-agent.ts)), nunca pelo User-Agent bruto.
+- Confira a tela em 360 px, sem rolagem horizontal.
+
+### Rota nova do painel
+
+Registre dentro de `panelRoutes` (ou de um plugin registrado por ele). O plugin confere a sessão no `onRequest` e o CSRF no `preValidation`, então toda rota nova já nasce protegida:
+
+```ts
+// src/routes/panel/index.tsx
+await app.register(offerPanelRoutes, { db, prefix: "/imoveis" });
+
+// dentro de offerPanelRoutes
+app.get("/", async (request, reply) => {
+  const { user } = panelOf(request); // usuário e sessão já conferidos
+});
+app.post("/:id/remover", { schema: { params, body }, onRequest: requireOwner }, handler);
+```
+
+- Papéis: `owner` (dono) e `assistant` (assistente). Ação restrita ao dono usa `onRequest: requireOwner`.
+- Formulário POST inclui `<CsrfField token={reply.generateCsrf()} />`. Com htmx, envie o token no cabeçalho `x-csrf-token`. No schema, `_csrf` é `Type.Optional`.
+- Depois de uma ação, redirecione com `303` e um código de aviso fixo (`?aviso=...`). Nunca reflita texto da URL na página.
+- Formulário público (fora do painel) com efeito colateral: `preValidation: app.csrfProtection` e `config: { rateLimit: { max, timeWindow } }`.
+- Para mudar quem recebe e-mail ou o texto do link, altere `sendMagicLink` em `auth.ts`. Testes recebem o e-mail pelo `CapturingMailer`.
+
+## 7. Checklist de segurança
+
+Use em toda mudança que envolva autenticação, formulários, upload, dados pessoais ou o feed do marketplace.
+
+**Sessão e acesso**
+
+- [ ] Sessão no banco, revogável; cookie `HttpOnly`, `Secure`, `SameSite=Lax`; ID novo a cada login.
+- [ ] Limite de tentativas em login e envio de link. Na hospedagem, o endereço remoto da conexão é sempre `127.0.0.1`: confirme a origem do IP real (cabeçalho de proxy confiável) antes de limitar por IP ([ADR-002](../../docs/adr/adr-002-stack-da-aplicacao.md#validação-em-hospedagem-real)).
+- [ ] Rota do painel registrada dentro do plugin com hook de autenticação.
+- [ ] Ação restrita ao dono confere o papel no servidor.
+- [ ] Instalador exige o código de instalação, e as mensagens das verificações de ambiente não expõem erros brutos, caminhos nem o `Host` da requisição.
+- [ ] Link de acesso de uso único, com validade curta, guardado como hash e sem o token no log.
+
+**Entrada e saída**
+
+- [ ] Schema TypeBox com `additionalProperties: false`.
+- [ ] Formulário com proteção CSRF (o htmx envia o token no cabeçalho).
+- [ ] Conteúdo dinâmico em TSX com `safe`; `make xss` verde.
+- [ ] Nenhum `sql.raw` com dado do usuário.
+- [ ] Erro em produção sem stack trace; log sem dados pessoais nem segredos.
+
+**Upload**
+
+- [ ] Limites de tamanho e quantidade.
+- [ ] Tipo conferido pelo conteúdo (JPEG, PNG, WebP); SVG recusado.
+- [ ] Metadados removidos antes de publicar, inclusive geolocalização.
+- [ ] Nome aleatório, arquivo fora da pasta pública, `Content-Type` fixo.
+
+**Feed do marketplace**
+
+- [ ] Credencial de somente leitura, guardada como hash, revogável.
+- [ ] Só ofertas autorizadas e sem dados internos.
+- [ ] Limite de requisições.
+
+---
+
+## 8. Catálogo ([ADR-006](../../docs/adr/adr-006-modelo-do-catalogo.md))
+
+Um **imóvel** (`properties`) descreve o bem; cada **oferta** (`offers`) traz finalidade, preço e estado de publicação. Um imóvel tem no máximo uma oferta por finalidade.
+
+| Peça | Onde |
+| --- | --- |
+| Tipos, finalidades, estados, precisão da localização, rótulos, preço (centavos ↔ texto) e coordenadas | [`src/catalog/model.ts`](../../src/catalog/model.ts) |
+| Schemas e validação dos formulários | [`src/catalog/forms.ts`](../../src/catalog/forms.ts) |
+| Consultas e gravações (painel e site) | [`src/catalog/catalog.ts`](../../src/catalog/catalog.ts) |
+| Telas do painel (`/painel/imoveis/*`) | [`src/routes/panel/catalog.tsx`](../../src/routes/panel/catalog.tsx) |
+| Catálogo público e busca (`/?finalidade=&tipo=&local=`) | [`src/routes/home.tsx`](../../src/routes/home.tsx) |
+| Campos e resumo das características | [`src/views/catalog.tsx`](../../src/views/catalog.tsx) |
+| Campos adicionais por tipo (`/painel/imoveis/campos`, só o dono) | [`src/routes/panel/attributes.tsx`](../../src/routes/panel/attributes.tsx) |
+
+**Campos adicionais** ([ADR-007](../../docs/adr/adr-007-campos-adicionais-por-tipo.md)): o dono define campos por tipo de imóvel em `property_attributes` (texto ou número, com unidade opcional); os valores ficam em `property_attribute_values`, um por imóvel e campo. No formulário do imóvel, cada campo se chama `campo_<id>`.
+
+### Faça / não faça
+
+- **Faça:** leia ofertas para o site público só por `listPublishedOffers` ou por uma consulta nova em `src/catalog/catalog.ts` que mantenha `status = 'published'` e `available = true` e selecione só campos públicos.
+- **Faça:** acrescente um tipo, finalidade ou estado em `model.ts`, com o rótulo. O banco guarda o código em `varchar` e não precisa de migração.
+- **Faça:** passe a localização por `publicLocation` antes de mandá-la ao site ou ao feed. O imóvel guarda município, bairro, referência e ponto, mas o anúncio mostra só até a precisão escolhida pelo corretor (`location_precision`). Uma consulta pública nunca devolve as colunas de localização cruas.
+- **Faça:** para a busca e os cartões, use `listPublishedListings` (um item por imóvel, com todas as ofertas no ar e a da finalidade filtrada em `featured`, #74); para a página do imóvel, `findPublicListing` (devolve `"gone"` para responder 410). As duas partem de `listPublishedOffers`. As páginas do imóvel (200, 404 e 410, inclusive `/imoveis/:id/fotos`) saem com `Cache-Control: no-cache`, para o navegador não guardar um 410 de uma oferta que volta ao ar (#90).
+- **Faça:** filtre a busca pública pelos parâmetros de `listPublishedOffers` (`purpose`, `type`, `locality`). A localidade é comparada com `matchesLocality` sobre a localização já cortada, sem acento nem maiúscula: município, bairro e, nos níveis `reference` e `point`, a referência. Buscar por um bairro ou uma referência que o anúncio não mostra não encontra a oferta.
+- **Faça:** guarde preço em centavos (`priceCents`) e formate com `formatOfferPrice` (venda: total; aluguel: `/mês`).
+- **Faça:** quando um formulário falhar, responda 400 com a página de novo, os valores digitados e as mensagens fixas de `forms.ts`.
+- **Não faça:** mude o estado da oferta por outro caminho que não `publishOffer` e `withdrawOffer`. Editar preço ou dados do imóvel não muda o estado.
+- **Faça:** registre a verificação de disponibilidade só por `publishOffer` (publicar ou republicar uma oferta disponível grava `availabilityCheckedAt`, #75) ou por `setOfferAvailability` (confirmar ou marcar indisponível). A oferta indisponível publicada mantém a data anterior.
+- **Não faça:** apague imóveis ou ofertas. Retirar do site cobre o MVP.
+- **Faça:** leve campos adicionais ao site só pelos que `listPublishedOffers` devolve em `attributes` (públicos, preenchidos e do tipo atual do imóvel).
+- **Faça:** para o WhatsApp de um anúncio, use `offerWhatsapp(offer, identity.whatsapp)`: ele usa o corretor responsável (`offer.responsible`, só se visível no site) ou o WhatsApp do site (#71).
+- **Não faça:** acrescente colunas em `properties` para uma informação que só vale para um tipo. Use um campo adicional; se ele precisar de um formato novo, acrescente o código em `ATTRIBUTE_VALUE_TYPES` (`model.ts`).
+- **Não faça:** mude o tipo do imóvel ou o formato de um campo existente, nem exclua um campo com valores.
+
+---
+
+## 9. Fotos ([ADR-002 §3](../../docs/adr/adr-002-stack-da-aplicacao.md#3-fotos))
+
+As fotos pertencem ao **imóvel** (`property_photos`), não à oferta. A posição 1 é a **foto principal**; as demais formam a galeria, na ordem salva.
+
+| Peça | Onde |
+| --- | --- |
+| Conferência do tipo pelo conteúdo e remoção de metadados | [`src/media/images.ts`](../../src/media/images.ts) |
+| Interface de armazenamento e disco local (`MEDIA_DIR`) | [`src/media/storage.ts`](../../src/media/storage.ts) |
+| Gravação, ordem, troca, exclusão e leitura pública | [`src/catalog/photos.ts`](../../src/catalog/photos.ts) |
+| Telas e ações do painel (`/painel/imoveis/:id/fotos/*`) | [`src/routes/panel/photos.tsx`](../../src/routes/panel/photos.tsx) |
+| Foto no site (`/fotos/:arquivo`) | [`src/routes/photos.ts`](../../src/routes/photos.ts) |
+| Versões reduzidas (geração, nomes, exclusão) | [`src/media/variants.ts`](../../src/media/variants.ts) |
+| Endereços das versões para as views (`srcset`) | [`src/views/images.ts`](../../src/views/images.ts) |
+| Fotos da equipe (`/painel/site/equipe/:id/foto`, `/equipe/fotos/:arquivo`) | [`src/routes/panel/team.tsx`](../../src/routes/panel/team.tsx), [`src/routes/team.tsx`](../../src/routes/team.tsx) e [`src/site/team.ts`](../../src/site/team.ts) |
+| Logotipo e foto profissional (`/painel/site`, `/identidade/:arquivo`) | [`src/routes/panel/site.tsx`](../../src/routes/panel/site.tsx), [`src/routes/identity.ts`](../../src/routes/identity.ts) e [`src/site/settings.ts`](../../src/site/settings.ts) |
+| Redução no navegador antes do envio | [`assets/photos.js`](../../assets/photos.js) |
+| Limites do multipart | [`src/routes/panel/index.tsx`](../../src/routes/panel/index.tsx) |
+
+Fluxo de um envio: o navegador reduz cada foto (lado maior até 2048 px, JPEG) → o multipart lê os arquivos com os limites (10 MB, 10 por envio) → o CSRF é conferido → `sanitizeImage` confere cada arquivo e reescreve só os blocos de imagem → `addPhotos` grava os arquivos e as linhas (todas ou nenhuma, até 20 por imóvel).
+
+### Faça / não faça
+
+- **Faça:** passe todo arquivo enviado por `sanitizeImage` antes de gravar. Ela decide o formato pelo conteúdo; o nome e o `Content-Type` enviados não contam.
+- **Faça:** grave e leia arquivos só pela interface `MediaStorage`, com chaves de `newStorageKey`. Nunca monte caminho com dado do usuário.
+- **Faça:** mude a galeria só pelas funções de `src/catalog/photos.ts`: elas travam o imóvel e renumeram as posições.
+- **Faça:** mostre fotos no site só pelas URLs de `PublicPhoto` (`/fotos/:arquivo`). A rota pública aplica o mesmo filtro de `listPublishedOffers`.
+- **Faça:** responda erro de envio com a página do imóvel de novo e mensagens fixas por arquivo. O nome do arquivo só aparece escapado (`safe`).
+- **Faça:** mostre fotos, logotipo e retrato pelas versões reduzidas: `responsivePhoto`, `logoImage` e `portraitImage` de `src/views/images.ts`, com `sizes` do espaço em que a imagem aparece. A variante é gerada na primeira leitura ([ADR-008 §8](../../docs/adr/adr-008-identidade-visual.md#8-versões-reduzidas-das-imagens-geradas-no-servidor)).
+- **Faça:** apague imagens só por `deleteWithVariants`, para não deixar variantes órfãs.
+- **Faça:** para uma variante nova, acrescente o nome no conjunto de `src/media/variants.ts`; a rota já aceita o padrão do conjunto.
+- **Não faça:** acrescente uma biblioteca nativa de imagem sem um ADR: o build da hospedagem compartilhada pode não ter os binários.
+- **Não faça:** sirva fotos de dentro da pasta pública nem com o tipo enviado pelo navegador.
+- **Não faça:** registre outro parser multipart no painel. O atual roda antes do hook de CSRF, para o token do formulário ser lido do corpo.
+
+---
+
+## 10. Testes
+
+- Rode `make test`. O [`test/global-setup.ts`](../../test/global-setup.ts) aplica as migrações no banco de testes.
+- Monte a aplicação com `createTestApp()` de [`test/helpers.ts`](../../test/helpers.ts) e use `app.inject()`.
+- Toda rota nova tem teste do caso feliz e de um caso de erro. Rotas do painel também testam acesso sem sessão e, nas ações do dono, a recusa ao assistente.
+- Para autenticação, use [`test/auth-helpers.ts`](../../test/auth-helpers.ts): `seedUsers()` cria dono e assistente, `loginWithLink()` entra pelo link por e-mail e devolve os cookies, `browse()` faz a requisição com os cookies e `SoftAuthenticator` gera respostas WebAuthn reais. Limpe o banco com `resetAuthData()` no `beforeEach` (nos testes do catálogo, chame `resetCatalogData()` antes; ele também apaga as fotos e os campos adicionais).
+- `createTestApp()` grava as fotos num diretório temporário (`config.MEDIA_DIR`). Imagens mínimas e metadados fictícios para enxertar ficam em [`test/fixtures/images.ts`](../../test/fixtures/images.ts); o corpo multipart de um envio é montado por `multipart()` de [`test/fixtures/multipart.ts`](../../test/fixtures/multipart.ts).
+- Os arquivos de teste rodam um por vez, porque compartilham o banco de testes.
+- Dados fictícios: "Imobiliária Exemplo", telefones e e-mails inventados.
+- Antes de abrir PR, rode `make verify`.

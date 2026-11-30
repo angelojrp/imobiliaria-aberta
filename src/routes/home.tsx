@@ -1,0 +1,566 @@
+import type { FastifyPluginAsyncTypebox } from "@fastify/type-provider-typebox";
+import { Type } from "typebox";
+import {
+  listPublishedListings,
+  type PublicListing,
+  type PublicOfferFilters,
+} from "../catalog/catalog.js";
+import {
+  formatOfferPrice,
+  isOfferPurpose,
+  isPropertyType,
+  LOCALITY_QUERY_MAX,
+  normalizeSearchText,
+  OFFER_PURPOSES,
+  type OfferPurpose,
+  PROPERTY_TYPE_LABELS,
+  PROPERTY_TYPES,
+  type PropertyType,
+} from "../catalog/model.js";
+import type { PublicPhoto } from "../catalog/photos.js";
+import type { Database } from "../db/client.js";
+import { type SiteIdentity, type SiteSettings, whatsappUrl } from "../site/settings.js";
+import { listPublicTeam, type TeamMember } from "../site/team.js";
+import { Icon, type IconName } from "../views/icons.js";
+import { photoOgUrl, responsivePhoto } from "../views/images.js";
+import { ListingCard, listingUrl, PUBLIC_PHOTO_PREFIX } from "../views/offer-card.js";
+import { AgentBand, EmptyState, IDENTITY_PREFIX, PublicPage } from "../views/site.js";
+import { MemberBand } from "../views/team.js";
+
+export interface HomeOptions {
+  db: Database;
+  site: SiteSettings;
+  /** Endereço público do site, para a imagem de compartilhamento (og:image). */
+  baseUrl: string;
+}
+
+/**
+ * Filtros da busca na querystring. O formulário envia o campo vazio para
+ * "todas"/"todos"; os valores de finalidade e tipo são os códigos de model.ts.
+ */
+const SearchQuery = Type.Object(
+  {
+    finalidade: Type.Optional(Type.String({ maxLength: 20 })),
+    tipo: Type.Optional(Type.String({ maxLength: 20 })),
+    local: Type.Optional(Type.String({ maxLength: LOCALITY_QUERY_MAX })),
+  },
+  { additionalProperties: false },
+);
+
+/** Valores do formulário, como o visitante os enviou (já conferidos). */
+interface SearchValues {
+  finalidade: string;
+  tipo: string;
+  local: string;
+}
+
+const EMPTY_SEARCH: SearchValues = { finalidade: "", tipo: "", local: "" };
+
+/**
+ * Confere os filtros. Retorna null se algum não for reconhecido (link antigo ou
+ * editado à mão): a página responde 400 com a busca limpa, sem refletir o valor.
+ */
+function parseSearch(query: Partial<SearchValues>): {
+  values: SearchValues;
+  filters: PublicOfferFilters;
+} | null {
+  const finalidade = query.finalidade ?? "";
+  const tipo = query.tipo ?? "";
+  const local = (query.local ?? "").replace(/\s+/g, " ").trim();
+  const filters: PublicOfferFilters = {};
+  if (finalidade) {
+    if (!isOfferPurpose(finalidade)) return null;
+    filters.purpose = finalidade;
+  }
+  if (tipo) {
+    if (!isPropertyType(tipo)) return null;
+    filters.type = tipo;
+  }
+  if (normalizeSearchText(local)) filters.locality = local;
+  return { values: { finalidade, tipo, local }, filters };
+}
+
+/** Finalidade como o visitante escolhe na busca. */
+const PURPOSE_CHOICES: Record<OfferPurpose, string> = { sale: "Comprar", rent: "Alugar" };
+/** Finalidade nos títulos e nos filtros ativos. */
+const PURPOSE_PHRASES: Record<OfferPurpose, string> = { sale: "à venda", rent: "para alugar" };
+const PURPOSE_CHIPS: Record<OfferPurpose, string> = { sale: "À venda", rent: "Para alugar" };
+
+/** Tipo no plural, para os títulos e os atalhos. */
+const TYPE_PLURALS: Record<PropertyType, string> = {
+  house: "Casas",
+  apartment: "Apartamentos",
+  land: "Terrenos e lotes",
+  commercial: "Imóveis comerciais",
+  rural: "Imóveis rurais",
+};
+const TYPE_ICONS: Record<PropertyType, IconName> = {
+  house: "house",
+  apartment: "building",
+  land: "land",
+  commercial: "store",
+  rural: "tree",
+};
+
+const cityList = new Intl.ListFormat("pt-BR", { style: "long", type: "conjunction" });
+
+/** Chamada da home: a do corretor ou um texto padrão com as cidades. */
+function headline(identity: SiteIdentity): string {
+  if (identity.tagline) return identity.tagline;
+  return identity.cities.length > 0
+    ? `Imóveis à venda e para alugar em ${cityList.format(identity.cities)}`
+    : "Imóveis à venda e para alugar";
+}
+
+/**
+ * Descrição para buscadores e para a prévia ao compartilhar (meta description
+ * e og:description): a chamada, ou o título da busca, e quem atende.
+ */
+function homeDescription(identity: SiteIdentity, values: SearchValues | undefined): string {
+  const lead = values ? resultsTitle(values) : headline(identity);
+  const contact = identity.whatsapp ? " pelo WhatsApp" : "";
+  return `${lead}. Veja fotos, preços e fale direto com ${identity.name}${contact}.`;
+}
+
+/** "Casas à venda em Centro": o título da busca a partir dos filtros. */
+function resultsTitle(values: SearchValues): string {
+  const type = isPropertyType(values.tipo) ? TYPE_PLURALS[values.tipo] : "Imóveis";
+  const purpose = isOfferPurpose(values.finalidade)
+    ? PURPOSE_PHRASES[values.finalidade]
+    : "à venda e para alugar";
+  return values.local ? `${type} ${purpose} em ${values.local}` : `${type} ${purpose}`;
+}
+
+/** Endereço da busca com os valores dados (campos vazios ficam de fora). */
+function searchUrl(values: SearchValues): string {
+  const params = new URLSearchParams();
+  if (values.finalidade) params.set("finalidade", values.finalidade);
+  if (values.tipo) params.set("tipo", values.tipo);
+  if (values.local) params.set("local", values.local);
+  const query = params.toString();
+  return query ? `/?${query}` : "/";
+}
+
+function SearchForm({ values, id }: { values: SearchValues; id: string }): JSX.Element {
+  return (
+    // biome-ignore lint/a11y/useSemanticElements: o @kitajs/html não tipa <search>; role="search" é equivalente.
+    <form class="search" method="get" action="/" role="search" aria-label="Buscar imóveis">
+      <fieldset class="seg">
+        <legend class="sr-only">Finalidade</legend>
+        <label>
+          <input type="radio" name="finalidade" value="" checked={!values.finalidade} />
+          <span>Todos</span>
+        </label>
+        {OFFER_PURPOSES.map((purpose) => (
+          <label>
+            <input
+              type="radio"
+              name="finalidade"
+              value={purpose}
+              checked={values.finalidade === purpose}
+            />
+            <span safe>{PURPOSE_CHOICES[purpose]}</span>
+          </label>
+        ))}
+      </fieldset>
+      <div class="search-fields">
+        <div class="field">
+          <label class="label" for={`${id}-tipo`}>
+            Tipo de imóvel
+          </label>
+          <select class="select" id={`${id}-tipo`} name="tipo">
+            <option value="" selected={!values.tipo}>
+              Todos os tipos
+            </option>
+            {PROPERTY_TYPES.map((type) => (
+              <option value={type} selected={values.tipo === type} safe>
+                {PROPERTY_TYPE_LABELS[type]}
+              </option>
+            ))}
+          </select>
+        </div>
+        <div class="field">
+          <label class="label" for={`${id}-local`}>
+            Município, bairro ou referência
+          </label>
+          <span class="input-icon">
+            <Icon name="pin" />
+            <input
+              class="input"
+              id={`${id}-local`}
+              name="local"
+              type="search"
+              value={values.local}
+              maxlength={LOCALITY_QUERY_MAX}
+              placeholder="Ex.: Centro"
+            />
+          </span>
+        </div>
+        <button class="btn btn-primary btn-lg" type="submit">
+          <Icon name="search" />
+          Buscar
+        </button>
+      </div>
+    </form>
+  );
+}
+
+const resultCount = (count: number) =>
+  count === 1 ? "1 imóvel encontrado." : `${count} imóveis encontrados.`;
+
+/** Filtros ativos, cada um com o link que o tira da busca. */
+function FilterChips({ values }: { values: SearchValues }): JSX.Element {
+  const chips: { label: string; without: SearchValues }[] = [];
+  if (isOfferPurpose(values.finalidade)) {
+    chips.push({
+      label: PURPOSE_CHIPS[values.finalidade],
+      without: { ...values, finalidade: "" },
+    });
+  }
+  if (isPropertyType(values.tipo)) {
+    chips.push({ label: PROPERTY_TYPE_LABELS[values.tipo], without: { ...values, tipo: "" } });
+  }
+  if (values.local) chips.push({ label: values.local, without: { ...values, local: "" } });
+  return (
+    <div class="filter-chips">
+      {chips.map((chip) => (
+        <a
+          class="chip chip-x"
+          href={searchUrl(chip.without)}
+          aria-label={`Remover filtro ${chip.label}`}
+        >
+          <span safe>{chip.label}</span>
+          <Icon name="close" size={16} />
+        </a>
+      ))}
+      <a href="/" class="btn btn-ghost btn-sm">
+        Limpar filtros
+      </a>
+    </div>
+  );
+}
+
+function OfferGrid({
+  offers,
+  highlight,
+}: {
+  offers: PublicListing[];
+  highlight?: OfferPurpose | undefined;
+}): JSX.Element {
+  return (
+    <ul class="cards">
+      {offers.map((listing, index) => (
+        <ListingCard listing={listing} highlight={highlight} eager={index === 0} />
+      ))}
+    </ul>
+  );
+}
+
+/** Atalhos por tipo, com a quantidade de ofertas; só os tipos que têm alguma. */
+function TypePills({ offers }: { offers: PublicListing[] }): JSX.Element {
+  const counts = new Map<PropertyType, number>();
+  for (const offer of offers) {
+    counts.set(offer.property.type, (counts.get(offer.property.type) ?? 0) + 1);
+  }
+  const types = PROPERTY_TYPES.filter((type) => counts.has(type));
+  if (types.length < 2) return "";
+  return (
+    <nav class="wrap type-nav" aria-label="Atalhos por tipo">
+      <ul class="type-pills">
+        {types.map((type) => (
+          <li>
+            <a class="type-pill" href={searchUrl({ ...EMPTY_SEARCH, tipo: type })}>
+              <Icon name={TYPE_ICONS[type]} />
+              <span safe>{TYPE_PLURALS[type]}</span>
+              <span class="n" safe>
+                {String(counts.get(type))}
+              </span>
+            </a>
+          </li>
+        ))}
+      </ul>
+    </nav>
+  );
+}
+
+/** Foto do topo da home: a capa do corretor ou a foto principal do anúncio mais recente. */
+function HeroMedia({
+  identity,
+  latest,
+}: {
+  identity: SiteIdentity;
+  latest: PublicListing | undefined;
+}): JSX.Element {
+  const cover = identity.cover;
+  const photo: PublicPhoto | undefined = latest?.photos[0];
+  const image = cover
+    ? responsivePhoto(
+        IDENTITY_PREFIX,
+        { storageKey: cover.key, width: cover.width, height: cover.height },
+        800,
+      )
+    : photo
+      ? responsivePhoto(PUBLIC_PHOTO_PREFIX, photo, 800)
+      : undefined;
+  if (!image) return "";
+  return (
+    <div class="hero-media">
+      <img
+        src={image.src}
+        srcset={image.srcset}
+        sizes="(min-width: 880px) 560px, 100vw"
+        width={image.width}
+        height={image.height}
+        alt=""
+        fetchpriority="high"
+      />
+      {!cover && latest ? (
+        <a class="hero-tag" href={listingUrl(latest.id)}>
+          <b safe>{latest.property.title}</b>
+          <span class="t2 num" safe>
+            {formatOfferPrice(latest.featured.purpose, latest.featured.priceCents)}
+          </span>
+        </a>
+      ) : (
+        ""
+      )}
+    </div>
+  );
+}
+
+function WhatsappInvite({ identity }: { identity: SiteIdentity }): JSX.Element {
+  if (!identity.whatsapp) return "";
+  return (
+    <div class="box-soft invite">
+      <div class="stack">
+        <b>Não achou o que procura?</b>
+        <span class="t2 small">
+          Conte pelo WhatsApp. Muitos imóveis chegam antes de serem anunciados.
+        </span>
+      </div>
+      <a class="btn btn-primary" href={whatsappUrl(identity.whatsapp)} rel="noopener noreferrer">
+        <Icon name="chat" />
+        Conversar no WhatsApp
+      </a>
+    </div>
+  );
+}
+
+/** Home sem filtros: chamada, busca, atalhos por tipo, imóveis recentes e o corretor. */
+/** Com uma pessoa visível na equipe, o cartão dela; senão, o convite do site. */
+function ContactBand({
+  identity,
+  solo,
+}: {
+  identity: SiteIdentity;
+  solo: TeamMember | undefined;
+}): JSX.Element {
+  return solo ? <MemberBand member={solo} /> : <AgentBand identity={identity} />;
+}
+
+function HomeContent({
+  identity,
+  offers,
+  solo,
+}: {
+  identity: SiteIdentity;
+  offers: PublicListing[];
+  solo: TeamMember | undefined;
+}): JSX.Element {
+  if (offers.length === 0) {
+    // Sem nenhuma oferta, a busca fica escondida: não há o que filtrar.
+    return (
+      <div class="wrap page-body stack">
+        <h1 safe>{headline(identity)}</h1>
+        <EmptyState icon="house" title="Nenhum imóvel anunciado no momento.">
+          <p>
+            Novos imóveis chegam toda semana. Conte o que procura e avisamos assim que aparecer.
+          </p>
+          {identity.whatsapp ? (
+            <a
+              class="btn btn-primary"
+              href={whatsappUrl(identity.whatsapp)}
+              rel="noopener noreferrer"
+            >
+              <Icon name="chat" />
+              Conversar no WhatsApp
+            </a>
+          ) : (
+            ""
+          )}
+        </EmptyState>
+        <ContactBand identity={identity} solo={solo} />
+      </div>
+    );
+  }
+  return (
+    <>
+      <section class="hero">
+        <div class="wrap hero-grid">
+          <HeroMedia identity={identity} latest={offers[0]} />
+          <div class="hero-copy">
+            <p class="eyebrow" safe>
+              {identity.name}
+            </p>
+            <h1 safe>{headline(identity)}</h1>
+            <p class="lead">Diga o que procura:</p>
+            <SearchForm values={EMPTY_SEARCH} id="busca" />
+          </div>
+        </div>
+      </section>
+      <TypePills offers={offers} />
+      <section class="sec" aria-labelledby="recentes">
+        <div class="wrap">
+          <div class="sec-h">
+            <h2 id="recentes">Imóveis recentes</h2>
+          </div>
+          <OfferGrid offers={offers} />
+        </div>
+      </section>
+      <div class="wrap sec-end">
+        <ContactBand identity={identity} solo={solo} />
+      </div>
+    </>
+  );
+}
+
+/** Resultados de uma busca com filtros (ou o aviso de filtro inválido). */
+function ResultsContent({
+  identity,
+  values,
+  offers,
+  invalid,
+}: {
+  identity: SiteIdentity;
+  values: SearchValues;
+  offers: PublicListing[];
+  invalid: boolean;
+}): JSX.Element {
+  if (invalid) {
+    return (
+      <div class="wrap page-body stack">
+        <h1>Buscar imóveis</h1>
+        <div class="alert alert-err" role="alert">
+          <Icon name="alert" />
+          <span>A busca tem um filtro inválido. Escolha os filtros de novo.</span>
+        </div>
+        <SearchForm values={EMPTY_SEARCH} id="busca" />
+      </div>
+    );
+  }
+  const title = resultsTitle(values);
+  return (
+    <div class="wrap page-body">
+      {/* Celular: os filtros ficam recolhidos; desktop: o formulário inteiro. */}
+      <details class="filters hide-wide">
+        <summary class="filter-sum">
+          <span class="stack">
+            <b safe>{title}</b>
+            <span class="small t2">Alterar a busca</span>
+          </span>
+          <Icon name="chevron-down" />
+        </summary>
+        <SearchForm values={values} id="busca-celular" />
+      </details>
+      <div class="show-wide">
+        <SearchForm values={values} id="busca" />
+      </div>
+      <div class="results-bar">
+        <div class="stack">
+          <h1 safe>{title}</h1>
+          <p class="t2" role="status">
+            {offers.length > 0
+              ? resultCount(offers.length)
+              : "Nenhum imóvel encontrado com esses filtros."}
+          </p>
+        </div>
+        <FilterChips values={values} />
+      </div>
+      {offers.length > 0 ? (
+        <OfferGrid
+          offers={offers}
+          highlight={isOfferPurpose(values.finalidade) ? values.finalidade : undefined}
+        />
+      ) : (
+        <EmptyState icon="search" title="Nenhum imóvel com esses filtros">
+          <p>Tire um dos filtros ou veja o que temos em toda a região.</p>
+          <a class="btn btn-secondary" href="/">
+            Ver todos os imóveis
+          </a>
+        </EmptyState>
+      )}
+      <WhatsappInvite identity={identity} />
+    </div>
+  );
+}
+
+/**
+ * Página inicial do site público (ADR-008): chamada, busca por finalidade, tipo
+ * e localidade (#20), imóveis recentes e o corretor. Com filtros, mostra os
+ * resultados. Cada imóvel aparece uma vez, com as ofertas publicadas e
+ * disponíveis (listPublishedListings, #74).
+ * A página de cada oferta (#21) parte da mesma consulta.
+ */
+export const homeRoutes: FastifyPluginAsyncTypebox<HomeOptions> = async (app, opts) => {
+  app.get(
+    "/",
+    { schema: { querystring: SearchQuery }, attachValidation: true },
+    async (request, reply) => {
+      const search = request.validationError ? null : parseSearch(request.query);
+      const values = search?.values ?? EMPTY_SEARCH;
+      const filtered = Boolean(values.finalidade || values.tipo || values.local);
+      const [identity, offers] = await Promise.all([
+        opts.site.identity(),
+        search ? listPublishedListings(opts.db, search.filters) : [],
+      ]);
+
+      // Com uma só pessoa visível na equipe, o cartão dela fica na home.
+      const team = identity.teamSize === 1 ? await listPublicTeam(opts.db) : [];
+      const solo = team.length === 1 ? team[0] : undefined;
+
+      // Prévia ao compartilhar o site: a foto principal do anúncio mais recente.
+      const cover = offers[0]?.photos[0];
+      const ogImage = cover
+        ? new URL(photoOgUrl(PUBLIC_PHOTO_PREFIX, cover), opts.baseUrl).href
+        : undefined;
+
+      const content =
+        !search || filtered ? (
+          <ResultsContent identity={identity} values={values} offers={offers} invalid={!search} />
+        ) : (
+          <HomeContent identity={identity} offers={offers} solo={solo} />
+        );
+
+      const html = await (
+        <PublicPage
+          identity={identity}
+          title={filtered && search ? `${resultsTitle(values)} · ${identity.name}` : identity.name}
+          current="imoveis"
+          meta={{
+            description: homeDescription(identity, filtered && search ? values : undefined),
+            siteName: identity.name,
+            canonical: new URL(filtered && search ? searchUrl(values) : "/", opts.baseUrl).href,
+            ogImage,
+            ogImageAlt: offers[0] ? `Foto principal: ${offers[0].property.title}` : undefined,
+          }}
+        >
+          {identity.configured ? (
+            ""
+          ) : (
+            <div class="wrap page-top">
+              <div class="alert alert-info" role="status">
+                <Icon name="info" />
+                <span>Instalação em configuração.</span>
+              </div>
+            </div>
+          )}
+          {content}
+        </PublicPage>
+      );
+      return reply
+        .code(search ? 200 : 400)
+        .type("text/html; charset=utf-8")
+        .send(html);
+    },
+  );
+};

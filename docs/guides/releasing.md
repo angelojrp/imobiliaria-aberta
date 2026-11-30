@@ -1,0 +1,73 @@
+# Como publicar uma versão
+
+Este guia é para quem mantém o projeto. O projeto segue [SemVer](https://semver.org/lang/pt-BR/), e ninguém escolhe a versão à mão: ela sai dos commits, pelo [release-please](https://github.com/googleapis/release-please). O painel de cada site instalado avisa sobre versões novas a partir das versões (releases) publicadas no repositório.
+
+## Padrão dos commits
+
+Os commits e os títulos de PR seguem os [commits convencionais](https://www.conventionalcommits.org/pt-br/), em português, com a descrição em minúsculas e sem ponto final:
+
+```text
+feat: busca por bairro no catálogo
+fix(security): escapa o nome do site no título da página
+feat(config)!: troca SMTP_SECURE por SMTP_PORT
+```
+
+| Tipo | Efeito na versão (antes da 1.0) |
+| --- | --- |
+| `feat` | menor: 0.1.0 → 0.2.0 |
+| `fix`, `perf` | correção: 0.1.0 → 0.1.1 |
+| `feat!` ou rodapé `BREAKING CHANGE:` | menor (`bump-minor-pre-major`); maior só depois da 1.0 |
+| `refactor`, `docs`, `test`, `build`, `ci`, `style`, `chore`, `revert` | nenhum |
+
+Três escopos viram seções próprias nas notas da versão:
+
+| Escopo | Seção | Quando usar |
+| --- | --- | --- |
+| `security` | Segurança | Correção de falha de segurança. **O título da seção faz o painel mostrar o aviso como atualização de segurança.** |
+| `db` | Migrações | Mudança no banco que o corretor precisa conhecer. |
+| `config` | Configuração | Variável nova, alterada ou removida. |
+
+Os demais escopos são livres. O workflow [`commits.yml`](../../.github/workflows/commits.yml) confere, em cada PR, os commits que não são merge e o título, que vira o commit num merge por *squash*. Os PRs de épico (`wip/*` → `develop`) e os da `develop` para a `main` entram por **merge commit**, que preserva os commits de cada issue. Nunca use *squash* neles. Nesses PRs, só os commits são conferidos. Para conferir antes de abrir o PR, rode `make commit-check` (por padrão, os commits de `origin/develop..HEAD`).
+
+## Fluxo da release
+
+1. O trabalho entra na `develop` e, quando é hora de publicar, a `develop` é mesclada na `main` por PR, com merge commit.
+2. A cada push na `main`, o workflow [`release.yml`](../../.github/workflows/release.yml) abre ou atualiza o **PR de release**. Ele traz a versão nova no `package.json`, no `package-lock.json` e no `.release-please-manifest.json`, mais a entrada nova do `CHANGELOG.md`.
+3. Mesclar o PR de release cria a tag `vX.Y.Z` e a GitHub Release em rascunho. Os jobs seguintes rodam no mesmo workflow, logo depois, porque tags criadas pelo `GITHUB_TOKEN` não disparam outros workflows.
+4. O job `zip` monta o `open-real-estate-vX.Y.Z.zip`, com o código-fonte e os arquivos na raiz. Ele confere se o ZIP passa no `npm ci`, no build e no `require()`, como na hospedagem.
+5. O job `publicar` acrescenta às notas do release-please as seções **Segurança**, **Migrações** e **Configuração**, anexa o ZIP e tira a release do rascunho. O painel ignora rascunhos, então os sites só veem a versão quando ela está completa.
+6. Depois da release, o job `back-merge` abre o PR da `main` para a `develop`, que leva de volta o commit de release. **Mescle com merge commit, sem squash.** Um squash deixaria a `main` e a `develop` divergentes, e o próximo PR para a `main` teria conflito.
+
+Os sites passam a ver a versão nova em até um dia, quando o dono abre o painel.
+
+O PR de release e o de back-merge são abertos pelo `GITHUB_TOKEN` e não disparam o CI sozinhos. Para rodá-lo, dispare o workflow `CI` na branch do PR ou feche e reabra o PR. As proteções de `main` e `develop` continuam valendo sem exceções: tudo entra por PR.
+
+Para testar o ZIP de uma branch sem publicar, dispare o workflow `release` manualmente (`gh workflow run release.yml --ref <branch>`). O ZIP fica como artefato do run. Para concluir uma release que ficou em rascunho porque o ZIP ou as notas falharam, dispare com `-f tag=vX.Y.Z`.
+
+## Notas da versão
+
+As notas da release são o `CHANGELOG.md` da versão, gerado pelo release-please a partir dos commits (`feat` em **Novidades**; `fix` e `perf` em **Correções**), com as seções acrescentadas pelo job `publicar`:
+
+- **Segurança:** os commits com escopo `security`.
+- **Migrações:** os commits com escopo `db` e as migrações novas em `drizzle/` desde a versão anterior, com o aviso de backup do banco.
+- **Configuração:** os commits com escopo `config` e as variáveis que entraram ou saíram do `.env.example` desde a versão anterior.
+
+A primeira versão não lista migrações nem variáveis: tudo está no [roteiro de instalação](installation.md). Para corrigir as notas de uma versão já publicada, edite a release no GitHub.
+
+## Primeira versão
+
+A versão inicial é `0.0.0`, no manifest e no `package.json`. Com `initial-version: 0.1.0` no `release-please-config.json`, a primeira release sai como `0.1.0`. Sem esse ajuste, o release-please geraria a `1.0.0`.
+
+Na série 0.x, uma quebra (`!`) sobe só a versão menor. A `1.0.0` fica para quando o projeto for considerado estável. Para forçar um número, use o rodapé `Release-As: X.Y.Z` num commit.
+
+## Onde a versão vive
+
+- `.release-please-manifest.json`: a versão da última release, referência para o release-please.
+- `package.json` e `package-lock.json`: a versão instalada que o painel mostra. O release-please atualiza os dois no PR de release.
+- `CHANGELOG.md`: o histórico das versões.
+
+Não edite as versões à mão. O `make version-check` (parte do `make verify`) falha no CI se alguma versão divergir.
+
+## Pré-versões
+
+O fluxo não gera pré-versões (`-rc`, `-beta`), e o painel as ignora. Para testar uma versão num site antes de publicá-la, use o ZIP do disparo manual do workflow `release`.

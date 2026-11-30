@@ -1,0 +1,396 @@
+import { Type } from "typebox";
+import {
+  type AttributeValueType,
+  isAttributeValueType,
+  isLocationPrecision,
+  isOfferPurpose,
+  isPropertyType,
+  type LocationData,
+  type OfferPurpose,
+  type PropertyType,
+  parseCoordinate,
+  parsePriceCents,
+} from "./model.js";
+
+/**
+ * Formulários do catálogo. O schema TypeBox só limita o formato (texto, tamanho
+ * e campos aceitos); as regras de negócio ficam nas funções parse*, que devolvem
+ * mensagens fixas por campo para a tela mostrar junto do formulário.
+ */
+
+const text = (maxLength: number) => Type.Optional(Type.String({ maxLength }));
+
+const propertyFields = {
+  type: text(20),
+  title: text(200),
+  description: text(5000),
+  bedrooms: text(10),
+  bathrooms: text(10),
+  parkingSpaces: text(10),
+  builtArea: text(20),
+  landArea: text(20),
+  city: text(200),
+  neighborhood: text(200),
+  reference: text(400),
+  latitude: text(30),
+  longitude: text(30),
+  locationPrecision: text(20),
+};
+
+const offerFields = {
+  purpose: text(10),
+  price: text(30),
+};
+
+const csrf = { _csrf: Type.Optional(Type.String({ maxLength: 200 })) };
+
+/** Novo imóvel com a primeira oferta. */
+export const NewListingBody = Type.Object(
+  { ...csrf, ...propertyFields, ...offerFields },
+  { additionalProperties: false },
+);
+export const PropertyBody = Type.Object(
+  { ...csrf, ...propertyFields },
+  { additionalProperties: false },
+);
+export const NewOfferBody = Type.Object(
+  { ...csrf, ...offerFields },
+  { additionalProperties: false },
+);
+export const OfferPriceBody = Type.Object(
+  { ...csrf, price: text(30) },
+  { additionalProperties: false },
+);
+
+/** Valores como chegaram do formulário, para preencher a tela de novo após um erro. */
+export type FormValues = Partial<Record<string, string>>;
+export type FieldErrors = Partial<Record<string, string>>;
+
+export type ParseResult<T> = { ok: true; value: T } | { ok: false; errors: FieldErrors };
+
+export interface PropertyInput extends LocationData {
+  type: PropertyType;
+  title: string;
+  description: string;
+  bedrooms: number | null;
+  bathrooms: number | null;
+  parkingSpaces: number | null;
+  builtArea: number | null;
+  landArea: number | null;
+}
+
+export interface OfferInput {
+  purpose: OfferPurpose;
+  priceCents: number;
+}
+
+export const TITLE_MIN = 3;
+export const TITLE_MAX = 120;
+export const DESCRIPTION_MAX = 5000;
+const COUNT_MAX = 99;
+/** 10.000 hectares, em m². */
+const AREA_MAX = 100_000_000;
+export const CITY_MAX = 100;
+export const NEIGHBORHOOD_MAX = 100;
+export const REFERENCE_MAX = 200;
+
+/** Inteiro opcional; aceita ponto de milhar ("1.200"). undefined = inválido. */
+function optionalInteger(raw: string | undefined, min: number, max: number) {
+  const value = (raw ?? "").trim();
+  if (value === "") return null;
+  if (!/^(\d{1,3}(\.\d{3})+|\d+)$/.test(value)) return undefined;
+  const number = Number(value.replaceAll(".", ""));
+  return number >= min && number <= max ? number : undefined;
+}
+
+/**
+ * Área opcional em m², com até uma casa decimal. Aceita vírgula ou ponto como
+ * decimal ("120,5", "120.5") e ponto de milhar ("1.200", "1.200,5"): com uma só
+ * casa depois do ponto, ele é decimal; com três, é milhar. undefined = inválido.
+ */
+function optionalArea(raw: string | undefined, max: number) {
+  const value = (raw ?? "").trim();
+  if (value === "") return null;
+  let normalized: string;
+  if (/^\d+\.\d$/.test(value)) normalized = value;
+  else if (/^(\d{1,3}(\.\d{3})+|\d+)(,\d)?$/.test(value)) {
+    normalized = value.replaceAll(".", "").replace(",", ".");
+  } else return undefined;
+  const number = Number(normalized);
+  return number > 0 && number <= max ? number : undefined;
+}
+
+export function parseProperty(body: FormValues): ParseResult<PropertyInput> {
+  const errors: FieldErrors = {};
+  const type = (body.type ?? "").trim();
+  if (!isPropertyType(type)) errors.type = "Escolha o tipo do imóvel.";
+
+  const title = (body.title ?? "").trim().replace(/\s+/g, " ");
+  if (title.length < TITLE_MIN || title.length > TITLE_MAX) {
+    errors.title = `Escreva um título de ${TITLE_MIN} a ${TITLE_MAX} caracteres.`;
+  }
+
+  const description = (body.description ?? "").trim().replace(/\r\n/g, "\n");
+  if (description.length > DESCRIPTION_MAX) {
+    errors.description = `A descrição pode ter até ${DESCRIPTION_MAX} caracteres.`;
+  }
+
+  const countError = `Use um número inteiro de 0 a ${COUNT_MAX}, ou deixe em branco.`;
+  const areaError =
+    "Use a área em m², com até uma casa decimal (ex.: 120 ou 120,5), ou deixe em branco.";
+  const bedrooms = optionalInteger(body.bedrooms, 0, COUNT_MAX);
+  const bathrooms = optionalInteger(body.bathrooms, 0, COUNT_MAX);
+  const parkingSpaces = optionalInteger(body.parkingSpaces, 0, COUNT_MAX);
+  const builtArea = optionalArea(body.builtArea, AREA_MAX);
+  const landArea = optionalArea(body.landArea, AREA_MAX);
+  if (bedrooms === undefined) errors.bedrooms = countError;
+  if (bathrooms === undefined) errors.bathrooms = countError;
+  if (parkingSpaces === undefined) errors.parkingSpaces = countError;
+  if (builtArea === undefined) errors.builtArea = areaError;
+  if (landArea === undefined) errors.landArea = areaError;
+
+  const location = parseLocation(body);
+  if (!location.ok) Object.assign(errors, location.errors);
+
+  if (
+    Object.keys(errors).length > 0 ||
+    !location.ok ||
+    !isPropertyType(type) ||
+    bedrooms === undefined ||
+    bathrooms === undefined ||
+    parkingSpaces === undefined ||
+    builtArea === undefined ||
+    landArea === undefined
+  ) {
+    return { ok: false, errors };
+  }
+  return {
+    ok: true,
+    value: {
+      type,
+      title,
+      description,
+      bedrooms,
+      bathrooms,
+      parkingSpaces,
+      builtArea,
+      landArea,
+      ...location.value,
+    },
+  };
+}
+
+const oneLine = (raw: string | undefined) => (raw ?? "").trim().replace(/\s+/g, " ");
+
+/**
+ * Localização do imóvel: município obrigatório; bairro, referência e ponto
+ * opcionais. A precisão escolhida precisa do próprio dado: mostrar o bairro
+ * exige o bairro, a referência exige a referência e o ponto exige as coordenadas.
+ */
+export function parseLocation(body: FormValues): ParseResult<LocationData> {
+  const errors: FieldErrors = {};
+  const city = oneLine(body.city);
+  const neighborhood = oneLine(body.neighborhood);
+  const reference = oneLine(body.reference);
+  if (city.length < 2 || city.length > CITY_MAX) {
+    errors.city = `Informe o município, com até ${CITY_MAX} caracteres.`;
+  }
+  if (neighborhood.length > NEIGHBORHOOD_MAX) {
+    errors.neighborhood = `O bairro ou localidade pode ter até ${NEIGHBORHOOD_MAX} caracteres.`;
+  }
+  if (reference.length > REFERENCE_MAX) {
+    errors.reference = `A referência pode ter até ${REFERENCE_MAX} caracteres.`;
+  }
+
+  const rawLatitude = (body.latitude ?? "").trim();
+  const rawLongitude = (body.longitude ?? "").trim();
+  let latitude: string | null = null;
+  let longitude: string | null = null;
+  if (rawLatitude !== "" || rawLongitude !== "") {
+    latitude = parseCoordinate(rawLatitude, 90);
+    longitude = parseCoordinate(rawLongitude, 180);
+    if (latitude === null) {
+      errors.latitude = "Use a latitude em graus decimais, de -90 a 90, como -12,3456.";
+    }
+    if (longitude === null) {
+      errors.longitude = "Use a longitude em graus decimais, de -180 a 180, como -45,6789.";
+    }
+  }
+
+  const locationPrecision = (body.locationPrecision ?? "").trim();
+  if (!isLocationPrecision(locationPrecision)) {
+    errors.locationPrecision = "Escolha o que o anúncio mostra da localização.";
+  } else if (locationPrecision === "neighborhood" && neighborhood === "") {
+    errors.locationPrecision = "Para mostrar o bairro, informe o bairro ou localidade.";
+  } else if (locationPrecision === "reference" && reference === "") {
+    errors.locationPrecision = "Para mostrar a referência, informe a referência.";
+  } else if (locationPrecision === "point" && (rawLatitude === "" || rawLongitude === "")) {
+    errors.locationPrecision = "Para mostrar o ponto no mapa, informe a latitude e a longitude.";
+  }
+
+  if (Object.keys(errors).length > 0 || !isLocationPrecision(locationPrecision)) {
+    return { ok: false, errors };
+  }
+  return {
+    ok: true,
+    value: { city, neighborhood, reference, latitude, longitude, locationPrecision },
+  };
+}
+
+export function parsePrice(raw: string | undefined): ParseResult<number> {
+  const priceCents = parsePriceCents(raw ?? "");
+  if (priceCents === null) {
+    return { ok: false, errors: { price: "Informe o preço em reais, como 450.000 ou 2.500,00." } };
+  }
+  return { ok: true, value: priceCents };
+}
+
+export function parseOffer(body: FormValues): ParseResult<OfferInput> {
+  const errors: FieldErrors = {};
+  const purpose = (body.purpose ?? "").trim();
+  if (!isOfferPurpose(purpose)) errors.purpose = "Escolha venda ou aluguel.";
+  const price = parsePrice(body.price);
+  if (!price.ok) Object.assign(errors, price.errors);
+  if (!isOfferPurpose(purpose) || !price.ok) return { ok: false, errors };
+  return { ok: true, value: { purpose, priceCents: price.value } };
+}
+
+// ── Campos adicionais (ADR-007) ──────────────────────────────────────────────
+
+export const ATTRIBUTE_LABEL_MIN = 2;
+export const ATTRIBUTE_LABEL_MAX = 60;
+export const ATTRIBUTE_UNIT_MAX = 20;
+export const ATTRIBUTE_TEXT_MAX = 200;
+/** Maior número aceito num campo adicional. */
+export const ATTRIBUTE_NUMBER_MAX = 999_999_999;
+
+const attributeFields = {
+  label: text(100),
+  unit: text(40),
+  isPublic: text(5),
+};
+
+/** Novo campo: tipo de imóvel e formato só se escolhem na criação. */
+export const NewAttributeBody = Type.Object(
+  { ...csrf, ...attributeFields, propertyType: text(20), valueType: text(10) },
+  { additionalProperties: false },
+);
+export const AttributeBody = Type.Object(
+  { ...csrf, ...attributeFields },
+  { additionalProperties: false },
+);
+
+/** Prefixo do nome dos campos adicionais no formulário do imóvel: campo_<id>. */
+export const ATTRIBUTE_FIELD_PREFIX = "campo_";
+export const attributeFieldName = (attributeId: string) =>
+  `${ATTRIBUTE_FIELD_PREFIX}${attributeId}`;
+
+/**
+ * Valores dos campos adicionais de um imóvel. Só aceita o token CSRF e nomes
+ * campo_<uuid>; os ids que não forem campos do tipo do imóvel são ignorados.
+ */
+export const AttributeValuesBody = Type.Unsafe<Record<string, string>>({
+  type: "object",
+  properties: { _csrf: { type: "string", maxLength: 200 } },
+  patternProperties: {
+    [`^${ATTRIBUTE_FIELD_PREFIX}[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$`]: {
+      type: "string",
+      maxLength: 400,
+    },
+  },
+  additionalProperties: false,
+  maxProperties: 64,
+});
+
+export interface AttributeInput {
+  label: string;
+  unit: string;
+  isPublic: boolean;
+}
+
+export interface NewAttributeInput extends AttributeInput {
+  propertyType: PropertyType;
+  valueType: AttributeValueType;
+}
+
+export function parseAttribute(body: FormValues): ParseResult<AttributeInput> {
+  const errors: FieldErrors = {};
+  const label = (body.label ?? "").trim().replace(/\s+/g, " ");
+  if (label.length < ATTRIBUTE_LABEL_MIN || label.length > ATTRIBUTE_LABEL_MAX) {
+    errors.label = `Escreva um nome de ${ATTRIBUTE_LABEL_MIN} a ${ATTRIBUTE_LABEL_MAX} caracteres.`;
+  }
+  const unit = (body.unit ?? "").trim().replace(/\s+/g, " ");
+  if (unit.length > ATTRIBUTE_UNIT_MAX) {
+    errors.unit = `A unidade pode ter até ${ATTRIBUTE_UNIT_MAX} caracteres.`;
+  }
+  if (Object.keys(errors).length > 0) return { ok: false, errors };
+  return { ok: true, value: { label, unit, isPublic: body.isPublic === "1" } };
+}
+
+export function parseNewAttribute(body: FormValues): ParseResult<NewAttributeInput> {
+  const errors: FieldErrors = {};
+  const propertyType = (body.propertyType ?? "").trim();
+  if (!isPropertyType(propertyType)) errors.propertyType = "Escolha o tipo do imóvel.";
+  const valueType = (body.valueType ?? "").trim();
+  if (!isAttributeValueType(valueType)) errors.valueType = "Escolha texto ou número.";
+  const common = parseAttribute(body);
+  if (!common.ok) Object.assign(errors, common.errors);
+  if (!common.ok || !isPropertyType(propertyType) || !isAttributeValueType(valueType)) {
+    return { ok: false, errors };
+  }
+  // Unidade só se aplica a números: no formato texto, avisa em vez de descartá-la.
+  if (valueType === "text" && common.value.unit !== "") {
+    return {
+      ok: false,
+      errors: {
+        unit: "A unidade só vale para o formato Número. Apague a unidade ou escolha Número.",
+      },
+    };
+  }
+  return { ok: true, value: { ...common.value, propertyType, valueType } };
+}
+
+/** Definição mínima de um campo para validar o valor digitado. */
+export interface AttributeDefinition {
+  id: string;
+  valueType: AttributeValueType;
+}
+
+/** Valor de um campo: texto ou número; null apaga o valor. */
+export type AttributeValue = { text: string } | { number: number } | null;
+
+/**
+ * Valores dos campos adicionais. Lê só os campos da lista (os do tipo do imóvel);
+ * campo em branco vira null (apaga o valor); campo ausente do envio fica de fora
+ * do resultado e mantém o valor gravado (ex.: formulário aberto antes de o imóvel
+ * mudar de tipo). Os erros saem pelo nome campo_<id>.
+ */
+export function parseAttributeValues(
+  body: FormValues,
+  attributes: readonly AttributeDefinition[],
+): ParseResult<Map<string, AttributeValue>> {
+  const errors: FieldErrors = {};
+  const values = new Map<string, AttributeValue>();
+  for (const attribute of attributes) {
+    const name = attributeFieldName(attribute.id);
+    const submitted = body[name];
+    if (submitted === undefined) continue;
+    const raw = submitted.trim().replace(/\s+/g, " ");
+    if (raw === "") {
+      values.set(attribute.id, null);
+    } else if (attribute.valueType === "number") {
+      const number = optionalInteger(raw, 0, ATTRIBUTE_NUMBER_MAX);
+      if (number === undefined || number === null) {
+        errors[name] = "Use um número inteiro, sem letras, ou deixe em branco.";
+      } else {
+        values.set(attribute.id, { number });
+      }
+    } else if (raw.length > ATTRIBUTE_TEXT_MAX) {
+      errors[name] = `Use até ${ATTRIBUTE_TEXT_MAX} caracteres.`;
+    } else {
+      values.set(attribute.id, { text: raw });
+    }
+  }
+  if (Object.keys(errors).length > 0) return { ok: false, errors };
+  return { ok: true, value: values };
+}

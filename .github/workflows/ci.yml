@@ -1,0 +1,30 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main, develop]
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    name: verify (${{ matrix.db }}, ${{ matrix.arch }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { arch: amd64, runner: ubuntu-24.04, db: "mysql:8.4" }
+          - { arch: arm64, runner: ubuntu-24.04-arm, db: "mysql:8.4" }
+          - { arch: amd64, runner: ubuntu-24.04, db: "mariadb:11.4" }
+    runs-on: ${{ matrix.runner }}
+    env:
+      DB_IMAGE: ${{ matrix.db }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Verificações básicas
+        run: make verify
+      - name: Encerrar
+        if: always()
+        run: docker compose down --volumes

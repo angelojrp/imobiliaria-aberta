@@ -1,0 +1,145 @@
+# Handbook infra
+
+Guia prático para hospedagem, ambiente local e CI. Fonte normativa: [`../blueprint/blueprint-infra.yaml`](../blueprint/blueprint-infra.yaml). Leia este handbook **antes** de mexer em `compose.yaml`, `Makefile`, `docker/`, `.github/` ou `scripts/`.
+
+---
+
+## 1. Hospedagem da instalação
+
+A instalação roda em hospedagem compartilhada com **Node.js gerenciado** e **MySQL** ou **MariaDB**. A documentação descreve requisitos e não cita provedores pelo nome, exceto no [plano de referência](../../docs/adr/adr-002-stack-da-aplicacao.md#plano-de-referência) do ADR-002.
+
+| Etapa | O que a hospedagem executa |
+| --- | --- |
+| Instalação de dependências | `npm install` ou `npm ci`, **com** as dependências de desenvolvimento (o build precisa do `tsc`) |
+| Build | `npm run build` (gera `dist/`) |
+| Inicialização | `npm start` (`node dist/server.js`) ou um carregador próprio que faz `require()` do arquivo de entrada `dist/server.js`. Em ambos os casos, a aplicação aplica as migrações e chama `listen()`. |
+
+Configuração no painel da hospedagem:
+
+- **Versão do Node.js:** 22 ou 24.
+- **Arquivo de entrada:** `dist/server.js`. **Script de build:** `build`.
+- **Variáveis obrigatórias:**
+  - `DATABASE_URL`, no formato `mysql://usuario:senha@127.0.0.1:3306/banco`. Use `127.0.0.1`, e não `localhost`, que pode resolver para IPv6. A hospedagem não injeta as credenciais do banco.
+  - `BASE_URL`: o endereço público do site, com `https://`. As passkeys ficam vinculadas a esse domínio.
+  - `AUTH_SECRET`: pelo menos 32 caracteres aleatórios.
+  - `SMTP_HOST`, `SMTP_PORT` (465 ou 587), `SMTP_USER`, `SMTP_PASSWORD` e `SMTP_FROM`: sem SMTP a aplicação não inicia em produção.
+  - `INSTALL_CODE`: pelo menos 12 caracteres, exigido pelo instalador (`/instalar`) para criar o primeiro dono. Pode sair depois.
+  - `MEDIA_DIR`: caminho absoluto de um diretório gravável **fora da pasta de deploy**, onde ficam as fotos (ex.: `/home/usuario/fotos-do-site`). Sem ele, ou com um caminho relativo ou dentro da pasta da aplicação, a aplicação não inicia em produção. O instalador confere a gravação e recusa diretório dentro da aplicação, inclusive por link simbólico. Inclua esse diretório no backup.
+- **Variáveis opcionais:** `TRUST_PROXY` (proxies confiáveis para o IP do visitante, usado no limite de tentativas), `SITE_NAME` (nome exibido só antes da instalação), `UPDATE_CHECK_URL` (lista de versões publicadas; vazio desliga o aviso de versão nova) e as que têm padrão em [`src/config.ts`](../../src/config.ts).
+
+O que a validação mostrou ([ADR-002](../../docs/adr/adr-002-stack-da-aplicacao.md#validação-em-hospedagem-real)):
+
+- **Cada deploy recria a pasta da aplicação e a pasta pública.** Tudo o que precisa sobreviver (fotos, arquivos enviados) fica num diretório fora delas.
+- **Migrações que falham na inicialização** (banco errado, por exemplo) não derrubam o processo: a aplicação abre em modo de manutenção, com 503 em tudo menos `/instalar`, que mostra o que corrigir, e `/tema.css`. Depois de corrigir, reinicie a aplicação.
+- **O carregador pode usar `require()`.** Por isso, nenhum módulo de execução pode ter top-level await. O `make require-check` confere isso.
+- **O carregador intercepta o `listen()`.** A porta é ignorada, e o endereço remoto das requisições aparece como `127.0.0.1`.
+- **O log do console** fica dentro da versão publicada e se perde com ela.
+- **O banco encerra conexões ociosas em 20 s.** O pool fecha as dele antes disso.
+- **SMTP:** a porta 25 pode estar bloqueada. Use 465 ou 587 com autenticação.
+
+O passo a passo para o corretor está no [roteiro de instalação](../../docs/guides/installation.md). O instalador (`/instalar`) confere Node.js, banco (versão e tabelas), gravação em `MEDIA_DIR` e `INSTALL_CODE` antes de liberar o formulário. Mudou um requisito? Atualize o roteiro, as verificações em [`src/installer/environment.ts`](../../src/installer/environment.ts) e o README no mesmo PR.
+
+---
+
+## 2. Ambiente local
+
+### Pré-requisitos
+
+- Docker Engine com o plugin Compose v2 (`docker compose version`).
+- `make` e `git`. Node.js não é necessário no host: tudo roda nos contêineres.
+- AMD64 ou ARM64. As imagens `node`, `mysql` e `mariadb` são multiarquitetura.
+
+### Primeiro uso
+
+```sh
+git clone https://github.com/angelojrp/open-real-estate.git
+cd open-real-estate
+make env       # cria .env a partir de .env.example
+make verify    # dependências, licenças, tipos, lint, XSS, build, migrações, testes e links
+make up        # aplicação em http://localhost:3000
+```
+
+Com `make up` rodando, `curl http://localhost:3000/healthz` responde `{"status":"ok","database":"ok"}`.
+
+O fim esperado de `make verify` inclui:
+
+```text
+Licenças: N pacotes conferidos, todos compatíveis com a Apache-2.0.
+Test Files  N passed (N)
+Documentação: N arquivos conferidos, nenhum link quebrado.
+```
+
+Para testar com MariaDB, defina `DB_IMAGE=mariadb:11.4` no `.env` e rode `make clean verify`.
+
+### Comandos
+
+| Comando | O que faz |
+| --- | --- |
+| `make up` / `make down` | Sobe e derruba `db` e `app` (com recarga automática do código). |
+| `make install` | `npm ci` no contêiner. |
+| `make migrate` | Aplica migrações. |
+| `make typecheck` | `tsc --noEmit`. |
+| `make lint` | Biome (lint e formatação). Para corrigir: `docker compose run --rm app npm run format`. |
+| `make xss` | Procura conteúdo sem escape nos templates TSX. |
+| `make test` | Testes contra o banco. |
+| `make build` | Gera `dist/`. |
+| `make require-check` | Carrega `dist/` com `require()`, como o carregador da hospedagem (pega top-level await). |
+| `make license-check` | Licenças das dependências contra a lista aceita ([ADR-005](../../docs/adr/adr-005-licenca-do-projeto.md)). |
+| `make version-check` | Mesma versão no `package.json`, no `package-lock.json` e no `.release-please-manifest.json`. |
+| `make commit-check` | Padrão das mensagens de commit em `COMMIT_RANGE` (padrão `origin/develop..HEAD`) e em `PR_TITLE`, se definido. |
+| `make release-notes` | Usado pelo `release.yml`: notas da release `TAG` (as do release-please, no arquivo `BODY`) com as seções Segurança, Migrações e Configuração. |
+| `make docs-check` | Links, âncoras e caminhos da documentação. |
+| `make verify` | Todas as verificações básicas. |
+| `make shell` | Shell no contêiner da aplicação. |
+| `make clean` | Remove contêineres **e o volume do banco**. |
+
+### Armadilhas
+
+- **Porta 3000 ocupada:** defina `APP_PORT` no `.env`.
+- **Erro `defina no .env`:** o `.env` não existe ou faltam variáveis `DB_*`. Rode `make env`.
+- **Senha do banco trocada depois do primeiro `up`:** o volume mantém a senha antiga. Rode `make clean` e suba de novo.
+- **`Permission denied` em `node_modules` ou `dist`:** o contêiner roda com o seu uid/gid, que o `Makefile` exporta. Se chamar `docker compose` diretamente, rode antes `export HOST_UID=$(id -u) HOST_GID=$(id -g)`.
+- **Script de inicialização do banco:** os arquivos em `docker/mysql-init/` **não** podem ter bit de execução. O entrypoint só carrega com `source` os scripts não executáveis.
+- **Link de acesso no ambiente local:** sem `SMTP_*` no `.env`, o e-mail com o link aparece no log do `make up` (só em desenvolvimento). O link aponta para o `BASE_URL` do `.env.example` (`http://localhost:3000`). Para criar o primeiro dono, abra `/instalar` e use o `INSTALL_CODE` do `.env`. A passkey funciona em `localhost` sem HTTPS.
+- **`make commit-check` e `make release-notes` usam o git do host:** o contêiner não tem git. O `scripts/git-input.sh` extrai os commits e as tags e os passa pela entrada padrão. A versão anterior é a maior tag `vX.Y.Z` abaixo da nova, e não a alcançável pelo histórico, porque as tags ficam em commits da `main`.
+- **Banco "pronto" cedo demais:** o healthcheck testa via TCP (`127.0.0.1`), porque o servidor temporário da inicialização só aceita socket.
+
+---
+
+## 3. CI
+
+- O [`ci.yml`](../../.github/workflows/ci.yml) roda `make verify` em PRs e em pushes para `main` e `develop`.
+- Matriz: MySQL 8.4 em AMD64 e ARM64, e MariaDB 11.4 em AMD64.
+- O [`commits.yml`](../../.github/workflows/commits.yml) roda `make commit-check` em cada PR: commits que não são merge e título no padrão `tipo(escopo opcional): descrição`. Nos PRs com origem em `wip/*` ou `develop`, que entram por merge commit, o título não é conferido.
+- O [`release.yml`](../../.github/workflows/release.yml) roda a cada push na `main`: abre ou atualiza o PR de release e, quando ele é mesclado, publica a versão (seção 4).
+- `main` e `develop` só aceitam código por PR, sem exceções, nem para os workflows. Os workflows abrem PRs (o de release e o de back-merge), mas não fazem push nessas branches. A opção do repositório que permite ao GitHub Actions criar PRs precisa estar ligada.
+- PRs abertos pelo `GITHUB_TOKEN` não disparam o CI sozinhos. Dispare o workflow `CI` na branch do PR ou feche e reabra o PR.
+
+---
+
+## 4. Atualizações
+
+O corretor atualiza pelo mesmo caminho da instalação (Git ou ZIP), seguindo o [roteiro de atualização](../../docs/guides/updating.md). Banco e `MEDIA_DIR` ficam fora da pasta recriada pelo deploy, e as migrações rodam na inicialização.
+
+- **Versão instalada:** o `version` do `package.json`, lido por [`src/updates/releases.ts`](../../src/updates/releases.ts) e mostrado no rodapé do painel.
+- **Aviso de versão nova:** quando o dono abre o painel, a aplicação consulta `UPDATE_CHECK_URL` (padrão: a lista pública de releases do projeto) se o resultado guardado em `app_settings` (`updates.check`) tiver mais de 24 h, ou 1 h depois de uma falha. Tempo limite de 3 s; a falha não bloqueia o painel nem apaga as versões já conhecidas.
+- **Segurança:** uma release cujas notas têm um título `Segurança` vira alerta no painel. Rascunhos, pré-releases e tags fora de `vX.Y.Z` são ignorados.
+- **Número da versão:** SemVer, calculado pelo [release-please](../../release-please-config.json) a partir dos commits convencionais. `feat` sobe o número do meio, `fix` e `perf` sobem o último. Enquanto a versão for `0.x`, uma mudança incompatível (`!` ou `BREAKING CHANGE:`) também sobe o do meio (`bump-minor-pre-major`). A primeira versão é a `0.1.0` (`initial-version`).
+- **Publicar uma versão:** siga o [guia de publicação](../../docs/guides/releasing.md). A `develop` vai para a `main` por PR. O [`release.yml`](../../.github/workflows/release.yml) abre o PR de release (versão no `package.json`, no `package-lock.json` e no manifest, mais o `CHANGELOG.md`). Mesclar esse PR cria a tag `vX.Y.Z` e a release em rascunho. No mesmo workflow:
+  - o job `zip` monta o `open-real-estate-vX.Y.Z.zip` com os arquivos na raiz ([`scripts/release-zip.sh`](../../scripts/release-zip.sh)) e confere se ele passa no `npm ci`, no build e no `require()`;
+  - o job `publicar` acrescenta às notas as seções Segurança (escopo `security`), Migrações (escopo `db` e `drizzle/*.sql` novos) e Configuração (escopo `config` e variáveis do `.env.example`), anexa o ZIP e tira a release do rascunho;
+  - o job `back-merge` abre o PR da `main` para a `develop`, que deve ser mesclado com merge commit.
+- **Pré-versões** não são geradas pelo fluxo. O disparo manual do `release.yml` numa branch monta o ZIP como artefato, para testar antes de publicar.
+
+Nos testes, `createTestApp()` deixa `UPDATE_CHECK_URL` vazio; os testes de atualização passam um `fetch` falso em `buildApp`.
+
+---
+
+### Checklist antes de mexer em infra
+
+- [ ] Variável nova? `ConfigSchema`, `.env.example`, blueprint e, se o corretor precisar defini-la, o [roteiro de instalação](../../docs/guides/installation.md).
+- [ ] Segredo? Só no `.env` local ou na hospedagem; nunca em arquivos versionados.
+- [ ] Comando novo? Alvo no `Makefile` e, se for verificação, em `verify`.
+- [ ] Dependência nova? Versão exata no `package.json`, `package-lock.json` atualizado, licença na lista `dependency_licenses` do blueprint (`make license-check`) e `make verify` verde.
+- [ ] Mudança de build ou inicialização? Confira o contrato da seção 1 e rode `make build require-check`.
+- [ ] Mudança no fluxo de versão (`release-please-config.json`, `scripts/release*`, `release.yml`, `commits.yml`)? Atualize o [guia de publicação](../../docs/guides/releasing.md) e teste o ZIP com o disparo manual do `release.yml` na branch.

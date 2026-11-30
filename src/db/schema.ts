@@ -1,0 +1,326 @@
+import {
+  type AnyMySqlColumn,
+  bigint,
+  boolean,
+  datetime,
+  decimal,
+  index,
+  int,
+  mysqlTable,
+  primaryKey,
+  smallint,
+  text,
+  timestamp,
+  uniqueIndex,
+  varchar,
+} from "drizzle-orm/mysql-core";
+import type {
+  AttributeValueType,
+  LocationPrecision,
+  OfferPurpose,
+  OfferStatus,
+  PropertyType,
+} from "../catalog/model.js";
+import type { ImageFormat } from "../media/images.js";
+
+/** Configurações da instalação definidas pelo painel (ex.: dados do instalador). */
+export const appSettings = mysqlTable("app_settings", {
+  key: varchar("key", { length: 100 }).primaryKey(),
+  value: text("value").notNull(),
+  updatedAt: timestamp("updated_at").notNull().defaultNow().onUpdateNow(),
+});
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Autenticação (ADR-003). Tabelas lidas e gravadas pelo Better Auth, pelo
+// adaptador Drizzle: os nomes das propriedades seguem os campos do Better Auth
+// (camelCase); as colunas usam snake_case. Datas em datetime(3), sem conversão
+// de fuso pelo banco.
+// ─────────────────────────────────────────────────────────────────────────────
+
+/** Papéis do painel: dono administra tudo; assistente gerencia imóveis e fotos. */
+export const ROLES = ["owner", "assistant"] as const;
+export type Role = (typeof ROLES)[number];
+
+/** Pessoas com acesso ao painel. */
+export const users = mysqlTable("users", {
+  id: varchar("id", { length: 36 }).primaryKey(),
+  name: varchar("name", { length: 255 }).notNull(),
+  email: varchar("email", { length: 255 }).notNull().unique(),
+  emailVerified: boolean("email_verified").notNull().default(false),
+  image: text("image"),
+  role: varchar("role", { length: 20 }).$type<Role>().notNull(),
+  createdAt: datetime("created_at", { fsp: 3 }).notNull(),
+  updatedAt: datetime("updated_at", { fsp: 3 }).notNull(),
+});
+
+/** Sessões do painel, revogáveis: apagar a linha encerra a sessão. */
+export const sessions = mysqlTable(
+  "sessions",
+  {
+    id: varchar("id", { length: 36 }).primaryKey(),
+    token: varchar("token", { length: 255 }).notNull().unique(),
+    userId: varchar("user_id", { length: 36 })
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    expiresAt: datetime("expires_at", { fsp: 3 }).notNull(),
+    ipAddress: varchar("ip_address", { length: 64 }),
+    userAgent: text("user_agent"),
+    createdAt: datetime("created_at", { fsp: 3 }).notNull(),
+    updatedAt: datetime("updated_at", { fsp: 3 }).notNull(),
+  },
+  (table) => [index("sessions_user_id_idx").on(table.userId)],
+);
+
+/** Contas vinculadas (exigida pelo Better Auth; sem senha nem login social no MVP). */
+export const accounts = mysqlTable(
+  "accounts",
+  {
+    id: varchar("id", { length: 36 }).primaryKey(),
+    accountId: varchar("account_id", { length: 255 }).notNull(),
+    providerId: varchar("provider_id", { length: 100 }).notNull(),
+    userId: varchar("user_id", { length: 36 })
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    accessToken: text("access_token"),
+    refreshToken: text("refresh_token"),
+    idToken: text("id_token"),
+    accessTokenExpiresAt: datetime("access_token_expires_at", { fsp: 3 }),
+    refreshTokenExpiresAt: datetime("refresh_token_expires_at", { fsp: 3 }),
+    scope: text("scope"),
+    password: text("password"),
+    createdAt: datetime("created_at", { fsp: 3 }).notNull(),
+    updatedAt: datetime("updated_at", { fsp: 3 }).notNull(),
+  },
+  (table) => [index("accounts_user_id_idx").on(table.userId)],
+);
+
+/** Valores de uso único: links de acesso (como hash) e desafios de passkey. */
+export const verifications = mysqlTable(
+  "verifications",
+  {
+    id: varchar("id", { length: 36 }).primaryKey(),
+    identifier: varchar("identifier", { length: 255 }).notNull(),
+    value: text("value").notNull(),
+    expiresAt: datetime("expires_at", { fsp: 3 }).notNull(),
+    createdAt: datetime("created_at", { fsp: 3 }).notNull(),
+    updatedAt: datetime("updated_at", { fsp: 3 }).notNull(),
+  },
+  (table) => [index("verifications_identifier_idx").on(table.identifier)],
+);
+
+/** Passkeys cadastradas, uma por aparelho ou gerenciador de senhas. */
+export const passkeys = mysqlTable(
+  "passkeys",
+  {
+    id: varchar("id", { length: 36 }).primaryKey(),
+    name: varchar("name", { length: 255 }),
+    publicKey: text("public_key").notNull(),
+    userId: varchar("user_id", { length: 36 })
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    credentialID: varchar("credential_id", { length: 255 }).notNull(),
+    counter: int("counter").notNull(),
+    deviceType: varchar("device_type", { length: 32 }).notNull(),
+    backedUp: boolean("backed_up").notNull(),
+    transports: varchar("transports", { length: 255 }),
+    aaguid: varchar("aaguid", { length: 36 }),
+    createdAt: datetime("created_at", { fsp: 3 }),
+  },
+  (table) => [
+    index("passkeys_user_id_idx").on(table.userId),
+    index("passkeys_credential_id_idx").on(table.credentialID),
+  ],
+);
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Catálogo (ADR-006). Um imóvel (properties) guarda o que descreve o bem; cada
+// oferta (offers) guarda a finalidade, o preço e o estado de publicação. Um
+// imóvel tem no máximo uma oferta por finalidade. Os códigos de tipo, finalidade
+// e estado ficam em src/catalog/model.ts.
+// ─────────────────────────────────────────────────────────────────────────────
+
+/**
+ * Imóveis cadastrados no painel: tipo, título, descrição, características e
+ * localização. location_precision diz quanto da localização o site pode mostrar.
+ */
+export const properties = mysqlTable(
+  "properties",
+  {
+    id: varchar("id", { length: 36 }).primaryKey(),
+    type: varchar("type", { length: 20 }).$type<PropertyType>().notNull(),
+    title: varchar("title", { length: 120 }).notNull(),
+    description: text("description").notNull(),
+    bedrooms: smallint("bedrooms", { unsigned: true }),
+    bathrooms: smallint("bathrooms", { unsigned: true }),
+    parkingSpaces: smallint("parking_spaces", { unsigned: true }),
+    /** Área útil ou construída, em m², com até uma casa decimal. */
+    builtArea: decimal("built_area", { precision: 10, scale: 1, mode: "number" }),
+    /** Área do terreno, em m², com até uma casa decimal. */
+    landArea: decimal("land_area", { precision: 10, scale: 1, mode: "number" }),
+    /** Município. Vazio só em imóveis cadastrados antes da localização (#17). */
+    city: varchar("city", { length: 100 }).notNull().default(""),
+    /** Bairro ou localidade (distrito, povoado, comunidade); vazio se não informado. */
+    neighborhood: varchar("neighborhood", { length: 100 }).notNull().default(""),
+    /** Referência para chegar ao imóvel (rua, ponto conhecido); vazia se não informada. */
+    reference: varchar("reference", { length: 200 }).notNull().default(""),
+    /** Ponto opcional, em graus decimais; latitude e longitude vêm juntas ou nenhuma. */
+    latitude: decimal("latitude", { precision: 9, scale: 6 }),
+    longitude: decimal("longitude", { precision: 9, scale: 6 }),
+    /** Precisão exibida no site (src/catalog/model.ts); começa na menor, o município. */
+    locationPrecision: varchar("location_precision", { length: 20 })
+      .$type<LocationPrecision>()
+      .notNull()
+      .default("city"),
+    /**
+     * Corretor da equipe responsável pelo imóvel (#71), opcional. O WhatsApp do
+     * anúncio vai para essa pessoa enquanto ela estiver visível no site; excluir a
+     * pessoa limpa o campo, e o anúncio volta ao WhatsApp do site.
+     */
+    responsibleMemberId: varchar("responsible_member_id", { length: 36 }).references(
+      (): AnyMySqlColumn => teamMembers.id,
+      { onDelete: "set null" },
+    ),
+    createdAt: datetime("created_at", { fsp: 3 }).notNull(),
+    updatedAt: datetime("updated_at", { fsp: 3 }).notNull(),
+  },
+  (table) => [index("properties_updated_at_idx").on(table.updatedAt)],
+);
+
+/** Ofertas de venda ou aluguel de um imóvel; só as publicadas aparecem no site. */
+export const offers = mysqlTable(
+  "offers",
+  {
+    id: varchar("id", { length: 36 }).primaryKey(),
+    propertyId: varchar("property_id", { length: 36 })
+      .notNull()
+      .references(() => properties.id, { onDelete: "cascade" }),
+    purpose: varchar("purpose", { length: 10 }).$type<OfferPurpose>().notNull(),
+    /** Preço em centavos de real: valor total na venda, mensal no aluguel. */
+    priceCents: bigint("price_cents", { mode: "number", unsigned: true }).notNull(),
+    status: varchar("status", { length: 12 }).$type<OfferStatus>().notNull(),
+    /** Última publicação; null enquanto rascunho. */
+    publishedAt: datetime("published_at", { fsp: 3 }),
+    /** Disponível para negócio; a indisponível não aparece no site mesmo publicada. */
+    available: boolean("available").notNull().default(true),
+    /** Última vez que alguém do painel confirmou ou negou a disponibilidade; null se nunca. */
+    availabilityCheckedAt: datetime("availability_checked_at", { fsp: 3 }),
+    createdAt: datetime("created_at", { fsp: 3 }).notNull(),
+    updatedAt: datetime("updated_at", { fsp: 3 }).notNull(),
+  },
+  (table) => [
+    uniqueIndex("offers_property_purpose_idx").on(table.propertyId, table.purpose),
+    index("offers_status_published_at_idx").on(table.status, table.publishedAt),
+  ],
+);
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Campos adicionais por tipo de imóvel (ADR-007). A definição (property_attributes)
+// vale para todos os imóveis de um tipo; o valor (property_attribute_values) fica
+// por imóvel, numa coluna conforme o formato do campo. Os campos comuns continuam
+// nas colunas de properties.
+// ─────────────────────────────────────────────────────────────────────────────
+
+/** Campos adicionais definidos pelo dono, um conjunto por tipo de imóvel. */
+export const propertyAttributes = mysqlTable(
+  "property_attributes",
+  {
+    id: varchar("id", { length: 36 }).primaryKey(),
+    propertyType: varchar("property_type", { length: 20 }).$type<PropertyType>().notNull(),
+    label: varchar("label", { length: 60 }).notNull(),
+    /** Formato do valor (texto ou número); não muda depois de criado. */
+    valueType: varchar("value_type", { length: 10 }).$type<AttributeValueType>().notNull(),
+    /** Unidade mostrada depois do número (ex.: "m"); vazia quando não se aplica. */
+    unit: varchar("unit", { length: 20 }).notNull(),
+    /** Só campos com is_public = true aparecem no site; padrão: só no painel. */
+    isPublic: boolean("is_public").notNull().default(false),
+    createdAt: datetime("created_at", { fsp: 3 }).notNull(),
+    updatedAt: datetime("updated_at", { fsp: 3 }).notNull(),
+  },
+  (table) => [
+    uniqueIndex("property_attributes_type_label_idx").on(table.propertyType, table.label),
+  ],
+);
+
+/**
+ * Valor de um campo adicional num imóvel. Campo em branco = sem linha. A chave
+ * estrangeira para o campo não tem cascata: um campo com valores não é excluído.
+ */
+export const propertyAttributeValues = mysqlTable(
+  "property_attribute_values",
+  {
+    propertyId: varchar("property_id", { length: 36 })
+      .notNull()
+      .references(() => properties.id, { onDelete: "cascade" }),
+    attributeId: varchar("attribute_id", { length: 36 })
+      .notNull()
+      .references(() => propertyAttributes.id),
+    /** Preenchido nos campos de texto. */
+    textValue: varchar("text_value", { length: 200 }),
+    /** Preenchido nos campos de número. */
+    numberValue: int("number_value", { unsigned: true }),
+    updatedAt: datetime("updated_at", { fsp: 3 }).notNull(),
+  },
+  (table) => [
+    primaryKey({ columns: [table.propertyId, table.attributeId] }),
+    index("property_attribute_values_attribute_idx").on(table.attributeId),
+  ],
+);
+
+/**
+ * Fotos de um imóvel (ADR-006: as fotos pertencem ao imóvel, não à oferta).
+ * A posição 1 é a foto principal. O arquivo fica no armazenamento de mídia
+ * (src/media/storage.ts) sob storage_key, gerada pela aplicação; o nome enviado
+ * pelo navegador não é guardado.
+ */
+export const propertyPhotos = mysqlTable(
+  "property_photos",
+  {
+    id: varchar("id", { length: 36 }).primaryKey(),
+    propertyId: varchar("property_id", { length: 36 })
+      .notNull()
+      .references(() => properties.id, { onDelete: "cascade" }),
+    /** Chave no armazenamento: UUID aleatório + extensão do formato. */
+    storageKey: varchar("storage_key", { length: 64 }).notNull().unique(),
+    /** Formato conferido pelo conteúdo (src/media/images.ts). */
+    format: varchar("format", { length: 10 }).$type<ImageFormat>().notNull(),
+    width: int("width", { unsigned: true }).notNull(),
+    height: int("height", { unsigned: true }).notNull(),
+    byteSize: int("byte_size", { unsigned: true }).notNull(),
+    /** Ordem na galeria, a partir de 1; a 1 é a principal. */
+    position: smallint("position", { unsigned: true }).notNull(),
+    createdAt: datetime("created_at", { fsp: 3 }).notNull(),
+    updatedAt: datetime("updated_at", { fsp: 3 }).notNull(),
+  },
+  (table) => [index("property_photos_property_position_idx").on(table.propertyId, table.position)],
+);
+
+/**
+ * Equipe de corretores mostrada no site (/equipe, issue #67). Separada dos
+ * usuários do painel: nem todo assistente aparece no site, e nem todo corretor
+ * da equipe acessa o painel. A foto fica no armazenamento de mídia, como as do
+ * imóvel, com chave gerada pela aplicação.
+ */
+export const teamMembers = mysqlTable(
+  "team_members",
+  {
+    id: varchar("id", { length: 36 }).primaryKey(),
+    name: varchar("name", { length: 120 }).notNull(),
+    /** Função, ex.: "Locação residencial"; vazia quando não informada. */
+    role: varchar("role", { length: 80 }).notNull(),
+    creci: varchar("creci", { length: 30 }),
+    /** WhatsApp só com dígitos e o DDI 55, como o do site. */
+    whatsapp: varchar("whatsapp", { length: 15 }).notNull(),
+    instagram: varchar("instagram", { length: 300 }),
+    photoKey: varchar("photo_key", { length: 64 }).unique(),
+    photoFormat: varchar("photo_format", { length: 10 }).$type<ImageFormat>(),
+    photoWidth: int("photo_width", { unsigned: true }),
+    photoHeight: int("photo_height", { unsigned: true }),
+    /** Ordem na página, a partir de 1. */
+    position: smallint("position", { unsigned: true }).notNull(),
+    /** Só quem tem is_public = true aparece no site. */
+    isPublic: boolean("is_public").notNull().default(true),
+    createdAt: datetime("created_at", { fsp: 3 }).notNull(),
+    updatedAt: datetime("updated_at", { fsp: 3 }).notNull(),
+  },
+  (table) => [index("team_members_position_idx").on(table.position)],
+);

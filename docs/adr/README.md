@@ -1,7 +1,16 @@
-# Registro de decisões
+# Registro de decisões arquiteturais (ADR)
 
-Use um registro de decisão arquitetural (ADR) quando uma escolha alterar limites de componentes, contratos ou responsabilidades de operação. Registre contexto, decisão, consequências e status. Ao substituir uma decisão, vincule os dois registros para preservar o histórico.
+Use um ADR quando uma escolha alterar limites de componentes, contratos ou responsabilidades de operação. Copie o [template](_ADR-TEMPLATE.md), numere o arquivo em sequência (`adr-NNN-slug.md`) e preencha status, data, decisores, escopo e relações.
 
-| Registro | Status |
-| --- | --- |
-| [0001 · Hospedagem gerenciada e implantação independente](0001-modalidades-de-implantacao.md) | Aceita como direção do produto |
+Os ADRs registram **por que** uma regra existe. A regra vigente fica no [blueprint](../../architecture/blueprint-fastify-single-site.yaml) do escopo, e o [handbook](../../architecture/handbook/README.md) traduz a regra em passos de codificação. Quando um ADR mudar uma regra, atualize o blueprint e o handbook no mesmo PR. Ao substituir uma decisão, vincule os dois registros.
+
+| Registro | Escopo | Status |
+| --- | --- | --- |
+| [ADR-001 · Instalação individual como produto aberto](adr-001-instalacao-individual.md) | transversal | Aceito |
+| [ADR-002 · Stack da aplicação](adr-002-stack-da-aplicacao.md) | transversal | Aceito · validação em hospedagem real pendente |
+| [ADR-003 · Autenticação do painel](adr-003-autenticacao-do-painel.md) | backend | Aceito · Better Auth, implementado |
+| [ADR-004 · Conexão com o marketplace](adr-004-conexao-com-o-marketplace.md) | backend | Proposto |
+| [ADR-005 · Licença do projeto](adr-005-licenca-do-projeto.md) | transversal | Aceito |
+| [ADR-006 · Modelo do catálogo: imóvel e oferta](adr-006-modelo-do-catalogo.md) | backend | Aceito · implementado, em revisão |
+| [ADR-007 · Campos adicionais por tipo de imóvel](adr-007-campos-adicionais-por-tipo.md) | backend | Aceito · implementado, em revisão |
+| [ADR-008 · Identidade visual derivada de uma cor](adr-008-identidade-visual.md) | backend | Aceito · implementação no épico #61 |

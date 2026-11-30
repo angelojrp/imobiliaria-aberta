@@ -1,0 +1,131 @@
+import fastifyCookie from "@fastify/cookie";
+import fastifyCsrfProtection from "@fastify/csrf-protection";
+import fastifyFormbody from "@fastify/formbody";
+import fastifyRateLimit from "@fastify/rate-limit";
+import type { TypeBoxTypeProvider } from "@fastify/type-provider-typebox";
+import Fastify, { type FastifyRequest } from "fastify";
+import { createAuth, isSecureBaseUrl } from "./auth/auth.js";
+import { authBridgeRoutes } from "./auth/fastify.js";
+import { createMailer, type Mailer } from "./auth/mailer.js";
+import { type Config, trustProxySetting } from "./config.js";
+import type { Database } from "./db/client.js";
+import { createStorage, type MediaStorage } from "./media/storage.js";
+import { aboutRoutes } from "./routes/about.js";
+import { assetRoutes } from "./routes/assets.js";
+import { contactRoutes } from "./routes/contact.js";
+import { healthRoutes } from "./routes/health.js";
+import { homeRoutes } from "./routes/home.js";
+import { identityImageRoutes } from "./routes/identity.js";
+import { installerRoutes } from "./routes/installer.js";
+import { listingRoutes } from "./routes/listing.js";
+import { loginRoutes } from "./routes/login.js";
+import { maintenanceHook } from "./routes/maintenance.js";
+import { panelRoutes } from "./routes/panel/index.js";
+import { publicPhotoRoutes } from "./routes/photos.js";
+import { teamRoutes } from "./routes/team.js";
+import { themeRoutes } from "./routes/theme.js";
+import { createSiteSettings } from "./site/settings.js";
+import { createUpdateChecker } from "./updates/releases.js";
+
+export interface AppDeps {
+  config: Config;
+  db: Database;
+  /** Envio de e-mail; os testes passam um que só guarda as mensagens. */
+  mailer?: Mailer;
+  /** Erro das migrações na inicialização: a aplicação abre em modo de manutenção. */
+  migrationError?: unknown;
+  /** Armazenamento das fotos; por padrão, o disco local em MEDIA_DIR. */
+  storage?: MediaStorage;
+  /** Cliente HTTP da consulta de versões; os testes passam um falso. */
+  fetch?: typeof fetch;
+}
+
+// Política de conteúdo: só scripts e estilos do próprio site, sem inline.
+const CONTENT_SECURITY_POLICY = [
+  "default-src 'self'",
+  "script-src 'self'",
+  "style-src 'self'",
+  "img-src 'self' data:",
+  "object-src 'none'",
+  "base-uri 'self'",
+  "form-action 'self'",
+  "frame-ancestors 'none'",
+].join("; ");
+
+/** Monta a aplicação sem abrir porta; os testes usam app.inject(). */
+export async function buildApp(
+  { config, db, mailer, migrationError, storage = createStorage(config), fetch }: AppDeps,
+  options: { logStream?: NodeJS.WritableStream } = {},
+) {
+  const app = Fastify({
+    logger: {
+      level: config.LOG_LEVEL,
+      // Sem querystring no log: o link de acesso leva o token na URL.
+      serializers: {
+        req: (request: FastifyRequest) => ({
+          method: request.method,
+          url: request.url.split("?")[0] ?? "",
+          remoteAddress: request.ip,
+        }),
+      },
+      ...(options.logStream ? { stream: options.logStream } : {}),
+    },
+    trustProxy: trustProxySetting(config.TRUST_PROXY),
+  }).withTypeProvider<TypeBoxTypeProvider>();
+
+  const secure = isSecureBaseUrl(config);
+  const auth = createAuth({
+    config,
+    db,
+    mailer: mailer ?? createMailer(config, app.log),
+    log: app.log,
+  });
+
+  app.addHook("onSend", async (_request, reply) => {
+    reply.header("x-content-type-options", "nosniff");
+    reply.header("x-frame-options", "DENY");
+    if (!reply.hasHeader("referrer-policy")) reply.header("referrer-policy", "same-origin");
+    if (String(reply.getHeader("content-type") ?? "").startsWith("text/html")) {
+      reply.header("content-security-policy", CONTENT_SECURITY_POLICY);
+    }
+  });
+
+  await app.register(fastifyFormbody);
+  await app.register(fastifyCookie, { secret: config.AUTH_SECRET });
+  await app.register(fastifyCsrfProtection, {
+    cookieKey: secure ? "__Host-ore.csrf" : "ore.csrf",
+    cookieOpts: { signed: true, httpOnly: true, sameSite: "lax", secure, path: "/" },
+  });
+  // Limites por rota (config.rateLimit), pelo IP calculado com TRUST_PROXY.
+  await app.register(fastifyRateLimit, { global: false });
+
+  // Modo de manutenção: sem as migrações, só o instalador (diagnóstico) e o tema respondem.
+  const maintenance = migrationError !== undefined;
+  if (maintenance) app.addHook("onRequest", maintenanceHook);
+
+  // Identidade do site (instalador e painel); SITE_NAME vale até a instalação.
+  const site = createSiteSettings(db, config.SITE_NAME);
+
+  await app.register(healthRoutes, { db });
+  await app.register(homeRoutes, { db, site, baseUrl: config.BASE_URL });
+  await app.register(aboutRoutes, { site });
+  await app.register(listingRoutes, { db, site, baseUrl: config.BASE_URL });
+  await app.register(teamRoutes, { db, site, storage });
+  await app.register(contactRoutes, { db, site });
+  await app.register(themeRoutes, { site });
+  await app.register(assetRoutes);
+  await app.register(publicPhotoRoutes, { db, storage });
+  await app.register(identityImageRoutes, { site, storage });
+  await app.register(authBridgeRoutes, { auth, baseUrl: config.BASE_URL });
+  await app.register(installerRoutes, { db, auth, site, config, migrationFailed: maintenance });
+  await app.register(loginRoutes, { auth, site });
+  const updates = createUpdateChecker({
+    db,
+    url: config.UPDATE_CHECK_URL,
+    log: app.log,
+    ...(fetch ? { fetch } : {}),
+  });
+  await app.register(panelRoutes, { db, auth, site, storage, updates, prefix: "/painel" });
+
+  return app;
+}

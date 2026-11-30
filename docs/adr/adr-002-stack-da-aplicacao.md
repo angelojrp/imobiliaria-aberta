@@ -1,0 +1,126 @@
+# ADR-002 — Stack da aplicação
+
+- **Status:** Aceito · validado em hospedagem compartilhada em 2026-11-28 (ver *Validação em hospedagem real*)
+- **Data:** 2026-11-28
+- **Deciders:** angelojrp (dono do produto)
+- **Escopo:** transversal
+- **Relacionado:** [ADR-001](adr-001-instalacao-individual.md), [ADR-003](adr-003-autenticacao-do-painel.md), issues [#9](https://github.com/angelojrp/open-real-estate/issues/9) e [#35](https://github.com/angelojrp/open-real-estate/issues/35), [blueprint-backend.yaml](../../architecture/blueprint/blueprint-backend.yaml), [blueprint-infra.yaml](../../architecture/blueprint/blueprint-infra.yaml)
+
+---
+
+## Contexto
+
+A instalação individual roda em hospedagem compartilhada barata ([ADR-001](adr-001-instalacao-individual.md)). Nesse tipo de hospedagem, o plano de entrada com aplicação própria oferece Node.js gerenciado e MySQL, com deploy pelo Git ou por ZIP e build automático. Python, por exemplo, costuma exigir servidor virtual.
+
+O projeto também deve ser eficiente para desenvolvimento com agentes de IA: código explícito, contratos legíveis e verificação rápida reduzem tentativas e custo de tokens.
+
+---
+
+## Decisão
+
+### 1. Aplicação
+
+- **Node.js** 22.12 ou superior (o ambiente local e o CI usam 24) e **TypeScript estrito**.
+- **Fastify** como framework HTTP. As rotas são registradas explicitamente e declaram schemas **TypeBox** de entrada e saída, que validam a requisição e geram os tipos.
+- **HTML renderizado no servidor** com TSX (`@kitajs/html`) e **htmx** para a interatividade do painel. Sem SPA.
+- **Sem top-level await** nos módulos de execução. O Node.js gerenciado da hospedagem carrega o arquivo de entrada com `require()`, e o Node.js recusa `require()` de módulos ESM com top-level await. O alvo `make require-check` confere isso no CI.
+- O `@kitajs/html` não escapa conteúdo por padrão. O verificador `xss-scan` roda no CI e bloqueia conteúdo sem `safe`. Ele exige **TypeScript 5.9**; a migração para o TypeScript 7 espera o suporte do plugin.
+
+### 2. Dados
+
+- **MySQL 8.4** ou **MariaDB 11.4** ou superior, acessados pelo **Drizzle ORM** com migrações versionadas em `drizzle/`.
+- O pool usa poucas conexões e fecha as ociosas em 10 s, antes do `wait_timeout` curto (20 s) encontrado na hospedagem.
+- As migrações rodam na **inicialização da aplicação** (`MIGRATE_ON_START`), porque a hospedagem pode não oferecer terminal.
+- Coordenadas em colunas decimais de latitude e longitude, sem recursos espaciais do banco.
+
+### 3. Fotos
+
+O armazenamento fica atrás de uma interface com implementação em disco local e em serviço compatível com S3. O redimensionamento é feito no navegador do corretor, e o servidor valida o tipo real do arquivo e remove metadados.
+
+O **disco local é o padrão**, num diretório configurável (`MEDIA_DIR`) **fora da pasta de deploy**, que o instalador confere antes de liberar a instalação. A validação mostrou que cada deploy recria a pasta da aplicação e a pasta pública, e que arquivos fora delas sobrevivem. O serviço compatível com S3 fica como alternativa para quem precisar.
+
+### 4. Ferramentas
+
+Vitest com `fastify.inject()` para testes, Biome para lint e formatação, e Docker Compose com `make verify` no ambiente local e no CI.
+
+---
+
+## Alternativas consideradas
+
+### A — Django com PostgreSQL/PostGIS — *rejeitada porque* Python e PostgreSQL não estão disponíveis na hospedagem compartilhada de entrada.
+
+### B — Next.js — *rejeitada porque* tem mais convenções implícitas (cache, componentes de servidor e de cliente) que mudaram entre versões, o que aumenta os erros de agentes e o custo de revisão.
+
+### C — Hono — *rejeitada por ora*, apesar de rodar também em plataformas de edge. Tem menos plugins prontos de sessão e upload, e o build automático da hospedagem não o reconhece explicitamente.
+
+### D — Plugin de CMS em PHP — *rejeitada* pelo [ADR-001](adr-001-instalacao-individual.md).
+
+---
+
+## Consequências
+
+### Positivas
+
+- Roda em hospedagem compartilhada barata, com build e deploy pelo painel da hospedagem.
+- Rotas explícitas, schemas e TypeScript estrito servem de contrato e de verificação para pessoas e agentes.
+- Testes rápidos, sem subir servidor.
+
+### Negativas / trade-offs
+
+- O Fastify entrega menos pronto que um framework completo: layout, formulários e autenticação são montados pelo projeto e documentados no handbook.
+- Sem consultas espaciais no banco. Busca por raio, se vier, será calculada na aplicação ou em SQL simples.
+- Dependências de desenvolvimento usam `esbuild`, que tem script de instalação. Em produção, só as dependências de execução são necessárias.
+
+---
+
+## Validação em hospedagem real
+
+Validado em 2026-11-28 (issue [#35](https://github.com/angelojrp/open-real-estate/issues/35)) numa hospedagem compartilhada com Node.js gerenciado, MariaDB, deploy por ZIP e acesso por SSH. A aplicação subiu, aplicou as migrações e respondeu `/healthz` com `{"status":"ok","database":"ok"}`. O deploy por Git não foi testado: ele usa o mesmo build, e a conexão com o repositório é configuração do painel.
+
+| Pergunta | Resultado | Consequência |
+| --- | --- | --- |
+| Arquivos enviados sobrevivem a um novo deploy? | **Só fora da pasta de deploy.** Cada deploy cria uma versão nova da pasta da aplicação (guarda as três últimas) e sincroniza a pasta pública, apagando o que não veio do build. Arquivos em outro diretório da conta sobreviveram. | Fotos no disco local, num diretório configurável fora da pasta de deploy. |
+| Dá para definir variáveis de ambiente próprias? Com que nomes a hospedagem injeta as credenciais do banco? | Sim, pelo painel ou pela API, e salvar reinicia a aplicação. A hospedagem **não injeta** credenciais do banco: o corretor monta `DATABASE_URL` com os dados do banco criado no painel. O host é `127.0.0.1`, e não `localhost`, que pode resolver para IPv6. | O roteiro de instalação ensina a montar `DATABASE_URL`. |
+| O processo fica ativo ou é suspenso por inatividade? | **É suspenso.** Depois de cerca de 5 min sem requisições, a hospedagem encerra o processo. A primeira visita seguinte leva cerca de 2 s, por causa da partida a frio com a checagem das migrações; as seguintes, cerca de 0,1 s. | A inicialização tem de ser rápida: sem trabalho pesado antes do `listen()` e migrações curtas. |
+| Qual versão do Node.js e qual banco (MySQL ou MariaDB, e versão) estão disponíveis? | Node.js 18, 20, 22 e 24, à escolha. MariaDB 11.8, com `wait_timeout` de 20 s e limite de 75 conexões por usuário. | Requisito mínimo mantido: Node.js 22.12 e MySQL 8.4 ou MariaDB 11.4. |
+| O build roda `npm ci`, `npm run build` e `npm start`? | **Em parte.** Roda `npm install` com as dependências de desenvolvimento e `npm run build`. Não roda `npm start`: carrega o arquivo de entrada (`dist/server.js`) com `require()`, intercepta o `listen()` (a porta é ignorada) e define `NODE_ENV=production`. | Entrada sem top-level await e verificação `make require-check`. O arquivo de entrada é informado no painel. |
+| Uma atualização preserva banco e arquivos e aplica as migrações? | Sim para o banco: os dados ficaram, e as migrações já aplicadas não rodaram de novo. Arquivos, só fora da pasta de deploy (primeira linha). Testado por ZIP. | Atualização pelo mesmo caminho do deploy. |
+| Há envio de e-mail (SMTP) disponível para a aplicação? | A saída pela porta 25 é bloqueada. As portas 465 e 587 aceitam sessões TLS com autenticação para servidores SMTP externos. A caixa de e-mail da própria hospedagem depende de um plano de e-mail para o domínio. | O link de acesso por e-mail ([ADR-003](adr-003-autenticacao-do-painel.md)) usa SMTP autenticado nas portas 465 ou 587. |
+
+Outros achados:
+
+- O carregador da hospedagem informa `127.0.0.1` como endereço de toda requisição. O limite de tentativas do login ([ADR-003](adr-003-autenticacao-do-painel.md)) precisa confirmar se o IP real chega por cabeçalho de proxy confiável antes de usá-lo.
+- O log do console fica num arquivo dentro da versão publicada e é descartado junto com ela.
+- O carregador registra um alerta quando a aplicação demora mais de 3 s para chamar `listen()`. As migrações rodam antes do `listen()`, então uma migração longa aparece como esse alerta.
+
+---
+
+## Plano de referência
+
+A validação acima foi feita no plano **Unlimited** da hospedagem de aplicações web da **Hostinger**, contratado em 2026-11-28. Ele serve de **parâmetro de recursos** para os requisitos e o roteiro de instalação. Não é uma exigência: qualquer hospedagem que atenda aos [requisitos do README](../../README.md#requisitos-de-hospedagem) serve.
+
+| Recurso | Plano de referência | Uso observado da aplicação |
+| --- | --- | --- |
+| Disco | 50 GB NVMe | Cerca de 330 MB, incluindo as três versões de deploy guardadas. Fotos: cerca de 2 GB para 100 imóveis com 20 fotos em 3 tamanhos. |
+| Memória e CPU | 3 GB de RAM, 2 vCPU | Cerca de 120 MB por processo. |
+| Banco | MySQL gerenciado (MariaDB 11.8), até 3 GB por banco | Pool de até 5 das 75 conexões permitidas por usuário. |
+| Node.js | 18, 20, 22 e 24; Fastify listado entre os frameworks | Node.js 22. |
+| Backup | Diário e sob demanda | — |
+| E-mail | Contas ilimitadas, grátis no primeiro ano | Link de acesso por e-mail ([ADR-003](adr-003-autenticacao-do-painel.md)). |
+
+Condições comerciais em 2026-11-28 (mudam com frequência): R$ 12,99/mês com pagamento de 48 meses adiantado, renovação a R$ 64,99/mês. Domínio e e-mail são grátis só no primeiro ano. O plano Premium, mais barato, também lista Node.js, mas tem 20 GB de SSD e backup semanal, e não foi testado.
+
+Perfil mínimo derivado: 1 GB de RAM para a conta, 10 GB de disco, backup diário de banco e arquivos, e SMTP (caixa no domínio do site ou serviço externo).
+
+---
+
+## Plano de execução
+
+A base da aplicação, o ambiente local e o CI foram entregues na issue [#9](https://github.com/angelojrp/open-real-estate/issues/9). A validação em hospedagem real foi feita na issue [#35](https://github.com/angelojrp/open-real-estate/issues/35). As funcionalidades do [MVP](../product/mvp.md) entram nas issues seguintes. As fotos, com a interface de armazenamento e o disco local, entraram na issue [#16](https://github.com/angelojrp/open-real-estate/issues/16); a implementação compatível com S3 fica para uma issue própria.
+
+---
+
+## Riscos
+
+- A hospedagem limita conexões por usuário e encerra conexões ociosas do banco. O pool usa poucas conexões e fecha as ociosas antes do servidor.
+- Mudanças de versão do Drizzle (ainda 0.x) podem exigir ajustes. As versões são fixadas e atualizadas com o CI verde.

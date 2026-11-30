@@ -1,0 +1,128 @@
+# Roteiro de instalação
+
+Este roteiro é para o corretor que vai instalar o próprio site numa hospedagem compartilhada, sem ajuda técnica. Ele segue a ordem do painel de uma hospedagem com Node.js gerenciado. Os nomes dos menus mudam de uma hospedagem para outra, mas as etapas são as mesmas.
+
+Os exemplos usam dados fictícios. Troque-os pelos seus.
+
+## Antes de começar
+
+Confira se a hospedagem atende aos [requisitos](../../README.md#requisitos-de-hospedagem): Node.js gerenciado 22.12 ou superior, MySQL 8.4 ou MariaDB 11.4 ou superior, HTTPS e SMTP.
+
+Tenha em mãos:
+
+- O **endereço do site**, com `https://` (por exemplo, `https://imobiliaria-exemplo.com.br`). Ative o HTTPS no painel da hospedagem antes de instalar.
+- Uma **caixa de e-mail** para o site enviar o link de acesso (por exemplo, `painel@imobiliaria-exemplo.com.br`), com o servidor SMTP, a porta (465 ou 587), o usuário e a senha. A hospedagem costuma mostrar esses dados na área de e-mail.
+- Um **gerador de senhas**, como o do seu gerenciador de senhas ou do navegador. Você vai criar três valores aleatórios: a senha do banco, o `AUTH_SECRET` e o `INSTALL_CODE`.
+
+## 1. Crie o banco de dados
+
+No painel da hospedagem, crie um banco MySQL ou MariaDB, com um usuário e uma senha. Gere a senha com **só letras e números**: outros caracteres precisam ser codificados no endereço do banco.
+
+Monte o endereço do banco (`DATABASE_URL`) com esses dados:
+
+```text
+mysql://usuario_exemplo:SenhaExemplo123@127.0.0.1:3306/banco_exemplo
+```
+
+Use `127.0.0.1`, e não `localhost` nem o endereço externo do banco: a aplicação roda no mesmo servidor.
+
+## 2. Crie a pasta de arquivos
+
+No gerenciador de arquivos da hospedagem, crie uma pasta para as fotos **fora da pasta pública do site e fora da pasta da aplicação**, por exemplo dentro da pasta inicial da sua conta. A cada nova publicação, a hospedagem recria a pasta da aplicação e a pasta pública, e o que estiver dentro delas se perde.
+
+Anote o caminho completo da pasta, começando por `/`. Ele vai na variável `MEDIA_DIR`, por exemplo:
+
+```text
+/home/usuario_exemplo/arquivos-do-site
+```
+
+## 3. Crie a aplicação Node.js
+
+No painel da hospedagem, crie uma aplicação Node.js para o domínio do site:
+
+| Opção | Valor |
+| --- | --- |
+| Origem | O repositório Git do projeto (ou o seu fork), branch `main`, ou o arquivo `open-real-estate-vX.Y.Z.zip` da versão mais recente, na lista de arquivos (*Assets*) da página de versões do projeto |
+| Versão do Node.js | 22 ou 24 |
+| Instalação de dependências | `npm install` ou `npm ci`, **com** as dependências de desenvolvimento |
+| Script de build | `build` |
+| Arquivo de entrada | `dist/server.js` |
+
+## 4. Defina as variáveis de ambiente
+
+Na área de variáveis de ambiente da aplicação, crie:
+
+| Variável | O que colocar | Exemplo fictício |
+| --- | --- | --- |
+| `DATABASE_URL` | O endereço do banco da etapa 1 | `mysql://usuario_exemplo:SenhaExemplo123@127.0.0.1:3306/banco_exemplo` |
+| `BASE_URL` | O endereço do site, com `https://` e sem barra no fim | `https://imobiliaria-exemplo.com.br` |
+| `AUTH_SECRET` | Um valor aleatório de pelo menos 32 caracteres, só para este site | 40 letras e números do gerador de senhas |
+| `INSTALL_CODE` | Outro valor aleatório, de pelo menos 12 caracteres. O instalador vai pedi-lo | 20 letras e números do gerador de senhas |
+| `MEDIA_DIR` | O caminho da pasta da etapa 2 | `/home/usuario_exemplo/arquivos-do-site` |
+| `SMTP_HOST` | O servidor de envio de e-mail | `smtp.imobiliaria-exemplo.com.br` |
+| `SMTP_PORT` | `465` ou `587` | `465` |
+| `SMTP_USER` | O usuário da caixa de e-mail | `painel@imobiliaria-exemplo.com.br` |
+| `SMTP_PASSWORD` | A senha da caixa de e-mail | `senha-ficticia` |
+| `SMTP_FROM` | O remetente dos e-mails | `Imobiliária Exemplo <painel@imobiliaria-exemplo.com.br>` |
+
+Cuidados:
+
+- Guarde o `AUTH_SECRET` no gerenciador de senhas e não o compartilhe. Se ele mudar, todas as sessões do painel são encerradas.
+- Não use o `INSTALL_CODE` em outro lugar. Quem souber o código antes de você concluir a instalação consegue criar o acesso de dono.
+- Deixe `TRUST_PROXY` vazio, a menos que a hospedagem informe o endereço do proxy que repassa o IP dos visitantes.
+- As demais variáveis têm valores padrão e não precisam ser criadas. Uma delas, `UPDATE_CHECK_URL`, permite desligar o aviso de versão nova: veja o [roteiro de atualização](updating.md#como-saber-que-há-versão-nova).
+
+## 5. Publique o site
+
+Inicie a publicação (deploy) pelo painel e aguarde o build terminar. Na primeira inicialização, a aplicação cria as tabelas do banco.
+
+Se a aplicação não conseguir usar o banco (endereço, usuário ou senha errados, por exemplo), o site mostra "Site em manutenção", e o instalador da etapa 6 diz o que corrigir. Depois de corrigir, reinicie a aplicação no painel da hospedagem.
+
+Se a aplicação não iniciar, veja o log no painel da hospedagem. As causas mais comuns são:
+
+- `BASE_URL` sem `https://`;
+- `AUTH_SECRET` com menos de 32 caracteres;
+- alguma variável `SMTP_*` faltando: sem e-mail, ninguém consegue entrar no painel, e a aplicação não inicia.
+
+## 6. Abra o instalador
+
+Abra `https://seu-endereco/instalar` (por exemplo, `https://imobiliaria-exemplo.com.br/instalar`). O instalador confere o ambiente antes de mostrar o formulário:
+
+| Verificação | Se aparecer **Corrigir** |
+| --- | --- |
+| Versão do Node.js | Escolha o Node.js 22 ou 24 na aplicação e publique de novo. |
+| Banco de dados | Siga a mensagem: confira usuário, senha, nome do banco e o endereço `127.0.0.1:3306` em `DATABASE_URL`, ou escolha uma versão compatível do banco. Se faltarem as tabelas, reinicie a aplicação. |
+| Gravação em disco | Confira se `MEDIA_DIR` tem o caminho completo de uma pasta da sua conta, fora da pasta da aplicação e da pasta pública. |
+| Código de instalação | Crie a variável `INSTALL_CODE` e reinicie a aplicação. |
+
+Itens marcados com **Atenção** não impedem a instalação, mas leia a mensagem. O aviso **Endereço do site** aparece quando você abre o instalador por um endereço diferente de `BASE_URL`, como um domínio temporário da hospedagem. Nesse caso, abra o site pelo endereço de `BASE_URL`: o link de acesso e a passkey só funcionam nele.
+
+Depois de corrigir uma variável, reinicie a aplicação e recarregue a página.
+
+## 7. Crie o acesso de dono e a identidade do site
+
+Preencha o formulário:
+
+- **Código de instalação:** o valor de `INSTALL_CODE`.
+- **Seu nome** e **seu e-mail:** o e-mail recebe o link de acesso. Confira com atenção, porque o instalador fecha depois da instalação.
+- **Nome comercial**, **cidade de atuação** e **cor principal:** aparecem no site público. Depois, em **Painel → Site**, você corrige esses dados e acrescenta outras cidades, WhatsApp, redes sociais, logotipo e foto profissional.
+
+Ao concluir, o site já mostra o nome, a cidade e a cor. O e-mail com o link de acesso chega em seguida e vale por 15 minutos. Abra-o no aparelho que você vai usar e, no painel, vá a **Segurança** e cadastre uma passkey para os próximos acessos.
+
+## 8. Depois da instalação
+
+- O endereço `/instalar` passa a mostrar "Instalação concluída" e não aceita outra instalação.
+- Se quiser, apague a variável `INSTALL_CODE`. Ela não é mais usada.
+- Confira se o backup diário da hospedagem inclui o banco e a pasta de `MEDIA_DIR`.
+- O rodapé do painel mostra a versão instalada, e o painel avisa quando há versão nova. Para atualizar, siga o [roteiro de atualização](updating.md).
+
+## Problemas comuns
+
+| Problema | O que fazer |
+| --- | --- |
+| O link de acesso não chegou | Procure na caixa de spam. Confira as variáveis `SMTP_*` e use a porta 465 ou 587. Peça um link novo em `/entrar`. |
+| O link expirou | Peça outro em `/entrar`. Cada link vale por 15 minutos e funciona uma vez. |
+| O instalador responde "Too Many Requests" (erro 429) | São mais de 5 tentativas em 15 minutos. Aguarde e tente de novo. |
+| Errou o e-mail do dono | O instalador já fechou. A correção exige acesso ao banco: peça ajuda a alguém de confiança com conhecimento técnico. |
+
+Detalhes técnicos da hospedagem estão no [handbook de infra](../../architecture/handbook/handbook-infra.md#1-hospedagem-da-instalação).

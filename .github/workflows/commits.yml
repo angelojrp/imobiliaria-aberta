@@ -1,0 +1,34 @@
+name: Commits
+
+# Confere o padrão "tipo(escopo opcional): descrição" nos commits do PR que não
+# são merge e no título do PR, que vira o commit num merge por squash.
+# PRs de épico (wip/*) e da develop para a main entram por merge commit:
+# só os commits são conferidos. Convenção em docs/guides/releasing.md.
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, edited]
+
+permissions:
+  contents: read
+
+jobs:
+  commits:
+    name: padrão de commits
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          fetch-depth: 0
+      - name: Conferir commits e título
+        env:
+          COMMIT_RANGE: ${{ github.event.pull_request.base.sha }}..${{ github.event.pull_request.head.sha }}
+          HEAD_REF: ${{ github.event.pull_request.head.ref }}
+          TITLE: ${{ github.event.pull_request.title }}
+        run: |
+          case "$HEAD_REF" in
+            wip/* | develop) export PR_TITLE= ;;
+            *) export PR_TITLE="$TITLE" ;;
+          esac
+          make install commit-check

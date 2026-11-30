@@ -1,0 +1,232 @@
+blueprintName: fastify-single-site-infra
+version: "0.1.0"
+scope: infra
+parent: ../blueprint-fastify-single-site.yaml
+handbook: ../handbook/handbook-infra.md
+decisions:
+  - ../../docs/adr/adr-001-instalacao-individual.md
+  - ../../docs/adr/adr-002-stack-da-aplicacao.md
+  - ../../docs/adr/adr-005-licenca-do-projeto.md
+
+description: >
+  Escopo infra: requisitos de hospedagem, build e inicialização, ambiente
+  local, tarefas, CI e atualização. Provedores não são citados pelo nome,
+  exceto no plano de referência (reference_plan).
+
+# ─────────────────────────────────────────────────────────────────────────────
+# HOSPEDAGEM (instalação individual)
+# ─────────────────────────────────────────────────────────────────────────────
+
+hosting_requirements:
+  validated_in_real_hosting: "2026-11-28" # ver ADR-002, Validação em hospedagem real (issue #35)
+  runtime: "Node.js gerenciado, >= 22.12"
+  database: "MySQL 8.4 ou MariaDB 11.4 ou superior, no mesmo servidor (host 127.0.0.1)"
+  deploy: "Repositório Git ou ZIP, com build automático"
+  https: "Fornecido pela hospedagem"
+  persistent_storage: "Diretório gravável fora da pasta de deploy (MEDIA_DIR); a pasta da aplicação e a pasta pública são recriadas a cada deploy"
+  smtp: "SMTP autenticado nas portas 465 ou 587; a porta 25 pode estar bloqueada"
+  build_contract:
+    install: "npm install ou npm ci, com devDependencies (o build precisa do tsc)"
+    build: npm run build
+    entry_file: dist/server.js
+    start: "npm start (node dist/server.js) ou carregador da hospedagem que faz require() do arquivo de entrada"
+  runtime_contract:
+    - "A aplicação escuta HOST:PORT (PORT vem da hospedagem quando definido). O carregador da hospedagem pode interceptar o listen() e ignorar a porta."
+    - "O arquivo de entrada e os módulos que ele importa não usam top-level await, porque o carregador da hospedagem pode usar require(). Conferido por make require-check."
+    - "Migrações aplicadas na inicialização (MIGRATE_ON_START=true), antes do listen(); devem ser rápidas."
+    - "Se as migrações falharem na inicialização, a aplicação abre em modo de manutenção: só /instalar (diagnóstico) e /tema.css respondem; o resto, inclusive /healthz, recebe 503. Corrigido o problema, é preciso reiniciar."
+    - "Configuração só por variáveis de ambiente; nada específico da instalação no código."
+    - "O endereço remoto da conexão pode ser sempre 127.0.0.1; o IP do visitante só vale a partir de cabeçalho de proxy confiável."
+  installation_guide: ../../docs/guides/installation.md
+  update_guide: ../../docs/guides/updating.md
+  rules:
+    - "Documentação descreve requisitos, nunca nomes de provedores, exceto em reference_plan."
+    - "Requisito novo ou alterado entra no README, no roteiro de instalação e nas verificações do instalador (src/installer/environment.ts) no mesmo PR."
+  reference_plan: # ADR-002, Plano de referência. Parâmetro de recursos, não exigência.
+    provider: Hostinger
+    plan: "Hospedagem de aplicações web, plano Unlimited"
+    checked_at: "2026-11-28"
+    resources:
+      {
+        disk: "50 GB NVMe",
+        ram: "3 GB",
+        cpu: "2 vCPU",
+        backups: diários,
+        email: "contas ilimitadas, grátis no 1º ano",
+      }
+    observed:
+      {
+        node: "18, 20, 22, 24",
+        database: "MariaDB 11.8, até 3 GB por banco, 75 conexões por usuário",
+        idle_suspension: "cerca de 5 min",
+        app_memory: "cerca de 120 MB",
+      }
+  minimum_profile:
+    ram: "1 GB para a conta"
+    disk: "10 GB"
+    backups: "diários, de banco e arquivos"
+    smtp: "uma caixa no domínio do site ou serviço SMTP externo"
+
+# ─────────────────────────────────────────────────────────────────────────────
+# AMBIENTE LOCAL
+# ─────────────────────────────────────────────────────────────────────────────
+
+root_layout:
+  - "compose.yaml — serviços db (MySQL/MariaDB) e app (Node 24)"
+  - "docker/mysql-init/ — cria o banco de testes (carregado pelo entrypoint do banco)"
+  - "Makefile — fonte única dos comandos; o CI chama os mesmos alvos"
+  - ".env.example — todas as variáveis, valores fictícios"
+  - "package.json / package-lock.json — dependências com versões exatas"
+  - "biome.json, tsconfig.json, tsconfig.build.json, vitest.config.ts, drizzle.config.ts"
+  - ".github/workflows/ci.yml — make verify"
+  - ".github/workflows/commits.yml — make commit-check nos PRs"
+  - ".github/workflows/release.yml — release-please na main: PR de release, tag, ZIP, notas e back-merge"
+  - "release-please-config.json e .release-please-manifest.json — configuração e versão da última release"
+  - "CHANGELOG.md — histórico das versões, gerado pelo release-please"
+  - "scripts/check-docs.ts — links e caminhos da documentação"
+  - "scripts/release/conventional.ts — padrão de commits e seções Segurança, Migrações e Configuração das notas"
+  - "scripts/check-commits.ts, scripts/check-versions.ts, scripts/release-notes.ts — commit-check, version-check e release-notes"
+  - "scripts/git-input.sh — extrai do git do host os dados dos scripts de versão"
+  - "scripts/release-zip.sh — monta e testa o ZIP da versão (release.yml)"
+  - "scripts/check-require.cjs — carrega dist/ com require() (sem top-level await)"
+  - "scripts/check-licenses.cjs — licenças das dependências (dependency_licenses) e dos arquivos de terceiros em assets/ (fonte e ícones: licença ao lado e aviso no NOTICE, ADR-008)"
+  - "LICENSE e NOTICE — Apache-2.0 (ADR-005)"
+
+local_environment:
+  tool: docker compose
+  services:
+    db:
+      image: "${DB_IMAGE}, padrão mysql:8.4; alternativa mariadb:11.4"
+      healthcheck: "ping via TCP (127.0.0.1): o servidor temporário da inicialização não aceita rede"
+      init: "docker/mysql-init/01-test-database.sh, sem bit de execução (o entrypoint faz source)"
+    app:
+      image: node:24-bookworm-slim
+      user: "${HOST_UID}:${HOST_GID}, exportados pelo Makefile"
+      port: "127.0.0.1:${APP_PORT:-3000} → 3000"
+      command: "npm run dev (tsx watch)"
+  rules:
+    - "Portas publicadas só em 127.0.0.1."
+    - "Segredos só no .env, que não é versionado."
+    - "Nada roda no host além de docker e make."
+
+tasks:
+  runner: make
+  targets:
+    env: "Cria .env a partir de .env.example."
+    install: "npm ci."
+    up: "Sobe db e app."
+    migrate: "Aplica migrações."
+    typecheck: "tsc --noEmit."
+    lint: "biome check."
+    xss: "xss-scan."
+    test: "vitest run."
+    build: "tsc -p tsconfig.build.json."
+    require-check: "Carrega dist/ com require(), como o carregador da hospedagem."
+    license-check: "Licenças do package-lock.json contra dependency_licenses, e licença e NOTICE dos arquivos de terceiros em assets/."
+    version-check: "Mesma versão no package.json, no package-lock.json e no .release-please-manifest.json."
+    commit-check: "Padrão de commits em COMMIT_RANGE (padrão origin/develop..HEAD) e de PR_TITLE."
+    release-notes: "Notas da release TAG (arquivo BODY do release-please) com Segurança, Migrações e Configuração; usado pelo release.yml."
+    docs-check: "Links, âncoras e caminhos da documentação."
+    verify: "install, license-check, version-check, typecheck, lint, xss, build, require-check, migrate, test e docs-check."
+
+dependency_licenses:
+  project: Apache-2.0
+  decision: ../../docs/adr/adr-005-licenca-do-projeto.md
+  checker: "scripts/check-licenses.cjs (make license-check)"
+  allowed:
+    - 0BSD
+    - Apache-2.0
+    - BlueOak-1.0.0
+    - BSD-2-Clause
+    - BSD-3-Clause
+    - CC0-1.0
+    - ISC
+    - MIT
+    - MIT-0
+    - MPL-2.0
+    - Unlicense
+  rules:
+    - "Vale para todo o package-lock.json, inclusive dependências transitivas e de desenvolvimento."
+    - "Expressão SPDX com OR passa se uma opção for aceita; com AND, todas precisam ser."
+    - "GPL, LGPL, AGPL e pacotes sem licença declarada são recusados; exceção só com novo ADR."
+    - "A lista em scripts/check-licenses.cjs acompanha allowed."
+
+ci:
+  workflow: ../../.github/workflows/ci.yml
+  triggers: [pull_request, "push em main e develop"]
+  matrix:
+    - { arch: amd64, db: "mysql:8.4" }
+    - { arch: arm64, db: "mysql:8.4" }
+    - { arch: amd64, db: "mariadb:11.4" }
+  commits_workflow: ../../.github/workflows/commits.yml
+  release_workflow: ../../.github/workflows/release.yml
+  rules:
+    - "Qualquer falha de make verify bloqueia o PR."
+    - "main e develop só aceitam código por PR, sem exceções; os workflows abrem PRs (release e back-merge), mas não fazem push nelas."
+    - "PRs abertos pelo GITHUB_TOKEN não disparam o CI sozinhos; o CI é disparado à mão na branch do PR."
+    - "commits.yml confere os commits que não são merge e o título do PR; o título não é conferido quando a origem é wip/* ou develop."
+
+updates:
+  status: implemented # issue #24
+  update_guide: ../../docs/guides/updating.md
+  release_guide: ../../docs/guides/releasing.md
+  release_workflow: ../../.github/workflows/release.yml
+  installed_version: "campo version do package.json, lido por src/updates/releases.ts"
+  version_source:
+    variable: UPDATE_CHECK_URL
+    default: "lista pública de releases do repositório do projeto"
+    disable: "UPDATE_CHECK_URL vazio"
+  check:
+    trigger: "o dono abre a página inicial do painel; o assistente vê só a versão instalada"
+    interval: "24 h depois de uma consulta bem-sucedida; 1 h depois de uma falha"
+    timeout_ms: 3000
+    cache: "app_settings, chave updates.check (sobrevive à suspensão do processo)"
+    request: "GET sem cookies nem dados do site; User-Agent open-real-estate/<versão>; sem seguir redirecionamentos"
+  rules:
+    - "Atualização pelo mesmo caminho do deploy (Git ou ZIP); migrações aplicadas na inicialização."
+    - "Painel avisa quando há versão nova, destacando correções de segurança."
+    - "Notas de versão indicam migrações e mudanças de configuração."
+    - "Tag vX.Y.Z igual ao version do package.json; o workflow de release confere e anexa o ZIP com os arquivos na raiz."
+    - "Rascunhos, pré-releases e tags fora de vX.Y.Z são ignorados; só links https entram no painel."
+    - "Notas com um título 'Segurança' marcam a versão como correção de segurança."
+    - "Falha na consulta não apaga as versões já conhecidas nem bloqueia o painel."
+
+releases:
+  status: implemented # issue #51
+  guide: ../../docs/guides/releasing.md
+  tool: "release-please (googleapis/release-please-action@v4), o mesmo fluxo do repositório de referência da organização"
+  config: ../../release-please-config.json
+  manifest: ../../.release-please-manifest.json
+  versioning: "SemVer X.Y.Z no package.json, no package-lock.json e no manifest; tag vX.Y.Z"
+  commit_convention:
+    format: "tipo(escopo opcional)!: descrição"
+    types: [feat, fix, perf, refactor, docs, test, build, ci, style, chore, revert]
+    breaking: "! antes dos dois-pontos ou rodapé BREAKING CHANGE:"
+    note_scopes: { security: "Segurança", db: "Migrações", config: "Configuração" }
+  bump:
+    feat: minor
+    fix_perf: patch
+    breaking: "major; em 0.x, minor (bump-minor-pre-major)"
+    first_release: "0.1.0 (initial-version)"
+    forced: "rodapé Release-As: X.Y.Z"
+  notes:
+    changelog: "CHANGELOG.md da versão, do release-please: feat em Novidades; fix e perf em Correções"
+    extra_sections: "Segurança, Migrações e Configuração, acrescentadas pelo job publicar (make release-notes)"
+    baseline: "maior tag vX.Y.Z abaixo da nova; não depende do histórico, porque as tags ficam em commits da main"
+  flow:
+    promote: "PR develop → main com merge commit"
+    release_pr: "a cada push na main, o release-please abre ou atualiza o PR de release (versões e CHANGELOG.md)"
+    release: "mesclar o PR de release cria a tag e a release em rascunho (draft, force-tag-creation)"
+    publish: "jobs zip e publicar no mesmo workflow: ZIP testado, seções das notas, anexo e saída do rascunho"
+    back_merge: "PR main → develop com o commit de release, mesclado com merge commit"
+    manual: "workflow_dispatch: sem tag, só monta o ZIP como artefato; com tag, conclui a release em rascunho"
+  artifact:
+    name: "open-real-estate-vX.Y.Z.zip"
+    content: "git archive da tag: código-fonte com os arquivos na raiz; a hospedagem instala e faz o build"
+    check: "npm ci, npm run build e check:require no ZIP antes de publicar"
+  rules:
+    - "Ninguém edita as versões à mão; make version-check (no verify) falha se elas divergirem."
+    - "O painel ignora rascunhos: a versão só aparece para os sites com o ZIP anexado e as notas completas."
+    - "Back-merge e PRs develop → main com merge commit, nunca squash."
+    - "A opção do repositório que permite ao GitHub Actions criar PRs precisa estar ligada."
+    - "Sem pré-versões automáticas; pré-release manual é ignorada pelo painel."

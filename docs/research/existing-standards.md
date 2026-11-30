@@ -9,4 +9,4 @@
 | [Schema.org](https://schema.org/) e [GeoJSON](https://geojson.org/) | Quais conceitos servem à descoberta na web e à representação geográfica? |
 | [JSON Schema](https://json-schema.org/), [OpenAPI](https://spec.openapis.org/oas/latest.html) e [MCP](https://modelcontextprotocol.io/) | Que contratos são necessários para dados, serviços HTTP e acesso por agentes em cada fase? |
 
-O primeiro estudo de mapeamento deve partir de exemplos representativos de venda e aluguel em Santa Cruz Cabrália. Comparar finalidade, tipo de imóvel, endereço e coordenadas, preço, encargos, mídia, identidade do anunciante e disponibilidade. Registrar equivalências e lacunas com exemplos.
+O primeiro estudo de mapeamento deve partir de exemplos representativos de venda e aluguel coletados no piloto. Comparar finalidade, tipo de imóvel, endereço e coordenadas, preço, encargos, mídia, identidade do anunciante e disponibilidade. Registrar equivalências e lacunas com exemplos.
