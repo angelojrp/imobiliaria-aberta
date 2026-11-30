@@ -50,9 +50,8 @@ export const STEP_IDS = /** @type {const} */ ([
  *   ter mudado.
  * - `steps`: as seis etapas do caminho guiado, na ordem de STEP_IDS.
  *
- * Um adaptador automático acrescenta, por etapa, a leitura do estado atual, o
- * plano, a execução e o desfazer (ADR-009); o contrato dessa parte chega com o
- * primeiro adaptador automático.
+ * Um adaptador automático acrescenta `automatic` (ver AutomaticAdapter) e
+ * continua oferecendo o caminho guiado pelas `steps`.
  * @typedef {{
  *   id: string,
  *   name: string,
@@ -62,7 +61,121 @@ export const STEP_IDS = /** @type {const} */ ([
  *   requirements: string[],
  *   checkedAt: string,
  *   steps: GuidedStep[],
+ *   automatic?: AutomaticAdapter,
  * }} Adapter
+ */
+
+/**
+ * Plano de hospedagem da conta. `compatible` diz se ele tem Node.js.
+ * @typedef {{ id: number, label: string, compatible: boolean }} Plan
+ *
+ * Um site que já existe na conta. `vhost` distingue o site principal (`main`).
+ * @typedef {{ domain: string, vhost: string }} ExistingSite
+ *
+ * O que a conta tem, lido logo depois de conectar.
+ * @typedef {{ plans: Plan[], domains: string[], sites: ExistingSite[] }} Account
+ *
+ * Onde instalar. `domainMode`: `own` (domínio da conta ou digitado), `sub`
+ * (subdomínio) ou `temp` (endereço temporário gratuito; o domínio é gerado
+ * na primeira etapa).
+ * @typedef {{
+ *   orderId: number,
+ *   planLabel: string,
+ *   domainMode: "own" | "sub" | "temp",
+ *   domain: string,
+ *   siteName: string,
+ * }} Target
+ *
+ * Dados da tela "Onde instalar", como o corretor preencheu.
+ * @typedef {{
+ *   orderId: string,
+ *   domainMode: string,
+ *   domain: string,
+ *   subdomain: string,
+ *   parent: string,
+ *   siteName: string,
+ * }} TargetInput
+ */
+
+/**
+ * Progresso do caminho automático. Só dados não secretos: é o que vai para o
+ * armazenamento do navegador (lib/progress.js, AUTO_SAVED_FIELDS).
+ * - `done`: etapas concluídas, separadas por vírgula.
+ * - `siteRequested` e `dbRequested`: o wizard pediu a criação do site e do
+ *   banco. Só o que tem essa marca pode ser desfeito.
+ * @typedef {{
+ *   provider: string,
+ *   phase: "" | "install" | "done",
+ *   orderId: number,
+ *   planLabel: string,
+ *   domainMode: string,
+ *   domain: string,
+ *   siteName: string,
+ *   tag: string,
+ *   dist: string,
+ *   repository: string,
+ *   username: string,
+ *   rootDir: string,
+ *   siteRequested: boolean,
+ *   siteVhost: string,
+ *   dbName: string,
+ *   dbRequested: boolean,
+ *   buildUuid: string,
+ *   done: string,
+ *   failed: string,
+ * }} AutoProgress
+ *
+ * Segredos da instalação, só na memória da página.
+ * @typedef {{ dbPassword: string, authSecret: string, installCode: string }} AutoSecrets
+ *
+ * O que cada etapa recebe.
+ * - `save()` grava o progresso (sem segredos) antes e depois de cada criação.
+ * - `log()` acrescenta uma linha ao registro técnico, que o corretor pode
+ *   baixar. Nunca recebe token nem senha.
+ * @typedef {{
+ *   client: import("../lib/api.js").ApiClient,
+ *   progress: AutoProgress,
+ *   secrets: AutoSecrets,
+ *   save(): void,
+ *   log(line: string): void,
+ *   sleep: import("../lib/api.js").Sleep,
+ *   now(): number,
+ * }} AutoContext
+ *
+ * Uma etapa automática (ADR-009: leitura, plano, execução e desfazer).
+ * - `plan`: o que a etapa cria, para a tela "Revisar".
+ * - `run`: lê o estado da conta, cria o que falta e acompanha as operações
+ *   assíncronas até terminar, sem reenviar a escrita. Roda de novo sem
+ *   duplicar nada (retomada e "Tentar de novo"). Devolve um resumo curto.
+ * - `undo`: remove só o que o wizard criou (marcas do progresso), nunca o
+ *   site principal da conta. Devolve o que fez ou o que ficou, em texto.
+ * - `needsRerun`: a etapa concluída precisa rodar de novo ao retomar (por
+ *   exemplo, porque os segredos não ficam salvos).
+ * @typedef {{
+ *   id: string,
+ *   title: string,
+ *   plan(progress: AutoProgress): string,
+ *   run(ctx: AutoContext): Promise<string>,
+ *   undo?(ctx: AutoContext): Promise<string>,
+ *   needsRerun?(ctx: AutoContext): boolean,
+ * }} AutomaticStep
+ *
+ * Parte automática de um adaptador.
+ * - `apiOrigin`: origem da API (https), que entra no connect-src da CSP.
+ * - `tokenUrl` e `tokenSteps`: onde e como o corretor gera a chave de acesso.
+ * - `readAccount`: planos, domínios e sites que a conta já tem.
+ * - `checkTarget`: confere a escolha de "Onde instalar"; nunca aceita um
+ *   endereço que já tem site.
+ * - `details`: linhas dos detalhes técnicos da tela "Revisar".
+ * @typedef {{
+ *   apiOrigin: string,
+ *   tokenUrl: string,
+ *   tokenSteps: string[],
+ *   readAccount(client: import("../lib/api.js").ApiClient): Promise<Account>,
+ *   checkTarget(account: Account, input: TargetInput): { target?: Target, errors: Partial<Record<keyof TargetInput, string>> },
+ *   details(progress: AutoProgress): string[],
+ *   steps: AutomaticStep[],
+ * }} AutomaticAdapter
  */
 
 /** Requisitos mínimos da hospedagem, iguais aos do README (Requisitos de hospedagem). */
@@ -73,6 +186,15 @@ export const HOSTING_REQUIREMENTS = [
   "**HTTPS** no domínio do site",
   "Pelo menos **1 GB de RAM**, **10 GB de disco** e **backup diário**",
 ];
+
+/**
+ * Origens das APIs dos adaptadores automáticos: são as únicas, além da própria
+ * página, no connect-src da CSP (conferido em test/wizard-ui.test.ts).
+ * @param {Adapter[]} adapters
+ */
+export function apiOrigins(adapters) {
+  return [...new Set(adapters.flatMap((adapter) => adapter.automatic?.apiOrigin ?? []))].sort();
+}
 
 /** Meses depois de checkedAt em que o adaptador passa a mostrar o aviso. */
 export const STALE_AFTER_MONTHS = 12;
@@ -116,6 +238,23 @@ export function validateAdapter(adapter) {
   if (!Array.isArray(adapter.requirements)) problems.push("requirements não é lista");
   const ids = adapter.steps.map((step) => step.id).join(",");
   if (ids !== STEP_IDS.join(",")) problems.push(`etapas fora da ordem: ${ids}`);
+  if (adapter.mode === "automatic") {
+    const auto = adapter.automatic;
+    if (!auto) problems.push("automático sem a parte automatic");
+    else {
+      if (!/^https:\/\/[a-z0-9.-]+$/.test(auto.apiOrigin)) problems.push("apiOrigin inválida");
+      if (!/^https:\/\//.test(auto.tokenUrl)) problems.push("tokenUrl inválida");
+      if (auto.steps.length === 0) problems.push("automático sem etapas");
+      const autoIds = auto.steps.map((step) => step.id);
+      if (new Set(autoIds).size !== autoIds.length) problems.push("etapas automáticas repetidas");
+      for (const step of auto.steps) {
+        if (!/^[a-z]+$/.test(step.id)) problems.push(`etapa automática ${step.id} fora do padrão`);
+        if (!step.title) problems.push(`etapa automática ${step.id} sem título`);
+      }
+    }
+  } else if (adapter.automatic) {
+    problems.push("guiado com a parte automatic");
+  }
   for (const step of adapter.steps) {
     if (!step.title || !step.heading) problems.push(`etapa ${step.id} sem título`);
     if (step.instructions.length === 0) problems.push(`etapa ${step.id} sem instruções`);

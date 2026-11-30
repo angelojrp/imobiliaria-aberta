@@ -34,6 +34,8 @@ O endereço de publicação e o código da página ficam para a issue [#108](htt
 
 **Alternativa registrada, condicionada à prova técnica:** se a prova técnica ([#105](https://github.com/angelojrp/open-real-estate/issues/105)) mostrar que a API do provedor recusa chamadas feitas pelo navegador (CORS), o caminho automático daquele provedor passa a rodar num **executável local** que o corretor baixa da release e roda no próprio computador. Ele reutiliza o mesmo adaptador e as mesmas regras de segurança deste ADR, abre o wizard em `localhost` e também não passa por servidor do projeto. O caminho guiado continua na página estática. Um proxy do projeto entre o navegador e o provedor **não** é uma opção (ver Alternativas).
 
+**Resultado da prova técnica (#105), aplicado na [#109](https://github.com/angelojrp/open-real-estate/issues/109):** a API do provedor do plano de referência responde ao navegador (CORS liberado para qualquer origem), e o caminho automático dele roda na página. Só o envio de arquivos é bloqueado no navegador, o que a seção 5 resolve sem upload. O executável local fica como plano B.
+
 ### 2. Adaptadores por provedor
 
 Cada provedor é um **adaptador**, em `wizard/providers/<id>/`. Há dois tipos:
@@ -54,7 +56,7 @@ Todo adaptador declara:
 | `steps` | A lista de etapas, cada uma com título, instruções e os dados que ela produz. As etapas seguem a ordem do roteiro: banco, pasta de arquivos, aplicação Node.js, variáveis, deploy e `/instalar`. |
 | `checkedAt` | Data em que o adaptador foi conferido no painel ou na API do provedor. |
 
-Um adaptador **automático** implementa ainda, para cada etapa: a leitura do estado atual (o que já existe na conta), o plano do que vai criar, a execução e o "desfazer" do que criou. Toda chamada que altera a conta é precedida pela leitura, e as operações assíncronas do provedor são acompanhadas até terminar, sem reenviar a escrita.
+Um adaptador **automático** implementa ainda, para cada etapa: a leitura do estado atual (o que já existe na conta), o plano do que vai criar, a execução e o "desfazer" do que criou. Toda chamada que altera a conta é precedida pela leitura, e as operações assíncronas do provedor são acompanhadas até terminar, sem reenviar a escrita. O contrato está em `wizard/providers/contract.js` (`AutomaticAdapter` e `AutomaticStep`): cada etapa roda de novo sem duplicar nada, o que permite retomar a instalação e tentar de novo a partir do passo que falhou. O progresso salvo marca o que o wizard pediu para criar, e o "desfazer" age só sobre o que tem essa marca.
 
 **Como se propõe um novo adaptador:** por issue, com o plano usado no teste e a data, seguida de PR com a pasta do adaptador, as imagens das telas (guiado) ou os testes contra respostas gravadas da API, sem dados reais (automático), e a evidência de uma instalação completa até o `/instalar`. Um adaptador cujo `checkedAt` tenha mais de 12 meses aparece no wizard com o aviso de que as telas podem ter mudado.
 
@@ -75,7 +77,9 @@ Um adaptador **automático** implementa ainda, para cada etapa: a leitura do est
 
 ### 5. Origem da versão
 
-O deploy usa o **ZIP da release oficial** (`open-real-estate-vX.Y.Z.zip`, montado pelo `release.yml`, ver [guia de publicação](../guides/releasing.md)), da versão mais recente publicada. Não depende de conectar o GitHub ao painel da hospedagem. No caminho automático, o wizard envia o ZIP pela API do provedor. No guiado, o corretor baixa o ZIP e o envia pelo painel. O deploy pelo Git continua documentado no roteiro para quem preferir.
+O deploy usa o **ZIP da release oficial** (`open-real-estate-vX.Y.Z.zip`, montado pelo `release.yml`, ver [guia de publicação](../guides/releasing.md)), da versão mais recente publicada. Não depende de conectar o GitHub ao painel da hospedagem. No guiado, o corretor baixa o ZIP e o envia pelo painel. O deploy pelo Git continua documentado no roteiro para quem preferir.
+
+No caminho automático, o navegador não envia o ZIP: a prova técnica (#105) mostrou que o servidor de arquivos do provedor e o download do GitHub não têm CORS. A hospedagem é que busca o arquivo. A cada release, o `release.yml` grava o mesmo ZIP na branch pública `dist` do repositório, num commit único que substitui o anterior, e o `release.json` publicado com o wizard diz qual é a versão e a branch. O adaptador pede à hospedagem que clone essa branch por HTTPS numa pasta do site, sem conta no GitHub nem conexão com o painel, e faz o build a partir do ZIP clonado. Sem a branch com o ZIP da versão, o wizard oferece só o caminho guiado. (Atualizado na #109.)
 
 ### 6. Nomes de provedores
 
