@@ -10,7 +10,7 @@ A instalação roda em hospedagem compartilhada com **Node.js gerenciado** e **M
 
 | Etapa | O que a hospedagem executa |
 | --- | --- |
-| Instalação de dependências | `npm install` ou `npm ci`, **com** as dependências de desenvolvimento (o build precisa do `tsc`) |
+| Instalação de dependências | `npm install` ou `npm ci`, **com** as dependências de desenvolvimento (o build precisa do `tsc`). O `.npmrc` (`include=dev`) as mantém mesmo com `NODE_ENV=production` nas variáveis do site, que a hospedagem carrega no build. |
 | Build | `npm run build` (gera `dist/`) |
 | Inicialização | `npm start` (`node dist/server.js`) ou um carregador próprio que faz `require()` do arquivo de entrada `dist/server.js`. Em ambos os casos, a aplicação aplica as migrações e chama `listen()`. |
 

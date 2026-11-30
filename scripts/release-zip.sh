@@ -1,7 +1,8 @@
 #!/bin/sh
 # Monta o ZIP de uma versão, com os arquivos na raiz, e confere se ele gera
-# dist/ como a hospedagem faz: npm ci com as dependências de desenvolvimento,
-# build e carga por require(). Usado pelo release.yml.
+# dist/ como a hospedagem faz: npm ci com NODE_ENV=production (a hospedagem
+# carrega as variáveis do site no build; o .npmrc mantém as dependências de
+# desenvolvimento, #118), build e carga por require(). Usado pelo release.yml.
 #
 #   sh scripts/release-zip.sh <ref> <pasta>   cria <pasta>/open-real-estate-<ref>.zip
 #
@@ -16,8 +17,9 @@ zip="$out/open-real-estate-$name.zip"
 mkdir -p "$out"
 git archive --format=zip --output "$zip" "$ref"
 
-# Pasta temporária própria para a conferência, apagada ao sair.
-work=$(mktemp -d)
+# Pasta temporária própria para a conferência, apagada ao sair. Fica dentro
+# da pasta de saída: no macOS, o Docker não enxerga a pasta padrão do mktemp.
+work=$(mktemp -d "$out/.conferencia.XXXXXX")
 cleanup() { rm -r -f -- "${work:?}"; }
 trap cleanup EXIT
 
@@ -27,6 +29,6 @@ if [ ! -f "$work/package.json" ]; then
   exit 1
 fi
 echo "ZIP $(basename "$zip"): versão $(jq -r .version "$work/package.json")."
-docker run --rm --user "$(id -u):$(id -g)" -e HOME=/tmp -e npm_config_update_notifier=false \
+docker run --rm --user "$(id -u):$(id -g)" -e HOME=/tmp -e NODE_ENV=production -e npm_config_update_notifier=false \
   -v "$work:/app" -w /app node:24-bookworm-slim \
   sh -c 'npm ci --no-audit --no-fund && npm run build && npm run check:require'
