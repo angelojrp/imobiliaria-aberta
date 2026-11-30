@@ -4,6 +4,14 @@ Este roteiro é para o corretor que vai instalar o próprio site numa hospedagem
 
 Os exemplos usam dados fictícios. Troque-os pelos seus.
 
+## O caminho mais fácil: o assistente de instalação
+
+Use o **[assistente de instalação](https://angelojrp.github.io/open-real-estate/wizard/)**. Ele pergunta qual é a sua hospedagem e mostra, etapa por etapa, o que fazer no painel e o que preencher. No fim, ele gera as variáveis de ambiente prontas para copiar (inclusive o `DATABASE_URL`, o `AUTH_SECRET` e o `INSTALL_CODE`), dá o link do ZIP da versão mais recente e leva você ao `/instalar` do seu site.
+
+O assistente roda só no seu navegador. Senhas e chaves não são enviadas a ninguém e não ficam salvas: o progresso salvo para continuar depois guarda só os dados não secretos, e o assistente pede as senhas de novo ao retomar.
+
+Este roteiro descreve as mesmas etapas, para quem prefere fazer tudo à mão ou publicar pelo Git.
+
 ## Antes de começar
 
 Confira se a hospedagem atende aos [requisitos](../../README.md#requisitos-de-hospedagem): Node.js gerenciado 22.12 ou superior, MySQL 8.4 ou MariaDB 11.4 ou superior e HTTPS. O SMTP (e-mail de envio) é recomendado, mas não obrigatório.
