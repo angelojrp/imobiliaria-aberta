@@ -2,6 +2,7 @@ import fastifyMultipart from "@fastify/multipart";
 import type { FastifyInstance } from "fastify";
 import type { Auth } from "../../auth/auth.js";
 import { authHeaders, forwardSetCookies, loadPanelContext } from "../../auth/fastify.js";
+import type { AppMailer } from "../../auth/mailer.js";
 import { listPasskeys } from "../../auth/users.js";
 import { listProperties } from "../../catalog/catalog.js";
 import { MAX_PHOTO_BYTES, MAX_PHOTOS_PER_UPLOAD } from "../../catalog/photos.js";
@@ -15,6 +16,7 @@ import { InstalledVersion, UpdateNotice } from "../../views/updates.js";
 import { attributeRoutes } from "./attributes.js";
 import { catalogRoutes } from "./catalog.js";
 import { panelOf } from "./context.js";
+import { emailPanelRoutes } from "./email.js";
 import { securityRoutes } from "./security.js";
 import { siteRoutes } from "./site.js";
 import { teamPanelRoutes } from "./team.js";
@@ -25,6 +27,8 @@ export interface PanelOptions {
   site: SiteSettings;
   storage: MediaStorage;
   updates: UpdateChecker;
+  /** E-mail de envio configurável pelo dono (/painel/email). */
+  email: AppMailer;
 }
 
 /**
@@ -32,7 +36,7 @@ export interface PanelOptions {
  * (bloqueio por padrão) e, em métodos que alteram dados, o token CSRF.
  */
 export async function panelRoutes(app: FastifyInstance, opts: PanelOptions): Promise<void> {
-  const { db, auth, site, storage, updates } = opts;
+  const { db, auth, site, storage, updates, email } = opts;
   app.decorateRequest("panel", null);
 
   app.addHook("onRequest", async (_request, reply) => {
@@ -154,6 +158,17 @@ export async function panelRoutes(app: FastifyInstance, opts: PanelOptions): Pro
           ) : (
             ""
           )}
+          {user.role === "owner" ? (
+            <a class="box shortcut" href="/painel/email">
+              <Icon name="mail" size={24} />
+              <span>
+                <b>E-mail de envio</b>
+                <span class="small t2">Servidor do link de acesso por e-mail</span>
+              </span>
+            </a>
+          ) : (
+            ""
+          )}
           <a class="box shortcut" href="/painel/seguranca">
             <Icon name="shield" size={24} />
             <span>
@@ -182,6 +197,7 @@ export async function panelRoutes(app: FastifyInstance, opts: PanelOptions): Pro
   });
 
   await app.register(securityRoutes, { db, auth, site, prefix: "/seguranca" });
+  await app.register(emailPanelRoutes, { site, email, prefix: "/email" });
   await app.register(catalogRoutes, { db, site, storage, prefix: "/imoveis" });
   await app.register(attributeRoutes, { db, site, prefix: "/imoveis/campos" });
   await app.register(siteRoutes, { db, site, storage, prefix: "/site" });

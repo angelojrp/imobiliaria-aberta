@@ -57,6 +57,7 @@ const NAV: { id: string; href: string; label: string; icon: IconName; ownerOnly?
     ownerOnly: true,
   },
   { id: "seguranca", href: "/painel/seguranca", label: "Segurança", icon: "shield" },
+  { id: "email", href: "/painel/email", label: "E-mail de envio", icon: "mail", ownerOnly: true },
 ];
 
 /**
@@ -129,7 +130,14 @@ export function PanelPage({
           {shell.emailMissing ? (
             <div class="alert alert-warn" role="status" data-email-missing>
               <Icon name="alert" />
-              <span>{`${EMAIL_MISSING_WARNING}.`}</span>
+              <span>
+                {`${EMAIL_MISSING_WARNING}.`}{" "}
+                {current === "email" ? (
+                  ""
+                ) : (
+                  <a href="/painel/email">Configurar o e-mail de envio</a>
+                )}
+              </span>
             </div>
           ) : (
             ""

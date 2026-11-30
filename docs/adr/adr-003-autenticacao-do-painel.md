@@ -1,10 +1,10 @@
 # ADR-003 — Autenticação do painel
 
-- **Status:** Aceito · biblioteca escolhida (Better Auth) e implementada em 2026-11-28 (ver *Decisão*, item 4, e *Prova da biblioteca*) · revisado em 2026-11-30: SMTP opcional e passkey do dono no instalador (ver *Revisão de 2026-11-30*)
+- **Status:** Aceito · biblioteca escolhida (Better Auth) e implementada em 2026-11-28 (ver *Decisão*, item 4, e *Prova da biblioteca*) · revisado em 2026-11-30: SMTP opcional, passkey do dono no instalador e e-mail de envio configurado pelo painel (ver *Revisão de 2026-11-30*)
 - **Data:** 2026-11-28
 - **Deciders:** angelojrp (dono do produto)
 - **Escopo:** backend
-- **Relacionado:** [ADR-001](adr-001-instalacao-individual.md), [ADR-002](adr-002-stack-da-aplicacao.md), [ADR-004](adr-004-conexao-com-o-marketplace.md), issues [#10](https://github.com/angelojrp/open-real-estate/issues/10) e [#106](https://github.com/angelojrp/open-real-estate/issues/106), [ADR-009](adr-009-wizard-de-instalacao.md), [blueprint-backend.yaml](../../architecture/blueprint/blueprint-backend.yaml), [handbook backend · segurança](../../architecture/handbook/handbook-backend.md#7-checklist-de-segurança)
+- **Relacionado:** [ADR-001](adr-001-instalacao-individual.md), [ADR-002](adr-002-stack-da-aplicacao.md), [ADR-004](adr-004-conexao-com-o-marketplace.md), issues [#10](https://github.com/angelojrp/open-real-estate/issues/10), [#106](https://github.com/angelojrp/open-real-estate/issues/106) e [#107](https://github.com/angelojrp/open-real-estate/issues/107), [ADR-009](adr-009-wizard-de-instalacao.md), [blueprint-backend.yaml](../../architecture/blueprint/blueprint-backend.yaml), [handbook backend · segurança](../../architecture/handbook/handbook-backend.md#7-checklist-de-segurança)
 
 ---
 
@@ -48,6 +48,7 @@ Composição em volta da biblioteca:
 - O **limite de tentativas** fica no `@fastify/rate-limit`, e não no limitador interno do Better Auth. Assim, um só mecanismo usa o IP calculado pelo Fastify a partir de `TRUST_PROXY` (ver *Riscos*).
 - O **CSRF** dos formulários do painel, do instalador e do pedido de link usa o `@fastify/csrf-protection` (segredo em cookie assinado; token no campo `_csrf` ou no cabeçalho `x-csrf-token`, como o htmx envia). Os endpoints do Better Auth usam a conferência de origem dele.
 - O **e-mail** sai por SMTP autenticado com o `nodemailer` (porta 465 com TLS direto ou 587 com STARTTLS obrigatório). O SMTP é opcional: sem ele, a aplicação inicia em produção, não envia e-mail (nem registra a mensagem no log, porque ela leva o link) e o painel mostra ao dono o aviso fixo "E-mail de envio não configurado: sem link de acesso nem recuperação por e-mail". O diagnóstico do instalador trata o SMTP como recomendação.
+- O **e-mail de envio** pode vir das variáveis `SMTP_*` da hospedagem ou da tela "E-mail de envio" do painel (`/painel/email`, só o dono), que também aparece como etapa opcional do instalador (`/instalar/email`, com "Pular por enquanto"). As variáveis completas têm precedência, e a tela fica só para leitura. Pelo painel, a configuração só passa a valer depois que um e-mail de teste sai para o dono, e vale na hora, sem reiniciar a aplicação. A senha fica no banco cifrada com AES-256-GCM, com a chave derivada do `AUTH_SECRET` por HKDF-SHA256, ambos do `node:crypto`: o projeto não implementa a cifra, só compõe as primitivas da plataforma. O campo de senha é só de escrita, e a troca da configuração vai para o log sem a senha.
 - A **sessão do dono no instalador** é aberta por um endpoint só de servidor do Better Auth (`createAuthEndpoint.serverOnly`, em `src/auth/installer-session.ts`), que usa a criação de sessão e o cookie da própria biblioteca, como a entrada pelo link. Ele fica fora do roteador HTTP, só abre sessão de dono e só é chamado pelo `/instalar`, na mesma requisição que cria o primeiro dono.
 
 ### 5. Detalhes do acesso
@@ -111,7 +112,7 @@ Feita em 2026-11-28, com Better Auth 1.7.28 e `@better-auth/passkey` 1.7.28, ant
 
 ## Plano de execução
 
-Prova da biblioteca e implementação na issue [#10](https://github.com/angelojrp/open-real-estate/issues/10): instalador, entrada por passkey e por link, papéis, tela de Segurança e testes dos itens de sessão e acesso do [checklist de segurança](../../architecture/handbook/handbook-backend.md#7-checklist-de-segurança). A issue [#11](https://github.com/angelojrp/open-real-estate/issues/11) completou o instalador com a verificação de ambiente e a identidade inicial do site. A issue [#106](https://github.com/angelojrp/open-real-estate/issues/106) tornou o SMTP opcional e levou o cadastro da passkey do dono para o instalador; a [#107](https://github.com/angelojrp/open-real-estate/issues/107), planejada, leva a configuração do e-mail de envio ao instalador e ao painel.
+Prova da biblioteca e implementação na issue [#10](https://github.com/angelojrp/open-real-estate/issues/10): instalador, entrada por passkey e por link, papéis, tela de Segurança e testes dos itens de sessão e acesso do [checklist de segurança](../../architecture/handbook/handbook-backend.md#7-checklist-de-segurança). A issue [#11](https://github.com/angelojrp/open-real-estate/issues/11) completou o instalador com a verificação de ambiente e a identidade inicial do site. A issue [#106](https://github.com/angelojrp/open-real-estate/issues/106) tornou o SMTP opcional e levou o cadastro da passkey do dono para o instalador; a [#107](https://github.com/angelojrp/open-real-estate/issues/107) levou a configuração do e-mail de envio ao instalador e ao painel.
 
 ---
 
@@ -127,10 +128,29 @@ Prova da biblioteca e implementação na issue [#10](https://github.com/angelojr
 - *Registrar o link no log da aplicação em produção:* rejeitada. O log da hospedagem fica acessível a mais gente que o painel, e o link dá acesso de dono.
 - *Criar a sessão gravando a linha e assinando o cookie no projeto:* rejeitada. Repetiria formato de token e assinatura da biblioteca; o endpoint só de servidor usa as funções dela.
 
+### E-mail de envio pelo painel ([#107](https://github.com/angelojrp/open-real-estate/issues/107))
+
+**O que mudou:** o e-mail de envio, antes só pelas variáveis `SMTP_*`, também é configurado pelo dono na tela "E-mail de envio" do painel e na etapa opcional do instalador, sem mexer nas variáveis da hospedagem.
+
+**Por quê:** criar cinco variáveis e reiniciar a aplicação é a mesma barreira técnica que travou a instalação. Na tela, o dono preenche os dados que a hospedagem mostra na área de e-mail e confirma com um e-mail de teste.
+
+**Como:**
+
+- A configuração fica na tabela `app_settings` (chave `email.smtp`). A senha vai cifrada com AES-256-GCM (IV aleatório por gravação), com a chave derivada do `AUTH_SECRET` por HKDF. Quem lê o banco sem o `AUTH_SECRET` não lê a senha. Se o `AUTH_SECRET` mudar, a senha não abre mais: o envio fica desligado e o painel pede a senha de novo.
+- Só as portas 465 (TLS) e 587 (STARTTLS) são aceitas. O envio de teste exige CSRF, tem limite de tentativas (5 a cada 15 minutos) e tempo limite (30 segundos no total).
+- A configuração ativa fica na memória do processo e é trocada quando o teste passa, então o link de acesso funciona sem reiniciar.
+
+**Alternativas consideradas:**
+
+- *Continuar só com as variáveis de ambiente:* rejeitada pelo motivo acima. As variáveis continuam valendo e têm precedência, para quem já as usa.
+- *Guardar a senha em texto no banco:* rejeitada. Um backup ou acesso de leitura ao banco entregaria a senha da caixa de e-mail.
+- *Uma variável nova só para a chave da senha:* rejeitada. Seria mais um segredo para o corretor gerar e guardar; o `AUTH_SECRET` já é obrigatório e secreto, e a derivação por HKDF separa os usos.
+
 ---
 
 ## Riscos
 
 - Biblioteca de autenticação com evolução rápida (várias versões por semana). Mitigação: versão fixada, testes do fluxo completo e revisão humana de toda mudança de autenticação.
 - IP do visitante na hospedagem compartilhada: o carregador informa `127.0.0.1` em toda requisição ([ADR-002](adr-002-stack-da-aplicacao.md#validação-em-hospedagem-real)). Sem `TRUST_PROXY`, o limite de tentativas vale para todos os visitantes juntos: continua barrando força bruta, mas um ataque pode atrasar o pedido de link do dono por alguns minutos. A passkey tem um limite próprio, mais folgado (30 requisições por minuto), separado do pedido de link (5 a cada 15 minutos). Pendente: conferir na hospedagem se o IP real chega em `X-Forwarded-For` e, se chegar, documentar `TRUST_PROXY=127.0.0.1` no roteiro de instalação.
-- O limite de tentativas fica na memória do processo e zera quando a hospedagem reinicia a aplicação. Aceitável para uma instalação com um processo; revisar se houver mais de um.
+- O limite de tentativas fica na memória do processo e zera quando a hospedagem reinicia a aplicação. Aceitável para uma instalação com um processo; revisar se houver mais de um. O mesmo vale para o e-mail de envio configurado pelo painel: com mais de um processo, os outros só o leem ao reiniciar.
+- O envio de teste faz o servidor abrir uma conexão com o endereço que o dono informa. O risco fica limitado porque só o dono usa a tela, só as portas 465 e 587 são aceitas, há limite de tentativas e a resposta mostra só uma mensagem fixa por código de erro, nunca a resposta do servidor.
