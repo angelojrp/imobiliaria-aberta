@@ -112,6 +112,7 @@ Para testar com MariaDB, defina `DB_IMAGE=mariadb:11.4` no `.env` e rode `make c
 - Matriz: MySQL 8.4 em AMD64 e ARM64, e MariaDB 11.4 em AMD64.
 - O [`commits.yml`](../../.github/workflows/commits.yml) roda `make commit-check` em cada PR: commits que não são merge e título no padrão `tipo(escopo opcional): descrição`. Nos PRs com origem em `wip/*` ou `develop`, que entram por merge commit, o título não é conferido.
 - O [`release.yml`](../../.github/workflows/release.yml) roda a cada push na `main`: abre ou atualiza o PR de release e, quando ele é mesclado, publica a versão (seção 4).
+- O [`wizard.yml`](../../.github/workflows/wizard.yml) publica o wizard de instalação no GitHub Pages a partir da `main` (seção 5).
 - `main` e `develop` só aceitam código por PR, sem exceções, nem para os workflows. Os workflows abrem PRs (o de release e o de back-merge), mas não fazem push nessas branches. A opção do repositório que permite ao GitHub Actions criar PRs precisa estar ligada.
 - PRs abertos pelo `GITHUB_TOKEN` não disparam o CI sozinhos. Dispare o workflow `CI` na branch do PR ou feche e reabra o PR.
 
@@ -148,12 +149,17 @@ Nos testes, `createTestApp()` deixa `UPDATE_CHECK_URL` vazio; os testes de atual
 
 ## 5. Wizard de instalação
 
-Decisão: [ADR-009](../../docs/adr/adr-009-wizard-de-instalacao.md). Uma página estática em `wizard/`, fora de `src/` e do ZIP da release (`export-ignore` no `.gitattributes`), que leva o corretor até o `/instalar` rodando só no navegador dele. O código chega nas issues [#108](https://github.com/angelojrp/open-real-estate/issues/108) e [#109](https://github.com/angelojrp/open-real-estate/issues/109).
+Decisão: [ADR-009](../../docs/adr/adr-009-wizard-de-instalacao.md). Uma página estática em [`wizard/`](../../wizard/README.md), fora de `src/` e do ZIP da release (`export-ignore` no [`.gitattributes`](../../.gitattributes)), que leva o corretor até o `/instalar` rodando só no navegador dele. A escolha do provedor e o caminho guiado vieram na issue [#108](https://github.com/angelojrp/open-real-estate/issues/108); o primeiro adaptador automático vem na [#109](https://github.com/angelojrp/open-real-estate/issues/109).
+
+- **Publicação:** <https://angelojrp.github.io/open-real-estate/wizard/>, pelo [`wizard.yml`](../../.github/workflows/wizard.yml), sempre com o conteúdo da `main`: a cada push na `main` que muda o wizard e ao fim do `release.yml`. O workflow grava o `release.json` com a versão mais recente, para o link direto do ZIP. O repositório precisa do Pages com a fonte "GitHub Actions" e do ambiente `github-pages` aceitando a `main` e a `develop`.
+- **Sem build:** HTML, CSS e módulos JavaScript servidos como estão, sem dependências. A lógica pura (`wizard/lib/`, `wizard/providers/`) tem `// @ts-check` e entra no `make typecheck` (`allowJs`).
+- **Etapas do guiado:** hospedagem (`BASE_URL`), banco (`DATABASE_URL`, com usuário, senha e nome codificados por `encodeURIComponent`), pasta das fotos (`MEDIA_DIR`, com aviso dentro de `public_html`), e-mail opcional (`SMTP_*`), configurações (todas as variáveis, `AUTH_SECRET` e `INSTALL_CODE` gerados, copiar e baixar `.env`) e publicar (ZIP, opções de build, código e link do `/instalar`).
+- **Testes:** `test/wizard-config.test.ts` confere as variáveis geradas contra o `loadConfig` e o leitor de URL do mysql2, inclusive senhas com caracteres especiais, e o `.env` contra o `util.parseEnv` do Node. `test/wizard-ui.test.ts` percorre as etapas com happy-dom e confere que nada secreto vai para o armazenamento do navegador e que a única requisição é a do `release.json`.
 
 - **Adaptadores** em `wizard/providers/<id>/`, `automatic` (API do provedor) ou `guided` (telas do painel). "Outro provedor" é o guiado genérico, sem imagens. Cada um declara `id`, `name`, `mode`, `requirements`, `steps` e `checkedAt`; o automático implementa, por etapa, leitura do estado, plano, execução e desfazer.
 - **Nomes de provedores:** permitidos só na interface do wizard e em `wizard/providers/`. README, guias, ADRs, blueprints e handbooks continuam genéricos.
 - **Segredos:** token e senhas só na memória da página. O progresso salvo no navegador não guarda segredo. `AUTH_SECRET`, `INSTALL_CODE` e a senha do banco são gerados com `crypto.getRandomValues`. Segredos saem só para a hospedagem.
-- **CSP estrita:** `default-src 'self'`, `connect-src` limitado às APIs dos adaptadores automáticos, `frame-ancestors 'none'`. Nenhum script, fonte ou estilo de terceiros, nenhum analytics.
+- **CSP estrita:** `default-src 'self'`, `connect-src` limitado à própria página e às APIs dos adaptadores automáticos, `frame-ancestors 'none'`. Nenhum script, fonte ou estilo de terceiros, nenhum analytics. No GitHub Pages a CSP vai em `<meta>`, onde `frame-ancestors` não vale: a página se recusa a rodar dentro de frame por script. Nada de `style=` nem de script inline, que a CSP bloqueia.
 - **Conta da hospedagem:** nunca substituir nem apagar um site existente; nada de "sobrescrever". O desfazer remove só o que o wizard criou, na ordem inversa, e **nunca o site principal da conta**, que pode levar a conta inteira junto.
 - **Origem da versão:** o `open-real-estate-vX.Y.Z.zip` da release mais recente (seção 4), sem conectar o GitHub ao painel.
 - **CORS:** se a API de um provedor recusar o navegador, o caminho automático dele vai para um executável local com o mesmo adaptador. Proxy do projeto não é opção.

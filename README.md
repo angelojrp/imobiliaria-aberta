@@ -24,7 +24,7 @@ A validação inicial será um piloto com corretores independentes e pequenas im
 - HTTPS fornecido pela hospedagem.
 - Pelo menos **1 GB de RAM** e **10 GB de disco**, com **backup diário** do banco e dos arquivos.
 
-Esses requisitos foram validados numa hospedagem compartilhada real. Os resultados e o [plano de referência](docs/adr/adr-002-stack-da-aplicacao.md#plano-de-referência) estão no [ADR-002](docs/adr/adr-002-stack-da-aplicacao.md#validação-em-hospedagem-real). Para instalar, siga o [roteiro de instalação](docs/guides/installation.md); para atualizar, o [roteiro de atualização](docs/guides/updating.md).
+Esses requisitos foram validados numa hospedagem compartilhada real. Os resultados e o [plano de referência](docs/adr/adr-002-stack-da-aplicacao.md#plano-de-referência) estão no [ADR-002](docs/adr/adr-002-stack-da-aplicacao.md#validação-em-hospedagem-real). Para instalar, use o [assistente de instalação](https://angelojrp.github.io/open-real-estate/wizard/), que guia cada etapa no navegador, ou siga o [roteiro de instalação](docs/guides/installation.md); para atualizar, o [roteiro de atualização](docs/guides/updating.md).
 
 ## Desenvolvimento local
 

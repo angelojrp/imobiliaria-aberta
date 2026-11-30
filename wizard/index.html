@@ -1,0 +1,306 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self'; font-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
+<meta name="referrer" content="no-referrer">
+<title>Instalação assistida · Open Real Estate</title>
+<meta name="description" content="Assistente que leva você, passo a passo, até o seu site imobiliário Open Real Estate no ar.">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="styles.css">
+<script type="module" src="main.js"></script>
+</head>
+<body>
+<div class="wz">
+<header class="wz-top">
+<div class="wz-brand">
+<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 10.5L12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6h-6v6H4a1 1 0 0 1-1-1z"/></svg>
+<span>Open Real Estate</span>
+<small id="brand-sub">Instalação assistida</small>
+</div>
+<div class="wz-links">
+<button class="link" type="button" id="change-provider" hidden>Trocar de provedor</button>
+<a href="https://github.com/angelojrp/open-real-estate/blob/main/docs/guides/installation.md" target="_blank" rel="noopener noreferrer">Preciso de ajuda</a>
+</div>
+</header>
+
+<nav aria-label="Etapas da instalação" id="steps-nav" hidden>
+<ol class="wz-steps" id="steps"></ol>
+</nav>
+
+<main class="wz-main">
+<noscript><section class="wz-card"><h1>Ative o JavaScript</h1><p class="lead">O assistente roda no seu navegador e precisa de JavaScript. Se preferir, siga o <a href="https://github.com/angelojrp/open-real-estate/blob/main/docs/guides/installation.md">roteiro de instalação</a>.</p></section></noscript>
+
+<!-- Tela inicial: escolha do provedor -->
+<section class="wz-card wz-wide" data-view="home" hidden>
+<h1 tabindex="-1">Onde fica a sua hospedagem?</h1>
+<p class="lead">Escolha o provedor. O assistente guia você até o site no ar, com a versão mais recente.</p>
+
+<div class="callout c-info" id="resume" hidden>
+<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/></svg>
+<div>
+<p class="callout-title">Você tem uma instalação em andamento</p>
+<p id="resume-text"></p>
+<div class="row">
+<button class="btn btn-p" type="button" id="resume-continue">Continuar de onde parei</button>
+<button class="btn btn-s" type="button" id="resume-restart">Começar de novo</button>
+</div>
+</div>
+</div>
+
+<ul class="providers" id="providers"></ul>
+<p class="muted">Não achou o seu? Use “Outro provedor”: as etapas são as mesmas em qualquer hospedagem compatível. Você também pode <a href="https://github.com/angelojrp/open-real-estate/issues/new" target="_blank" rel="noopener noreferrer">sugerir um provedor</a>.</p>
+
+<h2>Sua hospedagem precisa ter</h2>
+<ul class="list" id="requirements"></ul>
+<p class="muted">E-mail de envio (SMTP) é recomendado, mas não obrigatório: sem ele, você entra no painel com passkey.</p>
+
+<div class="callout c-info">
+<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>
+<p>O assistente roda só no seu navegador. Senhas e chaves que você digitar não saem daqui e não ficam salvas: você as copia para a sua própria hospedagem.</p>
+</div>
+</section>
+
+<!-- G1 · Hospedagem -->
+<section class="wz-card" data-view="hosting" hidden>
+<h1 tabindex="-1" data-step-heading>Prepare a aplicação Node.js</h1>
+<p class="lead">Primeiro, reserve o lugar do site na sua hospedagem.</p>
+<p class="callout c-warn" data-notice hidden></p>
+<h2>No painel da sua hospedagem</h2>
+<div data-instructions></div>
+<form data-form="hosting" novalidate>
+<h2>Preencha aqui</h2>
+<div class="field">
+<label for="f-baseUrl">Endereço do site</label>
+<input class="input" id="f-baseUrl" data-field="baseUrl" type="url" inputmode="url" autocomplete="url" spellcheck="false" placeholder="https://imobiliariaexemplo.com.br" aria-describedby="h-baseUrl e-baseUrl">
+<p class="hint" id="h-baseUrl">Com https://. É por esse endereço que você e seus clientes vão acessar o site.</p>
+<p class="error" id="e-baseUrl" hidden></p>
+</div>
+<label class="check"><input type="checkbox" data-field="hostingDone" aria-describedby="e-hostingDone"><span>Criei a aplicação Node.js e o https está ativo</span></label>
+<p class="error" id="e-hostingDone" hidden></p>
+<div class="actions">
+<button class="btn btn-s" type="button" data-back>Voltar</button>
+<button class="btn btn-p" type="submit">Continuar</button>
+</div>
+<p class="hint">Seu progresso fica salvo neste navegador, sem senhas. Dá para parar e voltar depois.</p>
+</form>
+</section>
+
+<!-- G2 · Banco de dados -->
+<section class="wz-card" data-view="database" hidden>
+<h1 tabindex="-1" data-step-heading>Crie o banco de dados</h1>
+<p class="lead">É onde ficam os imóveis, as ofertas e os acessos do site.</p>
+<p class="callout c-warn" data-notice hidden></p>
+<h2>No painel da sua hospedagem</h2>
+<div data-instructions></div>
+<form data-form="database" novalidate>
+<h2>Preencha aqui</h2>
+<div class="grid">
+<div class="field">
+<label for="f-dbHost">Servidor</label>
+<input class="input" id="f-dbHost" data-field="dbHost" type="text" autocomplete="off" spellcheck="false" aria-describedby="h-dbHost e-dbHost w-dbHost">
+<p class="hint" id="h-dbHost">Deixe 127.0.0.1 se o banco fica no mesmo servidor do site.</p>
+<p class="error" id="e-dbHost" hidden></p>
+<p class="warning" id="w-dbHost" hidden></p>
+</div>
+<div class="field">
+<label for="f-dbPort">Porta</label>
+<input class="input" id="f-dbPort" data-field="dbPort" type="text" inputmode="numeric" autocomplete="off" aria-describedby="e-dbPort">
+<p class="error" id="e-dbPort" hidden></p>
+</div>
+<div class="field">
+<label for="f-dbName">Nome do banco</label>
+<input class="input" id="f-dbName" data-field="dbName" type="text" autocomplete="off" spellcheck="false" aria-describedby="e-dbName">
+<p class="error" id="e-dbName" hidden></p>
+</div>
+<div class="field">
+<label for="f-dbUser">Usuário</label>
+<input class="input" id="f-dbUser" data-field="dbUser" type="text" autocomplete="off" spellcheck="false" aria-describedby="e-dbUser">
+<p class="error" id="e-dbUser" hidden></p>
+</div>
+</div>
+<div class="field">
+<label for="f-dbPassword">Senha</label>
+<div class="row">
+<input class="input" id="f-dbPassword" data-field="dbPassword" type="password" autocomplete="off" spellcheck="false" aria-describedby="h-dbPassword e-dbPassword">
+<button class="btn btn-s" type="button" data-toggle-password="f-dbPassword" aria-controls="f-dbPassword" aria-pressed="false">Mostrar</button>
+</div>
+<div class="row">
+<button class="btn btn-s" type="button" id="generate-db-password">Gerar uma senha forte</button>
+<button class="btn btn-s" type="button" data-copy-field="f-dbPassword">Copiar a senha</button>
+</div>
+<p class="status" id="db-status" role="status" aria-live="polite"></p>
+<p class="hint" id="h-dbPassword">Fica só na memória desta página, não é salva no navegador. Se gerar aqui, cole a mesma senha no painel ao criar o usuário.</p>
+<p class="error" id="e-dbPassword" hidden></p>
+</div>
+<div class="callout c-info">
+<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M12 16v-4M12 8h.01"/></svg>
+<p>O assistente não consegue testar o banco daqui. Se algo estiver errado, o /instalar do seu site mostra o diagnóstico na etapa 6.</p>
+</div>
+<div class="actions">
+<button class="btn btn-s" type="button" data-back>Voltar</button>
+<button class="btn btn-p" type="submit">Continuar</button>
+</div>
+</form>
+</section>
+
+<!-- G3 · Pasta das fotos -->
+<section class="wz-card" data-view="media" hidden>
+<h1 tabindex="-1" data-step-heading>Crie a pasta das fotos</h1>
+<p class="lead">As fotos dos imóveis ficam numa pasta separada, fora da pasta do site. Assim elas não se perdem quando você atualizar o site.</p>
+<p class="callout c-warn" data-notice hidden></p>
+<h2>No painel da sua hospedagem</h2>
+<div data-instructions></div>
+<form data-form="media" novalidate>
+<h2>Preencha aqui</h2>
+<div class="field">
+<label for="f-mediaDir">Caminho completo da pasta</label>
+<input class="input mono" id="f-mediaDir" data-field="mediaDir" type="text" autocomplete="off" spellcheck="false" placeholder="/home/seu-usuario/fotos-do-site" aria-describedby="h-mediaDir e-mediaDir w-mediaDir">
+<p class="hint" id="h-mediaDir">Começa com /. Não pode ficar dentro de public_html nem da pasta da aplicação.</p>
+<p class="error" id="e-mediaDir" hidden></p>
+<p class="warning" id="w-mediaDir" hidden></p>
+</div>
+<div class="actions">
+<button class="btn btn-s" type="button" data-back>Voltar</button>
+<button class="btn btn-p" type="submit">Continuar</button>
+</div>
+</form>
+</section>
+
+<!-- G4 · E-mail (opcional) -->
+<section class="wz-card" data-view="email" hidden>
+<h1 tabindex="-1"><span data-step-heading>E-mail de envio</span> <span class="tag">opcional</span></h1>
+<p class="lead">O site usa um e-mail para mandar o link de acesso ao painel e a recuperação de acesso.</p>
+<p class="callout c-warn" data-notice hidden></p>
+<div class="callout c-info">
+<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M12 16v-4M12 8h.01"/></svg>
+<p>Dá para pular. Você entra no painel com a passkey (digital, rosto ou PIN do aparelho) e configura o e-mail depois.</p>
+</div>
+<h2>No painel da sua hospedagem</h2>
+<div data-instructions></div>
+<form data-form="email" novalidate>
+<h2>Preencha aqui</h2>
+<div class="grid">
+<div class="field">
+<label for="f-smtpHost">Servidor SMTP</label>
+<input class="input" id="f-smtpHost" data-field="smtpHost" type="text" autocomplete="off" spellcheck="false" placeholder="smtp.seudominio.com.br" aria-describedby="e-smtpHost">
+<p class="error" id="e-smtpHost" hidden></p>
+</div>
+<div class="field">
+<label for="f-smtpPort">Porta e segurança</label>
+<select class="input" id="f-smtpPort" data-field="smtpPort" aria-describedby="e-smtpPort">
+<option value="465">465 · SSL/TLS</option>
+<option value="587">587 · STARTTLS</option>
+</select>
+<p class="error" id="e-smtpPort" hidden></p>
+</div>
+<div class="field">
+<label for="f-smtpUser">Usuário (em geral, o próprio e-mail)</label>
+<input class="input" id="f-smtpUser" data-field="smtpUser" type="text" inputmode="email" autocomplete="off" spellcheck="false" placeholder="painel@seudominio.com.br" aria-describedby="e-smtpUser">
+<p class="error" id="e-smtpUser" hidden></p>
+</div>
+<div class="field">
+<label for="f-smtpPassword">Senha da caixa</label>
+<div class="row">
+<input class="input" id="f-smtpPassword" data-field="smtpPassword" type="password" autocomplete="off" spellcheck="false" aria-describedby="h-smtpPassword e-smtpPassword">
+<button class="btn btn-s" type="button" data-toggle-password="f-smtpPassword" aria-controls="f-smtpPassword" aria-pressed="false">Mostrar</button>
+</div>
+<p class="hint" id="h-smtpPassword">Fica só na memória desta página.</p>
+<p class="error" id="e-smtpPassword" hidden></p>
+</div>
+</div>
+<div class="field">
+<label for="f-smtpFrom">Remetente</label>
+<input class="input" id="f-smtpFrom" data-field="smtpFrom" type="text" autocomplete="off" placeholder="Imobiliária Exemplo &lt;painel@seudominio.com.br&gt;" aria-describedby="h-smtpFrom e-smtpFrom">
+<p class="hint" id="h-smtpFrom">Nome e e-mail que aparecem para quem recebe. Vazio usa o usuário.</p>
+<p class="error" id="e-smtpFrom" hidden></p>
+</div>
+<div class="actions">
+<button class="btn btn-s" type="button" data-back>Voltar</button>
+<div class="row">
+<button class="btn btn-s" type="button" id="skip-email">Pular por enquanto</button>
+<button class="btn btn-p" type="submit">Continuar</button>
+</div>
+</div>
+<p class="hint">O /instalar do seu site confere o e-mail de envio e avisa se faltar algo.</p>
+</form>
+</section>
+
+<!-- G5 · Configurações -->
+<section class="wz-card wz-wide" data-view="config" hidden>
+<h1 tabindex="-1" data-step-heading>Copie as configurações para a hospedagem</h1>
+<p class="lead">O assistente montou as configurações com o que você preencheu e gerou as chaves secretas.</p>
+<p class="callout c-warn" id="new-secrets" hidden>As chaves abaixo são novas: elas não ficam salvas no navegador e foram geradas de novo quando você voltou. Se já tinha criado as variáveis no painel, troque todas pelos valores abaixo.</p>
+<h2>No painel da sua hospedagem</h2>
+<div data-instructions></div>
+<div class="toolbar">
+<button class="btn btn-s" type="button" id="toggle-values" aria-pressed="false">Mostrar os valores</button>
+<button class="btn btn-s" type="button" id="download-env">Baixar .env</button>
+<button class="btn btn-p" type="button" id="copy-all">Copiar tudo</button>
+</div>
+<div class="env-wrap">
+<table class="env">
+<caption class="sr-only">Variáveis de ambiente para criar no painel</caption>
+<thead><tr><th scope="col">Nome</th><th scope="col">Valor</th><th scope="col"><span class="sr-only">Ações</span></th></tr></thead>
+<tbody id="env-rows"></tbody>
+</table>
+</div>
+<p class="callout c-warn" id="env-skipped" hidden></p>
+<p class="status" id="copy-status" role="status" aria-live="polite"></p>
+<div class="callout c-warn">
+<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>
+<p>Estas linhas têm senhas e chaves. Cole só no painel da hospedagem; não mande por e-mail nem por mensagem. Se baixar o .env, apague o arquivo depois.</p>
+</div>
+<form data-form="config" novalidate>
+<h2>Guarde o código de instalação</h2>
+<p>O /instalar do seu site pede este código para provar que você é o dono:</p>
+<div class="code"><strong class="install-code" data-install-code></strong><button class="btn btn-s" type="button" data-copy-code>Copiar</button></div>
+<label class="check"><input type="checkbox" data-field="codeSaved" aria-describedby="e-codeSaved"><span>Guardei o código de instalação</span></label>
+<p class="error" id="e-codeSaved" hidden></p>
+<label class="check"><input type="checkbox" data-field="varsDone" aria-describedby="e-varsDone"><span>Criei as variáveis no painel e salvei</span></label>
+<p class="error" id="e-varsDone" hidden></p>
+<div class="actions">
+<button class="btn btn-s" type="button" data-back>Voltar</button>
+<button class="btn btn-p" type="submit">Continuar</button>
+</div>
+</form>
+</section>
+
+<!-- G6 · Publicar -->
+<section class="wz-card" data-view="publish" hidden>
+<h1 tabindex="-1" data-step-heading>Publique e conclua</h1>
+<p class="lead">Último passo: enviar a versão para a hospedagem e abrir o instalador do seu site.</p>
+<h2>1. Envie a versão</h2>
+<div class="row">
+<a class="btn btn-p" id="zip-link" href="https://github.com/angelojrp/open-real-estate/releases/latest" target="_blank" rel="noopener noreferrer">Abrir a versão mais recente</a>
+</div>
+<p class="hint" id="zip-hint">Baixe o arquivo open-real-estate-vX.Y.Z.zip da lista de arquivos (Assets) da versão.</p>
+<div data-instructions></div>
+<h2>2. Abra o instalador do seu site</h2>
+<p>Use este código para provar que você é o dono da instalação:</p>
+<div class="code"><strong class="install-code" data-install-code></strong><button class="btn btn-s" type="button" data-copy-code>Copiar</button></div>
+<p class="status" id="publish-status" role="status" aria-live="polite"></p>
+<div class="row"><a class="btn btn-p" id="installer-link" href="https://github.com/angelojrp/open-real-estate/blob/main/docs/guides/installation.md#6-abra-o-instalador" target="_blank" rel="noopener noreferrer">Abrir o instalador</a></div>
+<p class="hint">O /instalar confere o banco, a pasta das fotos e o e-mail e mostra o que corrigir, se for preciso. Depois, ele cria o seu acesso de dono com passkey.</p>
+<h2>Se não abrir</h2>
+<dl class="trouble">
+<dt>“Site em manutenção”</dt>
+<dd>A aplicação não conseguiu usar o banco. Abra o /instalar: o diagnóstico diz o que corrigir. Depois de corrigir, reinicie a aplicação no painel.</dd>
+<dt>Erro do servidor ou página em branco</dt>
+<dd>Veja o log da aplicação no painel. As causas mais comuns são uma variável da etapa 5 com nome ou valor errado e a versão do Node.js.</dd>
+<dt>Página da hospedagem no lugar do site</dt>
+<dd>O build ainda não terminou ou o domínio não aponta para a aplicação Node.js. Espere alguns minutos e confira o domínio da aplicação.</dd>
+<dt>“Código de instalação incorreto”</dt>
+<dd>Copie de novo o código acima, ou o valor de INSTALL_CODE que está no painel. Se mudou a variável, reinicie a aplicação.</dd>
+</dl>
+<div class="actions">
+<button class="btn btn-s" type="button" data-back>Voltar</button>
+<button class="btn btn-s" type="button" id="finish">Concluí: apagar o progresso salvo</button>
+</div>
+</section>
+</main>
+<footer class="wz-foot">Projeto open source sob a licença Apache-2.0 · Sem vínculo com os provedores listados · <a href="https://github.com/angelojrp/open-real-estate" target="_blank" rel="noopener noreferrer">Código-fonte</a></footer>
+</div>
+</body>
+</html>

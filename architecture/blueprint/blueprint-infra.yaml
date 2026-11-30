@@ -83,6 +83,9 @@ root_layout:
   - ".github/workflows/ci.yml — make verify"
   - ".github/workflows/commits.yml — make commit-check nos PRs"
   - ".github/workflows/release.yml — release-please na main: PR de release, tag, ZIP, notas e back-merge"
+  - ".github/workflows/wizard.yml — publica o wizard de instalação no GitHub Pages a partir da main"
+  - ".gitattributes — export-ignore do wizard/ no ZIP da release"
+  - "wizard/ — wizard de instalação, página estática (ADR-009)"
   - "release-please-config.json e .release-please-manifest.json — configuração e versão da última release"
   - "CHANGELOG.md — histórico das versões, gerado pelo release-please"
   - "scripts/check-docs.ts — links e caminhos da documentação"
@@ -162,6 +165,7 @@ ci:
     - { arch: amd64, db: "mariadb:11.4" }
   commits_workflow: ../../.github/workflows/commits.yml
   release_workflow: ../../.github/workflows/release.yml
+  wizard_workflow: ../../.github/workflows/wizard.yml
   rules:
     - "Qualquer falha de make verify bloqueia o PR."
     - "main e develop só aceitam código por PR, sem exceções; os workflows abrem PRs (release e back-merge), mas não fazem push nelas."
@@ -238,9 +242,27 @@ releases:
 # ─────────────────────────────────────────────────────────────────────────────
 
 installation_wizard:
-  status: decided # ADR-009 (#104); código nas issues #108 e #109
+  status: partial # ADR-009 (#104); guiado e escolha do provedor na #108; automático na #109
   decision: ../../docs/adr/adr-009-wizard-de-instalacao.md
   location: "wizard/ — página estática, fora de src/ e do ZIP da release (export-ignore no .gitattributes)"
+  readme: ../../wizard/README.md
+  publish:
+    url: "https://angelojrp.github.io/open-real-estate/wizard/"
+    workflow: ../../.github/workflows/wizard.yml
+    source: "sempre a main; a cada push que muda wizard/ e ao fim do release.yml"
+    release_info: "release.json gravado na publicação ({repository, tag}) para o link direto do ZIP"
+    repository_settings: "Pages com fonte GitHub Actions; ambiente github-pages aceitando main e develop"
+  build: "Nenhum: HTML, CSS e módulos JS servidos como estão, sem dependências; wizard/lib e wizard/providers com // @ts-check (allowJs no tsconfig)"
+  guided_steps:
+    hosting: BASE_URL
+    database: "DATABASE_URL (usuário, senha e banco com encodeURIComponent)"
+    media: "MEDIA_DIR (aviso dentro de public_html ou htdocs)"
+    email: "SMTP_* (opcional)"
+    config: "NODE_ENV, MIGRATE_ON_START, AUTH_SECRET e INSTALL_CODE gerados; copiar cada uma, copiar tudo e baixar .env"
+    publish: "ZIP da release, opções de build, INSTALL_CODE e link para /instalar"
+  tests:
+    - "test/wizard-config.test.ts: variáveis contra loadConfig e o leitor de URL do mysql2; .env contra util.parseEnv"
+    - "test/wizard-ui.test.ts: etapas com happy-dom; nada secreto no armazenamento; só o release.json na rede; CSP"
   runtime: "Só no navegador do corretor, sem servidor do projeto. Se a API de um provedor recusar o navegador (CORS), o caminho automático dele roda num executável local com o mesmo adaptador; proxy do projeto não é opção."
   ends_at: "/instalar do site, único lugar onde o primeiro dono é criado"
   release_source: "open-real-estate-vX.Y.Z.zip da release mais recente (releases.artifact); não depende de conectar o GitHub ao painel"
@@ -260,7 +282,8 @@ installation_wizard:
     - "Progresso salvo no navegador sem segredos (provedor, etapa, domínio, nomes); ao retomar, token e senhas são pedidos de novo."
     - "AUTH_SECRET, INSTALL_CODE e senha do banco gerados no navegador com crypto.getRandomValues."
     - "Segredos saem do navegador só para a própria hospedagem."
-    - "CSP estrita: default-src 'self', script-src 'self', connect-src limitado às APIs dos adaptadores automáticos, frame-ancestors 'none'. Sem script, fonte, estilo ou analytics de terceiros."
+    - "CSP estrita: default-src 'self', script-src 'self', connect-src limitado à própria página e às APIs dos adaptadores automáticos, frame-ancestors 'none'. Sem script, fonte, estilo ou analytics de terceiros."
+    - "Com a CSP em <meta> (GitHub Pages), frame-ancestors não vale: a página se recusa a rodar dentro de frame por script."
     - "Orientar token com menor escopo e validade possíveis e revogação ao terminar."
   hosting_safety:
     - "Nunca substituir nem apagar um site existente; domínio, pasta, banco ou aplicação já existentes param o wizard. Sem opção de sobrescrever."
