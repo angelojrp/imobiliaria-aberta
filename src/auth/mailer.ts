@@ -239,9 +239,15 @@ export class AppMailer implements Mailer {
     };
   }
 
-  /** Senha gravada pelo painel, para o campo "só de escrita" deixado em branco. */
-  storedPassword(): string | null {
-    return this.panel?.password ?? null;
+  /**
+   * Senha gravada pelo painel, para o campo "só de escrita" deixado em branco.
+   * Só vale para o mesmo servidor e usuário: trocar um deles exige digitar a
+   * senha, para a gravada não ser enviada a outro servidor.
+   */
+  storedPassword(host: string, user: string): string | null {
+    const panel = this.panel;
+    if (!panel || panel.host !== host || panel.user !== user) return null;
+    return panel.password;
   }
 
   async send(message: MailMessage): Promise<void> {

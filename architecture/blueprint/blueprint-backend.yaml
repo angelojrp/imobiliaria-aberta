@@ -75,7 +75,7 @@ project_structure:
         - "O botão 'Enviar e-mail de teste' manda uma mensagem ao e-mail do dono com os dados informados. Só se o envio passar a configuração é gravada e passa a valer na hora (AppMailer.save), sem reiniciar a aplicação. Falha: 422, mensagem fixa pelo código do nodemailer, nada gravado."
         - "Tempo limite: conexão e saudação em 10 s, inatividade do socket em 20 s e 30 s no total (SMTP_TIMEOUT_MS)."
         - "Senha cifrada com AES-256-GCM, IV aleatório de 12 bytes e chave derivada do AUTH_SECRET por HKDF-SHA256 (salt e info fixos); formato v1.<iv>.<tag>.<cifra> em base64url. Se o AUTH_SECRET mudar, a decifragem falha, o e-mail de envio fica desligado e a tela pede a senha de novo."
-        - "A senha é só de escrita: nunca volta ao HTML (a tela mostra 'senha definida'); em branco, mantém a gravada."
+        - "A senha é só de escrita: nunca volta ao HTML (a tela mostra 'senha definida'); em branco, mantém a gravada só se o servidor e o usuário não mudarem (a senha gravada nunca vai a outro servidor)."
         - "Log da troca (servidor, porta e id do dono) e da falha do teste (código e resposta do SMTP); nunca a senha, o usuário, o remetente nem a mensagem de erro do servidor."
         - "A configuração fica na memória do processo: com mais de uma instância, as outras só a leem ao reiniciar."
     site_settings:

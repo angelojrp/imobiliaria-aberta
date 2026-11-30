@@ -23,7 +23,8 @@ const HOST_REGEX =
   /^(?=.{1,253}$)[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?(?:\.[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?)*$/;
 const EMAIL_PART = "[^\\s@<>\"',;]+@[^\\s@<>\"',;]+\\.[^\\s@<>\"',;]{2,}";
 /** Remetente: "painel@exemplo.com.br" ou "Nome <painel@exemplo.com.br>", sem quebra de linha. */
-const FROM_REGEX = new RegExp(`^(?:${EMAIL_PART}|[^<>"\\r\\n]{1,120} <${EMAIL_PART}>)$`);
+// O nome não aceita vírgula, ponto e vírgula nem @: o cliente de SMTP leria uma lista de endereços.
+const FROM_REGEX = new RegExp(`^(?:${EMAIL_PART}|[^<>"\\r\\n,;@]{1,120} <${EMAIL_PART}>)$`);
 
 export const EmailBody = Type.Object(
   {
@@ -55,7 +56,8 @@ const FIELD_ERRORS: Required<EmailFormErrors> = {
   host: "Informe o servidor de envio, sem https:// nem porta (ex.: smtp.exemplo.com.br).",
   port: "Escolha a porta 465 (TLS) ou 587 (STARTTLS).",
   user: "Informe o usuário da caixa de e-mail.",
-  password: "Informe a senha da caixa de e-mail.",
+  password:
+    "Informe a senha da caixa de e-mail. Ao trocar o servidor ou o usuário, digite a senha de novo.",
   from: "Informe o remetente: painel@exemplo.com.br ou Nome <painel@exemplo.com.br>.",
 };
 
@@ -111,11 +113,12 @@ type Validation =
 
 /**
  * Confere os campos. A senha é só de escrita: em branco, vale a senha já
- * gravada (se ainda abrir com o AUTH_SECRET atual).
+ * gravada (se ainda abrir com o AUTH_SECRET atual), desde que o servidor e o
+ * usuário sejam os mesmos.
  */
 export function validateEmailForm(
   body: EmailBodyValues,
-  storedPassword: string | null,
+  storedPassword: (host: string, user: string) => string | null,
 ): Validation {
   const errors: EmailFormErrors = {};
   const host = body.host.trim().toLowerCase();
@@ -123,7 +126,7 @@ export function validateEmailForm(
   const user = body.user.trim();
   const from = body.from.trim();
   const typed = body.password ?? "";
-  const password = typed === "" ? storedPassword : typed;
+  const password = typed === "" ? storedPassword(host, user) : typed;
   if (!HOST_REGEX.test(host)) errors.host = FIELD_ERRORS.host;
   if (!/^\d+$/.test(body.port) || !isSmtpPort(port)) errors.port = FIELD_ERRORS.port;
   if (user === "" || /[\r\n]/.test(user)) errors.user = FIELD_ERRORS.user;
@@ -167,7 +170,9 @@ export async function submitEmailSettings({
   if (request.validationError) {
     return { ok: false, status: 400, error: "Nada foi salvo. Confira os campos do formulário." };
   }
-  const result = validateEmailForm(request.body as EmailBodyValues, email.storedPassword());
+  const result = validateEmailForm(request.body as EmailBodyValues, (host, user) =>
+    email.storedPassword(host, user),
+  );
   if (!result.ok) {
     return {
       ok: false,

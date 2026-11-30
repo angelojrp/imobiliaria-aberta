@@ -142,7 +142,7 @@ O site usa uma caixa de e-mail para mandar o link de acesso e a recuperação po
 - **Usuário** e **senha** da caixa de e-mail.
 - **Remetente:** `painel@imobiliaria-exemplo.com.br` ou `Imobiliária Exemplo <painel@imobiliaria-exemplo.com.br>`.
 
-Clique em **Enviar e-mail de teste**. O site manda uma mensagem para o seu e-mail e só grava a configuração se ela sair. Se falhar, a tela diz o que conferir, e nada muda. A senha fica guardada cifrada e nunca volta à tela: depois de gravada, aparece "senha definida", e o campo em branco mantém a senha atual.
+Clique em **Enviar e-mail de teste**. O site manda uma mensagem para o seu e-mail e só grava a configuração se ela sair. Se falhar, a tela diz o que conferir, e nada muda. A senha fica guardada cifrada e nunca volta à tela: depois de gravada, aparece "senha definida", e o campo em branco mantém a senha atual, se o servidor e o usuário não mudarem.
 
 Se as variáveis `SMTP_*` estiverem definidas na hospedagem, esta etapa é pulada.
 

@@ -207,6 +207,18 @@ describe("e-mail de envio pelo painel", async () => {
     expect(decryptSecret(stored.password, AUTH_SECRET)).toBe(PASSWORD);
   });
 
+  it("não envia a senha gravada a outro servidor ou usuário", async () => {
+    const { jar } = await installOwner(app);
+    expect((await submit(jar, smtp)).statusCode).toBe(303);
+    const sent = transport.sent.length;
+    for (const change of [{ host: "smtp.outro.test" }, { user: "outro@exemplo.test" }]) {
+      const response = await submit(jar, { ...smtp, ...change, password: "" });
+      expect(response.statusCode).toBe(400);
+      expect(response.body).toContain("Informe a senha da caixa de e-mail.");
+    }
+    expect(transport.sent).toHaveLength(sent);
+  });
+
   it("exige o token CSRF e limita os envios de teste", async () => {
     const { jar } = await installOwner(app);
     const noCsrf = await browse(app, jar, {
