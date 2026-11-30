@@ -84,7 +84,7 @@ export function parseMember(
     errors.creci = `Informe o CRECI com até ${MEMBER_CRECI_MAX} caracteres: letras, números, ponto, barra e hífen.`;
   }
   const whatsapp = normalizeWhatsapp(input.whatsapp);
-  if (!whatsapp) errors.whatsapp = "Informe o WhatsApp com DDD, por exemplo (73) 99999-0000.";
+  if (!whatsapp) errors.whatsapp = "Informe o WhatsApp com DDD, por exemplo (DD) 99999-0000.";
   let instagram: string | null = null;
   if (input.instagram.trim()) {
     instagram = normalizeSocialUrl("instagram", input.instagram);

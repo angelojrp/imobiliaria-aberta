@@ -202,7 +202,7 @@ export function normalizeWhatsapp(value: string): string | null {
   return `55${digits}`;
 }
 
-/** WhatsApp para exibição: +55 (73) 99999-0000. */
+/** WhatsApp para exibição: +55 (DD) 99999-0000. */
 export function formatWhatsapp(digits: string): string {
   const national = digits.slice(2);
   const area = national.slice(0, 2);
@@ -322,7 +322,7 @@ function parseContacts(input: SiteProfileInput, errors: SiteProfileErrors): Site
   }
   if (input.phone?.trim()) {
     contacts.phone = normalizeWhatsapp(input.phone) ?? undefined;
-    if (!contacts.phone) errors.phone = "Informe o telefone com DDD, por exemplo (73) 3288-0000.";
+    if (!contacts.phone) errors.phone = "Informe o telefone com DDD, por exemplo (DD) 3333-0000.";
   }
   const address = collapse(input.address ?? "");
   if (address.length > ADDRESS_MAX) {
@@ -540,7 +540,7 @@ export function parseSiteProfile(
   if (input.whatsapp.trim()) {
     whatsapp = normalizeWhatsapp(input.whatsapp) ?? undefined;
     if (!whatsapp) {
-      errors.whatsapp = "Informe o WhatsApp com DDD, por exemplo (73) 99999-0000.";
+      errors.whatsapp = "Informe o WhatsApp com DDD, por exemplo (DD) 99999-0000.";
     }
   }
   const social: Partial<Record<SocialNetwork, string>> = {};

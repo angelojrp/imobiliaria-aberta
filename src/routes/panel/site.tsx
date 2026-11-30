@@ -426,7 +426,7 @@ function SitePage({
                   type="tel"
                   value={values.whatsapp}
                   maxlength="25"
-                  placeholder="(73) 99999-0000"
+                  placeholder="(DD) 99999-0000"
                   autocomplete="tel"
                 />
               </label>
@@ -483,7 +483,7 @@ function SitePage({
                     type="tel"
                     value={values.phone ?? ""}
                     maxlength="25"
-                    placeholder="(73) 3288-0000"
+                    placeholder="(DD) 3333-0000"
                   />
                 </label>
                 <FieldError message={errors.phone} />

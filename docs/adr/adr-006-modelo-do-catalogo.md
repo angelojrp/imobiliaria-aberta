@@ -24,7 +24,7 @@ Antes desta decisão, o banco só tinha as tabelas da instalação e da autentic
 
 ### 1. Imóvel e oferta são registros separados
 
-- **Imóvel** (`properties`): o que descreve o bem e não muda com a negociação. Tipo, título, descrição e características (quartos, banheiros, vagas, área útil e área do terreno, em m²). As características são opcionais, porque um terreno não tem quartos.
+- **Imóvel** (`properties`): o que descreve o bem e não muda com a negociação. Tipo, título, descrição e características (quartos, banheiros, vagas, área útil e área do terreno, em m² com até uma casa decimal). As características são opcionais, porque um terreno não tem quartos.
 - **Oferta** (`offers`): a negociação do imóvel. Finalidade, preço e estado de publicação. Pertence a um imóvel e sai junto com ele (chave estrangeira em cascata).
 - Um imóvel tem **no máximo uma oferta por finalidade** (índice único em `property_id, purpose`). O mesmo imóvel pode estar à venda e para alugar ao mesmo tempo, com preços e publicação independentes.
 
