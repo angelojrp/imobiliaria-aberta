@@ -19,7 +19,7 @@ Configuração no painel da hospedagem:
 - **Versão do Node.js:** 22 ou 24.
 - **Arquivo de entrada:** `dist/server.js`. **Script de build:** `build`.
 - **Variáveis obrigatórias:**
-  - `DATABASE_URL`, no formato `mysql://usuario:senha@127.0.0.1:3306/banco`. Use `127.0.0.1`, e não `localhost`, que pode resolver para IPv6. A hospedagem não injeta as credenciais do banco.
+  - `DATABASE_URL`, no formato `mysql://usuario:senha@127.0.0.1:3306/banco`. Use `127.0.0.1`, e não `localhost`, que pode resolver para IPv6. O banco criado pelo painel não injeta as credenciais. Algumas hospedagens, quando o banco é criado pela API, gravam sozinhas `DB_*` e `DATABASE_URL` (com `localhost` e uma senha que não devolvem). Como a troca das variáveis costuma ser total, a instalação automática gera a senha do banco e grava todas as variáveis juntas.
   - `BASE_URL`: o endereço público do site, com `https://`. As passkeys ficam vinculadas a esse domínio.
   - `AUTH_SECRET`: pelo menos 32 caracteres aleatórios.
   - `SMTP_HOST`, `SMTP_PORT` (465 ou 587), `SMTP_USER`, `SMTP_PASSWORD` e `SMTP_FROM`: sem SMTP a aplicação não inicia em produção.
