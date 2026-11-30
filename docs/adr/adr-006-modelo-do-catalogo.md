@@ -117,7 +117,7 @@ Dono e assistente cadastram, editam, publicam e retiram ofertas ([ADR-003](adr-0
 
 ## Atualização — disponibilidade (#19)
 
-A oferta ganhou `available` (padrão verdadeiro) e `availability_checked_at` (null até a primeira verificação). Confirmar ou marcar como indisponível grava a data; `listPublishedOffers` passou a filtrar `available = true`. Disponibilidade é independente do estado de publicação: a oferta indisponível continua publicada e volta ao site quando confirmada de novo.
+A oferta ganhou `available` (padrão verdadeiro) e `availability_checked_at` (null até a primeira verificação). Confirmar ou marcar como indisponível grava a data; `listPublishedOffers` passou a filtrar `available = true`. Disponibilidade é independente do estado de publicação: a oferta indisponível continua publicada e volta ao site quando confirmada de novo. Desde a #75, publicar ou republicar uma oferta disponível também grava a data, como a confirmação; publicar uma indisponível mantém a data anterior.
 
 ## Atualização — localização (#17)
 
