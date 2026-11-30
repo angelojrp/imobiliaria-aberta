@@ -6,7 +6,12 @@ import { describe, expect, it, vi } from "vitest";
 import { loadConfig } from "../src/config.js";
 import { start } from "../wizard/app.js";
 import { STORAGE_KEY } from "../wizard/lib/progress.js";
-import { orderAdapters, STEP_IDS, validateAdapter } from "../wizard/providers/contract.js";
+import {
+  apiOrigins,
+  orderAdapters,
+  STEP_IDS,
+  validateAdapter,
+} from "../wizard/providers/contract.js";
 import { adapters } from "../wizard/providers/index.js";
 
 const WIZARD_DIR = new URL("../wizard/", import.meta.url).pathname;
@@ -302,7 +307,7 @@ describe("wizard: adaptadores", () => {
   });
 
   it("lista em ordem alfabética com Outro provedor por último", () => {
-    const base = adapters[0];
+    const base = adapters.find((adapter) => adapter.id === "other");
     if (!base) throw new Error("sem adaptador");
     const fake = (id: string, name: string) => ({ ...base, id, name });
     const ordered = orderAdapters([base, fake("zeta", "Zeta"), fake("alfa", "Alfa")]);
@@ -331,14 +336,19 @@ describe("wizard: página estática", () => {
       "default-src 'self'",
       "script-src 'self'",
       "style-src 'self'",
-      "connect-src 'self'",
       "object-src 'none'",
       "base-uri 'none'",
       "form-action 'none'",
     ]) {
       expect(csp).toContain(directive);
     }
-    expect(csp).not.toMatch(/unsafe-|https?:|\*/);
+    // A rede vai só para a própria página e para as APIs dos adaptadores automáticos.
+    const origins = apiOrigins(adapters);
+    expect(origins).toEqual(["https://developers.hostinger.com"]);
+    expect(csp).toContain(`connect-src 'self' ${origins.join(" ")};`);
+    const others = csp.replace(/connect-src [^;]+;/, "");
+    expect(others).not.toMatch(/unsafe-|https?:|\*/);
+    expect(csp).not.toMatch(/unsafe-|\*/);
     // Scripts e estilos só da própria página; nada inline que a CSP bloquearia.
     for (const match of html.matchAll(/<(script|link)\b[^>]*>/g)) {
       expect(match[0]).not.toMatch(/(src|href)="(https?:)?\/\//);
@@ -354,8 +364,17 @@ describe("wizard: página estática", () => {
         /XMLHttpRequest|sendBeacon|WebSocket|EventSource|indexedDB|sessionStorage|document\.cookie|innerHTML|@import|url\(/,
       );
       const fetches = [...text.matchAll(/\bfetch(?:Fn)?\(/g)];
-      if (file === "app.js") expect(text).toMatch(/fetchFn\("\.\/release\.json"/);
-      else expect(fetches, file).toHaveLength(0);
+      // Só duas chamadas de rede: o release.json da página e o cliente da API
+      // dos adaptadores automáticos, preso à origem declarada (lib/api.js).
+      if (file === "app.js") {
+        expect(fetches, file).toHaveLength(1);
+        expect(text).toMatch(/fetchFn\("\.\/release\.json"/);
+      } else if (file === "lib/api.js") {
+        expect(fetches, file).toHaveLength(1);
+        expect(text).toMatch(/fetchFn\(origin \+ path, init\)/);
+      } else {
+        expect(fetches, file).toHaveLength(0);
+      }
       if (!["app.js", "lib/progress.js"].includes(file)) {
         expect(text, file).not.toMatch(/localStorage|setItem/);
       }

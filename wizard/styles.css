@@ -646,6 +646,168 @@ code {
   margin-top: 8px;
 }
 
+/* ── Caminho automático ───────────────────────────────────────────────── */
+
+.c-ok {
+  background: #eaf5ee;
+  color: #14532d;
+}
+
+.c-err {
+  background: #fbeceb;
+  color: var(--error);
+}
+
+.btn-d {
+  background: var(--surface);
+  color: var(--error);
+  border: 1px solid var(--error);
+}
+
+.btn-d:hover {
+  color: #ffffff;
+  background: var(--error);
+}
+
+.btn:disabled {
+  cursor: not-allowed;
+  opacity: 0.55;
+}
+
+.choices {
+  border: 0;
+  padding: 0;
+  margin: 24px 0 0;
+  min-width: 0;
+}
+
+.choices legend {
+  font-weight: 600;
+  font-size: 15px;
+  padding: 0;
+}
+
+.choices .check {
+  margin-top: 10px;
+}
+
+.sub-field {
+  margin: 4px 0 0 32px;
+}
+
+.dl {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  gap: 8px 20px;
+  margin: 20px 0 0;
+}
+
+.dl dt {
+  font-weight: 600;
+  color: var(--muted);
+}
+
+.dl dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.url {
+  font-size: 20px;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.prog {
+  list-style: none;
+  margin: 24px 0 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.prog li {
+  display: flex;
+  gap: 12px;
+  align-items: flex-start;
+}
+
+.prog .mark {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  border: 2px solid var(--line-2);
+  font-weight: 700;
+  font-size: 14px;
+  color: var(--muted);
+}
+
+.prog .done .mark {
+  border-color: #146c2e;
+  background: #146c2e;
+  color: #ffffff;
+}
+
+.prog .running .mark {
+  border-color: var(--brand);
+  color: var(--brand);
+}
+
+.prog .failed .mark {
+  border-color: var(--error);
+  background: var(--error);
+  color: #ffffff;
+}
+
+.prog .t {
+  font-weight: 600;
+  padding-top: 2px;
+}
+
+.prog .todo .t {
+  color: var(--muted);
+  font-weight: 500;
+}
+
+.prog .s {
+  font-weight: 400;
+  font-size: 14px;
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
+
+details {
+  margin-top: 20px;
+}
+
+summary {
+  cursor: pointer;
+  font-weight: 600;
+  min-height: 44px;
+  display: flex;
+  align-items: center;
+}
+
+.log {
+  margin: 8px 0 0;
+  padding: 12px 14px;
+  max-height: 320px;
+  overflow: auto;
+  background: #18201d;
+  color: #e6ece9;
+  border-radius: 10px;
+  font-family: var(--mono);
+  font-size: 13px;
+  line-height: 1.5;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
 @media (max-width: 640px) {
   .wz-card {
     padding: 24px 16px;

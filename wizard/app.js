@@ -1,8 +1,10 @@
-// Interface do wizard de instalação (ADR-009). Roda só no navegador: a única
-// requisição é a do release.json da própria página (versão mais recente).
-// Senhas e chaves ficam só na memória (objetos state e secrets); o que vai
-// para o armazenamento do navegador passa por lib/progress.js, que grava só
-// campos não secretos.
+// Interface do wizard de instalação (ADR-009). Roda só no navegador. No
+// caminho guiado, a única requisição é a do release.json da própria página
+// (versão mais recente); no automático (auto.js), as chamadas vão só para a
+// API do provedor. Senhas e chaves ficam só na memória (objetos state e
+// secrets); o que vai para o armazenamento do navegador passa por
+// lib/progress.js, que grava só campos não secretos.
+import { createAutomatic } from "./auto.js";
 import {
   buildEnv,
   checkBaseUrl,
@@ -64,6 +66,7 @@ export function start({
   clipboard = globalThis.navigator?.clipboard,
   adapters = registeredAdapters,
   now = () => new Date(),
+  sleep = (ms) => new Promise((resolve) => globalThis.setTimeout(resolve, ms)),
 } = {}) {
   const win = doc.defaultView;
 
@@ -83,7 +86,8 @@ export function start({
   let state = initialState();
   let secrets = { authSecret: "", installCode: "" };
   let regenerated = false;
-  const release = { repository: DEFAULT_REPOSITORY, tag: "" };
+  // `dist`: branch pública com o ZIP da versão, usada pelo caminho automático.
+  const release = { repository: DEFAULT_REPOSITORY, tag: "", dist: "" };
 
   const $ = (selector, root = doc) => root.querySelector(selector);
   const $$ = (selector, root = doc) => [...root.querySelectorAll(selector)];
@@ -109,6 +113,22 @@ export function start({
     }
     return target;
   }
+
+  const automatic = createAutomatic({
+    doc,
+    win,
+    storage,
+    fetchFn,
+    sleep,
+    nowMs: () => now().getTime(),
+    clipboard,
+    release,
+    adapters: ordered,
+    display: (target) => show(target),
+    goHome: () => show("home"),
+    goGuided: (id) => guided(id),
+    richText,
+  });
 
   // ── Campos ──────────────────────────────────────────────────────────────
   function fillFields() {
@@ -253,7 +273,25 @@ export function start({
     }
   }
 
+  function showAuto(target, focus = true) {
+    state.step = target;
+    for (const section of $$("[data-view]")) section.hidden = section.dataset.view !== target;
+    // Durante e depois da instalação, sair daqui deixaria a instalação sem tela.
+    $("#change-provider").hidden = target === "auto-install" || target === "auto-done";
+    $("#brand-sub").textContent = `Instalação automática · ${automatic.adapter?.name ?? ""}`;
+    automatic.render(target);
+    doc.title = `${$("h1", view(target))?.textContent ?? ""} · Instalação assistida`;
+    if (focus) {
+      win?.scrollTo?.(0, 0);
+      $("h1", view(target))?.focus();
+    }
+  }
+
   function show(id, notice, focus = true) {
+    if (id.startsWith("auto-")) {
+      showAuto(id, focus);
+      return;
+    }
     const target = id === "home" || !adapter() ? "home" : id;
     if (target !== "home") {
       const missing = firstIncomplete(target);
@@ -361,6 +399,16 @@ export function start({
       requirements.append(richText(doc.createElement("li"), text));
     }
 
+    const autoSaved = automatic.saved();
+    if (autoSaved) {
+      const { data, adapter: owner } = autoSaved;
+      $("#resume").hidden = false;
+      $("#resume-text").textContent =
+        data.phase === "done"
+          ? `${owner.name}, instalação automática em ${data.domain} concluída. Se ainda não guardou o código de instalação, continue: o assistente grava um código novo. A chave de acesso não fica salva: o assistente pede de novo.`
+          : `${owner.name}, instalação automática em ${data.domain || "um endereço temporário"}. A chave de acesso não fica salva: o assistente pede de novo e continua de onde parou. “Começar de novo” esquece esta instalação, mas o que já foi criado fica na conta: para remover, continue e use “Desfazer”.`;
+      return;
+    }
     const saved = loadProgress(storage);
     const resumable =
       saved &&
@@ -376,6 +424,17 @@ export function start({
   }
 
   function choose(id) {
+    const item = ordered.find((entry) => entry.id === id);
+    if (item?.mode === "automatic") {
+      state.provider = id;
+      automatic.choose(item);
+      return;
+    }
+    guided(id);
+  }
+
+  /** Caminho guiado do provedor (também o de um provedor automático). */
+  function guided(id) {
     const keep = state.provider === id;
     if (!keep) {
       const fresh = initialState();
@@ -386,6 +445,10 @@ export function start({
   }
 
   $("#resume-continue").addEventListener("click", () => {
+    if (automatic.saved()) {
+      automatic.resume();
+      return;
+    }
     const saved = loadProgress(storage);
     if (!saved) return;
     // Na mesma aba, o estado em memória (com as senhas) continua valendo.
@@ -400,6 +463,7 @@ export function start({
 
   function restart() {
     clearProgress(storage);
+    automatic.reset();
     state = initialState();
     secrets = { authSecret: "", installCode: "" };
     regenerated = false;
@@ -609,7 +673,11 @@ export function start({
       if (typeof data?.repository === "string" && /^[\w.-]+\/[\w.-]+$/.test(data.repository)) {
         release.repository = data.repository;
       }
+      if (typeof data?.dist === "string" && /^[A-Za-z0-9._-]+$/.test(data.dist)) {
+        release.dist = data.dist;
+      }
       if (state.step === "publish") renderPublish();
+      if (state.step === "auto-welcome") automatic.render("auto-welcome");
     } catch {
       // Sem release.json (por exemplo, abrindo o arquivo localmente): link para a página de versões.
     }
@@ -626,6 +694,10 @@ export function start({
     },
     get secrets() {
       return secrets;
+    },
+    /** Caminho automático, só para os testes. */
+    get automatic() {
+      return automatic.state;
     },
     ready,
   };

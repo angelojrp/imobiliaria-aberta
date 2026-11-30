@@ -82,7 +82,7 @@ root_layout:
   - "biome.json, tsconfig.json, tsconfig.build.json, vitest.config.ts, drizzle.config.ts"
   - ".github/workflows/ci.yml — make verify"
   - ".github/workflows/commits.yml — make commit-check nos PRs"
-  - ".github/workflows/release.yml — release-please na main: PR de release, tag, ZIP, notas e back-merge"
+  - ".github/workflows/release.yml — release-please na main: PR de release, tag, ZIP, notas, ZIP na branch dist e back-merge"
   - ".github/workflows/wizard.yml — publica o wizard de instalação no GitHub Pages a partir da main"
   - ".gitattributes — export-ignore do wizard/ no ZIP da release"
   - "wizard/ — wizard de instalação, página estática (ADR-009)"
@@ -242,7 +242,7 @@ releases:
 # ─────────────────────────────────────────────────────────────────────────────
 
 installation_wizard:
-  status: partial # ADR-009 (#104); guiado e escolha do provedor na #108; automático na #109
+  status: implemented # ADR-009 (#104); guiado e escolha do provedor na #108; automático na #109
   decision: ../../docs/adr/adr-009-wizard-de-instalacao.md
   location: "wizard/ — página estática, fora de src/ e do ZIP da release (export-ignore no .gitattributes)"
   readme: ../../wizard/README.md
@@ -250,7 +250,7 @@ installation_wizard:
     url: "https://angelojrp.github.io/open-real-estate/wizard/"
     workflow: ../../.github/workflows/wizard.yml
     source: "sempre a main; a cada push que muda wizard/ e ao fim do release.yml"
-    release_info: "release.json gravado na publicação ({repository, tag}) para o link direto do ZIP"
+    release_info: "release.json gravado na publicação ({repository, tag, dist}) para o link direto do ZIP; dist só quando a branch dist tem o ZIP da tag"
     repository_settings: "Pages com fonte GitHub Actions; ambiente github-pages aceitando main e develop"
   build: "Nenhum: HTML, CSS e módulos JS servidos como estão, sem dependências; wizard/lib e wizard/providers com // @ts-check (allowJs no tsconfig)"
   guided_steps:
@@ -263,9 +263,10 @@ installation_wizard:
   tests:
     - "test/wizard-config.test.ts: variáveis contra loadConfig e o leitor de URL do mysql2; .env contra util.parseEnv"
     - "test/wizard-ui.test.ts: etapas com happy-dom; nada secreto no armazenamento; só o release.json na rede; CSP"
+    - "test/wizard-automatic.test.ts: caminho automático contra a API simulada (test/fixtures/fake-hosting-api.ts, respostas da #105 com dados fictícios): instalação do zero, endereço com site bloqueado, token só no Authorization da API, retomada sem refazer etapas, desfazer sem tocar no site principal"
   runtime: "Só no navegador do corretor, sem servidor do projeto. Se a API de um provedor recusar o navegador (CORS), o caminho automático dele roda num executável local com o mesmo adaptador; proxy do projeto não é opção."
   ends_at: "/instalar do site, único lugar onde o primeiro dono é criado"
-  release_source: "open-real-estate-vX.Y.Z.zip da release mais recente (releases.artifact); não depende de conectar o GitHub ao painel"
+  release_source: "open-real-estate-vX.Y.Z.zip da release mais recente (releases.artifact); não depende de conectar o GitHub ao painel. No automático, a hospedagem clona por HTTPS a branch pública dist (commit único com o ZIP, gravado pelo release.yml) e faz o build do ZIP clonado: o navegador não envia nem baixa o arquivo (CORS, #105)"
   adapters:
     path: "wizard/providers/<id>/"
     modes:
@@ -273,12 +274,13 @@ installation_wizard:
       guided: "Instruções e imagens das telas do painel do provedor; o corretor preenche os dados."
       other: "'Outro provedor': guiado genérico, com o texto do roteiro de instalação e sem imagens."
     contract: [id, name, mode, requirements, steps, checkedAt]
-    automatic_contract: "Por etapa: leitura do estado atual, plano, execução e desfazer. Operações assíncronas acompanhadas até terminar, sem reenviar a escrita."
+    automatic_contract: "Por etapa (AutomaticStep em wizard/providers/contract.js): leitura do estado atual, plano, execução e desfazer. Operações assíncronas acompanhadas até terminar, sem reenviar a escrita. Cada etapa roda de novo sem duplicar nada (retomar e tentar de novo a partir da que falhou); o progresso marca o que o wizard pediu para criar, e só isso é desfeito. Execução e desfazer em wizard/lib/automatic.js; cliente da API em wizard/lib/api.js."
     stale_after: "12 meses desde checkedAt: aviso de que as telas podem ter mudado"
     proposal: "Issue com plano e data do teste; PR com a pasta do adaptador, imagens (guiado) ou testes com respostas gravadas sem dados reais (automático) e evidência de instalação completa até o /instalar."
   provider_names_allowed_in: ["interface do wizard", "wizard/providers/"]
   security:
-    - "Token do provedor e senhas só na memória da página; nunca em localStorage, sessionStorage, IndexedDB, cookie, endereço da página ou log."
+    - "Token do provedor e senhas só na memória da página; nunca em localStorage, sessionStorage, IndexedDB, cookie, endereço da página ou log. O token vai só no cabeçalho Authorization das chamadas à apiOrigin do adaptador (wizard/lib/api.js)."
+    - "Ao retomar numa página nova, o automático troca a senha do banco que ele criou e grava AUTH_SECRET e INSTALL_CODE novos: nenhum segredo precisa ficar salvo."
     - "Progresso salvo no navegador sem segredos (provedor, etapa, domínio, nomes); ao retomar, token e senhas são pedidos de novo."
     - "AUTH_SECRET, INSTALL_CODE e senha do banco gerados no navegador com crypto.getRandomValues."
     - "Segredos saem do navegador só para a própria hospedagem."
