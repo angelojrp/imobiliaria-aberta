@@ -2,7 +2,8 @@ name: wizard
 
 # Publica o wizard de instalação (wizard/, ADR-009) no GitHub Pages, em
 # <pages>/wizard/, sempre com o conteúdo da main. Grava ao lado o release.json
-# com a versão mais recente publicada, que o wizard usa no link direto do ZIP.
+# com a versão mais recente publicada, que o wizard usa no link direto do ZIP,
+# e a branch com o ZIP dela (dist), que a instalação automática clona.
 #
 # Roda a cada push na main que muda o wizard e ao fim do workflow de release,
 # quando sai uma versão nova. Pré-requisitos no repositório: Pages com a fonte
@@ -44,8 +45,14 @@ jobs:
           rm -f _site/wizard/README.md
           # Release mais recente publicada (rascunhos e pré-releases ficam de fora).
           TAG=$(gh release view --repo "$GITHUB_REPOSITORY" --json tagName --jq .tagName 2>/dev/null || true)
-          jq -n --arg repository "$GITHUB_REPOSITORY" --arg tag "$TAG" \
-            '{repository: $repository, tag: $tag}' > _site/wizard/release.json
+          # Branch com o ZIP dessa versão, para a instalação automática (release.yml).
+          # Sem ela, o wizard oferece só o caminho guiado.
+          DIST=""
+          if [ -n "$TAG" ] && gh api "repos/$GITHUB_REPOSITORY/contents/open-real-estate-$TAG.zip?ref=dist" --silent 2>/dev/null; then
+            DIST=dist
+          fi
+          jq -n --arg repository "$GITHUB_REPOSITORY" --arg tag "$TAG" --arg dist "$DIST" \
+            '{repository: $repository, tag: $tag, dist: $dist}' > _site/wizard/release.json
           cat _site/wizard/release.json
       - uses: actions/upload-pages-artifact@v3
 
