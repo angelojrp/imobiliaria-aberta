@@ -7,11 +7,13 @@ decisions:
   - ../../docs/adr/adr-001-instalacao-individual.md
   - ../../docs/adr/adr-002-stack-da-aplicacao.md
   - ../../docs/adr/adr-005-licenca-do-projeto.md
+  - ../../docs/adr/adr-009-wizard-de-instalacao.md
 
 description: >
   Escopo infra: requisitos de hospedagem, build e inicialização, ambiente
-  local, tarefas, CI e atualização. Provedores não são citados pelo nome,
-  exceto no plano de referência (reference_plan).
+  local, tarefas, CI, atualização e wizard de instalação. Provedores não são
+  citados pelo nome, exceto no plano de referência (reference_plan) e na
+  interface e nos adaptadores do wizard (installation_wizard, ADR-009).
 
 # ─────────────────────────────────────────────────────────────────────────────
 # HOSPEDAGEM (instalação individual)
@@ -40,7 +42,7 @@ hosting_requirements:
   installation_guide: ../../docs/guides/installation.md
   update_guide: ../../docs/guides/updating.md
   rules:
-    - "Documentação descreve requisitos, nunca nomes de provedores, exceto em reference_plan."
+    - "Documentação descreve requisitos, nunca nomes de provedores, exceto em reference_plan e em installation_wizard.provider_names_allowed_in (ADR-009)."
     - "Requisito novo ou alterado entra no README, no roteiro de instalação e nas verificações do instalador (src/installer/environment.ts) no mesmo PR."
   reference_plan: # ADR-002, Plano de referência. Parâmetro de recursos, não exigência.
     provider: Hostinger
@@ -230,3 +232,37 @@ releases:
     - "Back-merge e PRs develop → main com merge commit, nunca squash."
     - "A opção do repositório que permite ao GitHub Actions criar PRs precisa estar ligada."
     - "Sem pré-versões automáticas; pré-release manual é ignorada pelo painel."
+
+# ─────────────────────────────────────────────────────────────────────────────
+# WIZARD DE INSTALAÇÃO (ADR-009)
+# ─────────────────────────────────────────────────────────────────────────────
+
+installation_wizard:
+  status: decided # ADR-009 (#104); código nas issues #108 e #109
+  decision: ../../docs/adr/adr-009-wizard-de-instalacao.md
+  location: "wizard/ — página estática, fora de src/ e do ZIP da release (export-ignore no .gitattributes)"
+  runtime: "Só no navegador do corretor, sem servidor do projeto. Se a API de um provedor recusar o navegador (CORS), o caminho automático dele roda num executável local com o mesmo adaptador; proxy do projeto não é opção."
+  ends_at: "/instalar do site, único lugar onde o primeiro dono é criado"
+  release_source: "open-real-estate-vX.Y.Z.zip da release mais recente (releases.artifact); não depende de conectar o GitHub ao painel"
+  adapters:
+    path: "wizard/providers/<id>/"
+    modes:
+      automatic: "Usa a API do provedor com um token do corretor; também oferece o caminho guiado."
+      guided: "Instruções e imagens das telas do painel do provedor; o corretor preenche os dados."
+      other: "'Outro provedor': guiado genérico, com o texto do roteiro de instalação e sem imagens."
+    contract: [id, name, mode, requirements, steps, checkedAt]
+    automatic_contract: "Por etapa: leitura do estado atual, plano, execução e desfazer. Operações assíncronas acompanhadas até terminar, sem reenviar a escrita."
+    stale_after: "12 meses desde checkedAt: aviso de que as telas podem ter mudado"
+    proposal: "Issue com plano e data do teste; PR com a pasta do adaptador, imagens (guiado) ou testes com respostas gravadas sem dados reais (automático) e evidência de instalação completa até o /instalar."
+  provider_names_allowed_in: ["interface do wizard", "wizard/providers/"]
+  security:
+    - "Token do provedor e senhas só na memória da página; nunca em localStorage, sessionStorage, IndexedDB, cookie, endereço da página ou log."
+    - "Progresso salvo no navegador sem segredos (provedor, etapa, domínio, nomes); ao retomar, token e senhas são pedidos de novo."
+    - "AUTH_SECRET, INSTALL_CODE e senha do banco gerados no navegador com crypto.getRandomValues."
+    - "Segredos saem do navegador só para a própria hospedagem."
+    - "CSP estrita: default-src 'self', script-src 'self', connect-src limitado às APIs dos adaptadores automáticos, frame-ancestors 'none'. Sem script, fonte, estilo ou analytics de terceiros."
+    - "Orientar token com menor escopo e validade possíveis e revogação ao terminar."
+  hosting_safety:
+    - "Nunca substituir nem apagar um site existente; domínio, pasta, banco ou aplicação já existentes param o wizard. Sem opção de sobrescrever."
+    - "Desfazer remove só o que o wizard criou na sessão, na ordem inversa, e nunca o site principal da conta (apagá-lo numa conta com um único site removeu a conta inteira em 2026-11-30)."
+    - "Toda alteração na conta é precedida de leitura do estado e de confirmação do corretor."
