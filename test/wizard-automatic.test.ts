@@ -154,15 +154,16 @@ describe("wizard automático: instalação do zero", () => {
     expect(clone?.body).toEqual({
       repository_url: "https://github.com/angelojrp/open-real-estate.git",
       branch: "dist",
-      directory: "ore-release-v0.2.0",
+      directory: expect.stringMatching(/^ore-release-v0\.2\.0-[a-z0-9]{6}$/),
     });
+    const directory = (clone?.body as { directory?: string } | undefined)?.directory ?? "";
     const build = [...api.builds.values()][0];
     expect(build?.body).toMatchObject({
       node_version: 22,
       entry_file: "dist/server.js",
       build_script: "build",
       source_type: "archive",
-      source_options: { archive_path: "ore-release-v0.2.0/open-real-estate-v0.2.0.zip" },
+      source_options: { archive_path: `${directory}/open-real-estate-v0.2.0.zip` },
     });
     expect(api.count("POST", /\/ssl\/setup$/)).toBe(1);
 
@@ -181,6 +182,9 @@ describe("wizard automático: instalação do zero", () => {
     w.$('input[name="a-mode"][value="temp"]').click();
     w.fill("#a-site-name", "Imobiliária Exemplo");
     w.submit("a-where-form");
+    // O endereço temporário já vem com certificado: a revisão não promete criar um.
+    expect(w.$("#a-plan-list").textContent).toContain("já vem com certificado");
+    expect(w.$("#a-plan-list").textContent).not.toContain("O certificado de segurança");
     await installUntil(w, "auto-done");
     const created = w.api.calls.find((call) => /\/onboardings$/.test(call.path));
     expect(created?.body).toEqual({ domain: "sol-azul-1.hostingersite.com" });
@@ -356,6 +360,11 @@ describe("wizard automático: falha, retomada e desfazer", () => {
     expect(w.$("#a-fail-message").textContent).toContain("build");
     expect(w.$('#a-progress [data-step="deploy"]').textContent).toContain("falhou");
     expect(w.$("#a-log").textContent).toContain("ETIMEDOUT");
+    // A análise da hospedagem vem em HTML e vai para o registro como texto.
+    const log = w.$("#a-log").textContent;
+    expect(log).toContain("análise da hospedagem: O registro de pacotes não respondeu & parou.");
+    expect(log).toContain("- Confira o .env.");
+    expect(log).not.toMatch(/<\/?(p|code|ul|li)>|&amp;/);
 
     w.$("#a-retry").click();
     await vi.waitFor(() => expect(w.current()).toBe("auto-done"));
@@ -467,9 +476,52 @@ describe("wizard automático: falha, retomada e desfazer", () => {
     w.submit("a-connect-form");
     await vi.waitFor(() => expect(w.current()).toBe("auto-done"));
     const clones = api.calls.filter((call) => call.path.endsWith("/git/repositories/deploy"));
-    expect(clones.at(-1)?.body).toMatchObject({ branch: "dist", directory: "ore-release-v0.3.0" });
+    const directory = (clones.at(-1)?.body as { directory?: string } | undefined)?.directory ?? "";
+    expect(clones.at(-1)?.body).toMatchObject({ branch: "dist" });
+    expect(directory).toMatch(/^ore-release-v0\.3\.0-[a-z0-9]{6}$/);
     expect([...api.builds.values()].at(-1)?.body).toMatchObject({
-      source_options: { archive_path: "ore-release-v0.3.0/open-real-estate-v0.3.0.zip" },
+      source_options: { archive_path: `${directory}/open-real-estate-v0.3.0.zip` },
+    });
+  });
+
+  it("retomada com build começado acompanha esse build, com a versão dele", async () => {
+    const api = new FakeHostingApi();
+    api.holdBuilds = true;
+    const first = setup({ api });
+    await installOwn(first, "auto-install");
+    expect(first.$("#a-fail-message").textContent).toContain("demorando");
+    const saved = first.window.localStorage.getItem(AUTO_STORAGE_KEY);
+
+    // Saiu uma versão nova enquanto a página estava fechada.
+    api.holdBuilds = false;
+    const w = setup({ api, saved, release: { ...RELEASE, tag: "v0.3.0" } });
+    await w.wizard.ready;
+    w.$("#resume-continue").click();
+    w.fill("#a-token", VALID_TOKEN);
+    w.submit("a-connect-form");
+    await vi.waitFor(() => expect(w.current()).toBe("auto-done"));
+    expect(api.count("POST", /\/git\/repositories\/deploy$/)).toBe(1);
+    expect(api.count("POST", /\/nodejs\/builds$/)).toBe(1);
+    expect(w.$("#a-log").textContent).not.toContain("Versão atualizada");
+    expect(w.$("#a-log").textContent).toContain("v0.2.0 montada");
+  });
+
+  it("nova tentativa clona numa pasta nova, mesmo depois que a branch foi regravada", async () => {
+    const api = new FakeHostingApi();
+    api.failBuilds = 1;
+    const w = setup({ api });
+    await installOwn(w, "auto-install");
+    api.distRewritten = true;
+
+    w.$("#a-retry").click();
+    await vi.waitFor(() => expect(w.current()).toBe("auto-done"));
+    const dirs = api.calls
+      .filter((call) => call.path.endsWith("/git/repositories/deploy"))
+      .map((call) => (call.body as { directory: string }).directory);
+    expect(dirs).toHaveLength(2);
+    expect(new Set(dirs).size).toBe(2);
+    expect([...api.builds.values()].at(-1)?.body).toMatchObject({
+      source_options: { archive_path: `${dirs[1]}/open-real-estate-v0.2.0.zip` },
     });
   });
 
@@ -535,5 +587,39 @@ describe("wizard automático: falha, retomada e desfazer", () => {
     w.$("#a-retry").click();
     await vi.waitFor(() => expect(w.current()).toBe("auto-done"));
     expect(api.count("POST", /\/nodejs\/builds$/)).toBe(1);
+  });
+
+  it("o aviso de inicialização lenta da hospedagem não reprova a conferência", async () => {
+    const api = new FakeHostingApi();
+    api.runtimeErrors = [
+      "App did not call listen() within 3 seconds. Possible causes: (1) ... (2) App is hanging at startup.",
+    ];
+    const w = setup({ api });
+    await installOwn(w);
+    expect(w.$("#a-log").textContent).toContain(
+      "aviso da hospedagem (a aplicação demorou a iniciar)",
+    );
+  });
+
+  it("a nova tentativa da conferência só considera erros registrados depois", async () => {
+    const api = new FakeHostingApi();
+    api.runtimeErrors = ["Falha ao conectar no banco (fictício)"];
+    const w = setup({ api });
+    await installOwn(w, "auto-install");
+
+    // Erro novo, depois do que já foi mostrado: reprova de novo.
+    api.runtimeLog.push({
+      timestamp: "2026-12-01T12:00:09Z",
+      level: "ERROR",
+      message: "Tabela ausente (fictício)",
+    });
+    w.$("#a-retry").click();
+    await vi.waitFor(() => expect(w.$("#a-log").textContent).toContain("Tabela ausente"));
+    await vi.waitFor(() => expect(w.$("#a-failure").hidden).toBe(false));
+    expect(w.current()).toBe("auto-install");
+
+    // Sem erro novo no log (os antigos continuam lá): passa.
+    w.$("#a-retry").click();
+    await vi.waitFor(() => expect(w.current()).toBe("auto-done"));
   });
 });

@@ -73,6 +73,16 @@ export class FakeHostingApi {
   nextVhost: Site["vhost_type"] = "addon";
   /** Erros de execução que a aplicação registra depois do deploy. */
   runtimeErrors: string[] = [];
+  /** Linhas do log da aplicação com horário e nível próprios. */
+  runtimeLog: { timestamp: string; level: string; message: string }[] = [];
+  /** Builds ficam em andamento (a página fecha antes de terminar). */
+  holdBuilds = false;
+  /**
+   * A branch com o ZIP foi regravada (commit órfão): numa pasta já clonada, a
+   * hospedagem faz git pull, que falha (observado na validação da #118).
+   */
+  distRewritten = false;
+  private cloned = new Set<string>();
   private freeCount = 0;
   private buildCount = 0;
 
@@ -216,6 +226,18 @@ export class FakeHostingApi {
       return [200, { message: "Request accepted" }];
     }
     if (sub === "/git/repositories/deploy" && method === "POST") {
+      const key = `${domain}/${body.directory}`;
+      if (this.cloned.has(key) && this.distRewritten) {
+        return [
+          200,
+          {
+            is_success: false,
+            output:
+              "fatal: Need to specify how to reconcile divergent branches.\nDeployment failed",
+          },
+        ];
+      }
+      this.cloned.add(key);
       return [200, { is_success: true, output: `Cloning into '${body.directory}'...\ndone.` }];
     }
     if (sub === "/nodejs/builds" && method === "POST") {
@@ -239,7 +261,10 @@ export class FakeHostingApi {
     if (m && method === "GET") {
       return [
         200,
-        { analysis: "O registro de pacotes não respondeu.", solution: "Tente de novo." },
+        {
+          analysis: "<p>O registro de pacotes <code>não</code> respondeu &amp; parou.</p>",
+          solution: "<ul><li>Tente de novo.</li><li>Confira o <code>.env</code>.</li></ul>",
+        },
       ];
     }
     m = sub.match(/^\/nodejs\/builds\/([^/]+)$/);
@@ -247,7 +272,8 @@ export class FakeHostingApi {
       const build = this.builds.get(m[1] ?? "");
       if (!build) return [404, { message: "Not found" }];
       build.polls++;
-      const state = build.polls < 2 ? "running" : build.fail ? "failed" : "completed";
+      const state =
+        this.holdBuilds || build.polls < 2 ? "running" : build.fail ? "failed" : "completed";
       return [200, { uuid: build.uuid, state }];
     }
     if (sub === "/ssl/status" && method === "GET") {
@@ -268,13 +294,16 @@ export class FakeHostingApi {
       return [
         200,
         {
-          logs: this.runtimeErrors.map((message) => ({
-            timestamp: "2026-12-01T12:00:05Z",
-            level: "ERROR",
-            message,
-          })),
+          logs: [
+            ...this.runtimeErrors.map((message) => ({
+              timestamp: "2026-12-01T12:00:05Z",
+              level: "ERROR",
+              message,
+            })),
+            ...this.runtimeLog,
+          ],
           started_at: deployed,
-          total_lines: this.runtimeErrors.length,
+          total_lines: this.runtimeErrors.length + this.runtimeLog.length,
           last_deployed_at: deployed,
         },
       ];

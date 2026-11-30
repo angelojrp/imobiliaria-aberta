@@ -103,6 +103,9 @@ export const STEP_IDS = /** @type {const} */ ([
  * - `done`: etapas concluídas, separadas por vírgula.
  * - `siteRequested` e `dbRequested`: o wizard pediu a criação do site e do
  *   banco. Só o que tem essa marca pode ser desfeito.
+ * - `buildUuid`: o build em andamento; vazio depois de um build que falhou.
+ * - `checkAfter`: horário do último erro do log já mostrado; a nova tentativa
+ *   da conferência só considera os erros posteriores.
  * @typedef {{
  *   provider: string,
  *   phase: "" | "install" | "done",
@@ -121,6 +124,7 @@ export const STEP_IDS = /** @type {const} */ ([
  *   dbName: string,
  *   dbRequested: boolean,
  *   buildUuid: string,
+ *   checkAfter: string,
  *   done: string,
  *   failed: string,
  * }} AutoProgress

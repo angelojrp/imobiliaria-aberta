@@ -17,10 +17,10 @@ const hostinger = {
   checkedAt: "2026-11-30",
   automatic: {
     apiOrigin: API_ORIGIN,
-    tokenUrl: "https://hpanel.hostinger.com/profile/api",
+    tokenUrl: "https://hpanel.hostinger.com/api",
     tokenSteps: [
-      "Abra o hPanel na página **Perfil › API** (o link abre em outra aba).",
-      "Clique em **Gerar token** (ou “Novo token”), dê o nome **instalador-imoveis** e escolha a validade de **1 dia**.",
+      "Abra o hPanel na página **API**, aba **Tokens de API** (o link abre em outra aba).",
+      "Clique em **Novo token**, dê o nome **instalador-imoveis** e escolha a validade de **1 dia**.",
       "Copie o token e cole no campo abaixo.",
     ],
     readAccount,
