@@ -189,6 +189,23 @@ describe("cadastro de imóveis e ofertas no painel", async () => {
     expect(await db.select().from(properties)).toHaveLength(0);
   });
 
+  it("grava a área com casa decimal e a mostra com vírgula no painel e no site", async () => {
+    const jar = await loginWithLink(app, mailer, users.owner.email);
+    const id = await createListing(jar, { ...listing, builtArea: "120,5", landArea: "360.5" });
+    const [property] = await db.select().from(properties).where(eq(properties.id, id));
+    expect(property).toMatchObject({ builtArea: 120.5, landArea: 360.5 });
+
+    const panel = await browse(app, jar, { url: `/painel/imoveis/${id}` });
+    expect(panel.body).toContain('name="builtArea" value="120,5"');
+    expect(panel.body).toContain('name="landArea" value="360,5"');
+
+    const offer = await offerOf(id);
+    await post(jar, `/painel/imoveis/${id}/ofertas/${offer.id}/publicar`);
+    const site = await home();
+    expect(site).toContain("<span>120,5 m²</span>");
+    expect(site).toContain("<span>360,5 m² de terreno</span>");
+  });
+
   it("ignora campos fora do formulário, como o estado da oferta", async () => {
     const jar = await loginWithLink(app, mailer, users.owner.email);
     const id = await createListing(jar, { ...listing, status: "published" });
@@ -208,6 +225,7 @@ describe("cadastro de imóveis e ofertas no painel", async () => {
     const afterPublish = await offerOf(id);
     expect(afterPublish.status).toBe("published");
     expect(afterPublish.publishedAt).toBeInstanceOf(Date);
+    expect(afterPublish.availabilityCheckedAt).toEqual(afterPublish.publishedAt);
 
     let site = await home();
     expect(site).toContain(listing.title);
@@ -232,7 +250,12 @@ describe("cadastro de imóveis e ofertas no painel", async () => {
     expect(withdrawnAgain.headers.location).toBe(`/painel/imoveis/${id}?aviso=nao-publicada`);
 
     await post(jar, `${offerUrl}/publicar`);
-    expect((await offerOf(id)).status).toBe("published");
+    const republished = await offerOf(id);
+    expect(republished.status).toBe("published");
+    expect(republished.availabilityCheckedAt).toEqual(republished.publishedAt);
+    expect(republished.availabilityCheckedAt?.getTime()).toBeGreaterThan(
+      afterPublish.availabilityCheckedAt?.getTime() ?? 0,
+    );
     expect(await home()).toContain(listing.title);
   });
 
@@ -245,6 +268,10 @@ describe("cadastro de imóveis e ofertas no painel", async () => {
     expect(offer.availabilityCheckedAt).toBeNull();
     await post(jar, `${offerUrl}/publicar`);
     expect(await home()).toContain(listing.title);
+    expect((await offerOf(id)).availabilityCheckedAt).toBeInstanceOf(Date);
+    const published = await browse(app, jar, { url: `/painel/imoveis/${id}` });
+    expect(published.body).toContain("última confirmação em");
+    expect(published.body).not.toContain("nunca confirmada");
 
     const unavailable = await post(jar, `${offerUrl}/indisponivel`);
     expect(unavailable.statusCode).toBe(303);
@@ -254,6 +281,13 @@ describe("cadastro de imóveis e ofertas no painel", async () => {
     expect(after.status).toBe("published");
     expect(after.availabilityCheckedAt).toBeInstanceOf(Date);
     expect(await home()).not.toContain(listing.title);
+
+    // Republicar a indisponível não confirma a disponibilidade.
+    await post(jar, `${offerUrl}/retirar`);
+    await post(jar, `${offerUrl}/publicar`);
+    const republished = await offerOf(id);
+    expect(republished.available).toBe(false);
+    expect(republished.availabilityCheckedAt).toEqual(after.availabilityCheckedAt);
 
     const confirmed = await post(jar, `${offerUrl}/disponivel`);
     expect(confirmed.headers.location).toBe(

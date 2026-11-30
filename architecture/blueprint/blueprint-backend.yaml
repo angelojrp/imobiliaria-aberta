@@ -157,6 +157,7 @@ http:
     - "Exceção: a rota-ponte /api/auth/* (src/auth/fastify.ts) não declara schema; o Better Auth valida cada endpoint."
     - "Toda resposta leva nosniff, X-Frame-Options DENY e Referrer-Policy; HTML leva CSP só com 'self' (src/app.ts)."
     - "/tema.css responde text/css com cache-control no-cache e ETag, gerado a partir da identidade do site (só as variáveis da paleta)."
+    - "/imoveis/:id e /imoveis/:id/fotos respondem com cache-control no-cache em 200, 404 e 410: o navegador revalida, e uma oferta que volta ao ar não fica presa num 410 guardado."
     - "/assets/* responde com Content-Type fixo por arquivo; com ?v= igual ao hash atual, cache-control public, max-age=31536000, immutable; sem ele, max-age=3600."
     - "/identidade/:arquivo responde só o logotipo ou a foto em uso, com cache-control public, max-age=3600."
     - "O log de requisição não registra a querystring (o link de acesso leva o token na URL)."
@@ -255,7 +256,7 @@ authentication:
 catalog:
   status: implemented
   tables:
-    properties: "Imóvel: tipo, título, descrição, características opcionais (quartos, banheiros, vagas, área útil e do terreno em m²) e localização (município, bairro, referência, ponto opcional e precisão exibida)."
+    properties: "Imóvel: tipo, título, descrição, características opcionais (quartos, banheiros, vagas, área útil e do terreno em m², com até uma casa decimal) e localização (município, bairro, referência, ponto opcional e precisão exibida)."
     offers: "Oferta de um imóvel: finalidade, preço em centavos, estado e data da última publicação. No máximo uma por finalidade (índice único property_id + purpose)."
     property_attributes: "Campo adicional de um tipo de imóvel (ADR-007): nome único por tipo, formato (text ou number), unidade e is_public (padrão false)."
     property_attribute_values: "Valor de um campo num imóvel (chave property_id + attribute_id): text_value ou number_value; em branco = sem linha. FK para o campo sem cascata."
@@ -274,8 +275,8 @@ catalog:
     - "Toda oferta nasce em rascunho; publicar grava published_at; retirar tira do site sem apagar; editar não muda o estado."
     - "Sem exclusão de imóvel ou oferta no MVP."
     - "O site público lê o catálogo só pelas consultas de src/catalog/catalog.ts (listPublishedOffers), que filtram status = published e available = true e selecionam só campos públicos."
-    - "A busca pública filtra a localidade só depois do corte publicLocation (matchesLocality): um bairro não autorizado não serve de filtro. Filtro desconhecido na querystring responde 400 com a busca limpa, sem refletir o valor."
-    - "Disponibilidade (#19): available e availability_checked_at na oferta; confirmar ou marcar indisponível grava a data da verificação; oferta indisponível não aparece no site, mesmo publicada."
+    - "A busca pública filtra a localidade só depois do corte publicLocation (matchesLocality), sobre município, bairro e referência: um bairro ou uma referência não autorizados não servem de filtro (#76). Filtro desconhecido na querystring responde 400 com a busca limpa, sem refletir o valor."
+    - "Disponibilidade (#19): available e availability_checked_at na oferta; confirmar ou marcar indisponível grava a data da verificação; publicar ou republicar uma oferta disponível também grava (#75), e a indisponível mantém a data anterior; oferta indisponível não aparece no site, mesmo publicada."
     - "Localização (#17): município obrigatório no formulário; bairro, referência e ponto opcionais; publicar não exige coordenadas."
     - "Precisão exibida cumulativa (city < neighborhood < reference < point), escolhida pelo corretor por imóvel, sem padrão no formulário; o nível escolhido exige o próprio dado. Imóveis anteriores ficam em city."
     - "O site e o feed recebem só a localização cortada por publicLocation; os dados não autorizados continuam no painel."

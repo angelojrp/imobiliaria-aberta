@@ -12,9 +12,9 @@ O MVP deve permitir que um corretor instale o site numa hospedagem compartilhada
 | Cadastro simplificado | O corretor cria, edita, publica e retira uma oferta de venda ou aluguel. |
 | Fotografias | O corretor adiciona fotos pelo celular, escolhe a principal e as vê no anúncio. As fotos publicadas não carregam a localização gravada pela câmera. |
 | Localização | O corretor registra município, bairro ou localidade e, quando quiser, um ponto no mapa. A página pública mostra só a localização autorizada. |
-| Busca simples | O visitante filtra ofertas publicadas e disponíveis por finalidade, tipo e localidade. |
+| Busca simples | O visitante filtra ofertas publicadas e disponíveis por finalidade, tipo e localidade: município, bairro ou a referência, quando o corretor a torna pública. |
 | Contato por WhatsApp | O visitante abre uma conversa com o número configurado a partir do anúncio. |
-| Confirmação de disponibilidade | O corretor confirma a disponibilidade, com a data registrada, ou marca a oferta como indisponível. A oferta indisponível sai da busca. |
+| Confirmação de disponibilidade | Publicar uma oferta disponível já registra a confirmação com a data; depois, o corretor confirma de novo a disponibilidade, com a data registrada, ou marca a oferta como indisponível. A oferta indisponível sai da busca. |
 | Campo adicional por tipo | O corretor configura e preenche um atributo adicional por tipo de imóvel sem alterar o cadastro comum. |
 | Atualização | O painel mostra a versão instalada e avisa quando há uma versão nova, destacando correções de segurança, e o [roteiro de atualização](../guides/updating.md) preserva os dados. |
 

@@ -24,7 +24,7 @@ Antes desta decisão, o banco só tinha as tabelas da instalação e da autentic
 
 ### 1. Imóvel e oferta são registros separados
 
-- **Imóvel** (`properties`): o que descreve o bem e não muda com a negociação. Tipo, título, descrição e características (quartos, banheiros, vagas, área útil e área do terreno, em m²). As características são opcionais, porque um terreno não tem quartos.
+- **Imóvel** (`properties`): o que descreve o bem e não muda com a negociação. Tipo, título, descrição e características (quartos, banheiros, vagas, área útil e área do terreno, em m² com até uma casa decimal). As características são opcionais, porque um terreno não tem quartos.
 - **Oferta** (`offers`): a negociação do imóvel. Finalidade, preço e estado de publicação. Pertence a um imóvel e sai junto com ele (chave estrangeira em cascata).
 - Um imóvel tem **no máximo uma oferta por finalidade** (índice único em `property_id, purpose`). O mesmo imóvel pode estar à venda e para alugar ao mesmo tempo, com preços e publicação independentes.
 
@@ -117,7 +117,7 @@ Dono e assistente cadastram, editam, publicam e retiram ofertas ([ADR-003](adr-0
 
 ## Atualização — disponibilidade (#19)
 
-A oferta ganhou `available` (padrão verdadeiro) e `availability_checked_at` (null até a primeira verificação). Confirmar ou marcar como indisponível grava a data; `listPublishedOffers` passou a filtrar `available = true`. Disponibilidade é independente do estado de publicação: a oferta indisponível continua publicada e volta ao site quando confirmada de novo.
+A oferta ganhou `available` (padrão verdadeiro) e `availability_checked_at` (null até a primeira verificação). Confirmar ou marcar como indisponível grava a data; `listPublishedOffers` passou a filtrar `available = true`. Disponibilidade é independente do estado de publicação: a oferta indisponível continua publicada e volta ao site quando confirmada de novo. Desde a #75, publicar ou republicar uma oferta disponível também grava a data, como a confirmação; publicar uma indisponível mantém a data anterior.
 
 ## Atualização — localização (#17)
 

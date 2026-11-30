@@ -86,6 +86,46 @@ describe("formulário do imóvel", () => {
     });
   });
 
+  it("aceita área com uma casa decimal, com vírgula ou ponto", () => {
+    const cases: [string, number | null][] = [
+      ["120,5", 120.5],
+      ["120.5", 120.5],
+      ["1.200", 1200],
+      ["1.200,5", 1200.5],
+      ["0,5", 0.5],
+      ["", null],
+    ];
+    for (const [input, expected] of cases) {
+      const result = parseProperty({ ...valid, builtArea: input, landArea: input });
+      expect(result, input).toMatchObject({
+        ok: true,
+        value: { builtArea: expected, landArea: expected },
+      });
+    }
+  });
+
+  it("recusa área com mais de uma casa decimal ou fora do limite", () => {
+    for (const input of [
+      "120,55",
+      "120.55",
+      "1.200.5",
+      "0",
+      "0,0",
+      "abc",
+      "1,2,3",
+      "100.000.001",
+    ]) {
+      const result = parseProperty({ ...valid, builtArea: input });
+      expect(result, input).toMatchObject({
+        ok: false,
+        errors: {
+          builtArea:
+            "Use a área em m², com até uma casa decimal (ex.: 120 ou 120,5), ou deixe em branco.",
+        },
+      });
+    }
+  });
+
   it("aponta cada campo inválido", () => {
     const result = parseProperty({
       ...valid,
@@ -268,7 +308,7 @@ describe("busca por localidade", () => {
     expect(normalizeSearchText("  São   JOÃO ")).toBe("sao joao");
   });
 
-  it("compara só o município e o bairro autorizados", () => {
+  it("compara só o município e o bairro autorizados no nível do município", () => {
     const location = publicLocation({
       city: "Santa Cruz Cabrália",
       neighborhood: "Coroa Vermelha",
@@ -282,5 +322,23 @@ describe("busca por localidade", () => {
     expect(matchesLocality(location, "jangadas")).toBe(false);
     expect(matchesLocality({ ...location, neighborhood: "Coroa Vermelha" }, "coroa")).toBe(true);
     expect(matchesLocality(location, "   ")).toBe(true);
+  });
+
+  it("compara a referência só quando a precisão a mostra", () => {
+    const full = {
+      city: "Prado",
+      neighborhood: "Novo Prado",
+      reference: "Quadra 3, lote 12",
+      latitude: "-17.340000",
+      longitude: "-39.220000",
+    };
+    for (const locationPrecision of ["reference", "point"] as const) {
+      const location = publicLocation({ ...full, locationPrecision });
+      expect(matchesLocality(location, "QUADRA  3")).toBe(true);
+    }
+    for (const locationPrecision of ["city", "neighborhood"] as const) {
+      const location = publicLocation({ ...full, locationPrecision });
+      expect(matchesLocality(location, "quadra 3")).toBe(false);
+    }
   });
 });

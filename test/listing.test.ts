@@ -181,13 +181,35 @@ describe("página do imóvel", async () => {
     expect(page).toContain(
       '<meta property="og:title" content="Casa com <quintal> no Centro · R$ 450.000,00"/>',
     );
-    expect(page).toMatch(/<meta name="description" content="À venda e Para alugar · 3 quartos/);
-    expect(page).toMatch(/<meta property="og:description" content="[^"]+"/);
+    // Só a primeira finalidade leva maiúscula: "para alugar" fica no meio da frase (#90).
+    expect(page).toMatch(/<meta name="description" content="À venda e para alugar · 3 quartos/);
+    expect(page).toMatch(/<meta property="og:description" content="À venda e para alugar · /);
+    expect(page).not.toContain("Para alugar ·");
     expect(page).toMatch(
       new RegExp(
         `<meta property="og:image" content="${TEST_BASE_URL}/fotos/[0-9a-f-]{36}-og\\.jpg"/>`,
       ),
     );
+  });
+
+  it("pede revalidação a cada visita, e a oferta que volta ao ar não fica presa no 410", async () => {
+    const { id, offers } = await seed();
+    const noCache = async (url: string, status: number) => {
+      const page = await app.inject({ url });
+      expect(page.statusCode).toBe(status);
+      expect(page.headers["cache-control"]).toBe("no-cache");
+    };
+    await noCache(`/imoveis/${id}`, 200);
+    await noCache(`/imoveis/${id}/fotos`, 200);
+    await noCache(`/imoveis/${randomUUID()}`, 404);
+    await noCache("/imoveis/nao-existe", 404);
+    await noCache(`/imoveis/${randomUUID()}/fotos`, 404);
+    for (const offer of offers) await withdrawOffer(db, id, offer.id);
+    await noCache(`/imoveis/${id}`, 410);
+    await noCache(`/imoveis/${id}/fotos`, 410);
+    const [first] = offers;
+    if (first) await publishOffer(db, id, first.id);
+    await noCache(`/imoveis/${id}`, 200);
   });
 
   it("o cartão da busca é um único link para a página, com a finalidade filtrada", async () => {

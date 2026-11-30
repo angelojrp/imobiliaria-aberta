@@ -153,10 +153,10 @@ export const properties = mysqlTable(
     bedrooms: smallint("bedrooms", { unsigned: true }),
     bathrooms: smallint("bathrooms", { unsigned: true }),
     parkingSpaces: smallint("parking_spaces", { unsigned: true }),
-    /** Área útil ou construída, em m². */
-    builtArea: int("built_area", { unsigned: true }),
-    /** Área do terreno, em m². */
-    landArea: int("land_area", { unsigned: true }),
+    /** Área útil ou construída, em m², com até uma casa decimal. */
+    builtArea: decimal("built_area", { precision: 10, scale: 1, mode: "number" }),
+    /** Área do terreno, em m², com até uma casa decimal. */
+    landArea: decimal("land_area", { precision: 10, scale: 1, mode: "number" }),
     /** Município. Vazio só em imóveis cadastrados antes da localização (#17). */
     city: varchar("city", { length: 100 }).notNull().default(""),
     /** Bairro ou localidade (distrito, povoado, comunidade); vazio se não informado. */

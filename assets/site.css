@@ -947,6 +947,18 @@ main.site-main {
   color: var(--ink);
   background: var(--soft);
 }
+/* Área do corretor (#90): no fim do menu, com menos destaque que as páginas e o WhatsApp. */
+.hdr-nav .nav-staff,
+.menu-panel .nav-staff {
+  color: var(--muted);
+  font-size: 14px;
+  font-weight: 500;
+}
+.menu-panel .nav-staff {
+  margin-top: 4px;
+  border-top: 1px solid var(--line);
+  border-radius: 0 0 10px 10px;
+}
 .hdr-cta {
   display: none;
 }
@@ -2154,12 +2166,30 @@ main.pn-main {
   border-radius: var(--r-md);
   background: var(--surface);
 }
+/* Campo de arquivo: o botão que abre a seleção tem alvo de toque de 44 px (#90). */
 .pn-main input[type="file"] {
   width: 100%;
   min-width: 0;
   max-width: 100%;
+  min-height: 44px;
   font: inherit;
   font-size: 14px;
+  cursor: pointer;
+}
+.pn-main input[type="file"]::file-selector-button {
+  min-height: 44px;
+  margin-right: 10px;
+  padding: 0 14px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--r-md);
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+  font-weight: 650;
+  cursor: pointer;
+}
+.pn-main input[type="file"]::file-selector-button:hover {
+  background: var(--surface-2);
 }
 .pn-main small {
   color: var(--muted);

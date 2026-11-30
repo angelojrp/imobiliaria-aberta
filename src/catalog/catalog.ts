@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { and, asc, count, desc, eq, inArray, ne } from "drizzle-orm";
+import { and, asc, count, desc, eq, inArray, ne, sql } from "drizzle-orm";
 import type { Database } from "../db/client.js";
 import {
   offers,
@@ -165,7 +165,11 @@ export async function updateOfferPrice(
 
 export type TransitionResult = "changed" | "unchanged" | "not-found";
 
-/** Publica a oferta (de rascunho ou retirada). Publicar de novo não muda a data. */
+/**
+ * Publica a oferta (de rascunho ou retirada). Publicar de novo não muda a data.
+ * Publicar uma oferta disponível vale como confirmação da disponibilidade e
+ * grava a data da verificação; a indisponível mantém a data que tinha.
+ */
 export async function publishOffer(
   db: Database,
   propertyId: string,
@@ -174,7 +178,12 @@ export async function publishOffer(
   const now = new Date();
   const [result] = await db
     .update(offers)
-    .set({ status: "published", publishedAt: now, updatedAt: now })
+    .set({
+      status: "published",
+      publishedAt: now,
+      availabilityCheckedAt: sql`case when ${offers.available} then ${now} else ${offers.availabilityCheckedAt} end`,
+      updatedAt: now,
+    })
     .where(and(offerOf(propertyId, offerId), ne(offers.status, "published")));
   if (result.affectedRows > 0) {
     await touchProperty(db, propertyId, now);
@@ -274,7 +283,7 @@ export interface PublicAttribute {
 export interface PublicOfferFilters {
   purpose?: OfferPurpose;
   type?: PropertyType;
-  /** Trecho do município ou do bairro, sem diferença de acento ou maiúscula. */
+  /** Trecho do município, do bairro ou da referência públicos, sem diferença de acento ou maiúscula. */
   locality?: string;
   /** Só as ofertas de um imóvel (página do imóvel, #21). */
   propertyId?: string;
@@ -287,7 +296,7 @@ export interface PublicOfferFilters {
  *
  * Os filtros se somam. Finalidade e tipo vão para a consulta; a localidade é
  * comparada depois do corte de precisão (matchesLocality), para que a busca
- * nunca encontre uma oferta por um bairro que o anúncio não mostra.
+ * nunca encontre uma oferta por um bairro ou uma referência que o anúncio não mostra.
  */
 export async function listPublishedOffers(
   db: Database,

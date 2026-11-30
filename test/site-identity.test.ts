@@ -309,6 +309,55 @@ describe("identidade e contatos no painel", async () => {
     expect(again.headers.location).toBe("/painel/site?aviso=sem-imagem");
   });
 
+  it("as remoções de imagem pedem confirmação, com o diálogo e a página sem JavaScript", async () => {
+    const owner = await loginWithLink(app, mailer, users.owner.email);
+    const kinds = [
+      { path: "logotipo", label: "Remover logotipo", page: "/painel/site" },
+      { path: "foto", label: "Remover foto profissional", page: "/painel/site" },
+      { path: "capa", label: "Remover foto de capa", page: "/painel/site" },
+      { path: "foto-sobre", label: "Remover foto da página Sobre", page: "/painel/site/sobre" },
+    ];
+    for (const kind of kinds) {
+      const action = `/painel/site/${kind.path}`;
+      // Sem imagem, a confirmação volta à tela com o aviso.
+      const empty = await browse(app, owner, { url: `${action}/excluir` });
+      expect(empty.statusCode).toBe(303);
+      expect(empty.headers.location).toBe(`${kind.page}?aviso=sem-imagem`);
+
+      expect((await upload(owner, action, "imagem.jpg", JPEG)).statusCode).toBe(303);
+      const files = storedFiles().length;
+      const screen = (await browse(app, owner, { url: kind.page })).body;
+      // O botão abre o <dialog> de assets/confirmar.js; sem ele, leva à página de confirmação.
+      expect(screen).toContain(`href="${action}/excluir"`);
+      expect(screen).toContain(`data-confirm="${kind.label}?"`);
+      expect(screen).toContain(`data-confirm-action="${action}/remover"`);
+      expect(screen).toContain('data-confirm-label="Remover"');
+      expect(screen).not.toContain(`<form method="post" action="${action}/remover"`);
+      expect(screen).toMatch(/<script src="\/assets\/confirmar\.js(\?v=[0-9a-f]{12})?" defer>/);
+
+      const confirm = await browse(app, owner, { url: `${action}/excluir` });
+      expect(confirm.statusCode).toBe(200);
+      expect(confirm.body).toContain(`<h1 id="confirmar">${kind.label}?</h1>`);
+      expect(confirm.body).toContain(`<a class="btn btn-secondary" href="${kind.page}">`);
+      expect(confirm.body).toContain(`<form method="post" action="${action}/remover">`);
+      // Abrir a confirmação não apaga nada.
+      expect(storedFiles()).toHaveLength(files);
+
+      const removed = await browse(app, owner, {
+        method: "POST",
+        url: `${action}/remover`,
+        form: { _csrf: await csrfToken(app, owner, "/painel/site") },
+      });
+      expect(removed.statusCode).toBe(303);
+    }
+    expect(storedFiles()).toHaveLength(0);
+
+    const assistant = await loginWithLink(app, mailer, users.assistant.email);
+    expect(
+      (await browse(app, assistant, { url: "/painel/site/logotipo/excluir" })).statusCode,
+    ).toBe(403);
+  });
+
   it("a chamada da home é opcional e tem limite de tamanho", async () => {
     const owner = await loginWithLink(app, mailer, users.owner.email);
     const home = await app.inject({ url: "/" });

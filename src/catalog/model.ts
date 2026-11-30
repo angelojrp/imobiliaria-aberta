@@ -113,7 +113,7 @@ export interface LocationData {
   city: string;
   neighborhood: string;
   reference: string;
-  /** Graus decimais como texto ("-16.286100"); null quando não há ponto. */
+  /** Graus decimais como texto ("-12.345600"); null quando não há ponto. */
   latitude: string | null;
   longitude: string | null;
   locationPrecision: LocationPrecision;
@@ -145,14 +145,14 @@ export function publicLocation(location: LocationData): PublicLocation {
   return result;
 }
 
-/** "-16.286100" → "-16.2861"; "39.000000" → "39". */
+/** "-12.345600" → "-12.3456"; "39.000000" → "39". */
 export function trimDecimal(value: string): string {
   return value.includes(".") ? value.replace(/0+$/, "").replace(/\.$/, "") : value;
 }
 
 /**
  * Lê uma coordenada em graus decimais. Aceita ponto ou vírgula como separador
- * ("-16.2861" ou "-16,2861") e até 6 casas. Retorna o texto normalizado com ponto,
+ * ("-12.3456" ou "-12,3456") e até 6 casas. Retorna o texto normalizado com ponto,
  * ou null se for inválida ou estiver fora de [-limit, limit].
  */
 export function parseCoordinate(input: string, limit: 90 | 180): string | null {
@@ -184,14 +184,16 @@ export function normalizeSearchText(value: string): string {
 }
 
 /**
- * A localização pública contém o texto buscado no município ou no bairro?
- * Compara só o que já passou por publicLocation: um bairro que o corretor não
- * autorizou mostrar não serve de filtro, senão a busca o revelaria.
+ * A localização pública contém o texto buscado no município, no bairro ou na
+ * referência? Compara só o que já passou por publicLocation: um bairro ou uma
+ * referência que o corretor não autorizou mostrar não serve de filtro, senão a
+ * busca o revelaria. A comparação é de trecho de texto, então `%` e `_` valem
+ * como texto.
  */
 export function matchesLocality(location: PublicLocation, query: string): boolean {
   const wanted = normalizeSearchText(query);
   if (!wanted) return true;
-  return [location.city, location.neighborhood ?? ""].some((place) =>
+  return [location.city, location.neighborhood ?? "", location.reference ?? ""].some((place) =>
     normalizeSearchText(place).includes(wanted),
   );
 }

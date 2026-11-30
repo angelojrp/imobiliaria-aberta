@@ -38,7 +38,14 @@ import {
 } from "../../site/settings.js";
 import { CsrfField, Notice, Section } from "../../views/forms.js";
 import { Icon } from "../../views/icons.js";
-import { PanelHead, PanelPage, type PanelShell, panelShell } from "../../views/panel.js";
+import {
+  ConfirmContent,
+  ConfirmLink,
+  PanelHead,
+  PanelPage,
+  type PanelShell,
+  panelShell,
+} from "../../views/panel.js";
 import { scaledSize, siteImageUrl } from "../../views/site.js";
 import { requireOwner } from "./context.js";
 
@@ -65,11 +72,20 @@ type NoticeCode = keyof typeof NOTICES;
 /** Nome de cada imagem no endereço e nos textos. */
 const IMAGES: Record<
   SiteImageKind,
-  { path: string; label: string; saved: NoticeCode; removed: NoticeCode; hint: string }
+  {
+    path: string;
+    label: string;
+    /** Texto do botão e da pergunta de confirmação. */
+    remove: string;
+    saved: NoticeCode;
+    removed: NoticeCode;
+    hint: string;
+  }
 > = {
   logo: {
     path: "logotipo",
     label: "Logotipo",
+    remove: "Remover logotipo",
     saved: "logo-salvo",
     removed: "logo-removido",
     hint: "Aparece no topo do site, ao lado do nome. Prefira PNG com fundo transparente.",
@@ -77,6 +93,7 @@ const IMAGES: Record<
   portrait: {
     path: "foto",
     label: "Foto profissional",
+    remove: "Remover foto profissional",
     saved: "foto-salva",
     removed: "foto-removida",
     hint: "Aparece no contato, no fim da página. Prefira uma foto quadrada, de rosto.",
@@ -84,6 +101,7 @@ const IMAGES: Record<
   cover: {
     path: "capa",
     label: "Foto de capa",
+    remove: "Remover foto de capa",
     saved: "capa-salva",
     removed: "capa-removida",
     hint: "Abre a página inicial, ao lado da busca. Sem ela, o site usa a foto principal do anúncio mais recente.",
@@ -91,6 +109,7 @@ const IMAGES: Record<
   about: {
     path: "foto-sobre",
     label: "Foto da página Sobre",
+    remove: "Remover foto da página Sobre",
     saved: "foto-sobre-salva",
     removed: "foto-sobre-removida",
     hint: "Aparece ao lado da história. Sem ela, a página usa a foto profissional.",
@@ -265,14 +284,14 @@ function ImageSection({
         </button>
       </form>
       {image ? (
-        <form method="post" action={`${action}/remover`} class="inline">
-          <CsrfField token={csrf} />
-          <button
-            type="submit"
-            class="btn btn-secondary btn-sm"
-            safe
-          >{`Remover ${info.label.toLowerCase()}`}</button>
-        </form>
+        <ConfirmLink
+          href={`${action}/excluir`}
+          action={`${action}/remover`}
+          csrf={csrf}
+          message={`${info.remove}?`}
+          label={info.remove}
+          confirmLabel="Remover"
+        />
       ) : (
         ""
       )}
@@ -407,7 +426,7 @@ function SitePage({
                   type="tel"
                   value={values.whatsapp}
                   maxlength="25"
-                  placeholder="(73) 99999-0000"
+                  placeholder="(DD) 99999-0000"
                   autocomplete="tel"
                 />
               </label>
@@ -464,7 +483,7 @@ function SitePage({
                     type="tel"
                     value={values.phone ?? ""}
                     maxlength="25"
-                    placeholder="(73) 3288-0000"
+                    placeholder="(DD) 3333-0000"
                   />
                 </label>
                 <FieldError message={errors.phone} />
@@ -731,6 +750,26 @@ export const siteRoutes: FastifyPluginAsyncTypebox<SiteRoutesOptions> = async (
         return back(reply, info.saved, IMAGE_TAB[kind]);
       },
     );
+
+    // Confirmação antes de remover, para quem navega sem JavaScript (com ele, um <dialog>).
+    app.get(`/${info.path}/excluir`, async (request, reply) => {
+      const identity = await site.identity();
+      if (!identity[kind]) return back(reply, "sem-imagem", IMAGE_TAB[kind]);
+      const shell = panelShell(request, reply, identity.name);
+      const html = await (
+        <PanelPage shell={shell} title={info.remove} current="site">
+          <ConfirmContent
+            title={`${info.remove}?`}
+            text="A imagem sai do site e do armazenamento, com as versões reduzidas. Não dá para desfazer."
+            action={`/painel/site/${info.path}/remover`}
+            csrf={shell.csrf}
+            cancelHref={IMAGE_TAB[kind] === "sobre" ? "/painel/site/sobre" : "/painel/site"}
+            confirmLabel="Remover"
+          />
+        </PanelPage>
+      );
+      return reply.type("text/html; charset=utf-8").send(html);
+    });
 
     app.post(`/${info.path}/remover`, { schema: { body: CsrfBody } }, async (request, reply) => {
       const removed = await removeSiteImage(db, storage, kind);

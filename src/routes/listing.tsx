@@ -74,9 +74,15 @@ export function whatsappMessage(listing: PublicListing, url: string): string {
   return `Olá! Vi no site o imóvel "${listing.property.title}" (cód. ${listingCode(listing.id)}), ${PURPOSE_PHRASES[offer.purpose]} ${formatOfferPrice(offer.purpose, offer.priceCents)}. Ainda está disponível?\n${url}`;
 }
 
-/** Resumo para a busca e a prévia: "À venda · 3 quartos · 120 m² · Centro, Cidade". */
+/**
+ * Resumo para a busca e a prévia: "À venda e para alugar · 3 quartos · 120 m²
+ * · Centro, Cidade". Só a primeira finalidade leva a inicial maiúscula.
+ */
 function summaryText(listing: PublicListing): string {
-  const purposes = listing.offers.map((offer) => PURPOSE_BADGES[offer.purpose]).join(" e ");
+  const joined = listing.offers
+    .map((offer) => PURPOSE_BADGES[offer.purpose].toLocaleLowerCase("pt-BR"))
+    .join(" e ");
+  const purposes = joined.charAt(0).toLocaleUpperCase("pt-BR") + joined.slice(1);
   const features = characteristicItems(listing.property).map((item) => item.text);
   const place = locationText({ ...listing.location, reference: "" });
   return [purposes, ...features, place].filter(Boolean).join(" · ");
@@ -595,6 +601,12 @@ export const listingRoutes: FastifyPluginAsyncTypebox<ListingOptions> = async (
   app,
   { db, site, baseUrl },
 ) => {
+  // no-cache: o navegador revalida a cada visita, e uma oferta que volta ao ar
+  // não fica presa num 410 (ou 404) guardado no cache (#90).
+  app.addHook("onRequest", async (_request, reply) => {
+    reply.header("cache-control", "no-cache");
+  });
+
   const notFound = async (reply: FastifyReply, identity: SiteIdentity) =>
     reply
       .code(404)
