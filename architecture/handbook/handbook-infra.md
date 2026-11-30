@@ -6,7 +6,7 @@ Guia prático para hospedagem, ambiente local e CI. Fonte normativa: [`../bluepr
 
 ## 1. Hospedagem da instalação
 
-A instalação roda em hospedagem compartilhada com **Node.js gerenciado** e **MySQL** ou **MariaDB**. A documentação descreve requisitos e não cita provedores pelo nome, exceto no [plano de referência](../../docs/adr/adr-002-stack-da-aplicacao.md#plano-de-referência) do ADR-002.
+A instalação roda em hospedagem compartilhada com **Node.js gerenciado** e **MySQL** ou **MariaDB**. A documentação descreve requisitos e não cita provedores pelo nome. As exceções são o [plano de referência](../../docs/adr/adr-002-stack-da-aplicacao.md#plano-de-referência) do ADR-002 e a interface e os adaptadores do [wizard de instalação](#5-wizard-de-instalação) ([ADR-009](../../docs/adr/adr-009-wizard-de-instalacao.md)).
 
 | Etapa | O que a hospedagem executa |
 | --- | --- |
@@ -143,3 +143,24 @@ Nos testes, `createTestApp()` deixa `UPDATE_CHECK_URL` vazio; os testes de atual
 - [ ] Dependência nova? Versão exata no `package.json`, `package-lock.json` atualizado, licença na lista `dependency_licenses` do blueprint (`make license-check`) e `make verify` verde.
 - [ ] Mudança de build ou inicialização? Confira o contrato da seção 1 e rode `make build require-check`.
 - [ ] Mudança no fluxo de versão (`release-please-config.json`, `scripts/release*`, `release.yml`, `commits.yml`)? Atualize o [guia de publicação](../../docs/guides/releasing.md) e teste o ZIP com o disparo manual do `release.yml` na branch.
+
+---
+
+## 5. Wizard de instalação
+
+Decisão: [ADR-009](../../docs/adr/adr-009-wizard-de-instalacao.md). Uma página estática em `wizard/`, fora de `src/` e do ZIP da release (`export-ignore` no `.gitattributes`), que leva o corretor até o `/instalar` rodando só no navegador dele. O código chega nas issues [#108](https://github.com/angelojrp/open-real-estate/issues/108) e [#109](https://github.com/angelojrp/open-real-estate/issues/109).
+
+- **Adaptadores** em `wizard/providers/<id>/`, `automatic` (API do provedor) ou `guided` (telas do painel). "Outro provedor" é o guiado genérico, sem imagens. Cada um declara `id`, `name`, `mode`, `requirements`, `steps` e `checkedAt`; o automático implementa, por etapa, leitura do estado, plano, execução e desfazer.
+- **Nomes de provedores:** permitidos só na interface do wizard e em `wizard/providers/`. README, guias, ADRs, blueprints e handbooks continuam genéricos.
+- **Segredos:** token e senhas só na memória da página. O progresso salvo no navegador não guarda segredo. `AUTH_SECRET`, `INSTALL_CODE` e a senha do banco são gerados com `crypto.getRandomValues`. Segredos saem só para a hospedagem.
+- **CSP estrita:** `default-src 'self'`, `connect-src` limitado às APIs dos adaptadores automáticos, `frame-ancestors 'none'`. Nenhum script, fonte ou estilo de terceiros, nenhum analytics.
+- **Conta da hospedagem:** nunca substituir nem apagar um site existente; nada de "sobrescrever". O desfazer remove só o que o wizard criou, na ordem inversa, e **nunca o site principal da conta**, que pode levar a conta inteira junto.
+- **Origem da versão:** o `open-real-estate-vX.Y.Z.zip` da release mais recente (seção 4), sem conectar o GitHub ao painel.
+- **CORS:** se a API de um provedor recusar o navegador, o caminho automático dele vai para um executável local com o mesmo adaptador. Proxy do projeto não é opção.
+
+### Checklist antes de mexer no wizard
+
+- [ ] Algum segredo foi para `localStorage`, `sessionStorage`, IndexedDB, cookie, endereço da página ou log? Não pode.
+- [ ] Alguma chamada nova altera a conta? Precisa ler o estado antes, pedir confirmação e ter o desfazer correspondente, que nunca toca no site principal.
+- [ ] Dependência ou domínio novo? Empacotado no repositório, licença na lista aceita e, se for API, no `connect-src` da CSP.
+- [ ] Adaptador novo ou alterado? `checkedAt` atualizado e evidência de instalação completa até o `/instalar` no PR.
