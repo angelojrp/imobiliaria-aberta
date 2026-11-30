@@ -458,11 +458,14 @@ const config = {
     if (!secrets.dbPassword) {
       // Banco criado numa página anterior: troca a senha por uma nova, gerada aqui.
       if (!p.dbRequested) throw new StepError("O banco não foi criado por este assistente.");
-      secrets.dbPassword = generateDatabasePassword();
+      // Só vale depois que a hospedagem aceitar: se a troca falhar, a próxima
+      // tentativa troca de novo, em vez de gravar uma senha que o banco não tem.
+      const password = generateDatabasePassword();
       await client.patch(
         `${V1}/accounts/${enc(p.username)}/databases/${enc(p.dbName)}/change-password`,
-        { password: secrets.dbPassword },
+        { password },
       );
+      secrets.dbPassword = password;
       ctx.log("    senha do banco trocada por uma nova, gerada no navegador");
     }
     if (!secrets.authSecret || !secrets.installCode) {

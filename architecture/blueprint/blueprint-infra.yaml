@@ -266,7 +266,7 @@ installation_wizard:
     - "test/wizard-automatic.test.ts: caminho automático contra a API simulada (test/fixtures/fake-hosting-api.ts, respostas da #105 com dados fictícios): instalação do zero, endereço com site bloqueado, token só no Authorization da API, retomada sem refazer etapas, desfazer sem tocar no site principal"
   runtime: "Só no navegador do corretor, sem servidor do projeto. Se a API de um provedor recusar o navegador (CORS), o caminho automático dele roda num executável local com o mesmo adaptador; proxy do projeto não é opção."
   ends_at: "/instalar do site, único lugar onde o primeiro dono é criado"
-  release_source: "open-real-estate-vX.Y.Z.zip da release mais recente (releases.artifact); não depende de conectar o GitHub ao painel. No automático, a hospedagem clona por HTTPS a branch pública dist (commit único com o ZIP, gravado pelo release.yml) e faz o build do ZIP clonado: o navegador não envia nem baixa o arquivo (CORS, #105)"
+  release_source: "open-real-estate-vX.Y.Z.zip da release mais recente (releases.artifact); não depende de conectar o GitHub ao painel. No automático, a hospedagem clona por HTTPS a branch pública dist (commit único com o ZIP da versão e o da anterior, gravado pelo release.yml; retomada antes do deploy passa para a versão atual) e faz o build do ZIP clonado: o navegador não envia nem baixa o arquivo (CORS, #105)"
   adapters:
     path: "wizard/providers/<id>/"
     modes:

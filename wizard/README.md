@@ -34,7 +34,7 @@ No adaptador da Hostinger, as etapas são:
 1. **Criar o site:** pedido de criação (`onboardings`) no plano escolhido, acompanhado até `completed`. Para o endereço temporário, o domínio é gerado antes (`free-subdomains`), para a retomada não criar um segundo site. Se o domínio já tem site, a instalação para.
 2. **Criar o banco:** `<conta>_ore` mais 5 letras, com usuário de mesmo nome e senha gerada no navegador.
 3. **Gravar as configurações:** todas as variáveis numa troca só (a API substitui o conjunto inteiro e devolve os valores mascarados), com `DATABASE_URL` em `127.0.0.1`, `SITE_NAME` e sem SMTP. Numa página nova, a etapa roda de novo: troca a senha do banco e grava `AUTH_SECRET` e `INSTALL_CODE` novos.
-4. **Enviar a versão e montar:** a hospedagem clona a branch `dist` (o navegador não consegue enviar o ZIP, por CORS) e faz o build do ZIP clonado com Node.js 22, `build` e `dist/server.js`. O log do build vai para o registro técnico.
+4. **Enviar a versão e montar:** a hospedagem clona a branch `dist` (o navegador não consegue enviar o ZIP, por CORS) e faz o build do ZIP clonado com Node.js 22, `build` e `dist/server.js`. O log do build vai para o registro técnico. A branch guarda o ZIP da versão mais recente e o da anterior; uma instalação retomada antes do deploy passa para a versão publicada no momento.
 5. **Ativar o https:** pedido e acompanhado num domínio próprio; o endereço temporário já vem com certificado.
 6. **Conferir:** lê o log da aplicação depois do deploy e acusa erro registrado. A CSP não deixa a página chamar o site; o diagnóstico completo fica no `/instalar`.
 
