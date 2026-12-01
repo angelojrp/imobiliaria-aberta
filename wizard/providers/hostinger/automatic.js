@@ -433,12 +433,16 @@ const database = {
       secrets.dbPassword = generateDatabasePassword();
       p.dbRequested = true;
       ctx.save();
-      await client.post(`${V1}/accounts/${enc(p.username)}/databases`, {
-        name: p.dbName,
-        user: p.dbName,
-        password: secrets.dbPassword,
-        website_domain: p.domain,
-      });
+      try {
+        await client.post(`${V1}/accounts/${enc(p.username)}/databases`, {
+          name: p.dbName,
+          user: p.dbName,
+          password: secrets.dbPassword,
+          website_domain: p.domain,
+        });
+      } catch (error) {
+        throw passwordRefused(error) ?? error;
+      }
       if (!(await findDatabase(client, p))) {
         throw new StepError(`O banco ${p.dbName} não apareceu na lista da conta.`);
       }
@@ -453,6 +457,20 @@ const database = {
     return `Banco ${p.dbName} removido.`;
   },
 };
+
+/**
+ * Converte o 422 de senha recusada numa orientação em português. A nova
+ * tentativa gera outra senha. Devolve `null` para qualquer outro erro.
+ * @param {unknown} error
+ */
+function passwordRefused(error) {
+  if (error instanceof ApiError && error.status === 422 && /password|senha/i.test(error.message)) {
+    return new StepError("A hospedagem recusou a senha gerada para o banco.", {
+      hint: "Tente de novo: o assistente gera outra senha.",
+    });
+  }
+  return null;
+}
 
 // ── E-mail de envio (#120) ────────────────────────────────────────────────
 
@@ -782,10 +800,14 @@ const config = {
       // Só vale depois que a hospedagem aceitar: se a troca falhar, a próxima
       // tentativa troca de novo, em vez de gravar uma senha que o banco não tem.
       const password = generateDatabasePassword();
-      await client.patch(
-        `${V1}/accounts/${enc(p.username)}/databases/${enc(p.dbName)}/change-password`,
-        { password },
-      );
+      try {
+        await client.patch(
+          `${V1}/accounts/${enc(p.username)}/databases/${enc(p.dbName)}/change-password`,
+          { password },
+        );
+      } catch (error) {
+        throw passwordRefused(error) ?? error;
+      }
       secrets.dbPassword = password;
       ctx.log("    senha do banco trocada por uma nova, gerada no navegador");
     }

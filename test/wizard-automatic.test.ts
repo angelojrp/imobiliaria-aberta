@@ -375,6 +375,21 @@ describe("wizard automático: falha, retomada e desfazer", () => {
     expect(api.count("POST", /\/nodejs\/builds$/)).toBe(2);
   });
 
+  it("orienta em português quando a hospedagem recusa a senha do banco e conclui ao tentar de novo", async () => {
+    const api = new FakeHostingApi();
+    api.rejectDbPasswords = 1;
+    const w = setup({ api });
+    await installOwn(w, "auto-install");
+    expect(w.$("#a-fail-message").textContent).toContain("recusou a senha");
+    expect(w.$("#a-fail-message").textContent).not.toContain("HTTP 422");
+    w.$("#a-retry").click();
+    await vi.waitFor(() => expect(w.current()).toBe("auto-done"));
+    expect(api.databases).toHaveLength(1);
+    expect(api.databases[0]?.password).toMatch(/[a-z]/);
+    expect(api.databases[0]?.password).toMatch(/[A-Z]/);
+    expect(api.databases[0]?.password).toMatch(/\d/);
+  });
+
   it("retoma numa página nova pedindo o token e gravando segredos novos", async () => {
     const api = new FakeHostingApi();
     api.failBuilds = 1;
