@@ -1,0 +1,747 @@
+// @ts-check
+// Caminho automático da Hostinger: as chamadas à API pública
+// (https://developers.hostinger.com), na ordem provada na issue #105.
+//
+// Regras (ADR-009, seção 4):
+// - O wizard só instala num site que ele mesmo criou. Um endereço que já tem
+//   site para a instalação, sem opção de sobrescrever.
+// - Toda criação é precedida da leitura do estado e marcada no progresso
+//   (siteRequested, dbRequested) antes da chamada. Só o que tem a marca é
+//   desfeito.
+// - O desfazer nunca apaga um site que não seja `addon`: o site principal da
+//   conta (`main`) fica, mesmo quando foi o wizard que o criou. Apagar o site
+//   principal de uma conta com um único site removeu a conta inteira.
+// - Operações assíncronas são acompanhadas até terminar, sem reenviar a escrita.
+import { ApiError } from "../../lib/api.js";
+import { StepError } from "../../lib/automatic.js";
+import {
+  buildEnv,
+  generateAuthSecret,
+  generateDatabasePassword,
+  generateInstallCode,
+  randomString,
+} from "../../lib/config.js";
+
+export const API_ORIGIN = "https://developers.hostinger.com";
+
+/** Sufixo dos endereços temporários gratuitos (certificado da própria plataforma). */
+export const TEMP_SUFFIX = ".hostingersite.com";
+
+/**
+ * Planos com aplicações Node.js, pelo nome interno que a API devolve. A API
+ * não diz se o plano tem Node.js: `unlimited` foi conferido na #105; Business e
+ * Cloud são os planos de aplicações web do provedor.
+ */
+export const NODE_PLANS = /business|cloud|unlimited/i;
+
+export const NODE_VERSION = 22;
+const V1 = "/api/hosting/v1";
+const LOWER_ALNUM = "abcdefghijklmnopqrstuvwxyz0123456789";
+// biome-ignore lint/suspicious/noControlCharactersInRegex: recusa justamente caracteres de controle.
+const CONTROL = /[\u0000-\u001f\u007f]/;
+
+/** Pausas do acompanhamento (ms). Os testes trocam o sleep, não estes valores. */
+export const POLL = {
+  setup: 10_000,
+  setupTries: 90,
+  buildFirst: 3_000,
+  buildMax: 20_000,
+  buildTimeout: 20 * 60_000,
+  ssl: 15_000,
+  sslTries: 60,
+};
+
+/**
+ * @typedef {import("../contract.js").Account} Account
+ * @typedef {import("../contract.js").AutoContext} AutoContext
+ * @typedef {import("../contract.js").AutoProgress} AutoProgress
+ * @typedef {import("../contract.js").TargetInput} TargetInput
+ * @typedef {import("../contract.js").Target} Target
+ * @typedef {import("../contract.js").AutomaticStep} AutomaticStep
+ * @typedef {import("../../lib/api.js").ApiClient} ApiClient
+ */
+
+/** @param {string} value */
+const enc = (value) => encodeURIComponent(value);
+
+/**
+ * Nome do plano para exibir: "hostinger_business_v2" → "Business".
+ * @param {string} name
+ */
+export function planLabel(name) {
+  const words = name
+    .replace(/^hostinger_/i, "")
+    .replace(/_v\d+$/i, "")
+    .split(/[_-]+/)
+    .filter(Boolean);
+  if (words.length === 0) return "Plano sem nome";
+  return words
+    .map(
+      (/** @type {string} */ word) => word.slice(0, 1).toUpperCase() + word.slice(1).toLowerCase(),
+    )
+    .join(" ");
+}
+
+/**
+ * Lista paginada da API ({ data, meta }), até `pages` páginas de 100.
+ * @param {ApiClient} client
+ * @param {string} path
+ */
+async function listAll(client, path, pages = 10) {
+  /** @type {any[]} */
+  const items = [];
+  const join = path.includes("?") ? "&" : "?";
+  for (let page = 1; page <= pages; page++) {
+    const result = await client.get(`${path}${join}per_page=100&page=${page}`);
+    const data = Array.isArray(result?.data) ? result.data : [];
+    items.push(...data);
+    const total = Number(result?.meta?.total ?? data.length);
+    if (data.length === 0 || items.length >= total) break;
+  }
+  return items;
+}
+
+/**
+ * Planos, domínios e sites da conta. A lista de domínios é opcional: sem ela,
+ * o corretor digita o domínio.
+ * @param {ApiClient} client
+ * @returns {Promise<Account>}
+ */
+export async function readAccount(client) {
+  const orders = await listAll(client, `${V1}/orders`);
+  const plans = orders
+    .filter((order) => order?.status === "active" && Number.isInteger(order.id))
+    .map((order) => {
+      const name = String(order.plan?.name ?? "");
+      return { id: order.id, label: planLabel(name), compatible: NODE_PLANS.test(name) };
+    });
+  const sites = (await listAll(client, `${V1}/websites`))
+    .filter((site) => typeof site?.domain === "string")
+    .map((site) => ({ domain: site.domain.toLowerCase(), vhost: String(site.vhost_type ?? "") }));
+  /** @type {string[]} */
+  let domains = [];
+  try {
+    const portfolio = await client.get("/api/domains/v1/portfolio");
+    domains = (Array.isArray(portfolio) ? portfolio : [])
+      .filter((item) => item?.type === "domain" && item.status === "active")
+      .map((item) => String(item.domain ?? "").toLowerCase())
+      .filter(Boolean)
+      .sort();
+  } catch (error) {
+    if (error instanceof ApiError && error.status === 401) throw error;
+  }
+  return { plans, sites, domains };
+}
+
+const LABEL = /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/;
+
+/**
+ * Domínio digitado: minúsculas, sem esquema, barra, porta nem "www.".
+ * @param {string} input
+ * @returns {{ value: string, error?: string }}
+ */
+export function checkDomain(input) {
+  const value = input
+    .trim()
+    .toLowerCase()
+    .replace(/^https?:\/\//, "")
+    .replace(/\/+$/, "");
+  if (value === "") return { value, error: "Informe o domínio." };
+  if (value.startsWith("www.")) {
+    return { value, error: "Use o domínio sem www., como imobiliariaexemplo.com.br." };
+  }
+  const labels = value.split(".");
+  if (labels.length < 2 || !labels.every((label) => LABEL.test(label)) || value.length > 253) {
+    return { value, error: "Domínio inválido. Exemplo: imobiliariaexemplo.com.br" };
+  }
+  return { value };
+}
+
+/**
+ * Confere a escolha de "Onde instalar". Recusa endereço que já tem site.
+ * @param {Account} account
+ * @param {TargetInput} input
+ * @returns {{ target?: Target, errors: Partial<Record<keyof TargetInput, string>> }}
+ */
+export function checkTarget(account, input) {
+  /** @type {Partial<Record<keyof TargetInput, string>>} */
+  const errors = {};
+  const plan = account.plans.find((item) => String(item.id) === input.orderId);
+  if (!plan) errors.orderId = "Escolha o plano de hospedagem.";
+  else if (!plan.compatible) {
+    errors.orderId = "Esse plano não tem Node.js ou não foi conferido pelo assistente.";
+  }
+  const siteName = input.siteName.trim();
+  if (siteName === "") errors.siteName = "Informe o nome do site.";
+  else if (siteName.length > 120) errors.siteName = "Use até 120 caracteres.";
+  else if (CONTROL.test(siteName)) errors.siteName = "O nome tem caracteres inválidos.";
+
+  let domain = "";
+  const mode = input.domainMode;
+  if (mode === "own") {
+    const checked = checkDomain(input.domain);
+    domain = checked.value;
+    if (checked.error) errors.domain = checked.error;
+  } else if (mode === "sub") {
+    const sub = input.subdomain.trim().toLowerCase();
+    const parent = checkDomain(input.parent);
+    if (!LABEL.test(sub) || sub === "www") {
+      errors.subdomain = "Use letras, números e hífen, como imoveis.";
+    } else if (parent.error) {
+      errors.parent = parent.error;
+    } else {
+      domain = `${sub}.${parent.value}`;
+    }
+  } else if (mode !== "temp") {
+    errors.domainMode = "Escolha o endereço do site.";
+  }
+  if (domain && account.sites.some((site) => site.domain === domain)) {
+    const key = mode === "sub" ? "subdomain" : "domain";
+    errors[key] =
+      `${domain} já tem um site. O assistente não substitui sites existentes: escolha outro domínio ou use um subdomínio.`;
+  }
+  if (Object.values(errors).some(Boolean) || !plan) return { errors };
+  return {
+    errors,
+    target: {
+      orderId: plan.id,
+      planLabel: plan.label,
+      domainMode: /** @type {Target["domainMode"]} */ (mode),
+      domain,
+      siteName,
+    },
+  };
+}
+
+/**
+ * Pasta do site onde a hospedagem clona a branch com o ZIP. Cada clone vai
+ * para uma pasta nova: numa pasta já clonada, a hospedagem faz `git pull`, que
+ * falha depois que o release.yml regrava a branch com um commit órfão (#118).
+ * @param {string} tag
+ * @param {string} [suffix]
+ */
+export function releaseDir(tag, suffix = randomString(6, LOWER_ALNUM)) {
+  return `ore-release-${tag}-${suffix}`;
+}
+
+/** @param {AutoProgress} p */
+function sitePath(p) {
+  return `${V1}/accounts/${enc(p.username)}/websites/${enc(p.domain)}`;
+}
+
+/** @param {AutoProgress} p */
+export function mediaDir(p) {
+  const base = p.rootDir.endsWith("/public_html")
+    ? p.rootDir.slice(0, -"/public_html".length)
+    : `/home/${p.username}/domains/${p.domain}`;
+  return `${base}/storage/media`;
+}
+
+/**
+ * O site do domínio, se existir (a busca da API é por trecho: confere o exato).
+ * @param {ApiClient} client
+ * @param {string} domain
+ */
+async function findSite(client, domain) {
+  const result = await client.get(`${V1}/websites?domain=${enc(domain)}&per_page=100`);
+  const list = Array.isArray(result?.data) ? result.data : [];
+  return (
+    list.find((/** @type {any} */ site) => String(site?.domain ?? "").toLowerCase() === domain) ??
+    null
+  );
+}
+
+/**
+ * @param {ApiClient} client
+ * @param {AutoProgress} p
+ */
+async function findDatabase(client, p) {
+  const result = await client.get(
+    `${V1}/accounts/${enc(p.username)}/databases?search=${enc(p.dbName)}&per_page=100`,
+  );
+  const list = Array.isArray(result?.data) ? result.data : [];
+  return list.find((/** @type {any} */ db) => db?.name === p.dbName) ?? null;
+}
+
+/** @param {unknown} text */
+function stripAnsi(text) {
+  // biome-ignore lint/suspicious/noControlCharactersInRegex: remove as cores do log do build.
+  return String(text ?? "").replace(/\u001b\[[0-9;]*[A-Za-z]/g, "");
+}
+
+/** Entidades que a análise do build usa. */
+const ENTITIES = /** @type {Record<string, string>} */ ({
+  amp: "&",
+  lt: "<",
+  gt: ">",
+  quot: '"',
+  "#39": "'",
+  nbsp: " ",
+});
+
+/**
+ * Texto simples a partir do HTML da análise do build: o registro técnico é
+ * texto, e o HTML nunca é interpretado na página.
+ * @param {string} html
+ */
+export function htmlToText(html) {
+  return stripAnsi(html)
+    .replace(/<li[^>]*>/gi, "\n- ")
+    .replace(/<\/(p|div|ul|ol|h\d)>|<br\s*\/?>/gi, "\n")
+    .replace(/<[^>]*>/g, "")
+    .replace(/&(amp|lt|gt|quot|#39|nbsp);/g, (_, name) => ENTITIES[name] ?? "")
+    .split("\n")
+    .map((line) => line.trim())
+    .filter(Boolean)
+    .join("\n");
+}
+
+/**
+ * Registra um texto de várias linhas com um rótulo na primeira.
+ * @param {AutoContext} ctx
+ * @param {string} label
+ * @param {string} text
+ */
+function logText(ctx, label, text) {
+  text.split("\n").forEach((line, index) => {
+    ctx.log(index === 0 ? `    ${label}: ${line}` : `      ${line}`);
+  });
+}
+
+// ── Etapas ────────────────────────────────────────────────────────────────
+
+/** @type {AutomaticStep} */
+const site = {
+  id: "site",
+  title: "Criar o site",
+  plan: (p) =>
+    p.domainMode === "temp"
+      ? "Um site novo num endereço temporário gratuito"
+      : `Um site novo em ${p.domain}`,
+  async run(ctx) {
+    const { client, progress: p } = ctx;
+    if (!p.domain) {
+      // Gerado antes da criação: se a página fechar, a retomada usa o mesmo
+      // endereço e não cria um segundo site.
+      const free = await client.post(`${V1}/domains/free-subdomains`);
+      if (typeof free?.domain !== "string" || !free.domain.endsWith(TEMP_SUFFIX)) {
+        throw new StepError("A hospedagem não gerou o endereço temporário.");
+      }
+      p.domain = free.domain.toLowerCase();
+      ctx.save();
+      ctx.log(`    endereço temporário: ${p.domain}`);
+    }
+    let existing = await findSite(client, p.domain);
+    if (existing && !p.siteRequested) {
+      throw new StepError(`${p.domain} já tem um site.`, {
+        hint: "O assistente não substitui sites existentes. Volte e escolha outro endereço.",
+        retry: false,
+      });
+    }
+    if (!existing) {
+      p.siteRequested = true;
+      ctx.save();
+      /** @type {any} */
+      let setup;
+      try {
+        setup = await client.post(`${V1}/orders/${p.orderId}/onboardings`, { domain: p.domain });
+      } catch (error) {
+        // Endereço recusado (por exemplo, subdomínio com mais de um nível): nada
+        // foi criado, e repetir não adianta.
+        if (
+          error instanceof ApiError &&
+          error.status === 422 &&
+          !(await findSite(client, p.domain))
+        ) {
+          p.siteRequested = false;
+          ctx.save();
+          throw new StepError(`A hospedagem recusou o endereço ${p.domain}. ${error.message}`, {
+            hint: "Volte e escolha outro endereço. Nada foi criado na conta.",
+            retry: false,
+          });
+        }
+        throw error;
+      }
+      if (typeof setup?.username === "string") p.username = setup.username;
+      ctx.save();
+      ctx.log(`    criação pedida: ${p.domain}`);
+    }
+    for (let attempt = 0; ; attempt++) {
+      const setups = await client.get(`${V1}/onboardings?domain=${enc(p.domain)}`);
+      const setup = (Array.isArray(setups) ? setups : []).find(
+        (item) => String(item?.domain ?? "").toLowerCase() === p.domain,
+      );
+      if (setup?.status === "failed") {
+        throw new StepError("A hospedagem não conseguiu criar o site.", {
+          hint: setup.error?.message ?? "Confira o espaço e o limite de sites do plano.",
+        });
+      }
+      if (typeof setup?.username === "string") p.username = setup.username;
+      existing = await findSite(client, p.domain);
+      // Sem registro da criação (mais de 24 h), o site listado já está pronto.
+      if (existing && (!setup || setup.status === "completed")) break;
+      if (attempt >= POLL.setupTries) {
+        throw new StepError("A criação do site está demorando mais que o normal.", {
+          hint: "Espere alguns minutos e tente de novo: o assistente continua de onde parou.",
+        });
+      }
+      await ctx.sleep(POLL.setup);
+    }
+    p.username = String(existing.username ?? p.username);
+    p.rootDir = String(existing.root_directory ?? "");
+    p.siteVhost = String(existing.vhost_type ?? "");
+    if (!p.username) throw new StepError("A hospedagem não informou a conta do site.");
+    ctx.save();
+    return p.domain;
+  },
+  async undo(ctx) {
+    const { client, progress: p } = ctx;
+    if (!p.siteRequested || !p.domain) return "";
+    const existing = await findSite(client, p.domain);
+    if (!existing) return `O site ${p.domain} não existe mais.`;
+    // Nunca apagar o site principal: numa conta com um site só, isso remove a conta.
+    if (existing.vhost_type !== "addon") {
+      return `O site ${p.domain} ficou na conta: ele é o site principal da hospedagem, e o assistente nunca apaga o site principal. Se quiser removê-lo, use o hPanel, em Sites.`;
+    }
+    await client.del(`${V1}/websites/${enc(p.domain)}`);
+    return `Site ${p.domain} removido (a remoção termina em alguns minutos).`;
+  },
+};
+
+/** @type {AutomaticStep} */
+const database = {
+  id: "database",
+  title: "Criar o banco de dados",
+  plan: () => "Um banco de dados MySQL só para o site, com usuário e senha próprios",
+  async run(ctx) {
+    const { client, progress: p, secrets } = ctx;
+    if (!p.dbName) {
+      p.dbName = `${p.username}_ore${randomString(5, LOWER_ALNUM)}`;
+      ctx.save();
+    }
+    const existing = await findDatabase(client, p);
+    if (existing && !p.dbRequested) {
+      // Nome sorteado que já existe: sorteia outro na próxima tentativa.
+      p.dbName = "";
+      ctx.save();
+      throw new StepError("Já existe um banco com o nome sorteado.", {
+        hint: "Tente de novo: o assistente sorteia outro nome.",
+      });
+    }
+    if (!existing) {
+      secrets.dbPassword = generateDatabasePassword();
+      p.dbRequested = true;
+      ctx.save();
+      await client.post(`${V1}/accounts/${enc(p.username)}/databases`, {
+        name: p.dbName,
+        user: p.dbName,
+        password: secrets.dbPassword,
+        website_domain: p.domain,
+      });
+      if (!(await findDatabase(client, p))) {
+        throw new StepError(`O banco ${p.dbName} não apareceu na lista da conta.`);
+      }
+    }
+    return p.dbName;
+  },
+  async undo(ctx) {
+    const { client, progress: p } = ctx;
+    if (!p.dbRequested || !p.dbName || !p.username) return "";
+    if (!(await findDatabase(client, p))) return `O banco ${p.dbName} não existe mais.`;
+    await client.del(`${V1}/accounts/${enc(p.username)}/databases/${enc(p.dbName)}`);
+    return `Banco ${p.dbName} removido.`;
+  },
+};
+
+/**
+ * Variáveis da aplicação. A troca é total e a leitura vem mascarada: o
+ * conjunto inteiro sai daqui, com os segredos da memória.
+ * @param {AutoContext} ctx
+ */
+export function automaticEnv(ctx) {
+  const { progress: p, secrets } = ctx;
+  const entries = buildEnv(
+    {
+      baseUrl: `https://${p.domain}`,
+      dbHost: "127.0.0.1",
+      dbPort: "3306",
+      dbName: p.dbName,
+      dbUser: p.dbName,
+      dbPassword: secrets.dbPassword,
+      mediaDir: mediaDir(p),
+      emailSkipped: true,
+      smtpHost: "",
+      smtpPort: "587",
+      smtpUser: "",
+      smtpPassword: "",
+      smtpFrom: "",
+    },
+    { authSecret: secrets.authSecret, installCode: secrets.installCode },
+  );
+  entries.push({ name: "SITE_NAME", value: p.siteName, secret: false });
+  return entries;
+}
+
+/** @type {AutomaticStep} */
+const config = {
+  id: "config",
+  title: "Gravar as configurações",
+  plan: () =>
+    "As configurações do site, com a senha do banco e as chaves secretas geradas aqui, no seu navegador",
+  // Os segredos não ficam salvos: numa página nova, a etapa grava outros.
+  needsRerun: (ctx) => !ctx.secrets.dbPassword || !ctx.secrets.installCode,
+  async run(ctx) {
+    const { client, progress: p, secrets } = ctx;
+    if (!secrets.dbPassword) {
+      // Banco criado numa página anterior: troca a senha por uma nova, gerada aqui.
+      if (!p.dbRequested) throw new StepError("O banco não foi criado por este assistente.");
+      // Só vale depois que a hospedagem aceitar: se a troca falhar, a próxima
+      // tentativa troca de novo, em vez de gravar uma senha que o banco não tem.
+      const password = generateDatabasePassword();
+      await client.patch(
+        `${V1}/accounts/${enc(p.username)}/databases/${enc(p.dbName)}/change-password`,
+        { password },
+      );
+      secrets.dbPassword = password;
+      ctx.log("    senha do banco trocada por uma nova, gerada no navegador");
+    }
+    if (!secrets.authSecret || !secrets.installCode) {
+      secrets.authSecret = generateAuthSecret();
+      secrets.installCode = generateInstallCode();
+    }
+    const entries = automaticEnv(ctx);
+    await client.put(`${sitePath(p)}/nodejs/builds/settings/env`, {
+      env_vars: entries.map((entry) => ({ key: entry.name, value: entry.value })),
+    });
+    return entries.map((entry) => entry.name).join(", ");
+  },
+  async undo(ctx) {
+    const { client, progress: p } = ctx;
+    if (!p.siteRequested || !p.username) return "";
+    if (!(await findSite(client, p.domain))) return "";
+    await client.put(`${sitePath(p)}/nodejs/builds/settings/env`, { env_vars: [] });
+    return "Configurações do site apagadas.";
+  },
+};
+
+/** @type {AutomaticStep} */
+const deploy = {
+  id: "deploy",
+  title: "Enviar a versão e montar o site",
+  plan: (p) => `A versão ${p.tag}, montada (build) na própria hospedagem`,
+  async run(ctx) {
+    const { client, progress: p } = ctx;
+    if (!p.tag || !p.dist || !p.repository) {
+      throw new StepError("A versão para instalar não está definida.", { retry: false });
+    }
+    let state = "";
+    if (p.buildUuid) {
+      const build = await client.get(`${sitePath(p)}/nodejs/builds/${enc(p.buildUuid)}`);
+      state = String(build?.state ?? "");
+      if (state === "completed") return `${p.tag} montada`;
+    }
+    if (state !== "pending" && state !== "running") {
+      // A hospedagem clona a branch pública com o ZIP da versão: o navegador
+      // não consegue enviar o arquivo (CORS do servidor de arquivos, #105).
+      const directory = releaseDir(p.tag);
+      const cloned = await client.post(`${sitePath(p)}/git/repositories/deploy`, {
+        repository_url: `https://github.com/${p.repository}.git`,
+        branch: p.dist,
+        directory,
+      });
+      for (const line of stripAnsi(cloned?.output).trim().split("\n").slice(-5)) {
+        if (line) ctx.log(`    ${line}`);
+      }
+      if (!cloned?.is_success) {
+        throw new StepError("A hospedagem não conseguiu baixar a versão.", {
+          hint: "Costuma ser instabilidade passageira. Tente de novo em alguns minutos.",
+        });
+      }
+      const build = await client.post(`${sitePath(p)}/nodejs/builds`, {
+        node_version: NODE_VERSION,
+        app_type: "fastify",
+        root_directory: ".",
+        output_directory: "dist",
+        build_script: "build",
+        entry_file: "dist/server.js",
+        package_manager: "npm",
+        source_type: "archive",
+        source_options: {
+          archive_path: `${directory}/open-real-estate-${p.tag}.zip`,
+          message: `Open Real Estate ${p.tag} (assistente de instalação)`,
+        },
+      });
+      if (typeof build?.uuid !== "string") throw new StepError("A hospedagem não iniciou o build.");
+      p.buildUuid = build.uuid;
+      ctx.save();
+      state = String(build.state ?? "pending");
+    }
+    let line = 0;
+    let wait = POLL.buildFirst;
+    let waited = 0;
+    while (state === "pending" || state === "running") {
+      if (waited > POLL.buildTimeout) {
+        throw new StepError("O build está demorando mais que o normal.", {
+          hint: "Tente de novo em alguns minutos: o assistente acompanha o mesmo build.",
+        });
+      }
+      await ctx.sleep(wait);
+      waited += wait;
+      wait = Math.min(Math.round(wait * 1.5), POLL.buildMax);
+      const build = await client.get(`${sitePath(p)}/nodejs/builds/${enc(p.buildUuid)}`);
+      state = String(build?.state ?? "");
+      line = await readBuildLog(ctx, line);
+    }
+    if (state !== "completed") {
+      try {
+        const analysis = await client.get(
+          `${sitePath(p)}/nodejs/builds/${enc(p.buildUuid)}/analysis`,
+        );
+        if (typeof analysis?.analysis === "string") {
+          logText(ctx, "análise da hospedagem", htmlToText(analysis.analysis));
+          if (typeof analysis.solution === "string") {
+            logText(ctx, "sugestão", htmlToText(analysis.solution));
+          }
+        }
+      } catch {
+        // A análise é opcional (limite de 5 por minuto): o log já está no registro.
+      }
+      // Build terminado sem sucesso: a próxima tentativa clona e monta de novo,
+      // e uma retomada pode passar para a versão publicada no momento.
+      p.buildUuid = "";
+      ctx.save();
+      throw new StepError("A montagem do site (build) falhou.", {
+        hint: "Veja o registro técnico. Tente de novo; se repetir, baixe o registro e peça ajuda no projeto.",
+      });
+    }
+    return `${p.tag} montada`;
+  },
+};
+
+/**
+ * Acrescenta ao registro as linhas novas do log do build.
+ * @param {AutoContext} ctx
+ * @param {number} from
+ */
+async function readBuildLog(ctx, from) {
+  const p = ctx.progress;
+  try {
+    const result = await ctx.client.get(
+      `${sitePath(p)}/nodejs/builds/${enc(p.buildUuid)}/logs?from_line=${from}`,
+    );
+    const text = stripAnsi(result?.logs).replace(/\n+$/, "");
+    if (text) for (const line of text.split("\n")) ctx.log(`    ${line}`);
+    return from + Number(result?.lines ?? 0);
+  } catch {
+    // O log é só informativo: o estado do build decide.
+    return from;
+  }
+}
+
+/** @type {AutomaticStep} */
+const ssl = {
+  id: "ssl",
+  title: "Ativar o https",
+  plan: (p) =>
+    p.domainMode === "temp"
+      ? "O https do endereço temporário, que já vem com certificado"
+      : "O certificado de segurança (https), gratuito",
+  async run(ctx) {
+    const { client, progress: p } = ctx;
+    let requested = false;
+    for (let attempt = 0; ; attempt++) {
+      const status = await client.get(`${sitePath(p)}/ssl/status`);
+      const value = String(status?.status ?? "");
+      if (value === "active") return "https ativo";
+      const temporary = p.domain.endsWith(TEMP_SUFFIX);
+      const installing = value === "installing" || value === "waiting_for_retry";
+      // No endereço temporário o assistente não pede o certificado: "failed" já é o resultado.
+      if ((value === "failed" && (requested || temporary)) || attempt >= POLL.sslTries) {
+        const reason = status?.last_error ? ` Motivo informado: ${status.last_error}` : "";
+        throw new StepError("O certificado de segurança não foi emitido.", {
+          hint: temporary
+            ? `O endereço temporário usa o certificado da hospedagem. Tente de novo daqui a alguns minutos.${reason}`
+            : `Confira se o domínio aponta para a hospedagem (DNS); a mudança pode levar algumas horas. Depois, tente de novo.${reason}`,
+        });
+      }
+      // O endereço temporário usa o certificado da plataforma: só espera.
+      if (!temporary && !installing && !requested) {
+        await client.post(`${sitePath(p)}/ssl/setup`);
+        requested = true;
+        ctx.log("    certificado pedido");
+      }
+      await ctx.sleep(POLL.ssl);
+    }
+  },
+};
+
+/**
+ * Aviso que a hospedagem registra como ERROR quando a aplicação demora mais de
+ * 3 s para chamar listen(). Na primeira inicialização (banco e migrações) isso
+ * acontece e a aplicação sobe logo depois: não é falha (#118).
+ */
+const STARTUP_WARNING = /did not call listen\(\) within \d+ seconds/i;
+
+/** @type {AutomaticStep} */
+const check = {
+  id: "check",
+  title: "Conferir se o site inicia",
+  plan: () => "A conferência do log da aplicação depois da instalação",
+  async run(ctx) {
+    const { client, progress: p } = ctx;
+    /** @type {any} */
+    let result;
+    try {
+      result = await client.get(`${sitePath(p)}/nodejs/runtime-logs?period=1h&limit=200`);
+    } catch {
+      ctx.log("    não foi possível ler o log da aplicação; o /instalar mostra o diagnóstico");
+      return "o /instalar mostra o diagnóstico";
+    }
+    // Erros desde o último deploy e, numa nova tentativa, só os registrados
+    // depois dos que já foram mostrados: o log guarda os antigos.
+    const since = Date.parse(String(result?.last_deployed_at ?? "")) || 0;
+    const after = Date.parse(p.checkAfter) || 0;
+    /** @type {{ time: number, message: string }[]} */
+    const errors = [];
+    for (const entry of Array.isArray(result?.logs) ? result.logs : []) {
+      const time = Date.parse(String(entry?.timestamp ?? "")) || 0;
+      if (String(entry?.level ?? "").toUpperCase() !== "ERROR" || time < since || time <= after) {
+        continue;
+      }
+      const message = stripAnsi(entry?.message);
+      if (STARTUP_WARNING.test(message)) {
+        ctx.log(`    aviso da hospedagem (a aplicação demorou a iniciar): ${message}`);
+      } else {
+        errors.push({ time, message });
+      }
+    }
+    if (errors.length > 0) {
+      for (const entry of errors.slice(-5)) ctx.log(`    ${entry.message}`);
+      p.checkAfter = new Date(Math.max(...errors.map((entry) => entry.time))).toISOString();
+      ctx.save();
+      throw new StepError("A aplicação registrou erro ao iniciar.", {
+        hint: "Veja o registro técnico. Tente de novo; se repetir, abra o /instalar do site para o diagnóstico ou peça ajuda no projeto.",
+      });
+    }
+    return "sem erros no log";
+  },
+};
+
+/** Etapas na ordem de execução; o desfazer usa a ordem inversa. */
+export const steps = [site, database, config, deploy, ssl, check];
+
+/**
+ * Detalhes técnicos da tela "Revisar" (sem segredos).
+ * @param {AutoProgress} p
+ */
+export function details(p) {
+  const domain = p.domainMode === "temp" ? "(endereço temporário, gerado na instalação)" : p.domain;
+  return [
+    `site          ${domain}, Node.js ${NODE_VERSION}, build "build", entrada dist/server.js`,
+    `plano         ${p.planLabel} (pedido ${p.orderId})`,
+    "banco         <conta>_ore + 5 letras, usuário com o mesmo nome, host 127.0.0.1",
+    "MEDIA_DIR     pasta storage/media do domínio, fora de public_html",
+    "variáveis     BASE_URL, DATABASE_URL, MEDIA_DIR, SITE_NAME, MIGRATE_ON_START, AUTH_SECRET e INSTALL_CODE (gerados no navegador)",
+    `origem        open-real-estate-${p.tag}.zip (release oficial), clonado da branch ${p.dist} de github.com/${p.repository}`,
+  ];
+}

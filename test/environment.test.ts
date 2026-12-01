@@ -31,7 +31,6 @@ describe("verificações de ambiente", () => {
     NODE_ENV: "production" as const,
     BASE_URL: TEST_BASE_URL,
     INSTALL_CODE: TEST_INSTALL_CODE,
-    SMTP_HOST: "smtp.exemplo.test",
   };
 
   it.each([
@@ -141,6 +140,7 @@ describe("verificações de ambiente", () => {
       db,
       config: { ...withoutCode, MEDIA_DIR: join(scratch, "ok") },
       requestHost: "outro-endereco.test",
+      emailConfigured: true,
     });
 
     expect(checks.find((check) => check.id === "install_code")?.status).toBe("error");
@@ -156,9 +156,28 @@ describe("verificações de ambiente", () => {
       config: { ...config, MEDIA_DIR: join(scratch, "completo") },
       requestHost: new URL(TEST_BASE_URL).host,
       nodeVersion: "24.1.0",
+      emailConfigured: true,
     });
 
     expect(checks.map((check) => check.status)).toEqual(["ok", "ok", "ok", "ok"]);
+    expect(hasBlockingError(checks)).toBe(false);
+  });
+
+  it("trata o e-mail de envio ausente como recomendação, e não como erro", async () => {
+    const checks = await checkEnvironment({
+      db,
+      config: { ...config, MEDIA_DIR: join(scratch, "sem-email") },
+      requestHost: new URL(TEST_BASE_URL).host,
+      nodeVersion: "24.1.0",
+      emailConfigured: false,
+    });
+
+    const email = checks.find((check) => check.id === "smtp");
+    expect(email?.status).toBe("warning");
+    expect(email?.label).toContain("recomendado");
+    expect(email?.message).toContain("você entra com passkey");
+    // Em produção, nada de "o link aparece no log".
+    expect(email?.message).not.toContain("log");
     expect(hasBlockingError(checks)).toBe(false);
   });
 });

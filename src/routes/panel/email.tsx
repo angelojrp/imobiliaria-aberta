@@ -1,0 +1,112 @@
+import type { FastifyPluginAsyncTypebox } from "@fastify/type-provider-typebox";
+import type { FastifyReply, FastifyRequest } from "fastify";
+import { Type } from "typebox";
+import type { AppMailer } from "../../auth/mailer.js";
+import type { SiteSettings } from "../../site/settings.js";
+import { Notice, Section } from "../../views/forms.js";
+import { PanelHead, PanelPage, panelShell } from "../../views/panel.js";
+import {
+  EmailBody,
+  type EmailFormErrors,
+  type EmailFormValues,
+  EmailSettingsContent,
+  statusValues,
+  submitEmailSettings,
+  typedEmailValues,
+} from "../email-settings.js";
+import { panelOf, requireOwner } from "./context.js";
+
+/** Avisos depois de cada ação; a URL só carrega o código, nunca o texto. */
+const NOTICES: Record<string, string> = {
+  "email-configurado":
+    "E-mail de teste enviado e configuração salva. O link de acesso por e-mail já funciona.",
+};
+
+const EmailQuery = Type.Object(
+  { aviso: Type.Optional(Type.String({ maxLength: 40 })) },
+  { additionalProperties: false },
+);
+
+export interface EmailPanelOptions {
+  site: SiteSettings;
+  email: AppMailer;
+}
+
+/**
+ * Tela "E-mail de envio" (/painel/email, issue #107), só do dono. As SMTP_* da
+ * hospedagem têm precedência: com elas, a tela fica só para leitura.
+ */
+export const emailPanelRoutes: FastifyPluginAsyncTypebox<EmailPanelOptions> = async (
+  app,
+  { site, email },
+) => {
+  app.addHook("onRequest", requireOwner);
+
+  const render = async (
+    request: FastifyRequest,
+    reply: FastifyReply,
+    state: {
+      values: EmailFormValues;
+      notice?: string | undefined;
+      error?: string | undefined;
+      errors?: EmailFormErrors | undefined;
+    },
+  ) => {
+    const { user } = panelOf(request);
+    const identity = await site.identity();
+    const shell = panelShell(request, reply, identity.name);
+    const csrf = reply.generateCsrf();
+    return (
+      <PanelPage shell={shell} title="E-mail de envio" current="email">
+        <PanelHead title="E-mail de envio" />
+        <Notice message={state.notice} />
+        <Section title="Servidor de envio (SMTP)">
+          <EmailSettingsContent
+            status={email.status()}
+            csrf={csrf}
+            action="/painel/email"
+            ownerEmail={user.email}
+            values={state.values}
+            error={state.error}
+            errors={state.errors}
+          />
+        </Section>
+      </PanelPage>
+    );
+  };
+
+  app.get("/", { schema: { querystring: EmailQuery } }, async (request, reply) => {
+    const notice = request.query.aviso ? NOTICES[request.query.aviso] : undefined;
+    const html = await render(request, reply, { values: statusValues(email.status()), notice });
+    return reply.type("text/html; charset=utf-8").send(html);
+  });
+
+  // Cada envio abre uma conexão SMTP: limite curto, como o pedido de link.
+  app.post(
+    "/",
+    {
+      schema: { body: EmailBody },
+      attachValidation: true,
+      config: { rateLimit: { max: 5, timeWindow: "15 minutes" } },
+    },
+    async (request, reply) => {
+      const { user } = panelOf(request);
+      const identity = await site.identity();
+      const result = await submitEmailSettings({
+        request,
+        email,
+        ownerEmail: user.email,
+        ownerId: user.id,
+        siteName: identity.name,
+      });
+      if (result.ok) return reply.redirect("/painel/email?aviso=email-configurado", 303);
+      const html = await render(request, reply, {
+        values:
+          result.status === 409 ? statusValues(email.status()) : typedEmailValues(request.body),
+        error: result.error,
+        errors: result.errors,
+      });
+      return reply.code(result.status).type("text/html; charset=utf-8").send(html);
+    },
+  );
+};

@@ -6,7 +6,7 @@ import type { TypeBoxTypeProvider } from "@fastify/type-provider-typebox";
 import Fastify, { type FastifyRequest } from "fastify";
 import { createAuth, isSecureBaseUrl } from "./auth/auth.js";
 import { authBridgeRoutes } from "./auth/fastify.js";
-import { createMailer, type Mailer } from "./auth/mailer.js";
+import { createMailer, type Mailer, type SmtpTransportFactory } from "./auth/mailer.js";
 import { type Config, trustProxySetting } from "./config.js";
 import type { Database } from "./db/client.js";
 import { createStorage, type MediaStorage } from "./media/storage.js";
@@ -32,6 +32,8 @@ export interface AppDeps {
   db: Database;
   /** Envio de e-mail; os testes passam um que só guarda as mensagens. */
   mailer?: Mailer;
+  /** Conexão SMTP do e-mail de envio; os testes passam uma que só guarda as mensagens. */
+  smtpTransport?: SmtpTransportFactory;
   /** Erro das migrações na inicialização: a aplicação abre em modo de manutenção. */
   migrationError?: unknown;
   /** Armazenamento das fotos; por padrão, o disco local em MEDIA_DIR. */
@@ -54,7 +56,15 @@ const CONTENT_SECURITY_POLICY = [
 
 /** Monta a aplicação sem abrir porta; os testes usam app.inject(). */
 export async function buildApp(
-  { config, db, mailer, migrationError, storage = createStorage(config), fetch }: AppDeps,
+  {
+    config,
+    db,
+    mailer,
+    smtpTransport,
+    migrationError,
+    storage = createStorage(config),
+    fetch,
+  }: AppDeps,
   options: { logStream?: NodeJS.WritableStream } = {},
 ) {
   const app = Fastify({
@@ -74,12 +84,17 @@ export async function buildApp(
   }).withTypeProvider<TypeBoxTypeProvider>();
 
   const secure = isSecureBaseUrl(config);
-  const auth = createAuth({
+  // O e-mail de envio é opcional (ADR-003): o painel e o instalador consultam app.mailer.
+  // A tela "E-mail de envio" grava a configuração e a troca na hora (issue #107).
+  const email = await createMailer({
     config,
     db,
-    mailer: mailer ?? createMailer(config, app.log),
     log: app.log,
+    ...(smtpTransport ? { transport: smtpTransport } : {}),
   });
+  const appMailer = mailer ?? email;
+  app.decorate("mailer", appMailer);
+  const auth = createAuth({ config, db, mailer: appMailer, log: app.log });
 
   app.addHook("onSend", async (_request, reply) => {
     reply.header("x-content-type-options", "nosniff");
@@ -117,15 +132,31 @@ export async function buildApp(
   await app.register(publicPhotoRoutes, { db, storage });
   await app.register(identityImageRoutes, { site, storage });
   await app.register(authBridgeRoutes, { auth, baseUrl: config.BASE_URL });
-  await app.register(installerRoutes, { db, auth, site, config, migrationFailed: maintenance });
-  await app.register(loginRoutes, { auth, site });
+  await app.register(installerRoutes, {
+    db,
+    auth,
+    site,
+    config,
+    mailer: appMailer,
+    email,
+    migrationFailed: maintenance,
+  });
+  await app.register(loginRoutes, { auth, site, mailer: appMailer });
   const updates = createUpdateChecker({
     db,
     url: config.UPDATE_CHECK_URL,
     log: app.log,
     ...(fetch ? { fetch } : {}),
   });
-  await app.register(panelRoutes, { db, auth, site, storage, updates, prefix: "/painel" });
+  await app.register(panelRoutes, {
+    db,
+    auth,
+    site,
+    storage,
+    updates,
+    email,
+    prefix: "/painel",
+  });
 
   return app;
 }

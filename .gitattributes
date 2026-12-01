@@ -1,0 +1,3 @@
+# O ZIP da release é o git archive da tag: o wizard de instalação é uma página
+# à parte, publicada pelo wizard.yml, e não vai para a hospedagem (ADR-009).
+wizard/ export-ignore

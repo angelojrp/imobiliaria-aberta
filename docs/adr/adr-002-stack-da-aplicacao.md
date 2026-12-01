@@ -4,7 +4,7 @@
 - **Data:** 2026-11-28
 - **Deciders:** angelojrp (dono do produto)
 - **Escopo:** transversal
-- **Relacionado:** [ADR-001](adr-001-instalacao-individual.md), [ADR-003](adr-003-autenticacao-do-painel.md), issues [#9](https://github.com/angelojrp/open-real-estate/issues/9) e [#35](https://github.com/angelojrp/open-real-estate/issues/35), [blueprint-backend.yaml](../../architecture/blueprint/blueprint-backend.yaml), [blueprint-infra.yaml](../../architecture/blueprint/blueprint-infra.yaml)
+- **Relacionado:** [ADR-001](adr-001-instalacao-individual.md), [ADR-003](adr-003-autenticacao-do-painel.md), issues [#9](https://github.com/angelojrp/open-real-estate/issues/9), [#35](https://github.com/angelojrp/open-real-estate/issues/35) e [#105](https://github.com/angelojrp/open-real-estate/issues/105), [blueprint-backend.yaml](../../architecture/blueprint/blueprint-backend.yaml), [blueprint-infra.yaml](../../architecture/blueprint/blueprint-infra.yaml)
 
 ---
 
@@ -80,10 +80,10 @@ Validado em 2026-11-28 (issue [#35](https://github.com/angelojrp/open-real-estat
 | Pergunta | Resultado | Consequência |
 | --- | --- | --- |
 | Arquivos enviados sobrevivem a um novo deploy? | **Só fora da pasta de deploy.** Cada deploy cria uma versão nova da pasta da aplicação (guarda as três últimas) e sincroniza a pasta pública, apagando o que não veio do build. Arquivos em outro diretório da conta sobreviveram. | Fotos no disco local, num diretório configurável fora da pasta de deploy. |
-| Dá para definir variáveis de ambiente próprias? Com que nomes a hospedagem injeta as credenciais do banco? | Sim, pelo painel ou pela API, e salvar reinicia a aplicação. A hospedagem **não injeta** credenciais do banco: o corretor monta `DATABASE_URL` com os dados do banco criado no painel. O host é `127.0.0.1`, e não `localhost`, que pode resolver para IPv6. | O roteiro de instalação ensina a montar `DATABASE_URL`. |
+| Dá para definir variáveis de ambiente próprias? Com que nomes a hospedagem injeta as credenciais do banco? | Sim, pelo painel ou pela API, e salvar reinicia a aplicação. O banco criado pelo painel **não injeta** credenciais: o corretor monta `DATABASE_URL`. Pela API, a criação do banco do site grava `DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USER`, `DB_PASSWORD` e `DATABASE_URL`, com host `localhost` e uma senha que a API não devolve (issue [#105](https://github.com/angelojrp/open-real-estate/issues/105)). A aplicação funcionou com `localhost` e com `127.0.0.1`; o roteiro mantém `127.0.0.1`, porque `localhost` pode resolver para IPv6. | O roteiro de instalação ensina a montar `DATABASE_URL`. A troca das variáveis é total e devolve os valores mascarados: a instalação automática gera a senha do banco e grava todas as variáveis juntas. |
 | O processo fica ativo ou é suspenso por inatividade? | **É suspenso.** Depois de cerca de 5 min sem requisições, a hospedagem encerra o processo. A primeira visita seguinte leva cerca de 2 s, por causa da partida a frio com a checagem das migrações; as seguintes, cerca de 0,1 s. | A inicialização tem de ser rápida: sem trabalho pesado antes do `listen()` e migrações curtas. |
 | Qual versão do Node.js e qual banco (MySQL ou MariaDB, e versão) estão disponíveis? | Node.js 18, 20, 22 e 24, à escolha. MariaDB 11.8, com `wait_timeout` de 20 s e limite de 75 conexões por usuário. | Requisito mínimo mantido: Node.js 22.12 e MySQL 8.4 ou MariaDB 11.4. |
-| O build roda `npm ci`, `npm run build` e `npm start`? | **Em parte.** Roda `npm install` com as dependências de desenvolvimento e `npm run build`. Não roda `npm start`: carrega o arquivo de entrada (`dist/server.js`) com `require()`, intercepta o `listen()` (a porta é ignorada) e define `NODE_ENV=production`. | Entrada sem top-level await e verificação `make require-check`. O arquivo de entrada é informado no painel. |
+| O build roda `npm ci`, `npm run build` e `npm start`? | **Em parte.** Roda `npm install` com as dependências de desenvolvimento e `npm run build`. As variáveis do site valem no build: com `NODE_ENV=production` definida, o npm pularia as dependências de desenvolvimento, e o `.npmrc` do repositório (`include=dev`) as mantém (#118). Não roda `npm start`: carrega o arquivo de entrada (`dist/server.js`) com `require()`, intercepta o `listen()` (a porta é ignorada) e define `NODE_ENV=production`. | Entrada sem top-level await e verificação `make require-check`. O arquivo de entrada é informado no painel. |
 | Uma atualização preserva banco e arquivos e aplica as migrações? | Sim para o banco: os dados ficaram, e as migrações já aplicadas não rodaram de novo. Arquivos, só fora da pasta de deploy (primeira linha). Testado por ZIP. | Atualização pelo mesmo caminho do deploy. |
 | Há envio de e-mail (SMTP) disponível para a aplicação? | A saída pela porta 25 é bloqueada. As portas 465 e 587 aceitam sessões TLS com autenticação para servidores SMTP externos. A caixa de e-mail da própria hospedagem depende de um plano de e-mail para o domínio. | O link de acesso por e-mail ([ADR-003](adr-003-autenticacao-do-painel.md)) usa SMTP autenticado nas portas 465 ou 587. |
 
@@ -91,7 +91,7 @@ Outros achados:
 
 - O carregador da hospedagem informa `127.0.0.1` como endereço de toda requisição. O limite de tentativas do login ([ADR-003](adr-003-autenticacao-do-painel.md)) precisa confirmar se o IP real chega por cabeçalho de proxy confiável antes de usá-lo.
 - O log do console fica num arquivo dentro da versão publicada e é descartado junto com ela.
-- O carregador registra um alerta quando a aplicação demora mais de 3 s para chamar `listen()`. As migrações rodam antes do `listen()`, então uma migração longa aparece como esse alerta.
+- O carregador registra um alerta quando a aplicação demora mais de 3 s para chamar `listen()`. As migrações rodam antes do `listen()`, então uma migração longa aparece como esse alerta. O alerta tem nível `ERROR` no log, e a primeira inicialização (banco e migrações) costuma gerá-lo, mesmo quando a aplicação sobe logo depois (#118).
 
 ---
 
@@ -110,7 +110,7 @@ A validação acima foi feita no plano **Unlimited** da hospedagem de aplicaçõ
 
 Condições comerciais em 2026-11-28 (mudam com frequência): R$ 12,99/mês com pagamento de 48 meses adiantado, renovação a R$ 64,99/mês. Domínio e e-mail são grátis só no primeiro ano. O plano Premium, mais barato, também lista Node.js, mas tem 20 GB de SSD e backup semanal, e não foi testado.
 
-Perfil mínimo derivado: 1 GB de RAM para a conta, 10 GB de disco, backup diário de banco e arquivos, e SMTP (caixa no domínio do site ou serviço externo).
+Perfil mínimo derivado: 1 GB de RAM para a conta, 10 GB de disco, backup diário de banco e arquivos, e SMTP (caixa no domínio do site ou serviço externo; recomendado, mas opcional desde a [revisão de 2026-11-30 do ADR-003](adr-003-autenticacao-do-painel.md#revisão-de-2026-11-30)).
 
 ---
 

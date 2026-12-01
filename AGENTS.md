@@ -6,7 +6,7 @@
 - Atualize os documentos afetados quando uma decisão mudar. Use links relativos e confira os destinos com `make docs-check`.
 - Mensagens de commit e títulos de PR seguem `tipo(escopo opcional): descrição` (`feat`, `fix`, `docs`...), porque o número da versão é calculado a partir deles. Marque uma mudança incompatível com `!` e uma correção de segurança com o escopo `security`. Veja o [guia de publicação](docs/guides/releasing.md#padrão-dos-commits) e confira com `make commit-check`.
 - Use dados fictícios nos exemplos. Mantenha credenciais e dados pessoais fora do repositório.
-- Não cite provedores de hospedagem pelo nome. Descreva requisitos (versões, recursos, limites) para que qualquer provedor compatível sirva. A única exceção é o [plano de referência](docs/adr/adr-002-stack-da-aplicacao.md#plano-de-referência) do ADR-002, que registra onde a validação foi feita.
+- Não cite provedores de hospedagem pelo nome. Descreva requisitos (versões, recursos, limites) para que qualquer provedor compatível sirva. Há duas exceções: o [plano de referência](docs/adr/adr-002-stack-da-aplicacao.md#plano-de-referência) do ADR-002, que registra onde a validação foi feita, e a interface e os adaptadores (`wizard/providers/`) do [wizard de instalação](docs/adr/adr-009-wizard-de-instalacao.md#6-nomes-de-provedores) (ADR-009).
 
 ## Contexto de arquitetura: leia o handbook antes de codificar
 

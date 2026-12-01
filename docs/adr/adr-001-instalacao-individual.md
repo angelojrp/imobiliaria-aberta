@@ -4,7 +4,7 @@
 - **Data:** 2026-11-28
 - **Deciders:** angelojrp (dono do produto)
 - **Escopo:** transversal
-- **Relacionado:** [visão](../product/vision.md), [MVP](../product/mvp.md), [ADR-002](adr-002-stack-da-aplicacao.md), [ADR-004](adr-004-conexao-com-o-marketplace.md), issue [#9](https://github.com/angelojrp/open-real-estate/issues/9)
+- **Relacionado:** [visão](../product/vision.md), [MVP](../product/mvp.md), [ADR-002](adr-002-stack-da-aplicacao.md), [ADR-004](adr-004-conexao-com-o-marketplace.md), [ADR-009](adr-009-wizard-de-instalacao.md), issue [#9](https://github.com/angelojrp/open-real-estate/issues/9)
 
 ---
 
@@ -26,7 +26,7 @@ O projeto aberto atende **uma instalação por corretor ou imobiliária**, admin
 
 ### 2. Hospedagem compartilhada comum como alvo
 
-A instalação roda em hospedagem compartilhada com Node.js gerenciado e MySQL, que o corretor contrata por conta própria. A documentação descreve **requisitos**, sem citar provedores, para que qualquer hospedagem compatível sirva. A exceção é o [plano de referência](adr-002-stack-da-aplicacao.md#plano-de-referência) do ADR-002, usado como parâmetro de recursos.
+A instalação roda em hospedagem compartilhada com Node.js gerenciado e MySQL, que o corretor contrata por conta própria. A documentação descreve **requisitos**, sem citar provedores, para que qualquer hospedagem compatível sirva. As exceções são o [plano de referência](adr-002-stack-da-aplicacao.md#plano-de-referência) do ADR-002, usado como parâmetro de recursos, e a interface e os adaptadores do [wizard de instalação](adr-009-wizard-de-instalacao.md#6-nomes-de-provedores) (ADR-009), que precisam citar o provedor para guiar o corretor.
 
 ### 3. Marketplace e versão cloud fora deste repositório
 

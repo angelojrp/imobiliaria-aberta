@@ -38,6 +38,40 @@ export async function isInstalled(db: Database): Promise<boolean> {
   return row !== undefined;
 }
 
+/** Prazo, depois da criação do dono, em que o /instalar ainda aceita a retomada. */
+export const RESUME_WINDOW_MS = 24 * 60 * 60 * 1000;
+
+/**
+ * Dono que o instalador criou e que ainda não cadastrou a passkey: nas 24 horas
+ * seguintes à instalação, enquanto o site não tem nenhuma passkey, o /instalar
+ * reabre a sessão do primeiro dono com o código de instalação. Assim a
+ * instalação não fica sem saída se a sessão inicial falhar ou a página fechar
+ * antes da passkey (#118). Com a primeira passkey, ou passado o prazo, o
+ * instalador fecha de vez. O prazo deixa de fora os sites antigos, cujo dono
+ * entrava por link de e-mail e pode nunca ter cadastrado passkey.
+ */
+export async function ownerAwaitingPasskey(
+  db: Database,
+  now = new Date(),
+): Promise<string | undefined> {
+  const [mark] = await db
+    .select({ value: appSettings.value })
+    .from(appSettings)
+    .where(eq(appSettings.key, INSTALLED_KEY))
+    .limit(1);
+  const installedAt = Date.parse(mark?.value ?? "");
+  if (!(now.getTime() - installedAt <= RESUME_WINDOW_MS)) return undefined;
+  const [anyPasskey] = await db.select({ id: passkeys.id }).from(passkeys).limit(1);
+  if (anyPasskey) return undefined;
+  const [owner] = await db
+    .select({ id: users.id })
+    .from(users)
+    .where(eq(users.role, "owner"))
+    .orderBy(asc(users.createdAt))
+    .limit(1);
+  return owner?.id;
+}
+
 function isDuplicateKey(error: unknown): boolean {
   const cause = (error as { cause?: { code?: string } }).cause ?? error;
   return (cause as { code?: string }).code === "ER_DUP_ENTRY";
