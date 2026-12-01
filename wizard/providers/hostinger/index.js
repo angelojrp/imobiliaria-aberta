@@ -3,7 +3,7 @@
 // guiado pelo hPanel para quem não quer criar uma chave de acesso. A prova
 // técnica da API está na issue #105; os nomes do hPanel podem mudar, por
 // isso o checkedAt.
-import { API_ORIGIN, checkTarget, details, readAccount, steps } from "./automatic.js";
+import { API_ORIGIN, checkTarget, details, notes, readAccount, steps } from "./automatic.js";
 
 /** @type {import("../contract.js").Adapter} */
 const hostinger = {
@@ -11,7 +11,7 @@ const hostinger = {
   name: "Hostinger",
   mode: "automatic",
   summary:
-    "Com uma chave de acesso temporária, o assistente cria o site e o banco de dados e instala a versão mais recente sozinho.",
+    "Com uma chave de acesso temporária, o assistente cria o site, o banco de dados e o e-mail de envio e instala a versão mais recente sozinho.",
   duration: "Cerca de 10 minutos",
   requirements: ["um plano de hospedagem com aplicações Node.js (Business ou Cloud)"],
   checkedAt: "2026-11-30",
@@ -26,6 +26,7 @@ const hostinger = {
     readAccount,
     checkTarget,
     details,
+    notes,
     steps,
   },
   steps: [
