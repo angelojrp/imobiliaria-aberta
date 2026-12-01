@@ -318,13 +318,14 @@ describe("wizard: atualizar um site já instalado", () => {
     expect(w.stored()).not.toContain("token-errado");
   });
 
-  it("outros provedores levam ao roteiro de atualização", async () => {
+  it("outros provedores levam ao roteiro guiado de atualização", async () => {
     const w = setup();
     await w.wizard.ready;
     w.$("#update-start").click();
     const other = w.$('[data-update-provider="other"]');
-    expect(other.href).toBe(UPDATE_GUIDE);
-    expect(other.textContent).toContain("roteiro de atualização");
+    expect(other.textContent).toContain("Roteiro guiado");
+    other.click();
+    expect(w.current()).toBe("upd-version");
   });
 
   it("sem a branch com o ZIP, a atualização automática fica indisponível", async () => {
@@ -529,6 +530,7 @@ describe("wizard: versões e builds da atualização", () => {
       migrations: true,
       config: true,
       security: false,
+      notes: { migrations: [], config: [] },
     });
     expect(parseReleases(undefined)).toEqual([]);
   });

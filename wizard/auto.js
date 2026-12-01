@@ -1,7 +1,9 @@
 // Caminho automático do wizard (ADR-009): telas de boas-vindas, conectar,
 // onde instalar, revisar, instalando (com falha e desfazer) e pronto. O modo
 // Atualizar (#133) usa as mesmas telas de conectar e de andamento, com a
-// escolha do site, a revisão das versões e o pronto próprios.
+// escolha do site, a revisão das versões e o pronto próprios. Quando alguma
+// versão muda o banco ou a configuração, a revisão leva ao roteiro guiado
+// (guided-update.js, #136): o build só sai depois do backup confirmado.
 //
 // Segurança:
 // - O token fica só na variável `token` desta função e no cliente da API; o
@@ -10,6 +12,8 @@
 // - Os segredos da instalação (senhas do banco e da caixa de e-mail,
 //   AUTH_SECRET, INSTALL_CODE) ficam em `secrets`, só na memória.
 // - O progresso salvo passa por AUTO_SAVED_FIELDS: só dados não secretos.
+
+import { marksText, renderStepNav, renderVersions, UPDATE_GUIDE } from "./guided-update.js";
 import { ApiError, createClient } from "./lib/api.js";
 import { doneIds, isDone, prepareResume, runSteps, StepError, undoSteps } from "./lib/automatic.js";
 import {
@@ -20,6 +24,8 @@ import {
   saveProgress,
 } from "./lib/progress.js";
 import { normalizeTag, notesUrl, reviewRollback, reviewUpdate } from "./lib/releases.js";
+
+export { UPDATE_GUIDE };
 
 /** Etapas da barra de progresso do caminho automático, por tela. */
 const NAV = [
@@ -48,9 +54,22 @@ const NAV_ROLLBACK = [
   ["auto-updated", "Pronto"],
 ];
 
-/** Roteiro de atualização, para os casos que o assistente não atualiza sozinho. */
-export const UPDATE_GUIDE =
-  "https://github.com/angelojrp/open-real-estate/blob/main/docs/guides/updating.md";
+/**
+ * Etapas da barra na atualização pelo roteiro guiado (#136): as telas de
+ * backup e de configuração são do guided-update.js.
+ */
+const NAV_GUIDED = [
+  ["auto-connect", "Conectar a conta"],
+  ["auto-site", "Escolher o site"],
+  ["auto-update-review", "Notas"],
+  ["upd-backup", "Backup"],
+  ["upd-config", "Configuração"],
+  ["auto-install", "Atualizando"],
+  ["auto-updated", "Conferir"],
+];
+
+/** Status da revisão que levam ao roteiro guiado, com o backup antes. */
+const GUIDED_STATUS = ["blocked", "unknown"];
 
 /** Linhas guardadas do registro técnico (o resto é descartado do começo). */
 const LOG_LIMIT = 5000;
@@ -85,6 +104,8 @@ function emptyProgress() {
     fromTag: "",
     fromArchive: "",
     toArchive: "",
+    guided: false,
+    backupConfirmed: false,
     done: "",
     failed: "",
   };
@@ -110,6 +131,11 @@ function emptySecrets() {
  *     releases: import("./lib/releases.js").Release[],
  *   },
  *   adapters: import("./providers/contract.js").Adapter[],
+ *   guide: ReturnType<typeof import("./guided-update.js").createGuidedUpdate>,
+ *   goGuidedUpdate: (
+ *     adapter: import("./providers/contract.js").Adapter,
+ *     hint: { domain: string, from: string } | null,
+ *   ) => void,
  *   display: (view: string) => void,
  *   goHome: () => void,
  *   goGuided: (providerId: string) => void,
@@ -206,30 +232,28 @@ export function createAutomatic(deps) {
   }
 
   // ── Barra de etapas ────────────────────────────────────────────────────
+  /** A atualização em curso segue o roteiro guiado (#136). */
+  const guidedRoute = () =>
+    mode === "update" &&
+    (progress.guided || Boolean(review && GUIDED_STATUS.includes(review.status)));
+
   function renderNav(view) {
-    const list = $("#steps");
-    list.textContent = "";
-    const nav = rolling() ? NAV_ROLLBACK : updating() ? NAV_UPDATE : NAV;
-    const current = nav.findIndex(([id]) => id === view);
-    nav.forEach(([, title], index) => {
-      const item = doc.createElement("li");
-      const number = doc.createElement("span");
-      number.className = "n";
-      number.setAttribute("aria-hidden", "true");
-      number.textContent = index < current ? "✓" : String(index + 1);
-      item.append(number, doc.createTextNode(title));
-      if (index < current) item.className = "done";
-      if (index === current) {
-        item.className = "current";
-        item.setAttribute("aria-current", "step");
-      }
-      list.append(item);
-    });
-    $("#steps-nav").hidden = current < 0;
+    const nav = rolling()
+      ? NAV_ROLLBACK
+      : guidedRoute()
+        ? NAV_GUIDED
+        : updating()
+          ? NAV_UPDATE
+          : NAV;
+    renderStepNav(doc, nav, view);
   }
 
   // ── Telas ──────────────────────────────────────────────────────────────
   function render(view) {
+    // A barra da revisão depende do resultado dela (roteiro guiado ou não).
+    if (view === "auto-update-review") {
+      review = reviewUpdate(release.releases, progress.fromTag, progress.tag);
+    }
     renderNav(view);
     if (view === "auto-welcome") renderWelcome();
     if (view === "auto-connect") renderConnect();
@@ -278,6 +302,8 @@ export function createAutomatic(deps) {
               `A instalação em ${progress.domain} já terminou. Conectar de novo grava um código de instalação novo e troca as chaves do site. Se você já criou o acesso de dono no /instalar, volte: isso desconectaria o painel e apagaria a senha do e-mail de envio.`
             : `Há uma instalação começada em ${progress.domain || "um endereço temporário"}. Cole a chave de acesso de novo: por segurança, ela não fica salva. O assistente continua de onde parou.`;
     $("#a-no-plan-req").textContent = adapter.requirements.join("; ");
+    // Atualizar sem chave: o roteiro guiado pelo painel, com o envio do ZIP.
+    $("#a-update-manual-box").hidden = !updating() || rolling() || resuming;
   }
 
   function renderWhere() {
@@ -418,7 +444,7 @@ export function createAutomatic(deps) {
     for (const item of deps.adapters) {
       const entry = doc.createElement("li");
       const automatic = Boolean(item.automatic?.update);
-      const card = doc.createElement(automatic ? "button" : "a");
+      const card = doc.createElement("button");
       card.className = "provider";
       card.dataset.updateProvider = item.id;
       const name = doc.createElement("span");
@@ -426,7 +452,7 @@ export function createAutomatic(deps) {
       name.textContent = item.name;
       const badge = doc.createElement("span");
       badge.className = automatic ? "badge badge-auto" : "badge";
-      badge.textContent = automatic ? "Automático" : "Roteiro";
+      badge.textContent = automatic ? "Automático" : "Roteiro guiado";
       const summary = doc.createElement("span");
       card.append(name, badge, summary);
       if (automatic) {
@@ -437,10 +463,10 @@ export function createAutomatic(deps) {
           : "A atualização automática não está disponível agora: siga o roteiro de atualização.";
         card.addEventListener("click", () => startUpdate(item));
       } else {
-        card.href = UPDATE_GUIDE;
-        card.target = "_blank";
-        card.rel = "noopener noreferrer";
-        summary.textContent = "Siga o roteiro de atualização, no painel da sua hospedagem.";
+        card.type = "button";
+        summary.textContent =
+          "O assistente guia a atualização no painel da sua hospedagem: backup, configuração, envio do ZIP e conferência.";
+        card.addEventListener("click", () => deps.goGuidedUpdate(item, linked));
       }
       entry.append(card);
       list.append(entry);
@@ -498,17 +524,8 @@ export function createAutomatic(deps) {
     setError("site", "");
   }
 
-  /** Texto das marcas de uma versão, para a revisão. */
-  function marksText(item) {
-    const marks = [];
-    if (item.migrations) marks.push("muda o banco de dados (Migrações)");
-    if (item.config) marks.push("pede configuração nova (Configuração)");
-    if (item.security) marks.push("corrige uma falha de segurança");
-    return marks.length ? marks.join("; ") : "sem mudança no banco nem na configuração";
-  }
-
   function renderUpdateReview() {
-    review = reviewUpdate(release.releases, progress.fromTag, progress.tag);
+    review ??= reviewUpdate(release.releases, progress.fromTag, progress.tag);
     const summary = $("#u-summary");
     summary.textContent = "";
     for (const [term, value] of [
@@ -522,18 +539,13 @@ export function createAutomatic(deps) {
       dd.textContent = value;
       summary.append(dt, dd);
     }
-    const versions = $("#u-versions");
-    versions.textContent = "";
-    for (const item of review.versions) {
-      const entry = doc.createElement("li");
-      const link = doc.createElement("a");
-      link.href = notesUrl(release.repository, item.tag);
-      link.target = "_blank";
-      link.rel = "noopener noreferrer";
-      link.textContent = item.tag;
-      entry.append(link, doc.createTextNode(`: ${marksText(item)}`));
-      versions.append(entry);
-    }
+    // As seções Migrações e Configuração das notas aparecem em destaque.
+    renderVersions(
+      { doc, richText: deps.richText },
+      $("#u-versions"),
+      review.versions,
+      release.repository,
+    );
     $("#u-security").hidden = !review.security;
     const current = $("#u-current");
     current.hidden = review.status !== "current";
@@ -545,14 +557,14 @@ export function createAutomatic(deps) {
     $("#u-blocked").hidden = !blocked;
     const texts = {
       blocked: [
-        "Estas versões precisam do roteiro de atualização",
+        "Esta atualização passa pelo roteiro guiado, com backup",
         `${review.blockers.map((item) => item.tag).join(", ")} ${
           review.blockers.length === 1 ? "muda" : "mudam"
-        } o banco de dados ou ${review.blockers.length === 1 ? "pede" : "pedem"} configuração nova. O assistente só atualiza sozinho as versões que não mudam nenhum dos dois. Faça o backup do banco e da pasta das fotos e siga o roteiro, lendo as notas de cada versão.`,
+        } o banco de dados ou ${review.blockers.length === 1 ? "pede" : "pedem"} configuração nova. O assistente só atualiza sozinho as versões que não mudam nenhum dos dois. Leia as seções em destaque nas notas: antes de montar a versão nova, o assistente pede o backup do banco e da pasta das fotos e, se for o caso, as variáveis novas.`,
       ],
       unknown: [
         "O assistente não conseguiu conferir as versões",
-        `A lista de versões publicadas não permite saber se as versões entre a ${progress.fromTag} e a ${progress.tag} mudam o banco ou a configuração. Por segurança, o assistente não atualiza sozinho: siga o roteiro, lendo as notas de cada versão.`,
+        `A lista de versões publicadas não permite saber se as versões entre a ${progress.fromTag} e a ${progress.tag} mudam o banco ou a configuração. Por segurança, o assistente não atualiza sozinho: leia as notas de cada versão e siga o roteiro guiado, com o backup antes.`,
       ],
       ahead: [
         "Não há o que atualizar",
@@ -562,8 +574,12 @@ export function createAutomatic(deps) {
     $("#u-blocked-title").textContent = texts[0];
     $("#u-blocked-text").textContent = texts[1];
     $("#u-ready").hidden = review.status !== "ok";
-    // Com migração, configuração ou versões não conferidas, o botão não aparece.
+    // Com migração, configuração ou versões não conferidas, o botão de
+    // atualizar não aparece: o caminho é o roteiro guiado, com o backup antes.
     $("#u-update").hidden = review.status !== "ok";
+    const guided = GUIDED_STATUS.includes(review.status);
+    $("#u-guided").hidden = !guided;
+    $("#u-guided-box").hidden = !guided;
     const plan = $("#u-plan-list");
     plan.textContent = "";
     for (const step of currentSteps()) {
@@ -756,6 +772,22 @@ export function createAutomatic(deps) {
         ? `A versão anterior continua guardada no site (${progress.fromArchive}), para voltar a ela se for preciso.`
         : "";
     $("#u-token-link-done").href = auto().tokenUrl;
+    // Atualização pelo roteiro guiado: conferir e, se der errado, como voltar.
+    const check = $("#u-guided-check");
+    check.hidden = back || !progress.guided;
+    if (!check.hidden) {
+      deps.guide.restore({
+        adapter,
+        domain: progress.domain,
+        fromTag: progress.fromTag,
+        tag: progress.tag,
+        review: reviewUpdate(release.releases, progress.fromTag, progress.tag),
+        nav: NAV_GUIDED,
+      });
+      deps.guide.renderCheck(check, { automatic: true });
+    } else {
+      check.textContent = "";
+    }
     // Só depois de uma atualização: depois da volta não há outra volta a oferecer.
     $("#d-rollback").hidden = true;
     if (!back) loadDoneOffer();
@@ -766,6 +798,13 @@ export function createAutomatic(deps) {
     if (available()) display("auto-connect");
   });
   $("#a-guided").addEventListener("click", () => deps.goGuided(adapter.id));
+  $("#a-update-manual").addEventListener("click", () => {
+    if (!updating() || rolling() || progress.phase) return;
+    // O site e a versão do link do painel, se houver, vão pré-preenchidos.
+    const hint = linked;
+    linked = null;
+    deps.goGuidedUpdate(adapter, hint);
+  });
   $("#a-connect-back").addEventListener("click", () =>
     progress.phase ? deps.goHome() : display(updating() ? "auto-update-start" : "auto-welcome"),
   );
@@ -964,7 +1003,41 @@ export function createAutomatic(deps) {
     progress = updateProgress(site, from);
     display("auto-update-review");
   });
-  $("#u-review-back").addEventListener("click", () => display("auto-site"));
+  $("#u-review-back").addEventListener("click", () => {
+    review = null;
+    display("auto-site");
+  });
+
+  // ── Atualizar pelo roteiro guiado (#136) ───────────────────────────────
+  $("#u-guided").addEventListener("click", () => {
+    if (!client || !review || !GUIDED_STATUS.includes(review.status)) return;
+    deps.guide.beginAutomatic({
+      adapter,
+      domain: progress.domain,
+      fromTag: progress.fromTag,
+      tag: progress.tag,
+      review,
+      nav: NAV_GUIDED,
+      onPublish: publishGuided,
+      onBack: () => display("auto-update-review"),
+    });
+  });
+
+  /**
+   * Depois do backup (e das variáveis) confirmados no roteiro: o build da
+   * versão nova, pelos mesmos passos da atualização automática. O passo de
+   * deploy confere `backupConfirmed` de novo antes de pedir o build.
+   */
+  function publishGuided() {
+    if (!client || running || !deps.guide.confirmed()) return;
+    if (!review || !GUIDED_STATUS.includes(review.status)) return;
+    progress.guided = true;
+    progress.backupConfirmed = true;
+    progress.phase = "install";
+    save();
+    display("auto-install");
+    install(false);
+  }
   $("#u-update").addEventListener("click", () => {
     if (!client || review?.status !== "ok") return;
     progress.phase = "install";
@@ -993,11 +1066,14 @@ export function createAutomatic(deps) {
       display("auto-site");
       return;
     }
+    // O backup volta a ser pedido: a revisão pode mudar com a versão publicada agora.
     progress = {
       ...progress,
       phase: "",
       done: "",
       failed: "",
+      guided: false,
+      backupConfirmed: false,
       tag: release.tag,
       dist: release.dist,
       repository: release.repository,
@@ -1339,6 +1415,7 @@ export function createAutomatic(deps) {
     rollbackBack = null;
     rollbackOffer = null;
     offerSite = null;
+    deps.guide.reset();
     progress = emptyProgress();
     secrets = emptySecrets();
     resumed = false;

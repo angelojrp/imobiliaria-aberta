@@ -61,6 +61,8 @@ export const AUTO_SAVED_FIELDS = /** @type {const} */ ({
   fromTag: "string",
   fromArchive: "string",
   toArchive: "string",
+  guided: "boolean",
+  backupConfirmed: "boolean",
   done: "string",
   failed: "string",
 });

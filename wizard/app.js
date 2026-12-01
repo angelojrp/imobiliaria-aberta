@@ -5,6 +5,7 @@
 // secrets); o que vai para o armazenamento do navegador passa por
 // lib/progress.js, que grava só campos não secretos.
 import { createAutomatic } from "./auto.js";
+import { createGuidedUpdate } from "./guided-update.js";
 import {
   buildEnv,
   checkBaseUrl,
@@ -122,6 +123,19 @@ export function start({
     return target;
   }
 
+  // Roteiro guiado de atualização (#136), usado pelo caminho automático e pelo
+  // caminho sem chave de acesso.
+  const guide = createGuidedUpdate({
+    doc,
+    win,
+    clipboard,
+    release,
+    display: (target) => show(target),
+    goHome: () => show("home"),
+    goUpdateStart: () => show("auto-update-start"),
+    richText,
+  });
+
   const automatic = createAutomatic({
     doc,
     win,
@@ -132,6 +146,8 @@ export function start({
     clipboard,
     release,
     adapters: ordered,
+    guide,
+    goGuidedUpdate: (item, hint) => guide.beginManual(item, hint),
     display: (target) => show(target),
     goHome: () => show("home"),
     goGuided: (id) => guided(id),
@@ -281,6 +297,19 @@ export function start({
     }
   }
 
+  function showGuided(target, focus = true) {
+    state.step = target;
+    for (const section of $$("[data-view]")) section.hidden = section.dataset.view !== target;
+    $("#change-provider").hidden = false;
+    $("#brand-sub").textContent = `Atualização guiada · ${guide.adapter?.name ?? ""}`;
+    guide.render(target);
+    doc.title = `${$("h1", view(target))?.textContent ?? ""} · Atualização assistida`;
+    if (focus) {
+      win?.scrollTo?.(0, 0);
+      $("h1", view(target))?.focus();
+    }
+  }
+
   function showAuto(target, focus = true) {
     state.step = target;
     for (const section of $$("[data-view]")) section.hidden = section.dataset.view !== target;
@@ -304,6 +333,10 @@ export function start({
   function show(id, notice, focus = true) {
     if (id.startsWith("auto-")) {
       showAuto(id, focus);
+      return;
+    }
+    if (id.startsWith("upd-") && guide.active) {
+      showGuided(id, focus);
       return;
     }
     const target = id === "home" || !adapter() ? "home" : id;

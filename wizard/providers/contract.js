@@ -50,6 +50,12 @@ export const STEP_IDS = /** @type {const} */ ([
  *   ter mudado.
  * - `steps`: as seis etapas do caminho guiado, na ordem de STEP_IDS.
  *
+ * - `updateSteps`: o que fazer no painel em cada etapa do roteiro guiado de
+ *   atualização (#136), uma frase por item, com **negrito** e `código`:
+ *   `backup` (banco e pasta das fotos), `config` (onde criar as variáveis) e
+ *   `publish` (enviar o ZIP da versão nova). O caminho automático usa só
+ *   `backup` e `config`: o build da versão nova sai pela API.
+ *
  * Um adaptador automático acrescenta `automatic` (ver AutomaticAdapter) e
  * continua oferecendo o caminho guiado pelas `steps`.
  * @typedef {{
@@ -61,8 +67,11 @@ export const STEP_IDS = /** @type {const} */ ([
  *   requirements: string[],
  *   checkedAt: string,
  *   steps: GuidedStep[],
+ *   updateSteps: UpdateSteps,
  *   automatic?: AutomaticAdapter,
  * }} Adapter
+ *
+ * @typedef {{ backup: string[], config: string[], publish: string[] }} UpdateSteps
  */
 
 /**
@@ -119,6 +128,10 @@ export const STEP_IDS = /** @type {const} */ ([
  * - `toArchive`: só na volta, o ZIP da versão de destino (`tag`) na pasta
  *   clonada que ficou no site. Vazio quando a pasta não serve mais: o passo
  *   usa o ZIP da branch `dist`.
+ * - `guided`: a atualização segue o roteiro guiado (#136), porque alguma
+ *   versão do intervalo muda o banco ou a configuração, ou não deu para
+ *   conferir. `backupConfirmed`: o corretor confirmou o backup do banco e da
+ *   pasta das fotos; sem ele, o passo de deploy do roteiro não começa o build.
  * @typedef {{
  *   provider: string,
  *   mode: "" | "install" | "update" | "rollback",
@@ -148,6 +161,8 @@ export const STEP_IDS = /** @type {const} */ ([
  *   fromTag: string,
  *   fromArchive: string,
  *   toArchive: string,
+ *   guided: boolean,
+ *   backupConfirmed: boolean,
  *   done: string,
  *   failed: string,
  * }} AutoProgress
@@ -346,6 +361,12 @@ export function validateAdapter(adapter) {
     }
   } else if (adapter.automatic) {
     problems.push("guiado com a parte automatic");
+  }
+  for (const key of /** @type {const} */ (["backup", "config", "publish"])) {
+    const list = adapter.updateSteps?.[key];
+    if (!Array.isArray(list) || list.length === 0 || list.some((text) => !text)) {
+      problems.push(`roteiro de atualização sem a etapa ${key}`);
+    }
   }
   for (const step of adapter.steps) {
     if (!step.title || !step.heading) problems.push(`etapa ${step.id} sem título`);

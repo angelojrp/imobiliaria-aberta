@@ -364,6 +364,7 @@
 <button class="btn btn-p" type="submit">Conectar</button>
 </div>
 </form>
+<p class="muted" id="a-update-manual-box" hidden>Prefere não criar uma chave? <button class="link" type="button" id="a-update-manual">Atualizar pelo painel, com o roteiro guiado</button>: você faz o backup e envia o arquivo ZIP da versão nova.</p>
 </section>
 
 <!-- A3 · Onde instalar -->
@@ -515,7 +516,7 @@
 <!-- U1 · Atualizar: escolha do provedor -->
 <section class="wz-card wz-wide" data-view="auto-update-start" hidden>
 <h1 tabindex="-1">Onde fica o site que você quer atualizar?</h1>
-<p class="lead">Com o caminho automático, o assistente atualiza sozinho as versões que não mudam o banco de dados nem a configuração. Nos outros casos, siga o roteiro de atualização.</p>
+<p class="lead">Com o caminho automático, o assistente atualiza sozinho as versões que não mudam o banco de dados nem a configuração. Nos outros casos, ele guia a atualização, com o backup antes.</p>
 <p class="muted" id="u-version"></p>
 <ul class="providers" id="u-providers"></ul>
 <div class="callout c-info">
@@ -571,6 +572,15 @@
 <p><a id="u-guide-link" href="https://github.com/angelojrp/open-real-estate/blob/main/docs/guides/updating.md" target="_blank" rel="noopener noreferrer">Abrir o roteiro de atualização</a></p>
 </div>
 </div>
+<div id="u-guided-box" hidden>
+<h2>O roteiro guiado</h2>
+<ol class="olist">
+<li><b>Backup:</b> você gera, no painel da hospedagem, o backup do banco e da pasta das fotos, e confirma aqui.</li>
+<li><b>Configuração:</b> se as notas pedirem variáveis novas, o assistente monta as linhas para você criar no painel.</li>
+<li><b>Atualizar:</b> só depois disso o assistente monta a versão nova, numa pasta nova. O site continua na versão anterior até o build terminar.</li>
+<li><b>Conferir:</b> o assistente mostra como conferir o site e, se der errado, como voltar.</li>
+</ol>
+</div>
 <div id="u-ready" hidden>
 <div class="callout c-warn">
 <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
@@ -603,6 +613,7 @@
 <div class="actions">
 <button class="btn btn-s" type="button" id="u-review-back">Voltar</button>
 <button class="btn btn-p" type="button" id="u-update" hidden>Atualizar agora</button>
+<button class="btn btn-p" type="button" id="u-guided" hidden>Seguir o roteiro com backup</button>
 </div>
 </section>
 
@@ -637,6 +648,7 @@
 <h2>1. Confira a versão no painel</h2>
 <p>Abra o site e entre no painel com o acesso de dono. O rodapé da página inicial do painel mostra a versão instalada, que agora deve ser a <b id="u-done-tag"></b><span id="u-done-notice">, e o aviso de versão nova some</span>. Se o site não abrir logo, espere um ou dois minutos: a hospedagem reinicia a aplicação depois do build.</p>
 <p class="muted" id="u-previous"></p>
+<div id="u-guided-check" hidden></div>
 <div id="d-rollback" hidden>
 <h2>Voltar à versão anterior</h2>
 <p data-rollback="text"></p>
@@ -658,6 +670,116 @@
 <div class="actions">
 <button class="btn btn-s" type="button" data-download-log>Baixar o registro</button>
 <button class="btn btn-p" type="button" id="u-finish">Concluir</button>
+</div>
+</section>
+<!-- R1 · Roteiro guiado sem chave: site e versão no ar -->
+<section class="wz-card" data-view="upd-version" hidden>
+<h1 tabindex="-1">Qual site você vai atualizar?</h1>
+<p class="lead">No roteiro guiado, você faz cada passo no painel da <span data-guided-name></span>, e o assistente mostra o quê, na ordem certa, com o backup antes.</p>
+<form id="g-version-form" novalidate>
+<div class="field">
+<label for="g-site">Endereço do site</label>
+<input class="input" id="g-site" type="url" inputmode="url" autocomplete="off" spellcheck="false" placeholder="https://imobiliariaexemplo.com.br" aria-describedby="e-g-site">
+<p class="error" id="e-g-site" hidden></p>
+</div>
+<div class="field">
+<label for="g-from">Versão instalada</label>
+<input class="input mono" id="g-from" type="text" autocomplete="off" spellcheck="false" placeholder="v0.3.0" aria-describedby="h-g-from e-g-from">
+<p class="hint" id="h-g-from">Entre no painel do site com o acesso de dono: o rodapé da página inicial mostra a versão instalada.</p>
+<p class="error" id="e-g-from" hidden></p>
+</div>
+<div class="actions">
+<button class="btn btn-s" type="button" id="g-version-back">Voltar</button>
+<button class="btn btn-p" type="submit">Continuar</button>
+</div>
+</form>
+</section>
+
+<!-- R2 · Roteiro guiado sem chave: notas das versões -->
+<section class="wz-card" data-view="upd-before" hidden>
+<h1 tabindex="-1">Leia as notas antes de atualizar</h1>
+<dl class="dl" id="g-summary"></dl>
+<p class="callout c-warn" id="g-security" hidden>Esta atualização corrige uma falha de segurança. Atualize o quanto antes.</p>
+<h2>Versões desta atualização</h2>
+<p class="muted">As seções Migrações (mudanças no banco) e Configuração (variáveis) aparecem em destaque. Cada versão tem as notas completas no link.</p>
+<ul class="list" id="g-versions"></ul>
+<p class="callout" id="g-status"></p>
+<div class="actions">
+<button class="btn btn-s" type="button" id="g-before-back">Voltar</button>
+<button class="btn btn-p" type="button" id="g-before-next">Fazer o backup</button>
+</div>
+</section>
+
+<!-- R3 · Roteiro guiado: backup -->
+<section class="wz-card" data-view="upd-backup" hidden>
+<h1 tabindex="-1">Faça o backup antes de atualizar</h1>
+<p class="lead" id="g-backup-lead"></p>
+<h2>No painel da <span data-guided-name></span></h2>
+<ol class="olist" id="g-backup-steps"></ol>
+<div class="callout c-warn">
+<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
+<p><b>O assistente não confere o backup.</b> Confirme só depois de ver o backup do banco e o da pasta das fotos prontos no painel, ou baixados no seu computador.</p>
+</div>
+<fieldset class="choices" aria-describedby="e-g-backup">
+<legend>Backup feito</legend>
+<label class="check"><input type="checkbox" id="g-backup-db"><span>Gerei o backup do <b>banco de dados</b> do site</span></label>
+<label class="check"><input type="checkbox" id="g-backup-media"><span>Gerei o backup da <b>pasta das fotos</b></span></label>
+<p class="error" id="e-g-backup" hidden></p>
+</fieldset>
+<div class="actions">
+<button class="btn btn-s" type="button" id="g-backup-back">Voltar</button>
+<button class="btn btn-p" type="button" id="g-backup-next">Continuar</button>
+</div>
+</section>
+
+<!-- R4 · Roteiro guiado: configuração -->
+<section class="wz-card wz-wide" data-view="upd-config" hidden>
+<h1 tabindex="-1">Crie as variáveis da versão nova</h1>
+<p class="lead">A versão nova usa variáveis que o site ainda não tem, ou com outro valor. Crie-as antes de publicar: a versão anterior ignora as variáveis a mais.</p>
+<h2>No painel da <span data-guided-name></span></h2>
+<ol class="olist" id="g-config-steps"></ol>
+<p class="callout c-warn" id="g-config-notice" hidden></p>
+<div id="g-vars"></div>
+<p class="muted" id="g-vars-empty" hidden>As notas não citam nenhuma variável pelo nome.</p>
+<div class="toolbar"><button class="btn btn-s" type="button" id="g-copy-all">Copiar todas as linhas</button></div>
+<p class="status" id="g-copy-status" role="status" aria-live="polite"></p>
+<div class="callout c-info">
+<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>
+<p>Os valores ficam só nesta página: não são salvos no navegador. Variável sem valor fica de fora; confira nas notas se ela é obrigatória.</p>
+</div>
+<label class="check"><input type="checkbox" id="g-vars-done" aria-describedby="e-g-vars"><span>Criei as variáveis no painel e salvei</span></label>
+<p class="error" id="e-g-vars" hidden></p>
+<div class="actions">
+<button class="btn btn-s" type="button" id="g-config-back">Voltar</button>
+<button class="btn btn-p" type="button" id="g-config-next">Continuar</button>
+</div>
+</section>
+
+<!-- R5 · Roteiro guiado sem chave: publicar -->
+<section class="wz-card" data-view="upd-publish" hidden>
+<h1 tabindex="-1">Publique a versão nova</h1>
+<p class="lead">Com o backup feito, envie o arquivo ZIP da versão nova para a aplicação Node.js.</p>
+<div class="row">
+<a class="btn btn-p" id="g-zip" href="https://github.com/angelojrp/open-real-estate/releases/latest" target="_blank" rel="noopener noreferrer">Baixar a versão nova</a>
+</div>
+<p class="hint">Use este arquivo, e não o ZIP do código-fonte: o do código-fonte coloca os arquivos dentro de uma pasta, e a hospedagem não encontra o package.json.</p>
+<h2>No painel da <span data-guided-name></span></h2>
+<ol class="olist" id="g-publish-steps"></ol>
+<label class="check"><input type="checkbox" id="g-built" aria-describedby="e-g-built"><span>O build da versão nova terminou</span></label>
+<p class="error" id="e-g-built" hidden></p>
+<div class="actions">
+<button class="btn btn-s" type="button" id="g-publish-back">Voltar</button>
+<button class="btn btn-p" type="button" id="g-publish-next">Continuar</button>
+</div>
+</section>
+
+<!-- R6 · Roteiro guiado sem chave: conferir -->
+<section class="wz-card" data-view="upd-check" hidden>
+<h1 tabindex="-1">Confira o site</h1>
+<p class="lead">Na primeira inicialização, a versão nova aplica sozinha as migrações do banco. Confira se deu tudo certo.</p>
+<div id="g-check"></div>
+<div class="actions">
+<button class="btn btn-p" type="button" id="g-finish">Concluir</button>
 </div>
 </section>
 </main>
