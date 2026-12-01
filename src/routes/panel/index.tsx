@@ -9,7 +9,7 @@ import { MAX_PHOTO_BYTES, MAX_PHOTOS_PER_UPLOAD } from "../../catalog/photos.js"
 import type { Database } from "../../db/client.js";
 import type { MediaStorage } from "../../media/storage.js";
 import type { SiteSettings } from "../../site/settings.js";
-import { INSTALLED_VERSION, type UpdateChecker } from "../../updates/releases.js";
+import { INSTALLED_VERSION, type UpdateChecker, updateWizardLink } from "../../updates/releases.js";
 import { Icon } from "../../views/icons.js";
 import { PanelHead, PanelPage, panelShell } from "../../views/panel.js";
 import { InstalledVersion, UpdateNotice } from "../../views/updates.js";
@@ -27,6 +27,9 @@ export interface PanelOptions {
   site: SiteSettings;
   storage: MediaStorage;
   updates: UpdateChecker;
+  /** Página do assistente de atualização (vazio desliga o link) e endereço público do site. */
+  wizardUrl?: string;
+  baseUrl?: string;
   /** E-mail de envio configurável pelo dono (/painel/email). */
   email: AppMailer;
 }
@@ -36,7 +39,7 @@ export interface PanelOptions {
  * (bloqueio por padrão) e, em métodos que alteram dados, o token CSRF.
  */
 export async function panelRoutes(app: FastifyInstance, opts: PanelOptions): Promise<void> {
-  const { db, auth, site, storage, updates, email } = opts;
+  const { db, auth, site, storage, updates, email, wizardUrl = "", baseUrl = "" } = opts;
   app.decorateRequest("panel", null);
 
   app.addHook("onRequest", async (_request, reply) => {
@@ -107,7 +110,14 @@ export async function panelRoutes(app: FastifyInstance, opts: PanelOptions): Pro
             Cadastrar imóvel
           </a>
         </PanelHead>
-        {updateStatus ? <UpdateNotice status={updateStatus} /> : ""}
+        {updateStatus ? (
+          <UpdateNotice
+            status={updateStatus}
+            wizardLink={updateWizardLink(wizardUrl, baseUrl, INSTALLED_VERSION)}
+          />
+        ) : (
+          ""
+        )}
         {passkeys.length === 0 ? (
           <div class="alert alert-info" role="status">
             <Icon name="info" />

@@ -251,3 +251,26 @@ export function createUpdateChecker(options: UpdateCheckerOptions): UpdateChecke
     },
   };
 }
+
+/**
+ * Endereço do assistente de atualização, com o domínio do site e a versão
+ * instalada na URL (`?atualizar&dominio=…&de=vX.Y.Z`). Nenhum outro dado vai
+ * junto. Devolve null com o assistente desligado (URL vazia) ou quando o
+ * domínio ou a versão não são válidos.
+ */
+export function updateWizardLink(
+  wizardUrl: string,
+  baseUrl: string,
+  installed: string,
+): string | null {
+  if (!wizardUrl || !parseVersion(installed)) return null;
+  let domain: string;
+  try {
+    domain = new URL(baseUrl).hostname;
+    const target = new URL(wizardUrl);
+    if (target.protocol !== "https:" || !domain) return null;
+    return `${target.origin}${target.pathname}?atualizar&dominio=${encodeURIComponent(domain)}&de=v${installed.trim().replace(/^v/, "")}`;
+  } catch {
+    return null;
+  }
+}

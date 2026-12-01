@@ -182,6 +182,12 @@ updates:
     variable: UPDATE_CHECK_URL
     default: "lista pública de releases do repositório do projeto"
     disable: "UPDATE_CHECK_URL vazio"
+  wizard_link:
+    variable: UPDATE_WIZARD_URL
+    default: "assistente publicado do projeto; vazio tira o link e o aviso segue só com as notas"
+    visible_to: "só o dono, só quando há versão nova; destaque na atualização de segurança"
+    url: "?atualizar&dominio=<host de BASE_URL>&de=v<versão instalada>"
+    rule: "a URL não leva token, e-mail nem outro dado; o assistente confere domínio e versão com a API antes de pular a escolha do site"
   check:
     trigger: "o dono abre a página inicial do painel; o assistente vê só a versão instalada"
     interval: "24 h depois de uma consulta bem-sucedida; 1 h depois de uma falha"

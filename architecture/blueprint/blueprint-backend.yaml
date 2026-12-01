@@ -157,6 +157,7 @@ configuration:
       SMTP_FROM,
       MEDIA_DIR,
       UPDATE_CHECK_URL,
+      UPDATE_WIZARD_URL,
     ]
   required_in_production:
     - "DATABASE_URL, BASE_URL (https://) e AUTH_SECRET (32+ caracteres)"

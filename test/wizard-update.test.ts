@@ -8,7 +8,13 @@ import { describe, expect, it, vi } from "vitest";
 import { start } from "../wizard/app.js";
 import { UPDATE_GUIDE } from "../wizard/auto.js";
 import { AUTO_STORAGE_KEY } from "../wizard/lib/progress.js";
-import { compareTags, normalizeTag, parseReleases, reviewUpdate } from "../wizard/lib/releases.js";
+import {
+  compareTags,
+  normalizeTag,
+  parseReleases,
+  parseUpdateLink,
+  reviewUpdate,
+} from "../wizard/lib/releases.js";
 import {
   buildOptionsFrom,
   lastBuilds,
@@ -50,12 +56,16 @@ function setup({
   api = new FakeHostingApi(),
   saved,
   release = RELEASE,
+  query = "",
 }: {
+  query?: string;
   api?: FakeHostingApi;
   saved?: string | null;
   release?: Record<string, unknown>;
 } = {}) {
-  const window = new Window({ url: "https://angelojrp.github.io/open-real-estate/wizard/" });
+  const window = new Window({
+    url: `https://angelojrp.github.io/open-real-estate/wizard/${query}`,
+  });
   const { document } = window;
   if (saved) window.localStorage.setItem(AUTO_STORAGE_KEY, saved);
   document.body.innerHTML = body;
@@ -565,5 +575,100 @@ describe("wizard: versões e builds da atualização", () => {
       package_manager: "npm",
     });
     expect(buildOptionsFrom(null).node_version).toBe(22);
+  });
+});
+
+describe("wizard: link do aviso de versão nova do painel", () => {
+  const LINK = `?atualizar&dominio=${DOMAIN}&de=v0.2.0`;
+
+  /** Abre pelo link e espera a tela de conexão da conta. */
+  async function openLinked(w: W) {
+    await w.wizard.ready;
+    await vi.waitFor(() => expect(w.current()).toBe("auto-connect"));
+    expect(w.$("#brand-sub").textContent).toContain("Atualização");
+  }
+
+  function connect(w: W) {
+    w.fill("#a-token", VALID_TOKEN);
+    w.submit("a-connect-form");
+  }
+
+  it("lê só o domínio e a versão e ignora o resto", () => {
+    expect(parseUpdateLink("")).toBeNull();
+    expect(parseUpdateLink("?dominio=a.com.br&de=v0.2.0")).toBeNull();
+    expect(parseUpdateLink(LINK)).toEqual({ site: { domain: DOMAIN, from: "v0.2.0" } });
+    expect(parseUpdateLink(`?atualizar&dominio=${DOMAIN.toUpperCase()}&de=0.2.0&token=x`)).toEqual({
+      site: { domain: DOMAIN, from: "v0.2.0" },
+    });
+    for (const search of [
+      "?atualizar",
+      "?atualizar&dominio=a.com.br",
+      "?atualizar&dominio=a.com.br&de=latest",
+      "?atualizar&dominio=https://a.com.br/x&de=v0.2.0",
+      "?atualizar&dominio=semponto&de=v0.2.0",
+      "?atualizar&dominio=a.com.br%2F..&de=v0.2.0",
+    ]) {
+      expect(parseUpdateLink(search)).toEqual({ site: null });
+    }
+  });
+
+  it("pula a escolha do site e a leitura da versão quando batem com a API", async () => {
+    const api = new FakeHostingApi();
+    api.addInstalledSite(DOMAIN, "v0.2.0");
+    const w = setup({ api, query: LINK });
+    await openLinked(w);
+    connect(w);
+    await vi.waitFor(() => expect(w.current()).toBe("auto-update-review"));
+    expect(w.$("#u-summary").textContent).toContain(DOMAIN);
+    expect(w.$("#u-summary").textContent).toContain("v0.2.0");
+    expect(w.$("#u-update").hidden).toBe(false);
+    expect(api.writes()).toHaveLength(0);
+  });
+
+  it("usa a versão do link quando a API não consegue ler a do site", async () => {
+    const api = new FakeHostingApi();
+    api.addInstalledSite(DOMAIN, "");
+    const w = setup({ api, query: LINK });
+    await openLinked(w);
+    connect(w);
+    await vi.waitFor(() => expect(w.current()).toBe("auto-update-review"));
+    expect(w.$("#u-summary").textContent).toContain("v0.2.0");
+  });
+
+  it("abre a escolha do site, com aviso, quando a versão do link não bate com a do ar", async () => {
+    const api = new FakeHostingApi();
+    api.addInstalledSite(DOMAIN, "v0.1.0");
+    const w = setup({ api, query: LINK });
+    await openLinked(w);
+    connect(w);
+    await vi.waitFor(() => expect(w.current()).toBe("auto-site"));
+    expect(w.$("#e-a-site").hidden).toBe(false);
+    expect(w.$("#e-a-site").textContent).toContain("v0.1.0");
+  });
+
+  it("abre a escolha do site, com aviso, quando o site do link não está na conta", async () => {
+    const api = new FakeHostingApi();
+    api.addInstalledSite("outro-site-exemplo.com.br", "v0.2.0");
+    const w = setup({ api, query: LINK });
+    await openLinked(w);
+    connect(w);
+    await vi.waitFor(() => expect(w.current()).toBe("auto-site"));
+    expect(w.$("#e-a-site").textContent).toContain(DOMAIN);
+  });
+
+  it("com link inválido, abre só o modo Atualizar, sem pré-preencher", async () => {
+    const api = new FakeHostingApi();
+    api.addInstalledSite(DOMAIN, "v0.2.0");
+    const w = setup({ api, query: "?atualizar&dominio=x&de=nada" });
+    await openLinked(w);
+    connect(w);
+    await vi.waitFor(() => expect(w.current()).toBe("auto-site"));
+    expect(w.$("#e-a-site").hidden).toBe(true);
+  });
+
+  it("sem o link, a tela inicial continua como antes", async () => {
+    const w = setup();
+    await w.wizard.ready;
+    expect(w.current()).toBe("home");
   });
 });
