@@ -19,6 +19,7 @@ import {
 import type { Config } from "../config.js";
 import type { Database } from "../db/client.js";
 import {
+  checkDatabase,
   checkEnvironment,
   type EnvironmentCheck,
   hasBlockingError,
@@ -434,6 +435,29 @@ export const installerRoutes: FastifyPluginAsyncTypebox<InstallerOptions> = asyn
       </>,
     );
 
+  /**
+   * Site já instalado no modo de manutenção, por exemplo depois de uma
+   * atualização cuja migração falhou (#136): só a verificação do banco, sem o
+   * formulário e sem as outras verificações, para o dono saber o que fazer.
+   */
+  const maintenance = async () =>
+    page(
+      <>
+        <p>
+          O site está em manutenção: as migrações do banco não terminaram na última inicialização da
+          aplicação.
+        </p>
+        <EnvironmentChecks checks={[await checkDatabase(db, { migrationFailed: true })]} />
+        <p>
+          Reinicie a aplicação no painel da hospedagem e <a href="/instalar">verifique de novo</a>.
+          Se o erro continuar depois de uma atualização, publique de novo a versão anterior e
+          restaure o backup do banco feito antes dela, como manda o roteiro de atualização.
+        </p>
+      </>,
+      "Site em manutenção",
+      [],
+    );
+
   const form = (checks: EnvironmentCheck[], csrf: string, error?: string, values?: InstallValues) =>
     page(
       <>
@@ -499,6 +523,7 @@ export const installerRoutes: FastifyPluginAsyncTypebox<InstallerOptions> = asyn
       reply.type("text/html; charset=utf-8").header("cache-control", "no-store");
       if (await installed()) {
         if (await pendingOwner()) return reply.send(await resume(reply.generateCsrf()));
+        if (migrationFailed) return reply.code(503).send(await maintenance());
         return reply.code(404).send(await closed());
       }
       const checks = await environment(request);

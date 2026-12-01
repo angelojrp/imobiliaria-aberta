@@ -36,7 +36,7 @@ hosting_requirements:
     - "A aplicação escuta HOST:PORT (PORT vem da hospedagem quando definido). O carregador da hospedagem pode interceptar o listen() e ignorar a porta."
     - "O arquivo de entrada e os módulos que ele importa não usam top-level await, porque o carregador da hospedagem pode usar require(). Conferido por make require-check."
     - "Migrações aplicadas na inicialização (MIGRATE_ON_START=true), antes do listen(); devem ser rápidas."
-    - "Se as migrações falharem na inicialização, a aplicação abre em modo de manutenção: só /instalar (diagnóstico) e /tema.css respondem; o resto, inclusive /healthz, recebe 503. Corrigido o problema, é preciso reiniciar."
+    - "Se as migrações falharem na inicialização, a aplicação abre em modo de manutenção: só /instalar (diagnóstico) e /tema.css respondem; o resto, inclusive /healthz, recebe 503. Num site já instalado, o /instalar mostra só a verificação do banco (#136). Corrigido o problema, é preciso reiniciar."
     - "Configuração só por variáveis de ambiente; nada específico da instalação no código."
     - "O endereço remoto da conexão pode ser sempre 127.0.0.1; o IP do visitante só vale a partir de cabeçalho de proxy confiável."
   installation_guide: ../../docs/guides/installation.md
@@ -182,6 +182,12 @@ updates:
     variable: UPDATE_CHECK_URL
     default: "lista pública de releases do repositório do projeto"
     disable: "UPDATE_CHECK_URL vazio"
+  wizard_link:
+    variable: UPDATE_WIZARD_URL
+    default: "assistente publicado do projeto; vazio tira o link e o aviso segue só com as notas"
+    visible_to: "só o dono, só quando há versão nova; destaque na atualização de segurança"
+    url: "?atualizar&dominio=<host de BASE_URL>&de=v<versão instalada>"
+    rule: "a URL não leva token, e-mail nem outro dado; o assistente confere domínio e versão com a API antes de pular a escolha do site"
   check:
     trigger: "o dono abre a página inicial do painel; o assistente vê só a versão instalada"
     interval: "24 h depois de uma consulta bem-sucedida; 1 h depois de uma falha"
@@ -196,6 +202,7 @@ updates:
     - "Rascunhos, pré-releases e tags fora de vX.Y.Z são ignorados; só links https entram no painel."
     - "Notas com um título 'Segurança' marcam a versão como correção de segurança."
     - "Falha na consulta não apaga as versões já conhecidas nem bloqueia o painel."
+    - "Instalação feita pelo wizard no automático: o modo Atualizar (installation_wizard.update_mode) aplica sozinho só versões sem Migrações nem Configuração no intervalo; as outras passam pelo roteiro guiado (installation_wizard.guided_update), com backup obrigatório."
 
 releases:
   status: implemented # issue #51
@@ -242,7 +249,7 @@ releases:
 # ─────────────────────────────────────────────────────────────────────────────
 
 installation_wizard:
-  status: implemented # ADR-009 (#104); guiado e escolha do provedor na #108; automático na #109; e-mail de envio no automático na #120
+  status: implemented # ADR-009 (#104); guiado e escolha do provedor na #108; automático na #109; e-mail de envio no automático na #120; modo Atualizar na #133; volta à versão anterior na #135
   decision: ../../docs/adr/adr-009-wizard-de-instalacao.md
   location: "wizard/ — página estática, fora de src/ e do ZIP da release (export-ignore no .gitattributes)"
   readme: ../../wizard/README.md
@@ -250,7 +257,7 @@ installation_wizard:
     url: "https://angelojrp.github.io/open-real-estate/wizard/"
     workflow: ../../.github/workflows/wizard.yml
     source: "sempre a main; a cada push que muda wizard/ e ao fim do release.yml"
-    release_info: "release.json gravado na publicação ({repository, tag, dist}) para o link direto do ZIP; dist só quando a branch dist tem o ZIP da tag"
+    release_info: "release.json gravado na publicação ({repository, tag, dist}) para o link direto do ZIP; dist só quando a branch dist tem o ZIP da tag; releases: lista das versões publicadas (sem rascunhos nem pré-releases, da mais nova para a mais antiga) com {tag, migrations, config, security, notes}, cada marca verdadeira quando as notas têm a seção de título exato Migrações, Configuração ou Segurança (scripts/release/marks.ts); versão sem as seções sai com as três falsas; notes.migrations e notes.config: linhas não vazias de cada seção, até o próximo título (até 30, de até 500 caracteres), para o roteiro guiado de atualização"
     repository_settings: "Pages com fonte GitHub Actions; ambiente github-pages aceitando main e develop"
   build: "Nenhum: HTML, CSS e módulos JS servidos como estão, sem dependências; wizard/lib e wizard/providers com // @ts-check (allowJs no tsconfig)"
   guided_steps:
@@ -263,6 +270,9 @@ installation_wizard:
   tests:
     - "test/wizard-config.test.ts: variáveis contra loadConfig e o leitor de URL do mysql2; .env contra util.parseEnv"
     - "test/wizard-ui.test.ts: etapas com happy-dom; nada secreto no armazenamento; só o release.json na rede; CSP"
+    - "test/wizard-update.test.ts: modo Atualizar contra a API simulada: versão no ar lida do último build concluído, só clone e build (sem banco, variáveis nem e-mail), opções do build no ar, botão ausente com migração, configuração ou lista de versões incompleta, build que falha deixa a versão anterior no ar com Tentar de novo, versão no ar mudada depois da revisão, retomada com build começado e token só no Authorization"
+    - "test/wizard-guided-update.test.ts (#136): roteiro guiado pela API simulada (notas em destaque, nenhum build antes das confirmações de backup e variáveis, só clone e build, conferência com /instalar e restauração do backup só com migração, retomada sem build pede o backup de novo, passo de deploy recusa sem backupConfirmed) e sem chave (outro provedor e link do painel, ZIP da versão nova, nenhuma chamada além do release.json); configChanges, limites das notas e notas mostradas como texto"
+    - "test/wizard-update.test.ts (volta, #135): oferta na tela final da atualização e na revisão do modo Atualizar; só o build do ZIP da pasta guardada, sem clone, banco, variáveis nem e-mail; ausência da opção com migração no intervalo, sem a lista de versões, com versão no ar enviada pelo painel e sem versão anterior; pasta ausente ou pedido recusado caindo para a branch dist; sem a versão na dist, versão atual no ar e roteiro; versão no ar mudada depois da revisão; retomada com build começado"
     - "test/wizard-automatic.test.ts: caminho automático contra a API simulada (test/fixtures/fake-hosting-api.ts, respostas da #105 com dados fictícios): instalação do zero, endereço com site bloqueado, token só no Authorization da API, retomada sem refazer etapas, desfazer sem tocar no site principal, pasta nova a cada clone, retomada com build começado na versão dele, alerta de inicialização lenta como aviso e nova conferência só com erros novos; e-mail de envio: caixa criada e SMTP gravado com e-mail ativo, etapa pulada sem e-mail ativo, pendente, sem permissão ou no endereço temporário, caixa existente nunca usada nem apagada, senha da caixa trocada ao retomar e fora do progresso, do registro e do resumo"
   runtime: "Só no navegador do corretor, sem servidor do projeto. Se a API de um provedor recusar o navegador (CORS), o caminho automático dele roda num executável local com o mesmo adaptador; proxy do projeto não é opção."
   ends_at: "/instalar do site, único lugar onde o primeiro dono é criado"
@@ -273,10 +283,53 @@ installation_wizard:
       automatic: "Usa a API do provedor com um token do corretor; também oferece o caminho guiado."
       guided: "Instruções e imagens das telas do painel do provedor; o corretor preenche os dados."
       other: "'Outro provedor': guiado genérico, com o texto do roteiro de instalação e sem imagens."
-    contract: [id, name, mode, requirements, steps, checkedAt]
+    contract: [id, name, mode, requirements, steps, updateSteps, checkedAt]
     automatic_contract: "Por etapa (AutomaticStep em wizard/providers/contract.js): leitura do estado atual, plano, execução e desfazer. Operações assíncronas acompanhadas até terminar, sem reenviar a escrita. Cada etapa roda de novo sem duplicar nada (retomar e tentar de novo a partir da que falhou); o progresso marca o que o wizard pediu para criar, e só isso é desfeito. Execução e desfazer em wizard/lib/automatic.js; cliente da API em wizard/lib/api.js."
     stale_after: "12 meses desde checkedAt: aviso de que as telas podem ter mudado"
     proposal: "Issue com plano e data do teste; PR com a pasta do adaptador, imagens (guiado) ou testes com respostas gravadas sem dados reais (automático) e evidência de instalação completa até o /instalar."
+  update_mode:
+    issue: 133
+    entry: "Tela inicial: Atualizar um site já instalado; depois a escolha do provedor (automático só nos adaptadores com automatic.update; os outros seguem o roteiro guiado, guided_update)"
+    contract: "AutomaticAdapter.update em wizard/providers/contract.js: readSites (sites com aplicação Node.js montada e a versão no ar), steps (sem undo) e details"
+    installed_version: "Do ZIP (open-real-estate-vX.Y.Z.zip) do último build concluído, pela data de criação; sem a versão no nome, o corretor digita a do rodapé do painel"
+    review: "wizard/lib/releases.js: versões depois da instalada até a nova, com as marcas do release.json e o link das notas"
+    rules:
+      - "Só versões de baixo impacto: se alguma versão do intervalo tiver migrations ou config, o botão de atualizar não aparece e a tela leva ao roteiro guiado (guided_update), com backup obrigatório."
+      - "Lista de versões ausente, sem a versão nova ou com marca não booleana: tratada como bloqueio (na dúvida, não atualiza)."
+      - "Site publicado pelo Git ou com build em andamento não é atualizado pelo modo automático."
+      - "Backup recomendado, não exigido, no baixo impacto."
+      - "Build novo: clone da branch dist numa pasta nova e as opções do último build concluído (Node.js 22 ou 24); a pasta da versão anterior fica no site."
+      - "Antes de clonar, relê o último build concluído; se a versão no ar mudou desde a revisão, para e pede nova revisão."
+      - "A hospedagem só troca a versão no ar depois do build concluído; build que falha deixa a anterior e oferece Tentar de novo, sem desfazer."
+      - "Não muda banco, variáveis, pasta das fotos nem e-mail; não cria nem apaga nada na conta além do clone e do build."
+      - "Progresso salvo sem segredos (mode update, fromTag, fromArchive); retomada com build começado acompanha o build, sem ele volta à revisão; atualização concluída apaga o progresso."
+      - "Confirmação de que o site responde pelo build concluído e pelo log da aplicação: a CSP não permite chamar o site."
+  guided_update:
+    issue: 136
+    entry: "Revisão do modo Atualizar com status blocked ou unknown (botão Seguir o roteiro com backup); escolha de um provedor sem automatic.update; link Atualizar pelo painel na tela de conectar do modo Atualizar"
+    module: "wizard/guided-update.js; contrato Adapter.updateSteps {backup, config, publish}, obrigatório em todo adaptador; AutoProgress.guided e backupConfirmed"
+    steps: "sem chave: versão no ar, notas, backup, configuração, publicar (ZIP), conferir; automático: revisão (notas), backup, configuração, build pela API (update.steps), pronto com conferir"
+    rules:
+      - "Notas das versões do intervalo com o texto das seções Migrações e Configuração do release.json em destaque, como texto (negrito e código; sem HTML nem links)."
+      - "Backup do banco e da pasta das fotos no painel, com duas confirmações obrigatórias: a API do provedor de referência não gera backup de hospedagem web."
+      - "Build só depois das confirmações: a tela exige o backup (e as variáveis, quando há) e o passo de deploy recusa começar com guided sem backupConfirmed."
+      - "Variáveis novas e alteradas (configChanges em wizard/lib/releases.js: 'Variável nova', 'Variável removida' e nomes entre crases na seção Configuração) com um campo e a linha NOME=valor para copiar, criadas antes de publicar; valores só na memória; nada gravado pela API. Removidas só depois de conferir."
+      - "Etapa Configuração quando há variável nova ou alterada, quando uma versão marca config sem o texto das notas ou quando não dá para conferir as versões."
+      - "Conferir: site, versão no rodapé do painel e /instalar (diagnóstico do banco em manutenção). Se der errado: o ZIP da versão anterior e, com migração ou sem como conferir, a restauração do backup do banco; sem migração, a volta do rollback_mode continua oferecida."
+      - "Retomada sem build começado volta à revisão e zera guided e backupConfirmed; com build começado acompanha o build e mostra a conferência."
+  rollback_mode:
+    issue: 135
+    entry: "Tela final da atualização e revisão do modo Atualizar (opção Voltar à versão anterior); depois uma tela de confirmação, o andamento e o pronto, com mode rollback no progresso"
+    contract: "AutomaticAdapter.update.rollbackSteps e rollbackDetails; InstalledSite.assistant e InstalledSite.previous; AutoProgress.toArchive"
+    review: "wizard/lib/releases.js, reviewRollback: versões depois da anterior até a no ar"
+    rules:
+      - "A opção só aparece se a versão no ar foi montada pelo assistente (ZIP em ore-release-vX.Y.Z-<6 letras>/open-real-estate-vX.Y.Z.zip) e há versão anterior: o build concluído mais recente, mais velho que o no ar, de versão menor."
+      - "Só migrations no intervalo bloqueia a volta; config não bloqueia. Lista de versões ausente, sem a versão no ar ou com marca não booleana: tratada como bloqueio, e a tela aponta o roteiro, que pede a restauração do backup do banco."
+      - "Build da versão anterior: ZIP da pasta que a atualização deixou no site (toArchive) e as opções do último build concluído. Se a hospedagem recusar o pedido ou o build falhar, esquece a pasta e clona a branch dist numa pasta nova; sem a versão na dist, falha com a versão atual no ar e aponta o roteiro."
+      - "Antes de começar, relê o último build concluído; se a versão no ar mudou desde a revisão, para e pede nova revisão."
+      - "A hospedagem só troca a versão no ar depois do build concluído; falha deixa a versão atual e oferece Tentar de novo, sem desfazer."
+      - "Não muda banco, variáveis, pasta das fotos nem e-mail; não cria nem apaga nada na conta além do build (e do clone, no recurso pela dist)."
+      - "Progresso salvo sem segredos (mode rollback, fromTag, fromArchive, tag, toArchive); retomada com build começado acompanha o build, sem ele volta à escolha do site; volta concluída apaga o progresso."
   provider_names_allowed_in: ["interface do wizard", "wizard/providers/"]
   security:
     - "Token do provedor e senhas só na memória da página; nunca em localStorage, sessionStorage, IndexedDB, cookie, endereço da página ou log. O token vai só no cabeçalho Authorization das chamadas à apiOrigin do adaptador (wizard/lib/api.js)."

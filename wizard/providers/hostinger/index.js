@@ -3,7 +3,15 @@
 // guiado pelo hPanel para quem não quer criar uma chave de acesso. A prova
 // técnica da API está na issue #105; os nomes do hPanel podem mudar, por
 // isso o checkedAt.
-import { API_ORIGIN, checkTarget, details, notes, readAccount, steps } from "./automatic.js";
+import {
+  API_ORIGIN,
+  checkTarget,
+  details,
+  notes,
+  readAccount,
+  steps,
+  update,
+} from "./automatic.js";
 
 /** @type {import("../contract.js").Adapter} */
 const hostinger = {
@@ -28,6 +36,25 @@ const hostinger = {
     details,
     notes,
     steps,
+    update,
+  },
+  updateSteps: {
+    backup: [
+      "No hPanel, abra o site e vá em **Arquivos › Backups**.",
+      "Use **Gerar novo backup** e espere terminar: ele guarda os arquivos do site, com a pasta das fotos (`fotos-do-site`, na pasta do domínio), e os bancos de dados. A API da hospedagem não gera backup, por isso este passo é no painel.",
+      "Para ter uma cópia com você, baixe o banco do site em **Backups de banco de dados** (ou exporte pelo **phpMyAdmin**, aba **Exportar**) e, no **Gerenciador de arquivos**, compacte e baixe a pasta das fotos.",
+    ],
+    config: [
+      "No hPanel, abra o site, a aplicação **Node.js** e procure **variáveis de ambiente**.",
+      "Para cada linha abaixo, crie a variável, ou troque o valor se ela já existir, com o nome e o valor exatos. Não mexa nas outras.",
+      "Salve. Salvar reinicia a aplicação ainda na versão anterior, que ignora as variáveis novas.",
+    ],
+    publish: [
+      "No hPanel, abra o site e a aplicação **Node.js** e envie o arquivo ZIP da versão nova.",
+      "Confira as opções do build, as mesmas da instalação: **Node.js 22** (ou 24), comando de build **build**, arquivo de entrada **dist/server.js** e gerenciador **npm**.",
+      "Inicie o build e espere terminar. O site continua na versão anterior até o build terminar. Na primeira inicialização, a aplicação aplica sozinha as migrações do banco.",
+      "Se o site foi criado pelo Git, publique de novo a branch `main` (sincronize antes o fork, se usar um) em vez de enviar o ZIP.",
+    ],
   },
   steps: [
     {

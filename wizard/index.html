@@ -52,6 +52,16 @@
 <ul class="providers" id="providers"></ul>
 <p class="muted">Não achou o seu? Use “Outro provedor”: as etapas são as mesmas em qualquer hospedagem compatível. Você também pode <a href="https://github.com/angelojrp/open-real-estate/issues/new" target="_blank" rel="noopener noreferrer">sugerir um provedor</a>.</p>
 
+<div class="callout c-info">
+<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a9 9 0 1 1-3-6.7L21 8"/><path d="M21 3v5h-5"/></svg>
+<div>
+<p class="callout-title">Já tem o site no ar?</p>
+<p>O assistente também leva um site já instalado à versão mais recente.</p>
+<div class="row"><button class="btn btn-s" type="button" id="update-start">Atualizar um site já instalado</button></div>
+<p class="muted" id="update-start-note" hidden>Termine ou recomece a instalação em andamento, acima, antes de atualizar um site.</p>
+</div>
+</div>
+
 <h2>Sua hospedagem precisa ter</h2>
 <ul class="list" id="requirements"></ul>
 <p class="muted">E-mail de envio (SMTP) é recomendado, mas não obrigatório: sem ele, você entra no painel com passkey.</p>
@@ -327,7 +337,7 @@
 <!-- A2 · Conectar a conta -->
 <section class="wz-card" data-view="auto-connect" hidden>
 <h1 tabindex="-1">Conecte sua conta</h1>
-<p class="lead">O assistente precisa de uma chave de acesso (token) para criar o site por você.</p>
+<p class="lead" id="a-connect-lead">O assistente precisa de uma chave de acesso (token) para criar o site por você.</p>
 <div class="callout c-info" id="a-resume-notice" hidden>
 <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M12 16v-4M12 8h.01"/></svg>
 <p id="a-resume-notice-text"></p>
@@ -355,6 +365,7 @@
 <button class="btn btn-p" type="submit">Conectar</button>
 </div>
 </form>
+<p class="muted" id="a-update-manual-box" hidden>Prefere não criar uma chave? <button class="link" type="button" id="a-update-manual">Atualizar pelo painel, com o roteiro guiado</button>: você faz o backup e envia o arquivo ZIP da versão nova.</p>
 </section>
 
 <!-- A3 · Onde instalar -->
@@ -444,7 +455,7 @@
 </div>
 <button class="btn btn-p" type="button" id="a-retry">Tentar de novo</button>
 </div>
-<p class="hint">“Desfazer” remove só o que este assistente criou, depois de pedir confirmação. Nunca remove o site principal da conta nem outros sites.</p>
+<p class="hint" id="a-undo-hint">“Desfazer” remove só o que este assistente criou, depois de pedir confirmação. Nunca remove o site principal da conta nem outros sites.</p>
 </div>
 <div id="a-undo-confirm" hidden>
 <h2>Desfazer a instalação</h2>
@@ -472,7 +483,7 @@
 </details>
 <div class="callout c-info" id="a-keep-open">
 <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M12 16v-4M12 8h.01"/></svg>
-<p>Se a página fechar, abra o assistente de novo e conecte a conta: ele encontra a instalação começada e continua de onde parou.</p>
+<p>Se a página fechar, abra o assistente de novo e conecte a conta: ele encontra o que foi começado e continua de onde parou.</p>
 </div>
 </section>
 
@@ -501,6 +512,276 @@
 <button class="btn btn-p" type="button" id="a-finish">Concluir</button>
 </div>
 <p class="hint">O resumo traz o endereço, a versão, o nome do banco e o e-mail de envio. Ele não traz senhas nem a chave de acesso.</p>
+</section>
+
+<!-- U1 · Atualizar: escolha do provedor -->
+<section class="wz-card wz-wide" data-view="auto-update-start" hidden>
+<h1 tabindex="-1">Onde fica o site que você quer atualizar?</h1>
+<p class="lead">Com o caminho automático, o assistente atualiza sozinho as versões que não mudam o banco de dados nem a configuração. Nos outros casos, ele guia a atualização, com o backup antes.</p>
+<p class="muted" id="u-version"></p>
+<ul class="providers" id="u-providers"></ul>
+<div class="callout c-info">
+<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>
+<p><b>Sua chave fica só neste navegador.</b> O assistente fala direto com a hospedagem. Nada passa por servidores do projeto, e a chave é esquecida quando você fecha a página.</p>
+</div>
+<div class="actions">
+<button class="btn btn-s" type="button" id="u-start-back">Voltar</button>
+</div>
+</section>
+
+<!-- U2 · Escolher o site -->
+<section class="wz-card" data-view="auto-site" hidden>
+<h1 tabindex="-1">Qual site atualizar?</h1>
+<p class="lead">Estes são os sites com aplicação Node.js na sua conta, com a versão que está no ar.</p>
+<form id="a-site-form" novalidate>
+<fieldset class="choices" aria-describedby="e-a-site">
+<legend>Site</legend>
+<div id="a-sites"></div>
+<p class="error" id="e-a-site" hidden></p>
+</fieldset>
+<div class="field" id="a-site-version-box" hidden>
+<label for="a-site-version">Versão instalada</label>
+<input class="input mono" id="a-site-version" type="text" autocomplete="off" spellcheck="false" placeholder="v0.3.0" aria-describedby="h-a-siteVersion e-a-siteVersion">
+<p class="hint" id="h-a-siteVersion">O assistente não conseguiu ler a versão deste site. Entre no painel do site com o acesso de dono: o rodapé da página inicial mostra a versão instalada.</p>
+<p class="error" id="e-a-siteVersion" hidden></p>
+</div>
+<div class="callout c-warn" id="a-no-sites" hidden>
+<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10.3 3.9L1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z"/><path d="M12 9v4M12 17h.01"/></svg>
+<p><b>A conta não tem um site com aplicação Node.js montada.</b> Para instalar o site, volte ao início e escolha o provedor.</p>
+</div>
+<div class="actions">
+<button class="btn btn-s" type="button" id="a-site-back">Voltar</button>
+<button class="btn btn-p" type="submit">Continuar</button>
+</div>
+</form>
+</section>
+
+<!-- U3 · Revisar a atualização -->
+<section class="wz-card" data-view="auto-update-review" hidden>
+<h1 tabindex="-1">Confira antes de atualizar</h1>
+<dl class="dl" id="u-summary"></dl>
+<p class="callout c-warn" id="u-security" hidden>Esta atualização corrige uma falha de segurança. Atualize o quanto antes.</p>
+<h2>Versões desta atualização</h2>
+<p class="muted">Cada versão tem as notas, com o que mudou.</p>
+<ul class="list" id="u-versions"></ul>
+<p class="callout c-ok" id="u-current" hidden></p>
+<div class="callout c-err" id="u-blocked" hidden>
+<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10.3 3.9L1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z"/><path d="M12 9v4M12 17h.01"/></svg>
+<div>
+<p class="callout-title" id="u-blocked-title"></p>
+<p id="u-blocked-text"></p>
+<p><a id="u-guide-link" href="https://github.com/angelojrp/open-real-estate/blob/main/docs/guides/updating.md" target="_blank" rel="noopener noreferrer">Abrir o roteiro de atualização</a></p>
+</div>
+</div>
+<div id="u-guided-box" hidden>
+<h2>O roteiro guiado</h2>
+<ol class="olist">
+<li><b>Backup:</b> você gera, no painel da hospedagem, o backup do banco e da pasta das fotos, e confirma aqui.</li>
+<li><b>Configuração:</b> se as notas pedirem variáveis novas, o assistente monta as linhas para você criar no painel.</li>
+<li><b>Atualizar:</b> só depois disso o assistente monta a versão nova, numa pasta nova. O site continua na versão anterior até o build terminar.</li>
+<li><b>Conferir:</b> o assistente mostra como conferir o site e, se der errado, como voltar.</li>
+</ol>
+</div>
+<div id="u-ready" hidden>
+<div class="callout c-warn">
+<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
+<p><b>Recomendado: faça um backup antes.</b> Estas versões não mudam o banco de dados nem a configuração, e o site continua na versão anterior até o build novo terminar. Ainda assim, um backup do banco e da pasta das fotos, gerado no painel da hospedagem, deixa tudo mais seguro.</p>
+</div>
+<h2>O assistente vai</h2>
+<ul class="list" id="u-plan-list"></ul>
+<div class="callout c-ok">
+<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
+<p><b>Nada será apagado.</b> O banco, as fotos, as configurações e o e-mail de envio ficam como estão, e a versão anterior fica guardada no site.</p>
+</div>
+<details>
+<summary>Detalhes técnicos</summary>
+<pre class="log" id="u-details"></pre>
+</details>
+</div>
+<div id="u-rollback" hidden>
+<h2>Voltar à versão anterior</h2>
+<p data-rollback="text"></p>
+<div class="callout c-warn" data-rollback="blocked" hidden>
+<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10.3 3.9L1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z"/><path d="M12 9v4M12 17h.01"/></svg>
+<div>
+<p class="callout-title">O assistente não volta sozinho</p>
+<p data-rollback="blocked-text"></p>
+<p><a href="https://github.com/angelojrp/open-real-estate/blob/main/docs/guides/updating.md#se-algo-der-errado" target="_blank" rel="noopener noreferrer">Abrir o roteiro de atualização</a></p>
+</div>
+</div>
+<button class="btn btn-s" type="button" id="u-rollback-start" data-rollback="start" hidden>Voltar à versão anterior</button>
+</div>
+<div class="actions">
+<button class="btn btn-s" type="button" id="u-review-back">Voltar</button>
+<button class="btn btn-p" type="button" id="u-update" hidden>Atualizar agora</button>
+<button class="btn btn-p" type="button" id="u-guided" hidden>Seguir o roteiro com backup</button>
+</div>
+</section>
+
+<!-- U4 · Voltar à versão anterior: confirmar -->
+<section class="wz-card" data-view="auto-rollback" hidden>
+<h1 tabindex="-1">Confira antes de voltar à versão anterior</h1>
+<dl class="dl" id="r-summary"></dl>
+<h2>Versões que deixam de estar no ar</h2>
+<p class="muted">Nenhuma delas muda o banco de dados. Cada uma tem as notas, com o que mudou.</p>
+<ul class="list" id="r-versions"></ul>
+<h2>O assistente vai</h2>
+<ul class="list" id="r-plan-list"></ul>
+<div class="callout c-ok">
+<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
+<p><b>Nada será apagado.</b> O banco, as fotos, as configurações e o e-mail de envio ficam como estão, e a versão atual continua guardada no site. O site só troca de versão quando o build da anterior terminar: se ele falhar, a versão atual continua no ar.</p>
+</div>
+<details>
+<summary>Detalhes técnicos</summary>
+<pre class="log" id="r-details"></pre>
+</details>
+<div class="actions">
+<button class="btn btn-s" type="button" id="r-back">Cancelar</button>
+<button class="btn btn-p" type="button" id="r-start">Voltar à versão anterior</button>
+</div>
+</section>
+
+<!-- U5 · Atualizado -->
+<section class="wz-card" data-view="auto-updated" hidden>
+<h1 tabindex="-1" id="u-done-title">Seu site foi atualizado</h1>
+<p class="lead" id="u-done-lead"></p>
+<p class="url"><a id="u-site-link" href="https://angelojrp.github.io/open-real-estate/wizard/" target="_blank" rel="noopener noreferrer">Abrir o site</a></p>
+<h2>1. Confira a versão no painel</h2>
+<p>Abra o site e entre no painel com o acesso de dono. O rodapé da página inicial do painel mostra a versão instalada, que agora deve ser a <b id="u-done-tag"></b><span id="u-done-notice">, e o aviso de versão nova some</span>. Se o site não abrir logo, espere um ou dois minutos: a hospedagem reinicia a aplicação depois do build.</p>
+<p class="muted" id="u-previous"></p>
+<div id="u-guided-check" hidden></div>
+<div id="d-rollback" hidden>
+<h2>Voltar à versão anterior</h2>
+<p data-rollback="text"></p>
+<div class="callout c-warn" data-rollback="blocked" hidden>
+<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10.3 3.9L1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z"/><path d="M12 9v4M12 17h.01"/></svg>
+<div>
+<p class="callout-title">O assistente não volta sozinho</p>
+<p data-rollback="blocked-text"></p>
+<p><a href="https://github.com/angelojrp/open-real-estate/blob/main/docs/guides/updating.md#se-algo-der-errado" target="_blank" rel="noopener noreferrer">Abrir o roteiro de atualização</a></p>
+</div>
+</div>
+<button class="btn btn-s" type="button" id="d-rollback-start" data-rollback="start" hidden>Voltar à versão anterior</button>
+</div>
+<h2>2. Apague a chave de acesso</h2>
+<div class="callout c-warn">
+<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>
+<p>O assistente não precisa mais da chave. No painel, na <a id="u-token-link-done" href="https://hpanel.hostinger.com/api" target="_blank" rel="noopener noreferrer">página de API</a>, aba <b>Tokens de API</b>, apague o token <b>instalador-imoveis</b>. Com validade de 1 dia, ele também expira sozinho amanhã.</p>
+</div>
+<div class="actions">
+<button class="btn btn-s" type="button" data-download-log>Baixar o registro</button>
+<button class="btn btn-p" type="button" id="u-finish">Concluir</button>
+</div>
+</section>
+<!-- R1 · Roteiro guiado sem chave: site e versão no ar -->
+<section class="wz-card" data-view="upd-version" hidden>
+<h1 tabindex="-1">Qual site você vai atualizar?</h1>
+<p class="lead">No roteiro guiado, você faz cada passo no painel da <span data-guided-name></span>, e o assistente mostra o quê, na ordem certa, com o backup antes.</p>
+<form id="g-version-form" novalidate>
+<div class="field">
+<label for="g-site">Endereço do site</label>
+<input class="input" id="g-site" type="url" inputmode="url" autocomplete="off" spellcheck="false" placeholder="https://imobiliariaexemplo.com.br" aria-describedby="e-g-site">
+<p class="error" id="e-g-site" hidden></p>
+</div>
+<div class="field">
+<label for="g-from">Versão instalada</label>
+<input class="input mono" id="g-from" type="text" autocomplete="off" spellcheck="false" placeholder="v0.3.0" aria-describedby="h-g-from e-g-from">
+<p class="hint" id="h-g-from">Entre no painel do site com o acesso de dono: o rodapé da página inicial mostra a versão instalada.</p>
+<p class="error" id="e-g-from" hidden></p>
+</div>
+<div class="actions">
+<button class="btn btn-s" type="button" id="g-version-back">Voltar</button>
+<button class="btn btn-p" type="submit">Continuar</button>
+</div>
+</form>
+</section>
+
+<!-- R2 · Roteiro guiado sem chave: notas das versões -->
+<section class="wz-card" data-view="upd-before" hidden>
+<h1 tabindex="-1">Leia as notas antes de atualizar</h1>
+<dl class="dl" id="g-summary"></dl>
+<p class="callout c-warn" id="g-security" hidden>Esta atualização corrige uma falha de segurança. Atualize o quanto antes.</p>
+<h2>Versões desta atualização</h2>
+<p class="muted">As seções Migrações (mudanças no banco) e Configuração (variáveis) aparecem em destaque. Cada versão tem as notas completas no link.</p>
+<ul class="list" id="g-versions"></ul>
+<p class="callout" id="g-status"></p>
+<div class="actions">
+<button class="btn btn-s" type="button" id="g-before-back">Voltar</button>
+<button class="btn btn-p" type="button" id="g-before-next">Fazer o backup</button>
+</div>
+</section>
+
+<!-- R3 · Roteiro guiado: backup -->
+<section class="wz-card" data-view="upd-backup" hidden>
+<h1 tabindex="-1">Faça o backup antes de atualizar</h1>
+<p class="lead" id="g-backup-lead"></p>
+<h2>No painel da <span data-guided-name></span></h2>
+<ol class="olist" id="g-backup-steps"></ol>
+<div class="callout c-warn">
+<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
+<p><b>O assistente não confere o backup.</b> Confirme só depois de ver o backup do banco e o da pasta das fotos prontos no painel, ou baixados no seu computador.</p>
+</div>
+<fieldset class="choices" aria-describedby="e-g-backup">
+<legend>Backup feito</legend>
+<label class="check"><input type="checkbox" id="g-backup-db"><span>Gerei o backup do <b>banco de dados</b> do site</span></label>
+<label class="check"><input type="checkbox" id="g-backup-media"><span>Gerei o backup da <b>pasta das fotos</b></span></label>
+<p class="error" id="e-g-backup" hidden></p>
+</fieldset>
+<div class="actions">
+<button class="btn btn-s" type="button" id="g-backup-back">Voltar</button>
+<button class="btn btn-p" type="button" id="g-backup-next">Continuar</button>
+</div>
+</section>
+
+<!-- R4 · Roteiro guiado: configuração -->
+<section class="wz-card wz-wide" data-view="upd-config" hidden>
+<h1 tabindex="-1">Crie as variáveis da versão nova</h1>
+<p class="lead">A versão nova usa variáveis que o site ainda não tem, ou com outro valor. Crie-as antes de publicar: a versão anterior ignora as variáveis a mais.</p>
+<h2>No painel da <span data-guided-name></span></h2>
+<ol class="olist" id="g-config-steps"></ol>
+<p class="callout c-warn" id="g-config-notice" hidden></p>
+<div id="g-vars"></div>
+<p class="muted" id="g-vars-empty" hidden>As notas não citam nenhuma variável pelo nome.</p>
+<div class="toolbar"><button class="btn btn-s" type="button" id="g-copy-all">Copiar todas as linhas</button></div>
+<p class="status" id="g-copy-status" role="status" aria-live="polite"></p>
+<div class="callout c-info">
+<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>
+<p>Os valores ficam só nesta página: não são salvos no navegador. Variável sem valor fica de fora; confira nas notas se ela é obrigatória.</p>
+</div>
+<label class="check"><input type="checkbox" id="g-vars-done" aria-describedby="e-g-vars"><span>Criei as variáveis no painel e salvei</span></label>
+<p class="error" id="e-g-vars" hidden></p>
+<div class="actions">
+<button class="btn btn-s" type="button" id="g-config-back">Voltar</button>
+<button class="btn btn-p" type="button" id="g-config-next">Continuar</button>
+</div>
+</section>
+
+<!-- R5 · Roteiro guiado sem chave: publicar -->
+<section class="wz-card" data-view="upd-publish" hidden>
+<h1 tabindex="-1">Publique a versão nova</h1>
+<p class="lead">Com o backup feito, envie o arquivo ZIP da versão nova para a aplicação Node.js.</p>
+<div class="row">
+<a class="btn btn-p" id="g-zip" href="https://github.com/angelojrp/open-real-estate/releases/latest" target="_blank" rel="noopener noreferrer">Baixar a versão nova</a>
+</div>
+<p class="hint">Use este arquivo, e não o ZIP do código-fonte: o do código-fonte coloca os arquivos dentro de uma pasta, e a hospedagem não encontra o package.json.</p>
+<h2>No painel da <span data-guided-name></span></h2>
+<ol class="olist" id="g-publish-steps"></ol>
+<label class="check"><input type="checkbox" id="g-built" aria-describedby="e-g-built"><span>O build da versão nova terminou</span></label>
+<p class="error" id="e-g-built" hidden></p>
+<div class="actions">
+<button class="btn btn-s" type="button" id="g-publish-back">Voltar</button>
+<button class="btn btn-p" type="button" id="g-publish-next">Continuar</button>
+</div>
+</section>
+
+<!-- R6 · Roteiro guiado sem chave: conferir -->
+<section class="wz-card" data-view="upd-check" hidden>
+<h1 tabindex="-1">Confira o site</h1>
+<p class="lead">Na primeira inicialização, a versão nova aplica sozinha as migrações do banco. Confira se deu tudo certo.</p>
+<div id="g-check"></div>
+<div class="actions">
+<button class="btn btn-p" type="button" id="g-finish">Concluir</button>
+</div>
 </section>
 </main>
 <footer class="wz-foot">Projeto open source sob a licença Apache-2.0 · Sem vínculo com os provedores listados · <a href="https://github.com/angelojrp/open-real-estate" target="_blank" rel="noopener noreferrer">Código-fonte</a></footer>

@@ -154,6 +154,8 @@ export async function buildApp(
     site,
     storage,
     updates,
+    wizardUrl: config.UPDATE_WIZARD_URL,
+    baseUrl: config.BASE_URL,
     email,
     prefix: "/painel",
   });

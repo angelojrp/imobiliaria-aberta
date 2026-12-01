@@ -13,6 +13,7 @@ type Site = {
   username: string;
   order_id: number;
   root_directory: string;
+  website_type?: string;
 };
 
 type Database = { name: string; user: string; domain: string; password: string };
@@ -23,7 +24,16 @@ type MailOrder = {
   plan: { name: string; title: string } | null;
 };
 type Mailbox = { id: string; orderId: string; address: string; password: string };
-type Build = { uuid: string; domain: string; polls: number; fail: boolean; body: unknown };
+type Build = {
+  uuid: string;
+  domain: string;
+  polls: number;
+  fail: boolean;
+  body: unknown;
+  created_at: string;
+  /** Estado fixo (builds anteriores ao teste); sem ele, o estado anda com as consultas. */
+  settled?: "completed" | "failed" | "running";
+};
 
 /** Corpos que o wizard envia (só os campos que a simulação usa). */
 type Payload = {
@@ -98,9 +108,24 @@ export class FakeHostingApi {
    * hospedagem faz git pull, que falha (observado na validação da #118).
    */
   distRewritten = false;
+  /**
+   * Pastas do site que não existem mais (apagadas pelo corretor): um build de
+   * ZIP dentro delas termina com falha, como a hospedagem faria sem o arquivo.
+   */
+  missingFolders = new Set<string>();
+  /** A hospedagem recusa (422) o pedido de build de um ZIP que não existe, em vez de falhar o build. */
+  rejectMissingArchive = false;
+  /**
+   * Versões cujo ZIP a branch `dist` guarda (a mais recente e a anterior);
+   * `null` aceita qualquer uma.
+   */
+  distTags: string[] | null = null;
   private cloned = new Set<string>();
+  /** Pastas clonadas da `dist` nesta conta (têm só os ZIPs de `distTags`). */
+  private freshFolders = new Set<string>();
   private freeCount = 0;
   private buildCount = 0;
+  private clock = 0;
 
   /** fetch simulado: só responde à origem da API. */
   fetch = async (input: string, init: RequestInit = {}) => {
@@ -155,6 +180,84 @@ export class FakeHostingApi {
     };
     this.mailboxes.push(box);
     return box;
+  }
+
+  /**
+   * Site com o Open Real Estate já montado (instalação anterior pelo
+   * assistente): um build concluído do ZIP da versão, numa pasta clonada.
+   */
+  addInstalledSite(
+    domain: string,
+    tag: string,
+    {
+      sourceType = "archive",
+      archive = `ore-release-${tag}-abc123/open-real-estate-${tag}.zip`,
+      options = {},
+    }: { sourceType?: string; archive?: string; options?: Record<string, unknown> } = {},
+  ) {
+    this.sites.push({ ...site(domain, "addon"), website_type: "nodejs" });
+    return this.addBuild(domain, "completed", {
+      node_version: 22,
+      app_type: "fastify",
+      root_directory: ".",
+      output_directory: "dist",
+      build_script: "build",
+      entry_file: "dist/server.js",
+      package_manager: "npm",
+      ...options,
+      source_type: sourceType,
+      source_options:
+        sourceType === "git"
+          ? { owner: "exemplo", repository: "imoveis", branch: "main" }
+          : { archive_path: archive, message: `Open Real Estate ${tag}` },
+    });
+  }
+
+  /** Build com estado fixo, criado antes dos que o wizard pede. */
+  addBuild(domain: string, state: NonNullable<Build["settled"]>, body: unknown) {
+    const uuid = this.nextUuid();
+    this.builds.set(uuid, {
+      uuid,
+      domain,
+      polls: 0,
+      fail: state === "failed",
+      body,
+      created_at: this.nextTime(),
+      settled: state,
+    });
+    return uuid;
+  }
+
+  /** Versão no ar: a do último build concluído do site. */
+  liveArchive(domain: string) {
+    const done = [...this.builds.values()]
+      .filter((build) => build.domain === domain && this.stateOf(build) === "completed")
+      .sort((a, b) => b.created_at.localeCompare(a.created_at))[0];
+    return (done?.body as { source_options?: { archive_path?: string } } | undefined)
+      ?.source_options?.archive_path;
+  }
+
+  private nextUuid() {
+    this.buildCount++;
+    return `00000000-0000-4000-8000-${String(this.buildCount).padStart(12, "0")}`;
+  }
+
+  private nextTime() {
+    this.clock++;
+    return new Date(Date.UTC(2026, 10, 30, 12, 0, this.clock)).toISOString();
+  }
+
+  private stateOf(build: Build) {
+    if (build.settled) return build.settled;
+    return this.holdBuilds || build.polls < 2 ? "running" : build.fail ? "failed" : "completed";
+  }
+
+  /** O ZIP existe no site: a pasta não foi apagada e, se veio da `dist`, a versão está lá. */
+  private archiveExists(archive: string) {
+    const [folder = "", file = ""] = archive.split("/");
+    if (this.missingFolders.has(folder)) return false;
+    const tag = file.match(/^open-real-estate-(v\d+\.\d+\.\d+)\.zip$/)?.[1] ?? "";
+    return !this.freshFolders.has(folder) || this.distTags === null || this.distTags.includes(tag);
   }
 
   envOf(domain: string) {
@@ -281,15 +384,34 @@ export class FakeHostingApi {
         ];
       }
       this.cloned.add(key);
+      this.freshFolders.add(String(body.directory));
       return [200, { is_success: true, output: `Cloning into '${body.directory}'...\ndone.` }];
     }
     if (sub === "/nodejs/builds" && method === "POST") {
-      this.buildCount++;
-      const uuid = `00000000-0000-4000-8000-00000000000${this.buildCount}`;
-      const fail = this.failBuilds > 0;
-      if (fail) this.failBuilds--;
-      this.builds.set(uuid, { uuid, domain, polls: 0, fail, body });
+      const archive =
+        (body as { source_options?: { archive_path?: string } }).source_options?.archive_path ?? "";
+      const missing = !this.archiveExists(archive);
+      if (missing && this.rejectMissingArchive) {
+        return [422, { message: "The archive path does not exist." }];
+      }
+      const uuid = this.nextUuid();
+      const fail = this.failBuilds > 0 || missing;
+      if (this.failBuilds > 0) this.failBuilds--;
+      this.builds.set(uuid, { uuid, domain, polls: 0, fail, body, created_at: this.nextTime() });
       return [200, { uuid, state: "pending" }];
+    }
+    if (sub === "/nodejs/builds" && method === "GET") {
+      // A ordem da lista da hospedagem não é garantida: aqui, a mais antiga primeiro.
+      const list = [...this.builds.values()]
+        .filter((build) => build.domain === domain)
+        .map((build) => ({
+          uuid: build.uuid,
+          state: this.stateOf(build),
+          options: build.body,
+          created_at: build.created_at,
+          updated_at: build.created_at,
+        }));
+      return [200, page(list)];
     }
     m = sub.match(/^\/nodejs\/builds\/([^/]+)\/logs$/);
     if (m && method === "GET") {
@@ -315,9 +437,7 @@ export class FakeHostingApi {
       const build = this.builds.get(m[1] ?? "");
       if (!build) return [404, { message: "Not found" }];
       build.polls++;
-      const state =
-        this.holdBuilds || build.polls < 2 ? "running" : build.fail ? "failed" : "completed";
-      return [200, { uuid: build.uuid, state }];
+      return [200, { uuid: build.uuid, state: this.stateOf(build) }];
     }
     if (sub === "/ssl/status" && method === "GET") {
       if (domain.endsWith(".hostingersite.com"))

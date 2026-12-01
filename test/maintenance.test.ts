@@ -64,12 +64,23 @@ describe("modo de manutenção com o banco já corrigido", async () => {
     expect(response.body).not.toContain('name="code"');
   });
 
-  it("não reabre o instalador de um site já instalado", async () => {
+  it("num site já instalado, mostra só o diagnóstico do banco, sem reabrir o instalador", async () => {
     await seedUsers(db);
     await ageInstallation(db, 48);
     const response = await app.inject({ url: "/instalar" });
 
-    expect(response.statusCode).toBe(404);
-    expect(response.body).not.toContain("data-check");
+    // Depois de uma atualização com migração que falhou (#136), o dono vê o que fazer.
+    expect(response.statusCode).toBe(503);
+    expect(response.body).toContain("Site em manutenção");
+    expect(response.body).toContain('data-check="database" data-status="error"');
+    expect(response.body).toContain("Reinicie a aplicação");
+    expect(response.body).toContain("restaure o backup do banco");
+    expect(response.body.match(/data-check="/g)).toHaveLength(1);
+    expect(response.body).not.toContain('name="code"');
+    expect(response.body).not.toContain("<form");
+
+    const post = await app.inject({ method: "POST", url: "/instalar", payload: {} });
+    expect(post.statusCode).not.toBe(200);
+    expect(post.body).not.toContain("data-check");
   });
 });

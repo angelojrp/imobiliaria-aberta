@@ -50,6 +50,12 @@ export const STEP_IDS = /** @type {const} */ ([
  *   ter mudado.
  * - `steps`: as seis etapas do caminho guiado, na ordem de STEP_IDS.
  *
+ * - `updateSteps`: o que fazer no painel em cada etapa do roteiro guiado de
+ *   atualização (#136), uma frase por item, com **negrito** e `código`:
+ *   `backup` (banco e pasta das fotos), `config` (onde criar as variáveis) e
+ *   `publish` (enviar o ZIP da versão nova). O caminho automático usa só
+ *   `backup` e `config`: o build da versão nova sai pela API.
+ *
  * Um adaptador automático acrescenta `automatic` (ver AutomaticAdapter) e
  * continua oferecendo o caminho guiado pelas `steps`.
  * @typedef {{
@@ -61,8 +67,11 @@ export const STEP_IDS = /** @type {const} */ ([
  *   requirements: string[],
  *   checkedAt: string,
  *   steps: GuidedStep[],
+ *   updateSteps: UpdateSteps,
  *   automatic?: AutomaticAdapter,
  * }} Adapter
+ *
+ * @typedef {{ backup: string[], config: string[], publish: string[] }} UpdateSteps
  */
 
 /**
@@ -110,8 +119,22 @@ export const STEP_IDS = /** @type {const} */ ([
  * - `buildUuid`: o build em andamento; vazio depois de um build que falhou.
  * - `checkAfter`: horário do último erro do log já mostrado; a nova tentativa
  *   da conferência só considera os erros posteriores.
+ * - `mode`: `update` na atualização de um site já instalado (#133) e
+ *   `rollback` na volta à versão anterior (#135); vazio ou `install` na
+ *   instalação.
+ * - `fromTag` e `fromArchive`: na atualização, a versão que estava no ar e o
+ *   ZIP do build dela (a pasta clonada fica no site, para voltar atrás). Na
+ *   volta, a versão que está no ar e vai ser deixada, e o ZIP dela.
+ * - `toArchive`: só na volta, o ZIP da versão de destino (`tag`) na pasta
+ *   clonada que ficou no site. Vazio quando a pasta não serve mais: o passo
+ *   usa o ZIP da branch `dist`.
+ * - `guided`: a atualização segue o roteiro guiado (#136), porque alguma
+ *   versão do intervalo muda o banco ou a configuração, ou não deu para
+ *   conferir. `backupConfirmed`: o corretor confirmou o backup do banco e da
+ *   pasta das fotos; sem ele, o passo de deploy do roteiro não começa o build.
  * @typedef {{
  *   provider: string,
+ *   mode: "" | "install" | "update" | "rollback",
  *   phase: "" | "install" | "done",
  *   orderId: number,
  *   planLabel: string,
@@ -135,6 +158,11 @@ export const STEP_IDS = /** @type {const} */ ([
  *   mailLimit: string,
  *   buildUuid: string,
  *   checkAfter: string,
+ *   fromTag: string,
+ *   fromArchive: string,
+ *   toArchive: string,
+ *   guided: boolean,
+ *   backupConfirmed: boolean,
  *   done: string,
  *   failed: string,
  * }} AutoProgress
@@ -184,6 +212,7 @@ export const STEP_IDS = /** @type {const} */ ([
  * - `details`: linhas dos detalhes técnicos da tela "Revisar".
  * - `notes`: avisos da tela "Pronto" (por exemplo, como ativar o e-mail de
  *   envio quando a caixa não foi criada). Aceita **negrito** e `código`.
+ * - `update`: atualização automática de um site já instalado (#133).
  * @typedef {{
  *   apiOrigin: string,
  *   tokenUrl: string,
@@ -193,7 +222,45 @@ export const STEP_IDS = /** @type {const} */ ([
  *   details(progress: AutoProgress): string[],
  *   notes?(progress: AutoProgress): string[],
  *   steps: AutomaticStep[],
+ *   update?: UpdateAdapter,
  * }} AutomaticAdapter
+ *
+ * Um site da conta que pode ter o Open Real Estate instalado (#133).
+ * - `version`: a versão no ar (vX.Y.Z), lida do ZIP do último build
+ *   concluído; vazia quando o nome do arquivo não diz.
+ * - `archive`: o ZIP desse build, como a hospedagem o registrou.
+ * - `blocked`: por que o modo automático não atualiza este site (vazio
+ *   quando atualiza), em texto para a tela.
+ * - `assistant`: a versão no ar foi montada pelo assistente (o ZIP está numa
+ *   pasta clonada por ele); só então a volta é oferecida (#135).
+ * - `previous`: a versão anterior à no ar (menor que ela), com o ZIP do build
+ *   dela; nulo quando não há (#135).
+ * @typedef {{
+ *   domain: string,
+ *   username: string,
+ *   version: string,
+ *   archive: string,
+ *   blocked: string,
+ *   assistant: boolean,
+ *   previous: { version: string, archive: string } | null,
+ * }} InstalledSite
+ *
+ * Atualização automática (#133).
+ * - `readSites`: os sites da conta com aplicação Node.js montada.
+ * - `steps`: as etapas da atualização (enviar e montar a versão nova,
+ *   conferir), com o progresso em `mode` `update`. Sem desfazer: a versão
+ *   anterior continua no ar até o build novo terminar.
+ * - `details`: linhas dos detalhes técnicos da revisão.
+ * - `rollbackSteps` e `rollbackDetails`: a volta à versão anterior (#135), com
+ *   o progresso em `mode` `rollback`. Também sem desfazer: o build novo só
+ *   troca a versão no ar quando termina, e a versão atual fica se ele falhar.
+ * @typedef {{
+ *   readSites(client: import("../lib/api.js").ApiClient): Promise<InstalledSite[]>,
+ *   steps: AutomaticStep[],
+ *   details(progress: AutoProgress): string[],
+ *   rollbackSteps: AutomaticStep[],
+ *   rollbackDetails(progress: AutoProgress): string[],
+ * }} UpdateAdapter
  */
 
 /** Requisitos mínimos da hospedagem, iguais aos do README (Requisitos de hospedagem). */
@@ -265,13 +332,41 @@ export function validateAdapter(adapter) {
       if (auto.steps.length === 0) problems.push("automático sem etapas");
       const autoIds = auto.steps.map((step) => step.id);
       if (new Set(autoIds).size !== autoIds.length) problems.push("etapas automáticas repetidas");
-      for (const step of auto.steps) {
+      for (const step of [
+        ...auto.steps,
+        ...(auto.update?.steps ?? []),
+        ...(auto.update?.rollbackSteps ?? []),
+      ]) {
         if (!/^[a-z]+$/.test(step.id)) problems.push(`etapa automática ${step.id} fora do padrão`);
         if (!step.title) problems.push(`etapa automática ${step.id} sem título`);
+      }
+      if (auto.update) {
+        const updateIds = auto.update.steps.map((step) => step.id);
+        if (updateIds.length === 0) problems.push("atualização sem etapas");
+        if (new Set(updateIds).size !== updateIds.length) {
+          problems.push("etapas da atualização repetidas");
+        }
+        if (auto.update.steps.some((step) => step.undo)) {
+          problems.push("etapa da atualização com desfazer");
+        }
+        const rollbackIds = auto.update.rollbackSteps.map((step) => step.id);
+        if (rollbackIds.length === 0) problems.push("volta sem etapas");
+        if (new Set(rollbackIds).size !== rollbackIds.length) {
+          problems.push("etapas da volta repetidas");
+        }
+        if (auto.update.rollbackSteps.some((step) => step.undo)) {
+          problems.push("etapa da volta com desfazer");
+        }
       }
     }
   } else if (adapter.automatic) {
     problems.push("guiado com a parte automatic");
+  }
+  for (const key of /** @type {const} */ (["backup", "config", "publish"])) {
+    const list = adapter.updateSteps?.[key];
+    if (!Array.isArray(list) || list.length === 0 || list.some((text) => !text)) {
+      problems.push(`roteiro de atualização sem a etapa ${key}`);
+    }
   }
   for (const step of adapter.steps) {
     if (!step.title || !step.heading) problems.push(`etapa ${step.id} sem título`);

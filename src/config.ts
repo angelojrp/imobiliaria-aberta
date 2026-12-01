@@ -48,6 +48,13 @@ export const ConfigSchema = Type.Object({
     default: "https://api.github.com/repos/angelojrp/open-real-estate/releases?per_page=20",
     pattern: "^(https://[^\\s]+)?$",
   }),
+
+  // Página do assistente de atualização, aberta pelo link do aviso de versão nova.
+  // O link leva só o domínio do site e a versão instalada. Vazio desliga o link.
+  UPDATE_WIZARD_URL: Type.String({
+    default: "https://angelojrp.github.io/open-real-estate/wizard/",
+    pattern: "^(https://[^\\s?#]+)?$",
+  }),
 });
 
 export type Config = Static<typeof ConfigSchema>;
