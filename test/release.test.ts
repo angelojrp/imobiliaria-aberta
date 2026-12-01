@@ -220,6 +220,18 @@ describe("marcas das versões publicadas (release.json do wizard)", () => {
     expect(notes.migrations[0]?.endsWith("…")).toBe(true);
   });
 
+  it("com texto demais, guarda primeiro as linhas de variável nova e removida", () => {
+    const items = Array.from({ length: 40 }, (_, i) => `- ajuste ${i}`);
+    const body = `### Configuração\n\n${items.join("\n")}\n- Variável nova: \`NOVA_CHAVE\`.\n- Variável removida: \`CHAVE_VELHA\`.`;
+    const { config } = releaseMarks({ tag_name: "v0.5.2", body }).notes;
+    expect(config).toHaveLength(SECTION_LINES);
+    expect(config.slice(-2)).toEqual([
+      "- Variável nova: `NOVA_CHAVE`.",
+      "- Variável removida: `CHAVE_VELHA`.",
+    ]);
+    expect(config[0]).toBe("- ajuste 0");
+  });
+
   it("versão sem as seções sai com as três marcas falsas", () => {
     const expected = {
       tag: "v0.1.0",

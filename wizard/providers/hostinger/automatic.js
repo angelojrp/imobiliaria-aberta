@@ -1334,7 +1334,8 @@ export function updateDetails(p) {
 
 /**
  * Erro de pedido que a hospedagem recusa (por exemplo, um arquivo que não
- * existe), diferente de token, permissão ou limite de requisições.
+ * existe), diferente de token, permissão, limite de requisições ou conflito
+ * com outro build em andamento (409), que não diz nada sobre o ZIP.
  * @param {unknown} error
  */
 function isRejected(error) {
@@ -1342,7 +1343,7 @@ function isRejected(error) {
     error instanceof ApiError &&
     error.status >= 400 &&
     error.status < 500 &&
-    ![401, 403, 429].includes(error.status)
+    ![401, 403, 409, 429].includes(error.status)
   );
 }
 

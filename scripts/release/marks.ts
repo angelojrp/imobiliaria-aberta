@@ -62,10 +62,34 @@ function section(lines: string[], title: string): string[] | null {
     if (ANY_TITLE.test(line)) break;
     const text = line.trim();
     if (text === "" || COMMENT.test(text)) continue;
-    if (found.length === SECTION_LINES) break;
     found.push(text.length > LINE_LENGTH ? `${text.slice(0, LINE_LENGTH - 1)}…` : text);
   }
-  return found;
+  return limit(found);
+}
+
+/** Linha que declara uma variável nova ou removida (o roteiro guiado depende delas). */
+const VARIABLE_LINE = /vari[aá]vel\s+(?:nova|removida)/iu;
+
+/**
+ * Guarda até SECTION_LINES linhas. Com texto demais, as linhas de variável
+ * nova ou removida têm prioridade sobre o resto, que vem antes na seção gerada
+ * (itens de commit `config`); a ordem original é mantida.
+ */
+function limit(lines: string[]): string[] {
+  if (lines.length <= SECTION_LINES) return lines;
+  const priority = lines.map((line) => VARIABLE_LINE.test(line));
+  let room = SECTION_LINES;
+  const chosen = new Set<number>();
+  // Primeiro as linhas de variável, depois o resto, na ordem da seção.
+  for (const wanted of [true, false]) {
+    for (let i = 0; i < lines.length && room > 0; i++) {
+      if (priority[i] === wanted) {
+        chosen.add(i);
+        room -= 1;
+      }
+    }
+  }
+  return lines.filter((_, i) => chosen.has(i));
 }
 
 /** Marcas de uma release; notas ausentes ou sem seções saem com tudo falso. */

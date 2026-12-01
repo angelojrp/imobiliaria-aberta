@@ -447,6 +447,10 @@ export function start({
     }
 
     const autoSaved = automatic.saved();
+    // Começar uma atualização esquece o progresso salvo da automática: com
+    // uma em andamento, o corretor continua ou recomeça pelo aviso acima.
+    $("#update-start").disabled = Boolean(autoSaved);
+    $("#update-start-note").hidden = !autoSaved;
     if (autoSaved) {
       const { data, adapter: owner } = autoSaved;
       $("#resume").hidden = false;
@@ -510,7 +514,10 @@ export function start({
     show(String(saved.step));
   });
   $("#resume-restart").addEventListener("click", () => restart());
-  $("#update-start").addEventListener("click", () => show("auto-update-start"));
+  $("#update-start").addEventListener("click", () => {
+    automatic.forgetLink();
+    show("auto-update-start");
+  });
   $("#change-provider").addEventListener("click", () => show("home"));
 
   function restart() {

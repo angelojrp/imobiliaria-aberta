@@ -475,7 +475,10 @@ export function createAutomatic(deps) {
 
   function startUpdate(item) {
     if (!available()) return;
+    // O link do painel (site e versão) vale para esta atualização.
+    const hint = linked;
     reset();
+    linked = hint;
     adapter = item;
     mode = "update";
     display("auto-connect");
@@ -1419,6 +1422,7 @@ export function createAutomatic(deps) {
     progress = emptyProgress();
     secrets = emptySecrets();
     resumed = false;
+    linked = null;
     log = [];
     statuses = {};
     $("#a-token").value = "";
@@ -1449,6 +1453,10 @@ export function createAutomatic(deps) {
       const only = automatic.length === 1 ? automatic[0] : null;
       if (only && available()) startUpdate(only);
       else display("auto-update-start");
+    },
+    /** Esquece o site do link do painel: quem começa pela tela inicial escolhe o site. */
+    forgetLink() {
+      linked = null;
     },
     /** Escolha de um adaptador automático na tela inicial. */
     choose(item) {

@@ -522,8 +522,8 @@ export const installerRoutes: FastifyPluginAsyncTypebox<InstallerOptions> = asyn
     async (request, reply) => {
       reply.type("text/html; charset=utf-8").header("cache-control", "no-store");
       if (await installed()) {
-        if (migrationFailed) return reply.code(503).send(await maintenance());
         if (await pendingOwner()) return reply.send(await resume(reply.generateCsrf()));
+        if (migrationFailed) return reply.code(503).send(await maintenance());
         return reply.code(404).send(await closed());
       }
       const checks = await environment(request);
