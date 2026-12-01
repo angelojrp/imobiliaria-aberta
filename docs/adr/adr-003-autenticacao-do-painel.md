@@ -1,10 +1,10 @@
 # ADR-003 — Autenticação do painel
 
-- **Status:** Aceito · biblioteca escolhida (Better Auth) e implementada em 2026-11-28 (ver *Decisão*, item 4, e *Prova da biblioteca*) · revisado em 2026-11-30: SMTP opcional, passkey do dono no instalador e e-mail de envio configurado pelo painel (ver *Revisão de 2026-11-30*)
+- **Status:** Aceito · biblioteca escolhida (Better Auth) e implementada em 2026-11-28 (ver *Decisão*, item 4, e *Prova da biblioteca*) · revisado em 2026-11-30: SMTP opcional, passkey do dono no instalador e e-mail de envio configurado pelo painel (ver *Revisão de 2026-11-30*) · revisado em 2026-12-01: papel de corretor (ver *Revisão de 2026-12-01*)
 - **Data:** 2026-11-28
 - **Deciders:** angelojrp (dono do produto)
 - **Escopo:** backend
-- **Relacionado:** [ADR-001](adr-001-instalacao-individual.md), [ADR-002](adr-002-stack-da-aplicacao.md), [ADR-004](adr-004-conexao-com-o-marketplace.md), issues [#10](https://github.com/angelojrp/open-real-estate/issues/10), [#106](https://github.com/angelojrp/open-real-estate/issues/106) e [#107](https://github.com/angelojrp/open-real-estate/issues/107), [ADR-009](adr-009-wizard-de-instalacao.md), [blueprint-backend.yaml](../../architecture/blueprint/blueprint-backend.yaml), [handbook backend · segurança](../../architecture/handbook/handbook-backend.md#7-checklist-de-segurança)
+- **Relacionado:** [ADR-001](adr-001-instalacao-individual.md), [ADR-002](adr-002-stack-da-aplicacao.md), [ADR-004](adr-004-conexao-com-o-marketplace.md), issues [#10](https://github.com/angelojrp/open-real-estate/issues/10), [#139](https://github.com/angelojrp/open-real-estate/issues/139), [#106](https://github.com/angelojrp/open-real-estate/issues/106) e [#107](https://github.com/angelojrp/open-real-estate/issues/107), [ADR-009](adr-009-wizard-de-instalacao.md), [blueprint-backend.yaml](../../architecture/blueprint/blueprint-backend.yaml), [handbook backend · segurança](../../architecture/handbook/handbook-backend.md#7-checklist-de-segurança)
 
 ---
 
@@ -28,7 +28,7 @@ O login social parece o caminho mais fácil, mas na instalação individual cada
 
 ### 2. Papéis
 
-**Dono** (administra tudo, inclusive usuários, segurança e conexão com o marketplace) e **assistente** (gerencia imóveis e fotos). A autorização é conferida no servidor, e as rotas do painel são bloqueadas por padrão.
+**Dono** (administra tudo, inclusive usuários, segurança e conexão com o marketplace), **assistente** (gerencia todos os imóveis e fotos) e **corretor** (mantém só os próprios imóveis e o próprio perfil na Equipe; ver *Revisão de 2026-12-01*). A autorização é conferida no servidor, e as rotas do painel são bloqueadas por padrão.
 
 ### 3. Tela de Segurança
 
@@ -58,7 +58,7 @@ Composição em volta da biblioteca:
 - **Link por e-mail:** só sai para quem já tem acesso (sem cadastro aberto), vale por 15 minutos, é de uso único e fica no banco só como hash. A resposta ao pedido é a mesma, exista ou não o e-mail. O link abre uma página de confirmação, e só o botão dela consome o token, porque leitores automáticos de e-mail visitam links. O log não registra a querystring.
 - **Passkey:** vinculada ao domínio de `BASE_URL`. Cadastrar uma passkey exige sessão recente (até 1 dia desde a entrada); depois disso, a pessoa entra de novo.
 - **Sessões:** valem 7 dias, renovadas a cada dia de uso, sem cache em cookie: apagar a linha no banco encerra a sessão na requisição seguinte. Cookie `HttpOnly`, `SameSite=Lax` e, com `BASE_URL` em HTTPS (obrigatório em produção), `Secure` com prefixo `__Secure-`. Toda entrada cria uma sessão nova.
-- **Usuários:** o dono dá acesso a uma pessoa (dono ou assistente) informando nome e e-mail; ela recebe o link de primeiro acesso, se o e-mail de envio estiver configurado (sem ele, o painel avisa que o link não saiu). Remover a pessoa apaga as sessões e passkeys dela. Ninguém remove o próprio acesso, e a remoção trava as linhas dos donos numa transação: mesmo dois donos removendo um ao outro ao mesmo tempo, sempre resta um.
+- **Usuários:** o dono dá acesso a uma pessoa (dono, assistente ou corretor) informando nome e e-mail; o acesso de corretor é ligado a uma pessoa da Equipe; ela recebe o link de primeiro acesso, se o e-mail de envio estiver configurado (sem ele, o painel avisa que o link não saiu). Remover a pessoa apaga as sessões e passkeys dela. Ninguém remove o próprio acesso, e a remoção trava as linhas dos donos numa transação: mesmo dois donos removendo um ao outro ao mesmo tempo, sempre resta um.
 
 ### 6. Login com Google depois
 
@@ -155,6 +155,30 @@ Prova da biblioteca e implementação na issue [#10](https://github.com/angelojr
 - *Continuar só com as variáveis de ambiente:* rejeitada pelo motivo acima. As variáveis continuam valendo e têm precedência, para quem já as usa.
 - *Guardar a senha em texto no banco:* rejeitada. Um backup ou acesso de leitura ao banco entregaria a senha da caixa de e-mail.
 - *Uma variável nova só para a chave da senha:* rejeitada. Seria mais um segredo para o corretor gerar e guardar; o `AUTH_SECRET` já é obrigatório e secreto, e a derivação por HKDF separa os usos.
+
+---
+
+## Revisão de 2026-12-01
+
+### Papel de corretor ([#139](https://github.com/angelojrp/open-real-estate/issues/139))
+
+**O que mudou:** o painel ganhou o terceiro papel, **corretor** (`broker`). Antes, o corretor responsável por um imóvel (#71) era só um perfil público da página Equipe, sem acesso ao painel, e o sistema não registrava quem cadastrou cada imóvel.
+
+**Por quê:** numa imobiliária com vários corretores, cada um precisa manter os próprios anúncios sem mexer nos dos colegas nem nas configurações do site. O assistente vê tudo, o que é demais para esse caso.
+
+**Como:**
+
+- **Ligação com a Equipe:** `team_members.user_id`, opcional e único, liga um acesso a uma pessoa da Equipe: um acesso, uma pessoa. No convite, o dono escolhe uma pessoa ainda sem acesso ou cria uma nova com o nome do convite e o WhatsApp, visível no site. O acesso e a ligação são gravados na mesma transação.
+- **O que o corretor faz:** mantém os imóveis que cadastrou ou dos quais a pessoa dele é a responsável, com tudo o que é deles (ofertas, fotos, campos adicionais, localização e disponibilidade); cadastra imóveis, dos quais vira o responsável; publica, retira e confirma a disponibilidade. Edita no próprio perfil (`/painel/perfil`) a foto, o WhatsApp, o Instagram e o CRECI da pessoa ligada a ele. Gerencia as próprias passkeys e sessões, como todos.
+- **O que ele não faz:** trocar o responsável, excluir imóveis, nem acessar Identidade, Equipe, Campos adicionais (configuração), E-mail de envio e a gestão de acessos. Nome de exibição, ordem, visibilidade no site e exclusão da pessoa continuam com o dono.
+- **Checagem:** a regra do catálogo fica no [ADR-006](adr-006-modelo-do-catalogo.md#atualização--papel-de-corretor-139). A pessoa da Equipe do corretor é lida do banco a cada requisição, sem cache na sessão: quando o dono ou o assistente troca o responsável, o acesso do corretor antigo acaba na requisição seguinte, a não ser que ele tenha cadastrado o imóvel.
+- **Remoção do acesso:** além das sessões e passkeys, a remoção limpa a ligação com a Equipe e o autor dos imóveis (`ON DELETE SET NULL`). Os imóveis e a pessoa continuam no catálogo e no site. A regra "sempre resta um dono" não muda.
+
+**Alternativas consideradas:**
+
+- *Dar ao corretor a tela da Equipe com os campos restritos:* rejeitada. A tela é do dono e trabalha com o id da pessoa na URL; uma tela própria, que acha a pessoa pela sessão, não depende de esconder campos nem de conferir o id.
+- *Guardar a pessoa do corretor na sessão:* rejeitada. A troca de responsável e a exclusão da pessoa só valeriam na sessão seguinte.
+- *Juntar o assistente e o corretor num papel com escopo configurável:* adiada. O pedido é de um papel fechado; um escopo configurável pediria uma tela de permissões, fora do MVP.
 
 ---
 

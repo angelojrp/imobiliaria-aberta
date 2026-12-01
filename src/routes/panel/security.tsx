@@ -5,19 +5,24 @@ import { authHeaders, forwardSetCookies } from "../../auth/fastify.js";
 import { sendAccessLink } from "../../auth/links.js";
 import { describeUserAgent } from "../../auth/user-agent.js";
 import {
+  type BrokerMember,
   createUser,
   deletePasskey,
   EmailTakenError,
   findUser,
+  inviteBroker,
   listPasskeys,
   listSessions,
   listUsers,
+  MemberUnavailableError,
   removeUser,
   revokeSession,
   revokeSessions,
+  TeamFullError,
 } from "../../auth/users.js";
 import type { Database } from "../../db/client.js";
-import type { SiteSettings } from "../../site/settings.js";
+import { normalizeWhatsapp, type SiteSettings } from "../../site/settings.js";
+import { listUnlinkedMembers, MAX_TEAM_MEMBERS } from "../../site/team.js";
 import { ActionButton, CsrfField, formatDate, Notice, Section } from "../../views/forms.js";
 import { Icon } from "../../views/icons.js";
 import {
@@ -37,6 +42,11 @@ const NOTICES: Record<string, string> = {
     "Acesso criado, mas o e-mail de envio não está configurado: a pessoa não recebeu o link de acesso.",
   "email-em-uso": "Este e-mail já tem acesso ao painel.",
   "dados-invalidos": "Confira o nome, o e-mail e o papel informados.",
+  "whatsapp-invalido":
+    "Para criar a pessoa do corretor na Equipe, informe o WhatsApp com DDD, por exemplo (DD) 99999-0000.",
+  "pessoa-indisponivel":
+    "Essa pessoa da Equipe não existe mais ou já tem acesso ao painel. Escolha outra ou crie uma nova.",
+  "equipe-cheia": `A Equipe já tem ${MAX_TEAM_MEMBERS} pessoas, o máximo. Escolha uma pessoa que já existe.`,
   "usuario-removido": "Acesso removido. As sessões e passkeys da pessoa foram apagadas.",
   "proprio-usuario": "Você não pode remover o próprio acesso.",
   "sessoes-encerradas": "Sessões encerradas.",
@@ -61,7 +71,11 @@ const InviteBody = Type.Object(
     _csrf: Type.Optional(Type.String({ maxLength: 200 })),
     name: Type.String({ minLength: 1, maxLength: 120 }),
     email: Type.String({ format: "email", maxLength: 255 }),
-    role: Type.Union([Type.Literal("owner"), Type.Literal("assistant")]),
+    role: Type.Union([Type.Literal("owner"), Type.Literal("assistant"), Type.Literal("broker")]),
+    /** Corretor (#139): pessoa da Equipe que já existe; vazio cria uma nova com o nome do convite. */
+    memberId: Type.Optional(Type.Union([Type.Literal(""), Type.String({ format: "uuid" })])),
+    /** Corretor com pessoa nova: o WhatsApp dela, obrigatório. */
+    whatsapp: Type.Optional(Type.String({ maxLength: 100 })),
   },
   { additionalProperties: false },
 );
@@ -88,10 +102,11 @@ export const securityRoutes: FastifyPluginAsyncTypebox<SecurityOptions> = async 
     const { user, session } = panelOf(request);
     const csrf = reply.generateCsrf();
     const isOwner = user.role === "owner";
-    const [myPasskeys, mySessions, allUsers, identity] = await Promise.all([
+    const [myPasskeys, mySessions, allUsers, unlinked, identity] = await Promise.all([
       listPasskeys(db, user.id),
       listSessions(db, user.id),
       isOwner ? listUsers(db) : Promise.resolve([]),
+      isOwner ? listUnlinkedMembers(db) : Promise.resolve([]),
       site.identity(),
     ]);
     const notice = request.query.aviso ? NOTICES[request.query.aviso] : undefined;
@@ -193,7 +208,7 @@ export const securityRoutes: FastifyPluginAsyncTypebox<SecurityOptions> = async 
                   <span class="grow">
                     <b safe>{item.name}</b>
                     <span class="small t2" safe>
-                      {` · ${item.email} · ${ROLE_LABELS[item.role]} · ${item.passkeys} ${item.passkeys === 1 ? "passkey" : "passkeys"} · ${item.sessions} ${item.sessions === 1 ? "sessão" : "sessões"}`}
+                      {` · ${item.email} · ${ROLE_LABELS[item.role]}${item.memberName ? ` (${item.memberName} na Equipe)` : ""} · ${item.passkeys} ${item.passkeys === 1 ? "passkey" : "passkeys"} · ${item.sessions} ${item.sessions === 1 ? "sessão" : "sessões"}`}
                     </span>
                   </span>
                   {item.id === user.id ? (
@@ -232,10 +247,37 @@ export const securityRoutes: FastifyPluginAsyncTypebox<SecurityOptions> = async 
               <label class="field">
                 <span class="label">Papel</span>
                 <select class="select" name="role">
-                  <option value="assistant">Assistente (imóveis e fotos)</option>
+                  <option value="assistant">Assistente (todos os imóveis e fotos)</option>
+                  <option value="broker">Corretor (só os próprios imóveis)</option>
                   <option value="owner">Dono (tudo, inclusive segurança)</option>
                 </select>
               </label>
+              <label class="field">
+                <span class="label">Pessoa da Equipe (só para corretor)</span>
+                <select class="select" name="memberId">
+                  <option value="">Criar a pessoa na Equipe com o nome acima</option>
+                  {unlinked.map((member) => (
+                    <option value={member.id} safe>
+                      {member.isPublic ? member.name : `${member.name} (oculta no site)`}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label class="field">
+                <span class="label">WhatsApp da pessoa nova (só para corretor)</span>
+                <input
+                  class="input"
+                  name="whatsapp"
+                  type="tel"
+                  maxlength="25"
+                  placeholder="(DD) 99999-0000"
+                />
+              </label>
+              <p class="hint">
+                O corretor mantém só os imóveis que cadastrar e aqueles dos quais a pessoa dele na
+                Equipe for a responsável. A pessoa nova aparece no site; oculte em Equipe se
+                preferir.
+              </p>
               <div class="field form-submit">
                 <button type="submit" class="btn btn-primary">
                   Enviar convite
@@ -330,11 +372,23 @@ export const securityRoutes: FastifyPluginAsyncTypebox<SecurityOptions> = async 
     { schema: { body: InviteBody }, attachValidation: true, onRequest: requireOwner },
     async (request, reply) => {
       if (request.validationError) return reply.redirect(back("dados-invalidos"), 303);
-      const { name, email, role } = request.body;
+      const { name, email, role, memberId = "", whatsapp = "" } = request.body;
+      let member: BrokerMember | undefined;
+      if (role === "broker") {
+        // Um acesso, uma pessoa: a que já existe ou uma nova, com o WhatsApp (#139).
+        const normalized = memberId ? undefined : normalizeWhatsapp(whatsapp);
+        if (!memberId && !normalized) return reply.redirect(back("whatsapp-invalido"), 303);
+        member = memberId ? { memberId } : { whatsapp: normalized as string };
+      }
       try {
-        await createUser(db, { name, email, role });
+        if (member) await inviteBroker(db, { name, email }, member);
+        else await createUser(db, { name, email, role });
       } catch (error) {
         if (error instanceof EmailTakenError) return reply.redirect(back("email-em-uso"), 303);
+        if (error instanceof MemberUnavailableError) {
+          return reply.redirect(back("pessoa-indisponivel"), 303);
+        }
+        if (error instanceof TeamFullError) return reply.redirect(back("equipe-cheia"), 303);
         throw error;
       }
       request.log.info({ role }, "painel: acesso criado");

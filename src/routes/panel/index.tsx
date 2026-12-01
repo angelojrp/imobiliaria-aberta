@@ -4,19 +4,22 @@ import type { Auth } from "../../auth/auth.js";
 import { authHeaders, forwardSetCookies, loadPanelContext } from "../../auth/fastify.js";
 import type { AppMailer } from "../../auth/mailer.js";
 import { listPasskeys } from "../../auth/users.js";
+import { managedPropertiesFilter } from "../../catalog/access.js";
 import { listProperties } from "../../catalog/catalog.js";
 import { MAX_PHOTO_BYTES, MAX_PHOTOS_PER_UPLOAD } from "../../catalog/photos.js";
 import type { Database } from "../../db/client.js";
 import type { MediaStorage } from "../../media/storage.js";
 import type { SiteSettings } from "../../site/settings.js";
+import { memberIdOfUser } from "../../site/team.js";
 import { INSTALLED_VERSION, type UpdateChecker, updateWizardLink } from "../../updates/releases.js";
 import { Icon } from "../../views/icons.js";
 import { PanelHead, PanelPage, panelShell } from "../../views/panel.js";
 import { InstalledVersion, UpdateNotice } from "../../views/updates.js";
 import { attributeRoutes } from "./attributes.js";
 import { catalogRoutes } from "./catalog.js";
-import { panelOf } from "./context.js";
+import { catalogActorOf, panelOf } from "./context.js";
 import { emailPanelRoutes } from "./email.js";
+import { profileRoutes } from "./profile.js";
 import { securityRoutes } from "./security.js";
 import { siteRoutes } from "./site.js";
 import { teamPanelRoutes } from "./team.js";
@@ -56,7 +59,11 @@ export async function panelRoutes(app: FastifyInstance, opts: PanelOptions): Pro
         .type("text/plain; charset=utf-8")
         .send("Sessão inválida ou encerrada.");
     }
-    request.panel = context;
+    // A ligação do corretor com a Equipe é lida a cada requisição: o escopo
+    // dele segue o banco, sem cache na sessão (#139).
+    const memberId =
+      context.user.role === "broker" ? await memberIdOfUser(db, context.user.id) : null;
+    request.panel = { ...context, memberId };
   });
 
   // Envio de fotos (multipart). Registrado antes do hook de CSRF: o token do
@@ -91,7 +98,7 @@ export async function panelRoutes(app: FastifyInstance, opts: PanelOptions): Pro
     const [passkeys, identity, properties] = await Promise.all([
       listPasskeys(db, user.id),
       site.identity(),
-      listProperties(db),
+      listProperties(db, managedPropertiesFilter(catalogActorOf(request))),
     ]);
     // Só o dono atualiza o site, então só ele dispara a consulta e vê o aviso.
     const updateStatus = user.role === "owner" ? await updates.status() : undefined;
@@ -168,6 +175,17 @@ export async function panelRoutes(app: FastifyInstance, opts: PanelOptions): Pro
           ) : (
             ""
           )}
+          {user.role === "broker" ? (
+            <a class="box shortcut" href="/painel/perfil">
+              <Icon name="users" size={24} />
+              <span>
+                <b>Meu perfil</b>
+                <span class="small t2">Foto, WhatsApp, Instagram e CRECI na Equipe</span>
+              </span>
+            </a>
+          ) : (
+            ""
+          )}
           {user.role === "owner" ? (
             <a class="box shortcut" href="/painel/email">
               <Icon name="mail" size={24} />
@@ -212,4 +230,5 @@ export async function panelRoutes(app: FastifyInstance, opts: PanelOptions): Pro
   await app.register(attributeRoutes, { db, site, prefix: "/imoveis/campos" });
   await app.register(siteRoutes, { db, site, storage, prefix: "/site" });
   await app.register(teamPanelRoutes, { db, site, storage, prefix: "/site/equipe" });
+  await app.register(profileRoutes, { db, site, storage, prefix: "/perfil" });
 }

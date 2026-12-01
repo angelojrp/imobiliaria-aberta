@@ -1,7 +1,8 @@
 import { createHash, randomUUID, timingSafeEqual } from "node:crypto";
 import { and, asc, count, eq, ne } from "drizzle-orm";
 import type { Database } from "../db/client.js";
-import { appSettings, passkeys, type Role, sessions, users } from "../db/schema.js";
+import { appSettings, passkeys, type Role, sessions, teamMembers, users } from "../db/schema.js";
+import { insertMember, linkMemberToUser } from "../site/team.js";
 
 /** Marca gravada quando o instalador cria o primeiro dono; fecha o instalador. */
 const INSTALLED_KEY = "owner_created_at";
@@ -9,6 +10,20 @@ const INSTALLED_KEY = "owner_created_at";
 export class EmailTakenError extends Error {
   constructor() {
     super("E-mail já cadastrado.");
+  }
+}
+
+/** A pessoa da Equipe escolhida não existe ou já está ligada a outro acesso (#139). */
+export class MemberUnavailableError extends Error {
+  constructor() {
+    super("Pessoa da Equipe indisponível.");
+  }
+}
+
+/** A Equipe já está no limite e não cabe a pessoa nova do convite (#139). */
+export class TeamFullError extends Error {
+  constructor() {
+    super("Equipe cheia.");
   }
 }
 
@@ -132,11 +147,58 @@ export async function createUser(db: Database, user: NewUser): Promise<string> {
   return row.id;
 }
 
-/** Usuários com a quantidade de passkeys e de sessões ativas. */
+/** Pessoa da Equipe do corretor convidado: uma que já existe ou uma nova, com o WhatsApp. */
+export type BrokerMember = { memberId: string } | { whatsapp: string };
+
+/**
+ * Convida um corretor (#139) e liga o acesso a uma pessoa da Equipe, na mesma
+ * transação: uma que já existe e ainda não tem acesso, ou uma nova, criada com
+ * o nome do convite e visível no site. Um acesso, uma pessoa.
+ */
+export async function inviteBroker(
+  db: Database,
+  broker: Omit<NewUser, "role">,
+  member: BrokerMember,
+): Promise<string> {
+  const row = userRow({ ...broker, role: "broker" });
+  try {
+    await db.transaction(async (tx) => {
+      await tx.insert(users).values(row);
+      if ("memberId" in member) {
+        if (!(await linkMemberToUser(tx, member.memberId, row.id))) {
+          throw new MemberUnavailableError();
+        }
+        return;
+      }
+      const data = {
+        name: row.name,
+        role: "",
+        creci: null,
+        whatsapp: member.whatsapp,
+        instagram: null,
+        isPublic: true,
+      };
+      if (!(await insertMember(tx, data, row.id))) throw new TeamFullError();
+    });
+  } catch (error) {
+    if (isDuplicateKey(error)) throw new EmailTakenError();
+    throw error;
+  }
+  return row.id;
+}
+
+/** Usuários com a quantidade de passkeys e de sessões ativas e, do corretor, a pessoa da Equipe. */
 export async function listUsers(db: Database) {
   const rows = await db
-    .select({ id: users.id, name: users.name, email: users.email, role: users.role })
+    .select({
+      id: users.id,
+      name: users.name,
+      email: users.email,
+      role: users.role,
+      memberName: teamMembers.name,
+    })
     .from(users)
+    .leftJoin(teamMembers, eq(teamMembers.userId, users.id))
     .orderBy(asc(users.createdAt));
   const passkeyCounts = await db
     .select({ userId: passkeys.userId, total: count() })

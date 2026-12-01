@@ -1,6 +1,6 @@
 # ADR-006 — Modelo do catálogo: imóvel e oferta
 
-- **Status:** Aceito · implementado na issue #15, em revisão no PR
+- **Status:** Aceito · implementado na issue #15 · atualizado em 2026-12-01 com o papel de corretor (#139)
 - **Data:** 2026-11-29
 - **Deciders:** agente autônomo na issue #15, a confirmar pelo dono do produto (angelojrp) na revisão do PR
 - **Escopo:** backend
@@ -68,7 +68,7 @@ O site público só lê o catálogo por `listPublishedOffers` (`src/catalog/cata
 
 ### 6. Quem cadastra
 
-Dono e assistente cadastram, editam, publicam e retiram ofertas ([ADR-003](adr-003-autenticacao-do-painel.md): o assistente "gerencia imóveis e fotos"). As rotas ficam em `/painel/imoveis`, dentro do plugin do painel, com sessão e CSRF conferidos.
+Dono e assistente cadastram, editam, publicam e retiram ofertas de todos os imóveis ([ADR-003](adr-003-autenticacao-do-painel.md): o assistente "gerencia todos os imóveis e fotos"). O corretor faz o mesmo só nos próprios imóveis (ver [Atualização — papel de corretor](#atualização--papel-de-corretor-139)). As rotas ficam em `/painel/imoveis`, dentro do plugin do painel, com sessão e CSRF conferidos.
 
 ---
 
@@ -148,3 +148,17 @@ A precisão é um vocabulário fechado em `src/catalog/model.ts`, cumulativo:
 - O formulário aceita coordenadas com ponto ou vírgula decimal (`-16,2861`), até seis casas.
 
 Fora do escopo: estado (UF) e CEP, porque a instalação atende um mercado local; geocodificação de endereço, que dependeria de um serviço externo; e ponto aproximado (deslocado), que pode entrar como mais um nível de precisão.
+
+## Atualização — papel de corretor (#139)
+
+O imóvel ganhou `created_by_user_id`, opcional, com `ON DELETE SET NULL`: quem cadastrou pelo painel. Os imóveis cadastrados antes ficam sem autor.
+
+Com o papel de corretor ([ADR-003](adr-003-autenticacao-do-painel.md#papel-de-corretor-139)), o catálogo passou a ter escopo por pessoa:
+
+- O corretor mantém um imóvel se o **cadastrou** ou se a pessoa da Equipe ligada a ele é a **responsável** (`responsible_member_id`, #71). A regra vale para o imóvel e tudo o que é dele: ofertas, fotos, campos adicionais, localização e disponibilidade. Dono e assistente mantêm todos.
+- A regra fica numa função só, `canManageProperty` (`src/catalog/access.ts`), chamada por um hook de todas as rotas do catálogo, das ofertas e das fotos que levam o imóvel na URL, antes de ler o corpo. Para o corretor, o imóvel de outro e o que não existe recebem o mesmo 404, sem revelar que ele existe. A lista, os filtros e os contadores do painel usam a mesma regra em SQL (`managedPropertiesFilter`).
+- Ao cadastrar, o corretor vira o responsável. Ele não troca o responsável e não exclui imóveis; a exclusão continua fora do MVP para todos.
+- Remover o acesso do corretor deixa o autor em branco. Os imóveis continuam no catálogo e no site, e o responsável segue as regras de quando a pessoa é ocultada ou excluída.
+- Imóveis antigos, sem autor nem responsável, ficam só com o dono e o assistente até alguém escolher o responsável.
+
+**Alternativa considerada:** *conferir o escopo dentro de cada consulta de gravação (`WHERE` com o autor ou o responsável):* rejeitada por ora. Espalharia a regra por todas as funções de `catalog.ts` e das fotos; o hook único cobre todas as rotas, e um teste confere que nenhuma rota com o imóvel na URL fica de fora. A janela entre a checagem e a gravação é a da própria requisição.

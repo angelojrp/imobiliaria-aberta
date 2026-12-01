@@ -52,7 +52,7 @@ Desmarcar "Mostrar no site" tira o valor do site sem apagá-lo. Isso permite gua
 ### 4. Quem faz o quê
 
 - **Dono** cria, edita e exclui campos em `/painel/imoveis/campos`. Definir o que o site pode mostrar é decisão de administração ([ADR-003](adr-003-autenticacao-do-painel.md)).
-- **Dono e assistente** preenchem os valores na página de cada imóvel, como já fazem com os dados comuns.
+- **Dono e assistente** preenchem os valores na página de cada imóvel, como já fazem com os dados comuns; o **corretor** (#139), só nos imóveis dele.
 
 ### 5. Exclusão e mudança de tipo
 
