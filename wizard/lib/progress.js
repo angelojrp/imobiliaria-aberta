@@ -60,6 +60,7 @@ export const AUTO_SAVED_FIELDS = /** @type {const} */ ({
   checkAfter: "string",
   fromTag: "string",
   fromArchive: "string",
+  toArchive: "string",
   done: "string",
   failed: "string",
 });

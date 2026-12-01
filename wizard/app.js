@@ -286,7 +286,7 @@ export function start({
     for (const section of $$("[data-view]")) section.hidden = section.dataset.view !== target;
     // Durante e depois da instalação, sair daqui deixaria a instalação sem tela.
     $("#change-provider").hidden = ["auto-install", "auto-done", "auto-updated"].includes(target);
-    const update = target === "auto-update-start" || automatic.mode === "update";
+    const update = target === "auto-update-start" || automatic.mode !== "install";
     $("#brand-sub").textContent =
       target === "auto-update-start"
         ? "Atualização assistida"
@@ -418,11 +418,13 @@ export function start({
       const { data, adapter: owner } = autoSaved;
       $("#resume").hidden = false;
       $("#resume-text").textContent =
-        data.mode === "update"
-          ? `${owner.name}, atualização automática de ${data.domain} para a versão ${data.tag}. A chave de acesso não fica salva: o assistente pede de novo e continua de onde parou. Até o build novo terminar, o site continua na versão anterior.`
-          : data.phase === "done"
-            ? `${owner.name}, instalação automática em ${data.domain} concluída. Se você já criou o acesso de dono no /instalar, não continue: use “Começar de novo”. Continuar grava um código de instalação novo e troca as chaves do site, o que desconecta o painel e apaga a senha do e-mail de envio. Continue só se ainda não abriu o /instalar e perdeu o código. A chave de acesso não fica salva: o assistente pede de novo.`
-            : `${owner.name}, instalação automática em ${data.domain || "um endereço temporário"}. A chave de acesso não fica salva: o assistente pede de novo e continua de onde parou. “Começar de novo” esquece esta instalação, mas o que já foi criado fica na conta: para remover, continue e use “Desfazer”.`;
+        data.mode === "rollback"
+          ? `${owner.name}, volta de ${data.domain} para a versão ${data.tag}. A chave de acesso não fica salva: o assistente pede de novo e continua de onde parou. Até o build terminar, o site continua na versão atual.`
+          : data.mode === "update"
+            ? `${owner.name}, atualização automática de ${data.domain} para a versão ${data.tag}. A chave de acesso não fica salva: o assistente pede de novo e continua de onde parou. Até o build novo terminar, o site continua na versão anterior.`
+            : data.phase === "done"
+              ? `${owner.name}, instalação automática em ${data.domain} concluída. Se você já criou o acesso de dono no /instalar, não continue: use “Começar de novo”. Continuar grava um código de instalação novo e troca as chaves do site, o que desconecta o painel e apaga a senha do e-mail de envio. Continue só se ainda não abriu o /instalar e perdeu o código. A chave de acesso não fica salva: o assistente pede de novo.`
+              : `${owner.name}, instalação automática em ${data.domain || "um endereço temporário"}. A chave de acesso não fica salva: o assistente pede de novo e continua de onde parou. “Começar de novo” esquece esta instalação, mas o que já foi criado fica na conta: para remover, continue e use “Desfazer”.`;
       return;
     }
     const saved = loadProgress(storage);

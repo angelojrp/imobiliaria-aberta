@@ -114,6 +114,32 @@ export function reviewUpdate(releases, from, to) {
 }
 
 /**
+ * Revisa a volta de `live` (no ar) para `target` (a anterior, #135). Voltar só
+ * é seguro quando nenhuma versão desfeita mudou o banco: o banco migrado pode
+ * não servir à versão anterior. A configuração nova não impede a volta, porque
+ * a versão anterior ignora a variável a mais.
+ * - `ok`: nenhuma versão do intervalo tem migração;
+ * - `blocked`: alguma tem (`blockers`); a volta passa pelo roteiro, com a
+ *   restauração do backup do banco;
+ * - `unknown`: a lista de versões não permite conferir o intervalo.
+ * @param {Release[]} releases lista de parseReleases
+ * @param {string} target versão para a qual voltar
+ * @param {string} live versão no ar
+ * @returns {{ status: "ok" | "blocked" | "unknown", versions: Release[], blockers: Release[] }}
+ */
+export function reviewRollback(releases, target, live) {
+  const unknown = { status: /** @type {const} */ ("unknown"), versions: [], blockers: [] };
+  if (!parts(target) || !parts(live) || compareTags(target, live) >= 0) return unknown;
+  const versions = releases
+    .filter((item) => compareTags(item.tag, target) > 0 && compareTags(item.tag, live) <= 0)
+    .sort((a, b) => compareTags(a.tag, b.tag));
+  // Sem a versão no ar na lista, as marcas do intervalo não são conhecidas.
+  if (!versions.some((item) => item.tag === live)) return { ...unknown, versions };
+  const blockers = versions.filter((item) => item.migrations);
+  return { status: blockers.length > 0 ? "blocked" : "ok", versions, blockers };
+}
+
+/**
  * Página com as notas da versão.
  * @param {string} repository dono/nome
  * @param {string} tag

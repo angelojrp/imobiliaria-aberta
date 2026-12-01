@@ -10,10 +10,10 @@ Página estática que leva o corretor, etapa por etapa, até o `/instalar` do si
 
 | Arquivo | O que faz |
 | --- | --- |
-| `index.html` | As telas: escolha do provedor, as etapas G1 a G6 do guiado, as telas A1 a A7 do automático e as do modo Atualizar (U1 a U5). CSP estrita em `<meta>`. |
+| `index.html` | As telas: escolha do provedor, as etapas G1 a G6 do guiado, as telas A1 a A7 do automático e as do modo Atualizar (U1 a U5, com a confirmação da volta). CSP estrita em `<meta>`. |
 | `styles.css` | Estilo próprio, sem fontes nem estilos de terceiros. |
 | `main.js` e `app.js` | Navegação, validação na tela, cópia e download do `.env`. |
-| `auto.js` | Telas do caminho automático: conectar, onde instalar, revisar, instalando (com falha, tentar de novo e desfazer) e pronto (com os avisos `notes` do adaptador, como o do e-mail de envio). Também as do modo Atualizar: provedor, site, revisão das versões e pronto. |
+| `auto.js` | Telas do caminho automático: conectar, onde instalar, revisar, instalando (com falha, tentar de novo e desfazer) e pronto (com os avisos `notes` do adaptador, como o do e-mail de envio). Também as do modo Atualizar: provedor, site, revisão das versões, confirmação da volta à versão anterior e pronto. |
 | `lib/config.js` | Validação dos campos e geração das variáveis (`DATABASE_URL` com escape, `AUTH_SECRET`, `INSTALL_CODE` e as senhas do banco e da caixa de e-mail com `crypto.getRandomValues`, formato `.env`). |
 | `lib/progress.js` | Progresso salvo no navegador, só com os campos não secretos de `SAVED_FIELDS` (guiado) e `AUTO_SAVED_FIELDS` (automático). |
 | `lib/api.js` | Cliente da API dos adaptadores automáticos: só a `apiOrigin` do adaptador, token só no cabeçalho `Authorization`. |
@@ -56,6 +56,16 @@ A tela inicial tem a opção **Atualizar um site já instalado** (#133). Depois 
 
 Nada é apagado: banco, variáveis, fotos e e-mail ficam como estão, e a pasta clonada da versão anterior continua no site. O progresso salvo (`mode` `update`, `fromTag` e `fromArchive`, a versão e o ZIP que estavam no ar) permite retomar: com o build começado, o assistente acompanha esse build; sem ele, volta à revisão com a versão publicada no momento. Uma atualização concluída apaga o progresso.
 
+### Voltar à versão anterior
+
+Quando a versão nova não mudou o banco, voltar é seguro (#135). A opção **Voltar à versão anterior** aparece na **tela final** da atualização e na **revisão** do modo Atualizar, se a versão no ar foi **montada pelo assistente** (o ZIP do último build concluído está numa pasta `ore-release-vX.Y.Z-<6 letras>/`, criada pelo clone) e o site tem uma **versão anterior** conhecida: o build concluído mais recente, mais velho que o no ar, de versão **menor** (uma versão igual ou maior, deixada para trás por uma volta anterior, não conta). Um ZIP enviado pelo painel da hospedagem não tem essa pasta, então não ganha a opção.
+
+A regra do intervalo (`reviewRollback` em `lib/releases.js`) olha as versões depois da anterior, até a no ar: se **alguma** tiver `migrations`, ou se a lista de versões não permitir conferir (sem a versão no ar, ou marca não booleana), a opção não aparece e a tela aponta o [roteiro](../docs/guides/updating.md#se-algo-der-errado), que pede a restauração do backup do banco. A configuração nova (`config`) não impede a volta: a versão anterior ignora a variável a mais.
+
+O botão abre uma tela de confirmação (versões que saem do ar, o que o assistente vai fazer e os detalhes técnicos) e só então começa. O build usa as mesmas opções do build no ar e o ZIP da versão anterior **na pasta que a atualização deixou no site** (`toArchive`). A API usada pelo wizard não lista arquivos do site, então a pasta não é conferida antes: se a hospedagem recusar o pedido ou o build desse ZIP falhar, o assistente registra o motivo, esquece a pasta (`toArchive` vazio, para uma nova tentativa não repeti-la) e clona a branch `dist` numa pasta nova, montando o ZIP da versão anterior de lá. A `dist` só guarda a versão mais recente e a anterior a ela; se a versão de destino não estiver lá, a volta falha com o site na versão atual e a tela aponta o roteiro. Uma falha por tempo esgotado não cai no recurso: acompanha o mesmo build.
+
+Antes de começar, o passo relê o último build: se a versão no ar mudou desde a revisão, para e pede para revisar de novo. A hospedagem só troca a versão no ar depois do build concluído, então uma falha deixa a versão atual. Banco, variáveis, fotos e e-mail não mudam, e nada é criado nem apagado além do build (e do clone, no recurso pela `dist`). O progresso salvo usa `mode` `rollback` (`fromTag` e `fromArchive` são a versão que está no ar; `tag` e `toArchive`, a de destino) e a retomada segue o mesmo desenho da atualização: com o build começado, acompanha-o; sem ele, volta à escolha do site. Depois da volta, o aviso de versão nova do painel reaparece, porque a versão que saiu do ar continua publicada.
+
 A CSP não deixa a página chamar o site do corretor: a confirmação de que ele responde vem do build concluído e do log da aplicação, e a da versão, do rodapé do painel.
 
 ## Rodar localmente
@@ -68,7 +78,7 @@ docker run --rm -p 127.0.0.1:8080:80 -v "$PWD/wizard:/usr/share/nginx/html:ro" n
 
 e abra <http://localhost:8080/>. Sem o `release.json`, a etapa 6 aponta para a página de versões.
 
-Os testes ficam em `test/wizard-config.test.ts` (variáveis contra o `ConfigSchema` e o mysql2, formato `.env`), `test/wizard-ui.test.ts` (as seis etapas com happy-dom, armazenamento e rede, CSP), `test/wizard-automatic.test.ts` (o caminho automático contra a API simulada de `test/fixtures/fake-hosting-api.ts`, com dados fictícios) e `test/wizard-update.test.ts` (o modo Atualizar contra a mesma API simulada) e rodam no `make test`.
+Os testes ficam em `test/wizard-config.test.ts` (variáveis contra o `ConfigSchema` e o mysql2, formato `.env`), `test/wizard-ui.test.ts` (as seis etapas com happy-dom, armazenamento e rede, CSP), `test/wizard-automatic.test.ts` (o caminho automático contra a API simulada de `test/fixtures/fake-hosting-api.ts`, com dados fictícios) e `test/wizard-update.test.ts` (o modo Atualizar e a volta à versão anterior contra a mesma API simulada) e rodam no `make test`.
 
 Para testar o caminho automático localmente, sirva a pasta com um `release.json` de teste, com a `tag` e a `dist` de uma versão publicada.
 

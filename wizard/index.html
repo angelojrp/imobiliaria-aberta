@@ -587,20 +587,69 @@
 <pre class="log" id="u-details"></pre>
 </details>
 </div>
+<div id="u-rollback" hidden>
+<h2>Voltar à versão anterior</h2>
+<p data-rollback="text"></p>
+<div class="callout c-warn" data-rollback="blocked" hidden>
+<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10.3 3.9L1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z"/><path d="M12 9v4M12 17h.01"/></svg>
+<div>
+<p class="callout-title">O assistente não volta sozinho</p>
+<p data-rollback="blocked-text"></p>
+<p><a href="https://github.com/angelojrp/open-real-estate/blob/main/docs/guides/updating.md#se-algo-der-errado" target="_blank" rel="noopener noreferrer">Abrir o roteiro de atualização</a></p>
+</div>
+</div>
+<button class="btn btn-s" type="button" id="u-rollback-start" data-rollback="start" hidden>Voltar à versão anterior</button>
+</div>
 <div class="actions">
 <button class="btn btn-s" type="button" id="u-review-back">Voltar</button>
 <button class="btn btn-p" type="button" id="u-update" hidden>Atualizar agora</button>
 </div>
 </section>
 
+<!-- U4 · Voltar à versão anterior: confirmar -->
+<section class="wz-card" data-view="auto-rollback" hidden>
+<h1 tabindex="-1">Confira antes de voltar à versão anterior</h1>
+<dl class="dl" id="r-summary"></dl>
+<h2>Versões que deixam de estar no ar</h2>
+<p class="muted">Nenhuma delas muda o banco de dados. Cada uma tem as notas, com o que mudou.</p>
+<ul class="list" id="r-versions"></ul>
+<h2>O assistente vai</h2>
+<ul class="list" id="r-plan-list"></ul>
+<div class="callout c-ok">
+<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
+<p><b>Nada será apagado.</b> O banco, as fotos, as configurações e o e-mail de envio ficam como estão, e a versão atual continua guardada no site. O site só troca de versão quando o build da anterior terminar: se ele falhar, a versão atual continua no ar.</p>
+</div>
+<details>
+<summary>Detalhes técnicos</summary>
+<pre class="log" id="r-details"></pre>
+</details>
+<div class="actions">
+<button class="btn btn-s" type="button" id="r-back">Cancelar</button>
+<button class="btn btn-p" type="button" id="r-start">Voltar à versão anterior</button>
+</div>
+</section>
+
 <!-- U5 · Atualizado -->
 <section class="wz-card" data-view="auto-updated" hidden>
-<h1 tabindex="-1">Seu site foi atualizado</h1>
+<h1 tabindex="-1" id="u-done-title">Seu site foi atualizado</h1>
 <p class="lead" id="u-done-lead"></p>
 <p class="url"><a id="u-site-link" href="https://angelojrp.github.io/open-real-estate/wizard/" target="_blank" rel="noopener noreferrer">Abrir o site</a></p>
 <h2>1. Confira a versão no painel</h2>
-<p>Abra o site e entre no painel com o acesso de dono. O rodapé da página inicial do painel mostra a versão instalada, que agora deve ser a <b id="u-done-tag"></b>, e o aviso de versão nova some. Se o site não abrir logo, espere um ou dois minutos: a hospedagem reinicia a aplicação depois do build.</p>
+<p>Abra o site e entre no painel com o acesso de dono. O rodapé da página inicial do painel mostra a versão instalada, que agora deve ser a <b id="u-done-tag"></b><span id="u-done-notice">, e o aviso de versão nova some</span>. Se o site não abrir logo, espere um ou dois minutos: a hospedagem reinicia a aplicação depois do build.</p>
 <p class="muted" id="u-previous"></p>
+<div id="d-rollback" hidden>
+<h2>Voltar à versão anterior</h2>
+<p data-rollback="text"></p>
+<div class="callout c-warn" data-rollback="blocked" hidden>
+<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10.3 3.9L1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z"/><path d="M12 9v4M12 17h.01"/></svg>
+<div>
+<p class="callout-title">O assistente não volta sozinho</p>
+<p data-rollback="blocked-text"></p>
+<p><a href="https://github.com/angelojrp/open-real-estate/blob/main/docs/guides/updating.md#se-algo-der-errado" target="_blank" rel="noopener noreferrer">Abrir o roteiro de atualização</a></p>
+</div>
+</div>
+<button class="btn btn-s" type="button" id="d-rollback-start" data-rollback="start" hidden>Voltar à versão anterior</button>
+</div>
 <h2>2. Apague a chave de acesso</h2>
 <div class="callout c-warn">
 <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>

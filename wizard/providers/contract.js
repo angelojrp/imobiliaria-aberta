@@ -110,13 +110,18 @@ export const STEP_IDS = /** @type {const} */ ([
  * - `buildUuid`: o build em andamento; vazio depois de um build que falhou.
  * - `checkAfter`: horário do último erro do log já mostrado; a nova tentativa
  *   da conferência só considera os erros posteriores.
- * - `mode`: `update` na atualização de um site já instalado (#133); vazio ou
- *   `install` na instalação.
+ * - `mode`: `update` na atualização de um site já instalado (#133) e
+ *   `rollback` na volta à versão anterior (#135); vazio ou `install` na
+ *   instalação.
  * - `fromTag` e `fromArchive`: na atualização, a versão que estava no ar e o
- *   ZIP do build dela (a pasta clonada fica no site, para voltar atrás).
+ *   ZIP do build dela (a pasta clonada fica no site, para voltar atrás). Na
+ *   volta, a versão que está no ar e vai ser deixada, e o ZIP dela.
+ * - `toArchive`: só na volta, o ZIP da versão de destino (`tag`) na pasta
+ *   clonada que ficou no site. Vazio quando a pasta não serve mais: o passo
+ *   usa o ZIP da branch `dist`.
  * @typedef {{
  *   provider: string,
- *   mode: "" | "install" | "update",
+ *   mode: "" | "install" | "update" | "rollback",
  *   phase: "" | "install" | "done",
  *   orderId: number,
  *   planLabel: string,
@@ -142,6 +147,7 @@ export const STEP_IDS = /** @type {const} */ ([
  *   checkAfter: string,
  *   fromTag: string,
  *   fromArchive: string,
+ *   toArchive: string,
  *   done: string,
  *   failed: string,
  * }} AutoProgress
@@ -210,12 +216,18 @@ export const STEP_IDS = /** @type {const} */ ([
  * - `archive`: o ZIP desse build, como a hospedagem o registrou.
  * - `blocked`: por que o modo automático não atualiza este site (vazio
  *   quando atualiza), em texto para a tela.
+ * - `assistant`: a versão no ar foi montada pelo assistente (o ZIP está numa
+ *   pasta clonada por ele); só então a volta é oferecida (#135).
+ * - `previous`: a versão anterior à no ar (menor que ela), com o ZIP do build
+ *   dela; nulo quando não há (#135).
  * @typedef {{
  *   domain: string,
  *   username: string,
  *   version: string,
  *   archive: string,
  *   blocked: string,
+ *   assistant: boolean,
+ *   previous: { version: string, archive: string } | null,
  * }} InstalledSite
  *
  * Atualização automática (#133).
@@ -224,10 +236,15 @@ export const STEP_IDS = /** @type {const} */ ([
  *   conferir), com o progresso em `mode` `update`. Sem desfazer: a versão
  *   anterior continua no ar até o build novo terminar.
  * - `details`: linhas dos detalhes técnicos da revisão.
+ * - `rollbackSteps` e `rollbackDetails`: a volta à versão anterior (#135), com
+ *   o progresso em `mode` `rollback`. Também sem desfazer: o build novo só
+ *   troca a versão no ar quando termina, e a versão atual fica se ele falhar.
  * @typedef {{
  *   readSites(client: import("../lib/api.js").ApiClient): Promise<InstalledSite[]>,
  *   steps: AutomaticStep[],
  *   details(progress: AutoProgress): string[],
+ *   rollbackSteps: AutomaticStep[],
+ *   rollbackDetails(progress: AutoProgress): string[],
  * }} UpdateAdapter
  */
 
@@ -300,7 +317,11 @@ export function validateAdapter(adapter) {
       if (auto.steps.length === 0) problems.push("automático sem etapas");
       const autoIds = auto.steps.map((step) => step.id);
       if (new Set(autoIds).size !== autoIds.length) problems.push("etapas automáticas repetidas");
-      for (const step of [...auto.steps, ...(auto.update?.steps ?? [])]) {
+      for (const step of [
+        ...auto.steps,
+        ...(auto.update?.steps ?? []),
+        ...(auto.update?.rollbackSteps ?? []),
+      ]) {
         if (!/^[a-z]+$/.test(step.id)) problems.push(`etapa automática ${step.id} fora do padrão`);
         if (!step.title) problems.push(`etapa automática ${step.id} sem título`);
       }
@@ -312,6 +333,14 @@ export function validateAdapter(adapter) {
         }
         if (auto.update.steps.some((step) => step.undo)) {
           problems.push("etapa da atualização com desfazer");
+        }
+        const rollbackIds = auto.update.rollbackSteps.map((step) => step.id);
+        if (rollbackIds.length === 0) problems.push("volta sem etapas");
+        if (new Set(rollbackIds).size !== rollbackIds.length) {
+          problems.push("etapas da volta repetidas");
+        }
+        if (auto.update.rollbackSteps.some((step) => step.undo)) {
+          problems.push("etapa da volta com desfazer");
         }
       }
     }
