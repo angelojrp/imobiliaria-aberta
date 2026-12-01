@@ -110,6 +110,8 @@ export async function createTestApp(
     MEDIA_DIR: mkdtempSync(join(tmpdir(), "ore-media-")),
     // Sem consulta de versões pela rede; os testes de atualização passam um fetch falso.
     UPDATE_CHECK_URL: "",
+    // Sem link do assistente por padrão; os testes dele passam a URL.
+    UPDATE_WIZARD_URL: "",
     // Sem SMTP_* do ambiente: cada teste diz se a hospedagem define o e-mail de envio.
     SMTP_HOST: undefined,
     SMTP_USER: undefined,

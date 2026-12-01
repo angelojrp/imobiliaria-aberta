@@ -134,6 +134,13 @@ export function createAutomatic(deps) {
   /** @type {Record<string, { status: string, detail: string }>} */
   let statuses = {};
 
+  /**
+   * Site e versão vindos do link do painel. Servem só para pular a escolha do
+   * site e a leitura da versão, depois de conferidos com o que a API mostra.
+   * @type {{ domain: string, from: string } | null}
+   */
+  let linked = null;
+
   const auto = () => adapter?.automatic ?? null;
   const updating = () => mode === "update";
   const currentSteps = () => (updating() ? (auto()?.update?.steps ?? []) : (auto()?.steps ?? []));
@@ -608,7 +615,7 @@ export function createAutomatic(deps) {
       status.textContent = `Conta conectada. ${
         sites.length === 1 ? "Encontramos 1 site" : `Encontramos ${sites.length} sites`
       } com aplicação Node.js.`;
-      display("auto-site");
+      if (!applyLink()) display("auto-site");
       return;
     }
     const compatible = account.plans.filter((plan) => plan.compatible).length;
@@ -678,6 +685,56 @@ export function createAutomatic(deps) {
 
   // ── Atualizar: escolher o site, revisar e começar ──────────────────────
   $("#u-start-back").addEventListener("click", () => deps.goHome());
+  /** Estado de uma atualização do site `site`, da versão `from` à publicada. */
+  function updateProgress(site, from) {
+    return {
+      ...emptyProgress(),
+      provider: adapter.id,
+      mode: "update",
+      domain: site.domain,
+      username: site.username,
+      fromTag: from,
+      fromArchive: site.archive,
+      tag: release.tag,
+      dist: release.dist,
+      repository: release.repository,
+    };
+  }
+
+  /**
+   * Com o link do painel: se o site e a versão batem com o que a API mostra,
+   * vai direto à revisão; senão, abre a escolha do site com o motivo.
+   * Devolve false só quando não há link; nos outros casos já abriu uma tela.
+   */
+  function applyLink() {
+    const hint = linked;
+    linked = null;
+    if (!hint) return false;
+    const site = sites.find((item) => item.domain.toLowerCase() === hint.domain);
+    if (!site) {
+      display("auto-site");
+      setError(
+        "site",
+        `O link do painel apontava para ${hint.domain}, mas esse site não está nesta conta com aplicação Node.js. Escolha o site na lista ou confira se a chave é da conta certa.`,
+      );
+      return true;
+    }
+    const live = site.version ? normalizeTag(site.version) : "";
+    if (site.blocked || (live && live !== hint.from)) {
+      display("auto-site");
+      setError(
+        "site",
+        site.blocked
+          ? `O link do painel apontava para ${site.domain}, mas ele não pode ser atualizado aqui (${site.blocked}).`
+          : `O painel informou a versão ${hint.from}, mas ${site.domain} está no ar na versão ${live}. Confira o site e a versão antes de continuar.`,
+      );
+      return true;
+    }
+    progress = updateProgress(site, live || hint.from);
+    display("auto-update-review");
+    return true;
+  }
+
   $("#a-site-back").addEventListener("click", () => display("auto-connect"));
   $("#a-site-version").addEventListener("input", () => setError("siteVersion", ""));
   $("#a-site-form").addEventListener("submit", (event) => {
@@ -698,18 +755,7 @@ export function createAutomatic(deps) {
         return;
       }
     }
-    progress = {
-      ...emptyProgress(),
-      provider: adapter.id,
-      mode: "update",
-      domain: site.domain,
-      username: site.username,
-      fromTag: from,
-      fromArchive: site.archive,
-      tag: release.tag,
-      dist: release.dist,
-      repository: release.repository,
-    };
+    progress = updateProgress(site, from);
     display("auto-update-review");
   });
   $("#u-review-back").addEventListener("click", () => display("auto-site"));
@@ -1070,6 +1116,19 @@ export function createAutomatic(deps) {
     render,
     saved,
     reset,
+    /**
+     * Abre o modo Atualizar a partir do link do painel. Com um só provedor
+     * automático, já vai à conexão da conta; com mais de um, pede a escolha.
+     * @param {{ site: { domain: string, from: string } | null }} link
+     */
+    openUpdate(link) {
+      const automatic = deps.adapters.filter((item) => item.automatic?.update);
+      reset();
+      linked = link.site;
+      const only = automatic.length === 1 ? automatic[0] : null;
+      if (only && available()) startUpdate(only);
+      else display("auto-update-start");
+    },
     /** Escolha de um adaptador automático na tela inicial. */
     choose(item) {
       if (adapter?.id !== item.id || updating()) reset();

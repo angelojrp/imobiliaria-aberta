@@ -121,3 +121,28 @@ export function reviewUpdate(releases, from, to) {
 export function notesUrl(repository, tag) {
   return `https://github.com/${repository}/releases/tag/${tag}`;
 }
+
+/** Domínio de um site: rótulos de letras, números e hífen, com ao menos um ponto. */
+const SITE_DOMAIN =
+  /^(?=.{4,253}$)[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)+$/;
+
+/**
+ * Lê o link do aviso de versão nova do painel (`?atualizar&dominio=…&de=vX.Y.Z`).
+ * Devolve null quando a URL não pede a atualização; `site` fica null quando o
+ * domínio ou a versão não são válidos, e então o assistente só abre o modo
+ * Atualizar, sem pré-preencher nada. Qualquer outro parâmetro é ignorado.
+ * @param {string} search
+ * @returns {{ site: { domain: string, from: string } | null } | null}
+ */
+export function parseUpdateLink(search) {
+  let params;
+  try {
+    params = new URLSearchParams(search);
+  } catch {
+    return null;
+  }
+  if (!params.has("atualizar")) return null;
+  const domain = (params.get("dominio") ?? "").trim().toLowerCase();
+  const from = normalizeTag(params.get("de") ?? "");
+  return { site: SITE_DOMAIN.test(domain) && from ? { domain, from } : null };
+}

@@ -10,9 +10,10 @@ import {
   parseVersion,
   RETRY_INTERVAL_MS,
   UPDATE_CHECK_KEY,
+  updateWizardLink,
 } from "../src/updates/releases.js";
 import { browse, loginWithLink, seedUsers } from "./auth-helpers.js";
-import { createTestApp, resetAuthData } from "./helpers.js";
+import { createTestApp, resetAuthData, TEST_BASE_URL } from "./helpers.js";
 
 const RELEASES_URL = "https://versoes.exemplo.test/releases";
 
@@ -255,5 +256,92 @@ describe("aviso de versão nova no painel", async () => {
     expect(response.body).toContain(`Versão instalada: ${INSTALLED_VERSION}`);
     expect(response.body).not.toContain("disponível");
     expect(fake.calls).toHaveLength(0);
+  });
+});
+
+describe("link do assistente de atualização", async () => {
+  const WIZARD_URL = "https://assistente.exemplo.test/wizard/";
+  let payload: unknown = [];
+  const fake = fakeFetch(() => payload);
+  const { app, db, mailer } = await createTestApp(
+    { UPDATE_CHECK_URL: RELEASES_URL, UPDATE_WIZARD_URL: WIZARD_URL },
+    { fetch: fake.fn },
+  );
+  const off = await createTestApp(
+    { UPDATE_CHECK_URL: RELEASES_URL, UPDATE_WIZARD_URL: "" },
+    { fetch: fake.fn },
+  );
+  afterAll(async () => {
+    await resetAuthData(db);
+    await app.close();
+    await off.app.close();
+  });
+  let users: Awaited<ReturnType<typeof seedUsers>>;
+  beforeEach(async () => {
+    await resetAuthData(db);
+    mailer.messages.length = 0;
+    off.mailer.messages.length = 0;
+    users = await seedUsers(db);
+  });
+
+  const nextVersion = () => {
+    const [major, minor] = parseVersion(INSTALLED_VERSION) ?? [0, 0, 0];
+    return `${major}.${minor + 1}.0`;
+  };
+  const host = new URL(TEST_BASE_URL).hostname;
+  const expected = `${WIZARD_URL}?atualizar&dominio=${host}&de=v${INSTALLED_VERSION}`;
+
+  it("leva o dono ao assistente com só o domínio e a versão instalada", async () => {
+    payload = [release(`v${nextVersion()}`)];
+    const jar = await loginWithLink(app, mailer, users.owner.email);
+    const response = await browse(app, jar, { url: "/painel" });
+    expect(response.body).toContain("Atualizar com o assistente");
+    expect(response.body).toContain(`href="${expected}"`);
+    const href = /href="([^"]*atualizar[^"]*)"/.exec(response.body)?.[1] ?? "";
+    const url = new URL(href);
+    expect([...url.searchParams.keys()].sort()).toEqual(["atualizar", "de", "dominio"]);
+    expect(url.search).not.toMatch(/token|email|@/i);
+  });
+
+  it("usa o mesmo link, com destaque, na atualização de segurança", async () => {
+    payload = [release(`v${nextVersion()}`, { body: "## Segurança\n\n- Corrige falha." })];
+    const jar = await loginWithLink(app, mailer, users.owner.email);
+    const response = await browse(app, jar, { url: "/painel" });
+    expect(response.body).toContain("Atualização de segurança disponível");
+    expect(response.body).toMatch(/class="btn btn-primary"[^>]*href="[^"]*atualizar/);
+  });
+
+  it("não mostra o link sem versão nova", async () => {
+    payload = [release(`v${INSTALLED_VERSION}`)];
+    const jar = await loginWithLink(app, mailer, users.owner.email);
+    const response = await browse(app, jar, { url: "/painel" });
+    expect(response.body).not.toContain("Atualizar com o assistente");
+  });
+
+  it("não mostra o link ao assistente de equipe", async () => {
+    payload = [release(`v${nextVersion()}`)];
+    const jar = await loginWithLink(app, mailer, users.assistant.email);
+    const response = await browse(app, jar, { url: "/painel" });
+    expect(response.body).not.toContain("Atualizar com o assistente");
+  });
+
+  it("com o assistente desligado, o aviso segue só com as notas", async () => {
+    payload = [release(`v${nextVersion()}`)];
+    const jar = await loginWithLink(off.app, off.mailer, users.owner.email);
+    const response = await browse(off.app, jar, { url: "/painel" });
+    expect(response.body).toContain("Versão nova disponível");
+    expect(response.body).toContain("Notas da versão");
+    expect(response.body).not.toContain("Atualizar com o assistente");
+  });
+
+  it("monta o link só com valores válidos", () => {
+    const link = updateWizardLink(WIZARD_URL, "https://meusite.exemplo.test/x?y=1", "0.3.0");
+    expect(link).toBe(`${WIZARD_URL}?atualizar&dominio=meusite.exemplo.test&de=v0.3.0`);
+    expect(updateWizardLink("", TEST_BASE_URL, "0.3.0")).toBeNull();
+    expect(updateWizardLink(WIZARD_URL, TEST_BASE_URL, "desconhecida")).toBeNull();
+    expect(updateWizardLink("http://x.test/w/", TEST_BASE_URL, "0.3.0")).toBeNull();
+    expect(updateWizardLink(`${WIZARD_URL}?a=1#b`, TEST_BASE_URL, "v0.3.0")).toBe(
+      `${WIZARD_URL}?atualizar&dominio=${host}&de=v0.3.0`,
+    );
   });
 });

@@ -25,7 +25,7 @@ Configuração no painel da hospedagem:
   - `INSTALL_CODE`: pelo menos 12 caracteres, exigido pelo instalador (`/instalar`) para criar o primeiro dono. Pode sair depois.
   - `MEDIA_DIR`: caminho absoluto de um diretório gravável **fora da pasta de deploy**, onde ficam as fotos (ex.: `/home/usuario/fotos-do-site`). Sem ele, ou com um caminho relativo ou dentro da pasta da aplicação, a aplicação não inicia em produção. O instalador confere a gravação e recusa diretório dentro da aplicação, inclusive por link simbólico. Inclua esse diretório no backup.
 - **E-mail de envio (recomendado):** `SMTP_HOST`, `SMTP_PORT` (465 ou 587), `SMTP_USER`, `SMTP_PASSWORD` e `SMTP_FROM`. Sem os quatro obrigatórios (a porta tem padrão), a aplicação inicia em produção, mas não envia e-mail: o dono entra só com passkey, sem link de acesso nem recuperação por e-mail, e o painel mostra esse aviso a ele ([ADR-003](../../docs/adr/adr-003-autenticacao-do-painel.md)).
-- **Variáveis opcionais:** `TRUST_PROXY` (proxies confiáveis para o IP do visitante, usado no limite de tentativas), `SITE_NAME` (nome exibido só antes da instalação), `UPDATE_CHECK_URL` (lista de versões publicadas; vazio desliga o aviso de versão nova) e as que têm padrão em [`src/config.ts`](../../src/config.ts).
+- **Variáveis opcionais:** `TRUST_PROXY` (proxies confiáveis para o IP do visitante, usado no limite de tentativas), `SITE_NAME` (nome exibido só antes da instalação), `UPDATE_CHECK_URL` (lista de versões publicadas; vazio desliga o aviso de versão nova), `UPDATE_WIZARD_URL` (página do assistente de atualização; vazio tira o link do aviso) e as que têm padrão em [`src/config.ts`](../../src/config.ts).
 
 O que a validação mostrou ([ADR-002](../../docs/adr/adr-002-stack-da-aplicacao.md#validação-em-hospedagem-real)):
 
@@ -124,6 +124,7 @@ O corretor atualiza pelo mesmo caminho da instalação (Git ou ZIP), seguindo o 
 
 - **Versão instalada:** o `version` do `package.json`, lido por [`src/updates/releases.ts`](../../src/updates/releases.ts) e mostrado no rodapé do painel.
 - **Aviso de versão nova:** quando o dono abre o painel, a aplicação consulta `UPDATE_CHECK_URL` (padrão: a lista pública de releases do projeto) se o resultado guardado em `app_settings` (`updates.check`) tiver mais de 24 h, ou 1 h depois de uma falha. Tempo limite de 3 s; a falha não bloqueia o painel nem apaga as versões já conhecidas.
+- **Link do assistente:** com `UPDATE_WIZARD_URL` preenchida (padrão: o assistente publicado do projeto), o aviso, só para o dono, ganha **Atualizar com o assistente**, que abre o assistente em `?atualizar&dominio=<host de BASE_URL>&de=v<versão instalada>`. A URL não leva nenhum outro dado ([`updateWizardLink`](../../src/updates/releases.ts)). O assistente confere esses valores com a API da hospedagem antes de pular a escolha do site. Em forks, a variável aponta para o assistente do fork.
 - **Segurança:** uma release cujas notas têm um título `Segurança` vira alerta no painel. Rascunhos, pré-releases e tags fora de `vX.Y.Z` são ignorados.
 - **Número da versão:** SemVer, calculado pelo [release-please](../../release-please-config.json) a partir dos commits convencionais. `feat` sobe o número do meio, `fix` e `perf` sobem o último. Enquanto a versão for `0.x`, uma mudança incompatível (`!` ou `BREAKING CHANGE:`) também sobe o do meio (`bump-minor-pre-major`). A primeira versão é a `0.1.0` (`initial-version`).
 - **Publicar uma versão:** siga o [guia de publicação](../../docs/guides/releasing.md). A `develop` vai para a `main` por PR. O [`release.yml`](../../.github/workflows/release.yml) abre o PR de release (versão no `package.json`, no `package-lock.json` e no manifest, mais o `CHANGELOG.md`). Mesclar esse PR cria a tag `vX.Y.Z` e a release em rascunho. No mesmo workflow:
@@ -133,7 +134,7 @@ O corretor atualiza pelo mesmo caminho da instalação (Git ou ZIP), seguindo o 
 - **Atualização pelo assistente** ([#133](https://github.com/angelojrp/open-real-estate/issues/133)): o modo Atualizar do wizard (seção 5) atualiza sozinho só as versões cujo intervalo não tem as seções Migrações nem Configuração, pelas marcas do `release.json`.
 - **Pré-versões** não são geradas pelo fluxo. O disparo manual do `release.yml` numa branch monta o ZIP como artefato, para testar antes de publicar.
 
-Nos testes, `createTestApp()` deixa `UPDATE_CHECK_URL` vazio; os testes de atualização passam um `fetch` falso em `buildApp`.
+Nos testes, `createTestApp()` deixa `UPDATE_CHECK_URL` e `UPDATE_WIZARD_URL` vazios; os testes de atualização passam um `fetch` falso em `buildApp`.
 
 ---
 

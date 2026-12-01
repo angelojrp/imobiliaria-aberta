@@ -8,6 +8,8 @@ Entre no painel com o acesso de dono. A página inicial mostra, no rodapé, a **
 
 Se o aviso disser **Atualização de segurança disponível**, a versão nova corrige uma falha de segurança. Atualize o quanto antes.
 
+Se o site foi instalado pelo assistente, o aviso traz também o link **Atualizar com o assistente** (em destaque, na atualização de segurança). Ele abre o [assistente](https://angelojrp.github.io/open-real-estate/wizard/) já no modo **Atualizar**, com o domínio do site e a versão instalada na URL (`?atualizar&dominio=…&de=vX.Y.Z`). A URL não leva chave de acesso, e-mail nem nenhum outro dado. Só o dono vê o aviso e o link. Para tirar o link e manter só as notas, crie a variável `UPDATE_WIZARD_URL` vazia; em um fork, aponte-a para o assistente publicado por ele.
+
 O painel consulta a lista de versões do projeto no máximo uma vez por dia, quando o dono abre o painel. A consulta não envia dados do site. Para desligá-la, crie a variável `UPDATE_CHECK_URL` vazia; nesse caso, acompanhe as versões na página do projeto.
 
 ## Antes de atualizar
@@ -18,12 +20,12 @@ O painel consulta a lista de versões do projeto no máximo uma vez por dia, qua
 
 ## Instalação feita pelo assistente
 
-Se o site foi instalado pelo [assistente de instalação](https://angelojrp.github.io/open-real-estate/wizard/) no caminho automático, ele também atualiza. Na tela inicial do assistente, escolha **Atualizar um site já instalado** e a hospedagem.
+Se o site foi instalado pelo [assistente de instalação](https://angelojrp.github.io/open-real-estate/wizard/) no caminho automático, ele também atualiza. Na tela inicial do assistente, escolha **Atualizar um site já instalado** e a hospedagem. Se você chegou pelo link do aviso do painel, esta escolha já está feita.
 
 O assistente atualiza sozinho só as versões que **não mudam o banco nem a configuração**: as notas delas não têm as seções **Migrações** nem **Configuração**. Ele confere todas as versões entre a instalada e a nova antes de oferecer o botão de atualizar.
 
 1. Gere no painel da hospedagem uma chave de acesso (token) com validade de 1 dia e cole no assistente. A chave não fica salva: cada atualização pede uma nova.
-2. Escolha o site. O assistente mostra a versão no ar; se não conseguir lê-la, digite a que aparece no rodapé do painel do site.
+2. Escolha o site. O assistente mostra a versão no ar; se não conseguir lê-la, digite a que aparece no rodapé do painel do site. Quando você veio pelo link do aviso, o assistente confere o domínio e a versão do link com o que a hospedagem mostra: se batem, ele pula esta etapa e vai à revisão; se não batem, mostra o motivo e deixa você escolher.
 3. Confira as versões e leia as notas. O backup é recomendado, mas não exigido nesse caso: o banco e a configuração não mudam.
 4. Clique em **Atualizar agora** e deixe a página aberta. A hospedagem monta a versão nova numa pasta nova e só troca a versão no ar quando o build termina. Se o build falhar, o site continua na versão anterior, e o assistente mostra o motivo e oferece tentar de novo.
 5. No fim, confira a versão no rodapé do painel e apague a chave de acesso no painel da hospedagem.

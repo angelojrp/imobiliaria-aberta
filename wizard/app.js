@@ -18,7 +18,7 @@ import {
   toDotenv,
 } from "./lib/config.js";
 import { clearProgress, loadProgress, saveProgress } from "./lib/progress.js";
-import { parseReleases } from "./lib/releases.js";
+import { parseReleases, parseUpdateLink } from "./lib/releases.js";
 import { HOSTING_REQUIREMENTS, isStale, orderAdapters, STEP_IDS } from "./providers/contract.js";
 import { adapters as registeredAdapters } from "./providers/index.js";
 
@@ -705,6 +705,16 @@ export function start({
   fillFields();
   show("home", undefined, false);
   const ready = loadRelease();
+
+  // Link do aviso de versão nova do painel: abre o modo Atualizar, com o site e
+  // a versão da URL (conferidos depois com o que a API mostra). Uma atualização
+  // ou instalação salva tem prioridade: o link não a apaga.
+  const updateLink = parseUpdateLink(win?.location?.search ?? "");
+  if (updateLink) {
+    ready.then(() => {
+      if (!automatic.saved()) automatic.openUpdate(updateLink);
+    });
+  }
 
   return {
     /** Estado atual, só para os testes. */
