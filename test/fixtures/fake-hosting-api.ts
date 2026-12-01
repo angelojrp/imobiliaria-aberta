@@ -16,11 +16,19 @@ type Site = {
 };
 
 type Database = { name: string; user: string; domain: string; password: string };
+type MailOrder = {
+  id: string;
+  status: "pending_setup" | "active" | "suspended";
+  domain: { id: string; name: string } | null;
+  plan: { name: string; title: string } | null;
+};
+type Mailbox = { id: string; orderId: string; address: string; password: string };
 type Build = { uuid: string; domain: string; polls: number; fail: boolean; body: unknown };
 
 /** Corpos que o wizard envia (só os campos que a simulação usa). */
 type Payload = {
   domain?: string;
+  local_part?: string;
   name?: string;
   user?: string;
   password?: string;
@@ -62,6 +70,14 @@ export class FakeHostingApi {
     { id: 3, domain: "vencido-exemplo.com.br", type: "domain", status: "expired" },
   ];
   databases: Database[] = [];
+  /** Pedidos de e-mail da conta (o gratuito do plano aparece como `hostinger_free`). */
+  mailOrders: MailOrder[] = [];
+  mailboxes: Mailbox[] = [];
+  /** Limite de envio do plano de e-mail (`mensagens/segundos`). */
+  mailRateLimit = "100/3600";
+  /** O token não tem permissão para o grupo Mail. */
+  mailForbidden = false;
+  private mailboxCount = 0;
   env = new Map<string, { key: string; value: string }[]>();
   builds = new Map<string, Build>();
   setups = new Map<string, { polls: number }>();
@@ -114,6 +130,31 @@ export class FakeHostingApi {
 
   count(method: string, pattern: RegExp) {
     return this.calls.filter((call) => call.method === method && pattern.test(call.path)).length;
+  }
+
+  /** Pedido de e-mail ativo do domínio, com o plano gratuito da hospedagem. */
+  addMailOrder(domain: string, status: MailOrder["status"] = "active") {
+    const id = `mail-order-${this.mailOrders.length + 1}`;
+    this.mailOrders.push({
+      id,
+      status,
+      domain: { id: `dom-${domain}`, name: domain },
+      plan: { name: "hostinger_free", title: "Hostinger Free" },
+    });
+    return id;
+  }
+
+  /** Caixa que já existe na conta (criada pelo corretor, não pelo wizard). */
+  addMailbox(orderId: string, address: string) {
+    this.mailboxCount++;
+    const box = {
+      id: `mailbox-${this.mailboxCount}`,
+      orderId,
+      address,
+      password: "Senha-Ficticia-1",
+    };
+    this.mailboxes.push(box);
+    return box;
   }
 
   envOf(domain: string) {
@@ -173,6 +214,8 @@ export class FakeHostingApi {
       // Como observado na #105: o banco do site continua na conta.
       return [200, { message: "Request accepted" }];
     }
+
+    if (path.startsWith("/api/mail/v1/")) return this.mail(method, path, q, body, page);
 
     const account = path.match(/^\/api\/hosting\/v1\/accounts\/([^/]+)(\/.*)$/);
     if (!account) return [404, { message: `rota simulada inexistente: ${method} ${path}` }];
@@ -307,6 +350,79 @@ export class FakeHostingApi {
           last_deployed_at: deployed,
         },
       ];
+    }
+    return [404, { message: `rota simulada inexistente: ${method} ${path}` }];
+  }
+
+  private mail(
+    method: string,
+    path: string,
+    q: URLSearchParams,
+    body: Payload,
+    page: <T>(items: T[]) => unknown,
+  ): [number, unknown] {
+    if (this.mailForbidden) return [403, { message: "Forbidden." }];
+    const view = ({ password: _password, orderId: _order, ...box }: Mailbox) => ({
+      ...box,
+      status: "active",
+      protocols: { is_smtp_out_enabled: true },
+    });
+    let m: RegExpMatchArray | null;
+    if (method === "GET" && path === "/api/mail/v1/orders") return [200, page(this.mailOrders)];
+    m = path.match(/^\/api\/mail\/v1\/orders\/([^/]+)\/(mailboxes|plan)$/);
+    if (m) {
+      const order = this.mailOrders.find((item) => item.id === decodeURIComponent(m?.[1] ?? ""));
+      if (!order) return [404, { message: "Not found" }];
+      if (m[2] === "plan" && method === "GET") {
+        return [
+          200,
+          {
+            name: "hostinger_free",
+            title: "Hostinger Free",
+            mailbox: { rate_limit_outbound: this.mailRateLimit },
+          },
+        ];
+      }
+      const boxes = this.mailboxes.filter((box) => box.orderId === order.id);
+      if (method === "GET") {
+        const search = (q.get("search") ?? "").toLowerCase();
+        return [200, page(boxes.filter((box) => box.address.includes(search)).map(view))];
+      }
+      if (method === "POST") {
+        if (order.status !== "active") return [422, { message: "Order is not active." }];
+        const local = String(body.local_part ?? "");
+        const password = String(body.password ?? "");
+        const strong =
+          password.length >= 8 &&
+          password.length <= 50 &&
+          /[a-z]/.test(password) &&
+          /[A-Z]/.test(password) &&
+          /\d/.test(password) &&
+          /[^A-Za-z0-9]/.test(password);
+        if (!/^[a-z0-9](?:[a-z0-9._-]*[a-z0-9])?$/.test(local) || !strong) {
+          return [422, { message: "The given data was invalid." }];
+        }
+        const address = `${local}@${order.domain?.name}`;
+        if (this.mailboxes.some((box) => box.address === address)) {
+          return [409, { message: "Mailbox already exists." }];
+        }
+        const box = this.addMailbox(order.id, address);
+        box.password = password;
+        return [201, view(box)];
+      }
+    }
+    m = path.match(/^\/api\/mail\/v1\/mailboxes\/([^/]+)(\/password)?$/);
+    if (m) {
+      const box = this.mailboxes.find((item) => item.id === decodeURIComponent(m?.[1] ?? ""));
+      if (!box) return [404, { message: "Not found" }];
+      if (m[2] && method === "PATCH") {
+        box.password = String(body.password ?? "");
+        return [200, { message: "Request accepted" }];
+      }
+      if (!m[2] && method === "DELETE") {
+        this.mailboxes = this.mailboxes.filter((item) => item !== box);
+        return [200, { message: "Request accepted" }];
+      }
     }
     return [404, { message: `rota simulada inexistente: ${method} ${path}` }];
   }

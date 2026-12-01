@@ -58,21 +58,23 @@ Todo adaptador declara:
 
 Um adaptador **automático** implementa ainda, para cada etapa: a leitura do estado atual (o que já existe na conta), o plano do que vai criar, a execução e o "desfazer" do que criou. Toda chamada que altera a conta é precedida pela leitura, e as operações assíncronas do provedor são acompanhadas até terminar, sem reenviar a escrita. O contrato está em `wizard/providers/contract.js` (`AutomaticAdapter` e `AutomaticStep`): cada etapa roda de novo sem duplicar nada, o que permite retomar a instalação e tentar de novo a partir do passo que falhou. O progresso salvo marca o que o wizard pediu para criar, e o "desfazer" age só sobre o que tem essa marca.
 
+O **e-mail de envio** é uma etapa opcional do caminho automático ([#120](https://github.com/angelojrp/open-real-estate/issues/120)): com domínio ou subdomínio próprio e e-mail ativo na hospedagem (o do próprio domínio ou, num subdomínio, o do domínio pai), o wizard cria uma caixa só para o site, com nome livre (`painel@`, ou outro se esse já existir), e grava o SMTP na mesma troca das outras variáveis. Servidor e porta de envio ficam fixos no adaptador quando a API não os informa. Sem e-mail ativo, no endereço temporário ou se a API recusar a criação, a etapa é pulada, a instalação conclui sem SMTP e a tela final explica como ativar o e-mail e configurá-lo depois no painel do site. A senha da caixa segue a regra das outras senhas (seção 3): ao retomar numa página nova, o wizard troca a senha da caixa em vez de reaproveitá-la.
+
 **Como se propõe um novo adaptador:** por issue, com o plano usado no teste e a data, seguida de PR com a pasta do adaptador, as imagens das telas (guiado) ou os testes contra respostas gravadas da API, sem dados reais (automático), e a evidência de uma instalação completa até o `/instalar`. Um adaptador cujo `checkedAt` tenha mais de 12 meses aparece no wizard com o aviso de que as telas podem ter mudado.
 
 ### 3. Segurança dos dados do corretor
 
 - O **token do provedor** e as **senhas** (banco, caixa de e-mail) ficam só na memória da página. Não vão para `localStorage`, `sessionStorage`, IndexedDB, cookie nem endereço da página, e somem ao fechar a aba.
 - O **progresso salvo no navegador** (para retomar depois) guarda só dados não secretos: provedor escolhido, etapa atual, domínio, nomes de banco, usuário e pasta. Ao retomar, o wizard pede de novo o token e as senhas.
-- `AUTH_SECRET`, `INSTALL_CODE` e a senha do banco são **gerados no navegador**, com `crypto.getRandomValues`. O wizard mostra o `INSTALL_CODE` para o corretor guardar, porque ele é pedido no `/instalar`.
+- `AUTH_SECRET`, `INSTALL_CODE` e as senhas do banco e da caixa de e-mail (caminho automático) são **gerados no navegador**, com `crypto.getRandomValues`. O wizard mostra o `INSTALL_CODE` para o corretor guardar, porque ele é pedido no `/instalar`.
 - Segredos saem do navegador **só para a própria hospedagem** (a API do provedor ou as variáveis da aplicação). Nada vai para o projeto nem para terceiros.
 - A página tem **CSP estrita** (`default-src 'self'`, `script-src 'self'`, `connect-src` limitado às APIs dos adaptadores automáticos, `frame-ancestors 'none'`), não carrega script, fonte nem estilo de terceiros e não tem analytics. As dependências do wizard são empacotadas no próprio repositório e seguem a lista de licenças do [ADR-005](adr-005-licenca-do-projeto.md).
 - O wizard orienta o corretor a criar um token com o menor escopo e a menor validade que o provedor permitir, e a revogá-lo ao terminar.
 
 ### 4. Regras de segurança da hospedagem
 
-- O wizard **nunca substitui nem apaga um site existente**. Se o domínio escolhido já tem um site, ou se a pasta, o banco ou a aplicação com o nome proposto já existem, o wizard para e pede outro nome ou domínio. Ele não oferece "sobrescrever".
-- **"Desfazer"** remove só o que o próprio wizard criou nesta sessão (banco, usuário do banco, aplicação, variáveis), na ordem inversa, e **nunca o site principal da conta**. O site principal não é apagado nem quando foi o wizard que o criou: o desfazer mostra o que ficou e explica como removê-lo pelo painel. Em 30/11/2026, apagar o site principal de uma conta com um único site removeu a conta de hospedagem inteira.
+- O wizard **nunca substitui nem apaga um site ou uma caixa de e-mail existente**. Se o domínio escolhido já tem um site, ou se a pasta, o banco ou a aplicação com o nome proposto já existem, o wizard para e pede outro nome ou domínio. Ele não oferece "sobrescrever".
+- **"Desfazer"** remove só o que o próprio wizard criou nesta sessão (banco, usuário do banco, caixa de e-mail, aplicação, variáveis), na ordem inversa, e **nunca o site principal da conta**. O site principal não é apagado nem quando foi o wizard que o criou: o desfazer mostra o que ficou e explica como removê-lo pelo painel. Em 30/11/2026, apagar o site principal de uma conta com um único site removeu a conta de hospedagem inteira.
 - Antes de qualquer alteração na conta, o caminho automático mostra a lista do que vai criar e pede confirmação.
 
 ### 5. Origem da versão

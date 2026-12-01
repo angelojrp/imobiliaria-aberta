@@ -65,6 +65,33 @@ export function generateDatabasePassword(random = globalThis.crypto) {
 }
 
 /**
+ * Caracteres especiais da senha da caixa de e-mail: nenhum precisa de escape
+ * no `.env`, na URL nem no JSON.
+ */
+const MAILBOX_SPECIAL = "!#%*+-=?@_";
+
+/**
+ * Senha da caixa de e-mail criada pelo caminho automático. A API de e-mail
+ * exige de 8 a 50 caracteres, com maiúscula, minúscula, número e caractere
+ * especial: sorteia até sair uma que tenha os quatro.
+ * @param {RandomSource} [random]
+ */
+export function generateMailboxPassword(random = globalThis.crypto) {
+  for (let attempt = 0; attempt < 100; attempt++) {
+    const value = randomString(24, ALPHANUMERIC + MAILBOX_SPECIAL, random);
+    if (
+      /[a-z]/.test(value) &&
+      /[A-Z]/.test(value) &&
+      /\d/.test(value) &&
+      /[^A-Za-z0-9]/.test(value)
+    ) {
+      return value;
+    }
+  }
+  throw new Error("Não foi possível gerar a senha da caixa de e-mail.");
+}
+
+/**
  * BASE_URL: só https, só o domínio (a aplicação exige ^https?://[^/?#]+$).
  * @param {string} input
  * @returns {FieldCheck}

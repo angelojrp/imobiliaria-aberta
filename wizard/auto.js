@@ -5,8 +5,8 @@
 // - O token fica só na variável `token` desta função e no cliente da API; o
 //   campo da tela é esvaziado depois de conectar. Nunca vai para o
 //   armazenamento, o endereço nem o registro.
-// - Os segredos da instalação (senha do banco, AUTH_SECRET, INSTALL_CODE)
-//   ficam em `secrets`, só na memória.
+// - Os segredos da instalação (senhas do banco e da caixa de e-mail,
+//   AUTH_SECRET, INSTALL_CODE) ficam em `secrets`, só na memória.
 // - O progresso salvo passa por AUTO_SAVED_FIELDS: só dados não secretos.
 import { ApiError, createClient } from "./lib/api.js";
 import { doneIds, isDone, prepareResume, runSteps, StepError, undoSteps } from "./lib/automatic.js";
@@ -48,6 +48,12 @@ function emptyProgress() {
     siteVhost: "",
     dbName: "",
     dbRequested: false,
+    mailOrderId: "",
+    mailAddress: "",
+    mailboxId: "",
+    mailRequested: false,
+    mailSkip: "",
+    mailLimit: "",
     buildUuid: "",
     checkAfter: "",
     done: "",
@@ -56,7 +62,7 @@ function emptyProgress() {
 }
 
 function emptySecrets() {
-  return { dbPassword: "", authSecret: "", installCode: "" };
+  return { dbPassword: "", authSecret: "", installCode: "", smtpPassword: "" };
 }
 
 /**
@@ -311,6 +317,12 @@ export function createAutomatic(deps) {
     installer.href = `${url}/instalar`;
     installer.textContent = `Abrir ${progress.domain}/instalar`;
     $("#a-install-code").textContent = secrets.installCode;
+    const notes = $("#a-notes");
+    notes.textContent = "";
+    for (const text of auto().notes?.(progress) ?? []) {
+      notes.append(deps.richText(doc.createElement("p"), text));
+    }
+    notes.hidden = notes.childElementCount === 0;
     $("#a-new-code").hidden = !resumed;
     $("#a-token-link-done").href = auto().tokenUrl;
   }
@@ -521,7 +533,9 @@ export function createAutomatic(deps) {
     // Sem retry (endereço com site), a saída é escolher outro endereço. Se algo
     // já foi criado, repetir daria no mesmo erro: só resta desfazer.
     const action = unauthorized ? "reconnect" : stepError && !stepError.retry ? "where" : "retry";
-    const created = Boolean(progress.siteRequested || progress.dbRequested);
+    const created = Boolean(
+      progress.siteRequested || progress.dbRequested || progress.mailRequested,
+    );
     const retry = $("#a-retry");
     retry.hidden = action === "where" && created;
     if (retry.hidden && !stepError?.hint) {
@@ -545,7 +559,12 @@ export function createAutomatic(deps) {
       display("auto-connect");
       return;
     }
-    if (action === "where" && !progress.siteRequested && !progress.dbRequested) {
+    if (
+      action === "where" &&
+      !progress.siteRequested &&
+      !progress.dbRequested &&
+      !progress.mailRequested
+    ) {
       // Nada foi criado: recomeça a escolha do endereço, com a mesma conta.
       progress = emptyProgress();
       clearProgress(storage, AUTO_STORAGE_KEY);
@@ -567,6 +586,9 @@ export function createAutomatic(deps) {
       );
     }
     if (progress.dbRequested && progress.dbName) items.push(`O banco de dados ${progress.dbName}`);
+    if (progress.mailRequested && progress.mailAddress) {
+      items.push(`A caixa de e-mail ${progress.mailAddress}, criada para o e-mail de envio`);
+    }
     return items;
   }
 
@@ -652,6 +674,9 @@ export function createAutomatic(deps) {
       `Versão: ${progress.tag}`,
       `Plano: ${progress.planLabel} (pedido ${progress.orderId})`,
       `Banco de dados: ${progress.dbName} (usuário ${progress.dbName}, servidor 127.0.0.1)`,
+      progress.mailboxId && !progress.mailSkip
+        ? `E-mail de envio: ${progress.mailAddress} (criado pelo assistente)`
+        : "E-mail de envio: não configurado pelo assistente (veja a tela final ou o painel do site)",
       "Senhas, chaves e o código de instalação não fazem parte deste arquivo.",
     ];
     download("resumo-da-instalacao.txt", `${lines.join("\n")}\n`);

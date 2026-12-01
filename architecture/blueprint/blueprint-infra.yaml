@@ -242,7 +242,7 @@ releases:
 # ─────────────────────────────────────────────────────────────────────────────
 
 installation_wizard:
-  status: implemented # ADR-009 (#104); guiado e escolha do provedor na #108; automático na #109
+  status: implemented # ADR-009 (#104); guiado e escolha do provedor na #108; automático na #109; e-mail de envio no automático na #120
   decision: ../../docs/adr/adr-009-wizard-de-instalacao.md
   location: "wizard/ — página estática, fora de src/ e do ZIP da release (export-ignore no .gitattributes)"
   readme: ../../wizard/README.md
@@ -263,7 +263,7 @@ installation_wizard:
   tests:
     - "test/wizard-config.test.ts: variáveis contra loadConfig e o leitor de URL do mysql2; .env contra util.parseEnv"
     - "test/wizard-ui.test.ts: etapas com happy-dom; nada secreto no armazenamento; só o release.json na rede; CSP"
-    - "test/wizard-automatic.test.ts: caminho automático contra a API simulada (test/fixtures/fake-hosting-api.ts, respostas da #105 com dados fictícios): instalação do zero, endereço com site bloqueado, token só no Authorization da API, retomada sem refazer etapas, desfazer sem tocar no site principal, pasta nova a cada clone, retomada com build começado na versão dele, alerta de inicialização lenta como aviso e nova conferência só com erros novos"
+    - "test/wizard-automatic.test.ts: caminho automático contra a API simulada (test/fixtures/fake-hosting-api.ts, respostas da #105 com dados fictícios): instalação do zero, endereço com site bloqueado, token só no Authorization da API, retomada sem refazer etapas, desfazer sem tocar no site principal, pasta nova a cada clone, retomada com build começado na versão dele, alerta de inicialização lenta como aviso e nova conferência só com erros novos; e-mail de envio: caixa criada e SMTP gravado com e-mail ativo, etapa pulada sem e-mail ativo, pendente, sem permissão ou no endereço temporário, caixa existente nunca usada nem apagada, senha da caixa trocada ao retomar e fora do progresso, do registro e do resumo"
   runtime: "Só no navegador do corretor, sem servidor do projeto. Se a API de um provedor recusar o navegador (CORS), o caminho automático dele roda num executável local com o mesmo adaptador; proxy do projeto não é opção."
   ends_at: "/instalar do site, único lugar onde o primeiro dono é criado"
   release_source: "open-real-estate-vX.Y.Z.zip da release mais recente (releases.artifact); não depende de conectar o GitHub ao painel. No automático, a hospedagem clona por HTTPS a branch pública dist (commit único com o ZIP da versão e o da anterior, gravado pelo release.yml; retomada sem build começado passa para a versão atual) numa pasta nova a cada clone (numa pasta já clonada a hospedagem faz git pull, que falha com a branch regravada, #118) e faz o build do ZIP clonado: o navegador não envia nem baixa o arquivo (CORS, #105)"
@@ -280,14 +280,15 @@ installation_wizard:
   provider_names_allowed_in: ["interface do wizard", "wizard/providers/"]
   security:
     - "Token do provedor e senhas só na memória da página; nunca em localStorage, sessionStorage, IndexedDB, cookie, endereço da página ou log. O token vai só no cabeçalho Authorization das chamadas à apiOrigin do adaptador (wizard/lib/api.js)."
-    - "Ao retomar numa página nova, o automático troca a senha do banco que ele criou e grava AUTH_SECRET e INSTALL_CODE novos: nenhum segredo precisa ficar salvo."
+    - "Ao retomar numa página nova, o automático troca a senha do banco e a da caixa de e-mail que ele criou e grava AUTH_SECRET e INSTALL_CODE novos: nenhum segredo precisa ficar salvo."
     - "Progresso salvo no navegador sem segredos (provedor, etapa, domínio, nomes); ao retomar, token e senhas são pedidos de novo."
-    - "AUTH_SECRET, INSTALL_CODE e senha do banco gerados no navegador com crypto.getRandomValues."
+    - "AUTH_SECRET, INSTALL_CODE e as senhas do banco e da caixa de e-mail gerados no navegador com crypto.getRandomValues."
     - "Segredos saem do navegador só para a própria hospedagem."
     - "CSP estrita: default-src 'self', script-src 'self', connect-src limitado à própria página e às APIs dos adaptadores automáticos, frame-ancestors 'none'. Sem script, fonte, estilo ou analytics de terceiros."
     - "Com a CSP em <meta> (GitHub Pages), frame-ancestors não vale: a página se recusa a rodar dentro de frame por script."
     - "Orientar token com menor escopo e validade possíveis e revogação ao terminar."
   hosting_safety:
     - "Nunca substituir nem apagar um site existente; domínio, pasta, banco ou aplicação já existentes param o wizard. Sem opção de sobrescrever."
-    - "Desfazer remove só o que o wizard criou na sessão, na ordem inversa, e nunca o site principal da conta (apagá-lo numa conta com um único site removeu a conta inteira em 2026-11-30)."
+    - "E-mail de envio (automático, opcional, #120): com domínio próprio e e-mail ativo na hospedagem, cria uma caixa com nome livre (painel@ ou outro, se ocupado) e grava SMTP_* na mesma troca das variáveis; uma caixa existente nunca é usada, trocada nem apagada. Sem e-mail ativo, no endereço temporário ou com a criação recusada, a etapa é pulada e a tela final orienta a configuração depois."
+    - "Desfazer remove só o que o wizard criou na sessão (inclusive a caixa de e-mail, conferida pelo id devolvido na criação), na ordem inversa, e nunca o site principal da conta (apagá-lo numa conta com um único site removeu a conta inteira em 2026-11-30)."
     - "Toda alteração na conta é precedida de leitura do estado e de confirmação do corretor."
