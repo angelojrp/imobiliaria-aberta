@@ -274,13 +274,16 @@ function AvailabilityChip({ available }: { available: boolean }): JSX.Element {
   );
 }
 
-/** Id do imóvel na URL (antes da validação do schema), ou undefined. */
-function propertyIdOf(params: unknown): string | undefined {
+const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/**
+ * Id do imóvel na URL, lido antes da validação do schema: "absent" se a rota
+ * não leva o imóvel, "invalid" se leva um valor fora do formato de UUID.
+ */
+function propertyIdOf(params: unknown): string | "absent" | "invalid" {
   const id = (params as { id?: unknown } | undefined)?.id;
-  return typeof id === "string" &&
-    /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id)
-    ? id
-    : undefined;
+  if (id === undefined) return "absent";
+  return typeof id === "string" && UUID_PATTERN.test(id) ? id : "invalid";
 }
 
 export interface CatalogOptions {
@@ -325,11 +328,16 @@ export const catalogRoutes: FastifyPluginAsyncTypebox<CatalogOptions> = async (
   // com :id deste plugin e dos registrados depois dele (ofertas, campos
   // adicionais, responsável e fotos, inclusive os arquivos). O dono e o
   // assistente seguem para a rota, que trata o imóvel inexistente como antes.
+  //
+  // Falha fechado: um :id fora do formato (com espaço no fim, por exemplo) não
+  // pula a checagem. As rotas POST usam attachValidation e mostrariam a página
+  // do imóvel com esse id, e uma colação PAD SPACE ainda acharia o imóvel.
   app.addHook("onRequest", async (request, reply) => {
     const id = propertyIdOf(request.params);
-    if (!id) return;
+    if (id === "absent") return;
     const actor = catalogActorOf(request);
     if (!isScoped(actor)) return;
+    if (id === "invalid") return hiddenProperty(reply);
     const property = await findPropertyOwnership(db, id);
     if (property && canManageProperty(actor, property)) return;
     request.log.info("catálogo: imóvel fora do escopo do corretor");

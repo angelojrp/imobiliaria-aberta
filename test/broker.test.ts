@@ -510,6 +510,35 @@ describe("papel de corretor", async () => {
       }
     });
 
+    it("id fora do formato não pula a checagem (espaço no fim, maiúsculas)", async () => {
+      const foreign = await listing({ userId: caio.id, responsibleMemberId: caio.memberId });
+      const jar = await loginWithLink(app, mailer, bia.email);
+      const urls = [
+        `/painel/imoveis/${foreign.id}%20`,
+        `/painel/imoveis/${foreign.id}%20/ofertas`,
+        `/painel/imoveis/${foreign.id}%20/fotos`,
+        `/painel/imoveis/${foreign.id.toUpperCase()}`,
+      ];
+      for (const url of urls) {
+        for (const response of [
+          await browse(app, jar, { url }),
+          await post(jar, url, { purpose: "rent", price: "1.000" }),
+        ]) {
+          if (response.statusCode === 404 && !response.body.includes("Imóvel não encontrado")) {
+            // Rota inexistente para o método (ex.: GET /ofertas): 404 do Fastify.
+            continue;
+          }
+          expect(response.statusCode).toBe(404);
+          expect(response.body).not.toContain(property.title);
+        }
+      }
+      expect((await findProperty(db, foreign.id))?.offers).toHaveLength(1);
+      // O dono e o assistente seguem como antes: o schema recusa o id e nada muda.
+      const owner = await loginWithLink(app, mailer, users_.owner.email);
+      const page = await browse(app, owner, { url: `/painel/imoveis/${foreign.id}%20` });
+      expect(page.statusCode).toBe(400);
+    });
+
     it("imóveis antigos, sem autor nem responsável, ficam fora do escopo do corretor", async () => {
       const old = await listing({ userId: users_.owner.id });
       await db.update(properties).set({ createdByUserId: null }).where(eq(properties.id, old.id));
