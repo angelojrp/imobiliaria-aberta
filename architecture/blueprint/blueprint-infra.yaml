@@ -250,7 +250,7 @@ installation_wizard:
     url: "https://angelojrp.github.io/open-real-estate/wizard/"
     workflow: ../../.github/workflows/wizard.yml
     source: "sempre a main; a cada push que muda wizard/ e ao fim do release.yml"
-    release_info: "release.json gravado na publicação ({repository, tag, dist}) para o link direto do ZIP; dist só quando a branch dist tem o ZIP da tag"
+    release_info: "release.json gravado na publicação ({repository, tag, dist}) para o link direto do ZIP; dist só quando a branch dist tem o ZIP da tag; releases: lista das versões publicadas (sem rascunhos nem pré-releases, da mais nova para a mais antiga) com {tag, migrations, config, security}, cada marca verdadeira quando as notas têm a seção de título exato Migrações, Configuração ou Segurança (scripts/release/marks.ts); versão sem as seções sai com as três falsas"
     repository_settings: "Pages com fonte GitHub Actions; ambiente github-pages aceitando main e develop"
   build: "Nenhum: HTML, CSS e módulos JS servidos como estão, sem dependências; wizard/lib e wizard/providers com // @ts-check (allowJs no tsconfig)"
   guided_steps:

@@ -9,6 +9,7 @@ import {
   parseVersion,
   releaseSections,
 } from "../scripts/release/conventional.js";
+import { publishedMarks, releaseMarks } from "../scripts/release/marks.js";
 import { parseReleases } from "../src/updates/releases.js";
 
 function commit(message: string): ConventionalCommit {
@@ -162,5 +163,56 @@ describe("dados do git", () => {
       previousEnv: "PORT=3000\n",
     });
     expect(parseGitInput("tag\x1f\x1e").previousTag).toBeUndefined();
+  });
+});
+
+describe("marcas das versões publicadas (release.json do wizard)", () => {
+  it("lê as três seções pelo título exato", () => {
+    const body =
+      "## 0.4.0\n\n### Segurança\n\n- x\n\n### Migrações\n\n- y\n\n### Configuração\n\n- z\n";
+    expect(releaseMarks({ tag_name: "v0.4.0", body })).toEqual({
+      tag: "v0.4.0",
+      migrations: true,
+      config: true,
+      security: true,
+    });
+  });
+
+  it("versão sem as seções sai com as três marcas falsas", () => {
+    const expected = { tag: "v0.1.0", migrations: false, config: false, security: false };
+    expect(releaseMarks({ tag_name: "v0.1.0", body: "### Features\n\n- busca" })).toEqual(expected);
+    expect(releaseMarks({ tag_name: "v0.1.0", body: null })).toEqual(expected);
+    expect(releaseMarks({ tag_name: "v0.1.0" })).toEqual(expected);
+  });
+
+  it("tolera notas editadas à mão no GitHub", () => {
+    const body = "Intro\r\n\r\n## segurança  \r\n- a\r\n\r\n#### Migrações ####\r\n- b\r\n";
+    const marks = releaseMarks({ tag_name: "v0.2.0", body });
+    expect(marks).toMatchObject({ security: true, migrations: true, config: false });
+  });
+
+  it("não confunde título parecido, texto corrido nem bloco de código", () => {
+    const body = [
+      "### Configurações extras",
+      "A seção Segurança está abaixo.",
+      "Veja ### Migrações no guia",
+      "    ### Migrações (código indentado)",
+    ].join("\n");
+    expect(releaseMarks({ tag_name: "v0.2.1", body })).toMatchObject({
+      migrations: false,
+      config: false,
+      security: false,
+    });
+  });
+
+  it("lista só versões publicadas, sem rascunhos nem pré-releases", () => {
+    const list = publishedMarks([
+      { tag_name: "v0.3.0", body: "### Migrações" },
+      { tag_name: "v0.4.0-rc.1", body: "### Segurança", prerelease: true },
+      { tag_name: "v0.4.0", body: "### Segurança", draft: true },
+      { tag_name: "v0.2.0", body: "" },
+    ]);
+    expect(list.map((r) => r.tag)).toEqual(["v0.3.0", "v0.2.0"]);
+    expect(list[0]?.migrations).toBe(true);
   });
 });
