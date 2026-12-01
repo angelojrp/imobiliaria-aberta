@@ -585,21 +585,21 @@ async function createMailbox(ctx) {
       password: secrets.smtpPassword,
     });
   } catch (error) {
-    // Recusada (nome ocupado por outra caixa, limite de caixas do plano): nada
-    // foi criado pelo assistente, e a caixa de outra pessoa nunca é usada.
-    if (isPermanent(error) && !(await findMailbox(client, p.mailOrderId, p.mailAddress))) {
-      const message = error instanceof Error ? error.message : String(error);
-      return skipMail(ctx, "refused", `a hospedagem recusou criar ${p.mailAddress}: ${message}`);
-    }
-    if (isPermanent(error)) {
-      // Existe, mas o pedido foi recusado: não é do assistente.
-      p.mailRequested = false;
-      ctx.save();
+    if (!isPermanent(error)) throw error;
+    // Recusa definitiva: nada foi criado pelo assistente. A marca sai antes de
+    // qualquer outra chamada, para uma nova tentativa nunca tomar como sua a
+    // caixa de outra pessoa com o mesmo endereço.
+    p.mailRequested = false;
+    p.mailboxId = "";
+    ctx.save();
+    if (error instanceof ApiError && error.status === 409) {
+      // Outra caixa tomou o nome depois da leitura: a nova tentativa escolhe outro.
       throw new StepError(`A caixa ${p.mailAddress} já existe.`, {
         hint: "Tente de novo: o assistente escolhe outro nome e nunca usa uma caixa que já existia.",
       });
     }
-    throw error;
+    const message = error instanceof Error ? error.message : String(error);
+    return skipMail(ctx, "refused", `a hospedagem recusou criar ${p.mailAddress}: ${message}`);
   }
   p.mailboxId = String(created?.id ?? "");
   if (!p.mailboxId) {

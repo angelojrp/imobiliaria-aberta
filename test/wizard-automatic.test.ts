@@ -854,3 +854,45 @@ describe("wizard automático: e-mail de envio", () => {
     expect(api.envOf(domain).SMTP_PASSWORD).toBe(api.mailboxes[0]?.password);
   });
 });
+
+describe("wizard automático: e-mail de envio, disputa pelo nome", () => {
+  it("se outra caixa toma o nome entre a leitura e a criação, nunca a toma como sua", async () => {
+    const domain = "imobiliariaexemplo.com.br";
+    const api = new FakeHostingApi();
+    const order = api.addMailOrder(domain);
+    const original = api.fetch;
+    let raced = false;
+    let failLookup = false;
+    api.fetch = async (input, init) => {
+      if (!raced && init?.method === "POST" && /\/mailboxes$/.test(input)) {
+        // Outro cliente cria painel@ antes do pedido do assistente chegar (409).
+        raced = true;
+        failLookup = true;
+        api.addMailbox(order, `painel@${domain}`);
+      } else if (failLookup && /\/mailboxes\?/.test(input)) {
+        // E a leitura seguinte falha: a marca de criação já precisa ter saído.
+        failLookup = false;
+        throw new TypeError("rede caiu");
+      }
+      return original(input, init);
+    };
+    const w = setup({ api });
+    await installOwn(w, "auto-install");
+    expect(w.$('#a-progress [data-step="email"]').textContent).toContain("falhou");
+    const saved = JSON.parse(w.window.localStorage.getItem(AUTO_STORAGE_KEY) ?? "{}");
+    expect(saved.mailRequested).toBe(false);
+
+    // A primeira leitura depois da recusa falha (rede); a seguinte conclui.
+    w.$("#a-retry").click();
+    await vi.waitFor(() => expect(failLookup).toBe(false));
+    await vi.waitFor(() => expect(w.$("#a-failure").hidden).toBe(false));
+    expect(api.mailboxes).toHaveLength(1);
+    w.$("#a-retry").click();
+    await vi.waitFor(() => expect(w.current()).toBe("auto-done"));
+    const [other, created] = api.mailboxes;
+    expect(other?.address).toBe(`painel@${domain}`);
+    expect(other?.password).toBe("Senha-Ficticia-1");
+    expect(created?.address).not.toBe(`painel@${domain}`);
+    expect(api.envOf(domain).SMTP_USER).toBe(created?.address);
+  });
+});
