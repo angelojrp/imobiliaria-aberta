@@ -1,0 +1,123 @@
+// @ts-check
+// Versões publicadas e o caminho de uma atualização (#133). A lista vem do
+// release.json gravado na publicação do wizard (campo `releases`, #132), com as
+// marcas que dizem se as notas de cada versão têm as seções Migrações,
+// Configuração e Segurança. O modo automático de atualização só aceita um
+// intervalo de versões sem migração nem configuração.
+
+/**
+ * Uma versão publicada, com as marcas das notas.
+ * @typedef {{ tag: string, migrations: boolean, config: boolean, security: boolean }} Release
+ *
+ * Resultado da revisão de uma atualização.
+ * - `status`:
+ *   - `ok`: o modo automático pode atualizar;
+ *   - `blocked`: alguma versão do intervalo muda o banco ou a configuração;
+ *   - `unknown`: a lista de versões não permite conferir o intervalo;
+ *   - `current`: a versão instalada já é a nova;
+ *   - `ahead`: a versão instalada é mais nova que a publicada.
+ * - `versions`: as versões depois da instalada, até a nova, da mais antiga
+ *   para a mais nova.
+ * - `blockers`: as versões do intervalo com migração ou configuração.
+ * - `security`: alguma versão do intervalo corrige uma falha de segurança.
+ * @typedef {{
+ *   status: "ok" | "blocked" | "unknown" | "current" | "ahead",
+ *   versions: Release[],
+ *   blockers: Release[],
+ *   security: boolean,
+ * }} UpdateReview
+ */
+
+const TAG = /^v(\d+)\.(\d+)\.(\d+)$/;
+
+/**
+ * Versão digitada pelo corretor ("0.3.1" ou "v0.3.1") no formato da tag.
+ * Vazio quando não é uma versão.
+ * @param {string} input
+ */
+export function normalizeTag(input) {
+  const value = input.trim().replace(/^v/i, "");
+  return TAG.test(`v${value}`) ? `v${value}` : "";
+}
+
+/** @param {string} tag */
+function parts(tag) {
+  const match = tag.match(TAG);
+  return match ? [Number(match[1]), Number(match[2]), Number(match[3])] : null;
+}
+
+/**
+ * Compara duas tags vX.Y.Z: negativo se `a` vem antes, positivo se depois.
+ * @param {string} a
+ * @param {string} b
+ */
+export function compareTags(a, b) {
+  const x = parts(a);
+  const y = parts(b);
+  if (!x || !y) throw new Error(`Versão inválida: ${x ? b : a}`);
+  for (let i = 0; i < 3; i++) {
+    const diff = /** @type {number} */ (x[i]) - /** @type {number} */ (y[i]);
+    if (diff !== 0) return diff;
+  }
+  return 0;
+}
+
+/**
+ * Lista de versões do release.json, só com as entradas válidas. Uma marca que
+ * não é booleana conta como verdadeira: na dúvida, o modo automático não
+ * atualiza.
+ * @param {unknown} value
+ * @returns {Release[]}
+ */
+export function parseReleases(value) {
+  if (!Array.isArray(value)) return [];
+  /** @type {Map<string, Release>} */
+  const found = new Map();
+  for (const item of value) {
+    if (typeof item !== "object" || item === null) continue;
+    const tag = /** @type {Record<string, unknown>} */ (item).tag;
+    if (typeof tag !== "string" || !TAG.test(tag) || found.has(tag)) continue;
+    /** @param {string} key */
+    const mark = (key) => /** @type {Record<string, unknown>} */ (item)[key] !== false;
+    found.set(tag, {
+      tag,
+      migrations: mark("migrations"),
+      config: mark("config"),
+      security: /** @type {Record<string, unknown>} */ (item).security === true,
+    });
+  }
+  return [...found.values()].sort((a, b) => compareTags(b.tag, a.tag));
+}
+
+/**
+ * Revisa a passagem de `from` (instalada) para `to` (nova).
+ * @param {Release[]} releases lista de parseReleases
+ * @param {string} from
+ * @param {string} to
+ * @returns {UpdateReview}
+ */
+export function reviewUpdate(releases, from, to) {
+  /** @type {UpdateReview} */
+  const empty = { status: "unknown", versions: [], blockers: [], security: false };
+  if (!parts(from) || !parts(to)) return empty;
+  const order = compareTags(from, to);
+  if (order === 0) return { ...empty, status: "current" };
+  if (order > 0) return { ...empty, status: "ahead" };
+  const versions = releases
+    .filter((item) => compareTags(item.tag, from) > 0 && compareTags(item.tag, to) <= 0)
+    .sort((a, b) => compareTags(a.tag, b.tag));
+  const security = versions.some((item) => item.security);
+  // Sem a versão nova na lista, as marcas do intervalo não são conhecidas.
+  if (!versions.some((item) => item.tag === to)) return { ...empty, versions, security };
+  const blockers = versions.filter((item) => item.migrations || item.config);
+  return { status: blockers.length > 0 ? "blocked" : "ok", versions, blockers, security };
+}
+
+/**
+ * Página com as notas da versão.
+ * @param {string} repository dono/nome
+ * @param {string} tag
+ */
+export function notesUrl(repository, tag) {
+  return `https://github.com/${repository}/releases/tag/${tag}`;
+}

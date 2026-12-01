@@ -295,6 +295,15 @@ code {
   background: var(--brand-soft);
 }
 
+a.provider {
+  text-decoration: none;
+}
+
+.provider:disabled {
+  cursor: not-allowed;
+  opacity: 0.6;
+}
+
 .provider-name {
   font-weight: 700;
   font-size: 20px;

@@ -3,7 +3,15 @@
 // guiado pelo hPanel para quem não quer criar uma chave de acesso. A prova
 // técnica da API está na issue #105; os nomes do hPanel podem mudar, por
 // isso o checkedAt.
-import { API_ORIGIN, checkTarget, details, notes, readAccount, steps } from "./automatic.js";
+import {
+  API_ORIGIN,
+  checkTarget,
+  details,
+  notes,
+  readAccount,
+  steps,
+  update,
+} from "./automatic.js";
 
 /** @type {import("../contract.js").Adapter} */
 const hostinger = {
@@ -28,6 +36,7 @@ const hostinger = {
     details,
     notes,
     steps,
+    update,
   },
   steps: [
     {
