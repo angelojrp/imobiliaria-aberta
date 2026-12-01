@@ -59,9 +59,18 @@ export function generateInstallCode(random = globalThis.crypto) {
   return `${raw.slice(0, 4)}-${raw.slice(4, 8)}-${raw.slice(8)}`;
 }
 
-/** Senha sugerida para o usuário do banco: 24 letras e números. */
+/**
+ * Senha do usuário do banco: 24 letras e números, com pelo menos uma maiúscula,
+ * uma minúscula e um número (a API de bancos da hospedagem exige as três
+ * classes). Sorteia de novo até sair uma que tenha as três.
+ * @param {RandomSource} [random]
+ */
 export function generateDatabasePassword(random = globalThis.crypto) {
-  return randomString(24, ALPHANUMERIC, random);
+  for (let attempt = 0; attempt < 100; attempt++) {
+    const value = randomString(24, ALPHANUMERIC, random);
+    if (/[a-z]/.test(value) && /[A-Z]/.test(value) && /\d/.test(value)) return value;
+  }
+  throw new Error("Não foi possível gerar a senha do banco.");
 }
 
 /**

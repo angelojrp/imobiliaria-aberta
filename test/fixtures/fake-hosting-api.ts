@@ -95,6 +95,8 @@ export class FakeHostingApi {
   calls: Call[] = [];
   /** Quantos builds seguidos falham. */
   failBuilds = 0;
+  /** Quantas senhas de banco a API recusa (422) antes de aceitar. */
+  rejectDbPasswords = 0;
   /** Tipo do próximo site criado (a conta sem site cria o principal). */
   nextVhost: Site["vhost_type"] = "addon";
   /** Erros de execução que a aplicação registra depois do deploy. */
@@ -336,6 +338,10 @@ export class FakeHostingApi {
       ];
     }
     if (rest === "/databases" && method === "POST") {
+      if (this.rejectDbPasswords > 0) {
+        this.rejectDbPasswords--;
+        return [422, { message: "The password field must contain at least one number." }];
+      }
       if (this.databases.some((db) => db.name === body.name)) {
         return [422, { message: "Database already exists." }];
       }
