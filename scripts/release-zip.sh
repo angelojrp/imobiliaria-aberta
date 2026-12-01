@@ -12,9 +12,12 @@ set -eu
 ref="${1:?informe a ref, por exemplo v0.2.0}"
 out="${2:?informe a pasta de saída}"
 name=$(printf '%s' "$ref" | tr '/' '-')
-zip="$out/open-real-estate-$name.zip"
 
 mkdir -p "$out"
+# Caminho absoluto: o docker run -v trata um caminho relativo como nome de
+# volume, e o release.yml passa a pasta relativa "dist".
+out=$(cd "$out" && pwd -P)
+zip="$out/open-real-estate-$name.zip"
 git archive --format=zip --output "$zip" "$ref"
 
 # Pasta temporária própria para a conferência, apagada ao sair. Fica dentro
