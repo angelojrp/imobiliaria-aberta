@@ -108,7 +108,21 @@ export class FakeHostingApi {
    * hospedagem faz git pull, que falha (observado na validação da #118).
    */
   distRewritten = false;
+  /**
+   * Pastas do site que não existem mais (apagadas pelo corretor): um build de
+   * ZIP dentro delas termina com falha, como a hospedagem faria sem o arquivo.
+   */
+  missingFolders = new Set<string>();
+  /** A hospedagem recusa (422) o pedido de build de um ZIP que não existe, em vez de falhar o build. */
+  rejectMissingArchive = false;
+  /**
+   * Versões cujo ZIP a branch `dist` guarda (a mais recente e a anterior);
+   * `null` aceita qualquer uma.
+   */
+  distTags: string[] | null = null;
   private cloned = new Set<string>();
+  /** Pastas clonadas da `dist` nesta conta (têm só os ZIPs de `distTags`). */
+  private freshFolders = new Set<string>();
   private freeCount = 0;
   private buildCount = 0;
   private clock = 0;
@@ -238,6 +252,14 @@ export class FakeHostingApi {
     return this.holdBuilds || build.polls < 2 ? "running" : build.fail ? "failed" : "completed";
   }
 
+  /** O ZIP existe no site: a pasta não foi apagada e, se veio da `dist`, a versão está lá. */
+  private archiveExists(archive: string) {
+    const [folder = "", file = ""] = archive.split("/");
+    if (this.missingFolders.has(folder)) return false;
+    const tag = file.match(/^open-real-estate-(v\d+\.\d+\.\d+)\.zip$/)?.[1] ?? "";
+    return !this.freshFolders.has(folder) || this.distTags === null || this.distTags.includes(tag);
+  }
+
   envOf(domain: string) {
     return Object.fromEntries((this.env.get(domain) ?? []).map((item) => [item.key, item.value]));
   }
@@ -362,12 +384,19 @@ export class FakeHostingApi {
         ];
       }
       this.cloned.add(key);
+      this.freshFolders.add(String(body.directory));
       return [200, { is_success: true, output: `Cloning into '${body.directory}'...\ndone.` }];
     }
     if (sub === "/nodejs/builds" && method === "POST") {
+      const archive =
+        (body as { source_options?: { archive_path?: string } }).source_options?.archive_path ?? "";
+      const missing = !this.archiveExists(archive);
+      if (missing && this.rejectMissingArchive) {
+        return [422, { message: "The archive path does not exist." }];
+      }
       const uuid = this.nextUuid();
-      const fail = this.failBuilds > 0;
-      if (fail) this.failBuilds--;
+      const fail = this.failBuilds > 0 || missing;
+      if (this.failBuilds > 0) this.failBuilds--;
       this.builds.set(uuid, { uuid, domain, polls: 0, fail, body, created_at: this.nextTime() });
       return [200, { uuid, state: "pending" }];
     }

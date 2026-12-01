@@ -19,7 +19,7 @@ import {
   loadProgress,
   saveProgress,
 } from "./lib/progress.js";
-import { normalizeTag, notesUrl, reviewUpdate } from "./lib/releases.js";
+import { normalizeTag, notesUrl, reviewRollback, reviewUpdate } from "./lib/releases.js";
 
 /** Etapas da barra de progresso do caminho automático, por tela. */
 const NAV = [
@@ -36,6 +36,15 @@ const NAV_UPDATE = [
   ["auto-site", "Escolher o site"],
   ["auto-update-review", "Revisar"],
   ["auto-install", "Atualizando"],
+  ["auto-updated", "Pronto"],
+];
+
+/** Etapas da barra na volta à versão anterior (#135). */
+const NAV_ROLLBACK = [
+  ["auto-connect", "Conectar a conta"],
+  ["auto-site", "Escolher o site"],
+  ["auto-rollback", "Revisar"],
+  ["auto-install", "Voltando"],
   ["auto-updated", "Pronto"],
 ];
 
@@ -75,6 +84,7 @@ function emptyProgress() {
     checkAfter: "",
     fromTag: "",
     fromArchive: "",
+    toArchive: "",
     done: "",
     failed: "",
   };
@@ -118,12 +128,24 @@ export function createAutomatic(deps) {
   let client = null;
   /** @type {import("./providers/contract.js").Account | null} */
   let account = null;
-  /** `install` (instalação) ou `update` (atualização de um site já instalado). */
+  /**
+   * `install` (instalação), `update` (atualização de um site já instalado) ou
+   * `rollback` (volta à versão anterior, #135).
+   */
   let mode = "install";
   /** @type {import("./providers/contract.js").InstalledSite[]} */
   let sites = [];
   /** @type {import("./lib/releases.js").UpdateReview | null} */
   let review = null;
+  /** O site da revisão da atualização (de onde sai a oferta de voltar). */
+  let reviewSite = null;
+  /**
+   * De onde a volta foi aberta, para "Cancelar" restaurar a tela e o
+   * progresso: `{ view, mode, progress }`.
+   */
+  let rollbackBack = null;
+  /** A oferta de voltar do site da volta em curso (alvo e versões desfeitas). */
+  let rollbackOffer = null;
   let progress = emptyProgress();
   let secrets = emptySecrets();
   /** Os segredos desta página foram gerados numa retomada (código novo). */
@@ -142,8 +164,13 @@ export function createAutomatic(deps) {
   let linked = null;
 
   const auto = () => adapter?.automatic ?? null;
-  const updating = () => mode === "update";
-  const currentSteps = () => (updating() ? (auto()?.update?.steps ?? []) : (auto()?.steps ?? []));
+  /** Atualização ou volta: os dois usam as telas do modo Atualizar. */
+  const updating = () => mode !== "install";
+  const rolling = () => mode === "rollback";
+  const currentSteps = () => {
+    if (rolling()) return auto()?.update?.rollbackSteps ?? [];
+    return updating() ? (auto()?.update?.steps ?? []) : (auto()?.steps ?? []);
+  };
   const save = () => saveProgress(storage, progress, AUTO_STORAGE_KEY, AUTO_SAVED_FIELDS);
   const available = () => Boolean(release.tag && release.dist);
 
@@ -182,7 +209,7 @@ export function createAutomatic(deps) {
   function renderNav(view) {
     const list = $("#steps");
     list.textContent = "";
-    const nav = updating() ? NAV_UPDATE : NAV;
+    const nav = rolling() ? NAV_ROLLBACK : updating() ? NAV_UPDATE : NAV;
     const current = nav.findIndex(([id]) => id === view);
     nav.forEach(([, title], index) => {
       const item = doc.createElement("li");
@@ -214,6 +241,7 @@ export function createAutomatic(deps) {
     if (view === "auto-site") renderSites();
     if (view === "auto-update-review") renderUpdateReview();
     if (view === "auto-updated") renderUpdated();
+    if (view === "auto-rollback") renderRollback();
   }
 
   function renderWelcome() {
@@ -231,20 +259,24 @@ export function createAutomatic(deps) {
     list.textContent = "";
     for (const text of auto().tokenSteps) list.append(deps.richText(doc.createElement("li"), text));
     $("#a-token-link").href = auto().tokenUrl;
-    $("#a-connect-lead").textContent = updating()
-      ? "O assistente precisa de uma chave de acesso (token) para atualizar o site por você."
-      : "O assistente precisa de uma chave de acesso (token) para criar o site por você.";
+    $("#a-connect-lead").textContent = rolling()
+      ? "O assistente precisa de uma chave de acesso (token) para voltar o site à versão anterior por você."
+      : updating()
+        ? "O assistente precisa de uma chave de acesso (token) para atualizar o site por você."
+        : "O assistente precisa de uma chave de acesso (token) para criar o site por você.";
     const resuming = progress.phase === "install" || progress.phase === "done";
     $("#a-resume-notice").hidden = !resuming;
     $("#a-resume-notice-text").textContent = !resuming
       ? ""
-      : updating()
-        ? `Há uma atualização começada em ${progress.domain}, para a versão ${progress.tag}. Cole a chave de acesso de novo: por segurança, ela não fica salva. O assistente continua de onde parou.`
-        : progress.phase === "done"
-          ? // Refazer as configurações troca o AUTH_SECRET: a API substitui todas
-            // as variáveis e devolve os valores mascarados, então não há como manter o atual.
-            `A instalação em ${progress.domain} já terminou. Conectar de novo grava um código de instalação novo e troca as chaves do site. Se você já criou o acesso de dono no /instalar, volte: isso desconectaria o painel e apagaria a senha do e-mail de envio.`
-          : `Há uma instalação começada em ${progress.domain || "um endereço temporário"}. Cole a chave de acesso de novo: por segurança, ela não fica salva. O assistente continua de onde parou.`;
+      : rolling()
+        ? `Há uma volta à versão anterior começada em ${progress.domain}, para a versão ${progress.tag}. Cole a chave de acesso de novo: por segurança, ela não fica salva. O assistente continua de onde parou.`
+        : updating()
+          ? `Há uma atualização começada em ${progress.domain}, para a versão ${progress.tag}. Cole a chave de acesso de novo: por segurança, ela não fica salva. O assistente continua de onde parou.`
+          : progress.phase === "done"
+            ? // Refazer as configurações troca o AUTH_SECRET: a API substitui todas
+              // as variáveis e devolve os valores mascarados, então não há como manter o atual.
+              `A instalação em ${progress.domain} já terminou. Conectar de novo grava um código de instalação novo e troca as chaves do site. Se você já criou o acesso de dono no /instalar, volte: isso desconectaria o painel e apagaria a senha do e-mail de envio.`
+            : `Há uma instalação começada em ${progress.domain || "um endereço temporário"}. Cole a chave de acesso de novo: por segurança, ela não fica salva. O assistente continua de onde parou.`;
     $("#a-no-plan-req").textContent = adapter.requirements.join("; ");
   }
 
@@ -540,6 +572,166 @@ export function createAutomatic(deps) {
       plan.append(item);
     }
     $("#u-details").textContent = auto().update.details(progress).join("\n");
+    renderOffer(
+      $("#u-rollback"),
+      reviewSite ?? sites.find((item) => item.domain === progress.domain) ?? null,
+    );
+  }
+
+  // ── Voltar à versão anterior (#135) ────────────────────────────────────
+  /**
+   * A volta possível de um site: só com a versão no ar montada pelo assistente
+   * e uma versão anterior conhecida. `status` vem da revisão das marcas
+   * (lib/releases.js): a volta só é segura sem migração no intervalo.
+   */
+  function rollbackReviewOf(site) {
+    if (!site?.assistant || !site.version || !site.previous) return null;
+    return {
+      site,
+      target: site.previous,
+      live: site.version,
+      ...reviewRollback(release.releases, site.previous.version, site.version),
+    };
+  }
+
+  /** O site da oferta de voltar que está na tela. */
+  let offerSite = null;
+
+  /**
+   * Mostra, no `box`, a opção de voltar à versão anterior: o botão quando dá
+   * para voltar, ou o motivo e o roteiro quando não dá.
+   */
+  function renderOffer(box, site) {
+    const offer = rollbackReviewOf(site);
+    box.hidden = !offer;
+    offerSite = null;
+    if (!offer) return;
+    const part = (name) => box.querySelector(`[data-rollback="${name}"]`);
+    const blocked = offer.status !== "ok";
+    part("text").hidden = blocked;
+    part("blocked").hidden = !blocked;
+    part("start").hidden = blocked;
+    if (!blocked) {
+      offerSite = offer.site;
+      const tags = offer.versions.map((item) => item.tag).join(", ");
+      const verb = offer.versions.length === 1 ? "não muda" : "não mudam";
+      part("text").textContent =
+        `A versão no ar é a ${offer.live}. O assistente pode montar de novo a ${offer.target.version}, a anterior: ${tags} ${verb} o banco de dados, então ele continua compatível. O banco, as variáveis e as fotos ficam como estão.`;
+      part("start").textContent = `Voltar à versão ${offer.target.version}`;
+      return;
+    }
+    part("blocked-text").textContent =
+      offer.status === "blocked"
+        ? `${offer.blockers.map((item) => item.tag).join(", ")} ${
+            offer.blockers.length === 1 ? "muda" : "mudam"
+          } o banco de dados, e o banco migrado pode não funcionar com a ${offer.target.version}. Para voltar, siga o roteiro de atualização: ele pede para restaurar o backup do banco feito antes da atualização.`
+        : `A lista de versões publicadas não permite saber se as versões entre a ${offer.target.version} e a ${offer.live} mudam o banco de dados. Por segurança, o assistente não volta sozinho: siga o roteiro de atualização, que pede para restaurar o backup do banco se for preciso.`;
+  }
+
+  /**
+   * Abre a confirmação da volta de `offerSite`. `back` diz de onde veio, para
+   * "Cancelar" restaurar a tela.
+   */
+  function beginRollback(back) {
+    const offer = rollbackReviewOf(offerSite);
+    if (offer?.status !== "ok" || !client) return;
+    rollbackBack = { view: back, mode, progress };
+    rollbackOffer = offer;
+    mode = "rollback";
+    progress = {
+      ...emptyProgress(),
+      provider: adapter.id,
+      mode: "rollback",
+      domain: offer.site.domain,
+      username: offer.site.username,
+      fromTag: offer.live,
+      fromArchive: offer.site.archive,
+      tag: offer.target.version,
+      toArchive: offer.target.archive,
+      dist: release.dist,
+      repository: release.repository,
+    };
+    display("auto-rollback");
+  }
+
+  function renderRollback() {
+    const summary = $("#r-summary");
+    summary.textContent = "";
+    for (const [term, value] of [
+      ["Site", `https://${progress.domain}`],
+      ["Versão no ar", progress.fromTag],
+      ["Voltar para", progress.tag],
+    ]) {
+      const dt = doc.createElement("dt");
+      dt.textContent = term;
+      const dd = doc.createElement("dd");
+      dd.textContent = value;
+      summary.append(dt, dd);
+    }
+    const versions = $("#r-versions");
+    versions.textContent = "";
+    for (const item of rollbackOffer?.versions ?? []) {
+      const entry = doc.createElement("li");
+      const link = doc.createElement("a");
+      link.href = notesUrl(release.repository, item.tag);
+      link.target = "_blank";
+      link.rel = "noopener noreferrer";
+      link.textContent = item.tag;
+      entry.append(link, doc.createTextNode(`: ${marksText(item)}`));
+      versions.append(entry);
+    }
+    const plan = $("#r-plan-list");
+    plan.textContent = "";
+    for (const step of currentSteps()) {
+      const item = doc.createElement("li");
+      item.textContent = step.plan(progress);
+      plan.append(item);
+    }
+    $("#r-details").textContent = auto().update.rollbackDetails(progress).join("\n");
+  }
+
+  /** "Cancelar" na confirmação: volta à tela e ao progresso de onde veio. */
+  $("#r-back").addEventListener("click", () => {
+    if (running) return;
+    const back = rollbackBack;
+    rollbackBack = null;
+    rollbackOffer = null;
+    if (back) {
+      mode = back.mode;
+      progress = back.progress;
+    }
+    display(back?.view ?? "auto-update-review");
+  });
+  $("#r-start").addEventListener("click", () => {
+    if (!client || !rolling() || running) return;
+    progress.phase = "install";
+    save();
+    display("auto-install");
+    install(false);
+  });
+  $("#u-rollback-start").addEventListener("click", () => beginRollback("auto-update-review"));
+  $("#d-rollback-start").addEventListener("click", () => beginRollback("auto-updated"));
+
+  /**
+   * Na tela final da atualização: relê o site para saber se dá para voltar (a
+   * conta e o token continuam na memória desta página).
+   */
+  async function loadDoneOffer() {
+    const box = $("#d-rollback");
+    box.hidden = true;
+    if (rolling() || !client || !progress.domain) return;
+    const domain = progress.domain;
+    let list;
+    try {
+      list = await auto().update.readSites(client);
+    } catch {
+      // Sem a leitura, a opção só não aparece: a tela final continua completa.
+      return;
+    }
+    const finalView = $('[data-view="auto-updated"]');
+    if (finalView.hidden || rolling() || progress.domain !== domain) return;
+    sites = list;
+    renderOffer(box, list.find((item) => item.domain === domain) ?? null);
   }
 
   function renderUpdated() {
@@ -547,13 +739,26 @@ export function createAutomatic(deps) {
     const link = $("#u-site-link");
     link.href = url;
     link.textContent = url;
-    $("#u-done-lead").textContent =
-      `${progress.domain} está na versão ${progress.tag} (antes, ${progress.fromTag}).`;
+    const back = rolling();
+    $("#u-done-title").textContent = back
+      ? "Seu site voltou à versão anterior"
+      : "Seu site foi atualizado";
+    $("#u-done-lead").textContent = back
+      ? `${progress.domain} está de volta na versão ${progress.tag} (antes, ${progress.fromTag}). O banco, as variáveis e as fotos não mudaram.`
+      : `${progress.domain} está na versão ${progress.tag} (antes, ${progress.fromTag}).`;
     $("#u-done-tag").textContent = progress.tag;
-    $("#u-previous").textContent = progress.fromArchive
-      ? `A versão anterior continua guardada no site (${progress.fromArchive}), para voltar a ela se for preciso.`
-      : "";
+    $("#u-done-notice").textContent = back
+      ? ", e o aviso de versão nova volta a aparecer, porque a versão que você deixou continua publicada"
+      : ", e o aviso de versão nova some";
+    $("#u-previous").textContent = back
+      ? `A versão que estava no ar (${progress.fromArchive}) continua guardada no site.`
+      : progress.fromArchive
+        ? `A versão anterior continua guardada no site (${progress.fromArchive}), para voltar a ela se for preciso.`
+        : "";
     $("#u-token-link-done").href = auto().tokenUrl;
+    // Só depois de uma atualização: depois da volta não há outra volta a oferecer.
+    $("#d-rollback").hidden = true;
+    if (!back) loadDoneOffer();
   }
 
   // ── Conectar ───────────────────────────────────────────────────────────
@@ -687,6 +892,7 @@ export function createAutomatic(deps) {
   $("#u-start-back").addEventListener("click", () => deps.goHome());
   /** Estado de uma atualização do site `site`, da versão `from` à publicada. */
   function updateProgress(site, from) {
+    reviewSite = site;
     return {
       ...emptyProgress(),
       provider: adapter.id,
@@ -778,6 +984,15 @@ export function createAutomatic(deps) {
       install(true);
       return;
     }
+    if (rolling()) {
+      // Sem build começado, a volta recomeça pela escolha do site: a oferta
+      // depende do que está no ar agora.
+      mode = "update";
+      progress = { ...emptyProgress(), mode: "update" };
+      clearProgress(storage, AUTO_STORAGE_KEY);
+      display("auto-site");
+      return;
+    }
     progress = {
       ...progress,
       phase: "",
@@ -817,13 +1032,27 @@ export function createAutomatic(deps) {
   async function install(resume) {
     if (running || !client) return;
     running = true;
-    setRunning(updating() ? "Atualizando seu site" : "Instalando seu site");
-    $("#a-install-lead").textContent = updating()
-      ? "Leva de 2 a 5 minutos. Deixe esta página aberta: o site continua na versão anterior até o build novo terminar."
-      : "Leva de 5 a 10 minutos. Deixe esta página aberta.";
+    setRunning(
+      rolling()
+        ? "Voltando seu site à versão anterior"
+        : updating()
+          ? "Atualizando seu site"
+          : "Instalando seu site",
+    );
+    $("#a-install-lead").textContent = rolling()
+      ? "Leva de 2 a 5 minutos. Deixe esta página aberta: o site continua na versão atual até o build da versão anterior terminar."
+      : updating()
+        ? "Leva de 2 a 5 minutos. Deixe esta página aberta: o site continua na versão anterior até o build novo terminar."
+        : "Leva de 5 a 10 minutos. Deixe esta página aberta.";
     const steps = currentSteps();
     const ctx = context();
-    if (updating()) {
+    if (rolling()) {
+      addLog(
+        resume
+          ? `Retomando a volta de ${progress.domain} para ${progress.tag}.`
+          : `Volta de ${progress.domain} de ${progress.fromTag} para ${progress.tag} pelo assistente (${adapter.name}).`,
+      );
+    } else if (updating()) {
       addLog(
         resume
           ? `Retomando a atualização de ${progress.domain} para ${progress.tag}.`
@@ -874,7 +1103,9 @@ export function createAutomatic(deps) {
     if (updating()) {
       // Nada a retomar depois de uma atualização concluída.
       clearProgress(storage, AUTO_STORAGE_KEY);
-      addLog(`Atualização concluída. Requisições à API: ${client.requests()}.`);
+      addLog(
+        `${rolling() ? "Volta concluída" : "Atualização concluída"}. Requisições à API: ${client.requests()}.`,
+      );
       display("auto-updated");
       return;
     }
@@ -885,7 +1116,11 @@ export function createAutomatic(deps) {
 
   function showFailure(error) {
     const stepError = error instanceof StepError ? error : null;
-    $("#a-install-title").textContent = updating() ? "A atualização parou" : "A instalação parou";
+    $("#a-install-title").textContent = rolling()
+      ? "A volta à versão anterior parou"
+      : updating()
+        ? "A atualização parou"
+        : "A instalação parou";
     // A atualização não cria nada que precise ser removido.
     $("#a-undo").hidden = updating();
     $("#a-undo-hint").hidden = updating();
@@ -940,6 +1175,7 @@ export function createAutomatic(deps) {
         return;
       }
       running = false;
+      mode = "update";
       progress = { ...emptyProgress(), mode: "update" };
       clearProgress(storage, AUTO_STORAGE_KEY);
       display("auto-site");
@@ -1038,7 +1274,11 @@ export function createAutomatic(deps) {
   for (const button of $$("[data-download-log]")) {
     button.addEventListener("click", () =>
       download(
-        updating() ? "registro-da-atualizacao.txt" : "registro-da-instalacao.txt",
+        rolling()
+          ? "registro-da-volta.txt"
+          : updating()
+            ? "registro-da-atualizacao.txt"
+            : "registro-da-instalacao.txt",
         `${log.join("\n")}\n`,
       ),
     );
@@ -1095,6 +1335,10 @@ export function createAutomatic(deps) {
     mode = "install";
     sites = [];
     review = null;
+    reviewSite = null;
+    rollbackBack = null;
+    rollbackOffer = null;
+    offerSite = null;
     progress = emptyProgress();
     secrets = emptySecrets();
     resumed = false;
@@ -1141,14 +1385,14 @@ export function createAutomatic(deps) {
       if (!found) return;
       adapter = found.adapter;
       progress = { ...emptyProgress(), ...found.data };
-      mode = progress.mode === "update" ? "update" : "install";
+      mode = progress.mode === "update" || progress.mode === "rollback" ? progress.mode : "install";
       secrets = emptySecrets();
       display("auto-connect");
     },
     get adapter() {
       return adapter;
     },
-    /** `install` ou `update`. */
+    /** `install`, `update` ou `rollback`. */
     get mode() {
       return mode;
     },

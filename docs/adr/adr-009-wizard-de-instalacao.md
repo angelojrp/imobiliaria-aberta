@@ -100,6 +100,8 @@ Citar um provedor no wizard não é recomendação: a tela inicial lista os adap
 
 A atualização não cria nem apaga nada na conta além do clone da versão numa pasta nova e do build: a hospedagem só troca a versão no ar depois de um build concluído, e a pasta da versão anterior fica no site. A versão no ar é lida do último build concluído; como a página não pode chamar o site do corretor (CSP), a confirmação final vem do build e do log da aplicação, e o corretor confere a versão no rodapé do painel.
 
+(Acrescentado na [#135](https://github.com/angelojrp/open-real-estate/issues/135).) O wizard também **volta à versão anterior** de um site que ele atualizou, quando a versão que sai do ar não mudou o banco. A volta é oferecida se a versão no ar foi montada pelo assistente (ZIP em pasta `ore-release-…`) e se nenhuma versão do intervalo, da anterior até a no ar, tem a marca `migrations` do `release.json`; a configuração nova não impede a volta, porque a versão anterior ignora a variável a mais. Sem como conferir o intervalo, ou com migração, a opção não aparece e a tela aponta o roteiro, que pede a restauração do backup do banco. O build vem do ZIP da versão anterior na pasta que a atualização deixou no site; como a API usada não lista arquivos, se a hospedagem recusar o pedido ou o build desse ZIP falhar, o wizard usa o ZIP da branch `dist`. A volta segue as regras da atualização: token novo e nunca guardado, sem criar nem apagar nada além do build (e do clone, no recurso pela `dist`), e a versão atual continua no ar se o build falhar.
+
 ---
 
 ## Alternativas consideradas

@@ -30,6 +30,14 @@ O assistente atualiza sozinho só as versões que **não mudam o banco nem a con
 4. Clique em **Atualizar agora** e deixe a página aberta. A hospedagem monta a versão nova numa pasta nova e só troca a versão no ar quando o build termina. Se o build falhar, o site continua na versão anterior, e o assistente mostra o motivo e oferece tentar de novo.
 5. No fim, confira a versão no rodapé do painel e apague a chave de acesso no painel da hospedagem.
 
+### Voltar à versão anterior pelo assistente
+
+Se a atualização que o assistente fez deu problema e a versão nova **não mudou o banco**, o assistente também volta. Na tela final da atualização, ou no modo **Atualizar** (escolhendo o site, com uma chave nova), aparece **Voltar à versão anterior**. A opção só aparece se a versão no ar foi montada pelo assistente e nenhuma versão entre a anterior e a que está no ar tem a seção **Migrações** nas notas.
+
+O assistente monta de novo a versão anterior, a partir do ZIP que a atualização deixou guardado no site; se ele não existir mais, usa o ZIP da versão anterior que o projeto mantém publicado. O site só troca de versão quando o build termina: se ele falhar, a versão atual continua no ar. Banco, fotos, configurações e e-mail ficam como estão, então não se perde nenhum dado. Depois da volta, o aviso de versão nova volta a aparecer no painel, porque a versão que você deixou continua publicada.
+
+Se alguma versão a desfazer mudou o banco, a opção não aparece: siga a linha **Quer voltar à versão anterior** de [Se algo der errado](#se-algo-der-errado), que pede para restaurar o backup do banco.
+
 Se alguma versão do intervalo mudar o banco ou a configuração, o assistente não atualiza sozinho: siga as seções abaixo, com o backup obrigatório. O mesmo vale para um site publicado pelo Git.
 
 ## Atualizar pelo Git
@@ -65,6 +73,6 @@ Confira:
 | O site mostra "Site em manutenção" | As migrações falharam na inicialização. Abra `https://seu-endereco/instalar`: o diagnóstico do banco diz o que corrigir. Corrija e reinicie a aplicação. |
 | A aplicação não inicia | Veja o log no painel da hospedagem. Confira se as notas da versão pediram uma variável nova e se a versão do Node.js continua 22 ou 24. |
 | As fotos sumiram | Confira se `MEDIA_DIR` ainda aponta para a mesma pasta, fora da pasta da aplicação. |
-| Quer voltar à versão anterior | Publique a versão anterior (pelo Git, escolhendo a tag `vX.Y.Z` dela; por ZIP, enviando o arquivo dela). Se a versão nova aplicou migrações, restaure também o **backup do banco** feito antes da atualização: a versão anterior pode não funcionar com o banco migrado. |
+| Quer voltar à versão anterior | Se a atualização foi feita pelo assistente e a versão nova não mudou o banco, use **Voltar à versão anterior** no assistente (seção acima). Nos outros casos, publique a versão anterior (pelo Git, escolhendo a tag `vX.Y.Z` dela; por ZIP, enviando o arquivo dela). Se a versão nova aplicou migrações, restaure também o **backup do banco** feito antes da atualização: a versão anterior pode não funcionar com o banco migrado. |
 
 Detalhes técnicos estão no [handbook de infra](../../architecture/handbook/handbook-infra.md#4-atualizações).

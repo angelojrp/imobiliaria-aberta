@@ -1,6 +1,7 @@
 // Modo Atualizar do wizard (#133): atualização automática, pela API simulada,
 // de um site instalado pelo assistente, só para versões que não mudam o banco
-// nem a configuração.
+// nem a configuração. E a volta à versão anterior (#135), só sem migração no
+// intervalo.
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { Window } from "happy-dom";
@@ -13,11 +14,14 @@ import {
   normalizeTag,
   parseReleases,
   parseUpdateLink,
+  reviewRollback,
   reviewUpdate,
 } from "../wizard/lib/releases.js";
 import {
   buildOptionsFrom,
+  builtByAssistant,
   lastBuilds,
+  previousVersion,
   versionFromArchive,
 } from "../wizard/providers/hostinger/automatic.js";
 import { ACCOUNT, API_ORIGIN, FakeHostingApi, VALID_TOKEN } from "./fixtures/fake-hosting-api.js";
@@ -670,5 +674,377 @@ describe("wizard: link do aviso de versão nova do painel", () => {
     const w = setup();
     await w.wizard.ready;
     expect(w.current()).toBe("home");
+  });
+});
+
+// ── Voltar à versão anterior (#135) ──────────────────────────────────────────
+
+const NEW_ARCHIVE = "ore-release-v0.2.1-def456/open-real-estate-v0.2.1.zip";
+
+/** Site montado pelo assistente na v0.2.0 e depois na v0.2.1 (a mais recente publicada). */
+function updatedSite(api: FakeHostingApi, archive = NEW_ARCHIVE) {
+  api.addInstalledSite(DOMAIN, "v0.2.0");
+  api.addBuild(DOMAIN, "completed", {
+    source_type: "archive",
+    source_options: { archive_path: archive },
+  });
+}
+
+/** Chamadas que mudam a conta a partir de `from`, sem a conta e o domínio no caminho. */
+function writesSince(api: FakeHostingApi, from: number) {
+  return api.calls
+    .slice(from)
+    .filter((call) => call.method !== "GET")
+    .map(
+      (call) =>
+        `${call.method} ${call.path.replace(`/accounts/${ACCOUNT}/websites/${DOMAIN}`, "")}`,
+    );
+}
+
+describe("wizard: voltar à versão anterior", () => {
+  it("depois de uma atualização de patch, a tela final oferece a volta e ela deixa a anterior no ar sem tocar nos dados", async () => {
+    const api = new FakeHostingApi();
+    api.addInstalledSite(DOMAIN, "v0.2.0");
+    const w = setup({ api });
+    await review(w);
+    w.$("#u-update").click();
+    await vi.waitFor(() => expect(w.current()).toBe("auto-updated"));
+    await vi.waitFor(() => expect(w.$("#d-rollback").hidden).toBe(false));
+    expect(w.$("#d-rollback [data-rollback=text]").textContent).toContain(
+      "A versão no ar é a v0.2.1. O assistente pode montar de novo a v0.2.0",
+    );
+    expect(w.$("#d-rollback-start").hidden).toBe(false);
+    expect(w.$("#d-rollback [data-rollback=blocked]").hidden).toBe(true);
+
+    // Confirmação antes de qualquer escrita.
+    const before = api.calls.length;
+    const updated = api.liveArchive(DOMAIN) ?? "";
+    expect(updated).toMatch(/^ore-release-v0\.2\.1-[a-z0-9]{6}\/open-real-estate-v0\.2\.1\.zip$/);
+    w.$("#d-rollback-start").click();
+    expect(w.current()).toBe("auto-rollback");
+    expect(w.$("#steps").textContent).toContain("Voltando");
+    expect(w.$("#r-summary").textContent).toContain("v0.2.1");
+    expect(w.$("#r-summary").textContent).toContain("v0.2.0");
+    expect(w.$("#r-versions").textContent).toBe("v0.2.1: sem mudança no banco nem na configuração");
+    expect(w.$("#r-details").textContent).toContain(OLD_ARCHIVE);
+    expect(writesSince(api, before)).toEqual([]);
+
+    w.$("#r-start").click();
+    await vi.waitFor(() => expect(w.current()).toBe("auto-updated"));
+    await vi.waitFor(() => expect(api.liveArchive(DOMAIN)).toBe(OLD_ARCHIVE));
+
+    // Só o build do ZIP que ficou na pasta: sem clone, e banco, variáveis e e-mail intactos.
+    expect(writesSince(api, before)).toEqual(["POST /api/hosting/v1/nodejs/builds"]);
+    const build = [...api.builds.values()].at(-1);
+    expect(build?.body).toMatchObject({
+      node_version: 22,
+      source_type: "archive",
+      source_options: {
+        archive_path: OLD_ARCHIVE,
+        message: "Open Real Estate v0.2.0 (volta de v0.2.1 pelo assistente)",
+      },
+    });
+    expect(api.databases).toHaveLength(0);
+    expect(api.env.size).toBe(0);
+    expect(api.mailboxes).toHaveLength(0);
+
+    // Pronto: texto da volta, sem outra oferta de voltar, e nada salvo para retomar.
+    expect(w.$("#u-done-title").textContent).toBe("Seu site voltou à versão anterior");
+    expect(w.$("#u-done-lead").textContent).toContain(`${DOMAIN} está de volta na versão v0.2.0`);
+    expect(w.$("#u-done-notice").textContent).toContain("volta a aparecer");
+    expect(w.$("#u-previous").textContent).toContain(updated);
+    expect(w.$("#d-rollback").hidden).toBe(true);
+    expect(w.$("#a-progress").textContent).toContain("Conferir se o site inicia");
+    expect(w.window.localStorage.getItem(AUTO_STORAGE_KEY)).toBeNull();
+    expect(w.wizard.automatic.log.join("\n")).toContain("Volta concluída");
+    w.$("#u-finish").click();
+    expect(w.current()).toBe("home");
+  });
+
+  it("no modo Atualizar, a revisão oferece a volta de um site que já está na versão mais recente", async () => {
+    const api = new FakeHostingApi();
+    updatedSite(api);
+    const w = setup({ api });
+    await review(w);
+    expect(w.$("#u-current").hidden).toBe(false);
+    expect(w.$("#u-rollback").hidden).toBe(false);
+    expect(w.$("#u-rollback-start").textContent).toBe("Voltar à versão v0.2.0");
+
+    w.$("#u-rollback-start").click();
+    expect(w.current()).toBe("auto-rollback");
+    w.$("#r-start").click();
+    await vi.waitFor(() => expect(w.current()).toBe("auto-updated"));
+    expect(api.liveArchive(DOMAIN)).toBe(OLD_ARCHIVE);
+    expect(api.count("POST", /\/git\/repositories\/deploy$/)).toBe(0);
+    expect(w.$("#u-done-title").textContent).toBe("Seu site voltou à versão anterior");
+  });
+
+  it("cancelar a confirmação volta à tela de onde veio", async () => {
+    const api = new FakeHostingApi();
+    updatedSite(api);
+    const w = setup({ api });
+    await review(w);
+    w.$("#u-rollback-start").click();
+    w.$("#r-back").click();
+    expect(w.current()).toBe("auto-update-review");
+    expect(w.$("#steps").textContent).toContain("Atualizando");
+    expect(w.$("#u-summary").textContent).toContain("v0.2.1");
+    expect(api.writes()).toHaveLength(0);
+  });
+
+  it("com migração no intervalo, a volta não é oferecida e a tela aponta o roteiro", async () => {
+    const api = new FakeHostingApi();
+    updatedSite(api);
+    const release = {
+      ...RELEASE,
+      releases: [{ ...PATCH, migrations: true }, RELEASE.releases[1]],
+    };
+    const w = setup({ api, release });
+    await review(w);
+    expect(w.$("#u-rollback").hidden).toBe(false);
+    expect(w.$("#u-rollback-start").hidden).toBe(true);
+    expect(w.$("#u-rollback [data-rollback=blocked]").hidden).toBe(false);
+    expect(w.$("#u-rollback [data-rollback=blocked-text]").textContent).toContain(
+      "v0.2.1 muda o banco de dados",
+    );
+    expect(w.$("#u-rollback [data-rollback=blocked-text]").textContent).toContain(
+      "restaurar o backup do banco",
+    );
+    expect(w.$("#u-rollback a").href).toBe(`${UPDATE_GUIDE}#se-algo-der-errado`);
+    // O clique (botão escondido por CSS alterado) não abre a volta nem escreve na conta.
+    w.$("#u-rollback-start").click();
+    expect(w.current()).toBe("auto-update-review");
+    expect(api.writes()).toHaveLength(0);
+  });
+
+  it("sem a lista de versões no release.json, a volta não é oferecida", async () => {
+    const api = new FakeHostingApi();
+    updatedSite(api);
+    const w = setup({ api, release: { ...RELEASE, releases: undefined } });
+    await review(w);
+    expect(w.$("#u-rollback-start").hidden).toBe(true);
+    expect(w.$("#u-rollback [data-rollback=blocked-text]").textContent).toContain(
+      "não permite saber",
+    );
+    w.$("#u-rollback-start").click();
+    expect(w.current()).toBe("auto-update-review");
+    expect(api.writes()).toHaveLength(0);
+  });
+
+  it.each([
+    ["instalada pelo painel (ZIP sem a pasta do assistente)", "open-real-estate-v0.2.1.zip", true],
+    ["sem versão anterior", NEW_ARCHIVE, false],
+  ])("não mostra a opção quando a versão no ar foi %s", async (_, archive, hasPrevious) => {
+    const api = new FakeHostingApi();
+    if (hasPrevious) updatedSite(api, archive);
+    else api.addInstalledSite(DOMAIN, "v0.2.1", { archive });
+    const w = setup({ api });
+    await review(w);
+    expect(w.$("#u-rollback").hidden).toBe(true);
+  });
+
+  it("se a pasta guardada não existir mais, monta o ZIP anterior que a branch dist guarda", async () => {
+    const api = new FakeHostingApi();
+    updatedSite(api);
+    api.missingFolders.add("ore-release-v0.2.0-abc123");
+    const w = setup({ api });
+    await review(w);
+    const before = api.calls.length;
+    w.$("#u-rollback-start").click();
+    w.$("#r-start").click();
+    await vi.waitFor(() => expect(w.current()).toBe("auto-updated"));
+    // O build do ZIP guardado falhou; a segunda tentativa clona a dist numa pasta nova.
+    expect(writesSince(api, before)).toEqual([
+      "POST /api/hosting/v1/nodejs/builds",
+      "POST /api/hosting/v1/git/repositories/deploy",
+      "POST /api/hosting/v1/nodejs/builds",
+    ]);
+    const clone = api.calls.find((call) => call.path.endsWith("/git/repositories/deploy"));
+    const directory = (clone?.body as { directory?: string } | undefined)?.directory ?? "";
+    expect(directory).toMatch(/^ore-release-v0\.2\.0-[a-z0-9]{6}$/);
+    expect(api.liveArchive(DOMAIN)).toBe(`${directory}/open-real-estate-v0.2.0.zip`);
+    expect(w.wizard.automatic.log.join("\n")).toContain("falhou");
+  });
+
+  it("se a hospedagem recusar o pedido do ZIP guardado, também cai para a branch dist", async () => {
+    const api = new FakeHostingApi();
+    updatedSite(api);
+    api.missingFolders.add("ore-release-v0.2.0-abc123");
+    api.rejectMissingArchive = true;
+    const w = setup({ api });
+    await review(w);
+    w.$("#u-rollback-start").click();
+    w.$("#r-start").click();
+    await vi.waitFor(() => expect(w.current()).toBe("auto-updated"));
+    expect(api.count("POST", /\/git\/repositories\/deploy$/)).toBe(1);
+    expect(api.liveArchive(DOMAIN)).toMatch(
+      /^ore-release-v0\.2\.0-[a-z0-9]{6}\/open-real-estate-v0\.2\.0\.zip$/,
+    );
+    expect(w.wizard.automatic.log.join("\n")).toContain("recusou o ZIP guardado");
+  });
+
+  it("sem a pasta e sem a versão na dist, a versão atual continua no ar e a tela aponta o roteiro", async () => {
+    const api = new FakeHostingApi();
+    updatedSite(api);
+    api.missingFolders.add("ore-release-v0.2.0-abc123");
+    api.distTags = ["v0.2.1"];
+    const w = setup({ api });
+    await review(w);
+    w.$("#u-rollback-start").click();
+    w.$("#r-start").click();
+    await vi.waitFor(() => expect(w.$("#a-failure").hidden).toBe(false));
+    expect(w.$("#a-install-title").textContent).toBe("A volta à versão anterior parou");
+    expect(w.$("#a-fail-message").textContent).toContain("build");
+    expect(w.$("#a-fail-hint").textContent).toContain("continua na versão atual");
+    expect(w.$("#a-fail-hint").textContent).toContain("roteiro");
+    expect(w.$("#a-undo").hidden).toBe(true);
+    expect(api.liveArchive(DOMAIN)).toBe(NEW_ARCHIVE);
+    // A nova tentativa não repete a pasta que não serve: vai direto à dist.
+    expect(JSON.parse(w.window.localStorage.getItem(AUTO_STORAGE_KEY) ?? "{}")).toMatchObject({
+      mode: "rollback",
+      tag: "v0.2.0",
+      toArchive: "",
+    });
+    const builds = api.count("POST", /\/nodejs\/builds$/);
+    api.distTags = null;
+    w.$("#a-retry").click();
+    await vi.waitFor(() => expect(w.current()).toBe("auto-updated"));
+    expect(api.count("POST", /\/nodejs\/builds$/)).toBe(builds + 1);
+  });
+
+  it("para sem voltar se a versão no ar mudou depois da revisão", async () => {
+    const api = new FakeHostingApi();
+    updatedSite(api);
+    const w = setup({ api });
+    await review(w);
+    w.$("#u-rollback-start").click();
+    api.addBuild(DOMAIN, "completed", {
+      source_type: "archive",
+      source_options: { archive_path: "ore-release-v0.1.0-zzz999/open-real-estate-v0.1.0.zip" },
+    });
+    const before = api.calls.length;
+    w.$("#r-start").click();
+    await vi.waitFor(() => expect(w.$("#a-failure").hidden).toBe(false));
+    expect(w.$("#a-fail-message").textContent).toContain(
+      "mudou desde a revisão (agora é a v0.1.0)",
+    );
+    expect(w.$("#a-retry").textContent).toBe("Revisar de novo");
+    expect(writesSince(api, before)).toEqual([]);
+    w.$("#a-retry").click();
+    await vi.waitFor(() => expect(w.current()).toBe("auto-site"));
+  });
+
+  it("retoma numa página nova acompanhando o build da volta já começado", async () => {
+    const api = new FakeHostingApi();
+    updatedSite(api);
+    api.holdBuilds = true;
+    const first = setup({ api });
+    await review(first);
+    first.$("#u-rollback-start").click();
+    first.$("#r-start").click();
+    await vi.waitFor(() => expect(first.$("#a-failure").hidden).toBe(false));
+    expect(first.$("#a-fail-message").textContent).toContain("demorando");
+    const saved = first.window.localStorage.getItem(AUTO_STORAGE_KEY);
+    expect(JSON.parse(saved ?? "{}")).toMatchObject({
+      mode: "rollback",
+      phase: "install",
+      domain: DOMAIN,
+      fromTag: "v0.2.1",
+      fromArchive: NEW_ARCHIVE,
+      tag: "v0.2.0",
+      toArchive: OLD_ARCHIVE,
+    });
+
+    api.holdBuilds = false;
+    const builds = api.count("POST", /\/nodejs\/builds$/);
+    const w = setup({ api, saved });
+    await w.wizard.ready;
+    expect(w.$("#resume-text").textContent).toContain(`volta de ${DOMAIN} para a versão v0.2.0`);
+    w.$("#resume-continue").click();
+    expect(w.current()).toBe("auto-connect");
+    expect(w.$("#a-resume-notice-text").textContent).toContain("volta à versão anterior começada");
+    w.fill("#a-token", VALID_TOKEN);
+    w.submit("a-connect-form");
+    await vi.waitFor(() => expect(w.current()).toBe("auto-updated"));
+    expect(api.count("POST", /\/nodejs\/builds$/)).toBe(builds);
+    expect(w.$("#u-done-title").textContent).toBe("Seu site voltou à versão anterior");
+  });
+
+  it("o token não vai para o armazenamento nem para o registro", async () => {
+    const api = new FakeHostingApi();
+    updatedSite(api);
+    const w = setup({ api });
+    await review(w);
+    w.$("#u-rollback-start").click();
+    w.$("#r-start").click();
+    await vi.waitFor(() => expect(w.current()).toBe("auto-updated"));
+    for (const call of api.calls) expect(call.authorization).toBe(`Bearer ${VALID_TOKEN}`);
+    expect(w.stored()).not.toContain(VALID_TOKEN);
+    expect(w.wizard.automatic.log.join("\n")).not.toContain(VALID_TOKEN);
+  });
+});
+
+describe("wizard: revisão da volta e versão anterior", () => {
+  const releases = parseReleases([
+    { tag: "v0.1.0", migrations: false, config: false, security: false },
+    { tag: "v0.2.0", migrations: true, config: false, security: false },
+    { tag: "v0.2.1", migrations: false, config: true, security: false },
+    { tag: "v0.2.2", migrations: false, config: false, security: false },
+  ]);
+
+  it("só a migração bloqueia a volta; a configuração nova não", () => {
+    const ok = reviewRollback(releases, "v0.2.0", "v0.2.2");
+    expect(ok.status).toBe("ok");
+    expect(ok.versions.map((item) => item.tag)).toEqual(["v0.2.1", "v0.2.2"]);
+    const blocked = reviewRollback(releases, "v0.1.0", "v0.2.2");
+    expect(blocked.status).toBe("blocked");
+    expect(blocked.blockers.map((item) => item.tag)).toEqual(["v0.2.0"]);
+  });
+
+  it("não confere sem a versão no ar na lista, nem com versão anterior que não é menor", () => {
+    expect(reviewRollback(releases, "v0.2.0", "v0.3.0").status).toBe("unknown");
+    expect(reviewRollback([], "v0.2.0", "v0.2.2").status).toBe("unknown");
+    expect(reviewRollback(releases, "v0.2.2", "v0.2.2").status).toBe("unknown");
+    expect(reviewRollback(releases, "v0.2.2", "v0.2.0").status).toBe("unknown");
+    expect(reviewRollback(releases, "", "v0.2.0").status).toBe("unknown");
+  });
+
+  it("reconhece o ZIP montado pelo assistente", () => {
+    expect(builtByAssistant(NEW_ARCHIVE)).toBe(true);
+    expect(builtByAssistant("/ore-release-v0.2.1-def456/open-real-estate-v0.2.1.zip")).toBe(true);
+    expect(builtByAssistant("open-real-estate-v0.2.1.zip")).toBe(false);
+    expect(builtByAssistant("ore-release-v0.2.0-def456/open-real-estate-v0.2.1.zip")).toBe(false);
+    expect(builtByAssistant("ore-release-v0.2.1-x/open-real-estate-v0.2.1.zip")).toBe(false);
+    expect(builtByAssistant(undefined)).toBe(false);
+  });
+
+  it("escolhe como anterior o build concluído mais recente de versão menor que a no ar", () => {
+    const build = (n: number, version: string, state = "completed") => ({
+      state,
+      created_at: `2026-11-30T10:00:0${n}Z`,
+      options: {
+        source_options: {
+          archive_path: `ore-release-${version}-aaaaaa/open-real-estate-${version}.zip`,
+        },
+      },
+    });
+    const archive = (version: string) =>
+      `ore-release-${version}-aaaaaa/open-real-estate-${version}.zip`;
+    expect(previousVersion([build(1, "v0.1.0"), build(2, "v0.2.0")])).toEqual({
+      version: "v0.1.0",
+      archive: archive("v0.1.0"),
+    });
+    // Build com falha e versões iguais ou maiores (depois de uma volta) não contam.
+    expect(
+      previousVersion([
+        build(1, "v0.1.0"),
+        build(2, "v0.2.0"),
+        build(3, "v0.2.1"),
+        build(4, "v0.2.1", "failed"),
+        build(5, "v0.2.0"),
+      ]),
+    ).toEqual({ version: "v0.1.0", archive: archive("v0.1.0") });
+    expect(previousVersion([build(1, "v0.2.0")])).toBeNull();
+    expect(previousVersion([])).toBeNull();
   });
 });
