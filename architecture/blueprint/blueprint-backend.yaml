@@ -43,23 +43,42 @@ project_structure:
       contents: "config, db, /healthz"
     installer:
       status: implemented
-      responsibility: "Verificação do ambiente, código de instalação, criação do primeiro dono e identidade inicial do site (nome comercial, cidade e cor)."
+      responsibility: "Verificação do ambiente, código de instalação, criação do primeiro dono, sessão do dono com cadastro da passkey (sem e-mail) e identidade inicial do site (nome comercial, cidade e cor)."
       environment_checks:
         node: "process.versions.node >= 22.12; abaixo disso, erro"
         database: "conexão, versão >= MySQL 8.4 ou MariaDB 11.4 e tabelas migradas; erro com mensagem por código do driver"
         storage: "MEDIA_DIR gravável (grava, lê e apaga um arquivo de teste); em produção, absoluto e fora da pasta da aplicação (erro); fora de produção, relativo ou dentro da aplicação só gera aviso"
         install_code: "INSTALL_CODE definido; sem ele, erro"
-        warnings: "SMTP ausente (só fora de produção) e endereço acessado diferente de BASE_URL"
+        warnings: "e-mail de envio ausente ou SMTP incompleto (recomendação, em qualquer ambiente; nunca erro) e endereço acessado diferente de BASE_URL"
       rules:
         - "Verificação com erro esconde o formulário (GET 503) e recusa o envio (POST 503)."
         - "Página pública até o primeiro dono: as mensagens não ecoam erro bruto do banco, caminhos do servidor nem o Host da requisição."
-        - "Depois da instalação, /instalar responde 404 sem rodar as verificações."
+        - "Depois da instalação, /instalar responde 404 sem rodar as verificações, exceto na retomada."
+        - "Retomada (#118): nas 24 h seguintes à marca de instalação (RESUME_WINDOW_MS) e enquanto não há nenhuma passkey (ownerAwaitingPasskey em src/auth/users.ts), GET /instalar mostra só o campo do código, e POST /instalar/retomar (CSRF, 5 tentativas a cada 15 minutos, INSTALL_CODE em tempo constante) reabre a sessão do primeiro dono e volta à etapa da passkey. Não cria dono nem muda dados do site."
         - "Migrações que falham na inicialização abrem o modo de manutenção (src/routes/maintenance.tsx, hook onRequest): só /instalar, /tema.css e os arquivos de /assets respondem, e a verificação do banco fica em erro até a aplicação reiniciar."
         - "MEDIA_DIR é comparado com a pasta da aplicação depois de resolver links simbólicos (realpath do ancestral existente mais próximo)."
         - "O dono e a identidade do site são gravados na mesma transação da marca de instalação."
+        - "Depois de criar o dono, a mesma requisição abre a sessão dele por auth.api.openOwnerSession (src/auth/installer-session.ts) e mostra o cadastro da passkey (data-passkey-register, data-passkey-next=/instalar/email; /painel quando as SMTP_* estão definidas). A criação do dono não envia e-mail."
+        - "Etapa 4, opcional (#107): GET/POST /instalar/email, a mesma etapa da tela /painel/email, com 'Pular por enquanto' (/painel). Exige o site instalado e a sessão de um dono (sem sessão: GET redireciona para /entrar, POST responde 401), confere o CSRF e limita o POST a 5 a cada 15 minutos. Com as SMTP_* definidas, o GET redireciona para /painel."
+        - "Navegador sem passkey: assets/passkey.js revela os blocos [data-passkey-unsupported] (com <noscript> equivalente), antes do formulário e na etapa da passkey."
     auth:
       status: implemented
       responsibility: "Passkey, link por e-mail, sessões, papéis e tela de Segurança (ADR-003)."
+    email_settings:
+      status: implemented
+      responsibility: "E-mail de envio (SMTP) configurado pelo dono em /painel/email e na etapa opcional /instalar/email (ADR-003, issue #107)."
+      code: "src/auth/mailer.ts (AppMailer: configuração ativa, envio com tempo limite), src/auth/email-settings.ts (gravação e cifra), src/routes/email-settings.tsx (formulário, validação e envio de teste) e src/routes/panel/email.tsx (tela do painel)"
+      storage: "app_settings, chave email.smtp: JSON com host, port, user, from e password cifrada"
+      panel_routes: "GET/POST /painel/email; só o dono (requireOwner); POST limitado a 5 a cada 15 minutos por IP"
+      rules:
+        - "Precedência: com SMTP_HOST, SMTP_USER, SMTP_PASSWORD e SMTP_FROM definidas, as variáveis valem; a tela mostra os dados como 'definidos pela hospedagem', só para leitura, e o POST responde 409 sem gravar."
+        - "Campos: servidor (nome ou IPv4, sem esquema nem porta), porta 465 (TLS) ou 587 (STARTTLS), usuário, senha e remetente (e-mail ou 'Nome <e-mail>', sem quebra de linha). Outra porta é recusada (400)."
+        - "O botão 'Enviar e-mail de teste' manda uma mensagem ao e-mail do dono com os dados informados. Só se o envio passar a configuração é gravada e passa a valer na hora (AppMailer.save), sem reiniciar a aplicação. Falha: 422, mensagem fixa pelo código do nodemailer, nada gravado."
+        - "Tempo limite: conexão e saudação em 10 s, inatividade do socket em 20 s e 30 s no total (SMTP_TIMEOUT_MS)."
+        - "Senha cifrada com AES-256-GCM, IV aleatório de 12 bytes e chave derivada do AUTH_SECRET por HKDF-SHA256 (salt e info fixos); formato v1.<iv>.<tag>.<cifra> em base64url. Se o AUTH_SECRET mudar, a decifragem falha, o e-mail de envio fica desligado e a tela pede a senha de novo."
+        - "A senha é só de escrita: nunca volta ao HTML (a tela mostra 'senha definida'); em branco, mantém a gravada só se o servidor e o usuário não mudarem (a senha gravada nunca vai a outro servidor)."
+        - "Log da troca (servidor, porta e id do dono) e da falha do teste (código e resposta do SMTP); nunca a senha, o usuário, o remetente nem a mensagem de erro do servidor."
+        - "A configuração fica na memória do processo: com mais de uma instância, as outras só a leem ao reiniciar."
     site_settings:
       status: implemented
       responsibility: "Identidade visual e contatos do site: nome comercial, cor, cidades de atuação, WhatsApp, redes sociais (Instagram, Facebook, YouTube), logotipo e foto profissional. O instalador grava nome, cidade e cor; o dono edita tudo em /painel/site (src/routes/panel/site.tsx, issue #13)."
@@ -141,9 +160,10 @@ configuration:
     ]
   required_in_production:
     - "DATABASE_URL, BASE_URL (https://) e AUTH_SECRET (32+ caracteres)"
-    - "SMTP_HOST, SMTP_USER, SMTP_PASSWORD e SMTP_FROM: sem SMTP a aplicação não inicia"
     - "INSTALL_CODE (12+ caracteres) até o primeiro dono ser criado; depois pode sair"
     - "MEDIA_DIR absoluto e fora da pasta da aplicação (o deploy a recria); fora de produção, o padrão é storage/media. O instalador confere a gravação nele antes de liberar a instalação"
+  optional_in_production:
+    - "SMTP_HOST, SMTP_USER, SMTP_PASSWORD e SMTP_FROM (SMTP_PORT tem padrão 587): opcionais. O dono também configura o e-mail de envio em /painel/email; definidas, as variáveis têm precedência. Sem e-mail de envio, a aplicação inicia, não envia e-mail e o painel avisa o dono (ADR-003)"
 
 # ─────────────────────────────────────────────────────────────────────────────
 # ROTAS E VIEWS
@@ -231,7 +251,8 @@ authentication:
     bridge: "Rota /api/auth/* converte a requisição do Fastify para Request da web e chama auth.handler."
     rate_limit: "@fastify/rate-limit por rota (global: false), com o IP de TRUST_PROXY; limitador interno do Better Auth desligado."
     csrf: "@fastify/csrf-protection (segredo em cookie assinado); token em _csrf ou x-csrf-token."
-    email: "nodemailer por SMTP autenticado; testes injetam um Mailer que guarda as mensagens."
+    email: "nodemailer por SMTP autenticado, opcional, das variáveis SMTP_* ou da tela /painel/email (AppMailer em src/auth/mailer.ts, lido na inicialização e trocado em memória). Mailer.isConfigured() diz se há e-mail de envio; a instância fica em app.mailer. Sem SMTP: em produção, envio desligado (descarta a mensagem e não a registra no log); em desenvolvimento, a mensagem vai para o log. Testes injetam um Mailer que guarda as mensagens, ou uma conexão SMTP falsa (AppDeps.smtpTransport)."
+    installer_session: "Plugin src/auth/installer-session.ts: endpoint openOwnerSession declarado com createAuthEndpoint.serverOnly (fora do roteador HTTP), que abre sessão só para usuário dono, com createSession e setSessionCookie da biblioteca."
   rules:
     - "Biblioteca pronta (ADR-003 §4); nenhum fluxo criptográfico escrito no projeto."
     - "Sessões guardadas no banco, revogáveis, sem cookieCache; cookie HttpOnly, Secure, SameSite=Lax; sessão nova a cada login."
@@ -240,12 +261,14 @@ authentication:
     - "Sem sessão: GET redireciona para /entrar (303); outros métodos recebem 401."
     - "Ação restrita ao dono usa onRequest: requireOwner (src/routes/panel/context.ts); o assistente recebe 403."
     - "Toda ação POST do painel, do instalador e do pedido de link confere o CSRF antes da validação do corpo (403)."
-    - "Instalador exige INSTALL_CODE (comparação em tempo constante) e fecha depois do primeiro dono."
+    - "Instalador exige INSTALL_CODE (comparação em tempo constante); depois do primeiro dono, só a retomada, antes da primeira passkey e nas 24 h seguintes, reabre a sessão desse dono."
+    - "Só a requisição do /instalar que criou o primeiro dono, ou a retomada com o código, abre a sessão dele (openOwnerSession); o endpoint não tem rota HTTP."
+    - "Sem e-mail de envio, todas as telas do painel mostram ao dono (nunca ao assistente) o aviso fixo 'E-mail de envio não configurado: sem link de acesso nem recuperação por e-mail' (EMAIL_MISSING_WARNING em src/views/panel.tsx), com o link para /painel/email; o /entrar avisa que o link não chega e o convite avisa que o link não saiu."
     - "Remover usuário: ninguém remove a si mesmo, e a transação trava os donos (SELECT ... FOR UPDATE) para sempre restar um dono."
     - "Link por e-mail: só para quem já tem acesso, 15 minutos, uso único, guardado como hash; o pedido responde igual exista ou não o e-mail."
     - "O link do e-mail abre /entrar/confirmar; só o botão dessa página consome o token."
     - "O pedido de link é só por /entrar/link (o endpoint /sign-in/magic-link do Better Auth fica desligado)."
-    - "Limite de tentativas: POST /instalar e /entrar/link, 5 a cada 15 minutos; GET /instalar e /api/auth/*, 30 por minuto, por IP."
+    - "Limite de tentativas: POST /instalar, /instalar/email, /painel/email e /entrar/link, 5 a cada 15 minutos; GET /instalar, /instalar/email e /api/auth/*, 30 por minuto, por IP."
     - "IDs gerados pelo Better Auth em formato UUID (advanced.database.generateId = uuid), para caber em varchar(36)."
     - "Telemetria do Better Auth desligada."
 

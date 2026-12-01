@@ -1,0 +1,127 @@
+// @ts-check
+// Progresso salvo no navegador para o corretor continuar depois (ADR-009).
+// Só os campos das listas abaixo são gravados: senhas, token e as chaves
+// geradas (AUTH_SECRET, INSTALL_CODE) nunca entram. Ao retomar, o wizard pede
+// as senhas e o token de novo e gera chaves novas.
+
+export const STORAGE_KEY = "open-real-estate:wizard:v1";
+
+/** Progresso do caminho automático, separado do guiado. */
+export const AUTO_STORAGE_KEY = "open-real-estate:wizard:auto:v1";
+
+/** Campos não secretos que podem ser salvos, com o tipo de cada um. */
+export const SAVED_FIELDS = /** @type {const} */ ({
+  provider: "string",
+  step: "string",
+  baseUrl: "string",
+  hostingDone: "boolean",
+  dbHost: "string",
+  dbPort: "string",
+  dbName: "string",
+  dbUser: "string",
+  mediaDir: "string",
+  emailSkipped: "boolean",
+  smtpHost: "string",
+  smtpPort: "string",
+  smtpUser: "string",
+  smtpFrom: "string",
+  secretsShown: "boolean",
+});
+
+/**
+ * Campos não secretos do caminho automático: o que o wizard criou na conta e
+ * as etapas concluídas, para retomar e para desfazer só o que é dele.
+ */
+export const AUTO_SAVED_FIELDS = /** @type {const} */ ({
+  provider: "string",
+  phase: "string",
+  orderId: "number",
+  planLabel: "string",
+  domainMode: "string",
+  domain: "string",
+  siteName: "string",
+  tag: "string",
+  dist: "string",
+  repository: "string",
+  username: "string",
+  rootDir: "string",
+  siteRequested: "boolean",
+  siteVhost: "string",
+  dbName: "string",
+  dbRequested: "boolean",
+  buildUuid: "string",
+  checkAfter: "string",
+  done: "string",
+  failed: "string",
+});
+
+/**
+ * @typedef {{ getItem(key: string): string | null, setItem(key: string, value: string): void, removeItem(key: string): void }} StorageLike
+ * @typedef {Record<string, string | boolean | number>} Progress
+ * @typedef {Readonly<Record<string, "string" | "boolean" | "number">>} FieldTypes
+ */
+
+/**
+ * Copia do estado só os campos da lista, com o tipo certo.
+ * @param {Record<string, unknown>} state
+ * @param {FieldTypes} [fields]
+ * @returns {Progress}
+ */
+export function pickProgress(state, fields = SAVED_FIELDS) {
+  /** @type {Progress} */
+  const progress = {};
+  for (const [key, type] of Object.entries(fields)) {
+    const value = state[key];
+    if (typeof value === type) progress[key] = /** @type {string | boolean | number} */ (value);
+  }
+  return progress;
+}
+
+/**
+ * Grava o progresso. Falhas do armazenamento (modo privado, cota) são
+ * ignoradas: o wizard funciona sem salvar.
+ * @param {StorageLike | null} storage
+ * @param {Record<string, unknown>} state
+ * @param {string} [key]
+ * @param {FieldTypes} [fields]
+ */
+export function saveProgress(storage, state, key = STORAGE_KEY, fields = SAVED_FIELDS) {
+  if (!storage) return;
+  try {
+    storage.setItem(key, JSON.stringify(pickProgress(state, fields)));
+  } catch {
+    // Sem armazenamento, o progresso só não fica salvo.
+  }
+}
+
+/**
+ * @param {StorageLike | null} storage
+ * @param {string} [key]
+ * @param {FieldTypes} [fields]
+ * @returns {Progress | null}
+ */
+export function loadProgress(storage, key = STORAGE_KEY, fields = SAVED_FIELDS) {
+  if (!storage) return null;
+  try {
+    const raw = storage.getItem(key);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw);
+    if (typeof parsed !== "object" || parsed === null) return null;
+    return pickProgress(parsed, fields);
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * @param {StorageLike | null} storage
+ * @param {string} [key]
+ */
+export function clearProgress(storage, key = STORAGE_KEY) {
+  if (!storage) return;
+  try {
+    storage.removeItem(key);
+  } catch {
+    // Nada a apagar.
+  }
+}

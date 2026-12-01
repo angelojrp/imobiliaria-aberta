@@ -5,8 +5,23 @@ import { eq } from "drizzle-orm";
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import { appSettings, users } from "../src/db/schema.js";
 import { DEFAULT_COLOR } from "../src/site/settings.js";
-import { browse, CookieJar, csrfToken, loginWithLink, nextAddress } from "./auth-helpers.js";
+import {
+  ageInstallation,
+  browse,
+  CookieJar,
+  csrfFrom,
+  csrfToken,
+  loginWithLink,
+  loginWithPasskey,
+  nextAddress,
+  registerPasskey,
+  SESSION_COOKIE,
+  seedUsers,
+} from "./auth-helpers.js";
 import { createTestApp, resetAuthData, TEST_INSTALL_CODE } from "./helpers.js";
+
+const EMAIL_MISSING =
+  "E-mail de envio não configurado: sem link de acesso nem recuperação por e-mail";
 
 const owner = { name: "Dona Exemplo", email: "dona@imobiliaria-exemplo.test" };
 const identity = { siteName: "Imobiliária Exemplo", city: "Cidade Exemplo", color: "#8B1E3F" };
@@ -30,17 +45,63 @@ describe("instalador", async () => {
     });
   }
 
-  it("cria o primeiro dono com o código de instalação e envia o link", async () => {
-    const response = await install(TEST_INSTALL_CODE);
+  it("cria o dono, abre a sessão e pede a passkey, sem enviar e-mail", async () => {
+    const jar = new CookieJar();
+    const response = await install(TEST_INSTALL_CODE, jar);
 
     expect(response.statusCode).toBe(200);
-    expect(response.body).toContain("Enviamos um link de acesso");
     const [created] = await db.select().from(users).where(eq(users.email, owner.email));
     expect(created?.role).toBe("owner");
+    expect(mailer.messages).toHaveLength(0);
+    // A sessão já está aberta e a página pede o cadastro da passkey.
+    expect(jar.get(SESSION_COOKIE)).toBeDefined();
+    expect(response.body).toContain("Cadastre a passkey deste aparelho");
+    // Depois da passkey, a etapa opcional do e-mail de envio (#107).
+    expect(response.body).toContain('data-passkey-next="/instalar/email"');
+    expect(response.body).toContain('src="/assets/passkey.js');
+    // Com e-mail de envio configurado, sem o aviso.
+    expect(response.body).not.toContain("data-email-missing");
 
-    const jar = await loginWithLink(app, mailer, owner.email);
-    const panel = await browse(app, jar, { url: "/painel" });
+    const authenticator = await registerPasskey(app, jar);
+    const passkeyJar = await loginWithPasskey(app, authenticator);
+    const panel = await browse(app, passkeyJar, { url: "/painel" });
+    expect(panel.statusCode).toBe(200);
     expect(panel.body).toContain('<span class="xs muted">dono</span>');
+    expect(panel.body).not.toContain("data-email-missing");
+    expect(mailer.messages).toHaveLength(0);
+
+    // O link por e-mail continua valendo como recuperação.
+    const linkJar = await loginWithLink(app, mailer, owner.email);
+    expect((await browse(app, linkJar, { url: "/painel" })).statusCode).toBe(200);
+  });
+
+  it("explica o que fazer quando o navegador não aceita passkey", async () => {
+    const page = await app.inject({ url: "/instalar" });
+    // Revelado por assets/passkey.js antes de criar o dono.
+    expect(page.body).toContain("data-passkey-unsupported hidden");
+    expect(page.body).toContain("Este navegador não aceita passkey.");
+    expect(page.body).toContain("<noscript>");
+
+    const response = await install(TEST_INSTALL_CODE);
+    expect(response.body).toContain("data-passkey-unsupported hidden");
+    expect(response.body).toContain("cadastre a passkey em Painel › Segurança");
+    // Sem passkey, segue para a etapa opcional do e-mail de envio, que leva ao painel.
+    expect(response.body).toContain('href="/instalar/email"');
+  });
+
+  it("não expõe por HTTP a abertura de sessão do instalador", async () => {
+    await install(TEST_INSTALL_CODE);
+    const [created] = await db.select().from(users).where(eq(users.email, owner.email));
+    for (const url of ["/api/auth/open-owner-session", "/api/auth/openOwnerSession"]) {
+      const jar = new CookieJar();
+      const response = await browse(app, jar, {
+        method: "POST",
+        url,
+        json: { userId: created?.id },
+      });
+      expect(response.statusCode).toBe(404);
+      expect(jar.get(SESSION_COOKIE)).toBeUndefined();
+    }
   });
 
   it("mostra as verificações de ambiente antes do formulário", async () => {
@@ -115,8 +176,10 @@ describe("instalador", async () => {
     expect(await db.select().from(users)).toHaveLength(0);
   });
 
-  it("recusa código errado sem criar usuário", async () => {
-    const response = await install("codigo-errado-0000");
+  it("recusa código errado sem criar usuário nem abrir sessão", async () => {
+    const jar = new CookieJar();
+    const response = await install("codigo-errado-0000", jar);
+    expect(jar.get(SESSION_COOKIE)).toBeUndefined();
 
     expect(response.statusCode).toBe(403);
     expect(response.body).toContain("Código de instalação incorreto");
@@ -124,11 +187,14 @@ describe("instalador", async () => {
     expect(mailer.messages).toHaveLength(0);
   });
 
-  it("fecha depois da instalação", async () => {
-    await install(TEST_INSTALL_CODE);
+  it("fecha depois da primeira passkey", async () => {
+    const jar = new CookieJar();
+    await install(TEST_INSTALL_CODE, jar);
+    await registerPasskey(app, jar);
 
     const page = await app.inject({ url: "/instalar" });
     expect(page.statusCode).toBe(404);
+    expect(page.body).not.toContain('name="code"');
 
     const again = await browse(app, new CookieJar(), {
       method: "POST",
@@ -137,6 +203,90 @@ describe("instalador", async () => {
     });
     expect(again.statusCode).toBe(403); // sem CSRF
     expect(await db.select().from(users)).toHaveLength(1);
+  });
+
+  async function resume(code: string, jar = new CookieJar()) {
+    const csrf = await csrfToken(app, jar, "/instalar");
+    return browse(app, jar, {
+      method: "POST",
+      url: "/instalar/retomar",
+      form: { _csrf: csrf, code },
+      remoteAddress: nextAddress(),
+    });
+  }
+
+  it("retoma com o código antes da passkey, sem criar outro dono", async () => {
+    await install(TEST_INSTALL_CODE);
+
+    // Outro navegador (a sessão inicial não abriu ou a página fechou).
+    const page = await app.inject({ url: "/instalar" });
+    expect(page.statusCode).toBe(200);
+    expect(page.body).toContain("a passkey ainda não foi cadastrada");
+    expect(page.body).toContain('action="/instalar/retomar"');
+    // A retomada só pede o código: nada dos dados do dono nem do site.
+    expect(page.body).not.toContain('name="email"');
+    expect(page.body).not.toContain(owner.email);
+
+    const wrongJar = new CookieJar();
+    const wrong = await resume("codigo-errado-0000", wrongJar);
+    expect(wrong.statusCode).toBe(403);
+    expect(wrong.body).toContain("Código de instalação incorreto");
+    expect(wrongJar.get(SESSION_COOKIE)).toBeUndefined();
+
+    const jar = new CookieJar();
+    const response = await resume(TEST_INSTALL_CODE, jar);
+    expect(response.statusCode).toBe(200);
+    expect(response.body).toContain("Cadastre a passkey deste aparelho");
+    expect(jar.get(SESSION_COOKIE)).toBeDefined();
+    expect(await db.select().from(users)).toHaveLength(1);
+
+    const authenticator = await registerPasskey(app, jar);
+    const passkeyJar = await loginWithPasskey(app, authenticator);
+    expect((await browse(app, passkeyJar, { url: "/painel" })).statusCode).toBe(200);
+
+    // Com a passkey cadastrada, a retomada fecha.
+    expect((await app.inject({ url: "/instalar" })).statusCode).toBe(404);
+    const late = await browse(app, new CookieJar(), {
+      method: "POST",
+      url: "/instalar/retomar",
+      form: { code: TEST_INSTALL_CODE },
+    });
+    expect(late.statusCode).toBe(403); // sem CSRF, e o formulário não existe mais
+  });
+
+  it("não retoma passado o prazo da instalação", async () => {
+    await install(TEST_INSTALL_CODE);
+    await ageInstallation(db, 25);
+
+    const page = await app.inject({ url: "/instalar" });
+    expect(page.statusCode).toBe(404);
+    expect(page.body).not.toContain('name="code"');
+  });
+
+  it("recusa a retomada sem token CSRF", async () => {
+    await install(TEST_INSTALL_CODE);
+    const response = await app.inject({
+      method: "POST",
+      url: "/instalar/retomar",
+      payload: new URLSearchParams({ code: TEST_INSTALL_CODE }).toString(),
+      headers: { "content-type": "application/x-www-form-urlencoded" },
+    });
+    expect(response.statusCode).toBe(403);
+    expect(response.headers["set-cookie"] ?? "").not.toContain(SESSION_COOKIE);
+  });
+
+  it("a retomada antes da instalação volta para o formulário", async () => {
+    const jar = new CookieJar();
+    const csrf = await csrfToken(app, jar, "/instalar");
+    const response = await browse(app, jar, {
+      method: "POST",
+      url: "/instalar/retomar",
+      form: { _csrf: csrf, code: TEST_INSTALL_CODE },
+      remoteAddress: nextAddress(),
+    });
+    expect(response.statusCode).toBe(303);
+    expect(response.headers.location).toBe("/instalar");
+    expect(await db.select().from(users)).toHaveLength(0);
   });
 
   it("não cria dois donos em instalações simultâneas", async () => {
@@ -225,5 +375,96 @@ describe("instalador sem INSTALL_CODE", async () => {
     });
     expect(response.statusCode).toBe(403);
     expect(await db.select().from(users)).toHaveLength(0);
+  });
+});
+
+describe("produção sem e-mail de envio", async () => {
+  // Sem SMTP_*: a aplicação inicia em produção com o envio real (desligado).
+  const { app, db } = await createTestApp(
+    {
+      NODE_ENV: "production",
+      SMTP_HOST: undefined,
+      SMTP_USER: undefined,
+      SMTP_PASSWORD: undefined,
+      SMTP_FROM: undefined,
+    },
+    { configMailer: true },
+  );
+  afterAll(() => app.close());
+  beforeEach(() => resetAuthData(db));
+
+  it("inicia, recomenda o e-mail no diagnóstico e instala com passkey", async () => {
+    expect(app.mailer.isConfigured()).toBe(false);
+    const jar = new CookieJar();
+    const page = await browse(app, jar, { url: "/instalar" });
+    expect(page.statusCode).toBe(200);
+    expect(page.body).toContain('data-check="smtp" data-status="warning"');
+    expect(page.body).toContain('name="code"');
+
+    const response = await browse(app, jar, {
+      method: "POST",
+      url: "/instalar",
+      form: { _csrf: csrfFrom(page.body), code: TEST_INSTALL_CODE, ...fields },
+      remoteAddress: nextAddress(),
+    });
+    expect(response.statusCode).toBe(200);
+    expect(response.body).toContain("Cadastre a passkey deste aparelho");
+    expect(response.body).toContain(EMAIL_MISSING);
+    expect(response.body).toContain("Configure também o e-mail de envio");
+
+    const authenticator = await registerPasskey(app, jar);
+    const passkeyJar = await loginWithPasskey(app, authenticator);
+    const panel = await browse(app, passkeyJar, { url: "/painel" });
+    expect(panel.statusCode).toBe(200);
+    expect(panel.body).toContain(EMAIL_MISSING);
+  });
+
+  it("avisa na tela de entrada que o link por e-mail não chega", async () => {
+    const page = await app.inject({ url: "/entrar" });
+    expect(page.body).toContain("o link não chega");
+  });
+});
+
+describe("aviso de e-mail de envio no painel", async () => {
+  // O mailer falso diz que não há e-mail de envio, mas guarda os links para os testes entrarem.
+  const { app, db, mailer } = await createTestApp({}, { emailConfigured: false });
+  afterAll(() => app.close());
+  beforeEach(async () => {
+    await resetAuthData(db);
+    mailer.messages.length = 0;
+  });
+
+  it("aparece só para o dono, em todas as telas do painel", async () => {
+    const seeded = await seedUsers(db);
+    const ownerJar = await loginWithLink(app, mailer, seeded.owner.email);
+    for (const url of ["/painel", "/painel/imoveis", "/painel/seguranca"]) {
+      const page = await browse(app, ownerJar, { url });
+      expect(page.statusCode).toBe(200);
+      expect(page.body).toContain(EMAIL_MISSING);
+    }
+
+    const assistantJar = await loginWithLink(app, mailer, seeded.assistant.email);
+    const assistantPanel = await browse(app, assistantJar, { url: "/painel" });
+    expect(assistantPanel.statusCode).toBe(200);
+    expect(assistantPanel.body).not.toContain(EMAIL_MISSING);
+  });
+
+  it("avisa o dono que o convite não foi enviado por e-mail", async () => {
+    const seeded = await seedUsers(db);
+    const jar = await loginWithLink(app, mailer, seeded.owner.email);
+    mailer.messages.length = 0;
+    const page = await browse(app, jar, { url: "/painel/seguranca" });
+    const response = await browse(app, jar, {
+      method: "POST",
+      url: "/painel/seguranca/usuarios",
+      form: {
+        _csrf: csrfFrom(page.body),
+        name: "Pessoa Exemplo",
+        email: "pessoa@imobiliaria-exemplo.test",
+        role: "assistant",
+      },
+    });
+    expect(response.headers.location).toBe("/painel/seguranca?aviso=convite-sem-email");
+    expect(mailer.messages).toHaveLength(0);
   });
 });

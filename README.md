@@ -20,11 +20,11 @@ A validação inicial será um piloto com corretores independentes e pequenas im
 - **Variáveis de ambiente** definidas pelo painel da hospedagem, como `DATABASE_URL`.
 - Banco **MySQL 8.4** ou **MariaDB 11.4** ou superior, no mesmo servidor da aplicação.
 - Um **diretório gravável fora da pasta de deploy**, para as fotos sobreviverem às atualizações. O caminho absoluto vai na variável `MEDIA_DIR`.
-- **SMTP autenticado** nas portas 465 ou 587, da própria hospedagem ou de um serviço externo, para o link de acesso por e-mail.
+- Recomendado: **SMTP autenticado** nas portas 465 ou 587, da própria hospedagem ou de um serviço externo, para o link de acesso e a recuperação por e-mail. Sem ele, o site funciona e o dono entra só com passkey.
 - HTTPS fornecido pela hospedagem.
 - Pelo menos **1 GB de RAM** e **10 GB de disco**, com **backup diário** do banco e dos arquivos.
 
-Esses requisitos foram validados numa hospedagem compartilhada real. Os resultados e o [plano de referência](docs/adr/adr-002-stack-da-aplicacao.md#plano-de-referência) estão no [ADR-002](docs/adr/adr-002-stack-da-aplicacao.md#validação-em-hospedagem-real). Para instalar, siga o [roteiro de instalação](docs/guides/installation.md); para atualizar, o [roteiro de atualização](docs/guides/updating.md).
+Esses requisitos foram validados numa hospedagem compartilhada real. Os resultados e o [plano de referência](docs/adr/adr-002-stack-da-aplicacao.md#plano-de-referência) estão no [ADR-002](docs/adr/adr-002-stack-da-aplicacao.md#validação-em-hospedagem-real). Para instalar, use o [assistente de instalação](https://angelojrp.github.io/open-real-estate/wizard/), que guia cada etapa no navegador, ou siga o [roteiro de instalação](docs/guides/installation.md); para atualizar, o [roteiro de atualização](docs/guides/updating.md).
 
 ## Desenvolvimento local
 

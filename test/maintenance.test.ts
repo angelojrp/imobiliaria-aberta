@@ -1,5 +1,5 @@
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
-import { seedUsers } from "./auth-helpers.js";
+import { ageInstallation, seedUsers } from "./auth-helpers.js";
 import { createTestApp, resetAuthData } from "./helpers.js";
 
 const migrationError = Object.assign(new Error("connect ECONNREFUSED"), { code: "ECONNREFUSED" });
@@ -66,6 +66,7 @@ describe("modo de manutenção com o banco já corrigido", async () => {
 
   it("não reabre o instalador de um site já instalado", async () => {
     await seedUsers(db);
+    await ageInstallation(db, 48);
     const response = await app.inject({ url: "/instalar" });
 
     expect(response.statusCode).toBe(404);

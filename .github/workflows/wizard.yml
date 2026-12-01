@@ -1,0 +1,70 @@
+name: wizard
+
+# Publica o wizard de instalação (wizard/, ADR-009) no GitHub Pages, em
+# <pages>/wizard/, sempre com o conteúdo da main. Grava ao lado o release.json
+# com a versão mais recente publicada, que o wizard usa no link direto do ZIP,
+# e a branch com o ZIP dela (dist), que a instalação automática clona.
+#
+# Roda a cada push na main que muda o wizard e ao fim do workflow de release,
+# quando sai uma versão nova. Pré-requisitos no repositório: Pages com a fonte
+# "GitHub Actions" e o ambiente github-pages aceitando as branches main e
+# develop (o workflow_run roda no contexto da branch padrão).
+
+on:
+  push:
+    branches: [main]
+    paths: ["wizard/**", ".github/workflows/wizard.yml"]
+  workflow_run:
+    workflows: [release]
+    types: [completed]
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  montar:
+    if: github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success'
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          # Publicação só a partir da main, qualquer que seja o gatilho.
+          ref: main
+      - name: Montar a página
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p _site
+          cp -r wizard _site/wizard
+          rm -f _site/wizard/README.md
+          # Release mais recente publicada (rascunhos e pré-releases ficam de fora).
+          TAG=$(gh release view --repo "$GITHUB_REPOSITORY" --json tagName --jq .tagName 2>/dev/null || true)
+          # Branch com o ZIP dessa versão, para a instalação automática (release.yml).
+          # Sem ela, o wizard oferece só o caminho guiado.
+          DIST=""
+          if [ -n "$TAG" ] && gh api "repos/$GITHUB_REPOSITORY/contents/open-real-estate-$TAG.zip?ref=dist" --silent 2>/dev/null; then
+            DIST=dist
+          fi
+          jq -n --arg repository "$GITHUB_REPOSITORY" --arg tag "$TAG" --arg dist "$DIST" \
+            '{repository: $repository, tag: $tag, dist: $dist}' > _site/wizard/release.json
+          cat _site/wizard/release.json
+      - uses: actions/upload-pages-artifact@v3
+
+  publicar:
+    needs: montar
+    runs-on: ubuntu-24.04
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}wizard/
+    steps:
+      - id: deploy
+        uses: actions/deploy-pages@v4

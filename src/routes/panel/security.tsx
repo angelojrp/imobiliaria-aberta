@@ -33,6 +33,8 @@ import { panelOf, ROLE_LABELS, requireOwner } from "./context.js";
 /** Avisos depois de cada ação; a URL só carrega o código, nunca o texto. */
 const NOTICES: Record<string, string> = {
   "convite-enviado": "Acesso criado. Enviamos um link para o e-mail da pessoa.",
+  "convite-sem-email":
+    "Acesso criado, mas o e-mail de envio não está configurado: a pessoa não recebeu o link de acesso.",
   "email-em-uso": "Este e-mail já tem acesso ao painel.",
   "dados-invalidos": "Confira o nome, o e-mail e o papel informados.",
   "usuario-removido": "Acesso removido. As sessões e passkeys da pessoa foram apagadas.",
@@ -108,7 +110,8 @@ export const securityRoutes: FastifyPluginAsyncTypebox<SecurityOptions> = async 
             <div class="alert alert-warn" role="status">
               <Icon name="alert" />
               <span>
-                <b>Atenção.</b> Nenhuma passkey cadastrada: você só entra pelo link por e-mail.
+                <b>Atenção.</b> Nenhuma passkey cadastrada: você só entra pelo link por e-mail ou
+                enquanto esta sessão durar.
               </span>
             </div>
           ) : (
@@ -335,6 +338,9 @@ export const securityRoutes: FastifyPluginAsyncTypebox<SecurityOptions> = async 
         throw error;
       }
       request.log.info({ role }, "painel: acesso criado");
+      if (!request.server.mailer.isConfigured()) {
+        return reply.redirect(back("convite-sem-email"), 303);
+      }
       await sendAccessLink(auth, request, email);
       return reply.redirect(back("convite-enviado"), 303);
     },

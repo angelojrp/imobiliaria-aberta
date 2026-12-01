@@ -6,11 +6,11 @@ Guia prático para hospedagem, ambiente local e CI. Fonte normativa: [`../bluepr
 
 ## 1. Hospedagem da instalação
 
-A instalação roda em hospedagem compartilhada com **Node.js gerenciado** e **MySQL** ou **MariaDB**. A documentação descreve requisitos e não cita provedores pelo nome, exceto no [plano de referência](../../docs/adr/adr-002-stack-da-aplicacao.md#plano-de-referência) do ADR-002.
+A instalação roda em hospedagem compartilhada com **Node.js gerenciado** e **MySQL** ou **MariaDB**. A documentação descreve requisitos e não cita provedores pelo nome. As exceções são o [plano de referência](../../docs/adr/adr-002-stack-da-aplicacao.md#plano-de-referência) do ADR-002 e a interface e os adaptadores do [wizard de instalação](#5-wizard-de-instalação) ([ADR-009](../../docs/adr/adr-009-wizard-de-instalacao.md)).
 
 | Etapa | O que a hospedagem executa |
 | --- | --- |
-| Instalação de dependências | `npm install` ou `npm ci`, **com** as dependências de desenvolvimento (o build precisa do `tsc`) |
+| Instalação de dependências | `npm install` ou `npm ci`, **com** as dependências de desenvolvimento (o build precisa do `tsc`). O `.npmrc` (`include=dev`) as mantém mesmo com `NODE_ENV=production` nas variáveis do site, que a hospedagem carrega no build. |
 | Build | `npm run build` (gera `dist/`) |
 | Inicialização | `npm start` (`node dist/server.js`) ou um carregador próprio que faz `require()` do arquivo de entrada `dist/server.js`. Em ambos os casos, a aplicação aplica as migrações e chama `listen()`. |
 
@@ -19,12 +19,12 @@ Configuração no painel da hospedagem:
 - **Versão do Node.js:** 22 ou 24.
 - **Arquivo de entrada:** `dist/server.js`. **Script de build:** `build`.
 - **Variáveis obrigatórias:**
-  - `DATABASE_URL`, no formato `mysql://usuario:senha@127.0.0.1:3306/banco`. Use `127.0.0.1`, e não `localhost`, que pode resolver para IPv6. A hospedagem não injeta as credenciais do banco.
+  - `DATABASE_URL`, no formato `mysql://usuario:senha@127.0.0.1:3306/banco`. Use `127.0.0.1`, e não `localhost`, que pode resolver para IPv6. O banco criado pelo painel não injeta as credenciais. Algumas hospedagens, quando o banco é criado pela API, gravam sozinhas `DB_*` e `DATABASE_URL` (com `localhost` e uma senha que não devolvem). Como a troca das variáveis costuma ser total, a instalação automática gera a senha do banco e grava todas as variáveis juntas.
   - `BASE_URL`: o endereço público do site, com `https://`. As passkeys ficam vinculadas a esse domínio.
   - `AUTH_SECRET`: pelo menos 32 caracteres aleatórios.
-  - `SMTP_HOST`, `SMTP_PORT` (465 ou 587), `SMTP_USER`, `SMTP_PASSWORD` e `SMTP_FROM`: sem SMTP a aplicação não inicia em produção.
   - `INSTALL_CODE`: pelo menos 12 caracteres, exigido pelo instalador (`/instalar`) para criar o primeiro dono. Pode sair depois.
   - `MEDIA_DIR`: caminho absoluto de um diretório gravável **fora da pasta de deploy**, onde ficam as fotos (ex.: `/home/usuario/fotos-do-site`). Sem ele, ou com um caminho relativo ou dentro da pasta da aplicação, a aplicação não inicia em produção. O instalador confere a gravação e recusa diretório dentro da aplicação, inclusive por link simbólico. Inclua esse diretório no backup.
+- **E-mail de envio (recomendado):** `SMTP_HOST`, `SMTP_PORT` (465 ou 587), `SMTP_USER`, `SMTP_PASSWORD` e `SMTP_FROM`. Sem os quatro obrigatórios (a porta tem padrão), a aplicação inicia em produção, mas não envia e-mail: o dono entra só com passkey, sem link de acesso nem recuperação por e-mail, e o painel mostra esse aviso a ele ([ADR-003](../../docs/adr/adr-003-autenticacao-do-painel.md)).
 - **Variáveis opcionais:** `TRUST_PROXY` (proxies confiáveis para o IP do visitante, usado no limite de tentativas), `SITE_NAME` (nome exibido só antes da instalação), `UPDATE_CHECK_URL` (lista de versões publicadas; vazio desliga o aviso de versão nova) e as que têm padrão em [`src/config.ts`](../../src/config.ts).
 
 O que a validação mostrou ([ADR-002](../../docs/adr/adr-002-stack-da-aplicacao.md#validação-em-hospedagem-real)):
@@ -35,9 +35,9 @@ O que a validação mostrou ([ADR-002](../../docs/adr/adr-002-stack-da-aplicacao
 - **O carregador intercepta o `listen()`.** A porta é ignorada, e o endereço remoto das requisições aparece como `127.0.0.1`.
 - **O log do console** fica dentro da versão publicada e se perde com ela.
 - **O banco encerra conexões ociosas em 20 s.** O pool fecha as dele antes disso.
-- **SMTP:** a porta 25 pode estar bloqueada. Use 465 ou 587 com autenticação.
+- **SMTP (quando usado):** a porta 25 pode estar bloqueada. Use 465 ou 587 com autenticação.
 
-O passo a passo para o corretor está no [roteiro de instalação](../../docs/guides/installation.md). O instalador (`/instalar`) confere Node.js, banco (versão e tabelas), gravação em `MEDIA_DIR` e `INSTALL_CODE` antes de liberar o formulário. Mudou um requisito? Atualize o roteiro, as verificações em [`src/installer/environment.ts`](../../src/installer/environment.ts) e o README no mesmo PR.
+O passo a passo para o corretor está no [roteiro de instalação](../../docs/guides/installation.md). O instalador (`/instalar`) confere Node.js, banco (versão e tabelas), gravação em `MEDIA_DIR` e `INSTALL_CODE` antes de liberar o formulário, e recomenda o e-mail de envio quando ele falta. Mudou um requisito? Atualize o roteiro, as verificações em [`src/installer/environment.ts`](../../src/installer/environment.ts) e o README no mesmo PR.
 
 ---
 
@@ -100,7 +100,7 @@ Para testar com MariaDB, defina `DB_IMAGE=mariadb:11.4` no `.env` e rode `make c
 - **Senha do banco trocada depois do primeiro `up`:** o volume mantém a senha antiga. Rode `make clean` e suba de novo.
 - **`Permission denied` em `node_modules` ou `dist`:** o contêiner roda com o seu uid/gid, que o `Makefile` exporta. Se chamar `docker compose` diretamente, rode antes `export HOST_UID=$(id -u) HOST_GID=$(id -g)`.
 - **Script de inicialização do banco:** os arquivos em `docker/mysql-init/` **não** podem ter bit de execução. O entrypoint só carrega com `source` os scripts não executáveis.
-- **Link de acesso no ambiente local:** sem `SMTP_*` no `.env`, o e-mail com o link aparece no log do `make up` (só em desenvolvimento). O link aponta para o `BASE_URL` do `.env.example` (`http://localhost:3000`). Para criar o primeiro dono, abra `/instalar` e use o `INSTALL_CODE` do `.env`. A passkey funciona em `localhost` sem HTTPS.
+- **Primeiro dono e link de acesso no ambiente local:** abra `/instalar` e use o `INSTALL_CODE` do `.env`; o instalador abre a sessão e pede a passkey, que funciona em `localhost` sem HTTPS. Sem `SMTP_*` no `.env`, o e-mail com o link de acesso aparece no log do `make up` (só em desenvolvimento; em produção, nada é registrado). O link aponta para o `BASE_URL` do `.env` (`http://localhost:3000`).
 - **`make commit-check` e `make release-notes` usam o git do host:** o contêiner não tem git. O `scripts/git-input.sh` extrai os commits e as tags e os passa pela entrada padrão. A versão anterior é a maior tag `vX.Y.Z` abaixo da nova, e não a alcançável pelo histórico, porque as tags ficam em commits da `main`.
 - **Banco "pronto" cedo demais:** o healthcheck testa via TCP (`127.0.0.1`), porque o servidor temporário da inicialização só aceita socket.
 
@@ -112,6 +112,7 @@ Para testar com MariaDB, defina `DB_IMAGE=mariadb:11.4` no `.env` e rode `make c
 - Matriz: MySQL 8.4 em AMD64 e ARM64, e MariaDB 11.4 em AMD64.
 - O [`commits.yml`](../../.github/workflows/commits.yml) roda `make commit-check` em cada PR: commits que não são merge e título no padrão `tipo(escopo opcional): descrição`. Nos PRs com origem em `wip/*` ou `develop`, que entram por merge commit, o título não é conferido.
 - O [`release.yml`](../../.github/workflows/release.yml) roda a cada push na `main`: abre ou atualiza o PR de release e, quando ele é mesclado, publica a versão (seção 4).
+- O [`wizard.yml`](../../.github/workflows/wizard.yml) publica o wizard de instalação no GitHub Pages a partir da `main` (seção 5).
 - `main` e `develop` só aceitam código por PR, sem exceções, nem para os workflows. Os workflows abrem PRs (o de release e o de back-merge), mas não fazem push nessas branches. A opção do repositório que permite ao GitHub Actions criar PRs precisa estar ligada.
 - PRs abertos pelo `GITHUB_TOKEN` não disparam o CI sozinhos. Dispare o workflow `CI` na branch do PR ou feche e reabra o PR.
 
@@ -143,3 +144,30 @@ Nos testes, `createTestApp()` deixa `UPDATE_CHECK_URL` vazio; os testes de atual
 - [ ] Dependência nova? Versão exata no `package.json`, `package-lock.json` atualizado, licença na lista `dependency_licenses` do blueprint (`make license-check`) e `make verify` verde.
 - [ ] Mudança de build ou inicialização? Confira o contrato da seção 1 e rode `make build require-check`.
 - [ ] Mudança no fluxo de versão (`release-please-config.json`, `scripts/release*`, `release.yml`, `commits.yml`)? Atualize o [guia de publicação](../../docs/guides/releasing.md) e teste o ZIP com o disparo manual do `release.yml` na branch.
+
+---
+
+## 5. Wizard de instalação
+
+Decisão: [ADR-009](../../docs/adr/adr-009-wizard-de-instalacao.md). Uma página estática em [`wizard/`](../../wizard/README.md), fora de `src/` e do ZIP da release (`export-ignore` no [`.gitattributes`](../../.gitattributes)), que leva o corretor até o `/instalar` rodando só no navegador dele. A escolha do provedor e o caminho guiado vieram na issue [#108](https://github.com/angelojrp/open-real-estate/issues/108); o primeiro adaptador automático, o do provedor do plano de referência, na [#109](https://github.com/angelojrp/open-real-estate/issues/109).
+
+- **Publicação:** <https://angelojrp.github.io/open-real-estate/wizard/>, pelo [`wizard.yml`](../../.github/workflows/wizard.yml), sempre com o conteúdo da `main`: a cada push na `main` que muda o wizard e ao fim do `release.yml`. O workflow grava o `release.json` com a versão mais recente, para o link direto do ZIP, e com a branch `dist` quando ela tem o ZIP dessa versão. O repositório precisa do Pages com a fonte "GitHub Actions" e do ambiente `github-pages` aceitando a `main` e a `develop`.
+- **Sem build:** HTML, CSS e módulos JavaScript servidos como estão, sem dependências. A lógica pura (`wizard/lib/`, `wizard/providers/`) tem `// @ts-check` e entra no `make typecheck` (`allowJs`).
+- **Etapas do guiado:** hospedagem (`BASE_URL`), banco (`DATABASE_URL`, com usuário, senha e nome codificados por `encodeURIComponent`), pasta das fotos (`MEDIA_DIR`, com aviso dentro de `public_html`), e-mail opcional (`SMTP_*`), configurações (todas as variáveis, `AUTH_SECRET` e `INSTALL_CODE` gerados, copiar e baixar `.env`) e publicar (ZIP, opções de build, código e link do `/instalar`).
+- **Testes:** `test/wizard-config.test.ts` confere as variáveis geradas contra o `loadConfig` e o leitor de URL do mysql2, inclusive senhas com caracteres especiais, e o `.env` contra o `util.parseEnv` do Node. `test/wizard-ui.test.ts` percorre as etapas com happy-dom e confere que nada secreto vai para o armazenamento do navegador e que a única requisição é a do `release.json`.
+
+- **Adaptadores** em `wizard/providers/<id>/`, `automatic` (API do provedor) ou `guided` (telas do painel). "Outro provedor" é o guiado genérico, sem imagens. Cada um declara `id`, `name`, `mode`, `requirements`, `steps` e `checkedAt`; o automático implementa, por etapa, leitura do estado, plano, execução e desfazer.
+- **Nomes de provedores:** permitidos só na interface do wizard e em `wizard/providers/`. README, guias, ADRs, blueprints e handbooks continuam genéricos.
+- **Segredos:** token e senhas só na memória da página. O progresso salvo no navegador não guarda segredo. `AUTH_SECRET`, `INSTALL_CODE` e a senha do banco são gerados com `crypto.getRandomValues`. Segredos saem só para a hospedagem.
+- **CSP estrita:** `default-src 'self'`, `connect-src` limitado à própria página e às APIs dos adaptadores automáticos, `frame-ancestors 'none'`. Nenhum script, fonte ou estilo de terceiros, nenhum analytics. No GitHub Pages a CSP vai em `<meta>`, onde `frame-ancestors` não vale: a página se recusa a rodar dentro de frame por script. Nada de `style=` nem de script inline, que a CSP bloqueia.
+- **Conta da hospedagem:** nunca substituir nem apagar um site existente; nada de "sobrescrever". O desfazer remove só o que o wizard criou, na ordem inversa, e **nunca o site principal da conta**, que pode levar a conta inteira junto.
+- **Origem da versão:** o `open-real-estate-vX.Y.Z.zip` da release mais recente (seção 4), sem conectar o GitHub ao painel. No automático, o navegador não envia o ZIP: o `release.yml` grava o ZIP na branch pública `dist` (commit único, com o ZIP da versão anterior ao lado), a hospedagem a clona por HTTPS numa pasta do site e faz o build do ZIP clonado.
+- **Caminho automático:** `wizard/auto.js` (telas), `wizard/lib/automatic.js` (execução, retomada e desfazer), `wizard/lib/api.js` (cliente preso à `apiOrigin` do adaptador) e `wizard/providers/<id>/` (etapas). Cada etapa lê a conta antes de criar, marca no progresso o que pediu para criar e roda de novo sem duplicar. Os segredos não ficam salvos: ao retomar numa página nova, a etapa de configurações troca a senha do banco criado pelo wizard e grava chaves novas. Testes contra a API simulada em `test/wizard-automatic.test.ts`.
+- **CORS:** se a API de um provedor recusar o navegador, o caminho automático dele vai para um executável local com o mesmo adaptador. Proxy do projeto não é opção.
+
+### Checklist antes de mexer no wizard
+
+- [ ] Algum segredo foi para `localStorage`, `sessionStorage`, IndexedDB, cookie, endereço da página ou log? Não pode.
+- [ ] Alguma chamada nova altera a conta? Precisa ler o estado antes, pedir confirmação e ter o desfazer correspondente, que nunca toca no site principal.
+- [ ] Dependência ou domínio novo? Empacotado no repositório, licença na lista aceita e, se for API, no `connect-src` da CSP.
+- [ ] Adaptador novo ou alterado? `checkedAt` atualizado e evidência de instalação completa até o `/instalar` no PR.

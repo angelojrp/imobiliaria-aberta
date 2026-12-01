@@ -1,9 +1,10 @@
 import { createHash, generateKeyPairSync, randomBytes, sign } from "node:crypto";
 import { isoBase64URL, isoCBOR } from "@simplewebauthn/server/helpers";
+import { eq } from "drizzle-orm";
 import type { FastifyInstance, LightMyRequestResponse } from "fastify";
 import { createUser, installOwner } from "../src/auth/users.js";
 import type { Database } from "../src/db/client.js";
-import type { Role } from "../src/db/schema.js";
+import { appSettings, type Role } from "../src/db/schema.js";
 import { type CapturingMailer, TEST_BASE_URL } from "./helpers.js";
 
 /** Cookies de um navegador simulado, alimentados pelas respostas do inject. */
@@ -157,6 +158,12 @@ export async function seedUsers(db: Database): Promise<SeededUsers> {
   };
 }
 
+/** Recua a marca de instalação: o site foi instalado há `hours` horas. */
+export async function ageInstallation(db: Database, hours: number): Promise<void> {
+  const value = new Date(Date.now() - hours * 60 * 60 * 1000).toISOString();
+  await db.update(appSettings).set({ value }).where(eq(appSettings.key, "owner_created_at"));
+}
+
 // ── Autenticador WebAuthn em software ────────────────────────────────────────
 // Gera respostas reais (attestation "none" e assinatura ES256) para os
 // endpoints de passkey, como um aparelho faria.
@@ -254,4 +261,44 @@ export class SoftAuthenticator {
       authenticatorAttachment: "platform",
     };
   }
+}
+
+/** Cadastra uma passkey com a sessão do navegador simulado e devolve o autenticador. */
+export async function registerPasskey(
+  app: FastifyInstance,
+  jar: CookieJar,
+  name = "Celular de teste",
+): Promise<SoftAuthenticator> {
+  const authenticator = new SoftAuthenticator();
+  const options = await browse(app, jar, {
+    url: `/api/auth/passkey/generate-register-options?${new URLSearchParams({ name })}`,
+  });
+  if (options.statusCode !== 200) throw new Error(`Opções de cadastro: ${options.statusCode}`);
+  const verified = await browse(app, jar, {
+    method: "POST",
+    url: "/api/auth/passkey/verify-registration",
+    json: { response: authenticator.register(options.json()), name },
+  });
+  if (verified.statusCode !== 200) throw new Error(`Cadastro da passkey: ${verified.statusCode}`);
+  return authenticator;
+}
+
+/** Entra com a passkey num navegador novo e devolve os cookies da sessão. */
+export async function loginWithPasskey(
+  app: FastifyInstance,
+  authenticator: SoftAuthenticator,
+): Promise<CookieJar> {
+  const jar = new CookieJar();
+  const options = await browse(app, jar, {
+    url: "/api/auth/passkey/generate-authenticate-options",
+  });
+  const response = await browse(app, jar, {
+    method: "POST",
+    url: "/api/auth/passkey/verify-authentication",
+    json: { response: authenticator.authenticate(options.json()) },
+  });
+  if (response.statusCode !== 200 || !jar.get(SESSION_COOKIE)) {
+    throw new Error(`Entrada com passkey falhou: ${response.statusCode}`);
+  }
+  return jar;
 }

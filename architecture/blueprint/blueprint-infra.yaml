@@ -7,11 +7,13 @@ decisions:
   - ../../docs/adr/adr-001-instalacao-individual.md
   - ../../docs/adr/adr-002-stack-da-aplicacao.md
   - ../../docs/adr/adr-005-licenca-do-projeto.md
+  - ../../docs/adr/adr-009-wizard-de-instalacao.md
 
 description: >
   Escopo infra: requisitos de hospedagem, build e inicialização, ambiente
-  local, tarefas, CI e atualização. Provedores não são citados pelo nome,
-  exceto no plano de referência (reference_plan).
+  local, tarefas, CI, atualização e wizard de instalação. Provedores não são
+  citados pelo nome, exceto no plano de referência (reference_plan) e na
+  interface e nos adaptadores do wizard (installation_wizard, ADR-009).
 
 # ─────────────────────────────────────────────────────────────────────────────
 # HOSPEDAGEM (instalação individual)
@@ -24,9 +26,9 @@ hosting_requirements:
   deploy: "Repositório Git ou ZIP, com build automático"
   https: "Fornecido pela hospedagem"
   persistent_storage: "Diretório gravável fora da pasta de deploy (MEDIA_DIR); a pasta da aplicação e a pasta pública são recriadas a cada deploy"
-  smtp: "SMTP autenticado nas portas 465 ou 587; a porta 25 pode estar bloqueada"
+  smtp: "Recomendado, não obrigatório (ADR-003): SMTP autenticado nas portas 465 ou 587; a porta 25 pode estar bloqueada. Sem SMTP, o dono entra só com passkey"
   build_contract:
-    install: "npm install ou npm ci, com devDependencies (o build precisa do tsc)"
+    install: "npm install ou npm ci, com devDependencies (o build precisa do tsc). O .npmrc (include=dev) as mantém mesmo com NODE_ENV=production nas variáveis do site, que a hospedagem carrega no build (#118)"
     build: npm run build
     entry_file: dist/server.js
     start: "npm start (node dist/server.js) ou carregador da hospedagem que faz require() do arquivo de entrada"
@@ -40,7 +42,7 @@ hosting_requirements:
   installation_guide: ../../docs/guides/installation.md
   update_guide: ../../docs/guides/updating.md
   rules:
-    - "Documentação descreve requisitos, nunca nomes de provedores, exceto em reference_plan."
+    - "Documentação descreve requisitos, nunca nomes de provedores, exceto em reference_plan e em installation_wizard.provider_names_allowed_in (ADR-009)."
     - "Requisito novo ou alterado entra no README, no roteiro de instalação e nas verificações do instalador (src/installer/environment.ts) no mesmo PR."
   reference_plan: # ADR-002, Plano de referência. Parâmetro de recursos, não exigência.
     provider: Hostinger
@@ -65,7 +67,7 @@ hosting_requirements:
     ram: "1 GB para a conta"
     disk: "10 GB"
     backups: "diários, de banco e arquivos"
-    smtp: "uma caixa no domínio do site ou serviço SMTP externo"
+    smtp: "recomendado: uma caixa no domínio do site ou serviço SMTP externo"
 
 # ─────────────────────────────────────────────────────────────────────────────
 # AMBIENTE LOCAL
@@ -80,7 +82,10 @@ root_layout:
   - "biome.json, tsconfig.json, tsconfig.build.json, vitest.config.ts, drizzle.config.ts"
   - ".github/workflows/ci.yml — make verify"
   - ".github/workflows/commits.yml — make commit-check nos PRs"
-  - ".github/workflows/release.yml — release-please na main: PR de release, tag, ZIP, notas e back-merge"
+  - ".github/workflows/release.yml — release-please na main: PR de release, tag, ZIP, notas, ZIP na branch dist e back-merge"
+  - ".github/workflows/wizard.yml — publica o wizard de instalação no GitHub Pages a partir da main"
+  - ".gitattributes — export-ignore do wizard/ no ZIP da release"
+  - "wizard/ — wizard de instalação, página estática (ADR-009)"
   - "release-please-config.json e .release-please-manifest.json — configuração e versão da última release"
   - "CHANGELOG.md — histórico das versões, gerado pelo release-please"
   - "scripts/check-docs.ts — links e caminhos da documentação"
@@ -160,6 +165,7 @@ ci:
     - { arch: amd64, db: "mariadb:11.4" }
   commits_workflow: ../../.github/workflows/commits.yml
   release_workflow: ../../.github/workflows/release.yml
+  wizard_workflow: ../../.github/workflows/wizard.yml
   rules:
     - "Qualquer falha de make verify bloqueia o PR."
     - "main e develop só aceitam código por PR, sem exceções; os workflows abrem PRs (release e back-merge), mas não fazem push nelas."
@@ -230,3 +236,58 @@ releases:
     - "Back-merge e PRs develop → main com merge commit, nunca squash."
     - "A opção do repositório que permite ao GitHub Actions criar PRs precisa estar ligada."
     - "Sem pré-versões automáticas; pré-release manual é ignorada pelo painel."
+
+# ─────────────────────────────────────────────────────────────────────────────
+# WIZARD DE INSTALAÇÃO (ADR-009)
+# ─────────────────────────────────────────────────────────────────────────────
+
+installation_wizard:
+  status: implemented # ADR-009 (#104); guiado e escolha do provedor na #108; automático na #109
+  decision: ../../docs/adr/adr-009-wizard-de-instalacao.md
+  location: "wizard/ — página estática, fora de src/ e do ZIP da release (export-ignore no .gitattributes)"
+  readme: ../../wizard/README.md
+  publish:
+    url: "https://angelojrp.github.io/open-real-estate/wizard/"
+    workflow: ../../.github/workflows/wizard.yml
+    source: "sempre a main; a cada push que muda wizard/ e ao fim do release.yml"
+    release_info: "release.json gravado na publicação ({repository, tag, dist}) para o link direto do ZIP; dist só quando a branch dist tem o ZIP da tag"
+    repository_settings: "Pages com fonte GitHub Actions; ambiente github-pages aceitando main e develop"
+  build: "Nenhum: HTML, CSS e módulos JS servidos como estão, sem dependências; wizard/lib e wizard/providers com // @ts-check (allowJs no tsconfig)"
+  guided_steps:
+    hosting: BASE_URL
+    database: "DATABASE_URL (usuário, senha e banco com encodeURIComponent)"
+    media: "MEDIA_DIR (aviso dentro de public_html ou htdocs)"
+    email: "SMTP_* (opcional)"
+    config: "NODE_ENV, MIGRATE_ON_START, AUTH_SECRET e INSTALL_CODE gerados; copiar cada uma, copiar tudo e baixar .env"
+    publish: "ZIP da release, opções de build, INSTALL_CODE e link para /instalar"
+  tests:
+    - "test/wizard-config.test.ts: variáveis contra loadConfig e o leitor de URL do mysql2; .env contra util.parseEnv"
+    - "test/wizard-ui.test.ts: etapas com happy-dom; nada secreto no armazenamento; só o release.json na rede; CSP"
+    - "test/wizard-automatic.test.ts: caminho automático contra a API simulada (test/fixtures/fake-hosting-api.ts, respostas da #105 com dados fictícios): instalação do zero, endereço com site bloqueado, token só no Authorization da API, retomada sem refazer etapas, desfazer sem tocar no site principal, pasta nova a cada clone, retomada com build começado na versão dele, alerta de inicialização lenta como aviso e nova conferência só com erros novos"
+  runtime: "Só no navegador do corretor, sem servidor do projeto. Se a API de um provedor recusar o navegador (CORS), o caminho automático dele roda num executável local com o mesmo adaptador; proxy do projeto não é opção."
+  ends_at: "/instalar do site, único lugar onde o primeiro dono é criado"
+  release_source: "open-real-estate-vX.Y.Z.zip da release mais recente (releases.artifact); não depende de conectar o GitHub ao painel. No automático, a hospedagem clona por HTTPS a branch pública dist (commit único com o ZIP da versão e o da anterior, gravado pelo release.yml; retomada sem build começado passa para a versão atual) numa pasta nova a cada clone (numa pasta já clonada a hospedagem faz git pull, que falha com a branch regravada, #118) e faz o build do ZIP clonado: o navegador não envia nem baixa o arquivo (CORS, #105)"
+  adapters:
+    path: "wizard/providers/<id>/"
+    modes:
+      automatic: "Usa a API do provedor com um token do corretor; também oferece o caminho guiado."
+      guided: "Instruções e imagens das telas do painel do provedor; o corretor preenche os dados."
+      other: "'Outro provedor': guiado genérico, com o texto do roteiro de instalação e sem imagens."
+    contract: [id, name, mode, requirements, steps, checkedAt]
+    automatic_contract: "Por etapa (AutomaticStep em wizard/providers/contract.js): leitura do estado atual, plano, execução e desfazer. Operações assíncronas acompanhadas até terminar, sem reenviar a escrita. Cada etapa roda de novo sem duplicar nada (retomar e tentar de novo a partir da que falhou); o progresso marca o que o wizard pediu para criar, e só isso é desfeito. Execução e desfazer em wizard/lib/automatic.js; cliente da API em wizard/lib/api.js."
+    stale_after: "12 meses desde checkedAt: aviso de que as telas podem ter mudado"
+    proposal: "Issue com plano e data do teste; PR com a pasta do adaptador, imagens (guiado) ou testes com respostas gravadas sem dados reais (automático) e evidência de instalação completa até o /instalar."
+  provider_names_allowed_in: ["interface do wizard", "wizard/providers/"]
+  security:
+    - "Token do provedor e senhas só na memória da página; nunca em localStorage, sessionStorage, IndexedDB, cookie, endereço da página ou log. O token vai só no cabeçalho Authorization das chamadas à apiOrigin do adaptador (wizard/lib/api.js)."
+    - "Ao retomar numa página nova, o automático troca a senha do banco que ele criou e grava AUTH_SECRET e INSTALL_CODE novos: nenhum segredo precisa ficar salvo."
+    - "Progresso salvo no navegador sem segredos (provedor, etapa, domínio, nomes); ao retomar, token e senhas são pedidos de novo."
+    - "AUTH_SECRET, INSTALL_CODE e senha do banco gerados no navegador com crypto.getRandomValues."
+    - "Segredos saem do navegador só para a própria hospedagem."
+    - "CSP estrita: default-src 'self', script-src 'self', connect-src limitado à própria página e às APIs dos adaptadores automáticos, frame-ancestors 'none'. Sem script, fonte, estilo ou analytics de terceiros."
+    - "Com a CSP em <meta> (GitHub Pages), frame-ancestors não vale: a página se recusa a rodar dentro de frame por script."
+    - "Orientar token com menor escopo e validade possíveis e revogação ao terminar."
+  hosting_safety:
+    - "Nunca substituir nem apagar um site existente; domínio, pasta, banco ou aplicação já existentes param o wizard. Sem opção de sobrescrever."
+    - "Desfazer remove só o que o wizard criou na sessão, na ordem inversa, e nunca o site principal da conta (apagá-lo numa conta com um único site removeu a conta inteira em 2026-11-30)."
+    - "Toda alteração na conta é precedida de leitura do estado e de confirmação do corretor."

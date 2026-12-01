@@ -2679,6 +2679,10 @@ main.auth {
   padding: 0 6px;
   font-weight: 700;
 }
+/* Explicação para navegador sem passkey; assets/passkey.js remove o hidden. */
+[data-passkey-unsupported][hidden] {
+  display: none;
+}
 .auth-card [data-passkey-status]:empty {
   display: none;
 }
