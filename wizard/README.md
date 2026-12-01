@@ -23,7 +23,7 @@ Página estática que leva o corretor, etapa por etapa, até o `/instalar` do si
 | `providers/hostinger/` | Provedor do [plano de referência](../docs/adr/adr-002-stack-da-aplicacao.md#plano-de-referência): automático pela API pública (`automatic.js`) e guiado pelo painel (`index.js`). |
 | `providers/other/` | "Outro provedor": o caminho guiado genérico, sem imagens. |
 
-Na publicação, o workflow acrescenta o `release.json` com a versão mais recente e a branch com o ZIP dela (`{"repository": "...", "tag": "vX.Y.Z", "dist": "dist"}`). Sem a versão, a etapa 6 do guiado aponta para a página de versões. Sem `dist`, o caminho automático fica indisponível e o wizard oferece o guiado.
+Na publicação, o workflow acrescenta o `release.json` com a versão mais recente e a branch com o ZIP dela (`{"repository": "...", "tag": "vX.Y.Z", "dist": "dist", "releases": [...]}`). `releases` lista as versões publicadas, sem rascunhos nem pré-releases, da mais nova para a mais antiga, cada uma como `{"tag": "vX.Y.Z", "migrations": false, "config": true, "security": false}`: as marcas dizem se as notas têm a seção **Migrações**, **Configuração** ou **Segurança** (título exato, lido por `scripts/release/marks.ts`), e uma versão sem as seções sai com as três falsas. O wizard continua buscando só o `release.json`. Sem a versão, a etapa 6 do guiado aponta para a página de versões. Sem `dist`, o caminho automático fica indisponível e o wizard oferece o guiado.
 
 ## Caminho automático
 

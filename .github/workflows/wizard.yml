@@ -3,6 +3,7 @@ name: wizard
 # Publica o wizard de instalação (wizard/, ADR-009) no GitHub Pages, em
 # <pages>/wizard/, sempre com o conteúdo da main. Grava ao lado o release.json
 # com a versão mais recente publicada, que o wizard usa no link direto do ZIP,
+# e a lista das versões com as marcas de migração, configuração e segurança,
 # e a branch com o ZIP dela (dist), que a instalação automática clona.
 #
 # Roda a cada push na main que muda o wizard e ao fim do workflow de release,
@@ -51,8 +52,13 @@ jobs:
           if [ -n "$TAG" ] && gh api "repos/$GITHUB_REPOSITORY/contents/open-real-estate-$TAG.zip?ref=dist" --silent 2>/dev/null; then
             DIST=dist
           fi
+          # Marcas de cada versão publicada (migrations, config, security), lidas
+          # das seções das notas (scripts/release/marks.ts).
+          make install
+          gh api --paginate --slurp "repos/$GITHUB_REPOSITORY/releases" | npm run --silent release:marks > "$RUNNER_TEMP/versoes.json"
           jq -n --arg repository "$GITHUB_REPOSITORY" --arg tag "$TAG" --arg dist "$DIST" \
-            '{repository: $repository, tag: $tag, dist: $dist}' > _site/wizard/release.json
+            --slurpfile releases "$RUNNER_TEMP/versoes.json" \
+            '{repository: $repository, tag: $tag, dist: $dist, releases: $releases[0]}' > _site/wizard/release.json
           cat _site/wizard/release.json
       - uses: actions/upload-pages-artifact@v3
 
