@@ -1,5 +1,18 @@
 # Changelog
 
+## [0.3.0](https://github.com/angelojrp/open-real-estate/compare/v0.2.0...v0.3.0) (2026-12-01)
+
+
+### Novidades
+
+* **wizard:** cria o e-mail de envio no caminho automático ([64f347d](https://github.com/angelojrp/open-real-estate/commit/64f347d152997ff24dbdc620c48182fcb78d5933))
+* **wizard:** cria o e-mail de envio no caminho automático ([fb49a51](https://github.com/angelojrp/open-real-estate/commit/fb49a51efcbc071140bfb9933b55ef0a8704a69e)), closes [#120](https://github.com/angelojrp/open-real-estate/issues/120)
+
+
+### Correções
+
+* **wizard:** tira a marca da caixa antes de qualquer chamada depois de uma recusa ([6600457](https://github.com/angelojrp/open-real-estate/commit/66004573db24435b87bc53df97b56b47c1a2ae06)), closes [#120](https://github.com/angelojrp/open-real-estate/issues/120)
+
 ## [0.2.0](https://github.com/angelojrp/open-real-estate/compare/v0.1.0...v0.2.0) (2026-12-01)
 
 
