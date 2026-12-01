@@ -53,7 +53,7 @@ project_structure:
       rules:
         - "Verificação com erro esconde o formulário (GET 503) e recusa o envio (POST 503)."
         - "Página pública até o primeiro dono: as mensagens não ecoam erro bruto do banco, caminhos do servidor nem o Host da requisição."
-        - "Depois da instalação, /instalar responde 404 sem rodar as verificações, exceto na retomada."
+        - "Depois da instalação, /instalar responde 404 sem rodar as verificações, exceto na retomada e no modo de manutenção: aí responde 503 só com a verificação do banco, sem formulário (#136)."
         - "Retomada (#118): nas 24 h seguintes à marca de instalação (RESUME_WINDOW_MS) e enquanto não há nenhuma passkey (ownerAwaitingPasskey em src/auth/users.ts), GET /instalar mostra só o campo do código, e POST /instalar/retomar (CSRF, 5 tentativas a cada 15 minutos, INSTALL_CODE em tempo constante) reabre a sessão do primeiro dono e volta à etapa da passkey. Não cria dono nem muda dados do site."
         - "Migrações que falham na inicialização abrem o modo de manutenção (src/routes/maintenance.tsx, hook onRequest): só /instalar, /tema.css e os arquivos de /assets respondem, e a verificação do banco fica em erro até a aplicação reiniciar."
         - "MEDIA_DIR é comparado com a pasta da aplicação depois de resolver links simbólicos (realpath do ancestral existente mais próximo)."

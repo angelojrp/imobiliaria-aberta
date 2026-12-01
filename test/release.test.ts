@@ -9,7 +9,12 @@ import {
   parseVersion,
   releaseSections,
 } from "../scripts/release/conventional.js";
-import { publishedMarks, releaseMarks } from "../scripts/release/marks.js";
+import {
+  LINE_LENGTH,
+  publishedMarks,
+  releaseMarks,
+  SECTION_LINES,
+} from "../scripts/release/marks.js";
 import { parseReleases } from "../src/updates/releases.js";
 
 function commit(message: string): ConventionalCommit {
@@ -175,11 +180,54 @@ describe("marcas das versões publicadas (release.json do wizard)", () => {
       migrations: true,
       config: true,
       security: true,
+      notes: { migrations: ["- y"], config: ["- z"] },
     });
   });
 
+  it("guarda o texto das seções Migrações e Configuração, até o próximo título", () => {
+    const body = [
+      "## [0.5.0](https://github.com/exemplo/compare) (2026-12-01)",
+      "",
+      "<!-- open-real-estate:notas -->",
+      "### Migrações",
+      "",
+      "Esta versão altera o banco.",
+      "",
+      "- `drizzle/0009_bairros.sql`.",
+      "### Configuração",
+      "",
+      "- Variável nova: `EXEMPLO_NOVA`.",
+      "- Variável removida: `EXEMPLO_ANTIGA`.",
+      "",
+      "### Novidades",
+      "",
+      "* busca por bairro",
+    ].join("\r\n");
+    expect(releaseMarks({ tag_name: "v0.5.0", body }).notes).toEqual({
+      migrations: ["Esta versão altera o banco.", "- `drizzle/0009_bairros.sql`."],
+      config: ["- Variável nova: `EXEMPLO_NOVA`.", "- Variável removida: `EXEMPLO_ANTIGA`."],
+    });
+  });
+
+  it("limita o número e o tamanho das linhas de cada seção", () => {
+    const items = Array.from({ length: 40 }, (_, i) => `- item ${i} ${"x".repeat(600)}`);
+    const notes = releaseMarks({
+      tag_name: "v0.5.1",
+      body: `### Migrações\n\n${items.join("\n")}`,
+    }).notes;
+    expect(notes.migrations).toHaveLength(SECTION_LINES);
+    expect(notes.migrations.every((line) => line.length <= LINE_LENGTH)).toBe(true);
+    expect(notes.migrations[0]?.endsWith("…")).toBe(true);
+  });
+
   it("versão sem as seções sai com as três marcas falsas", () => {
-    const expected = { tag: "v0.1.0", migrations: false, config: false, security: false };
+    const expected = {
+      tag: "v0.1.0",
+      migrations: false,
+      config: false,
+      security: false,
+      notes: { migrations: [], config: [] },
+    };
     expect(releaseMarks({ tag_name: "v0.1.0", body: "### Features\n\n- busca" })).toEqual(expected);
     expect(releaseMarks({ tag_name: "v0.1.0", body: null })).toEqual(expected);
     expect(releaseMarks({ tag_name: "v0.1.0" })).toEqual(expected);

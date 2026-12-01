@@ -6,8 +6,17 @@
 // intervalo de versões sem migração nem configuração.
 
 /**
- * Uma versão publicada, com as marcas das notas.
- * @typedef {{ tag: string, migrations: boolean, config: boolean, security: boolean }} Release
+ * Uma versão publicada, com as marcas das notas e o texto das seções
+ * Migrações e Configuração (`notes`, linhas em Markdown com **negrito** e
+ * `código`; vazias num release.json anterior à #136).
+ * @typedef {{ migrations: string[], config: string[] }} ReleaseNotes
+ * @typedef {{
+ *   tag: string,
+ *   migrations: boolean,
+ *   config: boolean,
+ *   security: boolean,
+ *   notes: ReleaseNotes,
+ * }} Release
  *
  * Resultado da revisão de uma atualização.
  * - `status`:
@@ -62,6 +71,24 @@ export function compareTags(a, b) {
   return 0;
 }
 
+/** Linhas aceitas de cada seção das notas, e o tamanho de cada uma (scripts/release/marks.ts). */
+const NOTE_LINES = 30;
+const NOTE_LENGTH = 500;
+
+/**
+ * Linhas de uma seção das notas: só textos, com o limite de linhas e de
+ * tamanho. Qualquer outra coisa vira lista vazia.
+ * @param {unknown} value
+ * @returns {string[]}
+ */
+function noteLines(value) {
+  if (!Array.isArray(value)) return [];
+  return value
+    .filter((line) => typeof line === "string" && line.trim() !== "")
+    .slice(0, NOTE_LINES)
+    .map((line) => line.trim().slice(0, NOTE_LENGTH));
+}
+
 /**
  * Lista de versões do release.json, só com as entradas válidas. Uma marca que
  * não é booleana conta como verdadeira: na dúvida, o modo automático não
@@ -79,11 +106,20 @@ export function parseReleases(value) {
     if (typeof tag !== "string" || !TAG.test(tag) || found.has(tag)) continue;
     /** @param {string} key */
     const mark = (key) => /** @type {Record<string, unknown>} */ (item)[key] !== false;
+    const notes = /** @type {Record<string, unknown>} */ (item).notes;
+    /** @param {string} key */
+    const lines = (key) =>
+      noteLines(
+        typeof notes === "object" && notes !== null
+          ? /** @type {Record<string, unknown>} */ (notes)[key]
+          : undefined,
+      );
     found.set(tag, {
       tag,
       migrations: mark("migrations"),
       config: mark("config"),
       security: /** @type {Record<string, unknown>} */ (item).security === true,
+      notes: { migrations: lines("migrations"), config: lines("config") },
     });
   }
   return [...found.values()].sort((a, b) => compareTags(b.tag, a.tag));
@@ -137,6 +173,52 @@ export function reviewRollback(releases, target, live) {
   if (!versions.some((item) => item.tag === live)) return { ...unknown, versions };
   const blockers = versions.filter((item) => item.migrations);
   return { status: blockers.length > 0 ? "blocked" : "ok", versions, blockers };
+}
+
+/** Nome de variável de ambiente entre crases, nas linhas da seção Configuração. */
+const ENV_NAME = /`([A-Z][A-Z0-9_]*)`/g;
+
+/**
+ * Variáveis que as versões do intervalo criam, alteram ou removem, lidas da
+ * seção Configuração das notas (#136). As linhas geradas na publicação dizem
+ * "Variável nova: `X`" e "Variável removida: `X`"; qualquer outro nome citado
+ * entre crases conta como alterado. As versões são lidas da mais antiga para a
+ * mais nova: vale o que a última versão diz de cada variável, mas uma variável
+ * nova continua nova se uma versão seguinte a alterar.
+ * @param {Release[]} versions as versões do intervalo, da mais antiga para a mais nova
+ * @returns {{ added: string[], changed: string[], removed: string[] }}
+ */
+export function configChanges(versions) {
+  /** @type {Map<string, "added" | "changed" | "removed">} */
+  const state = new Map();
+  for (const version of versions) {
+    for (const line of version.notes?.config ?? []) {
+      const kind = /vari[aá]vel\s+removida/i.test(line)
+        ? "removed"
+        : /vari[aá]vel\s+nova/i.test(line)
+          ? "added"
+          : "changed";
+      for (const [, name] of line.matchAll(ENV_NAME)) {
+        const key = /** @type {string} */ (name);
+        // Uma variável nova continua nova mesmo se uma versão seguinte a alterar.
+        if (kind === "changed" && state.get(key) === "added") continue;
+        state.delete(key);
+        state.set(key, kind);
+      }
+    }
+  }
+  /** @param {string} kind */
+  const of = (kind) => [...state].filter(([, value]) => value === kind).map(([name]) => name);
+  return { added: of("added"), changed: of("changed"), removed: of("removed") };
+}
+
+/**
+ * Link direto do ZIP de uma versão (o arquivo anexado à release).
+ * @param {string} repository dono/nome
+ * @param {string} tag
+ */
+export function zipUrl(repository, tag) {
+  return `https://github.com/${repository}/releases/download/${tag}/open-real-estate-${tag}.zip`;
 }
 
 /**

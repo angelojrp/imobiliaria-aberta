@@ -1255,6 +1255,13 @@ const updateDeploy = {
     if (!p.tag || !p.dist || !p.repository || !p.username || !p.domain) {
       throw new StepError("A atualização não está definida.", { retry: false });
     }
+    // Roteiro guiado (#136): sem o backup confirmado, nenhum build começa.
+    if (p.guided && !p.backupConfirmed) {
+      throw new StepError("O backup do banco e da pasta das fotos não foi confirmado.", {
+        hint: "Volte, revise as versões e siga o roteiro: o assistente só monta a versão nova depois do backup.",
+        retry: false,
+      });
+    }
     let state = await currentBuildState(ctx);
     if (state === "completed") return `${p.tag} montada`;
     if (state !== "pending" && state !== "running") {

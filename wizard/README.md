@@ -14,11 +14,12 @@ Página estática que leva o corretor, etapa por etapa, até o `/instalar` do si
 | `styles.css` | Estilo próprio, sem fontes nem estilos de terceiros. |
 | `main.js` e `app.js` | Navegação, validação na tela, cópia e download do `.env`. |
 | `auto.js` | Telas do caminho automático: conectar, onde instalar, revisar, instalando (com falha, tentar de novo e desfazer) e pronto (com os avisos `notes` do adaptador, como o do e-mail de envio). Também as do modo Atualizar: provedor, site, revisão das versões, confirmação da volta à versão anterior e pronto. |
+| `guided-update.js` | Roteiro guiado de atualização (#136): site e versão no ar (sem chave), notas com as seções Migrações e Configuração em destaque, backup, variáveis, envio do ZIP (sem chave) e conferência. No automático, entra depois da revisão e devolve o build ao `auto.js`. |
 | `lib/config.js` | Validação dos campos e geração das variáveis (`DATABASE_URL` com escape, `AUTH_SECRET`, `INSTALL_CODE` e as senhas do banco e da caixa de e-mail com `crypto.getRandomValues`, formato `.env`). |
 | `lib/progress.js` | Progresso salvo no navegador, só com os campos não secretos de `SAVED_FIELDS` (guiado) e `AUTO_SAVED_FIELDS` (automático). |
 | `lib/api.js` | Cliente da API dos adaptadores automáticos: só a `apiOrigin` do adaptador, token só no cabeçalho `Authorization`. |
 | `lib/automatic.js` | Execução das etapas automáticas, retomada a partir da que falhou e desfazer na ordem inversa. |
-| `lib/releases.js` | Lista de versões do `release.json` e revisão de uma atualização: as versões do intervalo e se alguma muda o banco ou a configuração. |
+| `lib/releases.js` | Lista de versões do `release.json` e revisão de uma atualização: as versões do intervalo, se alguma muda o banco ou a configuração e as variáveis novas, alteradas e removidas (`configChanges`). |
 | `providers/contract.js` | Contrato dos adaptadores (guiado e automático), requisitos mínimos e ordem da tela inicial. |
 | `providers/index.js` | Lista dos adaptadores disponíveis. |
 | `providers/hostinger/` | Provedor do [plano de referência](../docs/adr/adr-002-stack-da-aplicacao.md#plano-de-referência): automático pela API pública (`automatic.js`) e guiado pelo painel (`index.js`). |
@@ -46,11 +47,11 @@ Os planos com Node.js são reconhecidos pelo nome (`NODE_PLANS` em `providers/ho
 
 ## Atualizar um site instalado
 
-A tela inicial tem a opção **Atualizar um site já instalado** (#133). Depois vem a escolha do provedor: os adaptadores com `automatic.update` atualizam sozinhos; os outros levam ao [roteiro de atualização](../docs/guides/updating.md). O modo automático só atualiza versões de baixo impacto, que **não mudam o banco nem a configuração**.
+A tela inicial tem a opção **Atualizar um site já instalado** (#133). Depois vem a escolha do provedor: os adaptadores com `automatic.update` atualizam pela API; os outros seguem o [roteiro guiado](#roteiro-guiado-de-atualização). O modo automático só atualiza sozinho versões de baixo impacto, que **não mudam o banco nem a configuração**; as outras passam pelo roteiro guiado, com o backup antes.
 
 1. **Conectar:** a mesma tela da instalação, com um token novo de validade curta. O token não é guardado.
 2. **Escolher o site:** lista os sites da conta com aplicação Node.js montada. A versão no ar sai do último build **concluído** (`source_options.archive_path`, `open-real-estate-vX.Y.Z.zip`): a lista de builds é lida inteira e ordenada pela data de criação no navegador. Quando o nome do ZIP não diz a versão, o corretor digita a que o rodapé do painel do site mostra. Um site publicado pelo Git ou com build em andamento aparece desabilitado, com o motivo.
-3. **Revisar:** a versão no ar, a nova e as do meio, cada uma com o link para as notas e as marcas do `release.json` (`lib/releases.js`). Se **alguma** tiver `migrations` ou `config`, se a lista de versões faltar ou não tiver a versão nova, o botão de atualizar não aparece e a tela aponta o roteiro. Uma marca que não é booleana conta como verdadeira. Sem bloqueio, a tela recomenda o backup, sem exigi-lo, e destaca uma correção de segurança.
+3. **Revisar:** a versão no ar, a nova e as do meio, cada uma com o link para as notas, as marcas do `release.json` (`lib/releases.js`) e o texto das seções Migrações e Configuração, em destaque. Se **alguma** tiver `migrations` ou `config`, se a lista de versões faltar ou não tiver a versão nova, o botão de atualizar não aparece: no lugar dele, **Seguir o roteiro com backup** leva ao [roteiro guiado](#roteiro-guiado-de-atualização). Uma marca que não é booleana conta como verdadeira. Sem bloqueio, a tela recomenda o backup, sem exigi-lo, e destaca uma correção de segurança.
 4. **Atualizando:** clona a branch `dist` numa pasta nova e inicia o build do ZIP novo com as opções do último build concluído (Node.js 22 ou 24, script de build, arquivo de entrada; as da instalação no lugar das que faltarem), com o mesmo código do deploy da instalação. Antes de clonar, relê o último build: se a versão no ar mudou desde a revisão, para e pede para revisar de novo. A hospedagem só troca a versão no ar depois de um build concluído: se o build falhar, o site continua na anterior, e a tela mostra o motivo e "Tentar de novo" (sem "Desfazer": nada foi criado). Depois do build, a etapa de conferência lê o log da aplicação, como na instalação.
 5. **Pronto:** a versão nova, o link do site, como conferir a versão no rodapé do painel e o lembrete de apagar o token.
 
@@ -68,6 +69,19 @@ Antes de começar, o passo relê o último build: se a versão no ar mudou desde
 
 A CSP não deixa a página chamar o site do corretor: a confirmação de que ele responde vem do build concluído e do log da aplicação, e a da versão, do rodapé do painel.
 
+### Roteiro guiado de atualização
+
+Para as versões que mudam o banco ou a configuração, ou quando a lista de versões não permite conferir, a atualização segue um roteiro guiado (#136, `guided-update.js`). Ele também serve aos provedores sem API e a quem não quer criar a chave (link **Atualizar pelo painel, com o roteiro guiado**, na tela de conectar do modo Atualizar).
+
+1. **Versão no ar** (só sem chave): o endereço do site e a versão do rodapé do painel; o link do aviso do painel já os preenche.
+2. **Notas** (só sem chave; no automático, a revisão): as versões do intervalo, com o texto das seções Migrações e Configuração em destaque. As linhas vêm do `release.json` (`notes`, gravado por `scripts/release/marks.ts`) e são mostradas como texto, com negrito e código, sem HTML nem links.
+3. **Backup:** as instruções do painel (`updateSteps.backup` do adaptador) e duas confirmações obrigatórias, o banco e a pasta das fotos. A API usada não gera backup de hospedagem web (só de VPS), então o passo não é automático.
+4. **Configuração** (só quando há variável nova ou alterada, ou não deu para conferir): um campo por variável citada na seção Configuração (`configChanges`), com a linha `NOME=valor` para copiar, e a confirmação de que as variáveis foram criadas. Os valores ficam só na memória. As variáveis removidas só aparecem na conferência: a versão anterior ainda pode usá-las.
+5. **Publicar:** no automático, `onPublish` pede o build pelos mesmos passos da atualização (`update.steps`), com `guided` e `backupConfirmed` no progresso; o passo de deploy recusa começar sem `backupConfirmed`. Sem chave, a tela traz o link do ZIP da versão nova e `updateSteps.publish`, e só segue depois da confirmação do build.
+6. **Conferir e, se der errado:** o site, a versão no rodapé do painel e o `/instalar`, que num site instalado em manutenção mostra só a verificação do banco; as variáveis removidas, para apagar agora; e como voltar: o ZIP da versão anterior e, se houve migração ou não deu para conferir, a restauração do backup do banco. Sem migração, a volta automática (#135) continua oferecida na tela final do automático.
+
+Uma atualização guiada retomada numa página nova, sem build começado, volta à revisão e pede o backup de novo. Com o build começado, acompanha o build e mostra a conferência no fim.
+
 ## Rodar localmente
 
 Os módulos JavaScript não carregam por `file://`. Sirva a pasta com qualquer servidor estático, por exemplo:
@@ -78,14 +92,14 @@ docker run --rm -p 127.0.0.1:8080:80 -v "$PWD/wizard:/usr/share/nginx/html:ro" n
 
 e abra <http://localhost:8080/>. Sem o `release.json`, a etapa 6 aponta para a página de versões.
 
-Os testes ficam em `test/wizard-config.test.ts` (variáveis contra o `ConfigSchema` e o mysql2, formato `.env`), `test/wizard-ui.test.ts` (as seis etapas com happy-dom, armazenamento e rede, CSP), `test/wizard-automatic.test.ts` (o caminho automático contra a API simulada de `test/fixtures/fake-hosting-api.ts`, com dados fictícios) e `test/wizard-update.test.ts` (o modo Atualizar e a volta à versão anterior contra a mesma API simulada) e rodam no `make test`.
+Os testes ficam em `test/wizard-config.test.ts` (variáveis contra o `ConfigSchema` e o mysql2, formato `.env`), `test/wizard-ui.test.ts` (as seis etapas com happy-dom, armazenamento e rede, CSP), `test/wizard-automatic.test.ts` (o caminho automático contra a API simulada de `test/fixtures/fake-hosting-api.ts`, com dados fictícios) e `test/wizard-update.test.ts` (o modo Atualizar e a volta à versão anterior contra a mesma API simulada) e `test/wizard-guided-update.test.ts` (o roteiro guiado, pela API simulada e sem chave) e rodam no `make test`.
 
 Para testar o caminho automático localmente, sirva a pasta com um `release.json` de teste, com a `tag` e a `dist` de uma versão publicada.
 
 ## Acrescentar um provedor
 
 1. Abra uma issue com o plano usado no teste e a data ([ADR-009](../docs/adr/adr-009-wizard-de-instalacao.md#2-adaptadores-por-provedor)).
-2. Crie `providers/<id>/index.js` exportando um `Adapter` (veja `providers/contract.js`): as seis etapas na ordem de `STEP_IDS`, com as instruções do painel daquele provedor, `checkedAt` com a data da conferência e, no guiado, as capturas de tela em `providers/<id>/` (com `alt`). Imagens externas não carregam: a CSP só aceita arquivos da própria página.
+2. Crie `providers/<id>/index.js` exportando um `Adapter` (veja `providers/contract.js`): as seis etapas na ordem de `STEP_IDS`, com as instruções do painel daquele provedor, `updateSteps` (backup, variáveis e envio do ZIP no roteiro guiado de atualização), `checkedAt` com a data da conferência e, no guiado, as capturas de tela em `providers/<id>/` (com `alt`). Imagens externas não carregam: a CSP só aceita arquivos da própria página.
 3. Registre o adaptador em `providers/index.js`. A tela inicial ordena por nome, com "Outro provedor" por último.
 4. Um adaptador automático (API do provedor) declara `automatic` (`AutomaticAdapter` em `providers/contract.js`): a `apiOrigin`, que entra no `connect-src` da CSP do `index.html`, as instruções da chave de acesso, a leitura da conta, a conferência do endereço e as etapas com plano, execução e desfazer. Os testes usam uma API simulada com as respostas gravadas, sem dados reais.
 5. No PR, a evidência de uma instalação completa até o `/instalar`.
