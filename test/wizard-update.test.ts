@@ -1,0 +1,569 @@
+// Modo Atualizar do wizard (#133): atualização automática, pela API simulada,
+// de um site instalado pelo assistente, só para versões que não mudam o banco
+// nem a configuração.
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import { Window } from "happy-dom";
+import { describe, expect, it, vi } from "vitest";
+import { start } from "../wizard/app.js";
+import { UPDATE_GUIDE } from "../wizard/auto.js";
+import { AUTO_STORAGE_KEY } from "../wizard/lib/progress.js";
+import { compareTags, normalizeTag, parseReleases, reviewUpdate } from "../wizard/lib/releases.js";
+import {
+  buildOptionsFrom,
+  lastBuilds,
+  versionFromArchive,
+} from "../wizard/providers/hostinger/automatic.js";
+import { ACCOUNT, API_ORIGIN, FakeHostingApi, VALID_TOKEN } from "./fixtures/fake-hosting-api.js";
+
+const WIZARD_DIR = new URL("../wizard/", import.meta.url).pathname;
+const html = readFileSync(join(WIZARD_DIR, "index.html"), "utf8");
+const body = html.match(/<body>([\s\S]*)<\/body>/)?.[1] ?? "";
+
+type El = {
+  value: string;
+  checked: boolean;
+  hidden: boolean;
+  disabled: boolean;
+  textContent: string;
+  href: string;
+  dataset: Record<string, string>;
+  click(): void;
+  dispatchEvent(event: unknown): boolean;
+};
+
+const DOMAIN = "imobiliariaexemplo.com.br";
+const OLD_ARCHIVE = "ore-release-v0.2.0-abc123/open-real-estate-v0.2.0.zip";
+const PATCH = { tag: "v0.2.1", migrations: false, config: false, security: false };
+const RELEASE = {
+  repository: "angelojrp/open-real-estate",
+  tag: "v0.2.1",
+  dist: "dist",
+  releases: [
+    PATCH,
+    { tag: "v0.2.0", migrations: false, config: false, security: false },
+    { tag: "v0.1.0", migrations: true, config: true, security: false },
+  ],
+};
+
+function setup({
+  api = new FakeHostingApi(),
+  saved,
+  release = RELEASE,
+}: {
+  api?: FakeHostingApi;
+  saved?: string | null;
+  release?: Record<string, unknown>;
+} = {}) {
+  const window = new Window({ url: "https://angelojrp.github.io/open-real-estate/wizard/" });
+  const { document } = window;
+  if (saved) window.localStorage.setItem(AUTO_STORAGE_KEY, saved);
+  document.body.innerHTML = body;
+  const requests: string[] = [];
+  const fetch = vi.fn(async (url: string, init?: RequestInit) => {
+    requests.push(String(url));
+    if (url === "./release.json") return { ok: true, json: async () => release };
+    return api.fetch(url, init);
+  });
+  const wizard = start({
+    document,
+    storage: window.localStorage,
+    fetch: fetch as unknown as typeof globalThis.fetch,
+    clipboard: { writeText: async () => {} },
+    now: () => new Date("2026-12-01T12:00:00Z"),
+    sleep: async () => {},
+  });
+  if (!wizard) throw new Error("wizard não iniciou");
+
+  const $ = (selector: string) => {
+    const element = document.querySelector(selector) as unknown as El | null;
+    if (!element) throw new Error(`sem ${selector}`);
+    return element;
+  };
+  const current = () => $("[data-view]:not([hidden])").dataset.view;
+  const fill = (selector: string, value: string) => {
+    const input = $(selector);
+    input.value = value;
+    input.dispatchEvent(new window.Event("input", { bubbles: true }));
+  };
+  const submit = (form: string) => $(`#${form} button[type="submit"]`).click();
+  const stored = () => {
+    const values: string[] = [];
+    for (const storage of [window.localStorage, window.sessionStorage]) {
+      for (let i = 0; i < storage.length; i++) {
+        const key = storage.key(i) ?? "";
+        values.push(key, storage.getItem(key) ?? "");
+      }
+    }
+    values.push(document.cookie, window.location.href);
+    return values.join("\n");
+  };
+  return { window, document, wizard, api, requests, $, current, fill, submit, stored };
+}
+
+type W = ReturnType<typeof setup>;
+
+/** Da tela inicial até a escolha do site, conectando a conta. */
+async function connectUpdate(w: W, token = VALID_TOKEN) {
+  await w.wizard.ready;
+  w.$("#update-start").click();
+  expect(w.current()).toBe("auto-update-start");
+  w.$('[data-update-provider="hostinger"]').click();
+  expect(w.current()).toBe("auto-connect");
+  w.fill("#a-token", token);
+  w.submit("a-connect-form");
+}
+
+function chooseSite(w: W, domain = DOMAIN) {
+  w.$(`input[name="a-site"][value="${domain}"]`).click();
+  w.submit("a-site-form");
+}
+
+/** Conecta, escolhe o site e chega à revisão. */
+async function review(w: W, domain = DOMAIN) {
+  await connectUpdate(w);
+  await vi.waitFor(() => expect(w.current()).toBe("auto-site"));
+  chooseSite(w, domain);
+  expect(w.current()).toBe("auto-update-review");
+}
+
+/** Chamadas que mudam a conta, sem o domínio e a conta no caminho. */
+function writes(api: FakeHostingApi) {
+  return api
+    .writes()
+    .map(
+      (call) =>
+        `${call.method} ${call.path.replace(`/accounts/${ACCOUNT}/websites/${DOMAIN}`, "")}`,
+    );
+}
+
+describe("wizard: atualizar um site já instalado", () => {
+  it("atualiza para uma versão de patch só com clone e build, sem tocar no banco nem nas configurações", async () => {
+    const api = new FakeHostingApi();
+    api.addInstalledSite(DOMAIN, "v0.2.0");
+    const w = setup({ api });
+    await connectUpdate(w);
+    await vi.waitFor(() => expect(w.current()).toBe("auto-site"));
+    // Só os sites com aplicação Node.js montada, com a versão no ar.
+    expect(w.$("#a-sites").textContent).toContain(`${DOMAIN} · versão v0.2.0`);
+    expect(w.$("#a-sites").textContent).not.toContain("principal-exemplo.com.br");
+    expect(w.$("#a-site-version-box").hidden).toBe(true);
+    chooseSite(w);
+    expect(w.current()).toBe("auto-update-review");
+
+    // Revisão: versões do intervalo, notas, backup recomendado e o botão.
+    expect(w.$("#u-summary").textContent).toContain("v0.2.0");
+    expect(w.$("#u-summary").textContent).toContain("v0.2.1");
+    expect(w.$("#u-versions").textContent).toBe("v0.2.1: sem mudança no banco nem na configuração");
+    expect(w.$("#u-versions a").href).toBe(
+      "https://github.com/angelojrp/open-real-estate/releases/tag/v0.2.1",
+    );
+    expect(w.$("#u-ready").textContent).toContain("faça um backup antes");
+    expect(w.$("#u-update").hidden).toBe(false);
+    expect(w.$("#u-blocked").hidden).toBe(true);
+    expect(w.$("#steps").textContent).toContain("Escolher o site");
+    expect(api.writes()).toHaveLength(0);
+
+    w.$("#u-update").click();
+    await vi.waitFor(() => expect(w.current()).toBe("auto-updated"));
+
+    // Só o clone numa pasta nova e o build: banco, variáveis e e-mail ficam.
+    expect(writes(api)).toEqual([
+      "POST /api/hosting/v1/git/repositories/deploy",
+      "POST /api/hosting/v1/nodejs/builds",
+    ]);
+    expect(api.databases).toHaveLength(0);
+    expect(api.env.size).toBe(0);
+    expect(api.mailboxes).toHaveLength(0);
+    const clone = api.calls.find((call) => call.path.endsWith("/git/repositories/deploy"));
+    const directory = (clone?.body as { directory?: string } | undefined)?.directory ?? "";
+    expect(clone?.body).toEqual({
+      repository_url: "https://github.com/angelojrp/open-real-estate.git",
+      branch: "dist",
+      directory: expect.stringMatching(/^ore-release-v0\.2\.1-[a-z0-9]{6}$/),
+    });
+    const build = [...api.builds.values()].at(-1);
+    expect(build?.body).toEqual({
+      node_version: 22,
+      app_type: "fastify",
+      root_directory: ".",
+      output_directory: "dist",
+      build_script: "build",
+      entry_file: "dist/server.js",
+      package_manager: "npm",
+      source_type: "archive",
+      source_options: {
+        archive_path: `${directory}/open-real-estate-v0.2.1.zip`,
+        message: "Open Real Estate v0.2.1 (atualização de v0.2.0 pelo assistente)",
+      },
+    });
+    expect(api.liveArchive(DOMAIN)).toBe(`${directory}/open-real-estate-v0.2.1.zip`);
+
+    // Pronto: versão nova, como conferir no painel, a anterior guardada e o token.
+    expect(w.$("#u-done-lead").textContent).toBe(
+      `${DOMAIN} está na versão v0.2.1 (antes, v0.2.0).`,
+    );
+    expect(w.$("#u-site-link").href).toContain(DOMAIN);
+    expect(w.$('[data-view="auto-updated"]').textContent).toContain("rodapé da página inicial");
+    expect(w.$("#u-previous").textContent).toContain(OLD_ARCHIVE);
+    expect(w.$('[data-view="auto-updated"]').textContent).toContain("apague o token");
+    expect(w.$("#a-progress").textContent).toContain("Conferir se o site inicia");
+    expect(w.window.localStorage.getItem(AUTO_STORAGE_KEY)).toBeNull();
+
+    w.$("#u-finish").click();
+    expect(w.current()).toBe("home");
+    expect(w.wizard.automatic.hasToken).toBe(false);
+  });
+
+  it("usa as mesmas opções do build que está no ar", async () => {
+    const api = new FakeHostingApi();
+    api.addInstalledSite(DOMAIN, "v0.2.0", { options: { node_version: 24 } });
+    const w = setup({ api });
+    await review(w);
+    w.$("#u-update").click();
+    await vi.waitFor(() => expect(w.current()).toBe("auto-updated"));
+    expect([...api.builds.values()].at(-1)?.body).toMatchObject({
+      node_version: 24,
+      entry_file: "dist/server.js",
+    });
+  });
+
+  it("o token só vai para a API do provedor e nada secreto fica no navegador", async () => {
+    const api = new FakeHostingApi();
+    api.addInstalledSite(DOMAIN, "v0.2.0");
+    const w = setup({ api });
+    await review(w);
+    expect(w.$("#a-token").value).toBe("");
+    w.$("#u-update").click();
+    await vi.waitFor(() => expect(w.current()).toBe("auto-updated"));
+    for (const url of w.requests) {
+      expect(url === "./release.json" || url.startsWith(`${API_ORIGIN}/`), url).toBe(true);
+    }
+    for (const call of api.calls) {
+      expect(call.authorization).toBe(`Bearer ${VALID_TOKEN}`);
+      expect(call.path).not.toContain(VALID_TOKEN);
+      expect(JSON.stringify(call.body ?? "")).not.toContain(VALID_TOKEN);
+    }
+    expect(w.stored()).not.toContain(VALID_TOKEN);
+    expect(w.wizard.automatic.log.join("\n")).not.toContain(VALID_TOKEN);
+  });
+
+  it("pede a versão quando o nome do ZIP no ar não a informa", async () => {
+    const api = new FakeHostingApi();
+    api.addInstalledSite(DOMAIN, "v0.2.0", { archive: "site.zip" });
+    const w = setup({ api });
+    await connectUpdate(w);
+    await vi.waitFor(() => expect(w.current()).toBe("auto-site"));
+    expect(w.$("#a-sites").textContent).toContain("versão não identificada");
+    w.$(`input[name="a-site"][value="${DOMAIN}"]`).click();
+    expect(w.$("#a-site-version-box").hidden).toBe(false);
+    w.submit("a-site-form");
+    expect(w.current()).toBe("auto-site");
+    expect(w.$("#e-a-siteVersion").hidden).toBe(false);
+    w.fill("#a-site-version", "0.2.0");
+    w.submit("a-site-form");
+    expect(w.current()).toBe("auto-update-review");
+    expect(w.$("#u-summary").textContent).toContain("v0.2.0");
+    expect(w.$("#u-update").hidden).toBe(false);
+  });
+
+  it("não oferece sites publicados pelo Git nem com build em andamento", async () => {
+    const api = new FakeHostingApi();
+    api.addInstalledSite("git-exemplo.com.br", "v0.2.0", { sourceType: "git" });
+    api.addInstalledSite("ocupado-build-exemplo.com.br", "v0.2.0");
+    api.addBuild("ocupado-build-exemplo.com.br", "running", {});
+    const w = setup({ api });
+    await connectUpdate(w);
+    await vi.waitFor(() => expect(w.current()).toBe("auto-site"));
+    const git = w.$('input[name="a-site"][value="git-exemplo.com.br"]');
+    const busy = w.$('input[name="a-site"][value="ocupado-build-exemplo.com.br"]');
+    expect(git.disabled).toBe(true);
+    expect(busy.disabled).toBe(true);
+    expect(w.$("#a-sites").textContent).toContain("publicado pelo Git");
+    expect(w.$("#a-sites").textContent).toContain("build em andamento");
+    w.submit("a-site-form");
+    expect(w.current()).toBe("auto-site");
+    expect(w.$("#e-a-site").textContent).toBe("Escolha o site.");
+  });
+
+  it("avisa a conta sem site com aplicação Node.js montada", async () => {
+    const w = setup();
+    await connectUpdate(w);
+    await vi.waitFor(() => expect(w.current()).toBe("auto-site"));
+    expect(w.$("#a-no-sites").hidden).toBe(false);
+    expect(w.api.writes()).toHaveLength(0);
+  });
+
+  it("recusa token inválido sem guardar nada", async () => {
+    const api = new FakeHostingApi();
+    api.addInstalledSite(DOMAIN, "v0.2.0");
+    const w = setup({ api });
+    await connectUpdate(w, "token-errado");
+    await vi.waitFor(() => expect(w.$("#e-a-token").hidden).toBe(false));
+    expect(w.current()).toBe("auto-connect");
+    expect(w.stored()).not.toContain("token-errado");
+  });
+
+  it("outros provedores levam ao roteiro de atualização", async () => {
+    const w = setup();
+    await w.wizard.ready;
+    w.$("#update-start").click();
+    const other = w.$('[data-update-provider="other"]');
+    expect(other.href).toBe(UPDATE_GUIDE);
+    expect(other.textContent).toContain("roteiro de atualização");
+  });
+
+  it("sem a branch com o ZIP, a atualização automática fica indisponível", async () => {
+    const w = setup({ release: { ...RELEASE, dist: undefined } });
+    await w.wizard.ready;
+    w.$("#update-start").click();
+    expect(w.$('[data-update-provider="hostinger"]').disabled).toBe(true);
+  });
+});
+
+describe("wizard: atualização bloqueada", () => {
+  it.each([
+    ["migração", { migrations: true, config: false }],
+    ["variável nova", { migrations: false, config: true }],
+  ])("com %s numa versão do intervalo, o botão de atualizar não aparece", async (_, marks) => {
+    const api = new FakeHostingApi();
+    api.addInstalledSite(DOMAIN, "v0.2.0");
+    const release = {
+      ...RELEASE,
+      tag: "v0.3.0",
+      releases: [
+        { tag: "v0.3.0", migrations: false, config: false, security: false },
+        { ...PATCH, ...marks },
+        { tag: "v0.2.0", migrations: false, config: false, security: false },
+      ],
+    };
+    const w = setup({ api, release });
+    await review(w);
+    expect(w.$("#u-update").hidden).toBe(true);
+    expect(w.$("#u-ready").hidden).toBe(true);
+    expect(w.$("#u-blocked").hidden).toBe(false);
+    expect(w.$("#u-blocked-text").textContent).toContain("v0.2.1 muda o banco de dados");
+    expect(w.$("#u-guide-link").href).toBe(UPDATE_GUIDE);
+    expect(w.$("#u-versions").textContent).toContain("v0.2.1: ");
+    expect(w.$("#u-versions").textContent).toContain("v0.3.0: sem mudança");
+    // O clique (por exemplo, num botão escondido por CSS alterado) não faz nada.
+    w.$("#u-update").click();
+    expect(w.current()).toBe("auto-update-review");
+    expect(api.writes()).toHaveLength(0);
+  });
+
+  it("sem a lista de versões no release.json, não atualiza sozinho", async () => {
+    const api = new FakeHostingApi();
+    api.addInstalledSite(DOMAIN, "v0.2.0");
+    const w = setup({ api, release: { ...RELEASE, releases: undefined } });
+    await review(w);
+    expect(w.$("#u-update").hidden).toBe(true);
+    expect(w.$("#u-blocked-title").textContent).toContain("não conseguiu conferir");
+  });
+
+  it("um site já na versão mais recente não tem o que atualizar", async () => {
+    const api = new FakeHostingApi();
+    api.addInstalledSite(DOMAIN, "v0.2.1");
+    const w = setup({ api });
+    await review(w);
+    expect(w.$("#u-current").hidden).toBe(false);
+    expect(w.$("#u-current").textContent).toContain("já está na versão mais recente");
+    expect(w.$("#u-update").hidden).toBe(true);
+  });
+
+  it("destaca a correção de segurança", async () => {
+    const api = new FakeHostingApi();
+    api.addInstalledSite(DOMAIN, "v0.2.0");
+    const w = setup({
+      api,
+      release: { ...RELEASE, releases: [{ ...PATCH, security: true }] },
+    });
+    await review(w);
+    expect(w.$("#u-security").hidden).toBe(false);
+    expect(w.$("#u-versions").textContent).toContain("corrige uma falha de segurança");
+    expect(w.$("#u-update").hidden).toBe(false);
+  });
+});
+
+describe("wizard: falha e retomada da atualização", () => {
+  it("se o build falhar, o site continua na versão anterior e a tela oferece tentar de novo", async () => {
+    const api = new FakeHostingApi();
+    api.addInstalledSite(DOMAIN, "v0.2.0");
+    api.failBuilds = 1;
+    const w = setup({ api });
+    await review(w);
+    w.$("#u-update").click();
+    await vi.waitFor(() => expect(w.$("#a-failure").hidden).toBe(false));
+    expect(w.current()).toBe("auto-install");
+    expect(w.$("#a-install-title").textContent).toBe("A atualização parou");
+    expect(w.$("#a-fail-message").textContent).toContain("build");
+    expect(w.$("#a-fail-hint").textContent).toContain("continua na versão anterior");
+    expect(w.$("#a-log").textContent).toContain("ETIMEDOUT");
+    expect(w.$("#a-retry").textContent).toBe("Tentar de novo");
+    // Nada a desfazer: a atualização não cria nada que precise ser removido.
+    expect(w.$("#a-undo").hidden).toBe(true);
+    expect(api.liveArchive(DOMAIN)).toBe(OLD_ARCHIVE);
+
+    w.$("#a-retry").click();
+    await vi.waitFor(() => expect(w.current()).toBe("auto-updated"));
+    const directories = api.calls
+      .filter((call) => call.path.endsWith("/git/repositories/deploy"))
+      .map((call) => (call.body as { directory: string }).directory);
+    expect(directories).toHaveLength(2);
+    expect(new Set(directories).size).toBe(2);
+    expect(api.count("POST", /\/nodejs\/builds$/)).toBe(2);
+    expect(api.liveArchive(DOMAIN)).toBe(`${directories[1]}/open-real-estate-v0.2.1.zip`);
+  });
+
+  it("para sem atualizar se a versão no ar mudou depois da revisão", async () => {
+    const api = new FakeHostingApi();
+    api.addInstalledSite(DOMAIN, "v0.2.0");
+    const w = setup({ api });
+    await review(w);
+    // Outra publicação, de outra versão, termina entre a revisão e o clique.
+    api.addBuild(DOMAIN, "completed", {
+      source_type: "archive",
+      source_options: { archive_path: "ore-release-v0.1.0-zzz999/open-real-estate-v0.1.0.zip" },
+    });
+    w.$("#u-update").click();
+    await vi.waitFor(() => expect(w.$("#a-failure").hidden).toBe(false));
+    expect(w.$("#a-fail-message").textContent).toContain(
+      "mudou desde a revisão (agora é a v0.1.0)",
+    );
+    expect(w.$("#a-retry").textContent).toBe("Revisar de novo");
+    expect(api.writes()).toHaveLength(0);
+    w.$("#a-retry").click();
+    await vi.waitFor(() => expect(w.current()).toBe("auto-site"));
+    expect(w.$("#a-sites").textContent).toContain("versão v0.1.0");
+  });
+
+  it("retoma numa página nova acompanhando o build começado, sem clonar de novo", async () => {
+    const api = new FakeHostingApi();
+    api.addInstalledSite(DOMAIN, "v0.2.0");
+    api.holdBuilds = true;
+    const first = setup({ api });
+    await review(first);
+    first.$("#u-update").click();
+    // O build não termina enquanto a página está aberta.
+    await vi.waitFor(() => expect(first.$("#a-failure").hidden).toBe(false));
+    expect(first.$("#a-fail-message").textContent).toContain("demorando");
+    const saved = first.window.localStorage.getItem(AUTO_STORAGE_KEY);
+    expect(JSON.parse(saved ?? "{}")).toMatchObject({
+      mode: "update",
+      phase: "install",
+      domain: DOMAIN,
+      fromTag: "v0.2.0",
+      fromArchive: OLD_ARCHIVE,
+    });
+
+    api.holdBuilds = false;
+    const w = setup({ api, saved });
+    await w.wizard.ready;
+    expect(w.$("#resume").hidden).toBe(false);
+    expect(w.$("#resume-text").textContent).toContain(`atualização automática de ${DOMAIN}`);
+    w.$("#resume-continue").click();
+    expect(w.current()).toBe("auto-connect");
+    expect(w.$("#a-resume-notice-text").textContent).toContain("Há uma atualização começada");
+    w.fill("#a-token", VALID_TOKEN);
+    w.submit("a-connect-form");
+    await vi.waitFor(() => expect(w.current()).toBe("auto-updated"));
+    expect(api.count("POST", /\/git\/repositories\/deploy$/)).toBe(1);
+    expect(api.count("POST", /\/nodejs\/builds$/)).toBe(1);
+  });
+
+  it("retomada sem build começado volta à revisão, com a versão publicada agora", async () => {
+    const api = new FakeHostingApi();
+    api.addInstalledSite(DOMAIN, "v0.2.0");
+    const saved = JSON.stringify({
+      provider: "hostinger",
+      mode: "update",
+      phase: "install",
+      domain: DOMAIN,
+      username: ACCOUNT,
+      fromTag: "v0.2.0",
+      fromArchive: OLD_ARCHIVE,
+      tag: "v0.2.0",
+      dist: "dist",
+      repository: "angelojrp/open-real-estate",
+    });
+    const w = setup({ api, saved });
+    await w.wizard.ready;
+    w.$("#resume-continue").click();
+    w.fill("#a-token", VALID_TOKEN);
+    w.submit("a-connect-form");
+    await vi.waitFor(() => expect(w.current()).toBe("auto-update-review"));
+    expect(w.$("#u-summary").textContent).toContain("v0.2.1");
+    expect(w.$("#u-update").hidden).toBe(false);
+    expect(api.writes()).toHaveLength(0);
+  });
+});
+
+describe("wizard: versões e builds da atualização", () => {
+  const releases = parseReleases([
+    { tag: "v0.1.0", migrations: false, config: false, security: false },
+    { tag: "v0.10.0", migrations: false, config: false, security: true },
+    { tag: "v0.2.0", migrations: true, config: false, security: false },
+    { tag: "v0.3.0" },
+    { tag: "0.4.0", migrations: false, config: false },
+    "lixo",
+  ]);
+
+  it("lê a lista do release.json, da mais nova para a mais antiga, com marcas na dúvida verdadeiras", () => {
+    expect(releases.map((item) => item.tag)).toEqual(["v0.10.0", "v0.3.0", "v0.2.0", "v0.1.0"]);
+    expect(releases.find((item) => item.tag === "v0.3.0")).toEqual({
+      tag: "v0.3.0",
+      migrations: true,
+      config: true,
+      security: false,
+    });
+    expect(parseReleases(undefined)).toEqual([]);
+  });
+
+  it("revisa o intervalo entre a versão instalada e a nova", () => {
+    expect(reviewUpdate(releases, "v0.2.0", "v0.10.0")).toMatchObject({
+      status: "blocked",
+      security: true,
+    });
+    expect(reviewUpdate(releases, "v0.2.0", "v0.10.0").versions.map((item) => item.tag)).toEqual([
+      "v0.3.0",
+      "v0.10.0",
+    ]);
+    expect(reviewUpdate(releases, "v0.3.0", "v0.10.0").status).toBe("ok");
+    expect(reviewUpdate(releases, "v0.10.0", "v0.10.0").status).toBe("current");
+    expect(reviewUpdate(releases, "v1.0.0", "v0.10.0").status).toBe("ahead");
+    expect(reviewUpdate(releases, "v0.3.0", "v0.11.0").status).toBe("unknown");
+    expect(reviewUpdate([], "v0.3.0", "v0.10.0").status).toBe("unknown");
+    expect(reviewUpdate(releases, "", "v0.10.0").status).toBe("unknown");
+    expect(compareTags("v0.10.0", "v0.9.9")).toBeGreaterThan(0);
+    expect(normalizeTag(" 0.3.1 ")).toBe("v0.3.1");
+    expect(normalizeTag("V1.2.3")).toBe("v1.2.3");
+    expect(normalizeTag("0.3")).toBe("");
+  });
+
+  it("lê a versão do ZIP e o último build concluído, em qualquer ordem da lista", () => {
+    expect(versionFromArchive(OLD_ARCHIVE)).toBe("v0.2.0");
+    expect(versionFromArchive("open-real-estate-v1.2.3.zip")).toBe("v1.2.3");
+    expect(versionFromArchive("open-real-estate-v1.2.3.zip.bak")).toBe("");
+    expect(versionFromArchive(undefined)).toBe("");
+    const builds = [
+      { uuid: "a", state: "completed", created_at: "2026-11-30T10:00:00Z" },
+      { uuid: "c", state: "failed", created_at: "2026-11-30T12:00:00Z" },
+      { uuid: "b", state: "completed", created_at: "2026-11-30T11:00:00Z" },
+    ];
+    expect(lastBuilds(builds)).toEqual({ completed: builds[2], active: null });
+    expect(lastBuilds([...builds, { uuid: "d", state: "pending" }]).active?.uuid).toBe("d");
+  });
+
+  it("copia as opções do build no ar, com as da instalação no lugar das que faltam", () => {
+    expect(buildOptionsFrom({ node_version: 18, entry_file: "", app_type: "express" })).toEqual({
+      node_version: 22,
+      app_type: "express",
+      root_directory: ".",
+      output_directory: "dist",
+      build_script: "build",
+      entry_file: "dist/server.js",
+      package_manager: "npm",
+    });
+    expect(buildOptionsFrom(null).node_version).toBe(22);
+  });
+});

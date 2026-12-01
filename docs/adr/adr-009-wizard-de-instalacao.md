@@ -94,6 +94,12 @@ O wizard só é útil se citar o provedor pelo nome: a tela inicial lista proved
 
 Citar um provedor no wizard não é recomendação: a tela inicial lista os adaptadores em ordem alfabética e sempre oferece "Outro provedor".
 
+### 7. Atualização pelo wizard
+
+(Acrescentado na [#133](https://github.com/angelojrp/open-real-estate/issues/133), épico [#137](https://github.com/angelojrp/open-real-estate/issues/137).) O wizard também atualiza um site que ele instalou, pelo mesmo adaptador automático e com as mesmas regras de token: uma chave nova, de validade curta, a cada atualização, nunca guardada. O modo automático só aplica versões de **baixo impacto**, as que não mudam o banco nem a configuração, conferidas pelas marcas que a publicação grava no `release.json` para cada versão do intervalo. Voltar atrás nesses casos é simples, porque o banco continua compatível. Com migração ou variável nova no intervalo, ou sem como conferir, o wizard não atualiza e aponta o [roteiro de atualização](../guides/updating.md), com backup.
+
+A atualização não cria nem apaga nada na conta além do clone da versão numa pasta nova e do build: a hospedagem só troca a versão no ar depois de um build concluído, e a pasta da versão anterior fica no site. A versão no ar é lida do último build concluído; como a página não pode chamar o site do corretor (CSP), a confirmação final vem do build e do log da aplicação, e o corretor confere a versão no rodapé do painel.
+
 ---
 
 ## Alternativas consideradas

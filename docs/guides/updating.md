@@ -16,6 +16,20 @@ O painel consulta a lista de versões do projeto no máximo uma vez por dia, qua
 2. **Faça o backup.** No painel da hospedagem, gere um backup do **banco** e da **pasta das fotos** (a de `MEDIA_DIR`). Se a hospedagem só faz backup diário automático, gere um sob demanda.
 3. **Escolha um horário calmo.** O site fica fora do ar por alguns minutos, enquanto o build roda.
 
+## Instalação feita pelo assistente
+
+Se o site foi instalado pelo [assistente de instalação](https://angelojrp.github.io/open-real-estate/wizard/) no caminho automático, ele também atualiza. Na tela inicial do assistente, escolha **Atualizar um site já instalado** e a hospedagem.
+
+O assistente atualiza sozinho só as versões que **não mudam o banco nem a configuração**: as notas delas não têm as seções **Migrações** nem **Configuração**. Ele confere todas as versões entre a instalada e a nova antes de oferecer o botão de atualizar.
+
+1. Gere no painel da hospedagem uma chave de acesso (token) com validade de 1 dia e cole no assistente. A chave não fica salva: cada atualização pede uma nova.
+2. Escolha o site. O assistente mostra a versão no ar; se não conseguir lê-la, digite a que aparece no rodapé do painel do site.
+3. Confira as versões e leia as notas. O backup é recomendado, mas não exigido nesse caso: o banco e a configuração não mudam.
+4. Clique em **Atualizar agora** e deixe a página aberta. A hospedagem monta a versão nova numa pasta nova e só troca a versão no ar quando o build termina. Se o build falhar, o site continua na versão anterior, e o assistente mostra o motivo e oferece tentar de novo.
+5. No fim, confira a versão no rodapé do painel e apague a chave de acesso no painel da hospedagem.
+
+Se alguma versão do intervalo mudar o banco ou a configuração, o assistente não atualiza sozinho: siga as seções abaixo, com o backup obrigatório. O mesmo vale para um site publicado pelo Git.
+
 ## Atualizar pelo Git
 
 Use este caminho se a aplicação foi criada a partir do repositório Git.
