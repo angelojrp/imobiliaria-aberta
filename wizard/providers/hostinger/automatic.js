@@ -19,6 +19,7 @@ import {
   generateAuthSecret,
   generateDatabasePassword,
   generateInstallCode,
+  generateMailboxPassword,
   randomString,
 } from "../../lib/config.js";
 
@@ -453,6 +454,287 @@ const database = {
   },
 };
 
+// ── E-mail de envio (#120) ────────────────────────────────────────────────
+
+const MAIL = "/api/mail/v1";
+
+/**
+ * Servidor de envio das caixas do provedor. A API de e-mail não informa o
+ * servidor nem a porta: ficam fixos aqui. Porta 465 (TLS desde a conexão),
+ * com o remetente igual ao usuário da caixa.
+ */
+export const MAIL_SMTP = { host: "smtp.hostinger.com", port: "465" };
+
+/** Nome preferido da caixa; se já existir, o assistente sorteia outro. */
+export const MAIL_LOCAL_PART = "painel";
+
+/**
+ * Motivos para a caixa não ser criada (`mailSkip` no progresso).
+ * - `temp`: endereço temporário, sem e-mail.
+ * - `none`: o domínio não tem pedido de e-mail na conta.
+ * - `pending`: o pedido existe, mas o e-mail ainda não foi ativado.
+ * - `suspended`: o e-mail do domínio está suspenso.
+ * - `refused`: a API recusou ler ou criar a caixa (permissão, limite de caixas).
+ */
+const MAIL_SKIP_REASONS = ["temp", "none", "pending", "suspended", "refused"];
+
+/**
+ * Erro que não muda com uma nova tentativa: sem permissão, pedido
+ * inexistente, dados recusados ou nome já usado.
+ * @param {unknown} error
+ */
+function isPermanent(error) {
+  return error instanceof ApiError && [400, 403, 404, 409, 422].includes(error.status);
+}
+
+/**
+ * Pedido de e-mail do site: o do próprio domínio ou, num subdomínio, o do
+ * domínio pai. Prefere o ativo e, entre eles, o domínio mais específico.
+ * @param {any[]} orders
+ * @param {string} domain
+ */
+export function mailOrderFor(orders, domain) {
+  /** @param {any} order */
+  const name = (order) => String(order?.domain?.name ?? "").toLowerCase();
+  const matching = orders
+    .filter((order) => order?.id != null && name(order))
+    .filter((order) => domain === name(order) || domain.endsWith(`.${name(order)}`))
+    .sort((a, b) => name(b).length - name(a).length);
+  return matching.find((order) => order.status === "active") ?? matching[0] ?? null;
+}
+
+/**
+ * Limite de envio da API (`mensagens/segundos`) em texto: "100/3600" →
+ * "100 mensagens por hora". Vazio quando o formato é outro.
+ * @param {unknown} value
+ */
+export function formatRate(value) {
+  const match = String(value ?? "").match(/^\s*(\d+)\s*\/\s*(\d+)\s*$/);
+  if (!match) return "";
+  const count = Number(match[1]);
+  const seconds = Number(match[2]);
+  if (seconds === 0) return "";
+  const unit =
+    /** @type {Record<number, string>} */ ({
+      60: "por minuto",
+      3600: "por hora",
+      86400: "por dia",
+    })[seconds] ?? `a cada ${seconds} segundos`;
+  return `${count} ${count === 1 ? "mensagem" : "mensagens"} ${unit}`;
+}
+
+/**
+ * A caixa do endereço, se existir (a busca da API é por trecho: confere o exato).
+ * @param {ApiClient} client
+ * @param {string} orderId
+ * @param {string} address
+ */
+async function findMailbox(client, orderId, address) {
+  const list = await listAll(
+    client,
+    `${MAIL}/orders/${enc(orderId)}/mailboxes?search=${enc(address)}`,
+  );
+  return (
+    list.find((/** @type {any} */ box) => String(box?.address ?? "").toLowerCase() === address) ??
+    null
+  );
+}
+
+/**
+ * Pula a etapa sem falhar: a instalação segue sem SMTP, como antes da #120.
+ * @param {AutoContext} ctx
+ * @param {string} reason um de MAIL_SKIP_REASONS
+ * @param {string} detail o que vai para o registro técnico
+ */
+function skipMail(ctx, reason, detail) {
+  const p = ctx.progress;
+  p.mailSkip = reason;
+  p.mailRequested = false;
+  p.mailAddress = "";
+  p.mailboxId = "";
+  ctx.secrets.smtpPassword = "";
+  ctx.save();
+  ctx.log(`    ${detail}`);
+  return "pulada: o site fica sem e-mail de envio por enquanto";
+}
+
+/**
+ * Cria a caixa `painel@` (ou outro nome livre) no pedido de e-mail.
+ * @param {AutoContext} ctx
+ */
+async function createMailbox(ctx) {
+  const { client, progress: p, secrets } = ctx;
+  const existing = (await listAll(client, `${MAIL}/orders/${enc(p.mailOrderId)}/mailboxes`)).map(
+    (/** @type {any} */ box) => String(box?.address ?? "").toLowerCase(),
+  );
+  const at = `@${p.mailAddress.split("@")[1] ?? ""}`;
+  let local = MAIL_LOCAL_PART;
+  while (existing.includes(`${local}${at}`)) {
+    local = `${MAIL_LOCAL_PART}-${randomString(4, LOWER_ALNUM)}`;
+  }
+  p.mailAddress = `${local}${at}`;
+  secrets.smtpPassword = generateMailboxPassword();
+  // Marca antes de pedir: se a página fechar, a retomada acha a caixa pelo endereço.
+  p.mailRequested = true;
+  ctx.save();
+  /** @type {any} */
+  let created;
+  try {
+    created = await client.post(`${MAIL}/orders/${enc(p.mailOrderId)}/mailboxes`, {
+      local_part: local,
+      password: secrets.smtpPassword,
+    });
+  } catch (error) {
+    if (!isPermanent(error)) throw error;
+    // Recusa definitiva: nada foi criado pelo assistente. A marca sai antes de
+    // qualquer outra chamada, para uma nova tentativa nunca tomar como sua a
+    // caixa de outra pessoa com o mesmo endereço.
+    p.mailRequested = false;
+    p.mailboxId = "";
+    ctx.save();
+    if (error instanceof ApiError && error.status === 409) {
+      // Outra caixa tomou o nome depois da leitura: a nova tentativa escolhe outro.
+      throw new StepError(`A caixa ${p.mailAddress} já existe.`, {
+        hint: "Tente de novo: o assistente escolhe outro nome e nunca usa uma caixa que já existia.",
+      });
+    }
+    const message = error instanceof Error ? error.message : String(error);
+    return skipMail(ctx, "refused", `a hospedagem recusou criar ${p.mailAddress}: ${message}`);
+  }
+  p.mailboxId = String(created?.id ?? "");
+  if (!p.mailboxId) {
+    const found = await findMailbox(client, p.mailOrderId, p.mailAddress);
+    p.mailboxId = String(found?.id ?? "");
+  }
+  if (!p.mailboxId)
+    throw new StepError(`A caixa ${p.mailAddress} não apareceu na lista do e-mail.`);
+  ctx.save();
+  ctx.log(`    caixa criada: ${p.mailAddress}`);
+}
+
+/** @type {AutomaticStep} */
+const email = {
+  id: "email",
+  title: "Criar o e-mail de envio",
+  plan: (p) =>
+    p.domainMode === "temp"
+      ? "Sem e-mail de envio: o endereço temporário não tem e-mail (você configura depois, no painel do site)"
+      : `A caixa ${MAIL_LOCAL_PART}@ para o e-mail de envio, se o domínio tiver e-mail ativo na hospedagem`,
+  // A senha da caixa não fica salva: numa página nova, a etapa troca a senha.
+  needsRerun: (ctx) => Boolean(ctx.progress.mailboxId) && !ctx.secrets.smtpPassword,
+  async run(ctx) {
+    const { client, progress: p, secrets } = ctx;
+    if (p.domainMode === "temp" || p.domain.endsWith(TEMP_SUFFIX)) {
+      return skipMail(ctx, "temp", "endereço temporário: sem e-mail de envio");
+    }
+
+    if (p.mailRequested && p.mailAddress && !p.mailboxId) {
+      // Pedido feito numa página que fechou antes da resposta: a caixa, se
+      // apareceu, é a que o assistente pediu (o nome foi escolhido livre).
+      const found = await findMailbox(client, p.mailOrderId, p.mailAddress);
+      p.mailboxId = String(found?.id ?? "");
+      p.mailRequested = Boolean(found);
+      ctx.save();
+    }
+
+    if (p.mailRequested && p.mailboxId) {
+      // Caixa criada antes (retomada ou "Conectar de novo"): troca a senha.
+      const found = await findMailbox(client, p.mailOrderId, p.mailAddress);
+      // Mesmo endereço com outro id: a caixa do assistente saiu e outra tomou o nome.
+      if (found && String(found.id) === p.mailboxId) {
+        if (!secrets.smtpPassword) {
+          // Só vale depois que a hospedagem aceitar, como a senha do banco.
+          const password = generateMailboxPassword();
+          await client.patch(`${MAIL}/mailboxes/${enc(p.mailboxId)}/password`, { password });
+          secrets.smtpPassword = password;
+          ctx.log("    senha da caixa trocada por uma nova, gerada no navegador");
+        }
+        return p.mailAddress;
+      }
+      ctx.log(`    a caixa ${p.mailAddress} não existe mais; o assistente cria outra`);
+      p.mailRequested = false;
+      p.mailboxId = "";
+      ctx.save();
+    }
+
+    /** @type {any[]} */
+    let orders;
+    try {
+      orders = await listAll(client, `${MAIL}/orders`);
+    } catch (error) {
+      if (!isPermanent(error)) throw error;
+      const message = error instanceof Error ? error.message : String(error);
+      return skipMail(ctx, "refused", `não foi possível ler o e-mail da conta: ${message}`);
+    }
+    const order = mailOrderFor(orders, p.domain);
+    if (!order) return skipMail(ctx, "none", `${p.domain} não tem e-mail na hospedagem`);
+    const orderDomain = String(order.domain.name).toLowerCase();
+    p.mailOrderId = String(order.id);
+    if (order.status !== "active") {
+      const reason = order.status === "suspended" ? "suspended" : "pending";
+      return skipMail(ctx, reason, `o e-mail de ${orderDomain} está ${order.status}`);
+    }
+    p.mailAddress = `${MAIL_LOCAL_PART}@${orderDomain}`;
+    p.mailSkip = "";
+    ctx.save();
+
+    try {
+      const skipped = await createMailbox(ctx);
+      if (skipped) return skipped;
+    } catch (error) {
+      if (!isPermanent(error)) throw error;
+      const message = error instanceof Error ? error.message : String(error);
+      return skipMail(ctx, "refused", `não foi possível criar a caixa: ${message}`);
+    }
+
+    try {
+      const plan = await client.get(`${MAIL}/orders/${enc(p.mailOrderId)}/plan`);
+      p.mailLimit = formatRate(plan?.mailbox?.rate_limit_outbound);
+      ctx.save();
+      if (p.mailLimit) ctx.log(`    limite de envio do plano: ${p.mailLimit}`);
+    } catch {
+      // O limite é só informativo.
+    }
+    return p.mailLimit ? `${p.mailAddress}, até ${p.mailLimit}` : p.mailAddress;
+  },
+  async undo(ctx) {
+    const { client, progress: p } = ctx;
+    if (!p.mailRequested || !p.mailAddress || !p.mailOrderId) return "";
+    const found = await findMailbox(client, p.mailOrderId, p.mailAddress);
+    if (!found) return `A caixa ${p.mailAddress} não existe mais.`;
+    // Só a caixa com o id que o assistente recebeu ao criar.
+    if (p.mailboxId && String(found.id) !== p.mailboxId) {
+      return `A caixa ${p.mailAddress} ficou na conta: ela não é a que o assistente criou.`;
+    }
+    await client.del(`${MAIL}/mailboxes/${enc(String(found.id))}`);
+    return `Caixa de e-mail ${p.mailAddress} removida (o painel da hospedagem ainda consegue recuperá-la por um tempo).`;
+  },
+};
+
+/**
+ * Avisos da tela "Pronto" sobre o e-mail de envio.
+ * @param {AutoProgress} p
+ */
+export function notes(p) {
+  const later =
+    "Depois, configure a caixa no seu site, em **Painel › E-mail de envio**, com o servidor `smtp.hostinger.com`, porta `465`.";
+  if (p.mailboxId && !p.mailSkip) {
+    const limit = p.mailLimit ? ` O plano de e-mail envia até ${p.mailLimit}.` : "";
+    return [
+      `E-mail de envio: a caixa **${p.mailAddress}** foi criada e configurada no site. O /instalar mostra o e-mail de envio pronto.${limit}`,
+    ];
+  }
+  /** @type {Record<string, string>} */
+  const texts = {
+    temp: `O endereço temporário não tem e-mail, então o site ficou sem e-mail de envio (o link de acesso e a recuperação por e-mail). Quando usar um domínio próprio, crie uma caixa no hPanel, em **E-mails**. ${later}`,
+    none: `O domínio ${p.domain} não tem e-mail na hospedagem, então o site ficou sem e-mail de envio (o link de acesso e a recuperação por e-mail). Para ter, ative o e-mail do domínio no hPanel, em **E-mails**, e crie uma caixa como \`painel@\`. ${later}`,
+    pending: `O e-mail do domínio ainda não foi ativado, então o site ficou sem e-mail de envio. Termine a ativação no hPanel, em **E-mails**, e crie uma caixa como \`painel@\`. ${later}`,
+    suspended: `O e-mail do domínio está suspenso na hospedagem, então o site ficou sem e-mail de envio. Confira a situação no hPanel, em **E-mails**. ${later}`,
+    refused: `O assistente não conseguiu criar a caixa de e-mail (o motivo está no registro técnico), então o site ficou sem e-mail de envio. Crie uma caixa no hPanel, em **E-mails**. ${later}`,
+  };
+  return MAIL_SKIP_REASONS.includes(p.mailSkip) ? [texts[p.mailSkip] ?? ""] : [];
+}
+
 /**
  * Variáveis da aplicação. A troca é total e a leitura vem mascarada: o
  * conjunto inteiro sai daqui, com os segredos da memória.
@@ -460,6 +742,8 @@ const database = {
  */
 export function automaticEnv(ctx) {
   const { progress: p, secrets } = ctx;
+  // SMTP só com a caixa criada pelo assistente e a senha desta página.
+  const mail = Boolean(p.mailboxId && p.mailAddress && secrets.smtpPassword && !p.mailSkip);
   const entries = buildEnv(
     {
       baseUrl: `https://${p.domain}`,
@@ -469,12 +753,12 @@ export function automaticEnv(ctx) {
       dbUser: p.dbName,
       dbPassword: secrets.dbPassword,
       mediaDir: mediaDir(p),
-      emailSkipped: true,
-      smtpHost: "",
-      smtpPort: "587",
-      smtpUser: "",
-      smtpPassword: "",
-      smtpFrom: "",
+      emailSkipped: !mail,
+      smtpHost: mail ? MAIL_SMTP.host : "",
+      smtpPort: MAIL_SMTP.port,
+      smtpUser: mail ? p.mailAddress : "",
+      smtpPassword: mail ? secrets.smtpPassword : "",
+      smtpFrom: mail ? p.mailAddress : "",
     },
     { authSecret: secrets.authSecret, installCode: secrets.installCode },
   );
@@ -487,7 +771,7 @@ const config = {
   id: "config",
   title: "Gravar as configurações",
   plan: () =>
-    "As configurações do site, com a senha do banco e as chaves secretas geradas aqui, no seu navegador",
+    "As configurações do site, com as senhas do banco e do e-mail e as chaves secretas geradas aqui, no seu navegador",
   // Os segredos não ficam salvos: numa página nova, a etapa grava outros.
   needsRerun: (ctx) => !ctx.secrets.dbPassword || !ctx.secrets.installCode,
   async run(ctx) {
@@ -728,7 +1012,7 @@ const check = {
 };
 
 /** Etapas na ordem de execução; o desfazer usa a ordem inversa. */
-export const steps = [site, database, config, deploy, ssl, check];
+export const steps = [site, database, email, config, deploy, ssl, check];
 
 /**
  * Detalhes técnicos da tela "Revisar" (sem segredos).
@@ -741,7 +1025,10 @@ export function details(p) {
     `plano         ${p.planLabel} (pedido ${p.orderId})`,
     "banco         <conta>_ore + 5 letras, usuário com o mesmo nome, host 127.0.0.1",
     "MEDIA_DIR     pasta storage/media do domínio, fora de public_html",
-    "variáveis     BASE_URL, DATABASE_URL, MEDIA_DIR, SITE_NAME, MIGRATE_ON_START, AUTH_SECRET e INSTALL_CODE (gerados no navegador)",
+    p.domainMode === "temp"
+      ? "e-mail        sem caixa de envio (o endereço temporário não tem e-mail)"
+      : `e-mail        caixa ${MAIL_LOCAL_PART}@ no e-mail ativo do domínio, se houver; SMTP ${MAIL_SMTP.host}:${MAIL_SMTP.port}, remetente igual à caixa`,
+    "variáveis     BASE_URL, DATABASE_URL, MEDIA_DIR, SITE_NAME, MIGRATE_ON_START, AUTH_SECRET, INSTALL_CODE e, com a caixa, SMTP_* (senhas e chaves geradas no navegador)",
     `origem        open-real-estate-${p.tag}.zip (release oficial), clonado da branch ${p.dist} de github.com/${p.repository}`,
   ];
 }

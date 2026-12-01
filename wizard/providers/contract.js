@@ -101,8 +101,12 @@ export const STEP_IDS = /** @type {const} */ ([
  * Progresso do caminho automático. Só dados não secretos: é o que vai para o
  * armazenamento do navegador (lib/progress.js, AUTO_SAVED_FIELDS).
  * - `done`: etapas concluídas, separadas por vírgula.
- * - `siteRequested` e `dbRequested`: o wizard pediu a criação do site e do
- *   banco. Só o que tem essa marca pode ser desfeito.
+ * - `siteRequested`, `dbRequested` e `mailRequested`: o wizard pediu a
+ *   criação do site, do banco e da caixa de e-mail. Só o que tem essa marca
+ *   pode ser desfeito.
+ * - `mailOrderId`, `mailAddress` e `mailboxId`: o pedido de e-mail usado e a
+ *   caixa de envio criada. `mailSkip` diz por que a caixa não foi criada
+ *   (vazio quando foi) e `mailLimit`, o limite de envio do plano, para exibir.
  * - `buildUuid`: o build em andamento; vazio depois de um build que falhou.
  * - `checkAfter`: horário do último erro do log já mostrado; a nova tentativa
  *   da conferência só considera os erros posteriores.
@@ -123,14 +127,21 @@ export const STEP_IDS = /** @type {const} */ ([
  *   siteVhost: string,
  *   dbName: string,
  *   dbRequested: boolean,
+ *   mailOrderId: string,
+ *   mailAddress: string,
+ *   mailboxId: string,
+ *   mailRequested: boolean,
+ *   mailSkip: string,
+ *   mailLimit: string,
  *   buildUuid: string,
  *   checkAfter: string,
  *   done: string,
  *   failed: string,
  * }} AutoProgress
  *
- * Segredos da instalação, só na memória da página.
- * @typedef {{ dbPassword: string, authSecret: string, installCode: string }} AutoSecrets
+ * Segredos da instalação, só na memória da página. `smtpPassword` é a senha
+ * da caixa de e-mail criada pelo wizard (vazia sem caixa).
+ * @typedef {{ dbPassword: string, authSecret: string, installCode: string, smtpPassword: string }} AutoSecrets
  *
  * O que cada etapa recebe.
  * - `save()` grava o progresso (sem segredos) antes e depois de cada criação.
@@ -171,6 +182,8 @@ export const STEP_IDS = /** @type {const} */ ([
  * - `checkTarget`: confere a escolha de "Onde instalar"; nunca aceita um
  *   endereço que já tem site.
  * - `details`: linhas dos detalhes técnicos da tela "Revisar".
+ * - `notes`: avisos da tela "Pronto" (por exemplo, como ativar o e-mail de
+ *   envio quando a caixa não foi criada). Aceita **negrito** e `código`.
  * @typedef {{
  *   apiOrigin: string,
  *   tokenUrl: string,
@@ -178,6 +191,7 @@ export const STEP_IDS = /** @type {const} */ ([
  *   readAccount(client: import("../lib/api.js").ApiClient): Promise<Account>,
  *   checkTarget(account: Account, input: TargetInput): { target?: Target, errors: Partial<Record<keyof TargetInput, string>> },
  *   details(progress: AutoProgress): string[],
+ *   notes?(progress: AutoProgress): string[],
  *   steps: AutomaticStep[],
  * }} AutomaticAdapter
  */

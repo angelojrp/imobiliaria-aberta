@@ -2,6 +2,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { Window } from "happy-dom";
 import { describe, expect, it, vi } from "vitest";
+import { smtpConfigured } from "../src/auth/mailer.js";
 import { loadConfig } from "../src/config.js";
 import { start } from "../wizard/app.js";
 import { AUTO_STORAGE_KEY } from "../wizard/lib/progress.js";
@@ -621,5 +622,277 @@ describe("wizard automático: falha, retomada e desfazer", () => {
     // Sem erro novo no log (os antigos continuam lá): passa.
     w.$("#a-retry").click();
     await vi.waitFor(() => expect(w.current()).toBe("auto-done"));
+  });
+});
+
+/** Captura os arquivos que a página oferece para baixar. */
+function captureDownloads(w: W) {
+  const files: Blob[] = [];
+  const url = w.window.URL as unknown as {
+    createObjectURL(blob: Blob): string;
+    revokeObjectURL(url: string): void;
+  };
+  url.createObjectURL = (blob: Blob) => {
+    files.push(blob);
+    return "blob:https://angelojrp.github.io/teste";
+  };
+  url.revokeObjectURL = () => {};
+  return async () => Promise.all(files.map((file) => file.text()));
+}
+
+describe("wizard automático: e-mail de envio", () => {
+  const domain = "imobiliariaexemplo.com.br";
+
+  it("com e-mail ativo no domínio, cria a caixa painel@ e grava o SMTP", async () => {
+    const api = new FakeHostingApi();
+    const order = api.addMailOrder(domain);
+    const w = setup({ api });
+    const downloads = captureDownloads(w);
+    await installOwn(w);
+
+    expect(api.mailboxes).toHaveLength(1);
+    const box = api.mailboxes[0];
+    expect(box).toMatchObject({ orderId: order, address: `painel@${domain}` });
+    // A regra da API: maiúscula, minúscula, número e caractere especial.
+    expect(box?.password).toMatch(/[a-z]/);
+    expect(box?.password).toMatch(/[A-Z]/);
+    expect(box?.password).toMatch(/\d/);
+    expect(box?.password).toMatch(/[^A-Za-z0-9]/);
+
+    // SMTP na mesma troca das outras variáveis, válido para a aplicação.
+    expect(api.count("PUT", /\/settings\/env$/)).toBe(1);
+    const env = api.envOf(domain);
+    const config = loadConfig(env);
+    expect(config).toMatchObject({
+      SMTP_HOST: "smtp.hostinger.com",
+      SMTP_PORT: 465,
+      SMTP_USER: `painel@${domain}`,
+      SMTP_PASSWORD: box?.password,
+      SMTP_FROM: `painel@${domain}`,
+    });
+    expect(smtpConfigured(config)).toBe(true);
+
+    // A tela "Pronto" diz que o e-mail está configurado, com o limite do plano.
+    expect(w.$("#a-notes").hidden).toBe(false);
+    expect(w.$("#a-notes").textContent).toContain(`painel@${domain}`);
+    expect(w.$("#a-notes").textContent).toContain("100 mensagens por hora");
+    expect(w.$('#a-progress [data-step="email"]').textContent).toContain(`painel@${domain}`);
+
+    // A senha da caixa não fica no navegador, no registro nem no resumo.
+    w.$("#a-download-summary").click();
+    w.$("[data-download-log]").click();
+    const files = await downloads();
+    expect(files[0]).toContain(`E-mail de envio: painel@${domain}`);
+    const password = box?.password ?? "";
+    expect(password.length).toBeGreaterThan(10);
+    expect(w.stored()).not.toContain(password);
+    expect(w.wizard.automatic.log.join("\n")).not.toContain(password);
+    for (const file of files) expect(file).not.toContain(password);
+    const saved = JSON.parse(w.window.localStorage.getItem(AUTO_STORAGE_KEY) ?? "{}");
+    expect(saved).toMatchObject({ mailAddress: `painel@${domain}`, mailRequested: true });
+    expect(JSON.stringify(saved)).not.toContain(password);
+  });
+
+  it("não substitui uma caixa que já existe: escolhe outro nome e desfaz só a dele", async () => {
+    const api = new FakeHostingApi();
+    const order = api.addMailOrder(domain);
+    const existing = api.addMailbox(order, `painel@${domain}`);
+    api.failBuilds = 1;
+    const w = setup({ api });
+    await installOwn(w, "auto-install");
+
+    expect(existing.password).toBe("Senha-Ficticia-1");
+    expect(api.mailboxes).toHaveLength(2);
+    const created = api.mailboxes[1];
+    expect(created?.address).toMatch(
+      new RegExp(`^painel-[a-z0-9]{4}@${domain.replace(/\./g, "\\.")}$`),
+    );
+    expect(api.envOf(domain).SMTP_USER).toBe(created?.address);
+
+    w.$("#a-undo").click();
+    expect(w.$("#a-undo-list").textContent).toContain(created?.address ?? "?");
+    expect(w.$("#a-undo-list").textContent).not.toContain(`painel@${domain}`);
+    w.$("#a-undo-ok").click();
+    w.$("#a-undo-run").click();
+    await vi.waitFor(() => expect(w.$("#a-undo-result").hidden).toBe(false));
+    expect(api.mailboxes).toEqual([existing]);
+    expect(api.count("DELETE", /^\/api\/mail\/v1\/mailboxes\//)).toBe(1);
+    expect(w.$("#a-undo-results").textContent).toContain(`Caixa de e-mail ${created?.address}`);
+  });
+
+  it("o desfazer não remove a caixa quando ela nem foi criada", async () => {
+    const api = new FakeHostingApi();
+    const order = api.addMailOrder(domain);
+    const existing = api.addMailbox(order, `contato@${domain}`);
+    api.failBuilds = 1;
+    api.mailForbidden = true;
+    const w = setup({ api });
+    await installOwn(w, "auto-install");
+    api.mailForbidden = false;
+
+    w.$("#a-undo").click();
+    expect(w.$("#a-undo-list").textContent).not.toContain("caixa");
+    w.$("#a-undo-ok").click();
+    w.$("#a-undo-run").click();
+    await vi.waitFor(() => expect(w.$("#a-undo-result").hidden).toBe(false));
+    expect(api.mailboxes).toEqual([existing]);
+    expect(api.count("DELETE", /^\/api\/mail\//)).toBe(0);
+  });
+
+  it("sem e-mail no domínio, pula a etapa, explica e conclui sem SMTP", async () => {
+    const api = new FakeHostingApi();
+    api.addMailOrder("outro-exemplo.com.br");
+    const w = setup({ api });
+    await installOwn(w);
+    expect(api.count("POST", /^\/api\/mail\//)).toBe(0);
+    expect(Object.keys(api.envOf(domain)).some((key) => key.startsWith("SMTP_"))).toBe(false);
+    expect(w.$('#a-progress [data-step="email"]').textContent).toContain("pulada");
+    expect(w.$("#a-notes").textContent).toContain(`${domain} não tem e-mail na hospedagem`);
+    expect(w.$("#a-notes").textContent).toContain("Painel › E-mail de envio");
+  });
+
+  it("com o e-mail ainda não ativado, orienta a ativação no painel", async () => {
+    const api = new FakeHostingApi();
+    api.addMailOrder(domain, "pending_setup");
+    const w = setup({ api });
+    await installOwn(w);
+    expect(api.mailboxes).toHaveLength(0);
+    expect(api.envOf(domain).SMTP_HOST).toBeUndefined();
+    expect(w.$("#a-notes").textContent).toContain("ainda não foi ativado");
+  });
+
+  it("sem permissão para o e-mail, segue a instalação sem SMTP", async () => {
+    const api = new FakeHostingApi();
+    api.addMailOrder(domain);
+    api.mailForbidden = true;
+    const w = setup({ api });
+    await installOwn(w);
+    expect(api.envOf(domain).SMTP_HOST).toBeUndefined();
+    expect(w.$("#a-notes").textContent).toContain("não conseguiu criar a caixa");
+    expect(w.$("#a-log").textContent).toContain("não tem permissão");
+  });
+
+  it("no endereço temporário, nem consulta o e-mail", async () => {
+    const api = new FakeHostingApi();
+    api.addMailOrder("sol-azul-1.hostingersite.com");
+    const w = setup({ api });
+    await connect(w);
+    await vi.waitFor(() => expect(w.current()).toBe("auto-where"));
+    w.$('input[name="a-mode"][value="temp"]').click();
+    w.fill("#a-site-name", "Imobiliária Exemplo");
+    w.submit("a-where-form");
+    expect(w.$("#a-plan-list").textContent).toContain("o endereço temporário não tem e-mail");
+    await installUntil(w, "auto-done");
+    expect(api.calls.some((call) => call.path.startsWith("/api/mail/"))).toBe(false);
+    expect(api.envOf("sol-azul-1.hostingersite.com").SMTP_HOST).toBeUndefined();
+    expect(w.$("#a-notes").textContent).toContain("O endereço temporário não tem e-mail");
+  });
+
+  it("num subdomínio, usa o e-mail do domínio pai", async () => {
+    const api = new FakeHostingApi();
+    api.addMailOrder(domain);
+    const w = setup({ api });
+    await connect(w);
+    await vi.waitFor(() => expect(w.current()).toBe("auto-where"));
+    w.$('input[name="a-mode"][value="sub"]').click();
+    w.fill("#a-subdomain", "imoveis");
+    w.fill("#a-parent", domain);
+    w.fill("#a-site-name", "Imobiliária Exemplo");
+    w.submit("a-where-form");
+    await installUntil(w, "auto-done");
+    expect(api.mailboxes[0]?.address).toBe(`painel@${domain}`);
+    expect(api.envOf(`imoveis.${domain}`).SMTP_USER).toBe(`painel@${domain}`);
+  });
+
+  it("numa página nova, troca a senha da caixa em vez de reaproveitá-la", async () => {
+    const api = new FakeHostingApi();
+    api.addMailOrder(domain);
+    api.failBuilds = 1;
+    const first = setup({ api });
+    await installOwn(first, "auto-install");
+    const firstPassword = api.mailboxes[0]?.password;
+    const saved = first.window.localStorage.getItem(AUTO_STORAGE_KEY);
+
+    const w = setup({ api, saved });
+    await w.wizard.ready;
+    w.$("#resume-continue").click();
+    w.fill("#a-token", VALID_TOKEN);
+    w.submit("a-connect-form");
+    await vi.waitFor(() => expect(w.current()).toBe("auto-done"));
+
+    expect(api.mailboxes).toHaveLength(1);
+    expect(api.count("POST", /\/mailboxes$/)).toBe(1);
+    expect(api.count("PATCH", /^\/api\/mail\/v1\/mailboxes\/[^/]+\/password$/)).toBe(1);
+    const password = api.mailboxes[0]?.password ?? "";
+    expect(password).not.toBe(firstPassword);
+    expect(api.envOf(domain).SMTP_PASSWORD).toBe(password);
+    expect(w.wizard.automatic.log.join("\n")).not.toContain(password);
+    expect(w.stored()).not.toContain(password);
+  });
+
+  it("retomada depois de a página fechar com o pedido da caixa sem resposta", async () => {
+    const api = new FakeHostingApi();
+    api.addMailOrder(domain);
+    const original = api.fetch;
+    let dropped = false;
+    // A caixa é criada, mas a resposta não chega (rede caiu).
+    api.fetch = async (input, init) => {
+      const response = await original(input, init);
+      if (!dropped && init?.method === "POST" && /\/mailboxes$/.test(input)) {
+        dropped = true;
+        throw new TypeError("rede caiu");
+      }
+      return response;
+    };
+    const w = setup({ api });
+    await installOwn(w, "auto-install");
+    expect(w.$('#a-progress [data-step="email"]').textContent).toContain("falhou");
+    w.$("#a-retry").click();
+    await vi.waitFor(() => expect(w.current()).toBe("auto-done"));
+    // Achou a caixa que pediu e não criou outra.
+    expect(api.mailboxes).toHaveLength(1);
+    expect(api.envOf(domain).SMTP_PASSWORD).toBe(api.mailboxes[0]?.password);
+  });
+});
+
+describe("wizard automático: e-mail de envio, disputa pelo nome", () => {
+  it("se outra caixa toma o nome entre a leitura e a criação, nunca a toma como sua", async () => {
+    const domain = "imobiliariaexemplo.com.br";
+    const api = new FakeHostingApi();
+    const order = api.addMailOrder(domain);
+    const original = api.fetch;
+    let raced = false;
+    let failLookup = false;
+    api.fetch = async (input, init) => {
+      if (!raced && init?.method === "POST" && /\/mailboxes$/.test(input)) {
+        // Outro cliente cria painel@ antes do pedido do assistente chegar (409).
+        raced = true;
+        failLookup = true;
+        api.addMailbox(order, `painel@${domain}`);
+      } else if (failLookup && /\/mailboxes\?/.test(input)) {
+        // E a leitura seguinte falha: a marca de criação já precisa ter saído.
+        failLookup = false;
+        throw new TypeError("rede caiu");
+      }
+      return original(input, init);
+    };
+    const w = setup({ api });
+    await installOwn(w, "auto-install");
+    expect(w.$('#a-progress [data-step="email"]').textContent).toContain("falhou");
+    const saved = JSON.parse(w.window.localStorage.getItem(AUTO_STORAGE_KEY) ?? "{}");
+    expect(saved.mailRequested).toBe(false);
+
+    // A primeira leitura depois da recusa falha (rede); a seguinte conclui.
+    w.$("#a-retry").click();
+    await vi.waitFor(() => expect(failLookup).toBe(false));
+    await vi.waitFor(() => expect(w.$("#a-failure").hidden).toBe(false));
+    expect(api.mailboxes).toHaveLength(1);
+    w.$("#a-retry").click();
+    await vi.waitFor(() => expect(w.current()).toBe("auto-done"));
+    const [other, created] = api.mailboxes;
+    expect(other?.address).toBe(`painel@${domain}`);
+    expect(other?.password).toBe("Senha-Ficticia-1");
+    expect(created?.address).not.toBe(`painel@${domain}`);
+    expect(api.envOf(domain).SMTP_USER).toBe(created?.address);
   });
 });
