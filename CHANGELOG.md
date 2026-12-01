@@ -1,5 +1,27 @@
 # Changelog
 
+## [0.2.0](https://github.com/angelojrp/open-real-estate/compare/v0.1.0...v0.2.0) (2026-12-01)
+
+
+### Novidades
+
+* **auth:** configura o e-mail de envio no /instalar e no painel ([f94eb56](https://github.com/angelojrp/open-real-estate/commit/f94eb56117811064b4eaece524a793730e21d891)), closes [#107](https://github.com/angelojrp/open-real-estate/issues/107)
+* **auth:** cria o acesso do dono com passkey no /instalar e inicia sem SMTP ([0084fd6](https://github.com/angelojrp/open-real-estate/commit/0084fd63b53885caef96d28490106f238c92947e)), closes [#106](https://github.com/angelojrp/open-real-estate/issues/106)
+* **wizard:** cria o wizard de instalação com a escolha do provedor e o caminho guiado ([ce5718e](https://github.com/angelojrp/open-real-estate/commit/ce5718eb467f3bb79af460bbd665c08caed198eb)), closes [#108](https://github.com/angelojrp/open-real-estate/issues/108)
+* **wizard:** instala o site pela API da hospedagem, com retomada e desfazer ([0e495b0](https://github.com/angelojrp/open-real-estate/commit/0e495b00f5b01d820e75c87050c5f07ac83e2964)), closes [#109](https://github.com/angelojrp/open-real-estate/issues/109)
+* **wizard:** instalação assistida por provedor ([b947327](https://github.com/angelojrp/open-real-estate/commit/b947327d6d84ec763a416266fe2cc4df12b7e81d))
+
+
+### Correções
+
+* **auth:** retoma o acesso do dono no /instalar antes da passkey ([4a035f5](https://github.com/angelojrp/open-real-estate/commit/4a035f52a1131d73d160e8c15a51efc6b6362567)), closes [#118](https://github.com/angelojrp/open-real-estate/issues/118)
+* **release:** instala as dependências do build com NODE_ENV=production ([979d550](https://github.com/angelojrp/open-real-estate/commit/979d550c28688e93c43b949a954bb28c00a93dda)), closes [#118](https://github.com/angelojrp/open-real-estate/issues/118)
+* **release:** passa ao docker o caminho absoluto da pasta de conferência ([f84f5cc](https://github.com/angelojrp/open-real-estate/commit/f84f5cc03b6c4eb20062e1d3ca7aaed75074290d))
+* **security:** só reaproveita a senha do e-mail de envio no mesmo servidor e usuário ([11f793e](https://github.com/angelojrp/open-real-estate/commit/11f793ebbc15c3042d3c9f8af9043d6e945db4be))
+* **wizard:** avisa que retomar uma instalação concluída troca as chaves do site ([4fa0102](https://github.com/angelojrp/open-real-estate/commit/4fa01023e226028b6954cd0c11249a972d1bb8a2))
+* **wizard:** conclui a instalação automática depois de falha, retomada e nova versão ([814524d](https://github.com/angelojrp/open-real-estate/commit/814524d21efd4ef03fd89cebf4e8168c1234042e)), closes [#118](https://github.com/angelojrp/open-real-estate/issues/118)
+* **wizard:** refaz a troca de senha que falhou e não perde o ZIP de uma instalação retomada ([a01ad7b](https://github.com/angelojrp/open-real-estate/commit/a01ad7bf1af4e8e63d14553502e7646d86aee318)), closes [#109](https://github.com/angelojrp/open-real-estate/issues/109)
+
 ## 0.1.0 (2026-11-30)
 
 
