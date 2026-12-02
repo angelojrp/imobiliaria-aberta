@@ -575,6 +575,11 @@ describe("papel de corretor", async () => {
         path: "/painel/imoveis/:id/ofertas/:offerId/preco",
         form: { price: "1,00" },
       },
+      {
+        method: "POST",
+        path: "/painel/imoveis/:id/ofertas/:offerId/custos",
+        form: { condoFee: "500" },
+      },
       { method: "POST", path: "/painel/imoveis/:id/ofertas/:offerId/publicar" },
       { method: "POST", path: "/painel/imoveis/:id/ofertas/:offerId/retirar" },
       { method: "POST", path: "/painel/imoveis/:id/ofertas/:offerId/disponivel" },

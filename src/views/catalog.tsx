@@ -15,13 +15,21 @@ import {
   ATTRIBUTE_VALUE_TYPE_LABELS,
   ATTRIBUTE_VALUE_TYPES,
   type AttributeValueType,
+  COMMON_CONDITIONS,
+  CONDITION_LABELS,
+  IPTU_PERIOD_LABELS,
+  IPTU_PERIODS,
   LOCATION_PRECISION_LABELS,
   LOCATION_PRECISIONS,
   OFFER_PURPOSE_LABELS,
   OFFER_PURPOSES,
+  type OfferCondition,
+  type OfferPurpose,
   PROPERTY_TYPE_LABELS,
   PROPERTY_TYPES,
   type PublicLocation,
+  RENT_CONDITIONS,
+  SALE_CONDITIONS,
 } from "../catalog/model.js";
 import type { City, State } from "../catalog/places.js";
 
@@ -472,7 +480,11 @@ function CityFields({
   );
 }
 
-/** Finalidade e preço de uma oferta nova. */
+/**
+ * Finalidade, preço, custos e condições de uma oferta nova. Com mais de uma
+ * finalidade a escolher (imóvel novo), mostra as condições das duas: as que não
+ * valem para a finalidade escolhida são descartadas ao gravar.
+ */
 export function OfferFields({
   values,
   errors,
@@ -480,13 +492,96 @@ export function OfferFields({
 }: {
   values: FormValues;
   errors: FieldErrors;
-  purposes?: readonly (typeof OFFER_PURPOSES)[number][];
+  purposes?: readonly OfferPurpose[];
 }): JSX.Element {
   const options = purposes.map((value) => ({ value, label: OFFER_PURPOSE_LABELS[value] }));
   return (
     <>
       <Select name="purpose" label="Finalidade" options={options} values={values} errors={errors} />
       <PriceInput values={values} errors={errors} />
+      <TermsFields values={values} errors={errors} purposes={purposes} />
+    </>
+  );
+}
+
+const CONDITION_GROUPS: {
+  purpose: OfferPurpose;
+  legend: string;
+  names: readonly OfferCondition[];
+}[] = [
+  { purpose: "sale", legend: "Condições da venda", names: SALE_CONDITIONS },
+  { purpose: "rent", legend: "Condições do aluguel", names: RENT_CONDITIONS },
+];
+
+/**
+ * Custos mensais (condomínio e IPTU) e condições da oferta (#153), todos
+ * opcionais. `purposes` diz quais grupos de condições mostrar.
+ */
+export function TermsFields({
+  values,
+  errors,
+  purposes,
+}: {
+  values: FormValues;
+  errors: FieldErrors;
+  purposes: readonly OfferPurpose[];
+}): JSX.Element {
+  const checkbox = (name: OfferCondition) => (
+    <label class="check">
+      <input type="checkbox" name={name} value="1" checked={values[name] === "1"} />{" "}
+      <span safe>{CONDITION_LABELS[name]}</span>
+    </label>
+  );
+  return (
+    <>
+      <fieldset>
+        <legend>Custos (opcional)</legend>
+        <Input
+          name="condoFee"
+          label="Condomínio por mês (R$)"
+          values={values}
+          errors={errors}
+          inputmode="decimal"
+          maxlength={30}
+          hint="Em branco se não houver ou não souber"
+        />
+        <Input
+          name="iptu"
+          label="IPTU (R$)"
+          values={values}
+          errors={errors}
+          inputmode="decimal"
+          maxlength={30}
+        />
+        <p>
+          <label>
+            IPTU informado{" "}
+            <select
+              name="iptuPeriod"
+              aria-invalid={errors.iptuPeriod ? "true" : undefined}
+              aria-describedby={errors.iptuPeriod ? "erro-iptuPeriod" : undefined}
+            >
+              {IPTU_PERIODS.map((period) => (
+                <option value={period} selected={(values.iptuPeriod || "month") === period} safe>
+                  {IPTU_PERIOD_LABELS[period]}
+                </option>
+              ))}
+            </select>
+          </label>{" "}
+          <small>O anúncio sempre mostra o IPTU por mês.</small>{" "}
+          <FieldError name="iptuPeriod" errors={errors} />
+        </p>
+      </fieldset>
+      {CONDITION_GROUPS.filter((group) => purposes.includes(group.purpose)).map((group) => (
+        <fieldset>
+          <legend safe>{group.legend}</legend>
+          {group.names.map(checkbox)}
+        </fieldset>
+      ))}
+      <fieldset>
+        <legend>Documentação</legend>
+        {COMMON_CONDITIONS.map(checkbox)}
+      </fieldset>
     </>
   );
 }

@@ -155,7 +155,7 @@ describe("formulário do imóvel", () => {
   });
 
   it("exige finalidade conhecida e preço válido na oferta", () => {
-    expect(parseOffer({ purpose: "rent", price: "2.500" })).toEqual({
+    expect(parseOffer({ purpose: "rent", price: "2.500" })).toMatchObject({
       ok: true,
       value: { purpose: "rent", priceCents: 250_000 },
     });

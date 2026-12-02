@@ -43,6 +43,9 @@ const SearchQuery = Type.Object(
     finalidade: Type.Optional(Type.String({ maxLength: 20 })),
     tipo: Type.Optional(Type.String({ maxLength: 20 })),
     local: Type.Optional(Type.String({ maxLength: LOCALITY_QUERY_MAX })),
+    // Caixas de marcação (#153): só chegam marcadas, com o valor "1".
+    financiamento: Type.Optional(Type.String({ maxLength: 5 })),
+    animais: Type.Optional(Type.String({ maxLength: 5 })),
   },
   { additionalProperties: false },
 );
@@ -52,9 +55,19 @@ interface SearchValues {
   finalidade: string;
   tipo: string;
   local: string;
+  /** "1" quando marcado: só vendas que aceitam financiamento. */
+  financiamento: string;
+  /** "1" quando marcado: só aluguéis que aceitam animais. */
+  animais: string;
 }
 
-const EMPTY_SEARCH: SearchValues = { finalidade: "", tipo: "", local: "" };
+const EMPTY_SEARCH: SearchValues = {
+  finalidade: "",
+  tipo: "",
+  local: "",
+  financiamento: "",
+  animais: "",
+};
 
 /**
  * Confere os filtros. Retorna null se algum não for reconhecido (link antigo ou
@@ -67,7 +80,12 @@ function parseSearch(query: Partial<SearchValues>): {
   const finalidade = query.finalidade ?? "";
   const tipo = query.tipo ?? "";
   const local = (query.local ?? "").replace(/\s+/g, " ").trim();
+  const financiamento = query.financiamento ?? "";
+  const animais = query.animais ?? "";
+  if ((financiamento && financiamento !== "1") || (animais && animais !== "1")) return null;
   const filters: PublicOfferFilters = {};
+  if (financiamento) filters.acceptsFinancing = true;
+  if (animais) filters.acceptsPets = true;
   if (finalidade) {
     if (!isOfferPurpose(finalidade)) return null;
     filters.purpose = finalidade;
@@ -77,7 +95,7 @@ function parseSearch(query: Partial<SearchValues>): {
     filters.type = tipo;
   }
   if (normalizeSearchText(local)) filters.locality = local;
-  return { values: { finalidade, tipo, local }, filters };
+  return { values: { finalidade, tipo, local, financiamento, animais }, filters };
 }
 
 /** Finalidade como o visitante escolhe na busca. */
@@ -137,6 +155,8 @@ function searchUrl(values: SearchValues): string {
   if (values.finalidade) params.set("finalidade", values.finalidade);
   if (values.tipo) params.set("tipo", values.tipo);
   if (values.local) params.set("local", values.local);
+  if (values.financiamento) params.set("financiamento", values.financiamento);
+  if (values.animais) params.set("animais", values.animais);
   const query = params.toString();
   return query ? `/?${query}` : "/";
 }
@@ -201,6 +221,21 @@ function SearchForm({ values, id }: { values: SearchValues; id: string }): JSX.E
           Buscar
         </button>
       </div>
+      <div class="search-checks">
+        <label class="check">
+          <input
+            type="checkbox"
+            name="financiamento"
+            value="1"
+            checked={values.financiamento === "1"}
+          />
+          <span>Aceita financiamento</span>
+        </label>
+        <label class="check">
+          <input type="checkbox" name="animais" value="1" checked={values.animais === "1"} />
+          <span>Aceita animais</span>
+        </label>
+      </div>
     </form>
   );
 }
@@ -221,6 +256,15 @@ function FilterChips({ values }: { values: SearchValues }): JSX.Element {
     chips.push({ label: PROPERTY_TYPE_LABELS[values.tipo], without: { ...values, tipo: "" } });
   }
   if (values.local) chips.push({ label: values.local, without: { ...values, local: "" } });
+  if (values.financiamento) {
+    chips.push({
+      label: "Aceita financiamento",
+      without: { ...values, financiamento: "" },
+    });
+  }
+  if (values.animais) {
+    chips.push({ label: "Aceita animais", without: { ...values, animais: "" } });
+  }
   return (
     <div class="filter-chips">
       {chips.map((chip) => (
@@ -508,7 +552,9 @@ export const homeRoutes: FastifyPluginAsyncTypebox<HomeOptions> = async (app, op
     async (request, reply) => {
       const search = request.validationError ? null : parseSearch(request.query);
       const values = search?.values ?? EMPTY_SEARCH;
-      const filtered = Boolean(values.finalidade || values.tipo || values.local);
+      const filtered = Boolean(
+        values.finalidade || values.tipo || values.local || values.financiamento || values.animais,
+      );
       const [identity, offers] = await Promise.all([
         opts.site.identity(),
         search ? listPublishedListings(opts.db, search.filters) : [],

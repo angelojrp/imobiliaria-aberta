@@ -99,6 +99,13 @@
       "when": 1796251051601,
       "tag": "0013_seo_do_anuncio",
       "breakpoints": true
+    },
+    {
+      "idx": 14,
+      "version": "5",
+      "when": 1796252962603,
+      "tag": "0014_custos_e_condicoes_da_oferta",
+      "breakpoints": true
     }
   ]
 }

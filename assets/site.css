@@ -787,6 +787,31 @@ a.chip-x {
   height: 17px;
   color: var(--muted);
 }
+.dl > .dl-total {
+  border-bottom: 0;
+  font-size: 1.125em;
+}
+.dl > .dl-total dt {
+  color: var(--text);
+  font-weight: 650;
+}
+.conds {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 20px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.conds li {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+.conds .i {
+  color: var(--ok);
+  flex: none;
+}
 .also {
   display: block;
   font-size: 13px;
@@ -1055,6 +1080,11 @@ a.hero-tag {
 .search-fields {
   display: grid;
   gap: 12px;
+}
+.search-checks {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 24px;
 }
 .type-nav {
   margin-top: 20px;
