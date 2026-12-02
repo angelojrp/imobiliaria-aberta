@@ -332,6 +332,8 @@ export interface PublicOffer {
     | "parkingSpaces"
     | "builtArea"
     | "landArea"
+    | "seoTitle"
+    | "seoDescription"
   >;
   /** Só o que o corretor autorizou mostrar (publicLocation). */
   location: PublicLocation;
@@ -392,6 +394,8 @@ export async function listPublishedOffers(
       parkingSpaces: properties.parkingSpaces,
       builtArea: properties.builtArea,
       landArea: properties.landArea,
+      seoTitle: properties.seoTitle,
+      seoDescription: properties.seoDescription,
       // Lidos para o corte de precisão abaixo; o que não for autorizado não sai daqui.
       // O município da lista (#163) vale sobre o texto antigo, que só resta nos
       // imóveis ainda por confirmar.
@@ -825,4 +829,49 @@ export async function findPublicListing(
     .where(eq(properties.id, propertyId))
     .limit(1);
   return row ? "gone" : null;
+}
+
+/**
+ * Imóvel no mapa do site (#152): o endereço depende só do id, e a data da
+ * última alteração é a mais recente entre o imóvel (que também muda com as
+ * fotos) e as ofertas no ar.
+ */
+export interface SitemapListing {
+  id: string;
+  updatedAt: Date;
+  /** Finalidades com oferta publicada e disponível, para as buscas do mapa. */
+  purposes: OfferPurpose[];
+}
+
+/**
+ * Imóveis que entram no mapa do site: os mesmos que o site público mostra, com
+ * oferta publicada e disponível. Oferta indisponível, retirada ou em rascunho
+ * não conta; o imóvel sem nenhuma oferta no ar fica de fora.
+ */
+export async function listSitemapListings(db: Database): Promise<SitemapListing[]> {
+  const rows = await db
+    .select({
+      id: properties.id,
+      purpose: offers.purpose,
+      propertyUpdatedAt: properties.updatedAt,
+      offerUpdatedAt: offers.updatedAt,
+    })
+    .from(offers)
+    .innerJoin(properties, eq(offers.propertyId, properties.id))
+    .where(and(eq(offers.status, "published"), eq(offers.available, true)))
+    .orderBy(desc(properties.updatedAt), asc(properties.id));
+  const byId = new Map<string, SitemapListing>();
+  for (const row of rows) {
+    const updatedAt = new Date(
+      Math.max(row.offerUpdatedAt.getTime(), row.propertyUpdatedAt.getTime()),
+    );
+    const entry = byId.get(row.id);
+    if (!entry) {
+      byId.set(row.id, { id: row.id, updatedAt, purposes: [row.purpose] });
+      continue;
+    }
+    if (updatedAt > entry.updatedAt) entry.updatedAt = updatedAt;
+    entry.purposes.push(row.purpose);
+  }
+  return [...byId.values()];
 }

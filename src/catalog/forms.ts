@@ -25,6 +25,8 @@ const propertyFields = {
   type: text(20),
   title: text(200),
   description: text(5000),
+  seoTitle: text(200),
+  seoDescription: text(400),
   bedrooms: text(10),
   bathrooms: text(10),
   parkingSpaces: text(10),
@@ -94,6 +96,9 @@ export interface PropertyInput extends LocationInput {
   type: PropertyType;
   title: string;
   description: string;
+  /** Título e descrição para o Google (#152); vazios usam o texto gerado. */
+  seoTitle?: string;
+  seoDescription?: string;
   bedrooms: number | null;
   bathrooms: number | null;
   parkingSpaces: number | null;
@@ -109,6 +114,9 @@ export interface OfferInput {
 export const TITLE_MIN = 3;
 export const TITLE_MAX = 120;
 export const DESCRIPTION_MAX = 5000;
+/** Títulos acima de ~60 caracteres são cortados nos resultados do Google; 70 dá folga. */
+export const SEO_TITLE_MAX = 70;
+export const SEO_DESCRIPTION_MAX = 160;
 const COUNT_MAX = 99;
 /** 10.000 hectares, em m². */
 const AREA_MAX = 100_000_000;
@@ -163,6 +171,15 @@ export function parseProperty(
     errors.description = `A descrição pode ter até ${DESCRIPTION_MAX} caracteres.`;
   }
 
+  const seoTitle = oneLine(body.seoTitle);
+  if (seoTitle.length > SEO_TITLE_MAX) {
+    errors.seoTitle = `O título para o Google pode ter até ${SEO_TITLE_MAX} caracteres.`;
+  }
+  const seoDescription = oneLine(body.seoDescription);
+  if (seoDescription.length > SEO_DESCRIPTION_MAX) {
+    errors.seoDescription = `A descrição para o Google pode ter até ${SEO_DESCRIPTION_MAX} caracteres.`;
+  }
+
   const countError = `Use um número inteiro de 0 a ${COUNT_MAX}, ou deixe em branco.`;
   const areaError =
     "Use a área em m², com até uma casa decimal (ex.: 120 ou 120,5), ou deixe em branco.";
@@ -198,6 +215,8 @@ export function parseProperty(
       type,
       title,
       description,
+      seoTitle,
+      seoDescription,
       bedrooms,
       bathrooms,
       parkingSpaces,

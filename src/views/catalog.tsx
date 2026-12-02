@@ -7,6 +7,8 @@ import {
   DESCRIPTION_MAX,
   NEIGHBORHOOD_MAX,
   REFERENCE_MAX,
+  SEO_DESCRIPTION_MAX,
+  SEO_TITLE_MAX,
   TITLE_MAX,
 } from "../catalog/forms.js";
 import {
@@ -294,6 +296,25 @@ export function PropertyFields({
         </label>{" "}
         <FieldError name="description" errors={errors} />
       </p>
+      <fieldset>
+        <legend>Aparecer no Google (opcional)</legend>
+        <Input
+          name="seoTitle"
+          label="Título nos resultados de busca"
+          values={values}
+          errors={errors}
+          maxlength={SEO_TITLE_MAX}
+          hint="Em branco: o site usa o título, o preço e o nome do site."
+        />
+        <Input
+          name="seoDescription"
+          label="Descrição nos resultados de busca"
+          values={values}
+          errors={errors}
+          maxlength={SEO_DESCRIPTION_MAX}
+          hint="Em branco: o site resume o tipo, o preço, as características e o local."
+        />
+      </fieldset>
       <fieldset>
         <legend>Características (deixe em branco o que não se aplica)</legend>
         <Input name="bedrooms" label="Quartos" {...count} />

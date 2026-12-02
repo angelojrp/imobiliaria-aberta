@@ -19,10 +19,11 @@ src/
   installer/       verificações de ambiente do instalador (environment.ts)
   media/           conferência e limpeza das imagens (images.ts) e armazenamento das fotos (storage.ts)
   site/            identidade do site: nome, cidades, cor, contatos, logotipo e foto (settings.ts)
+  seo/             título, descrição e JSON-LD do imóvel (listing.ts); mapa do site e robots.txt (sitemap.ts)
   updates/         versão instalada e consulta das versões publicadas (releases.ts)
   routes/          um plugin por área (health.ts, theme.ts, identity.ts, installer.tsx, login.tsx, photos.ts, panel/, ...)
   views/           componentes TSX compartilhados (layout, formulários)
-assets/            arquivos do navegador servidos por routes/assets.ts: scripts (passkey.js, photos.js, municipios.js), CSS base (site.css), ícones (icones.svg) e fonte (fonts/)
+assets/            arquivos do navegador servidos por routes/assets.ts: scripts (passkey.js, photos.js, municipios.js, copiar.js), CSS base (site.css), ícones (icones.svg) e fonte (fonts/)
 data/ibge/         UFs e municípios do IBGE em CSV, com fonte, data de referência e licença (README.md)
 drizzle/           migrações SQL versionadas
 test/              Vitest + app.inject() contra MySQL real
@@ -253,6 +254,27 @@ O dono e o assistente mantêm todos os imóveis. O corretor mantém um imóvel s
 - **Faça:** para o WhatsApp de um anúncio, use `offerWhatsapp(offer, identity.whatsapp)`: ele usa o corretor responsável (`offer.responsible`, só se visível no site) ou o WhatsApp do site (#71).
 - **Não faça:** acrescente colunas em `properties` para uma informação que só vale para um tipo. Use um campo adicional; se ele precisar de um formato novo, acrescente o código em `ATTRIBUTE_VALUE_TYPES` (`model.ts`).
 - **Não faça:** mude o tipo do imóvel ou o formato de um campo existente, nem exclua um campo com valores.
+
+---
+
+## 8.1. Aparecer no Google (#152)
+
+| Peça | Onde |
+| --- | --- |
+| `/sitemap.xml` e `/robots.txt` | [`src/routes/seo.ts`](../../src/routes/seo.ts), com a montagem em [`src/seo/sitemap.ts`](../../src/seo/sitemap.ts) |
+| Título, descrição e JSON-LD da página do imóvel | [`src/seo/listing.ts`](../../src/seo/listing.ts) |
+| Imóveis do mapa (`listSitemapListings`) | [`src/catalog/catalog.ts`](../../src/catalog/catalog.ts) |
+| Título e descrição escritos pelo corretor | `seoTitle` e `seoDescription` em `properties` e no formulário do imóvel ([`forms.ts`](../../src/catalog/forms.ts)) |
+| Tela `/painel/google` e o código do Search Console | [`src/routes/panel/google.tsx`](../../src/routes/panel/google.tsx) e `saveSearchConsoleCode` em [`src/site/settings.ts`](../../src/site/settings.ts) |
+
+### Faça / não faça
+
+- **Faça:** monte os dados estruturados e a descrição só de `PublicListing` (já cortado por `publicLocation`). Coordenada só sai com a precisão `point`; um teste confere que `city`, `neighborhood` e `reference` não levam nenhuma.
+- **Faça:** mande o JSON-LD pelo `meta.jsonLd` do `Layout`, com `serializeJsonLd`. É um bloco `application/ld+json`: dado, não script, então a CSP só com `'self'` continua valendo. Nunca use `<script>` inline executável nem `'unsafe-inline'`.
+- **Faça:** ao incluir uma página pública nova, acrescente-a ao mapa em `sitemapEntries` (as institucionais já entram por `sitePages()`). Página que responde 404 sem dados não pode estar no mapa.
+- **Faça:** leia os imóveis do mapa por `listSitemapListings`, que mantém `status = 'published'` e `available = true`.
+- **Não faça:** guarde o mapa em arquivo ou em cache: ele é montado a cada leitura, e quem sai do ar sai dele na hora.
+- **Não faça:** emita a meta de verificação fora da página inicial sem filtros, nem grave o código sem passar por `parseSearchConsoleCode`.
 
 ---
 

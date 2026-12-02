@@ -76,6 +76,8 @@ describe("formulário do imóvel", () => {
         type: "house",
         title: "Casa com quintal",
         description: "Perto da praia.\nRua calma.",
+        seoTitle: "",
+        seoDescription: "",
         bedrooms: 3,
         bathrooms: null,
         parkingSpaces: 0,

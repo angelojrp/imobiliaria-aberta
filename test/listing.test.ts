@@ -212,10 +212,11 @@ describe("página do imóvel", async () => {
     expect(page).toContain(
       '<meta property="og:title" content="Casa com <quintal> no Centro · R$ 450.000,00"/>',
     );
-    // Só a primeira finalidade leva maiúscula: "para alugar" fica no meio da frase (#90).
-    expect(page).toMatch(/<meta name="description" content="À venda e para alugar · 3 quartos/);
-    expect(page).toMatch(/<meta property="og:description" content="À venda e para alugar · /);
-    expect(page).not.toContain("Para alugar ·");
+    // A descrição gerada traz o tipo, o preço de cada oferta, as características e o local (#152).
+    const description =
+      "Casa à venda por R$ 450.000,00 e para alugar por R$ 3.000,00/mês. 3 quartos · 2 banheiros";
+    expect(page).toContain(`<meta name="description" content="${description}`);
+    expect(page).toContain(`<meta property="og:description" content="${description}`);
     expect(page).toMatch(
       new RegExp(
         `<meta property="og:image" content="${TEST_BASE_URL}/fotos/[0-9a-f-]{36}-og\\.jpg"/>`,
