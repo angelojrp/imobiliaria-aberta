@@ -78,6 +78,20 @@
       "when": 1796166710276,
       "tag": "0010_papel_corretor",
       "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "5",
+      "when": 1796248255958,
+      "tag": "0011_ufs_e_municipios",
+      "breakpoints": true
+    },
+    {
+      "idx": 12,
+      "version": "5",
+      "when": 1796248262366,
+      "tag": "0012_carga_ibge_2026_12",
+      "breakpoints": true
     }
   ]
 }

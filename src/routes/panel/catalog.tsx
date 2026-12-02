@@ -16,6 +16,7 @@ import {
   findProperty,
   listProperties,
   type PropertyWithOffers,
+  propertyLocation,
   publishOffer,
   saveAttributeValues,
   setOfferAvailability,
@@ -50,6 +51,13 @@ import {
   trimDecimal,
 } from "../../catalog/model.js";
 import { listPhotos, type Photo, photoSummaries } from "../../catalog/photos.js";
+import {
+  cityLabel,
+  findCity,
+  listCities,
+  listStates,
+  parseCityCode,
+} from "../../catalog/places.js";
 import type { Database } from "../../db/client.js";
 import type { Role } from "../../db/schema.js";
 import type { MediaStorage } from "../../media/storage.js";
@@ -60,6 +68,7 @@ import {
   characteristicsText,
   LocationLine,
   OfferFields,
+  type PlaceOptions,
   PriceInput,
   PropertyFields,
 } from "../../views/catalog.js";
@@ -153,7 +162,8 @@ const PROPERTY_FIELDS = [
   "parkingSpaces",
   "builtArea",
   "landArea",
-  "city",
+  "state",
+  "cityCode",
   "neighborhood",
   "reference",
   "latitude",
@@ -166,7 +176,11 @@ const numberValue = (value: number | null) => (value === null ? "" : String(valu
 /** Área no formulário com vírgula decimal: 120.5 → "120,5". */
 const areaValue = (value: number | null) => numberValue(value).replace(".", ",");
 
-function propertyValues(property: PropertyWithOffers): FormValues {
+/**
+ * Valores do formulário do imóvel gravado. O município ainda por confirmar
+ * (#163) começa na UF padrão do site, sem município escolhido.
+ */
+function propertyValues(property: PropertyWithOffers, defaultState?: string): FormValues {
   return {
     type: property.type,
     title: property.title,
@@ -176,7 +190,8 @@ function propertyValues(property: PropertyWithOffers): FormValues {
     parkingSpaces: numberValue(property.parkingSpaces),
     builtArea: areaValue(property.builtArea),
     landArea: areaValue(property.landArea),
-    city: property.city,
+    state: property.place?.stateCode ?? defaultState ?? "",
+    cityCode: property.place ? String(property.place.ibgeCode) : "",
     neighborhood: property.neighborhood,
     reference: property.reference,
     latitude: property.latitude === null ? "" : trimDecimal(property.latitude),
@@ -229,6 +244,29 @@ type ListFilter = keyof typeof LIST_FILTERS;
 const LIST_FILTER_KEYS = Object.keys(LIST_FILTERS) as ListFilter[];
 const isListFilter = (value: string | undefined): value is ListFilter =>
   value !== undefined && value in LIST_FILTERS;
+
+const CitiesQuery = Type.Object(
+  { uf: Type.String({ pattern: "^[A-Z]{2}$" }) },
+  { additionalProperties: false },
+);
+
+const CitiesResponse = Type.Array(
+  Type.Object({ code: Type.Integer(), name: Type.String() }, { additionalProperties: false }),
+);
+
+/** Lista de municípios que muda com a UF e busca (#163), melhoria progressiva. */
+const CITY_SCRIPTS = ["/assets/municipios.js"];
+
+/** Aviso do imóvel cujo município antigo não casou com a lista do IBGE (#163). */
+const CONFIRM_CITY = "Confirme o município";
+
+function ConfirmCityChip(): JSX.Element {
+  return (
+    <Chip tone="warn" icon="alert">
+      {CONFIRM_CITY}
+    </Chip>
+  );
+}
 
 const ListQuery = Type.Object(
   {
@@ -302,6 +340,19 @@ export const catalogRoutes: FastifyPluginAsyncTypebox<CatalogOptions> = async (
   { db, site, storage },
 ) => {
   const siteName = async () => (await site.identity()).name;
+  const defaultState = async () => (await site.identity()).defaultState;
+
+  /** UFs e os municípios da UF do formulário (#163). */
+  const placesFor = async (values: FormValues): Promise<PlaceOptions> => {
+    const [states, cities] = await Promise.all([
+      listStates(db),
+      listCities(db, values.state ?? ""),
+    ]);
+    return { states, cities };
+  };
+
+  /** Município do código enviado, lido do banco; undefined se não estiver na lista. */
+  const cityOf = (values: FormValues) => findCity(db, parseCityCode(values.cityCode));
   const base = "/painel/imoveis";
   const propertyUrl = (id: string, aviso?: keyof typeof NOTICES) =>
     `${base}/${id}${aviso ? `?aviso=${aviso}` : ""}`;
@@ -439,7 +490,7 @@ export const catalogRoutes: FastifyPluginAsyncTypebox<CatalogOptions> = async (
                           <span class="small t2" safe>
                             {[
                               PROPERTY_TYPE_LABELS[property.type],
-                              property.city ?? "",
+                              property.place ? cityLabel(property.place) : property.city,
                               summary
                                 ? `${summary.count} ${summary.count === 1 ? "foto" : "fotos"}`
                                 : "sem fotos",
@@ -449,6 +500,7 @@ export const catalogRoutes: FastifyPluginAsyncTypebox<CatalogOptions> = async (
                               .join(" · ")}
                           </span>
                         </div>
+                        {property.place ? "" : <ConfirmCityChip />}
                         <ul class="offer-lines">
                           {property.offers.map((offer) => (
                             <li class="row">
@@ -502,12 +554,12 @@ export const catalogRoutes: FastifyPluginAsyncTypebox<CatalogOptions> = async (
     errors: FieldErrors,
     notice?: string,
   ) => (
-    <PanelPage shell={shell} title="Cadastrar imóvel" current="imoveis">
+    <PanelPage shell={shell} title="Cadastrar imóvel" current="imoveis" scripts={CITY_SCRIPTS}>
       <PanelHead title="Cadastrar imóvel" back={{ href: base, label: "Imóveis" }} />
       <FormAlert message={notice} />
       <form method="post" action={base} class="box pn-form">
         <CsrfField token={shell.csrf} />
-        <PropertyFields values={values} errors={errors} />
+        <PropertyFields values={values} errors={errors} places={await placesFor(values)} />
         <fieldset>
           <legend>Oferta</legend>
           <OfferFields values={values} errors={errors} />
@@ -523,8 +575,22 @@ export const catalogRoutes: FastifyPluginAsyncTypebox<CatalogOptions> = async (
   const shellOf = async (reply: FastifyReply) => panelShell(reply.request, reply, await siteName());
 
   app.get("/novo", async (_request, reply) => {
-    return send(reply, await newPage(await shellOf(reply), {}, {}));
+    const state = await defaultState();
+    return send(reply, await newPage(await shellOf(reply), state ? { state } : {}, {}));
   });
+
+  // Municípios de uma UF para assets/municipios.js (#163): a lista é pública
+  // (IBGE), mas a rota fica no painel, que é quem a usa.
+  app.get(
+    "/municipios",
+    { schema: { querystring: CitiesQuery, response: { 200: CitiesResponse } } },
+    async (request, reply) => {
+      const list = await listCities(db, request.query.uf);
+      return reply
+        .header("cache-control", "private, max-age=86400")
+        .send(list.map((city) => ({ code: city.ibgeCode, name: city.name })));
+    },
+  );
 
   app.post(
     "/",
@@ -534,7 +600,11 @@ export const catalogRoutes: FastifyPluginAsyncTypebox<CatalogOptions> = async (
       if (request.validationError) {
         return send(reply.code(400), await newPage(await shellOf(reply), values, {}, INVALID_FORM));
       }
-      const property = parseProperty(values);
+      // "Atualizar municípios" sem JavaScript: só remonta a tela com a lista da UF.
+      if (request.body.acao === "municipios") {
+        return send(reply, await newPage(await shellOf(reply), values, {}));
+      }
+      const property = parseProperty(values, await cityOf(values));
       const offer = parseOffer(values);
       if (!property.ok || !offer.ok) {
         const errors = {
@@ -583,10 +653,19 @@ export const catalogRoutes: FastifyPluginAsyncTypebox<CatalogOptions> = async (
     const missing = OFFER_PURPOSES.filter(
       (purpose) => !property.offers.some((offer) => offer.purpose === purpose),
     );
-    const propertyForm = state.property ?? { values: propertyValues(property), errors: {} };
+    const propertyForm = state.property ?? {
+      values: propertyValues(property, await defaultState()),
+      errors: {},
+    };
+    const location = propertyLocation(property);
     const newOffer = state.newOffer ?? { values: {}, errors: {} };
     return (
-      <PanelPage shell={shell} title={property.title} current="imoveis" scripts={PHOTO_SCRIPTS}>
+      <PanelPage
+        shell={shell}
+        title={property.title}
+        current="imoveis"
+        scripts={[...PHOTO_SCRIPTS, ...CITY_SCRIPTS]}
+      >
         <PanelHead title={property.title} back={{ href: base, label: "Imóveis" }}>
           {property.offers.some((offer) => offer.status === "published" && offer.available) ? (
             <a class="btn btn-secondary btn-sm" href="/">
@@ -605,6 +684,24 @@ export const catalogRoutes: FastifyPluginAsyncTypebox<CatalogOptions> = async (
           <a href="#campos">Campos adicionais</a>
         </nav>
         <FormAlert message={state.notice} />
+        {property.place ? (
+          ""
+        ) : (
+          <div class="alert alert-warn" role="status" data-confirm-city>
+            <Icon name="alert" />
+            <span>
+              <strong>{CONFIRM_CITY}.</strong>{" "}
+              {property.city ? (
+                <span safe>
+                  {`O município “${property.city}” não foi encontrado na lista do IBGE. Escolha a UF e o município em `}
+                </span>
+              ) : (
+                "Escolha a UF e o município em "
+              )}
+              <a href="#dados">Dados do imóvel</a>. Enquanto isso, o anúncio continua no site.
+            </span>
+          </div>
+        )}
 
         <Section title="Ofertas" id="ofertas">
           {property.offers.map((offer) => {
@@ -767,17 +864,21 @@ export const catalogRoutes: FastifyPluginAsyncTypebox<CatalogOptions> = async (
 
         <Section title="Dados do imóvel" id="dados">
           <p safe>{characteristicsText(property)}</p>
-          {property.city ? (
+          {location.city ? (
             <>
               <p>O anúncio mostra esta localização:</p>
-              <LocationLine location={publicLocation(property)} />
+              <LocationLine location={publicLocation(location)} />
             </>
           ) : (
             <p>Localização ainda não informada.</p>
           )}
           <form method="post" action={action} class="pn-form">
             <CsrfField token={csrf} />
-            <PropertyFields values={propertyForm.values} errors={propertyForm.errors} />
+            <PropertyFields
+              values={propertyForm.values}
+              errors={propertyForm.errors}
+              places={await placesFor(propertyForm.values)}
+            />
             <button type="submit" class="btn btn-primary">
               Salvar dados do imóvel
             </button>
@@ -860,7 +961,10 @@ export const catalogRoutes: FastifyPluginAsyncTypebox<CatalogOptions> = async (
       if (request.validationError) {
         return rerender(reply, id, { notice: INVALID_FORM, property: { values, errors: {} } });
       }
-      const parsed = parseProperty(values);
+      if (request.body.acao === "municipios") {
+        return rerender(reply, id, { property: { values, errors: {} } }, 200);
+      }
+      const parsed = parseProperty(values, await cityOf(values));
       if (!parsed.ok) {
         return rerender(reply, id, {
           notice: FORM_ERROR,

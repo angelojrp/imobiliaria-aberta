@@ -5,12 +5,13 @@ import {
   isLocationPrecision,
   isOfferPurpose,
   isPropertyType,
-  type LocationData,
+  type LocationPrecision,
   type OfferPurpose,
   type PropertyType,
   parseCoordinate,
   parsePriceCents,
 } from "./model.js";
+import type { City } from "./places.js";
 
 /**
  * Formulários do catálogo. O schema TypeBox só limita o formato (texto, tamanho
@@ -29,13 +30,22 @@ const propertyFields = {
   parkingSpaces: text(10),
   builtArea: text(20),
   landArea: text(20),
-  city: text(200),
+  /** UF que filtra a lista de municípios (#163). */
+  state: text(10),
+  /** Código do IBGE do município escolhido. */
+  cityCode: text(20),
   neighborhood: text(200),
   reference: text(400),
   latitude: text(30),
   longitude: text(30),
   locationPrecision: text(20),
 };
+
+/**
+ * Botão "Atualizar municípios" do formulário sem JavaScript: o envio só
+ * remonta a tela com os municípios da UF escolhida, sem gravar.
+ */
+const formAction = { acao: Type.Optional(Type.Literal("municipios")) };
 
 const offerFields = {
   purpose: text(10),
@@ -46,11 +56,11 @@ const csrf = { _csrf: Type.Optional(Type.String({ maxLength: 200 })) };
 
 /** Novo imóvel com a primeira oferta. */
 export const NewListingBody = Type.Object(
-  { ...csrf, ...propertyFields, ...offerFields },
+  { ...csrf, ...formAction, ...propertyFields, ...offerFields },
   { additionalProperties: false },
 );
 export const PropertyBody = Type.Object(
-  { ...csrf, ...propertyFields },
+  { ...csrf, ...formAction, ...propertyFields },
   { additionalProperties: false },
 );
 export const NewOfferBody = Type.Object(
@@ -68,7 +78,19 @@ export type FieldErrors = Partial<Record<string, string>>;
 
 export type ParseResult<T> = { ok: true; value: T } | { ok: false; errors: FieldErrors };
 
-export interface PropertyInput extends LocationData {
+/** Localização como o formulário grava (#163): o município é sempre um da lista. */
+export interface LocationInput {
+  cityCode: number;
+  /** Texto livre anterior à #163: gravar com um município da lista o apaga. */
+  city: "";
+  neighborhood: string;
+  reference: string;
+  latitude: string | null;
+  longitude: string | null;
+  locationPrecision: LocationPrecision;
+}
+
+export interface PropertyInput extends LocationInput {
   type: PropertyType;
   title: string;
   description: string;
@@ -90,7 +112,6 @@ export const DESCRIPTION_MAX = 5000;
 const COUNT_MAX = 99;
 /** 10.000 hectares, em m². */
 const AREA_MAX = 100_000_000;
-export const CITY_MAX = 100;
 export const NEIGHBORHOOD_MAX = 100;
 export const REFERENCE_MAX = 200;
 
@@ -120,7 +141,14 @@ function optionalArea(raw: string | undefined, max: number) {
   return number > 0 && number <= max ? number : undefined;
 }
 
-export function parseProperty(body: FormValues): ParseResult<PropertyInput> {
+/**
+ * Confere o formulário do imóvel. `city` é o município do código enviado, já
+ * lido do banco (findCity); undefined se o código não existe na lista.
+ */
+export function parseProperty(
+  body: FormValues,
+  city: City | undefined,
+): ParseResult<PropertyInput> {
   const errors: FieldErrors = {};
   const type = (body.type ?? "").trim();
   if (!isPropertyType(type)) errors.type = "Escolha o tipo do imóvel.";
@@ -149,7 +177,7 @@ export function parseProperty(body: FormValues): ParseResult<PropertyInput> {
   if (builtArea === undefined) errors.builtArea = areaError;
   if (landArea === undefined) errors.landArea = areaError;
 
-  const location = parseLocation(body);
+  const location = parseLocation(body, city);
   if (!location.ok) Object.assign(errors, location.errors);
 
   if (
@@ -183,17 +211,25 @@ export function parseProperty(body: FormValues): ParseResult<PropertyInput> {
 const oneLine = (raw: string | undefined) => (raw ?? "").trim().replace(/\s+/g, " ");
 
 /**
- * Localização do imóvel: município obrigatório; bairro, referência e ponto
- * opcionais. A precisão escolhida precisa do próprio dado: mostrar o bairro
- * exige o bairro, a referência exige a referência e o ponto exige as coordenadas.
+ * Localização do imóvel: município da lista do IBGE obrigatório, da UF
+ * escolhida (#163); bairro, referência e ponto opcionais. A precisão escolhida
+ * precisa do próprio dado: mostrar o bairro exige o bairro, a referência exige
+ * a referência e o ponto exige as coordenadas.
  */
-export function parseLocation(body: FormValues): ParseResult<LocationData> {
+export function parseLocation(
+  body: FormValues,
+  city: City | undefined,
+): ParseResult<LocationInput> {
   const errors: FieldErrors = {};
-  const city = oneLine(body.city);
+  const state = (body.state ?? "").trim();
   const neighborhood = oneLine(body.neighborhood);
   const reference = oneLine(body.reference);
-  if (city.length < 2 || city.length > CITY_MAX) {
-    errors.city = `Informe o município, com até ${CITY_MAX} caracteres.`;
+  if (state === "") {
+    errors.state = "Escolha a UF.";
+  } else if (!city) {
+    errors.cityCode = "Escolha o município na lista.";
+  } else if (city.stateCode !== state) {
+    errors.cityCode = "Escolha um município da UF escolhida.";
   }
   if (neighborhood.length > NEIGHBORHOOD_MAX) {
     errors.neighborhood = `O bairro ou localidade pode ter até ${NEIGHBORHOOD_MAX} caracteres.`;
@@ -228,12 +264,20 @@ export function parseLocation(body: FormValues): ParseResult<LocationData> {
     errors.locationPrecision = "Para mostrar o ponto no mapa, informe a latitude e a longitude.";
   }
 
-  if (Object.keys(errors).length > 0 || !isLocationPrecision(locationPrecision)) {
+  if (Object.keys(errors).length > 0 || !city || !isLocationPrecision(locationPrecision)) {
     return { ok: false, errors };
   }
   return {
     ok: true,
-    value: { city, neighborhood, reference, latitude, longitude, locationPrecision },
+    value: {
+      cityCode: city.ibgeCode,
+      city: "",
+      neighborhood,
+      reference,
+      latitude,
+      longitude,
+      locationPrecision,
+    },
   };
 }
 

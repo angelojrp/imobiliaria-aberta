@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import { and, asc, count, desc, eq, inArray, ne, type SQL, sql } from "drizzle-orm";
 import type { Database } from "../db/client.js";
 import {
+  cities,
   offers,
   properties,
   propertyAttributes,
@@ -18,6 +19,7 @@ import type {
 } from "./forms.js";
 import {
   type AttributeValueType,
+  type LocationData,
   MAX_ATTRIBUTES_PER_TYPE,
   matchesLocality,
   type OfferPurpose,
@@ -26,6 +28,7 @@ import {
   publicLocation,
 } from "./model.js";
 import { type PublicPhoto, publicPhotosByProperty } from "./photos.js";
+import type { City } from "./places.js";
 
 /**
  * Consultas e gravações do catálogo. As rotas do painel e do site público só
@@ -35,7 +38,41 @@ import { type PublicPhoto, publicPhotosByProperty } from "./photos.js";
 
 export type Property = typeof properties.$inferSelect;
 export type Offer = typeof offers.$inferSelect;
-export type PropertyWithOffers = Property & { offers: Offer[] };
+export type PropertyWithOffers = Property & {
+  offers: Offer[];
+  /** Município da lista do IBGE (#163); null enquanto falta confirmar. */
+  place: City | null;
+};
+
+/**
+ * Localização completa do imóvel: o município da lista e a UF ou, enquanto
+ * ele não foi confirmado, o texto antigo sem UF (#163).
+ */
+export function propertyLocation(property: PropertyWithOffers): LocationData {
+  return {
+    city: property.place?.name ?? property.city,
+    state: property.place?.stateCode ?? null,
+    neighborhood: property.neighborhood,
+    reference: property.reference,
+    latitude: property.latitude,
+    longitude: property.longitude,
+    locationPrecision: property.locationPrecision,
+  };
+}
+
+const citySelection = {
+  ibgeCode: cities.ibgeCode,
+  name: cities.name,
+  stateCode: cities.stateCode,
+};
+
+/** Municípios pelo código, para montar os imóveis do painel. */
+async function citiesByCode(db: Database, codes: (number | null)[]): Promise<Map<number, City>> {
+  const wanted = [...new Set(codes.filter((code): code is number => code !== null))];
+  if (wanted.length === 0) return new Map();
+  const rows = await db.select(citySelection).from(cities).where(inArray(cities.ibgeCode, wanted));
+  return new Map(rows.map((row) => [row.ibgeCode, row]));
+}
 
 export class DuplicatePurposeError extends Error {
   constructor() {
@@ -114,7 +151,9 @@ export async function findProperty(db: Database, id: string): Promise<PropertyWi
     .from(offers)
     .where(eq(offers.propertyId, id))
     .orderBy(asc(offers.createdAt));
-  return { ...property, offers: list };
+  const places = await citiesByCode(db, [property.cityCode]);
+  const place = property.cityCode === null ? null : (places.get(property.cityCode) ?? null);
+  return { ...property, offers: list, place };
 }
 
 /**
@@ -139,9 +178,14 @@ export async function listProperties(db: Database, scope?: SQL): Promise<Propert
         : undefined,
     )
     .orderBy(asc(offers.createdAt));
+  const places = await citiesByCode(
+    db,
+    list.map((property) => property.cityCode),
+  );
   return list.map((property) => ({
     ...property,
     offers: allOffers.filter((offer) => offer.propertyId === property.id),
+    place: property.cityCode === null ? null : (places.get(property.cityCode) ?? null),
   }));
 }
 
@@ -349,7 +393,11 @@ export async function listPublishedOffers(
       builtArea: properties.builtArea,
       landArea: properties.landArea,
       // Lidos para o corte de precisão abaixo; o que não for autorizado não sai daqui.
-      city: properties.city,
+      // O município da lista (#163) vale sobre o texto antigo, que só resta nos
+      // imóveis ainda por confirmar.
+      legacyCity: properties.city,
+      cityName: cities.name,
+      state: cities.stateCode,
       neighborhood: properties.neighborhood,
       reference: properties.reference,
       latitude: properties.latitude,
@@ -359,6 +407,7 @@ export async function listPublishedOffers(
     })
     .from(offers)
     .innerJoin(properties, eq(offers.propertyId, properties.id))
+    .leftJoin(cities, eq(properties.cityCode, cities.ibgeCode))
     .where(
       and(
         eq(offers.status, "published"),
@@ -382,7 +431,9 @@ export async function listPublishedOffers(
       purpose,
       priceCents,
       publishedAt,
-      city,
+      legacyCity,
+      cityName,
+      state,
       neighborhood,
       reference,
       latitude,
@@ -398,7 +449,8 @@ export async function listPublishedOffers(
       publishedAt,
       property,
       location: publicLocation({
-        city,
+        city: cityName ?? legacyCity,
+        state,
         neighborhood,
         reference,
         latitude,

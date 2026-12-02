@@ -19,7 +19,8 @@ const base: PropertyInput = {
   parkingSpaces: null,
   builtArea: null,
   landArea: null,
-  city: "Porto Seguro",
+  cityCode: 2925303, // Porto Seguro (BA)
+  city: "",
   neighborhood: "",
   reference: "",
   latitude: null,
@@ -54,7 +55,7 @@ describe("busca no catálogo público", async () => {
     const rent = (await findProperty(db, house.id))?.offers.find((o) => o.purpose === "rent");
     if (rent) await publishOffer(db, house.id, rent.id);
 
-    await seed({ title: "Apartamento Centro", type: "apartment", city: "Eunápolis" }, "rent");
+    await seed({ title: "Apartamento Centro", type: "apartment", cityCode: 2910727 }, "rent");
     await seed({
       title: "Terreno Escondido",
       type: "land",
@@ -71,7 +72,7 @@ describe("busca no catálogo público", async () => {
       await seed({
         title,
         type: "land",
-        city: "Prado",
+        cityCode: 2925501, // Prado (BA)
         neighborhood: "Novo Prado",
         reference: `Quadra 3, lote 50% ${locationPrecision}_x`,
         latitude: "-17.3400",

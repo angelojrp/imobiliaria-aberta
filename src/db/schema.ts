@@ -2,6 +2,7 @@ import {
   type AnyMySqlColumn,
   bigint,
   boolean,
+  char,
   datetime,
   decimal,
   index,
@@ -11,6 +12,7 @@ import {
   smallint,
   text,
   timestamp,
+  tinyint,
   uniqueIndex,
   varchar,
 } from "drizzle-orm/mysql-core";
@@ -137,6 +139,34 @@ export const passkeys = mysqlTable(
 );
 
 // ─────────────────────────────────────────────────────────────────────────────
+// Localidades (#163). UFs e municípios da lista oficial do IBGE, carregados por
+// migração a partir de data/ibge/*.csv (scripts/ibge-localidades.ts). São
+// tabelas de referência: o painel só lê; uma mudança do IBGE entra por uma
+// migração nova, que atualiza o nome pela chave (o código do IBGE).
+// ─────────────────────────────────────────────────────────────────────────────
+
+/** Unidades da Federação: sigla, código do IBGE (2 dígitos) e nome. */
+export const states = mysqlTable("states", {
+  /** Sigla da UF, como "BA". */
+  code: char("code", { length: 2 }).primaryKey(),
+  ibgeCode: tinyint("ibge_code", { unsigned: true }).notNull().unique(),
+  name: varchar("name", { length: 40 }).notNull(),
+});
+
+/** Municípios: código do IBGE (7 dígitos), nome oficial e UF. */
+export const cities = mysqlTable(
+  "cities",
+  {
+    ibgeCode: int("ibge_code", { unsigned: true }).primaryKey(),
+    name: varchar("name", { length: 60 }).notNull(),
+    stateCode: char("state_code", { length: 2 })
+      .notNull()
+      .references(() => states.code),
+  },
+  (table) => [index("cities_state_name_idx").on(table.stateCode, table.name)],
+);
+
+// ─────────────────────────────────────────────────────────────────────────────
 // Catálogo (ADR-006). Um imóvel (properties) guarda o que descreve o bem; cada
 // oferta (offers) guarda a finalidade, o preço e o estado de publicação. Um
 // imóvel tem no máximo uma oferta por finalidade. Os códigos de tipo, finalidade
@@ -161,7 +191,16 @@ export const properties = mysqlTable(
     builtArea: decimal("built_area", { precision: 10, scale: 1, mode: "number" }),
     /** Área do terreno, em m², com até uma casa decimal. */
     landArea: decimal("land_area", { precision: 10, scale: 1, mode: "number" }),
-    /** Município. Vazio só em imóveis cadastrados antes da localização (#17). */
+    /**
+     * Município da lista do IBGE (#163): a fonte do nome e da UF exibidos. Null
+     * só em imóveis anteriores cujo texto não casou com um município: o painel
+     * pede para confirmar, e o anúncio continua com o texto antigo (city).
+     */
+    cityCode: int("city_code", { unsigned: true }).references(() => cities.ibgeCode),
+    /**
+     * Município digitado antes da #163 (texto livre). Só vale enquanto city_code
+     * é null; salvar o imóvel com um município da lista o apaga.
+     */
     city: varchar("city", { length: 100 }).notNull().default(""),
     /** Bairro ou localidade (distrito, povoado, comunidade); vazio se não informado. */
     neighborhood: varchar("neighborhood", { length: 100 }).notNull().default(""),
