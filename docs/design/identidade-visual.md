@@ -12,7 +12,7 @@ A referência visual é a [proposta de UX (canvas)](https://claude.ai/artifact/2
 - **Contraste por cálculo:** qualquer cor `#rrggbb` gera um tema que passa no WCAG AA. O corretor nunca recebe aviso de contraste.
 - **Mesmo HTML no celular e no desktop:** o layout muda só pelo CSS.
 - **Funciona sem JavaScript:** scripts só melhoram a experiência.
-- **CSP só com `'self'`:** nenhum `style=`, `<style>` ou `<script>` inline, nenhum recurso de terceiros, nem mapa embutido.
+- **CSP só com `'self'`:** nenhum `style=`, `<style>` ou `<script>` inline, nenhum recurso de terceiros, nem mapa embutido. A exceção é o vídeo e o tour 360° da página do imóvel, de uma lista fechada de serviços, que só carregam depois do toque ([ADR-008 §11](../adr/adr-008-identidade-visual.md#11-vídeo-e-tour-360-por-link-com-incorporação-após-o-toque)).
 - **Dados novos são opcionais:** uma página sem dados não aparece no menu, e um site recém-instalado continua funcionando.
 
 ## Tokens

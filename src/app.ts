@@ -8,6 +8,7 @@ import { createAuth, isSecureBaseUrl } from "./auth/auth.js";
 import { authBridgeRoutes } from "./auth/fastify.js";
 import { createMailer, type Mailer, type SmtpTransportFactory } from "./auth/mailer.js";
 import { type Config, trustProxySetting } from "./config.js";
+import { contentSecurityPolicy } from "./csp.js";
 import type { Database } from "./db/client.js";
 import { createStorage, type MediaStorage } from "./media/storage.js";
 import { aboutRoutes } from "./routes/about.js";
@@ -41,18 +42,6 @@ export interface AppDeps {
   /** Cliente HTTP da consulta de versões; os testes passam um falso. */
   fetch?: typeof fetch;
 }
-
-// Política de conteúdo: só scripts e estilos do próprio site, sem inline.
-const CONTENT_SECURITY_POLICY = [
-  "default-src 'self'",
-  "script-src 'self'",
-  "style-src 'self'",
-  "img-src 'self' data:",
-  "object-src 'none'",
-  "base-uri 'self'",
-  "form-action 'self'",
-  "frame-ancestors 'none'",
-].join("; ");
 
 /** Monta a aplicação sem abrir porta; os testes usam app.inject(). */
 export async function buildApp(
@@ -100,8 +89,12 @@ export async function buildApp(
     reply.header("x-content-type-options", "nosniff");
     reply.header("x-frame-options", "DENY");
     if (!reply.hasHeader("referrer-policy")) reply.header("referrer-policy", "same-origin");
-    if (String(reply.getHeader("content-type") ?? "").startsWith("text/html")) {
-      reply.header("content-security-policy", CONTENT_SECURITY_POLICY);
+    // Uma rota pode definir a própria CSP (a página do imóvel com vídeo incorporado).
+    if (
+      String(reply.getHeader("content-type") ?? "").startsWith("text/html") &&
+      !reply.hasHeader("content-security-policy")
+    ) {
+      reply.header("content-security-policy", contentSecurityPolicy());
     }
   });
 

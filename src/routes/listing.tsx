@@ -7,6 +7,7 @@ import {
   type PublicListing,
   type PublicOfferSummary,
 } from "../catalog/catalog.js";
+import { MEDIA_LABELS, type MediaLink } from "../catalog/media-links.js";
 import {
   formatOfferPrice,
   isOfferPurpose,
@@ -14,6 +15,7 @@ import {
   PROPERTY_TYPE_LABELS,
 } from "../catalog/model.js";
 import type { PublicPhoto } from "../catalog/photos.js";
+import { contentSecurityPolicy } from "../csp.js";
 import type { Database } from "../db/client.js";
 import { formatCreci } from "../site/creci.js";
 import {
@@ -52,6 +54,8 @@ export interface ListingOptions {
 
 /** Script do carrossel e do lightbox (melhoria progressiva). */
 export const GALLERY_SCRIPT = "/assets/galeria.js";
+/** Script das abas Fotos / Vídeo / Tour 360° e do play sob demanda (melhoria progressiva, #173). */
+export const MEDIA_SCRIPT = "/assets/midia.js";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
@@ -187,6 +191,121 @@ function Gallery({ listing }: { listing: PublicListing }): JSX.Element {
           ""
         )}
       </div>
+    </section>
+  );
+}
+
+/**
+ * Links de mídia do anúncio na ordem das abas, só os que existem. O link de um
+ * serviço da lista fechada é incorporado após o toque; outro link vira o botão
+ * que abre fora do site.
+ */
+function mediaLinks(listing: PublicListing): MediaLink[] {
+  return [listing.media.video, listing.media.tour].filter((link): link is MediaLink => !!link);
+}
+
+/** Origens que a CSP da página precisa liberar: só as dos serviços incorporados neste anúncio. */
+export function frameOrigins(listing: PublicListing): string[] {
+  const origins = mediaLinks(listing).flatMap((link) => (link.embed ? [link.embed.origin] : []));
+  return [...new Set(origins)];
+}
+
+const mediaPanelId = (link: MediaLink) => `midia-${link.kind === "video" ? "video" : "tour"}`;
+
+/**
+ * Abas Fotos (N) / Vídeo / Tour 360°. Sem JavaScript são âncoras para as seções,
+ * que aparecem todas em sequência.
+ */
+function MediaTabs({ listing }: { listing: PublicListing }): JSX.Element {
+  return (
+    <nav class="wrap media-tabs" aria-label="Fotos, vídeo e tour 360°" data-media-tabs>
+      <ul>
+        {listing.photos.length > 0 ? (
+          <li>
+            <a class="media-tab" href="#midia-fotos" safe>
+              {`Fotos (${listing.photos.length})`}
+            </a>
+          </li>
+        ) : (
+          ""
+        )}
+        {mediaLinks(listing).map((link) => (
+          <li>
+            <a class="media-tab" href={`#${mediaPanelId(link)}`} safe>
+              {MEDIA_LABELS[link.kind].tab}
+            </a>
+          </li>
+        ))}
+      </ul>
+    </nav>
+  );
+}
+
+/**
+ * Painel de vídeo ou tour. Serviço da lista: imagem do próprio site (a primeira
+ * foto), botão de play e o aviso de que nada externo carrega antes do toque; o
+ * iframe só nasce no clique (midia.js) e, sem JavaScript, o botão abre o link
+ * fora do site. Outro serviço: só o botão "Abrir vídeo".
+ */
+function MediaPanel({ link, listing }: { link: MediaLink; listing: PublicListing }): JSX.Element {
+  const labels = MEDIA_LABELS[link.kind];
+  const embed = link.embed;
+  const cover = listing.photos[0];
+  const poster = cover ? responsivePhoto(PUBLIC_PHOTO_PREFIX, cover, 1200) : undefined;
+  return (
+    <section
+      class="wrap media-panel"
+      id={mediaPanelId(link)}
+      data-media-panel
+      aria-label={labels.tab}
+    >
+      {embed ? (
+        <div
+          class="media-player"
+          data-media-player
+          data-embed={embed.src}
+          data-allow={embed.allow}
+          data-title={`${labels.tab} de ${listing.property.title}`}
+        >
+          <div class="media-stage">
+            {poster ? (
+              <img
+                src={poster.src}
+                srcset={poster.srcset}
+                sizes="(min-width: 880px) 1136px, 100vw"
+                width={poster.width}
+                height={poster.height}
+                alt=""
+                loading="lazy"
+                decoding="async"
+              />
+            ) : (
+              ""
+            )}
+            <a
+              class="btn btn-primary btn-lg media-play"
+              href={link.url}
+              target="_blank"
+              rel="noopener noreferrer"
+              data-media-play
+            >
+              <Icon name="play" />
+              <span>{link.kind === "video" ? "Reproduzir vídeo" : "Ver tour 360°"}</span>
+            </a>
+          </div>
+          <p class="small t2 media-note" safe>
+            {`O ${labels.noun} é do ${embed.provider} e só carrega quando você tocar no botão.`}
+          </p>
+        </div>
+      ) : (
+        <div class="box stack">
+          <a class="btn btn-secondary" href={link.url} target="_blank" rel="noopener noreferrer">
+            <Icon name="external" />
+            <span safe>{labels.open}</span>
+          </a>
+          <p class="small t2">Abre o link em outra página, fora deste site.</p>
+        </div>
+      )}
     </section>
   );
 }
@@ -421,7 +540,17 @@ function ListingPage({
           <Icon name="share" />
         </a>
       </div>
-      {listing.photos.length > 0 ? <Gallery listing={listing} /> : ""}
+      {mediaLinks(listing).length > 0 ? <MediaTabs listing={listing} /> : ""}
+      {listing.photos.length > 0 ? (
+        <div id="midia-fotos" data-media-panel>
+          <Gallery listing={listing} />
+        </div>
+      ) : (
+        ""
+      )}
+      {mediaLinks(listing).map((link) => (
+        <MediaPanel link={link} listing={listing} />
+      ))}
       <div class="wrap pp">
         <div class="pp-main">
           <div class="pp-head">
@@ -704,13 +833,20 @@ export const listingRoutes: FastifyPluginAsyncTypebox<ListingOptions> = async (
       if (listing === "gone") return gone(reply, identity);
       const url = new URL(`/imoveis/${listing.id}`, baseUrl).href;
       const cover = listing.photos[0];
+      const origins = frameOrigins(listing);
+      // CSP só desta página, e só com as origens dos serviços incorporados nela.
+      if (origins.length > 0)
+        reply.header("content-security-policy", contentSecurityPolicy(origins));
       const price = formatOfferPrice(listing.featured.purpose, listing.featured.priceCents);
       const html = await (
         <PublicPage
           identity={identity}
           title={`${listing.property.title} · ${price} · ${identity.name}`}
           current="imoveis"
-          scripts={listing.photos.length > 0 ? [assetUrl(GALLERY_SCRIPT)] : []}
+          scripts={[
+            ...(listing.photos.length > 0 ? [assetUrl(GALLERY_SCRIPT)] : []),
+            ...(mediaLinks(listing).length > 0 ? [assetUrl(MEDIA_SCRIPT)] : []),
+          ]}
           meta={{
             description: summaryText(listing),
             siteName: identity.name,

@@ -159,6 +159,8 @@ const PROPERTY_FIELDS = [
   "latitude",
   "longitude",
   "locationPrecision",
+  "videoUrl",
+  "tourUrl",
 ] as const;
 const OFFER_FIELDS = ["purpose", "price"] as const;
 
@@ -182,6 +184,8 @@ function propertyValues(property: PropertyWithOffers): FormValues {
     latitude: property.latitude === null ? "" : trimDecimal(property.latitude),
     longitude: property.longitude === null ? "" : trimDecimal(property.longitude),
     locationPrecision: property.locationPrecision,
+    videoUrl: property.videoUrl ?? "",
+    tourUrl: property.tourUrl ?? "",
   };
 }
 

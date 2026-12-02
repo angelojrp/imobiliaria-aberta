@@ -16,6 +16,7 @@ import type {
   OfferInput,
   PropertyInput,
 } from "./forms.js";
+import { type MediaLink, resolveMediaLink } from "./media-links.js";
 import {
   type AttributeValueType,
   MAX_ATTRIBUTES_PER_TYPE,
@@ -289,6 +290,8 @@ export interface PublicOffer {
     | "builtArea"
     | "landArea"
   >;
+  /** Links de vídeo e de tour 360° (#173), já conferidos; o site decide como mostrá-los. */
+  media: { video: MediaLink | null; tour: MediaLink | null };
   /** Só o que o corretor autorizou mostrar (publicLocation). */
   location: PublicLocation;
   /** Campos adicionais do tipo do imóvel autorizados para o site e preenchidos. */
@@ -348,6 +351,8 @@ export async function listPublishedOffers(
       parkingSpaces: properties.parkingSpaces,
       builtArea: properties.builtArea,
       landArea: properties.landArea,
+      videoUrl: properties.videoUrl,
+      tourUrl: properties.tourUrl,
       // Lidos para o corte de precisão abaixo; o que não for autorizado não sai daqui.
       city: properties.city,
       neighborhood: properties.neighborhood,
@@ -389,6 +394,8 @@ export async function listPublishedOffers(
       longitude,
       locationPrecision,
       responsibleMemberId,
+      videoUrl,
+      tourUrl,
       ...property
     }) => ({
       id,
@@ -397,6 +404,10 @@ export async function listPublishedOffers(
       priceCents,
       publishedAt,
       property,
+      media: {
+        video: resolveMediaLink("video", videoUrl),
+        tour: resolveMediaLink("tour", tourUrl),
+      },
       location: publicLocation({
         city,
         neighborhood,

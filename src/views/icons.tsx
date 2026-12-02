@@ -48,6 +48,7 @@ export const ICON_NAMES = [
   "instagram",
   "facebook",
   "youtube",
+  "play",
 ] as const;
 export type IconName = (typeof ICON_NAMES)[number];
 
