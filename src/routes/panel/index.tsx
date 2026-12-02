@@ -7,22 +7,28 @@ import { listPasskeys } from "../../auth/users.js";
 import { managedPropertiesFilter } from "../../catalog/access.js";
 import { listProperties } from "../../catalog/catalog.js";
 import { MAX_PHOTO_BYTES, MAX_PHOTOS_PER_UPLOAD } from "../../catalog/photos.js";
+import { countContacts, listContacts } from "../../contacts/contacts.js";
 import type { Database } from "../../db/client.js";
 import type { MediaStorage } from "../../media/storage.js";
 import type { SiteSettings } from "../../site/settings.js";
 import { memberIdOfUser } from "../../site/team.js";
 import { INSTALLED_VERSION, type UpdateChecker, updateWizardLink } from "../../updates/releases.js";
+import { NewContactsPending } from "../../views/contacts.js";
 import { Icon } from "../../views/icons.js";
 import { PanelHead, PanelPage, panelShell } from "../../views/panel.js";
 import { InstalledVersion, UpdateNotice } from "../../views/updates.js";
 import { attributeRoutes } from "./attributes.js";
 import { catalogRoutes } from "./catalog.js";
+import { contactPanelRoutes } from "./contacts.js";
 import { catalogActorOf, panelOf } from "./context.js";
 import { emailPanelRoutes } from "./email.js";
 import { profileRoutes } from "./profile.js";
 import { securityRoutes } from "./security.js";
 import { siteRoutes } from "./site.js";
 import { teamPanelRoutes } from "./team.js";
+
+/** Contatos novos listados nas pendências do início; o resto fica no link para a lista. */
+const PENDING_CONTACTS = 5;
 
 export interface PanelOptions {
   db: Database;
@@ -95,10 +101,14 @@ export async function panelRoutes(app: FastifyInstance, opts: PanelOptions): Pro
 
   app.get("/", async (request, reply) => {
     const { user } = panelOf(request);
-    const [passkeys, identity, properties] = await Promise.all([
+    const actor = catalogActorOf(request);
+    const now = new Date();
+    const [passkeys, identity, properties, contactTotals, newContacts] = await Promise.all([
       listPasskeys(db, user.id),
       site.identity(),
-      listProperties(db, managedPropertiesFilter(catalogActorOf(request))),
+      listProperties(db, managedPropertiesFilter(actor)),
+      countContacts(db, actor, now),
+      listContacts(db, actor, "new", now, PENDING_CONTACTS),
     ]);
     // Só o dono atualiza o site, então só ele dispara a consulta e vê o aviso.
     const updateStatus = user.role === "owner" ? await updates.status() : undefined;
@@ -136,6 +146,7 @@ export async function panelRoutes(app: FastifyInstance, opts: PanelOptions): Pro
         ) : (
           ""
         )}
+        <NewContactsPending total={contactTotals.new} items={newContacts} now={now} />
         <section class="stats" aria-label="Resumo">
           <a class="box stat" href="/painel/imoveis">
             <b class="num" safe>
@@ -162,6 +173,13 @@ export async function panelRoutes(app: FastifyInstance, opts: PanelOptions): Pro
             <span>
               <b>Imóveis</b>
               <span class="small t2">Cadastrar, publicar e confirmar a disponibilidade</span>
+            </span>
+          </a>
+          <a class="box shortcut" href="/painel/contatos">
+            <Icon name="chat" size={24} />
+            <span>
+              <b>Contatos</b>
+              <span class="small t2">Pedidos de visita e de informação feitos no site</span>
             </span>
           </a>
           {user.role === "owner" ? (
@@ -227,6 +245,7 @@ export async function panelRoutes(app: FastifyInstance, opts: PanelOptions): Pro
   await app.register(securityRoutes, { db, auth, site, prefix: "/seguranca" });
   await app.register(emailPanelRoutes, { site, email, prefix: "/email" });
   await app.register(catalogRoutes, { db, site, storage, prefix: "/imoveis" });
+  await app.register(contactPanelRoutes, { db, site, prefix: "/contatos" });
   await app.register(attributeRoutes, { db, site, prefix: "/imoveis/campos" });
   await app.register(siteRoutes, { db, site, storage, prefix: "/site" });
   await app.register(teamPanelRoutes, { db, site, storage, prefix: "/site/equipe" });

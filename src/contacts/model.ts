@@ -1,0 +1,161 @@
+import { isVisitOrigin, type VisitOrigin } from "../site/origin.js";
+import { normalizeWhatsapp } from "../site/settings.js";
+
+/**
+ * Vocabulário dos contatos (pedidos de visita e de informação, #166, ADR-010).
+ * Os códigos (em inglês) vão para o banco; os rótulos, para as telas.
+ */
+
+/** Pedido de visita ou de mais informações. */
+export const CONTACT_KINDS = ["visit", "info"] as const;
+export type ContactKind = (typeof CONTACT_KINDS)[number];
+
+export const CONTACT_KIND_LABELS: Record<ContactKind, string> = {
+  visit: "visita",
+  info: "informação",
+};
+
+/** Melhor período para a visita ou o retorno. */
+export const CONTACT_PERIODS = ["morning", "afternoon", "saturday"] as const;
+export type ContactPeriod = (typeof CONTACT_PERIODS)[number];
+
+export const CONTACT_PERIOD_LABELS: Record<ContactPeriod, string> = {
+  morning: "Manhã",
+  afternoon: "Tarde",
+  saturday: "Sábado",
+};
+
+/** Situação do atendimento: novo (sem resposta), em conversa ou encerrado. */
+export const CONTACT_STATUSES = ["new", "talking", "closed"] as const;
+export type ContactStatus = (typeof CONTACT_STATUSES)[number];
+
+export const CONTACT_STATUS_LABELS: Record<ContactStatus, string> = {
+  new: "Novo",
+  talking: "Em conversa",
+  closed: "Encerrado",
+};
+
+/** Valores do formulário público (em português) para os códigos do banco. */
+const KIND_VALUES: Record<string, ContactKind> = { visita: "visit", informacao: "info" };
+const PERIOD_VALUES: Record<string, ContactPeriod> = {
+  manha: "morning",
+  tarde: "afternoon",
+  sabado: "saturday",
+};
+export const KIND_FORM_VALUES: Record<ContactKind, string> = {
+  visit: "visita",
+  info: "informacao",
+};
+export const PERIOD_FORM_VALUES: Record<ContactPeriod, string> = {
+  morning: "manha",
+  afternoon: "tarde",
+  saturday: "sabado",
+};
+
+export function isContactStatus(value: string): value is ContactStatus {
+  return (CONTACT_STATUSES as readonly string[]).includes(value);
+}
+
+/**
+ * Texto do consentimento, versionado (ADR-010 §1). Mudar o texto cria uma
+ * versão nova; as linhas antigas mantêm a delas.
+ */
+export const CONSENT_VERSION = "contact-v1";
+export const CONSENT_TEXT =
+  "Autorizo o uso do meu nome e telefone só para o contato sobre este imóvel. Os dados são apagados 6 meses depois do atendimento.";
+
+/** Orientação junto de todo campo de texto livre (ADR-010 §1). */
+export const FREE_TEXT_GUIDANCE =
+  "Não anote documentos, dados bancários nem informações de saúde, religião ou política.";
+
+/** Prazo de guarda, fixo no código (ADR-010 §3): não é configurável. */
+export const RETENTION_MONTHS = 6;
+
+export const NAME_MIN = 2;
+export const NAME_MAX = 120;
+export const MESSAGE_MAX = 500;
+
+/** Campos do formulário público como chegaram, para devolver a página com o que foi digitado. */
+export interface ContactFormInput {
+  offerId: string;
+  kind: string;
+  name: string;
+  phone: string;
+  period: string;
+  message: string;
+  consent: boolean;
+  origin: string;
+}
+
+export type ContactFormErrors = Partial<
+  Record<"kind" | "name" | "phone" | "period" | "message" | "consent" | "form", string>
+>;
+
+/** Pedido conferido, pronto para gravar. */
+export interface ContactRequest {
+  offerId: string;
+  kind: ContactKind;
+  name: string;
+  /** Só dígitos, com o DDI 55. */
+  phone: string;
+  period: ContactPeriod;
+  message: string | null;
+  origin: VisitOrigin;
+}
+
+/** Mensagens fixas do formulário: nada digitado é refletido nelas. */
+export const CONTACT_FORM_MESSAGES = {
+  kind: "Escolha entre visita e mais informações.",
+  name: `Informe seu nome (de ${NAME_MIN} a ${NAME_MAX} letras).`,
+  phone: "Informe um telefone com DDD, por exemplo (11) 90000-0000.",
+  period: "Escolha o melhor período.",
+  message: `A mensagem pode ter até ${MESSAGE_MAX} caracteres.`,
+  consent: "Marque a autorização para enviarmos o pedido.",
+  stamp: "Confira os dados e envie de novo.",
+} as const;
+
+/**
+ * Confere o formulário do anúncio. Sem o consentimento marcado, o pedido não
+ * é aceito (ADR-010 §1). O telefone usa a regra do WhatsApp do site (DDD e 8
+ * ou 9 dígitos).
+ */
+export function parseContactForm(
+  input: ContactFormInput,
+): { ok: true; value: ContactRequest } | { ok: false; errors: ContactFormErrors } {
+  const errors: ContactFormErrors = {};
+  const kind = KIND_VALUES[input.kind];
+  if (!kind) errors.kind = CONTACT_FORM_MESSAGES.kind;
+  const name = input.name.trim().replace(/\s+/g, " ");
+  if ([...name].length < NAME_MIN || [...name].length > NAME_MAX) {
+    errors.name = CONTACT_FORM_MESSAGES.name;
+  }
+  const phone = normalizeWhatsapp(input.phone.trim());
+  if (!phone) errors.phone = CONTACT_FORM_MESSAGES.phone;
+  const period = PERIOD_VALUES[input.period];
+  if (!period) errors.period = CONTACT_FORM_MESSAGES.period;
+  const message = input.message.trim().replace(/\r\n/g, "\n");
+  if ([...message].length > MESSAGE_MAX) errors.message = CONTACT_FORM_MESSAGES.message;
+  if (!input.consent) errors.consent = CONTACT_FORM_MESSAGES.consent;
+  if (!kind || !phone || !period || Object.keys(errors).length > 0) return { ok: false, errors };
+  return {
+    ok: true,
+    value: {
+      offerId: input.offerId,
+      kind,
+      name,
+      phone,
+      period,
+      message: message || null,
+      origin: isVisitOrigin(input.origin) ? input.origin : "direct",
+    },
+  };
+}
+
+/** "Visita · prefere manhã" ou "Informação · prefere sábado". */
+export function requestSummary(kind: ContactKind, period: ContactPeriod | null): string {
+  const label = CONTACT_KIND_LABELS[kind];
+  const head = label.charAt(0).toLocaleUpperCase("pt-BR") + label.slice(1);
+  return period
+    ? `${head} · prefere ${CONTACT_PERIOD_LABELS[period].toLocaleLowerCase("pt-BR")}`
+    : head;
+}

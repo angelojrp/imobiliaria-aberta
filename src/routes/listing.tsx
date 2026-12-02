@@ -15,9 +15,19 @@ import {
   PROPERTY_TYPE_LABELS,
 } from "../catalog/model.js";
 import type { PublicPhoto } from "../catalog/photos.js";
+import { saveContactRequest } from "../contacts/contacts.js";
+import {
+  checkFormStamp,
+  createGlobalCap,
+  type GlobalCap,
+  HONEYPOT_FIELD,
+  signFormStamp,
+} from "../contacts/form-guard.js";
+import { CONTACT_FORM_MESSAGES, parseContactForm } from "../contacts/model.js";
 import { contentSecurityPolicy } from "../csp.js";
 import type { Database } from "../db/client.js";
 import { formatCreci } from "../site/creci.js";
+import { isVisitOrigin, visitOrigin } from "../site/origin.js";
 import {
   type SiteIdentity,
   type SiteSettings,
@@ -32,6 +42,11 @@ import {
   pointGeoUrl,
   pointMapUrl,
 } from "../views/catalog.js";
+import {
+  CONTACT_FORM_ID,
+  type ContactFormState,
+  ContactRequestBlock,
+} from "../views/contact-form.js";
 import { Icon } from "../views/icons.js";
 import { photoOgUrl, photoVariantUrl, portraitImage, responsivePhoto } from "../views/images.js";
 import { PriceLine, PUBLIC_PHOTO_PREFIX, PURPOSE_BADGES } from "../views/offer-card.js";
@@ -50,7 +65,16 @@ export interface ListingOptions {
   site: SiteSettings;
   /** Endereço público do site, para o link da mensagem e o Open Graph. */
   baseUrl: string;
+  /** AUTH_SECRET: assina o carimbo de horário do formulário do pedido (ADR-010 §7). */
+  secret: string;
+  /** Teto global de pedidos por hora; os testes passam um menor. */
+  contactCap?: GlobalCap;
+  /** Relógio do carimbo; os testes passam um controlado. */
+  clock?: () => Date;
 }
+
+/** Pedidos aceitos por hora no site todo, além do limite por IP (ADR-010 §7). */
+export const CONTACT_HOURLY_CAP = 30;
 
 /** Script do carrossel e do lightbox (melhoria progressiva). */
 export const GALLERY_SCRIPT = "/assets/galeria.js";
@@ -61,7 +85,31 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
 const Params = Type.Object({ id: Type.String({ maxLength: 60 }) }, { additionalProperties: false });
 const Query = Type.Object(
-  { finalidade: Type.Optional(Type.String({ maxLength: 20 })) },
+  {
+    finalidade: Type.Optional(Type.String({ maxLength: 20 })),
+    /** Origem da visita (src/site/origin.ts), ex.: ?o=qr na placa. */
+    o: Type.Optional(Type.String({ maxLength: 20 })),
+    /** Aviso fixo depois do envio do pedido. */
+    pedido: Type.Optional(Type.String({ maxLength: 20 })),
+  },
+  { additionalProperties: false },
+);
+
+/** Corpo do pedido do anúncio. Os campos chegam como texto; a regra fica em parseContactForm. */
+const ContactBody = Type.Object(
+  {
+    _csrf: Type.Optional(Type.String()),
+    oferta: Type.String({ maxLength: 60 }),
+    origem: Type.Optional(Type.String({ maxLength: 20 })),
+    t: Type.Optional(Type.String({ maxLength: 80 })),
+    [HONEYPOT_FIELD]: Type.Optional(Type.String({ maxLength: 500 })),
+    tipo: Type.Optional(Type.String({ maxLength: 20 })),
+    nome: Type.Optional(Type.String({ maxLength: 500 })),
+    telefone: Type.Optional(Type.String({ maxLength: 100 })),
+    periodo: Type.Optional(Type.String({ maxLength: 20 })),
+    mensagem: Type.Optional(Type.String({ maxLength: 4000 })),
+    consentimento: Type.Optional(Type.String({ maxLength: 10 })),
+  },
   { additionalProperties: false },
 );
 
@@ -484,10 +532,12 @@ function ListingPage({
   listing,
   identity,
   url,
+  contact,
 }: {
   listing: PublicListing;
   identity: SiteIdentity;
   url: string;
+  contact: ContactFormState;
 }): JSX.Element {
   const { property, featured } = listing;
   const others = listing.offers.slice(1);
@@ -575,7 +625,13 @@ function ListingPage({
             ) : (
               ""
             )}
-            <div class="hide-wide stack pp-price">{priceBlock}</div>
+            <div class="hide-wide stack pp-price">
+              {priceBlock}
+              <a class="btn btn-secondary contact-req-jump" href={`#${CONTACT_FORM_ID}`}>
+                <Icon name="clock" size={18} />
+                Quero visitar este imóvel
+              </a>
+            </div>
           </div>
           {features.length > 0 ? (
             <ul class="facts" aria-label="Características">
@@ -684,6 +740,7 @@ function ListingPage({
               Compartilhar
             </a>
           </div>
+          <ContactRequestBlock listingId={listing.id} state={contact} chatUrl={chatUrl} />
           <div class="show-wide">
             <AgentCard listing={listing} identity={identity} />
           </div>
@@ -753,7 +810,14 @@ function PhotosPage({ listing }: { listing: PublicListing }): JSX.Element {
  */
 export const listingRoutes: FastifyPluginAsyncTypebox<ListingOptions> = async (
   app,
-  { db, site, baseUrl },
+  {
+    db,
+    site,
+    baseUrl,
+    secret,
+    contactCap = createGlobalCap(CONTACT_HOURLY_CAP),
+    clock = () => new Date(),
+  },
 ) => {
   // no-cache: o navegador revalida a cada visita, e uma oferta que volta ao ar
   // não fica presa num 410 (ou 404) guardado no cache (#90).
@@ -821,6 +885,64 @@ export const listingRoutes: FastifyPluginAsyncTypebox<ListingOptions> = async (
     return findPublicListing(db, id, purpose);
   }
 
+  /** Página do anúncio, com o bloco do pedido no estado pedido (formulário, enviado ou teto). */
+  async function sendListing(
+    reply: FastifyReply,
+    identity: SiteIdentity,
+    listing: PublicListing,
+    contact: ContactFormState,
+    status = 200,
+  ) {
+    const url = new URL(`/imoveis/${listing.id}`, baseUrl).href;
+    const cover = listing.photos[0];
+    const origins = frameOrigins(listing);
+    // CSP só desta página, e só com as origens dos serviços incorporados nela.
+    if (origins.length > 0) reply.header("content-security-policy", contentSecurityPolicy(origins));
+    const price = formatOfferPrice(listing.featured.purpose, listing.featured.priceCents);
+    const html = await (
+      <PublicPage
+        identity={identity}
+        title={`${listing.property.title} · ${price} · ${identity.name}`}
+        current="imoveis"
+        scripts={[
+          ...(listing.photos.length > 0 ? [assetUrl(GALLERY_SCRIPT)] : []),
+          ...(mediaLinks(listing).length > 0 ? [assetUrl(MEDIA_SCRIPT)] : []),
+        ]}
+        meta={{
+          description: summaryText(listing),
+          siteName: identity.name,
+          ogTitle: `${listing.property.title} · ${price}`,
+          canonical: url,
+          ogImage: cover
+            ? new URL(photoOgUrl(PUBLIC_PHOTO_PREFIX, cover), baseUrl).href
+            : undefined,
+          ogImageAlt: cover ? `Foto principal: ${listing.property.title}` : undefined,
+        }}
+      >
+        <ListingPage listing={listing} identity={identity} url={url} contact={contact} />
+      </PublicPage>
+    );
+    return reply.code(status).type("text/html; charset=utf-8").send(html);
+  }
+
+  /** Formulário em branco (ou com o que foi digitado), com carimbo e CSRF novos. */
+  function formState(
+    reply: FastifyReply,
+    offerId: string,
+    origin: string,
+    extra: Pick<Extract<ContactFormState, { mode: "form" }>, "values" | "errors"> = {},
+  ): ContactFormState {
+    if (contactCap.reached(clock())) return { mode: "capped" };
+    return {
+      mode: "form",
+      csrf: reply.generateCsrf(),
+      stamp: signFormStamp(secret, clock()),
+      offerId,
+      origin,
+      ...extra,
+    };
+  }
+
   app.get(
     "/imoveis/:id",
     { schema: { params: Params, querystring: Query } },
@@ -831,37 +953,84 @@ export const listingRoutes: FastifyPluginAsyncTypebox<ListingOptions> = async (
       ]);
       if (!listing) return notFound(reply, identity);
       if (listing === "gone") return gone(reply, identity);
-      const url = new URL(`/imoveis/${listing.id}`, baseUrl).href;
-      const cover = listing.photos[0];
-      const origins = frameOrigins(listing);
-      // CSP só desta página, e só com as origens dos serviços incorporados nela.
-      if (origins.length > 0)
-        reply.header("content-security-policy", contentSecurityPolicy(origins));
-      const price = formatOfferPrice(listing.featured.purpose, listing.featured.priceCents);
-      const html = await (
-        <PublicPage
-          identity={identity}
-          title={`${listing.property.title} · ${price} · ${identity.name}`}
-          current="imoveis"
-          scripts={[
-            ...(listing.photos.length > 0 ? [assetUrl(GALLERY_SCRIPT)] : []),
-            ...(mediaLinks(listing).length > 0 ? [assetUrl(MEDIA_SCRIPT)] : []),
-          ]}
-          meta={{
-            description: summaryText(listing),
-            siteName: identity.name,
-            ogTitle: `${listing.property.title} · ${price}`,
-            canonical: url,
-            ogImage: cover
-              ? new URL(photoOgUrl(PUBLIC_PHOTO_PREFIX, cover), baseUrl).href
-              : undefined,
-            ogImageAlt: cover ? `Foto principal: ${listing.property.title}` : undefined,
-          }}
-        >
-          <ListingPage listing={listing} identity={identity} url={url} />
-        </PublicPage>
-      );
-      return reply.type("text/html; charset=utf-8").send(html);
+      const contact: ContactFormState =
+        request.query.pedido === "enviado"
+          ? { mode: "sent" }
+          : formState(
+              reply,
+              listing.featured.id,
+              visitOrigin(request.query.o, request.headers.referer),
+            );
+      return sendListing(reply, identity, listing, contact);
+    },
+  );
+
+  // Pedido de visita ou de informação (#166, ADR-010). Sem consentimento, nada é gravado.
+  app.post(
+    "/imoveis/:id/pedido",
+    {
+      schema: { params: Params, body: ContactBody },
+      preValidation: app.csrfProtection,
+      config: { rateLimit: { max: 5, timeWindow: "15 minutes" } },
+    },
+    async (request, reply) => {
+      const [identity, found] = await Promise.all([
+        site.identity(),
+        load(request.params.id, undefined),
+      ]);
+      if (!found) return notFound(reply, identity);
+      if (found === "gone") return gone(reply, identity);
+      const body = request.body;
+      const offer = found.offers.find((item) => item.id === body.oferta);
+      // A oferta do formulário saiu do ar entre a abertura e o envio: volta ao anúncio.
+      if (!offer) return reply.redirect(`/imoveis/${found.id}#${CONTACT_FORM_ID}`, 303);
+      const listing =
+        offer.id === found.featured.id
+          ? found
+          : ((await load(found.id, offer.purpose)) as PublicListing);
+      // Imóvel com venda e aluguel: a volta destaca a oferta do pedido.
+      const purpose = found.offers.length > 1 ? `&finalidade=${offer.purpose}` : "";
+      const sent = `/imoveis/${listing.id}?pedido=enviado${purpose}#${CONTACT_FORM_ID}`;
+      // Campo isca preenchido: a mesma resposta do sucesso, e nada é gravado.
+      if (body[HONEYPOT_FIELD]) return reply.redirect(sent, 303);
+      const now = clock();
+      const input = {
+        offerId: offer.id,
+        kind: body.tipo ?? "",
+        name: body.nome ?? "",
+        phone: body.telefone ?? "",
+        period: body.periodo ?? "",
+        message: body.mensagem ?? "",
+        consent: body.consentimento === "sim",
+        origin: body.origem ?? "",
+      };
+      const origin = isVisitOrigin(input.origin) ? input.origin : "direct";
+      // Carimbo inválido, rápido demais ou vencido: a página volta com os dados e a mensagem fixa.
+      if (!checkFormStamp(secret, body.t ?? "", now)) {
+        return sendListing(
+          reply,
+          identity,
+          listing,
+          formState(reply, offer.id, origin, {
+            values: input,
+            errors: { form: CONTACT_FORM_MESSAGES.stamp },
+          }),
+          400,
+        );
+      }
+      const parsed = parseContactForm({ ...input, origin });
+      if (!parsed.ok) {
+        return sendListing(
+          reply,
+          identity,
+          listing,
+          formState(reply, offer.id, origin, { values: input, errors: parsed.errors }),
+          400,
+        );
+      }
+      if (!contactCap.take(now)) return sendListing(reply, identity, listing, { mode: "capped" });
+      await saveContactRequest(db, parsed.value, now);
+      return reply.redirect(sent, 303);
     },
   );
 

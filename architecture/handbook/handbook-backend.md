@@ -16,10 +16,11 @@ src/
   db/              client.ts, schema.ts, migrate.ts
   auth/            Better Auth (auth.ts), ponte com o Fastify, e-mail, usuários e sessões
   catalog/         vocabulário (model.ts), formulários (forms.ts), consultas (catalog.ts), fotos (photos.ts) e links de vídeo e tour 360° (media-links.ts) do catálogo, inclusive campos adicionais
+  contacts/        dados pessoais de terceiros (ADR-010): vocabulário e formulário (model.ts), consultas, prazo e anonimização (contacts.ts), limpeza (retention.ts) e proteção do formulário público (form-guard.ts)
   csp.ts           política de conteúdo (CSP) do HTML; a exceção da página do imóvel com vídeo
   installer/       verificações de ambiente do instalador (environment.ts)
   media/           conferência e limpeza das imagens (images.ts) e armazenamento das fotos (storage.ts)
-  site/            identidade do site: nome, cidades, cor, contatos, logotipo e foto (settings.ts)
+  site/            identidade do site: nome, cidades, cor, contatos, logotipo e foto (settings.ts); origem da visita (origin.ts)
   updates/         versão instalada e consulta das versões publicadas (releases.ts)
   routes/          um plugin por área (health.ts, theme.ts, identity.ts, installer.tsx, login.tsx, photos.ts, panel/, ...)
   views/           componentes TSX compartilhados (layout, formulários)
@@ -305,7 +306,7 @@ Fluxo de um envio: o navegador reduz cada foto (lado maior até 2048 px, JPEG) �
 - Rode `make test`. O [`test/global-setup.ts`](../../test/global-setup.ts) aplica as migrações no banco de testes.
 - Monte a aplicação com `createTestApp()` de [`test/helpers.ts`](../../test/helpers.ts) e use `app.inject()`.
 - Toda rota nova tem teste do caso feliz e de um caso de erro. Rotas do painel também testam acesso sem sessão e, nas ações do dono, a recusa ao assistente e ao corretor.
-- Para autenticação, use [`test/auth-helpers.ts`](../../test/auth-helpers.ts): `seedUsers()` cria dono e assistente, `seedBroker()` cria um corretor com uma pessoa nova na Equipe, `loginWithLink()` entra pelo link por e-mail e devolve os cookies, `browse()` faz a requisição com os cookies, `SoftAuthenticator` gera respostas WebAuthn reais, `registerPasskey()` cadastra uma passkey com a sessão do navegador simulado e `loginWithPasskey()` entra com ela. Para simular a instalação sem e-mail de envio, passe `{ emailConfigured: false }` a `createTestApp()`; para usar o envio real da configuração (por exemplo, produção sem `SMTP_*`), `{ configMailer: true }`. Para testar o e-mail de envio do painel, passe `{ smtpTransport: transport.factory }` com um `CapturingTransport` (guarda as mensagens; `fail` simula a recusa do servidor) e, para conferir o log, `logStream` com `LOG_LEVEL: "info"`. O `createTestApp()` ignora as `SMTP_*` do ambiente; passe-as nas opções quando o teste precisar delas. Limpe o banco com `resetAuthData()` no `beforeEach` (nos testes do catálogo, chame `resetCatalogData()` antes; ele também apaga as fotos e os campos adicionais).
+- Para autenticação, use [`test/auth-helpers.ts`](../../test/auth-helpers.ts): `seedUsers()` cria dono e assistente, `seedBroker()` cria um corretor com uma pessoa nova na Equipe, `loginWithLink()` entra pelo link por e-mail e devolve os cookies, `browse()` faz a requisição com os cookies, `SoftAuthenticator` gera respostas WebAuthn reais, `registerPasskey()` cadastra uma passkey com a sessão do navegador simulado e `loginWithPasskey()` entra com ela. Para simular a instalação sem e-mail de envio, passe `{ emailConfigured: false }` a `createTestApp()`; para usar o envio real da configuração (por exemplo, produção sem `SMTP_*`), `{ configMailer: true }`. Para testar o e-mail de envio do painel, passe `{ smtpTransport: transport.factory }` com um `CapturingTransport` (guarda as mensagens; `fail` simula a recusa do servidor) e, para conferir o log, `logStream` com `LOG_LEVEL: "info"`. O `createTestApp()` ignora as `SMTP_*` do ambiente; passe-as nas opções quando o teste precisar delas. Limpe o banco com `resetAuthData()` no `beforeEach` (nos testes do catálogo, chame `resetCatalogData()` antes; ele também apaga as fotos, os campos adicionais e os contatos dos anúncios).
 - `createTestApp()` grava as fotos num diretório temporário (`config.MEDIA_DIR`). Imagens mínimas e metadados fictícios para enxertar ficam em [`test/fixtures/images.ts`](../../test/fixtures/images.ts); o corpo multipart de um envio é montado por `multipart()` de [`test/fixtures/multipart.ts`](../../test/fixtures/multipart.ts).
 - Os arquivos de teste rodam um por vez, porque compartilham o banco de testes.
 - Dados fictícios: "Imobiliária Exemplo", telefones e e-mails inventados.
@@ -315,7 +316,7 @@ Fluxo de um envio: o navegador reduz cada foto (lado maior até 2048 px, JPEG) �
 
 ## 11. Dados pessoais de terceiros ([ADR-010](../../docs/adr/adr-010-dados-pessoais-de-terceiros.md))
 
-> *Planejado.* As tabelas e as rotas nascem nas issues do épico #164 (#166, #167, #169, #170, #171) e na #175. As regras abaixo valem desde a primeira linha de código.
+> *Parcial.* O caso do interessado existe desde a #166 (tabela `contacts`). As demais tabelas e rotas nascem nas issues do épico #164 (#167, #169, #170, #171) e na #175. As regras abaixo valem desde a primeira linha de código.
 
 O site guarda dados de três tipos de terceiro: o **interessado** que pede visita ou informação no anúncio, o **inscrito** num alerta de imóvel novo e o **proprietário** do imóvel captado. O dono da instalação é o controlador desses dados (LGPD).
 
@@ -325,6 +326,21 @@ O site guarda dados de três tipos de terceiro: o **interessado** que pede visit
 | Visita com nome avulso | `visits` | procedimentos preliminares a pedido do titular | nome sai 6 meses depois da data |
 | Inscrito no alerta | `search_alerts` | consentimento, com confirmação por e-mail | não confirmado: 7 dias; confirmado: até o descadastro |
 | Proprietário | `property_owners` (1:1 com o imóvel) | execução de contrato | enquanto o imóvel existir, ou até "Apagar dados do proprietário" |
+
+| Peça | Onde |
+| --- | --- |
+| Vocabulário, texto e versão do consentimento, prazo e conferência do formulário | [`src/contacts/model.ts`](../../src/contacts/model.ts) |
+| Gravação, repetição em 24 h, consultas do painel com a matriz de acesso, situação, anonimização e limpeza | [`src/contacts/contacts.ts`](../../src/contacts/contacts.ts) |
+| Limpeza na inicialização e no máximo uma vez por hora (`app.retention`) | [`src/contacts/retention.ts`](../../src/contacts/retention.ts) |
+| Campo isca, carimbo assinado e teto global | [`src/contacts/form-guard.ts`](../../src/contacts/form-guard.ts) |
+| Origem da visita (lista fechada, parâmetro `o` e buscador) | [`src/site/origin.ts`](../../src/site/origin.ts) |
+| Formulário do anúncio e `POST /imoveis/:id/pedido` | [`src/views/contact-form.tsx`](../../src/views/contact-form.tsx) e [`src/routes/listing.tsx`](../../src/routes/listing.tsx) |
+| Contatos no painel (`/painel/contatos/*`) e a pendência do início | [`src/routes/panel/contacts.tsx`](../../src/routes/panel/contacts.tsx) e [`src/views/contacts.tsx`](../../src/views/contacts.tsx) |
+| Aviso de privacidade (`/privacidade`) | [`src/routes/privacy.tsx`](../../src/routes/privacy.tsx) |
+| Teste-sentinela, prazos e matriz de acesso | [`test/contacts.test.ts`](../../test/contacts.test.ts) |
+
+- A rota com o contato na URL carrega o registro por `findContact(db, ator, id)`, que já aplica a matriz e esconde o apagado e o vencido. `null` responde o 404 da tela; não carregue o contato por outro caminho.
+- Os testes montam a aplicação com a limpeza desligada (`createTestApp` passa `retention: false`) e chamam `purgeExpiredContacts(db, agora)` com o relógio que precisarem. Para enviar o formulário, gere o carimbo com `signFormStamp(config.AUTH_SECRET, data)` recuado alguns segundos.
 
 ### Faça / não faça
 

@@ -38,6 +38,8 @@ async function main() {
   }
 
   await app.listen({ host: config.HOST, port: config.PORT });
+  // Prazos dos dados de terceiros (ADR-010 §3): a primeira limpeza roda já na inicialização.
+  if (migrationError === undefined) await app.retention.run();
 }
 
 main().catch((error: unknown) => {
