@@ -20,6 +20,7 @@ src/
   media/           conferência e limpeza das imagens (images.ts) e armazenamento das fotos (storage.ts)
   site/            identidade do site: nome, cidades, cor, contatos, logotipo e foto (settings.ts)
   seo/             título, descrição e JSON-LD do imóvel (listing.ts); mapa do site e robots.txt (sitemap.ts)
+  stats/           estatísticas dos anúncios: origem, robôs, dias e períodos (model.ts); gravação, consolidação e relatório (counters.ts)
   updates/         versão instalada e consulta das versões publicadas (releases.ts)
   routes/          um plugin por área (health.ts, theme.ts, identity.ts, installer.tsx, login.tsx, photos.ts, panel/, ...)
   views/           componentes TSX compartilhados (layout, formulários)
@@ -81,7 +82,7 @@ export const offerRoutes: FastifyPluginAsyncTypebox<{ db: Database }> = async (a
 - Interatividade do painel com atributos `hx-*` do htmx. Sem `<script>` inline.
 - Responda HTML com `reply.type("text/html; charset=utf-8").send(html)`.
 - Nome do site: leia de `site.identity()` ([`src/site/settings.ts`](../../src/site/settings.ts)), recebido nas opções do plugin. Não use `config.SITE_NAME`, que só vale antes da instalação.
-- Página do site público: envolva o conteúdo em `PublicPage` de [`src/views/site.tsx`](../../src/views/site.tsx), que monta o cabeçalho (faixa com as cidades, logotipo, menu e WhatsApp), o `<main id="conteudo">` e o rodapé com os contatos, já validados por `loadSiteIdentity`. Use `AgentBand` para o convite ao WhatsApp com a foto profissional e `EmptyState` para estados vazios. O menu vem de `sitePages()`: uma página nova só entra lá quando tem dados. O `NavLinks` acrescenta no fim o link "Área do corretor" (`STAFF_LINK`, para `/painel`), sem depender de sessão: a página pública é igual para todos. Para o WhatsApp de um anúncio, use `identity.whatsapp` com `whatsappUrl()`.
+- Página do site público: envolva o conteúdo em `PublicPage` de [`src/views/site.tsx`](../../src/views/site.tsx), que monta o cabeçalho (faixa com as cidades, logotipo, menu e WhatsApp), o `<main id="conteudo">` e o rodapé com os contatos, já validados por `loadSiteIdentity`. Use `AgentBand` para o convite ao WhatsApp com a foto profissional e `EmptyState` para estados vazios. O menu vem de `sitePages()`: uma página nova só entra lá quando tem dados. O `NavLinks` acrescenta no fim o link "Área do corretor" (`STAFF_LINK`, para `/painel`), sem depender de sessão: a página pública é igual para todos. Para o WhatsApp de um anúncio, o botão aponta para `contactPath()` de [`src/routes/listing.tsx`](../../src/routes/listing.tsx), que conta o clique e redireciona ([§8.2](#82-estatísticas-dos-anúncios-154)).
 - Cartão de oferta: `OfferCard` de [`src/views/offer-card.tsx`](../../src/views/offer-card.tsx), dentro de `<ul class="cards">`.
 - Cor e estilo: a CSP proíbe `style` inline. O [`Layout`](../../src/views/layout.tsx) liga a folha `/tema.css` ([`src/routes/theme.ts`](../../src/routes/theme.ts)), com as variáveis da paleta, e o CSS base [`assets/site.css`](../../assets/site.css), com os componentes. Use as classes do CSS base.
 
@@ -189,6 +190,7 @@ Use em toda mudança que envolva autenticação, formulários, upload, dados pes
 - [ ] Conteúdo dinâmico em TSX com `safe`; `make xss` verde.
 - [ ] Nenhum `sql.raw` com dado do usuário.
 - [ ] Erro em produção sem stack trace; log sem dados pessoais nem segredos.
+- [ ] Página pública não guarda nada de quem visita: só os contadores agregados de `countEvent`, sem IP, User-Agent, Referer, cookie ou identificador ([ADR-010](../../docs/adr/adr-010-estatisticas-sem-rastrear-visitantes.md)).
 - [ ] Segredo de terceiro guardado no banco (ex.: a senha do e-mail de envio) cifrado com `encryptSecret`, em campo só de escrita, nunca devolvido ao HTML nem ao log.
 
 **Upload**
@@ -260,7 +262,7 @@ O dono e o assistente mantêm todos os imóveis. O corretor mantém um imóvel s
 - **Faça:** registre a verificação de disponibilidade só por `publishOffer` (publicar ou republicar uma oferta disponível grava `availabilityCheckedAt`, #75) ou por `setOfferAvailability` (confirmar ou marcar indisponível). A oferta indisponível publicada mantém a data anterior.
 - **Não faça:** apague imóveis ou ofertas. Retirar do site cobre o MVP.
 - **Faça:** leve campos adicionais ao site só pelos que `listPublishedOffers` devolve em `attributes` (públicos, preenchidos e do tipo atual do imóvel).
-- **Faça:** para o WhatsApp de um anúncio, use `offerWhatsapp(offer, identity.whatsapp)`: ele usa o corretor responsável (`offer.responsible`, só se visível no site) ou o WhatsApp do site (#71).
+- **Faça:** para o WhatsApp de um anúncio, use `offerWhatsapp(offer, identity.whatsapp)`: ele usa o corretor responsável (`offer.responsible`, só se visível no site) ou o WhatsApp do site (#71). Na página, o botão leva a `contactPath(offerId, origem)`, nunca direto ao `wa.me` ([§8.2](#82-estatísticas-dos-anúncios-154)).
 - **Não faça:** acrescente colunas em `properties` para uma informação que só vale para um tipo. Use um campo adicional; se ele precisar de um formato novo, acrescente o código em `ATTRIBUTE_VALUE_TYPES` (`model.ts`).
 - **Não faça:** mude o tipo do imóvel ou o formato de um campo existente, nem exclua um campo com valores.
 
@@ -284,6 +286,32 @@ O dono e o assistente mantêm todos os imóveis. O corretor mantém um imóvel s
 - **Faça:** leia os imóveis do mapa por `listSitemapListings`, que mantém `status = 'published'` e `available = true`.
 - **Não faça:** guarde o mapa em arquivo ou em cache: ele é montado a cada leitura, e quem sai do ar sai dele na hora.
 - **Não faça:** emita a meta de verificação fora da página inicial sem filtros, nem grave o código sem passar por `parseSearchConsoleCode`.
+
+---
+
+## 8.2. Estatísticas dos anúncios (#154)
+
+Regras e porquê no [ADR-010](../../docs/adr/adr-010-estatisticas-sem-rastrear-visitantes.md): só contadores agregados por oferta, dia (ou mês) e origem, sem nada de quem visitou.
+
+| Peça | Onde |
+| --- | --- |
+| Origens (`TRAFFIC_SOURCES`, `trafficSource`), robôs (`isBot`), quem conta (`shouldCount`), dia (`localDay`), retenção e períodos (`periodRanges`), alertas | [`src/stats/model.ts`](../../src/stats/model.ts) |
+| Gravação (`countEvent`), consolidação dos dias antigos (`rollupDailyStats`) e relatório (`loadStatsReport`) | [`src/stats/counters.ts`](../../src/stats/counters.ts) |
+| Visualização em `/imoveis/:id` e clique em `/whatsapp/:offerId` (`contactPath`) | [`src/routes/listing.tsx`](../../src/routes/listing.tsx) |
+| Tela `/painel/estatisticas` | [`src/routes/panel/stats.tsx`](../../src/routes/panel/stats.tsx) |
+| Tabelas `offer_daily_stats` e `offer_monthly_stats` | [`src/db/schema.ts`](../../src/db/schema.ts) |
+
+### Faça / não faça
+
+- **Faça:** some um evento só por `countEvent`, depois de `shouldCount(request)`. É uma escrita (`INSERT … ON DUPLICATE KEY UPDATE`); envolva-a em `try/catch` e registre a falha no log sem dados da visita, para o contador nunca derrubar a página.
+- **Faça:** calcule a origem com `trafficSource({ param: query.o, referer, siteHost })`. Uma origem nova entra em `TRAFFIC_SOURCES` com o rótulo, o teste e a tabela do ADR-010.
+- **Faça:** um link novo para o anúncio vindo de fora (placa, ficha impressa, rede social) leva `?o=<origem>` com um valor da lista. Não acrescente outro parâmetro de rastreio.
+- **Faça:** leia os números por `loadStatsReport` com o `managedPropertiesFilter` do ator: o corretor soma e vê só as próprias ofertas, inclusive nos totais.
+- **Faça:** um período novo no painel cabe nos dias guardados (`STATS_DAILY_RETENTION_DAYS`) junto com o anterior, ou começa no primeiro dia de um mês para somar os totais mensais.
+- **Não faça:** guarde IP, User-Agent, Referer, cookie, hora exata ou qualquer identificador do visitante, nem num campo "temporário", nem no log. Não grave cookie para contar.
+- **Não faça:** conte por JavaScript, por script de terceiros ou por pixel. O clique é contado pela rota com redirecionamento, que funciona sem JavaScript.
+- **Não faça:** leia a sessão do painel nas páginas públicas para decidir se conta: `shouldCount` olha só a presença do cookie.
+- **Não faça:** some dias na tabela mensal por outro caminho que não `rollupDailyStats`: ela trava as linhas antes de somar, para nenhum dia contar duas vezes.
 
 ---
 
@@ -331,5 +359,6 @@ Fluxo de um envio: o navegador reduz cada foto (lado maior até 2048 px, JPEG) �
 - Para autenticação, use [`test/auth-helpers.ts`](../../test/auth-helpers.ts): `seedUsers()` cria dono e assistente, `seedBroker()` cria um corretor com uma pessoa nova na Equipe, `loginWithLink()` entra pelo link por e-mail e devolve os cookies, `browse()` faz a requisição com os cookies, `SoftAuthenticator` gera respostas WebAuthn reais, `registerPasskey()` cadastra uma passkey com a sessão do navegador simulado e `loginWithPasskey()` entra com ela. Para simular a instalação sem e-mail de envio, passe `{ emailConfigured: false }` a `createTestApp()`; para usar o envio real da configuração (por exemplo, produção sem `SMTP_*`), `{ configMailer: true }`. Para testar o e-mail de envio do painel, passe `{ smtpTransport: transport.factory }` com um `CapturingTransport` (guarda as mensagens; `fail` simula a recusa do servidor) e, para conferir o log, `logStream` com `LOG_LEVEL: "info"`. O `createTestApp()` ignora as `SMTP_*` do ambiente; passe-as nas opções quando o teste precisar delas. Limpe o banco com `resetAuthData()` no `beforeEach` (nos testes do catálogo, chame `resetCatalogData()` antes; ele também apaga as fotos e os campos adicionais).
 - `createTestApp()` grava as fotos num diretório temporário (`config.MEDIA_DIR`). Imagens mínimas e metadados fictícios para enxertar ficam em [`test/fixtures/images.ts`](../../test/fixtures/images.ts); o corpo multipart de um envio é montado por `multipart()` de [`test/fixtures/multipart.ts`](../../test/fixtures/multipart.ts).
 - Os arquivos de teste rodam um por vez, porque compartilham o banco de testes.
+- Páginas públicas que contam visitas (#154): mande um User-Agent de navegador quando o teste conferir os contadores (veja [`test/stats.test.ts`](../../test/stats.test.ts)); robôs, `HEAD` e o cookie de sessão do painel não contam.
 - Dados fictícios: "Imobiliária Exemplo", telefones e e-mails inventados. O município do imóvel é um código real da lista do IBGE (ex.: `2925303`, Porto Seguro – BA); no formulário, envie `state` e `cityCode`, e num `PropertyInput`, `cityCode` e `city: ""`.
 - Antes de abrir PR, rode `make verify`.

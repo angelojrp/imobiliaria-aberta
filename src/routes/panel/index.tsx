@@ -23,6 +23,7 @@ import { googlePanelRoutes } from "./google.js";
 import { profileRoutes } from "./profile.js";
 import { securityRoutes } from "./security.js";
 import { siteRoutes } from "./site.js";
+import { statsPanelRoutes } from "./stats.js";
 import { teamPanelRoutes } from "./team.js";
 
 export interface PanelOptions {
@@ -229,6 +230,7 @@ export async function panelRoutes(app: FastifyInstance, opts: PanelOptions): Pro
   await app.register(emailPanelRoutes, { site, email, prefix: "/email" });
   await app.register(googlePanelRoutes, { db, site, baseUrl, prefix: "/google" });
   await app.register(catalogRoutes, { db, site, storage, prefix: "/imoveis" });
+  await app.register(statsPanelRoutes, { db, site, prefix: "/estatisticas" });
   await app.register(attributeRoutes, { db, site, prefix: "/imoveis/campos" });
   await app.register(siteRoutes, { db, site, storage, prefix: "/site" });
   await app.register(teamPanelRoutes, { db, site, storage, prefix: "/site/equipe" });

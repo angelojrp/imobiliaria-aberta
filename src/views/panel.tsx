@@ -49,6 +49,7 @@ const NAV: {
 }[] = [
   { id: "inicio", href: "/painel", label: "Início", icon: "house" },
   { id: "imoveis", href: "/painel/imoveis", label: "Imóveis", icon: "list" },
+  { id: "estatisticas", href: "/painel/estatisticas", label: "Estatísticas", icon: "chart" },
   {
     id: "campos",
     href: "/painel/imoveis/campos",

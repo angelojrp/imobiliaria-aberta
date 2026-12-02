@@ -34,6 +34,7 @@ decisions:
   - ../docs/adr/adr-007-campos-adicionais-por-tipo.md
   - ../docs/adr/adr-008-identidade-visual.md
   - ../docs/adr/adr-009-wizard-de-instalacao.md
+  - ../docs/adr/adr-010-estatisticas-sem-rastrear-visitantes.md
 
 # ─────────────────────────────────────────────────────────────────────────────
 # DOCUMENTOS DE ESCOPO (fonte da verdade normativa)
