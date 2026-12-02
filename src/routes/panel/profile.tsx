@@ -4,6 +4,7 @@ import { Type } from "typebox";
 import type { Database } from "../../db/client.js";
 import { sanitizeImage } from "../../media/images.js";
 import type { MediaStorage } from "../../media/storage.js";
+import { CRECI_PLACEHOLDER } from "../../site/creci.js";
 import { formatWhatsapp, type SiteSettings } from "../../site/settings.js";
 import {
   type ContactInput,
@@ -161,7 +162,12 @@ function ProfilePage({
           <p>
             <label>
               CRECI (opcional){" "}
-              <input name="creci" value={form.creci} maxlength={String(MEMBER_CRECI_MAX)} />
+              <input
+                name="creci"
+                value={form.creci}
+                maxlength={String(MEMBER_CRECI_MAX)}
+                placeholder={CRECI_PLACEHOLDER}
+              />
             </label>
             <FieldError message={errors.creci} />
           </p>

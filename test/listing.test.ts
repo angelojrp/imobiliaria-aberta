@@ -184,6 +184,18 @@ describe("página do imóvel", async () => {
     const neutral = (await app.inject({ url: `/imoveis/${id}` })).body;
     expect(neutral).toContain("Responsável pelo anúncio · CRECI 00000-F");
     expect(neutral).not.toContain("Corretor responsável");
+
+    await updateMember(db, ana as string, {
+      name: "Ana Exemplo",
+      role: "Vendas",
+      creci: "CRECI-BA 23456-F",
+      whatsapp: "5573999990001",
+      instagram: null,
+      isPublic: true,
+    });
+    const prefixed = (await app.inject({ url: `/imoveis/${id}` })).body;
+    expect(prefixed).toContain("Vendas · CRECI-BA 23456-F");
+    expect(prefixed).not.toContain("CRECI CRECI");
   });
 
   it("traz título, descrição e imagem para a prévia ao compartilhar", async () => {

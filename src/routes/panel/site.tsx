@@ -5,6 +5,7 @@ import { MAX_PHOTO_BYTES } from "../../catalog/photos.js";
 import type { Database } from "../../db/client.js";
 import { type ImageRejection, MAX_IMAGE_SIDE, sanitizeImage } from "../../media/images.js";
 import type { MediaStorage } from "../../media/storage.js";
+import { CRECI_PLACEHOLDER } from "../../site/creci.js";
 import {
   ABOUT_TEXT_MAX,
   ADDRESS_MAX,
@@ -596,7 +597,7 @@ function AboutSection({
               name="creci"
               value={values.creci}
               maxlength={String(CRECI_MAX)}
-              placeholder="J-00000"
+              placeholder={CRECI_PLACEHOLDER}
             />
           </label>
           <FieldError message={errors.creci} />
