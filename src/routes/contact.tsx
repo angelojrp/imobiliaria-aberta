@@ -2,6 +2,7 @@ import type { FastifyInstance } from "fastify";
 import type { Database } from "../db/client.js";
 import {
   addressGeoUrl,
+  addressMapUrl,
   formatWhatsapp,
   hasContact,
   phoneUrl,
@@ -160,6 +161,15 @@ export async function contactRoutes(
                   <p class="t2" safe>
                     {identity.address}
                   </p>
+                  <a
+                    class="btn btn-secondary"
+                    href={addressMapUrl(identity.address)}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                  >
+                    <Icon name="map" />
+                    Ver no mapa
+                  </a>
                   <a class="btn btn-secondary" href={addressGeoUrl(identity.address)}>
                     <Icon name="map" />
                     Abrir no aplicativo de mapas

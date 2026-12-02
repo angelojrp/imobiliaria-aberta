@@ -144,7 +144,7 @@ A precisão é um vocabulário fechado em `src/catalog/model.ts`, cumulativo:
 - Escolher um nível exige o dado do nível: `neighborhood` exige o bairro, `reference` a referência e `point` as coordenadas. Os dados não exibidos continuam guardados no painel.
 - Publicar não exige coordenadas.
 - O corte acontece em `publicLocation` (`src/catalog/model.ts`), chamado por `listPublishedOffers`. O que não foi autorizado não sai do módulo do catálogo; a busca (#20), a página da oferta (#21) e o feed ([ADR-004](adr-004-conexao-com-o-marketplace.md)) usam o mesmo corte.
-- O site mostra o ponto como texto e como link `geo:`, que abre o aplicativo de mapas do celular sem depender de um serviço de mapas externo. Um mapa embutido fica para a página da oferta (#21), se o piloto pedir.
+- O site mostra o ponto como texto e como link web de mapas e link `geo:`, que abre o aplicativo de mapas do celular sem depender de um serviço de mapas externo. Um mapa embutido fica para a página da oferta (#21), se o piloto pedir.
 - O formulário aceita coordenadas com ponto ou vírgula decimal (`-16,2861`), até seis casas.
 
 Fora do escopo: estado (UF) e CEP, porque a instalação atende um mercado local; geocodificação de endereço, que dependeria de um serviço externo; e ponto aproximado (deslocado), que pode entrar como mais um nível de precisão.

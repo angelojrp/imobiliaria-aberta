@@ -12,7 +12,7 @@ import type { PropertyInput } from "../src/catalog/forms.js";
 import { appSettings, propertyPhotos } from "../src/db/schema.js";
 import { listingCode, whatsappMessage } from "../src/routes/listing.js";
 import { identityRows, SITE_KEYS } from "../src/site/settings.js";
-import { createMember } from "../src/site/team.js";
+import { createMember, updateMember } from "../src/site/team.js";
 import { createTestApp, resetAuthData, resetCatalogData, TEST_BASE_URL } from "./helpers.js";
 
 const house: PropertyInput = {
@@ -101,6 +101,9 @@ describe("página do imóvel", async () => {
     expect(page.body).toContain('<p class="pre t2">Casa térrea.\nQuintal com árvore.</p>');
     expect(body).toContain("Rua das Flores");
     expect(page.body).toContain('href="geo:-16.2861,-39.0247"');
+    expect(page.body).toContain(
+      'href="https://www.openstreetmap.org/?mlat=-16.2861&mlon=-39.0247#map=17/-16.2861/-39.0247"',
+    );
     // Carrossel: âncoras #foto-n e "Tela cheia" sem JavaScript; o script melhora.
     expect(page.body).toContain('aria-roledescription="carrossel"');
     expect(page.body).toContain('id="foto-1"');
@@ -169,6 +172,33 @@ describe("página do imóvel", async () => {
     expect(withAgent).not.toContain("https://wa.me/5573999990000?text=");
     expect(withAgent).toContain("Ana Exemplo");
     expect(withAgent).toContain("CRECI 00000-F");
+    // Mostra a função cadastrada e nunca um rótulo com gênero.
+    expect(withAgent).toContain("Vendas · CRECI 00000-F");
+    expect(withAgent).not.toContain("Corretor responsável");
+
+    await updateMember(db, ana as string, {
+      name: "Ana Exemplo",
+      role: "",
+      creci: "00000-F",
+      whatsapp: "5573999990001",
+      instagram: null,
+      isPublic: true,
+    });
+    const neutral = (await app.inject({ url: `/imoveis/${id}` })).body;
+    expect(neutral).toContain("Responsável pelo anúncio · CRECI 00000-F");
+    expect(neutral).not.toContain("Corretor responsável");
+
+    await updateMember(db, ana as string, {
+      name: "Ana Exemplo",
+      role: "Vendas",
+      creci: "CRECI-BA 23456-F",
+      whatsapp: "5573999990001",
+      instagram: null,
+      isPublic: true,
+    });
+    const prefixed = (await app.inject({ url: `/imoveis/${id}` })).body;
+    expect(prefixed).toContain("Vendas · CRECI-BA 23456-F");
+    expect(prefixed).not.toContain("CRECI CRECI");
   });
 
   it("traz título, descrição e imagem para a prévia ao compartilhar", async () => {

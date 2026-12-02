@@ -155,7 +155,7 @@ Se o navegador não aceitar passkey, a página explica o que fazer. Você contin
 ## 8. Depois da instalação
 
 - Depois da primeira passkey, o endereço `/instalar` passa a mostrar "Instalação concluída" e não aceita outra instalação.
-- Se quiser, apague a variável `INSTALL_CODE`. Ela não é mais usada.
+- Depois da primeira passkey, apague a variável `INSTALL_CODE` se quiser. Ela não é mais usada. Antes disso, e por 24 horas depois da criação do acesso de dono, ela reabre a etapa da passkey no `/instalar`.
 - Sem e-mail de envio, o painel mostra ao dono o aviso "E-mail de envio não configurado: sem link de acesso nem recuperação por e-mail". Para tirar o aviso, configure o e-mail em **Painel → E-mail de envio**, como descrito na etapa 7. Vale na hora, sem reiniciar. Com o e-mail configurado, você pode entrar num aparelho novo pelo link de acesso e cadastrar a passkey dele.
 - Se você trocar o `AUTH_SECRET`, a senha do e-mail de envio gravada pelo painel deixa de ser lida: o site para de enviar e-mail, e o painel pede a senha de novo em **Painel → E-mail de envio**.
 - Confira se o backup diário da hospedagem inclui o banco e a pasta de `MEDIA_DIR`.

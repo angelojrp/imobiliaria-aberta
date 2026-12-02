@@ -214,7 +214,7 @@ Telas reais com dados e imagens fictícias, tiradas com a cor padrão em 360 px 
 - [ ] **Página do imóvel:** carrossel com `aria-roledescription="carrossel"` e slides "3 de 6"; setas e miniaturas com `aria-label`; sem autoplay; lightbox em `<dialog>` com Esc, botão "Fechar" e foco de volta em "Tela cheia"; barra de WhatsApp fixa não cobre conteúdo nem o foco.
 - [ ] **Sobre:** texto com quebras de linha preservadas (`white-space: pre-line`), sem HTML do corretor.
 - [ ] **Equipe:** cada botão de WhatsApp com o nome da pessoa no rótulo ("Conversar com Ana Exemplo no WhatsApp").
-- [ ] **Contato:** links `tel:`, `mailto:` e `geo:` com o texto visível do contato; nenhum formulário.
+- [ ] **Contato:** links `tel:`, `mailto:`, `geo:` e de mapa web com o texto visível do contato; nenhum formulário.
 - [ ] **Estados:** catálogo vazio, nenhum resultado e erro de filtro com uma frase clara e uma ação.
 
 ### Painel

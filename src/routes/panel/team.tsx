@@ -4,6 +4,7 @@ import { Type } from "typebox";
 import type { Database } from "../../db/client.js";
 import { sanitizeImage } from "../../media/images.js";
 import type { MediaStorage } from "../../media/storage.js";
+import { CRECI_PLACEHOLDER } from "../../site/creci.js";
 import type { SiteSettings } from "../../site/settings.js";
 import { formatWhatsapp } from "../../site/settings.js";
 import {
@@ -151,7 +152,12 @@ function MemberFields({ values, errors }: { values: MemberInput; errors: MemberE
       <p>
         <label>
           CRECI (opcional){" "}
-          <input name="creci" value={values.creci} maxlength={String(MEMBER_CRECI_MAX)} />
+          <input
+            name="creci"
+            value={values.creci}
+            maxlength={String(MEMBER_CRECI_MAX)}
+            placeholder={CRECI_PLACEHOLDER}
+          />
         </label>
         <FieldError message={errors.creci} />
       </p>

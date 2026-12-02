@@ -15,6 +15,7 @@ import {
 } from "../catalog/model.js";
 import type { PublicPhoto } from "../catalog/photos.js";
 import type { Database } from "../db/client.js";
+import { formatCreci } from "../site/creci.js";
 import {
   type SiteIdentity,
   type SiteSettings,
@@ -22,7 +23,13 @@ import {
   SOCIAL_NETWORKS,
   whatsappUrl,
 } from "../site/settings.js";
-import { attributeValueText, characteristicItems, locationText } from "../views/catalog.js";
+import {
+  attributeValueText,
+  characteristicItems,
+  locationText,
+  pointGeoUrl,
+  pointMapUrl,
+} from "../views/catalog.js";
 import { Icon } from "../views/icons.js";
 import { photoOgUrl, photoVariantUrl, portraitImage, responsivePhoto } from "../views/images.js";
 import { PriceLine, PUBLIC_PHOTO_PREFIX, PURPOSE_BADGES } from "../views/offer-card.js";
@@ -276,7 +283,10 @@ function AgentCard({
           <div class="stack who-text">
             <b safe>{member.name}</b>
             <span class="small t2" safe>
-              {["Corretor responsável", member.creci ? `CRECI ${member.creci}` : ""]
+              {[
+                member.role || "Responsável pelo anúncio",
+                member.creci ? formatCreci(member.creci) : "",
+              ]
                 .filter(Boolean)
                 .join(" · ")}
             </span>
@@ -322,7 +332,13 @@ function AgentCard({
         )}
         <div class="stack who-text">
           <b safe>{identity.name}</b>
-          {identity.creci ? <span class="small t2" safe>{`CRECI ${identity.creci}`}</span> : ""}
+          {identity.creci ? (
+            <span class="small t2" safe>
+              {formatCreci(identity.creci)}
+            </span>
+          ) : (
+            ""
+          )}
         </div>
       </div>
       {networks.length > 0 ? (
@@ -494,7 +510,16 @@ function ListingPage({
                 <p safe>{fullPlace}</p>
                 {point ? (
                   <>
-                    <a class="btn btn-secondary" href={`geo:${point.latitude},${point.longitude}`}>
+                    <a
+                      class="btn btn-secondary"
+                      href={pointMapUrl(point)}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                    >
+                      <Icon name="map" />
+                      Ver no mapa
+                    </a>
+                    <a class="btn btn-secondary" href={pointGeoUrl(point)}>
                       <Icon name="map" />
                       Abrir no aplicativo de mapas
                     </a>

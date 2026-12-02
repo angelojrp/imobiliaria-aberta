@@ -473,7 +473,7 @@ describe("cadastro de imóveis e ofertas no painel", async () => {
       expect(site).toContain(listing.title);
       expect(site).toContain("Coroa Vermelha, Santa Cruz Cabrália");
       expect(site).not.toContain("Rua das Jangadas");
-      expect(site).not.toContain("geo:");
+      expect(site).not.toContain("openstreetmap");
     });
 
     it("mostra só o município quando é o que o corretor autorizou", async () => {
@@ -483,7 +483,7 @@ describe("cadastro de imóveis e ofertas no painel", async () => {
       expect(site).not.toContain("Coroa Vermelha");
       expect(site).not.toContain("Rua das Jangadas");
       expect(site).not.toContain("-16.2861");
-      expect(site).not.toContain("geo:");
+      expect(site).not.toContain("openstreetmap");
     });
 
     it("mostra a referência sem o ponto quando a precisão é a referência", async () => {
@@ -493,7 +493,7 @@ describe("cadastro de imóveis e ofertas no painel", async () => {
         "Coroa Vermelha, Santa Cruz Cabrália · Referência: Rua das Jangadas, 42",
       );
       expect(site).not.toContain("-16.2861");
-      expect(site).not.toContain("geo:");
+      expect(site).not.toContain("openstreetmap");
     });
 
     it("mostra o ponto no mapa só com a precisão máxima", async () => {
@@ -502,7 +502,7 @@ describe("cadastro de imóveis e ofertas no painel", async () => {
       const [property] = await db.select().from(properties).where(eq(properties.id, id));
       expect(property).toMatchObject({ latitude: "-16.286100", longitude: "-39.024700" });
       expect(site).toContain("Rua das Jangadas, 42");
-      expect(site).toContain('href="geo:-16.2861,-39.0247"');
+      expect(site).toContain("openstreetmap.org/?mlat=-16.2861&mlon=-39.0247");
 
       const panel = await browse(app, jar, { url: `/painel/imoveis/${id}` });
       expect(panel.body).toContain('name="latitude" value="-16.2861"');
@@ -536,7 +536,7 @@ describe("cadastro de imóveis e ofertas no painel", async () => {
     it("muda a precisão na edição e o site acompanha", async () => {
       const jar = await loginWithLink(app, mailer, users.owner.email);
       const { id, site } = await publishWith(jar, { ...POINT, locationPrecision: "point" });
-      expect(site).toContain("geo:");
+      expect(site).toContain("openstreetmap");
 
       const { purpose: _purpose, price: _price, ...propertyForm } = listing;
       const edited = await post(jar, `/painel/imoveis/${id}`, {
@@ -548,7 +548,7 @@ describe("cadastro de imóveis e ofertas no painel", async () => {
       const after = await home();
       expect(after).toContain(listing.title);
       expect(after).not.toContain("Coroa Vermelha");
-      expect(after).not.toContain("geo:");
+      expect(after).not.toContain("openstreetmap");
 
       // Os dados não exibidos continuam guardados.
       const [property] = await db.select().from(properties).where(eq(properties.id, id));

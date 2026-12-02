@@ -216,7 +216,7 @@ theme:
     - "Fonte Figtree em woff2 (subconjunto latino) servida de assets/fonts/, com font-display: swap e preload; reserva system-ui. OFL-1.1 aceita só para arquivos de fonte, com OFL.txt ao lado e aviso no NOTICE (ADR-008 §4)."
     - "Ícones num sprite SVG próprio (/assets/icones.svg), usados com <svg aria-hidden=true><use href>; botão só de ícone com aria-label."
     - "JavaScript só como melhoria progressiva: arquivos em /assets com defer e sem dependências (passkey.js, photos.js, galeria.js, confirmar.js)."
-    - "Sem mapa embutido de terceiros: ponto e endereço viram link geo:, respeitando a precisão de localização."
+    - "Sem mapa embutido de terceiros: ponto e endereço viram link web de mapas aberto e link geo:, respeitando a precisão de localização."
     - "Foco visível de 3 px (--focus), alvos de toque >= 44 px, estado nunca só por cor, prefers-reduced-motion respeitado."
 
 # ─────────────────────────────────────────────────────────────────────────────

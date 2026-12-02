@@ -1,3 +1,4 @@
+import { formatCreci } from "../site/creci.js";
 import { formatWhatsapp, whatsappUrl } from "../site/settings.js";
 import { memberPhoto, type TeamMember } from "../site/team.js";
 import { Icon } from "./icons.js";
@@ -56,7 +57,13 @@ export function MemberCard({ member }: { member: TeamMember }): JSX.Element {
         ) : (
           ""
         )}
-        {member.creci ? <span class="xs muted" safe>{`CRECI ${member.creci}`}</span> : ""}
+        {member.creci ? (
+          <span class="xs muted" safe>
+            {formatCreci(member.creci)}
+          </span>
+        ) : (
+          ""
+        )}
         <div class="acts">
           <a
             class="btn btn-primary btn-sm"
@@ -100,7 +107,7 @@ export function MemberBand({ member }: { member: TeamMember }): JSX.Element {
             </h2>
             {member.role || member.creci ? (
               <span class="small t2" safe>
-                {[member.role, member.creci ? `CRECI ${member.creci}` : ""]
+                {[member.role, member.creci ? formatCreci(member.creci) : ""]
                   .filter(Boolean)
                   .join(" · ")}
               </span>
