@@ -159,6 +159,13 @@ export const contactPanelRoutes: FastifyPluginAsyncTypebox<ContactPanelOptions> 
             );
           })}
         </nav>
+        {count(tab.filter) > list.length ? (
+          <p class="small t2" role="status" safe>
+            {`Mostrando os ${list.length} contatos mais recentes de ${count(tab.filter)}. Encerre os já atendidos para ver os mais antigos.`}
+          </p>
+        ) : (
+          ""
+        )}
         {list.length === 0 ? (
           <div class="empty">
             <span class="ic">
