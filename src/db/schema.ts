@@ -3,6 +3,7 @@ import {
   bigint,
   boolean,
   char,
+  date,
   datetime,
   decimal,
   index,
@@ -25,6 +26,7 @@ import type {
   PropertyType,
 } from "../catalog/model.js";
 import type { ImageFormat } from "../media/images.js";
+import type { TrafficSource } from "../stats/model.js";
 
 /** Configurações da instalação definidas pelo painel (ex.: dados do instalador). */
 export const appSettings = mysqlTable("app_settings", {
@@ -291,6 +293,54 @@ export const offers = mysqlTable(
   (table) => [
     uniqueIndex("offers_property_purpose_idx").on(table.propertyId, table.purpose),
     index("offers_status_published_at_idx").on(table.status, table.publishedAt),
+  ],
+);
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Estatísticas dos anúncios (ADR-010, #154). Só contadores agregados por oferta,
+// dia (ou mês) e origem: nenhuma coluna guarda IP, user-agent, referer, cookie
+// ou qualquer identificador de quem visitou.
+// ─────────────────────────────────────────────────────────────────────────────
+
+/**
+ * Contadores do dia (fuso de src/stats/model.ts). Uma linha por oferta, dia e
+ * origem, criada ou somada por INSERT … ON DUPLICATE KEY UPDATE a cada evento.
+ * Depois de STATS_DAILY_RETENTION_DAYS, os dias viram totais mensais.
+ */
+export const offerDailyStats = mysqlTable(
+  "offer_daily_stats",
+  {
+    offerId: varchar("offer_id", { length: 36 })
+      .notNull()
+      .references(() => offers.id, { onDelete: "cascade" }),
+    /** Dia, como AAAA-MM-DD. */
+    day: date("day", { mode: "string" }).notNull(),
+    /** Origem da visita (TRAFFIC_SOURCES). */
+    source: varchar("source", { length: 10 }).$type<TrafficSource>().notNull(),
+    views: int("views", { unsigned: true }).notNull().default(0),
+    whatsappClicks: int("whatsapp_clicks", { unsigned: true }).notNull().default(0),
+  },
+  (table) => [
+    primaryKey({ columns: [table.offerId, table.day, table.source] }),
+    index("offer_daily_stats_day_idx").on(table.day),
+  ],
+);
+
+/** Totais mensais dos dias consolidados; month é o primeiro dia do mês (AAAA-MM-01). */
+export const offerMonthlyStats = mysqlTable(
+  "offer_monthly_stats",
+  {
+    offerId: varchar("offer_id", { length: 36 })
+      .notNull()
+      .references(() => offers.id, { onDelete: "cascade" }),
+    month: date("month", { mode: "string" }).notNull(),
+    source: varchar("source", { length: 10 }).$type<TrafficSource>().notNull(),
+    views: int("views", { unsigned: true }).notNull().default(0),
+    whatsappClicks: int("whatsapp_clicks", { unsigned: true }).notNull().default(0),
+  },
+  (table) => [
+    primaryKey({ columns: [table.offerId, table.month, table.source] }),
+    index("offer_monthly_stats_month_idx").on(table.month),
   ],
 );
 

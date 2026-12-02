@@ -187,6 +187,7 @@ describe("mapa do site, robots e dados estruturados", async () => {
           "Disallow: /painel",
           "Disallow: /entrar",
           "Disallow: /instalar",
+          "Disallow: /whatsapp/",
           "",
           `Sitemap: ${TEST_BASE_URL}/sitemap.xml`,
           "",

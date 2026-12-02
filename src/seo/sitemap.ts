@@ -13,8 +13,11 @@ import { sitePages } from "../views/site.js";
 /** Limite do protocolo: um arquivo de mapa tem no máximo 50.000 endereços. */
 export const SITEMAP_MAX_URLS = 50_000;
 
-/** Caminhos que os buscadores não devem rastrear (áreas internas). */
-export const ROBOTS_DISALLOWED = ["/painel", "/entrar", "/instalar"] as const;
+/**
+ * Caminhos que os buscadores não devem rastrear: as áreas internas e o
+ * redirecionamento do clique no WhatsApp (ADR-010), que contaria cliques de robô.
+ */
+export const ROBOTS_DISALLOWED = ["/painel", "/entrar", "/instalar", "/whatsapp/"] as const;
 
 export const SITEMAP_PATH = "/sitemap.xml";
 

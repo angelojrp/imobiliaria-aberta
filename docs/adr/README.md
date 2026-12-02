@@ -15,3 +15,4 @@ Os ADRs registram **por que** uma regra existe. A regra vigente fica no [bluepri
 | [ADR-007 · Campos adicionais por tipo de imóvel](adr-007-campos-adicionais-por-tipo.md) | backend | Aceito · implementado, em revisão |
 | [ADR-008 · Identidade visual derivada de uma cor](adr-008-identidade-visual.md) | backend | Aceito · implementação no épico #61 |
 | [ADR-009 · Wizard de instalação com adaptadores por provedor](adr-009-wizard-de-instalacao.md) | transversal | Aceito · implementação no épico #110 |
+| [ADR-010 · Estatísticas dos anúncios sem rastrear visitantes](adr-010-estatisticas-sem-rastrear-visitantes.md) | backend | Aceito · implementado na issue #154 |
