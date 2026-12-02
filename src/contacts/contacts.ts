@@ -63,6 +63,12 @@ function visibleTo(actor: CatalogActor, now: Date): SQL {
   return and(activeContact(now), managedPropertiesFilter(actor)) as SQL;
 }
 
+/** Pedido gravado: o contato e se ele é novo ou atualizou um pedido aberto. */
+export interface SavedContact {
+  id: string;
+  outcome: "created" | "updated";
+}
+
 /**
  * Grava o pedido do anúncio. O mesmo telefone na mesma oferta em 24 horas,
  * com o pedido ainda aberto, atualiza esse pedido em vez de criar outro.
@@ -71,7 +77,7 @@ export async function saveContactRequest(
   db: Database,
   request: ContactRequest,
   now: Date = new Date(),
-): Promise<"created" | "updated"> {
+): Promise<SavedContact> {
   return db.transaction(async (tx) => {
     const [open] = await tx
       .select({ id: contacts.id })
@@ -92,6 +98,7 @@ export async function saveContactRequest(
       kind: request.kind,
       period: request.period,
       name: request.name,
+      email: request.email,
       message: request.message,
       consentVersion: CONSENT_VERSION,
       consentAt: now,
@@ -99,19 +106,79 @@ export async function saveContactRequest(
     };
     if (open) {
       await tx.update(contacts).set(fields).where(eq(contacts.id, open.id));
-      return "updated";
+      return { id: open.id, outcome: "updated" };
     }
+    const id = randomUUID();
     await tx.insert(contacts).values({
       ...fields,
-      id: randomUUID(),
+      id,
       offerId: request.offerId,
       phone: request.phone,
       origin: request.origin,
       status: "new",
       createdAt: now,
     });
-    return "created";
+    return { id, outcome: "created" };
   });
+}
+
+/** Janela em que um endereço de e-mail recebe, no máximo, uma confirmação (ADR-010 §7). */
+const CONFIRMATION_WINDOW_MS = 24 * 60 * 60 * 1000;
+
+/**
+ * Reserva o envio da confirmação por e-mail (#167). O mesmo endereço recebe no
+ * máximo uma por 24 horas, para o formulário não servir para encher a caixa de
+ * um terceiro. Devolve o e-mail a usar, ou null se não há e-mail, o contato já
+ * foi apagado ou o endereço já recebeu uma confirmação na janela.
+ */
+export async function claimConfirmation(
+  db: Database,
+  id: string,
+  now: Date = new Date(),
+): Promise<string | null> {
+  return db.transaction(async (tx) => {
+    const [row] = await tx
+      .select({ email: contacts.email, sentAt: contacts.confirmationSentAt })
+      .from(contacts)
+      .where(and(eq(contacts.id, id), isNull(contacts.anonymizedAt)))
+      .limit(1)
+      .for("update");
+    if (!row?.email) return null;
+    const since = new Date(now.getTime() - CONFIRMATION_WINDOW_MS);
+    const [recent] = await tx
+      .select({ id: contacts.id })
+      .from(contacts)
+      .where(
+        and(
+          eq(contacts.email, row.email),
+          isNull(contacts.anonymizedAt),
+          gte(contacts.confirmationSentAt, since),
+        ),
+      )
+      .limit(1);
+    if (recent) return null;
+    await tx.update(contacts).set({ confirmationSentAt: now }).where(eq(contacts.id, id));
+    return row.email;
+  });
+}
+
+/** Devolve a reserva quando o envio falhou, para uma nova tentativa não ser barrada. */
+export async function releaseConfirmation(db: Database, id: string): Promise<void> {
+  await db.update(contacts).set({ confirmationSentAt: null }).where(eq(contacts.id, id));
+}
+
+/**
+ * Contato que o link "Apagar meus dados" do e-mail ainda pode apagar (#167):
+ * existe e ainda tem dados pessoais. O link não passa pela matriz de acesso do
+ * painel: quem autentica é o token (ADR-010 §4).
+ */
+export async function hasPersonalData(db: Database, id: string): Promise<boolean> {
+  const [row] = await db
+    .select({ id: contacts.id })
+    .from(contacts)
+    .where(and(eq(contacts.id, id), isNull(contacts.anonymizedAt)))
+    .limit(1);
+  return row !== undefined;
 }
 
 /** Linha da lista do painel. */
@@ -130,6 +197,8 @@ export interface ContactSummary {
 /** Contato aberto no detalhe do painel. */
 export interface ContactDetail extends ContactSummary {
   phone: string;
+  /** E-mail informado no pedido (#167), se houver. */
+  email: string | null;
   period: ContactPeriod | null;
   message: string | null;
   origin: string;
@@ -207,6 +276,7 @@ export async function findContact(
   const [row] = (await baseQuery(db, {
     ...summaryColumns,
     phone: contacts.phone,
+    email: contacts.email,
     period: contacts.period,
     message: contacts.message,
     origin: contacts.origin,
@@ -240,8 +310,8 @@ export async function setContactStatus(
 }
 
 /**
- * Apaga a identificação de contatos (ADR-010 §5): nome, telefone e mensagem
- * somem, as datas ficam só com o dia, e o contato passa a encerrado. Ficam a
+ * Apaga a identificação de contatos (ADR-010 §5): nome, telefone, e-mail e
+ * mensagem somem, as datas ficam só com o dia, e o contato passa a encerrado. Ficam a
  * oferta, o tipo, o período, a origem e os dias de chegada e de encerramento.
  */
 async function anonymize(db: Database, ids: string[], now: Date): Promise<number> {
@@ -264,7 +334,9 @@ async function anonymize(db: Database, ids: string[], now: Date): Promise<number
         .set({
           name: null,
           phone: null,
+          email: null,
           message: null,
+          confirmationSentAt: null,
           status: "closed",
           createdAt: dayOf(row.createdAt),
           consentAt: dayOf(row.consentAt),

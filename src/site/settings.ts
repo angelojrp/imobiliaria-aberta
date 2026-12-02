@@ -65,6 +65,11 @@ export const EMAIL_MAX = 254;
 export const ADDRESS_MAX = 200;
 /** Tamanho máximo do horário de atendimento. */
 export const HOURS_MAX = 200;
+
+/** Prazo de retorno aos pedidos do anúncio (#167), dito na confirmação por e-mail. */
+export const REPLY_DEADLINE_MAX = 80;
+/** Prazo dito quando o dono não configurou nenhum. */
+export const DEFAULT_REPLY_DEADLINE = "em até um dia útil";
 /** E-mail simples: algo@domínio.tld, sem espaços nem sinais de HTML. */
 const EMAIL_REGEX = /^[^\s@<>"']+@[^\s@<>"']+\.[^\s@<>"']{2,}$/;
 /** Primeiro ano aceito em "Atuando desde". */
@@ -110,6 +115,7 @@ export const SITE_KEYS = {
   address: "site.address",
   hours: "site.hours",
   appearance: "site.appearance",
+  replyDeadline: "site.reply_deadline",
 } as const;
 
 /** Imagem da identidade guardada no armazenamento de mídia. */
@@ -159,6 +165,11 @@ export interface SiteIdentity {
   hours: string | undefined;
   /** Aparência do site público; padrão: automática. */
   appearance: Appearance;
+  /**
+   * Prazo de retorno aos pedidos do anúncio, em texto livre do dono ("até amanhã
+   * às 12h"), dito na confirmação por e-mail. Sem ele, DEFAULT_REPLY_DEADLINE.
+   */
+  replyDeadline: string | undefined;
   /** true depois que o instalador gravou a identidade. */
   configured: boolean;
 }
@@ -285,6 +296,12 @@ function cleanMultiline(value: string): string {
     .trim();
 }
 
+/** Prazo gravado, conferido de novo na leitura (vai para o texto do e-mail). */
+function parseReplyDeadline(value: string | undefined): string | undefined {
+  const deadline = collapse(value ?? "");
+  return deadline && [...deadline].length <= REPLY_DEADLINE_MAX ? deadline : undefined;
+}
+
 function storedAppearance(value: string | undefined): Appearance {
   return value && isAppearance(value) ? value : "auto";
 }
@@ -297,7 +314,8 @@ interface SiteContacts {
   hours: string | undefined;
 }
 
-function normalizeEmail(value: string): string | null {
+/** E-mail conferido, com o domínio em minúsculas; null se não servir. */
+export function normalizeEmail(value: string): string | null {
   const email = value.trim();
   if (!email || email.length > EMAIL_MAX || !EMAIL_REGEX.test(email)) return null;
   const at = email.lastIndexOf("@");
@@ -489,6 +507,7 @@ export async function loadSiteIdentity(db: Database, defaultName: string): Promi
     teamSize: team?.total ?? 0,
     ...parseStoredContacts(value),
     appearance: storedAppearance(value(SITE_KEYS.appearance)),
+    replyDeadline: parseReplyDeadline(value(SITE_KEYS.replyDeadline)),
     configured: name !== undefined,
   };
 }
@@ -506,6 +525,7 @@ export interface SiteProfile {
   address: string | undefined;
   hours: string | undefined;
   appearance: Appearance;
+  replyDeadline: string | undefined;
 }
 
 /** Campos do formulário de identidade, como digitados. A chamada é opcional no envio. */
@@ -519,6 +539,7 @@ export type SiteProfileInput = Record<
   address?: string;
   hours?: string;
   appearance?: string;
+  replyDeadline?: string;
 };
 
 export type SiteProfileErrors = Partial<Record<keyof SiteProfileInput, string>>;
@@ -563,6 +584,10 @@ export function parseSiteProfile(
     errors.tagline = `A chamada pode ter até ${TAGLINE_MAX} caracteres.`;
   }
   const contacts = parseContacts(input, errors);
+  const replyDeadline = collapse(input.replyDeadline ?? "");
+  if ([...replyDeadline].length > REPLY_DEADLINE_MAX) {
+    errors.replyDeadline = `O prazo pode ter até ${REPLY_DEADLINE_MAX} caracteres.`;
+  }
   const appearance = input.appearance || "auto";
   if (!isAppearance(appearance)) errors.appearance = "Escolha uma das aparências da lista.";
   if (Object.keys(errors).length > 0) return { ok: false, errors };
@@ -577,6 +602,7 @@ export function parseSiteProfile(
       tagline: tagline || undefined,
       ...contacts,
       appearance: appearance as Appearance,
+      replyDeadline: replyDeadline || undefined,
     },
   };
 }
@@ -593,6 +619,7 @@ export async function saveSiteProfile(db: Database, profile: SiteProfile): Promi
     [SITE_KEYS.phone, profile.phone],
     [SITE_KEYS.address, profile.address],
     [SITE_KEYS.hours, profile.hours],
+    [SITE_KEYS.replyDeadline, profile.replyDeadline],
     // Automática é o padrão: não precisa de chave.
     [SITE_KEYS.appearance, profile.appearance === "auto" ? undefined : profile.appearance],
     ...SOCIAL_KEYS.map((network): [string, string | undefined] => [

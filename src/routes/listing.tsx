@@ -15,7 +15,8 @@ import {
   PROPERTY_TYPE_LABELS,
 } from "../catalog/model.js";
 import type { PublicPhoto } from "../catalog/photos.js";
-import { saveContactRequest } from "../contacts/contacts.js";
+import type { BackgroundTasks } from "../contacts/background.js";
+import { claimConfirmation, saveContactRequest } from "../contacts/contacts.js";
 import {
   checkFormStamp,
   createGlobalCap,
@@ -24,6 +25,7 @@ import {
   signFormStamp,
 } from "../contacts/form-guard.js";
 import { CONTACT_FORM_MESSAGES, parseContactForm } from "../contacts/model.js";
+import { sendConfirmation } from "../contacts/notify.js";
 import { contentSecurityPolicy } from "../csp.js";
 import type { Database } from "../db/client.js";
 import { formatCreci } from "../site/creci.js";
@@ -71,6 +73,8 @@ export interface ListingOptions {
   contactCap?: GlobalCap;
   /** Relógio do carimbo; os testes passam um controlado. */
   clock?: () => Date;
+  /** Onde roda o envio da confirmação por e-mail, sem atrasar a resposta (#167). */
+  background: BackgroundTasks;
 }
 
 /** Pedidos aceitos por hora no site todo, além do limite por IP (ADR-010 §7). */
@@ -106,6 +110,7 @@ const ContactBody = Type.Object(
     tipo: Type.Optional(Type.String({ maxLength: 20 })),
     nome: Type.Optional(Type.String({ maxLength: 500 })),
     telefone: Type.Optional(Type.String({ maxLength: 100 })),
+    email: Type.Optional(Type.String({ maxLength: 500 })),
     periodo: Type.Optional(Type.String({ maxLength: 20 })),
     mensagem: Type.Optional(Type.String({ maxLength: 4000 })),
     consentimento: Type.Optional(Type.String({ maxLength: 10 })),
@@ -817,6 +822,7 @@ export const listingRoutes: FastifyPluginAsyncTypebox<ListingOptions> = async (
     secret,
     contactCap = createGlobalCap(CONTACT_HOURLY_CAP),
     clock = () => new Date(),
+    background,
   },
 ) => {
   // no-cache: o navegador revalida a cada visita, e uma oferta que volta ao ar
@@ -954,8 +960,8 @@ export const listingRoutes: FastifyPluginAsyncTypebox<ListingOptions> = async (
       if (!listing) return notFound(reply, identity);
       if (listing === "gone") return gone(reply, identity);
       const contact: ContactFormState =
-        request.query.pedido === "enviado"
-          ? { mode: "sent" }
+        request.query.pedido === "enviado" || request.query.pedido === "enviado-email"
+          ? { mode: "sent", emailed: request.query.pedido === "enviado-email" }
           : formState(
               reply,
               listing.featured.id,
@@ -990,7 +996,9 @@ export const listingRoutes: FastifyPluginAsyncTypebox<ListingOptions> = async (
           : ((await load(found.id, offer.purpose)) as PublicListing);
       // Imóvel com venda e aluguel: a volta destaca a oferta do pedido.
       const purpose = found.offers.length > 1 ? `&finalidade=${offer.purpose}` : "";
-      const sent = `/imoveis/${listing.id}?pedido=enviado${purpose}#${CONTACT_FORM_ID}`;
+      const sentUrl = (code: "enviado" | "enviado-email") =>
+        `/imoveis/${listing.id}?pedido=${code}${purpose}#${CONTACT_FORM_ID}`;
+      const sent = sentUrl("enviado");
       // Campo isca preenchido: a mesma resposta do sucesso, e nada é gravado.
       if (body[HONEYPOT_FIELD]) return reply.redirect(sent, 303);
       const now = clock();
@@ -999,6 +1007,7 @@ export const listingRoutes: FastifyPluginAsyncTypebox<ListingOptions> = async (
         kind: body.tipo ?? "",
         name: body.nome ?? "",
         phone: body.telefone ?? "",
+        email: body.email ?? "",
         period: body.periodo ?? "",
         message: body.mensagem ?? "",
         consent: body.consentimento === "sim",
@@ -1029,8 +1038,29 @@ export const listingRoutes: FastifyPluginAsyncTypebox<ListingOptions> = async (
         );
       }
       if (!contactCap.take(now)) return sendListing(reply, identity, listing, { mode: "capped" });
-      await saveContactRequest(db, parsed.value, now);
-      return reply.redirect(sent, 303);
+      const saved = await saveContactRequest(db, parsed.value, now);
+      // Confirmação por e-mail (#167): só com e-mail informado e e-mail de envio configurado;
+      // sem ele o pedido já está gravado e nada é enviado. O envio roda depois da resposta.
+      const email = app.mailer.isConfigured() ? await claimConfirmation(db, saved.id, now) : null;
+      if (!email) return reply.redirect(sent, 303);
+      const url = new URL(`/imoveis/${listing.id}`, baseUrl).href;
+      const whatsapp = offerWhatsapp(listing, identity.whatsapp);
+      background.run(() =>
+        sendConfirmation(
+          { db, mailer: app.mailer, log: app.log, secret, baseUrl },
+          {
+            contactId: saved.id,
+            email,
+            request: parsed.value,
+            listing,
+            identity,
+            chatUrl: whatsapp
+              ? `${whatsappUrl(whatsapp)}?text=${encodeURIComponent(whatsappMessage(listing, url))}`
+              : undefined,
+          },
+        ),
+      );
+      return reply.redirect(sentUrl("enviado-email"), 303);
     },
   );
 

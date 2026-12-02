@@ -8,6 +8,7 @@ import { createAuth, isSecureBaseUrl } from "./auth/auth.js";
 import { authBridgeRoutes } from "./auth/fastify.js";
 import { createMailer, type Mailer, type SmtpTransportFactory } from "./auth/mailer.js";
 import { type Config, trustProxySetting } from "./config.js";
+import { type BackgroundTasks, createBackgroundTasks } from "./contacts/background.js";
 import type { GlobalCap } from "./contacts/form-guard.js";
 import { createRetentionScheduler, type RetentionScheduler } from "./contacts/retention.js";
 import { contentSecurityPolicy } from "./csp.js";
@@ -16,6 +17,7 @@ import { createStorage, type MediaStorage } from "./media/storage.js";
 import { aboutRoutes } from "./routes/about.js";
 import { assetRoutes } from "./routes/assets.js";
 import { contactRoutes } from "./routes/contact.js";
+import { contactErasureRoutes } from "./routes/erasure.js";
 import { healthRoutes } from "./routes/health.js";
 import { homeRoutes } from "./routes/home.js";
 import { identityImageRoutes } from "./routes/identity.js";
@@ -57,6 +59,8 @@ declare module "fastify" {
   interface FastifyInstance {
     /** Limpeza idempotente dos dados de terceiros vencidos (ADR-010 §3). */
     retention: RetentionScheduler;
+    /** Tarefas depois da resposta, como a confirmação por e-mail (#167); os testes esperam por settled(). */
+    backgroundTasks: BackgroundTasks;
   }
 }
 
@@ -133,6 +137,10 @@ export async function buildApp(
   // Prazos do ADR-010 sem depender de cron: a limpeza roda na inicialização
   // (server.ts) e, depois, no máximo uma vez por hora, disparada por uma
   // requisição, depois da resposta. No modo de manutenção não há tabelas.
+  const backgroundTasks = createBackgroundTasks();
+  app.decorate("backgroundTasks", backgroundTasks);
+  // Um desligamento não corta um e-mail em andamento.
+  app.addHook("onClose", async () => backgroundTasks.settled());
   const scheduler = createRetentionScheduler({ db, log: app.log });
   app.decorate("retention", scheduler);
   if (retention && !maintenance) {
@@ -153,7 +161,9 @@ export async function buildApp(
     baseUrl: config.BASE_URL,
     secret: config.AUTH_SECRET,
     ...(contactCap ? { contactCap } : {}),
+    background: backgroundTasks,
   });
+  await app.register(contactErasureRoutes, { db, site, secret: config.AUTH_SECRET });
   await app.register(privacyRoutes, { site });
   await app.register(teamRoutes, { db, site, storage });
   await app.register(contactRoutes, { db, site });

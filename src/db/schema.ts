@@ -374,6 +374,8 @@ export const contacts = mysqlTable(
     /** Nome, telefone (dígitos com o DDI 55) e mensagem: null depois de apagados. */
     name: varchar("name", { length: 120 }),
     phone: varchar("phone", { length: 15 }),
+    /** E-mail opcional (#167), em minúsculas no domínio; null sem e-mail ou depois de apagado. */
+    email: varchar("email", { length: 254 }),
     message: varchar("message", { length: 500 }),
     /** Origem da visita (src/site/origin.ts). */
     origin: varchar("origin", { length: 10 }).$type<VisitOrigin>().notNull(),
@@ -386,10 +388,13 @@ export const contacts = mysqlTable(
     updatedAt: datetime("updated_at", { fsp: 3 }).notNull(),
     /** Encerramento; conta o prazo de 6 meses. */
     closedAt: datetime("closed_at", { fsp: 3 }),
+    /** Quando a confirmação saiu por e-mail (#167); limita o envio a um por endereço a cada 24 horas. */
+    confirmationSentAt: datetime("confirmation_sent_at", { fsp: 3 }),
     anonymizedAt: datetime("anonymized_at", { fsp: 3 }),
   },
   (table) => [
     index("contacts_status_created_idx").on(table.status, table.createdAt),
     index("contacts_offer_phone_idx").on(table.offerId, table.phone),
+    index("contacts_email_idx").on(table.email),
   ],
 );

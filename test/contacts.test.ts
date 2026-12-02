@@ -267,6 +267,7 @@ describe("pedidos de visita e de informação (#166)", async () => {
         kind: "visita",
         name: "Ana",
         phone: "11 90000-0000",
+        email: "",
         period: "tarde",
         message: "a".repeat(501),
         consent: true,
@@ -342,13 +343,14 @@ describe("pedidos de visita e de informação (#166)", async () => {
         kind: "visita",
         name: "Ana Souza",
         phone: "11900000000",
+        email: "",
         period: "manha",
         message: "",
         consent: true,
         origin: "direct",
       });
       if (!parsed.ok) throw new Error("Formulário inválido.");
-      expect(await saveContactRequest(db, parsed.value, later)).toBe("created");
+      expect((await saveContactRequest(db, parsed.value, later)).outcome).toBe("created");
     });
 
     it("limita os envios por IP", async () => {

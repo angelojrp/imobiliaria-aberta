@@ -366,8 +366,8 @@ media:
 
 personal_data:
   status: partial
-  implemented: "Caso contact (#166): tabela contacts, consentimento, formulário público protegido, matriz de acesso, Apagar agora, prazos com limpeza idempotente, /privacidade e teste-sentinela (test/contacts.test.ts). Origem da visita pela lista fechada de src/site/origin.ts, que a #154 reaproveita."
-  planned: "E-mail e Apagar meus dados (#167), atribuição pelo rodízio (#168), visits e agenda (#169), etapas e motivo da perda (#170), property_owners (#171) e search_alerts (#175)."
+  implemented: "Caso contact (#166): tabela contacts, consentimento, formulário público protegido, matriz de acesso, Apagar agora, prazos com limpeza idempotente, /privacidade e teste-sentinela (test/contacts.test.ts). Origem da visita pela lista fechada de src/site/origin.ts, que a #154 reaproveita. E-mail opcional e confirmação na hora (#167): consentimento contact-v2, e-mail de confirmação com até três imóveis parecidos (src/contacts/confirmation.tsx, src/catalog/similar.ts), link Apagar meus dados (src/contacts/link-token.ts, src/routes/erasure.tsx) e limite de uma confirmação por endereço a cada 24 h (test/contact-confirmation.test.ts)."
+  planned: "Atribuição pelo rodízio (#168), visits e agenda (#169), etapas e motivo da perda (#170), property_owners (#171) e search_alerts (#175)."
   decision: ../../docs/adr/adr-010-dados-pessoais-de-terceiros.md
   controller: "O dono da instalação é o controlador (LGPD); hospedagem e e-mail de envio são operadores. O projeto não recebe dado nenhum."
   cases:
@@ -404,7 +404,7 @@ personal_data:
     - "Dado de terceiro só nos quatro casos acima, em tabelas próprias (contacts, visits, search_alerts, property_owners), nunca em colunas de properties ou offers. Consulta pública não lê nem junta essas tabelas."
     - "Mínimo necessário: sem CPF, RG, dados bancários, data de nascimento, endereço do interessado ou dado sensível. Campo de texto livre leva a orientação de não anotar documentos, dados bancários nem informações sensíveis."
     - "Nada de quem só visita: IP, user-agent, cookie de identificação e identificador de dispositivo nunca entram nas tabelas."
-    - "Consentimento: caixa conferida no servidor (sem ela, nada é gravado); texto versionado no código (contact-v1, alert-v1); a linha guarda a versão e o momento. Texto do pedido: 'Autorizo o uso do meu nome e telefone só para o contato sobre este imóvel. Os dados são apagados 6 meses depois do atendimento.'"
+    - "Consentimento: caixa conferida no servidor (sem ela, nada é gravado); texto versionado no código (contact-v1, contact-v2, alert-v1); a linha guarda a versão e o momento, e texto novo é versão nova. Texto do pedido (contact-v2, #167): 'Autorizo o uso do meu nome, telefone e e-mail (se informado) só para o contato sobre este imóvel. Os dados são apagados 6 meses depois do atendimento.'"
     - "Aviso de privacidade em /privacidade, montado a partir da identidade do site: controlador, dados por formulário, finalidade, base legal, prazo, como apagar e canal para os direitos do titular (#166)."
     - "Acesso conferido no servidor e fechado por padrão: para o corretor, registro alheio, inexistente ou id malformado respondem o mesmo 404."
     - "Prazos fixos no código, não configuráveis. Uma função idempotente aplica todos; roda na inicialização e no máximo uma vez por hora a partir de uma requisição, sem atrasar a resposta; a tarefa agendada da #156 só a chama. Toda consulta do painel já esconde o que passou do prazo."
@@ -418,6 +418,7 @@ personal_data:
     - "Formulário público (pedido do anúncio, alerta): CSRF, campo isca (preenchido: resposta de sucesso, nada gravado), carimbo de horário assinado com HMAC (menos de 3 s, mais de 24 h ou assinatura inválida voltam com os dados e a mensagem fixa), limite por IP só na memória do @fastify/rate-limit e teto global por hora por formulário (atingido, o formulário dá lugar ao WhatsApp). Sem captcha nem serviço de terceiros."
     - "Repetição: mesmo telefone na mesma oferta em 24 h atualiza o pedido aberto; confirmação de alerta no máximo uma vez por endereço a cada 24 h."
     - "E-mail ao titular só quando ele pediu ou confirmou; todo e-mail diz por que foi enviado e leva o link de exclusão ou de descadastro. Sem e-mail de envio, o pedido é gravado e nada é enviado."
+    - "Confirmação do pedido (#167): e-mail opcional no formulário, mensagem fixa (sem IA, sem fingir ser o corretor) com quem retorna e de qual telefone, o prazo de retorno (texto livre do dono, site.reply_deadline; padrão 'em até um dia útil'), o período, o cartão do imóvel, o WhatsApp, até três imóveis parecidos (mesma finalidade e tipo, preço a até 30% do da oferta, publicados e disponíveis, só campos públicos) e o rodapé com o link Apagar meus dados. O envio roda depois da resposta (app.backgroundTasks); falha devolve a reserva e registra só o código. No máximo uma confirmação por endereço a cada 24 h (contacts.confirmation_sent_at); o e-mail e essa marca somem na anonimização."
     - "Log sem nome, telefone, e-mail, mensagem, critério de alerta, token ou chave; falha de envio registra só o código do SMTP, nunca o destinatário."
     - "Teste-sentinela: contato, visita, alerta e proprietário gravados com textos marcados não aparecem em nenhuma resposta pública; cada issue que cria resposta pública ou dado de terceiro acrescenta o seu caso. Prazos e anonimização com relógio controlado; matriz de acesso testada por papel."
 
