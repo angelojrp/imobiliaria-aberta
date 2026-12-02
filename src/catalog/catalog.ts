@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { and, asc, count, desc, eq, inArray, ne, sql } from "drizzle-orm";
+import { and, asc, count, desc, eq, inArray, ne, type SQL, sql } from "drizzle-orm";
 import type { Database } from "../db/client.js";
 import {
   offers,
@@ -63,16 +63,31 @@ function offerRow(propertyId: string, offer: OfferInput, now: Date) {
   };
 }
 
+/** Quem cadastra pelo painel (#139): o autor e, para o corretor, a pessoa da Equipe dele. */
+export interface ListingAuthor {
+  userId: string;
+  /** Responsável inicial; o corretor vira o responsável pelo que cadastra. */
+  responsibleMemberId?: string | null;
+}
+
 /** Cria o imóvel com a primeira oferta, em rascunho. Retorna o id do imóvel. */
 export async function createListing(
   db: Database,
   property: PropertyInput,
   offer: OfferInput,
+  author?: ListingAuthor,
 ): Promise<string> {
   const now = new Date();
   const id = randomUUID();
   await db.transaction(async (tx) => {
-    await tx.insert(properties).values({ id, ...property, createdAt: now, updatedAt: now });
+    await tx.insert(properties).values({
+      id,
+      ...property,
+      createdByUserId: author?.userId ?? null,
+      responsibleMemberId: author?.responsibleMemberId ?? null,
+      createdAt: now,
+      updatedAt: now,
+    });
     await tx.insert(offers).values(offerRow(id, offer, now));
   });
   return id;
@@ -102,12 +117,28 @@ export async function findProperty(db: Database, id: string): Promise<PropertyWi
   return { ...property, offers: list };
 }
 
-/** Imóveis do painel com as ofertas, do alterado mais recentemente ao mais antigo. */
-export async function listProperties(db: Database): Promise<PropertyWithOffers[]> {
-  const list = await db.select().from(properties).orderBy(desc(properties.updatedAt));
+/**
+ * Imóveis do painel com as ofertas, do alterado mais recentemente ao mais
+ * antigo. `scope` restringe aos imóveis que o ator mantém
+ * (managedPropertiesFilter, src/catalog/access.ts).
+ */
+export async function listProperties(db: Database, scope?: SQL): Promise<PropertyWithOffers[]> {
+  const list = await db.select().from(properties).where(scope).orderBy(desc(properties.updatedAt));
   if (list.length === 0) return [];
   // Toda oferta pertence a um imóvel: ler todas evita uma lista enorme de ids na consulta.
-  const allOffers = await db.select().from(offers).orderBy(asc(offers.createdAt));
+  // Com escopo, só as ofertas dos imóveis da lista.
+  const allOffers = await db
+    .select()
+    .from(offers)
+    .where(
+      scope
+        ? inArray(
+            offers.propertyId,
+            list.map((property) => property.id),
+          )
+        : undefined,
+    )
+    .orderBy(asc(offers.createdAt));
   return list.map((property) => ({
     ...property,
     offers: allOffers.filter((offer) => offer.propertyId === property.id),

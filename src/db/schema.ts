@@ -37,8 +37,12 @@ export const appSettings = mysqlTable("app_settings", {
 // de fuso pelo banco.
 // ─────────────────────────────────────────────────────────────────────────────
 
-/** Papéis do painel: dono administra tudo; assistente gerencia imóveis e fotos. */
-export const ROLES = ["owner", "assistant"] as const;
+/**
+ * Papéis do painel: dono administra tudo; assistente gerencia todos os imóveis
+ * e fotos; corretor (#139) mantém só os imóveis que cadastrou ou dos quais a
+ * pessoa da Equipe ligada a ele é a responsável (src/catalog/access.ts).
+ */
+export const ROLES = ["owner", "assistant", "broker"] as const;
 export type Role = (typeof ROLES)[number];
 
 /** Pessoas com acesso ao painel. */
@@ -180,6 +184,14 @@ export const properties = mysqlTable(
       (): AnyMySqlColumn => teamMembers.id,
       { onDelete: "set null" },
     ),
+    /**
+     * Quem cadastrou o imóvel pelo painel (#139). Null nos imóveis cadastrados
+     * antes e depois que o acesso dessa pessoa é removido (ON DELETE SET NULL).
+     */
+    createdByUserId: varchar("created_by_user_id", { length: 36 }).references(
+      (): AnyMySqlColumn => users.id,
+      { onDelete: "set null" },
+    ),
     createdAt: datetime("created_at", { fsp: 3 }).notNull(),
     updatedAt: datetime("updated_at", { fsp: 3 }).notNull(),
   },
@@ -297,8 +309,9 @@ export const propertyPhotos = mysqlTable(
 /**
  * Equipe de corretores mostrada no site (/equipe, issue #67). Separada dos
  * usuários do painel: nem todo assistente aparece no site, e nem todo corretor
- * da equipe acessa o painel. A foto fica no armazenamento de mídia, como as do
- * imóvel, com chave gerada pela aplicação.
+ * da equipe acessa o painel. Um acesso de corretor (#139) é ligado a uma
+ * pessoa por user_id: um acesso, uma pessoa. A foto fica no armazenamento de
+ * mídia, como as do imóvel, com chave gerada pela aplicação.
  */
 export const teamMembers = mysqlTable(
   "team_members",
@@ -319,6 +332,13 @@ export const teamMembers = mysqlTable(
     position: smallint("position", { unsigned: true }).notNull(),
     /** Só quem tem is_public = true aparece no site. */
     isPublic: boolean("is_public").notNull().default(true),
+    /**
+     * Acesso de corretor ligado a esta pessoa (#139), opcional e único. Remover
+     * o acesso limpa o campo; a pessoa continua na Equipe e no site.
+     */
+    userId: varchar("user_id", { length: 36 })
+      .unique()
+      .references((): AnyMySqlColumn => users.id, { onDelete: "set null" }),
     createdAt: datetime("created_at", { fsp: 3 }).notNull(),
     updatedAt: datetime("updated_at", { fsp: 3 }).notNull(),
   },

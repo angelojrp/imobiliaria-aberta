@@ -71,6 +71,13 @@
       "when": 1796048892326,
       "tag": "0009_area_decimal",
       "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "5",
+      "when": 1796166710276,
+      "tag": "0010_papel_corretor",
+      "breakpoints": true
     }
   ]
 }

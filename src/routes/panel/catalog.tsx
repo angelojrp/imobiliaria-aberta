@@ -2,6 +2,12 @@ import type { FastifyPluginAsyncTypebox } from "@fastify/type-provider-typebox";
 import type { FastifyReply } from "fastify";
 import { Type } from "typebox";
 import {
+  canManageProperty,
+  findPropertyOwnership,
+  isScoped,
+  managedPropertiesFilter,
+} from "../../catalog/access.js";
+import {
   type AttributeWithValue,
   addOffer,
   attributesOfProperty,
@@ -45,6 +51,7 @@ import {
 } from "../../catalog/model.js";
 import { listPhotos, type Photo, photoSummaries } from "../../catalog/photos.js";
 import type { Database } from "../../db/client.js";
+import type { Role } from "../../db/schema.js";
 import type { MediaStorage } from "../../media/storage.js";
 import type { SiteSettings } from "../../site/settings.js";
 import { listTeam } from "../../site/team.js";
@@ -60,7 +67,7 @@ import { ActionButton, CsrfField, formatDate, Notice, Section } from "../../view
 import { Icon } from "../../views/icons.js";
 import { photoVariantUrl } from "../../views/images.js";
 import { Chip, PanelHead, PanelPage, type PanelShell, panelShell } from "../../views/panel.js";
-import { panelOf } from "./context.js";
+import { catalogActorOf, denyBroker, panelOf } from "./context.js";
 import { PHOTO_NOTICES, PHOTO_SCRIPTS, PhotosSection, photoRoutes } from "./photos.js";
 
 /** Avisos depois de cada ação; a URL só carrega o código, nunca o texto. */
@@ -267,6 +274,18 @@ function AvailabilityChip({ available }: { available: boolean }): JSX.Element {
   );
 }
 
+const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/**
+ * Id do imóvel na URL, lido antes da validação do schema: "absent" se a rota
+ * não leva o imóvel, "invalid" se leva um valor fora do formato de UUID.
+ */
+function propertyIdOf(params: unknown): string | "absent" | "invalid" {
+  const id = (params as { id?: unknown } | undefined)?.id;
+  if (id === undefined) return "absent";
+  return typeof id === "string" && UUID_PATTERN.test(id) ? id : "invalid";
+}
+
 export interface CatalogOptions {
   db: Database;
   site: SiteSettings;
@@ -275,7 +294,8 @@ export interface CatalogOptions {
 
 /**
  * Cadastro do catálogo no painel (/painel/imoveis): imóveis, ofertas de venda e
- * aluguel, publicação e retirada. Dono e assistente têm acesso (ADR-003).
+ * aluguel, publicação e retirada. Dono e assistente mantêm todos os imóveis; o
+ * corretor, só os que canManageProperty libera (ADR-003, #139).
  */
 export const catalogRoutes: FastifyPluginAsyncTypebox<CatalogOptions> = async (
   app,
@@ -289,12 +309,48 @@ export const catalogRoutes: FastifyPluginAsyncTypebox<CatalogOptions> = async (
   const send = (reply: FastifyReply, html: JSX.Element) =>
     reply.type("text/html; charset=utf-8").send(html);
 
+  /**
+   * Imóvel que o ator não mantém, ou que não existe, para quem só vê parte do
+   * catálogo: 404, a mesma resposta nos dois casos, sem revelar que ele existe.
+   */
+  const hiddenProperty = async (reply: FastifyReply) => {
+    const shell = panelShell(reply.request, reply, await siteName());
+    const html = await (
+      <PanelPage shell={shell} title="Imóvel não encontrado" current="imoveis">
+        <PanelHead title="Imóvel não encontrado" back={{ href: base, label: "Imóveis" }} />
+        <p>Este imóvel não existe ou não está entre os seus.</p>
+      </PanelPage>
+    );
+    return reply.code(404).type("text/html; charset=utf-8").send(html);
+  };
+
+  // Checagem única do imóvel (#139), antes de ler o corpo: vale para toda rota
+  // com :id deste plugin e dos registrados depois dele (ofertas, campos
+  // adicionais, responsável e fotos, inclusive os arquivos). O dono e o
+  // assistente seguem para a rota, que trata o imóvel inexistente como antes.
+  //
+  // Falha fechado: um :id fora do formato (com espaço no fim, por exemplo) não
+  // pula a checagem. As rotas POST usam attachValidation e mostrariam a página
+  // do imóvel com esse id, e uma colação PAD SPACE ainda acharia o imóvel.
+  app.addHook("onRequest", async (request, reply) => {
+    const id = propertyIdOf(request.params);
+    if (id === "absent") return;
+    const actor = catalogActorOf(request);
+    if (!isScoped(actor)) return;
+    if (id === "invalid") return hiddenProperty(reply);
+    const property = await findPropertyOwnership(db, id);
+    if (property && canManageProperty(actor, property)) return;
+    request.log.info("catálogo: imóvel fora do escopo do corretor");
+    return hiddenProperty(reply);
+  });
+
   // ── Lista ──────────────────────────────────────────────────────────────────
 
   app.get("/", { schema: { querystring: ListQuery } }, async (request, reply) => {
-    const isOwner = panelOf(request).user.role === "owner";
+    const actor = catalogActorOf(request);
+    const isOwner = actor.role === "owner";
     const [list, name, photos] = await Promise.all([
-      listProperties(db),
+      listProperties(db, managedPropertiesFilter(actor)),
       siteName(),
       photoSummaries(db),
     ]);
@@ -316,7 +372,9 @@ export const catalogRoutes: FastifyPluginAsyncTypebox<CatalogOptions> = async (
             <span class="ic">
               <Icon name="house" size={28} />
             </span>
-            <h2>Nenhum imóvel cadastrado ainda.</h2>
+            <h2>
+              {isScoped(actor) ? "Nenhum imóvel seu ainda." : "Nenhum imóvel cadastrado ainda."}
+            </h2>
             <p>
               Comece pelo que você mais quer anunciar. Dá para salvar como rascunho e publicar
               depois.
@@ -488,7 +546,12 @@ export const catalogRoutes: FastifyPluginAsyncTypebox<CatalogOptions> = async (
           await newPage(await shellOf(reply), values, errors, FORM_ERROR),
         );
       }
-      const id = await createListing(db, property.value, offer.value);
+      // Quem cadastra fica registrado; o corretor também vira o responsável (#139).
+      const { user, memberId } = panelOf(request);
+      const id = await createListing(db, property.value, offer.value, {
+        userId: user.id,
+        responsibleMemberId: user.role === "broker" ? memberId : null,
+      });
       request.log.info({ purpose: offer.value.purpose }, "catálogo: imóvel cadastrado");
       return reply.redirect(propertyUrl(id, "imovel-criado"), 303);
     },
@@ -500,13 +563,18 @@ export const catalogRoutes: FastifyPluginAsyncTypebox<CatalogOptions> = async (
     shell: PanelShell,
     property: PropertyWithOffers,
     attributes: AttributeWithValue[],
-    isOwner: boolean,
+    role: Role,
     photos: Photo[],
     state: PropertyPageState,
   ) => {
     const csrf = shell.csrf;
+    const isOwner = role === "owner";
     const team = await listTeam(db);
     const responsible = team.find((member) => member.id === property.responsibleMemberId);
+    // O corretor não troca o responsável (#139): só vê quem é.
+    const responsibleText = responsible
+      ? `Responsável: ${responsible.name}.`
+      : "Sem corretor responsável.";
     const attributeForm = state.attributes ?? {
       values: attributeFormValues(attributes),
       errors: {},
@@ -649,7 +717,11 @@ export const catalogRoutes: FastifyPluginAsyncTypebox<CatalogOptions> = async (
           ) : (
             ""
           )}
-          {team.length === 0 ? (
+          {role === "broker" ? (
+            <p data-responsible-readonly safe>
+              {responsibleText}
+            </p>
+          ) : team.length === 0 ? (
             <p class="small">
               Ninguém na equipe ainda.
               {isOwner ? (
@@ -742,6 +814,7 @@ export const catalogRoutes: FastifyPluginAsyncTypebox<CatalogOptions> = async (
   };
 
   const notFound = (reply: FastifyReply) => reply.redirect(`${base}?aviso=nao-encontrado`, 303);
+  const roleOf = (reply: FastifyReply) => panelOf(reply.request).user.role;
 
   app.get(
     "/:id",
@@ -751,11 +824,10 @@ export const catalogRoutes: FastifyPluginAsyncTypebox<CatalogOptions> = async (
       if (!property) return notFound(reply);
       const notice = request.query.aviso ? NOTICES[request.query.aviso] : undefined;
       const attributes = await attributesOfProperty(db, property.id, property.type);
-      const isOwner = panelOf(request).user.role === "owner";
       const photos = await listPhotos(db, property.id);
       return send(
         reply,
-        await propertyPage(await shellOf(reply), property, attributes, isOwner, photos, {
+        await propertyPage(await shellOf(reply), property, attributes, roleOf(reply), photos, {
           notice,
         }),
       );
@@ -772,11 +844,10 @@ export const catalogRoutes: FastifyPluginAsyncTypebox<CatalogOptions> = async (
     const property = await findProperty(db, id);
     if (!property) return notFound(reply);
     const attributes = await attributesOfProperty(db, property.id, property.type);
-    const isOwner = panelOf(reply.request).user.role === "owner";
     const photos = await listPhotos(db, id);
     return send(
       reply.code(status),
-      await propertyPage(await shellOf(reply), property, attributes, isOwner, photos, state),
+      await propertyPage(await shellOf(reply), property, attributes, roleOf(reply), photos, state),
     );
   }
 
@@ -927,9 +998,10 @@ export const catalogRoutes: FastifyPluginAsyncTypebox<CatalogOptions> = async (
 
   // ── Corretor responsável (#71) ─────────────────────────────────────────────
 
+  // Só o dono e o assistente trocam o responsável; o corretor recebe 403 (#139).
   app.post(
     "/:id/responsavel",
-    { schema: { params: PropertyParams, body: ResponsibleBody } },
+    { schema: { params: PropertyParams, body: ResponsibleBody }, onRequest: denyBroker },
     async (request, reply) => {
       const memberId = request.body.memberId || null;
       const result = await setResponsibleMember(db, request.params.id, memberId);

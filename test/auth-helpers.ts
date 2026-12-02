@@ -2,9 +2,9 @@ import { createHash, generateKeyPairSync, randomBytes, sign } from "node:crypto"
 import { isoBase64URL, isoCBOR } from "@simplewebauthn/server/helpers";
 import { eq } from "drizzle-orm";
 import type { FastifyInstance, LightMyRequestResponse } from "fastify";
-import { createUser, installOwner } from "../src/auth/users.js";
+import { createUser, installOwner, inviteBroker } from "../src/auth/users.js";
 import type { Database } from "../src/db/client.js";
-import { appSettings, type Role } from "../src/db/schema.js";
+import { appSettings, type Role, teamMembers } from "../src/db/schema.js";
 import { type CapturingMailer, TEST_BASE_URL } from "./helpers.js";
 
 /** Cookies de um navegador simulado, alimentados pelas respostas do inject. */
@@ -156,6 +156,29 @@ export async function seedUsers(db: Database): Promise<SeededUsers> {
     owner: { id: ownerId, email: owner.email },
     assistant: { id: assistantId, email: assistant.email },
   };
+}
+
+export interface SeededBroker {
+  id: string;
+  email: string;
+  /** Pessoa da Equipe ligada ao acesso. */
+  memberId: string;
+}
+
+/** Cria um corretor (#139) com uma pessoa nova na Equipe, com dados fictícios. */
+export async function seedBroker(
+  db: Database,
+  name = "Corretora Exemplo",
+  email = "corretora@imobiliaria-exemplo.test",
+  whatsapp = "5573999991001",
+): Promise<SeededBroker> {
+  const id = await inviteBroker(db, { name, email }, { whatsapp });
+  const [member] = await db
+    .select({ id: teamMembers.id })
+    .from(teamMembers)
+    .where(eq(teamMembers.userId, id));
+  if (!member) throw new Error("Corretor sem pessoa na Equipe.");
+  return { id, email, memberId: member.id };
 }
 
 /** Recua a marca de instalação: o site foi instalado há `hours` horas. */

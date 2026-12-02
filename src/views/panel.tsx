@@ -38,8 +38,15 @@ export function panelShell(
   };
 }
 
-/** Itens do menu do painel; os de dono somem para o assistente. */
-const NAV: { id: string; href: string; label: string; icon: IconName; ownerOnly?: boolean }[] = [
+/** Itens do menu do painel; os de dono somem para os outros papéis, e "Meu perfil" é só do corretor. */
+const NAV: {
+  id: string;
+  href: string;
+  label: string;
+  icon: IconName;
+  ownerOnly?: boolean;
+  brokerOnly?: boolean;
+}[] = [
   { id: "inicio", href: "/painel", label: "Início", icon: "house" },
   { id: "imoveis", href: "/painel/imoveis", label: "Imóveis", icon: "list" },
   {
@@ -56,6 +63,7 @@ const NAV: { id: string; href: string; label: string; icon: IconName; ownerOnly?
     icon: "palette",
     ownerOnly: true,
   },
+  { id: "perfil", href: "/painel/perfil", label: "Meu perfil", icon: "users", brokerOnly: true },
   { id: "seguranca", href: "/painel/seguranca", label: "Segurança", icon: "shield" },
   { id: "email", href: "/painel/email", label: "E-mail de envio", icon: "mail", ownerOnly: true },
 ];
@@ -77,7 +85,10 @@ export function PanelPage({
   current: string;
   scripts?: string[];
 }>): JSX.Element {
-  const items = NAV.filter((item) => !item.ownerOnly || shell.role === "owner");
+  const items = NAV.filter(
+    (item) =>
+      (!item.ownerOnly || shell.role === "owner") && (!item.brokerOnly || shell.role === "broker"),
+  );
   return (
     <Layout title={`${title} · ${shell.siteName}`} scripts={[...scripts, CONFIRM_SCRIPT]}>
       <a class="skip" href="#conteudo">

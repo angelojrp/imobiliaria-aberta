@@ -98,12 +98,13 @@ project_structure:
       status: implemented
       responsibility: "Equipe de corretores do site (#67), separada dos usuários do painel: nome, função, CRECI, WhatsApp, Instagram, foto 1:1, ordem e visibilidade (src/site/team.ts)."
       storage: "tabela team_members (migração 0007, só aditiva; para reverter, DROP TABLE team_members e apagar as fotos)"
-      panel_routes: "GET/POST /painel/site/equipe; GET/POST /painel/site/equipe/:id; POST :id/subir, :id/descer, :id/foto, :id/foto/remover; GET :id/excluir (confirmação) e POST :id/remover; só o dono (requireOwner)"
+      panel_routes: "GET/POST /painel/site/equipe; GET/POST /painel/site/equipe/:id; POST :id/subir, :id/descer, :id/foto, :id/foto/remover; GET :id/excluir (confirmação) e POST :id/remover; só o dono (requireOwner). Próprio perfil do corretor (#139, src/routes/panel/profile.tsx): GET/POST /painel/perfil (CRECI, WhatsApp e Instagram), POST /painel/perfil/foto e /painel/perfil/foto/remover, GET /painel/perfil/foto/excluir e /painel/perfil/fotos/:arquivo; só o corretor, sempre a pessoa ligada à sessão, nunca um id da URL"
       public_routes: "GET /equipe (404 com menos de 2 pessoas visíveis) e GET /equipe/fotos/:arquivo (só de pessoas visíveis, com as variantes 400 e 800)"
       rules:
         - "WhatsApp com a mesma validação do WhatsApp do site; Instagram só https do domínio da rede; tudo conferido de novo na leitura pública."
         - "Até 50 pessoas. Subir e descer renumeram as posições de 1 a n, com a lista travada (FOR UPDATE)."
         - "Excluir passa por uma página de confirmação e apaga a foto com as variantes."
+        - "Acesso de corretor ligado à pessoa (#139): team_members.user_id (migração 0010, único, FK com ON DELETE SET NULL). Nome, função, ordem, visibilidade e exclusão ficam com o dono."
         - "Corretor responsável pelo imóvel (#71): properties.responsible_member_id (migração 0008, FK com ON DELETE SET NULL), definido por dono ou assistente em POST /painel/imoveis/:id/responsavel. listPublishedOffers devolve responsible só se a pessoa estiver visível e com WhatsApp válido; offerWhatsapp escolhe o dela ou o do site. A página do imóvel (#21) usa os dois."
     catalog:
       status: implemented
@@ -247,7 +248,8 @@ authentication:
   methods: [passkey, email_link]
   roles:
     owner: "Administra tudo: usuários, segurança, marketplace."
-    assistant: "Gerencia imóveis e fotos."
+    assistant: "Gerencia todos os imóveis e fotos."
+    broker: "Corretor (#139): mantém só os imóveis que cadastrou ou dos quais a pessoa da Equipe ligada a ele é a responsável (canManageProperty); edita o próprio perfil na Equipe em /painel/perfil."
   composition:
     bridge: "Rota /api/auth/* converte a requisição do Fastify para Request da web e chama auth.handler."
     rate_limit: "@fastify/rate-limit por rota (global: false), com o IP de TRUST_PROXY; limitador interno do Better Auth desligado."
@@ -260,7 +262,10 @@ authentication:
     - "Sessão vale 7 dias e é renovada a cada dia de uso; cadastrar passkey exige sessão de até 1 dia."
     - "Rotas do painel registradas dentro do plugin src/routes/panel (prefixo /painel), que confere a sessão no onRequest: bloqueio por padrão."
     - "Sem sessão: GET redireciona para /entrar (303); outros métodos recebem 401."
-    - "Ação restrita ao dono usa onRequest: requireOwner (src/routes/panel/context.ts); o assistente recebe 403."
+    - "Ação restrita ao dono usa onRequest: requireOwner (src/routes/panel/context.ts); o assistente e o corretor recebem 403. Ação do catálogo vedada ao corretor (trocar o responsável) usa onRequest: denyBroker (403)."
+    - "Convite de corretor (#139): o dono escolhe uma pessoa da Equipe sem acesso ou cria uma nova com o nome do convite e o WhatsApp (obrigatório, visível no site); inviteBroker (src/auth/users.ts) grava o acesso e a ligação (team_members.user_id, único) na mesma transação. Um acesso, uma pessoa."
+    - "A pessoa da Equipe do corretor (PanelContext.memberId) é lida do banco a cada requisição pelo hook do painel, sem cache na sessão: trocar o responsável ou excluir a pessoa vale na requisição seguinte."
+    - "Remover o acesso de um corretor limpa team_members.user_id e properties.created_by_user_id (ON DELETE SET NULL): os imóveis e a pessoa continuam no catálogo e no site."
     - "Toda ação POST do painel, do instalador e do pedido de link confere o CSRF antes da validação do corpo (403)."
     - "Instalador exige INSTALL_CODE (comparação em tempo constante); depois do primeiro dono, só a retomada, antes da primeira passkey e nas 24 h seguintes, reabre a sessão desse dono."
     - "Só a requisição do /instalar que criou o primeiro dono, ou a retomada com o código, abre a sessão dele (openOwnerSession); o endpoint não tem rota HTTP."
@@ -292,12 +297,16 @@ catalog:
     statuses: [draft, published, withdrawn]
     location_precisions: [city, neighborhood, reference, point]
     attribute_value_types: [text, number]
-  panel_routes: "/painel/imoveis (src/routes/panel/catalog.tsx) e /painel/imoveis/:id/fotos (src/routes/panel/photos.tsx); dono e assistente. /painel/imoveis/campos (src/routes/panel/attributes.tsx); só o dono"
+  panel_routes: "/painel/imoveis (src/routes/panel/catalog.tsx) e /painel/imoveis/:id/fotos (src/routes/panel/photos.tsx); dono e assistente, todos os imóveis; corretor, só os que canManageProperty libera. /painel/imoveis/campos (src/routes/panel/attributes.tsx); só o dono"
   rules:
     - "Códigos em inglês guardados como varchar, sem ENUM no banco; rótulos em pt-BR só em src/catalog/model.ts."
     - "Preço inteiro em centavos (bigint unsigned), positivo, até R$ 10 bilhões; venda = total, aluguel = mensal."
     - "Toda oferta nasce em rascunho; publicar grava published_at; retirar tira do site sem apagar; editar não muda o estado."
     - "Sem exclusão de imóvel ou oferta no MVP."
+    - "Escopo do corretor (#139): canManageProperty (src/catalog/access.ts) é a checagem única. Ele mantém o imóvel se o cadastrou (properties.created_by_user_id, migração 0010, FK com ON DELETE SET NULL) ou se a pessoa da Equipe ligada a ele é a responsável; a regra vale para ofertas, fotos, campos adicionais, localização e disponibilidade. Dono e assistente mantêm todos."
+    - "O hook onRequest de catalogRoutes chama canManageProperty em toda rota com :id (do catálogo, das ofertas e das fotos, inclusive os arquivos), antes de ler o corpo. Para o corretor, imóvel alheio, imóvel inexistente e id fora do formato de UUID respondem o mesmo 404, sem revelar que ele existe: a checagem falha fechado e nunca é pulada por um id malformado. Rota nova com :id nasce protegida; o teste de test/broker.test.ts confere que todas as rotas registradas estão na lista testada."
+    - "Lista, filtros e contadores do painel usam listProperties com managedPropertiesFilter, a mesma regra em SQL."
+    - "Todo cadastro grava o autor (created_by_user_id). O do corretor também o faz responsável; ele não troca o responsável (o campo não aparece e POST :id/responsavel responde 403) e não exclui imóveis."
     - "O site público lê o catálogo só pelas consultas de src/catalog/catalog.ts (listPublishedOffers), que filtram status = published e available = true e selecionam só campos públicos."
     - "A busca pública filtra a localidade só depois do corte publicLocation (matchesLocality), sobre município, bairro e referência: um bairro ou uma referência não autorizados não servem de filtro (#76). Filtro desconhecido na querystring responde 400 com a busca limpa, sem refletir o valor."
     - "Disponibilidade (#19): available e availability_checked_at na oferta; confirmar ou marcar indisponível grava a data da verificação; publicar ou republicar uma oferta disponível também grava (#75), e a indisponível mantém a data anterior; oferta indisponível não aparece no site, mesmo publicada."
@@ -307,7 +316,7 @@ catalog:
     - "Filtros novos (disponibilidade, divulgação) se somam ao de publicação, nunca o substituem."
     - "Formulários: o schema TypeBox limita formato e tamanho; as regras ficam em src/catalog/forms.ts, que devolve mensagens fixas por campo."
     - "Erro de formulário responde 400 com a página de novo, os valores digitados escapados e as mensagens junto dos campos."
-    - "Campos adicionais (ADR-007): só o dono define; dono e assistente preenchem. Tipo do imóvel e formato não mudam depois de criados; até 20 campos por tipo."
+    - "Campos adicionais (ADR-007): só o dono define; dono, assistente e corretor (nos imóveis dele) preenchem. Tipo do imóvel e formato não mudam depois de criados; até 20 campos por tipo."
     - "O site mostra um campo adicional só se is_public = true, o valor estiver preenchido e o campo for do tipo atual do imóvel; a leitura passa por listPublishedOffers."
     - "Campo com valores não é excluído (FK sem cascata); para tirá-lo do site, desmarca-se is_public."
 
