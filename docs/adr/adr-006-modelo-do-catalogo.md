@@ -1,6 +1,6 @@
 # ADR-006 — Modelo do catálogo: imóvel e oferta
 
-- **Status:** Aceito · implementado na issue #15 · atualizado em 2026-12-01 com o papel de corretor (#139)
+- **Status:** Aceito · implementado na issue #15 · atualizado em 2026-12-01 com o papel de corretor (#139) e em 2026-12-02 com as UFs e os municípios do IBGE (#163)
 - **Data:** 2026-11-29
 - **Deciders:** agente autônomo na issue #15, a confirmar pelo dono do produto (angelojrp) na revisão do PR
 - **Escopo:** backend
@@ -125,7 +125,7 @@ O imóvel ganhou a localização, com seis colunas:
 
 | Coluna | Conteúdo |
 | --- | --- |
-| `city` | Município, obrigatório no formulário. Vazio só em imóveis cadastrados antes desta atualização. |
+| `city` | Município, obrigatório no formulário. Vazio só em imóveis cadastrados antes desta atualização. Desde a #163, só guarda o texto antigo; veja [UFs e municípios do IBGE](#atualização--ufs-e-municípios-do-ibge-163). |
 | `neighborhood` | Bairro ou localidade (distrito, povoado), opcional. |
 | `reference` | Referência para chegar (rua, número, ponto conhecido), opcional. |
 | `latitude`, `longitude` | Ponto opcional, `decimal(9,6)` em graus decimais. Os dois vêm juntos ou nenhum. |
@@ -147,7 +147,7 @@ A precisão é um vocabulário fechado em `src/catalog/model.ts`, cumulativo:
 - O site mostra o ponto como texto e como link web de mapas e link `geo:`, que abre o aplicativo de mapas do celular sem depender de um serviço de mapas externo. Um mapa embutido fica para a página da oferta (#21), se o piloto pedir.
 - O formulário aceita coordenadas com ponto ou vírgula decimal (`-16,2861`), até seis casas.
 
-Fora do escopo: estado (UF) e CEP, porque a instalação atende um mercado local; geocodificação de endereço, que dependeria de um serviço externo; e ponto aproximado (deslocado), que pode entrar como mais um nível de precisão.
+Fora do escopo: estado (UF) e CEP, porque a instalação atende um mercado local (a UF entrou com a #163, abaixo); geocodificação de endereço, que dependeria de um serviço externo; e ponto aproximado (deslocado), que pode entrar como mais um nível de precisão.
 
 ## Atualização — papel de corretor (#139)
 
@@ -162,3 +162,22 @@ Com o papel de corretor ([ADR-003](adr-003-autenticacao-do-painel.md#papel-de-co
 - Imóveis antigos, sem autor nem responsável, ficam só com o dono e o assistente até alguém escolher o responsável.
 
 **Alternativa considerada:** *conferir o escopo dentro de cada consulta de gravação (`WHERE` com o autor ou o responsável):* rejeitada por ora. Espalharia a regra por todas as funções de `catalog.ts` e das fotos; o hook único cobre todas as rotas, e um teste confere que nenhuma rota com o imóvel na URL fica de fora. A janela entre a checagem e a gravação é a da própria requisição.
+
+## Atualização — UFs e municípios do IBGE (#163)
+
+O município do imóvel era texto livre. O mesmo lugar aparecia escrito de jeitos diferentes ("Porto Seguro", "porto seguro", "P. Seguro"), a busca por localidade errava e os padrões externos pedem UF e município: VRSync e RESO (#26), dados estruturados do Google (#152) e feed para portais.
+
+**Tabelas de referência.** `states` (sigla, código do IBGE de 2 dígitos e nome) e `cities` (código do IBGE de 7 dígitos, nome oficial e UF) guardam a lista oficial do IBGE. A fonte são os arquivos versionados [`data/ibge/`](../../data/ibge/README.md), com a data de referência e a licença; a migração 0011 cria as tabelas e a 0012, gerada desses arquivos por `scripts/ibge-localidades.ts`, as carrega com `INSERT ... ON DUPLICATE KEY UPDATE` pelo código do IBGE. Rodar a carga de novo não duplica nada, e o site no ar nunca consulta o IBGE. Quando o IBGE criar ou renomear um município, o mesmo script baixa a lista e gera uma migração nova.
+
+**Imóvel.** A coluna `city_code` (referência a `cities`, sem cascata) é a fonte do município: o nome e a UF exibidos vêm da tabela, e o site mostra "Município – UF". O formulário tem a UF e o município; o imóvel só é salvo com um município da lista e da UF escolhida. Sem JavaScript, o botão "Atualizar municípios" remonta o formulário com a lista da UF; com JavaScript, a lista muda ao escolher a UF e ganha um campo de busca. A precisão de localização não muda: o município aparece em todos os níveis.
+
+**UF padrão do site.** O dono escolhe a UF padrão na identidade do site (`site.state`). O formulário do imóvel já começa nela.
+
+**Imóveis existentes.** `city` passa a guardar só o texto antigo, enquanto `city_code` for nulo. Depois das migrações, `linkLegacyCities` liga o texto igual ao nome de um município, sem diferença de acento, caixa ou espaços (a mesma normalização da busca). Ele também aceita a UF escrita no fim ("Bom Jesus - PI"). Se o nome existe em mais de uma UF, vale a UF padrão do site, e escolher a UF padrão depois roda a ligação de novo. O que não casar continua no site com o texto antigo, sem UF, e aparece no painel com "Confirme o município". O filtro `pendingCityFilter` serve às pendências do início do painel (#156). Salvar o imóvel com um município da lista apaga o texto antigo.
+
+**Alternativas consideradas:**
+
+- *Consultar a API do IBGE no formulário:* rejeitada. Ela depende de rede com o site no ar, o que a hospedagem compartilhada não garante, e o cadastro pararia se o serviço caísse.
+- *Carregar os CSV no início da aplicação, fora das migrações:* rejeitada. Seria um mecanismo novo de inicialização, além das migrações que o CI já testa em MySQL e MariaDB.
+- *Casar os imóveis antigos em SQL, com uma colação sem acento:* rejeitada. As colações diferem entre MySQL e MariaDB e dependem do charset da instalação, e a UF padrão ainda não existe na hora da migração. Em TypeScript, a regra é a mesma da busca e roda de novo quando o dono escolhe a UF.
+

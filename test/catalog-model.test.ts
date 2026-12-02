@@ -10,7 +10,11 @@ import {
   parsePriceCents,
   publicLocation,
 } from "../src/catalog/model.js";
+import type { City } from "../src/catalog/places.js";
 import { characteristicsText, locationText } from "../src/views/catalog.js";
+
+/** Município da lista do IBGE, como findCity devolve (#163). */
+const CABRALIA: City = { ibgeCode: 2927705, name: "Santa Cruz Cabrália", stateCode: "BA" };
 
 describe("preço no formato brasileiro", () => {
   it.each([
@@ -55,7 +59,8 @@ describe("formulário do imóvel", () => {
     parkingSpaces: "0",
     builtArea: "1.200",
     landArea: "",
-    city: " Santa Cruz  Cabrália ",
+    state: "BA",
+    cityCode: "2927705",
     neighborhood: "",
     reference: "",
     latitude: "",
@@ -64,7 +69,7 @@ describe("formulário do imóvel", () => {
   };
 
   it("normaliza os valores e trata campos vazios como ausentes", () => {
-    const result = parseProperty(valid);
+    const result = parseProperty(valid, CABRALIA);
     expect(result).toEqual({
       ok: true,
       value: {
@@ -76,7 +81,8 @@ describe("formulário do imóvel", () => {
         parkingSpaces: 0,
         builtArea: 1200,
         landArea: null,
-        city: "Santa Cruz Cabrália",
+        cityCode: 2927705,
+        city: "",
         neighborhood: "",
         reference: "",
         latitude: null,
@@ -96,7 +102,7 @@ describe("formulário do imóvel", () => {
       ["", null],
     ];
     for (const [input, expected] of cases) {
-      const result = parseProperty({ ...valid, builtArea: input, landArea: input });
+      const result = parseProperty({ ...valid, builtArea: input, landArea: input }, CABRALIA);
       expect(result, input).toMatchObject({
         ok: true,
         value: { builtArea: expected, landArea: expected },
@@ -115,7 +121,7 @@ describe("formulário do imóvel", () => {
       "1,2,3",
       "100.000.001",
     ]) {
-      const result = parseProperty({ ...valid, builtArea: input });
+      const result = parseProperty({ ...valid, builtArea: input }, CABRALIA);
       expect(result, input).toMatchObject({
         ok: false,
         errors: {
@@ -127,19 +133,22 @@ describe("formulário do imóvel", () => {
   });
 
   it("aponta cada campo inválido", () => {
-    const result = parseProperty({
-      ...valid,
-      type: "castelo",
-      title: "ab",
-      bedrooms: "-1",
-      bathrooms: "2,5",
-      builtArea: "0",
-      city: "",
-    });
+    const result = parseProperty(
+      {
+        ...valid,
+        type: "castelo",
+        title: "ab",
+        bedrooms: "-1",
+        bathrooms: "2,5",
+        builtArea: "0",
+        cityCode: "",
+      },
+      undefined,
+    );
     expect(result.ok).toBe(false);
     if (result.ok) return;
     expect(Object.keys(result.errors).sort()).toEqual(
-      ["bathrooms", "bedrooms", "builtArea", "city", "title", "type"].sort(),
+      ["bathrooms", "bedrooms", "builtArea", "cityCode", "title", "type"].sort(),
     );
   });
 
@@ -205,7 +214,8 @@ describe("coordenadas", () => {
 
 describe("formulário da localização", () => {
   const base = {
-    city: "Santa Cruz Cabrália",
+    state: "BA",
+    cityCode: "2927705",
     neighborhood: "Coroa Vermelha",
     reference: "Rua Fictícia, 100",
     latitude: "",
@@ -213,20 +223,24 @@ describe("formulário da localização", () => {
     locationPrecision: "neighborhood",
   };
 
-  it("aceita localização sem coordenadas", () => {
-    expect(parseLocation(base)).toEqual({
+  it("aceita localização sem coordenadas e grava o código do município", () => {
+    const { state: _state, cityCode: _code, ...rest } = base;
+    expect(parseLocation(base, CABRALIA)).toEqual({
       ok: true,
-      value: { ...base, latitude: null, longitude: null },
+      value: { ...rest, cityCode: 2927705, city: "", latitude: null, longitude: null },
     });
   });
 
   it("aceita o ponto com vírgula decimal", () => {
-    const result = parseLocation({
-      ...base,
-      latitude: "-16,2861",
-      longitude: "-39,0247",
-      locationPrecision: "point",
-    });
+    const result = parseLocation(
+      {
+        ...base,
+        latitude: "-16,2861",
+        longitude: "-39,0247",
+        locationPrecision: "point",
+      },
+      CABRALIA,
+    );
     expect(result).toMatchObject({
       ok: true,
       value: { latitude: "-16.2861", longitude: "-39.0247", locationPrecision: "point" },
@@ -234,7 +248,8 @@ describe("formulário da localização", () => {
   });
 
   it.each([
-    [{ city: " " }, "city"],
+    [{ state: "" }, "state"],
+    [{ state: "MG" }, "cityCode"],
     [{ locationPrecision: "" }, "locationPrecision"],
     [{ locationPrecision: "exact" }, "locationPrecision"],
     [{ neighborhood: "", locationPrecision: "neighborhood" }, "locationPrecision"],
@@ -244,7 +259,7 @@ describe("formulário da localização", () => {
     [{ latitude: "-95", longitude: "-39" }, "latitude"],
     [{ reference: "x".repeat(201) }, "reference"],
   ])("recusa %j no campo %s", (change, field) => {
-    const result = parseLocation({ ...base, ...change });
+    const result = parseLocation({ ...base, ...change }, CABRALIA);
     expect(result.ok).toBe(false);
     if (!result.ok) expect(Object.keys(result.errors)).toContain(field);
   });
@@ -253,6 +268,7 @@ describe("formulário da localização", () => {
 describe("precisão exibida", () => {
   const full: LocationData = {
     city: "Santa Cruz Cabrália",
+    state: "BA",
     neighborhood: "Coroa Vermelha",
     reference: "Rua Fictícia, 100",
     latitude: "-16.286100",
@@ -261,18 +277,21 @@ describe("precisão exibida", () => {
   };
 
   it("corta a localização no nível autorizado", () => {
-    expect(publicLocation(full)).toEqual({ city: "Santa Cruz Cabrália" });
+    expect(publicLocation(full)).toEqual({ city: "Santa Cruz Cabrália", state: "BA" });
     expect(publicLocation({ ...full, locationPrecision: "neighborhood" })).toEqual({
       city: "Santa Cruz Cabrália",
+      state: "BA",
       neighborhood: "Coroa Vermelha",
     });
     expect(publicLocation({ ...full, locationPrecision: "reference" })).toEqual({
       city: "Santa Cruz Cabrália",
+      state: "BA",
       neighborhood: "Coroa Vermelha",
       reference: "Rua Fictícia, 100",
     });
     expect(publicLocation({ ...full, locationPrecision: "point" })).toEqual({
       city: "Santa Cruz Cabrália",
+      state: "BA",
       neighborhood: "Coroa Vermelha",
       reference: "Rua Fictícia, 100",
       point: { latitude: "-16.2861", longitude: "-39.0247" },
@@ -288,7 +307,13 @@ describe("precisão exibida", () => {
         longitude: null,
         locationPrecision: "point",
       }),
-    ).toEqual({ city: "Santa Cruz Cabrália", reference: "Rua Fictícia, 100" });
+    ).toEqual({ city: "Santa Cruz Cabrália", state: "BA", reference: "Rua Fictícia, 100" });
+  });
+
+  it("não mostra UF no município antigo ainda por confirmar (#163)", () => {
+    expect(publicLocation({ ...full, city: "P. Seguro", state: null })).toEqual({
+      city: "P. Seguro",
+    });
   });
 
   it("monta o texto do anúncio", () => {
@@ -300,6 +325,9 @@ describe("precisão exibida", () => {
       "Porto Seguro · Referência: Praça central",
     );
     expect(locationText({ city: "" })).toBe("");
+    expect(locationText({ city: "Porto Seguro", state: "BA", neighborhood: "Arraial" })).toBe(
+      "Arraial, Porto Seguro – BA",
+    );
   });
 });
 
@@ -311,6 +339,7 @@ describe("busca por localidade", () => {
   it("compara só o município e o bairro autorizados no nível do município", () => {
     const location = publicLocation({
       city: "Santa Cruz Cabrália",
+      state: "BA",
       neighborhood: "Coroa Vermelha",
       reference: "Rua das Jangadas",
       latitude: null,
@@ -327,6 +356,7 @@ describe("busca por localidade", () => {
   it("compara a referência só quando a precisão a mostra", () => {
     const full = {
       city: "Prado",
+      state: "BA",
       neighborhood: "Novo Prado",
       reference: "Quadra 3, lote 12",
       latitude: "-17.340000",

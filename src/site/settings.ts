@@ -110,6 +110,8 @@ export const SITE_KEYS = {
   address: "site.address",
   hours: "site.hours",
   appearance: "site.appearance",
+  /** UF padrão do site (#163): o formulário do imóvel já começa nela. */
+  state: "site.state",
 } as const;
 
 /** Imagem da identidade guardada no armazenamento de mídia. */
@@ -159,6 +161,8 @@ export interface SiteIdentity {
   hours: string | undefined;
   /** Aparência do site público; padrão: automática. */
   appearance: Appearance;
+  /** Sigla da UF padrão (#163), escolhida pelo dono; sem ela, o formulário começa sem UF. */
+  defaultState: string | undefined;
   /** true depois que o instalador gravou a identidade. */
   configured: boolean;
 }
@@ -452,6 +456,21 @@ export function identityRows(identity: { name: string; city: string; color: stri
   ];
 }
 
+/** Sigla gravada da UF padrão; um valor fora do formato é ignorado. */
+function storedState(value: string | undefined): string | undefined {
+  return value && /^[A-Z]{2}$/.test(value) ? value : undefined;
+}
+
+/** UF padrão do site (#163), sem ler o resto da identidade (usada depois das migrações). */
+export async function loadDefaultState(db: Database): Promise<string | undefined> {
+  const [row] = await db
+    .select({ value: appSettings.value })
+    .from(appSettings)
+    .where(eq(appSettings.key, SITE_KEYS.state))
+    .limit(1);
+  return storedState(row?.value);
+}
+
 /** Lê a identidade do site no banco, com o nome padrão para o que faltar. */
 export async function loadSiteIdentity(db: Database, defaultName: string): Promise<SiteIdentity> {
   // Em sequência: com o banco fora do ar, a primeira falha e nenhuma conexão fica pendente.
@@ -489,6 +508,7 @@ export async function loadSiteIdentity(db: Database, defaultName: string): Promi
     teamSize: team?.total ?? 0,
     ...parseStoredContacts(value),
     appearance: storedAppearance(value(SITE_KEYS.appearance)),
+    defaultState: storedState(value(SITE_KEYS.state)),
     configured: name !== undefined,
   };
 }
@@ -506,6 +526,8 @@ export interface SiteProfile {
   address: string | undefined;
   hours: string | undefined;
   appearance: Appearance;
+  /** UF padrão (#163); undefined = nenhuma. */
+  defaultState: string | undefined;
 }
 
 /** Campos do formulário de identidade, como digitados. A chamada é opcional no envio. */
@@ -519,13 +541,19 @@ export type SiteProfileInput = Record<
   address?: string;
   hours?: string;
   appearance?: string;
+  /** Sigla da UF padrão; vazio = nenhuma. */
+  state?: string;
 };
 
 export type SiteProfileErrors = Partial<Record<keyof SiteProfileInput, string>>;
 
-/** Confere o formulário de identidade; devolve os dados limpos ou uma mensagem por campo. */
+/**
+ * Confere o formulário de identidade; devolve os dados limpos ou uma mensagem
+ * por campo. `stateCodes` são as siglas das UFs carregadas (#163).
+ */
 export function parseSiteProfile(
   input: SiteProfileInput,
+  stateCodes: readonly string[] = [],
 ): { ok: true; profile: SiteProfile } | { ok: false; errors: SiteProfileErrors } {
   const errors: SiteProfileErrors = {};
   const name = collapse(input.name);
@@ -565,6 +593,8 @@ export function parseSiteProfile(
   const contacts = parseContacts(input, errors);
   const appearance = input.appearance || "auto";
   if (!isAppearance(appearance)) errors.appearance = "Escolha uma das aparências da lista.";
+  const state = (input.state ?? "").trim();
+  if (state && !stateCodes.includes(state)) errors.state = "Escolha uma UF da lista.";
   if (Object.keys(errors).length > 0) return { ok: false, errors };
   return {
     ok: true,
@@ -577,6 +607,7 @@ export function parseSiteProfile(
       tagline: tagline || undefined,
       ...contacts,
       appearance: appearance as Appearance,
+      defaultState: state || undefined,
     },
   };
 }
@@ -595,6 +626,7 @@ export async function saveSiteProfile(db: Database, profile: SiteProfile): Promi
     [SITE_KEYS.hours, profile.hours],
     // Automática é o padrão: não precisa de chave.
     [SITE_KEYS.appearance, profile.appearance === "auto" ? undefined : profile.appearance],
+    [SITE_KEYS.state, profile.defaultState],
     ...SOCIAL_KEYS.map((network): [string, string | undefined] => [
       SITE_KEYS[network],
       profile.social[network],

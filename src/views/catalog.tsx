@@ -4,7 +4,6 @@ import {
   ATTRIBUTE_TEXT_MAX,
   ATTRIBUTE_UNIT_MAX,
   attributeFieldName,
-  CITY_MAX,
   DESCRIPTION_MAX,
   NEIGHBORHOOD_MAX,
   REFERENCE_MAX,
@@ -22,6 +21,7 @@ import {
   PROPERTY_TYPES,
   type PublicLocation,
 } from "../catalog/model.js";
+import type { City, State } from "../catalog/places.js";
 
 /** Características que o imóvel pode ter; campos vazios ficam de fora. */
 export interface CharacteristicsData {
@@ -70,12 +70,14 @@ export function characteristicsText(item: CharacteristicsData): string {
   return parts.join(" · ");
 }
 
-/** "Centro, Cidade Exemplo · Referência: perto da escola"; vazio sem município. */
+/**
+ * "Centro, Porto Seguro – BA · Referência: perto da escola"; vazio sem município.
+ * Sem a UF (município antigo ainda por confirmar, #163), só o nome.
+ */
 export function locationText(location: PublicLocation): string {
   if (!location.city) return "";
-  const place = location.neighborhood
-    ? `${location.neighborhood}, ${location.city}`
-    : location.city;
+  const city = location.state ? `${location.city} – ${location.state}` : location.city;
+  const place = location.neighborhood ? `${location.neighborhood}, ${city}` : city;
   return location.reference ? `${place} · Referência: ${location.reference}` : place;
 }
 
@@ -237,13 +239,24 @@ const TYPE_OPTIONS: Options = PROPERTY_TYPES.map((value) => ({
   label: PROPERTY_TYPE_LABELS[value],
 }));
 
+/**
+ * Listas do formulário (#163): as UFs e os municípios da UF escolhida em
+ * `values.state` (vazia sem UF).
+ */
+export interface PlaceOptions {
+  states: readonly State[];
+  cities: readonly City[];
+}
+
 /** Campos do imóvel, comuns ao cadastro e à edição. */
 export function PropertyFields({
   values,
   errors,
+  places,
 }: {
   values: FormValues;
   errors: FieldErrors;
+  places: PlaceOptions;
 }): JSX.Element {
   const count = { values, errors, inputmode: "numeric" as const, maxlength: 2 };
   const areaField = {
@@ -289,7 +302,7 @@ export function PropertyFields({
         <Input name="builtArea" label="Área útil" {...areaField} />
         <Input name="landArea" label="Área do terreno" {...areaField} />
       </fieldset>
-      <LocationFields values={values} errors={errors} />
+      <LocationFields values={values} errors={errors} places={places} />
     </>
   );
 }
@@ -298,22 +311,17 @@ export function PropertyFields({
 function LocationFields({
   values,
   errors,
+  places,
 }: {
   values: FormValues;
   errors: FieldErrors;
+  places: PlaceOptions;
 }): JSX.Element {
   const coordinate = { values, errors, maxlength: 12 };
   return (
     <fieldset>
       <legend>Localização</legend>
-      <Input
-        name="city"
-        label="Município"
-        values={values}
-        errors={errors}
-        required
-        maxlength={CITY_MAX}
-      />
+      <CityFields values={values} errors={errors} places={places} />
       <Input
         name="neighborhood"
         label="Bairro ou localidade"
@@ -355,6 +363,91 @@ function LocationFields({
         </small>
       </p>
     </fieldset>
+  );
+}
+
+/**
+ * UF e município da lista do IBGE (#163). Sem JavaScript, o botão "Atualizar
+ * municípios" envia o formulário só para trocar a lista pela da UF escolhida;
+ * com assets/municipios.js, a lista muda ao escolher a UF e ganha um campo de
+ * busca. O valor gravado é sempre o código do município.
+ */
+function CityFields({
+  values,
+  errors,
+  places,
+}: {
+  values: FormValues;
+  errors: FieldErrors;
+  places: PlaceOptions;
+}): JSX.Element {
+  const state = values.state ?? "";
+  const stateOptions = places.states.map((option) => ({
+    value: option.code,
+    label: `${option.name} (${option.code})`,
+  }));
+  return (
+    <div class="city-picker" data-city-picker data-cities-url="/painel/imoveis/municipios">
+      <p>
+        <label>
+          UF{" "}
+          <select
+            name="state"
+            required
+            data-city-state
+            aria-invalid={errors.state ? "true" : undefined}
+            aria-describedby={errors.state ? "erro-state" : undefined}
+          >
+            <option value="">Escolha…</option>
+            {stateOptions.map((option) => (
+              <option value={option.value} selected={state === option.value} safe>
+                {option.label}
+              </option>
+            ))}
+          </select>
+        </label>{" "}
+        <button
+          type="submit"
+          name="acao"
+          value="municipios"
+          formnovalidate
+          class="btn btn-secondary btn-sm"
+          data-city-refresh
+        >
+          Atualizar municípios
+        </button>{" "}
+        <FieldError name="state" errors={errors} />
+      </p>
+      <p>
+        <label>
+          Município{" "}
+          <select
+            name="cityCode"
+            required
+            data-city-select
+            aria-invalid={errors.cityCode ? "true" : undefined}
+            aria-describedby={errors.cityCode ? "erro-cityCode" : undefined}
+          >
+            <option value="">
+              {places.cities.length > 0 ? "Escolha…" : "Escolha a UF primeiro"}
+            </option>
+            {places.cities.map((city) => (
+              <option
+                value={String(city.ibgeCode)}
+                selected={values.cityCode === String(city.ibgeCode)}
+                safe
+              >
+                {city.name}
+              </option>
+            ))}
+          </select>
+        </label>{" "}
+        <FieldError name="cityCode" errors={errors} />
+      </p>
+      <p class="hint" data-city-hint>
+        Sem a lista certa? Escolha a UF e toque em Atualizar municípios.
+      </p>
+    </div>
   );
 }
 

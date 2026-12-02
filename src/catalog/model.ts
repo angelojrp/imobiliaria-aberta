@@ -110,7 +110,13 @@ export function precisionAllows(authorized: LocationPrecision, level: LocationPr
 
 /** Localização completa, como o painel guarda. */
 export interface LocationData {
+  /**
+   * Nome do município: o oficial, da lista do IBGE (#163), ou o texto antigo
+   * de um imóvel cujo município ainda não foi confirmado. Vazio sem município.
+   */
   city: string;
+  /** Sigla da UF do município da lista; null enquanto ele não foi confirmado. */
+  state: string | null;
   neighborhood: string;
   reference: string;
   /** Graus decimais como texto ("-12.345600"); null quando não há ponto. */
@@ -122,6 +128,8 @@ export interface LocationData {
 /** Só a parte da localização que o corretor autorizou mostrar no site. */
 export interface PublicLocation {
   city: string;
+  /** Sigla da UF; ausente só no imóvel com o município ainda por confirmar. */
+  state?: string;
   neighborhood?: string;
   reference?: string;
   point?: { latitude: string; longitude: string };
@@ -133,6 +141,7 @@ export interface PublicLocation {
  */
 export function publicLocation(location: LocationData): PublicLocation {
   const result: PublicLocation = { city: location.city };
+  if (location.city && location.state) result.state = location.state;
   const allows = (level: LocationPrecision) => precisionAllows(location.locationPrecision, level);
   if (allows("neighborhood") && location.neighborhood) result.neighborhood = location.neighborhood;
   if (allows("reference") && location.reference) result.reference = location.reference;
