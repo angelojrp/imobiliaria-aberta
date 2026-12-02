@@ -15,6 +15,7 @@ import {
 } from "../catalog/model.js";
 import type { PublicPhoto } from "../catalog/photos.js";
 import type { Database } from "../db/client.js";
+import { formatCreci } from "../site/creci.js";
 import {
   type SiteIdentity,
   type SiteSettings,
@@ -278,7 +279,7 @@ function AgentCard({
             <span class="small t2" safe>
               {[
                 member.role || "Responsável pelo anúncio",
-                member.creci ? `CRECI ${member.creci}` : "",
+                member.creci ? formatCreci(member.creci) : "",
               ]
                 .filter(Boolean)
                 .join(" · ")}
@@ -325,7 +326,13 @@ function AgentCard({
         )}
         <div class="stack who-text">
           <b safe>{identity.name}</b>
-          {identity.creci ? <span class="small t2" safe>{`CRECI ${identity.creci}`}</span> : ""}
+          {identity.creci ? (
+            <span class="small t2" safe>
+              {formatCreci(identity.creci)}
+            </span>
+          ) : (
+            ""
+          )}
         </div>
       </div>
       {networks.length > 0 ? (

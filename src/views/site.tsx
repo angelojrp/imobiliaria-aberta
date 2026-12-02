@@ -1,4 +1,5 @@
 import type { PropsWithChildren } from "@kitajs/html";
+import { formatCreci } from "../site/creci.js";
 import {
   formatWhatsapp,
   hasContact,
@@ -197,7 +198,13 @@ export function SiteFooter({ identity }: { identity: SiteIdentity }): JSX.Elemen
             </span>
           </a>
           {cities ? <p safe>{`${cities}.`}</p> : ""}
-          {identity.creci ? <p class="ftr-creci" safe>{`CRECI ${identity.creci}`}</p> : ""}
+          {identity.creci ? (
+            <p class="ftr-creci" safe>
+              {formatCreci(identity.creci)}
+            </p>
+          ) : (
+            ""
+          )}
         </div>
         <div>
           <h2 class="ftr-h">Navegação</h2>
