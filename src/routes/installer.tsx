@@ -358,8 +358,9 @@ function PasskeyStep({
         <a href={next}>Cadastrar depois e continuar</a> · <a href="/">Ver o site</a>
       </p>
       <p class="small t2">
-        Se quiser, apague a variável INSTALL_CODE no painel da hospedagem: o instalador já está
-        fechado.
+        Se sair antes de cadastrar a passkey, volte a /instalar com o código de instalação: nas 24
+        horas seguintes à criação do acesso de dono, ele reabre esta etapa. Depois da passkey, o
+        instalador fecha de vez, e você pode apagar a variável INSTALL_CODE no painel da hospedagem.
       </p>
     </>
   );
