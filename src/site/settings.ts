@@ -112,6 +112,8 @@ export const SITE_KEYS = {
   appearance: "site.appearance",
   /** UF padrão do site (#163): o formulário do imóvel já começa nela. */
   state: "site.state",
+  /** Código de verificação do Search Console (#152), emitido como meta na página inicial. */
+  searchConsole: "site.search_console",
 } as const;
 
 /** Imagem da identidade guardada no armazenamento de mídia. */
@@ -163,6 +165,8 @@ export interface SiteIdentity {
   appearance: Appearance;
   /** Sigla da UF padrão (#163), escolhida pelo dono; sem ela, o formulário começa sem UF. */
   defaultState: string | undefined;
+  /** Código de verificação do Search Console (#152); sem ele, a página inicial não emite a meta. */
+  searchConsoleCode: string | undefined;
   /** true depois que o instalador gravou a identidade. */
   configured: boolean;
 }
@@ -447,6 +451,28 @@ export async function saveSiteAbout(db: Database, about: SiteAbout): Promise<voi
   ]);
 }
 
+/** Código do Search Console: letras, números, hífen e sublinhado (o Google gera 43). */
+const SEARCH_CONSOLE_CODE = /^[A-Za-z0-9_-]{20,100}$/;
+
+/**
+ * Lê o código de verificação do Search Console. Aceita só o código, o texto
+ * `google-site-verification=CÓDIGO` (verificação por DNS) ou a tag `<meta>` inteira,
+ * como o Google a mostra: o corretor cola o que tiver. Retorna o código, ou
+ * undefined se o texto não tiver um código válido.
+ */
+export function parseSearchConsoleCode(value: string | undefined): string | undefined {
+  let text = (value ?? "").trim();
+  const meta = text.match(/content\s*=\s*["']([^"']*)["']/i);
+  if (/^<\s*meta\b/i.test(text) && meta?.[1]) text = meta[1].trim();
+  text = text.replace(/^google-site-verification=/i, "");
+  return SEARCH_CONSOLE_CODE.test(text) ? text : undefined;
+}
+
+/** Grava o código do Search Console; sem código, apaga a chave. */
+export async function saveSearchConsoleCode(db: Database, code: string | undefined) {
+  await saveSettings(db, [[SITE_KEYS.searchConsole, code]]);
+}
+
 /** Linhas de app_settings para a identidade informada no instalador. */
 export function identityRows(identity: { name: string; city: string; color: string }) {
   return [
@@ -509,6 +535,7 @@ export async function loadSiteIdentity(db: Database, defaultName: string): Promi
     ...parseStoredContacts(value),
     appearance: storedAppearance(value(SITE_KEYS.appearance)),
     defaultState: storedState(value(SITE_KEYS.state)),
+    searchConsoleCode: parseSearchConsoleCode(value(SITE_KEYS.searchConsole)),
     configured: name !== undefined,
   };
 }

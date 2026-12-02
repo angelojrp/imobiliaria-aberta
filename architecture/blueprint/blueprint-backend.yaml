@@ -32,9 +32,10 @@ project_structure:
     - "src/installer/ — verificações de ambiente do instalador (environment.ts)"
     - "src/media/ — conferência e limpeza das imagens (images.ts) e armazenamento das fotos (storage.ts)"
     - "src/site/ — identidade do site (settings.ts): nome, cidades, cor, WhatsApp, redes sociais, logotipo e foto"
+    - "src/seo/ — título, descrição e JSON-LD da página do imóvel (listing.ts) e mapa do site e robots.txt (sitemap.ts), #152"
     - "src/updates/ — versão instalada e consulta das versões publicadas (releases.ts)"
-    - "src/routes/ — um plugin Fastify por área (health, home, theme, maintenance, installer, login, photos, identity, panel/ com security, site, catalog, attributes e photos; depois public, feed)"
-    - "assets/ — arquivos do navegador servidos por src/routes/assets.ts (sem build, sem inline): passkey.js, photos.js, confirmar.js (diálogo de confirmação do painel), site.css (CSS base), icones.svg (sprite) e fonts/ (Figtree, OFL-1.1)"
+    - "src/routes/ — um plugin Fastify por área (health, home, seo, theme, maintenance, installer, login, photos, identity, panel/ com security, site, google, catalog, attributes e photos; depois public, feed)"
+    - "assets/ — arquivos do navegador servidos por src/routes/assets.ts (sem build, sem inline): passkey.js, photos.js, confirmar.js (diálogo de confirmação do painel), copiar.js (botão Copiar do endereço do mapa), site.css (CSS base), icones.svg (sprite) e fonts/ (Figtree, OFL-1.1)"
     - "src/views/ — componentes TSX compartilhados (layout, formulários, campos do catálogo, aviso de versão)"
     - "drizzle/ — migrações SQL geradas pelo drizzle-kit, versionadas"
     - "test/ — testes Vitest contra MySQL real"
@@ -182,6 +183,7 @@ http:
     - "Toda resposta leva nosniff, X-Frame-Options DENY e Referrer-Policy; HTML leva CSP só com 'self' (src/app.ts)."
     - "/tema.css responde text/css com cache-control no-cache e ETag, gerado a partir da identidade do site (só as variáveis da paleta)."
     - "/imoveis/:id e /imoveis/:id/fotos respondem com cache-control no-cache em 200, 404 e 410: o navegador revalida, e uma oferta que volta ao ar não fica presa num 410 guardado."
+    - "/sitemap.xml (application/xml) e /robots.txt (text/plain) respondem com cache-control no-cache, sem consulta ao corpo da requisição (#152)."
     - "/assets/* responde com Content-Type fixo por arquivo; com ?v= igual ao hash atual, cache-control public, max-age=31536000, immutable; sem ele, max-age=3600."
     - "/identidade/:arquivo responde só o logotipo ou a foto em uso, com cache-control public, max-age=3600."
     - "O log de requisição não registra a querystring (o link de acesso leva o token na URL)."
@@ -287,7 +289,7 @@ authentication:
 catalog:
   status: implemented
   tables:
-    properties: "Imóvel: tipo, título, descrição, características opcionais (quartos, banheiros, vagas, área útil e do terreno em m², com até uma casa decimal) e localização (city_code do município, bairro, referência, ponto opcional e precisão exibida). city guarda só o texto livre anterior à #163, enquanto city_code é null."
+    properties: "Imóvel: tipo, título, descrição, seo_title e seo_description (texto para o Google que o corretor escreve; vazio usa o gerado, #152), características opcionais (quartos, banheiros, vagas, área útil e do terreno em m², com até uma casa decimal) e localização (city_code do município, bairro, referência, ponto opcional e precisão exibida). city guarda só o texto livre anterior à #163, enquanto city_code é null."
     states: "UFs do IBGE (#163): code (sigla, char(2), chave), ibge_code (2 dígitos, único) e name. Tabela de referência, carregada por migração."
     cities: "Municípios do IBGE (#163): ibge_code (7 dígitos, chave), name (oficial) e state_code (FK para states). Índice state_code + name. properties.city_code aponta para ibge_code, sem cascata."
     offers: "Oferta de um imóvel: finalidade, preço em centavos, estado e data da última publicação. No máximo uma por finalidade (índice único property_id + purpose)."
@@ -330,6 +332,25 @@ catalog:
     - "Campos adicionais (ADR-007): só o dono define; dono, assistente e corretor (nos imóveis dele) preenchem. Tipo do imóvel e formato não mudam depois de criados; até 20 campos por tipo."
     - "O site mostra um campo adicional só se is_public = true, o valor estiver preenchido e o campo for do tipo atual do imóvel; a leitura passa por listPublishedOffers."
     - "Campo com valores não é excluído (FK sem cascata); para tirá-lo do site, desmarca-se is_public."
+
+# ─────────────────────────────────────────────────────────────────────────────
+# APARECER NO GOOGLE (#152)
+# ─────────────────────────────────────────────────────────────────────────────
+
+seo:
+  status: implemented
+  sources: "src/seo/sitemap.ts, src/seo/listing.ts, src/routes/seo.ts e src/routes/panel/google.tsx"
+  public_routes: "GET /sitemap.xml e GET /robots.txt (src/routes/seo.ts)"
+  panel_routes: "GET e POST /painel/google (src/routes/panel/google.tsx); só o dono, com o item 'Aparecer no Google' no menu"
+  settings: "site.search_console em app_settings: código de verificação do Search Console, validado na leitura e na gravação (parseSearchConsoleCode: 20 a 100 letras, números, hífen e sublinhado; aceita a tag meta inteira)"
+  rules:
+    - "O mapa é montado a cada requisição, sem guardar nada: lista o início, as buscas ?finalidade=sale e ?finalidade=rent (só com oferta no ar), as páginas institucionais que sitePages() mostra e os imóveis de listSitemapListings, com a última alteração (a maior entre o imóvel, que muda com as fotos, e as ofertas no ar). Só entra oferta publicada e disponível; oferta indisponível, retirada ou em rascunho sai na próxima leitura. Endereços absolutos a partir de BASE_URL, escapados em XML, até 50.000."
+    - "O robots.txt libera o site público, bloqueia /painel, /entrar e /instalar e aponta o mapa (Sitemap: BASE_URL/sitemap.xml)."
+    - "Dados estruturados em JSON-LD na página do imóvel: um Product (com SingleFamilyResidence ou Apartment para casa e apartamento) com uma Offer por oferta no ar (preço em reais, BRL, businessFunction de venda ou aluguel), quartos, banheiros, área e o lugar (município, UF e bairro). Saem de PublicListing, que já passou por publicLocation: a coordenada (geo) só existe com a precisão 'point'; com qualquer outra, nenhuma coordenada sai."
+    - "O JSON-LD vai num <script type='application/ld+json'>, um bloco de dados que a CSP script-src 'self' não executa e não bloqueia; a CSP não ganha 'unsafe-inline'. serializeJsonLd troca <, >, & e os separadores de linha Unicode por escapes JSON, para um texto do corretor não fechar o bloco."
+    - "Título e descrição da página do imóvel: o texto escrito pelo corretor (properties.seo_title, até 70, e seo_description, até 160 caracteres), ou o gerado: 'Título · Preço · Nome do site' e 'Tipo à venda por R$ X e para alugar por R$ Y. Características · Local.' cortado em 160. A referência nunca entra na descrição gerada."
+    - "A meta google-site-verification sai só na página inicial sem filtros (PageMeta.searchConsoleCode); busca com filtros e páginas internas não a levam."
+    - "A tela 'Aparecer no Google' mostra a situação (mapa publicado e quantos endereços, anúncios publicados sem descrição curta, código no ar), o endereço do mapa para copiar e o campo do código. Descrição curta: menos de 100 caracteres (SHORT_DESCRIPTION_CHARS). Código inválido responde 400 sem gravar; campo em branco remove."
 
 # ─────────────────────────────────────────────────────────────────────────────
 # MÍDIA

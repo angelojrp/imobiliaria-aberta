@@ -63,6 +63,13 @@ const NAV: {
     icon: "palette",
     ownerOnly: true,
   },
+  {
+    id: "google",
+    href: "/painel/google",
+    label: "Aparecer no Google",
+    icon: "search",
+    ownerOnly: true,
+  },
   { id: "perfil", href: "/painel/perfil", label: "Meu perfil", icon: "users", brokerOnly: true },
   { id: "seguranca", href: "/painel/seguranca", label: "Segurança", icon: "shield" },
   { id: "email", href: "/painel/email", label: "E-mail de envio", icon: "mail", ownerOnly: true },

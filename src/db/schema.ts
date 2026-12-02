@@ -215,6 +215,12 @@ export const properties = mysqlTable(
       .notNull()
       .default("city"),
     /**
+     * Título e descrição para o Google (#152), escritos pelo corretor; vazios
+     * quando ele prefere o texto gerado do título, do preço e dos dados.
+     */
+    seoTitle: varchar("seo_title", { length: 70 }).notNull().default(""),
+    seoDescription: varchar("seo_description", { length: 160 }).notNull().default(""),
+    /**
      * Corretor da equipe responsável pelo imóvel (#71), opcional. O WhatsApp do
      * anúncio vai para essa pessoa enquanto ela estiver visível no site; excluir a
      * pessoa limpa o campo, e o anúncio volta ao WhatsApp do site.

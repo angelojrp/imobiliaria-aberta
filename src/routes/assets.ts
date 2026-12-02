@@ -37,6 +37,8 @@ const SOURCES: [url: string, file: string, type: string][] = [
   ["/assets/galeria.js", projectAsset("galeria.js"), JS],
   // Confirmação antes de excluir num <dialog> (painel, melhoria progressiva).
   ["/assets/confirmar.js", projectAsset("confirmar.js"), JS],
+  // Botão "Copiar" do endereço do mapa do site (#152, melhoria progressiva).
+  ["/assets/copiar.js", projectAsset("copiar.js"), JS],
   // Sistema visual (ADR-008): fonte, ícones e CSS base.
   ["/assets/fonts/figtree.woff2", projectAsset("fonts/figtree.woff2"), "font/woff2"],
   ["/assets/icones.svg", projectAsset("icones.svg"), "image/svg+xml"],

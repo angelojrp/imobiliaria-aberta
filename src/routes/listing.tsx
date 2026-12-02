@@ -15,6 +15,12 @@ import {
 } from "../catalog/model.js";
 import type { PublicPhoto } from "../catalog/photos.js";
 import type { Database } from "../db/client.js";
+import {
+  listingJsonLd,
+  listingSeoDescription,
+  listingSeoTitle,
+  serializeJsonLd,
+} from "../seo/listing.js";
 import { formatCreci } from "../site/creci.js";
 import {
   type SiteIdentity,
@@ -53,6 +59,9 @@ export interface ListingOptions {
 /** Script do carrossel e do lightbox (melhoria progressiva). */
 export const GALLERY_SCRIPT = "/assets/galeria.js";
 
+/** Fotos nos dados estruturados: as primeiras bastam para o Google. */
+const MAX_STRUCTURED_PHOTOS = 5;
+
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
 const Params = Type.Object({ id: Type.String({ maxLength: 60 }) }, { additionalProperties: false });
@@ -79,20 +88,6 @@ const PRICE_LABELS: Record<OfferPurpose, string> = {
 export function whatsappMessage(listing: PublicListing, url: string): string {
   const offer = listing.featured;
   return `Olá! Vi no site o imóvel "${listing.property.title}" (cód. ${listingCode(listing.id)}), ${PURPOSE_PHRASES[offer.purpose]} ${formatOfferPrice(offer.purpose, offer.priceCents)}. Ainda está disponível?\n${url}`;
-}
-
-/**
- * Resumo para a busca e a prévia: "À venda e para alugar · 3 quartos · 120 m²
- * · Centro, Cidade". Só a primeira finalidade leva a inicial maiúscula.
- */
-function summaryText(listing: PublicListing): string {
-  const joined = listing.offers
-    .map((offer) => PURPOSE_BADGES[offer.purpose].toLocaleLowerCase("pt-BR"))
-    .join(" e ");
-  const purposes = joined.charAt(0).toLocaleUpperCase("pt-BR") + joined.slice(1);
-  const features = characteristicItems(listing.property).map((item) => item.text);
-  const place = locationText({ ...listing.location, reference: "" });
-  return [purposes, ...features, place].filter(Boolean).join(" · ");
 }
 
 /** Outra oferta do imóvel, com o link que a destaca. */
@@ -705,14 +700,20 @@ export const listingRoutes: FastifyPluginAsyncTypebox<ListingOptions> = async (
       const url = new URL(`/imoveis/${listing.id}`, baseUrl).href;
       const cover = listing.photos[0];
       const price = formatOfferPrice(listing.featured.purpose, listing.featured.priceCents);
+      const photoUrls = listing.photos
+        .slice(0, MAX_STRUCTURED_PHOTOS)
+        .map(
+          (photo) => new URL(responsivePhoto(PUBLIC_PHOTO_PREFIX, photo, 1200).src, baseUrl).href,
+        );
       const html = await (
         <PublicPage
           identity={identity}
-          title={`${listing.property.title} · ${price} · ${identity.name}`}
+          title={listingSeoTitle(listing, identity.name)}
           current="imoveis"
           scripts={listing.photos.length > 0 ? [assetUrl(GALLERY_SCRIPT)] : []}
           meta={{
-            description: summaryText(listing),
+            description: listingSeoDescription(listing),
+            jsonLd: serializeJsonLd(listingJsonLd(listing, { url, photoUrls })),
             siteName: identity.name,
             ogTitle: `${listing.property.title} · ${price}`,
             canonical: url,

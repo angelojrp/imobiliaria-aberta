@@ -22,6 +22,7 @@ import { loginRoutes } from "./routes/login.js";
 import { maintenanceHook } from "./routes/maintenance.js";
 import { panelRoutes } from "./routes/panel/index.js";
 import { publicPhotoRoutes } from "./routes/photos.js";
+import { seoRoutes } from "./routes/seo.js";
 import { teamRoutes } from "./routes/team.js";
 import { themeRoutes } from "./routes/theme.js";
 import { createSiteSettings } from "./site/settings.js";
@@ -125,6 +126,7 @@ export async function buildApp(
   await app.register(homeRoutes, { db, site, baseUrl: config.BASE_URL });
   await app.register(aboutRoutes, { site });
   await app.register(listingRoutes, { db, site, baseUrl: config.BASE_URL });
+  await app.register(seoRoutes, { db, site, baseUrl: config.BASE_URL });
   await app.register(teamRoutes, { db, site, storage });
   await app.register(contactRoutes, { db, site });
   await app.register(themeRoutes, { site });

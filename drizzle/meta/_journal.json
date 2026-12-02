@@ -92,6 +92,13 @@
       "when": 1796248262366,
       "tag": "0012_carga_ibge_2026_12",
       "breakpoints": true
+    },
+    {
+      "idx": 13,
+      "version": "5",
+      "when": 1796251051601,
+      "tag": "0013_seo_do_anuncio",
+      "breakpoints": true
     }
   ]
 }

@@ -542,6 +542,8 @@ export const homeRoutes: FastifyPluginAsyncTypebox<HomeOptions> = async (app, op
             canonical: new URL(filtered && search ? searchUrl(values) : "/", opts.baseUrl).href,
             ogImage,
             ogImageAlt: offers[0] ? `Foto principal: ${offers[0].property.title}` : undefined,
+            // O Google confere a página inicial sem filtros (#152).
+            searchConsoleCode: filtered || !search ? undefined : identity.searchConsoleCode,
           }}
         >
           {identity.configured ? (
