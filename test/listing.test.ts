@@ -101,6 +101,9 @@ describe("página do imóvel", async () => {
     expect(page.body).toContain('<p class="pre t2">Casa térrea.\nQuintal com árvore.</p>');
     expect(body).toContain("Rua das Flores");
     expect(page.body).toContain('href="geo:-16.2861,-39.0247"');
+    expect(page.body).toContain(
+      'href="https://www.openstreetmap.org/?mlat=-16.2861&mlon=-39.0247#map=17/-16.2861/-39.0247"',
+    );
     // Carrossel: âncoras #foto-n e "Tela cheia" sem JavaScript; o script melhora.
     expect(page.body).toContain('aria-roledescription="carrossel"');
     expect(page.body).toContain('id="foto-1"');

@@ -79,9 +79,27 @@ export function locationText(location: PublicLocation): string {
   return location.reference ? `${place} · Referência: ${location.reference}` : place;
 }
 
+const MAP_WEB = "https://www.openstreetmap.org";
+
+type MapPoint = { latitude: number | string; longitude: number | string };
+
+/** Link `geo:` do ponto: abre o aplicativo de mapas do celular. */
+export function pointGeoUrl(point: MapPoint): string {
+  return `geo:${point.latitude},${point.longitude}`;
+}
+
+/**
+ * Link web do ponto (mapa aberto, sem chave de API): funciona no navegador do
+ * computador. Recebe só o ponto já cortado por `publicLocation`.
+ */
+export function pointMapUrl(point: MapPoint): string {
+  const { latitude: lat, longitude: lon } = point;
+  return `${MAP_WEB}/?mlat=${lat}&mlon=${lon}#map=17/${lat}/${lon}`;
+}
+
 /**
  * Localização autorizada para o anúncio: o texto e, se o corretor autorizou o
- * ponto, as coordenadas com um link geo: (abre o aplicativo de mapas do celular).
+ * ponto, as coordenadas com um link web de mapas (abre no computador e no celular).
  */
 export function LocationLine({ location }: { location: PublicLocation }): JSX.Element {
   const text = locationText(location);
@@ -93,7 +111,7 @@ export function LocationLine({ location }: { location: PublicLocation }): JSX.El
       {point ? (
         <>
           {" · "}
-          <a href={`geo:${point.latitude},${point.longitude}`} safe>
+          <a href={pointMapUrl(point)} target="_blank" rel="noopener noreferrer" safe>
             {`Ponto no mapa: ${point.latitude}, ${point.longitude}`}
           </a>
         </>

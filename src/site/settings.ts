@@ -359,6 +359,11 @@ export function addressGeoUrl(address: string): string {
   return `geo:0,0?q=${encodeURIComponent(address)}`;
 }
 
+/** Link web de busca do endereço (mapa aberto, sem chave): funciona no computador. */
+export function addressMapUrl(address: string): string {
+  return `https://www.openstreetmap.org/search?query=${encodeURIComponent(address)}`;
+}
+
 /** Há algum meio de contato configurado? (a página /contato só existe com um) */
 export function hasContact(identity: SiteIdentity): boolean {
   return Boolean(
