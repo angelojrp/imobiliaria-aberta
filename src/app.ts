@@ -8,6 +8,8 @@ import { createAuth, isSecureBaseUrl } from "./auth/auth.js";
 import { authBridgeRoutes } from "./auth/fastify.js";
 import { createMailer, type Mailer, type SmtpTransportFactory } from "./auth/mailer.js";
 import { type Config, trustProxySetting } from "./config.js";
+import type { GlobalCap } from "./contacts/form-guard.js";
+import { createRetentionScheduler, type RetentionScheduler } from "./contacts/retention.js";
 import { contentSecurityPolicy } from "./csp.js";
 import type { Database } from "./db/client.js";
 import { createStorage, type MediaStorage } from "./media/storage.js";
@@ -23,6 +25,7 @@ import { loginRoutes } from "./routes/login.js";
 import { maintenanceHook } from "./routes/maintenance.js";
 import { panelRoutes } from "./routes/panel/index.js";
 import { publicPhotoRoutes } from "./routes/photos.js";
+import { privacyRoutes } from "./routes/privacy.js";
 import { teamRoutes } from "./routes/team.js";
 import { themeRoutes } from "./routes/theme.js";
 import { createSiteSettings } from "./site/settings.js";
@@ -41,6 +44,20 @@ export interface AppDeps {
   storage?: MediaStorage;
   /** Cliente HTTP da consulta de versões; os testes passam um falso. */
   fetch?: typeof fetch;
+  /**
+   * Limpeza dos dados de terceiros disparada por requisição (ADR-010 §3). Os
+   * testes a desligam (false) e chamam a função de limpeza com relógio controlado.
+   */
+  retention?: boolean;
+  /** Teto global de pedidos do anúncio por hora; os testes passam um menor. */
+  contactCap?: GlobalCap;
+}
+
+declare module "fastify" {
+  interface FastifyInstance {
+    /** Limpeza idempotente dos dados de terceiros vencidos (ADR-010 §3). */
+    retention: RetentionScheduler;
+  }
 }
 
 /** Monta a aplicação sem abrir porta; os testes usam app.inject(). */
@@ -53,6 +70,8 @@ export async function buildApp(
     migrationError,
     storage = createStorage(config),
     fetch,
+    retention = true,
+    contactCap,
   }: AppDeps,
   options: { logStream?: NodeJS.WritableStream } = {},
 ) {
@@ -111,13 +130,31 @@ export async function buildApp(
   const maintenance = migrationError !== undefined;
   if (maintenance) app.addHook("onRequest", maintenanceHook);
 
+  // Prazos do ADR-010 sem depender de cron: a limpeza roda na inicialização
+  // (server.ts) e, depois, no máximo uma vez por hora, disparada por uma
+  // requisição, depois da resposta. No modo de manutenção não há tabelas.
+  const scheduler = createRetentionScheduler({ db, log: app.log });
+  app.decorate("retention", scheduler);
+  if (retention && !maintenance) {
+    app.addHook("onResponse", async () => {
+      scheduler.maybeRun();
+    });
+  }
+
   // Identidade do site (instalador e painel); SITE_NAME vale até a instalação.
   const site = createSiteSettings(db, config.SITE_NAME);
 
   await app.register(healthRoutes, { db });
   await app.register(homeRoutes, { db, site, baseUrl: config.BASE_URL });
   await app.register(aboutRoutes, { site });
-  await app.register(listingRoutes, { db, site, baseUrl: config.BASE_URL });
+  await app.register(listingRoutes, {
+    db,
+    site,
+    baseUrl: config.BASE_URL,
+    secret: config.AUTH_SECRET,
+    ...(contactCap ? { contactCap } : {}),
+  });
+  await app.register(privacyRoutes, { site });
   await app.register(teamRoutes, { db, site, storage });
   await app.register(contactRoutes, { db, site });
   await app.register(themeRoutes, { site });

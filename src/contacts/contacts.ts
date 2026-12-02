@@ -1,0 +1,307 @@
+import { randomUUID } from "node:crypto";
+import { and, count, desc, eq, gte, inArray, isNull, lt, or, type SQL } from "drizzle-orm";
+import { type CatalogActor, managedPropertiesFilter } from "../catalog/access.js";
+import type { Database } from "../db/client.js";
+import { contacts, offers, properties, teamMembers } from "../db/schema.js";
+import {
+  CONSENT_VERSION,
+  type ContactKind,
+  type ContactPeriod,
+  type ContactRequest,
+  type ContactStatus,
+  RETENTION_MONTHS,
+} from "./model.js";
+
+/**
+ * Contatos do anúncio (#166) e as regras do ADR-010: quem vê (a mesma regra
+ * do catálogo, managedPropertiesFilter), prazo de guarda, anonimização e a
+ * limpeza idempotente. Nenhuma consulta pública passa por aqui.
+ */
+
+/** Situações que contam como atendimento aberto. */
+const OPEN_STATUSES: ContactStatus[] = ["new", "talking"];
+
+/** Janela em que o mesmo telefone na mesma oferta atualiza o pedido aberto (ADR-010 §7). */
+const REPEAT_WINDOW_MS = 24 * 60 * 60 * 1000;
+
+/** Limite do prazo de guarda: 6 meses antes de `now`, no calendário. */
+export function retentionCutoff(now: Date): Date {
+  const cutoff = new Date(now);
+  cutoff.setUTCMonth(cutoff.getUTCMonth() - RETENTION_MONTHS);
+  return cutoff;
+}
+
+/** Só o dia, sem a hora (ADR-010 §5): o que fica de uma linha anonimizada. */
+function dayOf(date: Date): Date {
+  return new Date(Date.UTC(date.getUTCFullYear(), date.getUTCMonth(), date.getUTCDate()));
+}
+
+/**
+ * Contato que o painel pode mostrar: ainda com os dados e dentro do prazo. As
+ * consultas escondem o vencido mesmo antes da limpeza rodar (ADR-010 §3).
+ */
+function activeContact(now: Date): SQL {
+  const cutoff = retentionCutoff(now);
+  return and(
+    isNull(contacts.anonymizedAt),
+    or(
+      and(eq(contacts.status, "closed"), gte(contacts.closedAt, cutoff)),
+      and(inArray(contacts.status, OPEN_STATUSES), gte(contacts.updatedAt, cutoff)),
+    ),
+  ) as SQL;
+}
+
+/** Contatos visíveis para o ator: os de imóveis que ele mantém (ADR-010 §2). */
+function visibleTo(actor: CatalogActor, now: Date): SQL {
+  return and(activeContact(now), managedPropertiesFilter(actor)) as SQL;
+}
+
+/**
+ * Grava o pedido do anúncio. O mesmo telefone na mesma oferta em 24 horas,
+ * com o pedido ainda aberto, atualiza esse pedido em vez de criar outro.
+ */
+export async function saveContactRequest(
+  db: Database,
+  request: ContactRequest,
+  now: Date = new Date(),
+): Promise<"created" | "updated"> {
+  return db.transaction(async (tx) => {
+    const [open] = await tx
+      .select({ id: contacts.id })
+      .from(contacts)
+      .where(
+        and(
+          eq(contacts.offerId, request.offerId),
+          eq(contacts.phone, request.phone),
+          isNull(contacts.anonymizedAt),
+          inArray(contacts.status, OPEN_STATUSES),
+          gte(contacts.createdAt, new Date(now.getTime() - REPEAT_WINDOW_MS)),
+        ),
+      )
+      .orderBy(desc(contacts.createdAt))
+      .limit(1)
+      .for("update");
+    const fields = {
+      kind: request.kind,
+      period: request.period,
+      name: request.name,
+      message: request.message,
+      consentVersion: CONSENT_VERSION,
+      consentAt: now,
+      updatedAt: now,
+    };
+    if (open) {
+      await tx.update(contacts).set(fields).where(eq(contacts.id, open.id));
+      return "updated";
+    }
+    await tx.insert(contacts).values({
+      ...fields,
+      id: randomUUID(),
+      offerId: request.offerId,
+      phone: request.phone,
+      origin: request.origin,
+      status: "new",
+      createdAt: now,
+    });
+    return "created";
+  });
+}
+
+/** Linha da lista do painel. */
+export interface ContactSummary {
+  id: string;
+  name: string;
+  kind: ContactKind;
+  status: ContactStatus;
+  createdAt: Date;
+  propertyId: string;
+  propertyTitle: string;
+  /** Pessoa da Equipe responsável pelo imóvel; null: "Sem responsável". */
+  responsibleName: string | null;
+}
+
+/** Contato aberto no detalhe do painel. */
+export interface ContactDetail extends ContactSummary {
+  phone: string;
+  period: ContactPeriod | null;
+  message: string | null;
+  origin: string;
+}
+
+const summaryColumns = {
+  id: contacts.id,
+  name: contacts.name,
+  kind: contacts.kind,
+  status: contacts.status,
+  createdAt: contacts.createdAt,
+  propertyId: properties.id,
+  propertyTitle: properties.title,
+  responsibleName: teamMembers.name,
+};
+
+/** Filtro das abas do painel: uma situação ou todas. */
+export type ContactFilter = ContactStatus | "all";
+
+function baseQuery<T extends Record<string, unknown>>(db: Database, columns: T) {
+  return db
+    .select(columns as never)
+    .from(contacts)
+    .innerJoin(offers, eq(contacts.offerId, offers.id))
+    .innerJoin(properties, eq(offers.propertyId, properties.id))
+    .leftJoin(teamMembers, eq(properties.responsibleMemberId, teamMembers.id));
+}
+
+/** Contatos do ator numa aba, dos mais recentes aos mais antigos. */
+export async function listContacts(
+  db: Database,
+  actor: CatalogActor,
+  filter: ContactFilter,
+  now: Date = new Date(),
+  limit = 200,
+): Promise<ContactSummary[]> {
+  const rows = (await baseQuery(db, summaryColumns)
+    .where(and(visibleTo(actor, now), filter === "all" ? undefined : eq(contacts.status, filter)))
+    .orderBy(desc(contacts.createdAt), desc(contacts.id))
+    .limit(limit)) as unknown as (Omit<ContactSummary, "name"> & { name: string | null })[];
+  return rows.map((row) => ({ ...row, name: row.name ?? "" }));
+}
+
+/** Quantos contatos o ator vê em cada situação. */
+export async function countContacts(
+  db: Database,
+  actor: CatalogActor,
+  now: Date = new Date(),
+): Promise<Record<ContactStatus, number>> {
+  const rows = (await db
+    .select({ status: contacts.status, total: count() })
+    .from(contacts)
+    .innerJoin(offers, eq(contacts.offerId, offers.id))
+    .innerJoin(properties, eq(offers.propertyId, properties.id))
+    .where(visibleTo(actor, now))
+    .groupBy(contacts.status)) as { status: ContactStatus; total: number }[];
+  const totals: Record<ContactStatus, number> = { new: 0, talking: 0, closed: 0 };
+  for (const row of rows) totals[row.status] = Number(row.total);
+  return totals;
+}
+
+/**
+ * Um contato que o ator vê, ou null: o de imóvel alheio, o inexistente, o
+ * apagado e o vencido dão o mesmo null, e a rota responde o mesmo 404.
+ */
+export async function findContact(
+  db: Database,
+  actor: CatalogActor,
+  id: string,
+  now: Date = new Date(),
+): Promise<ContactDetail | null> {
+  const [row] = (await baseQuery(db, {
+    ...summaryColumns,
+    phone: contacts.phone,
+    period: contacts.period,
+    message: contacts.message,
+    origin: contacts.origin,
+  })
+    .where(and(eq(contacts.id, id), visibleTo(actor, now)))
+    .limit(1)) as unknown as (Omit<ContactDetail, "name" | "phone"> & {
+    name: string | null;
+    phone: string | null;
+  })[];
+  if (!row || row.name === null || row.phone === null) return null;
+  return { ...row, name: row.name, phone: row.phone };
+}
+
+/** Muda a situação. Encerrar marca o início do prazo de 6 meses; reabrir o limpa. */
+export async function setContactStatus(
+  db: Database,
+  id: string,
+  status: ContactStatus,
+  now: Date = new Date(),
+): Promise<void> {
+  const [current] = await db
+    .select({ status: contacts.status })
+    .from(contacts)
+    .where(and(eq(contacts.id, id), isNull(contacts.anonymizedAt)))
+    .limit(1);
+  if (!current || current.status === status) return;
+  await db
+    .update(contacts)
+    .set({ status, updatedAt: now, closedAt: status === "closed" ? now : null })
+    .where(and(eq(contacts.id, id), isNull(contacts.anonymizedAt)));
+}
+
+/**
+ * Apaga a identificação de contatos (ADR-010 §5): nome, telefone e mensagem
+ * somem, as datas ficam só com o dia, e o contato passa a encerrado. Ficam a
+ * oferta, o tipo, o período, a origem e os dias de chegada e de encerramento.
+ */
+async function anonymize(db: Database, ids: string[], now: Date): Promise<number> {
+  if (ids.length === 0) return 0;
+  return db.transaction(async (tx) => {
+    const rows = await tx
+      .select({
+        id: contacts.id,
+        createdAt: contacts.createdAt,
+        consentAt: contacts.consentAt,
+        closedAt: contacts.closedAt,
+      })
+      .from(contacts)
+      .where(and(inArray(contacts.id, ids), isNull(contacts.anonymizedAt)))
+      .for("update");
+    const day = dayOf(now);
+    for (const row of rows) {
+      await tx
+        .update(contacts)
+        .set({
+          name: null,
+          phone: null,
+          message: null,
+          status: "closed",
+          createdAt: dayOf(row.createdAt),
+          consentAt: dayOf(row.consentAt),
+          closedAt: row.closedAt ? dayOf(row.closedAt) : day,
+          updatedAt: day,
+          anonymizedAt: day,
+        })
+        .where(eq(contacts.id, row.id));
+    }
+    return rows.length;
+  });
+}
+
+/** "Apagar agora" do painel. Quem chama já conferiu que o ator vê o contato. */
+export async function eraseContact(
+  db: Database,
+  id: string,
+  now: Date = new Date(),
+): Promise<void> {
+  await anonymize(db, [id], now);
+}
+
+/**
+ * Aplica o prazo de guarda (ADR-010 §3), idempotente: anonimiza os contatos
+ * encerrados há mais de 6 meses e encerra e anonimiza os abertos sem nenhuma
+ * alteração há 6 meses. Devolve quantos foram apagados.
+ */
+export async function purgeExpiredContacts(db: Database, now: Date = new Date()): Promise<number> {
+  const cutoff = retentionCutoff(now);
+  const expired = await db
+    .select({ id: contacts.id })
+    .from(contacts)
+    .where(
+      and(
+        isNull(contacts.anonymizedAt),
+        or(
+          and(
+            eq(contacts.status, "closed"),
+            or(isNull(contacts.closedAt), lt(contacts.closedAt, cutoff)),
+          ),
+          and(inArray(contacts.status, OPEN_STATUSES), lt(contacts.updatedAt, cutoff)),
+        ),
+      ),
+    );
+  return anonymize(
+    db,
+    expired.map((row) => row.id),
+    now,
+  );
+}

@@ -2780,6 +2780,127 @@ form.inline {
   background: var(--warn-soft);
 }
 
+/* ---------- Pedido de visita no anúncio (#166) ---------- */
+.contact-req h2 {
+  margin: 0;
+  font-size: 20px;
+}
+.contact-req-head {
+  gap: 4px;
+}
+.contact-req-set {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  min-width: 0;
+}
+.contact-req-set legend {
+  margin-bottom: 6px;
+  padding: 0;
+}
+.contact-req .check {
+  line-height: 1.45;
+}
+.contact-req-jump {
+  align-self: flex-start;
+  margin-top: 8px;
+}
+/* Campo isca: fora da tela, do teclado e dos leitores de tela; pessoas não o preenchem. */
+.hp {
+  display: none;
+}
+.privacy {
+  max-width: 720px;
+  gap: 24px;
+  padding-bottom: 32px;
+}
+.privacy section {
+  gap: 8px;
+}
+.privacy h2,
+.privacy p {
+  margin: 0;
+}
+.privacy ul {
+  margin: 0;
+  padding-left: 20px;
+  line-height: 1.6;
+}
+
+/* ---------- Contatos no painel (#166) ---------- */
+.lead-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.lead-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 6px 14px;
+  padding: 14px;
+  align-items: center;
+}
+.lead-row + .lead-row {
+  border-top: 1px solid var(--line);
+}
+.lead-main {
+  gap: 2px;
+  min-width: 0;
+}
+.lead-name {
+  color: var(--text);
+  font-weight: 700;
+  text-decoration: none;
+}
+.lead-name:hover {
+  text-decoration: underline;
+}
+.lead-when {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
+.lead-detail {
+  max-width: 560px;
+}
+.lead-status {
+  gap: 10px;
+}
+.lead-status .btn {
+  align-self: flex-start;
+}
+.pending-h {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.pending-h h2 {
+  font-size: 18px;
+}
+.pending-list {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.pending-item {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px 12px;
+  padding: 10px 12px;
+  border-radius: var(--r-md);
+  background: var(--surface-2);
+}
+.pending-text {
+  gap: 2px;
+  min-width: 0;
+}
+
 /* ---------- Pontos de quebra (o mesmo HTML no celular e no desktop) ---------- */
 @media (min-width: 560px) {
   .cards,
@@ -2790,6 +2911,12 @@ form.inline {
 @media (min-width: 880px) {
   .wrap {
     padding: 0 32px;
+  }
+  .lead-row {
+    grid-template-columns: minmax(0, 1fr) 180px 200px;
+  }
+  .lead-when {
+    justify-content: flex-end;
   }
   h1 {
     font-size: 40px;

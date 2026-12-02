@@ -21,7 +21,9 @@ import type {
   OfferStatus,
   PropertyType,
 } from "../catalog/model.js";
+import type { ContactKind, ContactPeriod, ContactStatus } from "../contacts/model.js";
 import type { ImageFormat } from "../media/images.js";
+import type { VisitOrigin } from "../site/origin.js";
 
 /** Configurações da instalação definidas pelo painel (ex.: dados do instalador). */
 export const appSettings = mysqlTable("app_settings", {
@@ -346,4 +348,48 @@ export const teamMembers = mysqlTable(
     updatedAt: datetime("updated_at", { fsp: 3 }).notNull(),
   },
   (table) => [index("team_members_position_idx").on(table.position)],
+);
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Dados pessoais de terceiros (ADR-010). Ficam em tabelas próprias, nunca em
+// colunas de properties ou offers, e nenhuma consulta pública lê estas tabelas.
+// ─────────────────────────────────────────────────────────────────────────────
+
+/**
+ * Pedidos de visita e de informação feitos no anúncio (#166). Apagar um
+ * contato anonimiza a linha (src/contacts/contacts.ts): nome, telefone e
+ * mensagem viram null, as datas perdem a hora e anonymized_at é preenchido; a
+ * linha fica só para as contagens.
+ */
+export const contacts = mysqlTable(
+  "contacts",
+  {
+    id: varchar("id", { length: 36 }).primaryKey(),
+    offerId: varchar("offer_id", { length: 36 })
+      .notNull()
+      .references(() => offers.id, { onDelete: "cascade" }),
+    kind: varchar("kind", { length: 10 }).$type<ContactKind>().notNull(),
+    /** Melhor período; null só numa linha anonimizada de um tipo futuro sem período. */
+    period: varchar("period", { length: 10 }).$type<ContactPeriod>(),
+    /** Nome, telefone (dígitos com o DDI 55) e mensagem: null depois de apagados. */
+    name: varchar("name", { length: 120 }),
+    phone: varchar("phone", { length: 15 }),
+    message: varchar("message", { length: 500 }),
+    /** Origem da visita (src/site/origin.ts). */
+    origin: varchar("origin", { length: 10 }).$type<VisitOrigin>().notNull(),
+    status: varchar("status", { length: 10 }).$type<ContactStatus>().notNull(),
+    /** Versão do texto do consentimento (contact-v1) e o momento do aceite. */
+    consentVersion: varchar("consent_version", { length: 20 }).notNull(),
+    consentAt: datetime("consent_at", { fsp: 3 }).notNull(),
+    createdAt: datetime("created_at", { fsp: 3 }).notNull(),
+    /** Última alteração; conta o prazo do contato aberto esquecido. */
+    updatedAt: datetime("updated_at", { fsp: 3 }).notNull(),
+    /** Encerramento; conta o prazo de 6 meses. */
+    closedAt: datetime("closed_at", { fsp: 3 }),
+    anonymizedAt: datetime("anonymized_at", { fsp: 3 }),
+  },
+  (table) => [
+    index("contacts_status_created_idx").on(table.status, table.createdAt),
+    index("contacts_offer_phone_idx").on(table.offerId, table.phone),
+  ],
 );

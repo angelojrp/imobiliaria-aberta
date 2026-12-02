@@ -120,6 +120,10 @@ project_structure:
       status: implemented
       responsibility: "Páginas públicas, busca e anúncio com WhatsApp."
       implemented: "Página inicial com o catálogo e a busca por finalidade, tipo e localidade (src/routes/home.tsx, #20), redesenhada com o sistema visual (ADR-008, #65): cabeçalho, chamada, busca, atalhos por tipo, cartões, resultados com filtros removíveis, estados vazios e rodapé (src/views/site.tsx, src/views/offer-card.tsx). Página Sobre (/sobre, src/routes/about.tsx, #66): 404 e fora do menu sem a história. Página Equipe (/equipe, src/routes/team.tsx, #67): só com 2 ou mais pessoas visíveis; com 1, o cartão dela fica na home. Página Contato (/contato, src/routes/contact.tsx, #68): sem formulário nem mapa de terceiros; existe com ao menos um meio de contato (hasContact). Busca com cada imóvel uma vez (listPublishedListings, #74): o cartão traz todas as ofertas publicadas e disponíveis e destaca a da finalidade filtrada; o título é o único link e cobre o cartão. Página do imóvel (/imoveis/:id, src/routes/listing.tsx, #21): carrossel em scroll-snap com âncoras #foto-n, lightbox em <dialog> (assets/galeria.js, melhoria progressiva; sem JavaScript, /imoveis/:id/fotos), WhatsApp do corretor responsável ou do site com mensagem pronta, canonical e Open Graph; 410 quando nenhuma oferta está no ar e 404 para endereço que não existe."
+    contacts:
+      status: implemented
+      responsibility: "Pedidos de visita e de informação do anúncio e o atendimento no painel (ADR-010, #166)."
+      implemented: "Formulário no anúncio (POST /imoveis/:id/pedido, src/routes/listing.tsx e src/views/contact-form.tsx) com consentimento contact-v1, campo isca, carimbo assinado, limite por IP e teto global; tabela contacts (migração 0012); tela Contatos (/painel/contatos, src/routes/panel/contacts.tsx) com abas por situação, detalhe, situação editável e Apagar agora; pendência Contatos sem resposta no início do painel; aviso /privacidade (src/routes/privacy.tsx); prazo e anonimização em src/contacts/contacts.ts, com a limpeza de src/contacts/retention.ts."
     marketplace_feed:
       status: planned
       responsibility: "Feed autenticado e autorização do marketplace (ADR-004)."
@@ -361,7 +365,9 @@ media:
 # ─────────────────────────────────────────────────────────────────────────────
 
 personal_data:
-  status: planned
+  status: partial
+  implemented: "Caso contact (#166): tabela contacts, consentimento, formulário público protegido, matriz de acesso, Apagar agora, prazos com limpeza idempotente, /privacidade e teste-sentinela (test/contacts.test.ts). Origem da visita pela lista fechada de src/site/origin.ts, que a #154 reaproveita."
+  planned: "E-mail e Apagar meus dados (#167), atribuição pelo rodízio (#168), visits e agenda (#169), etapas e motivo da perda (#170), property_owners (#171) e search_alerts (#175)."
   decision: ../../docs/adr/adr-010-dados-pessoais-de-terceiros.md
   controller: "O dono da instalação é o controlador (LGPD); hospedagem e e-mail de envio são operadores. O projeto não recebe dado nenhum."
   cases:
@@ -442,5 +448,5 @@ testing:
     - "Toda rota nova tem teste do caso feliz e de um caso de erro."
     - "Os arquivos de teste rodam um por vez (fileParallelism: false): compartilham o banco de testes."
     - "Testes de autenticação usam test/auth-helpers.ts: cookies simulados, entrada por link e um autenticador WebAuthn em software."
-    - "Testes do catálogo limpam imóveis, ofertas, fotos e campos adicionais com resetCatalogData() antes de resetAuthData()."
+    - "Testes do catálogo limpam imóveis, ofertas, fotos, campos adicionais e contatos com resetCatalogData() antes de resetAuthData()."
     - "createTestApp() grava as fotos num diretório temporário próprio (MEDIA_DIR); as imagens de teste e os metadados fictícios ficam em test/fixtures/images.ts."

@@ -1,0 +1,138 @@
+import type { FastifyInstance } from "fastify";
+import { RETENTION_MONTHS } from "../contacts/model.js";
+import { formatCreci } from "../site/creci.js";
+import {
+  formatWhatsapp,
+  type SiteIdentity,
+  type SiteSettings,
+  whatsappUrl,
+} from "../site/settings.js";
+import { PublicPage } from "../views/site.js";
+
+export interface PrivacyOptions {
+  site: SiteSettings;
+}
+
+/** Canais para pedir a exclusão e os demais direitos do titular, a partir da identidade. */
+function Channels({ identity }: { identity: SiteIdentity }): JSX.Element {
+  const items: JSX.Element[] = [];
+  if (identity.whatsapp) {
+    items.push(
+      <li>
+        <a href={whatsappUrl(identity.whatsapp)} rel="noopener noreferrer" safe>
+          {`WhatsApp ${formatWhatsapp(identity.whatsapp)}`}
+        </a>
+      </li>,
+    );
+  }
+  if (identity.email) {
+    items.push(
+      <li>
+        <a href={`mailto:${identity.email}`} safe>
+          {`E-mail ${identity.email}`}
+        </a>
+      </li>,
+    );
+  }
+  if (identity.phone) {
+    items.push(<li safe>{`Telefone ${formatWhatsapp(identity.phone)}`}</li>);
+  }
+  if (identity.address) {
+    items.push(<li safe>{`Endereço ${identity.address}`}</li>);
+  }
+  if (items.length === 0) {
+    return <p>Fale com a gente pelos contatos que aparecem no anúncio.</p>;
+  }
+  return <ul>{items}</ul>;
+}
+
+/**
+ * Aviso de privacidade (/privacidade, ADR-010 §1), montado a partir da
+ * identidade do site: quem é o controlador, o que o formulário do anúncio
+ * guarda, para quê, com qual base legal, por quanto tempo e como apagar. Existe
+ * em toda instalação, porque o formulário do anúncio aponta para ele.
+ */
+export async function privacyRoutes(app: FastifyInstance, { site }: PrivacyOptions): Promise<void> {
+  app.get("/privacidade", async (_request, reply) => {
+    const identity = await site.identity();
+    const html = await (
+      <PublicPage identity={identity} title={`Privacidade · ${identity.name}`} current="">
+        <div class="wrap page-body">
+          <div class="page-hero">
+            <p class="eyebrow">Privacidade</p>
+            <h1>Como cuidamos dos seus dados</h1>
+          </div>
+          <div class="stack privacy">
+            <section class="stack" aria-labelledby="quem">
+              <h2 id="quem">Quem cuida dos dados</h2>
+              <p safe>
+                {`${identity.name} decide o que é feito com os dados deixados neste site e responde por eles (controlador, na Lei Geral de Proteção de Dados, Lei 13.709/2018).${identity.creci ? ` ${formatCreci(identity.creci)}.` : ""}`}
+              </p>
+              <p>
+                A hospedagem do site e o serviço de e-mail contratados guardam e transmitem os dados
+                só para o site funcionar. Ninguém mais recebe esses dados.
+              </p>
+            </section>
+            <section class="stack" aria-labelledby="pedido">
+              <h2 id="pedido">Pedido de visita ou de informação</h2>
+              <p>
+                Quando você pede uma visita ou mais informações no anúncio de um imóvel, guardamos:
+              </p>
+              <ul>
+                <li>seu nome e telefone com DDD;</li>
+                <li>
+                  se o pedido é de visita ou de informação, o melhor período e a mensagem, se
+                  houver;
+                </li>
+                <li>o imóvel do anúncio e por onde você chegou a ele (busca, QR Code, link);</li>
+                <li>a versão do texto de autorização que você marcou e o momento em que marcou.</li>
+              </ul>
+              <p>
+                <b>Para quê:</b> só para retornar o contato sobre aquele imóvel e acompanhar o
+                atendimento. <b>Base legal:</b> o seu consentimento (art. 7º, I), dado na caixa do
+                formulário. Sem ela marcada, o pedido não é gravado.
+              </p>
+              <p>
+                <b>Quem vê:</b> as pessoas da equipe que usam o painel do site, e o corretor só os
+                pedidos dos imóveis que ele atende. Os pedidos nunca aparecem no site nem são
+                enviados a portais.
+              </p>
+            </section>
+            <section class="stack" aria-labelledby="prazo">
+              <h2 id="prazo">Por quanto tempo</h2>
+              <p>
+                {`Nome, telefone e mensagem são apagados ${RETENTION_MONTHS} meses depois do encerramento do atendimento. Um pedido sem nenhuma movimentação por ${RETENTION_MONTHS} meses também é encerrado e apagado. Depois disso, fica só uma contagem sem identificação (por exemplo, quantos pedidos um imóvel recebeu no mês).`}
+              </p>
+              <p>
+                As cópias de segurança da hospedagem podem guardar o dado apagado até serem
+                substituídas pelas seguintes.
+              </p>
+            </section>
+            <section class="stack" aria-labelledby="visita">
+              <h2 id="visita">Quem só visita o site</h2>
+              <p>
+                O site não guarda o endereço IP, o navegador nem um identificador de quem só olha os
+                anúncios. O único cookie do formulário é o de segurança, que impede envios forjados
+                por outros sites. O registro técnico da hospedagem anota os acessos pelo prazo dela,
+                sem o conteúdo do formulário.
+              </p>
+              <p>
+                A conversa pelo WhatsApp fica no aplicativo, fora do site, e não segue este aviso.
+              </p>
+            </section>
+            <section class="stack" aria-labelledby="direitos">
+              <h2 id="direitos">Como apagar e seus direitos</h2>
+              <p>
+                Você pode pedir a qualquer momento para ver, corrigir ou apagar seus dados, ou
+                retirar a autorização (art. 18 da LGPD). O pedido é atendido sem custo. Fale com a
+                gente:
+              </p>
+              <Channels identity={identity} />
+            </section>
+          </div>
+        </div>
+      </PublicPage>
+    );
+    return reply.type("text/html; charset=utf-8").send(html);
+  });
+}
