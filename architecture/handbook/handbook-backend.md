@@ -212,17 +212,26 @@ Um **imóvel** (`properties`) descreve o bem; cada **oferta** (`offers`) traz fi
 
 | Peça | Onde |
 | --- | --- |
-| Tipos, finalidades, estados, precisão da localização, rótulos, preço (centavos ↔ texto) e coordenadas | [`src/catalog/model.ts`](../../src/catalog/model.ts) |
+| Tipos, finalidades, estados, precisão da localização, rótulos, preço (centavos ↔ texto), coordenadas, condições da oferta e custos mensais (`monthlyCosts`) | [`src/catalog/model.ts`](../../src/catalog/model.ts) |
 | Schemas e validação dos formulários | [`src/catalog/forms.ts`](../../src/catalog/forms.ts) |
 | Consultas e gravações (painel e site) | [`src/catalog/catalog.ts`](../../src/catalog/catalog.ts) |
 | Telas do painel (`/painel/imoveis/*`) | [`src/routes/panel/catalog.tsx`](../../src/routes/panel/catalog.tsx) |
-| Catálogo público e busca (`/?finalidade=&tipo=&local=`) | [`src/routes/home.tsx`](../../src/routes/home.tsx) |
+| Catálogo público e busca (`/?finalidade=&tipo=&local=&financiamento=&animais=`) | [`src/routes/home.tsx`](../../src/routes/home.tsx) |
 | Campos e resumo das características | [`src/views/catalog.tsx`](../../src/views/catalog.tsx) |
 | Campos adicionais por tipo (`/painel/imoveis/campos`, só o dono) | [`src/routes/panel/attributes.tsx`](../../src/routes/panel/attributes.tsx) |
 | Quem mantém cada imóvel (`canManageProperty`, `managedPropertiesFilter`) | [`src/catalog/access.ts`](../../src/catalog/access.ts) |
 | UFs e municípios do IBGE (`listStates`, `listCities`, `findCity`), ligação dos imóveis antigos (`linkLegacyCities`) e pendentes (`pendingCityFilter`) | [`src/catalog/places.ts`](../../src/catalog/places.ts) |
 | Lista de municípios que muda com a UF, com busca (melhoria progressiva) | [`assets/municipios.js`](../../assets/municipios.js) |
 | Carga das listas do IBGE (`npm run ibge -- baixar` e `sql`) | [`scripts/ibge-localidades.ts`](../../scripts/ibge-localidades.ts) |
+
+### Custos e condições da oferta (#153)
+
+Condomínio, IPTU e as condições (venda: financiamento, FGTS, permuta; aluguel: animais, mobiliado, seguro-fiança, caução; as duas: documentação em dia) são **colunas de `offers`**, não campos adicionais por tipo.
+
+- **Formulário:** `parseTerms(body, finalidade)` em [`src/catalog/forms.ts`](../../src/catalog/forms.ts). Valores em reais no formato brasileiro, opcionais; as caixas de marcação chegam como `"1"`. Só as condições da finalidade são lidas, as outras viram `false`. `parseOffer` já inclui os custos.
+- **Gravar:** `createListing` e `addOffer` recebem `terms` dentro de `OfferInput`; a oferta existente usa `updateOfferTerms` pela rota `POST .../ofertas/:offerId/custos`.
+- **Exibir:** use `monthlyCosts` (total só no aluguel; `null` sem condomínio e sem IPTU, e então não se mostra o bloco) e `markedConditions`, que `listPublishedOffers` já entrega em `terms`. Não recalcule o total na tela nem o grave em coluna.
+- **Nova condição:** acrescente o código à lista de `model.ts`, o rótulo, a coluna (migração com `DEFAULT false`) e a entrada de `termsFields` em `forms.ts`.
 
 ### Escopo do corretor (#139)
 

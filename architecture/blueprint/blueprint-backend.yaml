@@ -292,7 +292,7 @@ catalog:
     properties: "Imóvel: tipo, título, descrição, seo_title e seo_description (texto para o Google que o corretor escreve; vazio usa o gerado, #152), características opcionais (quartos, banheiros, vagas, área útil e do terreno em m², com até uma casa decimal) e localização (city_code do município, bairro, referência, ponto opcional e precisão exibida). city guarda só o texto livre anterior à #163, enquanto city_code é null."
     states: "UFs do IBGE (#163): code (sigla, char(2), chave), ibge_code (2 dígitos, único) e name. Tabela de referência, carregada por migração."
     cities: "Municípios do IBGE (#163): ibge_code (7 dígitos, chave), name (oficial) e state_code (FK para states). Índice state_code + name. properties.city_code aponta para ibge_code, sem cascata."
-    offers: "Oferta de um imóvel: finalidade, preço em centavos, estado e data da última publicação. No máximo uma por finalidade (índice único property_id + purpose)."
+    offers: "Oferta de um imóvel: finalidade, preço em centavos, estado e data da última publicação. No máximo uma por finalidade (índice único property_id + purpose). Custos e condições (#153, migração 0014): condo_fee_cents e iptu_cents (centavos, nulos = não informado), iptu_period (month ou year) e oito booleanos de condição (accepts_financing, accepts_fgts, accepts_exchange, accepts_pets, furnished, surety_insurance, security_deposit, documents_ok)."
     property_attributes: "Campo adicional de um tipo de imóvel (ADR-007): nome único por tipo, formato (text ou number), unidade e is_public (padrão false)."
     property_attribute_values: "Valor de um campo num imóvel (chave property_id + attribute_id): text_value ou number_value; em branco = sem linha. FK para o campo sem cascata."
     property_photos: "Fotos do imóvel (não da oferta): chave no armazenamento, formato conferido, dimensões de exibição, tamanho e posição (1 = principal)."
@@ -303,6 +303,10 @@ catalog:
     statuses: [draft, published, withdrawn]
     location_precisions: [city, neighborhood, reference, point]
     attribute_value_types: [text, number]
+    iptu_periods: [month, year]
+    sale_conditions: [acceptsFinancing, acceptsFgts, acceptsExchange]
+    rent_conditions: [acceptsPets, furnished, suretyInsurance, securityDeposit]
+    common_conditions: [documentsOk]
   places:
     source: "src/catalog/places.ts"
     data: "data/ibge/ufs.csv e data/ibge/municipios.csv (fonte, data de referência e licença em data/ibge/README.md)"
@@ -329,6 +333,8 @@ catalog:
     - "Filtros novos (disponibilidade, divulgação) se somam ao de publicação, nunca o substituem."
     - "Formulários: o schema TypeBox limita formato e tamanho; as regras ficam em src/catalog/forms.ts, que devolve mensagens fixas por campo."
     - "Erro de formulário responde 400 com a página de novo, os valores digitados escapados e as mensagens junto dos campos."
+    - "Custos e condições da oferta (#153): colunas de offers, não campos adicionais (ADR-007). Condomínio e IPTU opcionais e positivos, em centavos; o IPTU anual é exibido por mês (÷12, arredondado). parseTerms só lê as condições da finalidade da oferta e descarta as outras. monthlyCosts devolve null sem condomínio e sem IPTU (o anúncio omite o bloco 'Quanto custa por mês') e só calcula o total mensal estimado (aluguel + condomínio + IPTU mensal) no aluguel."
+    - "Busca pública (#153): financiamento=1 e animais=1 entram em listPublishedOffers (acceptsFinancing exige finalidade sale, acceptsPets exige rent); valor diferente de 1 responde 400. A edição dos custos de uma oferta existente é POST /painel/imoveis/:id/ofertas/:offerId/custos, dentro de catalogRoutes."
     - "Campos adicionais (ADR-007): só o dono define; dono, assistente e corretor (nos imóveis dele) preenchem. Tipo do imóvel e formato não mudam depois de criados; até 20 campos por tipo."
     - "O site mostra um campo adicional só se is_public = true, o valor estiver preenchido e o campo for do tipo atual do imóvel; a leitura passa por listPublishedOffers."
     - "Campo com valores não é excluído (FK sem cascata); para tirá-lo do site, desmarca-se is_public."

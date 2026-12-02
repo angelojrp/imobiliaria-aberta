@@ -38,7 +38,13 @@ import {
 } from "../views/catalog.js";
 import { Icon } from "../views/icons.js";
 import { photoOgUrl, photoVariantUrl, portraitImage, responsivePhoto } from "../views/images.js";
-import { PriceLine, PUBLIC_PHOTO_PREFIX, PURPOSE_BADGES } from "../views/offer-card.js";
+import {
+  ConditionsList,
+  CostsBlock,
+  PriceLine,
+  PUBLIC_PHOTO_PREFIX,
+  PURPOSE_BADGES,
+} from "../views/offer-card.js";
 import {
   EmptyState,
   IDENTITY_PREFIX,
@@ -483,6 +489,8 @@ function ListingPage({
           ) : (
             ""
           )}
+          <CostsBlock offer={featured} />
+          <ConditionsList offer={featured} />
           {listing.attributes.length > 0 ? (
             <section class="stack" aria-labelledby="detalhes">
               <h2 id="detalhes">Mais detalhes</h2>

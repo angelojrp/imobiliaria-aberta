@@ -15,13 +15,19 @@ import type {
   AttributeValue,
   NewAttributeInput,
   OfferInput,
+  OfferTermsInput,
   PropertyInput,
 } from "./forms.js";
 import {
   type AttributeValueType,
   type LocationData,
   MAX_ATTRIBUTES_PER_TYPE,
+  type MonthlyCosts,
+  markedConditions,
   matchesLocality,
+  monthlyCosts,
+  noConditions,
+  type OfferCondition,
   type OfferPurpose,
   type PropertyType,
   type PublicLocation,
@@ -85,12 +91,23 @@ function isDuplicateKey(error: unknown): boolean {
   return (cause as { code?: string }).code === "ER_DUP_ENTRY";
 }
 
+/** Colunas de custos e condições (#153); sem `terms`, a oferta fica sem custos nem condições. */
+function termsColumns(terms: OfferTermsInput | undefined) {
+  return {
+    condoFeeCents: terms?.condoFeeCents ?? null,
+    iptuCents: terms?.iptuCents ?? null,
+    iptuPeriod: terms?.iptuPeriod ?? ("month" as const),
+    ...(terms?.conditions ?? noConditions()),
+  };
+}
+
 function offerRow(propertyId: string, offer: OfferInput, now: Date) {
   return {
     id: randomUUID(),
     propertyId,
     purpose: offer.purpose,
     priceCents: offer.priceCents,
+    ...termsColumns(offer.terms),
     status: "draft" as const,
     publishedAt: null,
     available: true,
@@ -217,6 +234,36 @@ export async function addOffer(
 const offerOf = (propertyId: string, offerId: string) =>
   and(eq(offers.id, offerId), eq(offers.propertyId, propertyId));
 
+/** A oferta do imóvel, ou null se não existir. */
+export async function findOffer(
+  db: Database,
+  propertyId: string,
+  offerId: string,
+): Promise<Offer | null> {
+  const [offer] = await db.select().from(offers).where(offerOf(propertyId, offerId)).limit(1);
+  return offer ?? null;
+}
+
+/**
+ * Grava os custos e as condições (#153) de uma oferta, publicada ou não.
+ * Retorna false se ela não existir.
+ */
+export async function updateOfferTerms(
+  db: Database,
+  propertyId: string,
+  offerId: string,
+  terms: OfferTermsInput,
+): Promise<boolean> {
+  const now = new Date();
+  const [result] = await db
+    .update(offers)
+    .set({ ...termsColumns(terms), updatedAt: now })
+    .where(offerOf(propertyId, offerId));
+  if (result.affectedRows === 0) return false;
+  await touchProperty(db, propertyId, now);
+  return true;
+}
+
 async function touchProperty(db: Database, propertyId: string, now: Date) {
   await db.update(properties).set({ updatedAt: now }).where(eq(properties.id, propertyId));
 }
@@ -322,6 +369,8 @@ export interface PublicOffer {
   purpose: OfferPurpose;
   priceCents: number;
   publishedAt: Date | null;
+  /** Custos mensais e condições marcadas (#153). */
+  terms: PublicTerms;
   property: Pick<
     Property,
     | "type"
@@ -348,6 +397,16 @@ export interface PublicOffer {
   responsible: TeamMember | undefined;
 }
 
+/**
+ * Custos e condições de uma oferta prontos para o site (#153). `costs` é null
+ * sem condomínio e sem IPTU (o anúncio omite o bloco); `conditions` traz só as
+ * marcadas e válidas para a finalidade.
+ */
+export interface PublicTerms {
+  costs: MonthlyCosts | null;
+  conditions: OfferCondition[];
+}
+
 /** Campo adicional pronto para o site: nome, valor e unidade. */
 export interface PublicAttribute {
   label: string;
@@ -364,6 +423,10 @@ export interface PublicOfferFilters {
   locality?: string;
   /** Só as ofertas de um imóvel (página do imóvel, #21). */
   propertyId?: string;
+  /** Só vendas que aceitam financiamento (#153). */
+  acceptsFinancing?: boolean;
+  /** Só aluguéis que aceitam animais (#153). */
+  acceptsPets?: boolean;
 }
 
 /**
@@ -386,6 +449,17 @@ export async function listPublishedOffers(
       purpose: offers.purpose,
       priceCents: offers.priceCents,
       publishedAt: offers.publishedAt,
+      condoFeeCents: offers.condoFeeCents,
+      iptuCents: offers.iptuCents,
+      iptuPeriod: offers.iptuPeriod,
+      acceptsFinancing: offers.acceptsFinancing,
+      acceptsFgts: offers.acceptsFgts,
+      acceptsExchange: offers.acceptsExchange,
+      acceptsPets: offers.acceptsPets,
+      furnished: offers.furnished,
+      suretyInsurance: offers.suretyInsurance,
+      securityDeposit: offers.securityDeposit,
+      documentsOk: offers.documentsOk,
       type: properties.type,
       title: properties.title,
       description: properties.description,
@@ -419,6 +493,13 @@ export async function listPublishedOffers(
         filters.purpose ? eq(offers.purpose, filters.purpose) : undefined,
         filters.type ? eq(properties.type, filters.type) : undefined,
         filters.propertyId ? eq(properties.id, filters.propertyId) : undefined,
+        // Financiamento é condição de venda; animais, de aluguel (#153).
+        filters.acceptsFinancing
+          ? and(eq(offers.purpose, "sale"), eq(offers.acceptsFinancing, true))
+          : undefined,
+        filters.acceptsPets
+          ? and(eq(offers.purpose, "rent"), eq(offers.acceptsPets, true))
+          : undefined,
       ),
     )
     .orderBy(desc(offers.publishedAt), asc(offers.id));
@@ -435,6 +516,17 @@ export async function listPublishedOffers(
       purpose,
       priceCents,
       publishedAt,
+      condoFeeCents,
+      iptuCents,
+      iptuPeriod,
+      acceptsFinancing,
+      acceptsFgts,
+      acceptsExchange,
+      acceptsPets,
+      furnished,
+      suretyInsurance,
+      securityDeposit,
+      documentsOk,
       legacyCity,
       cityName,
       state,
@@ -451,6 +543,19 @@ export async function listPublishedOffers(
       purpose,
       priceCents,
       publishedAt,
+      terms: {
+        costs: monthlyCosts({ purpose, priceCents, condoFeeCents, iptuCents, iptuPeriod }),
+        conditions: markedConditions(purpose, {
+          acceptsFinancing,
+          acceptsFgts,
+          acceptsExchange,
+          acceptsPets,
+          furnished,
+          suretyInsurance,
+          securityDeposit,
+          documentsOk,
+        }),
+      },
       property,
       location: publicLocation({
         city: cityName ?? legacyCity,
@@ -739,7 +844,10 @@ export async function setResponsibleMember(
 }
 
 /** Oferta dentro de um imóvel do site: finalidade e preço. */
-export type PublicOfferSummary = Pick<PublicOffer, "id" | "purpose" | "priceCents" | "publishedAt">;
+export type PublicOfferSummary = Pick<
+  PublicOffer,
+  "id" | "purpose" | "priceCents" | "publishedAt" | "terms"
+>;
 
 /**
  * Imóvel do site público (#74): aparece uma vez, com todas as ofertas
@@ -747,7 +855,7 @@ export type PublicOfferSummary = Pick<PublicOffer, "id" | "purpose" | "priceCent
  * filtrada, ou a publicada mais recente); `offers` começa por ela.
  */
 export interface PublicListing
-  extends Omit<PublicOffer, "id" | "purpose" | "priceCents" | "publishedAt"> {
+  extends Omit<PublicOffer, "id" | "purpose" | "priceCents" | "publishedAt" | "terms"> {
   id: string;
   offers: PublicOfferSummary[];
   featured: PublicOfferSummary;
@@ -771,6 +879,7 @@ export function groupListings(list: PublicOffer[], purpose?: OfferPurpose): Publ
       id: _id,
       purpose: _purpose,
       priceCents: _price,
+      terms: _terms,
       publishedAt,
       propertyId,
       ...rest
@@ -780,6 +889,7 @@ export function groupListings(list: PublicOffer[], purpose?: OfferPurpose): Publ
       purpose: offer.purpose,
       priceCents: offer.priceCents,
       publishedAt: offer.publishedAt,
+      terms: offer.terms,
     });
     listings.push({
       ...rest,

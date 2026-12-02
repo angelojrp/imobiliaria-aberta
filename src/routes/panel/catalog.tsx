@@ -13,6 +13,7 @@ import {
   attributesOfProperty,
   createListing,
   DuplicatePurposeError,
+  findOffer,
   findProperty,
   listProperties,
   type PropertyWithOffers,
@@ -22,6 +23,7 @@ import {
   setOfferAvailability,
   setResponsibleMember,
   updateOfferPrice,
+  updateOfferTerms,
   updateProperty,
   withdrawOffer,
 } from "../../catalog/catalog.js";
@@ -33,21 +35,30 @@ import {
   NewListingBody,
   NewOfferBody,
   OfferPriceBody,
+  OfferTermsBody,
   PropertyBody,
   parseAttributeValues,
   parseOffer,
   parsePrice,
   parseProperty,
+  parseTerms,
 } from "../../catalog/forms.js";
 import {
+  COMMON_CONDITIONS,
+  CONDITION_LABELS,
+  conditionsFor,
   formatOfferPrice,
+  formatPrice,
   formatPriceInput,
+  monthlyCosts,
   OFFER_PURPOSE_LABELS,
   OFFER_PURPOSES,
   OFFER_STATUS_LABELS,
   type OfferStatus,
   PROPERTY_TYPE_LABELS,
   publicLocation,
+  RENT_CONDITIONS,
+  SALE_CONDITIONS,
   trimDecimal,
 } from "../../catalog/model.js";
 import { listPhotos, type Photo, photoSummaries } from "../../catalog/photos.js";
@@ -71,6 +82,7 @@ import {
   type PlaceOptions,
   PriceInput,
   PropertyFields,
+  TermsFields,
 } from "../../views/catalog.js";
 import { ActionButton, CsrfField, formatDate, Notice, Section } from "../../views/forms.js";
 import { Icon } from "../../views/icons.js";
@@ -85,6 +97,7 @@ const NOTICES: Record<string, string> = {
   "imovel-salvo": "Dados do imóvel salvos.",
   "oferta-criada": "Oferta criada em rascunho.",
   "preco-salvo": "Preço salvo.",
+  "custos-salvos": "Custos e condições salvos.",
   "oferta-publicada": "Oferta publicada. Ela já aparece no site.",
   "oferta-retirada": "Oferta retirada do site. Ela continua aqui e pode ser publicada de novo.",
   "ja-publicada": "A oferta já estava publicada.",
@@ -172,7 +185,45 @@ const PROPERTY_FIELDS = [
   "longitude",
   "locationPrecision",
 ] as const;
-const OFFER_FIELDS = ["purpose", "price"] as const;
+const OFFER_FIELDS = [
+  "purpose",
+  "price",
+  "condoFee",
+  "iptu",
+  "iptuPeriod",
+  ...SALE_CONDITIONS,
+  ...RENT_CONDITIONS,
+  ...COMMON_CONDITIONS,
+] as const;
+
+/** Valores do formulário de custos e condições da oferta gravada (#153). */
+function termsValues(offer: PropertyWithOffers["offers"][number]): FormValues {
+  const values: FormValues = {
+    condoFee: offer.condoFeeCents === null ? "" : formatPriceInput(offer.condoFeeCents),
+    iptu: offer.iptuCents === null ? "" : formatPriceInput(offer.iptuCents),
+    iptuPeriod: offer.iptuPeriod,
+  };
+  for (const condition of conditionsFor(offer.purpose)) {
+    if (offer[condition]) values[condition] = "1";
+  }
+  return values;
+}
+
+/** Resumo dos custos e das condições gravadas, para a lista de ofertas do painel. */
+function termsSummary(offer: PropertyWithOffers["offers"][number]): string {
+  const parts: string[] = [];
+  const costs = monthlyCosts(offer);
+  if (costs?.condoFeeCents != null)
+    parts.push(`Condomínio ${formatPrice(costs.condoFeeCents)}/mês`);
+  if (costs?.iptuMonthlyCents != null)
+    parts.push(`IPTU ${formatPrice(costs.iptuMonthlyCents)}/mês`);
+  if (costs?.monthlyTotalCents != null)
+    parts.push(`Total ${formatPrice(costs.monthlyTotalCents)}/mês`);
+  for (const condition of conditionsFor(offer.purpose)) {
+    if (offer[condition]) parts.push(CONDITION_LABELS[condition]);
+  }
+  return parts.join(" · ");
+}
 
 const numberValue = (value: number | null) => (value === null ? "" : String(value));
 /** Área no formulário com vírgula decimal: 120.5 → "120,5". */
@@ -220,6 +271,7 @@ interface PropertyPageState {
   property?: { values: FormValues; errors: FieldErrors };
   newOffer?: { values: FormValues; errors: FieldErrors };
   price?: { offerId: string; values: FormValues; errors: FieldErrors };
+  terms?: { offerId: string; values: FormValues; errors: FieldErrors };
   /** Mensagens do envio de fotos que falhou. */
   photoErrors?: string[];
 }
@@ -713,6 +765,11 @@ export const catalogRoutes: FastifyPluginAsyncTypebox<CatalogOptions> = async (
               state.price?.offerId === offer.id
                 ? state.price
                 : { values: { price: formatPriceInput(offer.priceCents) }, errors: {} };
+            const terms =
+              state.terms?.offerId === offer.id
+                ? state.terms
+                : { values: termsValues(offer), errors: {} };
+            const summary = termsSummary(offer);
             const offerUrl = `${action}/ofertas/${offer.id}`;
             return (
               <article class="offer">
@@ -786,6 +843,23 @@ export const catalogRoutes: FastifyPluginAsyncTypebox<CatalogOptions> = async (
                     Salvar preço
                   </button>
                 </form>
+                <details class="terms" open={Boolean(state.terms?.offerId === offer.id)}>
+                  <summary>Custos e condições</summary>
+                  <p class="small t2" data-terms-summary safe>
+                    {summary || "Nenhum custo ou condição informado."}
+                  </p>
+                  <form method="post" action={`${offerUrl}/custos`} class="pn-form">
+                    <CsrfField token={csrf} />
+                    <TermsFields
+                      values={terms.values}
+                      errors={terms.errors}
+                      purposes={[offer.purpose]}
+                    />
+                    <button type="submit" class="btn btn-secondary btn-sm">
+                      Salvar custos e condições
+                    </button>
+                  </form>
+                </details>
               </article>
             );
           })}
@@ -1055,6 +1129,32 @@ export const catalogRoutes: FastifyPluginAsyncTypebox<CatalogOptions> = async (
       }
       if (!(await updateOfferPrice(db, id, offerId, parsed.value))) return notFound(reply);
       return reply.redirect(propertyUrl(id, "preco-salvo"), 303);
+    },
+  );
+
+  app.post(
+    "/:id/ofertas/:offerId/custos",
+    { schema: { params: OfferParams, body: OfferTermsBody }, attachValidation: true },
+    async (request, reply) => {
+      const { id, offerId } = request.params;
+      const values = formValues(request.body, OFFER_FIELDS.slice(2));
+      const offer = await findOffer(db, id, offerId);
+      if (!offer) return notFound(reply);
+      if (request.validationError) {
+        return rerender(reply, id, {
+          notice: INVALID_FORM,
+          terms: { offerId, values, errors: {} },
+        });
+      }
+      const parsed = parseTerms(values, offer.purpose);
+      if (!parsed.ok) {
+        return rerender(reply, id, {
+          notice: FORM_ERROR,
+          terms: { offerId, values, errors: parsed.errors },
+        });
+      }
+      if (!(await updateOfferTerms(db, id, offerId, parsed.value))) return notFound(reply);
+      return reply.redirect(propertyUrl(id, "custos-salvos"), 303);
     },
   );
 

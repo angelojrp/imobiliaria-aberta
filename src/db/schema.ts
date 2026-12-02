@@ -18,6 +18,7 @@ import {
 } from "drizzle-orm/mysql-core";
 import type {
   AttributeValueType,
+  IptuPeriod,
   LocationPrecision,
   OfferPurpose,
   OfferStatus,
@@ -254,6 +255,29 @@ export const offers = mysqlTable(
     purpose: varchar("purpose", { length: 10 }).$type<OfferPurpose>().notNull(),
     /** Preço em centavos de real: valor total na venda, mensal no aluguel. */
     priceCents: bigint("price_cents", { mode: "number", unsigned: true }).notNull(),
+    /**
+     * Custos mensais (#153), em centavos como o preço. Null = não informado;
+     * sem condomínio e sem IPTU, o anúncio não mostra o bloco de custos.
+     */
+    condoFeeCents: bigint("condo_fee_cents", { mode: "number", unsigned: true }),
+    /** IPTU no período de iptu_period ("month" ou "year"); o anúncio mostra por mês. */
+    iptuCents: bigint("iptu_cents", { mode: "number", unsigned: true }),
+    iptuPeriod: varchar("iptu_period", { length: 5 })
+      .$type<IptuPeriod>()
+      .notNull()
+      .default("month"),
+    /**
+     * Condições marcadas pelo corretor (#153; src/catalog/model.ts). As de venda
+     * e as de aluguel só valem para a finalidade da oferta; desmarcada = false.
+     */
+    acceptsFinancing: boolean("accepts_financing").notNull().default(false),
+    acceptsFgts: boolean("accepts_fgts").notNull().default(false),
+    acceptsExchange: boolean("accepts_exchange").notNull().default(false),
+    acceptsPets: boolean("accepts_pets").notNull().default(false),
+    furnished: boolean("furnished").notNull().default(false),
+    suretyInsurance: boolean("surety_insurance").notNull().default(false),
+    securityDeposit: boolean("security_deposit").notNull().default(false),
+    documentsOk: boolean("documents_ok").notNull().default(false),
     status: varchar("status", { length: 12 }).$type<OfferStatus>().notNull(),
     /** Última publicação; null enquanto rascunho. */
     publishedAt: datetime("published_at", { fsp: 3 }),

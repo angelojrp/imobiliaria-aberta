@@ -1,15 +1,22 @@
 import { Type } from "typebox";
 import {
   type AttributeValueType,
+  COMMON_CONDITIONS,
+  conditionsFor,
+  type IptuPeriod,
   isAttributeValueType,
+  isIptuPeriod,
   isLocationPrecision,
   isOfferPurpose,
   isPropertyType,
   type LocationPrecision,
+  type OfferCondition,
   type OfferPurpose,
   type PropertyType,
   parseCoordinate,
   parsePriceCents,
+  RENT_CONDITIONS,
+  SALE_CONDITIONS,
 } from "./model.js";
 import type { City } from "./places.js";
 
@@ -49,9 +56,23 @@ const propertyFields = {
  */
 const formAction = { acao: Type.Optional(Type.Literal("municipios")) };
 
+/**
+ * Custos e condições da oferta (#153). As condições são caixas de marcação: o
+ * navegador só envia as marcadas, com o valor "1".
+ */
+const termsFields = {
+  condoFee: text(30),
+  iptu: text(30),
+  iptuPeriod: text(10),
+  ...Object.fromEntries(
+    [...SALE_CONDITIONS, ...RENT_CONDITIONS, ...COMMON_CONDITIONS].map((name) => [name, text(5)]),
+  ),
+};
+
 const offerFields = {
   purpose: text(10),
   price: text(30),
+  ...termsFields,
 };
 
 const csrf = { _csrf: Type.Optional(Type.String({ maxLength: 200 })) };
@@ -71,6 +92,10 @@ export const NewOfferBody = Type.Object(
 );
 export const OfferPriceBody = Type.Object(
   { ...csrf, price: text(30) },
+  { additionalProperties: false },
+);
+export const OfferTermsBody = Type.Object(
+  { ...csrf, ...termsFields },
   { additionalProperties: false },
 );
 
@@ -106,9 +131,19 @@ export interface PropertyInput extends LocationInput {
   landArea: number | null;
 }
 
+/** Custos e condições da oferta (#153); as condições que não valem para a finalidade ficam false. */
+export interface OfferTermsInput {
+  condoFeeCents: number | null;
+  iptuCents: number | null;
+  iptuPeriod: IptuPeriod;
+  conditions: Record<OfferCondition, boolean>;
+}
+
 export interface OfferInput {
   purpose: OfferPurpose;
   priceCents: number;
+  /** Sem custos nem condições quando ausente (ofertas criadas por código, sem formulário). */
+  terms?: OfferTermsInput;
 }
 
 export const TITLE_MIN = 3;
@@ -308,14 +343,56 @@ export function parsePrice(raw: string | undefined): ParseResult<number> {
   return { ok: true, value: priceCents };
 }
 
+/** Valor opcional em reais; vazio = não informado. undefined = inválido. */
+function optionalMoney(raw: string | undefined) {
+  const value = (raw ?? "").trim();
+  if (value === "") return null;
+  return parsePriceCents(value) ?? undefined;
+}
+
+/**
+ * Custos e condições da oferta (#153). Condomínio e IPTU são opcionais; o IPTU
+ * vale por mês (padrão) ou por ano. Só as condições da finalidade são lidas:
+ * a marcação de aluguel enviada para uma venda, por exemplo, é descartada.
+ */
+export function parseTerms(body: FormValues, purpose: OfferPurpose): ParseResult<OfferTermsInput> {
+  const errors: FieldErrors = {};
+  const moneyError = "Informe o valor em reais, como 450 ou 1.250,50, ou deixe em branco.";
+  const condoFeeCents = optionalMoney(body.condoFee);
+  const iptuCents = optionalMoney(body.iptu);
+  if (condoFeeCents === undefined) errors.condoFee = moneyError;
+  if (iptuCents === undefined) errors.iptu = moneyError;
+  const period = (body.iptuPeriod ?? "").trim() || "month";
+  if (!isIptuPeriod(period)) errors.iptuPeriod = "Escolha se o IPTU é por mês ou por ano.";
+  if (
+    Object.keys(errors).length > 0 ||
+    condoFeeCents === undefined ||
+    iptuCents === undefined ||
+    !isIptuPeriod(period)
+  ) {
+    return { ok: false, errors };
+  }
+  const applicable = new Set<OfferCondition>(conditionsFor(purpose));
+  const conditions = Object.fromEntries(
+    [...SALE_CONDITIONS, ...RENT_CONDITIONS, ...COMMON_CONDITIONS].map((name) => [
+      name,
+      applicable.has(name) && body[name] === "1",
+    ]),
+  ) as Record<OfferCondition, boolean>;
+  return { ok: true, value: { condoFeeCents, iptuCents, iptuPeriod: period, conditions } };
+}
+
 export function parseOffer(body: FormValues): ParseResult<OfferInput> {
   const errors: FieldErrors = {};
   const purpose = (body.purpose ?? "").trim();
   if (!isOfferPurpose(purpose)) errors.purpose = "Escolha venda ou aluguel.";
   const price = parsePrice(body.price);
   if (!price.ok) Object.assign(errors, price.errors);
-  if (!isOfferPurpose(purpose) || !price.ok) return { ok: false, errors };
-  return { ok: true, value: { purpose, priceCents: price.value } };
+  // Sem finalidade válida não há como saber quais condições valem: o erro dela basta.
+  const terms = isOfferPurpose(purpose) ? parseTerms(body, purpose) : undefined;
+  if (terms && !terms.ok) Object.assign(errors, terms.errors);
+  if (!isOfferPurpose(purpose) || !price.ok || !terms?.ok) return { ok: false, errors };
+  return { ok: true, value: { purpose, priceCents: price.value, terms: terms.value } };
 }
 
 // ── Campos adicionais (ADR-007) ──────────────────────────────────────────────

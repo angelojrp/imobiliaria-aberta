@@ -112,6 +112,7 @@ describe("cadastro de imóveis e ofertas no painel", async () => {
       `/painel/imoveis/${MISSING_ID}/ofertas/${MISSING_ID}/publicar`,
       `/painel/imoveis/${MISSING_ID}/ofertas/${MISSING_ID}/retirar`,
       `/painel/imoveis/${MISSING_ID}/ofertas/${MISSING_ID}/preco`,
+      `/painel/imoveis/${MISSING_ID}/ofertas/${MISSING_ID}/custos`,
       `/painel/imoveis/${MISSING_ID}/ofertas/${MISSING_ID}/disponivel`,
       `/painel/imoveis/${MISSING_ID}/ofertas/${MISSING_ID}/indisponivel`,
     ])("POST %s responde 401 e não grava nada", async (url) => {
