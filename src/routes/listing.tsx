@@ -276,7 +276,10 @@ function AgentCard({
           <div class="stack who-text">
             <b safe>{member.name}</b>
             <span class="small t2" safe>
-              {["Corretor responsável", member.creci ? `CRECI ${member.creci}` : ""]
+              {[
+                member.role || "Responsável pelo anúncio",
+                member.creci ? `CRECI ${member.creci}` : "",
+              ]
                 .filter(Boolean)
                 .join(" · ")}
             </span>

@@ -12,7 +12,7 @@ import type { PropertyInput } from "../src/catalog/forms.js";
 import { appSettings, propertyPhotos } from "../src/db/schema.js";
 import { listingCode, whatsappMessage } from "../src/routes/listing.js";
 import { identityRows, SITE_KEYS } from "../src/site/settings.js";
-import { createMember } from "../src/site/team.js";
+import { createMember, updateMember } from "../src/site/team.js";
 import { createTestApp, resetAuthData, resetCatalogData, TEST_BASE_URL } from "./helpers.js";
 
 const house: PropertyInput = {
@@ -169,6 +169,21 @@ describe("página do imóvel", async () => {
     expect(withAgent).not.toContain("https://wa.me/5573999990000?text=");
     expect(withAgent).toContain("Ana Exemplo");
     expect(withAgent).toContain("CRECI 00000-F");
+    // Mostra a função cadastrada e nunca um rótulo com gênero.
+    expect(withAgent).toContain("Vendas · CRECI 00000-F");
+    expect(withAgent).not.toContain("Corretor responsável");
+
+    await updateMember(db, ana as string, {
+      name: "Ana Exemplo",
+      role: "",
+      creci: "00000-F",
+      whatsapp: "5573999990001",
+      instagram: null,
+      isPublic: true,
+    });
+    const neutral = (await app.inject({ url: `/imoveis/${id}` })).body;
+    expect(neutral).toContain("Responsável pelo anúncio · CRECI 00000-F");
+    expect(neutral).not.toContain("Corretor responsável");
   });
 
   it("traz título, descrição e imagem para a prévia ao compartilhar", async () => {
