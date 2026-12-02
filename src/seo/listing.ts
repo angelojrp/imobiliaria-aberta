@@ -96,7 +96,6 @@ function measure(name: string, value: number | string, unitCode?: string): JsonO
 const reais = (cents: number) => Number((cents / 100).toFixed(2));
 
 function offerNode(
-  listing: PublicListing,
   offer: PublicOfferSummary,
   url: string,
   place: JsonObject | undefined,
@@ -104,7 +103,10 @@ function offerNode(
   const price = reais(offer.priceCents);
   const node: JsonObject = {
     "@type": "Offer",
-    url: offer.purpose === listing.featured.purpose ? url : `${url}?finalidade=${offer.purpose}`,
+    // Cada oferta tem o endereço que a destaca, igual em qualquer requisição: o
+    // destaque da página muda com ?finalidade=, então o endereço sem ele não
+    // identifica uma oferta só.
+    url: `${url}?finalidade=${offer.purpose}`,
     price,
     priceCurrency: "BRL",
     availability: "https://schema.org/InStock",
@@ -189,7 +191,7 @@ export function listingJsonLd(
     extra.push(measure("Vagas de garagem", property.parkingSpaces));
   }
   if (extra.length > 0) node.additionalProperty = extra;
-  node.offers = listing.offers.map((offer) => offerNode(listing, offer, options.url, place));
+  node.offers = listing.offers.map((offer) => offerNode(offer, options.url, place));
   return node;
 }
 
