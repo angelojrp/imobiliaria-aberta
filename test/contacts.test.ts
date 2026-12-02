@@ -11,7 +11,13 @@ import {
   withdrawOffer,
 } from "../src/catalog/catalog.js";
 import type { PropertyInput } from "../src/catalog/forms.js";
-import { purgeExpiredContacts, saveContactRequest } from "../src/contacts/contacts.js";
+import {
+  CONTACT_LIST_LIMIT,
+  listContacts,
+  purgeExpiredContacts,
+  retentionCutoff,
+  saveContactRequest,
+} from "../src/contacts/contacts.js";
 import {
   checkFormStamp,
   createGlobalCap,
@@ -271,7 +277,7 @@ describe("pedidos de visita e de informação (#166)", async () => {
 
     it("campo isca preenchido responde como sucesso e não grava", async () => {
       const { id } = await seedListing();
-      const response = await submit(`/imoveis/${id}`, {
+      const response = await submit(`/imoveis/${id}?finalidade=rent`, {
         ...validForm,
         [HONEYPOT_FIELD]: "https://spam.test",
       });
@@ -394,6 +400,7 @@ describe("pedidos de visita e de informação (#166)", async () => {
             ...fields(page.body),
             ...validForm,
             nome: "Nome Sentinela Log",
+            telefone: "(31) 97531-8642",
             t: signFormStamp(logged.config.AUTH_SECRET, new Date(Date.now() - 10_000)),
           },
           remoteAddress: nextAddress(),
@@ -405,7 +412,8 @@ describe("pedidos de visita e de informação (#166)", async () => {
       const log = lines.join("");
       expect(log).toContain("/pedido");
       expect(log).not.toContain("Sentinela");
-      expect(log).not.toContain("90000");
+      expect(log).not.toContain("97531");
+      expect(log).not.toContain("8642");
     });
   });
 
@@ -563,6 +571,39 @@ describe("pedidos de visita e de informação (#166)", async () => {
       expect(home.body).not.toContain("Interessado Alheio");
     });
 
+    it("avisa quando a aba tem mais contatos do que a lista mostra", async () => {
+      const { sale } = await seedListing();
+      const base = Date.now() - 60 * 60 * 1000;
+      await db.insert(contacts).values(
+        Array.from({ length: CONTACT_LIST_LIMIT + 1 }, (_, index) => ({
+          id: randomUUID(),
+          offerId: sale.id,
+          kind: "visit" as const,
+          period: "morning" as const,
+          name: `Pessoa ${index}`,
+          phone: `55119${String(10_000_000 + index)}`,
+          message: null,
+          origin: "direct" as const,
+          status: "new" as const,
+          consentVersion: CONSENT_VERSION,
+          consentAt: new Date(base + index * 1000),
+          createdAt: new Date(base + index * 1000),
+          updatedAt: new Date(base + index * 1000),
+        })),
+      );
+      const owner = { userId: team.owner.id, role: "owner" as const, memberId: null };
+      const list = await listContacts(db, owner, "new");
+      expect(list).toHaveLength(CONTACT_LIST_LIMIT);
+      // Os mais recentes primeiro: o mais antigo fica de fora.
+      expect(list[0]?.name).toBe(`Pessoa ${CONTACT_LIST_LIMIT}`);
+      expect(list.some((contact) => contact.name === "Pessoa 0")).toBe(false);
+      const jar = await loginWithLink(app, mailer, team.owner.email);
+      const page = await browse(app, jar, { url: "/painel/contatos" });
+      expect(page.body).toContain(
+        `Mostrando os ${CONTACT_LIST_LIMIT} contatos mais recentes de ${CONTACT_LIST_LIMIT + 1}.`,
+      );
+    });
+
     it("Apagar agora pede confirmação e anonimiza o contato", async () => {
       const { sale } = await seedListing();
       const contactId = await seedContact(sale.id, { message: "Mensagem a apagar" });
@@ -641,6 +682,15 @@ describe("pedidos de visita e de informação (#166)", async () => {
       const [found] = await db.select().from(contacts).where(eq(contacts.id, id));
       return found;
     }
+
+    it("conta 6 meses no calendário, sem encurtar o prazo nos meses curtos", () => {
+      const at = (iso: string) => retentionCutoff(new Date(iso)).toISOString();
+      expect(at("2026-12-02T15:30:00.000Z")).toBe("2026-06-02T15:30:00.000Z");
+      expect(at("2026-08-31T12:00:00.000Z")).toBe("2026-02-28T12:00:00.000Z");
+      expect(at("2028-08-31T12:00:00.000Z")).toBe("2028-02-29T12:00:00.000Z");
+      expect(at("2026-03-31T00:00:00.000Z")).toBe("2025-09-30T00:00:00.000Z");
+      expect(at("2026-01-15T08:00:00.000Z")).toBe("2025-07-15T08:00:00.000Z");
+    });
 
     it("apaga o encerrado há mais de 6 meses e o aberto sem alteração há 6 meses", async () => {
       const now = new Date();

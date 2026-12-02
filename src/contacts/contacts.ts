@@ -24,10 +24,17 @@ const OPEN_STATUSES: ContactStatus[] = ["new", "talking"];
 /** Janela em que o mesmo telefone na mesma oferta atualiza o pedido aberto (ADR-010 §7). */
 const REPEAT_WINDOW_MS = 24 * 60 * 60 * 1000;
 
-/** Limite do prazo de guarda: 6 meses antes de `now`, no calendário. */
+/**
+ * Limite do prazo de guarda: 6 meses antes de `now`, no calendário. Num mês
+ * mais curto, o dia fica no último do mês (31/08 → 28/02 ou 29/02), para o
+ * prazo nunca encurtar.
+ */
 export function retentionCutoff(now: Date): Date {
+  const year = now.getUTCFullYear();
+  const month = now.getUTCMonth() - RETENTION_MONTHS;
+  const lastDay = new Date(Date.UTC(year, month + 1, 0)).getUTCDate();
   const cutoff = new Date(now);
-  cutoff.setUTCMonth(cutoff.getUTCMonth() - RETENTION_MONTHS);
+  cutoff.setUTCFullYear(year, month, Math.min(now.getUTCDate(), lastDay));
   return cutoff;
 }
 
@@ -151,13 +158,16 @@ function baseQuery<T extends Record<string, unknown>>(db: Database, columns: T) 
     .leftJoin(teamMembers, eq(properties.responsibleMemberId, teamMembers.id));
 }
 
-/** Contatos do ator numa aba, dos mais recentes aos mais antigos. */
+/** Máximo de contatos numa aba do painel; a tela avisa quando há mais. */
+export const CONTACT_LIST_LIMIT = 200;
+
+/** Contatos do ator numa aba, dos mais recentes aos mais antigos, até `limit`. */
 export async function listContacts(
   db: Database,
   actor: CatalogActor,
   filter: ContactFilter,
   now: Date = new Date(),
-  limit = 200,
+  limit = CONTACT_LIST_LIMIT,
 ): Promise<ContactSummary[]> {
   const rows = (await baseQuery(db, summaryColumns)
     .where(and(visibleTo(actor, now), filter === "all" ? undefined : eq(contacts.status, filter)))
