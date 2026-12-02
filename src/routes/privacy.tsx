@@ -80,6 +80,7 @@ export async function privacyRoutes(app: FastifyInstance, { site }: PrivacyOptio
               </p>
               <ul>
                 <li>seu nome e telefone com DDD;</li>
+                <li>seu e-mail, só se você informar (o campo é opcional);</li>
                 <li>
                   se o pedido é de visita ou de informação, o melhor período e a mensagem, se
                   houver;
@@ -93,6 +94,14 @@ export async function privacyRoutes(app: FastifyInstance, { site }: PrivacyOptio
                 formulário. Sem ela marcada, o pedido não é gravado.
               </p>
               <p>
+                Se você informar o e-mail, enviamos na hora uma confirmação do pedido, com o nome e
+                o telefone de quem vai retornar, o prazo, o imóvel e até três imóveis parecidos. É
+                uma mensagem automática, fixa, que não foi escrita por uma pessoa. O e-mail só é
+                usado para isso: não enviamos outras mensagens, e ele não entra em nenhuma lista. A
+                mensagem traz o link "Apagar meus dados", que apaga o seu pedido sem pedir senha nem
+                cadastro.
+              </p>
+              <p>
                 <b>Quem vê:</b> as pessoas da equipe que usam o painel do site, e o corretor só os
                 pedidos dos imóveis que ele atende. Os pedidos nunca aparecem no site nem são
                 enviados a portais.
@@ -101,7 +110,7 @@ export async function privacyRoutes(app: FastifyInstance, { site }: PrivacyOptio
             <section class="stack" aria-labelledby="prazo">
               <h2 id="prazo">Por quanto tempo</h2>
               <p>
-                {`Nome, telefone e mensagem são apagados ${RETENTION_MONTHS} meses depois do encerramento do atendimento. Um pedido sem nenhuma movimentação por ${RETENTION_MONTHS} meses também é encerrado e apagado. Depois disso, fica só uma contagem sem identificação (por exemplo, quantos pedidos um imóvel recebeu no mês).`}
+                {`Nome, telefone, e-mail e mensagem são apagados ${RETENTION_MONTHS} meses depois do encerramento do atendimento. Um pedido sem nenhuma movimentação por ${RETENTION_MONTHS} meses também é encerrado e apagado. Depois disso, fica só uma contagem sem identificação (por exemplo, quantos pedidos um imóvel recebeu no mês).`}
               </p>
               <p>
                 As cópias de segurança da hospedagem podem guardar o dado apagado até serem

@@ -1,5 +1,5 @@
 import { isVisitOrigin, type VisitOrigin } from "../site/origin.js";
-import { normalizeWhatsapp } from "../site/settings.js";
+import { normalizeEmail, normalizeWhatsapp } from "../site/settings.js";
 
 /**
  * Vocabulário dos contatos (pedidos de visita e de informação, #166, ADR-010).
@@ -58,11 +58,12 @@ export function isContactStatus(value: string): value is ContactStatus {
 
 /**
  * Texto do consentimento, versionado (ADR-010 §1). Mudar o texto cria uma
- * versão nova; as linhas antigas mantêm a delas.
+ * versão nova; as linhas antigas mantêm a delas. A v2 (#167) acrescenta o
+ * e-mail, que o formulário passa a aceitar; as linhas da v1 seguem com a v1.
  */
-export const CONSENT_VERSION = "contact-v1";
+export const CONSENT_VERSION = "contact-v2";
 export const CONSENT_TEXT =
-  "Autorizo o uso do meu nome e telefone só para o contato sobre este imóvel. Os dados são apagados 6 meses depois do atendimento.";
+  "Autorizo o uso do meu nome, telefone e e-mail (se informado) só para o contato sobre este imóvel. Os dados são apagados 6 meses depois do atendimento.";
 
 /** Orientação junto de todo campo de texto livre (ADR-010 §1). */
 export const FREE_TEXT_GUIDANCE =
@@ -81,6 +82,7 @@ export interface ContactFormInput {
   kind: string;
   name: string;
   phone: string;
+  email: string;
   period: string;
   message: string;
   consent: boolean;
@@ -88,7 +90,7 @@ export interface ContactFormInput {
 }
 
 export type ContactFormErrors = Partial<
-  Record<"kind" | "name" | "phone" | "period" | "message" | "consent" | "form", string>
+  Record<"kind" | "name" | "phone" | "email" | "period" | "message" | "consent" | "form", string>
 >;
 
 /** Pedido conferido, pronto para gravar. */
@@ -98,6 +100,8 @@ export interface ContactRequest {
   name: string;
   /** Só dígitos, com o DDI 55. */
   phone: string;
+  /** E-mail opcional, já normalizado; null quando não informado. */
+  email: string | null;
   period: ContactPeriod;
   message: string | null;
   origin: VisitOrigin;
@@ -108,6 +112,7 @@ export const CONTACT_FORM_MESSAGES = {
   kind: "Escolha entre visita e mais informações.",
   name: `Informe seu nome (de ${NAME_MIN} a ${NAME_MAX} letras).`,
   phone: "Informe um telefone com DDD, por exemplo (11) 90000-0000.",
+  email: "Informe um e-mail válido, como nome@exemplo.com.br, ou deixe o campo em branco.",
   period: "Escolha o melhor período.",
   message: `A mensagem pode ter até ${MESSAGE_MAX} caracteres.`,
   consent: "Marque a autorização para enviarmos o pedido.",
@@ -131,6 +136,9 @@ export function parseContactForm(
   }
   const phone = normalizeWhatsapp(input.phone.trim());
   if (!phone) errors.phone = CONTACT_FORM_MESSAGES.phone;
+  const typedEmail = input.email.trim();
+  const email = typedEmail ? normalizeEmail(typedEmail) : null;
+  if (typedEmail && !email) errors.email = CONTACT_FORM_MESSAGES.email;
   const period = PERIOD_VALUES[input.period];
   if (!period) errors.period = CONTACT_FORM_MESSAGES.period;
   const message = input.message.trim().replace(/\r\n/g, "\n");
@@ -144,6 +152,7 @@ export function parseContactForm(
       kind,
       name,
       phone,
+      email,
       period,
       message: message || null,
       origin: isVisitOrigin(input.origin) ? input.origin : "direct",

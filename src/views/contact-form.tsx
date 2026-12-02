@@ -28,8 +28,11 @@ export type ContactFormState =
       values?: ContactFormInput;
       errors?: ContactFormErrors;
     }
-  /** Pedido recebido (ou isca preenchida: a mesma resposta). */
-  | { mode: "sent" }
+  /**
+   * Pedido recebido (ou isca preenchida: a mesma resposta). `emailed`: a
+   * confirmação saiu para o e-mail informado (#167).
+   */
+  | { mode: "sent"; emailed?: boolean }
   /** Teto global da hora atingido: o formulário dá lugar ao WhatsApp. */
   | { mode: "capped" };
 
@@ -78,6 +81,14 @@ export function ContactRequestBlock({
             Recebemos seu pedido. O corretor responsável retorna pelo telefone ou WhatsApp.
           </span>
         </div>
+        {state.emailed ? (
+          <p class="small t2">
+            Enviamos uma confirmação para o seu e-mail. Se não chegar em alguns minutos, olhe a
+            caixa de spam.
+          </p>
+        ) : (
+          ""
+        )}
         <WhatsappLink chatUrl={chatUrl} />
       </section>
     );
@@ -177,6 +188,27 @@ export function ContactRequestBlock({
             aria-describedby={describedBy("phone")}
           />
           <FieldError id="pedido-phone-erro" message={errors.phone} />
+        </div>
+        <div class="field">
+          <label class="label" for="pedido-email">
+            E-mail (opcional)
+          </label>
+          <input
+            class="input"
+            id="pedido-email"
+            name="email"
+            type="email"
+            inputmode="email"
+            autocomplete="email"
+            maxlength="254"
+            value={values?.email ?? ""}
+            aria-invalid={invalid("email")}
+            aria-describedby={`pedido-email-dica${errors.email ? " pedido-email-erro" : ""}`}
+          />
+          <span class="hint" id="pedido-email-dica">
+            Se informar, enviamos agora a confirmação do pedido.
+          </span>
+          <FieldError id="pedido-email-erro" message={errors.email} />
         </div>
         <fieldset class="field contact-req-set" aria-describedby={describedBy("period")}>
           <legend class="label">Melhor período</legend>

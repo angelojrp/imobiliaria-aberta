@@ -14,7 +14,10 @@ import {
 export interface MailMessage {
   to: string;
   subject: string;
+  /** Texto simples: sempre presente, também como alternativa ao HTML. */
   text: string;
+  /** Versão com a marca do site, só nas mensagens que a têm (#167). */
+  html?: string | undefined;
 }
 
 /** Envio de e-mail. Os testes usam uma implementação que só guarda as mensagens. */

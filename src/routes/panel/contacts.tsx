@@ -246,6 +246,18 @@ export const contactPanelRoutes: FastifyPluginAsyncTypebox<ContactPanelOptions> 
                   {formatWhatsapp(contact.phone)}
                 </dd>
               </div>
+              {contact.email ? (
+                <div>
+                  <dt>E-mail</dt>
+                  <dd>
+                    <a href={`mailto:${contact.email}`} safe>
+                      {contact.email}
+                    </a>
+                  </dd>
+                </div>
+              ) : (
+                ""
+              )}
               {contact.message ? (
                 <div>
                   <dt>Mensagem</dt>
