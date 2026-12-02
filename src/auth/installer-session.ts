@@ -6,7 +6,9 @@ import { setSessionCookie } from "better-auth/cookies";
  * Abre a sessão do dono recém-criado pelo instalador, para ele cadastrar a
  * passkey sem depender de e-mail (ADR-003, issue #106). O endpoint é só de
  * servidor: fica fora do roteador HTTP e só o /instalar o chama, por
- * auth.api.openOwnerSession, logo depois de criar o dono na mesma requisição.
+ * auth.api.openOwnerSession, logo depois de criar o dono na mesma requisição
+ * ou na retomada com o código de instalação, enquanto o site não tem passkey
+ * (issue #147).
  * Sessão e cookie seguem o mesmo caminho da entrada pelo link (createSession e
  * setSessionCookie da biblioteca).
  */

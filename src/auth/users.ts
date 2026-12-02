@@ -1,11 +1,13 @@
 import { createHash, randomUUID, timingSafeEqual } from "node:crypto";
-import { and, asc, count, eq, ne } from "drizzle-orm";
+import { and, asc, count, eq, inArray, ne } from "drizzle-orm";
 import type { Database } from "../db/client.js";
 import { appSettings, passkeys, type Role, sessions, teamMembers, users } from "../db/schema.js";
 import { insertMember, linkMemberToUser } from "../site/team.js";
 
 /** Marca gravada quando o instalador cria o primeiro dono; fecha o instalador. */
 const INSTALLED_KEY = "owner_created_at";
+/** Dono criado pelo instalador, gravado junto com a marca; a retomada só abre a sessão dele. */
+const INSTALLED_OWNER_KEY = "owner_id";
 
 export class EmailTakenError extends Error {
   constructor() {
@@ -69,19 +71,25 @@ export async function ownerAwaitingPasskey(
   db: Database,
   now = new Date(),
 ): Promise<string | undefined> {
-  const [mark] = await db
-    .select({ value: appSettings.value })
+  const marks = await db
+    .select({ key: appSettings.key, value: appSettings.value })
     .from(appSettings)
-    .where(eq(appSettings.key, INSTALLED_KEY))
-    .limit(1);
-  const installedAt = Date.parse(mark?.value ?? "");
+    .where(inArray(appSettings.key, [INSTALLED_KEY, INSTALLED_OWNER_KEY]));
+  const mark = (key: string) => marks.find((item) => item.key === key)?.value;
+  const installedAt = Date.parse(mark(INSTALLED_KEY) ?? "");
   if (!(now.getTime() - installedAt <= RESUME_WINDOW_MS)) return undefined;
   const [anyPasskey] = await db.select({ id: passkeys.id }).from(passkeys).limit(1);
   if (anyPasskey) return undefined;
+  // O dono gravado pelo instalador (#147); sem a marca, o dono mais antigo.
+  const createdOwner = mark(INSTALLED_OWNER_KEY);
   const [owner] = await db
     .select({ id: users.id })
     .from(users)
-    .where(eq(users.role, "owner"))
+    .where(
+      createdOwner
+        ? and(eq(users.id, createdOwner), eq(users.role, "owner"))
+        : eq(users.role, "owner"),
+    )
     .orderBy(asc(users.createdAt))
     .limit(1);
   return owner?.id;
@@ -126,6 +134,7 @@ export async function installOwner(
     await db.transaction(async (tx) => {
       await tx.insert(appSettings).values({ key: INSTALLED_KEY, value: new Date().toISOString() });
       await tx.insert(users).values(row);
+      await tx.insert(appSettings).values({ key: INSTALLED_OWNER_KEY, value: row.id });
       if (settings.length > 0) await tx.insert(appSettings).values(settings);
     });
   } catch (error) {
