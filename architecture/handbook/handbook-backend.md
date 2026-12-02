@@ -15,14 +15,15 @@ src/
   config.ts        ConfigSchema (TypeBox) + loadConfig()
   db/              client.ts, schema.ts, migrate.ts
   auth/            Better Auth (auth.ts), ponte com o Fastify, e-mail, usuários e sessões
-  catalog/         vocabulário (model.ts), formulários (forms.ts), consultas (catalog.ts) e fotos (photos.ts) do catálogo, inclusive campos adicionais
+  catalog/         vocabulário (model.ts), formulários (forms.ts), consultas (catalog.ts), fotos (photos.ts) e links de vídeo e tour 360° (media-links.ts) do catálogo, inclusive campos adicionais
+  csp.ts           política de conteúdo (CSP) do HTML; a exceção da página do imóvel com vídeo
   installer/       verificações de ambiente do instalador (environment.ts)
   media/           conferência e limpeza das imagens (images.ts) e armazenamento das fotos (storage.ts)
   site/            identidade do site: nome, cidades, cor, contatos, logotipo e foto (settings.ts)
   updates/         versão instalada e consulta das versões publicadas (releases.ts)
   routes/          um plugin por área (health.ts, theme.ts, identity.ts, installer.tsx, login.tsx, photos.ts, panel/, ...)
   views/           componentes TSX compartilhados (layout, formulários)
-assets/            arquivos do navegador servidos por routes/assets.ts: scripts (passkey.js, photos.js), CSS base (site.css), ícones (icones.svg) e fonte (fonts/)
+assets/            arquivos do navegador servidos por routes/assets.ts: scripts (passkey.js, photos.js, galeria.js, midia.js), CSS base (site.css), ícones (icones.svg) e fonte (fonts/)
 drizzle/           migrações SQL versionadas
 test/              Vitest + app.inject() contra MySQL real
 ```
@@ -94,6 +95,7 @@ Os tokens, os componentes, os pontos de quebra e o checklist de acessibilidade e
 - **Layout:** o mesmo HTML no celular e no desktop; o CSS muda a partir de 560 px e 880 px. Não renderize marcação diferente por dispositivo.
 - **JavaScript:** só melhoria progressiva, em arquivo de `assets/` com `defer`, registrado em [`src/routes/assets.ts`](../../src/routes/assets.ts). Toda ação funciona por link ou form POST sem ele.
 - **Imagens:** toda `<img>` com `width`, `height` e `alt` (vazio se for decorativa); `srcset` e `sizes` quando houver variantes (#64); `loading="lazy"` fora da primeira dobra.
+- **Vídeo e tour 360°:** só pelos links de `properties.video_url` e `tour_url`, classificados por `resolveMediaLink` ([`src/catalog/media-links.ts`](../../src/catalog/media-links.ts)). Nunca ponha `<iframe>` nem recurso do serviço no HTML: o iframe nasce no toque, em `assets/midia.js`, com o `data-embed` montado pelo servidor. Serviço novo na lista: acrescente o provedor (expressão estrita do identificador, origem e `allow`) e um teste; a CSP da página (`frame-src`) acompanha pela mesma lista. Veja o [ADR-008 §11](../../docs/adr/adr-008-identidade-visual.md#11-vídeo-e-tour-360-por-link-com-incorporação-após-o-toque).
 - **Mapa:** nunca iframe nem tiles de terceiros; use link web de mapas aberto e link `geo:`, com a localização já cortada por `publicLocation`.
 - **Página institucional nova** (Sobre, Equipe, Contato): sem dados, responde 404 com `NotFoundContent` e não aparece no menu do cabeçalho nem do rodapé. A regra de quando ela existe fica em `sitePages()` ([`src/views/site.tsx`](../../src/views/site.tsx)); veja [`src/routes/about.tsx`](../../src/routes/about.tsx).
 - **Antes do PR:** passe a tela pelo [checklist WCAG AA](../../docs/design/identidade-visual.md#checklist-wcag-aa) em 360 px e em 1280 px, sem JavaScript, com a cor padrão e uma cor clara.
@@ -227,6 +229,7 @@ Um **imóvel** (`properties`) descreve o bem; cada **oferta** (`offers`) traz fi
 | Telas do painel (`/painel/imoveis/*`) | [`src/routes/panel/catalog.tsx`](../../src/routes/panel/catalog.tsx) |
 | Catálogo público e busca (`/?finalidade=&tipo=&local=`) | [`src/routes/home.tsx`](../../src/routes/home.tsx) |
 | Campos e resumo das características | [`src/views/catalog.tsx`](../../src/views/catalog.tsx) |
+| Links de vídeo e tour 360° (validação, lista fechada, endereço do iframe) | [`src/catalog/media-links.ts`](../../src/catalog/media-links.ts) |
 | Campos adicionais por tipo (`/painel/imoveis/campos`, só o dono) | [`src/routes/panel/attributes.tsx`](../../src/routes/panel/attributes.tsx) |
 | Quem mantém cada imóvel (`canManageProperty`, `managedPropertiesFilter`) | [`src/catalog/access.ts`](../../src/catalog/access.ts) |
 

@@ -175,6 +175,9 @@ export const properties = mysqlTable(
       .$type<LocationPrecision>()
       .notNull()
       .default("city"),
+    /** Link do vídeo e do tour 360° (#173), https, no serviço de origem; null se não houver. */
+    videoUrl: varchar("video_url", { length: 500 }),
+    tourUrl: varchar("tour_url", { length: 500 }),
     /**
      * Corretor da equipe responsável pelo imóvel (#71), opcional. O WhatsApp do
      * anúncio vai para essa pessoa enquanto ela estiver visível no site; excluir a

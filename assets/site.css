@@ -2969,3 +2969,72 @@ form.inline {
     grid-column: 1 / -1;
   }
 }
+
+/* Abas e players de vídeo e tour 360° da página do imóvel (#173). */
+.media-tabs {
+  padding-top: 0;
+  padding-bottom: 8px;
+}
+.media-tabs ul {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.media-tab {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  padding: 0 16px;
+  border-radius: var(--r-pill);
+  background: var(--surface-2);
+  color: var(--text-2);
+  font-weight: 650;
+  text-decoration: none;
+}
+.media-tab[aria-selected="true"] {
+  background: var(--soft);
+  color: var(--ink);
+  box-shadow: inset 0 0 0 2px var(--ink);
+}
+[data-media-panel][hidden] {
+  display: none;
+}
+.media-panel {
+  padding-bottom: 8px;
+}
+.media-player {
+  display: grid;
+  gap: 8px;
+}
+.media-stage {
+  position: relative;
+  aspect-ratio: 16 / 9;
+  overflow: hidden;
+  border-radius: var(--r-md);
+  background: #1c1a17;
+}
+.media-stage img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  opacity: 0.7;
+}
+.media-play {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+}
+.media-frame {
+  display: block;
+  width: 100%;
+  height: 100%;
+  border: 0;
+}
+.media-note {
+  margin: 0;
+}

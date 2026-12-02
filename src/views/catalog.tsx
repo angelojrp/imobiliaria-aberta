@@ -155,9 +155,10 @@ type InputProps = {
   values: FormValues;
   errors: FieldErrors;
   hint?: string;
-  inputmode?: "numeric" | "decimal" | undefined;
+  inputmode?: "numeric" | "decimal" | "url" | undefined;
   required?: boolean;
   maxlength?: number;
+  type?: "url" | undefined;
 };
 
 function Input({
@@ -169,6 +170,7 @@ function Input({
   inputmode,
   required,
   maxlength,
+  type,
 }: InputProps): JSX.Element {
   return (
     <p>
@@ -176,6 +178,7 @@ function Input({
         <span safe>{label}</span>{" "}
         <input
           name={name}
+          type={type}
           value={values[name] ?? ""}
           inputmode={inputmode}
           required={required}
@@ -289,8 +292,36 @@ export function PropertyFields({
         <Input name="builtArea" label="Área útil" {...areaField} />
         <Input name="landArea" label="Área do terreno" {...areaField} />
       </fieldset>
+      <MediaFields values={values} errors={errors} />
       <LocationFields values={values} errors={errors} />
     </>
+  );
+}
+
+/** Links de vídeo e de tour 360° (#173): o corretor só cola o endereço. */
+function MediaFields({ values, errors }: { values: FormValues; errors: FieldErrors }): JSX.Element {
+  const link = { values, errors, type: "url" as const, inputmode: "url" as const, maxlength: 500 };
+  return (
+    <fieldset>
+      <legend>Vídeo e tour 360° (opcional)</legend>
+      <p class="small t2">
+        Cole só o link: o vídeo fica no serviço de origem, não na hospedagem do site. YouTube e
+        Vimeo (vídeo), Matterport e Kuula (tour) aparecem dentro do anúncio; qualquer outro link
+        vira um botão que abre fora do site.
+      </p>
+      <Input
+        name="videoUrl"
+        label="Link do vídeo"
+        {...link}
+        hint="Ex.: https://www.youtube.com/watch?v=..."
+      />
+      <Input
+        name="tourUrl"
+        label="Link do tour 360°"
+        {...link}
+        hint="Ex.: https://my.matterport.com/show/?m=..."
+      />
+    </fieldset>
   );
 }
 

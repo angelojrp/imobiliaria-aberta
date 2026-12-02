@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { eq } from "drizzle-orm";
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import {
   addOffer,
@@ -9,7 +10,7 @@ import {
   withdrawOffer,
 } from "../src/catalog/catalog.js";
 import type { PropertyInput } from "../src/catalog/forms.js";
-import { appSettings, propertyPhotos } from "../src/db/schema.js";
+import { appSettings, properties, propertyPhotos } from "../src/db/schema.js";
 import { listingCode, whatsappMessage } from "../src/routes/listing.js";
 import { identityRows, SITE_KEYS } from "../src/site/settings.js";
 import { createMember, updateMember } from "../src/site/team.js";
@@ -249,5 +250,116 @@ describe("página do imóvel", async () => {
     const cards = search.match(/<article class="card">[\s\S]*?<\/article>/g) ?? [];
     expect(cards).toHaveLength(1);
     expect(cards[0]?.match(/<a /g)).toHaveLength(1);
+  });
+
+  describe("vídeo e tour 360° por link (#173)", () => {
+    const YOUTUBE = "https://www.youtube.com/watch?v=dQw4w9WgXcQ";
+    const MATTERPORT = "https://my.matterport.com/show/?m=SxQL3iGyoDo";
+    const OTHER = "https://videos.exemplo.com.br/casa.mp4";
+
+    async function withLinks(links: { videoUrl?: string; tourUrl?: string }) {
+      const { id } = await seed();
+      await db.update(properties).set(links).where(eq(properties.id, id));
+      return id;
+    }
+
+    it("sem links, a página não ganha abas, script nem frame-src", async () => {
+      const { id } = await seed();
+      const page = await app.inject({ url: `/imoveis/${id}` });
+      expect(page.body).not.toContain("media-tabs");
+      expect(page.body).not.toContain("/assets/midia.js");
+      expect(page.headers["content-security-policy"]).not.toContain("frame-src");
+    });
+
+    it("mostra as abas e o play com o aviso, sem nenhum recurso externo antes do toque", async () => {
+      const id = await withLinks({ videoUrl: YOUTUBE, tourUrl: MATTERPORT });
+      const page = await app.inject({ url: `/imoveis/${id}` });
+      expect(page.statusCode).toBe(200);
+      const body = page.body.replace(/\s+/g, " ");
+      expect(body).toContain('href="#midia-fotos"');
+      expect(body).toContain("Fotos (2)");
+      expect(body).toContain('href="#midia-video"');
+      expect(body).toContain("Vídeo");
+      expect(body).toContain('href="#midia-tour"');
+      expect(body).toContain("Tour 360°");
+      expect(body).toContain("só carrega quando você tocar no botão");
+      expect(body).toMatch(/<script src="\/assets\/midia\.js\?v=[0-9a-f]{12}" defer>/);
+      // O iframe nasce no toque (midia.js): o HTML não tem iframe, e nada aponta para o serviço
+      // além do endereço para o qual o iframe será criado e do link que abre fora do site.
+      expect(page.body).not.toContain("<iframe");
+      const external = [...page.body.matchAll(/\s(src|srcset|data)="(https?:\/\/[^"]+)"/g)];
+      expect(external).toEqual([]);
+      expect(page.body).toContain(
+        'data-embed="https://www.youtube-nocookie.com/embed/dQw4w9WgXcQ"',
+      );
+      expect(page.body).toContain('data-embed="https://my.matterport.com/show/?m=SxQL3iGyoDo"');
+      // O poster é a foto do próprio site; o play aponta para o link original (sem JavaScript).
+      expect(page.body).toMatch(/<div class="media-stage"><img src="\/fotos\//);
+      expect(page.body).toContain(`href="${YOUTUBE}" target="_blank" rel="noopener noreferrer"`);
+    });
+
+    it("libera frame-src só para os serviços usados, e só na página do imóvel", async () => {
+      const id = await withLinks({ videoUrl: YOUTUBE });
+      const page = await app.inject({ url: `/imoveis/${id}` });
+      const csp = String(page.headers["content-security-policy"]);
+      expect(csp).toContain("frame-src https://www.youtube-nocookie.com");
+      expect(csp).not.toContain("matterport");
+      expect(csp).toContain("script-src 'self'");
+      expect(csp).toContain("default-src 'self'");
+
+      const withTour = await withLinks({ videoUrl: YOUTUBE, tourUrl: MATTERPORT });
+      const both = String(
+        (await app.inject({ url: `/imoveis/${withTour}` })).headers["content-security-policy"],
+      );
+      expect(both).toContain(
+        "frame-src https://www.youtube-nocookie.com https://my.matterport.com",
+      );
+
+      // Outras páginas mantêm a CSP estrita, inclusive as fotos do mesmo imóvel.
+      for (const url of ["/", `/imoveis/${id}/fotos`, `/imoveis/${randomUUID()}`, "/entrar"]) {
+        const other = await app.inject({ url });
+        expect(String(other.headers["content-security-policy"])).not.toContain("frame-src");
+      }
+    });
+
+    it("link fora da lista vira o botão que abre fora do site, sem liberar a CSP", async () => {
+      const id = await withLinks({ videoUrl: OTHER, tourUrl: "https://tour.exemplo.com.br/casa" });
+      const page = await app.inject({ url: `/imoveis/${id}` });
+      const body = page.body.replace(/\s+/g, " ");
+      expect(body).toContain(`href="${OTHER}" target="_blank" rel="noopener noreferrer"`);
+      expect(body).toContain("Abrir vídeo");
+      expect(body).toContain("Abrir tour 360°");
+      expect(page.body).not.toContain("data-embed");
+      expect(page.body).not.toContain("<iframe");
+      expect(String(page.headers["content-security-policy"])).not.toContain("frame-src");
+    });
+
+    it("só o tour, sem fotos: a primeira aba é o tour e não há imagem de fundo", async () => {
+      const id = await withLinks({ tourUrl: MATTERPORT });
+      await db.delete(propertyPhotos).where(eq(propertyPhotos.propertyId, id));
+      const body = (await app.inject({ url: `/imoveis/${id}` })).body;
+      expect(body).not.toContain("Fotos (");
+      expect(body).not.toContain('href="#midia-video"');
+      expect(body).toContain('href="#midia-tour"');
+      expect(body).not.toContain('media-stage"><img');
+    });
+
+    it("ignora um link gravado fora do formulário que não seja https", async () => {
+      const id = await withLinks({
+        videoUrl: "javascript:alert(1)",
+        tourUrl: "http://x.example/t",
+      });
+      const page = await app.inject({ url: `/imoveis/${id}` });
+      expect(page.body).not.toContain("javascript:alert");
+      expect(page.body).not.toContain("media-tabs");
+    });
+
+    it("escapa o endereço do link no atributo", async () => {
+      const id = await withLinks({
+        videoUrl: 'https://exemplo.com.br/v?a="><script>alert(1)</script>',
+      });
+      const page = await app.inject({ url: `/imoveis/${id}` });
+      expect(page.body).not.toContain("<script>alert(1)");
+    });
   });
 });
