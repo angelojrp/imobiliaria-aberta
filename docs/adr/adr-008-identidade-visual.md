@@ -91,7 +91,7 @@ O mesmo HTML serve as duas telas; o layout muda só pelo CSS, a partir de **880 
 
 ### 9. Mapa sem iframe
 
-O site não embute mapa de terceiros (iframe ou tiles), que exigiria liberar a CSP e enviaria dados do visitante a um provedor. O ponto do imóvel ou o endereço do escritório viram um link `geo:` (que abre o aplicativo de mapas do aparelho), respeitando a precisão de localização escolhida pelo corretor ([ADR-006](adr-006-modelo-do-catalogo.md)).
+O site não embute mapa de terceiros (iframe ou tiles), que exigiria liberar a CSP e enviaria dados do visitante a um provedor. O ponto do imóvel ou o endereço do escritório viram um link web de mapas aberto (sem chave de API) e um link `geo:` (que abre o aplicativo de mapas do celular), respeitando a precisão de localização escolhida pelo corretor ([ADR-006](adr-006-modelo-do-catalogo.md)).
 
 ### 10. Acessibilidade WCAG 2.x AA como critério de aceite
 

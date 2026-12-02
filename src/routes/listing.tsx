@@ -23,7 +23,13 @@ import {
   SOCIAL_NETWORKS,
   whatsappUrl,
 } from "../site/settings.js";
-import { attributeValueText, characteristicItems, locationText } from "../views/catalog.js";
+import {
+  attributeValueText,
+  characteristicItems,
+  locationText,
+  pointGeoUrl,
+  pointMapUrl,
+} from "../views/catalog.js";
 import { Icon } from "../views/icons.js";
 import { photoOgUrl, photoVariantUrl, portraitImage, responsivePhoto } from "../views/images.js";
 import { PriceLine, PUBLIC_PHOTO_PREFIX, PURPOSE_BADGES } from "../views/offer-card.js";
@@ -504,7 +510,16 @@ function ListingPage({
                 <p safe>{fullPlace}</p>
                 {point ? (
                   <>
-                    <a class="btn btn-secondary" href={`geo:${point.latitude},${point.longitude}`}>
+                    <a
+                      class="btn btn-secondary"
+                      href={pointMapUrl(point)}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                    >
+                      <Icon name="map" />
+                      Ver no mapa
+                    </a>
+                    <a class="btn btn-secondary" href={pointGeoUrl(point)}>
                       <Icon name="map" />
                       Abrir no aplicativo de mapas
                     </a>
