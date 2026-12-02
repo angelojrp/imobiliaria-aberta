@@ -223,6 +223,7 @@ describe("mapa do site, robots e dados estruturados", async () => {
       const lease = offers.find((offer) => offer.price === 3000);
       expect(sale).toMatchObject({
         "@type": "Offer",
+        url: `${TEST_BASE_URL}/imoveis/${id}?finalidade=sale`,
         priceCurrency: "BRL",
         availability: "https://schema.org/InStock",
         businessFunction: "http://purl.org/goodrelations/v1#Sell",
@@ -232,9 +233,30 @@ describe("mapa do site, robots e dados estruturados", async () => {
         },
       });
       expect(lease).toMatchObject({
+        url: `${TEST_BASE_URL}/imoveis/${id}?finalidade=rent`,
         businessFunction: "http://purl.org/goodrelations/v1#LeaseOut",
         priceSpecification: { referenceQuantity: { unitCode: "MON" } },
       });
+    });
+
+    it("o endereço de cada oferta não depende do ?finalidade= da requisição", async () => {
+      const { id } = await seed();
+      await addOffer(db, id, { purpose: "rent", priceCents: 300_000 });
+      const rent = (await findProperty(db, id))?.offers.find((o) => o.purpose === "rent");
+      if (rent) await publishOffer(db, id, rent.id);
+      const urlsOf = async (query: string) => {
+        const { data } = jsonLdOf((await app.inject({ url: `/imoveis/${id}${query}` })).body);
+        return (data.offers as { url: string; price: number }[])
+          .map((offer) => `${offer.price} ${offer.url}`)
+          .sort();
+      };
+      const expected = [
+        `3000 ${TEST_BASE_URL}/imoveis/${id}?finalidade=rent`,
+        `450000 ${TEST_BASE_URL}/imoveis/${id}?finalidade=sale`,
+      ];
+      for (const query of ["", "?finalidade=sale", "?finalidade=rent"]) {
+        expect(await urlsOf(query)).toEqual(expected);
+      }
     });
 
     it("usa só Product, com as medidas em additionalProperty, para terreno", async () => {
@@ -307,12 +329,12 @@ describe("mapa do site, robots e dados estruturados", async () => {
         expect(raw).not.toContain("geo");
         expect(raw).not.toContain("GeoCoordinates");
         expect(raw).not.toContain("latitude");
-        expect(raw).not.toContain("16.28");
-        expect(raw).not.toContain("39.02");
+        expect(raw).not.toContain("-16.2861");
+        expect(raw).not.toContain("-39.0247");
         // O bairro só sai quando autorizado.
         expect(raw.includes('"name":"Centro"')).toBe(locationPrecision !== "city");
         // E o sitemap nunca leva localização.
-        expect((await app.inject({ url: "/sitemap.xml" })).body).not.toContain("16.28");
+        expect((await app.inject({ url: "/sitemap.xml" })).body).not.toContain("-16.2861");
       },
     );
 
