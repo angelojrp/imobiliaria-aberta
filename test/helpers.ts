@@ -21,6 +21,7 @@ import {
   properties,
   propertyAttributes,
   propertyAttributeValues,
+  propertyOwners,
   propertyPhotos,
   sessions,
   teamMembers,
@@ -162,6 +163,7 @@ export async function resetAuthData(db: Database): Promise<void> {
 export async function resetCatalogData(db: Database): Promise<void> {
   await db.delete(visits);
   await db.delete(contacts);
+  await db.delete(propertyOwners);
   await db.delete(propertyPhotos);
   await db.delete(propertyAttributeValues);
   await db.delete(propertyAttributes);

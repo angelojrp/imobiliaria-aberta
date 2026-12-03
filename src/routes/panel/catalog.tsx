@@ -1,6 +1,7 @@
 import type { FastifyPluginAsyncTypebox } from "@fastify/type-provider-typebox";
 import type { FastifyReply } from "fastify";
 import { Type } from "typebox";
+import { dateToBrasilia } from "../../agenda/model.js";
 import {
   canManageProperty,
   findPropertyOwnership,
@@ -53,6 +54,7 @@ import { listPhotos, type Photo, photoSummaries } from "../../catalog/photos.js"
 import type { Database } from "../../db/client.js";
 import type { Role } from "../../db/schema.js";
 import type { MediaStorage } from "../../media/storage.js";
+import { findOwner, type OwnerRecord } from "../../owners/owners.js";
 import type { SiteSettings } from "../../site/settings.js";
 import { listTeam } from "../../site/team.js";
 import {
@@ -66,8 +68,10 @@ import {
 import { ActionButton, CsrfField, formatDate, Notice, Section } from "../../views/forms.js";
 import { Icon } from "../../views/icons.js";
 import { photoVariantUrl } from "../../views/images.js";
+import { OwnerSection, ownerFormValues } from "../../views/owner.js";
 import { Chip, PanelHead, PanelPage, type PanelShell, panelShell } from "../../views/panel.js";
 import { catalogActorOf, denyBroker, panelOf } from "./context.js";
+import { ownerRoutes } from "./owner.js";
 import { PHOTO_NOTICES, PHOTO_SCRIPTS, PhotosSection, photoRoutes } from "./photos.js";
 
 /** Avisos depois de cada ação; a URL só carrega o código, nunca o texto. */
@@ -84,6 +88,9 @@ const NOTICES: Record<string, string> = {
   "oferta-indisponivel": "Oferta marcada como indisponível. Ela não aparece no site.",
   "campos-salvos": "Campos adicionais salvos.",
   "responsavel-salvo": "Corretor responsável salvo.",
+  "proprietario-salvo": "Dados do proprietário salvos.",
+  "proprietario-apagado": "Dados do proprietário apagados.",
+  "proprietario-sem-dados": "Este imóvel não tem dados de proprietário gravados.",
   "nao-encontrado": "Item não encontrado.",
   ...PHOTO_NOTICES,
 };
@@ -207,7 +214,16 @@ interface PropertyPageState {
   price?: { offerId: string; values: FormValues; errors: FieldErrors };
   /** Mensagens do envio de fotos que falhou. */
   photoErrors?: string[];
+  /** Formulário do proprietário (#171) que voltou com erro. */
+  owner?: { values: FormValues; errors: FieldErrors };
 }
+
+/** Avisos que ficam dentro da aba do proprietário, e não no topo da página. */
+const OWNER_NOTICES = new Set<string>([
+  "Dados do proprietário salvos.",
+  "Dados do proprietário apagados.",
+  "Este imóvel não tem dados de proprietário gravados.",
+]);
 
 /** Filtros da lista de imóveis por situação das ofertas. */
 const LIST_FILTERS = {
@@ -569,6 +585,7 @@ export const catalogRoutes: FastifyPluginAsyncTypebox<CatalogOptions> = async (
     attributes: AttributeWithValue[],
     role: Role,
     photos: Photo[],
+    owner: OwnerRecord | null,
     state: PropertyPageState,
   ) => {
     const csrf = shell.csrf;
@@ -589,6 +606,12 @@ export const catalogRoutes: FastifyPluginAsyncTypebox<CatalogOptions> = async (
     );
     const propertyForm = state.property ?? { values: propertyValues(property), errors: {} };
     const newOffer = state.newOffer ?? { values: {}, errors: {} };
+    const ownerForm = state.owner ?? { values: ownerFormValues(owner), errors: {} };
+    // O aviso do proprietário aparece dentro da aba dele, onde o corretor está olhando.
+    const ownerAlert =
+      state.owner || (state.notice !== undefined && OWNER_NOTICES.has(state.notice))
+        ? state.notice
+        : undefined;
     return (
       <PanelPage shell={shell} title={property.title} current="imoveis" scripts={PHOTO_SCRIPTS}>
         <PanelHead title={property.title} back={{ href: base, label: "Imóveis" }}>
@@ -607,8 +630,9 @@ export const catalogRoutes: FastifyPluginAsyncTypebox<CatalogOptions> = async (
           <a href="#fotos">Fotos</a>
           <a href="#dados">Dados</a>
           <a href="#campos">Campos adicionais</a>
+          <a href="#proprietario">Proprietário</a>
         </nav>
-        <FormAlert message={state.notice} />
+        <FormAlert message={ownerAlert === undefined ? state.notice : undefined} />
 
         <Section title="Ofertas" id="ofertas">
           {property.offers.map((offer) => {
@@ -813,6 +837,20 @@ export const catalogRoutes: FastifyPluginAsyncTypebox<CatalogOptions> = async (
             ""
           )}
         </Section>
+
+        <OwnerSection
+          propertyId={property.id}
+          owner={owner}
+          values={ownerForm.values}
+          errors={ownerForm.errors}
+          csrf={csrf}
+          today={dateToBrasilia(new Date()).day}
+          notice={
+            ownerAlert === undefined
+              ? undefined
+              : { text: ownerAlert, tone: ERROR_MESSAGES.has(ownerAlert) ? "err" : "ok" }
+          }
+        />
       </PanelPage>
     );
   };
@@ -829,11 +867,20 @@ export const catalogRoutes: FastifyPluginAsyncTypebox<CatalogOptions> = async (
       const notice = request.query.aviso ? NOTICES[request.query.aviso] : undefined;
       const attributes = await attributesOfProperty(db, property.id, property.type);
       const photos = await listPhotos(db, property.id);
+      const owner = await findOwner(db, catalogActorOf(request), property.id);
       return send(
         reply,
-        await propertyPage(await shellOf(reply), property, attributes, roleOf(reply), photos, {
-          notice,
-        }),
+        await propertyPage(
+          await shellOf(reply),
+          property,
+          attributes,
+          roleOf(reply),
+          photos,
+          owner,
+          {
+            notice,
+          },
+        ),
       );
     },
   );
@@ -849,9 +896,18 @@ export const catalogRoutes: FastifyPluginAsyncTypebox<CatalogOptions> = async (
     if (!property) return notFound(reply);
     const attributes = await attributesOfProperty(db, property.id, property.type);
     const photos = await listPhotos(db, id);
+    const owner = await findOwner(db, catalogActorOf(reply.request), id);
     return send(
       reply.code(status),
-      await propertyPage(await shellOf(reply), property, attributes, roleOf(reply), photos, state),
+      await propertyPage(
+        await shellOf(reply),
+        property,
+        attributes,
+        roleOf(reply),
+        photos,
+        owner,
+        state,
+      ),
     );
   }
 
@@ -1017,6 +1073,17 @@ export const catalogRoutes: FastifyPluginAsyncTypebox<CatalogOptions> = async (
       return reply.redirect(propertyUrl(request.params.id, "responsavel-salvo"), 303);
     },
   );
+
+  // ── Proprietário e autorização de venda (#171) ─────────────────────────────
+
+  await app.register(ownerRoutes, {
+    db,
+    rerender: (reply, id, owner, notice) =>
+      rerender(reply, id, { notice: notice === "invalid" ? INVALID_FORM : FORM_ERROR, owner }, 400),
+    redirectTo: (reply, id, aviso) => reply.redirect(`${propertyUrl(id, aviso)}#proprietario`, 303),
+    notFound,
+    shellOf,
+  });
 
   // ── Fotos ──────────────────────────────────────────────────────────────────
 
