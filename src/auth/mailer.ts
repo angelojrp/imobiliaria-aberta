@@ -14,7 +14,20 @@ import {
 export interface MailMessage {
   to: string;
   subject: string;
+  /** Texto simples: sempre presente, também como alternativa ao HTML. */
   text: string;
+  /** Versão com a marca do site, só nas mensagens que a têm (#167). */
+  html?: string | undefined;
+  /**
+   * Convite de calendário (.ics) da visita (#169). O nodemailer o envia como a
+   * parte text/calendar e como anexo, que os aplicativos de e-mail mostram como evento.
+   */
+  icalEvent?: { method: "PUBLISH"; filename: string; content: string } | undefined;
+  /**
+   * Cabeçalhos a mais, como o descadastro de um clique do alerta (#175):
+   * `List-Unsubscribe` e `List-Unsubscribe-Post` (RFC 8058).
+   */
+  headers?: Record<string, string> | undefined;
 }
 
 /** Envio de e-mail. Os testes usam uma implementação que só guarda as mensagens. */

@@ -16,7 +16,7 @@ import { STORAGE_KEY_PATTERN } from "../media/storage.js";
 import { APPEARANCES } from "../site/settings.js";
 
 /**
- * Formato da exportação dos dados do site (#25, ADR-011). Estes schemas são a
+ * Formato da exportação dos dados do site (#25, ADR-012). Estes schemas são a
  * fonte única: a exportação monta os registros por eles, a importação confere
  * cada registro com eles e o JSON Schema de docs/api/site-export/ sai daqui
  * (npm run export:schema).
@@ -249,7 +249,7 @@ export const ExportDemand = Type.Object(
   {
     additionalProperties: false,
     description:
-      "Demanda de compra ou aluguel (#28, ADR-012), desde a versão 1.1. Sem quem cadastrou: no site novo, só o dono e o assistente a veem.",
+      "Demanda de compra ou aluguel (#28, ADR-013), desde a versão 1.1. Sem quem cadastrou: no site novo, só o dono e o assistente a veem.",
   },
 );
 

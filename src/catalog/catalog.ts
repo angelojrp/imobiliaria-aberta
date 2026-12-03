@@ -1,5 +1,19 @@
 import { randomUUID } from "node:crypto";
-import { and, asc, count, desc, eq, inArray, ne, type SQL, sql } from "drizzle-orm";
+import {
+  and,
+  asc,
+  count,
+  desc,
+  eq,
+  gt,
+  inArray,
+  isNotNull,
+  like,
+  lte,
+  ne,
+  type SQL,
+  sql,
+} from "drizzle-orm";
 import type { Database } from "../db/client.js";
 import {
   cities,
@@ -20,6 +34,7 @@ import type {
   OfferTermsInput,
   PropertyInput,
 } from "./forms.js";
+import { type MediaLink, resolveMediaLink } from "./media-links.js";
 import {
   type AttributeValueType,
   effectiveSubtype,
@@ -424,6 +439,8 @@ export interface PublicOffer {
     | "seoTitle"
     | "seoDescription"
   >;
+  /** Links de vídeo e de tour 360° (#173), já conferidos; o site decide como mostrá-los. */
+  media: { video: MediaLink | null; tour: MediaLink | null };
   /** Só o que o corretor autorizou mostrar (publicLocation). */
   location: PublicLocation;
   /** Campos adicionais do tipo do imóvel autorizados para o site e preenchidos. */
@@ -474,6 +491,10 @@ export interface PublicOfferFilters {
   acceptsFinancing?: boolean;
   /** Só aluguéis que aceitam animais (#153). */
   acceptsPets?: boolean;
+  /** Preço até este valor, em centavos (busca "Preço até" e alerta, #175). */
+  maxPriceCents?: number;
+  /** Só as ofertas publicadas depois deste momento (alerta de imóvel novo, #175). */
+  publishedSince?: Date;
   /** Só as ofertas marcadas para divulgação no marketplace (feed, ADR-004, #27). */
   marketplace?: boolean;
   /** Só as ofertas marcadas para os portais (feed VRSync, #174). */
@@ -523,6 +544,8 @@ export async function listPublishedOffers(
       parkingSpaces: properties.parkingSpaces,
       builtArea: properties.builtArea,
       landArea: properties.landArea,
+      videoUrl: properties.videoUrl,
+      tourUrl: properties.tourUrl,
       seoTitle: properties.seoTitle,
       seoDescription: properties.seoDescription,
       // Lidos para o corte de precisão abaixo; o que não for autorizado não sai daqui.
@@ -554,6 +577,10 @@ export async function listPublishedOffers(
         filters.type ? eq(properties.type, filters.type) : undefined,
         filters.propertyId ? eq(properties.id, filters.propertyId) : undefined,
         filters.neighborhoodSlug ? eq(neighborhoods.slug, filters.neighborhoodSlug) : undefined,
+        filters.maxPriceCents !== undefined
+          ? lte(offers.priceCents, filters.maxPriceCents)
+          : undefined,
+        filters.publishedSince ? gt(offers.publishedAt, filters.publishedSince) : undefined,
         // Financiamento é condição de venda; animais, de aluguel (#153).
         filters.acceptsFinancing
           ? and(eq(offers.purpose, "sale"), eq(offers.acceptsFinancing, true))
@@ -607,6 +634,8 @@ export async function listPublishedOffers(
       longitude,
       locationPrecision,
       responsibleMemberId,
+      videoUrl,
+      tourUrl,
       ...property
     }) => ({
       id,
@@ -634,6 +663,10 @@ export async function listPublishedOffers(
         }),
       },
       property,
+      media: {
+        video: resolveMediaLink("video", videoUrl),
+        tour: resolveMediaLink("tour", tourUrl),
+      },
       location: publicLocation({
         city: cityName ?? legacyCity,
         state,
@@ -1097,6 +1130,25 @@ export async function findPublicListing(
     .where(eq(properties.id, propertyId))
     .limit(1);
   return row ? "gone" : null;
+}
+
+/**
+ * Imóvel do link curto `/i/<código>` (#172): o código é o começo do id (o
+ * "Cód." do anúncio). Só acha imóvel com oferta que já foi publicada, no ar ou
+ * não: o link de um anúncio vendido leva à página do imóvel, que responde 410
+ * com os outros imóveis. Rascunho nunca publicado não é achado, para o link
+ * não revelar o id dele. Se dois ids começarem igual, vale a publicação mais
+ * recente. Recebe o código já conferido (8 dígitos hexadecimais).
+ */
+export async function findShortLinkProperty(db: Database, code: string): Promise<string | null> {
+  const [row] = await db
+    .select({ id: properties.id })
+    .from(properties)
+    .innerJoin(offers, eq(offers.propertyId, properties.id))
+    .where(and(like(properties.id, `${code.toLowerCase()}-%`), isNotNull(offers.publishedAt)))
+    .orderBy(desc(offers.publishedAt))
+    .limit(1);
+  return row?.id ?? null;
 }
 
 /**

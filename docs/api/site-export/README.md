@@ -1,6 +1,6 @@
 # Exportação dos dados do site
 
-Formato do pacote que o painel baixa em **Exportar e importar** (`/painel/dados`) e que outra instalação importa ([ADR-011](../../adr/adr-011-exportacao-e-importacao-dos-dados.md), #25). O documento normativo é o [JSON Schema](site-export-v1.schema.json), gerado dos schemas de [`src/portability/format.ts`](../../../src/portability/format.ts) por `npm run export:schema`. Este guia resume o uso.
+Formato do pacote que o painel baixa em **Exportar e importar** (`/painel/dados`) e que outra instalação importa ([ADR-012](../../adr/adr-012-exportacao-e-importacao-dos-dados.md), #25). O documento normativo é o [JSON Schema](site-export-v1.schema.json), gerado dos schemas de [`src/portability/format.ts`](../../../src/portability/format.ts) por `npm run export:schema`. Este guia resume o uso.
 
 ## Pacote
 
@@ -16,7 +16,7 @@ Os nomes seguem o modelo do projeto, com os mesmos códigos do [feed do marketpl
 
 ## O que vai e o que fica
 
-Vai: identidade do site com as imagens, equipe (sem a ligação com acessos), bairros, campos adicionais, imóveis com a localização completa, ofertas (inclusive rascunhos e retiradas) com custos, condições e escolhas de divulgação, valores dos campos, fotos na ordem da galeria e, desde a 1.1, as demandas de compra ou aluguel ([ADR-012](../../adr/adr-012-demandas-de-compra-ou-aluguel.md)) com o nome e o contato do cliente.
+Vai: identidade do site com as imagens, equipe (sem a ligação com acessos), bairros, campos adicionais, imóveis com a localização completa, ofertas (inclusive rascunhos e retiradas) com custos, condições e escolhas de divulgação, valores dos campos, fotos na ordem da galeria e, desde a 1.1, as demandas de compra ou aluguel ([ADR-013](../../adr/adr-013-demandas-de-compra-ou-aluguel.md)) com o nome e o contato do cliente.
 
 Fica de fora: usuários, sessões e passkeys, e-mail de envio, chaves do marketplace e dos portais, estatísticas e preferências do resumo semanal. O pacote tem endereço exato, contatos da equipe e contatos dos clientes das demandas: guarde-o como um documento.
 

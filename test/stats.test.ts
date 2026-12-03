@@ -199,6 +199,9 @@ describe("contagem de visualizações e cliques no WhatsApp", async () => {
     // A página das fotos não é uma visualização do anúncio.
     await visit(`/imoveis/${id}/fotos`);
     expect((await counters()).direct?.views).toBe(3);
+    // A volta do formulário de pedido (#166) é a mesma visita: não conta de novo.
+    await visit(`/imoveis/${id}?pedido=enviado#pedido`);
+    expect((await counters()).direct?.views).toBe(3);
   });
 
   it("robôs, HEAD, pré-carregamento e a equipe com sessão não contam", async () => {

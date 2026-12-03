@@ -15,13 +15,18 @@ src/
   config.ts        ConfigSchema (TypeBox) + loadConfig()
   db/              client.ts, schema.ts, migrate.ts
   auth/            Better Auth (auth.ts), ponte com o Fastify, e-mail, usuários e sessões
-  catalog/         vocabulário (model.ts), formulários (forms.ts), consultas (catalog.ts), fotos (photos.ts), UFs e municípios (places.ts) e lista de bairros (neighborhoods.ts) do catálogo, inclusive campos adicionais
+  agenda/          agenda de visitas (#169, ADR-011): vocabulário, formulário e horário de Brasília (model.ts), consultas, acesso, conflito e prazo (visits.ts), arquivo iCalendar (ical.ts), assinatura com chave (feeds.ts) e convite por e-mail (invite.tsx)
+  catalog/         vocabulário (model.ts), formulários (forms.ts), consultas (catalog.ts), imóveis parecidos (similar.ts), fotos (photos.ts), UFs e municípios (places.ts), lista de bairros (neighborhoods.ts) e links de vídeo e tour 360° (media-links.ts) do catálogo, inclusive campos adicionais
+  contacts/        dados pessoais de terceiros (ADR-011): vocabulário e formulário (model.ts), consultas, prazo e anonimização (contacts.ts), limpeza (retention.ts), proteção do formulário público (form-guard.ts), token dos links por e-mail (link-token.ts), e-mail de confirmação (confirmation.tsx, notify.ts), tarefas depois da resposta (background.ts) e quem recebe o pedido: atribuição e rodízio (distribution.ts)
+  csp.ts           política de conteúdo (CSP) do HTML; a exceção da página do imóvel com vídeo
   installer/       verificações de ambiente do instalador (environment.ts)
   media/           conferência e limpeza das imagens (images.ts) e armazenamento das fotos (storage.ts)
   site/            identidade do site: nome, cidades, cor, contatos, logotipo e foto (settings.ts)
   seo/             título, descrição e JSON-LD do imóvel (listing.ts); mapa do site e robots.txt (sitemap.ts)
   print/           QR Code da placa (qr.ts) e endereço e texto da ficha para imprimir (flyer.ts)
   stats/           estatísticas dos anúncios: origem, robôs, dias e períodos (model.ts); gravação, consolidação e relatório (counters.ts)
+  share/           divulgação nas redes (#172): textos por canal, link curto e dados das imagens (texts.ts)
+  alerts/          alerta de imóvel novo (#175, ADR-011): critérios e formulário (model.ts), banco (alerts.ts), e-mails (emails.tsx), links e disparo sem fila (notify.ts)
   pending/         pendências do Início e resumo semanal (#156): regras (model.ts), grupos e prazo (pending.ts), envio do resumo (digest.ts)
   updates/         versão instalada e consulta das versões publicadas (releases.ts)
   marketplace/     feed do marketplace (#27): contrato (contract.ts), chave e escolha das ofertas (credentials.ts), montagem (feed.ts), OpenAPI (openapi.ts)
@@ -30,7 +35,7 @@ src/
   portals/         feed VRSync para os portais (#174): endereço com a chave derivada (keys.ts), pendências e XML (vrsync.ts)
   routes/          um plugin por área (health.ts, theme.ts, identity.ts, installer.tsx, login.tsx, photos.ts, panel/, ...)
   views/           componentes TSX compartilhados (layout, formulários)
-assets/            arquivos do navegador servidos por routes/assets.ts: scripts (passkey.js, photos.js, municipios.js, copiar.js), CSS base (site.css), ícones (icones.svg) e fonte (fonts/)
+assets/            arquivos do navegador servidos por routes/assets.ts: scripts (passkey.js, photos.js, galeria.js, midia.js, municipios.js, copiar.js, divulgar.js), CSS base (site.css), ícones (icones.svg) e fonte (fonts/)
 data/ibge/         UFs e municípios do IBGE em CSV, com fonte, data de referência e licença (README.md)
 drizzle/           migrações SQL versionadas
 test/              Vitest + app.inject() contra MySQL real
@@ -103,6 +108,7 @@ Os tokens, os componentes, os pontos de quebra e o checklist de acessibilidade e
 - **Layout:** o mesmo HTML no celular e no desktop; o CSS muda a partir de 560 px e 880 px. Não renderize marcação diferente por dispositivo.
 - **JavaScript:** só melhoria progressiva, em arquivo de `assets/` com `defer`, registrado em [`src/routes/assets.ts`](../../src/routes/assets.ts). Toda ação funciona por link ou form POST sem ele.
 - **Imagens:** toda `<img>` com `width`, `height` e `alt` (vazio se for decorativa); `srcset` e `sizes` quando houver variantes (#64); `loading="lazy"` fora da primeira dobra.
+- **Vídeo e tour 360°:** só pelos links de `properties.video_url` e `tour_url`, classificados por `resolveMediaLink` ([`src/catalog/media-links.ts`](../../src/catalog/media-links.ts)). Nunca ponha `<iframe>` nem recurso do serviço no HTML: o iframe nasce no toque, em `assets/midia.js`, com o `data-embed` montado pelo servidor. Serviço novo na lista: acrescente o provedor (expressão estrita do identificador, origem e `allow`) e um teste; a CSP da página (`frame-src`) acompanha pela mesma lista. Veja o [ADR-008 §11](../../docs/adr/adr-008-identidade-visual.md#11-vídeo-e-tour-360-por-link-com-incorporação-após-o-toque).
 - **Mapa:** nunca iframe nem tiles de terceiros; use link web de mapas aberto e link `geo:`, com a localização já cortada por `publicLocation`.
 - **Página institucional nova** (Sobre, Equipe, Contato): sem dados, responde 404 com `NotFoundContent` e não aparece no menu do cabeçalho nem do rodapé. A regra de quando ela existe fica em `sitePages()` ([`src/views/site.tsx`](../../src/views/site.tsx)); veja [`src/routes/about.tsx`](../../src/routes/about.tsx).
 - **Antes do PR:** passe a tela pelo [checklist WCAG AA](../../docs/design/identidade-visual.md#checklist-wcag-aa) em 360 px e em 1280 px, sem JavaScript, com a cor padrão e uma cor clara.
@@ -211,10 +217,22 @@ Use em toda mudança que envolva autenticação, formulários, upload, dados pes
 - [ ] Nome aleatório, arquivo fora da pasta pública, `Content-Type` fixo.
 - [ ] Envio grande (importação, #25) só com `uploadToDisk` e limite próprio em `multipartOptions`; o temporário é apagado antes da resposta ([§8.7](#87-exportação-e-importação-25)).
 
+**Dados pessoais de terceiros ([ADR-011](../../docs/adr/adr-011-dados-pessoais-de-terceiros.md))**: contatos, visitas, alertas e proprietários. Detalhes em [§11](#11-dados-pessoais-de-terceiros-adr-011).
+
+- [ ] Só os dados da tabela do ADR, em tabela própria (`contacts`, `visits`, `search_alerts`, `property_owners`); nada de CPF, RG, dados bancários ou dado sensível, e nada de IP, user-agent ou identificador de quem só visita.
+- [ ] Consentimento conferido no servidor, com a versão do texto e o momento gravados; sem a caixa, nada é gravado.
+- [ ] Acesso conferido no servidor pela matriz do ADR (corretor: `canManageProperty` ou contato atribuído a ele), com 404 igual para alheio, inexistente e id malformado.
+- [ ] Nenhuma resposta pública (página, busca, sitemap, dados estruturados, feeds, ficha, relatório) lê ou junta essas tabelas; só contagens. O teste-sentinela cobre a resposta nova.
+- [ ] Prazo aplicado pela função de limpeza e escondido nas consultas do painel; apagar um contato anonimiza a linha e o nome nas visitas.
+- [ ] Link por e-mail com token HMAC na querystring, página de confirmação sem dado pessoal e ação só no POST; link inválido ou usado cai na página neutra.
+- [ ] Endereço com chave: chave aleatória guardada como hash, só o mínimo para o uso, revogável pelo painel.
+- [ ] Formulário público com CSRF, campo isca, carimbo de tempo assinado, limite por IP só em memória e teto global.
+- [ ] Log e e-mail sem nome, telefone, e-mail, mensagem, token, chave nem destinatário.
+
 **Feed do marketplace**
 
 - [ ] Credencial de somente leitura, guardada como hash, revogável ([§8.5](#85-feed-do-marketplace-27)).
-- [ ] Só ofertas autorizadas e sem dados internos: leitura por `listPublishedOffers({ marketplace: true })` e resposta pelo schema do contrato.
+- [ ] Só ofertas autorizadas e sem dados internos nem dados de terceiros (proprietário, contatos, visitas, alertas): leitura por `listPublishedOffers({ marketplace: true })` e resposta pelo schema do contrato.
 - [ ] Limite de requisições por credencial.
 - [ ] Demandas (#28): leitura para fora do painel só por `listShareableDemands`, que exige a conexão ativa, a demanda ativa e a visibilidade `marketplace`, e nunca leva nome, contato, observações nem autor ([§8.8](#88-demandas-de-compra-ou-aluguel-28)).
 - [ ] Feed dos portais (#174): chave só na querystring, nunca guardada nem no log, revogável pela tela; resposta 404 para chave errada ou trocada; leitura só por `listPortalOffers` e pendências por `offerIssues` ([§8.6](#86-feed-para-os-portais-174)).
@@ -233,6 +251,7 @@ Um **imóvel** (`properties`) descreve o bem; cada **oferta** (`offers`) traz fi
 | Telas do painel (`/painel/imoveis/*`) | [`src/routes/panel/catalog.tsx`](../../src/routes/panel/catalog.tsx) |
 | Catálogo público e busca (`/?finalidade=&tipo=&local=&financiamento=&animais=`) | [`src/routes/home.tsx`](../../src/routes/home.tsx) |
 | Campos e resumo das características | [`src/views/catalog.tsx`](../../src/views/catalog.tsx) |
+| Links de vídeo e tour 360° (validação, lista fechada, endereço do iframe) | [`src/catalog/media-links.ts`](../../src/catalog/media-links.ts) |
 | Campos adicionais por tipo (`/painel/imoveis/campos`, só o dono) | [`src/routes/panel/attributes.tsx`](../../src/routes/panel/attributes.tsx) |
 | Quem mantém cada imóvel (`canManageProperty`, `managedPropertiesFilter`) | [`src/catalog/access.ts`](../../src/catalog/access.ts) |
 | UFs e municípios do IBGE (`listStates`, `listCities`, `findCity`), ligação dos imóveis antigos (`linkLegacyCities`) e pendentes (`pendingCityFilter`) | [`src/catalog/places.ts`](../../src/catalog/places.ts) |
@@ -361,7 +380,8 @@ O Início do painel lista o que fazer hoje, e quem quiser recebe toda segunda um
 
 ### Faça / não faça
 
-- **Faça:** um tipo novo de pendência (contatos sem resposta, autorizações vencendo) é um carregador a mais em `PENDING_LOADERS`, que recebe `scope` (o `managedPropertiesFilter` do ator) e devolve um `PendingGroup`. A tela e o resumo o mostram sem outra mudança; a ação da linha fica em `ItemAction`.
+- **Faça:** um tipo novo de pendência de oferta é um carregador a mais em `PENDING_LOADERS`, que recebe `scope` (o `managedPropertiesFilter` do ator) e devolve um `PendingGroup`. A tela e o resumo o mostram sem outra mudança; a ação da linha fica em `ItemAction`.
+- **Faça:** contatos sem resposta (#166) e autorizações perto de vencer (#171) não são ofertas e seguem a matriz de acesso do próprio módulo (o corretor atribuído também vê o contato), então ficam fora de `PENDING_LOADERS`: o Início mostra os blocos `NewContactsPending` e `ExpiringAuthorizationsPending` dentro de `#pendencias`, soma as duas contagens na frase do topo e as passa em `others` ao `PendingList`, que só diz "Nenhuma pendência" quando tudo está zerado. O resumo semanal recebe `newContacts` (só a contagem, nunca nome ou telefone) e `authorizations` (título do imóvel e validade) pelas mesmas consultas, `countContacts` e `listExpiringAuthorizations`, com o ator da pessoa.
 - **Faça:** a ação que resolve uma pendência de imóvel usa a rota do catálogo (dentro de `catalogRoutes`, com `canManageProperty`) e volta ao Início por um parâmetro fixo (`voltar=inicio`), nunca por um endereço vindo do formulário.
 - **Faça:** envie o resumo só por `sendWeeklyDigests`, que reivindica a semana de cada pessoa em `weekly_digests` antes de mandar. É essa escrita condicional, e não a memória do processo, que impede o envio duplicado.
 - **Faça:** nos testes, o disparo pelo acesso vem desligado (`createTestApp`); para testá-lo, passe `weeklyDigest: { clock }` e espere `app.weeklyDigest.idle()`.
@@ -370,7 +390,7 @@ O Início do painel lista o que fazer hoje, e quem quiser recebe toda segunda um
 
 ---
 
-## 8.3. Ficha para imprimir e QR Code da placa (#155)
+## 8.4. Ficha para imprimir e QR Code da placa (#155)
 
 | Peça | Onde |
 | --- | --- |
@@ -443,7 +463,7 @@ Regras e porquê no [ADR-004](../../docs/adr/adr-004-conexao-com-o-marketplace.m
 
 ## 8.7. Exportação e importação (#25)
 
-Regras e porquê no [ADR-011](../../docs/adr/adr-011-exportacao-e-importacao-dos-dados.md). Formato em [`docs/api/site-export/`](../../docs/api/site-export/README.md).
+Regras e porquê no [ADR-012](../../docs/adr/adr-012-exportacao-e-importacao-dos-dados.md). Formato em [`docs/api/site-export/`](../../docs/api/site-export/README.md).
 
 | Peça | Onde |
 | --- | --- |
@@ -459,7 +479,7 @@ Regras e porquê no [ADR-011](../../docs/adr/adr-011-exportacao-e-importacao-dos
 - **Faça:** um campo novo entra primeiro em `format.ts`, como opcional, sobe o MINOR de `EXPORT_VERSION` e regenera o schema (`npm run export:schema`). O teste falha se o arquivo de `docs/api/site-export/` ficar diferente.
 - **Faça:** valide cada registro importado com as regras do painel (`parseMember`, `parseSiteProfile`, limites de `forms.ts`) e pule o inválido com uma mensagem fixa no relatório, sem recusar o pacote.
 - **Faça:** passe toda imagem do pacote por `sanitizeImage` e grave com `newStorageKey`; nunca use o nome da entrada como caminho.
-- **Não faça:** exporte usuários, sessões, passkeys, segredos (e-mail de envio, chaves do marketplace e dos portais) nem estatísticas.
+- **Não faça:** exporte usuários, sessões, passkeys, segredos (e-mail de envio, chaves do marketplace e dos portais), estatísticas nem dados de terceiros do [ADR-011](../../docs/adr/adr-011-dados-pessoais-de-terceiros.md) (contatos, visitas, alertas e proprietários).
 - **Não faça:** apague ou sobrescreva dados na importação: o que já existe é pulado.
 - **Não faça:** extraia o ZIP para o disco; leia só as entradas esperadas, com limite.
 
@@ -467,7 +487,7 @@ Regras e porquê no [ADR-011](../../docs/adr/adr-011-exportacao-e-importacao-dos
 
 ## 8.8. Demandas de compra ou aluguel (#28)
 
-Regras e porquê no [ADR-012](../../docs/adr/adr-012-demandas-de-compra-ou-aluguel.md).
+Regras e porquê no [ADR-013](../../docs/adr/adr-013-demandas-de-compra-ou-aluguel.md).
 
 | Peça | Onde |
 | --- | --- |
@@ -486,6 +506,26 @@ Regras e porquê no [ADR-012](../../docs/adr/adr-012-demandas-de-compra-ou-alugu
 - **Não faça:** mostre fora do painel o nome, o contato ou as observações do cliente, nem os grave no log.
 - **Não faça:** mude o padrão da visibilidade (`private`) nem compartilhe demanda sem a conexão do marketplace ligada pelo dono.
 - **Não faça:** exclua demandas: encerrar cobre o caso.
+
+---
+
+## 8.9. Divulgar nas redes (#172)
+
+| Peça | Onde |
+| --- | --- |
+| Textos por canal (`shareTexts`), link curto (`shortLink`, `shortCode`) e dados das imagens (`shareImageData`) | [`src/share/texts.ts`](../../src/share/texts.ts) |
+| Tela "Divulgar este imóvel" (`ShareContent`) | [`src/views/share.tsx`](../../src/views/share.tsx) |
+| Rota `/painel/imoveis/:id/divulgar` | [`src/routes/panel/share.tsx`](../../src/routes/panel/share.tsx) |
+| Link curto `/i/<código>` e a consulta `findShortLinkProperty` | [`src/routes/listing.tsx`](../../src/routes/listing.tsx) e [`src/catalog/catalog.ts`](../../src/catalog/catalog.ts) |
+| Abas, copiar, Web Share e imagens no canvas | [`assets/divulgar.js`](../../assets/divulgar.js) |
+
+### Faça / não faça
+
+- **Faça:** monte o link de cada canal só por `shortLink`, com a origem de `SHARE_CHANNEL_SOURCES` (valores da lista do [§8.2](#82-estatísticas-dos-anúncios-154)). O `/i/<código>` só repassa a origem e a finalidade e não conta nada: a visita conta na página do imóvel.
+- **Faça:** alimente os textos e as imagens só com `PublicListing`. A referência e as coordenadas nunca entram no texto.
+- **Faça:** monte as imagens no navegador, com a foto do próprio site (`/fotos`, mesma origem) e os dados em atributos `data-*`. Nada de script inline, imagem de terceiros nem processamento no servidor.
+- **Não faça:** grave o texto editado: ele fica no navegador de quem divulga.
+- **Não faça:** abra a tela ou o link curto para rascunho: a tela pede oferta publicada e disponível, e o link curto, imóvel já publicado.
 
 ---
 
@@ -530,9 +570,99 @@ Fluxo de um envio: o navegador reduz cada foto (lado maior até 2048 px, JPEG) �
 - Rode `make test`. O [`test/global-setup.ts`](../../test/global-setup.ts) aplica as migrações no banco de testes.
 - Monte a aplicação com `createTestApp()` de [`test/helpers.ts`](../../test/helpers.ts) e use `app.inject()`.
 - Toda rota nova tem teste do caso feliz e de um caso de erro. Rotas do painel também testam acesso sem sessão e, nas ações do dono, a recusa ao assistente e ao corretor.
-- Para autenticação, use [`test/auth-helpers.ts`](../../test/auth-helpers.ts): `seedUsers()` cria dono e assistente, `seedBroker()` cria um corretor com uma pessoa nova na Equipe, `loginWithLink()` entra pelo link por e-mail e devolve os cookies, `browse()` faz a requisição com os cookies, `SoftAuthenticator` gera respostas WebAuthn reais, `registerPasskey()` cadastra uma passkey com a sessão do navegador simulado e `loginWithPasskey()` entra com ela. Para simular a instalação sem e-mail de envio, passe `{ emailConfigured: false }` a `createTestApp()`; para usar o envio real da configuração (por exemplo, produção sem `SMTP_*`), `{ configMailer: true }`. Para testar o e-mail de envio do painel, passe `{ smtpTransport: transport.factory }` com um `CapturingTransport` (guarda as mensagens; `fail` simula a recusa do servidor) e, para conferir o log, `logStream` com `LOG_LEVEL: "info"`. O `createTestApp()` ignora as `SMTP_*` do ambiente; passe-as nas opções quando o teste precisar delas. Limpe o banco com `resetAuthData()` no `beforeEach` (nos testes do catálogo, chame `resetCatalogData()` antes; ele também apaga as fotos, os campos adicionais e as demandas).
+- Para autenticação, use [`test/auth-helpers.ts`](../../test/auth-helpers.ts): `seedUsers()` cria dono e assistente, `seedBroker()` cria um corretor com uma pessoa nova na Equipe, `loginWithLink()` entra pelo link por e-mail e devolve os cookies, `browse()` faz a requisição com os cookies, `SoftAuthenticator` gera respostas WebAuthn reais, `registerPasskey()` cadastra uma passkey com a sessão do navegador simulado e `loginWithPasskey()` entra com ela. Para simular a instalação sem e-mail de envio, passe `{ emailConfigured: false }` a `createTestApp()`; para usar o envio real da configuração (por exemplo, produção sem `SMTP_*`), `{ configMailer: true }`. Depois de um pedido com e-mail, espere `await app.backgroundTasks.settled()` antes de olhar o `CapturingMailer`. Para testar o e-mail de envio do painel, passe `{ smtpTransport: transport.factory }` com um `CapturingTransport` (guarda as mensagens; `fail` simula a recusa do servidor) e, para conferir o log, `logStream` com `LOG_LEVEL: "info"`. O `createTestApp()` ignora as `SMTP_*` do ambiente; passe-as nas opções quando o teste precisar delas. Limpe o banco com `resetAuthData()` no `beforeEach` (nos testes do catálogo, chame `resetCatalogData()` antes; ele também apaga as fotos, os campos adicionais, as demandas, os contatos dos anúncios e as visitas).
 - `createTestApp()` grava as fotos num diretório temporário (`config.MEDIA_DIR`). Imagens mínimas e metadados fictícios para enxertar ficam em [`test/fixtures/images.ts`](../../test/fixtures/images.ts); o corpo multipart de um envio é montado por `multipart()` de [`test/fixtures/multipart.ts`](../../test/fixtures/multipart.ts).
 - Os arquivos de teste rodam um por vez, porque compartilham o banco de testes.
 - Páginas públicas que contam visitas (#154): mande um User-Agent de navegador quando o teste conferir os contadores (veja [`test/stats.test.ts`](../../test/stats.test.ts)); robôs, `HEAD` e o cookie de sessão do painel não contam.
 - Dados fictícios: "Imobiliária Exemplo", telefones e e-mails inventados. O município do imóvel é um código real da lista do IBGE (ex.: `2925303`, Porto Seguro – BA); no formulário, envie `state` e `cityCode`, e num `PropertyInput`, `cityCode` e `city: ""`.
 - Antes de abrir PR, rode `make verify`.
+
+---
+
+## 11. Dados pessoais de terceiros ([ADR-011](../../docs/adr/adr-011-dados-pessoais-de-terceiros.md))
+
+> *Implementado.* O caso do interessado existe desde a #166 (tabela `contacts`), com o e-mail opcional, a confirmação e o "Apagar meus dados" da #167, a atribuição ao corretor e o rodízio da #168 e as visitas da agenda da #169 (tabela `visits`). As etapas do funil e o motivo da perda vêm da #170, e o proprietário com a autorização de venda (tabela `property_owners`), da #171. O alerta de imóvel novo (tabelas `search_alerts` e `search_alert_notifications`) vem da #175.
+
+O site guarda dados de três tipos de terceiro: o **interessado** que pede visita ou informação no anúncio, o **inscrito** num alerta de imóvel novo e o **proprietário** do imóvel captado. O dono da instalação é o controlador desses dados (LGPD).
+
+| Caso | Tabela | Base legal | Prazo |
+| --- | --- | --- | --- |
+| Interessado | `contacts` (e `visits`) | consentimento | 6 meses depois do encerramento; aberto sem alteração por 6 meses também sai |
+| Visita com nome avulso | `visits` | procedimentos preliminares a pedido do titular | nome sai 6 meses depois da data |
+| Inscrito no alerta | `search_alerts` | consentimento, com confirmação por e-mail | não confirmado: 7 dias; confirmado: até o descadastro |
+| Proprietário | `property_owners` (1:1 com o imóvel) | execução de contrato | enquanto o imóvel existir, ou até "Apagar dados do proprietário" |
+
+| Peça | Onde |
+| --- | --- |
+| Vocabulário, texto e versão do consentimento, prazo e conferência do formulário | [`src/contacts/model.ts`](../../src/contacts/model.ts) |
+| Gravação, repetição em 24 h, consultas do painel com a matriz de acesso, situação, anonimização e limpeza | [`src/contacts/contacts.ts`](../../src/contacts/contacts.ts) |
+| Limpeza na inicialização e no máximo uma vez por hora (`app.retention`) | [`src/contacts/retention.ts`](../../src/contacts/retention.ts) |
+| Campo isca, carimbo assinado e teto global | [`src/contacts/form-guard.ts`](../../src/contacts/form-guard.ts) |
+| Origem da visita: a mesma lista fechada das estatísticas (`trafficSource`, `TRAFFIC_SOURCES`, ADR-010) | [`src/stats/model.ts`](../../src/stats/model.ts) |
+| Formulário do anúncio e `POST /imoveis/:id/pedido` | [`src/views/contact-form.tsx`](../../src/views/contact-form.tsx) e [`src/routes/listing.tsx`](../../src/routes/listing.tsx) |
+| Contatos no painel (`/painel/contatos/*`), lista, quadro por etapa e a pendência do início | [`src/routes/panel/contacts.tsx`](../../src/routes/panel/contacts.tsx) e [`src/views/contacts.tsx`](../../src/views/contacts.tsx) |
+| Etapas (#170): vocabulário, motivos da perda, `setContactStage` e `monthSummary` | [`src/contacts/model.ts`](../../src/contacts/model.ts) e [`src/contacts/contacts.ts`](../../src/contacts/contacts.ts) |
+| Arrastar os cartões do quadro (melhoria progressiva) | [`assets/etapas.js`](../../assets/etapas.js) |
+| E-mail de confirmação do pedido (assunto, texto e HTML com a marca do site) e quem retorna | [`src/contacts/confirmation.tsx`](../../src/contacts/confirmation.tsx) e [`src/contacts/notify.ts`](../../src/contacts/notify.ts) |
+| Imóveis parecidos (mesma finalidade e tipo, preço a até 30%) | [`src/catalog/similar.ts`](../../src/catalog/similar.ts) |
+| Token HMAC dos links por e-mail (`contact-erase`, `alert-confirm`, `alert-cancel`) | [`src/contacts/link-token.ts`](../../src/contacts/link-token.ts) |
+| Alerta (#175): critérios, texto e versão do consentimento (`alert-v1`), prazo e conferência do formulário | [`src/alerts/model.ts`](../../src/alerts/model.ts) |
+| Alerta: gravação serializada pela trava `alerts.intake_lock` (sem alerta duplicado), limite de uma confirmação por endereço em 24 h, confirmação, descadastro, limpeza e reivindicação dos avisos | [`src/alerts/alerts.ts`](../../src/alerts/alerts.ts) |
+| Alerta: e-mails de confirmação e de aviso, com `List-Unsubscribe` (RFC 8058) | [`src/alerts/emails.tsx`](../../src/alerts/emails.tsx) |
+| Alerta: links, envio da confirmação, rodada de avisos (`dispatchAlerts`) e disparo sem fila (`app.alertDispatcher`) | [`src/alerts/notify.ts`](../../src/alerts/notify.ts) |
+| Bloco do alerta na busca sem resultado e rotas `POST /alertas`, `/alertas/confirmar` e `/alertas/cancelar` | [`src/views/alert-form.tsx`](../../src/views/alert-form.tsx), [`src/routes/home.tsx`](../../src/routes/home.tsx) e [`src/routes/alerts.tsx`](../../src/routes/alerts.tsx) |
+| "Apagar meus dados" (`GET`/`POST /privacidade/apagar`) | [`src/routes/erasure.tsx`](../../src/routes/erasure.tsx) |
+| Quem recebe o pedido (#168): atribuição, fila do rodízio, trava dos pedidos e contagem do mês | [`src/contacts/distribution.ts`](../../src/contacts/distribution.ts) |
+| Tela Equipe › Contatos (`/painel/site/contatos`, só o dono) | [`src/routes/panel/distribution.tsx`](../../src/routes/panel/distribution.tsx) |
+| Envio depois da resposta (`app.backgroundTasks`) | [`src/contacts/background.ts`](../../src/contacts/background.ts) |
+| Aviso de privacidade (`/privacidade`) | [`src/routes/privacy.tsx`](../../src/routes/privacy.tsx) |
+| Agenda de visitas (`/painel/agenda/*`): semana, marcar, remarcar, situação e retorno | [`src/routes/panel/agenda.tsx`](../../src/routes/panel/agenda.tsx) e [`src/views/agenda.tsx`](../../src/views/agenda.tsx) |
+| Visitas: matriz de acesso, conflito de horário, nome do interessado no prazo e limpeza do nome avulso | [`src/agenda/visits.ts`](../../src/agenda/visits.ts) |
+| Dia e hora de Brasília, situações e formulário da visita | [`src/agenda/model.ts`](../../src/agenda/model.ts) |
+| Arquivo iCalendar (escape, dobra de linha, UTC) | [`src/agenda/ical.ts`](../../src/agenda/ical.ts) |
+| Assinatura no celular (`/agenda.ics?chave=`) e a chave por usuário | [`src/routes/calendar.ts`](../../src/routes/calendar.ts) e [`src/agenda/feeds.ts`](../../src/agenda/feeds.ts) |
+| Convite da visita por e-mail, com o `.ics` | [`src/agenda/invite.tsx`](../../src/agenda/invite.tsx) |
+| Proprietário e autorização de venda (#171): vocabulário, conferência do formulário, dias até a validade e selo | [`src/owners/model.ts`](../../src/owners/model.ts) |
+| Proprietário: matriz de acesso, gravar, "Apagar dados do proprietário" e a consulta das pendências | [`src/owners/owners.ts`](../../src/owners/owners.ts) |
+| Seção Proprietário na página do imóvel (`POST /painel/imoveis/:id/proprietario`, `GET`/`POST …/apagar`) e a pendência do início | [`src/routes/panel/owner.tsx`](../../src/routes/panel/owner.tsx) e [`src/views/owner.tsx`](../../src/views/owner.tsx) |
+| Teste-sentinela, prazos e matriz de acesso | [`test/contacts.test.ts`](../../test/contacts.test.ts) e [`test/agenda.test.ts`](../../test/agenda.test.ts) |
+| Etapas, motivo da perda, quadro e resumo do mês | [`test/stages.test.ts`](../../test/stages.test.ts) |
+| Proprietário, autorização, pendência de vencimento e teste-sentinela | [`test/owners.test.ts`](../../test/owners.test.ts) |
+| Alerta: busca por preço, inscrição, dupla adesão, avisos sem repetir, descadastro, prazos e teste-sentinela | [`test/alerts.test.ts`](../../test/alerts.test.ts) |
+
+- A rota com o contato na URL carrega o registro por `findContact(db, ator, id)`, que já aplica a matriz e esconde o apagado e o vencido. `null` responde o 404 da tela; não carregue o contato por outro caminho.
+- Os testes montam a aplicação com a limpeza desligada (`createTestApp` passa `retention: false`) e chamam `purgeExpiredContacts(db, agora)` com o relógio que precisarem. Para enviar o formulário, gere o carimbo com `signFormStamp(config.AUTH_SECRET, data)` recuado alguns segundos.
+
+### Faça / não faça
+
+- **Faça:** mude a etapa do contato só por `setContactStage` (#170). As etapas são `new`, `talking`, `visit_scheduled`, `proposal`, `closed` (Fechado) e `lost` (Perdido); `lost` exige um dos cinco motivos de `LOST_REASONS` (`price`, `sold`, `gave_up`, `other_broker`, `no_reply`) e sem ele nada muda. Fechado e perdido iniciam o prazo de 6 meses (`closedAt`); reabrir limpa o prazo e o motivo. A visita marcada na agenda passa o contato Novo ou Em conversa a `visit_scheduled` (`createVisit`). Etapa nova entra em `CONTACT_STATUSES`, com rótulo, chip, aba, coluna e `nextStep`.
+- **Faça:** ofereça a mudança de etapa sempre por link para `/painel/contatos/:id/etapa` e formulário POST (teclado, sem JavaScript); o arrastar do quadro (`assets/etapas.js`) só acrescenta o atalho, envia o token no cabeçalho `x-csrf-token` e, ao soltar em Perdido, abre a página para o motivo. O próximo passo sugerido (`nextStep`) é só texto: sem tarefa, meta nem automação.
+- **Faça:** o resumo do mês (`monthSummary`) e os totais do quadro devolvem só contagens, pela mesma matriz de acesso do painel, no mês de Brasília. O contato apagado continua contado: a linha mantém etapa e motivo, e o aberto apagado ou vencido vira `lost` por `no_reply`.
+- **Faça:** guarde só os campos da tabela do [ADR §1](../../docs/adr/adr-011-dados-pessoais-de-terceiros.md#1-o-que-cada-caso-guarda-para-quê-e-com-qual-base). Campo de texto livre leva a orientação "Não anote documentos, dados bancários nem informações de saúde, religião ou política".
+- **Faça:** grave o consentimento com a versão do texto (`contact-v1`, `alert-v1`) e o momento. Texto novo é versão nova; não reescreva a versão das linhas antigas.
+- **Faça:** confira o acesso no servidor, falhando fechado. Contatos e visitas: dono e assistente veem todos; o corretor, os de imóveis que `canManageProperty` libera e os atribuídos a ele. Alertas: só dono e assistente. Proprietário: dono, assistente e corretor com `canManageProperty`.
+- **Faça:** leia e grave o proprietário só por `findOwner`, `saveOwner` e `eraseOwner` (`src/owners/owners.ts`): cada uma confere `canManageProperty` e falha fechado (imóvel inexistente ou alheio devolve `null`, `"not-found"` ou `false`). As rotas ficam dentro do plugin do catálogo, cujo hook já responde o 404 comum ao corretor sem acesso. Nenhum outro módulo importa `propertyOwners`: o teste confere isso, e a consulta pública nunca junta a tabela.
+- **Faça:** trate a autorização como opcional. Sem tipo, início, validade e comissão ficam `null`; com o tipo, início e validade são obrigatórios e a validade não vem antes do início. As datas são dias de calendário de Brasília (`date`, sem hora); `daysUntil` e o selo (`expiryBadge`) contam a partir de `dateToBrasilia(agora).day`.
+- **Faça:** alimente as pendências do início por `listExpiringAuthorizations` (aviso ligado, validade em até `EXPIRY_NOTICE_DAYS` = 15 dias, a vencida também, pela matriz de acesso). A pendência mostra só o título do imóvel e a validade, nunca o nome nem o telefone do proprietário. O resumo semanal (#156, `sendWeeklyDigests`) reaproveita a mesma consulta.
+- **Faça:** apague pelo módulo de dados de terceiros, nunca com `DELETE` solto: apagar um contato anonimiza a linha numa transação (some nome, telefone, e-mail, mensagem, texto livre e o nome nas visitas; ficam oferta, corretor, tipo, origem, etapa, motivo e os dias de chegada e de encerramento, sem hora). Alerta e proprietário saem de vez.
+- **Faça:** filtre o vencido em toda consulta do painel e deixe a remoção com a função de limpeza idempotente (inicialização e no máximo uma vez por hora, disparada por requisição; a tarefa da #156 só a chama).
+- **Faça:** monte link por e-mail com id e token HMAC-SHA256 (chave HKDF do `AUTH_SECRET`, finalidade `contact-erase`, `alert-confirm` ou `alert-cancel`) na querystring. O GET responde uma página de confirmação sem dado pessoal, com `noindex` e `Cache-Control: no-store`; só o POST age. Link inválido ou já usado cai na mesma página neutra.
+- **Faça:** no formulário público, além do CSRF e do `config.rateLimit`, use o campo isca (preenchido: resposta de sucesso, nada gravado), o carimbo de horário assinado (menos de 3 s, mais de 24 h ou assinatura inválida: a página volta com os dados e a mensagem fixa) e o teto global por hora, que troca o formulário pelo link do WhatsApp.
+- **Faça:** no e-mail ao interessado (#167), reserve o envio com `claimConfirmation` (no máximo um por endereço a cada 24 h), monte o link com `eraseLink`, envie por `app.backgroundTasks.run` (a resposta não espera o SMTP) e, na falha, devolva a reserva e registre só o código. Sem e-mail de envio configurado (`app.mailer.isConfigured()`), nada é reservado nem enviado e o pedido já está gravado. O corpo é fixo, sem IA, e diz que não foi escrito pelo corretor.
+- **Faça:** na assinatura da agenda (`/agenda.ics?chave=`), mostre só as visitas do usuário, de 30 dias atrás a 180 à frente, com o primeiro nome do interessado, o imóvel, a referência e a `publicLocation`. A chave é guardada como hash SHA-256 e cifrada com `encryptSecret` (`calendar_feeds`, uma linha por usuário, apagada em cascata com o acesso); "Trocar endereço" revoga na hora.
+- **Faça:** carregue a visita da URL por `findVisit(db, ator, id)`, que aplica a matriz (o corretor vê as visitas dos imóveis que mantém e as que ele faz) e responde `null` para alheia e inexistente. Antes de gravar, passe o formulário por `parseVisitForm` e `checkVisitDraft`: o corretor marca só para si, em imóvel que mantém ou no imóvel de um pedido que ele vê.
+- **Faça:** leia o nome do interessado da visita ligada pelo contato (junção com `activeContact`), nunca copie para `visits`: apagar o contato já tira o nome da agenda, e a anonimização limpa o retorno das visitas ligadas. Só a visita com nome avulso guarda `guest_name`, apagado por `purgeExpiredVisits` 6 meses depois da data ou na hora pelo "Apagar agora" da visita (`eraseVisitName`, com confirmação). O aviso de horário ocupado só mostra hora e imóvel da outra visita se o ator a vê.
+- **Faça:** digite e mostre dia e hora no horário de Brasília (`brasiliaToDate`, `dateToBrasilia`) e grave em UTC. O `.ics` vai em UTC, com o mesmo `UID` em todas as versões e `SEQUENCE` que sobe quando a visita muda de horário ou de imóvel.
+- **Faça:** o convite da visita sai só para o contato com e-mail, por `app.backgroundTasks.run`, com o link `eraseLink`; sem e-mail de envio configurado, a visita é gravada e o aviso diz que o convite não saiu.
+- **Faça:** atribua o pedido novo só por `chooseAssignee`, dentro da transação de `saveContactRequest` (#168): o responsável do imóvel, sempre; sem responsável e com o rodízio ligado, o próximo da fila (`nextInQueue`); senão, ninguém (o número do site). A fila segue a ordem da Equipe a partir do ponteiro `contacts.rotation_last` e pula quem não cabe (`isEligible`: marcada, visível no site e com WhatsApp válido). Quem é desmarcado, ocultado ou excluído sai da fila na hora; se a última pessoa saiu, a fila recomeça pela primeira.
+- **Faça:** comece toda transação que grava pedido por `lockIntake`: ela serializa a entrada dos pedidos. Sem ela, duas transações com `SELECT … FOR UPDATE` no mesmo intervalo de `contacts` e depois `INSERT` caem em deadlock, e dois pedidos simultâneos poderiam pegar a mesma vez do rodízio. Mude a Equipe (marcar, desmarcar) só travando `team_members`, como `saveDistribution`.
+- **Faça:** deixe o contato atribuído visível ao corretor atribuído (`accessFilter`), mesmo de imóvel que ele não mantém. A atribuição fica depois da anonimização, para a contagem do mês; excluir a pessoa a limpa (`ON DELETE SET NULL`).
+- **Não faça:** prometa rodízio no botão de WhatsApp do anúncio: o toque é um link, sem registro. O rodízio vale para os pedidos do formulário, e o botão do anúncio sem responsável segue no número do site.
+- **Faça:** no alerta (#175), avise só o que a busca mostraria: `dispatchAlerts` passa os critérios a `listPublishedOffers`, com `publishedSince` = confirmação, e reivindica cada par (alerta, oferta) por `claimNotification` antes do envio. Sem confirmação, nada sai; a falha de envio devolve as reservas por `releaseNotifications`.
+- **Faça:** monte os links do alerta com `confirmLink` e `cancelLink` e ponha os cabeçalhos de `unsubscribeHeaders` em todo e-mail do alerta. O `POST /alertas/cancelar` é a única rota pública que age sem CSRF: o token do link autentica o pedido, e o descadastro de um clique chega sem cookie.
+- **Faça:** acrescente ao teste-sentinela toda resposta pública nova e todo dado de terceiro novo.
+- **Não faça:** coloque dado de terceiro em colunas de `properties` ou `offers`, nem leia `contacts`, `visits`, `search_alerts` ou `property_owners` numa consulta pública. Relatório, estatística, feed e ficha recebem só contagens.
+- **Não faça:** guarde IP, user-agent ou identificador de quem visita. O limite por IP é só o da memória do `@fastify/rate-limit`.
+- **Não faça:** registre no log nome, telefone, e-mail, mensagem, critério de alerta, token, chave ou destinatário de e-mail.
+- **Não faça:** use captcha ou qualquer serviço de terceiros no formulário.
+- **Não faça:** torne o prazo configurável.

@@ -124,29 +124,85 @@
     {
       "idx": 17,
       "version": "5",
-      "when": 1796266076192,
-      "tag": "0017_bairros",
+      "when": 1796256208775,
+      "tag": "0017_video_e_tour",
       "breakpoints": true
     },
     {
       "idx": 18,
       "version": "5",
-      "when": 1796267521446,
-      "tag": "0018_feed_do_marketplace",
+      "when": 1796256208776,
+      "tag": "0018_contatos",
       "breakpoints": true
     },
     {
       "idx": 19,
       "version": "5",
-      "when": 1796268973286,
-      "tag": "0019_feed_dos_portais",
+      "when": 1796256208777,
+      "tag": "0019_contatos_email",
       "breakpoints": true
     },
     {
       "idx": 20,
       "version": "5",
+      "when": 1796256208778,
+      "tag": "0020_rodizio_dos_contatos",
+      "breakpoints": true
+    },
+    {
+      "idx": 21,
+      "version": "5",
+      "when": 1796257304088,
+      "tag": "0021_agenda_de_visitas",
+      "breakpoints": true
+    },
+    {
+      "idx": 22,
+      "version": "5",
+      "when": 1796258626860,
+      "tag": "0022_etapas_dos_contatos",
+      "breakpoints": true
+    },
+    {
+      "idx": 23,
+      "version": "5",
+      "when": 1796259914111,
+      "tag": "0023_proprietario_do_imovel",
+      "breakpoints": true
+    },
+    {
+      "idx": 24,
+      "version": "5",
+      "when": 1796266076192,
+      "tag": "0024_bairros",
+      "breakpoints": true
+    },
+    {
+      "idx": 25,
+      "version": "5",
+      "when": 1796267521446,
+      "tag": "0025_feed_do_marketplace",
+      "breakpoints": true
+    },
+    {
+      "idx": 26,
+      "version": "5",
+      "when": 1796268973286,
+      "tag": "0026_feed_dos_portais",
+      "breakpoints": true
+    },
+    {
+      "idx": 27,
+      "version": "5",
       "when": 1796299222320,
-      "tag": "0020_demandas",
+      "tag": "0027_demandas",
+      "breakpoints": true
+    },
+    {
+      "idx": 28,
+      "version": "5",
+      "when": 1796302219113,
+      "tag": "0028_alertas_de_imovel",
       "breakpoints": true
     }
   ]

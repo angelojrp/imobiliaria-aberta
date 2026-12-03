@@ -257,6 +257,7 @@ export function SiteFooter({ identity }: { identity: SiteIdentity }): JSX.Elemen
         )}
         <div class="ftr-bottom">
           <span safe>{`© ${year} ${identity.name}`}</span>
+          <a href="/privacidade">Privacidade</a>
           <span>Site feito com Open Real Estate</span>
         </div>
       </div>

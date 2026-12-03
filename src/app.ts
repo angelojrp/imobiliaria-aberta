@@ -4,18 +4,27 @@ import fastifyFormbody from "@fastify/formbody";
 import fastifyRateLimit from "@fastify/rate-limit";
 import type { TypeBoxTypeProvider } from "@fastify/type-provider-typebox";
 import Fastify, { type FastifyRequest } from "fastify";
+import { ALERT_HOURLY_CAP } from "./alerts/model.js";
+import { AlertDispatcher } from "./alerts/notify.js";
 import { createAuth, isSecureBaseUrl } from "./auth/auth.js";
 import { authBridgeRoutes } from "./auth/fastify.js";
 import { createMailer, type Mailer, type SmtpTransportFactory } from "./auth/mailer.js";
 import { marketplaceIssuer } from "./auth/marketplace-login.js";
 import { type Config, trustProxySetting } from "./config.js";
+import { type BackgroundTasks, createBackgroundTasks } from "./contacts/background.js";
+import { createGlobalCap, type GlobalCap } from "./contacts/form-guard.js";
+import { createRetentionScheduler, type RetentionScheduler } from "./contacts/retention.js";
+import { contentSecurityPolicy } from "./csp.js";
 import type { Database } from "./db/client.js";
 import { createStorage, type MediaStorage } from "./media/storage.js";
 import { WeeklyDigestScheduler } from "./pending/digest.js";
 import { createPortalKeys } from "./portals/keys.js";
 import { aboutRoutes } from "./routes/about.js";
+import { alertRoutes } from "./routes/alerts.js";
 import { assetRoutes } from "./routes/assets.js";
+import { calendarFeedRoutes } from "./routes/calendar.js";
 import { contactRoutes } from "./routes/contact.js";
+import { contactErasureRoutes } from "./routes/erasure.js";
 import { healthRoutes } from "./routes/health.js";
 import { homeRoutes } from "./routes/home.js";
 import { identityImageRoutes } from "./routes/identity.js";
@@ -28,6 +37,7 @@ import { neighborhoodRoutes } from "./routes/neighborhoods.js";
 import { panelRoutes } from "./routes/panel/index.js";
 import { publicPhotoRoutes } from "./routes/photos.js";
 import { portalFeedRoutes } from "./routes/portal-feed.js";
+import { privacyRoutes } from "./routes/privacy.js";
 import { seoRoutes } from "./routes/seo.js";
 import { teamRoutes } from "./routes/team.js";
 import { themeRoutes } from "./routes/theme.js";
@@ -48,6 +58,20 @@ export interface AppDeps {
   /** Cliente HTTP da consulta de versões; os testes passam um falso. */
   fetch?: typeof fetch;
   /**
+   * Limpeza dos dados de terceiros disparada por requisição (ADR-011 §3). Os
+   * testes a desligam (false) e chamam a função de limpeza com relógio controlado.
+   */
+  retention?: boolean;
+  /** Teto global de pedidos do anúncio por hora; os testes passam um menor. */
+  contactCap?: GlobalCap;
+  /** Teto global de alertas criados por hora (#175); os testes passam um menor. */
+  alertCap?: GlobalCap;
+  /**
+   * Disparo dos avisos do alerta (#175) depois das respostas. Ligado por padrão;
+   * os testes o desligam e chamam dispatchAlerts, menos os que passam o relógio.
+   */
+  alertDispatch?: boolean | { clock: () => Date };
+  /**
    * Resumo semanal disparado pelo acesso (#156). Ligado por padrão; os testes o
    * desligam, menos os do resumo, que passam o relógio.
    */
@@ -58,29 +82,18 @@ declare module "fastify" {
   interface FastifyInstance {
     /** Disparo do resumo semanal; null quando desligado ou em manutenção. */
     weeklyDigest: WeeklyDigestScheduler | null;
+    /** Disparo dos avisos do alerta de imóvel novo (#175); null quando desligado ou em manutenção. */
+    alertDispatcher: AlertDispatcher | null;
   }
 }
 
-/**
- * Política de conteúdo: só scripts e estilos do próprio site, sem inline. Com o
- * marketplace ligado (#37), os formulários "Entrar com Google" e "Vincular"
- * redirecionam para a autorização dele, e o form-action vale também para o
- * redirecionamento.
- */
-export function contentSecurityPolicy(marketplaceUrl: string | null): string {
-  const formAction = marketplaceUrl
-    ? `form-action 'self' ${new URL(marketplaceUrl).origin}`
-    : "form-action 'self'";
-  return [
-    "default-src 'self'",
-    "script-src 'self'",
-    "style-src 'self'",
-    "img-src 'self' data:",
-    "object-src 'none'",
-    "base-uri 'self'",
-    formAction,
-    "frame-ancestors 'none'",
-  ].join("; ");
+declare module "fastify" {
+  interface FastifyInstance {
+    /** Limpeza idempotente dos dados de terceiros vencidos (ADR-011 §3). */
+    retention: RetentionScheduler;
+    /** Tarefas depois da resposta, como a confirmação por e-mail (#167); os testes esperam por settled(). */
+    backgroundTasks: BackgroundTasks;
+  }
 }
 
 /** Monta a aplicação sem abrir porta; os testes usam app.inject(). */
@@ -93,6 +106,10 @@ export async function buildApp(
     migrationError,
     storage = createStorage(config),
     fetch,
+    retention = true,
+    contactCap,
+    alertCap = createGlobalCap(ALERT_HOURLY_CAP),
+    alertDispatch = true,
     weeklyDigest = true,
   }: AppDeps,
   options: { logStream?: NodeJS.WritableStream } = {},
@@ -126,13 +143,17 @@ export async function buildApp(
   app.decorate("mailer", appMailer);
   const auth = createAuth({ config, db, mailer: appMailer, log: app.log });
   const marketplaceUrl = marketplaceIssuer(config.MARKETPLACE_URL);
-  const csp = contentSecurityPolicy(marketplaceUrl);
+  const csp = contentSecurityPolicy([], marketplaceUrl);
 
   app.addHook("onSend", async (_request, reply) => {
     reply.header("x-content-type-options", "nosniff");
     reply.header("x-frame-options", "DENY");
     if (!reply.hasHeader("referrer-policy")) reply.header("referrer-policy", "same-origin");
-    if (String(reply.getHeader("content-type") ?? "").startsWith("text/html")) {
+    // Uma rota pode definir a própria CSP (a página do imóvel com vídeo incorporado).
+    if (
+      String(reply.getHeader("content-type") ?? "").startsWith("text/html") &&
+      !reply.hasHeader("content-security-policy")
+    ) {
       reply.header("content-security-policy", csp);
     }
   });
@@ -150,15 +171,54 @@ export async function buildApp(
   const maintenance = migrationError !== undefined;
   if (maintenance) app.addHook("onRequest", maintenanceHook);
 
+  // Prazos do ADR-011 sem depender de cron: a limpeza roda na inicialização
+  // (server.ts) e, depois, no máximo uma vez por hora, disparada por uma
+  // requisição, depois da resposta. No modo de manutenção não há tabelas.
+  const backgroundTasks = createBackgroundTasks();
+  app.decorate("backgroundTasks", backgroundTasks);
+  // Um desligamento não corta um e-mail em andamento.
+  app.addHook("onClose", async () => backgroundTasks.settled());
+  const scheduler = createRetentionScheduler({ db, log: app.log });
+  app.decorate("retention", scheduler);
+  if (retention && !maintenance) {
+    app.addHook("onResponse", async () => {
+      scheduler.maybeRun();
+    });
+  }
+
   // Identidade do site (instalador e painel); SITE_NAME vale até a instalação.
   const site = createSiteSettings(db, config.SITE_NAME);
 
   await app.register(healthRoutes, { db });
-  await app.register(homeRoutes, { db, site, baseUrl: config.BASE_URL });
+  await app.register(homeRoutes, {
+    db,
+    site,
+    baseUrl: config.BASE_URL,
+    secret: config.AUTH_SECRET,
+    alertCap,
+  });
   await app.register(aboutRoutes, { site });
-  await app.register(listingRoutes, { db, site, baseUrl: config.BASE_URL });
+  await app.register(listingRoutes, {
+    db,
+    site,
+    baseUrl: config.BASE_URL,
+    secret: config.AUTH_SECRET,
+    ...(contactCap ? { contactCap } : {}),
+    background: backgroundTasks,
+  });
   await app.register(neighborhoodRoutes, { db, site, baseUrl: config.BASE_URL });
   await app.register(seoRoutes, { db, site, baseUrl: config.BASE_URL });
+  await app.register(contactErasureRoutes, { db, site, secret: config.AUTH_SECRET });
+  await app.register(alertRoutes, {
+    db,
+    site,
+    secret: config.AUTH_SECRET,
+    baseUrl: config.BASE_URL,
+    cap: alertCap,
+    background: backgroundTasks,
+  });
+  await app.register(privacyRoutes, { site });
+  await app.register(calendarFeedRoutes, { db, site, baseUrl: config.BASE_URL });
   await app.register(marketplaceFeedRoutes, { db, site, baseUrl: config.BASE_URL });
   // Feed dos portais (#174): a chave do endereço é derivada do AUTH_SECRET.
   const portals = createPortalKeys(config.AUTH_SECRET, config.BASE_URL);
@@ -200,6 +260,7 @@ export async function buildApp(
     updates,
     wizardUrl: config.UPDATE_WIZARD_URL,
     baseUrl: config.BASE_URL,
+    secret: config.AUTH_SECRET,
     email,
     portals,
     marketplaceLogin: marketplaceUrl !== null,
@@ -219,6 +280,32 @@ export async function buildApp(
   if (digest) {
     app.addHook("onResponse", async () => digest.trigger());
     app.addHook("onClose", async () => digest.idle());
+  }
+
+  // Alerta de imóvel novo (#175): sem fila, na mesma estratégia do resumo. Um
+  // POST do painel (publicar, editar, importar) faz a rodada sair logo depois
+  // da resposta; fora isso, a rodada sai no máximo a cada 15 minutos.
+  const alerts =
+    alertDispatch && !maintenance
+      ? new AlertDispatcher(
+          {
+            db,
+            mailer: appMailer,
+            site,
+            log: app.log,
+            secret: config.AUTH_SECRET,
+            baseUrl: config.BASE_URL,
+          },
+          typeof alertDispatch === "object" ? alertDispatch.clock : undefined,
+        )
+      : null;
+  app.decorate("alertDispatcher", alerts);
+  if (alerts) {
+    app.addHook("onResponse", async (request) => {
+      if (request.method === "POST" && request.url.startsWith("/painel")) alerts.touch();
+      alerts.trigger();
+    });
+    app.addHook("onClose", async () => alerts.idle());
   }
 
   return app;

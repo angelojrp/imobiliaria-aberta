@@ -4,10 +4,12 @@ import type { FastifyReply, FastifyRequest } from "fastify";
 import { Type } from "typebox";
 import {
   findPublicListing,
+  findShortLinkProperty,
   offerWhatsapp,
   type PublicListing,
   type PublicOfferSummary,
 } from "../catalog/catalog.js";
+import { MEDIA_LABELS, type MediaLink } from "../catalog/media-links.js";
 import {
   formatOfferPrice,
   isOfferPurpose,
@@ -15,6 +17,19 @@ import {
   PROPERTY_TYPE_LABELS,
 } from "../catalog/model.js";
 import type { PublicPhoto } from "../catalog/photos.js";
+import type { BackgroundTasks } from "../contacts/background.js";
+import { claimConfirmation, saveContactRequest } from "../contacts/contacts.js";
+import { assignedContact } from "../contacts/distribution.js";
+import {
+  checkFormStamp,
+  createGlobalCap,
+  type GlobalCap,
+  HONEYPOT_FIELD,
+  signFormStamp,
+} from "../contacts/form-guard.js";
+import { CONTACT_FORM_MESSAGES, parseContactForm } from "../contacts/model.js";
+import { sendConfirmation } from "../contacts/notify.js";
+import { contentSecurityPolicy } from "../csp.js";
 import type { Database } from "../db/client.js";
 import { offers } from "../db/schema.js";
 import {
@@ -24,6 +39,7 @@ import {
   serializeJsonLd,
 } from "../seo/listing.js";
 import { neighborhoodPath } from "../seo/sitemap.js";
+import { SHORT_CODE_PATTERN, SHORT_LINK_PREFIX } from "../share/texts.js";
 import { formatCreci } from "../site/creci.js";
 import {
   type SiteIdentity,
@@ -33,7 +49,13 @@ import {
   whatsappUrl,
 } from "../site/settings.js";
 import { countEvent, type StatsEvent } from "../stats/counters.js";
-import { SOURCE_PARAM, shouldCount, type TrafficSource, trafficSource } from "../stats/model.js";
+import {
+  isTrafficSource,
+  SOURCE_PARAM,
+  shouldCount,
+  type TrafficSource,
+  trafficSource,
+} from "../stats/model.js";
 import {
   attributeValueText,
   characteristicItems,
@@ -41,6 +63,11 @@ import {
   pointGeoUrl,
   pointMapUrl,
 } from "../views/catalog.js";
+import {
+  CONTACT_FORM_ID,
+  type ContactFormState,
+  ContactRequestBlock,
+} from "../views/contact-form.js";
 import { Icon } from "../views/icons.js";
 import { photoOgUrl, photoVariantUrl, portraitImage, responsivePhoto } from "../views/images.js";
 import {
@@ -65,10 +92,23 @@ export interface ListingOptions {
   site: SiteSettings;
   /** Endereço público do site, para o link da mensagem e o Open Graph. */
   baseUrl: string;
+  /** AUTH_SECRET: assina o carimbo de horário do formulário do pedido (ADR-011 §7). */
+  secret: string;
+  /** Teto global de pedidos por hora; os testes passam um menor. */
+  contactCap?: GlobalCap;
+  /** Relógio do carimbo; os testes passam um controlado. */
+  clock?: () => Date;
+  /** Onde roda o envio da confirmação por e-mail, sem atrasar a resposta (#167). */
+  background: BackgroundTasks;
 }
+
+/** Pedidos aceitos por hora no site todo, além do limite por IP (ADR-011 §7). */
+export const CONTACT_HOURLY_CAP = 30;
 
 /** Script do carrossel e do lightbox (melhoria progressiva). */
 export const GALLERY_SCRIPT = "/assets/galeria.js";
+/** Script das abas Fotos / Vídeo / Tour 360° e do play sob demanda (melhoria progressiva, #173). */
+export const MEDIA_SCRIPT = "/assets/midia.js";
 
 /** Fotos nos dados estruturados: as primeiras bastam para o Google. */
 const MAX_STRUCTURED_PHOTOS = 5;
@@ -79,8 +119,29 @@ const Params = Type.Object({ id: Type.String({ maxLength: 60 }) }, { additionalP
 const Query = Type.Object(
   {
     finalidade: Type.Optional(Type.String({ maxLength: 20 })),
-    // Origem da visita (ADR-010): valor fora da lista é ignorado, sem erro.
+    /** Origem da visita (ADR-011): valor fora da lista é ignorado, sem erro. */
     [SOURCE_PARAM]: Type.Optional(Type.String()),
+    /** Aviso fixo depois do envio do pedido. */
+    pedido: Type.Optional(Type.String({ maxLength: 20 })),
+  },
+  { additionalProperties: false },
+);
+
+/** Corpo do pedido do anúncio. Os campos chegam como texto; a regra fica em parseContactForm. */
+const ContactBody = Type.Object(
+  {
+    _csrf: Type.Optional(Type.String()),
+    oferta: Type.String({ maxLength: 60 }),
+    origem: Type.Optional(Type.String({ maxLength: 20 })),
+    t: Type.Optional(Type.String({ maxLength: 80 })),
+    [HONEYPOT_FIELD]: Type.Optional(Type.String({ maxLength: 500 })),
+    tipo: Type.Optional(Type.String({ maxLength: 20 })),
+    nome: Type.Optional(Type.String({ maxLength: 500 })),
+    telefone: Type.Optional(Type.String({ maxLength: 100 })),
+    email: Type.Optional(Type.String({ maxLength: 500 })),
+    periodo: Type.Optional(Type.String({ maxLength: 20 })),
+    mensagem: Type.Optional(Type.String({ maxLength: 4000 })),
+    consentimento: Type.Optional(Type.String({ maxLength: 10 })),
   },
   { additionalProperties: false },
 );
@@ -90,6 +151,19 @@ const ContactParams = Type.Object(
 );
 const ContactQuery = Type.Object(
   { [SOURCE_PARAM]: Type.Optional(Type.String()) },
+  { additionalProperties: false },
+);
+
+const ShortLinkParams = Type.Object(
+  { code: Type.String({ maxLength: 60 }) },
+  { additionalProperties: false },
+);
+const ShortLinkQuery = Type.Object(
+  {
+    // Origem (#154) e finalidade: valor fora da lista é descartado, sem erro.
+    [SOURCE_PARAM]: Type.Optional(Type.String()),
+    finalidade: Type.Optional(Type.String()),
+  },
   { additionalProperties: false },
 );
 
@@ -213,6 +287,121 @@ function Gallery({ listing }: { listing: PublicListing }): JSX.Element {
           ""
         )}
       </div>
+    </section>
+  );
+}
+
+/**
+ * Links de mídia do anúncio na ordem das abas, só os que existem. O link de um
+ * serviço da lista fechada é incorporado após o toque; outro link vira o botão
+ * que abre fora do site.
+ */
+function mediaLinks(listing: PublicListing): MediaLink[] {
+  return [listing.media.video, listing.media.tour].filter((link): link is MediaLink => !!link);
+}
+
+/** Origens que a CSP da página precisa liberar: só as dos serviços incorporados neste anúncio. */
+export function frameOrigins(listing: PublicListing): string[] {
+  const origins = mediaLinks(listing).flatMap((link) => (link.embed ? [link.embed.origin] : []));
+  return [...new Set(origins)];
+}
+
+const mediaPanelId = (link: MediaLink) => `midia-${link.kind === "video" ? "video" : "tour"}`;
+
+/**
+ * Abas Fotos (N) / Vídeo / Tour 360°. Sem JavaScript são âncoras para as seções,
+ * que aparecem todas em sequência.
+ */
+function MediaTabs({ listing }: { listing: PublicListing }): JSX.Element {
+  return (
+    <nav class="wrap media-tabs" aria-label="Fotos, vídeo e tour 360°" data-media-tabs>
+      <ul>
+        {listing.photos.length > 0 ? (
+          <li>
+            <a class="media-tab" href="#midia-fotos" safe>
+              {`Fotos (${listing.photos.length})`}
+            </a>
+          </li>
+        ) : (
+          ""
+        )}
+        {mediaLinks(listing).map((link) => (
+          <li>
+            <a class="media-tab" href={`#${mediaPanelId(link)}`} safe>
+              {MEDIA_LABELS[link.kind].tab}
+            </a>
+          </li>
+        ))}
+      </ul>
+    </nav>
+  );
+}
+
+/**
+ * Painel de vídeo ou tour. Serviço da lista: imagem do próprio site (a primeira
+ * foto), botão de play e o aviso de que nada externo carrega antes do toque; o
+ * iframe só nasce no clique (midia.js) e, sem JavaScript, o botão abre o link
+ * fora do site. Outro serviço: só o botão "Abrir vídeo".
+ */
+function MediaPanel({ link, listing }: { link: MediaLink; listing: PublicListing }): JSX.Element {
+  const labels = MEDIA_LABELS[link.kind];
+  const embed = link.embed;
+  const cover = listing.photos[0];
+  const poster = cover ? responsivePhoto(PUBLIC_PHOTO_PREFIX, cover, 1200) : undefined;
+  return (
+    <section
+      class="wrap media-panel"
+      id={mediaPanelId(link)}
+      data-media-panel
+      aria-label={labels.tab}
+    >
+      {embed ? (
+        <div
+          class="media-player"
+          data-media-player
+          data-embed={embed.src}
+          data-allow={embed.allow}
+          data-title={`${labels.tab} de ${listing.property.title}`}
+        >
+          <div class="media-stage">
+            {poster ? (
+              <img
+                src={poster.src}
+                srcset={poster.srcset}
+                sizes="(min-width: 880px) 1136px, 100vw"
+                width={poster.width}
+                height={poster.height}
+                alt=""
+                loading="lazy"
+                decoding="async"
+              />
+            ) : (
+              ""
+            )}
+            <a
+              class="btn btn-primary btn-lg media-play"
+              href={link.url}
+              target="_blank"
+              rel="noopener noreferrer"
+              data-media-play
+            >
+              <Icon name="play" />
+              <span>{link.kind === "video" ? "Reproduzir vídeo" : "Ver tour 360°"}</span>
+            </a>
+          </div>
+          <p class="small t2 media-note" safe>
+            {`O ${labels.noun} é do ${embed.provider} e só carrega quando você tocar no botão.`}
+          </p>
+        </div>
+      ) : (
+        <div class="box stack">
+          <a class="btn btn-secondary" href={link.url} target="_blank" rel="noopener noreferrer">
+            <Icon name="external" />
+            <span safe>{labels.open}</span>
+          </a>
+          <p class="small t2">Abre o link em outra página, fora deste site.</p>
+        </div>
+      )}
     </section>
   );
 }
@@ -391,11 +580,13 @@ function ListingPage({
   listing,
   identity,
   url,
+  contact,
   source,
 }: {
   listing: PublicListing;
   identity: SiteIdentity;
   url: string;
+  contact: ContactFormState;
   /** Origem desta visita, levada ao clique no WhatsApp (ADR-010). */
   source: TrafficSource;
 }): JSX.Element {
@@ -451,7 +642,17 @@ function ListingPage({
           <Icon name="share" />
         </a>
       </div>
-      {listing.photos.length > 0 ? <Gallery listing={listing} /> : ""}
+      {mediaLinks(listing).length > 0 ? <MediaTabs listing={listing} /> : ""}
+      {listing.photos.length > 0 ? (
+        <div id="midia-fotos" data-media-panel>
+          <Gallery listing={listing} />
+        </div>
+      ) : (
+        ""
+      )}
+      {mediaLinks(listing).map((link) => (
+        <MediaPanel link={link} listing={listing} />
+      ))}
       <div class="wrap pp">
         <div class="pp-main">
           <div class="pp-head">
@@ -484,7 +685,13 @@ function ListingPage({
             ) : (
               ""
             )}
-            <div class="hide-wide stack pp-price">{priceBlock}</div>
+            <div class="hide-wide stack pp-price">
+              {priceBlock}
+              <a class="btn btn-secondary contact-req-jump" href={`#${CONTACT_FORM_ID}`}>
+                <Icon name="clock" size={18} />
+                Quero visitar este imóvel
+              </a>
+            </div>
           </div>
           {features.length > 0 ? (
             <ul class="facts" aria-label="Características">
@@ -595,6 +802,7 @@ function ListingPage({
               Compartilhar
             </a>
           </div>
+          <ContactRequestBlock listingId={listing.id} state={contact} chatUrl={chatUrl} />
           <div class="show-wide">
             <AgentCard listing={listing} identity={identity} />
           </div>
@@ -664,7 +872,15 @@ function PhotosPage({ listing }: { listing: PublicListing }): JSX.Element {
  */
 export const listingRoutes: FastifyPluginAsyncTypebox<ListingOptions> = async (
   app,
-  { db, site, baseUrl },
+  {
+    db,
+    site,
+    baseUrl,
+    secret,
+    contactCap = createGlobalCap(CONTACT_HOURLY_CAP),
+    clock = () => new Date(),
+    background,
+  },
 ) => {
   // no-cache: o navegador revalida a cada visita, e uma oferta que volta ao ar
   // não fica presa num 410 (ou 404) guardado no cache (#90).
@@ -755,6 +971,75 @@ export const listingRoutes: FastifyPluginAsyncTypebox<ListingOptions> = async (
     return findPublicListing(db, id, purpose);
   }
 
+  /** Página do anúncio, com o bloco do pedido no estado pedido (formulário, enviado ou teto). */
+  async function sendListing(
+    reply: FastifyReply,
+    identity: SiteIdentity,
+    listing: PublicListing,
+    contact: ContactFormState,
+    source: TrafficSource,
+    status = 200,
+  ) {
+    const url = new URL(`/imoveis/${listing.id}`, baseUrl).href;
+    const cover = listing.photos[0];
+    const origins = frameOrigins(listing);
+    // CSP só desta página, e só com as origens dos serviços incorporados nela.
+    if (origins.length > 0) reply.header("content-security-policy", contentSecurityPolicy(origins));
+    const price = formatOfferPrice(listing.featured.purpose, listing.featured.priceCents);
+    const photoUrls = listing.photos
+      .slice(0, MAX_STRUCTURED_PHOTOS)
+      .map((photo) => new URL(responsivePhoto(PUBLIC_PHOTO_PREFIX, photo, 1200).src, baseUrl).href);
+    const html = await (
+      <PublicPage
+        identity={identity}
+        title={listingSeoTitle(listing, identity.name)}
+        current="imoveis"
+        scripts={[
+          ...(listing.photos.length > 0 ? [assetUrl(GALLERY_SCRIPT)] : []),
+          ...(mediaLinks(listing).length > 0 ? [assetUrl(MEDIA_SCRIPT)] : []),
+        ]}
+        meta={{
+          description: listingSeoDescription(listing),
+          jsonLd: serializeJsonLd(listingJsonLd(listing, { url, photoUrls })),
+          siteName: identity.name,
+          ogTitle: `${listing.property.title} · ${price}`,
+          canonical: url,
+          ogImage: cover
+            ? new URL(photoOgUrl(PUBLIC_PHOTO_PREFIX, cover), baseUrl).href
+            : undefined,
+          ogImageAlt: cover ? `Foto principal: ${listing.property.title}` : undefined,
+        }}
+      >
+        <ListingPage
+          listing={listing}
+          identity={identity}
+          url={url}
+          contact={contact}
+          source={source}
+        />
+      </PublicPage>
+    );
+    return reply.code(status).type("text/html; charset=utf-8").send(html);
+  }
+
+  /** Formulário em branco (ou com o que foi digitado), com carimbo e CSRF novos. */
+  function formState(
+    reply: FastifyReply,
+    offerId: string,
+    origin: string,
+    extra: Pick<Extract<ContactFormState, { mode: "form" }>, "values" | "errors"> = {},
+  ): ContactFormState {
+    if (contactCap.reached(clock())) return { mode: "capped" };
+    return {
+      mode: "form",
+      csrf: reply.generateCsrf(),
+      stamp: signFormStamp(secret, clock()),
+      offerId,
+      origin,
+      ...extra,
+    };
+  }
+
   app.get(
     "/imoveis/:id",
     { schema: { params: Params, querystring: Query } },
@@ -766,37 +1051,143 @@ export const listingRoutes: FastifyPluginAsyncTypebox<ListingOptions> = async (
       if (!listing) return notFound(reply, identity);
       if (listing === "gone") return gone(reply, identity);
       const source = sourceOf(request, request.query[SOURCE_PARAM]);
-      const url = new URL(`/imoveis/${listing.id}`, baseUrl).href;
-      const cover = listing.photos[0];
-      const price = formatOfferPrice(listing.featured.purpose, listing.featured.priceCents);
-      const photoUrls = listing.photos
-        .slice(0, MAX_STRUCTURED_PHOTOS)
-        .map(
-          (photo) => new URL(responsivePhoto(PUBLIC_PHOTO_PREFIX, photo, 1200).src, baseUrl).href,
+      const contact: ContactFormState =
+        request.query.pedido === "enviado" || request.query.pedido === "enviado-email"
+          ? { mode: "sent", emailed: request.query.pedido === "enviado-email" }
+          : formState(reply, listing.featured.id, source);
+      // A volta do formulário (303 para ?pedido=...) é a mesma visita: não conta de novo.
+      if (!request.query.pedido) await count(request, listing.featured.id, source, "view");
+      return sendListing(reply, identity, listing, contact, source);
+    },
+  );
+
+  // Pedido de visita ou de informação (#166, ADR-011). Sem consentimento, nada é gravado.
+  app.post(
+    "/imoveis/:id/pedido",
+    {
+      schema: { params: Params, body: ContactBody },
+      preValidation: app.csrfProtection,
+      config: { rateLimit: { max: 5, timeWindow: "15 minutes" } },
+    },
+    async (request, reply) => {
+      const [identity, found] = await Promise.all([
+        site.identity(),
+        load(request.params.id, undefined),
+      ]);
+      if (!found) return notFound(reply, identity);
+      if (found === "gone") return gone(reply, identity);
+      const body = request.body;
+      const offer = found.offers.find((item) => item.id === body.oferta);
+      // A oferta do formulário saiu do ar entre a abertura e o envio: volta ao anúncio.
+      if (!offer) return reply.redirect(`/imoveis/${found.id}#${CONTACT_FORM_ID}`, 303);
+      const reloaded = offer.id === found.featured.id ? found : await load(found.id, offer.purpose);
+      // Saiu do ar entre as duas leituras: volta ao anúncio, como acima.
+      if (!reloaded || reloaded === "gone") {
+        return reply.redirect(`/imoveis/${found.id}#${CONTACT_FORM_ID}`, 303);
+      }
+      const listing = reloaded;
+      // Imóvel com venda e aluguel: a volta destaca a oferta do pedido.
+      const purpose = found.offers.length > 1 ? `&finalidade=${offer.purpose}` : "";
+      const sentUrl = (code: "enviado" | "enviado-email") =>
+        `/imoveis/${listing.id}?pedido=${code}${purpose}#${CONTACT_FORM_ID}`;
+      const sent = sentUrl("enviado");
+      // Campo isca preenchido: a mesma resposta do sucesso, e nada é gravado.
+      if (body[HONEYPOT_FIELD]) return reply.redirect(sent, 303);
+      const now = clock();
+      const input = {
+        offerId: offer.id,
+        kind: body.tipo ?? "",
+        name: body.nome ?? "",
+        phone: body.telefone ?? "",
+        email: body.email ?? "",
+        period: body.periodo ?? "",
+        message: body.mensagem ?? "",
+        consent: body.consentimento === "sim",
+        origin: body.origem ?? "",
+      };
+      const origin = isTrafficSource(input.origin) ? input.origin : "direct";
+      // Carimbo inválido, rápido demais ou vencido: a página volta com os dados e a mensagem fixa.
+      if (!checkFormStamp(secret, body.t ?? "", now)) {
+        return sendListing(
+          reply,
+          identity,
+          listing,
+          formState(reply, offer.id, origin, {
+            values: input,
+            errors: { form: CONTACT_FORM_MESSAGES.stamp },
+          }),
+          origin,
+          400,
         );
-      const html = await (
-        <PublicPage
-          identity={identity}
-          title={listingSeoTitle(listing, identity.name)}
-          current="imoveis"
-          scripts={listing.photos.length > 0 ? [assetUrl(GALLERY_SCRIPT)] : []}
-          meta={{
-            description: listingSeoDescription(listing),
-            jsonLd: serializeJsonLd(listingJsonLd(listing, { url, photoUrls })),
-            siteName: identity.name,
-            ogTitle: `${listing.property.title} · ${price}`,
-            canonical: url,
-            ogImage: cover
-              ? new URL(photoOgUrl(PUBLIC_PHOTO_PREFIX, cover), baseUrl).href
+      }
+      const parsed = parseContactForm({ ...input, origin });
+      if (!parsed.ok) {
+        return sendListing(
+          reply,
+          identity,
+          listing,
+          formState(reply, offer.id, origin, { values: input, errors: parsed.errors }),
+          origin,
+          400,
+        );
+      }
+      if (!contactCap.take(now))
+        return sendListing(reply, identity, listing, { mode: "capped" }, origin);
+      const saved = await saveContactRequest(db, parsed.value, now);
+      // Confirmação por e-mail (#167): só com e-mail informado e e-mail de envio configurado;
+      // sem ele o pedido já está gravado e nada é enviado. O envio roda depois da resposta.
+      const email = app.mailer.isConfigured() ? await claimConfirmation(db, saved.id, now) : null;
+      if (!email) return reply.redirect(sent, 303);
+      const url = new URL(`/imoveis/${listing.id}`, baseUrl).href;
+      // Pedido atribuído a um corretor visível (#168): é dele o WhatsApp do convite e a voz do "quem retorna".
+      const assigned = await assignedContact(db, saved.assignedMemberId);
+      const whatsapp = assigned?.phone ?? offerWhatsapp(listing, identity.whatsapp);
+      background.run(() =>
+        sendConfirmation(
+          { db, mailer: app.mailer, log: app.log, secret, baseUrl },
+          {
+            contactId: saved.id,
+            email,
+            request: parsed.value,
+            listing,
+            identity,
+            assigned,
+            chatUrl: whatsapp
+              ? `${whatsappUrl(whatsapp)}?text=${encodeURIComponent(whatsappMessage(listing, url))}`
               : undefined,
-            ogImageAlt: cover ? `Foto principal: ${listing.property.title}` : undefined,
-          }}
-        >
-          <ListingPage listing={listing} identity={identity} url={url} source={source} />
-        </PublicPage>
+          },
+        ),
       );
-      await count(request, listing.featured.id, source, "view");
-      return reply.type("text/html; charset=utf-8").send(html);
+      return reply.redirect(sentUrl("enviado-email"), 303);
+    },
+  );
+
+  /**
+   * Link curto do anúncio (#172): `/i/<código>` redireciona (302) para
+   * `/imoveis/<id>`, mantendo a origem (`o=wa`, `o=ig`) e a finalidade. Nada é
+   * contado aqui: a visita conta na página do imóvel, já na origem do link. O
+   * redirecionamento não vai para o cache, para seguir o anúncio que sai e
+   * volta ao ar. Código fora do formato ou de imóvel nunca publicado: 404.
+   */
+  app.get(
+    `${SHORT_LINK_PREFIX}:code`,
+    { schema: { params: ShortLinkParams, querystring: ShortLinkQuery } },
+    async (request, reply) => {
+      const { code } = request.params;
+      const propertyId = SHORT_CODE_PATTERN.test(code)
+        ? await findShortLinkProperty(db, code)
+        : null;
+      if (!propertyId) return notFound(reply, await site.identity());
+      const target = new URLSearchParams();
+      const source = request.query[SOURCE_PARAM];
+      if (isTrafficSource(source)) target.set(SOURCE_PARAM, source);
+      const purpose = request.query.finalidade;
+      if (purpose && isOfferPurpose(purpose)) target.set("finalidade", purpose);
+      const query = target.toString();
+      return reply
+        .header("cache-control", "no-store")
+        .header("x-robots-tag", "noindex")
+        .redirect(`/imoveis/${propertyId}${query ? `?${query}` : ""}`, 302);
     },
   );
 

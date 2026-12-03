@@ -1186,7 +1186,7 @@
               }
             },
             "additionalProperties": false,
-            "description": "Demanda de compra ou aluguel (#28, ADR-012), desde a versão 1.1. Sem quem cadastrou: no site novo, só o dono e o assistente a veem."
+            "description": "Demanda de compra ou aluguel (#28, ADR-013), desde a versão 1.1. Sem quem cadastrou: no site novo, só o dono e o assistente a veem."
           },
           "description": "Desde a versão 1.1."
         }

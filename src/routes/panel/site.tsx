@@ -15,6 +15,7 @@ import {
   APPEARANCES,
   CITY_MAX,
   CRECI_MAX,
+  DEFAULT_REPLY_DEADLINE,
   EMAIL_MAX,
   formatWhatsapp,
   HOURS_MAX,
@@ -22,6 +23,7 @@ import {
   NAME_MAX,
   parseSiteAbout,
   parseSiteProfile,
+  REPLY_DEADLINE_MAX,
   removeSiteImage,
   replaceSiteImage,
   SITE_IMAGE_KINDS,
@@ -155,6 +157,7 @@ const ProfileBody = Type.Object(
     phone: Type.Optional(Type.String({ maxLength: 100 })),
     address: Type.Optional(Type.String({ maxLength: 1000 })),
     hours: Type.Optional(Type.String({ maxLength: 1000 })),
+    replyDeadline: Type.Optional(Type.String({ maxLength: 1000 })),
     appearance: Type.Optional(Type.String({ maxLength: 20 })),
     state: Type.Optional(Type.String({ maxLength: 10 })),
   },
@@ -212,6 +215,7 @@ function profileValues(identity: SiteIdentity): SiteProfileInput {
     phone: identity.phone ? formatWhatsapp(identity.phone) : "",
     address: identity.address ?? "",
     hours: identity.hours ?? "",
+    replyDeadline: identity.replyDeadline ?? "",
     appearance: identity.appearance,
     state: identity.defaultState ?? "",
   };
@@ -304,12 +308,17 @@ function ImageSection({
   );
 }
 
-/** Abas de Identidade: Dados, Sobre e Equipe (#69). */
-export function IdentityTabs({ current }: { current: "dados" | "sobre" | "equipe" }): JSX.Element {
+/** Abas de Identidade: Dados, Sobre, Equipe (#69) e Contatos (#168). */
+export function IdentityTabs({
+  current,
+}: {
+  current: "dados" | "sobre" | "equipe" | "contatos";
+}): JSX.Element {
   const tabs = [
     { id: "dados", href: "/painel/site", label: "Dados" },
     { id: "sobre", href: "/painel/site/sobre", label: "Sobre" },
     { id: "equipe", href: "/painel/site/equipe", label: "Equipe" },
+    { id: "contatos", href: "/painel/site/contatos", label: "Contatos" },
   ] as const;
   return (
     <nav class="tabs" aria-label="Identidade do site">
@@ -540,6 +549,22 @@ function SitePage({
                 <FieldError message={errors.hours} />
               </p>
             </fieldset>
+            <p>
+              <label>
+                {`Prazo de retorno aos pedidos do anúncio (opcional, até ${REPLY_DEADLINE_MAX} caracteres)`}{" "}
+                <input
+                  name="replyDeadline"
+                  value={values.replyDeadline ?? ""}
+                  maxlength={String(REPLY_DEADLINE_MAX)}
+                  placeholder={DEFAULT_REPLY_DEADLINE}
+                />
+              </label>
+              <br />
+              <span>
+                {`Aparece no e-mail de confirmação enviado a quem pede visita e informa o e-mail. Por exemplo: "até amanhã às 12h". Sem ele, o e-mail diz "${DEFAULT_REPLY_DEADLINE}".`}
+              </span>
+              <FieldError message={errors.replyDeadline} />
+            </p>
             <button type="submit" class="btn btn-primary">
               Salvar dados do site
             </button>
@@ -727,6 +752,7 @@ export const siteRoutes: FastifyPluginAsyncTypebox<SiteRoutesOptions> = async (
         phone: body.phone ?? "",
         address: body.address ?? "",
         hours: body.hours ?? "",
+        replyDeadline: body.replyDeadline ?? "",
         appearance: body.appearance ?? "",
         state: body.state ?? "",
       };

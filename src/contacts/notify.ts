@@ -1,0 +1,83 @@
+import type { FastifyBaseLogger } from "fastify";
+import type { Mailer } from "../auth/mailer.js";
+import type { PublicListing } from "../catalog/catalog.js";
+import { findSimilarListings } from "../catalog/similar.js";
+import type { Database } from "../db/client.js";
+import type { SiteIdentity } from "../site/settings.js";
+import { buildConfirmationEmail, type ReplyContact } from "./confirmation.js";
+import { releaseConfirmation } from "./contacts.js";
+import { signLinkToken } from "./link-token.js";
+import type { ContactRequest } from "./model.js";
+
+/** Endereço da página "Apagar meus dados" (GET mostra, POST apaga). */
+export const ERASE_PATH = "/privacidade/apagar";
+
+/** Link "Apagar meus dados" do e-mail: o id do contato e o token (ADR-011 §4), na querystring. */
+export function eraseLink(baseUrl: string, secret: string, contactId: string): string {
+  const url = new URL(ERASE_PATH, baseUrl);
+  url.searchParams.set("c", contactId);
+  url.searchParams.set("t", signLinkToken(secret, "contact-erase", contactId));
+  return url.href;
+}
+
+/** Quem retorna o pedido: o corretor responsável visível no site ou, sem ele, o próprio site. */
+export function replyContact(listing: PublicListing, identity: SiteIdentity): ReplyContact {
+  if (listing.responsible) {
+    return { name: listing.responsible.name, phone: listing.responsible.whatsapp };
+  }
+  return { name: identity.name, phone: identity.whatsapp ?? identity.phone };
+}
+
+export interface ConfirmationDeps {
+  db: Database;
+  mailer: Mailer;
+  log: FastifyBaseLogger;
+  /** AUTH_SECRET: assina o link de apagar. */
+  secret: string;
+  baseUrl: string;
+}
+
+export interface ConfirmationRequest {
+  contactId: string;
+  email: string;
+  request: ContactRequest;
+  listing: PublicListing;
+  identity: SiteIdentity;
+  chatUrl: string | undefined;
+  /** Quem retorna, quando o pedido foi atribuído a um corretor visível (#168); senão, replyContact. */
+  assigned?: ReplyContact | undefined;
+}
+
+/**
+ * Envia a confirmação do pedido (#167). Falha de envio ou de montagem devolve a
+ * reserva do contato e registra só o código do erro: nunca o destinatário, o
+ * contato nem o texto (ADR-011 §8). O pedido já está gravado, então a falha não
+ * volta para quem preencheu o formulário.
+ */
+export async function sendConfirmation(
+  deps: ConfirmationDeps,
+  { contactId, email, request, listing, identity, chatUrl, assigned }: ConfirmationRequest,
+): Promise<void> {
+  try {
+    const message = await buildConfirmationEmail({
+      identity,
+      baseUrl: deps.baseUrl,
+      listing,
+      similar: await findSimilarListings(deps.db, listing),
+      name: request.name,
+      kind: request.kind,
+      period: request.period,
+      reply: assigned ?? replyContact(listing, identity),
+      chatUrl,
+      eraseUrl: eraseLink(deps.baseUrl, deps.secret, contactId),
+    });
+    await deps.mailer.send({ to: email, ...message });
+  } catch (error) {
+    const { code } = (error ?? {}) as { code?: unknown };
+    deps.log.warn(
+      { code: typeof code === "string" ? code : "EUNKNOWN" },
+      "confirmação do pedido não enviada",
+    );
+    await releaseConfirmation(deps.db, contactId).catch(() => undefined);
+  }
+}

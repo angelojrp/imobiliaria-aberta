@@ -291,7 +291,7 @@ O tipo continua a decidir o `UsageType` e o `PropertyType` do RESO; o subtipo de
 | Suítes, andar e itens de lazer aparecem nos anúncios do piloto a ponto de merecer campos comuns, e não campos adicionais? | #23 |
 | Variante JPG das fotos PNG e WebP: gerar no envio ou na leitura do feed? | Decidido na #174: na leitura, pela variante JPEG de 1600 px que o site já gera. |
 | Os nomes da DD 2.1 mudam algum campo usado aqui? | Em aberto, sem pressa: o feed próprio (#27) usa os nomes do projeto e o feed dos portais (#174) usa o VRSync; nenhum depende da DD. |
-| A exportação (#25) leva os mesmos nomes do feed próprio ou o esquema do banco? | Decidido na #25: os nomes do modelo do projeto, com os códigos do feed próprio ([ADR-011](../adr/adr-011-exportacao-e-importacao-dos-dados.md)). |
+| A exportação (#25) leva os mesmos nomes do feed próprio ou o esquema do banco? | Decidido na #25: os nomes do modelo do projeto, com os códigos do feed próprio ([ADR-012](../adr/adr-012-exportacao-e-importacao-dos-dados.md)). |
 
 ## Referências
 

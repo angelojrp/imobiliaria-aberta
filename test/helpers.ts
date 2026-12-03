@@ -1,6 +1,8 @@
+import { randomUUID } from "node:crypto";
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { expect } from "vitest";
 import { buildApp } from "../src/app.js";
 import type { SmtpSettings } from "../src/auth/email-settings.js";
 import type {
@@ -12,10 +14,13 @@ import type {
 import { createNeighborhood, listNeighborhoods } from "../src/catalog/neighborhoods.js";
 import { findCity } from "../src/catalog/places.js";
 import { type Config, loadConfig } from "../src/config.js";
+import type { GlobalCap } from "../src/contacts/form-guard.js";
+import { CONSENT_VERSION } from "../src/contacts/model.js";
 import { createDb, type Database } from "../src/db/client.js";
 import {
   accounts,
   appSettings,
+  contacts,
   demands,
   neighborhoods,
   offers,
@@ -23,11 +28,14 @@ import {
   properties,
   propertyAttributes,
   propertyAttributeValues,
+  propertyOwners,
   propertyPhotos,
+  searchAlerts,
   sessions,
   teamMembers,
   users,
   verifications,
+  visits,
 } from "../src/db/schema.js";
 
 export const TEST_BASE_URL = "https://imobiliaria-exemplo.test";
@@ -100,8 +108,19 @@ export async function createTestApp(
     smtpTransport?: SmtpTransportFactory;
     /** Recebe o log da aplicação (o nível vem de LOG_LEVEL). */
     logStream?: NodeJS.WritableStream;
+    /**
+     * Limpeza dos dados de terceiros disparada por requisição (ADR-011). Desligada
+     * por padrão: os testes chamam purgeExpiredContacts com relógio controlado.
+     */
+    retention?: boolean;
+    /** Teto global de pedidos do anúncio por hora (src/contacts/form-guard.ts). */
+    contactCap?: GlobalCap;
     /** Resumo semanal disparado pelo acesso, com o relógio do teste; desligado por padrão. */
     weeklyDigest?: { clock: () => Date };
+    /** Teto global de alertas por hora (#175). */
+    alertCap?: GlobalCap;
+    /** Avisos do alerta disparados pelas respostas (#175); desligado por padrão. */
+    alertDispatch?: boolean | { clock: () => Date };
   } = {},
 ) {
   const config = loadConfig({
@@ -130,13 +149,23 @@ export async function createTestApp(
     emailConfigured = true,
     configMailer = false,
     logStream,
+    retention = false,
     weeklyDigest = false,
+    alertDispatch = false,
     ...appDeps
   } = deps;
   const mailer = new CapturingMailer(emailConfigured);
   const useConfig = configMailer || appDeps.smtpTransport !== undefined;
   const app = await buildApp(
-    { config, db, ...(useConfig ? {} : { mailer }), weeklyDigest, ...appDeps },
+    {
+      config,
+      db,
+      retention,
+      ...(useConfig ? {} : { mailer }),
+      weeklyDigest,
+      alertDispatch,
+      ...appDeps,
+    },
     logStream ? { logStream } : {},
   );
   app.addHook("onClose", async () => close());
@@ -154,8 +183,12 @@ export async function resetAuthData(db: Database): Promise<void> {
   await db.delete(teamMembers);
 }
 
-/** Apaga imóveis, ofertas, fotos, campos adicionais e bairros do banco de testes. */
+/** Apaga imóveis, ofertas, fotos, campos adicionais, bairros, demandas, alertas e os contatos dos anúncios do banco de testes. */
 export async function resetCatalogData(db: Database): Promise<void> {
+  await db.delete(searchAlerts);
+  await db.delete(visits);
+  await db.delete(contacts);
+  await db.delete(propertyOwners);
   await db.delete(demands);
   await db.delete(propertyPhotos);
   await db.delete(propertyAttributeValues);
@@ -182,4 +215,49 @@ export async function seedNeighborhood(
   const city = await findCity(db, cityCode);
   if (!city) throw new Error("município de teste fora da lista do IBGE");
   return createNeighborhood(db, city, { name, description: options.description ?? "" });
+}
+
+/**
+ * Teste-sentinela do ADR-011 (§8): grava um contato e o proprietário de um
+ * imóvel com textos marcados por `marker`, para conferir que uma resposta
+ * pública não os leva. Telefone de ambos: 5511987654321.
+ */
+export async function seedThirdPartyData(
+  db: Database,
+  ids: { propertyId: string; offerId: string },
+  marker: string,
+): Promise<void> {
+  const now = new Date();
+  await db.insert(contacts).values({
+    id: randomUUID(),
+    offerId: ids.offerId,
+    kind: "visit",
+    period: "morning",
+    name: `Nome ${marker}`,
+    phone: "5511987654321",
+    email: `${marker.toLowerCase()}@exemplo.test`,
+    message: `Mensagem ${marker}`,
+    origin: "qr",
+    status: "new",
+    consentVersion: CONSENT_VERSION,
+    consentAt: now,
+    createdAt: now,
+    updatedAt: now,
+  });
+  await db.insert(propertyOwners).values({
+    propertyId: ids.propertyId,
+    name: `Proprietário ${marker}`,
+    phone: "5511987654321",
+    email: `dono-${marker.toLowerCase()}@exemplo.test`,
+    notes: `Observação ${marker}`,
+    createdAt: now,
+    updatedAt: now,
+  });
+}
+
+/** Confere que o corpo não leva nada gravado por seedThirdPartyData. */
+export function expectNoThirdPartyData(body: string, marker: string): void {
+  expect(body).not.toContain(marker);
+  expect(body).not.toContain(marker.toLowerCase());
+  expect(body).not.toContain("987654321");
 }
