@@ -26,6 +26,7 @@ import type {
   PropertySubtype,
   PropertyType,
 } from "../catalog/model.js";
+import type { DemandStatus, DemandVisibility } from "../demands/model.js";
 import type { ImageFormat } from "../media/images.js";
 import type { TrafficSource } from "../stats/model.js";
 
@@ -586,4 +587,56 @@ export const teamMembers = mysqlTable(
     updatedAt: datetime("updated_at", { fsp: 3 }).notNull(),
   },
   (table) => [index("team_members_position_idx").on(table.position)],
+);
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Demandas de compra ou aluguel (#28, ADR-012). Ficam no painel; os dados do
+// cliente (nome, contato, observações) nunca saem da instalação, e só a demanda
+// ativa com visibility = "marketplace" pode ser compartilhada (src/demands/).
+// ─────────────────────────────────────────────────────────────────────────────
+
+/** Intenção de compra ou aluguel de um cliente: finalidade, tipo, região e faixa de preço. */
+export const demands = mysqlTable(
+  "demands",
+  {
+    id: varchar("id", { length: 36 }).primaryKey(),
+    /** "sale" (compra) ou "rent" (aluguel), os códigos da oferta. */
+    purpose: varchar("purpose", { length: 10 }).$type<OfferPurpose>().notNull(),
+    /** Tipo de imóvel procurado; null = qualquer tipo. */
+    propertyType: varchar("property_type", { length: 20 }).$type<PropertyType>(),
+    /** Município da lista do IBGE (#163). */
+    cityCode: int("city_code", { unsigned: true })
+      .notNull()
+      .references(() => cities.ibgeCode),
+    /** Bairro da lista do dono (#176); null = qualquer bairro. Excluir o bairro limpa o campo. */
+    neighborhoodId: varchar("neighborhood_id", { length: 36 }).references(() => neighborhoods.id, {
+      onDelete: "set null",
+    }),
+    /** Faixa de preço em centavos (venda: total; aluguel: por mês); null = sem limite. */
+    minPriceCents: bigint("min_price_cents", { mode: "number", unsigned: true }),
+    maxPriceCents: bigint("max_price_cents", { mode: "number", unsigned: true }),
+    /** Dados do cliente: só no painel e na exportação, nunca compartilhados. */
+    clientName: varchar("client_name", { length: 120 }).notNull().default(""),
+    clientContact: varchar("client_contact", { length: 120 }).notNull().default(""),
+    notes: text("notes").notNull(),
+    /** "private" (padrão, só no painel) ou "marketplace" (ADR-012). */
+    visibility: varchar("visibility", { length: 12 })
+      .$type<DemandVisibility>()
+      .notNull()
+      .default("private"),
+    /** "active" ou "closed". */
+    status: varchar("status", { length: 10 }).$type<DemandStatus>().notNull().default("active"),
+    /** Quem cadastrou: o corretor (#139) só vê as próprias. Null depois que o acesso sai. */
+    createdByUserId: varchar("created_by_user_id", { length: 36 }).references(() => users.id, {
+      onDelete: "set null",
+    }),
+    createdAt: datetime("created_at", { fsp: 3 }).notNull(),
+    updatedAt: datetime("updated_at", { fsp: 3 }).notNull(),
+    /** Quando foi encerrada; null enquanto ativa. */
+    closedAt: datetime("closed_at", { fsp: 3 }),
+  },
+  (table) => [
+    index("demands_status_updated_idx").on(table.status, table.updatedAt),
+    index("demands_created_by_idx").on(table.createdByUserId),
+  ],
 );

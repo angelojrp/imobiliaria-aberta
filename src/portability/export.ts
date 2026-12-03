@@ -3,6 +3,7 @@ import { listAttributes } from "../catalog/catalog.js";
 import { trimDecimal } from "../catalog/model.js";
 import type { Database } from "../db/client.js";
 import {
+  demands,
   neighborhoods,
   offers,
   properties,
@@ -63,7 +64,21 @@ async function loadSnapshot(db: Database) {
     .select()
     .from(propertyPhotos)
     .orderBy(asc(propertyPhotos.position), asc(propertyPhotos.createdAt));
-  return { identity, team, areas, attributes, propertyRows, offerRows, valueRows, photoRows };
+  const demandRows = await db
+    .select()
+    .from(demands)
+    .orderBy(asc(demands.createdAt), asc(demands.id));
+  return {
+    identity,
+    team,
+    areas,
+    attributes,
+    propertyRows,
+    offerRows,
+    valueRows,
+    photoRows,
+    demandRows,
+  };
 }
 
 type Snapshot = Awaited<ReturnType<typeof loadSnapshot>>;
@@ -233,6 +248,23 @@ function buildData(snapshot: Snapshot, present: Set<string>): ExportData {
         }),
       }),
     ),
+    demands: snapshot.demandRows.map((demand) => ({
+      id: demand.id,
+      purpose: demand.purpose,
+      propertyType: demand.propertyType,
+      cityCode: demand.cityCode,
+      neighborhoodId: demand.neighborhoodId,
+      minPriceCents: demand.minPriceCents,
+      maxPriceCents: demand.maxPriceCents,
+      clientName: demand.clientName,
+      clientContact: demand.clientContact,
+      notes: demand.notes,
+      visibility: demand.visibility,
+      status: demand.status,
+      createdAt: demand.createdAt.toISOString(),
+      updatedAt: demand.updatedAt.toISOString(),
+      closedAt: demand.closedAt?.toISOString() ?? null,
+    })),
   };
 }
 
@@ -250,6 +282,7 @@ function manifestOf(data: ExportData, now: Date): ExportManifest {
       team: data.team.length,
       neighborhoods: data.neighborhoods.length,
       attributes: data.attributes.length,
+      demands: data.demands?.length ?? 0,
     },
   };
 }

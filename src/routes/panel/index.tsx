@@ -27,6 +27,7 @@ import { attributeRoutes } from "./attributes.js";
 import { catalogRoutes } from "./catalog.js";
 import { catalogActorOf, panelOf, requireOwner } from "./context.js";
 import { dataPanelRoutes } from "./data.js";
+import { demandPanelRoutes } from "./demands.js";
 import { emailPanelRoutes } from "./email.js";
 import { googlePanelRoutes } from "./google.js";
 import { marketplacePanelRoutes } from "./marketplace.js";
@@ -355,6 +356,7 @@ export async function panelRoutes(app: FastifyInstance, opts: PanelOptions): Pro
   await app.register(portalPanelRoutes, { db, site, portals, prefix: "/portais" });
   await app.register(dataPanelRoutes, { db, site, storage, prefix: "/dados" });
   await app.register(catalogRoutes, { db, site, storage, baseUrl, prefix: "/imoveis" });
+  await app.register(demandPanelRoutes, { db, site, prefix: "/demandas" });
   await app.register(statsPanelRoutes, { db, site, prefix: "/estatisticas" });
   await app.register(attributeRoutes, { db, site, prefix: "/imoveis/campos" });
   await app.register(neighborhoodPanelRoutes, { db, site, prefix: "/imoveis/bairros" });

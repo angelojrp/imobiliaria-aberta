@@ -16,6 +16,7 @@ import { createDb, type Database } from "../src/db/client.js";
 import {
   accounts,
   appSettings,
+  demands,
   neighborhoods,
   offers,
   passkeys,
@@ -155,6 +156,7 @@ export async function resetAuthData(db: Database): Promise<void> {
 
 /** Apaga imóveis, ofertas, fotos, campos adicionais e bairros do banco de testes. */
 export async function resetCatalogData(db: Database): Promise<void> {
+  await db.delete(demands);
   await db.delete(propertyPhotos);
   await db.delete(propertyAttributeValues);
   await db.delete(propertyAttributes);

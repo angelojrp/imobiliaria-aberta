@@ -12,6 +12,7 @@ decisions:
   - ../../docs/adr/adr-008-identidade-visual.md
   - ../../docs/adr/adr-010-estatisticas-sem-rastrear-visitantes.md
   - ../../docs/adr/adr-011-exportacao-e-importacao-dos-dados.md
+  - ../../docs/adr/adr-012-demandas-de-compra-ou-aluguel.md
 
 description: >
   Escopo backend: código em src/, rotas, views, banco, autenticação, mídia,
@@ -40,6 +41,7 @@ project_structure:
     - "src/updates/ — versão instalada e consulta das versões publicadas (releases.ts)"
     - "src/marketplace/ — feed do marketplace (ADR-004, #27): contrato TypeBox (contract.ts), chave de somente leitura e escolha das ofertas (credentials.ts), montagem do feed (feed.ts) e OpenAPI gerado (openapi.ts)"
     - "src/portability/ — exportação e importação dos dados do site (ADR-011, #25): formato TypeBox (format.ts), ZIP em fluxo e leitura com limites (zip.ts), montagem do pacote (export.ts) e importação com relatório (import.ts); JSON Schema em docs/api/site-export/"
+    - "src/demands/ — demandas de compra ou aluguel (ADR-012, #28): estados, visibilidade e projeção para compartilhar (model.ts), formulário (forms.ts), consultas com o ator e a porta única de saída listShareableDemands (demands.ts)"
     - "src/portals/ — feed VRSync para os portais (ADR-004, #174): endereço com a chave derivada (keys.ts), pendências e montagem do XML (vrsync.ts); esquema em docs/api/vrsync/vrsync.xsd"
     - "src/routes/ — um plugin Fastify por área (health, home, seo, theme, maintenance, installer, login, photos, identity, panel/ com security, site, google, portals, marketplace, stats, catalog, attributes e photos; marketplace-feed e portal-feed)"
     - "assets/ — arquivos do navegador servidos por src/routes/assets.ts (sem build, sem inline): passkey.js, photos.js, confirmar.js (diálogo de confirmação do painel), copiar.js (botão Copiar do endereço do mapa), site.css (CSS base), icones.svg (sprite) e fonts/ (Figtree, OFL-1.1)"
@@ -137,6 +139,10 @@ project_structure:
       status: implemented
       responsibility: "Exportação e importação dos dados do site (ADR-011)."
       implemented: "Tela /painel/dados, só do dono (src/routes/panel/data.tsx, #25): GET /painel/dados/exportar baixa o ZIP; POST /painel/dados/importar recebe o pacote no disco (uploadToDisk) e mostra o relatório. Formato em docs/api/site-export/ (JSON Schema gerado por npm run export:schema)."
+    demands:
+      status: implemented
+      responsibility: "Demandas de compra ou aluguel com visibilidade definida antes de qualquer compartilhamento (ADR-012)."
+      implemented: "Tela /painel/demandas para todos os papéis (src/routes/panel/demands.tsx, #28): criar, editar, encerrar e reabrir; o corretor vê só as próprias. Saída para fora do painel só por listShareableDemands (src/demands/demands.ts); nenhum canal a consome ainda."
     portal_feed:
       status: implemented
       responsibility: "Feed VRSync das ofertas para os portais, com autorização revogável (ADR-004, #174)."
@@ -539,11 +545,26 @@ portability:
   schema: "docs/api/site-export/site-export-v1.schema.json, gerado de src/portability/format.ts; teste falha se ficar diferente"
   rules:
     - "Pacote ZIP com manifest.json, data.json e media/<chave>; versão MAJOR.MINOR: campo opcional novo sobe o MINOR, a importação ignora o que não conhece e recusa MAJOR mais novo."
-    - "Leva identidade, equipe, bairros, campos adicionais, imóveis, ofertas, valores e fotos originais. Nunca leva usuários, sessões, passkeys, e-mail de envio, chaves do marketplace e dos portais, estatísticas nem preferências do resumo."
+    - "Leva identidade, equipe, bairros, campos adicionais, imóveis, ofertas, valores, fotos originais e, desde a 1.1, as demandas (sem autor; bairro casado pela lista importada). Nunca leva usuários, sessões, passkeys, e-mail de envio, chaves do marketplace e dos portais, estatísticas nem preferências do resumo."
     - "Importação aditiva: mantém os ids de imóveis, ofertas e pessoas; o que já existe é pulado e listado; bairros casados por município e nome, campos por tipo e nome; cada imóvel numa transação com ofertas, valores e fotos."
     - "Cada registro passa pelas regras do painel; o inválido é pulado com mensagem fixa. Imagens passam por sanitizeImage e ganham chave nova."
     - "O envio vai para um temporário do sistema (limite 512 MB), apagado no onSend; a leitura do ZIP não extrai para o disco, lê só as entradas pelo nome, com limite de tamanho declarado e descompactado, e confere tamanho e CRC. Sem ZIP64."
     - "A exportação sai em fluxo, uma imagem por vez; imagem ausente do armazenamento fica de fora do data.json."
+
+# ─────────────────────────────────────────────────────────────────────────────
+# DEMANDAS DE COMPRA OU ALUGUEL (ADR-012, #28)
+# ─────────────────────────────────────────────────────────────────────────────
+
+demands:
+  status: implemented
+  endpoints: "GET /painel/demandas (?estado=ativas|encerradas|todas), GET /painel/demandas/nova, POST /painel/demandas, GET e POST /painel/demandas/:demandId, POST /painel/demandas/:demandId/encerrar e /reabrir; todos os papéis, com CSRF"
+  storage: "demands (purpose, property_type null = qualquer, city_code obrigatório, neighborhood_id null = qualquer com ON DELETE SET NULL, min_price_cents e max_price_cents opcionais, client_name, client_contact, notes, visibility padrão private, status active|closed, created_by_user_id com ON DELETE SET NULL, created_at, updated_at, closed_at)"
+  rules:
+    - "Dono e assistente mantêm todas; o corretor só as que cadastrou (managedDemandsFilter, canManageDemand). A demanda de outro corretor responde 404, como a inexistente."
+    - "Sem exclusão: encerrar grava closed_at; reabrir limpa. O estado só muda por setDemandStatus."
+    - "Visibilidade private (padrão) ou marketplace, escolhida no formulário."
+    - "Saída da instalação só por listShareableDemands: conexão do marketplace ativa, demanda active e visibility marketplace, pela projeção ShareableDemand (id, finalidade, tipo, município, bairro, faixa de preço, updated_at). Nome, contato, observações e autor nunca saem."
+    - "Formulário validado por parseDemand: município da UF escolhida, bairro do mesmo município, mínimo até o máximo, mensagens fixas por campo; a importação usa a mesma função."
 
 # ─────────────────────────────────────────────────────────────────────────────
 # TESTES

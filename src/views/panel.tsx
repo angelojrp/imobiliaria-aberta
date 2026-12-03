@@ -49,6 +49,8 @@ const NAV: {
 }[] = [
   { id: "inicio", href: "/painel", label: "Início", icon: "house" },
   { id: "imoveis", href: "/painel/imoveis", label: "Imóveis", icon: "list" },
+  // Demandas de compra ou aluguel (#28): todos os papéis; o corretor vê só as dele.
+  { id: "demandas", href: "/painel/demandas", label: "Demandas", icon: "search" },
   { id: "estatisticas", href: "/painel/estatisticas", label: "Estatísticas", icon: "chart" },
   {
     id: "campos",
