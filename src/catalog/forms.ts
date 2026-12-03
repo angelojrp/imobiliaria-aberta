@@ -9,11 +9,14 @@ import {
   isLocationPrecision,
   isOfferPurpose,
   isPropertyType,
+  isSubtypeOf,
   type LocationPrecision,
   type OfferCondition,
   type OfferPurpose,
+  type PropertySubtype,
   type PropertyType,
   parseCoordinate,
+  parsePostalCode,
   parsePriceCents,
   RENT_CONDITIONS,
   SALE_CONDITIONS,
@@ -36,6 +39,8 @@ const text = (maxLength: number) => Type.Optional(Type.String({ maxLength }));
 
 const propertyFields = {
   type: text(20),
+  /** Subtipo do tipo escolhido (#174); vazio = o padrão do tipo. */
+  subtype: text(40),
   title: text(200),
   description: text(5000),
   seoTitle: text(200),
@@ -52,6 +57,8 @@ const propertyFields = {
   /** Bairro da lista do dono (#176): o id, ou vazio para nenhum. */
   neighborhoodId: text(40),
   reference: text(400),
+  /** CEP (#174), com ou sem hífen. */
+  postalCode: text(20),
   latitude: text(30),
   longitude: text(30),
   locationPrecision: text(20),
@@ -123,6 +130,11 @@ export interface LocationInput {
    */
   neighborhoodId: string | null;
   reference: string;
+  /**
+   * CEP em 8 dígitos (#174); null sem CEP. Ausente só em gravações feitas por
+   * código, sem formulário: a gravação então não mexe no CEP.
+   */
+  postalCode?: string | null;
   latitude: string | null;
   longitude: string | null;
   locationPrecision: LocationPrecision;
@@ -130,6 +142,8 @@ export interface LocationInput {
 
 export interface PropertyInput extends LocationInput {
   type: PropertyType;
+  /** Subtipo do tipo (#174); null = o padrão do tipo. Ausente: a gravação não mexe nele. */
+  subtype?: PropertySubtype | null;
   title: string;
   description: string;
   /** Título e descrição para o Google (#152); vazios usam o texto gerado. */
@@ -206,6 +220,12 @@ export function parseProperty(
   const errors: FieldErrors = {};
   const type = (body.type ?? "").trim();
   if (!isPropertyType(type)) errors.type = "Escolha o tipo do imóvel.";
+  const rawSubtype = (body.subtype ?? "").trim();
+  let subtype: PropertySubtype | null = null;
+  if (rawSubtype !== "" && isPropertyType(type)) {
+    if (isSubtypeOf(type, rawSubtype)) subtype = rawSubtype;
+    else errors.subtype = "Escolha um subtipo do tipo escolhido, ou deixe o padrão.";
+  }
 
   const title = (body.title ?? "").trim().replace(/\s+/g, " ");
   if (title.length < TITLE_MIN || title.length > TITLE_MAX) {
@@ -259,6 +279,7 @@ export function parseProperty(
     ok: true,
     value: {
       type,
+      subtype,
       title,
       description,
       seoTitle,
@@ -310,6 +331,11 @@ export function parseLocation(
   if (reference.length > REFERENCE_MAX) {
     errors.reference = `A referência pode ter até ${REFERENCE_MAX} caracteres.`;
   }
+  const rawPostalCode = (body.postalCode ?? "").trim();
+  const postalCode = rawPostalCode === "" ? null : parsePostalCode(rawPostalCode);
+  if (rawPostalCode !== "" && postalCode === null) {
+    errors.postalCode = "Use o CEP com 8 números, como 45810-000, ou deixe em branco.";
+  }
 
   const rawLatitude = (body.latitude ?? "").trim();
   const rawLongitude = (body.longitude ?? "").trim();
@@ -347,6 +373,7 @@ export function parseLocation(
       city: "",
       neighborhoodId: neighborhoodId === "" ? null : neighborhoodId,
       reference,
+      postalCode,
       latitude,
       longitude,
       locationPrecision,

@@ -134,6 +134,13 @@
       "when": 1796267521446,
       "tag": "0018_feed_do_marketplace",
       "breakpoints": true
+    },
+    {
+      "idx": 19,
+      "version": "5",
+      "when": 1796268973286,
+      "tag": "0019_feed_dos_portais",
+      "breakpoints": true
     }
   ]
 }

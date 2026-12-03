@@ -274,7 +274,11 @@ export const googlePanelRoutes: FastifyPluginAsyncTypebox<GooglePanelOptions> = 
         current="google"
         scripts={[assetUrl(COPY_SCRIPT)]}
       >
-        <PanelHead title="Aparecer no Google" />
+        <PanelHead title="Aparecer no Google">
+          <a class="btn btn-secondary btn-sm" href="/painel/portais">
+            Publicar em portais
+          </a>
+        </PanelHead>
         <Notice message={state.notice} />
         <GoogleContent
           status={status}

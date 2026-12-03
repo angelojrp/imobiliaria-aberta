@@ -74,7 +74,8 @@ const NAV: {
   {
     id: "google",
     href: "/painel/google",
-    label: "Aparecer no Google",
+    // Aparecer no Google (#152) e Publicar em portais (#174).
+    label: "Google e portais",
     icon: "search",
     ownerOnly: true,
   },

@@ -75,6 +75,7 @@ describe("formulário do imóvel", () => {
       ok: true,
       value: {
         type: "house",
+        subtype: null,
         title: "Casa com quintal",
         description: "Perto da praia.\nRua calma.",
         seoTitle: "",
@@ -88,6 +89,7 @@ describe("formulário do imóvel", () => {
         city: "",
         neighborhoodId: null,
         reference: "",
+        postalCode: null,
         latitude: null,
         longitude: null,
         locationPrecision: "city",
@@ -237,7 +239,14 @@ describe("formulário da localização", () => {
     const { state: _state, cityCode: _code, ...rest } = base;
     expect(parseLocation(base, CABRALIA, COROA)).toEqual({
       ok: true,
-      value: { ...rest, cityCode: 2927705, city: "", latitude: null, longitude: null },
+      value: {
+        ...rest,
+        cityCode: 2927705,
+        city: "",
+        postalCode: null,
+        latitude: null,
+        longitude: null,
+      },
     });
   });
 

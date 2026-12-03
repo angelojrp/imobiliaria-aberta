@@ -158,6 +158,8 @@ O feed parte sempre do resultado de `publicLocation` (`src/catalog/model.ts`). O
 
 **Questão para a #174:** o CEP é exigido pelo VRSync, mas em muitos municípios ele identifica a rua. A precisão `neighborhood`, a mais comum, não autoriza mostrar a rua. A #174 já prevê que o CEP não aparece no site quando a precisão não permite. Falta decidir se ele vai ao portal nesse caso e como o painel avisa o corretor de que o portal recebe o CEP.
 
+**Decidido na #174** ([ADR-004](../adr/adr-004-conexao-com-o-marketplace.md#o-que-vai-e-o-que-nunca-vai), [ADR-006](../adr/adr-006-modelo-do-catalogo.md#atualização--cep-e-subtipo-174)): o CEP vai ao portal quando o anúncio mostra o bairro, sempre com `displayAddress="Neighborhood"`; o formulário do imóvel e a tela dos portais avisam. No site, o CEP só aparece a partir da precisão `reference`.
+
 ### Fotos
 
 | Projeto | VRSync | RESO (`Media`) | Situação |
@@ -244,6 +246,8 @@ Além de estar no feed próprio, a oferta precisa de:
 
 O feed também precisa do nome e do e-mail do site. Cada item que falta é uma pendência no painel, como a #174 prevê ("Falta o CEP"). Nos exemplos, o terreno de Ilhéus falha nos itens 1, 2 e 3.
 
+A #174 implementou esta lista (`offerIssues` em [`src/portals/vrsync.ts`](../../src/portals/vrsync.ts)), com dois ajustes: a foto PNG, WebP ou JPEG acima de 7 MB vai pela variante JPEG de 1600 px, gerada na leitura, e só vira pendência quando passa do limite de pixels das variantes; e quartos e banheiros seguem as tabelas do VRSync por `PropertyType` (kitnet e studio levam 0 quarto quando não informado). Veja o [guia do feed VRSync](../api/vrsync/README.md).
+
 ## Revisão dos tipos e das finalidades
 
 O [ADR-006](../adr/adr-006-modelo-do-catalogo.md#2-vocabulário-fechado-guardado-como-código) pediu que a #26 revisse os tipos e as finalidades.
@@ -275,16 +279,18 @@ O [ADR-006](../adr/adr-006-modelo-do-catalogo.md#2-vocabulário-fechado-guardado
 
 O tipo continua a decidir o `UsageType` e o `PropertyType` do RESO; o subtipo decide os subtipos. Acrescentar o subtipo é uma coluna nova em `properties` (`varchar`, sem `ENUM`, como o tipo). A decisão fica para a #174, que é a primeira a precisar dele, com a atualização do ADR-006.
 
+**Decidido na #174:** a tabela acima virou o vocabulário `PROPERTY_SUBTYPES` ([ADR-006](../adr/adr-006-modelo-do-catalogo.md#atualização--cep-e-subtipo-174)). No VRSync, o `UsageType` passou a vir do prefixo do `PropertyType` do subtipo, para o lote comercial ir como `Commercial`.
+
 ## Questões em aberto
 
 | Questão | Onde decidir |
 | --- | --- |
-| O CEP vai ao portal quando a precisão não autoriza mostrar a rua? Como avisar o corretor? | #174 |
-| O que o portal faz com um `Listing` que some do arquivo: desativa na hora, depois de um prazo ou nunca? A documentação lida não diz. | #174, com um teste no ambiente do portal |
-| Subtipo opcional: quais valores o piloto realmente usa? | #23 e #174 |
+| O CEP vai ao portal quando a precisão não autoriza mostrar a rua? Como avisar o corretor? | Decidido na #174: vai com o bairro, e o painel avisa. |
+| O que o portal faz com um `Listing` que some do arquivo: desativa na hora, depois de um prazo ou nunca? A documentação lida não diz. | Em aberto: pede um teste no ambiente do portal, no piloto (#23). |
+| Subtipo opcional: quais valores o piloto realmente usa? | Vocabulário inicial na #174; revisão no piloto (#23). |
 | Suítes, andar e itens de lazer aparecem nos anúncios do piloto a ponto de merecer campos comuns, e não campos adicionais? | #23 |
-| Variante JPG das fotos PNG e WebP: gerar no envio ou na leitura do feed? | #174 |
-| Os nomes da DD 2.1 mudam algum campo usado aqui? | #174. O feed próprio (#27) usa os nomes do projeto e não depende da DD. |
+| Variante JPG das fotos PNG e WebP: gerar no envio ou na leitura do feed? | Decidido na #174: na leitura, pela variante JPEG de 1600 px que o site já gera. |
+| Os nomes da DD 2.1 mudam algum campo usado aqui? | Em aberto, sem pressa: o feed próprio (#27) usa os nomes do projeto e o feed dos portais (#174) usa o VRSync; nenhum depende da DD. |
 | A exportação (#25) leva os mesmos nomes do feed próprio ou o esquema do banco? | #25 |
 
 ## Referências

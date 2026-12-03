@@ -14,6 +14,7 @@ import type { MediaStorage } from "../../media/storage.js";
 import { readDigestPreference, writeDigestPreference } from "../../pending/digest.js";
 import { parseStaleDays } from "../../pending/model.js";
 import { loadPending, pendingCount, readStaleDays, writeStaleDays } from "../../pending/pending.js";
+import type { PortalKeys } from "../../portals/keys.js";
 import type { SiteSettings } from "../../site/settings.js";
 import { memberIdOfUser } from "../../site/team.js";
 import { INSTALLED_VERSION, type UpdateChecker, updateWizardLink } from "../../updates/releases.js";
@@ -29,6 +30,7 @@ import { emailPanelRoutes } from "./email.js";
 import { googlePanelRoutes } from "./google.js";
 import { marketplacePanelRoutes } from "./marketplace.js";
 import { neighborhoodPanelRoutes } from "./neighborhoods.js";
+import { portalPanelRoutes } from "./portals.js";
 import { profileRoutes } from "./profile.js";
 import { securityRoutes } from "./security.js";
 import { siteRoutes } from "./site.js";
@@ -75,6 +77,8 @@ export interface PanelOptions {
   baseUrl?: string;
   /** E-mail de envio configurável pelo dono (/painel/email). */
   email: AppMailer;
+  /** Endereço e chave do feed dos portais (/painel/portais, #174). */
+  portals: PortalKeys;
 }
 
 /**
@@ -82,7 +86,7 @@ export interface PanelOptions {
  * (bloqueio por padrão) e, em métodos que alteram dados, o token CSRF.
  */
 export async function panelRoutes(app: FastifyInstance, opts: PanelOptions): Promise<void> {
-  const { db, auth, site, storage, updates, email, wizardUrl = "", baseUrl = "" } = opts;
+  const { db, auth, site, storage, updates, email, portals, wizardUrl = "", baseUrl = "" } = opts;
   app.decorateRequest("panel", null);
 
   app.addHook("onRequest", async (_request, reply) => {
@@ -326,6 +330,7 @@ export async function panelRoutes(app: FastifyInstance, opts: PanelOptions): Pro
   await app.register(emailPanelRoutes, { site, email, prefix: "/email" });
   await app.register(googlePanelRoutes, { db, site, baseUrl, prefix: "/google" });
   await app.register(marketplacePanelRoutes, { db, site, baseUrl, prefix: "/marketplace" });
+  await app.register(portalPanelRoutes, { db, site, portals, prefix: "/portais" });
   await app.register(catalogRoutes, { db, site, storage, baseUrl, prefix: "/imoveis" });
   await app.register(statsPanelRoutes, { db, site, prefix: "/estatisticas" });
   await app.register(attributeRoutes, { db, site, prefix: "/imoveis/campos" });

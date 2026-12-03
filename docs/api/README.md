@@ -1,5 +1,7 @@
 # Feed do marketplace
 
+> O feed VRSync para os portais (#174) tem guia próprio: [`vrsync/`](vrsync/README.md).
+
 Contrato que cada instalação oferece ao marketplace ([ADR-004](../adr/adr-004-conexao-com-o-marketplace.md), #27). O documento normativo é o [OpenAPI 3.1](marketplace-feed-v1.openapi.json), gerado dos schemas de [`src/marketplace/contract.ts`](../../src/marketplace/contract.ts). Este guia resume o uso.
 
 ## Conectar
