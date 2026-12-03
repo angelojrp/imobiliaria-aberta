@@ -304,12 +304,17 @@ function ImageSection({
   );
 }
 
-/** Abas de Identidade: Dados, Sobre e Equipe (#69). */
-export function IdentityTabs({ current }: { current: "dados" | "sobre" | "equipe" }): JSX.Element {
+/** Abas de Identidade: Dados, Sobre, Equipe (#69) e Contatos (#168). */
+export function IdentityTabs({
+  current,
+}: {
+  current: "dados" | "sobre" | "equipe" | "contatos";
+}): JSX.Element {
   const tabs = [
     { id: "dados", href: "/painel/site", label: "Dados" },
     { id: "sobre", href: "/painel/site/sobre", label: "Sobre" },
     { id: "equipe", href: "/painel/site/equipe", label: "Equipe" },
+    { id: "contatos", href: "/painel/site/contatos", label: "Contatos" },
   ] as const;
   return (
     <nav class="tabs" aria-label="Identidade do site">
