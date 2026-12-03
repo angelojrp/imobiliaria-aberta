@@ -6,9 +6,11 @@ import { loadStatsReport } from "../stats/counters.js";
 import { DEFAULT_STALE_DAYS, daysSince, parseStaleDays, plural, staleBefore } from "./model.js";
 
 /**
- * Pendências do Início do painel e do resumo semanal (#156). Cada grupo vem de
- * um carregador da lista PENDING_LOADERS; um tipo novo (contatos sem resposta,
- * autorizações vencendo) entra como mais um carregador, sem mudar a tela.
+ * Pendências de oferta do Início do painel e do resumo semanal (#156). Cada
+ * grupo vem de um carregador da lista PENDING_LOADERS; um tipo novo de oferta
+ * entra como mais um carregador, sem mudar a tela. Contatos sem resposta e
+ * autorizações vencendo têm a matriz de acesso do próprio módulo e entram à
+ * parte (src/routes/panel/index.tsx e digest.ts).
  * Todos recebem o escopo do ator (managedPropertiesFilter): o corretor só vê
  * as pendências dos imóveis que mantém.
  */

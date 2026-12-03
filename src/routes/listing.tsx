@@ -40,7 +40,6 @@ import {
 } from "../seo/listing.js";
 import { SHORT_CODE_PATTERN, SHORT_LINK_PREFIX } from "../share/texts.js";
 import { formatCreci } from "../site/creci.js";
-import { isVisitOrigin, visitOrigin } from "../site/origin.js";
 import {
   type SiteIdentity,
   type SiteSettings,
@@ -1046,11 +1045,7 @@ export const listingRoutes: FastifyPluginAsyncTypebox<ListingOptions> = async (
       const contact: ContactFormState =
         request.query.pedido === "enviado" || request.query.pedido === "enviado-email"
           ? { mode: "sent", emailed: request.query.pedido === "enviado-email" }
-          : formState(
-              reply,
-              listing.featured.id,
-              visitOrigin(request.query[SOURCE_PARAM], request.headers.referer),
-            );
+          : formState(reply, listing.featured.id, source);
       await count(request, listing.featured.id, source, "view");
       return sendListing(reply, identity, listing, contact, source);
     },
@@ -1098,7 +1093,7 @@ export const listingRoutes: FastifyPluginAsyncTypebox<ListingOptions> = async (
         consent: body.consentimento === "sim",
         origin: body.origem ?? "",
       };
-      const origin = isVisitOrigin(input.origin) ? input.origin : "direct";
+      const origin = isTrafficSource(input.origin) ? input.origin : "direct";
       // Carimbo inválido, rápido demais ou vencido: a página volta com os dados e a mensagem fixa.
       if (!checkFormStamp(secret, body.t ?? "", now)) {
         return sendListing(

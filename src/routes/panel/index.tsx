@@ -194,7 +194,7 @@ export async function panelRoutes(app: FastifyInstance, opts: PanelOptions): Pro
           </a>
         </PanelHead>
         <p class="t2" data-pending-summary safe>
-          {pendingSummary(pendingCount(pending))}
+          {pendingSummary(pendingCount(pending) + contactTotals.new + expiring.length)}
         </p>
         <Notice message={notice} />
         {invalidDays ? (
@@ -224,11 +224,15 @@ export async function panelRoutes(app: FastifyInstance, opts: PanelOptions): Pro
         ) : (
           ""
         )}
-        <NewContactsPending total={contactTotals.new} items={newContacts} now={now} />
-        <ExpiringAuthorizationsPending items={expiring} />
         <div class="home-grid" id="pendencias">
           <div class="stack">
-            <PendingList groups={pending} csrf={shell.csrf} />
+            <NewContactsPending total={contactTotals.new} items={newContacts} now={now} />
+            <ExpiringAuthorizationsPending items={expiring} />
+            <PendingList
+              groups={pending}
+              csrf={shell.csrf}
+              others={contactTotals.new + expiring.length}
+            />
           </div>
           <DigestBox
             enabled={digestOn}

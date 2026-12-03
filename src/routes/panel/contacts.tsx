@@ -22,8 +22,8 @@ import {
   requestSummary,
 } from "../../contacts/model.js";
 import type { Database } from "../../db/client.js";
-import { visitOriginLabel } from "../../site/origin.js";
 import { formatWhatsapp, type SiteSettings, whatsappUrl } from "../../site/settings.js";
+import { trafficSourceLabel } from "../../stats/model.js";
 import {
   ContactStatusChip,
   contactTitle,
@@ -374,7 +374,7 @@ export const contactPanelRoutes: FastifyPluginAsyncTypebox<ContactPanelOptions> 
               )}
               <div>
                 <dt>Veio de</dt>
-                <dd safe>{visitOriginLabel(contact.origin)}</dd>
+                <dd safe>{trafficSourceLabel(contact.origin)}</dd>
               </div>
               <div>
                 <dt>Atendido por</dt>

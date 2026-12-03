@@ -27,7 +27,6 @@ import {
 import { CONSENT_TEXT, CONSENT_VERSION, parseContactForm } from "../src/contacts/model.js";
 import { createRetentionScheduler } from "../src/contacts/retention.js";
 import { appSettings, contacts } from "../src/db/schema.js";
-import { visitOrigin } from "../src/site/origin.js";
 import { identityRows, SITE_KEYS } from "../src/site/settings.js";
 import {
   browse,
@@ -175,12 +174,7 @@ describe("pedidos de visita e de informação (#166)", async () => {
       expect(String(cookies[0])).toMatch(/^__Host-ore\.csrf=/);
     });
 
-    it("reconhece a origem pelo parâmetro e pelo buscador, numa lista fechada", async () => {
-      expect(visitOrigin("qr", undefined)).toBe("qr");
-      expect(visitOrigin("IG", undefined)).toBe("ig");
-      expect(visitOrigin(undefined, "https://www.google.com.br/")).toBe("google");
-      expect(visitOrigin(undefined, "https://outro-site.test/")).toBe("direct");
-      expect(visitOrigin("<script>", "nao é url")).toBe("direct");
+    it("leva ao formulário a origem da visita da lista do ADR-010", async () => {
       const { id } = await seedListing();
       const fromGoogle = await app.inject({
         url: `/imoveis/${id}`,

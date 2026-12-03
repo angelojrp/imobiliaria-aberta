@@ -1,5 +1,5 @@
-import { isVisitOrigin, type VisitOrigin } from "../site/origin.js";
 import { normalizeEmail, normalizeWhatsapp } from "../site/settings.js";
+import { isTrafficSource, type TrafficSource } from "../stats/model.js";
 
 /**
  * Vocabulário dos contatos (pedidos de visita e de informação, #166, ADR-011).
@@ -145,7 +145,8 @@ export interface ContactRequest {
   email: string | null;
   period: ContactPeriod;
   message: string | null;
-  origin: VisitOrigin;
+  /** Origem da visita (TRAFFIC_SOURCES, ADR-010). */
+  origin: TrafficSource;
 }
 
 /** Mensagens fixas do formulário: nada digitado é refletido nelas. */
@@ -196,7 +197,7 @@ export function parseContactForm(
       email,
       period,
       message: message || null,
-      origin: isVisitOrigin(input.origin) ? input.origin : "direct",
+      origin: isTrafficSource(input.origin) ? input.origin : "direct",
     },
   };
 }

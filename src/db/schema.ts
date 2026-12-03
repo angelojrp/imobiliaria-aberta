@@ -29,7 +29,6 @@ import type {
 import type { ContactKind, ContactPeriod, ContactStatus, LostReason } from "../contacts/model.js";
 import type { ImageFormat } from "../media/images.js";
 import type { AuthorizationType } from "../owners/model.js";
-import type { VisitOrigin } from "../site/origin.js";
 import type { TrafficSource } from "../stats/model.js";
 
 /** Configurações da instalação definidas pelo painel (ex.: dados do instalador). */
@@ -520,8 +519,8 @@ export const contacts = mysqlTable(
     /** E-mail opcional (#167), em minúsculas no domínio; null sem e-mail ou depois de apagado. */
     email: varchar("email", { length: 254 }),
     message: varchar("message", { length: 500 }),
-    /** Origem da visita (src/site/origin.ts). */
-    origin: varchar("origin", { length: 10 }).$type<VisitOrigin>().notNull(),
+    /** Origem da visita (TRAFFIC_SOURCES de src/stats/model.ts, ADR-010). */
+    origin: varchar("origin", { length: 10 }).$type<TrafficSource>().notNull(),
     /** Etapa do funil (#170); o código fica em varchar, sem migração para etapa nova. */
     status: varchar("status", { length: 20 }).$type<ContactStatus>().notNull(),
     /** Motivo da perda (#170): preenchido só com status "lost"; sobrevive à anonimização. */

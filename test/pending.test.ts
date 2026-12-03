@@ -1,8 +1,17 @@
+import { randomUUID } from "node:crypto";
 import { eq } from "drizzle-orm";
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import { createListing, findProperty, publishOffer } from "../src/catalog/catalog.js";
 import type { PropertyInput } from "../src/catalog/forms.js";
-import { appSettings, offerDailyStats, offers, users, weeklyDigests } from "../src/db/schema.js";
+import {
+  appSettings,
+  contacts,
+  offerDailyStats,
+  offers,
+  propertyOwners,
+  users,
+  weeklyDigests,
+} from "../src/db/schema.js";
 import {
   digestMessage,
   readDigestPreference,
@@ -90,6 +99,8 @@ describe("regras das pendências e do resumo semanal", () => {
         },
         { kind: "low-views", title: "Anúncios pouco vistos", items: [] },
       ],
+      newContacts: 0,
+      authorizations: [],
     });
     expect(message.subject).toBe("Sua semana no site · 1 pendência");
     expect(message.text).toContain("de 30/11 a 06/12");
@@ -99,6 +110,34 @@ describe("regras das pendências e do resumo semanal", () => {
     expect(message.text).not.toContain("Anúncios pouco vistos");
     expect(message.text).toContain(`${TEST_BASE_URL}/painel`);
     expect(message.text).toContain("Para não receber mais");
+  });
+
+  it("soma os contatos sem resposta e as autorizações perto de vencer, sem dado do interessado", () => {
+    const message = digestMessage({
+      name: "Dona Exemplo",
+      siteName: "Imobiliária Exemplo",
+      baseUrl: TEST_BASE_URL,
+      range: { start: "2026-11-30", end: "2026-12-06" },
+      totals: { views: 0, whatsappClicks: 0 },
+      previous: { views: 0, whatsappClicks: 0 },
+      groups: [],
+      newContacts: 2,
+      authorizations: [
+        {
+          propertyId: "p",
+          propertyTitle: "Casa com autorização",
+          authType: "exclusive",
+          expiresOn: "2026-12-10",
+          daysLeft: 3,
+        },
+      ],
+    });
+    expect(message.subject).toBe("Sua semana no site · 3 pendências");
+    expect(message.text).toContain(
+      `Contatos sem resposta (2): responda pelo painel, em ${TEST_BASE_URL}/painel/contatos`,
+    );
+    expect(message.text).toContain("Autorizações perto de vencer (1):");
+    expect(message.text).toContain("- Casa com autorização (Exclusiva): Vence em 3 dias");
   });
 });
 
@@ -384,6 +423,50 @@ describe("pendências no início do painel e resumo semanal", async () => {
     expect(message?.to).toBe(broker.email);
     expect(message?.text).toContain("Imóvel da corretora");
     expect(message?.text).not.toContain("Imóvel da agência");
+  });
+
+  it("contatos sem resposta e autorizações vencendo entram no Início e no resumo (#166, #171)", async () => {
+    const { id, offerId } = await seed("Casa com pedido", daysAgo(1, MONDAY.getTime()));
+    const created = daysAgo(1, MONDAY.getTime());
+    await db.insert(contacts).values({
+      id: randomUUID(),
+      offerId,
+      kind: "visit",
+      period: "morning",
+      name: "Interessada Exemplo",
+      phone: "5573999990009",
+      origin: "direct",
+      status: "new",
+      consentVersion: "contact-v2",
+      consentAt: created,
+      createdAt: created,
+      updatedAt: created,
+    });
+    await db.insert(propertyOwners).values({
+      propertyId: id,
+      name: "Proprietária Exemplo",
+      authType: "exclusive",
+      startsOn: "2026-06-01",
+      expiresOn: "2026-12-10",
+      notifyBeforeExpiry: true,
+      createdAt: created,
+      updatedAt: created,
+    });
+    expect((await sendWeeklyDigests(deps(), MONDAY)).sent).toBe(1);
+    const [message] = mailer.messages;
+    expect(message?.subject).toBe("Sua semana no site · 2 pendências");
+    expect(message?.text).toContain("Contatos sem resposta (1)");
+    expect(message?.text).toContain("- Casa com pedido (Exclusiva): Vence em 3 dias");
+    expect(message?.text).not.toContain("Interessada Exemplo");
+    expect(message?.text).not.toContain("Proprietária Exemplo");
+
+    // No Início, o resumo conta as duas e não diz que não há pendência.
+    mailer.messages.length = 0;
+    const jar = await loginWithLink(app, mailer, seeded.owner.email);
+    const home = await browse(app, jar, { url: "/painel" });
+    expect(home.body).toContain("Contatos sem resposta");
+    expect(home.body).not.toContain("data-pending-empty");
+    expect(home.body).toMatch(/\d+ pendências hoje/);
   });
 });
 
