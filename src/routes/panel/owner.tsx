@@ -5,6 +5,7 @@ import type { FieldErrors, FormValues } from "../../catalog/forms.js";
 import type { Database } from "../../db/client.js";
 import { type OwnerFormInput, parseOwnerForm } from "../../owners/model.js";
 import { eraseOwner, findOwner, saveOwner } from "../../owners/owners.js";
+import { renewReportLink, revokeReportLink } from "../../owners/report.js";
 import { ConfirmContent, PanelPage, type PanelShell } from "../../views/panel.js";
 import { catalogActorOf } from "./context.js";
 
@@ -49,6 +50,8 @@ const CsrfBody = Type.Object(
 
 export interface OwnerRoutesOptions {
   db: Database;
+  /** AUTH_SECRET: cifra a chave do link do relatório (#177). */
+  secret: string;
   /** Mostra a página do imóvel de novo, com o formulário do proprietário que falhou. */
   rerender: (
     reply: FastifyReply,
@@ -70,7 +73,7 @@ export interface OwnerRoutesOptions {
  */
 export const ownerRoutes: FastifyPluginAsyncTypebox<OwnerRoutesOptions> = async (
   app,
-  { db, rerender, redirectTo, notFound, shellOf },
+  { db, secret, rerender, redirectTo, notFound, shellOf },
 ) => {
   const base = (id: string) => `/painel/imoveis/${id}/proprietario`;
 
@@ -138,6 +141,55 @@ export const ownerRoutes: FastifyPluginAsyncTypebox<OwnerRoutesOptions> = async 
       if (!(await eraseOwner(db, catalogActorOf(request), id))) return notFound(reply);
       request.log.info("proprietário: dados apagados");
       return redirectTo(reply, id, "proprietario-apagado");
+    },
+  );
+
+  // ── Relatório ao proprietário (#177) ───────────────────────────────────────
+
+  // Gera o link ou troca o que existe: o endereço antigo para na hora.
+  app.post(
+    "/:id/proprietario/relatorio",
+    { schema: { params: OwnerParams, body: CsrfBody } },
+    async (request, reply) => {
+      const { id } = request.params;
+      const key = await renewReportLink(db, catalogActorOf(request), id, secret);
+      if (!key) return notFound(reply);
+      // Sem a chave no log (ADR-011).
+      request.log.info("relatório do proprietário: link gerado");
+      return redirectTo(reply, id, "relatorio-gerado");
+    },
+  );
+
+  app.get(
+    "/:id/proprietario/relatorio/revogar",
+    { schema: { params: OwnerParams } },
+    async (request, reply) => {
+      const { id } = request.params;
+      const shell = await shellOf(reply);
+      const html = await (
+        <PanelPage shell={shell} title="Revogar o link do relatório" current="imoveis">
+          <ConfirmContent
+            title="Revogar o link do relatório?"
+            text="Quem tem o link deixa de abrir o relatório agora. Você pode gerar um link novo depois."
+            action={`${base(id)}/relatorio/revogar`}
+            csrf={shell.csrf}
+            cancelHref={`/painel/imoveis/${id}#proprietario`}
+            confirmLabel="Revogar link"
+          />
+        </PanelPage>
+      );
+      return reply.type("text/html; charset=utf-8").send(html);
+    },
+  );
+
+  app.post(
+    "/:id/proprietario/relatorio/revogar",
+    { schema: { params: OwnerParams, body: CsrfBody } },
+    async (request, reply) => {
+      const { id } = request.params;
+      if (!(await revokeReportLink(db, catalogActorOf(request), id))) return notFound(reply);
+      request.log.info("relatório do proprietário: link revogado");
+      return redirectTo(reply, id, "relatorio-revogado");
     },
   );
 };

@@ -124,6 +124,14 @@ O endereço "Assinar no celular (.ics)" (#169) é lido pelo aplicativo de calend
 
 Todo endereço com chave criado depois segue as mesmas regras: chave aleatória guardada como hash, só o mínimo para o uso, revogação pelo painel e nada além do que o anúncio público já mostra sobre o imóvel.
 
+**Relatório ao proprietário (#177, P16).** É o segundo endereço com chave e segue as mesmas regras:
+
+- **Um link por imóvel**, gerado na aba Proprietário por quem mantém o imóvel (`canManageProperty`). A chave tem o mesmo formato e a mesma guarda da agenda (hash SHA-256 e `encryptSecret`) e vai na querystring (`/relatorio?chave=…`).
+- **Vale 30 dias** a partir de quando foi gerado. "Gerar link novo" troca a chave e "Revogar link" apaga a linha; nos dois casos o link antigo para na hora. Apagar o imóvel apaga o link. Link vencido, revogado ou desconhecido responde a mesma página 404, que não diz se ele existiu.
+- **Só contagens e datas**, dos últimos 30 dias: visualizações e cliques no WhatsApp (os contadores do [ADR-010](adr-010-estatisticas-sem-rastrear-visitantes.md)), pedidos de visita (conta o contato apagado, item 5), visitas feitas, a origem das visitas em quatro grupos e os dias em que a disponibilidade foi confirmada. Do imóvel, só o título, o código do anúncio e a data da publicação. Nada do interessado, da visita (nome, retorno) nem do proprietário.
+- Página com `Cache-Control: private, no-store`, `X-Robots-Tag: noindex` e `Referrer-Policy: no-referrer`, com limite de requisições por IP só em memória. Abrir o relatório não conta como visualização do anúncio.
+- O envio é feito pelo aparelho de quem está no painel (atalhos para o WhatsApp e o e-mail do proprietário); o servidor não manda nada.
+
 ### 7. Proteção contra spam sem captcha de terceiros
 
 Os formulários públicos (pedido do anúncio e alerta) usam, além do CSRF que já existe:

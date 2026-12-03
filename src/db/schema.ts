@@ -475,6 +475,27 @@ export const offerMonthlyStats = mysqlTable(
   ],
 );
 
+/**
+ * Dias em que alguém do painel confirmou que a oferta continua disponível
+ * (#177): uma linha por oferta e dia de Brasília, gravada por INSERT IGNORE.
+ * O relatório ao proprietário mostra essas datas; offers.availability_checked_at
+ * continua com o último instante, conferido ou negado.
+ */
+export const offerAvailabilityChecks = mysqlTable(
+  "offer_availability_checks",
+  {
+    offerId: varchar("offer_id", { length: 36 })
+      .notNull()
+      .references(() => offers.id, { onDelete: "cascade" }),
+    /** Dia, como AAAA-MM-DD (America/Sao_Paulo, o mesmo das estatísticas). */
+    day: date("day", { mode: "string" }).notNull(),
+  },
+  (table) => [
+    primaryKey({ columns: [table.offerId, table.day] }),
+    index("offer_availability_checks_day_idx").on(table.day),
+  ],
+);
+
 // ─────────────────────────────────────────────────────────────────────────────
 // Campos adicionais por tipo de imóvel (ADR-007). A definição (property_attributes)
 // vale para todos os imóveis de um tipo; o valor (property_attribute_values) fica
@@ -756,6 +777,23 @@ export const propertyOwners = mysqlTable(
   },
   (table) => [index("property_owners_expires_idx").on(table.expiresOn)],
 );
+
+/**
+ * Link privado do relatório ao proprietário (#177, ADR-011 §6): um por imóvel,
+ * aberto sem login em /relatorio?chave=. A chave é aleatória, guardada como
+ * hash SHA-256 (para achar o imóvel) e cifrada com encryptSecret (para o painel
+ * mostrar o link de novo). Vale até expires_at (30 dias); gerar outro troca a
+ * chave e "Revogar link" apaga a linha. O relatório só leva contagens.
+ */
+export const ownerReportLinks = mysqlTable("owner_report_links", {
+  propertyId: varchar("property_id", { length: 36 })
+    .primaryKey()
+    .references(() => properties.id, { onDelete: "cascade" }),
+  keyHash: varchar("key_hash", { length: 64 }).notNull().unique(),
+  keyEncrypted: varchar("key_encrypted", { length: 255 }).notNull(),
+  createdAt: datetime("created_at", { fsp: 3 }).notNull(),
+  expiresAt: datetime("expires_at", { fsp: 3 }).notNull(),
+});
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Demandas de compra ou aluguel (#28, ADR-013). Ficam no painel; os dados do

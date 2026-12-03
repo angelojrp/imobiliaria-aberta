@@ -2641,6 +2641,14 @@ main.pn-main {
 .kpis {
   grid-template-columns: minmax(0, 1fr);
 }
+/* Relatório ao proprietário (#177): quatro números, dois por linha no celular. */
+.report-kpis {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.owner-report h2 {
+  margin: 0;
+  font-size: 18px;
+}
 .period {
   align-items: flex-end;
 }
@@ -3409,6 +3417,9 @@ form.inline {
 @media (min-width: 880px) {
   .wrap {
     padding: 0 32px;
+  }
+  .report-kpis {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
   }
   .lead-row {
     grid-template-columns: minmax(0, 1fr) 180px 200px;
