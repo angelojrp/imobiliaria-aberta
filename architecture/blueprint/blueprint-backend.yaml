@@ -404,6 +404,21 @@ pending:
     - "Sem e-mail de envio, a caixa do resumo no Início avisa e as pendências continuam na tela."
 
 # ─────────────────────────────────────────────────────────────────────────────
+# FICHA PARA IMPRIMIR E QR CODE DA PLACA (#155)
+# ─────────────────────────────────────────────────────────────────────────────
+
+print:
+  status: implemented
+  sources: "src/print/qr.ts (codificador de QR), src/print/flyer.ts (endereço do QR e texto da ficha), src/views/ficha.tsx (a página), assets/ficha.css e assets/ficha.js, src/routes/panel/print.tsx (rotas)"
+  panel_routes: "GET /painel/imoveis/:id/ofertas/:offerId/ficha (página A4); GET /painel/imoveis/:id/ofertas/:offerId/qr.png e GET /painel/imoveis/:id/ofertas/:offerId/qr.svg (download); registradas dentro de catalogRoutes, sob o hook de escopo do corretor (#139)"
+  rules:
+    - "Só vale para oferta publicada e disponível (a que findPublicListing mostra como destaque): o QR abre um anúncio que está no ar. Rascunho, retirada, indisponível ou oferta de outro imóvel redireciona (303) ao imóvel com o aviso ficha-indisponivel (ou a lista, se a oferta não existir), sem gerar nada."
+    - "O QR codifica BASE_URL/imoveis/:id?o=qr (ADR-010); com venda e aluguel no ar acrescenta finalidade=<finalidade da ficha> antes de o=qr. A visita conta como origem qr. O endereço mostrado por extenso na ficha não leva o=qr."
+    - "QR gerado no servidor por src/print/qr.ts, sem biblioteca e sem chamada externa: modo de bytes, correção M, versões 1 a 10 (até 213 bytes; RangeError acima), máscara pela penalidade da ISO/IEC 18004. Saídas: SVG (sem style nem script) e PNG em tons de cinza, com a margem de 4 módulos. Nada de terceiros entra no NOTICE por causa dele."
+    - "A ficha parte de PublicListing, que já passou por publicLocation: mostra a localização só até a precisão autorizada e nunca o ponto exato nem as coordenadas. Contato: o corretor responsável visível e o WhatsApp do anúncio (offerWhatsapp)."
+    - "Página própria (sem o menu do painel), preto no branco, 210 × 297 mm com @page A4, em assets/ficha.css (CSP: sem style inline). Sem JavaScript funciona por Ctrl+P; o assets/ficha.js só mostra o botão Imprimir. Respostas com cache-control no-store e meta robots noindex."
+
+# ─────────────────────────────────────────────────────────────────────────────
 # MÍDIA
 # ─────────────────────────────────────────────────────────────────────────────
 

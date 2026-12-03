@@ -90,6 +90,10 @@ import { photoVariantUrl } from "../../views/images.js";
 import { Chip, PanelHead, PanelPage, type PanelShell, panelShell } from "../../views/panel.js";
 import { catalogActorOf, denyBroker, panelOf } from "./context.js";
 import { PHOTO_NOTICES, PHOTO_SCRIPTS, PhotosSection, photoRoutes } from "./photos.js";
+import { printRoutes } from "./print.js";
+
+const FICHA_UNAVAILABLE =
+  "Publique a oferta e confirme que está disponível antes de imprimir a ficha: o QR Code só abre um anúncio que está no ar.";
 
 /** Avisos depois de cada ação; a URL só carrega o código, nunca o texto. */
 const NOTICES: Record<string, string> = {
@@ -107,6 +111,7 @@ const NOTICES: Record<string, string> = {
   "campos-salvos": "Campos adicionais salvos.",
   "responsavel-salvo": "Corretor responsável salvo.",
   "nao-encontrado": "Item não encontrado.",
+  "ficha-indisponivel": FICHA_UNAVAILABLE,
   ...PHOTO_NOTICES,
 };
 
@@ -125,7 +130,12 @@ function FormAlert({ message }: { message: string | undefined }): JSX.Element {
 const FORM_ERROR = "Confira os campos destacados.";
 const FORM_ERROR_PHOTOS = "Confira as fotos enviadas.";
 const INVALID_FORM = "Não foi possível ler o formulário. Confira os dados e tente de novo.";
-const ERROR_MESSAGES = new Set<string>([FORM_ERROR, FORM_ERROR_PHOTOS, INVALID_FORM]);
+const ERROR_MESSAGES = new Set<string>([
+  FORM_ERROR,
+  FORM_ERROR_PHOTOS,
+  INVALID_FORM,
+  FICHA_UNAVAILABLE,
+]);
 
 const NoticeQuery = Type.Object(
   { aviso: Type.Optional(Type.String({ maxLength: 40 })) },
@@ -393,6 +403,8 @@ export interface CatalogOptions {
   db: Database;
   site: SiteSettings;
   storage: MediaStorage;
+  /** Endereço público do site (BASE_URL), para o QR Code da placa. */
+  baseUrl?: string;
 }
 
 /**
@@ -402,7 +414,7 @@ export interface CatalogOptions {
  */
 export const catalogRoutes: FastifyPluginAsyncTypebox<CatalogOptions> = async (
   app,
-  { db, site, storage },
+  { db, site, storage, baseUrl = "" },
 ) => {
   const siteName = async () => (await site.identity()).name;
   const defaultState = async () => (await site.identity()).defaultState;
@@ -830,6 +842,21 @@ export const catalogRoutes: FastifyPluginAsyncTypebox<CatalogOptions> = async (
                   ) : (
                     ""
                   )}
+                  {offer.status === "published" && offer.available ? (
+                    <>
+                      <a class="btn btn-secondary btn-sm" href={`${offerUrl}/ficha`}>
+                        Imprimir ficha
+                      </a>
+                      <a class="btn btn-secondary btn-sm" href={`${offerUrl}/qr.png`}>
+                        Baixar QR Code (PNG)
+                      </a>
+                      <a class="btn btn-secondary btn-sm" href={`${offerUrl}/qr.svg`}>
+                        Baixar QR Code (SVG)
+                      </a>
+                    </>
+                  ) : (
+                    ""
+                  )}
                   {offer.status === "published" ? (
                     <ActionButton
                       action={`${offerUrl}/retirar`}
@@ -1233,6 +1260,16 @@ export const catalogRoutes: FastifyPluginAsyncTypebox<CatalogOptions> = async (
       return reply.redirect(propertyUrl(request.params.id, "responsavel-salvo"), 303);
     },
   );
+
+  // ── Ficha para imprimir e QR Code da placa (#155) ──────────────────────────
+
+  await app.register(printRoutes, {
+    db,
+    site,
+    baseUrl,
+    unavailable: (reply, id) => reply.redirect(propertyUrl(id, "ficha-indisponivel"), 303),
+    notFound,
+  });
 
   // ── Fotos ──────────────────────────────────────────────────────────────────
 

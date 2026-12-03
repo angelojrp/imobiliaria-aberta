@@ -39,6 +39,9 @@ const SOURCES: [url: string, file: string, type: string][] = [
   ["/assets/confirmar.js", projectAsset("confirmar.js"), JS],
   // Botão "Copiar" do endereço do mapa do site (#152, melhoria progressiva).
   ["/assets/copiar.js", projectAsset("copiar.js"), JS],
+  // Ficha A4 para imprimir e botão de imprimir (#155, melhoria progressiva).
+  ["/assets/ficha.js", projectAsset("ficha.js"), JS],
+  ["/assets/ficha.css", projectAsset("ficha.css"), "text/css; charset=utf-8"],
   // Sistema visual (ADR-008): fonte, ícones e CSS base.
   ["/assets/fonts/figtree.woff2", projectAsset("fonts/figtree.woff2"), "font/woff2"],
   ["/assets/icones.svg", projectAsset("icones.svg"), "image/svg+xml"],
