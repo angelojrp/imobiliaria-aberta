@@ -24,7 +24,8 @@ const house: PropertyInput = {
   parkingSpaces: 2,
   builtArea: 120,
   landArea: 300,
-  city: "Cidade Exemplo",
+  cityCode: 2925303, // Porto Seguro (BA)
+  city: "",
   neighborhood: "Centro",
   reference: "Rua das Flores",
   latitude: "-16.286100",
@@ -135,14 +136,27 @@ describe("página do imóvel", async () => {
     expect(sale.replace(/\s/g, " ")).toContain("Também para alugar: R$ 3.000,00/mês");
   });
 
+  /**
+   * Destino do botão do WhatsApp da página: o botão aponta para a rota que conta
+   * o clique (ADR-010), que redireciona ao WhatsApp com a mensagem pronta.
+   */
+  async function chatTarget(page: string): Promise<string> {
+    const href = /href="(\/whatsapp\/[0-9a-f-]{36}\?o=[a-z]+)"/.exec(page)?.[1];
+    if (!href) throw new Error("Página sem o botão do WhatsApp.");
+    const response = await app.inject({ url: href });
+    expect(response.statusCode).toBe(303);
+    return String(response.headers.location);
+  }
+
   it("abre o WhatsApp do site com a mensagem pronta, ou o do corretor responsável", async () => {
     const { id } = await seed();
     const url = `${TEST_BASE_URL}/imoveis/${id}`;
     const page = (await app.inject({ url: `/imoveis/${id}?finalidade=sale` })).body;
-    expect(page).toContain("https://wa.me/5573999990000?text=");
+    const target = await chatTarget(page);
+    expect(target).toContain("https://wa.me/5573999990000?text=");
     // O preço usa o formatador do site (com espaço não separável depois de R$).
     const message = decodeURIComponent(
-      /https:\/\/wa\.me\/5573999990000\?text=([^"]+)"/.exec(page)?.[1] ?? "",
+      /https:\/\/wa\.me\/5573999990000\?text=(.+)$/.exec(target)?.[1] ?? "",
     ).replace(/\u00a0/g, " ");
     expect(message).toBe(
       `Olá! Vi no site o imóvel "Casa com <quintal> no Centro" (cód. ${listingCode(id)}), à venda por R$ 450.000,00. Ainda está disponível?\n${url}`,
@@ -168,7 +182,7 @@ describe("página do imóvel", async () => {
     });
     await setResponsibleMember(db, id, ana);
     const withAgent = (await app.inject({ url: `/imoveis/${id}` })).body;
-    expect(withAgent).toContain("https://wa.me/5573999990001?text=");
+    expect(await chatTarget(withAgent)).toContain("https://wa.me/5573999990001?text=");
     expect(withAgent).not.toContain("https://wa.me/5573999990000?text=");
     expect(withAgent).toContain("Ana Exemplo");
     expect(withAgent).toContain("CRECI 00000-F");
@@ -211,10 +225,11 @@ describe("página do imóvel", async () => {
     expect(page).toContain(
       '<meta property="og:title" content="Casa com <quintal> no Centro · R$ 450.000,00"/>',
     );
-    // Só a primeira finalidade leva maiúscula: "para alugar" fica no meio da frase (#90).
-    expect(page).toMatch(/<meta name="description" content="À venda e para alugar · 3 quartos/);
-    expect(page).toMatch(/<meta property="og:description" content="À venda e para alugar · /);
-    expect(page).not.toContain("Para alugar ·");
+    // A descrição gerada traz o tipo, o preço de cada oferta, as características e o local (#152).
+    const description =
+      "Casa à venda por R$ 450.000,00 e para alugar por R$ 3.000,00/mês. 3 quartos · 2 banheiros";
+    expect(page).toContain(`<meta name="description" content="${description}`);
+    expect(page).toContain(`<meta property="og:description" content="${description}`);
     expect(page).toMatch(
       new RegExp(
         `<meta property="og:image" content="${TEST_BASE_URL}/fotos/[0-9a-f-]{36}-og\\.jpg"/>`,

@@ -78,6 +78,48 @@
       "when": 1796166710276,
       "tag": "0010_papel_corretor",
       "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "5",
+      "when": 1796248255958,
+      "tag": "0011_ufs_e_municipios",
+      "breakpoints": true
+    },
+    {
+      "idx": 12,
+      "version": "5",
+      "when": 1796248262366,
+      "tag": "0012_carga_ibge_2026_12",
+      "breakpoints": true
+    },
+    {
+      "idx": 13,
+      "version": "5",
+      "when": 1796251051601,
+      "tag": "0013_seo_do_anuncio",
+      "breakpoints": true
+    },
+    {
+      "idx": 14,
+      "version": "5",
+      "when": 1796252962603,
+      "tag": "0014_custos_e_condicoes_da_oferta",
+      "breakpoints": true
+    },
+    {
+      "idx": 15,
+      "version": "5",
+      "when": 1796254914076,
+      "tag": "0015_estatisticas_dos_anuncios",
+      "breakpoints": true
+    },
+    {
+      "idx": 16,
+      "version": "5",
+      "when": 1796256208774,
+      "tag": "0016_resumo_semanal",
+      "breakpoints": true
     }
   ]
 }

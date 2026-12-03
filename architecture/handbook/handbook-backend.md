@@ -15,14 +15,19 @@ src/
   config.ts        ConfigSchema (TypeBox) + loadConfig()
   db/              client.ts, schema.ts, migrate.ts
   auth/            Better Auth (auth.ts), ponte com o Fastify, e-mail, usuários e sessões
-  catalog/         vocabulário (model.ts), formulários (forms.ts), consultas (catalog.ts) e fotos (photos.ts) do catálogo, inclusive campos adicionais
+  catalog/         vocabulário (model.ts), formulários (forms.ts), consultas (catalog.ts), fotos (photos.ts) e UFs e municípios (places.ts) do catálogo, inclusive campos adicionais
   installer/       verificações de ambiente do instalador (environment.ts)
   media/           conferência e limpeza das imagens (images.ts) e armazenamento das fotos (storage.ts)
   site/            identidade do site: nome, cidades, cor, contatos, logotipo e foto (settings.ts)
+  seo/             título, descrição e JSON-LD do imóvel (listing.ts); mapa do site e robots.txt (sitemap.ts)
+  print/           QR Code da placa (qr.ts) e endereço e texto da ficha para imprimir (flyer.ts)
+  stats/           estatísticas dos anúncios: origem, robôs, dias e períodos (model.ts); gravação, consolidação e relatório (counters.ts)
+  pending/         pendências do Início e resumo semanal (#156): regras (model.ts), grupos e prazo (pending.ts), envio do resumo (digest.ts)
   updates/         versão instalada e consulta das versões publicadas (releases.ts)
   routes/          um plugin por área (health.ts, theme.ts, identity.ts, installer.tsx, login.tsx, photos.ts, panel/, ...)
   views/           componentes TSX compartilhados (layout, formulários)
-assets/            arquivos do navegador servidos por routes/assets.ts: scripts (passkey.js, photos.js), CSS base (site.css), ícones (icones.svg) e fonte (fonts/)
+assets/            arquivos do navegador servidos por routes/assets.ts: scripts (passkey.js, photos.js, municipios.js, copiar.js), CSS base (site.css), ícones (icones.svg) e fonte (fonts/)
+data/ibge/         UFs e municípios do IBGE em CSV, com fonte, data de referência e licença (README.md)
 drizzle/           migrações SQL versionadas
 test/              Vitest + app.inject() contra MySQL real
 ```
@@ -79,7 +84,7 @@ export const offerRoutes: FastifyPluginAsyncTypebox<{ db: Database }> = async (a
 - Interatividade do painel com atributos `hx-*` do htmx. Sem `<script>` inline.
 - Responda HTML com `reply.type("text/html; charset=utf-8").send(html)`.
 - Nome do site: leia de `site.identity()` ([`src/site/settings.ts`](../../src/site/settings.ts)), recebido nas opções do plugin. Não use `config.SITE_NAME`, que só vale antes da instalação.
-- Página do site público: envolva o conteúdo em `PublicPage` de [`src/views/site.tsx`](../../src/views/site.tsx), que monta o cabeçalho (faixa com as cidades, logotipo, menu e WhatsApp), o `<main id="conteudo">` e o rodapé com os contatos, já validados por `loadSiteIdentity`. Use `AgentBand` para o convite ao WhatsApp com a foto profissional e `EmptyState` para estados vazios. O menu vem de `sitePages()`: uma página nova só entra lá quando tem dados. O `NavLinks` acrescenta no fim o link "Área do corretor" (`STAFF_LINK`, para `/painel`), sem depender de sessão: a página pública é igual para todos. Para o WhatsApp de um anúncio, use `identity.whatsapp` com `whatsappUrl()`.
+- Página do site público: envolva o conteúdo em `PublicPage` de [`src/views/site.tsx`](../../src/views/site.tsx), que monta o cabeçalho (faixa com as cidades, logotipo, menu e WhatsApp), o `<main id="conteudo">` e o rodapé com os contatos, já validados por `loadSiteIdentity`. Use `AgentBand` para o convite ao WhatsApp com a foto profissional e `EmptyState` para estados vazios. O menu vem de `sitePages()`: uma página nova só entra lá quando tem dados. O `NavLinks` acrescenta no fim o link "Área do corretor" (`STAFF_LINK`, para `/painel`), sem depender de sessão: a página pública é igual para todos. Para o WhatsApp de um anúncio, o botão aponta para `contactPath()` de [`src/routes/listing.tsx`](../../src/routes/listing.tsx), que conta o clique e redireciona ([§8.2](#82-estatísticas-dos-anúncios-154)).
 - Cartão de oferta: `OfferCard` de [`src/views/offer-card.tsx`](../../src/views/offer-card.tsx), dentro de `<ul class="cards">`.
 - Cor e estilo: a CSP proíbe `style` inline. O [`Layout`](../../src/views/layout.tsx) liga a folha `/tema.css` ([`src/routes/theme.ts`](../../src/routes/theme.ts)), com as variáveis da paleta, e o CSS base [`assets/site.css`](../../assets/site.css), com os componentes. Use as classes do CSS base.
 
@@ -112,6 +117,7 @@ Regras:
 - Use só recursos comuns a MySQL 8.4 e MariaDB 11.4. O CI testa os dois.
 - Coordenadas: `decimal("latitude", { precision: 9, scale: 6 })` e `decimal("longitude", { precision: 9, scale: 6 })`, opcionais.
 - Consultas pelo Drizzle. **Proibido** `sql.raw` com dado vindo do usuário. Use o template `sql\`...\``, que parametriza.
+- Dados de referência (UFs e municípios do IBGE, #163) entram por migração gerada de arquivos versionados em `data/`, com `INSERT ... ON DUPLICATE KEY UPDATE` pela chave natural, para rodar de novo sem duplicar. Uma mudança da lista é uma migração nova, nunca a edição da antiga: veja [`data/ibge/README.md`](../../data/ibge/README.md).
 
 ---
 
@@ -186,6 +192,7 @@ Use em toda mudança que envolva autenticação, formulários, upload, dados pes
 - [ ] Conteúdo dinâmico em TSX com `safe`; `make xss` verde.
 - [ ] Nenhum `sql.raw` com dado do usuário.
 - [ ] Erro em produção sem stack trace; log sem dados pessoais nem segredos.
+- [ ] Página pública não guarda nada de quem visita: só os contadores agregados de `countEvent`, sem IP, User-Agent, Referer, cookie ou identificador ([ADR-010](../../docs/adr/adr-010-estatisticas-sem-rastrear-visitantes.md)).
 - [ ] Segredo de terceiro guardado no banco (ex.: a senha do e-mail de envio) cifrado com `encryptSecret`, em campo só de escrita, nunca devolvido ao HTML nem ao log.
 
 **Upload**
@@ -209,14 +216,26 @@ Um **imóvel** (`properties`) descreve o bem; cada **oferta** (`offers`) traz fi
 
 | Peça | Onde |
 | --- | --- |
-| Tipos, finalidades, estados, precisão da localização, rótulos, preço (centavos ↔ texto) e coordenadas | [`src/catalog/model.ts`](../../src/catalog/model.ts) |
+| Tipos, finalidades, estados, precisão da localização, rótulos, preço (centavos ↔ texto), coordenadas, condições da oferta e custos mensais (`monthlyCosts`) | [`src/catalog/model.ts`](../../src/catalog/model.ts) |
 | Schemas e validação dos formulários | [`src/catalog/forms.ts`](../../src/catalog/forms.ts) |
 | Consultas e gravações (painel e site) | [`src/catalog/catalog.ts`](../../src/catalog/catalog.ts) |
 | Telas do painel (`/painel/imoveis/*`) | [`src/routes/panel/catalog.tsx`](../../src/routes/panel/catalog.tsx) |
-| Catálogo público e busca (`/?finalidade=&tipo=&local=`) | [`src/routes/home.tsx`](../../src/routes/home.tsx) |
+| Catálogo público e busca (`/?finalidade=&tipo=&local=&financiamento=&animais=`) | [`src/routes/home.tsx`](../../src/routes/home.tsx) |
 | Campos e resumo das características | [`src/views/catalog.tsx`](../../src/views/catalog.tsx) |
 | Campos adicionais por tipo (`/painel/imoveis/campos`, só o dono) | [`src/routes/panel/attributes.tsx`](../../src/routes/panel/attributes.tsx) |
 | Quem mantém cada imóvel (`canManageProperty`, `managedPropertiesFilter`) | [`src/catalog/access.ts`](../../src/catalog/access.ts) |
+| UFs e municípios do IBGE (`listStates`, `listCities`, `findCity`), ligação dos imóveis antigos (`linkLegacyCities`) e pendentes (`pendingCityFilter`) | [`src/catalog/places.ts`](../../src/catalog/places.ts) |
+| Lista de municípios que muda com a UF, com busca (melhoria progressiva) | [`assets/municipios.js`](../../assets/municipios.js) |
+| Carga das listas do IBGE (`npm run ibge -- baixar` e `sql`) | [`scripts/ibge-localidades.ts`](../../scripts/ibge-localidades.ts) |
+
+### Custos e condições da oferta (#153)
+
+Condomínio, IPTU e as condições (venda: financiamento, FGTS, permuta; aluguel: animais, mobiliado, seguro-fiança, caução; as duas: documentação em dia) são **colunas de `offers`**, não campos adicionais por tipo.
+
+- **Formulário:** `parseTerms(body, finalidade)` em [`src/catalog/forms.ts`](../../src/catalog/forms.ts). Valores em reais no formato brasileiro, opcionais; as caixas de marcação chegam como `"1"`. Só as condições da finalidade são lidas, as outras viram `false`. `parseOffer` já inclui os custos.
+- **Gravar:** `createListing` e `addOffer` recebem `terms` dentro de `OfferInput`; a oferta existente usa `updateOfferTerms` pela rota `POST .../ofertas/:offerId/custos`.
+- **Exibir:** use `monthlyCosts` (total só no aluguel; `null` sem condomínio e sem IPTU, e então não se mostra o bloco) e `markedConditions`, que `listPublishedOffers` já entrega em `terms`. Não recalcule o total na tela nem o grave em coluna.
+- **Nova condição:** acrescente o código à lista de `model.ts`, o rótulo, a coluna (migração com `DEFAULT false`) e a entrada de `termsFields` em `forms.ts`.
 
 ### Escopo do corretor (#139)
 
@@ -234,6 +253,8 @@ O dono e o assistente mantêm todos os imóveis. O corretor mantém um imóvel s
 - **Faça:** toda rota nova do painel com o imóvel na URL fica dentro de `catalogRoutes` (ou de um plugin registrado por ele, como `photoRoutes`), para passar pela checagem do corretor. Acrescente a rota à lista de `test/broker.test.ts`, que falha se faltar alguma.
 - **Faça:** leia ofertas para o site público só por `listPublishedOffers` ou por uma consulta nova em `src/catalog/catalog.ts` que mantenha `status = 'published'` e `available = true` e selecione só campos públicos.
 - **Faça:** acrescente um tipo, finalidade ou estado em `model.ts`, com o rótulo. O banco guarda o código em `varchar` e não precisa de migração.
+- **Faça:** guarde o município do imóvel só como `city_code`, um código da tabela `cities` (#163). O formulário envia `state` e `cityCode`; a rota lê o município com `findCity` e o passa a `parseProperty`, que confere se ele é da UF enviada. O nome e a UF exibidos vêm da tabela: no painel, por `propertyLocation`; no site, pelo `leftJoin` de `listPublishedOffers`. O texto em `properties.city` é só o de imóveis antigos ainda por confirmar (`pendingCityFilter`): mostre "Confirme o município" no painel e não o use para nada novo.
+- **Faça:** formulário com UF e município usa `PropertyFields` com `places` (as UFs e os municípios da UF de `values.state`, que começa na UF padrão do site, `identity.defaultState`). O botão `acao=municipios` remonta a tela com status 200, sem gravar; trate-o antes de validar o formulário.
 - **Faça:** passe a localização por `publicLocation` antes de mandá-la ao site ou ao feed. O imóvel guarda município, bairro, referência e ponto, mas o anúncio mostra só até a precisão escolhida pelo corretor (`location_precision`). Uma consulta pública nunca devolve as colunas de localização cruas.
 - **Faça:** para a busca e os cartões, use `listPublishedListings` (um item por imóvel, com todas as ofertas no ar e a da finalidade filtrada em `featured`, #74); para a página do imóvel, `findPublicListing` (devolve `"gone"` para responder 410). As duas partem de `listPublishedOffers`. As páginas do imóvel (200, 404 e 410, inclusive `/imoveis/:id/fotos`) saem com `Cache-Control: no-cache`, para o navegador não guardar um 410 de uma oferta que volta ao ar (#90).
 - **Faça:** filtre a busca pública pelos parâmetros de `listPublishedOffers` (`purpose`, `type`, `locality`). A localidade é comparada com `matchesLocality` sobre a localização já cortada, sem acento nem maiúscula: município, bairro e, nos níveis `reference` e `point`, a referência. Buscar por um bairro ou uma referência que o anúncio não mostra não encontra a oferta.
@@ -243,9 +264,97 @@ O dono e o assistente mantêm todos os imóveis. O corretor mantém um imóvel s
 - **Faça:** registre a verificação de disponibilidade só por `publishOffer` (publicar ou republicar uma oferta disponível grava `availabilityCheckedAt`, #75) ou por `setOfferAvailability` (confirmar ou marcar indisponível). A oferta indisponível publicada mantém a data anterior.
 - **Não faça:** apague imóveis ou ofertas. Retirar do site cobre o MVP.
 - **Faça:** leve campos adicionais ao site só pelos que `listPublishedOffers` devolve em `attributes` (públicos, preenchidos e do tipo atual do imóvel).
-- **Faça:** para o WhatsApp de um anúncio, use `offerWhatsapp(offer, identity.whatsapp)`: ele usa o corretor responsável (`offer.responsible`, só se visível no site) ou o WhatsApp do site (#71).
+- **Faça:** para o WhatsApp de um anúncio, use `offerWhatsapp(offer, identity.whatsapp)`: ele usa o corretor responsável (`offer.responsible`, só se visível no site) ou o WhatsApp do site (#71). Na página, o botão leva a `contactPath(offerId, origem)`, nunca direto ao `wa.me` ([§8.2](#82-estatísticas-dos-anúncios-154)).
 - **Não faça:** acrescente colunas em `properties` para uma informação que só vale para um tipo. Use um campo adicional; se ele precisar de um formato novo, acrescente o código em `ATTRIBUTE_VALUE_TYPES` (`model.ts`).
 - **Não faça:** mude o tipo do imóvel ou o formato de um campo existente, nem exclua um campo com valores.
+
+---
+
+## 8.1. Aparecer no Google (#152)
+
+| Peça | Onde |
+| --- | --- |
+| `/sitemap.xml` e `/robots.txt` | [`src/routes/seo.ts`](../../src/routes/seo.ts), com a montagem em [`src/seo/sitemap.ts`](../../src/seo/sitemap.ts) |
+| Título, descrição e JSON-LD da página do imóvel | [`src/seo/listing.ts`](../../src/seo/listing.ts) |
+| Imóveis do mapa (`listSitemapListings`) | [`src/catalog/catalog.ts`](../../src/catalog/catalog.ts) |
+| Título e descrição escritos pelo corretor | `seoTitle` e `seoDescription` em `properties` e no formulário do imóvel ([`forms.ts`](../../src/catalog/forms.ts)) |
+| Tela `/painel/google` e o código do Search Console | [`src/routes/panel/google.tsx`](../../src/routes/panel/google.tsx) e `saveSearchConsoleCode` em [`src/site/settings.ts`](../../src/site/settings.ts) |
+
+### Faça / não faça
+
+- **Faça:** monte os dados estruturados e a descrição só de `PublicListing` (já cortado por `publicLocation`). Coordenada só sai com a precisão `point`; um teste confere que `city`, `neighborhood` e `reference` não levam nenhuma.
+- **Faça:** mande o JSON-LD pelo `meta.jsonLd` do `Layout`, com `serializeJsonLd`. É um bloco `application/ld+json`: dado, não script, então a CSP só com `'self'` continua valendo. Nunca use `<script>` inline executável nem `'unsafe-inline'`.
+- **Faça:** ao incluir uma página pública nova, acrescente-a ao mapa em `sitemapEntries` (as institucionais já entram por `sitePages()`). Página que responde 404 sem dados não pode estar no mapa.
+- **Faça:** leia os imóveis do mapa por `listSitemapListings`, que mantém `status = 'published'` e `available = true`.
+- **Não faça:** guarde o mapa em arquivo ou em cache: ele é montado a cada leitura, e quem sai do ar sai dele na hora.
+- **Não faça:** emita a meta de verificação fora da página inicial sem filtros, nem grave o código sem passar por `parseSearchConsoleCode`.
+
+---
+
+## 8.2. Estatísticas dos anúncios (#154)
+
+Regras e porquê no [ADR-010](../../docs/adr/adr-010-estatisticas-sem-rastrear-visitantes.md): só contadores agregados por oferta, dia (ou mês) e origem, sem nada de quem visitou.
+
+| Peça | Onde |
+| --- | --- |
+| Origens (`TRAFFIC_SOURCES`, `trafficSource`), robôs (`isBot`), quem conta (`shouldCount`), dia (`localDay`), retenção e períodos (`periodRanges`), alertas | [`src/stats/model.ts`](../../src/stats/model.ts) |
+| Gravação (`countEvent`), consolidação dos dias antigos (`rollupDailyStats`) e relatório (`loadStatsReport`) | [`src/stats/counters.ts`](../../src/stats/counters.ts) |
+| Visualização em `/imoveis/:id` e clique em `/whatsapp/:offerId` (`contactPath`) | [`src/routes/listing.tsx`](../../src/routes/listing.tsx) |
+| Tela `/painel/estatisticas` | [`src/routes/panel/stats.tsx`](../../src/routes/panel/stats.tsx) |
+| Tabelas `offer_daily_stats` e `offer_monthly_stats` | [`src/db/schema.ts`](../../src/db/schema.ts) |
+
+### Faça / não faça
+
+- **Faça:** some um evento só por `countEvent`, depois de `shouldCount(request)`. É uma escrita (`INSERT … ON DUPLICATE KEY UPDATE`); envolva-a em `try/catch` e registre a falha no log sem dados da visita, para o contador nunca derrubar a página.
+- **Faça:** calcule a origem com `trafficSource({ param: query.o, referer, siteHost })`. Uma origem nova entra em `TRAFFIC_SOURCES` com o rótulo, o teste e a tabela do ADR-010.
+- **Faça:** um link novo para o anúncio vindo de fora (placa, ficha impressa, rede social) leva `?o=<origem>` com um valor da lista. Não acrescente outro parâmetro de rastreio.
+- **Faça:** leia os números por `loadStatsReport` com o `managedPropertiesFilter` do ator: o corretor soma e vê só as próprias ofertas, inclusive nos totais.
+- **Faça:** um período novo no painel cabe nos dias guardados (`STATS_DAILY_RETENTION_DAYS`) junto com o anterior, ou começa no primeiro dia de um mês para somar os totais mensais.
+- **Não faça:** guarde IP, User-Agent, Referer, cookie, hora exata ou qualquer identificador do visitante, nem num campo "temporário", nem no log. Não grave cookie para contar.
+- **Não faça:** conte por JavaScript, por script de terceiros ou por pixel. O clique é contado pela rota com redirecionamento, que funciona sem JavaScript.
+- **Não faça:** leia a sessão do painel nas páginas públicas para decidir se conta: `shouldCount` olha só a presença do cookie.
+- **Não faça:** some dias na tabela mensal por outro caminho que não `rollupDailyStats`: ela trava as linhas antes de somar, para nenhum dia contar duas vezes.
+
+## 8.3. Pendências do Início e resumo semanal (#156)
+
+O Início do painel lista o que fazer hoje, e quem quiser recebe toda segunda um resumo por e-mail com os números da semana e as mesmas pendências.
+
+| Peça | Onde |
+| --- | --- |
+| Prazo, semana do resumo (`digestWeek`, `isDigestDue`, `digestRanges`) e padrão por papel | [`src/pending/model.ts`](../../src/pending/model.ts) |
+| Grupos de pendências (`loadPending`, `PENDING_LOADERS`) e prazo em `app_settings` (`readStaleDays`) | [`src/pending/pending.ts`](../../src/pending/pending.ts) |
+| Preferência, texto (`digestMessage`) e envio (`sendWeeklyDigests`, `WeeklyDigestScheduler`) | [`src/pending/digest.ts`](../../src/pending/digest.ts) |
+| Lista e caixa do resumo no Início | [`src/views/pending.tsx`](../../src/views/pending.tsx) e [`src/routes/panel/index.tsx`](../../src/routes/panel/index.tsx) |
+| Tabela `weekly_digests` | [`src/db/schema.ts`](../../src/db/schema.ts) |
+
+### Faça / não faça
+
+- **Faça:** um tipo novo de pendência (contatos sem resposta, autorizações vencendo) é um carregador a mais em `PENDING_LOADERS`, que recebe `scope` (o `managedPropertiesFilter` do ator) e devolve um `PendingGroup`. A tela e o resumo o mostram sem outra mudança; a ação da linha fica em `ItemAction`.
+- **Faça:** a ação que resolve uma pendência de imóvel usa a rota do catálogo (dentro de `catalogRoutes`, com `canManageProperty`) e volta ao Início por um parâmetro fixo (`voltar=inicio`), nunca por um endereço vindo do formulário.
+- **Faça:** envie o resumo só por `sendWeeklyDigests`, que reivindica a semana de cada pessoa em `weekly_digests` antes de mandar. É essa escrita condicional, e não a memória do processo, que impede o envio duplicado.
+- **Faça:** nos testes, o disparo pelo acesso vem desligado (`createTestApp`); para testá-lo, passe `weeklyDigest: { clock }` e espere `app.weeklyDigest.idle()`.
+- **Não faça:** ponha dado cadastrado (título do imóvel, nome) no assunto do e-mail nem mande HTML: o resumo é texto simples.
+- **Não faça:** segure a resposta da requisição para mandar o resumo: o hook só dispara e não espera.
+
+---
+
+## 8.3. Ficha para imprimir e QR Code da placa (#155)
+
+| Peça | Onde |
+| --- | --- |
+| Codificador de QR (`encodeQr`, `qrSvg`, `qrPng`) | [`src/print/qr.ts`](../../src/print/qr.ts) |
+| Endereço do QR (`qrTarget`) e descrição da ficha (`flyerDescription`) | [`src/print/flyer.ts`](../../src/print/flyer.ts) |
+| Página da ficha (`Ficha`) | [`src/views/ficha.tsx`](../../src/views/ficha.tsx), com [`assets/ficha.css`](../../assets/ficha.css) e [`assets/ficha.js`](../../assets/ficha.js) |
+| Rotas `/painel/imoveis/:id/ofertas/:offerId/ficha`, `qr.png` e `qr.svg` | [`src/routes/panel/print.tsx`](../../src/routes/panel/print.tsx) |
+
+### Faça / não faça
+
+- **Faça:** monte o endereço do QR só por `qrTarget`: o anúncio com `o=qr` (valor da lista do [§8.2](#82-estatísticas-dos-anúncios-154)). O QR é gerado no servidor por `src/print/qr.ts`; nenhuma imagem de QR vem de serviço externo.
+- **Faça:** alimente a ficha só com `PublicListing` (já cortado por `publicLocation`). O endereço exato e as coordenadas nunca entram nela.
+- **Faça:** registre rota nova de impressão dentro de `catalogRoutes`, para herdar o hook de escopo do corretor, e acrescente-a à lista de `test/broker.test.ts`.
+- **Faça:** mantenha a ficha em preto no branco, sem `style=` (CSP) e dentro de uma folha A4. Estilo novo vai em `assets/ficha.css`.
+- **Não faça:** troque `src/print/qr.ts` por uma biblioteca sem checar a licença (ADR-005, `make license-check`) e sem registrá-la no `NOTICE`. O codificador próprio cobre as versões 1 a 10 em nível M (até 213 bytes); um endereço maior lança `RangeError`.
+- **Não faça:** gere ficha ou QR de oferta que não esteja publicada e disponível.
 
 ---
 
@@ -293,5 +402,6 @@ Fluxo de um envio: o navegador reduz cada foto (lado maior até 2048 px, JPEG) �
 - Para autenticação, use [`test/auth-helpers.ts`](../../test/auth-helpers.ts): `seedUsers()` cria dono e assistente, `seedBroker()` cria um corretor com uma pessoa nova na Equipe, `loginWithLink()` entra pelo link por e-mail e devolve os cookies, `browse()` faz a requisição com os cookies, `SoftAuthenticator` gera respostas WebAuthn reais, `registerPasskey()` cadastra uma passkey com a sessão do navegador simulado e `loginWithPasskey()` entra com ela. Para simular a instalação sem e-mail de envio, passe `{ emailConfigured: false }` a `createTestApp()`; para usar o envio real da configuração (por exemplo, produção sem `SMTP_*`), `{ configMailer: true }`. Para testar o e-mail de envio do painel, passe `{ smtpTransport: transport.factory }` com um `CapturingTransport` (guarda as mensagens; `fail` simula a recusa do servidor) e, para conferir o log, `logStream` com `LOG_LEVEL: "info"`. O `createTestApp()` ignora as `SMTP_*` do ambiente; passe-as nas opções quando o teste precisar delas. Limpe o banco com `resetAuthData()` no `beforeEach` (nos testes do catálogo, chame `resetCatalogData()` antes; ele também apaga as fotos e os campos adicionais).
 - `createTestApp()` grava as fotos num diretório temporário (`config.MEDIA_DIR`). Imagens mínimas e metadados fictícios para enxertar ficam em [`test/fixtures/images.ts`](../../test/fixtures/images.ts); o corpo multipart de um envio é montado por `multipart()` de [`test/fixtures/multipart.ts`](../../test/fixtures/multipart.ts).
 - Os arquivos de teste rodam um por vez, porque compartilham o banco de testes.
-- Dados fictícios: "Imobiliária Exemplo", telefones e e-mails inventados.
+- Páginas públicas que contam visitas (#154): mande um User-Agent de navegador quando o teste conferir os contadores (veja [`test/stats.test.ts`](../../test/stats.test.ts)); robôs, `HEAD` e o cookie de sessão do painel não contam.
+- Dados fictícios: "Imobiliária Exemplo", telefones e e-mails inventados. O município do imóvel é um código real da lista do IBGE (ex.: `2925303`, Porto Seguro – BA); no formulário, envie `state` e `cityCode`, e num `PropertyInput`, `cityCode` e `city: ""`.
 - Antes de abrir PR, rode `make verify`.

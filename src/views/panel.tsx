@@ -49,6 +49,7 @@ const NAV: {
 }[] = [
   { id: "inicio", href: "/painel", label: "Início", icon: "house" },
   { id: "imoveis", href: "/painel/imoveis", label: "Imóveis", icon: "list" },
+  { id: "estatisticas", href: "/painel/estatisticas", label: "Estatísticas", icon: "chart" },
   {
     id: "campos",
     href: "/painel/imoveis/campos",
@@ -61,6 +62,13 @@ const NAV: {
     href: "/painel/site",
     label: "Identidade do site",
     icon: "palette",
+    ownerOnly: true,
+  },
+  {
+    id: "google",
+    href: "/painel/google",
+    label: "Aparecer no Google",
+    icon: "search",
     ownerOnly: true,
   },
   { id: "perfil", href: "/painel/perfil", label: "Meu perfil", icon: "users", brokerOnly: true },

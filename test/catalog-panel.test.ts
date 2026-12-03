@@ -22,7 +22,9 @@ const listing = {
   parkingSpaces: "1",
   builtArea: "120",
   landArea: "360",
-  city: "Santa Cruz Cabrália",
+  // Santa Cruz Cabrália (BA), da lista do IBGE (#163).
+  state: "BA",
+  cityCode: "2927705",
   neighborhood: "Coroa Vermelha",
   reference: "Rua das Jangadas, 42",
   latitude: "",
@@ -110,6 +112,7 @@ describe("cadastro de imóveis e ofertas no painel", async () => {
       `/painel/imoveis/${MISSING_ID}/ofertas/${MISSING_ID}/publicar`,
       `/painel/imoveis/${MISSING_ID}/ofertas/${MISSING_ID}/retirar`,
       `/painel/imoveis/${MISSING_ID}/ofertas/${MISSING_ID}/preco`,
+      `/painel/imoveis/${MISSING_ID}/ofertas/${MISSING_ID}/custos`,
       `/painel/imoveis/${MISSING_ID}/ofertas/${MISSING_ID}/disponivel`,
       `/painel/imoveis/${MISSING_ID}/ofertas/${MISSING_ID}/indisponivel`,
     ])("POST %s responde 401 e não grava nada", async (url) => {
@@ -318,7 +321,8 @@ describe("cadastro de imóveis e ofertas no painel", async () => {
       parkingSpaces: "",
       builtArea: "",
       landArea: "",
-      city: "Porto Seguro",
+      state: "BA",
+      cityCode: "2925303",
       neighborhood: "",
       reference: "",
       latitude: "",
@@ -347,7 +351,7 @@ describe("cadastro de imóveis e ofertas no painel", async () => {
     const site = (await home()).replace(/\s/g, " ");
     expect(site).toContain("Apartamento de frente para o mar");
     expect(site.replace(/\s/g, " ")).toContain("R$ 399.900,50");
-    expect(site).toContain("Porto Seguro");
+    expect(site).toContain("Porto Seguro – BA");
     expect(site).not.toContain("Coroa Vermelha");
     expect(site).not.toContain(listing.title);
   });
@@ -462,7 +466,8 @@ describe("cadastro de imóveis e ofertas no painel", async () => {
 
       const [property] = await db.select().from(properties).where(eq(properties.id, id));
       expect(property).toMatchObject({
-        city: "Santa Cruz Cabrália",
+        cityCode: 2927705,
+        city: "",
         neighborhood: "Coroa Vermelha",
         reference: "Rua das Jangadas, 42",
         latitude: null,
@@ -471,7 +476,7 @@ describe("cadastro de imóveis e ofertas no painel", async () => {
       });
       expect((await offerOf(id)).status).toBe("published");
       expect(site).toContain(listing.title);
-      expect(site).toContain("Coroa Vermelha, Santa Cruz Cabrália");
+      expect(site).toContain("Coroa Vermelha, Santa Cruz Cabrália – BA");
       expect(site).not.toContain("Rua das Jangadas");
       expect(site).not.toContain("openstreetmap");
     });
@@ -479,7 +484,7 @@ describe("cadastro de imóveis e ofertas no painel", async () => {
     it("mostra só o município quando é o que o corretor autorizou", async () => {
       const jar = await loginWithLink(app, mailer, users.owner.email);
       const { site } = await publishWith(jar, { ...POINT, locationPrecision: "city" });
-      expect(site).toContain("Santa Cruz Cabrália");
+      expect(site).toContain("Santa Cruz Cabrália – BA");
       expect(site).not.toContain("Coroa Vermelha");
       expect(site).not.toContain("Rua das Jangadas");
       expect(site).not.toContain("-16.2861");
@@ -490,7 +495,7 @@ describe("cadastro de imóveis e ofertas no painel", async () => {
       const jar = await loginWithLink(app, mailer, users.owner.email);
       const { site } = await publishWith(jar, { ...POINT, locationPrecision: "reference" });
       expect(site).toContain(
-        "Coroa Vermelha, Santa Cruz Cabrália · Referência: Rua das Jangadas, 42",
+        "Coroa Vermelha, Santa Cruz Cabrália – BA · Referência: Rua das Jangadas, 42",
       );
       expect(site).not.toContain("-16.2861");
       expect(site).not.toContain("openstreetmap");
@@ -518,7 +523,11 @@ describe("cadastro de imóveis e ofertas no painel", async () => {
         [{ neighborhood: "", locationPrecision: "neighborhood" }, "informe o bairro ou localidade"],
         [{ latitude: "-16,2861" }, "Use a longitude em graus decimais"],
         [{ latitude: "-916", longitude: "-39" }, "Use a latitude em graus decimais"],
-        [{ city: "" }, "Informe o município"],
+        [{ state: "" }, "Escolha a UF."],
+        [{ cityCode: "" }, "Escolha o município na lista."],
+        [{ cityCode: "9999999" }, "Escolha o município na lista."],
+        [{ cityCode: "Porto Seguro" }, "Escolha o município na lista."],
+        [{ state: "MG" }, "Escolha um município da UF escolhida."],
         [{ locationPrecision: "exact" }, "Escolha o que o anúncio mostra"],
       ];
       for (const [change, message] of cases) {
@@ -560,7 +569,13 @@ describe("cadastro de imóveis e ofertas no painel", async () => {
       const { id } = await publishWith(jar, {});
       await db
         .update(properties)
-        .set({ city: "", neighborhood: "", reference: "", locationPrecision: "city" })
+        .set({
+          cityCode: null,
+          city: "",
+          neighborhood: "",
+          reference: "",
+          locationPrecision: "city",
+        })
         .where(eq(properties.id, id));
       const site = await home();
       expect(site).toContain(listing.title);

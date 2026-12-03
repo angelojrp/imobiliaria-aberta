@@ -10,6 +10,7 @@ decisions:
   - ../../docs/adr/adr-006-modelo-do-catalogo.md
   - ../../docs/adr/adr-007-campos-adicionais-por-tipo.md
   - ../../docs/adr/adr-008-identidade-visual.md
+  - ../../docs/adr/adr-010-estatisticas-sem-rastrear-visitantes.md
 
 description: >
   Escopo backend: código em src/, rotas, views, banco, autenticação, mídia,
@@ -27,13 +28,17 @@ project_structure:
     - "src/config.ts — schema TypeBox das variáveis de ambiente"
     - "src/db/ — client, schema Drizzle e migrador"
     - "src/auth/ — Better Auth (auth.ts), ponte com o Fastify, e-mail, usuários e sessões"
-    - "src/catalog/ — vocabulário (model.ts), formulários (forms.ts), consultas (catalog.ts) e fotos (photos.ts) do catálogo"
+    - "src/catalog/ — vocabulário (model.ts), formulários (forms.ts), consultas (catalog.ts), fotos (photos.ts) e UFs e municípios do IBGE (places.ts) do catálogo"
+    - "data/ibge/ — UFs e municípios do IBGE em CSV, versionados, com fonte, data de referência e licença (README.md); scripts/ibge-localidades.ts os baixa e gera a migração de carga"
     - "src/installer/ — verificações de ambiente do instalador (environment.ts)"
     - "src/media/ — conferência e limpeza das imagens (images.ts) e armazenamento das fotos (storage.ts)"
     - "src/site/ — identidade do site (settings.ts): nome, cidades, cor, WhatsApp, redes sociais, logotipo e foto"
+    - "src/seo/ — título, descrição e JSON-LD da página do imóvel (listing.ts) e mapa do site e robots.txt (sitemap.ts), #152"
+    - "src/stats/ — estatísticas dos anúncios (ADR-010, #154): origem, robôs, dias e períodos (model.ts); gravação, consolidação e relatório (counters.ts)"
+    - "src/pending/ — pendências do Início e resumo semanal (#156): regras puras (model.ts), grupos de pendências e prazo de reconfirmação (pending.ts), preferência, texto e envio do resumo (digest.ts)"
     - "src/updates/ — versão instalada e consulta das versões publicadas (releases.ts)"
-    - "src/routes/ — um plugin Fastify por área (health, home, theme, maintenance, installer, login, photos, identity, panel/ com security, site, catalog, attributes e photos; depois public, feed)"
-    - "assets/ — arquivos do navegador servidos por src/routes/assets.ts (sem build, sem inline): passkey.js, photos.js, confirmar.js (diálogo de confirmação do painel), site.css (CSS base), icones.svg (sprite) e fonts/ (Figtree, OFL-1.1)"
+    - "src/routes/ — um plugin Fastify por área (health, home, seo, theme, maintenance, installer, login, photos, identity, panel/ com security, site, google, stats, catalog, attributes e photos; depois public, feed)"
+    - "assets/ — arquivos do navegador servidos por src/routes/assets.ts (sem build, sem inline): passkey.js, photos.js, confirmar.js (diálogo de confirmação do painel), copiar.js (botão Copiar do endereço do mapa), site.css (CSS base), icones.svg (sprite) e fonts/ (Figtree, OFL-1.1)"
     - "src/views/ — componentes TSX compartilhados (layout, formulários, campos do catálogo, aviso de versão)"
     - "drizzle/ — migrações SQL geradas pelo drizzle-kit, versionadas"
     - "test/ — testes Vitest contra MySQL real"
@@ -82,7 +87,7 @@ project_structure:
     site_settings:
       status: implemented
       responsibility: "Identidade visual e contatos do site: nome comercial, cor, cidades de atuação, WhatsApp, redes sociais (Instagram, Facebook, YouTube), logotipo e foto profissional. O instalador grava nome, cidade e cor; o dono edita tudo em /painel/site (src/routes/panel/site.tsx, issue #13)."
-      storage: "app_settings, chaves site.name, site.city (cidades, uma por linha), site.color, site.whatsapp, site.instagram, site.facebook, site.youtube, site.logo, site.portrait e site.cover e site.about_photo (JSON com chave no MediaStorage, formato e dimensões), site.tagline (chamada da home, até 160 caracteres), site.about (história, até 2.000 caracteres, com quebras de linha), site.active_since (ano), site.creci (até 30 caracteres), site.email, site.phone (com DDD, só dígitos e DDI 55), site.address (até 200), site.hours (até 3 linhas, 200 caracteres) e site.appearance (clara ou escura; sem a chave, automática); todos opcionais e conferidos de novo na leitura"
+      storage: "app_settings, chaves site.name, site.city (cidades, uma por linha), site.color, site.whatsapp, site.instagram, site.facebook, site.youtube, site.logo, site.portrait e site.cover e site.about_photo (JSON com chave no MediaStorage, formato e dimensões), site.tagline (chamada da home, até 160 caracteres), site.about (história, até 2.000 caracteres, com quebras de linha), site.active_since (ano), site.creci (até 30 caracteres), site.email, site.phone (com DDD, só dígitos e DDI 55), site.address (até 200), site.hours (até 3 linhas, 200 caracteres), site.appearance (clara ou escura; sem a chave, automática) e site.state (sigla da UF padrão, #163); todos opcionais e conferidos de novo na leitura"
       panel_routes: "GET/POST /painel/site; POST /painel/site/logotipo, /painel/site/foto e /painel/site/capa e /painel/site/foto-sobre (multipart, um arquivo) e /painel/site/{logotipo,foto,capa,foto-sobre}/remover; POST /painel/site/sobre (história, ano e CRECI); só o dono (requireOwner)"
       public_route: "GET /identidade/:arquivo (src/routes/identity.ts): só a chave do logotipo ou da foto atuais; outra chave responde 404"
       rules:
@@ -90,6 +95,7 @@ project_structure:
         - "Cor só no formato #rrggbb, validada na entrada (TypeBox e parseSiteProfile) e de novo na leitura; valor inválido no banco volta à cor padrão."
         - "A cor chega às páginas pela folha /tema.css (src/routes/theme.ts), ligada pelo Layout; nunca por style inline (CSP)."
         - "Cidades: até 10, cada uma com até 120 caracteres, sem vazias nem repetidas."
+        - "UF padrão (#163): opcional, uma sigla da tabela states. O formulário do imóvel começa nela, e salvá-la liga os imóveis antigos de município com nome repetido em várias UFs (linkLegacyCities)."
         - "WhatsApp brasileiro com DDD (10 ou 11 dígitos), gravado só com dígitos e DDI 55; o site liga para https://wa.me/<dígitos>."
         - "Rede social só por endereço https do domínio da rede (ou subdomínio), sem usuário, senha nem porta; javascript:, data: e outros esquemas são recusados. Tudo é validado de novo na leitura."
         - "Campo opcional vazio apaga a chave; o site deixa de mostrar o contato."
@@ -109,7 +115,7 @@ project_structure:
     catalog:
       status: implemented
       responsibility: "Imóveis, ofertas, localização, disponibilidade e campo adicional por tipo."
-      implemented: "Imóveis, ofertas de venda e aluguel, publicação e retirada (ADR-006, issue #15), disponibilidade (#19) e localização com precisão exibida (#17); campos adicionais por tipo (ADR-007, issue #18)."
+      implemented: "Imóveis, ofertas de venda e aluguel, publicação e retirada (ADR-006, issue #15), disponibilidade (#19) e localização com precisão exibida (#17), com o município da lista do IBGE (#163); campos adicionais por tipo (ADR-007, issue #18)."
     media:
       status: partial
       responsibility: "Upload, validação, remoção de metadados e armazenamento (disco ou S3)."
@@ -118,7 +124,7 @@ project_structure:
     public_site:
       status: implemented
       responsibility: "Páginas públicas, busca e anúncio com WhatsApp."
-      implemented: "Página inicial com o catálogo e a busca por finalidade, tipo e localidade (src/routes/home.tsx, #20), redesenhada com o sistema visual (ADR-008, #65): cabeçalho, chamada, busca, atalhos por tipo, cartões, resultados com filtros removíveis, estados vazios e rodapé (src/views/site.tsx, src/views/offer-card.tsx). Página Sobre (/sobre, src/routes/about.tsx, #66): 404 e fora do menu sem a história. Página Equipe (/equipe, src/routes/team.tsx, #67): só com 2 ou mais pessoas visíveis; com 1, o cartão dela fica na home. Página Contato (/contato, src/routes/contact.tsx, #68): sem formulário nem mapa de terceiros; existe com ao menos um meio de contato (hasContact). Busca com cada imóvel uma vez (listPublishedListings, #74): o cartão traz todas as ofertas publicadas e disponíveis e destaca a da finalidade filtrada; o título é o único link e cobre o cartão. Página do imóvel (/imoveis/:id, src/routes/listing.tsx, #21): carrossel em scroll-snap com âncoras #foto-n, lightbox em <dialog> (assets/galeria.js, melhoria progressiva; sem JavaScript, /imoveis/:id/fotos), WhatsApp do corretor responsável ou do site com mensagem pronta, canonical e Open Graph; 410 quando nenhuma oferta está no ar e 404 para endereço que não existe."
+      implemented: "Página inicial com o catálogo e a busca por finalidade, tipo e localidade (src/routes/home.tsx, #20), redesenhada com o sistema visual (ADR-008, #65): cabeçalho, chamada, busca, atalhos por tipo, cartões, resultados com filtros removíveis, estados vazios e rodapé (src/views/site.tsx, src/views/offer-card.tsx). Página Sobre (/sobre, src/routes/about.tsx, #66): 404 e fora do menu sem a história. Página Equipe (/equipe, src/routes/team.tsx, #67): só com 2 ou mais pessoas visíveis; com 1, o cartão dela fica na home. Página Contato (/contato, src/routes/contact.tsx, #68): sem formulário nem mapa de terceiros; existe com ao menos um meio de contato (hasContact). Busca com cada imóvel uma vez (listPublishedListings, #74): o cartão traz todas as ofertas publicadas e disponíveis e destaca a da finalidade filtrada; o título é o único link e cobre o cartão. Página do imóvel (/imoveis/:id, src/routes/listing.tsx, #21): carrossel em scroll-snap com âncoras #foto-n, lightbox em <dialog> (assets/galeria.js, melhoria progressiva; sem JavaScript, /imoveis/:id/fotos), WhatsApp do corretor responsável ou do site com mensagem pronta (pela rota que conta o clique, /whatsapp/:offerId, ADR-010), canonical e Open Graph; 410 quando nenhuma oferta está no ar e 404 para endereço que não existe."
     marketplace_feed:
       status: planned
       responsibility: "Feed autenticado e autorização do marketplace (ADR-004)."
@@ -180,6 +186,8 @@ http:
     - "Toda resposta leva nosniff, X-Frame-Options DENY e Referrer-Policy; HTML leva CSP só com 'self' (src/app.ts)."
     - "/tema.css responde text/css com cache-control no-cache e ETag, gerado a partir da identidade do site (só as variáveis da paleta)."
     - "/imoveis/:id e /imoveis/:id/fotos respondem com cache-control no-cache em 200, 404 e 410: o navegador revalida, e uma oferta que volta ao ar não fica presa num 410 guardado."
+    - "/sitemap.xml (application/xml) e /robots.txt (text/plain) respondem com cache-control no-cache, sem consulta ao corpo da requisição (#152)."
+    - "/whatsapp/:offerId responde 303 para o wa.me com cache-control no-store, Referrer-Policy no-referrer e X-Robots-Tag noindex, nofollow (ADR-010)."
     - "/assets/* responde com Content-Type fixo por arquivo; com ?v= igual ao hash atual, cache-control public, max-age=31536000, immutable; sem ele, max-age=3600."
     - "/identidade/:arquivo responde só o logotipo ou a foto em uso, com cache-control public, max-age=3600."
     - "O log de requisição não registra a querystring (o link de acesso leva o token na URL)."
@@ -218,6 +226,7 @@ theme:
     - "JavaScript só como melhoria progressiva: arquivos em /assets com defer e sem dependências (passkey.js, photos.js, galeria.js, confirmar.js)."
     - "Sem mapa embutido de terceiros: ponto e endereço viram link web de mapas aberto e link geo:, respeitando a precisão de localização."
     - "Foco visível de 3 px (--focus), alvos de toque >= 44 px, estado nunca só por cor, prefers-reduced-motion respeitado."
+    - "Tabela de dados do painel (#154): table.data-table dentro de .table-wrap (rola na horizontal no celular), com th scope=col no cabeçalho e th scope=row no nome da linha; números com .num (alinhados à direita, algarismos tabulares)."
 
 # ─────────────────────────────────────────────────────────────────────────────
 # BANCO
@@ -285,8 +294,10 @@ authentication:
 catalog:
   status: implemented
   tables:
-    properties: "Imóvel: tipo, título, descrição, características opcionais (quartos, banheiros, vagas, área útil e do terreno em m², com até uma casa decimal) e localização (município, bairro, referência, ponto opcional e precisão exibida)."
-    offers: "Oferta de um imóvel: finalidade, preço em centavos, estado e data da última publicação. No máximo uma por finalidade (índice único property_id + purpose)."
+    properties: "Imóvel: tipo, título, descrição, seo_title e seo_description (texto para o Google que o corretor escreve; vazio usa o gerado, #152), características opcionais (quartos, banheiros, vagas, área útil e do terreno em m², com até uma casa decimal) e localização (city_code do município, bairro, referência, ponto opcional e precisão exibida). city guarda só o texto livre anterior à #163, enquanto city_code é null."
+    states: "UFs do IBGE (#163): code (sigla, char(2), chave), ibge_code (2 dígitos, único) e name. Tabela de referência, carregada por migração."
+    cities: "Municípios do IBGE (#163): ibge_code (7 dígitos, chave), name (oficial) e state_code (FK para states). Índice state_code + name. properties.city_code aponta para ibge_code, sem cascata."
+    offers: "Oferta de um imóvel: finalidade, preço em centavos, estado e data da última publicação. No máximo uma por finalidade (índice único property_id + purpose). Custos e condições (#153, migração 0014): condo_fee_cents e iptu_cents (centavos, nulos = não informado), iptu_period (month ou year) e oito booleanos de condição (accepts_financing, accepts_fgts, accepts_exchange, accepts_pets, furnished, surety_insurance, security_deposit, documents_ok)."
     property_attributes: "Campo adicional de um tipo de imóvel (ADR-007): nome único por tipo, formato (text ou number), unidade e is_public (padrão false)."
     property_attribute_values: "Valor de um campo num imóvel (chave property_id + attribute_id): text_value ou number_value; em branco = sem linha. FK para o campo sem cascata."
     property_photos: "Fotos do imóvel (não da oferta): chave no armazenamento, formato conferido, dimensões de exibição, tamanho e posição (1 = principal)."
@@ -297,7 +308,16 @@ catalog:
     statuses: [draft, published, withdrawn]
     location_precisions: [city, neighborhood, reference, point]
     attribute_value_types: [text, number]
-  panel_routes: "/painel/imoveis (src/routes/panel/catalog.tsx) e /painel/imoveis/:id/fotos (src/routes/panel/photos.tsx); dono e assistente, todos os imóveis; corretor, só os que canManageProperty libera. /painel/imoveis/campos (src/routes/panel/attributes.tsx); só o dono"
+    iptu_periods: [month, year]
+    sale_conditions: [acceptsFinancing, acceptsFgts, acceptsExchange]
+    rent_conditions: [acceptsPets, furnished, suretyInsurance, securityDeposit]
+    common_conditions: [documentsOk]
+  places:
+    source: "src/catalog/places.ts"
+    data: "data/ibge/ufs.csv e data/ibge/municipios.csv (fonte, data de referência e licença em data/ibge/README.md)"
+    load: "Migração 0011 cria as tabelas; 0012 (gerada por npm run ibge -- sql) carrega as listas com INSERT ... ON DUPLICATE KEY UPDATE pelo código do IBGE, um comando por UF. Mudança do IBGE: npm run ibge -- baixar, migração custom nova e npm run ibge -- sql nela; nunca editar a 0012."
+    legacy_link: "linkLegacyCities roda em runMigrations depois das migrações e quando o dono salva a UF padrão: liga o texto antigo igual a um município (normalizeSearchText; aceita a UF no fim, como 'Bom Jesus - PI'), ou a um só da UF padrão quando o nome se repete. Só mexe em city_code null; não muda updated_at."
+  panel_routes: "/painel/imoveis (src/routes/panel/catalog.tsx), com GET /painel/imoveis/municipios?uf=XX (JSON dos municípios da UF, para assets/municipios.js), e /painel/imoveis/:id/fotos (src/routes/panel/photos.tsx); dono e assistente, todos os imóveis; corretor, só os que canManageProperty libera. /painel/imoveis/campos (src/routes/panel/attributes.tsx); só o dono"
   rules:
     - "Códigos em inglês guardados como varchar, sem ENUM no banco; rótulos em pt-BR só em src/catalog/model.ts."
     - "Preço inteiro em centavos (bigint unsigned), positivo, até R$ 10 bilhões; venda = total, aluguel = mensal."
@@ -311,14 +331,92 @@ catalog:
     - "A busca pública filtra a localidade só depois do corte publicLocation (matchesLocality), sobre município, bairro e referência: um bairro ou uma referência não autorizados não servem de filtro (#76). Filtro desconhecido na querystring responde 400 com a busca limpa, sem refletir o valor."
     - "Disponibilidade (#19): available e availability_checked_at na oferta; confirmar ou marcar indisponível grava a data da verificação; publicar ou republicar uma oferta disponível também grava (#75), e a indisponível mantém a data anterior; oferta indisponível não aparece no site, mesmo publicada."
     - "Localização (#17): município obrigatório no formulário; bairro, referência e ponto opcionais; publicar não exige coordenadas."
+    - "Município (#163): o formulário envia state (UF) e cityCode; o imóvel só é salvo com um município da tabela cities e da UF enviada (findCity + parseLocation). Gravar apaga o texto livre antigo (city = ''). Sem JavaScript, o botão acao=municipios remonta o formulário com os municípios da UF, sem gravar; com assets/municipios.js, a lista muda ao trocar a UF e ganha busca."
+    - "Nome e UF exibidos vêm de cities (propertyLocation no painel, leftJoin em listPublishedOffers); o site mostra 'Município – UF'. Imóvel antigo sem município confirmado (city_code null, pendingCityFilter) continua no site com o texto antigo, sem UF, e o painel mostra 'Confirme o município'."
     - "Precisão exibida cumulativa (city < neighborhood < reference < point), escolhida pelo corretor por imóvel, sem padrão no formulário; o nível escolhido exige o próprio dado. Imóveis anteriores ficam em city."
     - "O site e o feed recebem só a localização cortada por publicLocation; os dados não autorizados continuam no painel."
     - "Filtros novos (disponibilidade, divulgação) se somam ao de publicação, nunca o substituem."
     - "Formulários: o schema TypeBox limita formato e tamanho; as regras ficam em src/catalog/forms.ts, que devolve mensagens fixas por campo."
     - "Erro de formulário responde 400 com a página de novo, os valores digitados escapados e as mensagens junto dos campos."
+    - "Custos e condições da oferta (#153): colunas de offers, não campos adicionais (ADR-007). Condomínio e IPTU opcionais e positivos, em centavos; o IPTU anual é exibido por mês (÷12, arredondado). parseTerms só lê as condições da finalidade da oferta e descarta as outras. monthlyCosts devolve null sem condomínio e sem IPTU (o anúncio omite o bloco 'Quanto custa por mês') e só calcula o total mensal estimado (aluguel + condomínio + IPTU mensal) no aluguel."
+    - "Busca pública (#153): financiamento=1 e animais=1 entram em listPublishedOffers (acceptsFinancing exige finalidade sale, acceptsPets exige rent); valor diferente de 1 responde 400. A edição dos custos de uma oferta existente é POST /painel/imoveis/:id/ofertas/:offerId/custos, dentro de catalogRoutes."
     - "Campos adicionais (ADR-007): só o dono define; dono, assistente e corretor (nos imóveis dele) preenchem. Tipo do imóvel e formato não mudam depois de criados; até 20 campos por tipo."
     - "O site mostra um campo adicional só se is_public = true, o valor estiver preenchido e o campo for do tipo atual do imóvel; a leitura passa por listPublishedOffers."
     - "Campo com valores não é excluído (FK sem cascata); para tirá-lo do site, desmarca-se is_public."
+
+# ─────────────────────────────────────────────────────────────────────────────
+# APARECER NO GOOGLE (#152)
+# ─────────────────────────────────────────────────────────────────────────────
+
+seo:
+  status: implemented
+  sources: "src/seo/sitemap.ts, src/seo/listing.ts, src/routes/seo.ts e src/routes/panel/google.tsx"
+  public_routes: "GET /sitemap.xml e GET /robots.txt (src/routes/seo.ts)"
+  panel_routes: "GET e POST /painel/google (src/routes/panel/google.tsx); só o dono, com o item 'Aparecer no Google' no menu"
+  settings: "site.search_console em app_settings: código de verificação do Search Console, validado na leitura e na gravação (parseSearchConsoleCode: 20 a 100 letras, números, hífen e sublinhado; aceita a tag meta inteira)"
+  rules:
+    - "O mapa é montado a cada requisição, sem guardar nada: lista o início, as buscas ?finalidade=sale e ?finalidade=rent (só com oferta no ar), as páginas institucionais que sitePages() mostra e os imóveis de listSitemapListings, com a última alteração (a maior entre o imóvel, que muda com as fotos, e as ofertas no ar). Só entra oferta publicada e disponível; oferta indisponível, retirada ou em rascunho sai na próxima leitura. Endereços absolutos a partir de BASE_URL, escapados em XML, até 50.000."
+    - "O robots.txt libera o site público, bloqueia /painel, /entrar, /instalar e /whatsapp/ (o redirecionamento que conta o clique, ADR-010) e aponta o mapa (Sitemap: BASE_URL/sitemap.xml)."
+    - "Dados estruturados em JSON-LD na página do imóvel: um Product (com SingleFamilyResidence ou Apartment para casa e apartamento) com uma Offer por oferta no ar (preço em reais, BRL, businessFunction de venda ou aluguel), quartos, banheiros, área e o lugar (município, UF e bairro). Saem de PublicListing, que já passou por publicLocation: a coordenada (geo) só existe com a precisão 'point'; com qualquer outra, nenhuma coordenada sai."
+    - "O JSON-LD vai num <script type='application/ld+json'>, um bloco de dados que a CSP script-src 'self' não executa e não bloqueia; a CSP não ganha 'unsafe-inline'. serializeJsonLd troca <, >, & e os separadores de linha Unicode por escapes JSON, para um texto do corretor não fechar o bloco."
+    - "Título e descrição da página do imóvel: o texto escrito pelo corretor (properties.seo_title, até 70, e seo_description, até 160 caracteres), ou o gerado: 'Título · Preço · Nome do site' e 'Tipo à venda por R$ X e para alugar por R$ Y. Características · Local.' cortado em 160. A referência nunca entra na descrição gerada."
+    - "A meta google-site-verification sai só na página inicial sem filtros (PageMeta.searchConsoleCode); busca com filtros e páginas internas não a levam."
+    - "A tela 'Aparecer no Google' mostra a situação (mapa publicado e quantos endereços, anúncios publicados sem descrição curta, código no ar), o endereço do mapa para copiar e o campo do código. Descrição curta: menos de 100 caracteres (SHORT_DESCRIPTION_CHARS). Código inválido responde 400 sem gravar; campo em branco remove."
+
+# ─────────────────────────────────────────────────────────────────────────────
+# ESTATÍSTICAS DOS ANÚNCIOS (ADR-010, #154)
+# ─────────────────────────────────────────────────────────────────────────────
+
+stats:
+  status: implemented
+  sources: "src/stats/model.ts (regras puras), src/stats/counters.ts (banco), src/routes/listing.tsx (contagem) e src/routes/panel/stats.tsx (tela)"
+  tables: "offer_daily_stats (offer_id, day, source; views, whatsapp_clicks; PK offer_id+day+source) e offer_monthly_stats (offer_id, month, source; views, whatsapp_clicks; PK offer_id+month+source), ambas com FK em cascata para offers (migração 0015)"
+  public_routes: "GET /imoveis/:id soma uma visualização; GET /whatsapp/:offerId?o=<origem> soma um clique e redireciona (303) ao wa.me com a mensagem pronta"
+  panel_routes: "GET /painel/estatisticas?periodo=7|30|90|12m (src/routes/panel/stats.tsx); todos os papéis, com o item 'Estatísticas' no menu; o corretor vê só as ofertas de managedPropertiesFilter"
+  sources_list: "google, qr, wa, ig, site, direct (TRAFFIC_SOURCES); o parâmetro o vale primeiro, depois o Referer (google.*, instagram.com, o host de BASE_URL), depois direct; valor fora da lista é ignorado, sem erro"
+  rules:
+    - "Só contadores agregados por oferta, dia (ou mês) e origem. Nenhuma tabela, arquivo ou cookie guarda IP, User-Agent, Referer, cookie, identificador do visitante ou hora exata do evento; User-Agent e Referer são lidos só durante a requisição."
+    - "Uma escrita por evento: countEvent faz um INSERT … ON DUPLICATE KEY UPDATE no contador do dia, sem leitura antes. Falha na gravação vai para o log, sem dados da visita, e não derruba a página nem o redirecionamento."
+    - "Conta: visualização em GET /imoveis/:id com 200, na oferta em destaque; clique em GET /whatsapp/:offerId de oferta no ar. Não conta (shouldCount): HEAD, User-Agent vazio ou de robô conhecido (isBot, inclusive leitores de prévia de link), pré-carregamento (Sec-Purpose ou Purpose com prefetch/prerender) e requisição com o cookie de sessão do painel (ore.session_token), sem ler a sessão."
+    - "O botão do WhatsApp do anúncio aponta para contactPath(offerId, origem da visita), com rel nofollow; nenhum link wa.me com a mensagem sai na página. O botão Compartilhar leva o endereço com ?o=wa. Oferta fora do ar em /whatsapp/:offerId redireciona à página do imóvel sem contar; id fora do formato ou inexistente responde 404."
+    - "Dia no fuso America/Sao_Paulo (STATS_TIME_ZONE), calculado na aplicação (localDay)."
+    - "Retenção: os dias anteriores ao começo do mês de (hoje − 180 dias) viram totais mensais e são apagados (rollupDailyStats), com as linhas travadas por SELECT … FOR UPDATE. Roda ao abrir /painel/estatisticas (sem tarefa agendada); uma falha só vai para o log. Um dia está em uma das tabelas, nunca nas duas; a leitura soma as duas."
+    - "Períodos: 7, 30 e 90 dias terminando hoje e 12 meses (do primeiro dia do mês de 11 meses atrás até hoje), cada um comparado com o anterior de mesmo tamanho."
+    - "Alertas: 'muitas visitas, poucos contatos' com 50 ou mais visualizações e menos de 1 clique a cada 50; 'pouco visto' para oferta no ar desde antes do período com menos de 25% da média das ofertas nessa situação, quando a média passa de 8."
+    - "A barra das origens é um <meter> decorativo (aria-hidden), com o número e a porcentagem em texto; sem style= (CSP)."
+
+# ─────────────────────────────────────────────────────────────────────────────
+# PENDÊNCIAS DO INÍCIO E RESUMO SEMANAL (#156)
+# ─────────────────────────────────────────────────────────────────────────────
+
+pending:
+  status: implemented
+  sources: "src/pending/model.ts (regras puras), src/pending/pending.ts (grupos e prazo), src/pending/digest.ts (preferência, texto e envio), src/views/pending.tsx (tela) e src/routes/panel/index.tsx (rotas)"
+  tables: "weekly_digests (user_id PK com FK em cascata para users; enabled nulo = padrão do papel; last_sent_week = segunda-feira da semana do último envio), migração 0016; prazo em app_settings (pending.stale_days)"
+  panel_routes: "GET /painel?aviso=<código> (Início com as pendências); POST /painel/resumo-semanal (receber=1 liga, ausente desliga; cada pessoa só a própria escolha); POST /painel/pendencias/prazo (dias, 1 a 365; só o dono, requireOwner); POST /painel/imoveis/:id/ofertas/:offerId/disponivel aceita voltar=inicio e volta a /painel"
+  rules:
+    - "Grupos de pendências vêm da lista PENDING_LOADERS, na ordem da tela; um tipo novo (contatos sem resposta, autorizações vencendo) entra como mais um carregador que recebe o escopo do ator. Grupo vazio não aparece; sem nenhum, a tela diz que não há pendência."
+    - "Disponibilidade para reconfirmar: oferta publicada e disponível com availability_checked_at nulo ou anterior a agora − N dias (N = pending.stale_days, padrão 30). O botão 'Continua disponível' é um form POST para a rota do catálogo (passa por canManageProperty) e volta ao Início."
+    - "Anúncios pouco vistos: linhas com o alerta low-views de loadStatsReport no período de 30 dias (#154)."
+    - "Escopo: as pendências da tela e do resumo usam managedPropertiesFilter do ator; o corretor vê e recebe só as dos imóveis que mantém."
+    - "Resumo semanal: ligado por padrão só para o dono (digestEnabledByDefault); cada pessoa liga ou desliga o próprio. Conta a semana fechada de segunda a domingo (fuso America/Sao_Paulo) contra a anterior, com as pendências do momento do envio; texto simples, assunto sem dado cadastrado, no máximo 10 linhas por grupo."
+    - "Disparo (handbook de infra, §1): hook onResponse da aplicação, a partir de segunda às 7h, sem atrasar a resposta. Antes de enviar, cada pessoa tem a semana reivindicada por UPDATE condicional em weekly_digests (affectedRows = 1): nunca dois envios na mesma semana, mesmo com vários processos. Falha do SMTP depois da reivindicação perde o resumo daquela semana. Sem e-mail de envio, nada é reivindicado. Quem ganhou acesso na semana corrente espera a próxima segunda."
+    - "Sem e-mail de envio, a caixa do resumo no Início avisa e as pendências continuam na tela."
+
+# ─────────────────────────────────────────────────────────────────────────────
+# FICHA PARA IMPRIMIR E QR CODE DA PLACA (#155)
+# ─────────────────────────────────────────────────────────────────────────────
+
+print:
+  status: implemented
+  sources: "src/print/qr.ts (codificador de QR), src/print/flyer.ts (endereço do QR e texto da ficha), src/views/ficha.tsx (a página), assets/ficha.css e assets/ficha.js, src/routes/panel/print.tsx (rotas)"
+  panel_routes: "GET /painel/imoveis/:id/ofertas/:offerId/ficha (página A4); GET /painel/imoveis/:id/ofertas/:offerId/qr.png e GET /painel/imoveis/:id/ofertas/:offerId/qr.svg (download); registradas dentro de catalogRoutes, sob o hook de escopo do corretor (#139)"
+  rules:
+    - "Só vale para oferta publicada e disponível (a que findPublicListing mostra como destaque): o QR abre um anúncio que está no ar. Rascunho, retirada, indisponível ou oferta de outro imóvel redireciona (303) ao imóvel com o aviso ficha-indisponivel (ou a lista, se a oferta não existir), sem gerar nada."
+    - "O QR codifica BASE_URL/imoveis/:id?o=qr (ADR-010); com venda e aluguel no ar acrescenta finalidade=<finalidade da ficha> antes de o=qr. A visita conta como origem qr. O endereço mostrado por extenso na ficha não leva o=qr."
+    - "QR gerado no servidor por src/print/qr.ts, sem biblioteca e sem chamada externa: modo de bytes, correção M, versões 1 a 10 (até 213 bytes; RangeError acima), máscara pela penalidade da ISO/IEC 18004. Saídas: SVG (sem style nem script) e PNG em tons de cinza, com a margem de 4 módulos. Nada de terceiros entra no NOTICE por causa dele."
+    - "A ficha parte de PublicListing, que já passou por publicLocation: mostra a localização só até a precisão autorizada e nunca o ponto exato nem as coordenadas. Contato: o corretor responsável visível e o WhatsApp do anúncio (offerWhatsapp)."
+    - "Página própria (sem o menu do painel), preto no branco, 210 × 297 mm com @page A4, em assets/ficha.css (CSP: sem style inline). Sem JavaScript funciona por Ctrl+P; o assets/ficha.js só mostra o botão Imprimir. Respostas com cache-control no-store e meta robots noindex."
 
 # ─────────────────────────────────────────────────────────────────────────────
 # MÍDIA
@@ -379,5 +477,6 @@ testing:
     - "Toda rota nova tem teste do caso feliz e de um caso de erro."
     - "Os arquivos de teste rodam um por vez (fileParallelism: false): compartilham o banco de testes."
     - "Testes de autenticação usam test/auth-helpers.ts: cookies simulados, entrada por link e um autenticador WebAuthn em software."
-    - "Testes do catálogo limpam imóveis, ofertas, fotos e campos adicionais com resetCatalogData() antes de resetAuthData()."
+    - "Testes do catálogo limpam imóveis, ofertas, fotos e campos adicionais com resetCatalogData() antes de resetAuthData(); os contadores das estatísticas saem junto, pela cascata de offers."
+    - "Requisições de teste ao site público que devem contar uma visita mandam um User-Agent de navegador (test/stats.test.ts); o padrão do app.inject não é robô e também conta."
     - "createTestApp() grava as fotos num diretório temporário próprio (MEDIA_DIR); as imagens de teste e os metadados fictícios ficam em test/fixtures/images.ts."

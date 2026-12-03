@@ -1,6 +1,6 @@
 # ADR-006 — Modelo do catálogo: imóvel e oferta
 
-- **Status:** Aceito · implementado na issue #15 · atualizado em 2026-12-01 com o papel de corretor (#139)
+- **Status:** Aceito · implementado na issue #15 · atualizado em 2026-12-01 com o papel de corretor (#139) e em 2026-12-02 com as UFs e os municípios do IBGE (#163) e com os custos e as condições da oferta (#153)
 - **Data:** 2026-11-29
 - **Deciders:** agente autônomo na issue #15, a confirmar pelo dono do produto (angelojrp) na revisão do PR
 - **Escopo:** backend
@@ -125,7 +125,7 @@ O imóvel ganhou a localização, com seis colunas:
 
 | Coluna | Conteúdo |
 | --- | --- |
-| `city` | Município, obrigatório no formulário. Vazio só em imóveis cadastrados antes desta atualização. |
+| `city` | Município, obrigatório no formulário. Vazio só em imóveis cadastrados antes desta atualização. Desde a #163, só guarda o texto antigo; veja [UFs e municípios do IBGE](#atualização--ufs-e-municípios-do-ibge-163). |
 | `neighborhood` | Bairro ou localidade (distrito, povoado), opcional. |
 | `reference` | Referência para chegar (rua, número, ponto conhecido), opcional. |
 | `latitude`, `longitude` | Ponto opcional, `decimal(9,6)` em graus decimais. Os dois vêm juntos ou nenhum. |
@@ -147,7 +147,7 @@ A precisão é um vocabulário fechado em `src/catalog/model.ts`, cumulativo:
 - O site mostra o ponto como texto e como link web de mapas e link `geo:`, que abre o aplicativo de mapas do celular sem depender de um serviço de mapas externo. Um mapa embutido fica para a página da oferta (#21), se o piloto pedir.
 - O formulário aceita coordenadas com ponto ou vírgula decimal (`-16,2861`), até seis casas.
 
-Fora do escopo: estado (UF) e CEP, porque a instalação atende um mercado local; geocodificação de endereço, que dependeria de um serviço externo; e ponto aproximado (deslocado), que pode entrar como mais um nível de precisão.
+Fora do escopo: estado (UF) e CEP, porque a instalação atende um mercado local (a UF entrou com a #163, abaixo); geocodificação de endereço, que dependeria de um serviço externo; e ponto aproximado (deslocado), que pode entrar como mais um nível de precisão.
 
 ## Atualização — papel de corretor (#139)
 
@@ -162,3 +162,51 @@ Com o papel de corretor ([ADR-003](adr-003-autenticacao-do-painel.md#papel-de-co
 - Imóveis antigos, sem autor nem responsável, ficam só com o dono e o assistente até alguém escolher o responsável.
 
 **Alternativa considerada:** *conferir o escopo dentro de cada consulta de gravação (`WHERE` com o autor ou o responsável):* rejeitada por ora. Espalharia a regra por todas as funções de `catalog.ts` e das fotos; o hook único cobre todas as rotas, e um teste confere que nenhuma rota com o imóvel na URL fica de fora. A janela entre a checagem e a gravação é a da própria requisição.
+
+## Atualização — UFs e municípios do IBGE (#163)
+
+O município do imóvel era texto livre. O mesmo lugar aparecia escrito de jeitos diferentes ("Porto Seguro", "porto seguro", "P. Seguro"), a busca por localidade errava e os padrões externos pedem UF e município: VRSync e RESO (#26), dados estruturados do Google (#152) e feed para portais.
+
+**Tabelas de referência.** `states` (sigla, código do IBGE de 2 dígitos e nome) e `cities` (código do IBGE de 7 dígitos, nome oficial e UF) guardam a lista oficial do IBGE. A fonte são os arquivos versionados [`data/ibge/`](../../data/ibge/README.md), com a data de referência e a licença; a migração 0011 cria as tabelas e a 0012, gerada desses arquivos por `scripts/ibge-localidades.ts`, as carrega com `INSERT ... ON DUPLICATE KEY UPDATE` pelo código do IBGE. Rodar a carga de novo não duplica nada, e o site no ar nunca consulta o IBGE. Quando o IBGE criar ou renomear um município, o mesmo script baixa a lista e gera uma migração nova.
+
+**Imóvel.** A coluna `city_code` (referência a `cities`, sem cascata) é a fonte do município: o nome e a UF exibidos vêm da tabela, e o site mostra "Município – UF". O formulário tem a UF e o município; o imóvel só é salvo com um município da lista e da UF escolhida. Sem JavaScript, o botão "Atualizar municípios" remonta o formulário com a lista da UF; com JavaScript, a lista muda ao escolher a UF e ganha um campo de busca. A precisão de localização não muda: o município aparece em todos os níveis.
+
+**UF padrão do site.** O dono escolhe a UF padrão na identidade do site (`site.state`). O formulário do imóvel já começa nela.
+
+**Imóveis existentes.** `city` passa a guardar só o texto antigo, enquanto `city_code` for nulo. Depois das migrações, `linkLegacyCities` liga o texto igual ao nome de um município, sem diferença de acento, caixa ou espaços (a mesma normalização da busca). Ele também aceita a UF escrita no fim ("Bom Jesus - PI"). Se o nome existe em mais de uma UF, vale a UF padrão do site, e escolher a UF padrão depois roda a ligação de novo. O que não casar continua no site com o texto antigo, sem UF, e aparece no painel com "Confirme o município". O filtro `pendingCityFilter` identifica esses imóveis; por ora a marca fica na lista de imóveis do painel, e as pendências do início (#156), que tratam só de ofertas, ainda não os mostram. Salvar o imóvel com um município da lista apaga o texto antigo.
+
+**Alternativas consideradas:**
+
+- *Consultar a API do IBGE no formulário:* rejeitada. Ela depende de rede com o site no ar, o que a hospedagem compartilhada não garante, e o cadastro pararia se o serviço caísse.
+- *Carregar os CSV no início da aplicação, fora das migrações:* rejeitada. Seria um mecanismo novo de inicialização, além das migrações que o CI já testa em MySQL e MariaDB.
+- *Casar os imóveis antigos em SQL, com uma colação sem acento:* rejeitada. As colações diferem entre MySQL e MariaDB e dependem do charset da instalação, e a UF padrão ainda não existe na hora da migração. Em TypeScript, a regra é a mesma da busca e roda de novo quando o dono escolhe a UF.
+
+## Atualização — custos e condições da oferta (#153)
+
+Condomínio, IPTU e "aceita financiamento?" são as primeiras perguntas do interessado, e só cabiam na descrição livre. Pertencem à negociação, não ao bem, então ficam na **oferta**: uma venda e um aluguel do mesmo imóvel têm condições diferentes. Os campos são colunas de `offers`, não campos adicionais por tipo ([ADR-007](adr-007-campos-adicionais-por-tipo.md)), porque a busca filtra por eles em SQL e o ADR-007 guarda valores por imóvel e por tipo.
+
+| Coluna | Conteúdo |
+| --- | --- |
+| `condo_fee_cents` | Condomínio por mês, em centavos como o preço (`bigint unsigned`). Nulo = não informado. |
+| `iptu_cents` | IPTU, em centavos, no período de `iptu_period`. Nulo = não informado. |
+| `iptu_period` | `month` (padrão) ou `year`. O anúncio sempre mostra o IPTU por mês (valor anual ÷ 12, arredondado). |
+| `accepts_financing`, `accepts_fgts`, `accepts_exchange` | Condições da **venda**: financiamento, FGTS e permuta. |
+| `accepts_pets`, `furnished`, `surety_insurance`, `security_deposit` | Condições do **aluguel**: animais, mobiliado, seguro-fiança e caução. |
+| `documents_ok` | Documentação em dia, nas duas finalidades. |
+
+As condições são `boolean NOT NULL DEFAULT false`: desmarcada e "nunca informada" são a mesma coisa. Os códigos e os rótulos ficam em `src/catalog/model.ts` (`SALE_CONDITIONS`, `RENT_CONDITIONS`, `COMMON_CONDITIONS`).
+
+- **Migração 0014:** só acrescenta colunas nulas ou com padrão. As ofertas existentes seguem como estavam: sem custos e sem condições. A migração foi conferida num banco com ofertas gravadas na estrutura anterior.
+- **Só o que vale para a finalidade:** `parseTerms` descarta as condições de outra finalidade (marcar "aceita animais" numa venda não grava nada), e `markedConditions` repete o corte na leitura.
+- **Anúncio:** o bloco "Quanto custa por mês" mostra condomínio e IPTU por mês e, no aluguel, o **total estimado** (aluguel + condomínio + IPTU mensal, `monthlyCosts`). Na venda não há total: o preço é único. O bloco some quando a oferta não tem condomínio nem IPTU, como nas ofertas antigas. A lista "Condições" mostra só as marcadas. O cartão de aluguel da busca traz o total mensal.
+- **Busca:** dois filtros, `financiamento=1` (vendas que aceitam financiamento) e `animais=1` (aluguéis que aceitam animais). A consulta confere a finalidade além da marcação. Num imóvel com venda e aluguel, o filtro tira da lista a oferta que não combina e destaca a que combina. Os dois juntos não encontram nada, pois as condições são de finalidades diferentes.
+- **Painel:** o formulário de imóvel novo e o de oferta nova recebem os campos; a oferta existente ganha "Custos e condições" em `POST /painel/imoveis/:id/ofertas/:offerId/custos`, sob a checagem de escopo do corretor.
+
+**Alternativas consideradas:**
+
+- *Condições como lista ou JSON numa coluna só:* rejeitada. O filtro precisaria de `JSON_CONTAINS` ou de `LIKE`, que diferem entre MySQL e MariaDB, e uma coluna por condição lê e filtra com `WHERE`.
+- *Usar os campos adicionais por tipo (ADR-007):* rejeitada. Eles valem por imóvel e por tipo, não por finalidade, e a busca não os filtra.
+- *Total mensal gravado em coluna:* rejeitada. É derivado do preço, do condomínio e do IPTU; gravar convida à divergência quando o preço muda.
+- *Condomínio e IPTU zero como "isento":* adiada. Em branco já significa "não mostrar"; o valor precisa ser positivo, como o preço.
+
+Fora do escopo: mapeamento dos custos e das condições para VRSync e RESO (#26).

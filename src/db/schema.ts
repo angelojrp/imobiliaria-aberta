@@ -2,6 +2,8 @@ import {
   type AnyMySqlColumn,
   bigint,
   boolean,
+  char,
+  date,
   datetime,
   decimal,
   index,
@@ -11,17 +13,20 @@ import {
   smallint,
   text,
   timestamp,
+  tinyint,
   uniqueIndex,
   varchar,
 } from "drizzle-orm/mysql-core";
 import type {
   AttributeValueType,
+  IptuPeriod,
   LocationPrecision,
   OfferPurpose,
   OfferStatus,
   PropertyType,
 } from "../catalog/model.js";
 import type { ImageFormat } from "../media/images.js";
+import type { TrafficSource } from "../stats/model.js";
 
 /** Configurações da instalação definidas pelo painel (ex.: dados do instalador). */
 export const appSettings = mysqlTable("app_settings", {
@@ -136,6 +141,50 @@ export const passkeys = mysqlTable(
   ],
 );
 
+/**
+ * Resumo semanal por e-mail (#156), um por pessoa com acesso ao painel. Sem
+ * linha, vale o padrão do papel (ligado só para o dono). last_sent_week é a
+ * segunda-feira (AAAA-MM-DD) da semana do último envio: o envio reivindica a
+ * semana com um UPDATE condicional antes de mandar, para nunca duplicar.
+ */
+export const weeklyDigests = mysqlTable("weekly_digests", {
+  userId: varchar("user_id", { length: 36 })
+    .primaryKey()
+    .references(() => users.id, { onDelete: "cascade" }),
+  /** Escolha da pessoa; null segue o padrão do papel. */
+  enabled: boolean("enabled"),
+  lastSentWeek: date("last_sent_week", { mode: "string" }),
+  updatedAt: datetime("updated_at", { fsp: 3 }).notNull(),
+});
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Localidades (#163). UFs e municípios da lista oficial do IBGE, carregados por
+// migração a partir de data/ibge/*.csv (scripts/ibge-localidades.ts). São
+// tabelas de referência: o painel só lê; uma mudança do IBGE entra por uma
+// migração nova, que atualiza o nome pela chave (o código do IBGE).
+// ─────────────────────────────────────────────────────────────────────────────
+
+/** Unidades da Federação: sigla, código do IBGE (2 dígitos) e nome. */
+export const states = mysqlTable("states", {
+  /** Sigla da UF, como "BA". */
+  code: char("code", { length: 2 }).primaryKey(),
+  ibgeCode: tinyint("ibge_code", { unsigned: true }).notNull().unique(),
+  name: varchar("name", { length: 40 }).notNull(),
+});
+
+/** Municípios: código do IBGE (7 dígitos), nome oficial e UF. */
+export const cities = mysqlTable(
+  "cities",
+  {
+    ibgeCode: int("ibge_code", { unsigned: true }).primaryKey(),
+    name: varchar("name", { length: 60 }).notNull(),
+    stateCode: char("state_code", { length: 2 })
+      .notNull()
+      .references(() => states.code),
+  },
+  (table) => [index("cities_state_name_idx").on(table.stateCode, table.name)],
+);
+
 // ─────────────────────────────────────────────────────────────────────────────
 // Catálogo (ADR-006). Um imóvel (properties) guarda o que descreve o bem; cada
 // oferta (offers) guarda a finalidade, o preço e o estado de publicação. Um
@@ -161,7 +210,16 @@ export const properties = mysqlTable(
     builtArea: decimal("built_area", { precision: 10, scale: 1, mode: "number" }),
     /** Área do terreno, em m², com até uma casa decimal. */
     landArea: decimal("land_area", { precision: 10, scale: 1, mode: "number" }),
-    /** Município. Vazio só em imóveis cadastrados antes da localização (#17). */
+    /**
+     * Município da lista do IBGE (#163): a fonte do nome e da UF exibidos. Null
+     * só em imóveis anteriores cujo texto não casou com um município: o painel
+     * pede para confirmar, e o anúncio continua com o texto antigo (city).
+     */
+    cityCode: int("city_code", { unsigned: true }).references(() => cities.ibgeCode),
+    /**
+     * Município digitado antes da #163 (texto livre). Só vale enquanto city_code
+     * é null; salvar o imóvel com um município da lista o apaga.
+     */
     city: varchar("city", { length: 100 }).notNull().default(""),
     /** Bairro ou localidade (distrito, povoado, comunidade); vazio se não informado. */
     neighborhood: varchar("neighborhood", { length: 100 }).notNull().default(""),
@@ -175,6 +233,12 @@ export const properties = mysqlTable(
       .$type<LocationPrecision>()
       .notNull()
       .default("city"),
+    /**
+     * Título e descrição para o Google (#152), escritos pelo corretor; vazios
+     * quando ele prefere o texto gerado do título, do preço e dos dados.
+     */
+    seoTitle: varchar("seo_title", { length: 70 }).notNull().default(""),
+    seoDescription: varchar("seo_description", { length: 160 }).notNull().default(""),
     /**
      * Corretor da equipe responsável pelo imóvel (#71), opcional. O WhatsApp do
      * anúncio vai para essa pessoa enquanto ela estiver visível no site; excluir a
@@ -209,6 +273,29 @@ export const offers = mysqlTable(
     purpose: varchar("purpose", { length: 10 }).$type<OfferPurpose>().notNull(),
     /** Preço em centavos de real: valor total na venda, mensal no aluguel. */
     priceCents: bigint("price_cents", { mode: "number", unsigned: true }).notNull(),
+    /**
+     * Custos mensais (#153), em centavos como o preço. Null = não informado;
+     * sem condomínio e sem IPTU, o anúncio não mostra o bloco de custos.
+     */
+    condoFeeCents: bigint("condo_fee_cents", { mode: "number", unsigned: true }),
+    /** IPTU no período de iptu_period ("month" ou "year"); o anúncio mostra por mês. */
+    iptuCents: bigint("iptu_cents", { mode: "number", unsigned: true }),
+    iptuPeriod: varchar("iptu_period", { length: 5 })
+      .$type<IptuPeriod>()
+      .notNull()
+      .default("month"),
+    /**
+     * Condições marcadas pelo corretor (#153; src/catalog/model.ts). As de venda
+     * e as de aluguel só valem para a finalidade da oferta; desmarcada = false.
+     */
+    acceptsFinancing: boolean("accepts_financing").notNull().default(false),
+    acceptsFgts: boolean("accepts_fgts").notNull().default(false),
+    acceptsExchange: boolean("accepts_exchange").notNull().default(false),
+    acceptsPets: boolean("accepts_pets").notNull().default(false),
+    furnished: boolean("furnished").notNull().default(false),
+    suretyInsurance: boolean("surety_insurance").notNull().default(false),
+    securityDeposit: boolean("security_deposit").notNull().default(false),
+    documentsOk: boolean("documents_ok").notNull().default(false),
     status: varchar("status", { length: 12 }).$type<OfferStatus>().notNull(),
     /** Última publicação; null enquanto rascunho. */
     publishedAt: datetime("published_at", { fsp: 3 }),
@@ -222,6 +309,54 @@ export const offers = mysqlTable(
   (table) => [
     uniqueIndex("offers_property_purpose_idx").on(table.propertyId, table.purpose),
     index("offers_status_published_at_idx").on(table.status, table.publishedAt),
+  ],
+);
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Estatísticas dos anúncios (ADR-010, #154). Só contadores agregados por oferta,
+// dia (ou mês) e origem: nenhuma coluna guarda IP, user-agent, referer, cookie
+// ou qualquer identificador de quem visitou.
+// ─────────────────────────────────────────────────────────────────────────────
+
+/**
+ * Contadores do dia (fuso de src/stats/model.ts). Uma linha por oferta, dia e
+ * origem, criada ou somada por INSERT … ON DUPLICATE KEY UPDATE a cada evento.
+ * Depois de STATS_DAILY_RETENTION_DAYS, os dias viram totais mensais.
+ */
+export const offerDailyStats = mysqlTable(
+  "offer_daily_stats",
+  {
+    offerId: varchar("offer_id", { length: 36 })
+      .notNull()
+      .references(() => offers.id, { onDelete: "cascade" }),
+    /** Dia, como AAAA-MM-DD. */
+    day: date("day", { mode: "string" }).notNull(),
+    /** Origem da visita (TRAFFIC_SOURCES). */
+    source: varchar("source", { length: 10 }).$type<TrafficSource>().notNull(),
+    views: int("views", { unsigned: true }).notNull().default(0),
+    whatsappClicks: int("whatsapp_clicks", { unsigned: true }).notNull().default(0),
+  },
+  (table) => [
+    primaryKey({ columns: [table.offerId, table.day, table.source] }),
+    index("offer_daily_stats_day_idx").on(table.day),
+  ],
+);
+
+/** Totais mensais dos dias consolidados; month é o primeiro dia do mês (AAAA-MM-01). */
+export const offerMonthlyStats = mysqlTable(
+  "offer_monthly_stats",
+  {
+    offerId: varchar("offer_id", { length: 36 })
+      .notNull()
+      .references(() => offers.id, { onDelete: "cascade" }),
+    month: date("month", { mode: "string" }).notNull(),
+    source: varchar("source", { length: 10 }).$type<TrafficSource>().notNull(),
+    views: int("views", { unsigned: true }).notNull().default(0),
+    whatsappClicks: int("whatsapp_clicks", { unsigned: true }).notNull().default(0),
+  },
+  (table) => [
+    primaryKey({ columns: [table.offerId, table.month, table.source] }),
+    index("offer_monthly_stats_month_idx").on(table.month),
   ],
 );
 

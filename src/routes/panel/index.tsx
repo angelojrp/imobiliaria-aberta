@@ -1,5 +1,7 @@
 import fastifyMultipart from "@fastify/multipart";
+import type { TypeBoxTypeProvider } from "@fastify/type-provider-typebox";
 import type { FastifyInstance } from "fastify";
+import { Type } from "typebox";
 import type { Auth } from "../../auth/auth.js";
 import { authHeaders, forwardSetCookies, loadPanelContext } from "../../auth/fastify.js";
 import type { AppMailer } from "../../auth/mailer.js";
@@ -9,20 +11,56 @@ import { listProperties } from "../../catalog/catalog.js";
 import { MAX_PHOTO_BYTES, MAX_PHOTOS_PER_UPLOAD } from "../../catalog/photos.js";
 import type { Database } from "../../db/client.js";
 import type { MediaStorage } from "../../media/storage.js";
+import { readDigestPreference, writeDigestPreference } from "../../pending/digest.js";
+import { parseStaleDays } from "../../pending/model.js";
+import { loadPending, pendingCount, readStaleDays, writeStaleDays } from "../../pending/pending.js";
 import type { SiteSettings } from "../../site/settings.js";
 import { memberIdOfUser } from "../../site/team.js";
 import { INSTALLED_VERSION, type UpdateChecker, updateWizardLink } from "../../updates/releases.js";
+import { Notice } from "../../views/forms.js";
 import { Icon } from "../../views/icons.js";
 import { PanelHead, PanelPage, panelShell } from "../../views/panel.js";
+import { DigestBox, PendingList, pendingSummary } from "../../views/pending.js";
 import { InstalledVersion, UpdateNotice } from "../../views/updates.js";
 import { attributeRoutes } from "./attributes.js";
 import { catalogRoutes } from "./catalog.js";
-import { catalogActorOf, panelOf } from "./context.js";
+import { catalogActorOf, panelOf, requireOwner } from "./context.js";
 import { emailPanelRoutes } from "./email.js";
+import { googlePanelRoutes } from "./google.js";
 import { profileRoutes } from "./profile.js";
 import { securityRoutes } from "./security.js";
 import { siteRoutes } from "./site.js";
+import { statsPanelRoutes } from "./stats.js";
 import { teamPanelRoutes } from "./team.js";
+
+/** Avisos do Início (#156), por código fixo; nunca refletidos da URL. */
+const HOME_NOTICES = {
+  "disponibilidade-confirmada": "Disponibilidade confirmada.",
+  "resumo-ligado": "Você vai receber o resumo semanal toda segunda-feira.",
+  "resumo-desligado": "Resumo semanal desligado.",
+  "prazo-salvo": "Prazo de reconfirmação salvo.",
+} as const;
+
+const HomeQuery = Type.Object(
+  { aviso: Type.Optional(Type.String({ maxLength: 40 })) },
+  { additionalProperties: false },
+);
+
+const DigestBody = Type.Object(
+  {
+    _csrf: Type.Optional(Type.String({ maxLength: 200 })),
+    receber: Type.Optional(Type.Literal("1")),
+  },
+  { additionalProperties: false },
+);
+
+const StaleDaysBody = Type.Object(
+  {
+    _csrf: Type.Optional(Type.String({ maxLength: 200 })),
+    dias: Type.String({ maxLength: 10 }),
+  },
+  { additionalProperties: false },
+);
 
 export interface PanelOptions {
   db: Database;
@@ -93,13 +131,26 @@ export async function panelRoutes(app: FastifyInstance, opts: PanelOptions): Pro
     app.csrfProtection(request, reply, done);
   });
 
-  app.get("/", async (request, reply) => {
+  const typed = app.withTypeProvider<TypeBoxTypeProvider>();
+
+  typed.get("/", { schema: { querystring: HomeQuery } }, async (request, reply) => {
     const { user } = panelOf(request);
-    const [passkeys, identity, properties] = await Promise.all([
+    const scope = managedPropertiesFilter(catalogActorOf(request));
+    const now = new Date();
+    const staleDays = await readStaleDays(db);
+    const [passkeys, identity, properties, pending, digestOn] = await Promise.all([
       listPasskeys(db, user.id),
       site.identity(),
-      listProperties(db, managedPropertiesFilter(catalogActorOf(request))),
+      listProperties(db, scope),
+      loadPending({ db, scope, now, staleDays }),
+      readDigestPreference(db, user),
     ]);
+    const code = request.query.aviso;
+    const notice =
+      code && Object.hasOwn(HOME_NOTICES, code)
+        ? HOME_NOTICES[code as keyof typeof HOME_NOTICES]
+        : undefined;
+    const invalidDays = code === "prazo-invalido";
     // Só o dono atualiza o site, então só ele dispara a consulta e vê o aviso.
     const updateStatus = user.role === "owner" ? await updates.status() : undefined;
     const offers = properties.flatMap((property) => property.offers);
@@ -117,6 +168,18 @@ export async function panelRoutes(app: FastifyInstance, opts: PanelOptions): Pro
             Cadastrar imóvel
           </a>
         </PanelHead>
+        <p class="t2" data-pending-summary safe>
+          {pendingSummary(pendingCount(pending))}
+        </p>
+        <Notice message={notice} />
+        {invalidDays ? (
+          <div class="alert alert-err" role="alert">
+            <Icon name="x-circle" />
+            <span>Informe um prazo de 1 a 365 dias.</span>
+          </div>
+        ) : (
+          ""
+        )}
         {updateStatus ? (
           <UpdateNotice
             status={updateStatus}
@@ -136,6 +199,18 @@ export async function panelRoutes(app: FastifyInstance, opts: PanelOptions): Pro
         ) : (
           ""
         )}
+        <div class="home-grid" id="pendencias">
+          <div class="stack">
+            <PendingList groups={pending} csrf={shell.csrf} />
+          </div>
+          <DigestBox
+            enabled={digestOn}
+            emailConfigured={request.server.mailer.isConfigured()}
+            isOwner={user.role === "owner"}
+            staleDays={staleDays}
+            csrf={shell.csrf}
+          />
+        </div>
         <section class="stats" aria-label="Resumo">
           <a class="box stat" href="/painel/imoveis">
             <b class="num" safe>
@@ -218,6 +293,27 @@ export async function panelRoutes(app: FastifyInstance, opts: PanelOptions): Pro
     return reply.type("text/html; charset=utf-8").send(await html);
   });
 
+  // Cada pessoa liga ou desliga o próprio resumo semanal (#156).
+  typed.post("/resumo-semanal", { schema: { body: DigestBody } }, async (request, reply) => {
+    const { user } = panelOf(request);
+    const enabled = request.body.receber === "1";
+    await writeDigestPreference(db, user.id, enabled);
+    return reply.redirect(`/painel?aviso=resumo-${enabled ? "ligado" : "desligado"}`, 303);
+  });
+
+  // Prazo para pedir a reconfirmação da disponibilidade: só o dono muda (#156).
+  typed.post(
+    "/pendencias/prazo",
+    { schema: { body: StaleDaysBody }, onRequest: requireOwner },
+    async (request, reply) => {
+      const days = parseStaleDays(request.body.dias);
+      if (days === undefined) return reply.redirect("/painel?aviso=prazo-invalido", 303);
+      await writeStaleDays(db, days);
+      request.log.info("pendências: prazo de reconfirmação salvo");
+      return reply.redirect("/painel?aviso=prazo-salvo#pendencias", 303);
+    },
+  );
+
   app.post("/sair", async (request, reply) => {
     const result = await auth.api.signOut({ headers: authHeaders(request), returnHeaders: true });
     forwardSetCookies(reply, result.headers);
@@ -226,7 +322,9 @@ export async function panelRoutes(app: FastifyInstance, opts: PanelOptions): Pro
 
   await app.register(securityRoutes, { db, auth, site, prefix: "/seguranca" });
   await app.register(emailPanelRoutes, { site, email, prefix: "/email" });
-  await app.register(catalogRoutes, { db, site, storage, prefix: "/imoveis" });
+  await app.register(googlePanelRoutes, { db, site, baseUrl, prefix: "/google" });
+  await app.register(catalogRoutes, { db, site, storage, baseUrl, prefix: "/imoveis" });
+  await app.register(statsPanelRoutes, { db, site, prefix: "/estatisticas" });
   await app.register(attributeRoutes, { db, site, prefix: "/imoveis/campos" });
   await app.register(siteRoutes, { db, site, storage, prefix: "/site" });
   await app.register(teamPanelRoutes, { db, site, storage, prefix: "/site/equipe" });

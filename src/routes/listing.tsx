@@ -1,5 +1,6 @@
 import type { FastifyPluginAsyncTypebox } from "@fastify/type-provider-typebox";
-import type { FastifyReply } from "fastify";
+import { eq } from "drizzle-orm";
+import type { FastifyReply, FastifyRequest } from "fastify";
 import { Type } from "typebox";
 import {
   findPublicListing,
@@ -15,6 +16,13 @@ import {
 } from "../catalog/model.js";
 import type { PublicPhoto } from "../catalog/photos.js";
 import type { Database } from "../db/client.js";
+import { offers } from "../db/schema.js";
+import {
+  listingJsonLd,
+  listingSeoDescription,
+  listingSeoTitle,
+  serializeJsonLd,
+} from "../seo/listing.js";
 import { formatCreci } from "../site/creci.js";
 import {
   type SiteIdentity,
@@ -23,6 +31,8 @@ import {
   SOCIAL_NETWORKS,
   whatsappUrl,
 } from "../site/settings.js";
+import { countEvent, type StatsEvent } from "../stats/counters.js";
+import { SOURCE_PARAM, shouldCount, type TrafficSource, trafficSource } from "../stats/model.js";
 import {
   attributeValueText,
   characteristicItems,
@@ -32,7 +42,13 @@ import {
 } from "../views/catalog.js";
 import { Icon } from "../views/icons.js";
 import { photoOgUrl, photoVariantUrl, portraitImage, responsivePhoto } from "../views/images.js";
-import { PriceLine, PUBLIC_PHOTO_PREFIX, PURPOSE_BADGES } from "../views/offer-card.js";
+import {
+  ConditionsList,
+  CostsBlock,
+  PriceLine,
+  PUBLIC_PHOTO_PREFIX,
+  PURPOSE_BADGES,
+} from "../views/offer-card.js";
 import {
   EmptyState,
   IDENTITY_PREFIX,
@@ -53,13 +69,36 @@ export interface ListingOptions {
 /** Script do carrossel e do lightbox (melhoria progressiva). */
 export const GALLERY_SCRIPT = "/assets/galeria.js";
 
+/** Fotos nos dados estruturados: as primeiras bastam para o Google. */
+const MAX_STRUCTURED_PHOTOS = 5;
+
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
 const Params = Type.Object({ id: Type.String({ maxLength: 60 }) }, { additionalProperties: false });
 const Query = Type.Object(
-  { finalidade: Type.Optional(Type.String({ maxLength: 20 })) },
+  {
+    finalidade: Type.Optional(Type.String({ maxLength: 20 })),
+    // Origem da visita (ADR-010): valor fora da lista é ignorado, sem erro.
+    [SOURCE_PARAM]: Type.Optional(Type.String()),
+  },
   { additionalProperties: false },
 );
+const ContactParams = Type.Object(
+  { offerId: Type.String({ maxLength: 60 }) },
+  { additionalProperties: false },
+);
+const ContactQuery = Type.Object(
+  { [SOURCE_PARAM]: Type.Optional(Type.String()) },
+  { additionalProperties: false },
+);
+
+/** Clique no WhatsApp do anúncio: conta e redireciona (ADR-010). */
+export const CONTACT_PREFIX = "/whatsapp/";
+
+/** Endereço do botão do WhatsApp, com a origem da visita da página. */
+export function contactPath(offerId: string, source: TrafficSource): string {
+  return `${CONTACT_PREFIX}${offerId}?${SOURCE_PARAM}=${source}`;
+}
 
 /** Código curto do imóvel, para a mensagem e o cabeçalho: o começo do id. */
 export function listingCode(id: string): string {
@@ -79,20 +118,6 @@ const PRICE_LABELS: Record<OfferPurpose, string> = {
 export function whatsappMessage(listing: PublicListing, url: string): string {
   const offer = listing.featured;
   return `Olá! Vi no site o imóvel "${listing.property.title}" (cód. ${listingCode(listing.id)}), ${PURPOSE_PHRASES[offer.purpose]} ${formatOfferPrice(offer.purpose, offer.priceCents)}. Ainda está disponível?\n${url}`;
-}
-
-/**
- * Resumo para a busca e a prévia: "À venda e para alugar · 3 quartos · 120 m²
- * · Centro, Cidade". Só a primeira finalidade leva a inicial maiúscula.
- */
-function summaryText(listing: PublicListing): string {
-  const joined = listing.offers
-    .map((offer) => PURPOSE_BADGES[offer.purpose].toLocaleLowerCase("pt-BR"))
-    .join(" e ");
-  const purposes = joined.charAt(0).toLocaleUpperCase("pt-BR") + joined.slice(1);
-  const features = characteristicItems(listing.property).map((item) => item.text);
-  const place = locationText({ ...listing.location, reference: "" });
-  return [purposes, ...features, place].filter(Boolean).join(" · ");
 }
 
 /** Outra oferta do imóvel, com o link que a destaca. */
@@ -365,18 +390,22 @@ function ListingPage({
   listing,
   identity,
   url,
+  source,
 }: {
   listing: PublicListing;
   identity: SiteIdentity;
   url: string;
+  /** Origem desta visita, levada ao clique no WhatsApp (ADR-010). */
+  source: TrafficSource;
 }): JSX.Element {
   const { property, featured } = listing;
   const others = listing.offers.slice(1);
-  const whatsapp = offerWhatsapp(listing, identity.whatsapp);
-  const chatUrl = whatsapp
-    ? `${whatsappUrl(whatsapp)}?text=${encodeURIComponent(whatsappMessage(listing, url))}`
+  // O botão passa pela rota que conta o clique e redireciona ao WhatsApp.
+  const chatUrl = offerWhatsapp(listing, identity.whatsapp)
+    ? contactPath(featured.id, source)
     : undefined;
-  const shareUrl = `https://wa.me/?text=${encodeURIComponent(`${property.title}\n${url}`)}`;
+  // Quem abre o anúncio pelo compartilhamento conta como vindo do WhatsApp.
+  const shareUrl = `https://wa.me/?text=${encodeURIComponent(`${property.title}\n${url}?${SOURCE_PARAM}=wa`)}`;
   const place = locationText({ ...listing.location, reference: "" });
   const fullPlace = locationText(listing.location);
   const point = listing.location.point;
@@ -488,6 +517,8 @@ function ListingPage({
           ) : (
             ""
           )}
+          <CostsBlock offer={featured} />
+          <ConditionsList offer={featured} />
           {listing.attributes.length > 0 ? (
             <section class="stack" aria-labelledby="detalhes">
               <h2 id="detalhes">Mais detalhes</h2>
@@ -543,7 +574,7 @@ function ListingPage({
           <div class="box stack show-wide-flex">
             {priceBlock}
             {chatUrl ? (
-              <a class="btn btn-primary btn-lg btn-block" href={chatUrl} rel="noopener noreferrer">
+              <a class="btn btn-primary btn-lg btn-block" href={chatUrl} rel="nofollow">
                 <Icon name="chat" />
                 Conversar no WhatsApp
               </a>
@@ -570,7 +601,7 @@ function ListingPage({
                 .join(" · ")}
             </span>
           </span>
-          <a class="btn btn-primary" href={chatUrl} rel="noopener noreferrer">
+          <a class="btn btn-primary" href={chatUrl} rel="nofollow">
             <Icon name="chat" />
             WhatsApp
           </a>
@@ -686,6 +717,29 @@ export const listingRoutes: FastifyPluginAsyncTypebox<ListingOptions> = async (
         ),
       );
 
+  const siteHost = new URL(baseUrl).host;
+  const sourceOf = (request: FastifyRequest, param: string | undefined) =>
+    trafficSource({ param, referer: request.headers.referer, siteHost });
+
+  /**
+   * Soma o evento ao contador do dia, se a requisição conta (sem robôs,
+   * pré-carregamento nem sessão do painel). Uma falha no contador não derruba
+   * a página nem o redirecionamento: só vai para o log, sem dados da visita.
+   */
+  async function count(
+    request: FastifyRequest,
+    offerId: string,
+    source: TrafficSource,
+    event: StatsEvent,
+  ) {
+    if (!shouldCount(request)) return;
+    try {
+      await countEvent(db, { offerId, source, event });
+    } catch (error) {
+      request.log.warn({ err: error }, "Falha ao somar a estatística do anúncio.");
+    }
+  }
+
   async function load(id: string, finalidade: string | undefined) {
     if (!UUID.test(id)) return null;
     const purpose = finalidade && isOfferPurpose(finalidade) ? finalidade : undefined;
@@ -702,17 +756,24 @@ export const listingRoutes: FastifyPluginAsyncTypebox<ListingOptions> = async (
       ]);
       if (!listing) return notFound(reply, identity);
       if (listing === "gone") return gone(reply, identity);
+      const source = sourceOf(request, request.query[SOURCE_PARAM]);
       const url = new URL(`/imoveis/${listing.id}`, baseUrl).href;
       const cover = listing.photos[0];
       const price = formatOfferPrice(listing.featured.purpose, listing.featured.priceCents);
+      const photoUrls = listing.photos
+        .slice(0, MAX_STRUCTURED_PHOTOS)
+        .map(
+          (photo) => new URL(responsivePhoto(PUBLIC_PHOTO_PREFIX, photo, 1200).src, baseUrl).href,
+        );
       const html = await (
         <PublicPage
           identity={identity}
-          title={`${listing.property.title} · ${price} · ${identity.name}`}
+          title={listingSeoTitle(listing, identity.name)}
           current="imoveis"
           scripts={listing.photos.length > 0 ? [assetUrl(GALLERY_SCRIPT)] : []}
           meta={{
-            description: summaryText(listing),
+            description: listingSeoDescription(listing),
+            jsonLd: serializeJsonLd(listingJsonLd(listing, { url, photoUrls })),
             siteName: identity.name,
             ogTitle: `${listing.property.title} · ${price}`,
             canonical: url,
@@ -722,10 +783,51 @@ export const listingRoutes: FastifyPluginAsyncTypebox<ListingOptions> = async (
             ogImageAlt: cover ? `Foto principal: ${listing.property.title}` : undefined,
           }}
         >
-          <ListingPage listing={listing} identity={identity} url={url} />
+          <ListingPage listing={listing} identity={identity} url={url} source={source} />
         </PublicPage>
       );
+      await count(request, listing.featured.id, source, "view");
       return reply.type("text/html; charset=utf-8").send(html);
+    },
+  );
+
+  /**
+   * Clique no WhatsApp do anúncio (ADR-010): conta o clique na origem da visita
+   * e redireciona (303) ao WhatsApp com a mensagem pronta. Funciona sem
+   * JavaScript. Oferta fora do ar volta à página do imóvel (que responde 410)
+   * sem contar; oferta que não existe, 404.
+   */
+  app.get(
+    `${CONTACT_PREFIX}:offerId`,
+    { schema: { params: ContactParams, querystring: ContactQuery } },
+    async (request, reply) => {
+      const { offerId } = request.params;
+      const [offer] = UUID.test(offerId)
+        ? await db
+            .select({ propertyId: offers.propertyId, purpose: offers.purpose })
+            .from(offers)
+            .where(eq(offers.id, offerId))
+            .limit(1)
+        : [];
+      if (!offer) return notFound(reply, await site.identity());
+      const [identity, listing] = await Promise.all([
+        site.identity(),
+        findPublicListing(db, offer.propertyId, offer.purpose),
+      ]);
+      const listingPath = `/imoveis/${offer.propertyId}`;
+      const live = listing && listing !== "gone" && listing.featured.id === offerId;
+      const whatsapp = live ? offerWhatsapp(listing, identity.whatsapp) : undefined;
+      if (!live || !whatsapp) {
+        return reply.redirect(`${listingPath}?finalidade=${offer.purpose}`, 303);
+      }
+      await count(request, offerId, sourceOf(request, request.query[SOURCE_PARAM]), "whatsapp");
+      const url = new URL(listingPath, baseUrl).href;
+      const chatUrl = `${whatsappUrl(whatsapp)}?text=${encodeURIComponent(whatsappMessage(listing, url))}`;
+      return reply
+        .header("cache-control", "no-store")
+        .header("referrer-policy", "no-referrer")
+        .header("x-robots-tag", "noindex, nofollow")
+        .redirect(chatUrl, 303);
     },
   );
 
