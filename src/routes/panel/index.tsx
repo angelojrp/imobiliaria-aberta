@@ -1,6 +1,6 @@
 import fastifyMultipart from "@fastify/multipart";
 import type { TypeBoxTypeProvider } from "@fastify/type-provider-typebox";
-import type { FastifyInstance } from "fastify";
+import type { FastifyInstance, FastifyRequest } from "fastify";
 import { Type } from "typebox";
 import type { Auth } from "../../auth/auth.js";
 import { authHeaders, forwardSetCookies, loadPanelContext } from "../../auth/fastify.js";
@@ -26,6 +26,7 @@ import { InstalledVersion, UpdateNotice } from "../../views/updates.js";
 import { attributeRoutes } from "./attributes.js";
 import { catalogRoutes } from "./catalog.js";
 import { catalogActorOf, panelOf, requireOwner } from "./context.js";
+import { dataPanelRoutes } from "./data.js";
 import { emailPanelRoutes } from "./email.js";
 import { googlePanelRoutes } from "./google.js";
 import { marketplacePanelRoutes } from "./marketplace.js";
@@ -36,6 +37,7 @@ import { securityRoutes } from "./security.js";
 import { siteRoutes } from "./site.js";
 import { statsPanelRoutes } from "./stats.js";
 import { teamPanelRoutes } from "./team.js";
+import { cleanUploads, saveToDisk } from "./upload.js";
 
 /** Avisos do Início (#156), por código fixo; nunca refletidos da URL. */
 const HOME_NOTICES = {
@@ -127,11 +129,23 @@ export async function panelRoutes(app: FastifyInstance, opts: PanelOptions): Pro
       headerPairs: 100,
     },
     // Guarda o nome só para a mensagem de erro; o arquivo nunca é salvo com ele.
-    async onFile(part) {
-      const data = await part.toBuffer();
-      (part as unknown as { value: unknown }).value = { filename: part.filename, data };
+    // A rota com uploadToDisk (importação, #25) recebe o arquivo num temporário.
+    async onFile(this: FastifyRequest, part) {
+      const value = this.routeOptions.config.uploadToDisk
+        ? await saveToDisk(this, part)
+        : { filename: part.filename, data: await part.toBuffer() };
+      (part as unknown as { value: unknown }).value = value;
     },
   });
+  app.decorateRequest("uploadDirs", null);
+  // O temporário sai antes da resposta (onSend), inclusive na recusa do CSRF;
+  // onRequestAbort e onResponse cobrem a conexão que caiu no meio.
+  app.addHook("onSend", async (request, _reply, payload) => {
+    await cleanUploads(request);
+    return payload;
+  });
+  app.addHook("onRequestAbort", cleanUploads);
+  app.addHook("onResponse", cleanUploads);
 
   // CSRF antes da validação do corpo: requisição sem token recebe 403, nunca 400.
   app.addHook("preValidation", (request, reply, done) => {
@@ -339,6 +353,7 @@ export async function panelRoutes(app: FastifyInstance, opts: PanelOptions): Pro
   await app.register(googlePanelRoutes, { db, site, baseUrl, prefix: "/google" });
   await app.register(marketplacePanelRoutes, { db, site, baseUrl, prefix: "/marketplace" });
   await app.register(portalPanelRoutes, { db, site, portals, prefix: "/portais" });
+  await app.register(dataPanelRoutes, { db, site, storage, prefix: "/dados" });
   await app.register(catalogRoutes, { db, site, storage, baseUrl, prefix: "/imoveis" });
   await app.register(statsPanelRoutes, { db, site, prefix: "/estatisticas" });
   await app.register(attributeRoutes, { db, site, prefix: "/imoveis/campos" });

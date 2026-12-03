@@ -177,9 +177,9 @@ export const DESCRIPTION_MAX = 5000;
 /** Títulos acima de ~60 caracteres são cortados nos resultados do Google; 70 dá folga. */
 export const SEO_TITLE_MAX = 70;
 export const SEO_DESCRIPTION_MAX = 160;
-const COUNT_MAX = 99;
+export const COUNT_MAX = 99;
 /** 10.000 hectares, em m². */
-const AREA_MAX = 100_000_000;
+export const AREA_MAX = 100_000_000;
 export const REFERENCE_MAX = 200;
 
 /** Inteiro opcional; aceita ponto de milhar ("1.200"). undefined = inválido. */
