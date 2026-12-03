@@ -20,6 +20,7 @@ src/
   media/           conferência e limpeza das imagens (images.ts) e armazenamento das fotos (storage.ts)
   site/            identidade do site: nome, cidades, cor, contatos, logotipo e foto (settings.ts)
   seo/             título, descrição e JSON-LD do imóvel (listing.ts); mapa do site e robots.txt (sitemap.ts)
+  print/           QR Code da placa (qr.ts) e endereço e texto da ficha para imprimir (flyer.ts)
   stats/           estatísticas dos anúncios: origem, robôs, dias e períodos (model.ts); gravação, consolidação e relatório (counters.ts)
   pending/         pendências do Início e resumo semanal (#156): regras (model.ts), grupos e prazo (pending.ts), envio do resumo (digest.ts)
   updates/         versão instalada e consulta das versões publicadas (releases.ts)
@@ -334,6 +335,26 @@ O Início do painel lista o que fazer hoje, e quem quiser recebe toda segunda um
 - **Faça:** nos testes, o disparo pelo acesso vem desligado (`createTestApp`); para testá-lo, passe `weeklyDigest: { clock }` e espere `app.weeklyDigest.idle()`.
 - **Não faça:** ponha dado cadastrado (título do imóvel, nome) no assunto do e-mail nem mande HTML: o resumo é texto simples.
 - **Não faça:** segure a resposta da requisição para mandar o resumo: o hook só dispara e não espera.
+
+---
+
+## 8.3. Ficha para imprimir e QR Code da placa (#155)
+
+| Peça | Onde |
+| --- | --- |
+| Codificador de QR (`encodeQr`, `qrSvg`, `qrPng`) | [`src/print/qr.ts`](../../src/print/qr.ts) |
+| Endereço do QR (`qrTarget`) e descrição da ficha (`flyerDescription`) | [`src/print/flyer.ts`](../../src/print/flyer.ts) |
+| Página da ficha (`Ficha`) | [`src/views/ficha.tsx`](../../src/views/ficha.tsx), com [`assets/ficha.css`](../../assets/ficha.css) e [`assets/ficha.js`](../../assets/ficha.js) |
+| Rotas `/painel/imoveis/:id/ofertas/:offerId/ficha`, `qr.png` e `qr.svg` | [`src/routes/panel/print.tsx`](../../src/routes/panel/print.tsx) |
+
+### Faça / não faça
+
+- **Faça:** monte o endereço do QR só por `qrTarget`: o anúncio com `o=qr` (valor da lista do [§8.2](#82-estatísticas-dos-anúncios-154)). O QR é gerado no servidor por `src/print/qr.ts`; nenhuma imagem de QR vem de serviço externo.
+- **Faça:** alimente a ficha só com `PublicListing` (já cortado por `publicLocation`). O endereço exato e as coordenadas nunca entram nela.
+- **Faça:** registre rota nova de impressão dentro de `catalogRoutes`, para herdar o hook de escopo do corretor, e acrescente-a à lista de `test/broker.test.ts`.
+- **Faça:** mantenha a ficha em preto no branco, sem `style=` (CSP) e dentro de uma folha A4. Estilo novo vai em `assets/ficha.css`.
+- **Não faça:** troque `src/print/qr.ts` por uma biblioteca sem checar a licença (ADR-005, `make license-check`) e sem registrá-la no `NOTICE`. O codificador próprio cobre as versões 1 a 10 em nível M (até 213 bytes); um endereço maior lança `RangeError`.
+- **Não faça:** gere ficha ou QR de oferta que não esteja publicada e disponível.
 
 ---
 
