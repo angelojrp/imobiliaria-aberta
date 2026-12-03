@@ -1,6 +1,6 @@
 # ADR-006 — Modelo do catálogo: imóvel e oferta
 
-- **Status:** Aceito · implementado na issue #15 · atualizado em 2026-12-01 com o papel de corretor (#139) e em 2026-12-02 com as UFs e os municípios do IBGE (#163) e com os custos e as condições da oferta (#153)
+- **Status:** Aceito · implementado na issue #15 · atualizado em 2026-12-01 com o papel de corretor (#139); em 2026-12-02 com as UFs e os municípios do IBGE (#163) e com os custos e as condições da oferta (#153); e em 2026-12-03 com o mapeamento VRSync e RESO (#26)
 - **Data:** 2026-11-29
 - **Deciders:** agente autônomo na issue #15, a confirmar pelo dono do produto (angelojrp) na revisão do PR
 - **Escopo:** backend
@@ -106,7 +106,7 @@ Dono e assistente cadastram, editam, publicam e retiram ofertas de todos os imó
 
 - #15: tabelas `properties` e `offers`, painel em `/painel/imoveis` e lista de ofertas publicadas na página inicial.
 - #16, #17, #18 e #19 estendem o modelo nas próprias issues; #20 e #21 usam a consulta pública.
-- #26 revisa os tipos de imóvel e as finalidades à luz do VRSync e do RESO.
+- #26 revisa os tipos de imóvel e as finalidades à luz do VRSync e do RESO (ver [Atualização — mapeamento VRSync e RESO](#atualização--mapeamento-vrsync-e-reso-26)).
 
 ---
 
@@ -210,3 +210,12 @@ As condições são `boolean NOT NULL DEFAULT false`: desmarcada e "nunca inform
 - *Condomínio e IPTU zero como "isento":* adiada. Em branco já significa "não mostrar"; o valor precisa ser positivo, como o preço.
 
 Fora do escopo: mapeamento dos custos e das condições para VRSync e RESO (#26).
+
+## Atualização — mapeamento VRSync e RESO (#26)
+
+O [mapeamento VRSync e RESO](../research/vrsync-reso-mapping.md) revisou o vocabulário deste ADR. Nada muda no modelo por ora; o estudo registra propostas para as issues seguintes:
+
+- **Finalidades:** venda e aluguel continuam. A temporada existe nos dois padrões, mas segue fora do MVP.
+- **Tipos:** os cinco tipos continuam. Para o VRSync, eles são largos demais, sobretudo "Comercial". A proposta é um subtipo opcional com vocabulário fechado por tipo, decidido na #174, que é a primeira a precisar dele.
+- **Lacunas para os portais:** CEP (previsto na #174), bairro em toda oferta, 5 fotos em JPG e limites de tamanho do título e da descrição. A precisão "só o município" não tem equivalente no VRSync.
+- **Custos e condições (#153):** condomínio e IPTU têm equivalente nos dois padrões. Documentação em dia e FGTS não têm em nenhum; o feed próprio (#27) deve levá-los. Uma condição desmarcada nunca vira valor negativo nos padrões.

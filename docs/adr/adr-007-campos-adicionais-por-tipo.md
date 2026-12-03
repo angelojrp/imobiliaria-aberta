@@ -96,7 +96,7 @@ Desmarcar "Mostrar no site" tira o valor do site sem apagá-lo. Isso permite gua
 
 - #18: tabelas, tela `/painel/imoveis/campos`, formulário na página do imóvel e exibição na página inicial.
 - #20 e #21 usam os valores públicos vindos de `listPublishedOffers`.
-- #25 e #26 decidem como os campos entram na exportação e no mapeamento VRSync/RESO.
+- #25 e #26 decidem como os campos entram na exportação e no mapeamento VRSync/RESO. O [mapeamento](../research/vrsync-reso-mapping.md#campos-adicionais-adr-007) (#26) concluiu que nenhum dos dois padrões tem lugar para eles, porque os dois têm vocabulário fechado. A proposta é o feed próprio (#27) levar rótulo, valor e unidade dos campos públicos; os internos nunca saem.
 
 ---
 

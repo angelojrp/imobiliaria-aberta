@@ -1,0 +1,127 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  Exemplo fictício do estudo de mapeamento (#26): as ofertas de
+  catalog-examples.json no formato VRSync. Ver docs/research/vrsync-reso-mapping.md.
+
+  - Um Listing por imóvel (ListingID = id do imóvel). TransactionType vem das
+    ofertas publicadas e disponíveis do imóvel.
+  - A oferta de venda b2000000-...-0202 está retirada e não entra.
+  - O terreno c3000000-...-0003 não entra: a precisão autorizada é só o
+    município (o VRSync exige o bairro) e ele tem 2 fotos, uma em PNG
+    (o VRSync exige 5 fotos JPG). No painel, viraria pendência.
+  - PostalCode: o projeto ainda não guarda CEP (lacuna; campo previsto na #174).
+    O valor abaixo é o CEP geral do município, só para o exemplo ficar completo.
+-->
+<ListingDataFeed xmlns="http://www.vivareal.com/schemas/1.0/VRSync"
+                 xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+                 xsi:schemaLocation="http://www.vivareal.com/schemas/1.0/VRSync http://xml.vivareal.com/vrsync.xsd">
+  <Header>
+    <Provider>Open Real Estate</Provider>
+    <Email>contato@imoveis.example.com</Email>
+    <ContactName><![CDATA[Imóveis Exemplo]]></ContactName>
+    <PublishDate>2026-12-03T09:00:00</PublishDate>
+    <Telephone>(73) 99999-0000</Telephone>
+  </Header>
+  <Listings>
+    <Listing>
+      <ListingID>a1000000-0000-4000-8000-000000000001</ListingID>
+      <Title><![CDATA[Apartamento de 3 quartos perto da orla]]></Title>
+      <TransactionType>Sale/Rent</TransactionType>
+      <PublicationType>STANDARD</PublicationType>
+      <DetailViewUrl>https://imoveis.example.com/imoveis/a1000000-0000-4000-8000-000000000001</DetailViewUrl>
+      <Media>
+        <Item medium="image" primary="true">https://imoveis.example.com/fotos/a1000000-0000-4000-8000-0000000000f1.jpg</Item>
+        <Item medium="image">https://imoveis.example.com/fotos/a1000000-0000-4000-8000-0000000000f2.jpg</Item>
+        <Item medium="image">https://imoveis.example.com/fotos/a1000000-0000-4000-8000-0000000000f3.jpg</Item>
+        <Item medium="image">https://imoveis.example.com/fotos/a1000000-0000-4000-8000-0000000000f4.jpg</Item>
+        <Item medium="image">https://imoveis.example.com/fotos/a1000000-0000-4000-8000-0000000000f5.jpg</Item>
+      </Media>
+      <Details>
+        <UsageType>Residential</UsageType>
+        <PropertyType>Residential / Apartment</PropertyType>
+        <Description><![CDATA[Apartamento ventilado no terceiro andar, a quatro quadras da orla. Sala para dois ambientes, cozinha com armários, área de serviço e varanda. Prédio com portaria e elevador.]]></Description>
+        <!-- 520.000,00: o VRSync só aceita reais inteiros. -->
+        <ListPrice currency="BRL">520000</ListPrice>
+        <RentalPrice currency="BRL" period="Monthly">2800</RentalPrice>
+        <PropertyAdministrationFee currency="BRL">650</PropertyAdministrationFee>
+        <Iptu currency="BRL" period="Yearly">1440</Iptu>
+        <!-- 92,5 m²: o VRSync só aceita inteiros (perda de 0,5 m²). -->
+        <LivingArea unit="square metres">93</LivingArea>
+        <Bedrooms>3</Bedrooms>
+        <Bathrooms>2</Bathrooms>
+        <Garage type="Parking Space">1</Garage>
+        <!-- Condição do aluguel "Mobiliado". Financiamento, FGTS e documentação em dia (venda) não têm equivalente. -->
+        <Features>
+          <Feature>Furnished</Feature>
+        </Features>
+        <Warranties>
+          <Warranty>SECURITY_DEPOSIT</Warranty>
+        </Warranties>
+      </Details>
+      <!-- Precisão "neighborhood": sem referência e sem coordenadas, mesmo guardadas no painel. -->
+      <Location displayAddress="Neighborhood">
+        <Country abbreviation="BR">Brasil</Country>
+        <State abbreviation="BA">Bahia</State>
+        <City><![CDATA[Porto Seguro]]></City>
+        <Neighborhood><![CDATA[Centro]]></Neighborhood>
+        <PostalCode>45810-000</PostalCode>
+      </Location>
+      <ContactInfo>
+        <Name><![CDATA[Imóveis Exemplo]]></Name>
+        <Email>contato@imoveis.example.com</Email>
+        <Website>https://imoveis.example.com</Website>
+        <Telephone>(73) 99999-0000</Telephone>
+      </ContactInfo>
+    </Listing>
+    <Listing>
+      <ListingID>b2000000-0000-4000-8000-000000000002</ListingID>
+      <Title><![CDATA[Casa com quintal e duas vagas]]></Title>
+      <TransactionType>For Rent</TransactionType>
+      <PublicationType>STANDARD</PublicationType>
+      <DetailViewUrl>https://imoveis.example.com/imoveis/b2000000-0000-4000-8000-000000000002</DetailViewUrl>
+      <Media>
+        <Item medium="image" primary="true">https://imoveis.example.com/fotos/b2000000-0000-4000-8000-0000000000f1.jpg</Item>
+        <Item medium="image">https://imoveis.example.com/fotos/b2000000-0000-4000-8000-0000000000f2.jpg</Item>
+        <!-- A foto 3 foi enviada em WebP; o VRSync só aceita JPG. Seria preciso gerar uma variante JPG (lacuna). -->
+        <Item medium="image">https://imoveis.example.com/fotos/b2000000-0000-4000-8000-0000000000f3.jpg</Item>
+        <Item medium="image">https://imoveis.example.com/fotos/b2000000-0000-4000-8000-0000000000f4.jpg</Item>
+        <Item medium="image">https://imoveis.example.com/fotos/b2000000-0000-4000-8000-0000000000f5.jpg</Item>
+      </Media>
+      <Details>
+        <UsageType>Residential</UsageType>
+        <PropertyType>Residential / Home</PropertyType>
+        <Description><![CDATA[Casa térrea com dois quartos, sala, cozinha ampla e quintal gramado nos fundos. Rua calma, a cinco minutos do comércio do bairro. Garagem coberta para dois carros.]]></Description>
+        <RentalPrice currency="BRL" period="Monthly">1900</RentalPrice>
+        <Iptu currency="BRL" period="Monthly">45</Iptu>
+        <LivingArea unit="square metres">85</LivingArea>
+        <LotArea unit="square metres">300</LotArea>
+        <Bedrooms>2</Bedrooms>
+        <Bathrooms>1</Bathrooms>
+        <Garage type="Parking Space">2</Garage>
+        <Features>
+          <Feature>Pets Allowed</Feature>
+        </Features>
+        <Warranties>
+          <Warranty>INSURANCE_GUARANTEE</Warranty>
+        </Warranties>
+      </Details>
+      <!-- Precisão "point": coordenadas autorizadas. A referência é texto livre, não vira Address. -->
+      <Location displayAddress="Neighborhood">
+        <Country abbreviation="BR">Brasil</Country>
+        <State abbreviation="BA">Bahia</State>
+        <City><![CDATA[Santa Cruz Cabrália]]></City>
+        <Neighborhood><![CDATA[Coroa Vermelha]]></Neighborhood>
+        <PostalCode>45807-000</PostalCode>
+        <Latitude>-16.338</Latitude>
+        <Longitude>-39.022</Longitude>
+      </Location>
+      <!-- Name e Email são da empresa (obrigatórios); o telefone é o WhatsApp da corretora responsável. -->
+      <ContactInfo>
+        <Name><![CDATA[Imóveis Exemplo]]></Name>
+        <Email>contato@imoveis.example.com</Email>
+        <Website>https://imoveis.example.com</Website>
+        <Telephone>(73) 99999-0001</Telephone>
+      </ContactInfo>
+    </Listing>
+  </Listings>
+</ListingDataFeed>
