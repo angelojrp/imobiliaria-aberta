@@ -49,6 +49,10 @@ export const ConfigSchema = Type.Object({
     pattern: "^(https://[^\\s]+)?$",
   }),
 
+  // Endereço do marketplace (emissor OpenID Connect) para "Entrar com Google" (#37).
+  // Vazio desliga a opção; o acesso local (passkey e e-mail) não depende dele.
+  MARKETPLACE_URL: Type.String({ default: "", pattern: "^(https?://[^\\s?#]+)?$" }),
+
   // Página do assistente de atualização, aberta pelo link do aviso de versão nova.
   // O link leva só o domínio do site e a versão instalada. Vazio desliga o link.
   UPDATE_WIZARD_URL: Type.String({
@@ -63,6 +67,13 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
   const config = envSchema<Config>({ schema: ConfigSchema, data: env, dotenv: false });
   if (config.NODE_ENV === "production" && !config.BASE_URL.startsWith("https://")) {
     throw new Error("BASE_URL precisa usar https:// em produção.");
+  }
+  if (
+    config.NODE_ENV === "production" &&
+    config.MARKETPLACE_URL !== "" &&
+    !config.MARKETPLACE_URL.startsWith("https://")
+  ) {
+    throw new Error("MARKETPLACE_URL precisa usar https:// em produção.");
   }
   if (config.NODE_ENV === "production") checkProductionMediaDir(config.MEDIA_DIR);
   return config;

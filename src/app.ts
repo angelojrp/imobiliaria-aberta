@@ -7,6 +7,7 @@ import Fastify, { type FastifyRequest } from "fastify";
 import { createAuth, isSecureBaseUrl } from "./auth/auth.js";
 import { authBridgeRoutes } from "./auth/fastify.js";
 import { createMailer, type Mailer, type SmtpTransportFactory } from "./auth/mailer.js";
+import { marketplaceIssuer } from "./auth/marketplace-login.js";
 import { type Config, trustProxySetting } from "./config.js";
 import type { Database } from "./db/client.js";
 import { createStorage, type MediaStorage } from "./media/storage.js";
@@ -60,17 +61,27 @@ declare module "fastify" {
   }
 }
 
-// Política de conteúdo: só scripts e estilos do próprio site, sem inline.
-const CONTENT_SECURITY_POLICY = [
-  "default-src 'self'",
-  "script-src 'self'",
-  "style-src 'self'",
-  "img-src 'self' data:",
-  "object-src 'none'",
-  "base-uri 'self'",
-  "form-action 'self'",
-  "frame-ancestors 'none'",
-].join("; ");
+/**
+ * Política de conteúdo: só scripts e estilos do próprio site, sem inline. Com o
+ * marketplace ligado (#37), os formulários "Entrar com Google" e "Vincular"
+ * redirecionam para a autorização dele, e o form-action vale também para o
+ * redirecionamento.
+ */
+export function contentSecurityPolicy(marketplaceUrl: string | null): string {
+  const formAction = marketplaceUrl
+    ? `form-action 'self' ${new URL(marketplaceUrl).origin}`
+    : "form-action 'self'";
+  return [
+    "default-src 'self'",
+    "script-src 'self'",
+    "style-src 'self'",
+    "img-src 'self' data:",
+    "object-src 'none'",
+    "base-uri 'self'",
+    formAction,
+    "frame-ancestors 'none'",
+  ].join("; ");
+}
 
 /** Monta a aplicação sem abrir porta; os testes usam app.inject(). */
 export async function buildApp(
@@ -114,13 +125,15 @@ export async function buildApp(
   const appMailer = mailer ?? email;
   app.decorate("mailer", appMailer);
   const auth = createAuth({ config, db, mailer: appMailer, log: app.log });
+  const marketplaceUrl = marketplaceIssuer(config.MARKETPLACE_URL);
+  const csp = contentSecurityPolicy(marketplaceUrl);
 
   app.addHook("onSend", async (_request, reply) => {
     reply.header("x-content-type-options", "nosniff");
     reply.header("x-frame-options", "DENY");
     if (!reply.hasHeader("referrer-policy")) reply.header("referrer-policy", "same-origin");
     if (String(reply.getHeader("content-type") ?? "").startsWith("text/html")) {
-      reply.header("content-security-policy", CONTENT_SECURITY_POLICY);
+      reply.header("content-security-policy", csp);
     }
   });
 
@@ -166,7 +179,13 @@ export async function buildApp(
     email,
     migrationFailed: maintenance,
   });
-  await app.register(loginRoutes, { auth, site, mailer: appMailer });
+  await app.register(loginRoutes, {
+    auth,
+    site,
+    mailer: appMailer,
+    baseUrl: config.BASE_URL,
+    marketplace: marketplaceUrl !== null,
+  });
   const updates = createUpdateChecker({
     db,
     url: config.UPDATE_CHECK_URL,
@@ -183,6 +202,7 @@ export async function buildApp(
     baseUrl: config.BASE_URL,
     email,
     portals,
+    marketplaceLogin: marketplaceUrl !== null,
     prefix: "/painel",
   });
 

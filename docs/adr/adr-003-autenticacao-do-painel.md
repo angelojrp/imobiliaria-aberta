@@ -1,10 +1,10 @@
 # ADR-003 — Autenticação do painel
 
-- **Status:** Aceito · biblioteca escolhida (Better Auth) e implementada em 2026-11-28 (ver *Decisão*, item 4, e *Prova da biblioteca*) · revisado em 2026-11-30: SMTP opcional, passkey do dono no instalador e e-mail de envio configurado pelo painel (ver *Revisão de 2026-11-30*) · revisado em 2026-12-01: papel de corretor (ver *Revisão de 2026-12-01*)
+- **Status:** Aceito · biblioteca escolhida (Better Auth) e implementada em 2026-11-28 (ver *Decisão*, item 4, e *Prova da biblioteca*) · revisado em 2026-11-30: SMTP opcional, passkey do dono no instalador e e-mail de envio configurado pelo painel (ver *Revisão de 2026-11-30*) · revisado em 2026-12-01: papel de corretor (ver *Revisão de 2026-12-01*) · atualizado em 2026-12-03: "Entrar com Google" pelo marketplace, proposta em revisão (ver *Atualização — Entrar com Google pelo marketplace (#37)*)
 - **Data:** 2026-11-28
 - **Deciders:** angelojrp (dono do produto)
 - **Escopo:** backend
-- **Relacionado:** [ADR-001](adr-001-instalacao-individual.md), [ADR-002](adr-002-stack-da-aplicacao.md), [ADR-004](adr-004-conexao-com-o-marketplace.md), issues [#10](https://github.com/angelojrp/open-real-estate/issues/10), [#139](https://github.com/angelojrp/open-real-estate/issues/139), [#106](https://github.com/angelojrp/open-real-estate/issues/106) e [#107](https://github.com/angelojrp/open-real-estate/issues/107), [ADR-009](adr-009-wizard-de-instalacao.md), [blueprint-backend.yaml](../../architecture/blueprint/blueprint-backend.yaml), [handbook backend · segurança](../../architecture/handbook/handbook-backend.md#7-checklist-de-segurança)
+- **Relacionado:** [ADR-001](adr-001-instalacao-individual.md), [ADR-002](adr-002-stack-da-aplicacao.md), [ADR-004](adr-004-conexao-com-o-marketplace.md), issues [#10](https://github.com/angelojrp/open-real-estate/issues/10), [#37](https://github.com/angelojrp/open-real-estate/issues/37), [#139](https://github.com/angelojrp/open-real-estate/issues/139), [#106](https://github.com/angelojrp/open-real-estate/issues/106) e [#107](https://github.com/angelojrp/open-real-estate/issues/107), [ADR-009](adr-009-wizard-de-instalacao.md), [blueprint-backend.yaml](../../architecture/blueprint/blueprint-backend.yaml), [handbook backend · segurança](../../architecture/handbook/handbook-backend.md#7-checklist-de-segurança)
 
 ---
 
@@ -34,7 +34,7 @@ O login social parece o caminho mais fácil, mas na instalação individual cada
 
 O painel mostra usuários e papéis, passkeys por aparelho, sessões ativas com "sair de todas", histórico de acesso, estado da conexão com o marketplace e aviso de atualização.
 
-Entregue na issue #10: usuários e papéis (com convite, remoção e encerramento das sessões de outra pessoa, só para o dono), passkeys da própria pessoa (cadastro e remoção) e sessões da própria pessoa (encerrar uma ou todas). O histórico de acesso, o estado da conexão com o marketplace ([ADR-004](adr-004-conexao-com-o-marketplace.md)) e o aviso de atualização entram nas issues dessas funcionalidades.
+Entregue na issue #10: usuários e papéis (com convite, remoção e encerramento das sessões de outra pessoa, só para o dono), passkeys da própria pessoa (cadastro e remoção) e sessões da própria pessoa (encerrar uma ou todas). O histórico de acesso, o estado da conexão com o marketplace ([ADR-004](adr-004-conexao-com-o-marketplace.md)) e o aviso de atualização entram nas issues dessas funcionalidades. A #37 acrescentou o vínculo da própria pessoa com a conta do marketplace, para entrar com Google.
 
 ### 4. Biblioteca
 
@@ -62,7 +62,7 @@ Composição em volta da biblioteca:
 
 ### 6. Login com Google depois
 
-No P1, "Entrar com Google" passa pela conta do marketplace, que faz a ponte (OIDC) para a instalação. O acesso local (passkey e e-mail) continua disponível como reserva.
+No P1, "Entrar com Google" passa pela conta do marketplace, que faz a ponte (OIDC) para a instalação. O acesso local (passkey e e-mail) continua disponível como reserva. A implementação do lado da instalação está em [Atualização — Entrar com Google pelo marketplace (#37)](#atualização--entrar-com-google-pelo-marketplace-37).
 
 ---
 
@@ -188,3 +188,41 @@ Prova da biblioteca e implementação na issue [#10](https://github.com/angelojr
 - IP do visitante na hospedagem compartilhada: o carregador informa `127.0.0.1` em toda requisição ([ADR-002](adr-002-stack-da-aplicacao.md#validação-em-hospedagem-real)). Sem `TRUST_PROXY`, o limite de tentativas vale para todos os visitantes juntos: continua barrando força bruta, mas um ataque pode atrasar o pedido de link do dono por alguns minutos. A passkey tem um limite próprio, mais folgado (30 requisições por minuto), separado do pedido de link (5 a cada 15 minutos). Pendente: conferir na hospedagem se o IP real chega em `X-Forwarded-For` e, se chegar, documentar `TRUST_PROXY=127.0.0.1` no roteiro de instalação.
 - O limite de tentativas fica na memória do processo e zera quando a hospedagem reinicia a aplicação. Aceitável para uma instalação com um processo; revisar se houver mais de um. O mesmo vale para o e-mail de envio configurado pelo painel: com mais de um processo, os outros só o leem ao reiniciar.
 - O envio de teste faz o servidor abrir uma conexão com o endereço que o dono informa. O risco fica limitado porque só o dono usa a tela, só as portas 465 e 587 são aceitas, há limite de tentativas e a resposta mostra só uma mensagem fixa por código de erro, nunca a resposta do servidor.
+
+---
+
+## Atualização — Entrar com Google pelo marketplace (#37)
+
+Esta seção registra como a #37 implementou o item 6. É uma proposta para revisão no PR; o status do ADR continua com o dono do produto.
+
+### Como funciona
+
+A instalação é **cliente OpenID Connect** do marketplace, e o marketplace faz a ponte com o Google. Todo o fluxo é do plugin `genericOAuth` do Better Auth 1.7 (state no banco com cookie assinado, PKCE S256, nonce e conferência do `id_token` pelas chaves publicadas do marketplace). O projeto só configura o provedor (`src/auth/marketplace-login.ts`) e liga as telas.
+
+- **Ligado por `MARKETPLACE_URL`.** É o endereço do marketplace (o emissor OIDC). Vazio, o padrão enquanto o marketplace não existe, a opção não aparece e nenhuma rota dela responde. Em produção, exige `https://`.
+- **Sem cadastro por instalação.** O `client_id` é a URL de um documento de metadados publicado pelo próprio site, `https://<site>/oauth/client-metadata.json` (o modelo do *OAuth Client ID Metadata Document*), com o nome do site, o endereço de retorno (`/api/auth/callback/marketplace`) e `token_endpoint_auth_method: none`. É um cliente público, sem segredo: o PKCE protege a troca do código. O corretor não registra aplicativo em lugar nenhum, que era o problema da alternativa A.
+- **Vincular.** Em **Segurança › Entrar com Google**, a própria pessoa (dono, assistente ou corretor, como a passkey) clica em "Vincular conta do marketplace", entra no marketplace com Google e volta já vinculada. O vínculo exige sessão de até 1 dia, como cadastrar passkey, e o formulário tem CSRF. A conta do marketplace pode ter outro e-mail que o do painel.
+- **Entrar.** A tela `/entrar` ganha "Entrar com Google". Só entra a conta do marketplace vinculada: ela nunca cria usuário e nunca é ligada a um acesso pelo e-mail (`disableImplicitLinking`). Conta sem vínculo volta à tela de entrada com o aviso de vincular em Segurança. O nome e o e-mail do painel não mudam pelo marketplace.
+- **Desvincular.** Apaga o vínculo da própria pessoa na hora: a conta do marketplace deixa de entrar. As sessões já abertas continuam até a pessoa encerrá-las ("Sair de todas as sessões"); a confirmação avisa isso. Remover o acesso da pessoa apaga o vínculo junto.
+- **Sem o marketplace.** A passkey e o link por e-mail não dependem dele. O discovery do marketplace tem prazo de 3 s na inicialização; vencido, ou com o marketplace fora do ar, só "Entrar com Google" e "Vincular" falham, com aviso, e tentam de novo no clique seguinte.
+- **Superfície HTTP mínima.** Os endpoints de conta social do Better Auth (`/sign-in/social`, `/link-social`, `/unlink-account`, `/list-accounts`, `/get-access-token`, `/refresh-token`, `/account-info`) ficam desligados no roteador. As telas chamam `auth.api.*` no servidor; do fluxo, só o retorno fica exposto. Os tokens do marketplace ficam cifrados no banco, e o painel não os usa.
+
+### O que o marketplace precisa oferecer
+
+1. Discovery em `<MARKETPLACE_URL>/.well-known/openid-configuration`, com `issuer`, `authorization_endpoint`, `token_endpoint`, `jwks_uri` e `id_token_signing_alg_values_supported`.
+2. Aceitar como `client_id` a URL do documento de metadados do site: buscar o documento, conferir que o `client_id` dele é a própria URL e aceitar só os `redirect_uris` listados nele.
+3. Fluxo de código com PKCE S256, cliente público (sem `client_secret`), escopos `openid email`, e `id_token` com `sub` estável, `email` e o `nonce` recebido.
+4. O endpoint de autorização na mesma origem de `MARKETPLACE_URL`: o `form-action` da CSP do site libera só essa origem, e o navegador aplica o `form-action` também ao redirecionamento do formulário.
+
+### Alternativas consideradas
+
+- *Variáveis `MARKETPLACE_CLIENT_ID` e `MARKETPLACE_CLIENT_SECRET` por instalação:* rejeitada. Volta ao cadastro manual que a alternativa A rejeitou, agora no marketplace, e põe um segredo a mais na hospedagem.
+- *Registro dinâmico de cliente (RFC 7591) ao vincular:* rejeitada. O cliente teria de ser gravado no banco e o provedor montado em tempo de execução, o que a configuração do Better Auth não prevê; o documento de metadados dá o mesmo resultado sem estado.
+- *Ligar a conta pelo e-mail na primeira entrada:* rejeitada. Quem controlasse no marketplace uma conta com o e-mail do dono entraria sem ação dele, e desvincular não fecharia o caminho, que se refaria na entrada seguinte.
+- *Encerrar no desvínculo as sessões abertas pelo marketplace:* adiada. A sessão não guarda por onde a pessoa entrou; "Sair de todas as sessões" já cobre o caso de suspeita.
+
+### Riscos
+
+- **Conta do Google comprometida.** Quem a controla entra no painel enquanto houver vínculo. Mitigação: o vínculo é opcional, a passkey continua sendo a forma principal, e desvincular e "Sair de todas as sessões" fecham o acesso na hora.
+- **Marketplace comprometido.** Ele poderia emitir `id_token` para o `sub` vinculado. Mitigação: só abre o painel de quem vinculou; o dono desliga a opção esvaziando `MARKETPLACE_URL`.
+- **Dependência de um campo interno do Better Auth** (`genericOAuthPendingDiscovery`) no prazo do discovery. Mitigação: versão fixada e teste do marketplace que não responde.

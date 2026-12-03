@@ -79,6 +79,8 @@ export interface PanelOptions {
   email: AppMailer;
   /** Endereço e chave do feed dos portais (/painel/portais, #174). */
   portals: PortalKeys;
+  /** "Entrar com Google" pela conta do marketplace (#37): ligado com MARKETPLACE_URL. */
+  marketplaceLogin?: boolean;
 }
 
 /**
@@ -326,7 +328,13 @@ export async function panelRoutes(app: FastifyInstance, opts: PanelOptions): Pro
     return reply.redirect("/entrar?saiu=1", 303);
   });
 
-  await app.register(securityRoutes, { db, auth, site, prefix: "/seguranca" });
+  await app.register(securityRoutes, {
+    db,
+    auth,
+    site,
+    marketplaceLogin: opts.marketplaceLogin ?? false,
+    prefix: "/seguranca",
+  });
   await app.register(emailPanelRoutes, { site, email, prefix: "/email" });
   await app.register(googlePanelRoutes, { db, site, baseUrl, prefix: "/google" });
   await app.register(marketplacePanelRoutes, { db, site, baseUrl, prefix: "/marketplace" });
