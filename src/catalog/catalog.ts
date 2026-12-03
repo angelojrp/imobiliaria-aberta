@@ -21,7 +21,9 @@ import type {
 } from "./forms.js";
 import {
   type AttributeValueType,
+  type IptuPeriod,
   type LocationData,
+  type LocationPrecision,
   MAX_ATTRIBUTES_PER_TYPE,
   type MonthlyCosts,
   markedConditions,
@@ -389,6 +391,14 @@ export interface PublicOffer {
   purpose: OfferPurpose;
   priceCents: number;
   publishedAt: Date | null;
+  /** Última confirmação ou negação da disponibilidade (#75); null se nunca. */
+  availabilityCheckedAt: Date | null;
+  /** Mudança mais recente da oferta ou do imóvel (fotos e campos adicionais tocam o imóvel). */
+  updatedAt: Date;
+  /** Código do IBGE do município (#163); null no imóvel antigo ainda por confirmar. */
+  cityCode: number | null;
+  /** Precisão autorizada pelo corretor; `location` já vem cortada nela. */
+  locationPrecision: LocationPrecision;
   /** Custos mensais e condições marcadas (#153). */
   terms: PublicTerms;
   property: Pick<
@@ -424,6 +434,8 @@ export interface PublicOffer {
  */
 export interface PublicTerms {
   costs: MonthlyCosts | null;
+  /** IPTU como informado, no período do corretor; null se não informado (feed, #27). */
+  iptu: { cents: number; period: IptuPeriod } | null;
   conditions: OfferCondition[];
 }
 
@@ -452,6 +464,8 @@ export interface PublicOfferFilters {
   acceptsFinancing?: boolean;
   /** Só aluguéis que aceitam animais (#153). */
   acceptsPets?: boolean;
+  /** Só as ofertas marcadas para divulgação no marketplace (feed, ADR-004, #27). */
+  marketplace?: boolean;
 }
 
 /**
@@ -474,6 +488,10 @@ export async function listPublishedOffers(
       purpose: offers.purpose,
       priceCents: offers.priceCents,
       publishedAt: offers.publishedAt,
+      availabilityCheckedAt: offers.availabilityCheckedAt,
+      offerUpdatedAt: offers.updatedAt,
+      propertyUpdatedAt: properties.updatedAt,
+      cityCode: properties.cityCode,
       condoFeeCents: offers.condoFeeCents,
       iptuCents: offers.iptuCents,
       iptuPeriod: offers.iptuPeriod,
@@ -530,6 +548,8 @@ export async function listPublishedOffers(
         filters.acceptsPets
           ? and(eq(offers.purpose, "rent"), eq(offers.acceptsPets, true))
           : undefined,
+        // Divulgação (#27): soma-se a publicada e disponível, nunca as substitui.
+        filters.marketplace ? eq(offers.shareOnMarketplace, true) : undefined,
       ),
     )
     .orderBy(desc(offers.publishedAt), asc(offers.id));
@@ -546,6 +566,10 @@ export async function listPublishedOffers(
       purpose,
       priceCents,
       publishedAt,
+      availabilityCheckedAt,
+      offerUpdatedAt,
+      propertyUpdatedAt,
+      cityCode,
       condoFeeCents,
       iptuCents,
       iptuPeriod,
@@ -575,8 +599,14 @@ export async function listPublishedOffers(
       purpose,
       priceCents,
       publishedAt,
+      availabilityCheckedAt,
+      updatedAt: new Date(Math.max(offerUpdatedAt.getTime(), propertyUpdatedAt.getTime())),
+      // O município sempre aparece (é a menor precisão), então o código também pode sair.
+      cityCode: cityName === null ? null : cityCode,
+      locationPrecision,
       terms: {
         costs: monthlyCosts({ purpose, priceCents, condoFeeCents, iptuCents, iptuPeriod }),
+        iptu: iptuCents === null ? null : { cents: iptuCents, period: iptuPeriod },
         conditions: markedConditions(purpose, {
           acceptsFinancing,
           acceptsFgts,

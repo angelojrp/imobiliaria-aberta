@@ -37,7 +37,8 @@ project_structure:
     - "src/stats/ — estatísticas dos anúncios (ADR-010, #154): origem, robôs, dias e períodos (model.ts); gravação, consolidação e relatório (counters.ts)"
     - "src/pending/ — pendências do Início e resumo semanal (#156): regras puras (model.ts), grupos de pendências e prazo de reconfirmação (pending.ts), preferência, texto e envio do resumo (digest.ts)"
     - "src/updates/ — versão instalada e consulta das versões publicadas (releases.ts)"
-    - "src/routes/ — um plugin Fastify por área (health, home, seo, theme, maintenance, installer, login, photos, identity, panel/ com security, site, google, stats, catalog, attributes e photos; depois public, feed)"
+    - "src/marketplace/ — feed do marketplace (ADR-004, #27): contrato TypeBox (contract.ts), chave de somente leitura e escolha das ofertas (credentials.ts), montagem do feed (feed.ts) e OpenAPI gerado (openapi.ts)"
+    - "src/routes/ — um plugin Fastify por área (health, home, seo, theme, maintenance, installer, login, photos, identity, panel/ com security, site, google, marketplace, stats, catalog, attributes e photos; marketplace-feed)"
     - "assets/ — arquivos do navegador servidos por src/routes/assets.ts (sem build, sem inline): passkey.js, photos.js, confirmar.js (diálogo de confirmação do painel), copiar.js (botão Copiar do endereço do mapa), site.css (CSS base), icones.svg (sprite) e fonts/ (Figtree, OFL-1.1)"
     - "src/views/ — componentes TSX compartilhados (layout, formulários, campos do catálogo, aviso de versão)"
     - "drizzle/ — migrações SQL geradas pelo drizzle-kit, versionadas"
@@ -126,8 +127,9 @@ project_structure:
       responsibility: "Páginas públicas, busca e anúncio com WhatsApp."
       implemented: "Página inicial com o catálogo e a busca por finalidade, tipo e localidade (src/routes/home.tsx, #20), redesenhada com o sistema visual (ADR-008, #65): cabeçalho, chamada, busca, atalhos por tipo, cartões, resultados com filtros removíveis, estados vazios e rodapé (src/views/site.tsx, src/views/offer-card.tsx). Página Sobre (/sobre, src/routes/about.tsx, #66): 404 e fora do menu sem a história. Página Equipe (/equipe, src/routes/team.tsx, #67): só com 2 ou mais pessoas visíveis; com 1, o cartão dela fica na home. Página Contato (/contato, src/routes/contact.tsx, #68): sem formulário nem mapa de terceiros; existe com ao menos um meio de contato (hasContact). Busca com cada imóvel uma vez (listPublishedListings, #74): o cartão traz todas as ofertas publicadas e disponíveis e destaca a da finalidade filtrada; o título é o único link e cobre o cartão. Página do imóvel (/imoveis/:id, src/routes/listing.tsx, #21): carrossel em scroll-snap com âncoras #foto-n, lightbox em <dialog> (assets/galeria.js, melhoria progressiva; sem JavaScript, /imoveis/:id/fotos), WhatsApp do corretor responsável ou do site com mensagem pronta (pela rota que conta o clique, /whatsapp/:offerId, ADR-010), canonical e Open Graph; 410 quando nenhuma oferta está no ar e 404 para endereço que não existe."
     marketplace_feed:
-      status: planned
+      status: implemented
       responsibility: "Feed autenticado e autorização do marketplace (ADR-004)."
+      implemented: "Lado da instalação (#27): GET /api/marketplace/v1/offers com Bearer (src/routes/marketplace-feed.ts); tela /painel/marketplace, só do dono, para conectar, trocar a chave, desligar e escolher as ofertas (src/routes/panel/marketplace.tsx); situação e revogação também na tela de Segurança. Contrato em docs/api/ (OpenAPI 3.1 gerado por npm run feed:openapi)."
   rules:
     - "ESM com imports relativos terminados em .js (inclusive para arquivos .ts/.tsx)."
     - "Sem top-level await em src/: a hospedagem pode carregar a entrada com require(). Use uma função main() async."
@@ -463,13 +465,18 @@ media:
 # ─────────────────────────────────────────────────────────────────────────────
 
 marketplace_feed:
-  status: planned
+  status: implemented
+  endpoint: "GET /api/marketplace/v1/offers, Authorization: Bearer <chave>; 200 com o feed, 401 (WWW-Authenticate: Bearer) sem chave ativa válida, 429 acima do limite"
+  storage: "marketplace_credentials (token_hash SHA-256 único, token_hint, created_by_user_id, created_at, last_used_at, revoked_at) e offers.share_on_marketplace (padrão true)"
   rules:
-    - "Credencial de somente leitura, guardada como hash, revogável pelo dono."
-    - "Só ofertas publicadas, disponíveis e marcadas para divulgação, com localização pública."
-    - "Sem dados internos (proprietário, observações, endereço oculto, usuários)."
-    - "Contrato JSON versionado e documentado em OpenAPI."
-    - "Limite de requisições por credencial."
+    - "A conexão começa desligada: sem chave ativa, o feed responde 401. Só o dono liga, em /painel/marketplace (requireOwner, CSRF)."
+    - "Credencial de somente leitura: 256 bits aleatórios com o prefixo ore_feed_, mostrada uma única vez (página no-store, nunca na URL nem no log) e guardada só como SHA-256. No máximo uma ativa; gerar outra revoga a anterior na mesma transação."
+    - "Revogar (tela Marketplace ou Segurança) grava revoked_at; a consulta seguinte recebe 401. A chave só é lida do cabeçalho Authorization, nunca da URL."
+    - "Só ofertas publicadas, disponíveis e marcadas para divulgação (listPublishedOffers com o filtro marketplace), com a localização de publicLocation."
+    - "Sem dados internos (proprietário, observações, endereço oculto, campos adicionais internos, usuários, autor do cadastro, pessoas ocultas da Equipe, estatísticas). O schema de resposta do Fastify descarta o que não está no contrato."
+    - "Contrato JSON versionado (caminho /v1 e version MAJOR.MINOR no corpo) e documentado em OpenAPI 3.1 gerado dos schemas TypeBox (src/marketplace/contract.ts). Campo novo opcional sobe o MINOR; mudança incompatível abre /v2."
+    - "Limite de 60 requisições por minuto por credencial (balde pelo hash da chave; sem chave, pelo IP de TRUST_PROXY)."
+    - "last_used_at é gravado no máximo a cada 5 minutos, para não escrever a cada consulta."
 
 # ─────────────────────────────────────────────────────────────────────────────
 # TESTES

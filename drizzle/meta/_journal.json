@@ -127,6 +127,13 @@
       "when": 1796266076192,
       "tag": "0017_bairros",
       "breakpoints": true
+    },
+    {
+      "idx": 18,
+      "version": "5",
+      "when": 1796267521446,
+      "tag": "0018_feed_do_marketplace",
+      "breakpoints": true
     }
   ]
 }

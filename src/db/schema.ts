@@ -157,6 +157,31 @@ export const weeklyDigests = mysqlTable("weekly_digests", {
   updatedAt: datetime("updated_at", { fsp: 3 }).notNull(),
 });
 
+/**
+ * Credenciais de somente leitura do feed do marketplace (ADR-004, #27). Guarda
+ * só o SHA-256 da chave, mostrada ao dono uma única vez. No máximo uma ativa
+ * (revoked_at null); revogar grava a data e a próxima consulta é recusada.
+ */
+export const marketplaceCredentials = mysqlTable(
+  "marketplace_credentials",
+  {
+    id: varchar("id", { length: 36 }).primaryKey(),
+    /** SHA-256 da chave, em hexadecimal. */
+    tokenHash: char("token_hash", { length: 64 }).notNull().unique(),
+    /** Últimos caracteres da chave, para o dono reconhecê-la na tela. */
+    tokenHint: varchar("token_hint", { length: 8 }).notNull(),
+    /** Dono que gerou a chave; null depois que o acesso dele é removido. */
+    createdByUserId: varchar("created_by_user_id", { length: 36 }).references(() => users.id, {
+      onDelete: "set null",
+    }),
+    createdAt: datetime("created_at", { fsp: 3 }).notNull(),
+    /** Última consulta aceita, gravada no máximo a cada alguns minutos. */
+    lastUsedAt: datetime("last_used_at", { fsp: 3 }),
+    revokedAt: datetime("revoked_at", { fsp: 3 }),
+  },
+  (table) => [index("marketplace_credentials_revoked_at_idx").on(table.revokedAt)],
+);
+
 // ─────────────────────────────────────────────────────────────────────────────
 // Localidades (#163). UFs e municípios da lista oficial do IBGE, carregados por
 // migração a partir de data/ibge/*.csv (scripts/ibge-localidades.ts). São
@@ -341,6 +366,11 @@ export const offers = mysqlTable(
     available: boolean("available").notNull().default(true),
     /** Última vez que alguém do painel confirmou ou negou a disponibilidade; null se nunca. */
     availabilityCheckedAt: datetime("availability_checked_at", { fsp: 3 }),
+    /**
+     * Divulgada no feed do marketplace (ADR-004, #27) enquanto publicada e
+     * disponível. Padrão: todas; só o dono desmarca, em /painel/marketplace.
+     */
+    shareOnMarketplace: boolean("share_on_marketplace").notNull().default(true),
     createdAt: datetime("created_at", { fsp: 3 }).notNull(),
     updatedAt: datetime("updated_at", { fsp: 3 }).notNull(),
   },
