@@ -293,6 +293,10 @@ export const contactPanelRoutes: FastifyPluginAsyncTypebox<ContactPanelOptions> 
               <Icon name="chat" />
               Responder no WhatsApp
             </a>
+            <a class="btn btn-secondary" href={`/painel/agenda?contato=${contact.id}#marcar`}>
+              <Icon name="calendar" />
+              Marcar visita
+            </a>
             <form class="stack lead-status" method="post" action={`${url}/situacao`}>
               <CsrfField token={shell.csrf} />
               <div class="field">

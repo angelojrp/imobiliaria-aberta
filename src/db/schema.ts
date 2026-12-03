@@ -14,6 +14,7 @@ import {
   uniqueIndex,
   varchar,
 } from "drizzle-orm/mysql-core";
+import type { VisitStatus } from "../agenda/model.js";
 import type {
   AttributeValueType,
   LocationPrecision,
@@ -414,3 +415,63 @@ export const contacts = mysqlTable(
     index("contacts_assigned_created_idx").on(table.assignedMemberId, table.createdAt),
   ],
 );
+
+/**
+ * Visitas da agenda do painel (#169, ADR-010). A visita é a um imóvel, feita
+ * por um usuário do painel, para um contato do site (#166) ou para uma pessoa
+ * com nome avulso, que pediu por outro canal. O nome da visita ligada a um
+ * contato vem do contato (não é copiado): apagar o contato já o tira daqui.
+ */
+export const visits = mysqlTable(
+  "visits",
+  {
+    id: varchar("id", { length: 36 }).primaryKey(),
+    propertyId: varchar("property_id", { length: 36 })
+      .notNull()
+      .references(() => properties.id, { onDelete: "cascade" }),
+    /** Pedido do site (#166) que originou a visita; null na visita com nome avulso. */
+    contactId: varchar("contact_id", { length: 36 }).references(() => contacts.id, {
+      onDelete: "set null",
+    }),
+    /** Nome avulso (sem contato); null na visita ligada a um contato e depois do prazo. */
+    guestName: varchar("guest_name", { length: 120 }),
+    /** Usuário do painel que faz a visita; remover o acesso deixa a visita sem corretor. */
+    agentUserId: varchar("agent_user_id", { length: 36 }).references(() => users.id, {
+      onDelete: "set null",
+    }),
+    /** Início da visita (UTC); toda visita dura uma hora. */
+    startsAt: datetime("starts_at", { fsp: 3 }).notNull(),
+    status: varchar("status", { length: 10 }).$type<VisitStatus>().notNull(),
+    /** Retorno registrado depois da visita feita (texto livre); null depois de apagado. */
+    feedback: varchar("feedback", { length: 500 }),
+    /** Versão do convite (.ics, SEQUENCE): sobe a cada remarcação. */
+    sequence: int("sequence", { unsigned: true }).notNull().default(0),
+    createdByUserId: varchar("created_by_user_id", { length: 36 }).references(() => users.id, {
+      onDelete: "set null",
+    }),
+    createdAt: datetime("created_at", { fsp: 3 }).notNull(),
+    updatedAt: datetime("updated_at", { fsp: 3 }).notNull(),
+    /** Quando o nome avulso e o retorno foram apagados pelo prazo (ADR-010 §3). */
+    anonymizedAt: datetime("anonymized_at", { fsp: 3 }),
+  },
+  (table) => [
+    index("visits_starts_at_idx").on(table.startsAt),
+    index("visits_agent_starts_idx").on(table.agentUserId, table.startsAt),
+    index("visits_contact_idx").on(table.contactId),
+  ],
+);
+
+/**
+ * Endereço da agenda que o calendário do celular assina (#169, ADR-010 §6):
+ * uma chave por usuário, guardada como hash SHA-256 (para achar o usuário) e
+ * cifrada com encryptSecret (para o painel mostrar o endereço de novo). Trocar
+ * a chave ou remover o acesso revoga o endereço na hora.
+ */
+export const calendarFeeds = mysqlTable("calendar_feeds", {
+  userId: varchar("user_id", { length: 36 })
+    .primaryKey()
+    .references(() => users.id, { onDelete: "cascade" }),
+  keyHash: varchar("key_hash", { length: 64 }).notNull().unique(),
+  keyEncrypted: varchar("key_encrypted", { length: 255 }).notNull(),
+  createdAt: datetime("created_at", { fsp: 3 }).notNull(),
+});

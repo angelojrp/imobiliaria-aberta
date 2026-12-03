@@ -2901,6 +2901,100 @@ form.inline {
   min-width: 0;
 }
 
+/* ---------- Agenda de visitas no painel (#169) ---------- */
+.week-nav {
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.agenda {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 20px;
+  align-items: start;
+}
+.visit-week {
+  padding: 4px 16px;
+}
+.visit-day {
+  display: grid;
+  gap: 8px;
+  padding: 12px 0;
+}
+.visit-day + .visit-day {
+  border-top: 1px solid var(--line);
+}
+.visit-day-h {
+  font-size: 14px;
+  color: var(--text-2);
+}
+.visit-list {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.visit-row {
+  display: grid;
+  grid-template-columns: 56px minmax(0, 1fr);
+  gap: 6px 12px;
+  align-items: center;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-md);
+}
+.visit-row[data-status="done"],
+.visit-row[data-status="canceled"] {
+  background: var(--surface-2);
+  border-color: var(--surface-2);
+}
+.visit-time {
+  font-size: 16px;
+  font-weight: 800;
+}
+.visit-main {
+  gap: 2px;
+  min-width: 0;
+}
+.visit-title {
+  color: var(--text);
+  font-weight: 700;
+  text-decoration: none;
+}
+.visit-title:hover {
+  text-decoration: underline;
+}
+.visit-row[data-status="canceled"] .visit-title {
+  text-decoration: line-through;
+}
+.visit-status {
+  grid-column: 2;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
+.visit-aside h2 {
+  font-size: 18px;
+}
+.visit-form {
+  gap: 12px;
+}
+.visit-when {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+.visit-detail {
+  max-width: 560px;
+}
+.visit-detail h2 {
+  font-size: 18px;
+}
+.feed {
+  max-width: 640px;
+}
+
 /* ---------- Pontos de quebra (o mesmo HTML no celular e no desktop) ---------- */
 @media (min-width: 560px) {
   .cards,
@@ -2916,6 +3010,16 @@ form.inline {
     grid-template-columns: minmax(0, 1fr) 180px 200px;
   }
   .lead-when {
+    justify-content: flex-end;
+  }
+  .agenda {
+    grid-template-columns: minmax(0, 1fr) 380px;
+  }
+  .visit-row {
+    grid-template-columns: 56px minmax(0, 1fr) auto;
+  }
+  .visit-status {
+    grid-column: auto;
     justify-content: flex-end;
   }
   h1 {

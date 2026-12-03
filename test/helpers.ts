@@ -26,6 +26,7 @@ import {
   teamMembers,
   users,
   verifications,
+  visits,
 } from "../src/db/schema.js";
 
 export const TEST_BASE_URL = "https://imobiliaria-exemplo.test";
@@ -159,6 +160,7 @@ export async function resetAuthData(db: Database): Promise<void> {
 
 /** Apaga imóveis, ofertas, fotos, campos adicionais e os contatos dos anúncios do banco de testes. */
 export async function resetCatalogData(db: Database): Promise<void> {
+  await db.delete(visits);
   await db.delete(contacts);
   await db.delete(propertyPhotos);
   await db.delete(propertyAttributeValues);

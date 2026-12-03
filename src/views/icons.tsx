@@ -19,6 +19,7 @@ export const ICON_NAMES = [
   "phone",
   "mail",
   "clock",
+  "calendar",
   "map",
   "share",
   "external",

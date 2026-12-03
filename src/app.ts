@@ -16,6 +16,7 @@ import type { Database } from "./db/client.js";
 import { createStorage, type MediaStorage } from "./media/storage.js";
 import { aboutRoutes } from "./routes/about.js";
 import { assetRoutes } from "./routes/assets.js";
+import { calendarFeedRoutes } from "./routes/calendar.js";
 import { contactRoutes } from "./routes/contact.js";
 import { contactErasureRoutes } from "./routes/erasure.js";
 import { healthRoutes } from "./routes/health.js";
@@ -165,6 +166,7 @@ export async function buildApp(
   });
   await app.register(contactErasureRoutes, { db, site, secret: config.AUTH_SECRET });
   await app.register(privacyRoutes, { site });
+  await app.register(calendarFeedRoutes, { db, site, baseUrl: config.BASE_URL });
   await app.register(teamRoutes, { db, site, storage });
   await app.register(contactRoutes, { db, site });
   await app.register(themeRoutes, { site });
@@ -196,6 +198,7 @@ export async function buildApp(
     updates,
     wizardUrl: config.UPDATE_WIZARD_URL,
     baseUrl: config.BASE_URL,
+    secret: config.AUTH_SECRET,
     email,
     prefix: "/painel",
   });

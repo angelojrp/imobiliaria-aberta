@@ -3,7 +3,7 @@ import { and, count, desc, eq, gte, inArray, isNull, lt, or, type SQL } from "dr
 import { alias } from "drizzle-orm/mysql-core";
 import { type CatalogActor, managedPropertiesFilter } from "../catalog/access.js";
 import type { Database } from "../db/client.js";
-import { contacts, offers, properties, teamMembers } from "../db/schema.js";
+import { contacts, offers, properties, teamMembers, visits } from "../db/schema.js";
 import { chooseAssignee, lockIntake } from "./distribution.js";
 import {
   CONSENT_VERSION,
@@ -47,9 +47,10 @@ function dayOf(date: Date): Date {
 
 /**
  * Contato que o painel pode mostrar: ainda com os dados e dentro do prazo. As
- * consultas escondem o vencido mesmo antes da limpeza rodar (ADR-010 §3).
+ * consultas escondem o vencido mesmo antes da limpeza rodar (ADR-010 §3). A
+ * agenda (#169) usa a mesma condição para mostrar o nome do interessado.
  */
-function activeContact(now: Date): SQL {
+export function activeContact(now: Date): SQL {
   const cutoff = retentionCutoff(now);
   return and(
     isNull(contacts.anonymizedAt),
@@ -289,6 +290,26 @@ export async function countContacts(
   return totals;
 }
 
+/** Máximo de pedidos abertos oferecidos no "Marcar visita" (#169). */
+export const OPEN_CONTACT_CHOICES = 200;
+
+/**
+ * Pedidos abertos (novos e em conversa) que o ator vê, dos mais recentes aos
+ * mais antigos: as opções de interessado do "Marcar visita" (#169).
+ */
+export async function listOpenContacts(
+  db: Database,
+  actor: CatalogActor,
+  now: Date = new Date(),
+  limit = OPEN_CONTACT_CHOICES,
+): Promise<ContactSummary[]> {
+  const rows = (await baseQuery(db, summaryColumns)
+    .where(and(visibleTo(actor, now), inArray(contacts.status, OPEN_STATUSES)))
+    .orderBy(desc(contacts.createdAt), desc(contacts.id))
+    .limit(limit)) as unknown as (Omit<ContactSummary, "name"> & { name: string | null })[];
+  return rows.map((row) => ({ ...row, name: row.name ?? "" }));
+}
+
 /**
  * Um contato que o ator vê, ou null: o de imóvel alheio, o inexistente, o
  * apagado e o vencido dão o mesmo null, e a rota responde o mesmo 404.
@@ -339,6 +360,7 @@ export async function setContactStatus(
  * Apaga a identificação de contatos (ADR-010 §5): nome, telefone, e-mail e
  * mensagem somem, as datas ficam só com o dia, e o contato passa a encerrado. Ficam a
  * oferta, o tipo, o período, a origem e os dias de chegada e de encerramento.
+ * Nas visitas ligadas (#169), some o retorno; o nome delas já vem do contato.
  */
 async function anonymize(db: Database, ids: string[], now: Date): Promise<number> {
   if (ids.length === 0) return 0;
@@ -371,6 +393,17 @@ async function anonymize(db: Database, ids: string[], now: Date): Promise<number
           anonymizedAt: day,
         })
         .where(eq(contacts.id, row.id));
+    }
+    if (rows.length > 0) {
+      await tx
+        .update(visits)
+        .set({ feedback: null, guestName: null })
+        .where(
+          inArray(
+            visits.contactId,
+            rows.map((row) => row.id),
+          ),
+        );
     }
     return rows.length;
   });
