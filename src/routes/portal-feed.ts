@@ -25,7 +25,9 @@ const Query = Type.Object(
 
 /**
  * Limite por chave: o balde usa o hash da chave enviada, nunca a chave em si;
- * sem chave, o IP (calculado com TRUST_PROXY).
+ * sem chave, o IP (calculado com TRUST_PROXY). Como no feed do marketplace
+ * (src/routes/marketplace-feed.ts), o limite protege a montagem do XML, que só
+ * acontece com a chave certa; uma chave errada custa uma comparação de HMAC.
  */
 function rateLimitKey(request: FastifyRequest): string {
   const { chave } = request.query as { chave?: unknown };

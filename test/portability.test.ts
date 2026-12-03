@@ -27,6 +27,7 @@ import { createDemand, setDemandStatus } from "../src/demands/demands.js";
 import type { DemandInput } from "../src/demands/forms.js";
 import { sanitizeImage } from "../src/media/images.js";
 import { createStorage, type MediaStorage } from "../src/media/storage.js";
+import { exportFileName } from "../src/portability/export.js";
 import {
   DATA_ENTRY,
   EXPORT_FORMAT,
@@ -139,6 +140,10 @@ describe("ZIP da exportação", () => {
 });
 
 describe("formato da exportação", () => {
+  it("o nome do arquivo usa o dia de Brasília", () => {
+    expect(exportFileName(new Date("2026-12-04T01:30:00Z"))).toBe("exportacao-2026-12-03.zip");
+  });
+
   it("o JSON Schema de docs/api está em dia com o código (npm run export:schema)", () => {
     const published = readFileSync(
       new URL("../docs/api/site-export/site-export-v1.schema.json", import.meta.url),

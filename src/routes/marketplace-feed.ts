@@ -15,6 +15,13 @@ export interface MarketplaceFeedOptions {
 /**
  * Limite por credencial: a chave do balde é o hash da chave enviada, nunca a
  * chave em si; sem chave, o IP (calculado com TRUST_PROXY).
+ *
+ * O limite protege a montagem do feed, que só acontece com a chave válida.
+ * Uma chave inventada custa uma consulta pelo hash (índice único), como
+ * qualquer página pública, e cada uma cai num balde próprio. Não use o IP
+ * para todas: sem TRUST_PROXY ele é o mesmo para todo mundo na hospedagem
+ * compartilhada, e quem mandasse chaves erradas esgotaria o balde do
+ * marketplace.
  */
 function rateLimitKey(request: FastifyRequest): string {
   const token = bearerToken(request.headers.authorization);

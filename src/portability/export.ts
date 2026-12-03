@@ -14,6 +14,7 @@ import type { ImageFormat } from "../media/images.js";
 import { type MediaStorage, STORAGE_KEY_PATTERN } from "../media/storage.js";
 import { loadSiteIdentity, type SiteImage } from "../site/settings.js";
 import { listTeam, memberPhoto } from "../site/team.js";
+import { localDay } from "../stats/model.js";
 import { INSTALLED_VERSION } from "../updates/releases.js";
 import {
   DATA_ENTRY,
@@ -310,7 +311,7 @@ export async function* exportEntries(
   };
 }
 
-/** Nome do arquivo baixado: exportacao-AAAA-MM-DD.zip. */
+/** Nome do arquivo baixado: exportacao-AAAA-MM-DD.zip, com o dia de Brasília. */
 export function exportFileName(now = new Date()): string {
-  return `exportacao-${now.toISOString().slice(0, 10)}.zip`;
+  return `exportacao-${localDay(now)}.zip`;
 }
