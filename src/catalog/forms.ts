@@ -217,11 +217,14 @@ function optionalArea(raw: string | undefined, max: number) {
 /**
  * Confere o formulário do imóvel. `city` é o município do código enviado, já
  * lido do banco (findCity); undefined se o código não existe na lista.
+ * `legacyNeighborhood` é o bairro digitado antes da lista (#176) que o imóvel
+ * ainda guarda: ele vale como bairro até ser ligado à lista.
  */
 export function parseProperty(
   body: FormValues,
   city: City | undefined,
   neighborhood?: Neighborhood | undefined,
+  legacyNeighborhood = "",
 ): ParseResult<PropertyInput> {
   const errors: FieldErrors = {};
   const type = (body.type ?? "").trim();
@@ -266,7 +269,7 @@ export function parseProperty(
   if (builtArea === undefined) errors.builtArea = areaError;
   if (landArea === undefined) errors.landArea = areaError;
 
-  const location = parseLocation(body, city, neighborhood);
+  const location = parseLocation(body, city, neighborhood, legacyNeighborhood);
   if (!location.ok) Object.assign(errors, location.errors);
 
   const links: Record<MediaKind, string | null | undefined> = {
@@ -321,11 +324,17 @@ const oneLine = (raw: string | undefined) => (raw ?? "").trim().replace(/\s+/g, 
  *
  * `neighborhood` é o bairro do id enviado, lido do banco pela rota (undefined
  * se não estiver na lista); ele precisa ser do município escolhido.
+ *
+ * Sem bairro escolhido, o bairro digitado antes da lista (`legacyNeighborhood`)
+ * ainda autoriza mostrar o bairro: quem não é dono não cadastra bairro, e é o
+ * salvar com o município confirmado que leva o texto para a lista
+ * (linkLegacyNeighborhoods).
  */
 export function parseLocation(
   body: FormValues,
   city: City | undefined,
   neighborhood?: Neighborhood | undefined,
+  legacyNeighborhood = "",
 ): ParseResult<LocationInput> {
   const errors: FieldErrors = {};
   const state = (body.state ?? "").trim();
@@ -372,7 +381,11 @@ export function parseLocation(
   const locationPrecision = (body.locationPrecision ?? "").trim();
   if (!isLocationPrecision(locationPrecision)) {
     errors.locationPrecision = "Escolha o que o anúncio mostra da localização.";
-  } else if (locationPrecision === "neighborhood" && neighborhoodId === "") {
+  } else if (
+    locationPrecision === "neighborhood" &&
+    neighborhoodId === "" &&
+    legacyNeighborhood.trim() === ""
+  ) {
     errors.locationPrecision = "Para mostrar o bairro, escolha o bairro ou localidade.";
   } else if (locationPrecision === "reference" && reference === "") {
     errors.locationPrecision = "Para mostrar a referência, informe a referência.";

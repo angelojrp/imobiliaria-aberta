@@ -312,6 +312,12 @@ describe("feed VRSync para os portais", async () => {
       );
       expect((await app.inject({ url: `${PORTAL_FEED_PATH}?chave=abc` })).statusCode).toBe(404);
       expect((await app.inject({ url: `${PORTAL_FEED_PATH}?chave=` })).statusCode).toBe(404);
+      // Fora do formato da consulta: o mesmo 404, nunca o 400 da validação.
+      const long = "A".repeat(101);
+      expect((await app.inject({ url: `${PORTAL_FEED_PATH}?chave=${long}` })).statusCode).toBe(404);
+      expect((await app.inject({ url: `${PORTAL_FEED_PATH}?foo=1` })).statusCode).toBe(404);
+      // Um parâmetro a mais do portal (contra cache) não impede a leitura.
+      expect((await app.inject({ url: `${url}&_=123` })).statusCode).toBe(200);
     });
 
     it("limita as leituras por chave", async () => {

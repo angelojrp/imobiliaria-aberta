@@ -222,7 +222,12 @@ export const dataPanelRoutes: FastifyPluginAsyncTypebox<DataPanelOptions> = asyn
       schema: { body: ImportBody },
       config: {
         uploadToDisk: true,
-        multipartOptions: { limits: { fileSize: MAX_IMPORT_BYTES, files: 1 } },
+        // Sem throwFileSizeLimit, o envio grande é cortado (truncated) e a tela
+        // mostra a mensagem do limite, em vez do 413 do @fastify/multipart.
+        multipartOptions: {
+          limits: { fileSize: MAX_IMPORT_BYTES, files: 1 },
+          throwFileSizeLimit: false,
+        },
       },
     },
     async (request, reply) => {
@@ -232,7 +237,8 @@ export const dataPanelRoutes: FastifyPluginAsyncTypebox<DataPanelOptions> = asyn
           .code(400)
           .type("text/html; charset=utf-8")
           .send(await render(request, reply, { error }));
-      if (!isDiskUpload(upload)) return fail(UPLOAD_ERRORS.missing);
+      // Sem arquivo escolhido, o navegador manda uma parte vazia sem nome.
+      if (!isDiskUpload(upload) || upload.filename === "") return fail(UPLOAD_ERRORS.missing);
       if (upload.truncated) return fail(UPLOAD_ERRORS["too-big"]);
       let report: ImportReport;
       try {

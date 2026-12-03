@@ -65,6 +65,7 @@ import {
 } from "../../catalog/model.js";
 import {
   findNeighborhood,
+  legacyNeighborhoodOf,
   linkLegacyNeighborhoods,
   listNeighborhoods,
 } from "../../catalog/neighborhoods.js";
@@ -1189,7 +1190,12 @@ export const catalogRoutes: FastifyPluginAsyncTypebox<CatalogOptions> = async (
       if (request.body.acao === "municipios") {
         return rerender(reply, id, { property: { values, errors: {} } }, 200);
       }
-      const parsed = parseProperty(values, await cityOf(values), await neighborhoodOf(values));
+      const parsed = parseProperty(
+        values,
+        await cityOf(values),
+        await neighborhoodOf(values),
+        await legacyNeighborhoodOf(db, id),
+      );
       if (!parsed.ok) {
         return rerender(reply, id, {
           notice: FORM_ERROR,

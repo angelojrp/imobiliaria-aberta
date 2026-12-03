@@ -50,6 +50,8 @@ export const portalFeedRoutes: FastifyPluginAsyncTypebox<PortalFeedOptions> = as
     PORTAL_FEED_PATH,
     {
       schema: { querystring: Query },
+      // Parâmetro a mais ou chave fora do formato: o mesmo 404 da chave errada.
+      attachValidation: true,
       config: {
         rateLimit: {
           max: PORTAL_FEED_RATE_LIMIT_PER_MINUTE,
@@ -65,7 +67,7 @@ export const portalFeedRoutes: FastifyPluginAsyncTypebox<PortalFeedOptions> = as
       reply.header("referrer-policy", "no-referrer");
       reply.header("x-robots-tag", "noindex");
       const { chave } = request.query;
-      if (!chave || !(await portals.verify(db, chave))) {
+      if (request.validationError || !chave || !(await portals.verify(db, chave))) {
         return reply.code(404).type("text/plain; charset=utf-8").send("Não encontrado.");
       }
       const xml = await loadVrsyncFeed(db, await site.identity(), baseUrl);

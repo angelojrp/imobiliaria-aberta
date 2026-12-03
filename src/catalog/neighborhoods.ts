@@ -294,6 +294,19 @@ export async function deleteNeighborhood(
 const pendingNeighborhood = and(isNull(properties.neighborhoodId), ne(properties.neighborhood, ""));
 
 /**
+ * Bairro digitado antes da #176 que o imóvel ainda guarda sem ligação com a
+ * lista; vazio se não houver.
+ */
+export async function legacyNeighborhoodOf(db: Database, propertyId: string): Promise<string> {
+  const [row] = await db
+    .select({ text: properties.neighborhood })
+    .from(properties)
+    .where(and(eq(properties.id, propertyId), isNull(properties.neighborhoodId)))
+    .limit(1);
+  return row?.text ?? "";
+}
+
+/**
  * Leva para a lista os bairros digitados antes da #176. Para cada imóvel com o
  * município confirmado e o bairro só em texto, usa o bairro da lista do mesmo
  * município com o mesmo nome (sem diferença de acento, caixa ou espaços) ou,

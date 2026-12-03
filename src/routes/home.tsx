@@ -675,8 +675,17 @@ export const homeRoutes: FastifyPluginAsyncTypebox<HomeOptions> = async (app, op
 
       // Busca sem resultado (#175): o bloco do alerta, com os critérios dela. Só
       // com algum critério do alerta e com o e-mail de envio, sem o qual ninguém confirmaria.
+      // Financiamento e animais não são critérios do alerta (ADR-011): com eles
+      // marcados, o alerta avisaria de imóveis que a busca recusa, então não aparece.
       let alert: AlertFormState | null = null;
-      if (search && filtered && offers.length === 0 && app.mailer.isConfigured()) {
+      if (
+        search &&
+        filtered &&
+        !values.financiamento &&
+        !values.animais &&
+        offers.length === 0 &&
+        app.mailer.isConfigured()
+      ) {
         const fields = {
           finalidade: values.finalidade,
           tipo: values.tipo,

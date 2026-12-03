@@ -232,6 +232,13 @@ describe("alerta de imóvel novo (#175)", async () => {
       expect(page.body).toContain("Criar alerta");
       expect(page.body).toContain('name="t"');
       expect(page.body).toContain('class="hp"');
+
+      // Financiamento e animais não entram no alerta: com eles, o bloco não aparece.
+      for (const extra of ["financiamento=1", "animais=1"]) {
+        const filtered = await app.inject({ url: `${emptySearch()}&${extra}` });
+        expect(filtered.body, extra).toContain("Nenhum imóvel com esses filtros");
+        expect(filtered.body, extra).not.toContain("Criar alerta");
+      }
     });
 
     it("não aparece com resultado, sem critério do alerta nem na página inicial", async () => {

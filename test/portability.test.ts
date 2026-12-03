@@ -719,6 +719,19 @@ describe("exportação e importação dos dados do site", async () => {
     });
     expect(response.statusCode).toBe(400);
     expect(response.body).toContain("Escolha o arquivo .zip da exportação.");
+
+    // Sem arquivo escolhido, o navegador manda a parte do arquivo vazia e sem nome.
+    const empty = multipart({ _csrf: csrf, identidade: "1" }, [
+      { field: "pacote", filename: "", data: Buffer.alloc(0), type: "application/octet-stream" },
+    ]);
+    const blank = await target.app.inject({
+      method: "POST",
+      url: "/painel/dados/importar",
+      headers: { cookie: jar.header(), "content-type": empty.contentType },
+      payload: empty.payload,
+    });
+    expect(blank.statusCode).toBe(400);
+    expect(blank.body).toContain("Escolha o arquivo .zip da exportação.");
   });
 
   it("uma imagem sumida do armazenamento fica de fora da exportação", async () => {

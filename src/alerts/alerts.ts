@@ -15,7 +15,7 @@ import {
 } from "./model.js";
 
 /**
- * Alertas no banco (#175, ADR-011). Só este módulo e o disparo (dispatch.ts)
+ * Alertas no banco (#175, ADR-011). Só este módulo e o disparo (notify.ts)
  * leem `search_alerts`; nenhuma consulta pública junta essa tabela.
  */
 

@@ -173,8 +173,10 @@ describe("bairro padronizado e páginas por bairro (#176)", async () => {
       // Rodar de novo não muda nada.
       expect(await linkLegacyNeighborhoods(db)).toBe(0);
 
-      // Confirmar o município pelo formulário leva o bairro antigo para a lista.
-      const jar = await loginWithLink(app, mailer, users.owner.email);
+      // Confirmar o município pelo formulário leva o bairro antigo para a lista,
+      // mesmo com o anúncio mostrando o bairro: o texto antigo vale como bairro
+      // até ser ligado, e quem não é dono não cadastraria o bairro que falta.
+      const jar = await loginWithLink(app, mailer, users.assistant.email);
       const form = await browse(app, jar, { url: `/painel/imoveis/${pending}` });
       expect(form.body).toContain("Bairro informado antes da lista: Trancoso.");
       const saved = await post(jar, `/painel/imoveis/${pending}`, {
@@ -183,11 +185,11 @@ describe("bairro padronizado e páginas por bairro (#176)", async () => {
         state: "BA",
         cityCode: String(PORTO_SEGURO),
         neighborhoodId: "",
-        locationPrecision: "city",
+        locationPrecision: "neighborhood",
       });
       expect(saved.statusCode).toBe(303);
       const linked = await stored(pending);
-      expect(linked?.neighborhood).toBe("");
+      expect(linked).toMatchObject({ neighborhood: "", locationPrecision: "neighborhood" });
       const trancoso = (await listNeighborhoods(db)).find((item) => item.name === "Trancoso");
       expect(linked?.neighborhoodId).toBe(trancoso?.id);
     });
