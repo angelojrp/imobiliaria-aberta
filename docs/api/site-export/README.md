@@ -1,0 +1,38 @@
+# Exportação dos dados do site
+
+Formato do pacote que o painel baixa em **Exportar e importar** (`/painel/dados`) e que outra instalação importa ([ADR-011](../../adr/adr-011-exportacao-e-importacao-dos-dados.md), #25). O documento normativo é o [JSON Schema](site-export-v1.schema.json), gerado dos schemas de [`src/portability/format.ts`](../../../src/portability/format.ts) por `npm run export:schema`. Este guia resume o uso.
+
+## Pacote
+
+Um arquivo `.zip` (sem ZIP64, métodos "armazenado" ou "deflate") com:
+
+| Entrada | Conteúdo |
+| --- | --- |
+| `manifest.json` | `format` (`open-real-estate/site-export`), `version` (`MAJOR.MINOR`), `appVersion`, `exportedAt`, `siteName` e as contagens (`$defs.Manifest`). |
+| `data.json` | `site`, `team`, `neighborhoods`, `attributes` e `properties` (`$defs.Data`). |
+| `media/<uuid>.<jpg\|png\|webp>` | Arquivo original de cada imagem citada em `data.json` pelo campo `file`. |
+
+Os nomes seguem o modelo do projeto, com os mesmos códigos do [feed do marketplace](../README.md) (`sale`, `rent`, `house`, `published`...). Preços em centavos de real; datas em ISO 8601 (UTC); coordenadas em graus decimais, como texto.
+
+## O que vai e o que fica
+
+Vai: identidade do site com as imagens, equipe (sem a ligação com acessos), bairros, campos adicionais, imóveis com a localização completa, ofertas (inclusive rascunhos e retiradas) com custos, condições e escolhas de divulgação, valores dos campos e fotos na ordem da galeria.
+
+Fica de fora: usuários, sessões e passkeys, e-mail de envio, chaves do marketplace e dos portais, estatísticas e preferências do resumo semanal. O pacote tem endereço exato e contatos da equipe: guarde-o como um documento.
+
+## Importação
+
+- Acrescenta e não apaga nada. Imóveis, ofertas e pessoas da equipe mantêm o `id`; o que já existe é pulado. Enviar o mesmo arquivo de novo continua uma importação interrompida.
+- Bairros são casados por município e nome; campos adicionais, por tipo e nome.
+- Cada registro passa pelas regras do painel. O que não passa é pulado e aparece no relatório da tela.
+- O pacote inteiro é recusado quando não é ZIP, não tem um `manifest.json` deste formato, vem de um MAJOR mais novo ou tem `data.json` ilegível.
+- A identidade só é substituída com a opção marcada na tela.
+- Limites: 512 MB por pacote, 64 MB para o `data.json` descompactado, 10 MB por imagem e 20 fotos por imóvel.
+
+## Versões
+
+| Versão | Mudança |
+| --- | --- |
+| 1.0 | Primeira versão (#25). |
+
+Um campo novo e opcional sobe o MINOR; a instalação ignora os campos que não conhece. Tirar um campo ou mudar o tipo ou o sentido dele sobe o MAJOR, e a instalação mais antiga recusa o pacote.

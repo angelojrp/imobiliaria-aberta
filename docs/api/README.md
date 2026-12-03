@@ -1,6 +1,6 @@
 # Feed do marketplace
 
-> O feed VRSync para os portais (#174) tem guia próprio: [`vrsync/`](vrsync/README.md). O "Entrar com Google" pela conta do marketplace (#37) usa OpenID Connect, e o que o marketplace precisa oferecer está no [ADR-003](../adr/adr-003-autenticacao-do-painel.md#o-que-o-marketplace-precisa-oferecer).
+> O feed VRSync para os portais (#174) tem guia próprio: [`vrsync/`](vrsync/README.md). O formato da exportação dos dados do site (#25) está em [`site-export/`](site-export/README.md). O "Entrar com Google" pela conta do marketplace (#37) usa OpenID Connect, e o que o marketplace precisa oferecer está no [ADR-003](../adr/adr-003-autenticacao-do-painel.md#o-que-o-marketplace-precisa-oferecer).
 
 Contrato que cada instalação oferece ao marketplace ([ADR-004](../adr/adr-004-conexao-com-o-marketplace.md), #27). O documento normativo é o [OpenAPI 3.1](marketplace-feed-v1.openapi.json), gerado dos schemas de [`src/marketplace/contract.ts`](../../src/marketplace/contract.ts). Este guia resume o uso.
 

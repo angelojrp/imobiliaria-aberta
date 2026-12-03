@@ -1,0 +1,698 @@
+import { mkdtempSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { eq } from "drizzle-orm";
+import { Value } from "typebox/value";
+import { afterAll, beforeEach, describe, expect, it } from "vitest";
+import {
+  addOffer,
+  createAttribute,
+  createListing,
+  findProperty,
+  publishOffer,
+  saveAttributeValues,
+  setResponsibleMember,
+} from "../src/catalog/catalog.js";
+import type { PropertyInput } from "../src/catalog/forms.js";
+import { addPhotos, listPhotos } from "../src/catalog/photos.js";
+import { appSettings, properties, propertyAttributeValues, teamMembers } from "../src/db/schema.js";
+import { sanitizeImage } from "../src/media/images.js";
+import { createStorage, type MediaStorage } from "../src/media/storage.js";
+import {
+  DATA_ENTRY,
+  EXPORT_FORMAT,
+  ExportData,
+  ExportManifest,
+  exportJsonSchema,
+  MANIFEST_ENTRY,
+} from "../src/portability/format.js";
+import { writeZip, ZipError, type ZipInput, ZipReader } from "../src/portability/zip.js";
+import {
+  identityRows,
+  loadSiteIdentity,
+  replaceSiteImage,
+  saveSiteProfile,
+} from "../src/site/settings.js";
+import { createMember, listTeam, setMemberPhoto } from "../src/site/team.js";
+import {
+  browse,
+  type CookieJar,
+  csrfToken,
+  loginWithLink,
+  type SeededUsers,
+  seedBroker,
+  seedUsers,
+} from "./auth-helpers.js";
+import { JPEG, PNG, SVG } from "./fixtures/images.js";
+import { multipart } from "./fixtures/multipart.js";
+import { createTestApp, resetAuthData, resetCatalogData, seedNeighborhood } from "./helpers.js";
+
+const scratch = () => mkdtempSync(join(tmpdir(), "ore-teste-zip-"));
+
+async function zipBuffer(entries: ZipInput[]): Promise<Buffer> {
+  const parts: Buffer[] = [];
+  for await (const part of writeZip(entries)) parts.push(part);
+  return Buffer.concat(parts);
+}
+
+async function openZip(data: Buffer): Promise<ZipReader> {
+  const path = join(scratch(), "pacote.zip");
+  writeFileSync(path, data);
+  return ZipReader.open(path);
+}
+
+function image(data: Buffer) {
+  const result = sanitizeImage(data);
+  if (!result.ok) throw new Error("imagem de teste recusada");
+  return result;
+}
+
+describe("ZIP da exportação", () => {
+  it("lê de volta o que escreveu, armazenado e comprimido", async () => {
+    const text = Buffer.from("á".repeat(10_000));
+    const zip = await openZip(
+      await zipBuffer([
+        { name: "media/foto.jpg", data: JPEG },
+        { name: "data.json", data: text, compress: true },
+      ]),
+    );
+    expect([...zip.entries.keys()]).toEqual(["media/foto.jpg", "data.json"]);
+    expect(zip.entries.get("data.json")?.compressedSize).toBeLessThan(text.length);
+    expect(await zip.read("media/foto.jpg", 1024 * 1024)).toEqual(JPEG);
+    expect(await zip.read("data.json", 1024 * 1024)).toEqual(text);
+    expect(await zip.read("outro.json", 1024)).toBeNull();
+    await zip.close();
+  });
+
+  it("não descompacta além do limite (zip bomb)", async () => {
+    const zip = await openZip(
+      await zipBuffer([{ name: "data.json", data: Buffer.alloc(5_000_000), compress: true }]),
+    );
+    expect(zip.entries.get("data.json")?.compressedSize).toBeLessThan(10_000);
+    await expect(zip.read("data.json", 1_000_000)).rejects.toThrow(ZipError);
+    await zip.close();
+  });
+
+  it("recusa um tamanho declarado falso e um CRC errado", async () => {
+    const good = await zipBuffer([{ name: "a.txt", data: Buffer.from("conteúdo") }]);
+    // Tamanho declarado menor que o real no diretório central: a leitura confere.
+    const lying = Buffer.from(good);
+    const central = lying.indexOf(Buffer.from([0x50, 0x4b, 0x01, 0x02]));
+    lying.writeUInt32LE(3, central + 24);
+    const zip = await openZip(lying);
+    await expect(zip.read("a.txt", 1024)).rejects.toThrow(ZipError);
+    await zip.close();
+    const corrupt = Buffer.from(good);
+    const at = 30 + "a.txt".length;
+    corrupt.writeUInt8((corrupt.readUInt8(at) ^ 0xff) & 0xff, at);
+    const other = await openZip(corrupt);
+    await expect(other.read("a.txt", 1024)).rejects.toThrow(ZipError);
+    await other.close();
+  });
+
+  it("recusa o que não é ZIP", async () => {
+    await expect(openZip(Buffer.from("não sou um zip"))).rejects.toThrow(ZipError);
+  });
+});
+
+describe("formato da exportação", () => {
+  it("o JSON Schema de docs/api está em dia com o código (npm run export:schema)", () => {
+    const published = readFileSync(
+      new URL("../docs/api/site-export/site-export-v1.schema.json", import.meta.url),
+      "utf8",
+    );
+    expect(JSON.parse(published)).toEqual(JSON.parse(JSON.stringify(exportJsonSchema())));
+  });
+});
+
+const PORTO_SEGURO = 2925303;
+
+const propertyInput = (overrides: Partial<PropertyInput> = {}): PropertyInput => ({
+  type: "house",
+  subtype: "sobrado",
+  title: "Casa com quintal perto da praia",
+  description: "Casa fictícia para teste, com três quartos e quintal.",
+  seoTitle: "",
+  seoDescription: "",
+  bedrooms: 3,
+  bathrooms: 2,
+  parkingSpaces: 1,
+  builtArea: 120.5,
+  landArea: 300,
+  cityCode: PORTO_SEGURO,
+  city: "",
+  neighborhoodId: null,
+  reference: "Rua Exemplo, 100",
+  postalCode: "45810000",
+  latitude: "-16.449800",
+  longitude: "-39.064700",
+  locationPrecision: "neighborhood",
+  ...overrides,
+});
+
+describe("exportação e importação dos dados do site", async () => {
+  const source = await createTestApp();
+  const target = await createTestApp();
+  const { db } = source;
+  const sourceStorage = createStorage(source.config);
+  const targetStorage = createStorage(target.config);
+  let users: SeededUsers;
+  afterAll(async () => {
+    await source.app.close();
+    await target.app.close();
+  });
+
+  async function install(name: string) {
+    await resetCatalogData(db);
+    await resetAuthData(db);
+    users = await seedUsers(db);
+    await db
+      .insert(appSettings)
+      .values(identityRows({ name, city: "Porto Seguro", color: "#1f5f8b" }));
+  }
+
+  beforeEach(async () => {
+    source.mailer.messages.length = 0;
+    target.mailer.messages.length = 0;
+    await install("Imobiliária Exemplo");
+  });
+
+  /** Site de origem com tudo o que a exportação leva. */
+  async function seedSource(storage: MediaStorage) {
+    await saveSiteProfile(db, {
+      name: "Imobiliária Exemplo",
+      cities: ["Porto Seguro", "Arraial d'Ajuda"],
+      color: "#2a6f4e",
+      whatsapp: "5573999990000",
+      social: { instagram: "https://instagram.com/imobiliaria.exemplo" },
+      tagline: "Casas e terrenos no litoral",
+      email: "contato@imobiliaria-exemplo.test",
+      phone: undefined,
+      address: undefined,
+      hours: undefined,
+      appearance: "clara",
+      defaultState: "BA",
+    });
+    await replaceSiteImage(db, storage, "logo", image(PNG));
+    const memberId = await createMember(db, {
+      name: "Ana Exemplo",
+      role: "Vendas",
+      creci: "00001-F",
+      whatsapp: "5573999990001",
+      instagram: null,
+      isPublic: true,
+    });
+    if (!memberId) throw new Error("sem pessoa");
+    await setMemberPhoto(db, storage, memberId, image(JPEG));
+    const centro = await seedNeighborhood(db, "Centro", { description: "Perto de tudo." });
+    const floors = await createAttribute(db, {
+      propertyType: "house",
+      label: "Andares",
+      valueType: "number",
+      unit: "",
+      isPublic: true,
+    });
+    const view = await createAttribute(db, {
+      propertyType: "house",
+      label: "Vista",
+      valueType: "text",
+      unit: "",
+      isPublic: false,
+    });
+    const propertyId = await createListing(
+      db,
+      propertyInput({ neighborhoodId: centro }),
+      {
+        purpose: "sale",
+        priceCents: 45_000_000,
+        terms: {
+          condoFeeCents: null,
+          iptuCents: 120_000,
+          iptuPeriod: "year",
+          conditions: {
+            acceptsFinancing: true,
+            acceptsFgts: true,
+            acceptsExchange: false,
+            acceptsPets: false,
+            furnished: false,
+            suretyInsurance: false,
+            securityDeposit: false,
+            documentsOk: true,
+          },
+        },
+      },
+      { userId: users.owner.id },
+    );
+    await addOffer(db, propertyId, { purpose: "rent", priceCents: 350_000 });
+    const listing = await findProperty(db, propertyId);
+    const sale = listing?.offers.find((offer) => offer.purpose === "sale");
+    if (!sale) throw new Error("sem oferta");
+    await publishOffer(db, propertyId, sale.id);
+    await saveAttributeValues(
+      db,
+      propertyId,
+      new Map([
+        [floors, { number: 2 }],
+        [view, { text: "Mar" }],
+      ]),
+    );
+    await addPhotos(db, storage, propertyId, [image(JPEG), image(PNG)]);
+    await setResponsibleMember(db, propertyId, memberId);
+    const draft = await createListing(
+      db,
+      propertyInput({ title: "Terreno em rascunho", type: "land", subtype: null }),
+      { purpose: "sale", priceCents: 9_000_000 },
+    );
+    return { propertyId, draft, memberId, saleId: sale.id };
+  }
+
+  async function exportFrom(jar: CookieJar) {
+    const response = await browse(source.app, jar, { url: "/painel/dados/exportar" });
+    expect(response.statusCode).toBe(200);
+    return response;
+  }
+
+  async function postImport(
+    app: typeof target.app,
+    jar: CookieJar,
+    data: Buffer,
+    fields: Record<string, string> = { identidade: "1" },
+  ) {
+    const csrf = await csrfToken(app, jar, "/painel/dados");
+    const body = multipart({ _csrf: csrf, ...fields }, [
+      { field: "pacote", filename: "exportacao.zip", data, type: "application/zip" },
+    ]);
+    const response = await app.inject({
+      method: "POST",
+      url: "/painel/dados/importar",
+      headers: { cookie: jar.header(), "content-type": body.contentType },
+      payload: body.payload,
+    });
+    jar.store(response);
+    return response;
+  }
+
+  /** "Outra instalação": banco vazio, outro dono, outra pasta de fotos. */
+  async function freshTarget() {
+    await install("Site Novo Exemplo");
+    return loginWithLink(target.app, target.mailer, users.owner.email);
+  }
+
+  const leftovers = () => readdirSync(tmpdir()).filter((name) => name.startsWith("ore-envio-"));
+
+  it("leva um conjunto fictício para outra instalação com os dados previstos", async () => {
+    const seeded = await seedSource(sourceStorage);
+    const sourceJar = await loginWithLink(source.app, source.mailer, users.owner.email);
+    const response = await exportFrom(sourceJar);
+    expect(response.headers["content-type"]).toBe("application/zip");
+    expect(response.headers["content-disposition"]).toMatch(
+      /^attachment; filename="exportacao-\d{4}-\d{2}-\d{2}\.zip"$/,
+    );
+    expect(response.headers["cache-control"]).toBe("no-store");
+    const archive = response.rawPayload;
+
+    // O pacote segue o formato publicado e não leva acessos nem segredos.
+    const zip = await openZip(archive);
+    const manifest = JSON.parse(String(await zip.read(MANIFEST_ENTRY, 65_536)));
+    const data = JSON.parse(String(await zip.read(DATA_ENTRY, 10_000_000)));
+    expect(Value.Check(ExportManifest, manifest)).toBe(true);
+    expect(Value.Check(ExportData, data)).toBe(true);
+    expect(manifest).toMatchObject({
+      format: EXPORT_FORMAT,
+      version: "1.0",
+      siteName: "Imobiliária Exemplo",
+      counts: { properties: 2, offers: 3, photos: 2, team: 1, neighborhoods: 1, attributes: 2 },
+    });
+    expect([...zip.entries.keys()].filter((name) => name.startsWith("media/"))).toHaveLength(4);
+    await zip.close();
+    const text = archive.toString("latin1");
+    expect(text).not.toContain(users.owner.email);
+    expect(text).not.toContain(users.assistant.email);
+
+    // Outra instalação: outro dono, banco vazio e outra pasta de fotos.
+    const jar = await freshTarget();
+    const before = leftovers();
+    const imported = await postImport(target.app, jar, archive);
+    expect(imported.statusCode).toBe(200);
+    expect(imported.body).toContain("Importação concluída sem nenhum registro ignorado.");
+    expect(imported.body).toContain("2 imóveis importados, com 3 ofertas e 2 fotos.");
+    expect(imported.body).toContain("Identidade do site substituída pela do arquivo.");
+    expect(leftovers()).toEqual(before);
+
+    const identity = await loadSiteIdentity(db, "");
+    expect(identity).toMatchObject({
+      name: "Imobiliária Exemplo",
+      cities: ["Porto Seguro", "Arraial d'Ajuda"],
+      color: "#2a6f4e",
+      whatsapp: "5573999990000",
+      social: { instagram: "https://instagram.com/imobiliaria.exemplo" },
+      tagline: "Casas e terrenos no litoral",
+      appearance: "clara",
+      defaultState: "BA",
+    });
+    expect(identity.logo && (await targetStorage.get(identity.logo.key))).toBeTruthy();
+
+    const [member] = await listTeam(db);
+    expect(member).toMatchObject({ id: seeded.memberId, name: "Ana Exemplo", userId: null });
+    expect(member?.photoKey && (await targetStorage.get(member.photoKey))).toBeTruthy();
+
+    const property = await findProperty(db, seeded.propertyId);
+    expect(property).toMatchObject({
+      title: "Casa com quintal perto da praia",
+      subtype: "sobrado",
+      builtArea: 120.5,
+      reference: "Rua Exemplo, 100",
+      postalCode: "45810000",
+      latitude: "-16.449800",
+      locationPrecision: "neighborhood",
+      responsibleMemberId: seeded.memberId,
+      createdByUserId: null,
+    });
+    expect(property?.area?.name).toBe("Centro");
+    const sale = property?.offers.find((offer) => offer.id === seeded.saleId);
+    expect(sale).toMatchObject({
+      status: "published",
+      priceCents: 45_000_000,
+      iptuCents: 120_000,
+      iptuPeriod: "year",
+      acceptsFinancing: true,
+      documentsOk: true,
+    });
+    expect(property?.offers.find((offer) => offer.purpose === "rent")?.status).toBe("draft");
+    const values = await db
+      .select()
+      .from(propertyAttributeValues)
+      .where(eq(propertyAttributeValues.propertyId, seeded.propertyId));
+    expect(values.map((row) => row.numberValue ?? row.textValue).sort()).toEqual([2, "Mar"]);
+    const photos = await listPhotos(db, seeded.propertyId);
+    expect(photos.map((photo) => photo.format)).toEqual(["jpeg", "png"]);
+    for (const photo of photos) expect(await targetStorage.get(photo.storageKey)).toBeTruthy();
+    expect((await findProperty(db, seeded.draft))?.offers[0]?.status).toBe("draft");
+
+    // O anúncio continua no mesmo endereço.
+    const page = await target.app.inject({ url: `/imoveis/${seeded.propertyId}` });
+    expect(page.statusCode).toBe(200);
+    expect(page.body).toContain("Casa com quintal perto da praia");
+  });
+
+  it("importar de novo pula o que já existe e lista os registros ignorados", async () => {
+    await seedSource(sourceStorage);
+    const sourceJar = await loginWithLink(source.app, source.mailer, users.owner.email);
+    const archive = (await exportFrom(sourceJar)).rawPayload;
+    const jar = await freshTarget();
+    expect((await postImport(target.app, jar, archive)).statusCode).toBe(200);
+
+    const again = await postImport(target.app, jar, archive, {});
+    expect(again.statusCode).toBe(200);
+    expect(again.body).toContain("Importação concluída com 3 registros ignorados.");
+    expect(again.body).toContain("0 imóveis importados");
+    expect(again.body).toContain("Identidade do site mantida, como pedido.");
+    expect(again.body).toContain("0 bairros criados e 1 aproveitado.");
+    expect(again.body).toContain("Imóvel &#34;Casa com quintal perto da praia&#34;");
+    expect(again.body).toContain("já existe neste site; não foi alterado.");
+    expect(again.body).toContain("Pessoa da equipe &#34;Ana Exemplo&#34;");
+    expect(await db.select().from(properties)).toHaveLength(2);
+    expect(await db.select().from(teamMembers)).toHaveLength(1);
+  });
+
+  it("pula registros e imagens inválidos e importa o resto", async () => {
+    const valid = "11111111-1111-4111-8111-111111111111";
+    const offer = (id: string, purpose: "sale" | "rent") => ({
+      id,
+      purpose,
+      priceCents: 10_000_000,
+      condoFeeCents: null,
+      iptuCents: null,
+      iptuPeriod: "month",
+      conditions: {
+        acceptsFinancing: true,
+        acceptsFgts: false,
+        acceptsExchange: false,
+        acceptsPets: true,
+        furnished: false,
+        suretyInsurance: false,
+        securityDeposit: false,
+        documentsOk: false,
+      },
+      status: "published",
+      publishedAt: "2026-11-01T12:00:00.000Z",
+      available: true,
+      availabilityCheckedAt: null,
+      shareOnMarketplace: true,
+      shareOnPortals: false,
+      createdAt: "2026-11-01T12:00:00.000Z",
+      updatedAt: "2026-11-01T12:00:00.000Z",
+      // Campo de um MINOR mais novo: fica de fora.
+      futureField: "ignorado",
+    });
+    const property = (id: string, title: string, photos: unknown[]) => ({
+      id,
+      type: "apartment",
+      subtype: null,
+      title,
+      description: "Apartamento fictício.",
+      bedrooms: 2,
+      bathrooms: 1,
+      parkingSpaces: null,
+      builtArea: 70,
+      landArea: null,
+      location: {
+        cityCode: PORTO_SEGURO,
+        cityText: "",
+        neighborhoodId: "22222222-2222-4222-8222-222222222222",
+        neighborhoodText: "",
+        reference: "",
+        latitude: null,
+        longitude: null,
+        postalCode: null,
+        precision: "city",
+      },
+      seoTitle: "",
+      seoDescription: "",
+      responsibleMemberId: "33333333-3333-4333-8333-333333333333",
+      createdAt: "2026-11-01T12:00:00.000Z",
+      updatedAt: "2026-11-01T12:00:00.000Z",
+      offers: [offer("44444444-4444-4444-8444-444444444444", "sale")],
+      attributeValues: [],
+      photos,
+    });
+    const data = {
+      site: null,
+      team: [{ id: "bad" }],
+      neighborhoods: [
+        {
+          id: "22222222-2222-4222-8222-222222222222",
+          cityCode: 9999999,
+          name: "Bairro Inexistente",
+          slug: "bairro-inexistente",
+          description: "",
+        },
+      ],
+      attributes: [],
+      properties: [
+        property(valid, "Apartamento válido", [
+          {
+            file: "media/aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa.jpg",
+            format: "jpeg",
+            width: 1,
+            height: 1,
+          },
+          {
+            file: "media/bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb.png",
+            format: "png",
+            width: 1,
+            height: 1,
+          },
+          {
+            file: "media/cccccccc-cccc-4ccc-8ccc-cccccccccccc.jpg",
+            format: "jpeg",
+            width: 1,
+            height: 1,
+          },
+        ]),
+        property("55555555-5555-4555-8555-555555555555", "AB", []),
+        { id: "não é um imóvel" },
+      ],
+    };
+    const archive = await zipBuffer([
+      { name: "media/aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa.jpg", data: JPEG },
+      { name: "media/bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb.png", data: SVG },
+      { name: DATA_ENTRY, data: Buffer.from(JSON.stringify(data)), compress: true },
+      {
+        name: MANIFEST_ENTRY,
+        data: Buffer.from(JSON.stringify({ format: EXPORT_FORMAT, version: "1.7" })),
+      },
+    ]);
+    const jar = await freshTarget();
+    const response = await postImport(target.app, jar, archive);
+    expect(response.statusCode).toBe(200);
+    const skipped = response.body.slice(response.body.indexOf("data-import-skipped"));
+    for (const expected of [
+      "Pessoa nº 1 da equipe",
+      "Bairro &#34;Bairro Inexistente&#34;</b>: <span>o município não está na lista do IBGE deste site.",
+      "Imóvel &#34;Apartamento válido&#34;: foto 2</b>: <span>a imagem não é JPEG, PNG nem WebP.",
+      "Imóvel &#34;Apartamento válido&#34;: foto 3</b>: <span>o arquivo da imagem não está no pacote.",
+      "Imóvel &#34;AB&#34;</b>: <span>o título precisa ter de 3 a 120 caracteres.",
+      "Imóvel nº 3</b>: <span>dados fora do formato.",
+    ]) {
+      expect(skipped).toContain(expected);
+    }
+    expect(response.body).toContain("Importação concluída com 6 registros ignorados.");
+    const imported = await findProperty(db, valid);
+    // O bairro do município desconhecido vira texto, e a lista o cria no município do imóvel.
+    expect(imported?.area?.name).toBe("Bairro Inexistente");
+    expect(imported?.responsibleMemberId).toBeNull();
+    expect(imported?.offers[0]).toMatchObject({
+      status: "published",
+      acceptsFinancing: true,
+      // Condição de aluguel numa oferta de venda não vale.
+      acceptsPets: false,
+      shareOnPortals: false,
+    });
+    expect(await listPhotos(db, valid)).toHaveLength(1);
+    expect(await db.select().from(properties)).toHaveLength(1);
+  });
+
+  it.each([
+    ["não é ZIP", Buffer.from("isto não é um zip"), "O arquivo não é um ZIP válido."],
+    [
+      "sem manifest",
+      [{ name: DATA_ENTRY, data: Buffer.from("{}") }],
+      "O ZIP não é uma exportação do Open Real Estate",
+    ],
+    [
+      "versão mais nova",
+      [
+        {
+          name: MANIFEST_ENTRY,
+          data: Buffer.from(`{"format":"${EXPORT_FORMAT}","version":"2.0"}`),
+        },
+      ],
+      "A exportação foi feita por uma versão mais nova do Open Real Estate.",
+    ],
+    [
+      "data.json quebrado",
+      [
+        {
+          name: MANIFEST_ENTRY,
+          data: Buffer.from(`{"format":"${EXPORT_FORMAT}","version":"1.0"}`),
+        },
+        { name: DATA_ENTRY, data: Buffer.from('{"properties": "x"}') },
+      ],
+      "O data.json da exportação está corrompido ou fora do formato.",
+    ],
+  ])("recusa o pacote inteiro: %s", async (_name, content, message) => {
+    const archive = Buffer.isBuffer(content) ? content : await zipBuffer(content as ZipInput[]);
+    const jar = await freshTarget();
+    const before = leftovers();
+    const response = await postImport(target.app, jar, archive);
+    expect(response.statusCode).toBe(400);
+    expect(response.body).toContain(message);
+    expect(response.body).toContain('class="alert alert-err"');
+    expect(await db.select().from(properties)).toHaveLength(0);
+    expect(leftovers()).toEqual(before);
+  });
+
+  it("um data.json comprimido além do limite é recusado sem estourar a memória", async () => {
+    const archive = await zipBuffer([
+      { name: MANIFEST_ENTRY, data: Buffer.from(`{"format":"${EXPORT_FORMAT}","version":"1.0"}`) },
+      { name: DATA_ENTRY, data: Buffer.alloc(70 * 1024 * 1024, 32), compress: true },
+    ]);
+    expect(archive.length).toBeLessThan(200_000);
+    const jar = await freshTarget();
+    const response = await postImport(target.app, jar, archive);
+    expect(response.statusCode).toBe(400);
+    expect(response.body).toContain("O data.json da exportação está corrompido");
+  });
+
+  it("pede o arquivo quando o formulário vem sem ele", async () => {
+    const jar = await freshTarget();
+    const csrf = await csrfToken(target.app, jar, "/painel/dados");
+    const body = multipart({ _csrf: csrf, identidade: "1" }, []);
+    const response = await target.app.inject({
+      method: "POST",
+      url: "/painel/dados/importar",
+      headers: { cookie: jar.header(), "content-type": body.contentType },
+      payload: body.payload,
+    });
+    expect(response.statusCode).toBe(400);
+    expect(response.body).toContain("Escolha o arquivo .zip da exportação.");
+  });
+
+  it("uma imagem sumida do armazenamento fica de fora da exportação", async () => {
+    const seeded = await seedSource(sourceStorage);
+    const [photo] = await listPhotos(db, seeded.propertyId);
+    if (!photo) throw new Error("sem foto");
+    await sourceStorage.delete(photo.storageKey);
+    const jar = await loginWithLink(source.app, source.mailer, users.owner.email);
+    const zip = await openZip((await exportFrom(jar)).rawPayload);
+    const data = JSON.parse(String(await zip.read(DATA_ENTRY, 10_000_000)));
+    const exported = data.properties.find((item: { id: string }) => item.id === seeded.propertyId);
+    expect(exported.photos).toHaveLength(1);
+    expect(zip.entries.has(`media/${photo.storageKey}`)).toBe(false);
+    await zip.close();
+  });
+
+  describe("acesso", () => {
+    it("só o dono vê a tela e o item do menu", async () => {
+      const owner = await loginWithLink(source.app, source.mailer, users.owner.email);
+      const page = await browse(source.app, owner, { url: "/painel/dados" });
+      expect(page.statusCode).toBe(200);
+      expect(page.body).toContain("Baixar a exportação");
+      expect(page.body).toContain('enctype="multipart/form-data"');
+      expect(page.body).toContain('href="/painel/dados"');
+
+      const assistant = await loginWithLink(source.app, source.mailer, users.assistant.email);
+      const home = await browse(source.app, assistant, { url: "/painel" });
+      expect(home.body).not.toContain('href="/painel/dados"');
+      for (const url of ["/painel/dados", "/painel/dados/exportar"]) {
+        expect((await browse(source.app, assistant, { url })).statusCode).toBe(403);
+      }
+      const broker = await seedBroker(db);
+      const brokerJar = await loginWithLink(source.app, source.mailer, broker.email);
+      expect(
+        (await browse(source.app, brokerJar, { url: "/painel/dados/exportar" })).statusCode,
+      ).toBe(403);
+    });
+
+    it("assistente não importa, e o envio sem sessão ou sem CSRF é recusado", async () => {
+      const archive = await zipBuffer([{ name: "x.txt", data: Buffer.from("x") }]);
+      const assistant = await loginWithLink(target.app, target.mailer, users.assistant.email);
+      const csrf = await csrfToken(target.app, assistant, "/painel");
+      const body = multipart({ _csrf: csrf }, [
+        { field: "pacote", filename: "a.zip", data: archive, type: "application/zip" },
+      ]);
+      const denied = await target.app.inject({
+        method: "POST",
+        url: "/painel/dados/importar",
+        headers: { cookie: assistant.header(), "content-type": body.contentType },
+        payload: body.payload,
+      });
+      expect(denied.statusCode).toBe(403);
+
+      const anonymous = await target.app.inject({
+        method: "POST",
+        url: "/painel/dados/importar",
+        headers: { "content-type": body.contentType },
+        payload: body.payload,
+      });
+      expect(anonymous.statusCode).toBe(401);
+      expect((await target.app.inject({ url: "/painel/dados/exportar" })).statusCode).toBe(303);
+
+      const before = leftovers();
+      const owner = await loginWithLink(target.app, target.mailer, users.owner.email);
+      const noCsrf = multipart({}, [
+        { field: "pacote", filename: "a.zip", data: archive, type: "application/zip" },
+      ]);
+      const forged = await target.app.inject({
+        method: "POST",
+        url: "/painel/dados/importar",
+        headers: { cookie: owner.header(), "content-type": noCsrf.contentType },
+        payload: noCsrf.payload,
+      });
+      expect(forged.statusCode).toBe(403);
+      // O arquivo lido antes da conferência do CSRF não fica no disco.
+      expect(leftovers()).toEqual(before);
+    });
+  });
+});

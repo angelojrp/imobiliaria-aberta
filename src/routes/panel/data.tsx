@@ -1,0 +1,259 @@
+import { Readable } from "node:stream";
+import type { FastifyPluginAsyncTypebox } from "@fastify/type-provider-typebox";
+import type { FastifyReply, FastifyRequest } from "fastify";
+import { Type } from "typebox";
+import type { Database } from "../../db/client.js";
+import type { MediaStorage } from "../../media/storage.js";
+import { exportEntries, exportFileName } from "../../portability/export.js";
+import { EXPORT_VERSION } from "../../portability/format.js";
+import {
+  ImportRejected,
+  type ImportReport,
+  importArchive,
+  MAX_IMPORT_BYTES,
+} from "../../portability/import.js";
+import { writeZip } from "../../portability/zip.js";
+import type { SiteSettings } from "../../site/settings.js";
+import { CsrfField, Section } from "../../views/forms.js";
+import { Icon } from "../../views/icons.js";
+import { PanelHead, PanelPage, panelShell } from "../../views/panel.js";
+import { requireOwner } from "./context.js";
+import { isDiskUpload } from "./upload.js";
+
+/** Endereços da tela. */
+export const DATA_PANEL_PATH = "/painel/dados";
+const EXPORT_PATH = `${DATA_PANEL_PATH}/exportar`;
+const IMPORT_PATH = `${DATA_PANEL_PATH}/importar`;
+
+const MAX_IMPORT_MEGABYTES = MAX_IMPORT_BYTES / (1024 * 1024);
+
+const ImportBody = Type.Object(
+  {
+    _csrf: Type.Optional(Type.String({ maxLength: 200 })),
+    identidade: Type.Optional(Type.Literal("1")),
+    pacote: Type.Optional(Type.Unknown()),
+  },
+  { additionalProperties: false },
+);
+
+/** Mensagens fixas do envio. */
+const UPLOAD_ERRORS = {
+  missing: "Escolha o arquivo .zip da exportação.",
+  "too-big": `O arquivo passa de ${MAX_IMPORT_MEGABYTES} MB, o máximo aceito pela importação.`,
+} as const;
+
+export interface DataPanelOptions {
+  db: Database;
+  site: SiteSettings;
+  storage: MediaStorage;
+}
+
+const integer = new Intl.NumberFormat("pt-BR");
+const plural = (count: number, one: string, many: string) =>
+  `${integer.format(count)} ${count === 1 ? one : many}`;
+
+function ExportSection(): JSX.Element {
+  return (
+    <Section title="Exportar">
+      <p>
+        Baixe um arquivo .zip com tudo o que foi cadastrado no painel: identidade do site, equipe,
+        bairros, campos adicionais, imóveis com as ofertas (inclusive rascunhos e retiradas) e as
+        fotos originais. Com ele, você leva o site para outra hospedagem ou guarda uma cópia.
+      </p>
+      <p class="t2">
+        Ficam de fora os acessos ao painel (cada site cria os seus), o e-mail de envio, as chaves do
+        marketplace e dos portais e as estatísticas. Depois de importar em outro site, configure de
+        novo o que precisar.
+      </p>
+      <div class="alert alert-warn" role="note">
+        <Icon name="alert" />
+        <span>
+          O arquivo tem o endereço exato dos imóveis e os contatos da equipe. Guarde-o com o mesmo
+          cuidado de um documento.
+        </span>
+      </div>
+      <a class="btn btn-primary" href={EXPORT_PATH} download="">
+        <Icon name="download" />
+        Baixar a exportação
+      </a>
+      <p class="hint">{`Formato de exportação ${EXPORT_VERSION}.`}</p>
+    </Section>
+  );
+}
+
+function ImportSection({ csrf, error }: { csrf: string; error?: string | undefined }): JSX.Element {
+  return (
+    <Section title="Importar" id="importar">
+      <p>
+        Envie o .zip exportado por um site Open Real Estate. A importação acrescenta o que falta e
+        não apaga nada: imóveis e pessoas da equipe que já existem aqui são pulados, e bairros e
+        campos adicionais com o mesmo nome são aproveitados. Se ela parar no meio, envie o mesmo
+        arquivo de novo para continuar.
+      </p>
+      {error ? (
+        <div class="alert alert-err" role="alert">
+          <Icon name="x-circle" />
+          <span safe>{error}</span>
+        </div>
+      ) : (
+        ""
+      )}
+      <form method="post" action={IMPORT_PATH} enctype="multipart/form-data" class="stack">
+        <CsrfField token={csrf} />
+        <label class="label">
+          {"Arquivo da exportação "}
+          <input type="file" name="pacote" accept=".zip,application/zip" required />
+        </label>
+        <p class="hint">{`Arquivo .zip de até ${MAX_IMPORT_MEGABYTES} MB.`}</p>
+        <label class="check">
+          <input type="checkbox" name="identidade" value="1" checked />{" "}
+          <span>
+            Substituir a identidade deste site (nome, cor, contatos, textos e imagens) pela do
+            arquivo
+          </span>
+        </label>
+        <div>
+          <button type="submit" class="btn btn-primary">
+            Importar
+          </button>
+        </div>
+      </form>
+    </Section>
+  );
+}
+
+const IDENTITY_SUMMARY: Record<ImportReport["identity"], string | undefined> = {
+  replaced: "Identidade do site substituída pela do arquivo.",
+  kept: "Identidade do site mantida, como pedido.",
+  absent: undefined,
+  invalid: "Identidade do site mantida: a do arquivo não passou na validação.",
+};
+
+function ReportSection({ report }: { report: ImportReport }): JSX.Element {
+  const lines = [
+    IDENTITY_SUMMARY[report.identity],
+    `${plural(report.properties.added, "imóvel importado", "imóveis importados")}, com ${plural(report.offers, "oferta", "ofertas")} e ${plural(report.photos, "foto", "fotos")}.`,
+    `${plural(report.team.added, "pessoa", "pessoas")} da equipe ${report.team.added === 1 ? "importada" : "importadas"}.`,
+    `${plural(report.neighborhoods.added, "bairro criado", "bairros criados")} e ${plural(report.neighborhoods.matched, "aproveitado", "aproveitados")}.`,
+    `${plural(report.attributes.added, "campo adicional criado", "campos adicionais criados")} e ${plural(report.attributes.matched, "aproveitado", "aproveitados")}.`,
+  ].filter((line): line is string => line !== undefined);
+  return (
+    <Section title="Resultado da importação" id="resultado">
+      <div class={report.skipped.length > 0 ? "alert alert-warn" : "alert alert-ok"} role="status">
+        <Icon name={report.skipped.length > 0 ? "alert" : "check-circle"} />
+        <span>
+          {report.skipped.length > 0
+            ? `Importação concluída com ${plural(report.skipped.length, "registro ignorado", "registros ignorados")}.`
+            : "Importação concluída sem nenhum registro ignorado."}
+        </span>
+      </div>
+      <ul data-import-summary>
+        {lines.map((line) => (
+          <li safe>{line}</li>
+        ))}
+      </ul>
+      {report.skipped.length > 0 ? (
+        <>
+          <h3>Registros ignorados</h3>
+          <ul data-import-skipped>
+            {report.skipped.map((issue) => (
+              <li>
+                <b safe>{issue.subject}</b>: <span safe>{issue.reason}</span>
+              </li>
+            ))}
+          </ul>
+        </>
+      ) : (
+        ""
+      )}
+      <p>
+        <a href="/painel/imoveis">Ver os imóveis</a>
+      </p>
+    </Section>
+  );
+}
+
+/**
+ * Tela "Exportar e importar" (/painel/dados, #25), só do dono: baixa o pacote
+ * com os dados do site e importa um pacote de outro site, com o relatório do
+ * que entrou e do que foi ignorado.
+ */
+export const dataPanelRoutes: FastifyPluginAsyncTypebox<DataPanelOptions> = async (
+  app,
+  { db, site, storage },
+) => {
+  app.addHook("onRequest", requireOwner);
+
+  async function render(
+    request: FastifyRequest,
+    reply: FastifyReply,
+    state: { error?: string; report?: ImportReport } = {},
+  ) {
+    const identity = await site.identity();
+    const shell = panelShell(request, reply, identity.name);
+    return (
+      <PanelPage shell={shell} title="Exportar e importar" current="dados">
+        <PanelHead title="Exportar e importar" />
+        {state.report ? <ReportSection report={state.report} /> : ""}
+        <ExportSection />
+        <ImportSection csrf={shell.csrf} error={state.error} />
+      </PanelPage>
+    );
+  }
+
+  app.get("/", async (request, reply) =>
+    reply.type("text/html; charset=utf-8").send(await render(request, reply)),
+  );
+
+  app.get("/exportar", async (request, reply) => {
+    const now = new Date();
+    request.log.info("dados: exportação baixada");
+    return reply
+      .type("application/zip")
+      .header("content-disposition", `attachment; filename="${exportFileName(now)}"`)
+      .send(Readable.from(writeZip(exportEntries(db, storage, now), now)));
+  });
+
+  app.post(
+    "/importar",
+    {
+      schema: { body: ImportBody },
+      config: {
+        uploadToDisk: true,
+        multipartOptions: { limits: { fileSize: MAX_IMPORT_BYTES, files: 1 } },
+      },
+    },
+    async (request, reply) => {
+      const upload = request.body.pacote;
+      const fail = async (error: string) =>
+        reply
+          .code(400)
+          .type("text/html; charset=utf-8")
+          .send(await render(request, reply, { error }));
+      if (!isDiskUpload(upload)) return fail(UPLOAD_ERRORS.missing);
+      if (upload.truncated) return fail(UPLOAD_ERRORS["too-big"]);
+      let report: ImportReport;
+      try {
+        report = await importArchive(db, storage, upload.path, {
+          replaceIdentity: request.body.identidade === "1",
+        });
+      } catch (error) {
+        if (error instanceof ImportRejected) {
+          request.log.info({ reason: error.reason }, "dados: importação recusada");
+          return fail(error.message);
+        }
+        throw error;
+      }
+      request.log.info(
+        {
+          properties: report.properties.added,
+          offers: report.offers,
+          photos: report.photos,
+          skipped: report.skipped.length,
+        },
+        "dados: importação concluída",
+      );
+      return reply.type("text/html; charset=utf-8").send(await render(request, reply, { report }));
+    },
+  );
+};

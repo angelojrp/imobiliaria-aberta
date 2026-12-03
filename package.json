@@ -25,6 +25,7 @@
     "db:migrate": "tsx src/db/migrate.ts",
     "ibge": "tsx scripts/ibge-localidades.ts",
     "feed:openapi": "tsx scripts/feed-openapi.ts",
+    "export:schema": "tsx scripts/export-schema.ts",
     "docs:check": "tsx scripts/check-docs.ts",
     "release:marks": "tsx scripts/release-marks.ts",
     "release:notes": "tsx scripts/release-notes.ts"

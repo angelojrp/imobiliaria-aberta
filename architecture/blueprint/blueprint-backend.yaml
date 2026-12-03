@@ -11,6 +11,7 @@ decisions:
   - ../../docs/adr/adr-007-campos-adicionais-por-tipo.md
   - ../../docs/adr/adr-008-identidade-visual.md
   - ../../docs/adr/adr-010-estatisticas-sem-rastrear-visitantes.md
+  - ../../docs/adr/adr-011-exportacao-e-importacao-dos-dados.md
 
 description: >
   Escopo backend: código em src/, rotas, views, banco, autenticação, mídia,
@@ -38,6 +39,7 @@ project_structure:
     - "src/pending/ — pendências do Início e resumo semanal (#156): regras puras (model.ts), grupos de pendências e prazo de reconfirmação (pending.ts), preferência, texto e envio do resumo (digest.ts)"
     - "src/updates/ — versão instalada e consulta das versões publicadas (releases.ts)"
     - "src/marketplace/ — feed do marketplace (ADR-004, #27): contrato TypeBox (contract.ts), chave de somente leitura e escolha das ofertas (credentials.ts), montagem do feed (feed.ts) e OpenAPI gerado (openapi.ts)"
+    - "src/portability/ — exportação e importação dos dados do site (ADR-011, #25): formato TypeBox (format.ts), ZIP em fluxo e leitura com limites (zip.ts), montagem do pacote (export.ts) e importação com relatório (import.ts); JSON Schema em docs/api/site-export/"
     - "src/portals/ — feed VRSync para os portais (ADR-004, #174): endereço com a chave derivada (keys.ts), pendências e montagem do XML (vrsync.ts); esquema em docs/api/vrsync/vrsync.xsd"
     - "src/routes/ — um plugin Fastify por área (health, home, seo, theme, maintenance, installer, login, photos, identity, panel/ com security, site, google, portals, marketplace, stats, catalog, attributes e photos; marketplace-feed e portal-feed)"
     - "assets/ — arquivos do navegador servidos por src/routes/assets.ts (sem build, sem inline): passkey.js, photos.js, confirmar.js (diálogo de confirmação do painel), copiar.js (botão Copiar do endereço do mapa), site.css (CSS base), icones.svg (sprite) e fonts/ (Figtree, OFL-1.1)"
@@ -131,6 +133,10 @@ project_structure:
       status: implemented
       responsibility: "Feed autenticado e autorização do marketplace (ADR-004)."
       implemented: "Lado da instalação (#27): GET /api/marketplace/v1/offers com Bearer (src/routes/marketplace-feed.ts); tela /painel/marketplace, só do dono, para conectar, trocar a chave, desligar e escolher as ofertas (src/routes/panel/marketplace.tsx); situação e revogação também na tela de Segurança. Contrato em docs/api/ (OpenAPI 3.1 gerado por npm run feed:openapi)."
+    portability:
+      status: implemented
+      responsibility: "Exportação e importação dos dados do site (ADR-011)."
+      implemented: "Tela /painel/dados, só do dono (src/routes/panel/data.tsx, #25): GET /painel/dados/exportar baixa o ZIP; POST /painel/dados/importar recebe o pacote no disco (uploadToDisk) e mostra o relatório. Formato em docs/api/site-export/ (JSON Schema gerado por npm run export:schema)."
     portal_feed:
       status: implemented
       responsibility: "Feed VRSync das ofertas para os portais, com autorização revogável (ADR-004, #174)."
@@ -522,6 +528,22 @@ portal_feed:
     - "Um Listing por imóvel (ListingID = id do imóvel) com as ofertas sem pendência: For Sale, For Rent ou Sale/Rent. Condomínio e IPTU vêm do aluguel quando há os dois; valores em reais inteiros (meio para cima) e áreas em m² inteiros; 0 nunca é enviado (significa isento)."
     - "Localização sempre com displayAddress=Neighborhood, sem rua, número nem referência; coordenadas só na precisão point. Fotos: a original JPEG até 7 MB ou a variante JPEG de 1600 px; foto acima do limite de pixels das variantes vira pendência."
     - "Sem proprietário, interessados, usuários do painel, campos adicionais nem condições sem equivalente no VRSync. Telefone: o do corretor responsável visível no site ou o WhatsApp do site."
+
+# ─────────────────────────────────────────────────────────────────────────────
+# EXPORTAÇÃO E IMPORTAÇÃO (ADR-011, #25)
+# ─────────────────────────────────────────────────────────────────────────────
+
+portability:
+  status: implemented
+  endpoints: "GET /painel/dados/exportar (application/zip, attachment) e POST /painel/dados/importar (multipart, campo pacote); só o dono (requireOwner), com CSRF"
+  schema: "docs/api/site-export/site-export-v1.schema.json, gerado de src/portability/format.ts; teste falha se ficar diferente"
+  rules:
+    - "Pacote ZIP com manifest.json, data.json e media/<chave>; versão MAJOR.MINOR: campo opcional novo sobe o MINOR, a importação ignora o que não conhece e recusa MAJOR mais novo."
+    - "Leva identidade, equipe, bairros, campos adicionais, imóveis, ofertas, valores e fotos originais. Nunca leva usuários, sessões, passkeys, e-mail de envio, chaves do marketplace e dos portais, estatísticas nem preferências do resumo."
+    - "Importação aditiva: mantém os ids de imóveis, ofertas e pessoas; o que já existe é pulado e listado; bairros casados por município e nome, campos por tipo e nome; cada imóvel numa transação com ofertas, valores e fotos."
+    - "Cada registro passa pelas regras do painel; o inválido é pulado com mensagem fixa. Imagens passam por sanitizeImage e ganham chave nova."
+    - "O envio vai para um temporário do sistema (limite 512 MB), apagado no onSend; a leitura do ZIP não extrai para o disco, lê só as entradas pelo nome, com limite de tamanho declarado e descompactado, e confere tamanho e CRC. Sem ZIP64."
+    - "A exportação sai em fluxo, uma imagem por vez; imagem ausente do armazenamento fica de fora do data.json."
 
 # ─────────────────────────────────────────────────────────────────────────────
 # TESTES
