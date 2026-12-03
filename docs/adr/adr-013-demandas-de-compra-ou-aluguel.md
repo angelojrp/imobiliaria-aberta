@@ -99,5 +99,6 @@ Implementado na issue #28: tabela `demands` (migração `0027_demandas`), `src/d
 
 ## Riscos
 
+- **Cliente da demanda fora do [ADR-011](adr-011-dados-pessoais-de-terceiros.md).** Este ADR foi escrito antes de o ADR-011 chegar a esta branch. O ADR-011 diz que dados pessoais de terceiros só entram pelos casos da tabela dele, com finalidade, base legal, prazo de guarda e exclusão fixos, e o nome, o contato e as observações do cliente da demanda não estão lá. A demanda também não tem exclusão (só encerrar) e vai com o contato na exportação, que deixa de fora os demais dados de terceiros ([ADR-012 §4](adr-012-exportacao-e-importacao-dos-dados.md#4-o-que-vai-e-o-que-fica)). **Questão em aberto:** incluir o cliente da demanda como caso do ADR-011 (base legal, prazo contado do encerramento, "Apagar agora") e decidir se o contato continua na exportação.
 - **Canal futuro que ignore a porta única.** Mitigação: a regra está no handbook e no blueprint, e os testes travam que contato e observações não saem da projeção.
 - **Dado pessoal na exportação.** Mitigação: só o dono exporta, e a tela e o guia do formato avisam para guardar o arquivo como um documento.

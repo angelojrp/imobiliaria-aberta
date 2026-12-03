@@ -47,6 +47,7 @@ import { type City, findCity, listStates } from "../catalog/places.js";
 import type { Database } from "../db/client.js";
 import {
   demands,
+  offerAvailabilityChecks,
   offers,
   properties,
   propertyAttributeValues,
@@ -79,6 +80,7 @@ import {
   parseMember,
   setMemberPhoto,
 } from "../site/team.js";
+import { localDay } from "../stats/model.js";
 import {
   DATA_ENTRY,
   EXPORT_FORMAT,
@@ -692,6 +694,14 @@ class Importer {
         await this.db.transaction(async (tx) => {
           await tx.insert(properties).values(row);
           if (offerRows.length > 0) await tx.insert(offers).values(offerRows);
+          // A última confirmação vira o primeiro dia do histórico do relatório
+          // ao proprietário (#177), como na migração 0029.
+          const checks = offerRows.flatMap((offer) =>
+            offer.available && offer.availabilityCheckedAt
+              ? [{ offerId: offer.id, day: localDay(offer.availabilityCheckedAt) }]
+              : [],
+          );
+          if (checks.length > 0) await tx.insert(offerAvailabilityChecks).values(checks);
           if (valueRows.length > 0) await tx.insert(propertyAttributeValues).values(valueRows);
           if (photos.length > 0) {
             await tx.insert(propertyPhotos).values(

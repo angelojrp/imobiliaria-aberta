@@ -50,9 +50,10 @@ Fica de fora o que pertence à instalação ou a quem acessa o painel:
 | --- | --- |
 | Usuários, sessões, passkeys e contas | Cada instalação cria os próprios acessos; a passkey é ligada ao domínio. |
 | E-mail de envio | A senha é cifrada com o `AUTH_SECRET` da instalação. |
-| Chaves do marketplace e dos portais | São credenciais da instalação; o dono gera outras no site novo. |
+| Chaves do marketplace, dos portais, da agenda no celular e do relatório ao proprietário | São credenciais da instalação; quem usa gera outras no site novo. |
 | Estatísticas e preferências do resumo semanal | Contadores e escolhas da instalação; não fazem parte do catálogo. |
-| Dados pessoais de terceiros: contatos dos anúncios, visitas da agenda, inscritos em alertas e proprietários | O consentimento e a base legal do [ADR-011](adr-011-dados-pessoais-de-terceiros.md) cobrem o uso nesta instalação, com prazo de guarda e exclusão pelo titular que o pacote não carrega. Levá-los pede revisão deste ADR. |
+| Dados pessoais de terceiros: contatos dos anúncios, visitas da agenda, inscritos em alertas e proprietários | O consentimento e a base legal do [ADR-011](adr-011-dados-pessoais-de-terceiros.md) cobrem o uso nesta instalação, com prazo de guarda e exclusão pelo titular que o pacote não carrega. Levá-los pede revisão deste ADR. A exceção é o cliente da demanda (nome, contato e observações), que vai desde a 1.1 ([ADR-013 §5](adr-013-demandas-de-compra-ou-aluguel.md#5-portabilidade)); a questão em aberto está nos riscos daquele ADR. |
+| Histórico das confirmações de disponibilidade (#177) | Só a última confirmação de cada oferta vai no pacote; a importação a grava como o primeiro dia do histórico, como a migração que criou o histórico fez. |
 | Prazo de retorno do pedido do anúncio (#167) | Ainda fora do formato: a importação mantém o prazo que o site de destino já tem. Entra como campo opcional num MINOR futuro. |
 
 Só o dono exporta e importa. O arquivo tem dados pessoais (endereço exato, contatos da equipe), e a tela avisa para guardá-lo com cuidado.

@@ -18,6 +18,7 @@ import { addPhotos, listPhotos } from "../src/catalog/photos.js";
 import {
   appSettings,
   demands,
+  offerAvailabilityChecks,
   properties,
   propertyAttributeValues,
   teamMembers,
@@ -430,6 +431,13 @@ describe("exportação e importação dos dados do site", async () => {
       documentsOk: true,
     });
     expect(property?.offers.find((offer) => offer.purpose === "rent")?.status).toBe("draft");
+    // A confirmação de disponibilidade entra no histórico do relatório ao
+    // proprietário (#177), como a migração 0029 faz com as ofertas existentes.
+    const checks = await db
+      .select()
+      .from(offerAvailabilityChecks)
+      .where(eq(offerAvailabilityChecks.offerId, seeded.saleId));
+    expect(checks).toHaveLength(1);
     const values = await db
       .select()
       .from(propertyAttributeValues)
