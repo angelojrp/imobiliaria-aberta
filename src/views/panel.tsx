@@ -78,6 +78,13 @@ const NAV: {
     icon: "search",
     ownerOnly: true,
   },
+  {
+    id: "marketplace",
+    href: "/painel/marketplace",
+    label: "Marketplace",
+    icon: "share",
+    ownerOnly: true,
+  },
   { id: "perfil", href: "/painel/perfil", label: "Meu perfil", icon: "users", brokerOnly: true },
   { id: "seguranca", href: "/painel/seguranca", label: "Segurança", icon: "shield" },
   { id: "email", href: "/painel/email", label: "E-mail de envio", icon: "mail", ownerOnly: true },

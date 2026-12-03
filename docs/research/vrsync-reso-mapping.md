@@ -227,6 +227,8 @@ O feed próprio deve levar **tudo o que o site público mostra**, com os nomes d
 
 O contrato vai em JSON versionado e documentado em OpenAPI ([ADR-004](../adr/adr-004-conexao-com-o-marketplace.md#3-conteúdo-do-feed)). O CEP e o subtipo entram quando existirem no modelo.
 
+A #27 implementou esta proposta: veja o [guia do feed](../api/README.md) e o [OpenAPI](../api/marketplace-feed-v1.openapi.json). O e-mail do site também entrou no anunciante; o logotipo ficou para uma versão MINOR.
+
 ### Feed VRSync (#174) — o que uma oferta precisa para entrar
 
 Além de estar no feed próprio, a oferta precisa de:
@@ -282,7 +284,7 @@ O tipo continua a decidir o `UsageType` e o `PropertyType` do RESO; o subtipo de
 | Subtipo opcional: quais valores o piloto realmente usa? | #23 e #174 |
 | Suítes, andar e itens de lazer aparecem nos anúncios do piloto a ponto de merecer campos comuns, e não campos adicionais? | #23 |
 | Variante JPG das fotos PNG e WebP: gerar no envio ou na leitura do feed? | #174 |
-| Os nomes da DD 2.1 mudam algum campo usado aqui? | #27 |
+| Os nomes da DD 2.1 mudam algum campo usado aqui? | #174. O feed próprio (#27) usa os nomes do projeto e não depende da DD. |
 | A exportação (#25) leva os mesmos nomes do feed próprio ou o esquema do banco? | #25 |
 
 ## Referências

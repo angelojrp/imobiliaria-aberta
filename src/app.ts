@@ -21,6 +21,7 @@ import { installerRoutes } from "./routes/installer.js";
 import { listingRoutes } from "./routes/listing.js";
 import { loginRoutes } from "./routes/login.js";
 import { maintenanceHook } from "./routes/maintenance.js";
+import { marketplaceFeedRoutes } from "./routes/marketplace-feed.js";
 import { neighborhoodRoutes } from "./routes/neighborhoods.js";
 import { panelRoutes } from "./routes/panel/index.js";
 import { publicPhotoRoutes } from "./routes/photos.js";
@@ -143,6 +144,7 @@ export async function buildApp(
   await app.register(listingRoutes, { db, site, baseUrl: config.BASE_URL });
   await app.register(neighborhoodRoutes, { db, site, baseUrl: config.BASE_URL });
   await app.register(seoRoutes, { db, site, baseUrl: config.BASE_URL });
+  await app.register(marketplaceFeedRoutes, { db, site, baseUrl: config.BASE_URL });
   await app.register(teamRoutes, { db, site, storage });
   await app.register(contactRoutes, { db, site });
   await app.register(themeRoutes, { site });

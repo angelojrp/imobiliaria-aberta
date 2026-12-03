@@ -21,6 +21,7 @@ import {
   TeamFullError,
 } from "../../auth/users.js";
 import type { Database } from "../../db/client.js";
+import { activeConnection } from "../../marketplace/credentials.js";
 import { normalizeWhatsapp, type SiteSettings } from "../../site/settings.js";
 import { listUnlinkedMembers, MAX_TEAM_MEMBERS } from "../../site/team.js";
 import { ActionButton, CsrfField, formatDate, Notice, Section } from "../../views/forms.js";
@@ -34,6 +35,11 @@ import {
 } from "../../views/panel.js";
 import { PASSKEY_SCRIPTS } from "../assets.js";
 import { panelOf, ROLE_LABELS, requireOwner } from "./context.js";
+import {
+  ConnectionStatus,
+  MARKETPLACE_DISCONNECT_PATH,
+  MARKETPLACE_PANEL_PATH,
+} from "./marketplace.js";
 
 /** Avisos depois de cada ação; a URL só carrega o código, nunca o texto. */
 const NOTICES: Record<string, string> = {
@@ -102,12 +108,13 @@ export const securityRoutes: FastifyPluginAsyncTypebox<SecurityOptions> = async 
     const { user, session } = panelOf(request);
     const csrf = reply.generateCsrf();
     const isOwner = user.role === "owner";
-    const [myPasskeys, mySessions, allUsers, unlinked, identity] = await Promise.all([
+    const [myPasskeys, mySessions, allUsers, unlinked, identity, marketplace] = await Promise.all([
       listPasskeys(db, user.id),
       listSessions(db, user.id),
       isOwner ? listUsers(db) : Promise.resolve([]),
       isOwner ? listUnlinkedMembers(db) : Promise.resolve([]),
       site.identity(),
+      isOwner ? activeConnection(db) : Promise.resolve(null),
     ]);
     const notice = request.query.aviso ? NOTICES[request.query.aviso] : undefined;
 
@@ -284,6 +291,31 @@ export const securityRoutes: FastifyPluginAsyncTypebox<SecurityOptions> = async 
                 </button>
               </div>
             </form>
+          </Section>
+        ) : (
+          ""
+        )}
+
+        {isOwner ? (
+          <Section title="Marketplace" id="marketplace">
+            <ConnectionStatus connection={marketplace} />
+            <div class="row">
+              <a class="btn btn-secondary btn-sm" href={MARKETPLACE_PANEL_PATH}>
+                {marketplace ? "Ofertas divulgadas" : "Conectar ao marketplace"}
+              </a>
+              {marketplace ? (
+                <ConfirmLink
+                  href={MARKETPLACE_DISCONNECT_PATH}
+                  action={MARKETPLACE_DISCONNECT_PATH}
+                  csrf={csrf}
+                  message="Desligar a conexão com o marketplace? A chave deixa de valer na hora."
+                  label="Revogar acesso"
+                  confirmLabel="Revogar"
+                />
+              ) : (
+                ""
+              )}
+            </div>
           </Section>
         ) : (
           ""
