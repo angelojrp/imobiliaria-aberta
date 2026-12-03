@@ -107,6 +107,18 @@ export async function privacyRoutes(app: FastifyInstance, { site }: PrivacyOptio
                 enviados a portais.
               </p>
             </section>
+            <section class="stack" aria-labelledby="visita-marcada">
+              <h2 id="visita-marcada">Visita marcada</h2>
+              <p>
+                Quando a visita é marcada, guardamos o dia, a hora, o imóvel e quem acompanha. Se o
+                pedido veio pelo site, a visita usa os dados dele e segue o mesmo prazo. Se você
+                pediu a visita por outro canal (WhatsApp ou telefone), guardamos só o seu nome, a
+                seu pedido, para marcar e fazer a visita (art. 7º, V).
+              </p>
+              <p>
+                {`Se você deixou o e-mail no pedido, pode receber o convite da visita, com o dia, a hora, o imóvel, a localização que o anúncio mostra e o arquivo para guardar no calendário, também com o link "Apagar meus dados". O calendário do celular de quem acompanha mostra só o seu primeiro nome. O nome de quem pediu por outro canal é apagado ${RETENTION_MONTHS} meses depois da data da visita.`}
+              </p>
+            </section>
             <section class="stack" aria-labelledby="prazo">
               <h2 id="prazo">Por quanto tempo</h2>
               <p>

@@ -1,4 +1,5 @@
 import type { FastifyBaseLogger } from "fastify";
+import { purgeExpiredVisits } from "../agenda/visits.js";
 import type { Database } from "../db/client.js";
 import { purgeExpiredContacts } from "./contacts.js";
 
@@ -34,8 +35,12 @@ export function createRetentionScheduler({
     const now = clock();
     lastRun = now.getTime();
     running = purgeExpiredContacts(db, now)
-      .then((erased) => {
+      .then(async (erased) => {
         if (erased > 0) log.info({ erased }, "Contatos vencidos apagados (ADR-010).");
+        const visitsErased = await purgeExpiredVisits(db, now);
+        if (visitsErased > 0) {
+          log.info({ visits: visitsErased }, "Nomes de visitas vencidas apagados (ADR-010).");
+        }
       })
       .catch((error: unknown) => {
         log.error(

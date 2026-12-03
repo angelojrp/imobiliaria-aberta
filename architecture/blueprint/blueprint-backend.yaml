@@ -29,6 +29,7 @@ project_structure:
     - "src/db/ — client, schema Drizzle e migrador"
     - "src/auth/ — Better Auth (auth.ts), ponte com o Fastify, e-mail, usuários e sessões"
     - "src/catalog/ — vocabulário (model.ts), formulários (forms.ts), consultas (catalog.ts) e fotos (photos.ts) do catálogo"
+    - "src/agenda/ — agenda de visitas (#169, ADR-010): vocabulário, formulário e horário de Brasília (model.ts), consultas, acesso, conflito e prazo (visits.ts), arquivo iCalendar (ical.ts), assinatura com chave (feeds.ts) e convite por e-mail (invite.tsx)"
     - "src/installer/ — verificações de ambiente do instalador (environment.ts)"
     - "src/media/ — conferência e limpeza das imagens (images.ts) e armazenamento das fotos (storage.ts)"
     - "src/site/ — identidade do site (settings.ts): nome, cidades, cor, WhatsApp, redes sociais, logotipo e foto"
@@ -124,6 +125,10 @@ project_structure:
       status: implemented
       responsibility: "Pedidos de visita e de informação do anúncio e o atendimento no painel (ADR-010, #166)."
       implemented: "Formulário no anúncio (POST /imoveis/:id/pedido, src/routes/listing.tsx e src/views/contact-form.tsx) com consentimento contact-v1, campo isca, carimbo assinado, limite por IP e teto global; tabela contacts (migração 0012); tela Contatos (/painel/contatos, src/routes/panel/contacts.tsx) com abas por situação, detalhe, situação editável e Apagar agora; pendência Contatos sem resposta no início do painel; aviso /privacidade (src/routes/privacy.tsx); prazo e anonimização em src/contacts/contacts.ts, com a limpeza de src/contacts/retention.ts. Quem recebe (#168): src/contacts/distribution.ts atribui cada pedido novo (contacts.assigned_member_id, ON DELETE SET NULL) ao responsável do imóvel ou, sem responsável e com o rodízio ligado, ao próximo da fila (team_members.in_rotation; regra e ponteiro em app_settings, chaves contacts.distribution e contacts.rotation_last; migração 0014); tela Equipe › Contatos (/painel/site/contatos, src/routes/panel/distribution.tsx, só o dono) com a próxima da fila e os contatos do mês de cada corretor."
+    agenda:
+      status: implemented
+      responsibility: "Agenda de visitas do painel e assinatura da agenda no celular (ADR-010, #169)."
+      implemented: "Tabelas visits e calendar_feeds (migração 0015). Tela Agenda (/painel/agenda, src/routes/panel/agenda.tsx e src/views/agenda.tsx): semana agrupada por dia, com o total; marcar visita (pedido aberto de #166 ou nome avulso, imóvel, quem faz, dia e hora no horário de Brasília); aviso de horário ocupado (outra visita não cancelada do mesmo usuário a menos de 1 h) com 'Salvar mesmo assim'; remarcar; situação (aguardando resposta, confirmada, feita com o retorno, cancelada). Marcar visita para um contato Novo o passa a Em conversa. Convite ao interessado com e-mail (src/agenda/invite.tsx): .ics METHOD:PUBLISH pelo icalEvent do nodemailer, UID fixo e SEQUENCE que sobe na remarcação. Assinatura /agenda.ics?chave= (src/routes/calendar.ts, src/agenda/feeds.ts) com a tela /painel/agenda/assinatura (criar, trocar, desligar)."
     marketplace_feed:
       status: planned
       responsibility: "Feed autenticado e autorização do marketplace (ADR-004)."
@@ -366,8 +371,8 @@ media:
 
 personal_data:
   status: partial
-  implemented: "Caso contact (#166): tabela contacts, consentimento, formulário público protegido, matriz de acesso, Apagar agora, prazos com limpeza idempotente, /privacidade e teste-sentinela (test/contacts.test.ts). Origem da visita pela lista fechada de src/site/origin.ts, que a #154 reaproveita. E-mail opcional e confirmação na hora (#167): consentimento contact-v2, e-mail de confirmação com até três imóveis parecidos (src/contacts/confirmation.tsx, src/catalog/similar.ts), link Apagar meus dados (src/contacts/link-token.ts, src/routes/erasure.tsx) e limite de uma confirmação por endereço a cada 24 h (test/contact-confirmation.test.ts). Atribuição do pedido ao corretor (#168): o corretor atribuído entra na matriz de acesso (accessFilter em src/contacts/contacts.ts) e é quem o e-mail de confirmação diz que retorna (test/distribution.test.ts)."
-  planned: "Visits e agenda (#169), etapas e motivo da perda (#170), property_owners (#171) e search_alerts (#175)."
+  implemented: "Caso contact (#166): tabela contacts, consentimento, formulário público protegido, matriz de acesso, Apagar agora, prazos com limpeza idempotente, /privacidade e teste-sentinela (test/contacts.test.ts). Origem da visita pela lista fechada de src/site/origin.ts, que a #154 reaproveita. E-mail opcional e confirmação na hora (#167): consentimento contact-v2, e-mail de confirmação com até três imóveis parecidos (src/contacts/confirmation.tsx, src/catalog/similar.ts), link Apagar meus dados (src/contacts/link-token.ts, src/routes/erasure.tsx) e limite de uma confirmação por endereço a cada 24 h (test/contact-confirmation.test.ts). Atribuição do pedido ao corretor (#168): o corretor atribuído entra na matriz de acesso (accessFilter em src/contacts/contacts.ts) e é quem o e-mail de confirmação diz que retorna (test/distribution.test.ts). Caso visit (#169): tabela visits ligada ao imóvel, ao usuário que faz a visita e, opcionalmente, ao contato (o nome vem do contato por junção; o avulso fica em guest_name), matriz de acesso, retorno apagado com o contato, nome avulso apagado 6 meses depois da visita (purgeExpiredVisits na mesma limpeza), assinatura com chave e convite ao interessado (test/agenda.test.ts)."
+  planned: "Etapas e motivo da perda (#170), property_owners (#171) e search_alerts (#175)."
   decision: ../../docs/adr/adr-010-dados-pessoais-de-terceiros.md
   controller: "O dono da instalação é o controlador (LGPD); hospedagem e e-mail de envio são operadores. O projeto não recebe dado nenhum."
   cases:
@@ -380,7 +385,7 @@ personal_data:
     visit:
       issues: "#169"
       table: visits
-      data: "contato (ou nome avulso), oferta, corretor, dia, hora, situação, registro de retorno"
+      data: "contato (ou nome avulso), imóvel, usuário que faz a visita, dia e hora, situação, registro de retorno (até 500 caracteres) e a versão do convite"
       legal_basis: "a do contato; nome avulso: procedimentos preliminares a pedido do titular (art. 7º, V)"
       retention: "segue o contato; nome avulso apagado 6 meses depois da data da visita"
     search_alert:
@@ -396,7 +401,7 @@ personal_data:
       legal_basis: "execução de contrato ou procedimentos preliminares (art. 7º, V)"
       retention: "enquanto o imóvel existir; botão Apagar dados do proprietário a qualquer momento"
   access:
-    contacts_and_visits: "dono e assistente: todos; corretor: imóveis que canManageProperty libera e contatos atribuídos a ele (#168)"
+    contacts_and_visits: "dono e assistente: todos; corretor: imóveis que canManageProperty libera, contatos atribuídos a ele (#168) e visitas que ele faz (#169)"
     search_alerts: "dono e assistente; corretor não vê"
     property_owners: "dono e assistente: todos; corretor: imóveis que canManageProperty libera"
     public: "nunca: páginas, busca, sitemap, dados estruturados, Open Graph, feed do marketplace, feed dos portais, ficha A4, estatísticas e relatório ao proprietário; esses canais só levam contagens"
@@ -414,7 +419,8 @@ personal_data:
     - "Links por e-mail (Apagar meus dados, confirmar e cancelar alerta): id + token HMAC-SHA256 com chave HKDF do AUTH_SECRET e finalidade separada (contact-erase, alert-confirm, alert-cancel), conferido em tempo constante, na querystring. Sem tabela de tokens; uso único pelo estado do registro."
     - "O link abre uma página de confirmação sem dado pessoal (noindex, Cache-Control no-store); só o POST age. Link inválido ou já usado cai na mesma página neutra, sem dizer se o registro existiu. Rotas com limite de requisições."
     - "E-mail do alerta com List-Unsubscribe e List-Unsubscribe-Post (RFC 8058); o POST de um clique dispensa CSRF porque o token autentica o pedido."
-    - "Assinatura da agenda (/agenda.ics?chave=): chave aleatória de 32 bytes por usuário, guardada como hash SHA-256 e cifrada com encryptSecret; mostra só as visitas do usuário, de 30 dias atrás a 180 à frente, com dia, hora, situação, imóvel, referência, publicLocation, primeiro nome do interessado e o link da visita no painel; nunca sobrenome, telefone, e-mail, mensagem ou endereço completo. Trocar endereço revoga na hora; remover o acesso apaga a chave. text/calendar, Cache-Control private, no-store e X-Robots-Tag noindex; chave desconhecida responde 404."
+    - "Assinatura da agenda (/agenda.ics?chave=): chave aleatória de 32 bytes por usuário, guardada como hash SHA-256 e cifrada com encryptSecret; mostra só as visitas do usuário, de 30 dias atrás a 180 à frente, com dia, hora, situação, imóvel, referência, publicLocation, primeiro nome do interessado e o link da visita no painel; nunca sobrenome, telefone, e-mail, mensagem ou endereço completo. Trocar endereço revoga na hora; remover o acesso apaga a chave. text/calendar, Cache-Control private, no-store e X-Robots-Tag noindex; chave desconhecida responde 404. A visita cancelada não entra; os horários vão em UTC."
+    - "Convite da visita (#169): só ao contato do site que deixou e-mail, quando quem marca deixa a caixa marcada; mensagem fixa com dia, hora, imóvel, publicLocation, o nome e o telefone públicos de quem acompanha (pessoa da Equipe visível ou o site), o .ics (METHOD:PUBLISH, sem ORGANIZER nem ATTENDEE) e o link Apagar meus dados. Envio depois da resposta; falha registra só o código."
     - "Formulário público (pedido do anúncio, alerta): CSRF, campo isca (preenchido: resposta de sucesso, nada gravado), carimbo de horário assinado com HMAC (menos de 3 s, mais de 24 h ou assinatura inválida voltam com os dados e a mensagem fixa), limite por IP só na memória do @fastify/rate-limit e teto global por hora por formulário (atingido, o formulário dá lugar ao WhatsApp). Sem captcha nem serviço de terceiros."
     - "Repetição: mesmo telefone na mesma oferta em 24 h atualiza o pedido aberto; confirmação de alerta no máximo uma vez por endereço a cada 24 h."
     - "E-mail ao titular só quando ele pediu ou confirmou; todo e-mail diz por que foi enviado e leva o link de exclusão ou de descadastro. Sem e-mail de envio, o pedido é gravado e nada é enviado."

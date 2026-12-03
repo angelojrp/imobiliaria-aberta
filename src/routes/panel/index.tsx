@@ -17,6 +17,7 @@ import { NewContactsPending } from "../../views/contacts.js";
 import { Icon } from "../../views/icons.js";
 import { PanelHead, PanelPage, panelShell } from "../../views/panel.js";
 import { InstalledVersion, UpdateNotice } from "../../views/updates.js";
+import { agendaPanelRoutes } from "./agenda.js";
 import { attributeRoutes } from "./attributes.js";
 import { catalogRoutes } from "./catalog.js";
 import { contactPanelRoutes } from "./contacts.js";
@@ -40,6 +41,8 @@ export interface PanelOptions {
   /** Página do assistente de atualização (vazio desliga o link) e endereço público do site. */
   wizardUrl?: string;
   baseUrl?: string;
+  /** AUTH_SECRET: cifra a chave da agenda (#169) e assina os links do convite. */
+  secret: string;
   /** E-mail de envio configurável pelo dono (/painel/email). */
   email: AppMailer;
 }
@@ -49,7 +52,7 @@ export interface PanelOptions {
  * (bloqueio por padrão) e, em métodos que alteram dados, o token CSRF.
  */
 export async function panelRoutes(app: FastifyInstance, opts: PanelOptions): Promise<void> {
-  const { db, auth, site, storage, updates, email, wizardUrl = "", baseUrl = "" } = opts;
+  const { db, auth, site, storage, updates, email, secret, wizardUrl = "", baseUrl = "" } = opts;
   app.decorateRequest("panel", null);
 
   app.addHook("onRequest", async (_request, reply) => {
@@ -183,6 +186,13 @@ export async function panelRoutes(app: FastifyInstance, opts: PanelOptions): Pro
               <span class="small t2">Pedidos de visita e de informação feitos no site</span>
             </span>
           </a>
+          <a class="box shortcut" href="/painel/agenda">
+            <Icon name="calendar" size={24} />
+            <span>
+              <b>Agenda</b>
+              <span class="small t2">Visitas da semana e a agenda no celular</span>
+            </span>
+          </a>
           {user.role === "owner" ? (
             <a class="box shortcut" href="/painel/site">
               <Icon name="palette" size={24} />
@@ -247,6 +257,7 @@ export async function panelRoutes(app: FastifyInstance, opts: PanelOptions): Pro
   await app.register(emailPanelRoutes, { site, email, prefix: "/email" });
   await app.register(catalogRoutes, { db, site, storage, prefix: "/imoveis" });
   await app.register(contactPanelRoutes, { db, site, prefix: "/contatos" });
+  await app.register(agendaPanelRoutes, { db, site, baseUrl, secret, prefix: "/agenda" });
   await app.register(attributeRoutes, { db, site, prefix: "/imoveis/campos" });
   await app.register(siteRoutes, { db, site, storage, prefix: "/site" });
   await app.register(teamPanelRoutes, { db, site, storage, prefix: "/site/equipe" });
