@@ -10,6 +10,7 @@ import {
   RENT_CONDITIONS,
   SALE_CONDITIONS,
 } from "../catalog/model.js";
+import { DEMAND_STATUSES, DEMAND_VISIBILITIES } from "../demands/model.js";
 import { IMAGE_FORMATS } from "../media/images.js";
 import { STORAGE_KEY_PATTERN } from "../media/storage.js";
 import { APPEARANCES } from "../site/settings.js";
@@ -22,7 +23,7 @@ import { APPEARANCES } from "../site/settings.js";
  *
  * O pacote é um ZIP com:
  * - manifest.json: formato, versão e contagens;
- * - data.json: identidade, equipe, bairros, campos adicionais e imóveis;
+ * - data.json: identidade, equipe, bairros, campos adicionais, imóveis e demandas (1.1);
  * - media/<chave>: os arquivos originais das imagens citadas no data.json.
  *
  * Versionamento: MAJOR.MINOR. Um campo novo e opcional sobe o MINOR, e uma
@@ -31,7 +32,7 @@ import { APPEARANCES } from "../site/settings.js";
  * mais antiga recusa o pacote pedindo para atualizar.
  */
 export const EXPORT_FORMAT = "open-real-estate/site-export";
-export const EXPORT_VERSION = "1.0";
+export const EXPORT_VERSION = "1.1";
 export const EXPORT_MAJOR = 1;
 
 /** Nomes das entradas do ZIP. */
@@ -222,6 +223,36 @@ export const ExportProperty = Type.Object(
   { additionalProperties: false, description: "Imóvel com as ofertas, os valores e as fotos." },
 );
 
+export const ExportDemand = Type.Object(
+  {
+    id: Uuid("Identificador no site de origem, mantido na importação."),
+    purpose: Enum(OFFER_PURPOSES, "sale (compra) ou rent (aluguel)."),
+    propertyType: Nullable(Enum(PROPERTY_TYPES, "Tipo procurado; null = qualquer tipo.")),
+    cityCode: Type.Integer({ description: "Código do município no IBGE (7 dígitos)." }),
+    neighborhoodId: Nullable(
+      Uuid("Bairro da lista (id em neighborhoods do pacote); null = qualquer bairro."),
+    ),
+    minPriceCents: Nullable(Cents("Valor mínimo em centavos (compra: total; aluguel: por mês).")),
+    maxPriceCents: Nullable(Cents("Valor máximo em centavos (compra: total; aluguel: por mês).")),
+    clientName: Text("Nome do cliente; vazio se não informado. Dado pessoal."),
+    clientContact: Text("Telefone ou e-mail do cliente; vazio se não informado. Dado pessoal."),
+    notes: Text("Observações internas; vazio se não escritas."),
+    visibility: Enum(
+      DEMAND_VISIBILITIES,
+      "private (só no painel) ou marketplace (pode ir ao marketplace, sem os dados do cliente).",
+    ),
+    status: Enum(DEMAND_STATUSES, "active (ativa) ou closed (encerrada)."),
+    createdAt: DateTime("Cadastro."),
+    updatedAt: DateTime("Última alteração."),
+    closedAt: Nullable(DateTime("Encerramento; null enquanto ativa.")),
+  },
+  {
+    additionalProperties: false,
+    description:
+      "Demanda de compra ou aluguel (#28, ADR-012), desde a versão 1.1. Sem quem cadastrou: no site novo, só o dono e o assistente a veem.",
+  },
+);
+
 export const ExportData = Type.Object(
   {
     site: Nullable(ExportSite),
@@ -229,6 +260,7 @@ export const ExportData = Type.Object(
     neighborhoods: Type.Array(ExportNeighborhood),
     attributes: Type.Array(ExportAttribute),
     properties: Type.Array(ExportProperty),
+    demands: Type.Optional(Type.Array(ExportDemand, { description: "Desde a versão 1.1." })),
   },
   { additionalProperties: false, description: "Conteúdo de data.json." },
 );
@@ -243,6 +275,7 @@ export const ExportEnvelope = Type.Object({
   neighborhoods: Type.Array(Type.Unknown()),
   attributes: Type.Array(Type.Unknown()),
   properties: Type.Array(Type.Unknown()),
+  demands: Type.Optional(Type.Array(Type.Unknown())),
 });
 
 export const ExportManifest = Type.Object(
@@ -263,6 +296,7 @@ export const ExportManifest = Type.Object(
         team: Count("Pessoas da Equipe."),
         neighborhoods: Count("Bairros."),
         attributes: Count("Campos adicionais."),
+        demands: Type.Optional(Count("Demandas (desde a versão 1.1).")),
       },
       { additionalProperties: false },
     ),
@@ -277,6 +311,7 @@ export type ExportNeighborhood = Static<typeof ExportNeighborhood>;
 export type ExportAttribute = Static<typeof ExportAttribute>;
 export type ExportOffer = Static<typeof ExportOffer>;
 export type ExportProperty = Static<typeof ExportProperty>;
+export type ExportDemand = Static<typeof ExportDemand>;
 export type ExportData = Static<typeof ExportData>;
 export type ExportManifest = Static<typeof ExportManifest>;
 

@@ -22,7 +22,7 @@ O MVP deve permitir que um corretor instale o site numa hospedagem compartilhada
 
 | Etapa | Entrega |
 | --- | --- |
-| P1 · Marketplace e portabilidade | Conexão autorizada com o marketplace ([ADR-004](../adr/adr-004-conexao-com-o-marketplace.md)), exportação e importação dos dados, login com Google pelo marketplace, cadastro de demandas de compra ou aluguel. |
+| P1 · Marketplace e portabilidade | Conexão autorizada com o marketplace ([ADR-004](../adr/adr-004-conexao-com-o-marketplace.md)), exportação e importação dos dados, login com Google pelo marketplace, cadastro de demandas de compra ou aluguel ([ADR-012](../adr/adr-012-demandas-de-compra-ou-aluguel.md)). |
 | P2 · Outras interfaces | Interface para agentes de IA (MCP) e casos de inteligência imobiliária, com permissões do corretor. |
 | P3 · Gestão ampliada | Avaliar um CRM, se o uso indicar necessidade recorrente. |
 

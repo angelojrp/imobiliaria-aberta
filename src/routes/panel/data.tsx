@@ -57,8 +57,9 @@ function ExportSection(): JSX.Element {
     <Section title="Exportar">
       <p>
         Baixe um arquivo .zip com tudo o que foi cadastrado no painel: identidade do site, equipe,
-        bairros, campos adicionais, imóveis com as ofertas (inclusive rascunhos e retiradas) e as
-        fotos originais. Com ele, você leva o site para outra hospedagem ou guarda uma cópia.
+        bairros, campos adicionais, imóveis com as ofertas (inclusive rascunhos e retiradas), as
+        fotos originais e as demandas dos clientes. Com ele, você leva o site para outra hospedagem
+        ou guarda uma cópia.
       </p>
       <p class="t2">
         Ficam de fora os acessos ao painel (cada site cria os seus), o e-mail de envio, as chaves do
@@ -86,9 +87,9 @@ function ImportSection({ csrf, error }: { csrf: string; error?: string | undefin
     <Section title="Importar" id="importar">
       <p>
         Envie o .zip exportado por um site Open Real Estate. A importação acrescenta o que falta e
-        não apaga nada: imóveis e pessoas da equipe que já existem aqui são pulados, e bairros e
-        campos adicionais com o mesmo nome são aproveitados. Se ela parar no meio, envie o mesmo
-        arquivo de novo para continuar.
+        não apaga nada: imóveis, demandas e pessoas da equipe que já existem aqui são pulados, e
+        bairros e campos adicionais com o mesmo nome são aproveitados. Se ela parar no meio, envie o
+        mesmo arquivo de novo para continuar.
       </p>
       {error ? (
         <div class="alert alert-err" role="alert">
@@ -136,6 +137,7 @@ function ReportSection({ report }: { report: ImportReport }): JSX.Element {
     `${plural(report.team.added, "pessoa", "pessoas")} da equipe ${report.team.added === 1 ? "importada" : "importadas"}.`,
     `${plural(report.neighborhoods.added, "bairro criado", "bairros criados")} e ${plural(report.neighborhoods.matched, "aproveitado", "aproveitados")}.`,
     `${plural(report.attributes.added, "campo adicional criado", "campos adicionais criados")} e ${plural(report.attributes.matched, "aproveitado", "aproveitados")}.`,
+    `${plural(report.demands.added, "demanda importada", "demandas importadas")}.`,
   ].filter((line): line is string => line !== undefined);
   return (
     <Section title="Resultado da importação" id="resultado">

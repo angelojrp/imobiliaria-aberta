@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "title": "Exportação do Open Real Estate 1.0",
+  "title": "Exportação do Open Real Estate 1.1",
   "description": "Pacote ZIP com manifest.json (Manifest), data.json (Data) e media/<chave> com as imagens. Gerado por npm run export:schema a partir de src/portability/format.ts.",
   "$defs": {
     "Manifest": {
@@ -63,6 +63,11 @@
               "type": "integer",
               "minimum": 0,
               "description": "Campos adicionais."
+            },
+            "demands": {
+              "type": "integer",
+              "minimum": 0,
+              "description": "Demandas (desde a versão 1.1)."
             }
           },
           "additionalProperties": false
@@ -1054,6 +1059,136 @@
             "additionalProperties": false,
             "description": "Imóvel com as ofertas, os valores e as fotos."
           }
+        },
+        "demands": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "id",
+              "purpose",
+              "propertyType",
+              "cityCode",
+              "neighborhoodId",
+              "minPriceCents",
+              "maxPriceCents",
+              "clientName",
+              "clientContact",
+              "notes",
+              "visibility",
+              "status",
+              "createdAt",
+              "updatedAt",
+              "closedAt"
+            ],
+            "properties": {
+              "id": {
+                "type": "string",
+                "format": "uuid",
+                "description": "Identificador no site de origem, mantido na importação."
+              },
+              "purpose": {
+                "enum": ["sale", "rent"],
+                "description": "sale (compra) ou rent (aluguel)."
+              },
+              "propertyType": {
+                "anyOf": [
+                  {
+                    "enum": ["house", "apartment", "land", "commercial", "rural"],
+                    "description": "Tipo procurado; null = qualquer tipo."
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "cityCode": {
+                "type": "integer",
+                "description": "Código do município no IBGE (7 dígitos)."
+              },
+              "neighborhoodId": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "format": "uuid",
+                    "description": "Bairro da lista (id em neighborhoods do pacote); null = qualquer bairro."
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "minPriceCents": {
+                "anyOf": [
+                  {
+                    "type": "integer",
+                    "minimum": 0,
+                    "description": "Valor mínimo em centavos (compra: total; aluguel: por mês)."
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "maxPriceCents": {
+                "anyOf": [
+                  {
+                    "type": "integer",
+                    "minimum": 0,
+                    "description": "Valor máximo em centavos (compra: total; aluguel: por mês)."
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "clientName": {
+                "type": "string",
+                "description": "Nome do cliente; vazio se não informado. Dado pessoal."
+              },
+              "clientContact": {
+                "type": "string",
+                "description": "Telefone ou e-mail do cliente; vazio se não informado. Dado pessoal."
+              },
+              "notes": {
+                "type": "string",
+                "description": "Observações internas; vazio se não escritas."
+              },
+              "visibility": {
+                "enum": ["private", "marketplace"],
+                "description": "private (só no painel) ou marketplace (pode ir ao marketplace, sem os dados do cliente)."
+              },
+              "status": {
+                "enum": ["active", "closed"],
+                "description": "active (ativa) ou closed (encerrada)."
+              },
+              "createdAt": {
+                "type": "string",
+                "format": "date-time",
+                "description": "Cadastro."
+              },
+              "updatedAt": {
+                "type": "string",
+                "format": "date-time",
+                "description": "Última alteração."
+              },
+              "closedAt": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "format": "date-time",
+                    "description": "Encerramento; null enquanto ativa."
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              }
+            },
+            "additionalProperties": false,
+            "description": "Demanda de compra ou aluguel (#28, ADR-012), desde a versão 1.1. Sem quem cadastrou: no site novo, só o dono e o assistente a veem."
+          },
+          "description": "Desde a versão 1.1."
         }
       },
       "additionalProperties": false,

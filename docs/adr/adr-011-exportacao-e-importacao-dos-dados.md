@@ -42,7 +42,7 @@ Um campo novo e opcional sobe o MINOR. Uma instalação importa qualquer MINOR d
 
 ### 4. O que vai e o que fica
 
-Vai tudo o que o corretor cadastrou no painel: identidade (com logotipo, retrato, capa e foto do Sobre), equipe, bairros, campos adicionais, imóveis com a localização completa, ofertas com estado, custos, condições e escolhas de divulgação, valores dos campos e fotos na ordem da galeria.
+Vai tudo o que o corretor cadastrou no painel: identidade (com logotipo, retrato, capa e foto do Sobre), equipe, bairros, campos adicionais, imóveis com a localização completa, ofertas com estado, custos, condições e escolhas de divulgação, valores dos campos e fotos na ordem da galeria. Desde a versão 1.1 do formato, vão também as demandas de compra ou aluguel, com o contato do cliente ([ADR-012](adr-012-demandas-de-compra-ou-aluguel.md#5-portabilidade), #28).
 
 Fica de fora o que pertence à instalação ou a quem acessa o painel:
 

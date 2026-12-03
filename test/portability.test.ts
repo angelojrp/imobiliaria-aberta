@@ -15,7 +15,15 @@ import {
 } from "../src/catalog/catalog.js";
 import type { PropertyInput } from "../src/catalog/forms.js";
 import { addPhotos, listPhotos } from "../src/catalog/photos.js";
-import { appSettings, properties, propertyAttributeValues, teamMembers } from "../src/db/schema.js";
+import {
+  appSettings,
+  demands,
+  properties,
+  propertyAttributeValues,
+  teamMembers,
+} from "../src/db/schema.js";
+import { createDemand, setDemandStatus } from "../src/demands/demands.js";
+import type { DemandInput } from "../src/demands/forms.js";
 import { sanitizeImage } from "../src/media/images.js";
 import { createStorage, type MediaStorage } from "../src/media/storage.js";
 import {
@@ -46,6 +54,19 @@ import {
 import { JPEG, PNG, SVG } from "./fixtures/images.js";
 import { multipart } from "./fixtures/multipart.js";
 import { createTestApp, resetAuthData, resetCatalogData, seedNeighborhood } from "./helpers.js";
+
+const demandInput: DemandInput = {
+  purpose: "sale",
+  propertyType: "house",
+  cityCode: 2925303,
+  neighborhoodId: null,
+  minPriceCents: 30_000_000,
+  maxPriceCents: 50_000_000,
+  clientName: "Cliente Exemplo",
+  clientContact: "(73) 99999-0002",
+  notes: "Quer quintal.",
+  visibility: "private",
+};
 
 const scratch = () => mkdtempSync(join(tmpdir(), "ore-teste-zip-"));
 
@@ -263,7 +284,22 @@ describe("exportação e importação dos dados do site", async () => {
       propertyInput({ title: "Terreno em rascunho", type: "land", subtype: null }),
       { purpose: "sale", priceCents: 9_000_000 },
     );
-    return { propertyId, draft, memberId, saleId: sale.id };
+    // Demandas (#28): uma com bairro, encerrada e marcada para o marketplace; outra privada.
+    const actor = { userId: users.owner.id, role: "owner" as const, memberId: null };
+    const demandWithArea = await createDemand(db, actor, {
+      ...demandInput,
+      neighborhoodId: centro,
+      visibility: "marketplace",
+    });
+    await setDemandStatus(db, actor, demandWithArea, "closed");
+    const privateDemand = await createDemand(db, actor, {
+      ...demandInput,
+      purpose: "rent",
+      propertyType: null,
+      minPriceCents: null,
+      maxPriceCents: 300_000,
+    });
+    return { propertyId, draft, memberId, saleId: sale.id, demandWithArea, privateDemand };
   }
 
   async function exportFrom(jar: CookieJar) {
@@ -319,9 +355,17 @@ describe("exportação e importação dos dados do site", async () => {
     expect(Value.Check(ExportData, data)).toBe(true);
     expect(manifest).toMatchObject({
       format: EXPORT_FORMAT,
-      version: "1.0",
+      version: "1.1",
       siteName: "Imobiliária Exemplo",
-      counts: { properties: 2, offers: 3, photos: 2, team: 1, neighborhoods: 1, attributes: 2 },
+      counts: {
+        properties: 2,
+        offers: 3,
+        photos: 2,
+        team: 1,
+        neighborhoods: 1,
+        attributes: 2,
+        demands: 2,
+      },
     });
     expect([...zip.entries.keys()].filter((name) => name.startsWith("media/"))).toHaveLength(4);
     await zip.close();
@@ -389,6 +433,35 @@ describe("exportação e importação dos dados do site", async () => {
     for (const photo of photos) expect(await targetStorage.get(photo.storageKey)).toBeTruthy();
     expect((await findProperty(db, seeded.draft))?.offers[0]?.status).toBe("draft");
 
+    // As demandas entram com o bairro casado, o estado e a visibilidade, sem quem cadastrou.
+    expect(imported.body).toContain("2 demandas importadas.");
+    const [closed] = await db.select().from(demands).where(eq(demands.id, seeded.demandWithArea));
+    expect(closed).toMatchObject({
+      purpose: "sale",
+      propertyType: "house",
+      cityCode: 2925303,
+      neighborhoodId: property?.neighborhoodId,
+      minPriceCents: 30_000_000,
+      maxPriceCents: 50_000_000,
+      clientName: "Cliente Exemplo",
+      clientContact: "(73) 99999-0002",
+      visibility: "marketplace",
+      status: "closed",
+      createdByUserId: null,
+    });
+    expect(closed?.closedAt).toBeInstanceOf(Date);
+    const [open] = await db.select().from(demands).where(eq(demands.id, seeded.privateDemand));
+    expect(open).toMatchObject({
+      purpose: "rent",
+      propertyType: null,
+      neighborhoodId: null,
+      minPriceCents: null,
+      maxPriceCents: 300_000,
+      visibility: "private",
+      status: "active",
+      closedAt: null,
+    });
+
     // O anúncio continua no mesmo endereço.
     const page = await target.app.inject({ url: `/imoveis/${seeded.propertyId}` });
     expect(page.statusCode).toBe(200);
@@ -404,7 +477,8 @@ describe("exportação e importação dos dados do site", async () => {
 
     const again = await postImport(target.app, jar, archive, {});
     expect(again.statusCode).toBe(200);
-    expect(again.body).toContain("Importação concluída com 3 registros ignorados.");
+    expect(again.body).toContain("Importação concluída com 5 registros ignorados.");
+    expect(again.body).toContain("0 demandas importadas.");
     expect(again.body).toContain("0 imóveis importados");
     expect(again.body).toContain("Identidade do site mantida, como pedido.");
     expect(again.body).toContain("0 bairros criados e 1 aproveitado.");
@@ -413,6 +487,7 @@ describe("exportação e importação dos dados do site", async () => {
     expect(again.body).toContain("Pessoa da equipe &#34;Ana Exemplo&#34;");
     expect(await db.select().from(properties)).toHaveLength(2);
     expect(await db.select().from(teamMembers)).toHaveLength(1);
+    expect(await db.select().from(demands)).toHaveLength(2);
   });
 
   it("pula registros e imagens inválidos e importa o resto", async () => {

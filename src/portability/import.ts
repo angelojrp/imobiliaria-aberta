@@ -25,6 +25,7 @@ import {
 } from "../catalog/forms.js";
 import {
   conditionsFor,
+  formatPriceInput,
   isSubtypeOf,
   MAX_PRICE_CENTS,
   normalizeSearchText,
@@ -44,7 +45,14 @@ import {
 import { MAX_PHOTO_BYTES, MAX_PHOTOS_PER_PROPERTY } from "../catalog/photos.js";
 import { type City, findCity, listStates } from "../catalog/places.js";
 import type { Database } from "../db/client.js";
-import { offers, properties, propertyAttributeValues, propertyPhotos } from "../db/schema.js";
+import {
+  demands,
+  offers,
+  properties,
+  propertyAttributeValues,
+  propertyPhotos,
+} from "../db/schema.js";
+import { parseDemand } from "../demands/forms.js";
 import {
   IMAGE_EXTENSIONS,
   type ImageRejection,
@@ -75,6 +83,7 @@ import {
   EXPORT_FORMAT,
   EXPORT_MAJOR,
   ExportAttribute,
+  ExportDemand,
   ExportEnvelope,
   type ExportImage,
   ExportNeighborhood,
@@ -134,6 +143,8 @@ export interface ImportReport {
   neighborhoods: { added: number; matched: number };
   attributes: { added: number; matched: number };
   properties: { added: number; existing: number };
+  /** Demandas (#28), desde a versão 1.1 do formato. */
+  demands: { added: number; existing: number };
   offers: number;
   photos: number;
   skipped: ImportIssue[];
@@ -229,6 +240,7 @@ class Importer {
     neighborhoods: { added: 0, matched: 0 },
     attributes: { added: 0, matched: 0 },
     properties: { added: 0, existing: 0 },
+    demands: { added: 0, existing: 0 },
     offers: 0,
     photos: 0,
     skipped: [],
@@ -708,6 +720,101 @@ class Importer {
     }
   }
 
+  /**
+   * Demandas (#28): cada uma passa pelas regras do formulário do painel
+   * (parseDemand), com o bairro casado pela lista importada. Entram sem quem
+   * cadastrou, porque os acessos não vão no pacote: no site novo, só o dono e
+   * o assistente as veem.
+   */
+  async demands(records: unknown[]): Promise<void> {
+    for (const [index, raw] of records.entries()) {
+      const demand = checked(ExportDemand, raw) as ExportDemand | null;
+      const subject = `Demanda nº ${index + 1}`;
+      if (!demand) {
+        this.skip(subject, "dados fora do formato.");
+        continue;
+      }
+      const [existing] = await this.db
+        .select({ id: demands.id })
+        .from(demands)
+        .where(eq(demands.id, demand.id))
+        .limit(1);
+      if (existing) {
+        this.report.demands.existing++;
+        this.skip(subject, "já existe neste site; não foi alterada.");
+        continue;
+      }
+      const city = await this.city(demand.cityCode);
+      if (!city) {
+        this.skip(subject, "o município não está na lista do IBGE deste site.");
+        continue;
+      }
+      let neighborhoodId = "";
+      if (demand.neighborhoodId !== null) {
+        const local = this.areaIds.get(demand.neighborhoodId);
+        if (!local) {
+          this.skip(subject, "o bairro da demanda não entrou neste site.");
+          continue;
+        }
+        neighborhoodId = local;
+      }
+      const money = (cents: number | null) => (cents === null ? "" : formatPriceInput(cents));
+      const parsed = parseDemand(
+        {
+          purpose: demand.purpose,
+          propertyType: demand.propertyType ?? "",
+          state: city.stateCode,
+          cityCode: String(city.ibgeCode),
+          neighborhoodId,
+          minPrice: money(demand.minPriceCents),
+          maxPrice: money(demand.maxPriceCents),
+          clientName: demand.clientName,
+          clientContact: demand.clientContact,
+          notes: demand.notes,
+          visibility: demand.visibility,
+        },
+        city,
+        neighborhoodId === ""
+          ? undefined
+          : {
+              id: neighborhoodId,
+              cityCode: this.areaCities.get(neighborhoodId) ?? 0,
+              name: "",
+              slug: "",
+              description: "",
+            },
+      );
+      if (!parsed.ok) {
+        this.skip(subject, firstError(parsed.errors));
+        continue;
+      }
+      const updatedAt = new Date(demand.updatedAt);
+      try {
+        await this.db.insert(demands).values({
+          id: demand.id,
+          ...parsed.value,
+          status: demand.status,
+          createdByUserId: null,
+          createdAt: new Date(demand.createdAt),
+          updatedAt,
+          // Encerrada sem data (pacote editado à mão): a data da última alteração.
+          closedAt:
+            demand.status === "closed"
+              ? demand.closedAt === null
+                ? updatedAt
+                : new Date(demand.closedAt)
+              : null,
+        });
+      } catch (error) {
+        if (!isDuplicateKey(error)) throw error;
+        this.report.demands.existing++;
+        this.skip(subject, "já existe neste site; não foi alterada.");
+        continue;
+      }
+      this.report.demands.added++;
+    }
+  }
+
   private valueRows(property: ExportProperty, subject: string, updatedAt: Date) {
     const rows = [];
     const seen = new Set<string>();
@@ -818,6 +925,7 @@ export async function importArchive(
     await importer.neighborhoods(data.neighborhoods);
     await importer.attributes(data.attributes);
     await importer.properties(data.properties);
+    await importer.demands(data.demands ?? []);
     // Bairros que não casaram ficaram como texto: a lista os cria e liga.
     await linkLegacyNeighborhoods(db);
     return importer.report;
