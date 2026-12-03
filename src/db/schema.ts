@@ -808,3 +808,63 @@ export const demands = mysqlTable(
     index("demands_created_by_idx").on(table.createdByUserId),
   ],
 );
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Alerta de imóvel novo (#175, ADR-011). Dado de terceiro: nenhuma consulta
+// pública lê estas tabelas; só src/alerts/ grava e lê.
+// ─────────────────────────────────────────────────────────────────────────────
+
+/**
+ * Inscrição no alerta: o e-mail e os critérios da busca vazia (finalidade, tipo,
+ * localidade ou bairro, preço máximo). Nasce sem confirmação; sem ela nada é
+ * enviado, e a linha sai 7 dias depois. Confirmada, fica até o descadastro, que
+ * apaga a linha (e, em cascata, as ofertas já avisadas).
+ */
+export const searchAlerts = mysqlTable(
+  "search_alerts",
+  {
+    id: varchar("id", { length: 36 }).primaryKey(),
+    /** E-mail do inscrito, com o domínio em minúsculas. */
+    email: varchar("email", { length: 254 }).notNull(),
+    /** Critérios; null = qualquer. */
+    purpose: varchar("purpose", { length: 10 }).$type<OfferPurpose>(),
+    propertyType: varchar("property_type", { length: 20 }).$type<PropertyType>(),
+    /** Trecho de município, bairro ou referência, como digitado na busca. */
+    locality: varchar("locality", { length: 100 }),
+    /** Bairro da lista (#176); excluir o bairro apaga o alerta, que perderia o sentido. */
+    neighborhoodId: varchar("neighborhood_id", { length: 36 }).references(() => neighborhoods.id, {
+      onDelete: "cascade",
+    }),
+    maxPriceCents: bigint("max_price_cents", { mode: "number", unsigned: true }),
+    /** Versão do texto do consentimento (alert-v1) e o momento do aceite. */
+    consentVersion: varchar("consent_version", { length: 20 }).notNull(),
+    consentAt: datetime("consent_at", { fsp: 3 }).notNull(),
+    createdAt: datetime("created_at", { fsp: 3 }).notNull(),
+    /** Confirmação pelo link do e-mail (dupla adesão); null = ainda não confirmado. */
+    confirmedAt: datetime("confirmed_at", { fsp: 3 }),
+    /** Quando a confirmação saiu: no máximo uma por endereço a cada 24 horas. */
+    confirmationSentAt: datetime("confirmation_sent_at", { fsp: 3 }),
+  },
+  (table) => [
+    index("search_alerts_email_idx").on(table.email),
+    index("search_alerts_confirmed_idx").on(table.confirmedAt),
+  ],
+);
+
+/**
+ * Ofertas já avisadas a cada alerta: a chave (alerta, oferta) é reivindicada
+ * antes do envio, então a mesma oferta nunca vai duas vezes ao mesmo inscrito.
+ */
+export const searchAlertNotifications = mysqlTable(
+  "search_alert_notifications",
+  {
+    alertId: varchar("alert_id", { length: 36 })
+      .notNull()
+      .references(() => searchAlerts.id, { onDelete: "cascade" }),
+    offerId: varchar("offer_id", { length: 36 })
+      .notNull()
+      .references(() => offers.id, { onDelete: "cascade" }),
+    notifiedAt: datetime("notified_at", { fsp: 3 }).notNull(),
+  },
+  (table) => [primaryKey({ columns: [table.alertId, table.offerId] })],
+);

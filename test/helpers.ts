@@ -30,6 +30,7 @@ import {
   propertyAttributeValues,
   propertyOwners,
   propertyPhotos,
+  searchAlerts,
   sessions,
   teamMembers,
   users,
@@ -116,6 +117,10 @@ export async function createTestApp(
     contactCap?: GlobalCap;
     /** Resumo semanal disparado pelo acesso, com o relógio do teste; desligado por padrão. */
     weeklyDigest?: { clock: () => Date };
+    /** Teto global de alertas por hora (#175). */
+    alertCap?: GlobalCap;
+    /** Avisos do alerta disparados pelas respostas (#175); desligado por padrão. */
+    alertDispatch?: boolean | { clock: () => Date };
   } = {},
 ) {
   const config = loadConfig({
@@ -146,12 +151,21 @@ export async function createTestApp(
     logStream,
     retention = false,
     weeklyDigest = false,
+    alertDispatch = false,
     ...appDeps
   } = deps;
   const mailer = new CapturingMailer(emailConfigured);
   const useConfig = configMailer || appDeps.smtpTransport !== undefined;
   const app = await buildApp(
-    { config, db, retention, ...(useConfig ? {} : { mailer }), weeklyDigest, ...appDeps },
+    {
+      config,
+      db,
+      retention,
+      ...(useConfig ? {} : { mailer }),
+      weeklyDigest,
+      alertDispatch,
+      ...appDeps,
+    },
     logStream ? { logStream } : {},
   );
   app.addHook("onClose", async () => close());
@@ -169,8 +183,9 @@ export async function resetAuthData(db: Database): Promise<void> {
   await db.delete(teamMembers);
 }
 
-/** Apaga imóveis, ofertas, fotos, campos adicionais, bairros, demandas e os contatos dos anúncios do banco de testes. */
+/** Apaga imóveis, ofertas, fotos, campos adicionais, bairros, demandas, alertas e os contatos dos anúncios do banco de testes. */
 export async function resetCatalogData(db: Database): Promise<void> {
+  await db.delete(searchAlerts);
   await db.delete(visits);
   await db.delete(contacts);
   await db.delete(propertyOwners);

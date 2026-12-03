@@ -26,6 +26,7 @@ src/
   print/           QR Code da placa (qr.ts) e endereço e texto da ficha para imprimir (flyer.ts)
   stats/           estatísticas dos anúncios: origem, robôs, dias e períodos (model.ts); gravação, consolidação e relatório (counters.ts)
   share/           divulgação nas redes (#172): textos por canal, link curto e dados das imagens (texts.ts)
+  alerts/          alerta de imóvel novo (#175, ADR-011): critérios e formulário (model.ts), banco (alerts.ts), e-mails (emails.tsx), links e disparo sem fila (notify.ts)
   pending/         pendências do Início e resumo semanal (#156): regras (model.ts), grupos e prazo (pending.ts), envio do resumo (digest.ts)
   updates/         versão instalada e consulta das versões publicadas (releases.ts)
   marketplace/     feed do marketplace (#27): contrato (contract.ts), chave e escolha das ofertas (credentials.ts), montagem (feed.ts), OpenAPI (openapi.ts)
@@ -580,7 +581,7 @@ Fluxo de um envio: o navegador reduz cada foto (lado maior até 2048 px, JPEG) �
 
 ## 11. Dados pessoais de terceiros ([ADR-011](../../docs/adr/adr-011-dados-pessoais-de-terceiros.md))
 
-> *Parcial.* O caso do interessado existe desde a #166 (tabela `contacts`), com o e-mail opcional, a confirmação e o "Apagar meus dados" da #167, a atribuição ao corretor e o rodízio da #168 e as visitas da agenda da #169 (tabela `visits`). As etapas do funil e o motivo da perda vêm da #170, e o proprietário com a autorização de venda (tabela `property_owners`), da #171. A última tabela e as rotas dela nascem na #175. As regras abaixo valem desde a primeira linha de código.
+> *Implementado.* O caso do interessado existe desde a #166 (tabela `contacts`), com o e-mail opcional, a confirmação e o "Apagar meus dados" da #167, a atribuição ao corretor e o rodízio da #168 e as visitas da agenda da #169 (tabela `visits`). As etapas do funil e o motivo da perda vêm da #170, e o proprietário com a autorização de venda (tabela `property_owners`), da #171. O alerta de imóvel novo (tabelas `search_alerts` e `search_alert_notifications`) vem da #175.
 
 O site guarda dados de três tipos de terceiro: o **interessado** que pede visita ou informação no anúncio, o **inscrito** num alerta de imóvel novo e o **proprietário** do imóvel captado. O dono da instalação é o controlador desses dados (LGPD).
 
@@ -604,7 +605,12 @@ O site guarda dados de três tipos de terceiro: o **interessado** que pede visit
 | Arrastar os cartões do quadro (melhoria progressiva) | [`assets/etapas.js`](../../assets/etapas.js) |
 | E-mail de confirmação do pedido (assunto, texto e HTML com a marca do site) e quem retorna | [`src/contacts/confirmation.tsx`](../../src/contacts/confirmation.tsx) e [`src/contacts/notify.ts`](../../src/contacts/notify.ts) |
 | Imóveis parecidos (mesma finalidade e tipo, preço a até 30%) | [`src/catalog/similar.ts`](../../src/catalog/similar.ts) |
-| Token HMAC dos links por e-mail (`contact-erase`; a #175 acrescenta os do alerta) | [`src/contacts/link-token.ts`](../../src/contacts/link-token.ts) |
+| Token HMAC dos links por e-mail (`contact-erase`, `alert-confirm`, `alert-cancel`) | [`src/contacts/link-token.ts`](../../src/contacts/link-token.ts) |
+| Alerta (#175): critérios, texto e versão do consentimento (`alert-v1`), prazo e conferência do formulário | [`src/alerts/model.ts`](../../src/alerts/model.ts) |
+| Alerta: gravação com o limite de uma confirmação por endereço em 24 h, confirmação, descadastro, limpeza e reivindicação dos avisos | [`src/alerts/alerts.ts`](../../src/alerts/alerts.ts) |
+| Alerta: e-mails de confirmação e de aviso, com `List-Unsubscribe` (RFC 8058) | [`src/alerts/emails.tsx`](../../src/alerts/emails.tsx) |
+| Alerta: links, envio da confirmação, rodada de avisos (`dispatchAlerts`) e disparo sem fila (`app.alertDispatcher`) | [`src/alerts/notify.ts`](../../src/alerts/notify.ts) |
+| Bloco do alerta na busca sem resultado e rotas `POST /alertas`, `/alertas/confirmar` e `/alertas/cancelar` | [`src/views/alert-form.tsx`](../../src/views/alert-form.tsx), [`src/routes/home.tsx`](../../src/routes/home.tsx) e [`src/routes/alerts.tsx`](../../src/routes/alerts.tsx) |
 | "Apagar meus dados" (`GET`/`POST /privacidade/apagar`) | [`src/routes/erasure.tsx`](../../src/routes/erasure.tsx) |
 | Quem recebe o pedido (#168): atribuição, fila do rodízio, trava dos pedidos e contagem do mês | [`src/contacts/distribution.ts`](../../src/contacts/distribution.ts) |
 | Tela Equipe › Contatos (`/painel/site/contatos`, só o dono) | [`src/routes/panel/distribution.tsx`](../../src/routes/panel/distribution.tsx) |
@@ -622,6 +628,7 @@ O site guarda dados de três tipos de terceiro: o **interessado** que pede visit
 | Teste-sentinela, prazos e matriz de acesso | [`test/contacts.test.ts`](../../test/contacts.test.ts) e [`test/agenda.test.ts`](../../test/agenda.test.ts) |
 | Etapas, motivo da perda, quadro e resumo do mês | [`test/stages.test.ts`](../../test/stages.test.ts) |
 | Proprietário, autorização, pendência de vencimento e teste-sentinela | [`test/owners.test.ts`](../../test/owners.test.ts) |
+| Alerta: busca por preço, inscrição, dupla adesão, avisos sem repetir, descadastro, prazos e teste-sentinela | [`test/alerts.test.ts`](../../test/alerts.test.ts) |
 
 - A rota com o contato na URL carrega o registro por `findContact(db, ator, id)`, que já aplica a matriz e esconde o apagado e o vencido. `null` responde o 404 da tela; não carregue o contato por outro caminho.
 - Os testes montam a aplicação com a limpeza desligada (`createTestApp` passa `retention: false`) e chamam `purgeExpiredContacts(db, agora)` com o relógio que precisarem. Para enviar o formulário, gere o carimbo com `signFormStamp(config.AUTH_SECRET, data)` recuado alguns segundos.
@@ -651,6 +658,8 @@ O site guarda dados de três tipos de terceiro: o **interessado** que pede visit
 - **Faça:** comece toda transação que grava pedido por `lockIntake`: ela serializa a entrada dos pedidos. Sem ela, duas transações com `SELECT … FOR UPDATE` no mesmo intervalo de `contacts` e depois `INSERT` caem em deadlock, e dois pedidos simultâneos poderiam pegar a mesma vez do rodízio. Mude a Equipe (marcar, desmarcar) só travando `team_members`, como `saveDistribution`.
 - **Faça:** deixe o contato atribuído visível ao corretor atribuído (`accessFilter`), mesmo de imóvel que ele não mantém. A atribuição fica depois da anonimização, para a contagem do mês; excluir a pessoa a limpa (`ON DELETE SET NULL`).
 - **Não faça:** prometa rodízio no botão de WhatsApp do anúncio: o toque é um link, sem registro. O rodízio vale para os pedidos do formulário, e o botão do anúncio sem responsável segue no número do site.
+- **Faça:** no alerta (#175), avise só o que a busca mostraria: `dispatchAlerts` passa os critérios a `listPublishedOffers`, com `publishedSince` = confirmação, e reivindica cada par (alerta, oferta) por `claimNotification` antes do envio. Sem confirmação, nada sai; a falha de envio devolve as reservas por `releaseNotifications`.
+- **Faça:** monte os links do alerta com `confirmLink` e `cancelLink` e ponha os cabeçalhos de `unsubscribeHeaders` em todo e-mail do alerta. O `POST /alertas/cancelar` é a única rota pública que age sem CSRF: o token do link autentica o pedido, e o descadastro de um clique chega sem cookie.
 - **Faça:** acrescente ao teste-sentinela toda resposta pública nova e todo dado de terceiro novo.
 - **Não faça:** coloque dado de terceiro em colunas de `properties` ou `offers`, nem leia `contacts`, `visits`, `search_alerts` ou `property_owners` numa consulta pública. Relatório, estatística, feed e ficha recebem só contagens.
 - **Não faça:** guarde IP, user-agent ou identificador de quem visita. O limite por IP é só o da memória do `@fastify/rate-limit`.

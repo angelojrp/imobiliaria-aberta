@@ -23,6 +23,11 @@ export interface MailMessage {
    * parte text/calendar e como anexo, que os aplicativos de e-mail mostram como evento.
    */
   icalEvent?: { method: "PUBLISH"; filename: string; content: string } | undefined;
+  /**
+   * Cabeçalhos a mais, como o descadastro de um clique do alerta (#175):
+   * `List-Unsubscribe` e `List-Unsubscribe-Post` (RFC 8058).
+   */
+  headers?: Record<string, string> | undefined;
 }
 
 /** Envio de e-mail. Os testes usam uma implementação que só guarda as mensagens. */

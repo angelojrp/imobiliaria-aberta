@@ -1,4 +1,5 @@
 import type { FastifyInstance } from "fastify";
+import { UNCONFIRMED_DAYS } from "../alerts/model.js";
 import { RETENTION_MONTHS } from "../contacts/model.js";
 import { formatCreci } from "../site/creci.js";
 import {
@@ -117,6 +118,30 @@ export async function privacyRoutes(app: FastifyInstance, { site }: PrivacyOptio
               </p>
               <p>
                 {`Se você deixou o e-mail no pedido, pode receber o convite da visita, com o dia, a hora, o imóvel, a localização que o anúncio mostra e o arquivo para guardar no calendário, também com o link "Apagar meus dados". O calendário do celular de quem acompanha mostra só o seu primeiro nome. O nome de quem pediu por outro canal é apagado ${RETENTION_MONTHS} meses depois da data da visita.`}
+              </p>
+            </section>
+            <section class="stack" aria-labelledby="alerta">
+              <h2 id="alerta">Alerta de imóvel novo</h2>
+              <p>
+                Quando a busca não encontra nenhum imóvel, você pode pedir para ser avisado por
+                e-mail quando aparecer um. Guardamos:
+              </p>
+              <ul>
+                <li>o seu e-mail;</li>
+                <li>os critérios da busca: tipo, finalidade, local ou bairro e preço máximo;</li>
+                <li>
+                  a versão do texto de autorização que você marcou, o momento em que marcou e o da
+                  confirmação;
+                </li>
+                <li>os imóveis que já avisamos, para não repetir o aviso.</li>
+              </ul>
+              <p>
+                <b>Para quê:</b> só para avisar dos imóveis novos com esses critérios.{" "}
+                <b>Base legal:</b> o seu consentimento (art. 7º, I), dado na caixa do formulário e
+                confirmado pelo link do e-mail. Sem a confirmação, nada é enviado.
+              </p>
+              <p>
+                {`O pedido não confirmado é apagado ${UNCONFIRMED_DAYS} dias depois. O confirmado fica até você cancelar: todo e-mail do alerta traz o link "Cancelar alerta", que apaga o e-mail e os critérios na hora, sem senha nem cadastro. O alerta nunca aparece no site nem é enviado a portais.`}
               </p>
             </section>
             <section class="stack" aria-labelledby="prazo">

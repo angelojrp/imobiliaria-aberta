@@ -10,8 +10,8 @@ import { createHmac, hkdfSync, timingSafeEqual } from "node:crypto";
  * depois de apagado, o mesmo link não encontra mais dados.
  */
 
-/** Finalidades dos links; #175 acrescenta `alert-confirm` e `alert-cancel`. */
-export type LinkPurpose = "contact-erase";
+/** Finalidades dos links: apagar o pedido (#167) e confirmar ou cancelar o alerta (#175). */
+export type LinkPurpose = "contact-erase" | "alert-confirm" | "alert-cancel";
 
 function linkKey(secret: string): Buffer {
   return Buffer.from(hkdfSync("sha256", secret, "open-real-estate", "link-token", 32));

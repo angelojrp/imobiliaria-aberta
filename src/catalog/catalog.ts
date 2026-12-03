@@ -5,9 +5,11 @@ import {
   count,
   desc,
   eq,
+  gt,
   inArray,
   isNotNull,
   like,
+  lte,
   ne,
   type SQL,
   sql,
@@ -489,6 +491,10 @@ export interface PublicOfferFilters {
   acceptsFinancing?: boolean;
   /** Só aluguéis que aceitam animais (#153). */
   acceptsPets?: boolean;
+  /** Preço até este valor, em centavos (busca "Preço até" e alerta, #175). */
+  maxPriceCents?: number;
+  /** Só as ofertas publicadas depois deste momento (alerta de imóvel novo, #175). */
+  publishedSince?: Date;
   /** Só as ofertas marcadas para divulgação no marketplace (feed, ADR-004, #27). */
   marketplace?: boolean;
   /** Só as ofertas marcadas para os portais (feed VRSync, #174). */
@@ -571,6 +577,10 @@ export async function listPublishedOffers(
         filters.type ? eq(properties.type, filters.type) : undefined,
         filters.propertyId ? eq(properties.id, filters.propertyId) : undefined,
         filters.neighborhoodSlug ? eq(neighborhoods.slug, filters.neighborhoodSlug) : undefined,
+        filters.maxPriceCents !== undefined
+          ? lte(offers.priceCents, filters.maxPriceCents)
+          : undefined,
+        filters.publishedSince ? gt(offers.publishedAt, filters.publishedSince) : undefined,
         // Financiamento é condição de venda; animais, de aluguel (#153).
         filters.acceptsFinancing
           ? and(eq(offers.purpose, "sale"), eq(offers.acceptsFinancing, true))

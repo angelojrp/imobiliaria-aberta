@@ -3052,6 +3052,43 @@ form.inline {
   align-self: flex-start;
   margin-top: 8px;
 }
+/* Alerta de imóvel novo na busca sem resultado (#175, P07). */
+.alert-req {
+  max-width: 640px;
+  margin: 24px auto 0;
+}
+.alert-req h2 {
+  margin: 0;
+  font-size: 19px;
+  line-height: 1.25;
+}
+.alert-req-h {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+}
+.alert-req-icon {
+  display: inline-flex;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  height: 44px;
+  border-radius: var(--r-md);
+  background: var(--soft);
+  color: var(--ink);
+}
+.alert-req-criteria {
+  gap: 8px;
+}
+.alert-req-criteria ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.alert-req .check {
+  line-height: 1.45;
+}
 /* Campo isca: fora da tela, do teclado e dos leitores de tela; pessoas não o preenchem. */
 .hp {
   display: none;
@@ -3434,7 +3471,7 @@ form.inline {
     height: 540px;
   }
   .search-fields {
-    grid-template-columns: minmax(0, 1fr) minmax(0, 1.3fr) auto;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.3fr) minmax(0, 0.8fr) auto;
     align-items: end;
   }
   .hero .search-fields {

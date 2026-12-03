@@ -1,5 +1,6 @@
 import type { FastifyPluginAsyncTypebox } from "@fastify/type-provider-typebox";
 import { Type } from "typebox";
+import { hasCriteria } from "../alerts/model.js";
 import {
   listPublishedListings,
   neighborhoodNameBySlug,
@@ -8,6 +9,8 @@ import {
 } from "../catalog/catalog.js";
 import {
   formatOfferPrice,
+  formatPrice,
+  formatPriceInput,
   isOfferPurpose,
   isPropertyType,
   LOCALITY_QUERY_MAX,
@@ -19,22 +22,30 @@ import {
   PROPERTY_TYPE_LABELS,
   PROPERTY_TYPES,
   type PropertyType,
+  parsePriceCents,
 } from "../catalog/model.js";
 import type { PublicPhoto } from "../catalog/photos.js";
+import type { GlobalCap } from "../contacts/form-guard.js";
 import type { Database } from "../db/client.js";
 import { type SiteIdentity, type SiteSettings, whatsappUrl } from "../site/settings.js";
 import { listPublicTeam, type TeamMember } from "../site/team.js";
+import { AlertBlock, type AlertFormState } from "../views/alert-form.js";
 import { Icon, type IconName } from "../views/icons.js";
 import { photoOgUrl, responsivePhoto } from "../views/images.js";
 import { ListingCard, listingUrl, PUBLIC_PHOTO_PREFIX } from "../views/offer-card.js";
 import { AgentBand, EmptyState, IDENTITY_PREFIX, PublicPage } from "../views/site.js";
 import { MemberBand } from "../views/team.js";
+import { alertFormState, resolveAlertCriteria } from "./alerts.js";
 
 export interface HomeOptions {
   db: Database;
   site: SiteSettings;
   /** Endereço público do site, para a imagem de compartilhamento (og:image). */
   baseUrl: string;
+  /** AUTH_SECRET: carimbo do formulário do alerta (#175). */
+  secret: string;
+  /** Teto global de alertas por hora (#175). */
+  alertCap: GlobalCap;
 }
 
 /**
@@ -51,6 +62,10 @@ const SearchQuery = Type.Object(
     animais: Type.Optional(Type.String({ maxLength: 5 })),
     // Bairro da lista (#176), pelo endereço da página do bairro.
     bairro: Type.Optional(Type.String({ maxLength: NEIGHBORHOOD_SLUG_MAX })),
+    // Preço até (#175), como digitado: "450.000" ou "2.500,50".
+    preco: Type.Optional(Type.String({ maxLength: 30 })),
+    // Volta do formulário do alerta (#175): mostra "Confira seu e-mail".
+    alerta: Type.Optional(Type.String({ maxLength: 20 })),
   },
   { additionalProperties: false },
 );
@@ -66,6 +81,8 @@ interface SearchValues {
   animais: string;
   /** Endereço do bairro (#176): só os imóveis que mostram esse bairro no anúncio. */
   bairro: string;
+  /** Preço até (#175), já normalizado ("450.000"); vazio = sem limite. */
+  preco: string;
 }
 
 const EMPTY_SEARCH: SearchValues = {
@@ -75,7 +92,15 @@ const EMPTY_SEARCH: SearchValues = {
   financiamento: "",
   animais: "",
   bairro: "",
+  preco: "",
 };
+
+const integer = new Intl.NumberFormat("pt-BR", { maximumFractionDigits: 0 });
+
+/** Preço da busca como volta no endereço e no campo: "450.000", ou "2.500,50" com centavos. */
+function priceQueryValue(cents: number): string {
+  return cents % 100 === 0 ? integer.format(cents / 100) : formatPriceInput(cents);
+}
 
 /**
  * Confere os filtros. Retorna null se algum não for reconhecido (link antigo ou
@@ -91,6 +116,10 @@ function parseSearch(query: Partial<SearchValues>): {
   const financiamento = query.financiamento ?? "";
   const animais = query.animais ?? "";
   const bairro = query.bairro ?? "";
+  const typedPrice = (query.preco ?? "").trim();
+  const maxPriceCents = typedPrice ? parsePriceCents(typedPrice) : null;
+  if (typedPrice && maxPriceCents === null) return null;
+  const preco = maxPriceCents === null ? "" : priceQueryValue(maxPriceCents);
   if ((financiamento && financiamento !== "1") || (animais && animais !== "1")) return null;
   if (bairro && !new RegExp(NEIGHBORHOOD_SLUG_PATTERN).test(bairro)) return null;
   const filters: PublicOfferFilters = {};
@@ -106,7 +135,11 @@ function parseSearch(query: Partial<SearchValues>): {
     filters.type = tipo;
   }
   if (normalizeSearchText(local)) filters.locality = local;
-  return { values: { finalidade, tipo, local, financiamento, animais, bairro }, filters };
+  if (maxPriceCents !== null) filters.maxPriceCents = maxPriceCents;
+  return {
+    values: { finalidade, tipo, local, financiamento, animais, bairro, preco },
+    filters,
+  };
 }
 
 /** Finalidade como o visitante escolhe na busca. */
@@ -177,6 +210,7 @@ function searchUrl(values: SearchValues): string {
   if (values.financiamento) params.set("financiamento", values.financiamento);
   if (values.animais) params.set("animais", values.animais);
   if (values.bairro) params.set("bairro", values.bairro);
+  if (values.preco) params.set("preco", values.preco);
   const query = params.toString();
   return query ? `/?${query}` : "/";
 }
@@ -237,6 +271,21 @@ function SearchForm({ values, id }: { values: SearchValues; id: string }): JSX.E
             />
           </span>
         </div>
+        <div class="field">
+          <label class="label" for={`${id}-preco`}>
+            Preço até (R$)
+          </label>
+          <input
+            class="input"
+            id={`${id}-preco`}
+            name="preco"
+            type="text"
+            inputmode="decimal"
+            value={values.preco}
+            maxlength="20"
+            placeholder="Ex.: 450.000"
+          />
+        </div>
         <button class="btn btn-primary btn-lg" type="submit">
           <Icon name="search" />
           Buscar
@@ -286,6 +335,10 @@ function FilterChips({
     chips.push({ label: PROPERTY_TYPE_LABELS[values.tipo], without: { ...values, tipo: "" } });
   }
   if (values.local) chips.push({ label: values.local, without: { ...values, local: "" } });
+  const maxPrice = values.preco ? parsePriceCents(values.preco) : null;
+  if (maxPrice !== null) {
+    chips.push({ label: `Até ${formatPrice(maxPrice)}`, without: { ...values, preco: "" } });
+  }
   if (values.financiamento) {
     chips.push({
       label: "Aceita financiamento",
@@ -505,12 +558,15 @@ function ResultsContent({
   bairroName,
   offers,
   invalid,
+  alert,
 }: {
   identity: SiteIdentity;
   values: SearchValues;
   bairroName: string | undefined;
   offers: PublicListing[];
   invalid: boolean;
+  /** Bloco do alerta de imóvel novo na busca sem resultado (#175); null: não oferecido. */
+  alert: AlertFormState | null;
 }): JSX.Element {
   if (invalid) {
     return (
@@ -558,12 +614,26 @@ function ResultsContent({
           highlight={isOfferPurpose(values.finalidade) ? values.finalidade : undefined}
         />
       ) : (
-        <EmptyState icon="search" title="Nenhum imóvel com esses filtros">
-          <p>Tire um dos filtros ou veja o que temos em toda a região.</p>
-          <a class="btn btn-secondary" href="/">
-            Ver todos os imóveis
-          </a>
-        </EmptyState>
+        <>
+          <EmptyState icon="search" title="Nenhum imóvel com esses filtros">
+            <p>
+              {alert
+                ? "Tente outro filtro ou peça para ser avisado quando aparecer."
+                : "Tire um dos filtros ou veja o que temos em toda a região."}
+            </p>
+            <a class="btn btn-secondary" href="/">
+              Ver todos os imóveis
+            </a>
+          </EmptyState>
+          {alert ? (
+            <AlertBlock
+              state={alert}
+              chatUrl={identity.whatsapp ? whatsappUrl(identity.whatsapp) : undefined}
+            />
+          ) : (
+            ""
+          )}
+        </>
       )}
       <WhatsappInvite identity={identity} />
     </div>
@@ -595,12 +665,38 @@ export const homeRoutes: FastifyPluginAsyncTypebox<HomeOptions> = async (app, op
           values.local ||
           values.financiamento ||
           values.animais ||
-          values.bairro,
+          values.bairro ||
+          values.preco,
       );
       const [identity, offers] = await Promise.all([
         opts.site.identity(),
         search ? listPublishedListings(opts.db, search.filters) : [],
       ]);
+
+      // Busca sem resultado (#175): o bloco do alerta, com os critérios dela. Só
+      // com algum critério do alerta e com o e-mail de envio, sem o qual ninguém confirmaria.
+      let alert: AlertFormState | null = null;
+      if (search && filtered && offers.length === 0 && app.mailer.isConfigured()) {
+        const fields = {
+          finalidade: values.finalidade,
+          tipo: values.tipo,
+          local: values.local,
+          bairro: values.bairro,
+          preco: values.preco,
+        };
+        const resolved = await resolveAlertCriteria(opts.db, fields);
+        if (resolved && hasCriteria(resolved.criteria)) {
+          alert =
+            request.query.alerta === "enviado"
+              ? { mode: "sent" }
+              : alertFormState(
+                  reply,
+                  { secret: opts.secret, cap: opts.alertCap, clock: () => new Date() },
+                  fields,
+                  resolved.labels,
+                );
+        }
+      }
 
       // Com uma só pessoa visível na equipe, o cartão dela fica na home.
       const team = identity.teamSize === 1 ? await listPublicTeam(opts.db) : [];
@@ -620,6 +716,7 @@ export const homeRoutes: FastifyPluginAsyncTypebox<HomeOptions> = async (app, op
             bairroName={bairroName}
             offers={offers}
             invalid={!search}
+            alert={alert}
           />
         ) : (
           <HomeContent identity={identity} offers={offers} solo={solo} />
