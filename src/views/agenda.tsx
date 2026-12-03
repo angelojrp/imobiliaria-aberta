@@ -366,7 +366,18 @@ export function VisitForm(props: VisitFormProps): JSX.Element {
 }
 
 /** Texto do aviso de horário ocupado. */
-export function conflictText(conflict: VisitConflict, own: boolean, agentName: string): string {
-  const who = own ? "Você já tem" : `${agentName} já tem`;
+/**
+ * Texto do aviso de horário ocupado. Sem `conflict` (a visita que ocupa o
+ * horário é de um imóvel que o ator não vê), o aviso não diz hora nem imóvel.
+ */
+export function conflictText(
+  conflict: VisitConflict | null,
+  own: boolean,
+  agentName: string | null,
+): string {
+  const who = own ? "Você já tem" : `${agentName ?? "Quem faz a visita"} já tem`;
+  if (!conflict) {
+    return `${who} outra visita nesse horário. Escolha outro horário ou salve mesmo assim.`;
+  }
   return `${who} visita às ${dateToBrasilia(conflict.startsAt).time} no imóvel ${conflict.propertyTitle}. Escolha outro horário ou salve mesmo assim.`;
 }
