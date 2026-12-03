@@ -2870,6 +2870,123 @@ form.inline {
 .lead-status .btn {
   align-self: flex-start;
 }
+/* Etapas dos contatos (#170) */
+.month-summary {
+  display: grid;
+  gap: 10px;
+}
+.month-h {
+  font-size: 16px;
+  margin: 0;
+}
+.month-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+  margin: 0;
+}
+.month-grid dt {
+  font-size: 13px;
+  color: var(--text-2);
+}
+.month-grid dd {
+  margin: 0;
+}
+.month-grid .num {
+  font-size: 28px;
+  font-weight: 700;
+  line-height: 1.2;
+}
+.seg {
+  display: inline-flex;
+  align-self: flex-start;
+  border: 1px solid var(--line);
+  border-radius: var(--r-pill);
+  overflow: hidden;
+}
+.seg-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 44px;
+  padding: 0 16px;
+  color: var(--text-2);
+  font-weight: 600;
+  text-decoration: none;
+}
+.seg-item[aria-current] {
+  background: var(--soft);
+  color: var(--ink);
+}
+.lead-next {
+  margin: 0;
+}
+.board {
+  display: grid;
+  gap: 10px;
+}
+.board-cols {
+  display: flex;
+  gap: 12px;
+  overflow-x: auto;
+  padding-bottom: 8px;
+}
+.board-col {
+  flex: 0 0 240px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-md);
+  background: var(--surface-2);
+}
+.board-col[data-over] {
+  border-color: var(--ink);
+  border-width: 2px;
+}
+.board-h {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin: 0;
+  font-size: 15px;
+}
+.board-h .n {
+  padding: 1px 7px;
+  border-radius: var(--r-pill);
+  background: var(--surface);
+  font-size: 12px;
+}
+.board-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.board-card {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+  padding: 10px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-md);
+  background: var(--surface);
+}
+.board-card[draggable="true"] {
+  cursor: grab;
+}
+.board-card[data-dragging] {
+  opacity: 0.5;
+}
+.board-step {
+  font-weight: 650;
+  color: var(--ink);
+}
 .pending-h {
   display: flex;
   align-items: center;

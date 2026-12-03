@@ -504,25 +504,25 @@ describe("pedidos de visita e de informação (#166)", async () => {
       expect(detail.body).toContain('href="/painel/contatos"');
     });
 
-    it("muda a situação e mostra o contato na aba certa", async () => {
+    it("muda a etapa e mostra o contato na aba certa", async () => {
       const { sale } = await seedListing();
       const contactId = await seedContact(sale.id);
       const jar = await loginWithLink(app, mailer, team.assistant.email);
       const page = await browse(app, jar, { url: `/painel/contatos/${contactId}` });
       const response = await browse(app, jar, {
         method: "POST",
-        url: `/painel/contatos/${contactId}/situacao`,
-        form: { _csrf: csrfFrom(page.body), situacao: "talking" },
+        url: `/painel/contatos/${contactId}/etapa`,
+        form: { _csrf: csrfFrom(page.body), etapa: "talking" },
       });
       expect(response.statusCode).toBe(303);
       const talking = await browse(app, jar, { url: "/painel/contatos?situacao=conversa" });
       expect(talking.body).toContain("Ana Souza · visita");
       const fresh = await browse(app, jar, { url: "/painel/contatos" });
-      expect(fresh.body).toContain("Nenhum contato nesta situação.");
+      expect(fresh.body).toContain("Nenhum contato nesta etapa.");
       await browse(app, jar, {
         method: "POST",
-        url: `/painel/contatos/${contactId}/situacao`,
-        form: { _csrf: csrfFrom(page.body), situacao: "closed" },
+        url: `/painel/contatos/${contactId}/etapa`,
+        form: { _csrf: csrfFrom(page.body), etapa: "closed" },
       });
       const [row] = await db.select().from(contacts).where(eq(contacts.id, contactId));
       expect(row?.status).toBe("closed");
@@ -554,13 +554,13 @@ describe("pedidos de visita e de informação (#166)", async () => {
       // Nem a situação nem o "Apagar agora" de um contato alheio passam.
       const csrf = csrfFrom(list.body);
       for (const url of [
-        `/painel/contatos/${otherContact}/situacao`,
+        `/painel/contatos/${otherContact}/etapa`,
         `/painel/contatos/${otherContact}/apagar`,
       ]) {
         const response = await browse(app, jar, {
           method: "POST",
           url,
-          form: { _csrf: csrf, situacao: "closed" },
+          form: { _csrf: csrf, etapa: "closed" },
         });
         expect(response.statusCode).toBe(404);
       }
@@ -625,7 +625,8 @@ describe("pedidos de visita e de informação (#166)", async () => {
         name: null,
         phone: null,
         message: null,
-        status: "closed",
+        status: "lost",
+        lostReason: "no_reply",
         offerId: sale.id,
         kind: "visit",
         origin: "qr",
@@ -725,7 +726,11 @@ describe("pedidos de visita e de informação (#166)", async () => {
 
       expect(await purgeExpiredContacts(db, now)).toBe(2);
       expect(await row(oldClosed)).toMatchObject({ name: null, phone: null, message: null });
-      expect(await row(forgotten)).toMatchObject({ name: null, status: "closed" });
+      expect(await row(forgotten)).toMatchObject({
+        name: null,
+        status: "lost",
+        lostReason: "no_reply",
+      });
       expect((await row(forgotten))?.closedAt).toBeInstanceOf(Date);
       expect(await row(recentClosed)).toMatchObject({ name: "Pessoa Exemplo" });
       expect(await row(active)).toMatchObject({ name: "Pessoa Exemplo" });

@@ -1,7 +1,12 @@
 import { randomUUID } from "node:crypto";
-import { and, count, desc, eq, gte, inArray, isNull, lt, or, type SQL } from "drizzle-orm";
+import { and, asc, count, desc, eq, gte, inArray, isNull, lt, or, type SQL } from "drizzle-orm";
 import { alias } from "drizzle-orm/mysql-core";
-import { type CatalogActor, managedPropertiesFilter } from "../catalog/access.js";
+import { brasiliaToDate, dateToBrasilia } from "../agenda/model.js";
+import {
+  type CatalogActor,
+  canManageProperty,
+  managedPropertiesFilter,
+} from "../catalog/access.js";
 import type { Database } from "../db/client.js";
 import { contacts, offers, properties, teamMembers, visits } from "../db/schema.js";
 import { chooseAssignee, lockIntake } from "./distribution.js";
@@ -11,6 +16,11 @@ import {
   type ContactPeriod,
   type ContactRequest,
   type ContactStatus,
+  ENDED_CONTACT_STATUSES,
+  isLostReason,
+  LOST_REASONS,
+  type LostReason,
+  OPEN_CONTACT_STATUSES,
   RETENTION_MONTHS,
 } from "./model.js";
 
@@ -20,8 +30,9 @@ import {
  * limpeza idempotente. Nenhuma consulta pública passa por aqui.
  */
 
-/** Situações que contam como atendimento aberto. */
-const OPEN_STATUSES: ContactStatus[] = ["new", "talking"];
+/** Etapas que contam como atendimento aberto (#170: novo até proposta). */
+const OPEN_STATUSES = [...OPEN_CONTACT_STATUSES];
+const ENDED_STATUSES = [...ENDED_CONTACT_STATUSES];
 
 /** Janela em que o mesmo telefone na mesma oferta atualiza o pedido aberto (ADR-010 §7). */
 const REPEAT_WINDOW_MS = 24 * 60 * 60 * 1000;
@@ -55,7 +66,7 @@ export function activeContact(now: Date): SQL {
   return and(
     isNull(contacts.anonymizedAt),
     or(
-      and(eq(contacts.status, "closed"), gte(contacts.closedAt, cutoff)),
+      and(inArray(contacts.status, ENDED_STATUSES), gte(contacts.closedAt, cutoff)),
       and(inArray(contacts.status, OPEN_STATUSES), gte(contacts.updatedAt, cutoff)),
     ),
   ) as SQL;
@@ -201,12 +212,14 @@ export async function hasPersonalData(db: Database, id: string): Promise<boolean
   return row !== undefined;
 }
 
-/** Linha da lista do painel. */
+/** Linha da lista do painel e cartão do quadro por etapa (#170). */
 export interface ContactSummary {
   id: string;
   name: string;
   kind: ContactKind;
   status: ContactStatus;
+  /** Motivo da perda; só com a etapa "Perdido". */
+  lostReason: LostReason | null;
   createdAt: Date;
   propertyId: string;
   propertyTitle: string;
@@ -214,6 +227,12 @@ export interface ContactSummary {
   responsibleName: string | null;
   /** Corretor que atende o pedido (#168); null: o número do site. */
   assignedName: string | null;
+  /** A oferta do pedido ainda está marcada como disponível (base do "marcar como indisponível"). */
+  offerAvailable: boolean;
+  /** O ator mantém o imóvel (canManageProperty): pode marcar a oferta como indisponível. */
+  canManageProperty: boolean;
+  /** Próxima visita ainda por fazer, para a etapa "Visita marcada"; null nas outras listas. */
+  nextVisit: { startsAt: Date; confirmed: boolean } | null;
 }
 
 /** Contato aberto no detalhe do painel. */
@@ -234,14 +253,18 @@ const summaryColumns = {
   name: contacts.name,
   kind: contacts.kind,
   status: contacts.status,
+  lostReason: contacts.lostReason,
   createdAt: contacts.createdAt,
   propertyId: properties.id,
   propertyTitle: properties.title,
   responsibleName: teamMembers.name,
   assignedName: assignedMember.name,
+  offerAvailable: offers.available,
+  propertyAuthorId: properties.createdByUserId,
+  propertyResponsibleId: properties.responsibleMemberId,
 };
 
-/** Filtro das abas do painel: uma situação ou todas. */
+/** Filtro das abas do painel: uma etapa ou todas. */
 export type ContactFilter = ContactStatus | "all";
 
 function baseQuery<T extends Record<string, unknown>>(db: Database, columns: T) {
@@ -253,6 +276,65 @@ function baseQuery<T extends Record<string, unknown>>(db: Database, columns: T) 
     .leftJoin(teamMembers, eq(properties.responsibleMemberId, teamMembers.id))
     .leftJoin(assignedMember, eq(contacts.assignedMemberId, assignedMember.id));
 }
+
+/** Linha crua da consulta de resumo, antes de virar ContactSummary. */
+type SummaryRow = Omit<ContactSummary, "name" | "canManageProperty" | "nextVisit"> & {
+  name: string | null;
+  propertyAuthorId: string | null;
+  propertyResponsibleId: string | null;
+};
+
+/** Esconde o autor e o responsável do imóvel e calcula o que o ator pode fazer. */
+function toSummary(row: SummaryRow, actor: CatalogActor): ContactSummary {
+  const { propertyAuthorId, propertyResponsibleId, ...rest } = row;
+  return {
+    ...rest,
+    name: row.name ?? "",
+    canManageProperty: canManageProperty(actor, {
+      createdByUserId: propertyAuthorId,
+      responsibleMemberId: propertyResponsibleId,
+    }),
+    nextVisit: null,
+  };
+}
+
+/**
+ * Próxima visita por fazer (aguardando resposta ou confirmada, ainda sem
+ * passar) de cada contato da lista, sem olhar a matriz de acesso das visitas:
+ * o ator já vê o contato, e só o dia entra no texto do cartão.
+ */
+async function withNextVisits(
+  db: Database,
+  rows: ContactSummary[],
+  now: Date,
+): Promise<ContactSummary[]> {
+  const ids = rows.filter((row) => row.status === "visit_scheduled").map((row) => row.id);
+  if (ids.length === 0) return rows;
+  const upcoming = await db
+    .select({ contactId: visits.contactId, startsAt: visits.startsAt, status: visits.status })
+    .from(visits)
+    .where(
+      and(
+        inArray(visits.contactId, ids),
+        inArray(visits.status, ["pending", "confirmed"]),
+        gte(visits.startsAt, new Date(now.getTime() - VISIT_GRACE_MS)),
+      ),
+    )
+    .orderBy(asc(visits.startsAt));
+  const next = new Map<string, { startsAt: Date; confirmed: boolean }>();
+  for (const visit of upcoming) {
+    if (visit.contactId && !next.has(visit.contactId)) {
+      next.set(visit.contactId, {
+        startsAt: visit.startsAt,
+        confirmed: visit.status === "confirmed",
+      });
+    }
+  }
+  return rows.map((row) => ({ ...row, nextVisit: next.get(row.id) ?? row.nextVisit }));
+}
+
+/** Tolerância depois do início: a visita de uma hora atrás ainda é "a de hoje". */
+const VISIT_GRACE_MS = 60 * 60 * 1000;
 
 /** Máximo de contatos numa aba do painel; a tela avisa quando há mais. */
 export const CONTACT_LIST_LIMIT = 200;
@@ -268,11 +350,15 @@ export async function listContacts(
   const rows = (await baseQuery(db, summaryColumns)
     .where(and(visibleTo(actor, now), filter === "all" ? undefined : eq(contacts.status, filter)))
     .orderBy(desc(contacts.createdAt), desc(contacts.id))
-    .limit(limit)) as unknown as (Omit<ContactSummary, "name"> & { name: string | null })[];
-  return rows.map((row) => ({ ...row, name: row.name ?? "" }));
+    .limit(limit)) as unknown as SummaryRow[];
+  return withNextVisits(
+    db,
+    rows.map((row) => toSummary(row, actor)),
+    now,
+  );
 }
 
-/** Quantos contatos o ator vê em cada situação. */
+/** Quantos contatos o ator vê em cada etapa. */
 export async function countContacts(
   db: Database,
   actor: CatalogActor,
@@ -285,9 +371,89 @@ export async function countContacts(
     .innerJoin(properties, eq(offers.propertyId, properties.id))
     .where(visibleTo(actor, now))
     .groupBy(contacts.status)) as { status: ContactStatus; total: number }[];
-  const totals: Record<ContactStatus, number> = { new: 0, talking: 0, closed: 0 };
-  for (const row of rows) totals[row.status] = Number(row.total);
+  const totals: Record<ContactStatus, number> = {
+    new: 0,
+    talking: 0,
+    visit_scheduled: 0,
+    proposal: 0,
+    closed: 0,
+    lost: 0,
+  };
+  for (const row of rows) if (row.status in totals) totals[row.status] = Number(row.total);
   return totals;
+}
+
+/** Resumo do mês corrente (#170), no calendário de Brasília. */
+export interface MonthSummary {
+  /** Contatos que chegaram no mês. */
+  total: number;
+  /** Contatos fechados no mês. */
+  closed: number;
+  /** Contatos perdidos no mês. */
+  lost: number;
+  /** Motivo mais comum entre os perdidos do mês; null sem perdidos. */
+  topReason: { reason: LostReason; count: number } | null;
+}
+
+/**
+ * Totais do mês do ator: contatos que chegaram, fechados e perdidos (pelo dia
+ * do encerramento) e o motivo mais comum da perda. Só contagens: conta também
+ * o contato já anonimizado, porque a linha guarda a etapa e o motivo sem
+ * identificação (ADR-010 §5). Empate no motivo vale o primeiro da lista fixa.
+ */
+export async function monthSummary(
+  db: Database,
+  actor: CatalogActor,
+  now: Date = new Date(),
+): Promise<MonthSummary> {
+  const today = dateToBrasilia(now).day;
+  const [year, month] = today.split("-").map(Number) as [number, number];
+  const monthKey = (y: number, m: number) => `${y}-${String(m).padStart(2, "0")}-01`;
+  const start = brasiliaToDate(monthKey(year, month), "00:00");
+  const end = brasiliaToDate(
+    month === 12 ? monthKey(year + 1, 1) : monthKey(year, month + 1),
+    "00:00",
+  );
+  if (!start || !end) throw new Error("Mês inválido.");
+  const access = accessFilter(actor);
+  const scoped = (...conditions: (SQL | undefined)[]) => and(access, ...conditions);
+  const from = () =>
+    db
+      .select({ total: count() })
+      .from(contacts)
+      .innerJoin(offers, eq(contacts.offerId, offers.id))
+      .innerJoin(properties, eq(offers.propertyId, properties.id));
+  const [arrived] = await from().where(
+    scoped(gte(contacts.createdAt, start), lt(contacts.createdAt, end)),
+  );
+  const endedIn = (status: ContactStatus) =>
+    and(eq(contacts.status, status), gte(contacts.closedAt, start), lt(contacts.closedAt, end));
+  const [won] = await from().where(scoped(endedIn("closed")));
+  const reasons = await db
+    .select({ reason: contacts.lostReason, total: count() })
+    .from(contacts)
+    .innerJoin(offers, eq(contacts.offerId, offers.id))
+    .innerJoin(properties, eq(offers.propertyId, properties.id))
+    .where(scoped(endedIn("lost")))
+    .groupBy(contacts.lostReason);
+  let lost = 0;
+  const byReason = new Map<LostReason, number>();
+  for (const row of reasons) {
+    const total = Number(row.total);
+    lost += total;
+    if (row.reason && isLostReason(row.reason)) byReason.set(row.reason, total);
+  }
+  let topReason: MonthSummary["topReason"] = null;
+  for (const reason of LOST_REASONS) {
+    const total = byReason.get(reason) ?? 0;
+    if (total > (topReason?.count ?? 0)) topReason = { reason, count: total };
+  }
+  return {
+    total: Number(arrived?.total ?? 0),
+    closed: Number(won?.total ?? 0),
+    lost,
+    topReason,
+  };
 }
 
 /** Máximo de pedidos abertos oferecidos no "Marcar visita" (#169). */
@@ -306,8 +472,8 @@ export async function listOpenContacts(
   const rows = (await baseQuery(db, summaryColumns)
     .where(and(visibleTo(actor, now), inArray(contacts.status, OPEN_STATUSES)))
     .orderBy(desc(contacts.createdAt), desc(contacts.id))
-    .limit(limit)) as unknown as (Omit<ContactSummary, "name"> & { name: string | null })[];
-  return rows.map((row) => ({ ...row, name: row.name ?? "" }));
+    .limit(limit)) as unknown as SummaryRow[];
+  return rows.map((row) => toSummary(row, actor));
 }
 
 /**
@@ -329,37 +495,70 @@ export async function findContact(
     origin: contacts.origin,
   })
     .where(and(eq(contacts.id, id), visibleTo(actor, now)))
-    .limit(1)) as unknown as (Omit<ContactDetail, "name" | "phone"> & {
-    name: string | null;
+    .limit(1)) as unknown as (SummaryRow & {
     phone: string | null;
+    email: string | null;
+    period: ContactPeriod | null;
+    message: string | null;
+    origin: string;
   })[];
   if (!row || row.name === null || row.phone === null) return null;
-  return { ...row, name: row.name, phone: row.phone };
+  const { phone, email, period, message, origin, ...summary } = row;
+  const [detail] = await withNextVisits(db, [toSummary(summary, actor)], now);
+  if (!detail) return null;
+  return { ...detail, phone, email, period, message, origin };
 }
 
-/** Muda a situação. Encerrar marca o início do prazo de 6 meses; reabrir o limpa. */
-export async function setContactStatus(
+/** Resultado de mudar a etapa: o motivo da perda é obrigatório em "Perdido". */
+export type StageResult = "changed" | "unchanged" | "reason-required" | "not-found";
+
+/**
+ * Muda a etapa (#170). Encerrar (fechado ou perdido) marca o início do prazo
+ * de 6 meses; reabrir o limpa, junto com o motivo. "Perdido" exige um dos
+ * cinco motivos: sem ele, nada muda. O motivo de outra etapa é descartado.
+ */
+export async function setContactStage(
   db: Database,
   id: string,
   status: ContactStatus,
+  lostReason: string | null,
   now: Date = new Date(),
-): Promise<void> {
-  const [current] = await db
-    .select({ status: contacts.status })
-    .from(contacts)
-    .where(and(eq(contacts.id, id), isNull(contacts.anonymizedAt)))
-    .limit(1);
-  if (!current || current.status === status) return;
-  await db
-    .update(contacts)
-    .set({ status, updatedAt: now, closedAt: status === "closed" ? now : null })
-    .where(and(eq(contacts.id, id), isNull(contacts.anonymizedAt)));
+): Promise<StageResult> {
+  let reason: LostReason | null = null;
+  if (status === "lost") {
+    if (lostReason === null || !isLostReason(lostReason)) return "reason-required";
+    reason = lostReason;
+  }
+  return db.transaction(async (tx) => {
+    const [current] = await tx
+      .select({ status: contacts.status, lostReason: contacts.lostReason })
+      .from(contacts)
+      .where(and(eq(contacts.id, id), isNull(contacts.anonymizedAt)))
+      .limit(1)
+      .for("update");
+    if (!current) return "not-found";
+    if (current.status === status && current.lostReason === reason) return "unchanged";
+    const ended = ENDED_STATUSES.includes(status);
+    const keepClosedAt = current.status === status;
+    await tx
+      .update(contacts)
+      .set({
+        status,
+        lostReason: reason,
+        updatedAt: now,
+        ...(keepClosedAt ? {} : { closedAt: ended ? now : null }),
+      })
+      .where(eq(contacts.id, id));
+    return "changed";
+  });
 }
 
 /**
  * Apaga a identificação de contatos (ADR-010 §5): nome, telefone, e-mail e
- * mensagem somem, as datas ficam só com o dia, e o contato passa a encerrado. Ficam a
- * oferta, o tipo, o período, a origem e os dias de chegada e de encerramento.
+ * mensagem somem e as datas ficam só com o dia. O contato fechado ou perdido
+ * mantém a etapa e o motivo; o que estava aberto passa a perdido, "sem
+ * retorno". Ficam a oferta, o tipo, o período, a origem e os dias de chegada
+ * e de encerramento.
  * Nas visitas ligadas (#169), some o retorno; o nome delas já vem do contato.
  */
 async function anonymize(db: Database, ids: string[], now: Date): Promise<number> {
@@ -371,6 +570,8 @@ async function anonymize(db: Database, ids: string[], now: Date): Promise<number
         createdAt: contacts.createdAt,
         consentAt: contacts.consentAt,
         closedAt: contacts.closedAt,
+        status: contacts.status,
+        lostReason: contacts.lostReason,
       })
       .from(contacts)
       .where(and(inArray(contacts.id, ids), isNull(contacts.anonymizedAt)))
@@ -385,7 +586,9 @@ async function anonymize(db: Database, ids: string[], now: Date): Promise<number
           email: null,
           message: null,
           confirmationSentAt: null,
-          status: "closed",
+          ...(ENDED_STATUSES.includes(row.status)
+            ? {}
+            : { status: "lost" as const, lostReason: "no_reply" as const }),
           createdAt: dayOf(row.createdAt),
           consentAt: dayOf(row.consentAt),
           closedAt: row.closedAt ? dayOf(row.closedAt) : day,
@@ -420,7 +623,7 @@ export async function eraseContact(
 
 /**
  * Aplica o prazo de guarda (ADR-010 §3), idempotente: anonimiza os contatos
- * encerrados há mais de 6 meses e encerra e anonimiza os abertos sem nenhuma
+ * fechados ou perdidos há mais de 6 meses e encerra e anonimiza os abertos sem nenhuma
  * alteração há 6 meses. Devolve quantos foram apagados.
  */
 export async function purgeExpiredContacts(db: Database, now: Date = new Date()): Promise<number> {
@@ -433,7 +636,7 @@ export async function purgeExpiredContacts(db: Database, now: Date = new Date())
         isNull(contacts.anonymizedAt),
         or(
           and(
-            eq(contacts.status, "closed"),
+            inArray(contacts.status, ENDED_STATUSES),
             or(isNull(contacts.closedAt), lt(contacts.closedAt, cutoff)),
           ),
           and(inArray(contacts.status, OPEN_STATUSES), lt(contacts.updatedAt, cutoff)),
