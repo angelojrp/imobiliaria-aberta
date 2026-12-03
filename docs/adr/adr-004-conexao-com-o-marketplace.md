@@ -31,7 +31,7 @@ A instalação expõe um **feed autenticado** das ofertas autorizadas. O marketp
 - Só ofertas publicadas, disponíveis e marcadas para divulgação, com a localização autorizada para o público.
 - Sem dados internos: proprietário, observações, endereço oculto e usuários do painel.
 - Fotos referenciadas por URL pública do site.
-- Contrato versionado em JSON, documentado em OpenAPI, com os campos mapeados para VRSync e RESO conforme os [padrões a estudar](../research/existing-standards.md).
+- Contrato versionado em JSON, documentado em OpenAPI, com os campos mapeados para VRSync e RESO conforme os [padrões a estudar](../research/existing-standards.md). O [mapeamento VRSync e RESO](../research/vrsync-reso-mapping.md) (#26) traz as equivalências, as perdas e a proposta dos campos mínimos.
 
 ---
 

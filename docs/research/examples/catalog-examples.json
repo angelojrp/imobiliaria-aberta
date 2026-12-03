@@ -1,0 +1,279 @@
+{
+  "$comment": "Exemplos fictícios do estudo de mapeamento VRSync e RESO (#26). Dados como o painel guarda (ADR-006, ADR-007), antes do corte de publicLocation. Ver docs/research/vrsync-reso-mapping.md.",
+  "site": {
+    "name": "Imóveis Exemplo",
+    "url": "https://imoveis.example.com",
+    "email": "contato@imoveis.example.com",
+    "whatsapp": "5573999990000",
+    "creci": "CRECI-BA 00000-J"
+  },
+  "properties": [
+    {
+      "id": "a1000000-0000-4000-8000-000000000001",
+      "type": "apartment",
+      "title": "Apartamento de 3 quartos perto da orla",
+      "description": "Apartamento ventilado no terceiro andar, a quatro quadras da orla. Sala para dois ambientes, cozinha com armários, área de serviço e varanda. Prédio com portaria e elevador.",
+      "bedrooms": 3,
+      "bathrooms": 2,
+      "parkingSpaces": 1,
+      "builtArea": 92.5,
+      "landArea": null,
+      "location": {
+        "cityCode": 2925303,
+        "city": "Porto Seguro",
+        "state": "BA",
+        "neighborhood": "Centro",
+        "reference": "Rua das Gaivotas, perto da praça",
+        "latitude": "-16.449100",
+        "longitude": "-39.064200",
+        "locationPrecision": "neighborhood"
+      },
+      "photos": [
+        {
+          "id": "a1000000-0000-4000-8000-0000000000f1",
+          "storageKey": "a1000000-0000-4000-8000-0000000000f1.jpg",
+          "format": "jpeg",
+          "width": 1600,
+          "height": 1200,
+          "position": 1
+        },
+        {
+          "id": "a1000000-0000-4000-8000-0000000000f2",
+          "storageKey": "a1000000-0000-4000-8000-0000000000f2.jpg",
+          "format": "jpeg",
+          "width": 1600,
+          "height": 1200,
+          "position": 2
+        },
+        {
+          "id": "a1000000-0000-4000-8000-0000000000f3",
+          "storageKey": "a1000000-0000-4000-8000-0000000000f3.jpg",
+          "format": "jpeg",
+          "width": 1600,
+          "height": 1200,
+          "position": 3
+        },
+        {
+          "id": "a1000000-0000-4000-8000-0000000000f4",
+          "storageKey": "a1000000-0000-4000-8000-0000000000f4.jpg",
+          "format": "jpeg",
+          "width": 1200,
+          "height": 1600,
+          "position": 4
+        },
+        {
+          "id": "a1000000-0000-4000-8000-0000000000f5",
+          "storageKey": "a1000000-0000-4000-8000-0000000000f5.jpg",
+          "format": "jpeg",
+          "width": 1600,
+          "height": 1200,
+          "position": 5
+        }
+      ],
+      "attributes": [
+        {
+          "label": "Distância da praia",
+          "valueType": "number",
+          "value": 400,
+          "unit": "m",
+          "isPublic": true
+        },
+        {
+          "label": "Onde ficam as chaves",
+          "valueType": "text",
+          "value": "Com o porteiro",
+          "unit": "",
+          "isPublic": false
+        }
+      ],
+      "responsible": null,
+      "offers": [
+        {
+          "id": "a1000000-0000-4000-8000-000000000101",
+          "purpose": "sale",
+          "priceCents": 52000000,
+          "condoFeeCents": 65000,
+          "iptuCents": 144000,
+          "iptuPeriod": "year",
+          "conditions": ["acceptsFinancing", "acceptsFgts", "documentsOk"],
+          "status": "published",
+          "available": true,
+          "publishedAt": "2026-11-20T13:00:00.000Z",
+          "availabilityCheckedAt": "2026-12-01T12:30:00.000Z",
+          "updatedAt": "2026-12-01T12:30:00.000Z"
+        },
+        {
+          "id": "a1000000-0000-4000-8000-000000000102",
+          "purpose": "rent",
+          "priceCents": 280000,
+          "condoFeeCents": 65000,
+          "iptuCents": 144000,
+          "iptuPeriod": "year",
+          "conditions": ["furnished", "securityDeposit"],
+          "status": "published",
+          "available": true,
+          "publishedAt": "2026-11-22T15:00:00.000Z",
+          "availabilityCheckedAt": "2026-12-01T12:30:00.000Z",
+          "updatedAt": "2026-12-01T12:30:00.000Z"
+        }
+      ]
+    },
+    {
+      "id": "b2000000-0000-4000-8000-000000000002",
+      "type": "house",
+      "title": "Casa com quintal e duas vagas",
+      "description": "Casa térrea com dois quartos, sala, cozinha ampla e quintal gramado nos fundos. Rua calma, a cinco minutos do comércio do bairro. Garagem coberta para dois carros.",
+      "bedrooms": 2,
+      "bathrooms": 1,
+      "parkingSpaces": 2,
+      "builtArea": 85,
+      "landArea": 300,
+      "location": {
+        "cityCode": 2927705,
+        "city": "Santa Cruz Cabrália",
+        "state": "BA",
+        "neighborhood": "Coroa Vermelha",
+        "reference": "Rua do Cajueiro, ao lado da padaria",
+        "latitude": "-16.338000",
+        "longitude": "-39.022000",
+        "locationPrecision": "point"
+      },
+      "photos": [
+        {
+          "id": "b2000000-0000-4000-8000-0000000000f1",
+          "storageKey": "b2000000-0000-4000-8000-0000000000f1.jpg",
+          "format": "jpeg",
+          "width": 1600,
+          "height": 1200,
+          "position": 1
+        },
+        {
+          "id": "b2000000-0000-4000-8000-0000000000f2",
+          "storageKey": "b2000000-0000-4000-8000-0000000000f2.jpg",
+          "format": "jpeg",
+          "width": 1600,
+          "height": 1200,
+          "position": 2
+        },
+        {
+          "id": "b2000000-0000-4000-8000-0000000000f3",
+          "storageKey": "b2000000-0000-4000-8000-0000000000f3.webp",
+          "format": "webp",
+          "width": 1600,
+          "height": 1200,
+          "position": 3
+        },
+        {
+          "id": "b2000000-0000-4000-8000-0000000000f4",
+          "storageKey": "b2000000-0000-4000-8000-0000000000f4.jpg",
+          "format": "jpeg",
+          "width": 1600,
+          "height": 1200,
+          "position": 4
+        },
+        {
+          "id": "b2000000-0000-4000-8000-0000000000f5",
+          "storageKey": "b2000000-0000-4000-8000-0000000000f5.jpg",
+          "format": "jpeg",
+          "width": 1600,
+          "height": 1200,
+          "position": 5
+        }
+      ],
+      "attributes": [],
+      "responsible": {
+        "name": "Ana Exemplo",
+        "creci": "CRECI-BA 00001-F",
+        "whatsapp": "5573999990001",
+        "isPublic": true
+      },
+      "offers": [
+        {
+          "id": "b2000000-0000-4000-8000-000000000201",
+          "purpose": "rent",
+          "priceCents": 190000,
+          "condoFeeCents": null,
+          "iptuCents": 4500,
+          "iptuPeriod": "month",
+          "conditions": ["acceptsPets", "suretyInsurance", "documentsOk"],
+          "status": "published",
+          "available": true,
+          "publishedAt": "2026-11-25T10:00:00.000Z",
+          "availabilityCheckedAt": "2026-11-29T18:00:00.000Z",
+          "updatedAt": "2026-11-29T18:00:00.000Z"
+        },
+        {
+          "id": "b2000000-0000-4000-8000-000000000202",
+          "purpose": "sale",
+          "priceCents": 38000000,
+          "condoFeeCents": null,
+          "iptuCents": 4500,
+          "iptuPeriod": "month",
+          "conditions": ["acceptsFinancing"],
+          "status": "withdrawn",
+          "available": true,
+          "publishedAt": "2026-10-02T10:00:00.000Z",
+          "availabilityCheckedAt": "2026-10-02T10:00:00.000Z",
+          "updatedAt": "2026-11-10T09:00:00.000Z"
+        }
+      ]
+    },
+    {
+      "id": "c3000000-0000-4000-8000-000000000003",
+      "type": "land",
+      "title": "Lote plano de 450 m² pronto para construir",
+      "description": "Lote plano e murado, com água e energia na rua. Escritura registrada. Fica numa área residencial em crescimento, perto da rodovia.",
+      "bedrooms": null,
+      "bathrooms": null,
+      "parkingSpaces": null,
+      "builtArea": null,
+      "landArea": 450,
+      "location": {
+        "cityCode": 2913606,
+        "city": "Ilhéus",
+        "state": "BA",
+        "neighborhood": "Banco da Vitória",
+        "reference": "",
+        "latitude": null,
+        "longitude": null,
+        "locationPrecision": "city"
+      },
+      "photos": [
+        {
+          "id": "c3000000-0000-4000-8000-0000000000f1",
+          "storageKey": "c3000000-0000-4000-8000-0000000000f1.jpg",
+          "format": "jpeg",
+          "width": 1600,
+          "height": 1200,
+          "position": 1
+        },
+        {
+          "id": "c3000000-0000-4000-8000-0000000000f2",
+          "storageKey": "c3000000-0000-4000-8000-0000000000f2.png",
+          "format": "png",
+          "width": 1600,
+          "height": 1200,
+          "position": 2
+        }
+      ],
+      "attributes": [],
+      "responsible": null,
+      "offers": [
+        {
+          "id": "c3000000-0000-4000-8000-000000000301",
+          "purpose": "sale",
+          "priceCents": 11990050,
+          "condoFeeCents": null,
+          "iptuCents": null,
+          "iptuPeriod": "month",
+          "conditions": ["acceptsExchange", "documentsOk"],
+          "status": "published",
+          "available": true,
+          "publishedAt": "2026-11-28T11:00:00.000Z",
+          "availabilityCheckedAt": "2026-11-28T11:00:00.000Z",
+          "updatedAt": "2026-11-28T11:00:00.000Z"
+        }
+      ]
+    }
+  ]
+}
