@@ -33,9 +33,11 @@ import {
 } from "./auth-helpers.js";
 import {
   createTestApp,
+  expectNoThirdPartyData,
   resetAuthData,
   resetCatalogData,
   seedNeighborhood,
+  seedThirdPartyData,
   TEST_BASE_URL,
 } from "./helpers.js";
 
@@ -256,6 +258,15 @@ describe("feed VRSync para os portais", async () => {
       expect(page.body).toContain("Última leitura em");
       // A chave nunca vai para o log, nem na leitura nem na tela.
       expect(log.join("")).not.toContain(key);
+    });
+
+    it("não leva dados de terceiros (teste-sentinela do ADR-011)", async () => {
+      const { id, saleId } = await seedListing();
+      await seedThirdPartyData(db, { propertyId: id, offerId: saleId }, "Sentinela174");
+      const response = await read(await enable());
+      expect(response.statusCode).toBe(200);
+      expect(response.body).toContain("<Listing>");
+      expectNoThirdPartyData(response.body, "Sentinela174");
     });
 
     it("trocar a chave faz o endereço antigo responder 404", async () => {

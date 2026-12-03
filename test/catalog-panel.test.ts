@@ -211,6 +211,55 @@ describe("cadastro de imóveis e ofertas no painel", async () => {
     expect(site).toContain("<span>360,5 m² de terreno</span>");
   });
 
+  it("grava os links de vídeo e de tour 360°, mostra no formulário e apaga ao esvaziar", async () => {
+    const jar = await loginWithLink(app, mailer, users.owner.email);
+    const video = "https://www.youtube.com/watch?v=dQw4w9WgXcQ";
+    const id = await createListing(jar, {
+      ...listing,
+      videoUrl: `  ${video}  `,
+      tourUrl: "https://my.matterport.com/show/?m=SxQL3iGyoDo",
+    });
+    const [saved] = await db.select().from(properties).where(eq(properties.id, id));
+    expect(saved).toMatchObject({
+      videoUrl: video,
+      tourUrl: "https://my.matterport.com/show/?m=SxQL3iGyoDo",
+    });
+
+    const panel = await browse(app, jar, { url: `/painel/imoveis/${id}` });
+    expect(panel.body).toContain(`name="videoUrl" type="url" value="${video}"`);
+    expect(panel.body).toContain("Link do tour 360°");
+
+    const { purpose: _purpose, price: _price, ...propertyForm } = listing;
+    const cleared = await post(jar, `/painel/imoveis/${id}`, {
+      ...propertyForm,
+      videoUrl: "",
+      tourUrl: "",
+    });
+    expect(cleared.statusCode).toBe(303);
+    const [after] = await db.select().from(properties).where(eq(properties.id, id));
+    expect(after).toMatchObject({ videoUrl: null, tourUrl: null });
+  });
+
+  it("recusa link de vídeo ou tour que não seja https, sem gravar", async () => {
+    const jar = await loginWithLink(app, mailer, users.owner.email);
+    const csrf = await csrfToken(app, jar, "/painel/imoveis/novo");
+    const response = await browse(app, jar, {
+      method: "POST",
+      url: "/painel/imoveis",
+      form: {
+        _csrf: csrf,
+        ...listing,
+        videoUrl: "http://exemplo.com.br/video",
+        tourUrl: "javascript:alert(1)",
+      },
+    });
+    expect(response.statusCode).toBe(400);
+    expect(response.body).toContain("Cole o link completo do vídeo, começando com https://.");
+    expect(response.body).toContain("Cole o link completo do tour 360°, começando com https://.");
+    expect(response.body).toContain('value="http://exemplo.com.br/video"');
+    expect(await db.select().from(properties)).toHaveLength(0);
+  });
+
   it("ignora campos fora do formulário, como o estado da oferta", async () => {
     const jar = await loginWithLink(app, mailer, users.owner.email);
     const id = await createListing(jar, { ...listing, status: "published" });

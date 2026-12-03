@@ -1,4 +1,5 @@
 import { Type } from "typebox";
+import { type MediaKind, mediaUrlError, normalizeMediaUrl } from "./media-links.js";
 import {
   type AttributeValueType,
   COMMON_CONDITIONS,
@@ -62,6 +63,8 @@ const propertyFields = {
   latitude: text(30),
   longitude: text(30),
   locationPrecision: text(20),
+  videoUrl: text(600),
+  tourUrl: text(600),
 };
 
 /**
@@ -154,6 +157,9 @@ export interface PropertyInput extends LocationInput {
   parkingSpaces: number | null;
   builtArea: number | null;
   landArea: number | null;
+  /** Links de mídia (#173); null apaga o link. Omitidos, não mudam o que está gravado. */
+  videoUrl?: string | null;
+  tourUrl?: string | null;
 }
 
 /** Custos e condições da oferta (#153); as condições que não valem para a finalidade ficam false. */
@@ -263,6 +269,13 @@ export function parseProperty(
   const location = parseLocation(body, city, neighborhood);
   if (!location.ok) Object.assign(errors, location.errors);
 
+  const links: Record<MediaKind, string | null | undefined> = {
+    video: normalizeMediaUrl(body.videoUrl),
+    tour: normalizeMediaUrl(body.tourUrl),
+  };
+  if (links.video === undefined) errors.videoUrl = mediaUrlError("video");
+  if (links.tour === undefined) errors.tourUrl = mediaUrlError("tour");
+
   if (
     Object.keys(errors).length > 0 ||
     !location.ok ||
@@ -271,7 +284,9 @@ export function parseProperty(
     bathrooms === undefined ||
     parkingSpaces === undefined ||
     builtArea === undefined ||
-    landArea === undefined
+    landArea === undefined ||
+    links.video === undefined ||
+    links.tour === undefined
   ) {
     return { ok: false, errors };
   }
@@ -289,6 +304,8 @@ export function parseProperty(
       parkingSpaces,
       builtArea,
       landArea,
+      videoUrl: links.video,
+      tourUrl: links.tour,
       ...location.value,
     },
   };

@@ -1,7 +1,7 @@
 {
   "version": "5",
   "dialect": "mysql",
-  "id": "d010c7af-fc58-452e-8d6b-92c6f63954df",
+  "id": "c222db3d-c84c-479e-9233-4859d19cb181",
   "prevId": "eea8495c-74a3-4fee-8590-c5d16526ce74",
   "tables": {
     "accounts": {
@@ -229,102 +229,6 @@
           "name": "cities_ibge_code",
           "columns": [
             "ibge_code"
-          ]
-        }
-      },
-      "uniqueConstraints": {},
-      "checkConstraint": {}
-    },
-    "neighborhoods": {
-      "name": "neighborhoods",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "varchar(36)",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false
-        },
-        "city_code": {
-          "name": "city_code",
-          "type": "int unsigned",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false
-        },
-        "name": {
-          "name": "name",
-          "type": "varchar(100)",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false
-        },
-        "slug": {
-          "name": "slug",
-          "type": "varchar(160)",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false
-        },
-        "description": {
-          "name": "description",
-          "type": "varchar(600)",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false,
-          "default": "''"
-        },
-        "created_at": {
-          "name": "created_at",
-          "type": "datetime(3)",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false
-        },
-        "updated_at": {
-          "name": "updated_at",
-          "type": "datetime(3)",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false
-        }
-      },
-      "indexes": {
-        "neighborhoods_slug_idx": {
-          "name": "neighborhoods_slug_idx",
-          "columns": [
-            "slug"
-          ],
-          "isUnique": true
-        },
-        "neighborhoods_city_idx": {
-          "name": "neighborhoods_city_idx",
-          "columns": [
-            "city_code"
-          ],
-          "isUnique": false
-        }
-      },
-      "foreignKeys": {
-        "neighborhoods_city_code_cities_ibge_code_fk": {
-          "name": "neighborhoods_city_code_cities_ibge_code_fk",
-          "tableFrom": "neighborhoods",
-          "tableTo": "cities",
-          "columnsFrom": [
-            "city_code"
-          ],
-          "columnsTo": [
-            "ibge_code"
-          ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {
-        "neighborhoods_id": {
-          "name": "neighborhoods_id",
-          "columns": [
-            "id"
           ]
         }
       },
@@ -896,13 +800,6 @@
           "autoincrement": false,
           "default": "''"
         },
-        "neighborhood_id": {
-          "name": "neighborhood_id",
-          "type": "varchar(36)",
-          "primaryKey": false,
-          "notNull": false,
-          "autoincrement": false
-        },
         "neighborhood": {
           "name": "neighborhood",
           "type": "varchar(100)",
@@ -984,6 +881,20 @@
           "primaryKey": false,
           "notNull": true,
           "autoincrement": false
+        },
+        "video_url": {
+          "name": "video_url",
+          "type": "varchar(500)",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "tour_url": {
+          "name": "tour_url",
+          "type": "varchar(500)",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
         }
       },
       "indexes": {
@@ -1005,19 +916,6 @@
           ],
           "columnsTo": [
             "ibge_code"
-          ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
-        },
-        "properties_neighborhood_id_neighborhoods_id_fk": {
-          "name": "properties_neighborhood_id_neighborhoods_id_fk",
-          "tableFrom": "properties",
-          "tableTo": "neighborhoods",
-          "columnsFrom": [
-            "neighborhood_id"
-          ],
-          "columnsTo": [
-            "id"
           ],
           "onDelete": "no action",
           "onUpdate": "no action"

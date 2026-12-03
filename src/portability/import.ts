@@ -62,6 +62,7 @@ import {
 import { type MediaStorage, newStorageKey } from "../media/storage.js";
 import { deleteWithVariants, PHOTO_VARIANTS } from "../media/variants.js";
 import {
+  loadSiteIdentity,
   parseSearchConsoleCode,
   parseSiteAbout,
   parseSiteProfile,
@@ -96,7 +97,7 @@ import {
 import { ZipError, ZipReader } from "./zip.js";
 
 /**
- * Importação de um pacote exportado (#25, ADR-011). Acrescenta e não apaga
+ * Importação de um pacote exportado (#25, ADR-012). Acrescenta e não apaga
  * nada: imóveis, ofertas e pessoas mantêm o id do pacote, e o que já existe
  * aqui é pulado (rodar de novo continua de onde parou). Bairros e campos
  * adicionais são casados pelo nome. Cada registro passa pelas mesmas regras do
@@ -286,6 +287,8 @@ class Importer {
       return this.skip(subject, "dados fora do formato.");
     }
     const states = await listStates(this.db);
+    // O prazo de retorno (#167) não vai no pacote: a importação mantém o do site.
+    const current = await loadSiteIdentity(this.db, site.name);
     const profile = parseSiteProfile(
       {
         name: site.name,
@@ -302,6 +305,7 @@ class Importer {
         hours: site.hours ?? "",
         appearance: site.appearance,
         state: site.defaultState ?? "",
+        replyDeadline: current.replyDeadline ?? "",
       },
       states.map((state) => state.code),
     );

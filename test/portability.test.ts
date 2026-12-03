@@ -39,6 +39,7 @@ import {
   identityRows,
   loadSiteIdentity,
   replaceSiteImage,
+  SITE_KEYS,
   saveSiteProfile,
 } from "../src/site/settings.js";
 import { createMember, listTeam, setMemberPhoto } from "../src/site/team.js";
@@ -213,6 +214,7 @@ describe("exportação e importação dos dados do site", async () => {
       hours: undefined,
       appearance: "clara",
       defaultState: "BA",
+      replyDeadline: undefined,
     });
     await replaceSiteImage(db, storage, "logo", image(PNG));
     const memberId = await createMember(db, {
@@ -375,6 +377,10 @@ describe("exportação e importação dos dados do site", async () => {
 
     // Outra instalação: outro dono, banco vazio e outra pasta de fotos.
     const jar = await freshTarget();
+    // O prazo de retorno (#167) não vai no pacote: o do site de destino fica.
+    await db
+      .insert(appSettings)
+      .values({ key: SITE_KEYS.replyDeadline, value: "em até duas horas" });
     const before = leftovers();
     const imported = await postImport(target.app, jar, archive);
     expect(imported.statusCode).toBe(200);
@@ -393,6 +399,7 @@ describe("exportação e importação dos dados do site", async () => {
       tagline: "Casas e terrenos no litoral",
       appearance: "clara",
       defaultState: "BA",
+      replyDeadline: "em até duas horas",
     });
     expect(identity.logo && (await targetStorage.get(identity.logo.key))).toBeTruthy();
 

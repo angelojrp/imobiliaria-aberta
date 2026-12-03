@@ -1,4 +1,4 @@
-# ADR-011 — Exportação e importação dos dados do site
+# ADR-012 — Exportação e importação dos dados do site
 
 - **Status:** Proposto
 - **Data:** 2026-12-03
@@ -42,7 +42,7 @@ Um campo novo e opcional sobe o MINOR. Uma instalação importa qualquer MINOR d
 
 ### 4. O que vai e o que fica
 
-Vai tudo o que o corretor cadastrou no painel: identidade (com logotipo, retrato, capa e foto do Sobre), equipe, bairros, campos adicionais, imóveis com a localização completa, ofertas com estado, custos, condições e escolhas de divulgação, valores dos campos e fotos na ordem da galeria. Desde a versão 1.1 do formato, vão também as demandas de compra ou aluguel, com o contato do cliente ([ADR-012](adr-012-demandas-de-compra-ou-aluguel.md#5-portabilidade), #28).
+Vai tudo o que o corretor cadastrou no painel: identidade (com logotipo, retrato, capa e foto do Sobre), equipe, bairros, campos adicionais, imóveis com a localização completa, ofertas com estado, custos, condições e escolhas de divulgação, valores dos campos e fotos na ordem da galeria. Desde a versão 1.1 do formato, vão também as demandas de compra ou aluguel, com o contato do cliente ([ADR-013](adr-013-demandas-de-compra-ou-aluguel.md#5-portabilidade), #28).
 
 Fica de fora o que pertence à instalação ou a quem acessa o painel:
 
@@ -52,6 +52,8 @@ Fica de fora o que pertence à instalação ou a quem acessa o painel:
 | E-mail de envio | A senha é cifrada com o `AUTH_SECRET` da instalação. |
 | Chaves do marketplace e dos portais | São credenciais da instalação; o dono gera outras no site novo. |
 | Estatísticas e preferências do resumo semanal | Contadores e escolhas da instalação; não fazem parte do catálogo. |
+| Dados pessoais de terceiros: contatos dos anúncios, visitas da agenda, inscritos em alertas e proprietários | O consentimento e a base legal do [ADR-011](adr-011-dados-pessoais-de-terceiros.md) cobrem o uso nesta instalação, com prazo de guarda e exclusão pelo titular que o pacote não carrega. Levá-los pede revisão deste ADR. |
+| Prazo de retorno do pedido do anúncio (#167) | Ainda fora do formato: a importação mantém o prazo que o site de destino já tem. Entra como campo opcional num MINOR futuro. |
 
 Só o dono exporta e importa. O arquivo tem dados pessoais (endereço exato, contatos da equipe), e a tela avisa para guardá-lo com cuidado.
 

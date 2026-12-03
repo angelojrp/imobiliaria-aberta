@@ -30,7 +30,7 @@ import {
 import type { ZipInput } from "./zip.js";
 
 /**
- * Exportação dos dados do site (#25, ADR-011): lê tudo o que o corretor
+ * Exportação dos dados do site (#25, ADR-012): lê tudo o que o corretor
  * cadastrou e entrega as entradas do ZIP, uma por vez. As imagens vão primeiro,
  * lidas do armazenamento uma a uma; uma imagem que sumiu do armazenamento fica
  * de fora do data.json, que vai no fim, com o manifest.

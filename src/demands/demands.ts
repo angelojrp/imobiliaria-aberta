@@ -8,7 +8,7 @@ import type { DemandInput } from "./forms.js";
 import { type Demand, type DemandStatus, type ShareableDemand, shareableDemand } from "./model.js";
 
 /**
- * Demandas de compra ou aluguel (#28, ADR-012). Toda leitura e gravação do
+ * Demandas de compra ou aluguel (#28, ADR-013). Toda leitura e gravação do
  * painel passa por aqui com o ator: dono e assistente mantêm todas; o corretor
  * (#139), só as que cadastrou. A única leitura para fora do painel é
  * listShareableDemands.
@@ -145,7 +145,7 @@ export async function setDemandStatus(
 }
 
 /**
- * Única leitura das demandas para fora do painel (ADR-012). Sem a conexão do
+ * Única leitura das demandas para fora do painel (ADR-013). Sem a conexão do
  * marketplace ativa, não há nada para compartilhar. Com ela, só as demandas
  * ativas e marcadas para o marketplace, pela projeção sem os dados do cliente.
  */

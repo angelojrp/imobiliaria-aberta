@@ -1,10 +1,10 @@
-# ADR-012 — Demandas de compra ou aluguel
+# ADR-013 — Demandas de compra ou aluguel
 
 - **Status:** Proposto
 - **Data:** 2026-12-03
 - **Deciders:** angelojrp (dono do produto), a confirmar na revisão do PR da issue #28
 - **Escopo:** backend
-- **Relacionado:** [ADR-001](adr-001-instalacao-individual.md), [ADR-004](adr-004-conexao-com-o-marketplace.md), [ADR-006](adr-006-modelo-do-catalogo.md), [ADR-011](adr-011-exportacao-e-importacao-dos-dados.md), issue [#28](https://github.com/angelojrp/open-real-estate/issues/28), [blueprint-backend.yaml](../../architecture/blueprint/blueprint-backend.yaml)
+- **Relacionado:** [ADR-001](adr-001-instalacao-individual.md), [ADR-004](adr-004-conexao-com-o-marketplace.md), [ADR-006](adr-006-modelo-do-catalogo.md), [ADR-012](adr-012-exportacao-e-importacao-dos-dados.md), issue [#28](https://github.com/angelojrp/open-real-estate/issues/28), [blueprint-backend.yaml](../../architecture/blueprint/blueprint-backend.yaml)
 
 ---
 
@@ -60,7 +60,7 @@ Esta issue não cria o canal: o feed `/v1` continua só com ofertas. Quando o ma
 
 ### 5. Portabilidade
 
-As demandas entram na exportação ([ADR-011](adr-011-exportacao-e-importacao-dos-dados.md)) a partir da versão **1.1** do formato, no campo opcional `demands`, com o nome e o contato do cliente, porque são dados que o corretor cadastrou. A importação valida cada demanda com as regras do formulário, mantém o id, pula a que já existe e casa o bairro pela lista importada (sem o bairro, a demanda é pulada). A demanda importada entra sem autor, porque os acessos não vão no pacote.
+As demandas entram na exportação ([ADR-012](adr-012-exportacao-e-importacao-dos-dados.md)) a partir da versão **1.1** do formato, no campo opcional `demands`, com o nome e o contato do cliente, porque são dados que o corretor cadastrou. A importação valida cada demanda com as regras do formulário, mantém o id, pula a que já existe e casa o bairro pela lista importada (sem o bairro, a demanda é pulada). A demanda importada entra sem autor, porque os acessos não vão no pacote.
 
 ---
 
@@ -93,7 +93,7 @@ As demandas entram na exportação ([ADR-011](adr-011-exportacao-e-importacao-do
 
 ## Plano de execução
 
-Implementado na issue #28: tabela `demands` (migração `0020_demandas`), `src/demands/`, tela `src/routes/panel/demands.tsx` e exportação 1.1. O canal para o marketplace e o aviso de oferta compatível ficam para issues futuras.
+Implementado na issue #28: tabela `demands` (migração `0027_demandas`), `src/demands/`, tela `src/routes/panel/demands.tsx` e exportação 1.1. O canal para o marketplace e o aviso de oferta compatível ficam para issues futuras.
 
 ---
 

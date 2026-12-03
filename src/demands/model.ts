@@ -1,7 +1,7 @@
 import type { OfferPurpose, PropertyType } from "../catalog/model.js";
 
 /**
- * Demandas de compra ou aluguel (#28, ADR-012): a intenção de um cliente, com
+ * Demandas de compra ou aluguel (#28, ADR-013): a intenção de um cliente, com
  * finalidade, tipo, região e faixa de preço. Ficam no painel; só a demanda
  * ativa e marcada para o marketplace pode sair da instalação, e só pela
  * projeção de shareableDemand, sem os dados do cliente.
@@ -21,7 +21,7 @@ export function isDemandStatus(value: string): value is DemandStatus {
 }
 
 /**
- * Visibilidade (ADR-012): "private" fica só no painel (padrão); "marketplace"
+ * Visibilidade (ADR-013): "private" fica só no painel (padrão); "marketplace"
  * autoriza levar ao marketplace a parte da demanda sem dados do cliente.
  */
 export const DEMAND_VISIBILITIES = ["private", "marketplace"] as const;
@@ -65,7 +65,7 @@ export interface Demand {
 }
 
 /**
- * O que pode sair da instalação (ADR-012): finalidade, tipo, região e faixa de
+ * O que pode sair da instalação (ADR-013): finalidade, tipo, região e faixa de
  * preço. Nunca o cliente, o contato, as observações nem quem cadastrou.
  */
 export interface ShareableDemand {

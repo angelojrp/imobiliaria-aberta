@@ -55,12 +55,16 @@ function ItemAction({
 export function PendingList({
   groups,
   csrf,
+  others = 0,
 }: {
   groups: PendingGroup[];
   csrf: string;
+  /** Pendências mostradas por outros blocos (contatos sem resposta, autorizações). */
+  others?: number;
 }): JSX.Element {
   const visible = groups.filter((group) => group.items.length > 0);
   if (visible.length === 0) {
+    if (others > 0) return "";
     return (
       <div class="box empty-pending" data-pending-empty>
         <Icon name="check-circle" size={24} />

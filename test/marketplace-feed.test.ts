@@ -40,9 +40,11 @@ import {
 } from "./auth-helpers.js";
 import {
   createTestApp,
+  expectNoThirdPartyData,
   resetAuthData,
   resetCatalogData,
   seedNeighborhood,
+  seedThirdPartyData,
   TEST_BASE_URL,
 } from "./helpers.js";
 
@@ -179,6 +181,15 @@ describe("feed do marketplace", async () => {
       expect(page.body).not.toContain(token);
       // A chave não vai para o log.
       expect(log.join("")).not.toContain(token);
+    });
+
+    it("não leva dados de terceiros (teste-sentinela do ADR-011)", async () => {
+      const { id, saleId } = await seedListing();
+      await seedThirdPartyData(db, { propertyId: id, offerId: saleId }, "Sentinela27");
+      const response = await feed(await connect());
+      expect(response.statusCode).toBe(200);
+      expect(response.body).toContain(saleId);
+      expectNoThirdPartyData(response.body, "Sentinela27");
     });
 
     it("entrega o feed com a chave e registra a consulta", async () => {

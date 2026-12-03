@@ -1,0 +1,665 @@
+import { randomUUID } from "node:crypto";
+import { and, asc, count, desc, eq, gte, inArray, isNull, lt, or, type SQL } from "drizzle-orm";
+import { alias } from "drizzle-orm/mysql-core";
+import { brasiliaToDate, dateToBrasilia } from "../agenda/model.js";
+import {
+  type CatalogActor,
+  canManageProperty,
+  managedPropertiesFilter,
+} from "../catalog/access.js";
+import type { Database } from "../db/client.js";
+import { contacts, offers, properties, teamMembers, visits } from "../db/schema.js";
+import { chooseAssignee, lockIntake } from "./distribution.js";
+import {
+  CONSENT_VERSION,
+  type ContactKind,
+  type ContactPeriod,
+  type ContactRequest,
+  type ContactStatus,
+  ENDED_CONTACT_STATUSES,
+  isLostReason,
+  LOST_REASONS,
+  type LostReason,
+  OPEN_CONTACT_STATUSES,
+  RETENTION_MONTHS,
+} from "./model.js";
+
+/**
+ * Contatos do anúncio (#166) e as regras do ADR-011: quem vê (a mesma regra
+ * do catálogo, managedPropertiesFilter), prazo de guarda, anonimização e a
+ * limpeza idempotente. Nenhuma consulta pública passa por aqui.
+ */
+
+/** Etapas que contam como atendimento aberto (#170: novo até proposta). */
+const OPEN_STATUSES = [...OPEN_CONTACT_STATUSES];
+const ENDED_STATUSES = [...ENDED_CONTACT_STATUSES];
+
+/** Janela em que o mesmo telefone na mesma oferta atualiza o pedido aberto (ADR-011 §7). */
+const REPEAT_WINDOW_MS = 24 * 60 * 60 * 1000;
+
+/**
+ * Limite do prazo de guarda: 6 meses antes de `now`, no calendário. Num mês
+ * mais curto, o dia fica no último do mês (31/08 → 28/02 ou 29/02), para o
+ * prazo nunca encurtar.
+ */
+export function retentionCutoff(now: Date): Date {
+  const year = now.getUTCFullYear();
+  const month = now.getUTCMonth() - RETENTION_MONTHS;
+  const lastDay = new Date(Date.UTC(year, month + 1, 0)).getUTCDate();
+  const cutoff = new Date(now);
+  cutoff.setUTCFullYear(year, month, Math.min(now.getUTCDate(), lastDay));
+  return cutoff;
+}
+
+/**
+ * Só o dia, sem a hora (ADR-011 §5): o que fica de uma linha anonimizada. É a
+ * meia-noite de Brasília (03:00 UTC), o mesmo relógio das contagens do mês
+ * (monthSummary, monthStart): truncar em UTC levaria um contato do dia 1º
+ * para o mês anterior.
+ */
+function dayOf(date: Date): Date {
+  const start = brasiliaToDate(dateToBrasilia(date).day, "00:00");
+  if (!start) throw new Error("Dia inválido.");
+  return start;
+}
+
+/**
+ * Contato que o painel pode mostrar: ainda com os dados e dentro do prazo. As
+ * consultas escondem o vencido mesmo antes da limpeza rodar (ADR-011 §3). A
+ * agenda (#169) usa a mesma condição para mostrar o nome do interessado.
+ */
+export function activeContact(now: Date): SQL {
+  const cutoff = retentionCutoff(now);
+  return and(
+    isNull(contacts.anonymizedAt),
+    or(
+      and(inArray(contacts.status, ENDED_STATUSES), gte(contacts.closedAt, cutoff)),
+      and(inArray(contacts.status, OPEN_STATUSES), gte(contacts.updatedAt, cutoff)),
+    ),
+  ) as SQL;
+}
+
+/**
+ * Quem vê o contato (ADR-011 §2): dono e assistente, todos; o corretor, os de
+ * imóveis que ele mantém e os atribuídos a ele (#168), mesmo de imóvel alheio.
+ */
+function accessFilter(actor: CatalogActor): SQL | undefined {
+  const managed = managedPropertiesFilter(actor);
+  if (!managed || actor.memberId === null) return managed;
+  return or(managed, eq(contacts.assignedMemberId, actor.memberId));
+}
+
+/** Contatos visíveis para o ator, dentro do prazo. */
+function visibleTo(actor: CatalogActor, now: Date): SQL {
+  return and(activeContact(now), accessFilter(actor)) as SQL;
+}
+
+/** Pedido gravado: o contato e se ele é novo ou atualizou um pedido aberto. */
+export interface SavedContact {
+  id: string;
+  outcome: "created" | "updated";
+  /** Corretor que atende o pedido (#168); null: o número do site. */
+  assignedMemberId: string | null;
+}
+
+/**
+ * Grava o pedido do anúncio. O mesmo telefone e o mesmo e-mail (ou os dois sem
+ * e-mail) na mesma oferta em 24 horas, com o pedido ainda aberto, atualizam
+ * esse pedido em vez de criar outro, e ele mantém quem já o atende. Com outro
+ * e-mail, é um pedido novo: quem só sabe o telefone de alguém não troca o
+ * e-mail do pedido dessa pessoa nem recebe o link "Apagar meus dados" dele. Um pedido novo é atribuído na mesma transação
+ * (chooseAssignee, #168).
+ */
+export async function saveContactRequest(
+  db: Database,
+  request: ContactRequest,
+  now: Date = new Date(),
+): Promise<SavedContact> {
+  return db.transaction(async (tx) => {
+    await lockIntake(tx);
+    const [open] = await tx
+      .select({ id: contacts.id, assignedMemberId: contacts.assignedMemberId })
+      .from(contacts)
+      .where(
+        and(
+          eq(contacts.offerId, request.offerId),
+          eq(contacts.phone, request.phone),
+          request.email === null ? isNull(contacts.email) : eq(contacts.email, request.email),
+          isNull(contacts.anonymizedAt),
+          inArray(contacts.status, OPEN_STATUSES),
+          gte(contacts.createdAt, new Date(now.getTime() - REPEAT_WINDOW_MS)),
+        ),
+      )
+      .orderBy(desc(contacts.createdAt))
+      .limit(1)
+      .for("update");
+    const fields = {
+      kind: request.kind,
+      period: request.period,
+      name: request.name,
+      email: request.email,
+      message: request.message,
+      consentVersion: CONSENT_VERSION,
+      consentAt: now,
+      updatedAt: now,
+    };
+    if (open) {
+      await tx.update(contacts).set(fields).where(eq(contacts.id, open.id));
+      return { id: open.id, outcome: "updated", assignedMemberId: open.assignedMemberId };
+    }
+    const id = randomUUID();
+    const assignedMemberId = await chooseAssignee(tx, request.offerId);
+    await tx.insert(contacts).values({
+      ...fields,
+      id,
+      assignedMemberId,
+      offerId: request.offerId,
+      phone: request.phone,
+      origin: request.origin,
+      status: "new",
+      createdAt: now,
+    });
+    return { id, outcome: "created", assignedMemberId };
+  });
+}
+
+/** Janela em que um endereço de e-mail recebe, no máximo, uma confirmação (ADR-011 §7). */
+const CONFIRMATION_WINDOW_MS = 24 * 60 * 60 * 1000;
+
+/**
+ * Reserva o envio da confirmação por e-mail (#167). O mesmo endereço recebe no
+ * máximo uma por 24 horas, para o formulário não servir para encher a caixa de
+ * um terceiro. Devolve o e-mail a usar, ou null se não há e-mail, o contato já
+ * foi apagado ou o endereço já recebeu uma confirmação na janela. A trava da
+ * entrada (lockIntake) serializa as reservas: duas, ao mesmo tempo, para
+ * contatos diferentes com o mesmo e-mail não passam as duas pela conferência.
+ */
+export async function claimConfirmation(
+  db: Database,
+  id: string,
+  now: Date = new Date(),
+): Promise<string | null> {
+  return db.transaction(async (tx) => {
+    await lockIntake(tx);
+    const [row] = await tx
+      .select({ email: contacts.email, sentAt: contacts.confirmationSentAt })
+      .from(contacts)
+      .where(and(eq(contacts.id, id), isNull(contacts.anonymizedAt)))
+      .limit(1)
+      .for("update");
+    if (!row?.email) return null;
+    const since = new Date(now.getTime() - CONFIRMATION_WINDOW_MS);
+    const [recent] = await tx
+      .select({ id: contacts.id })
+      .from(contacts)
+      .where(
+        and(
+          eq(contacts.email, row.email),
+          isNull(contacts.anonymizedAt),
+          gte(contacts.confirmationSentAt, since),
+        ),
+      )
+      .limit(1);
+    if (recent) return null;
+    await tx.update(contacts).set({ confirmationSentAt: now }).where(eq(contacts.id, id));
+    return row.email;
+  });
+}
+
+/** Devolve a reserva quando o envio falhou, para uma nova tentativa não ser barrada. */
+export async function releaseConfirmation(db: Database, id: string): Promise<void> {
+  await db.update(contacts).set({ confirmationSentAt: null }).where(eq(contacts.id, id));
+}
+
+/**
+ * Contato que o link "Apagar meus dados" do e-mail ainda pode apagar (#167):
+ * existe e ainda tem dados pessoais. O link não passa pela matriz de acesso do
+ * painel: quem autentica é o token (ADR-011 §4).
+ */
+export async function hasPersonalData(db: Database, id: string): Promise<boolean> {
+  const [row] = await db
+    .select({ id: contacts.id })
+    .from(contacts)
+    .where(and(eq(contacts.id, id), isNull(contacts.anonymizedAt)))
+    .limit(1);
+  return row !== undefined;
+}
+
+/** Linha da lista do painel e cartão do quadro por etapa (#170). */
+export interface ContactSummary {
+  id: string;
+  name: string;
+  kind: ContactKind;
+  status: ContactStatus;
+  /** Motivo da perda; só com a etapa "Perdido". */
+  lostReason: LostReason | null;
+  createdAt: Date;
+  propertyId: string;
+  propertyTitle: string;
+  /** Pessoa da Equipe responsável pelo imóvel; null: "Sem responsável". */
+  responsibleName: string | null;
+  /** Corretor que atende o pedido (#168); null: o número do site. */
+  assignedName: string | null;
+  /** A oferta do pedido ainda está marcada como disponível (base do "marcar como indisponível"). */
+  offerAvailable: boolean;
+  /** O ator mantém o imóvel (canManageProperty): pode marcar a oferta como indisponível. */
+  canManageProperty: boolean;
+  /** Próxima visita ainda por fazer, para a etapa "Visita marcada"; null nas outras listas. */
+  nextVisit: { startsAt: Date; confirmed: boolean } | null;
+}
+
+/** Contato aberto no detalhe do painel. */
+export interface ContactDetail extends ContactSummary {
+  phone: string;
+  /** E-mail informado no pedido (#167), se houver. */
+  email: string | null;
+  period: ContactPeriod | null;
+  message: string | null;
+  origin: string;
+}
+
+/** A pessoa atribuída ao contato, ao lado da responsável pelo imóvel. */
+const assignedMember = alias(teamMembers, "assigned_member");
+
+const summaryColumns = {
+  id: contacts.id,
+  name: contacts.name,
+  kind: contacts.kind,
+  status: contacts.status,
+  lostReason: contacts.lostReason,
+  createdAt: contacts.createdAt,
+  propertyId: properties.id,
+  propertyTitle: properties.title,
+  responsibleName: teamMembers.name,
+  assignedName: assignedMember.name,
+  offerAvailable: offers.available,
+  propertyAuthorId: properties.createdByUserId,
+  propertyResponsibleId: properties.responsibleMemberId,
+};
+
+/** Filtro das abas do painel: uma etapa ou todas. */
+export type ContactFilter = ContactStatus | "all";
+
+function baseQuery<T extends Record<string, unknown>>(db: Database, columns: T) {
+  return db
+    .select(columns as never)
+    .from(contacts)
+    .innerJoin(offers, eq(contacts.offerId, offers.id))
+    .innerJoin(properties, eq(offers.propertyId, properties.id))
+    .leftJoin(teamMembers, eq(properties.responsibleMemberId, teamMembers.id))
+    .leftJoin(assignedMember, eq(contacts.assignedMemberId, assignedMember.id));
+}
+
+/** Linha crua da consulta de resumo, antes de virar ContactSummary. */
+type SummaryRow = Omit<ContactSummary, "name" | "canManageProperty" | "nextVisit"> & {
+  name: string | null;
+  propertyAuthorId: string | null;
+  propertyResponsibleId: string | null;
+};
+
+/** Esconde o autor e o responsável do imóvel e calcula o que o ator pode fazer. */
+function toSummary(row: SummaryRow, actor: CatalogActor): ContactSummary {
+  const { propertyAuthorId, propertyResponsibleId, ...rest } = row;
+  return {
+    ...rest,
+    name: row.name ?? "",
+    canManageProperty: canManageProperty(actor, {
+      createdByUserId: propertyAuthorId,
+      responsibleMemberId: propertyResponsibleId,
+    }),
+    nextVisit: null,
+  };
+}
+
+/**
+ * Próxima visita por fazer (aguardando resposta ou confirmada, ainda sem
+ * passar) de cada contato da lista, sem olhar a matriz de acesso das visitas:
+ * o ator já vê o contato, e só o dia entra no texto do cartão.
+ */
+async function withNextVisits(
+  db: Database,
+  rows: ContactSummary[],
+  now: Date,
+): Promise<ContactSummary[]> {
+  const ids = rows.filter((row) => row.status === "visit_scheduled").map((row) => row.id);
+  if (ids.length === 0) return rows;
+  const upcoming = await db
+    .select({ contactId: visits.contactId, startsAt: visits.startsAt, status: visits.status })
+    .from(visits)
+    .where(
+      and(
+        inArray(visits.contactId, ids),
+        inArray(visits.status, ["pending", "confirmed"]),
+        gte(visits.startsAt, new Date(now.getTime() - VISIT_GRACE_MS)),
+      ),
+    )
+    .orderBy(asc(visits.startsAt));
+  const next = new Map<string, { startsAt: Date; confirmed: boolean }>();
+  for (const visit of upcoming) {
+    if (visit.contactId && !next.has(visit.contactId)) {
+      next.set(visit.contactId, {
+        startsAt: visit.startsAt,
+        confirmed: visit.status === "confirmed",
+      });
+    }
+  }
+  return rows.map((row) => ({ ...row, nextVisit: next.get(row.id) ?? row.nextVisit }));
+}
+
+/** Tolerância depois do início: a visita de uma hora atrás ainda é "a de hoje". */
+const VISIT_GRACE_MS = 60 * 60 * 1000;
+
+/** Máximo de contatos numa aba do painel; a tela avisa quando há mais. */
+export const CONTACT_LIST_LIMIT = 200;
+
+/** Contatos do ator numa aba, dos mais recentes aos mais antigos, até `limit`. */
+export async function listContacts(
+  db: Database,
+  actor: CatalogActor,
+  filter: ContactFilter,
+  now: Date = new Date(),
+  limit = CONTACT_LIST_LIMIT,
+): Promise<ContactSummary[]> {
+  const rows = (await baseQuery(db, summaryColumns)
+    .where(and(visibleTo(actor, now), filter === "all" ? undefined : eq(contacts.status, filter)))
+    .orderBy(desc(contacts.createdAt), desc(contacts.id))
+    .limit(limit)) as unknown as SummaryRow[];
+  return withNextVisits(
+    db,
+    rows.map((row) => toSummary(row, actor)),
+    now,
+  );
+}
+
+/** Quantos contatos o ator vê em cada etapa. */
+export async function countContacts(
+  db: Database,
+  actor: CatalogActor,
+  now: Date = new Date(),
+): Promise<Record<ContactStatus, number>> {
+  const rows = (await db
+    .select({ status: contacts.status, total: count() })
+    .from(contacts)
+    .innerJoin(offers, eq(contacts.offerId, offers.id))
+    .innerJoin(properties, eq(offers.propertyId, properties.id))
+    .where(visibleTo(actor, now))
+    .groupBy(contacts.status)) as { status: ContactStatus; total: number }[];
+  const totals: Record<ContactStatus, number> = {
+    new: 0,
+    talking: 0,
+    visit_scheduled: 0,
+    proposal: 0,
+    closed: 0,
+    lost: 0,
+  };
+  for (const row of rows) if (row.status in totals) totals[row.status] = Number(row.total);
+  return totals;
+}
+
+/** Resumo do mês corrente (#170), no calendário de Brasília. */
+export interface MonthSummary {
+  /** Contatos que chegaram no mês. */
+  total: number;
+  /** Contatos fechados no mês. */
+  closed: number;
+  /** Contatos perdidos no mês. */
+  lost: number;
+  /** Motivo mais comum entre os perdidos do mês; null sem perdidos. */
+  topReason: { reason: LostReason; count: number } | null;
+}
+
+/**
+ * Totais do mês do ator: contatos que chegaram, fechados e perdidos (pelo dia
+ * do encerramento) e o motivo mais comum da perda. Só contagens: conta também
+ * o contato já anonimizado, porque a linha guarda a etapa e o motivo sem
+ * identificação (ADR-011 §5). Empate no motivo vale o primeiro da lista fixa.
+ */
+export async function monthSummary(
+  db: Database,
+  actor: CatalogActor,
+  now: Date = new Date(),
+): Promise<MonthSummary> {
+  const today = dateToBrasilia(now).day;
+  const [year, month] = today.split("-").map(Number) as [number, number];
+  const monthKey = (y: number, m: number) => `${y}-${String(m).padStart(2, "0")}-01`;
+  const start = brasiliaToDate(monthKey(year, month), "00:00");
+  const end = brasiliaToDate(
+    month === 12 ? monthKey(year + 1, 1) : monthKey(year, month + 1),
+    "00:00",
+  );
+  if (!start || !end) throw new Error("Mês inválido.");
+  const access = accessFilter(actor);
+  const scoped = (...conditions: (SQL | undefined)[]) => and(access, ...conditions);
+  const from = () =>
+    db
+      .select({ total: count() })
+      .from(contacts)
+      .innerJoin(offers, eq(contacts.offerId, offers.id))
+      .innerJoin(properties, eq(offers.propertyId, properties.id));
+  const [arrived] = await from().where(
+    scoped(gte(contacts.createdAt, start), lt(contacts.createdAt, end)),
+  );
+  const endedIn = (status: ContactStatus) =>
+    and(eq(contacts.status, status), gte(contacts.closedAt, start), lt(contacts.closedAt, end));
+  const [won] = await from().where(scoped(endedIn("closed")));
+  const reasons = await db
+    .select({ reason: contacts.lostReason, total: count() })
+    .from(contacts)
+    .innerJoin(offers, eq(contacts.offerId, offers.id))
+    .innerJoin(properties, eq(offers.propertyId, properties.id))
+    .where(scoped(endedIn("lost")))
+    .groupBy(contacts.lostReason);
+  let lost = 0;
+  const byReason = new Map<LostReason, number>();
+  for (const row of reasons) {
+    const total = Number(row.total);
+    lost += total;
+    if (row.reason && isLostReason(row.reason)) byReason.set(row.reason, total);
+  }
+  let topReason: MonthSummary["topReason"] = null;
+  for (const reason of LOST_REASONS) {
+    const total = byReason.get(reason) ?? 0;
+    if (total > (topReason?.count ?? 0)) topReason = { reason, count: total };
+  }
+  return {
+    total: Number(arrived?.total ?? 0),
+    closed: Number(won?.total ?? 0),
+    lost,
+    topReason,
+  };
+}
+
+/** Máximo de pedidos abertos oferecidos no "Marcar visita" (#169). */
+export const OPEN_CONTACT_CHOICES = 200;
+
+/**
+ * Pedidos abertos (OPEN_STATUSES: novo, em conversa, visita marcada e proposta)
+ * que o ator vê, dos mais recentes aos mais antigos: as opções de interessado
+ * do "Marcar visita" (#169). Quem já tem visita ou proposta pode marcar outra.
+ */
+export async function listOpenContacts(
+  db: Database,
+  actor: CatalogActor,
+  now: Date = new Date(),
+  limit = OPEN_CONTACT_CHOICES,
+): Promise<ContactSummary[]> {
+  const rows = (await baseQuery(db, summaryColumns)
+    .where(and(visibleTo(actor, now), inArray(contacts.status, OPEN_STATUSES)))
+    .orderBy(desc(contacts.createdAt), desc(contacts.id))
+    .limit(limit)) as unknown as SummaryRow[];
+  return rows.map((row) => toSummary(row, actor));
+}
+
+/**
+ * Um contato que o ator vê, ou null: o de imóvel alheio, o inexistente, o
+ * apagado e o vencido dão o mesmo null, e a rota responde o mesmo 404.
+ */
+export async function findContact(
+  db: Database,
+  actor: CatalogActor,
+  id: string,
+  now: Date = new Date(),
+): Promise<ContactDetail | null> {
+  const [row] = (await baseQuery(db, {
+    ...summaryColumns,
+    phone: contacts.phone,
+    email: contacts.email,
+    period: contacts.period,
+    message: contacts.message,
+    origin: contacts.origin,
+  })
+    .where(and(eq(contacts.id, id), visibleTo(actor, now)))
+    .limit(1)) as unknown as (SummaryRow & {
+    phone: string | null;
+    email: string | null;
+    period: ContactPeriod | null;
+    message: string | null;
+    origin: string;
+  })[];
+  if (!row || row.name === null || row.phone === null) return null;
+  const { phone, email, period, message, origin, ...summary } = row;
+  const [detail] = await withNextVisits(db, [toSummary(summary, actor)], now);
+  if (!detail) return null;
+  return { ...detail, phone, email, period, message, origin };
+}
+
+/** Resultado de mudar a etapa: o motivo da perda é obrigatório em "Perdido". */
+export type StageResult = "changed" | "unchanged" | "reason-required" | "not-found";
+
+/**
+ * Muda a etapa (#170). Encerrar (fechado ou perdido) marca o início do prazo
+ * de 6 meses; reabrir o limpa, junto com o motivo. "Perdido" exige um dos
+ * cinco motivos: sem ele, nada muda. O motivo de outra etapa é descartado.
+ */
+export async function setContactStage(
+  db: Database,
+  id: string,
+  status: ContactStatus,
+  lostReason: string | null,
+  now: Date = new Date(),
+): Promise<StageResult> {
+  let reason: LostReason | null = null;
+  if (status === "lost") {
+    if (lostReason === null || !isLostReason(lostReason)) return "reason-required";
+    reason = lostReason;
+  }
+  return db.transaction(async (tx) => {
+    const [current] = await tx
+      .select({ status: contacts.status, lostReason: contacts.lostReason })
+      .from(contacts)
+      .where(and(eq(contacts.id, id), isNull(contacts.anonymizedAt)))
+      .limit(1)
+      .for("update");
+    if (!current) return "not-found";
+    if (current.status === status && current.lostReason === reason) return "unchanged";
+    const ended = ENDED_STATUSES.includes(status);
+    const keepClosedAt = current.status === status;
+    await tx
+      .update(contacts)
+      .set({
+        status,
+        lostReason: reason,
+        updatedAt: now,
+        ...(keepClosedAt ? {} : { closedAt: ended ? now : null }),
+      })
+      .where(eq(contacts.id, id));
+    return "changed";
+  });
+}
+
+/**
+ * Apaga a identificação de contatos (ADR-011 §5): nome, telefone, e-mail e
+ * mensagem somem e as datas ficam só com o dia. O contato fechado ou perdido
+ * mantém a etapa e o motivo; o que estava aberto passa a perdido, "sem
+ * retorno". Ficam a oferta, o tipo, o período, a origem e os dias de chegada
+ * e de encerramento.
+ * Nas visitas ligadas (#169), some o retorno; o nome delas já vem do contato.
+ */
+async function anonymize(db: Database, ids: string[], now: Date): Promise<number> {
+  if (ids.length === 0) return 0;
+  return db.transaction(async (tx) => {
+    const rows = await tx
+      .select({
+        id: contacts.id,
+        createdAt: contacts.createdAt,
+        consentAt: contacts.consentAt,
+        closedAt: contacts.closedAt,
+        status: contacts.status,
+        lostReason: contacts.lostReason,
+      })
+      .from(contacts)
+      .where(and(inArray(contacts.id, ids), isNull(contacts.anonymizedAt)))
+      .for("update");
+    const day = dayOf(now);
+    for (const row of rows) {
+      await tx
+        .update(contacts)
+        .set({
+          name: null,
+          phone: null,
+          email: null,
+          message: null,
+          confirmationSentAt: null,
+          ...(ENDED_STATUSES.includes(row.status)
+            ? {}
+            : { status: "lost" as const, lostReason: "no_reply" as const }),
+          createdAt: dayOf(row.createdAt),
+          consentAt: dayOf(row.consentAt),
+          closedAt: row.closedAt ? dayOf(row.closedAt) : day,
+          updatedAt: day,
+          anonymizedAt: day,
+        })
+        .where(eq(contacts.id, row.id));
+    }
+    if (rows.length > 0) {
+      await tx
+        .update(visits)
+        .set({ feedback: null, guestName: null })
+        .where(
+          inArray(
+            visits.contactId,
+            rows.map((row) => row.id),
+          ),
+        );
+    }
+    return rows.length;
+  });
+}
+
+/** "Apagar agora" do painel. Quem chama já conferiu que o ator vê o contato. */
+export async function eraseContact(
+  db: Database,
+  id: string,
+  now: Date = new Date(),
+): Promise<void> {
+  await anonymize(db, [id], now);
+}
+
+/**
+ * Aplica o prazo de guarda (ADR-011 §3), idempotente: anonimiza os contatos
+ * fechados ou perdidos há mais de 6 meses e encerra e anonimiza os abertos sem nenhuma
+ * alteração há 6 meses. Devolve quantos foram apagados.
+ */
+export async function purgeExpiredContacts(db: Database, now: Date = new Date()): Promise<number> {
+  const cutoff = retentionCutoff(now);
+  const expired = await db
+    .select({ id: contacts.id })
+    .from(contacts)
+    .where(
+      and(
+        isNull(contacts.anonymizedAt),
+        or(
+          and(
+            inArray(contacts.status, ENDED_STATUSES),
+            or(isNull(contacts.closedAt), lt(contacts.closedAt, cutoff)),
+          ),
+          and(inArray(contacts.status, OPEN_STATUSES), lt(contacts.updatedAt, cutoff)),
+        ),
+      ),
+    );
+  return anonymize(
+    db,
+    expired.map((row) => row.id),
+    now,
+  );
+}

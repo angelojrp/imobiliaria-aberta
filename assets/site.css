@@ -3027,6 +3027,338 @@ form.inline {
   background: var(--warn-soft);
 }
 
+/* ---------- Pedido de visita no anúncio (#166) ---------- */
+.contact-req h2 {
+  margin: 0;
+  font-size: 20px;
+}
+.contact-req-head {
+  gap: 4px;
+}
+.contact-req-set {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  min-width: 0;
+}
+.contact-req-set legend {
+  margin-bottom: 6px;
+  padding: 0;
+}
+.contact-req .check {
+  line-height: 1.45;
+}
+.contact-req-jump {
+  align-self: flex-start;
+  margin-top: 8px;
+}
+/* Campo isca: fora da tela, do teclado e dos leitores de tela; pessoas não o preenchem. */
+.hp {
+  display: none;
+}
+.privacy {
+  max-width: 720px;
+  gap: 24px;
+  padding-bottom: 32px;
+}
+.privacy section {
+  gap: 8px;
+}
+.privacy h2,
+.privacy p {
+  margin: 0;
+}
+.privacy ul {
+  margin: 0;
+  padding-left: 20px;
+  line-height: 1.6;
+}
+
+/* ---------- Contatos no painel (#166) ---------- */
+.lead-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.lead-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 6px 14px;
+  padding: 14px;
+  align-items: center;
+}
+.lead-row + .lead-row {
+  border-top: 1px solid var(--line);
+}
+.lead-main {
+  gap: 2px;
+  min-width: 0;
+}
+.lead-name {
+  color: var(--text);
+  font-weight: 700;
+  text-decoration: none;
+}
+.lead-name:hover {
+  text-decoration: underline;
+}
+.lead-when {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
+.lead-detail {
+  max-width: 560px;
+}
+.lead-status {
+  gap: 10px;
+}
+.lead-status .btn {
+  align-self: flex-start;
+}
+/* Etapas dos contatos (#170) */
+.month-summary {
+  display: grid;
+  gap: 10px;
+}
+.month-h {
+  font-size: 16px;
+  margin: 0;
+}
+.month-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+  margin: 0;
+}
+.month-grid dt {
+  font-size: 13px;
+  color: var(--text-2);
+}
+.month-grid dd {
+  margin: 0;
+}
+.month-grid .num {
+  font-size: 28px;
+  font-weight: 700;
+  line-height: 1.2;
+}
+.seg {
+  display: inline-flex;
+  align-self: flex-start;
+  border: 1px solid var(--line);
+  border-radius: var(--r-pill);
+  overflow: hidden;
+}
+.seg-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 44px;
+  padding: 0 16px;
+  color: var(--text-2);
+  font-weight: 600;
+  text-decoration: none;
+}
+.seg-item[aria-current] {
+  background: var(--soft);
+  color: var(--ink);
+}
+.lead-next {
+  margin: 0;
+}
+.board {
+  display: grid;
+  gap: 10px;
+}
+.board-cols {
+  display: flex;
+  gap: 12px;
+  overflow-x: auto;
+  padding-bottom: 8px;
+}
+.board-col {
+  flex: 0 0 240px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-md);
+  background: var(--surface-2);
+}
+.board-col[data-over] {
+  border-color: var(--ink);
+  border-width: 2px;
+}
+.board-h {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin: 0;
+  font-size: 15px;
+}
+.board-h .n {
+  padding: 1px 7px;
+  border-radius: var(--r-pill);
+  background: var(--surface);
+  font-size: 12px;
+}
+.board-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.board-card {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+  padding: 10px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-md);
+  background: var(--surface);
+}
+.board-card[draggable="true"] {
+  cursor: grab;
+}
+.board-card[data-dragging] {
+  opacity: 0.5;
+}
+.board-step {
+  font-weight: 650;
+  color: var(--ink);
+}
+.pending-h {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.pending-h h2 {
+  font-size: 18px;
+}
+.pending-list {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.pending-item {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px 12px;
+  padding: 10px 12px;
+  border-radius: var(--r-md);
+  background: var(--surface-2);
+}
+.pending-text {
+  gap: 2px;
+  min-width: 0;
+}
+
+/* ---------- Agenda de visitas no painel (#169) ---------- */
+.week-nav {
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.agenda {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 20px;
+  align-items: start;
+}
+.visit-week {
+  padding: 4px 16px;
+}
+.visit-day {
+  display: grid;
+  gap: 8px;
+  padding: 12px 0;
+}
+.visit-day + .visit-day {
+  border-top: 1px solid var(--line);
+}
+.visit-day-h {
+  font-size: 14px;
+  color: var(--text-2);
+}
+.visit-list {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.visit-row {
+  display: grid;
+  grid-template-columns: 56px minmax(0, 1fr);
+  gap: 6px 12px;
+  align-items: center;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-md);
+}
+.visit-row[data-status="done"],
+.visit-row[data-status="canceled"] {
+  background: var(--surface-2);
+  border-color: var(--surface-2);
+}
+.visit-time {
+  font-size: 16px;
+  font-weight: 800;
+}
+.visit-main {
+  gap: 2px;
+  min-width: 0;
+}
+.visit-title {
+  color: var(--text);
+  font-weight: 700;
+  text-decoration: none;
+}
+.visit-title:hover {
+  text-decoration: underline;
+}
+.visit-row[data-status="canceled"] .visit-title {
+  text-decoration: line-through;
+}
+.visit-status {
+  grid-column: 2;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
+.visit-aside h2 {
+  font-size: 18px;
+}
+.visit-form {
+  gap: 12px;
+}
+.visit-when {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+.visit-detail {
+  max-width: 560px;
+}
+.visit-detail h2 {
+  font-size: 18px;
+}
+.feed {
+  max-width: 640px;
+}
+
 /* ---------- Pontos de quebra (o mesmo HTML no celular e no desktop) ---------- */
 @media (min-width: 560px) {
   .cards,
@@ -3040,6 +3372,22 @@ form.inline {
 @media (min-width: 880px) {
   .wrap {
     padding: 0 32px;
+  }
+  .lead-row {
+    grid-template-columns: minmax(0, 1fr) 180px 200px;
+  }
+  .lead-when {
+    justify-content: flex-end;
+  }
+  .agenda {
+    grid-template-columns: minmax(0, 1fr) 380px;
+  }
+  .visit-row {
+    grid-template-columns: 56px minmax(0, 1fr) auto;
+  }
+  .visit-status {
+    grid-column: auto;
+    justify-content: flex-end;
   }
   h1 {
     font-size: 40px;
@@ -3221,4 +3569,139 @@ form.inline {
   .ftr-bottom {
     grid-column: 1 / -1;
   }
+}
+
+/* Abas e players de vídeo e tour 360° da página do imóvel (#173). */
+.media-tabs {
+  padding-top: 0;
+  padding-bottom: 8px;
+}
+.media-tabs ul {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.media-tab {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  padding: 0 16px;
+  border-radius: var(--r-pill);
+  background: var(--surface-2);
+  color: var(--text-2);
+  font-weight: 650;
+  text-decoration: none;
+}
+.media-tab[aria-selected="true"] {
+  background: var(--soft);
+  color: var(--ink);
+  box-shadow: inset 0 0 0 2px var(--ink);
+}
+[data-media-panel][hidden] {
+  display: none;
+}
+.media-panel {
+  padding-bottom: 8px;
+}
+.media-player {
+  display: grid;
+  gap: 8px;
+}
+.media-stage {
+  position: relative;
+  aspect-ratio: 16 / 9;
+  overflow: hidden;
+  border-radius: var(--r-md);
+  background: #1c1a17;
+}
+.media-stage img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  opacity: 0.7;
+}
+.media-play {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+}
+.media-frame {
+  display: block;
+  width: 100%;
+  height: 100%;
+  border: 0;
+}
+.media-note {
+  margin: 0;
+}
+
+/* Divulgar o anúncio nas redes (#172): textos por canal e imagens no canvas. */
+.share-grid {
+  display: grid;
+  gap: 16px;
+  grid-template-columns: minmax(0, 1fr);
+  align-items: start;
+}
+@media (min-width: 880px) {
+  .share-grid {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 440px);
+  }
+}
+.share-purpose {
+  padding: 0 0 12px;
+}
+.share-tabs {
+  padding: 0;
+}
+.share-text {
+  min-height: 240px;
+  font-size: 15px;
+  line-height: 1.5;
+}
+.share-acts {
+  flex-wrap: wrap;
+  align-items: center;
+}
+.share-panel .hint code {
+  overflow-wrap: anywhere;
+}
+.share-previews {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 16px;
+  align-items: flex-start;
+}
+.share-preview {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 0;
+}
+.share-preview canvas {
+  display: block;
+  width: 100%;
+  height: auto;
+  border-radius: var(--r-md);
+  background: var(--surface-2);
+}
+.share-feed {
+  flex: 0 1 240px;
+  min-width: 0;
+}
+.share-story {
+  flex: 0 1 135px;
+  min-width: 0;
+}
+/* .stack e .btn mudam o display; o atributo hidden precisa vencer. */
+[data-share-panel][hidden],
+[data-share-images][hidden],
+[data-share-nojs][hidden],
+[data-share-copy][hidden],
+[data-share-send][hidden] {
+  display: none;
 }
