@@ -1,8 +1,10 @@
 import { randomUUID } from "node:crypto";
 import { and, count, desc, eq, gte, inArray, isNull, lt, or, type SQL } from "drizzle-orm";
+import { alias } from "drizzle-orm/mysql-core";
 import { type CatalogActor, managedPropertiesFilter } from "../catalog/access.js";
 import type { Database } from "../db/client.js";
 import { contacts, offers, properties, teamMembers } from "../db/schema.js";
+import { chooseAssignee, lockIntake } from "./distribution.js";
 import {
   CONSENT_VERSION,
   type ContactKind,
@@ -58,20 +60,34 @@ function activeContact(now: Date): SQL {
   ) as SQL;
 }
 
-/** Contatos visíveis para o ator: os de imóveis que ele mantém (ADR-010 §2). */
+/**
+ * Quem vê o contato (ADR-010 §2): dono e assistente, todos; o corretor, os de
+ * imóveis que ele mantém e os atribuídos a ele (#168), mesmo de imóvel alheio.
+ */
+function accessFilter(actor: CatalogActor): SQL | undefined {
+  const managed = managedPropertiesFilter(actor);
+  if (!managed || actor.memberId === null) return managed;
+  return or(managed, eq(contacts.assignedMemberId, actor.memberId));
+}
+
+/** Contatos visíveis para o ator, dentro do prazo. */
 function visibleTo(actor: CatalogActor, now: Date): SQL {
-  return and(activeContact(now), managedPropertiesFilter(actor)) as SQL;
+  return and(activeContact(now), accessFilter(actor)) as SQL;
 }
 
 /** Pedido gravado: o contato e se ele é novo ou atualizou um pedido aberto. */
 export interface SavedContact {
   id: string;
   outcome: "created" | "updated";
+  /** Corretor que atende o pedido (#168); null: o número do site. */
+  assignedMemberId: string | null;
 }
 
 /**
  * Grava o pedido do anúncio. O mesmo telefone na mesma oferta em 24 horas,
- * com o pedido ainda aberto, atualiza esse pedido em vez de criar outro.
+ * com o pedido ainda aberto, atualiza esse pedido em vez de criar outro, e ele
+ * mantém quem já o atende. Um pedido novo é atribuído na mesma transação
+ * (chooseAssignee, #168).
  */
 export async function saveContactRequest(
   db: Database,
@@ -79,8 +95,9 @@ export async function saveContactRequest(
   now: Date = new Date(),
 ): Promise<SavedContact> {
   return db.transaction(async (tx) => {
+    await lockIntake(tx);
     const [open] = await tx
-      .select({ id: contacts.id })
+      .select({ id: contacts.id, assignedMemberId: contacts.assignedMemberId })
       .from(contacts)
       .where(
         and(
@@ -106,19 +123,21 @@ export async function saveContactRequest(
     };
     if (open) {
       await tx.update(contacts).set(fields).where(eq(contacts.id, open.id));
-      return { id: open.id, outcome: "updated" };
+      return { id: open.id, outcome: "updated", assignedMemberId: open.assignedMemberId };
     }
     const id = randomUUID();
+    const assignedMemberId = await chooseAssignee(tx, request.offerId);
     await tx.insert(contacts).values({
       ...fields,
       id,
+      assignedMemberId,
       offerId: request.offerId,
       phone: request.phone,
       origin: request.origin,
       status: "new",
       createdAt: now,
     });
-    return { id, outcome: "created" };
+    return { id, outcome: "created", assignedMemberId };
   });
 }
 
@@ -192,6 +211,8 @@ export interface ContactSummary {
   propertyTitle: string;
   /** Pessoa da Equipe responsável pelo imóvel; null: "Sem responsável". */
   responsibleName: string | null;
+  /** Corretor que atende o pedido (#168); null: o número do site. */
+  assignedName: string | null;
 }
 
 /** Contato aberto no detalhe do painel. */
@@ -204,6 +225,9 @@ export interface ContactDetail extends ContactSummary {
   origin: string;
 }
 
+/** A pessoa atribuída ao contato, ao lado da responsável pelo imóvel. */
+const assignedMember = alias(teamMembers, "assigned_member");
+
 const summaryColumns = {
   id: contacts.id,
   name: contacts.name,
@@ -213,6 +237,7 @@ const summaryColumns = {
   propertyId: properties.id,
   propertyTitle: properties.title,
   responsibleName: teamMembers.name,
+  assignedName: assignedMember.name,
 };
 
 /** Filtro das abas do painel: uma situação ou todas. */
@@ -224,7 +249,8 @@ function baseQuery<T extends Record<string, unknown>>(db: Database, columns: T) 
     .from(contacts)
     .innerJoin(offers, eq(contacts.offerId, offers.id))
     .innerJoin(properties, eq(offers.propertyId, properties.id))
-    .leftJoin(teamMembers, eq(properties.responsibleMemberId, teamMembers.id));
+    .leftJoin(teamMembers, eq(properties.responsibleMemberId, teamMembers.id))
+    .leftJoin(assignedMember, eq(contacts.assignedMemberId, assignedMember.id));
 }
 
 /** Máximo de contatos numa aba do painel; a tela avisa quando há mais. */

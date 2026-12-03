@@ -17,6 +17,7 @@ import {
 import type { PublicPhoto } from "../catalog/photos.js";
 import type { BackgroundTasks } from "../contacts/background.js";
 import { claimConfirmation, saveContactRequest } from "../contacts/contacts.js";
+import { assignedContact } from "../contacts/distribution.js";
 import {
   checkFormStamp,
   createGlobalCap,
@@ -1044,7 +1045,9 @@ export const listingRoutes: FastifyPluginAsyncTypebox<ListingOptions> = async (
       const email = app.mailer.isConfigured() ? await claimConfirmation(db, saved.id, now) : null;
       if (!email) return reply.redirect(sent, 303);
       const url = new URL(`/imoveis/${listing.id}`, baseUrl).href;
-      const whatsapp = offerWhatsapp(listing, identity.whatsapp);
+      // Pedido atribuído a um corretor visível (#168): é dele o WhatsApp do convite e a voz do "quem retorna".
+      const assigned = await assignedContact(db, saved.assignedMemberId);
+      const whatsapp = assigned?.phone ?? offerWhatsapp(listing, identity.whatsapp);
       background.run(() =>
         sendConfirmation(
           { db, mailer: app.mailer, log: app.log, secret, baseUrl },
@@ -1054,6 +1057,7 @@ export const listingRoutes: FastifyPluginAsyncTypebox<ListingOptions> = async (
             request: parsed.value,
             listing,
             identity,
+            assigned,
             chatUrl: whatsapp
               ? `${whatsappUrl(whatsapp)}?text=${encodeURIComponent(whatsappMessage(listing, url))}`
               : undefined,

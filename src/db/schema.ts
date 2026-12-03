@@ -338,6 +338,12 @@ export const teamMembers = mysqlTable(
     /** Só quem tem is_public = true aparece no site. */
     isPublic: boolean("is_public").notNull().default(true),
     /**
+     * Marcada no rodízio dos contatos do site (#168): recebe, na vez, os pedidos
+     * dos anúncios sem responsável. Só entra na fila quem também está visível no
+     * site e tem WhatsApp válido (src/contacts/distribution.ts).
+     */
+    inRotation: boolean("in_rotation").notNull().default(false),
+    /**
      * Acesso de corretor ligado a esta pessoa (#139), opcional e único. Remover
      * o acesso limpa o campo; a pessoa continua na Equipe e no site.
      */
@@ -380,6 +386,15 @@ export const contacts = mysqlTable(
     /** Origem da visita (src/site/origin.ts). */
     origin: varchar("origin", { length: 10 }).$type<VisitOrigin>().notNull(),
     status: varchar("status", { length: 10 }).$type<ContactStatus>().notNull(),
+    /**
+     * Corretor que atende o pedido (#168): o responsável do imóvel ou o da vez
+     * no rodízio; null quando o número do site recebe. Excluir a pessoa limpa o
+     * campo. Sobrevive à anonimização, para a contagem do mês de cada corretor.
+     */
+    assignedMemberId: varchar("assigned_member_id", { length: 36 }).references(
+      (): AnyMySqlColumn => teamMembers.id,
+      { onDelete: "set null" },
+    ),
     /** Versão do texto do consentimento (contact-v1) e o momento do aceite. */
     consentVersion: varchar("consent_version", { length: 20 }).notNull(),
     consentAt: datetime("consent_at", { fsp: 3 }).notNull(),
@@ -396,5 +411,6 @@ export const contacts = mysqlTable(
     index("contacts_status_created_idx").on(table.status, table.createdAt),
     index("contacts_offer_phone_idx").on(table.offerId, table.phone),
     index("contacts_email_idx").on(table.email),
+    index("contacts_assigned_created_idx").on(table.assignedMemberId, table.createdAt),
   ],
 );

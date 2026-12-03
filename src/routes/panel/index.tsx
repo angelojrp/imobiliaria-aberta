@@ -21,6 +21,7 @@ import { attributeRoutes } from "./attributes.js";
 import { catalogRoutes } from "./catalog.js";
 import { contactPanelRoutes } from "./contacts.js";
 import { catalogActorOf, panelOf } from "./context.js";
+import { distributionPanelRoutes } from "./distribution.js";
 import { emailPanelRoutes } from "./email.js";
 import { profileRoutes } from "./profile.js";
 import { securityRoutes } from "./security.js";
@@ -249,5 +250,6 @@ export async function panelRoutes(app: FastifyInstance, opts: PanelOptions): Pro
   await app.register(attributeRoutes, { db, site, prefix: "/imoveis/campos" });
   await app.register(siteRoutes, { db, site, storage, prefix: "/site" });
   await app.register(teamPanelRoutes, { db, site, storage, prefix: "/site/equipe" });
+  await app.register(distributionPanelRoutes, { db, site, prefix: "/site/contatos" });
   await app.register(profileRoutes, { db, site, storage, prefix: "/perfil" });
 }

@@ -44,6 +44,8 @@ export interface ConfirmationRequest {
   listing: PublicListing;
   identity: SiteIdentity;
   chatUrl: string | undefined;
+  /** Quem retorna, quando o pedido foi atribuído a um corretor visível (#168); senão, replyContact. */
+  assigned?: ReplyContact | undefined;
 }
 
 /**
@@ -54,7 +56,7 @@ export interface ConfirmationRequest {
  */
 export async function sendConfirmation(
   deps: ConfirmationDeps,
-  { contactId, email, request, listing, identity, chatUrl }: ConfirmationRequest,
+  { contactId, email, request, listing, identity, chatUrl, assigned }: ConfirmationRequest,
 ): Promise<void> {
   try {
     const message = await buildConfirmationEmail({
@@ -65,7 +67,7 @@ export async function sendConfirmation(
       name: request.name,
       kind: request.kind,
       period: request.period,
-      reply: replyContact(listing, identity),
+      reply: assigned ?? replyContact(listing, identity),
       chatUrl,
       eraseUrl: eraseLink(deps.baseUrl, deps.secret, contactId),
     });

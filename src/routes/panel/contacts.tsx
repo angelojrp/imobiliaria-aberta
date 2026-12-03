@@ -133,8 +133,16 @@ export const contactPanelRoutes: FastifyPluginAsyncTypebox<ContactPanelOptions> 
         <p class="t2">
           Pedidos de visita e de informação feitos pelo site.
           {actor.role === "broker"
-            ? " Você vê os contatos dos imóveis que atende."
-            : " Cada corretor vê os contatos dos próprios imóveis."}
+            ? " Você vê os contatos dos imóveis que atende e os que chegaram para você."
+            : " Cada corretor vê os contatos dos próprios imóveis e os que chegaram para ele."}
+          {actor.role === "owner" ? (
+            <>
+              {" "}
+              <a href="/painel/site/contatos">Quem recebe os contatos do site</a>
+            </>
+          ) : (
+            ""
+          )}
         </p>
         <Notice message={notice} />
         <nav class="tabs" aria-label="Filtrar por situação">
@@ -187,7 +195,7 @@ export const contactPanelRoutes: FastifyPluginAsyncTypebox<ContactPanelOptions> 
                   </span>
                 </span>
                 <span class="small t2 lead-who" safe>
-                  {contact.responsibleName ?? "Sem responsável"}
+                  {contact.assignedName ?? contact.responsibleName ?? "Sem responsável"}
                 </span>
                 <span class="lead-when">
                   <ContactStatusChip status={contact.status} />
@@ -271,6 +279,10 @@ export const contactPanelRoutes: FastifyPluginAsyncTypebox<ContactPanelOptions> 
               <div>
                 <dt>Veio de</dt>
                 <dd safe>{visitOriginLabel(contact.origin)}</dd>
+              </div>
+              <div>
+                <dt>Atendido por</dt>
+                <dd safe>{contact.assignedName ?? "Número da imobiliária"}</dd>
               </div>
               <div>
                 <dt>Responsável pelo imóvel</dt>
