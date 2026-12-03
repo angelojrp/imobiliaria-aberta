@@ -212,7 +212,12 @@
       photo.src = url;
     });
 
+  // Cada troca de foto abre uma geração nova; uma montagem que termina depois
+  // de outra mais recente é descartada, para a prévia e o download seguirem a
+  // foto escolhida mesmo quando as fotos carregam fora de ordem.
+  let generation = 0;
   const render = async () => {
+    const mine = ++generation;
     status.textContent = "Montando as imagens…";
     const photo = await loadPhoto(choice.value);
     if (document.fonts?.load) {
@@ -225,6 +230,7 @@
         // Sem a fonte, o canvas usa a do sistema.
       }
     }
+    if (mine !== generation) return;
     for (const canvas of canvases) draw(canvas, photo);
     status.textContent = photo
       ? ""
@@ -251,7 +257,12 @@
     });
 
   download.addEventListener("click", async () => {
-    await current;
+    // Espera até a montagem da foto escolhida terminar (pode haver uma mais nova na fila).
+    let pending;
+    do {
+      pending = current;
+      await pending;
+    } while (pending !== current);
     let saved = 0;
     for (const canvas of canvases) {
       try {
