@@ -200,6 +200,8 @@ function buildData(snapshot: Snapshot, present: Set<string>): ExportData {
           postalCode: property.postalCode,
           precision: property.locationPrecision,
         },
+        videoUrl: property.videoUrl,
+        tourUrl: property.tourUrl,
         seoTitle: property.seoTitle,
         seoDescription: property.seoDescription,
         responsibleMemberId: property.responsibleMemberId,

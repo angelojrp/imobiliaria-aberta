@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "title": "Exportação do Open Real Estate 1.1",
+  "title": "Exportação do Open Real Estate 1.2",
   "description": "Pacote ZIP com manifest.json (Manifest), data.json (Data) e media/<chave> com as imagens. Gerado por npm run export:schema a partir de src/portability/format.ts.",
   "$defs": {
     "Manifest": {
@@ -796,6 +796,28 @@
                 },
                 "additionalProperties": false,
                 "description": "Localização completa, inclusive o que o anúncio não mostra."
+              },
+              "videoUrl": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "description": "Link do vídeo do anúncio (#173), desde a versão 1.2; null sem vídeo."
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "tourUrl": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "description": "Link do tour 360° do anúncio (#173), desde a versão 1.2; null sem tour."
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
               },
               "seoTitle": {
                 "type": "string",

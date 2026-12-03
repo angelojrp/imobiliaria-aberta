@@ -250,7 +250,11 @@ describe("exportação e importação dos dados do site", async () => {
     });
     const propertyId = await createListing(
       db,
-      propertyInput({ neighborhoodId: centro }),
+      propertyInput({
+        neighborhoodId: centro,
+        videoUrl: "https://www.youtube.com/watch?v=dQw4w9WgXcQ",
+        tourUrl: "https://tour.exemplo.test/casa-com-quintal",
+      }),
       {
         purpose: "sale",
         priceCents: 45_000_000,
@@ -363,7 +367,7 @@ describe("exportação e importação dos dados do site", async () => {
     expect(Value.Check(ExportData, data)).toBe(true);
     expect(manifest).toMatchObject({
       format: EXPORT_FORMAT,
-      version: "1.1",
+      version: "1.2",
       siteName: "Imobiliária Exemplo",
       counts: {
         properties: 2,
@@ -424,6 +428,9 @@ describe("exportação e importação dos dados do site", async () => {
       locationPrecision: "neighborhood",
       responsibleMemberId: seeded.memberId,
       createdByUserId: null,
+      // Vídeo e tour (#173) vêm desde a versão 1.2 do formato.
+      videoUrl: "https://www.youtube.com/watch?v=dQw4w9WgXcQ",
+      tourUrl: "https://tour.exemplo.test/casa-com-quintal",
     });
     expect(property?.area?.name).toBe("Centro");
     const sale = property?.offers.find((offer) => offer.id === seeded.saleId);

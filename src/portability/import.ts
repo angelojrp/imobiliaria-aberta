@@ -23,6 +23,7 @@ import {
   TITLE_MAX,
   TITLE_MIN,
 } from "../catalog/forms.js";
+import { normalizeMediaUrl } from "../catalog/media-links.js";
 import {
   conditionsFor,
   formatPriceInput,
@@ -563,6 +564,12 @@ class Importer {
     if (location.postalCode !== null && !/^\d{8}$/.test(location.postalCode)) {
       return "o CEP precisa ter 8 dígitos.";
     }
+    // Vídeo e tour (#173, formato 1.2): a mesma conferência do formulário.
+    const videoUrl = normalizeMediaUrl(property.videoUrl ?? undefined);
+    const tourUrl = normalizeMediaUrl(property.tourUrl ?? undefined);
+    if (videoUrl === undefined || tourUrl === undefined) {
+      return "o link do vídeo ou do tour precisa ser um endereço https.";
+    }
     // Bairro: o da lista daqui, se ele foi casado e é do mesmo município; senão,
     // o nome vira o texto antigo, que linkLegacyNeighborhoods leva para a lista.
     let neighborhoodId: string | null = null;
@@ -596,6 +603,8 @@ class Importer {
       longitude,
       postalCode: location.postalCode,
       locationPrecision: location.precision,
+      videoUrl,
+      tourUrl,
       seoTitle,
       seoDescription,
       responsibleMemberId:

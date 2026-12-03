@@ -16,7 +16,7 @@ Os nomes seguem o modelo do projeto, com os mesmos códigos do [feed do marketpl
 
 ## O que vai e o que fica
 
-Vai: identidade do site com as imagens, equipe (sem a ligação com acessos), bairros, campos adicionais, imóveis com a localização completa, ofertas (inclusive rascunhos e retiradas) com custos, condições e escolhas de divulgação, valores dos campos, fotos na ordem da galeria e, desde a 1.1, as demandas de compra ou aluguel ([ADR-013](../../adr/adr-013-demandas-de-compra-ou-aluguel.md)) com o nome e o contato do cliente.
+Vai: identidade do site com as imagens, equipe (sem a ligação com acessos), bairros, campos adicionais, imóveis com a localização completa e, desde a 1.2, os links de vídeo e tour, ofertas (inclusive rascunhos e retiradas) com custos, condições e escolhas de divulgação, valores dos campos, fotos na ordem da galeria e, desde a 1.1, as demandas de compra ou aluguel ([ADR-013](../../adr/adr-013-demandas-de-compra-ou-aluguel.md)) com o nome e o contato do cliente.
 
 Fica de fora: usuários, sessões e passkeys, e-mail de envio, chaves do marketplace e dos portais, estatísticas e preferências do resumo semanal. O pacote tem endereço exato, contatos da equipe e contatos dos clientes das demandas: guarde-o como um documento.
 
@@ -36,5 +36,6 @@ Fica de fora: usuários, sessões e passkeys, e-mail de envio, chaves do marketp
 | --- | --- |
 | 1.0 | Primeira versão (#25). |
 | 1.1 | `demands` em `data.json` e `counts.demands` no manifest, opcionais (#28). |
+| 1.2 | `videoUrl` e `tourUrl` em cada imóvel, opcionais (#173). |
 
 Um campo novo e opcional sobe o MINOR; a instalação ignora os campos que não conhece. Tirar um campo ou mudar o tipo ou o sentido dele sobe o MAJOR, e a instalação mais antiga recusa o pacote.

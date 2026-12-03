@@ -23,7 +23,8 @@ import { APPEARANCES } from "../site/settings.js";
  *
  * O pacote é um ZIP com:
  * - manifest.json: formato, versão e contagens;
- * - data.json: identidade, equipe, bairros, campos adicionais, imóveis e demandas (1.1);
+ * - data.json: identidade, equipe, bairros, campos adicionais, imóveis (com os
+ *   links de vídeo e tour desde a 1.2) e demandas (1.1);
  * - media/<chave>: os arquivos originais das imagens citadas no data.json.
  *
  * Versionamento: MAJOR.MINOR. Um campo novo e opcional sobe o MINOR, e uma
@@ -32,7 +33,7 @@ import { APPEARANCES } from "../site/settings.js";
  * mais antiga recusa o pacote pedindo para atualizar.
  */
 export const EXPORT_FORMAT = "open-real-estate/site-export";
-export const EXPORT_VERSION = "1.1";
+export const EXPORT_VERSION = "1.2";
 export const EXPORT_MAJOR = 1;
 
 /** Nomes das entradas do ZIP. */
@@ -207,6 +208,12 @@ export const ExportProperty = Type.Object(
     builtArea: Nullable(Type.Number({ minimum: 0, description: "Área útil ou construída, m²." })),
     landArea: Nullable(Type.Number({ minimum: 0, description: "Área do terreno, m²." })),
     location: ExportLocation,
+    videoUrl: Type.Optional(
+      Nullable(Text("Link do vídeo do anúncio (#173), desde a versão 1.2; null sem vídeo.")),
+    ),
+    tourUrl: Type.Optional(
+      Nullable(Text("Link do tour 360° do anúncio (#173), desde a versão 1.2; null sem tour.")),
+    ),
     seoTitle: Text("Título para o Google; vazio para o gerado."),
     seoDescription: Text("Descrição para o Google; vazia para a gerada."),
     responsibleMemberId: Nullable(Uuid("Pessoa da Equipe responsável (team[].id).")),
