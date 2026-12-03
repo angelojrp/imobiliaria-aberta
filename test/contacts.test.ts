@@ -815,6 +815,7 @@ describe("pedidos de visita e de informação (#166)", async () => {
         `/imoveis/${id}`,
         `/imoveis/${id}?pedido=enviado`,
         `/imoveis/${id}/fotos`,
+        `/i/${id.slice(0, 8)}?o=wa`,
         "/privacidade",
         "/sobre",
         "/equipe",

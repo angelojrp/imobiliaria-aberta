@@ -3576,3 +3576,69 @@ form.inline {
 .media-note {
   margin: 0;
 }
+
+/* Divulgar o anúncio nas redes (#172): textos por canal e imagens no canvas. */
+.share-grid {
+  display: grid;
+  gap: 16px;
+  grid-template-columns: minmax(0, 1fr);
+  align-items: start;
+}
+@media (min-width: 880px) {
+  .share-grid {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 440px);
+  }
+}
+.share-purpose {
+  padding: 0 0 12px;
+}
+.share-tabs {
+  padding: 0;
+}
+.share-text {
+  min-height: 240px;
+  font-size: 15px;
+  line-height: 1.5;
+}
+.share-acts {
+  flex-wrap: wrap;
+  align-items: center;
+}
+.share-panel .hint code {
+  overflow-wrap: anywhere;
+}
+.share-previews {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 16px;
+  align-items: flex-start;
+}
+.share-preview {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 0;
+}
+.share-preview canvas {
+  display: block;
+  width: 100%;
+  height: auto;
+  border-radius: var(--r-md);
+  background: var(--surface-2);
+}
+.share-feed {
+  flex: 0 1 240px;
+  min-width: 0;
+}
+.share-story {
+  flex: 0 1 135px;
+  min-width: 0;
+}
+/* .stack e .btn mudam o display; o atributo hidden precisa vencer. */
+[data-share-panel][hidden],
+[data-share-images][hidden],
+[data-share-nojs][hidden],
+[data-share-copy][hidden],
+[data-share-send][hidden] {
+  display: none;
+}

@@ -4,6 +4,7 @@ import type { FastifyReply, FastifyRequest } from "fastify";
 import { Type } from "typebox";
 import {
   findPublicListing,
+  findShortLinkProperty,
   offerWhatsapp,
   type PublicListing,
   type PublicOfferSummary,
@@ -37,6 +38,7 @@ import {
   listingSeoTitle,
   serializeJsonLd,
 } from "../seo/listing.js";
+import { SHORT_CODE_PATTERN, SHORT_LINK_PREFIX } from "../share/texts.js";
 import { formatCreci } from "../site/creci.js";
 import { isVisitOrigin, visitOrigin } from "../site/origin.js";
 import {
@@ -47,7 +49,13 @@ import {
   whatsappUrl,
 } from "../site/settings.js";
 import { countEvent, type StatsEvent } from "../stats/counters.js";
-import { SOURCE_PARAM, shouldCount, type TrafficSource, trafficSource } from "../stats/model.js";
+import {
+  isTrafficSource,
+  SOURCE_PARAM,
+  shouldCount,
+  type TrafficSource,
+  trafficSource,
+} from "../stats/model.js";
 import {
   attributeValueText,
   characteristicItems,
@@ -143,6 +151,19 @@ const ContactParams = Type.Object(
 );
 const ContactQuery = Type.Object(
   { [SOURCE_PARAM]: Type.Optional(Type.String()) },
+  { additionalProperties: false },
+);
+
+const ShortLinkParams = Type.Object(
+  { code: Type.String({ maxLength: 60 }) },
+  { additionalProperties: false },
+);
+const ShortLinkQuery = Type.Object(
+  {
+    // Origem (#154) e finalidade: valor fora da lista é descartado, sem erro.
+    [SOURCE_PARAM]: Type.Optional(Type.String()),
+    finalidade: Type.Optional(Type.String()),
+  },
   { additionalProperties: false },
 );
 
@@ -1131,6 +1152,35 @@ export const listingRoutes: FastifyPluginAsyncTypebox<ListingOptions> = async (
         ),
       );
       return reply.redirect(sentUrl("enviado-email"), 303);
+    },
+  );
+
+  /**
+   * Link curto do anúncio (#172): `/i/<código>` redireciona (302) para
+   * `/imoveis/<id>`, mantendo a origem (`o=wa`, `o=ig`) e a finalidade. Nada é
+   * contado aqui: a visita conta na página do imóvel, já na origem do link. O
+   * redirecionamento não vai para o cache, para seguir o anúncio que sai e
+   * volta ao ar. Código fora do formato ou de imóvel nunca publicado: 404.
+   */
+  app.get(
+    `${SHORT_LINK_PREFIX}:code`,
+    { schema: { params: ShortLinkParams, querystring: ShortLinkQuery } },
+    async (request, reply) => {
+      const { code } = request.params;
+      const propertyId = SHORT_CODE_PATTERN.test(code)
+        ? await findShortLinkProperty(db, code)
+        : null;
+      if (!propertyId) return notFound(reply, await site.identity());
+      const target = new URLSearchParams();
+      const source = request.query[SOURCE_PARAM];
+      if (isTrafficSource(source)) target.set(SOURCE_PARAM, source);
+      const purpose = request.query.finalidade;
+      if (purpose && isOfferPurpose(purpose)) target.set("finalidade", purpose);
+      const query = target.toString();
+      return reply
+        .header("cache-control", "no-store")
+        .header("x-robots-tag", "noindex")
+        .redirect(`/imoveis/${propertyId}${query ? `?${query}` : ""}`, 302);
     },
   );
 

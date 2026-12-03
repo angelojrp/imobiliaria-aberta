@@ -598,6 +598,7 @@ describe("papel de corretor", async () => {
       { method: "GET", path: "/painel/imoveis/:id/ofertas/:offerId/ficha" },
       { method: "GET", path: "/painel/imoveis/:id/ofertas/:offerId/qr.png" },
       { method: "GET", path: "/painel/imoveis/:id/ofertas/:offerId/qr.svg" },
+      { method: "GET", path: "/painel/imoveis/:id/divulgar" },
       { method: "POST", path: "/painel/imoveis/:id/responsavel", form: { memberId: "" } },
       { method: "POST", path: "/painel/imoveis/:id/proprietario", form: { name: "Invasor" } },
       { method: "GET", path: "/painel/imoveis/:id/proprietario/apagar" },

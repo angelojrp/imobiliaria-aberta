@@ -431,6 +431,23 @@ print:
     - "Página própria (sem o menu do painel), preto no branco, 210 × 297 mm com @page A4, em assets/ficha.css (CSP: sem style inline). Sem JavaScript funciona por Ctrl+P; o assets/ficha.js só mostra o botão Imprimir. Respostas com cache-control no-store e meta robots noindex."
 
 # ─────────────────────────────────────────────────────────────────────────────
+# DIVULGAR O ANÚNCIO NAS REDES (#172)
+# ─────────────────────────────────────────────────────────────────────────────
+
+share:
+  status: implemented
+  sources: "src/share/texts.ts (textos por canal, link curto e dados das imagens), src/views/share.tsx (a tela), src/routes/panel/share.tsx (rota do painel), assets/divulgar.js (abas, copiar, compartilhar e imagens no canvas); link curto em src/routes/listing.tsx e a consulta findShortLinkProperty em src/catalog/catalog.ts"
+  panel_routes: "GET /painel/imoveis/:id/divulgar[?finalidade=sale|rent], registrada dentro de catalogRoutes, sob o hook de escopo do corretor (#139)"
+  public_route: "GET /i/:code[?o=<origem>&finalidade=<finalidade>]: 302 para /imoveis/:id com a origem (só valores de TRAFFIC_SOURCES) e a finalidade (só sale ou rent); cache-control no-store e x-robots-tag noindex; nada é contado nele"
+  rules:
+    - "O código do link curto é o começo do id do imóvel, o mesmo Cód. do anúncio (listingCode): 8 dígitos hexadecimais, sem diferença de caixa. Só acha imóvel com oferta já publicada (published_at não nulo): o anúncio retirado leva à página que responde 410; código fora do formato, desconhecido ou de rascunho nunca publicado responde a página 404 do site, sem revelar o id."
+    - "Cada canal leva a sua origem (ADR-010): WhatsApp e texto curto com o=wa, Instagram com o=ig. A visita conta na página do imóvel, já na origem do link; com venda e aluguel no ar, o link leva também a finalidade da oferta divulgada."
+    - "Os textos partem só de PublicListing (já cortado por publicLocation): título, tipo, finalidade e preço, bairro, município e UF (sem a referência), características, custos e condições da #153 e o link curto. Nada de dado interno nem de terceiros. O texto é editável na tela e não é gravado."
+    - "Tela só para oferta publicada e disponível; sem ela, 303 ao imóvel com o aviso divulgar-indisponivel. Resposta com cache-control no-store."
+    - "Imagens de feed (1080 × 1080) e de story (1080 × 1920) montadas no navegador, em <canvas>, por assets/divulgar.js: a foto escolhida (padrão: a principal, pela variante de 1600 px em /fotos, mesma origem, então o canvas não fica bloqueado), a finalidade, o preço, o bairro e o município, até três características e o nome do site, na cor --brand-fill do /tema.css. O download é um blob local (canvas.toBlob, image/jpeg). Nada é processado no servidor e a CSP não muda: sem script inline, sem origem externa, dados por atributos data-*."
+    - "Sem JavaScript, os três textos aparecem em sequência e se copiam à mão; as imagens pedem o JavaScript. Com ele: abas, Copiar texto (Clipboard API, com a seleção do texto de alternativa) e, onde houver Web Share, Compartilhar pelo celular."
+
+# ─────────────────────────────────────────────────────────────────────────────
 # MÍDIA
 # ─────────────────────────────────────────────────────────────────────────────
 

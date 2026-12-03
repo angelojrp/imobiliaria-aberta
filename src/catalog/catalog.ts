@@ -1,5 +1,17 @@
 import { randomUUID } from "node:crypto";
-import { and, asc, count, desc, eq, inArray, ne, type SQL, sql } from "drizzle-orm";
+import {
+  and,
+  asc,
+  count,
+  desc,
+  eq,
+  inArray,
+  isNotNull,
+  like,
+  ne,
+  type SQL,
+  sql,
+} from "drizzle-orm";
 import type { Database } from "../db/client.js";
 import {
   cities,
@@ -950,6 +962,25 @@ export async function findPublicListing(
     .where(eq(properties.id, propertyId))
     .limit(1);
   return row ? "gone" : null;
+}
+
+/**
+ * Imóvel do link curto `/i/<código>` (#172): o código é o começo do id (o
+ * "Cód." do anúncio). Só acha imóvel com oferta que já foi publicada, no ar ou
+ * não: o link de um anúncio vendido leva à página do imóvel, que responde 410
+ * com os outros imóveis. Rascunho nunca publicado não é achado, para o link
+ * não revelar o id dele. Se dois ids começarem igual, vale a publicação mais
+ * recente. Recebe o código já conferido (8 dígitos hexadecimais).
+ */
+export async function findShortLinkProperty(db: Database, code: string): Promise<string | null> {
+  const [row] = await db
+    .select({ id: properties.id })
+    .from(properties)
+    .innerJoin(offers, eq(offers.propertyId, properties.id))
+    .where(and(like(properties.id, `${code.toLowerCase()}-%`), isNotNull(offers.publishedAt)))
+    .orderBy(desc(offers.publishedAt))
+    .limit(1);
+  return row?.id ?? null;
 }
 
 /**
