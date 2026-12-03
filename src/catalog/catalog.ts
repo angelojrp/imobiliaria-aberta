@@ -3,6 +3,7 @@ import { and, asc, count, desc, eq, inArray, ne, type SQL, sql } from "drizzle-o
 import type { Database } from "../db/client.js";
 import {
   cities,
+  neighborhoods,
   offers,
   properties,
   propertyAttributes,
@@ -33,6 +34,7 @@ import {
   type PublicLocation,
   publicLocation,
 } from "./model.js";
+import { type Neighborhood, neighborhoodOfferFilter, neighborhoodsById } from "./neighborhoods.js";
 import { type PublicPhoto, publicPhotosByProperty } from "./photos.js";
 import type { City } from "./places.js";
 
@@ -48,6 +50,8 @@ export type PropertyWithOffers = Property & {
   offers: Offer[];
   /** Município da lista do IBGE (#163); null enquanto falta confirmar. */
   place: City | null;
+  /** Bairro da lista do dono (#176); null sem bairro ou com o texto antigo. */
+  area: Neighborhood | null;
 };
 
 /**
@@ -58,7 +62,8 @@ export function propertyLocation(property: PropertyWithOffers): LocationData {
   return {
     city: property.place?.name ?? property.city,
     state: property.place?.stateCode ?? null,
-    neighborhood: property.neighborhood,
+    neighborhood: property.area?.name ?? property.neighborhood,
+    neighborhoodSlug: property.area?.slug ?? null,
     reference: property.reference,
     latitude: property.latitude,
     longitude: property.longitude,
@@ -147,7 +152,11 @@ export async function createListing(
   return id;
 }
 
-/** Atualiza os dados do imóvel. Retorna false se ele não existir. */
+/**
+ * Atualiza os dados do imóvel. Retorna false se ele não existir. Escolher um
+ * bairro da lista apaga o texto antigo; sem bairro escolhido, o texto antigo
+ * fica, para linkLegacyNeighborhoods levá-lo à lista quando houver município.
+ */
 export async function updateProperty(
   db: Database,
   id: string,
@@ -155,7 +164,11 @@ export async function updateProperty(
 ): Promise<boolean> {
   const [result] = await db
     .update(properties)
-    .set({ ...property, updatedAt: new Date() })
+    .set({
+      ...property,
+      ...(property.neighborhoodId ? { neighborhood: "" } : {}),
+      updatedAt: new Date(),
+    })
     .where(eq(properties.id, id));
   return result.affectedRows > 0;
 }
@@ -170,7 +183,9 @@ export async function findProperty(db: Database, id: string): Promise<PropertyWi
     .orderBy(asc(offers.createdAt));
   const places = await citiesByCode(db, [property.cityCode]);
   const place = property.cityCode === null ? null : (places.get(property.cityCode) ?? null);
-  return { ...property, offers: list, place };
+  const areas = await neighborhoodsById(db, [property.neighborhoodId]);
+  const area = property.neighborhoodId ? (areas.get(property.neighborhoodId) ?? null) : null;
+  return { ...property, offers: list, place, area };
 }
 
 /**
@@ -199,10 +214,15 @@ export async function listProperties(db: Database, scope?: SQL): Promise<Propert
     db,
     list.map((property) => property.cityCode),
   );
+  const areas = await neighborhoodsById(
+    db,
+    list.map((property) => property.neighborhoodId),
+  );
   return list.map((property) => ({
     ...property,
     offers: allOffers.filter((offer) => offer.propertyId === property.id),
     place: property.cityCode === null ? null : (places.get(property.cityCode) ?? null),
+    area: property.neighborhoodId ? (areas.get(property.neighborhoodId) ?? null) : null,
   }));
 }
 
@@ -423,6 +443,11 @@ export interface PublicOfferFilters {
   locality?: string;
   /** Só as ofertas de um imóvel (página do imóvel, #21). */
   propertyId?: string;
+  /**
+   * Só os imóveis do bairro com esse endereço (#176) e que mostram o bairro no
+   * anúncio: o filtro vale depois do corte de precisão, como a localidade.
+   */
+  neighborhoodSlug?: string;
   /** Só vendas que aceitam financiamento (#153). */
   acceptsFinancing?: boolean;
   /** Só aluguéis que aceitam animais (#153). */
@@ -476,7 +501,10 @@ export async function listPublishedOffers(
       legacyCity: properties.city,
       cityName: cities.name,
       state: cities.stateCode,
-      neighborhood: properties.neighborhood,
+      // Bairro da lista (#176) sobre o texto antigo, que só resta nos imóveis por ligar.
+      legacyNeighborhood: properties.neighborhood,
+      neighborhoodName: neighborhoods.name,
+      neighborhoodSlug: neighborhoods.slug,
       reference: properties.reference,
       latitude: properties.latitude,
       longitude: properties.longitude,
@@ -486,6 +514,7 @@ export async function listPublishedOffers(
     .from(offers)
     .innerJoin(properties, eq(offers.propertyId, properties.id))
     .leftJoin(cities, eq(properties.cityCode, cities.ibgeCode))
+    .leftJoin(neighborhoods, eq(properties.neighborhoodId, neighborhoods.id))
     .where(
       and(
         eq(offers.status, "published"),
@@ -493,6 +522,7 @@ export async function listPublishedOffers(
         filters.purpose ? eq(offers.purpose, filters.purpose) : undefined,
         filters.type ? eq(properties.type, filters.type) : undefined,
         filters.propertyId ? eq(properties.id, filters.propertyId) : undefined,
+        filters.neighborhoodSlug ? eq(neighborhoods.slug, filters.neighborhoodSlug) : undefined,
         // Financiamento é condição de venda; animais, de aluguel (#153).
         filters.acceptsFinancing
           ? and(eq(offers.purpose, "sale"), eq(offers.acceptsFinancing, true))
@@ -530,7 +560,9 @@ export async function listPublishedOffers(
       legacyCity,
       cityName,
       state,
-      neighborhood,
+      legacyNeighborhood,
+      neighborhoodName,
+      neighborhoodSlug,
       reference,
       latitude,
       longitude,
@@ -560,7 +592,8 @@ export async function listPublishedOffers(
       location: publicLocation({
         city: cityName ?? legacyCity,
         state,
-        neighborhood,
+        neighborhood: neighborhoodName ?? legacyNeighborhood,
+        neighborhoodSlug,
         reference,
         latitude,
         longitude,
@@ -571,8 +604,13 @@ export async function listPublishedOffers(
       responsible: responsibleMemberId ? members.get(responsibleMemberId) : undefined,
     }),
   );
-  const locality = filters.locality;
-  return locality ? list.filter((offer) => matchesLocality(offer.location, locality)) : list;
+  const { locality, neighborhoodSlug } = filters;
+  return list.filter(
+    (offer) =>
+      (!locality || matchesLocality(offer.location, locality)) &&
+      // O bairro só filtra quando o anúncio o mostra (publicLocation).
+      (!neighborhoodSlug || offer.location.neighborhoodSlug === neighborhoodSlug),
+  );
 }
 
 /**
@@ -984,4 +1022,108 @@ export async function listSitemapListings(db: Database): Promise<SitemapListing[
     entry.purposes.push(row.purpose);
   }
   return [...byId.values()];
+}
+
+// ── Páginas de bairro (#176) ──────────────────────────────────────────────────
+
+/** Bairro com página pública: o que a lista, o menu e o mapa do site mostram. */
+export interface PublicNeighborhood {
+  id: string;
+  name: string;
+  slug: string;
+  description: string;
+  /** Município do bairro ("Porto Seguro" e "BA"). */
+  city: City;
+  /** Imóveis no ar no bairro (cada um conta uma vez, mesmo com venda e aluguel). */
+  listings: number;
+  /** Ofertas no ar por finalidade: "8 à venda · 3 para alugar". */
+  purposes: Record<OfferPurpose, number>;
+  /** Alteração mais recente entre o bairro, os imóveis e as ofertas no ar, para o mapa. */
+  updatedAt: Date;
+}
+
+const collator = new Intl.Collator("pt-BR");
+
+/**
+ * Bairros com pelo menos uma oferta que conta para as páginas de bairro, por
+ * nome. Bairro sem oferta no ar não tem página e não aparece aqui. Com `slug`,
+ * só o bairro desse endereço.
+ */
+export async function listPublicNeighborhoods(
+  db: Database,
+  slug?: string,
+): Promise<PublicNeighborhood[]> {
+  const rows = await db
+    .select({
+      id: neighborhoods.id,
+      name: neighborhoods.name,
+      slug: neighborhoods.slug,
+      description: neighborhoods.description,
+      neighborhoodUpdatedAt: neighborhoods.updatedAt,
+      cityCode: cities.ibgeCode,
+      cityName: cities.name,
+      stateCode: cities.stateCode,
+      propertyId: properties.id,
+      purpose: offers.purpose,
+      propertyUpdatedAt: properties.updatedAt,
+      offerUpdatedAt: offers.updatedAt,
+    })
+    .from(offers)
+    .innerJoin(properties, eq(offers.propertyId, properties.id))
+    .innerJoin(neighborhoods, eq(properties.neighborhoodId, neighborhoods.id))
+    .innerJoin(cities, eq(neighborhoods.cityCode, cities.ibgeCode))
+    .where(and(neighborhoodOfferFilter, slug ? eq(neighborhoods.slug, slug) : undefined));
+  const byId = new Map<string, PublicNeighborhood & { propertyIds: Set<string> }>();
+  for (const row of rows) {
+    let item = byId.get(row.id);
+    if (!item) {
+      item = {
+        id: row.id,
+        name: row.name,
+        slug: row.slug,
+        description: row.description,
+        city: { ibgeCode: row.cityCode, name: row.cityName, stateCode: row.stateCode },
+        listings: 0,
+        purposes: { sale: 0, rent: 0 },
+        updatedAt: row.neighborhoodUpdatedAt,
+        propertyIds: new Set(),
+      };
+      byId.set(row.id, item);
+    }
+    item.propertyIds.add(row.propertyId);
+    item.listings = item.propertyIds.size;
+    item.purposes[row.purpose] += 1;
+    for (const date of [row.propertyUpdatedAt, row.offerUpdatedAt]) {
+      if (date > item.updatedAt) item.updatedAt = date;
+    }
+  }
+  return [...byId.values()]
+    .map(({ propertyIds: _ids, ...item }) => item)
+    .sort((a, b) => collator.compare(a.name, b.name) || collator.compare(a.city.name, b.city.name));
+}
+
+/** Bairro com página pública pelo endereço, ou undefined (sem oferta no ar ou inexistente). */
+export async function findPublicNeighborhood(
+  db: Database,
+  slug: string,
+): Promise<PublicNeighborhood | undefined> {
+  const [item] = await listPublicNeighborhoods(db, slug);
+  return item;
+}
+
+/**
+ * Nome do bairro da lista pelo endereço, para o título da busca filtrada
+ * (bairro=<slug>). O nome da lista não é dado reservado; os imóveis, sim, e
+ * a busca só os mostra pelo corte de listPublishedOffers.
+ */
+export async function neighborhoodNameBySlug(
+  db: Database,
+  slug: string,
+): Promise<string | undefined> {
+  const [row] = await db
+    .select({ name: neighborhoods.name })
+    .from(neighborhoods)
+    .where(eq(neighborhoods.slug, slug))
+    .limit(1);
+  return row?.name;
 }

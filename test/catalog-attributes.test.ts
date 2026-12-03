@@ -32,11 +32,11 @@ const listing = {
   landArea: "",
   state: "BA",
   cityCode: "2925303",
-  neighborhood: "Praia do Exemplo",
+  neighborhoodId: "",
   reference: "",
   latitude: "",
   longitude: "",
-  locationPrecision: "neighborhood",
+  locationPrecision: "city",
   purpose: "sale",
   price: "380.000",
 };

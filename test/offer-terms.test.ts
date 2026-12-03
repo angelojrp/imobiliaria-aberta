@@ -31,7 +31,7 @@ const house: PropertyInput = {
   landArea: null,
   cityCode: 2925303, // Porto Seguro (BA)
   city: "",
-  neighborhood: "",
+  neighborhoodId: null,
   reference: "",
   latitude: null,
   longitude: null,

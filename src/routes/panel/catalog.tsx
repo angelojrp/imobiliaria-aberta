@@ -61,6 +61,11 @@ import {
   SALE_CONDITIONS,
   trimDecimal,
 } from "../../catalog/model.js";
+import {
+  findNeighborhood,
+  linkLegacyNeighborhoods,
+  listNeighborhoods,
+} from "../../catalog/neighborhoods.js";
 import { listPhotos, type Photo, photoSummaries } from "../../catalog/photos.js";
 import {
   cityLabel,
@@ -198,7 +203,7 @@ const PROPERTY_FIELDS = [
   "landArea",
   "state",
   "cityCode",
-  "neighborhood",
+  "neighborhoodId",
   "reference",
   "latitude",
   "longitude",
@@ -266,7 +271,9 @@ function propertyValues(property: PropertyWithOffers, defaultState?: string): Fo
     landArea: areaValue(property.landArea),
     state: property.place?.stateCode ?? defaultState ?? "",
     cityCode: property.place ? String(property.place.ibgeCode) : "",
-    neighborhood: property.neighborhood,
+    neighborhoodId: property.neighborhoodId ?? "",
+    // Texto digitado antes da lista de bairros (#176), ainda não ligado.
+    legacyNeighborhood: property.neighborhoodId ? "" : property.neighborhood,
     reference: property.reference,
     latitude: property.latitude === null ? "" : trimDecimal(property.latitude),
     longitude: property.longitude === null ? "" : trimDecimal(property.longitude),
@@ -419,17 +426,23 @@ export const catalogRoutes: FastifyPluginAsyncTypebox<CatalogOptions> = async (
   const siteName = async () => (await site.identity()).name;
   const defaultState = async () => (await site.identity()).defaultState;
 
-  /** UFs e os municípios da UF do formulário (#163). */
+  /** UFs, os municípios da UF do formulário (#163) e os bairros da lista (#176). */
   const placesFor = async (values: FormValues): Promise<PlaceOptions> => {
-    const [states, cities] = await Promise.all([
+    const [states, cities, neighborhoods] = await Promise.all([
       listStates(db),
       listCities(db, values.state ?? ""),
+      listNeighborhoods(db),
     ]);
-    return { states, cities };
+    return { states, cities, neighborhoods };
   };
 
   /** Município do código enviado, lido do banco; undefined se não estiver na lista. */
   const cityOf = (values: FormValues) => findCity(db, parseCityCode(values.cityCode));
+  /** Bairro do id enviado, lido do banco; undefined se não estiver na lista (#176). */
+  const neighborhoodOf = (values: FormValues) => {
+    const id = (values.neighborhoodId ?? "").trim();
+    return UUID_PATTERN.test(id) ? findNeighborhood(db, id) : Promise.resolve(undefined);
+  };
   const base = "/painel/imoveis";
   const propertyUrl = (id: string, aviso?: keyof typeof NOTICES) =>
     `${base}/${id}${aviso ? `?aviso=${aviso}` : ""}`;
@@ -613,7 +626,8 @@ export const catalogRoutes: FastifyPluginAsyncTypebox<CatalogOptions> = async (
         )}
         {isOwner ? (
           <p class="small">
-            <a href={`${base}/campos`}>Campos adicionais por tipo</a>
+            <a href={`${base}/campos`}>Campos adicionais por tipo</a> ·{" "}
+            <a href={`${base}/bairros`}>Bairros e localidades</a>
           </p>
         ) : (
           ""
@@ -681,7 +695,7 @@ export const catalogRoutes: FastifyPluginAsyncTypebox<CatalogOptions> = async (
       if (request.body.acao === "municipios") {
         return send(reply, await newPage(await shellOf(reply), values, {}));
       }
-      const property = parseProperty(values, await cityOf(values));
+      const property = parseProperty(values, await cityOf(values), await neighborhoodOf(values));
       const offer = parseOffer(values);
       if (!property.ok || !offer.ok) {
         const errors = {
@@ -1078,7 +1092,7 @@ export const catalogRoutes: FastifyPluginAsyncTypebox<CatalogOptions> = async (
       if (request.body.acao === "municipios") {
         return rerender(reply, id, { property: { values, errors: {} } }, 200);
       }
-      const parsed = parseProperty(values, await cityOf(values));
+      const parsed = parseProperty(values, await cityOf(values), await neighborhoodOf(values));
       if (!parsed.ok) {
         return rerender(reply, id, {
           notice: FORM_ERROR,
@@ -1086,6 +1100,8 @@ export const catalogRoutes: FastifyPluginAsyncTypebox<CatalogOptions> = async (
         });
       }
       if (!(await updateProperty(db, id, parsed.value))) return notFound(reply);
+      // Com o município confirmado, o bairro digitado antes da lista vai para ela (#176).
+      if (!parsed.value.neighborhoodId) await linkLegacyNeighborhoods(db);
       return reply.redirect(propertyUrl(id, "imovel-salvo"), 303);
     },
   );

@@ -27,6 +27,7 @@ import { catalogRoutes } from "./catalog.js";
 import { catalogActorOf, panelOf, requireOwner } from "./context.js";
 import { emailPanelRoutes } from "./email.js";
 import { googlePanelRoutes } from "./google.js";
+import { neighborhoodPanelRoutes } from "./neighborhoods.js";
 import { profileRoutes } from "./profile.js";
 import { securityRoutes } from "./security.js";
 import { siteRoutes } from "./site.js";
@@ -326,6 +327,7 @@ export async function panelRoutes(app: FastifyInstance, opts: PanelOptions): Pro
   await app.register(catalogRoutes, { db, site, storage, baseUrl, prefix: "/imoveis" });
   await app.register(statsPanelRoutes, { db, site, prefix: "/estatisticas" });
   await app.register(attributeRoutes, { db, site, prefix: "/imoveis/campos" });
+  await app.register(neighborhoodPanelRoutes, { db, site, prefix: "/imoveis/bairros" });
   await app.register(siteRoutes, { db, site, storage, prefix: "/site" });
   await app.register(teamPanelRoutes, { db, site, storage, prefix: "/site/equipe" });
   await app.register(profileRoutes, { db, site, storage, prefix: "/perfil" });

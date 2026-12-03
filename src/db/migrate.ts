@@ -1,5 +1,6 @@
 import { fileURLToPath } from "node:url";
 import { migrate } from "drizzle-orm/mysql2/migrator";
+import { linkLegacyNeighborhoods } from "../catalog/neighborhoods.js";
 import { linkLegacyCities } from "../catalog/places.js";
 import { loadConfig } from "../config.js";
 import { loadDefaultState } from "../site/settings.js";
@@ -10,8 +11,8 @@ const migrationsFolder = fileURLToPath(new URL("../../drizzle", import.meta.url)
 
 /**
  * Aplica as migrações pendentes e liga os imóveis antigos ao município da
- * lista do IBGE (#163). A ligação só mexe no que ainda está pendente, então
- * rodar de novo não muda nada.
+ * lista do IBGE (#163) e ao bairro da lista do dono (#176). As ligações só
+ * mexem no que ainda está pendente, então rodar de novo não muda nada.
  */
 export async function runMigrations(db: Database): Promise<void> {
   await migrate(db, { migrationsFolder });
@@ -22,6 +23,12 @@ export async function runMigrations(db: Database): Promise<void> {
     await linkLegacyCities(db, await loadDefaultState(db));
   } catch (error) {
     console.warn("Não foi possível ligar os imóveis antigos aos municípios do IBGE:", error);
+  }
+  // Depois dos municípios: só o imóvel com município confirmado tem o bairro ligado.
+  try {
+    await linkLegacyNeighborhoods(db);
+  } catch (error) {
+    console.warn("Não foi possível levar os bairros antigos para a lista de bairros:", error);
   }
 }
 

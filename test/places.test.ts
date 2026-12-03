@@ -269,7 +269,7 @@ describe("UFs e municípios do IBGE (#163)", async () => {
       landArea: "",
       state: "BA",
       cityCode: "",
-      neighborhood: "",
+      neighborhoodId: "",
       reference: "",
       latitude: "",
       longitude: "",

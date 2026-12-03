@@ -1,6 +1,6 @@
 # ADR-006 — Modelo do catálogo: imóvel e oferta
 
-- **Status:** Aceito · implementado na issue #15 · atualizado em 2026-12-01 com o papel de corretor (#139); em 2026-12-02 com as UFs e os municípios do IBGE (#163) e com os custos e as condições da oferta (#153); e em 2026-12-03 com o mapeamento VRSync e RESO (#26)
+- **Status:** Aceito · implementado na issue #15 · atualizado em 2026-12-01 com o papel de corretor (#139); em 2026-12-02 com as UFs e os municípios do IBGE (#163) e com os custos e as condições da oferta (#153); e em 2026-12-03 com o mapeamento VRSync e RESO (#26) e com o bairro padronizado e as páginas por bairro (#176)
 - **Data:** 2026-11-29
 - **Deciders:** agente autônomo na issue #15, a confirmar pelo dono do produto (angelojrp) na revisão do PR
 - **Escopo:** backend
@@ -126,7 +126,7 @@ O imóvel ganhou a localização, com seis colunas:
 | Coluna | Conteúdo |
 | --- | --- |
 | `city` | Município, obrigatório no formulário. Vazio só em imóveis cadastrados antes desta atualização. Desde a #163, só guarda o texto antigo; veja [UFs e municípios do IBGE](#atualização--ufs-e-municípios-do-ibge-163). |
-| `neighborhood` | Bairro ou localidade (distrito, povoado), opcional. |
+| `neighborhood` | Bairro ou localidade (distrito, povoado), opcional. Desde a #176, só guarda o texto antigo; veja [Bairro padronizado](#atualização--bairro-padronizado-e-páginas-por-bairro-176). |
 | `reference` | Referência para chegar (rua, número, ponto conhecido), opcional. |
 | `latitude`, `longitude` | Ponto opcional, `decimal(9,6)` em graus decimais. Os dois vêm juntos ou nenhum. |
 | `location_precision` | Quanto da localização o site pode mostrar. |
@@ -219,3 +219,34 @@ O [mapeamento VRSync e RESO](../research/vrsync-reso-mapping.md) revisou o vocab
 - **Tipos:** os cinco tipos continuam. Para o VRSync, eles são largos demais, sobretudo "Comercial". A proposta é um subtipo opcional com vocabulário fechado por tipo, decidido na #174, que é a primeira a precisar dele.
 - **Lacunas para os portais:** CEP (previsto na #174), bairro em toda oferta, 5 fotos em JPG e limites de tamanho do título e da descrição. A precisão "só o município" não tem equivalente no VRSync.
 - **Custos e condições (#153):** condomínio e IPTU têm equivalente nos dois padrões. Documentação em dia e FGTS não têm em nenhum; o feed próprio (#27) deve levá-los. Uma condição desmarcada nunca vira valor negativo nos padrões.
+
+## Atualização — bairro padronizado e páginas por bairro (#176)
+
+Quem procura imóvel busca pelo bairro ou pela praia, e o site só tinha a busca geral. Com o bairro em texto livre, o mesmo lugar aparecia escrito de jeitos diferentes ("Centro", "centro", "Centro Histórico"), e não havia como montar uma página por bairro nem pôr cada uma no mapa do site (#152).
+
+**Lista de bairros.** A tabela `neighborhoods` guarda a lista que o dono mantém: `id`, `city_code` (o município da lista do IBGE, sem cascata), `name`, `slug` (o endereço da página, único no site) e `description` (um texto curto, até 600 caracteres, opcional). O bairro pertence a um município, porque o mesmo nome se repete entre municípios e o site pode atender mais de um. O nome é único no município sem diferença de acento, caixa ou espaços; a conferência é feita na aplicação, como a da busca (`normalizeSearchText`), porque as colações diferem entre MySQL e MariaDB. O endereço vem do nome ("Arraial d'Ajuda" → `arraial-d-ajuda`); se outro bairro já o usa, ganha o município (`centro-santa-cruz-cabralia`) e, em último caso, um número. Renomear o bairro muda o endereço.
+
+**Imóvel.** A coluna `neighborhood_id` (referência a `neighborhoods`, sem cascata) é a fonte do bairro: o site mostra o nome da lista. A coluna `neighborhood` passa a guardar só o texto antigo, enquanto `neighborhood_id` é nulo. O formulário do imóvel escolhe o bairro numa lista com os bairros de todos os municípios, agrupados por município, que funciona sem JavaScript; o servidor confere que o bairro é do município escolhido. Escolher um bairro apaga o texto antigo. A precisão de localização não muda: `neighborhood` agora exige um bairro da lista.
+
+**Quem mantém.** Só o dono cria, renomeia, escreve o texto e exclui bairros, em `/painel/imoveis/bairros`. Dono, assistente e corretor escolhem o bairro do imóvel na lista. Bairro com imóvel não é excluído (a chave estrangeira sem cascata garante isso mesmo com gravações simultâneas).
+
+**Migração do texto livre.** A migração 0017 só cria a tabela e a coluna. Depois das migrações, `linkLegacyNeighborhoods` (`src/catalog/neighborhoods.ts`) leva para a lista os bairros digitados: para cada imóvel com o município confirmado e o bairro só em texto, usa o bairro do mesmo município com o mesmo nome normalizado ou, sem ele, cria o bairro (sem texto) com o nome digitado; depois liga o imóvel e apaga o texto. Grafias iguais a menos de acento, caixa ou espaços viram um bairro só; grafias diferentes viram bairros diferentes, que o dono pode renomear. O imóvel cujo município ainda falta confirmar (#163) fica com o texto, que o formulário mostra como dica; a ligação roda de novo quando o dono escolhe a UF padrão e depois de salvar um imóvel. Rodar de novo não muda nada, e a data de alteração do imóvel não muda.
+
+**Páginas públicas.**
+
+- `/bairros/:slug`: trilha Início › Bairros › nome, o município, o título "Imóveis em <bairro>", o texto do corretor, a contagem por finalidade ("8 à venda · 3 para alugar"), até 6 cartões e o link "Ver os N imóveis do bairro", que abre a busca já filtrada (`/?bairro=<slug>`).
+- `/bairros`: a lista dos bairros com página, com as contagens. "Bairros" entra no menu do site quando há pelo menos um.
+- **Quais ofertas contam:** só as publicadas e disponíveis de imóveis ligados ao bairro cuja precisão mostra o bairro no anúncio (`neighborhood`, `reference` ou `point`; `NEIGHBORHOOD_PRECISIONS` em `model.ts`). Listar no bairro um imóvel com "só o município" revelaria o bairro que o corretor escondeu. Bairro sem oferta que conte responde 404, fica fora do menu e do mapa do site e sai deles na hora em que a última oferta sai do ar.
+- **Mapa do site:** `/bairros` e cada `/bairros/:slug` com oferta no ar, com a data da alteração mais recente entre o bairro, os imóveis e as ofertas.
+- **Busca:** o filtro `bairro=<slug>` vale depois do corte de `publicLocation`, como a localidade. Um endereço fora da lista ou do formato responde 400, como os outros filtros.
+- **Título:** "Imóveis em <bairro>", e não "no", que erra o gênero de praias e localidades ("no Praia do Forte").
+
+**Alternativas consideradas:**
+
+- *Lista de bairros sem município:* rejeitada. "Centro" existe em quase todo município, e o site pode atender mais de um.
+- *Deixar o texto antigo solto até o dono confirmar cada imóvel:* rejeitada. As páginas de bairro nasceriam vazias e o dono teria de recadastrar o que já digitou. Criar a lista a partir dos textos preserva o trabalho; juntar grafias diferentes fica com o dono, renomeando.
+- *Conferir o nome único com um índice no banco:* rejeitada. A comparação sem acento dependeria da colação, que difere entre MySQL e MariaDB. O índice único fica no endereço, que já é normalizado.
+- *Endereço fixo, que não muda ao renomear:* rejeitada por ora. Um endereço que não acompanha o nome confunde quem compartilha o link; renomear é raro, e o mapa do site leva o endereço novo na próxima leitura.
+- *Página com todos os imóveis do bairro, sem a busca:* rejeitada. A busca já tem os filtros de finalidade, tipo e condições; a página do bairro apresenta e leva até ela.
+
+Fora do escopo: juntar dois bairros da lista, mapa ou polígono do bairro e o bairro no feed dos portais (#174), que o [mapeamento VRSync e RESO](../research/vrsync-reso-mapping.md) aponta como lacuna.

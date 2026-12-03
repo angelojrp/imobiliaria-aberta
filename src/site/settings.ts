@@ -1,4 +1,5 @@
 import { count, eq, inArray } from "drizzle-orm";
+import { hasPublicNeighborhoods } from "../catalog/neighborhoods.js";
 import type { Database } from "../db/client.js";
 import { appSettings, teamMembers } from "../db/schema.js";
 import {
@@ -153,6 +154,8 @@ export interface SiteIdentity {
   creci: string | undefined;
   /** Pessoas da equipe visíveis no site (a página /equipe entra no menu com 2 ou mais). */
   teamSize: number;
+  /** Algum bairro tem oferta no ar (#176): a página /bairros entra no menu e no mapa. */
+  hasNeighborhoods: boolean;
   /** E-mail de contato. */
   email: string | undefined;
   /** Telefone fixo (ou celular) só com dígitos e o DDI 55. */
@@ -508,6 +511,9 @@ export async function loadSiteIdentity(db: Database, defaultName: string): Promi
     .select({ total: count() })
     .from(teamMembers)
     .where(eq(teamMembers.isPublic, true));
+  // Só decide um item do menu: sem a tabela de bairros (migração que falhou, no
+  // modo de manutenção), o tema e o instalador continuam respondendo.
+  const hasNeighborhoods = await hasPublicNeighborhoods(db).catch(() => false);
   const value = (key: string) => rows.find((row) => row.key === key)?.value || undefined;
   const name = value(SITE_KEYS.name);
   const color = value(SITE_KEYS.color);
@@ -532,6 +538,7 @@ export async function loadSiteIdentity(db: Database, defaultName: string): Promi
     about: parseSiteImage(value(SITE_KEYS.about)),
     ...parseStoredAbout(value),
     teamSize: team?.total ?? 0,
+    hasNeighborhoods,
     ...parseStoredContacts(value),
     appearance: storedAppearance(value(SITE_KEYS.appearance)),
     defaultState: storedState(value(SITE_KEYS.state)),

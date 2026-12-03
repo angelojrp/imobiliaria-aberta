@@ -51,6 +51,7 @@ export interface SitePage {
  */
 export function sitePages(identity: SiteIdentity): SitePage[] {
   const pages: SitePage[] = [{ id: "imoveis", href: "/", label: "Imóveis" }];
+  if (identity.hasNeighborhoods) pages.push({ id: "bairros", href: "/bairros", label: "Bairros" });
   if (identity.aboutText) pages.push({ id: "sobre", href: "/sobre", label: "Sobre" });
   if (identity.teamSize >= 2) pages.push({ id: "equipe", href: "/equipe", label: "Equipe" });
   if (hasContact(identity)) pages.push({ id: "contato", href: "/contato", label: "Contato" });

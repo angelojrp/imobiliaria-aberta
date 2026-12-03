@@ -9,11 +9,14 @@ import type {
   SmtpTransport,
   SmtpTransportFactory,
 } from "../src/auth/mailer.js";
+import { createNeighborhood, listNeighborhoods } from "../src/catalog/neighborhoods.js";
+import { findCity } from "../src/catalog/places.js";
 import { type Config, loadConfig } from "../src/config.js";
 import { createDb, type Database } from "../src/db/client.js";
 import {
   accounts,
   appSettings,
+  neighborhoods,
   offers,
   passkeys,
   properties,
@@ -150,11 +153,31 @@ export async function resetAuthData(db: Database): Promise<void> {
   await db.delete(teamMembers);
 }
 
-/** Apaga imóveis, ofertas, fotos e campos adicionais do banco de testes. */
+/** Apaga imóveis, ofertas, fotos, campos adicionais e bairros do banco de testes. */
 export async function resetCatalogData(db: Database): Promise<void> {
   await db.delete(propertyPhotos);
   await db.delete(propertyAttributeValues);
   await db.delete(propertyAttributes);
   await db.delete(offers);
   await db.delete(properties);
+  await db.delete(neighborhoods);
+}
+
+/**
+ * Bairro da lista do dono (#176) com esse nome no município: o existente ou um
+ * novo. Devolve o id. O município padrão é Porto Seguro (BA), 2925303.
+ */
+export async function seedNeighborhood(
+  db: Database,
+  name: string,
+  options: { cityCode?: number; description?: string } = {},
+): Promise<string> {
+  const cityCode = options.cityCode ?? 2925303;
+  const existing = (await listNeighborhoods(db)).find(
+    (item) => item.cityCode === cityCode && item.name === name,
+  );
+  if (existing) return existing.id;
+  const city = await findCity(db, cityCode);
+  if (!city) throw new Error("município de teste fora da lista do IBGE");
+  return createNeighborhood(db, city, { name, description: options.description ?? "" });
 }

@@ -207,6 +207,15 @@ export function precisionAllows(authorized: LocationPrecision, level: LocationPr
   return LOCATION_PRECISIONS.indexOf(authorized) >= LOCATION_PRECISIONS.indexOf(level);
 }
 
+/**
+ * Níveis em que o anúncio mostra o bairro (#176). As páginas de bairro só
+ * contam imóveis nesses níveis: listar ali um imóvel com "só o município"
+ * revelaria o bairro que o corretor escondeu.
+ */
+export const NEIGHBORHOOD_PRECISIONS: readonly LocationPrecision[] = LOCATION_PRECISIONS.filter(
+  (level) => precisionAllows(level, "neighborhood"),
+);
+
 /** Localização completa, como o painel guarda. */
 export interface LocationData {
   /**
@@ -216,7 +225,13 @@ export interface LocationData {
   city: string;
   /** Sigla da UF do município da lista; null enquanto ele não foi confirmado. */
   state: string | null;
+  /**
+   * Nome do bairro da lista do dono (#176) ou, enquanto ele não foi ligado, o
+   * texto antigo. Vazio sem bairro.
+   */
   neighborhood: string;
+  /** Endereço da página do bairro (/bairros/:slug); null sem bairro da lista. */
+  neighborhoodSlug?: string | null;
   reference: string;
   /** Graus decimais como texto ("-12.345600"); null quando não há ponto. */
   latitude: string | null;
@@ -230,6 +245,8 @@ export interface PublicLocation {
   /** Sigla da UF; ausente só no imóvel com o município ainda por confirmar. */
   state?: string;
   neighborhood?: string;
+  /** Só com o bairro autorizado e da lista do dono: liga à página do bairro (#176). */
+  neighborhoodSlug?: string;
   reference?: string;
   point?: { latitude: string; longitude: string };
 }
@@ -242,7 +259,10 @@ export function publicLocation(location: LocationData): PublicLocation {
   const result: PublicLocation = { city: location.city };
   if (location.city && location.state) result.state = location.state;
   const allows = (level: LocationPrecision) => precisionAllows(location.locationPrecision, level);
-  if (allows("neighborhood") && location.neighborhood) result.neighborhood = location.neighborhood;
+  if (allows("neighborhood") && location.neighborhood) {
+    result.neighborhood = location.neighborhood;
+    if (location.neighborhoodSlug) result.neighborhoodSlug = location.neighborhoodSlug;
+  }
   if (allows("reference") && location.reference) result.reference = location.reference;
   if (allows("point") && location.latitude !== null && location.longitude !== null) {
     result.point = {
@@ -289,6 +309,29 @@ export function normalizeSearchText(value: string): string {
     .toLowerCase()
     .replace(/\s+/g, " ")
     .trim();
+}
+
+/**
+ * Maior endereço de página de bairro. Cabe na coluna neighborhoods.slug (160) e
+ * no limite de parâmetro de rota do Fastify (100), acima do qual a página
+ * responderia 414.
+ */
+export const NEIGHBORHOOD_SLUG_MAX = 100;
+
+/** Endereço de bairro no formato certo: minúsculas, números e hífens entre eles. */
+export const NEIGHBORHOOD_SLUG_PATTERN = "^[a-z0-9]+(?:-[a-z0-9]+)*$";
+
+/**
+ * Texto para endereço (#176): sem acento, minúsculas, letras e números
+ * separados por hífen ("Arraial d'Ajuda" → "arraial-d-ajuda"). Vazio se o
+ * texto não tiver letra nem número.
+ */
+export function slugify(value: string): string {
+  return normalizeSearchText(value)
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-+|-+$/g, "")
+    .slice(0, NEIGHBORHOOD_SLUG_MAX)
+    .replace(/-+$/g, "");
 }
 
 /**

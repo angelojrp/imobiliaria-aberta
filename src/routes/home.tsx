@@ -2,6 +2,7 @@ import type { FastifyPluginAsyncTypebox } from "@fastify/type-provider-typebox";
 import { Type } from "typebox";
 import {
   listPublishedListings,
+  neighborhoodNameBySlug,
   type PublicListing,
   type PublicOfferFilters,
 } from "../catalog/catalog.js";
@@ -10,6 +11,8 @@ import {
   isOfferPurpose,
   isPropertyType,
   LOCALITY_QUERY_MAX,
+  NEIGHBORHOOD_SLUG_MAX,
+  NEIGHBORHOOD_SLUG_PATTERN,
   normalizeSearchText,
   OFFER_PURPOSES,
   type OfferPurpose,
@@ -46,6 +49,8 @@ const SearchQuery = Type.Object(
     // Caixas de marcação (#153): só chegam marcadas, com o valor "1".
     financiamento: Type.Optional(Type.String({ maxLength: 5 })),
     animais: Type.Optional(Type.String({ maxLength: 5 })),
+    // Bairro da lista (#176), pelo endereço da página do bairro.
+    bairro: Type.Optional(Type.String({ maxLength: NEIGHBORHOOD_SLUG_MAX })),
   },
   { additionalProperties: false },
 );
@@ -59,6 +64,8 @@ interface SearchValues {
   financiamento: string;
   /** "1" quando marcado: só aluguéis que aceitam animais. */
   animais: string;
+  /** Endereço do bairro (#176): só os imóveis que mostram esse bairro no anúncio. */
+  bairro: string;
 }
 
 const EMPTY_SEARCH: SearchValues = {
@@ -67,6 +74,7 @@ const EMPTY_SEARCH: SearchValues = {
   local: "",
   financiamento: "",
   animais: "",
+  bairro: "",
 };
 
 /**
@@ -82,8 +90,11 @@ function parseSearch(query: Partial<SearchValues>): {
   const local = (query.local ?? "").replace(/\s+/g, " ").trim();
   const financiamento = query.financiamento ?? "";
   const animais = query.animais ?? "";
+  const bairro = query.bairro ?? "";
   if ((financiamento && financiamento !== "1") || (animais && animais !== "1")) return null;
+  if (bairro && !new RegExp(NEIGHBORHOOD_SLUG_PATTERN).test(bairro)) return null;
   const filters: PublicOfferFilters = {};
+  if (bairro) filters.neighborhoodSlug = bairro;
   if (financiamento) filters.acceptsFinancing = true;
   if (animais) filters.acceptsPets = true;
   if (finalidade) {
@@ -95,7 +106,7 @@ function parseSearch(query: Partial<SearchValues>): {
     filters.type = tipo;
   }
   if (normalizeSearchText(local)) filters.locality = local;
-  return { values: { finalidade, tipo, local, financiamento, animais }, filters };
+  return { values: { finalidade, tipo, local, financiamento, animais, bairro }, filters };
 }
 
 /** Finalidade como o visitante escolhe na busca. */
@@ -134,19 +145,27 @@ function headline(identity: SiteIdentity): string {
  * Descrição para buscadores e para a prévia ao compartilhar (meta description
  * e og:description): a chamada, ou o título da busca, e quem atende.
  */
-function homeDescription(identity: SiteIdentity, values: SearchValues | undefined): string {
-  const lead = values ? resultsTitle(values) : headline(identity);
+function homeDescription(
+  identity: SiteIdentity,
+  values: SearchValues | undefined,
+  bairroName: string | undefined,
+): string {
+  const lead = values ? resultsTitle(values, bairroName) : headline(identity);
   const contact = identity.whatsapp ? " pelo WhatsApp" : "";
   return `${lead}. Veja fotos, preços e fale direto com ${identity.name}${contact}.`;
 }
 
-/** "Casas à venda em Centro": o título da busca a partir dos filtros. */
-function resultsTitle(values: SearchValues): string {
+/**
+ * "Casas à venda em Centro": o título da busca a partir dos filtros. O bairro
+ * da lista (#176) vale sobre o texto digitado.
+ */
+function resultsTitle(values: SearchValues, bairroName?: string): string {
   const type = isPropertyType(values.tipo) ? TYPE_PLURALS[values.tipo] : "Imóveis";
   const purpose = isOfferPurpose(values.finalidade)
     ? PURPOSE_PHRASES[values.finalidade]
     : "à venda e para alugar";
-  return values.local ? `${type} ${purpose} em ${values.local}` : `${type} ${purpose}`;
+  const place = bairroName ?? values.local;
+  return place ? `${type} ${purpose} em ${place}` : `${type} ${purpose}`;
 }
 
 /** Endereço da busca com os valores dados (campos vazios ficam de fora). */
@@ -157,6 +176,7 @@ function searchUrl(values: SearchValues): string {
   if (values.local) params.set("local", values.local);
   if (values.financiamento) params.set("financiamento", values.financiamento);
   if (values.animais) params.set("animais", values.animais);
+  if (values.bairro) params.set("bairro", values.bairro);
   const query = params.toString();
   return query ? `/?${query}` : "/";
 }
@@ -165,6 +185,7 @@ function SearchForm({ values, id }: { values: SearchValues; id: string }): JSX.E
   return (
     // biome-ignore lint/a11y/useSemanticElements: o @kitajs/html não tipa <search>; role="search" é equivalente.
     <form class="search" method="get" action="/" role="search" aria-label="Buscar imóveis">
+      {values.bairro ? <input type="hidden" name="bairro" value={values.bairro} /> : ""}
       <fieldset class="seg">
         <legend class="sr-only">Finalidade</legend>
         <label>
@@ -244,8 +265,17 @@ const resultCount = (count: number) =>
   count === 1 ? "1 imóvel encontrado." : `${count} imóveis encontrados.`;
 
 /** Filtros ativos, cada um com o link que o tira da busca. */
-function FilterChips({ values }: { values: SearchValues }): JSX.Element {
+function FilterChips({
+  values,
+  bairroName,
+}: {
+  values: SearchValues;
+  bairroName: string | undefined;
+}): JSX.Element {
   const chips: { label: string; without: SearchValues }[] = [];
+  if (values.bairro && bairroName) {
+    chips.push({ label: bairroName, without: { ...values, bairro: "" } });
+  }
   if (isOfferPurpose(values.finalidade)) {
     chips.push({
       label: PURPOSE_CHIPS[values.finalidade],
@@ -472,11 +502,13 @@ function HomeContent({
 function ResultsContent({
   identity,
   values,
+  bairroName,
   offers,
   invalid,
 }: {
   identity: SiteIdentity;
   values: SearchValues;
+  bairroName: string | undefined;
   offers: PublicListing[];
   invalid: boolean;
 }): JSX.Element {
@@ -492,7 +524,7 @@ function ResultsContent({
       </div>
     );
   }
-  const title = resultsTitle(values);
+  const title = resultsTitle(values, bairroName);
   return (
     <div class="wrap page-body">
       {/* Celular: os filtros ficam recolhidos; desktop: o formulário inteiro. */}
@@ -518,7 +550,7 @@ function ResultsContent({
               : "Nenhum imóvel encontrado com esses filtros."}
           </p>
         </div>
-        <FilterChips values={values} />
+        <FilterChips values={values} bairroName={bairroName} />
       </div>
       {offers.length > 0 ? (
         <OfferGrid
@@ -550,10 +582,20 @@ export const homeRoutes: FastifyPluginAsyncTypebox<HomeOptions> = async (app, op
     "/",
     { schema: { querystring: SearchQuery }, attachValidation: true },
     async (request, reply) => {
-      const search = request.validationError ? null : parseSearch(request.query);
+      let search = request.validationError ? null : parseSearch(request.query);
+      // Bairro fora da lista (link antigo ou editado): filtro inválido, como os outros.
+      const bairroName = search?.values.bairro
+        ? await neighborhoodNameBySlug(opts.db, search.values.bairro)
+        : undefined;
+      if (search?.values.bairro && !bairroName) search = null;
       const values = search?.values ?? EMPTY_SEARCH;
       const filtered = Boolean(
-        values.finalidade || values.tipo || values.local || values.financiamento || values.animais,
+        values.finalidade ||
+          values.tipo ||
+          values.local ||
+          values.financiamento ||
+          values.animais ||
+          values.bairro,
       );
       const [identity, offers] = await Promise.all([
         opts.site.identity(),
@@ -572,7 +614,13 @@ export const homeRoutes: FastifyPluginAsyncTypebox<HomeOptions> = async (app, op
 
       const content =
         !search || filtered ? (
-          <ResultsContent identity={identity} values={values} offers={offers} invalid={!search} />
+          <ResultsContent
+            identity={identity}
+            values={values}
+            bairroName={bairroName}
+            offers={offers}
+            invalid={!search}
+          />
         ) : (
           <HomeContent identity={identity} offers={offers} solo={solo} />
         );
@@ -580,10 +628,18 @@ export const homeRoutes: FastifyPluginAsyncTypebox<HomeOptions> = async (app, op
       const html = await (
         <PublicPage
           identity={identity}
-          title={filtered && search ? `${resultsTitle(values)} · ${identity.name}` : identity.name}
+          title={
+            filtered && search
+              ? `${resultsTitle(values, bairroName)} · ${identity.name}`
+              : identity.name
+          }
           current="imoveis"
           meta={{
-            description: homeDescription(identity, filtered && search ? values : undefined),
+            description: homeDescription(
+              identity,
+              filtered && search ? values : undefined,
+              bairroName,
+            ),
             siteName: identity.name,
             canonical: new URL(filtered && search ? searchUrl(values) : "/", opts.baseUrl).href,
             ogImage,
