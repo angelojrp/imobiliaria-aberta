@@ -37,6 +37,14 @@ O que a validação mostrou ([ADR-002](../../docs/adr/adr-002-stack-da-aplicacao
 - **O banco encerra conexões ociosas em 20 s.** O pool fecha as dele antes disso.
 - **SMTP (quando usado):** a porta 25 pode estar bloqueada. Use 465 ou 587 com autenticação.
 
+### Tarefas periódicas sem cron
+
+A hospedagem compartilhada não garante tarefa agendada, então o que é periódico roda no acesso, sem configuração na hospedagem:
+
+- **Consolidação das estatísticas** (#154): ao abrir `/painel/estatisticas`.
+- **Resumo semanal por e-mail** (#156): decisão registrada aqui. O primeiro acesso ao site (qualquer página, inclusive de robôs de busca) a partir de **segunda-feira às 7h**, no horário de Brasília, dispara o envio num hook `onResponse`, depois da resposta. Cada pessoa tem a semana reivindicada no banco (`weekly_digests`) antes do envio, então dois processos ou duas requisições ao mesmo tempo não duplicam o e-mail. Concluída a semana, o processo guarda isso em memória e não consulta mais o banco até a segunda seguinte. Sem e-mail de envio configurado, nada é reivindicado e o resumo sai assim que o dono configurar. Um site sem nenhum acesso na semana não manda o resumo dela.
+- A alternativa, um cron da hospedagem chamando uma rota protegida, foi descartada: exigiria um segredo novo e um passo a mais na instalação, e nem todo plano oferece cron.
+
 O passo a passo para o corretor está no [roteiro de instalação](../../docs/guides/installation.md). O instalador (`/instalar`) confere Node.js, banco (versão e tabelas), gravação em `MEDIA_DIR` e `INSTALL_CODE` antes de liberar o formulário, e recomenda o e-mail de envio quando ele falta. Mudou um requisito? Atualize o roteiro, as verificações em [`src/installer/environment.ts`](../../src/installer/environment.ts) e o README no mesmo PR.
 
 ---

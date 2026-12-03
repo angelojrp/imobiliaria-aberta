@@ -141,6 +141,22 @@ export const passkeys = mysqlTable(
   ],
 );
 
+/**
+ * Resumo semanal por e-mail (#156), um por pessoa com acesso ao painel. Sem
+ * linha, vale o padrão do papel (ligado só para o dono). last_sent_week é a
+ * segunda-feira (AAAA-MM-DD) da semana do último envio: o envio reivindica a
+ * semana com um UPDATE condicional antes de mandar, para nunca duplicar.
+ */
+export const weeklyDigests = mysqlTable("weekly_digests", {
+  userId: varchar("user_id", { length: 36 })
+    .primaryKey()
+    .references(() => users.id, { onDelete: "cascade" }),
+  /** Escolha da pessoa; null segue o padrão do papel. */
+  enabled: boolean("enabled"),
+  lastSentWeek: date("last_sent_week", { mode: "string" }),
+  updatedAt: datetime("updated_at", { fsp: 3 }).notNull(),
+});
+
 // ─────────────────────────────────────────────────────────────────────────────
 // Localidades (#163). UFs e municípios da lista oficial do IBGE, carregados por
 // migração a partir de data/ibge/*.csv (scripts/ibge-localidades.ts). São

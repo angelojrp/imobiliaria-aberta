@@ -39,6 +39,7 @@ hosting_requirements:
     - "Se as migrações falharem na inicialização, a aplicação abre em modo de manutenção: só /instalar (diagnóstico) e /tema.css respondem; o resto, inclusive /healthz, recebe 503. Num site já instalado, o /instalar mostra só a verificação do banco (#136). Corrigido o problema, é preciso reiniciar."
     - "Configuração só por variáveis de ambiente; nada específico da instalação no código."
     - "O endereço remoto da conexão pode ser sempre 127.0.0.1; o IP do visitante só vale a partir de cabeçalho de proxy confiável."
+    - "Sem tarefa agendada: o que é periódico roda no acesso. A consolidação das estatísticas roda ao abrir /painel/estatisticas (#154); o resumo semanal sai no primeiro acesso ao site a partir de segunda às 7h (America/Sao_Paulo), depois da resposta, com a semana reivindicada por pessoa em weekly_digests para não duplicar (#156). Nenhuma configuração de cron na hospedagem."
   installation_guide: ../../docs/guides/installation.md
   update_guide: ../../docs/guides/updating.md
   rules:

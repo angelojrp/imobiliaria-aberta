@@ -205,6 +205,17 @@ function totalsOf(counts: CountsBySource): StatsTotals {
   return totals;
 }
 
+/**
+ * Totais de um intervalo de dias qualquer, só das ofertas que `scope` libera.
+ * Usado pelo resumo semanal (#156), que fecha a semana de segunda a domingo.
+ */
+export async function loadRangeTotals(
+  db: Database,
+  { range, scope }: { range: DayRange; scope: SQL | undefined },
+): Promise<StatsTotals> {
+  return totalsOf(await countsInRange(db, range, scope));
+}
+
 function offerCounts(bySource: Map<TrafficSource, Counts> | undefined): Counts {
   const counts = { views: 0, whatsappClicks: 0 };
   for (const value of bySource?.values() ?? []) {

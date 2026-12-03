@@ -122,7 +122,7 @@ describe("log", () => {
   afterAll(() => close());
 
   it("não registra o token do link de acesso", async () => {
-    const app = await buildApp({ config, db, mailer }, { logStream: stream });
+    const app = await buildApp({ config, db, mailer, weeklyDigest: false }, { logStream: stream });
     try {
       await resetAuthData(db);
       await seedUsers(db);

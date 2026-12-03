@@ -155,6 +155,15 @@ const CsrfBody = Type.Object(
   { additionalProperties: false },
 );
 
+/** Confirmação da disponibilidade; `voltar=inicio` volta à lista de pendências do Início (#156). */
+const AvailabilityBody = Type.Object(
+  {
+    _csrf: Type.Optional(Type.String({ maxLength: 200 })),
+    voltar: Type.Optional(Type.Literal("inicio")),
+  },
+  { additionalProperties: false },
+);
+
 /** Só os campos de texto conhecidos, para repreencher o formulário depois de um erro. */
 function formValues(body: unknown, fields: readonly string[]): FormValues {
   const values: FormValues = {};
@@ -1194,11 +1203,14 @@ export const catalogRoutes: FastifyPluginAsyncTypebox<CatalogOptions> = async (
   ] as const) {
     app.post(
       `/:id/ofertas/:offerId/${path}`,
-      { schema: { params: OfferParams, body: CsrfBody } },
+      { schema: { params: OfferParams, body: AvailabilityBody } },
       async (request, reply) => {
         const { id, offerId } = request.params;
         if (!(await setOfferAvailability(db, id, offerId, available))) return notFound(reply);
         request.log.info(`catálogo: disponibilidade ${available ? "confirmada" : "negada"}`);
+        if (request.body.voltar === "inicio") {
+          return reply.redirect(`/painel?aviso=${notice}#pendencias`, 303);
+        }
         return reply.redirect(propertyUrl(id, notice), 303);
       },
     );

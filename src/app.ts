@@ -10,6 +10,7 @@ import { createMailer, type Mailer, type SmtpTransportFactory } from "./auth/mai
 import { type Config, trustProxySetting } from "./config.js";
 import type { Database } from "./db/client.js";
 import { createStorage, type MediaStorage } from "./media/storage.js";
+import { WeeklyDigestScheduler } from "./pending/digest.js";
 import { aboutRoutes } from "./routes/about.js";
 import { assetRoutes } from "./routes/assets.js";
 import { contactRoutes } from "./routes/contact.js";
@@ -41,6 +42,18 @@ export interface AppDeps {
   storage?: MediaStorage;
   /** Cliente HTTP da consulta de versões; os testes passam um falso. */
   fetch?: typeof fetch;
+  /**
+   * Resumo semanal disparado pelo acesso (#156). Ligado por padrão; os testes o
+   * desligam, menos os do resumo, que passam o relógio.
+   */
+  weeklyDigest?: boolean | { clock: () => Date };
+}
+
+declare module "fastify" {
+  interface FastifyInstance {
+    /** Disparo do resumo semanal; null quando desligado ou em manutenção. */
+    weeklyDigest: WeeklyDigestScheduler | null;
+  }
 }
 
 // Política de conteúdo: só scripts e estilos do próprio site, sem inline.
@@ -65,6 +78,7 @@ export async function buildApp(
     migrationError,
     storage = createStorage(config),
     fetch,
+    weeklyDigest = true,
   }: AppDeps,
   options: { logStream?: NodeJS.WritableStream } = {},
 ) {
@@ -161,6 +175,21 @@ export async function buildApp(
     email,
     prefix: "/painel",
   });
+
+  // Resumo semanal (#156): sem cron na hospedagem compartilhada, o primeiro
+  // acesso da semana dispara o envio depois da resposta (handbook de infra, §1).
+  const digest =
+    weeklyDigest && !maintenance
+      ? new WeeklyDigestScheduler(
+          { db, mailer: appMailer, site, baseUrl: config.BASE_URL, log: app.log },
+          typeof weeklyDigest === "object" ? weeklyDigest.clock : undefined,
+        )
+      : null;
+  app.decorate("weeklyDigest", digest);
+  if (digest) {
+    app.addHook("onResponse", async () => digest.trigger());
+    app.addHook("onClose", async () => digest.idle());
+  }
 
   return app;
 }
