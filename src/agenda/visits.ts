@@ -179,6 +179,12 @@ export async function listPropertyChoices(
     .orderBy(asc(properties.title), asc(properties.id));
 }
 
+/** Nome do usuário, para o aviso de horário ocupado. */
+export async function userName(db: Database, id: string): Promise<string | null> {
+  const [row] = await db.select({ name: users.name }).from(users).where(eq(users.id, id)).limit(1);
+  return row?.name ?? null;
+}
+
 /** Usuário que pode fazer a visita. */
 export interface AgentChoice {
   id: string;
@@ -379,6 +385,22 @@ export async function setVisitStatus(
     .update(visits)
     .set({ status, feedback: current.name === null ? null : feedback, updatedAt: now })
     .where(eq(visits.id, current.id));
+}
+
+/**
+ * "Apagar agora" da visita com nome avulso (ADR-010 §4): o nome e o retorno
+ * somem; dia, hora, imóvel, corretor e situação ficam para as contagens. A
+ * visita de um contato se apaga pelo contato. Quem chama já conferiu o acesso.
+ */
+export async function eraseVisitName(
+  db: Database,
+  id: string,
+  now: Date = new Date(),
+): Promise<void> {
+  await db
+    .update(visits)
+    .set({ guestName: null, feedback: null, anonymizedAt: dayOf(now), updatedAt: now })
+    .where(and(eq(visits.id, id), isNull(visits.contactId)));
 }
 
 /** Só o dia, sem a hora (ADR-010 §5). */

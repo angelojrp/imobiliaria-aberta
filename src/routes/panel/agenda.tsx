@@ -30,6 +30,7 @@ import {
   type CheckedVisit,
   checkVisitDraft,
   createVisit,
+  eraseVisitName,
   findConflict,
   findVisit,
   listAgentChoices,
@@ -38,6 +39,7 @@ import {
   type PropertyChoice,
   rescheduleVisit,
   setVisitStatus,
+  userName,
   type VisitSummary,
 } from "../../agenda/visits.js";
 import type { CatalogActor } from "../../catalog/access.js";
@@ -93,6 +95,7 @@ const NOTICES: Record<string, string> = {
   "remarcada-sem-envio":
     "Visita remarcada. O convite não saiu: o e-mail de envio do site não está configurado.",
   situacao: "Situação da visita atualizada.",
+  apagado: "Nome apagado. A visita ficou só para a contagem.",
 };
 
 const FEED_NOTICES: Record<string, string> = {
@@ -387,12 +390,16 @@ export const agendaPanelRoutes: FastifyPluginAsyncTypebox<AgendaPanelOptions> = 
     if (body.mesmo_assim !== "1") {
       const conflict = await findConflict(db, draft.agentUserId, draft.startsAt, current?.id);
       if (conflict) {
-        const agents = await listAgentChoices(db, actor);
-        const agentName = agents.find((agent) => agent.id === draft.agentUserId)?.name ?? "";
         const own = draft.agentUserId === actor.userId;
+        // Hora e imóvel da outra visita só aparecem se o ator a vê (ADR-010 §2).
+        const visible = (await findVisit(db, actor, conflict.id)) !== null;
+        const agentName = own ? null : await userName(db, draft.agentUserId);
         return {
           ok: false,
-          state: { values, conflict: { text: conflictText(conflict, own, agentName) } },
+          state: {
+            values,
+            conflict: { text: conflictText(visible ? conflict : null, own, agentName) },
+          },
           code: 409,
         };
       }
@@ -716,6 +723,20 @@ export const agendaPanelRoutes: FastifyPluginAsyncTypebox<AgendaPanelOptions> = 
               Salvar situação
             </button>
           </form>
+          {visit.contactId === null && visit.name !== null ? (
+            <div class="row">
+              <ConfirmLink
+                href={`${url}/apagar`}
+                action={`${url}/apagar`}
+                csrf={shell.csrf}
+                message="Apagar o nome e o retorno desta visita? Fica só a contagem."
+                label="Apagar agora"
+                confirmLabel="Apagar agora"
+              />
+            </div>
+          ) : (
+            ""
+          )}
         </section>
         {reschedulable ? (
           <section class="box stack visit-detail" aria-labelledby="remarcar-h">
@@ -793,6 +814,42 @@ export const agendaPanelRoutes: FastifyPluginAsyncTypebox<AgendaPanelOptions> = 
       const feedback = [...typed].slice(0, FEEDBACK_MAX).join("") || null;
       await setVisitStatus(db, visit, status, feedback);
       return reply.redirect(`${BASE}/${visit.id}?aviso=situacao`, 303);
+    },
+  );
+
+  /** Visita com nome avulso que ainda tem o nome: a única que se apaga por aqui. */
+  const erasable = (visit: VisitSummary | null) =>
+    visit !== null && visit.contactId === null && visit.name !== null;
+
+  app.get("/:id/apagar", { schema: { params: Params } }, async (request, reply) => {
+    const visit = await load(request, request.params.id);
+    if (!visit) return hidden(reply);
+    const url = `${BASE}/${visit.id}`;
+    if (!erasable(visit)) return reply.redirect(url, 303);
+    const shell = panelShell(request, reply, (await site.identity()).name);
+    const html = await (
+      <PanelPage shell={shell} title="Apagar o nome da visita" current="agenda">
+        <ConfirmContent
+          title="Apagar o nome desta visita?"
+          text="O nome e o retorno somem agora e não voltam. Ficam o dia, a hora, o imóvel e a situação, sem identificação."
+          action={`${url}/apagar`}
+          csrf={shell.csrf}
+          cancelHref={url}
+          confirmLabel="Apagar agora"
+        />
+      </PanelPage>
+    );
+    return send(reply, html);
+  });
+
+  app.post(
+    "/:id/apagar",
+    { schema: { params: Params, body: CsrfBody } },
+    async (request, reply) => {
+      const visit = await load(request, request.params.id);
+      if (!visit) return hidden(reply);
+      if (erasable(visit)) await eraseVisitName(db, visit.id);
+      return reply.redirect(`${BASE}/${visit.id}?aviso=apagado`, 303);
     },
   );
 };

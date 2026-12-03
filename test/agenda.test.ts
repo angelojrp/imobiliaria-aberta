@@ -460,6 +460,60 @@ describe("agenda de visitas (#169)", async () => {
       expect(created?.agentUserId).toBe(broker.id);
     });
 
+    it("ao remarcar, o aviso não mostra a visita que o corretor não vê", async () => {
+      const own = await seedProperty("Casa do corretor", broker);
+      const alien = await seedProperty("Casa de outro imóvel");
+      const ownerJar = await loginWithLink(app, mailer, team.owner.email);
+      // Visita no imóvel do corretor feita pela dona, e outra da dona num imóvel alheio.
+      await mark(ownerJar, { nome: "Lia Costa", imovel: own.id, corretor: team.owner.id });
+      await mark(ownerJar, {
+        nome: "Pedro Lopes",
+        imovel: alien.id,
+        corretor: team.owner.id,
+        hora: "14:00",
+      });
+      const visit = (await allVisits()).find((row) => row.guestName === "Lia Costa");
+      const jar = await loginWithLink(app, mailer, broker.email);
+      const page = await browse(app, jar, { url: `/painel/agenda/${visit?.id}` });
+      const moved = await browse(app, jar, {
+        method: "POST",
+        url: `/painel/agenda/${visit?.id}`,
+        form: { _csrf: csrfFrom(page.body), imovel: own.id, dia: visitDay, hora: "14:30" },
+      });
+      expect(moved.statusCode).toBe(409);
+      expect(moved.body).toContain(
+        "Dona Exemplo já tem outra visita nesse horário. Escolha outro horário ou salve mesmo assim.",
+      );
+      expect(moved.body).not.toContain("Casa de outro imóvel");
+      expect(moved.body).not.toContain("às 14:00");
+    });
+
+    it("Apagar agora tira o nome avulso e o retorno, e mantém a visita", async () => {
+      const { id } = await seedProperty();
+      const jar = await loginWithLink(app, mailer, team.owner.email);
+      await mark(jar, { nome: "Rui Martins", imovel: id, corretor: team.owner.id });
+      const [visit] = await allVisits();
+      await db.update(visits).set({ feedback: "Quer voltar" });
+      const url = `/painel/agenda/${visit?.id}`;
+      const detail = await browse(app, jar, { url });
+      expect(detail.body).toContain(`href="${url}/apagar"`);
+      const confirm = await browse(app, jar, { url: `${url}/apagar` });
+      expect(confirm.body).toContain("Apagar o nome desta visita?");
+      const erased = await browse(app, jar, {
+        method: "POST",
+        url: `${url}/apagar`,
+        form: { _csrf: csrfFrom(confirm.body) },
+      });
+      expect(erased.statusCode).toBe(303);
+      const [after] = await allVisits();
+      expect(after).toMatchObject({ guestName: null, feedback: null, status: "pending" });
+      expect(after?.anonymizedAt).not.toBeNull();
+      const shown = await browse(app, jar, { url: erased.headers.location as string });
+      expect(shown.body).toContain("Nome apagado. A visita ficou só para a contagem.");
+      expect(shown.body).not.toContain("Rui Martins");
+      expect(shown.body).not.toContain(`href="${url}/apagar"`);
+    });
+
     it("o corretor marca no imóvel de um pedido atribuído a ele", async () => {
       const alien = await seedProperty("Casa sem responsável");
       const contactId = await seedContact(alien.offerId, { assignedMemberId: broker.memberId });
