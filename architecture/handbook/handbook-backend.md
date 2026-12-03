@@ -125,7 +125,7 @@ Regras:
 
 ## 6. Autenticação e painel ([ADR-003](../../docs/adr/adr-003-autenticacao-do-painel.md))
 
-A autenticação usa o **Better Auth** (adaptador Drizzle, plugins de link por e-mail e de passkey), configurado em [`src/auth/auth.ts`](../../src/auth/auth.ts). Não escreva fluxo de autenticação nem criptografia à mão: mude a configuração da biblioteca ou use `auth.api.*`.
+A autenticação usa o **Better Auth** (adaptador Drizzle, plugins de link por e-mail, de passkey e `genericOAuth` para o marketplace), configurado em [`src/auth/auth.ts`](../../src/auth/auth.ts). Não escreva fluxo de autenticação nem criptografia à mão: mude a configuração da biblioteca ou use `auth.api.*`.
 
 | Peça | Onde |
 | --- | --- |
@@ -140,6 +140,9 @@ A autenticação usa o **Better Auth** (adaptador Drizzle, plugins de link por e
 | Envio de e-mail (opcional): configuração ativa, SMTP_* ou painel | [`src/auth/mailer.ts`](../../src/auth/mailer.ts) |
 | Configuração do e-mail de envio no banco, com a senha cifrada | [`src/auth/email-settings.ts`](../../src/auth/email-settings.ts) |
 | Etapa "E-mail de envio" (`/painel/email` e `/instalar/email`) | [`src/routes/email-settings.tsx`](../../src/routes/email-settings.tsx) e [`src/routes/panel/email.tsx`](../../src/routes/panel/email.tsx) |
+| "Entrar com Google" pela conta do marketplace (#37): provider OIDC, vínculo e desvínculo | [`src/auth/marketplace-login.ts`](../../src/auth/marketplace-login.ts), `/entrar/marketplace` em [`src/routes/login.tsx`](../../src/routes/login.tsx) e `/painel/seguranca/marketplace/*` em [`src/routes/panel/security.tsx`](../../src/routes/panel/security.tsx) |
+
+**Entrar com Google (#37).** Só existe com `MARKETPLACE_URL`. A conta do marketplace entra no painel apenas depois que a própria pessoa a vincula em Segurança (sessão de até 1 dia); nunca cria usuário nem é ligada pelo e-mail. Para mexer no fluxo, mude a configuração do provider em `marketplace-login.ts` ou do `accountLinking` em `auth.ts`; não reabra os endpoints HTTP do Better Auth listados em `disabledPaths`. Os testes usam o provedor falso de [`test/fake-marketplace.ts`](../../test/fake-marketplace.ts), com id_token assinado de verdade.
 
 ### Tela nova do painel ([ADR-008](../../docs/adr/adr-008-identidade-visual.md), #69)
 
@@ -186,6 +189,7 @@ Use em toda mudança que envolva autenticação, formulários, upload, dados pes
 - [ ] Rota nova do catálogo com o imóvel na URL fica dentro de `catalogRoutes` (ou de um plugin registrado por ele), para passar por `canManageProperty`, e entra na lista de rotas de `test/broker.test.ts`.
 - [ ] Instalador exige o código de instalação, e as mensagens das verificações de ambiente não expõem erros brutos, caminhos nem o `Host` da requisição. Só a requisição que criou o primeiro dono, ou a retomada com o código (antes da primeira passkey e nas 24 horas seguintes), abre a sessão dele.
 - [ ] Link de acesso de uso único, com validade curta, guardado como hash e sem o token no log (nem o texto do e-mail, quando o envio está desligado em produção).
+- [ ] Entrada por provedor externo (marketplace, #37): só conta vinculada explicitamente, sem cadastro nem vínculo pelo e-mail; id_token conferido pelas chaves do provedor, com nonce e PKCE; o acesso local não depende do provedor estar no ar.
 
 **Entrada e saída**
 

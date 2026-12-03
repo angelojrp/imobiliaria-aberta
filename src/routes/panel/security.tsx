@@ -3,6 +3,11 @@ import { Type } from "typebox";
 import type { Auth } from "../../auth/auth.js";
 import { authHeaders, forwardSetCookies } from "../../auth/fastify.js";
 import { sendAccessLink } from "../../auth/links.js";
+import {
+  findMarketplaceAccount,
+  MARKETPLACE_PROVIDER_ID,
+  unlinkMarketplaceAccount,
+} from "../../auth/marketplace-login.js";
 import { describeUserAgent } from "../../auth/user-agent.js";
 import {
   type BrokerMember,
@@ -60,10 +65,26 @@ const NOTICES: Record<string, string> = {
   "passkey-cadastrada": "Passkey cadastrada neste aparelho.",
   "passkey-removida": "Passkey removida.",
   "nao-encontrado": "Item não encontrado.",
+  "google-vinculado": "Conta vinculada. Você já pode entrar com Google pela tela de entrada.",
+  "google-desvinculado":
+    "Conta desvinculada: ela não entra mais no painel. Se suspeitar de acesso indevido, saia de todas as sessões.",
+  "google-sessao-antiga":
+    "Para vincular a conta, saia e entre de novo no painel: o vínculo exige uma entrada de menos de 1 dia.",
+  "google-ja-vinculado": "Esta conta do Google já está vinculada a outro acesso do painel.",
+  "google-erro": "Não foi possível vincular a conta. Tente de novo.",
+  "google-indisponivel": "O marketplace não respondeu. Tente de novo mais tarde.",
 };
 
+/** Vincular uma forma de entrar exige sessão recente, como cadastrar passkey (ADR-003 §5). */
+const FRESH_SESSION_MS = 24 * 60 * 60 * 1000;
+
 const SecurityQuery = Type.Object(
-  { aviso: Type.Optional(Type.String({ maxLength: 40 })) },
+  {
+    aviso: Type.Optional(Type.String({ maxLength: 40 })),
+    // Erro do retorno do marketplace, acrescentado pelo Better Auth ao vincular (#37).
+    error: Type.Optional(Type.String({ maxLength: 100 })),
+    error_description: Type.Optional(Type.String({ maxLength: 500 })),
+  },
   { additionalProperties: false },
 );
 
@@ -86,6 +107,10 @@ const InviteBody = Type.Object(
   { additionalProperties: false },
 );
 
+const GOOGLE_LINK_PATH = "/painel/seguranca/marketplace/vincular";
+/** POST desvincula; o GET do mesmo caminho é a confirmação para quem navega sem JavaScript. */
+const GOOGLE_UNLINK_PATH = "/painel/seguranca/marketplace/desvincular";
+
 const CsrfBody = Type.Object(
   { _csrf: Type.Optional(Type.String({ maxLength: 200 })) },
   { additionalProperties: false },
@@ -95,12 +120,14 @@ export interface SecurityOptions {
   db: Database;
   auth: Auth;
   site: SiteSettings;
+  /** "Entrar com Google" pela conta do marketplace (#37): ligado com MARKETPLACE_URL. */
+  marketplaceLogin: boolean;
 }
 
 /** Tela de Segurança (ADR-003 §3): usuários e papéis, passkeys e sessões. */
 export const securityRoutes: FastifyPluginAsyncTypebox<SecurityOptions> = async (
   app,
-  { db, auth, site },
+  { db, auth, site, marketplaceLogin },
 ) => {
   const back = (aviso: keyof typeof NOTICES) => `/painel/seguranca?aviso=${aviso}`;
 
@@ -108,15 +135,22 @@ export const securityRoutes: FastifyPluginAsyncTypebox<SecurityOptions> = async 
     const { user, session } = panelOf(request);
     const csrf = reply.generateCsrf();
     const isOwner = user.role === "owner";
-    const [myPasskeys, mySessions, allUsers, unlinked, identity, marketplace] = await Promise.all([
-      listPasskeys(db, user.id),
-      listSessions(db, user.id),
-      isOwner ? listUsers(db) : Promise.resolve([]),
-      isOwner ? listUnlinkedMembers(db) : Promise.resolve([]),
-      site.identity(),
-      isOwner ? activeConnection(db) : Promise.resolve(null),
-    ]);
-    const notice = request.query.aviso ? NOTICES[request.query.aviso] : undefined;
+    const [myPasskeys, mySessions, allUsers, unlinked, identity, marketplace, google] =
+      await Promise.all([
+        listPasskeys(db, user.id),
+        listSessions(db, user.id),
+        isOwner ? listUsers(db) : Promise.resolve([]),
+        isOwner ? listUnlinkedMembers(db) : Promise.resolve([]),
+        site.identity(),
+        isOwner ? activeConnection(db) : Promise.resolve(null),
+        findMarketplaceAccount(db, user.id),
+      ]);
+    const code = request.query.error
+      ? request.query.error === "account_already_linked_to_different_user"
+        ? "google-ja-vinculado"
+        : "google-erro"
+      : request.query.aviso;
+    const notice = code && Object.hasOwn(NOTICES, code) ? NOTICES[code] : undefined;
 
     const shell = panelShell(request, reply, identity.name);
     const html = (
@@ -205,6 +239,43 @@ export const securityRoutes: FastifyPluginAsyncTypebox<SecurityOptions> = async 
             label="Sair de todas as sessões"
           />
         </Section>
+
+        {marketplaceLogin || google ? (
+          <Section title="Entrar com Google" id="google">
+            {google ? (
+              <>
+                <p class="small t2" data-google-linked safe>
+                  {`Sua conta do marketplace está vinculada desde ${formatDate(google.createdAt)}: você entra com Google pela tela de entrada. A passkey e o link por e-mail continuam valendo.`}
+                </p>
+                <div class="row">
+                  <ConfirmLink
+                    href={GOOGLE_UNLINK_PATH}
+                    action={GOOGLE_UNLINK_PATH}
+                    csrf={csrf}
+                    message="Desvincular a conta? Ela deixa de entrar no painel na hora."
+                    label="Desvincular"
+                    confirmLabel="Desvincular"
+                  />
+                </div>
+              </>
+            ) : (
+              <>
+                <p class="small t2">
+                  Vincule sua conta do marketplace para entrar com Google. O marketplace faz a ponte
+                  com o Google; a passkey e o link por e-mail continuam valendo.
+                </p>
+                <form method="post" action={GOOGLE_LINK_PATH} class="inline">
+                  <CsrfField token={csrf} />
+                  <button type="submit" class="btn btn-secondary btn-sm">
+                    Vincular conta do marketplace
+                  </button>
+                </form>
+              </>
+            )}
+          </Section>
+        ) : (
+          ""
+        )}
 
         {isOwner ? (
           <Section title="Usuários">
@@ -395,6 +466,63 @@ export const securityRoutes: FastifyPluginAsyncTypebox<SecurityOptions> = async 
     forwardSetCookies(reply, result.headers);
     await revokeSessions(db, panelOf(request).user.id);
     return reply.redirect("/entrar?saiu=1", 303);
+  });
+
+  // ── Entrar com Google pela conta do marketplace (#37) ──────────────────────
+
+  if (marketplaceLogin) {
+    // Vincular: o Better Auth guarda a sessão no state e, no retorno, liga a conta
+    // do marketplace a esta pessoa. Exige sessão recente, como a passkey.
+    app.post("/marketplace/vincular", { schema: { body: CsrfBody } }, async (request, reply) => {
+      const { session } = panelOf(request);
+      if (Date.now() - session.createdAt.getTime() > FRESH_SESSION_MS) {
+        return reply.redirect(back("google-sessao-antiga"), 303);
+      }
+      try {
+        const result = await auth.api.linkSocialAccount({
+          headers: authHeaders(request),
+          body: {
+            provider: MARKETPLACE_PROVIDER_ID,
+            callbackURL: `${back("google-vinculado")}#google`,
+            errorCallbackURL: "/painel/seguranca",
+            disableRedirect: true,
+          },
+          returnHeaders: true,
+        });
+        forwardSetCookies(reply, result.headers);
+        if (result.response.url) return reply.redirect(result.response.url, 303);
+      } catch (error) {
+        request.log.warn({ err: error }, "vínculo com o marketplace indisponível");
+      }
+      return reply.redirect(back("google-indisponivel"), 303);
+    });
+  }
+
+  // Desvincular vale mesmo com o marketplace desligado, para limpar um vínculo antigo.
+  app.get("/marketplace/desvincular", async (request, reply) => {
+    if (!(await findMarketplaceAccount(db, panelOf(request).user.id))) {
+      return reply.redirect(back("nao-encontrado"), 303);
+    }
+    const shell = panelShell(request, reply, (await site.identity()).name);
+    const html = await (
+      <PanelPage shell={shell} title="Desvincular conta" current="seguranca">
+        <ConfirmContent
+          title="Desvincular a conta do marketplace?"
+          text="Você deixa de entrar com Google na hora. As sessões já abertas continuam até você encerrá-las. Dá para vincular de novo depois."
+          action={GOOGLE_UNLINK_PATH}
+          csrf={shell.csrf}
+          cancelHref="/painel/seguranca"
+          confirmLabel="Desvincular"
+        />
+      </PanelPage>
+    );
+    return reply.type("text/html; charset=utf-8").send(html);
+  });
+
+  app.post("/marketplace/desvincular", { schema: { body: CsrfBody } }, async (request, reply) => {
+    const removed = await unlinkMarketplaceAccount(db, panelOf(request).user.id);
+    if (removed) request.log.info("painel: conta do marketplace desvinculada");
+    return reply.redirect(back(removed ? "google-desvinculado" : "nao-encontrado"), 303);
   });
 
   // ── Ações do dono ──────────────────────────────────────────────────────────

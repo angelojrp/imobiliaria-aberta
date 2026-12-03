@@ -27,7 +27,7 @@ project_structure:
     - "src/app.ts — buildApp(): monta a aplicação sem abrir porta (usado pelos testes)"
     - "src/config.ts — schema TypeBox das variáveis de ambiente"
     - "src/db/ — client, schema Drizzle e migrador"
-    - "src/auth/ — Better Auth (auth.ts), ponte com o Fastify, e-mail, usuários e sessões"
+    - "src/auth/ — Better Auth (auth.ts), ponte com o Fastify, e-mail, usuários e sessões, entrada pelo marketplace (marketplace-login.ts)"
     - "src/catalog/ — vocabulário (model.ts), formulários (forms.ts), consultas (catalog.ts), fotos (photos.ts), UFs e municípios do IBGE (places.ts) e lista de bairros (neighborhoods.ts, #176) do catálogo"
     - "data/ibge/ — UFs e municípios do IBGE em CSV, versionados, com fonte, data de referência e licença (README.md); scripts/ibge-localidades.ts os baixa e gera a migração de carga"
     - "src/installer/ — verificações de ambiente do instalador (environment.ts)"
@@ -261,7 +261,7 @@ database:
 authentication:
   status: implemented
   library: "better-auth 1.7 + @better-auth/passkey, adaptador Drizzle (mysql), versões fixadas"
-  methods: [passkey, email_link]
+  methods: [passkey, email_link, marketplace_oidc]
   roles:
     owner: "Administra tudo: usuários, segurança, marketplace."
     assistant: "Gerencia todos os imóveis e fotos."
@@ -272,6 +272,7 @@ authentication:
     csrf: "@fastify/csrf-protection (segredo em cookie assinado); token em _csrf ou x-csrf-token."
     email: "nodemailer por SMTP autenticado, opcional, das variáveis SMTP_* ou da tela /painel/email (AppMailer em src/auth/mailer.ts, lido na inicialização e trocado em memória). Mailer.isConfigured() diz se há e-mail de envio; a instância fica em app.mailer. Sem SMTP: em produção, envio desligado (descarta a mensagem e não a registra no log); em desenvolvimento, a mensagem vai para o log. Testes injetam um Mailer que guarda as mensagens, ou uma conexão SMTP falsa (AppDeps.smtpTransport)."
     installer_session: "Plugin src/auth/installer-session.ts: endpoint openOwnerSession declarado com createAuthEndpoint.serverOnly (fora do roteador HTTP), que abre sessão só para usuário dono, com createSession e setSessionCookie da biblioteca."
+    marketplace_login: "Entrar com Google pela conta do marketplace (#37): plugin genericOAuth do Better Auth (src/auth/marketplace-login.ts), provider 'marketplace', ligado só com MARKETPLACE_URL. Discovery em MARKETPLACE_URL/.well-known/openid-configuration, com requireIdTokenVerification, nonce e PKCE S256. Cliente público (token_endpoint_auth_method none) cujo client_id é a URL de BASE_URL/oauth/client-metadata.json (documento de metadados do cliente). Rotas: POST /entrar/marketplace (src/routes/login.tsx), POST /painel/seguranca/marketplace/vincular, GET e POST /painel/seguranca/marketplace/desvincular (src/routes/panel/security.tsx); retorno em /api/auth/callback/marketplace."
   rules:
     - "Biblioteca pronta (ADR-003 §4); nenhum fluxo criptográfico escrito no projeto."
     - "Sessões guardadas no banco, revogáveis, sem cookieCache; cookie HttpOnly, Secure, SameSite=Lax; sessão nova a cada login."
@@ -293,6 +294,11 @@ authentication:
     - "Limite de tentativas: POST /instalar, /instalar/email, /painel/email e /entrar/link, 5 a cada 15 minutos; GET /instalar, /instalar/email e /api/auth/*, 30 por minuto, por IP."
     - "IDs gerados pelo Better Auth em formato UUID (advanced.database.generateId = uuid), para caber em varchar(36)."
     - "Telemetria do Better Auth desligada."
+    - "Marketplace (#37): a conta do marketplace só entra no painel depois do vínculo explícito em Segurança (accountLinking.disableImplicitLinking; provider com disableSignUp): nunca cria usuário nem liga pelo e-mail. Vincular exige sessão de até 1 dia e CSRF; desvincular apaga a linha de accounts da própria pessoa e vale na hora."
+    - "Marketplace (#37): os endpoints HTTP /sign-in/social, /link-social, /unlink-account, /list-accounts, /get-access-token, /refresh-token e /account-info do Better Auth ficam desligados (disabledPaths); as telas chamam auth.api.signInSocial e auth.api.linkSocialAccount. Do fluxo OAuth, só /api/auth/callback/marketplace fica no roteador."
+    - "Marketplace (#37): o discovery na inicialização tem prazo de 3 s (DISCOVERY_STARTUP_TIMEOUT_MS); vencido, o provider fica pendente e é buscado de novo só nas requisições do marketplace. Marketplace fora do ar ou travado nunca bloqueia passkey nem link por e-mail."
+    - "Marketplace (#37): tokens do marketplace cifrados no banco (account.encryptOAuthTokens). Com MARKETPLACE_URL, o form-action da CSP inclui a origem dele, e o endpoint de autorização precisa ficar nessa origem. Em produção, MARKETPLACE_URL exige https://."
+    - "Limite de tentativas: POST /entrar/marketplace, 10 a cada 15 minutos por IP."
 
 # ─────────────────────────────────────────────────────────────────────────────
 # CATÁLOGO (ADR-006)

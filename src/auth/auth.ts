@@ -9,6 +9,11 @@ import type { Database } from "../db/client.js";
 import { accounts, passkeys, sessions, users, verifications } from "../db/schema.js";
 import { installerSessionPlugin } from "./installer-session.js";
 import type { Mailer } from "./mailer.js";
+import {
+  MARKETPLACE_PROVIDER_ID,
+  marketplaceIssuer,
+  marketplaceLoginPlugin,
+} from "./marketplace-login.js";
 
 /** Caminho em que o Better Auth atende (passkey, verificação do link, sessão). */
 export const AUTH_BASE_PATH = "/api/auth";
@@ -40,6 +45,8 @@ export function isSecureBaseUrl(config: Config): boolean {
  */
 export function createAuth({ config, db, mailer, log }: AuthDeps) {
   const baseUrl = new URL(config.BASE_URL);
+  // "Entrar com Google" pela conta do marketplace (#37), só com MARKETPLACE_URL.
+  const marketplace = marketplaceIssuer(config.MARKETPLACE_URL);
 
   return betterAuth({
     appName: config.SITE_NAME,
@@ -69,12 +76,40 @@ export function createAuth({ config, db, mailer, log }: AuthDeps) {
       // Sem cache da sessão no cookie: revogar no banco vale na próxima requisição.
       cookieCache: { enabled: false },
     },
-    account: { modelName: "accounts" },
+    account: {
+      modelName: "accounts",
+      // Tokens do marketplace cifrados no banco; o painel não os usa.
+      encryptOAuthTokens: true,
+      accountLinking: {
+        // Só o vínculo feito em Segurança, com sessão: nunca pelo e-mail na entrada.
+        disableImplicitLinking: true,
+        trustedProviders: [MARKETPLACE_PROVIDER_ID],
+        // A conta do marketplace pode ter outro e-mail que o do painel.
+        allowDifferentEmails: true,
+        // Passkeys não são contas: desvincular o marketplace pode tirar a única conta.
+        allowUnlinkingAll: true,
+        updateUserInfoOnLink: false,
+      },
+    },
     verification: { modelName: "verifications" },
     // Sem senha e sem cadastro aberto: usuários são criados pelo instalador ou pelo dono.
     emailAndPassword: { enabled: false },
     // O pedido de link passa pela rota /entrar/link, que tem CSRF e limite de tentativas.
-    disabledPaths: ["/sign-in/magic-link"],
+    // Entrar, vincular e desvincular o marketplace passam pelas rotas /entrar/marketplace
+    // e /painel/seguranca/marketplace/*, com CSRF; do fluxo OAuth, só o retorno
+    // (/callback/marketplace) fica no roteador.
+    disabledPaths: [
+      "/sign-in/magic-link",
+      "/sign-in/social",
+      "/link-social",
+      "/unlink-account",
+      "/list-accounts",
+      "/get-access-token",
+      "/refresh-token",
+      "/account-info",
+    ],
+    // Erro no retorno do marketplace sem destino próprio volta para a tela de entrada.
+    onAPIError: { errorURL: `${baseUrl.origin}/entrar` },
     // O limite de tentativas é feito pelo @fastify/rate-limit, com o IP de TRUST_PROXY.
     rateLimit: { enabled: false },
     advanced: {
@@ -122,6 +157,9 @@ export function createAuth({ config, db, mailer, log }: AuthDeps) {
       }),
       // Sessão do dono aberta pelo instalador, sem e-mail (só de servidor).
       installerSessionPlugin(),
+      ...(marketplace
+        ? [marketplaceLoginPlugin({ issuer: marketplace, baseUrl: config.BASE_URL })]
+        : []),
     ],
   });
 }
