@@ -395,6 +395,15 @@ describe("alerta de imóvel novo (#175)", async () => {
       expect((await createAlert(db, SECOND, criteria(), now)).sendConfirmation).toBe(true);
     });
 
+    it("inscrições simultâneas do mesmo e-mail criam um alerta e uma confirmação", async () => {
+      const now = new Date();
+      const results = await Promise.all(
+        Array.from({ length: 5 }, () => createAlert(db, EMAIL, criteria(), now)),
+      );
+      expect(await rows()).toHaveLength(1);
+      expect(results.filter((result) => result.sendConfirmation)).toHaveLength(1);
+    });
+
     it("não registra o e-mail nem os critérios no log", async () => {
       await subscribe(valid);
       await app.backgroundTasks.settled();

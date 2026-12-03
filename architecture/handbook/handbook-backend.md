@@ -607,7 +607,7 @@ O site guarda dados de três tipos de terceiro: o **interessado** que pede visit
 | Imóveis parecidos (mesma finalidade e tipo, preço a até 30%) | [`src/catalog/similar.ts`](../../src/catalog/similar.ts) |
 | Token HMAC dos links por e-mail (`contact-erase`, `alert-confirm`, `alert-cancel`) | [`src/contacts/link-token.ts`](../../src/contacts/link-token.ts) |
 | Alerta (#175): critérios, texto e versão do consentimento (`alert-v1`), prazo e conferência do formulário | [`src/alerts/model.ts`](../../src/alerts/model.ts) |
-| Alerta: gravação com o limite de uma confirmação por endereço em 24 h, confirmação, descadastro, limpeza e reivindicação dos avisos | [`src/alerts/alerts.ts`](../../src/alerts/alerts.ts) |
+| Alerta: gravação serializada pela trava `alerts.intake_lock` (sem alerta duplicado), limite de uma confirmação por endereço em 24 h, confirmação, descadastro, limpeza e reivindicação dos avisos | [`src/alerts/alerts.ts`](../../src/alerts/alerts.ts) |
 | Alerta: e-mails de confirmação e de aviso, com `List-Unsubscribe` (RFC 8058) | [`src/alerts/emails.tsx`](../../src/alerts/emails.tsx) |
 | Alerta: links, envio da confirmação, rodada de avisos (`dispatchAlerts`) e disparo sem fila (`app.alertDispatcher`) | [`src/alerts/notify.ts`](../../src/alerts/notify.ts) |
 | Bloco do alerta na busca sem resultado e rotas `POST /alertas`, `/alertas/confirmar` e `/alertas/cancelar` | [`src/views/alert-form.tsx`](../../src/views/alert-form.tsx), [`src/routes/home.tsx`](../../src/routes/home.tsx) e [`src/routes/alerts.tsx`](../../src/routes/alerts.tsx) |

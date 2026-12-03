@@ -1,7 +1,12 @@
 import { randomUUID } from "node:crypto";
 import { and, eq, gt, isNotNull, isNull, lt, or } from "drizzle-orm";
 import type { Database } from "../db/client.js";
-import { neighborhoods, searchAlertNotifications, searchAlerts } from "../db/schema.js";
+import {
+  appSettings,
+  neighborhoods,
+  searchAlertNotifications,
+  searchAlerts,
+} from "../db/schema.js";
 import {
   ALERT_CONSENT_VERSION,
   type AlertCriteria,
@@ -53,12 +58,20 @@ export interface CreatedAlert {
   sendConfirmation: boolean;
 }
 
+/** Linha de app_settings que só serve de trava: serializa as inscrições (createAlert). */
+export const ALERT_INTAKE_LOCK_KEY = "alerts.intake_lock";
+
 /**
  * Grava a inscrição (sem confirmação) e reserva o envio da confirmação. O mesmo
  * e-mail com os mesmos critérios reaproveita a linha: um alerta confirmado não
  * recebe outra confirmação, e um pendente renova o consentimento. A confirmação
  * sai no máximo uma vez por endereço a cada 24 horas, para que o site não sirva
  * para encher a caixa de outra pessoa (ADR-011 §7).
+ *
+ * Tudo numa transação que começa gravando a linha de trava, como a entrada dos
+ * pedidos (lockIntake): duas inscrições ao mesmo tempo esperam uma pela outra,
+ * então não nascem dois alertas iguais (que repetiriam os avisos) nem saem duas
+ * confirmações. A trava vem antes de qualquer leitura, para não haver deadlock.
  */
 export async function createAlert(
   db: Database,
@@ -66,43 +79,49 @@ export async function createAlert(
   criteria: AlertCriteria,
   now: Date,
 ): Promise<CreatedAlert> {
-  const [existing] = await db
-    .select({ id: searchAlerts.id, confirmedAt: searchAlerts.confirmedAt })
-    .from(searchAlerts)
-    .where(and(eq(searchAlerts.email, email), sameCriteria(criteria), alive(now)))
-    .limit(1);
-  let id: string;
-  if (existing) {
-    id = existing.id;
-    if (existing.confirmedAt) return { id, sendConfirmation: false };
-    await db
-      .update(searchAlerts)
-      .set({ consentVersion: ALERT_CONSENT_VERSION, consentAt: now })
-      .where(eq(searchAlerts.id, id));
-  } else {
-    id = randomUUID();
-    await db.insert(searchAlerts).values({
-      id,
-      email,
-      ...criteria,
-      consentVersion: ALERT_CONSENT_VERSION,
-      consentAt: now,
-      createdAt: now,
-    });
-  }
-  const [recent] = await db
-    .select({ id: searchAlerts.id })
-    .from(searchAlerts)
-    .where(
-      and(
-        eq(searchAlerts.email, email),
-        gt(searchAlerts.confirmationSentAt, new Date(now.getTime() - CONFIRMATION_INTERVAL_MS)),
-      ),
-    )
-    .limit(1);
-  if (recent) return { id, sendConfirmation: false };
-  await db.update(searchAlerts).set({ confirmationSentAt: now }).where(eq(searchAlerts.id, id));
-  return { id, sendConfirmation: true };
+  return db.transaction(async (tx) => {
+    await tx
+      .insert(appSettings)
+      .values({ key: ALERT_INTAKE_LOCK_KEY, value: "1" })
+      .onDuplicateKeyUpdate({ set: { value: "1" } });
+    const [existing] = await tx
+      .select({ id: searchAlerts.id, confirmedAt: searchAlerts.confirmedAt })
+      .from(searchAlerts)
+      .where(and(eq(searchAlerts.email, email), sameCriteria(criteria), alive(now)))
+      .limit(1);
+    let id: string;
+    if (existing) {
+      id = existing.id;
+      if (existing.confirmedAt) return { id, sendConfirmation: false };
+      await tx
+        .update(searchAlerts)
+        .set({ consentVersion: ALERT_CONSENT_VERSION, consentAt: now })
+        .where(eq(searchAlerts.id, id));
+    } else {
+      id = randomUUID();
+      await tx.insert(searchAlerts).values({
+        id,
+        email,
+        ...criteria,
+        consentVersion: ALERT_CONSENT_VERSION,
+        consentAt: now,
+        createdAt: now,
+      });
+    }
+    const [recent] = await tx
+      .select({ id: searchAlerts.id })
+      .from(searchAlerts)
+      .where(
+        and(
+          eq(searchAlerts.email, email),
+          gt(searchAlerts.confirmationSentAt, new Date(now.getTime() - CONFIRMATION_INTERVAL_MS)),
+        ),
+      )
+      .limit(1);
+    if (recent) return { id, sendConfirmation: false };
+    await tx.update(searchAlerts).set({ confirmationSentAt: now }).where(eq(searchAlerts.id, id));
+    return { id, sendConfirmation: true };
+  });
 }
 
 /** Falha no envio da confirmação: devolve a reserva, para a próxima tentativa sair. */
