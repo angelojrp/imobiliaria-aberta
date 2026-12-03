@@ -360,8 +360,9 @@ export async function createVisit(
 
 /**
  * Remarca a visita: imóvel, quem faz, dia e hora (e o nome avulso). Mudar o
- * horário ou o imóvel sobe a versão do convite, para o calendário do
- * interessado trocar o evento em vez de criar outro. Devolve a versão nova.
+ * horário, o imóvel ou quem acompanha (vai no .ics do convite) sobe a versão
+ * do convite, para o calendário do interessado trocar o evento em vez de
+ * ignorar a atualização. Devolve a versão nova.
  */
 export async function rescheduleVisit(
   db: Database,
@@ -371,7 +372,8 @@ export async function rescheduleVisit(
 ): Promise<number> {
   const moved =
     draft.startsAt.getTime() !== current.startsAt.getTime() ||
-    draft.propertyId !== current.propertyId;
+    draft.propertyId !== current.propertyId ||
+    draft.agentUserId !== current.agentUserId;
   const sequence = moved ? current.sequence + 1 : current.sequence;
   await db
     .update(visits)

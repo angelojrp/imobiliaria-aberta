@@ -308,6 +308,31 @@ describe("agenda de visitas (#169)", async () => {
       expect(await allVisits()).toHaveLength(4);
     });
 
+    it("trocar só quem acompanha sobe a versão do convite", async () => {
+      const { id, offerId } = await seedProperty();
+      const contactId = await seedContact(offerId);
+      const jar = await loginWithLink(app, mailer, team.owner.email);
+      await mark(jar, { contato: contactId, imovel: id, corretor: team.owner.id });
+      const [visit] = await allVisits();
+      const url = `/painel/agenda/${visit?.id}`;
+      const detail = await browse(app, jar, { url });
+      const moved = await browse(app, jar, {
+        method: "POST",
+        url,
+        form: {
+          _csrf: csrfFrom(detail.body),
+          imovel: id,
+          corretor: team.assistant.id,
+          dia: visitDay,
+          hora: "10:00",
+        },
+      });
+      expect(moved.statusCode).toBe(303);
+      const [after] = await allVisits();
+      expect(after?.agentUserId).toBe(team.assistant.id);
+      expect(after?.sequence).toBe(1);
+    });
+
     it("remarca com convite novo, muda a situação e cancela", async () => {
       const { id, offerId } = await seedProperty();
       const contactId = await seedContact(offerId);

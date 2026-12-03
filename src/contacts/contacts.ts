@@ -170,7 +170,9 @@ const CONFIRMATION_WINDOW_MS = 24 * 60 * 60 * 1000;
  * Reserva o envio da confirmação por e-mail (#167). O mesmo endereço recebe no
  * máximo uma por 24 horas, para o formulário não servir para encher a caixa de
  * um terceiro. Devolve o e-mail a usar, ou null se não há e-mail, o contato já
- * foi apagado ou o endereço já recebeu uma confirmação na janela.
+ * foi apagado ou o endereço já recebeu uma confirmação na janela. A trava da
+ * entrada (lockIntake) serializa as reservas: duas, ao mesmo tempo, para
+ * contatos diferentes com o mesmo e-mail não passam as duas pela conferência.
  */
 export async function claimConfirmation(
   db: Database,
@@ -178,6 +180,7 @@ export async function claimConfirmation(
   now: Date = new Date(),
 ): Promise<string | null> {
   return db.transaction(async (tx) => {
+    await lockIntake(tx);
     const [row] = await tx
       .select({ email: contacts.email, sentAt: contacts.confirmationSentAt })
       .from(contacts)

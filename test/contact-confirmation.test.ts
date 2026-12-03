@@ -16,7 +16,12 @@ import type { PropertyInput } from "../src/catalog/forms.js";
 import type { OfferPurpose, PropertyType } from "../src/catalog/model.js";
 import { findSimilarListings, SIMILAR_LIMIT } from "../src/catalog/similar.js";
 import { createBackgroundTasks } from "../src/contacts/background.js";
-import { eraseContact, purgeExpiredContacts } from "../src/contacts/contacts.js";
+import {
+  claimConfirmation,
+  eraseContact,
+  purgeExpiredContacts,
+  saveContactRequest,
+} from "../src/contacts/contacts.js";
 import { signFormStamp } from "../src/contacts/form-guard.js";
 import { signLinkToken, verifyLinkToken } from "../src/contacts/link-token.js";
 import { CONSENT_TEXT, CONSENT_VERSION, parseContactForm } from "../src/contacts/model.js";
@@ -321,6 +326,32 @@ describe("confirmação do pedido por e-mail (#167)", async () => {
       await submit(id, { ...validForm, telefone: "(11) 92222-2222", email: "outra@exemplo.test" });
       await app.backgroundTasks.settled();
       expect(mailer.messages.map((message) => message.to)).toEqual([EMAIL, "outra@exemplo.test"]);
+    });
+
+    it("duas reservas ao mesmo tempo para o mesmo endereço: só uma passa", async () => {
+      const { offer } = await seedListing();
+      const request = (phone: string) => {
+        const parsed = parseContactForm({
+          offerId: offer.id,
+          kind: "visita",
+          name: "Ana Souza",
+          phone,
+          email: EMAIL,
+          period: "manha",
+          message: "",
+          consent: true,
+          origin: "direct",
+        });
+        if (!parsed.ok) throw new Error("Formulário inválido.");
+        return parsed.value;
+      };
+      const first = await saveContactRequest(db, request("11900000001"));
+      const second = await saveContactRequest(db, request("11900000002"));
+      const claims = await Promise.all([
+        claimConfirmation(db, first.id),
+        claimConfirmation(db, second.id),
+      ]);
+      expect(claims.filter((email) => email !== null)).toEqual([EMAIL]);
     });
 
     it("o isca preenchido não grava nem envia", async () => {
