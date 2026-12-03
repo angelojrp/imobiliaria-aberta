@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import { Writable } from "node:stream";
 import { eq } from "drizzle-orm";
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
+import { dateToBrasilia } from "../src/agenda/model.js";
 import {
   addOffer,
   createListing,
@@ -348,6 +349,20 @@ describe("pedidos de visita e de informação (#166)", async () => {
       expect((await saveContactRequest(db, parsed.value, later)).outcome).toBe("created");
     });
 
+    it("o mesmo telefone com outro e-mail cria outro pedido e não mexe no primeiro", async () => {
+      const { id } = await seedListing();
+      await submit(`/imoveis/${id}`, { ...validForm, email: "ana@exemplo.test" });
+      await submit(`/imoveis/${id}`, {
+        ...validForm,
+        nome: "Outra Pessoa",
+        email: "outra@exemplo.test",
+      });
+      await submit(`/imoveis/${id}`, { ...validForm, nome: "Sem E-mail", email: "" });
+      const rows = await allContacts();
+      expect(rows).toHaveLength(3);
+      expect(rows.find((row) => row.email === "ana@exemplo.test")?.name).toBe("Ana Souza");
+    });
+
     it("limita os envios por IP", async () => {
       const { id } = await seedListing();
       const statuses: number[] = [];
@@ -627,9 +642,8 @@ describe("pedidos de visita e de informação (#166)", async () => {
         origin: "qr",
       });
       expect(row?.anonymizedAt).toBeInstanceOf(Date);
-      // Só o dia fica: sem hora.
-      expect(row?.createdAt.getUTCHours()).toBe(0);
-      expect(row?.createdAt.getUTCMinutes()).toBe(0);
+      // Só o dia fica: meia-noite de Brasília, sem hora.
+      expect(row?.createdAt && dateToBrasilia(row.createdAt).time).toBe("00:00");
       const list = await browse(app, jar, { url: "/painel/contatos?situacao=todos" });
       expect(list.body).not.toContain("Ana Souza");
       expect((await browse(app, jar, { url: `/painel/contatos/${contactId}` })).statusCode).toBe(

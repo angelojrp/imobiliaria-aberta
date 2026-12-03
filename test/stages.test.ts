@@ -642,6 +642,20 @@ describe("etapas dos contatos (#170)", async () => {
       expect(summary).toMatchObject({ total: 1, lost: 1, topReason: { reason: "gave_up" } });
     });
 
+    it("o contato do dia 1º apagado continua no mês em que chegou", async () => {
+      const { sale } = await seedListing();
+      // 01/12 09:00 em Brasília; apagado no mesmo dia.
+      const arrived = new Date("2026-12-01T12:00:00.000Z");
+      const id = await seedContact(sale.id, { createdAt: arrived });
+      await eraseContact(db, id, arrived);
+      expect((await row(id))?.createdAt.toISOString()).toBe("2026-12-01T03:00:00.000Z");
+      expect(await monthSummary(db, owner(), now)).toMatchObject({
+        total: 1,
+        lost: 1,
+        topReason: { reason: "no_reply" },
+      });
+    });
+
     it("o corretor vê só o resumo dos contatos que enxerga", async () => {
       const own = await seedListing("Casa do corretor", broker.memberId);
       const other = await seedListing("Casa de outra pessoa");

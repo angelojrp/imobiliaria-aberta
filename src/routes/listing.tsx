@@ -1046,7 +1046,8 @@ export const listingRoutes: FastifyPluginAsyncTypebox<ListingOptions> = async (
         request.query.pedido === "enviado" || request.query.pedido === "enviado-email"
           ? { mode: "sent", emailed: request.query.pedido === "enviado-email" }
           : formState(reply, listing.featured.id, source);
-      await count(request, listing.featured.id, source, "view");
+      // A volta do formulário (303 para ?pedido=...) é a mesma visita: não conta de novo.
+      if (!request.query.pedido) await count(request, listing.featured.id, source, "view");
       return sendListing(reply, identity, listing, contact, source);
     },
   );
@@ -1070,10 +1071,12 @@ export const listingRoutes: FastifyPluginAsyncTypebox<ListingOptions> = async (
       const offer = found.offers.find((item) => item.id === body.oferta);
       // A oferta do formulário saiu do ar entre a abertura e o envio: volta ao anúncio.
       if (!offer) return reply.redirect(`/imoveis/${found.id}#${CONTACT_FORM_ID}`, 303);
-      const listing =
-        offer.id === found.featured.id
-          ? found
-          : ((await load(found.id, offer.purpose)) as PublicListing);
+      const reloaded = offer.id === found.featured.id ? found : await load(found.id, offer.purpose);
+      // Saiu do ar entre as duas leituras: volta ao anúncio, como acima.
+      if (!reloaded || reloaded === "gone") {
+        return reply.redirect(`/imoveis/${found.id}#${CONTACT_FORM_ID}`, 303);
+      }
+      const listing = reloaded;
       // Imóvel com venda e aluguel: a volta destaca a oferta do pedido.
       const purpose = found.offers.length > 1 ? `&finalidade=${offer.purpose}` : "";
       const sentUrl = (code: "enviado" | "enviado-email") =>
@@ -1104,7 +1107,7 @@ export const listingRoutes: FastifyPluginAsyncTypebox<ListingOptions> = async (
             values: input,
             errors: { form: CONTACT_FORM_MESSAGES.stamp },
           }),
-          "direct",
+          origin,
           400,
         );
       }
@@ -1115,12 +1118,12 @@ export const listingRoutes: FastifyPluginAsyncTypebox<ListingOptions> = async (
           identity,
           listing,
           formState(reply, offer.id, origin, { values: input, errors: parsed.errors }),
-          "direct",
+          origin,
           400,
         );
       }
       if (!contactCap.take(now))
-        return sendListing(reply, identity, listing, { mode: "capped" }, "direct");
+        return sendListing(reply, identity, listing, { mode: "capped" }, origin);
       const saved = await saveContactRequest(db, parsed.value, now);
       // Confirmação por e-mail (#167): só com e-mail informado e e-mail de envio configurado;
       // sem ele o pedido já está gravado e nada é enviado. O envio roda depois da resposta.

@@ -450,7 +450,9 @@ export const agendaPanelRoutes: FastifyPluginAsyncTypebox<AgendaPanelOptions> = 
     const result = await checkForm(request, request.body, values);
     if (!result.ok) {
       const week = weekStart(isDay(values.day) ? values.day : todayOf(new Date()));
-      return renderWeek(request, reply, week, result.state, { code: result.code });
+      // O contato escolhido continua na lista mesmo se já não estiver aberto (veio de ?contato=).
+      const preset = await presetContact(actor, values.contact);
+      return renderWeek(request, reply, week, result.state, { code: result.code, preset });
     }
     const id = await createVisit(db, actor, result.checked);
     const suffix = await maybeInvite(

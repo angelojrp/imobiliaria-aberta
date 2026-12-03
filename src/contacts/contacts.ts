@@ -51,9 +51,16 @@ export function retentionCutoff(now: Date): Date {
   return cutoff;
 }
 
-/** Só o dia, sem a hora (ADR-011 §5): o que fica de uma linha anonimizada. */
+/**
+ * Só o dia, sem a hora (ADR-011 §5): o que fica de uma linha anonimizada. É a
+ * meia-noite de Brasília (03:00 UTC), o mesmo relógio das contagens do mês
+ * (monthSummary, monthStart): truncar em UTC levaria um contato do dia 1º
+ * para o mês anterior.
+ */
 function dayOf(date: Date): Date {
-  return new Date(Date.UTC(date.getUTCFullYear(), date.getUTCMonth(), date.getUTCDate()));
+  const start = brasiliaToDate(dateToBrasilia(date).day, "00:00");
+  if (!start) throw new Error("Dia inválido.");
+  return start;
 }
 
 /**
@@ -96,9 +103,11 @@ export interface SavedContact {
 }
 
 /**
- * Grava o pedido do anúncio. O mesmo telefone na mesma oferta em 24 horas,
- * com o pedido ainda aberto, atualiza esse pedido em vez de criar outro, e ele
- * mantém quem já o atende. Um pedido novo é atribuído na mesma transação
+ * Grava o pedido do anúncio. O mesmo telefone e o mesmo e-mail (ou os dois sem
+ * e-mail) na mesma oferta em 24 horas, com o pedido ainda aberto, atualizam
+ * esse pedido em vez de criar outro, e ele mantém quem já o atende. Com outro
+ * e-mail, é um pedido novo: quem só sabe o telefone de alguém não troca o
+ * e-mail do pedido dessa pessoa nem recebe o link "Apagar meus dados" dele. Um pedido novo é atribuído na mesma transação
  * (chooseAssignee, #168).
  */
 export async function saveContactRequest(
@@ -115,6 +124,7 @@ export async function saveContactRequest(
         and(
           eq(contacts.offerId, request.offerId),
           eq(contacts.phone, request.phone),
+          request.email === null ? isNull(contacts.email) : eq(contacts.email, request.email),
           isNull(contacts.anonymizedAt),
           inArray(contacts.status, OPEN_STATUSES),
           gte(contacts.createdAt, new Date(now.getTime() - REPEAT_WINDOW_MS)),
@@ -460,8 +470,9 @@ export async function monthSummary(
 export const OPEN_CONTACT_CHOICES = 200;
 
 /**
- * Pedidos abertos (novos e em conversa) que o ator vê, dos mais recentes aos
- * mais antigos: as opções de interessado do "Marcar visita" (#169).
+ * Pedidos abertos (OPEN_STATUSES: novo, em conversa, visita marcada e proposta)
+ * que o ator vê, dos mais recentes aos mais antigos: as opções de interessado
+ * do "Marcar visita" (#169). Quem já tem visita ou proposta pode marcar outra.
  */
 export async function listOpenContacts(
   db: Database,
