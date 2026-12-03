@@ -3,7 +3,7 @@ import type { OfferPurpose } from "../catalog/model.js";
 import type { Database } from "../db/client.js";
 import { appSettings, offers, properties } from "../db/schema.js";
 import { loadStatsReport } from "../stats/counters.js";
-import { DEFAULT_STALE_DAYS, daysSince, parseStaleDays, staleBefore } from "./model.js";
+import { DEFAULT_STALE_DAYS, daysSince, parseStaleDays, plural, staleBefore } from "./model.js";
 
 /**
  * Pendências do Início do painel e do resumo semanal (#156). Cada grupo vem de
@@ -95,7 +95,7 @@ async function staleOffers({ db, scope, now, staleDays }: PendingContext): Promi
       title: row.title,
       purpose: row.purpose,
       detail: row.checkedAt
-        ? `Confirmada há ${daysSince(row.checkedAt, now)} dias`
+        ? `Confirmada há ${plural(daysSince(row.checkedAt, now), "dia", "dias")}`
         : "Disponibilidade nunca confirmada",
     })),
   };

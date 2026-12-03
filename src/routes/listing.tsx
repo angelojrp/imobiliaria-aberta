@@ -79,7 +79,7 @@ const Query = Type.Object(
   {
     finalidade: Type.Optional(Type.String({ maxLength: 20 })),
     // Origem da visita (ADR-010): valor fora da lista é ignorado, sem erro.
-    [SOURCE_PARAM]: Type.Optional(Type.String({ maxLength: 20 })),
+    [SOURCE_PARAM]: Type.Optional(Type.String()),
   },
   { additionalProperties: false },
 );
@@ -88,7 +88,7 @@ const ContactParams = Type.Object(
   { additionalProperties: false },
 );
 const ContactQuery = Type.Object(
-  { [SOURCE_PARAM]: Type.Optional(Type.String({ maxLength: 20 })) },
+  { [SOURCE_PARAM]: Type.Optional(Type.String()) },
   { additionalProperties: false },
 );
 

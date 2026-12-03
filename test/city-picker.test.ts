@@ -72,6 +72,13 @@ describe("lista de municípios no formulário (assets/municipios.js)", () => {
     expect($("[data-city-select]").options[0]?.textContent).toBe("Nenhum município encontrado");
   });
 
+  it("o primeiro botão de envio é o padrão do formulário, não o de atualizar municípios", async () => {
+    const { $ } = await setup(async () => ({ ok: true, json: async () => [] }));
+    const first = $("button[type=submit]") as unknown as { name: string; value: string };
+    expect(first.name).toBe("");
+    expect($("[data-city-refresh]")).not.toBe(first);
+  });
+
   it("troca a lista ao escolher outra UF", async () => {
     const { $, fire, fetch, names } = await setup(async () => ({
       ok: true,

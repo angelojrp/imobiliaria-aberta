@@ -173,7 +173,7 @@ O município do imóvel era texto livre. O mesmo lugar aparecia escrito de jeito
 
 **UF padrão do site.** O dono escolhe a UF padrão na identidade do site (`site.state`). O formulário do imóvel já começa nela.
 
-**Imóveis existentes.** `city` passa a guardar só o texto antigo, enquanto `city_code` for nulo. Depois das migrações, `linkLegacyCities` liga o texto igual ao nome de um município, sem diferença de acento, caixa ou espaços (a mesma normalização da busca). Ele também aceita a UF escrita no fim ("Bom Jesus - PI"). Se o nome existe em mais de uma UF, vale a UF padrão do site, e escolher a UF padrão depois roda a ligação de novo. O que não casar continua no site com o texto antigo, sem UF, e aparece no painel com "Confirme o município". O filtro `pendingCityFilter` serve às pendências do início do painel (#156). Salvar o imóvel com um município da lista apaga o texto antigo.
+**Imóveis existentes.** `city` passa a guardar só o texto antigo, enquanto `city_code` for nulo. Depois das migrações, `linkLegacyCities` liga o texto igual ao nome de um município, sem diferença de acento, caixa ou espaços (a mesma normalização da busca). Ele também aceita a UF escrita no fim ("Bom Jesus - PI"). Se o nome existe em mais de uma UF, vale a UF padrão do site, e escolher a UF padrão depois roda a ligação de novo. O que não casar continua no site com o texto antigo, sem UF, e aparece no painel com "Confirme o município". O filtro `pendingCityFilter` identifica esses imóveis; por ora a marca fica na lista de imóveis do painel, e as pendências do início (#156), que tratam só de ofertas, ainda não os mostram. Salvar o imóvel com um município da lista apaga o texto antigo.
 
 **Alternativas consideradas:**
 

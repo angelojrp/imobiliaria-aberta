@@ -283,7 +283,8 @@ export const googlePanelRoutes: FastifyPluginAsyncTypebox<GooglePanelOptions> = 
   }
 
   app.get("/", { schema: { querystring: Query } }, async (request, reply) => {
-    const notice = request.query.aviso ? NOTICES[request.query.aviso] : undefined;
+    const { aviso } = request.query;
+    const notice = aviso && Object.hasOwn(NOTICES, aviso) ? NOTICES[aviso] : undefined;
     const html = await render(request, reply, { notice });
     return reply.type("text/html; charset=utf-8").send(html);
   });

@@ -186,8 +186,10 @@ describe("contagem de visualizações e cliques no WhatsApp", async () => {
     await visit(`/imoveis/${id}`, { referer: `${TEST_BASE_URL}/?finalidade=sale` });
     // Origem desconhecida: a página abre normalmente e conta como direta.
     expect((await visit(`/imoveis/${id}?o=desconhecida`)).statusCode).toBe(200);
+    // Mesmo um valor comprido: ignorado, sem 400.
+    expect((await visit(`/imoveis/${id}?o=${"x".repeat(60)}`)).statusCode).toBe(200);
     expect(await counters()).toEqual({
-      direct: { views: 2, clicks: 0 },
+      direct: { views: 3, clicks: 0 },
       qr: { views: 2, clicks: 0 },
       google: { views: 1, clicks: 0 },
       site: { views: 1, clicks: 0 },
@@ -196,7 +198,7 @@ describe("contagem de visualizações e cliques no WhatsApp", async () => {
     expect(row?.day).toBe(localDay(new Date()));
     // A página das fotos não é uma visualização do anúncio.
     await visit(`/imoveis/${id}/fotos`);
-    expect((await counters()).direct?.views).toBe(2);
+    expect((await counters()).direct?.views).toBe(3);
   });
 
   it("robôs, HEAD, pré-carregamento e a equipe com sessão não contam", async () => {

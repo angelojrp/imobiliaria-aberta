@@ -418,6 +418,11 @@ function CityFields({
   return (
     <div class="city-picker" data-city-picker data-cities-url="/painel/imoveis/municipios">
       <p>
+        {/* Botão padrão do formulário: o Enter num campo aciona o primeiro botão de
+            envio, e esse não pode ser "Atualizar municípios" (não salvaria nada). */}
+        <button type="submit" class="sr-only" tabindex={-1}>
+          Salvar
+        </button>
         <label>
           UF{" "}
           <select

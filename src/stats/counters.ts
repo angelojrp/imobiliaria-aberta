@@ -1,4 +1,5 @@
 import { and, between, eq, lt, type SQL, sql } from "drizzle-orm";
+import { unionAll } from "drizzle-orm/mysql-core";
 import type { OfferPurpose, OfferStatus } from "../catalog/model.js";
 import type { Database } from "../db/client.js";
 import { offerDailyStats, offerMonthlyStats, offers, properties } from "../db/schema.js";
@@ -182,7 +183,9 @@ async function countsInRange(
     .where(and(between(offerMonthlyStats.month, range.start, range.end), scope))
     .groupBy(offerMonthlyStats.offerId, offerMonthlyStats.source);
   const result: CountsBySource = new Map();
-  for (const row of [...(await daily), ...(await monthly)]) {
+  // Um só comando: a leitura das duas tabelas vê o mesmo instante, então uma
+  // consolidação concorrente não conta os mesmos dias nas duas.
+  for (const row of await unionAll(daily, monthly)) {
     const bySource = result.get(row.offerId) ?? new Map<TrafficSource, Counts>();
     const counts = bySource.get(row.source) ?? { views: 0, whatsappClicks: 0 };
     counts.views += Number(row.views);

@@ -147,7 +147,9 @@ export async function panelRoutes(app: FastifyInstance, opts: PanelOptions): Pro
     ]);
     const code = request.query.aviso;
     const notice =
-      code && code in HOME_NOTICES ? HOME_NOTICES[code as keyof typeof HOME_NOTICES] : undefined;
+      code && Object.hasOwn(HOME_NOTICES, code)
+        ? HOME_NOTICES[code as keyof typeof HOME_NOTICES]
+        : undefined;
     const invalidDays = code === "prazo-invalido";
     // Só o dono atualiza o site, então só ele dispara a consulta e vê o aviso.
     const updateStatus = user.role === "owner" ? await updates.status() : undefined;

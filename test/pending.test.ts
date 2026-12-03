@@ -197,6 +197,28 @@ describe("pendências no início do painel e resumo semanal", async () => {
     expect(Date.now() - (row?.availabilityCheckedAt?.getTime() ?? 0)).toBeLessThan(60_000);
   });
 
+  it("o aviso do Início só vale para códigos conhecidos, não para nomes herdados do objeto", async () => {
+    const owner = await loginWithLink(app, mailer, seeded.owner.email);
+    for (const aviso of ["toString", "constructor", "__proto__"]) {
+      const home = await browse(app, owner, { url: `/painel?aviso=${aviso}` });
+      expect(home.statusCode).toBe(200);
+      expect(home.body).not.toContain("native code");
+    }
+  });
+
+  it("escreve '1 dia' no singular quando o prazo é de um dia", async () => {
+    await seed("Casa no limite", daysAgo(1.5));
+    await db
+      .insert(appSettings)
+      .values({ key: "pending.stale_days", value: "1" })
+      .onDuplicateKeyUpdate({ set: { value: "1" } });
+    const owner = await loginWithLink(app, mailer, seeded.owner.email);
+    const home = await browse(app, owner, { url: "/painel" });
+    await db.delete(appSettings).where(eq(appSettings.key, "pending.stale_days"));
+    expect(home.body).toContain("Confirmada há 1 dia<");
+    expect(home.body).not.toContain("há 1 dias");
+  });
+
   it("o dono ajusta o prazo; os outros papéis não", async () => {
     await seed("Casa confirmada há 10 dias", daysAgo(10));
     const owner = await loginWithLink(app, mailer, seeded.owner.email);

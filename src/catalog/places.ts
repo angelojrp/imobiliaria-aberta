@@ -87,7 +87,9 @@ export function cityLabel(city: { name: string; stateCode: string }): string {
 
 /**
  * Imóveis cujo município falta confirmar (#163): cadastrados antes da lista do
- * IBGE e sem casamento com ela. Base das pendências do início do painel (#156).
+ * IBGE e sem casamento com ela. O painel os marca com "Confirme o município" na
+ * lista de imóveis; ainda não entram nas pendências do início (#156), que hoje
+ * tratam só de ofertas.
  */
 export const pendingCityFilter: SQL = isNull(properties.cityCode);
 

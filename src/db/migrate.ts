@@ -15,7 +15,14 @@ const migrationsFolder = fileURLToPath(new URL("../../drizzle", import.meta.url)
  */
 export async function runMigrations(db: Database): Promise<void> {
   await migrate(db, { migrationsFolder });
-  await linkLegacyCities(db, await loadDefaultState(db));
+  // Ligação best-effort: o esquema já está atualizado, então uma falha aqui não
+  // pode derrubar o site em modo de manutenção. Ela roda de novo na próxima
+  // inicialização e quando o dono salva a UF padrão.
+  try {
+    await linkLegacyCities(db, await loadDefaultState(db));
+  } catch (error) {
+    console.warn("Não foi possível ligar os imóveis antigos aos municípios do IBGE:", error);
+  }
 }
 
 // Execução direta: npm run db:migrate. Sem top-level await, porque o carregador do
