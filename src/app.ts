@@ -144,7 +144,7 @@ export async function buildApp(
   app.decorate("mailer", appMailer);
   const auth = createAuth({ config, db, mailer: appMailer, log: app.log });
   const marketplaceUrl = marketplaceIssuer(config.MARKETPLACE_URL);
-  const csp = contentSecurityPolicy([], marketplaceUrl);
+  const csp = contentSecurityPolicy();
 
   app.addHook("onSend", async (_request, reply) => {
     reply.header("x-content-type-options", "nosniff");

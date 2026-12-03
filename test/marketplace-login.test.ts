@@ -33,13 +33,27 @@ async function startLogin(app: TestApp, jar: CookieJar) {
   });
 }
 
+/**
+ * Endereço de autorização da página de passagem (#37): resposta 200 com o
+ * cabeçalho Refresh e o link, nunca um redirecionamento do formulário, que o
+ * form-action da CSP conferiria também no salto do marketplace para o Google.
+ */
+function authorizationUrl(response: Awaited<ReturnType<typeof browse>>): string {
+  expect(response.statusCode).toBe(200);
+  expect(response.headers.location).toBeUndefined();
+  const refresh = String(response.headers.refresh ?? "");
+  expect(refresh.startsWith("0;url=")).toBe(true);
+  const url = refresh.slice("0;url=".length);
+  expect(response.body).toContain(`href="${url}"`);
+  return url;
+}
+
 /** Entrada completa pelo marketplace: devolve o navegador e a resposta do retorno. */
 async function loginWithMarketplace(app: TestApp, fake: FakeMarketplace, user: MarketplaceUser) {
   const jar = new CookieJar();
   const started = await startLogin(app, jar);
-  expect(started.statusCode).toBe(303);
   const callback = await browse(app, jar, {
-    url: fake.approve(started.headers.location as string, user),
+    url: fake.approve(authorizationUrl(started), user),
   });
   return { jar, callback };
 }
@@ -52,8 +66,7 @@ async function link(app: TestApp, fake: FakeMarketplace, jar: CookieJar, user: M
     url: "/painel/seguranca/marketplace/vincular",
     form: { _csrf: csrf },
   });
-  expect(started.statusCode).toBe(303);
-  return browse(app, jar, { url: fake.approve(started.headers.location as string, user) });
+  return browse(app, jar, { url: fake.approve(authorizationUrl(started), user) });
 }
 
 describe("entrar com Google pela conta do marketplace", async () => {
@@ -84,14 +97,12 @@ describe("entrar com Google pela conta do marketplace", async () => {
     });
   });
 
-  it("mostra a opção na entrada e libera o marketplace no form-action", async () => {
+  it("mostra a opção na entrada sem abrir o form-action para outra origem", async () => {
     const response = await app.inject({ url: "/entrar" });
 
     expect(response.body).toContain("Entrar com Google");
     expect(response.body).toContain('action="/entrar/marketplace"');
-    expect(response.headers["content-security-policy"]).toContain(
-      `form-action 'self' ${fake.issuer}`,
-    );
+    expect(response.headers["content-security-policy"]).toContain("form-action 'self';");
   });
 
   it("o dono vincula a conta e passa a entrar com Google", async () => {
@@ -106,7 +117,7 @@ describe("entrar com Google pela conta do marketplace", async () => {
       form: { _csrf: csrf },
     });
     // Autorização com cliente público, PKCE S256, state e nonce.
-    const authorize = new URL(started.headers.location as string);
+    const authorize = new URL(authorizationUrl(started));
     expect(authorize.origin + authorize.pathname).toBe(`${fake.issuer}/authorize`);
     expect(authorize.searchParams.get("client_id")).toBe(
       `${TEST_BASE_URL}/oauth/client-metadata.json`,
@@ -280,7 +291,7 @@ describe("entrar com Google pela conta do marketplace", async () => {
   it("retorno com state forjado não abre sessão", async () => {
     const jar = new CookieJar();
     const started = await startLogin(app, jar);
-    const path = fake.approve(started.headers.location as string, GOOGLE_OWNER);
+    const path = fake.approve(authorizationUrl(started), GOOGLE_OWNER);
     const forged = path.replace(/state=[^&]+/, "state=forjado");
 
     const response = await browse(app, jar, { url: forged });

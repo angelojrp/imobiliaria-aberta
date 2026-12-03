@@ -212,7 +212,7 @@ A instalação é **cliente OpenID Connect** do marketplace, e o marketplace faz
 1. Discovery em `<MARKETPLACE_URL>/.well-known/openid-configuration`, com `issuer`, `authorization_endpoint`, `token_endpoint`, `jwks_uri` e `id_token_signing_alg_values_supported`.
 2. Aceitar como `client_id` a URL do documento de metadados do site: buscar o documento, conferir que o `client_id` dele é a própria URL e aceitar só os `redirect_uris` listados nele.
 3. Fluxo de código com PKCE S256, cliente público (sem `client_secret`), escopos `openid email`, e `id_token` com `sub` estável, `email` e o `nonce` recebido.
-4. O endpoint de autorização na mesma origem de `MARKETPLACE_URL`: o `form-action` da CSP do site libera só essa origem, e o navegador aplica o `form-action` também ao redirecionamento do formulário.
+4. Liberdade para mandar a pessoa adiante (para o Google, por exemplo): o site não redireciona o formulário para a autorização, porque o navegador aplica o `form-action` da CSP a cada salto da cadeia. O POST responde uma página de passagem do próprio site, com o cabeçalho `Refresh` e um link, que abre a autorização numa navegação nova; o `form-action` continua só com `'self'`.
 
 ### Alternativas consideradas
 

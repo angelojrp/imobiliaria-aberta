@@ -31,6 +31,7 @@ import { normalizeWhatsapp, type SiteSettings } from "../../site/settings.js";
 import { listUnlinkedMembers, MAX_TEAM_MEMBERS } from "../../site/team.js";
 import { ActionButton, CsrfField, formatDate, Notice, Section } from "../../views/forms.js";
 import { Icon } from "../../views/icons.js";
+import { sendMarketplaceRedirect } from "../../views/marketplace-redirect.js";
 import {
   ConfirmContent,
   ConfirmLink,
@@ -490,7 +491,7 @@ export const securityRoutes: FastifyPluginAsyncTypebox<SecurityOptions> = async 
           returnHeaders: true,
         });
         forwardSetCookies(reply, result.headers);
-        if (result.response.url) return reply.redirect(result.response.url, 303);
+        if (result.response.url) return sendMarketplaceRedirect(reply, result.response.url);
       } catch (error) {
         request.log.warn({ err: error }, "vínculo com o marketplace indisponível");
       }

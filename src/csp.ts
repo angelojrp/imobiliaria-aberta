@@ -4,14 +4,12 @@
  * serviço da lista fechada (`src/catalog/media-links.ts`): ela libera `frame-src`
  * só para a origem de cada serviço usado nesse anúncio, e só nessa resposta.
  *
- * Com o marketplace ligado (#37), os formulários "Entrar com Google" e
- * "Vincular" redirecionam para a autorização dele: `formOrigin` libera essa
- * origem no form-action, que vale também para o redirecionamento.
+ * O `form-action` fica só com 'self': "Entrar com Google" e "Vincular" (#37)
+ * levam à autorização do marketplace por uma página de passagem
+ * (`src/views/marketplace-redirect.tsx`), e não por redirecionamento do
+ * formulário, que o navegador conferiria em cada salto (marketplace e Google).
  */
-export function contentSecurityPolicy(
-  frameOrigins: readonly string[] = [],
-  formOrigin: string | null = null,
-): string {
+export function contentSecurityPolicy(frameOrigins: readonly string[] = []): string {
   const directives = [
     "default-src 'self'",
     "script-src 'self'",
@@ -19,7 +17,7 @@ export function contentSecurityPolicy(
     "img-src 'self' data:",
     "object-src 'none'",
     "base-uri 'self'",
-    formOrigin ? `form-action 'self' ${new URL(formOrigin).origin}` : "form-action 'self'",
+    "form-action 'self'",
     "frame-ancestors 'none'",
   ];
   if (frameOrigins.length > 0) directives.push(`frame-src ${frameOrigins.join(" ")}`);
