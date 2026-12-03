@@ -1,6 +1,6 @@
 # ADR-006 — Modelo do catálogo: imóvel e oferta
 
-- **Status:** Aceito · implementado na issue #15 · atualizado em 2026-12-01 com o papel de corretor (#139); em 2026-12-02 com as UFs e os municípios do IBGE (#163) e com os custos e as condições da oferta (#153); e em 2026-12-03 com o mapeamento VRSync e RESO (#26) e com o bairro padronizado e as páginas por bairro (#176)
+- **Status:** Aceito · implementado na issue #15 · atualizado em 2026-12-01 com o papel de corretor (#139); em 2026-12-02 com as UFs e os municípios do IBGE (#163) e com os custos e as condições da oferta (#153); e em 2026-12-03 com o mapeamento VRSync e RESO (#26), com o bairro padronizado e as páginas por bairro (#176) e com o CEP e o subtipo (#174)
 - **Data:** 2026-11-29
 - **Deciders:** agente autônomo na issue #15, a confirmar pelo dono do produto (angelojrp) na revisão do PR
 - **Escopo:** backend
@@ -250,3 +250,31 @@ Quem procura imóvel busca pelo bairro ou pela praia, e o site só tinha a busca
 - *Página com todos os imóveis do bairro, sem a busca:* rejeitada. A busca já tem os filtros de finalidade, tipo e condições; a página do bairro apresenta e leva até ela.
 
 Fora do escopo: juntar dois bairros da lista, mapa ou polígono do bairro e o bairro no feed dos portais (#174), que o [mapeamento VRSync e RESO](../research/vrsync-reso-mapping.md) aponta como lacuna.
+
+## Atualização — CEP e subtipo (#174)
+
+O feed para os portais (#174, [ADR-004](adr-004-conexao-com-o-marketplace.md#atualização--feed-para-os-portais-174)) precisa de dois dados que o modelo não tinha. As duas colunas são opcionais e não mudam o site para os imóveis existentes (migração 0019).
+
+**CEP.** `properties.postal_code`, `char(8)`, só os dígitos; o formulário aceita `45810-000`, `45810000` ou `45.810-000` (`parsePostalCode`). O VRSync o exige em todo anúncio. Como em muitos municípios o CEP identifica a rua, ele segue a precisão da localização de dois jeitos:
+
+- **no site**, `publicLocation` só o devolve a partir da precisão `reference`, junto da referência;
+- **nos portais**, ele vai quando o anúncio mostra o bairro, porque o VRSync não aceita anúncio sem CEP e o portal recebe o pedido de mostrar só o bairro. É a única exceção ao "nada além do que o site mostra", registrada no ADR-004, e o formulário avisa o corretor.
+
+**Subtipo.** `properties.subtype`, `varchar(30)`, sem `ENUM`, com o vocabulário fechado por tipo em `src/catalog/model.ts` (`PROPERTY_SUBTYPES`), conforme a proposta do [mapeamento VRSync e RESO](../research/vrsync-reso-mapping.md#revisão-dos-tipos-e-das-finalidades). Os cinco tipos continuam a servir à busca e às telas; o subtipo só classifica o anúncio nos portais. Em branco vale o padrão do tipo (`PROPERTY_SUBTYPE_DEFAULTS`); o tipo Comercial não tem padrão, porque nenhum valor serve a sala, loja e galpão, e sem subtipo a oferta comercial fica com pendência nos portais.
+
+| Tipo | Subtipos (o primeiro é o padrão, exceto em Comercial) |
+| --- | --- |
+| Casa | Casa, Sobrado, Casa de condomínio, Casa de vila |
+| Apartamento | Apartamento, Cobertura, Kitnet ou conjugado, Studio, Flat, Loft |
+| Terreno ou lote | Lote residencial, Lote comercial |
+| Comercial | Sala ou escritório, Loja ou ponto comercial, Galpão ou depósito, Consultório, Prédio comercial (sem padrão) |
+| Rural | Chácara, sítio ou fazenda |
+
+O formulário lista os subtipos de todos os tipos, agrupados por tipo, para funcionar sem JavaScript; o servidor recusa um subtipo de outro tipo. Se o tipo mudar e o subtipo gravado deixar de ser dele, `effectiveSubtype` o ignora e volta ao padrão do tipo.
+
+Fora do escopo: mostrar o subtipo no site e levá-lo, com o CEP, ao feed próprio do marketplace (#27), o que pede um MINOR no contrato.
+
+**Alternativas consideradas:**
+
+- *Tipos novos em vez de subtipo:* rejeitada. Multiplicaria os atalhos e os filtros da busca por valores que só os portais distinguem.
+- *CEP só a partir da precisão `reference`, também nos portais:* rejeitada. A precisão mais usada é `neighborhood`, e quase nenhuma oferta iria aos portais sem expor a referência no site.

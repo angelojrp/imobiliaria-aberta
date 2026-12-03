@@ -48,6 +48,7 @@ import {
   CONDITION_LABELS,
   conditionsFor,
   formatOfferPrice,
+  formatPostalCode,
   formatPrice,
   formatPriceInput,
   monthlyCosts,
@@ -192,6 +193,7 @@ function formValues(body: unknown, fields: readonly string[]): FormValues {
 
 const PROPERTY_FIELDS = [
   "type",
+  "subtype",
   "title",
   "description",
   "seoTitle",
@@ -205,6 +207,7 @@ const PROPERTY_FIELDS = [
   "cityCode",
   "neighborhoodId",
   "reference",
+  "postalCode",
   "latitude",
   "longitude",
   "locationPrecision",
@@ -260,6 +263,7 @@ const areaValue = (value: number | null) => numberValue(value).replace(".", ",")
 function propertyValues(property: PropertyWithOffers, defaultState?: string): FormValues {
   return {
     type: property.type,
+    subtype: property.subtype ?? "",
     title: property.title,
     description: property.description,
     seoTitle: property.seoTitle,
@@ -275,6 +279,7 @@ function propertyValues(property: PropertyWithOffers, defaultState?: string): Fo
     // Texto digitado antes da lista de bairros (#176), ainda não ligado.
     legacyNeighborhood: property.neighborhoodId ? "" : property.neighborhood,
     reference: property.reference,
+    postalCode: property.postalCode ? formatPostalCode(property.postalCode) : "",
     latitude: property.latitude === null ? "" : trimDecimal(property.latitude),
     longitude: property.longitude === null ? "" : trimDecimal(property.longitude),
     locationPrecision: property.locationPrecision,

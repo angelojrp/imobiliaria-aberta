@@ -23,6 +23,7 @@ import type {
   LocationPrecision,
   OfferPurpose,
   OfferStatus,
+  PropertySubtype,
   PropertyType,
 } from "../catalog/model.js";
 import type { ImageFormat } from "../media/images.js";
@@ -182,6 +183,29 @@ export const marketplaceCredentials = mysqlTable(
   (table) => [index("marketplace_credentials_revoked_at_idx").on(table.revokedAt)],
 );
 
+/**
+ * Endereço do feed dos portais (VRSync, #174). A chave do endereço não é
+ * guardada: ela é o HMAC do id da linha ativa com uma chave derivada do
+ * AUTH_SECRET (src/portals/keys.ts). Trocar a chave revoga a linha e cria
+ * outra; há no máximo uma ativa.
+ */
+export const portalFeedKeys = mysqlTable(
+  "portal_feed_keys",
+  {
+    /** UUID aleatório: a entrada do HMAC que dá a chave do endereço. */
+    id: varchar("id", { length: 36 }).primaryKey(),
+    /** Dono que ligou o feed ou trocou a chave; null depois que o acesso dele é removido. */
+    createdByUserId: varchar("created_by_user_id", { length: 36 }).references(() => users.id, {
+      onDelete: "set null",
+    }),
+    createdAt: datetime("created_at", { fsp: 3 }).notNull(),
+    /** Última leitura aceita, gravada no máximo a cada alguns minutos. */
+    lastReadAt: datetime("last_read_at", { fsp: 3 }),
+    revokedAt: datetime("revoked_at", { fsp: 3 }),
+  },
+  (table) => [index("portal_feed_keys_revoked_at_idx").on(table.revokedAt)],
+);
+
 // ─────────────────────────────────────────────────────────────────────────────
 // Localidades (#163). UFs e municípios da lista oficial do IBGE, carregados por
 // migração a partir de data/ibge/*.csv (scripts/ibge-localidades.ts). São
@@ -291,6 +315,17 @@ export const properties = mysqlTable(
     /** Ponto opcional, em graus decimais; latitude e longitude vêm juntas ou nenhuma. */
     latitude: decimal("latitude", { precision: 9, scale: 6 }),
     longitude: decimal("longitude", { precision: 9, scale: 6 }),
+    /**
+     * CEP em 8 dígitos, sem hífen (#174); null se não informado. Exigido pelos
+     * portais (VRSync), que o recebem quando o anúncio mostra o bairro; o site o
+     * mostra só a partir da precisão "reference" (publicLocation).
+     */
+    postalCode: char("postal_code", { length: 8 }),
+    /**
+     * Subtipo do imóvel (#174; PROPERTY_SUBTYPES em src/catalog/model.ts), do
+     * tipo atual; null = o padrão do tipo. Classifica o anúncio nos portais.
+     */
+    subtype: varchar("subtype", { length: 30 }).$type<PropertySubtype>(),
     /** Precisão exibida no site (src/catalog/model.ts); começa na menor, o município. */
     locationPrecision: varchar("location_precision", { length: 20 })
       .$type<LocationPrecision>()
@@ -371,6 +406,11 @@ export const offers = mysqlTable(
      * disponível. Padrão: todas; só o dono desmarca, em /painel/marketplace.
      */
     shareOnMarketplace: boolean("share_on_marketplace").notNull().default(true),
+    /**
+     * Enviada ao feed dos portais (VRSync, #174) enquanto publicada, disponível
+     * e sem pendência. Padrão: todas; só o dono desmarca, em /painel/portais.
+     */
+    shareOnPortals: boolean("share_on_portals").notNull().default(true),
     createdAt: datetime("created_at", { fsp: 3 }).notNull(),
     updatedAt: datetime("updated_at", { fsp: 3 }).notNull(),
   },

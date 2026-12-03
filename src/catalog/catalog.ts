@@ -8,6 +8,7 @@ import {
   properties,
   propertyAttributes,
   propertyAttributeValues,
+  states,
   teamMembers,
 } from "../db/schema.js";
 import { listPublicTeam, type TeamMember } from "../site/team.js";
@@ -21,6 +22,7 @@ import type {
 } from "./forms.js";
 import {
   type AttributeValueType,
+  effectiveSubtype,
   type IptuPeriod,
   type LocationData,
   type LocationPrecision,
@@ -32,12 +34,19 @@ import {
   noConditions,
   type OfferCondition,
   type OfferPurpose,
+  type PropertySubtype,
   type PropertyType,
   type PublicLocation,
+  precisionAllows,
   publicLocation,
 } from "./model.js";
 import { type Neighborhood, neighborhoodOfferFilter, neighborhoodsById } from "./neighborhoods.js";
-import { type PublicPhoto, publicPhotosByProperty } from "./photos.js";
+import {
+  type PortalPhotoFile,
+  type PublicPhoto,
+  portalPhotosByProperty,
+  publicPhotosByProperty,
+} from "./photos.js";
 import type { City } from "./places.js";
 
 /**
@@ -67,6 +76,7 @@ export function propertyLocation(property: PropertyWithOffers): LocationData {
     neighborhood: property.area?.name ?? property.neighborhood,
     neighborhoodSlug: property.area?.slug ?? null,
     reference: property.reference,
+    postalCode: property.postalCode,
     latitude: property.latitude,
     longitude: property.longitude,
     locationPrecision: property.locationPrecision,
@@ -466,6 +476,8 @@ export interface PublicOfferFilters {
   acceptsPets?: boolean;
   /** Só as ofertas marcadas para divulgação no marketplace (feed, ADR-004, #27). */
   marketplace?: boolean;
+  /** Só as ofertas marcadas para os portais (feed VRSync, #174). */
+  portals?: boolean;
 }
 
 /**
@@ -524,6 +536,7 @@ export async function listPublishedOffers(
       neighborhoodName: neighborhoods.name,
       neighborhoodSlug: neighborhoods.slug,
       reference: properties.reference,
+      postalCode: properties.postalCode,
       latitude: properties.latitude,
       longitude: properties.longitude,
       locationPrecision: properties.locationPrecision,
@@ -550,6 +563,7 @@ export async function listPublishedOffers(
           : undefined,
         // Divulgação (#27): soma-se a publicada e disponível, nunca as substitui.
         filters.marketplace ? eq(offers.shareOnMarketplace, true) : undefined,
+        filters.portals ? eq(offers.shareOnPortals, true) : undefined,
       ),
     )
     .orderBy(desc(offers.publishedAt), asc(offers.id));
@@ -588,6 +602,7 @@ export async function listPublishedOffers(
       neighborhoodName,
       neighborhoodSlug,
       reference,
+      postalCode,
       latitude,
       longitude,
       locationPrecision,
@@ -625,6 +640,7 @@ export async function listPublishedOffers(
         neighborhood: neighborhoodName ?? legacyNeighborhood,
         neighborhoodSlug,
         reference,
+        postalCode,
         latitude,
         longitude,
         locationPrecision,
@@ -682,6 +698,80 @@ async function publicAttributesOf(
     result.set(row.propertyId, list);
   }
   return result;
+}
+
+// ── Feed dos portais (VRSync, #174) ──────────────────────────────────────────
+
+/**
+ * Oferta pública com o que só os portais recebem. Parte de listPublishedOffers,
+ * com o mesmo corte; `portal` acrescenta o CEP (só quando o anúncio mostra o
+ * bairro, nível exigido pelos portais), o subtipo em vigor, o nome da UF e os
+ * arquivos das fotos.
+ */
+export interface PortalOffer extends PublicOffer {
+  portal: {
+    subtype: PropertySubtype | null;
+    /** CEP em 8 dígitos; null sem CEP ou quando o anúncio não mostra o bairro. */
+    postalCode: string | null;
+    /** Nome da UF ("Bahia"); null no município ainda por confirmar. */
+    stateName: string | null;
+    photos: PortalPhotoFile[];
+  };
+}
+
+/**
+ * Ofertas publicadas e disponíveis para a tela e o feed dos portais (#174).
+ * Com `shared`, só as marcadas para os portais (o feed); sem ele, todas (a
+ * tela mostra as pendências antes de o dono marcar).
+ */
+export async function listPortalOffers(
+  db: Database,
+  { shared = false }: { shared?: boolean } = {},
+): Promise<PortalOffer[]> {
+  const list = await listPublishedOffers(db, shared ? { portals: true } : {});
+  const ids = [...new Set(list.map((offer) => offer.propertyId))];
+  if (ids.length === 0) return [];
+  const rows = await db
+    .select({
+      id: properties.id,
+      postalCode: properties.postalCode,
+      subtype: properties.subtype,
+      stateName: states.name,
+    })
+    .from(properties)
+    .leftJoin(cities, eq(properties.cityCode, cities.ibgeCode))
+    .leftJoin(states, eq(cities.stateCode, states.code))
+    .where(inArray(properties.id, ids));
+  const extra = new Map(rows.map((row) => [row.id, row]));
+  const photos = await portalPhotosByProperty(db, ids);
+  return list.map((offer) => {
+    const row = extra.get(offer.propertyId);
+    // O CEP acompanha o bairro: sem o bairro no anúncio, ele não sai daqui.
+    const showsNeighborhood =
+      precisionAllows(offer.locationPrecision, "neighborhood") && !!offer.location.neighborhood;
+    return {
+      ...offer,
+      portal: {
+        subtype: effectiveSubtype(offer.property.type, row?.subtype),
+        postalCode: showsNeighborhood ? (row?.postalCode ?? null) : null,
+        stateName: offer.location.state ? (row?.stateName ?? null) : null,
+        photos: photos.get(offer.propertyId) ?? [],
+      },
+    };
+  });
+}
+
+/** Marca ou desmarca uma oferta para os portais. Devolve false se a oferta não existe. */
+export async function setPortalSharing(
+  db: Database,
+  offerId: string,
+  share: boolean,
+): Promise<boolean> {
+  const [found] = await db.select({ id: offers.id }).from(offers).where(eq(offers.id, offerId));
+  if (!found) return false;
+  // Sem tocar updated_at: enviar aos portais é uma escolha do dono, não uma mudança do anúncio.
+  await db.update(offers).set({ shareOnPortals: share }).where(eq(offers.id, offerId));
+  return true;
 }
 
 // ── Campos adicionais por tipo de imóvel (ADR-007) ───────────────────────────

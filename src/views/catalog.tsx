@@ -24,6 +24,8 @@ import {
   OFFER_PURPOSES,
   type OfferCondition,
   type OfferPurpose,
+  PROPERTY_SUBTYPE_LABELS,
+  PROPERTY_SUBTYPES,
   PROPERTY_TYPE_LABELS,
   PROPERTY_TYPES,
   type PublicLocation,
@@ -85,14 +87,18 @@ export function characteristicsText(item: CharacteristicsData): string {
 }
 
 /**
- * "Centro, Porto Seguro – BA · Referência: perto da escola"; vazio sem município.
- * Sem a UF (município antigo ainda por confirmar, #163), só o nome.
+ * "Centro, Porto Seguro – BA · Referência: perto da escola · CEP 45810-000";
+ * vazio sem município. Sem a UF (município antigo ainda por confirmar, #163),
+ * só o nome. O CEP só vem a partir da precisão "reference" (publicLocation).
  */
 export function locationText(location: PublicLocation): string {
   if (!location.city) return "";
   const city = location.state ? `${location.city} – ${location.state}` : location.city;
   const place = location.neighborhood ? `${location.neighborhood}, ${city}` : city;
-  return location.reference ? `${place} · Referência: ${location.reference}` : place;
+  const parts = [place];
+  if (location.reference) parts.push(`Referência: ${location.reference}`);
+  if (location.postalCode) parts.push(`CEP ${location.postalCode}`);
+  return parts.join(" · ");
 }
 
 const MAP_WEB = "https://www.openstreetmap.org";
@@ -285,6 +291,7 @@ export function PropertyFields({
   return (
     <>
       <Select name="type" label="Tipo" options={TYPE_OPTIONS} values={values} errors={errors} />
+      <SubtypeSelect values={values} errors={errors} />
       <Input
         name="title"
         label="Título do anúncio"
@@ -371,6 +378,15 @@ function LocationFields({
         hint="Opcional. Rua, número ou ponto conhecido"
       />
       <Input
+        name="postalCode"
+        label="CEP"
+        values={values}
+        errors={errors}
+        inputmode="numeric"
+        maxlength={10}
+        hint="Opcional, exigido pelos portais. Eles mostram só o bairro; o site mostra o CEP a partir da referência."
+      />
+      <Input
         name="latitude"
         label="Latitude"
         {...coordinate}
@@ -395,6 +411,48 @@ function LocationFields({
         </small>
       </p>
     </fieldset>
+  );
+}
+
+/**
+ * Subtipo (#174), agrupado por tipo, para funcionar sem JavaScript; o servidor
+ * confere que o escolhido é do tipo do imóvel. Em branco vale o padrão do tipo.
+ */
+function SubtypeSelect({
+  values,
+  errors,
+}: {
+  values: FormValues;
+  errors: FieldErrors;
+}): JSX.Element {
+  const selected = values.subtype ?? "";
+  return (
+    <p>
+      <label>
+        Subtipo{" "}
+        <select
+          name="subtype"
+          aria-invalid={errors.subtype ? "true" : undefined}
+          aria-describedby={errors.subtype ? "erro-subtype" : undefined}
+        >
+          <option value="">Padrão do tipo</option>
+          {PROPERTY_TYPES.map((type) => (
+            <optgroup label={PROPERTY_TYPE_LABELS[type]}>
+              {PROPERTY_SUBTYPES[type].map((subtype) => (
+                <option value={subtype} selected={selected === subtype} safe>
+                  {PROPERTY_SUBTYPE_LABELS[subtype]}
+                </option>
+              ))}
+            </optgroup>
+          ))}
+        </select>
+      </label>{" "}
+      <small>
+        Opcional. Classifica o anúncio nos portais. Escolha um do tipo do imóvel; o tipo Comercial
+        precisa de um para ir aos portais.
+      </small>{" "}
+      <FieldError name="subtype" errors={errors} />
+    </p>
   );
 }
 

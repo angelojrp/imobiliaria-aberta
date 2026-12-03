@@ -14,6 +14,79 @@ export const PROPERTY_TYPE_LABELS: Record<PropertyType, string> = {
   rural: "Rural (chácara, sítio ou fazenda)",
 };
 
+/**
+ * Subtipo opcional do imóvel (#174), com vocabulário fechado por tipo. Os
+ * portais (VRSync) classificam o anúncio por ele; o site continua pelo tipo.
+ * Sem subtipo vale o padrão do tipo (`PROPERTY_SUBTYPE_DEFAULTS`); o tipo
+ * Comercial não tem padrão, porque nenhum valor serve a sala, loja e galpão.
+ */
+export const PROPERTY_SUBTYPES = {
+  house: ["house", "sobrado", "condo_house", "village_house"],
+  apartment: ["apartment", "penthouse", "kitnet", "studio", "flat", "loft"],
+  land: ["residential_lot", "commercial_lot"],
+  commercial: ["office", "store", "warehouse", "clinic", "commercial_building"],
+  rural: ["farm"],
+} as const satisfies Record<PropertyType, readonly string[]>;
+export type PropertySubtype = (typeof PROPERTY_SUBTYPES)[PropertyType][number];
+
+export const PROPERTY_SUBTYPE_LABELS: Record<PropertySubtype, string> = {
+  house: "Casa",
+  sobrado: "Sobrado",
+  condo_house: "Casa de condomínio",
+  village_house: "Casa de vila",
+  apartment: "Apartamento",
+  penthouse: "Cobertura",
+  kitnet: "Kitnet ou conjugado",
+  studio: "Studio",
+  flat: "Flat",
+  loft: "Loft",
+  residential_lot: "Lote residencial",
+  commercial_lot: "Lote comercial",
+  office: "Sala ou escritório",
+  store: "Loja ou ponto comercial",
+  warehouse: "Galpão ou depósito",
+  clinic: "Consultório",
+  commercial_building: "Prédio comercial",
+  farm: "Chácara, sítio ou fazenda",
+};
+
+/** Subtipo que vale quando o imóvel não tem um; o Comercial não tem. */
+export const PROPERTY_SUBTYPE_DEFAULTS: Record<PropertyType, PropertySubtype | null> = {
+  house: "house",
+  apartment: "apartment",
+  land: "residential_lot",
+  commercial: null,
+  rural: "farm",
+};
+
+/** O subtipo pertence ao tipo? */
+export function isSubtypeOf(type: PropertyType, value: string): value is PropertySubtype {
+  return (PROPERTY_SUBTYPES[type] as readonly string[]).includes(value);
+}
+
+/** Subtipo em vigor: o escolhido, se for do tipo atual, ou o padrão do tipo. */
+export function effectiveSubtype(
+  type: PropertyType,
+  subtype: string | null | undefined,
+): PropertySubtype | null {
+  return subtype && isSubtypeOf(type, subtype) ? subtype : PROPERTY_SUBTYPE_DEFAULTS[type];
+}
+
+/**
+ * CEP (#174): oito dígitos, guardados sem o hífen. Aceita "45810-000",
+ * "45810000" e "45.810-000". Devolve null se não for um CEP.
+ */
+export function parsePostalCode(input: string): string | null {
+  const digits = input.trim().replace(/^(\d{2})\.(\d{3})/, "$1$2");
+  const match = /^(\d{5})-?(\d{3})$/.exec(digits);
+  return match ? `${match[1]}${match[2]}` : null;
+}
+
+/** "45810000" → "45810-000". */
+export function formatPostalCode(digits: string): string {
+  return `${digits.slice(0, 5)}-${digits.slice(5)}`;
+}
+
 /** Venda (preço total) ou aluguel (preço mensal). */
 export const OFFER_PURPOSES = ["sale", "rent"] as const;
 export type OfferPurpose = (typeof OFFER_PURPOSES)[number];
@@ -233,6 +306,11 @@ export interface LocationData {
   /** Endereço da página do bairro (/bairros/:slug); null sem bairro da lista. */
   neighborhoodSlug?: string | null;
   reference: string;
+  /**
+   * CEP em 8 dígitos (#174); null ou ausente sem CEP. O site o mostra junto da
+   * referência; os portais o recebem com o bairro (src/portals/vrsync.ts).
+   */
+  postalCode?: string | null;
   /** Graus decimais como texto ("-12.345600"); null quando não há ponto. */
   latitude: string | null;
   longitude: string | null;
@@ -248,6 +326,8 @@ export interface PublicLocation {
   /** Só com o bairro autorizado e da lista do dono: liga à página do bairro (#176). */
   neighborhoodSlug?: string;
   reference?: string;
+  /** CEP formatado ("45810-000"), só a partir da referência: em muitos municípios ele aponta a rua. */
+  postalCode?: string;
   point?: { latitude: string; longitude: string };
 }
 
@@ -264,6 +344,9 @@ export function publicLocation(location: LocationData): PublicLocation {
     if (location.neighborhoodSlug) result.neighborhoodSlug = location.neighborhoodSlug;
   }
   if (allows("reference") && location.reference) result.reference = location.reference;
+  if (allows("reference") && location.postalCode) {
+    result.postalCode = formatPostalCode(location.postalCode);
+  }
   if (allows("point") && location.latitude !== null && location.longitude !== null) {
     result.point = {
       latitude: trimDecimal(location.latitude),
