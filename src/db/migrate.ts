@@ -1,13 +1,28 @@
 import { fileURLToPath } from "node:url";
 import { migrate } from "drizzle-orm/mysql2/migrator";
+import { linkLegacyCities } from "../catalog/places.js";
 import { loadConfig } from "../config.js";
+import { loadDefaultState } from "../site/settings.js";
 import { createDb, type Database } from "./client.js";
 
 // Pasta drizzle/ na raiz do projeto, válida tanto em src/ (tsx) quanto em dist/ (build).
 const migrationsFolder = fileURLToPath(new URL("../../drizzle", import.meta.url));
 
+/**
+ * Aplica as migrações pendentes e liga os imóveis antigos ao município da
+ * lista do IBGE (#163). A ligação só mexe no que ainda está pendente, então
+ * rodar de novo não muda nada.
+ */
 export async function runMigrations(db: Database): Promise<void> {
   await migrate(db, { migrationsFolder });
+  // Ligação best-effort: o esquema já está atualizado, então uma falha aqui não
+  // pode derrubar o site em modo de manutenção. Ela roda de novo na próxima
+  // inicialização e quando o dono salva a UF padrão.
+  try {
+    await linkLegacyCities(db, await loadDefaultState(db));
+  } catch (error) {
+    console.warn("Não foi possível ligar os imóveis antigos aos municípios do IBGE:", error);
+  }
 }
 
 // Execução direta: npm run db:migrate. Sem top-level await, porque o carregador do

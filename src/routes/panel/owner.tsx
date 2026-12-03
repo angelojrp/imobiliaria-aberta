@@ -63,7 +63,7 @@ export interface OwnerRoutesOptions {
 }
 
 /**
- * Proprietário e autorização de venda (#171, ADR-010). Registrado dentro do
+ * Proprietário e autorização de venda (#171, ADR-011). Registrado dentro do
  * plugin do catálogo: o hook de acesso dele já responde 404 ao corretor que
  * não mantém o imóvel, antes de ler o corpo. Cada função de dados confere o
  * acesso de novo (canManageProperty) e falha fechado.
@@ -100,7 +100,7 @@ export const ownerRoutes: FastifyPluginAsyncTypebox<OwnerRoutesOptions> = async 
       if (!parsed.ok) return rerender(reply, id, { values, errors: parsed.errors }, "fields");
       const result = await saveOwner(db, catalogActorOf(request), id, parsed.value);
       if (result === "not-found") return notFound(reply);
-      // Sem nome, telefone, e-mail nem observações no log (ADR-010).
+      // Sem nome, telefone, e-mail nem observações no log (ADR-011).
       request.log.info("proprietário: dados salvos");
       return redirectTo(reply, id, "proprietario-salvo");
     },

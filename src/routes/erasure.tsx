@@ -31,7 +31,7 @@ const Body = Type.Object(
 );
 
 /**
- * "Apagar meus dados" (#167, ADR-010 §4): o link do e-mail de confirmação
+ * "Apagar meus dados" (#167, ADR-011 §4): o link do e-mail de confirmação
  * apaga o contato sem login. O token é um HMAC sem estado e o "uso único" vem do
  * registro: depois de apagado, o mesmo link cai na página neutra, igual à de um
  * link inválido, que nunca diz se o registro existiu. O GET só mostra a página

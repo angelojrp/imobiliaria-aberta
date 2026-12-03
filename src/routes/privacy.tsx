@@ -47,7 +47,7 @@ function Channels({ identity }: { identity: SiteIdentity }): JSX.Element {
 }
 
 /**
- * Aviso de privacidade (/privacidade, ADR-010 §1), montado a partir da
+ * Aviso de privacidade (/privacidade, ADR-011 §1), montado a partir da
  * identidade do site: quem é o controlador, o que o formulário do anúncio
  * guarda, para quê, com qual base legal, por quanto tempo e como apagar. Existe
  * em toda instalação, porque o formulário do anúncio aponta para ele.

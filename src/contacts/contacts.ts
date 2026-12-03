@@ -25,7 +25,7 @@ import {
 } from "./model.js";
 
 /**
- * Contatos do anúncio (#166) e as regras do ADR-010: quem vê (a mesma regra
+ * Contatos do anúncio (#166) e as regras do ADR-011: quem vê (a mesma regra
  * do catálogo, managedPropertiesFilter), prazo de guarda, anonimização e a
  * limpeza idempotente. Nenhuma consulta pública passa por aqui.
  */
@@ -34,7 +34,7 @@ import {
 const OPEN_STATUSES = [...OPEN_CONTACT_STATUSES];
 const ENDED_STATUSES = [...ENDED_CONTACT_STATUSES];
 
-/** Janela em que o mesmo telefone na mesma oferta atualiza o pedido aberto (ADR-010 §7). */
+/** Janela em que o mesmo telefone na mesma oferta atualiza o pedido aberto (ADR-011 §7). */
 const REPEAT_WINDOW_MS = 24 * 60 * 60 * 1000;
 
 /**
@@ -51,14 +51,14 @@ export function retentionCutoff(now: Date): Date {
   return cutoff;
 }
 
-/** Só o dia, sem a hora (ADR-010 §5): o que fica de uma linha anonimizada. */
+/** Só o dia, sem a hora (ADR-011 §5): o que fica de uma linha anonimizada. */
 function dayOf(date: Date): Date {
   return new Date(Date.UTC(date.getUTCFullYear(), date.getUTCMonth(), date.getUTCDate()));
 }
 
 /**
  * Contato que o painel pode mostrar: ainda com os dados e dentro do prazo. As
- * consultas escondem o vencido mesmo antes da limpeza rodar (ADR-010 §3). A
+ * consultas escondem o vencido mesmo antes da limpeza rodar (ADR-011 §3). A
  * agenda (#169) usa a mesma condição para mostrar o nome do interessado.
  */
 export function activeContact(now: Date): SQL {
@@ -73,7 +73,7 @@ export function activeContact(now: Date): SQL {
 }
 
 /**
- * Quem vê o contato (ADR-010 §2): dono e assistente, todos; o corretor, os de
+ * Quem vê o contato (ADR-011 §2): dono e assistente, todos; o corretor, os de
  * imóveis que ele mantém e os atribuídos a ele (#168), mesmo de imóvel alheio.
  */
 function accessFilter(actor: CatalogActor): SQL | undefined {
@@ -153,7 +153,7 @@ export async function saveContactRequest(
   });
 }
 
-/** Janela em que um endereço de e-mail recebe, no máximo, uma confirmação (ADR-010 §7). */
+/** Janela em que um endereço de e-mail recebe, no máximo, uma confirmação (ADR-011 §7). */
 const CONFIRMATION_WINDOW_MS = 24 * 60 * 60 * 1000;
 
 /**
@@ -201,7 +201,7 @@ export async function releaseConfirmation(db: Database, id: string): Promise<voi
 /**
  * Contato que o link "Apagar meus dados" do e-mail ainda pode apagar (#167):
  * existe e ainda tem dados pessoais. O link não passa pela matriz de acesso do
- * painel: quem autentica é o token (ADR-010 §4).
+ * painel: quem autentica é o token (ADR-011 §4).
  */
 export async function hasPersonalData(db: Database, id: string): Promise<boolean> {
   const [row] = await db
@@ -399,7 +399,7 @@ export interface MonthSummary {
  * Totais do mês do ator: contatos que chegaram, fechados e perdidos (pelo dia
  * do encerramento) e o motivo mais comum da perda. Só contagens: conta também
  * o contato já anonimizado, porque a linha guarda a etapa e o motivo sem
- * identificação (ADR-010 §5). Empate no motivo vale o primeiro da lista fixa.
+ * identificação (ADR-011 §5). Empate no motivo vale o primeiro da lista fixa.
  */
 export async function monthSummary(
   db: Database,
@@ -554,7 +554,7 @@ export async function setContactStage(
 }
 
 /**
- * Apaga a identificação de contatos (ADR-010 §5): nome, telefone, e-mail e
+ * Apaga a identificação de contatos (ADR-011 §5): nome, telefone, e-mail e
  * mensagem somem e as datas ficam só com o dia. O contato fechado ou perdido
  * mantém a etapa e o motivo; o que estava aberto passa a perdido, "sem
  * retorno". Ficam a oferta, o tipo, o período, a origem e os dias de chegada
@@ -622,7 +622,7 @@ export async function eraseContact(
 }
 
 /**
- * Aplica o prazo de guarda (ADR-010 §3), idempotente: anonimiza os contatos
+ * Aplica o prazo de guarda (ADR-011 §3), idempotente: anonimiza os contatos
  * fechados ou perdidos há mais de 6 meses e encerra e anonimiza os abertos sem nenhuma
  * alteração há 6 meses. Devolve quantos foram apagados.
  */

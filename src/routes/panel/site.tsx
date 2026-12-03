@@ -2,6 +2,7 @@ import type { FastifyPluginAsyncTypebox } from "@fastify/type-provider-typebox";
 import type { FastifyReply } from "fastify";
 import { Type } from "typebox";
 import { MAX_PHOTO_BYTES } from "../../catalog/photos.js";
+import { linkLegacyCities, listStates, type State } from "../../catalog/places.js";
 import type { Database } from "../../db/client.js";
 import { type ImageRejection, MAX_IMAGE_SIDE, sanitizeImage } from "../../media/images.js";
 import type { MediaStorage } from "../../media/storage.js";
@@ -157,6 +158,7 @@ const ProfileBody = Type.Object(
     hours: Type.Optional(Type.String({ maxLength: 1000 })),
     replyDeadline: Type.Optional(Type.String({ maxLength: 1000 })),
     appearance: Type.Optional(Type.String({ maxLength: 20 })),
+    state: Type.Optional(Type.String({ maxLength: 10 })),
   },
   { additionalProperties: false },
 );
@@ -214,6 +216,7 @@ function profileValues(identity: SiteIdentity): SiteProfileInput {
     hours: identity.hours ?? "",
     replyDeadline: identity.replyDeadline ?? "",
     appearance: identity.appearance,
+    state: identity.defaultState ?? "",
   };
 }
 
@@ -348,11 +351,14 @@ function SitePage({
   shell,
   tab,
   state,
+  states,
 }: {
   identity: SiteIdentity;
   shell: PanelShell;
   tab: SiteTab;
   state: PageState;
+  /** UFs da lista do IBGE, para a UF padrão (#163). */
+  states: readonly State[];
 }): JSX.Element {
   const csrf = shell.csrf;
   const values = state.values ?? profileValues(identity);
@@ -428,6 +434,26 @@ function SitePage({
               <FieldError message={errors.cities} />
             </p>
             <p>{`Cada cidade com até ${CITY_MAX} caracteres. Elas aparecem no topo do site.`}</p>
+            <p>
+              <label>
+                UF padrão{" "}
+                <select name="state">
+                  <option value="" selected={!values.state}>
+                    Nenhuma
+                  </option>
+                  {states.map((option) => (
+                    <option value={option.code} selected={values.state === option.code} safe>
+                      {`${option.name} (${option.code})`}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <FieldError message={errors.state} />
+            </p>
+            <p class="hint">
+              O cadastro de imóveis já começa com a lista de municípios desta UF. Ela também resolve
+              os municípios antigos com o mesmo nome em mais de uma UF.
+            </p>
             <p>
               <label>
                 WhatsApp com DDD{" "}
@@ -670,7 +696,10 @@ export const siteRoutes: FastifyPluginAsyncTypebox<SiteRoutesOptions> = async (
   ) => {
     const identity = await site.identity();
     const shell = panelShell(reply.request, reply, identity.name);
-    const html = await (<SitePage identity={identity} shell={shell} tab={tab} state={state} />);
+    const states = await listStates(db);
+    const html = await (
+      <SitePage identity={identity} shell={shell} tab={tab} state={state} states={states} />
+    );
     return reply.code(status).type("text/html; charset=utf-8").send(html);
   };
   const back = (reply: FastifyReply, notice: NoticeCode, tab: SiteTab = "dados") =>
@@ -724,10 +753,20 @@ export const siteRoutes: FastifyPluginAsyncTypebox<SiteRoutesOptions> = async (
         hours: body.hours ?? "",
         replyDeadline: body.replyDeadline ?? "",
         appearance: body.appearance ?? "",
+        state: body.state ?? "",
       };
-      const parsed = parseSiteProfile(values);
+      const states = await listStates(db);
+      const parsed = parseSiteProfile(
+        values,
+        states.map((option) => option.code),
+      );
       if (!parsed.ok) return render(reply, { values, errors: parsed.errors }, 400);
       await saveSiteProfile(db, parsed.profile);
+      // Com a UF padrão, os municípios antigos de nome repetido em várias UFs se resolvem (#163).
+      if (parsed.profile.defaultState) {
+        const linked = await linkLegacyCities(db, parsed.profile.defaultState);
+        if (linked > 0) request.log.info({ linked }, "catálogo: municípios antigos ligados");
+      }
       request.log.info("identidade: dados do site salvos");
       return back(reply, "dados-salvos");
     },

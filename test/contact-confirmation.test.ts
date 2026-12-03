@@ -48,7 +48,8 @@ const house: PropertyInput = {
   parkingSpaces: 1,
   builtArea: 120,
   landArea: 300,
-  city: "Cidade Exemplo",
+  cityCode: 2925303, // Porto Seguro (BA)
+  city: "",
   neighborhood: "Centro",
   reference: "",
   latitude: null,
@@ -217,7 +218,7 @@ describe("confirmação do pedido por e-mail (#167)", async () => {
         expect(body).toContain("até amanhã às 12h");
         expect(body).toContain("Manhã");
         expect(body).toContain(house.title);
-        expect(body).toContain("Centro, Cidade Exemplo");
+        expect(body).toContain("Centro, Porto Seguro – BA");
         expect(body).toContain("Apagar meus dados");
         expect(body).toContain("/privacidade");
       }

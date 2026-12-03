@@ -12,7 +12,7 @@ import type { ContactRequest } from "./model.js";
 /** Endereço da página "Apagar meus dados" (GET mostra, POST apaga). */
 export const ERASE_PATH = "/privacidade/apagar";
 
-/** Link "Apagar meus dados" do e-mail: o id do contato e o token (ADR-010 §4), na querystring. */
+/** Link "Apagar meus dados" do e-mail: o id do contato e o token (ADR-011 §4), na querystring. */
 export function eraseLink(baseUrl: string, secret: string, contactId: string): string {
   const url = new URL(ERASE_PATH, baseUrl);
   url.searchParams.set("c", contactId);
@@ -51,7 +51,7 @@ export interface ConfirmationRequest {
 /**
  * Envia a confirmação do pedido (#167). Falha de envio ou de montagem devolve a
  * reserva do contato e registra só o código do erro: nunca o destinatário, o
- * contato nem o texto (ADR-010 §8). O pedido já está gravado, então a falha não
+ * contato nem o texto (ADR-011 §8). O pedido já está gravado, então a falha não
  * volta para quem preencheu o formulário.
  */
 export async function sendConfirmation(

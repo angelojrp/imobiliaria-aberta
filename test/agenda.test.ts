@@ -39,7 +39,8 @@ const house: PropertyInput = {
   parkingSpaces: 1,
   builtArea: 120,
   landArea: 300,
-  city: "Cidade Exemplo",
+  cityCode: 2925303, // Porto Seguro (BA)
+  city: "",
   neighborhood: "Centro",
   reference: "Rua Exemplo, 100",
   latitude: "-14.123456",
@@ -188,7 +189,7 @@ describe("agenda de visitas (#169)", async () => {
       expect(message?.text).toContain("Olá, Ana!");
       expect(message?.text).toContain("Hora: 10:00 (horário de Brasília)");
       expect(message?.text).toContain(`${visitDay.slice(8, 10)}/${visitDay.slice(5, 7)}`);
-      expect(message?.text).toContain("Local: Centro, Cidade Exemplo");
+      expect(message?.text).toContain("Local: Centro, Porto Seguro – BA");
       expect(message?.text).toContain("Corretora Exemplo, pelo telefone");
       expect(message?.text).toContain("/privacidade/apagar?c=");
       // A precisão do anúncio é o bairro: a referência e o ponto não saem.
@@ -200,7 +201,7 @@ describe("agenda de visitas (#169)", async () => {
       expect(ics).toContain("SEQUENCE:0");
       expect(ics).toContain(`DTSTART:${visitDay.replace(/-/g, "")}T130000Z`);
       expect(ics).toContain(`DTEND:${visitDay.replace(/-/g, "")}T140000Z`);
-      expect(ics).toContain("LOCATION:Centro\\, Cidade Exemplo");
+      expect(ics).toContain("LOCATION:Centro\\, Porto Seguro – BA");
       expect(ics).not.toContain("Rua Exemplo");
       expect(ics).not.toContain("-14.12");
     });
@@ -589,7 +590,7 @@ describe("agenda de visitas (#169)", async () => {
       expect(body).toContain("BEGIN:VCALENDAR");
       expect(body).toContain(`SUMMARY:Visita: Ana · ${house.title}`);
       expect(body).toContain(`UID:visita-${first?.id}@`);
-      expect(body).toContain("LOCATION:Centro\\, Cidade Exemplo");
+      expect(body).toContain("LOCATION:Centro\\, Porto Seguro – BA");
       expect(body).toContain(`/painel/agenda/${first?.id}`);
       expect(body).not.toContain("Souza");
       expect(body).not.toContain("987654321");

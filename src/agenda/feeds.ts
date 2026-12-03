@@ -1,17 +1,17 @@
 import { createHash, randomBytes } from "node:crypto";
-import { and, asc, eq, gte, lt, ne } from "drizzle-orm";
+import { and, asc, eq, gte, lt, ne, sql } from "drizzle-orm";
 import { decryptSecret, encryptSecret } from "../auth/email-settings.js";
 import { publicLocation } from "../catalog/model.js";
 import { activeContact, retentionCutoff } from "../contacts/contacts.js";
 import type { Database } from "../db/client.js";
-import { calendarFeeds, contacts, properties, visits } from "../db/schema.js";
+import { calendarFeeds, cities, contacts, properties, visits } from "../db/schema.js";
 import { listingCode } from "../routes/listing.js";
 import { locationText } from "../views/catalog.js";
 import { buildCalendar, type CalendarEvent } from "./ical.js";
 import { firstName, VISIT_DURATION_MS, VISIT_STATUS_LABELS, type VisitStatus } from "./model.js";
 
 /**
- * Assinatura da agenda no celular (#169, ADR-010 §6): um endereço com chave
+ * Assinatura da agenda no celular (#169, ADR-011 §6): um endereço com chave
  * por usuário, que o aplicativo de calendário lê sem login. A chave é
  * aleatória, guardada como hash SHA-256 (para achar o usuário) e cifrada (para o
  * painel mostrar o endereço de novo). O endereço mostra só as visitas do próprio
@@ -142,7 +142,9 @@ export async function buildFeed({
       guestName: visits.guestName,
       propertyId: properties.id,
       title: properties.title,
-      city: properties.city,
+      // O município da lista (#163) vale sobre o texto antigo, que só resta nos imóveis por confirmar.
+      city: sql<string>`coalesce(${cities.name}, ${properties.city})`,
+      state: cities.stateCode,
       neighborhood: properties.neighborhood,
       reference: properties.reference,
       latitude: properties.latitude,
@@ -151,6 +153,7 @@ export async function buildFeed({
     })
     .from(visits)
     .innerJoin(properties, eq(visits.propertyId, properties.id))
+    .leftJoin(cities, eq(properties.cityCode, cities.ibgeCode))
     .leftJoin(contacts, and(eq(visits.contactId, contacts.id), activeContact(now)))
     .where(
       and(

@@ -60,7 +60,7 @@ function WhatsappLink({ chatUrl }: { chatUrl: string | undefined }): JSX.Element
  * Bloco "Quero visitar este imóvel" (#166, protótipo P06): nome, telefone,
  * visita ou informação, melhor período, mensagem opcional e o consentimento.
  * Funciona sem JavaScript: POST normal, com CSRF, campo isca e carimbo de
- * horário (ADR-010 §7).
+ * horário (ADR-011 §7).
  */
 export function ContactRequestBlock({
   listingId,

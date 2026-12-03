@@ -11,7 +11,7 @@ import { properties, propertyOwners } from "../db/schema.js";
 import { type AuthorizationType, daysUntil, noticeLimit, type OwnerInput } from "./model.js";
 
 /**
- * Proprietário e autorização de venda (#171, ADR-010). Quem vê é a mesma
+ * Proprietário e autorização de venda (#171, ADR-011). Quem vê é a mesma
  * regra do catálogo (canManageProperty): dono e assistente, todos; o corretor,
  * os imóveis que ele mantém. Nenhuma consulta pública passa por aqui.
  */
@@ -79,7 +79,7 @@ export async function saveOwner(
 }
 
 /**
- * "Apagar dados do proprietário" (ADR-010 §4): remove a linha, com o nome, o
+ * "Apagar dados do proprietário" (ADR-011 §4): remove a linha, com o nome, o
  * telefone, as observações e a autorização. O imóvel não muda. Devolve false
  * se o imóvel é inexistente ou alheio; apagar de quem não tem dados é um sucesso.
  */

@@ -1,7 +1,7 @@
 {
   "version": "5",
   "dialect": "mysql",
-  "id": "53b1079a-69d1-42e0-991f-968e11d054a5",
+  "id": "8f705a85-70f5-4efb-bd99-2ffce5380508",
   "prevId": "4ca5d938-fb44-4fbb-9966-a2bbde03db0f",
   "tables": {
     "accounts": {
@@ -168,6 +168,67 @@
           "name": "app_settings_key",
           "columns": [
             "key"
+          ]
+        }
+      },
+      "uniqueConstraints": {},
+      "checkConstraint": {}
+    },
+    "cities": {
+      "name": "cities",
+      "columns": {
+        "ibge_code": {
+          "name": "ibge_code",
+          "type": "int unsigned",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "name": {
+          "name": "name",
+          "type": "varchar(60)",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "state_code": {
+          "name": "state_code",
+          "type": "char(2)",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        }
+      },
+      "indexes": {
+        "cities_state_name_idx": {
+          "name": "cities_state_name_idx",
+          "columns": [
+            "state_code",
+            "name"
+          ],
+          "isUnique": false
+        }
+      },
+      "foreignKeys": {
+        "cities_state_code_states_code_fk": {
+          "name": "cities_state_code_states_code_fk",
+          "tableFrom": "cities",
+          "tableTo": "states",
+          "columnsFrom": [
+            "state_code"
+          ],
+          "columnsTo": [
+            "code"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {
+        "cities_ibge_code": {
+          "name": "cities_ibge_code",
+          "columns": [
+            "ibge_code"
           ]
         }
       },
@@ -482,6 +543,13 @@
           "notNull": false,
           "autoincrement": false
         },
+        "city_code": {
+          "name": "city_code",
+          "type": "int unsigned",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
         "city": {
           "name": "city",
           "type": "varchar(100)",
@@ -528,20 +596,6 @@
           "autoincrement": false,
           "default": "'city'"
         },
-        "video_url": {
-          "name": "video_url",
-          "type": "varchar(500)",
-          "primaryKey": false,
-          "notNull": false,
-          "autoincrement": false
-        },
-        "tour_url": {
-          "name": "tour_url",
-          "type": "varchar(500)",
-          "primaryKey": false,
-          "notNull": false,
-          "autoincrement": false
-        },
         "responsible_member_id": {
           "name": "responsible_member_id",
           "type": "varchar(36)",
@@ -581,6 +635,19 @@
         }
       },
       "foreignKeys": {
+        "properties_city_code_cities_ibge_code_fk": {
+          "name": "properties_city_code_cities_ibge_code_fk",
+          "tableFrom": "properties",
+          "tableTo": "cities",
+          "columnsFrom": [
+            "city_code"
+          ],
+          "columnsTo": [
+            "ibge_code"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
         "properties_responsible_member_id_team_members_id_fk": {
           "name": "properties_responsible_member_id_team_members_id_fk",
           "tableFrom": "properties",
@@ -1004,6 +1071,51 @@
           "name": "sessions_token_unique",
           "columns": [
             "token"
+          ]
+        }
+      },
+      "checkConstraint": {}
+    },
+    "states": {
+      "name": "states",
+      "columns": {
+        "code": {
+          "name": "code",
+          "type": "char(2)",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "ibge_code": {
+          "name": "ibge_code",
+          "type": "tinyint unsigned",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "name": {
+          "name": "name",
+          "type": "varchar(40)",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {},
+      "compositePrimaryKeys": {
+        "states_code": {
+          "name": "states_code",
+          "columns": [
+            "code"
+          ]
+        }
+      },
+      "uniqueConstraints": {
+        "states_ibge_code_unique": {
+          "name": "states_ibge_code_unique",
+          "columns": [
+            "ibge_code"
           ]
         }
       },

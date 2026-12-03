@@ -1,7 +1,7 @@
 import { createHmac, hkdfSync, timingSafeEqual } from "node:crypto";
 
 /**
- * Proteção dos formulários públicos sem captcha de terceiros (ADR-010 §7):
+ * Proteção dos formulários públicos sem captcha de terceiros (ADR-011 §7):
  * campo isca, carimbo de horário assinado e teto global por hora. O limite por
  * IP fica no @fastify/rate-limit da rota, só na memória.
  */

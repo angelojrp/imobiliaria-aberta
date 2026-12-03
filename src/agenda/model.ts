@@ -27,7 +27,7 @@ export function isVisitStatus(value: string): value is VisitStatus {
 /** Toda visita dura uma hora: é o bloco do calendário e a janela do aviso de horário ocupado. */
 export const VISIT_DURATION_MS = 60 * 60 * 1000;
 
-/** Tamanho máximo do retorno da visita (texto livre, ADR-010 §1). */
+/** Tamanho máximo do retorno da visita (texto livre, ADR-011 §1). */
 export const FEEDBACK_MAX = MESSAGE_MAX;
 
 /**
@@ -82,7 +82,7 @@ export function isDay(value: string): boolean {
   return brasiliaToDate(value, "00:00") !== null;
 }
 
-/** Primeiro nome, o único que sai na assinatura do calendário (ADR-010 §6). */
+/** Primeiro nome, o único que sai na assinatura do calendário (ADR-011 §6). */
 export function firstName(name: string): string {
   return name.trim().split(/\s+/)[0] ?? "";
 }

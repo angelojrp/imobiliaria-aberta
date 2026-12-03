@@ -85,6 +85,105 @@ export function formatOfferPrice(purpose: OfferPurpose, cents: number): string {
 }
 
 /**
+ * Condições da oferta (#153), marcadas pelo corretor. Cada código é também o
+ * nome da coluna em `offers` (camelCase no Drizzle). As de venda e de aluguel
+ * valem só para a finalidade; a documentação em dia vale para as duas.
+ */
+export const SALE_CONDITIONS = ["acceptsFinancing", "acceptsFgts", "acceptsExchange"] as const;
+export const RENT_CONDITIONS = [
+  "acceptsPets",
+  "furnished",
+  "suretyInsurance",
+  "securityDeposit",
+] as const;
+export const COMMON_CONDITIONS = ["documentsOk"] as const;
+export type OfferCondition =
+  | (typeof SALE_CONDITIONS)[number]
+  | (typeof RENT_CONDITIONS)[number]
+  | (typeof COMMON_CONDITIONS)[number];
+
+export const CONDITION_LABELS: Record<OfferCondition, string> = {
+  acceptsFinancing: "Aceita financiamento",
+  acceptsFgts: "Aceita FGTS",
+  acceptsExchange: "Aceita permuta",
+  acceptsPets: "Aceita animais",
+  furnished: "Mobiliado",
+  suretyInsurance: "Aceita seguro-fiança",
+  securityDeposit: "Aceita caução",
+  documentsOk: "Documentação em dia",
+};
+
+/** Todas as condições desmarcadas. */
+export function noConditions(): Record<OfferCondition, boolean> {
+  return Object.fromEntries(
+    [...SALE_CONDITIONS, ...RENT_CONDITIONS, ...COMMON_CONDITIONS].map((name) => [name, false]),
+  ) as Record<OfferCondition, boolean>;
+}
+
+/** Condições que se aplicam à finalidade, na ordem em que aparecem. */
+export function conditionsFor(purpose: OfferPurpose): readonly OfferCondition[] {
+  return [...(purpose === "sale" ? SALE_CONDITIONS : RENT_CONDITIONS), ...COMMON_CONDITIONS];
+}
+
+/** Condições marcadas, só as que valem para a finalidade. */
+export function markedConditions(
+  purpose: OfferPurpose,
+  flags: Readonly<Record<OfferCondition, boolean>>,
+): OfferCondition[] {
+  return conditionsFor(purpose).filter((condition) => flags[condition]);
+}
+
+/** O IPTU é informado por mês ou por ano; o anúncio sempre mostra por mês. */
+export const IPTU_PERIODS = ["month", "year"] as const;
+export type IptuPeriod = (typeof IPTU_PERIODS)[number];
+
+export const IPTU_PERIOD_LABELS: Record<IptuPeriod, string> = {
+  month: "por mês",
+  year: "por ano",
+};
+
+export function isIptuPeriod(value: string): value is IptuPeriod {
+  return (IPTU_PERIODS as readonly string[]).includes(value);
+}
+
+/** IPTU por mês, em centavos (o anual é dividido por 12 e arredondado). */
+export function iptuMonthlyCents(iptuCents: number | null, period: IptuPeriod): number | null {
+  if (iptuCents === null) return null;
+  return period === "year" ? Math.round(iptuCents / 12) : iptuCents;
+}
+
+/**
+ * Custos mensais que o anúncio mostra em "Quanto custa por mês". `monthlyTotalCents`
+ * (aluguel + condomínio + IPTU) só existe no aluguel: na venda o preço é único.
+ */
+export interface MonthlyCosts {
+  condoFeeCents: number | null;
+  iptuMonthlyCents: number | null;
+  monthlyTotalCents: number | null;
+}
+
+/**
+ * Custos do anúncio, ou null quando nem condomínio nem IPTU foram informados
+ * (ofertas anteriores à #153): o anúncio fica sem o bloco.
+ */
+export function monthlyCosts(offer: {
+  purpose: OfferPurpose;
+  priceCents: number;
+  condoFeeCents: number | null;
+  iptuCents: number | null;
+  iptuPeriod: IptuPeriod;
+}): MonthlyCosts | null {
+  const iptu = iptuMonthlyCents(offer.iptuCents, offer.iptuPeriod);
+  if (offer.condoFeeCents === null && iptu === null) return null;
+  return {
+    condoFeeCents: offer.condoFeeCents,
+    iptuMonthlyCents: iptu,
+    monthlyTotalCents:
+      offer.purpose === "rent" ? offer.priceCents + (offer.condoFeeCents ?? 0) + (iptu ?? 0) : null,
+  };
+}
+
+/**
  * Precisão da localização que o anúncio pode mostrar, da menor para a maior.
  * Cada nível inclui os anteriores: o município aparece sempre; o bairro a partir
  * de "neighborhood"; a referência a partir de "reference"; o ponto só em "point".
@@ -110,7 +209,13 @@ export function precisionAllows(authorized: LocationPrecision, level: LocationPr
 
 /** Localização completa, como o painel guarda. */
 export interface LocationData {
+  /**
+   * Nome do município: o oficial, da lista do IBGE (#163), ou o texto antigo
+   * de um imóvel cujo município ainda não foi confirmado. Vazio sem município.
+   */
   city: string;
+  /** Sigla da UF do município da lista; null enquanto ele não foi confirmado. */
+  state: string | null;
   neighborhood: string;
   reference: string;
   /** Graus decimais como texto ("-12.345600"); null quando não há ponto. */
@@ -122,6 +227,8 @@ export interface LocationData {
 /** Só a parte da localização que o corretor autorizou mostrar no site. */
 export interface PublicLocation {
   city: string;
+  /** Sigla da UF; ausente só no imóvel com o município ainda por confirmar. */
+  state?: string;
   neighborhood?: string;
   reference?: string;
   point?: { latitude: string; longitude: string };
@@ -133,6 +240,7 @@ export interface PublicLocation {
  */
 export function publicLocation(location: LocationData): PublicLocation {
   const result: PublicLocation = { city: location.city };
+  if (location.city && location.state) result.state = location.state;
   const allows = (level: LocationPrecision) => precisionAllows(location.locationPrecision, level);
   if (allows("neighborhood") && location.neighborhood) result.neighborhood = location.neighborhood;
   if (allows("reference") && location.reference) result.reference = location.reference;

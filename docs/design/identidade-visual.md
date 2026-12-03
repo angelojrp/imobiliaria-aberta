@@ -116,6 +116,8 @@ Cada componente é uma classe no CSS base. Estado, cor e variação são classe 
 | Rodapé | `.ftr`, `.ftr-bottom` | Contatos, redes, cidades e CRECI quando houver. |
 | Estado vazio | `.empty` | Ícone, frase curta e uma ação. |
 | Painel | `.pn`, `.pn-side`, `.pn-nav`, `.pn-link`, `.pn-main`, `.pn-head`, `.tabs`/`.tab`, `.seg`/`.seg-item` (alternância Lista / Etapas), `.board`/`.board-col`/`.board-card` (quadro de etapas dos contatos, #170), `.month-summary`, `.prop-row`, `.offer`, `.form-grid`, `.drop`, `.ph-grid`/`.ph-item`, `.chk` (verificações do instalador), `.steps`, `.update` | Menu lateral a partir de 880 px; abas e menu rolam na horizontal no celular. |
+| Tabela de dados | `.table-wrap` > `table.data-table`; `.num` nas colunas de números; `.cell-sub` para a linha de apoio sob o nome | `th scope="col"` no cabeçalho e `th scope="row"` no nome de cada linha. A caixa rola na horizontal no celular; a página não. |
+| Barras de proporção | `ul.bars` > `li` com `.bar-label` e `meter.bar` | O número (e a porcentagem) fica em texto; o `<meter>` é decorativo (`aria-hidden`). Sem `style=`: a largura vem de `value` e `max`. |
 | Diálogo | `<dialog class="dlg">` + `.dlg-acts` | `showModal()`, foco inicial em "Cancelar", Esc fecha e o foco volta ao botão de origem. Sem JavaScript, a confirmação é uma página. No painel, use `ConfirmLink` e `ConfirmContent` de `src/views/panel.tsx`; o `assets/confirmar.js` monta o diálogo. |
 | Estrutura do painel | `PanelPage`, `PanelHead`, `Chip` (`src/views/panel.tsx`); `.pn`, `.pn-side`, `.pn-main`, `.tabs`, `.prop-row`, `.offer`, `.ph-grid`, `.drop`, `.list`, `.auth-card` | Menu lateral a partir de 880 px; no celular, uma faixa que rola. Os campos sem classe dos formulários do painel ganham o visual do sistema. |
 

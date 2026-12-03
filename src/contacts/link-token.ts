@@ -1,7 +1,7 @@
 import { createHmac, hkdfSync, timingSafeEqual } from "node:crypto";
 
 /**
- * Token dos links por e-mail enviados a quem deixou dados (ADR-010 §4): sem
+ * Token dos links por e-mail enviados a quem deixou dados (ADR-011 §4): sem
  * estado, sem tabela. O token é HMAC-SHA256(chave, finalidade + ":" + id), com a
  * chave derivada do AUTH_SECRET por HKDF. Cada finalidade tem o seu token, então
  * o link de apagar um contato não serve para outra ação.

@@ -19,7 +19,7 @@ const Query = Type.Object(
 const RATE_LIMIT = { max: 60, timeWindow: "1 minute" };
 
 /**
- * Assinatura da agenda no celular (#169, ADR-010 §6): GET /agenda.ics?chave=,
+ * Assinatura da agenda no celular (#169, ADR-011 §6): GET /agenda.ics?chave=,
  * lido pelo aplicativo de calendário sem login. Chave ausente, desconhecida,
  * trocada ou desligada responde o mesmo 404. A chave vai na querystring, que o
  * log de requisição descarta.

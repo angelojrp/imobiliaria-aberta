@@ -1,4 +1,4 @@
-# ADR-010 — Dados pessoais de interessados, inscritos em alertas e proprietários
+# ADR-011 — Dados pessoais de interessados, inscritos em alertas e proprietários
 
 - **Status:** Aceito · regras de produto validadas nos protótipos da rodada de 02/12/2026; detalhes técnicos pelo agente autônomo na issue #165, a confirmar na revisão do PR
 - **Data:** 2026-12-02
@@ -193,7 +193,7 @@ Nenhum serviço de terceiros entra no site, e a tentativa recusada não é regis
 | #175 | tabela `search_alerts`, dupla adesão, descadastro e limite de confirmações |
 | #152, #154, #155, #174, #177 | só contagens; acrescentam o próprio caso ao teste-sentinela |
 
-As regras normativas estão no [blueprint backend](../../architecture/blueprint/blueprint-backend.yaml) (`personal_data`) e no [handbook backend](../../architecture/handbook/handbook-backend.md#11-dados-pessoais-de-terceiros-adr-010), com o checklist em [§7](../../architecture/handbook/handbook-backend.md#7-checklist-de-segurança).
+As regras normativas estão no [blueprint backend](../../architecture/blueprint/blueprint-backend.yaml) (`personal_data`) e no [handbook backend](../../architecture/handbook/handbook-backend.md#11-dados-pessoais-de-terceiros-adr-011), com o checklist em [§7](../../architecture/handbook/handbook-backend.md#7-checklist-de-segurança).
 
 ---
 

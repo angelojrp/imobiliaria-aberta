@@ -2,7 +2,7 @@ import { isVisitOrigin, type VisitOrigin } from "../site/origin.js";
 import { normalizeEmail, normalizeWhatsapp } from "../site/settings.js";
 
 /**
- * Vocabulário dos contatos (pedidos de visita e de informação, #166, ADR-010).
+ * Vocabulário dos contatos (pedidos de visita e de informação, #166, ADR-011).
  * Os códigos (em inglês) vão para o banco; os rótulos, para as telas.
  */
 
@@ -57,7 +57,7 @@ export const OPEN_CONTACT_STATUSES: readonly ContactStatus[] = [
   "proposal",
 ];
 
-/** Etapas que encerram o atendimento e iniciam o prazo de guarda (ADR-010 §3). */
+/** Etapas que encerram o atendimento e iniciam o prazo de guarda (ADR-011 §3). */
 export const ENDED_CONTACT_STATUSES: readonly ContactStatus[] = ["closed", "lost"];
 
 /** Motivo da perda (#170): obrigatório ao marcar o contato como perdido. */
@@ -98,7 +98,7 @@ export function isContactStatus(value: string): value is ContactStatus {
 }
 
 /**
- * Texto do consentimento, versionado (ADR-010 §1). Mudar o texto cria uma
+ * Texto do consentimento, versionado (ADR-011 §1). Mudar o texto cria uma
  * versão nova; as linhas antigas mantêm a delas. A v2 (#167) acrescenta o
  * e-mail, que o formulário passa a aceitar; as linhas da v1 seguem com a v1.
  */
@@ -106,11 +106,11 @@ export const CONSENT_VERSION = "contact-v2";
 export const CONSENT_TEXT =
   "Autorizo o uso do meu nome, telefone e e-mail (se informado) só para o contato sobre este imóvel. Os dados são apagados 6 meses depois do atendimento.";
 
-/** Orientação junto de todo campo de texto livre (ADR-010 §1). */
+/** Orientação junto de todo campo de texto livre (ADR-011 §1). */
 export const FREE_TEXT_GUIDANCE =
   "Não anote documentos, dados bancários nem informações de saúde, religião ou política.";
 
-/** Prazo de guarda, fixo no código (ADR-010 §3): não é configurável. */
+/** Prazo de guarda, fixo no código (ADR-011 §3): não é configurável. */
 export const RETENTION_MONTHS = 6;
 
 export const NAME_MIN = 2;
@@ -162,7 +162,7 @@ export const CONTACT_FORM_MESSAGES = {
 
 /**
  * Confere o formulário do anúncio. Sem o consentimento marcado, o pedido não
- * é aceito (ADR-010 §1). O telefone usa a regra do WhatsApp do site (DDD e 8
+ * é aceito (ADR-011 §1). O telefone usa a regra do WhatsApp do site (DDD e 8
  * ou 9 dígitos).
  */
 export function parseContactForm(

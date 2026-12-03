@@ -16,7 +16,8 @@ Restrições que valem para toda a interface:
 
 - **CSP só com `'self'`** (`src/csp.ts`): nenhum `style=`, `<style>`, `<script>` inline nem recurso de terceiros. A única exceção é o vídeo e o tour 360° incorporados na página do imóvel, após o toque do visitante ([§11](#11-vídeo-e-tour-360-por-link-com-incorporação-após-o-toque)).
 - **Hospedagem compartilhada** ([ADR-002](adr-002-stack-da-aplicacao.md)): sem etapa de build de front-end e sem biblioteca nativa.
-- **Sem dados de visitantes**: o site não guarda nada de quem só visita. O que o visitante envia por um formulário (pedido de visita, alerta) segue o [ADR-010](adr-010-dados-pessoais-de-terceiros.md).
+- **Sem dados de visitantes**: o site não guarda nada de quem só visita. O que o visitante envia por um formulário (pedido de visita, alerta) segue o [ADR-011](adr-011-dados-pessoais-de-terceiros.md).
+- **Sem dados de visitantes**: o site não guarda nada de quem visita. Os contadores de visualizações e cliques por oferta, dia e origem ([ADR-010](adr-010-estatisticas-sem-rastrear-visitantes.md)) são números agregados, não dados de quem visitou.
 - **Licenças compatíveis com a Apache-2.0** ([ADR-005](adr-005-licenca-do-projeto.md)).
 
 A [proposta de UX (canvas)](https://claude.ai/artifact/2tZoUzCCeMePJPzP5LcKFm), aprovada em 29/11/2026, define o sistema visual "Vitrine local". O canvas tem acesso restrito ao mantenedor; este ADR e o [guia de identidade visual](../design/identidade-visual.md) são a versão escrita e pública das regras.

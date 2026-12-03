@@ -42,6 +42,7 @@ export const ICON_NAMES = [
   "shield",
   "logout",
   "list",
+  "chart",
   "tag",
   "palette",
   "users",

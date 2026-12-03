@@ -14,7 +14,7 @@ import { buildCalendar } from "./ical.js";
 import { firstName, VISIT_DURATION_MS } from "./model.js";
 
 /**
- * Convite da visita ao interessado (#169, ADR-010 §6 e §8): e-mail fixo, sem
+ * Convite da visita ao interessado (#169, ADR-011 §6 e §8): e-mail fixo, sem
  * IA, com dia, hora, imóvel, a localização permitida pela precisão do anúncio,
  * o nome e o telefone públicos de quem acompanha, o .ics da visita e o link
  * "Apagar meus dados". Sai só para o contato do site que deixou e-mail.
@@ -289,7 +289,7 @@ export interface InviteDeps {
 
 /**
  * Envia o convite. Falha de envio ou de montagem registra só o código do erro:
- * nunca o destinatário, o nome nem o texto (ADR-010 §8). A visita já está
+ * nunca o destinatário, o nome nem o texto (ADR-011 §8). A visita já está
  * gravada, então a falha não volta para o painel.
  */
 export async function sendInvite(

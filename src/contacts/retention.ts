@@ -3,7 +3,7 @@ import { purgeExpiredVisits } from "../agenda/visits.js";
 import type { Database } from "../db/client.js";
 import { purgeExpiredContacts } from "./contacts.js";
 
-/** Intervalo mínimo entre duas limpezas disparadas por requisição (ADR-010 §3). */
+/** Intervalo mínimo entre duas limpezas disparadas por requisição (ADR-011 §3). */
 export const RETENTION_INTERVAL_MS = 60 * 60 * 1000;
 
 export interface RetentionScheduler {
@@ -14,7 +14,7 @@ export interface RetentionScheduler {
 }
 
 /**
- * Limpeza dos dados de terceiros sem depender de cron (ADR-010 §3): roda na
+ * Limpeza dos dados de terceiros sem depender de cron (ADR-011 §3): roda na
  * inicialização e, depois, no máximo uma vez por hora, disparada por uma
  * requisição qualquer. Uma falha só registra o nome do erro, sem dados.
  */
@@ -36,10 +36,10 @@ export function createRetentionScheduler({
     lastRun = now.getTime();
     running = purgeExpiredContacts(db, now)
       .then(async (erased) => {
-        if (erased > 0) log.info({ erased }, "Contatos vencidos apagados (ADR-010).");
+        if (erased > 0) log.info({ erased }, "Contatos vencidos apagados (ADR-011).");
         const visitsErased = await purgeExpiredVisits(db, now);
         if (visitsErased > 0) {
-          log.info({ visits: visitsErased }, "Nomes de visitas vencidas apagados (ADR-010).");
+          log.info({ visits: visitsErased }, "Nomes de visitas vencidas apagados (ADR-011).");
         }
       })
       .catch((error: unknown) => {

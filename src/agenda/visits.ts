@@ -12,6 +12,7 @@ import {
   ne,
   or,
   type SQL,
+  sql,
 } from "drizzle-orm";
 import {
   type CatalogActor,
@@ -22,11 +23,11 @@ import {
 import type { LocationData } from "../catalog/model.js";
 import { activeContact, findContact, retentionCutoff } from "../contacts/contacts.js";
 import type { Database } from "../db/client.js";
-import { contacts, offers, properties, users, visits } from "../db/schema.js";
+import { cities, contacts, offers, properties, users, visits } from "../db/schema.js";
 import { VISIT_DURATION_MS, type VisitDraft, type VisitStatus } from "./model.js";
 
 /**
- * Visitas da agenda (#169) e as regras do ADR-010: quem vê (dono e assistente,
+ * Visitas da agenda (#169) e as regras do ADR-011: quem vê (dono e assistente,
  * todas; o corretor, as dos imóveis que mantém e as que ele faz), o nome do
  * interessado só enquanto o contato está no prazo, e a limpeza do nome avulso
  * 6 meses depois da visita. Nenhuma consulta pública passa por aqui, exceto a
@@ -34,7 +35,7 @@ import { VISIT_DURATION_MS, type VisitDraft, type VisitStatus } from "./model.js
  */
 
 /**
- * Quem vê a visita (ADR-010 §2): dono e assistente, todas; o corretor, as dos
+ * Quem vê a visita (ADR-011 §2): dono e assistente, todas; o corretor, as dos
  * imóveis que ele mantém e as que ele mesmo faz, mesmo em imóvel alheio.
  */
 function accessFilter(actor: CatalogActor): SQL | undefined {
@@ -249,7 +250,7 @@ async function activeContactById(
 }
 
 /**
- * Confere, para o ator, o contato, o imóvel e quem faz a visita (ADR-010 §2,
+ * Confere, para o ator, o contato, o imóvel e quem faz a visita (ADR-011 §2,
  * falhando fechado). O corretor marca em imóvel que mantém, no imóvel do
  * contato que ele vê ou, ao remarcar, no imóvel em que a visita já estava; e a
  * visita é sempre dele. Dono e assistente escolhem qualquer imóvel e usuário.
@@ -280,7 +281,9 @@ export async function checkVisitDraft(
     .select({
       id: properties.id,
       title: properties.title,
-      city: properties.city,
+      // O município da lista (#163) vale sobre o texto antigo, que só resta nos imóveis por confirmar.
+      city: sql<string>`coalesce(${cities.name}, ${properties.city})`,
+      state: cities.stateCode,
       neighborhood: properties.neighborhood,
       reference: properties.reference,
       latitude: properties.latitude,
@@ -290,6 +293,7 @@ export async function checkVisitDraft(
       responsibleMemberId: properties.responsibleMemberId,
     })
     .from(properties)
+    .leftJoin(cities, eq(properties.cityCode, cities.ibgeCode))
     .where(eq(properties.id, draft.propertyId))
     .limit(1);
   if (!property) return { ok: false, reason: "property" };
@@ -400,7 +404,7 @@ export async function setVisitStatus(
 }
 
 /**
- * "Apagar agora" da visita com nome avulso (ADR-010 §4): o nome e o retorno
+ * "Apagar agora" da visita com nome avulso (ADR-011 §4): o nome e o retorno
  * somem; dia, hora, imóvel, corretor e situação ficam para as contagens. A
  * visita de um contato se apaga pelo contato. Quem chama já conferiu o acesso.
  */
@@ -415,13 +419,13 @@ export async function eraseVisitName(
     .where(and(eq(visits.id, id), isNull(visits.contactId)));
 }
 
-/** Só o dia, sem a hora (ADR-010 §5). */
+/** Só o dia, sem a hora (ADR-011 §5). */
 function dayOf(date: Date): Date {
   return new Date(Date.UTC(date.getUTCFullYear(), date.getUTCMonth(), date.getUTCDate()));
 }
 
 /**
- * Aplica o prazo das visitas (ADR-010 §3), idempotente: 6 meses depois da
+ * Aplica o prazo das visitas (ADR-011 §3), idempotente: 6 meses depois da
  * data, a visita com nome avulso perde o nome e o retorno. A visita fica para
  * as contagens (dia, hora, imóvel, corretor e situação). A visita ligada a um
  * contato segue o prazo do contato (purgeExpiredContacts). Devolve quantas mudaram.

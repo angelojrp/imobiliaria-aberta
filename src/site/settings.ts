@@ -116,6 +116,10 @@ export const SITE_KEYS = {
   hours: "site.hours",
   appearance: "site.appearance",
   replyDeadline: "site.reply_deadline",
+  /** UF padrão do site (#163): o formulário do imóvel já começa nela. */
+  state: "site.state",
+  /** Código de verificação do Search Console (#152), emitido como meta na página inicial. */
+  searchConsole: "site.search_console",
 } as const;
 
 /** Imagem da identidade guardada no armazenamento de mídia. */
@@ -170,6 +174,10 @@ export interface SiteIdentity {
    * às 12h"), dito na confirmação por e-mail. Sem ele, DEFAULT_REPLY_DEADLINE.
    */
   replyDeadline: string | undefined;
+  /** Sigla da UF padrão (#163), escolhida pelo dono; sem ela, o formulário começa sem UF. */
+  defaultState: string | undefined;
+  /** Código de verificação do Search Console (#152); sem ele, a página inicial não emite a meta. */
+  searchConsoleCode: string | undefined;
   /** true depois que o instalador gravou a identidade. */
   configured: boolean;
 }
@@ -461,6 +469,28 @@ export async function saveSiteAbout(db: Database, about: SiteAbout): Promise<voi
   ]);
 }
 
+/** Código do Search Console: letras, números, hífen e sublinhado (o Google gera 43). */
+const SEARCH_CONSOLE_CODE = /^[A-Za-z0-9_-]{20,100}$/;
+
+/**
+ * Lê o código de verificação do Search Console. Aceita só o código, o texto
+ * `google-site-verification=CÓDIGO` (verificação por DNS) ou a tag `<meta>` inteira,
+ * como o Google a mostra: o corretor cola o que tiver. Retorna o código, ou
+ * undefined se o texto não tiver um código válido.
+ */
+export function parseSearchConsoleCode(value: string | undefined): string | undefined {
+  let text = (value ?? "").trim();
+  const meta = text.match(/content\s*=\s*["']([^"']*)["']/i);
+  if (/^<\s*meta\b/i.test(text) && meta?.[1]) text = meta[1].trim();
+  text = text.replace(/^google-site-verification=/i, "");
+  return SEARCH_CONSOLE_CODE.test(text) ? text : undefined;
+}
+
+/** Grava o código do Search Console; sem código, apaga a chave. */
+export async function saveSearchConsoleCode(db: Database, code: string | undefined) {
+  await saveSettings(db, [[SITE_KEYS.searchConsole, code]]);
+}
+
 /** Linhas de app_settings para a identidade informada no instalador. */
 export function identityRows(identity: { name: string; city: string; color: string }) {
   return [
@@ -468,6 +498,21 @@ export function identityRows(identity: { name: string; city: string; color: stri
     { key: SITE_KEYS.city, value: parseCities(identity.city).join("\n") },
     { key: SITE_KEYS.color, value: identity.color.toLowerCase() },
   ];
+}
+
+/** Sigla gravada da UF padrão; um valor fora do formato é ignorado. */
+function storedState(value: string | undefined): string | undefined {
+  return value && /^[A-Z]{2}$/.test(value) ? value : undefined;
+}
+
+/** UF padrão do site (#163), sem ler o resto da identidade (usada depois das migrações). */
+export async function loadDefaultState(db: Database): Promise<string | undefined> {
+  const [row] = await db
+    .select({ value: appSettings.value })
+    .from(appSettings)
+    .where(eq(appSettings.key, SITE_KEYS.state))
+    .limit(1);
+  return storedState(row?.value);
 }
 
 /** Lê a identidade do site no banco, com o nome padrão para o que faltar. */
@@ -508,6 +553,8 @@ export async function loadSiteIdentity(db: Database, defaultName: string): Promi
     ...parseStoredContacts(value),
     appearance: storedAppearance(value(SITE_KEYS.appearance)),
     replyDeadline: parseReplyDeadline(value(SITE_KEYS.replyDeadline)),
+    defaultState: storedState(value(SITE_KEYS.state)),
+    searchConsoleCode: parseSearchConsoleCode(value(SITE_KEYS.searchConsole)),
     configured: name !== undefined,
   };
 }
@@ -526,6 +573,8 @@ export interface SiteProfile {
   hours: string | undefined;
   appearance: Appearance;
   replyDeadline: string | undefined;
+  /** UF padrão (#163); undefined = nenhuma. */
+  defaultState: string | undefined;
 }
 
 /** Campos do formulário de identidade, como digitados. A chamada é opcional no envio. */
@@ -540,13 +589,19 @@ export type SiteProfileInput = Record<
   hours?: string;
   appearance?: string;
   replyDeadline?: string;
+  /** Sigla da UF padrão; vazio = nenhuma. */
+  state?: string;
 };
 
 export type SiteProfileErrors = Partial<Record<keyof SiteProfileInput, string>>;
 
-/** Confere o formulário de identidade; devolve os dados limpos ou uma mensagem por campo. */
+/**
+ * Confere o formulário de identidade; devolve os dados limpos ou uma mensagem
+ * por campo. `stateCodes` são as siglas das UFs carregadas (#163).
+ */
 export function parseSiteProfile(
   input: SiteProfileInput,
+  stateCodes: readonly string[] = [],
 ): { ok: true; profile: SiteProfile } | { ok: false; errors: SiteProfileErrors } {
   const errors: SiteProfileErrors = {};
   const name = collapse(input.name);
@@ -590,6 +645,8 @@ export function parseSiteProfile(
   }
   const appearance = input.appearance || "auto";
   if (!isAppearance(appearance)) errors.appearance = "Escolha uma das aparências da lista.";
+  const state = (input.state ?? "").trim();
+  if (state && !stateCodes.includes(state)) errors.state = "Escolha uma UF da lista.";
   if (Object.keys(errors).length > 0) return { ok: false, errors };
   return {
     ok: true,
@@ -603,6 +660,7 @@ export function parseSiteProfile(
       ...contacts,
       appearance: appearance as Appearance,
       replyDeadline: replyDeadline || undefined,
+      defaultState: state || undefined,
     },
   };
 }
@@ -622,6 +680,7 @@ export async function saveSiteProfile(db: Database, profile: SiteProfile): Promi
     [SITE_KEYS.replyDeadline, profile.replyDeadline],
     // Automática é o padrão: não precisa de chave.
     [SITE_KEYS.appearance, profile.appearance === "auto" ? undefined : profile.appearance],
+    [SITE_KEYS.state, profile.defaultState],
     ...SOCIAL_KEYS.map((network): [string, string | undefined] => [
       SITE_KEYS[network],
       profile.social[network],

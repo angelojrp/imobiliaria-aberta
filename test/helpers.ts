@@ -101,12 +101,14 @@ export async function createTestApp(
     /** Recebe o log da aplicação (o nível vem de LOG_LEVEL). */
     logStream?: NodeJS.WritableStream;
     /**
-     * Limpeza dos dados de terceiros disparada por requisição (ADR-010). Desligada
+     * Limpeza dos dados de terceiros disparada por requisição (ADR-011). Desligada
      * por padrão: os testes chamam purgeExpiredContacts com relógio controlado.
      */
     retention?: boolean;
     /** Teto global de pedidos do anúncio por hora (src/contacts/form-guard.ts). */
     contactCap?: GlobalCap;
+    /** Resumo semanal disparado pelo acesso, com o relógio do teste; desligado por padrão. */
+    weeklyDigest?: { clock: () => Date };
   } = {},
 ) {
   const config = loadConfig({
@@ -136,12 +138,13 @@ export async function createTestApp(
     configMailer = false,
     logStream,
     retention = false,
+    weeklyDigest = false,
     ...appDeps
   } = deps;
   const mailer = new CapturingMailer(emailConfigured);
   const useConfig = configMailer || appDeps.smtpTransport !== undefined;
   const app = await buildApp(
-    { config, db, retention, ...(useConfig ? {} : { mailer }), ...appDeps },
+    { config, db, retention, ...(useConfig ? {} : { mailer }), weeklyDigest, ...appDeps },
     logStream ? { logStream } : {},
   );
   app.addHook("onClose", async () => close());

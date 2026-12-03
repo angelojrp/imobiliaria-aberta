@@ -22,7 +22,7 @@ import {
  * transparente, sem IA e sem fingir ser o corretor. Diz quem vai retornar, de
  * qual telefone, até quando e em qual período, mostra o imóvel e até três
  * parecidos, e explica por que a pessoa recebeu a mensagem, com o link para
- * apagar os dados (ADR-010 §4 e §8).
+ * apagar os dados (ADR-011 §4 e §8).
  */
 
 /** Quem retorna o pedido: o corretor responsável do imóvel ou, sem ele, o próprio site. */

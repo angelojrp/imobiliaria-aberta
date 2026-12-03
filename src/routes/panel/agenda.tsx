@@ -181,7 +181,7 @@ interface FormState {
  * Agenda de visitas do painel (/painel/agenda, #169, protótipo P19): a semana
  * agrupada por dia, marcar, remarcar e mudar a situação da visita, e o
  * endereço da agenda para assinar no celular. Dono e assistente veem todas as
- * visitas; o corretor, as dos imóveis que mantém e as que ele faz (ADR-010 §2).
+ * visitas; o corretor, as dos imóveis que mantém e as que ele faz (ADR-011 §2).
  * Visita alheia, inexistente ou com id malformado: o mesmo 404.
  */
 export const agendaPanelRoutes: FastifyPluginAsyncTypebox<AgendaPanelOptions> = async (
@@ -391,7 +391,7 @@ export const agendaPanelRoutes: FastifyPluginAsyncTypebox<AgendaPanelOptions> = 
       const conflict = await findConflict(db, draft.agentUserId, draft.startsAt, current?.id);
       if (conflict) {
         const own = draft.agentUserId === actor.userId;
-        // Hora e imóvel da outra visita só aparecem se o ator a vê (ADR-010 §2).
+        // Hora e imóvel da outra visita só aparecem se o ator a vê (ADR-011 §2).
         const visible = (await findVisit(db, actor, conflict.id)) !== null;
         const agentName = own ? null : await userName(db, draft.agentUserId);
         return {

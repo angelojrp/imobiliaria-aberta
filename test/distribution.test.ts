@@ -42,7 +42,8 @@ const house: PropertyInput = {
   parkingSpaces: 1,
   builtArea: 120,
   landArea: 300,
-  city: "Cidade Exemplo",
+  cityCode: 2925303, // Porto Seguro (BA)
+  city: "",
   neighborhood: "Centro",
   reference: "",
   latitude: null,
@@ -486,8 +487,13 @@ describe("quem recebe os contatos do site (#168)", async () => {
     it("o botão de WhatsApp do anúncio com responsável leva ao número dele", async () => {
       const { id } = await seedListing(bia.memberId);
       const page = await app.inject({ url: `/imoveis/${id}` });
-      expect(page.body).toContain("https://wa.me/5573999991001?text=");
-      expect(page.body).not.toContain("https://wa.me/5573999990000?text=");
+      // O botão passa pela rota que conta o clique (#154); o redirecionamento leva ao número do responsável.
+      const link = /href="(\/whatsapp\/[0-9a-f-]{36})\?o=direct"/.exec(page.body)?.[1];
+      expect(link).toBeDefined();
+      const click = await app.inject({ url: `${link}?o=direct` });
+      expect(click.statusCode).toBe(303);
+      expect(click.headers.location).toContain("https://wa.me/5573999991001?text=");
+      expect(click.headers.location).not.toContain("https://wa.me/5573999990000?text=");
     });
   });
 });

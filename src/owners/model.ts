@@ -3,7 +3,7 @@ import { normalizeEmail, normalizeWhatsapp } from "../site/settings.js";
 
 /**
  * Proprietário do imóvel e autorização de venda (#171, protótipo P13,
- * ADR-010). Dado de terceiro, privado: só o painel lê, e nunca uma resposta
+ * ADR-011). Dado de terceiro, privado: só o painel lê, e nunca uma resposta
  * pública. Os códigos (em inglês) vão para o banco; os rótulos, para a tela.
  */
 

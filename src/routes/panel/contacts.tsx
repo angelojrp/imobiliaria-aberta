@@ -124,7 +124,7 @@ function replyMessage(contact: ContactDetail, siteName: string): string {
  * Contatos do painel (/painel/contatos, #166, protótipo P06): pedidos de visita
  * e de informação feitos no anúncio, acompanhados por etapa até o fechamento
  * (#170, protótipo P20), em lista ou em quadro, e o "Apagar agora". Dono e assistente veem todos; o corretor, só os dos imóveis que ele
- * mantém (ADR-010 §2). Contato alheio, inexistente, apagado ou com id
+ * mantém (ADR-011 §2). Contato alheio, inexistente, apagado ou com id
  * malformado: o mesmo 404.
  */
 export const contactPanelRoutes: FastifyPluginAsyncTypebox<ContactPanelOptions> = async (

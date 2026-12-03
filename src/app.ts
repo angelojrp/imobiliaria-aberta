@@ -14,6 +14,7 @@ import { createRetentionScheduler, type RetentionScheduler } from "./contacts/re
 import { contentSecurityPolicy } from "./csp.js";
 import type { Database } from "./db/client.js";
 import { createStorage, type MediaStorage } from "./media/storage.js";
+import { WeeklyDigestScheduler } from "./pending/digest.js";
 import { aboutRoutes } from "./routes/about.js";
 import { assetRoutes } from "./routes/assets.js";
 import { calendarFeedRoutes } from "./routes/calendar.js";
@@ -29,6 +30,7 @@ import { maintenanceHook } from "./routes/maintenance.js";
 import { panelRoutes } from "./routes/panel/index.js";
 import { publicPhotoRoutes } from "./routes/photos.js";
 import { privacyRoutes } from "./routes/privacy.js";
+import { seoRoutes } from "./routes/seo.js";
 import { teamRoutes } from "./routes/team.js";
 import { themeRoutes } from "./routes/theme.js";
 import { createSiteSettings } from "./site/settings.js";
@@ -48,17 +50,29 @@ export interface AppDeps {
   /** Cliente HTTP da consulta de versões; os testes passam um falso. */
   fetch?: typeof fetch;
   /**
-   * Limpeza dos dados de terceiros disparada por requisição (ADR-010 §3). Os
+   * Limpeza dos dados de terceiros disparada por requisição (ADR-011 §3). Os
    * testes a desligam (false) e chamam a função de limpeza com relógio controlado.
    */
   retention?: boolean;
   /** Teto global de pedidos do anúncio por hora; os testes passam um menor. */
   contactCap?: GlobalCap;
+  /**
+   * Resumo semanal disparado pelo acesso (#156). Ligado por padrão; os testes o
+   * desligam, menos os do resumo, que passam o relógio.
+   */
+  weeklyDigest?: boolean | { clock: () => Date };
 }
 
 declare module "fastify" {
   interface FastifyInstance {
-    /** Limpeza idempotente dos dados de terceiros vencidos (ADR-010 §3). */
+    /** Disparo do resumo semanal; null quando desligado ou em manutenção. */
+    weeklyDigest: WeeklyDigestScheduler | null;
+  }
+}
+
+declare module "fastify" {
+  interface FastifyInstance {
+    /** Limpeza idempotente dos dados de terceiros vencidos (ADR-011 §3). */
     retention: RetentionScheduler;
     /** Tarefas depois da resposta, como a confirmação por e-mail (#167); os testes esperam por settled(). */
     backgroundTasks: BackgroundTasks;
@@ -77,6 +91,7 @@ export async function buildApp(
     fetch,
     retention = true,
     contactCap,
+    weeklyDigest = true,
   }: AppDeps,
   options: { logStream?: NodeJS.WritableStream } = {},
 ) {
@@ -135,7 +150,7 @@ export async function buildApp(
   const maintenance = migrationError !== undefined;
   if (maintenance) app.addHook("onRequest", maintenanceHook);
 
-  // Prazos do ADR-010 sem depender de cron: a limpeza roda na inicialização
+  // Prazos do ADR-011 sem depender de cron: a limpeza roda na inicialização
   // (server.ts) e, depois, no máximo uma vez por hora, disparada por uma
   // requisição, depois da resposta. No modo de manutenção não há tabelas.
   const backgroundTasks = createBackgroundTasks();
@@ -164,6 +179,7 @@ export async function buildApp(
     ...(contactCap ? { contactCap } : {}),
     background: backgroundTasks,
   });
+  await app.register(seoRoutes, { db, site, baseUrl: config.BASE_URL });
   await app.register(contactErasureRoutes, { db, site, secret: config.AUTH_SECRET });
   await app.register(privacyRoutes, { site });
   await app.register(calendarFeedRoutes, { db, site, baseUrl: config.BASE_URL });
@@ -202,6 +218,21 @@ export async function buildApp(
     email,
     prefix: "/painel",
   });
+
+  // Resumo semanal (#156): sem cron na hospedagem compartilhada, o primeiro
+  // acesso da semana dispara o envio depois da resposta (handbook de infra, §1).
+  const digest =
+    weeklyDigest && !maintenance
+      ? new WeeklyDigestScheduler(
+          { db, mailer: appMailer, site, baseUrl: config.BASE_URL, log: app.log },
+          typeof weeklyDigest === "object" ? weeklyDigest.clock : undefined,
+        )
+      : null;
+  app.decorate("weeklyDigest", digest);
+  if (digest) {
+    app.addHook("onResponse", async () => digest.trigger());
+    app.addHook("onClose", async () => digest.idle());
+  }
 
   return app;
 }

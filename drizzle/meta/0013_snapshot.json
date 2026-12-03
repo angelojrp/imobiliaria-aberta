@@ -1,8 +1,8 @@
 {
   "version": "5",
   "dialect": "mysql",
-  "id": "5151f32f-0948-4a30-982b-1a4d24cf2141",
-  "prevId": "25d4daed-093d-45af-aa7c-bf9fe18452ab",
+  "id": "7e24a6cb-cc55-4094-ae14-ad9c073455e1",
+  "prevId": "3729f0e4-c400-4c45-8b01-170c798c7deb",
   "tables": {
     "accounts": {
       "name": "accounts",
@@ -174,174 +174,61 @@
       "uniqueConstraints": {},
       "checkConstraint": {}
     },
-    "contacts": {
-      "name": "contacts",
+    "cities": {
+      "name": "cities",
       "columns": {
-        "id": {
-          "name": "id",
-          "type": "varchar(36)",
+        "ibge_code": {
+          "name": "ibge_code",
+          "type": "int unsigned",
           "primaryKey": false,
           "notNull": true,
-          "autoincrement": false
-        },
-        "offer_id": {
-          "name": "offer_id",
-          "type": "varchar(36)",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false
-        },
-        "kind": {
-          "name": "kind",
-          "type": "varchar(10)",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false
-        },
-        "period": {
-          "name": "period",
-          "type": "varchar(10)",
-          "primaryKey": false,
-          "notNull": false,
           "autoincrement": false
         },
         "name": {
           "name": "name",
-          "type": "varchar(120)",
-          "primaryKey": false,
-          "notNull": false,
-          "autoincrement": false
-        },
-        "phone": {
-          "name": "phone",
-          "type": "varchar(15)",
-          "primaryKey": false,
-          "notNull": false,
-          "autoincrement": false
-        },
-        "email": {
-          "name": "email",
-          "type": "varchar(254)",
-          "primaryKey": false,
-          "notNull": false,
-          "autoincrement": false
-        },
-        "message": {
-          "name": "message",
-          "type": "varchar(500)",
-          "primaryKey": false,
-          "notNull": false,
-          "autoincrement": false
-        },
-        "origin": {
-          "name": "origin",
-          "type": "varchar(10)",
+          "type": "varchar(60)",
           "primaryKey": false,
           "notNull": true,
           "autoincrement": false
         },
-        "status": {
-          "name": "status",
-          "type": "varchar(10)",
+        "state_code": {
+          "name": "state_code",
+          "type": "char(2)",
           "primaryKey": false,
           "notNull": true,
-          "autoincrement": false
-        },
-        "consent_version": {
-          "name": "consent_version",
-          "type": "varchar(20)",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false
-        },
-        "consent_at": {
-          "name": "consent_at",
-          "type": "datetime(3)",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false
-        },
-        "created_at": {
-          "name": "created_at",
-          "type": "datetime(3)",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false
-        },
-        "updated_at": {
-          "name": "updated_at",
-          "type": "datetime(3)",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false
-        },
-        "closed_at": {
-          "name": "closed_at",
-          "type": "datetime(3)",
-          "primaryKey": false,
-          "notNull": false,
-          "autoincrement": false
-        },
-        "confirmation_sent_at": {
-          "name": "confirmation_sent_at",
-          "type": "datetime(3)",
-          "primaryKey": false,
-          "notNull": false,
-          "autoincrement": false
-        },
-        "anonymized_at": {
-          "name": "anonymized_at",
-          "type": "datetime(3)",
-          "primaryKey": false,
-          "notNull": false,
           "autoincrement": false
         }
       },
       "indexes": {
-        "contacts_status_created_idx": {
-          "name": "contacts_status_created_idx",
+        "cities_state_name_idx": {
+          "name": "cities_state_name_idx",
           "columns": [
-            "status",
-            "created_at"
-          ],
-          "isUnique": false
-        },
-        "contacts_offer_phone_idx": {
-          "name": "contacts_offer_phone_idx",
-          "columns": [
-            "offer_id",
-            "phone"
-          ],
-          "isUnique": false
-        },
-        "contacts_email_idx": {
-          "name": "contacts_email_idx",
-          "columns": [
-            "email"
+            "state_code",
+            "name"
           ],
           "isUnique": false
         }
       },
       "foreignKeys": {
-        "contacts_offer_id_offers_id_fk": {
-          "name": "contacts_offer_id_offers_id_fk",
-          "tableFrom": "contacts",
-          "tableTo": "offers",
+        "cities_state_code_states_code_fk": {
+          "name": "cities_state_code_states_code_fk",
+          "tableFrom": "cities",
+          "tableTo": "states",
           "columnsFrom": [
-            "offer_id"
+            "state_code"
           ],
           "columnsTo": [
-            "id"
+            "code"
           ],
-          "onDelete": "cascade",
+          "onDelete": "no action",
           "onUpdate": "no action"
         }
       },
       "compositePrimaryKeys": {
-        "contacts_id": {
-          "name": "contacts_id",
+        "cities_ibge_code": {
+          "name": "cities_ibge_code",
           "columns": [
-            "id"
+            "ibge_code"
           ]
         }
       },
@@ -656,6 +543,13 @@
           "notNull": false,
           "autoincrement": false
         },
+        "city_code": {
+          "name": "city_code",
+          "type": "int unsigned",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
         "city": {
           "name": "city",
           "type": "varchar(100)",
@@ -702,19 +596,21 @@
           "autoincrement": false,
           "default": "'city'"
         },
-        "video_url": {
-          "name": "video_url",
-          "type": "varchar(500)",
+        "seo_title": {
+          "name": "seo_title",
+          "type": "varchar(70)",
           "primaryKey": false,
-          "notNull": false,
-          "autoincrement": false
+          "notNull": true,
+          "autoincrement": false,
+          "default": "''"
         },
-        "tour_url": {
-          "name": "tour_url",
-          "type": "varchar(500)",
+        "seo_description": {
+          "name": "seo_description",
+          "type": "varchar(160)",
           "primaryKey": false,
-          "notNull": false,
-          "autoincrement": false
+          "notNull": true,
+          "autoincrement": false,
+          "default": "''"
         },
         "responsible_member_id": {
           "name": "responsible_member_id",
@@ -755,6 +651,19 @@
         }
       },
       "foreignKeys": {
+        "properties_city_code_cities_ibge_code_fk": {
+          "name": "properties_city_code_cities_ibge_code_fk",
+          "tableFrom": "properties",
+          "tableTo": "cities",
+          "columnsFrom": [
+            "city_code"
+          ],
+          "columnsTo": [
+            "ibge_code"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
         "properties_responsible_member_id_team_members_id_fk": {
           "name": "properties_responsible_member_id_team_members_id_fk",
           "tableFrom": "properties",
@@ -1178,6 +1087,51 @@
           "name": "sessions_token_unique",
           "columns": [
             "token"
+          ]
+        }
+      },
+      "checkConstraint": {}
+    },
+    "states": {
+      "name": "states",
+      "columns": {
+        "code": {
+          "name": "code",
+          "type": "char(2)",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "ibge_code": {
+          "name": "ibge_code",
+          "type": "tinyint unsigned",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "name": {
+          "name": "name",
+          "type": "varchar(40)",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {},
+      "compositePrimaryKeys": {
+        "states_code": {
+          "name": "states_code",
+          "columns": [
+            "code"
+          ]
+        }
+      },
+      "uniqueConstraints": {
+        "states_ibge_code_unique": {
+          "name": "states_ibge_code_unique",
+          "columns": [
+            "ibge_code"
           ]
         }
       },
