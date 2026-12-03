@@ -10,11 +10,12 @@ decisions:
   - ../../docs/adr/adr-006-modelo-do-catalogo.md
   - ../../docs/adr/adr-007-campos-adicionais-por-tipo.md
   - ../../docs/adr/adr-008-identidade-visual.md
+  - ../../docs/adr/adr-011-dados-pessoais-de-terceiros.md
   - ../../docs/adr/adr-010-estatisticas-sem-rastrear-visitantes.md
 
 description: >
   Escopo backend: código em src/, rotas, views, banco, autenticação, mídia,
-  feed do marketplace, segurança e testes. Itens com status planned ainda não
+  dados pessoais de terceiros, feed do marketplace, segurança e testes. Itens com status planned ainda não
   têm código; ao implementá-los, siga a regra e atualize o status.
 
 # ─────────────────────────────────────────────────────────────────────────────
@@ -28,7 +29,8 @@ project_structure:
     - "src/config.ts — schema TypeBox das variáveis de ambiente"
     - "src/db/ — client, schema Drizzle e migrador"
     - "src/auth/ — Better Auth (auth.ts), ponte com o Fastify, e-mail, usuários e sessões"
-    - "src/catalog/ — vocabulário (model.ts), formulários (forms.ts), consultas (catalog.ts), fotos (photos.ts) e UFs e municípios do IBGE (places.ts) do catálogo"
+    - "src/agenda/ — agenda de visitas (#169, ADR-011): vocabulário, formulário e horário de Brasília (model.ts), consultas, acesso, conflito e prazo (visits.ts), arquivo iCalendar (ical.ts), assinatura com chave (feeds.ts) e convite por e-mail (invite.tsx)"
+    - "src/catalog/ — vocabulário (model.ts), formulários (forms.ts), consultas (catalog.ts), fotos (photos.ts), UFs e municípios do IBGE (places.ts) e links de vídeo e tour 360° (media-links.ts) do catálogo"
     - "data/ibge/ — UFs e municípios do IBGE em CSV, versionados, com fonte, data de referência e licença (README.md); scripts/ibge-localidades.ts os baixa e gera a migração de carga"
     - "src/installer/ — verificações de ambiente do instalador (environment.ts)"
     - "src/media/ — conferência e limpeza das imagens (images.ts) e armazenamento das fotos (storage.ts)"
@@ -38,7 +40,7 @@ project_structure:
     - "src/pending/ — pendências do Início e resumo semanal (#156): regras puras (model.ts), grupos de pendências e prazo de reconfirmação (pending.ts), preferência, texto e envio do resumo (digest.ts)"
     - "src/updates/ — versão instalada e consulta das versões publicadas (releases.ts)"
     - "src/routes/ — um plugin Fastify por área (health, home, seo, theme, maintenance, installer, login, photos, identity, panel/ com security, site, google, stats, catalog, attributes e photos; depois public, feed)"
-    - "assets/ — arquivos do navegador servidos por src/routes/assets.ts (sem build, sem inline): passkey.js, photos.js, confirmar.js (diálogo de confirmação do painel), copiar.js (botão Copiar do endereço do mapa), site.css (CSS base), icones.svg (sprite) e fonts/ (Figtree, OFL-1.1)"
+    - "assets/ — arquivos do navegador servidos por src/routes/assets.ts (sem build, sem inline): passkey.js, photos.js, galeria.js, confirmar.js (diálogo de confirmação do painel), copiar.js (botão Copiar do endereço do mapa), municipios.js, midia.js (vídeo e tour 360° após o toque, #173), etapas.js (arrastar no quadro de etapas, #170), divulgar.js (textos e imagens da tela Divulgar, #172), site.css (CSS base), icones.svg (sprite) e fonts/ (Figtree, OFL-1.1)"
     - "src/views/ — componentes TSX compartilhados (layout, formulários, campos do catálogo, aviso de versão)"
     - "drizzle/ — migrações SQL geradas pelo drizzle-kit, versionadas"
     - "test/ — testes Vitest contra MySQL real"
@@ -125,6 +127,14 @@ project_structure:
       status: implemented
       responsibility: "Páginas públicas, busca e anúncio com WhatsApp."
       implemented: "Página inicial com o catálogo e a busca por finalidade, tipo e localidade (src/routes/home.tsx, #20), redesenhada com o sistema visual (ADR-008, #65): cabeçalho, chamada, busca, atalhos por tipo, cartões, resultados com filtros removíveis, estados vazios e rodapé (src/views/site.tsx, src/views/offer-card.tsx). Página Sobre (/sobre, src/routes/about.tsx, #66): 404 e fora do menu sem a história. Página Equipe (/equipe, src/routes/team.tsx, #67): só com 2 ou mais pessoas visíveis; com 1, o cartão dela fica na home. Página Contato (/contato, src/routes/contact.tsx, #68): sem formulário nem mapa de terceiros; existe com ao menos um meio de contato (hasContact). Busca com cada imóvel uma vez (listPublishedListings, #74): o cartão traz todas as ofertas publicadas e disponíveis e destaca a da finalidade filtrada; o título é o único link e cobre o cartão. Página do imóvel (/imoveis/:id, src/routes/listing.tsx, #21): carrossel em scroll-snap com âncoras #foto-n, lightbox em <dialog> (assets/galeria.js, melhoria progressiva; sem JavaScript, /imoveis/:id/fotos), WhatsApp do corretor responsável ou do site com mensagem pronta (pela rota que conta o clique, /whatsapp/:offerId, ADR-010), canonical e Open Graph; 410 quando nenhuma oferta está no ar e 404 para endereço que não existe."
+    contacts:
+      status: implemented
+      responsibility: "Pedidos de visita e de informação do anúncio e o atendimento no painel (ADR-011, #166)."
+      implemented: "Formulário no anúncio (POST /imoveis/:id/pedido, src/routes/listing.tsx e src/views/contact-form.tsx) com consentimento contact-v1, campo isca, carimbo assinado, limite por IP e teto global; tabela contacts (migração 0018); tela Contatos (/painel/contatos, src/routes/panel/contacts.tsx) com abas por situação, detalhe, situação editável e Apagar agora; pendência Contatos sem resposta no início do painel; aviso /privacidade (src/routes/privacy.tsx); prazo e anonimização em src/contacts/contacts.ts, com a limpeza de src/contacts/retention.ts. Quem recebe (#168): src/contacts/distribution.ts atribui cada pedido novo (contacts.assigned_member_id, ON DELETE SET NULL) ao responsável do imóvel ou, sem responsável e com o rodízio ligado, ao próximo da fila (team_members.in_rotation; regra e ponteiro em app_settings, chaves contacts.distribution e contacts.rotation_last; migração 0020); tela Equipe › Contatos (/painel/site/contatos, src/routes/panel/distribution.tsx, só o dono) com a próxima da fila e os contatos do mês de cada corretor. Etapas (#170, migração 0022): o status do contato passa a ser uma de seis etapas (new, talking, visit_scheduled, proposal, closed, lost; closed, antes Encerrado, vira Fechado) e lost exige o motivo em contacts.lost_reason (price, sold, gave_up, other_broker, no_reply). Em /painel/contatos, a alternância Lista / Etapas (?vista=etapas) mostra o quadro com uma coluna por etapa, a contagem e o próximo passo sugerido de cada cartão (nextStep, src/views/contacts.tsx); a etapa muda pela página GET/POST /painel/contatos/:id/etapa (formulário, funciona por teclado e sem JavaScript) e, com assets/etapas.js, arrastando o cartão (soltar em Perdido abre a página para escolher o motivo). Resumo do mês no topo (monthSummary: chegaram, fechados, perdidos e o motivo mais comum, no mês de Brasília, só contagens). Fechado e perdido iniciam o prazo de 6 meses; o apagado mantém etapa e motivo, e o aberto apagado vira perdido por sem retorno."
+    agenda:
+      status: implemented
+      responsibility: "Agenda de visitas do painel e assinatura da agenda no celular (ADR-011, #169)."
+      implemented: "Tabelas visits e calendar_feeds (migração 0021). Tela Agenda (/painel/agenda, src/routes/panel/agenda.tsx e src/views/agenda.tsx): semana agrupada por dia, com o total; marcar visita (pedido aberto de #166 ou nome avulso, imóvel, quem faz, dia e hora no horário de Brasília); aviso de horário ocupado (outra visita não cancelada do mesmo usuário a menos de 1 h) com 'Salvar mesmo assim'; remarcar; situação (aguardando resposta, confirmada, feita com o retorno, cancelada). Marcar visita para um contato Novo ou Em conversa o passa a Visita marcada (#170). Convite ao interessado com e-mail (src/agenda/invite.tsx): .ics METHOD:PUBLISH pelo icalEvent do nodemailer, UID fixo e SEQUENCE que sobe na remarcação. Assinatura /agenda.ics?chave= (src/routes/calendar.ts, src/agenda/feeds.ts) com a tela /painel/agenda/assinatura (criar, trocar, desligar)."
     marketplace_feed:
       status: planned
       responsibility: "Feed autenticado e autorização do marketplace (ADR-004)."
@@ -183,14 +193,15 @@ http:
     - "Objetos de entrada usam additionalProperties: false."
     - "Respostas HTML usam reply.type('text/html; charset=utf-8')."
     - "Exceção: a rota-ponte /api/auth/* (src/auth/fastify.ts) não declara schema; o Better Auth valida cada endpoint."
-    - "Toda resposta leva nosniff, X-Frame-Options DENY e Referrer-Policy; HTML leva CSP só com 'self' (src/app.ts)."
+    - "Toda resposta leva nosniff, X-Frame-Options DENY e Referrer-Policy; HTML leva CSP só com 'self' (src/csp.ts, aplicada em src/app.ts)."
+    - "Exceção à CSP (ADR-008 §11, #173): /imoveis/:id com vídeo ou tour 360° de um serviço da lista fechada (src/catalog/media-links.ts) define a própria CSP, com frame-src só para as origens dos serviços usados naquele anúncio. Nenhuma outra resposta libera frame-src."
     - "/tema.css responde text/css com cache-control no-cache e ETag, gerado a partir da identidade do site (só as variáveis da paleta)."
     - "/imoveis/:id e /imoveis/:id/fotos respondem com cache-control no-cache em 200, 404 e 410: o navegador revalida, e uma oferta que volta ao ar não fica presa num 410 guardado."
     - "/sitemap.xml (application/xml) e /robots.txt (text/plain) respondem com cache-control no-cache, sem consulta ao corpo da requisição (#152)."
     - "/whatsapp/:offerId responde 303 para o wa.me com cache-control no-store, Referrer-Policy no-referrer e X-Robots-Tag noindex, nofollow (ADR-010)."
     - "/assets/* responde com Content-Type fixo por arquivo; com ?v= igual ao hash atual, cache-control public, max-age=31536000, immutable; sem ele, max-age=3600."
     - "/identidade/:arquivo responde só o logotipo ou a foto em uso, com cache-control public, max-age=3600."
-    - "O log de requisição não registra a querystring (o link de acesso leva o token na URL)."
+    - "O log de requisição não registra a querystring (o link de acesso, os links por e-mail do ADR-011 e a chave da agenda levam o segredo na URL) nem o corpo."
   health:
     path: /healthz
     behavior: "200 {status: ok, database: ok}; 503 {status: error, database: unavailable}."
@@ -202,6 +213,7 @@ views:
     - "Todo conteúdo dinâmico em elemento usa o atributo safe; o xss-scan no CI bloqueia o contrário."
     - "Componentes que recebem filhos usam PropsWithChildren de @kitajs/html."
     - "Sem scripts inline: compatível com CSP estrita."
+    - "Vídeo e tour 360° (#173): link colado pelo corretor (https, até 500 caracteres). Serviço da lista fechada é incorporado só depois do toque (assets/midia.js cria o iframe; o HTML nunca traz iframe nem recurso externo); o endereço do iframe é montado no servidor a partir do identificador validado. Outro link vira o botão que abre fora do site. A miniatura é uma foto do próprio site."
     - "Sem atributo style= nem <style> nas páginas (CSP): variações de cor, aparência e estado viram classe ou atributo data-*."
     - "Mesmo HTML no celular e no desktop; o layout muda só pelo CSS, com pontos de quebra em 560 px e 880 px (ADR-008)."
     - "Toda tela funciona sem JavaScript e passa no checklist WCAG AA de docs/design/identidade-visual.md."
@@ -223,7 +235,7 @@ theme:
     - "Aparência automática (padrão), clara ou escura: data-aparencia no <html>; os neutros escuros valem em prefers-color-scheme: dark sob :root:not([data-aparencia=clara]) e em :root[data-aparencia=escura]."
     - "Fonte Figtree em woff2 (subconjunto latino) servida de assets/fonts/, com font-display: swap e preload; reserva system-ui. OFL-1.1 aceita só para arquivos de fonte, com OFL.txt ao lado e aviso no NOTICE (ADR-008 §4)."
     - "Ícones num sprite SVG próprio (/assets/icones.svg), usados com <svg aria-hidden=true><use href>; botão só de ícone com aria-label."
-    - "JavaScript só como melhoria progressiva: arquivos em /assets com defer e sem dependências (passkey.js, photos.js, galeria.js, confirmar.js)."
+    - "JavaScript só como melhoria progressiva: arquivos em /assets com defer e sem dependências (passkey.js, photos.js, galeria.js, confirmar.js, midia.js, etapas.js, divulgar.js)."
     - "Sem mapa embutido de terceiros: ponto e endereço viram link web de mapas aberto e link geo:, respeitando a precisão de localização."
     - "Foco visível de 3 px (--focus), alvos de toque >= 44 px, estado nunca só por cor, prefers-reduced-motion respeitado."
     - "Tabela de dados do painel (#154): table.data-table dentro de .table-wrap (rola na horizontal no celular), com th scope=col no cabeçalho e th scope=row no nome da linha; números com .num (alinhados à direita, algarismos tabulares)."
@@ -395,7 +407,8 @@ pending:
   tables: "weekly_digests (user_id PK com FK em cascata para users; enabled nulo = padrão do papel; last_sent_week = segunda-feira da semana do último envio), migração 0016; prazo em app_settings (pending.stale_days)"
   panel_routes: "GET /painel?aviso=<código> (Início com as pendências); POST /painel/resumo-semanal (receber=1 liga, ausente desliga; cada pessoa só a própria escolha); POST /painel/pendencias/prazo (dias, 1 a 365; só o dono, requireOwner); POST /painel/imoveis/:id/ofertas/:offerId/disponivel aceita voltar=inicio e volta a /painel"
   rules:
-    - "Grupos de pendências vêm da lista PENDING_LOADERS, na ordem da tela; um tipo novo (contatos sem resposta, autorizações vencendo) entra como mais um carregador que recebe o escopo do ator. Grupo vazio não aparece; sem nenhum, a tela diz que não há pendência."
+    - "Grupos de pendências de oferta vêm da lista PENDING_LOADERS, na ordem da tela; um tipo novo de oferta entra como mais um carregador que recebe o escopo do ator. Grupo vazio não aparece."
+    - "Contatos sem resposta (#166, countContacts e listContacts) e autorizações perto de vencer (#171, listExpiringAuthorizations) usam a matriz de acesso do próprio módulo e aparecem como blocos próprios dentro de #pendencias. A frase do topo soma as três origens; a tela só diz que não há pendência quando todas estão zeradas. O resumo semanal traz a contagem de contatos sem resposta (sem nome, telefone ou e-mail) e as autorizações com o título do imóvel e a validade."
     - "Disponibilidade para reconfirmar: oferta publicada e disponível com availability_checked_at nulo ou anterior a agora − N dias (N = pending.stale_days, padrão 30). O botão 'Continua disponível' é um form POST para a rota do catálogo (passa por canManageProperty) e volta ao Início."
     - "Anúncios pouco vistos: linhas com o alerta low-views de loadStatsReport no período de 30 dias (#154)."
     - "Escopo: as pendências da tela e do resumo usam managedPropertiesFilter do ator; o corretor vê e recebe só as dos imóveis que mantém."
@@ -417,6 +430,23 @@ print:
     - "QR gerado no servidor por src/print/qr.ts, sem biblioteca e sem chamada externa: modo de bytes, correção M, versões 1 a 10 (até 213 bytes; RangeError acima), máscara pela penalidade da ISO/IEC 18004. Saídas: SVG (sem style nem script) e PNG em tons de cinza, com a margem de 4 módulos. Nada de terceiros entra no NOTICE por causa dele."
     - "A ficha parte de PublicListing, que já passou por publicLocation: mostra a localização só até a precisão autorizada e nunca o ponto exato nem as coordenadas. Contato: o corretor responsável visível e o WhatsApp do anúncio (offerWhatsapp)."
     - "Página própria (sem o menu do painel), preto no branco, 210 × 297 mm com @page A4, em assets/ficha.css (CSP: sem style inline). Sem JavaScript funciona por Ctrl+P; o assets/ficha.js só mostra o botão Imprimir. Respostas com cache-control no-store e meta robots noindex."
+
+# ─────────────────────────────────────────────────────────────────────────────
+# DIVULGAR O ANÚNCIO NAS REDES (#172)
+# ─────────────────────────────────────────────────────────────────────────────
+
+share:
+  status: implemented
+  sources: "src/share/texts.ts (textos por canal, link curto e dados das imagens), src/views/share.tsx (a tela), src/routes/panel/share.tsx (rota do painel), assets/divulgar.js (abas, copiar, compartilhar e imagens no canvas); link curto em src/routes/listing.tsx e a consulta findShortLinkProperty em src/catalog/catalog.ts"
+  panel_routes: "GET /painel/imoveis/:id/divulgar[?finalidade=sale|rent], registrada dentro de catalogRoutes, sob o hook de escopo do corretor (#139)"
+  public_route: "GET /i/:code[?o=<origem>&finalidade=<finalidade>]: 302 para /imoveis/:id com a origem (só valores de TRAFFIC_SOURCES) e a finalidade (só sale ou rent); cache-control no-store e x-robots-tag noindex; nada é contado nele"
+  rules:
+    - "O código do link curto é o começo do id do imóvel, o mesmo Cód. do anúncio (listingCode): 8 dígitos hexadecimais, sem diferença de caixa. Só acha imóvel com oferta já publicada (published_at não nulo): o anúncio retirado leva à página que responde 410; código fora do formato, desconhecido ou de rascunho nunca publicado responde a página 404 do site, sem revelar o id."
+    - "Cada canal leva a sua origem (ADR-010): WhatsApp e texto curto com o=wa, Instagram com o=ig. A visita conta na página do imóvel, já na origem do link; com venda e aluguel no ar, o link leva também a finalidade da oferta divulgada."
+    - "Os textos partem só de PublicListing (já cortado por publicLocation): título, tipo, finalidade e preço, bairro, município e UF (sem a referência), características, custos e condições da #153 e o link curto. Nada de dado interno nem de terceiros. O texto é editável na tela e não é gravado."
+    - "Tela só para oferta publicada e disponível; sem ela, 303 ao imóvel com o aviso divulgar-indisponivel. Resposta com cache-control no-store."
+    - "Imagens de feed (1080 × 1080) e de story (1080 × 1920) montadas no navegador, em <canvas>, por assets/divulgar.js: a foto escolhida (padrão: a principal, pela variante de 1600 px em /fotos, mesma origem, então o canvas não fica bloqueado), a finalidade, o preço, o bairro e o município, até três características e o nome do site, na cor --brand-fill do /tema.css. O download é um blob local (canvas.toBlob, image/jpeg). Nada é processado no servidor e a CSP não muda: sem script inline, sem origem externa, dados por atributos data-*."
+    - "Sem JavaScript, os três textos aparecem em sequência e se copiam à mão; as imagens pedem o JavaScript. Com ele: abas, Copiar texto (Clipboard API, com a seleção do texto de alternativa) e, onde houver Web Share, Compartilhar pelo celular."
 
 # ─────────────────────────────────────────────────────────────────────────────
 # MÍDIA
@@ -452,6 +482,71 @@ media:
     - "listPublishedOffers devolve as fotos na ordem salva (url, chave, largura, altura), para a página inicial (foto principal) e a galeria da página da oferta (#21)."
 
 # ─────────────────────────────────────────────────────────────────────────────
+# DADOS PESSOAIS DE TERCEIROS (ADR-011)
+# ─────────────────────────────────────────────────────────────────────────────
+
+personal_data:
+  status: partial
+  implemented: "Caso contact (#166): tabela contacts, consentimento, formulário público protegido, matriz de acesso, Apagar agora, prazos com limpeza idempotente, /privacidade e teste-sentinela (test/contacts.test.ts). Origem da visita pela lista fechada das estatísticas (trafficSource e TRAFFIC_SOURCES de src/stats/model.ts, ADR-010). E-mail opcional e confirmação na hora (#167): consentimento contact-v2, e-mail de confirmação com até três imóveis parecidos (src/contacts/confirmation.tsx, src/catalog/similar.ts), link Apagar meus dados (src/contacts/link-token.ts, src/routes/erasure.tsx) e limite de uma confirmação por endereço a cada 24 h (test/contact-confirmation.test.ts). Atribuição do pedido ao corretor (#168): o corretor atribuído entra na matriz de acesso (accessFilter em src/contacts/contacts.ts) e é quem o e-mail de confirmação diz que retorna (test/distribution.test.ts). Caso visit (#169): tabela visits ligada ao imóvel, ao usuário que faz a visita e, opcionalmente, ao contato (o nome vem do contato por junção; o avulso fica em guest_name), matriz de acesso, retorno apagado com o contato, nome avulso apagado 6 meses depois da visita (purgeExpiredVisits na mesma limpeza), assinatura com chave e convite ao interessado (test/agenda.test.ts). Caso property_owner (#171): tabela property_owners 1:1 com o imóvel (src/owners/model.ts, src/owners/owners.ts), seção Proprietário na página do imóvel (src/views/owner.tsx, src/routes/panel/owner.tsx) com o mesmo acesso de canManageProperty, Apagar dados do proprietário (a linha sai), aviso de vencimento nas pendências do início (listExpiringAuthorizations) e teste-sentinela (test/owners.test.ts)."
+  planned: "search_alerts (#175)."
+  decision: ../../docs/adr/adr-011-dados-pessoais-de-terceiros.md
+  controller: "O dono da instalação é o controlador (LGPD); hospedagem e e-mail de envio são operadores. O projeto não recebe dado nenhum."
+  cases:
+    contact:
+      issues: "#166, #167, #168, #169, #170"
+      table: contacts
+      data: "nome, telefone, e-mail opcional, tipo (visita ou informação), melhor período, mensagem opcional (até 500 caracteres), oferta, origem (lista fechada da #154), corretor atribuído, etapa, motivo da perda, consent_version e consent_at"
+      legal_basis: "consentimento (art. 7º, I)"
+      retention: "identificação apagada 6 meses depois do encerramento; contato aberto sem alteração por 6 meses é encerrado como perdido (sem retorno) e anonimizado"
+    visit:
+      issues: "#169"
+      table: visits
+      data: "contato (ou nome avulso), imóvel, usuário que faz a visita, dia e hora, situação, registro de retorno (até 500 caracteres) e a versão do convite"
+      legal_basis: "a do contato; nome avulso: procedimentos preliminares a pedido do titular (art. 7º, V)"
+      retention: "segue o contato; nome avulso apagado 6 meses depois da data da visita"
+    search_alert:
+      issues: "#175"
+      table: search_alerts
+      data: "e-mail, critérios (tipo, finalidade, localidade, preço máximo), consent_version, consent_at, confirmed_at, ofertas já avisadas"
+      legal_basis: "consentimento (art. 7º, I), com confirmação por e-mail"
+      retention: "não confirmado: apagado em 7 dias; confirmado: até o descadastro (a linha é apagada)"
+    property_owner:
+      issues: "#171"
+      table: property_owners
+      data: "nome, telefone, e-mail, observações; autorização: tipo, início, validade, comissão, aviso de vencimento"
+      legal_basis: "execução de contrato ou procedimentos preliminares (art. 7º, V)"
+      retention: "enquanto o imóvel existir; botão Apagar dados do proprietário a qualquer momento"
+      authorization: "tipo (exclusive, non_exclusive), início, validade e comissão (pontos-base) só existem com o tipo escolhido; datas são dias de calendário de Brasília, sem hora; aviso de vencimento 15 dias antes, ligado por padrão (EXPIRY_NOTICE_DAYS)"
+      pending: "autorização com aviso ligado e validade em até 15 dias (a vencida também) entra nas pendências do início, só com o título do imóvel e a validade, pela mesma matriz de acesso; o resumo semanal da #156 (sendWeeklyDigests) usa listExpiringAuthorizations"
+  access:
+    contacts_and_visits: "dono e assistente: todos; corretor: imóveis que canManageProperty libera, contatos atribuídos a ele (#168) e visitas que ele faz (#169)"
+    search_alerts: "dono e assistente; corretor não vê"
+    property_owners: "dono e assistente: todos; corretor: imóveis que canManageProperty libera"
+    public: "nunca: páginas, busca, sitemap, dados estruturados, Open Graph, feed do marketplace, feed dos portais, ficha A4, estatísticas e relatório ao proprietário; esses canais só levam contagens"
+  rules:
+    - "Dado de terceiro só nos quatro casos acima, em tabelas próprias (contacts, visits, search_alerts, property_owners), nunca em colunas de properties ou offers. Consulta pública não lê nem junta essas tabelas."
+    - "Mínimo necessário: sem CPF, RG, dados bancários, data de nascimento, endereço do interessado ou dado sensível. Campo de texto livre leva a orientação de não anotar documentos, dados bancários nem informações sensíveis."
+    - "Nada de quem só visita: IP, user-agent, cookie de identificação e identificador de dispositivo nunca entram nas tabelas."
+    - "Consentimento: caixa conferida no servidor (sem ela, nada é gravado); texto versionado no código (contact-v1, contact-v2, alert-v1); a linha guarda a versão e o momento, e texto novo é versão nova. Texto do pedido (contact-v2, #167): 'Autorizo o uso do meu nome, telefone e e-mail (se informado) só para o contato sobre este imóvel. Os dados são apagados 6 meses depois do atendimento.'"
+    - "Aviso de privacidade em /privacidade, montado a partir da identidade do site: controlador, dados por formulário, finalidade, base legal, prazo, como apagar e canal para os direitos do titular (#166)."
+    - "Acesso conferido no servidor e fechado por padrão: para o corretor, registro alheio, inexistente ou id malformado respondem o mesmo 404."
+    - "Prazos fixos no código, não configuráveis. Uma função idempotente aplica todos; roda na inicialização e no máximo uma vez por hora a partir de uma requisição, sem atrasar a resposta; a tarefa agendada da #156 só a chama. Toda consulta do painel já esconde o que passou do prazo."
+    - "Apagar um contato (prazo, Apagar agora, Apagar meus dados) anonimiza a linha numa transação: apaga nome, telefone, e-mail, mensagem, texto livre e o nome nas visitas; mantém oferta, corretor, tipo, origem, etapa, motivo, dia de chegada e dia de encerramento (sem hora). A linha anonimizada só entra em contagens; o painel mostra 'Contato apagado'."
+    - "Apagar alerta ou proprietário remove as linhas."
+    - "Apagar agora no painel segue o padrão de ação destrutiva (GET de confirmação com ConfirmContent e POST), para quem vê o registro."
+    - "Links por e-mail (Apagar meus dados, confirmar e cancelar alerta): id + token HMAC-SHA256 com chave HKDF do AUTH_SECRET e finalidade separada (contact-erase, alert-confirm, alert-cancel), conferido em tempo constante, na querystring. Sem tabela de tokens; uso único pelo estado do registro."
+    - "O link abre uma página de confirmação sem dado pessoal (noindex, Cache-Control no-store); só o POST age. Link inválido ou já usado cai na mesma página neutra, sem dizer se o registro existiu. Rotas com limite de requisições."
+    - "E-mail do alerta com List-Unsubscribe e List-Unsubscribe-Post (RFC 8058); o POST de um clique dispensa CSRF porque o token autentica o pedido."
+    - "Assinatura da agenda (/agenda.ics?chave=): chave aleatória de 32 bytes por usuário, guardada como hash SHA-256 e cifrada com encryptSecret; mostra só as visitas do usuário, de 30 dias atrás a 180 à frente, com dia, hora, situação, imóvel, referência, publicLocation, primeiro nome do interessado e o link da visita no painel; nunca sobrenome, telefone, e-mail, mensagem ou endereço completo. Trocar endereço revoga na hora; remover o acesso apaga a chave. text/calendar, Cache-Control private, no-store e X-Robots-Tag noindex; chave desconhecida responde 404. A visita cancelada não entra; os horários vão em UTC."
+    - "Convite da visita (#169): só ao contato do site que deixou e-mail, quando quem marca deixa a caixa marcada; mensagem fixa com dia, hora, imóvel, publicLocation, o nome e o telefone públicos de quem acompanha (pessoa da Equipe visível ou o site), o .ics (METHOD:PUBLISH, sem ORGANIZER nem ATTENDEE) e o link Apagar meus dados. Envio depois da resposta; falha registra só o código."
+    - "Formulário público (pedido do anúncio, alerta): CSRF, campo isca (preenchido: resposta de sucesso, nada gravado), carimbo de horário assinado com HMAC (menos de 3 s, mais de 24 h ou assinatura inválida voltam com os dados e a mensagem fixa), limite por IP só na memória do @fastify/rate-limit e teto global por hora por formulário (atingido, o formulário dá lugar ao WhatsApp). Sem captcha nem serviço de terceiros."
+    - "Repetição: mesmo telefone na mesma oferta em 24 h atualiza o pedido aberto; confirmação de alerta no máximo uma vez por endereço a cada 24 h."
+    - "E-mail ao titular só quando ele pediu ou confirmou; todo e-mail diz por que foi enviado e leva o link de exclusão ou de descadastro. Sem e-mail de envio, o pedido é gravado e nada é enviado."
+    - "Confirmação do pedido (#167): e-mail opcional no formulário, mensagem fixa (sem IA, sem fingir ser o corretor) com quem retorna e de qual telefone, o prazo de retorno (texto livre do dono, site.reply_deadline; padrão 'em até um dia útil'), o período, o cartão do imóvel, o WhatsApp, até três imóveis parecidos (mesma finalidade e tipo, preço a até 30% do da oferta, publicados e disponíveis, só campos públicos) e o rodapé com o link Apagar meus dados. O envio roda depois da resposta (app.backgroundTasks); falha devolve a reserva e registra só o código. No máximo uma confirmação por endereço a cada 24 h (contacts.confirmation_sent_at); o e-mail e essa marca somem na anonimização."
+    - "Log sem nome, telefone, e-mail, mensagem, critério de alerta, token ou chave; falha de envio registra só o código do SMTP, nunca o destinatário."
+    - "Teste-sentinela: contato, visita, alerta e proprietário gravados com textos marcados não aparecem em nenhuma resposta pública; cada issue que cria resposta pública ou dado de terceiro acrescenta o seu caso. Prazos e anonimização com relógio controlado; matriz de acesso testada por papel."
+
+# ─────────────────────────────────────────────────────────────────────────────
 # FEED DO MARKETPLACE (ADR-004)
 # ─────────────────────────────────────────────────────────────────────────────
 
@@ -460,7 +555,7 @@ marketplace_feed:
   rules:
     - "Credencial de somente leitura, guardada como hash, revogável pelo dono."
     - "Só ofertas publicadas, disponíveis e marcadas para divulgação, com localização pública."
-    - "Sem dados internos (proprietário, observações, endereço oculto, usuários)."
+    - "Sem dados internos (proprietário, observações, endereço oculto, usuários) nem dados de terceiros do ADR-011 (contatos, visitas, alertas); só contagens."
     - "Contrato JSON versionado e documentado em OpenAPI."
     - "Limite de requisições por credencial."
 
@@ -474,9 +569,11 @@ testing:
     - "Testes de rota usam buildApp + app.inject(), sem abrir porta."
     - "Banco real (TEST_DATABASE_URL); o global-setup aplica as migrações."
     - "Dados fictícios; nenhum dado pessoal real."
+    - "Dados de terceiros (ADR-011): teste-sentinela das respostas públicas, prazos com relógio controlado e matriz de acesso por papel."
     - "Toda rota nova tem teste do caso feliz e de um caso de erro."
     - "Os arquivos de teste rodam um por vez (fileParallelism: false): compartilham o banco de testes."
     - "Testes de autenticação usam test/auth-helpers.ts: cookies simulados, entrada por link e um autenticador WebAuthn em software."
+    - "Testes do catálogo limpam imóveis, ofertas, fotos, campos adicionais e contatos com resetCatalogData() antes de resetAuthData()."
     - "Testes do catálogo limpam imóveis, ofertas, fotos e campos adicionais com resetCatalogData() antes de resetAuthData(); os contadores das estatísticas saem junto, pela cascata de offers."
     - "Requisições de teste ao site público que devem contar uma visita mandam um User-Agent de navegador (test/stats.test.ts); o padrão do app.inject não é robô e também conta."
     - "createTestApp() grava as fotos num diretório temporário próprio (MEDIA_DIR); as imagens de teste e os metadados fictícios ficam em test/fixtures/images.ts."

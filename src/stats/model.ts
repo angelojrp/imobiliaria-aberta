@@ -27,6 +27,11 @@ export const TRAFFIC_SOURCE_LABELS: Record<TrafficSource, string> = {
 /** Nome do parâmetro de origem no endereço do anúncio (`/imoveis/:id?o=qr`). */
 export const SOURCE_PARAM = "o";
 
+/** Rótulo para o painel; um código fora da lista aparece como "Direto e outros". */
+export function trafficSourceLabel(code: string): string {
+  return isTrafficSource(code) ? TRAFFIC_SOURCE_LABELS[code] : TRAFFIC_SOURCE_LABELS.direct;
+}
+
 export function isTrafficSource(value: unknown): value is TrafficSource {
   return typeof value === "string" && (TRAFFIC_SOURCES as readonly string[]).includes(value);
 }

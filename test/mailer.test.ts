@@ -66,6 +66,28 @@ describe("e-mail de envio", () => {
     );
   });
 
+  it("entrega a versão HTML junto do texto à conexão SMTP", async () => {
+    const config = loadConfig({ ...base, ...smtp, NODE_ENV: "production" });
+    const sent: { text: string; html?: string | undefined }[] = [];
+    const mailer = new AppMailer({
+      config,
+      log: logger().log,
+      db: {} as Database,
+      transport: () => ({
+        sendMail: async (message) => {
+          sent.push(message);
+        },
+      }),
+    });
+    await mailer.send({
+      to: "ana@exemplo.test",
+      subject: "Recebemos seu pedido",
+      text: "texto",
+      html: "<p>html</p>",
+    });
+    expect(sent).toEqual([expect.objectContaining({ text: "texto", html: "<p>html</p>" })]);
+  });
+
   it("com SMTP completo, o envio fica configurado", () => {
     const config = loadConfig({ ...base, ...smtp, NODE_ENV: "production" });
     expect(smtpConfigured(config)).toBe(true);

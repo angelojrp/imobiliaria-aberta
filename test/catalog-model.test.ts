@@ -90,6 +90,8 @@ describe("formulário do imóvel", () => {
         latitude: null,
         longitude: null,
         locationPrecision: "city",
+        videoUrl: null,
+        tourUrl: null,
       },
     });
   });

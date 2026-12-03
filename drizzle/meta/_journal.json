@@ -120,6 +120,55 @@
       "when": 1796256208774,
       "tag": "0016_resumo_semanal",
       "breakpoints": true
+    },
+    {
+      "idx": 17,
+      "version": "5",
+      "when": 1796256208775,
+      "tag": "0017_video_e_tour",
+      "breakpoints": true
+    },
+    {
+      "idx": 18,
+      "version": "5",
+      "when": 1796256208776,
+      "tag": "0018_contatos",
+      "breakpoints": true
+    },
+    {
+      "idx": 19,
+      "version": "5",
+      "when": 1796256208777,
+      "tag": "0019_contatos_email",
+      "breakpoints": true
+    },
+    {
+      "idx": 20,
+      "version": "5",
+      "when": 1796256208778,
+      "tag": "0020_rodizio_dos_contatos",
+      "breakpoints": true
+    },
+    {
+      "idx": 21,
+      "version": "5",
+      "when": 1796257304088,
+      "tag": "0021_agenda_de_visitas",
+      "breakpoints": true
+    },
+    {
+      "idx": 22,
+      "version": "5",
+      "when": 1796258626860,
+      "tag": "0022_etapas_dos_contatos",
+      "breakpoints": true
+    },
+    {
+      "idx": 23,
+      "version": "5",
+      "when": 1796259914111,
+      "tag": "0023_proprietario_do_imovel",
+      "breakpoints": true
     }
   ]
 }

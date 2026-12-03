@@ -17,7 +17,14 @@ import {
   setResponsibleMember,
 } from "../src/catalog/catalog.js";
 import type { PropertyInput } from "../src/catalog/forms.js";
-import { offers, properties, propertyPhotos, teamMembers, users } from "../src/db/schema.js";
+import {
+  offers,
+  properties,
+  propertyOwners,
+  propertyPhotos,
+  teamMembers,
+  users,
+} from "../src/db/schema.js";
 import { createMember, type MemberData } from "../src/site/team.js";
 import {
   browse,
@@ -137,7 +144,11 @@ describe("papel de corretor", async () => {
       .from(propertyPhotos)
       .where(eq(propertyPhotos.propertyId, id))
       .orderBy(asc(propertyPhotos.position));
-    return { row, offerRows, photoRows };
+    const ownerRows = await db
+      .select()
+      .from(propertyOwners)
+      .where(eq(propertyOwners.propertyId, id));
+    return { row, offerRows, photoRows, ownerRows };
   }
 
   describe("canManageProperty", () => {
@@ -587,7 +598,11 @@ describe("papel de corretor", async () => {
       { method: "GET", path: "/painel/imoveis/:id/ofertas/:offerId/ficha" },
       { method: "GET", path: "/painel/imoveis/:id/ofertas/:offerId/qr.png" },
       { method: "GET", path: "/painel/imoveis/:id/ofertas/:offerId/qr.svg" },
+      { method: "GET", path: "/painel/imoveis/:id/divulgar" },
       { method: "POST", path: "/painel/imoveis/:id/responsavel", form: { memberId: "" } },
+      { method: "POST", path: "/painel/imoveis/:id/proprietario", form: { name: "Invasor" } },
+      { method: "GET", path: "/painel/imoveis/:id/proprietario/apagar" },
+      { method: "POST", path: "/painel/imoveis/:id/proprietario/apagar" },
       { method: "POST", path: "/painel/imoveis/:id/fotos", upload: "fotos" },
       { method: "POST", path: "/painel/imoveis/:id/fotos/:photoId/substituir", upload: "foto" },
       { method: "GET", path: "/painel/imoveis/:id/fotos/:photoId/excluir" },

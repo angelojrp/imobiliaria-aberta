@@ -8,12 +8,18 @@ import { createAuth, isSecureBaseUrl } from "./auth/auth.js";
 import { authBridgeRoutes } from "./auth/fastify.js";
 import { createMailer, type Mailer, type SmtpTransportFactory } from "./auth/mailer.js";
 import { type Config, trustProxySetting } from "./config.js";
+import { type BackgroundTasks, createBackgroundTasks } from "./contacts/background.js";
+import type { GlobalCap } from "./contacts/form-guard.js";
+import { createRetentionScheduler, type RetentionScheduler } from "./contacts/retention.js";
+import { contentSecurityPolicy } from "./csp.js";
 import type { Database } from "./db/client.js";
 import { createStorage, type MediaStorage } from "./media/storage.js";
 import { WeeklyDigestScheduler } from "./pending/digest.js";
 import { aboutRoutes } from "./routes/about.js";
 import { assetRoutes } from "./routes/assets.js";
+import { calendarFeedRoutes } from "./routes/calendar.js";
 import { contactRoutes } from "./routes/contact.js";
+import { contactErasureRoutes } from "./routes/erasure.js";
 import { healthRoutes } from "./routes/health.js";
 import { homeRoutes } from "./routes/home.js";
 import { identityImageRoutes } from "./routes/identity.js";
@@ -23,6 +29,7 @@ import { loginRoutes } from "./routes/login.js";
 import { maintenanceHook } from "./routes/maintenance.js";
 import { panelRoutes } from "./routes/panel/index.js";
 import { publicPhotoRoutes } from "./routes/photos.js";
+import { privacyRoutes } from "./routes/privacy.js";
 import { seoRoutes } from "./routes/seo.js";
 import { teamRoutes } from "./routes/team.js";
 import { themeRoutes } from "./routes/theme.js";
@@ -43,6 +50,13 @@ export interface AppDeps {
   /** Cliente HTTP da consulta de versões; os testes passam um falso. */
   fetch?: typeof fetch;
   /**
+   * Limpeza dos dados de terceiros disparada por requisição (ADR-011 §3). Os
+   * testes a desligam (false) e chamam a função de limpeza com relógio controlado.
+   */
+  retention?: boolean;
+  /** Teto global de pedidos do anúncio por hora; os testes passam um menor. */
+  contactCap?: GlobalCap;
+  /**
    * Resumo semanal disparado pelo acesso (#156). Ligado por padrão; os testes o
    * desligam, menos os do resumo, que passam o relógio.
    */
@@ -56,17 +70,14 @@ declare module "fastify" {
   }
 }
 
-// Política de conteúdo: só scripts e estilos do próprio site, sem inline.
-const CONTENT_SECURITY_POLICY = [
-  "default-src 'self'",
-  "script-src 'self'",
-  "style-src 'self'",
-  "img-src 'self' data:",
-  "object-src 'none'",
-  "base-uri 'self'",
-  "form-action 'self'",
-  "frame-ancestors 'none'",
-].join("; ");
+declare module "fastify" {
+  interface FastifyInstance {
+    /** Limpeza idempotente dos dados de terceiros vencidos (ADR-011 §3). */
+    retention: RetentionScheduler;
+    /** Tarefas depois da resposta, como a confirmação por e-mail (#167); os testes esperam por settled(). */
+    backgroundTasks: BackgroundTasks;
+  }
+}
 
 /** Monta a aplicação sem abrir porta; os testes usam app.inject(). */
 export async function buildApp(
@@ -78,6 +89,8 @@ export async function buildApp(
     migrationError,
     storage = createStorage(config),
     fetch,
+    retention = true,
+    contactCap,
     weeklyDigest = true,
   }: AppDeps,
   options: { logStream?: NodeJS.WritableStream } = {},
@@ -115,8 +128,12 @@ export async function buildApp(
     reply.header("x-content-type-options", "nosniff");
     reply.header("x-frame-options", "DENY");
     if (!reply.hasHeader("referrer-policy")) reply.header("referrer-policy", "same-origin");
-    if (String(reply.getHeader("content-type") ?? "").startsWith("text/html")) {
-      reply.header("content-security-policy", CONTENT_SECURITY_POLICY);
+    // Uma rota pode definir a própria CSP (a página do imóvel com vídeo incorporado).
+    if (
+      String(reply.getHeader("content-type") ?? "").startsWith("text/html") &&
+      !reply.hasHeader("content-security-policy")
+    ) {
+      reply.header("content-security-policy", contentSecurityPolicy());
     }
   });
 
@@ -133,14 +150,39 @@ export async function buildApp(
   const maintenance = migrationError !== undefined;
   if (maintenance) app.addHook("onRequest", maintenanceHook);
 
+  // Prazos do ADR-011 sem depender de cron: a limpeza roda na inicialização
+  // (server.ts) e, depois, no máximo uma vez por hora, disparada por uma
+  // requisição, depois da resposta. No modo de manutenção não há tabelas.
+  const backgroundTasks = createBackgroundTasks();
+  app.decorate("backgroundTasks", backgroundTasks);
+  // Um desligamento não corta um e-mail em andamento.
+  app.addHook("onClose", async () => backgroundTasks.settled());
+  const scheduler = createRetentionScheduler({ db, log: app.log });
+  app.decorate("retention", scheduler);
+  if (retention && !maintenance) {
+    app.addHook("onResponse", async () => {
+      scheduler.maybeRun();
+    });
+  }
+
   // Identidade do site (instalador e painel); SITE_NAME vale até a instalação.
   const site = createSiteSettings(db, config.SITE_NAME);
 
   await app.register(healthRoutes, { db });
   await app.register(homeRoutes, { db, site, baseUrl: config.BASE_URL });
   await app.register(aboutRoutes, { site });
-  await app.register(listingRoutes, { db, site, baseUrl: config.BASE_URL });
+  await app.register(listingRoutes, {
+    db,
+    site,
+    baseUrl: config.BASE_URL,
+    secret: config.AUTH_SECRET,
+    ...(contactCap ? { contactCap } : {}),
+    background: backgroundTasks,
+  });
   await app.register(seoRoutes, { db, site, baseUrl: config.BASE_URL });
+  await app.register(contactErasureRoutes, { db, site, secret: config.AUTH_SECRET });
+  await app.register(privacyRoutes, { site });
+  await app.register(calendarFeedRoutes, { db, site, baseUrl: config.BASE_URL });
   await app.register(teamRoutes, { db, site, storage });
   await app.register(contactRoutes, { db, site });
   await app.register(themeRoutes, { site });
@@ -172,6 +214,7 @@ export async function buildApp(
     updates,
     wizardUrl: config.UPDATE_WIZARD_URL,
     baseUrl: config.BASE_URL,
+    secret: config.AUTH_SECRET,
     email,
     prefix: "/painel",
   });

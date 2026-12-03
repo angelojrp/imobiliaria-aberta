@@ -1,0 +1,455 @@
+import { randomUUID } from "node:crypto";
+import {
+  and,
+  asc,
+  eq,
+  gt,
+  gte,
+  inArray,
+  isNotNull,
+  isNull,
+  lt,
+  ne,
+  or,
+  type SQL,
+  sql,
+} from "drizzle-orm";
+import {
+  type CatalogActor,
+  canManageProperty,
+  isScoped,
+  managedPropertiesFilter,
+} from "../catalog/access.js";
+import type { LocationData } from "../catalog/model.js";
+import { activeContact, findContact, retentionCutoff } from "../contacts/contacts.js";
+import type { Database } from "../db/client.js";
+import { cities, contacts, offers, properties, users, visits } from "../db/schema.js";
+import { VISIT_DURATION_MS, type VisitDraft, type VisitStatus } from "./model.js";
+
+/**
+ * Visitas da agenda (#169) e as regras do ADR-011: quem vê (dono e assistente,
+ * todas; o corretor, as dos imóveis que mantém e as que ele faz), o nome do
+ * interessado só enquanto o contato está no prazo, e a limpeza do nome avulso
+ * 6 meses depois da visita. Nenhuma consulta pública passa por aqui, exceto a
+ * assinatura com chave (src/agenda/feeds.ts), que lê só o mínimo.
+ */
+
+/**
+ * Quem vê a visita (ADR-011 §2): dono e assistente, todas; o corretor, as dos
+ * imóveis que ele mantém e as que ele mesmo faz, mesmo em imóvel alheio.
+ */
+function accessFilter(actor: CatalogActor): SQL | undefined {
+  const managed = managedPropertiesFilter(actor);
+  if (!managed) return undefined;
+  return or(managed, eq(visits.agentUserId, actor.userId));
+}
+
+/** Nome que a visita pode mostrar: o do contato no prazo ou o avulso até 6 meses depois da visita. */
+function visibleName(
+  row: { contactId: string | null; contactName: string | null; guestName: string | null },
+  startsAt: Date,
+  now: Date,
+): string | null {
+  if (row.contactId !== null) return row.contactName;
+  if (startsAt < retentionCutoff(now)) return null;
+  return row.guestName;
+}
+
+/** Visita de uma lista ou do detalhe. */
+export interface VisitSummary {
+  id: string;
+  startsAt: Date;
+  status: VisitStatus;
+  propertyId: string;
+  propertyTitle: string;
+  /** Nome do interessado; null quando já foi apagado (prazo ou "Apagar agora"). */
+  name: string | null;
+  /** O contato do site que originou a visita; null na visita com nome avulso. */
+  contactId: string | null;
+  agentUserId: string | null;
+  /** Quem faz a visita; null se o acesso foi removido. */
+  agentName: string | null;
+  /** Retorno registrado; null se não houver ou se já foi apagado. */
+  feedback: string | null;
+  sequence: number;
+}
+
+const summaryColumns = {
+  id: visits.id,
+  startsAt: visits.startsAt,
+  status: visits.status,
+  propertyId: properties.id,
+  propertyTitle: properties.title,
+  contactId: visits.contactId,
+  contactName: contacts.name,
+  guestName: visits.guestName,
+  agentUserId: visits.agentUserId,
+  agentName: users.name,
+  feedback: visits.feedback,
+  sequence: visits.sequence,
+};
+
+type SummaryRow = Omit<VisitSummary, "name"> & {
+  contactName: string | null;
+  guestName: string | null;
+};
+
+function baseQuery(db: Database, now: Date) {
+  return db
+    .select(summaryColumns)
+    .from(visits)
+    .innerJoin(properties, eq(visits.propertyId, properties.id))
+    .leftJoin(contacts, and(eq(visits.contactId, contacts.id), activeContact(now)))
+    .leftJoin(users, eq(visits.agentUserId, users.id));
+}
+
+function toSummary(row: SummaryRow, now: Date): VisitSummary {
+  const { contactName, guestName, ...rest } = row;
+  const name = visibleName({ contactId: row.contactId, contactName, guestName }, row.startsAt, now);
+  // Sem nome, o retorno também não aparece: ele fala do interessado.
+  return { ...rest, name, feedback: name === null ? null : row.feedback };
+}
+
+/** Visitas que o ator vê com início em [from, to), em ordem de horário. */
+export async function listVisits(
+  db: Database,
+  actor: CatalogActor,
+  from: Date,
+  to: Date,
+  now: Date = new Date(),
+): Promise<VisitSummary[]> {
+  const rows = await baseQuery(db, now)
+    .where(and(gte(visits.startsAt, from), lt(visits.startsAt, to), accessFilter(actor)))
+    .orderBy(asc(visits.startsAt), asc(visits.id));
+  return rows.map((row) => toSummary(row, now));
+}
+
+/**
+ * Uma visita que o ator vê, ou null: a de imóvel alheio (que ele não faz) e a
+ * inexistente dão o mesmo null, e a rota responde o mesmo 404.
+ */
+export async function findVisit(
+  db: Database,
+  actor: CatalogActor,
+  id: string,
+  now: Date = new Date(),
+): Promise<VisitSummary | null> {
+  const [row] = await baseQuery(db, now)
+    .where(and(eq(visits.id, id), accessFilter(actor)))
+    .limit(1);
+  return row ? toSummary(row, now) : null;
+}
+
+/** Visita que já ocupa o horário: outra, do mesmo usuário, não cancelada, a menos de uma hora. */
+export interface VisitConflict {
+  id: string;
+  startsAt: Date;
+  propertyTitle: string;
+}
+
+/**
+ * Procura outra visita do mesmo usuário que se sobreponha ao bloco de uma hora
+ * que começa em `startsAt`. A visita que está sendo remarcada não conta.
+ */
+export async function findConflict(
+  db: Database,
+  agentUserId: string,
+  startsAt: Date,
+  excludeId?: string,
+): Promise<VisitConflict | null> {
+  const [row] = await db
+    .select({ id: visits.id, startsAt: visits.startsAt, propertyTitle: properties.title })
+    .from(visits)
+    .innerJoin(properties, eq(visits.propertyId, properties.id))
+    .where(
+      and(
+        eq(visits.agentUserId, agentUserId),
+        ne(visits.status, "canceled"),
+        gt(visits.startsAt, new Date(startsAt.getTime() - VISIT_DURATION_MS)),
+        lt(visits.startsAt, new Date(startsAt.getTime() + VISIT_DURATION_MS)),
+        excludeId ? ne(visits.id, excludeId) : undefined,
+      ),
+    )
+    .orderBy(asc(visits.startsAt))
+    .limit(1);
+  return row ?? null;
+}
+
+/** Imóvel que pode receber uma visita: o id e o título. */
+export interface PropertyChoice {
+  id: string;
+  title: string;
+}
+
+/** Imóveis que o ator mantém, em ordem de título: as opções do "Marcar visita". */
+export async function listPropertyChoices(
+  db: Database,
+  actor: CatalogActor,
+): Promise<PropertyChoice[]> {
+  return db
+    .select({ id: properties.id, title: properties.title })
+    .from(properties)
+    .where(managedPropertiesFilter(actor))
+    .orderBy(asc(properties.title), asc(properties.id));
+}
+
+/** Nome do usuário, para o aviso de horário ocupado. */
+export async function userName(db: Database, id: string): Promise<string | null> {
+  const [row] = await db.select({ name: users.name }).from(users).where(eq(users.id, id)).limit(1);
+  return row?.name ?? null;
+}
+
+/** Usuário que pode fazer a visita. */
+export interface AgentChoice {
+  id: string;
+  name: string;
+}
+
+/**
+ * Quem pode fazer a visita: para dono e assistente, qualquer usuário do painel;
+ * para o corretor, só ele mesmo.
+ */
+export async function listAgentChoices(db: Database, actor: CatalogActor): Promise<AgentChoice[]> {
+  return db
+    .select({ id: users.id, name: users.name })
+    .from(users)
+    .where(isScoped(actor) ? eq(users.id, actor.userId) : undefined)
+    .orderBy(asc(users.name), asc(users.id));
+}
+
+/** Por que a visita não pôde ser gravada: algo que o ator não vê ou que não existe. */
+export type VisitRejection = "contact" | "property" | "agent";
+
+/** Imóvel, contato e usuário da visita, conferidos para o ator. */
+export interface CheckedVisit {
+  draft: VisitDraft;
+  /** Contato ligado (visível ao ator e no prazo), com o e-mail para o convite. */
+  contact: { id: string; name: string; email: string | null; propertyId: string } | null;
+  property: { id: string; title: string } & LocationData;
+}
+
+/** Contato ainda com dados e no prazo, sem a matriz de acesso (a visita já foi conferida). */
+async function activeContactById(
+  db: Database,
+  id: string,
+  now: Date,
+): Promise<CheckedVisit["contact"]> {
+  const [row] = await db
+    .select({
+      id: contacts.id,
+      name: contacts.name,
+      email: contacts.email,
+      propertyId: offers.propertyId,
+    })
+    .from(contacts)
+    .innerJoin(offers, eq(contacts.offerId, offers.id))
+    .where(and(eq(contacts.id, id), activeContact(now)))
+    .limit(1);
+  if (!row || row.name === null) return null;
+  return { ...row, name: row.name };
+}
+
+/**
+ * Confere, para o ator, o contato, o imóvel e quem faz a visita (ADR-011 §2,
+ * falhando fechado). O corretor marca em imóvel que mantém, no imóvel do
+ * contato que ele vê ou, ao remarcar, no imóvel em que a visita já estava; e a
+ * visita é sempre dele. Dono e assistente escolhem qualquer imóvel e usuário.
+ */
+export async function checkVisitDraft(
+  db: Database,
+  actor: CatalogActor,
+  draft: VisitDraft,
+  current?: Pick<VisitSummary, "propertyId" | "agentUserId" | "contactId">,
+  now: Date = new Date(),
+): Promise<{ ok: true; value: CheckedVisit } | { ok: false; reason: VisitRejection }> {
+  let contact: CheckedVisit["contact"] = null;
+  if (draft.contactId !== null && current) {
+    // Na remarcação o interessado não muda: o contato só é lido para o convite,
+    // e o que já foi apagado ou venceu fica de fora sem barrar a remarcação.
+    contact = await activeContactById(db, draft.contactId, now);
+  } else if (draft.contactId !== null) {
+    const found = await findContact(db, actor, draft.contactId, now);
+    if (!found) return { ok: false, reason: "contact" };
+    contact = {
+      id: found.id,
+      name: found.name,
+      email: found.email,
+      propertyId: found.propertyId,
+    };
+  }
+  const [property] = await db
+    .select({
+      id: properties.id,
+      title: properties.title,
+      // O município da lista (#163) vale sobre o texto antigo, que só resta nos imóveis por confirmar.
+      city: sql<string>`coalesce(${cities.name}, ${properties.city})`,
+      state: cities.stateCode,
+      neighborhood: properties.neighborhood,
+      reference: properties.reference,
+      latitude: properties.latitude,
+      longitude: properties.longitude,
+      locationPrecision: properties.locationPrecision,
+      createdByUserId: properties.createdByUserId,
+      responsibleMemberId: properties.responsibleMemberId,
+    })
+    .from(properties)
+    .leftJoin(cities, eq(properties.cityCode, cities.ibgeCode))
+    .where(eq(properties.id, draft.propertyId))
+    .limit(1);
+  if (!property) return { ok: false, reason: "property" };
+  const allowed =
+    canManageProperty(actor, property) ||
+    contact?.propertyId === property.id ||
+    current?.propertyId === property.id;
+  if (!allowed) return { ok: false, reason: "property" };
+  let agentUserId = draft.agentUserId;
+  if (isScoped(actor)) {
+    // O corretor marca para si; ao remarcar a visita de outra pessoa, ela continua com quem estava.
+    agentUserId = current ? (current.agentUserId ?? actor.userId) : actor.userId;
+  } else {
+    const [agent] = await db
+      .select({ id: users.id })
+      .from(users)
+      .where(eq(users.id, agentUserId))
+      .limit(1);
+    if (!agent) return { ok: false, reason: "agent" };
+  }
+  const { createdByUserId: _author, responsibleMemberId: _responsible, ...location } = property;
+  return { ok: true, value: { draft: { ...draft, agentUserId }, contact, property: location } };
+}
+
+/**
+ * Grava a visita nova, aguardando a resposta do interessado. Marcar a visita de
+ * um contato "Novo" ou "Em conversa" o passa à etapa "Visita marcada" (#170).
+ */
+export async function createVisit(
+  db: Database,
+  actor: CatalogActor,
+  { draft }: CheckedVisit,
+  now: Date = new Date(),
+): Promise<string> {
+  const id = randomUUID();
+  await db.transaction(async (tx) => {
+    await tx.insert(visits).values({
+      id,
+      propertyId: draft.propertyId,
+      contactId: draft.contactId,
+      guestName: draft.guestName,
+      agentUserId: draft.agentUserId,
+      startsAt: draft.startsAt,
+      status: "pending",
+      createdByUserId: actor.userId,
+      createdAt: now,
+      updatedAt: now,
+    });
+    if (draft.contactId !== null) {
+      await tx
+        .update(contacts)
+        .set({ status: "visit_scheduled", updatedAt: now })
+        .where(
+          and(
+            eq(contacts.id, draft.contactId),
+            inArray(contacts.status, ["new", "talking"]),
+            isNull(contacts.anonymizedAt),
+          ),
+        );
+    }
+  });
+  return id;
+}
+
+/**
+ * Remarca a visita: imóvel, quem faz, dia e hora (e o nome avulso). Mudar o
+ * horário, o imóvel ou quem acompanha (vai no .ics do convite) sobe a versão
+ * do convite, para o calendário do interessado trocar o evento em vez de
+ * ignorar a atualização. Devolve a versão nova.
+ */
+export async function rescheduleVisit(
+  db: Database,
+  current: VisitSummary,
+  { draft }: CheckedVisit,
+  now: Date = new Date(),
+): Promise<number> {
+  const moved =
+    draft.startsAt.getTime() !== current.startsAt.getTime() ||
+    draft.propertyId !== current.propertyId ||
+    draft.agentUserId !== current.agentUserId;
+  const sequence = moved ? current.sequence + 1 : current.sequence;
+  await db
+    .update(visits)
+    .set({
+      propertyId: draft.propertyId,
+      agentUserId: draft.agentUserId,
+      startsAt: draft.startsAt,
+      sequence,
+      updatedAt: now,
+      ...(current.contactId === null && current.name !== null && draft.guestName !== null
+        ? { guestName: draft.guestName }
+        : {}),
+    })
+    .where(eq(visits.id, current.id));
+  return sequence;
+}
+
+/** Muda a situação e o retorno (texto livre, guardado só enquanto há nome). */
+export async function setVisitStatus(
+  db: Database,
+  current: VisitSummary,
+  status: VisitStatus,
+  feedback: string | null,
+  now: Date = new Date(),
+): Promise<void> {
+  await db
+    .update(visits)
+    .set({ status, feedback: current.name === null ? null : feedback, updatedAt: now })
+    .where(eq(visits.id, current.id));
+}
+
+/**
+ * "Apagar agora" da visita com nome avulso (ADR-011 §4): o nome e o retorno
+ * somem; dia, hora, imóvel, corretor e situação ficam para as contagens. A
+ * visita de um contato se apaga pelo contato. Quem chama já conferiu o acesso.
+ */
+export async function eraseVisitName(
+  db: Database,
+  id: string,
+  now: Date = new Date(),
+): Promise<void> {
+  await db
+    .update(visits)
+    .set({ guestName: null, feedback: null, anonymizedAt: dayOf(now), updatedAt: now })
+    .where(and(eq(visits.id, id), isNull(visits.contactId)));
+}
+
+/** Só o dia, sem a hora (ADR-011 §5). */
+function dayOf(date: Date): Date {
+  return new Date(Date.UTC(date.getUTCFullYear(), date.getUTCMonth(), date.getUTCDate()));
+}
+
+/**
+ * Aplica o prazo das visitas (ADR-011 §3), idempotente: 6 meses depois da
+ * data, a visita com nome avulso perde o nome e o retorno. A visita fica para
+ * as contagens (dia, hora, imóvel, corretor e situação). A visita ligada a um
+ * contato segue o prazo do contato (purgeExpiredContacts). Devolve quantas mudaram.
+ */
+export async function purgeExpiredVisits(db: Database, now: Date = new Date()): Promise<number> {
+  const cutoff = retentionCutoff(now);
+  const expired = await db
+    .select({ id: visits.id })
+    .from(visits)
+    .where(
+      and(
+        isNull(visits.contactId),
+        isNull(visits.anonymizedAt),
+        lt(visits.startsAt, cutoff),
+        or(isNotNull(visits.guestName), isNotNull(visits.feedback)),
+      ),
+    );
+  for (const row of expired) {
+    await db
+      .update(visits)
+      .set({ guestName: null, feedback: null, anonymizedAt: dayOf(now) })
+      .where(eq(visits.id, row.id));
+  }
+  return expired.length;
+}

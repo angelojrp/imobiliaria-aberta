@@ -1,10 +1,13 @@
 import { and, eq, isNull, ne, or } from "drizzle-orm";
 import type { FastifyBaseLogger } from "fastify";
 import type { Mailer, MailMessage } from "../auth/mailer.js";
-import { managedPropertiesFilter } from "../catalog/access.js";
+import { type CatalogActor, managedPropertiesFilter } from "../catalog/access.js";
 import { OFFER_PURPOSE_LABELS } from "../catalog/model.js";
+import { countContacts } from "../contacts/contacts.js";
 import type { Database } from "../db/client.js";
 import { type Role, users, weeklyDigests } from "../db/schema.js";
+import { AUTHORIZATION_TYPE_LABELS, expiryBadge } from "../owners/model.js";
+import { type ExpiringAuthorization, listExpiringAuthorizations } from "../owners/owners.js";
 import type { SiteSettings } from "../site/settings.js";
 import { memberIdOfUser } from "../site/team.js";
 import { loadRangeTotals } from "../stats/counters.js";
@@ -68,12 +71,16 @@ export interface DigestContent {
   totals: { views: number; whatsappClicks: number };
   previous: { views: number; whatsappClicks: number };
   groups: PendingGroup[];
+  /** Contatos novos sem resposta (#166): só a contagem, nunca nome ou telefone. */
+  newContacts: number;
+  /** Autorizações de venda perto de vencer (#171): título do imóvel e validade. */
+  authorizations: ExpiringAuthorization[];
 }
 
 /** Assunto e texto do resumo. O assunto não leva dado cadastrado, só números fixos. */
 export function digestMessage(content: DigestContent): Omit<MailMessage, "to"> {
-  const { totals, previous, groups } = content;
-  const count = pendingCount(groups);
+  const { totals, previous, groups, newContacts, authorizations } = content;
+  const count = pendingCount(groups) + newContacts + authorizations.length;
   const lines = [
     `Olá, ${content.name}.`,
     "",
@@ -87,6 +94,24 @@ export function digestMessage(content: DigestContent): Omit<MailMessage, "to"> {
     lines.push("Nenhuma pendência. Bom trabalho!", "");
   } else {
     lines.push(`${plural(count, "pendência", "pendências")}:`, "");
+    if (newContacts > 0) {
+      lines.push(
+        `Contatos sem resposta (${newContacts}): responda pelo painel, em ${content.baseUrl}/painel/contatos`,
+        "",
+      );
+    }
+    if (authorizations.length > 0) {
+      lines.push(`Autorizações perto de vencer (${authorizations.length}):`);
+      for (const item of authorizations.slice(0, ITEMS_PER_GROUP)) {
+        lines.push(
+          `- ${item.propertyTitle} (${AUTHORIZATION_TYPE_LABELS[item.authType]}): ${expiryBadge(item.daysLeft).text}`,
+        );
+      }
+      if (authorizations.length > ITEMS_PER_GROUP) {
+        lines.push(`- e mais ${authorizations.length - ITEMS_PER_GROUP} no painel`);
+      }
+      lines.push("");
+    }
     for (const group of groups) {
       if (group.items.length === 0) continue;
       lines.push(`${group.title} (${group.items.length}):`);
@@ -190,11 +215,14 @@ export async function sendWeeklyDigests(deps: DigestDeps, now: Date): Promise<Di
     if (!(await claimWeek(db, user.id, week, now))) continue;
     try {
       const memberId = user.role === "broker" ? await memberIdOfUser(db, user.id) : null;
-      const scope = managedPropertiesFilter({ userId: user.id, role: user.role, memberId });
-      const [totals, previousTotals, groups] = await Promise.all([
+      const actor: CatalogActor = { userId: user.id, role: user.role, memberId };
+      const scope = managedPropertiesFilter(actor);
+      const [totals, previousTotals, groups, contactTotals, authorizations] = await Promise.all([
         loadRangeTotals(db, { range: current, scope }),
         loadRangeTotals(db, { range: previous, scope }),
         loadPending({ db, scope, now, staleDays }),
+        countContacts(db, actor, now),
+        listExpiringAuthorizations(db, actor, now),
       ]);
       const message = digestMessage({
         name: user.name,
@@ -204,6 +232,8 @@ export async function sendWeeklyDigests(deps: DigestDeps, now: Date): Promise<Di
         totals,
         previous: previousTotals,
         groups,
+        newContacts: contactTotals.new,
+        authorizations,
       });
       await mailer.send({ to: user.email, ...message });
       sent++;

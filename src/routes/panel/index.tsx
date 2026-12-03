@@ -9,22 +9,29 @@ import { listPasskeys } from "../../auth/users.js";
 import { managedPropertiesFilter } from "../../catalog/access.js";
 import { listProperties } from "../../catalog/catalog.js";
 import { MAX_PHOTO_BYTES, MAX_PHOTOS_PER_UPLOAD } from "../../catalog/photos.js";
+import { countContacts, listContacts } from "../../contacts/contacts.js";
 import type { Database } from "../../db/client.js";
 import type { MediaStorage } from "../../media/storage.js";
+import { listExpiringAuthorizations } from "../../owners/owners.js";
 import { readDigestPreference, writeDigestPreference } from "../../pending/digest.js";
 import { parseStaleDays } from "../../pending/model.js";
 import { loadPending, pendingCount, readStaleDays, writeStaleDays } from "../../pending/pending.js";
 import type { SiteSettings } from "../../site/settings.js";
 import { memberIdOfUser } from "../../site/team.js";
 import { INSTALLED_VERSION, type UpdateChecker, updateWizardLink } from "../../updates/releases.js";
+import { NewContactsPending } from "../../views/contacts.js";
 import { Notice } from "../../views/forms.js";
 import { Icon } from "../../views/icons.js";
+import { ExpiringAuthorizationsPending } from "../../views/owner.js";
 import { PanelHead, PanelPage, panelShell } from "../../views/panel.js";
 import { DigestBox, PendingList, pendingSummary } from "../../views/pending.js";
 import { InstalledVersion, UpdateNotice } from "../../views/updates.js";
+import { agendaPanelRoutes } from "./agenda.js";
 import { attributeRoutes } from "./attributes.js";
 import { catalogRoutes } from "./catalog.js";
+import { contactPanelRoutes } from "./contacts.js";
 import { catalogActorOf, panelOf, requireOwner } from "./context.js";
+import { distributionPanelRoutes } from "./distribution.js";
 import { emailPanelRoutes } from "./email.js";
 import { googlePanelRoutes } from "./google.js";
 import { profileRoutes } from "./profile.js";
@@ -32,6 +39,9 @@ import { securityRoutes } from "./security.js";
 import { siteRoutes } from "./site.js";
 import { statsPanelRoutes } from "./stats.js";
 import { teamPanelRoutes } from "./team.js";
+
+/** Contatos novos listados nas pendências do início; o resto fica no link para a lista. */
+const PENDING_CONTACTS = 5;
 
 /** Avisos do Início (#156), por código fixo; nunca refletidos da URL. */
 const HOME_NOTICES = {
@@ -71,6 +81,8 @@ export interface PanelOptions {
   /** Página do assistente de atualização (vazio desliga o link) e endereço público do site. */
   wizardUrl?: string;
   baseUrl?: string;
+  /** AUTH_SECRET: cifra a chave da agenda (#169) e assina os links do convite. */
+  secret: string;
   /** E-mail de envio configurável pelo dono (/painel/email). */
   email: AppMailer;
 }
@@ -80,7 +92,7 @@ export interface PanelOptions {
  * (bloqueio por padrão) e, em métodos que alteram dados, o token CSRF.
  */
 export async function panelRoutes(app: FastifyInstance, opts: PanelOptions): Promise<void> {
-  const { db, auth, site, storage, updates, email, wizardUrl = "", baseUrl = "" } = opts;
+  const { db, auth, site, storage, updates, email, secret, wizardUrl = "", baseUrl = "" } = opts;
   app.decorateRequest("panel", null);
 
   app.addHook("onRequest", async (_request, reply) => {
@@ -135,15 +147,28 @@ export async function panelRoutes(app: FastifyInstance, opts: PanelOptions): Pro
 
   typed.get("/", { schema: { querystring: HomeQuery } }, async (request, reply) => {
     const { user } = panelOf(request);
-    const scope = managedPropertiesFilter(catalogActorOf(request));
+    const actor = catalogActorOf(request);
+    const scope = managedPropertiesFilter(actor);
     const now = new Date();
     const staleDays = await readStaleDays(db);
-    const [passkeys, identity, properties, pending, digestOn] = await Promise.all([
+    const [
+      passkeys,
+      identity,
+      properties,
+      pending,
+      digestOn,
+      contactTotals,
+      newContacts,
+      expiring,
+    ] = await Promise.all([
       listPasskeys(db, user.id),
       site.identity(),
       listProperties(db, scope),
       loadPending({ db, scope, now, staleDays }),
       readDigestPreference(db, user),
+      countContacts(db, actor, now),
+      listContacts(db, actor, "new", now, PENDING_CONTACTS),
+      listExpiringAuthorizations(db, actor, now),
     ]);
     const code = request.query.aviso;
     const notice =
@@ -169,7 +194,7 @@ export async function panelRoutes(app: FastifyInstance, opts: PanelOptions): Pro
           </a>
         </PanelHead>
         <p class="t2" data-pending-summary safe>
-          {pendingSummary(pendingCount(pending))}
+          {pendingSummary(pendingCount(pending) + contactTotals.new + expiring.length)}
         </p>
         <Notice message={notice} />
         {invalidDays ? (
@@ -201,7 +226,13 @@ export async function panelRoutes(app: FastifyInstance, opts: PanelOptions): Pro
         )}
         <div class="home-grid" id="pendencias">
           <div class="stack">
-            <PendingList groups={pending} csrf={shell.csrf} />
+            <NewContactsPending total={contactTotals.new} items={newContacts} now={now} />
+            <ExpiringAuthorizationsPending items={expiring} />
+            <PendingList
+              groups={pending}
+              csrf={shell.csrf}
+              others={contactTotals.new + expiring.length}
+            />
           </div>
           <DigestBox
             enabled={digestOn}
@@ -237,6 +268,20 @@ export async function panelRoutes(app: FastifyInstance, opts: PanelOptions): Pro
             <span>
               <b>Imóveis</b>
               <span class="small t2">Cadastrar, publicar e confirmar a disponibilidade</span>
+            </span>
+          </a>
+          <a class="box shortcut" href="/painel/contatos">
+            <Icon name="chat" size={24} />
+            <span>
+              <b>Contatos</b>
+              <span class="small t2">Pedidos de visita e de informação feitos no site</span>
+            </span>
+          </a>
+          <a class="box shortcut" href="/painel/agenda">
+            <Icon name="calendar" size={24} />
+            <span>
+              <b>Agenda</b>
+              <span class="small t2">Visitas da semana e a agenda no celular</span>
             </span>
           </a>
           {user.role === "owner" ? (
@@ -325,8 +370,11 @@ export async function panelRoutes(app: FastifyInstance, opts: PanelOptions): Pro
   await app.register(googlePanelRoutes, { db, site, baseUrl, prefix: "/google" });
   await app.register(catalogRoutes, { db, site, storage, baseUrl, prefix: "/imoveis" });
   await app.register(statsPanelRoutes, { db, site, prefix: "/estatisticas" });
+  await app.register(contactPanelRoutes, { db, site, prefix: "/contatos" });
+  await app.register(agendaPanelRoutes, { db, site, baseUrl, secret, prefix: "/agenda" });
   await app.register(attributeRoutes, { db, site, prefix: "/imoveis/campos" });
   await app.register(siteRoutes, { db, site, storage, prefix: "/site" });
   await app.register(teamPanelRoutes, { db, site, storage, prefix: "/site/equipe" });
+  await app.register(distributionPanelRoutes, { db, site, prefix: "/site/contatos" });
   await app.register(profileRoutes, { db, site, storage, prefix: "/perfil" });
 }

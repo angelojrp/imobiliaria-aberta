@@ -10,20 +10,24 @@ import type {
   SmtpTransportFactory,
 } from "../src/auth/mailer.js";
 import { type Config, loadConfig } from "../src/config.js";
+import type { GlobalCap } from "../src/contacts/form-guard.js";
 import { createDb, type Database } from "../src/db/client.js";
 import {
   accounts,
   appSettings,
+  contacts,
   offers,
   passkeys,
   properties,
   propertyAttributes,
   propertyAttributeValues,
+  propertyOwners,
   propertyPhotos,
   sessions,
   teamMembers,
   users,
   verifications,
+  visits,
 } from "../src/db/schema.js";
 
 export const TEST_BASE_URL = "https://imobiliaria-exemplo.test";
@@ -96,6 +100,13 @@ export async function createTestApp(
     smtpTransport?: SmtpTransportFactory;
     /** Recebe o log da aplicação (o nível vem de LOG_LEVEL). */
     logStream?: NodeJS.WritableStream;
+    /**
+     * Limpeza dos dados de terceiros disparada por requisição (ADR-011). Desligada
+     * por padrão: os testes chamam purgeExpiredContacts com relógio controlado.
+     */
+    retention?: boolean;
+    /** Teto global de pedidos do anúncio por hora (src/contacts/form-guard.ts). */
+    contactCap?: GlobalCap;
     /** Resumo semanal disparado pelo acesso, com o relógio do teste; desligado por padrão. */
     weeklyDigest?: { clock: () => Date };
   } = {},
@@ -126,13 +137,14 @@ export async function createTestApp(
     emailConfigured = true,
     configMailer = false,
     logStream,
+    retention = false,
     weeklyDigest = false,
     ...appDeps
   } = deps;
   const mailer = new CapturingMailer(emailConfigured);
   const useConfig = configMailer || appDeps.smtpTransport !== undefined;
   const app = await buildApp(
-    { config, db, ...(useConfig ? {} : { mailer }), weeklyDigest, ...appDeps },
+    { config, db, retention, ...(useConfig ? {} : { mailer }), weeklyDigest, ...appDeps },
     logStream ? { logStream } : {},
   );
   app.addHook("onClose", async () => close());
@@ -150,8 +162,11 @@ export async function resetAuthData(db: Database): Promise<void> {
   await db.delete(teamMembers);
 }
 
-/** Apaga imóveis, ofertas, fotos e campos adicionais do banco de testes. */
+/** Apaga imóveis, ofertas, fotos, campos adicionais e os contatos dos anúncios do banco de testes. */
 export async function resetCatalogData(db: Database): Promise<void> {
+  await db.delete(visits);
+  await db.delete(contacts);
+  await db.delete(propertyOwners);
   await db.delete(propertyPhotos);
   await db.delete(propertyAttributeValues);
   await db.delete(propertyAttributes);
