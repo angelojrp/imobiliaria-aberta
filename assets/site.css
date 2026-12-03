@@ -2506,6 +2506,74 @@ main.pn-main {
   font-size: 28px;
   line-height: 1.1;
 }
+/* Pendências do Início e resumo semanal (#156) */
+.home-grid {
+  display: grid;
+  gap: 16px;
+  grid-template-columns: minmax(0, 1fr);
+  align-items: start;
+}
+.pending {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.pending-h {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+}
+.pending-h h2 {
+  margin: 0;
+  font-size: 18px;
+}
+.pending-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.pending-item {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px 12px;
+  padding: 10px 12px;
+  border-radius: var(--r-md);
+  background: var(--surface-2);
+}
+.pending-item > .stack {
+  gap: 2px;
+  min-width: 0;
+}
+.pending-title {
+  color: var(--text);
+  font-weight: 700;
+  text-decoration: none;
+  overflow-wrap: anywhere;
+}
+.pending-title:hover {
+  text-decoration: underline;
+}
+.empty-pending {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+}
+.empty-pending > .i {
+  color: var(--ink);
+}
+.digest h2 {
+  margin: 0;
+  font-size: 18px;
+}
+.digest p {
+  margin: 0;
+}
 /* Estatísticas (ADR-010, #154) */
 .kpis {
   grid-template-columns: minmax(0, 1fr);
@@ -3046,6 +3114,9 @@ form.inline {
   }
   .shortcuts {
     grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .home-grid {
+    grid-template-columns: minmax(0, 1fr) 340px;
   }
   .wrap.gal-wrap {
     margin-top: 8px;

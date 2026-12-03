@@ -96,6 +96,8 @@ export async function createTestApp(
     smtpTransport?: SmtpTransportFactory;
     /** Recebe o log da aplicação (o nível vem de LOG_LEVEL). */
     logStream?: NodeJS.WritableStream;
+    /** Resumo semanal disparado pelo acesso, com o relógio do teste; desligado por padrão. */
+    weeklyDigest?: { clock: () => Date };
   } = {},
 ) {
   const config = loadConfig({
@@ -120,11 +122,17 @@ export async function createTestApp(
     ...overrides,
   });
   const { db, close } = createDb(config.DATABASE_URL);
-  const { emailConfigured = true, configMailer = false, logStream, ...appDeps } = deps;
+  const {
+    emailConfigured = true,
+    configMailer = false,
+    logStream,
+    weeklyDigest = false,
+    ...appDeps
+  } = deps;
   const mailer = new CapturingMailer(emailConfigured);
   const useConfig = configMailer || appDeps.smtpTransport !== undefined;
   const app = await buildApp(
-    { config, db, ...(useConfig ? {} : { mailer }), ...appDeps },
+    { config, db, ...(useConfig ? {} : { mailer }), weeklyDigest, ...appDeps },
     logStream ? { logStream } : {},
   );
   app.addHook("onClose", async () => close());
