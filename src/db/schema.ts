@@ -185,6 +185,33 @@ export const cities = mysqlTable(
   (table) => [index("cities_state_name_idx").on(table.stateCode, table.name)],
 );
 
+/**
+ * Bairros e localidades (#176): a lista que o dono mantém, por município. O
+ * imóvel aponta para um deles; a página pública do bairro (/bairros/:slug) usa
+ * o slug, único no site. O nome é único no município (conferido na aplicação,
+ * sem diferença de acento ou caixa, porque as colações variam entre os bancos).
+ */
+export const neighborhoods = mysqlTable(
+  "neighborhoods",
+  {
+    id: varchar("id", { length: 36 }).primaryKey(),
+    cityCode: int("city_code", { unsigned: true })
+      .notNull()
+      .references(() => cities.ibgeCode),
+    name: varchar("name", { length: 100 }).notNull(),
+    /** Endereço da página pública, gerado do nome (e do município, se o nome se repetir). */
+    slug: varchar("slug", { length: 160 }).notNull(),
+    /** Texto curto do corretor sobre o bairro; vazio se não escrito. */
+    description: varchar("description", { length: 600 }).notNull().default(""),
+    createdAt: datetime("created_at", { fsp: 3 }).notNull(),
+    updatedAt: datetime("updated_at", { fsp: 3 }).notNull(),
+  },
+  (table) => [
+    uniqueIndex("neighborhoods_slug_idx").on(table.slug),
+    index("neighborhoods_city_idx").on(table.cityCode),
+  ],
+);
+
 // ─────────────────────────────────────────────────────────────────────────────
 // Catálogo (ADR-006). Um imóvel (properties) guarda o que descreve o bem; cada
 // oferta (offers) guarda a finalidade, o preço e o estado de publicação. Um
@@ -221,7 +248,18 @@ export const properties = mysqlTable(
      * é null; salvar o imóvel com um município da lista o apaga.
      */
     city: varchar("city", { length: 100 }).notNull().default(""),
-    /** Bairro ou localidade (distrito, povoado, comunidade); vazio se não informado. */
+    /**
+     * Bairro ou localidade da lista do dono (#176); null se não informado ou
+     * enquanto o texto antigo não foi ligado. Sem cascata: bairro com imóvel
+     * não é excluído.
+     */
+    neighborhoodId: varchar("neighborhood_id", { length: 36 }).references(
+      (): AnyMySqlColumn => neighborhoods.id,
+    ),
+    /**
+     * Bairro digitado antes da #176 (texto livre). Só vale enquanto
+     * neighborhood_id é null; linkLegacyNeighborhoods o leva para a lista.
+     */
     neighborhood: varchar("neighborhood", { length: 100 }).notNull().default(""),
     /** Referência para chegar ao imóvel (rua, ponto conhecido); vazia se não informada. */
     reference: varchar("reference", { length: 200 }).notNull().default(""),

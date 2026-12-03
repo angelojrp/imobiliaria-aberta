@@ -23,6 +23,7 @@ import {
   listingSeoTitle,
   serializeJsonLd,
 } from "../seo/listing.js";
+import { neighborhoodPath } from "../seo/sitemap.js";
 import { formatCreci } from "../site/creci.js";
 import {
   type SiteIdentity,
@@ -472,6 +473,14 @@ function ListingPage({
                 <Icon name="pin" />
                 <span safe>{place}</span>
               </span>
+            ) : (
+              ""
+            )}
+            {/* Só com o bairro autorizado no anúncio e da lista: a página dele existe (#176). */}
+            {listing.location.neighborhood && listing.location.neighborhoodSlug ? (
+              <a class="small" href={neighborhoodPath(listing.location.neighborhoodSlug)} safe>
+                {`Mais imóveis em ${listing.location.neighborhood}`}
+              </a>
             ) : (
               ""
             )}

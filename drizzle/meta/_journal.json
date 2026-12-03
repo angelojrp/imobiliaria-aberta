@@ -120,6 +120,13 @@
       "when": 1796256208774,
       "tag": "0016_resumo_semanal",
       "breakpoints": true
+    },
+    {
+      "idx": 17,
+      "version": "5",
+      "when": 1796266076192,
+      "tag": "0017_bairros",
+      "breakpoints": true
     }
   ]
 }

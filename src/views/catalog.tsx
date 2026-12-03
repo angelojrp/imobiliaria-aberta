@@ -5,7 +5,6 @@ import {
   ATTRIBUTE_UNIT_MAX,
   attributeFieldName,
   DESCRIPTION_MAX,
-  NEIGHBORHOOD_MAX,
   REFERENCE_MAX,
   SEO_DESCRIPTION_MAX,
   SEO_TITLE_MAX,
@@ -31,7 +30,12 @@ import {
   RENT_CONDITIONS,
   SALE_CONDITIONS,
 } from "../catalog/model.js";
-import type { City, State } from "../catalog/places.js";
+import {
+  NEIGHBORHOOD_DESCRIPTION_MAX,
+  NEIGHBORHOOD_NAME_MAX,
+  type NeighborhoodWithCity,
+} from "../catalog/neighborhoods.js";
+import { type City, cityLabel, type State } from "../catalog/places.js";
 
 /** Características que o imóvel pode ter; campos vazios ficam de fora. */
 export interface CharacteristicsData {
@@ -251,11 +255,13 @@ const TYPE_OPTIONS: Options = PROPERTY_TYPES.map((value) => ({
 
 /**
  * Listas do formulário (#163): as UFs e os municípios da UF escolhida em
- * `values.state` (vazia sem UF).
+ * `values.state` (vazia sem UF). `neighborhoods` é a lista de bairros do dono
+ * (#176), de todos os municípios; o formulário de bairro não a usa.
  */
 export interface PlaceOptions {
   states: readonly State[];
   cities: readonly City[];
+  neighborhoods?: readonly NeighborhoodWithCity[];
 }
 
 /** Campos do imóvel, comuns ao cadastro e à edição. */
@@ -351,13 +357,10 @@ function LocationFields({
     <fieldset>
       <legend>Localização</legend>
       <CityFields values={values} errors={errors} places={places} />
-      <Input
-        name="neighborhood"
-        label="Bairro ou localidade"
+      <NeighborhoodSelect
         values={values}
         errors={errors}
-        maxlength={NEIGHBORHOOD_MAX}
-        hint="Opcional. Ex.: Coroa Vermelha, distrito, povoado"
+        neighborhoods={places.neighborhoods ?? []}
       />
       <Input
         name="reference"
@@ -396,12 +399,67 @@ function LocationFields({
 }
 
 /**
+ * Bairro da lista do dono (#176), agrupado por município. A lista tem os
+ * bairros de todos os municípios, para funcionar sem JavaScript; o servidor
+ * confere que o escolhido é do município do imóvel. `values.legacyNeighborhood`
+ * traz o texto digitado antes da lista, se o imóvel ainda o tiver.
+ */
+function NeighborhoodSelect({
+  values,
+  errors,
+  neighborhoods,
+}: {
+  values: FormValues;
+  errors: FieldErrors;
+  neighborhoods: readonly NeighborhoodWithCity[];
+}): JSX.Element {
+  const groups = new Map<string, NeighborhoodWithCity[]>();
+  for (const item of neighborhoods) {
+    const label = cityLabel(item.city);
+    groups.set(label, [...(groups.get(label) ?? []), item]);
+  }
+  const selected = values.neighborhoodId ?? "";
+  return (
+    <p>
+      <label>
+        Bairro ou localidade{" "}
+        <select
+          name="neighborhoodId"
+          aria-invalid={errors.neighborhoodId ? "true" : undefined}
+          aria-describedby={errors.neighborhoodId ? "erro-neighborhoodId" : undefined}
+        >
+          <option value="">Sem bairro</option>
+          {[...groups].map(([label, items]) => (
+            <optgroup label={label}>
+              {items.map((item) => (
+                <option value={item.id} selected={selected === item.id} safe>
+                  {item.name}
+                </option>
+              ))}
+            </optgroup>
+          ))}
+        </select>
+      </label>{" "}
+      <small>
+        Opcional. Escolha um bairro do município do imóvel. A lista é mantida pelo dono em Bairros.
+      </small>
+      {values.legacyNeighborhood ? (
+        <small safe>{` Bairro informado antes da lista: ${values.legacyNeighborhood}.`}</small>
+      ) : (
+        ""
+      )}{" "}
+      <FieldError name="neighborhoodId" errors={errors} />
+    </p>
+  );
+}
+
+/**
  * UF e município da lista do IBGE (#163). Sem JavaScript, o botão "Atualizar
  * municípios" envia o formulário só para trocar a lista pela da UF escolhida;
  * com assets/municipios.js, a lista muda ao escolher a UF e ganha um campo de
  * busca. O valor gravado é sempre o código do município.
  */
-function CityFields({
+export function CityFields({
   values,
   errors,
   places,
@@ -748,6 +806,46 @@ export function AttributeFields({
         ""
       )}
       <PublicCheckbox values={values} />
+    </>
+  );
+}
+
+/** Nome e texto de um bairro da lista (#176), na criação e na edição. */
+export function NeighborhoodFields({
+  values,
+  errors,
+}: {
+  values: FormValues;
+  errors: FieldErrors;
+}): JSX.Element {
+  return (
+    <>
+      <Input
+        name="name"
+        label="Nome do bairro ou localidade"
+        values={values}
+        errors={errors}
+        required
+        maxlength={NEIGHBORHOOD_NAME_MAX}
+        hint="Ex.: Centro, Praia do Forte, distrito ou povoado"
+      />
+      <p>
+        <label>
+          Texto sobre o bairro (opcional){" "}
+          <textarea
+            name="description"
+            rows="3"
+            maxlength={NEIGHBORHOOD_DESCRIPTION_MAX}
+            aria-invalid={errors.description ? "true" : undefined}
+            aria-describedby={errors.description ? "erro-description" : undefined}
+            safe
+          >
+            {values.description ?? ""}
+          </textarea>
+        </label>{" "}
+        <small>Aparece no alto da página do bairro, ex.: perto do quê, como é a vizinhança.</small>{" "}
+        <FieldError name="description" errors={errors} />
+      </p>
     </>
   );
 }

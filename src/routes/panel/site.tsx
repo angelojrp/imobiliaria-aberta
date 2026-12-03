@@ -1,6 +1,7 @@
 import type { FastifyPluginAsyncTypebox } from "@fastify/type-provider-typebox";
 import type { FastifyReply } from "fastify";
 import { Type } from "typebox";
+import { linkLegacyNeighborhoods } from "../../catalog/neighborhoods.js";
 import { MAX_PHOTO_BYTES } from "../../catalog/photos.js";
 import { linkLegacyCities, listStates, type State } from "../../catalog/places.js";
 import type { Database } from "../../db/client.js";
@@ -739,7 +740,11 @@ export const siteRoutes: FastifyPluginAsyncTypebox<SiteRoutesOptions> = async (
       // Com a UF padrão, os municípios antigos de nome repetido em várias UFs se resolvem (#163).
       if (parsed.profile.defaultState) {
         const linked = await linkLegacyCities(db, parsed.profile.defaultState);
-        if (linked > 0) request.log.info({ linked }, "catálogo: municípios antigos ligados");
+        if (linked > 0) {
+          request.log.info({ linked }, "catálogo: municípios antigos ligados");
+          // Com o município confirmado, o bairro antigo vai para a lista (#176).
+          await linkLegacyNeighborhoods(db);
+        }
       }
       request.log.info("identidade: dados do site salvos");
       return back(reply, "dados-salvos");

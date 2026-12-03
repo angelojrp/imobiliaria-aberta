@@ -1,12 +1,12 @@
-import type { SitemapListing } from "../catalog/catalog.js";
+import type { PublicNeighborhood, SitemapListing } from "../catalog/catalog.js";
 import type { OfferPurpose } from "../catalog/model.js";
 import type { SiteIdentity } from "../site/settings.js";
 import { sitePages } from "../views/site.js";
 
 /**
  * Mapa do site (sitemap.xml) e robots.txt (#152). O mapa lista o que o site
- * público mostra: início, buscas por finalidade, páginas institucionais e os
- * imóveis com oferta publicada e disponível. Quem sai do ar sai do mapa na
+ * público mostra: início, buscas por finalidade, páginas institucionais, as
+ * páginas de bairro (#176) e os imóveis com oferta publicada e disponível. Quem sai do ar sai do mapa na
  * próxima leitura: nada é guardado.
  */
 
@@ -41,15 +41,20 @@ function xmlEscape(value: string): string {
 
 const SEARCH_PURPOSES: OfferPurpose[] = ["sale", "rent"];
 
+/** Endereço da página pública de um bairro (#176). */
+export const neighborhoodPath = (slug: string) => `/bairros/${slug}`;
+
 /**
  * Endereços do mapa, na ordem: início, buscas por finalidade (só as que têm
- * imóvel), páginas institucionais que existem (a mesma regra do menu) e os
- * imóveis. A data de cada página de lista é a do imóvel mais recente.
+ * imóvel), páginas do menu que existem (institucionais e a lista de bairros),
+ * as páginas de bairro com oferta no ar e os imóveis. A data de cada página de
+ * lista é a do imóvel mais recente.
  */
 export function sitemapEntries(
   baseUrl: string,
   identity: SiteIdentity,
   listings: SitemapListing[],
+  neighborhoods: readonly Pick<PublicNeighborhood, "slug" | "updatedAt">[] = [],
 ): SitemapEntry[] {
   const abs = (path: string) => new URL(path, baseUrl).href;
   const latest = (items: SitemapListing[]) =>
@@ -66,6 +71,12 @@ export function sitemapEntries(
   }
   for (const page of sitePages(identity)) {
     if (page.href !== "/") entries.push({ loc: abs(page.href) });
+  }
+  for (const neighborhood of neighborhoods) {
+    entries.push({
+      loc: abs(neighborhoodPath(neighborhood.slug)),
+      lastmod: neighborhood.updatedAt,
+    });
   }
   for (const listing of listings) {
     entries.push({ loc: abs(`/imoveis/${listing.id}`), lastmod: listing.updatedAt });

@@ -10,6 +10,7 @@ import {
   parsePriceCents,
   publicLocation,
 } from "../src/catalog/model.js";
+import type { Neighborhood } from "../src/catalog/neighborhoods.js";
 import type { City } from "../src/catalog/places.js";
 import { characteristicsText, locationText } from "../src/views/catalog.js";
 
@@ -61,7 +62,7 @@ describe("formulário do imóvel", () => {
     landArea: "",
     state: "BA",
     cityCode: "2927705",
-    neighborhood: "",
+    neighborhoodId: "",
     reference: "",
     latitude: "",
     longitude: "",
@@ -85,7 +86,7 @@ describe("formulário do imóvel", () => {
         landArea: null,
         cityCode: 2927705,
         city: "",
-        neighborhood: "",
+        neighborhoodId: null,
         reference: "",
         latitude: null,
         longitude: null,
@@ -215,10 +216,17 @@ describe("coordenadas", () => {
 });
 
 describe("formulário da localização", () => {
+  const COROA: Neighborhood = {
+    id: "0b6f3c4e-1a2b-4c3d-8e9f-001122334455",
+    cityCode: 2927705,
+    name: "Coroa Vermelha",
+    slug: "coroa-vermelha",
+    description: "",
+  };
   const base = {
     state: "BA",
     cityCode: "2927705",
-    neighborhood: "Coroa Vermelha",
+    neighborhoodId: COROA.id,
     reference: "Rua Fictícia, 100",
     latitude: "",
     longitude: "",
@@ -227,7 +235,7 @@ describe("formulário da localização", () => {
 
   it("aceita localização sem coordenadas e grava o código do município", () => {
     const { state: _state, cityCode: _code, ...rest } = base;
-    expect(parseLocation(base, CABRALIA)).toEqual({
+    expect(parseLocation(base, CABRALIA, COROA)).toEqual({
       ok: true,
       value: { ...rest, cityCode: 2927705, city: "", latitude: null, longitude: null },
     });
@@ -242,6 +250,7 @@ describe("formulário da localização", () => {
         locationPrecision: "point",
       },
       CABRALIA,
+      COROA,
     );
     expect(result).toMatchObject({
       ok: true,
@@ -254,16 +263,34 @@ describe("formulário da localização", () => {
     [{ state: "MG" }, "cityCode"],
     [{ locationPrecision: "" }, "locationPrecision"],
     [{ locationPrecision: "exact" }, "locationPrecision"],
-    [{ neighborhood: "", locationPrecision: "neighborhood" }, "locationPrecision"],
+    [{ neighborhoodId: "", locationPrecision: "neighborhood" }, "locationPrecision"],
     [{ reference: "", locationPrecision: "reference" }, "locationPrecision"],
     [{ locationPrecision: "point" }, "locationPrecision"],
     [{ latitude: "-16.2861" }, "longitude"],
     [{ latitude: "-95", longitude: "-39" }, "latitude"],
     [{ reference: "x".repeat(201) }, "reference"],
   ])("recusa %j no campo %s", (change, field) => {
-    const result = parseLocation({ ...base, ...change }, CABRALIA);
+    const result = parseLocation({ ...base, ...change }, CABRALIA, COROA);
     expect(result.ok).toBe(false);
     if (!result.ok) expect(Object.keys(result.errors)).toContain(field);
+  });
+
+  it("aceita sem bairro e recusa bairro fora da lista ou de outro município (#176)", () => {
+    const none = parseLocation(
+      { ...base, neighborhoodId: "", locationPrecision: "city" },
+      CABRALIA,
+    );
+    expect(none).toMatchObject({ ok: true, value: { neighborhoodId: null } });
+    const missing = parseLocation(base, CABRALIA, undefined);
+    expect(missing).toEqual({
+      ok: false,
+      errors: { neighborhoodId: "Escolha o bairro na lista." },
+    });
+    const elsewhere = parseLocation(base, CABRALIA, { ...COROA, cityCode: 2925303 });
+    expect(elsewhere).toEqual({
+      ok: false,
+      errors: { neighborhoodId: "Escolha um bairro do município escolhido." },
+    });
   });
 });
 

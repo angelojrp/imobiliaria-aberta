@@ -58,6 +58,13 @@ const NAV: {
     ownerOnly: true,
   },
   {
+    id: "bairros",
+    href: "/painel/imoveis/bairros",
+    label: "Bairros",
+    icon: "pin",
+    ownerOnly: true,
+  },
+  {
     id: "site",
     href: "/painel/site",
     label: "Identidade do site",

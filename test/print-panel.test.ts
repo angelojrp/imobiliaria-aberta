@@ -19,7 +19,13 @@ import {
   seedBroker,
   seedUsers,
 } from "./auth-helpers.js";
-import { createTestApp, resetAuthData, resetCatalogData, TEST_BASE_URL } from "./helpers.js";
+import {
+  createTestApp,
+  resetAuthData,
+  resetCatalogData,
+  seedNeighborhood,
+  TEST_BASE_URL,
+} from "./helpers.js";
 
 const property: PropertyInput = {
   type: "house",
@@ -32,7 +38,7 @@ const property: PropertyInput = {
   landArea: null,
   cityCode: 2925303, // Porto Seguro (BA)
   city: "",
-  neighborhood: "Bairro Secreto",
+  neighborhoodId: null,
   reference: "Perto da escola Exemplo",
   latitude: "-16.450123",
   longitude: "-39.064321",
@@ -57,7 +63,14 @@ describe("ficha para imprimir e QR Code da placa (#155)", async () => {
   });
 
   async function listing(input: PropertyInput = property, author?: { userId: string }) {
-    const id = await createListing(db, input, { purpose: "sale", priceCents: 45_000_000 }, author);
+    // O bairro fica guardado, mas a precisão "só o município" o esconde (#176).
+    const neighborhoodId = input.neighborhoodId ?? (await seedNeighborhood(db, "Bairro Secreto"));
+    const id = await createListing(
+      db,
+      { ...input, neighborhoodId },
+      { purpose: "sale", priceCents: 45_000_000 },
+      author,
+    );
     const offerId = (await findProperty(db, id))?.offers[0]?.id as string;
     return { id, offerId };
   }
