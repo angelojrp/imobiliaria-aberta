@@ -95,6 +95,7 @@ import { catalogActorOf, denyBroker, panelOf } from "./context.js";
 import { ownerRoutes } from "./owner.js";
 import { PHOTO_NOTICES, PHOTO_SCRIPTS, PhotosSection, photoRoutes } from "./photos.js";
 import { printRoutes } from "./print.js";
+import { shareRoutes } from "./share.js";
 
 const FICHA_UNAVAILABLE =
   "Publique a oferta e confirme que está disponível antes de imprimir a ficha: o QR Code só abre um anúncio que está no ar.";
@@ -119,6 +120,8 @@ const NOTICES: Record<string, string> = {
   "proprietario-sem-dados": "Este imóvel não tem dados de proprietário gravados.",
   "nao-encontrado": "Item não encontrado.",
   "ficha-indisponivel": FICHA_UNAVAILABLE,
+  "divulgar-indisponivel":
+    "Publique uma oferta e confirme que está disponível antes de divulgar: o link e as imagens levam a um anúncio que está no ar.",
   ...PHOTO_NOTICES,
 };
 
@@ -787,6 +790,11 @@ export const catalogRoutes: FastifyPluginAsyncTypebox<CatalogOptions> = async (
           <a href="#dados">Dados</a>
           <a href="#campos">Campos adicionais</a>
           <a href="#proprietario">Proprietário</a>
+          {property.offers.some((offer) => offer.status === "published" && offer.available) ? (
+            <a href={`${base}/${property.id}/divulgar`}>Divulgar</a>
+          ) : (
+            ""
+          )}
         </nav>
         <FormAlert message={ownerAlert === undefined ? state.notice : undefined} />
         {property.place ? (
@@ -872,6 +880,12 @@ export const catalogRoutes: FastifyPluginAsyncTypebox<CatalogOptions> = async (
                   )}
                   {offer.status === "published" && offer.available ? (
                     <>
+                      <a
+                        class="btn btn-secondary btn-sm"
+                        href={`${base}/${property.id}/divulgar?finalidade=${offer.purpose}`}
+                      >
+                        Divulgar nas redes
+                      </a>
                       <a class="btn btn-secondary btn-sm" href={`${offerUrl}/ficha`}>
                         Imprimir ficha
                       </a>
@@ -1340,6 +1354,17 @@ export const catalogRoutes: FastifyPluginAsyncTypebox<CatalogOptions> = async (
     baseUrl,
     unavailable: (reply, id) => reply.redirect(propertyUrl(id, "ficha-indisponivel"), 303),
     notFound,
+  });
+
+  // ── Divulgar nas redes (#172) ──────────────────────────────────────────────
+
+  await app.register(shareRoutes, {
+    db,
+    site,
+    baseUrl,
+    unavailable: (reply, id) => reply.redirect(propertyUrl(id, "divulgar-indisponivel"), 303),
+    notFound,
+    shellOf,
   });
 
   // ── Fotos ──────────────────────────────────────────────────────────────────

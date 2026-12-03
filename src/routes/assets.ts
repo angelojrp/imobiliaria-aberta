@@ -43,6 +43,8 @@ const SOURCES: [url: string, file: string, type: string][] = [
   ["/assets/confirmar.js", projectAsset("confirmar.js"), JS],
   // Botão "Copiar" do endereço do mapa do site (#152, melhoria progressiva).
   ["/assets/copiar.js", projectAsset("copiar.js"), JS],
+  // Tela Divulgar: abas, copiar, compartilhar e imagens no canvas (melhoria progressiva, #172).
+  ["/assets/divulgar.js", projectAsset("divulgar.js"), JS],
   // Ficha A4 para imprimir e botão de imprimir (#155, melhoria progressiva).
   ["/assets/ficha.js", projectAsset("ficha.js"), JS],
   ["/assets/ficha.css", projectAsset("ficha.css"), "text/css; charset=utf-8"],

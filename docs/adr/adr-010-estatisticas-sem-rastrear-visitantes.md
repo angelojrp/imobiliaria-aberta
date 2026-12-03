@@ -54,8 +54,8 @@ A contagem é de **carregamentos de página**, não de pessoas: quem recarrega a
 | --- | --- | --- |
 | `google` | Busca no Google | `o=google` ou Referer de `google.*` |
 | `qr` | QR Code da placa | `o=qr` (a ficha impressa e a placa, #155) |
-| `wa` | WhatsApp | `o=wa` (o botão "Compartilhar" do anúncio já leva a marca) |
-| `ig` | Instagram | `o=ig` ou Referer de `instagram.com` |
+| `wa` | WhatsApp | `o=wa` (o botão "Compartilhar" do anúncio e o link curto `/i/<código>` da tela Divulgar, #172, já levam a marca) |
+| `ig` | Instagram | `o=ig` (o link curto da legenda da tela Divulgar, #172) ou Referer de `instagram.com` |
 | `site` | Navegação no site | `o=site` ou Referer do próprio site (`BASE_URL`) |
 | `direct` | Direto e outros | o resto: endereço digitado, aplicativo sem Referer, outro site |
 
