@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import {
   and,
   asc,
+  count,
   eq,
   gt,
   gte,
@@ -462,4 +463,28 @@ export async function purgeExpiredVisits(db: Database, now: Date = new Date()): 
       .where(eq(visits.id, row.id));
   }
   return expired.length;
+}
+
+/**
+ * Visitas feitas a um imóvel com início entre `from` (incluído) e `to`
+ * (excluído), para o relatório ao proprietário (#177). Só a contagem: nada do
+ * interessado, do nome avulso nem do retorno sai daqui.
+ */
+export async function countDoneVisits(
+  db: Database,
+  propertyId: string,
+  { from, to }: { from: Date; to: Date },
+): Promise<number> {
+  const [row] = await db
+    .select({ total: count() })
+    .from(visits)
+    .where(
+      and(
+        eq(visits.propertyId, propertyId),
+        eq(visits.status, "done"),
+        gte(visits.startsAt, from),
+        lt(visits.startsAt, to),
+      ),
+    );
+  return Number(row?.total ?? 0);
 }

@@ -469,6 +469,32 @@ export async function monthSummary(
   };
 }
 
+/**
+ * Pedidos de visita feitos nos anúncios de um imóvel entre `from` (incluído) e
+ * `to` (excluído), para o relatório ao proprietário (#177). Só a contagem:
+ * conta também o pedido apagado, porque a linha anonimizada guarda o tipo e o
+ * dia (ADR-011 §5). Nenhum campo do contato sai daqui.
+ */
+export async function countVisitRequests(
+  db: Database,
+  propertyId: string,
+  { from, to }: { from: Date; to: Date },
+): Promise<number> {
+  const [row] = await db
+    .select({ total: count() })
+    .from(contacts)
+    .innerJoin(offers, eq(contacts.offerId, offers.id))
+    .where(
+      and(
+        eq(offers.propertyId, propertyId),
+        eq(contacts.kind, "visit"),
+        gte(contacts.createdAt, from),
+        lt(contacts.createdAt, to),
+      ),
+    );
+  return Number(row?.total ?? 0);
+}
+
 /** Máximo de pedidos abertos oferecidos no "Marcar visita" (#169). */
 export const OPEN_CONTACT_CHOICES = 200;
 

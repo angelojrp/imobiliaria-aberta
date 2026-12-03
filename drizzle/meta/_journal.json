@@ -204,6 +204,13 @@
       "when": 1796302219113,
       "tag": "0028_alertas_de_imovel",
       "breakpoints": true
+    },
+    {
+      "idx": 29,
+      "version": "5",
+      "when": 1796310315041,
+      "tag": "0029_relatorio_do_proprietario",
+      "breakpoints": true
     }
   ]
 }

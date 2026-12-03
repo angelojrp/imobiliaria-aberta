@@ -18,6 +18,7 @@ import type { Database } from "../db/client.js";
 import {
   cities,
   neighborhoods,
+  offerAvailabilityChecks,
   offers,
   properties,
   propertyAttributes,
@@ -26,6 +27,7 @@ import {
   teamMembers,
 } from "../db/schema.js";
 import { listPublicTeam, type TeamMember } from "../site/team.js";
+import { localDay } from "../stats/model.js";
 import type {
   AttributeInput,
   AttributeValue,
@@ -337,7 +339,8 @@ export type TransitionResult = "changed" | "unchanged" | "not-found";
 /**
  * Publica a oferta (de rascunho ou retirada). Publicar de novo não muda a data.
  * Publicar uma oferta disponível vale como confirmação da disponibilidade e
- * grava a data da verificação; a indisponível mantém a data que tinha.
+ * grava a data da verificação (e o dia no histórico do relatório, #177); a
+ * indisponível mantém a data que tinha.
  */
 export async function publishOffer(
   db: Database,
@@ -355,6 +358,12 @@ export async function publishOffer(
     })
     .where(and(offerOf(propertyId, offerId), ne(offers.status, "published")));
   if (result.affectedRows > 0) {
+    const [offer] = await db
+      .select({ available: offers.available })
+      .from(offers)
+      .where(offerOf(propertyId, offerId))
+      .limit(1);
+    if (offer?.available) await recordAvailabilityCheck(db, offerId, now);
     await touchProperty(db, propertyId, now);
     return "changed";
   }
@@ -381,7 +390,8 @@ export async function withdrawOffer(
 
 /**
  * Registra a disponibilidade da oferta e a data da verificação. Confirmar de
- * novo atualiza a data: é o registro de que alguém conferiu.
+ * novo atualiza a data: é o registro de que alguém conferiu. A confirmação
+ * (disponível) também entra no histórico de dias do relatório ao proprietário.
  */
 export async function setOfferAvailability(
   db: Database,
@@ -395,8 +405,21 @@ export async function setOfferAvailability(
     .set({ available, availabilityCheckedAt: now, updatedAt: now })
     .where(offerOf(propertyId, offerId));
   if (result.affectedRows === 0) return false;
+  if (available) await recordAvailabilityCheck(db, offerId, now);
   await touchProperty(db, propertyId, now);
   return true;
+}
+
+/**
+ * Guarda o dia (de Brasília) em que a disponibilidade foi confirmada, para o
+ * relatório ao proprietário (#177). Uma linha por oferta e dia: confirmar de
+ * novo no mesmo dia não duplica.
+ */
+async function recordAvailabilityCheck(db: Database, offerId: string, at: Date): Promise<void> {
+  await db
+    .insert(offerAvailabilityChecks)
+    .ignore()
+    .values({ offerId, day: localDay(at) });
 }
 
 async function offerExists(db: Database, propertyId: string, offerId: string) {

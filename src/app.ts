@@ -34,6 +34,7 @@ import { loginRoutes } from "./routes/login.js";
 import { maintenanceHook } from "./routes/maintenance.js";
 import { marketplaceFeedRoutes } from "./routes/marketplace-feed.js";
 import { neighborhoodRoutes } from "./routes/neighborhoods.js";
+import { ownerReportRoutes } from "./routes/owner-report.js";
 import { panelRoutes } from "./routes/panel/index.js";
 import { publicPhotoRoutes } from "./routes/photos.js";
 import { portalFeedRoutes } from "./routes/portal-feed.js";
@@ -219,6 +220,7 @@ export async function buildApp(
   });
   await app.register(privacyRoutes, { site });
   await app.register(calendarFeedRoutes, { db, site, baseUrl: config.BASE_URL });
+  await app.register(ownerReportRoutes, { db, site });
   await app.register(marketplaceFeedRoutes, { db, site, baseUrl: config.BASE_URL });
   // Feed dos portais (#174): a chave do endereço é derivada do AUTH_SECRET.
   const portals = createPortalKeys(config.AUTH_SECRET, config.BASE_URL);
