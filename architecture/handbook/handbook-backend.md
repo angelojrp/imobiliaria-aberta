@@ -317,7 +317,7 @@ Fluxo de um envio: o navegador reduz cada foto (lado maior até 2048 px, JPEG) �
 
 ## 11. Dados pessoais de terceiros ([ADR-010](../../docs/adr/adr-010-dados-pessoais-de-terceiros.md))
 
-> *Parcial.* O caso do interessado existe desde a #166 (tabela `contacts`), com o e-mail opcional, a confirmação e o "Apagar meus dados" da #167, a atribuição ao corretor e o rodízio da #168 e as visitas da agenda da #169 (tabela `visits`). As etapas do funil e o motivo da perda vêm da #170. As demais tabelas e rotas nascem nas issues do épico #164 (#171) e na #175. As regras abaixo valem desde a primeira linha de código.
+> *Parcial.* O caso do interessado existe desde a #166 (tabela `contacts`), com o e-mail opcional, a confirmação e o "Apagar meus dados" da #167, a atribuição ao corretor e o rodízio da #168 e as visitas da agenda da #169 (tabela `visits`). As etapas do funil e o motivo da perda vêm da #170, e o proprietário com a autorização de venda (tabela `property_owners`), da #171. A última tabela e as rotas dela nascem na #175. As regras abaixo valem desde a primeira linha de código.
 
 O site guarda dados de três tipos de terceiro: o **interessado** que pede visita ou informação no anúncio, o **inscrito** num alerta de imóvel novo e o **proprietário** do imóvel captado. O dono da instalação é o controlador desses dados (LGPD).
 
@@ -353,8 +353,12 @@ O site guarda dados de três tipos de terceiro: o **interessado** que pede visit
 | Arquivo iCalendar (escape, dobra de linha, UTC) | [`src/agenda/ical.ts`](../../src/agenda/ical.ts) |
 | Assinatura no celular (`/agenda.ics?chave=`) e a chave por usuário | [`src/routes/calendar.ts`](../../src/routes/calendar.ts) e [`src/agenda/feeds.ts`](../../src/agenda/feeds.ts) |
 | Convite da visita por e-mail, com o `.ics` | [`src/agenda/invite.tsx`](../../src/agenda/invite.tsx) |
+| Proprietário e autorização de venda (#171): vocabulário, conferência do formulário, dias até a validade e selo | [`src/owners/model.ts`](../../src/owners/model.ts) |
+| Proprietário: matriz de acesso, gravar, "Apagar dados do proprietário" e a consulta das pendências | [`src/owners/owners.ts`](../../src/owners/owners.ts) |
+| Seção Proprietário na página do imóvel (`POST /painel/imoveis/:id/proprietario`, `GET`/`POST …/apagar`) e a pendência do início | [`src/routes/panel/owner.tsx`](../../src/routes/panel/owner.tsx) e [`src/views/owner.tsx`](../../src/views/owner.tsx) |
 | Teste-sentinela, prazos e matriz de acesso | [`test/contacts.test.ts`](../../test/contacts.test.ts) e [`test/agenda.test.ts`](../../test/agenda.test.ts) |
 | Etapas, motivo da perda, quadro e resumo do mês | [`test/stages.test.ts`](../../test/stages.test.ts) |
+| Proprietário, autorização, pendência de vencimento e teste-sentinela | [`test/owners.test.ts`](../../test/owners.test.ts) |
 
 - A rota com o contato na URL carrega o registro por `findContact(db, ator, id)`, que já aplica a matriz e esconde o apagado e o vencido. `null` responde o 404 da tela; não carregue o contato por outro caminho.
 - Os testes montam a aplicação com a limpeza desligada (`createTestApp` passa `retention: false`) e chamam `purgeExpiredContacts(db, agora)` com o relógio que precisarem. Para enviar o formulário, gere o carimbo com `signFormStamp(config.AUTH_SECRET, data)` recuado alguns segundos.
@@ -367,6 +371,9 @@ O site guarda dados de três tipos de terceiro: o **interessado** que pede visit
 - **Faça:** guarde só os campos da tabela do [ADR §1](../../docs/adr/adr-010-dados-pessoais-de-terceiros.md#1-o-que-cada-caso-guarda-para-quê-e-com-qual-base). Campo de texto livre leva a orientação "Não anote documentos, dados bancários nem informações de saúde, religião ou política".
 - **Faça:** grave o consentimento com a versão do texto (`contact-v1`, `alert-v1`) e o momento. Texto novo é versão nova; não reescreva a versão das linhas antigas.
 - **Faça:** confira o acesso no servidor, falhando fechado. Contatos e visitas: dono e assistente veem todos; o corretor, os de imóveis que `canManageProperty` libera e os atribuídos a ele. Alertas: só dono e assistente. Proprietário: dono, assistente e corretor com `canManageProperty`.
+- **Faça:** leia e grave o proprietário só por `findOwner`, `saveOwner` e `eraseOwner` (`src/owners/owners.ts`): cada uma confere `canManageProperty` e falha fechado (imóvel inexistente ou alheio devolve `null`, `"not-found"` ou `false`). As rotas ficam dentro do plugin do catálogo, cujo hook já responde o 404 comum ao corretor sem acesso. Nenhum outro módulo importa `propertyOwners`: o teste confere isso, e a consulta pública nunca junta a tabela.
+- **Faça:** trate a autorização como opcional. Sem tipo, início, validade e comissão ficam `null`; com o tipo, início e validade são obrigatórios e a validade não vem antes do início. As datas são dias de calendário de Brasília (`date`, sem hora); `daysUntil` e o selo (`expiryBadge`) contam a partir de `dateToBrasilia(agora).day`.
+- **Faça:** alimente as pendências do início por `listExpiringAuthorizations` (aviso ligado, validade em até `EXPIRY_NOTICE_DAYS` = 15 dias, a vencida também, pela matriz de acesso). A pendência mostra só o título do imóvel e a validade, nunca o nome nem o telefone do proprietário. O resumo semanal da #156 reaproveita a mesma consulta.
 - **Faça:** apague pelo módulo de dados de terceiros, nunca com `DELETE` solto: apagar um contato anonimiza a linha numa transação (some nome, telefone, e-mail, mensagem, texto livre e o nome nas visitas; ficam oferta, corretor, tipo, origem, etapa, motivo e os dias de chegada e de encerramento, sem hora). Alerta e proprietário saem de vez.
 - **Faça:** filtre o vencido em toda consulta do painel e deixe a remoção com a função de limpeza idempotente (inicialização e no máximo uma vez por hora, disparada por requisição; a tarefa da #156 só a chama).
 - **Faça:** monte link por e-mail com id e token HMAC-SHA256 (chave HKDF do `AUTH_SECRET`, finalidade `contact-erase`, `alert-confirm` ou `alert-cancel`) na querystring. O GET responde uma página de confirmação sem dado pessoal, com `noindex` e `Cache-Control: no-store`; só o POST age. Link inválido ou já usado cai na mesma página neutra.

@@ -2,6 +2,7 @@ import {
   type AnyMySqlColumn,
   bigint,
   boolean,
+  date,
   datetime,
   decimal,
   index,
@@ -24,6 +25,7 @@ import type {
 } from "../catalog/model.js";
 import type { ContactKind, ContactPeriod, ContactStatus, LostReason } from "../contacts/model.js";
 import type { ImageFormat } from "../media/images.js";
+import type { AuthorizationType } from "../owners/model.js";
 import type { VisitOrigin } from "../site/origin.js";
 
 /** Configurações da instalação definidas pelo painel (ex.: dados do instalador). */
@@ -478,3 +480,37 @@ export const calendarFeeds = mysqlTable("calendar_feeds", {
   keyEncrypted: varchar("key_encrypted", { length: 255 }).notNull(),
   createdAt: datetime("created_at", { fsp: 3 }).notNull(),
 });
+
+/**
+ * Proprietário do imóvel e autorização de venda (#171, ADR-010): 1:1 com o
+ * imóvel, em tabela própria, nunca em `properties`. Dado privado: nenhuma
+ * consulta pública lê nem junta esta tabela. Fica enquanto o imóvel existir
+ * (apagado em cascata com ele) ou até o botão "Apagar dados do proprietário",
+ * que remove a linha. Só o nome é obrigatório; sem `authType`, não há
+ * autorização e as datas e a comissão ficam null.
+ */
+export const propertyOwners = mysqlTable(
+  "property_owners",
+  {
+    propertyId: varchar("property_id", { length: 36 })
+      .primaryKey()
+      .references(() => properties.id, { onDelete: "cascade" }),
+    name: varchar("name", { length: 120 }).notNull(),
+    /** Dígitos com o DDI 55; null sem telefone. */
+    phone: varchar("phone", { length: 15 }),
+    email: varchar("email", { length: 254 }),
+    /** Texto livre (até 500 caracteres), com a orientação de não anotar dado sensível. */
+    notes: varchar("notes", { length: 500 }),
+    authType: varchar("auth_type", { length: 14 }).$type<AuthorizationType>(),
+    /** Dias de calendário "AAAA-MM-DD" (Brasília), sem hora nem fuso. */
+    startsOn: date("starts_on", { mode: "string" }),
+    expiresOn: date("expires_on", { mode: "string" }),
+    /** Comissão combinada em pontos-base (600 = 6%). */
+    commissionBp: smallint("commission_bp", { unsigned: true }),
+    /** "Avisar 15 dias antes do vencimento": ligado por padrão. */
+    notifyBeforeExpiry: boolean("notify_before_expiry").notNull().default(true),
+    createdAt: datetime("created_at", { fsp: 3 }).notNull(),
+    updatedAt: datetime("updated_at", { fsp: 3 }).notNull(),
+  },
+  (table) => [index("property_owners_expires_idx").on(table.expiresOn)],
+);

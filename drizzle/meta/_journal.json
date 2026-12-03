@@ -120,6 +120,13 @@
       "when": 1796258626860,
       "tag": "0016_etapas_dos_contatos",
       "breakpoints": true
+    },
+    {
+      "idx": 17,
+      "version": "5",
+      "when": 1796259914111,
+      "tag": "0017_proprietario_do_imovel",
+      "breakpoints": true
     }
   ]
 }

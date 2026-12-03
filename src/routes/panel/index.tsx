@@ -10,11 +10,13 @@ import { MAX_PHOTO_BYTES, MAX_PHOTOS_PER_UPLOAD } from "../../catalog/photos.js"
 import { countContacts, listContacts } from "../../contacts/contacts.js";
 import type { Database } from "../../db/client.js";
 import type { MediaStorage } from "../../media/storage.js";
+import { listExpiringAuthorizations } from "../../owners/owners.js";
 import type { SiteSettings } from "../../site/settings.js";
 import { memberIdOfUser } from "../../site/team.js";
 import { INSTALLED_VERSION, type UpdateChecker, updateWizardLink } from "../../updates/releases.js";
 import { NewContactsPending } from "../../views/contacts.js";
 import { Icon } from "../../views/icons.js";
+import { ExpiringAuthorizationsPending } from "../../views/owner.js";
 import { PanelHead, PanelPage, panelShell } from "../../views/panel.js";
 import { InstalledVersion, UpdateNotice } from "../../views/updates.js";
 import { agendaPanelRoutes } from "./agenda.js";
@@ -107,13 +109,15 @@ export async function panelRoutes(app: FastifyInstance, opts: PanelOptions): Pro
     const { user } = panelOf(request);
     const actor = catalogActorOf(request);
     const now = new Date();
-    const [passkeys, identity, properties, contactTotals, newContacts] = await Promise.all([
-      listPasskeys(db, user.id),
-      site.identity(),
-      listProperties(db, managedPropertiesFilter(actor)),
-      countContacts(db, actor, now),
-      listContacts(db, actor, "new", now, PENDING_CONTACTS),
-    ]);
+    const [passkeys, identity, properties, contactTotals, newContacts, expiring] =
+      await Promise.all([
+        listPasskeys(db, user.id),
+        site.identity(),
+        listProperties(db, managedPropertiesFilter(actor)),
+        countContacts(db, actor, now),
+        listContacts(db, actor, "new", now, PENDING_CONTACTS),
+        listExpiringAuthorizations(db, actor, now),
+      ]);
     // Só o dono atualiza o site, então só ele dispara a consulta e vê o aviso.
     const updateStatus = user.role === "owner" ? await updates.status() : undefined;
     const offers = properties.flatMap((property) => property.offers);
@@ -151,6 +155,7 @@ export async function panelRoutes(app: FastifyInstance, opts: PanelOptions): Pro
           ""
         )}
         <NewContactsPending total={contactTotals.new} items={newContacts} now={now} />
+        <ExpiringAuthorizationsPending items={expiring} />
         <section class="stats" aria-label="Resumo">
           <a class="box stat" href="/painel/imoveis">
             <b class="num" safe>
