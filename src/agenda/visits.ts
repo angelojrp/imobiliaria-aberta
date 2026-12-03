@@ -1,5 +1,18 @@
 import { randomUUID } from "node:crypto";
-import { and, asc, eq, gt, gte, isNotNull, isNull, lt, ne, or, type SQL } from "drizzle-orm";
+import {
+  and,
+  asc,
+  eq,
+  gt,
+  gte,
+  inArray,
+  isNotNull,
+  isNull,
+  lt,
+  ne,
+  or,
+  type SQL,
+} from "drizzle-orm";
 import {
   type CatalogActor,
   canManageProperty,
@@ -303,8 +316,7 @@ export async function checkVisitDraft(
 
 /**
  * Grava a visita nova, aguardando a resposta do interessado. Marcar a visita de
- * um contato "Novo" o passa a "Em conversa", até a #170 criar a etapa "visita
- * marcada".
+ * um contato "Novo" ou "Em conversa" o passa à etapa "Visita marcada" (#170).
  */
 export async function createVisit(
   db: Database,
@@ -329,11 +341,11 @@ export async function createVisit(
     if (draft.contactId !== null) {
       await tx
         .update(contacts)
-        .set({ status: "talking", updatedAt: now })
+        .set({ status: "visit_scheduled", updatedAt: now })
         .where(
           and(
             eq(contacts.id, draft.contactId),
-            eq(contacts.status, "new"),
+            inArray(contacts.status, ["new", "talking"]),
             isNull(contacts.anonymizedAt),
           ),
         );

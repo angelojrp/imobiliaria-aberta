@@ -317,7 +317,7 @@ Fluxo de um envio: o navegador reduz cada foto (lado maior até 2048 px, JPEG) �
 
 ## 11. Dados pessoais de terceiros ([ADR-010](../../docs/adr/adr-010-dados-pessoais-de-terceiros.md))
 
-> *Parcial.* O caso do interessado existe desde a #166 (tabela `contacts`), com o e-mail opcional, a confirmação e o "Apagar meus dados" da #167, a atribuição ao corretor e o rodízio da #168 e as visitas da agenda da #169 (tabela `visits`). As demais tabelas e rotas nascem nas issues do épico #164 (#170, #171) e na #175. As regras abaixo valem desde a primeira linha de código.
+> *Parcial.* O caso do interessado existe desde a #166 (tabela `contacts`), com o e-mail opcional, a confirmação e o "Apagar meus dados" da #167, a atribuição ao corretor e o rodízio da #168 e as visitas da agenda da #169 (tabela `visits`). As etapas do funil e o motivo da perda vêm da #170. As demais tabelas e rotas nascem nas issues do épico #164 (#171) e na #175. As regras abaixo valem desde a primeira linha de código.
 
 O site guarda dados de três tipos de terceiro: o **interessado** que pede visita ou informação no anúncio, o **inscrito** num alerta de imóvel novo e o **proprietário** do imóvel captado. O dono da instalação é o controlador desses dados (LGPD).
 
@@ -336,7 +336,9 @@ O site guarda dados de três tipos de terceiro: o **interessado** que pede visit
 | Campo isca, carimbo assinado e teto global | [`src/contacts/form-guard.ts`](../../src/contacts/form-guard.ts) |
 | Origem da visita (lista fechada, parâmetro `o` e buscador) | [`src/site/origin.ts`](../../src/site/origin.ts) |
 | Formulário do anúncio e `POST /imoveis/:id/pedido` | [`src/views/contact-form.tsx`](../../src/views/contact-form.tsx) e [`src/routes/listing.tsx`](../../src/routes/listing.tsx) |
-| Contatos no painel (`/painel/contatos/*`) e a pendência do início | [`src/routes/panel/contacts.tsx`](../../src/routes/panel/contacts.tsx) e [`src/views/contacts.tsx`](../../src/views/contacts.tsx) |
+| Contatos no painel (`/painel/contatos/*`), lista, quadro por etapa e a pendência do início | [`src/routes/panel/contacts.tsx`](../../src/routes/panel/contacts.tsx) e [`src/views/contacts.tsx`](../../src/views/contacts.tsx) |
+| Etapas (#170): vocabulário, motivos da perda, `setContactStage` e `monthSummary` | [`src/contacts/model.ts`](../../src/contacts/model.ts) e [`src/contacts/contacts.ts`](../../src/contacts/contacts.ts) |
+| Arrastar os cartões do quadro (melhoria progressiva) | [`assets/etapas.js`](../../assets/etapas.js) |
 | E-mail de confirmação do pedido (assunto, texto e HTML com a marca do site) e quem retorna | [`src/contacts/confirmation.tsx`](../../src/contacts/confirmation.tsx) e [`src/contacts/notify.ts`](../../src/contacts/notify.ts) |
 | Imóveis parecidos (mesma finalidade e tipo, preço a até 30%) | [`src/catalog/similar.ts`](../../src/catalog/similar.ts) |
 | Token HMAC dos links por e-mail (`contact-erase`; a #175 acrescenta os do alerta) | [`src/contacts/link-token.ts`](../../src/contacts/link-token.ts) |
@@ -352,12 +354,16 @@ O site guarda dados de três tipos de terceiro: o **interessado** que pede visit
 | Assinatura no celular (`/agenda.ics?chave=`) e a chave por usuário | [`src/routes/calendar.ts`](../../src/routes/calendar.ts) e [`src/agenda/feeds.ts`](../../src/agenda/feeds.ts) |
 | Convite da visita por e-mail, com o `.ics` | [`src/agenda/invite.tsx`](../../src/agenda/invite.tsx) |
 | Teste-sentinela, prazos e matriz de acesso | [`test/contacts.test.ts`](../../test/contacts.test.ts) e [`test/agenda.test.ts`](../../test/agenda.test.ts) |
+| Etapas, motivo da perda, quadro e resumo do mês | [`test/stages.test.ts`](../../test/stages.test.ts) |
 
 - A rota com o contato na URL carrega o registro por `findContact(db, ator, id)`, que já aplica a matriz e esconde o apagado e o vencido. `null` responde o 404 da tela; não carregue o contato por outro caminho.
 - Os testes montam a aplicação com a limpeza desligada (`createTestApp` passa `retention: false`) e chamam `purgeExpiredContacts(db, agora)` com o relógio que precisarem. Para enviar o formulário, gere o carimbo com `signFormStamp(config.AUTH_SECRET, data)` recuado alguns segundos.
 
 ### Faça / não faça
 
+- **Faça:** mude a etapa do contato só por `setContactStage` (#170). As etapas são `new`, `talking`, `visit_scheduled`, `proposal`, `closed` (Fechado) e `lost` (Perdido); `lost` exige um dos cinco motivos de `LOST_REASONS` (`price`, `sold`, `gave_up`, `other_broker`, `no_reply`) e sem ele nada muda. Fechado e perdido iniciam o prazo de 6 meses (`closedAt`); reabrir limpa o prazo e o motivo. A visita marcada na agenda passa o contato Novo ou Em conversa a `visit_scheduled` (`createVisit`). Etapa nova entra em `CONTACT_STATUSES`, com rótulo, chip, aba, coluna e `nextStep`.
+- **Faça:** ofereça a mudança de etapa sempre por link para `/painel/contatos/:id/etapa` e formulário POST (teclado, sem JavaScript); o arrastar do quadro (`assets/etapas.js`) só acrescenta o atalho, envia o token no cabeçalho `x-csrf-token` e, ao soltar em Perdido, abre a página para o motivo. O próximo passo sugerido (`nextStep`) é só texto: sem tarefa, meta nem automação.
+- **Faça:** o resumo do mês (`monthSummary`) e os totais do quadro devolvem só contagens, pela mesma matriz de acesso do painel, no mês de Brasília. O contato apagado continua contado: a linha mantém etapa e motivo, e o aberto apagado ou vencido vira `lost` por `no_reply`.
 - **Faça:** guarde só os campos da tabela do [ADR §1](../../docs/adr/adr-010-dados-pessoais-de-terceiros.md#1-o-que-cada-caso-guarda-para-quê-e-com-qual-base). Campo de texto livre leva a orientação "Não anote documentos, dados bancários nem informações de saúde, religião ou política".
 - **Faça:** grave o consentimento com a versão do texto (`contact-v1`, `alert-v1`) e o momento. Texto novo é versão nova; não reescreva a versão das linhas antigas.
 - **Faça:** confira o acesso no servidor, falhando fechado. Contatos e visitas: dono e assistente veem todos; o corretor, os de imóveis que `canManageProperty` libera e os atribuídos a ele. Alertas: só dono e assistente. Proprietário: dono, assistente e corretor com `canManageProperty`.

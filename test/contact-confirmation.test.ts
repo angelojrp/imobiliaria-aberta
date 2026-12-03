@@ -468,7 +468,8 @@ describe("confirmação do pedido por e-mail (#167)", async () => {
         email: null,
         message: null,
         confirmationSentAt: null,
-        status: "closed",
+        status: "lost",
+        lostReason: "no_reply",
       });
       expect(row?.anonymizedAt).not.toBeNull();
       // Segunda vez: GET e POST caem na página neutra, igual à de um link inválido.

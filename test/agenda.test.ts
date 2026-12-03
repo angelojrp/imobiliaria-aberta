@@ -145,7 +145,7 @@ describe("agenda de visitas (#169)", async () => {
       expect(page.body).toContain("Nenhuma visita nesta semana.");
     });
 
-    it("marca a visita de um pedido, manda o convite e passa o contato a Em conversa", async () => {
+    it("marca a visita de um pedido, manda o convite e passa o contato a Visita marcada", async () => {
       const { id, offerId } = await seedProperty();
       const contactId = await seedContact(offerId);
       const jar = await loginWithLink(app, mailer, team.owner.email);
@@ -173,7 +173,7 @@ describe("agenda de visitas (#169)", async () => {
       });
       expect(visit?.startsAt).toEqual(brasiliaToDate(visitDay, "10:00"));
       const [contact] = await db.select().from(contacts).where(eq(contacts.id, contactId));
-      expect(contact?.status).toBe("talking");
+      expect(contact?.status).toBe("visit_scheduled");
 
       const week = await browse(app, jar, { url: response.headers.location as string });
       expect(week.body).toContain("Visita marcada. O convite vai para o e-mail do interessado.");

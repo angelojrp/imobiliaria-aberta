@@ -25,15 +25,56 @@ export const CONTACT_PERIOD_LABELS: Record<ContactPeriod, string> = {
   saturday: "Sábado",
 };
 
-/** Situação do atendimento: novo (sem resposta), em conversa ou encerrado. */
-export const CONTACT_STATUSES = ["new", "talking", "closed"] as const;
+/**
+ * Etapa do contato no funil (#170), da chegada ao fechamento. O código
+ * "closed" já existia na #166 (então "Encerrado"): hoje é o negócio fechado, e
+ * o contato que não deu em nada vai para "lost", sempre com o motivo.
+ */
+export const CONTACT_STATUSES = [
+  "new",
+  "talking",
+  "visit_scheduled",
+  "proposal",
+  "closed",
+  "lost",
+] as const;
 export type ContactStatus = (typeof CONTACT_STATUSES)[number];
 
 export const CONTACT_STATUS_LABELS: Record<ContactStatus, string> = {
   new: "Novo",
   talking: "Em conversa",
-  closed: "Encerrado",
+  visit_scheduled: "Visita marcada",
+  proposal: "Proposta",
+  closed: "Fechado",
+  lost: "Perdido",
 };
+
+/** Etapas em que o atendimento segue aberto. */
+export const OPEN_CONTACT_STATUSES: readonly ContactStatus[] = [
+  "new",
+  "talking",
+  "visit_scheduled",
+  "proposal",
+];
+
+/** Etapas que encerram o atendimento e iniciam o prazo de guarda (ADR-010 §3). */
+export const ENDED_CONTACT_STATUSES: readonly ContactStatus[] = ["closed", "lost"];
+
+/** Motivo da perda (#170): obrigatório ao marcar o contato como perdido. */
+export const LOST_REASONS = ["price", "sold", "gave_up", "other_broker", "no_reply"] as const;
+export type LostReason = (typeof LOST_REASONS)[number];
+
+export const LOST_REASON_LABELS: Record<LostReason, string> = {
+  price: "Preço",
+  sold: "Imóvel vendido",
+  gave_up: "Desistiu",
+  other_broker: "Comprou com outro",
+  no_reply: "Sem retorno",
+};
+
+export function isLostReason(value: string): value is LostReason {
+  return (LOST_REASONS as readonly string[]).includes(value);
+}
 
 /** Valores do formulário público (em português) para os códigos do banco. */
 const KIND_VALUES: Record<string, ContactKind> = { visita: "visit", informacao: "info" };

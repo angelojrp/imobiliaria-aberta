@@ -4,25 +4,39 @@ import { Type } from "typebox";
 import {
   type ContactDetail,
   type ContactFilter,
+  type ContactSummary,
   countContacts,
   eraseContact,
   findContact,
   listContacts,
-  setContactStatus,
+  monthSummary,
+  setContactStage,
 } from "../../contacts/contacts.js";
 import {
-  CONTACT_STATUS_LABELS,
   CONTACT_STATUSES,
   type ContactStatus,
   isContactStatus,
+  isLostReason,
+  type LostReason,
   RETENTION_MONTHS,
   requestSummary,
 } from "../../contacts/model.js";
 import type { Database } from "../../db/client.js";
 import { visitOriginLabel } from "../../site/origin.js";
 import { formatWhatsapp, type SiteSettings, whatsappUrl } from "../../site/settings.js";
-import { ContactStatusChip, contactTitle, whenText } from "../../views/contacts.js";
-import { CsrfField, formatDate, Notice } from "../../views/forms.js";
+import {
+  ContactStatusChip,
+  contactTitle,
+  lostReasonText,
+  MonthSummaryBox,
+  nextStep,
+  STAGE_FORM_MESSAGES,
+  StageBoard,
+  StageForm,
+  type StageFormErrors,
+  whenText,
+} from "../../views/contacts.js";
+import { formatDate, Notice } from "../../views/forms.js";
 import { Icon } from "../../views/icons.js";
 import {
   ConfirmContent,
@@ -33,6 +47,9 @@ import {
 } from "../../views/panel.js";
 import { listingCode } from "../listing.js";
 import { catalogActorOf } from "./context.js";
+
+/** Arrastar os cartões do quadro de etapas (melhoria progressiva, #170). */
+const BOARD_SCRIPT = "/assets/etapas.js";
 
 export interface ContactPanelOptions {
   db: Database;
@@ -45,13 +62,19 @@ const BASE = "/painel/contatos";
 const TABS: { key: string; filter: ContactFilter; label: string }[] = [
   { key: "novos", filter: "new", label: "Novos" },
   { key: "conversa", filter: "talking", label: "Em conversa" },
-  { key: "encerrados", filter: "closed", label: "Encerrados" },
+  { key: "visita", filter: "visit_scheduled", label: "Visita marcada" },
+  { key: "proposta", filter: "proposal", label: "Proposta" },
+  { key: "fechados", filter: "closed", label: "Fechados" },
+  { key: "perdidos", filter: "lost", label: "Perdidos" },
   { key: "todos", filter: "all", label: "Todos" },
 ];
 
+/** Contatos por coluna do quadro de etapas; a coluna avisa quando há mais. */
+const BOARD_COLUMN_LIMIT = 30;
+
 /** Avisos fixos depois de uma ação: nada da URL é refletido. */
 const NOTICES: Record<string, string> = {
-  situacao: "Situação atualizada.",
+  etapa: "Etapa atualizada.",
   apagado: "Contato apagado. Ficou só a contagem, sem nome nem telefone.",
 };
 
@@ -60,6 +83,7 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 const ListQuery = Type.Object(
   {
     situacao: Type.Optional(Type.String({ maxLength: 20 })),
+    vista: Type.Optional(Type.String({ maxLength: 10 })),
     aviso: Type.Optional(Type.String({ maxLength: 40 })),
   },
   { additionalProperties: false },
@@ -69,8 +93,20 @@ const DetailQuery = Type.Object(
   { aviso: Type.Optional(Type.String({ maxLength: 40 })) },
   { additionalProperties: false },
 );
-const StatusBody = Type.Object(
-  { _csrf: Type.Optional(Type.String()), situacao: Type.String({ maxLength: 20 }) },
+const StageQuery = Type.Object(
+  {
+    etapa: Type.Optional(Type.String({ maxLength: 20 })),
+    voltar: Type.Optional(Type.String({ maxLength: 10 })),
+  },
+  { additionalProperties: false },
+);
+const StageBody = Type.Object(
+  {
+    _csrf: Type.Optional(Type.String()),
+    etapa: Type.String({ maxLength: 20 }),
+    motivo: Type.Optional(Type.String({ maxLength: 20 })),
+    voltar: Type.Optional(Type.String({ maxLength: 10 })),
+  },
   { additionalProperties: false },
 );
 const CsrfBody = Type.Object(
@@ -86,8 +122,8 @@ function replyMessage(contact: ContactDetail, siteName: string): string {
 
 /**
  * Contatos do painel (/painel/contatos, #166, protótipo P06): pedidos de visita
- * e de informação feitos no anúncio, com a situação editável e o "Apagar
- * agora". Dono e assistente veem todos; o corretor, só os dos imóveis que ele
+ * e de informação feitos no anúncio, acompanhados por etapa até o fechamento
+ * (#170, protótipo P20), em lista ou em quadro, e o "Apagar agora". Dono e assistente veem todos; o corretor, só os dos imóveis que ele
  * mantém (ADR-010 §2). Contato alheio, inexistente, apagado ou com id
  * malformado: o mesmo 404.
  */
@@ -109,26 +145,46 @@ export const contactPanelRoutes: FastifyPluginAsyncTypebox<ContactPanelOptions> 
     return reply.code(404).type("text/html; charset=utf-8").send(html);
   };
 
+  /** Os contatos de cada etapa para o quadro, até BOARD_COLUMN_LIMIT por coluna. */
+  const listColumns = async (actor: ReturnType<typeof catalogActorOf>, now: Date) => {
+    const lists = await Promise.all(
+      CONTACT_STATUSES.map((status) => listContacts(db, actor, status, now, BOARD_COLUMN_LIMIT)),
+    );
+    return Object.fromEntries(
+      CONTACT_STATUSES.map((status, index) => [status, lists[index]]),
+    ) as Record<ContactStatus, ContactSummary[]>;
+  };
+
   /** Contato da URL que o usuário vê, ou null (e a rota responde 404). */
   const load = (request: FastifyRequest, id: string) =>
     UUID.test(id) ? findContact(db, catalogActorOf(request), id) : Promise.resolve(null);
 
   app.get("/", { schema: { querystring: ListQuery } }, async (request, reply) => {
     const actor = catalogActorOf(request);
+    const board = request.query.vista === "etapas";
     const tab = TABS.find((item) => item.key === request.query.situacao) ?? TABS[0];
     if (!tab) throw new Error("Abas dos contatos vazias.");
     const now = new Date();
-    const [identity, totals, list] = await Promise.all([
+    const [identity, totals, summary, list, columns] = await Promise.all([
       site.identity(),
       countContacts(db, actor, now),
-      listContacts(db, actor, tab.filter, now),
+      monthSummary(db, actor, now),
+      board ? Promise.resolve([]) : listContacts(db, actor, tab.filter, now),
+      board ? listColumns(actor, now) : Promise.resolve(null),
     ]);
     const notice = request.query.aviso ? NOTICES[request.query.aviso] : undefined;
     const shell = panelShell(request, reply, identity.name);
     const count = (filter: ContactFilter) =>
-      filter === "all" ? totals.new + totals.talking + totals.closed : totals[filter];
+      filter === "all"
+        ? CONTACT_STATUSES.reduce((sum, status) => sum + totals[status], 0)
+        : totals[filter];
     const html = await (
-      <PanelPage shell={shell} title="Contatos" current="contatos">
+      <PanelPage
+        shell={shell}
+        title="Contatos"
+        current="contatos"
+        scripts={board ? [BOARD_SCRIPT] : []}
+      >
         <PanelHead title="Contatos" />
         <p class="t2">
           Pedidos de visita e de informação feitos pelo site.
@@ -145,67 +201,98 @@ export const contactPanelRoutes: FastifyPluginAsyncTypebox<ContactPanelOptions> 
           )}
         </p>
         <Notice message={notice} />
-        <nav class="tabs" aria-label="Filtrar por situação">
-          {TABS.map((item) => {
-            const href = item.key === "novos" ? BASE : `${BASE}?situacao=${item.key}`;
-            const label = (
-              <>
-                <span safe>{item.label}</span>
-                <span class="n" safe>
-                  {String(count(item.filter))}
-                </span>
-              </>
-            );
-            return item.key === tab.key ? (
-              <a class="tab" href={href} aria-current="page">
-                {label}
-              </a>
-            ) : (
-              <a class="tab" href={href}>
-                {label}
-              </a>
-            );
-          })}
+        <MonthSummaryBox summary={summary} />
+        <nav class="seg" aria-label="Forma de ver os contatos">
+          {board ? (
+            <a class="seg-item" href={BASE}>
+              <Icon name="list" size={18} />
+              Lista
+            </a>
+          ) : (
+            <a class="seg-item" href={BASE} aria-current="page">
+              <Icon name="list" size={18} />
+              Lista
+            </a>
+          )}
+          {board ? (
+            <a class="seg-item" href={`${BASE}?vista=etapas`} aria-current="page">
+              <Icon name="tag" size={18} />
+              Etapas
+            </a>
+          ) : (
+            <a class="seg-item" href={`${BASE}?vista=etapas`}>
+              <Icon name="tag" size={18} />
+              Etapas
+            </a>
+          )}
         </nav>
-        {count(tab.filter) > list.length ? (
-          <p class="small t2" role="status" safe>
-            {`Mostrando os ${list.length} contatos mais recentes de ${count(tab.filter)}. Encerre os já atendidos para ver os mais antigos.`}
-          </p>
+        {columns ? (
+          <StageBoard columns={columns} totals={totals} csrf={shell.csrf} now={now} />
         ) : (
-          ""
-        )}
-        {list.length === 0 ? (
-          <div class="empty">
-            <span class="ic">
-              <Icon name="chat" size={28} />
-            </span>
-            <h2>Nenhum contato nesta situação.</h2>
-            <p>Os pedidos feitos no anúncio de um imóvel aparecem aqui.</p>
-          </div>
-        ) : (
-          <ul class="box lead-list">
-            {list.map((contact) => (
-              <li class="lead-row" data-status={contact.status}>
-                <span class="stack lead-main">
-                  <a class="lead-name" href={`${BASE}/${contact.id}`} safe>
-                    {contactTitle(contact)}
+          <>
+            <nav class="tabs" aria-label="Filtrar por etapa">
+              {TABS.map((item) => {
+                const href = item.key === "novos" ? BASE : `${BASE}?situacao=${item.key}`;
+                const label = (
+                  <>
+                    <span safe>{item.label}</span>
+                    <span class="n" safe>
+                      {String(count(item.filter))}
+                    </span>
+                  </>
+                );
+                return item.key === tab.key ? (
+                  <a class="tab" href={href} aria-current="page">
+                    {label}
                   </a>
-                  <span class="small t2" safe>
-                    {contact.propertyTitle}
-                  </span>
+                ) : (
+                  <a class="tab" href={href}>
+                    {label}
+                  </a>
+                );
+              })}
+            </nav>
+            {count(tab.filter) > list.length ? (
+              <p class="small t2" role="status" safe>
+                {`Mostrando os ${list.length} contatos mais recentes de ${count(tab.filter)}. Feche ou marque como perdidos os já atendidos para ver os mais antigos.`}
+              </p>
+            ) : (
+              ""
+            )}
+            {list.length === 0 ? (
+              <div class="empty">
+                <span class="ic">
+                  <Icon name="chat" size={28} />
                 </span>
-                <span class="small t2 lead-who" safe>
-                  {contact.assignedName ?? contact.responsibleName ?? "Sem responsável"}
-                </span>
-                <span class="lead-when">
-                  <ContactStatusChip status={contact.status} />
-                  <span class="small t2" safe>
-                    {whenText(contact.createdAt, now)}
-                  </span>
-                </span>
-              </li>
-            ))}
-          </ul>
+                <h2>Nenhum contato nesta etapa.</h2>
+                <p>Os pedidos feitos no anúncio de um imóvel aparecem aqui.</p>
+              </div>
+            ) : (
+              <ul class="box lead-list">
+                {list.map((contact) => (
+                  <li class="lead-row" data-status={contact.status}>
+                    <span class="stack lead-main">
+                      <a class="lead-name" href={`${BASE}/${contact.id}`} safe>
+                        {contactTitle(contact)}
+                      </a>
+                      <span class="small t2" safe>
+                        {contact.propertyTitle}
+                      </span>
+                    </span>
+                    <span class="small t2 lead-who" safe>
+                      {contact.assignedName ?? contact.responsibleName ?? "Sem responsável"}
+                    </span>
+                    <span class="lead-when">
+                      <ContactStatusChip status={contact.status} />
+                      <span class="small t2" safe>
+                        {lostReasonText(contact.lostReason) ?? whenText(contact.createdAt, now)}
+                      </span>
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </>
         )}
       </PanelPage>
     );
@@ -224,6 +311,8 @@ export const contactPanelRoutes: FastifyPluginAsyncTypebox<ContactPanelOptions> 
       const url = `${BASE}/${contact.id}`;
       const chat = `${whatsappUrl(contact.phone)}?text=${encodeURIComponent(replyMessage(contact, identity.name))}`;
       const now = new Date();
+      const step = nextStep(contact, now);
+      const lostReason = lostReasonText(contact.lostReason);
       const html = await (
         <PanelPage shell={shell} title={contact.name} current="contatos">
           <PanelHead title={contact.name} back={{ href: BASE, label: "Contatos" }} />
@@ -231,6 +320,13 @@ export const contactPanelRoutes: FastifyPluginAsyncTypebox<ContactPanelOptions> 
           <section class="box stack lead-detail" aria-label="Pedido">
             <div class="row">
               <ContactStatusChip status={contact.status} />
+              {lostReason ? (
+                <span class="small t2" safe>
+                  {lostReason}
+                </span>
+              ) : (
+                ""
+              )}
               <span class="small t2" safe>
                 {`Chegou ${whenText(contact.createdAt, now)} (${formatDate(contact.createdAt)})`}
               </span>
@@ -297,24 +393,26 @@ export const contactPanelRoutes: FastifyPluginAsyncTypebox<ContactPanelOptions> 
               <Icon name="calendar" />
               Marcar visita
             </a>
-            <form class="stack lead-status" method="post" action={`${url}/situacao`}>
-              <CsrfField token={shell.csrf} />
-              <div class="field">
-                <label class="label" for="situacao">
-                  Situação
-                </label>
-                <select class="select" id="situacao" name="situacao">
-                  {CONTACT_STATUSES.map((status) => (
-                    <option value={status} selected={status === contact.status} safe>
-                      {CONTACT_STATUS_LABELS[status]}
-                    </option>
-                  ))}
-                </select>
-              </div>
-              <button class="btn btn-secondary" type="submit">
-                Salvar situação
-              </button>
-            </form>
+            {step ? (
+              <p class="lead-next">
+                <b>Próximo passo:</b> <span safe>{step}</span>
+                {contact.status === "closed" &&
+                contact.offerAvailable &&
+                contact.canManageProperty ? (
+                  <>
+                    {" "}
+                    <a href={`/painel/imoveis/${contact.propertyId}`}>Abrir o imóvel</a>
+                  </>
+                ) : (
+                  ""
+                )}
+              </p>
+            ) : (
+              ""
+            )}
+            <a class="btn btn-secondary" href={`${url}/etapa`}>
+              Mudar etapa
+            </a>
             <p class="small t2">
               {`Os dados de contato são apagados ${RETENTION_MONTHS} meses depois do encerramento.`}
             </p>
@@ -335,16 +433,103 @@ export const contactPanelRoutes: FastifyPluginAsyncTypebox<ContactPanelOptions> 
     },
   );
 
-  app.post(
-    "/:id/situacao",
-    { schema: { params: Params, body: StatusBody } },
+  /** Página do formulário de etapa (também a resposta 400 quando falta o motivo). */
+  const stagePage = async (
+    request: FastifyRequest,
+    reply: FastifyReply,
+    contact: ContactDetail,
+    form: {
+      status: ContactStatus;
+      lostReason: LostReason | null;
+      back: "etapas" | undefined;
+      errors?: StageFormErrors;
+    },
+  ) => {
+    const shell = panelShell(request, reply, (await site.identity()).name);
+    const url = `${BASE}/${contact.id}`;
+    const back = form.back ? `${BASE}?vista=etapas` : url;
+    const html = await (
+      <PanelPage shell={shell} title="Mudar etapa" current="contatos">
+        <PanelHead
+          title="Mudar etapa"
+          back={{ href: back, label: form.back ? "Contatos" : contact.name }}
+        />
+        <section class="box stack lead-detail" aria-label="Mudar etapa">
+          <p>
+            <b safe>{contactTitle(contact)}</b>
+            <br />
+            <span class="small t2" safe>
+              {contact.propertyTitle}
+            </span>
+          </p>
+          <div class="row">
+            <span class="small t2">Etapa atual:</span>
+            <ContactStatusChip status={contact.status} />
+          </div>
+          <StageForm
+            action={`${url}/etapa`}
+            csrf={shell.csrf}
+            status={form.status}
+            lostReason={form.lostReason}
+            errors={form.errors ?? {}}
+            back={form.back}
+          />
+        </section>
+      </PanelPage>
+    );
+    return reply
+      .code(form.errors ? 400 : 200)
+      .type("text/html; charset=utf-8")
+      .send(html);
+  };
+
+  app.get(
+    "/:id/etapa",
+    { schema: { params: Params, querystring: StageQuery } },
     async (request, reply) => {
       const contact = await load(request, request.params.id);
       if (!contact) return hidden(reply);
-      const status = request.body.situacao;
-      if (!isContactStatus(status)) return reply.redirect(`${BASE}/${contact.id}`, 303);
-      await setContactStatus(db, contact.id, status as ContactStatus);
-      return reply.redirect(`${BASE}/${contact.id}?aviso=situacao`, 303);
+      const wanted = request.query.etapa ?? "";
+      return stagePage(request, reply, contact, {
+        status: isContactStatus(wanted) ? wanted : contact.status,
+        lostReason: contact.lostReason,
+        back: request.query.voltar === "etapas" ? "etapas" : undefined,
+      });
+    },
+  );
+
+  app.post(
+    "/:id/etapa",
+    { schema: { params: Params, body: StageBody } },
+    async (request, reply) => {
+      const contact = await load(request, request.params.id);
+      if (!contact) return hidden(reply);
+      const back = request.body.voltar === "etapas" ? "etapas" : undefined;
+      const status = request.body.etapa;
+      const motive = request.body.motivo ?? "";
+      const lostReason = isLostReason(motive) ? motive : null;
+      if (!isContactStatus(status)) {
+        return stagePage(request, reply, contact, {
+          status: contact.status,
+          lostReason,
+          back,
+          errors: { stage: STAGE_FORM_MESSAGES.stage },
+        });
+      }
+      const result = await setContactStage(db, contact.id, status, lostReason);
+      if (result === "reason-required") {
+        return stagePage(request, reply, contact, {
+          status,
+          lostReason: null,
+          back,
+          errors: { reason: STAGE_FORM_MESSAGES.reason },
+        });
+      }
+      if (result === "not-found") return hidden(reply);
+      return reply.redirect(
+        back ? `${BASE}?vista=etapas&aviso=etapa` : `${BASE}/${contact.id}?aviso=etapa`,
+        303,
+      );
     },
   );
 

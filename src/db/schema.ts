@@ -22,7 +22,7 @@ import type {
   OfferStatus,
   PropertyType,
 } from "../catalog/model.js";
-import type { ContactKind, ContactPeriod, ContactStatus } from "../contacts/model.js";
+import type { ContactKind, ContactPeriod, ContactStatus, LostReason } from "../contacts/model.js";
 import type { ImageFormat } from "../media/images.js";
 import type { VisitOrigin } from "../site/origin.js";
 
@@ -386,7 +386,10 @@ export const contacts = mysqlTable(
     message: varchar("message", { length: 500 }),
     /** Origem da visita (src/site/origin.ts). */
     origin: varchar("origin", { length: 10 }).$type<VisitOrigin>().notNull(),
-    status: varchar("status", { length: 10 }).$type<ContactStatus>().notNull(),
+    /** Etapa do funil (#170); o código fica em varchar, sem migração para etapa nova. */
+    status: varchar("status", { length: 20 }).$type<ContactStatus>().notNull(),
+    /** Motivo da perda (#170): preenchido só com status "lost"; sobrevive à anonimização. */
+    lostReason: varchar("lost_reason", { length: 12 }).$type<LostReason>(),
     /**
      * Corretor que atende o pedido (#168): o responsável do imóvel ou o da vez
      * no rodízio; null quando o número do site recebe. Excluir a pessoa limpa o
