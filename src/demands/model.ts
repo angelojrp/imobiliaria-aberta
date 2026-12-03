@@ -1,0 +1,104 @@
+import type { OfferPurpose, PropertyType } from "../catalog/model.js";
+
+/**
+ * Demandas de compra ou aluguel (#28, ADR-013): a intenção de um cliente, com
+ * finalidade, tipo, região e faixa de preço. Ficam no painel; só a demanda
+ * ativa e marcada para o marketplace pode sair da instalação, e só pela
+ * projeção de shareableDemand, sem os dados do cliente.
+ */
+
+/** Estado da demanda: ativa (procurando) ou encerrada (atendida ou desistiu). */
+export const DEMAND_STATUSES = ["active", "closed"] as const;
+export type DemandStatus = (typeof DEMAND_STATUSES)[number];
+
+export const DEMAND_STATUS_LABELS: Record<DemandStatus, string> = {
+  active: "Ativa",
+  closed: "Encerrada",
+};
+
+export function isDemandStatus(value: string): value is DemandStatus {
+  return (DEMAND_STATUSES as readonly string[]).includes(value);
+}
+
+/**
+ * Visibilidade (ADR-013): "private" fica só no painel (padrão); "marketplace"
+ * autoriza levar ao marketplace a parte da demanda sem dados do cliente.
+ */
+export const DEMAND_VISIBILITIES = ["private", "marketplace"] as const;
+export type DemandVisibility = (typeof DEMAND_VISIBILITIES)[number];
+
+export const DEMAND_VISIBILITY_LABELS: Record<DemandVisibility, string> = {
+  private: "Só no painel",
+  marketplace: "Pode ir ao marketplace, sem os dados do cliente",
+};
+
+export function isDemandVisibility(value: string): value is DemandVisibility {
+  return (DEMAND_VISIBILITIES as readonly string[]).includes(value);
+}
+
+/** Limites dos textos (colunas de demands). */
+export const DEMAND_CLIENT_NAME_MAX = 120;
+export const DEMAND_CLIENT_CONTACT_MAX = 120;
+export const DEMAND_NOTES_MAX = 2000;
+
+/** Demanda como o painel e a exportação leem. */
+export interface Demand {
+  id: string;
+  purpose: OfferPurpose;
+  /** Null: qualquer tipo. */
+  propertyType: PropertyType | null;
+  cityCode: number;
+  /** Null: qualquer bairro do município. */
+  neighborhoodId: string | null;
+  /** Faixa de preço em centavos (venda: total; aluguel: por mês); null = sem limite. */
+  minPriceCents: number | null;
+  maxPriceCents: number | null;
+  clientName: string;
+  clientContact: string;
+  notes: string;
+  visibility: DemandVisibility;
+  status: DemandStatus;
+  createdByUserId: string | null;
+  createdAt: Date;
+  updatedAt: Date;
+  closedAt: Date | null;
+}
+
+/**
+ * O que pode sair da instalação (ADR-013): finalidade, tipo, região e faixa de
+ * preço. Nunca o cliente, o contato, as observações nem quem cadastrou.
+ */
+export interface ShareableDemand {
+  id: string;
+  purpose: OfferPurpose;
+  propertyType: PropertyType | null;
+  cityCode: number;
+  neighborhoodId: string | null;
+  minPriceCents: number | null;
+  maxPriceCents: number | null;
+  updatedAt: Date;
+}
+
+/**
+ * Regra única da visibilidade: a demanda só pode ser compartilhada ativa e
+ * marcada para o marketplace. A conexão com o marketplace é conferida em
+ * listShareableDemands, que é a única leitura para fora do painel.
+ */
+export function isShareable(demand: Pick<Demand, "status" | "visibility">): boolean {
+  return demand.status === "active" && demand.visibility === "marketplace";
+}
+
+/** Projeção para compartilhar; null quando a demanda não pode sair. */
+export function shareableDemand(demand: Demand): ShareableDemand | null {
+  if (!isShareable(demand)) return null;
+  return {
+    id: demand.id,
+    purpose: demand.purpose,
+    propertyType: demand.propertyType,
+    cityCode: demand.cityCode,
+    neighborhoodId: demand.neighborhoodId,
+    minPriceCents: demand.minPriceCents,
+    maxPriceCents: demand.maxPriceCents,
+    updatedAt: demand.updatedAt,
+  };
+}

@@ -2,7 +2,11 @@ import type { FastifyPluginAsyncTypebox } from "@fastify/type-provider-typebox";
 import type { PropsWithChildren } from "@kitajs/html";
 import type { FastifyReply, FastifyRequest } from "fastify";
 import { Type } from "typebox";
-import { listPublishedListings, listSitemapListings } from "../../catalog/catalog.js";
+import {
+  listPublicNeighborhoods,
+  listPublishedListings,
+  listSitemapListings,
+} from "../../catalog/catalog.js";
 import type { Database } from "../../db/client.js";
 import { SHORT_DESCRIPTION_CHARS } from "../../seo/listing.js";
 import { SITEMAP_PATH, sitemapEntries } from "../../seo/sitemap.js";
@@ -244,14 +248,15 @@ export const googlePanelRoutes: FastifyPluginAsyncTypebox<GooglePanelOptions> = 
     reply: FastifyReply,
     state: { notice?: string | undefined; codeValue?: string; codeError?: string },
   ) {
-    const [identity, listings, sitemap] = await Promise.all([
+    const [identity, listings, sitemap, neighborhoods] = await Promise.all([
       site.identity(),
       listPublishedListings(db),
       listSitemapListings(db),
+      listPublicNeighborhoods(db),
     ]);
     const status: GoogleStatus = {
       sitemapUrl: new URL(SITEMAP_PATH, baseUrl).href,
-      urlCount: sitemapEntries(baseUrl, identity, sitemap).length,
+      urlCount: sitemapEntries(baseUrl, identity, sitemap, neighborhoods).length,
       published: listings.length,
       short: listings
         .filter(
@@ -269,7 +274,11 @@ export const googlePanelRoutes: FastifyPluginAsyncTypebox<GooglePanelOptions> = 
         current="google"
         scripts={[assetUrl(COPY_SCRIPT)]}
       >
-        <PanelHead title="Aparecer no Google" />
+        <PanelHead title="Aparecer no Google">
+          <a class="btn btn-secondary btn-sm" href="/painel/portais">
+            Publicar em portais
+          </a>
+        </PanelHead>
         <Notice message={state.notice} />
         <GoogleContent
           status={status}

@@ -55,9 +55,9 @@ export interface ConfirmationEmail {
   html: string;
 }
 
-const absolute = (baseUrl: string, path: string) => new URL(path, baseUrl).href;
+export const absolute = (baseUrl: string, path: string) => new URL(path, baseUrl).href;
 
-function listingLink(baseUrl: string, listing: PublicListing): string {
+export function listingLink(baseUrl: string, listing: PublicListing): string {
   return absolute(baseUrl, `/imoveis/${listing.id}?finalidade=${listing.featured.purpose}`);
 }
 
@@ -66,7 +66,7 @@ function firstName(name: string): string {
 }
 
 /** "Casa · Centro, Cidade Exemplo" (só o que o anúncio já mostra). */
-function listingPlace(listing: PublicListing): string {
+export function listingPlace(listing: PublicListing): string {
   const place = locationText({ ...listing.location, reference: "" });
   return [PROPERTY_TYPE_LABELS[listing.property.type].split(" (")[0], place]
     .filter(Boolean)
@@ -126,12 +126,12 @@ function textVersion(input: ConfirmationInput): string {
   return lines.join("\n");
 }
 
-const FONT = "font-family:Arial,Helvetica,sans-serif";
-const INK = "#1c2430";
-const MUTED = "#566070";
+export const FONT = "font-family:Arial,Helvetica,sans-serif";
+export const INK = "#1c2430";
+export const MUTED = "#566070";
 
 /** Cartão de um imóvel: foto (se houver), selo, título, preço e local. */
-function PropertyCard({
+export function PropertyCard({
   baseUrl,
   listing,
   accent,

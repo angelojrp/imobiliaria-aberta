@@ -27,7 +27,7 @@ const house: PropertyInput = {
   landArea: 300,
   cityCode: 2925303, // Porto Seguro (BA)
   city: "",
-  neighborhood: "Centro",
+  neighborhoodId: null,
   reference: "Rua das Flores",
   latitude: "-16.286100",
   longitude: "-39.024700",

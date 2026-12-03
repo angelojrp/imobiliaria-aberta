@@ -4,7 +4,14 @@ import { decryptSecret, encryptSecret } from "../auth/email-settings.js";
 import { publicLocation } from "../catalog/model.js";
 import { activeContact, retentionCutoff } from "../contacts/contacts.js";
 import type { Database } from "../db/client.js";
-import { calendarFeeds, cities, contacts, properties, visits } from "../db/schema.js";
+import {
+  calendarFeeds,
+  cities,
+  contacts,
+  neighborhoods,
+  properties,
+  visits,
+} from "../db/schema.js";
 import { listingCode } from "../routes/listing.js";
 import { locationText } from "../views/catalog.js";
 import { buildCalendar, type CalendarEvent } from "./ical.js";
@@ -145,7 +152,8 @@ export async function buildFeed({
       // O município da lista (#163) vale sobre o texto antigo, que só resta nos imóveis por confirmar.
       city: sql<string>`coalesce(${cities.name}, ${properties.city})`,
       state: cities.stateCode,
-      neighborhood: properties.neighborhood,
+      // O bairro da lista (#176) vale sobre o texto livre anterior.
+      neighborhood: sql<string>`coalesce(${neighborhoods.name}, ${properties.neighborhood})`,
       reference: properties.reference,
       latitude: properties.latitude,
       longitude: properties.longitude,
@@ -154,6 +162,7 @@ export async function buildFeed({
     .from(visits)
     .innerJoin(properties, eq(visits.propertyId, properties.id))
     .leftJoin(cities, eq(properties.cityCode, cities.ibgeCode))
+    .leftJoin(neighborhoods, eq(properties.neighborhoodId, neighborhoods.id))
     .leftJoin(contacts, and(eq(visits.contactId, contacts.id), activeContact(now)))
     .where(
       and(

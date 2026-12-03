@@ -24,9 +24,11 @@ import type {
   LocationPrecision,
   OfferPurpose,
   OfferStatus,
+  PropertySubtype,
   PropertyType,
 } from "../catalog/model.js";
 import type { ContactKind, ContactPeriod, ContactStatus, LostReason } from "../contacts/model.js";
+import type { DemandStatus, DemandVisibility } from "../demands/model.js";
 import type { ImageFormat } from "../media/images.js";
 import type { AuthorizationType } from "../owners/model.js";
 import type { TrafficSource } from "../stats/model.js";
@@ -160,6 +162,54 @@ export const weeklyDigests = mysqlTable("weekly_digests", {
   updatedAt: datetime("updated_at", { fsp: 3 }).notNull(),
 });
 
+/**
+ * Credenciais de somente leitura do feed do marketplace (ADR-004, #27). Guarda
+ * só o SHA-256 da chave, mostrada ao dono uma única vez. No máximo uma ativa
+ * (revoked_at null); revogar grava a data e a próxima consulta é recusada.
+ */
+export const marketplaceCredentials = mysqlTable(
+  "marketplace_credentials",
+  {
+    id: varchar("id", { length: 36 }).primaryKey(),
+    /** SHA-256 da chave, em hexadecimal. */
+    tokenHash: char("token_hash", { length: 64 }).notNull().unique(),
+    /** Últimos caracteres da chave, para o dono reconhecê-la na tela. */
+    tokenHint: varchar("token_hint", { length: 8 }).notNull(),
+    /** Dono que gerou a chave; null depois que o acesso dele é removido. */
+    createdByUserId: varchar("created_by_user_id", { length: 36 }).references(() => users.id, {
+      onDelete: "set null",
+    }),
+    createdAt: datetime("created_at", { fsp: 3 }).notNull(),
+    /** Última consulta aceita, gravada no máximo a cada alguns minutos. */
+    lastUsedAt: datetime("last_used_at", { fsp: 3 }),
+    revokedAt: datetime("revoked_at", { fsp: 3 }),
+  },
+  (table) => [index("marketplace_credentials_revoked_at_idx").on(table.revokedAt)],
+);
+
+/**
+ * Endereço do feed dos portais (VRSync, #174). A chave do endereço não é
+ * guardada: ela é o HMAC do id da linha ativa com uma chave derivada do
+ * AUTH_SECRET (src/portals/keys.ts). Trocar a chave revoga a linha e cria
+ * outra; há no máximo uma ativa.
+ */
+export const portalFeedKeys = mysqlTable(
+  "portal_feed_keys",
+  {
+    /** UUID aleatório: a entrada do HMAC que dá a chave do endereço. */
+    id: varchar("id", { length: 36 }).primaryKey(),
+    /** Dono que ligou o feed ou trocou a chave; null depois que o acesso dele é removido. */
+    createdByUserId: varchar("created_by_user_id", { length: 36 }).references(() => users.id, {
+      onDelete: "set null",
+    }),
+    createdAt: datetime("created_at", { fsp: 3 }).notNull(),
+    /** Última leitura aceita, gravada no máximo a cada alguns minutos. */
+    lastReadAt: datetime("last_read_at", { fsp: 3 }),
+    revokedAt: datetime("revoked_at", { fsp: 3 }),
+  },
+  (table) => [index("portal_feed_keys_revoked_at_idx").on(table.revokedAt)],
+);
+
 // ─────────────────────────────────────────────────────────────────────────────
 // Localidades (#163). UFs e municípios da lista oficial do IBGE, carregados por
 // migração a partir de data/ibge/*.csv (scripts/ibge-localidades.ts). São
@@ -186,6 +236,33 @@ export const cities = mysqlTable(
       .references(() => states.code),
   },
   (table) => [index("cities_state_name_idx").on(table.stateCode, table.name)],
+);
+
+/**
+ * Bairros e localidades (#176): a lista que o dono mantém, por município. O
+ * imóvel aponta para um deles; a página pública do bairro (/bairros/:slug) usa
+ * o slug, único no site. O nome é único no município (conferido na aplicação,
+ * sem diferença de acento ou caixa, porque as colações variam entre os bancos).
+ */
+export const neighborhoods = mysqlTable(
+  "neighborhoods",
+  {
+    id: varchar("id", { length: 36 }).primaryKey(),
+    cityCode: int("city_code", { unsigned: true })
+      .notNull()
+      .references(() => cities.ibgeCode),
+    name: varchar("name", { length: 100 }).notNull(),
+    /** Endereço da página pública, gerado do nome (e do município, se o nome se repetir). */
+    slug: varchar("slug", { length: 160 }).notNull(),
+    /** Texto curto do corretor sobre o bairro; vazio se não escrito. */
+    description: varchar("description", { length: 600 }).notNull().default(""),
+    createdAt: datetime("created_at", { fsp: 3 }).notNull(),
+    updatedAt: datetime("updated_at", { fsp: 3 }).notNull(),
+  },
+  (table) => [
+    uniqueIndex("neighborhoods_slug_idx").on(table.slug),
+    index("neighborhoods_city_idx").on(table.cityCode),
+  ],
 );
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -224,13 +301,35 @@ export const properties = mysqlTable(
      * é null; salvar o imóvel com um município da lista o apaga.
      */
     city: varchar("city", { length: 100 }).notNull().default(""),
-    /** Bairro ou localidade (distrito, povoado, comunidade); vazio se não informado. */
+    /**
+     * Bairro ou localidade da lista do dono (#176); null se não informado ou
+     * enquanto o texto antigo não foi ligado. Sem cascata: bairro com imóvel
+     * não é excluído.
+     */
+    neighborhoodId: varchar("neighborhood_id", { length: 36 }).references(
+      (): AnyMySqlColumn => neighborhoods.id,
+    ),
+    /**
+     * Bairro digitado antes da #176 (texto livre). Só vale enquanto
+     * neighborhood_id é null; linkLegacyNeighborhoods o leva para a lista.
+     */
     neighborhood: varchar("neighborhood", { length: 100 }).notNull().default(""),
     /** Referência para chegar ao imóvel (rua, ponto conhecido); vazia se não informada. */
     reference: varchar("reference", { length: 200 }).notNull().default(""),
     /** Ponto opcional, em graus decimais; latitude e longitude vêm juntas ou nenhuma. */
     latitude: decimal("latitude", { precision: 9, scale: 6 }),
     longitude: decimal("longitude", { precision: 9, scale: 6 }),
+    /**
+     * CEP em 8 dígitos, sem hífen (#174); null se não informado. Exigido pelos
+     * portais (VRSync), que o recebem quando o anúncio mostra o bairro; o site o
+     * mostra só a partir da precisão "reference" (publicLocation).
+     */
+    postalCode: char("postal_code", { length: 8 }),
+    /**
+     * Subtipo do imóvel (#174; PROPERTY_SUBTYPES em src/catalog/model.ts), do
+     * tipo atual; null = o padrão do tipo. Classifica o anúncio nos portais.
+     */
+    subtype: varchar("subtype", { length: 30 }).$type<PropertySubtype>(),
     /** Precisão exibida no site (src/catalog/model.ts); começa na menor, o município. */
     locationPrecision: varchar("location_precision", { length: 20 })
       .$type<LocationPrecision>()
@@ -309,6 +408,16 @@ export const offers = mysqlTable(
     available: boolean("available").notNull().default(true),
     /** Última vez que alguém do painel confirmou ou negou a disponibilidade; null se nunca. */
     availabilityCheckedAt: datetime("availability_checked_at", { fsp: 3 }),
+    /**
+     * Divulgada no feed do marketplace (ADR-004, #27) enquanto publicada e
+     * disponível. Padrão: todas; só o dono desmarca, em /painel/marketplace.
+     */
+    shareOnMarketplace: boolean("share_on_marketplace").notNull().default(true),
+    /**
+     * Enviada ao feed dos portais (VRSync, #174) enquanto publicada, disponível
+     * e sem pendência. Padrão: todas; só o dono desmarca, em /painel/portais.
+     */
+    shareOnPortals: boolean("share_on_portals").notNull().default(true),
     createdAt: datetime("created_at", { fsp: 3 }).notNull(),
     updatedAt: datetime("updated_at", { fsp: 3 }).notNull(),
   },
@@ -363,6 +472,27 @@ export const offerMonthlyStats = mysqlTable(
   (table) => [
     primaryKey({ columns: [table.offerId, table.month, table.source] }),
     index("offer_monthly_stats_month_idx").on(table.month),
+  ],
+);
+
+/**
+ * Dias em que alguém do painel confirmou que a oferta continua disponível
+ * (#177): uma linha por oferta e dia de Brasília, gravada por INSERT IGNORE.
+ * O relatório ao proprietário mostra essas datas; offers.availability_checked_at
+ * continua com o último instante, conferido ou negado.
+ */
+export const offerAvailabilityChecks = mysqlTable(
+  "offer_availability_checks",
+  {
+    offerId: varchar("offer_id", { length: 36 })
+      .notNull()
+      .references(() => offers.id, { onDelete: "cascade" }),
+    /** Dia, como AAAA-MM-DD (America/Sao_Paulo, o mesmo das estatísticas). */
+    day: date("day", { mode: "string" }).notNull(),
+  },
+  (table) => [
+    primaryKey({ columns: [table.offerId, table.day] }),
+    index("offer_availability_checks_day_idx").on(table.day),
   ],
 );
 
@@ -646,4 +776,133 @@ export const propertyOwners = mysqlTable(
     updatedAt: datetime("updated_at", { fsp: 3 }).notNull(),
   },
   (table) => [index("property_owners_expires_idx").on(table.expiresOn)],
+);
+
+/**
+ * Link privado do relatório ao proprietário (#177, ADR-011 §6): um por imóvel,
+ * aberto sem login em /relatorio?chave=. A chave é aleatória, guardada como
+ * hash SHA-256 (para achar o imóvel) e cifrada com encryptSecret (para o painel
+ * mostrar o link de novo). Vale até expires_at (30 dias); gerar outro troca a
+ * chave e "Revogar link" apaga a linha. O relatório só leva contagens.
+ */
+export const ownerReportLinks = mysqlTable("owner_report_links", {
+  propertyId: varchar("property_id", { length: 36 })
+    .primaryKey()
+    .references(() => properties.id, { onDelete: "cascade" }),
+  keyHash: varchar("key_hash", { length: 64 }).notNull().unique(),
+  keyEncrypted: varchar("key_encrypted", { length: 255 }).notNull(),
+  createdAt: datetime("created_at", { fsp: 3 }).notNull(),
+  expiresAt: datetime("expires_at", { fsp: 3 }).notNull(),
+});
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Demandas de compra ou aluguel (#28, ADR-013). Ficam no painel; os dados do
+// cliente (nome, contato, observações) nunca saem da instalação, e só a demanda
+// ativa com visibility = "marketplace" pode ser compartilhada (src/demands/).
+// ─────────────────────────────────────────────────────────────────────────────
+
+/** Intenção de compra ou aluguel de um cliente: finalidade, tipo, região e faixa de preço. */
+export const demands = mysqlTable(
+  "demands",
+  {
+    id: varchar("id", { length: 36 }).primaryKey(),
+    /** "sale" (compra) ou "rent" (aluguel), os códigos da oferta. */
+    purpose: varchar("purpose", { length: 10 }).$type<OfferPurpose>().notNull(),
+    /** Tipo de imóvel procurado; null = qualquer tipo. */
+    propertyType: varchar("property_type", { length: 20 }).$type<PropertyType>(),
+    /** Município da lista do IBGE (#163). */
+    cityCode: int("city_code", { unsigned: true })
+      .notNull()
+      .references(() => cities.ibgeCode),
+    /** Bairro da lista do dono (#176); null = qualquer bairro. Excluir o bairro limpa o campo. */
+    neighborhoodId: varchar("neighborhood_id", { length: 36 }).references(() => neighborhoods.id, {
+      onDelete: "set null",
+    }),
+    /** Faixa de preço em centavos (venda: total; aluguel: por mês); null = sem limite. */
+    minPriceCents: bigint("min_price_cents", { mode: "number", unsigned: true }),
+    maxPriceCents: bigint("max_price_cents", { mode: "number", unsigned: true }),
+    /** Dados do cliente: só no painel e na exportação, nunca compartilhados. */
+    clientName: varchar("client_name", { length: 120 }).notNull().default(""),
+    clientContact: varchar("client_contact", { length: 120 }).notNull().default(""),
+    notes: text("notes").notNull(),
+    /** "private" (padrão, só no painel) ou "marketplace" (ADR-013). */
+    visibility: varchar("visibility", { length: 12 })
+      .$type<DemandVisibility>()
+      .notNull()
+      .default("private"),
+    /** "active" ou "closed". */
+    status: varchar("status", { length: 10 }).$type<DemandStatus>().notNull().default("active"),
+    /** Quem cadastrou: o corretor (#139) só vê as próprias. Null depois que o acesso sai. */
+    createdByUserId: varchar("created_by_user_id", { length: 36 }).references(() => users.id, {
+      onDelete: "set null",
+    }),
+    createdAt: datetime("created_at", { fsp: 3 }).notNull(),
+    updatedAt: datetime("updated_at", { fsp: 3 }).notNull(),
+    /** Quando foi encerrada; null enquanto ativa. */
+    closedAt: datetime("closed_at", { fsp: 3 }),
+  },
+  (table) => [
+    index("demands_status_updated_idx").on(table.status, table.updatedAt),
+    index("demands_created_by_idx").on(table.createdByUserId),
+  ],
+);
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Alerta de imóvel novo (#175, ADR-011). Dado de terceiro: nenhuma consulta
+// pública lê estas tabelas; só src/alerts/ grava e lê.
+// ─────────────────────────────────────────────────────────────────────────────
+
+/**
+ * Inscrição no alerta: o e-mail e os critérios da busca vazia (finalidade, tipo,
+ * localidade ou bairro, preço máximo). Nasce sem confirmação; sem ela nada é
+ * enviado, e a linha sai 7 dias depois. Confirmada, fica até o descadastro, que
+ * apaga a linha (e, em cascata, as ofertas já avisadas).
+ */
+export const searchAlerts = mysqlTable(
+  "search_alerts",
+  {
+    id: varchar("id", { length: 36 }).primaryKey(),
+    /** E-mail do inscrito, com o domínio em minúsculas. */
+    email: varchar("email", { length: 254 }).notNull(),
+    /** Critérios; null = qualquer. */
+    purpose: varchar("purpose", { length: 10 }).$type<OfferPurpose>(),
+    propertyType: varchar("property_type", { length: 20 }).$type<PropertyType>(),
+    /** Trecho de município, bairro ou referência, como digitado na busca. */
+    locality: varchar("locality", { length: 100 }),
+    /** Bairro da lista (#176); excluir o bairro apaga o alerta, que perderia o sentido. */
+    neighborhoodId: varchar("neighborhood_id", { length: 36 }).references(() => neighborhoods.id, {
+      onDelete: "cascade",
+    }),
+    maxPriceCents: bigint("max_price_cents", { mode: "number", unsigned: true }),
+    /** Versão do texto do consentimento (alert-v1) e o momento do aceite. */
+    consentVersion: varchar("consent_version", { length: 20 }).notNull(),
+    consentAt: datetime("consent_at", { fsp: 3 }).notNull(),
+    createdAt: datetime("created_at", { fsp: 3 }).notNull(),
+    /** Confirmação pelo link do e-mail (dupla adesão); null = ainda não confirmado. */
+    confirmedAt: datetime("confirmed_at", { fsp: 3 }),
+    /** Quando a confirmação saiu: no máximo uma por endereço a cada 24 horas. */
+    confirmationSentAt: datetime("confirmation_sent_at", { fsp: 3 }),
+  },
+  (table) => [
+    index("search_alerts_email_idx").on(table.email),
+    index("search_alerts_confirmed_idx").on(table.confirmedAt),
+  ],
+);
+
+/**
+ * Ofertas já avisadas a cada alerta: a chave (alerta, oferta) é reivindicada
+ * antes do envio, então a mesma oferta nunca vai duas vezes ao mesmo inscrito.
+ */
+export const searchAlertNotifications = mysqlTable(
+  "search_alert_notifications",
+  {
+    alertId: varchar("alert_id", { length: 36 })
+      .notNull()
+      .references(() => searchAlerts.id, { onDelete: "cascade" }),
+    offerId: varchar("offer_id", { length: 36 })
+      .notNull()
+      .references(() => offers.id, { onDelete: "cascade" }),
+    notifiedAt: datetime("notified_at", { fsp: 3 }).notNull(),
+  },
+  (table) => [primaryKey({ columns: [table.alertId, table.offerId] })],
 );

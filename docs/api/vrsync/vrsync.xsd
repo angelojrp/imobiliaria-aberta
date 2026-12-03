@@ -1,0 +1,368 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  Esquema VRSync do feed para portais (#174).
+
+  O Grupo OLX não publica o XSD (o endereço de xsi:schemaLocation responde 403).
+  Este esquema foi escrito a partir da documentação pública lida em 2026-12-03
+  (https://developers.grupozap.com/feeds/vrsync/: Header, Listing, Details e
+  exemplos) e cobre os elementos que o projeto envia, com as regras
+  documentadas: elementos obrigatórios, tamanhos do título e da descrição,
+  valores inteiros sem centavos, moeda BRL, unidade de área, CEP, no mínimo 5
+  imagens e as listas fechadas de TransactionType, PublicationType, UsageType,
+  PropertyType e Warranty. A ordem dos filhos é livre (xs:all), como a
+  documentação não define uma. Veja docs/api/README.md.
+
+  Os testes (test/portal-feed.test.ts) validam o feed gerado contra este
+  arquivo. Quando o portal mudar a documentação, atualize os dois juntos.
+-->
+<xs:schema xmlns:xs="http://www.w3.org/2001/XMLSchema"
+           xmlns="http://www.vivareal.com/schemas/1.0/VRSync"
+           targetNamespace="http://www.vivareal.com/schemas/1.0/VRSync"
+           elementFormDefault="qualified">
+
+  <xs:element name="ListingDataFeed">
+    <xs:complexType>
+      <xs:sequence>
+        <xs:element name="Header" type="HeaderType"/>
+        <xs:element name="Listings" type="ListingsType"/>
+      </xs:sequence>
+    </xs:complexType>
+  </xs:element>
+
+  <!-- Texto não vazio. -->
+  <xs:simpleType name="Text">
+    <xs:restriction base="xs:string">
+      <xs:minLength value="1"/>
+    </xs:restriction>
+  </xs:simpleType>
+
+  <xs:simpleType name="Email">
+    <xs:restriction base="xs:string">
+      <xs:pattern value="[^@\s]+@[^@\s]+\.[^@\s]+"/>
+    </xs:restriction>
+  </xs:simpleType>
+
+  <xs:complexType name="HeaderType">
+    <xs:all>
+      <xs:element name="Provider" type="Text"/>
+      <xs:element name="Email" type="Email"/>
+      <xs:element name="ContactName" type="Text" minOccurs="0"/>
+      <xs:element name="PublishDate" type="xs:dateTime" minOccurs="0"/>
+      <xs:element name="Telephone" type="Text" minOccurs="0"/>
+    </xs:all>
+  </xs:complexType>
+
+  <!-- Até 50 mil anúncios por arquivo (regras de integração). -->
+  <xs:complexType name="ListingsType">
+    <xs:sequence>
+      <xs:element name="Listing" type="ListingType" minOccurs="0" maxOccurs="50000"/>
+    </xs:sequence>
+  </xs:complexType>
+
+  <xs:complexType name="ListingType">
+    <xs:all>
+      <xs:element name="ListingID">
+        <xs:simpleType>
+          <xs:restriction base="xs:string">
+            <xs:minLength value="1"/>
+            <xs:maxLength value="50"/>
+          </xs:restriction>
+        </xs:simpleType>
+      </xs:element>
+      <xs:element name="Title">
+        <xs:simpleType>
+          <xs:restriction base="xs:string">
+            <xs:minLength value="10"/>
+            <xs:maxLength value="100"/>
+          </xs:restriction>
+        </xs:simpleType>
+      </xs:element>
+      <xs:element name="TransactionType">
+        <xs:simpleType>
+          <xs:restriction base="xs:string">
+            <xs:enumeration value="For Sale"/>
+            <xs:enumeration value="For Rent"/>
+            <xs:enumeration value="Sale/Rent"/>
+          </xs:restriction>
+        </xs:simpleType>
+      </xs:element>
+      <xs:element name="PublicationType" minOccurs="0">
+        <xs:simpleType>
+          <xs:restriction base="xs:string">
+            <xs:enumeration value="STANDARD"/>
+            <xs:enumeration value="PREMIUM"/>
+            <xs:enumeration value="SUPER_PREMIUM"/>
+            <xs:enumeration value="PREMIERE_1"/>
+            <xs:enumeration value="PREMIERE_2"/>
+            <xs:enumeration value="TRIPLE"/>
+          </xs:restriction>
+        </xs:simpleType>
+      </xs:element>
+      <xs:element name="DetailViewUrl" type="xs:anyURI" minOccurs="0"/>
+      <xs:element name="VirtualTourLink" type="xs:anyURI" minOccurs="0"/>
+      <xs:element name="Media" type="MediaType"/>
+      <xs:element name="Details" type="DetailsType"/>
+      <xs:element name="Location" type="LocationType"/>
+      <xs:element name="ContactInfo" type="ContactInfoType"/>
+    </xs:all>
+  </xs:complexType>
+
+  <!-- Pelo menos 5 imagens; a primeira com primary="true". -->
+  <xs:complexType name="MediaType">
+    <xs:sequence>
+      <xs:element name="Item" type="MediaItemType" minOccurs="5" maxOccurs="unbounded"/>
+    </xs:sequence>
+  </xs:complexType>
+
+  <xs:complexType name="MediaItemType">
+    <xs:simpleContent>
+      <xs:extension base="xs:anyURI">
+        <xs:attribute name="medium" use="required">
+          <xs:simpleType>
+            <xs:restriction base="xs:string">
+              <xs:enumeration value="image"/>
+              <xs:enumeration value="video"/>
+              <xs:enumeration value="reel"/>
+            </xs:restriction>
+          </xs:simpleType>
+        </xs:attribute>
+        <xs:attribute name="caption" type="xs:string"/>
+        <xs:attribute name="primary" type="xs:boolean"/>
+      </xs:extension>
+    </xs:simpleContent>
+  </xs:complexType>
+
+  <!-- Valor em reais inteiros, sem centavos nem separadores, com currency="BRL". -->
+  <xs:complexType name="MoneyType">
+    <xs:simpleContent>
+      <xs:extension base="xs:nonNegativeInteger">
+        <xs:attribute name="currency" type="CurrencyType" use="required"/>
+      </xs:extension>
+    </xs:simpleContent>
+  </xs:complexType>
+
+  <xs:simpleType name="CurrencyType">
+    <xs:restriction base="xs:string">
+      <xs:enumeration value="BRL"/>
+    </xs:restriction>
+  </xs:simpleType>
+
+  <xs:complexType name="RentalPriceType">
+    <xs:simpleContent>
+      <xs:extension base="xs:nonNegativeInteger">
+        <xs:attribute name="currency" type="CurrencyType" use="required"/>
+        <xs:attribute name="period">
+          <xs:simpleType>
+            <xs:restriction base="xs:string">
+              <xs:enumeration value="Daily"/>
+              <xs:enumeration value="Weekly"/>
+              <xs:enumeration value="Monthly"/>
+              <xs:enumeration value="Quarterly"/>
+              <xs:enumeration value="Yearly"/>
+            </xs:restriction>
+          </xs:simpleType>
+        </xs:attribute>
+      </xs:extension>
+    </xs:simpleContent>
+  </xs:complexType>
+
+  <xs:complexType name="IptuType">
+    <xs:simpleContent>
+      <xs:extension base="xs:nonNegativeInteger">
+        <xs:attribute name="currency" type="CurrencyType" use="required"/>
+        <xs:attribute name="period">
+          <xs:simpleType>
+            <xs:restriction base="xs:string">
+              <xs:enumeration value="Monthly"/>
+              <xs:enumeration value="Yearly"/>
+            </xs:restriction>
+          </xs:simpleType>
+        </xs:attribute>
+      </xs:extension>
+    </xs:simpleContent>
+  </xs:complexType>
+
+  <!-- Área em m² inteiros, com unit="square metres". -->
+  <xs:complexType name="AreaType">
+    <xs:simpleContent>
+      <xs:extension base="xs:nonNegativeInteger">
+        <xs:attribute name="unit" use="required">
+          <xs:simpleType>
+            <xs:restriction base="xs:string">
+              <xs:enumeration value="square metres"/>
+            </xs:restriction>
+          </xs:simpleType>
+        </xs:attribute>
+      </xs:extension>
+    </xs:simpleContent>
+  </xs:complexType>
+
+  <xs:complexType name="GarageType">
+    <xs:simpleContent>
+      <xs:extension base="xs:nonNegativeInteger">
+        <xs:attribute name="type" type="xs:string"/>
+      </xs:extension>
+    </xs:simpleContent>
+  </xs:complexType>
+
+  <xs:complexType name="DetailsType">
+    <xs:all>
+      <xs:element name="UsageType">
+        <xs:simpleType>
+          <xs:restriction base="xs:string">
+            <xs:enumeration value="Residential"/>
+            <xs:enumeration value="Commercial"/>
+            <xs:enumeration value="Residential / Commercial"/>
+          </xs:restriction>
+        </xs:simpleType>
+      </xs:element>
+      <xs:element name="PropertyType" type="PropertyTypeType"/>
+      <xs:element name="Description">
+        <xs:simpleType>
+          <xs:restriction base="xs:string">
+            <xs:minLength value="50"/>
+            <xs:maxLength value="3000"/>
+          </xs:restriction>
+        </xs:simpleType>
+      </xs:element>
+      <xs:element name="ListPrice" type="MoneyType" minOccurs="0"/>
+      <xs:element name="RentalPrice" type="RentalPriceType" minOccurs="0"/>
+      <xs:element name="PropertyAdministrationFee" type="MoneyType" minOccurs="0"/>
+      <xs:element name="Iptu" type="IptuType" minOccurs="0"/>
+      <xs:element name="LivingArea" type="AreaType" minOccurs="0"/>
+      <xs:element name="LotArea" type="AreaType" minOccurs="0"/>
+      <xs:element name="Bedrooms" type="xs:nonNegativeInteger" minOccurs="0"/>
+      <xs:element name="Bathrooms" type="xs:nonNegativeInteger" minOccurs="0"/>
+      <xs:element name="Suites" type="xs:nonNegativeInteger" minOccurs="0"/>
+      <xs:element name="Garage" type="GarageType" minOccurs="0"/>
+      <xs:element name="Floors" type="xs:nonNegativeInteger" minOccurs="0"/>
+      <xs:element name="UnitFloor" type="xs:nonNegativeInteger" minOccurs="0"/>
+      <xs:element name="Buildings" type="xs:nonNegativeInteger" minOccurs="0"/>
+      <xs:element name="YearBuilt" type="xs:gYear" minOccurs="0"/>
+      <xs:element name="Features" minOccurs="0">
+        <xs:complexType>
+          <xs:sequence>
+            <xs:element name="Feature" type="Text" maxOccurs="unbounded"/>
+          </xs:sequence>
+        </xs:complexType>
+      </xs:element>
+      <xs:element name="Warranties" minOccurs="0">
+        <xs:complexType>
+          <xs:sequence>
+            <xs:element name="Warranty" maxOccurs="unbounded">
+              <xs:simpleType>
+                <xs:restriction base="xs:string">
+                  <xs:enumeration value="SECURITY_DEPOSIT"/>
+                  <xs:enumeration value="GUARANTOR"/>
+                  <xs:enumeration value="INSURANCE_GUARANTEE"/>
+                  <xs:enumeration value="GUARANTEE_LETTER"/>
+                  <xs:enumeration value="CAPITALIZATION_BONDS"/>
+                </xs:restriction>
+              </xs:simpleType>
+            </xs:element>
+          </xs:sequence>
+        </xs:complexType>
+      </xs:element>
+    </xs:all>
+  </xs:complexType>
+
+  <xs:simpleType name="PropertyTypeType">
+    <xs:restriction base="xs:string">
+      <xs:enumeration value="Residential / Apartment"/>
+      <xs:enumeration value="Residential / Home"/>
+      <xs:enumeration value="Residential / Condo"/>
+      <xs:enumeration value="Residential / Village House"/>
+      <xs:enumeration value="Residential / Farm Ranch"/>
+      <xs:enumeration value="Residential / Penthouse"/>
+      <xs:enumeration value="Residential / Agricultural"/>
+      <xs:enumeration value="Residential / Flat"/>
+      <xs:enumeration value="Residential / Kitnet"/>
+      <xs:enumeration value="Residential / Studio"/>
+      <xs:enumeration value="Residential / Loft"/>
+      <xs:enumeration value="Residential / Land Lot"/>
+      <xs:enumeration value="Residential / Sobrado"/>
+      <xs:enumeration value="Commercial / Consultorio"/>
+      <xs:enumeration value="Commercial / Edificio Residencial"/>
+      <xs:enumeration value="Commercial / Industrial"/>
+      <xs:enumeration value="Commercial / Garage"/>
+      <xs:enumeration value="Commercial / Hotel"/>
+      <xs:enumeration value="Commercial / Building"/>
+      <xs:enumeration value="Commercial / Corporate Floor"/>
+      <xs:enumeration value="Commercial / Land Lot"/>
+      <xs:enumeration value="Commercial / Business"/>
+      <xs:enumeration value="Commercial / Edificio Comercial"/>
+      <xs:enumeration value="Commercial / Office"/>
+    </xs:restriction>
+  </xs:simpleType>
+
+  <xs:complexType name="AbbreviatedType">
+    <xs:simpleContent>
+      <xs:extension base="Text">
+        <xs:attribute name="abbreviation" use="required">
+          <xs:simpleType>
+            <xs:restriction base="xs:string">
+              <xs:pattern value="[A-Z]{2}"/>
+            </xs:restriction>
+          </xs:simpleType>
+        </xs:attribute>
+      </xs:extension>
+    </xs:simpleContent>
+  </xs:complexType>
+
+  <!-- CEP com ou sem hífen: 01415-003. -->
+  <xs:simpleType name="PostalCodeType">
+    <xs:restriction base="xs:string">
+      <xs:pattern value="\d{5}-?\d{3}"/>
+    </xs:restriction>
+  </xs:simpleType>
+
+  <!-- Formato mínimo: Country, State, City e Neighborhood; PostalCode é obrigatório. -->
+  <xs:complexType name="LocationType">
+    <xs:all>
+      <xs:element name="Country" type="AbbreviatedType"/>
+      <xs:element name="State" type="AbbreviatedType"/>
+      <xs:element name="City" type="Text"/>
+      <xs:element name="Zone" type="Text" minOccurs="0"/>
+      <xs:element name="Neighborhood" type="Text"/>
+      <xs:element name="Address" type="Text" minOccurs="0"/>
+      <xs:element name="StreetNumber" type="Text" minOccurs="0"/>
+      <xs:element name="Complement" type="Text" minOccurs="0"/>
+      <xs:element name="PostalCode" type="PostalCodeType"/>
+      <xs:element name="Latitude" type="xs:decimal" minOccurs="0"/>
+      <xs:element name="Longitude" type="xs:decimal" minOccurs="0"/>
+    </xs:all>
+    <xs:attribute name="displayAddress" use="required">
+      <xs:simpleType>
+        <xs:restriction base="xs:string">
+          <xs:enumeration value="All"/>
+          <xs:enumeration value="Street"/>
+          <xs:enumeration value="Neighborhood"/>
+        </xs:restriction>
+      </xs:simpleType>
+    </xs:attribute>
+  </xs:complexType>
+
+  <xs:complexType name="ContactLocationType">
+    <xs:all>
+      <xs:element name="Country" type="AbbreviatedType" minOccurs="0"/>
+      <xs:element name="State" type="AbbreviatedType" minOccurs="0"/>
+      <xs:element name="City" type="Text" minOccurs="0"/>
+      <xs:element name="Neighborhood" type="Text" minOccurs="0"/>
+      <xs:element name="Address" type="Text" minOccurs="0"/>
+      <xs:element name="PostalCode" type="PostalCodeType" minOccurs="0"/>
+    </xs:all>
+  </xs:complexType>
+
+  <!-- Nome e e-mail da imobiliária são obrigatórios. -->
+  <xs:complexType name="ContactInfoType">
+    <xs:all>
+      <xs:element name="Name" type="Text"/>
+      <xs:element name="Email" type="Email"/>
+      <xs:element name="Website" type="xs:anyURI" minOccurs="0"/>
+      <xs:element name="Logo" type="xs:anyURI" minOccurs="0"/>
+      <xs:element name="OfficeName" type="Text" minOccurs="0"/>
+      <xs:element name="Telephone" type="Text" minOccurs="0"/>
+      <xs:element name="Location" type="ContactLocationType" minOccurs="0"/>
+    </xs:all>
+  </xs:complexType>
+</xs:schema>

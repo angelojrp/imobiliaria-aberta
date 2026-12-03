@@ -10,3 +10,5 @@
 | [JSON Schema](https://json-schema.org/), [OpenAPI](https://spec.openapis.org/oas/latest.html) e [MCP](https://modelcontextprotocol.io/) | Que contratos são necessários para dados, serviços HTTP e acesso por agentes em cada fase? |
 
 O primeiro estudo de mapeamento deve partir de exemplos representativos de venda e aluguel coletados no piloto. Comparar finalidade, tipo de imóvel, endereço e coordenadas, preço, encargos, mídia, identidade do anunciante e disponibilidade. Registrar equivalências e lacunas com exemplos.
+
+O [mapeamento VRSync e RESO](vrsync-reso-mapping.md) (#26) cobre as duas primeiras linhas da tabela. Como o piloto ainda não aconteceu, ele usa exemplos fictícios e marca o que deve ser revisto com os anúncios reais.

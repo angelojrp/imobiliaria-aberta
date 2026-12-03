@@ -160,19 +160,19 @@ export type Transaction = Parameters<Parameters<Database["transaction"]>[0]>[0];
 /**
  * Acrescenta uma pessoa no fim da lista, dentro de uma transação já aberta,
  * opcionalmente ligada a um acesso de corretor (#139). Null se a equipe já
- * estiver no limite.
+ * estiver no limite. O id só vem de fora na importação (#25), que o mantém.
  */
 export async function insertMember(
   tx: Transaction,
   data: MemberData,
   userId: string | null = null,
+  id: string = randomUUID(),
 ): Promise<string | null> {
   const rows = await tx
     .select({ id: teamMembers.id, position: teamMembers.position })
     .from(teamMembers)
     .for("update");
   if (rows.length >= MAX_TEAM_MEMBERS) return null;
-  const id = randomUUID();
   const now = new Date();
   const last = rows.reduce((max, row) => Math.max(max, row.position), 0);
   await tx.insert(teamMembers).values({

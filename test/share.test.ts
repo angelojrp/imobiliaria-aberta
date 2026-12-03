@@ -23,7 +23,13 @@ import {
   seedBroker,
   seedUsers,
 } from "./auth-helpers.js";
-import { createTestApp, resetAuthData, resetCatalogData, TEST_BASE_URL } from "./helpers.js";
+import {
+  createTestApp,
+  resetAuthData,
+  resetCatalogData,
+  seedNeighborhood,
+  TEST_BASE_URL,
+} from "./helpers.js";
 
 const house: PropertyInput = {
   type: "house",
@@ -36,7 +42,8 @@ const house: PropertyInput = {
   landArea: 300,
   cityCode: 2925303, // Porto Seguro (BA)
   city: "",
-  neighborhood: "Centro",
+  // Bairro da lista (#176): o "Centro" é criado no beforeEach.
+  neighborhoodId: null,
   reference: "Rua Exemplo, 100",
   latitude: "-16.450123",
   longitude: "-39.064321",
@@ -56,6 +63,7 @@ describe("divulgar o anúncio nas redes (#172)", async () => {
 
   beforeEach(async () => {
     await resetCatalogData(db);
+    house.neighborhoodId = await seedNeighborhood(db, "Centro");
     await resetAuthData(db);
     users = await seedUsers(db);
     await db

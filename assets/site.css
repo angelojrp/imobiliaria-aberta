@@ -1793,6 +1793,69 @@ dialog.lb :focus-visible {
 .page-hero p {
   margin: 0;
 }
+
+/* ---------- Páginas de bairro (#176) ---------- */
+.crumbs-path {
+  margin: 0;
+  padding: 8px 0;
+}
+.crumbs-path a {
+  display: inline-block;
+  min-height: 24px;
+  color: var(--ink);
+}
+.page-hero .row {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.nb-text {
+  max-width: 68ch;
+}
+.nb-list {
+  display: grid;
+  gap: 8px;
+  margin: 0 0 24px;
+  padding: 0;
+  list-style: none;
+}
+.nb-item {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 56px;
+  padding: 10px 14px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-md);
+  background: var(--surface);
+  color: var(--text);
+  text-decoration: none;
+}
+.nb-item:hover {
+  background: var(--surface-2);
+}
+.nb-item > .stack {
+  flex: 1;
+  min-width: 0;
+}
+.nb-item .i {
+  flex-shrink: 0;
+  color: var(--muted);
+}
+.nb-more {
+  justify-content: center;
+  margin: 24px 0;
+}
+@media (min-width: 560px) {
+  .nb-list {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@media (min-width: 880px) {
+  .nb-list {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
 .about-grid {
   display: grid;
   gap: 24px;
@@ -2578,6 +2641,14 @@ main.pn-main {
 .kpis {
   grid-template-columns: minmax(0, 1fr);
 }
+/* Relatório ao proprietário (#177): quatro números, dois por linha no celular. */
+.report-kpis {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.owner-report h2 {
+  margin: 0;
+  font-size: 18px;
+}
 .period {
   align-items: flex-end;
 }
@@ -2989,6 +3060,43 @@ form.inline {
   align-self: flex-start;
   margin-top: 8px;
 }
+/* Alerta de imóvel novo na busca sem resultado (#175, P07). */
+.alert-req {
+  max-width: 640px;
+  margin: 24px auto 0;
+}
+.alert-req h2 {
+  margin: 0;
+  font-size: 19px;
+  line-height: 1.25;
+}
+.alert-req-h {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+}
+.alert-req-icon {
+  display: inline-flex;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  height: 44px;
+  border-radius: var(--r-md);
+  background: var(--soft);
+  color: var(--ink);
+}
+.alert-req-criteria {
+  gap: 8px;
+}
+.alert-req-criteria ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.alert-req .check {
+  line-height: 1.45;
+}
 /* Campo isca: fora da tela, do teclado e dos leitores de tela; pessoas não o preenchem. */
 .hp {
   display: none;
@@ -3310,6 +3418,9 @@ form.inline {
   .wrap {
     padding: 0 32px;
   }
+  .report-kpis {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
   .lead-row {
     grid-template-columns: minmax(0, 1fr) 180px 200px;
   }
@@ -3371,7 +3482,7 @@ form.inline {
     height: 540px;
   }
   .search-fields {
-    grid-template-columns: minmax(0, 1fr) minmax(0, 1.3fr) auto;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.3fr) minmax(0, 0.8fr) auto;
     align-items: end;
   }
   .hero .search-fields {

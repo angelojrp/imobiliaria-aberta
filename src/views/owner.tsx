@@ -1,3 +1,4 @@
+import { dateToBrasilia } from "../agenda/model.js";
 import type { FieldErrors, FormValues } from "../catalog/forms.js";
 import { FREE_TEXT_GUIDANCE } from "../contacts/model.js";
 import {
@@ -11,7 +12,8 @@ import {
   OWNER_NOTES_MAX,
 } from "../owners/model.js";
 import type { ExpiringAuthorization, OwnerRecord } from "../owners/owners.js";
-import { formatWhatsapp } from "../site/settings.js";
+import { REPORT_LINK_DAYS, type ReportLinkState } from "../owners/report.js";
+import { formatWhatsapp, whatsappUrl } from "../site/settings.js";
 import { CsrfField, Section } from "./forms.js";
 import { Icon } from "./icons.js";
 import { Chip, ConfirmLink } from "./panel.js";
@@ -101,8 +103,149 @@ function OwnerInput({
   );
 }
 
+/** Situação do link do relatório (#177), com o endereço pronto quando ele pode ser mostrado. */
+export type ReportLinkView =
+  | Exclude<ReportLinkState, { state: "ok" }>
+  | (Extract<ReportLinkState, { state: "ok" }> & { url: string });
+
+/** Instante → dia de Brasília "DD/MM/AAAA". */
+function brasiliaDay(date: Date): string {
+  return dayText(dateToBrasilia(date).day);
+}
+
+/**
+ * "Relatório ao proprietário" (#177, protótipo P16): gera o link privado,
+ * mostra o endereço com o botão de copiar e os atalhos para enviar pelo
+ * WhatsApp ou por e-mail ao proprietário (quando há telefone ou e-mail), e
+ * permite gerar outro ou revogar. O envio é pelo aparelho de quem está no
+ * painel: o servidor não manda nada.
+ */
+function ReportLinkBlock({
+  propertyId,
+  propertyTitle,
+  owner,
+  report,
+  csrf,
+}: {
+  propertyId: string;
+  propertyTitle: string;
+  owner: OwnerRecord | null;
+  report: ReportLinkView;
+  csrf: string;
+}): JSX.Element {
+  const action = `/painel/imoveis/${propertyId}/proprietario/relatorio`;
+  const revoke = `${action}/revogar`;
+  const message =
+    report.state === "ok"
+      ? `Olá! Segue o relatório do anúncio "${propertyTitle}" dos últimos 30 dias. O link vale até ${brasiliaDay(report.expiresAt)}: ${report.url}`
+      : "";
+  return (
+    <div class="stack" data-owner-report>
+      <h3>Relatório ao proprietário</h3>
+      <p class="small t2">
+        {`Um link privado com os números dos últimos 30 dias: visualizações, cliques no WhatsApp, pedidos de visita, visitas feitas, de onde vieram as visitas e as datas em que a disponibilidade foi confirmada. Não mostra nenhum dado de interessado. O link vale ${REPORT_LINK_DAYS} dias e pode ser revogado.`}
+      </p>
+      {report.state === "ok" ? (
+        <>
+          <p class="row" data-copy>
+            <input
+              class="input"
+              readonly
+              value={report.url}
+              aria-label="Link do relatório ao proprietário"
+              size="60"
+              autocomplete="off"
+              spellcheck="false"
+            />
+          </p>
+          <p class="small t2" safe>
+            {`Vale até ${brasiliaDay(report.expiresAt)}.`}
+          </p>
+          <p class="row">
+            {owner?.phone ? (
+              <a
+                class="btn btn-primary btn-sm"
+                href={`${whatsappUrl(owner.phone)}?text=${encodeURIComponent(message)}`}
+                target="_blank"
+                rel="noopener noreferrer"
+              >
+                <Icon name="chat" size={18} />
+                Enviar pelo WhatsApp
+              </a>
+            ) : (
+              ""
+            )}
+            {owner?.email ? (
+              <a
+                class="btn btn-secondary btn-sm"
+                href={`mailto:${owner.email}?subject=${encodeURIComponent(`Relatório do anúncio: ${propertyTitle}`)}&body=${encodeURIComponent(message)}`}
+              >
+                <Icon name="mail" size={18} />
+                Enviar por e-mail
+              </a>
+            ) : (
+              ""
+            )}
+            <a
+              class="btn btn-secondary btn-sm"
+              href={report.url}
+              target="_blank"
+              rel="noopener noreferrer"
+            >
+              <Icon name="external" size={18} />
+              Abrir relatório
+            </a>
+          </p>
+        </>
+      ) : report.state === "expired" ? (
+        <p class="small t2" safe>
+          {`O link anterior venceu em ${brasiliaDay(report.expiresAt)}.`}
+        </p>
+      ) : report.state === "unreadable" ? (
+        <p class="small t2" safe>
+          {`O link atual vale até ${brasiliaDay(report.expiresAt)}, mas não pode ser mostrado de novo. Gere um link novo para enviar.`}
+        </p>
+      ) : (
+        ""
+      )}
+      <div class="row">
+        <form method="post" action={action}>
+          <CsrfField token={csrf} />
+          <button
+            type="submit"
+            class={report.state === "ok" ? "btn btn-secondary btn-sm" : "btn btn-primary"}
+          >
+            {report.state === "ok" ? "Gerar link novo" : "Enviar relatório ao proprietário"}
+          </button>
+        </form>
+        {report.state === "ok" || report.state === "unreadable" ? (
+          <ConfirmLink
+            href={revoke}
+            action={revoke}
+            csrf={csrf}
+            message="Revogar o link do relatório? Quem tem o link deixa de abrir o relatório agora."
+            label="Revogar link"
+            confirmLabel="Revogar link"
+          />
+        ) : (
+          ""
+        )}
+      </div>
+      {report.state === "ok" ? (
+        <p class="small t2">Gerar um link novo desliga o anterior na hora.</p>
+      ) : (
+        ""
+      )}
+    </div>
+  );
+}
+
 export interface OwnerSectionProps {
   propertyId: string;
+  /** Título do imóvel, para a mensagem do relatório (#177). */
+  propertyTitle: string;
+  /** Link do relatório ao proprietário (#177). */
+  report: ReportLinkView;
   /** O que está gravado; null sem proprietário. */
   owner: OwnerRecord | null;
   values: FormValues;
@@ -118,10 +261,13 @@ export interface OwnerSectionProps {
  * Aba "Proprietário" do imóvel (#171, protótipo P13): o aviso de que a seção é
  * privada, o proprietário, a autorização de venda com o selo dos dias que
  * faltam e o "Apagar dados do proprietário". Não há contrato nem assinatura
- * (fora do MVP). O botão "Enviar relatório ao proprietário" entra com a #177.
+ * (fora do MVP). O botão "Enviar relatório ao proprietário" gera o link
+ * privado do relatório (#177).
  */
 export function OwnerSection({
   propertyId,
+  propertyTitle,
+  report,
   owner,
   values,
   errors = {},
@@ -276,6 +422,13 @@ export function OwnerSection({
           Salvar proprietário
         </button>
       </form>
+      <ReportLinkBlock
+        propertyId={propertyId}
+        propertyTitle={propertyTitle}
+        owner={owner}
+        report={report}
+        csrf={csrf}
+      />
       {owner ? (
         <p>
           <ConfirmLink

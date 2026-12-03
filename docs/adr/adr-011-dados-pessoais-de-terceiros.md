@@ -66,7 +66,7 @@ Regras comuns:
 - A checagem é no servidor e falha fechado, como a do catálogo: para o corretor, o registro alheio, o inexistente e o id malformado respondem o mesmo 404.
 - "Nunca" vale para toda resposta sem login: páginas do site, busca, `sitemap.xml`, dados estruturados e Open Graph (#152), feed do marketplace ([ADR-004](adr-004-conexao-com-o-marketplace.md)), feed dos portais (#174), ficha A4 e QR Code (#155), estatísticas (#154) e o relatório ao proprietário (#177). Esses canais só podem levar **contagens** (por exemplo, "4 visitas no mês"), nunca nome, telefone ou e-mail de interessado.
 - Os dados de terceiros ficam em **tabelas próprias**, nunca em colunas de `properties` ou `offers`: `contacts`, `visits`, `search_alerts` e `property_owners` (1:1 com o imóvel). As consultas públicas de `src/catalog/catalog.ts` não as leem, e nenhuma consulta pública junta com elas.
-- Uma futura exportação de portabilidade para o próprio dono (MVP, P1) é outra decisão; o ADR dela diz se leva esses dados.
+- A exportação de portabilidade para o próprio dono (MVP, P1) é outra decisão: o [ADR-012](adr-012-exportacao-e-importacao-dos-dados.md#4-o-que-vai-e-o-que-fica) deixa esses dados de fora do pacote.
 
 ### 3. Prazo de guarda
 
@@ -123,6 +123,14 @@ O endereço "Assinar no celular (.ics)" (#169) é lido pelo aplicativo de calend
 - O convite `.ics` enviado por e-mail ao interessado (#169) leva dia, hora, imóvel, a localização permitida pela precisão do anúncio e o nome e o telefone públicos do corretor.
 
 Todo endereço com chave criado depois segue as mesmas regras: chave aleatória guardada como hash, só o mínimo para o uso, revogação pelo painel e nada além do que o anúncio público já mostra sobre o imóvel.
+
+**Relatório ao proprietário (#177, P16).** É o segundo endereço com chave e segue as mesmas regras:
+
+- **Um link por imóvel**, gerado na aba Proprietário por quem mantém o imóvel (`canManageProperty`). A chave tem o mesmo formato e a mesma guarda da agenda (hash SHA-256 e `encryptSecret`) e vai na querystring (`/relatorio?chave=…`).
+- **Vale 30 dias** a partir de quando foi gerado. "Gerar link novo" troca a chave e "Revogar link" apaga a linha; nos dois casos o link antigo para na hora. Apagar o imóvel apaga o link. Link vencido, revogado ou desconhecido responde a mesma página 404, que não diz se ele existiu.
+- **Só contagens e datas**, dos últimos 30 dias: visualizações e cliques no WhatsApp (os contadores do [ADR-010](adr-010-estatisticas-sem-rastrear-visitantes.md)), pedidos de visita (conta o contato apagado, item 5), visitas feitas, a origem das visitas em quatro grupos e os dias em que a disponibilidade foi confirmada. Do imóvel, só o título, o código do anúncio e a data da publicação. Nada do interessado, da visita (nome, retorno) nem do proprietário.
+- Página com `Cache-Control: private, no-store`, `X-Robots-Tag: noindex` e `Referrer-Policy: no-referrer`, com limite de requisições por IP só em memória. Abrir o relatório não conta como visualização do anúncio.
+- O envio é feito pelo aparelho de quem está no painel (atalhos para o WhatsApp e o e-mail do proprietário); o servidor não manda nada.
 
 ### 7. Proteção contra spam sem captcha de terceiros
 

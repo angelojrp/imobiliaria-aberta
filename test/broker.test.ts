@@ -19,6 +19,7 @@ import {
 import type { PropertyInput } from "../src/catalog/forms.js";
 import {
   offers,
+  ownerReportLinks,
   properties,
   propertyOwners,
   propertyPhotos,
@@ -51,7 +52,7 @@ const property: PropertyInput = {
   landArea: null,
   cityCode: 2925303, // Porto Seguro (BA)
   city: "",
-  neighborhood: "Centro",
+  neighborhoodId: null,
   reference: "",
   latitude: null,
   longitude: null,
@@ -70,7 +71,7 @@ const propertyForm = {
   landArea: "",
   state: "BA",
   cityCode: "2925303",
-  neighborhood: "Centro",
+  neighborhoodId: "",
   reference: "",
   latitude: "",
   longitude: "",
@@ -148,7 +149,11 @@ describe("papel de corretor", async () => {
       .select()
       .from(propertyOwners)
       .where(eq(propertyOwners.propertyId, id));
-    return { row, offerRows, photoRows, ownerRows };
+    const reportRows = await db
+      .select()
+      .from(ownerReportLinks)
+      .where(eq(ownerReportLinks.propertyId, id));
+    return { row, offerRows, photoRows, ownerRows, reportRows };
   }
 
   describe("canManageProperty", () => {
@@ -603,6 +608,9 @@ describe("papel de corretor", async () => {
       { method: "POST", path: "/painel/imoveis/:id/proprietario", form: { name: "Invasor" } },
       { method: "GET", path: "/painel/imoveis/:id/proprietario/apagar" },
       { method: "POST", path: "/painel/imoveis/:id/proprietario/apagar" },
+      { method: "POST", path: "/painel/imoveis/:id/proprietario/relatorio" },
+      { method: "GET", path: "/painel/imoveis/:id/proprietario/relatorio/revogar" },
+      { method: "POST", path: "/painel/imoveis/:id/proprietario/relatorio/revogar" },
       { method: "POST", path: "/painel/imoveis/:id/fotos", upload: "fotos" },
       { method: "POST", path: "/painel/imoveis/:id/fotos/:photoId/substituir", upload: "foto" },
       { method: "GET", path: "/painel/imoveis/:id/fotos/:photoId/excluir" },

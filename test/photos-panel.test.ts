@@ -42,11 +42,11 @@ const listing = {
   landArea: "",
   state: "BA",
   cityCode: "2925303",
-  neighborhood: "Centro",
+  neighborhoodId: "",
   reference: "",
   latitude: "",
   longitude: "",
-  locationPrecision: "neighborhood",
+  locationPrecision: "city",
   purpose: "rent",
   price: "2.500",
 };

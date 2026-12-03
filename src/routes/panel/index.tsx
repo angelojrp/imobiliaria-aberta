@@ -1,6 +1,6 @@
 import fastifyMultipart from "@fastify/multipart";
 import type { TypeBoxTypeProvider } from "@fastify/type-provider-typebox";
-import type { FastifyInstance } from "fastify";
+import type { FastifyInstance, FastifyRequest } from "fastify";
 import { Type } from "typebox";
 import type { Auth } from "../../auth/auth.js";
 import { authHeaders, forwardSetCookies, loadPanelContext } from "../../auth/fastify.js";
@@ -16,6 +16,7 @@ import { listExpiringAuthorizations } from "../../owners/owners.js";
 import { readDigestPreference, writeDigestPreference } from "../../pending/digest.js";
 import { parseStaleDays } from "../../pending/model.js";
 import { loadPending, pendingCount, readStaleDays, writeStaleDays } from "../../pending/pending.js";
+import type { PortalKeys } from "../../portals/keys.js";
 import type { SiteSettings } from "../../site/settings.js";
 import { memberIdOfUser } from "../../site/team.js";
 import { INSTALLED_VERSION, type UpdateChecker, updateWizardLink } from "../../updates/releases.js";
@@ -31,14 +32,20 @@ import { attributeRoutes } from "./attributes.js";
 import { catalogRoutes } from "./catalog.js";
 import { contactPanelRoutes } from "./contacts.js";
 import { catalogActorOf, panelOf, requireOwner } from "./context.js";
+import { dataPanelRoutes } from "./data.js";
+import { demandPanelRoutes } from "./demands.js";
 import { distributionPanelRoutes } from "./distribution.js";
 import { emailPanelRoutes } from "./email.js";
 import { googlePanelRoutes } from "./google.js";
+import { marketplacePanelRoutes } from "./marketplace.js";
+import { neighborhoodPanelRoutes } from "./neighborhoods.js";
+import { portalPanelRoutes } from "./portals.js";
 import { profileRoutes } from "./profile.js";
 import { securityRoutes } from "./security.js";
 import { siteRoutes } from "./site.js";
 import { statsPanelRoutes } from "./stats.js";
 import { teamPanelRoutes } from "./team.js";
+import { cleanUploads, saveToDisk } from "./upload.js";
 
 /** Contatos novos listados nas pendências do início; o resto fica no link para a lista. */
 const PENDING_CONTACTS = 5;
@@ -85,6 +92,10 @@ export interface PanelOptions {
   secret: string;
   /** E-mail de envio configurável pelo dono (/painel/email). */
   email: AppMailer;
+  /** Endereço e chave do feed dos portais (/painel/portais, #174). */
+  portals: PortalKeys;
+  /** "Entrar com Google" pela conta do marketplace (#37): ligado com MARKETPLACE_URL. */
+  marketplaceLogin?: boolean;
 }
 
 /**
@@ -92,7 +103,18 @@ export interface PanelOptions {
  * (bloqueio por padrão) e, em métodos que alteram dados, o token CSRF.
  */
 export async function panelRoutes(app: FastifyInstance, opts: PanelOptions): Promise<void> {
-  const { db, auth, site, storage, updates, email, secret, wizardUrl = "", baseUrl = "" } = opts;
+  const {
+    db,
+    auth,
+    site,
+    storage,
+    updates,
+    email,
+    portals,
+    secret,
+    wizardUrl = "",
+    baseUrl = "",
+  } = opts;
   app.decorateRequest("panel", null);
 
   app.addHook("onRequest", async (_request, reply) => {
@@ -131,11 +153,23 @@ export async function panelRoutes(app: FastifyInstance, opts: PanelOptions): Pro
       headerPairs: 100,
     },
     // Guarda o nome só para a mensagem de erro; o arquivo nunca é salvo com ele.
-    async onFile(part) {
-      const data = await part.toBuffer();
-      (part as unknown as { value: unknown }).value = { filename: part.filename, data };
+    // A rota com uploadToDisk (importação, #25) recebe o arquivo num temporário.
+    async onFile(this: FastifyRequest, part) {
+      const value = this.routeOptions.config.uploadToDisk
+        ? await saveToDisk(this, part)
+        : { filename: part.filename, data: await part.toBuffer() };
+      (part as unknown as { value: unknown }).value = value;
     },
   });
+  app.decorateRequest("uploadDirs", null);
+  // O temporário sai antes da resposta (onSend), inclusive na recusa do CSRF;
+  // onRequestAbort e onResponse cobrem a conexão que caiu no meio.
+  app.addHook("onSend", async (request, _reply, payload) => {
+    await cleanUploads(request);
+    return payload;
+  });
+  app.addHook("onRequestAbort", cleanUploads);
+  app.addHook("onResponse", cleanUploads);
 
   // CSRF antes da validação do corpo: requisição sem token recebe 403, nunca 400.
   app.addHook("preValidation", (request, reply, done) => {
@@ -365,14 +399,25 @@ export async function panelRoutes(app: FastifyInstance, opts: PanelOptions): Pro
     return reply.redirect("/entrar?saiu=1", 303);
   });
 
-  await app.register(securityRoutes, { db, auth, site, prefix: "/seguranca" });
+  await app.register(securityRoutes, {
+    db,
+    auth,
+    site,
+    marketplaceLogin: opts.marketplaceLogin ?? false,
+    prefix: "/seguranca",
+  });
   await app.register(emailPanelRoutes, { site, email, prefix: "/email" });
   await app.register(googlePanelRoutes, { db, site, baseUrl, prefix: "/google" });
-  await app.register(catalogRoutes, { db, site, storage, baseUrl, prefix: "/imoveis" });
+  await app.register(marketplacePanelRoutes, { db, site, baseUrl, prefix: "/marketplace" });
+  await app.register(portalPanelRoutes, { db, site, portals, prefix: "/portais" });
+  await app.register(dataPanelRoutes, { db, site, storage, prefix: "/dados" });
+  await app.register(catalogRoutes, { db, site, storage, baseUrl, secret, prefix: "/imoveis" });
+  await app.register(demandPanelRoutes, { db, site, prefix: "/demandas" });
   await app.register(statsPanelRoutes, { db, site, prefix: "/estatisticas" });
   await app.register(contactPanelRoutes, { db, site, prefix: "/contatos" });
   await app.register(agendaPanelRoutes, { db, site, baseUrl, secret, prefix: "/agenda" });
   await app.register(attributeRoutes, { db, site, prefix: "/imoveis/campos" });
+  await app.register(neighborhoodPanelRoutes, { db, site, prefix: "/imoveis/bairros" });
   await app.register(siteRoutes, { db, site, storage, prefix: "/site" });
   await app.register(teamPanelRoutes, { db, site, storage, prefix: "/site/equipe" });
   await app.register(distributionPanelRoutes, { db, site, prefix: "/site/contatos" });

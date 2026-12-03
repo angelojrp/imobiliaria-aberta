@@ -7,6 +7,7 @@ import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import { addDays, dateToBrasilia } from "../src/agenda/model.js";
 import { createListing, findProperty, publishOffer } from "../src/catalog/catalog.js";
 import type { PropertyInput } from "../src/catalog/forms.js";
+import { listNeighborhoods } from "../src/catalog/neighborhoods.js";
 import { appSettings, properties, propertyOwners } from "../src/db/schema.js";
 import {
   commissionText,
@@ -16,6 +17,7 @@ import {
   parseCommission,
   parseOwnerForm,
 } from "../src/owners/model.js";
+import { neighborhoodPath } from "../src/seo/sitemap.js";
 import { identityRows, SITE_KEYS } from "../src/site/settings.js";
 import {
   browse,
@@ -27,7 +29,7 @@ import {
   seedBroker,
   seedUsers,
 } from "./auth-helpers.js";
-import { createTestApp, resetAuthData, resetCatalogData } from "./helpers.js";
+import { createTestApp, resetAuthData, resetCatalogData, seedNeighborhood } from "./helpers.js";
 
 const house: PropertyInput = {
   type: "house",
@@ -40,7 +42,8 @@ const house: PropertyInput = {
   landArea: 300,
   cityCode: 2925303, // Porto Seguro (BA)
   city: "",
-  neighborhood: "Centro",
+  // Bairro da lista (#176): o "Centro" é criado no beforeEach.
+  neighborhoodId: null,
   reference: "Rua Exemplo, 100",
   latitude: "-14.123456",
   longitude: "-39.123456",
@@ -202,6 +205,7 @@ describe("proprietário e autorização de venda no painel (#171)", async () => 
 
   beforeEach(async () => {
     await resetCatalogData(db);
+    house.neighborhoodId = await seedNeighborhood(db, "Centro");
     await resetAuthData(db);
     mailer.messages.length = 0;
     await db
@@ -298,7 +302,8 @@ describe("proprietário e autorização de venda no painel (#171)", async () => 
       expect(page.body).toContain("Avisar 15 dias antes do vencimento");
       expect(page.body).toMatch(/name="notify"[^>]*checked/);
       expect(page.body).not.toContain("Apagar dados do proprietário");
-      expect(page.body).not.toContain("Enviar relatório ao proprietário");
+      // O relatório ao proprietário (#177) não depende de haver proprietário gravado.
+      expect(page.body).toContain("Enviar relatório ao proprietário");
     });
 
     it("dono, assistente e o corretor do imóvel veem a aba; o corretor alheio, não", async () => {
@@ -709,6 +714,9 @@ describe("proprietário e autorização de venda no painel (#171)", async () => 
         "/robots.txt",
         "/feed",
         "/feed.json",
+        // Páginas dos bairros (#176): o imóvel fica no "Centro".
+        "/bairros",
+        ...(await listNeighborhoods(db)).map((item) => neighborhoodPath(item.slug)),
       ];
       for (const url of urls) {
         const response = await app.inject({ url });

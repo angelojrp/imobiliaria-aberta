@@ -9,7 +9,7 @@ import {
   type SeededUsers,
   seedUsers,
 } from "./auth-helpers.js";
-import { createTestApp, resetAuthData, resetCatalogData } from "./helpers.js";
+import { createTestApp, resetAuthData, resetCatalogData, seedNeighborhood } from "./helpers.js";
 
 const MISSING_ID = "00000000-0000-4000-8000-000000000000";
 
@@ -25,7 +25,8 @@ const listing = {
   // Santa Cruz Cabrália (BA), da lista do IBGE (#163).
   state: "BA",
   cityCode: "2927705",
-  neighborhood: "Coroa Vermelha",
+  // Bairro da lista do dono (#176): o id é criado a cada teste (beforeEach).
+  neighborhoodId: "",
   reference: "Rua das Jangadas, 42",
   latitude: "",
   longitude: "",
@@ -49,6 +50,7 @@ describe("cadastro de imóveis e ofertas no painel", async () => {
     await resetAuthData(db);
     mailer.messages.length = 0;
     users = await seedUsers(db);
+    listing.neighborhoodId = await seedNeighborhood(db, "Coroa Vermelha", { cityCode: 2927705 });
   });
 
   /** Cadastra pelo formulário e devolve o id do imóvel. */
@@ -372,7 +374,7 @@ describe("cadastro de imóveis e ofertas no painel", async () => {
       landArea: "",
       state: "BA",
       cityCode: "2925303",
-      neighborhood: "",
+      neighborhoodId: "",
       reference: "",
       latitude: "",
       longitude: "",
@@ -517,7 +519,8 @@ describe("cadastro de imóveis e ofertas no painel", async () => {
       expect(property).toMatchObject({
         cityCode: 2927705,
         city: "",
-        neighborhood: "Coroa Vermelha",
+        neighborhoodId: listing.neighborhoodId,
+        neighborhood: "",
         reference: "Rua das Jangadas, 42",
         latitude: null,
         longitude: null,
@@ -569,7 +572,12 @@ describe("cadastro de imóveis e ofertas no painel", async () => {
       const csrf = await csrfToken(app, jar, "/painel/imoveis/novo");
       const cases: [Record<string, string>, string][] = [
         [{ locationPrecision: "point" }, "informe a latitude e a longitude"],
-        [{ neighborhood: "", locationPrecision: "neighborhood" }, "informe o bairro ou localidade"],
+        [
+          { neighborhoodId: "", locationPrecision: "neighborhood" },
+          "escolha o bairro ou localidade",
+        ],
+        [{ neighborhoodId: MISSING_ID }, "Escolha o bairro na lista."],
+        [{ neighborhoodId: "Centro" }, "Escolha o bairro na lista."],
         [{ latitude: "-16,2861" }, "Use a longitude em graus decimais"],
         [{ latitude: "-916", longitude: "-39" }, "Use a latitude em graus decimais"],
         [{ state: "" }, "Escolha a UF."],
@@ -621,6 +629,7 @@ describe("cadastro de imóveis e ofertas no painel", async () => {
         .set({
           cityCode: null,
           city: "",
+          neighborhoodId: null,
           neighborhood: "",
           reference: "",
           locationPrecision: "city",
@@ -635,8 +644,9 @@ describe("cadastro de imóveis e ofertas no painel", async () => {
 
     it("escapa a localização no site público", async () => {
       const jar = await loginWithLink(app, mailer, users.owner.email);
+      const neighborhoodId = await seedNeighborhood(db, "<b>Centro</b>", { cityCode: 2927705 });
       const { site } = await publishWith(jar, {
-        neighborhood: "<b>Centro</b>",
+        neighborhoodId,
         reference: '"><script>alert(1)</script>',
         locationPrecision: "reference",
       });

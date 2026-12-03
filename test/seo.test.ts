@@ -14,7 +14,13 @@ import { serializeJsonLd, truncateText } from "../src/seo/listing.js";
 import { buildRobots, buildSitemap, SITEMAP_MAX_URLS } from "../src/seo/sitemap.js";
 import { identityRows, parseSearchConsoleCode, SITE_KEYS } from "../src/site/settings.js";
 import { browse, csrfToken, loginWithLink, type SeededUsers, seedUsers } from "./auth-helpers.js";
-import { createTestApp, resetAuthData, resetCatalogData, TEST_BASE_URL } from "./helpers.js";
+import {
+  createTestApp,
+  resetAuthData,
+  resetCatalogData,
+  seedNeighborhood,
+  TEST_BASE_URL,
+} from "./helpers.js";
 
 const base: PropertyInput = {
   type: "house",
@@ -28,7 +34,7 @@ const base: PropertyInput = {
   landArea: 300,
   cityCode: 2925303, // Porto Seguro (BA)
   city: "",
-  neighborhood: "Centro",
+  neighborhoodId: null,
   reference: "Rua das Flores",
   latitude: "-16.286100",
   longitude: "-39.024700",
@@ -55,10 +61,18 @@ describe("mapa do site, robots e dados estruturados", async () => {
   });
 
   /** Imóvel com a oferta de venda publicada e uma foto. */
-  async function seed(property: Partial<PropertyInput> = {}, publish = true) {
+  async function seed(
+    {
+      neighborhood = "Centro",
+      ...property
+    }: Partial<PropertyInput> & { neighborhood?: string } = {},
+    publish = true,
+  ) {
+    // Bairro da lista do dono (#176), pelo nome.
+    const neighborhoodId = await seedNeighborhood(db, neighborhood);
     const id = await createListing(
       db,
-      { ...base, ...property },
+      { ...base, neighborhoodId, ...property },
       { purpose: "sale", priceCents: 45_000_000 },
     );
     const offers = (await findProperty(db, id))?.offers ?? [];
@@ -103,10 +117,13 @@ describe("mapa do site, robots e dados estruturados", async () => {
       expect(response.headers["content-type"]).toBe("application/xml; charset=utf-8");
       expect(response.headers["cache-control"]).toBe("no-cache");
       const locs = sitemapLocs(response.body);
+      // O bairro do imóvel no ar (que mostra o bairro no anúncio) tem página (#176).
       expect(locs).toEqual([
         `${TEST_BASE_URL}/`,
         `${TEST_BASE_URL}/?finalidade=sale`,
+        `${TEST_BASE_URL}/bairros`,
         `${TEST_BASE_URL}/contato`,
+        `${TEST_BASE_URL}/bairros/centro`,
         `${TEST_BASE_URL}/imoveis/${live.id}`,
       ]);
       for (const hidden of [draft.id, withdrawn.id, unavailable.id]) {
@@ -399,7 +416,6 @@ describe("mapa do site, robots e dados estruturados", async () => {
         bedrooms: "3",
         state: "BA",
         cityCode: "2925303",
-        neighborhood: "Centro",
         locationPrecision: "city",
       };
       const tooLong = await browse(app, owner, {

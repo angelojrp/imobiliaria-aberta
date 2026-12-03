@@ -11,8 +11,8 @@ O MVP deve permitir que um corretor instale o site numa hospedagem compartilhada
 | Identidade visual | O corretor edita nome comercial, cores, logotipo, foto profissional e contatos. O site exibe as alterações. |
 | Cadastro simplificado | O corretor cria, edita, publica e retira uma oferta de venda ou aluguel. |
 | Fotografias | O corretor adiciona fotos pelo celular, escolhe a principal e as vê no anúncio. As fotos publicadas não carregam a localização gravada pela câmera. |
-| Localização | O corretor registra município, bairro ou localidade e, quando quiser, um ponto no mapa. A página pública mostra só a localização autorizada. |
-| Busca simples | O visitante filtra ofertas publicadas e disponíveis por finalidade, tipo e localidade: município, bairro ou a referência, quando o corretor a torna pública. |
+| Localização | O corretor registra município, bairro ou localidade (da lista que o dono mantém, #176) e, quando quiser, um ponto no mapa. A página pública mostra só a localização autorizada. |
+| Busca simples | O visitante filtra ofertas publicadas e disponíveis por finalidade, tipo, localidade (município, bairro ou a referência, quando o corretor a torna pública) e preço máximo (#175). |
 | Contato por WhatsApp | O visitante abre uma conversa com o número configurado a partir do anúncio. |
 | Confirmação de disponibilidade | Publicar uma oferta disponível já registra a confirmação com a data; depois, o corretor confirma de novo a disponibilidade, com a data registrada, ou marca a oferta como indisponível. A oferta indisponível sai da busca. O início do painel lista as ofertas no ar sem confirmação há mais de 30 dias (prazo ajustável pelo dono), com o botão "Continua disponível", e o resumo semanal por e-mail lembra as mesmas pendências (#156). |
 | Campo adicional por tipo | O corretor configura e preenche um atributo adicional por tipo de imóvel sem alterar o cadastro comum. |
@@ -22,7 +22,7 @@ O MVP deve permitir que um corretor instale o site numa hospedagem compartilhada
 
 | Etapa | Entrega |
 | --- | --- |
-| P1 · Marketplace e portabilidade | Conexão autorizada com o marketplace ([ADR-004](../adr/adr-004-conexao-com-o-marketplace.md)), exportação e importação dos dados, login com Google pelo marketplace, cadastro de demandas de compra ou aluguel. |
+| P1 · Marketplace e portabilidade | Conexão autorizada com o marketplace ([ADR-004](../adr/adr-004-conexao-com-o-marketplace.md)), exportação e importação dos dados, login com Google pelo marketplace, cadastro de demandas de compra ou aluguel ([ADR-013](../adr/adr-013-demandas-de-compra-ou-aluguel.md)). |
 | P2 · Outras interfaces | Interface para agentes de IA (MCP) e casos de inteligência imobiliária, com permissões do corretor. |
 | P3 · Gestão ampliada | Avaliar um CRM, se o uso indicar necessidade recorrente. |
 

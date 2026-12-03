@@ -23,6 +23,7 @@ export const ICON_NAMES = [
   "map",
   "share",
   "external",
+  "download",
   "up",
   "down",
   "chevron-left",

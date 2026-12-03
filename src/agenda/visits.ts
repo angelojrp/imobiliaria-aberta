@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import {
   and,
   asc,
+  count,
   eq,
   gt,
   gte,
@@ -23,7 +24,15 @@ import {
 import type { LocationData } from "../catalog/model.js";
 import { activeContact, findContact, retentionCutoff } from "../contacts/contacts.js";
 import type { Database } from "../db/client.js";
-import { cities, contacts, offers, properties, users, visits } from "../db/schema.js";
+import {
+  cities,
+  contacts,
+  neighborhoods,
+  offers,
+  properties,
+  users,
+  visits,
+} from "../db/schema.js";
 import { VISIT_DURATION_MS, type VisitDraft, type VisitStatus } from "./model.js";
 
 /**
@@ -284,7 +293,8 @@ export async function checkVisitDraft(
       // O município da lista (#163) vale sobre o texto antigo, que só resta nos imóveis por confirmar.
       city: sql<string>`coalesce(${cities.name}, ${properties.city})`,
       state: cities.stateCode,
-      neighborhood: properties.neighborhood,
+      // O bairro da lista (#176) vale sobre o texto livre anterior.
+      neighborhood: sql<string>`coalesce(${neighborhoods.name}, ${properties.neighborhood})`,
       reference: properties.reference,
       latitude: properties.latitude,
       longitude: properties.longitude,
@@ -294,6 +304,7 @@ export async function checkVisitDraft(
     })
     .from(properties)
     .leftJoin(cities, eq(properties.cityCode, cities.ibgeCode))
+    .leftJoin(neighborhoods, eq(properties.neighborhoodId, neighborhoods.id))
     .where(eq(properties.id, draft.propertyId))
     .limit(1);
   if (!property) return { ok: false, reason: "property" };
@@ -452,4 +463,28 @@ export async function purgeExpiredVisits(db: Database, now: Date = new Date()): 
       .where(eq(visits.id, row.id));
   }
   return expired.length;
+}
+
+/**
+ * Visitas feitas a um imóvel com início entre `from` (incluído) e `to`
+ * (excluído), para o relatório ao proprietário (#177). Só a contagem: nada do
+ * interessado, do nome avulso nem do retorno sai daqui.
+ */
+export async function countDoneVisits(
+  db: Database,
+  propertyId: string,
+  { from, to }: { from: Date; to: Date },
+): Promise<number> {
+  const [row] = await db
+    .select({ total: count() })
+    .from(visits)
+    .where(
+      and(
+        eq(visits.propertyId, propertyId),
+        eq(visits.status, "done"),
+        gte(visits.startsAt, from),
+        lt(visits.startsAt, to),
+      ),
+    );
+  return Number(row?.total ?? 0);
 }

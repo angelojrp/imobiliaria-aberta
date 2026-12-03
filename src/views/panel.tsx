@@ -51,12 +51,21 @@ const NAV: {
   { id: "imoveis", href: "/painel/imoveis", label: "Imóveis", icon: "list" },
   { id: "contatos", href: "/painel/contatos", label: "Contatos", icon: "chat" },
   { id: "agenda", href: "/painel/agenda", label: "Agenda", icon: "calendar" },
+  // Demandas de compra ou aluguel (#28): todos os papéis; o corretor vê só as dele.
+  { id: "demandas", href: "/painel/demandas", label: "Demandas", icon: "search" },
   { id: "estatisticas", href: "/painel/estatisticas", label: "Estatísticas", icon: "chart" },
   {
     id: "campos",
     href: "/painel/imoveis/campos",
     label: "Campos adicionais",
     icon: "tag",
+    ownerOnly: true,
+  },
+  {
+    id: "bairros",
+    href: "/painel/imoveis/bairros",
+    label: "Bairros",
+    icon: "pin",
     ownerOnly: true,
   },
   {
@@ -69,8 +78,23 @@ const NAV: {
   {
     id: "google",
     href: "/painel/google",
-    label: "Aparecer no Google",
+    // Aparecer no Google (#152) e Publicar em portais (#174).
+    label: "Google e portais",
     icon: "search",
+    ownerOnly: true,
+  },
+  {
+    id: "marketplace",
+    href: "/painel/marketplace",
+    label: "Marketplace",
+    icon: "share",
+    ownerOnly: true,
+  },
+  {
+    id: "dados",
+    href: "/painel/dados",
+    label: "Exportar e importar",
+    icon: "download",
     ownerOnly: true,
   },
   { id: "perfil", href: "/painel/perfil", label: "Meu perfil", icon: "users", brokerOnly: true },

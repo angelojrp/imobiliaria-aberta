@@ -4,18 +4,23 @@ import fastifyFormbody from "@fastify/formbody";
 import fastifyRateLimit from "@fastify/rate-limit";
 import type { TypeBoxTypeProvider } from "@fastify/type-provider-typebox";
 import Fastify, { type FastifyRequest } from "fastify";
+import { ALERT_HOURLY_CAP } from "./alerts/model.js";
+import { AlertDispatcher } from "./alerts/notify.js";
 import { createAuth, isSecureBaseUrl } from "./auth/auth.js";
 import { authBridgeRoutes } from "./auth/fastify.js";
 import { createMailer, type Mailer, type SmtpTransportFactory } from "./auth/mailer.js";
+import { marketplaceIssuer } from "./auth/marketplace-login.js";
 import { type Config, trustProxySetting } from "./config.js";
 import { type BackgroundTasks, createBackgroundTasks } from "./contacts/background.js";
-import type { GlobalCap } from "./contacts/form-guard.js";
+import { createGlobalCap, type GlobalCap } from "./contacts/form-guard.js";
 import { createRetentionScheduler, type RetentionScheduler } from "./contacts/retention.js";
 import { contentSecurityPolicy } from "./csp.js";
 import type { Database } from "./db/client.js";
 import { createStorage, type MediaStorage } from "./media/storage.js";
 import { WeeklyDigestScheduler } from "./pending/digest.js";
+import { createPortalKeys } from "./portals/keys.js";
 import { aboutRoutes } from "./routes/about.js";
+import { alertRoutes } from "./routes/alerts.js";
 import { assetRoutes } from "./routes/assets.js";
 import { calendarFeedRoutes } from "./routes/calendar.js";
 import { contactRoutes } from "./routes/contact.js";
@@ -27,8 +32,12 @@ import { installerRoutes } from "./routes/installer.js";
 import { listingRoutes } from "./routes/listing.js";
 import { loginRoutes } from "./routes/login.js";
 import { maintenanceHook } from "./routes/maintenance.js";
+import { marketplaceFeedRoutes } from "./routes/marketplace-feed.js";
+import { neighborhoodRoutes } from "./routes/neighborhoods.js";
+import { ownerReportRoutes } from "./routes/owner-report.js";
 import { panelRoutes } from "./routes/panel/index.js";
 import { publicPhotoRoutes } from "./routes/photos.js";
+import { portalFeedRoutes } from "./routes/portal-feed.js";
 import { privacyRoutes } from "./routes/privacy.js";
 import { seoRoutes } from "./routes/seo.js";
 import { teamRoutes } from "./routes/team.js";
@@ -56,6 +65,13 @@ export interface AppDeps {
   retention?: boolean;
   /** Teto global de pedidos do anúncio por hora; os testes passam um menor. */
   contactCap?: GlobalCap;
+  /** Teto global de alertas criados por hora (#175); os testes passam um menor. */
+  alertCap?: GlobalCap;
+  /**
+   * Disparo dos avisos do alerta (#175) depois das respostas. Ligado por padrão;
+   * os testes o desligam e chamam dispatchAlerts, menos os que passam o relógio.
+   */
+  alertDispatch?: boolean | { clock: () => Date };
   /**
    * Resumo semanal disparado pelo acesso (#156). Ligado por padrão; os testes o
    * desligam, menos os do resumo, que passam o relógio.
@@ -67,6 +83,8 @@ declare module "fastify" {
   interface FastifyInstance {
     /** Disparo do resumo semanal; null quando desligado ou em manutenção. */
     weeklyDigest: WeeklyDigestScheduler | null;
+    /** Disparo dos avisos do alerta de imóvel novo (#175); null quando desligado ou em manutenção. */
+    alertDispatcher: AlertDispatcher | null;
   }
 }
 
@@ -91,6 +109,8 @@ export async function buildApp(
     fetch,
     retention = true,
     contactCap,
+    alertCap = createGlobalCap(ALERT_HOURLY_CAP),
+    alertDispatch = true,
     weeklyDigest = true,
   }: AppDeps,
   options: { logStream?: NodeJS.WritableStream } = {},
@@ -123,6 +143,8 @@ export async function buildApp(
   const appMailer = mailer ?? email;
   app.decorate("mailer", appMailer);
   const auth = createAuth({ config, db, mailer: appMailer, log: app.log });
+  const marketplaceUrl = marketplaceIssuer(config.MARKETPLACE_URL);
+  const csp = contentSecurityPolicy();
 
   app.addHook("onSend", async (_request, reply) => {
     reply.header("x-content-type-options", "nosniff");
@@ -133,7 +155,7 @@ export async function buildApp(
       String(reply.getHeader("content-type") ?? "").startsWith("text/html") &&
       !reply.hasHeader("content-security-policy")
     ) {
-      reply.header("content-security-policy", contentSecurityPolicy());
+      reply.header("content-security-policy", csp);
     }
   });
 
@@ -169,7 +191,13 @@ export async function buildApp(
   const site = createSiteSettings(db, config.SITE_NAME);
 
   await app.register(healthRoutes, { db });
-  await app.register(homeRoutes, { db, site, baseUrl: config.BASE_URL });
+  await app.register(homeRoutes, {
+    db,
+    site,
+    baseUrl: config.BASE_URL,
+    secret: config.AUTH_SECRET,
+    alertCap,
+  });
   await app.register(aboutRoutes, { site });
   await app.register(listingRoutes, {
     db,
@@ -179,10 +207,24 @@ export async function buildApp(
     ...(contactCap ? { contactCap } : {}),
     background: backgroundTasks,
   });
+  await app.register(neighborhoodRoutes, { db, site, baseUrl: config.BASE_URL });
   await app.register(seoRoutes, { db, site, baseUrl: config.BASE_URL });
   await app.register(contactErasureRoutes, { db, site, secret: config.AUTH_SECRET });
+  await app.register(alertRoutes, {
+    db,
+    site,
+    secret: config.AUTH_SECRET,
+    baseUrl: config.BASE_URL,
+    cap: alertCap,
+    background: backgroundTasks,
+  });
   await app.register(privacyRoutes, { site });
   await app.register(calendarFeedRoutes, { db, site, baseUrl: config.BASE_URL });
+  await app.register(ownerReportRoutes, { db, site });
+  await app.register(marketplaceFeedRoutes, { db, site, baseUrl: config.BASE_URL });
+  // Feed dos portais (#174): a chave do endereço é derivada do AUTH_SECRET.
+  const portals = createPortalKeys(config.AUTH_SECRET, config.BASE_URL);
+  await app.register(portalFeedRoutes, { db, site, portals, baseUrl: config.BASE_URL });
   await app.register(teamRoutes, { db, site, storage });
   await app.register(contactRoutes, { db, site });
   await app.register(themeRoutes, { site });
@@ -199,7 +241,13 @@ export async function buildApp(
     email,
     migrationFailed: maintenance,
   });
-  await app.register(loginRoutes, { auth, site, mailer: appMailer });
+  await app.register(loginRoutes, {
+    auth,
+    site,
+    mailer: appMailer,
+    baseUrl: config.BASE_URL,
+    marketplace: marketplaceUrl !== null,
+  });
   const updates = createUpdateChecker({
     db,
     url: config.UPDATE_CHECK_URL,
@@ -216,6 +264,8 @@ export async function buildApp(
     baseUrl: config.BASE_URL,
     secret: config.AUTH_SECRET,
     email,
+    portals,
+    marketplaceLogin: marketplaceUrl !== null,
     prefix: "/painel",
   });
 
@@ -232,6 +282,32 @@ export async function buildApp(
   if (digest) {
     app.addHook("onResponse", async () => digest.trigger());
     app.addHook("onClose", async () => digest.idle());
+  }
+
+  // Alerta de imóvel novo (#175): sem fila, na mesma estratégia do resumo. Um
+  // POST do painel (publicar, editar, importar) faz a rodada sair logo depois
+  // da resposta; fora isso, a rodada sai no máximo a cada 15 minutos.
+  const alerts =
+    alertDispatch && !maintenance
+      ? new AlertDispatcher(
+          {
+            db,
+            mailer: appMailer,
+            site,
+            log: app.log,
+            secret: config.AUTH_SECRET,
+            baseUrl: config.BASE_URL,
+          },
+          typeof alertDispatch === "object" ? alertDispatch.clock : undefined,
+        )
+      : null;
+  app.decorate("alertDispatcher", alerts);
+  if (alerts) {
+    app.addHook("onResponse", async (request) => {
+      if (request.method === "POST" && request.url.startsWith("/painel")) alerts.touch();
+      alerts.trigger();
+    });
+    app.addHook("onClose", async () => alerts.idle());
   }
 
   return app;
