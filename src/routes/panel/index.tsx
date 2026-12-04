@@ -11,6 +11,7 @@ import { listProperties } from "../../catalog/catalog.js";
 import { MAX_PHOTO_BYTES, MAX_PHOTOS_PER_UPLOAD } from "../../catalog/photos.js";
 import { countContacts, listContacts } from "../../contacts/contacts.js";
 import type { Database } from "../../db/client.js";
+import type { InstallStatsService } from "../../install-stats/send.js";
 import type { MediaStorage } from "../../media/storage.js";
 import type { NewsFeedService } from "../../news/fetch.js";
 import { loadPanelNews } from "../../news/news.js";
@@ -25,6 +26,7 @@ import { INSTALLED_VERSION, type UpdateChecker, updateWizardLink } from "../../u
 import { NewContactsPending } from "../../views/contacts.js";
 import { Notice } from "../../views/forms.js";
 import { Icon } from "../../views/icons.js";
+import { StatsNotice } from "../../views/install-stats.js";
 import { NewsCard, NewsSecurityBanner } from "../../views/news.js";
 import { ExpiringAuthorizationsPending } from "../../views/owner.js";
 import { PanelHead, PanelPage, panelShell } from "../../views/panel.js";
@@ -40,6 +42,7 @@ import { demandPanelRoutes } from "./demands.js";
 import { distributionPanelRoutes } from "./distribution.js";
 import { emailPanelRoutes } from "./email.js";
 import { googlePanelRoutes } from "./google.js";
+import { installStatsPanelRoutes } from "./install-stats.js";
 import { marketplacePanelRoutes } from "./marketplace.js";
 import { neighborhoodPanelRoutes } from "./neighborhoods.js";
 import { newsPanelRoutes } from "./news.js";
@@ -60,6 +63,10 @@ const HOME_NOTICES = {
   "resumo-ligado": "Você vai receber o resumo semanal toda segunda-feira.",
   "resumo-desligado": "Resumo semanal desligado.",
   "prazo-salvo": "Prazo de reconfirmação salvo.",
+  "estatisticas-ligadas":
+    "Obrigado. As estatísticas anônimas vão uma vez por semana; veja o que é enviado em Estatísticas anônimas.",
+  "estatisticas-recusadas":
+    "Tudo bem, nada é enviado. Se mudar de ideia, ligue em Estatísticas anônimas.",
 } as const;
 
 const HomeQuery = Type.Object(
@@ -91,6 +98,8 @@ export interface PanelOptions {
   updates: UpdateChecker;
   /** Feed de Novidades do projeto (#204); desligado com NEWS_FEED_URL vazio. */
   news: NewsFeedService;
+  /** Estatísticas anônimas da instalação (#205). */
+  stats: InstallStatsService;
   /** Página do assistente de atualização (vazio desliga o link) e endereço público do site. */
   wizardUrl?: string;
   baseUrl?: string;
@@ -120,6 +129,7 @@ export async function panelRoutes(app: FastifyInstance, opts: PanelOptions): Pro
     storage,
     updates,
     news,
+    stats,
     email,
     portals,
     secret,
@@ -231,6 +241,8 @@ export async function panelRoutes(app: FastifyInstance, opts: PanelOptions): Pro
     const invalidDays = code === "prazo-invalido";
     // Só o dono atualiza o site, então só ele dispara a consulta e vê o aviso.
     const updateStatus = user.role === "owner" ? await updates.status() : undefined;
+    // Aviso único das estatísticas (#205): só para o dono, com STATS_URL e sem resposta.
+    const askStats = user.role === "owner" && stats.enabled && (await stats.readConsent()) === null;
     const offers = properties.flatMap((property) => property.offers);
     const published = offers.filter((offer) => offer.status === "published").length;
     const drafts = offers.filter((offer) => offer.status === "draft").length;
@@ -267,6 +279,7 @@ export async function panelRoutes(app: FastifyInstance, opts: PanelOptions): Pro
           ""
         )}
         <NewsSecurityBanner news={panelNews} csrf={shell.csrf} />
+        {askStats ? <StatsNotice csrf={shell.csrf} /> : ""}
         {passkeys.length === 0 ? (
           <div class="alert alert-info" role="status">
             <Icon name="info" />
@@ -442,6 +455,12 @@ export async function panelRoutes(app: FastifyInstance, opts: PanelOptions): Pro
   await app.register(catalogRoutes, { db, site, storage, baseUrl, secret, prefix: "/imoveis" });
   await app.register(demandPanelRoutes, { db, site, prefix: "/demandas" });
   await app.register(newsPanelRoutes, { db, site, news, prefix: "/novidades" });
+  await app.register(installStatsPanelRoutes, {
+    db,
+    site,
+    stats,
+    prefix: "/estatisticas-anonimas",
+  });
   await app.register(statsPanelRoutes, { db, site, prefix: "/estatisticas" });
   await app.register(contactPanelRoutes, { db, site, prefix: "/contatos" });
   await app.register(agendaPanelRoutes, { db, site, baseUrl, secret, prefix: "/agenda" });
