@@ -3775,3 +3775,20 @@ form.inline {
 .news-body ol {
   padding-left: 20px;
 }
+
+/* Estatísticas anônimas da instalação (#205, ADR-014) */
+.stats-json {
+  margin: 0;
+  padding: 12px;
+  max-width: 100%;
+  overflow-x: auto;
+  border-radius: var(--r-md);
+  background: var(--soft);
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 13px;
+  white-space: pre;
+}
+.stats-fields {
+  margin: 0;
+  padding-left: 20px;
+}

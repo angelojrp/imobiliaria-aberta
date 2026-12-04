@@ -16,6 +16,7 @@ import { createGlobalCap, type GlobalCap } from "./contacts/form-guard.js";
 import { createRetentionScheduler, type RetentionScheduler } from "./contacts/retention.js";
 import { contentSecurityPolicy } from "./csp.js";
 import type { Database } from "./db/client.js";
+import { createInstallStats, type InstallStatsService } from "./install-stats/send.js";
 import { createStorage, type MediaStorage } from "./media/storage.js";
 import { createNewsFeed, type NewsFeedService } from "./news/fetch.js";
 import type { NewsPublicKeys } from "./news/trust.js";
@@ -84,6 +85,11 @@ export interface AppDeps {
    * gerado na hora e o relógio. Sem NEWS_FEED_URL, a busca fica desligada.
    */
   news?: { keys?: NewsPublicKeys; clock?: () => Date };
+  /**
+   * Envio das estatísticas anônimas (#205) disparado pelo acesso. Os testes o
+   * desligam por padrão (como o resumo semanal) ou passam o relógio.
+   */
+  installStats?: boolean | { clock: () => Date };
 }
 
 declare module "fastify" {
@@ -94,6 +100,8 @@ declare module "fastify" {
     alertDispatcher: AlertDispatcher | null;
     /** Feed de Novidades do projeto (#204); desligado com NEWS_FEED_URL vazio. */
     newsFeed: NewsFeedService;
+    /** Estatísticas anônimas da instalação (#205); envio desligado com STATS_URL vazio. */
+    installStats: InstallStatsService;
   }
 }
 
@@ -122,6 +130,7 @@ export async function buildApp(
     alertDispatch = true,
     weeklyDigest = true,
     news: newsDeps = {},
+    installStats: installStatsDeps = true,
   }: AppDeps,
   options: { logStream?: NodeJS.WritableStream } = {},
 ) {
@@ -242,7 +251,23 @@ export async function buildApp(
   await app.register(publicPhotoRoutes, { db, storage });
   await app.register(identityImageRoutes, { site, storage });
   await app.register(authBridgeRoutes, { auth, baseUrl: config.BASE_URL });
+  // Estatísticas anônimas (#205, ADR-014): só com a escolha "Informar" do dono.
+  const stats = createInstallStats({
+    db,
+    url: maintenance ? "" : config.STATS_URL,
+    installMethod: config.INSTALL_METHOD ?? "unknown",
+    log: app.log,
+    ...(typeof installStatsDeps === "object" ? { now: installStatsDeps.clock } : {}),
+    ...(fetch ? { fetch } : {}),
+  });
+  app.decorate("installStats", stats);
+  if (installStatsDeps && stats.enabled) {
+    // Primeiro acesso da semana a qualquer página, depois da resposta.
+    app.addHook("onResponse", async () => stats.trigger());
+  }
+  app.addHook("onClose", async () => stats.idle());
   await app.register(installerRoutes, {
+    stats,
     db,
     auth,
     site,
@@ -282,6 +307,7 @@ export async function buildApp(
     storage,
     updates,
     news,
+    stats,
     wizardUrl: config.UPDATE_WIZARD_URL,
     baseUrl: config.BASE_URL,
     secret: config.AUTH_SECRET,
