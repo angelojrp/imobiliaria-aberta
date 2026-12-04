@@ -218,6 +218,13 @@
       "when": 1796415243964,
       "tag": "0030_conexao_por_redirecionamento",
       "breakpoints": true
+    },
+    {
+      "idx": 31,
+      "version": "5",
+      "when": 1796417083932,
+      "tag": "0031_novidades_lidas",
+      "breakpoints": true
     }
   ]
 }

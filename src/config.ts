@@ -49,6 +49,11 @@ export const ConfigSchema = Type.Object({
     pattern: "^(https://[^\\s]+)?$",
   }),
 
+  // Feed de Novidades do projeto (ADR-014): avisos de segurança, versões e dicas no
+  // painel, buscados no máximo uma vez por dia, sem nenhum dado do site. Vazio desliga.
+  // Começa vazio até o serviço do projeto estar no ar.
+  NEWS_FEED_URL: Type.String({ default: "", pattern: "^(https://[^\\s]+)?$" }),
+
   // Endereço do marketplace (emissor OpenID Connect) para "Entrar com Google" (#37) e
   // para a conexão do feed por redirecionamento (#206). Vazio desliga as duas opções;
   // o acesso local (passkey e e-mail) e a chave para copiar não dependem dele.

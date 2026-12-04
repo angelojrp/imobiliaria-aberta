@@ -163,6 +163,23 @@ export const weeklyDigests = mysqlTable("weekly_digests", {
 });
 
 /**
+ * Novidades já lidas (ADR-014 §4, #204), por pessoa. A marca fica só no banco
+ * da instalação e nada sobre leitura sai dela. item_id é o id do item no feed;
+ * ao guardar um feed novo, as marcas de itens que saíram dele são apagadas.
+ */
+export const newsReads = mysqlTable(
+  "news_reads",
+  {
+    userId: varchar("user_id", { length: 36 })
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    itemId: varchar("item_id", { length: 64 }).notNull(),
+    readAt: datetime("read_at", { fsp: 3 }).notNull(),
+  },
+  (table) => [primaryKey({ columns: [table.userId, table.itemId] })],
+);
+
+/**
  * Credenciais de somente leitura do feed do marketplace (ADR-004, #27). Guarda
  * só o SHA-256 da chave, mostrada ao dono uma única vez. No máximo uma ativa
  * (revoked_at null); revogar grava a data e a próxima consulta é recusada.

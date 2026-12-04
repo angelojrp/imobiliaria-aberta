@@ -37,6 +37,7 @@ import {
   verifications,
   visits,
 } from "../src/db/schema.js";
+import type { NewsPublicKeys } from "../src/news/trust.js";
 
 export const TEST_BASE_URL = "https://imobiliaria-exemplo.test";
 export const TEST_INSTALL_CODE = "codigo-de-teste-9876";
@@ -121,6 +122,8 @@ export async function createTestApp(
     alertCap?: GlobalCap;
     /** Avisos do alerta disparados pelas respostas (#175); desligado por padrão. */
     alertDispatch?: boolean | { clock: () => Date };
+    /** Novidades (#204): chaves públicas de teste e relógio. */
+    news?: { keys?: NewsPublicKeys; clock?: () => Date };
   } = {},
 ) {
   const config = loadConfig({
@@ -137,6 +140,8 @@ export async function createTestApp(
     UPDATE_CHECK_URL: "",
     // Sem link do assistente por padrão; os testes dele passam a URL.
     UPDATE_WIZARD_URL: "",
+    // Sem Novidades pela rede; os testes delas passam o endereço, o fetch e as chaves.
+    NEWS_FEED_URL: "",
     // Sem SMTP_* do ambiente: cada teste diz se a hospedagem define o e-mail de envio.
     SMTP_HOST: undefined,
     SMTP_USER: undefined,
