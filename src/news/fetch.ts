@@ -323,19 +323,29 @@ export function createNewsFeed(options: NewsFeedOptions): NewsFeedService {
     const at = now();
     const previous = await readStored();
     if (!isStale(previous, at)) return;
+    let feed: VerifiedFeed;
     try {
-      const feed = await download(previous, at);
+      feed = await download(previous, at);
       await store({ checkedAt: at.toISOString(), ok: true, feed });
-      await pruneReads(
-        db,
-        feed.items.map((item) => item.id),
-      );
     } catch (error) {
       // Só o motivo vai ao log, nunca o conteúdo do feed.
       const reason =
         error instanceof FeedRejected ? error.reason : ((error as { name?: string }).name ?? "");
       log.warn({ reason }, "Novidades: busca do feed falhou; o feed guardado continua valendo");
       await store({ checkedAt: at.toISOString(), ok: false, feed: previous?.feed ?? null });
+      return;
+    }
+    // Fora do try: uma falha aqui não pode trocar o feed novo, já guardado, pelo anterior.
+    try {
+      await pruneReads(
+        db,
+        feed.items.map((item) => item.id),
+      );
+    } catch (error) {
+      log.warn(
+        { error: (error as { name?: string }).name },
+        "Novidades: falha ao limpar as marcas de lida",
+      );
     }
   }
 
@@ -344,7 +354,10 @@ export function createNewsFeed(options: NewsFeedOptions): NewsFeedService {
     prefixes,
     async current() {
       if (!enabled) return null;
-      return (await readStored())?.feed ?? null;
+      const feed = (await readStored())?.feed ?? null;
+      // Feed vencido não vale, nem o guardado depois de buscas que falharam (contrato: expiresAt).
+      if (feed && !(Date.parse(feed.expiresAt) > now().getTime())) return null;
+      return feed;
     },
     refresh,
     trigger() {

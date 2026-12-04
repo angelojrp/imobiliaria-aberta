@@ -16,6 +16,7 @@ import { createGlobalCap, type GlobalCap } from "./contacts/form-guard.js";
 import { createRetentionScheduler, type RetentionScheduler } from "./contacts/retention.js";
 import { contentSecurityPolicy } from "./csp.js";
 import type { Database } from "./db/client.js";
+import { parseInstallMethod } from "./install-stats/contract.js";
 import { createInstallStats, type InstallStatsService } from "./install-stats/send.js";
 import { createStorage, type MediaStorage } from "./media/storage.js";
 import { createNewsFeed, type NewsFeedService } from "./news/fetch.js";
@@ -255,7 +256,7 @@ export async function buildApp(
   const stats = createInstallStats({
     db,
     url: maintenance ? "" : config.STATS_URL,
-    installMethod: config.INSTALL_METHOD ?? "unknown",
+    installMethod: parseInstallMethod(config.INSTALL_METHOD),
     log: app.log,
     ...(typeof installStatsDeps === "object" ? { now: installStatsDeps.clock } : {}),
     ...(fetch ? { fetch } : {}),

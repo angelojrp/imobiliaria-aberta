@@ -38,13 +38,7 @@
               "application/json": {
                 "schema": {
                   "type": "object",
-                  "required": [
-                    "version",
-                    "generatedAt",
-                    "installationVersion",
-                    "advertiser",
-                    "offers"
-                  ],
+                  "required": ["version", "generatedAt", "advertiser", "offers"],
                   "properties": {
                     "version": {
                       "type": "string",
@@ -60,7 +54,7 @@
                       "anyOf": [
                         {
                           "type": "string",
-                          "description": "Versão do Open Real Estate instalada no site (X.Y.Z), para saber se a instalação está atualizada; null quando desconhecida. Desde a 1.1."
+                          "description": "Versão do Open Real Estate instalada no site (X.Y.Z), para saber se a instalação está atualizada; null quando desconhecida. Desde a 1.1, opcional como todo campo de um MINOR."
                         },
                         {
                           "type": "null"

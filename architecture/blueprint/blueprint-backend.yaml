@@ -617,7 +617,7 @@ marketplace_feed:
     - "A conexão começa desligada: sem chave ativa, o feed responde 401. Só o dono liga, em /painel/marketplace (requireOwner, CSRF)."
     - "Credencial de somente leitura: 256 bits aleatórios com o prefixo ore_feed_, guardada só como SHA-256 e nunca na URL nem no log. No copiar e colar, mostrada uma única vez (página no-store). No máximo uma ativa; ativar outra (activateToken) revoga a anterior na mesma transação."
     - "Conexão por redirecionamento (#206, ADR-004), só com MARKETPLACE_URL e só o dono: descoberta de feed_authorization_endpoint e feed_credential_endpoint no openid-configuration do marketplace, ambos na mesma origem de MARKETPLACE_URL (sem eles, o painel avisa e oferece o copiar e colar). O POST /painel/marketplace/autorizar (CSRF) grava o pedido (hash do state, code_verifier, dono, validade de 10 min) e responde a página de passagem para a autorização, com response_type=code, client_id do documento de metadados (que lista o retorno), redirect_uri, state e PKCE S256."
-    - "Retorno (GET /painel/marketplace/retorno): o pedido do state é consumido antes de tudo, por DELETE (uso único); state desconhecido, usado, vencido ou de outra pessoa e iss diferente do emissor são recusados. A instalação gera a chave e a entrega por POST form-urlencoded ao feed_credential_endpoint (grant_type, code, code_verifier, client_id, redirect_uri, feed_url, feed_token), com redirect error e prazo de 10 s; só com 2xx a chave é ativada (connected_via redirect). Código, state, verifier e chave nunca vão para o log."
+    - "Retorno (GET /painel/marketplace/retorno): o pedido do state é consumido antes de tudo, por DELETE (uso único); state desconhecido, usado, vencido ou de outra pessoa e iss diferente do emissor (sem contar a barra do fim) são recusados. A instalação gera a chave e a entrega por POST form-urlencoded ao feed_credential_endpoint (grant_type, code, code_verifier, client_id, redirect_uri, feed_url, feed_token), com redirect error e prazo de 10 s; só com 2xx a chave é ativada (connected_via redirect). Código, state, verifier e chave nunca vão para o log."
     - "A conexão autoriza só a leitura do feed; quando e como as ofertas aparecem no marketplace é decisão dele, informada ao dono na tela de aprovação."
     - "Revogar (tela Marketplace ou Segurança) grava revoked_at; a consulta seguinte recebe 401. A chave só é lida do cabeçalho Authorization, nunca da URL."
     - "Só ofertas publicadas, disponíveis e marcadas para divulgação (listPublishedOffers com o filtro marketplace), com a localização de publicLocation."
@@ -688,7 +688,7 @@ news:
   schema: "docs/api/news-feed/, JSON Schema gerado dos schemas TypeBox; teste falha se ficar diferente"
   rules:
     - "Busca: GET no endereço exato de NEWS_FEED_URL, sem querystring acrescentada, cookie, Authorization, Referer, If-None-Match nem If-Modified-Since; User-Agent 'open-real-estate' sem a versão; redirect error, tempo-limite de 3 s, resposta de até 256 KiB."
-    - "Disparo no primeiro acesso do dia ao painel (dia de Brasília), no hook onResponse, sem segurar a resposta; falha tenta de novo depois de 1 hora. O último feed válido fica em app_settings e continua valendo quando a busca falha."
+    - "Disparo no primeiro acesso do dia ao painel (dia de Brasília), no hook onResponse, sem segurar a resposta; falha tenta de novo depois de 1 hora. O último feed válido fica em app_settings e continua valendo quando a busca falha, até o expiresAt dele; vencido, deixa de aparecer. A limpeza das marcas de lida roda depois de guardar o feed novo e, se falhar, só vai ao log."
     - "Envelope {format: 'ore-signed-json', keyId, payload (o JSON como texto), signature (Ed25519 em base64url sobre os bytes UTF-8 de payload)}, conferido com node:crypto antes do parse. keyId desconhecido, assinatura inválida, schema inválido, MAJOR mais novo, generatedAt anterior ao guardado ou expiresAt vencido: o feed inteiro é descartado e o log registra o motivo, sem o conteúdo."
     - "Chave pública (no máximo duas, para rotação) e prefixos de link permitidos ficam no código (src/news/trust.ts), não em variável de ambiente."
     - "Segmentação local: faixa de versão (mínima inclusiva, máxima exclusiva), UFs e municípios (código IBGE) dos imóveis cadastrados, papel de quem vê e conexão ao marketplace ativa. Filtros diferentes se somam; item com filtro desconhecido fica escondido. Nada sobre o que é mostrado ou lido volta ao serviço."
@@ -706,7 +706,7 @@ news:
 install_stats:
   status: implemented
   sources: "src/install-stats/: contract.ts (schema TypeBox fechado e faixas), consent.ts (escolha, id e chaves de app_settings), collect.ts (fatos do site lidos no envio), send.ts (reivindicação da semana, envio e último envio). Telas: passo final do /instalar (src/routes/installer.tsx), aviso único no Início (src/routes/panel/index.tsx) e /painel/estatisticas-anonimas (src/routes/panel/install-stats.tsx), com as views de src/views/install-stats.tsx."
-  configuration: "STATS_URL (https ou vazio; vazio desliga, qualquer que seja a escolha do dono) e INSTALL_METHOD (automatic, guided ou manual; ausente = unknown). STATS_URL começa vazio até o serviço do projeto existir."
+  configuration: "STATS_URL (https ou vazio; vazio desliga, qualquer que seja a escolha do dono) e INSTALL_METHOD (automatic, guided ou manual; ausente, vazio ou outro valor = unknown, sem impedir a inicialização). STATS_URL começa vazio até o serviço do projeto existir."
   schema: "docs/api/install-stats/, JSON Schema gerado dos schemas TypeBox; teste falha se ficar diferente"
   rules:
     - "Opt-in: só o dono escolhe (requireOwner, CSRF), no passo final do /instalar ou no aviso único do Início para instalações que já existem, sem opção pré-marcada, e muda nas configurações. Sem a escolha 'Informar', nenhuma requisição sai (teste obrigatório)."
@@ -718,6 +718,7 @@ install_stats:
     - "Com STATS_URL vazio, nem o passo do /instalar nem o aviso do Início aparecem; a página do dono continua e avisa que o envio está desligado."
     - "Chaves em app_settings: install_stats.consent (escolha, id, UF), install_stats.send (semana reivindicada por compare-and-swap do valor) e install_stats.last (o JSON enviado, a data e o status). Desligar apaga o id, install_stats.send e install_stats.last; mudar só a UF mantém o id."
     - "A escolha é conferida de novo depois de ler os dados e antes de gravar o resultado: desligar no meio de um envio não recria o registro."
+    - "Uma falha ao montar a prévia não derruba /painel/estatisticas-anonimas: a página abre sem a prévia, e o dono continua podendo desligar."
     - "features.team = mais de um usuário do painel; publishedOffers = ofertas com status published e available; features.portals = chave ativa do feed dos portais."
 
 # ─────────────────────────────────────────────────────────────────────────────

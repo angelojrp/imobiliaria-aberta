@@ -1,6 +1,6 @@
 import { generateKeyPairSync, type KeyObject, sign } from "node:crypto";
 import { readFileSync } from "node:fs";
-import { eq } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import { createListing } from "../src/catalog/catalog.js";
 import type { PropertyInput } from "../src/catalog/forms.js";
@@ -535,6 +535,42 @@ describe("Novidades no painel", async () => {
     await app.newsFeed.refresh();
     const marks = await db.select({ itemId: newsReads.itemId }).from(newsReads);
     expect(marks.map((mark) => mark.itemId)).toEqual(["para-todos"]);
+  });
+
+  it("um feed guardado vencido deixa de aparecer, mesmo com as buscas falhando", async () => {
+    const owner = await loginWithLink(app, mailer, seeded.owner.email);
+    await openPanel(owner);
+    expect((await openPanel(owner)).body).toContain("Dica para todos");
+    // O serviço sai do ar e o feed guardado passa do expiresAt (2026-12-18T12:00:00Z).
+    response = () => new TypeError("fetch failed");
+    clock = new Date("2026-12-18T12:00:01Z");
+    await app.newsFeed.refresh();
+    expect(feed.calls).toHaveLength(2);
+    const page = await openPanel(owner, "/painel/novidades");
+    expect(page.statusCode).toBe(200);
+    expect(page.body).not.toContain("Dica para todos");
+    expect(page.body).not.toContain("Falha corrigida na versão nova");
+  });
+
+  it("uma falha ao limpar as marcas de lida não troca o feed novo pelo anterior", async () => {
+    await app.newsFeed.refresh();
+    clock = new Date(NOW.getTime() + DAY);
+    response = () =>
+      envelope(payloadOf([item("so-o-novo")], { generatedAt: "2026-12-05T12:00:00Z" }));
+    // news_reads indisponível: a limpeza falha depois de o feed novo ser guardado.
+    await db.execute(sql`RENAME TABLE news_reads TO news_reads_fora`);
+    try {
+      await app.newsFeed.refresh();
+    } finally {
+      await db.execute(sql`RENAME TABLE news_reads_fora TO news_reads`);
+    }
+    const [stored] = await db
+      .select({ value: appSettings.value })
+      .from(appSettings)
+      .where(eq(appSettings.key, NEWS_FEED_KEY));
+    const value = JSON.parse(stored?.value ?? "{}");
+    expect(value.ok).toBe(true);
+    expect(value.feed.items.map((entry: { id: string }) => entry.id)).toEqual(["so-o-novo"]);
   });
 
   it("o resumo semanal lista as Novidades da semana, para o papel de cada um", async () => {

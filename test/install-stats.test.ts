@@ -4,6 +4,7 @@ import { Value } from "typebox/value";
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import { createListing, findProperty, publishOffer } from "../src/catalog/catalog.js";
 import type { PropertyInput } from "../src/catalog/forms.js";
+import { loadConfig } from "../src/config.js";
 import { appSettings } from "../src/db/schema.js";
 import { appVersion, buildStats, databaseInfo, majorMinor } from "../src/install-stats/collect.js";
 import {
@@ -13,7 +14,12 @@ import {
   SEND_KEY,
   STATS_KEYS,
 } from "../src/install-stats/consent.js";
-import { InstallStats, installStatsJsonSchema, offerRange } from "../src/install-stats/contract.js";
+import {
+  InstallStats,
+  installStatsJsonSchema,
+  offerRange,
+  parseInstallMethod,
+} from "../src/install-stats/contract.js";
 import { STATS_REQUEST_HEADERS, STATS_RETRY_MS } from "../src/install-stats/send.js";
 import {
   browse,
@@ -59,6 +65,22 @@ describe("contrato das estatísticas anônimas", () => {
       "utf8",
     );
     expect(JSON.parse(published)).toEqual(JSON.parse(JSON.stringify(installStatsJsonSchema())));
+  });
+
+  it("INSTALL_METHOD fora da lista vira unknown, sem impedir a aplicação de iniciar", () => {
+    expect(parseInstallMethod("automatic")).toBe("automatic");
+    expect(parseInstallMethod(" Manual ")).toBe("manual");
+    expect(parseInstallMethod("")).toBe("unknown");
+    expect(parseInstallMethod("outro")).toBe("unknown");
+    expect(parseInstallMethod(undefined)).toBe("unknown");
+    const env = {
+      DATABASE_URL: "mysql://u:p@127.0.0.1:3306/ore",
+      BASE_URL: "https://imobiliaria-exemplo.test",
+      AUTH_SECRET: "x".repeat(32),
+    };
+    for (const value of ["", "Manual", "qualquer"]) {
+      expect(loadConfig({ ...env, INSTALL_METHOD: value }).INSTALL_METHOD).toBe(value);
+    }
   });
 
   it("calcula faixas e versões sem números exatos", () => {

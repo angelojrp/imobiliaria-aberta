@@ -78,7 +78,14 @@ export const installStatsPanelRoutes: FastifyPluginAsyncTypebox<{
       site.identity(),
       stats.readConsent(),
       stats.lastSend(),
-      stats.preview(),
+      // A prévia não pode derrubar a página que tem o botão de desligar.
+      stats.preview().catch((error: unknown) => {
+        request.log.warn(
+          { error: (error as { name?: string }).name },
+          "estatísticas anônimas: prévia indisponível",
+        );
+        return null;
+      }),
     ]);
     const shell = panelShell(request, reply, identity.name);
     const sharing = consent?.choice === "share";

@@ -20,6 +20,14 @@ export type OfferRange = (typeof OFFER_RANGES)[number];
 export const INSTALL_METHODS = ["automatic", "guided", "manual", "unknown"] as const;
 export type InstallMethod = (typeof INSTALL_METHODS)[number];
 
+/** INSTALL_METHOD como veio do ambiente: sem maiúsculas e espaços; valor fora da lista vira `unknown`. */
+export function parseInstallMethod(value: string | undefined): InstallMethod {
+  const method = (value ?? "").trim().toLowerCase();
+  return (INSTALL_METHODS as readonly string[]).includes(method)
+    ? (method as InstallMethod)
+    : "unknown";
+}
+
 export const DATABASE_ENGINES = ["mysql", "mariadb"] as const;
 export type DatabaseEngine = (typeof DATABASE_ENGINES)[number];
 

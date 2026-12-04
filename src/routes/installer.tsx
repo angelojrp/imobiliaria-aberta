@@ -678,7 +678,7 @@ export const installerRoutes: FastifyPluginAsyncTypebox<InstallerOptions> = asyn
       reply.header("cache-control", "no-store");
       const owner = await ownerOf(request, reply);
       if (!owner) return reply.redirect((await installed()) ? "/entrar" : "/instalar", 303);
-      if (email.source() === "hosting") return reply.redirect("/painel", 303);
+      if (email.source() === "hosting") return reply.redirect(finalStep(), 303);
       reply.type("text/html; charset=utf-8");
       if (request.query.pronto && email.source() === "panel") {
         return reply.send(
@@ -740,7 +740,7 @@ export const installerRoutes: FastifyPluginAsyncTypebox<InstallerOptions> = asyn
         siteName: name,
       });
       if (result.ok) return reply.redirect("/instalar/email?pronto=1", 303);
-      if (result.status === 409) return reply.redirect("/painel", 303);
+      if (result.status === 409) return reply.redirect(finalStep(), 303);
       const html = await emailPage(reply, owner.user.email, {
         values: typedEmailValues(request.body),
         error: result.error,

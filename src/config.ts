@@ -59,10 +59,9 @@ export const ConfigSchema = Type.Object({
   // qualquer que seja a escolha. Começa vazio até o serviço do projeto estar no ar.
   STATS_URL: Type.String({ default: "", pattern: "^(https://[^\\s]+)?$" }),
   // Forma de instalação, gravada pelo assistente (automatic ou guided) ou pelo roteiro
-  // manual (manual). Vai nas estatísticas anônimas; sem a variável, vai "unknown".
-  INSTALL_METHOD: Type.Optional(
-    Type.Union([Type.Literal("automatic"), Type.Literal("guided"), Type.Literal("manual")]),
-  ),
+  // manual (manual). Vai nas estatísticas anônimas; ausente, vazia ou com outro valor,
+  // vai "unknown". Um valor errado não impede a aplicação de iniciar: é só um rótulo.
+  INSTALL_METHOD: Type.Optional(Type.String()),
 
   // Endereço do marketplace (emissor OpenID Connect) para "Entrar com Google" (#37) e
   // para a conexão do feed por redirecionamento (#206). Vazio desliga as duas opções;

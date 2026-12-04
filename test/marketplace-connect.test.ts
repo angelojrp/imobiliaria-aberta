@@ -251,6 +251,15 @@ describe("conexão com o marketplace por redirecionamento", async () => {
     expect(await db.select().from(marketplaceCredentials)).toEqual([]);
   });
 
+  it("aceita o iss do emissor com a barra no fim (RFC 9207)", async () => {
+    const started = await startConnect(app, jar);
+    const back = new URL(fake.approveFeed(authorizationUrl(started)), TEST_BASE_URL);
+    back.searchParams.set("iss", `${fake.issuer.replace(/\/+$/, "")}/`);
+    const returned = await browse(app, jar, { url: `${back.pathname}${back.search}` });
+    expect(notice(returned)).toBe("conectada");
+    expect(fake.feedCredentials).toHaveLength(1);
+  });
+
   it("a recusa no marketplace não muda nada", async () => {
     const started = await startConnect(app, jar);
     const returned = await browse(app, jar, { url: fake.denyFeed(authorizationUrl(started)) });

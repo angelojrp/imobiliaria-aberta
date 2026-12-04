@@ -437,7 +437,8 @@ export const marketplacePanelRoutes: FastifyPluginAsyncTypebox<MarketplacePanelO
         }
         if (error) return reply.redirect(back("conexao-cancelada"), 303);
         // RFC 9207: quando o marketplace informa o emissor, ele tem de ser o configurado.
-        if (!code || (iss !== undefined && iss !== issuer)) {
+        // O emissor configurado vem sem a barra do fim (marketplaceIssuer); o iss também.
+        if (!code || (iss !== undefined && iss.replace(/\/+$/, "") !== issuer)) {
           request.log.warn("marketplace: retorno da conexão recusado (código ou emissor)");
           return reply.redirect(back("conexao-invalida"), 303);
         }
