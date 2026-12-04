@@ -537,6 +537,23 @@ describe("Novidades no painel", async () => {
     expect(marks.map((mark) => mark.itemId)).toEqual(["para-todos"]);
   });
 
+  it("guarda um feed válido acima de 64 KiB (app_settings em MEDIUMTEXT)", async () => {
+    const items = Array.from({ length: 20 }, (_, index) =>
+      item(`grande-${index}`, { title: `Aviso grande ${index}`, body: "x".repeat(4000) }),
+    );
+    const text = envelope(payloadOf(items));
+    expect(text.length).toBeGreaterThan(65_535);
+    response = () => text;
+    await app.newsFeed.refresh();
+    const [stored] = await db
+      .select({ value: appSettings.value })
+      .from(appSettings)
+      .where(eq(appSettings.key, NEWS_FEED_KEY));
+    const value = JSON.parse(stored?.value ?? "{}");
+    expect(value.ok).toBe(true);
+    expect(value.feed.items).toHaveLength(20);
+  });
+
   it("um feed guardado vencido deixa de aparecer, mesmo com as buscas falhando", async () => {
     const owner = await loginWithLink(app, mailer, seeded.owner.email);
     await openPanel(owner);

@@ -8,6 +8,7 @@ import {
   decimal,
   index,
   int,
+  mediumtext,
   mysqlTable,
   primaryKey,
   smallint,
@@ -36,7 +37,11 @@ import type { TrafficSource } from "../stats/model.js";
 /** Configurações da instalação definidas pelo painel (ex.: dados do instalador). */
 export const appSettings = mysqlTable("app_settings", {
   key: varchar("key", { length: 100 }).primaryKey(),
-  value: text("value").notNull(),
+  /**
+   * MEDIUMTEXT (até 16 MiB): o feed de Novidades guardado (#204) pode passar dos
+   * 64 KiB de um TEXT, porque a resposta aceita vai até 256 KiB.
+   */
+  value: mediumtext("value").notNull(),
   updatedAt: timestamp("updated_at").notNull().defaultNow().onUpdateNow(),
 });
 

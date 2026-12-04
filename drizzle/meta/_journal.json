@@ -225,6 +225,13 @@
       "when": 1796417083932,
       "tag": "0031_novidades_lidas",
       "breakpoints": true
+    },
+    {
+      "idx": 32,
+      "version": "5",
+      "when": 1796421159810,
+      "tag": "0032_estado_maior_em_app_settings",
+      "breakpoints": true
     }
   ]
 }
