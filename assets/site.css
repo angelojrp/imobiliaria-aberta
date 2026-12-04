@@ -3753,3 +3753,25 @@ form.inline {
 [data-share-send][hidden] {
   display: none;
 }
+
+/* Novidades do projeto (#204, ADR-014) */
+.news-item h2 {
+  margin: 0;
+  font-size: 18px;
+  overflow-wrap: anywhere;
+}
+.news-body {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  overflow-wrap: anywhere;
+}
+.news-body p,
+.news-body ul,
+.news-body ol {
+  margin: 0;
+}
+.news-body ul,
+.news-body ol {
+  padding-left: 20px;
+}

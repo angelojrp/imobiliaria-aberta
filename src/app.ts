@@ -17,6 +17,8 @@ import { createRetentionScheduler, type RetentionScheduler } from "./contacts/re
 import { contentSecurityPolicy } from "./csp.js";
 import type { Database } from "./db/client.js";
 import { createStorage, type MediaStorage } from "./media/storage.js";
+import { createNewsFeed, type NewsFeedService } from "./news/fetch.js";
+import type { NewsPublicKeys } from "./news/trust.js";
 import { WeeklyDigestScheduler } from "./pending/digest.js";
 import { createPortalKeys } from "./portals/keys.js";
 import { aboutRoutes } from "./routes/about.js";
@@ -77,6 +79,11 @@ export interface AppDeps {
    * desligam, menos os do resumo, que passam o relógio.
    */
   weeklyDigest?: boolean | { clock: () => Date };
+  /**
+   * Novidades do projeto (#204): os testes passam as chaves públicas de um par
+   * gerado na hora e o relógio. Sem NEWS_FEED_URL, a busca fica desligada.
+   */
+  news?: { keys?: NewsPublicKeys; clock?: () => Date };
 }
 
 declare module "fastify" {
@@ -85,6 +92,8 @@ declare module "fastify" {
     weeklyDigest: WeeklyDigestScheduler | null;
     /** Disparo dos avisos do alerta de imóvel novo (#175); null quando desligado ou em manutenção. */
     alertDispatcher: AlertDispatcher | null;
+    /** Feed de Novidades do projeto (#204); desligado com NEWS_FEED_URL vazio. */
+    newsFeed: NewsFeedService;
   }
 }
 
@@ -112,6 +121,7 @@ export async function buildApp(
     alertCap = createGlobalCap(ALERT_HOURLY_CAP),
     alertDispatch = true,
     weeklyDigest = true,
+    news: newsDeps = {},
   }: AppDeps,
   options: { logStream?: NodeJS.WritableStream } = {},
 ) {
@@ -254,12 +264,24 @@ export async function buildApp(
     log: app.log,
     ...(fetch ? { fetch } : {}),
   });
+  // Novidades (#204, ADR-014): o feed é buscado depois da resposta do painel.
+  const news = createNewsFeed({
+    db,
+    url: maintenance ? "" : config.NEWS_FEED_URL,
+    log: app.log,
+    ...(newsDeps.keys ? { keys: newsDeps.keys } : {}),
+    ...(newsDeps.clock ? { now: newsDeps.clock } : {}),
+    ...(fetch ? { fetch } : {}),
+  });
+  app.decorate("newsFeed", news);
+  app.addHook("onClose", async () => news.idle());
   await app.register(panelRoutes, {
     db,
     auth,
     site,
     storage,
     updates,
+    news,
     wizardUrl: config.UPDATE_WIZARD_URL,
     baseUrl: config.BASE_URL,
     secret: config.AUTH_SECRET,
@@ -276,7 +298,7 @@ export async function buildApp(
   const digest =
     weeklyDigest && !maintenance
       ? new WeeklyDigestScheduler(
-          { db, mailer: appMailer, site, baseUrl: config.BASE_URL, log: app.log },
+          { db, mailer: appMailer, site, baseUrl: config.BASE_URL, log: app.log, news },
           typeof weeklyDigest === "object" ? weeklyDigest.clock : undefined,
         )
       : null;

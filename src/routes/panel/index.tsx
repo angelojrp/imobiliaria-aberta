@@ -12,6 +12,8 @@ import { MAX_PHOTO_BYTES, MAX_PHOTOS_PER_UPLOAD } from "../../catalog/photos.js"
 import { countContacts, listContacts } from "../../contacts/contacts.js";
 import type { Database } from "../../db/client.js";
 import type { MediaStorage } from "../../media/storage.js";
+import type { NewsFeedService } from "../../news/fetch.js";
+import { loadPanelNews } from "../../news/news.js";
 import { listExpiringAuthorizations } from "../../owners/owners.js";
 import { readDigestPreference, writeDigestPreference } from "../../pending/digest.js";
 import { parseStaleDays } from "../../pending/model.js";
@@ -23,6 +25,7 @@ import { INSTALLED_VERSION, type UpdateChecker, updateWizardLink } from "../../u
 import { NewContactsPending } from "../../views/contacts.js";
 import { Notice } from "../../views/forms.js";
 import { Icon } from "../../views/icons.js";
+import { NewsCard, NewsSecurityBanner } from "../../views/news.js";
 import { ExpiringAuthorizationsPending } from "../../views/owner.js";
 import { PanelHead, PanelPage, panelShell } from "../../views/panel.js";
 import { DigestBox, PendingList, pendingSummary } from "../../views/pending.js";
@@ -39,6 +42,7 @@ import { emailPanelRoutes } from "./email.js";
 import { googlePanelRoutes } from "./google.js";
 import { marketplacePanelRoutes } from "./marketplace.js";
 import { neighborhoodPanelRoutes } from "./neighborhoods.js";
+import { newsPanelRoutes } from "./news.js";
 import { portalPanelRoutes } from "./portals.js";
 import { profileRoutes } from "./profile.js";
 import { securityRoutes } from "./security.js";
@@ -85,6 +89,8 @@ export interface PanelOptions {
   site: SiteSettings;
   storage: MediaStorage;
   updates: UpdateChecker;
+  /** Feed de Novidades do projeto (#204); desligado com NEWS_FEED_URL vazio. */
+  news: NewsFeedService;
   /** Página do assistente de atualização (vazio desliga o link) e endereço público do site. */
   wizardUrl?: string;
   baseUrl?: string;
@@ -113,6 +119,7 @@ export async function panelRoutes(app: FastifyInstance, opts: PanelOptions): Pro
     site,
     storage,
     updates,
+    news,
     email,
     portals,
     secret,
@@ -140,6 +147,12 @@ export async function panelRoutes(app: FastifyInstance, opts: PanelOptions): Pro
     const memberId =
       context.user.role === "broker" ? await memberIdOfUser(db, context.user.id) : null;
     request.panel = { ...context, memberId };
+  });
+
+  // Novidades (#204): o primeiro acesso do dia ao painel busca o feed depois
+  // da resposta, sem segurar a página; a página mostra o feed guardado.
+  app.addHook("onResponse", async (request) => {
+    if (request.panel && request.method === "GET") news.trigger();
   });
 
   // Envio de fotos (multipart). Registrado antes do hook de CSRF: o token do
@@ -198,6 +211,7 @@ export async function panelRoutes(app: FastifyInstance, opts: PanelOptions): Pro
       contactTotals,
       newContacts,
       expiring,
+      panelNews,
     ] = await Promise.all([
       listPasskeys(db, user.id),
       site.identity(),
@@ -207,6 +221,7 @@ export async function panelRoutes(app: FastifyInstance, opts: PanelOptions): Pro
       countContacts(db, actor, now),
       listContacts(db, actor, "new", now, PENDING_CONTACTS),
       listExpiringAuthorizations(db, actor, now),
+      loadPanelNews(db, news, user),
     ]);
     const code = request.query.aviso;
     const notice =
@@ -251,6 +266,7 @@ export async function panelRoutes(app: FastifyInstance, opts: PanelOptions): Pro
         ) : (
           ""
         )}
+        <NewsSecurityBanner news={panelNews} csrf={shell.csrf} />
         {passkeys.length === 0 ? (
           <div class="alert alert-info" role="status">
             <Icon name="info" />
@@ -280,6 +296,7 @@ export async function panelRoutes(app: FastifyInstance, opts: PanelOptions): Pro
             csrf={shell.csrf}
           />
         </div>
+        <NewsCard news={panelNews} />
         <section class="stats" aria-label="Resumo">
           <a class="box stat" href="/painel/imoveis">
             <b class="num" safe>
@@ -424,6 +441,7 @@ export async function panelRoutes(app: FastifyInstance, opts: PanelOptions): Pro
   await app.register(dataPanelRoutes, { db, site, storage, prefix: "/dados" });
   await app.register(catalogRoutes, { db, site, storage, baseUrl, secret, prefix: "/imoveis" });
   await app.register(demandPanelRoutes, { db, site, prefix: "/demandas" });
+  await app.register(newsPanelRoutes, { db, site, news, prefix: "/novidades" });
   await app.register(statsPanelRoutes, { db, site, prefix: "/estatisticas" });
   await app.register(contactPanelRoutes, { db, site, prefix: "/contatos" });
   await app.register(agendaPanelRoutes, { db, site, baseUrl, secret, prefix: "/agenda" });
