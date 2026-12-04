@@ -86,7 +86,7 @@ Cuidados:
 - Guarde o `AUTH_SECRET` no gerenciador de senhas e não o compartilhe. Se ele mudar, todas as sessões do painel são encerradas.
 - Não use o `INSTALL_CODE` em outro lugar. Quem souber o código antes de você concluir a instalação consegue criar o acesso de dono.
 - Deixe `TRUST_PROXY` vazio, a menos que a hospedagem informe o endereço do proxy que repassa o IP dos visitantes.
-- As demais variáveis têm valores padrão e não precisam ser criadas. Uma delas, `UPDATE_CHECK_URL`, permite desligar o aviso de versão nova: veja o [roteiro de atualização](updating.md#como-saber-que-há-versão-nova). Outra, `MARKETPLACE_URL`, liga o "Entrar com Google" pela conta do marketplace; vazia, a entrada é só por passkey e link por e-mail.
+- As demais variáveis têm valores padrão e não precisam ser criadas. Uma delas, `UPDATE_CHECK_URL`, permite desligar o aviso de versão nova: veja o [roteiro de atualização](updating.md#como-saber-que-há-versão-nova). Outra, `MARKETPLACE_URL`, liga o "Entrar com Google" pela conta do marketplace; vazia, a entrada é só por passkey e link por e-mail. O guia [O que a instalação busca e envia](privacy.md) lista todas as comunicações do site com serviços de fora e como desligar cada uma.
 
 ## 5. Publique o site
 

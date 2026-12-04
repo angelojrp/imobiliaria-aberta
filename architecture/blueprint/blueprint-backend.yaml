@@ -14,6 +14,7 @@ decisions:
   - ../../docs/adr/adr-010-estatisticas-sem-rastrear-visitantes.md
   - ../../docs/adr/adr-012-exportacao-e-importacao-dos-dados.md
   - ../../docs/adr/adr-013-demandas-de-compra-ou-aluguel.md
+  - ../../docs/adr/adr-014-novidades-e-estatisticas-da-instalacao.md
 
 description: >
   Escopo backend: código em src/, rotas, views, banco, autenticação, mídia,
@@ -668,6 +669,41 @@ demands:
     - "Visibilidade private (padrão) ou marketplace, escolhida no formulário."
     - "Saída da instalação só por listShareableDemands: conexão do marketplace ativa, demanda active e visibility marketplace, pela projeção ShareableDemand (id, finalidade, tipo, município, bairro, faixa de preço, updated_at). Nome, contato, observações e autor nunca saem."
     - "Formulário validado por parseDemand: município da UF escolhida, bairro do mesmo município, mínimo até o máximo, mensagens fixas por campo; a importação usa a mesma função."
+
+# ─────────────────────────────────────────────────────────────────────────────
+# NOVIDADES DO PROJETO (ADR-014, #204)
+# ─────────────────────────────────────────────────────────────────────────────
+
+news:
+  status: planned
+  sources: "src/news/ (contract.ts, trust.ts com a chave pública e os prefixos de link, fetch.ts), a implementar na #204"
+  configuration: "NEWS_FEED_URL (https ou vazio; vazio desliga). Começa vazio até o serviço do projeto existir; a mudança do padrão sai nas notas da versão, em Configuração."
+  schema: "docs/api/news-feed/, JSON Schema gerado dos schemas TypeBox; teste falha se ficar diferente"
+  rules:
+    - "Busca: GET no endereço exato de NEWS_FEED_URL, sem querystring acrescentada, cookie, Authorization, Referer, If-None-Match nem If-Modified-Since; User-Agent 'open-real-estate' sem a versão; redirect error, tempo-limite de 3 s, resposta de até 256 KiB."
+    - "Disparo no primeiro acesso do dia ao painel (dia de Brasília), no hook onResponse, sem segurar a resposta; falha tenta de novo depois de 1 hora. O último feed válido fica em app_settings e continua valendo quando a busca falha."
+    - "Envelope {format: 'ore-signed-json', keyId, payload (o JSON como texto), signature (Ed25519 em base64url sobre os bytes UTF-8 de payload)}, conferido com node:crypto antes do parse. keyId desconhecido, assinatura inválida, schema inválido, MAJOR mais novo, generatedAt anterior ao guardado ou expiresAt vencido: o feed inteiro é descartado e o log registra o motivo, sem o conteúdo."
+    - "Chave pública (no máximo duas, para rotação) e prefixos de link permitidos ficam no código (src/news/trust.ts), não em variável de ambiente."
+    - "Segmentação local: faixa de versão (mínima inclusiva, máxima exclusiva), UFs e municípios (código IBGE) dos imóveis cadastrados, papel de quem vê e conexão ao marketplace ativa. Filtros diferentes se somam; item com filtro desconhecido fica escondido. Nada sobre o que é mostrado ou lido volta ao serviço."
+    - "Conteúdo: título em texto simples (até 120); texto em Markdown limitado (até 4.000: parágrafos, ênfase, listas, links), renderizado por código próprio que escapa tudo antes; sem HTML, imagem nem style. Links só https, sem usuário e senha, com prefixo da lista permitida, e rel noopener noreferrer; item com link fora da lista é descartado. No máximo 100 itens; tipos security, release, tip, marketplace, community."
+    - "A busca das Novidades não lê o id das estatísticas nem serve para contar instalações (ADR-014 §1). O feed guardado e as marcas de lida não entram na exportação (ADR-012)."
+
+# ─────────────────────────────────────────────────────────────────────────────
+# ESTATÍSTICAS ANÔNIMAS DA INSTALAÇÃO (ADR-014, #205)
+# ─────────────────────────────────────────────────────────────────────────────
+
+install_stats:
+  status: planned
+  sources: "src/install-stats/ (contrato, coleta e envio), a implementar na #205"
+  configuration: "STATS_URL (https ou vazio; vazio desliga, qualquer que seja a escolha do dono) e INSTALL_METHOD (automatic, guided ou manual; ausente = unknown). STATS_URL começa vazio até o serviço do projeto existir."
+  schema: "docs/api/install-stats/, JSON Schema gerado dos schemas TypeBox; teste falha se ficar diferente"
+  rules:
+    - "Opt-in: só o dono escolhe (requireOwner, CSRF), no passo final do /instalar ou no aviso único do Início para instalações que já existem, sem opção pré-marcada, e muda nas configurações. Sem a escolha 'Informar', nenhuma requisição sai (teste obrigatório)."
+    - "Lista fechada (ADR-014 §6): version, installationId (UUID v4 criado ao ligar; desligar apaga), week (segunda-feira, dia de Brasília), app.version, database.engine e database.version (MAJOR.MINOR), node.version (MAJOR.MINOR), installMethod, publishedOffers (0, 1-10, 11-50, 51+ das ofertas no ar), features.marketplace, features.portals, features.team (booleanos) e uf (só com a caixa à parte marcada; senão null). Campo novo exige emenda do ADR e MINOR do contrato."
+    - "Nunca sai: domínio, endereço, nome comercial, contatos, município, cidades, números exatos, e-mails, nomes, dados de quem visita, dados de terceiros (ADR-011) nem as estatísticas dos anúncios (ADR-010)."
+    - "Envio: POST JSON para STATS_URL no primeiro acesso da semana a qualquer página, no hook onResponse, com a semana reivindicada em app_settings por escrita condicional antes de enviar; sem cookie, Authorization nem Referer; User-Agent 'open-real-estate'; redirect error; tempo-limite de 5 s. Só o status da resposta é lido; o corpo é ignorado. Falha vai ao log sem o conteúdo e tenta de novo depois de 1 hora, na mesma semana."
+    - "As configurações mostram o JSON exato do último envio (data e resultado) e uma prévia do próximo. A escolha, o id e o último envio ficam em app_settings e não entram na exportação; a importação não os altera."
+    - "Desligado nos testes por padrão (como o resumo semanal), com relógio e fetch injetáveis."
 
 # ─────────────────────────────────────────────────────────────────────────────
 # TESTES
