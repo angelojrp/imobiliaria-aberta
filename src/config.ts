@@ -49,8 +49,9 @@ export const ConfigSchema = Type.Object({
     pattern: "^(https://[^\\s]+)?$",
   }),
 
-  // Endereço do marketplace (emissor OpenID Connect) para "Entrar com Google" (#37).
-  // Vazio desliga a opção; o acesso local (passkey e e-mail) não depende dele.
+  // Endereço do marketplace (emissor OpenID Connect) para "Entrar com Google" (#37) e
+  // para a conexão do feed por redirecionamento (#206). Vazio desliga as duas opções;
+  // o acesso local (passkey e e-mail) e a chave para copiar não dependem dele.
   MARKETPLACE_URL: Type.String({ default: "", pattern: "^(https?://[^\\s?#]+)?$" }),
 
   // Página do assistente de atualização, aberta pelo link do aviso de versão nova.
