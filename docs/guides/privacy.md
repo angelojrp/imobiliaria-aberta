@@ -1,0 +1,64 @@
+# O que a instalação busca e envia
+
+Este guia é para o dono do site. Ele lista cada comunicação do site com serviços de fora, o que vai em cada uma e como desligá-la. Nenhuma delas leva dados de quem visita o site: as estatísticas dos anúncios ficam só no seu banco ([ADR-010](../adr/adr-010-estatisticas-sem-rastrear-visitantes.md)).
+
+As variáveis citadas aqui são definidas no painel da hospedagem, como as do [roteiro de instalação](installation.md#4-defina-as-variáveis-de-ambiente). Depois de mudar uma variável, reinicie a aplicação.
+
+## Resumo
+
+| Comunicação | Sentido | Ligada sem você escolher? | O que sai do site | Como desligar |
+| --- | --- | --- | --- | --- |
+| Aviso de versão nova | o site busca | sim | a versão instalada, no `User-Agent` | `UPDATE_CHECK_URL` vazia |
+| Link do assistente de atualização | você clica | não | o domínio e a versão, na URL | `UPDATE_WIZARD_URL` vazia |
+| Entrar com Google pela conta do marketplace | você entra | não, depende de `MARKETPLACE_URL` | o pedido de login | `MARKETPLACE_URL` vazia |
+| Conexão ao marketplace | o marketplace lê | não: só depois que você conecta | as ofertas marcadas para divulgação | desconectar no painel |
+| Novidades do projeto *(planejado, #204)* | o site busca | sim | nada além do pedido | `NEWS_FEED_URL` vazia |
+| Estatísticas anônimas *(planejado, #205)* | o site envia | **não**: só se você escolher "Informar" | a lista fechada abaixo | desligar nas configurações, ou `STATS_URL` vazia |
+
+Toda busca e todo envio feitos pelo site partem do servidor da hospedagem. Quem recebe vê o endereço IP desse servidor, nunca o seu nem o de quem visita o site.
+
+## Aviso de versão nova
+
+Quando você abre o painel, o site consulta a lista de versões publicadas do projeto, no máximo uma vez por dia. A consulta leva a versão instalada no cabeçalho `User-Agent` e nenhum outro dado do site. Para desligar, crie a variável `UPDATE_CHECK_URL` vazia e acompanhe as versões na página do projeto. Detalhes no [roteiro de atualização](updating.md#como-saber-que-há-versão-nova).
+
+O link **Atualizar com o assistente**, quando aparece no aviso, abre o assistente com o domínio do site e a versão instalada na URL. Isso só acontece se você clicar. Para tirar o link, crie `UPDATE_WIZARD_URL` vazia.
+
+## Marketplace
+
+- **Entrar com Google** usa a conta do marketplace, endereço definido em `MARKETPLACE_URL` ([ADR-003](../adr/adr-003-autenticacao-do-painel.md)). Com a variável vazia, a opção some, e a entrada é só por passkey e link por e-mail.
+- **A conexão ao marketplace** começa desligada. Depois que você conecta, o marketplace lê o feed das ofertas publicadas, disponíveis e marcadas para divulgação, sem proprietário, contatos, visitas, usuários nem estatísticas ([ADR-004](../adr/adr-004-conexao-com-o-marketplace.md), [o que o feed leva](../api/README.md#conteúdo)). Você desconecta quando quiser, na tela **Marketplace** ou em **Segurança**.
+
+## Novidades do projeto
+
+> **Planejado.** A regra está decidida no [ADR-014](../adr/adr-014-novidades-e-estatisticas-da-instalacao.md); o recurso chega com a issue [#204](https://github.com/angelojrp/open-real-estate/issues/204). Até o serviço do projeto estar no ar, `NEWS_FEED_URL` fica vazia e nada é buscado.
+
+O painel vai mostrar avisos do projeto: falhas de segurança explicadas, dicas de uso e comunicados.
+
+- **O que é buscado:** um arquivo de avisos, no máximo uma vez por dia, no primeiro acesso do dia ao painel.
+- **O que sai do site:** nada além do pedido. A busca não leva id, cookie, domínio, versão nem qualquer dado do site, e não serve para contar instalações.
+- **Quem vê o quê:** cada aviso pode valer só para uma versão, uma UF, um município, um papel ou para sites conectados ao marketplace. Quem decide o que mostrar é o seu site, com os dados dele; o serviço não sabe o que cada site mostra.
+- **Segurança:** os avisos são assinados pelo projeto, e o site descarta um arquivo sem assinatura válida. O texto aparece escapado, sem HTML, e os links só levam a endereços do projeto.
+- **Como desligar:** crie `NEWS_FEED_URL` vazia. O painel continua funcionando, sem Novidades.
+
+## Estatísticas anônimas da instalação
+
+> **Planejado.** A regra está decidida no [ADR-014](../adr/adr-014-novidades-e-estatisticas-da-instalacao.md); o recurso chega com a issue [#205](https://github.com/angelojrp/open-real-estate/issues/205).
+
+Com elas, o projeto sabe quantas instalações estão em uso, em quais versões e com qual banco, para priorizar correções e manter a lista de compatibilidade.
+
+- **Só com a sua escolha:** o `/instalar` pergunta, sem opção marcada. Em um site que já existe, o Início pergunta uma única vez. Sem a resposta "Informar", nada é enviado.
+- **Quando:** uma vez por semana, no primeiro acesso ao site na semana.
+- **O que é enviado, e nada além disso:**
+  - um id aleatório do site, que não tem ligação com o domínio nem com você (desligar apaga o id, e ligar de novo cria outro);
+  - a semana do envio;
+  - a versão do Open Real Estate;
+  - o banco (MySQL ou MariaDB) e a versão dele, e a versão do Node.js, sem o último número;
+  - a forma de instalação (assistente automático, assistente guiado ou roteiro manual);
+  - a faixa de ofertas no ar: 0, 1 a 10, 11 a 50 ou mais de 50;
+  - se o site está conectado ao marketplace, se o feed dos portais está ligado e se há mais de uma pessoa na equipe (sim ou não);
+  - a UF, só se você marcar essa opção à parte.
+- **O que nunca é enviado:** domínio, nome comercial, contatos, município, números exatos, e-mails, nomes, dados de quem visita, de interessados ou de proprietários, e as estatísticas dos anúncios.
+- **Ver o que foi enviado:** nas configurações, "Ver o que é enviado" mostra o conteúdo exato do último envio.
+- **Como desligar:** nas configurações, a qualquer momento; o envio para na hora. A variável `STATS_URL` vazia desliga o envio para todo o site, qualquer que seja a escolha.
+
+A exportação dos dados ([ADR-012](../adr/adr-012-exportacao-e-importacao-dos-dados.md)) não leva a escolha nem o id: um site novo, criado com os dados importados, pergunta de novo.

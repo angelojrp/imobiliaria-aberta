@@ -187,7 +187,7 @@ app.post("/:id/remover", { schema: { params, body }, onRequest: requireOwner }, 
 
 ## 7. Checklist de segurança
 
-Use em toda mudança que envolva autenticação, formulários, upload, dados pessoais ou o feed do marketplace.
+Use em toda mudança que envolva autenticação, formulários, upload, dados pessoais, o feed do marketplace ou a comunicação com o projeto (Novidades e estatísticas).
 
 **Sessão e acesso**
 
@@ -237,6 +237,15 @@ Use em toda mudança que envolva autenticação, formulários, upload, dados pes
 - [ ] Limite de requisições por credencial.
 - [ ] Demandas (#28): leitura para fora do painel só por `listShareableDemands`, que exige a conexão ativa, a demanda ativa e a visibilidade `marketplace`, e nunca leva nome, contato, observações nem autor ([§8.8](#88-demandas-de-compra-ou-aluguel-28)).
 - [ ] Feed dos portais (#174): chave só na querystring, nunca guardada nem no log, revogável pela tela; resposta 404 para chave errada ou trocada; leitura só por `listPortalOffers` e pendências por `offerIssues` ([§8.6](#86-feed-para-os-portais-174)).
+
+**Comunicação com o projeto ([ADR-014](../../docs/adr/adr-014-novidades-e-estatisticas-da-instalacao.md))**: Novidades e estatísticas anônimas. Detalhes em [§8.10](#810-novidades-e-estatísticas-anônimas-da-instalação-adr-014).
+
+- [ ] Feed das Novidades descartado inteiro sem assinatura Ed25519 válida sobre os bytes de `payload`, com `keyId` de uma chave pública do código; também descartado se for mais antigo que o guardado ou estiver vencido.
+- [ ] Conteúdo das Novidades escapado antes de qualquer marcação: título em texto simples, texto só com o Markdown limitado (parágrafos, ênfase, listas, links), sem HTML, imagem nem `style`; `make xss` verde.
+- [ ] Links das Novidades só `https`, sem usuário e senha, com prefixo da lista permitida de `trust.ts` e `rel="noopener noreferrer"`; item com link fora da lista é descartado.
+- [ ] Busca das Novidades sem querystring acrescentada, cookie, `Authorization`, versão no `User-Agent` nem cabeçalho condicional; com `redirect: "error"`, tempo-limite e limite de tamanho. Teste confere a requisição.
+- [ ] Nenhuma estatística sai sem a escolha "Informar" do dono, e o envio tem só os campos da lista fechada (schema com `additionalProperties: false`). Teste confere os dois.
+- [ ] Log das duas tarefas sem o conteúdo do feed, sem o corpo enviado e sem o id da instalação.
 
 ---
 
@@ -528,6 +537,32 @@ Regras e porquê no [ADR-013](../../docs/adr/adr-013-demandas-de-compra-ou-alugu
 - **Faça:** monte as imagens no navegador, com a foto do próprio site (`/fotos`, mesma origem) e os dados em atributos `data-*`. Nada de script inline, imagem de terceiros nem processamento no servidor.
 - **Não faça:** grave o texto editado: ele fica no navegador de quem divulga.
 - **Não faça:** abra a tela ou o link curto para rascunho: a tela pede oferta publicada e disponível, e o link curto, imóvel já publicado.
+
+---
+
+## 8.10. Novidades e estatísticas anônimas da instalação ([ADR-014](../../docs/adr/adr-014-novidades-e-estatisticas-da-instalacao.md))
+
+*Planejado:* Novidades na #204 e estatísticas na #205. Regras no blueprint (seções `news` e `install_stats`); para o dono, o guia [O que a instalação busca e envia](../../docs/guides/privacy.md).
+
+| Peça | Onde |
+| --- | --- |
+| Contrato do feed, chave pública e prefixos de link permitidos, busca e verificação | `src/news/` (`contract.ts`, `trust.ts`, `fetch.ts`) |
+| Contrato, coleta dos campos e envio das estatísticas | `src/install-stats/` |
+| Contratos publicados | `docs/api/news-feed/` e `docs/api/install-stats/` |
+| Variáveis | `NEWS_FEED_URL`, `STATS_URL` e `INSTALL_METHOD` em [`src/config.ts`](../../src/config.ts) |
+
+### Faça / não faça
+
+- **Faça:** confira a assinatura Ed25519 sobre os bytes de `payload` **antes** do parse, e só depois valide o schema, a versão, `generatedAt` e `expiresAt`. Qualquer falha descarta o feed inteiro e mantém o guardado.
+- **Faça:** renderize o texto das Novidades só pelo renderizador do Markdown limitado, que escapa tudo antes de gerar as tags permitidas. Título é texto simples. Todo link passa pela lista de prefixos de `trust.ts`; item com link fora dela é descartado.
+- **Faça:** aplique os filtros de público na instalação, com os dados dela; filtro desconhecido esconde o item.
+- **Faça:** monte o envio das estatísticas só pelo schema do contrato, com `additionalProperties: false`, e calcule as faixas no momento do envio. Guarde o JSON enviado byte a byte para "Ver o que é enviado".
+- **Faça:** dispare as duas tarefas no hook `onResponse`, sem segurar a resposta, com tempo-limite curto e nova tentativa só depois de uma hora; reivindique a semana das estatísticas no banco antes de enviar.
+- **Não faça:** acrescente querystring, cookie, `Authorization`, versão no `User-Agent` ou cabeçalho condicional (`If-None-Match`, `If-Modified-Since`) na busca das Novidades.
+- **Não faça:** leia o id das estatísticas, ou qualquer dado do site, no módulo das Novidades, nem use a busca delas para contar instalações.
+- **Não faça:** acrescente um campo às estatísticas sem emendar a lista fechada do ADR-014. Domínio, nome, contatos, município e números exatos nunca entram.
+- **Não faça:** envie estatística sem a escolha "Informar" do dono, nem leia o corpo da resposta do envio como instrução.
+- **Não faça:** ponha a chave pública ou a lista de links em variável de ambiente: as duas ficam no código, revisadas como o resto.
 
 ---
 
