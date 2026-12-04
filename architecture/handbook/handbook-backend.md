@@ -233,6 +233,7 @@ Use em toda mudança que envolva autenticação, formulários, upload, dados pes
 **Feed do marketplace**
 
 - [ ] Credencial de somente leitura, guardada como hash, revogável ([§8.5](#85-feed-do-marketplace-27)).
+- [ ] Conexão por redirecionamento (#206): só o dono; `state` de uso único, ligado ao dono e com validade; PKCE S256; entrega da chave só à origem de `MARKETPLACE_URL`, sem seguir redirecionamentos; chave fora da tela, da URL e do log.
 - [ ] Só ofertas autorizadas e sem dados internos nem dados de terceiros (proprietário, contatos, visitas, alertas): leitura por `listPublishedOffers({ marketplace: true })` e resposta pelo schema do contrato.
 - [ ] Limite de requisições por credencial.
 - [ ] Demandas (#28): leitura para fora do painel só por `listShareableDemands`, que exige a conexão ativa, a demanda ativa e a visibilidade `marketplace`, e nunca leva nome, contato, observações nem autor ([§8.8](#88-demandas-de-compra-ou-aluguel-28)).
@@ -428,18 +429,21 @@ Regras e porquê no [ADR-004](../../docs/adr/adr-004-conexao-com-o-marketplace.m
 | Peça | Onde |
 | --- | --- |
 | Schemas do contrato (`Feed`, `FeedOffer`...), `FEED_VERSION`, `FEED_PATH` e o limite | [`src/marketplace/contract.ts`](../../src/marketplace/contract.ts) |
-| Chave (`createConnection`, `revokeConnection`, `verifyToken`, `bearerToken`) e escolha das ofertas (`setOfferSharing`) | [`src/marketplace/credentials.ts`](../../src/marketplace/credentials.ts) |
+| Chave (`createConnection`, `activateToken`, `revokeConnection`, `verifyToken`, `bearerToken`) e escolha das ofertas (`setOfferSharing`) | [`src/marketplace/credentials.ts`](../../src/marketplace/credentials.ts) |
+| Conexão por redirecionamento (#206): descoberta, pedido com `state` e PKCE, consumo do pedido e entrega da chave | [`src/marketplace/connect.ts`](../../src/marketplace/connect.ts) |
 | Montagem do feed (`loadFeed`, `feedOffer`) | [`src/marketplace/feed.ts`](../../src/marketplace/feed.ts) |
 | OpenAPI e exemplo (`feedOpenApi`, `FEED_EXAMPLE`); saída em `docs/api/` por `npm run feed:openapi` | [`src/marketplace/openapi.ts`](../../src/marketplace/openapi.ts) |
 | Rota `GET /api/marketplace/v1/offers` | [`src/routes/marketplace-feed.ts`](../../src/routes/marketplace-feed.ts) |
 | Tela `/painel/marketplace` (só o dono) e o bloco na tela de Segurança | [`src/routes/panel/marketplace.tsx`](../../src/routes/panel/marketplace.tsx) e [`src/routes/panel/security.tsx`](../../src/routes/panel/security.tsx) |
-| Tabela `marketplace_credentials` e coluna `offers.share_on_marketplace` | [`src/db/schema.ts`](../../src/db/schema.ts) |
+| Tabelas `marketplace_credentials` e `marketplace_connection_requests`, coluna `offers.share_on_marketplace` | [`src/db/schema.ts`](../../src/db/schema.ts) |
 
 ### Faça / não faça
 
 - **Faça:** leia as ofertas do feed só por `listPublishedOffers(db, { marketplace: true })`, que soma o filtro de divulgação ao de publicada e disponível e já corta a localização.
 - **Faça:** um campo novo no feed entra primeiro no schema de `contract.ts`, como opcional (`null` quando sem valor), sobe o MINOR de `FEED_VERSION` e regenera o OpenAPI (`npm run feed:openapi`). O teste falha se o arquivo de `docs/api/` ficar diferente.
-- **Faça:** mude a chave só por `createConnection` e `revokeConnection`. A chave em texto só existe na resposta do `POST /painel/marketplace/conectar`, que renderiza a página (o painel manda `no-store`).
+- **Faça:** mude a chave só por `createConnection`, `activateToken` e `revokeConnection`. No copiar e colar, a chave em texto só existe na resposta do `POST /painel/marketplace/conectar`, que renderiza a página (o painel manda `no-store`). No redirecionamento (#206), só existe no corpo do `POST` ao `feed_credential_endpoint`, e só é ativada depois do `2xx`.
+- **Faça:** no retorno do redirecionamento, consuma o pedido do `state` (`consumeConnectionRequest`) antes de qualquer outra conferência, para que ele seja de uso único mesmo com `error` ou código ausente. Chamadas ao marketplace usam `redirect: "error"`, prazo e só endereços da mesma origem de `MARKETPLACE_URL`.
+- **Não faça:** registre no log o código, o `state` ou o `code_verifier` do redirecionamento, nem mostre a chave entregue ao marketplace.
 - **Não faça:** aceite a chave pela URL, grave-a no banco ou no log, nem a compare em texto: o banco guarda e consulta o SHA-256.
 - **Não faça:** tire campo, troque o tipo ou o sentido de um campo no `/v1`. Mudança incompatível é um `/v2` ao lado.
 - **Não faça:** devolva no feed algo que o anúncio do site não mostra.

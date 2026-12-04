@@ -179,12 +179,43 @@ export const marketplaceCredentials = mysqlTable(
     createdByUserId: varchar("created_by_user_id", { length: 36 }).references(() => users.id, {
       onDelete: "set null",
     }),
+    /**
+     * Como a chave chegou ao marketplace (#206): "manual" (o dono copiou e
+     * colou) ou "redirect" (entregue pela instalação depois da aprovação).
+     */
+    connectedVia: varchar("connected_via", { length: 16 })
+      .$type<"manual" | "redirect">()
+      .notNull()
+      .default("manual"),
     createdAt: datetime("created_at", { fsp: 3 }).notNull(),
     /** Última consulta aceita, gravada no máximo a cada alguns minutos. */
     lastUsedAt: datetime("last_used_at", { fsp: 3 }),
     revokedAt: datetime("revoked_at", { fsp: 3 }),
   },
   (table) => [index("marketplace_credentials_revoked_at_idx").on(table.revokedAt)],
+);
+
+/**
+ * Pedidos de conexão com o marketplace em andamento (#206): o dono foi ao
+ * marketplace aprovar e ainda não voltou. Guarda o hash do state e o
+ * code_verifier do PKCE; o retorno apaga a linha (uso único) e a linha vencida
+ * não vale. Nenhuma chave do feed passa por aqui.
+ */
+export const marketplaceConnectionRequests = mysqlTable(
+  "marketplace_connection_requests",
+  {
+    id: varchar("id", { length: 36 }).primaryKey(),
+    /** SHA-256 do state, em hexadecimal. */
+    stateHash: char("state_hash", { length: 64 }).notNull().unique(),
+    codeVerifier: varchar("code_verifier", { length: 128 }).notNull(),
+    /** Dono que começou o pedido: só ele conclui. */
+    userId: varchar("user_id", { length: 36 })
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    createdAt: datetime("created_at", { fsp: 3 }).notNull(),
+    expiresAt: datetime("expires_at", { fsp: 3 }).notNull(),
+  },
+  (table) => [index("marketplace_connection_requests_expires_at_idx").on(table.expiresAt)],
 );
 
 /**

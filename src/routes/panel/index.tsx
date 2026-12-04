@@ -96,6 +96,10 @@ export interface PanelOptions {
   portals: PortalKeys;
   /** "Entrar com Google" pela conta do marketplace (#37): ligado com MARKETPLACE_URL. */
   marketplaceLogin?: boolean;
+  /** Endereço do marketplace (MARKETPLACE_URL normalizado) para a conexão por redirecionamento (#206). */
+  marketplaceUrl?: string | null;
+  /** Cliente HTTP das chamadas ao marketplace; os testes passam um falso. */
+  fetch?: typeof fetch;
 }
 
 /**
@@ -408,7 +412,14 @@ export async function panelRoutes(app: FastifyInstance, opts: PanelOptions): Pro
   });
   await app.register(emailPanelRoutes, { site, email, prefix: "/email" });
   await app.register(googlePanelRoutes, { db, site, baseUrl, prefix: "/google" });
-  await app.register(marketplacePanelRoutes, { db, site, baseUrl, prefix: "/marketplace" });
+  await app.register(marketplacePanelRoutes, {
+    db,
+    site,
+    baseUrl,
+    issuer: opts.marketplaceUrl ?? null,
+    ...(opts.fetch ? { fetch: opts.fetch } : {}),
+    prefix: "/marketplace",
+  });
   await app.register(portalPanelRoutes, { db, site, portals, prefix: "/portais" });
   await app.register(dataPanelRoutes, { db, site, storage, prefix: "/dados" });
   await app.register(catalogRoutes, { db, site, storage, baseUrl, secret, prefix: "/imoveis" });

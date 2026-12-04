@@ -56,7 +56,7 @@ export interface AppDeps {
   migrationError?: unknown;
   /** Armazenamento das fotos; por padrão, o disco local em MEDIA_DIR. */
   storage?: MediaStorage;
-  /** Cliente HTTP da consulta de versões; os testes passam um falso. */
+  /** Cliente HTTP da consulta de versões e das chamadas ao marketplace; os testes passam um falso. */
   fetch?: typeof fetch;
   /**
    * Limpeza dos dados de terceiros disparada por requisição (ADR-011 §3). Os
@@ -266,6 +266,8 @@ export async function buildApp(
     email,
     portals,
     marketplaceLogin: marketplaceUrl !== null,
+    marketplaceUrl,
+    ...(fetch ? { fetch } : {}),
     prefix: "/painel",
   });
 
