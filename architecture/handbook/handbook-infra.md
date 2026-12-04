@@ -145,7 +145,7 @@ O corretor atualiza pelo mesmo caminho da instalação (Git ou ZIP), seguindo o 
 - **Atualização pelo assistente** ([#133](https://github.com/angelojrp/open-real-estate/issues/133)): o modo Atualizar do wizard (seção 5) atualiza sozinho só as versões cujo intervalo não tem as seções Migrações nem Configuração, pelas marcas do `release.json`. Nos outros casos, guia a atualização com backup obrigatório ([#136](https://github.com/angelojrp/open-real-estate/issues/136)); o `release.json` traz também o texto dessas seções (`notes`).
 - **Pré-versões** não são geradas pelo fluxo. O disparo manual do `release.yml` numa branch monta o ZIP como artefato, para testar antes de publicar.
 
-Nos testes, `createTestApp()` deixa `UPDATE_CHECK_URL` e `UPDATE_WIZARD_URL` vazios; os testes de atualização passam um `fetch` falso em `buildApp`.
+Nos testes, `createTestApp()` deixa `UPDATE_CHECK_URL`, `UPDATE_WIZARD_URL` e `NEWS_FEED_URL` vazios; os testes de atualização passam um `fetch` falso em `buildApp`.
 
 ---
 
