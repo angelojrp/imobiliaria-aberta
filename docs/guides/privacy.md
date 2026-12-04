@@ -13,7 +13,7 @@ As variáveis citadas aqui são definidas no painel da hospedagem, como as do [r
 | Entrar com Google pela conta do marketplace | você entra | não, depende de `MARKETPLACE_URL` | o pedido de login | `MARKETPLACE_URL` vazia |
 | Conexão ao marketplace | o marketplace lê | não: só depois que você conecta | as ofertas marcadas para divulgação | desconectar no painel |
 | Novidades do projeto | o site busca | sim | nada além do pedido | `NEWS_FEED_URL` vazia |
-| Estatísticas anônimas *(planejado, #205)* | o site envia | **não**: só se você escolher "Informar" | a lista fechada abaixo | desligar nas configurações, ou `STATS_URL` vazia |
+| Estatísticas anônimas | o site envia | **não**: só se você escolher "Informar" | a lista fechada abaixo | desligar em **Painel → Estatísticas anônimas**, ou `STATS_URL` vazia |
 
 Toda busca e todo envio feitos pelo site partem do servidor da hospedagem. Quem recebe vê o endereço IP desse servidor, nunca o seu nem o de quem visita o site.
 
@@ -43,12 +43,12 @@ O painel mostra avisos do projeto: falhas de segurança explicadas, dicas de uso
 
 ## Estatísticas anônimas da instalação
 
-> **Planejado.** A regra está decidida no [ADR-014](../adr/adr-014-novidades-e-estatisticas-da-instalacao.md); o recurso chega com a issue [#205](https://github.com/angelojrp/open-real-estate/issues/205).
+> Até o serviço do projeto estar no ar, `STATS_URL` fica vazia: a pergunta não aparece e nada é enviado. A versão que ligar o serviço avisa nas notas, em Configuração. A regra está no [ADR-014](../adr/adr-014-novidades-e-estatisticas-da-instalacao.md), e o formato do envio, no [contrato publicado](../api/install-stats/README.md).
 
 Com elas, o projeto sabe quantas instalações estão em uso, em quais versões e com qual banco, para priorizar correções e manter a lista de compatibilidade.
 
-- **Só com a sua escolha:** o `/instalar` pergunta, sem opção marcada. Em um site que já existe, o Início pergunta uma única vez. Sem a resposta "Informar", nada é enviado.
-- **Quando:** uma vez por semana, no primeiro acesso ao site na semana.
+- **Só com a sua escolha:** o último passo do `/instalar` pergunta, sem opção marcada. Em um site que já existe, o Início pergunta ao dono uma única vez. Sem a resposta "Informar", nada é enviado.
+- **Quando:** uma vez por semana, no primeiro acesso ao site na semana (a partir de segunda-feira, horário de Brasília), depois da resposta à página. O envio tem tempo-limite de 5 segundos e não leva cookie; se falhar, o site funciona normalmente e tenta de novo uma hora depois. A resposta do serviço é ignorada, exceto se deu certo ou não.
 - **O que é enviado, e nada além disso:**
   - um id aleatório do site, que não tem ligação com o domínio nem com você (desligar apaga o id, e ligar de novo cria outro);
   - a semana do envio;
@@ -59,7 +59,7 @@ Com elas, o projeto sabe quantas instalações estão em uso, em quais versões 
   - se o site está conectado ao marketplace, se o feed dos portais está ligado e se há mais de uma pessoa na equipe (sim ou não);
   - a UF, só se você marcar essa opção à parte.
 - **O que nunca é enviado:** domínio, nome comercial, contatos, município, números exatos, e-mails, nomes, dados de quem visita, de interessados ou de proprietários, e as estatísticas dos anúncios.
-- **Ver o que foi enviado:** nas configurações, "Ver o que é enviado" mostra o conteúdo exato do último envio.
-- **Como desligar:** nas configurações, a qualquer momento; o envio para na hora. A variável `STATS_URL` vazia desliga o envio para todo o site, qualquer que seja a escolha.
+- **Ver o que foi enviado:** em **Painel → Estatísticas anônimas**, "Ver o que é enviado" mostra o conteúdo exato do último envio, com a data e o resultado, e uma prévia do próximo.
+- **Como desligar:** em **Painel → Estatísticas anônimas**, a qualquer momento; o envio para na hora, e o id e o registro do último envio são apagados. A variável `STATS_URL` vazia desliga o envio para todo o site, qualquer que seja a escolha.
 
 A exportação dos dados ([ADR-012](../adr/adr-012-exportacao-e-importacao-dos-dados.md)) não leva a escolha nem o id: um site novo, criado com os dados importados, pergunta de novo.

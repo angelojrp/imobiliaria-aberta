@@ -701,8 +701,8 @@ news:
 # ─────────────────────────────────────────────────────────────────────────────
 
 install_stats:
-  status: planned
-  sources: "src/install-stats/ (contrato, coleta e envio), a implementar na #205"
+  status: implemented
+  sources: "src/install-stats/: contract.ts (schema TypeBox fechado e faixas), consent.ts (escolha, id e chaves de app_settings), collect.ts (fatos do site lidos no envio), send.ts (reivindicação da semana, envio e último envio). Telas: passo final do /instalar (src/routes/installer.tsx), aviso único no Início (src/routes/panel/index.tsx) e /painel/estatisticas-anonimas (src/routes/panel/install-stats.tsx), com as views de src/views/install-stats.tsx."
   configuration: "STATS_URL (https ou vazio; vazio desliga, qualquer que seja a escolha do dono) e INSTALL_METHOD (automatic, guided ou manual; ausente = unknown). STATS_URL começa vazio até o serviço do projeto existir."
   schema: "docs/api/install-stats/, JSON Schema gerado dos schemas TypeBox; teste falha se ficar diferente"
   rules:
@@ -712,6 +712,10 @@ install_stats:
     - "Envio: POST JSON para STATS_URL no primeiro acesso da semana a qualquer página, no hook onResponse, com a semana reivindicada em app_settings por escrita condicional antes de enviar; sem cookie, Authorization nem Referer; User-Agent 'open-real-estate'; redirect error; tempo-limite de 5 s. Só o status da resposta é lido; o corpo é ignorado. Falha vai ao log sem o conteúdo e tenta de novo depois de 1 hora, na mesma semana."
     - "As configurações mostram o JSON exato do último envio (data e resultado) e uma prévia do próximo. A escolha, o id e o último envio ficam em app_settings e não entram na exportação; a importação não os altera."
     - "Desligado nos testes por padrão (como o resumo semanal), com relógio e fetch injetáveis."
+    - "Com STATS_URL vazio, nem o passo do /instalar nem o aviso do Início aparecem; a página do dono continua e avisa que o envio está desligado."
+    - "Chaves em app_settings: install_stats.consent (escolha, id, UF), install_stats.send (semana reivindicada por compare-and-swap do valor) e install_stats.last (o JSON enviado, a data e o status). Desligar apaga o id, install_stats.send e install_stats.last; mudar só a UF mantém o id."
+    - "A escolha é conferida de novo depois de ler os dados e antes de gravar o resultado: desligar no meio de um envio não recria o registro."
+    - "features.team = mais de um usuário do painel; publishedOffers = ofertas com status published e available; features.portals = chave ativa do feed dos portais."
 
 # ─────────────────────────────────────────────────────────────────────────────
 # TESTES
@@ -731,4 +735,5 @@ testing:
     - "Testes do catálogo limpam imóveis, ofertas, fotos e campos adicionais com resetCatalogData() antes de resetAuthData(); os contadores das estatísticas saem junto, pela cascata de offers."
     - "Requisições de teste ao site público que devem contar uma visita mandam um User-Agent de navegador (test/stats.test.ts); o padrão do app.inject não é robô e também conta."
     - "createTestApp() deixa NEWS_FEED_URL vazio; os testes das Novidades passam o endereço, um fetch falso e as chaves de um par Ed25519 gerado na hora (test/news.test.ts)."
+    - "createTestApp() deixa STATS_URL vazio, INSTALL_METHOD ausente e o envio das estatísticas desligado; os testes delas passam o endereço, um fetch falso e o relógio (test/install-stats.test.ts)."
     - "createTestApp() grava as fotos num diretório temporário próprio (MEDIA_DIR); as imagens de teste e os metadados fictícios ficam em test/fixtures/images.ts."
