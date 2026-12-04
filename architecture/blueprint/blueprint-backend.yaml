@@ -197,6 +197,7 @@ configuration:
       MEDIA_DIR,
       UPDATE_CHECK_URL,
       UPDATE_WIZARD_URL,
+      NEWS_FEED_URL,
     ]
   required_in_production:
     - "DATABASE_URL, BASE_URL (https://) e AUTH_SECRET (32+ caracteres)"
@@ -678,8 +679,8 @@ demands:
 # ─────────────────────────────────────────────────────────────────────────────
 
 news:
-  status: planned
-  sources: "src/news/ (contract.ts, trust.ts com a chave pública e os prefixos de link, fetch.ts), a implementar na #204"
+  status: implemented
+  sources: "src/news/: contract.ts (schemas TypeBox), trust.ts (chaves públicas e prefixos de link), fetch.ts (busca, assinatura e feed guardado), markdown.ts (Markdown limitado), audience.ts (segmentação local), reads.ts (marcas de lida), news.ts (o que cada pessoa vê). Telas: cartão e faixa de segurança no Início (src/routes/panel/index.tsx) e /painel/novidades (src/routes/panel/news.tsx), com as views de src/views/news.tsx."
   configuration: "NEWS_FEED_URL (https ou vazio; vazio desliga). Começa vazio até o serviço do projeto existir; a mudança do padrão sai nas notas da versão, em Configuração."
   schema: "docs/api/news-feed/, JSON Schema gerado dos schemas TypeBox; teste falha se ficar diferente"
   rules:
@@ -690,6 +691,10 @@ news:
     - "Segmentação local: faixa de versão (mínima inclusiva, máxima exclusiva), UFs e municípios (código IBGE) dos imóveis cadastrados, papel de quem vê e conexão ao marketplace ativa. Filtros diferentes se somam; item com filtro desconhecido fica escondido. Nada sobre o que é mostrado ou lido volta ao serviço."
     - "Conteúdo: título em texto simples (até 120); texto em Markdown limitado (até 4.000: parágrafos, ênfase, listas, links), renderizado por código próprio que escapa tudo antes; sem HTML, imagem nem style. Links só https, sem usuário e senha, com prefixo da lista permitida, e rel noopener noreferrer; item com link fora da lista é descartado. No máximo 100 itens; tipos security, release, tip, marketplace, community."
     - "A busca das Novidades não lê o id das estatísticas nem serve para contar instalações (ADR-014 §1). O feed guardado e as marcas de lida não entram na exportação (ADR-012)."
+    - "Item fora do schema NewsItem (tipo desconhecido, campo além do limite, título com quebra de linha) é descartado sozinho; o resto do feed vale. Só o envelope, a assinatura, a versão, as datas e a forma do feed descartam o feed inteiro."
+    - "NEWS_PUBLIC_KEYS começa vazio até o serviço do projeto existir: sem chave, todo feed é descartado. Os testes injetam um par gerado na hora (buildApp news.keys)."
+    - "Marcas de lida em news_reads (user_id, item_id), por pessoa, apagadas em cascata com o usuário. Abrir /painel/novidades marca os itens mostrados; a faixa de segurança tem 'Marcar como lido' (POST /painel/novidades/lida, CSRF). Ao guardar um feed novo, saem as marcas de itens que não estão mais nele."
+    - "Resumo semanal (#156): lista as Novidades com data (dia de Brasília) na semana fechada que ele cobre, filtradas para o papel do destinatário, só com tipo e título."
 
 # ─────────────────────────────────────────────────────────────────────────────
 # ESTATÍSTICAS ANÔNIMAS DA INSTALAÇÃO (ADR-014, #205)
@@ -725,4 +730,5 @@ testing:
     - "Testes do catálogo limpam imóveis, ofertas, fotos, campos adicionais e contatos com resetCatalogData() antes de resetAuthData()."
     - "Testes do catálogo limpam imóveis, ofertas, fotos e campos adicionais com resetCatalogData() antes de resetAuthData(); os contadores das estatísticas saem junto, pela cascata de offers."
     - "Requisições de teste ao site público que devem contar uma visita mandam um User-Agent de navegador (test/stats.test.ts); o padrão do app.inject não é robô e também conta."
+    - "createTestApp() deixa NEWS_FEED_URL vazio; os testes das Novidades passam o endereço, um fetch falso e as chaves de um par Ed25519 gerado na hora (test/news.test.ts)."
     - "createTestApp() grava as fotos num diretório temporário próprio (MEDIA_DIR); as imagens de teste e os metadados fictícios ficam em test/fixtures/images.ts."

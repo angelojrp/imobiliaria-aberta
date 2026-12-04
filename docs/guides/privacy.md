@@ -12,7 +12,7 @@ As variáveis citadas aqui são definidas no painel da hospedagem, como as do [r
 | Link do assistente de atualização | você clica | não | o domínio e a versão, na URL | `UPDATE_WIZARD_URL` vazia |
 | Entrar com Google pela conta do marketplace | você entra | não, depende de `MARKETPLACE_URL` | o pedido de login | `MARKETPLACE_URL` vazia |
 | Conexão ao marketplace | o marketplace lê | não: só depois que você conecta | as ofertas marcadas para divulgação | desconectar no painel |
-| Novidades do projeto *(planejado, #204)* | o site busca | sim | nada além do pedido | `NEWS_FEED_URL` vazia |
+| Novidades do projeto | o site busca | sim | nada além do pedido | `NEWS_FEED_URL` vazia |
 | Estatísticas anônimas *(planejado, #205)* | o site envia | **não**: só se você escolher "Informar" | a lista fechada abaixo | desligar nas configurações, ou `STATS_URL` vazia |
 
 Toda busca e todo envio feitos pelo site partem do servidor da hospedagem. Quem recebe vê o endereço IP desse servidor, nunca o seu nem o de quem visita o site.
@@ -30,14 +30,15 @@ O link **Atualizar com o assistente**, quando aparece no aviso, abre o assistent
 
 ## Novidades do projeto
 
-> **Planejado.** A regra está decidida no [ADR-014](../adr/adr-014-novidades-e-estatisticas-da-instalacao.md); o recurso chega com a issue [#204](https://github.com/angelojrp/open-real-estate/issues/204). Até o serviço do projeto estar no ar, `NEWS_FEED_URL` fica vazia e nada é buscado.
+> Até o serviço do projeto estar no ar, `NEWS_FEED_URL` fica vazia e nada é buscado. A versão que ligar o serviço avisa nas notas, em Configuração.
 
-O painel vai mostrar avisos do projeto: falhas de segurança explicadas, dicas de uso e comunicados.
+O painel mostra avisos do projeto: falhas de segurança explicadas, dicas de uso e comunicados. Ficam no cartão **Novidades** do Início e na página da lista completa; um aviso de segurança aparece numa faixa no Início até você lê-lo. As Novidades da semana também entram no resumo semanal por e-mail.
 
 - **O que é buscado:** um arquivo de avisos, no máximo uma vez por dia, no primeiro acesso do dia ao painel.
 - **O que sai do site:** nada além do pedido. A busca não leva id, cookie, domínio, versão nem qualquer dado do site, e não serve para contar instalações.
 - **Quem vê o quê:** cada aviso pode valer só para uma versão, uma UF, um município, um papel ou para sites conectados ao marketplace. Quem decide o que mostrar é o seu site, com os dados dele; o serviço não sabe o que cada site mostra.
 - **Segurança:** os avisos são assinados pelo projeto, e o site descarta um arquivo sem assinatura válida. O texto aparece escapado, sem HTML, e os links só levam a endereços do projeto.
+- **O que fica no seu banco:** o último arquivo válido e quais avisos cada pessoa já leu. Nada sobre leitura volta ao projeto, e nada disso entra na exportação dos dados.
 - **Como desligar:** crie `NEWS_FEED_URL` vazia. O painel continua funcionando, sem Novidades.
 
 ## Estatísticas anônimas da instalação

@@ -546,11 +546,18 @@ Regras e porquê no [ADR-013](../../docs/adr/adr-013-demandas-de-compra-ou-alugu
 
 ## 8.10. Novidades e estatísticas anônimas da instalação ([ADR-014](../../docs/adr/adr-014-novidades-e-estatisticas-da-instalacao.md))
 
-*Planejado:* Novidades na #204 e estatísticas na #205. Regras no blueprint (seções `news` e `install_stats`); para o dono, o guia [O que a instalação busca e envia](../../docs/guides/privacy.md).
+Novidades implementadas na #204; estatísticas *planejadas* na #205. Regras no blueprint (seções `news` e `install_stats`); para o dono, o guia [O que a instalação busca e envia](../../docs/guides/privacy.md); para quem publica o feed, o [guia do contrato](../../docs/api/news-feed/README.md).
 
 | Peça | Onde |
 | --- | --- |
-| Contrato do feed, chave pública e prefixos de link permitidos, busca e verificação | `src/news/` (`contract.ts`, `trust.ts`, `fetch.ts`) |
+| Contrato do feed (schemas TypeBox) | [`src/news/contract.ts`](../../src/news/contract.ts) |
+| Chaves públicas e prefixos de link permitidos | [`src/news/trust.ts`](../../src/news/trust.ts) |
+| Busca, assinatura, feed guardado e disparo depois da resposta | [`src/news/fetch.ts`](../../src/news/fetch.ts) |
+| Markdown limitado | [`src/news/markdown.ts`](../../src/news/markdown.ts) |
+| Segmentação local e o que cada pessoa vê | [`src/news/audience.ts`](../../src/news/audience.ts), [`src/news/news.ts`](../../src/news/news.ts) |
+| Marcas de lida (`news_reads`) | [`src/news/reads.ts`](../../src/news/reads.ts) |
+| Cartão e faixa no Início, página `/painel/novidades` | [`src/routes/panel/index.tsx`](../../src/routes/panel/index.tsx), [`src/routes/panel/news.tsx`](../../src/routes/panel/news.tsx), [`src/views/news.tsx`](../../src/views/news.tsx) |
+| Novidades da semana no resumo | [`src/pending/digest.ts`](../../src/pending/digest.ts) |
 | Contrato, coleta dos campos e envio das estatísticas | `src/install-stats/` |
 | Contratos publicados | `docs/api/news-feed/` e `docs/api/install-stats/` |
 | Variáveis | `NEWS_FEED_URL`, `STATS_URL` e `INSTALL_METHOD` em [`src/config.ts`](../../src/config.ts) |
@@ -567,6 +574,8 @@ Regras e porquê no [ADR-013](../../docs/adr/adr-013-demandas-de-compra-ou-alugu
 - **Não faça:** acrescente um campo às estatísticas sem emendar a lista fechada do ADR-014. Domínio, nome, contatos, município e números exatos nunca entram.
 - **Não faça:** envie estatística sem a escolha "Informar" do dono, nem leia o corpo da resposta do envio como instrução.
 - **Não faça:** ponha a chave pública ou a lista de links em variável de ambiente: as duas ficam no código, revisadas como o resto.
+- **Faça:** confira cada item à parte (`acceptItem`): o item fora do schema ou com link fora da lista sai sozinho, e o resto do feed vale. Revalide o feed guardado ao ler do banco, como a consulta de versões.
+- **Faça:** mostre o texto pela variável `safeBody` de `renderNewsMarkdown`, nunca com `safe` desligado em outra string. O renderizador só gera `p`, `strong`, `em`, `ul`, `ol`, `li` e `a`.
 
 ---
 
