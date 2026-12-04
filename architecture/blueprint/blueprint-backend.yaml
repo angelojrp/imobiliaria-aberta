@@ -197,7 +197,10 @@ configuration:
       MEDIA_DIR,
       UPDATE_CHECK_URL,
       UPDATE_WIZARD_URL,
+      MARKETPLACE_URL,
       NEWS_FEED_URL,
+      STATS_URL,
+      INSTALL_METHOD,
     ]
   required_in_production:
     - "DATABASE_URL, BASE_URL (https://) e AUTH_SECRET (32+ caracteres)"

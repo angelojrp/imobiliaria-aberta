@@ -11,7 +11,7 @@ As variáveis citadas aqui são definidas no painel da hospedagem, como as do [r
 | Aviso de versão nova | o site busca | sim | a versão instalada, no `User-Agent` | `UPDATE_CHECK_URL` vazia |
 | Link do assistente de atualização | você clica | não | o domínio e a versão, na URL | `UPDATE_WIZARD_URL` vazia |
 | Entrar com Google pela conta do marketplace | você entra | não, depende de `MARKETPLACE_URL` | o pedido de login | `MARKETPLACE_URL` vazia |
-| Conexão ao marketplace | o marketplace lê | não: só depois que você conecta | as ofertas marcadas para divulgação | desconectar no painel |
+| Conexão ao marketplace | o marketplace lê | não: só depois que você conecta | as ofertas marcadas para divulgação e a versão instalada; ao conectar por redirecionamento, a chave e o endereço do feed | desconectar no painel |
 | Novidades do projeto | o site busca | sim | nada além do pedido | `NEWS_FEED_URL` vazia |
 | Estatísticas anônimas | o site envia | **não**: só se você escolher "Informar" | a lista fechada abaixo | desligar em **Painel → Estatísticas anônimas**, ou `STATS_URL` vazia |
 
@@ -26,7 +26,7 @@ O link **Atualizar com o assistente**, quando aparece no aviso, abre o assistent
 ## Marketplace
 
 - **Entrar com Google** usa a conta do marketplace, endereço definido em `MARKETPLACE_URL` ([ADR-003](../adr/adr-003-autenticacao-do-painel.md)). Com a variável vazia, a opção some, e a entrada é só por passkey e link por e-mail.
-- **A conexão ao marketplace** começa desligada. Depois que você conecta, o marketplace lê o feed das ofertas publicadas, disponíveis e marcadas para divulgação, sem proprietário, contatos, visitas, usuários nem estatísticas ([ADR-004](../adr/adr-004-conexao-com-o-marketplace.md), [o que o feed leva](../api/README.md#conteúdo)). Você desconecta quando quiser, na tela **Marketplace** ou em **Segurança**.
+- **A conexão ao marketplace** começa desligada. Depois que você conecta, o marketplace lê o feed das ofertas publicadas, disponíveis e marcadas para divulgação, sem proprietário, contatos, visitas, usuários nem estatísticas, e com a versão do Open Real Estate instalada ([ADR-004](../adr/adr-004-conexao-com-o-marketplace.md), [o que o feed leva](../api/README.md#conteúdo)). Com `MARKETPLACE_URL` e um marketplace que ofereça o redirecionamento, você conecta assim: aprova no marketplace e o site entrega a ele a chave e o endereço do feed numa chamada direta, sem mostrar a chave na tela. Nos outros casos, você copia a chave e a informa no marketplace. Você desconecta quando quiser, na tela **Marketplace** ou em **Segurança**.
 
 ## Novidades do projeto
 
