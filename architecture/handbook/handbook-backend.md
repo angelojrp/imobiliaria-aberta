@@ -546,7 +546,7 @@ Regras e porquê no [ADR-013](../../docs/adr/adr-013-demandas-de-compra-ou-alugu
 
 ## 8.10. Novidades e estatísticas anônimas da instalação ([ADR-014](../../docs/adr/adr-014-novidades-e-estatisticas-da-instalacao.md))
 
-Novidades implementadas na #204; estatísticas *planejadas* na #205. Regras no blueprint (seções `news` e `install_stats`); para o dono, o guia [O que a instalação busca e envia](../../docs/guides/privacy.md); para quem publica o feed, o [guia do contrato](../../docs/api/news-feed/README.md).
+Novidades implementadas na #204; estatísticas anônimas na #205. Regras no blueprint (seções `news` e `install_stats`); para o dono, o guia [O que a instalação busca e envia](../../docs/guides/privacy.md); para quem publica o feed, o [guia do contrato](../../docs/api/news-feed/README.md); para quem recebe as estatísticas, o [guia do envio](../../docs/api/install-stats/README.md).
 
 | Peça | Onde |
 | --- | --- |
@@ -558,8 +558,12 @@ Novidades implementadas na #204; estatísticas *planejadas* na #205. Regras no b
 | Marcas de lida (`news_reads`) | [`src/news/reads.ts`](../../src/news/reads.ts) |
 | Cartão e faixa no Início, página `/painel/novidades` | [`src/routes/panel/index.tsx`](../../src/routes/panel/index.tsx), [`src/routes/panel/news.tsx`](../../src/routes/panel/news.tsx), [`src/views/news.tsx`](../../src/views/news.tsx) |
 | Novidades da semana no resumo | [`src/pending/digest.ts`](../../src/pending/digest.ts) |
-| Contrato, coleta dos campos e envio das estatísticas | `src/install-stats/` |
-| Contratos publicados | `docs/api/news-feed/` e `docs/api/install-stats/` |
+| Contrato das estatísticas (schema fechado, faixas) | [`src/install-stats/contract.ts`](../../src/install-stats/contract.ts) |
+| Escolha do dono, id e chaves de `app_settings` | [`src/install-stats/consent.ts`](../../src/install-stats/consent.ts) |
+| Coleta dos campos no momento do envio | [`src/install-stats/collect.ts`](../../src/install-stats/collect.ts) |
+| Reivindicação da semana, envio e último envio | [`src/install-stats/send.ts`](../../src/install-stats/send.ts) |
+| Passo final do `/instalar`, aviso único no Início e `/painel/estatisticas-anonimas` | [`src/routes/installer.tsx`](../../src/routes/installer.tsx), [`src/routes/panel/index.tsx`](../../src/routes/panel/index.tsx), [`src/routes/panel/install-stats.tsx`](../../src/routes/panel/install-stats.tsx), [`src/views/install-stats.tsx`](../../src/views/install-stats.tsx) |
+| Contratos publicados | [`docs/api/news-feed/`](../../docs/api/news-feed/README.md) e [`docs/api/install-stats/`](../../docs/api/install-stats/README.md) (`npm run news:schema`, `npm run install-stats:schema`) |
 | Variáveis | `NEWS_FEED_URL`, `STATS_URL` e `INSTALL_METHOD` em [`src/config.ts`](../../src/config.ts) |
 
 ### Faça / não faça
