@@ -8,6 +8,7 @@ decisions:
   - ../../docs/adr/adr-002-stack-da-aplicacao.md
   - ../../docs/adr/adr-005-licenca-do-projeto.md
   - ../../docs/adr/adr-009-wizard-de-instalacao.md
+  - ../../docs/adr/adr-015-identidade-do-projeto.md
 
 description: >
   Escopo infra: requisitos de hospedagem, build e inicialização, ambiente
@@ -85,8 +86,9 @@ root_layout:
   - ".github/workflows/commits.yml — make commit-check nos PRs"
   - ".github/workflows/release.yml — release-please na main: PR de release, tag, ZIP, notas, ZIP na branch dist e back-merge"
   - ".github/workflows/wizard.yml — publica o wizard de instalação no GitHub Pages a partir da main"
-  - ".gitattributes — export-ignore do wizard/ no ZIP da release"
+  - ".gitattributes — export-ignore do wizard/ e da site/ no ZIP da release"
   - "wizard/ — wizard de instalação, página estática (ADR-009)"
+  - "site/ — marca, tokens e fonte do projeto para a landing page, fora da aplicação instalada (ADR-015)"
   - "release-please-config.json e .release-please-manifest.json — configuração e versão da última release"
   - "CHANGELOG.md — histórico das versões, gerado pelo release-please"
   - "scripts/check-docs.ts — links e caminhos da documentação"
@@ -95,7 +97,7 @@ root_layout:
   - "scripts/git-input.sh — extrai do git do host os dados dos scripts de versão"
   - "scripts/release-zip.sh — monta e testa o ZIP da versão (release.yml)"
   - "scripts/check-require.cjs — carrega dist/ com require() (sem top-level await)"
-  - "scripts/check-licenses.cjs — licenças das dependências (dependency_licenses) e dos arquivos de terceiros em assets/ (fonte e ícones: licença ao lado e aviso no NOTICE, ADR-008)"
+  - "scripts/check-licenses.cjs — licenças das dependências (dependency_licenses) e dos arquivos de terceiros em assets/ (fonte e ícones, ADR-008) e site/fonts/ (ADR-015): licença ao lado e aviso no NOTICE"
   - "LICENSE e NOTICE — Apache-2.0 (ADR-005)"
 
 local_environment:
@@ -128,7 +130,7 @@ tasks:
     test: "vitest run."
     build: "tsc -p tsconfig.build.json."
     require-check: "Carrega dist/ com require(), como o carregador da hospedagem."
-    license-check: "Licenças do package-lock.json contra dependency_licenses, e licença e NOTICE dos arquivos de terceiros em assets/."
+    license-check: "Licenças do package-lock.json contra dependency_licenses, e licença e NOTICE dos arquivos de terceiros em assets/ e site/fonts/."
     version-check: "Mesma versão no package.json, no package-lock.json e no .release-please-manifest.json."
     commit-check: "Padrão de commits em COMMIT_RANGE (padrão origin/develop..HEAD) e de PR_TITLE."
     release-notes: "Notas da release TAG (arquivo BODY do release-please) com Segurança, Migrações e Configuração; usado pelo release.yml."
@@ -156,6 +158,7 @@ dependency_licenses:
     - "Expressão SPDX com OR passa se uma opção for aceita; com AND, todas precisam ser."
     - "GPL, LGPL, AGPL e pacotes sem licença declarada são recusados; exceção só com novo ADR."
     - "A lista em scripts/check-licenses.cjs acompanha allowed."
+    - "OFL-1.1 só para arquivos de fonte em assets/fonts/ (ADR-008) e site/fonts/ (ADR-015), com OFL.txt ao lado e aviso no NOTICE."
 
 ci:
   workflow: ../../.github/workflows/ci.yml
@@ -346,3 +349,17 @@ installation_wizard:
     - "E-mail de envio (automático, opcional, #120): com domínio próprio e e-mail ativo na hospedagem, cria uma caixa com nome livre (painel@ ou outro, se ocupado) e grava SMTP_* na mesma troca das variáveis; uma caixa existente nunca é usada, trocada nem apagada. Sem e-mail ativo, no endereço temporário ou com a criação recusada, a etapa é pulada e a tela final orienta a configuração depois."
     - "Desfazer remove só o que o wizard criou na sessão (inclusive a caixa de e-mail, conferida pelo id devolvido na criação), na ordem inversa, e nunca o site principal da conta (apagá-lo numa conta com um único site removeu a conta inteira em 2026-11-30)."
     - "Toda alteração na conta é precedida de leitura do estado e de confirmação do corretor."
+
+# ─────────────────────────────────────────────────────────────────────────────
+# NOME E MARCA DO PROJETO
+# ─────────────────────────────────────────────────────────────────────────────
+project_brand:
+  name: "Imobiliária Aberta"
+  decision: ../../docs/adr/adr-015-identidade-do-projeto.md
+  guide: ../../docs/design/marca-do-projeto.md
+  location: "site/ — brand/ (SVGs), icons/, favicon, og-image.png, tokens.css e fonts/; export-ignore no .gitattributes"
+  rules:
+    - "Textos novos usam o nome Imobiliária Aberta e dizem que é um software. Identificadores gravados em dados ou usados em criptografia continuam open-real-estate (troca no produto e no repositório: #220)."
+    - "Logo, cores e fonte só na landing page; os sites instalados seguem o ADR-008, e o wizard mantém o próprio visual."
+    - "Cor, fonte, espaço, raio e sombra da landing só pelos tokens de site/tokens.css."
+    - "Par novo de texto e fundo entra em test/site-brand.test.ts (contraste AA)."

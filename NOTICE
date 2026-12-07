@@ -8,6 +8,9 @@ Este produto inclui arquivos de terceiros, cada um com a licença ao lado:
 - Fonte Figtree (assets/fonts/figtree.woff2), Copyright 2022 The Figtree
   Project Authors (https://github.com/erikdkennedy/figtree), sob a SIL Open
   Font License, Version 1.1 (assets/fonts/OFL.txt).
+- Fonte Inter (site/fonts/inter.woff2, fora do ZIP da release), Copyright 2020
+  The Inter Project Authors (https://github.com/rsms/inter), sob a SIL Open
+  Font License, Version 1.1 (site/fonts/OFL.txt).
 - Desenhos dos ícones de assets/icones.svg, do Lucide 0.469.0
   (https://lucide.dev), Copyright (c) Lucide Icons and Contributors, sob a
   licença ISC; parte deles deriva do Feather, Copyright (c) 2013-present Cole

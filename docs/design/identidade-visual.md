@@ -1,6 +1,6 @@
 # Identidade visual "Vitrine local"
 
-Guia do sistema visual do site público e do painel: tokens, componentes, pontos de quebra e o checklist de acessibilidade de cada tela. As decisões e o porquê estão no [ADR-008](../adr/adr-008-identidade-visual.md); as regras normativas, no [blueprint backend](../../architecture/blueprint/blueprint-backend.yaml); os passos de codificação, no [handbook backend](../../architecture/handbook/handbook-backend.md#4-views-tsx).
+Guia do sistema visual do site público e do painel de cada instalação (a marca do projeto, usada na landing page, tem o [próprio guia](marca-do-projeto.md)): tokens, componentes, pontos de quebra e o checklist de acessibilidade de cada tela. As decisões e o porquê estão no [ADR-008](../adr/adr-008-identidade-visual.md); as regras normativas, no [blueprint backend](../../architecture/blueprint/blueprint-backend.yaml); os passos de codificação, no [handbook backend](../../architecture/handbook/handbook-backend.md#4-views-tsx).
 
 A referência visual é a [proposta de UX (canvas)](https://claude.ai/artifact/2tZoUzCCeMePJPzP5LcKFm), aprovada em 29/11/2026, com acesso restrito ao mantenedor. Quando este guia e o canvas divergirem, vale este guia; corrija-o no mesmo PR que mudar a regra.
 

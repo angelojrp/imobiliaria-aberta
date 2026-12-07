@@ -95,7 +95,7 @@ Para testar com MariaDB, defina `DB_IMAGE=mariadb:11.4` no `.env` e rode `make c
 | `make test` | Testes contra o banco. |
 | `make build` | Gera `dist/`. |
 | `make require-check` | Carrega `dist/` com `require()`, como o carregador da hospedagem (pega top-level await). |
-| `make license-check` | Licenças das dependências contra a lista aceita ([ADR-005](../../docs/adr/adr-005-licenca-do-projeto.md)). |
+| `make license-check` | Licenças das dependências contra a lista aceita ([ADR-005](../../docs/adr/adr-005-licenca-do-projeto.md)), e licença e `NOTICE` dos arquivos de terceiros em `assets/` e `site/fonts/`. |
 | `make version-check` | Mesma versão no `package.json`, no `package-lock.json` e no `.release-please-manifest.json`. |
 | `make commit-check` | Padrão das mensagens de commit em `COMMIT_RANGE` (padrão `origin/develop..HEAD`) e em `PR_TITLE`, se definido. |
 | `make release-notes` | Usado pelo `release.yml`: notas da release `TAG` (as do release-please, no arquivo `BODY`) com as seções Segurança, Migrações e Configuração. |
@@ -188,3 +188,13 @@ Decisão: [ADR-009](../../docs/adr/adr-009-wizard-de-instalacao.md). Uma página
 - [ ] Alguma chamada nova altera a conta? Precisa ler o estado antes, pedir confirmação e ter o desfazer correspondente, que nunca toca no site principal.
 - [ ] Dependência ou domínio novo? Empacotado no repositório, licença na lista aceita e, se for API, no `connect-src` da CSP.
 - [ ] Adaptador novo ou alterado? `checkedAt` atualizado e evidência de instalação completa até o `/instalar` no PR.
+
+---
+
+## 6. Marca do projeto
+
+Decisão: [ADR-015](../../docs/adr/adr-015-identidade-do-projeto.md). Uso do logo e das cores: [guia da marca](../../docs/design/marca-do-projeto.md). A pasta `site/` guarda a marca, os tokens e a fonte da landing page, fora da aplicação instalada e do ZIP da release.
+
+- [ ] Cor, fonte ou medida nova na landing? Entra como token em `site/tokens.css`.
+- [ ] Par novo de texto e fundo? Entra em `test/site-brand.test.ts`, que confere o contraste AA.
+- [ ] Fonte nova em `site/fonts/`? Só OFL-1.1, com o `OFL.txt` ao lado e o aviso no `NOTICE` (`make license-check`).
