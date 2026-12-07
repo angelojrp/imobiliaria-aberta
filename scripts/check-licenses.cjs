@@ -40,20 +40,22 @@ for (const [path, info] of Object.entries(lock.packages ?? {})) {
   }
 }
 
-// Arquivos de terceiros copiados em assets/ (ADR-008): cada um precisa da
-// licença ao lado e do aviso no NOTICE.
+// Arquivos de terceiros copiados em assets/ (ADR-008) e site/fonts/ (ADR-015):
+// cada um precisa da licença ao lado e do aviso no NOTICE.
 const { existsSync, readdirSync } = require("node:fs");
 const root = resolve(__dirname, "..");
 const notice = readFileSync(resolve(root, "NOTICE"), "utf8");
-const VENDORED = [
-  // Fontes: só OFL-1.1, com o texto da licença na mesma pasta.
-  ...readdirSync(resolve(root, "assets/fonts"))
+// Fontes: só OFL-1.1, com o texto da licença na mesma pasta. A pasta site/ não
+// vai no ZIP da release, então pode faltar.
+function fonts(dir, notice) {
+  if (!existsSync(resolve(root, dir))) return [];
+  return readdirSync(resolve(root, dir))
     .filter((file) => file.endsWith(".woff2"))
-    .map((file) => ({
-      file: `assets/fonts/${file}`,
-      license: "assets/fonts/OFL.txt",
-      notice: "Figtree",
-    })),
+    .map((file) => ({ file: `${dir}/${file}`, license: `${dir}/OFL.txt`, notice }));
+}
+const VENDORED = [
+  ...fonts("assets/fonts", "Fonte Figtree"),
+  ...fonts("site/fonts", "Fonte Inter"),
   { file: "assets/icones.svg", license: "assets/icons-LICENSE.txt", notice: "Lucide" },
 ];
 for (const item of VENDORED) {
@@ -65,7 +67,7 @@ for (const item of VENDORED) {
 }
 
 if (failures.length > 0) {
-  console.error("Licenças não aceitas (ver ADR-005 e ADR-008):");
+  console.error("Licenças não aceitas (ver ADR-005, ADR-008 e ADR-015):");
   for (const failure of failures) console.error(`  ${failure}`);
   process.exit(1);
 }
