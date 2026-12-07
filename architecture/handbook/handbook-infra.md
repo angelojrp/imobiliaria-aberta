@@ -6,7 +6,7 @@ Guia prático para hospedagem, ambiente local e CI. Fonte normativa: [`../bluepr
 
 ## 1. Hospedagem da instalação
 
-A instalação roda em hospedagem compartilhada com **Node.js gerenciado** e **MySQL** ou **MariaDB**. A documentação descreve requisitos e não cita provedores pelo nome. As exceções são o [plano de referência](../../docs/adr/adr-002-stack-da-aplicacao.md#plano-de-referência) do ADR-002 e a interface e os adaptadores do [wizard de instalação](#5-wizard-de-instalação) ([ADR-009](../../docs/adr/adr-009-wizard-de-instalacao.md)).
+A instalação roda em hospedagem compartilhada com **Node.js gerenciado** e **MySQL** ou **MariaDB**. A documentação descreve requisitos e não cita provedores pelo nome. As exceções são o [plano de referência](../../docs/adr/adr-002-stack-da-aplicacao.md#plano-de-referência) do ADR-002, a interface e os adaptadores do [wizard de instalação](#5-wizard-de-instalação) ([ADR-009](../../docs/adr/adr-009-wizard-de-instalacao.md)) e o [link de afiliado](#7-link-de-afiliado-de-hospedagem) na landing page ([ADR-016](../../docs/adr/adr-016-link-de-afiliado.md)).
 
 | Etapa | O que a hospedagem executa |
 | --- | --- |
@@ -170,7 +170,7 @@ Decisão: [ADR-009](../../docs/adr/adr-009-wizard-de-instalacao.md). Uma página
 - **Testes:** `test/wizard-config.test.ts` confere as variáveis geradas contra o `loadConfig` e o leitor de URL do mysql2, inclusive senhas com caracteres especiais, e o `.env` contra o `util.parseEnv` do Node. `test/wizard-ui.test.ts` percorre as etapas com happy-dom e confere que nada secreto vai para o armazenamento do navegador e que a única requisição é a do `release.json`.
 
 - **Adaptadores** em `wizard/providers/<id>/`, `automatic` (API do provedor) ou `guided` (telas do painel). "Outro provedor" é o guiado genérico, sem imagens. Cada um declara `id`, `name`, `mode`, `requirements`, `steps`, `updateSteps` (backup, variáveis e envio do ZIP no roteiro guiado de atualização) e `checkedAt`; o automático implementa, por etapa, leitura do estado, plano, execução e desfazer.
-- **Nomes de provedores:** permitidos só na interface do wizard e em `wizard/providers/`. README, guias, ADRs, blueprints e handbooks continuam genéricos.
+- **Nomes de provedores:** no wizard, só na interface e em `wizard/providers/`. README, guias, ADRs, blueprints e handbooks continuam genéricos. O [link de afiliado](#7-link-de-afiliado-de-hospedagem) não entra no wizard.
 - **Segredos:** token e senhas só na memória da página. O progresso salvo no navegador não guarda segredo. `AUTH_SECRET`, `INSTALL_CODE` e as senhas do banco e da caixa de e-mail são gerados com `crypto.getRandomValues`. Segredos saem só para a hospedagem.
 - **CSP estrita:** `default-src 'self'`, `connect-src` limitado à própria página e às APIs dos adaptadores automáticos, `frame-ancestors 'none'`. Nenhum script, fonte ou estilo de terceiros, nenhum analytics. No GitHub Pages a CSP vai em `<meta>`, onde `frame-ancestors` não vale: a página se recusa a rodar dentro de frame por script. Nada de `style=` nem de script inline, que a CSP bloqueia.
 - **Conta da hospedagem:** nunca substituir nem apagar um site ou uma caixa de e-mail existente; nada de "sobrescrever". O desfazer remove só o que o wizard criou, na ordem inversa, e **nunca o site principal da conta**, que pode levar a conta inteira junto.
@@ -200,3 +200,17 @@ Decisão: [ADR-015](../../docs/adr/adr-015-identidade-do-projeto.md). Uso do log
 - [ ] Cor, fonte ou medida nova na landing? Entra como token em `site/tokens.css`.
 - [ ] Par novo de texto e fundo? Entra em `test/site-brand.test.ts`, que confere o contraste AA.
 - [ ] Fonte nova em `site/fonts/`? Só OFL-1.1, com o `OFL.txt` ao lado e o aviso no `NOTICE` (`make license-check`).
+
+---
+
+## 7. Link de afiliado de hospedagem
+
+Decisão: [ADR-016](../../docs/adr/adr-016-link-de-afiliado.md). Vale só para a landing page (`site/`), que ainda será criada na [#57](https://github.com/angelojrp/imobiliaria-aberta/issues/57).
+
+- [ ] Nome do provedor só nas seções "O que contratar" e do instalador; fora do título, dos metadados e das imagens.
+- [ ] URL só pela variável `HOSTING_AFFILIATE_URL` do GitHub Actions, aceita apenas com `https://` e escapada no `href`. Nenhum arquivo do repositório a contém.
+- [ ] Link com o rótulo visível "link de afiliado" e `rel="sponsored"`; rodapé com o aviso de comissão, sem custo a mais para o corretor.
+- [ ] Sem a variável, a página sai sem link, sem nome do provedor e sem o aviso. Teste os dois casos.
+- [ ] A página diz que o site funciona em qualquer hospedagem compatível e mostra os requisitos, com ou sem o link.
+- [ ] Nada de script, pixel ou banner do programa; nada de superlativo, comparação ou preço.
+- [ ] O link não aparece no `wizard/`, na aplicação nem em outro documento.
