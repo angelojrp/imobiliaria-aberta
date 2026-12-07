@@ -17,7 +17,7 @@ O projeto aberto não depende do marketplace nem da versão cloud: uma instalaç
 ## Princípios
 
 - **O corretor instala e administra.** A instalação, a atualização e a segurança cabem a quem não é técnico, com telas guiadas e mensagens claras.
-- **Hospedagem comum, sem provedor preferido.** O projeto descreve requisitos, e qualquer provedor que os atenda serve.
+- **Hospedagem comum, sem provedor obrigatório.** O projeto descreve requisitos, e qualquer provedor que os atenda serve. A landing page pode trazer um link de afiliado de hospedagem, sempre identificado ([ADR-016](../adr/adr-016-link-de-afiliado.md)).
 - **Dados de quem publica.** O compartilhamento com o marketplace ou com outros sistemas depende de autorização explícita e revogável. A exportação dos dados orienta a evolução.
 - **Simples para manter.** Poucas dependências, contratos explícitos e verificação automática, para que pessoas e agentes de IA contribuam com segurança.
 - **Mercado local.** Busca e cadastro acomodam a forma como moradores e corretores descrevem bairros, localidades e pontos de referência.

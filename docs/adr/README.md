@@ -21,3 +21,4 @@ Os ADRs registram **por que** uma regra existe. A regra vigente fica no [bluepri
 | [ADR-013 · Demandas de compra ou aluguel](adr-013-demandas-de-compra-ou-aluguel.md) | backend | Proposto · implementado na issue #28 |
 | [ADR-014 · Novidades e estatísticas anônimas da instalação](adr-014-novidades-e-estatisticas-da-instalacao.md) | backend | Proposto · implementado nas issues #204 e #205 |
 | [ADR-015 · Nome e identidade visual do projeto](adr-015-identidade-do-projeto.md) | transversal | Aceito · marca na issue #219, nome no produto na #220 |
+| [ADR-016 · Link de afiliado de hospedagem na landing page](adr-016-link-de-afiliado.md) | transversal | Aceito · implementação na issue #57 |

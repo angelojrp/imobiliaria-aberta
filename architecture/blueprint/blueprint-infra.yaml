@@ -44,7 +44,7 @@ hosting_requirements:
   installation_guide: ../../docs/guides/installation.md
   update_guide: ../../docs/guides/updating.md
   rules:
-    - "Documentação descreve requisitos, nunca nomes de provedores, exceto em reference_plan e em installation_wizard.provider_names_allowed_in (ADR-009)."
+    - "Documentação descreve requisitos, nunca nomes de provedores, exceto em reference_plan, em installation_wizard.provider_names_allowed_in (ADR-009) e em hosting_affiliate.provider_name_allowed_in (ADR-016)."
     - "Requisito novo ou alterado entra no README, no roteiro de instalação e nas verificações do instalador (src/installer/environment.ts) no mesmo PR."
   reference_plan: # ADR-002, Plano de referência. Parâmetro de recursos, não exigência.
     provider: Hostinger
@@ -363,3 +363,24 @@ project_brand:
     - "Logo, cores e fonte só na landing page; os sites instalados seguem o ADR-008, e o wizard mantém o próprio visual."
     - "Cor, fonte, espaço, raio e sombra da landing só pelos tokens de site/tokens.css."
     - "Par novo de texto e fundo entra em test/site-brand.test.ts (contraste AA)."
+
+# ─────────────────────────────────────────────────────────────────────────────
+# LINK DE AFILIADO DE HOSPEDAGEM (ADR-016)
+# ─────────────────────────────────────────────────────────────────────────────
+hosting_affiliate:
+  status: decided # ADR-016 (#158); implementação na #57
+  decision: ../../docs/adr/adr-016-link-de-afiliado.md
+  provider_name_allowed_in:
+    - "landing page (site/), seção 'O que contratar'"
+    - "landing page (site/), seção do instalador, junto da hospedagem com instalação automática"
+  eligible_provider: "com adaptador automático no wizard validado até o /instalar"
+  url: "variável de repositório HOSTING_AFFILIATE_URL do GitHub Actions, inserida na publicação; nunca em arquivo do repositório (testes e exemplos com endereço fictício)"
+  without_url: "página sem o link, sem o nome do provedor e sem o aviso de comissão; o texto genérico continua"
+  rules:
+    - 'Link com o rótulo visível ''link de afiliado'' ao lado e rel="sponsored"; rodapé explica que o projeto recebe comissão, sem custo a mais para o corretor.'
+    - "Publicação aceita só URL https:// e a escreve escapada no href."
+    - "Link comum: nenhum script, pixel, banner ou outro recurso do programa de afiliado na página."
+    - "A página sempre diz que o site funciona em qualquer hospedagem compatível e mostra os requisitos genéricos."
+    - "Sem superlativo, comparação nem preço do provedor; o nome não aparece no título, nos metadados nem nas imagens."
+    - "O link não entra no wizard, na aplicação instalada nem em outro material; o wizard segue em ordem alfabética, com 'Outro provedor'."
+    - "Trocar de provedor é decisão do mantenedor, por PR junto com a variável; provedor que deixa de ser elegível ou de atender aos requisitos tem a variável esvaziada e a página republicada."

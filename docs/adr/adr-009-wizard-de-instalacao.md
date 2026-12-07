@@ -95,6 +95,8 @@ O wizard só é útil se citar o provedor pelo nome: a tela inicial lista proved
 
 Citar um provedor no wizard não é recomendação: a tela inicial lista os adaptadores em ordem alfabética e sempre oferece "Outro provedor".
 
+O [ADR-016](adr-016-link-de-afiliado.md) (#158) registra uma terceira exceção, para o link de afiliado na landing page. Ele não muda o wizard, que continua sem o link.
+
 ### 7. Atualização pelo wizard
 
 (Acrescentado na [#133](https://github.com/angelojrp/imobiliaria-aberta/issues/133), épico [#137](https://github.com/angelojrp/imobiliaria-aberta/issues/137).) O wizard também atualiza um site que ele instalou, pelo mesmo adaptador automático e com as mesmas regras de token: uma chave nova, de validade curta, a cada atualização, nunca guardada. O modo automático só aplica versões de **baixo impacto**, as que não mudam o banco nem a configuração, conferidas pelas marcas que a publicação grava no `release.json` para cada versão do intervalo. Voltar atrás nesses casos é simples, porque o banco continua compatível. Com migração ou variável nova no intervalo, ou sem como conferir, o wizard não atualiza e aponta o [roteiro de atualização](../guides/updating.md), com backup.
