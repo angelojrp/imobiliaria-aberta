@@ -1,0 +1,2 @@
+ALTER TABLE `properties` ADD `responsible_member_id` varchar(36);--> statement-breakpoint
+ALTER TABLE `properties` ADD CONSTRAINT `properties_responsible_member_id_team_members_id_fk` FOREIGN KEY (`responsible_member_id`) REFERENCES `team_members`(`id`) ON DELETE set null ON UPDATE no action;

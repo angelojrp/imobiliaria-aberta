@@ -1,0 +1,398 @@
+import { dateToBrasilia } from "../agenda/model.js";
+import type { ContactSummary, MonthSummary } from "../contacts/contacts.js";
+import {
+  CONTACT_KIND_LABELS,
+  CONTACT_STATUS_LABELS,
+  CONTACT_STATUSES,
+  type ContactStatus,
+  LOST_REASON_LABELS,
+  LOST_REASONS,
+  type LostReason,
+} from "../contacts/model.js";
+import { CsrfField } from "./forms.js";
+import { Icon, type IconName } from "./icons.js";
+import { Chip } from "./panel.js";
+
+const dayFormat = new Intl.DateTimeFormat("pt-BR", {
+  day: "2-digit",
+  month: "2-digit",
+  timeZone: "America/Sao_Paulo",
+});
+const dayKey = new Intl.DateTimeFormat("en-CA", { timeZone: "America/Sao_Paulo" });
+
+/** Quando chegou: "agora", "há 25 min", "há 2 h", "ontem" ou "29/11" (horário de Brasília). */
+export function whenText(date: Date, now: Date = new Date()): string {
+  const minutes = Math.floor((now.getTime() - date.getTime()) / 60_000);
+  if (minutes < 1) return "agora";
+  if (minutes < 60) return `há ${minutes} min`;
+  const today = dayKey.format(now);
+  if (dayKey.format(date) === today) return `há ${Math.floor(minutes / 60)} h`;
+  const yesterday = dayKey.format(new Date(now.getTime() - 24 * 60 * 60 * 1000));
+  if (dayKey.format(date) === yesterday) return "ontem";
+  return dayFormat.format(date);
+}
+
+const STATUS_CHIPS: Record<
+  ContactStatus,
+  { tone: "warn" | "brand" | "line" | "ok" | "err"; icon: IconName }
+> = {
+  new: { tone: "warn", icon: "clock" },
+  talking: { tone: "brand", icon: "chat" },
+  visit_scheduled: { tone: "brand", icon: "calendar" },
+  proposal: { tone: "brand", icon: "tag" },
+  closed: { tone: "ok", icon: "check-circle" },
+  lost: { tone: "line", icon: "x-circle" },
+};
+
+/** Etapa do contato com ícone e texto (nunca só por cor). */
+export function ContactStatusChip({ status }: { status: ContactStatus }): JSX.Element {
+  const chip = STATUS_CHIPS[status];
+  return (
+    <Chip tone={chip.tone} icon={chip.icon}>
+      <span safe>{CONTACT_STATUS_LABELS[status]}</span>
+    </Chip>
+  );
+}
+
+/** "Perdido: preço", para os cartões e as linhas da etapa Perdido. */
+export function lostReasonText(reason: LostReason | null): string | null {
+  return reason ? `Motivo: ${LOST_REASON_LABELS[reason].toLocaleLowerCase("pt-BR")}` : null;
+}
+
+const weekdayFormat = new Intl.DateTimeFormat("pt-BR", {
+  weekday: "long",
+  timeZone: "America/Sao_Paulo",
+});
+const shortDay = new Intl.DateTimeFormat("pt-BR", {
+  day: "2-digit",
+  month: "2-digit",
+  timeZone: "America/Sao_Paulo",
+});
+
+/** "hoje", "amanhã", "quinta" (nos próximos 6 dias) ou "12/12", no horário de Brasília. */
+export function visitDayText(startsAt: Date, now: Date): string {
+  const day = (date: Date) => dateToBrasilia(date).day;
+  const diff = Math.round(
+    (Date.parse(`${day(startsAt)}T00:00:00Z`) - Date.parse(`${day(now)}T00:00:00Z`)) /
+      (24 * 60 * 60 * 1000),
+  );
+  if (diff <= 0) return "hoje";
+  if (diff === 1) return "amanhã";
+  if (diff <= 6) return (weekdayFormat.format(startsAt).split("-")[0] ?? "").toLowerCase();
+  return shortDay.format(startsAt);
+}
+
+/** "de hoje", "de amanhã", "de quinta" ou "do dia 12/12". */
+function visitWhenText(day: string): string {
+  return /^\d/.test(day) ? `do dia ${day}` : `de ${day}`;
+}
+
+/** Próximo passo sugerido de um contato (#170): uma frase curta, sem tarefa nem automação. */
+export function nextStep(
+  contact: Pick<ContactSummary, "status" | "createdAt" | "offerAvailable" | "nextVisit">,
+  now: Date,
+): string | null {
+  switch (contact.status) {
+    case "new":
+      return `Responder: ${whenText(contact.createdAt, now)}`;
+    case "talking":
+      return "Propor visita";
+    case "visit_scheduled": {
+      if (!contact.nextVisit) return "Registrar o retorno da visita";
+      const day = visitDayText(contact.nextVisit.startsAt, now);
+      const when = visitWhenText(day);
+      return contact.nextVisit.confirmed ? `Fazer a visita ${when}` : `Confirmar visita ${when}`;
+    }
+    case "proposal":
+      return "Levar proposta ao proprietário";
+    case "closed":
+      return contact.offerAvailable ? "Marcar a oferta como indisponível" : null;
+    case "lost":
+      return null;
+  }
+}
+
+/** "Ana Souza · visita". */
+export function contactTitle(contact: Pick<ContactSummary, "name" | "kind">): string {
+  return `${contact.name} · ${CONTACT_KIND_LABELS[contact.kind]}`;
+}
+
+/**
+ * Pendência "Contatos sem resposta" do início do painel (protótipo P14): a
+ * contagem e os mais recentes, com o botão Responder. Some sem contato novo.
+ */
+export function NewContactsPending({
+  total,
+  items,
+  now,
+}: {
+  total: number;
+  items: ContactSummary[];
+  now: Date;
+}): JSX.Element {
+  if (total === 0) return "";
+  return (
+    <section class="box stack pending" aria-labelledby="pendencia-contatos">
+      <div class="pending-h">
+        <h2 id="pendencia-contatos">Contatos sem resposta</h2>
+        <span class="chip chip-err" safe>
+          {String(total)}
+        </span>
+      </div>
+      <ul class="pending-list">
+        {items.map((contact) => (
+          <li class="pending-item">
+            <span class="stack pending-text">
+              <b safe>{contactTitle(contact)}</b>
+              <span class="small t2" safe>
+                {`${contact.propertyTitle} · ${whenText(contact.createdAt, now)}`}
+              </span>
+            </span>
+            <a class="btn btn-secondary btn-sm" href={`/painel/contatos/${contact.id}`}>
+              Responder
+            </a>
+          </li>
+        ))}
+      </ul>
+      {total > items.length ? (
+        <a class="small" href="/painel/contatos">
+          <Icon name="list" size={16} />
+          <span safe>{`Ver os ${total} contatos novos`}</span>
+        </a>
+      ) : (
+        ""
+      )}
+    </section>
+  );
+}
+
+/** "4 por preço": o motivo mais comum da perda no mês, ou null sem perdidos. */
+export function topReasonText(summary: MonthSummary): string | null {
+  if (!summary.topReason) return null;
+  const reason = LOST_REASON_LABELS[summary.topReason.reason].toLocaleLowerCase("pt-BR");
+  return `${summary.topReason.count} por ${reason}`;
+}
+
+/** Resumo do mês no topo de Contatos: chegaram, fechados, perdidos e o motivo mais comum. */
+export function MonthSummaryBox({ summary }: { summary: MonthSummary }): JSX.Element {
+  const top = topReasonText(summary);
+  return (
+    <section class="box month-summary" aria-labelledby="resumo-mes">
+      <h2 id="resumo-mes" class="month-h">
+        Resumo do mês
+      </h2>
+      <dl class="month-grid">
+        <div>
+          <dt>Contatos</dt>
+          <dd class="num" safe>
+            {String(summary.total)}
+          </dd>
+        </div>
+        <div>
+          <dt>Fechados</dt>
+          <dd class="num" safe>
+            {String(summary.closed)}
+          </dd>
+        </div>
+        <div>
+          <dt>Perdidos</dt>
+          <dd class="num" safe>
+            {String(summary.lost)}
+          </dd>
+          {top ? (
+            <dd class="small t2" safe>
+              {`${top} (o motivo mais comum)`}
+            </dd>
+          ) : (
+            ""
+          )}
+        </div>
+      </dl>
+    </section>
+  );
+}
+
+/** Erros do formulário de etapa: mensagens fixas. */
+export type StageFormErrors = { stage?: string; reason?: string };
+
+export const STAGE_FORM_MESSAGES = {
+  stage: "Escolha uma das etapas.",
+  reason: "Escolha o motivo da perda.",
+} as const;
+
+/**
+ * Formulário de mudança de etapa (#170): funciona sem JavaScript, por teclado.
+ * O motivo da perda só vale na etapa "Perdido" e é obrigatório nela.
+ */
+export function StageForm({
+  action,
+  csrf,
+  status,
+  lostReason,
+  errors = {},
+  back,
+  submitLabel = "Mudar etapa",
+}: {
+  action: string;
+  csrf: string;
+  status: ContactStatus;
+  lostReason: LostReason | null;
+  errors?: StageFormErrors;
+  /** Para onde voltar depois de salvar; só o valor fixo "etapas" é aceito. */
+  back?: "etapas" | undefined;
+  submitLabel?: string;
+}): JSX.Element {
+  return (
+    <form class="stack lead-status" method="post" action={action}>
+      <CsrfField token={csrf} />
+      {back ? <input type="hidden" name="voltar" value={back} /> : ""}
+      <div class="field">
+        <label class="label" for="etapa">
+          Etapa
+        </label>
+        <select
+          class="select"
+          id="etapa"
+          name="etapa"
+          aria-invalid={errors.stage ? "true" : undefined}
+          aria-describedby={errors.stage ? "etapa-erro" : undefined}
+        >
+          {CONTACT_STATUSES.map((item) => (
+            <option value={item} selected={item === status} safe>
+              {CONTACT_STATUS_LABELS[item]}
+            </option>
+          ))}
+        </select>
+        {errors.stage ? (
+          <span class="err-msg" id="etapa-erro">
+            <Icon name="alert" size={18} />
+            <span safe>{errors.stage}</span>
+          </span>
+        ) : (
+          ""
+        )}
+      </div>
+      <div class="field">
+        <label class="label" for="motivo">
+          Motivo da perda
+        </label>
+        <select
+          class="select"
+          id="motivo"
+          name="motivo"
+          aria-invalid={errors.reason ? "true" : undefined}
+          aria-describedby={errors.reason ? "motivo-erro motivo-dica" : "motivo-dica"}
+        >
+          <option value="" selected={lostReason === null}>
+            Escolha o motivo
+          </option>
+          {LOST_REASONS.map((reason) => (
+            <option value={reason} selected={reason === lostReason} safe>
+              {LOST_REASON_LABELS[reason]}
+            </option>
+          ))}
+        </select>
+        <span class="hint" id="motivo-dica">
+          Obrigatório só na etapa Perdido.
+        </span>
+        {errors.reason ? (
+          <span class="err-msg" id="motivo-erro">
+            <Icon name="alert" size={18} />
+            <span safe>{errors.reason}</span>
+          </span>
+        ) : (
+          ""
+        )}
+      </div>
+      <button class="btn btn-primary" type="submit">
+        <span safe>{submitLabel}</span>
+      </button>
+    </form>
+  );
+}
+
+/**
+ * Quadro por etapa (#170): uma coluna por etapa, com a contagem, e um cartão
+ * por contato com o próximo passo. "Mudar etapa" é um link para a página do
+ * formulário (teclado, sem JavaScript); assets/etapas.js acrescenta o arrastar.
+ */
+export function StageBoard({
+  columns,
+  totals,
+  csrf,
+  now,
+}: {
+  columns: Record<ContactStatus, ContactSummary[]>;
+  totals: Record<ContactStatus, number>;
+  csrf: string;
+  now: Date;
+}): JSX.Element {
+  return (
+    <div class="board" data-board data-csrf={csrf}>
+      <p class="small t2 board-help">
+        Arraste um cartão para outra coluna ou use o botão &quot;Mudar etapa&quot; do cartão.
+      </p>
+      <p class="sr-only" role="status" aria-live="polite" data-board-status />
+      <div class="board-cols">
+        {CONTACT_STATUSES.map((status) => {
+          const cards = columns[status];
+          return (
+            <section class="board-col" data-stage={status} aria-labelledby={`col-${status}`}>
+              <h2 class="board-h" id={`col-${status}`}>
+                <span safe>{CONTACT_STATUS_LABELS[status]}</span>
+                <span class="n" safe>
+                  {String(totals[status])}
+                </span>
+              </h2>
+              <ul class="board-list">
+                {cards.map((contact) => {
+                  const step = nextStep(contact, now);
+                  const reason = lostReasonText(contact.lostReason);
+                  return (
+                    <li class="board-card" data-contact={contact.id} data-status={contact.status}>
+                      <a class="lead-name" href={`/painel/contatos/${contact.id}`} safe>
+                        {contactTitle(contact)}
+                      </a>
+                      <span class="small t2" safe>
+                        {contact.propertyTitle}
+                      </span>
+                      {step ? (
+                        <span class="board-step small" safe>
+                          {step}
+                        </span>
+                      ) : (
+                        ""
+                      )}
+                      {reason ? (
+                        <span class="small t2" safe>
+                          {reason}
+                        </span>
+                      ) : (
+                        ""
+                      )}
+                      <a
+                        class="btn btn-secondary btn-sm"
+                        href={`/painel/contatos/${contact.id}/etapa?voltar=etapas`}
+                        aria-label={`Mudar etapa de ${contact.name}`}
+                      >
+                        Mudar etapa
+                      </a>
+                    </li>
+                  );
+                })}
+              </ul>
+              {totals[status] > cards.length ? (
+                <p class="small t2" safe>
+                  {`Mostrando ${cards.length} de ${totals[status]}. Veja os demais na lista.`}
+                </p>
+              ) : (
+                ""
+              )}
+              {cards.length === 0 ? <p class="small t2 board-empty">Nenhum contato.</p> : ""}
+            </section>
+          );
+        })}
+      </div>
+    </div>
+  );
+}

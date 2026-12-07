@@ -1,0 +1,189 @@
+# Changelog
+
+## [0.5.0](https://github.com/angelojrp/imobiliaria-aberta/compare/v0.4.0...v0.5.0) (2026-12-07)
+
+
+### Novidades
+
+* **demo:** cria o site de demonstração com dados fictícios ([2329f14](https://github.com/angelojrp/imobiliaria-aberta/commit/2329f14046b5c4fd197b817020360bde7511e7e3))
+* integra o épico da Onda 4 · Divulgação ([3bce551](https://github.com/angelojrp/imobiliaria-aberta/commit/3bce55117415ff619f7b380dbe12dbc03e65677a))
+* **landing:** cria a página do projeto para corretores ([a7e7adc](https://github.com/angelojrp/imobiliaria-aberta/commit/a7e7adc8d68075d36bed8579be0a9a516edf8b1a))
+* troca o nome do projeto para Imobiliária Aberta ([b745dd5](https://github.com/angelojrp/imobiliaria-aberta/commit/b745dd5c8d137011cdf68769407f22cdab303edf))
+* troca o nome do projeto para Imobiliária Aberta ([1c805f5](https://github.com/angelojrp/imobiliaria-aberta/commit/1c805f5ab9bba39d01cf81734c5bacc1b84ee31b)), closes [#220](https://github.com/angelojrp/imobiliaria-aberta/issues/220)
+
+
+### Correções
+
+* mantém src/site e src/demo no ZIP da release ([0ad2da9](https://github.com/angelojrp/imobiliaria-aberta/commit/0ad2da915e039d075cfaef5ccb6db6b40aadeb02)), closes [#227](https://github.com/angelojrp/imobiliaria-aberta/issues/227)
+
+## [0.4.0](https://github.com/angelojrp/open-real-estate/compare/v0.3.0...v0.4.0) (2026-12-07)
+
+
+### Novidades
+
+* **agenda:** marca visitas na agenda do painel e assina a agenda no celular ([d8d4660](https://github.com/angelojrp/open-real-estate/commit/d8d46609e6f49fe451547f0d079abb9bc2316f7f)), closes [#169](https://github.com/angelojrp/open-real-estate/issues/169)
+* **alertas:** avisa o visitante por e-mail quando surge um imóvel compatível ([6643a61](https://github.com/angelojrp/open-real-estate/commit/6643a612689824887c869df408b0c829cd9a17f8))
+* **alertas:** avisa o visitante por e-mail quando surge um imóvel compatível ([a4607c2](https://github.com/angelojrp/open-real-estate/commit/a4607c20660759515755bb7c9c9d824d66a861d6))
+* atende contatos, divulga nas redes e capta imóveis (épico [#164](https://github.com/angelojrp/open-real-estate/issues/164)) ([8bc747d](https://github.com/angelojrp/open-real-estate/commit/8bc747d884f585faaebbd8c0c185585daefcbbb1))
+* **autenticacao:** permite entrar com Google pela conta do marketplace ([9cbb085](https://github.com/angelojrp/open-real-estate/commit/9cbb085a333f7f2a9f6c1f14d2f39e42db641490)), closes [#37](https://github.com/angelojrp/open-real-estate/issues/37)
+* **catalogo:** cadastra custos e condições da oferta e filtra a busca por elas ([50f1775](https://github.com/angelojrp/open-real-estate/commit/50f1775a6059f28086d58f5ea31d0c8caf8b3da0))
+* **catalogo:** carrega as UFs e os municípios do IBGE e usa no cadastro do imóvel ([88c2169](https://github.com/angelojrp/open-real-estate/commit/88c21695c1e8b64966e39544a6b919ee935ec8af)), closes [#163](https://github.com/angelojrp/open-real-estate/issues/163)
+* **catalogo:** gera a ficha A4 para impressão e o QR Code da placa ([79279ae](https://github.com/angelojrp/open-real-estate/commit/79279aed994fc1211ac2d07152df4f6e623e6f1a))
+* **catalogo:** padroniza o bairro e cria as páginas públicas por bairro ([106284b](https://github.com/angelojrp/open-real-estate/commit/106284b316eb20dc19cd47e938365804175fcece)), closes [#176](https://github.com/angelojrp/open-real-estate/issues/176)
+* comunicação da instalação com o projeto (épico [#207](https://github.com/angelojrp/open-real-estate/issues/207)) ([bc6eba2](https://github.com/angelojrp/open-real-estate/commit/bc6eba2f7fe40d0761bf5c53811ac600f1106d6a))
+* **contatos:** acompanha os contatos por etapa até o fechamento ([b78c9d1](https://github.com/angelojrp/open-real-estate/commit/b78c9d152ca816cde583e9ca6ffa8918ef101613))
+* **contatos:** confirma na hora, por e-mail, o pedido do interessado ([68ed457](https://github.com/angelojrp/open-real-estate/commit/68ed45751af1ff529aae466dfb3ed800c78d3bc5)), closes [#167](https://github.com/angelojrp/open-real-estate/issues/167)
+* **contatos:** escolhe quem recebe os contatos do site, com rodízio entre corretores ([ed28a50](https://github.com/angelojrp/open-real-estate/commit/ed28a50ca2c667a5fd4ac8fd3dc13ccf8e7d1771))
+* **contatos:** registra os pedidos de visita e de informação do anúncio no painel ([a14fb59](https://github.com/angelojrp/open-real-estate/commit/a14fb597fe53034c101743ca4a2148a672c6e295)), closes [#166](https://github.com/angelojrp/open-real-estate/issues/166)
+* **db:** registra o autor do imóvel e liga o acesso de corretor à pessoa da Equipe ([188d07f](https://github.com/angelojrp/open-real-estate/commit/188d07fae4fc51b07fa7591d133534e4a0269cd6)), closes [#139](https://github.com/angelojrp/open-real-estate/issues/139)
+* **demandas:** cadastra demandas de compra ou aluguel ([3c81d0e](https://github.com/angelojrp/open-real-estate/commit/3c81d0e546a37e2679cea0f176d4fa4fd4e3e530)), closes [#28](https://github.com/angelojrp/open-real-estate/issues/28)
+* **divulgar:** divulga o anúncio nas redes com texto e imagens prontos ([8469a50](https://github.com/angelojrp/open-real-estate/commit/8469a504088c1bc990a4ec22136c2229eefcfe2b)), closes [#172](https://github.com/angelojrp/open-real-estate/issues/172)
+* **estatisticas:** conta visualizações e cliques no WhatsApp sem rastrear visitantes ([6dfe8e9](https://github.com/angelojrp/open-real-estate/commit/6dfe8e917888894a43770eb7e085d08b15dd4114)), closes [#154](https://github.com/angelojrp/open-real-estate/issues/154)
+* **estatisticas:** pergunta no /instalar e envia estatísticas anônimas da instalação ([e8fac6f](https://github.com/angelojrp/open-real-estate/commit/e8fac6f2e2ee6cbe9be867993e01da5bd6632a6c)), closes [#205](https://github.com/angelojrp/open-real-estate/issues/205)
+* integra o épico [#93](https://github.com/angelojrp/open-real-estate/issues/93) (onda 3 · portabilidade e marketplace) ([d056c10](https://github.com/angelojrp/open-real-estate/commit/d056c10d6734c575fa272cd1ef1350bb16e06a3c))
+* **marketplace:** conecta ao marketplace por redirecionamento, sem copiar a chave ([306e56f](https://github.com/angelojrp/open-real-estate/commit/306e56fdcf9d910b287dfcc8a24a271493e90cdb)), closes [#206](https://github.com/angelojrp/open-real-estate/issues/206)
+* **marketplace:** implementa o feed autenticado e a autorização do marketplace ([6842981](https://github.com/angelojrp/open-real-estate/commit/6842981b703f453b1ff1506f9cb21259946a9962)), closes [#27](https://github.com/angelojrp/open-real-estate/issues/27)
+* **novidades:** mostra as Novidades do projeto no painel ([9add9fa](https://github.com/angelojrp/open-real-estate/commit/9add9fae529f398a4163c864de10d3be3aa14d49)), closes [#204](https://github.com/angelojrp/open-real-estate/issues/204)
+* **painel:** cria o papel de corretor com acesso só aos próprios imóveis ([e62a23c](https://github.com/angelojrp/open-real-estate/commit/e62a23c0777500cf0969ce3ec3c8377d9d1e9bfe))
+* **painel:** cria o papel de corretor com acesso só aos próprios imóveis ([3fd8935](https://github.com/angelojrp/open-real-estate/commit/3fd8935ae87f9fd10cf8dbe345378b6107885fd3)), closes [#139](https://github.com/angelojrp/open-real-estate/issues/139)
+* **painel:** leva do aviso de versão nova ao assistente de atualização ([073cba0](https://github.com/angelojrp/open-real-estate/commit/073cba02ea5ff6c11d6cad38ed02777c74ff70c7))
+* **painel:** mostra as pendências no início e envia o resumo semanal ([63ae7fd](https://github.com/angelojrp/open-real-estate/commit/63ae7fdb81e0f9e6dcc79d4f5c676a2ccab393f8)), closes [#156](https://github.com/angelojrp/open-real-estate/issues/156)
+* **portabilidade:** exporta e importa os dados do site ([d60fe94](https://github.com/angelojrp/open-real-estate/commit/d60fe94bfbe96ffb7998fde0153aa88773895524)), closes [#25](https://github.com/angelojrp/open-real-estate/issues/25)
+* **portais:** publica o feed VRSync das ofertas para os portais ([dd9d87c](https://github.com/angelojrp/open-real-estate/commit/dd9d87c86e4b420912062959ebfcb3911331cf84)), closes [#174](https://github.com/angelojrp/open-real-estate/issues/174)
+* **proprietario:** envia ao proprietário um relatório do anúncio por link privado ([81952b1](https://github.com/angelojrp/open-real-estate/commit/81952b1d9103e7affb6f10d8d29fa865f78154ef)), closes [#177](https://github.com/angelojrp/open-real-estate/issues/177)
+* **proprietario:** guarda os dados do proprietário e a autorização de venda no imóvel ([502e3a2](https://github.com/angelojrp/open-real-estate/commit/502e3a2711cfef83901d182b3262d66c5af72769))
+* **seo:** gera o mapa do site, o robots.txt e os dados estruturados dos anúncios ([b1e1ccf](https://github.com/angelojrp/open-real-estate/commit/b1e1ccf02b24169a9bffff5eb33da3fd37023e55))
+* ser encontrado e medir resultados (épico [#157](https://github.com/angelojrp/open-real-estate/issues/157)) ([97fc180](https://github.com/angelojrp/open-real-estate/commit/97fc180e57e4121e788c7c90eb07d1366103608b))
+* **site:** mostra vídeo e tour 360° por link no anúncio ([5565a45](https://github.com/angelojrp/open-real-estate/commit/5565a45bd7a226a79b340945fa86a8a070f7e373))
+* **wizard:** atualiza automaticamente as versões que não mudam o banco nem a configuração ([f8d1383](https://github.com/angelojrp/open-real-estate/commit/f8d13830fd91cb9498e2235112a5b43ed0040c8c)), closes [#133](https://github.com/angelojrp/open-real-estate/issues/133)
+* **wizard:** atualizações assistidas ([6f96268](https://github.com/angelojrp/open-real-estate/commit/6f962683892443d8852602ae5dc226a2b00aa9c2))
+* **wizard:** guia a atualização com backup quando a versão muda o banco ou a configuração ([934649e](https://github.com/angelojrp/open-real-estate/commit/934649e1e8e4eb7a978348c5a569002c3b57fac7)), closes [#136](https://github.com/angelojrp/open-real-estate/issues/136)
+* **wizard:** publica as marcas de migração, configuração e segurança de cada versão ([4316ef0](https://github.com/angelojrp/open-real-estate/commit/4316ef0452e0aeed462f75519c650263a76a0184))
+* **wizard:** volta à versão anterior pelo assistente quando a atualização não mudou o banco ([fcb2765](https://github.com/angelojrp/open-real-estate/commit/fcb27656c01165565365514de452964fb42ebcdf)), closes [#135](https://github.com/angelojrp/open-real-estate/issues/135)
+
+
+### Correções
+
+* **agenda:** esconde a visita alheia no aviso de horário e apaga o nome avulso na hora ([2b13e88](https://github.com/angelojrp/open-real-estate/commit/2b13e88ebcd2dad376a84519c147bcba3ecebb3d))
+* **agenda:** sobe a versão do convite ao trocar quem acompanha a visita ([c92d578](https://github.com/angelojrp/open-real-estate/commit/c92d5785bb24464b1d4264aecc4ad16f540fa0cb))
+* **alertas:** serializa a inscrição para não duplicar alerta nem confirmação ([f161bfe](https://github.com/angelojrp/open-real-estate/commit/f161bfe86ef527e74efc786bf5540469f3e8a103))
+* **autenticacao:** abre a autorização do marketplace por página de passagem ([91c3fde](https://github.com/angelojrp/open-real-estate/commit/91c3fded57c718d1bcb067cebb4cb34d2e89261a))
+* **contatos:** corrige o dia do contato apagado e a repetição por telefone ([33c37bf](https://github.com/angelojrp/open-real-estate/commit/33c37bf709987fae1490e061cfa8d531e9cce29c))
+* **contatos:** firma o prazo nos meses curtos e avisa quando a lista corta contatos ([e21af41](https://github.com/angelojrp/open-real-estate/commit/e21af41b03db6c67b81854ef72c1e02453629f83))
+* **contatos:** integra a origem e as pendências do épico às da [#154](https://github.com/angelojrp/open-real-estate/issues/154) e da [#156](https://github.com/angelojrp/open-real-estate/issues/156) ([d54cc7f](https://github.com/angelojrp/open-real-estate/commit/d54cc7fdaa9becf310968b105a50553a29f05b19))
+* correções do cartão do corretor, do link de mapas e da retomada do dono (épico [#110](https://github.com/angelojrp/open-real-estate/issues/110)) ([b28ec20](https://github.com/angelojrp/open-real-estate/commit/b28ec20e999ceec3ea95d23e27363008aee29cac))
+* corrige achados da revisão do épico de comunicação com o projeto ([4eb4238](https://github.com/angelojrp/open-real-estate/commit/4eb42388e122230f2e0bc9f456b11af15473a85f))
+* **db:** guarda em MEDIUMTEXT os valores de app_settings, para o feed de Novidades caber ([9651223](https://github.com/angelojrp/open-real-estate/commit/9651223c77672c6f45d63b160607d117552bcae5))
+* **divulgar:** descarta a montagem da foto anterior quando a escolha muda ([17a091e](https://github.com/angelojrp/open-real-estate/commit/17a091e9f03deb235b9606780523844707eb7071))
+* **epico:** corrige achados da revisão da integração do épico 93 ([c67ffc8](https://github.com/angelojrp/open-real-estate/commit/c67ffc8be7479e9dab70c85ed7c78cf88746f9e1))
+* **epico:** corrige os achados da revisão do conjunto do épico [#157](https://github.com/angelojrp/open-real-estate/issues/157) ([b219425](https://github.com/angelojrp/open-real-estate/commit/b219425a5161b0e3aedd7a07535d96aaef85463e))
+* **installer:** retoma a sessão do dono gravado pelo instalador e corrige o aviso do INSTALL_CODE ([4b16462](https://github.com/angelojrp/open-real-estate/commit/4b164628d242ca5a3a02266cc0c1aa6cf24ade3b)), closes [#147](https://github.com/angelojrp/open-real-estate/issues/147)
+* **listing:** usa a função cadastrada ou um rótulo neutro no cartão do corretor ([ca0c151](https://github.com/angelojrp/open-real-estate/commit/ca0c151e234fae3bf0de279ca362a6555d88e0f4))
+* **portabilidade:** grava a confirmação importada no histórico do relatório ([fa4d96d](https://github.com/angelojrp/open-real-estate/commit/fa4d96d93d9daa94b63280577af084b5d8324085))
+* **portabilidade:** leva os links de vídeo e tour na exportação ([88f299d](https://github.com/angelojrp/open-real-estate/commit/88f299dc09e9d5e8171e8cc2aa2759198d355069))
+* **portabilidade:** nomeia o arquivo exportado com o dia de Brasília ([cd1ec1c](https://github.com/angelojrp/open-real-estate/commit/cd1ec1c53e0c4a4d54cd4b654e0c28f4e0af252e))
+* **security:** atualiza o mysql2 para 3.26.0 (GHSA-f763, GHSA-mccj, GHSA-cc6q) ([e1264bc](https://github.com/angelojrp/open-real-estate/commit/e1264bc27bd0592286d33ccdd351ac949db2d59c))
+* **security:** atualiza o mysql2 para 3.26.0 (GHSA-f763, GHSA-mccj, GHSA-cc6q) ([a34a08f](https://github.com/angelojrp/open-real-estate/commit/a34a08fa97575031c7b93606205b46c76494303b))
+* **security:** recusa id de imóvel fora do formato na checagem do corretor ([78d54e7](https://github.com/angelojrp/open-real-estate/commit/78d54e796a19b2b6edb7f63ba5db4bfe4d0fd2fb)), closes [#139](https://github.com/angelojrp/open-real-estate/issues/139)
+* **seo:** usa o endereço que destaca cada oferta no JSON-LD e firma o teste de coordenadas ([778575e](https://github.com/angelojrp/open-real-estate/commit/778575ef45b6d44f83ef84cac751475b411f2a45))
+* **site:** adiciona link web de mapas ao lado do geo: para funcionar no computador ([97ba287](https://github.com/angelojrp/open-real-estate/commit/97ba287ec00ddec42da51fe03b81829edda7d31c)), closes [#126](https://github.com/angelojrp/open-real-estate/issues/126)
+* **site:** não repete o prefixo CRECI na Equipe, no cartão do corretor e no rodapé ([b901ebc](https://github.com/angelojrp/open-real-estate/commit/b901ebc18567fc30f26165b99707a4502c5f91ac))
+* **wizard:** gerar a senha do banco com maiúscula, minúscula e número ([1987720](https://github.com/angelojrp/open-real-estate/commit/1987720193c76a325a36e6146cc95d324803fae9))
+* **wizard:** gerar a senha do banco com maiúscula, minúscula e número ([70e63f6](https://github.com/angelojrp/open-real-estate/commit/70e63f6ecadd8ec1f9e7901f69e19798c796989d)), closes [#131](https://github.com/angelojrp/open-real-estate/issues/131)
+* **wizard:** protege a instalação em andamento e as variáveis nas notas das versões ([a0cb39e](https://github.com/angelojrp/open-real-estate/commit/a0cb39e89dd742d38f959ae480b6a0bb7131ca19))
+
+## [0.3.0](https://github.com/angelojrp/open-real-estate/compare/v0.2.0...v0.3.0) (2026-12-01)
+
+
+### Novidades
+
+* **wizard:** cria o e-mail de envio no caminho automático ([64f347d](https://github.com/angelojrp/open-real-estate/commit/64f347d152997ff24dbdc620c48182fcb78d5933))
+* **wizard:** cria o e-mail de envio no caminho automático ([fb49a51](https://github.com/angelojrp/open-real-estate/commit/fb49a51efcbc071140bfb9933b55ef0a8704a69e)), closes [#120](https://github.com/angelojrp/open-real-estate/issues/120)
+
+
+### Correções
+
+* **wizard:** tira a marca da caixa antes de qualquer chamada depois de uma recusa ([6600457](https://github.com/angelojrp/open-real-estate/commit/66004573db24435b87bc53df97b56b47c1a2ae06)), closes [#120](https://github.com/angelojrp/open-real-estate/issues/120)
+
+## [0.2.0](https://github.com/angelojrp/open-real-estate/compare/v0.1.0...v0.2.0) (2026-12-01)
+
+
+### Novidades
+
+* **auth:** configura o e-mail de envio no /instalar e no painel ([f94eb56](https://github.com/angelojrp/open-real-estate/commit/f94eb56117811064b4eaece524a793730e21d891)), closes [#107](https://github.com/angelojrp/open-real-estate/issues/107)
+* **auth:** cria o acesso do dono com passkey no /instalar e inicia sem SMTP ([0084fd6](https://github.com/angelojrp/open-real-estate/commit/0084fd63b53885caef96d28490106f238c92947e)), closes [#106](https://github.com/angelojrp/open-real-estate/issues/106)
+* **wizard:** cria o wizard de instalação com a escolha do provedor e o caminho guiado ([ce5718e](https://github.com/angelojrp/open-real-estate/commit/ce5718eb467f3bb79af460bbd665c08caed198eb)), closes [#108](https://github.com/angelojrp/open-real-estate/issues/108)
+* **wizard:** instala o site pela API da hospedagem, com retomada e desfazer ([0e495b0](https://github.com/angelojrp/open-real-estate/commit/0e495b00f5b01d820e75c87050c5f07ac83e2964)), closes [#109](https://github.com/angelojrp/open-real-estate/issues/109)
+* **wizard:** instalação assistida por provedor ([b947327](https://github.com/angelojrp/open-real-estate/commit/b947327d6d84ec763a416266fe2cc4df12b7e81d))
+
+
+### Correções
+
+* **auth:** retoma o acesso do dono no /instalar antes da passkey ([4a035f5](https://github.com/angelojrp/open-real-estate/commit/4a035f52a1131d73d160e8c15a51efc6b6362567)), closes [#118](https://github.com/angelojrp/open-real-estate/issues/118)
+* **release:** instala as dependências do build com NODE_ENV=production ([979d550](https://github.com/angelojrp/open-real-estate/commit/979d550c28688e93c43b949a954bb28c00a93dda)), closes [#118](https://github.com/angelojrp/open-real-estate/issues/118)
+* **release:** passa ao docker o caminho absoluto da pasta de conferência ([f84f5cc](https://github.com/angelojrp/open-real-estate/commit/f84f5cc03b6c4eb20062e1d3ca7aaed75074290d))
+* **security:** só reaproveita a senha do e-mail de envio no mesmo servidor e usuário ([11f793e](https://github.com/angelojrp/open-real-estate/commit/11f793ebbc15c3042d3c9f8af9043d6e945db4be))
+* **wizard:** avisa que retomar uma instalação concluída troca as chaves do site ([4fa0102](https://github.com/angelojrp/open-real-estate/commit/4fa01023e226028b6954cd0c11249a972d1bb8a2))
+* **wizard:** conclui a instalação automática depois de falha, retomada e nova versão ([814524d](https://github.com/angelojrp/open-real-estate/commit/814524d21efd4ef03fd89cebf4e8168c1234042e)), closes [#118](https://github.com/angelojrp/open-real-estate/issues/118)
+* **wizard:** refaz a troca de senha que falhou e não perde o ZIP de uma instalação retomada ([a01ad7b](https://github.com/angelojrp/open-real-estate/commit/a01ad7bf1af4e8e63d14553502e7646d86aee318)), closes [#109](https://github.com/angelojrp/open-real-estate/issues/109)
+
+## 0.1.0 (2026-11-30)
+
+
+### Novidades
+
+* ajusta cache, confirmações e menu do site ([61322f3](https://github.com/angelojrp/open-real-estate/commit/61322f3fad356f9913850ffa741be2ebffa539ab)), closes [#90](https://github.com/angelojrp/open-real-estate/issues/90)
+* autenticação do painel com passkey, link por e-mail e papéis ([fde0770](https://github.com/angelojrp/open-real-estate/commit/fde077021bb3b295c2f27ad3b599f3ffe1ff1a53))
+* cadastro e publicação de imóveis e ofertas ([c7d592b](https://github.com/angelojrp/open-real-estate/commit/c7d592b6d4b63b55bd5ea88e9e77259e6ae281ee))
+* campos adicionais por tipo de imóvel ([8058d12](https://github.com/angelojrp/open-real-estate/commit/8058d129113346bf5cb2f62b9e72bdc10a8004e6)), closes [#18](https://github.com/angelojrp/open-real-estate/issues/18)
+* **catalog:** aceita área decimal e neutraliza exemplos do painel ([7c3a41b](https://github.com/angelojrp/open-real-estate/commit/7c3a41b3c7555c1ecc85af9097d51164ab7e5a53)), closes [#73](https://github.com/angelojrp/open-real-estate/issues/73)
+* catálogo público com busca por finalidade, tipo e localidade ([fb50005](https://github.com/angelojrp/open-real-estate/commit/fb5000576c6e0cb9d0cb23ade0b5be0965db564f))
+* cria a página da equipe de corretores ([99f95c4](https://github.com/angelojrp/open-real-estate/commit/99f95c47228a33ee6160a377036d559894440d4f))
+* cria a página da equipe de corretores ([6c7036b](https://github.com/angelojrp/open-real-estate/commit/6c7036b08385ad5a005028c16495236e76e465df)), closes [#67](https://github.com/angelojrp/open-real-estate/issues/67)
+* cria a página de contato sem formulário ([d32e250](https://github.com/angelojrp/open-real-estate/commit/d32e2504a53698dd3395d060b130a9700a87361f))
+* cria a página de contato sem formulário ([fded994](https://github.com/angelojrp/open-real-estate/commit/fded99404891ae06415d8f0b440cacb01189b9cb)), closes [#68](https://github.com/angelojrp/open-real-estate/issues/68)
+* cria a página do imóvel com galeria e contato por WhatsApp ([cac3a71](https://github.com/angelojrp/open-real-estate/commit/cac3a71e2edc9a42aac5713f938e0ecabd46bf08)), closes [#21](https://github.com/angelojrp/open-real-estate/issues/21)
+* cria a página do imóvel e mostra cada imóvel uma vez na busca ([b92b87f](https://github.com/angelojrp/open-real-estate/commit/b92b87f8f5b21f2c0a25ed2d7e67d0fc187950b8))
+* cria a página Sobre com a história da imobiliária ([c6ad0b2](https://github.com/angelojrp/open-real-estate/commit/c6ad0b2fc65a850c66a3233344ff970620f8b426))
+* cria a página Sobre com a história da imobiliária ([4d5823d](https://github.com/angelojrp/open-real-estate/commit/4d5823d8fe63b174e0903eb09218690ec8d4b4ca)), closes [#66](https://github.com/angelojrp/open-real-estate/issues/66)
+* editar identidade visual e contatos do site no painel ([#13](https://github.com/angelojrp/open-real-estate/issues/13)) ([5c1cd5b](https://github.com/angelojrp/open-real-estate/commit/5c1cd5b8c2d1d0ec86a78319e4d35d6abbefb3fc))
+* editar identidade visual e contatos do site no painel ([#13](https://github.com/angelojrp/open-real-estate/issues/13)) ([7e5ac96](https://github.com/angelojrp/open-real-estate/commit/7e5ac96e430c5a260d2d072790b6b00f2cc7433e))
+* fotos do anúncio com ordem e foto principal ([d50fd55](https://github.com/angelojrp/open-real-estate/commit/d50fd55b4f606133c46a95ae286d027a2db873d0)), closes [#16](https://github.com/angelojrp/open-real-estate/issues/16)
+* gera o tema a partir da cor principal com contraste garantido ([9ecd0f8](https://github.com/angelojrp/open-real-estate/commit/9ecd0f853376eac0b8838eb0e9c4346f5327b8ac))
+* gera o tema a partir da cor principal com contraste garantido ([f536662](https://github.com/angelojrp/open-real-estate/commit/f536662ea67647a224ebe7c5ea76f5ee3fb833fd)), closes [#63](https://github.com/angelojrp/open-real-estate/issues/63)
+* gera versões reduzidas das imagens e a imagem de compartilhamento ([070841d](https://github.com/angelojrp/open-real-estate/commit/070841d36c7966f2633c0a0754c8fe3da6c9f67d))
+* gera versões reduzidas das imagens e a imagem de compartilhamento ([c001eff](https://github.com/angelojrp/open-real-estate/commit/c001eff55e8be4e28aa4751573b5704a7aa78671)), closes [#64](https://github.com/angelojrp/open-real-estate/issues/64)
+* identidade visual e páginas institucionais ([39e3039](https://github.com/angelojrp/open-real-estate/commit/39e3039f449d87d3e86ebaa5b8dc30cad3c6941e))
+* implementa a autenticação do painel com passkey, link por e-mail e papéis ([6809ffe](https://github.com/angelojrp/open-real-estate/commit/6809ffe99769e1bf5e6d5c447d93dbfec44f1142))
+* inclui a referência pública na busca por localidade ([807f812](https://github.com/angelojrp/open-real-estate/commit/807f8129bca282a504af122ee40ce579fefecd24)), closes [#76](https://github.com/angelojrp/open-real-estate/issues/76)
+* instalador guiado com verificação do ambiente e identidade inicial ([#11](https://github.com/angelojrp/open-real-estate/issues/11)) ([c3a74ee](https://github.com/angelojrp/open-real-estate/commit/c3a74ee9723b244523c4c2f1000c4ed475a98285))
+* localização do imóvel com precisão exibida ([#17](https://github.com/angelojrp/open-real-estate/issues/17)) ([5f7ce65](https://github.com/angelojrp/open-real-estate/commit/5f7ce6519f8b5655a27c4d11a5ac4d3ac9b6d89b))
+* mostra cada imóvel uma única vez na busca ([a758863](https://github.com/angelojrp/open-real-estate/commit/a75886356c851a2d8f2381fd16f1141759931c74)), closes [#74](https://github.com/angelojrp/open-real-estate/issues/74)
+* oferece aparência clara, escura ou automática ([c3a2343](https://github.com/angelojrp/open-real-estate/commit/c3a2343c7b964ef7cd6ae282493965fbdc27f75d))
+* oferece aparência clara, escura ou automática ([468068a](https://github.com/angelojrp/open-real-estate/commit/468068acbe846971e5ce74f1329952363dc949fb)), closes [#70](https://github.com/angelojrp/open-real-estate/issues/70)
+* onda 1 · acabamento do MVP ([99a1847](https://github.com/angelojrp/open-real-estate/commit/99a1847b4ff8fe3c3ea5bd5ef64342a43ab465ad))
+* permite indicar o corretor responsável pelo imóvel ([6da6d43](https://github.com/angelojrp/open-real-estate/commit/6da6d4374518b30bcea55304501b579ffc3d1abf))
+* permite indicar o corretor responsável pelo imóvel ([bf61c1f](https://github.com/angelojrp/open-real-estate/commit/bf61c1fea1c9f1d1ed82c3de01a6e56167185d6c)), closes [#71](https://github.com/angelojrp/open-real-estate/issues/71)
+* recomeça o projeto com Fastify, TypeScript e MySQL ([1e2a918](https://github.com/angelojrp/open-real-estate/commit/1e2a9181d30045dba22d159bcdab1d80cd7b635c)), closes [#9](https://github.com/angelojrp/open-real-estate/issues/9)
+* redesenha a home, os resultados da busca e o rodapé ([4581bf6](https://github.com/angelojrp/open-real-estate/commit/4581bf61c68597651c8d1994e704c3c1f79b4d67))
+* redesenha a home, os resultados da busca e o rodapé ([7a3dac6](https://github.com/angelojrp/open-real-estate/commit/7a3dac607cf7b8a90f927da3c31cc31a8d072b34)), closes [#65](https://github.com/angelojrp/open-real-estate/issues/65)
+* redesenha o painel com o novo sistema visual ([c170236](https://github.com/angelojrp/open-real-estate/commit/c1702368a7a483867a3e54597b4869f05ea94e6e))
+* redesenha o painel com o novo sistema visual ([1b1bbb3](https://github.com/angelojrp/open-real-estate/commit/1b1bbb36983fd2c61314a63b0992117040f15265)), closes [#69](https://github.com/angelojrp/open-real-estate/issues/69)
+* registra a confirmação de disponibilidade ao publicar a oferta ([e675ceb](https://github.com/angelojrp/open-real-estate/commit/e675ceb73f62a489cc63822389d38935008b8d45))
+* registra e confirma a disponibilidade das ofertas ([039968a](https://github.com/angelojrp/open-real-estate/commit/039968a95536c7d1d3c2334b0fa1d9866a17f157))
+* roteiro de atualização e aviso de versão nova no painel ([#24](https://github.com/angelojrp/open-real-estate/issues/24)) ([27d82c1](https://github.com/angelojrp/open-real-estate/commit/27d82c1e1c097edd5f8944384ebe8b341110f1d6))
+* roteiro de atualização e aviso de versão nova no painel ([#24](https://github.com/angelojrp/open-real-estate/issues/24)) ([3eaca27](https://github.com/angelojrp/open-real-estate/commit/3eaca271ea3f224c40d5be0412169c5b5f97d816))
+
+
+### Correções
+
+* acha a última versão fora do histórico da develop e mostra toda mudança incompatível ([1054ad7](https://github.com/angelojrp/open-real-estate/commit/1054ad785e6f21c89513ae8169b3124ce4f66c45))
+* confere dist/server.js com require() real em processo filho ([f258247](https://github.com/angelojrp/open-real-estate/commit/f2582474702c03a852d969ac1616c3474bdecfb5))
+* fecha conexões ociosas do pool antes do wait_timeout do banco ([bc5c5a7](https://github.com/angelojrp/open-real-estate/commit/bc5c5a70af4c40fd48901d02ead8144de24c0d73))
+* formulário antigo não apaga campos adicionais ausentes do envio ([d1dceb8](https://github.com/angelojrp/open-real-estate/commit/d1dceb84df4e5c4f119230e820a0ba6274cd5909))
+* garante 4,5:1 da cor do site sobre as abas e os contadores ([398538c](https://github.com/angelojrp/open-real-estate/commit/398538c1e0eee180ef23082238480ff4aa8f815f))
+* garante um dono restante quando donos se removem ao mesmo tempo ([0de55b0](https://github.com/angelojrp/open-real-estate/commit/0de55b0e34eb635b5fa0279ce1371abed41b35c8))
+* inicia o servidor sem top-level await para o carregador por require() ([2056570](https://github.com/angelojrp/open-real-estate/commit/205657025b1abae493146ed53ef4f3e6660f4fd5))
+* não salva a edição da equipe enviada fora do formulário ([422f425](https://github.com/angelojrp/open-real-estate/commit/422f42534ec10c9f07aadaad8c76a9db2b51df0c))
+* não salva a edição da equipe enviada fora do formulário ([2b5df98](https://github.com/angelojrp/open-real-estate/commit/2b5df98bb124d61daa26339040959cca47f09514))
+* remove top-level await da migração e confere dist/ com require() ([82b77ae](https://github.com/angelojrp/open-real-estate/commit/82b77aebed84646ac961c15e9954361aa0e7e4b1))

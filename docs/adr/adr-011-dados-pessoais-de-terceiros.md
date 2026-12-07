@@ -1,0 +1,214 @@
+# ADR-011 — Dados pessoais de interessados, inscritos em alertas e proprietários
+
+- **Status:** Aceito · regras de produto validadas nos protótipos da rodada de 02/12/2026; detalhes técnicos pelo agente autônomo na issue #165, a confirmar na revisão do PR
+- **Data:** 2026-12-02
+- **Deciders:** mantenedor (angelojrp), na validação dos protótipos P06, P07, P13, P19, P20 e P23; redação e detalhes técnicos pelo agente autônomo na issue #165
+- **Escopo:** backend
+- **Relacionado:** [ADR-003](adr-003-autenticacao-do-painel.md), [ADR-004](adr-004-conexao-com-o-marketplace.md), [ADR-006](adr-006-modelo-do-catalogo.md), [ADR-008](adr-008-identidade-visual.md), épico [#164](https://github.com/angelojrp/imobiliaria-aberta/issues/164), issue [#165](https://github.com/angelojrp/imobiliaria-aberta/issues/165), [blueprint-backend.yaml](../../architecture/blueprint/blueprint-backend.yaml)
+
+---
+
+## Contexto
+
+Até aqui o site não guardava dados de terceiros: o visitante fala com o corretor pelo WhatsApp, e o painel só tem dados da equipe ([ADR-008](adr-008-identidade-visual.md): "o site não guarda nada de quem visita"). O épico #164 muda isso em três pontos:
+
+| Caso | Proposta | Quem é o titular | Onde nasce |
+| --- | --- | --- | --- |
+| Pedido de visita ou de informação | P06, P23 (#166, #167) | o **interessado** que preenche o formulário do anúncio | site público |
+| Alerta de imóvel novo | P07 (#175) | o **inscrito** que deixa o e-mail na busca vazia | site público |
+| Proprietário e autorização de venda | P13 (#171) | o **proprietário** do imóvel captado | painel |
+
+A agenda de visitas (P19, #169) e as etapas do contato (P20, #170) usam os dados do interessado, e a assinatura da agenda no celular expõe parte deles por um endereço com chave. Os protótipos validados já assumem algumas regras: o consentimento com prazo de 6 meses, a seção privada do proprietário, o "Apagar agora" no painel e o "Apagar meus dados" no e-mail.
+
+Restrições que valem para todos os casos:
+
+- **Cada instalação é de um corretor ou imobiliária** ([ADR-001](adr-001-instalacao-individual.md)). O dono da instalação é o **controlador** dos dados, no sentido da LGPD (Lei 13.709/2018). O projeto não recebe, não vê e não guarda nada; a hospedagem e o e-mail de envio contratados por ele são **operadores**.
+- **Hospedagem compartilhada** ([ADR-002](adr-002-stack-da-aplicacao.md)): sem fila, sem cron garantido, e o endereço remoto de toda conexão é `127.0.0.1` sem `TRUST_PROXY`.
+- **CSP só com `'self'`** ([ADR-008](adr-008-identidade-visual.md)): nada de script ou serviço de terceiros no site público, inclusive captcha.
+- **Quem opera é o corretor**, não um técnico: a regra certa tem de ser o caminho padrão, sem configuração.
+
+### O que existe hoje (e por que não basta)
+
+O checklist de segurança do handbook cobre sessão, entrada e saída, upload e o feed, mas não diz o que guardar de um terceiro, por quanto tempo, quem vê, como apagar nem como proteger um formulário público sem login. As regras de [ADR-004](adr-004-conexao-com-o-marketplace.md) ("sem dados internos: proprietário, observações") e de [ADR-006](adr-006-modelo-do-catalogo.md) (consultas públicas só com campos públicos) protegem o catálogo, mas não existem ainda as tabelas que guardam esses dados. Sem uma regra comum, cada uma das seis issues dependentes (#166, #167, #169, #170, #171 e #175) decidiria prazo, acesso e exclusão por conta própria.
+
+---
+
+## Decisão
+
+Dados pessoais de terceiros entram no sistema só pelos casos da tabela abaixo, cada um com finalidade, base legal, prazo e forma de exclusão fixos no código, iguais em toda instalação. Eles nunca saem por uma resposta pública, e apagar remove a identificação na hora, mantendo só números agregados.
+
+### 1. O que cada caso guarda, para quê e com qual base
+
+| Caso | Dados guardados | Finalidade | Base legal (LGPD, art. 7º) |
+| --- | --- | --- | --- |
+| Interessado | nome, telefone com DDD, e-mail (opcional, #167), tipo do pedido (visita ou informação), melhor período, mensagem curta (opcional, até 500 caracteres), oferta, origem da visita (lista fechada da #154), corretor atribuído, etapa e motivo da perda, versão do texto do consentimento e o momento em que foi dado | retornar o contato sobre **aquele** imóvel e acompanhar o atendimento | **consentimento** (inciso I), dado na caixa do formulário |
+| Inscrito no alerta | e-mail, critérios da busca (tipo, finalidade, localidade, preço máximo), versão do consentimento, momento da inscrição e da confirmação, ofertas já avisadas | avisar por e-mail quando surgir oferta compatível | **consentimento** (inciso I), com confirmação por e-mail (dupla adesão) |
+| Visita com nome avulso (#169) | nome da pessoa que pediu a visita por outro canal (WhatsApp, telefone), dia, hora, oferta e corretor | marcar e fazer a visita | **procedimentos preliminares a contrato**, a pedido do titular (inciso V) |
+| Proprietário | nome, telefone, e-mail, observações; autorização de venda: tipo (exclusiva ou não), início, validade, comissão combinada e o aviso de vencimento | captar e anunciar o imóvel e cumprir a autorização de venda | **execução de contrato** ou de procedimentos preliminares a pedido do titular (inciso V) |
+
+Regras comuns:
+
+- **Mínimo necessário.** Nada além da tabela. O sistema não pede nem guarda CPF, RG, dados bancários, data de nascimento, endereço do interessado nem dado sensível (art. 5º, II). Campo de texto livre (mensagem, observações) leva a orientação "Não anote documentos, dados bancários nem informações de saúde, religião ou política".
+- **Nada de quem só visita.** IP, user-agent, cookie de identificação e qualquer identificador de dispositivo ficam fora das tabelas, como já dizia o [ADR-008](adr-008-identidade-visual.md). O único cookie do formulário público é o do CSRF, estritamente necessário.
+- **Consentimento registrado.** O texto de cada consentimento é uma constante versionada no código (por exemplo, `contact-v1`, `alert-v1`). A linha guarda a versão e o momento do aceite, porque o ônus da prova é do controlador (art. 8º, § 2º). Mudar o texto cria uma versão nova; as linhas antigas mantêm a delas.
+- **Sem consentimento, nada é gravado.** O servidor confere a caixa; o formulário sem ela volta com a mensagem fixa e não grava nada.
+- **Texto dos consentimentos.** Pedido do anúncio: "Autorizo o uso do meu nome e telefone só para o contato sobre este imóvel. Os dados são apagados 6 meses depois do atendimento." Com e-mail (#167), versão `contact-v2`: "…do meu nome, telefone e e-mail (se informado)…". O campo de e-mail é opcional, então o texto é um só; as linhas gravadas com a `contact-v1` mantêm a versão delas. O protótipo P06 dizia "apagados em 6 meses"; o texto passa a casar com o prazo do item 3, que conta do encerramento. Alerta: o texto do protótipo P07.
+- **Aviso de privacidade.** O site público ganha a página `/privacidade`, montada pelo sistema a partir da identidade do site: quem é o controlador (nome comercial e contatos), o que cada formulário guarda, a finalidade, a base legal, o prazo, como apagar e o canal para os demais direitos do titular (art. 18). O link "Privacidade" do formulário aponta para ela. Ela nasce com a #166.
+
+### 2. Quem vê
+
+| Dado | Dono | Assistente | Corretor | Site, feed e exportações públicas |
+| --- | --- | --- | --- | --- |
+| Contatos e visitas | todos | todos | os de imóveis que ele mantém (`canManageProperty`) e os atribuídos a ele (rodízio, #168) | **nunca** |
+| Alertas | todos | todos | nenhum (o alerta não é de um imóvel) | **nunca** |
+| Proprietário e autorização | todos | todos | os de imóveis que ele mantém (`canManageProperty`) | **nunca** |
+
+- A checagem é no servidor e falha fechado, como a do catálogo: para o corretor, o registro alheio, o inexistente e o id malformado respondem o mesmo 404.
+- "Nunca" vale para toda resposta sem login: páginas do site, busca, `sitemap.xml`, dados estruturados e Open Graph (#152), feed do marketplace ([ADR-004](adr-004-conexao-com-o-marketplace.md)), feed dos portais (#174), ficha A4 e QR Code (#155), estatísticas (#154) e o relatório ao proprietário (#177). Esses canais só podem levar **contagens** (por exemplo, "4 visitas no mês"), nunca nome, telefone ou e-mail de interessado.
+- Os dados de terceiros ficam em **tabelas próprias**, nunca em colunas de `properties` ou `offers`: `contacts`, `visits`, `search_alerts` e `property_owners` (1:1 com o imóvel). As consultas públicas de `src/catalog/catalog.ts` não as leem, e nenhuma consulta pública junta com elas.
+- A exportação de portabilidade para o próprio dono (MVP, P1) é outra decisão: o [ADR-012](adr-012-exportacao-e-importacao-dos-dados.md#4-o-que-vai-e-o-que-fica) deixa esses dados de fora do pacote.
+
+### 3. Prazo de guarda
+
+| Dado | Prazo | O que acontece |
+| --- | --- | --- |
+| Contato do interessado | **6 meses depois do encerramento** (fechado, perdido ou "Encerrado" na #166) | identificação apagada (item 5) |
+| Contato aberto esquecido | 6 meses **sem nenhuma alteração** | encerrado como perdido, motivo "sem retorno", e identificação apagada |
+| Visita com nome avulso (sem contato, #169) | 6 meses depois da data da visita | nome apagado; a visita fica para as contagens |
+| Alerta não confirmado | 7 dias depois da inscrição | linha apagada |
+| Alerta confirmado | até o descadastro | linha e ofertas avisadas apagadas |
+| Proprietário | enquanto o imóvel existir no painel | apagado pelo botão "Apagar dados do proprietário" a qualquer momento |
+
+- O prazo é fixo no código, não é configurável: o texto do consentimento promete um prazo, e um prazo maior exigiria outra base legal.
+- **Limpeza sem depender de cron.** Uma função idempotente aplica todos os prazos. Ela roda na inicialização e, depois, no máximo uma vez por hora, disparada por uma requisição qualquer, sem atrasar a resposta. Quando a tarefa agendada da #156 existir, ela só chama a mesma função. Além disso, **toda consulta** do painel já esconde o que passou do prazo, então um site sem visitas por dias não mostra dado vencido.
+- Cópias de segurança da hospedagem guardam o dado apagado até a rotação delas. O aviso de privacidade diz isso.
+
+### 4. Exclusão
+
+Há três caminhos, e todos fazem o mesmo efeito do item 5:
+
+1. **"Apagar agora"**, no painel, para quem vê o registro (item 2). Segue o padrão de ação destrutiva do painel: rota GET de confirmação (`ConfirmContent`) e POST. Atende também o titular que pede pelo WhatsApp ou pelo canal do aviso de privacidade.
+2. **"Apagar meus dados"**, por link em todo e-mail enviado ao interessado (#167, convite da #169), sem login.
+3. **"Cancelar alerta"**, por link em todo e-mail do alerta (#175), sem login. O mesmo vale para o link de confirmação da inscrição.
+
+Regras dos links por e-mail:
+
+- **Token sem estado.** O link leva o id do registro e um token `HMAC-SHA256(chave, finalidade + ":" + id)`, com a chave derivada do `AUTH_SECRET` por HKDF (como a de `encryptSecret`) e finalidades separadas (`contact-erase`, `alert-confirm`, `alert-cancel`). A conferência é em tempo constante. Não há tabela de tokens, e cada e-mail pode levar o link sem gravar nada novo.
+- **Uso único pelo estado.** O link só age sobre um registro que ainda tem dados pessoais. Depois da exclusão, o mesmo link cai numa página neutra ("Não encontramos dados para este link. Eles podem já ter sido apagados."), igual à de um link inválido. A página nunca diz se o registro existiu.
+- **GET mostra, POST age.** O link abre uma página de confirmação com um botão; só o POST apaga, confirma ou cancela, porque leitores automáticos de e-mail visitam links. A página não mostra nenhum dado pessoal, leva `noindex` e `Cache-Control: no-store`.
+- O token vai na **querystring**, que o log de requisição já descarta.
+- O e-mail do alerta leva também `List-Unsubscribe` e `List-Unsubscribe-Post` (RFC 8058). O POST de um clique dispensa CSRF porque o próprio token autentica o pedido; é a única exceção.
+- As rotas têm limite de requisições.
+
+### 5. O que sobra quando um contato é apagado
+
+Apagar um contato **anonimiza a linha** numa transação:
+
+- apaga nome, telefone, e-mail, mensagem e qualquer texto livre sobre o interessado (observações das etapas, registro de retorno da visita);
+- apaga o nome nas visitas ligadas e o nome avulso de visitas sem contato;
+- mantém, sem identificação: oferta, corretor atribuído, tipo do pedido, origem da visita, etapa, motivo da perda, dia de chegada e dia de encerramento; e, nas visitas, dia, hora, imóvel, corretor e situação.
+
+Com isso, o resumo do mês das etapas (P20), a contagem do rodízio (P17), as estatísticas (P05) e o relatório ao proprietário (P16) continuam certos, e o painel mostra "Contato apagado" no lugar do nome. A linha anonimizada não volta a ser contato: não aparece nas listas de atendimento, só nas contagens.
+
+Alerta e proprietário não têm agregados que dependam deles: apagar remove as linhas.
+
+### 6. Endereços com chave: assinatura da agenda (P19)
+
+O endereço "Assinar no celular (.ics)" (#169) é lido pelo aplicativo de calendário sem login. Regras:
+
+- **Uma chave por usuário do painel**, aleatória (32 bytes, base64url), guardada como hash SHA-256 (para achar o usuário) e cifrada com `encryptSecret` (para o painel mostrar o endereço de novo só ao próprio usuário). A chave vai na querystring (`/agenda.ics?chave=…`), que o log descarta.
+- **Mostra só as visitas do próprio usuário**, de 30 dias atrás a 180 dias à frente: dia, hora, situação, título e referência do imóvel, a localização pública (`publicLocation`, a mesma do anúncio) e o **primeiro nome** do interessado. Nunca sobrenome, telefone, e-mail, mensagem nem o endereço completo; o evento leva o link da visita no painel, que exige login.
+- **Revogação:** "Trocar endereço" gera outra chave e o endereço antigo para na hora; remover o acesso do usuário apaga a chave. Chave desconhecida responde 404, com limite de requisições.
+- Resposta `text/calendar`, `Cache-Control: private, no-store` e `X-Robots-Tag: noindex`.
+- O convite `.ics` enviado por e-mail ao interessado (#169) leva dia, hora, imóvel, a localização permitida pela precisão do anúncio e o nome e o telefone públicos do corretor.
+
+Todo endereço com chave criado depois segue as mesmas regras: chave aleatória guardada como hash, só o mínimo para o uso, revogação pelo painel e nada além do que o anúncio público já mostra sobre o imóvel.
+
+**Relatório ao proprietário (#177, P16).** É o segundo endereço com chave e segue as mesmas regras:
+
+- **Um link por imóvel**, gerado na aba Proprietário por quem mantém o imóvel (`canManageProperty`). A chave tem o mesmo formato e a mesma guarda da agenda (hash SHA-256 e `encryptSecret`) e vai na querystring (`/relatorio?chave=…`).
+- **Vale 30 dias** a partir de quando foi gerado. "Gerar link novo" troca a chave e "Revogar link" apaga a linha; nos dois casos o link antigo para na hora. Apagar o imóvel apaga o link. Link vencido, revogado ou desconhecido responde a mesma página 404, que não diz se ele existiu.
+- **Só contagens e datas**, dos últimos 30 dias: visualizações e cliques no WhatsApp (os contadores do [ADR-010](adr-010-estatisticas-sem-rastrear-visitantes.md)), pedidos de visita (conta o contato apagado, item 5), visitas feitas, a origem das visitas em quatro grupos e os dias em que a disponibilidade foi confirmada. Do imóvel, só o título, o código do anúncio e a data da publicação. Nada do interessado, da visita (nome, retorno) nem do proprietário.
+- Página com `Cache-Control: private, no-store`, `X-Robots-Tag: noindex` e `Referrer-Policy: no-referrer`, com limite de requisições por IP só em memória. Abrir o relatório não conta como visualização do anúncio.
+- O envio é feito pelo aparelho de quem está no painel (atalhos para o WhatsApp e o e-mail do proprietário); o servidor não manda nada.
+
+### 7. Proteção contra spam sem captcha de terceiros
+
+Os formulários públicos (pedido do anúncio e alerta) usam, além do CSRF que já existe:
+
+1. **Campo isca:** um campo escondido pelo CSS (`display: none`, fora da ordem do teclado), que pessoas não preenchem. Preenchido, a resposta é a mesma do sucesso e nada é gravado nem enviado.
+2. **Tempo de preenchimento:** o formulário leva um carimbo de horário assinado com HMAC (chave derivada do `AUTH_SECRET`). Envio com menos de 3 segundos, com mais de 24 horas ou com assinatura inválida volta à página com os dados digitados, um carimbo novo e a mensagem fixa "Confira os dados e envie de novo".
+3. **Limite por janela sem guardar IP:** o `@fastify/rate-limit` conta por IP (de `TRUST_PROXY`) **só na memória**, durante a janela (por exemplo, 5 envios em 15 minutos por formulário); o IP não vai para o banco. Um **teto global por hora** por formulário cobre a hospedagem sem `TRUST_PROXY`, em que todos os visitantes têm o mesmo IP. Atingido o teto, o formulário dá lugar ao link do WhatsApp.
+4. **Repetição:** o mesmo telefone e o mesmo e-mail (ou os dois sem e-mail) na mesma oferta em 24 horas atualizam o pedido aberto em vez de criar outro. Com outro e-mail, é um pedido novo: quem só sabe o telefone de alguém não troca o e-mail do pedido dessa pessoa nem recebe o link "Apagar meus dados" dele. O e-mail de confirmação do alerta sai no máximo uma vez por endereço a cada 24 horas, para que o site não seja usado para encher a caixa de um terceiro. A confirmação do pedido do anúncio (#167) segue a mesma regra: no máximo uma por endereço a cada 24 horas.
+
+Nenhum serviço de terceiros entra no site, e a tentativa recusada não é registrada com dados do formulário.
+
+### 8. Log, e-mail e testes
+
+- **Log:** nenhum log registra nome, telefone, e-mail, mensagem, critério do alerta, token ou chave. O log de requisição continua com o método, o caminho e o IP ([ADR-003](adr-003-autenticacao-do-painel.md)), sem querystring e sem corpo; nenhum log liga esse IP a um contato. Falha de envio de e-mail registra só o código do SMTP, nunca o destinatário.
+- **E-mail:** só sai e-mail para o titular quando ele pediu (confirmação do pedido, convite da visita) ou confirmou o alerta. Todo e-mail diz por que a pessoa o recebeu e leva o link de exclusão ou de descadastro. Sem e-mail de envio configurado, o pedido é gravado e nada é enviado.
+- **Testes:** um **teste-sentinela** grava contato, visita, alerta e proprietário com textos marcados e confere que nenhuma resposta pública (páginas, busca, sitemap, feeds, arquivos) contém esses textos. Cada issue que cria uma resposta pública ou um dado de terceiro acrescenta o seu caso. Os prazos e a anonimização têm teste com relógio controlado, e a matriz de acesso do item 2 tem teste por papel.
+
+---
+
+## Alternativas consideradas
+
+### A — Captcha de terceiros — *rejeitada porque* exige liberar a CSP, envia dados do visitante a outro provedor e piora a acessibilidade. Isca, tempo mínimo e limites resolvem o volume esperado de um site de corretor.
+
+### B — Apagar a linha inteira do contato — *rejeitada porque* zera as contagens do mês, do rodízio, das estatísticas e do relatório ao proprietário. A linha sem nome, telefone, e-mail e texto livre deixa de ser dado pessoal e mantém os números.
+
+### C — Token aleatório guardado como hash para cada link — *rejeitada porque* cada e-mail ao titular precisa do link, o que exigiria uma tabela de tokens e uma escrita por envio. O HMAC sem estado dá o mesmo efeito, e o uso único vem do próprio registro.
+
+### D — Prazo de guarda configurável pelo dono — *rejeitada porque* o texto do consentimento promete um prazo, e um prazo longo sem base legal transfere ao corretor uma decisão jurídica. Seis meses cobrem o atendimento e o retorno.
+
+### E — Cifrar no banco nome, telefone e e-mail — *rejeitada por ora porque* a chave fica no mesmo servidor (o `AUTH_SECRET`), então não protege de quem invade a aplicação, e impede busca e ordenação no banco. O acesso ao banco é a fronteira; a chave da agenda, que é um segredo, é cifrada.
+
+### F — Guardar o IP para bloquear spam — *rejeitada porque* o IP é dado pessoal, guardá-lo contraria o [ADR-008](adr-008-identidade-visual.md), e a contagem em memória basta para a janela do limite.
+
+### G — Exclusão só a pedido, feita pelo dono — *rejeitada porque* deixa o titular dependente da resposta do corretor. O link do e-mail resolve sem login; o "Apagar agora" do painel cobre quem pede por outro canal.
+
+---
+
+## Consequências
+
+### Positivas
+
+- As seis issues dependentes partem das mesmas regras de dado, acesso, prazo e exclusão, e o checklist de segurança passa a cobri-las.
+- O titular apaga os próprios dados sem conta e sem depender do corretor; o corretor cumpre o prazo sem lembrar dele.
+- As contagens do painel e dos relatórios sobrevivem à exclusão.
+- O site público continua sem serviço de terceiros e sem guardar dado de quem só visita.
+
+### Negativas / trade-offs
+
+- Trocar o `AUTH_SECRET` invalida os links de exclusão e de descadastro já enviados. O titular ainda pode pedir ao dono, e os e-mails seguintes levam links novos.
+- O teto global por hora pode ser usado para travar o formulário por até uma hora. O WhatsApp continua disponível.
+- O log de requisição da hospedagem segue com o IP de quem envia o formulário, pelo prazo de rotação dela. Ele não guarda o conteúdo do formulário.
+- Os dados do proprietário ficam enquanto o imóvel existir, e o imóvel não é excluído no MVP: apagá-los depende do botão.
+- O texto do consentimento do protótipo P06 muda para casar com o prazo.
+
+---
+
+## Plano de execução
+
+| Issue | O que segue deste ADR |
+| --- | --- |
+| #166 | tabela `contacts`, consentimento, isca, tempo mínimo, limites, matriz de acesso, "Apagar agora", prazos, limpeza, página `/privacidade` e teste-sentinela |
+| #167 | e-mail opcional e o link "Apagar meus dados" |
+| #168 | atribuição do contato ao corretor do rodízio (entra na matriz de acesso) |
+| #169 | tabela `visits`, nome avulso, endereço `.ics` com chave e convite ao interessado |
+| #170 | etapas, motivo da perda e anonimização das observações |
+| #171 | tabela `property_owners`, aba privada e "Apagar dados do proprietário" |
+| #175 | tabela `search_alerts`, dupla adesão, descadastro e limite de confirmações |
+| #152, #154, #155, #174, #177 | só contagens; acrescentam o próprio caso ao teste-sentinela |
+
+As regras normativas estão no [blueprint backend](../../architecture/blueprint/blueprint-backend.yaml) (`personal_data`) e no [handbook backend](../../architecture/handbook/handbook-backend.md#11-dados-pessoais-de-terceiros-adr-011), com o checklist em [§7](../../architecture/handbook/handbook-backend.md#7-checklist-de-segurança).
+
+---
+
+## Riscos
+
+- **Texto livre mal usado:** o corretor pode anotar CPF ou dado sensível nas observações. A orientação junto do campo e a exclusão no prazo limitam o dano; o piloto (#23) mostra se é preciso mais.
+- **Conversa fora do sistema:** o que o interessado manda pelo WhatsApp fica no celular do corretor, fora deste ADR. O aviso de privacidade diz que o site só responde pelo que guarda.
+- **Obrigações do corretor:** registros exigidos do corretor por conselho de classe ou por normas de prevenção à lavagem de dinheiro não são papel do painel. O corretor os guarda por conta própria.
+- **Reidentificação de linhas anonimizadas:** num site com poucos contatos, dia, imóvel e origem podem sugerir quem pediu. A linha não guarda hora, e as telas só a mostram em contagens.
+- **Este ADR não é parecer jurídico.** Ele traduz a LGPD em regras de produto para o caso comum; o controlador continua responsável pelo uso que faz dos dados.

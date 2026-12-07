@@ -1,0 +1,781 @@
+{
+  "site": {
+    "name": "Imobiliária Exemplo",
+    "cities": ["Cidade Exemplo"],
+    "color": "#1f6b4f",
+    "whatsapp": "5523900000000",
+    "instagram": null,
+    "facebook": null,
+    "youtube": null,
+    "tagline": "Seu próximo endereço em Cidade Exemplo",
+    "aboutText": "A Imobiliária Exemplo não existe. Ela foi criada para mostrar como fica um site feito com a Imobiliária Aberta, um software livre para corretores e pequenas imobiliárias.\n\nNo seu site, este espaço conta a sua história: há quanto tempo você atua, em que regiões trabalha e como atende.",
+    "activeSince": 2015,
+    "creci": "00000-J",
+    "email": "contato@imobiliaria-exemplo.test",
+    "phone": null,
+    "address": null,
+    "hours": "Segunda a sexta, das 8h às 18h\nSábado, das 8h às 12h",
+    "appearance": "auto",
+    "defaultState": "EX",
+    "searchConsoleCode": null,
+    "logo": null,
+    "portrait": null,
+    "cover": null,
+    "aboutPhoto": null
+  },
+  "team": [
+    {
+      "id": "64a396a6-6832-4a47-8669-60c64f6f29e1",
+      "name": "Ana Exemplo",
+      "role": "Vendas e locação",
+      "creci": "00001-F",
+      "whatsapp": "5523900000001",
+      "instagram": null,
+      "isPublic": true,
+      "photo": null
+    },
+    {
+      "id": "d96299c6-9c1a-4c82-8876-88776fd806a7",
+      "name": "Bruno Modelo",
+      "role": "Imóveis rurais e condomínios",
+      "creci": "00002-F",
+      "whatsapp": "5523900000002",
+      "instagram": null,
+      "isPublic": true,
+      "photo": null
+    }
+  ],
+  "neighborhoods": [
+    {
+      "id": "7d17d8ae-4e99-4900-8e5e-9a9b5c5019f3",
+      "cityCode": 5999999,
+      "name": "Centro",
+      "slug": "centro",
+      "description": "Comércio, praça e casas antigas a poucos passos umas das outras. Bairro fictício, criado para esta demonstração."
+    },
+    {
+      "id": "512526d9-771a-4176-8170-b9ebc52492b7",
+      "cityCode": 5999999,
+      "name": "Jardim Exemplo",
+      "slug": "jardim-exemplo",
+      "description": "Ruas planas e arborizadas, com casas térreas e prédios baixos. Bairro fictício, criado para esta demonstração."
+    },
+    {
+      "id": "42ecbcc7-bfcb-464a-8b60-43476979ec92",
+      "cityCode": 5999999,
+      "name": "Lagoa Modelo",
+      "slug": "lagoa-modelo",
+      "description": "Condomínios e chácaras perto da área verde da cidade. Bairro fictício, criado para esta demonstração."
+    }
+  ],
+  "attributes": [],
+  "properties": [
+    {
+      "id": "57d72c79-66db-45e0-8c89-c6825b565290",
+      "type": "house",
+      "subtype": "house",
+      "title": "Casa com 3 quartos e quintal",
+      "description": "Casa térrea com sala clara, cozinha com saída para o quintal e lavanderia coberta. O quintal tem uma faixa gramada, e o portão dá acesso à garagem.\n\nImóvel fictício · imagens geradas por IA.",
+      "bedrooms": 3,
+      "bathrooms": 2,
+      "parkingSpaces": 2,
+      "builtArea": 120,
+      "landArea": 250,
+      "location": {
+        "cityCode": 5999999,
+        "cityText": "",
+        "neighborhoodId": "512526d9-771a-4176-8170-b9ebc52492b7",
+        "neighborhoodText": "",
+        "reference": "Perto da praça do bairro",
+        "latitude": null,
+        "longitude": null,
+        "postalCode": null,
+        "precision": "reference"
+      },
+      "videoUrl": null,
+      "tourUrl": null,
+      "seoTitle": "",
+      "seoDescription": "",
+      "responsibleMemberId": "64a396a6-6832-4a47-8669-60c64f6f29e1",
+      "createdAt": "2026-12-06T12:00:00.000Z",
+      "updatedAt": "2026-12-07T10:00:00.000Z",
+      "offers": [
+        {
+          "id": "6d5a450d-b3df-45d6-8202-55e17ce34942",
+          "purpose": "sale",
+          "priceCents": 38500000,
+          "condoFeeCents": null,
+          "iptuCents": 96000,
+          "iptuPeriod": "year",
+          "conditions": {
+            "acceptsFinancing": true,
+            "acceptsFgts": true,
+            "acceptsExchange": false,
+            "acceptsPets": false,
+            "furnished": false,
+            "suretyInsurance": false,
+            "securityDeposit": false,
+            "documentsOk": false
+          },
+          "status": "published",
+          "publishedAt": "2026-12-07T10:00:00.000Z",
+          "available": true,
+          "availabilityCheckedAt": "2026-12-07T11:00:00.000Z",
+          "shareOnMarketplace": false,
+          "shareOnPortals": false,
+          "createdAt": "2026-12-06T12:00:00.000Z",
+          "updatedAt": "2026-12-07T10:00:00.000Z"
+        }
+      ],
+      "attributeValues": [],
+      "photos": [
+        {
+          "file": "media/4294bc80-f57f-4b39-8d18-388c81e8af21.webp",
+          "format": "webp",
+          "width": 1600,
+          "height": 1067
+        },
+        {
+          "file": "media/64c4d942-b552-4a67-8de3-d0d84be0765f.webp",
+          "format": "webp",
+          "width": 1600,
+          "height": 1067
+        },
+        {
+          "file": "media/3d95fb4e-fb6e-4409-884f-f75ceed688a1.webp",
+          "format": "webp",
+          "width": 1600,
+          "height": 1067
+        },
+        {
+          "file": "media/cc11ddbc-2c39-4c1c-8fba-ea55e9e61f3b.webp",
+          "format": "webp",
+          "width": 1600,
+          "height": 1067
+        }
+      ]
+    },
+    {
+      "id": "a726fd66-bfe4-4306-89d0-8912f766c926",
+      "type": "house",
+      "subtype": "condo_house",
+      "title": "Casa em condomínio com piscina",
+      "description": "Sala com pé-direito alto e cozinha gourmet com ilha, as duas abertas para o deck e a piscina. Jardim pronto e quartos no andar de cima.\n\nImóvel fictício · imagens geradas por IA.",
+      "bedrooms": 4,
+      "bathrooms": 5,
+      "parkingSpaces": 4,
+      "builtArea": 320,
+      "landArea": 600,
+      "location": {
+        "cityCode": 5999999,
+        "cityText": "",
+        "neighborhoodId": "42ecbcc7-bfcb-464a-8b60-43476979ec92",
+        "neighborhoodText": "",
+        "reference": "",
+        "latitude": null,
+        "longitude": null,
+        "postalCode": null,
+        "precision": "neighborhood"
+      },
+      "videoUrl": null,
+      "tourUrl": null,
+      "seoTitle": "",
+      "seoDescription": "",
+      "responsibleMemberId": "d96299c6-9c1a-4c82-8876-88776fd806a7",
+      "createdAt": "2026-12-05T12:00:00.000Z",
+      "updatedAt": "2026-12-06T10:00:00.000Z",
+      "offers": [
+        {
+          "id": "c49b1f4e-9b38-4c91-8315-6939d44dfc47",
+          "purpose": "sale",
+          "priceCents": 168000000,
+          "condoFeeCents": 98000,
+          "iptuCents": 540000,
+          "iptuPeriod": "year",
+          "conditions": {
+            "acceptsFinancing": true,
+            "acceptsFgts": false,
+            "acceptsExchange": true,
+            "acceptsPets": false,
+            "furnished": false,
+            "suretyInsurance": false,
+            "securityDeposit": false,
+            "documentsOk": false
+          },
+          "status": "published",
+          "publishedAt": "2026-12-06T10:00:00.000Z",
+          "available": true,
+          "availabilityCheckedAt": "2026-12-06T11:00:00.000Z",
+          "shareOnMarketplace": false,
+          "shareOnPortals": false,
+          "createdAt": "2026-12-05T12:00:00.000Z",
+          "updatedAt": "2026-12-06T10:00:00.000Z"
+        }
+      ],
+      "attributeValues": [],
+      "photos": [
+        {
+          "file": "media/26555286-d4b5-4d1a-8f85-0824acd37230.webp",
+          "format": "webp",
+          "width": 1600,
+          "height": 1067
+        },
+        {
+          "file": "media/364ab55f-ee8d-4777-8e02-147712c0d4eb.webp",
+          "format": "webp",
+          "width": 1600,
+          "height": 1067
+        },
+        {
+          "file": "media/6960d88f-4bf2-44aa-8b82-369a85d98433.webp",
+          "format": "webp",
+          "width": 1600,
+          "height": 1067
+        },
+        {
+          "file": "media/b2e362a7-5bf9-4bed-8568-15cbe276fffb.webp",
+          "format": "webp",
+          "width": 1600,
+          "height": 1067
+        }
+      ]
+    },
+    {
+      "id": "8b816f29-c579-4203-86e7-adb77e7c778b",
+      "type": "apartment",
+      "subtype": "apartment",
+      "title": "Apartamento de 2 quartos com varanda",
+      "description": "Apartamento em andar alto, com varanda ligada à sala e vista aberta. Quarto de casal com janela ampla e banheiro com box de vidro.\n\nImóvel fictício · imagens geradas por IA.",
+      "bedrooms": 2,
+      "bathrooms": 1,
+      "parkingSpaces": 1,
+      "builtArea": 68,
+      "landArea": null,
+      "location": {
+        "cityCode": 5999999,
+        "cityText": "",
+        "neighborhoodId": "512526d9-771a-4176-8170-b9ebc52492b7",
+        "neighborhoodText": "",
+        "reference": "A uma quadra da avenida principal",
+        "latitude": null,
+        "longitude": null,
+        "postalCode": null,
+        "precision": "reference"
+      },
+      "videoUrl": null,
+      "tourUrl": null,
+      "seoTitle": "",
+      "seoDescription": "",
+      "responsibleMemberId": "64a396a6-6832-4a47-8669-60c64f6f29e1",
+      "createdAt": "2026-12-04T12:00:00.000Z",
+      "updatedAt": "2026-12-05T10:00:00.000Z",
+      "offers": [
+        {
+          "id": "b7cf63f5-5958-43dc-8114-690f6c73df5e",
+          "purpose": "sale",
+          "priceCents": 31000000,
+          "condoFeeCents": 42000,
+          "iptuCents": 72000,
+          "iptuPeriod": "year",
+          "conditions": {
+            "acceptsFinancing": true,
+            "acceptsFgts": true,
+            "acceptsExchange": false,
+            "acceptsPets": false,
+            "furnished": false,
+            "suretyInsurance": false,
+            "securityDeposit": false,
+            "documentsOk": false
+          },
+          "status": "published",
+          "publishedAt": "2026-12-05T10:00:00.000Z",
+          "available": true,
+          "availabilityCheckedAt": "2026-12-05T11:00:00.000Z",
+          "shareOnMarketplace": false,
+          "shareOnPortals": false,
+          "createdAt": "2026-12-04T12:00:00.000Z",
+          "updatedAt": "2026-12-05T10:00:00.000Z"
+        },
+        {
+          "id": "9bc3e420-d850-41bb-8264-8e8ea59ddb7a",
+          "purpose": "rent",
+          "priceCents": 180000,
+          "condoFeeCents": 42000,
+          "iptuCents": 6000,
+          "iptuPeriod": "month",
+          "conditions": {
+            "acceptsFinancing": false,
+            "acceptsFgts": false,
+            "acceptsExchange": false,
+            "acceptsPets": true,
+            "furnished": false,
+            "suretyInsurance": false,
+            "securityDeposit": false,
+            "documentsOk": false
+          },
+          "status": "published",
+          "publishedAt": "2026-12-05T10:00:00.000Z",
+          "available": true,
+          "availabilityCheckedAt": "2026-12-05T11:00:00.000Z",
+          "shareOnMarketplace": false,
+          "shareOnPortals": false,
+          "createdAt": "2026-12-04T12:00:00.000Z",
+          "updatedAt": "2026-12-05T10:00:00.000Z"
+        }
+      ],
+      "attributeValues": [],
+      "photos": [
+        {
+          "file": "media/f7f48d48-74cf-4a6a-861f-2258021161e2.webp",
+          "format": "webp",
+          "width": 1600,
+          "height": 1067
+        },
+        {
+          "file": "media/84963b46-e068-49a7-8fd5-bcd18a708533.webp",
+          "format": "webp",
+          "width": 1600,
+          "height": 1067
+        },
+        {
+          "file": "media/8cd2095e-7c74-445c-86fb-a558ff57a0ac.webp",
+          "format": "webp",
+          "width": 1600,
+          "height": 1067
+        },
+        {
+          "file": "media/5b44365f-e9e6-49ce-871a-f338facb991a.webp",
+          "format": "webp",
+          "width": 1600,
+          "height": 1067
+        }
+      ]
+    },
+    {
+      "id": "40579835-e9d9-46bb-8a46-5cc77b40c60d",
+      "type": "rural",
+      "subtype": "farm",
+      "title": "Chácara com 2 hectares, pomar e açude",
+      "description": "Casa sede avarandada, pomar com mangueiras e laranjeiras e um açude pequeno junto da mata. Acesso por estrada de terra.\n\nImóvel fictício · imagens geradas por IA.",
+      "bedrooms": 3,
+      "bathrooms": 2,
+      "parkingSpaces": 4,
+      "builtArea": 140,
+      "landArea": 20000,
+      "location": {
+        "cityCode": 5999999,
+        "cityText": "",
+        "neighborhoodId": "42ecbcc7-bfcb-464a-8b60-43476979ec92",
+        "neighborhoodText": "",
+        "reference": "",
+        "latitude": null,
+        "longitude": null,
+        "postalCode": null,
+        "precision": "neighborhood"
+      },
+      "videoUrl": null,
+      "tourUrl": null,
+      "seoTitle": "",
+      "seoDescription": "",
+      "responsibleMemberId": "d96299c6-9c1a-4c82-8876-88776fd806a7",
+      "createdAt": "2026-12-02T12:00:00.000Z",
+      "updatedAt": "2026-12-03T10:00:00.000Z",
+      "offers": [
+        {
+          "id": "3eba4a14-eb5f-45b4-846f-4047b52d26ec",
+          "purpose": "sale",
+          "priceCents": 59000000,
+          "condoFeeCents": null,
+          "iptuCents": null,
+          "iptuPeriod": "year",
+          "conditions": {
+            "acceptsFinancing": false,
+            "acceptsFgts": false,
+            "acceptsExchange": true,
+            "acceptsPets": false,
+            "furnished": false,
+            "suretyInsurance": false,
+            "securityDeposit": false,
+            "documentsOk": false
+          },
+          "status": "published",
+          "publishedAt": "2026-12-03T10:00:00.000Z",
+          "available": true,
+          "availabilityCheckedAt": "2026-12-04T11:00:00.000Z",
+          "shareOnMarketplace": false,
+          "shareOnPortals": false,
+          "createdAt": "2026-12-02T12:00:00.000Z",
+          "updatedAt": "2026-12-03T10:00:00.000Z"
+        }
+      ],
+      "attributeValues": [],
+      "photos": [
+        {
+          "file": "media/746c5bb5-cd9e-4ff5-829f-9c151f93caf7.webp",
+          "format": "webp",
+          "width": 1600,
+          "height": 1067
+        },
+        {
+          "file": "media/18d69419-116d-42d3-802f-e3808317921f.webp",
+          "format": "webp",
+          "width": 1600,
+          "height": 1067
+        },
+        {
+          "file": "media/ff3ce455-44f4-4a84-8c57-7516076a0f2f.webp",
+          "format": "webp",
+          "width": 1600,
+          "height": 1067
+        },
+        {
+          "file": "media/967fe8e0-d295-479f-8f04-1f109ce6b91e.webp",
+          "format": "webp",
+          "width": 1600,
+          "height": 1067
+        }
+      ]
+    },
+    {
+      "id": "742d5bcb-dcfc-4e2c-8871-89bea0edfff2",
+      "type": "apartment",
+      "subtype": "apartment",
+      "title": "Apartamento compacto de 1 quarto",
+      "description": "Sala e cozinha integradas, quarto com guarda-roupa e banheiro com box. Condomínio de blocos baixos, com jardim interno.\n\nImóvel fictício · imagens geradas por IA.",
+      "bedrooms": 1,
+      "bathrooms": 1,
+      "parkingSpaces": 1,
+      "builtArea": 38,
+      "landArea": null,
+      "location": {
+        "cityCode": 5999999,
+        "cityText": "",
+        "neighborhoodId": "7d17d8ae-4e99-4900-8e5e-9a9b5c5019f3",
+        "neighborhoodText": "",
+        "reference": "",
+        "latitude": null,
+        "longitude": null,
+        "postalCode": null,
+        "precision": "neighborhood"
+      },
+      "videoUrl": null,
+      "tourUrl": null,
+      "seoTitle": "",
+      "seoDescription": "",
+      "responsibleMemberId": "64a396a6-6832-4a47-8669-60c64f6f29e1",
+      "createdAt": "2026-12-01T12:00:00.000Z",
+      "updatedAt": "2026-12-02T10:00:00.000Z",
+      "offers": [
+        {
+          "id": "494e7222-b68a-4733-8ec3-d8e4ba7a3145",
+          "purpose": "rent",
+          "priceCents": 110000,
+          "condoFeeCents": 21000,
+          "iptuCents": 3500,
+          "iptuPeriod": "month",
+          "conditions": {
+            "acceptsFinancing": false,
+            "acceptsFgts": false,
+            "acceptsExchange": false,
+            "acceptsPets": true,
+            "furnished": false,
+            "suretyInsurance": false,
+            "securityDeposit": false,
+            "documentsOk": false
+          },
+          "status": "published",
+          "publishedAt": "2026-12-02T10:00:00.000Z",
+          "available": true,
+          "availabilityCheckedAt": "2026-12-04T11:00:00.000Z",
+          "shareOnMarketplace": false,
+          "shareOnPortals": false,
+          "createdAt": "2026-12-01T12:00:00.000Z",
+          "updatedAt": "2026-12-02T10:00:00.000Z"
+        }
+      ],
+      "attributeValues": [],
+      "photos": [
+        {
+          "file": "media/93545d04-49a9-4692-8a00-dd11d9096387.webp",
+          "format": "webp",
+          "width": 1600,
+          "height": 1067
+        },
+        {
+          "file": "media/e99bb1ac-293f-4a66-8156-52e0d8229692.webp",
+          "format": "webp",
+          "width": 1600,
+          "height": 1067
+        },
+        {
+          "file": "media/2359e50b-e8c5-47f8-8c54-4e37889d2834.webp",
+          "format": "webp",
+          "width": 1600,
+          "height": 1067
+        },
+        {
+          "file": "media/0472daaf-a9bb-48fd-8213-548b68ace4f3.webp",
+          "format": "webp",
+          "width": 1600,
+          "height": 1067
+        }
+      ]
+    },
+    {
+      "id": "481f683c-cd01-4287-82e9-a3477e3fa43f",
+      "type": "house",
+      "subtype": "sobrado",
+      "title": "Sobrado com quintal no Centro",
+      "description": "Sobrado antigo conservado, com ladrilho hidráulico na sala, escada de madeira e janelas altas. Quartos no andar de cima e quintal nos fundos.\n\nImóvel fictício · imagens geradas por IA.",
+      "bedrooms": 3,
+      "bathrooms": 2,
+      "parkingSpaces": null,
+      "builtArea": 150,
+      "landArea": 180,
+      "location": {
+        "cityCode": 5999999,
+        "cityText": "",
+        "neighborhoodId": "7d17d8ae-4e99-4900-8e5e-9a9b5c5019f3",
+        "neighborhoodText": "",
+        "reference": "Perto da praça principal",
+        "latitude": null,
+        "longitude": null,
+        "postalCode": null,
+        "precision": "reference"
+      },
+      "videoUrl": null,
+      "tourUrl": null,
+      "seoTitle": "",
+      "seoDescription": "",
+      "responsibleMemberId": "d96299c6-9c1a-4c82-8876-88776fd806a7",
+      "createdAt": "2026-11-29T12:00:00.000Z",
+      "updatedAt": "2026-11-30T10:00:00.000Z",
+      "offers": [
+        {
+          "id": "6f45307d-9404-44de-8093-ed72fc8df916",
+          "purpose": "sale",
+          "priceCents": 42000000,
+          "condoFeeCents": null,
+          "iptuCents": 110000,
+          "iptuPeriod": "year",
+          "conditions": {
+            "acceptsFinancing": true,
+            "acceptsFgts": false,
+            "acceptsExchange": false,
+            "acceptsPets": false,
+            "furnished": false,
+            "suretyInsurance": false,
+            "securityDeposit": false,
+            "documentsOk": false
+          },
+          "status": "published",
+          "publishedAt": "2026-11-30T10:00:00.000Z",
+          "available": true,
+          "availabilityCheckedAt": "2026-12-04T11:00:00.000Z",
+          "shareOnMarketplace": false,
+          "shareOnPortals": false,
+          "createdAt": "2026-11-29T12:00:00.000Z",
+          "updatedAt": "2026-11-30T10:00:00.000Z"
+        }
+      ],
+      "attributeValues": [],
+      "photos": [
+        {
+          "file": "media/755f37db-55af-4892-84a5-782976f2b1ff.webp",
+          "format": "webp",
+          "width": 1600,
+          "height": 1067
+        },
+        {
+          "file": "media/94113979-eca7-4994-89e8-b73d998b7ebb.webp",
+          "format": "webp",
+          "width": 1600,
+          "height": 1067
+        },
+        {
+          "file": "media/71eae975-23da-4e85-8737-b6eb39c021ab.webp",
+          "format": "webp",
+          "width": 1600,
+          "height": 1067
+        },
+        {
+          "file": "media/6ea1a102-be45-4705-878d-678ccbc55dc1.webp",
+          "format": "webp",
+          "width": 1600,
+          "height": 1067
+        }
+      ]
+    },
+    {
+      "id": "8507ddea-27af-4ea9-8aa5-a83cfbce6cab",
+      "type": "commercial",
+      "subtype": "store",
+      "title": "Loja térrea de 40 m²",
+      "description": "Salão livre com entrada sem degrau, porta de enrolar e banheiro. Fica numa rua de comércio, com calçada larga.\n\nImóvel fictício · imagens geradas por IA.",
+      "bedrooms": null,
+      "bathrooms": 1,
+      "parkingSpaces": null,
+      "builtArea": 40,
+      "landArea": null,
+      "location": {
+        "cityCode": 5999999,
+        "cityText": "",
+        "neighborhoodId": "7d17d8ae-4e99-4900-8e5e-9a9b5c5019f3",
+        "neighborhoodText": "",
+        "reference": "Na rua do comércio",
+        "latitude": null,
+        "longitude": null,
+        "postalCode": null,
+        "precision": "reference"
+      },
+      "videoUrl": null,
+      "tourUrl": null,
+      "seoTitle": "",
+      "seoDescription": "",
+      "responsibleMemberId": "64a396a6-6832-4a47-8669-60c64f6f29e1",
+      "createdAt": "2026-11-27T12:00:00.000Z",
+      "updatedAt": "2026-11-28T10:00:00.000Z",
+      "offers": [
+        {
+          "id": "699865a9-8556-4d6f-8b91-2b38d77ec2a2",
+          "purpose": "rent",
+          "priceCents": 160000,
+          "condoFeeCents": null,
+          "iptuCents": 8000,
+          "iptuPeriod": "month",
+          "conditions": {
+            "acceptsFinancing": false,
+            "acceptsFgts": false,
+            "acceptsExchange": false,
+            "acceptsPets": false,
+            "furnished": false,
+            "suretyInsurance": false,
+            "securityDeposit": false,
+            "documentsOk": false
+          },
+          "status": "published",
+          "publishedAt": "2026-11-28T10:00:00.000Z",
+          "available": true,
+          "availabilityCheckedAt": "2026-12-04T11:00:00.000Z",
+          "shareOnMarketplace": false,
+          "shareOnPortals": false,
+          "createdAt": "2026-11-27T12:00:00.000Z",
+          "updatedAt": "2026-11-28T10:00:00.000Z"
+        }
+      ],
+      "attributeValues": [],
+      "photos": [
+        {
+          "file": "media/7cd5e7de-ea11-48fc-83bb-83cc09b0258b.webp",
+          "format": "webp",
+          "width": 1600,
+          "height": 1067
+        },
+        {
+          "file": "media/8cc2e288-05cc-4732-8cd3-9624212b042b.webp",
+          "format": "webp",
+          "width": 1600,
+          "height": 1067
+        },
+        {
+          "file": "media/2fcb7f42-2b19-4645-8537-fd8e6f8cf76c.webp",
+          "format": "webp",
+          "width": 1600,
+          "height": 1067
+        },
+        {
+          "file": "media/3fa18bcf-ffe9-487d-8971-1116c206de1d.webp",
+          "format": "webp",
+          "width": 1600,
+          "height": 1067
+        }
+      ]
+    },
+    {
+      "id": "ec56806a-e955-4d5c-8285-149815eae1d4",
+      "type": "land",
+      "subtype": "residential_lot",
+      "title": "Terreno plano de 360 m²",
+      "description": "Lote plano de 12 x 30 m em rua asfaltada, com muro de um lado e cerca do outro. Pronto para construir.\n\nImóvel fictício · imagens geradas por IA.",
+      "bedrooms": null,
+      "bathrooms": null,
+      "parkingSpaces": null,
+      "builtArea": null,
+      "landArea": 360,
+      "location": {
+        "cityCode": 5999999,
+        "cityText": "",
+        "neighborhoodId": "512526d9-771a-4176-8170-b9ebc52492b7",
+        "neighborhoodText": "",
+        "reference": "",
+        "latitude": null,
+        "longitude": null,
+        "postalCode": null,
+        "precision": "neighborhood"
+      },
+      "videoUrl": null,
+      "tourUrl": null,
+      "seoTitle": "",
+      "seoDescription": "",
+      "responsibleMemberId": "d96299c6-9c1a-4c82-8876-88776fd806a7",
+      "createdAt": "2026-11-24T12:00:00.000Z",
+      "updatedAt": "2026-11-25T10:00:00.000Z",
+      "offers": [
+        {
+          "id": "bf5ae754-955e-482d-8005-1e38e64fc495",
+          "purpose": "sale",
+          "priceCents": 11500000,
+          "condoFeeCents": null,
+          "iptuCents": 38000,
+          "iptuPeriod": "year",
+          "conditions": {
+            "acceptsFinancing": true,
+            "acceptsFgts": false,
+            "acceptsExchange": false,
+            "acceptsPets": false,
+            "furnished": false,
+            "suretyInsurance": false,
+            "securityDeposit": false,
+            "documentsOk": false
+          },
+          "status": "published",
+          "publishedAt": "2026-11-25T10:00:00.000Z",
+          "available": true,
+          "availabilityCheckedAt": "2026-12-04T11:00:00.000Z",
+          "shareOnMarketplace": false,
+          "shareOnPortals": false,
+          "createdAt": "2026-11-24T12:00:00.000Z",
+          "updatedAt": "2026-11-25T10:00:00.000Z"
+        }
+      ],
+      "attributeValues": [],
+      "photos": [
+        {
+          "file": "media/24c193aa-ac7c-4bc6-8434-413ceb084908.webp",
+          "format": "webp",
+          "width": 1600,
+          "height": 1067
+        },
+        {
+          "file": "media/f478888b-5bc0-42a0-8218-7b55dd18bb49.webp",
+          "format": "webp",
+          "width": 1600,
+          "height": 1067
+        },
+        {
+          "file": "media/67f6e8cc-f7d3-4012-8411-65212dffcbe2.webp",
+          "format": "webp",
+          "width": 1600,
+          "height": 1067
+        },
+        {
+          "file": "media/9908a327-8339-4799-8b8e-14b71a2f7797.webp",
+          "format": "webp",
+          "width": 1600,
+          "height": 1067
+        }
+      ]
+    }
+  ],
+  "demands": []
+}

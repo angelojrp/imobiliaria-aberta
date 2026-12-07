@@ -1,0 +1,1220 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Exportação da Imobiliária Aberta 1.2",
+  "description": "Pacote ZIP com manifest.json (Manifest), data.json (Data) e media/<chave> com as imagens. Gerado por npm run export:schema a partir de src/portability/format.ts.",
+  "$defs": {
+    "Manifest": {
+      "type": "object",
+      "required": ["format", "version", "appVersion", "exportedAt", "siteName", "counts"],
+      "properties": {
+        "format": {
+          "type": "string",
+          "const": "open-real-estate/site-export",
+          "description": "Identifica o pacote."
+        },
+        "version": {
+          "type": "string",
+          "pattern": "^[0-9]+\\.[0-9]+$",
+          "description": "Versão do formato, MAJOR.MINOR."
+        },
+        "appVersion": {
+          "type": "string",
+          "description": "Versão da Imobiliária Aberta que exportou."
+        },
+        "exportedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Momento da exportação."
+        },
+        "siteName": {
+          "type": "string",
+          "description": "Nome do site exportado."
+        },
+        "counts": {
+          "type": "object",
+          "required": ["properties", "offers", "photos", "team", "neighborhoods", "attributes"],
+          "properties": {
+            "properties": {
+              "type": "integer",
+              "minimum": 0,
+              "description": "Imóveis."
+            },
+            "offers": {
+              "type": "integer",
+              "minimum": 0,
+              "description": "Ofertas."
+            },
+            "photos": {
+              "type": "integer",
+              "minimum": 0,
+              "description": "Fotos dos imóveis."
+            },
+            "team": {
+              "type": "integer",
+              "minimum": 0,
+              "description": "Pessoas da Equipe."
+            },
+            "neighborhoods": {
+              "type": "integer",
+              "minimum": 0,
+              "description": "Bairros."
+            },
+            "attributes": {
+              "type": "integer",
+              "minimum": 0,
+              "description": "Campos adicionais."
+            },
+            "demands": {
+              "type": "integer",
+              "minimum": 0,
+              "description": "Demandas (desde a versão 1.1)."
+            }
+          },
+          "additionalProperties": false
+        }
+      },
+      "additionalProperties": false,
+      "description": "Conteúdo de manifest.json."
+    },
+    "Data": {
+      "type": "object",
+      "required": ["site", "team", "neighborhoods", "attributes", "properties"],
+      "properties": {
+        "site": {
+          "anyOf": [
+            {
+              "type": "object",
+              "required": [
+                "name",
+                "cities",
+                "color",
+                "whatsapp",
+                "instagram",
+                "facebook",
+                "youtube",
+                "tagline",
+                "aboutText",
+                "activeSince",
+                "creci",
+                "email",
+                "phone",
+                "address",
+                "hours",
+                "appearance",
+                "defaultState",
+                "searchConsoleCode",
+                "logo",
+                "portrait",
+                "cover",
+                "aboutPhoto"
+              ],
+              "properties": {
+                "name": {
+                  "type": "string",
+                  "description": "Nome comercial."
+                },
+                "cities": {
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "description": "Cidade de atuação."
+                  },
+                  "description": "Cidades de atuação, na ordem do cabeçalho."
+                },
+                "color": {
+                  "type": "string",
+                  "description": "Cor principal, #rrggbb."
+                },
+                "whatsapp": {
+                  "anyOf": [
+                    {
+                      "type": "string",
+                      "description": "WhatsApp do site, só dígitos com o DDI 55."
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "instagram": {
+                  "anyOf": [
+                    {
+                      "type": "string",
+                      "description": "Endereço https do Instagram."
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "facebook": {
+                  "anyOf": [
+                    {
+                      "type": "string",
+                      "description": "Endereço https do Facebook."
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "youtube": {
+                  "anyOf": [
+                    {
+                      "type": "string",
+                      "description": "Endereço https do YouTube."
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "tagline": {
+                  "anyOf": [
+                    {
+                      "type": "string",
+                      "description": "Chamada da página inicial."
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "aboutText": {
+                  "anyOf": [
+                    {
+                      "type": "string",
+                      "description": "Texto \"Nossa história\" da página Sobre."
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "activeSince": {
+                  "anyOf": [
+                    {
+                      "type": "integer",
+                      "description": "Ano de início das atividades."
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "creci": {
+                  "anyOf": [
+                    {
+                      "type": "string",
+                      "description": "Registro no CRECI do site."
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "email": {
+                  "anyOf": [
+                    {
+                      "type": "string",
+                      "description": "E-mail de contato."
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "phone": {
+                  "anyOf": [
+                    {
+                      "type": "string",
+                      "description": "Telefone, só dígitos com o DDI 55."
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "address": {
+                  "anyOf": [
+                    {
+                      "type": "string",
+                      "description": "Endereço do escritório, numa linha."
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "hours": {
+                  "anyOf": [
+                    {
+                      "type": "string",
+                      "description": "Horário de atendimento, até 3 linhas."
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "appearance": {
+                  "enum": ["auto", "clara", "escura"],
+                  "description": "Aparência do site: auto, clara ou escura."
+                },
+                "defaultState": {
+                  "anyOf": [
+                    {
+                      "type": "string",
+                      "description": "Sigla da UF padrão do formulário do imóvel."
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "searchConsoleCode": {
+                  "anyOf": [
+                    {
+                      "type": "string",
+                      "description": "Código de verificação do Search Console."
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "logo": {
+                  "anyOf": [
+                    {
+                      "type": "object",
+                      "required": ["file", "format", "width", "height"],
+                      "properties": {
+                        "file": {
+                          "type": "string",
+                          "pattern": "^media/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\\.(jpg|png|webp)$",
+                          "description": "Caminho do arquivo original no pacote (media/<uuid>.<jpg|png|webp>)."
+                        },
+                        "format": {
+                          "enum": ["jpeg", "png", "webp"],
+                          "description": "Formato conferido pelo conteúdo: jpeg, png ou webp."
+                        },
+                        "width": {
+                          "type": "integer",
+                          "minimum": 1,
+                          "description": "Largura em pixels."
+                        },
+                        "height": {
+                          "type": "integer",
+                          "minimum": 1,
+                          "description": "Altura em pixels."
+                        }
+                      },
+                      "additionalProperties": false,
+                      "description": "Imagem guardada no pacote."
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "portrait": {
+                  "anyOf": [
+                    {
+                      "type": "object",
+                      "required": ["file", "format", "width", "height"],
+                      "properties": {
+                        "file": {
+                          "type": "string",
+                          "pattern": "^media/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\\.(jpg|png|webp)$",
+                          "description": "Caminho do arquivo original no pacote (media/<uuid>.<jpg|png|webp>)."
+                        },
+                        "format": {
+                          "enum": ["jpeg", "png", "webp"],
+                          "description": "Formato conferido pelo conteúdo: jpeg, png ou webp."
+                        },
+                        "width": {
+                          "type": "integer",
+                          "minimum": 1,
+                          "description": "Largura em pixels."
+                        },
+                        "height": {
+                          "type": "integer",
+                          "minimum": 1,
+                          "description": "Altura em pixels."
+                        }
+                      },
+                      "additionalProperties": false,
+                      "description": "Imagem guardada no pacote."
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "cover": {
+                  "anyOf": [
+                    {
+                      "type": "object",
+                      "required": ["file", "format", "width", "height"],
+                      "properties": {
+                        "file": {
+                          "type": "string",
+                          "pattern": "^media/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\\.(jpg|png|webp)$",
+                          "description": "Caminho do arquivo original no pacote (media/<uuid>.<jpg|png|webp>)."
+                        },
+                        "format": {
+                          "enum": ["jpeg", "png", "webp"],
+                          "description": "Formato conferido pelo conteúdo: jpeg, png ou webp."
+                        },
+                        "width": {
+                          "type": "integer",
+                          "minimum": 1,
+                          "description": "Largura em pixels."
+                        },
+                        "height": {
+                          "type": "integer",
+                          "minimum": 1,
+                          "description": "Altura em pixels."
+                        }
+                      },
+                      "additionalProperties": false,
+                      "description": "Imagem guardada no pacote."
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "aboutPhoto": {
+                  "anyOf": [
+                    {
+                      "type": "object",
+                      "required": ["file", "format", "width", "height"],
+                      "properties": {
+                        "file": {
+                          "type": "string",
+                          "pattern": "^media/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\\.(jpg|png|webp)$",
+                          "description": "Caminho do arquivo original no pacote (media/<uuid>.<jpg|png|webp>)."
+                        },
+                        "format": {
+                          "enum": ["jpeg", "png", "webp"],
+                          "description": "Formato conferido pelo conteúdo: jpeg, png ou webp."
+                        },
+                        "width": {
+                          "type": "integer",
+                          "minimum": 1,
+                          "description": "Largura em pixels."
+                        },
+                        "height": {
+                          "type": "integer",
+                          "minimum": 1,
+                          "description": "Altura em pixels."
+                        }
+                      },
+                      "additionalProperties": false,
+                      "description": "Imagem guardada no pacote."
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                }
+              },
+              "additionalProperties": false,
+              "description": "Identidade do site (painel › Identidade do site)."
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "team": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "id",
+              "name",
+              "role",
+              "creci",
+              "whatsapp",
+              "instagram",
+              "isPublic",
+              "photo"
+            ],
+            "properties": {
+              "id": {
+                "type": "string",
+                "format": "uuid",
+                "description": "Identificador da pessoa, mantido na importação."
+              },
+              "name": {
+                "type": "string",
+                "description": "Nome."
+              },
+              "role": {
+                "type": "string",
+                "description": "Função; vazia quando não informada."
+              },
+              "creci": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "description": "CRECI da pessoa."
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "whatsapp": {
+                "type": "string",
+                "description": "WhatsApp, só dígitos com o DDI 55."
+              },
+              "instagram": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "description": "Endereço https do Instagram."
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "isPublic": {
+                "type": "boolean",
+                "description": "Aparece na página Equipe do site."
+              },
+              "photo": {
+                "anyOf": [
+                  {
+                    "type": "object",
+                    "required": ["file", "format", "width", "height"],
+                    "properties": {
+                      "file": {
+                        "type": "string",
+                        "pattern": "^media/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\\.(jpg|png|webp)$",
+                        "description": "Caminho do arquivo original no pacote (media/<uuid>.<jpg|png|webp>)."
+                      },
+                      "format": {
+                        "enum": ["jpeg", "png", "webp"],
+                        "description": "Formato conferido pelo conteúdo: jpeg, png ou webp."
+                      },
+                      "width": {
+                        "type": "integer",
+                        "minimum": 1,
+                        "description": "Largura em pixels."
+                      },
+                      "height": {
+                        "type": "integer",
+                        "minimum": 1,
+                        "description": "Altura em pixels."
+                      }
+                    },
+                    "additionalProperties": false,
+                    "description": "Imagem guardada no pacote."
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              }
+            },
+            "additionalProperties": false,
+            "description": "Pessoa da Equipe, na ordem da página. Sem a ligação com o acesso ao painel."
+          }
+        },
+        "neighborhoods": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["id", "cityCode", "name", "slug", "description"],
+            "properties": {
+              "id": {
+                "type": "string",
+                "format": "uuid",
+                "description": "Identificador no site de origem, citado pelos imóveis."
+              },
+              "cityCode": {
+                "type": "integer",
+                "description": "Código do município no IBGE (7 dígitos)."
+              },
+              "name": {
+                "type": "string",
+                "description": "Nome do bairro ou localidade."
+              },
+              "slug": {
+                "type": "string",
+                "description": "Endereço da página do bairro no site de origem (/bairros/<slug>)."
+              },
+              "description": {
+                "type": "string",
+                "description": "Texto do corretor sobre o bairro; vazio se não escrito."
+              }
+            },
+            "additionalProperties": false,
+            "description": "Bairro da lista do dono (#176)."
+          }
+        },
+        "attributes": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["id", "propertyType", "label", "valueType", "unit", "isPublic"],
+            "properties": {
+              "id": {
+                "type": "string",
+                "format": "uuid",
+                "description": "Identificador no site de origem, citado pelos valores dos imóveis."
+              },
+              "propertyType": {
+                "enum": ["house", "apartment", "land", "commercial", "rural"],
+                "description": "Tipo de imóvel a que o campo pertence."
+              },
+              "label": {
+                "type": "string",
+                "description": "Nome do campo."
+              },
+              "valueType": {
+                "enum": ["text", "number"],
+                "description": "Formato do valor: text ou number."
+              },
+              "unit": {
+                "type": "string",
+                "description": "Unidade do número; vazia quando não se aplica."
+              },
+              "isPublic": {
+                "type": "boolean",
+                "description": "Aparece no anúncio do site."
+              }
+            },
+            "additionalProperties": false,
+            "description": "Campo adicional por tipo de imóvel (ADR-007)."
+          }
+        },
+        "properties": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "id",
+              "type",
+              "subtype",
+              "title",
+              "description",
+              "bedrooms",
+              "bathrooms",
+              "parkingSpaces",
+              "builtArea",
+              "landArea",
+              "location",
+              "seoTitle",
+              "seoDescription",
+              "responsibleMemberId",
+              "createdAt",
+              "updatedAt",
+              "offers",
+              "attributeValues",
+              "photos"
+            ],
+            "properties": {
+              "id": {
+                "type": "string",
+                "format": "uuid",
+                "description": "Identificador do imóvel, mantido na importação (endereço /imoveis/<id>)."
+              },
+              "type": {
+                "enum": ["house", "apartment", "land", "commercial", "rural"],
+                "description": "Tipo do imóvel."
+              },
+              "subtype": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "description": "Subtipo do tipo; null para o padrão."
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "title": {
+                "type": "string",
+                "description": "Título do anúncio."
+              },
+              "description": {
+                "type": "string",
+                "description": "Descrição do anúncio."
+              },
+              "bedrooms": {
+                "anyOf": [
+                  {
+                    "type": "integer",
+                    "minimum": 0,
+                    "description": "Quartos."
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "bathrooms": {
+                "anyOf": [
+                  {
+                    "type": "integer",
+                    "minimum": 0,
+                    "description": "Banheiros."
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "parkingSpaces": {
+                "anyOf": [
+                  {
+                    "type": "integer",
+                    "minimum": 0,
+                    "description": "Vagas de garagem."
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "builtArea": {
+                "anyOf": [
+                  {
+                    "type": "number",
+                    "minimum": 0,
+                    "description": "Área útil ou construída, m²."
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "landArea": {
+                "anyOf": [
+                  {
+                    "type": "number",
+                    "minimum": 0,
+                    "description": "Área do terreno, m²."
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "location": {
+                "type": "object",
+                "required": [
+                  "cityCode",
+                  "cityText",
+                  "neighborhoodId",
+                  "neighborhoodText",
+                  "reference",
+                  "latitude",
+                  "longitude",
+                  "postalCode",
+                  "precision"
+                ],
+                "properties": {
+                  "cityCode": {
+                    "anyOf": [
+                      {
+                        "type": "integer",
+                        "description": "Código do município no IBGE."
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "cityText": {
+                    "type": "string",
+                    "description": "Município digitado antes da lista do IBGE; vazio quando cityCode existe."
+                  },
+                  "neighborhoodId": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "format": "uuid",
+                        "description": "Bairro da lista (neighborhoods[].id)."
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "neighborhoodText": {
+                    "type": "string",
+                    "description": "Bairro digitado antes da lista; vazio quando neighborhoodId existe."
+                  },
+                  "reference": {
+                    "type": "string",
+                    "description": "Referência para chegar ao imóvel; vazia se não informada."
+                  },
+                  "latitude": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "description": "Latitude em graus decimais, com ponto."
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "longitude": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "description": "Longitude em graus decimais, com ponto."
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "postalCode": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "description": "CEP com 8 dígitos, sem hífen."
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "precision": {
+                    "enum": ["city", "neighborhood", "reference", "point"],
+                    "description": "Quanto da localização o anúncio mostra."
+                  }
+                },
+                "additionalProperties": false,
+                "description": "Localização completa, inclusive o que o anúncio não mostra."
+              },
+              "videoUrl": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "description": "Link do vídeo do anúncio (#173), desde a versão 1.2; null sem vídeo."
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "tourUrl": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "description": "Link do tour 360° do anúncio (#173), desde a versão 1.2; null sem tour."
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "seoTitle": {
+                "type": "string",
+                "description": "Título para o Google; vazio para o gerado."
+              },
+              "seoDescription": {
+                "type": "string",
+                "description": "Descrição para o Google; vazia para a gerada."
+              },
+              "responsibleMemberId": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "format": "uuid",
+                    "description": "Pessoa da Equipe responsável (team[].id)."
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "createdAt": {
+                "type": "string",
+                "format": "date-time",
+                "description": "Cadastro do imóvel."
+              },
+              "updatedAt": {
+                "type": "string",
+                "format": "date-time",
+                "description": "Última alteração do imóvel."
+              },
+              "offers": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "required": [
+                    "id",
+                    "purpose",
+                    "priceCents",
+                    "condoFeeCents",
+                    "iptuCents",
+                    "iptuPeriod",
+                    "conditions",
+                    "status",
+                    "publishedAt",
+                    "available",
+                    "availabilityCheckedAt",
+                    "shareOnMarketplace",
+                    "shareOnPortals",
+                    "createdAt",
+                    "updatedAt"
+                  ],
+                  "properties": {
+                    "id": {
+                      "type": "string",
+                      "format": "uuid",
+                      "description": "Identificador da oferta, mantido na importação."
+                    },
+                    "purpose": {
+                      "enum": ["sale", "rent"],
+                      "description": "Finalidade: sale (venda) ou rent (aluguel)."
+                    },
+                    "priceCents": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "description": "Preço em centavos de real: total na venda, mensal no aluguel."
+                    },
+                    "condoFeeCents": {
+                      "anyOf": [
+                        {
+                          "type": "integer",
+                          "minimum": 0,
+                          "description": "Condomínio mensal em centavos."
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "iptuCents": {
+                      "anyOf": [
+                        {
+                          "type": "integer",
+                          "minimum": 0,
+                          "description": "IPTU em centavos, no período de iptuPeriod."
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "iptuPeriod": {
+                      "enum": ["month", "year"],
+                      "description": "Período do IPTU: month ou year."
+                    },
+                    "conditions": {
+                      "type": "object",
+                      "required": [
+                        "acceptsFinancing",
+                        "acceptsFgts",
+                        "acceptsExchange",
+                        "acceptsPets",
+                        "furnished",
+                        "suretyInsurance",
+                        "securityDeposit",
+                        "documentsOk"
+                      ],
+                      "properties": {
+                        "acceptsFinancing": {
+                          "type": "boolean",
+                          "description": "Condição acceptsFinancing."
+                        },
+                        "acceptsFgts": {
+                          "type": "boolean",
+                          "description": "Condição acceptsFgts."
+                        },
+                        "acceptsExchange": {
+                          "type": "boolean",
+                          "description": "Condição acceptsExchange."
+                        },
+                        "acceptsPets": {
+                          "type": "boolean",
+                          "description": "Condição acceptsPets."
+                        },
+                        "furnished": {
+                          "type": "boolean",
+                          "description": "Condição furnished."
+                        },
+                        "suretyInsurance": {
+                          "type": "boolean",
+                          "description": "Condição suretyInsurance."
+                        },
+                        "securityDeposit": {
+                          "type": "boolean",
+                          "description": "Condição securityDeposit."
+                        },
+                        "documentsOk": {
+                          "type": "boolean",
+                          "description": "Condição documentsOk."
+                        }
+                      },
+                      "additionalProperties": false,
+                      "description": "Condições marcadas; só as da finalidade da oferta valem."
+                    },
+                    "status": {
+                      "enum": ["draft", "published", "withdrawn"],
+                      "description": "Estado: draft, published ou withdrawn."
+                    },
+                    "publishedAt": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "format": "date-time",
+                          "description": "Última publicação."
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "available": {
+                      "type": "boolean",
+                      "description": "Disponível para negócio."
+                    },
+                    "availabilityCheckedAt": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "format": "date-time",
+                          "description": "Última confirmação da disponibilidade."
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "shareOnMarketplace": {
+                      "type": "boolean",
+                      "description": "Divulgada no feed do marketplace."
+                    },
+                    "shareOnPortals": {
+                      "type": "boolean",
+                      "description": "Enviada ao feed dos portais."
+                    },
+                    "createdAt": {
+                      "type": "string",
+                      "format": "date-time",
+                      "description": "Cadastro da oferta."
+                    },
+                    "updatedAt": {
+                      "type": "string",
+                      "format": "date-time",
+                      "description": "Última alteração da oferta."
+                    }
+                  },
+                  "additionalProperties": false,
+                  "description": "Oferta de venda ou aluguel do imóvel."
+                },
+                "description": "Ofertas, no máximo uma por finalidade."
+              },
+              "attributeValues": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "required": ["attributeId", "value"],
+                  "properties": {
+                    "attributeId": {
+                      "type": "string",
+                      "format": "uuid",
+                      "description": "Campo adicional (attributes[].id)."
+                    },
+                    "value": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "integer",
+                          "minimum": 0
+                        }
+                      ],
+                      "description": "Texto ou número inteiro, conforme o formato do campo."
+                    }
+                  },
+                  "additionalProperties": false
+                },
+                "description": "Valores preenchidos dos campos adicionais."
+              },
+              "photos": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "required": ["file", "format", "width", "height"],
+                  "properties": {
+                    "file": {
+                      "type": "string",
+                      "pattern": "^media/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\\.(jpg|png|webp)$",
+                      "description": "Caminho do arquivo original no pacote (media/<uuid>.<jpg|png|webp>)."
+                    },
+                    "format": {
+                      "enum": ["jpeg", "png", "webp"],
+                      "description": "Formato conferido pelo conteúdo: jpeg, png ou webp."
+                    },
+                    "width": {
+                      "type": "integer",
+                      "minimum": 1,
+                      "description": "Largura em pixels."
+                    },
+                    "height": {
+                      "type": "integer",
+                      "minimum": 1,
+                      "description": "Altura em pixels."
+                    }
+                  },
+                  "additionalProperties": false,
+                  "description": "Imagem guardada no pacote."
+                },
+                "description": "Fotos na ordem da galeria; a primeira é a principal."
+              }
+            },
+            "additionalProperties": false,
+            "description": "Imóvel com as ofertas, os valores e as fotos."
+          }
+        },
+        "demands": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "id",
+              "purpose",
+              "propertyType",
+              "cityCode",
+              "neighborhoodId",
+              "minPriceCents",
+              "maxPriceCents",
+              "clientName",
+              "clientContact",
+              "notes",
+              "visibility",
+              "status",
+              "createdAt",
+              "updatedAt",
+              "closedAt"
+            ],
+            "properties": {
+              "id": {
+                "type": "string",
+                "format": "uuid",
+                "description": "Identificador no site de origem, mantido na importação."
+              },
+              "purpose": {
+                "enum": ["sale", "rent"],
+                "description": "sale (compra) ou rent (aluguel)."
+              },
+              "propertyType": {
+                "anyOf": [
+                  {
+                    "enum": ["house", "apartment", "land", "commercial", "rural"],
+                    "description": "Tipo procurado; null = qualquer tipo."
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "cityCode": {
+                "type": "integer",
+                "description": "Código do município no IBGE (7 dígitos)."
+              },
+              "neighborhoodId": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "format": "uuid",
+                    "description": "Bairro da lista (id em neighborhoods do pacote); null = qualquer bairro."
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "minPriceCents": {
+                "anyOf": [
+                  {
+                    "type": "integer",
+                    "minimum": 0,
+                    "description": "Valor mínimo em centavos (compra: total; aluguel: por mês)."
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "maxPriceCents": {
+                "anyOf": [
+                  {
+                    "type": "integer",
+                    "minimum": 0,
+                    "description": "Valor máximo em centavos (compra: total; aluguel: por mês)."
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "clientName": {
+                "type": "string",
+                "description": "Nome do cliente; vazio se não informado. Dado pessoal."
+              },
+              "clientContact": {
+                "type": "string",
+                "description": "Telefone ou e-mail do cliente; vazio se não informado. Dado pessoal."
+              },
+              "notes": {
+                "type": "string",
+                "description": "Observações internas; vazio se não escritas."
+              },
+              "visibility": {
+                "enum": ["private", "marketplace"],
+                "description": "private (só no painel) ou marketplace (pode ir ao marketplace, sem os dados do cliente)."
+              },
+              "status": {
+                "enum": ["active", "closed"],
+                "description": "active (ativa) ou closed (encerrada)."
+              },
+              "createdAt": {
+                "type": "string",
+                "format": "date-time",
+                "description": "Cadastro."
+              },
+              "updatedAt": {
+                "type": "string",
+                "format": "date-time",
+                "description": "Última alteração."
+              },
+              "closedAt": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "format": "date-time",
+                    "description": "Encerramento; null enquanto ativa."
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              }
+            },
+            "additionalProperties": false,
+            "description": "Demanda de compra ou aluguel (#28, ADR-013), desde a versão 1.1. Sem quem cadastrou: no site novo, só o dono e o assistente a veem."
+          },
+          "description": "Desde a versão 1.1."
+        }
+      },
+      "additionalProperties": false,
+      "description": "Conteúdo de data.json."
+    }
+  }
+}
