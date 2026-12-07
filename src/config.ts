@@ -74,6 +74,11 @@ export const ConfigSchema = Type.Object({
     default: "https://angelojrp.github.io/imobiliaria-aberta/wizard/",
     pattern: "^(https://[^\\s?#]+)?$",
   }),
+
+  // Site de demonstração do projeto (ADR-017): apaga o banco e carrega os dados fictícios
+  // de demo/, de tempos em tempos, com o painel fechado. Só para o site do projeto: fica
+  // fora do .env.example, para não aparecer aos corretores nas notas de cada versão.
+  DEMO_MODE: Type.Boolean({ default: false }),
 });
 
 export type Config = Static<typeof ConfigSchema>;

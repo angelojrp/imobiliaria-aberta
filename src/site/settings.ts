@@ -183,6 +183,8 @@ export interface SiteIdentity {
   searchConsoleCode: string | undefined;
   /** true depois que o instalador gravou a identidade. */
   configured: boolean;
+  /** Site de demonstração (DEMO_MODE, ADR-017): as páginas mostram o aviso de dados fictícios. */
+  demo?: boolean;
 }
 
 export function isValidColor(value: string): boolean {
@@ -774,8 +776,8 @@ export interface SiteSettings {
   identity(): Promise<SiteIdentity>;
 }
 
-export function createSiteSettings(db: Database, defaultName: string): SiteSettings {
-  return { identity: () => loadSiteIdentity(db, defaultName) };
+export function createSiteSettings(db: Database, defaultName: string, demo = false): SiteSettings {
+  return { identity: async () => ({ ...(await loadSiteIdentity(db, defaultName)), demo }) };
 }
 
 function luminance(hex: string): number {

@@ -875,6 +875,22 @@ main.site-main {
   display: none;
 }
 
+/* ---------- Aviso do site de demonstração (ADR-017) ---------- */
+.demo-bar {
+  background: var(--warn-soft);
+  color: var(--text);
+  font-size: 14px;
+}
+.demo-bar p {
+  margin: 0;
+  padding: 8px 0;
+}
+.demo-bar a {
+  color: inherit;
+  font-weight: 650;
+  text-decoration: underline;
+}
+
 /* ---------- Cabeçalho público ---------- */
 .hdr-band {
   background: var(--brand-fill);
