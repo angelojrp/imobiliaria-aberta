@@ -39,6 +39,14 @@ make up       # aplicação em http://localhost:3000
 
 Detalhes, comandos e armadilhas estão no [handbook de infra](architecture/handbook/handbook-infra.md#2-ambiente-local).
 
+## Participe
+
+Avisos de erro, sugestões e código são bem-vindos, mesmo de quem não programa. O atendimento é voluntário.
+
+- [Como participar](CONTRIBUTING.md): para quem usa o sistema e para quem desenvolve.
+- [Avisar sobre um erro ou sugerir uma melhoria](https://github.com/angelojrp/imobiliaria-aberta/issues/new/choose). A página é pública: não inclua senhas nem dados de clientes.
+- Falha de segurança: relate em particular, pela [política de segurança](SECURITY.md).
+
 ## Licença
 
 A Imobiliária Aberta é distribuída sob a [Apache License 2.0](LICENSE). Ao enviar uma contribuição, você concorda que ela seja distribuída sob a mesma licença. Dependências novas precisam ter licença compatível, conferida por `make verify`. A escolha e as alternativas estão no [ADR-005](docs/adr/adr-005-licenca-do-projeto.md).

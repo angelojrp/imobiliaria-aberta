@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Relatar uma falha de segurança (em particular)
+    url: https://github.com/angelojrp/imobiliaria-aberta/security/advisories/new
+    about: Falha de segurança não vai em página pública. Só quem mantém o projeto lê este relato.
+  - name: Como participar
+    url: https://github.com/angelojrp/imobiliaria-aberta/blob/develop/CONTRIBUTING.md
+    about: Como criar a conta, avisar, sugerir, acompanhar e contribuir com o código.
