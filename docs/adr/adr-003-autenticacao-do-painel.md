@@ -4,7 +4,7 @@
 - **Data:** 2026-11-28
 - **Deciders:** angelojrp (dono do produto)
 - **Escopo:** backend
-- **Relacionado:** [ADR-001](adr-001-instalacao-individual.md), [ADR-002](adr-002-stack-da-aplicacao.md), [ADR-004](adr-004-conexao-com-o-marketplace.md), issues [#10](https://github.com/angelojrp/open-real-estate/issues/10), [#37](https://github.com/angelojrp/open-real-estate/issues/37), [#139](https://github.com/angelojrp/open-real-estate/issues/139), [#106](https://github.com/angelojrp/open-real-estate/issues/106) e [#107](https://github.com/angelojrp/open-real-estate/issues/107), [ADR-009](adr-009-wizard-de-instalacao.md), [blueprint-backend.yaml](../../architecture/blueprint/blueprint-backend.yaml), [handbook backend · segurança](../../architecture/handbook/handbook-backend.md#7-checklist-de-segurança)
+- **Relacionado:** [ADR-001](adr-001-instalacao-individual.md), [ADR-002](adr-002-stack-da-aplicacao.md), [ADR-004](adr-004-conexao-com-o-marketplace.md), issues [#10](https://github.com/angelojrp/imobiliaria-aberta/issues/10), [#37](https://github.com/angelojrp/imobiliaria-aberta/issues/37), [#139](https://github.com/angelojrp/imobiliaria-aberta/issues/139), [#106](https://github.com/angelojrp/imobiliaria-aberta/issues/106) e [#107](https://github.com/angelojrp/imobiliaria-aberta/issues/107), [ADR-009](adr-009-wizard-de-instalacao.md), [blueprint-backend.yaml](../../architecture/blueprint/blueprint-backend.yaml), [handbook backend · segurança](../../architecture/handbook/handbook-backend.md#7-checklist-de-segurança)
 
 ---
 
@@ -112,7 +112,7 @@ Feita em 2026-11-28, com Better Auth 1.7.28 e `@better-auth/passkey` 1.7.28, ant
 
 ## Plano de execução
 
-Prova da biblioteca e implementação na issue [#10](https://github.com/angelojrp/open-real-estate/issues/10): instalador, entrada por passkey e por link, papéis, tela de Segurança e testes dos itens de sessão e acesso do [checklist de segurança](../../architecture/handbook/handbook-backend.md#7-checklist-de-segurança). A issue [#11](https://github.com/angelojrp/open-real-estate/issues/11) completou o instalador com a verificação de ambiente e a identidade inicial do site. A issue [#106](https://github.com/angelojrp/open-real-estate/issues/106) tornou o SMTP opcional e levou o cadastro da passkey do dono para o instalador; a [#107](https://github.com/angelojrp/open-real-estate/issues/107) levou a configuração do e-mail de envio ao instalador e ao painel.
+Prova da biblioteca e implementação na issue [#10](https://github.com/angelojrp/imobiliaria-aberta/issues/10): instalador, entrada por passkey e por link, papéis, tela de Segurança e testes dos itens de sessão e acesso do [checklist de segurança](../../architecture/handbook/handbook-backend.md#7-checklist-de-segurança). A issue [#11](https://github.com/angelojrp/imobiliaria-aberta/issues/11) completou o instalador com a verificação de ambiente e a identidade inicial do site. A issue [#106](https://github.com/angelojrp/imobiliaria-aberta/issues/106) tornou o SMTP opcional e levou o cadastro da passkey do dono para o instalador; a [#107](https://github.com/angelojrp/imobiliaria-aberta/issues/107) levou a configuração do e-mail de envio ao instalador e ao painel.
 
 ---
 
@@ -128,17 +128,17 @@ Prova da biblioteca e implementação na issue [#10](https://github.com/angelojr
 - *Registrar o link no log da aplicação em produção:* rejeitada. O log da hospedagem fica acessível a mais gente que o painel, e o link dá acesso de dono.
 - *Criar a sessão gravando a linha e assinando o cookie no projeto:* rejeitada. Repetiria formato de token e assinatura da biblioteca; o endpoint só de servidor usa as funções dela.
 
-### Retomada antes da passkey ([#118](https://github.com/angelojrp/open-real-estate/issues/118))
+### Retomada antes da passkey ([#118](https://github.com/angelojrp/imobiliaria-aberta/issues/118))
 
 **O que mudou:** o instalador fechava de vez ao criar o dono. Se a abertura da sessão falhasse (por exemplo, uma falha passageira do banco) ou a página fechasse antes da passkey, o dono ficava sem acesso: sem passkey, sem link por e-mail quando não há SMTP, e com o instalador fechado. Agora, nas 24 horas seguintes à criação do dono e enquanto o site não tem nenhuma passkey, o `/instalar` mostra só o campo do código, e `POST /instalar/retomar` reabre a sessão do primeiro dono e volta à etapa da passkey. Com a primeira passkey, ou passado o prazo, o instalador fecha de vez.
 
 **Por quê:** o code review do épico (PR #117) apontou o caminho sem saída. O código de instalação já prova quem controla a hospedagem: quem tem o código poderia ter instalado o site. A retomada não dá acesso a mais ninguém.
 
-**Limites:** a retomada não cria outro dono nem muda os dados do site. Ela abre a sessão do dono que o instalador criou, cujo ID fica em `app_settings` (`owner_id`) junto com a marca de instalação ([#147](https://github.com/angelojrp/open-real-estate/issues/147)); só os sites instalados antes dessa marca usam o dono mais antigo. Usa o mesmo limite de tentativas e o CSRF do formulário de instalação. O prazo deixa de fora os sites instalados antes, cujo dono entrava por link de e-mail e pode nunca ter cadastrado passkey.
+**Limites:** a retomada não cria outro dono nem muda os dados do site. Ela abre a sessão do dono que o instalador criou, cujo ID fica em `app_settings` (`owner_id`) junto com a marca de instalação ([#147](https://github.com/angelojrp/imobiliaria-aberta/issues/147)); só os sites instalados antes dessa marca usam o dono mais antigo. Usa o mesmo limite de tentativas e o CSRF do formulário de instalação. O prazo deixa de fora os sites instalados antes, cujo dono entrava por link de e-mail e pode nunca ter cadastrado passkey.
 
 **Alternativa considerada:** *desfazer a criação do dono quando a sessão não abre:* rejeitada. Não cobre a página fechada antes da passkey, e apagar o dono depois de gravar a identidade do site deixaria o banco pela metade.
 
-### E-mail de envio pelo painel ([#107](https://github.com/angelojrp/open-real-estate/issues/107))
+### E-mail de envio pelo painel ([#107](https://github.com/angelojrp/imobiliaria-aberta/issues/107))
 
 **O que mudou:** o e-mail de envio, antes só pelas variáveis `SMTP_*`, também é configurado pelo dono na tela "E-mail de envio" do painel e na etapa opcional do instalador, sem mexer nas variáveis da hospedagem.
 
@@ -160,7 +160,7 @@ Prova da biblioteca e implementação na issue [#10](https://github.com/angelojr
 
 ## Revisão de 2026-12-01
 
-### Papel de corretor ([#139](https://github.com/angelojrp/open-real-estate/issues/139))
+### Papel de corretor ([#139](https://github.com/angelojrp/imobiliaria-aberta/issues/139))
 
 **O que mudou:** o painel ganhou o terceiro papel, **corretor** (`broker`). Antes, o corretor responsável por um imóvel (#71) era só um perfil público da página Equipe, sem acesso ao painel, e o sistema não registrava quem cadastrou cada imóvel.
 

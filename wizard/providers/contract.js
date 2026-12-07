@@ -225,7 +225,7 @@ export const STEP_IDS = /** @type {const} */ ([
  *   update?: UpdateAdapter,
  * }} AutomaticAdapter
  *
- * Um site da conta que pode ter o Open Real Estate instalado (#133).
+ * Um site da conta que pode ter a Imobiliária Aberta instalada (#133).
  * - `version`: a versão no ar (vX.Y.Z), lida do ZIP do último build
  *   concluído; vazia quando o nome do arquivo não diz.
  * - `archive`: o ZIP desse build, como a hospedagem o registrou.

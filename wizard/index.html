@@ -5,8 +5,8 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self'; font-src 'self'; connect-src 'self' https://developers.hostinger.com; object-src 'none'; base-uri 'none'; form-action 'none'">
 <meta name="referrer" content="no-referrer">
-<title>Instalação assistida · Open Real Estate</title>
-<meta name="description" content="Assistente que leva você, passo a passo, até o seu site imobiliário Open Real Estate no ar.">
+<title>Instalação assistida · Imobiliária Aberta</title>
+<meta name="description" content="Assistente que leva você, passo a passo, até o seu site imobiliário no ar, feito com o software livre Imobiliária Aberta.">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
 <link rel="stylesheet" href="styles.css">
 <script type="module" src="main.js"></script>
@@ -16,12 +16,12 @@
 <header class="wz-top">
 <div class="wz-brand">
 <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 10.5L12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6h-6v6H4a1 1 0 0 1-1-1z"/></svg>
-<span>Open Real Estate</span>
+<span>Imobiliária Aberta</span>
 <small id="brand-sub">Instalação assistida</small>
 </div>
 <div class="wz-links">
 <button class="link" type="button" id="change-provider" hidden>Trocar de provedor</button>
-<a href="https://github.com/angelojrp/open-real-estate/blob/main/docs/guides/installation.md" target="_blank" rel="noopener noreferrer">Preciso de ajuda</a>
+<a href="https://github.com/angelojrp/imobiliaria-aberta/blob/main/docs/guides/installation.md" target="_blank" rel="noopener noreferrer">Preciso de ajuda</a>
 </div>
 </header>
 
@@ -30,7 +30,7 @@
 </nav>
 
 <main class="wz-main">
-<noscript><section class="wz-card"><h1>Ative o JavaScript</h1><p class="lead">O assistente roda no seu navegador e precisa de JavaScript. Se preferir, siga o <a href="https://github.com/angelojrp/open-real-estate/blob/main/docs/guides/installation.md">roteiro de instalação</a>.</p></section></noscript>
+<noscript><section class="wz-card"><h1>Ative o JavaScript</h1><p class="lead">O assistente roda no seu navegador e precisa de JavaScript. Se preferir, siga o <a href="https://github.com/angelojrp/imobiliaria-aberta/blob/main/docs/guides/installation.md">roteiro de instalação</a>.</p></section></noscript>
 
 <!-- Tela inicial: escolha do provedor -->
 <section class="wz-card wz-wide" data-view="home" hidden>
@@ -50,7 +50,7 @@
 </div>
 
 <ul class="providers" id="providers"></ul>
-<p class="muted">Não achou o seu? Use “Outro provedor”: as etapas são as mesmas em qualquer hospedagem compatível. Você também pode <a href="https://github.com/angelojrp/open-real-estate/issues/new" target="_blank" rel="noopener noreferrer">sugerir um provedor</a>.</p>
+<p class="muted">Não achou o seu? Use “Outro provedor”: as etapas são as mesmas em qualquer hospedagem compatível. Você também pode <a href="https://github.com/angelojrp/imobiliaria-aberta/issues/new" target="_blank" rel="noopener noreferrer">sugerir um provedor</a>.</p>
 
 <div class="callout c-info">
 <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a9 9 0 1 1-3-6.7L21 8"/><path d="M21 3v5h-5"/></svg>
@@ -283,7 +283,7 @@
 <p class="lead">Último passo: enviar a versão para a hospedagem e abrir o instalador do seu site.</p>
 <h2>1. Envie a versão</h2>
 <div class="row">
-<a class="btn btn-p" id="zip-link" href="https://github.com/angelojrp/open-real-estate/releases/latest" target="_blank" rel="noopener noreferrer">Abrir a versão mais recente</a>
+<a class="btn btn-p" id="zip-link" href="https://github.com/angelojrp/imobiliaria-aberta/releases/latest" target="_blank" rel="noopener noreferrer">Abrir a versão mais recente</a>
 </div>
 <p class="hint" id="zip-hint">Baixe o arquivo open-real-estate-vX.Y.Z.zip da lista de arquivos (Assets) da versão.</p>
 <div data-instructions></div>
@@ -291,7 +291,7 @@
 <p>Use este código para provar que você é o dono da instalação:</p>
 <div class="code"><strong class="install-code" data-install-code></strong><button class="btn btn-s" type="button" data-copy-code>Copiar</button></div>
 <p class="status" id="publish-status" role="status" aria-live="polite"></p>
-<div class="row"><a class="btn btn-p" id="installer-link" href="https://github.com/angelojrp/open-real-estate/blob/main/docs/guides/installation.md#6-abra-o-instalador" target="_blank" rel="noopener noreferrer">Abrir o instalador</a></div>
+<div class="row"><a class="btn btn-p" id="installer-link" href="https://github.com/angelojrp/imobiliaria-aberta/blob/main/docs/guides/installation.md#6-abra-o-instalador" target="_blank" rel="noopener noreferrer">Abrir o instalador</a></div>
 <p class="hint">O /instalar confere o banco, a pasta das fotos e o e-mail e mostra o que corrigir, se for preciso. Depois, ele cria o seu acesso de dono com passkey.</p>
 <h2>Se não abrir</h2>
 <dl class="trouble">
@@ -490,7 +490,7 @@
 <!-- A7 · Pronto -->
 <section class="wz-card" data-view="auto-done" hidden>
 <h1 tabindex="-1">Seu site está no ar</h1>
-<p class="url"><a id="a-site-link" href="https://angelojrp.github.io/open-real-estate/wizard/" target="_blank" rel="noopener noreferrer">Abrir o site</a></p>
+<p class="url"><a id="a-site-link" href="https://angelojrp.github.io/imobiliaria-aberta/wizard/" target="_blank" rel="noopener noreferrer">Abrir o site</a></p>
 <p class="callout c-warn" id="a-new-code" hidden>O assistente gravou um código de instalação novo, porque a página foi reaberta: o código mostrado antes não vale mais.</p>
 <h2>1. Guarde o código de instalação</h2>
 <p class="muted">Ele aparece só agora. Você vai digitá-lo no próximo passo, no seu site.</p>
@@ -498,7 +498,7 @@
 <p class="status" id="a-done-status" role="status" aria-live="polite"></p>
 <h2>2. Termine a configuração no seu site</h2>
 <p>Lá você confere o diagnóstico, cria o seu acesso de dono (com a digital, o rosto ou o PIN do celular ou do computador), escolhe a cor e o logotipo e, se quiser, configura o e-mail de envio.</p>
-<div class="row"><a class="btn btn-p" id="a-installer-link" href="https://github.com/angelojrp/open-real-estate/blob/main/docs/guides/installation.md#6-abra-o-instalador" target="_blank" rel="noopener noreferrer">Abrir o instalador</a></div>
+<div class="row"><a class="btn btn-p" id="a-installer-link" href="https://github.com/angelojrp/imobiliaria-aberta/blob/main/docs/guides/installation.md#6-abra-o-instalador" target="_blank" rel="noopener noreferrer">Abrir o instalador</a></div>
 <div class="callout c-info" id="a-notes" hidden></div>
 <h2>3. Apague a chave de acesso</h2>
 <div class="callout c-warn">
@@ -570,7 +570,7 @@
 <div>
 <p class="callout-title" id="u-blocked-title"></p>
 <p id="u-blocked-text"></p>
-<p><a id="u-guide-link" href="https://github.com/angelojrp/open-real-estate/blob/main/docs/guides/updating.md" target="_blank" rel="noopener noreferrer">Abrir o roteiro de atualização</a></p>
+<p><a id="u-guide-link" href="https://github.com/angelojrp/imobiliaria-aberta/blob/main/docs/guides/updating.md" target="_blank" rel="noopener noreferrer">Abrir o roteiro de atualização</a></p>
 </div>
 </div>
 <div id="u-guided-box" hidden>
@@ -606,7 +606,7 @@
 <div>
 <p class="callout-title">O assistente não volta sozinho</p>
 <p data-rollback="blocked-text"></p>
-<p><a href="https://github.com/angelojrp/open-real-estate/blob/main/docs/guides/updating.md#se-algo-der-errado" target="_blank" rel="noopener noreferrer">Abrir o roteiro de atualização</a></p>
+<p><a href="https://github.com/angelojrp/imobiliaria-aberta/blob/main/docs/guides/updating.md#se-algo-der-errado" target="_blank" rel="noopener noreferrer">Abrir o roteiro de atualização</a></p>
 </div>
 </div>
 <button class="btn btn-s" type="button" id="u-rollback-start" data-rollback="start" hidden>Voltar à versão anterior</button>
@@ -645,7 +645,7 @@
 <section class="wz-card" data-view="auto-updated" hidden>
 <h1 tabindex="-1" id="u-done-title">Seu site foi atualizado</h1>
 <p class="lead" id="u-done-lead"></p>
-<p class="url"><a id="u-site-link" href="https://angelojrp.github.io/open-real-estate/wizard/" target="_blank" rel="noopener noreferrer">Abrir o site</a></p>
+<p class="url"><a id="u-site-link" href="https://angelojrp.github.io/imobiliaria-aberta/wizard/" target="_blank" rel="noopener noreferrer">Abrir o site</a></p>
 <h2>1. Confira a versão no painel</h2>
 <p>Abra o site e entre no painel com o acesso de dono. O rodapé da página inicial do painel mostra a versão instalada, que agora deve ser a <b id="u-done-tag"></b><span id="u-done-notice">, e o aviso de versão nova some</span>. Se o site não abrir logo, espere um ou dois minutos: a hospedagem reinicia a aplicação depois do build.</p>
 <p class="muted" id="u-previous"></p>
@@ -658,7 +658,7 @@
 <div>
 <p class="callout-title">O assistente não volta sozinho</p>
 <p data-rollback="blocked-text"></p>
-<p><a href="https://github.com/angelojrp/open-real-estate/blob/main/docs/guides/updating.md#se-algo-der-errado" target="_blank" rel="noopener noreferrer">Abrir o roteiro de atualização</a></p>
+<p><a href="https://github.com/angelojrp/imobiliaria-aberta/blob/main/docs/guides/updating.md#se-algo-der-errado" target="_blank" rel="noopener noreferrer">Abrir o roteiro de atualização</a></p>
 </div>
 </div>
 <button class="btn btn-s" type="button" id="d-rollback-start" data-rollback="start" hidden>Voltar à versão anterior</button>
@@ -761,7 +761,7 @@
 <h1 tabindex="-1">Publique a versão nova</h1>
 <p class="lead">Com o backup feito, envie o arquivo ZIP da versão nova para a aplicação Node.js.</p>
 <div class="row">
-<a class="btn btn-p" id="g-zip" href="https://github.com/angelojrp/open-real-estate/releases/latest" target="_blank" rel="noopener noreferrer">Baixar a versão nova</a>
+<a class="btn btn-p" id="g-zip" href="https://github.com/angelojrp/imobiliaria-aberta/releases/latest" target="_blank" rel="noopener noreferrer">Baixar a versão nova</a>
 </div>
 <p class="hint">Use este arquivo, e não o ZIP do código-fonte: o do código-fonte coloca os arquivos dentro de uma pasta, e a hospedagem não encontra o package.json.</p>
 <h2>No painel da <span data-guided-name></span></h2>
@@ -784,7 +784,7 @@
 </div>
 </section>
 </main>
-<footer class="wz-foot">Projeto open source sob a licença Apache-2.0 · Sem vínculo com os provedores listados · <a href="https://github.com/angelojrp/open-real-estate" target="_blank" rel="noopener noreferrer">Código-fonte</a></footer>
+<footer class="wz-foot">Projeto open source sob a licença Apache-2.0 · Os provedores aparecem em ordem alfabética · <a href="https://github.com/angelojrp/imobiliaria-aberta" target="_blank" rel="noopener noreferrer">Código-fonte</a></footer>
 </div>
 </body>
 </html>

@@ -16,7 +16,7 @@
                  xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
                  xsi:schemaLocation="http://www.vivareal.com/schemas/1.0/VRSync http://xml.vivareal.com/vrsync.xsd">
   <Header>
-    <Provider>Open Real Estate</Provider>
+    <Provider>Imobiliária Aberta</Provider>
     <Email>contato@imoveis.example.com</Email>
     <ContactName><![CDATA[Imóveis Exemplo]]></ContactName>
     <PublishDate>2026-12-03T09:00:00</PublishDate>

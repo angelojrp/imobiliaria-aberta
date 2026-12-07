@@ -23,7 +23,7 @@ import { parseReleases, parseUpdateLink } from "./lib/releases.js";
 import { HOSTING_REQUIREMENTS, isStale, orderAdapters, STEP_IDS } from "./providers/contract.js";
 import { adapters as registeredAdapters } from "./providers/index.js";
 
-export const DEFAULT_REPOSITORY = "angelojrp/open-real-estate";
+export const DEFAULT_REPOSITORY = "angelojrp/imobiliaria-aberta";
 
 function initialState() {
   return {
@@ -372,7 +372,7 @@ export function start({
       // Só o caminho grava o progresso: a tela inicial não apaga a etapa salva.
       persist();
     } else {
-      doc.title = "Instalação assistida · Open Real Estate";
+      doc.title = "Instalação assistida · Imobiliária Aberta";
       renderHome();
     }
     if (focus) {
@@ -683,13 +683,13 @@ export function start({
       const url = win.URL.createObjectURL(blob);
       const link = doc.createElement("a");
       link.href = url;
-      link.download = "open-real-estate.env";
+      link.download = "imobiliaria-aberta.env";
       doc.body.append(link);
       link.click();
       link.remove();
       win.setTimeout(() => win.URL.revokeObjectURL(url), 1000);
       $("#copy-status").textContent =
-        "Arquivo open-real-estate.env baixado. Se o painel pedir, renomeie para .env, e apague o arquivo depois de usar.";
+        "Arquivo imobiliaria-aberta.env baixado. Se o painel pedir, renomeie para .env, e apague o arquivo depois de usar.";
     } catch {
       $("#copy-status").textContent = "Não foi possível baixar o arquivo. Use Copiar tudo.";
     }

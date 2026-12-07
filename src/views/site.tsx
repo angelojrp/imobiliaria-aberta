@@ -258,7 +258,7 @@ export function SiteFooter({ identity }: { identity: SiteIdentity }): JSX.Elemen
         <div class="ftr-bottom">
           <span safe>{`© ${year} ${identity.name}`}</span>
           <a href="/privacidade">Privacidade</a>
-          <span>Site feito com Open Real Estate</span>
+          <span>Feito com o software livre Imobiliária Aberta</span>
         </div>
       </div>
     </footer>
@@ -356,6 +356,23 @@ export function NotFoundContent(): JSX.Element {
   );
 }
 
+/** Página que explica a demonstração (src/routes/demo.tsx); só existe com DEMO_MODE. */
+export const DEMO_PATH = "/demonstracao";
+
+/** Aviso no topo de todas as páginas do site de demonstração (ADR-017). */
+function DemoNotice(): JSX.Element {
+  return (
+    <aside class="demo-bar" aria-label="Site de demonstração">
+      <div class="wrap">
+        <p>
+          <b>Site de demonstração.</b> Imobiliária e imóveis fictícios, com fotos geradas por IA. Os
+          formulários não enviam nada. <a href={DEMO_PATH}>Saiba mais</a>
+        </p>
+      </div>
+    </aside>
+  );
+}
+
 /** Página do site público: cabeçalho, conteúdo e rodapé no Layout. */
 export function PublicPage({
   identity,
@@ -384,6 +401,7 @@ export function PublicPage({
       <a class="skip" href="#conteudo">
         Pular para o conteúdo
       </a>
+      {identity.demo ? <DemoNotice /> : ""}
       <SiteHeader identity={identity} current={current} />
       <main id="conteudo" class="site-main">
         {children}

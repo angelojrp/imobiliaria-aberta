@@ -1,0 +1,45 @@
+name: Sugerir uma melhoria
+description: Uma ideia para o sistema ajudar mais no seu dia a dia.
+labels: [enhancement]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        **Esta página é pública: qualquer pessoa na internet pode ler o que você escrever e ver as imagens.**
+        Não inclua senhas, chaves nem dados de clientes (nome, telefone, e-mail, documento, endereço). Confira também as imagens e cubra o que não puder aparecer.
+
+        O atendimento é voluntário, sem prazo, e nem toda sugestão entra no sistema.
+  - type: textarea
+    id: goal
+    attributes:
+      label: O que você quer fazer?
+      description: Conte a situação do seu trabalho, mais do que a solução que imaginou.
+      placeholder: "Ex.: quero saber quais imóveis estão há muito tempo sem confirmação do proprietário."
+    validations:
+      required: true
+  - type: textarea
+    id: today
+    attributes:
+      label: Como você faz isso hoje?
+      placeholder: "Ex.: anoto num caderno e confiro toda semana."
+    validations:
+      required: true
+  - type: textarea
+    id: who-benefits
+    attributes:
+      label: Quem mais se beneficia?
+      placeholder: "Ex.: quem tem muitos imóveis de aluguel; quem visita o site."
+    validations:
+      required: true
+  - type: textarea
+    id: screenshot
+    attributes:
+      label: Imagem (opcional)
+      description: Arraste ou cole aqui um desenho ou uma imagem da tela. Antes, cubra senhas, chaves e dados de clientes.
+  - type: checkboxes
+    id: public
+    attributes:
+      label: Antes de enviar
+      options:
+        - label: Conferi que o texto e as imagens não têm senhas, chaves nem dados pessoais. Sei que esta página é pública.
+          required: true

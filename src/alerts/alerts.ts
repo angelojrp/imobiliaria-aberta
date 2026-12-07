@@ -232,3 +232,8 @@ export async function releaseNotifications(
       );
   }
 }
+
+/** Apaga todos os alertas, com os avisos registrados: só na restauração da demonstração (ADR-017). */
+export async function deleteAllAlerts(db: Pick<Database, "delete">): Promise<void> {
+  await db.delete(searchAlerts);
+}

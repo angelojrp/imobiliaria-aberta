@@ -185,7 +185,7 @@ export class FakeHostingApi {
   }
 
   /**
-   * Site com o Open Real Estate já montado (instalação anterior pelo
+   * Site com a Imobiliária Aberta já montado (instalação anterior pelo
    * assistente): um build concluído do ZIP da versão, numa pasta clonada.
    */
   addInstalledSite(
@@ -211,7 +211,7 @@ export class FakeHostingApi {
       source_options:
         sourceType === "git"
           ? { owner: "exemplo", repository: "imoveis", branch: "main" }
-          : { archive_path: archive, message: `Open Real Estate ${tag}` },
+          : { archive_path: archive, message: `Imobiliária Aberta ${tag}` },
     });
   }
 

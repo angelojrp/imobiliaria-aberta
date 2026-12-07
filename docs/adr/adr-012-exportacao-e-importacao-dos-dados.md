@@ -4,7 +4,7 @@
 - **Data:** 2026-12-03
 - **Deciders:** angelojrp (dono do produto), a confirmar na revisão do PR da issue #25
 - **Escopo:** backend
-- **Relacionado:** [ADR-001](adr-001-instalacao-individual.md), [ADR-004](adr-004-conexao-com-o-marketplace.md), [ADR-006](adr-006-modelo-do-catalogo.md), [ADR-007](adr-007-campos-adicionais-por-tipo.md), [mapeamento VRSync e RESO](../research/vrsync-reso-mapping.md), [formato da exportação](../api/site-export/README.md), issue [#25](https://github.com/angelojrp/open-real-estate/issues/25), [blueprint-backend.yaml](../../architecture/blueprint/blueprint-backend.yaml)
+- **Relacionado:** [ADR-001](adr-001-instalacao-individual.md), [ADR-004](adr-004-conexao-com-o-marketplace.md), [ADR-006](adr-006-modelo-do-catalogo.md), [ADR-007](adr-007-campos-adicionais-por-tipo.md), [mapeamento VRSync e RESO](../research/vrsync-reso-mapping.md), [formato da exportação](../api/site-export/README.md), issue [#25](https://github.com/angelojrp/imobiliaria-aberta/issues/25), [blueprint-backend.yaml](../../architecture/blueprint/blueprint-backend.yaml)
 
 ---
 

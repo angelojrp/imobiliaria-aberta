@@ -15,7 +15,7 @@ import { configChanges, normalizeTag, notesUrl, reviewUpdate, zipUrl } from "./l
 
 /** Roteiro de atualização, para os casos que o assistente não atualiza sozinho. */
 export const UPDATE_GUIDE =
-  "https://github.com/angelojrp/open-real-estate/blob/main/docs/guides/updating.md";
+  "https://github.com/angelojrp/imobiliaria-aberta/blob/main/docs/guides/updating.md";
 
 /** Etapas da barra no roteiro sem chave de acesso. */
 const NAV_MANUAL = [

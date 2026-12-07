@@ -4,7 +4,7 @@
 - **Data:** 2026-11-29
 - **Deciders:** mantenedor (angelojrp), na aprovação da proposta de UX; redação e detalhes técnicos pelo agente autônomo na issue #62, a confirmar na revisão do PR
 - **Escopo:** backend
-- **Relacionado:** [ADR-002](adr-002-stack-da-aplicacao.md), [ADR-005](adr-005-licenca-do-projeto.md), épico [#61](https://github.com/angelojrp/open-real-estate/issues/61), issue [#62](https://github.com/angelojrp/open-real-estate/issues/62), [guia de identidade visual](../design/identidade-visual.md), [blueprint-backend.yaml](../../architecture/blueprint/blueprint-backend.yaml)
+- **Relacionado:** [ADR-002](adr-002-stack-da-aplicacao.md), [ADR-005](adr-005-licenca-do-projeto.md), épico [#61](https://github.com/angelojrp/imobiliaria-aberta/issues/61), issue [#62](https://github.com/angelojrp/imobiliaria-aberta/issues/62), [guia de identidade visual](../design/identidade-visual.md), [blueprint-backend.yaml](../../architecture/blueprint/blueprint-backend.yaml)
 
 ---
 
@@ -61,7 +61,7 @@ O dono escolhe em Identidade (issue #70); o padrão é automática. O `<html>` d
 ### 4. Fonte Figtree servida pelo próprio site
 
 - Figtree, um único `woff2` variável com subconjunto latino (cerca de 20 kB), em `assets/fonts/`, com `font-display: swap` e `<link rel="preload">`. A pilha de reserva é `system-ui, -apple-system, "Segoe UI", Roboto, sans-serif`: a hierarquia depende de peso e tamanho, não da família.
-- **Licença:** a Figtree é distribuída sob a SIL Open Font License 1.1 (OFL-1.1). A OFL não está na lista de licenças de dependências do [ADR-005](adr-005-licenca-do-projeto.md#3-licenças-aceitas-nas-dependências), e este ADR registra a exceção: **OFL-1.1 é aceita só para arquivos de fonte** copiados em `assets/fonts/`, nunca para código. A OFL permite embutir e redistribuir a fonte com software sob qualquer licença, desde que o arquivo vá acompanhado do aviso de copyright e do texto da licença, e que a fonte não seja vendida sozinha. Por isso o arquivo entra com `assets/fonts/OFL.txt` ao lado e uma linha no `NOTICE`. A fonte não é pacote npm: o `make license-check` confere o `package-lock.json` e, para os arquivos de terceiros em `assets/`, a presença da licença e do aviso.
+- **Licença:** a Figtree é distribuída sob a SIL Open Font License 1.1 (OFL-1.1). A OFL não está na lista de licenças de dependências do [ADR-005](adr-005-licenca-do-projeto.md#3-licenças-aceitas-nas-dependências), e este ADR registra a exceção: **OFL-1.1 é aceita só para arquivos de fonte** copiados em `assets/fonts/`, nunca para código. A OFL permite embutir e redistribuir a fonte com software sob qualquer licença, desde que o arquivo vá acompanhado do aviso de copyright e do texto da licença, e que a fonte não seja vendida sozinha. Por isso o arquivo entra com `assets/fonts/OFL.txt` ao lado e uma linha no `NOTICE`. A fonte não é pacote npm: o `make license-check` confere o `package-lock.json` e, para os arquivos de terceiros em `assets/`, a presença da licença e do aviso. O [ADR-015](adr-015-identidade-do-projeto.md#4-fonte-inter-servida-do-próprio-site) estende a exceção às fontes da landing page, em `site/fonts/`.
 - Nada é carregado de serviço de fontes de terceiros (CSP e privacidade do visitante).
 
 ### 5. Ícones num sprite SVG próprio

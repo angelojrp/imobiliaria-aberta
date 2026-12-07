@@ -6,7 +6,7 @@ Os exemplos usam dados fictícios. Troque-os pelos seus.
 
 ## O caminho mais fácil: o assistente de instalação
 
-Use o **[assistente de instalação](https://angelojrp.github.io/open-real-estate/wizard/)**. Ele pergunta qual é a sua hospedagem e mostra, etapa por etapa, o que fazer no painel e o que preencher. No fim, ele gera as variáveis de ambiente prontas para copiar (inclusive o `DATABASE_URL`, o `AUTH_SECRET` e o `INSTALL_CODE`), dá o link do ZIP da versão mais recente e leva você ao `/instalar` do seu site.
+Use o **[assistente de instalação](https://angelojrp.github.io/imobiliaria-aberta/wizard/)**. Ele pergunta qual é a sua hospedagem e mostra, etapa por etapa, o que fazer no painel e o que preencher. No fim, ele gera as variáveis de ambiente prontas para copiar (inclusive o `DATABASE_URL`, o `AUTH_SECRET` e o `INSTALL_CODE`), dá o link do ZIP da versão mais recente e leva você ao `/instalar` do seu site.
 
 Nas hospedagens com instalação automática, marcadas como **Automático** na tela inicial, você cola uma chave de acesso temporária da API da hospedagem e o assistente faz o resto: cria o site, o banco de dados, as variáveis e o https, instala a versão mais recente e mostra o código do `/instalar`. Se o domínio tiver e-mail ativo na hospedagem, ele também cria uma caixa para o e-mail de envio (como `painel@imobiliaria-exemplo.com.br`) e já a configura no site; sem e-mail ativo, ou no endereço temporário, o site fica sem e-mail de envio, e a tela final explica como ativá-lo e configurá-lo depois. Ele nunca substitui nem apaga um site ou uma caixa de e-mail que já existe. Se algo falhar, dá para tentar de novo a partir do passo que falhou ou desfazer só o que o assistente criou.
 

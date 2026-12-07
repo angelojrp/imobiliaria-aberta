@@ -660,7 +660,7 @@ describe("exportação e importação dos dados do site", async () => {
     [
       "sem manifest",
       [{ name: DATA_ENTRY, data: Buffer.from("{}") }],
-      "O ZIP não é uma exportação do Open Real Estate",
+      "O ZIP não é uma exportação da Imobiliária Aberta",
     ],
     [
       "versão mais nova",
@@ -670,7 +670,7 @@ describe("exportação e importação dos dados do site", async () => {
           data: Buffer.from(`{"format":"${EXPORT_FORMAT}","version":"2.0"}`),
         },
       ],
-      "A exportação foi feita por uma versão mais nova do Open Real Estate.",
+      "A exportação foi feita por uma versão mais nova da Imobiliária Aberta.",
     ],
     [
       "data.json quebrado",

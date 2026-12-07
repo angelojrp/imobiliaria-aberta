@@ -21,7 +21,7 @@ import { formatWhatsapp, type SiteIdentity } from "../site/settings.js";
 
 export const VRSYNC_NAMESPACE = "http://www.vivareal.com/schemas/1.0/VRSync";
 const SCHEMA_LOCATION = `${VRSYNC_NAMESPACE} http://xml.vivareal.com/vrsync.xsd`;
-const PROVIDER = "Open Real Estate";
+const PROVIDER = "Imobiliária Aberta";
 
 /** Limites do VRSync, em caracteres. */
 export const VRSYNC_TITLE = { min: 10, max: 100 } as const;

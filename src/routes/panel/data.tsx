@@ -86,10 +86,10 @@ function ImportSection({ csrf, error }: { csrf: string; error?: string | undefin
   return (
     <Section title="Importar" id="importar">
       <p>
-        Envie o .zip exportado por um site Open Real Estate. A importação acrescenta o que falta e
-        não apaga nada: imóveis, demandas e pessoas da equipe que já existem aqui são pulados, e
-        bairros e campos adicionais com o mesmo nome são aproveitados. Se ela parar no meio, envie o
-        mesmo arquivo de novo para continuar.
+        Envie o .zip exportado por um site feito com o software Imobiliária Aberta. A importação
+        acrescenta o que falta e não apaga nada: imóveis, demandas e pessoas da equipe que já
+        existem aqui são pulados, e bairros e campos adicionais com o mesmo nome são aproveitados.
+        Se ela parar no meio, envie o mesmo arquivo de novo para continuar.
       </p>
       {error ? (
         <div class="alert alert-err" role="alert">

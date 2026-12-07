@@ -1,5 +1,5 @@
 /*
- * Open Real Estate · CSS base do sistema visual "Vitrine local" (ADR-008).
+ * Imobiliária Aberta · CSS base do sistema visual "Vitrine local" (ADR-008).
  *
  * Arquivo estático, servido em /assets/site.css?v=<hash> com cache longo. A cor
  * do corretor chega só pelas variáveis --brand-* do /tema.css (src/site/palette.ts).
@@ -873,6 +873,22 @@ main.site-main {
 }
 .show-wide {
   display: none;
+}
+
+/* ---------- Aviso do site de demonstração (ADR-017) ---------- */
+.demo-bar {
+  background: var(--warn-soft);
+  color: var(--text);
+  font-size: 14px;
+}
+.demo-bar p {
+  margin: 0;
+  padding: 8px 0;
+}
+.demo-bar a {
+  color: inherit;
+  font-weight: 650;
+  text-decoration: underline;
 }
 
 /* ---------- Cabeçalho público ---------- */

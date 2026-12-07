@@ -6,7 +6,7 @@ Guia prático para hospedagem, ambiente local e CI. Fonte normativa: [`../bluepr
 
 ## 1. Hospedagem da instalação
 
-A instalação roda em hospedagem compartilhada com **Node.js gerenciado** e **MySQL** ou **MariaDB**. A documentação descreve requisitos e não cita provedores pelo nome. As exceções são o [plano de referência](../../docs/adr/adr-002-stack-da-aplicacao.md#plano-de-referência) do ADR-002 e a interface e os adaptadores do [wizard de instalação](#5-wizard-de-instalação) ([ADR-009](../../docs/adr/adr-009-wizard-de-instalacao.md)).
+A instalação roda em hospedagem compartilhada com **Node.js gerenciado** e **MySQL** ou **MariaDB**. A documentação descreve requisitos e não cita provedores pelo nome. As exceções são o [plano de referência](../../docs/adr/adr-002-stack-da-aplicacao.md#plano-de-referência) do ADR-002, a interface e os adaptadores do [wizard de instalação](#5-wizard-de-instalação) ([ADR-009](../../docs/adr/adr-009-wizard-de-instalacao.md)) e o [link de afiliado](#7-landing-page-e-link-de-afiliado) na landing page ([ADR-016](../../docs/adr/adr-016-link-de-afiliado.md)).
 
 | Etapa | O que a hospedagem executa |
 | --- | --- |
@@ -46,6 +46,7 @@ A hospedagem compartilhada não garante tarefa agendada, então o que é periód
 - **Aviso do alerta de imóvel novo** (#175): mesma estratégia do resumo. O hook `onResponse` chama o disparo depois de cada resposta. Um `POST` do painel (publicar, editar, importar) faz a rodada sair logo; sem isso, ela sai no máximo a cada 15 minutos. Antes do envio, cada oferta é reivindicada por alerta em `search_alert_notifications` (chave única), então dois processos não mandam a mesma oferta duas vezes. Sem e-mail de envio, nada sai.
 - **Novidades do projeto** (#204, [ADR-014](../../docs/adr/adr-014-novidades-e-estatisticas-da-instalacao.md)): o primeiro acesso do dia ao painel busca o feed num hook `onResponse`, depois da resposta; o feed guardado em `app_settings` continua valendo se a busca falhar, e uma nova tentativa só sai depois de uma hora.
 - **Estatísticas anônimas da instalação** (#205, ADR-014): com a escolha do dono, o primeiro acesso da semana ao site (qualquer página) envia o resumo num hook `onResponse`, com a semana reivindicada em `app_settings` antes do envio para não duplicar; uma falha tenta de novo uma hora depois, na mesma semana. Com `STATS_URL` vazio, nada é enviado.
+- **Dados do site de demonstração** (#58, ADR-017): só com `DEMO_MODE`, a cada 2 horas ([seção 8](#8-site-de-demonstração)).
 - A alternativa, um cron da hospedagem chamando uma rota protegida, foi descartada: exigiria um segredo novo e um passo a mais na instalação, e nem todo plano oferece cron.
 
 O passo a passo para o corretor está no [roteiro de instalação](../../docs/guides/installation.md). O instalador (`/instalar`) confere Node.js, banco (versão e tabelas), gravação em `MEDIA_DIR` e `INSTALL_CODE` antes de liberar o formulário, e recomenda o e-mail de envio quando ele falta. Mudou um requisito? Atualize o roteiro, as verificações em [`src/installer/environment.ts`](../../src/installer/environment.ts) e o README no mesmo PR.
@@ -63,8 +64,8 @@ O passo a passo para o corretor está no [roteiro de instalação](../../docs/gu
 ### Primeiro uso
 
 ```sh
-git clone https://github.com/angelojrp/open-real-estate.git
-cd open-real-estate
+git clone https://github.com/angelojrp/imobiliaria-aberta.git
+cd imobiliaria-aberta
 make env       # cria .env a partir de .env.example
 make verify    # dependências, licenças, tipos, lint, XSS, build, migrações, testes e links
 make up        # aplicação em http://localhost:3000
@@ -95,11 +96,11 @@ Para testar com MariaDB, defina `DB_IMAGE=mariadb:11.4` no `.env` e rode `make c
 | `make test` | Testes contra o banco. |
 | `make build` | Gera `dist/`. |
 | `make require-check` | Carrega `dist/` com `require()`, como o carregador da hospedagem (pega top-level await). |
-| `make license-check` | Licenças das dependências contra a lista aceita ([ADR-005](../../docs/adr/adr-005-licenca-do-projeto.md)). |
+| `make license-check` | Licenças das dependências contra a lista aceita ([ADR-005](../../docs/adr/adr-005-licenca-do-projeto.md)), e licença e `NOTICE` dos arquivos de terceiros em `assets/` e `site/fonts/`. |
 | `make version-check` | Mesma versão no `package.json`, no `package-lock.json` e no `.release-please-manifest.json`. |
 | `make commit-check` | Padrão das mensagens de commit em `COMMIT_RANGE` (padrão `origin/develop..HEAD`) e em `PR_TITLE`, se definido. |
 | `make release-notes` | Usado pelo `release.yml`: notas da release `TAG` (as do release-please, no arquivo `BODY`) com as seções Segurança, Migrações e Configuração. |
-| `make docs-check` | Links, âncoras e caminhos da documentação. |
+| `make docs-check` | Links, âncoras e caminhos da documentação e da landing page (`site/`). |
 | `make verify` | Todas as verificações básicas. |
 | `make shell` | Shell no contêiner da aplicação. |
 | `make clean` | Remove contêineres **e o volume do banco**. |
@@ -123,7 +124,7 @@ Para testar com MariaDB, defina `DB_IMAGE=mariadb:11.4` no `.env` e rode `make c
 - Matriz: MySQL 8.4 em AMD64 e ARM64, e MariaDB 11.4 em AMD64.
 - O [`commits.yml`](../../.github/workflows/commits.yml) roda `make commit-check` em cada PR: commits que não são merge e título no padrão `tipo(escopo opcional): descrição`. Nos PRs com origem em `wip/*` ou `develop`, que entram por merge commit, o título não é conferido.
 - O [`release.yml`](../../.github/workflows/release.yml) roda a cada push na `main`: abre ou atualiza o PR de release e, quando ele é mesclado, publica a versão (seção 4).
-- O [`wizard.yml`](../../.github/workflows/wizard.yml) publica o wizard de instalação no GitHub Pages a partir da `main` (seção 5).
+- O [`wizard.yml`](../../.github/workflows/wizard.yml) publica a landing page (seção 7) e o wizard de instalação (seção 5) no GitHub Pages, a partir da `main`.
 - `main` e `develop` só aceitam código por PR, sem exceções, nem para os workflows. Os workflows abrem PRs (o de release e o de back-merge), mas não fazem push nessas branches. A opção do repositório que permite ao GitHub Actions criar PRs precisa estar ligada.
 - PRs abertos pelo `GITHUB_TOKEN` não disparam o CI sozinhos. Dispare o workflow `CI` na branch do PR ou feche e reabra o PR.
 
@@ -139,10 +140,10 @@ O corretor atualiza pelo mesmo caminho da instalação (Git ou ZIP), seguindo o 
 - **Segurança:** uma release cujas notas têm um título `Segurança` vira alerta no painel. Rascunhos, pré-releases e tags fora de `vX.Y.Z` são ignorados.
 - **Número da versão:** SemVer, calculado pelo [release-please](../../release-please-config.json) a partir dos commits convencionais. `feat` sobe o número do meio, `fix` e `perf` sobem o último. Enquanto a versão for `0.x`, uma mudança incompatível (`!` ou `BREAKING CHANGE:`) também sobe o do meio (`bump-minor-pre-major`). A primeira versão é a `0.1.0` (`initial-version`).
 - **Publicar uma versão:** siga o [guia de publicação](../../docs/guides/releasing.md). A `develop` vai para a `main` por PR. O [`release.yml`](../../.github/workflows/release.yml) abre o PR de release (versão no `package.json`, no `package-lock.json` e no manifest, mais o `CHANGELOG.md`). Mesclar esse PR cria a tag `vX.Y.Z` e a release em rascunho. No mesmo workflow:
-  - o job `zip` monta o `open-real-estate-vX.Y.Z.zip` com os arquivos na raiz ([`scripts/release-zip.sh`](../../scripts/release-zip.sh)) e confere se ele passa no `npm ci`, no build e no `require()`;
+  - o job `zip` monta o `open-real-estate-vX.Y.Z.zip` com os arquivos na raiz ([`scripts/release-zip.sh`](../../scripts/release-zip.sh)) e confere se ele passa no `npm ci`, no build e no `require()`. O que fica fora do ZIP está no [`.gitattributes`](../../.gitattributes), sempre com a barra no começo (`/site/`): sem ela, o padrão tira também `src/site/`;
   - o job `publicar` acrescenta às notas as seções Segurança (escopo `security`), Migrações (escopo `db` e `drizzle/*.sql` novos) e Configuração (escopo `config` e variáveis do `.env.example`), anexa o ZIP e tira a release do rascunho;
   - o job `back-merge` abre o PR da `main` para a `develop`, que deve ser mesclado com merge commit.
-- **Atualização pelo assistente** ([#133](https://github.com/angelojrp/open-real-estate/issues/133)): o modo Atualizar do wizard (seção 5) atualiza sozinho só as versões cujo intervalo não tem as seções Migrações nem Configuração, pelas marcas do `release.json`. Nos outros casos, guia a atualização com backup obrigatório ([#136](https://github.com/angelojrp/open-real-estate/issues/136)); o `release.json` traz também o texto dessas seções (`notes`).
+- **Atualização pelo assistente** ([#133](https://github.com/angelojrp/imobiliaria-aberta/issues/133)): o modo Atualizar do wizard (seção 5) atualiza sozinho só as versões cujo intervalo não tem as seções Migrações nem Configuração, pelas marcas do `release.json`. Nos outros casos, guia a atualização com backup obrigatório ([#136](https://github.com/angelojrp/imobiliaria-aberta/issues/136)); o `release.json` traz também o texto dessas seções (`notes`).
 - **Pré-versões** não são geradas pelo fluxo. O disparo manual do `release.yml` numa branch monta o ZIP como artefato, para testar antes de publicar.
 
 Nos testes, `createTestApp()` deixa `UPDATE_CHECK_URL`, `UPDATE_WIZARD_URL`, `NEWS_FEED_URL` e `STATS_URL` vazios e `INSTALL_METHOD` ausente; os testes de atualização, das Novidades e das estatísticas passam um `fetch` falso em `buildApp`.
@@ -162,24 +163,24 @@ Nos testes, `createTestApp()` deixa `UPDATE_CHECK_URL`, `UPDATE_WIZARD_URL`, `NE
 
 ## 5. Wizard de instalação
 
-Decisão: [ADR-009](../../docs/adr/adr-009-wizard-de-instalacao.md). Uma página estática em [`wizard/`](../../wizard/README.md), fora de `src/` e do ZIP da release (`export-ignore` no [`.gitattributes`](../../.gitattributes)), que leva o corretor até o `/instalar` rodando só no navegador dele. A escolha do provedor e o caminho guiado vieram na issue [#108](https://github.com/angelojrp/open-real-estate/issues/108); o primeiro adaptador automático, o do provedor do plano de referência, na [#109](https://github.com/angelojrp/open-real-estate/issues/109).
+Decisão: [ADR-009](../../docs/adr/adr-009-wizard-de-instalacao.md). Uma página estática em [`wizard/`](../../wizard/README.md), fora de `src/` e do ZIP da release (`export-ignore` no [`.gitattributes`](../../.gitattributes)), que leva o corretor até o `/instalar` rodando só no navegador dele. A escolha do provedor e o caminho guiado vieram na issue [#108](https://github.com/angelojrp/imobiliaria-aberta/issues/108); o primeiro adaptador automático, o do provedor do plano de referência, na [#109](https://github.com/angelojrp/imobiliaria-aberta/issues/109).
 
-- **Publicação:** <https://angelojrp.github.io/open-real-estate/wizard/>, pelo [`wizard.yml`](../../.github/workflows/wizard.yml), sempre com o conteúdo da `main`: a cada push na `main` que muda o wizard e ao fim do `release.yml`. O workflow grava o `release.json` com a versão mais recente, para o link direto do ZIP, e com a branch `dist` quando ela tem o ZIP dessa versão. O repositório precisa do Pages com a fonte "GitHub Actions" e do ambiente `github-pages` aceitando a `main` e a `develop`.
+- **Publicação:** <https://angelojrp.github.io/imobiliaria-aberta/wizard/>, pelo [`wizard.yml`](../../.github/workflows/wizard.yml), sempre com o conteúdo da `main`: a cada push na `main` que muda `site/` ou `wizard/` e ao fim do `release.yml`. O mesmo workflow publica a [landing page](#7-landing-page-e-link-de-afiliado): o Pages guarda um pacote só. O workflow grava o `release.json` com a versão mais recente, para o link direto do ZIP, e com a branch `dist` quando ela tem o ZIP dessa versão. O repositório precisa do Pages com a fonte "GitHub Actions" e do ambiente `github-pages` aceitando a `main` e a `develop`.
 - **Sem build:** HTML, CSS e módulos JavaScript servidos como estão, sem dependências. A lógica pura (`wizard/lib/`, `wizard/providers/`) tem `// @ts-check` e entra no `make typecheck` (`allowJs`).
 - **Etapas do guiado:** hospedagem (`BASE_URL`), banco (`DATABASE_URL`, com usuário, senha e nome codificados por `encodeURIComponent`), pasta das fotos (`MEDIA_DIR`, com aviso dentro de `public_html`), e-mail opcional (`SMTP_*`), configurações (todas as variáveis, `AUTH_SECRET` e `INSTALL_CODE` gerados, copiar e baixar `.env`) e publicar (ZIP, opções de build, código e link do `/instalar`).
 - **Testes:** `test/wizard-config.test.ts` confere as variáveis geradas contra o `loadConfig` e o leitor de URL do mysql2, inclusive senhas com caracteres especiais, e o `.env` contra o `util.parseEnv` do Node. `test/wizard-ui.test.ts` percorre as etapas com happy-dom e confere que nada secreto vai para o armazenamento do navegador e que a única requisição é a do `release.json`.
 
 - **Adaptadores** em `wizard/providers/<id>/`, `automatic` (API do provedor) ou `guided` (telas do painel). "Outro provedor" é o guiado genérico, sem imagens. Cada um declara `id`, `name`, `mode`, `requirements`, `steps`, `updateSteps` (backup, variáveis e envio do ZIP no roteiro guiado de atualização) e `checkedAt`; o automático implementa, por etapa, leitura do estado, plano, execução e desfazer.
-- **Nomes de provedores:** permitidos só na interface do wizard e em `wizard/providers/`. README, guias, ADRs, blueprints e handbooks continuam genéricos.
+- **Nomes de provedores:** no wizard, só na interface e em `wizard/providers/`. README, guias, ADRs, blueprints e handbooks continuam genéricos. O [link de afiliado](#7-landing-page-e-link-de-afiliado) não entra no wizard.
 - **Segredos:** token e senhas só na memória da página. O progresso salvo no navegador não guarda segredo. `AUTH_SECRET`, `INSTALL_CODE` e as senhas do banco e da caixa de e-mail são gerados com `crypto.getRandomValues`. Segredos saem só para a hospedagem.
 - **CSP estrita:** `default-src 'self'`, `connect-src` limitado à própria página e às APIs dos adaptadores automáticos, `frame-ancestors 'none'`. Nenhum script, fonte ou estilo de terceiros, nenhum analytics. No GitHub Pages a CSP vai em `<meta>`, onde `frame-ancestors` não vale: a página se recusa a rodar dentro de frame por script. Nada de `style=` nem de script inline, que a CSP bloqueia.
 - **Conta da hospedagem:** nunca substituir nem apagar um site ou uma caixa de e-mail existente; nada de "sobrescrever". O desfazer remove só o que o wizard criou, na ordem inversa, e **nunca o site principal da conta**, que pode levar a conta inteira junto.
-- **E-mail de envio no automático** ([#120](https://github.com/angelojrp/open-real-estate/issues/120)): etapa opcional antes das configurações. Com domínio próprio e e-mail ativo, cria uma caixa com nome livre e grava `SMTP_*` na mesma troca das variáveis; servidor e porta ficam fixos no adaptador quando a API não os informa. Sem e-mail ativo, no endereço temporário ou com a criação recusada, a etapa é pulada sem falhar e a tela final orienta a configuração no painel do site.
+- **E-mail de envio no automático** ([#120](https://github.com/angelojrp/imobiliaria-aberta/issues/120)): etapa opcional antes das configurações. Com domínio próprio e e-mail ativo, cria uma caixa com nome livre e grava `SMTP_*` na mesma troca das variáveis; servidor e porta ficam fixos no adaptador quando a API não os informa. Sem e-mail ativo, no endereço temporário ou com a criação recusada, a etapa é pulada sem falhar e a tela final orienta a configuração no painel do site.
 - **Origem da versão:** o `open-real-estate-vX.Y.Z.zip` da release mais recente (seção 4), sem conectar o GitHub ao painel. No automático, o navegador não envia o ZIP: o `release.yml` grava o ZIP na branch pública `dist` (commit único, com o ZIP da versão anterior ao lado), a hospedagem a clona por HTTPS numa pasta do site e faz o build do ZIP clonado.
 - **Caminho automático:** `wizard/auto.js` (telas), `wizard/lib/automatic.js` (execução, retomada e desfazer), `wizard/lib/api.js` (cliente preso à `apiOrigin` do adaptador) e `wizard/providers/<id>/` (etapas). Cada etapa lê a conta antes de criar, marca no progresso o que pediu para criar e roda de novo sem duplicar. Os segredos não ficam salvos: ao retomar numa página nova, a etapa de configurações troca a senha do banco criado pelo wizard e grava chaves novas, e a do e-mail troca a senha da caixa criada pelo wizard. Testes contra a API simulada em `test/wizard-automatic.test.ts`.
-- **Modo Atualizar** ([#133](https://github.com/angelojrp/open-real-estate/issues/133)): `AutomaticAdapter.update` (`readSites`, `steps`, `details`), telas em `wizard/auto.js` e revisão das versões em `wizard/lib/releases.js`. A versão no ar sai do ZIP do último build **concluído** do site; site publicado pelo Git ou com build em andamento fica de fora. Se alguma versão do intervalo tiver `migrations` ou `config`, ou se a lista de versões não permitir conferir, o botão de atualizar não aparece. O build novo clona a `dist` numa pasta nova e copia as opções do último build concluído; nada é apagado nem desfeito, e banco, variáveis e e-mail não mudam. Antes de clonar, o adaptador relê o último build e para se a versão no ar mudou desde a revisão. Testes em `test/wizard-update.test.ts`.
-- **Roteiro guiado de atualização** ([#136](https://github.com/angelojrp/open-real-estate/issues/136)): `wizard/guided-update.js` e `Adapter.updateSteps` (`backup`, `config`, `publish`, obrigatório em todo adaptador). Com `migrations` ou `config` no intervalo, ou sem como conferir, a revisão do automático leva ao backup (duas confirmações) e às variáveis (linha `NOME=valor` por variável de `configChanges`); só então o build sai pela API, e o passo de deploy recusa começar sem `backupConfirmed` no progresso. Sem token, o mesmo roteiro pede a versão no ar e o envio do ZIP. Valores das variáveis só na memória; variáveis removidas só na conferência. Testes em `test/wizard-guided-update.test.ts`.
-- **Voltar à versão anterior** ([#135](https://github.com/angelojrp/open-real-estate/issues/135)): `update.rollbackSteps` e `update.rollbackDetails`, com `InstalledSite.assistant` e `InstalledSite.previous` vindos da lista de builds, e `reviewRollback` em `wizard/lib/releases.js`. A opção aparece na tela final da atualização e na revisão do modo Atualizar, só se a versão no ar foi montada pelo assistente (pasta `ore-release-…`) e nenhuma versão do intervalo tem `migrations`; com migração ou lista incompleta, a tela aponta o roteiro (backup do banco). O build usa o ZIP da pasta guardada (`toArchive`); se a hospedagem recusar o pedido ou o build falhar, o passo clona a `dist` numa pasta nova. O `mode` `rollback` do progresso segue a retomada da atualização. Testes em `test/wizard-update.test.ts`.
+- **Modo Atualizar** ([#133](https://github.com/angelojrp/imobiliaria-aberta/issues/133)): `AutomaticAdapter.update` (`readSites`, `steps`, `details`), telas em `wizard/auto.js` e revisão das versões em `wizard/lib/releases.js`. A versão no ar sai do ZIP do último build **concluído** do site; site publicado pelo Git ou com build em andamento fica de fora. Se alguma versão do intervalo tiver `migrations` ou `config`, ou se a lista de versões não permitir conferir, o botão de atualizar não aparece. O build novo clona a `dist` numa pasta nova e copia as opções do último build concluído; nada é apagado nem desfeito, e banco, variáveis e e-mail não mudam. Antes de clonar, o adaptador relê o último build e para se a versão no ar mudou desde a revisão. Testes em `test/wizard-update.test.ts`.
+- **Roteiro guiado de atualização** ([#136](https://github.com/angelojrp/imobiliaria-aberta/issues/136)): `wizard/guided-update.js` e `Adapter.updateSteps` (`backup`, `config`, `publish`, obrigatório em todo adaptador). Com `migrations` ou `config` no intervalo, ou sem como conferir, a revisão do automático leva ao backup (duas confirmações) e às variáveis (linha `NOME=valor` por variável de `configChanges`); só então o build sai pela API, e o passo de deploy recusa começar sem `backupConfirmed` no progresso. Sem token, o mesmo roteiro pede a versão no ar e o envio do ZIP. Valores das variáveis só na memória; variáveis removidas só na conferência. Testes em `test/wizard-guided-update.test.ts`.
+- **Voltar à versão anterior** ([#135](https://github.com/angelojrp/imobiliaria-aberta/issues/135)): `update.rollbackSteps` e `update.rollbackDetails`, com `InstalledSite.assistant` e `InstalledSite.previous` vindos da lista de builds, e `reviewRollback` em `wizard/lib/releases.js`. A opção aparece na tela final da atualização e na revisão do modo Atualizar, só se a versão no ar foi montada pelo assistente (pasta `ore-release-…`) e nenhuma versão do intervalo tem `migrations`; com migração ou lista incompleta, a tela aponta o roteiro (backup do banco). O build usa o ZIP da pasta guardada (`toArchive`); se a hospedagem recusar o pedido ou o build falhar, o passo clona a `dist` numa pasta nova. O `mode` `rollback` do progresso segue a retomada da atualização. Testes em `test/wizard-update.test.ts`.
 - **CORS:** se a API de um provedor recusar o navegador, o caminho automático dele vai para um executável local com o mesmo adaptador. Proxy do projeto não é opção.
 
 ### Checklist antes de mexer no wizard
@@ -188,3 +189,83 @@ Decisão: [ADR-009](../../docs/adr/adr-009-wizard-de-instalacao.md). Uma página
 - [ ] Alguma chamada nova altera a conta? Precisa ler o estado antes, pedir confirmação e ter o desfazer correspondente, que nunca toca no site principal.
 - [ ] Dependência ou domínio novo? Empacotado no repositório, licença na lista aceita e, se for API, no `connect-src` da CSP.
 - [ ] Adaptador novo ou alterado? `checkedAt` atualizado e evidência de instalação completa até o `/instalar` no PR.
+
+---
+
+## 6. Marca do projeto
+
+Decisão: [ADR-015](../../docs/adr/adr-015-identidade-do-projeto.md). Uso do logo e das cores: [guia da marca](../../docs/design/marca-do-projeto.md). A pasta `site/` guarda a [landing page](#7-landing-page-e-link-de-afiliado), a marca, os tokens e a fonte, fora da aplicação instalada e do ZIP da release.
+
+- [ ] Texto novo com o nome do projeto? Use **Imobiliária Aberta** e diga que é um software.
+- [ ] Não troque `open-real-estate` nos identificadores da [lista do ADR-015](../../docs/adr/adr-015-identidade-do-projeto.md#identificadores-que-continuam-com-o-nome-antigo-220): sites já instalados perderiam dados ou links (`test/project-name.test.ts`).
+- [ ] Cor, fonte ou medida nova na landing? Entra como token em `site/tokens.css`.
+- [ ] Par novo de texto e fundo? Entra em `test/site-brand.test.ts`, que confere o contraste AA.
+- [ ] Fonte nova em `site/fonts/`? Só OFL-1.1, com o `OFL.txt` ao lado e o aviso no `NOTICE` (`make license-check`).
+
+---
+
+## 7. Landing page e link de afiliado
+
+Cinco páginas estáticas em `site/` apresentam o projeto ao corretor ([#57](https://github.com/angelojrp/imobiliaria-aberta/issues/57)): `index.html`, `recursos.html`, `instalacao.html`, `software-livre.html` e `perguntas.html`. Decisão do link de afiliado: [ADR-016](../../docs/adr/adr-016-link-de-afiliado.md).
+
+- **Publicação:** <https://angelojrp.github.io/imobiliaria-aberta/>, pelo [`wizard.yml`](../../.github/workflows/wizard.yml), com a landing na raiz e o wizard em `/wizard/`. O único passo de montagem é `npm run site:build -- <destino>` ([`scripts/site-build.ts`](../../scripts/site-build.ts)), que copia `site/` e aplica o link de afiliado.
+- **Link de afiliado:** o mantenedor define `HOSTING_AFFILIATE_URL` em **Settings › Secrets and variables › Actions › Variables** e aciona o workflow à mão. O que depende dela fica entre `<!-- afiliado:inicio -->` e `<!-- afiliado:fim -->` e sai da página quando a variável falta ou não é `https://`.
+- **Sem JavaScript nem recurso de terceiros:** a CSP em `<meta>` só libera CSS, fonte, imagens e manifesto do próprio site. Nada de `style=`. Caminhos relativos, porque o Pages publica numa subpasta.
+- **Testes:** `test/site-landing.test.ts` (link de afiliado, CSP, textos e peso) e `make docs-check` (links).
+
+### Checklist antes de mexer na landing
+
+- [ ] O texto descreve só o que já existe e não cita marketplace, piloto nem localidade.
+- [ ] Cabeçalho e rodapé iguais nas cinco páginas, e a responsabilidade do corretor antes do último botão Instalar.
+- [ ] Captura nova com dados fictícios, a legenda dizendo isso e sem nome de provedor.
+- [ ] Página conferida em 1280 px e 360 px.
+
+### Checklist do link de afiliado
+
+- [ ] Nome do provedor só nas seções "O que contratar" e do instalador; fora do título, dos metadados e das imagens.
+- [ ] URL só pela variável `HOSTING_AFFILIATE_URL` do GitHub Actions, aceita apenas com `https://` e escapada no `href`. Nenhum arquivo do repositório a contém.
+- [ ] Link com o rótulo visível "link de afiliado" e `rel="sponsored"`; rodapé com o aviso de comissão, sem custo a mais para o corretor.
+- [ ] Sem a variável, a página sai sem link, sem nome do provedor e sem o aviso. Teste os dois casos.
+- [ ] A página diz que o site funciona em qualquer hospedagem compatível e mostra os requisitos, com ou sem o link.
+- [ ] Nada de script, pixel ou banner do programa; nada de superlativo, comparação ou preço.
+- [ ] O link não aparece no `wizard/`, na aplicação nem em outro documento.
+
+---
+
+## 8. Site de demonstração
+
+Decisão: [ADR-017](../../docs/adr/adr-017-site-de-demonstracao.md). Uma instalação pública com dados fictícios, em `https://demo.imobiliariaaberta.com.br`, na conta de hospedagem do mantenedor. O visitante usa o site público; o painel fica fechado e nenhum formulário grava ou envia nada.
+
+### Publicar pela primeira vez
+
+A branch `demo` nasce na primeira versão publicada com o job `demo`. Depois dela:
+
+1. Crie na hospedagem um **site novo**, um **banco novo e vazio** e uma pasta de fotos só dele. Não reaproveite nada de outro site.
+2. Conecte o repositório do projeto pelo painel da hospedagem, na branch `demo`, com **publicação automática a cada push**. Script de build `build` e arquivo de entrada `dist/server.js`, como em qualquer instalação.
+3. Defina as variáveis `DEMO_MODE=true`, `BASE_URL=https://demo.imobiliariaaberta.com.br`, `DATABASE_URL`, `MEDIA_DIR` e `AUTH_SECRET`. Não defina `SMTP_*` nem `INSTALL_CODE`.
+4. Aponte o DNS do subdomínio para o site e ative o HTTPS.
+5. Confira: a página inicial mostra a faixa "Site de demonstração" e os imóveis com fotos, a busca responde e `/painel` leva a `/demonstracao`.
+
+### Atualizar
+
+Não há passo manual. Ao publicar uma versão, o job `demo` do [`release.yml`](../../.github/workflows/release.yml) grava os arquivos dela na branch `demo` ([`scripts/demo-branch.sh`](../../scripts/demo-branch.sh)), e a hospedagem publica. Se o site ficar na versão antiga, confira o job e depois o último build no painel da hospedagem.
+
+### Restaurar
+
+[`src/demo/restore.ts`](../../src/demo/restore.ts) apaga o conteúdo do banco e importa `demo/` de novo, numa transação:
+
+- **a cada versão:** na inicialização, quando a versão ou o pacote mudou;
+- **a cada 2 horas:** no primeiro acesso depois do prazo, em segundo plano. Sem acesso, nada roda.
+
+As datas dos anúncios são contadas a partir da restauração, e os arquivos das fotos são mantidos. Para restaurar na hora, troque por `{}` o valor da linha `demo.restored` da tabela `app_settings` (não apague a linha) e reinicie o site.
+
+Se a aplicação não iniciar com a mensagem "este banco não é de uma demonstração", o banco tem uma conta ou dados de outro site, e nada foi apagado. Corrija o `DATABASE_URL` ou tire o `DEMO_MODE`.
+
+### Mudar os dados
+
+Edite [`demo/data.json`](../../demo/README.md) e as fotos em `demo/media/`. Para ver o resultado, use um banco local vazio: `make clean`, que apaga o banco local, e depois `make up` com `DEMO_MODE=true` no `.env`.
+
+- [ ] Só dados fictícios: a Cidade Exemplo, telefones com o DDD 23 (que não existe) e e-mail `.test`.
+- [ ] Foto nova com nome novo (UUID), sem pessoas, marcas, placas nem metadados, com a origem no [README da pasta](../../demo/README.md).
+- [ ] Contagens do `manifest.json` em dia (`test/demo.test.ts`).
+- [ ] Tabela nova no schema? Ela entra em `RESTORED_TABLES` ou cai em cascata. O teste acusa.
