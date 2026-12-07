@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import {
   type ConventionalCommit,
@@ -274,5 +275,18 @@ describe("marcas das versões publicadas (release.json do wizard)", () => {
     ]);
     expect(list.map((r) => r.tag)).toEqual(["v0.3.0", "v0.2.0"]);
     expect(list[0]?.migrations).toBe(true);
+  });
+});
+
+describe("ZIP da release", () => {
+  // Sem a barra, "site/" vale em qualquer nível e o git archive deixa src/site/ de fora:
+  // o ZIP não compila e a release fica em rascunho (#227).
+  it("só deixa de fora pastas indicadas a partir da raiz", () => {
+    const patterns = readFileSync(".gitattributes", "utf8")
+      .split("\n")
+      .filter((line) => !line.startsWith("#") && line.includes("export-ignore"))
+      .map((line) => line.split(/\s+/)[0] ?? "");
+    expect(patterns).toContain("/wizard/");
+    expect(patterns.filter((pattern) => !pattern.startsWith("/"))).toEqual([]);
   });
 });

@@ -86,7 +86,7 @@ root_layout:
   - ".github/workflows/commits.yml — make commit-check nos PRs"
   - ".github/workflows/release.yml — release-please na main: PR de release, tag, ZIP, notas, ZIP na branch dist, versão na branch demo e back-merge"
   - ".github/workflows/wizard.yml — publica o wizard de instalação no GitHub Pages a partir da main"
-  - ".gitattributes — export-ignore do wizard/ e da site/ no ZIP da release"
+  - ".gitattributes — export-ignore do wizard/, da site/ e da demo/ no ZIP da release, sempre a partir da raiz (/pasta/)"
   - "wizard/ — wizard de instalação, página estática (ADR-009)"
   - "site/ — marca, tokens e fonte do projeto para a landing page, fora da aplicação instalada (ADR-015)"
   - "release-please-config.json e .release-please-manifest.json — configuração e versão da última release"
