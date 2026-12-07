@@ -10,7 +10,7 @@
 
 ## Contexto
 
-A landing page (#57) apresenta o projeto a corretores e precisa de logo, cores e fonte próprios. O mantenedor quer o mesmo estilo do [Lardaqui](https://lardaqui.com.br), outro site dele, sem que um seja confundido com o outro.
+A landing page (#57) apresenta o projeto a corretores e precisa de logo, cores e fonte próprios. O mantenedor quer uma página com cara de plataforma de software, com identidade própria.
 
 ### O que existe hoje (e por que não basta)
 
@@ -30,7 +30,7 @@ Os identificadores gravados em dados ou usados em criptografia (formato da expor
 
 ### 2. Símbolo: casa em colchetes
 
-Dois colchetes de código formam uma casa, com a entrada livre embaixo. O mantenedor escolheu esta direção entre três, num protótipo que as comparou com o Lardaqui em 1280 px e 360 px.
+Dois colchetes de código formam uma casa, com a entrada livre embaixo. O mantenedor escolheu esta direção entre três, num protótipo que as comparou em 1280 px e 360 px.
 
 ### 3. Cores: índigo, com verde de apoio
 
