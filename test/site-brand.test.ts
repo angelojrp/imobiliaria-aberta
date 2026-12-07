@@ -74,6 +74,6 @@ describe("identidade do projeto (site/)", () => {
   });
 
   it("a pasta site/ fica fora do ZIP da release", () => {
-    expect(readFileSync(".gitattributes", "utf8")).toMatch(/^site\/ export-ignore$/m);
+    expect(readFileSync(".gitattributes", "utf8")).toMatch(/^\/site\/ export-ignore$/m);
   });
 });
