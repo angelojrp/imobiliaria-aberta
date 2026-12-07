@@ -8,7 +8,7 @@ import {
 } from "../src/catalog/catalog.js";
 import type { PropertyInput } from "../src/catalog/forms.js";
 import type { OfferPurpose } from "../src/catalog/model.js";
-import { createTestApp, resetCatalogData } from "./helpers.js";
+import { createTestApp, resetCatalogData, seedNeighborhood } from "./helpers.js";
 
 const base: PropertyInput = {
   type: "house",
@@ -19,8 +19,9 @@ const base: PropertyInput = {
   parkingSpaces: null,
   builtArea: null,
   landArea: null,
-  city: "Porto Seguro",
-  neighborhood: "",
+  cityCode: 2925303, // Porto Seguro (BA)
+  city: "",
+  neighborhoodId: null,
   reference: "",
   latitude: null,
   longitude: null,
@@ -32,11 +33,19 @@ describe("busca no catálogo público", async () => {
 
   /** Cadastra um imóvel com uma oferta e a publica (ou não). Retorna os ids. */
   async function seed(
-    property: Partial<PropertyInput> & { title: string },
+    {
+      neighborhood,
+      ...property
+    }: Partial<PropertyInput> & { title: string; neighborhood?: string },
     purpose: OfferPurpose = "sale",
     publish = true,
   ) {
-    const id = await createListing(db, { ...base, ...property }, { purpose, priceCents: 100_000 });
+    const input = { ...base, ...property };
+    // Bairro da lista do dono (#176), pelo nome.
+    if (neighborhood) {
+      input.neighborhoodId = await seedNeighborhood(db, neighborhood, { cityCode: input.cityCode });
+    }
+    const id = await createListing(db, input, { purpose, priceCents: 100_000 });
     const offer = (await findProperty(db, id))?.offers[0];
     if (!offer) throw new Error("oferta não criada");
     if (publish) await publishOffer(db, id, offer.id);
@@ -54,7 +63,7 @@ describe("busca no catálogo público", async () => {
     const rent = (await findProperty(db, house.id))?.offers.find((o) => o.purpose === "rent");
     if (rent) await publishOffer(db, house.id, rent.id);
 
-    await seed({ title: "Apartamento Centro", type: "apartment", city: "Eunápolis" }, "rent");
+    await seed({ title: "Apartamento Centro", type: "apartment", cityCode: 2910727 }, "rent");
     await seed({
       title: "Terreno Escondido",
       type: "land",
@@ -71,7 +80,7 @@ describe("busca no catálogo público", async () => {
       await seed({
         title,
         type: "land",
-        city: "Prado",
+        cityCode: 2925501, // Prado (BA)
         neighborhood: "Novo Prado",
         reference: `Quadra 3, lote 50% ${locationPrecision}_x`,
         latitude: "-17.3400",

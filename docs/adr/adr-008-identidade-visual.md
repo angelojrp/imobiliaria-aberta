@@ -14,9 +14,10 @@ O site público e o painel precisam de uma aparência bonita, acessível e fáci
 
 Restrições que valem para toda a interface:
 
-- **CSP só com `'self'`** (`src/app.ts`): nenhum `style=`, `<style>`, `<script>` inline nem recurso de terceiros.
+- **CSP só com `'self'`** (`src/csp.ts`): nenhum `style=`, `<style>`, `<script>` inline nem recurso de terceiros. A única exceção é o vídeo e o tour 360° incorporados na página do imóvel, após o toque do visitante ([§11](#11-vídeo-e-tour-360-por-link-com-incorporação-após-o-toque)).
 - **Hospedagem compartilhada** ([ADR-002](adr-002-stack-da-aplicacao.md)): sem etapa de build de front-end e sem biblioteca nativa.
-- **Sem dados de visitantes**: o site não guarda nada de quem visita.
+- **Sem dados de visitantes**: o site não guarda nada de quem só visita. O que o visitante envia por um formulário (pedido de visita, alerta) segue o [ADR-011](adr-011-dados-pessoais-de-terceiros.md).
+- **Sem dados de visitantes**: o site não guarda nada de quem visita. Os contadores de visualizações e cliques por oferta, dia e origem ([ADR-010](adr-010-estatisticas-sem-rastrear-visitantes.md)) são números agregados, não dados de quem visitou.
 - **Licenças compatíveis com a Apache-2.0** ([ADR-005](adr-005-licenca-do-projeto.md)).
 
 A [proposta de UX (canvas)](https://claude.ai/artifact/2tZoUzCCeMePJPzP5LcKFm), aprovada em 29/11/2026, define o sistema visual "Vitrine local". O canvas tem acesso restrito ao mantenedor; este ADR e o [guia de identidade visual](../design/identidade-visual.md) são a versão escrita e pública das regras.
@@ -91,11 +92,21 @@ O mesmo HTML serve as duas telas; o layout muda só pelo CSS, a partir de **880 
 
 ### 9. Mapa sem iframe
 
-O site não embute mapa de terceiros (iframe ou tiles), que exigiria liberar a CSP e enviaria dados do visitante a um provedor. O ponto do imóvel ou o endereço do escritório viram um link `geo:` (que abre o aplicativo de mapas do aparelho), respeitando a precisão de localização escolhida pelo corretor ([ADR-006](adr-006-modelo-do-catalogo.md)).
+O site não embute mapa de terceiros (iframe ou tiles), que exigiria liberar a CSP e enviaria dados do visitante a um provedor. O ponto do imóvel ou o endereço do escritório viram um link web de mapas aberto (sem chave de API) e um link `geo:` (que abre o aplicativo de mapas do celular), respeitando a precisão de localização escolhida pelo corretor ([ADR-006](adr-006-modelo-do-catalogo.md)).
 
 ### 10. Acessibilidade WCAG 2.x AA como critério de aceite
 
 Toda tela passa no checklist do [guia de identidade visual](../design/identidade-visual.md#checklist-wcag-aa): texto ≥ 4,5:1, bordas de campo ≥ 3:1, foco visível de 3 px, alvos de toque ≥ 44 px, estado nunca indicado só por cor, diálogos com `<dialog>` e `showModal()`, erros ligados por `aria-describedby`, respeito a `prefers-reduced-motion`.
+
+### 11. Vídeo e tour 360° por link, com incorporação após o toque
+
+Vídeo não cabe na hospedagem compartilhada. O corretor cola, no cadastro do imóvel, o link do vídeo e o do tour 360° (`properties.video_url` e `tour_url`, só `https`, até 500 caracteres); o arquivo fica no serviço de origem. A decisão complementa o §9: o mapa continua sem iframe, e o vídeo é a exceção, porque o visitante o pede.
+
+- **Abas e toque:** a página do imóvel ganha as abas **Fotos (N) / Vídeo / Tour 360°** (só as que existem). O vídeo aparece como uma imagem do próprio site (a primeira foto) com o botão de play e o aviso "só carrega quando você tocar no botão". Nada do serviço externo é pedido antes: o `<iframe>` é criado por `assets/midia.js` no clique. Sem JavaScript, o botão abre o link fora do site.
+- **Lista fechada:** YouTube (por `youtube-nocookie.com`) e Vimeo para vídeo; Matterport e Kuula para tour. O endereço do iframe é montado pelo servidor a partir do identificador validado por expressão estrita, nunca do texto digitado (`src/catalog/media-links.ts`). A miniatura não vem do serviço, para não gerar pedido externo antes do toque.
+- **Outros links são aceitos** (qualquer `https` com nome de domínio, sem usuário e senha) e viram o botão "Abrir vídeo" ou "Abrir tour 360°", que abre o link em outra página.
+- **CSP:** só a resposta de `/imoveis/:id` com mídia incorporada acrescenta `frame-src`, e só com as origens dos serviços usados naquele anúncio (`contentSecurityPolicy` em `src/csp.ts`). Todas as demais respostas, inclusive `/imoveis/:id/fotos` e o anúncio sem mídia da lista, mantêm a CSP só com `'self'`. O iframe leva `sandbox`, `referrerpolicy` e `allow` mínimos.
+- **Privacidade:** o serviço externo só recebe o IP do visitante depois do toque, e o aviso nomeia o serviço.
 
 ---
 
@@ -117,6 +128,10 @@ Toda tela passa no checklist do [guia de identidade visual](../design/identidade
 
 ### H — Mapa embutido de terceiros — *rejeitada pela CSP e pelo princípio de não depender de provedor nem compartilhar dados do visitante.*
 
+### I — Incorporar o vídeo ao abrir a página, ou usar a miniatura do serviço — *rejeitada porque* envia o IP do visitante ao serviço sem ele pedir.
+
+### J — Liberar a CSP do site inteiro, ou aceitar qualquer link incorporado — *rejeitada porque* amplia a superfície de ataque (XSS por frame) além da página que precisa. A lista fechada e a CSP por resposta limitam o efeito.
+
 ---
 
 ## Consequências
@@ -125,7 +140,7 @@ Toda tela passa no checklist do [guia de identidade visual](../design/identidade
 
 - Qualquer cor válida resulta num site legível, sem trabalho do corretor.
 - O CSS base vai para cache longo; a cada página, só o `/tema.css` de cerca de 400 bytes é revalidado.
-- A CSP continua só com `'self'`, e o site não envia dados do visitante a terceiros.
+- A CSP continua só com `'self'` em todo o site, exceto na página do imóvel com vídeo ou tour de um serviço da lista, que libera só esses domínios (§11). O site não envia dados do visitante a terceiros antes do toque.
 - O celular baixa imagens no tamanho em que aparecem.
 
 ### Negativas / trade-offs

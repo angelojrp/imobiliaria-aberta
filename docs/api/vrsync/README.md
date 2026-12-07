@@ -1,0 +1,44 @@
+# Feed VRSync para os portais
+
+Arquivo XML no padrão VRSync que cada instalação oferece aos portais imobiliários ([ADR-004](../../adr/adr-004-conexao-com-o-marketplace.md#atualização--feed-para-os-portais-174), #174). O esquema que o feed segue é o [`vrsync.xsd`](vrsync.xsd) desta pasta; a montagem fica em [`src/portals/vrsync.ts`](../../../src/portals/vrsync.ts).
+
+## Ligar
+
+1. O dono do site abre **Google e portais › Publicar em portais** no painel e clica em "Gerar o endereço do feed".
+2. O painel mostra o endereço, com o botão "Copiar": `https://<site>/feed/vrsync.xml?chave=<chave>`.
+3. O dono cola o endereço na área de integração de cada portal que aceita o VRSync.
+
+O endereço fica na tela enquanto o feed estiver ligado. "Trocar a chave" gera outro endereço e corta quem tem o antigo; "Desligar o feed" corta todos.
+
+## Ler
+
+```http
+GET /feed/vrsync.xml?chave=AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA HTTP/1.1
+Host: imobiliaria-exemplo.test
+```
+
+| Resposta | Significado |
+| --- | --- |
+| `200` | O arquivo completo (`application/xml; charset=utf-8`), com todas as ofertas enviadas. A que saiu do arquivo foi retirada, ficou indisponível, deixou de ser enviada ou ganhou uma pendência. |
+| `404` | Feed desligado, chave trocada, errada ou ausente. |
+| `429` | Mais de 60 leituras por minuto com a mesma chave. |
+
+A resposta sai com `Cache-Control: no-store`. O painel mostra quando o feed foi lido pela última vez.
+
+## Conteúdo
+
+- Um `Listing` por imóvel (`ListingID` = id do imóvel), com as ofertas enviadas e sem pendência: `For Sale`, `For Rent` ou `Sale/Rent`.
+- Preços, condomínio e IPTU em reais inteiros (`currency="BRL"`); o aluguel é mensal. Condomínio e IPTU vêm do aluguel quando há as duas ofertas.
+- Áreas em m² inteiros. `PropertyType` e `UsageType` vêm do subtipo do imóvel.
+- Localização com `displayAddress="Neighborhood"`: país, UF, município, bairro e CEP. Coordenadas só quando o anúncio mostra o ponto. Nunca rua, número ou referência.
+- Fotos pela URL pública do site, na ordem da galeria, a primeira com `primary="true"`: a original JPEG até 7 MB ou a variante JPEG de 1600 px.
+- `Features` (`Furnished`, `Pets Allowed`) e `Warranties` (`SECURITY_DEPOSIT`, `INSURANCE_GUARANTEE`) das condições marcadas no aluguel.
+- `ContactInfo` com o nome, o e-mail e o endereço do site e o telefone do corretor responsável visível no site, ou o WhatsApp do site.
+
+Nunca saem: proprietário, interessados, usuários do painel, referência, campos adicionais e as condições sem equivalente no VRSync (financiamento, FGTS, permuta, documentação em dia). As perdas estão no [mapeamento VRSync e RESO](../../research/vrsync-reso-mapping.md).
+
+## O esquema
+
+O Grupo OLX não publica o XSD do VRSync: o endereço de `xsi:schemaLocation` responde 403. O [`vrsync.xsd`](vrsync.xsd) foi escrito a partir da documentação pública lida em 2026-12-03 e cobre o que o projeto envia. O teste [`test/portal-feed.test.ts`](../../../test/portal-feed.test.ts) valida o feed contra ele com ofertas de venda e de aluguel.
+
+Quando o portal mudar uma regra, atualize juntos o esquema, as pendências (`offerIssues`) e a montagem em `src/portals/vrsync.ts`. O relatório de integração do portal é a conferência final: ele pode recusar um anúncio por uma regra que a documentação pública não traz.

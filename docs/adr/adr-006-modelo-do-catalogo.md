@@ -1,6 +1,6 @@
 # ADR-006 — Modelo do catálogo: imóvel e oferta
 
-- **Status:** Aceito · implementado na issue #15, em revisão no PR
+- **Status:** Aceito · implementado na issue #15 · atualizado em 2026-12-01 com o papel de corretor (#139); em 2026-12-02 com as UFs e os municípios do IBGE (#163) e com os custos e as condições da oferta (#153); e em 2026-12-03 com o mapeamento VRSync e RESO (#26), com o bairro padronizado e as páginas por bairro (#176) e com o CEP e o subtipo (#174)
 - **Data:** 2026-11-29
 - **Deciders:** agente autônomo na issue #15, a confirmar pelo dono do produto (angelojrp) na revisão do PR
 - **Escopo:** backend
@@ -68,7 +68,7 @@ O site público só lê o catálogo por `listPublishedOffers` (`src/catalog/cata
 
 ### 6. Quem cadastra
 
-Dono e assistente cadastram, editam, publicam e retiram ofertas ([ADR-003](adr-003-autenticacao-do-painel.md): o assistente "gerencia imóveis e fotos"). As rotas ficam em `/painel/imoveis`, dentro do plugin do painel, com sessão e CSRF conferidos.
+Dono e assistente cadastram, editam, publicam e retiram ofertas de todos os imóveis ([ADR-003](adr-003-autenticacao-do-painel.md): o assistente "gerencia todos os imóveis e fotos"). O corretor faz o mesmo só nos próprios imóveis (ver [Atualização — papel de corretor](#atualização--papel-de-corretor-139)). As rotas ficam em `/painel/imoveis`, dentro do plugin do painel, com sessão e CSRF conferidos.
 
 ---
 
@@ -106,7 +106,7 @@ Dono e assistente cadastram, editam, publicam e retiram ofertas ([ADR-003](adr-0
 
 - #15: tabelas `properties` e `offers`, painel em `/painel/imoveis` e lista de ofertas publicadas na página inicial.
 - #16, #17, #18 e #19 estendem o modelo nas próprias issues; #20 e #21 usam a consulta pública.
-- #26 revisa os tipos de imóvel e as finalidades à luz do VRSync e do RESO.
+- #26 revisa os tipos de imóvel e as finalidades à luz do VRSync e do RESO (ver [Atualização — mapeamento VRSync e RESO](#atualização--mapeamento-vrsync-e-reso-26)).
 
 ---
 
@@ -125,8 +125,8 @@ O imóvel ganhou a localização, com seis colunas:
 
 | Coluna | Conteúdo |
 | --- | --- |
-| `city` | Município, obrigatório no formulário. Vazio só em imóveis cadastrados antes desta atualização. |
-| `neighborhood` | Bairro ou localidade (distrito, povoado), opcional. |
+| `city` | Município, obrigatório no formulário. Vazio só em imóveis cadastrados antes desta atualização. Desde a #163, só guarda o texto antigo; veja [UFs e municípios do IBGE](#atualização--ufs-e-municípios-do-ibge-163). |
+| `neighborhood` | Bairro ou localidade (distrito, povoado), opcional. Desde a #176, só guarda o texto antigo; veja [Bairro padronizado](#atualização--bairro-padronizado-e-páginas-por-bairro-176). |
 | `reference` | Referência para chegar (rua, número, ponto conhecido), opcional. |
 | `latitude`, `longitude` | Ponto opcional, `decimal(9,6)` em graus decimais. Os dois vêm juntos ou nenhum. |
 | `location_precision` | Quanto da localização o site pode mostrar. |
@@ -144,7 +144,137 @@ A precisão é um vocabulário fechado em `src/catalog/model.ts`, cumulativo:
 - Escolher um nível exige o dado do nível: `neighborhood` exige o bairro, `reference` a referência e `point` as coordenadas. Os dados não exibidos continuam guardados no painel.
 - Publicar não exige coordenadas.
 - O corte acontece em `publicLocation` (`src/catalog/model.ts`), chamado por `listPublishedOffers`. O que não foi autorizado não sai do módulo do catálogo; a busca (#20), a página da oferta (#21) e o feed ([ADR-004](adr-004-conexao-com-o-marketplace.md)) usam o mesmo corte.
-- O site mostra o ponto como texto e como link `geo:`, que abre o aplicativo de mapas do celular sem depender de um serviço de mapas externo. Um mapa embutido fica para a página da oferta (#21), se o piloto pedir.
+- O site mostra o ponto como texto e como link web de mapas e link `geo:`, que abre o aplicativo de mapas do celular sem depender de um serviço de mapas externo. Um mapa embutido fica para a página da oferta (#21), se o piloto pedir.
 - O formulário aceita coordenadas com ponto ou vírgula decimal (`-16,2861`), até seis casas.
 
-Fora do escopo: estado (UF) e CEP, porque a instalação atende um mercado local; geocodificação de endereço, que dependeria de um serviço externo; e ponto aproximado (deslocado), que pode entrar como mais um nível de precisão.
+Fora do escopo: estado (UF) e CEP, porque a instalação atende um mercado local (a UF entrou com a #163, abaixo); geocodificação de endereço, que dependeria de um serviço externo; e ponto aproximado (deslocado), que pode entrar como mais um nível de precisão.
+
+## Atualização — papel de corretor (#139)
+
+O imóvel ganhou `created_by_user_id`, opcional, com `ON DELETE SET NULL`: quem cadastrou pelo painel. Os imóveis cadastrados antes ficam sem autor.
+
+Com o papel de corretor ([ADR-003](adr-003-autenticacao-do-painel.md#papel-de-corretor-139)), o catálogo passou a ter escopo por pessoa:
+
+- O corretor mantém um imóvel se o **cadastrou** ou se a pessoa da Equipe ligada a ele é a **responsável** (`responsible_member_id`, #71). A regra vale para o imóvel e tudo o que é dele: ofertas, fotos, campos adicionais, localização e disponibilidade. Dono e assistente mantêm todos.
+- A regra fica numa função só, `canManageProperty` (`src/catalog/access.ts`), chamada por um hook de todas as rotas do catálogo, das ofertas e das fotos que levam o imóvel na URL, antes de ler o corpo. Para o corretor, o imóvel de outro e o que não existe recebem o mesmo 404, sem revelar que ele existe. A lista, os filtros e os contadores do painel usam a mesma regra em SQL (`managedPropertiesFilter`).
+- Ao cadastrar, o corretor vira o responsável. Ele não troca o responsável e não exclui imóveis; a exclusão continua fora do MVP para todos.
+- Remover o acesso do corretor deixa o autor em branco. Os imóveis continuam no catálogo e no site, e o responsável segue as regras de quando a pessoa é ocultada ou excluída.
+- Imóveis antigos, sem autor nem responsável, ficam só com o dono e o assistente até alguém escolher o responsável.
+
+**Alternativa considerada:** *conferir o escopo dentro de cada consulta de gravação (`WHERE` com o autor ou o responsável):* rejeitada por ora. Espalharia a regra por todas as funções de `catalog.ts` e das fotos; o hook único cobre todas as rotas, e um teste confere que nenhuma rota com o imóvel na URL fica de fora. A janela entre a checagem e a gravação é a da própria requisição.
+
+## Atualização — UFs e municípios do IBGE (#163)
+
+O município do imóvel era texto livre. O mesmo lugar aparecia escrito de jeitos diferentes ("Porto Seguro", "porto seguro", "P. Seguro"), a busca por localidade errava e os padrões externos pedem UF e município: VRSync e RESO (#26), dados estruturados do Google (#152) e feed para portais.
+
+**Tabelas de referência.** `states` (sigla, código do IBGE de 2 dígitos e nome) e `cities` (código do IBGE de 7 dígitos, nome oficial e UF) guardam a lista oficial do IBGE. A fonte são os arquivos versionados [`data/ibge/`](../../data/ibge/README.md), com a data de referência e a licença; a migração 0011 cria as tabelas e a 0012, gerada desses arquivos por `scripts/ibge-localidades.ts`, as carrega com `INSERT ... ON DUPLICATE KEY UPDATE` pelo código do IBGE. Rodar a carga de novo não duplica nada, e o site no ar nunca consulta o IBGE. Quando o IBGE criar ou renomear um município, o mesmo script baixa a lista e gera uma migração nova.
+
+**Imóvel.** A coluna `city_code` (referência a `cities`, sem cascata) é a fonte do município: o nome e a UF exibidos vêm da tabela, e o site mostra "Município – UF". O formulário tem a UF e o município; o imóvel só é salvo com um município da lista e da UF escolhida. Sem JavaScript, o botão "Atualizar municípios" remonta o formulário com a lista da UF; com JavaScript, a lista muda ao escolher a UF e ganha um campo de busca. A precisão de localização não muda: o município aparece em todos os níveis.
+
+**UF padrão do site.** O dono escolhe a UF padrão na identidade do site (`site.state`). O formulário do imóvel já começa nela.
+
+**Imóveis existentes.** `city` passa a guardar só o texto antigo, enquanto `city_code` for nulo. Depois das migrações, `linkLegacyCities` liga o texto igual ao nome de um município, sem diferença de acento, caixa ou espaços (a mesma normalização da busca). Ele também aceita a UF escrita no fim ("Bom Jesus - PI"). Se o nome existe em mais de uma UF, vale a UF padrão do site, e escolher a UF padrão depois roda a ligação de novo. O que não casar continua no site com o texto antigo, sem UF, e aparece no painel com "Confirme o município". O filtro `pendingCityFilter` identifica esses imóveis; por ora a marca fica na lista de imóveis do painel, e as pendências do início (#156), que tratam só de ofertas, ainda não os mostram. Salvar o imóvel com um município da lista apaga o texto antigo.
+
+**Alternativas consideradas:**
+
+- *Consultar a API do IBGE no formulário:* rejeitada. Ela depende de rede com o site no ar, o que a hospedagem compartilhada não garante, e o cadastro pararia se o serviço caísse.
+- *Carregar os CSV no início da aplicação, fora das migrações:* rejeitada. Seria um mecanismo novo de inicialização, além das migrações que o CI já testa em MySQL e MariaDB.
+- *Casar os imóveis antigos em SQL, com uma colação sem acento:* rejeitada. As colações diferem entre MySQL e MariaDB e dependem do charset da instalação, e a UF padrão ainda não existe na hora da migração. Em TypeScript, a regra é a mesma da busca e roda de novo quando o dono escolhe a UF.
+
+## Atualização — custos e condições da oferta (#153)
+
+Condomínio, IPTU e "aceita financiamento?" são as primeiras perguntas do interessado, e só cabiam na descrição livre. Pertencem à negociação, não ao bem, então ficam na **oferta**: uma venda e um aluguel do mesmo imóvel têm condições diferentes. Os campos são colunas de `offers`, não campos adicionais por tipo ([ADR-007](adr-007-campos-adicionais-por-tipo.md)), porque a busca filtra por eles em SQL e o ADR-007 guarda valores por imóvel e por tipo.
+
+| Coluna | Conteúdo |
+| --- | --- |
+| `condo_fee_cents` | Condomínio por mês, em centavos como o preço (`bigint unsigned`). Nulo = não informado. |
+| `iptu_cents` | IPTU, em centavos, no período de `iptu_period`. Nulo = não informado. |
+| `iptu_period` | `month` (padrão) ou `year`. O anúncio sempre mostra o IPTU por mês (valor anual ÷ 12, arredondado). |
+| `accepts_financing`, `accepts_fgts`, `accepts_exchange` | Condições da **venda**: financiamento, FGTS e permuta. |
+| `accepts_pets`, `furnished`, `surety_insurance`, `security_deposit` | Condições do **aluguel**: animais, mobiliado, seguro-fiança e caução. |
+| `documents_ok` | Documentação em dia, nas duas finalidades. |
+
+As condições são `boolean NOT NULL DEFAULT false`: desmarcada e "nunca informada" são a mesma coisa. Os códigos e os rótulos ficam em `src/catalog/model.ts` (`SALE_CONDITIONS`, `RENT_CONDITIONS`, `COMMON_CONDITIONS`).
+
+- **Migração 0014:** só acrescenta colunas nulas ou com padrão. As ofertas existentes seguem como estavam: sem custos e sem condições. A migração foi conferida num banco com ofertas gravadas na estrutura anterior.
+- **Só o que vale para a finalidade:** `parseTerms` descarta as condições de outra finalidade (marcar "aceita animais" numa venda não grava nada), e `markedConditions` repete o corte na leitura.
+- **Anúncio:** o bloco "Quanto custa por mês" mostra condomínio e IPTU por mês e, no aluguel, o **total estimado** (aluguel + condomínio + IPTU mensal, `monthlyCosts`). Na venda não há total: o preço é único. O bloco some quando a oferta não tem condomínio nem IPTU, como nas ofertas antigas. A lista "Condições" mostra só as marcadas. O cartão de aluguel da busca traz o total mensal.
+- **Busca:** dois filtros, `financiamento=1` (vendas que aceitam financiamento) e `animais=1` (aluguéis que aceitam animais). A consulta confere a finalidade além da marcação. Num imóvel com venda e aluguel, o filtro tira da lista a oferta que não combina e destaca a que combina. Os dois juntos não encontram nada, pois as condições são de finalidades diferentes.
+- **Painel:** o formulário de imóvel novo e o de oferta nova recebem os campos; a oferta existente ganha "Custos e condições" em `POST /painel/imoveis/:id/ofertas/:offerId/custos`, sob a checagem de escopo do corretor.
+
+**Alternativas consideradas:**
+
+- *Condições como lista ou JSON numa coluna só:* rejeitada. O filtro precisaria de `JSON_CONTAINS` ou de `LIKE`, que diferem entre MySQL e MariaDB, e uma coluna por condição lê e filtra com `WHERE`.
+- *Usar os campos adicionais por tipo (ADR-007):* rejeitada. Eles valem por imóvel e por tipo, não por finalidade, e a busca não os filtra.
+- *Total mensal gravado em coluna:* rejeitada. É derivado do preço, do condomínio e do IPTU; gravar convida à divergência quando o preço muda.
+- *Condomínio e IPTU zero como "isento":* adiada. Em branco já significa "não mostrar"; o valor precisa ser positivo, como o preço.
+
+Fora do escopo: mapeamento dos custos e das condições para VRSync e RESO (#26).
+
+## Atualização — mapeamento VRSync e RESO (#26)
+
+O [mapeamento VRSync e RESO](../research/vrsync-reso-mapping.md) revisou o vocabulário deste ADR. Nada muda no modelo por ora; o estudo registra propostas para as issues seguintes:
+
+- **Finalidades:** venda e aluguel continuam. A temporada existe nos dois padrões, mas segue fora do MVP.
+- **Tipos:** os cinco tipos continuam. Para o VRSync, eles são largos demais, sobretudo "Comercial". A proposta é um subtipo opcional com vocabulário fechado por tipo, decidido na #174, que é a primeira a precisar dele.
+- **Lacunas para os portais:** CEP (previsto na #174), bairro em toda oferta, 5 fotos em JPG e limites de tamanho do título e da descrição. A precisão "só o município" não tem equivalente no VRSync.
+- **Custos e condições (#153):** condomínio e IPTU têm equivalente nos dois padrões. Documentação em dia e FGTS não têm em nenhum; o feed próprio (#27) deve levá-los. Uma condição desmarcada nunca vira valor negativo nos padrões.
+
+## Atualização — bairro padronizado e páginas por bairro (#176)
+
+Quem procura imóvel busca pelo bairro ou pela praia, e o site só tinha a busca geral. Com o bairro em texto livre, o mesmo lugar aparecia escrito de jeitos diferentes ("Centro", "centro", "Centro Histórico"), e não havia como montar uma página por bairro nem pôr cada uma no mapa do site (#152).
+
+**Lista de bairros.** A tabela `neighborhoods` guarda a lista que o dono mantém: `id`, `city_code` (o município da lista do IBGE, sem cascata), `name`, `slug` (o endereço da página, único no site) e `description` (um texto curto, até 600 caracteres, opcional). O bairro pertence a um município, porque o mesmo nome se repete entre municípios e o site pode atender mais de um. O nome é único no município sem diferença de acento, caixa ou espaços; a conferência é feita na aplicação, como a da busca (`normalizeSearchText`), porque as colações diferem entre MySQL e MariaDB. O endereço vem do nome ("Arraial d'Ajuda" → `arraial-d-ajuda`); se outro bairro já o usa, ganha o município (`centro-santa-cruz-cabralia`) e, em último caso, um número. Renomear o bairro muda o endereço.
+
+**Imóvel.** A coluna `neighborhood_id` (referência a `neighborhoods`, sem cascata) é a fonte do bairro: o site mostra o nome da lista. A coluna `neighborhood` passa a guardar só o texto antigo, enquanto `neighborhood_id` é nulo. O formulário do imóvel escolhe o bairro numa lista com os bairros de todos os municípios, agrupados por município, que funciona sem JavaScript; o servidor confere que o bairro é do município escolhido. Escolher um bairro apaga o texto antigo. A precisão de localização não muda: `neighborhood` agora exige um bairro da lista.
+
+**Quem mantém.** Só o dono cria, renomeia, escreve o texto e exclui bairros, em `/painel/imoveis/bairros`. Dono, assistente e corretor escolhem o bairro do imóvel na lista. Bairro com imóvel não é excluído (a chave estrangeira sem cascata garante isso mesmo com gravações simultâneas).
+
+**Migração do texto livre.** A migração 0017 só cria a tabela e a coluna. Depois das migrações, `linkLegacyNeighborhoods` (`src/catalog/neighborhoods.ts`) leva para a lista os bairros digitados: para cada imóvel com o município confirmado e o bairro só em texto, usa o bairro do mesmo município com o mesmo nome normalizado ou, sem ele, cria o bairro (sem texto) com o nome digitado; depois liga o imóvel e apaga o texto. Grafias iguais a menos de acento, caixa ou espaços viram um bairro só; grafias diferentes viram bairros diferentes, que o dono pode renomear. O imóvel cujo município ainda falta confirmar (#163) fica com o texto, que o formulário mostra como dica; a ligação roda de novo quando o dono escolhe a UF padrão e depois de salvar um imóvel. Rodar de novo não muda nada, e a data de alteração do imóvel não muda.
+
+**Páginas públicas.**
+
+- `/bairros/:slug`: trilha Início › Bairros › nome, o município, o título "Imóveis em <bairro>", o texto do corretor, a contagem por finalidade ("8 à venda · 3 para alugar"), até 6 cartões e o link "Ver os N imóveis do bairro", que abre a busca já filtrada (`/?bairro=<slug>`).
+- `/bairros`: a lista dos bairros com página, com as contagens. "Bairros" entra no menu do site quando há pelo menos um.
+- **Quais ofertas contam:** só as publicadas e disponíveis de imóveis ligados ao bairro cuja precisão mostra o bairro no anúncio (`neighborhood`, `reference` ou `point`; `NEIGHBORHOOD_PRECISIONS` em `model.ts`). Listar no bairro um imóvel com "só o município" revelaria o bairro que o corretor escondeu. Bairro sem oferta que conte responde 404, fica fora do menu e do mapa do site e sai deles na hora em que a última oferta sai do ar.
+- **Mapa do site:** `/bairros` e cada `/bairros/:slug` com oferta no ar, com a data da alteração mais recente entre o bairro, os imóveis e as ofertas.
+- **Busca:** o filtro `bairro=<slug>` vale depois do corte de `publicLocation`, como a localidade. Um endereço fora da lista ou do formato responde 400, como os outros filtros.
+- **Título:** "Imóveis em <bairro>", e não "no", que erra o gênero de praias e localidades ("no Praia do Forte").
+
+**Alternativas consideradas:**
+
+- *Lista de bairros sem município:* rejeitada. "Centro" existe em quase todo município, e o site pode atender mais de um.
+- *Deixar o texto antigo solto até o dono confirmar cada imóvel:* rejeitada. As páginas de bairro nasceriam vazias e o dono teria de recadastrar o que já digitou. Criar a lista a partir dos textos preserva o trabalho; juntar grafias diferentes fica com o dono, renomeando.
+- *Conferir o nome único com um índice no banco:* rejeitada. A comparação sem acento dependeria da colação, que difere entre MySQL e MariaDB. O índice único fica no endereço, que já é normalizado.
+- *Endereço fixo, que não muda ao renomear:* rejeitada por ora. Um endereço que não acompanha o nome confunde quem compartilha o link; renomear é raro, e o mapa do site leva o endereço novo na próxima leitura.
+- *Página com todos os imóveis do bairro, sem a busca:* rejeitada. A busca já tem os filtros de finalidade, tipo e condições; a página do bairro apresenta e leva até ela.
+
+Fora do escopo: juntar dois bairros da lista, mapa ou polígono do bairro e o bairro no feed dos portais (#174), que o [mapeamento VRSync e RESO](../research/vrsync-reso-mapping.md) aponta como lacuna.
+
+## Atualização — CEP e subtipo (#174)
+
+O feed para os portais (#174, [ADR-004](adr-004-conexao-com-o-marketplace.md#atualização--feed-para-os-portais-174)) precisa de dois dados que o modelo não tinha. As duas colunas são opcionais e não mudam o site para os imóveis existentes (migração 0019).
+
+**CEP.** `properties.postal_code`, `char(8)`, só os dígitos; o formulário aceita `45810-000`, `45810000` ou `45.810-000` (`parsePostalCode`). O VRSync o exige em todo anúncio. Como em muitos municípios o CEP identifica a rua, ele segue a precisão da localização de dois jeitos:
+
+- **no site**, `publicLocation` só o devolve a partir da precisão `reference`, junto da referência;
+- **nos portais**, ele vai quando o anúncio mostra o bairro, porque o VRSync não aceita anúncio sem CEP e o portal recebe o pedido de mostrar só o bairro. É a única exceção ao "nada além do que o site mostra", registrada no ADR-004, e o formulário avisa o corretor.
+
+**Subtipo.** `properties.subtype`, `varchar(30)`, sem `ENUM`, com o vocabulário fechado por tipo em `src/catalog/model.ts` (`PROPERTY_SUBTYPES`), conforme a proposta do [mapeamento VRSync e RESO](../research/vrsync-reso-mapping.md#revisão-dos-tipos-e-das-finalidades). Os cinco tipos continuam a servir à busca e às telas; o subtipo só classifica o anúncio nos portais. Em branco vale o padrão do tipo (`PROPERTY_SUBTYPE_DEFAULTS`); o tipo Comercial não tem padrão, porque nenhum valor serve a sala, loja e galpão, e sem subtipo a oferta comercial fica com pendência nos portais.
+
+| Tipo | Subtipos (o primeiro é o padrão, exceto em Comercial) |
+| --- | --- |
+| Casa | Casa, Sobrado, Casa de condomínio, Casa de vila |
+| Apartamento | Apartamento, Cobertura, Kitnet ou conjugado, Studio, Flat, Loft |
+| Terreno ou lote | Lote residencial, Lote comercial |
+| Comercial | Sala ou escritório, Loja ou ponto comercial, Galpão ou depósito, Consultório, Prédio comercial (sem padrão) |
+| Rural | Chácara, sítio ou fazenda |
+
+O formulário lista os subtipos de todos os tipos, agrupados por tipo, para funcionar sem JavaScript; o servidor recusa um subtipo de outro tipo. Se o tipo mudar e o subtipo gravado deixar de ser dele, `effectiveSubtype` o ignora e volta ao padrão do tipo.
+
+Fora do escopo: mostrar o subtipo no site e levá-lo, com o CEP, ao feed próprio do marketplace (#27), o que pede um MINOR no contrato.
+
+**Alternativas consideradas:**
+
+- *Tipos novos em vez de subtipo:* rejeitada. Multiplicaria os atalhos e os filtros da busca por valores que só os portais distinguem.
+- *CEP só a partir da precisão `reference`, também nos portais:* rejeitada. A precisão mais usada é `neighborhood`, e quase nenhuma oferta iria aos portais sem expor a referência no site.

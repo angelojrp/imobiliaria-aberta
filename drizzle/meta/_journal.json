@@ -71,6 +71,167 @@
       "when": 1796048892326,
       "tag": "0009_area_decimal",
       "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "5",
+      "when": 1796166710276,
+      "tag": "0010_papel_corretor",
+      "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "5",
+      "when": 1796248255958,
+      "tag": "0011_ufs_e_municipios",
+      "breakpoints": true
+    },
+    {
+      "idx": 12,
+      "version": "5",
+      "when": 1796248262366,
+      "tag": "0012_carga_ibge_2026_12",
+      "breakpoints": true
+    },
+    {
+      "idx": 13,
+      "version": "5",
+      "when": 1796251051601,
+      "tag": "0013_seo_do_anuncio",
+      "breakpoints": true
+    },
+    {
+      "idx": 14,
+      "version": "5",
+      "when": 1796252962603,
+      "tag": "0014_custos_e_condicoes_da_oferta",
+      "breakpoints": true
+    },
+    {
+      "idx": 15,
+      "version": "5",
+      "when": 1796254914076,
+      "tag": "0015_estatisticas_dos_anuncios",
+      "breakpoints": true
+    },
+    {
+      "idx": 16,
+      "version": "5",
+      "when": 1796256208774,
+      "tag": "0016_resumo_semanal",
+      "breakpoints": true
+    },
+    {
+      "idx": 17,
+      "version": "5",
+      "when": 1796256208775,
+      "tag": "0017_video_e_tour",
+      "breakpoints": true
+    },
+    {
+      "idx": 18,
+      "version": "5",
+      "when": 1796256208776,
+      "tag": "0018_contatos",
+      "breakpoints": true
+    },
+    {
+      "idx": 19,
+      "version": "5",
+      "when": 1796256208777,
+      "tag": "0019_contatos_email",
+      "breakpoints": true
+    },
+    {
+      "idx": 20,
+      "version": "5",
+      "when": 1796256208778,
+      "tag": "0020_rodizio_dos_contatos",
+      "breakpoints": true
+    },
+    {
+      "idx": 21,
+      "version": "5",
+      "when": 1796257304088,
+      "tag": "0021_agenda_de_visitas",
+      "breakpoints": true
+    },
+    {
+      "idx": 22,
+      "version": "5",
+      "when": 1796258626860,
+      "tag": "0022_etapas_dos_contatos",
+      "breakpoints": true
+    },
+    {
+      "idx": 23,
+      "version": "5",
+      "when": 1796259914111,
+      "tag": "0023_proprietario_do_imovel",
+      "breakpoints": true
+    },
+    {
+      "idx": 24,
+      "version": "5",
+      "when": 1796266076192,
+      "tag": "0024_bairros",
+      "breakpoints": true
+    },
+    {
+      "idx": 25,
+      "version": "5",
+      "when": 1796267521446,
+      "tag": "0025_feed_do_marketplace",
+      "breakpoints": true
+    },
+    {
+      "idx": 26,
+      "version": "5",
+      "when": 1796268973286,
+      "tag": "0026_feed_dos_portais",
+      "breakpoints": true
+    },
+    {
+      "idx": 27,
+      "version": "5",
+      "when": 1796299222320,
+      "tag": "0027_demandas",
+      "breakpoints": true
+    },
+    {
+      "idx": 28,
+      "version": "5",
+      "when": 1796302219113,
+      "tag": "0028_alertas_de_imovel",
+      "breakpoints": true
+    },
+    {
+      "idx": 29,
+      "version": "5",
+      "when": 1796310315041,
+      "tag": "0029_relatorio_do_proprietario",
+      "breakpoints": true
+    },
+    {
+      "idx": 30,
+      "version": "5",
+      "when": 1796415243964,
+      "tag": "0030_conexao_por_redirecionamento",
+      "breakpoints": true
+    },
+    {
+      "idx": 31,
+      "version": "5",
+      "when": 1796417083932,
+      "tag": "0031_novidades_lidas",
+      "breakpoints": true
+    },
+    {
+      "idx": 32,
+      "version": "5",
+      "when": 1796421159810,
+      "tag": "0032_estado_maior_em_app_settings",
+      "breakpoints": true
     }
   ]
 }

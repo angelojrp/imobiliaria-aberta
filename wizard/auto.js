@@ -1,5 +1,9 @@
 // Caminho automático do wizard (ADR-009): telas de boas-vindas, conectar,
-// onde instalar, revisar, instalando (com falha e desfazer) e pronto.
+// onde instalar, revisar, instalando (com falha e desfazer) e pronto. O modo
+// Atualizar (#133) usa as mesmas telas de conectar e de andamento, com a
+// escolha do site, a revisão das versões e o pronto próprios. Quando alguma
+// versão muda o banco ou a configuração, a revisão leva ao roteiro guiado
+// (guided-update.js, #136): o build só sai depois do backup confirmado.
 //
 // Segurança:
 // - O token fica só na variável `token` desta função e no cliente da API; o
@@ -8,6 +12,8 @@
 // - Os segredos da instalação (senhas do banco e da caixa de e-mail,
 //   AUTH_SECRET, INSTALL_CODE) ficam em `secrets`, só na memória.
 // - O progresso salvo passa por AUTO_SAVED_FIELDS: só dados não secretos.
+
+import { marksText, renderStepNav, renderVersions, UPDATE_GUIDE } from "./guided-update.js";
 import { ApiError, createClient } from "./lib/api.js";
 import { doneIds, isDone, prepareResume, runSteps, StepError, undoSteps } from "./lib/automatic.js";
 import {
@@ -17,6 +23,9 @@ import {
   loadProgress,
   saveProgress,
 } from "./lib/progress.js";
+import { normalizeTag, notesUrl, reviewRollback, reviewUpdate } from "./lib/releases.js";
+
+export { UPDATE_GUIDE };
 
 /** Etapas da barra de progresso do caminho automático, por tela. */
 const NAV = [
@@ -27,12 +36,48 @@ const NAV = [
   ["auto-done", "Pronto"],
 ];
 
+/** Etapas da barra no modo Atualizar. */
+const NAV_UPDATE = [
+  ["auto-connect", "Conectar a conta"],
+  ["auto-site", "Escolher o site"],
+  ["auto-update-review", "Revisar"],
+  ["auto-install", "Atualizando"],
+  ["auto-updated", "Pronto"],
+];
+
+/** Etapas da barra na volta à versão anterior (#135). */
+const NAV_ROLLBACK = [
+  ["auto-connect", "Conectar a conta"],
+  ["auto-site", "Escolher o site"],
+  ["auto-rollback", "Revisar"],
+  ["auto-install", "Voltando"],
+  ["auto-updated", "Pronto"],
+];
+
+/**
+ * Etapas da barra na atualização pelo roteiro guiado (#136): as telas de
+ * backup e de configuração são do guided-update.js.
+ */
+const NAV_GUIDED = [
+  ["auto-connect", "Conectar a conta"],
+  ["auto-site", "Escolher o site"],
+  ["auto-update-review", "Notas"],
+  ["upd-backup", "Backup"],
+  ["upd-config", "Configuração"],
+  ["auto-install", "Atualizando"],
+  ["auto-updated", "Conferir"],
+];
+
+/** Status da revisão que levam ao roteiro guiado, com o backup antes. */
+const GUIDED_STATUS = ["blocked", "unknown"];
+
 /** Linhas guardadas do registro técnico (o resto é descartado do começo). */
 const LOG_LIMIT = 5000;
 
 function emptyProgress() {
   return {
     provider: "",
+    mode: "",
     phase: "",
     orderId: 0,
     planLabel: "",
@@ -56,6 +101,11 @@ function emptyProgress() {
     mailLimit: "",
     buildUuid: "",
     checkAfter: "",
+    fromTag: "",
+    fromArchive: "",
+    toArchive: "",
+    guided: false,
+    backupConfirmed: false,
     done: "",
     failed: "",
   };
@@ -74,8 +124,18 @@ function emptySecrets() {
  *   sleep: (ms: number) => Promise<void>,
  *   nowMs: () => number,
  *   clipboard: { writeText(text: string): Promise<void> } | undefined,
- *   release: { repository: string, tag: string, dist: string },
+ *   release: {
+ *     repository: string,
+ *     tag: string,
+ *     dist: string,
+ *     releases: import("./lib/releases.js").Release[],
+ *   },
  *   adapters: import("./providers/contract.js").Adapter[],
+ *   guide: ReturnType<typeof import("./guided-update.js").createGuidedUpdate>,
+ *   goGuidedUpdate: (
+ *     adapter: import("./providers/contract.js").Adapter,
+ *     hint: { domain: string, from: string } | null,
+ *   ) => void,
  *   display: (view: string) => void,
  *   goHome: () => void,
  *   goGuided: (providerId: string) => void,
@@ -94,6 +154,24 @@ export function createAutomatic(deps) {
   let client = null;
   /** @type {import("./providers/contract.js").Account | null} */
   let account = null;
+  /**
+   * `install` (instalação), `update` (atualização de um site já instalado) ou
+   * `rollback` (volta à versão anterior, #135).
+   */
+  let mode = "install";
+  /** @type {import("./providers/contract.js").InstalledSite[]} */
+  let sites = [];
+  /** @type {import("./lib/releases.js").UpdateReview | null} */
+  let review = null;
+  /** O site da revisão da atualização (de onde sai a oferta de voltar). */
+  let reviewSite = null;
+  /**
+   * De onde a volta foi aberta, para "Cancelar" restaurar a tela e o
+   * progresso: `{ view, mode, progress }`.
+   */
+  let rollbackBack = null;
+  /** A oferta de voltar do site da volta em curso (alvo e versões desfeitas). */
+  let rollbackOffer = null;
   let progress = emptyProgress();
   let secrets = emptySecrets();
   /** Os segredos desta página foram gerados numa retomada (código novo). */
@@ -104,7 +182,21 @@ export function createAutomatic(deps) {
   /** @type {Record<string, { status: string, detail: string }>} */
   let statuses = {};
 
+  /**
+   * Site e versão vindos do link do painel. Servem só para pular a escolha do
+   * site e a leitura da versão, depois de conferidos com o que a API mostra.
+   * @type {{ domain: string, from: string } | null}
+   */
+  let linked = null;
+
   const auto = () => adapter?.automatic ?? null;
+  /** Atualização ou volta: os dois usam as telas do modo Atualizar. */
+  const updating = () => mode !== "install";
+  const rolling = () => mode === "rollback";
+  const currentSteps = () => {
+    if (rolling()) return auto()?.update?.rollbackSteps ?? [];
+    return updating() ? (auto()?.update?.steps ?? []) : (auto()?.steps ?? []);
+  };
   const save = () => saveProgress(storage, progress, AUTO_STORAGE_KEY, AUTO_SAVED_FIELDS);
   const available = () => Boolean(release.tag && release.dist);
 
@@ -140,29 +232,28 @@ export function createAutomatic(deps) {
   }
 
   // ── Barra de etapas ────────────────────────────────────────────────────
+  /** A atualização em curso segue o roteiro guiado (#136). */
+  const guidedRoute = () =>
+    mode === "update" &&
+    (progress.guided || Boolean(review && GUIDED_STATUS.includes(review.status)));
+
   function renderNav(view) {
-    const list = $("#steps");
-    list.textContent = "";
-    const current = NAV.findIndex(([id]) => id === view);
-    NAV.forEach(([, title], index) => {
-      const item = doc.createElement("li");
-      const number = doc.createElement("span");
-      number.className = "n";
-      number.setAttribute("aria-hidden", "true");
-      number.textContent = index < current ? "✓" : String(index + 1);
-      item.append(number, doc.createTextNode(title));
-      if (index < current) item.className = "done";
-      if (index === current) {
-        item.className = "current";
-        item.setAttribute("aria-current", "step");
-      }
-      list.append(item);
-    });
-    $("#steps-nav").hidden = current < 0;
+    const nav = rolling()
+      ? NAV_ROLLBACK
+      : guidedRoute()
+        ? NAV_GUIDED
+        : updating()
+          ? NAV_UPDATE
+          : NAV;
+    renderStepNav(doc, nav, view);
   }
 
   // ── Telas ──────────────────────────────────────────────────────────────
   function render(view) {
+    // A barra da revisão depende do resultado dela (roteiro guiado ou não).
+    if (view === "auto-update-review") {
+      review = reviewUpdate(release.releases, progress.fromTag, progress.tag);
+    }
     renderNav(view);
     if (view === "auto-welcome") renderWelcome();
     if (view === "auto-connect") renderConnect();
@@ -170,6 +261,11 @@ export function createAutomatic(deps) {
     if (view === "auto-review") renderReview();
     if (view === "auto-install") renderProgress();
     if (view === "auto-done") renderDone();
+    if (view === "auto-update-start") renderUpdateStart();
+    if (view === "auto-site") renderSites();
+    if (view === "auto-update-review") renderUpdateReview();
+    if (view === "auto-updated") renderUpdated();
+    if (view === "auto-rollback") renderRollback();
   }
 
   function renderWelcome() {
@@ -187,16 +283,27 @@ export function createAutomatic(deps) {
     list.textContent = "";
     for (const text of auto().tokenSteps) list.append(deps.richText(doc.createElement("li"), text));
     $("#a-token-link").href = auto().tokenUrl;
+    $("#a-connect-lead").textContent = rolling()
+      ? "O assistente precisa de uma chave de acesso (token) para voltar o site à versão anterior por você."
+      : updating()
+        ? "O assistente precisa de uma chave de acesso (token) para atualizar o site por você."
+        : "O assistente precisa de uma chave de acesso (token) para criar o site por você.";
     const resuming = progress.phase === "install" || progress.phase === "done";
     $("#a-resume-notice").hidden = !resuming;
     $("#a-resume-notice-text").textContent = !resuming
       ? ""
-      : progress.phase === "done"
-        ? // Refazer as configurações troca o AUTH_SECRET: a API substitui todas
-          // as variáveis e devolve os valores mascarados, então não há como manter o atual.
-          `A instalação em ${progress.domain} já terminou. Conectar de novo grava um código de instalação novo e troca as chaves do site. Se você já criou o acesso de dono no /instalar, volte: isso desconectaria o painel e apagaria a senha do e-mail de envio.`
-        : `Há uma instalação começada em ${progress.domain || "um endereço temporário"}. Cole a chave de acesso de novo: por segurança, ela não fica salva. O assistente continua de onde parou.`;
+      : rolling()
+        ? `Há uma volta à versão anterior começada em ${progress.domain}, para a versão ${progress.tag}. Cole a chave de acesso de novo: por segurança, ela não fica salva. O assistente continua de onde parou.`
+        : updating()
+          ? `Há uma atualização começada em ${progress.domain}, para a versão ${progress.tag}. Cole a chave de acesso de novo: por segurança, ela não fica salva. O assistente continua de onde parou.`
+          : progress.phase === "done"
+            ? // Refazer as configurações troca o AUTH_SECRET: a API substitui todas
+              // as variáveis e devolve os valores mascarados, então não há como manter o atual.
+              `A instalação em ${progress.domain} já terminou. Conectar de novo grava um código de instalação novo e troca as chaves do site. Se você já criou o acesso de dono no /instalar, volte: isso desconectaria o painel e apagaria a senha do e-mail de envio.`
+            : `Há uma instalação começada em ${progress.domain || "um endereço temporário"}. Cole a chave de acesso de novo: por segurança, ela não fica salva. O assistente continua de onde parou.`;
     $("#a-no-plan-req").textContent = adapter.requirements.join("; ");
+    // Atualizar sem chave: o roteiro guiado pelo painel, com o envio do ZIP.
+    $("#a-update-manual-box").hidden = !updating() || rolling() || resuming;
   }
 
   function renderWhere() {
@@ -272,7 +379,7 @@ export function createAutomatic(deps) {
   function renderProgress() {
     const list = $("#a-progress");
     list.textContent = "";
-    for (const step of auto().steps) {
+    for (const step of currentSteps()) {
       const state = statuses[step.id] ?? {
         status: isDone(progress, step.id) ? "done" : "todo",
         detail: "",
@@ -327,13 +434,382 @@ export function createAutomatic(deps) {
     $("#a-token-link-done").href = auto().tokenUrl;
   }
 
+  // ── Atualizar: telas ───────────────────────────────────────────────────
+  function renderUpdateStart() {
+    $("#u-version").textContent = release.tag
+      ? `Versão mais recente publicada: ${release.tag}.`
+      : "Versão mais recente publicada: a da página de versões do projeto.";
+    const list = $("#u-providers");
+    list.textContent = "";
+    for (const item of deps.adapters) {
+      const entry = doc.createElement("li");
+      const automatic = Boolean(item.automatic?.update);
+      const card = doc.createElement("button");
+      card.className = "provider";
+      card.dataset.updateProvider = item.id;
+      const name = doc.createElement("span");
+      name.className = "provider-name";
+      name.textContent = item.name;
+      const badge = doc.createElement("span");
+      badge.className = automatic ? "badge badge-auto" : "badge";
+      badge.textContent = automatic ? "Automático" : "Roteiro guiado";
+      const summary = doc.createElement("span");
+      card.append(name, badge, summary);
+      if (automatic) {
+        card.type = "button";
+        card.disabled = !available();
+        summary.textContent = available()
+          ? "Com uma chave de acesso temporária, o assistente atualiza o site sozinho quando a versão não muda o banco nem a configuração."
+          : "A atualização automática não está disponível agora: siga o roteiro de atualização.";
+        card.addEventListener("click", () => startUpdate(item));
+      } else {
+        card.type = "button";
+        summary.textContent =
+          "O assistente guia a atualização no painel da sua hospedagem: backup, configuração, envio do ZIP e conferência.";
+        card.addEventListener("click", () => deps.goGuidedUpdate(item, linked));
+      }
+      entry.append(card);
+      list.append(entry);
+    }
+  }
+
+  function startUpdate(item) {
+    if (!available()) return;
+    // O link do painel (site e versão) vale para esta atualização.
+    const hint = linked;
+    reset();
+    linked = hint;
+    adapter = item;
+    mode = "update";
+    display("auto-connect");
+  }
+
+  function renderSites() {
+    const box = $("#a-sites");
+    box.textContent = "";
+    $("#a-no-sites").hidden = sites.length > 0;
+    const selectable = sites.filter((site) => !site.blocked);
+    for (const site of sites) {
+      const label = doc.createElement("label");
+      label.className = "check";
+      const input = doc.createElement("input");
+      input.type = "radio";
+      input.name = "a-site";
+      input.value = site.domain;
+      input.disabled = Boolean(site.blocked);
+      input.checked = selectable.length === 1 && selectable[0] === site;
+      input.addEventListener("change", syncSiteVersion);
+      const text = doc.createElement("span");
+      const name = doc.createElement("b");
+      name.textContent = site.domain;
+      text.append(
+        name,
+        doc.createTextNode(
+          ` · ${site.version ? `versão ${site.version}` : "versão não identificada"}${
+            site.blocked ? ` (${site.blocked})` : ""
+          }`,
+        ),
+      );
+      label.append(input, text);
+      box.append(label);
+    }
+    syncSiteVersion();
+  }
+
+  function selectedSite() {
+    const domain = $$('input[name="a-site"]').find((input) => input.checked)?.value ?? "";
+    return sites.find((site) => site.domain === domain) ?? null;
+  }
+
+  function syncSiteVersion() {
+    const site = selectedSite();
+    $("#a-site-version-box").hidden = !site || Boolean(site.version);
+    setError("site", "");
+  }
+
+  function renderUpdateReview() {
+    review ??= reviewUpdate(release.releases, progress.fromTag, progress.tag);
+    const summary = $("#u-summary");
+    summary.textContent = "";
+    for (const [term, value] of [
+      ["Site", `https://${progress.domain}`],
+      ["Versão no ar", progress.fromTag],
+      ["Versão nova", progress.tag],
+    ]) {
+      const dt = doc.createElement("dt");
+      dt.textContent = term;
+      const dd = doc.createElement("dd");
+      dd.textContent = value;
+      summary.append(dt, dd);
+    }
+    // As seções Migrações e Configuração das notas aparecem em destaque.
+    renderVersions(
+      { doc, richText: deps.richText },
+      $("#u-versions"),
+      review.versions,
+      release.repository,
+    );
+    $("#u-security").hidden = !review.security;
+    const current = $("#u-current");
+    current.hidden = review.status !== "current";
+    current.textContent =
+      review.status === "current"
+        ? `O site já está na versão mais recente, a ${progress.tag}. Não há o que atualizar.`
+        : "";
+    const blocked = ["blocked", "unknown", "ahead"].includes(review.status);
+    $("#u-blocked").hidden = !blocked;
+    const texts = {
+      blocked: [
+        "Esta atualização passa pelo roteiro guiado, com backup",
+        `${review.blockers.map((item) => item.tag).join(", ")} ${
+          review.blockers.length === 1 ? "muda" : "mudam"
+        } o banco de dados ou ${review.blockers.length === 1 ? "pede" : "pedem"} configuração nova. O assistente só atualiza sozinho as versões que não mudam nenhum dos dois. Leia as seções em destaque nas notas: antes de montar a versão nova, o assistente pede o backup do banco e da pasta das fotos e, se for o caso, as variáveis novas.`,
+      ],
+      unknown: [
+        "O assistente não conseguiu conferir as versões",
+        `A lista de versões publicadas não permite saber se as versões entre a ${progress.fromTag} e a ${progress.tag} mudam o banco ou a configuração. Por segurança, o assistente não atualiza sozinho: leia as notas de cada versão e siga o roteiro guiado, com o backup antes.`,
+      ],
+      ahead: [
+        "Não há o que atualizar",
+        `A versão no ar (${progress.fromTag}) é mais nova que a mais recente publicada (${progress.tag}). Confira a versão no rodapé do painel do site.`,
+      ],
+    }[review.status] ?? ["", ""];
+    $("#u-blocked-title").textContent = texts[0];
+    $("#u-blocked-text").textContent = texts[1];
+    $("#u-ready").hidden = review.status !== "ok";
+    // Com migração, configuração ou versões não conferidas, o botão de
+    // atualizar não aparece: o caminho é o roteiro guiado, com o backup antes.
+    $("#u-update").hidden = review.status !== "ok";
+    const guided = GUIDED_STATUS.includes(review.status);
+    $("#u-guided").hidden = !guided;
+    $("#u-guided-box").hidden = !guided;
+    const plan = $("#u-plan-list");
+    plan.textContent = "";
+    for (const step of currentSteps()) {
+      const item = doc.createElement("li");
+      item.textContent = step.plan(progress);
+      plan.append(item);
+    }
+    $("#u-details").textContent = auto().update.details(progress).join("\n");
+    renderOffer(
+      $("#u-rollback"),
+      reviewSite ?? sites.find((item) => item.domain === progress.domain) ?? null,
+    );
+  }
+
+  // ── Voltar à versão anterior (#135) ────────────────────────────────────
+  /**
+   * A volta possível de um site: só com a versão no ar montada pelo assistente
+   * e uma versão anterior conhecida. `status` vem da revisão das marcas
+   * (lib/releases.js): a volta só é segura sem migração no intervalo.
+   */
+  function rollbackReviewOf(site) {
+    if (!site?.assistant || !site.version || !site.previous) return null;
+    return {
+      site,
+      target: site.previous,
+      live: site.version,
+      ...reviewRollback(release.releases, site.previous.version, site.version),
+    };
+  }
+
+  /** O site da oferta de voltar que está na tela. */
+  let offerSite = null;
+
+  /**
+   * Mostra, no `box`, a opção de voltar à versão anterior: o botão quando dá
+   * para voltar, ou o motivo e o roteiro quando não dá.
+   */
+  function renderOffer(box, site) {
+    const offer = rollbackReviewOf(site);
+    box.hidden = !offer;
+    offerSite = null;
+    if (!offer) return;
+    const part = (name) => box.querySelector(`[data-rollback="${name}"]`);
+    const blocked = offer.status !== "ok";
+    part("text").hidden = blocked;
+    part("blocked").hidden = !blocked;
+    part("start").hidden = blocked;
+    if (!blocked) {
+      offerSite = offer.site;
+      const tags = offer.versions.map((item) => item.tag).join(", ");
+      const verb = offer.versions.length === 1 ? "não muda" : "não mudam";
+      part("text").textContent =
+        `A versão no ar é a ${offer.live}. O assistente pode montar de novo a ${offer.target.version}, a anterior: ${tags} ${verb} o banco de dados, então ele continua compatível. O banco, as variáveis e as fotos ficam como estão.`;
+      part("start").textContent = `Voltar à versão ${offer.target.version}`;
+      return;
+    }
+    part("blocked-text").textContent =
+      offer.status === "blocked"
+        ? `${offer.blockers.map((item) => item.tag).join(", ")} ${
+            offer.blockers.length === 1 ? "muda" : "mudam"
+          } o banco de dados, e o banco migrado pode não funcionar com a ${offer.target.version}. Para voltar, siga o roteiro de atualização: ele pede para restaurar o backup do banco feito antes da atualização.`
+        : `A lista de versões publicadas não permite saber se as versões entre a ${offer.target.version} e a ${offer.live} mudam o banco de dados. Por segurança, o assistente não volta sozinho: siga o roteiro de atualização, que pede para restaurar o backup do banco se for preciso.`;
+  }
+
+  /**
+   * Abre a confirmação da volta de `offerSite`. `back` diz de onde veio, para
+   * "Cancelar" restaurar a tela.
+   */
+  function beginRollback(back) {
+    const offer = rollbackReviewOf(offerSite);
+    if (offer?.status !== "ok" || !client) return;
+    rollbackBack = { view: back, mode, progress };
+    rollbackOffer = offer;
+    mode = "rollback";
+    progress = {
+      ...emptyProgress(),
+      provider: adapter.id,
+      mode: "rollback",
+      domain: offer.site.domain,
+      username: offer.site.username,
+      fromTag: offer.live,
+      fromArchive: offer.site.archive,
+      tag: offer.target.version,
+      toArchive: offer.target.archive,
+      dist: release.dist,
+      repository: release.repository,
+    };
+    display("auto-rollback");
+  }
+
+  function renderRollback() {
+    const summary = $("#r-summary");
+    summary.textContent = "";
+    for (const [term, value] of [
+      ["Site", `https://${progress.domain}`],
+      ["Versão no ar", progress.fromTag],
+      ["Voltar para", progress.tag],
+    ]) {
+      const dt = doc.createElement("dt");
+      dt.textContent = term;
+      const dd = doc.createElement("dd");
+      dd.textContent = value;
+      summary.append(dt, dd);
+    }
+    const versions = $("#r-versions");
+    versions.textContent = "";
+    for (const item of rollbackOffer?.versions ?? []) {
+      const entry = doc.createElement("li");
+      const link = doc.createElement("a");
+      link.href = notesUrl(release.repository, item.tag);
+      link.target = "_blank";
+      link.rel = "noopener noreferrer";
+      link.textContent = item.tag;
+      entry.append(link, doc.createTextNode(`: ${marksText(item)}`));
+      versions.append(entry);
+    }
+    const plan = $("#r-plan-list");
+    plan.textContent = "";
+    for (const step of currentSteps()) {
+      const item = doc.createElement("li");
+      item.textContent = step.plan(progress);
+      plan.append(item);
+    }
+    $("#r-details").textContent = auto().update.rollbackDetails(progress).join("\n");
+  }
+
+  /** "Cancelar" na confirmação: volta à tela e ao progresso de onde veio. */
+  $("#r-back").addEventListener("click", () => {
+    if (running) return;
+    const back = rollbackBack;
+    rollbackBack = null;
+    rollbackOffer = null;
+    if (back) {
+      mode = back.mode;
+      progress = back.progress;
+    }
+    display(back?.view ?? "auto-update-review");
+  });
+  $("#r-start").addEventListener("click", () => {
+    if (!client || !rolling() || running) return;
+    progress.phase = "install";
+    save();
+    display("auto-install");
+    install(false);
+  });
+  $("#u-rollback-start").addEventListener("click", () => beginRollback("auto-update-review"));
+  $("#d-rollback-start").addEventListener("click", () => beginRollback("auto-updated"));
+
+  /**
+   * Na tela final da atualização: relê o site para saber se dá para voltar (a
+   * conta e o token continuam na memória desta página).
+   */
+  async function loadDoneOffer() {
+    const box = $("#d-rollback");
+    box.hidden = true;
+    if (rolling() || !client || !progress.domain) return;
+    const domain = progress.domain;
+    let list;
+    try {
+      list = await auto().update.readSites(client);
+    } catch {
+      // Sem a leitura, a opção só não aparece: a tela final continua completa.
+      return;
+    }
+    const finalView = $('[data-view="auto-updated"]');
+    if (finalView.hidden || rolling() || progress.domain !== domain) return;
+    sites = list;
+    renderOffer(box, list.find((item) => item.domain === domain) ?? null);
+  }
+
+  function renderUpdated() {
+    const url = `https://${progress.domain}`;
+    const link = $("#u-site-link");
+    link.href = url;
+    link.textContent = url;
+    const back = rolling();
+    $("#u-done-title").textContent = back
+      ? "Seu site voltou à versão anterior"
+      : "Seu site foi atualizado";
+    $("#u-done-lead").textContent = back
+      ? `${progress.domain} está de volta na versão ${progress.tag} (antes, ${progress.fromTag}). O banco, as variáveis e as fotos não mudaram.`
+      : `${progress.domain} está na versão ${progress.tag} (antes, ${progress.fromTag}).`;
+    $("#u-done-tag").textContent = progress.tag;
+    $("#u-done-notice").textContent = back
+      ? ", e o aviso de versão nova volta a aparecer, porque a versão que você deixou continua publicada"
+      : ", e o aviso de versão nova some";
+    $("#u-previous").textContent = back
+      ? `A versão que estava no ar (${progress.fromArchive}) continua guardada no site.`
+      : progress.fromArchive
+        ? `A versão anterior continua guardada no site (${progress.fromArchive}), para voltar a ela se for preciso.`
+        : "";
+    $("#u-token-link-done").href = auto().tokenUrl;
+    // Atualização pelo roteiro guiado: conferir e, se der errado, como voltar.
+    const check = $("#u-guided-check");
+    check.hidden = back || !progress.guided;
+    if (!check.hidden) {
+      deps.guide.restore({
+        adapter,
+        domain: progress.domain,
+        fromTag: progress.fromTag,
+        tag: progress.tag,
+        review: reviewUpdate(release.releases, progress.fromTag, progress.tag),
+        nav: NAV_GUIDED,
+      });
+      deps.guide.renderCheck(check, { automatic: true });
+    } else {
+      check.textContent = "";
+    }
+    // Só depois de uma atualização: depois da volta não há outra volta a oferecer.
+    $("#d-rollback").hidden = true;
+    if (!back) loadDoneOffer();
+  }
+
   // ── Conectar ───────────────────────────────────────────────────────────
   $("#a-start").addEventListener("click", () => {
     if (available()) display("auto-connect");
   });
   $("#a-guided").addEventListener("click", () => deps.goGuided(adapter.id));
+  $("#a-update-manual").addEventListener("click", () => {
+    if (!updating() || rolling() || progress.phase) return;
+    // O site e a versão do link do painel, se houver, vão pré-preenchidos.
+    const hint = linked;
+    linked = null;
+    deps.goGuidedUpdate(adapter, hint);
+  });
   $("#a-connect-back").addEventListener("click", () =>
-    progress.phase ? deps.goHome() : display("auto-welcome"),
+    progress.phase ? deps.goHome() : display(updating() ? "auto-update-start" : "auto-welcome"),
   );
 
   $("#a-connect-form").addEventListener("submit", async (event) => {
@@ -357,7 +833,8 @@ export function createAutomatic(deps) {
       sleep,
     });
     try {
-      account = await auto().readAccount(candidate);
+      if (updating()) sites = await auto().update.readSites(candidate);
+      else account = await auto().readAccount(candidate);
     } catch (error) {
       status.textContent = "";
       setError(
@@ -376,6 +853,18 @@ export function createAutomatic(deps) {
     // O campo não guarda a chave depois de conectar; ela fica só no cliente.
     input.value = "";
     input.type = "password";
+    if (updating()) {
+      status.textContent = "Conta conectada.";
+      if (progress.phase === "install") {
+        continueUpdate();
+        return;
+      }
+      status.textContent = `Conta conectada. ${
+        sites.length === 1 ? "Encontramos 1 site" : `Encontramos ${sites.length} sites`
+      } com aplicação Node.js.`;
+      if (!applyLink()) display("auto-site");
+      return;
+    }
     const compatible = account.plans.filter((plan) => plan.compatible).length;
     if (progress.phase === "install" || progress.phase === "done") {
       status.textContent = "Conta conectada.";
@@ -441,6 +930,161 @@ export function createAutomatic(deps) {
     display("auto-review");
   });
 
+  // ── Atualizar: escolher o site, revisar e começar ──────────────────────
+  $("#u-start-back").addEventListener("click", () => deps.goHome());
+  /** Estado de uma atualização do site `site`, da versão `from` à publicada. */
+  function updateProgress(site, from) {
+    reviewSite = site;
+    return {
+      ...emptyProgress(),
+      provider: adapter.id,
+      mode: "update",
+      domain: site.domain,
+      username: site.username,
+      fromTag: from,
+      fromArchive: site.archive,
+      tag: release.tag,
+      dist: release.dist,
+      repository: release.repository,
+    };
+  }
+
+  /**
+   * Com o link do painel: se o site e a versão batem com o que a API mostra,
+   * vai direto à revisão; senão, abre a escolha do site com o motivo.
+   * Devolve false só quando não há link; nos outros casos já abriu uma tela.
+   */
+  function applyLink() {
+    const hint = linked;
+    linked = null;
+    if (!hint) return false;
+    const site = sites.find((item) => item.domain.toLowerCase() === hint.domain);
+    if (!site) {
+      display("auto-site");
+      setError(
+        "site",
+        `O link do painel apontava para ${hint.domain}, mas esse site não está nesta conta com aplicação Node.js. Escolha o site na lista ou confira se a chave é da conta certa.`,
+      );
+      return true;
+    }
+    const live = site.version ? normalizeTag(site.version) : "";
+    if (site.blocked || (live && live !== hint.from)) {
+      display("auto-site");
+      setError(
+        "site",
+        site.blocked
+          ? `O link do painel apontava para ${site.domain}, mas ele não pode ser atualizado aqui (${site.blocked}).`
+          : `O painel informou a versão ${hint.from}, mas ${site.domain} está no ar na versão ${live}. Confira o site e a versão antes de continuar.`,
+      );
+      return true;
+    }
+    progress = updateProgress(site, live || hint.from);
+    display("auto-update-review");
+    return true;
+  }
+
+  $("#a-site-back").addEventListener("click", () => display("auto-connect"));
+  $("#a-site-version").addEventListener("input", () => setError("siteVersion", ""));
+  $("#a-site-form").addEventListener("submit", (event) => {
+    event.preventDefault();
+    setError("site", "");
+    setError("siteVersion", "");
+    const site = selectedSite();
+    if (!site || site.blocked) {
+      setError("site", sites.length ? "Escolha o site." : "");
+      return;
+    }
+    let from = site.version;
+    if (!from) {
+      from = normalizeTag($("#a-site-version").value);
+      if (!from) {
+        setError("siteVersion", "Informe a versão como aparece no painel, por exemplo v0.3.0.");
+        $("#a-site-version").focus();
+        return;
+      }
+    }
+    progress = updateProgress(site, from);
+    display("auto-update-review");
+  });
+  $("#u-review-back").addEventListener("click", () => {
+    review = null;
+    display("auto-site");
+  });
+
+  // ── Atualizar pelo roteiro guiado (#136) ───────────────────────────────
+  $("#u-guided").addEventListener("click", () => {
+    if (!client || !review || !GUIDED_STATUS.includes(review.status)) return;
+    deps.guide.beginAutomatic({
+      adapter,
+      domain: progress.domain,
+      fromTag: progress.fromTag,
+      tag: progress.tag,
+      review,
+      nav: NAV_GUIDED,
+      onPublish: publishGuided,
+      onBack: () => display("auto-update-review"),
+    });
+  });
+
+  /**
+   * Depois do backup (e das variáveis) confirmados no roteiro: o build da
+   * versão nova, pelos mesmos passos da atualização automática. O passo de
+   * deploy confere `backupConfirmed` de novo antes de pedir o build.
+   */
+  function publishGuided() {
+    if (!client || running || !deps.guide.confirmed()) return;
+    if (!review || !GUIDED_STATUS.includes(review.status)) return;
+    progress.guided = true;
+    progress.backupConfirmed = true;
+    progress.phase = "install";
+    save();
+    display("auto-install");
+    install(false);
+  }
+  $("#u-update").addEventListener("click", () => {
+    if (!client || review?.status !== "ok") return;
+    progress.phase = "install";
+    save();
+    display("auto-install");
+    install(false);
+  });
+
+  /**
+   * Atualização começada numa página anterior: com o build começado, segue
+   * acompanhando; sem ele, volta à revisão com a versão publicada agora, que
+   * pode ter marcas diferentes.
+   */
+  function continueUpdate() {
+    if (isDone(progress, "deploy") || progress.buildUuid) {
+      display("auto-install");
+      install(true);
+      return;
+    }
+    if (rolling()) {
+      // Sem build começado, a volta recomeça pela escolha do site: a oferta
+      // depende do que está no ar agora.
+      mode = "update";
+      progress = { ...emptyProgress(), mode: "update" };
+      clearProgress(storage, AUTO_STORAGE_KEY);
+      display("auto-site");
+      return;
+    }
+    // O backup volta a ser pedido: a revisão pode mudar com a versão publicada agora.
+    progress = {
+      ...progress,
+      phase: "",
+      done: "",
+      failed: "",
+      guided: false,
+      backupConfirmed: false,
+      tag: release.tag,
+      dist: release.dist,
+      repository: release.repository,
+    };
+    clearProgress(storage, AUTO_STORAGE_KEY);
+    display("auto-update-review");
+  }
+
   // ── Revisar e instalar ─────────────────────────────────────────────────
   $("#a-review-back").addEventListener("click", () => display("auto-where"));
   $("#a-install").addEventListener("click", () => {
@@ -467,10 +1111,33 @@ export function createAutomatic(deps) {
   async function install(resume) {
     if (running || !client) return;
     running = true;
-    setRunning("Instalando seu site");
-    const steps = auto().steps;
+    setRunning(
+      rolling()
+        ? "Voltando seu site à versão anterior"
+        : updating()
+          ? "Atualizando seu site"
+          : "Instalando seu site",
+    );
+    $("#a-install-lead").textContent = rolling()
+      ? "Leva de 2 a 5 minutos. Deixe esta página aberta: o site continua na versão atual até o build da versão anterior terminar."
+      : updating()
+        ? "Leva de 2 a 5 minutos. Deixe esta página aberta: o site continua na versão anterior até o build novo terminar."
+        : "Leva de 5 a 10 minutos. Deixe esta página aberta.";
+    const steps = currentSteps();
     const ctx = context();
-    if (resume) {
+    if (rolling()) {
+      addLog(
+        resume
+          ? `Retomando a volta de ${progress.domain} para ${progress.tag}.`
+          : `Volta de ${progress.domain} de ${progress.fromTag} para ${progress.tag} pelo assistente (${adapter.name}).`,
+      );
+    } else if (updating()) {
+      addLog(
+        resume
+          ? `Retomando a atualização de ${progress.domain} para ${progress.tag}.`
+          : `Atualização de ${progress.domain} de ${progress.fromTag} para ${progress.tag} pelo assistente (${adapter.name}).`,
+      );
+    } else if (resume) {
       const before = doneIds(progress);
       prepareResume(steps, ctx);
       resumed = before.includes("config") && !isDone(progress, "config");
@@ -512,6 +1179,15 @@ export function createAutomatic(deps) {
     }
     running = false;
     progress.phase = "done";
+    if (updating()) {
+      // Nada a retomar depois de uma atualização concluída.
+      clearProgress(storage, AUTO_STORAGE_KEY);
+      addLog(
+        `${rolling() ? "Volta concluída" : "Atualização concluída"}. Requisições à API: ${client.requests()}.`,
+      );
+      display("auto-updated");
+      return;
+    }
     save();
     addLog(`Instalação concluída. Requisições à API: ${client.requests()}.`);
     display("auto-done");
@@ -519,7 +1195,14 @@ export function createAutomatic(deps) {
 
   function showFailure(error) {
     const stepError = error instanceof StepError ? error : null;
-    $("#a-install-title").textContent = "A instalação parou";
+    $("#a-install-title").textContent = rolling()
+      ? "A volta à versão anterior parou"
+      : updating()
+        ? "A atualização parou"
+        : "A instalação parou";
+    // A atualização não cria nada que precise ser removido.
+    $("#a-undo").hidden = updating();
+    $("#a-undo-hint").hidden = updating();
     $("#a-install-lead").hidden = true;
     $("#a-keep-open").hidden = true;
     $("#a-failure").hidden = false;
@@ -545,18 +1228,36 @@ export function createAutomatic(deps) {
     retry.dataset.action = action;
     retry.textContent = {
       reconnect: "Conectar de novo",
-      where: "Escolher outro endereço",
+      where: updating() ? "Revisar de novo" : "Escolher outro endereço",
       retry: "Tentar de novo",
     }[action];
     $("#a-install-title").focus();
   }
 
-  $("#a-retry").addEventListener("click", () => {
+  $("#a-retry").addEventListener("click", async () => {
     const action = $("#a-retry").dataset.action;
     if (action === "reconnect") {
       client = null;
       token = "";
       display("auto-connect");
+      return;
+    }
+    if (action === "where" && updating()) {
+      // A versão no ar mudou: lê os sites de novo e recomeça a escolha.
+      if (running || !client) return;
+      running = true;
+      try {
+        sites = await auto().update.readSites(client);
+      } catch (error) {
+        running = false;
+        showFailure(error);
+        return;
+      }
+      running = false;
+      mode = "update";
+      progress = { ...emptyProgress(), mode: "update" };
+      clearProgress(storage, AUTO_STORAGE_KEY);
+      display("auto-site");
       return;
     }
     if (
@@ -651,7 +1352,14 @@ export function createAutomatic(deps) {
 
   for (const button of $$("[data-download-log]")) {
     button.addEventListener("click", () =>
-      download("registro-da-instalacao.txt", `${log.join("\n")}\n`),
+      download(
+        rolling()
+          ? "registro-da-volta.txt"
+          : updating()
+            ? "registro-da-atualizacao.txt"
+            : "registro-da-instalacao.txt",
+        `${log.join("\n")}\n`,
+      ),
     );
   }
 
@@ -691,6 +1399,10 @@ export function createAutomatic(deps) {
     deps.goHome();
   });
   $("#a-code-saved").addEventListener("change", () => setError("code-saved", ""));
+  $("#u-finish").addEventListener("click", () => {
+    reset();
+    deps.goHome();
+  });
 
   // ── Ciclo de vida ──────────────────────────────────────────────────────
   /** Esquece tudo: token, segredos, progresso salvo e registro. */
@@ -699,9 +1411,18 @@ export function createAutomatic(deps) {
     token = "";
     client = null;
     account = null;
+    mode = "install";
+    sites = [];
+    review = null;
+    reviewSite = null;
+    rollbackBack = null;
+    rollbackOffer = null;
+    offerSite = null;
+    deps.guide.reset();
     progress = emptyProgress();
     secrets = emptySecrets();
     resumed = false;
+    linked = null;
     log = [];
     statuses = {};
     $("#a-token").value = "";
@@ -720,9 +1441,26 @@ export function createAutomatic(deps) {
     render,
     saved,
     reset,
+    /**
+     * Abre o modo Atualizar a partir do link do painel. Com um só provedor
+     * automático, já vai à conexão da conta; com mais de um, pede a escolha.
+     * @param {{ site: { domain: string, from: string } | null }} link
+     */
+    openUpdate(link) {
+      const automatic = deps.adapters.filter((item) => item.automatic?.update);
+      reset();
+      linked = link.site;
+      const only = automatic.length === 1 ? automatic[0] : null;
+      if (only && available()) startUpdate(only);
+      else display("auto-update-start");
+    },
+    /** Esquece o site do link do painel: quem começa pela tela inicial escolhe o site. */
+    forgetLink() {
+      linked = null;
+    },
     /** Escolha de um adaptador automático na tela inicial. */
     choose(item) {
-      if (adapter?.id !== item.id) reset();
+      if (adapter?.id !== item.id || updating()) reset();
       adapter = item;
       display("auto-welcome");
     },
@@ -732,11 +1470,16 @@ export function createAutomatic(deps) {
       if (!found) return;
       adapter = found.adapter;
       progress = { ...emptyProgress(), ...found.data };
+      mode = progress.mode === "update" || progress.mode === "rollback" ? progress.mode : "install";
       secrets = emptySecrets();
       display("auto-connect");
     },
     get adapter() {
       return adapter;
+    },
+    /** `install`, `update` ou `rollback`. */
+    get mode() {
+      return mode;
     },
     /** Só para os testes. */
     get state() {

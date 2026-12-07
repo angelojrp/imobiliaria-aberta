@@ -34,6 +34,8 @@ decisions:
   - ../docs/adr/adr-007-campos-adicionais-por-tipo.md
   - ../docs/adr/adr-008-identidade-visual.md
   - ../docs/adr/adr-009-wizard-de-instalacao.md
+  - ../docs/adr/adr-010-estatisticas-sem-rastrear-visitantes.md
+  - ../docs/adr/adr-011-dados-pessoais-de-terceiros.md
 
 # ─────────────────────────────────────────────────────────────────────────────
 # DOCUMENTOS DE ESCOPO (fonte da verdade normativa)
@@ -45,8 +47,8 @@ documents:
     handbook: handbook/handbook-backend.md
     summary: >-
       Layout de src/, módulos, configuração, rotas e schemas, views TSX,
-      banco e migrações, autenticação, mídia, feed do marketplace, segurança
-      e testes.
+      banco e migrações, autenticação, mídia, dados pessoais de terceiros,
+      feed do marketplace, segurança e testes.
 
   infra:
     file: blueprint/blueprint-infra.yaml

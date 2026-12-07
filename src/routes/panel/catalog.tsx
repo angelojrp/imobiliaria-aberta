@@ -1,20 +1,30 @@
 import type { FastifyPluginAsyncTypebox } from "@fastify/type-provider-typebox";
 import type { FastifyReply } from "fastify";
 import { Type } from "typebox";
+import { dateToBrasilia } from "../../agenda/model.js";
+import {
+  canManageProperty,
+  findPropertyOwnership,
+  isScoped,
+  managedPropertiesFilter,
+} from "../../catalog/access.js";
 import {
   type AttributeWithValue,
   addOffer,
   attributesOfProperty,
   createListing,
   DuplicatePurposeError,
+  findOffer,
   findProperty,
   listProperties,
   type PropertyWithOffers,
+  propertyLocation,
   publishOffer,
   saveAttributeValues,
   setOfferAvailability,
   setResponsibleMember,
   updateOfferPrice,
+  updateOfferTerms,
   updateProperty,
   withdrawOffer,
 } from "../../catalog/catalog.js";
@@ -26,26 +36,52 @@ import {
   NewListingBody,
   NewOfferBody,
   OfferPriceBody,
+  OfferTermsBody,
   PropertyBody,
   parseAttributeValues,
   parseOffer,
   parsePrice,
   parseProperty,
+  parseTerms,
 } from "../../catalog/forms.js";
 import {
+  COMMON_CONDITIONS,
+  CONDITION_LABELS,
+  conditionsFor,
   formatOfferPrice,
+  formatPostalCode,
+  formatPrice,
   formatPriceInput,
+  monthlyCosts,
   OFFER_PURPOSE_LABELS,
   OFFER_PURPOSES,
   OFFER_STATUS_LABELS,
   type OfferStatus,
   PROPERTY_TYPE_LABELS,
   publicLocation,
+  RENT_CONDITIONS,
+  SALE_CONDITIONS,
   trimDecimal,
 } from "../../catalog/model.js";
+import {
+  findNeighborhood,
+  legacyNeighborhoodOf,
+  linkLegacyNeighborhoods,
+  listNeighborhoods,
+} from "../../catalog/neighborhoods.js";
 import { listPhotos, type Photo, photoSummaries } from "../../catalog/photos.js";
+import {
+  cityLabel,
+  findCity,
+  listCities,
+  listStates,
+  parseCityCode,
+} from "../../catalog/places.js";
 import type { Database } from "../../db/client.js";
+import type { Role } from "../../db/schema.js";
 import type { MediaStorage } from "../../media/storage.js";
+import { findOwner, type OwnerRecord } from "../../owners/owners.js";
+import { type ReportLinkState, readReportLink, reportUrl } from "../../owners/report.js";
 import type { SiteSettings } from "../../site/settings.js";
 import { listTeam } from "../../site/team.js";
 import {
@@ -53,15 +89,26 @@ import {
   characteristicsText,
   LocationLine,
   OfferFields,
+  type PlaceOptions,
   PriceInput,
   PropertyFields,
+  TermsFields,
 } from "../../views/catalog.js";
 import { ActionButton, CsrfField, formatDate, Notice, Section } from "../../views/forms.js";
 import { Icon } from "../../views/icons.js";
 import { photoVariantUrl } from "../../views/images.js";
+import { OwnerSection, ownerFormValues } from "../../views/owner.js";
 import { Chip, PanelHead, PanelPage, type PanelShell, panelShell } from "../../views/panel.js";
-import { panelOf } from "./context.js";
+import { assetUrl } from "../assets.js";
+import { catalogActorOf, denyBroker, panelOf } from "./context.js";
+import { COPY_SCRIPT } from "./google.js";
+import { ownerRoutes } from "./owner.js";
 import { PHOTO_NOTICES, PHOTO_SCRIPTS, PhotosSection, photoRoutes } from "./photos.js";
+import { printRoutes } from "./print.js";
+import { shareRoutes } from "./share.js";
+
+const FICHA_UNAVAILABLE =
+  "Publique a oferta e confirme que está disponível antes de imprimir a ficha: o QR Code só abre um anúncio que está no ar.";
 
 /** Avisos depois de cada ação; a URL só carrega o código, nunca o texto. */
 const NOTICES: Record<string, string> = {
@@ -69,6 +116,7 @@ const NOTICES: Record<string, string> = {
   "imovel-salvo": "Dados do imóvel salvos.",
   "oferta-criada": "Oferta criada em rascunho.",
   "preco-salvo": "Preço salvo.",
+  "custos-salvos": "Custos e condições salvos.",
   "oferta-publicada": "Oferta publicada. Ela já aparece no site.",
   "oferta-retirada": "Oferta retirada do site. Ela continua aqui e pode ser publicada de novo.",
   "ja-publicada": "A oferta já estava publicada.",
@@ -77,7 +125,15 @@ const NOTICES: Record<string, string> = {
   "oferta-indisponivel": "Oferta marcada como indisponível. Ela não aparece no site.",
   "campos-salvos": "Campos adicionais salvos.",
   "responsavel-salvo": "Corretor responsável salvo.",
+  "proprietario-salvo": "Dados do proprietário salvos.",
+  "proprietario-apagado": "Dados do proprietário apagados.",
+  "proprietario-sem-dados": "Este imóvel não tem dados de proprietário gravados.",
+  "relatorio-gerado": "Link do relatório gerado. Ele vale por 30 dias.",
+  "relatorio-revogado": "Link do relatório revogado. Ele não abre mais.",
   "nao-encontrado": "Item não encontrado.",
+  "ficha-indisponivel": FICHA_UNAVAILABLE,
+  "divulgar-indisponivel":
+    "Publique uma oferta e confirme que está disponível antes de divulgar: o link e as imagens levam a um anúncio que está no ar.",
   ...PHOTO_NOTICES,
 };
 
@@ -96,7 +152,12 @@ function FormAlert({ message }: { message: string | undefined }): JSX.Element {
 const FORM_ERROR = "Confira os campos destacados.";
 const FORM_ERROR_PHOTOS = "Confira as fotos enviadas.";
 const INVALID_FORM = "Não foi possível ler o formulário. Confira os dados e tente de novo.";
-const ERROR_MESSAGES = new Set<string>([FORM_ERROR, FORM_ERROR_PHOTOS, INVALID_FORM]);
+const ERROR_MESSAGES = new Set<string>([
+  FORM_ERROR,
+  FORM_ERROR_PHOTOS,
+  INVALID_FORM,
+  FICHA_UNAVAILABLE,
+]);
 
 const NoticeQuery = Type.Object(
   { aviso: Type.Optional(Type.String({ maxLength: 40 })) },
@@ -126,6 +187,15 @@ const CsrfBody = Type.Object(
   { additionalProperties: false },
 );
 
+/** Confirmação da disponibilidade; `voltar=inicio` volta à lista de pendências do Início (#156). */
+const AvailabilityBody = Type.Object(
+  {
+    _csrf: Type.Optional(Type.String({ maxLength: 200 })),
+    voltar: Type.Optional(Type.Literal("inicio")),
+  },
+  { additionalProperties: false },
+);
+
 /** Só os campos de texto conhecidos, para repreencher o formulário depois de um erro. */
 function formValues(body: unknown, fields: readonly string[]): FormValues {
   const values: FormValues = {};
@@ -139,42 +209,100 @@ function formValues(body: unknown, fields: readonly string[]): FormValues {
 
 const PROPERTY_FIELDS = [
   "type",
+  "subtype",
   "title",
   "description",
+  "seoTitle",
+  "seoDescription",
   "bedrooms",
   "bathrooms",
   "parkingSpaces",
   "builtArea",
   "landArea",
-  "city",
-  "neighborhood",
+  "state",
+  "cityCode",
+  "neighborhoodId",
   "reference",
+  "postalCode",
   "latitude",
   "longitude",
   "locationPrecision",
+  "videoUrl",
+  "tourUrl",
 ] as const;
-const OFFER_FIELDS = ["purpose", "price"] as const;
+const OFFER_FIELDS = [
+  "purpose",
+  "price",
+  "condoFee",
+  "iptu",
+  "iptuPeriod",
+  ...SALE_CONDITIONS,
+  ...RENT_CONDITIONS,
+  ...COMMON_CONDITIONS,
+] as const;
+
+/** Valores do formulário de custos e condições da oferta gravada (#153). */
+function termsValues(offer: PropertyWithOffers["offers"][number]): FormValues {
+  const values: FormValues = {
+    condoFee: offer.condoFeeCents === null ? "" : formatPriceInput(offer.condoFeeCents),
+    iptu: offer.iptuCents === null ? "" : formatPriceInput(offer.iptuCents),
+    iptuPeriod: offer.iptuPeriod,
+  };
+  for (const condition of conditionsFor(offer.purpose)) {
+    if (offer[condition]) values[condition] = "1";
+  }
+  return values;
+}
+
+/** Resumo dos custos e das condições gravadas, para a lista de ofertas do painel. */
+function termsSummary(offer: PropertyWithOffers["offers"][number]): string {
+  const parts: string[] = [];
+  const costs = monthlyCosts(offer);
+  if (costs?.condoFeeCents != null)
+    parts.push(`Condomínio ${formatPrice(costs.condoFeeCents)}/mês`);
+  if (costs?.iptuMonthlyCents != null)
+    parts.push(`IPTU ${formatPrice(costs.iptuMonthlyCents)}/mês`);
+  if (costs?.monthlyTotalCents != null)
+    parts.push(`Total ${formatPrice(costs.monthlyTotalCents)}/mês`);
+  for (const condition of conditionsFor(offer.purpose)) {
+    if (offer[condition]) parts.push(CONDITION_LABELS[condition]);
+  }
+  return parts.join(" · ");
+}
 
 const numberValue = (value: number | null) => (value === null ? "" : String(value));
 /** Área no formulário com vírgula decimal: 120.5 → "120,5". */
 const areaValue = (value: number | null) => numberValue(value).replace(".", ",");
 
-function propertyValues(property: PropertyWithOffers): FormValues {
+/**
+ * Valores do formulário do imóvel gravado. O município ainda por confirmar
+ * (#163) começa na UF padrão do site, sem município escolhido.
+ */
+function propertyValues(property: PropertyWithOffers, defaultState?: string): FormValues {
   return {
     type: property.type,
+    subtype: property.subtype ?? "",
     title: property.title,
     description: property.description,
+    seoTitle: property.seoTitle,
+    seoDescription: property.seoDescription,
     bedrooms: numberValue(property.bedrooms),
     bathrooms: numberValue(property.bathrooms),
     parkingSpaces: numberValue(property.parkingSpaces),
     builtArea: areaValue(property.builtArea),
     landArea: areaValue(property.landArea),
-    city: property.city,
-    neighborhood: property.neighborhood,
+    state: property.place?.stateCode ?? defaultState ?? "",
+    cityCode: property.place ? String(property.place.ibgeCode) : "",
+    neighborhoodId: property.neighborhoodId ?? "",
+    // Texto digitado antes da lista de bairros (#176), ainda não ligado.
+    legacyNeighborhood: property.neighborhoodId ? "" : property.neighborhood,
     reference: property.reference,
+    postalCode: property.postalCode ? formatPostalCode(property.postalCode) : "",
     latitude: property.latitude === null ? "" : trimDecimal(property.latitude),
     longitude: property.longitude === null ? "" : trimDecimal(property.longitude),
     locationPrecision: property.locationPrecision,
+    videoUrl: property.videoUrl ?? "",
+    tourUrl: property.tourUrl ?? "",
   };
 }
 
@@ -194,9 +322,21 @@ interface PropertyPageState {
   property?: { values: FormValues; errors: FieldErrors };
   newOffer?: { values: FormValues; errors: FieldErrors };
   price?: { offerId: string; values: FormValues; errors: FieldErrors };
+  terms?: { offerId: string; values: FormValues; errors: FieldErrors };
   /** Mensagens do envio de fotos que falhou. */
   photoErrors?: string[];
+  /** Formulário do proprietário (#171) que voltou com erro. */
+  owner?: { values: FormValues; errors: FieldErrors };
 }
+
+/** Avisos que ficam dentro da aba do proprietário, e não no topo da página. */
+const OWNER_NOTICES = new Set<string>([
+  "Dados do proprietário salvos.",
+  "Dados do proprietário apagados.",
+  "Este imóvel não tem dados de proprietário gravados.",
+  "Link do relatório gerado. Ele vale por 30 dias.",
+  "Link do relatório revogado. Ele não abre mais.",
+]);
 
 /** Filtros da lista de imóveis por situação das ofertas. */
 const LIST_FILTERS = {
@@ -222,6 +362,29 @@ type ListFilter = keyof typeof LIST_FILTERS;
 const LIST_FILTER_KEYS = Object.keys(LIST_FILTERS) as ListFilter[];
 const isListFilter = (value: string | undefined): value is ListFilter =>
   value !== undefined && value in LIST_FILTERS;
+
+const CitiesQuery = Type.Object(
+  { uf: Type.String({ pattern: "^[A-Z]{2}$" }) },
+  { additionalProperties: false },
+);
+
+const CitiesResponse = Type.Array(
+  Type.Object({ code: Type.Integer(), name: Type.String() }, { additionalProperties: false }),
+);
+
+/** Lista de municípios que muda com a UF e busca (#163), melhoria progressiva. */
+const CITY_SCRIPTS = ["/assets/municipios.js"];
+
+/** Aviso do imóvel cujo município antigo não casou com a lista do IBGE (#163). */
+const CONFIRM_CITY = "Confirme o município";
+
+function ConfirmCityChip(): JSX.Element {
+  return (
+    <Chip tone="warn" icon="alert">
+      {CONFIRM_CITY}
+    </Chip>
+  );
+}
 
 const ListQuery = Type.Object(
   {
@@ -267,21 +430,57 @@ function AvailabilityChip({ available }: { available: boolean }): JSX.Element {
   );
 }
 
+const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/**
+ * Id do imóvel na URL, lido antes da validação do schema: "absent" se a rota
+ * não leva o imóvel, "invalid" se leva um valor fora do formato de UUID.
+ */
+function propertyIdOf(params: unknown): string | "absent" | "invalid" {
+  const id = (params as { id?: unknown } | undefined)?.id;
+  if (id === undefined) return "absent";
+  return typeof id === "string" && UUID_PATTERN.test(id) ? id : "invalid";
+}
+
 export interface CatalogOptions {
   db: Database;
   site: SiteSettings;
   storage: MediaStorage;
+  /** Endereço público do site (BASE_URL), para o QR Code da placa. */
+  baseUrl?: string;
+  /** AUTH_SECRET: cifra a chave do link do relatório ao proprietário (#177). */
+  secret: string;
 }
 
 /**
  * Cadastro do catálogo no painel (/painel/imoveis): imóveis, ofertas de venda e
- * aluguel, publicação e retirada. Dono e assistente têm acesso (ADR-003).
+ * aluguel, publicação e retirada. Dono e assistente mantêm todos os imóveis; o
+ * corretor, só os que canManageProperty libera (ADR-003, #139).
  */
 export const catalogRoutes: FastifyPluginAsyncTypebox<CatalogOptions> = async (
   app,
-  { db, site, storage },
+  { db, site, storage, baseUrl = "", secret },
 ) => {
   const siteName = async () => (await site.identity()).name;
+  const defaultState = async () => (await site.identity()).defaultState;
+
+  /** UFs, os municípios da UF do formulário (#163) e os bairros da lista (#176). */
+  const placesFor = async (values: FormValues): Promise<PlaceOptions> => {
+    const [states, cities, neighborhoods] = await Promise.all([
+      listStates(db),
+      listCities(db, values.state ?? ""),
+      listNeighborhoods(db),
+    ]);
+    return { states, cities, neighborhoods };
+  };
+
+  /** Município do código enviado, lido do banco; undefined se não estiver na lista. */
+  const cityOf = (values: FormValues) => findCity(db, parseCityCode(values.cityCode));
+  /** Bairro do id enviado, lido do banco; undefined se não estiver na lista (#176). */
+  const neighborhoodOf = (values: FormValues) => {
+    const id = (values.neighborhoodId ?? "").trim();
+    return UUID_PATTERN.test(id) ? findNeighborhood(db, id) : Promise.resolve(undefined);
+  };
   const base = "/painel/imoveis";
   const propertyUrl = (id: string, aviso?: keyof typeof NOTICES) =>
     `${base}/${id}${aviso ? `?aviso=${aviso}` : ""}`;
@@ -289,12 +488,48 @@ export const catalogRoutes: FastifyPluginAsyncTypebox<CatalogOptions> = async (
   const send = (reply: FastifyReply, html: JSX.Element) =>
     reply.type("text/html; charset=utf-8").send(html);
 
+  /**
+   * Imóvel que o ator não mantém, ou que não existe, para quem só vê parte do
+   * catálogo: 404, a mesma resposta nos dois casos, sem revelar que ele existe.
+   */
+  const hiddenProperty = async (reply: FastifyReply) => {
+    const shell = panelShell(reply.request, reply, await siteName());
+    const html = await (
+      <PanelPage shell={shell} title="Imóvel não encontrado" current="imoveis">
+        <PanelHead title="Imóvel não encontrado" back={{ href: base, label: "Imóveis" }} />
+        <p>Este imóvel não existe ou não está entre os seus.</p>
+      </PanelPage>
+    );
+    return reply.code(404).type("text/html; charset=utf-8").send(html);
+  };
+
+  // Checagem única do imóvel (#139), antes de ler o corpo: vale para toda rota
+  // com :id deste plugin e dos registrados depois dele (ofertas, campos
+  // adicionais, responsável e fotos, inclusive os arquivos). O dono e o
+  // assistente seguem para a rota, que trata o imóvel inexistente como antes.
+  //
+  // Falha fechado: um :id fora do formato (com espaço no fim, por exemplo) não
+  // pula a checagem. As rotas POST usam attachValidation e mostrariam a página
+  // do imóvel com esse id, e uma colação PAD SPACE ainda acharia o imóvel.
+  app.addHook("onRequest", async (request, reply) => {
+    const id = propertyIdOf(request.params);
+    if (id === "absent") return;
+    const actor = catalogActorOf(request);
+    if (!isScoped(actor)) return;
+    if (id === "invalid") return hiddenProperty(reply);
+    const property = await findPropertyOwnership(db, id);
+    if (property && canManageProperty(actor, property)) return;
+    request.log.info("catálogo: imóvel fora do escopo do corretor");
+    return hiddenProperty(reply);
+  });
+
   // ── Lista ──────────────────────────────────────────────────────────────────
 
   app.get("/", { schema: { querystring: ListQuery } }, async (request, reply) => {
-    const isOwner = panelOf(request).user.role === "owner";
+    const actor = catalogActorOf(request);
+    const isOwner = actor.role === "owner";
     const [list, name, photos] = await Promise.all([
-      listProperties(db),
+      listProperties(db, managedPropertiesFilter(actor)),
       siteName(),
       photoSummaries(db),
     ]);
@@ -316,7 +551,9 @@ export const catalogRoutes: FastifyPluginAsyncTypebox<CatalogOptions> = async (
             <span class="ic">
               <Icon name="house" size={28} />
             </span>
-            <h2>Nenhum imóvel cadastrado ainda.</h2>
+            <h2>
+              {isScoped(actor) ? "Nenhum imóvel seu ainda." : "Nenhum imóvel cadastrado ainda."}
+            </h2>
             <p>
               Comece pelo que você mais quer anunciar. Dá para salvar como rascunho e publicar
               depois.
@@ -381,7 +618,7 @@ export const catalogRoutes: FastifyPluginAsyncTypebox<CatalogOptions> = async (
                           <span class="small t2" safe>
                             {[
                               PROPERTY_TYPE_LABELS[property.type],
-                              property.city ?? "",
+                              property.place ? cityLabel(property.place) : property.city,
                               summary
                                 ? `${summary.count} ${summary.count === 1 ? "foto" : "fotos"}`
                                 : "sem fotos",
@@ -391,6 +628,7 @@ export const catalogRoutes: FastifyPluginAsyncTypebox<CatalogOptions> = async (
                               .join(" · ")}
                           </span>
                         </div>
+                        {property.place ? "" : <ConfirmCityChip />}
                         <ul class="offer-lines">
                           {property.offers.map((offer) => (
                             <li class="row">
@@ -426,7 +664,8 @@ export const catalogRoutes: FastifyPluginAsyncTypebox<CatalogOptions> = async (
         )}
         {isOwner ? (
           <p class="small">
-            <a href={`${base}/campos`}>Campos adicionais por tipo</a>
+            <a href={`${base}/campos`}>Campos adicionais por tipo</a> ·{" "}
+            <a href={`${base}/bairros`}>Bairros e localidades</a>
           </p>
         ) : (
           ""
@@ -444,12 +683,12 @@ export const catalogRoutes: FastifyPluginAsyncTypebox<CatalogOptions> = async (
     errors: FieldErrors,
     notice?: string,
   ) => (
-    <PanelPage shell={shell} title="Cadastrar imóvel" current="imoveis">
+    <PanelPage shell={shell} title="Cadastrar imóvel" current="imoveis" scripts={CITY_SCRIPTS}>
       <PanelHead title="Cadastrar imóvel" back={{ href: base, label: "Imóveis" }} />
       <FormAlert message={notice} />
       <form method="post" action={base} class="box pn-form">
         <CsrfField token={shell.csrf} />
-        <PropertyFields values={values} errors={errors} />
+        <PropertyFields values={values} errors={errors} places={await placesFor(values)} />
         <fieldset>
           <legend>Oferta</legend>
           <OfferFields values={values} errors={errors} />
@@ -465,8 +704,22 @@ export const catalogRoutes: FastifyPluginAsyncTypebox<CatalogOptions> = async (
   const shellOf = async (reply: FastifyReply) => panelShell(reply.request, reply, await siteName());
 
   app.get("/novo", async (_request, reply) => {
-    return send(reply, await newPage(await shellOf(reply), {}, {}));
+    const state = await defaultState();
+    return send(reply, await newPage(await shellOf(reply), state ? { state } : {}, {}));
   });
+
+  // Municípios de uma UF para assets/municipios.js (#163): a lista é pública
+  // (IBGE), mas a rota fica no painel, que é quem a usa.
+  app.get(
+    "/municipios",
+    { schema: { querystring: CitiesQuery, response: { 200: CitiesResponse } } },
+    async (request, reply) => {
+      const list = await listCities(db, request.query.uf);
+      return reply
+        .header("cache-control", "private, max-age=86400")
+        .send(list.map((city) => ({ code: city.ibgeCode, name: city.name })));
+    },
+  );
 
   app.post(
     "/",
@@ -476,7 +729,11 @@ export const catalogRoutes: FastifyPluginAsyncTypebox<CatalogOptions> = async (
       if (request.validationError) {
         return send(reply.code(400), await newPage(await shellOf(reply), values, {}, INVALID_FORM));
       }
-      const property = parseProperty(values);
+      // "Atualizar municípios" sem JavaScript: só remonta a tela com a lista da UF.
+      if (request.body.acao === "municipios") {
+        return send(reply, await newPage(await shellOf(reply), values, {}));
+      }
+      const property = parseProperty(values, await cityOf(values), await neighborhoodOf(values));
       const offer = parseOffer(values);
       if (!property.ok || !offer.ok) {
         const errors = {
@@ -488,7 +745,12 @@ export const catalogRoutes: FastifyPluginAsyncTypebox<CatalogOptions> = async (
           await newPage(await shellOf(reply), values, errors, FORM_ERROR),
         );
       }
-      const id = await createListing(db, property.value, offer.value);
+      // Quem cadastra fica registrado; o corretor também vira o responsável (#139).
+      const { user, memberId } = panelOf(request);
+      const id = await createListing(db, property.value, offer.value, {
+        userId: user.id,
+        responsibleMemberId: user.role === "broker" ? memberId : null,
+      });
       request.log.info({ purpose: offer.value.purpose }, "catálogo: imóvel cadastrado");
       return reply.redirect(propertyUrl(id, "imovel-criado"), 303);
     },
@@ -500,13 +762,20 @@ export const catalogRoutes: FastifyPluginAsyncTypebox<CatalogOptions> = async (
     shell: PanelShell,
     property: PropertyWithOffers,
     attributes: AttributeWithValue[],
-    isOwner: boolean,
+    role: Role,
     photos: Photo[],
+    owner: OwnerRecord | null,
+    report: ReportLinkState,
     state: PropertyPageState,
   ) => {
     const csrf = shell.csrf;
+    const isOwner = role === "owner";
     const team = await listTeam(db);
     const responsible = team.find((member) => member.id === property.responsibleMemberId);
+    // O corretor não troca o responsável (#139): só vê quem é.
+    const responsibleText = responsible
+      ? `Responsável: ${responsible.name}.`
+      : "Sem corretor responsável.";
     const attributeForm = state.attributes ?? {
       values: attributeFormValues(attributes),
       errors: {},
@@ -515,10 +784,25 @@ export const catalogRoutes: FastifyPluginAsyncTypebox<CatalogOptions> = async (
     const missing = OFFER_PURPOSES.filter(
       (purpose) => !property.offers.some((offer) => offer.purpose === purpose),
     );
-    const propertyForm = state.property ?? { values: propertyValues(property), errors: {} };
+    const propertyForm = state.property ?? {
+      values: propertyValues(property, await defaultState()),
+      errors: {},
+    };
+    const location = propertyLocation(property);
     const newOffer = state.newOffer ?? { values: {}, errors: {} };
+    const ownerForm = state.owner ?? { values: ownerFormValues(owner), errors: {} };
+    // O aviso do proprietário aparece dentro da aba dele, onde o corretor está olhando.
+    const ownerAlert =
+      state.owner || (state.notice !== undefined && OWNER_NOTICES.has(state.notice))
+        ? state.notice
+        : undefined;
     return (
-      <PanelPage shell={shell} title={property.title} current="imoveis" scripts={PHOTO_SCRIPTS}>
+      <PanelPage
+        shell={shell}
+        title={property.title}
+        current="imoveis"
+        scripts={[...PHOTO_SCRIPTS, ...CITY_SCRIPTS, assetUrl(COPY_SCRIPT)]}
+      >
         <PanelHead title={property.title} back={{ href: base, label: "Imóveis" }}>
           {property.offers.some((offer) => offer.status === "published" && offer.available) ? (
             <a class="btn btn-secondary btn-sm" href="/">
@@ -535,8 +819,32 @@ export const catalogRoutes: FastifyPluginAsyncTypebox<CatalogOptions> = async (
           <a href="#fotos">Fotos</a>
           <a href="#dados">Dados</a>
           <a href="#campos">Campos adicionais</a>
+          <a href="#proprietario">Proprietário</a>
+          {property.offers.some((offer) => offer.status === "published" && offer.available) ? (
+            <a href={`${base}/${property.id}/divulgar`}>Divulgar</a>
+          ) : (
+            ""
+          )}
         </nav>
-        <FormAlert message={state.notice} />
+        <FormAlert message={ownerAlert === undefined ? state.notice : undefined} />
+        {property.place ? (
+          ""
+        ) : (
+          <div class="alert alert-warn" role="status" data-confirm-city>
+            <Icon name="alert" />
+            <span>
+              <strong>{CONFIRM_CITY}.</strong>{" "}
+              {property.city ? (
+                <span safe>
+                  {`O município “${property.city}” não foi encontrado na lista do IBGE. Escolha a UF e o município em `}
+                </span>
+              ) : (
+                "Escolha a UF e o município em "
+              )}
+              <a href="#dados">Dados do imóvel</a>. Enquanto isso, o anúncio continua no site.
+            </span>
+          </div>
+        )}
 
         <Section title="Ofertas" id="ofertas">
           {property.offers.map((offer) => {
@@ -544,6 +852,11 @@ export const catalogRoutes: FastifyPluginAsyncTypebox<CatalogOptions> = async (
               state.price?.offerId === offer.id
                 ? state.price
                 : { values: { price: formatPriceInput(offer.priceCents) }, errors: {} };
+            const terms =
+              state.terms?.offerId === offer.id
+                ? state.terms
+                : { values: termsValues(offer), errors: {} };
+            const summary = termsSummary(offer);
             const offerUrl = `${action}/ofertas/${offer.id}`;
             return (
               <article class="offer">
@@ -595,6 +908,27 @@ export const catalogRoutes: FastifyPluginAsyncTypebox<CatalogOptions> = async (
                   ) : (
                     ""
                   )}
+                  {offer.status === "published" && offer.available ? (
+                    <>
+                      <a
+                        class="btn btn-secondary btn-sm"
+                        href={`${base}/${property.id}/divulgar?finalidade=${offer.purpose}`}
+                      >
+                        Divulgar nas redes
+                      </a>
+                      <a class="btn btn-secondary btn-sm" href={`${offerUrl}/ficha`}>
+                        Imprimir ficha
+                      </a>
+                      <a class="btn btn-secondary btn-sm" href={`${offerUrl}/qr.png`}>
+                        Baixar QR Code (PNG)
+                      </a>
+                      <a class="btn btn-secondary btn-sm" href={`${offerUrl}/qr.svg`}>
+                        Baixar QR Code (SVG)
+                      </a>
+                    </>
+                  ) : (
+                    ""
+                  )}
                   {offer.status === "published" ? (
                     <ActionButton
                       action={`${offerUrl}/retirar`}
@@ -617,6 +951,23 @@ export const catalogRoutes: FastifyPluginAsyncTypebox<CatalogOptions> = async (
                     Salvar preço
                   </button>
                 </form>
+                <details class="terms" open={Boolean(state.terms?.offerId === offer.id)}>
+                  <summary>Custos e condições</summary>
+                  <p class="small t2" data-terms-summary safe>
+                    {summary || "Nenhum custo ou condição informado."}
+                  </p>
+                  <form method="post" action={`${offerUrl}/custos`} class="pn-form">
+                    <CsrfField token={csrf} />
+                    <TermsFields
+                      values={terms.values}
+                      errors={terms.errors}
+                      purposes={[offer.purpose]}
+                    />
+                    <button type="submit" class="btn btn-secondary btn-sm">
+                      Salvar custos e condições
+                    </button>
+                  </form>
+                </details>
               </article>
             );
           })}
@@ -649,7 +1000,11 @@ export const catalogRoutes: FastifyPluginAsyncTypebox<CatalogOptions> = async (
           ) : (
             ""
           )}
-          {team.length === 0 ? (
+          {role === "broker" ? (
+            <p data-responsible-readonly safe>
+              {responsibleText}
+            </p>
+          ) : team.length === 0 ? (
             <p class="small">
               Ninguém na equipe ainda.
               {isOwner ? (
@@ -695,17 +1050,21 @@ export const catalogRoutes: FastifyPluginAsyncTypebox<CatalogOptions> = async (
 
         <Section title="Dados do imóvel" id="dados">
           <p safe>{characteristicsText(property)}</p>
-          {property.city ? (
+          {location.city ? (
             <>
               <p>O anúncio mostra esta localização:</p>
-              <LocationLine location={publicLocation(property)} />
+              <LocationLine location={publicLocation(location)} />
             </>
           ) : (
             <p>Localização ainda não informada.</p>
           )}
           <form method="post" action={action} class="pn-form">
             <CsrfField token={csrf} />
-            <PropertyFields values={propertyForm.values} errors={propertyForm.errors} />
+            <PropertyFields
+              values={propertyForm.values}
+              errors={propertyForm.errors}
+              places={await placesFor(propertyForm.values)}
+            />
             <button type="submit" class="btn btn-primary">
               Salvar dados do imóvel
             </button>
@@ -737,11 +1096,30 @@ export const catalogRoutes: FastifyPluginAsyncTypebox<CatalogOptions> = async (
             ""
           )}
         </Section>
+
+        <OwnerSection
+          propertyId={property.id}
+          propertyTitle={property.title}
+          owner={owner}
+          values={ownerForm.values}
+          errors={ownerForm.errors}
+          csrf={csrf}
+          today={dateToBrasilia(new Date()).day}
+          report={
+            report.state === "ok" ? { ...report, url: reportUrl(baseUrl, report.key) } : report
+          }
+          notice={
+            ownerAlert === undefined
+              ? undefined
+              : { text: ownerAlert, tone: ERROR_MESSAGES.has(ownerAlert) ? "err" : "ok" }
+          }
+        />
       </PanelPage>
     );
   };
 
   const notFound = (reply: FastifyReply) => reply.redirect(`${base}?aviso=nao-encontrado`, 303);
+  const roleOf = (reply: FastifyReply) => panelOf(reply.request).user.role;
 
   app.get(
     "/:id",
@@ -751,13 +1129,23 @@ export const catalogRoutes: FastifyPluginAsyncTypebox<CatalogOptions> = async (
       if (!property) return notFound(reply);
       const notice = request.query.aviso ? NOTICES[request.query.aviso] : undefined;
       const attributes = await attributesOfProperty(db, property.id, property.type);
-      const isOwner = panelOf(request).user.role === "owner";
       const photos = await listPhotos(db, property.id);
+      const owner = await findOwner(db, catalogActorOf(request), property.id);
+      const report = await readReportLink(db, catalogActorOf(request), property.id, secret);
       return send(
         reply,
-        await propertyPage(await shellOf(reply), property, attributes, isOwner, photos, {
-          notice,
-        }),
+        await propertyPage(
+          await shellOf(reply),
+          property,
+          attributes,
+          roleOf(reply),
+          photos,
+          owner,
+          report,
+          {
+            notice,
+          },
+        ),
       );
     },
   );
@@ -772,11 +1160,21 @@ export const catalogRoutes: FastifyPluginAsyncTypebox<CatalogOptions> = async (
     const property = await findProperty(db, id);
     if (!property) return notFound(reply);
     const attributes = await attributesOfProperty(db, property.id, property.type);
-    const isOwner = panelOf(reply.request).user.role === "owner";
     const photos = await listPhotos(db, id);
+    const owner = await findOwner(db, catalogActorOf(reply.request), id);
+    const report = await readReportLink(db, catalogActorOf(reply.request), id, secret);
     return send(
       reply.code(status),
-      await propertyPage(await shellOf(reply), property, attributes, isOwner, photos, state),
+      await propertyPage(
+        await shellOf(reply),
+        property,
+        attributes,
+        roleOf(reply),
+        photos,
+        owner,
+        report,
+        state,
+      ),
     );
   }
 
@@ -789,7 +1187,15 @@ export const catalogRoutes: FastifyPluginAsyncTypebox<CatalogOptions> = async (
       if (request.validationError) {
         return rerender(reply, id, { notice: INVALID_FORM, property: { values, errors: {} } });
       }
-      const parsed = parseProperty(values);
+      if (request.body.acao === "municipios") {
+        return rerender(reply, id, { property: { values, errors: {} } }, 200);
+      }
+      const parsed = parseProperty(
+        values,
+        await cityOf(values),
+        await neighborhoodOf(values),
+        await legacyNeighborhoodOf(db, id),
+      );
       if (!parsed.ok) {
         return rerender(reply, id, {
           notice: FORM_ERROR,
@@ -797,6 +1203,8 @@ export const catalogRoutes: FastifyPluginAsyncTypebox<CatalogOptions> = async (
         });
       }
       if (!(await updateProperty(db, id, parsed.value))) return notFound(reply);
+      // Com o município confirmado, o bairro digitado antes da lista vai para ela (#176).
+      if (!parsed.value.neighborhoodId) await linkLegacyNeighborhoods(db);
       return reply.redirect(propertyUrl(id, "imovel-salvo"), 303);
     },
   );
@@ -880,6 +1288,32 @@ export const catalogRoutes: FastifyPluginAsyncTypebox<CatalogOptions> = async (
   );
 
   app.post(
+    "/:id/ofertas/:offerId/custos",
+    { schema: { params: OfferParams, body: OfferTermsBody }, attachValidation: true },
+    async (request, reply) => {
+      const { id, offerId } = request.params;
+      const values = formValues(request.body, OFFER_FIELDS.slice(2));
+      const offer = await findOffer(db, id, offerId);
+      if (!offer) return notFound(reply);
+      if (request.validationError) {
+        return rerender(reply, id, {
+          notice: INVALID_FORM,
+          terms: { offerId, values, errors: {} },
+        });
+      }
+      const parsed = parseTerms(values, offer.purpose);
+      if (!parsed.ok) {
+        return rerender(reply, id, {
+          notice: FORM_ERROR,
+          terms: { offerId, values, errors: parsed.errors },
+        });
+      }
+      if (!(await updateOfferTerms(db, id, offerId, parsed.value))) return notFound(reply);
+      return reply.redirect(propertyUrl(id, "custos-salvos"), 303);
+    },
+  );
+
+  app.post(
     "/:id/ofertas/:offerId/publicar",
     { schema: { params: OfferParams, body: CsrfBody } },
     async (request, reply) => {
@@ -915,11 +1349,14 @@ export const catalogRoutes: FastifyPluginAsyncTypebox<CatalogOptions> = async (
   ] as const) {
     app.post(
       `/:id/ofertas/:offerId/${path}`,
-      { schema: { params: OfferParams, body: CsrfBody } },
+      { schema: { params: OfferParams, body: AvailabilityBody } },
       async (request, reply) => {
         const { id, offerId } = request.params;
         if (!(await setOfferAvailability(db, id, offerId, available))) return notFound(reply);
         request.log.info(`catálogo: disponibilidade ${available ? "confirmada" : "negada"}`);
+        if (request.body.voltar === "inicio") {
+          return reply.redirect(`/painel?aviso=${notice}#pendencias`, 303);
+        }
         return reply.redirect(propertyUrl(id, notice), 303);
       },
     );
@@ -927,9 +1364,10 @@ export const catalogRoutes: FastifyPluginAsyncTypebox<CatalogOptions> = async (
 
   // ── Corretor responsável (#71) ─────────────────────────────────────────────
 
+  // Só o dono e o assistente trocam o responsável; o corretor recebe 403 (#139).
   app.post(
     "/:id/responsavel",
-    { schema: { params: PropertyParams, body: ResponsibleBody } },
+    { schema: { params: PropertyParams, body: ResponsibleBody }, onRequest: denyBroker },
     async (request, reply) => {
       const memberId = request.body.memberId || null;
       const result = await setResponsibleMember(db, request.params.id, memberId);
@@ -941,6 +1379,39 @@ export const catalogRoutes: FastifyPluginAsyncTypebox<CatalogOptions> = async (
       return reply.redirect(propertyUrl(request.params.id, "responsavel-salvo"), 303);
     },
   );
+
+  // ── Proprietário e autorização de venda (#171) ─────────────────────────────
+
+  await app.register(ownerRoutes, {
+    db,
+    secret,
+    rerender: (reply, id, owner, notice) =>
+      rerender(reply, id, { notice: notice === "invalid" ? INVALID_FORM : FORM_ERROR, owner }, 400),
+    redirectTo: (reply, id, aviso) => reply.redirect(`${propertyUrl(id, aviso)}#proprietario`, 303),
+    notFound,
+    shellOf,
+  });
+
+  // ── Ficha para imprimir e QR Code da placa (#155) ──────────────────────────
+
+  await app.register(printRoutes, {
+    db,
+    site,
+    baseUrl,
+    unavailable: (reply, id) => reply.redirect(propertyUrl(id, "ficha-indisponivel"), 303),
+    notFound,
+  });
+
+  // ── Divulgar nas redes (#172) ──────────────────────────────────────────────
+
+  await app.register(shareRoutes, {
+    db,
+    site,
+    baseUrl,
+    unavailable: (reply, id) => reply.redirect(propertyUrl(id, "divulgar-indisponivel"), 303),
+    notFound,
+    shellOf,
+  });
 
   // ── Fotos ──────────────────────────────────────────────────────────────────
 

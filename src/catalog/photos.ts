@@ -294,6 +294,41 @@ export async function findPublicPhoto(
   return photo ?? null;
 }
 
+/**
+ * Arquivos das fotos de cada imóvel, na ordem da galeria, para o feed dos
+ * portais (#174) escolher a original JPEG ou a variante JPEG. Só chamada por
+ * listPortalOffers, depois do filtro de publicada e disponível.
+ */
+export async function portalPhotosByProperty(
+  db: Database,
+  propertyIds: string[],
+): Promise<Map<string, PortalPhotoFile[]>> {
+  const byProperty = new Map<string, PortalPhotoFile[]>();
+  const ids = [...new Set(propertyIds)];
+  if (ids.length === 0) return byProperty;
+  const rows = await db
+    .select({
+      propertyId: propertyPhotos.propertyId,
+      storageKey: propertyPhotos.storageKey,
+      format: propertyPhotos.format,
+      width: propertyPhotos.width,
+      height: propertyPhotos.height,
+      byteSize: propertyPhotos.byteSize,
+    })
+    .from(propertyPhotos)
+    .where(inArray(propertyPhotos.propertyId, ids))
+    .orderBy(asc(propertyPhotos.position), asc(propertyPhotos.createdAt));
+  for (const { propertyId, ...file } of rows) {
+    byProperty.set(propertyId, [...(byProperty.get(propertyId) ?? []), file]);
+  }
+  return byProperty;
+}
+
+/** Arquivo de uma foto como o feed dos portais precisa. */
+export interface PortalPhotoFile extends PhotoFile {
+  byteSize: number;
+}
+
 /** Fotos públicas de cada imóvel, na ordem da galeria. */
 export async function publicPhotosByProperty(
   db: Database,

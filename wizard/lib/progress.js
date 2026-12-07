@@ -34,6 +34,7 @@ export const SAVED_FIELDS = /** @type {const} */ ({
  */
 export const AUTO_SAVED_FIELDS = /** @type {const} */ ({
   provider: "string",
+  mode: "string",
   phase: "string",
   orderId: "number",
   planLabel: "string",
@@ -57,6 +58,11 @@ export const AUTO_SAVED_FIELDS = /** @type {const} */ ({
   mailLimit: "string",
   buildUuid: "string",
   checkAfter: "string",
+  fromTag: "string",
+  fromArchive: "string",
+  toArchive: "string",
+  guided: "boolean",
+  backupConfirmed: "boolean",
   done: "string",
   failed: "string",
 });

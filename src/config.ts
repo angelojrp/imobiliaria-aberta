@@ -48,6 +48,32 @@ export const ConfigSchema = Type.Object({
     default: "https://api.github.com/repos/angelojrp/open-real-estate/releases?per_page=20",
     pattern: "^(https://[^\\s]+)?$",
   }),
+
+  // Feed de Novidades do projeto (ADR-014): avisos de segurança, versões e dicas no
+  // painel, buscados no máximo uma vez por dia, sem nenhum dado do site. Vazio desliga.
+  // Começa vazio até o serviço do projeto estar no ar.
+  NEWS_FEED_URL: Type.String({ default: "", pattern: "^(https://[^\\s]+)?$" }),
+
+  // Estatísticas anônimas da instalação (ADR-014): envio semanal, só depois da escolha
+  // "Informar" do dono, com a lista fechada de campos. Vazio desliga o envio e a pergunta,
+  // qualquer que seja a escolha. Começa vazio até o serviço do projeto estar no ar.
+  STATS_URL: Type.String({ default: "", pattern: "^(https://[^\\s]+)?$" }),
+  // Forma de instalação, gravada pelo assistente (automatic ou guided) ou pelo roteiro
+  // manual (manual). Vai nas estatísticas anônimas; ausente, vazia ou com outro valor,
+  // vai "unknown". Um valor errado não impede a aplicação de iniciar: é só um rótulo.
+  INSTALL_METHOD: Type.Optional(Type.String()),
+
+  // Endereço do marketplace (emissor OpenID Connect) para "Entrar com Google" (#37) e
+  // para a conexão do feed por redirecionamento (#206). Vazio desliga as duas opções;
+  // o acesso local (passkey e e-mail) e a chave para copiar não dependem dele.
+  MARKETPLACE_URL: Type.String({ default: "", pattern: "^(https?://[^\\s?#]+)?$" }),
+
+  // Página do assistente de atualização, aberta pelo link do aviso de versão nova.
+  // O link leva só o domínio do site e a versão instalada. Vazio desliga o link.
+  UPDATE_WIZARD_URL: Type.String({
+    default: "https://angelojrp.github.io/open-real-estate/wizard/",
+    pattern: "^(https://[^\\s?#]+)?$",
+  }),
 });
 
 export type Config = Static<typeof ConfigSchema>;
@@ -56,6 +82,13 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
   const config = envSchema<Config>({ schema: ConfigSchema, data: env, dotenv: false });
   if (config.NODE_ENV === "production" && !config.BASE_URL.startsWith("https://")) {
     throw new Error("BASE_URL precisa usar https:// em produção.");
+  }
+  if (
+    config.NODE_ENV === "production" &&
+    config.MARKETPLACE_URL !== "" &&
+    !config.MARKETPLACE_URL.startsWith("https://")
+  ) {
+    throw new Error("MARKETPLACE_URL precisa usar https:// em produção.");
   }
   if (config.NODE_ENV === "production") checkProductionMediaDir(config.MEDIA_DIR);
   return config;

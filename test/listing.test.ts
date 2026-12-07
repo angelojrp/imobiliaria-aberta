@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { eq } from "drizzle-orm";
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import {
   addOffer,
@@ -9,10 +10,10 @@ import {
   withdrawOffer,
 } from "../src/catalog/catalog.js";
 import type { PropertyInput } from "../src/catalog/forms.js";
-import { appSettings, propertyPhotos } from "../src/db/schema.js";
+import { appSettings, properties, propertyPhotos } from "../src/db/schema.js";
 import { listingCode, whatsappMessage } from "../src/routes/listing.js";
 import { identityRows, SITE_KEYS } from "../src/site/settings.js";
-import { createMember } from "../src/site/team.js";
+import { createMember, updateMember } from "../src/site/team.js";
 import { createTestApp, resetAuthData, resetCatalogData, TEST_BASE_URL } from "./helpers.js";
 
 const house: PropertyInput = {
@@ -24,8 +25,9 @@ const house: PropertyInput = {
   parkingSpaces: 2,
   builtArea: 120,
   landArea: 300,
-  city: "Cidade Exemplo",
-  neighborhood: "Centro",
+  cityCode: 2925303, // Porto Seguro (BA)
+  city: "",
+  neighborhoodId: null,
   reference: "Rua das Flores",
   latitude: "-16.286100",
   longitude: "-39.024700",
@@ -101,6 +103,9 @@ describe("página do imóvel", async () => {
     expect(page.body).toContain('<p class="pre t2">Casa térrea.\nQuintal com árvore.</p>');
     expect(body).toContain("Rua das Flores");
     expect(page.body).toContain('href="geo:-16.2861,-39.0247"');
+    expect(page.body).toContain(
+      'href="https://www.openstreetmap.org/?mlat=-16.2861&mlon=-39.0247#map=17/-16.2861/-39.0247"',
+    );
     // Carrossel: âncoras #foto-n e "Tela cheia" sem JavaScript; o script melhora.
     expect(page.body).toContain('aria-roledescription="carrossel"');
     expect(page.body).toContain('id="foto-1"');
@@ -132,14 +137,27 @@ describe("página do imóvel", async () => {
     expect(sale.replace(/\s/g, " ")).toContain("Também para alugar: R$ 3.000,00/mês");
   });
 
+  /**
+   * Destino do botão do WhatsApp da página: o botão aponta para a rota que conta
+   * o clique (ADR-010), que redireciona ao WhatsApp com a mensagem pronta.
+   */
+  async function chatTarget(page: string): Promise<string> {
+    const href = /href="(\/whatsapp\/[0-9a-f-]{36}\?o=[a-z]+)"/.exec(page)?.[1];
+    if (!href) throw new Error("Página sem o botão do WhatsApp.");
+    const response = await app.inject({ url: href });
+    expect(response.statusCode).toBe(303);
+    return String(response.headers.location);
+  }
+
   it("abre o WhatsApp do site com a mensagem pronta, ou o do corretor responsável", async () => {
     const { id } = await seed();
     const url = `${TEST_BASE_URL}/imoveis/${id}`;
     const page = (await app.inject({ url: `/imoveis/${id}?finalidade=sale` })).body;
-    expect(page).toContain("https://wa.me/5573999990000?text=");
+    const target = await chatTarget(page);
+    expect(target).toContain("https://wa.me/5573999990000?text=");
     // O preço usa o formatador do site (com espaço não separável depois de R$).
     const message = decodeURIComponent(
-      /https:\/\/wa\.me\/5573999990000\?text=([^"]+)"/.exec(page)?.[1] ?? "",
+      /https:\/\/wa\.me\/5573999990000\?text=(.+)$/.exec(target)?.[1] ?? "",
     ).replace(/\u00a0/g, " ");
     expect(message).toBe(
       `Olá! Vi no site o imóvel "Casa com <quintal> no Centro" (cód. ${listingCode(id)}), à venda por R$ 450.000,00. Ainda está disponível?\n${url}`,
@@ -165,10 +183,37 @@ describe("página do imóvel", async () => {
     });
     await setResponsibleMember(db, id, ana);
     const withAgent = (await app.inject({ url: `/imoveis/${id}` })).body;
-    expect(withAgent).toContain("https://wa.me/5573999990001?text=");
+    expect(await chatTarget(withAgent)).toContain("https://wa.me/5573999990001?text=");
     expect(withAgent).not.toContain("https://wa.me/5573999990000?text=");
     expect(withAgent).toContain("Ana Exemplo");
     expect(withAgent).toContain("CRECI 00000-F");
+    // Mostra a função cadastrada e nunca um rótulo com gênero.
+    expect(withAgent).toContain("Vendas · CRECI 00000-F");
+    expect(withAgent).not.toContain("Corretor responsável");
+
+    await updateMember(db, ana as string, {
+      name: "Ana Exemplo",
+      role: "",
+      creci: "00000-F",
+      whatsapp: "5573999990001",
+      instagram: null,
+      isPublic: true,
+    });
+    const neutral = (await app.inject({ url: `/imoveis/${id}` })).body;
+    expect(neutral).toContain("Responsável pelo anúncio · CRECI 00000-F");
+    expect(neutral).not.toContain("Corretor responsável");
+
+    await updateMember(db, ana as string, {
+      name: "Ana Exemplo",
+      role: "Vendas",
+      creci: "CRECI-BA 23456-F",
+      whatsapp: "5573999990001",
+      instagram: null,
+      isPublic: true,
+    });
+    const prefixed = (await app.inject({ url: `/imoveis/${id}` })).body;
+    expect(prefixed).toContain("Vendas · CRECI-BA 23456-F");
+    expect(prefixed).not.toContain("CRECI CRECI");
   });
 
   it("traz título, descrição e imagem para a prévia ao compartilhar", async () => {
@@ -181,10 +226,11 @@ describe("página do imóvel", async () => {
     expect(page).toContain(
       '<meta property="og:title" content="Casa com <quintal> no Centro · R$ 450.000,00"/>',
     );
-    // Só a primeira finalidade leva maiúscula: "para alugar" fica no meio da frase (#90).
-    expect(page).toMatch(/<meta name="description" content="À venda e para alugar · 3 quartos/);
-    expect(page).toMatch(/<meta property="og:description" content="À venda e para alugar · /);
-    expect(page).not.toContain("Para alugar ·");
+    // A descrição gerada traz o tipo, o preço de cada oferta, as características e o local (#152).
+    const description =
+      "Casa à venda por R$ 450.000,00 e para alugar por R$ 3.000,00/mês. 3 quartos · 2 banheiros";
+    expect(page).toContain(`<meta name="description" content="${description}`);
+    expect(page).toContain(`<meta property="og:description" content="${description}`);
     expect(page).toMatch(
       new RegExp(
         `<meta property="og:image" content="${TEST_BASE_URL}/fotos/[0-9a-f-]{36}-og\\.jpg"/>`,
@@ -219,5 +265,116 @@ describe("página do imóvel", async () => {
     const cards = search.match(/<article class="card">[\s\S]*?<\/article>/g) ?? [];
     expect(cards).toHaveLength(1);
     expect(cards[0]?.match(/<a /g)).toHaveLength(1);
+  });
+
+  describe("vídeo e tour 360° por link (#173)", () => {
+    const YOUTUBE = "https://www.youtube.com/watch?v=dQw4w9WgXcQ";
+    const MATTERPORT = "https://my.matterport.com/show/?m=SxQL3iGyoDo";
+    const OTHER = "https://videos.exemplo.com.br/casa.mp4";
+
+    async function withLinks(links: { videoUrl?: string; tourUrl?: string }) {
+      const { id } = await seed();
+      await db.update(properties).set(links).where(eq(properties.id, id));
+      return id;
+    }
+
+    it("sem links, a página não ganha abas, script nem frame-src", async () => {
+      const { id } = await seed();
+      const page = await app.inject({ url: `/imoveis/${id}` });
+      expect(page.body).not.toContain("media-tabs");
+      expect(page.body).not.toContain("/assets/midia.js");
+      expect(page.headers["content-security-policy"]).not.toContain("frame-src");
+    });
+
+    it("mostra as abas e o play com o aviso, sem nenhum recurso externo antes do toque", async () => {
+      const id = await withLinks({ videoUrl: YOUTUBE, tourUrl: MATTERPORT });
+      const page = await app.inject({ url: `/imoveis/${id}` });
+      expect(page.statusCode).toBe(200);
+      const body = page.body.replace(/\s+/g, " ");
+      expect(body).toContain('href="#midia-fotos"');
+      expect(body).toContain("Fotos (2)");
+      expect(body).toContain('href="#midia-video"');
+      expect(body).toContain("Vídeo");
+      expect(body).toContain('href="#midia-tour"');
+      expect(body).toContain("Tour 360°");
+      expect(body).toContain("só carrega quando você tocar no botão");
+      expect(body).toMatch(/<script src="\/assets\/midia\.js\?v=[0-9a-f]{12}" defer>/);
+      // O iframe nasce no toque (midia.js): o HTML não tem iframe, e nada aponta para o serviço
+      // além do endereço para o qual o iframe será criado e do link que abre fora do site.
+      expect(page.body).not.toContain("<iframe");
+      const external = [...page.body.matchAll(/\s(src|srcset|data)="(https?:\/\/[^"]+)"/g)];
+      expect(external).toEqual([]);
+      expect(page.body).toContain(
+        'data-embed="https://www.youtube-nocookie.com/embed/dQw4w9WgXcQ"',
+      );
+      expect(page.body).toContain('data-embed="https://my.matterport.com/show/?m=SxQL3iGyoDo"');
+      // O poster é a foto do próprio site; o play aponta para o link original (sem JavaScript).
+      expect(page.body).toMatch(/<div class="media-stage"><img src="\/fotos\//);
+      expect(page.body).toContain(`href="${YOUTUBE}" target="_blank" rel="noopener noreferrer"`);
+    });
+
+    it("libera frame-src só para os serviços usados, e só na página do imóvel", async () => {
+      const id = await withLinks({ videoUrl: YOUTUBE });
+      const page = await app.inject({ url: `/imoveis/${id}` });
+      const csp = String(page.headers["content-security-policy"]);
+      expect(csp).toContain("frame-src https://www.youtube-nocookie.com");
+      expect(csp).not.toContain("matterport");
+      expect(csp).toContain("script-src 'self'");
+      expect(csp).toContain("default-src 'self'");
+
+      const withTour = await withLinks({ videoUrl: YOUTUBE, tourUrl: MATTERPORT });
+      const both = String(
+        (await app.inject({ url: `/imoveis/${withTour}` })).headers["content-security-policy"],
+      );
+      expect(both).toContain(
+        "frame-src https://www.youtube-nocookie.com https://my.matterport.com",
+      );
+
+      // Outras páginas mantêm a CSP estrita, inclusive as fotos do mesmo imóvel.
+      for (const url of ["/", `/imoveis/${id}/fotos`, `/imoveis/${randomUUID()}`, "/entrar"]) {
+        const other = await app.inject({ url });
+        expect(String(other.headers["content-security-policy"])).not.toContain("frame-src");
+      }
+    });
+
+    it("link fora da lista vira o botão que abre fora do site, sem liberar a CSP", async () => {
+      const id = await withLinks({ videoUrl: OTHER, tourUrl: "https://tour.exemplo.com.br/casa" });
+      const page = await app.inject({ url: `/imoveis/${id}` });
+      const body = page.body.replace(/\s+/g, " ");
+      expect(body).toContain(`href="${OTHER}" target="_blank" rel="noopener noreferrer"`);
+      expect(body).toContain("Abrir vídeo");
+      expect(body).toContain("Abrir tour 360°");
+      expect(page.body).not.toContain("data-embed");
+      expect(page.body).not.toContain("<iframe");
+      expect(String(page.headers["content-security-policy"])).not.toContain("frame-src");
+    });
+
+    it("só o tour, sem fotos: a primeira aba é o tour e não há imagem de fundo", async () => {
+      const id = await withLinks({ tourUrl: MATTERPORT });
+      await db.delete(propertyPhotos).where(eq(propertyPhotos.propertyId, id));
+      const body = (await app.inject({ url: `/imoveis/${id}` })).body;
+      expect(body).not.toContain("Fotos (");
+      expect(body).not.toContain('href="#midia-video"');
+      expect(body).toContain('href="#midia-tour"');
+      expect(body).not.toContain('media-stage"><img');
+    });
+
+    it("ignora um link gravado fora do formulário que não seja https", async () => {
+      const id = await withLinks({
+        videoUrl: "javascript:alert(1)",
+        tourUrl: "http://x.example/t",
+      });
+      const page = await app.inject({ url: `/imoveis/${id}` });
+      expect(page.body).not.toContain("javascript:alert");
+      expect(page.body).not.toContain("media-tabs");
+    });
+
+    it("escapa o endereço do link no atributo", async () => {
+      const id = await withLinks({
+        videoUrl: 'https://exemplo.com.br/v?a="><script>alert(1)</script>',
+      });
+      const page = await app.inject({ url: `/imoveis/${id}` });
+      expect(page.body).not.toContain("<script>alert(1)");
+    });
   });
 });

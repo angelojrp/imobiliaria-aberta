@@ -1,10 +1,13 @@
 import type { FastifyPluginAsyncTypebox } from "@fastify/type-provider-typebox";
 import type { FastifyReply } from "fastify";
 import { Type } from "typebox";
+import { linkLegacyNeighborhoods } from "../../catalog/neighborhoods.js";
 import { MAX_PHOTO_BYTES } from "../../catalog/photos.js";
+import { linkLegacyCities, listStates, type State } from "../../catalog/places.js";
 import type { Database } from "../../db/client.js";
 import { type ImageRejection, MAX_IMAGE_SIDE, sanitizeImage } from "../../media/images.js";
 import type { MediaStorage } from "../../media/storage.js";
+import { CRECI_PLACEHOLDER } from "../../site/creci.js";
 import {
   ABOUT_TEXT_MAX,
   ADDRESS_MAX,
@@ -12,6 +15,7 @@ import {
   APPEARANCES,
   CITY_MAX,
   CRECI_MAX,
+  DEFAULT_REPLY_DEADLINE,
   EMAIL_MAX,
   formatWhatsapp,
   HOURS_MAX,
@@ -19,6 +23,7 @@ import {
   NAME_MAX,
   parseSiteAbout,
   parseSiteProfile,
+  REPLY_DEADLINE_MAX,
   removeSiteImage,
   replaceSiteImage,
   SITE_IMAGE_KINDS,
@@ -152,7 +157,9 @@ const ProfileBody = Type.Object(
     phone: Type.Optional(Type.String({ maxLength: 100 })),
     address: Type.Optional(Type.String({ maxLength: 1000 })),
     hours: Type.Optional(Type.String({ maxLength: 1000 })),
+    replyDeadline: Type.Optional(Type.String({ maxLength: 1000 })),
     appearance: Type.Optional(Type.String({ maxLength: 20 })),
+    state: Type.Optional(Type.String({ maxLength: 10 })),
   },
   { additionalProperties: false },
 );
@@ -208,7 +215,9 @@ function profileValues(identity: SiteIdentity): SiteProfileInput {
     phone: identity.phone ? formatWhatsapp(identity.phone) : "",
     address: identity.address ?? "",
     hours: identity.hours ?? "",
+    replyDeadline: identity.replyDeadline ?? "",
     appearance: identity.appearance,
+    state: identity.defaultState ?? "",
   };
 }
 
@@ -299,12 +308,17 @@ function ImageSection({
   );
 }
 
-/** Abas de Identidade: Dados, Sobre e Equipe (#69). */
-export function IdentityTabs({ current }: { current: "dados" | "sobre" | "equipe" }): JSX.Element {
+/** Abas de Identidade: Dados, Sobre, Equipe (#69) e Contatos (#168). */
+export function IdentityTabs({
+  current,
+}: {
+  current: "dados" | "sobre" | "equipe" | "contatos";
+}): JSX.Element {
   const tabs = [
     { id: "dados", href: "/painel/site", label: "Dados" },
     { id: "sobre", href: "/painel/site/sobre", label: "Sobre" },
     { id: "equipe", href: "/painel/site/equipe", label: "Equipe" },
+    { id: "contatos", href: "/painel/site/contatos", label: "Contatos" },
   ] as const;
   return (
     <nav class="tabs" aria-label="Identidade do site">
@@ -338,11 +352,14 @@ function SitePage({
   shell,
   tab,
   state,
+  states,
 }: {
   identity: SiteIdentity;
   shell: PanelShell;
   tab: SiteTab;
   state: PageState;
+  /** UFs da lista do IBGE, para a UF padrão (#163). */
+  states: readonly State[];
 }): JSX.Element {
   const csrf = shell.csrf;
   const values = state.values ?? profileValues(identity);
@@ -418,6 +435,26 @@ function SitePage({
               <FieldError message={errors.cities} />
             </p>
             <p>{`Cada cidade com até ${CITY_MAX} caracteres. Elas aparecem no topo do site.`}</p>
+            <p>
+              <label>
+                UF padrão{" "}
+                <select name="state">
+                  <option value="" selected={!values.state}>
+                    Nenhuma
+                  </option>
+                  {states.map((option) => (
+                    <option value={option.code} selected={values.state === option.code} safe>
+                      {`${option.name} (${option.code})`}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <FieldError message={errors.state} />
+            </p>
+            <p class="hint">
+              O cadastro de imóveis já começa com a lista de municípios desta UF. Ela também resolve
+              os municípios antigos com o mesmo nome em mais de uma UF.
+            </p>
             <p>
               <label>
                 WhatsApp com DDD{" "}
@@ -512,6 +549,22 @@ function SitePage({
                 <FieldError message={errors.hours} />
               </p>
             </fieldset>
+            <p>
+              <label>
+                {`Prazo de retorno aos pedidos do anúncio (opcional, até ${REPLY_DEADLINE_MAX} caracteres)`}{" "}
+                <input
+                  name="replyDeadline"
+                  value={values.replyDeadline ?? ""}
+                  maxlength={String(REPLY_DEADLINE_MAX)}
+                  placeholder={DEFAULT_REPLY_DEADLINE}
+                />
+              </label>
+              <br />
+              <span>
+                {`Aparece no e-mail de confirmação enviado a quem pede visita e informa o e-mail. Por exemplo: "até amanhã às 12h". Sem ele, o e-mail diz "${DEFAULT_REPLY_DEADLINE}".`}
+              </span>
+              <FieldError message={errors.replyDeadline} />
+            </p>
             <button type="submit" class="btn btn-primary">
               Salvar dados do site
             </button>
@@ -596,7 +649,7 @@ function AboutSection({
               name="creci"
               value={values.creci}
               maxlength={String(CRECI_MAX)}
-              placeholder="J-00000"
+              placeholder={CRECI_PLACEHOLDER}
             />
           </label>
           <FieldError message={errors.creci} />
@@ -644,7 +697,10 @@ export const siteRoutes: FastifyPluginAsyncTypebox<SiteRoutesOptions> = async (
   ) => {
     const identity = await site.identity();
     const shell = panelShell(reply.request, reply, identity.name);
-    const html = await (<SitePage identity={identity} shell={shell} tab={tab} state={state} />);
+    const states = await listStates(db);
+    const html = await (
+      <SitePage identity={identity} shell={shell} tab={tab} state={state} states={states} />
+    );
     return reply.code(status).type("text/html; charset=utf-8").send(html);
   };
   const back = (reply: FastifyReply, notice: NoticeCode, tab: SiteTab = "dados") =>
@@ -696,11 +752,26 @@ export const siteRoutes: FastifyPluginAsyncTypebox<SiteRoutesOptions> = async (
         phone: body.phone ?? "",
         address: body.address ?? "",
         hours: body.hours ?? "",
+        replyDeadline: body.replyDeadline ?? "",
         appearance: body.appearance ?? "",
+        state: body.state ?? "",
       };
-      const parsed = parseSiteProfile(values);
+      const states = await listStates(db);
+      const parsed = parseSiteProfile(
+        values,
+        states.map((option) => option.code),
+      );
       if (!parsed.ok) return render(reply, { values, errors: parsed.errors }, 400);
       await saveSiteProfile(db, parsed.profile);
+      // Com a UF padrão, os municípios antigos de nome repetido em várias UFs se resolvem (#163).
+      if (parsed.profile.defaultState) {
+        const linked = await linkLegacyCities(db, parsed.profile.defaultState);
+        if (linked > 0) {
+          request.log.info({ linked }, "catálogo: municípios antigos ligados");
+          // Com o município confirmado, o bairro antigo vai para a lista (#176).
+          await linkLegacyNeighborhoods(db);
+        }
+      }
       request.log.info("identidade: dados do site salvos");
       return back(reply, "dados-salvos");
     },

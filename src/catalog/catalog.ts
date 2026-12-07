@@ -1,31 +1,70 @@
 import { randomUUID } from "node:crypto";
-import { and, asc, count, desc, eq, inArray, ne, sql } from "drizzle-orm";
+import {
+  and,
+  asc,
+  count,
+  desc,
+  eq,
+  gt,
+  inArray,
+  isNotNull,
+  like,
+  lte,
+  ne,
+  type SQL,
+  sql,
+} from "drizzle-orm";
 import type { Database } from "../db/client.js";
 import {
+  cities,
+  neighborhoods,
+  offerAvailabilityChecks,
   offers,
   properties,
   propertyAttributes,
   propertyAttributeValues,
+  states,
   teamMembers,
 } from "../db/schema.js";
 import { listPublicTeam, type TeamMember } from "../site/team.js";
+import { localDay } from "../stats/model.js";
 import type {
   AttributeInput,
   AttributeValue,
   NewAttributeInput,
   OfferInput,
+  OfferTermsInput,
   PropertyInput,
 } from "./forms.js";
+import { type MediaLink, resolveMediaLink } from "./media-links.js";
 import {
   type AttributeValueType,
+  effectiveSubtype,
+  type IptuPeriod,
+  type LocationData,
+  type LocationPrecision,
   MAX_ATTRIBUTES_PER_TYPE,
+  type MonthlyCosts,
+  markedConditions,
   matchesLocality,
+  monthlyCosts,
+  noConditions,
+  type OfferCondition,
   type OfferPurpose,
+  type PropertySubtype,
   type PropertyType,
   type PublicLocation,
+  precisionAllows,
   publicLocation,
 } from "./model.js";
-import { type PublicPhoto, publicPhotosByProperty } from "./photos.js";
+import { type Neighborhood, neighborhoodOfferFilter, neighborhoodsById } from "./neighborhoods.js";
+import {
+  type PortalPhotoFile,
+  type PublicPhoto,
+  portalPhotosByProperty,
+  publicPhotosByProperty,
+} from "./photos.js";
+import type { City } from "./places.js";
 
 /**
  * Consultas e gravações do catálogo. As rotas do painel e do site público só
@@ -35,7 +74,45 @@ import { type PublicPhoto, publicPhotosByProperty } from "./photos.js";
 
 export type Property = typeof properties.$inferSelect;
 export type Offer = typeof offers.$inferSelect;
-export type PropertyWithOffers = Property & { offers: Offer[] };
+export type PropertyWithOffers = Property & {
+  offers: Offer[];
+  /** Município da lista do IBGE (#163); null enquanto falta confirmar. */
+  place: City | null;
+  /** Bairro da lista do dono (#176); null sem bairro ou com o texto antigo. */
+  area: Neighborhood | null;
+};
+
+/**
+ * Localização completa do imóvel: o município da lista e a UF ou, enquanto
+ * ele não foi confirmado, o texto antigo sem UF (#163).
+ */
+export function propertyLocation(property: PropertyWithOffers): LocationData {
+  return {
+    city: property.place?.name ?? property.city,
+    state: property.place?.stateCode ?? null,
+    neighborhood: property.area?.name ?? property.neighborhood,
+    neighborhoodSlug: property.area?.slug ?? null,
+    reference: property.reference,
+    postalCode: property.postalCode,
+    latitude: property.latitude,
+    longitude: property.longitude,
+    locationPrecision: property.locationPrecision,
+  };
+}
+
+const citySelection = {
+  ibgeCode: cities.ibgeCode,
+  name: cities.name,
+  stateCode: cities.stateCode,
+};
+
+/** Municípios pelo código, para montar os imóveis do painel. */
+async function citiesByCode(db: Database, codes: (number | null)[]): Promise<Map<number, City>> {
+  const wanted = [...new Set(codes.filter((code): code is number => code !== null))];
+  if (wanted.length === 0) return new Map();
+  const rows = await db.select(citySelection).from(cities).where(inArray(cities.ibgeCode, wanted));
+  return new Map(rows.map((row) => [row.ibgeCode, row]));
+}
 
 export class DuplicatePurposeError extends Error {
   constructor() {
@@ -48,12 +125,23 @@ function isDuplicateKey(error: unknown): boolean {
   return (cause as { code?: string }).code === "ER_DUP_ENTRY";
 }
 
+/** Colunas de custos e condições (#153); sem `terms`, a oferta fica sem custos nem condições. */
+function termsColumns(terms: OfferTermsInput | undefined) {
+  return {
+    condoFeeCents: terms?.condoFeeCents ?? null,
+    iptuCents: terms?.iptuCents ?? null,
+    iptuPeriod: terms?.iptuPeriod ?? ("month" as const),
+    ...(terms?.conditions ?? noConditions()),
+  };
+}
+
 function offerRow(propertyId: string, offer: OfferInput, now: Date) {
   return {
     id: randomUUID(),
     propertyId,
     purpose: offer.purpose,
     priceCents: offer.priceCents,
+    ...termsColumns(offer.terms),
     status: "draft" as const,
     publishedAt: null,
     available: true,
@@ -63,22 +151,41 @@ function offerRow(propertyId: string, offer: OfferInput, now: Date) {
   };
 }
 
+/** Quem cadastra pelo painel (#139): o autor e, para o corretor, a pessoa da Equipe dele. */
+export interface ListingAuthor {
+  userId: string;
+  /** Responsável inicial; o corretor vira o responsável pelo que cadastra. */
+  responsibleMemberId?: string | null;
+}
+
 /** Cria o imóvel com a primeira oferta, em rascunho. Retorna o id do imóvel. */
 export async function createListing(
   db: Database,
   property: PropertyInput,
   offer: OfferInput,
+  author?: ListingAuthor,
 ): Promise<string> {
   const now = new Date();
   const id = randomUUID();
   await db.transaction(async (tx) => {
-    await tx.insert(properties).values({ id, ...property, createdAt: now, updatedAt: now });
+    await tx.insert(properties).values({
+      id,
+      ...property,
+      createdByUserId: author?.userId ?? null,
+      responsibleMemberId: author?.responsibleMemberId ?? null,
+      createdAt: now,
+      updatedAt: now,
+    });
     await tx.insert(offers).values(offerRow(id, offer, now));
   });
   return id;
 }
 
-/** Atualiza os dados do imóvel. Retorna false se ele não existir. */
+/**
+ * Atualiza os dados do imóvel. Retorna false se ele não existir. Escolher um
+ * bairro da lista apaga o texto antigo; sem bairro escolhido, o texto antigo
+ * fica, para linkLegacyNeighborhoods levá-lo à lista quando houver município.
+ */
 export async function updateProperty(
   db: Database,
   id: string,
@@ -86,7 +193,11 @@ export async function updateProperty(
 ): Promise<boolean> {
   const [result] = await db
     .update(properties)
-    .set({ ...property, updatedAt: new Date() })
+    .set({
+      ...property,
+      ...(property.neighborhoodId ? { neighborhood: "" } : {}),
+      updatedAt: new Date(),
+    })
     .where(eq(properties.id, id));
   return result.affectedRows > 0;
 }
@@ -99,18 +210,48 @@ export async function findProperty(db: Database, id: string): Promise<PropertyWi
     .from(offers)
     .where(eq(offers.propertyId, id))
     .orderBy(asc(offers.createdAt));
-  return { ...property, offers: list };
+  const places = await citiesByCode(db, [property.cityCode]);
+  const place = property.cityCode === null ? null : (places.get(property.cityCode) ?? null);
+  const areas = await neighborhoodsById(db, [property.neighborhoodId]);
+  const area = property.neighborhoodId ? (areas.get(property.neighborhoodId) ?? null) : null;
+  return { ...property, offers: list, place, area };
 }
 
-/** Imóveis do painel com as ofertas, do alterado mais recentemente ao mais antigo. */
-export async function listProperties(db: Database): Promise<PropertyWithOffers[]> {
-  const list = await db.select().from(properties).orderBy(desc(properties.updatedAt));
+/**
+ * Imóveis do painel com as ofertas, do alterado mais recentemente ao mais
+ * antigo. `scope` restringe aos imóveis que o ator mantém
+ * (managedPropertiesFilter, src/catalog/access.ts).
+ */
+export async function listProperties(db: Database, scope?: SQL): Promise<PropertyWithOffers[]> {
+  const list = await db.select().from(properties).where(scope).orderBy(desc(properties.updatedAt));
   if (list.length === 0) return [];
   // Toda oferta pertence a um imóvel: ler todas evita uma lista enorme de ids na consulta.
-  const allOffers = await db.select().from(offers).orderBy(asc(offers.createdAt));
+  // Com escopo, só as ofertas dos imóveis da lista.
+  const allOffers = await db
+    .select()
+    .from(offers)
+    .where(
+      scope
+        ? inArray(
+            offers.propertyId,
+            list.map((property) => property.id),
+          )
+        : undefined,
+    )
+    .orderBy(asc(offers.createdAt));
+  const places = await citiesByCode(
+    db,
+    list.map((property) => property.cityCode),
+  );
+  const areas = await neighborhoodsById(
+    db,
+    list.map((property) => property.neighborhoodId),
+  );
   return list.map((property) => ({
     ...property,
     offers: allOffers.filter((offer) => offer.propertyId === property.id),
+    place: property.cityCode === null ? null : (places.get(property.cityCode) ?? null),
+    area: property.neighborhoodId ? (areas.get(property.neighborhoodId) ?? null) : null,
   }));
 }
 
@@ -142,6 +283,36 @@ export async function addOffer(
 const offerOf = (propertyId: string, offerId: string) =>
   and(eq(offers.id, offerId), eq(offers.propertyId, propertyId));
 
+/** A oferta do imóvel, ou null se não existir. */
+export async function findOffer(
+  db: Database,
+  propertyId: string,
+  offerId: string,
+): Promise<Offer | null> {
+  const [offer] = await db.select().from(offers).where(offerOf(propertyId, offerId)).limit(1);
+  return offer ?? null;
+}
+
+/**
+ * Grava os custos e as condições (#153) de uma oferta, publicada ou não.
+ * Retorna false se ela não existir.
+ */
+export async function updateOfferTerms(
+  db: Database,
+  propertyId: string,
+  offerId: string,
+  terms: OfferTermsInput,
+): Promise<boolean> {
+  const now = new Date();
+  const [result] = await db
+    .update(offers)
+    .set({ ...termsColumns(terms), updatedAt: now })
+    .where(offerOf(propertyId, offerId));
+  if (result.affectedRows === 0) return false;
+  await touchProperty(db, propertyId, now);
+  return true;
+}
+
 async function touchProperty(db: Database, propertyId: string, now: Date) {
   await db.update(properties).set({ updatedAt: now }).where(eq(properties.id, propertyId));
 }
@@ -168,7 +339,8 @@ export type TransitionResult = "changed" | "unchanged" | "not-found";
 /**
  * Publica a oferta (de rascunho ou retirada). Publicar de novo não muda a data.
  * Publicar uma oferta disponível vale como confirmação da disponibilidade e
- * grava a data da verificação; a indisponível mantém a data que tinha.
+ * grava a data da verificação (e o dia no histórico do relatório, #177); a
+ * indisponível mantém a data que tinha.
  */
 export async function publishOffer(
   db: Database,
@@ -186,6 +358,12 @@ export async function publishOffer(
     })
     .where(and(offerOf(propertyId, offerId), ne(offers.status, "published")));
   if (result.affectedRows > 0) {
+    const [offer] = await db
+      .select({ available: offers.available })
+      .from(offers)
+      .where(offerOf(propertyId, offerId))
+      .limit(1);
+    if (offer?.available) await recordAvailabilityCheck(db, offerId, now);
     await touchProperty(db, propertyId, now);
     return "changed";
   }
@@ -212,7 +390,8 @@ export async function withdrawOffer(
 
 /**
  * Registra a disponibilidade da oferta e a data da verificação. Confirmar de
- * novo atualiza a data: é o registro de que alguém conferiu.
+ * novo atualiza a data: é o registro de que alguém conferiu. A confirmação
+ * (disponível) também entra no histórico de dias do relatório ao proprietário.
  */
 export async function setOfferAvailability(
   db: Database,
@@ -226,8 +405,21 @@ export async function setOfferAvailability(
     .set({ available, availabilityCheckedAt: now, updatedAt: now })
     .where(offerOf(propertyId, offerId));
   if (result.affectedRows === 0) return false;
+  if (available) await recordAvailabilityCheck(db, offerId, now);
   await touchProperty(db, propertyId, now);
   return true;
+}
+
+/**
+ * Guarda o dia (de Brasília) em que a disponibilidade foi confirmada, para o
+ * relatório ao proprietário (#177). Uma linha por oferta e dia: confirmar de
+ * novo no mesmo dia não duplica.
+ */
+async function recordAvailabilityCheck(db: Database, offerId: string, at: Date): Promise<void> {
+  await db
+    .insert(offerAvailabilityChecks)
+    .ignore()
+    .values({ offerId, day: localDay(at) });
 }
 
 async function offerExists(db: Database, propertyId: string, offerId: string) {
@@ -247,6 +439,16 @@ export interface PublicOffer {
   purpose: OfferPurpose;
   priceCents: number;
   publishedAt: Date | null;
+  /** Última confirmação ou negação da disponibilidade (#75); null se nunca. */
+  availabilityCheckedAt: Date | null;
+  /** Mudança mais recente da oferta ou do imóvel (fotos e campos adicionais tocam o imóvel). */
+  updatedAt: Date;
+  /** Código do IBGE do município (#163); null no imóvel antigo ainda por confirmar. */
+  cityCode: number | null;
+  /** Precisão autorizada pelo corretor; `location` já vem cortada nela. */
+  locationPrecision: LocationPrecision;
+  /** Custos mensais e condições marcadas (#153). */
+  terms: PublicTerms;
   property: Pick<
     Property,
     | "type"
@@ -257,7 +459,11 @@ export interface PublicOffer {
     | "parkingSpaces"
     | "builtArea"
     | "landArea"
+    | "seoTitle"
+    | "seoDescription"
   >;
+  /** Links de vídeo e de tour 360° (#173), já conferidos; o site decide como mostrá-los. */
+  media: { video: MediaLink | null; tour: MediaLink | null };
   /** Só o que o corretor autorizou mostrar (publicLocation). */
   location: PublicLocation;
   /** Campos adicionais do tipo do imóvel autorizados para o site e preenchidos. */
@@ -269,6 +475,18 @@ export interface PublicOffer {
    * válido. Sem ele, o anúncio usa o WhatsApp do site (offerWhatsapp).
    */
   responsible: TeamMember | undefined;
+}
+
+/**
+ * Custos e condições de uma oferta prontos para o site (#153). `costs` é null
+ * sem condomínio e sem IPTU (o anúncio omite o bloco); `conditions` traz só as
+ * marcadas e válidas para a finalidade.
+ */
+export interface PublicTerms {
+  costs: MonthlyCosts | null;
+  /** IPTU como informado, no período do corretor; null se não informado (feed, #27). */
+  iptu: { cents: number; period: IptuPeriod } | null;
+  conditions: OfferCondition[];
 }
 
 /** Campo adicional pronto para o site: nome, valor e unidade. */
@@ -287,6 +505,23 @@ export interface PublicOfferFilters {
   locality?: string;
   /** Só as ofertas de um imóvel (página do imóvel, #21). */
   propertyId?: string;
+  /**
+   * Só os imóveis do bairro com esse endereço (#176) e que mostram o bairro no
+   * anúncio: o filtro vale depois do corte de precisão, como a localidade.
+   */
+  neighborhoodSlug?: string;
+  /** Só vendas que aceitam financiamento (#153). */
+  acceptsFinancing?: boolean;
+  /** Só aluguéis que aceitam animais (#153). */
+  acceptsPets?: boolean;
+  /** Preço até este valor, em centavos (busca "Preço até" e alerta, #175). */
+  maxPriceCents?: number;
+  /** Só as ofertas publicadas depois deste momento (alerta de imóvel novo, #175). */
+  publishedSince?: Date;
+  /** Só as ofertas marcadas para divulgação no marketplace (feed, ADR-004, #27). */
+  marketplace?: boolean;
+  /** Só as ofertas marcadas para os portais (feed VRSync, #174). */
+  portals?: boolean;
 }
 
 /**
@@ -309,6 +544,21 @@ export async function listPublishedOffers(
       purpose: offers.purpose,
       priceCents: offers.priceCents,
       publishedAt: offers.publishedAt,
+      availabilityCheckedAt: offers.availabilityCheckedAt,
+      offerUpdatedAt: offers.updatedAt,
+      propertyUpdatedAt: properties.updatedAt,
+      cityCode: properties.cityCode,
+      condoFeeCents: offers.condoFeeCents,
+      iptuCents: offers.iptuCents,
+      iptuPeriod: offers.iptuPeriod,
+      acceptsFinancing: offers.acceptsFinancing,
+      acceptsFgts: offers.acceptsFgts,
+      acceptsExchange: offers.acceptsExchange,
+      acceptsPets: offers.acceptsPets,
+      furnished: offers.furnished,
+      suretyInsurance: offers.suretyInsurance,
+      securityDeposit: offers.securityDeposit,
+      documentsOk: offers.documentsOk,
       type: properties.type,
       title: properties.title,
       description: properties.description,
@@ -317,10 +567,22 @@ export async function listPublishedOffers(
       parkingSpaces: properties.parkingSpaces,
       builtArea: properties.builtArea,
       landArea: properties.landArea,
+      videoUrl: properties.videoUrl,
+      tourUrl: properties.tourUrl,
+      seoTitle: properties.seoTitle,
+      seoDescription: properties.seoDescription,
       // Lidos para o corte de precisão abaixo; o que não for autorizado não sai daqui.
-      city: properties.city,
-      neighborhood: properties.neighborhood,
+      // O município da lista (#163) vale sobre o texto antigo, que só resta nos
+      // imóveis ainda por confirmar.
+      legacyCity: properties.city,
+      cityName: cities.name,
+      state: cities.stateCode,
+      // Bairro da lista (#176) sobre o texto antigo, que só resta nos imóveis por ligar.
+      legacyNeighborhood: properties.neighborhood,
+      neighborhoodName: neighborhoods.name,
+      neighborhoodSlug: neighborhoods.slug,
       reference: properties.reference,
+      postalCode: properties.postalCode,
       latitude: properties.latitude,
       longitude: properties.longitude,
       locationPrecision: properties.locationPrecision,
@@ -328,6 +590,8 @@ export async function listPublishedOffers(
     })
     .from(offers)
     .innerJoin(properties, eq(offers.propertyId, properties.id))
+    .leftJoin(cities, eq(properties.cityCode, cities.ibgeCode))
+    .leftJoin(neighborhoods, eq(properties.neighborhoodId, neighborhoods.id))
     .where(
       and(
         eq(offers.status, "published"),
@@ -335,6 +599,21 @@ export async function listPublishedOffers(
         filters.purpose ? eq(offers.purpose, filters.purpose) : undefined,
         filters.type ? eq(properties.type, filters.type) : undefined,
         filters.propertyId ? eq(properties.id, filters.propertyId) : undefined,
+        filters.neighborhoodSlug ? eq(neighborhoods.slug, filters.neighborhoodSlug) : undefined,
+        filters.maxPriceCents !== undefined
+          ? lte(offers.priceCents, filters.maxPriceCents)
+          : undefined,
+        filters.publishedSince ? gt(offers.publishedAt, filters.publishedSince) : undefined,
+        // Financiamento é condição de venda; animais, de aluguel (#153).
+        filters.acceptsFinancing
+          ? and(eq(offers.purpose, "sale"), eq(offers.acceptsFinancing, true))
+          : undefined,
+        filters.acceptsPets
+          ? and(eq(offers.purpose, "rent"), eq(offers.acceptsPets, true))
+          : undefined,
+        // Divulgação (#27): soma-se a publicada e disponível, nunca as substitui.
+        filters.marketplace ? eq(offers.shareOnMarketplace, true) : undefined,
+        filters.portals ? eq(offers.shareOnPortals, true) : undefined,
       ),
     )
     .orderBy(desc(offers.publishedAt), asc(offers.id));
@@ -351,13 +630,35 @@ export async function listPublishedOffers(
       purpose,
       priceCents,
       publishedAt,
-      city,
-      neighborhood,
+      availabilityCheckedAt,
+      offerUpdatedAt,
+      propertyUpdatedAt,
+      cityCode,
+      condoFeeCents,
+      iptuCents,
+      iptuPeriod,
+      acceptsFinancing,
+      acceptsFgts,
+      acceptsExchange,
+      acceptsPets,
+      furnished,
+      suretyInsurance,
+      securityDeposit,
+      documentsOk,
+      legacyCity,
+      cityName,
+      state,
+      legacyNeighborhood,
+      neighborhoodName,
+      neighborhoodSlug,
       reference,
+      postalCode,
       latitude,
       longitude,
       locationPrecision,
       responsibleMemberId,
+      videoUrl,
+      tourUrl,
       ...property
     }) => ({
       id,
@@ -365,11 +666,37 @@ export async function listPublishedOffers(
       purpose,
       priceCents,
       publishedAt,
+      availabilityCheckedAt,
+      updatedAt: new Date(Math.max(offerUpdatedAt.getTime(), propertyUpdatedAt.getTime())),
+      // O município sempre aparece (é a menor precisão), então o código também pode sair.
+      cityCode: cityName === null ? null : cityCode,
+      locationPrecision,
+      terms: {
+        costs: monthlyCosts({ purpose, priceCents, condoFeeCents, iptuCents, iptuPeriod }),
+        iptu: iptuCents === null ? null : { cents: iptuCents, period: iptuPeriod },
+        conditions: markedConditions(purpose, {
+          acceptsFinancing,
+          acceptsFgts,
+          acceptsExchange,
+          acceptsPets,
+          furnished,
+          suretyInsurance,
+          securityDeposit,
+          documentsOk,
+        }),
+      },
       property,
+      media: {
+        video: resolveMediaLink("video", videoUrl),
+        tour: resolveMediaLink("tour", tourUrl),
+      },
       location: publicLocation({
-        city,
-        neighborhood,
+        city: cityName ?? legacyCity,
+        state,
+        neighborhood: neighborhoodName ?? legacyNeighborhood,
+        neighborhoodSlug,
         reference,
+        postalCode,
         latitude,
         longitude,
         locationPrecision,
@@ -379,8 +706,13 @@ export async function listPublishedOffers(
       responsible: responsibleMemberId ? members.get(responsibleMemberId) : undefined,
     }),
   );
-  const locality = filters.locality;
-  return locality ? list.filter((offer) => matchesLocality(offer.location, locality)) : list;
+  const { locality, neighborhoodSlug } = filters;
+  return list.filter(
+    (offer) =>
+      (!locality || matchesLocality(offer.location, locality)) &&
+      // O bairro só filtra quando o anúncio o mostra (publicLocation).
+      (!neighborhoodSlug || offer.location.neighborhoodSlug === neighborhoodSlug),
+  );
 }
 
 /**
@@ -422,6 +754,80 @@ async function publicAttributesOf(
     result.set(row.propertyId, list);
   }
   return result;
+}
+
+// ── Feed dos portais (VRSync, #174) ──────────────────────────────────────────
+
+/**
+ * Oferta pública com o que só os portais recebem. Parte de listPublishedOffers,
+ * com o mesmo corte; `portal` acrescenta o CEP (só quando o anúncio mostra o
+ * bairro, nível exigido pelos portais), o subtipo em vigor, o nome da UF e os
+ * arquivos das fotos.
+ */
+export interface PortalOffer extends PublicOffer {
+  portal: {
+    subtype: PropertySubtype | null;
+    /** CEP em 8 dígitos; null sem CEP ou quando o anúncio não mostra o bairro. */
+    postalCode: string | null;
+    /** Nome da UF ("Bahia"); null no município ainda por confirmar. */
+    stateName: string | null;
+    photos: PortalPhotoFile[];
+  };
+}
+
+/**
+ * Ofertas publicadas e disponíveis para a tela e o feed dos portais (#174).
+ * Com `shared`, só as marcadas para os portais (o feed); sem ele, todas (a
+ * tela mostra as pendências antes de o dono marcar).
+ */
+export async function listPortalOffers(
+  db: Database,
+  { shared = false }: { shared?: boolean } = {},
+): Promise<PortalOffer[]> {
+  const list = await listPublishedOffers(db, shared ? { portals: true } : {});
+  const ids = [...new Set(list.map((offer) => offer.propertyId))];
+  if (ids.length === 0) return [];
+  const rows = await db
+    .select({
+      id: properties.id,
+      postalCode: properties.postalCode,
+      subtype: properties.subtype,
+      stateName: states.name,
+    })
+    .from(properties)
+    .leftJoin(cities, eq(properties.cityCode, cities.ibgeCode))
+    .leftJoin(states, eq(cities.stateCode, states.code))
+    .where(inArray(properties.id, ids));
+  const extra = new Map(rows.map((row) => [row.id, row]));
+  const photos = await portalPhotosByProperty(db, ids);
+  return list.map((offer) => {
+    const row = extra.get(offer.propertyId);
+    // O CEP acompanha o bairro: sem o bairro no anúncio, ele não sai daqui.
+    const showsNeighborhood =
+      precisionAllows(offer.locationPrecision, "neighborhood") && !!offer.location.neighborhood;
+    return {
+      ...offer,
+      portal: {
+        subtype: effectiveSubtype(offer.property.type, row?.subtype),
+        postalCode: showsNeighborhood ? (row?.postalCode ?? null) : null,
+        stateName: offer.location.state ? (row?.stateName ?? null) : null,
+        photos: photos.get(offer.propertyId) ?? [],
+      },
+    };
+  });
+}
+
+/** Marca ou desmarca uma oferta para os portais. Devolve false se a oferta não existe. */
+export async function setPortalSharing(
+  db: Database,
+  offerId: string,
+  share: boolean,
+): Promise<boolean> {
+  const [found] = await db.select({ id: offers.id }).from(offers).where(eq(offers.id, offerId));
+  if (!found) return false;
+  // Sem tocar updated_at: enviar aos portais é uma escolha do dono, não uma mudança do anúncio.
+  await db.update(offers).set({ shareOnPortals: share }).where(eq(offers.id, offerId));
+  return true;
 }
 
 // ── Campos adicionais por tipo de imóvel (ADR-007) ───────────────────────────
@@ -652,7 +1058,10 @@ export async function setResponsibleMember(
 }
 
 /** Oferta dentro de um imóvel do site: finalidade e preço. */
-export type PublicOfferSummary = Pick<PublicOffer, "id" | "purpose" | "priceCents" | "publishedAt">;
+export type PublicOfferSummary = Pick<
+  PublicOffer,
+  "id" | "purpose" | "priceCents" | "publishedAt" | "terms"
+>;
 
 /**
  * Imóvel do site público (#74): aparece uma vez, com todas as ofertas
@@ -660,7 +1069,7 @@ export type PublicOfferSummary = Pick<PublicOffer, "id" | "purpose" | "priceCent
  * filtrada, ou a publicada mais recente); `offers` começa por ela.
  */
 export interface PublicListing
-  extends Omit<PublicOffer, "id" | "purpose" | "priceCents" | "publishedAt"> {
+  extends Omit<PublicOffer, "id" | "purpose" | "priceCents" | "publishedAt" | "terms"> {
   id: string;
   offers: PublicOfferSummary[];
   featured: PublicOfferSummary;
@@ -684,6 +1093,7 @@ export function groupListings(list: PublicOffer[], purpose?: OfferPurpose): Publ
       id: _id,
       purpose: _purpose,
       priceCents: _price,
+      terms: _terms,
       publishedAt,
       propertyId,
       ...rest
@@ -693,6 +1103,7 @@ export function groupListings(list: PublicOffer[], purpose?: OfferPurpose): Publ
       purpose: offer.purpose,
       priceCents: offer.priceCents,
       publishedAt: offer.publishedAt,
+      terms: offer.terms,
     });
     listings.push({
       ...rest,
@@ -742,4 +1153,172 @@ export async function findPublicListing(
     .where(eq(properties.id, propertyId))
     .limit(1);
   return row ? "gone" : null;
+}
+
+/**
+ * Imóvel do link curto `/i/<código>` (#172): o código é o começo do id (o
+ * "Cód." do anúncio). Só acha imóvel com oferta que já foi publicada, no ar ou
+ * não: o link de um anúncio vendido leva à página do imóvel, que responde 410
+ * com os outros imóveis. Rascunho nunca publicado não é achado, para o link
+ * não revelar o id dele. Se dois ids começarem igual, vale a publicação mais
+ * recente. Recebe o código já conferido (8 dígitos hexadecimais).
+ */
+export async function findShortLinkProperty(db: Database, code: string): Promise<string | null> {
+  const [row] = await db
+    .select({ id: properties.id })
+    .from(properties)
+    .innerJoin(offers, eq(offers.propertyId, properties.id))
+    .where(and(like(properties.id, `${code.toLowerCase()}-%`), isNotNull(offers.publishedAt)))
+    .orderBy(desc(offers.publishedAt))
+    .limit(1);
+  return row?.id ?? null;
+}
+
+/**
+ * Imóvel no mapa do site (#152): o endereço depende só do id, e a data da
+ * última alteração é a mais recente entre o imóvel (que também muda com as
+ * fotos) e as ofertas no ar.
+ */
+export interface SitemapListing {
+  id: string;
+  updatedAt: Date;
+  /** Finalidades com oferta publicada e disponível, para as buscas do mapa. */
+  purposes: OfferPurpose[];
+}
+
+/**
+ * Imóveis que entram no mapa do site: os mesmos que o site público mostra, com
+ * oferta publicada e disponível. Oferta indisponível, retirada ou em rascunho
+ * não conta; o imóvel sem nenhuma oferta no ar fica de fora.
+ */
+export async function listSitemapListings(db: Database): Promise<SitemapListing[]> {
+  const rows = await db
+    .select({
+      id: properties.id,
+      purpose: offers.purpose,
+      propertyUpdatedAt: properties.updatedAt,
+      offerUpdatedAt: offers.updatedAt,
+    })
+    .from(offers)
+    .innerJoin(properties, eq(offers.propertyId, properties.id))
+    .where(and(eq(offers.status, "published"), eq(offers.available, true)))
+    .orderBy(desc(properties.updatedAt), asc(properties.id));
+  const byId = new Map<string, SitemapListing>();
+  for (const row of rows) {
+    const updatedAt = new Date(
+      Math.max(row.offerUpdatedAt.getTime(), row.propertyUpdatedAt.getTime()),
+    );
+    const entry = byId.get(row.id);
+    if (!entry) {
+      byId.set(row.id, { id: row.id, updatedAt, purposes: [row.purpose] });
+      continue;
+    }
+    if (updatedAt > entry.updatedAt) entry.updatedAt = updatedAt;
+    entry.purposes.push(row.purpose);
+  }
+  return [...byId.values()];
+}
+
+// ── Páginas de bairro (#176) ──────────────────────────────────────────────────
+
+/** Bairro com página pública: o que a lista, o menu e o mapa do site mostram. */
+export interface PublicNeighborhood {
+  id: string;
+  name: string;
+  slug: string;
+  description: string;
+  /** Município do bairro ("Porto Seguro" e "BA"). */
+  city: City;
+  /** Imóveis no ar no bairro (cada um conta uma vez, mesmo com venda e aluguel). */
+  listings: number;
+  /** Ofertas no ar por finalidade: "8 à venda · 3 para alugar". */
+  purposes: Record<OfferPurpose, number>;
+  /** Alteração mais recente entre o bairro, os imóveis e as ofertas no ar, para o mapa. */
+  updatedAt: Date;
+}
+
+const collator = new Intl.Collator("pt-BR");
+
+/**
+ * Bairros com pelo menos uma oferta que conta para as páginas de bairro, por
+ * nome. Bairro sem oferta no ar não tem página e não aparece aqui. Com `slug`,
+ * só o bairro desse endereço.
+ */
+export async function listPublicNeighborhoods(
+  db: Database,
+  slug?: string,
+): Promise<PublicNeighborhood[]> {
+  const rows = await db
+    .select({
+      id: neighborhoods.id,
+      name: neighborhoods.name,
+      slug: neighborhoods.slug,
+      description: neighborhoods.description,
+      neighborhoodUpdatedAt: neighborhoods.updatedAt,
+      cityCode: cities.ibgeCode,
+      cityName: cities.name,
+      stateCode: cities.stateCode,
+      propertyId: properties.id,
+      purpose: offers.purpose,
+      propertyUpdatedAt: properties.updatedAt,
+      offerUpdatedAt: offers.updatedAt,
+    })
+    .from(offers)
+    .innerJoin(properties, eq(offers.propertyId, properties.id))
+    .innerJoin(neighborhoods, eq(properties.neighborhoodId, neighborhoods.id))
+    .innerJoin(cities, eq(neighborhoods.cityCode, cities.ibgeCode))
+    .where(and(neighborhoodOfferFilter, slug ? eq(neighborhoods.slug, slug) : undefined));
+  const byId = new Map<string, PublicNeighborhood & { propertyIds: Set<string> }>();
+  for (const row of rows) {
+    let item = byId.get(row.id);
+    if (!item) {
+      item = {
+        id: row.id,
+        name: row.name,
+        slug: row.slug,
+        description: row.description,
+        city: { ibgeCode: row.cityCode, name: row.cityName, stateCode: row.stateCode },
+        listings: 0,
+        purposes: { sale: 0, rent: 0 },
+        updatedAt: row.neighborhoodUpdatedAt,
+        propertyIds: new Set(),
+      };
+      byId.set(row.id, item);
+    }
+    item.propertyIds.add(row.propertyId);
+    item.listings = item.propertyIds.size;
+    item.purposes[row.purpose] += 1;
+    for (const date of [row.propertyUpdatedAt, row.offerUpdatedAt]) {
+      if (date > item.updatedAt) item.updatedAt = date;
+    }
+  }
+  return [...byId.values()]
+    .map(({ propertyIds: _ids, ...item }) => item)
+    .sort((a, b) => collator.compare(a.name, b.name) || collator.compare(a.city.name, b.city.name));
+}
+
+/** Bairro com página pública pelo endereço, ou undefined (sem oferta no ar ou inexistente). */
+export async function findPublicNeighborhood(
+  db: Database,
+  slug: string,
+): Promise<PublicNeighborhood | undefined> {
+  const [item] = await listPublicNeighborhoods(db, slug);
+  return item;
+}
+
+/**
+ * Nome do bairro da lista pelo endereço, para o título da busca filtrada
+ * (bairro=<slug>). O nome da lista não é dado reservado; os imóveis, sim, e
+ * a busca só os mostra pelo corte de listPublishedOffers.
+ */
+export async function neighborhoodNameBySlug(
+  db: Database,
+  slug: string,
+): Promise<string | undefined> {
+  const [row] = await db
+    .select({ name: neighborhoods.name })
+    .from(neighborhoods)
+    .where(eq(neighborhoods.slug, slug))
+    .limit(1);
+  return row?.name;
 }

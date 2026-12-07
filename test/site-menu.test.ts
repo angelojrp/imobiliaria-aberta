@@ -65,8 +65,9 @@ describe("menu do site público", async () => {
         parkingSpaces: null,
         builtArea: null,
         landArea: null,
-        city: "Cidade Exemplo",
-        neighborhood: "Centro",
+        cityCode: 2925303, // Porto Seguro (BA)
+        city: "",
+        neighborhoodId: null,
         reference: "",
         latitude: null,
         longitude: null,

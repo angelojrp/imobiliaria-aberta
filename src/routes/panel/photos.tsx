@@ -358,7 +358,9 @@ export interface PhotoRoutesOptions {
 
 /**
  * Fotos do imóvel no painel (/painel/imoveis/:id/fotos). Dono e assistente
- * têm acesso (ADR-003). Os arquivos chegam inteiros pelo multipart, já com os
+ * têm acesso a todos os imóveis; o corretor, só aos que canManageProperty
+ * libera, conferidos pelo hook de catalogRoutes antes de qualquer rota daqui
+ * (ADR-003, #139). Os arquivos chegam inteiros pelo multipart, já com os
  * limites aplicados, e só são gravados depois de conferidos e limpos.
  */
 export const photoRoutes: FastifyPluginAsyncTypebox<PhotoRoutesOptions> = async (
@@ -473,7 +475,7 @@ export const photoRoutes: FastifyPluginAsyncTypebox<PhotoRoutesOptions> = async 
     );
   }
 
-  // Arquivo da foto para o painel, de qualquer imóvel (inclusive rascunho), sob sessão.
+  // Arquivo da foto para o painel, de qualquer imóvel que o ator mantém (inclusive rascunho), sob sessão.
   app.get("/:id/fotos/:file", { schema: { params: FileParams } }, async (request, reply) => {
     const { id, file } = request.params;
     const { keys, variant } = requestedImage(file, PHOTO_VARIANTS);

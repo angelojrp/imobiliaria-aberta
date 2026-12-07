@@ -23,7 +23,13 @@
     "test": "vitest run",
     "db:generate": "drizzle-kit generate",
     "db:migrate": "tsx src/db/migrate.ts",
+    "ibge": "tsx scripts/ibge-localidades.ts",
+    "feed:openapi": "tsx scripts/feed-openapi.ts",
+    "export:schema": "tsx scripts/export-schema.ts",
+    "news:schema": "tsx scripts/news-schema.ts",
+    "install-stats:schema": "tsx scripts/install-stats-schema.ts",
     "docs:check": "tsx scripts/check-docs.ts",
+    "release:marks": "tsx scripts/release-marks.ts",
     "release:notes": "tsx scripts/release-notes.ts"
   },
   "dependencies": {
@@ -42,7 +48,7 @@
     "env-schema": "8.0.2",
     "fastify": "5.12.8",
     "jpeg-js": "0.4.4",
-    "mysql2": "3.24.6",
+    "mysql2": "3.26.0",
     "nodemailer": "10.6.1",
     "pngjs": "7.0.0",
     "typebox": "1.4.7"
@@ -58,6 +64,7 @@
     "happy-dom": "21.0.4",
     "tsx": "4.23.15",
     "typescript": "5.9.3",
-    "vitest": "5.1.2"
+    "vitest": "5.1.2",
+    "xmllint-wasm": "5.3.0"
   }
 }

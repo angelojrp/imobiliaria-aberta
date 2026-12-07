@@ -1,4 +1,5 @@
 import type { PropsWithChildren } from "@kitajs/html";
+import { formatCreci } from "../site/creci.js";
 import {
   formatWhatsapp,
   hasContact,
@@ -50,6 +51,7 @@ export interface SitePage {
  */
 export function sitePages(identity: SiteIdentity): SitePage[] {
   const pages: SitePage[] = [{ id: "imoveis", href: "/", label: "Imóveis" }];
+  if (identity.hasNeighborhoods) pages.push({ id: "bairros", href: "/bairros", label: "Bairros" });
   if (identity.aboutText) pages.push({ id: "sobre", href: "/sobre", label: "Sobre" });
   if (identity.teamSize >= 2) pages.push({ id: "equipe", href: "/equipe", label: "Equipe" });
   if (hasContact(identity)) pages.push({ id: "contato", href: "/contato", label: "Contato" });
@@ -197,7 +199,13 @@ export function SiteFooter({ identity }: { identity: SiteIdentity }): JSX.Elemen
             </span>
           </a>
           {cities ? <p safe>{`${cities}.`}</p> : ""}
-          {identity.creci ? <p class="ftr-creci" safe>{`CRECI ${identity.creci}`}</p> : ""}
+          {identity.creci ? (
+            <p class="ftr-creci" safe>
+              {formatCreci(identity.creci)}
+            </p>
+          ) : (
+            ""
+          )}
         </div>
         <div>
           <h2 class="ftr-h">Navegação</h2>
@@ -249,6 +257,7 @@ export function SiteFooter({ identity }: { identity: SiteIdentity }): JSX.Elemen
         )}
         <div class="ftr-bottom">
           <span safe>{`© ${year} ${identity.name}`}</span>
+          <a href="/privacidade">Privacidade</a>
           <span>Site feito com Open Real Estate</span>
         </div>
       </div>

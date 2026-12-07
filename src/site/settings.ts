@@ -1,4 +1,5 @@
 import { count, eq, inArray } from "drizzle-orm";
+import { hasPublicNeighborhoods } from "../catalog/neighborhoods.js";
 import type { Database } from "../db/client.js";
 import { appSettings, teamMembers } from "../db/schema.js";
 import {
@@ -65,6 +66,11 @@ export const EMAIL_MAX = 254;
 export const ADDRESS_MAX = 200;
 /** Tamanho máximo do horário de atendimento. */
 export const HOURS_MAX = 200;
+
+/** Prazo de retorno aos pedidos do anúncio (#167), dito na confirmação por e-mail. */
+export const REPLY_DEADLINE_MAX = 80;
+/** Prazo dito quando o dono não configurou nenhum. */
+export const DEFAULT_REPLY_DEADLINE = "em até um dia útil";
 /** E-mail simples: algo@domínio.tld, sem espaços nem sinais de HTML. */
 const EMAIL_REGEX = /^[^\s@<>"']+@[^\s@<>"']+\.[^\s@<>"']{2,}$/;
 /** Primeiro ano aceito em "Atuando desde". */
@@ -110,6 +116,11 @@ export const SITE_KEYS = {
   address: "site.address",
   hours: "site.hours",
   appearance: "site.appearance",
+  replyDeadline: "site.reply_deadline",
+  /** UF padrão do site (#163): o formulário do imóvel já começa nela. */
+  state: "site.state",
+  /** Código de verificação do Search Console (#152), emitido como meta na página inicial. */
+  searchConsole: "site.search_console",
 } as const;
 
 /** Imagem da identidade guardada no armazenamento de mídia. */
@@ -149,6 +160,8 @@ export interface SiteIdentity {
   creci: string | undefined;
   /** Pessoas da equipe visíveis no site (a página /equipe entra no menu com 2 ou mais). */
   teamSize: number;
+  /** Algum bairro tem oferta no ar (#176): a página /bairros entra no menu e no mapa. */
+  hasNeighborhoods: boolean;
   /** E-mail de contato. */
   email: string | undefined;
   /** Telefone fixo (ou celular) só com dígitos e o DDI 55. */
@@ -159,6 +172,15 @@ export interface SiteIdentity {
   hours: string | undefined;
   /** Aparência do site público; padrão: automática. */
   appearance: Appearance;
+  /**
+   * Prazo de retorno aos pedidos do anúncio, em texto livre do dono ("até amanhã
+   * às 12h"), dito na confirmação por e-mail. Sem ele, DEFAULT_REPLY_DEADLINE.
+   */
+  replyDeadline: string | undefined;
+  /** Sigla da UF padrão (#163), escolhida pelo dono; sem ela, o formulário começa sem UF. */
+  defaultState: string | undefined;
+  /** Código de verificação do Search Console (#152); sem ele, a página inicial não emite a meta. */
+  searchConsoleCode: string | undefined;
   /** true depois que o instalador gravou a identidade. */
   configured: boolean;
 }
@@ -285,6 +307,12 @@ function cleanMultiline(value: string): string {
     .trim();
 }
 
+/** Prazo gravado, conferido de novo na leitura (vai para o texto do e-mail). */
+function parseReplyDeadline(value: string | undefined): string | undefined {
+  const deadline = collapse(value ?? "");
+  return deadline && [...deadline].length <= REPLY_DEADLINE_MAX ? deadline : undefined;
+}
+
 function storedAppearance(value: string | undefined): Appearance {
   return value && isAppearance(value) ? value : "auto";
 }
@@ -297,7 +325,8 @@ interface SiteContacts {
   hours: string | undefined;
 }
 
-function normalizeEmail(value: string): string | null {
+/** E-mail conferido, com o domínio em minúsculas; null se não servir. */
+export function normalizeEmail(value: string): string | null {
   const email = value.trim();
   if (!email || email.length > EMAIL_MAX || !EMAIL_REGEX.test(email)) return null;
   const at = email.lastIndexOf("@");
@@ -357,6 +386,11 @@ export function phoneUrl(digits: string): string {
 /** Link geo: com o endereço como busca (abre o aplicativo de mapas do aparelho). */
 export function addressGeoUrl(address: string): string {
   return `geo:0,0?q=${encodeURIComponent(address)}`;
+}
+
+/** Link web de busca do endereço (mapa aberto, sem chave): funciona no computador. */
+export function addressMapUrl(address: string): string {
+  return `https://www.openstreetmap.org/search?query=${encodeURIComponent(address)}`;
 }
 
 /** Há algum meio de contato configurado? (a página /contato só existe com um) */
@@ -438,6 +472,28 @@ export async function saveSiteAbout(db: Database, about: SiteAbout): Promise<voi
   ]);
 }
 
+/** Código do Search Console: letras, números, hífen e sublinhado (o Google gera 43). */
+const SEARCH_CONSOLE_CODE = /^[A-Za-z0-9_-]{20,100}$/;
+
+/**
+ * Lê o código de verificação do Search Console. Aceita só o código, o texto
+ * `google-site-verification=CÓDIGO` (verificação por DNS) ou a tag `<meta>` inteira,
+ * como o Google a mostra: o corretor cola o que tiver. Retorna o código, ou
+ * undefined se o texto não tiver um código válido.
+ */
+export function parseSearchConsoleCode(value: string | undefined): string | undefined {
+  let text = (value ?? "").trim();
+  const meta = text.match(/content\s*=\s*["']([^"']*)["']/i);
+  if (/^<\s*meta\b/i.test(text) && meta?.[1]) text = meta[1].trim();
+  text = text.replace(/^google-site-verification=/i, "");
+  return SEARCH_CONSOLE_CODE.test(text) ? text : undefined;
+}
+
+/** Grava o código do Search Console; sem código, apaga a chave. */
+export async function saveSearchConsoleCode(db: Database, code: string | undefined) {
+  await saveSettings(db, [[SITE_KEYS.searchConsole, code]]);
+}
+
 /** Linhas de app_settings para a identidade informada no instalador. */
 export function identityRows(identity: { name: string; city: string; color: string }) {
   return [
@@ -445,6 +501,21 @@ export function identityRows(identity: { name: string; city: string; color: stri
     { key: SITE_KEYS.city, value: parseCities(identity.city).join("\n") },
     { key: SITE_KEYS.color, value: identity.color.toLowerCase() },
   ];
+}
+
+/** Sigla gravada da UF padrão; um valor fora do formato é ignorado. */
+function storedState(value: string | undefined): string | undefined {
+  return value && /^[A-Z]{2}$/.test(value) ? value : undefined;
+}
+
+/** UF padrão do site (#163), sem ler o resto da identidade (usada depois das migrações). */
+export async function loadDefaultState(db: Database): Promise<string | undefined> {
+  const [row] = await db
+    .select({ value: appSettings.value })
+    .from(appSettings)
+    .where(eq(appSettings.key, SITE_KEYS.state))
+    .limit(1);
+  return storedState(row?.value);
 }
 
 /** Lê a identidade do site no banco, com o nome padrão para o que faltar. */
@@ -458,6 +529,9 @@ export async function loadSiteIdentity(db: Database, defaultName: string): Promi
     .select({ total: count() })
     .from(teamMembers)
     .where(eq(teamMembers.isPublic, true));
+  // Só decide um item do menu: sem a tabela de bairros (migração que falhou, no
+  // modo de manutenção), o tema e o instalador continuam respondendo.
+  const hasNeighborhoods = await hasPublicNeighborhoods(db).catch(() => false);
   const value = (key: string) => rows.find((row) => row.key === key)?.value || undefined;
   const name = value(SITE_KEYS.name);
   const color = value(SITE_KEYS.color);
@@ -482,8 +556,12 @@ export async function loadSiteIdentity(db: Database, defaultName: string): Promi
     about: parseSiteImage(value(SITE_KEYS.about)),
     ...parseStoredAbout(value),
     teamSize: team?.total ?? 0,
+    hasNeighborhoods,
     ...parseStoredContacts(value),
     appearance: storedAppearance(value(SITE_KEYS.appearance)),
+    replyDeadline: parseReplyDeadline(value(SITE_KEYS.replyDeadline)),
+    defaultState: storedState(value(SITE_KEYS.state)),
+    searchConsoleCode: parseSearchConsoleCode(value(SITE_KEYS.searchConsole)),
     configured: name !== undefined,
   };
 }
@@ -501,6 +579,9 @@ export interface SiteProfile {
   address: string | undefined;
   hours: string | undefined;
   appearance: Appearance;
+  replyDeadline: string | undefined;
+  /** UF padrão (#163); undefined = nenhuma. */
+  defaultState: string | undefined;
 }
 
 /** Campos do formulário de identidade, como digitados. A chamada é opcional no envio. */
@@ -514,13 +595,20 @@ export type SiteProfileInput = Record<
   address?: string;
   hours?: string;
   appearance?: string;
+  replyDeadline?: string;
+  /** Sigla da UF padrão; vazio = nenhuma. */
+  state?: string;
 };
 
 export type SiteProfileErrors = Partial<Record<keyof SiteProfileInput, string>>;
 
-/** Confere o formulário de identidade; devolve os dados limpos ou uma mensagem por campo. */
+/**
+ * Confere o formulário de identidade; devolve os dados limpos ou uma mensagem
+ * por campo. `stateCodes` são as siglas das UFs carregadas (#163).
+ */
 export function parseSiteProfile(
   input: SiteProfileInput,
+  stateCodes: readonly string[] = [],
 ): { ok: true; profile: SiteProfile } | { ok: false; errors: SiteProfileErrors } {
   const errors: SiteProfileErrors = {};
   const name = collapse(input.name);
@@ -558,8 +646,14 @@ export function parseSiteProfile(
     errors.tagline = `A chamada pode ter até ${TAGLINE_MAX} caracteres.`;
   }
   const contacts = parseContacts(input, errors);
+  const replyDeadline = collapse(input.replyDeadline ?? "");
+  if ([...replyDeadline].length > REPLY_DEADLINE_MAX) {
+    errors.replyDeadline = `O prazo pode ter até ${REPLY_DEADLINE_MAX} caracteres.`;
+  }
   const appearance = input.appearance || "auto";
   if (!isAppearance(appearance)) errors.appearance = "Escolha uma das aparências da lista.";
+  const state = (input.state ?? "").trim();
+  if (state && !stateCodes.includes(state)) errors.state = "Escolha uma UF da lista.";
   if (Object.keys(errors).length > 0) return { ok: false, errors };
   return {
     ok: true,
@@ -572,6 +666,8 @@ export function parseSiteProfile(
       tagline: tagline || undefined,
       ...contacts,
       appearance: appearance as Appearance,
+      replyDeadline: replyDeadline || undefined,
+      defaultState: state || undefined,
     },
   };
 }
@@ -588,8 +684,10 @@ export async function saveSiteProfile(db: Database, profile: SiteProfile): Promi
     [SITE_KEYS.phone, profile.phone],
     [SITE_KEYS.address, profile.address],
     [SITE_KEYS.hours, profile.hours],
+    [SITE_KEYS.replyDeadline, profile.replyDeadline],
     // Automática é o padrão: não precisa de chave.
     [SITE_KEYS.appearance, profile.appearance === "auto" ? undefined : profile.appearance],
+    [SITE_KEYS.state, profile.defaultState],
     ...SOCIAL_KEYS.map((network): [string, string | undefined] => [
       SITE_KEYS[network],
       profile.social[network],

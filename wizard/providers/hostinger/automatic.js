@@ -22,6 +22,7 @@ import {
   generateMailboxPassword,
   randomString,
 } from "../../lib/config.js";
+import { compareTags } from "../../lib/releases.js";
 
 export const API_ORIGIN = "https://developers.hostinger.com";
 
@@ -433,12 +434,16 @@ const database = {
       secrets.dbPassword = generateDatabasePassword();
       p.dbRequested = true;
       ctx.save();
-      await client.post(`${V1}/accounts/${enc(p.username)}/databases`, {
-        name: p.dbName,
-        user: p.dbName,
-        password: secrets.dbPassword,
-        website_domain: p.domain,
-      });
+      try {
+        await client.post(`${V1}/accounts/${enc(p.username)}/databases`, {
+          name: p.dbName,
+          user: p.dbName,
+          password: secrets.dbPassword,
+          website_domain: p.domain,
+        });
+      } catch (error) {
+        throw passwordRefused(error) ?? error;
+      }
       if (!(await findDatabase(client, p))) {
         throw new StepError(`O banco ${p.dbName} não apareceu na lista da conta.`);
       }
@@ -453,6 +458,20 @@ const database = {
     return `Banco ${p.dbName} removido.`;
   },
 };
+
+/**
+ * Converte o 422 de senha recusada numa orientação em português. A nova
+ * tentativa gera outra senha. Devolve `null` para qualquer outro erro.
+ * @param {unknown} error
+ */
+function passwordRefused(error) {
+  if (error instanceof ApiError && error.status === 422 && /password|senha/i.test(error.message)) {
+    return new StepError("A hospedagem recusou a senha gerada para o banco.", {
+      hint: "Tente de novo: o assistente gera outra senha.",
+    });
+  }
+  return null;
+}
 
 // ── E-mail de envio (#120) ────────────────────────────────────────────────
 
@@ -761,6 +780,7 @@ export function automaticEnv(ctx) {
       smtpFrom: mail ? p.mailAddress : "",
     },
     { authSecret: secrets.authSecret, installCode: secrets.installCode },
+    "automatic",
   );
   entries.push({ name: "SITE_NAME", value: p.siteName, secret: false });
   return entries;
@@ -782,10 +802,14 @@ const config = {
       // Só vale depois que a hospedagem aceitar: se a troca falhar, a próxima
       // tentativa troca de novo, em vez de gravar uma senha que o banco não tem.
       const password = generateDatabasePassword();
-      await client.patch(
-        `${V1}/accounts/${enc(p.username)}/databases/${enc(p.dbName)}/change-password`,
-        { password },
-      );
+      try {
+        await client.patch(
+          `${V1}/accounts/${enc(p.username)}/databases/${enc(p.dbName)}/change-password`,
+          { password },
+        );
+      } catch (error) {
+        throw passwordRefused(error) ?? error;
+      }
       secrets.dbPassword = password;
       ctx.log("    senha do banco trocada por uma nova, gerada no navegador");
     }
@@ -808,96 +832,144 @@ const config = {
   },
 };
 
+/** Opções do build da instalação; a atualização copia as do último build concluído. */
+export const BUILD_OPTIONS = {
+  node_version: NODE_VERSION,
+  app_type: "fastify",
+  root_directory: ".",
+  output_directory: "dist",
+  build_script: "build",
+  entry_file: "dist/server.js",
+  package_manager: "npm",
+};
+
+/**
+ * Clona a branch pública com o ZIP numa pasta nova do site e inicia o build
+ * desse ZIP. A hospedagem clona: o navegador não consegue enviar o arquivo
+ * (CORS do servidor de arquivos, #105). Devolve o estado inicial do build.
+ * @param {AutoContext} ctx
+ * @param {typeof BUILD_OPTIONS} options
+ * @param {string} message rótulo do deploy no histórico da hospedagem
+ */
+async function cloneAndBuild(ctx, options, message) {
+  const { client, progress: p } = ctx;
+  const directory = releaseDir(p.tag);
+  const cloned = await client.post(`${sitePath(p)}/git/repositories/deploy`, {
+    repository_url: `https://github.com/${p.repository}.git`,
+    branch: p.dist,
+    directory,
+  });
+  for (const line of stripAnsi(cloned?.output).trim().split("\n").slice(-5)) {
+    if (line) ctx.log(`    ${line}`);
+  }
+  if (!cloned?.is_success) {
+    throw new StepError("A hospedagem não conseguiu baixar a versão.", {
+      hint: "Costuma ser instabilidade passageira. Tente de novo em alguns minutos.",
+    });
+  }
+  return startBuild(ctx, options, `${directory}/open-real-estate-${p.tag}.zip`, message);
+}
+
+/**
+ * Inicia o build de um ZIP que já está no site (`archive`, relativo à pasta do
+ * site) e guarda o build no progresso. Devolve o estado inicial.
+ * @param {AutoContext} ctx
+ * @param {typeof BUILD_OPTIONS} options
+ * @param {string} archive
+ * @param {string} message rótulo do deploy no histórico da hospedagem
+ */
+async function startBuild(ctx, options, archive, message) {
+  const { client, progress: p } = ctx;
+  const build = await client.post(`${sitePath(p)}/nodejs/builds`, {
+    ...options,
+    source_type: "archive",
+    source_options: { archive_path: archive, message },
+  });
+  if (typeof build?.uuid !== "string") throw new StepError("A hospedagem não iniciou o build.");
+  p.buildUuid = build.uuid;
+  ctx.save();
+  return String(build.state ?? "pending");
+}
+
+/**
+ * Acompanha o build de `progress.buildUuid` até terminar. Um build que falha
+ * é esquecido: a próxima tentativa clona e monta de novo.
+ * @param {AutoContext} ctx
+ * @param {string} state estado já conhecido do build
+ * @param {string} hint o que fazer se o build falhar
+ */
+async function followBuild(ctx, state, hint) {
+  const { client, progress: p } = ctx;
+  let line = 0;
+  let wait = POLL.buildFirst;
+  let waited = 0;
+  while (state === "pending" || state === "running") {
+    if (waited > POLL.buildTimeout) {
+      throw new StepError("O build está demorando mais que o normal.", {
+        hint: "Tente de novo em alguns minutos: o assistente acompanha o mesmo build.",
+      });
+    }
+    await ctx.sleep(wait);
+    waited += wait;
+    wait = Math.min(Math.round(wait * 1.5), POLL.buildMax);
+    const build = await client.get(`${sitePath(p)}/nodejs/builds/${enc(p.buildUuid)}`);
+    state = String(build?.state ?? "");
+    line = await readBuildLog(ctx, line);
+  }
+  if (state === "completed") return;
+  try {
+    const analysis = await client.get(`${sitePath(p)}/nodejs/builds/${enc(p.buildUuid)}/analysis`);
+    if (typeof analysis?.analysis === "string") {
+      logText(ctx, "análise da hospedagem", htmlToText(analysis.analysis));
+      if (typeof analysis.solution === "string") {
+        logText(ctx, "sugestão", htmlToText(analysis.solution));
+      }
+    }
+  } catch {
+    // A análise é opcional (limite de 5 por minuto): o log já está no registro.
+  }
+  // Build terminado sem sucesso: a próxima tentativa clona e monta de novo,
+  // e uma retomada pode passar para a versão publicada no momento.
+  p.buildUuid = "";
+  ctx.save();
+  throw new StepError("A montagem do site (build) falhou.", { hint });
+}
+
+/**
+ * Estado do build em andamento no progresso, se houver.
+ * @param {AutoContext} ctx
+ */
+async function currentBuildState(ctx) {
+  const p = ctx.progress;
+  if (!p.buildUuid) return "";
+  const build = await ctx.client.get(`${sitePath(p)}/nodejs/builds/${enc(p.buildUuid)}`);
+  return String(build?.state ?? "");
+}
+
 /** @type {AutomaticStep} */
 const deploy = {
   id: "deploy",
   title: "Enviar a versão e montar o site",
   plan: (p) => `A versão ${p.tag}, montada (build) na própria hospedagem`,
   async run(ctx) {
-    const { client, progress: p } = ctx;
+    const p = ctx.progress;
     if (!p.tag || !p.dist || !p.repository) {
       throw new StepError("A versão para instalar não está definida.", { retry: false });
     }
-    let state = "";
-    if (p.buildUuid) {
-      const build = await client.get(`${sitePath(p)}/nodejs/builds/${enc(p.buildUuid)}`);
-      state = String(build?.state ?? "");
-      if (state === "completed") return `${p.tag} montada`;
-    }
+    let state = await currentBuildState(ctx);
+    if (state === "completed") return `${p.tag} montada`;
     if (state !== "pending" && state !== "running") {
-      // A hospedagem clona a branch pública com o ZIP da versão: o navegador
-      // não consegue enviar o arquivo (CORS do servidor de arquivos, #105).
-      const directory = releaseDir(p.tag);
-      const cloned = await client.post(`${sitePath(p)}/git/repositories/deploy`, {
-        repository_url: `https://github.com/${p.repository}.git`,
-        branch: p.dist,
-        directory,
-      });
-      for (const line of stripAnsi(cloned?.output).trim().split("\n").slice(-5)) {
-        if (line) ctx.log(`    ${line}`);
-      }
-      if (!cloned?.is_success) {
-        throw new StepError("A hospedagem não conseguiu baixar a versão.", {
-          hint: "Costuma ser instabilidade passageira. Tente de novo em alguns minutos.",
-        });
-      }
-      const build = await client.post(`${sitePath(p)}/nodejs/builds`, {
-        node_version: NODE_VERSION,
-        app_type: "fastify",
-        root_directory: ".",
-        output_directory: "dist",
-        build_script: "build",
-        entry_file: "dist/server.js",
-        package_manager: "npm",
-        source_type: "archive",
-        source_options: {
-          archive_path: `${directory}/open-real-estate-${p.tag}.zip`,
-          message: `Open Real Estate ${p.tag} (assistente de instalação)`,
-        },
-      });
-      if (typeof build?.uuid !== "string") throw new StepError("A hospedagem não iniciou o build.");
-      p.buildUuid = build.uuid;
-      ctx.save();
-      state = String(build.state ?? "pending");
+      state = await cloneAndBuild(
+        ctx,
+        BUILD_OPTIONS,
+        `Open Real Estate ${p.tag} (assistente de instalação)`,
+      );
     }
-    let line = 0;
-    let wait = POLL.buildFirst;
-    let waited = 0;
-    while (state === "pending" || state === "running") {
-      if (waited > POLL.buildTimeout) {
-        throw new StepError("O build está demorando mais que o normal.", {
-          hint: "Tente de novo em alguns minutos: o assistente acompanha o mesmo build.",
-        });
-      }
-      await ctx.sleep(wait);
-      waited += wait;
-      wait = Math.min(Math.round(wait * 1.5), POLL.buildMax);
-      const build = await client.get(`${sitePath(p)}/nodejs/builds/${enc(p.buildUuid)}`);
-      state = String(build?.state ?? "");
-      line = await readBuildLog(ctx, line);
-    }
-    if (state !== "completed") {
-      try {
-        const analysis = await client.get(
-          `${sitePath(p)}/nodejs/builds/${enc(p.buildUuid)}/analysis`,
-        );
-        if (typeof analysis?.analysis === "string") {
-          logText(ctx, "análise da hospedagem", htmlToText(analysis.analysis));
-          if (typeof analysis.solution === "string") {
-            logText(ctx, "sugestão", htmlToText(analysis.solution));
-          }
-        }
-      } catch {
-        // A análise é opcional (limite de 5 por minuto): o log já está no registro.
-      }
-      // Build terminado sem sucesso: a próxima tentativa clona e monta de novo,
-      // e uma retomada pode passar para a versão publicada no momento.
-      p.buildUuid = "";
-      ctx.save();
-      throw new StepError("A montagem do site (build) falhou.", {
-        hint: "Veja o registro técnico. Tente de novo; se repetir, baixe o registro e peça ajuda no projeto.",
-      });
-    }
+    await followBuild(
+      ctx,
+      state,
+      "Veja o registro técnico. Tente de novo; se repetir, baixe o registro e peça ajuda no projeto.",
+    );
     return `${p.tag} montada`;
   },
 };
@@ -1028,7 +1100,401 @@ export function details(p) {
     p.domainMode === "temp"
       ? "e-mail        sem caixa de envio (o endereço temporário não tem e-mail)"
       : `e-mail        caixa ${MAIL_LOCAL_PART}@ no e-mail ativo do domínio, se houver; SMTP ${MAIL_SMTP.host}:${MAIL_SMTP.port}, remetente igual à caixa`,
-    "variáveis     BASE_URL, DATABASE_URL, MEDIA_DIR, SITE_NAME, MIGRATE_ON_START, AUTH_SECRET, INSTALL_CODE e, com a caixa, SMTP_* (senhas e chaves geradas no navegador)",
+    "variáveis     BASE_URL, DATABASE_URL, MEDIA_DIR, SITE_NAME, MIGRATE_ON_START, AUTH_SECRET, INSTALL_CODE, INSTALL_METHOD e, com a caixa, SMTP_* (senhas e chaves geradas no navegador)",
     `origem        open-real-estate-${p.tag}.zip (release oficial), clonado da branch ${p.dist} de github.com/${p.repository}`,
   ];
 }
+
+// ── Atualização de um site já instalado (#133) ─────────────────────────────
+//
+// Só a versão muda: o banco, as variáveis, as fotos e o e-mail ficam como
+// estão, e o modo automático só aceita versões sem migração nem configuração
+// (lib/releases.js). A hospedagem troca a versão no ar só depois de um build
+// concluído; até lá, e se o build falhar, o site continua na anterior. Nada é
+// apagado: a pasta clonada da versão anterior fica no site, para voltar atrás.
+
+/** ZIP da release, como o build o registra: `<pasta>/open-real-estate-vX.Y.Z.zip`. */
+const RELEASE_ZIP = /(?:^|\/)open-real-estate-(v\d+\.\d+\.\d+)\.zip$/;
+
+/** Tipos de site que nunca são uma aplicação Node.js. */
+const NOT_NODE = ["wordpress", "builder", "horizons"];
+
+/**
+ * Versão do ZIP de um build; vazia quando o nome não segue o da release.
+ * @param {unknown} path
+ */
+export function versionFromArchive(path) {
+  return String(path ?? "").match(RELEASE_ZIP)?.[1] ?? "";
+}
+
+/**
+ * Builds Node.js do site. Um site sem aplicação Node.js não tem builds.
+ * @param {ApiClient} client
+ * @param {string} username
+ * @param {string} domain
+ */
+async function readBuilds(client, username, domain) {
+  try {
+    return await listAll(
+      client,
+      `${V1}/accounts/${enc(username)}/websites/${enc(domain)}/nodejs/builds`,
+    );
+  } catch (error) {
+    if (error instanceof ApiError && [404, 422].includes(error.status)) return [];
+    throw error;
+  }
+}
+
+/**
+ * O último build concluído (a versão no ar) e um build ainda em andamento.
+ * A ordem da lista não é garantida: decide a data de criação.
+ * @param {any[]} builds
+ */
+export function lastBuilds(builds) {
+  /** @param {any} build */
+  const time = (build) => Date.parse(String(build?.created_at ?? "")) || 0;
+  const sorted = [...builds].sort((a, b) => time(b) - time(a));
+  return {
+    completed: sorted.find((build) => build?.state === "completed") ?? null,
+    active:
+      sorted.find((build) => build?.state === "pending" || build?.state === "running") ?? null,
+  };
+}
+
+/**
+ * ZIP montado pelo assistente: `ore-release-vX.Y.Z-<6 letras>/open-real-estate-vX.Y.Z.zip`,
+ * com a mesma versão na pasta e no arquivo (o padrão de `releaseDir`). Um ZIP
+ * enviado pelo painel da hospedagem não tem essa pasta.
+ */
+const ASSISTANT_ARCHIVE =
+  /(?:^|\/)ore-release-(v\d+\.\d+\.\d+)-[a-z0-9]{6}\/open-real-estate-(v\d+\.\d+\.\d+)\.zip$/;
+
+/**
+ * Se a versão no ar foi montada pelo assistente.
+ * @param {unknown} archive
+ */
+export function builtByAssistant(archive) {
+  const match = String(archive ?? "").match(ASSISTANT_ARCHIVE);
+  return Boolean(match && match[1] === match[2]);
+}
+
+/**
+ * A versão anterior à no ar (#135): o build concluído mais recente, mais velho
+ * que o build no ar, de versão menor que a dele. Uma versão igual ou maior
+ * (por exemplo, a que a volta anterior deixou para trás) não é "anterior".
+ * @param {any[]} builds
+ * @returns {{ version: string, archive: string } | null}
+ */
+export function previousVersion(builds) {
+  /** @param {any} build */
+  const time = (build) => Date.parse(String(build?.created_at ?? "")) || 0;
+  const done = [...builds]
+    .filter((build) => build?.state === "completed")
+    .sort((a, b) => time(b) - time(a));
+  const live = versionFromArchive(done[0]?.options?.source_options?.archive_path);
+  if (!live) return null;
+  for (const build of done.slice(1)) {
+    const archive = String(build?.options?.source_options?.archive_path ?? "");
+    const version = versionFromArchive(archive);
+    if (version && compareTags(version, live) < 0) return { version, archive };
+  }
+  return null;
+}
+
+/**
+ * Opções do build novo: as do último build concluído, com as da instalação
+ * no lugar das que faltarem. O Node.js fica em 22 ou 24 (requisito do projeto).
+ * @param {any} options
+ * @returns {typeof BUILD_OPTIONS}
+ */
+export function buildOptionsFrom(options) {
+  const o = options && typeof options === "object" ? options : {};
+  /**
+   * @param {unknown} value
+   * @param {string} fallback
+   */
+  const text = (value, fallback) =>
+    typeof value === "string" && value.trim() && !CONTROL.test(value) ? value : fallback;
+  const node = Number(o.node_version);
+  return {
+    node_version: node === 22 || node === 24 ? node : NODE_VERSION,
+    app_type: text(o.app_type, BUILD_OPTIONS.app_type),
+    root_directory: text(o.root_directory, BUILD_OPTIONS.root_directory),
+    output_directory: text(o.output_directory, BUILD_OPTIONS.output_directory),
+    build_script: text(o.build_script, BUILD_OPTIONS.build_script),
+    entry_file: text(o.entry_file, BUILD_OPTIONS.entry_file),
+    package_manager: text(o.package_manager, BUILD_OPTIONS.package_manager),
+  };
+}
+
+/**
+ * Sites da conta com aplicação Node.js montada, com a versão no ar.
+ * @param {ApiClient} client
+ * @returns {Promise<import("../contract.js").InstalledSite[]>}
+ */
+export async function readSites(client) {
+  const candidates = (await listAll(client, `${V1}/websites`)).filter(
+    (item) =>
+      typeof item?.domain === "string" &&
+      typeof item?.username === "string" &&
+      item.username !== "" &&
+      !NOT_NODE.includes(String(item.website_type ?? "")),
+  );
+  /** @type {import("../contract.js").InstalledSite[]} */
+  const sites = [];
+  for (const item of candidates) {
+    const domain = item.domain.toLowerCase();
+    const builds = await readBuilds(client, item.username, domain);
+    const { completed, active } = lastBuilds(builds);
+    if (!completed) continue;
+    const options = completed.options ?? {};
+    const archive = String(options.source_options?.archive_path ?? "");
+    const git = options.source_type === "git";
+    sites.push({
+      domain,
+      username: item.username,
+      version: git ? "" : versionFromArchive(archive),
+      archive,
+      assistant: !git && builtByAssistant(archive),
+      previous: git ? null : previousVersion(builds),
+      blocked: git
+        ? "publicado pelo Git: atualize pelo roteiro de atualização"
+        : active
+          ? "há um build em andamento: espere terminar e conecte de novo"
+          : "",
+    });
+  }
+  return sites.sort((a, b) => a.domain.localeCompare(b.domain));
+}
+
+/** @type {AutomaticStep} */
+const updateDeploy = {
+  id: "deploy",
+  title: "Enviar a versão nova e montar o site",
+  plan: (p) =>
+    `A versão ${p.tag}, montada (build) na própria hospedagem com as mesmas opções da versão no ar`,
+  async run(ctx) {
+    const { client, progress: p } = ctx;
+    if (!p.tag || !p.dist || !p.repository || !p.username || !p.domain) {
+      throw new StepError("A atualização não está definida.", { retry: false });
+    }
+    // Roteiro guiado (#136): sem o backup confirmado, nenhum build começa.
+    if (p.guided && !p.backupConfirmed) {
+      throw new StepError("O backup do banco e da pasta das fotos não foi confirmado.", {
+        hint: "Volte, revise as versões e siga o roteiro: o assistente só monta a versão nova depois do backup.",
+        retry: false,
+      });
+    }
+    let state = await currentBuildState(ctx);
+    if (state === "completed") return `${p.tag} montada`;
+    if (state !== "pending" && state !== "running") {
+      const { completed, active } = lastBuilds(await readBuilds(client, p.username, p.domain));
+      if (active) {
+        throw new StepError("Há outro build em andamento neste site.", {
+          hint: "Espere ele terminar, alguns minutos, e tente de novo.",
+        });
+      }
+      const archive = String(completed?.options?.source_options?.archive_path ?? "");
+      const live = versionFromArchive(archive);
+      if (completed && live === p.tag) {
+        ctx.log(`    ${p.domain} já está na versão ${p.tag}`);
+        return `${p.tag} já estava no ar`;
+      }
+      // A revisão valeu para a versão que estava no ar: se ela mudou, revisa de novo.
+      if (!completed || archive !== p.fromArchive) {
+        throw new StepError(
+          `A versão no ar em ${p.domain} mudou desde a revisão${live ? ` (agora é a ${live})` : ""}.`,
+          {
+            hint: "Volte e revise de novo: o assistente confere as versões do intervalo.",
+            retry: false,
+          },
+        );
+      }
+      state = await cloneAndBuild(
+        ctx,
+        buildOptionsFrom(completed.options),
+        `Open Real Estate ${p.tag} (atualização de ${p.fromTag} pelo assistente)`,
+      );
+    }
+    await followBuild(
+      ctx,
+      state,
+      "O site continua na versão anterior. Veja o registro técnico e tente de novo; se repetir, baixe o registro e peça ajuda no projeto.",
+    );
+    return `${p.tag} montada`;
+  },
+};
+
+/** @type {AutomaticStep} */
+const updateCheck = {
+  ...check,
+  plan: () => "A conferência do log da aplicação depois do build",
+};
+
+/**
+ * Detalhes técnicos da revisão da atualização (sem segredos).
+ * @param {AutoProgress} p
+ */
+export function updateDetails(p) {
+  return [
+    `site          ${p.domain}`,
+    `versão        ${p.fromTag} → ${p.tag}`,
+    `origem        open-real-estate-${p.tag}.zip (release oficial), clonado da branch ${p.dist} de github.com/${p.repository} numa pasta nova`,
+    "build         as mesmas opções do último build concluído (Node.js, script de build, arquivo de entrada)",
+    `anterior      ${p.fromArchive || "(não informado)"}, mantido no site para voltar atrás`,
+    "não muda      banco de dados, variáveis, pasta das fotos e e-mail de envio",
+  ];
+}
+
+// ── Volta à versão anterior (#135) ─────────────────────────────────────────
+//
+// Só para um site montado pelo assistente e sem migração entre a versão
+// anterior e a no ar (lib/releases.js, reviewRollback). O build novo usa o ZIP
+// da versão anterior, na pasta que a atualização deixou no site. Se a pasta
+// não existir mais, o ZIP vem da branch `dist`, que guarda a versão mais
+// recente e a anterior a ela. Como na atualização, a hospedagem só troca a
+// versão no ar quando o build termina: se ele falhar, a versão atual fica.
+
+/**
+ * Erro de pedido que a hospedagem recusa (por exemplo, um arquivo que não
+ * existe), diferente de token, permissão, limite de requisições ou conflito
+ * com outro build em andamento (409), que não diz nada sobre o ZIP.
+ * @param {unknown} error
+ */
+function isRejected(error) {
+  return (
+    error instanceof ApiError &&
+    error.status >= 400 &&
+    error.status < 500 &&
+    ![401, 403, 409, 429].includes(error.status)
+  );
+}
+
+/** @param {AutoProgress} p */
+function rollbackMessage(p) {
+  return `Open Real Estate ${p.tag} (volta de ${p.fromTag} pelo assistente)`;
+}
+
+/**
+ * Inicia o build da versão anterior: pelo ZIP da pasta guardada e, se a
+ * hospedagem recusar o pedido, pela branch `dist`.
+ * @param {AutoContext} ctx
+ * @param {typeof BUILD_OPTIONS} options
+ */
+async function startRollback(ctx, options) {
+  const p = ctx.progress;
+  if (p.toArchive) {
+    try {
+      return await startBuild(ctx, options, p.toArchive, rollbackMessage(p));
+    } catch (error) {
+      if (!isRejected(error)) throw error;
+      ctx.log(
+        `    a hospedagem recusou o ZIP guardado (${p.toArchive}): ${error instanceof Error ? error.message : String(error)}`,
+      );
+      // Uma nova tentativa não repete a pasta que não serve.
+      p.toArchive = "";
+      ctx.save();
+    }
+  }
+  ctx.log(`    usando o ZIP da ${p.tag} que a branch ${p.dist} guarda`);
+  return cloneAndBuild(ctx, options, rollbackMessage(p));
+}
+
+/** @type {AutomaticStep} */
+const rollbackDeploy = {
+  id: "deploy",
+  title: "Montar de novo a versão anterior",
+  plan: (p) =>
+    `A versão ${p.tag}, montada (build) de novo a partir do ZIP dela, com as mesmas opções da versão no ar`,
+  async run(ctx) {
+    const { client, progress: p } = ctx;
+    if (!p.tag || !p.dist || !p.repository || !p.username || !p.domain || !p.fromArchive) {
+      throw new StepError("A volta não está definida.", { retry: false });
+    }
+    const hint =
+      "O site continua na versão atual. Veja o registro técnico e tente de novo; se repetir, baixe o registro e siga o roteiro de atualização para voltar pelo painel.";
+    /** O último build concluído é a versão no ar; a troca só vem depois do build novo. */
+    const live = async () => lastBuilds(await readBuilds(client, p.username, p.domain));
+    let state = await currentBuildState(ctx);
+    if (state === "completed") return `${p.tag} montada`;
+    if (state !== "pending" && state !== "running") {
+      const { completed, active } = await live();
+      if (active) {
+        throw new StepError("Há outro build em andamento neste site.", {
+          hint: "Espere ele terminar, alguns minutos, e tente de novo.",
+        });
+      }
+      const archive = String(completed?.options?.source_options?.archive_path ?? "");
+      if (completed && versionFromArchive(archive) === p.tag) {
+        ctx.log(`    ${p.domain} já está na versão ${p.tag}`);
+        return `${p.tag} já estava no ar`;
+      }
+      // A revisão valeu para a versão que estava no ar: se ela mudou, revisa de novo.
+      if (!completed || archive !== p.fromArchive) {
+        const now = versionFromArchive(archive);
+        throw new StepError(
+          `A versão no ar em ${p.domain} mudou desde a revisão${now ? ` (agora é a ${now})` : ""}.`,
+          {
+            hint: "Volte e revise de novo: o assistente confere a versão no ar e a anterior.",
+            retry: false,
+          },
+        );
+      }
+      state = await startRollback(ctx, buildOptionsFrom(completed.options));
+    }
+    try {
+      await followBuild(ctx, state, hint);
+    } catch (error) {
+      // Build terminado com falha (o progresso o esqueceu) a partir do ZIP guardado:
+      // pode ser que a pasta não exista mais. Tenta a branch `dist`.
+      if (!(error instanceof StepError) || p.buildUuid || !p.toArchive) throw error;
+      ctx.log(`    o build a partir do ZIP guardado (${p.toArchive}) falhou`);
+      p.toArchive = "";
+      ctx.save();
+      const { completed } = await live();
+      const fallback = await cloneAndBuild(
+        ctx,
+        buildOptionsFrom(completed?.options),
+        rollbackMessage(p),
+      );
+      await followBuild(
+        ctx,
+        fallback,
+        `${hint} A branch ${p.dist} só guarda a versão mais recente e a anterior a ela: se a ${p.tag} não está lá, volte pelo roteiro.`,
+      );
+    }
+    return `${p.tag} montada`;
+  },
+};
+
+/** @type {AutomaticStep} */
+const rollbackCheck = {
+  ...check,
+  plan: () => "A conferência do log da aplicação depois do build",
+};
+
+/**
+ * Detalhes técnicos da revisão da volta (sem segredos).
+ * @param {AutoProgress} p
+ */
+export function rollbackDetails(p) {
+  return [
+    `site          ${p.domain}`,
+    `versão        ${p.fromTag} → ${p.tag} (volta à versão anterior)`,
+    p.toArchive
+      ? `origem        ${p.toArchive}, a pasta que ficou no site; se ela não servir, open-real-estate-${p.tag}.zip da branch ${p.dist} de github.com/${p.repository}`
+      : `origem        open-real-estate-${p.tag}.zip, clonado da branch ${p.dist} de github.com/${p.repository} numa pasta nova`,
+    "build         as mesmas opções do último build concluído (Node.js, script de build, arquivo de entrada)",
+    `atual         ${p.fromArchive || "(não informado)"}, continua no site`,
+    "não muda      banco de dados, variáveis, pasta das fotos e e-mail de envio",
+  ];
+}
+
+/** @type {import("../contract.js").UpdateAdapter} */
+export const update = {
+  readSites,
+  steps: [updateDeploy, updateCheck],
+  details: updateDetails,
+  rollbackSteps: [rollbackDeploy, rollbackCheck],
+  rollbackDetails,
+};

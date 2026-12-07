@@ -109,6 +109,9 @@ describe("página Contato", async () => {
     expect(body).toContain('href="mailto:contato@imobiliaria.example"');
     expect(body).toContain("Rua &lt;Exemplo>, 100 &amp; Centro");
     expect(body).toContain('href="geo:0,0?q=Rua%20%3CExemplo%3E%2C%20100%20%26%20Centro"');
+    expect(body).toContain(
+      'href="https://www.openstreetmap.org/search?query=Rua%20%3CExemplo%3E%2C%20100%20%26%20Centro"',
+    );
     expect(body).toContain("Segunda a sexta, 9h às 18h\nSábado, 9h às 13h");
     // Nenhum dado de visitante é coletado: a página não tem formulário nem iframe.
     expect(body).not.toMatch(/<form|<iframe/);

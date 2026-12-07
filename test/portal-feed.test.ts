@@ -1,0 +1,622 @@
+import { randomUUID } from "node:crypto";
+import { readFileSync } from "node:fs";
+import { PassThrough } from "node:stream";
+import { eq } from "drizzle-orm";
+import { afterAll, beforeEach, describe, expect, it } from "vitest";
+import { validateXML } from "xmllint-wasm";
+import {
+  addOffer,
+  createListing,
+  findProperty,
+  publishOffer,
+  setOfferAvailability,
+  withdrawOffer,
+} from "../src/catalog/catalog.js";
+import type { PropertyInput } from "../src/catalog/forms.js";
+import { parseProperty } from "../src/catalog/forms.js";
+import { noConditions, parsePostalCode, publicLocation } from "../src/catalog/model.js";
+import { findCity } from "../src/catalog/places.js";
+import { appSettings, offers, portalFeedKeys, propertyPhotos } from "../src/db/schema.js";
+import type { ImageFormat } from "../src/media/images.js";
+import { PORTAL_FEED_PATH, PORTAL_FEED_RATE_LIMIT_PER_MINUTE } from "../src/portals/keys.js";
+import { charCount, xmlSafe } from "../src/portals/vrsync.js";
+import { readAgo } from "../src/routes/panel/portals.js";
+import { identityRows, SITE_KEYS } from "../src/site/settings.js";
+import {
+  browse,
+  type CookieJar,
+  csrfToken,
+  loginWithLink,
+  type SeededUsers,
+  seedBroker,
+  seedUsers,
+} from "./auth-helpers.js";
+import {
+  createTestApp,
+  expectNoThirdPartyData,
+  resetAuthData,
+  resetCatalogData,
+  seedNeighborhood,
+  seedThirdPartyData,
+  TEST_BASE_URL,
+} from "./helpers.js";
+
+const XSD = readFileSync(new URL("../docs/api/vrsync/vrsync.xsd", import.meta.url), "utf8");
+
+/** Valida o XML no esquema VRSync de docs/api/vrsync/ e devolve os erros. */
+async function schemaErrors(xml: string): Promise<string[]> {
+  const result = await validateXML({
+    xml: { fileName: "feed.xml", contents: xml },
+    schema: { fileName: "vrsync.xsd", contents: XSD },
+  });
+  return result.errors.map((error) => error.rawMessage);
+}
+
+const DESCRIPTION =
+  "Apartamento ventilado no terceiro andar, a quatro quadras da orla, com varanda e duas vagas.";
+
+const apartment: PropertyInput = {
+  type: "apartment",
+  title: "Apartamento de 3 quartos perto da praia",
+  description: DESCRIPTION,
+  bedrooms: 3,
+  bathrooms: 2,
+  parkingSpaces: 2,
+  builtArea: 92.5,
+  landArea: null,
+  cityCode: 2925303, // Porto Seguro (BA)
+  city: "",
+  neighborhoodId: null,
+  reference: "Rua Escondida, 123",
+  postalCode: "45810000",
+  latitude: "-16.443210",
+  longitude: "-39.065430",
+  locationPrecision: "neighborhood",
+};
+
+/** Endereço do feed com a chave, lido da tela do dono. */
+function feedUrlFrom(html: string): string {
+  const match = html.match(
+    /value="(https?:\/\/[^"]+\/feed\/vrsync\.xml\?chave=[A-Za-z0-9_-]{43})"/,
+  );
+  if (!match?.[1]) throw new Error("Página sem o endereço do feed.");
+  return match[1].replaceAll("&amp;", "&");
+}
+
+describe("feed VRSync para os portais", async () => {
+  const logStream = new PassThrough();
+  const log: string[] = [];
+  logStream.on("data", (chunk) => log.push(String(chunk)));
+  const { app, db, mailer } = await createTestApp({ LOG_LEVEL: "info" }, { logStream });
+  let users: SeededUsers;
+  let owner: CookieJar;
+  afterAll(async () => {
+    await db.delete(portalFeedKeys);
+    await resetCatalogData(db);
+    await app.close();
+  });
+
+  beforeEach(async () => {
+    await db.delete(portalFeedKeys);
+    await resetCatalogData(db);
+    await resetAuthData(db);
+    mailer.messages.length = 0;
+    users = await seedUsers(db);
+    await db
+      .insert(appSettings)
+      .values([
+        ...identityRows({ name: "Imobiliária Exemplo", city: "Porto Seguro", color: "#1f5f8b" }),
+        { key: SITE_KEYS.whatsapp, value: "5573999990000" },
+        { key: SITE_KEYS.email, value: "contato@imobiliaria.example.com" },
+      ]);
+    owner = await loginWithLink(app, mailer, users.owner.email);
+  });
+
+  /** Caminho relativo (o inject não fala com o host) de um endereço absoluto. */
+  const pathOf = (url: string) => {
+    const parsed = new URL(url);
+    return `${parsed.pathname}${parsed.search}`;
+  };
+  const read = (url: string) => app.inject({ method: "GET", url: pathOf(url) });
+
+  async function post(jar: CookieJar, url: string, form: Record<string, string> = {}) {
+    const csrf = await csrfToken(app, jar, "/painel/seguranca");
+    return browse(app, jar, { method: "POST", url, form: { _csrf: csrf, ...form } });
+  }
+
+  /** Liga o feed (ou troca a chave) pela tela e devolve o endereço mostrado. */
+  async function enable(): Promise<string> {
+    const response = await post(owner, "/painel/portais/chave");
+    expect(response.statusCode).toBe(303);
+    const page = await browse(app, owner, { url: "/painel/portais" });
+    return feedUrlFrom(page.body);
+  }
+
+  /** Fotos fictícias (só as linhas: o feed leva os endereços). */
+  async function seedPhotos(
+    propertyId: string,
+    count: number,
+    file: { format?: ImageFormat; byteSize?: number; width?: number; height?: number } = {},
+  ) {
+    const now = new Date();
+    const extension = { jpeg: "jpg", png: "png", webp: "webp" }[file.format ?? "jpeg"];
+    const keys: string[] = [];
+    for (let position = 1; position <= count; position++) {
+      const storageKey = `${randomUUID()}.${extension}`;
+      keys.push(storageKey);
+      await db.insert(propertyPhotos).values({
+        id: randomUUID(),
+        propertyId,
+        storageKey,
+        format: file.format ?? "jpeg",
+        width: file.width ?? 1600,
+        height: file.height ?? 1067,
+        byteSize: file.byteSize ?? 400_000,
+        position,
+        createdAt: now,
+        updatedAt: now,
+      });
+    }
+    return keys;
+  }
+
+  async function offerIdOf(propertyId: string, purpose: "sale" | "rent"): Promise<string> {
+    const offer = (await findProperty(db, propertyId))?.offers.find((o) => o.purpose === purpose);
+    if (!offer) throw new Error("oferta não criada");
+    return offer.id;
+  }
+
+  /**
+   * Imóvel com venda (e, se pedido, aluguel) publicados e 5 fotos JPG: pronto
+   * para os portais. Devolve os ids.
+   */
+  async function seedListing(
+    property: Partial<PropertyInput> = {},
+    { rent = false, photos = 5 }: { rent?: boolean; photos?: number } = {},
+  ) {
+    const neighborhoodId = await seedNeighborhood(db, "Centro");
+    const id = await createListing(
+      db,
+      { ...apartment, neighborhoodId, ...property },
+      {
+        purpose: "sale",
+        priceCents: 52_000_050,
+        terms: {
+          condoFeeCents: 70_000,
+          iptuCents: 150_000,
+          iptuPeriod: "year",
+          conditions: { ...noConditions(), acceptsFinancing: true, documentsOk: true },
+        },
+      },
+    );
+    const sale = (await findProperty(db, id))?.offers[0];
+    if (!sale) throw new Error("oferta não criada");
+    await publishOffer(db, id, sale.id);
+    let rentId: string | undefined;
+    if (rent) {
+      await addOffer(db, id, {
+        purpose: "rent",
+        priceCents: 280_000,
+        terms: {
+          condoFeeCents: 65_000,
+          iptuCents: 144_000,
+          iptuPeriod: "year",
+          conditions: {
+            ...noConditions(),
+            furnished: true,
+            acceptsPets: true,
+            securityDeposit: true,
+            suretyInsurance: true,
+          },
+        },
+      });
+      rentId = await offerIdOf(id, "rent");
+      await publishOffer(db, id, rentId);
+    }
+    const photoKeys = await seedPhotos(id, photos);
+    return { id, saleId: sale.id, rentId, photoKeys };
+  }
+
+  describe("endereço e chave", () => {
+    it("começa desligado: a tela oferece gerar o endereço e o feed responde 404", async () => {
+      await seedListing();
+      const page = await browse(app, owner, { url: "/painel/portais" });
+      expect(page.statusCode).toBe(200);
+      expect(page.body).toContain("Publicar em portais");
+      expect(page.body).toContain("Desligado");
+      expect(page.body).toContain("Gerar o endereço do feed");
+      expect((await app.inject({ url: PORTAL_FEED_PATH })).statusCode).toBe(404);
+      expect(
+        (await app.inject({ url: `${PORTAL_FEED_PATH}?chave=${"A".repeat(43)}` })).statusCode,
+      ).toBe(404);
+    });
+
+    it("gera o endereço, entrega o XML e mostra quando o feed foi lido", async () => {
+      await seedListing();
+      const url = await enable();
+      expect(url.startsWith(`${TEST_BASE_URL}${PORTAL_FEED_PATH}?chave=`)).toBe(true);
+      const [row] = await db.select().from(portalFeedKeys);
+      expect(row?.createdByUserId).toBe(users.owner.id);
+      // A chave não é guardada: o banco tem só o id da linha.
+      const key = new URL(url).searchParams.get("chave") ?? "";
+      expect(JSON.stringify(row)).not.toContain(key);
+
+      let page = await browse(app, owner, { url: "/painel/portais" });
+      expect(page.body).toContain("Ativo · ainda não lido");
+
+      const response = await read(url);
+      expect(response.statusCode).toBe(200);
+      expect(response.headers["content-type"]).toBe("application/xml; charset=utf-8");
+      expect(response.headers["cache-control"]).toBe("no-store");
+      expect(response.headers["referrer-policy"]).toBe("no-referrer");
+      expect(await schemaErrors(response.body)).toEqual([]);
+
+      const [after] = await db.select().from(portalFeedKeys);
+      expect(after?.lastReadAt).toBeInstanceOf(Date);
+      page = await browse(app, owner, { url: "/painel/portais" });
+      expect(page.body).toContain("Ativo · lido há poucos minutos");
+      expect(page.body).toContain("Última leitura em");
+      // A chave nunca vai para o log, nem na leitura nem na tela.
+      expect(log.join("")).not.toContain(key);
+    });
+
+    it("não leva dados de terceiros (teste-sentinela do ADR-011)", async () => {
+      const { id, saleId } = await seedListing();
+      await seedThirdPartyData(db, { propertyId: id, offerId: saleId }, "Sentinela174");
+      const response = await read(await enable());
+      expect(response.statusCode).toBe(200);
+      expect(response.body).toContain("<Listing>");
+      expectNoThirdPartyData(response.body, "Sentinela174");
+    });
+
+    it("trocar a chave faz o endereço antigo responder 404", async () => {
+      await seedListing();
+      const first = await enable();
+      expect((await read(first)).statusCode).toBe(200);
+
+      const confirm = await browse(app, owner, { url: "/painel/portais/chave" });
+      expect(confirm.statusCode).toBe(200);
+      expect(confirm.body).toContain("Trocar a chave do feed?");
+      const response = await post(owner, "/painel/portais/chave");
+      expect(response.headers.location).toBe("/painel/portais?aviso=chave-trocada");
+      const page = await browse(app, owner, { url: "/painel/portais?aviso=chave-trocada" });
+      expect(page.body).toContain("O endereço antigo deixou de funcionar");
+      const second = feedUrlFrom(page.body);
+
+      expect(second).not.toBe(first);
+      expect((await read(first)).statusCode).toBe(404);
+      expect((await read(second)).statusCode).toBe(200);
+      const rows = await db.select().from(portalFeedKeys);
+      expect(rows.filter((row) => row.revokedAt === null)).toHaveLength(1);
+    });
+
+    it("desligar o feed faz o endereço responder 404", async () => {
+      const url = await enable();
+      const confirm = await browse(app, owner, { url: "/painel/portais/desligar" });
+      expect(confirm.body).toContain("Desligar o feed dos portais?");
+      const response = await post(owner, "/painel/portais/desligar");
+      expect(response.headers.location).toBe("/painel/portais?aviso=desligado");
+      expect((await read(url)).statusCode).toBe(404);
+      const page = await browse(app, owner, { url: "/painel/portais" });
+      expect(page.body).toContain("Gerar o endereço do feed");
+      const again = await post(owner, "/painel/portais/desligar");
+      expect(again.headers.location).toBe("/painel/portais?aviso=nao-ligado");
+    });
+
+    it("recusa chave errada ou fora do formato com 404", async () => {
+      const url = await enable();
+      const key = new URL(url).searchParams.get("chave") ?? "";
+      const wrong = `${key.slice(0, -1)}${key.endsWith("A") ? "B" : "A"}`;
+      expect((await app.inject({ url: `${PORTAL_FEED_PATH}?chave=${wrong}` })).statusCode).toBe(
+        404,
+      );
+      expect((await app.inject({ url: `${PORTAL_FEED_PATH}?chave=abc` })).statusCode).toBe(404);
+      expect((await app.inject({ url: `${PORTAL_FEED_PATH}?chave=` })).statusCode).toBe(404);
+      // Fora do formato da consulta: o mesmo 404, nunca o 400 da validação.
+      const long = "A".repeat(101);
+      expect((await app.inject({ url: `${PORTAL_FEED_PATH}?chave=${long}` })).statusCode).toBe(404);
+      expect((await app.inject({ url: `${PORTAL_FEED_PATH}?foo=1` })).statusCode).toBe(404);
+      // Um parâmetro a mais do portal (contra cache) não impede a leitura.
+      expect((await app.inject({ url: `${url}&_=123` })).statusCode).toBe(200);
+    });
+
+    it("limita as leituras por chave", async () => {
+      const url = await enable();
+      for (let i = 0; i < PORTAL_FEED_RATE_LIMIT_PER_MINUTE; i++) {
+        expect((await read(url)).statusCode).toBe(200);
+      }
+      expect((await read(url)).statusCode).toBe(429);
+    });
+  });
+
+  describe("acesso à tela", () => {
+    it("exige sessão", async () => {
+      const response = await app.inject({ method: "GET", url: "/painel/portais" });
+      expect(response.statusCode).toBe(303);
+      expect(response.headers.location).toBe("/entrar");
+    });
+
+    it("é só do dono: assistente e corretor recebem 403", async () => {
+      const { id, saleId } = await seedListing();
+      const assistant = await loginWithLink(app, mailer, users.assistant.email);
+      const broker = await seedBroker(db);
+      const brokerJar = await loginWithLink(app, mailer, broker.email);
+      for (const jar of [assistant, brokerJar]) {
+        expect((await browse(app, jar, { url: "/painel/portais" })).statusCode).toBe(403);
+        expect((await post(jar, "/painel/portais/chave")).statusCode).toBe(403);
+        expect((await post(jar, "/painel/portais/desligar")).statusCode).toBe(403);
+        const share = await post(jar, `/painel/portais/ofertas/${saleId}`, { enviar: "0" });
+        expect(share.statusCode).toBe(403);
+      }
+      expect(await db.select().from(portalFeedKeys)).toHaveLength(0);
+      expect((await findProperty(db, id))?.offers[0]?.shareOnPortals).toBe(true);
+    });
+
+    it("recusa POST sem CSRF", async () => {
+      const response = await browse(app, owner, {
+        method: "POST",
+        url: "/painel/portais/chave",
+        form: {},
+      });
+      expect(response.statusCode).toBe(403);
+      expect(await db.select().from(portalFeedKeys)).toHaveLength(0);
+    });
+
+    it("fica no item de menu Google e portais, com link a partir da tela do Google", async () => {
+      const page = await browse(app, owner, { url: "/painel/portais" });
+      expect(page.body).toContain("Google e portais");
+      expect(page.body).toMatch(/href="\/painel\/google" aria-current="page"/);
+      const google = await browse(app, owner, { url: "/painel/google" });
+      expect(google.body).toContain('href="/painel/portais"');
+    });
+  });
+
+  describe("ofertas no feed", () => {
+    it("valida no esquema com venda e aluguel e leva só o que o anúncio mostra", async () => {
+      const { id, photoKeys } = await seedListing({}, { rent: true });
+      const rentOnly = await seedListing(
+        {
+          type: "house",
+          subtype: "sobrado",
+          title: "Sobrado com quintal perto da praça",
+          landArea: 300,
+          locationPrecision: "point",
+          postalCode: "45807000",
+        },
+        { photos: 6 },
+      );
+      // A casa só para alugar: tira a venda.
+      await withdrawOffer(db, rentOnly.id, rentOnly.saleId);
+      await addOffer(db, rentOnly.id, { purpose: "rent", priceCents: 190_000 });
+      await publishOffer(db, rentOnly.id, await offerIdOf(rentOnly.id, "rent"));
+
+      const xml = (await read(await enable())).body;
+      expect(await schemaErrors(xml)).toEqual([]);
+      expect(xml.match(/<Listing>/g)).toHaveLength(2);
+
+      // Venda e aluguel do mesmo imóvel num Listing só.
+      expect(xml).toContain(`<ListingID>${id}</ListingID>`);
+      expect(xml).toContain("<TransactionType>Sale/Rent</TransactionType>");
+      // R$ 520.000,50 → 520001: reais inteiros, meio para cima.
+      expect(xml).toContain('<ListPrice currency="BRL">520001</ListPrice>');
+      expect(xml).toContain('<RentalPrice currency="BRL" period="Monthly">2800</RentalPrice>');
+      // Condomínio e IPTU do aluguel.
+      expect(xml).toContain(
+        '<PropertyAdministrationFee currency="BRL">650</PropertyAdministrationFee>',
+      );
+      expect(xml).toContain('<Iptu currency="BRL" period="Yearly">1440</Iptu>');
+      // 92,5 m² → 93.
+      expect(xml).toContain('<LivingArea unit="square metres">93</LivingArea>');
+      expect(xml).toContain("<PropertyType>Residential / Apartment</PropertyType>");
+      expect(xml).toContain("<Feature>Furnished</Feature>");
+      expect(xml).toContain("<Feature>Pets Allowed</Feature>");
+      expect(xml).toContain("<Warranty>SECURITY_DEPOSIT</Warranty>");
+      expect(xml).toContain("<Warranty>INSURANCE_GUARANTEE</Warranty>");
+      expect(xml).toContain("<PostalCode>45810-000</PostalCode>");
+      expect(xml).toContain("<![CDATA[Bahia]]>");
+      expect(xml).toContain('<State abbreviation="BA">');
+      expect(xml).toContain(
+        `<Item medium="image" primary="true">${TEST_BASE_URL}/fotos/${photoKeys[0]}</Item>`,
+      );
+      expect(xml).toContain("<Email>contato@imobiliaria.example.com</Email>");
+      expect(xml).toContain("<Telephone>(73) 99999-0000</Telephone>");
+
+      // A casa: só aluguel, subtipo sobrado, ponto autorizado.
+      expect(xml).toContain(`<ListingID>${rentOnly.id}</ListingID>`);
+      expect(xml).toContain("<TransactionType>For Rent</TransactionType>");
+      expect(xml).toContain("<PropertyType>Residential / Sobrado</PropertyType>");
+      expect(xml).toContain("<Latitude>-16.44321</Latitude>");
+
+      // Nada além do que o anúncio mostra: a referência nunca vai; o ponto do
+      // apartamento (precisão bairro) também não.
+      expect(xml).not.toContain("Rua Escondida");
+      expect(xml.match(/<Latitude>/g)).toHaveLength(1);
+      // Condições sem equivalente não viram nada; nada do painel nem de pessoas.
+      expect(xml).not.toContain("acceptsFinancing");
+      expect(xml).not.toContain(users.owner.email);
+      expect(xml).toContain('displayAddress="Neighborhood"');
+      expect(xml).not.toMatch(/<Address>|<StreetNumber>/);
+    });
+
+    it("oferta indisponível, retirada ou desmarcada sai do feed na leitura seguinte", async () => {
+      const { id, saleId, rentId } = await seedListing({}, { rent: true });
+      const url = await enable();
+      expect((await read(url)).body).toContain("<TransactionType>Sale/Rent</TransactionType>");
+
+      await setOfferAvailability(db, id, saleId, false);
+      let xml = (await read(url)).body;
+      expect(xml).toContain("<TransactionType>For Rent</TransactionType>");
+      expect(xml).not.toContain("<ListPrice");
+      let page = await browse(app, owner, { url: "/painel/portais" });
+      expect(page.body).toContain("Indisponível: sai do feed sozinha");
+
+      const response = await post(owner, `/painel/portais/ofertas/${rentId}`, { enviar: "0" });
+      expect(response.headers.location).toBe("/painel/portais?aviso=fora-do-feed#ofertas");
+      xml = (await read(url)).body;
+      expect(xml).not.toContain("<Listing>");
+      expect(await schemaErrors(xml)).toEqual([]);
+      page = await browse(app, owner, { url: "/painel/portais" });
+      expect(page.body).toContain("Fora do feed");
+
+      await post(owner, `/painel/portais/ofertas/${rentId}`, { enviar: "1" });
+      await setOfferAvailability(db, id, saleId, true);
+      expect((await read(url)).body).toContain("Sale/Rent");
+      await withdrawOffer(db, id, saleId);
+      xml = (await read(url)).body;
+      expect(xml).toContain("<TransactionType>For Rent</TransactionType>");
+      page = await browse(app, owner, { url: "/painel/portais" });
+      expect(page.body).toContain("Retirada do site");
+    });
+
+    it("oferta sem os campos exigidos mostra a pendência e não entra", async () => {
+      await seedListing({ postalCode: null, title: "Apartamento novo ok" });
+      const short = await seedListing(
+        { title: "Casa", description: "Curta.", subtype: null, type: "commercial" },
+        { photos: 2 },
+      );
+      const hidden = await seedListing({ locationPrecision: "city", title: "Terreno de esquina" });
+      const url = await enable();
+      const xml = (await read(url)).body;
+      expect(xml).not.toContain("<Listing>");
+      expect(await schemaErrors(xml)).toEqual([]);
+
+      const page = await browse(app, owner, { url: "/painel/portais" });
+      expect(page.body).toContain("Pendente: os portais recusam");
+      expect(page.body).toContain("Falta o CEP: os portais recusam sem ele");
+      expect(page.body).toContain("O título precisa ter de 10 a 100 caracteres (tem 4)");
+      expect(page.body).toContain("A descrição precisa ter de 50 a 3.000 caracteres (tem 6)");
+      expect(page.body).toContain("Os portais pedem pelo menos 5 fotos (tem 2)");
+      expect(page.body).toContain("Escolha o subtipo do imóvel comercial");
+      expect(page.body).toContain("O anúncio não mostra o bairro");
+      expect(page.body).toContain("0 ofertas vão para os portais agora.");
+      expect(short.id).not.toBe(hidden.id);
+    });
+
+    it("foto PNG ou JPEG grande vai pela variante JPEG; grande demais vira pendência", async () => {
+      const { id } = await seedListing({}, { photos: 4 });
+      const [png] = await seedPhotos(id, 1, { format: "png" });
+      const url = await enable();
+      let xml = (await read(url)).body;
+      expect(await schemaErrors(xml)).toEqual([]);
+      const uuid = png?.slice(0, 36);
+      expect(xml).toContain(`${TEST_BASE_URL}/fotos/${uuid}-1600.jpg`);
+      expect(xml).not.toContain(`/fotos/${png}`);
+
+      await seedPhotos(id, 1, { format: "webp", width: 8000, height: 6000 });
+      xml = (await read(url)).body;
+      expect(xml).not.toContain("<Listing>");
+      const page = await browse(app, owner, { url: "/painel/portais" });
+      expect(page.body).toContain("Uma foto é grande demais para virar JPG");
+    });
+
+    it("sem o e-mail do site, nenhuma oferta entra e a tela avisa", async () => {
+      await seedListing();
+      await db.delete(appSettings).where(eq(appSettings.key, SITE_KEYS.email));
+      const url = await enable();
+      const xml = (await read(url)).body;
+      expect(xml).not.toContain("<Listing>");
+      const page = await browse(app, owner, { url: "/painel/portais" });
+      expect(page.body).toContain("Falta o e-mail do site");
+      expect(page.body).toContain("Aguarda o e-mail do site");
+    });
+
+    it("oferta nova vai para os portais por padrão", async () => {
+      const { saleId } = await seedListing();
+      const [row] = await db.select().from(offers).where(eq(offers.id, saleId));
+      expect(row?.shareOnPortals).toBe(true);
+      const page = await browse(app, owner, { url: "/painel/portais" });
+      expect(page.body).toContain("No feed");
+      expect(page.body).toContain("1 oferta vai para os portais agora.");
+    });
+  });
+
+  describe("CEP e subtipo no cadastro", () => {
+    it("o formulário grava o CEP e o subtipo e recusa os inválidos", async () => {
+      const city = await findCity(db, 2925303);
+      const neighborhoodId = await seedNeighborhood(db, "Centro");
+      const form = {
+        type: "apartment",
+        subtype: "penthouse",
+        title: "Cobertura com vista",
+        description: "",
+        state: "BA",
+        cityCode: "2925303",
+        neighborhoodId,
+        postalCode: "45810-000",
+        locationPrecision: "neighborhood",
+      };
+      // Na conferência pura, sem o bairro lido do banco: só o município.
+      const unit = { ...form, neighborhoodId: "", locationPrecision: "city" };
+      const ok = parseProperty(unit, city);
+      expect(ok.ok && ok.value.postalCode).toBe("45810000");
+      expect(ok.ok && ok.value.subtype).toBe("penthouse");
+
+      const bad = parseProperty({ ...unit, postalCode: "4581", subtype: "office" }, city);
+      expect(bad.ok).toBe(false);
+      if (!bad.ok) {
+        expect(bad.errors.postalCode).toContain("8 números");
+        expect(bad.errors.subtype).toContain("subtipo do tipo escolhido");
+      }
+
+      const csrf = await csrfToken(app, owner, "/painel/imoveis/novo");
+      const created = await browse(app, owner, {
+        method: "POST",
+        url: "/painel/imoveis",
+        form: { _csrf: csrf, ...form, purpose: "sale", price: "900.000" },
+      });
+      expect(created.statusCode).toBe(303);
+      const propertyId = String(created.headers.location).split("/")[3]?.split("?")[0] ?? "";
+      const saved = await findProperty(db, propertyId);
+      expect(saved?.postalCode).toBe("45810000");
+      expect(saved?.subtype).toBe("penthouse");
+      const edit = await browse(app, owner, { url: `/painel/imoveis/${propertyId}` });
+      expect(edit.body).toContain('value="45810-000"');
+      expect(edit.body).toMatch(/<option value="penthouse" selected/);
+    });
+
+    it("o site mostra o CEP só a partir da referência", () => {
+      const location = {
+        city: "Porto Seguro",
+        state: "BA",
+        neighborhood: "Centro",
+        reference: "Perto da praça",
+        postalCode: "45810000",
+        latitude: null,
+        longitude: null,
+      };
+      expect(publicLocation({ ...location, locationPrecision: "city" }).postalCode).toBeUndefined();
+      expect(
+        publicLocation({ ...location, locationPrecision: "neighborhood" }).postalCode,
+      ).toBeUndefined();
+      expect(publicLocation({ ...location, locationPrecision: "reference" }).postalCode).toBe(
+        "45810-000",
+      );
+    });
+  });
+
+  describe("regras", () => {
+    it("lê o CEP com ou sem hífen e ponto", () => {
+      expect(parsePostalCode("45810-000")).toBe("45810000");
+      expect(parsePostalCode("45810000")).toBe("45810000");
+      expect(parsePostalCode("45.810-000")).toBe("45810000");
+      expect(parsePostalCode("4581-000")).toBeNull();
+      expect(parsePostalCode("abcde-fgh")).toBeNull();
+    });
+
+    it("conta caracteres como o esquema e tira os proibidos no XML", () => {
+      expect(charCount("Ação 🏠")).toBe(6);
+      expect(xmlSafe("a\u0000b\u0008c\nd")).toBe("abc\nd");
+    });
+
+    it("diz há quanto tempo o feed foi lido", () => {
+      const now = new Date("2026-12-03T12:00:00Z");
+      const ago = (minutes: number) => new Date(now.getTime() - minutes * 60_000);
+      expect(readAgo(null, now)).toBe("ainda não lido");
+      expect(readAgo(ago(3), now)).toBe("lido há poucos minutos");
+      expect(readAgo(ago(25), now)).toBe("lido há 25 min");
+      expect(readAgo(ago(180), now)).toBe("lido há 3 h");
+      expect(readAgo(ago(60 * 24), now)).toBe("lido há 1 dia");
+      expect(readAgo(ago(60 * 72), now)).toBe("lido há 3 dias");
+    });
+  });
+});

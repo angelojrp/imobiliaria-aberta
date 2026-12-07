@@ -1,12 +1,19 @@
 import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
-import type { Role } from "../db/schema.js";
+import { ROLES, type Role } from "../db/schema.js";
 import { AUTH_BASE_PATH, type Auth, CLIENT_IP_HEADER } from "./auth.js";
 
 /** Usuário e sessão do painel, conferidos no banco a cada requisição. */
 export interface PanelContext {
   user: { id: string; name: string; email: string; role: Role };
   session: { id: string; createdAt: Date };
+  /**
+   * Pessoa da Equipe ligada ao acesso do corretor (#139), lida a cada requisição
+   * pelo hook do painel; null para os outros papéis ou sem ligação.
+   */
+  memberId: string | null;
 }
+
+const isRole = (value: unknown): value is Role => ROLES.includes(value as Role);
 
 /** Converte os cabeçalhos da requisição para o Better Auth, com o IP calculado pelo Fastify. */
 export function authHeaders(request: FastifyRequest): Headers {
@@ -35,10 +42,11 @@ export async function loadPanelContext(
   const found = result.response;
   if (!found) return null;
   const role = found.user.role;
-  if (role !== "owner" && role !== "assistant") return null;
+  if (!isRole(role)) return null;
   return {
     user: { id: found.user.id, name: found.user.name, email: found.user.email, role },
     session: { id: found.session.id, createdAt: new Date(found.session.createdAt) },
+    memberId: null,
   };
 }
 

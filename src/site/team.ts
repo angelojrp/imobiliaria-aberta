@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { and, asc, count, eq, inArray } from "drizzle-orm";
+import { and, asc, count, eq, inArray, isNull } from "drizzle-orm";
 import type { Database } from "../db/client.js";
 import { teamMembers } from "../db/schema.js";
 import { IMAGE_EXTENSIONS, type ImageFormat, type SanitizedImage } from "../media/images.js";
@@ -66,19 +66,15 @@ export interface MemberData {
 
 const collapse = (value: string) => value.replace(/\s+/g, " ").trim();
 
-/** Confere o formulário de uma pessoa; devolve os dados limpos ou uma mensagem por campo. */
-export function parseMember(
-  input: MemberInput,
-): { ok: true; member: MemberData } | { ok: false; errors: MemberErrors } {
+/** Campos que o corretor edita no próprio perfil (#139). */
+export type ContactInput = Pick<MemberInput, "creci" | "whatsapp" | "instagram">;
+export type ContactData = Pick<MemberData, "creci" | "whatsapp" | "instagram">;
+
+/** Confere CRECI, WhatsApp e Instagram; devolve os dados limpos ou uma mensagem por campo. */
+export function parseMemberContact(
+  input: ContactInput,
+): { ok: true; contact: ContactData } | { ok: false; errors: MemberErrors } {
   const errors: MemberErrors = {};
-  const name = collapse(input.name);
-  if (!name || name.length > MEMBER_NAME_MAX) {
-    errors.name = `Informe o nome (até ${MEMBER_NAME_MAX} caracteres).`;
-  }
-  const role = collapse(input.role);
-  if (role.length > MEMBER_ROLE_MAX) {
-    errors.role = `A função pode ter até ${MEMBER_ROLE_MAX} caracteres.`;
-  }
   const creci = collapse(input.creci);
   if (creci && (creci.length > MEMBER_CRECI_MAX || !CRECI_REGEX.test(creci))) {
     errors.creci = `Informe o CRECI com até ${MEMBER_CRECI_MAX} caracteres: letras, números, ponto, barra e hífen.`;
@@ -92,17 +88,26 @@ export function parseMember(
       errors.instagram = "Informe o endereço do Instagram (https://instagram.com/...).";
   }
   if (Object.keys(errors).length > 0) return { ok: false, errors };
-  return {
-    ok: true,
-    member: {
-      name,
-      role,
-      creci: creci || null,
-      whatsapp: whatsapp as string,
-      instagram,
-      isPublic: input.isPublic === "1",
-    },
-  };
+  return { ok: true, contact: { creci: creci || null, whatsapp: whatsapp as string, instagram } };
+}
+
+/** Confere o formulário de uma pessoa; devolve os dados limpos ou uma mensagem por campo. */
+export function parseMember(
+  input: MemberInput,
+): { ok: true; member: MemberData } | { ok: false; errors: MemberErrors } {
+  const errors: MemberErrors = {};
+  const name = collapse(input.name);
+  if (!name || name.length > MEMBER_NAME_MAX) {
+    errors.name = `Informe o nome (até ${MEMBER_NAME_MAX} caracteres).`;
+  }
+  const role = collapse(input.role);
+  if (role.length > MEMBER_ROLE_MAX) {
+    errors.role = `A função pode ter até ${MEMBER_ROLE_MAX} caracteres.`;
+  }
+  const contact = parseMemberContact(input);
+  if (!contact.ok) Object.assign(errors, contact.errors);
+  if (!contact.ok || Object.keys(errors).length > 0) return { ok: false, errors };
+  return { ok: true, member: { name, role, ...contact.contact, isPublic: input.isPublic === "1" } };
 }
 
 /**
@@ -149,26 +154,92 @@ export async function findMember(db: Database, id: string): Promise<TeamMember |
   return row ?? null;
 }
 
+/** Transação aberta por db.transaction, para gravar junto com outra tabela. */
+export type Transaction = Parameters<Parameters<Database["transaction"]>[0]>[0];
+
+/**
+ * Acrescenta uma pessoa no fim da lista, dentro de uma transação já aberta,
+ * opcionalmente ligada a um acesso de corretor (#139). Null se a equipe já
+ * estiver no limite. O id só vem de fora na importação (#25), que o mantém.
+ */
+export async function insertMember(
+  tx: Transaction,
+  data: MemberData,
+  userId: string | null = null,
+  id: string = randomUUID(),
+): Promise<string | null> {
+  const rows = await tx
+    .select({ id: teamMembers.id, position: teamMembers.position })
+    .from(teamMembers)
+    .for("update");
+  if (rows.length >= MAX_TEAM_MEMBERS) return null;
+  const now = new Date();
+  const last = rows.reduce((max, row) => Math.max(max, row.position), 0);
+  await tx.insert(teamMembers).values({
+    id,
+    ...data,
+    userId,
+    position: last + 1,
+    createdAt: now,
+    updatedAt: now,
+  });
+  return id;
+}
+
 /** Acrescenta uma pessoa no fim da lista. Null se a equipe já estiver no limite. */
 export async function createMember(db: Database, data: MemberData): Promise<string | null> {
-  return db.transaction(async (tx) => {
-    const rows = await tx
-      .select({ id: teamMembers.id, position: teamMembers.position })
-      .from(teamMembers)
-      .for("update");
-    if (rows.length >= MAX_TEAM_MEMBERS) return null;
-    const id = randomUUID();
-    const now = new Date();
-    const last = rows.reduce((max, row) => Math.max(max, row.position), 0);
-    await tx.insert(teamMembers).values({
-      id,
-      ...data,
-      position: last + 1,
-      createdAt: now,
-      updatedAt: now,
-    });
-    return id;
-  });
+  return db.transaction((tx) => insertMember(tx, data));
+}
+
+/**
+ * Liga uma pessoa da Equipe a um acesso de corretor (#139). False se a pessoa
+ * não existir ou já estiver ligada a outro acesso: um acesso, uma pessoa.
+ */
+export async function linkMemberToUser(
+  tx: Transaction,
+  memberId: string,
+  userId: string,
+): Promise<boolean> {
+  const [result] = await tx
+    .update(teamMembers)
+    .set({ userId, updatedAt: new Date() })
+    .where(and(eq(teamMembers.id, memberId), isNull(teamMembers.userId)));
+  return result.affectedRows > 0;
+}
+
+/** Pessoa da Equipe ligada a um acesso, ou null (#139). */
+export async function memberIdOfUser(db: Database, userId: string): Promise<string | null> {
+  const [row] = await db
+    .select({ id: teamMembers.id })
+    .from(teamMembers)
+    .where(eq(teamMembers.userId, userId))
+    .limit(1);
+  return row?.id ?? null;
+}
+
+/** Pessoas ainda sem acesso ao painel, para o convite de corretor (#139). */
+export async function listUnlinkedMembers(db: Database): Promise<TeamMember[]> {
+  return db
+    .select()
+    .from(teamMembers)
+    .where(isNull(teamMembers.userId))
+    .orderBy(asc(teamMembers.position), asc(teamMembers.createdAt));
+}
+
+/**
+ * Salva CRECI, WhatsApp e Instagram de uma pessoa: o que o corretor edita no
+ * próprio perfil (#139). Nome, função, ordem e visibilidade ficam com o dono.
+ */
+export async function updateMemberContact(
+  db: Database,
+  id: string,
+  contact: ContactData,
+): Promise<boolean> {
+  const [result] = await db
+    .update(teamMembers)
+    .set({ ...contact, updatedAt: new Date() })
+    .where(eq(teamMembers.id, id));
+  return result.affectedRows > 0;
 }
 
 /** Salva os dados de uma pessoa. False se ela não existir. */

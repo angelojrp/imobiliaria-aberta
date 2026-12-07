@@ -59,9 +59,18 @@ export function generateInstallCode(random = globalThis.crypto) {
   return `${raw.slice(0, 4)}-${raw.slice(4, 8)}-${raw.slice(8)}`;
 }
 
-/** Senha sugerida para o usuário do banco: 24 letras e números. */
+/**
+ * Senha do usuário do banco: 24 letras e números, com pelo menos uma maiúscula,
+ * uma minúscula e um número (a API de bancos da hospedagem exige as três
+ * classes). Sorteia de novo até sair uma que tenha as três.
+ * @param {RandomSource} [random]
+ */
 export function generateDatabasePassword(random = globalThis.crypto) {
-  return randomString(24, ALPHANUMERIC, random);
+  for (let attempt = 0; attempt < 100; attempt++) {
+    const value = randomString(24, ALPHANUMERIC, random);
+    if (/[a-z]/.test(value) && /[A-Z]/.test(value) && /\d/.test(value)) return value;
+  }
+  throw new Error("Não foi possível gerar a senha do banco.");
 }
 
 /**
@@ -244,12 +253,15 @@ export function checkSmtp(fields) {
 
 /**
  * Todas as variáveis da aplicação, na ordem em que o corretor as cria.
- * `secret` marca os valores mostrados mascarados.
+ * `secret` marca os valores mostrados mascarados. INSTALL_METHOD diz como o
+ * site foi instalado (estatísticas anônimas, ADR-014): `guided` no passo a
+ * passo, `automatic` quando o assistente grava tudo pela API da hospedagem.
  * @param {WizardData} data
  * @param {Secrets} secrets
+ * @param {"guided" | "automatic"} [installMethod]
  * @returns {EnvEntry[]}
  */
-export function buildEnv(data, secrets) {
+export function buildEnv(data, secrets, installMethod = "guided") {
   /** @type {EnvEntry[]} */
   const entries = [
     { name: "NODE_ENV", value: "production", secret: false },
@@ -259,6 +271,7 @@ export function buildEnv(data, secrets) {
     { name: "MIGRATE_ON_START", value: "true", secret: false },
     { name: "AUTH_SECRET", value: secrets.authSecret, secret: true },
     { name: "INSTALL_CODE", value: secrets.installCode, secret: false },
+    { name: "INSTALL_METHOD", value: installMethod, secret: false },
   ];
   if (!data.emailSkipped) {
     const user = data.smtpUser.trim();

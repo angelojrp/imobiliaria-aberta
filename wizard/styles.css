@@ -295,6 +295,15 @@ code {
   background: var(--brand-soft);
 }
 
+a.provider {
+  text-decoration: none;
+}
+
+.provider:disabled {
+  cursor: not-allowed;
+  opacity: 0.6;
+}
+
 .provider-name {
   font-weight: 700;
   font-size: 20px;
@@ -805,6 +814,41 @@ summary {
   font-size: 13px;
   line-height: 1.5;
   white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+/* Roteiro guiado de atualização (#136): seções Migrações e Configuração das
+   notas, em destaque na lista de versões, e um campo por variável. */
+.notes {
+  margin: 8px 0 12px;
+  padding: 8px 12px;
+  border-left: 4px solid #b45309;
+  border-radius: 0 8px 8px 0;
+  background: #fdf1e4;
+  color: #4a2603;
+}
+
+.wz-card .notes p,
+.notes ul {
+  margin: 4px 0;
+}
+
+.notes ul {
+  padding-left: 20px;
+}
+
+.wz-card .notes .notes-title {
+  margin: 0;
+  font-weight: 700;
+}
+
+.var {
+  padding: 12px 16px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+}
+
+.var .code code {
   overflow-wrap: anywhere;
 }
 

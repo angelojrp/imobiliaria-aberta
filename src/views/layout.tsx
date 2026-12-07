@@ -15,6 +15,13 @@ export interface PageMeta {
   /** Imagem de compartilhamento (1200 × 630). */
   ogImage?: string | undefined;
   ogImageAlt?: string | undefined;
+  /**
+   * Dados estruturados já serializados por serializeJsonLd (src/seo/listing.ts).
+   * Vão num bloco application/ld+json: dado, não script, compatível com a CSP.
+   */
+  jsonLd?: string | undefined;
+  /** Código de verificação do Search Console (#152), emitido como meta na página inicial. */
+  searchConsoleCode?: string | undefined;
 }
 
 export type LayoutProps = PropsWithChildren<{
@@ -63,6 +70,12 @@ export function Layout({
           ) : (
             ""
           )}
+          {meta?.searchConsoleCode ? (
+            <meta name="google-site-verification" content={meta.searchConsoleCode} />
+          ) : (
+            ""
+          )}
+          {meta?.jsonLd ? <script type="application/ld+json">{meta.jsonLd}</script> : ""}
           {image ? <meta property="og:image" content={image} /> : ""}
           {image && meta?.ogImageAlt ? (
             <meta property="og:image:alt" content={meta.ogImageAlt} />

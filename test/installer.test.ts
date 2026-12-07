@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { eq } from "drizzle-orm";
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
-import { appSettings, users } from "../src/db/schema.js";
+import { appSettings, sessions, users } from "../src/db/schema.js";
 import { DEFAULT_COLOR } from "../src/site/settings.js";
 import {
   ageInstallation,
@@ -252,6 +252,27 @@ describe("instalador", async () => {
       form: { code: TEST_INSTALL_CODE },
     });
     expect(late.statusCode).toBe(403); // sem CSRF, e o formulário não existe mais
+  });
+
+  it("retoma a sessão do dono criado pelo instalador, não a de outro dono", async () => {
+    await install(TEST_INSTALL_CODE);
+    const [created] = await db.select().from(users).where(eq(users.email, owner.email));
+    // Outro dono com data de criação mais antiga não muda quem a retomada abre (#147).
+    await db.insert(users).values({
+      id: "00000000-0000-4000-8000-000000000001",
+      name: "Outro Dono",
+      email: "outro-dono@imobiliaria-exemplo.test",
+      role: "owner",
+      emailVerified: false,
+      createdAt: new Date("2020-01-01T00:00:00Z"),
+      updatedAt: new Date("2020-01-01T00:00:00Z"),
+    });
+    await db.delete(sessions);
+
+    const response = await resume(TEST_INSTALL_CODE, new CookieJar());
+    expect(response.statusCode).toBe(200);
+    const opened = await db.select({ userId: sessions.userId }).from(sessions);
+    expect(opened.map((item) => item.userId)).toEqual([created?.id]);
   });
 
   it("não retoma passado o prazo da instalação", async () => {

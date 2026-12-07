@@ -5,6 +5,7 @@
 // secrets); o que vai para o armazenamento do navegador passa por
 // lib/progress.js, que grava só campos não secretos.
 import { createAutomatic } from "./auto.js";
+import { createGuidedUpdate } from "./guided-update.js";
 import {
   buildEnv,
   checkBaseUrl,
@@ -18,6 +19,7 @@ import {
   toDotenv,
 } from "./lib/config.js";
 import { clearProgress, loadProgress, saveProgress } from "./lib/progress.js";
+import { parseReleases, parseUpdateLink } from "./lib/releases.js";
 import { HOSTING_REQUIREMENTS, isStale, orderAdapters, STEP_IDS } from "./providers/contract.js";
 import { adapters as registeredAdapters } from "./providers/index.js";
 
@@ -87,7 +89,14 @@ export function start({
   let secrets = { authSecret: "", installCode: "" };
   let regenerated = false;
   // `dist`: branch pública com o ZIP da versão, usada pelo caminho automático.
-  const release = { repository: DEFAULT_REPOSITORY, tag: "", dist: "" };
+  // `releases`: versões publicadas com as marcas das notas, para a atualização.
+  const release = {
+    repository: DEFAULT_REPOSITORY,
+    tag: "",
+    dist: "",
+    /** @type {import("./lib/releases.js").Release[]} */
+    releases: [],
+  };
 
   const $ = (selector, root = doc) => root.querySelector(selector);
   const $$ = (selector, root = doc) => [...root.querySelectorAll(selector)];
@@ -114,6 +123,19 @@ export function start({
     return target;
   }
 
+  // Roteiro guiado de atualização (#136), usado pelo caminho automático e pelo
+  // caminho sem chave de acesso.
+  const guide = createGuidedUpdate({
+    doc,
+    win,
+    clipboard,
+    release,
+    display: (target) => show(target),
+    goHome: () => show("home"),
+    goUpdateStart: () => show("auto-update-start"),
+    richText,
+  });
+
   const automatic = createAutomatic({
     doc,
     win,
@@ -124,6 +146,8 @@ export function start({
     clipboard,
     release,
     adapters: ordered,
+    guide,
+    goGuidedUpdate: (item, hint) => guide.beginManual(item, hint),
     display: (target) => show(target),
     goHome: () => show("home"),
     goGuided: (id) => guided(id),
@@ -273,14 +297,33 @@ export function start({
     }
   }
 
+  function showGuided(target, focus = true) {
+    state.step = target;
+    for (const section of $$("[data-view]")) section.hidden = section.dataset.view !== target;
+    $("#change-provider").hidden = false;
+    $("#brand-sub").textContent = `Atualização guiada · ${guide.adapter?.name ?? ""}`;
+    guide.render(target);
+    doc.title = `${$("h1", view(target))?.textContent ?? ""} · Atualização assistida`;
+    if (focus) {
+      win?.scrollTo?.(0, 0);
+      $("h1", view(target))?.focus();
+    }
+  }
+
   function showAuto(target, focus = true) {
     state.step = target;
     for (const section of $$("[data-view]")) section.hidden = section.dataset.view !== target;
     // Durante e depois da instalação, sair daqui deixaria a instalação sem tela.
-    $("#change-provider").hidden = target === "auto-install" || target === "auto-done";
-    $("#brand-sub").textContent = `Instalação automática · ${automatic.adapter?.name ?? ""}`;
+    $("#change-provider").hidden = ["auto-install", "auto-done", "auto-updated"].includes(target);
+    const update = target === "auto-update-start" || automatic.mode !== "install";
+    $("#brand-sub").textContent =
+      target === "auto-update-start"
+        ? "Atualização assistida"
+        : `${update ? "Atualização" : "Instalação"} automática · ${automatic.adapter?.name ?? ""}`;
     automatic.render(target);
-    doc.title = `${$("h1", view(target))?.textContent ?? ""} · Instalação assistida`;
+    doc.title = `${$("h1", view(target))?.textContent ?? ""} · ${
+      update ? "Atualização assistida" : "Instalação assistida"
+    }`;
     if (focus) {
       win?.scrollTo?.(0, 0);
       $("h1", view(target))?.focus();
@@ -290,6 +333,10 @@ export function start({
   function show(id, notice, focus = true) {
     if (id.startsWith("auto-")) {
       showAuto(id, focus);
+      return;
+    }
+    if (id.startsWith("upd-") && guide.active) {
+      showGuided(id, focus);
       return;
     }
     const target = id === "home" || !adapter() ? "home" : id;
@@ -400,13 +447,21 @@ export function start({
     }
 
     const autoSaved = automatic.saved();
+    // Começar uma atualização esquece o progresso salvo da automática: com
+    // uma em andamento, o corretor continua ou recomeça pelo aviso acima.
+    $("#update-start").disabled = Boolean(autoSaved);
+    $("#update-start-note").hidden = !autoSaved;
     if (autoSaved) {
       const { data, adapter: owner } = autoSaved;
       $("#resume").hidden = false;
       $("#resume-text").textContent =
-        data.phase === "done"
-          ? `${owner.name}, instalação automática em ${data.domain} concluída. Se você já criou o acesso de dono no /instalar, não continue: use “Começar de novo”. Continuar grava um código de instalação novo e troca as chaves do site, o que desconecta o painel e apaga a senha do e-mail de envio. Continue só se ainda não abriu o /instalar e perdeu o código. A chave de acesso não fica salva: o assistente pede de novo.`
-          : `${owner.name}, instalação automática em ${data.domain || "um endereço temporário"}. A chave de acesso não fica salva: o assistente pede de novo e continua de onde parou. “Começar de novo” esquece esta instalação, mas o que já foi criado fica na conta: para remover, continue e use “Desfazer”.`;
+        data.mode === "rollback"
+          ? `${owner.name}, volta de ${data.domain} para a versão ${data.tag}. A chave de acesso não fica salva: o assistente pede de novo e continua de onde parou. Até o build terminar, o site continua na versão atual.`
+          : data.mode === "update"
+            ? `${owner.name}, atualização automática de ${data.domain} para a versão ${data.tag}. A chave de acesso não fica salva: o assistente pede de novo e continua de onde parou. Até o build novo terminar, o site continua na versão anterior.`
+            : data.phase === "done"
+              ? `${owner.name}, instalação automática em ${data.domain} concluída. Se você já criou o acesso de dono no /instalar, não continue: use “Começar de novo”. Continuar grava um código de instalação novo e troca as chaves do site, o que desconecta o painel e apaga a senha do e-mail de envio. Continue só se ainda não abriu o /instalar e perdeu o código. A chave de acesso não fica salva: o assistente pede de novo.`
+              : `${owner.name}, instalação automática em ${data.domain || "um endereço temporário"}. A chave de acesso não fica salva: o assistente pede de novo e continua de onde parou. “Começar de novo” esquece esta instalação, mas o que já foi criado fica na conta: para remover, continue e use “Desfazer”.`;
       return;
     }
     const saved = loadProgress(storage);
@@ -459,6 +514,10 @@ export function start({
     show(String(saved.step));
   });
   $("#resume-restart").addEventListener("click", () => restart());
+  $("#update-start").addEventListener("click", () => {
+    automatic.forgetLink();
+    show("auto-update-start");
+  });
   $("#change-provider").addEventListener("click", () => show("home"));
 
   function restart() {
@@ -676,8 +735,10 @@ export function start({
       if (typeof data?.dist === "string" && /^[A-Za-z0-9._-]+$/.test(data.dist)) {
         release.dist = data.dist;
       }
+      release.releases = parseReleases(data?.releases);
       if (state.step === "publish") renderPublish();
       if (state.step === "auto-welcome") automatic.render("auto-welcome");
+      if (state.step === "auto-update-start") automatic.render("auto-update-start");
     } catch {
       // Sem release.json (por exemplo, abrindo o arquivo localmente): link para a página de versões.
     }
@@ -686,6 +747,16 @@ export function start({
   fillFields();
   show("home", undefined, false);
   const ready = loadRelease();
+
+  // Link do aviso de versão nova do painel: abre o modo Atualizar, com o site e
+  // a versão da URL (conferidos depois com o que a API mostra). Uma atualização
+  // ou instalação salva tem prioridade: o link não a apaga.
+  const updateLink = parseUpdateLink(win?.location?.search ?? "");
+  if (updateLink) {
+    ready.then(() => {
+      if (!automatic.saved()) automatic.openUpdate(updateLink);
+    });
+  }
 
   return {
     /** Estado atual, só para os testes. */

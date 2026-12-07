@@ -75,6 +75,25 @@ describe("segredos gerados no navegador", () => {
     spy.mockRestore();
   });
 
+  it("a senha do banco sempre tem maiúscula, minúscula e número", () => {
+    // Primeira tentativa só com letras (bytes 0..51), segunda aceita qualquer caractere.
+    let calls = 0;
+    const random = {
+      getRandomValues<T extends Uint8Array>(array: T): T {
+        calls++;
+        // 1ª tentativa: só "A"; depois, bytes espalhados pelas três classes.
+        for (let i = 0; i < array.length; i++) array[i] = calls <= 1 ? 0 : (i * 7) % 62;
+        return array;
+      },
+    };
+    const password = generateDatabasePassword(random);
+    expect(calls).toBeGreaterThan(1);
+    expect(password).toMatch(/^[A-Za-z0-9]{24}$/);
+    expect(password).toMatch(/[a-z]/);
+    expect(password).toMatch(/[A-Z]/);
+    expect(password).toMatch(/\d/);
+  });
+
   it("gera AUTH_SECRET, INSTALL_CODE e senha do banco nos formatos esperados", () => {
     expect(generateAuthSecret()).toMatch(/^[A-Za-z0-9]{48}$/);
     expect(generateDatabasePassword()).toMatch(/^[A-Za-z0-9]{24}$/);
@@ -119,7 +138,12 @@ describe("variáveis geradas x ConfigSchema da aplicação", () => {
       MIGRATE_ON_START: true,
       AUTH_SECRET: secrets.authSecret,
       INSTALL_CODE: secrets.installCode,
+      // Estatísticas anônimas (ADR-014): o assistente guiado se identifica.
+      INSTALL_METHOD: "guided",
     });
+    expect(loadConfig(asEnv(buildEnv(wizardData(), secrets, "automatic"))).INSTALL_METHOD).toBe(
+      "automatic",
+    );
     expect(config.SMTP_HOST).toBeUndefined();
     expect(entries.map((entry) => entry.name)).not.toContain("SMTP_HOST");
   });

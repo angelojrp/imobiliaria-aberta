@@ -10,7 +10,14 @@ export const UPDATE_GUIDE_URL =
  * Aviso de versão nova, só para o dono. Correção de segurança vira alerta.
  * Os links vêm da consulta já validada (https) e saem escapados.
  */
-export function UpdateNotice({ status }: { status: UpdateStatus }): JSX.Element {
+export function UpdateNotice({
+  status,
+  wizardLink,
+}: {
+  status: UpdateStatus;
+  /** Link do assistente de atualização; ausente com o assistente desligado. */
+  wizardLink?: string | null;
+}): JSX.Element {
   const latest = status.newer[0];
   if (!latest) {
     if (!status.failed) return "";
@@ -48,6 +55,20 @@ export function UpdateNotice({ status }: { status: UpdateStatus }): JSX.Element 
       {status.security ? (
         <p>
           <strong>Ela corrige falhas de segurança. Atualize o quanto antes.</strong>
+        </p>
+      ) : (
+        ""
+      )}
+      {wizardLink ? (
+        <p>
+          <a
+            class={status.security ? "btn btn-primary" : "btn btn-secondary"}
+            href={wizardLink}
+            rel="noopener noreferrer"
+            target="_blank"
+          >
+            Atualizar com o assistente
+          </a>
         </p>
       ) : (
         ""

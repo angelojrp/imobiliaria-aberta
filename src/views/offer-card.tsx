@@ -1,5 +1,10 @@
 import type { PublicListing, PublicOfferSummary } from "../catalog/catalog.js";
-import { formatOfferPrice, type OfferPurpose } from "../catalog/model.js";
+import {
+  CONDITION_LABELS,
+  formatOfferPrice,
+  formatPrice,
+  type OfferPurpose,
+} from "../catalog/model.js";
 import { characteristicItems, locationText } from "./catalog.js";
 import { Icon } from "./icons.js";
 import { responsivePhoto } from "./images.js";
@@ -39,6 +44,67 @@ export function PriceLine({
       <span safe>{value}</span>
       {per ? <span class="per" safe>{`/${per}`}</span> : ""}
     </span>
+  );
+}
+
+/**
+ * Bloco "Quanto custa por mês" da página do imóvel (#153): aluguel, condomínio
+ * e IPTU por mês e, no aluguel, o total estimado. Some quando a oferta não tem
+ * condomínio nem IPTU (ofertas anteriores aos custos).
+ */
+export function CostsBlock({ offer }: { offer: PublicOfferSummary }): JSX.Element {
+  const costs = offer.terms.costs;
+  if (!costs) return "";
+  const rows: [string, string][] = [];
+  if (offer.purpose === "rent") rows.push(["Aluguel", formatPrice(offer.priceCents)]);
+  if (costs.condoFeeCents !== null) rows.push(["Condomínio", formatPrice(costs.condoFeeCents)]);
+  if (costs.iptuMonthlyCents !== null)
+    rows.push(["IPTU (por mês)", formatPrice(costs.iptuMonthlyCents)]);
+  return (
+    <section class="stack" aria-labelledby="custos" data-costs>
+      <h2 id="custos">Quanto custa por mês</h2>
+      <dl class="dl">
+        {rows.map(([label, value]) => (
+          <div>
+            <dt safe>{label}</dt>
+            <dd safe>{value}</dd>
+          </div>
+        ))}
+        {costs.monthlyTotalCents !== null ? (
+          <div class="dl-total">
+            <dt>Total estimado</dt>
+            <dd safe>{formatPrice(costs.monthlyTotalCents)}</dd>
+          </div>
+        ) : (
+          ""
+        )}
+      </dl>
+      {costs.monthlyTotalCents !== null ? (
+        <p class="small t2">
+          Soma do aluguel, do condomínio e do IPTU informados pelo corretor; os valores podem mudar.
+        </p>
+      ) : (
+        ""
+      )}
+    </section>
+  );
+}
+
+/** Lista das condições marcadas da oferta (#153); some sem nenhuma marcada. */
+export function ConditionsList({ offer }: { offer: PublicOfferSummary }): JSX.Element {
+  if (offer.terms.conditions.length === 0) return "";
+  return (
+    <section class="stack" aria-labelledby="condicoes" data-conditions>
+      <h2 id="condicoes">Condições</h2>
+      <ul class="conds">
+        {offer.terms.conditions.map((condition) => (
+          <li>
+            <Icon name="check-circle" size={18} />
+            <span safe>{CONDITION_LABELS[condition]}</span>
+          </li>
+        ))}
+      </ul>
+    </section>
   );
 }
 
@@ -102,6 +168,13 @@ export function ListingCard({
         </div>
         <div class="card-body">
           <PriceLine offer={listing.featured} />
+          {listing.featured.terms.costs?.monthlyTotalCents != null ? (
+            <span class="small t2" data-monthly-total safe>
+              {`Total ${formatPrice(listing.featured.terms.costs.monthlyTotalCents)}/mês com condomínio e IPTU`}
+            </span>
+          ) : (
+            ""
+          )}
           <h3 class="card-title">
             <a class="card-link" href={listingUrl(listing.id, highlight)} safe>
               {listing.property.title}

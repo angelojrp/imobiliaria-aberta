@@ -1,0 +1,166 @@
+import { randomUUID } from "node:crypto";
+import { and, desc, eq, type SQL } from "drizzle-orm";
+import { type CatalogActor, isScoped } from "../catalog/access.js";
+import type { Database } from "../db/client.js";
+import { cities, demands, neighborhoods } from "../db/schema.js";
+import { activeConnection } from "../marketplace/credentials.js";
+import type { DemandInput } from "./forms.js";
+import { type Demand, type DemandStatus, type ShareableDemand, shareableDemand } from "./model.js";
+
+/**
+ * Demandas de compra ou aluguel (#28, ADR-013). Toda leitura e gravação do
+ * painel passa por aqui com o ator: dono e assistente mantêm todas; o corretor
+ * (#139), só as que cadastrou. A única leitura para fora do painel é
+ * listShareableDemands.
+ */
+
+/** Demanda com o nome do município e do bairro, para a lista do painel. */
+export interface DemandListItem extends Demand {
+  cityName: string;
+  stateCode: string;
+  neighborhoodName: string | null;
+}
+
+const columns = {
+  id: demands.id,
+  purpose: demands.purpose,
+  propertyType: demands.propertyType,
+  cityCode: demands.cityCode,
+  neighborhoodId: demands.neighborhoodId,
+  minPriceCents: demands.minPriceCents,
+  maxPriceCents: demands.maxPriceCents,
+  clientName: demands.clientName,
+  clientContact: demands.clientContact,
+  notes: demands.notes,
+  visibility: demands.visibility,
+  status: demands.status,
+  createdByUserId: demands.createdByUserId,
+  createdAt: demands.createdAt,
+  updatedAt: demands.updatedAt,
+  closedAt: demands.closedAt,
+};
+
+/** Condição SQL das demandas que o ator mantém; undefined = todas. */
+export function managedDemandsFilter(actor: CatalogActor): SQL | undefined {
+  return isScoped(actor) ? eq(demands.createdByUserId, actor.userId) : undefined;
+}
+
+/** A mesma regra para uma demanda já lida. */
+export function canManageDemand(
+  actor: CatalogActor,
+  demand: Pick<Demand, "createdByUserId">,
+): boolean {
+  return !isScoped(actor) || demand.createdByUserId === actor.userId;
+}
+
+/** Demandas do ator, ativas primeiro e as mais recentes no topo. */
+export async function listDemands(
+  db: Database,
+  actor: CatalogActor,
+  status?: DemandStatus,
+): Promise<DemandListItem[]> {
+  const rows = await db
+    .select({
+      ...columns,
+      cityName: cities.name,
+      stateCode: cities.stateCode,
+      neighborhoodName: neighborhoods.name,
+    })
+    .from(demands)
+    .innerJoin(cities, eq(demands.cityCode, cities.ibgeCode))
+    .leftJoin(neighborhoods, eq(demands.neighborhoodId, neighborhoods.id))
+    .where(and(managedDemandsFilter(actor), status ? eq(demands.status, status) : undefined))
+    .orderBy(desc(demands.updatedAt));
+  return rows;
+}
+
+/**
+ * Uma demanda que o ator mantém. Devolve undefined tanto para a inexistente
+ * quanto para a de outro corretor, sem revelar que ela existe.
+ */
+export async function findDemand(
+  db: Database,
+  actor: CatalogActor,
+  id: string,
+): Promise<Demand | undefined> {
+  const [row] = await db.select(columns).from(demands).where(eq(demands.id, id)).limit(1);
+  if (!row || !canManageDemand(actor, row)) return undefined;
+  return row;
+}
+
+export async function createDemand(
+  db: Database,
+  actor: CatalogActor,
+  input: DemandInput,
+  now = new Date(),
+): Promise<string> {
+  const id = randomUUID();
+  await db.insert(demands).values({
+    id,
+    ...input,
+    status: "active",
+    createdByUserId: actor.userId,
+    createdAt: now,
+    updatedAt: now,
+    closedAt: null,
+  });
+  return id;
+}
+
+/** Grava a edição; false se a demanda não existe ou não é do ator. */
+export async function updateDemand(
+  db: Database,
+  actor: CatalogActor,
+  id: string,
+  input: DemandInput,
+  now = new Date(),
+): Promise<boolean> {
+  if (!(await findDemand(db, actor, id))) return false;
+  await db
+    .update(demands)
+    .set({ ...input, updatedAt: now })
+    .where(eq(demands.id, id));
+  return true;
+}
+
+/**
+ * Encerra ("closed") ou reabre ("active") a demanda. Encerrar grava a data e
+ * tira a demanda de qualquer compartilhamento; reabrir mantém a visibilidade.
+ */
+export async function setDemandStatus(
+  db: Database,
+  actor: CatalogActor,
+  id: string,
+  status: DemandStatus,
+  now = new Date(),
+): Promise<boolean> {
+  const demand = await findDemand(db, actor, id);
+  if (!demand) return false;
+  if (demand.status === status) return true;
+  await db
+    .update(demands)
+    .set({ status, closedAt: status === "closed" ? now : null, updatedAt: now })
+    .where(eq(demands.id, id));
+  return true;
+}
+
+/**
+ * Única leitura das demandas para fora do painel (ADR-013). Sem a conexão do
+ * marketplace ativa, não há nada para compartilhar. Com ela, só as demandas
+ * ativas e marcadas para o marketplace, pela projeção sem os dados do cliente.
+ */
+export async function listShareableDemands(db: Database): Promise<ShareableDemand[]> {
+  if (!(await activeConnection(db))) return [];
+  const rows = await db
+    .select(columns)
+    .from(demands)
+    .where(and(eq(demands.status, "active"), eq(demands.visibility, "marketplace")))
+    .orderBy(desc(demands.updatedAt));
+  // A regra é conferida de novo na projeção, para a consulta e a regra nunca divergirem.
+  return rows.map(shareableDemand).filter((demand): demand is ShareableDemand => demand !== null);
+}
+
+/** Todas as demandas, para a exportação (#25). */
+export async function listAllDemands(db: Database): Promise<Demand[]> {
+  return db.select(columns).from(demands).orderBy(demands.createdAt);
+}

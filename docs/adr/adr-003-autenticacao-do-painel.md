@@ -1,10 +1,10 @@
 # ADR-003 — Autenticação do painel
 
-- **Status:** Aceito · biblioteca escolhida (Better Auth) e implementada em 2026-11-28 (ver *Decisão*, item 4, e *Prova da biblioteca*) · revisado em 2026-11-30: SMTP opcional, passkey do dono no instalador e e-mail de envio configurado pelo painel (ver *Revisão de 2026-11-30*)
+- **Status:** Aceito · biblioteca escolhida (Better Auth) e implementada em 2026-11-28 (ver *Decisão*, item 4, e *Prova da biblioteca*) · revisado em 2026-11-30: SMTP opcional, passkey do dono no instalador e e-mail de envio configurado pelo painel (ver *Revisão de 2026-11-30*) · revisado em 2026-12-01: papel de corretor (ver *Revisão de 2026-12-01*) · atualizado em 2026-12-03: "Entrar com Google" pelo marketplace, proposta em revisão (ver *Atualização — Entrar com Google pelo marketplace (#37)*)
 - **Data:** 2026-11-28
 - **Deciders:** angelojrp (dono do produto)
 - **Escopo:** backend
-- **Relacionado:** [ADR-001](adr-001-instalacao-individual.md), [ADR-002](adr-002-stack-da-aplicacao.md), [ADR-004](adr-004-conexao-com-o-marketplace.md), issues [#10](https://github.com/angelojrp/open-real-estate/issues/10), [#106](https://github.com/angelojrp/open-real-estate/issues/106) e [#107](https://github.com/angelojrp/open-real-estate/issues/107), [ADR-009](adr-009-wizard-de-instalacao.md), [blueprint-backend.yaml](../../architecture/blueprint/blueprint-backend.yaml), [handbook backend · segurança](../../architecture/handbook/handbook-backend.md#7-checklist-de-segurança)
+- **Relacionado:** [ADR-001](adr-001-instalacao-individual.md), [ADR-002](adr-002-stack-da-aplicacao.md), [ADR-004](adr-004-conexao-com-o-marketplace.md), issues [#10](https://github.com/angelojrp/open-real-estate/issues/10), [#37](https://github.com/angelojrp/open-real-estate/issues/37), [#139](https://github.com/angelojrp/open-real-estate/issues/139), [#106](https://github.com/angelojrp/open-real-estate/issues/106) e [#107](https://github.com/angelojrp/open-real-estate/issues/107), [ADR-009](adr-009-wizard-de-instalacao.md), [blueprint-backend.yaml](../../architecture/blueprint/blueprint-backend.yaml), [handbook backend · segurança](../../architecture/handbook/handbook-backend.md#7-checklist-de-segurança)
 
 ---
 
@@ -28,13 +28,13 @@ O login social parece o caminho mais fácil, mas na instalação individual cada
 
 ### 2. Papéis
 
-**Dono** (administra tudo, inclusive usuários, segurança e conexão com o marketplace) e **assistente** (gerencia imóveis e fotos). A autorização é conferida no servidor, e as rotas do painel são bloqueadas por padrão.
+**Dono** (administra tudo, inclusive usuários, segurança e conexão com o marketplace), **assistente** (gerencia todos os imóveis e fotos) e **corretor** (mantém só os próprios imóveis e o próprio perfil na Equipe; ver *Revisão de 2026-12-01*). A autorização é conferida no servidor, e as rotas do painel são bloqueadas por padrão.
 
 ### 3. Tela de Segurança
 
 O painel mostra usuários e papéis, passkeys por aparelho, sessões ativas com "sair de todas", histórico de acesso, estado da conexão com o marketplace e aviso de atualização.
 
-Entregue na issue #10: usuários e papéis (com convite, remoção e encerramento das sessões de outra pessoa, só para o dono), passkeys da própria pessoa (cadastro e remoção) e sessões da própria pessoa (encerrar uma ou todas). O histórico de acesso, o estado da conexão com o marketplace ([ADR-004](adr-004-conexao-com-o-marketplace.md)) e o aviso de atualização entram nas issues dessas funcionalidades.
+Entregue na issue #10: usuários e papéis (com convite, remoção e encerramento das sessões de outra pessoa, só para o dono), passkeys da própria pessoa (cadastro e remoção) e sessões da própria pessoa (encerrar uma ou todas). O histórico de acesso, o estado da conexão com o marketplace ([ADR-004](adr-004-conexao-com-o-marketplace.md)) e o aviso de atualização entram nas issues dessas funcionalidades. A #37 acrescentou o vínculo da própria pessoa com a conta do marketplace, para entrar com Google.
 
 ### 4. Biblioteca
 
@@ -49,7 +49,7 @@ Composição em volta da biblioteca:
 - O **CSRF** dos formulários do painel, do instalador e do pedido de link usa o `@fastify/csrf-protection` (segredo em cookie assinado; token no campo `_csrf` ou no cabeçalho `x-csrf-token`, como o htmx envia). Os endpoints do Better Auth usam a conferência de origem dele.
 - O **e-mail** sai por SMTP autenticado com o `nodemailer` (porta 465 com TLS direto ou 587 com STARTTLS obrigatório). O SMTP é opcional: sem ele, a aplicação inicia em produção, não envia e-mail (nem registra a mensagem no log, porque ela leva o link) e o painel mostra ao dono o aviso fixo "E-mail de envio não configurado: sem link de acesso nem recuperação por e-mail". O diagnóstico do instalador trata o SMTP como recomendação.
 - O **e-mail de envio** pode vir das variáveis `SMTP_*` da hospedagem ou da tela "E-mail de envio" do painel (`/painel/email`, só o dono), que também aparece como etapa opcional do instalador (`/instalar/email`, com "Pular por enquanto"). As variáveis completas têm precedência, e a tela fica só para leitura. Pelo painel, a configuração só passa a valer depois que um e-mail de teste sai para o dono, e vale na hora, sem reiniciar a aplicação. A senha fica no banco cifrada com AES-256-GCM, com a chave derivada do `AUTH_SECRET` por HKDF-SHA256, ambos do `node:crypto`: o projeto não implementa a cifra, só compõe as primitivas da plataforma. O campo de senha é só de escrita, e a troca da configuração vai para o log sem a senha.
-- A **sessão do dono no instalador** é aberta por um endpoint só de servidor do Better Auth (`createAuthEndpoint.serverOnly`, em `src/auth/installer-session.ts`), que usa a criação de sessão e o cookie da própria biblioteca, como a entrada pelo link. Ele fica fora do roteador HTTP, só abre sessão de dono e só é chamado pelo `/instalar`, na mesma requisição que cria o primeiro dono.
+- A **sessão do dono no instalador** é aberta por um endpoint só de servidor do Better Auth (`createAuthEndpoint.serverOnly`, em `src/auth/installer-session.ts`), que usa a criação de sessão e o cookie da própria biblioteca, como a entrada pelo link. Ele fica fora do roteador HTTP, só abre sessão de dono e só é chamado pelo `/instalar`: na mesma requisição que cria o primeiro dono ou na retomada com o código.
 
 ### 5. Detalhes do acesso
 
@@ -58,11 +58,11 @@ Composição em volta da biblioteca:
 - **Link por e-mail:** só sai para quem já tem acesso (sem cadastro aberto), vale por 15 minutos, é de uso único e fica no banco só como hash. A resposta ao pedido é a mesma, exista ou não o e-mail. O link abre uma página de confirmação, e só o botão dela consome o token, porque leitores automáticos de e-mail visitam links. O log não registra a querystring.
 - **Passkey:** vinculada ao domínio de `BASE_URL`. Cadastrar uma passkey exige sessão recente (até 1 dia desde a entrada); depois disso, a pessoa entra de novo.
 - **Sessões:** valem 7 dias, renovadas a cada dia de uso, sem cache em cookie: apagar a linha no banco encerra a sessão na requisição seguinte. Cookie `HttpOnly`, `SameSite=Lax` e, com `BASE_URL` em HTTPS (obrigatório em produção), `Secure` com prefixo `__Secure-`. Toda entrada cria uma sessão nova.
-- **Usuários:** o dono dá acesso a uma pessoa (dono ou assistente) informando nome e e-mail; ela recebe o link de primeiro acesso, se o e-mail de envio estiver configurado (sem ele, o painel avisa que o link não saiu). Remover a pessoa apaga as sessões e passkeys dela. Ninguém remove o próprio acesso, e a remoção trava as linhas dos donos numa transação: mesmo dois donos removendo um ao outro ao mesmo tempo, sempre resta um.
+- **Usuários:** o dono dá acesso a uma pessoa (dono, assistente ou corretor) informando nome e e-mail; o acesso de corretor é ligado a uma pessoa da Equipe; ela recebe o link de primeiro acesso, se o e-mail de envio estiver configurado (sem ele, o painel avisa que o link não saiu). Remover a pessoa apaga as sessões e passkeys dela. Ninguém remove o próprio acesso, e a remoção trava as linhas dos donos numa transação: mesmo dois donos removendo um ao outro ao mesmo tempo, sempre resta um.
 
 ### 6. Login com Google depois
 
-No P1, "Entrar com Google" passa pela conta do marketplace, que faz a ponte (OIDC) para a instalação. O acesso local (passkey e e-mail) continua disponível como reserva.
+No P1, "Entrar com Google" passa pela conta do marketplace, que faz a ponte (OIDC) para a instalação. O acesso local (passkey e e-mail) continua disponível como reserva. A implementação do lado da instalação está em [Atualização — Entrar com Google pelo marketplace (#37)](#atualização--entrar-com-google-pelo-marketplace-37).
 
 ---
 
@@ -134,7 +134,7 @@ Prova da biblioteca e implementação na issue [#10](https://github.com/angelojr
 
 **Por quê:** o code review do épico (PR #117) apontou o caminho sem saída. O código de instalação já prova quem controla a hospedagem: quem tem o código poderia ter instalado o site. A retomada não dá acesso a mais ninguém.
 
-**Limites:** a retomada não cria outro dono nem muda os dados do site. Usa o mesmo limite de tentativas e o CSRF do formulário de instalação. O prazo deixa de fora os sites instalados antes, cujo dono entrava por link de e-mail e pode nunca ter cadastrado passkey.
+**Limites:** a retomada não cria outro dono nem muda os dados do site. Ela abre a sessão do dono que o instalador criou, cujo ID fica em `app_settings` (`owner_id`) junto com a marca de instalação ([#147](https://github.com/angelojrp/open-real-estate/issues/147)); só os sites instalados antes dessa marca usam o dono mais antigo. Usa o mesmo limite de tentativas e o CSRF do formulário de instalação. O prazo deixa de fora os sites instalados antes, cujo dono entrava por link de e-mail e pode nunca ter cadastrado passkey.
 
 **Alternativa considerada:** *desfazer a criação do dono quando a sessão não abre:* rejeitada. Não cobre a página fechada antes da passkey, e apagar o dono depois de gravar a identidade do site deixaria o banco pela metade.
 
@@ -158,9 +158,73 @@ Prova da biblioteca e implementação na issue [#10](https://github.com/angelojr
 
 ---
 
+## Revisão de 2026-12-01
+
+### Papel de corretor ([#139](https://github.com/angelojrp/open-real-estate/issues/139))
+
+**O que mudou:** o painel ganhou o terceiro papel, **corretor** (`broker`). Antes, o corretor responsável por um imóvel (#71) era só um perfil público da página Equipe, sem acesso ao painel, e o sistema não registrava quem cadastrou cada imóvel.
+
+**Por quê:** numa imobiliária com vários corretores, cada um precisa manter os próprios anúncios sem mexer nos dos colegas nem nas configurações do site. O assistente vê tudo, o que é demais para esse caso.
+
+**Como:**
+
+- **Ligação com a Equipe:** `team_members.user_id`, opcional e único, liga um acesso a uma pessoa da Equipe: um acesso, uma pessoa. No convite, o dono escolhe uma pessoa ainda sem acesso ou cria uma nova com o nome do convite e o WhatsApp, visível no site. O acesso e a ligação são gravados na mesma transação.
+- **O que o corretor faz:** mantém os imóveis que cadastrou ou dos quais a pessoa dele é a responsável, com tudo o que é deles (ofertas, fotos, campos adicionais, localização e disponibilidade); cadastra imóveis, dos quais vira o responsável; publica, retira e confirma a disponibilidade. Edita no próprio perfil (`/painel/perfil`) a foto, o WhatsApp, o Instagram e o CRECI da pessoa ligada a ele. Gerencia as próprias passkeys e sessões, como todos.
+- **O que ele não faz:** trocar o responsável, excluir imóveis, nem acessar Identidade, Equipe, Campos adicionais (configuração), E-mail de envio e a gestão de acessos. Nome de exibição, ordem, visibilidade no site e exclusão da pessoa continuam com o dono.
+- **Checagem:** a regra do catálogo fica no [ADR-006](adr-006-modelo-do-catalogo.md#atualização--papel-de-corretor-139). A pessoa da Equipe do corretor é lida do banco a cada requisição, sem cache na sessão: quando o dono ou o assistente troca o responsável, o acesso do corretor antigo acaba na requisição seguinte, a não ser que ele tenha cadastrado o imóvel.
+- **Remoção do acesso:** além das sessões e passkeys, a remoção limpa a ligação com a Equipe e o autor dos imóveis (`ON DELETE SET NULL`). Os imóveis e a pessoa continuam no catálogo e no site. A regra "sempre resta um dono" não muda.
+
+**Alternativas consideradas:**
+
+- *Dar ao corretor a tela da Equipe com os campos restritos:* rejeitada. A tela é do dono e trabalha com o id da pessoa na URL; uma tela própria, que acha a pessoa pela sessão, não depende de esconder campos nem de conferir o id.
+- *Guardar a pessoa do corretor na sessão:* rejeitada. A troca de responsável e a exclusão da pessoa só valeriam na sessão seguinte.
+- *Juntar o assistente e o corretor num papel com escopo configurável:* adiada. O pedido é de um papel fechado; um escopo configurável pediria uma tela de permissões, fora do MVP.
+
+---
+
 ## Riscos
 
 - Biblioteca de autenticação com evolução rápida (várias versões por semana). Mitigação: versão fixada, testes do fluxo completo e revisão humana de toda mudança de autenticação.
 - IP do visitante na hospedagem compartilhada: o carregador informa `127.0.0.1` em toda requisição ([ADR-002](adr-002-stack-da-aplicacao.md#validação-em-hospedagem-real)). Sem `TRUST_PROXY`, o limite de tentativas vale para todos os visitantes juntos: continua barrando força bruta, mas um ataque pode atrasar o pedido de link do dono por alguns minutos. A passkey tem um limite próprio, mais folgado (30 requisições por minuto), separado do pedido de link (5 a cada 15 minutos). Pendente: conferir na hospedagem se o IP real chega em `X-Forwarded-For` e, se chegar, documentar `TRUST_PROXY=127.0.0.1` no roteiro de instalação.
 - O limite de tentativas fica na memória do processo e zera quando a hospedagem reinicia a aplicação. Aceitável para uma instalação com um processo; revisar se houver mais de um. O mesmo vale para o e-mail de envio configurado pelo painel: com mais de um processo, os outros só o leem ao reiniciar.
 - O envio de teste faz o servidor abrir uma conexão com o endereço que o dono informa. O risco fica limitado porque só o dono usa a tela, só as portas 465 e 587 são aceitas, há limite de tentativas e a resposta mostra só uma mensagem fixa por código de erro, nunca a resposta do servidor.
+
+---
+
+## Atualização — Entrar com Google pelo marketplace (#37)
+
+Esta seção registra como a #37 implementou o item 6. É uma proposta para revisão no PR; o status do ADR continua com o dono do produto.
+
+### Como funciona
+
+A instalação é **cliente OpenID Connect** do marketplace, e o marketplace faz a ponte com o Google. Todo o fluxo é do plugin `genericOAuth` do Better Auth 1.7 (state no banco com cookie assinado, PKCE S256, nonce e conferência do `id_token` pelas chaves publicadas do marketplace). O projeto só configura o provedor (`src/auth/marketplace-login.ts`) e liga as telas.
+
+- **Ligado por `MARKETPLACE_URL`.** É o endereço do marketplace (o emissor OIDC). Vazio, o padrão enquanto o marketplace não existe, a opção não aparece e nenhuma rota dela responde. Em produção, exige `https://`.
+- **Sem cadastro por instalação.** O `client_id` é a URL de um documento de metadados publicado pelo próprio site, `https://<site>/oauth/client-metadata.json` (o modelo do *OAuth Client ID Metadata Document*), com o nome do site, o endereço de retorno (`/api/auth/callback/marketplace`) e `token_endpoint_auth_method: none`. É um cliente público, sem segredo: o PKCE protege a troca do código. O corretor não registra aplicativo em lugar nenhum, que era o problema da alternativa A.
+- **Vincular.** Em **Segurança › Entrar com Google**, a própria pessoa (dono, assistente ou corretor, como a passkey) clica em "Vincular conta do marketplace", entra no marketplace com Google e volta já vinculada. O vínculo exige sessão de até 1 dia, como cadastrar passkey, e o formulário tem CSRF. A conta do marketplace pode ter outro e-mail que o do painel.
+- **Entrar.** A tela `/entrar` ganha "Entrar com Google". Só entra a conta do marketplace vinculada: ela nunca cria usuário e nunca é ligada a um acesso pelo e-mail (`disableImplicitLinking`). Conta sem vínculo volta à tela de entrada com o aviso de vincular em Segurança. O nome e o e-mail do painel não mudam pelo marketplace.
+- **Desvincular.** Apaga o vínculo da própria pessoa na hora: a conta do marketplace deixa de entrar. As sessões já abertas continuam até a pessoa encerrá-las ("Sair de todas as sessões"); a confirmação avisa isso. Remover o acesso da pessoa apaga o vínculo junto.
+- **Sem o marketplace.** A passkey e o link por e-mail não dependem dele. O discovery do marketplace tem prazo de 3 s na inicialização; vencido, ou com o marketplace fora do ar, só "Entrar com Google" e "Vincular" falham, com aviso, e tentam de novo no clique seguinte.
+- **Superfície HTTP mínima.** Os endpoints de conta social do Better Auth (`/sign-in/social`, `/link-social`, `/unlink-account`, `/list-accounts`, `/get-access-token`, `/refresh-token`, `/account-info`) ficam desligados no roteador. As telas chamam `auth.api.*` no servidor; do fluxo, só o retorno fica exposto. Os tokens do marketplace ficam cifrados no banco, e o painel não os usa.
+
+### O que o marketplace precisa oferecer
+
+1. Discovery em `<MARKETPLACE_URL>/.well-known/openid-configuration`, com `issuer`, `authorization_endpoint`, `token_endpoint`, `jwks_uri` e `id_token_signing_alg_values_supported`.
+2. Aceitar como `client_id` a URL do documento de metadados do site: buscar o documento, conferir que o `client_id` dele é a própria URL e aceitar só os `redirect_uris` listados nele.
+3. Fluxo de código com PKCE S256, cliente público (sem `client_secret`), escopos `openid email`, e `id_token` com `sub` estável, `email` e o `nonce` recebido.
+4. Liberdade para mandar a pessoa adiante (para o Google, por exemplo): o site não redireciona o formulário para a autorização, porque o navegador aplica o `form-action` da CSP a cada salto da cadeia. O POST responde uma página de passagem do próprio site, com o cabeçalho `Refresh` e um link, que abre a autorização numa navegação nova; o `form-action` continua só com `'self'`.
+
+O mesmo documento de metadados lista também o retorno da conexão do feed por redirecionamento (`/painel/marketplace/retorno`, #206), descrita no [ADR-004](adr-004-conexao-com-o-marketplace.md#atualização--conexão-por-redirecionamento-206).
+
+### Alternativas consideradas
+
+- *Variáveis `MARKETPLACE_CLIENT_ID` e `MARKETPLACE_CLIENT_SECRET` por instalação:* rejeitada. Volta ao cadastro manual que a alternativa A rejeitou, agora no marketplace, e põe um segredo a mais na hospedagem.
+- *Registro dinâmico de cliente (RFC 7591) ao vincular:* rejeitada. O cliente teria de ser gravado no banco e o provedor montado em tempo de execução, o que a configuração do Better Auth não prevê; o documento de metadados dá o mesmo resultado sem estado.
+- *Ligar a conta pelo e-mail na primeira entrada:* rejeitada. Quem controlasse no marketplace uma conta com o e-mail do dono entraria sem ação dele, e desvincular não fecharia o caminho, que se refaria na entrada seguinte.
+- *Encerrar no desvínculo as sessões abertas pelo marketplace:* adiada. A sessão não guarda por onde a pessoa entrou; "Sair de todas as sessões" já cobre o caso de suspeita.
+
+### Riscos
+
+- **Conta do Google comprometida.** Quem a controla entra no painel enquanto houver vínculo. Mitigação: o vínculo é opcional, a passkey continua sendo a forma principal, e desvincular e "Sair de todas as sessões" fecham o acesso na hora.
+- **Marketplace comprometido.** Ele poderia emitir `id_token` para o `sub` vinculado. Mitigação: só abre o painel de quem vinculou; o dono desliga a opção esvaziando `MARKETPLACE_URL`.
+- **Dependência de um campo interno do Better Auth** (`genericOAuthPendingDiscovery`) no prazo do discovery. Mitigação: versão fixada e teste do marketplace que não responde.

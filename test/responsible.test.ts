@@ -24,8 +24,9 @@ const property: PropertyInput = {
   parkingSpaces: 1,
   builtArea: 120,
   landArea: null,
-  city: "Cidade Exemplo",
-  neighborhood: "Centro",
+  cityCode: 2925303, // Porto Seguro (BA)
+  city: "",
+  neighborhoodId: null,
   reference: "",
   latitude: null,
   longitude: null,

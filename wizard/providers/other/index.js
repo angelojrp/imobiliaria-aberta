@@ -12,6 +12,24 @@ const other = {
   duration: "Cerca de 30 minutos",
   requirements: [],
   checkedAt: "2026-11-30",
+  updateSteps: {
+    backup: [
+      "Abra a área de **backups** do painel e gere um backup sob demanda do **banco de dados** do site e dos **arquivos da conta**. Se o painel só faz o backup diário automático, use o mais recente só se for de depois da última mudança no site.",
+      "Sem backup sob demanda, exporte o banco pelo **phpMyAdmin** (aba **Exportar**) e, no **gerenciador de arquivos**, compacte e baixe a pasta das fotos (a de `MEDIA_DIR`).",
+      "Guarde os arquivos baixados até conferir a versão nova.",
+    ],
+    config: [
+      "Abra a aplicação Node.js e procure **variáveis de ambiente** (às vezes “Environment variables” ou “.env”).",
+      "Para cada linha abaixo, crie a variável, ou troque o valor se ela já existir, com o nome e o valor exatos. Não mexa nas outras.",
+      "Salve. Se o painel reiniciar a aplicação, ela continua na versão anterior, que ignora as variáveis novas.",
+    ],
+    publish: [
+      "Na aplicação Node.js, envie o arquivo ZIP da versão nova, no lugar do anterior.",
+      "Confira as opções, as mesmas da instalação: **Node.js 22 ou 24**, instalação das dependências **com** as de desenvolvimento, comando de build **build** e arquivo de entrada **dist/server.js**.",
+      "Inicie o build e espere terminar. Na primeira inicialização, a aplicação aplica sozinha as migrações do banco.",
+      "Se a aplicação foi criada pelo Git, sincronize o fork (se usar um) e publique de novo a branch `main` em vez de enviar o ZIP.",
+    ],
+  },
   steps: [
     {
       id: "hosting",
@@ -68,7 +86,7 @@ const other = {
         "Crie uma variável para cada linha abaixo, com o nome e o valor exatos. Se o painel aceitar colar um bloco ou enviar um arquivo .env, use **Copiar tudo** ou **Baixar .env**.",
         "Salve. Se o painel perguntar, reinicie a aplicação.",
       ],
-      produces: ["NODE_ENV", "MIGRATE_ON_START", "AUTH_SECRET", "INSTALL_CODE"],
+      produces: ["NODE_ENV", "MIGRATE_ON_START", "AUTH_SECRET", "INSTALL_CODE", "INSTALL_METHOD"],
     },
     {
       id: "publish",

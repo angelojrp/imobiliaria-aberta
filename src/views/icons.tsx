@@ -19,9 +19,11 @@ export const ICON_NAMES = [
   "phone",
   "mail",
   "clock",
+  "calendar",
   "map",
   "share",
   "external",
+  "download",
   "up",
   "down",
   "chevron-left",
@@ -41,6 +43,7 @@ export const ICON_NAMES = [
   "shield",
   "logout",
   "list",
+  "chart",
   "tag",
   "palette",
   "users",
@@ -48,6 +51,7 @@ export const ICON_NAMES = [
   "instagram",
   "facebook",
   "youtube",
+  "play",
 ] as const;
 export type IconName = (typeof ICON_NAMES)[number];
 
