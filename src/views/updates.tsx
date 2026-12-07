@@ -4,7 +4,7 @@ import { Icon } from "./icons.js";
 
 /** Endereço do roteiro de atualização, para o dono seguir a partir do aviso. */
 export const UPDATE_GUIDE_URL =
-  "https://github.com/angelojrp/open-real-estate/blob/main/docs/guides/updating.md";
+  "https://github.com/angelojrp/imobiliaria-aberta/blob/main/docs/guides/updating.md";
 
 /**
  * Aviso de versão nova, só para o dono. Correção de segurança vira alerta.

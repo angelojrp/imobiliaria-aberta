@@ -4,7 +4,7 @@
 - **Data:** 2026-11-28
 - **Deciders:** angelojrp (dono do produto)
 - **Escopo:** transversal
-- **Relacionado:** [visão](../product/vision.md), [MVP](../product/mvp.md), [ADR-002](adr-002-stack-da-aplicacao.md), [ADR-004](adr-004-conexao-com-o-marketplace.md), [ADR-009](adr-009-wizard-de-instalacao.md), issue [#9](https://github.com/angelojrp/open-real-estate/issues/9)
+- **Relacionado:** [visão](../product/vision.md), [MVP](../product/mvp.md), [ADR-002](adr-002-stack-da-aplicacao.md), [ADR-004](adr-004-conexao-com-o-marketplace.md), [ADR-009](adr-009-wizard-de-instalacao.md), issue [#9](https://github.com/angelojrp/imobiliaria-aberta/issues/9)
 
 ---
 

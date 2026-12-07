@@ -42,8 +42,8 @@ export const newsPanelRoutes: FastifyPluginAsyncTypebox<{
       <PanelPage shell={shell} title="Novidades" current="inicio">
         <PanelHead title="Novidades do projeto" back={{ href: "/painel", label: "Início" }} />
         <p class="t2">
-          Avisos de segurança, versões, dicas e comunicados do projeto Open Real Estate. Quem decide
-          o que aparece aqui é o seu site: a busca não leva nenhum dado dele.
+          Avisos de segurança, versões, dicas e comunicados do projeto Imobiliária Aberta. Quem
+          decide o que aparece aqui é o seu site: a busca não leva nenhum dado dele.
         </p>
         <NewsList news={panelNews} />
       </PanelPage>

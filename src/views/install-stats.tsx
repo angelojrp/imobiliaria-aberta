@@ -46,7 +46,7 @@ export function StatsFieldList(): JSX.Element {
     <>
       <p>Uma vez por semana, a instalação envia ao projeto só estes dados:</p>
       <ul class="stats-fields" data-stats-fields>
-        <li>a versão do Open Real Estate;</li>
+        <li>a versão da Imobiliária Aberta;</li>
         <li>
           o banco de dados (MySQL ou MariaDB) e a versão do Node.js, sem o número de correção;
         </li>
@@ -146,9 +146,9 @@ export function StatsNotice({ csrf }: { csrf: string }): JSX.Element {
         Ajude o projeto com estatísticas anônimas
       </h2>
       <p>
-        O Open Real Estate não sabe quantos sites estão no ar nem em quais versões. Com esses
-        números, o projeto sabe quantas instalações uma correção de segurança precisa alcançar e
-        quais bancos e versões do Node.js manter. Você escolhe uma vez; dá para mudar depois em{" "}
+        O projeto Imobiliária Aberta não sabe quantos sites estão no ar nem em quais versões. Com
+        esses números, o projeto sabe quantas instalações uma correção de segurança precisa alcançar
+        e quais bancos e versões do Node.js manter. Você escolhe uma vez; dá para mudar depois em{" "}
         <a href={STATS_PANEL_PATH}>Estatísticas anônimas</a>.
       </p>
       <StatsFieldList />

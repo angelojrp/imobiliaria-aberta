@@ -193,7 +193,7 @@ export type NewsEnvelope = Static<typeof NewsEnvelope>;
 export function newsFeedJsonSchema() {
   return {
     $schema: "https://json-schema.org/draft/2020-12/schema",
-    title: `Feed de Novidades do Open Real Estate ${NEWS_FEED_VERSION}`,
+    title: `Feed de Novidades da Imobiliária Aberta ${NEWS_FEED_VERSION}`,
     description:
       "Resposta de NEWS_FEED_URL (Envelope) e conteúdo de payload depois de conferida a assinatura (Feed). Gerado por npm run news:schema a partir de src/news/contract.ts.",
     $defs: { Envelope: NewsEnvelope, Feed: NewsFeed, Item: NewsItem, Audience: NewsAudience },

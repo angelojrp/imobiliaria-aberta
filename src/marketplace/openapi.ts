@@ -172,7 +172,7 @@ export function feedOpenApi() {
   return {
     openapi: "3.1.0",
     info: {
-      title: "Feed do marketplace — Open Real Estate",
+      title: "Feed do marketplace — Imobiliária Aberta",
       version: FEED_VERSION,
       description: [
         "Feed autenticado das ofertas que o dono do site autorizou divulgar (ADR-004).",

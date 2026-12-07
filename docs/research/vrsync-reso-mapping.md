@@ -1,6 +1,6 @@
 # Mapeamento VRSync e RESO
 
-- **Situação:** estudo da issue [#26](https://github.com/angelojrp/open-real-estate/issues/26), feito em 2026-12-03. É a base do feed do marketplace (#27, [ADR-004](../adr/adr-004-conexao-com-o-marketplace.md)), do feed para portais (#174) e da exportação (#25).
+- **Situação:** estudo da issue [#26](https://github.com/angelojrp/imobiliaria-aberta/issues/26), feito em 2026-12-03. É a base do feed do marketplace (#27, [ADR-004](../adr/adr-004-conexao-com-o-marketplace.md)), do feed para portais (#174) e da exportação (#25).
 - **Natureza:** este documento registra **equivalências, lacunas e perdas** e faz **propostas**. Ele não muda nenhuma decisão. Cada proposta é decidida na issue que a implementa, com ADR quando for o caso.
 - **Relacionado:** [padrões a estudar](existing-standards.md), [ADR-006](../adr/adr-006-modelo-do-catalogo.md), [ADR-007](../adr/adr-007-campos-adicionais-por-tipo.md), [exemplos](#exemplos).
 

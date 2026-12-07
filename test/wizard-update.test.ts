@@ -46,7 +46,7 @@ const DOMAIN = "imobiliariaexemplo.com.br";
 const OLD_ARCHIVE = "ore-release-v0.2.0-abc123/open-real-estate-v0.2.0.zip";
 const PATCH = { tag: "v0.2.1", migrations: false, config: false, security: false };
 const RELEASE = {
-  repository: "angelojrp/open-real-estate",
+  repository: "angelojrp/imobiliaria-aberta",
   tag: "v0.2.1",
   dist: "dist",
   releases: [
@@ -68,7 +68,7 @@ function setup({
   release?: Record<string, unknown>;
 } = {}) {
   const window = new Window({
-    url: `https://angelojrp.github.io/open-real-estate/wizard/${query}`,
+    url: `https://angelojrp.github.io/imobiliaria-aberta/wizard/${query}`,
   });
   const { document } = window;
   if (saved) window.localStorage.setItem(AUTO_STORAGE_KEY, saved);
@@ -170,7 +170,7 @@ describe("wizard: atualizar um site já instalado", () => {
     expect(w.$("#u-summary").textContent).toContain("v0.2.1");
     expect(w.$("#u-versions").textContent).toBe("v0.2.1: sem mudança no banco nem na configuração");
     expect(w.$("#u-versions a").href).toBe(
-      "https://github.com/angelojrp/open-real-estate/releases/tag/v0.2.1",
+      "https://github.com/angelojrp/imobiliaria-aberta/releases/tag/v0.2.1",
     );
     expect(w.$("#u-ready").textContent).toContain("faça um backup antes");
     expect(w.$("#u-update").hidden).toBe(false);
@@ -192,7 +192,7 @@ describe("wizard: atualizar um site já instalado", () => {
     const clone = api.calls.find((call) => call.path.endsWith("/git/repositories/deploy"));
     const directory = (clone?.body as { directory?: string } | undefined)?.directory ?? "";
     expect(clone?.body).toEqual({
-      repository_url: "https://github.com/angelojrp/open-real-estate.git",
+      repository_url: "https://github.com/angelojrp/imobiliaria-aberta.git",
       branch: "dist",
       directory: expect.stringMatching(/^ore-release-v0\.2\.1-[a-z0-9]{6}$/),
     });
@@ -208,7 +208,7 @@ describe("wizard: atualizar um site já instalado", () => {
       source_type: "archive",
       source_options: {
         archive_path: `${directory}/open-real-estate-v0.2.1.zip`,
-        message: "Open Real Estate v0.2.1 (atualização de v0.2.0 pelo assistente)",
+        message: "Imobiliária Aberta v0.2.1 (atualização de v0.2.0 pelo assistente)",
       },
     });
     expect(api.liveArchive(DOMAIN)).toBe(`${directory}/open-real-estate-v0.2.1.zip`);
@@ -499,7 +499,7 @@ describe("wizard: falha e retomada da atualização", () => {
       fromArchive: OLD_ARCHIVE,
       tag: "v0.2.0",
       dist: "dist",
-      repository: "angelojrp/open-real-estate",
+      repository: "angelojrp/imobiliaria-aberta",
     });
     const w = setup({ api, saved });
     await w.wizard.ready;
@@ -743,7 +743,7 @@ describe("wizard: voltar à versão anterior", () => {
       source_type: "archive",
       source_options: {
         archive_path: OLD_ARCHIVE,
-        message: "Open Real Estate v0.2.0 (volta de v0.2.1 pelo assistente)",
+        message: "Imobiliária Aberta v0.2.0 (volta de v0.2.1 pelo assistente)",
       },
     });
     expect(api.databases).toHaveLength(0);

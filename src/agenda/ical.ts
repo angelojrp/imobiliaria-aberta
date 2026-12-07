@@ -89,7 +89,7 @@ export function buildCalendar({ name, events, refreshHourly = false }: CalendarI
   const lines = [
     "BEGIN:VCALENDAR",
     "VERSION:2.0",
-    "PRODID:-//Open Real Estate//Agenda de visitas//PT-BR",
+    "PRODID:-//Imobiliária Aberta//Agenda de visitas//PT-BR",
     "CALSCALE:GREGORIAN",
     "METHOD:PUBLISH",
     `X-WR-CALNAME:${escapeText(name)}`,

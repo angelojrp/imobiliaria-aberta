@@ -25,7 +25,7 @@ type El = {
   dispatchEvent(event: unknown): boolean;
 };
 
-const RELEASE = { repository: "angelojrp/open-real-estate", tag: "v0.2.0", dist: "dist" };
+const RELEASE = { repository: "angelojrp/imobiliaria-aberta", tag: "v0.2.0", dist: "dist" };
 
 function setup({
   api = new FakeHostingApi(),
@@ -36,7 +36,7 @@ function setup({
   saved?: string | null;
   release?: Record<string, string>;
 } = {}) {
-  const window = new Window({ url: "https://angelojrp.github.io/open-real-estate/wizard/" });
+  const window = new Window({ url: "https://angelojrp.github.io/imobiliaria-aberta/wizard/" });
   const { document } = window;
   if (saved) window.localStorage.setItem(AUTO_STORAGE_KEY, saved);
   document.body.innerHTML = body;
@@ -154,7 +154,7 @@ describe("wizard automático: instalação do zero", () => {
     // A versão vem da branch pública clonada pela hospedagem.
     const clone = api.calls.find((call) => call.path.endsWith("/git/repositories/deploy"));
     expect(clone?.body).toEqual({
-      repository_url: "https://github.com/angelojrp/open-real-estate.git",
+      repository_url: "https://github.com/angelojrp/imobiliaria-aberta.git",
       branch: "dist",
       directory: expect.stringMatching(/^ore-release-v0\.2\.0-[a-z0-9]{6}$/),
     });
@@ -342,7 +342,7 @@ describe("wizard automático: conectar e escolher o endereço", () => {
   });
 
   it("sem a branch com o ZIP, oferece só o caminho guiado", async () => {
-    const w = setup({ release: { repository: "angelojrp/open-real-estate", tag: "v0.2.0" } });
+    const w = setup({ release: { repository: "angelojrp/imobiliaria-aberta", tag: "v0.2.0" } });
     await w.wizard.ready;
     w.$('[data-provider="hostinger"]').click();
     expect(w.$("#a-unavailable").hidden).toBe(false);

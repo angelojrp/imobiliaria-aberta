@@ -292,7 +292,7 @@ export const ExportManifest = Type.Object(
       pattern: "^[0-9]+\\.[0-9]+$",
       description: "Versão do formato, MAJOR.MINOR.",
     }),
-    appVersion: Text("Versão do Open Real Estate que exportou."),
+    appVersion: Text("Versão da Imobiliária Aberta que exportou."),
     exportedAt: DateTime("Momento da exportação."),
     siteName: Text("Nome do site exportado."),
     counts: Type.Object(
@@ -326,7 +326,7 @@ export type ExportManifest = Static<typeof ExportManifest>;
 export function exportJsonSchema() {
   return {
     $schema: "https://json-schema.org/draft/2020-12/schema",
-    title: `Exportação do Open Real Estate ${EXPORT_VERSION}`,
+    title: `Exportação da Imobiliária Aberta ${EXPORT_VERSION}`,
     description:
       "Pacote ZIP com manifest.json (Manifest), data.json (Data) e media/<chave> com as imagens. Gerado por npm run export:schema a partir de src/portability/format.ts.",
     $defs: { Manifest: ExportManifest, Data: ExportData },

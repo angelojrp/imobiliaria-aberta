@@ -962,7 +962,7 @@ const deploy = {
       state = await cloneAndBuild(
         ctx,
         BUILD_OPTIONS,
-        `Open Real Estate ${p.tag} (assistente de instalação)`,
+        `Imobiliária Aberta ${p.tag} (assistente de instalação)`,
       );
     }
     await followBuild(
@@ -1313,7 +1313,7 @@ const updateDeploy = {
       state = await cloneAndBuild(
         ctx,
         buildOptionsFrom(completed.options),
-        `Open Real Estate ${p.tag} (atualização de ${p.fromTag} pelo assistente)`,
+        `Imobiliária Aberta ${p.tag} (atualização de ${p.fromTag} pelo assistente)`,
       );
     }
     await followBuild(
@@ -1372,7 +1372,7 @@ function isRejected(error) {
 
 /** @param {AutoProgress} p */
 function rollbackMessage(p) {
-  return `Open Real Estate ${p.tag} (volta de ${p.fromTag} pelo assistente)`;
+  return `Imobiliária Aberta ${p.tag} (volta de ${p.fromTag} pelo assistente)`;
 }
 
 /**

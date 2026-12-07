@@ -151,11 +151,11 @@ describe("assinatura e conferência do feed", () => {
     const feed = verifyFeed(
       envelope(
         payloadOf([
-          item("ok", { link: "https://github.com/angelojrp/open-real-estate/releases" }),
+          item("ok", { link: "https://github.com/angelojrp/imobiliaria-aberta/releases" }),
           item("origem", { link: "https://novidades.exemplo.test/artigos/1" }),
           item("fora", { link: "https://golpe.exemplo.test/login" }),
-          item("http", { link: "http://github.com/angelojrp/open-real-estate/" }),
-          item("senha", { link: "https://u:p@github.com/angelojrp/open-real-estate/" }),
+          item("http", { link: "http://github.com/angelojrp/imobiliaria-aberta/" }),
+          item("senha", { link: "https://u:p@github.com/angelojrp/imobiliaria-aberta/" }),
           item("texto", { body: "Veja [aqui](https://golpe.exemplo.test/login)." }),
           item("js", { body: "Veja [aqui](javascript:alert(1))." }),
           item("tipo", { type: "promo" }),
@@ -168,24 +168,24 @@ describe("assinatura e conferência do feed", () => {
       verifyOptions,
     );
     expect(feed.items.map((entry) => entry.id)).toEqual(["ok", "origem"]);
-    expect(feed.items[0]?.link).toBe("https://github.com/angelojrp/open-real-estate/releases");
+    expect(feed.items[0]?.link).toBe("https://github.com/angelojrp/imobiliaria-aberta/releases");
     expect(feed.dropped).toBe(10);
   });
 
   it("só aceita links https com prefixo da lista, sem escapar dele", () => {
-    const ok = "https://github.com/angelojrp/open-real-estate/issues/1";
+    const ok = "https://github.com/angelojrp/imobiliaria-aberta/issues/1";
     expect(allowedLink(ok, PREFIXES)).toBe(ok);
-    expect(allowedLink("HTTPS://GITHUB.COM/angelojrp/open-real-estate/x", PREFIXES)).toBe(
-      "https://github.com/angelojrp/open-real-estate/x",
+    expect(allowedLink("HTTPS://GITHUB.COM/angelojrp/imobiliaria-aberta/x", PREFIXES)).toBe(
+      "https://github.com/angelojrp/imobiliaria-aberta/x",
     );
     for (const bad of [
-      "https://github.com/angelojrp/open-real-estate-falso/x",
-      "https://github.com/angelojrp/open-real-estate/../outro",
-      "https://github.com/angelojrp/open-real-estate/%2e%2e/outro",
-      "https://github.com.golpe.test/angelojrp/open-real-estate/",
+      "https://github.com/angelojrp/imobiliaria-aberta-falso/x",
+      "https://github.com/angelojrp/imobiliaria-aberta/../outro",
+      "https://github.com/angelojrp/imobiliaria-aberta/%2e%2e/outro",
+      "https://github.com.golpe.test/angelojrp/imobiliaria-aberta/",
       "https://novidades.exemplo.test.golpe.test/",
       "javascript:alert(1)",
-      "//github.com/angelojrp/open-real-estate/",
+      "//github.com/angelojrp/imobiliaria-aberta/",
     ]) {
       expect(allowedLink(bad, PREFIXES), bad).toBeNull();
     }
@@ -202,14 +202,16 @@ describe("Markdown limitado", () => {
     expect(render("- um\n- **dois**\n\n1. primeiro\n2. segundo")).toBe(
       "<ul><li>um</li><li><strong>dois</strong></li></ul><ol><li>primeiro</li><li>segundo</li></ol>",
     );
-    expect(render("Leia [as notas](https://github.com/angelojrp/open-real-estate/releases).")).toBe(
-      '<p>Leia <a href="https://github.com/angelojrp/open-real-estate/releases" rel="noopener noreferrer" target="_blank">as notas</a>.</p>',
+    expect(
+      render("Leia [as notas](https://github.com/angelojrp/imobiliaria-aberta/releases)."),
+    ).toBe(
+      '<p>Leia <a href="https://github.com/angelojrp/imobiliaria-aberta/releases" rel="noopener noreferrer" target="_blank">as notas</a>.</p>',
     );
   });
 
   it("HTML, imagem, título e link fora da lista aparecem como texto", () => {
     const html = render(
-      '<script>alert(1)</script> <img src=x onerror="a()">\n\n# Título\n\n![foto](https://github.com/angelojrp/open-real-estate/x.png) [golpe](https://golpe.exemplo.test/) [js](javascript:alert(1))',
+      '<script>alert(1)</script> <img src=x onerror="a()">\n\n# Título\n\n![foto](https://github.com/angelojrp/imobiliaria-aberta/x.png) [golpe](https://golpe.exemplo.test/) [js](javascript:alert(1))',
     );
     expect(html).not.toMatch(/<(script|img|h1)/);
     expect(html).toContain("&lt;script>alert(1)&lt;/script>");
@@ -322,7 +324,7 @@ const SEGMENTED = [
     title: "Falha corrigida na versão nova",
     body: "Atualize **hoje**. <b>sem html</b>",
     date: "2026-12-04T10:00:00Z",
-    link: "https://github.com/angelojrp/open-real-estate/security",
+    link: "https://github.com/angelojrp/imobiliaria-aberta/security",
   }),
 ];
 
@@ -412,7 +414,7 @@ describe("Novidades no painel", async () => {
     // Texto escapado, Markdown limitado e link com rel.
     expect(page.body).toContain("Atualize <strong>hoje</strong>. &lt;b>sem html&lt;/b>");
     expect(page.body).toContain(
-      'href="https://github.com/angelojrp/open-real-estate/security" rel="noopener noreferrer"',
+      'href="https://github.com/angelojrp/imobiliaria-aberta/security" rel="noopener noreferrer"',
     );
 
     const brokerJar = await loginWithLink(app, mailer, broker.email);
@@ -610,7 +612,7 @@ describe("Novidades no painel", async () => {
       {
         db,
         mailer,
-        site: createSiteSettings(db, "Open Real Estate"),
+        site: createSiteSettings(db, "Imobiliária Aberta"),
         baseUrl: TEST_BASE_URL,
         log: app.log,
         news: app.newsFeed,

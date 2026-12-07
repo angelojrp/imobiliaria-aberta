@@ -4,7 +4,7 @@
 - **Data:** 2026-11-29
 - **Deciders:** agente autônomo na issue #18, a confirmar pelo dono do produto (angelojrp) na revisão do PR
 - **Escopo:** backend
-- **Relacionado:** [ADR-002](adr-002-stack-da-aplicacao.md), [ADR-003](adr-003-autenticacao-do-painel.md), [ADR-006](adr-006-modelo-do-catalogo.md), issue [#18](https://github.com/angelojrp/open-real-estate/issues/18), [blueprint-backend.yaml](../../architecture/blueprint/blueprint-backend.yaml)
+- **Relacionado:** [ADR-002](adr-002-stack-da-aplicacao.md), [ADR-003](adr-003-autenticacao-do-painel.md), [ADR-006](adr-006-modelo-do-catalogo.md), issue [#18](https://github.com/angelojrp/imobiliaria-aberta/issues/18), [blueprint-backend.yaml](../../architecture/blueprint/blueprint-backend.yaml)
 
 ---
 

@@ -4,7 +4,7 @@
 - **Data:** 2026-11-29
 - **Deciders:** mantenedor (angelojrp), na aprovação da proposta de UX; redação e detalhes técnicos pelo agente autônomo na issue #62, a confirmar na revisão do PR
 - **Escopo:** backend
-- **Relacionado:** [ADR-002](adr-002-stack-da-aplicacao.md), [ADR-005](adr-005-licenca-do-projeto.md), épico [#61](https://github.com/angelojrp/open-real-estate/issues/61), issue [#62](https://github.com/angelojrp/open-real-estate/issues/62), [guia de identidade visual](../design/identidade-visual.md), [blueprint-backend.yaml](../../architecture/blueprint/blueprint-backend.yaml)
+- **Relacionado:** [ADR-002](adr-002-stack-da-aplicacao.md), [ADR-005](adr-005-licenca-do-projeto.md), épico [#61](https://github.com/angelojrp/imobiliaria-aberta/issues/61), issue [#62](https://github.com/angelojrp/imobiliaria-aberta/issues/62), [guia de identidade visual](../design/identidade-visual.md), [blueprint-backend.yaml](../../architecture/blueprint/blueprint-backend.yaml)
 
 ---
 

@@ -84,7 +84,7 @@ export const InstallStats = Type.Object(
       {
         version: Type.String({
           pattern: "^\\d{1,4}\\.\\d{1,4}\\.\\d{1,6}$",
-          description: "Versão do Open Real Estate (X.Y.Z).",
+          description: "Versão da Imobiliária Aberta (X.Y.Z).",
         }),
       },
       { additionalProperties: false },
@@ -139,7 +139,7 @@ export function installStatsJsonSchema() {
   return {
     $schema: "https://json-schema.org/draft/2020-12/schema",
     ...JSON.parse(JSON.stringify(InstallStats)),
-    title: `Estatísticas anônimas da instalação do Open Real Estate ${INSTALL_STATS_VERSION}`,
+    title: `Estatísticas anônimas da instalação da Imobiliária Aberta ${INSTALL_STATS_VERSION}`,
     description:
       "Corpo do POST que a instalação envia a STATS_URL, só com a escolha do dono. Gerado por npm run install-stats:schema a partir de src/install-stats/contract.ts. Lista fechada de campos (ADR-014 §6).",
   };

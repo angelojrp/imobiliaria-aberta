@@ -312,7 +312,7 @@ export function toDotenv(entries) {
   /** @type {string[]} */
   const skipped = [];
   const lines = [
-    "# Configurações do Open Real Estate, geradas pelo assistente de instalação.",
+    "# Configurações da Imobiliária Aberta, geradas pelo assistente de instalação.",
     "# Contém senhas e chaves: use só no painel da hospedagem e apague o arquivo depois.",
   ];
   for (const entry of entries) {

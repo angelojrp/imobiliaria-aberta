@@ -2,7 +2,7 @@
 
 Corretores independentes e pequenas imobiliárias precisam divulgar imóveis com identidade própria e manter os anúncios atualizados. A hipótese inicial é que parte das ofertas circula por placas, mensagens e contatos informais. O piloto deve verificar como esses canais são usados e em quais etapas um site próprio economiza trabalho.
 
-A proposta é que o corretor contrate uma hospedagem compartilhada barata, instale o Open Real Estate e resolva sozinho a presença on-line: identidade visual, cadastro de imóveis, fotos, busca e contato por WhatsApp. A instalação é dele, assim como a administração, os dados e a responsabilidade pelo site.
+A proposta é que o corretor contrate uma hospedagem compartilhada barata, instale a Imobiliária Aberta e resolva sozinho a presença on-line: identidade visual, cadastro de imóveis, fotos, busca e contato por WhatsApp. A instalação é dele, assim como a administração, os dados e a responsabilidade pelo site.
 
 ## Modelo do projeto
 

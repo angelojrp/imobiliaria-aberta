@@ -3,7 +3,7 @@ version: "0.1.0"
 kind: index
 
 description: >
-  Índice do blueprint fastify-single-site do Open Real Estate. Uma aplicação
+  Índice do blueprint fastify-single-site da Imobiliária Aberta. Uma aplicação
   Fastify em TypeScript, com HTML renderizado no servidor, atende o site público
   e o painel de UMA instalação (um corretor ou imobiliária). MySQL/MariaDB via
   Drizzle. Roda em hospedagem compartilhada com Node.js gerenciado.

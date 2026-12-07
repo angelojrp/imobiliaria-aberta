@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "title": "Exportação do Open Real Estate 1.2",
+  "title": "Exportação da Imobiliária Aberta 1.2",
   "description": "Pacote ZIP com manifest.json (Manifest), data.json (Data) e media/<chave> com as imagens. Gerado por npm run export:schema a partir de src/portability/format.ts.",
   "$defs": {
     "Manifest": {
@@ -19,7 +19,7 @@
         },
         "appVersion": {
           "type": "string",
-          "description": "Versão do Open Real Estate que exportou."
+          "description": "Versão da Imobiliária Aberta que exportou."
         },
         "exportedAt": {
           "type": "string",

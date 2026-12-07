@@ -346,7 +346,7 @@ describe("pendências no início do painel e resumo semanal", async () => {
   const deps = (target = mailer) => ({
     db,
     mailer: target,
-    site: createSiteSettings(db, "Open Real Estate"),
+    site: createSiteSettings(db, "Imobiliária Aberta"),
     baseUrl: TEST_BASE_URL,
     log: app.log,
   });
