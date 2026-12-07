@@ -91,6 +91,20 @@ export async function findNeighborhood(
   return row ? withCity(row) : undefined;
 }
 
+/** Bairro da lista com esse nome no município, sem diferença de acento ou caixa (#210). */
+export async function findNeighborhoodByName(
+  db: Executor,
+  cityCode: number,
+  name: string,
+): Promise<{ id: string } | undefined> {
+  const rows = await db
+    .select({ id: neighborhoods.id, name: neighborhoods.name })
+    .from(neighborhoods)
+    .where(eq(neighborhoods.cityCode, cityCode));
+  const wanted = normalizeSearchText(name);
+  return rows.find((row) => normalizeSearchText(row.name) === wanted);
+}
+
 /** Bairros pelo id, para montar os imóveis do painel. */
 export async function neighborhoodsById(
   db: Database,

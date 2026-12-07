@@ -6,13 +6,16 @@ import { isTrafficSource, type TrafficSource } from "../stats/model.js";
  * Os códigos (em inglês) vão para o banco; os rótulos, para as telas.
  */
 
-/** Pedido de visita ou de mais informações. */
-export const CONTACT_KINDS = ["visit", "info"] as const;
+/** Pedido de visita ou de mais informações, no anúncio, e o do proprietário (#210). */
+export const CONTACT_KINDS = ["visit", "info", "owner"] as const;
 export type ContactKind = (typeof CONTACT_KINDS)[number];
+/** Pedidos feitos no anúncio de um imóvel. */
+export type ListingContactKind = Exclude<ContactKind, "owner">;
 
 export const CONTACT_KIND_LABELS: Record<ContactKind, string> = {
   visit: "visita",
   info: "informação",
+  owner: "captação",
 };
 
 /** Melhor período para a visita ou o retorno. */
@@ -72,18 +75,25 @@ export const LOST_REASON_LABELS: Record<LostReason, string> = {
   no_reply: "Sem retorno",
 };
 
+/** Rótulo do motivo: quem quer anunciar (#210) fecha com outro corretor, não compra. */
+export function lostReasonLabel(reason: LostReason, kind: ContactKind): string {
+  return kind === "owner" && reason === "other_broker"
+    ? "Fechou com outro corretor"
+    : LOST_REASON_LABELS[reason];
+}
+
 export function isLostReason(value: string): value is LostReason {
   return (LOST_REASONS as readonly string[]).includes(value);
 }
 
 /** Valores do formulário público (em português) para os códigos do banco. */
-const KIND_VALUES: Record<string, ContactKind> = { visita: "visit", informacao: "info" };
+const KIND_VALUES: Record<string, ListingContactKind> = { visita: "visit", informacao: "info" };
 const PERIOD_VALUES: Record<string, ContactPeriod> = {
   manha: "morning",
   tarde: "afternoon",
   sabado: "saturday",
 };
-export const KIND_FORM_VALUES: Record<ContactKind, string> = {
+export const KIND_FORM_VALUES: Record<ListingContactKind, string> = {
   visit: "visita",
   info: "informacao",
 };
@@ -137,7 +147,7 @@ export type ContactFormErrors = Partial<
 /** Pedido conferido, pronto para gravar. */
 export interface ContactRequest {
   offerId: string;
-  kind: ContactKind;
+  kind: ListingContactKind;
   name: string;
   /** Só dígitos, com o DDI 55. */
   phone: string;

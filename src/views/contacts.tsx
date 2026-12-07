@@ -4,10 +4,12 @@ import {
   CONTACT_KIND_LABELS,
   CONTACT_STATUS_LABELS,
   CONTACT_STATUSES,
+  type ContactKind,
   type ContactStatus,
   LOST_REASON_LABELS,
   LOST_REASONS,
   type LostReason,
+  lostReasonLabel,
 } from "../contacts/model.js";
 import { CsrfField } from "./forms.js";
 import { Icon, type IconName } from "./icons.js";
@@ -55,8 +57,13 @@ export function ContactStatusChip({ status }: { status: ContactStatus }): JSX.El
 }
 
 /** "Perdido: preço", para os cartões e as linhas da etapa Perdido. */
-export function lostReasonText(reason: LostReason | null): string | null {
-  return reason ? `Motivo: ${LOST_REASON_LABELS[reason].toLocaleLowerCase("pt-BR")}` : null;
+export function lostReasonText({
+  lostReason,
+  kind,
+}: Pick<ContactSummary, "lostReason" | "kind">): string | null {
+  return lostReason
+    ? `Motivo: ${lostReasonLabel(lostReason, kind).toLocaleLowerCase("pt-BR")}`
+    : null;
 }
 
 const weekdayFormat = new Intl.DateTimeFormat("pt-BR", {
@@ -87,11 +94,32 @@ function visitWhenText(day: string): string {
   return /^\d/.test(day) ? `do dia ${day}` : `de ${day}`;
 }
 
-/** Próximo passo sugerido de um contato (#170): uma frase curta, sem tarefa nem automação. */
-export function nextStep(
-  contact: Pick<ContactSummary, "status" | "createdAt" | "offerAvailable" | "nextVisit">,
+/** Próximo passo de um contato de captação (#210): da resposta à conversão em imóvel. */
+function ownerLeadStep(
+  contact: Pick<ContactSummary, "status" | "createdAt">,
   now: Date,
 ): string | null {
+  switch (contact.status) {
+    case "new":
+      return `Responder: ${whenText(contact.createdAt, now)}`;
+    case "talking":
+      return "Combinar uma visita ao imóvel";
+    case "visit_scheduled":
+      return "Visitar o imóvel";
+    case "proposal":
+    case "closed":
+      return "Converter em imóvel";
+    case "lost":
+      return null;
+  }
+}
+
+/** Próximo passo sugerido de um contato (#170): uma frase curta, sem tarefa nem automação. */
+export function nextStep(
+  contact: Pick<ContactSummary, "kind" | "status" | "createdAt" | "offerAvailable" | "nextVisit">,
+  now: Date,
+): string | null {
+  if (contact.kind === "owner") return ownerLeadStep(contact, now);
   switch (contact.status) {
     case "new":
       return `Responder: ${whenText(contact.createdAt, now)}`;
@@ -227,6 +255,7 @@ export const STAGE_FORM_MESSAGES = {
 export function StageForm({
   action,
   csrf,
+  kind,
   status,
   lostReason,
   errors = {},
@@ -235,6 +264,7 @@ export function StageForm({
 }: {
   action: string;
   csrf: string;
+  kind: ContactKind;
   status: ContactStatus;
   lostReason: LostReason | null;
   errors?: StageFormErrors;
@@ -288,7 +318,7 @@ export function StageForm({
           </option>
           {LOST_REASONS.map((reason) => (
             <option value={reason} selected={reason === lostReason} safe>
-              {LOST_REASON_LABELS[reason]}
+              {lostReasonLabel(reason, kind)}
             </option>
           ))}
         </select>
@@ -347,7 +377,7 @@ export function StageBoard({
               <ul class="board-list">
                 {cards.map((contact) => {
                   const step = nextStep(contact, now);
-                  const reason = lostReasonText(contact.lostReason);
+                  const reason = lostReasonText(contact);
                   return (
                     <li class="board-card" data-contact={contact.id} data-status={contact.status}>
                       <a class="lead-name" href={`/painel/contatos/${contact.id}`} safe>

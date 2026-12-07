@@ -13,6 +13,7 @@ import {
   commissionText,
   daysUntil,
   expiryBadge,
+  OWNER_NOTES_MAX,
   type OwnerFormInput,
   parseCommission,
   parseOwnerForm,
@@ -103,7 +104,7 @@ describe("proprietário e autorização: regras do formulário (#171)", () => {
       name: "Maria",
       phone: "12345",
       email: "sem-arroba",
-      notes: "x".repeat(501),
+      notes: "x".repeat(OWNER_NOTES_MAX + 1),
     });
     expect(parsed.ok).toBe(false);
     if (parsed.ok) return;

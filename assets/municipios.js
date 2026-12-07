@@ -51,7 +51,7 @@
       first.value = "";
       first.textContent =
         cities.length === 0
-          ? "Escolha a UF primeiro"
+          ? picker.dataset.emptyLabel || "Escolha a UF primeiro"
           : shown.length === 0
             ? "Nenhum município encontrado"
             : "Escolha…";

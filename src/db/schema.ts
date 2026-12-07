@@ -29,6 +29,7 @@ import type {
   PropertyType,
 } from "../catalog/model.js";
 import type { ContactKind, ContactPeriod, ContactStatus, LostReason } from "../contacts/model.js";
+import type { OwnerLeadPurpose } from "../contacts/owner-lead.js";
 import type { DemandStatus, DemandVisibility } from "../demands/model.js";
 import type { ImageFormat } from "../media/images.js";
 import type { AuthorizationType } from "../owners/model.js";
@@ -681,7 +682,8 @@ export const teamMembers = mysqlTable(
 // ─────────────────────────────────────────────────────────────────────────────
 
 /**
- * Pedidos de visita e de informação feitos no anúncio (#166). Apagar um
+ * Pedidos de visita e de informação feitos no anúncio (#166) e pedidos do
+ * proprietário que quer anunciar (kind "owner", #210). Apagar um
  * contato anonimiza a linha (src/contacts/contacts.ts): nome, telefone e
  * mensagem viram null, as datas perdem a hora e anonymized_at é preenchido; a
  * linha fica só para as contagens.
@@ -690,11 +692,12 @@ export const contacts = mysqlTable(
   "contacts",
   {
     id: varchar("id", { length: 36 }).primaryKey(),
-    offerId: varchar("offer_id", { length: 36 })
-      .notNull()
-      .references(() => offers.id, { onDelete: "cascade" }),
+    /** Oferta do anúncio; null só no pedido do proprietário (#210), que não parte de um. */
+    offerId: varchar("offer_id", { length: 36 }).references(() => offers.id, {
+      onDelete: "cascade",
+    }),
     kind: varchar("kind", { length: 10 }).$type<ContactKind>().notNull(),
-    /** Melhor período; null só numa linha anonimizada de um tipo futuro sem período. */
+    /** Melhor período; null no pedido do proprietário, que não o pergunta. */
     period: varchar("period", { length: 10 }).$type<ContactPeriod>(),
     /** Nome, telefone (dígitos com o DDI 55) e mensagem: null depois de apagados. */
     name: varchar("name", { length: 120 }),
@@ -728,6 +731,11 @@ export const contacts = mysqlTable(
     /** Quando a confirmação saiu por e-mail (#167); limita o envio a um por endereço a cada 24 horas. */
     confirmationSentAt: datetime("confirmation_sent_at", { fsp: 3 }),
     anonymizedAt: datetime("anonymized_at", { fsp: 3 }),
+    /** Imóvel criado pelo "Converter em imóvel" (#210); só em linha já anonimizada. */
+    convertedPropertyId: varchar("converted_property_id", { length: 36 }).references(
+      () => properties.id,
+      { onDelete: "set null" },
+    ),
   },
   (table) => [
     index("contacts_status_created_idx").on(table.status, table.createdAt),
@@ -736,6 +744,27 @@ export const contacts = mysqlTable(
     index("contacts_assigned_created_idx").on(table.assignedMemberId, table.createdAt),
   ],
 );
+
+/**
+ * Imóvel descrito no pedido do proprietário (#210), 1:1 com o contato de
+ * captação. A linha sai quando o contato é apagado, vence ou vira imóvel.
+ */
+export const ownerLeads = mysqlTable("owner_leads", {
+  contactId: varchar("contact_id", { length: 36 })
+    .primaryKey()
+    .references(() => contacts.id, { onDelete: "cascade" }),
+  /** "sale" (vender), "rent" (alugar) ou "appraisal" (avaliar). */
+  purpose: varchar("purpose", { length: 10 }).$type<OwnerLeadPurpose>().notNull(),
+  propertyType: varchar("property_type", { length: 20 }).$type<PropertyType>().notNull(),
+  cityCode: int("city_code", { unsigned: true })
+    .notNull()
+    .references(() => cities.ibgeCode),
+  /** Bairro ou localidade como a pessoa digitou (não é a lista do dono). */
+  neighborhood: varchar("neighborhood", { length: 100 }).notNull(),
+  /** Área aproximada, em m². */
+  area: decimal("area", { precision: 10, scale: 1, mode: "number" }),
+  bedrooms: smallint("bedrooms", { unsigned: true }),
+});
 
 /**
  * Visitas da agenda do painel (#169, ADR-011). A visita é a um imóvel, feita
@@ -815,8 +844,8 @@ export const propertyOwners = mysqlTable(
     /** Dígitos com o DDI 55; null sem telefone. */
     phone: varchar("phone", { length: 15 }),
     email: varchar("email", { length: 254 }),
-    /** Texto livre (até 500 caracteres), com a orientação de não anotar dado sensível. */
-    notes: varchar("notes", { length: 500 }),
+    /** Texto livre (até 700 caracteres), com a orientação de não anotar dado sensível. */
+    notes: varchar("notes", { length: 700 }),
     authType: varchar("auth_type", { length: 14 }).$type<AuthorizationType>(),
     /** Dias de calendário "AAAA-MM-DD" (Brasília), sem hora nem fuso. */
     startsOn: date("starts_on", { mode: "string" }),

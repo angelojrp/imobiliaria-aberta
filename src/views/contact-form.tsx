@@ -36,7 +36,13 @@ export type ContactFormState =
   /** Teto global da hora atingido: o formulário dá lugar ao WhatsApp. */
   | { mode: "capped" };
 
-function FieldError({ id, message }: { id: string; message: string | undefined }): JSX.Element {
+export function FieldError({
+  id,
+  message,
+}: {
+  id: string;
+  message: string | undefined;
+}): JSX.Element {
   if (!message) return "";
   return (
     <span class="err-msg" id={id}>
@@ -46,7 +52,7 @@ function FieldError({ id, message }: { id: string; message: string | undefined }
   );
 }
 
-function WhatsappLink({ chatUrl }: { chatUrl: string | undefined }): JSX.Element {
+export function WhatsappLink({ chatUrl }: { chatUrl: string | undefined }): JSX.Element {
   if (!chatUrl) return "";
   return (
     <a class="btn btn-secondary btn-block" href={chatUrl} rel="noopener noreferrer">

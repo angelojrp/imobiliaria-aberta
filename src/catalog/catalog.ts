@@ -26,7 +26,7 @@ import {
   states,
   teamMembers,
 } from "../db/schema.js";
-import { listPublicTeam, type TeamMember } from "../site/team.js";
+import { listPublicTeam, type TeamMember, type Transaction } from "../site/team.js";
 import { localDay } from "../stats/model.js";
 import type {
   AttributeInput,
@@ -158,6 +158,28 @@ export interface ListingAuthor {
   responsibleMemberId?: string | null;
 }
 
+/**
+ * Grava só o imóvel, sem oferta, dentro de uma transação. Sem oferta ele não
+ * aparece no site: é o rascunho da captação (#210), à espera do preço.
+ */
+export async function insertProperty(
+  tx: Transaction,
+  property: PropertyInput,
+  author: ListingAuthor | undefined,
+  now: Date,
+): Promise<string> {
+  const id = randomUUID();
+  await tx.insert(properties).values({
+    id,
+    ...property,
+    createdByUserId: author?.userId ?? null,
+    responsibleMemberId: author?.responsibleMemberId ?? null,
+    createdAt: now,
+    updatedAt: now,
+  });
+  return id;
+}
+
 /** Cria o imóvel com a primeira oferta, em rascunho. Retorna o id do imóvel. */
 export async function createListing(
   db: Database,
@@ -166,19 +188,11 @@ export async function createListing(
   author?: ListingAuthor,
 ): Promise<string> {
   const now = new Date();
-  const id = randomUUID();
-  await db.transaction(async (tx) => {
-    await tx.insert(properties).values({
-      id,
-      ...property,
-      createdByUserId: author?.userId ?? null,
-      responsibleMemberId: author?.responsibleMemberId ?? null,
-      createdAt: now,
-      updatedAt: now,
-    });
+  return db.transaction(async (tx) => {
+    const id = await insertProperty(tx, property, author, now);
     await tx.insert(offers).values(offerRow(id, offer, now));
+    return id;
   });
-  return id;
 }
 
 /**

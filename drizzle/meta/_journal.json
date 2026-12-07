@@ -232,6 +232,13 @@
       "when": 1796421159810,
       "tag": "0032_estado_maior_em_app_settings",
       "breakpoints": true
+    },
+    {
+      "idx": 33,
+      "version": "5",
+      "when": 1796673165315,
+      "tag": "0033_pedido_do_proprietario",
+      "breakpoints": true
     }
   ]
 }

@@ -162,7 +162,11 @@ describe("etapas dos contatos (#170)", async () => {
 
   describe("próximo passo sugerido", () => {
     const now = new Date("2026-12-03T15:00:00.000Z"); // quinta-feira
-    const base = { createdAt: new Date(now.getTime() - 25 * MINUTE), offerAvailable: true };
+    const base = {
+      kind: "visit" as const,
+      createdAt: new Date(now.getTime() - 25 * MINUTE),
+      offerAvailable: true,
+    };
 
     it("sugere um passo por etapa", () => {
       expect(nextStep({ ...base, status: "new", nextVisit: null }, now)).toBe(

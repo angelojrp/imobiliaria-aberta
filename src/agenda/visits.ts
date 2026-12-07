@@ -22,7 +22,12 @@ import {
   managedPropertiesFilter,
 } from "../catalog/access.js";
 import type { LocationData } from "../catalog/model.js";
-import { activeContact, findContact, retentionCutoff } from "../contacts/contacts.js";
+import {
+  activeContact,
+  findContact,
+  isListingContact,
+  retentionCutoff,
+} from "../contacts/contacts.js";
 import type { Database } from "../db/client.js";
 import {
   cities,
@@ -278,7 +283,8 @@ export async function checkVisitDraft(
     contact = await activeContactById(db, draft.contactId, now);
   } else if (draft.contactId !== null) {
     const found = await findContact(db, actor, draft.contactId, now);
-    if (!found) return { ok: false, reason: "contact" };
+    // O pedido do proprietário (#210) não tem imóvel no painel para visitar.
+    if (!found || !isListingContact(found)) return { ok: false, reason: "contact" };
     contact = {
       id: found.id,
       name: found.name,
