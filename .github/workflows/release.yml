@@ -152,10 +152,13 @@ jobs:
 
   # Site de demonstração (ADR-017): a branch demo recebe a versão publicada, com os
   # dados fictícios de demo/. A hospedagem da demonstração acompanha essa branch e
-  # publica sozinha; nenhuma credencial dela fica aqui. Uma falha não afeta a release.
+  # publica sozinha; nenhuma credencial dela fica aqui. Uma falha não afeta a release:
+  # sem o continue-on-error, o workflow terminaria em falha e o wizard.yml, que só roda
+  # depois de um sucesso, não publicaria o release.json da versão nova.
   demo:
     needs: [release-please, publicar]
     if: ${{ !cancelled() && needs.publicar.result == 'success' }}
+    continue-on-error: true
     runs-on: ubuntu-24.04
     permissions:
       contents: write

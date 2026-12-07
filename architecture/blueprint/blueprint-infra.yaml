@@ -416,7 +416,7 @@ demo_site:
   address: https://demo.imobiliariaaberta.com.br
   data: "demo/: pacote de exportação (ADR-012) descompactado, só com dados fictícios; fora do ZIP da release"
   switch: "DEMO_MODE=true, só nessa instalação; fora do .env.example"
-  update: "job demo do release.yml grava a versão publicada na branch demo (scripts/demo-branch.sh); a hospedagem publica a cada push nela"
+  update: "job demo do release.yml grava a versão publicada na branch demo (scripts/demo-branch.sh); a hospedagem publica a cada push nela. O job tem continue-on-error: uma falha não impede o wizard.yml de publicar a versão no release.json"
   restore: "na inicialização, se a versão ou o pacote mudou, e a cada 2 horas, no hook onResponse, numa transação (src/demo/restore.ts)"
   rules:
     - "Banco e MEDIA_DIR próprios, sem SMTP_* nem INSTALL_CODE. Nenhuma conta no banco."
