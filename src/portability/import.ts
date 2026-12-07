@@ -96,6 +96,7 @@ import {
   ExportSite,
   ExportTeamMember,
   MANIFEST_ENTRY,
+  MEDIA_PREFIX,
 } from "./format.js";
 import { ZipError, ZipReader } from "./zip.js";
 
@@ -157,7 +158,16 @@ export interface ImportReport {
 export interface ImportOptions {
   /** Substitui a identidade do site pela do pacote. */
   replaceIdentity: boolean;
+  /**
+   * Guarda as fotos dos imóveis com a chave do pacote, em vez de uma nova. Só para
+   * a restauração da demonstração (src/demo/restore.ts), que reimporta o mesmo
+   * pacote: os arquivos e as versões reduzidas já gravados continuam valendo.
+   */
+  keepPhotoKeys?: boolean;
 }
+
+/** De onde saem os arquivos do pacote: o ZIP enviado ou a pasta da demonstração. */
+export type PackageSource = Pick<ZipReader, "read">;
 
 const IMAGE_MESSAGES: Record<ImageRejection | "missing" | "unreadable", string> = {
   unsupported: "a imagem não é JPEG, PNG nem WebP.",
@@ -188,7 +198,7 @@ function parseJson(data: Buffer): unknown {
 }
 
 /** Confere o manifest: o formato e um MAJOR que esta versão lê. */
-async function readManifest(zip: ZipReader): Promise<void> {
+async function readManifest(zip: PackageSource): Promise<void> {
   let data: Buffer | null;
   try {
     data = await zip.read(MANIFEST_ENTRY, MAX_MANIFEST_BYTES);
@@ -206,7 +216,7 @@ async function readManifest(zip: ZipReader): Promise<void> {
   if (Number(match[1]) > EXPORT_MAJOR) throw new ImportRejected("newer-version");
 }
 
-async function readData(zip: ZipReader) {
+async function readData(zip: PackageSource) {
   let data: Buffer | null;
   try {
     data = await zip.read(DATA_ENTRY, MAX_DATA_BYTES);
@@ -219,7 +229,7 @@ async function readData(zip: ZipReader) {
 }
 
 /** Lê e confere uma imagem do pacote; devolve a imagem limpa ou o motivo da recusa. */
-async function loadImage(zip: ZipReader, ref: ExportImage): Promise<SanitizedImage | string> {
+async function loadImage(zip: PackageSource, ref: ExportImage): Promise<SanitizedImage | string> {
   let data: Buffer | null;
   try {
     data = await zip.read(ref.file, MAX_PHOTO_BYTES);
@@ -265,7 +275,8 @@ class Importer {
   constructor(
     private readonly db: Database,
     private readonly storage: MediaStorage,
-    private readonly zip: ZipReader,
+    private readonly zip: PackageSource,
+    private readonly options: ImportOptions,
   ) {}
 
   private skip(subject: string, reason: string): void {
@@ -277,9 +288,9 @@ class Importer {
     return this.cityCache.get(code);
   }
 
-  async identity(raw: unknown, options: ImportOptions): Promise<void> {
+  async identity(raw: unknown): Promise<void> {
     if (raw === null || raw === undefined) return;
-    if (!options.replaceIdentity) {
+    if (!this.options.replaceIdentity) {
       this.report.identity = "kept";
       return;
     }
@@ -730,8 +741,10 @@ class Importer {
           }
         });
       } catch (error) {
-        for (const photo of photos) {
-          await deleteWithVariants(this.storage, photo.key, PHOTO_VARIANTS);
+        if (!this.options.keepPhotoKeys) {
+          for (const photo of photos) {
+            await deleteWithVariants(this.storage, photo.key, PHOTO_VARIANTS);
+          }
         }
         if (!isDuplicateKey(error)) throw error;
         this.skip(subject, "uma oferta do imóvel tem o mesmo identificador de outra deste site.");
@@ -900,8 +913,15 @@ class Importer {
         this.skip(label, image);
         continue;
       }
-      const key = newStorageKey(IMAGE_EXTENSIONS[image.format]);
-      await this.storage.put(key, image.data);
+      const key = this.options.keepPhotoKeys
+        ? ref.file.slice(MEDIA_PREFIX.length)
+        : newStorageKey(IMAGE_EXTENSIONS[image.format]);
+      // Com a chave do pacote, o arquivo pode já estar lá: só grava se mudou.
+      const current = this.options.keepPhotoKeys ? await this.storage.get(key) : null;
+      if (!current?.equals(image.data)) {
+        if (current) await deleteWithVariants(this.storage, key, PHOTO_VARIANTS);
+        await this.storage.put(key, image.data);
+      }
       stored.push({
         key,
         format: image.format,
@@ -940,19 +960,29 @@ export async function importArchive(
     throw error;
   }
   try {
-    await readManifest(zip);
-    const data = await readData(zip);
-    const importer = new Importer(db, storage, zip);
-    await importer.identity(data.site, options);
-    await importer.team(data.team);
-    await importer.neighborhoods(data.neighborhoods);
-    await importer.attributes(data.attributes);
-    await importer.properties(data.properties);
-    await importer.demands(data.demands ?? []);
-    // Bairros que não casaram ficaram como texto: a lista os cria e liga.
-    await linkLegacyNeighborhoods(db);
-    return importer.report;
+    return await importPackage(db, storage, zip, options);
   } finally {
     await zip.close();
   }
+}
+
+/** Importa um pacote já aberto, com as mesmas regras de importArchive. */
+export async function importPackage(
+  db: Database,
+  storage: MediaStorage,
+  source: PackageSource,
+  options: ImportOptions,
+): Promise<ImportReport> {
+  await readManifest(source);
+  const data = await readData(source);
+  const importer = new Importer(db, storage, source, options);
+  await importer.identity(data.site);
+  await importer.team(data.team);
+  await importer.neighborhoods(data.neighborhoods);
+  await importer.attributes(data.attributes);
+  await importer.properties(data.properties);
+  await importer.demands(data.demands ?? []);
+  // Bairros que não casaram ficaram como texto: a lista os cria e liga.
+  await linkLegacyNeighborhoods(db);
+  return importer.report;
 }

@@ -126,6 +126,8 @@ export async function createTestApp(
     news?: { keys?: NewsPublicKeys; clock?: () => Date };
     /** Envio das estatísticas anônimas disparado pelo acesso (#205); desligado por padrão. */
     installStats?: boolean | { clock: () => Date };
+    /** Relógio da restauração do site de demonstração (ADR-017), com DEMO_MODE. */
+    demo?: { clock?: () => Date };
   } = {},
 ) {
   const config = loadConfig({

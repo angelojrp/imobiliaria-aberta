@@ -32,6 +32,7 @@ src/
   updates/         versão instalada e consulta das versões publicadas (releases.ts)
   marketplace/     feed do marketplace (#27): contrato (contract.ts), chave e escolha das ofertas (credentials.ts), conexão por redirecionamento (connect.ts), montagem (feed.ts), OpenAPI (openapi.ts)
   portability/     exportação e importação dos dados do site (#25): formato (format.ts), ZIP (zip.ts), pacote (export.ts), importação (import.ts)
+  demo/            site de demonstração (ADR-017): restauração dos dados fictícios de demo/ (restore.ts); o bloqueio e a página ficam em routes/demo.tsx
   demands/         demandas de compra ou aluguel (#28): estados, visibilidade e projeção para compartilhar (model.ts), formulário (forms.ts), consultas e porta única de saída (demands.ts)
   portals/         feed VRSync para os portais (#174): endereço com a chave derivada (keys.ts), pendências e XML (vrsync.ts)
   routes/          um plugin por área (health.ts, theme.ts, identity.ts, installer.tsx, login.tsx, photos.ts, panel/, ...)
@@ -59,6 +60,8 @@ Variável nova:
 1. Adicione ao `ConfigSchema` em [`src/config.ts`](../../src/config.ts), com `default` só se não for segredo.
 2. Adicione ao [`.env.example`](../../.env.example) com valor fictício.
 3. Adicione à lista `configuration.variables` do blueprint.
+
+`DEMO_MODE` é a exceção ao passo 2: só serve ao [site de demonstração](handbook-infra.md#8-site-de-demonstração), e uma variável nova no `.env.example` tira todos os sites da atualização automática.
 
 ---
 

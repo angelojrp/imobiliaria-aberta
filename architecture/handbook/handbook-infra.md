@@ -46,6 +46,7 @@ A hospedagem compartilhada não garante tarefa agendada, então o que é periód
 - **Aviso do alerta de imóvel novo** (#175): mesma estratégia do resumo. O hook `onResponse` chama o disparo depois de cada resposta. Um `POST` do painel (publicar, editar, importar) faz a rodada sair logo; sem isso, ela sai no máximo a cada 15 minutos. Antes do envio, cada oferta é reivindicada por alerta em `search_alert_notifications` (chave única), então dois processos não mandam a mesma oferta duas vezes. Sem e-mail de envio, nada sai.
 - **Novidades do projeto** (#204, [ADR-014](../../docs/adr/adr-014-novidades-e-estatisticas-da-instalacao.md)): o primeiro acesso do dia ao painel busca o feed num hook `onResponse`, depois da resposta; o feed guardado em `app_settings` continua valendo se a busca falhar, e uma nova tentativa só sai depois de uma hora.
 - **Estatísticas anônimas da instalação** (#205, ADR-014): com a escolha do dono, o primeiro acesso da semana ao site (qualquer página) envia o resumo num hook `onResponse`, com a semana reivindicada em `app_settings` antes do envio para não duplicar; uma falha tenta de novo uma hora depois, na mesma semana. Com `STATS_URL` vazio, nada é enviado.
+- **Dados do site de demonstração** (#58, ADR-017): só com `DEMO_MODE`, a cada 2 horas ([seção 8](#8-site-de-demonstração)).
 - A alternativa, um cron da hospedagem chamando uma rota protegida, foi descartada: exigiria um segredo novo e um passo a mais na instalação, e nem todo plano oferece cron.
 
 O passo a passo para o corretor está no [roteiro de instalação](../../docs/guides/installation.md). O instalador (`/instalar`) confere Node.js, banco (versão e tabelas), gravação em `MEDIA_DIR` e `INSTALL_CODE` antes de liberar o formulário, e recomenda o e-mail de envio quando ele falta. Mudou um requisito? Atualize o roteiro, as verificações em [`src/installer/environment.ts`](../../src/installer/environment.ts) e o README no mesmo PR.
@@ -214,3 +215,43 @@ Decisão: [ADR-016](../../docs/adr/adr-016-link-de-afiliado.md). Vale só para a
 - [ ] A página diz que o site funciona em qualquer hospedagem compatível e mostra os requisitos, com ou sem o link.
 - [ ] Nada de script, pixel ou banner do programa; nada de superlativo, comparação ou preço.
 - [ ] O link não aparece no `wizard/`, na aplicação nem em outro documento.
+
+---
+
+## 8. Site de demonstração
+
+Decisão: [ADR-017](../../docs/adr/adr-017-site-de-demonstracao.md). Uma instalação pública com dados fictícios, em `https://demo.imobiliariaaberta.com.br`, na conta de hospedagem do mantenedor. O visitante usa o site público; o painel fica fechado e nenhum formulário grava ou envia nada.
+
+### Publicar pela primeira vez
+
+A branch `demo` nasce na primeira versão publicada com o job `demo`. Depois dela:
+
+1. Crie na hospedagem um **site novo**, um **banco novo e vazio** e uma pasta de fotos só dele. Não reaproveite nada de outro site.
+2. Conecte o repositório do projeto pelo painel da hospedagem, na branch `demo`, com **publicação automática a cada push**. Script de build `build` e arquivo de entrada `dist/server.js`, como em qualquer instalação.
+3. Defina as variáveis `DEMO_MODE=true`, `BASE_URL=https://demo.imobiliariaaberta.com.br`, `DATABASE_URL`, `MEDIA_DIR` e `AUTH_SECRET`. Não defina `SMTP_*` nem `INSTALL_CODE`.
+4. Aponte o DNS do subdomínio para o site e ative o HTTPS.
+5. Confira: a página inicial mostra a faixa "Site de demonstração" e os imóveis com fotos, a busca responde e `/painel` leva a `/demonstracao`.
+
+### Atualizar
+
+Não há passo manual. Ao publicar uma versão, o job `demo` do [`release.yml`](../../.github/workflows/release.yml) grava os arquivos dela na branch `demo` ([`scripts/demo-branch.sh`](../../scripts/demo-branch.sh)), e a hospedagem publica. Se o site ficar na versão antiga, confira o job e depois o último build no painel da hospedagem.
+
+### Restaurar
+
+[`src/demo/restore.ts`](../../src/demo/restore.ts) apaga o conteúdo do banco e importa `demo/` de novo, numa transação:
+
+- **a cada versão:** na inicialização, quando a versão ou o pacote mudou;
+- **a cada 2 horas:** no primeiro acesso depois do prazo, em segundo plano. Sem acesso, nada roda.
+
+As datas dos anúncios são contadas a partir da restauração, e os arquivos das fotos são mantidos. Para restaurar na hora, troque por `{}` o valor da linha `demo.restored` da tabela `app_settings` (não apague a linha) e reinicie o site.
+
+Se a aplicação não iniciar com a mensagem "este banco não é de uma demonstração", o banco tem uma conta ou dados de outro site, e nada foi apagado. Corrija o `DATABASE_URL` ou tire o `DEMO_MODE`.
+
+### Mudar os dados
+
+Edite [`demo/data.json`](../../demo/README.md) e as fotos em `demo/media/`. Para ver o resultado, use um banco local vazio: `make clean`, que apaga o banco local, e depois `make up` com `DEMO_MODE=true` no `.env`.
+
+- [ ] Só dados fictícios: a Cidade Exemplo, telefones com o DDD 23 (que não existe) e e-mail `.test`.
+- [ ] Foto nova com nome novo (UUID), sem pessoas, marcas, placas nem metadados, com a origem no [README da pasta](../../demo/README.md).
+- [ ] Contagens do `manifest.json` em dia (`test/demo.test.ts`).
+- [ ] Tabela nova no schema? Ela entra em `RESTORED_TABLES` ou cai em cascata. O teste acusa.

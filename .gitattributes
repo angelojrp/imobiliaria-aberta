@@ -3,3 +3,5 @@
 wizard/ export-ignore
 # A landing page e a marca do projeto também ficam fora do ZIP (ADR-015).
 site/ export-ignore
+# Os dados do site de demonstração vão só para a branch demo (ADR-017).
+demo/ export-ignore

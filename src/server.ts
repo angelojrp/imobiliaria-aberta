@@ -28,6 +28,10 @@ async function main() {
   const app = await buildApp({ config, db, migrationError });
   app.addHook("onClose", async () => close());
 
+  // Site de demonstração (ADR-017): carrega os dados fictícios antes de abrir a porta.
+  // Um banco que não é da demonstração interrompe a inicialização, sem apagar nada.
+  await app.demo?.start();
+
   for (const signal of ["SIGINT", "SIGTERM"] as const) {
     process.once(signal, () => {
       app.close().then(

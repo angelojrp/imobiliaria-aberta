@@ -84,7 +84,7 @@ root_layout:
   - "biome.json, tsconfig.json, tsconfig.build.json, vitest.config.ts, drizzle.config.ts"
   - ".github/workflows/ci.yml — make verify"
   - ".github/workflows/commits.yml — make commit-check nos PRs"
-  - ".github/workflows/release.yml — release-please na main: PR de release, tag, ZIP, notas, ZIP na branch dist e back-merge"
+  - ".github/workflows/release.yml — release-please na main: PR de release, tag, ZIP, notas, ZIP na branch dist, versão na branch demo e back-merge"
   - ".github/workflows/wizard.yml — publica o wizard de instalação no GitHub Pages a partir da main"
   - ".gitattributes — export-ignore do wizard/ e da site/ no ZIP da release"
   - "wizard/ — wizard de instalação, página estática (ADR-009)"
@@ -96,6 +96,7 @@ root_layout:
   - "scripts/check-commits.ts, scripts/check-versions.ts, scripts/release-notes.ts — commit-check, version-check e release-notes"
   - "scripts/git-input.sh — extrai do git do host os dados dos scripts de versão"
   - "scripts/release-zip.sh — monta e testa o ZIP da versão (release.yml)"
+  - "scripts/demo-branch.sh — cria o commit da branch demo (release.yml, ADR-017)"
   - "scripts/check-require.cjs — carrega dist/ com require() (sem top-level await)"
   - "scripts/check-licenses.cjs — licenças das dependências (dependency_licenses) e dos arquivos de terceiros em assets/ (fonte e ícones, ADR-008) e site/fonts/ (ADR-015): licença ao lado e aviso no NOTICE"
   - "LICENSE e NOTICE — Apache-2.0 (ADR-005)"
@@ -384,3 +385,24 @@ hosting_affiliate:
     - "Sem superlativo, comparação nem preço do provedor; o nome não aparece no título, nos metadados nem nas imagens."
     - "O link não entra no wizard, na aplicação instalada nem em outro material; o wizard segue em ordem alfabética, com 'Outro provedor'."
     - "Trocar de provedor é decisão do mantenedor, por PR junto com a variável; provedor que deixa de ser elegível ou de atender aos requisitos tem a variável esvaziada e a página republicada."
+
+# ─────────────────────────────────────────────────────────────────────────────
+# SITE DE DEMONSTRAÇÃO (ADR-017)
+# ─────────────────────────────────────────────────────────────────────────────
+
+demo_site:
+  status: implemented # ADR-017 (#58); publicação depois da primeira versão com a branch demo
+  decision: ../../docs/adr/adr-017-site-de-demonstracao.md
+  address: https://demo.imobiliariaaberta.com.br
+  data: "demo/: pacote de exportação (ADR-012) descompactado, só com dados fictícios; fora do ZIP da release"
+  switch: "DEMO_MODE=true, só nessa instalação; fora do .env.example"
+  update: "job demo do release.yml grava a versão publicada na branch demo (scripts/demo-branch.sh); a hospedagem publica a cada push nela"
+  restore: "na inicialização, se a versão ou o pacote mudou, e a cada 2 horas, no hook onResponse, numa transação (src/demo/restore.ts)"
+  rules:
+    - "Banco e MEDIA_DIR próprios, sem SMTP_* nem INSTALL_CODE. Nenhuma conta no banco."
+    - "A restauração recusa um banco com conta, ou com conteúdo e sem a marca demo.restored, e não apaga nada."
+    - "Painel, entrada, instalador, /api/auth e clique no WhatsApp fechados; nenhum envio de formulário é lido (src/routes/demo.tsx)."
+    - "Toda página mostra o aviso de dados fictícios e sai com X-Robots-Tag: noindex."
+    - "Nenhuma pessoa, cidade, telefone ou e-mail real em demo/ (test/demo.test.ts)."
+    - "Nenhuma credencial da hospedagem no GitHub."
+    - "Tabela nova no schema: entra em RESTORED_TABLES ou cai em cascata (test/demo.test.ts)."

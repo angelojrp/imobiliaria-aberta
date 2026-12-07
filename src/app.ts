@@ -16,6 +16,7 @@ import { createGlobalCap, type GlobalCap } from "./contacts/form-guard.js";
 import { createRetentionScheduler, type RetentionScheduler } from "./contacts/retention.js";
 import { contentSecurityPolicy } from "./csp.js";
 import type { Database } from "./db/client.js";
+import { createDemoRestorer, type DemoRestorer } from "./demo/restore.js";
 import { parseInstallMethod } from "./install-stats/contract.js";
 import { createInstallStats, type InstallStatsService } from "./install-stats/send.js";
 import { createStorage, type MediaStorage } from "./media/storage.js";
@@ -28,6 +29,7 @@ import { alertRoutes } from "./routes/alerts.js";
 import { assetRoutes } from "./routes/assets.js";
 import { calendarFeedRoutes } from "./routes/calendar.js";
 import { contactRoutes } from "./routes/contact.js";
+import { demoHook, demoRoutes, hideDemoContacts } from "./routes/demo.js";
 import { contactErasureRoutes } from "./routes/erasure.js";
 import { healthRoutes } from "./routes/health.js";
 import { homeRoutes } from "./routes/home.js";
@@ -91,6 +93,8 @@ export interface AppDeps {
    * desligam por padrão (como o resumo semanal) ou passam o relógio.
    */
   installStats?: boolean | { clock: () => Date };
+  /** Restauração da demonstração (ADR-017), só com DEMO_MODE; os testes passam o relógio. */
+  demo?: { clock?: () => Date };
 }
 
 declare module "fastify" {
@@ -103,6 +107,8 @@ declare module "fastify" {
     newsFeed: NewsFeedService;
     /** Estatísticas anônimas da instalação (#205); envio desligado com STATS_URL vazio. */
     installStats: InstallStatsService;
+    /** Restauração dos dados fictícios (ADR-017); null fora do site de demonstração. */
+    demo: DemoRestorer | null;
   }
 }
 
@@ -132,6 +138,7 @@ export async function buildApp(
     weeklyDigest = true,
     news: newsDeps = {},
     installStats: installStatsDeps = true,
+    demo: demoDeps = {},
   }: AppDeps,
   options: { logStream?: NodeJS.WritableStream } = {},
 ) {
@@ -192,6 +199,27 @@ export async function buildApp(
   const maintenance = migrationError !== undefined;
   if (maintenance) app.addHook("onRequest", maintenanceHook);
 
+  // Site de demonstração (ADR-017): painel fechado, nada é gravado por quem visita e
+  // os dados fictícios voltam ao original na inicialização (server.ts) e no acesso.
+  const demo =
+    config.DEMO_MODE && !maintenance
+      ? createDemoRestorer({
+          db,
+          storage,
+          log: app.log,
+          ...(demoDeps.clock ? { now: demoDeps.clock } : {}),
+        })
+      : null;
+  app.decorate("demo", demo);
+  if (config.DEMO_MODE) {
+    app.addHook("onRequest", demoHook);
+    app.addHook("onSend", hideDemoContacts);
+  }
+  if (demo) {
+    app.addHook("onResponse", async () => demo.trigger());
+    app.addHook("onClose", async () => demo.idle());
+  }
+
   // Prazos do ADR-011 sem depender de cron: a limpeza roda na inicialização
   // (server.ts) e, depois, no máximo uma vez por hora, disparada por uma
   // requisição, depois da resposta. No modo de manutenção não há tabelas.
@@ -208,7 +236,8 @@ export async function buildApp(
   }
 
   // Identidade do site (instalador e painel); SITE_NAME vale até a instalação.
-  const site = createSiteSettings(db, config.SITE_NAME);
+  const site = createSiteSettings(db, config.SITE_NAME, config.DEMO_MODE);
+  if (demo) await app.register(demoRoutes, { site, wizardUrl: config.UPDATE_WIZARD_URL });
 
   await app.register(healthRoutes, { db });
   await app.register(homeRoutes, {
