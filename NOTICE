@@ -11,10 +11,11 @@ Este produto inclui arquivos de terceiros, cada um com a licença ao lado:
 - Fonte Inter (site/fonts/inter.woff2, fora do ZIP da release), Copyright 2020
   The Inter Project Authors (https://github.com/rsms/inter), sob a SIL Open
   Font License, Version 1.1 (site/fonts/OFL.txt).
-- Desenhos dos ícones de assets/icones.svg, do Lucide 0.469.0
-  (https://lucide.dev), Copyright (c) Lucide Icons and Contributors, sob a
-  licença ISC; parte deles deriva do Feather, Copyright (c) 2013-present Cole
-  Bemis, sob a licença MIT (assets/icons-LICENSE.txt).
+- Desenhos dos ícones de assets/icones.svg e de site/icons/lucide.svg (este,
+  fora do ZIP da release), do Lucide 0.469.0 (https://lucide.dev), Copyright (c)
+  Lucide Icons and Contributors, sob a licença ISC; parte deles deriva do
+  Feather, Copyright (c) 2013-present Cole Bemis, sob a licença MIT
+  (assets/icons-LICENSE.txt e site/icons/LICENSE.txt).
 
 Este produto inclui dados públicos de terceiros:
 

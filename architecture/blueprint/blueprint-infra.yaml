@@ -85,20 +85,21 @@ root_layout:
   - ".github/workflows/ci.yml — make verify"
   - ".github/workflows/commits.yml — make commit-check nos PRs"
   - ".github/workflows/release.yml — release-please na main: PR de release, tag, ZIP, notas, ZIP na branch dist, versão na branch demo e back-merge"
-  - ".github/workflows/wizard.yml — publica o wizard de instalação no GitHub Pages a partir da main"
+  - ".github/workflows/wizard.yml — publica a landing page (site/) e o wizard de instalação no GitHub Pages a partir da main"
   - ".gitattributes — export-ignore do wizard/, da site/ e da demo/ no ZIP da release, sempre a partir da raiz (/pasta/)"
   - "wizard/ — wizard de instalação, página estática (ADR-009)"
-  - "site/ — marca, tokens e fonte do projeto para a landing page, fora da aplicação instalada (ADR-015)"
+  - "site/ — landing page (#57), marca, tokens e fonte do projeto, fora da aplicação instalada (ADR-015)"
   - "release-please-config.json e .release-please-manifest.json — configuração e versão da última release"
   - "CHANGELOG.md — histórico das versões, gerado pelo release-please"
-  - "scripts/check-docs.ts — links e caminhos da documentação"
+  - "scripts/check-docs.ts — links e caminhos da documentação e da landing page"
+  - "scripts/site-build.ts e scripts/site/affiliate.ts — montagem da landing page com o link de afiliado (wizard.yml, ADR-016)"
   - "scripts/release/conventional.ts — padrão de commits e seções Segurança, Migrações e Configuração das notas"
   - "scripts/check-commits.ts, scripts/check-versions.ts, scripts/release-notes.ts — commit-check, version-check e release-notes"
   - "scripts/git-input.sh — extrai do git do host os dados dos scripts de versão"
   - "scripts/release-zip.sh — monta e testa o ZIP da versão (release.yml)"
   - "scripts/demo-branch.sh — cria o commit da branch demo (release.yml, ADR-017)"
   - "scripts/check-require.cjs — carrega dist/ com require() (sem top-level await)"
-  - "scripts/check-licenses.cjs — licenças das dependências (dependency_licenses) e dos arquivos de terceiros em assets/ (fonte e ícones, ADR-008) e site/fonts/ (ADR-015): licença ao lado e aviso no NOTICE"
+  - "scripts/check-licenses.cjs — licenças das dependências (dependency_licenses) e dos arquivos de terceiros em assets/ (fonte e ícones, ADR-008) e site/ (fonte e ícones, ADR-015): licença ao lado e aviso no NOTICE"
   - "LICENSE e NOTICE — Apache-2.0 (ADR-005)"
 
 local_environment:
@@ -131,11 +132,11 @@ tasks:
     test: "vitest run."
     build: "tsc -p tsconfig.build.json."
     require-check: "Carrega dist/ com require(), como o carregador da hospedagem."
-    license-check: "Licenças do package-lock.json contra dependency_licenses, e licença e NOTICE dos arquivos de terceiros em assets/ e site/fonts/."
+    license-check: "Licenças do package-lock.json contra dependency_licenses, e licença e NOTICE dos arquivos de terceiros em assets/ e site/."
     version-check: "Mesma versão no package.json, no package-lock.json e no .release-please-manifest.json."
     commit-check: "Padrão de commits em COMMIT_RANGE (padrão origin/develop..HEAD) e de PR_TITLE."
     release-notes: "Notas da release TAG (arquivo BODY do release-please) com Segurança, Migrações e Configuração; usado pelo release.yml."
-    docs-check: "Links, âncoras e caminhos da documentação."
+    docs-check: "Links, âncoras e caminhos da documentação e da landing page (site/)."
     verify: "install, license-check, version-check, typecheck, lint, xss, build, require-check, migrate, test e docs-check."
 
 dependency_licenses:
@@ -261,7 +262,7 @@ installation_wizard:
   publish:
     url: "https://angelojrp.github.io/imobiliaria-aberta/wizard/"
     workflow: ../../.github/workflows/wizard.yml
-    source: "sempre a main; a cada push que muda wizard/ e ao fim do release.yml"
+    source: "sempre a main; a cada push que muda site/ ou wizard/ e ao fim do release.yml; o mesmo pacote leva a landing page na raiz (landing_page)"
     release_info: "release.json gravado na publicação ({repository, tag, dist}) para o link direto do ZIP; dist só quando a branch dist tem o ZIP da tag; releases: lista das versões publicadas (sem rascunhos nem pré-releases, da mais nova para a mais antiga) com {tag, migrations, config, security, notes}, cada marca verdadeira quando as notas têm a seção de título exato Migrações, Configuração ou Segurança (scripts/release/marks.ts); versão sem as seções sai com as três falsas; notes.migrations e notes.config: linhas não vazias de cada seção, até o próximo título (até 30, de até 500 caracteres), para o roteiro guiado de atualização"
     repository_settings: "Pages com fonte GitHub Actions; ambiente github-pages aceitando main e develop"
   build: "Nenhum: HTML, CSS e módulos JS servidos como estão, sem dependências; wizard/lib e wizard/providers com // @ts-check (allowJs no tsconfig)"
@@ -366,10 +367,29 @@ project_brand:
     - "Par novo de texto e fundo entra em test/site-brand.test.ts (contraste AA)."
 
 # ─────────────────────────────────────────────────────────────────────────────
+# LANDING PAGE (#57)
+# ─────────────────────────────────────────────────────────────────────────────
+landing_page:
+  status: implemented # #57
+  location: "site/ — index, recursos, instalacao, software-livre e perguntas (.html), landing.css, icons/lucide.svg e img/"
+  publish:
+    url: "https://angelojrp.github.io/imobiliaria-aberta/"
+    workflow: ../../.github/workflows/wizard.yml
+    build: "npm run site:build -- <destino>: copia site/ e aplica hosting_affiliate; nenhum outro passo"
+  tests: "test/site-landing.test.ts e make docs-check"
+  rules:
+    - "Landing na raiz e wizard em /wizard/ no mesmo pacote do Pages: um workflow separado apagaria a outra parte."
+    - "HTML e CSS estáticos, sem JavaScript, estilo inline nem recurso de terceiros; CSP em <meta> com default-src 'none' e só recursos do próprio site; caminhos relativos."
+    - "Cada página com menos de 300 KB sem as imagens, legível em 360 px e com contraste AA."
+    - "Só o que já existe no produto; nada de marketplace, piloto, localidade, depoimento ou número de usuários."
+    - "Responsabilidade do corretor em toda página, antes do último botão Instalar; software livre explicado na primeira vez em que aparece."
+    - "Capturas reais, com dados fictícios e legenda, sem nome de provedor."
+
+# ─────────────────────────────────────────────────────────────────────────────
 # LINK DE AFILIADO DE HOSPEDAGEM (ADR-016)
 # ─────────────────────────────────────────────────────────────────────────────
 hosting_affiliate:
-  status: decided # ADR-016 (#158); implementação na #57
+  status: implemented # ADR-016 (#158); landing page na #57
   decision: ../../docs/adr/adr-016-link-de-afiliado.md
   provider_name_allowed_in:
     - "landing page (site/), seção 'O que contratar'"

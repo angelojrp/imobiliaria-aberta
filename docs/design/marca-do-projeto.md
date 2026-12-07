@@ -43,7 +43,8 @@ Os SVGs ficam em `site/brand/`, com o nome em curvas. O nome do arquivo é `<for
 | Outros arquivos de `site/` | Uso |
 | --- | --- |
 | `favicon.svg` e `favicon.ico` | Aba do navegador. O desenho é ajustado à grade de 16 px, e o SVG clareia no modo escuro |
-| `icons/` e `site.webmanifest` | Ícones de app: iOS (180 px) e Android (192 px, 512 px e adaptável) |
+| `icons/` e `site.webmanifest` | Ícones de app: iOS (180 px) e Android (192 px, 512 px e adaptável). `lucide.svg` traz os ícones das páginas |
+| `*.html`, `landing.css` e `img/` | [Landing page](../../architecture/handbook/handbook-infra.md#7-landing-page-e-link-de-afiliado) e as capturas do produto |
 | `og-image.png` | Imagem de compartilhamento, 1200 × 630 |
 | `tokens.css` | Cores, tipografia, espaço, raio e sombra |
 | `fonts/` | Inter (subconjunto latino) e a licença OFL |

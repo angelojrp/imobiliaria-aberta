@@ -2,7 +2,7 @@
 
 Página estática que leva o corretor, etapa por etapa, até o `/instalar` do site ([ADR-009](../docs/adr/adr-009-wizard-de-instalacao.md)). Roda só no navegador: não há servidor do projeto, e senhas e chaves não saem da página a não ser para a própria hospedagem, copiadas pelo corretor (caminho guiado) ou enviadas à API do provedor (caminho automático).
 
-- Endereço: <https://angelojrp.github.io/imobiliaria-aberta/wizard/>, publicado pelo [`wizard.yml`](../.github/workflows/wizard.yml) a partir da `main`.
+- Endereço: <https://angelojrp.github.io/imobiliaria-aberta/wizard/>, publicado pelo [`wizard.yml`](../.github/workflows/wizard.yml) a partir da `main`, junto com a landing page (`site/`).
 - Fica fora do ZIP da release (`export-ignore` no [`.gitattributes`](../.gitattributes)).
 - Sem build e sem dependências: HTML, CSS e módulos JavaScript servidos como estão.
 
