@@ -258,7 +258,7 @@ installation_wizard:
   location: "wizard/ — página estática, fora de src/ e do ZIP da release (export-ignore no .gitattributes)"
   readme: ../../wizard/README.md
   publish:
-    url: "https://angelojrp.github.io/open-real-estate/wizard/"
+    url: "https://angelojrp.github.io/imobiliaria-aberta/wizard/"
     workflow: ../../.github/workflows/wizard.yml
     source: "sempre a main; a cada push que muda wizard/ e ao fim do release.yml"
     release_info: "release.json gravado na publicação ({repository, tag, dist}) para o link direto do ZIP; dist só quando a branch dist tem o ZIP da tag; releases: lista das versões publicadas (sem rascunhos nem pré-releases, da mais nova para a mais antiga) com {tag, migrations, config, security, notes}, cada marca verdadeira quando as notas têm a seção de título exato Migrações, Configuração ou Segurança (scripts/release/marks.ts); versão sem as seções sai com as três falsas; notes.migrations e notes.config: linhas não vazias de cada seção, até o próximo título (até 30, de até 500 caracteres), para o roteiro guiado de atualização"
@@ -359,7 +359,7 @@ project_brand:
   guide: ../../docs/design/marca-do-projeto.md
   location: "site/ — brand/ (SVGs), icons/, favicon, og-image.png, tokens.css e fonts/; export-ignore no .gitattributes"
   rules:
-    - "Textos novos usam o nome Imobiliária Aberta e dizem que é um software. Identificadores gravados em dados ou usados em criptografia continuam open-real-estate (troca no produto e no repositório: #220)."
+    - "Textos novos usam o nome Imobiliária Aberta e dizem que é um software. Identificadores gravados em dados ou usados em criptografia continuam open-real-estate, assim como o nome do ZIP e o User-Agent (lista no ADR-015, #220; conferidos em test/project-name.test.ts)."
     - "Logo, cores e fonte só na landing page; os sites instalados seguem o ADR-008, e o wizard mantém o próprio visual."
     - "Cor, fonte, espaço, raio e sombra da landing só pelos tokens de site/tokens.css."
     - "Par novo de texto e fundo entra em test/site-brand.test.ts (contraste AA)."

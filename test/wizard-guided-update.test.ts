@@ -32,7 +32,7 @@ type El = {
 };
 
 const DOMAIN = "imobiliariaexemplo.com.br";
-const REPOSITORY = "angelojrp/open-real-estate";
+const REPOSITORY = "angelojrp/imobiliaria-aberta";
 const NONE = { migrations: false, config: false, security: false };
 const NO_NOTES = { migrations: [], config: [] };
 
@@ -78,7 +78,7 @@ function setup({
   saved?: string;
 } = {}) {
   const window = new Window({
-    url: `https://angelojrp.github.io/open-real-estate/wizard/${query}`,
+    url: `https://angelojrp.github.io/imobiliaria-aberta/wizard/${query}`,
   });
   const { document } = window;
   if (saved) window.localStorage.setItem(AUTO_STORAGE_KEY, saved);

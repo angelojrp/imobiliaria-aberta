@@ -1376,7 +1376,7 @@ export function createAutomatic(deps) {
   });
   $("#a-download-summary").addEventListener("click", () => {
     const lines = [
-      "Open Real Estate: resumo da instalação automática",
+      "Imobiliária Aberta: resumo da instalação automática",
       `Endereço: https://${progress.domain}`,
       `Instalador: https://${progress.domain}/instalar`,
       `Versão: ${progress.tag}`,

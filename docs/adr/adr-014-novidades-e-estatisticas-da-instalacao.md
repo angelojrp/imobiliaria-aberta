@@ -4,7 +4,7 @@
 - **Data:** 2026-12-04
 - **Deciders:** agente autônomo na issue #203, a confirmar pelo dono do produto (angelojrp) na revisão do PR
 - **Escopo:** backend
-- **Relacionado:** [ADR-002](adr-002-stack-da-aplicacao.md), [ADR-003](adr-003-autenticacao-do-painel.md), [ADR-004](adr-004-conexao-com-o-marketplace.md), [ADR-009](adr-009-wizard-de-instalacao.md), [ADR-010](adr-010-estatisticas-sem-rastrear-visitantes.md), [ADR-012](adr-012-exportacao-e-importacao-dos-dados.md), issue [#203](https://github.com/angelojrp/open-real-estate/issues/203), épico [#207](https://github.com/angelojrp/open-real-estate/issues/207), [blueprint-backend.yaml](../../architecture/blueprint/blueprint-backend.yaml)
+- **Relacionado:** [ADR-002](adr-002-stack-da-aplicacao.md), [ADR-003](adr-003-autenticacao-do-painel.md), [ADR-004](adr-004-conexao-com-o-marketplace.md), [ADR-009](adr-009-wizard-de-instalacao.md), [ADR-010](adr-010-estatisticas-sem-rastrear-visitantes.md), [ADR-012](adr-012-exportacao-e-importacao-dos-dados.md), issue [#203](https://github.com/angelojrp/imobiliaria-aberta/issues/203), épico [#207](https://github.com/angelojrp/imobiliaria-aberta/issues/207), [blueprint-backend.yaml](../../architecture/blueprint/blueprint-backend.yaml)
 
 ---
 
@@ -213,8 +213,8 @@ O serviço fica fora deste repositório, mas o contrato publicado em `docs/api/`
 
 ## Plano de execução
 
-- [#204](https://github.com/angelojrp/open-real-estate/issues/204): Novidades no painel. Contrato, assinatura, âncoras de confiança e busca em `src/news/` (`contract.ts`, `trust.ts`, `fetch.ts`), renderizador do Markdown limitado, segmentação local, cartão no Início, página da lista, faixa de segurança, marcas de lida e itens no resumo semanal (#156); `NEWS_FEED_URL` em `src/config.ts`; contrato em `docs/api/news-feed/`.
-- [#205](https://github.com/angelojrp/open-real-estate/issues/205): estatísticas anônimas. Contrato e envio em `src/install-stats/`, passo no `/instalar`, aviso único no Início, configurações com "Ver o que é enviado"; `STATS_URL` e `INSTALL_METHOD` em `src/config.ts`; contrato em `docs/api/install-stats/`; o assistente de instalação ([ADR-009](adr-009-wizard-de-instalacao.md)) e o roteiro passam a definir `INSTALL_METHOD`.
+- [#204](https://github.com/angelojrp/imobiliaria-aberta/issues/204): Novidades no painel. Contrato, assinatura, âncoras de confiança e busca em `src/news/` (`contract.ts`, `trust.ts`, `fetch.ts`), renderizador do Markdown limitado, segmentação local, cartão no Início, página da lista, faixa de segurança, marcas de lida e itens no resumo semanal (#156); `NEWS_FEED_URL` em `src/config.ts`; contrato em `docs/api/news-feed/`.
+- [#205](https://github.com/angelojrp/imobiliaria-aberta/issues/205): estatísticas anônimas. Contrato e envio em `src/install-stats/`, passo no `/instalar`, aviso único no Início, configurações com "Ver o que é enviado"; `STATS_URL` e `INSTALL_METHOD` em `src/config.ts`; contrato em `docs/api/install-stats/`; o assistente de instalação ([ADR-009](adr-009-wizard-de-instalacao.md)) e o roteiro passam a definir `INSTALL_METHOD`.
 - Regras normativas no [blueprint backend](../../architecture/blueprint/blueprint-backend.yaml) (seções `news` e `install_stats`), passos no [handbook backend](../../architecture/handbook/handbook-backend.md#810-novidades-e-estatísticas-anônimas-da-instalação-adr-014) e no [checklist de segurança](../../architecture/handbook/handbook-backend.md#7-checklist-de-segurança). Para o dono, o guia [O que a instalação busca e envia](../guides/privacy.md).
 
 ---

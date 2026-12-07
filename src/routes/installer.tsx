@@ -756,11 +756,11 @@ export const installerRoutes: FastifyPluginAsyncTypebox<InstallerOptions> = asyn
     page(
       <>
         <p>
-          Último passo: quer ajudar o projeto com estatísticas anônimas? O Open Real Estate não sabe
-          quantos sites estão no ar nem em quais versões. Com esses números, o projeto sabe quantas
-          instalações uma correção de segurança precisa alcançar e quais bancos e versões do Node.js
-          manter. Nada é enviado sem a sua escolha, e você muda depois em Painel › Estatísticas
-          anônimas.
+          Último passo: quer ajudar o projeto com estatísticas anônimas? O projeto Imobiliária
+          Aberta não sabe quantos sites estão no ar nem em quais versões. Com esses números, o
+          projeto sabe quantas instalações uma correção de segurança precisa alcançar e quais bancos
+          e versões do Node.js manter. Nada é enviado sem a sua escolha, e você muda depois em
+          Painel › Estatísticas anônimas.
         </p>
         <section class="stack">
           <h2>Estatísticas anônimas (opcional)</h2>

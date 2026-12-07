@@ -122,9 +122,9 @@ export type RejectReason = "not-zip" | "not-export" | "newer-version" | "invalid
 export const REJECT_MESSAGES: Record<RejectReason, string> = {
   "not-zip": "O arquivo não é um ZIP válido. Escolha o arquivo .zip baixado em Exportar.",
   "not-export":
-    "O ZIP não é uma exportação do Open Real Estate: falta o manifest.json ou ele não é deste formato.",
+    "O ZIP não é uma exportação da Imobiliária Aberta: falta o manifest.json ou ele não é deste formato.",
   "newer-version":
-    "A exportação foi feita por uma versão mais nova do Open Real Estate. Atualize este site e importe de novo.",
+    "A exportação foi feita por uma versão mais nova da Imobiliária Aberta. Atualize este site e importe de novo.",
   "invalid-data": "O data.json da exportação está corrompido ou fora do formato.",
 };
 

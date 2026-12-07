@@ -15,7 +15,7 @@ Este guia não vale para os sites instalados pelos corretores. Lá, a marca é a
 
 - Escreva **Imobiliária Aberta**, com as duas iniciais maiúsculas e acento. Sem sigla: "IA" se confunde com inteligência artificial.
 - Na primeira vez que o nome aparecer, diga que é um software, por exemplo "Imobiliária Aberta, o site imobiliário de código aberto". Sozinho, o nome pode parecer o de uma imobiliária.
-- O repositório e os endereços ainda usam `open-real-estate`; a troca é da issue [#220](https://github.com/angelojrp/open-real-estate/issues/220).
+- O repositório e os endereços usam `imobiliaria-aberta`. Alguns identificadores técnicos continuam `open-real-estate`, de propósito: veja o [ADR-015](../adr/adr-015-identidade-do-projeto.md#identificadores-que-continuam-com-o-nome-antigo-220).
 
 ## O símbolo
 

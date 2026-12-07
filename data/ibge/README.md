@@ -1,6 +1,6 @@
 # UFs e municípios do IBGE
 
-Lista oficial das Unidades da Federação e dos municípios brasileiros, usada no cadastro do imóvel ([#163](https://github.com/angelojrp/open-real-estate/issues/163), [ADR-006](../../docs/adr/adr-006-modelo-do-catalogo.md#atualização--ufs-e-municípios-do-ibge-163)).
+Lista oficial das Unidades da Federação e dos municípios brasileiros, usada no cadastro do imóvel ([#163](https://github.com/angelojrp/imobiliaria-aberta/issues/163), [ADR-006](../../docs/adr/adr-006-modelo-do-catalogo.md#atualização--ufs-e-municípios-do-ibge-163)).
 
 | Arquivo | Colunas | Linhas |
 | --- | --- | --- |

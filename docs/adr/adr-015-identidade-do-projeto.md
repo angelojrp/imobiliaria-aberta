@@ -4,7 +4,7 @@
 - **Data:** 2026-12-07
 - **Deciders:** mantenedor (angelojrp), na escolha do nome e da direção; redação e detalhes técnicos pelo agente autônomo na issue #219, a confirmar na revisão do PR
 - **Escopo:** transversal
-- **Relacionado:** [ADR-005](adr-005-licenca-do-projeto.md), [ADR-008](adr-008-identidade-visual.md), [ADR-009](adr-009-wizard-de-instalacao.md), issues [#219](https://github.com/angelojrp/open-real-estate/issues/219), [#220](https://github.com/angelojrp/open-real-estate/issues/220) e [#57](https://github.com/angelojrp/open-real-estate/issues/57), [guia da marca do projeto](../design/marca-do-projeto.md), [blueprint-infra.yaml](../../architecture/blueprint/blueprint-infra.yaml)
+- **Relacionado:** [ADR-005](adr-005-licenca-do-projeto.md), [ADR-008](adr-008-identidade-visual.md), [ADR-009](adr-009-wizard-de-instalacao.md), issues [#219](https://github.com/angelojrp/imobiliaria-aberta/issues/219), [#220](https://github.com/angelojrp/imobiliaria-aberta/issues/220) e [#57](https://github.com/angelojrp/imobiliaria-aberta/issues/57), [guia da marca do projeto](../design/marca-do-projeto.md), [blueprint-infra.yaml](../../architecture/blueprint/blueprint-infra.yaml)
 
 ---
 
@@ -87,6 +87,17 @@ O nome vale para o projeto todo. O logo, as cores e a fonte valem para a landing
 ## Plano de execução
 
 A issue #219 entrega a marca, os tokens, a fonte, o guia e as regras no blueprint e no handbook. A #220 troca o nome no produto e no repositório. A página e a publicação são da #57.
+
+### Identificadores que continuam com o nome antigo ([#220](https://github.com/angelojrp/imobiliaria-aberta/issues/220))
+
+| Identificador | Por que não muda |
+| --- | --- |
+| Formato `open-real-estate/site-export` | Exportações antigas deixariam de ser importadas. |
+| Salts de HKDF e AAD | A senha SMTP gravada, os links já enviados e o endereço do feed dos portais deixariam de valer. |
+| Chaves do progresso do instalador no navegador | Uma instalação em andamento não seria retomada. |
+| `open-real-estate-vX.Y.Z.zip` | O instalador reconhece por ele a versão no ar, para atualizar e para voltar. |
+| `User-Agent: open-real-estate` | Faz parte dos contratos do [ADR-014](adr-014-novidades-e-estatisticas-da-instalacao.md). |
+| Nome do pacote (`package.json`, release-please), projeto do Compose e banco local | São internos; trocá-los só criaria risco no fluxo de release e bancos locais órfãos. |
 
 ---
 

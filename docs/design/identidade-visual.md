@@ -4,7 +4,7 @@ Guia do sistema visual do site público e do painel de cada instalação (a marc
 
 A referência visual é a [proposta de UX (canvas)](https://claude.ai/artifact/2tZoUzCCeMePJPzP5LcKFm), aprovada em 29/11/2026, com acesso restrito ao mantenedor. Quando este guia e o canvas divergirem, vale este guia; corrija-o no mesmo PR que mudar a regra.
 
-> **Estado:** este guia descreve o alvo. As issues do épico [#61](https://github.com/angelojrp/open-real-estate/issues/61) implementam cada parte; a seção [Telas](#telas) indica a issue de cada uma. As capturas de cada tela entram aqui junto com a issue que a implementa, tiradas das telas reais com dados e imagens fictícias.
+> **Estado:** este guia descreve o alvo. As issues do épico [#61](https://github.com/angelojrp/imobiliaria-aberta/issues/61) implementam cada parte; a seção [Telas](#telas) indica a issue de cada uma. As capturas de cada tela entram aqui junto com a issue que a implementa, tiradas das telas reais com dados e imagens fictícias.
 
 ## Princípios
 

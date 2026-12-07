@@ -77,7 +77,7 @@ O feed traz só ofertas **publicadas, disponíveis e marcadas para divulgação*
 - campos adicionais públicos (rótulo, valor e unidade);
 - corretor responsável só se estiver visível no site;
 - datas de publicação, da última confirmação de disponibilidade e da última mudança;
-- a versão do Open Real Estate instalada no site (`installationVersion`, desde a `1.1`), para saber se a instalação está atualizada.
+- a versão da Imobiliária Aberta instalada no site (`installationVersion`, desde a `1.1`), para saber se a instalação está atualizada.
 
 Nunca saem: proprietário, observações, endereço oculto, campos adicionais internos, usuários do painel, autor do cadastro, pessoas ocultas da Equipe e estatísticas.
 

@@ -37,7 +37,7 @@ type El = {
 };
 
 function setup(saved?: string | null) {
-  const window = new Window({ url: "https://angelojrp.github.io/open-real-estate/wizard/" });
+  const window = new Window({ url: "https://angelojrp.github.io/imobiliaria-aberta/wizard/" });
   const { document } = window;
   if (saved) window.localStorage.setItem(STORAGE_KEY, saved);
   document.body.innerHTML = body;
@@ -46,7 +46,7 @@ function setup(saved?: string | null) {
     requests.push(String(url));
     return {
       ok: true,
-      json: async () => ({ tag: "v0.2.0", repository: "angelojrp/open-real-estate" }),
+      json: async () => ({ tag: "v0.2.0", repository: "angelojrp/imobiliaria-aberta" }),
     };
   });
   const copied: string[] = [];
@@ -177,7 +177,7 @@ describe("wizard: caminho guiado", () => {
 
     expect(w.$("#installer-link").href).toBe("https://imobiliariaexemplo.com.br/instalar");
     expect(w.$("#zip-link").href).toBe(
-      "https://github.com/angelojrp/open-real-estate/releases/download/v0.2.0/open-real-estate-v0.2.0.zip",
+      "https://github.com/angelojrp/imobiliaria-aberta/releases/download/v0.2.0/open-real-estate-v0.2.0.zip",
     );
     expect(w.$('[data-view="publish"] [data-install-code]').textContent).toBe(installCode);
   });

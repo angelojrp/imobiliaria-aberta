@@ -17,7 +17,7 @@ export const ConfigSchema = Type.Object({
   DATABASE_URL: Type.String({ pattern: "^mysql://" }),
   MIGRATE_ON_START: Type.Boolean({ default: true }),
   // Nome exibido antes da instalação; depois vale o nome comercial gravado pelo instalador.
-  SITE_NAME: Type.String({ default: "Open Real Estate", minLength: 1, maxLength: 120 }),
+  SITE_NAME: Type.String({ default: "Imobiliária Aberta", minLength: 1, maxLength: 120 }),
 
   // Endereço público do site, sem barra no fim. As passkeys ficam vinculadas a este domínio.
   BASE_URL: Type.String({ pattern: "^https?://[^/?#]+$" }),
@@ -45,7 +45,7 @@ export const ConfigSchema = Type.Object({
   // Lista das versões publicadas, consultada no máximo uma vez por dia quando o dono
   // abre o painel, para avisar sobre versões novas. Vazio desliga a consulta.
   UPDATE_CHECK_URL: Type.String({
-    default: "https://api.github.com/repos/angelojrp/open-real-estate/releases?per_page=20",
+    default: "https://api.github.com/repos/angelojrp/imobiliaria-aberta/releases?per_page=20",
     pattern: "^(https://[^\\s]+)?$",
   }),
 
@@ -71,7 +71,7 @@ export const ConfigSchema = Type.Object({
   // Página do assistente de atualização, aberta pelo link do aviso de versão nova.
   // O link leva só o domínio do site e a versão instalada. Vazio desliga o link.
   UPDATE_WIZARD_URL: Type.String({
-    default: "https://angelojrp.github.io/open-real-estate/wizard/",
+    default: "https://angelojrp.github.io/imobiliaria-aberta/wizard/",
     pattern: "^(https://[^\\s?#]+)?$",
   }),
 });

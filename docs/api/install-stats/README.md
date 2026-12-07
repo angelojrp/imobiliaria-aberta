@@ -20,7 +20,7 @@ A lista é **fechada** (`additionalProperties: false` em todos os níveis). Um c
 | `version` | Versão do contrato: `1.0`. |
 | `installationId` | UUID v4 aleatório, gerado quando o dono liga as estatísticas. Desligar apaga; ligar de novo gera outro. |
 | `week` | A segunda-feira da semana do envio, `AAAA-MM-DD` (horário de Brasília). |
-| `app.version` | Versão do Open Real Estate, `X.Y.Z`. |
+| `app.version` | Versão da Imobiliária Aberta, `X.Y.Z`. |
 | `database.engine` | `mysql` ou `mariadb`. |
 | `database.version` | Versão do banco, só `MAJOR.MINOR`. |
 | `node.version` | Versão do Node.js, só `MAJOR.MINOR`. |

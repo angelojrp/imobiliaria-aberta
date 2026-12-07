@@ -181,7 +181,7 @@ export const Feed = Type.Object(
       Nullable(
         Type.String({
           description:
-            "Versão do Open Real Estate instalada no site (X.Y.Z), para saber se a instalação está atualizada; null quando desconhecida. Desde a 1.1, opcional como todo campo de um MINOR.",
+            "Versão da Imobiliária Aberta instalada no site (X.Y.Z), para saber se a instalação está atualizada; null quando desconhecida. Desde a 1.1, opcional como todo campo de um MINOR.",
         }),
       ),
     ),

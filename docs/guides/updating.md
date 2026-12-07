@@ -8,9 +8,20 @@ Entre no painel com o acesso de dono. A página inicial mostra, no rodapé, a **
 
 Se o aviso disser **Atualização de segurança disponível**, a versão nova corrige uma falha de segurança. Atualize o quanto antes.
 
-Se o site foi instalado pelo assistente, o aviso traz também o link **Atualizar com o assistente** (em destaque, na atualização de segurança). Ele abre o [assistente](https://angelojrp.github.io/open-real-estate/wizard/) já no modo **Atualizar**, com o domínio do site e a versão instalada na URL (`?atualizar&dominio=…&de=vX.Y.Z`). A URL não leva chave de acesso, e-mail nem nenhum outro dado. Só o dono vê o aviso e o link. Para tirar o link e manter só as notas, crie a variável `UPDATE_WIZARD_URL` vazia; em um fork, aponte-a para o assistente publicado por ele.
+Se o site foi instalado pelo assistente, o aviso traz também o link **Atualizar com o assistente** (em destaque, na atualização de segurança). Ele abre o [assistente](https://angelojrp.github.io/imobiliaria-aberta/wizard/) já no modo **Atualizar**, com o domínio do site e a versão instalada na URL (`?atualizar&dominio=…&de=vX.Y.Z`). A URL não leva chave de acesso, e-mail nem nenhum outro dado. Só o dono vê o aviso e o link. Para tirar o link e manter só as notas, crie a variável `UPDATE_WIZARD_URL` vazia; em um fork, aponte-a para o assistente publicado por ele.
 
 O painel consulta a lista de versões do projeto no máximo uma vez por dia, quando o dono abre o painel. A consulta leva só a versão instalada, no cabeçalho `User-Agent`, e nenhum outro dado do site ([o que a instalação busca e envia](privacy.md)). Para desligá-la, crie a variável `UPDATE_CHECK_URL` vazia; nesse caso, acompanhe as versões na página do projeto.
+
+### Sites na versão 0.4.0 ou anterior
+
+O projeto se chamava Open Real Estate e mudou de endereço. Nessas versões, o aviso de versão nova deixa de funcionar e o link **Atualizar com o assistente** não abre mais. Atualize uma vez sem esperar o aviso, pelo [assistente](https://angelojrp.github.io/imobiliaria-aberta/wizard/) ou por uma das seções abaixo. A versão nova já traz os endereços novos, e os seus dados continuam os mesmos.
+
+Se não puder atualizar agora, crie estas variáveis no painel da hospedagem e reinicie a aplicação:
+
+```
+UPDATE_CHECK_URL=https://api.github.com/repos/angelojrp/imobiliaria-aberta/releases?per_page=20
+UPDATE_WIZARD_URL=https://angelojrp.github.io/imobiliaria-aberta/wizard/
+```
 
 ## Antes de atualizar
 
@@ -19,11 +30,11 @@ O painel consulta a lista de versões do projeto no máximo uma vez por dia, qua
 3. **Crie as variáveis novas antes de publicar.** A versão anterior ignora as variáveis a mais. As **removidas** só se apagam depois de conferir a versão nova, porque a anterior ainda pode usá-las.
 4. **Escolha um horário calmo.** O site fica fora do ar por alguns minutos, enquanto o build roda.
 
-O [assistente](https://angelojrp.github.io/open-real-estate/wizard/) guia essas etapas em qualquer hospedagem, mesmo sem chave de acesso: na tela inicial, escolha **Atualizar um site já instalado** e o provedor (ou **Outro provedor**). Ele mostra as notas das versões com as seções **Migrações** e **Configuração** em destaque, pede a confirmação do backup, monta a linha de cada variável nova para você copiar, aponta o ZIP da versão e, no fim, como conferir e como voltar.
+O [assistente](https://angelojrp.github.io/imobiliaria-aberta/wizard/) guia essas etapas em qualquer hospedagem, mesmo sem chave de acesso: na tela inicial, escolha **Atualizar um site já instalado** e o provedor (ou **Outro provedor**). Ele mostra as notas das versões com as seções **Migrações** e **Configuração** em destaque, pede a confirmação do backup, monta a linha de cada variável nova para você copiar, aponta o ZIP da versão e, no fim, como conferir e como voltar.
 
 ## Instalação feita pelo assistente
 
-Se o site foi instalado pelo [assistente de instalação](https://angelojrp.github.io/open-real-estate/wizard/) no caminho automático, ele também atualiza. Na tela inicial do assistente, escolha **Atualizar um site já instalado** e a hospedagem. Se você chegou pelo link do aviso do painel, esta escolha já está feita.
+Se o site foi instalado pelo [assistente de instalação](https://angelojrp.github.io/imobiliaria-aberta/wizard/) no caminho automático, ele também atualiza. Na tela inicial do assistente, escolha **Atualizar um site já instalado** e a hospedagem. Se você chegou pelo link do aviso do painel, esta escolha já está feita.
 
 O assistente atualiza sozinho só as versões que **não mudam o banco nem a configuração**: as notas delas não têm as seções **Migrações** nem **Configuração**. Ele confere todas as versões entre a instalada e a nova antes de oferecer o botão de atualizar. Nos outros casos, ele segue o roteiro guiado, com o backup obrigatório antes (veja [Versões que mudam o banco ou a configuração](#versões-que-mudam-o-banco-ou-a-configuração)).
 

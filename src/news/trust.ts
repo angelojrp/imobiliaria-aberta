@@ -25,11 +25,11 @@ export const MAX_PUBLIC_KEYS = 2;
 /**
  * Páginas do projeto para onde os links das Novidades podem levar, além da
  * origem de NEWS_FEED_URL. Cada prefixo termina em "/", para
- * ".../open-real-estate-outro" não passar por ".../open-real-estate".
+ * ".../imobiliaria-aberta-outro" não passar por ".../imobiliaria-aberta".
  */
 export const PROJECT_LINK_PREFIXES: readonly string[] = [
-  "https://github.com/angelojrp/open-real-estate/",
-  "https://angelojrp.github.io/open-real-estate/",
+  "https://github.com/angelojrp/imobiliaria-aberta/",
+  "https://angelojrp.github.io/imobiliaria-aberta/",
 ];
 
 export type NewsPublicKeys = ReadonlyMap<string, KeyObject>;

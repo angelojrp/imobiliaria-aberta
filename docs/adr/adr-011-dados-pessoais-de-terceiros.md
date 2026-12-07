@@ -4,7 +4,7 @@
 - **Data:** 2026-12-02
 - **Deciders:** mantenedor (angelojrp), na validação dos protótipos P06, P07, P13, P19, P20 e P23; redação e detalhes técnicos pelo agente autônomo na issue #165
 - **Escopo:** backend
-- **Relacionado:** [ADR-003](adr-003-autenticacao-do-painel.md), [ADR-004](adr-004-conexao-com-o-marketplace.md), [ADR-006](adr-006-modelo-do-catalogo.md), [ADR-008](adr-008-identidade-visual.md), épico [#164](https://github.com/angelojrp/open-real-estate/issues/164), issue [#165](https://github.com/angelojrp/open-real-estate/issues/165), [blueprint-backend.yaml](../../architecture/blueprint/blueprint-backend.yaml)
+- **Relacionado:** [ADR-003](adr-003-autenticacao-do-painel.md), [ADR-004](adr-004-conexao-com-o-marketplace.md), [ADR-006](adr-006-modelo-do-catalogo.md), [ADR-008](adr-008-identidade-visual.md), épico [#164](https://github.com/angelojrp/imobiliaria-aberta/issues/164), issue [#165](https://github.com/angelojrp/imobiliaria-aberta/issues/165), [blueprint-backend.yaml](../../architecture/blueprint/blueprint-backend.yaml)
 
 ---
 
