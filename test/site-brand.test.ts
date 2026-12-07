@@ -45,6 +45,9 @@ const PAIRS: [foreground: string, background: string, minimum: number][] = [
   ["button-text", "button-hover", TEXT],
   ["brand-soft", "brand-strong", TEXT],
   ["brand-soft", "brand-deep", TEXT],
+  ["button-text", "brand-strong", TEXT],
+  ["button-text", "brand-deep", TEXT],
+  ["brand-strong", "bg", LARGE],
   ["support", "bg", TEXT],
   ["support", "surface", TEXT],
   ["support", "support-soft", TEXT],
@@ -74,6 +77,6 @@ describe("identidade do projeto (site/)", () => {
   });
 
   it("a pasta site/ fica fora do ZIP da release", () => {
-    expect(readFileSync(".gitattributes", "utf8")).toMatch(/^site\/ export-ignore$/m);
+    expect(readFileSync(".gitattributes", "utf8")).toMatch(/^\/site\/ export-ignore$/m);
   });
 });

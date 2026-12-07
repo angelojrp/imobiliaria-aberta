@@ -1,13 +1,19 @@
 name: wizard
 
-# Publica o wizard de instalação (wizard/, ADR-009) no GitHub Pages, em
-# <pages>/wizard/, sempre com o conteúdo da main. Grava ao lado o release.json
+# Publica no GitHub Pages, sempre com o conteúdo da main, a landing page (site/)
+# na raiz e o wizard de instalação (wizard/, ADR-009) em <pages>/wizard/. O Pages
+# guarda um pacote só: um workflow separado apagaria a outra parte.
+#
+# A variável de repositório HOSTING_AFFILIATE_URL (opcional, https://) liga o
+# link de afiliado da landing (ADR-016). Depois de mudá-la, acione este workflow.
+#
+# Grava ao lado do wizard o release.json
 # com a versão mais recente publicada, que o wizard usa no link direto do ZIP,
 # e a lista das versões com as marcas de migração, configuração e segurança,
 # e a branch com o ZIP dela (dist), que a instalação automática clona.
 #
-# Roda a cada push na main que muda o wizard e ao fim do workflow de release,
-# quando sai uma versão nova. Pré-requisitos no repositório: Pages com a fonte
+# Roda a cada push na main que muda a landing ou o wizard e ao fim do workflow
+# de release, quando sai uma versão nova. Pré-requisitos no repositório: Pages com a fonte
 # "GitHub Actions" e o ambiente github-pages aceitando as branches main e
 # develop (o workflow_run roda no contexto da branch padrão).
 
@@ -15,7 +21,10 @@ on:
   push:
     branches: [main]
     paths:
+      - "site/**"
       - "wizard/**"
+      - "scripts/site/**"
+      - "scripts/site-build.ts"
       - "scripts/release/**"
       - "scripts/release-marks.ts"
       - ".github/workflows/wizard.yml"
@@ -41,11 +50,14 @@ jobs:
         with:
           # Publicação só a partir da main, qualquer que seja o gatilho.
           ref: main
-      - name: Montar a página
+      - name: Montar as páginas
         env:
+          HOSTING_AFFILIATE_URL: ${{ vars.HOSTING_AFFILIATE_URL }}
           GH_TOKEN: ${{ github.token }}
         run: |
+          make install
           mkdir -p _site
+          npm run --silent site:build -- _site
           cp -r wizard _site/wizard
           rm -f _site/wizard/README.md
           # Release mais recente publicada (rascunhos e pré-releases ficam de fora).
@@ -58,7 +70,6 @@ jobs:
           fi
           # Marcas de cada versão publicada (migrations, config, security), lidas
           # das seções das notas (scripts/release/marks.ts).
-          make install
           gh api --paginate --slurp "repos/$GITHUB_REPOSITORY/releases" | npm run --silent release:marks > "$RUNNER_TEMP/versoes.json"
           jq -n --arg repository "$GITHUB_REPOSITORY" --arg tag "$TAG" --arg dist "$DIST" \
             --slurpfile releases "$RUNNER_TEMP/versoes.json" \
@@ -74,7 +85,7 @@ jobs:
       id-token: write
     environment:
       name: github-pages
-      url: ${{ steps.deploy.outputs.page_url }}wizard/
+      url: ${{ steps.deploy.outputs.page_url }}
     steps:
       - id: deploy
         uses: actions/deploy-pages@v4

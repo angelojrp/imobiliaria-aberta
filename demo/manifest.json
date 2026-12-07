@@ -1,0 +1,16 @@
+{
+  "format": "open-real-estate/site-export",
+  "version": "1.2",
+  "appVersion": "0.4.0",
+  "exportedAt": "2026-12-07T12:00:00.000Z",
+  "siteName": "Imobiliária Exemplo",
+  "counts": {
+    "properties": 8,
+    "offers": 9,
+    "photos": 32,
+    "team": 2,
+    "neighborhoods": 3,
+    "attributes": 0,
+    "demands": 0
+  }
+}

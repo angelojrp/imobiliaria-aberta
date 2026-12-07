@@ -1,5 +1,9 @@
 # O ZIP da release é o git archive da tag: o wizard de instalação é uma página
 # à parte, publicada pelo wizard.yml, e não vai para a hospedagem (ADR-009).
-wizard/ export-ignore
+# A barra no começo é obrigatória: sem ela, o padrão vale em qualquer nível e
+# tira do ZIP também pastas do código, como src/site/ e src/demo/.
+/wizard/ export-ignore
 # A landing page e a marca do projeto também ficam fora do ZIP (ADR-015).
-site/ export-ignore
+/site/ export-ignore
+# Os dados do site de demonstração vão só para a branch demo (ADR-017).
+/demo/ export-ignore

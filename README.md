@@ -6,6 +6,7 @@ A validação inicial será um piloto com corretores independentes e pequenas im
 
 | Onde começar | O que você encontra |
 | --- | --- |
+| [Página do projeto](https://angelojrp.github.io/imobiliaria-aberta/) | Apresentação para corretores: recursos, instalação e perguntas frequentes |
 | [Visão](docs/product/vision.md) | Público, problema, modelo do projeto e princípios |
 | [MVP](docs/product/mvp.md) | Funcionalidades do MVP, critérios de aceite e próximas etapas |
 | [Roteiro de instalação](docs/guides/installation.md) | Passo a passo para instalar o site numa hospedagem compartilhada |
@@ -38,6 +39,14 @@ make up       # aplicação em http://localhost:3000
 ```
 
 Detalhes, comandos e armadilhas estão no [handbook de infra](architecture/handbook/handbook-infra.md#2-ambiente-local).
+
+## Participe
+
+Avisos de erro, sugestões e código são bem-vindos, mesmo de quem não programa. O atendimento é voluntário.
+
+- [Como participar](CONTRIBUTING.md): para quem usa o sistema e para quem desenvolve.
+- [Avisar sobre um erro ou sugerir uma melhoria](https://github.com/angelojrp/imobiliaria-aberta/issues/new/choose). A página é pública: não inclua senhas nem dados de clientes.
+- Falha de segurança: relate em particular, pela [política de segurança](SECURITY.md).
 
 ## Licença
 

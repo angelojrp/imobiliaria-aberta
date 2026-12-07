@@ -1,0 +1,62 @@
+name: Avisar sobre um erro
+description: Algo não funcionou como deveria no site ou no painel.
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        **Esta página é pública: qualquer pessoa na internet pode ler o que você escrever e ver as imagens.**
+        Não inclua senhas, chaves nem dados de clientes (nome, telefone, e-mail, documento, endereço). Confira também as imagens e cubra o que não puder aparecer.
+
+        Se o problema permite que alguém entre no painel ou veja o que não deveria, **não escreva aqui**: [avise em particular](https://github.com/angelojrp/imobiliaria-aberta/security/advisories/new).
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: O que aconteceu?
+      description: Conte o que você fez e o que apareceu na tela.
+      placeholder: "Ex.: cliquei em Salvar no cadastro do imóvel e a página ficou em branco."
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: O que você esperava que acontecesse?
+      placeholder: "Ex.: o imóvel ser salvo e aparecer na lista."
+    validations:
+      required: true
+  - type: input
+    id: screen
+    attributes:
+      label: Em que tela?
+      description: O nome da tela ou o caminho que você fez até ela.
+      placeholder: "Ex.: Painel, em Imóveis, ao editar um imóvel"
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Versão do sistema
+      description: Aparece no fim da página do painel, em "Versão instalada". Se não conseguir ver, deixe em branco.
+      placeholder: "Ex.: 0.4.0"
+  - type: dropdown
+    id: device
+    attributes:
+      label: Onde aconteceu?
+      options:
+        - No celular
+        - No computador
+        - Nos dois
+    validations:
+      required: true
+  - type: textarea
+    id: screenshot
+    attributes:
+      label: Imagem da tela (opcional)
+      description: Arraste ou cole a imagem aqui. Antes, cubra senhas, chaves e dados de clientes.
+  - type: checkboxes
+    id: public
+    attributes:
+      label: Antes de enviar
+      options:
+        - label: Conferi que o texto e as imagens não têm senhas, chaves nem dados pessoais. Sei que esta página é pública.
+          required: true

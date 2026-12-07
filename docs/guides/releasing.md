@@ -36,7 +36,8 @@ Os demais escopos são livres. O workflow [`commits.yml`](../../.github/workflow
 3. Mesclar o PR de release cria a tag `vX.Y.Z` e a GitHub Release em rascunho. Os jobs seguintes rodam no mesmo workflow, logo depois, porque tags criadas pelo `GITHUB_TOKEN` não disparam outros workflows.
 4. O job `zip` monta o `open-real-estate-vX.Y.Z.zip`, com o código-fonte e os arquivos na raiz. Ele confere se o ZIP passa no `npm ci`, no build e no `require()`, como na hospedagem.
 5. O job `publicar` acrescenta às notas do release-please as seções **Segurança**, **Migrações** e **Configuração**, anexa o ZIP e tira a release do rascunho. O painel ignora rascunhos, então os sites só veem a versão quando ela está completa. Por último, ele grava o mesmo ZIP na branch `dist`, num commit único que substitui o anterior e guarda também o ZIP da versão anterior: é de lá que a hospedagem clona a versão na instalação automática do [assistente de instalação](../adr/adr-009-wizard-de-instalacao.md#5-origem-da-versão), porque o navegador não consegue enviar nem baixar o arquivo. Ao terminar, o [`wizard.yml`](../../.github/workflows/wizard.yml) publica o assistente com o `release.json` apontando para a versão e para a branch, com as marcas de cada versão publicada e o texto das seções Migrações e Configuração, que o roteiro guiado de atualização mostra. Por isso, uma nota editada no GitHub vale para o assistente a partir da próxima publicação dele.
-6. Depois da release, o job `back-merge` abre o PR da `main` para a `develop`, que leva de volta o commit de release. **Mescle com merge commit, sem squash.** Um squash deixaria a `main` e a `develop` divergentes, e o próximo PR para a `main` teria conflito.
+6. O job `demo` grava a versão na branch `demo`, que o [site de demonstração](../../architecture/handbook/handbook-infra.md#8-site-de-demonstração) acompanha. Uma falha nele não afeta a release: refaça só esse job.
+7. Depois da release, o job `back-merge` abre o PR da `main` para a `develop`, que leva de volta o commit de release. **Mescle com merge commit, sem squash.** Um squash deixaria a `main` e a `develop` divergentes, e o próximo PR para a `main` teria conflito.
 
 Os sites passam a ver a versão nova em até um dia, quando o dono abre o painel.
 
@@ -66,6 +67,7 @@ Na série 0.x, uma quebra (`!`) sobe só a versão menor. A `1.0.0` fica para qu
 - `package.json` e `package-lock.json`: a versão instalada que o painel mostra. O release-please atualiza os dois no PR de release.
 - `CHANGELOG.md`: o histórico das versões.
 - Branch `dist`: o ZIP da versão mais recente e o da anterior, para a instalação automática. Não faça commits nela: o job `publicar` a substitui a cada release.
+- Branch `demo`: a versão publicada com os dados fictícios de `demo/`, para o site de demonstração. Também não recebe commits à mão.
 
 Não edite as versões à mão. O `make version-check` (parte do `make verify`) falha no CI se alguma versão divergir.
 

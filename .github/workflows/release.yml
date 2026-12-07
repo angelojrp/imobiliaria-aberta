@@ -4,7 +4,8 @@ name: release
 # cada push na main abre ou atualiza o PR de release; mesclar esse PR cria a
 # tag vX.Y.Z e a release em rascunho, que este workflow completa (ZIP e
 # seções das notas) e publica, com o ZIP também na branch dist (instalação
-# automática do wizard, com o ZIP da versão anterior ao lado). Depois, abre o PR de back-merge para a develop.
+# automática do wizard, com o ZIP da versão anterior ao lado). Depois, atualiza a branch
+# demo (site de demonstração) e abre o PR de back-merge para a develop.
 
 on:
   push:
@@ -148,6 +149,30 @@ jobs:
             -c user.email="41898282+github-actions[bot]@users.noreply.github.com" \
             commit-tree "$tree" -m "chore(dist): ZIP da $TAG para a instalação automática")
           git push --force origin "$commit:refs/heads/dist"
+
+  # Site de demonstração (ADR-017): a branch demo recebe a versão publicada, com os
+  # dados fictícios de demo/. A hospedagem da demonstração acompanha essa branch e
+  # publica sozinha; nenhuma credencial dela fica aqui. Uma falha não afeta a release:
+  # sem o continue-on-error, o workflow terminaria em falha e o wizard.yml, que só roda
+  # depois de um sucesso, não publicaria o release.json da versão nova.
+  demo:
+    needs: [release-please, publicar]
+    if: ${{ !cancelled() && needs.publicar.result == 'success' }}
+    continue-on-error: true
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    env:
+      TAG: ${{ needs.release-please.outputs.tag_name || inputs.tag }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.TAG }}
+      - name: Versão na branch demo
+        run: |
+          git fetch --quiet --depth=1 origin +refs/heads/demo:refs/remotes/origin/demo || true
+          commit=$(sh scripts/demo-branch.sh "$TAG")
+          git push origin "$commit:refs/heads/demo"
 
   # Back-merge: com a release criada, abre o PR da main para a develop, que leva
   # de volta o commit de release (versões e CHANGELOG.md). Usa a própria main
