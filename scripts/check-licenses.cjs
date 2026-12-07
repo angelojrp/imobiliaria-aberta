@@ -40,7 +40,7 @@ for (const [path, info] of Object.entries(lock.packages ?? {})) {
   }
 }
 
-// Arquivos de terceiros copiados em assets/ (ADR-008) e site/fonts/ (ADR-015):
+// Arquivos de terceiros copiados em assets/ (ADR-008) e site/ (ADR-015):
 // cada um precisa da licença ao lado e do aviso no NOTICE.
 const { existsSync, readdirSync } = require("node:fs");
 const root = resolve(__dirname, "..");
@@ -57,6 +57,9 @@ const VENDORED = [
   ...fonts("assets/fonts", "Fonte Figtree"),
   ...fonts("site/fonts", "Fonte Inter"),
   { file: "assets/icones.svg", license: "assets/icons-LICENSE.txt", notice: "Lucide" },
+  ...(existsSync(resolve(root, "site/icons/lucide.svg"))
+    ? [{ file: "site/icons/lucide.svg", license: "site/icons/LICENSE.txt", notice: "Lucide" }]
+    : []),
 ];
 for (const item of VENDORED) {
   if (!existsSync(resolve(root, item.license))) {

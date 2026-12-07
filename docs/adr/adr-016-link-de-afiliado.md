@@ -1,6 +1,6 @@
 # ADR-016 — Link de afiliado de hospedagem na landing page
 
-- **Status:** Aceito · implementação na issue #57
+- **Status:** Aceito · implementado na issue #57
 - **Data:** 2026-12-07
 - **Deciders:** mantenedor (angelojrp), nas regras da issue #158; redação e detalhes (marcados com *detalhe a confirmar*) pelo agente autônomo, a confirmar na revisão do PR
 - **Escopo:** transversal
@@ -94,7 +94,7 @@ README, roteiros, guias, os demais ADRs, blueprints e handbooks. Este ADR també
 
 ## Plano de execução
 
-Este ADR só registra a decisão. A página, a inserção da URL na publicação e os testes (link com rótulo e `rel`, página sem a variável, URL fora do repositório) são da [#57](https://github.com/angelojrp/imobiliaria-aberta/issues/57). As regras estão no [blueprint de infra](../../architecture/blueprint/blueprint-infra.yaml) (`hosting_affiliate`) e no [handbook de infra](../../architecture/handbook/handbook-infra.md#7-link-de-afiliado-de-hospedagem).
+Este ADR só registra a decisão. A página, a inserção da URL na publicação e os testes (link com rótulo e `rel`, página sem a variável, URL fora do repositório) são da [#57](https://github.com/angelojrp/imobiliaria-aberta/issues/57). As regras estão no [blueprint de infra](../../architecture/blueprint/blueprint-infra.yaml) (`hosting_affiliate`) e no [handbook de infra](../../architecture/handbook/handbook-infra.md#7-landing-page-e-link-de-afiliado).
 
 ---
 

@@ -6,7 +6,7 @@ Guia prático para hospedagem, ambiente local e CI. Fonte normativa: [`../bluepr
 
 ## 1. Hospedagem da instalação
 
-A instalação roda em hospedagem compartilhada com **Node.js gerenciado** e **MySQL** ou **MariaDB**. A documentação descreve requisitos e não cita provedores pelo nome. As exceções são o [plano de referência](../../docs/adr/adr-002-stack-da-aplicacao.md#plano-de-referência) do ADR-002, a interface e os adaptadores do [wizard de instalação](#5-wizard-de-instalação) ([ADR-009](../../docs/adr/adr-009-wizard-de-instalacao.md)) e o [link de afiliado](#7-link-de-afiliado-de-hospedagem) na landing page ([ADR-016](../../docs/adr/adr-016-link-de-afiliado.md)).
+A instalação roda em hospedagem compartilhada com **Node.js gerenciado** e **MySQL** ou **MariaDB**. A documentação descreve requisitos e não cita provedores pelo nome. As exceções são o [plano de referência](../../docs/adr/adr-002-stack-da-aplicacao.md#plano-de-referência) do ADR-002, a interface e os adaptadores do [wizard de instalação](#5-wizard-de-instalação) ([ADR-009](../../docs/adr/adr-009-wizard-de-instalacao.md)) e o [link de afiliado](#7-landing-page-e-link-de-afiliado) na landing page ([ADR-016](../../docs/adr/adr-016-link-de-afiliado.md)).
 
 | Etapa | O que a hospedagem executa |
 | --- | --- |
@@ -100,7 +100,7 @@ Para testar com MariaDB, defina `DB_IMAGE=mariadb:11.4` no `.env` e rode `make c
 | `make version-check` | Mesma versão no `package.json`, no `package-lock.json` e no `.release-please-manifest.json`. |
 | `make commit-check` | Padrão das mensagens de commit em `COMMIT_RANGE` (padrão `origin/develop..HEAD`) e em `PR_TITLE`, se definido. |
 | `make release-notes` | Usado pelo `release.yml`: notas da release `TAG` (as do release-please, no arquivo `BODY`) com as seções Segurança, Migrações e Configuração. |
-| `make docs-check` | Links, âncoras e caminhos da documentação. |
+| `make docs-check` | Links, âncoras e caminhos da documentação e da landing page (`site/`). |
 | `make verify` | Todas as verificações básicas. |
 | `make shell` | Shell no contêiner da aplicação. |
 | `make clean` | Remove contêineres **e o volume do banco**. |
@@ -124,7 +124,7 @@ Para testar com MariaDB, defina `DB_IMAGE=mariadb:11.4` no `.env` e rode `make c
 - Matriz: MySQL 8.4 em AMD64 e ARM64, e MariaDB 11.4 em AMD64.
 - O [`commits.yml`](../../.github/workflows/commits.yml) roda `make commit-check` em cada PR: commits que não são merge e título no padrão `tipo(escopo opcional): descrição`. Nos PRs com origem em `wip/*` ou `develop`, que entram por merge commit, o título não é conferido.
 - O [`release.yml`](../../.github/workflows/release.yml) roda a cada push na `main`: abre ou atualiza o PR de release e, quando ele é mesclado, publica a versão (seção 4).
-- O [`wizard.yml`](../../.github/workflows/wizard.yml) publica o wizard de instalação no GitHub Pages a partir da `main` (seção 5).
+- O [`wizard.yml`](../../.github/workflows/wizard.yml) publica a landing page (seção 7) e o wizard de instalação (seção 5) no GitHub Pages, a partir da `main`.
 - `main` e `develop` só aceitam código por PR, sem exceções, nem para os workflows. Os workflows abrem PRs (o de release e o de back-merge), mas não fazem push nessas branches. A opção do repositório que permite ao GitHub Actions criar PRs precisa estar ligada.
 - PRs abertos pelo `GITHUB_TOKEN` não disparam o CI sozinhos. Dispare o workflow `CI` na branch do PR ou feche e reabra o PR.
 
@@ -165,13 +165,13 @@ Nos testes, `createTestApp()` deixa `UPDATE_CHECK_URL`, `UPDATE_WIZARD_URL`, `NE
 
 Decisão: [ADR-009](../../docs/adr/adr-009-wizard-de-instalacao.md). Uma página estática em [`wizard/`](../../wizard/README.md), fora de `src/` e do ZIP da release (`export-ignore` no [`.gitattributes`](../../.gitattributes)), que leva o corretor até o `/instalar` rodando só no navegador dele. A escolha do provedor e o caminho guiado vieram na issue [#108](https://github.com/angelojrp/imobiliaria-aberta/issues/108); o primeiro adaptador automático, o do provedor do plano de referência, na [#109](https://github.com/angelojrp/imobiliaria-aberta/issues/109).
 
-- **Publicação:** <https://angelojrp.github.io/imobiliaria-aberta/wizard/>, pelo [`wizard.yml`](../../.github/workflows/wizard.yml), sempre com o conteúdo da `main`: a cada push na `main` que muda o wizard e ao fim do `release.yml`. O workflow grava o `release.json` com a versão mais recente, para o link direto do ZIP, e com a branch `dist` quando ela tem o ZIP dessa versão. O repositório precisa do Pages com a fonte "GitHub Actions" e do ambiente `github-pages` aceitando a `main` e a `develop`.
+- **Publicação:** <https://angelojrp.github.io/imobiliaria-aberta/wizard/>, pelo [`wizard.yml`](../../.github/workflows/wizard.yml), sempre com o conteúdo da `main`: a cada push na `main` que muda `site/` ou `wizard/` e ao fim do `release.yml`. O mesmo workflow publica a [landing page](#7-landing-page-e-link-de-afiliado): o Pages guarda um pacote só. O workflow grava o `release.json` com a versão mais recente, para o link direto do ZIP, e com a branch `dist` quando ela tem o ZIP dessa versão. O repositório precisa do Pages com a fonte "GitHub Actions" e do ambiente `github-pages` aceitando a `main` e a `develop`.
 - **Sem build:** HTML, CSS e módulos JavaScript servidos como estão, sem dependências. A lógica pura (`wizard/lib/`, `wizard/providers/`) tem `// @ts-check` e entra no `make typecheck` (`allowJs`).
 - **Etapas do guiado:** hospedagem (`BASE_URL`), banco (`DATABASE_URL`, com usuário, senha e nome codificados por `encodeURIComponent`), pasta das fotos (`MEDIA_DIR`, com aviso dentro de `public_html`), e-mail opcional (`SMTP_*`), configurações (todas as variáveis, `AUTH_SECRET` e `INSTALL_CODE` gerados, copiar e baixar `.env`) e publicar (ZIP, opções de build, código e link do `/instalar`).
 - **Testes:** `test/wizard-config.test.ts` confere as variáveis geradas contra o `loadConfig` e o leitor de URL do mysql2, inclusive senhas com caracteres especiais, e o `.env` contra o `util.parseEnv` do Node. `test/wizard-ui.test.ts` percorre as etapas com happy-dom e confere que nada secreto vai para o armazenamento do navegador e que a única requisição é a do `release.json`.
 
 - **Adaptadores** em `wizard/providers/<id>/`, `automatic` (API do provedor) ou `guided` (telas do painel). "Outro provedor" é o guiado genérico, sem imagens. Cada um declara `id`, `name`, `mode`, `requirements`, `steps`, `updateSteps` (backup, variáveis e envio do ZIP no roteiro guiado de atualização) e `checkedAt`; o automático implementa, por etapa, leitura do estado, plano, execução e desfazer.
-- **Nomes de provedores:** no wizard, só na interface e em `wizard/providers/`. README, guias, ADRs, blueprints e handbooks continuam genéricos. O [link de afiliado](#7-link-de-afiliado-de-hospedagem) não entra no wizard.
+- **Nomes de provedores:** no wizard, só na interface e em `wizard/providers/`. README, guias, ADRs, blueprints e handbooks continuam genéricos. O [link de afiliado](#7-landing-page-e-link-de-afiliado) não entra no wizard.
 - **Segredos:** token e senhas só na memória da página. O progresso salvo no navegador não guarda segredo. `AUTH_SECRET`, `INSTALL_CODE` e as senhas do banco e da caixa de e-mail são gerados com `crypto.getRandomValues`. Segredos saem só para a hospedagem.
 - **CSP estrita:** `default-src 'self'`, `connect-src` limitado à própria página e às APIs dos adaptadores automáticos, `frame-ancestors 'none'`. Nenhum script, fonte ou estilo de terceiros, nenhum analytics. No GitHub Pages a CSP vai em `<meta>`, onde `frame-ancestors` não vale: a página se recusa a rodar dentro de frame por script. Nada de `style=` nem de script inline, que a CSP bloqueia.
 - **Conta da hospedagem:** nunca substituir nem apagar um site ou uma caixa de e-mail existente; nada de "sobrescrever". O desfazer remove só o que o wizard criou, na ordem inversa, e **nunca o site principal da conta**, que pode levar a conta inteira junto.
@@ -194,7 +194,7 @@ Decisão: [ADR-009](../../docs/adr/adr-009-wizard-de-instalacao.md). Uma página
 
 ## 6. Marca do projeto
 
-Decisão: [ADR-015](../../docs/adr/adr-015-identidade-do-projeto.md). Uso do logo e das cores: [guia da marca](../../docs/design/marca-do-projeto.md). A pasta `site/` guarda a marca, os tokens e a fonte da landing page, fora da aplicação instalada e do ZIP da release.
+Decisão: [ADR-015](../../docs/adr/adr-015-identidade-do-projeto.md). Uso do logo e das cores: [guia da marca](../../docs/design/marca-do-projeto.md). A pasta `site/` guarda a [landing page](#7-landing-page-e-link-de-afiliado), a marca, os tokens e a fonte, fora da aplicação instalada e do ZIP da release.
 
 - [ ] Texto novo com o nome do projeto? Use **Imobiliária Aberta** e diga que é um software.
 - [ ] Não troque `open-real-estate` nos identificadores da [lista do ADR-015](../../docs/adr/adr-015-identidade-do-projeto.md#identificadores-que-continuam-com-o-nome-antigo-220): sites já instalados perderiam dados ou links (`test/project-name.test.ts`).
@@ -204,9 +204,23 @@ Decisão: [ADR-015](../../docs/adr/adr-015-identidade-do-projeto.md). Uso do log
 
 ---
 
-## 7. Link de afiliado de hospedagem
+## 7. Landing page e link de afiliado
 
-Decisão: [ADR-016](../../docs/adr/adr-016-link-de-afiliado.md). Vale só para a landing page (`site/`), que ainda será criada na [#57](https://github.com/angelojrp/imobiliaria-aberta/issues/57).
+Cinco páginas estáticas em `site/` apresentam o projeto ao corretor ([#57](https://github.com/angelojrp/imobiliaria-aberta/issues/57)): `index.html`, `recursos.html`, `instalacao.html`, `software-livre.html` e `perguntas.html`. Decisão do link de afiliado: [ADR-016](../../docs/adr/adr-016-link-de-afiliado.md).
+
+- **Publicação:** <https://angelojrp.github.io/imobiliaria-aberta/>, pelo [`wizard.yml`](../../.github/workflows/wizard.yml), com a landing na raiz e o wizard em `/wizard/`. O único passo de montagem é `npm run site:build -- <destino>` ([`scripts/site-build.ts`](../../scripts/site-build.ts)), que copia `site/` e aplica o link de afiliado.
+- **Link de afiliado:** o mantenedor define `HOSTING_AFFILIATE_URL` em **Settings › Secrets and variables › Actions › Variables** e aciona o workflow à mão. O que depende dela fica entre `<!-- afiliado:inicio -->` e `<!-- afiliado:fim -->` e sai da página quando a variável falta ou não é `https://`.
+- **Sem JavaScript nem recurso de terceiros:** a CSP em `<meta>` só libera CSS, fonte, imagens e manifesto do próprio site. Nada de `style=`. Caminhos relativos, porque o Pages publica numa subpasta.
+- **Testes:** `test/site-landing.test.ts` (link de afiliado, CSP, textos e peso) e `make docs-check` (links).
+
+### Checklist antes de mexer na landing
+
+- [ ] O texto descreve só o que já existe e não cita marketplace, piloto nem localidade.
+- [ ] Cabeçalho e rodapé iguais nas cinco páginas, e a responsabilidade do corretor antes do último botão Instalar.
+- [ ] Captura nova com dados fictícios, a legenda dizendo isso e sem nome de provedor.
+- [ ] Página conferida em 1280 px e 360 px.
+
+### Checklist do link de afiliado
 
 - [ ] Nome do provedor só nas seções "O que contratar" e do instalador; fora do título, dos metadados e das imagens.
 - [ ] URL só pela variável `HOSTING_AFFILIATE_URL` do GitHub Actions, aceita apenas com `https://` e escapada no `href`. Nenhum arquivo do repositório a contém.
