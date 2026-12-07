@@ -1,5 +1,21 @@
 # Changelog
 
+## [0.5.0](https://github.com/angelojrp/imobiliaria-aberta/compare/v0.4.0...v0.5.0) (2026-12-07)
+
+
+### Novidades
+
+* **demo:** cria o site de demonstração com dados fictícios ([2329f14](https://github.com/angelojrp/imobiliaria-aberta/commit/2329f14046b5c4fd197b817020360bde7511e7e3))
+* integra o épico da Onda 4 · Divulgação ([3bce551](https://github.com/angelojrp/imobiliaria-aberta/commit/3bce55117415ff619f7b380dbe12dbc03e65677a))
+* **landing:** cria a página do projeto para corretores ([a7e7adc](https://github.com/angelojrp/imobiliaria-aberta/commit/a7e7adc8d68075d36bed8579be0a9a516edf8b1a))
+* troca o nome do projeto para Imobiliária Aberta ([b745dd5](https://github.com/angelojrp/imobiliaria-aberta/commit/b745dd5c8d137011cdf68769407f22cdab303edf))
+* troca o nome do projeto para Imobiliária Aberta ([1c805f5](https://github.com/angelojrp/imobiliaria-aberta/commit/1c805f5ab9bba39d01cf81734c5bacc1b84ee31b)), closes [#220](https://github.com/angelojrp/imobiliaria-aberta/issues/220)
+
+
+### Correções
+
+* mantém src/site e src/demo no ZIP da release ([0ad2da9](https://github.com/angelojrp/imobiliaria-aberta/commit/0ad2da915e039d075cfaef5ccb6db6b40aadeb02)), closes [#227](https://github.com/angelojrp/imobiliaria-aberta/issues/227)
+
 ## [0.4.0](https://github.com/angelojrp/open-real-estate/compare/v0.3.0...v0.4.0) (2026-12-07)
 
 
