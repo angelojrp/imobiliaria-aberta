@@ -23,8 +23,8 @@ import {
 } from "../../media/images.js";
 import type { MediaStorage } from "../../media/storage.js";
 import { PHOTO_VARIANTS } from "../../media/variants.js";
-import { CsrfField, Section } from "../../views/forms.js";
-import { Icon, type IconName } from "../../views/icons.js";
+import { ActionButton, CsrfField, Section } from "../../views/forms.js";
+import { Icon } from "../../views/icons.js";
 import { responsivePhoto } from "../../views/images.js";
 import { ConfirmContent, ConfirmLink, PanelPage, type PanelShell } from "../../views/panel.js";
 import { propertyTabUrl } from "../../views/property-tabs.js";
@@ -178,14 +178,11 @@ export function PhotosSection({ propertyId, photos, csrf, errors = [] }: PhotosS
       ) : (
         <ol class="ph-grid">
           {photos.map((photo, index) => {
-            const photoAction = `${action}/${photo.id}`;
             const size = thumbnailSize(photo);
             const image = responsivePhoto(panelPhotoPrefix(propertyId), photo, size.width);
-            const last = index === photos.length - 1;
             const label = index === 0 ? "Foto principal" : `Foto ${index + 1}`;
-            const which = `a foto ${index + 1}`;
             return (
-              <li class={index === 0 ? "ph-item main" : "ph-item"}>
+              <li class="ph-item">
                 <div class="ph-img">
                   <img
                     src={image.src}
@@ -200,68 +197,22 @@ export function PhotosSection({ propertyId, photos, csrf, errors = [] }: PhotosS
                     {String(index + 1)}
                   </span>
                 </div>
-                <div class="ph-meta">
-                  <p class="small" safe>
-                    {`${label} · ${photo.width} × ${photo.height} px`}
-                  </p>
-                  <div class="ph-acts">
-                    {index > 0 ? (
-                      <>
-                        <IconAction
-                          action={`${photoAction}/principal`}
-                          csrf={csrf}
-                          icon="star"
-                          label={`Tornar ${which} a principal`}
-                        />
-                        <IconAction
-                          action={`${photoAction}/subir`}
-                          csrf={csrf}
-                          icon="up"
-                          label={`Subir ${which}`}
-                        />
-                      </>
-                    ) : (
-                      ""
-                    )}
-                    {last ? (
-                      ""
-                    ) : (
-                      <IconAction
-                        action={`${photoAction}/descer`}
-                        csrf={csrf}
-                        icon="down"
-                        label={`Descer ${which}`}
-                      />
-                    )}
-                    <ConfirmLink
-                      href={`${photoAction}/excluir`}
-                      action={`${photoAction}/remover`}
-                      csrf={csrf}
-                      message={`Excluir ${which}?`}
-                      label="Excluir"
-                      ariaLabel={`Excluir ${which}`}
-                      iconOnly
-                    />
-                  </div>
-                  <form
-                    method="post"
-                    action={`${photoAction}/substituir`}
-                    enctype="multipart/form-data"
-                    data-photo-upload
-                    data-unsaved
-                    class="ph-replace"
-                  >
-                    <CsrfField token={csrf} />
-                    <label class="small">
-                      Trocar por outra foto{" "}
-                      <input type="file" name="foto" accept={ACCEPT} required />
-                    </label>
-                    <button type="submit" class="btn btn-secondary btn-sm">
-                      Substituir
-                    </button>
-                    <span role="status" data-photo-status></span>
-                  </form>
+                <div class="ph-bar">
+                  {index === 0 ? (
+                    <span class="chip chip-brand">Principal</span>
+                  ) : (
+                    <span class="small t2" safe>
+                      {label}
+                    </span>
+                  )}
                 </div>
+                <PhotoMenu
+                  action={`${action}/${photo.id}`}
+                  csrf={csrf}
+                  photo={photo}
+                  position={index + 1}
+                  last={index === photos.length - 1}
+                />
               </li>
             );
           })}
@@ -271,25 +222,79 @@ export function PhotosSection({ propertyId, photos, csrf, errors = [] }: PhotosS
   );
 }
 
-/** Botão só de ícone que envia um POST; o rótulo acessível cita a foto. */
-function IconAction({
+/**
+ * Opções de uma foto: um <details>, que abre sem JavaScript e pelo teclado.
+ * Cada ação cita a posição da foto no rótulo acessível.
+ */
+function PhotoMenu({
   action,
   csrf,
-  icon,
-  label,
+  photo,
+  position,
+  last,
 }: {
   action: string;
   csrf: string;
-  icon: IconName;
-  label: string;
+  photo: Photo;
+  position: number;
+  last: boolean;
 }): JSX.Element {
+  const which = `a foto ${position}`;
+  const move = (path: string, label: string) => (
+    <ActionButton
+      action={`${action}/${path}`}
+      csrf={csrf}
+      label={label}
+      ariaLabel={`${label} ${which}`}
+    />
+  );
   return (
-    <form method="post" action={action} class="inline">
-      <CsrfField token={csrf} />
-      <button type="submit" class="icon-btn sq" aria-label={label} title={label}>
-        <Icon name={icon} />
-      </button>
-    </form>
+    <details class="ph-menu">
+      <summary class="icon-btn sq" aria-label={`Opções d${which}`}>
+        <span aria-hidden="true">⋯</span>
+      </summary>
+      <div class="ph-opts">
+        {position > 1 ? (
+          <>
+            {move("principal", "Tornar principal")}
+            {move("subir", "Subir")}
+          </>
+        ) : (
+          ""
+        )}
+        {last ? "" : move("descer", "Descer")}
+        <form
+          method="post"
+          action={`${action}/substituir`}
+          enctype="multipart/form-data"
+          data-photo-upload
+          data-unsaved
+          class="ph-replace"
+        >
+          <CsrfField token={csrf} />
+          <input
+            type="file"
+            name="foto"
+            accept={ACCEPT}
+            required
+            aria-label={`Arquivo para substituir ${which}`}
+          />
+          <button type="submit" class="btn btn-secondary btn-sm" aria-label={`Substituir ${which}`}>
+            Substituir
+          </button>
+          <span role="status" data-photo-status></span>
+        </form>
+        <ConfirmLink
+          href={`${action}/excluir`}
+          action={`${action}/remover`}
+          csrf={csrf}
+          message={`Excluir ${which}?`}
+          label="Excluir"
+          ariaLabel={`Excluir ${which}`}
+        />
+        <span class="xs muted" safe>{`${photo.width} × ${photo.height} px`}</span>
+      </div>
+    </details>
   );
 }
 

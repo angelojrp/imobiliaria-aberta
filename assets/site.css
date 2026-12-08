@@ -1890,6 +1890,9 @@ dialog.lb :focus-visible {
   margin: 24px 0;
 }
 @media (min-width: 560px) {
+  .ph-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
   .nb-list {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
@@ -2649,23 +2652,16 @@ main.pn-main {
 .ph-grid {
   display: grid;
   gap: 12px;
-  grid-template-columns: minmax(0, 1fr);
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: start;
   margin: 0;
   padding: 0;
   list-style: none;
 }
 .ph-item {
-  display: grid;
-  grid-template-columns: 120px minmax(0, 1fr);
-  gap: 12px;
-  align-items: start;
-  padding: 10px;
+  position: relative;
   border: 1px solid var(--line);
-  border-radius: var(--r-md);
   background: var(--surface);
-}
-.ph-item.main {
-  border: 2px solid var(--ink);
 }
 .ph-img {
   position: relative;
@@ -2695,29 +2691,45 @@ main.pn-main {
   font-size: 12px;
   font-weight: 750;
 }
-.ph-meta {
+.ph-bar {
   display: flex;
-  flex-direction: column;
-  gap: 8px;
-  min-width: 0;
+  align-items: center;
+  min-height: 44px;
+  padding: 0 44px 0 6px;
 }
-.ph-acts {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
+.ph-bar .chip {
+  padding: 0 5px;
+}
+/* O botão fica na faixa da foto; as opções abrem embaixo, no próprio cartão. */
+.ph-menu > summary {
+  position: absolute;
+  right: 0;
+  margin-top: -44px;
+  border-color: transparent;
+  font-size: 20px;
+  font-weight: 700;
+  list-style: none;
+}
+.ph-menu > summary::-webkit-details-marker {
+  display: none;
+}
+.ph-opts {
+  display: grid;
+  gap: 8px;
+  padding: 8px;
+  border-top: 1px solid var(--line);
+}
+.ph-opts .btn {
+  width: 100%;
 }
 .ph-replace {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px;
-}
-.ph-replace label {
-  min-width: 0;
-  max-width: 100%;
-  display: flex;
-  flex-direction: column;
+  display: grid;
   gap: 4px;
+}
+.pn-main .ph-replace input::file-selector-button {
+  max-width: 100%;
+  padding: 0 8px;
+  white-space: normal;
 }
 
 /* Início */
@@ -3815,7 +3827,7 @@ form.inline {
     justify-content: flex-end;
   }
   .ph-grid {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-template-columns: repeat(4, minmax(0, 1fr));
   }
   .form-grid.two {
     grid-template-columns: repeat(2, minmax(0, 1fr));
