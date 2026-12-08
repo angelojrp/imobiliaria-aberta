@@ -237,7 +237,7 @@ describe("UFs e municípios do IBGE (#163)", async () => {
       // O cadastro já começa na UF padrão, com os municípios dela.
       const form = await browse(app, jar, { url: "/painel/imoveis/novo" });
       expect(form.body).toMatch(/<option value="PI" selected>Piauí \(PI\)<\/option>/);
-      expect(form.body).toContain('<option value="2201903">Bom Jesus</option>');
+      expect(form.body).toContain('<option value="2201903" selected>Bom Jesus</option>');
       expect(form.body).not.toContain("Porto Seguro");
 
       // "Nenhuma" apaga a UF padrão.

@@ -62,6 +62,8 @@ const locationFields = {
   cityCode: text(20),
   /** Bairro da lista do dono (#176): o id, ou vazio para nenhum. */
   neighborhoodId: text(40),
+  /** Bairro escrito por quem pode criá-lo (#274); vale mais que neighborhoodId. */
+  newNeighborhood: text(200),
   reference: text(400),
   /** CEP (#174), com ou sem hífen. */
   postalCode: text(20),
@@ -114,6 +116,7 @@ const draftFields = {
   state: locationFields.state,
   cityCode: locationFields.cityCode,
   neighborhoodId: locationFields.neighborhoodId,
+  newNeighborhood: locationFields.newNeighborhood,
 };
 export const DRAFT_FIELDS = Object.keys(draftFields);
 export const DraftBody = Type.Object(
@@ -333,7 +336,7 @@ export function parseMedia(body: FormValues): ParseResult<MediaInput> {
 export function parseProperty(
   body: FormValues,
   city: City | undefined,
-  neighborhood?: Neighborhood | undefined,
+  neighborhood?: Pick<Neighborhood, "id" | "cityCode"> | undefined,
   legacyNeighborhood = "",
 ): ParseResult<PropertyInput> {
   const details = parseDetails(body);
@@ -354,7 +357,7 @@ export function parseProperty(
 export function parseDraft(
   body: FormValues,
   city: City | undefined,
-  neighborhood?: Neighborhood | undefined,
+  neighborhood?: Pick<Neighborhood, "id" | "cityCode"> | undefined,
 ): ParseResult<{ property: PropertyInput; offer: OfferInput }> {
   const locationPrecision = (body.neighborhoodId ?? "").trim() === "" ? "city" : "neighborhood";
   const property = parseProperty({ ...body, locationPrecision }, city, neighborhood);
@@ -386,7 +389,7 @@ const oneLine = (raw: string | undefined) => (raw ?? "").trim().replace(/\s+/g, 
 export function parseLocation(
   body: FormValues,
   city: City | undefined,
-  neighborhood?: Neighborhood | undefined,
+  neighborhood?: Pick<Neighborhood, "id" | "cityCode"> | undefined,
   legacyNeighborhood = "",
 ): ParseResult<LocationInput> {
   const errors: FieldErrors = {};

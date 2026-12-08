@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { Window } from "happy-dom";
 import { describe, expect, it, vi } from "vitest";
-import { LocationFields } from "../src/views/catalog.js";
+import { LocationFields, type PlaceOptions } from "../src/views/catalog.js";
 
 const SCRIPT = readFileSync(new URL("../assets/municipios.js", import.meta.url), "utf8");
 
@@ -25,13 +25,16 @@ const BAHIA = [
 ];
 
 /** Formulário do imóvel com o script de municípios, como o navegador o vê. */
-async function setup(fetchImpl: (url: string) => Promise<unknown>) {
+async function setup(
+  fetchImpl: (url: string) => Promise<unknown>,
+  areas: Partial<PlaceOptions> = {},
+) {
   const window = new Window({ url: "https://imobiliaria-exemplo.test/painel/imoveis/novo" });
   const { document } = window;
   const html = await LocationFields({
     values: { state: "BA", cityCode: "2925303" },
     errors: {},
-    places: { states: STATES, cities: BAHIA },
+    places: { states: STATES, cities: BAHIA, ...areas },
   });
   document.body.innerHTML = `<form>${html}</form>`;
   // O happy-dom não aplica o atributo selected das opções vindas do innerHTML;
@@ -133,5 +136,55 @@ describe("lista de municípios no formulário (assets/municipios.js)", () => {
     expect($("[data-city-refresh]").hidden).toBe(false);
     expect($("[data-city-hint]").hidden).toBe(false);
     expect(names()).toEqual(["Eunápolis", "Porto Seguro", "Santa Cruz Cabrália"]);
+  });
+
+  it("o bairro mostra só os do município, e quem pode criar escreve o que falta (#274)", async () => {
+    const area = (id: string, name: string, city: (typeof BAHIA)[number]) => ({
+      id,
+      name,
+      cityCode: city.ibgeCode,
+      slug: id,
+      description: "",
+      city,
+    });
+    const [eunapolis, porto] = BAHIA;
+    if (!eunapolis || !porto) throw new Error("municípios de teste");
+    const { $, fire, window } = await setup(async () => ({ ok: true, json: async () => [] }), {
+      neighborhoods: [
+        area("a", "Centro", eunapolis),
+        area("b", "Centro", porto),
+        area("c", "Cidade Alta", porto),
+      ],
+      createNeighborhoods: true,
+    });
+    const [city, field] = [
+      ...window.document.querySelectorAll("[role=combobox]"),
+    ] as unknown as El[];
+    if (!city || !field) throw new Error("campos com busca");
+    const shown = () =>
+      Array.from(window.document.querySelectorAll("[role=option]"), (item) => item.textContent);
+    fire(field, "focus");
+    expect(shown()).toEqual(["Centro", "Cidade Alta"]);
+    field.value = "centro";
+    fire(field, "input");
+    expect($("[data-neighborhoods]").value).toBe("b");
+    expect($("[data-new-neighborhood]").value).toBe("");
+
+    // Fora da lista: a última linha cria, e o nome segue no campo de texto.
+    field.value = "Cidade";
+    fire(field, "input");
+    expect(shown()).toEqual(["Cidade Alta", "Criar “Cidade”"]);
+    fire(field, "blur");
+    expect($("[data-neighborhoods]").value).toBe("");
+    expect($("[data-new-neighborhood]").value).toBe("Cidade");
+
+    // Trocar o município tira o bairro que não é dele.
+    field.value = "Cidade Alta";
+    fire(field, "input");
+    expect($("[data-neighborhoods]").value).toBe("c");
+    city.value = "Eunápolis";
+    fire(city, "input");
+    expect($("[data-neighborhoods]").value).toBe("");
+    expect(field.value).toBe("");
   });
 });

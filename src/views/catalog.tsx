@@ -274,8 +274,8 @@ export interface PlaceOptions {
   states: readonly State[];
   cities: readonly City[];
   neighborhoods?: readonly NeighborhoodWithCity[];
-  /** Mostra "Gerenciar bairros" ao lado do campo Bairro: só o dono mantém a lista. */
-  manageNeighborhoods?: boolean;
+  /** A pessoa pode criar o bairro que falta (canCreateNeighborhoods)? Ausente: o campo não fala disso. */
+  createNeighborhoods?: boolean;
 }
 
 /** Rascunho do imóvel (#253): os 7 campos do cadastro; o resto se completa nas abas. */
@@ -333,7 +333,7 @@ export function DraftFields({
       />
       <div class="draft-row">
         <CityFields values={values} errors={errors} places={places} />
-        <NeighborhoodSelect values={values} errors={errors} places={places} brief />
+        <NeighborhoodSelect values={values} errors={errors} places={places} />
       </div>
     </>
   );
@@ -575,65 +575,88 @@ function SubtypeSelect({
 /**
  * Bairro da lista do dono (#176), agrupado por município. A lista tem os
  * bairros de todos os municípios, para funcionar sem JavaScript; o servidor
- * confere que o escolhido é do município do imóvel. `values.legacyNeighborhood`
- * traz o texto digitado antes da lista, se o imóvel ainda o tiver.
+ * confere que o escolhido é do município. Com assets/municipios.js, vira um
+ * campo com busca, só com os do município, e quem pode criar bairros escreve
+ * nele o que falta (#274). `values.legacyNeighborhood` traz o texto digitado
+ * antes da lista, se o imóvel ainda o tiver.
  */
-function NeighborhoodSelect({
+export function NeighborhoodSelect({
   values,
   errors,
   places,
-  brief = false,
+  label = "Bairro (opcional)",
+  empty = "Sem bairro",
+  placeholder,
 }: {
   values: FormValues;
   errors: FieldErrors;
-  places: PlaceOptions;
-  /** Cadastro do rascunho: sem o texto de ajuda. */
-  brief?: boolean;
+  places: Pick<PlaceOptions, "neighborhoods" | "createNeighborhoods">;
+  label?: string;
+  /** Opção sem bairro. */
+  empty?: string;
+  /** Texto do campo vazio, com JavaScript. */
+  placeholder?: string;
 }): JSX.Element {
   const groups = new Map<string, NeighborhoodWithCity[]>();
   for (const item of places.neighborhoods ?? []) {
-    const label = cityLabel(item.city);
-    groups.set(label, [...(groups.get(label) ?? []), item]);
+    const city = cityLabel(item.city);
+    groups.set(city, [...(groups.get(city) ?? []), item]);
   }
   const selected = values.neighborhoodId ?? "";
+  const create = places.createNeighborhoods;
   return (
-    <p>
+    <div class="stack neighborhood-field">
       <label>
-        {brief ? "Bairro (opcional)" : "Bairro ou localidade"}{" "}
+        <span safe>{label}</span>{" "}
         <select
           name="neighborhoodId"
+          data-neighborhoods
+          data-placeholder={placeholder ?? (create ? "Escolha ou escreva o nome" : undefined)}
           aria-invalid={errors.neighborhoodId ? "true" : undefined}
           aria-describedby={errors.neighborhoodId ? "erro-neighborhoodId" : undefined}
         >
-          <option value="">Sem bairro</option>
-          {[...groups].map(([label, items]) => (
-            <optgroup label={label}>
+          <option value="" safe>
+            {empty}
+          </option>
+          {[...groups].map(([city, items]) => (
+            <optgroup label={city}>
               {items.map((item) => (
-                <option value={item.id} selected={selected === item.id} safe>
+                <option
+                  value={item.id}
+                  selected={selected === item.id}
+                  data-city={String(item.cityCode)}
+                  safe
+                >
                   {item.name}
                 </option>
               ))}
             </optgroup>
           ))}
         </select>
-      </label>{" "}
-      <small>
-        {brief ? "" : "Opcional. Escolha um bairro do município do imóvel. "}
-        {places.manageNeighborhoods ? (
-          <a href="/painel/imoveis/bairros">Gerenciar bairros</a>
-        ) : brief ? (
-          ""
-        ) : (
-          "A lista é mantida pelo dono em Bairros."
-        )}
-      </small>
-      {values.legacyNeighborhood ? (
-        <small safe>{` Bairro informado antes da lista: ${values.legacyNeighborhood}.`}</small>
+      </label>
+      {create ? (
+        <details class="fold" data-no-script open={Boolean(values.newNeighborhood)}>
+          <summary>Não está na lista? Escreva o bairro</summary>
+          <input
+            name="newNeighborhood"
+            value={values.newNeighborhood ?? ""}
+            maxlength={NEIGHBORHOOD_NAME_MAX}
+            aria-label="Nome do bairro"
+            data-new-neighborhood
+          />
+        </details>
+      ) : create === false ? (
+        <small>Não está na lista? Deixe em branco e avise o dono.</small>
       ) : (
         ""
-      )}{" "}
+      )}
+      {values.legacyNeighborhood ? (
+        <small safe>{`Bairro informado antes da lista: ${values.legacyNeighborhood}.`}</small>
+      ) : (
+        ""
+      )}
       <FieldError name="neighborhoodId" errors={errors} />
-    </p>
+    </div>
   );
 }
 

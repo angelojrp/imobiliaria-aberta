@@ -176,12 +176,15 @@ describe("cadastro de imóveis e ofertas no painel", async () => {
       const names = [...body.matchAll(/<(?:input|select|textarea) [^>]*name="(\w+)"/g)].map(
         (match) => match[1],
       );
-      expect([...new Set(names)].filter((name) => name !== "_csrf")).toEqual(Object.keys(draft()));
+      expect([...new Set(names)].filter((name) => name !== "_csrf")).toEqual([
+        ...Object.keys(draft()),
+        "newNeighborhood",
+      ]);
       expect(body).toContain("Depois, no rascunho");
-      expect(body).toContain("Gerenciar bairros");
       const assistant = await loginWithLink(app, mailer, users.assistant.email);
       const page = await browse(app, assistant, { url: "/painel/imoveis/novo" });
-      expect(page.body).not.toContain("Gerenciar bairros");
+      expect(page.body).not.toContain('name="newNeighborhood"');
+      expect(page.body).toContain("Deixe em branco e avise o dono.");
     });
 
     it("mostra só o município, ou o bairro se houver, nunca a referência ou o ponto", async () => {
