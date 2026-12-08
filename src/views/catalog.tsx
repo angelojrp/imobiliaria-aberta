@@ -180,6 +180,7 @@ type InputProps = {
   values: FormValues;
   errors: FieldErrors;
   hint?: string;
+  placeholder?: string;
   inputmode?: "numeric" | "decimal" | "url" | undefined;
   required?: boolean;
   maxlength?: number;
@@ -192,6 +193,7 @@ function Input({
   values,
   errors,
   hint,
+  placeholder,
   inputmode,
   required,
   maxlength,
@@ -206,6 +208,7 @@ function Input({
           type={type}
           value={values[name] ?? ""}
           inputmode={inputmode}
+          placeholder={placeholder}
           required={required}
           maxlength={maxlength}
           aria-invalid={errors[name] ? "true" : undefined}
@@ -959,23 +962,27 @@ export function NewAttributeFields({
         errors={errors}
         required
         maxlength={ATTRIBUTE_LABEL_MAX}
-        hint="Ex.: Distância da praia"
+        hint="Ex.: Distância da praia, Topografia, Onde ficam as chaves"
       />
-      <Select
-        name="valueType"
-        label="Formato"
-        options={VALUE_TYPE_OPTIONS}
-        values={values}
-        errors={errors}
-      />
-      <Input
-        name="unit"
-        label="Unidade"
-        values={values}
-        errors={errors}
-        maxlength={ATTRIBUTE_UNIT_MAX}
-        hint="Só para o formato Número, ex.: m. Deixe em branco no formato Texto"
-      />
+      <div class="draft-row">
+        <Select
+          name="valueType"
+          label="Formato"
+          options={VALUE_TYPE_OPTIONS}
+          values={values}
+          errors={errors}
+        />
+        <div class="attribute-unit">
+          <Input
+            name="unit"
+            label="Unidade (opcional)"
+            values={values}
+            errors={errors}
+            maxlength={ATTRIBUTE_UNIT_MAX}
+            placeholder="m, km, sacas"
+          />
+        </div>
+      </div>
       <PublicCheckbox values={values} />
     </>
   );
@@ -1004,11 +1011,11 @@ export function AttributeFields({
       {valueType === "number" ? (
         <Input
           name="unit"
-          label="Unidade"
+          label="Unidade (opcional)"
           values={values}
           errors={errors}
           maxlength={ATTRIBUTE_UNIT_MAX}
-          hint="Opcional"
+          placeholder="m, km, sacas"
         />
       ) : (
         ""
