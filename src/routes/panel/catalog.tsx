@@ -814,9 +814,9 @@ export const catalogRoutes: FastifyPluginAsyncTypebox<CatalogOptions> = async (
       >
         <PanelHead title={property.title} back={{ href: base, label: "Imóveis" }}>
           {property.offers.some((offer) => offer.status === "published" && offer.available) ? (
-            <a class="btn btn-secondary btn-sm" href="/">
+            <a class="btn btn-secondary btn-sm" href={`/imoveis/${property.id}`}>
               <Icon name="external" size={18} />
-              Ver no site
+              Ver anúncio
             </a>
           ) : (
             ""
