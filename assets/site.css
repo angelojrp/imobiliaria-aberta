@@ -3753,9 +3753,8 @@ form.inline {
   .pp-head h1 {
     font-size: 34px;
   }
+  /* Sem position: sticky: o Safari corta a coluna que começa ou termina fora da tela. */
   .pp-aside {
-    position: sticky;
-    top: 24px;
     gap: 12px;
     padding: 20px;
     background: var(--surface);

@@ -111,7 +111,7 @@ const IMAGES: Record<
     remove: "Remover foto de capa",
     saved: "capa-salva",
     removed: "capa-removida",
-    hint: "Abre a página inicial, ao lado da busca. Sem ela, o site usa a foto principal do anúncio mais recente.",
+    hint: "No computador, abre a página inicial ao lado da busca. Sem ela, o site usa a foto principal do anúncio mais recente.",
   },
   about: {
     path: "foto-sobre",
