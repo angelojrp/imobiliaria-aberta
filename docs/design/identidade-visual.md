@@ -69,7 +69,7 @@ Figtree (OFL-1.1), um `woff2` variável com subconjunto latino servido pelo pró
 
 | Papel | Tamanho / peso | Exemplo |
 | --- | --- | --- |
-| Display (hero) | 32 no celular, 52 no desktop / 700 | Seu próximo endereço |
+| Display (hero) | 26 no celular, 52 no desktop / 700 | Seu próximo endereço |
 | Título de página (`h1`) | 30 no celular, 40 no desktop / 700 | Casas à venda em Cidade Exemplo |
 | Seção (`h2`) | 22 / 700 | Imóveis recentes |
 | Subtítulo (`h3`) | 18 / 650 | Casa com quintal no Centro |
@@ -111,7 +111,7 @@ Cada componente é uma classe no CSS base. Estado, cor e variação são classe 
 | Caixa | `.box`, `.box-soft`, `.divider` | Superfícies de agrupamento. |
 | Cabeçalho público | `.hdr-band` (faixa da cor com as cidades) + `.hdr-bar` (logotipo, nome, menu, WhatsApp); `<details class="menu">` no celular | Menu só com as páginas que existem; página atual com `aria-current="page"`. No fim, o link discreto `.nav-staff` "Área do corretor" para `/painel`, igual para todos os visitantes e com menos destaque que o WhatsApp. |
 | Cartão do imóvel | `.card` > `.card-media` (foto 4:3, `.card-badges`, `.card-count`) + `.card-body` (`.price`, `.card-title` com `.card-link`, `.loc`, `.feats`, `.also`) | Um cartão por imóvel, com todas as ofertas (#74). O título é o único link e cobre o cartão inteiro (`.card-link::after`): cursor de link e contorno de foco no cartão. A foto é decorativa (`alt=""`) porque o título está no texto. |
-| Busca | `.search`, `.search-fields`, `.type-pills`, `.filter-sum` (resumo em `<details>` no celular), `.filter-chips` | Os parâmetros da busca não mudam. |
+| Busca | `.search`, `.search-fields`, `details.more` ("Mais filtros"), `.more-field`, `.type-pills`, `.filter-chips` | Os parâmetros da busca não mudam. No celular aparecem finalidade, localidade e Buscar; os `.more-field` abrem em "Mais filtros", que já vem aberto com um filtro de dentro ativo (#256). Os `.more-field` ficam depois do `<details>`, não dentro dele: assim o computador mostra todos, em qualquer navegador. Filtro novo entra como mais um `.more-field`. |
 | Carrossel e lightbox | `.gal`, `.gal-track`, `.gal-slide`, `.gal-nav`, `.gal-full`, `.gal-thumbs`; `dialog.lb` | Ver a issue #21 e o [ADR-008 §6](../adr/adr-008-identidade-visual.md#6-javascript-só-como-melhoria-progressiva). |
 | Faixa do corretor | `.agent-band`, `.avatar` (`.av-48` a `.av-112`) | WhatsApp como ação principal. |
 | Rodapé | `.ftr`, `.ftr-bottom` | Contatos, redes, cidades e CRECI quando houver. |
@@ -157,7 +157,7 @@ Sprite em `/assets/icones.svg` (desenhos do Lucide, ISC), usado pelo componente 
 | Retrato (foto profissional, equipe, Sobre) | 400 e 800 px, 1:1 | faixa do corretor, equipe, contato |
 | Logotipo | 128 px de altura, PNG ou WebP se houver transparência | cabeçalho e rodapé, num quadrado branco (`.logo-tile`) para continuar legível no modo escuro |
 
-Toda `<img>` tem `width` e `height`; fora da primeira dobra, `loading="lazy"`. A primeira foto da página tem `fetchpriority="high"`.
+Toda `<img>` tem `width` e `height`; fora da primeira dobra, `loading="lazy"`. A primeira foto da página tem `fetchpriority="high"`. A foto de destaque da home só aparece no computador e leva também `loading="lazy"`, para o celular não a baixar (#256).
 
 ## Telas
 
@@ -213,7 +213,7 @@ Telas reais com dados e imagens fictícias, tiradas com a cor padrão em 360 px 
 ### Site público
 
 - [ ] **Cabeçalho:** menu do celular em `<details>` com `<summary aria-label="Abrir menu">`; página atual com `aria-current="page"`.
-- [ ] **Busca:** `<form role="search">` com rótulo visível em cada campo; finalidade em `role="radiogroup"`; total de resultados em `role="status"`; filtros removíveis com o nome do filtro no rótulo ("Remover filtro Casa").
+- [ ] **Busca:** `<form role="search">` com rótulo visível em cada campo; "Mais filtros" abre sem JavaScript no celular; em 390 × 844, o primeiro imóvel da home começa a aparecer sem rolagem; finalidade em `role="radiogroup"`; total de resultados em `role="status"`; filtros removíveis com o nome do filtro no rótulo ("Remover filtro Casa").
 - [ ] **Cartão:** um único link por cartão, com o título do imóvel no texto; preço com `tabular-nums`.
 - [ ] **Página do imóvel:** carrossel com `aria-roledescription="carrossel"` e slides "3 de 6"; setas e miniaturas com `aria-label`; sem autoplay; lightbox em `<dialog>` com Esc, botão "Fechar" e foco de volta em "Tela cheia"; barra de WhatsApp fixa não cobre conteúdo nem o foco.
 - [ ] **Sobre:** texto com quebras de linha preservadas (`white-space: pre-line`), sem HTML do corretor.
