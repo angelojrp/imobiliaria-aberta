@@ -2654,7 +2654,8 @@ main.pn-main {
   .draft-cancel {
     display: none;
   }
-  .draft-grid .form-submit .btn {
+  .draft-grid .form-submit .btn,
+  .convert-lead .form-submit .btn {
     flex: 1;
   }
 }
@@ -3517,6 +3518,15 @@ form.inline {
   color: var(--err);
   font-weight: 600;
 }
+.pn-main .field-error {
+  display: block;
+  font-size: 14px;
+}
+/* O :not(#_) vence a borda padrão dos campos, que soma vários :not([type]). */
+.pn-main :is(input, select, textarea)[aria-invalid="true"]:not(#_) {
+  border-color: var(--err);
+  border-width: 2px;
+}
 .update {
   padding: 1rem;
   border-radius: var(--r-md);
@@ -3585,6 +3595,9 @@ select[hidden] {
   [data-no-script] {
     display: none;
   }
+}
+.convert-lead {
+  max-width: 640px;
 }
 .neighborhood-field {
   gap: 6px;

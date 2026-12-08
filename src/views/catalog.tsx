@@ -164,7 +164,7 @@ export function attributeValueText(attribute: AttributeDisplay): string {
 }
 
 /** Mensagem de erro de um campo, ligada a ele por aria-describedby. */
-function FieldError({ name, errors }: { name: string; errors: FieldErrors }): JSX.Element {
+export function FieldError({ name, errors }: { name: string; errors: FieldErrors }): JSX.Element {
   const message = errors[name];
   if (!message) return "";
   return (
@@ -278,15 +278,15 @@ export interface PlaceOptions {
   createNeighborhoods?: boolean;
 }
 
-/** Rascunho do imóvel (#253): os 7 campos do cadastro; o resto se completa nas abas. */
-export function DraftFields({
+/** Venda ou aluguel, numa faixa de duas opções. */
+export function PurposeRadios({
   values,
   errors,
-  places,
+  required = false,
 }: {
   values: FormValues;
   errors: FieldErrors;
-  places: PlaceOptions;
+  required?: boolean;
 }): JSX.Element {
   return (
     <>
@@ -302,7 +302,7 @@ export function DraftFields({
               type="radio"
               name="purpose"
               value={purpose}
-              required
+              required={required}
               checked={values.purpose === purpose}
             />
             <span safe>{OFFER_PURPOSE_LABELS[purpose]}</span>
@@ -310,6 +310,23 @@ export function DraftFields({
         ))}
       </div>
       <FieldError name="purpose" errors={errors} />
+    </>
+  );
+}
+
+/** Rascunho do imóvel (#253): os 7 campos do cadastro; o resto se completa nas abas. */
+export function DraftFields({
+  values,
+  errors,
+  places,
+}: {
+  values: FormValues;
+  errors: FieldErrors;
+  places: PlaceOptions;
+}): JSX.Element {
+  return (
+    <>
+      <PurposeRadios values={values} errors={errors} required />
       <div class="draft-row">
         <Select name="type" label="Tipo" options={TYPE_OPTIONS} values={values} errors={errors} />
         <Input
@@ -837,20 +854,26 @@ export function TermsFields({
 export function PriceInput({
   values,
   errors,
+  label = "Preço (R$)",
+  hint = "Valor total na venda; valor mensal no aluguel",
+  required = true,
 }: {
   values: FormValues;
   errors: FieldErrors;
+  label?: string;
+  hint?: string;
+  required?: boolean;
 }): JSX.Element {
   return (
     <Input
       name="price"
-      label="Preço (R$)"
+      label={label}
       values={values}
       errors={errors}
-      required
+      required={required}
       inputmode="decimal"
       maxlength={30}
-      hint="Valor total na venda; valor mensal no aluguel"
+      hint={hint}
     />
   );
 }

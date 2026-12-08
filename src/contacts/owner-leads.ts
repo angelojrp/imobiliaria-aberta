@@ -1,7 +1,8 @@
 import { randomUUID } from "node:crypto";
 import { and, desc, eq, gte, inArray, isNull } from "drizzle-orm";
 import { type CatalogActor, canManageProperty, findPropertyOwnership } from "../catalog/access.js";
-import { insertProperty } from "../catalog/catalog.js";
+import { insertOffer, insertProperty } from "../catalog/catalog.js";
+import type { OfferInput } from "../catalog/forms.js";
 import { normalizeSearchText } from "../catalog/model.js";
 import { findNeighborhoodByName } from "../catalog/neighborhoods.js";
 import type { Database } from "../db/client.js";
@@ -109,9 +110,16 @@ export async function saveOwnerLead(
   });
 }
 
+/** O que a pessoa conferiu antes de converter (#274). */
+export interface LeadChoices {
+  neighborhoodId: string | null;
+  /** Oferta em rascunho; null quando o preço ainda não foi combinado. */
+  offer: OfferInput | null;
+}
+
 /**
- * "Converter em imóvel": cria o imóvel em rascunho (sem oferta, porque o
- * pedido não traz preço), leva o titular para a aba Proprietário e anonimiza o
+ * "Converter em imóvel": cria o imóvel em rascunho, com o bairro e a oferta
+ * conferidos em `choices`, leva o titular para a aba Proprietário e anonimiza o
  * contato, tudo na mesma transação. Assim os dados da pessoa ficam num lugar
  * só, e passa a valer a regra do caso "Proprietário" (ADR-011). Quem atendia o
  * pedido vira o responsável pelo imóvel, para o corretor continuar a vê-lo.
@@ -123,6 +131,7 @@ export async function convertOwnerLead(
   db: Database,
   actor: CatalogActor,
   id: string,
+  choices: LeadChoices,
   now: Date = new Date(),
 ): Promise<string | null> {
   return db.transaction(async (tx) => {
@@ -131,7 +140,9 @@ export async function convertOwnerLead(
     const contact = await findContact(tx, actor, id, now);
     if (!contact?.lead) return null;
     const { lead } = contact;
-    const neighborhood = await findNeighborhoodByName(tx, lead.city.ibgeCode, lead.neighborhood);
+    // O bairro como a pessoa escreveu só sai das observações se for o mesmo nome.
+    const named = await findNeighborhoodByName(tx, lead.city.ibgeCode, lead.neighborhood);
+    const kept = named !== undefined && named.id === choices.neighborhoodId;
     const isLand = lead.propertyType === "land" || lead.propertyType === "rural";
     const propertyId = await insertProperty(
       tx,
@@ -146,7 +157,7 @@ export async function convertOwnerLead(
         landArea: isLand ? lead.area : null,
         cityCode: lead.city.ibgeCode,
         city: "",
-        neighborhoodId: neighborhood?.id ?? null,
+        neighborhoodId: choices.neighborhoodId,
         reference: "",
         latitude: null,
         longitude: null,
@@ -155,6 +166,7 @@ export async function convertOwnerLead(
       { userId: actor.userId, responsibleMemberId: contact.assignedMemberId },
       now,
     );
+    if (choices.offer) await insertOffer(tx, propertyId, choices.offer, now);
     await insertOwner(
       tx,
       propertyId,
@@ -162,7 +174,7 @@ export async function convertOwnerLead(
         name: contact.name,
         phone: contact.phone,
         email: contact.email,
-        notes: ownerNotes(lead.purpose, neighborhood ? null : lead.neighborhood, contact.message),
+        notes: ownerNotes(lead.purpose, kept ? null : lead.neighborhood, contact.message),
       },
       now,
     );

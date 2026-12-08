@@ -151,6 +151,9 @@ const FICHA_UNAVAILABLE =
 /** Avisos depois de cada ação; a URL só carrega o código, nunca o texto. */
 const NOTICES: Record<string, NoticeMessage> = {
   "imovel-criado": ok("Rascunho criado. Adicione as fotos e, quando quiser, publique no Resumo."),
+  "captacao-oferta": ok(
+    "Rascunho criado, com o proprietário e o preço. Adicione as fotos e, quando quiser, publique no Resumo.",
+  ),
   captacao: ok(
     "Imóvel criado em rascunho, com o proprietário do pedido. Confira os dados e acrescente a oferta com o preço para publicar.",
   ),

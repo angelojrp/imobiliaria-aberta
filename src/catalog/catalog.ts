@@ -181,6 +181,16 @@ export async function insertProperty(
   return id;
 }
 
+/** Grava uma oferta em rascunho, dentro de uma transação. */
+export async function insertOffer(
+  tx: Transaction,
+  propertyId: string,
+  offer: OfferInput,
+  now: Date,
+): Promise<void> {
+  await tx.insert(offers).values(offerRow(propertyId, offer, now));
+}
+
 /** Cria o imóvel com a primeira oferta, em rascunho. Retorna o id do imóvel. */
 export async function createListing(
   db: Database,
@@ -191,7 +201,7 @@ export async function createListing(
   const now = new Date();
   return db.transaction(async (tx) => {
     const id = await insertProperty(tx, property, author, now);
-    await tx.insert(offers).values(offerRow(id, offer, now));
+    await insertOffer(tx, id, offer, now);
     return id;
   });
 }
