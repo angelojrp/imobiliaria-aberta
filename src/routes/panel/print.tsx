@@ -71,7 +71,7 @@ export const printRoutes: FastifyPluginAsyncTypebox<PrintOptions> = async (
           target={target}
           qr={code}
           downloads={{ png: `${base}/qr.png`, svg: `${base}/qr.svg` }}
-          back={`/painel/imoveis/${listing.id}`}
+          back={`/painel/imoveis/${listing.id}/divulgar?finalidade=${listing.featured.purpose}`}
         />
       );
       return reply

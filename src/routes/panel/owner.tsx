@@ -124,7 +124,7 @@ export const ownerRoutes: FastifyPluginAsyncTypebox<OwnerRoutesOptions> = async 
             text="O nome, o telefone, o e-mail, as observações e a autorização de venda somem agora e não voltam. O imóvel e o anúncio não mudam."
             action={`${base(id)}/apagar`}
             csrf={shell.csrf}
-            cancelHref={`/painel/imoveis/${id}#proprietario`}
+            cancelHref={base(id)}
             confirmLabel="Apagar agora"
           />
         </PanelPage>
@@ -173,7 +173,7 @@ export const ownerRoutes: FastifyPluginAsyncTypebox<OwnerRoutesOptions> = async 
             text="Quem tem o link deixa de abrir o relatório agora. Você pode gerar um link novo depois."
             action={`${base(id)}/relatorio/revogar`}
             csrf={shell.csrf}
-            cancelHref={`/painel/imoveis/${id}#proprietario`}
+            cancelHref={base(id)}
             confirmLabel="Revogar link"
           />
         </PanelPage>

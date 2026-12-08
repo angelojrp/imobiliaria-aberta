@@ -271,6 +271,8 @@ Um **imóvel** (`properties`) descreve o bem; cada **oferta** (`offers`) traz fi
 | Schemas e validação dos formulários | [`src/catalog/forms.ts`](../../src/catalog/forms.ts) |
 | Consultas e gravações (painel e site) | [`src/catalog/catalog.ts`](../../src/catalog/catalog.ts) |
 | Telas do painel (`/painel/imoveis/*`) | [`src/routes/panel/catalog.tsx`](../../src/routes/panel/catalog.tsx) |
+| Abas da edição do imóvel (`PROPERTY_TABS`, `propertyTabUrl`), Resumo e Preço e condições | [`src/views/property-tabs.tsx`](../../src/views/property-tabs.tsx) |
+| Aviso de alterações não salvas (melhoria progressiva) | [`assets/edicao.js`](../../assets/edicao.js) |
 | Catálogo público e busca (`/?finalidade=&tipo=&local=&financiamento=&animais=`) | [`src/routes/home.tsx`](../../src/routes/home.tsx) |
 | Campos e resumo das características | [`src/views/catalog.tsx`](../../src/views/catalog.tsx) |
 | Links de vídeo e tour 360° (validação, lista fechada, endereço do iframe) | [`src/catalog/media-links.ts`](../../src/catalog/media-links.ts) |
@@ -284,11 +286,27 @@ Um **imóvel** (`properties`) descreve o bem; cada **oferta** (`offers`) traz fi
 | Tela da lista de bairros (`/painel/imoveis/bairros`, só o dono) | [`src/routes/panel/neighborhoods.tsx`](../../src/routes/panel/neighborhoods.tsx) |
 | Páginas públicas `/bairros` e `/bairros/:slug` | [`src/routes/neighborhoods.tsx`](../../src/routes/neighborhoods.tsx) |
 
+### Abas da edição (#251)
+
+| Aba | Tela | Grava |
+| --- | --- | --- |
+| Resumo | `GET /painel/imoveis/:id` | publicação, disponibilidade e responsável, cada um no próprio POST |
+| Preço e condições | `GET …/:id/preco?finalidade=sale\|rent` | `POST …/ofertas` (nova) e `POST …/ofertas/:offerId` (`updateOffer`) |
+| Dados | `GET …/:id/dados` | `POST …/dados` (`parseDetails`, `updateDetails`), com os campos adicionais no mesmo envio |
+| Fotos e vídeo | `GET …/:id/fotos` | as rotas de fotos e `POST …/midia` (`parseMedia`) |
+| Localização | `GET …/:id/localizacao` | `POST …/localizacao` (`parseLocation`) |
+| Proprietário | `GET …/:id/proprietario` | `POST …/proprietario` e o relatório |
+
+- **Faça:** grave só os campos da aba. `updateProperty` recebe só as colunas enviadas; o schema de cada rota descarta os campos das outras abas.
+- **Faça:** em erro, responda com `showTab(reply, id, aba, { form }, 400)`; em sucesso, redirecione para a mesma aba com `?aviso=`. Link para uma aba, só por `propertyTabUrl`, nunca por âncora.
+- **Faça:** ponha `data-unsaved` no formulário novo de uma aba, para o aviso de alterações não salvas.
+- **Não faça:** leia os dados do proprietário fora da aba Proprietário ([ADR-011](../../docs/adr/adr-011-dados-pessoais-de-terceiros.md)).
+
 ### Bairros e páginas por bairro (#176)
 
 O bairro do imóvel vem da lista que o dono mantém (`neighborhoods`, por município). Regras e porquê no [ADR-006](../../docs/adr/adr-006-modelo-do-catalogo.md#atualização--bairro-padronizado-e-páginas-por-bairro-176).
 
-- **Formulário:** o campo é `neighborhoodId` (vazio = sem bairro). A rota lê o bairro com `findNeighborhood` e o passa a `parseProperty(values, city, neighborhood)`, que confere se ele é do município escolhido. `PropertyFields` recebe a lista em `places.neighborhoods` (`listNeighborhoods`).
+- **Formulário:** o campo é `neighborhoodId` (vazio = sem bairro). A rota lê o bairro com `findNeighborhood` e o passa a `parseLocation` (no cadastro, `parseProperty`), que confere se ele é do município escolhido. `LocationFields` recebe a lista em `places.neighborhoods` (`listNeighborhoods`).
 - **Gravar:** `PropertyInput.neighborhoodId`. Escolher um bairro apaga o texto antigo (`properties.neighborhood`); sem bairro, o texto fica e `linkLegacyNeighborhoods` o leva para a lista quando o imóvel tiver município. Não grave texto novo em `properties.neighborhood`.
 - **Exibir:** o nome sai de `neighborhoods` (`propertyLocation` no painel, `listPublishedOffers` no site). `publicLocation` devolve `neighborhoodSlug` só junto do bairro autorizado; use-o para ligar à página do bairro (`neighborhoodPath`).
 - **Páginas e contagens:** só por `listPublicNeighborhoods`/`findPublicNeighborhood` e `listPublishedListings({ neighborhoodSlug })`. Elas aplicam `neighborhoodOfferFilter`: oferta publicada, disponível e de imóvel com precisão que mostra o bairro (`NEIGHBORHOOD_PRECISIONS`). Nunca conte imóvel com precisão `city` num bairro: revelaria o bairro escondido.
@@ -306,7 +324,7 @@ Regras e porquê no [ADR-006](../../docs/adr/adr-006-modelo-do-catalogo.md#atual
 Condomínio, IPTU e as condições (venda: financiamento, FGTS, permuta; aluguel: animais, mobiliado, seguro-fiança, caução; as duas: documentação em dia) são **colunas de `offers`**, não campos adicionais por tipo.
 
 - **Formulário:** `parseTerms(body, finalidade)` em [`src/catalog/forms.ts`](../../src/catalog/forms.ts). Valores em reais no formato brasileiro, opcionais; as caixas de marcação chegam como `"1"`. Só as condições da finalidade são lidas, as outras viram `false`. `parseOffer` já inclui os custos.
-- **Gravar:** `createListing` e `addOffer` recebem `terms` dentro de `OfferInput`; a oferta existente usa `updateOfferTerms` pela rota `POST .../ofertas/:offerId/custos`.
+- **Gravar:** `createListing` e `addOffer` recebem `terms` dentro de `OfferInput`; a oferta existente usa `updateOffer`, com o preço, pela rota `POST .../ofertas/:offerId`.
 - **Exibir:** use `monthlyCosts` (total só no aluguel; `null` sem condomínio e sem IPTU, e então não se mostra o bloco) e `markedConditions`, que `listPublishedOffers` já entrega em `terms`. Não recalcule o total na tela nem o grave em coluna.
 - **Nova condição:** acrescente o código à lista de `model.ts`, o rótulo, a coluna (migração com `DEFAULT false`) e a entrada de `termsFields` em `forms.ts`.
 
@@ -319,15 +337,15 @@ O dono e o assistente mantêm todos os imóveis. O corretor mantém um imóvel s
 - **Cadastro:** `createListing` recebe o autor (`ListingAuthor`); o corretor também vira o responsável. Ele não troca o responsável: o campo não aparece e a rota responde 403 (`denyBroker`). Não há exclusão de imóvel para ninguém.
 - **Remoção do acesso:** `ON DELETE SET NULL` limpa o autor e a ligação com a Equipe; os imóveis e a pessoa continuam, e o responsável segue as regras de quando a pessoa é ocultada ou excluída.
 
-**Campos adicionais** ([ADR-007](../../docs/adr/adr-007-campos-adicionais-por-tipo.md)): o dono define campos por tipo de imóvel em `property_attributes` (texto ou número, com unidade opcional); os valores ficam em `property_attribute_values`, um por imóvel e campo. No formulário do imóvel, cada campo se chama `campo_<id>`.
+**Campos adicionais** ([ADR-007](../../docs/adr/adr-007-campos-adicionais-por-tipo.md)): o dono define campos por tipo de imóvel em `property_attributes` (texto ou número, com unidade opcional); os valores ficam em `property_attribute_values`, um por imóvel e campo. Na aba Dados, cada campo se chama `campo_<id>`. Trocar o tipo do imóvel ignora os campos do tipo anterior, que continuam gravados.
 
 ### Faça / não faça
 
 - **Faça:** toda rota nova do painel com o imóvel na URL fica dentro de `catalogRoutes` (ou de um plugin registrado por ele, como `photoRoutes`), para passar pela checagem do corretor. Acrescente a rota à lista de `test/broker.test.ts`, que falha se faltar alguma.
 - **Faça:** leia ofertas para o site público só por `listPublishedOffers` ou por uma consulta nova em `src/catalog/catalog.ts` que mantenha `status = 'published'` e `available = true` e selecione só campos públicos.
 - **Faça:** acrescente um tipo, finalidade ou estado em `model.ts`, com o rótulo. O banco guarda o código em `varchar` e não precisa de migração.
-- **Faça:** guarde o município do imóvel só como `city_code`, um código da tabela `cities` (#163). O formulário envia `state` e `cityCode`; a rota lê o município com `findCity` e o passa a `parseProperty`, que confere se ele é da UF enviada. O nome e a UF exibidos vêm da tabela: no painel, por `propertyLocation`; no site, pelo `leftJoin` de `listPublishedOffers`. O texto em `properties.city` é só o de imóveis antigos ainda por confirmar (`pendingCityFilter`): mostre "Confirme o município" no painel e não o use para nada novo.
-- **Faça:** formulário com UF e município usa `PropertyFields` com `places` (as UFs e os municípios da UF de `values.state`, que começa na UF padrão do site, `identity.defaultState`). O botão `acao=municipios` remonta a tela com status 200, sem gravar; trate-o antes de validar o formulário.
+- **Faça:** guarde o município do imóvel só como `city_code`, um código da tabela `cities` (#163). O formulário envia `state` e `cityCode`; a rota lê o município com `findCity` e o passa a `parseLocation`, que confere se ele é da UF enviada. O nome e a UF exibidos vêm da tabela: no painel, por `propertyLocation`; no site, pelo `leftJoin` de `listPublishedOffers`. O texto em `properties.city` é só o de imóveis antigos ainda por confirmar (`pendingCityFilter`): mostre "Confirme o município" no painel e não o use para nada novo.
+- **Faça:** formulário com UF e município usa `LocationFields` ou `CityFields` com `places` (as UFs e os municípios da UF de `values.state`, que começa na UF padrão do site, `identity.defaultState`). O botão `acao=municipios` remonta a tela com status 200, sem gravar; trate-o antes de validar o formulário.
 - **Faça:** passe a localização por `publicLocation` antes de mandá-la ao site ou ao feed. O imóvel guarda município, bairro, referência e ponto, mas o anúncio mostra só até a precisão escolhida pelo corretor (`location_precision`). Uma consulta pública nunca devolve as colunas de localização cruas.
 - **Faça:** para a busca e os cartões, use `listPublishedListings` (um item por imóvel, com todas as ofertas no ar e a da finalidade filtrada em `featured`, #74); para a página do imóvel, `findPublicListing` (devolve `"gone"` para responder 410). As duas partem de `listPublishedOffers`. As páginas do imóvel (200, 404 e 410, inclusive `/imoveis/:id/fotos`) saem com `Cache-Control: no-cache`, para o navegador não guardar um 410 de uma oferta que volta ao ar (#90).
 - **Faça:** filtre a busca pública pelos parâmetros de `listPublishedOffers` (`purpose`, `type`, `locality`, `neighborhoodSlug`). O bairro (`?bairro=<slug>`, #176), como a localidade, só filtra depois do corte de precisão. A localidade é comparada com `matchesLocality` sobre a localização já cortada, sem acento nem maiúscula: município, bairro e, nos níveis `reference` e `point`, a referência. Buscar por um bairro ou uma referência que o anúncio não mostra não encontra a oferta.
@@ -543,7 +561,7 @@ Regras e porquê no [ADR-013](../../docs/adr/adr-013-demandas-de-compra-ou-alugu
 | --- | --- |
 | Textos por canal (`shareTexts`), link curto (`shortLink`, `shortCode`) e dados das imagens (`shareImageData`) | [`src/share/texts.ts`](../../src/share/texts.ts) |
 | Tela "Divulgar este imóvel" (`ShareContent`) | [`src/views/share.tsx`](../../src/views/share.tsx) |
-| Rota `/painel/imoveis/:id/divulgar` | [`src/routes/panel/share.tsx`](../../src/routes/panel/share.tsx) |
+| Rota `/painel/imoveis/:id/divulgar`, que também traz a ficha e o QR Code (#155) da oferta | [`src/routes/panel/share.tsx`](../../src/routes/panel/share.tsx) |
 | Link curto `/i/<código>` e a consulta `findShortLinkProperty` | [`src/routes/listing.tsx`](../../src/routes/listing.tsx) e [`src/catalog/catalog.ts`](../../src/catalog/catalog.ts) |
 | Abas, copiar, Web Share e imagens no canvas | [`assets/divulgar.js`](../../assets/divulgar.js) |
 
@@ -622,7 +640,7 @@ Fluxo de um envio: o navegador reduz cada foto (lado maior até 2048 px, JPEG) �
 - **Faça:** grave e leia arquivos só pela interface `MediaStorage`, com chaves de `newStorageKey`. Nunca monte caminho com dado do usuário.
 - **Faça:** mude a galeria só pelas funções de `src/catalog/photos.ts`: elas travam o imóvel e renumeram as posições.
 - **Faça:** mostre fotos no site só pelas URLs de `PublicPhoto` (`/fotos/:arquivo`). A rota pública aplica o mesmo filtro de `listPublishedOffers`.
-- **Faça:** responda erro de envio com a página do imóvel de novo e mensagens fixas por arquivo. O nome do arquivo só aparece escapado (`safe`).
+- **Faça:** responda erro de envio com a aba Fotos e vídeo de novo e mensagens fixas por arquivo. O nome do arquivo só aparece escapado (`safe`).
 - **Faça:** mostre fotos, logotipo e retrato pelas versões reduzidas: `responsivePhoto`, `logoImage` e `portraitImage` de `src/views/images.ts`, com `sizes` do espaço em que a imagem aparece. A variante é gerada na primeira leitura ([ADR-008 §8](../../docs/adr/adr-008-identidade-visual.md#8-versões-reduzidas-das-imagens-geradas-no-servidor)).
 - **Faça:** apague imagens só por `deleteWithVariants`, para não deixar variantes órfãs.
 - **Faça:** para uma variante nova, acrescente o nome no conjunto de `src/media/variants.ts`; a rota já aceita o padrão do conjunto.
@@ -696,7 +714,7 @@ O site guarda dados de três tipos de terceiro: o **interessado** que pede visit
 | Convite da visita por e-mail, com o `.ics` | [`src/agenda/invite.tsx`](../../src/agenda/invite.tsx) |
 | Proprietário e autorização de venda (#171): vocabulário, conferência do formulário, dias até a validade e selo | [`src/owners/model.ts`](../../src/owners/model.ts) |
 | Proprietário: matriz de acesso, gravar, "Apagar dados do proprietário" e a consulta das pendências | [`src/owners/owners.ts`](../../src/owners/owners.ts) |
-| Seção Proprietário na página do imóvel (`POST /painel/imoveis/:id/proprietario`, `GET`/`POST …/apagar`) e a pendência do início | [`src/routes/panel/owner.tsx`](../../src/routes/panel/owner.tsx) e [`src/views/owner.tsx`](../../src/views/owner.tsx) |
+| Aba Proprietário do imóvel (`GET` e `POST /painel/imoveis/:id/proprietario`, `GET`/`POST …/apagar`) e a pendência do início | [`src/routes/panel/owner.tsx`](../../src/routes/panel/owner.tsx) e [`src/views/owner.tsx`](../../src/views/owner.tsx) |
 | Teste-sentinela, prazos e matriz de acesso | [`test/contacts.test.ts`](../../test/contacts.test.ts) e [`test/agenda.test.ts`](../../test/agenda.test.ts) |
 | Etapas, motivo da perda, quadro e resumo do mês | [`test/stages.test.ts`](../../test/stages.test.ts) |
 | Proprietário, autorização, pendência de vencimento e teste-sentinela | [`test/owners.test.ts`](../../test/owners.test.ts) |

@@ -569,8 +569,11 @@ describe("feed VRSync para os portais", async () => {
       const saved = await findProperty(db, propertyId);
       expect(saved?.postalCode).toBe("45810000");
       expect(saved?.subtype).toBe("penthouse");
-      const edit = await browse(app, owner, { url: `/painel/imoveis/${propertyId}` });
-      expect(edit.body).toContain('value="45810-000"');
+      const location = await browse(app, owner, {
+        url: `/painel/imoveis/${propertyId}/localizacao`,
+      });
+      expect(location.body).toContain('value="45810-000"');
+      const edit = await browse(app, owner, { url: `/painel/imoveis/${propertyId}/dados` });
       expect(edit.body).toMatch(/<option value="penthouse" selected/);
     });
 

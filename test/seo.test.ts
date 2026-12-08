@@ -409,10 +409,10 @@ describe("mapa do site, robots e dados estruturados", async () => {
     it("o corretor edita pelo formulário do painel, com limite de tamanho", async () => {
       const { id } = await seed();
       const owner = await loginWithLink(app, mailer, users.owner.email);
-      const form = await browse(app, owner, { url: `/painel/imoveis/${id}` });
+      const form = await browse(app, owner, { url: `/painel/imoveis/${id}/dados` });
       expect(form.body).toContain('name="seoTitle"');
       expect(form.body).toContain('name="seoDescription"');
-      const csrf = await csrfToken(app, owner, `/painel/imoveis/${id}`);
+      const csrf = await csrfToken(app, owner, `/painel/imoveis/${id}/dados`);
       const values = {
         _csrf: csrf,
         type: "house",
@@ -425,14 +425,14 @@ describe("mapa do site, robots e dados estruturados", async () => {
       };
       const tooLong = await browse(app, owner, {
         method: "POST",
-        url: `/painel/imoveis/${id}`,
+        url: `/painel/imoveis/${id}/dados`,
         form: { ...values, seoTitle: "t".repeat(71) },
       });
       expect(tooLong.statusCode).toBe(400);
       expect(tooLong.body).toContain("O título para o Google pode ter até 70 caracteres.");
       const saved = await browse(app, owner, {
         method: "POST",
-        url: `/painel/imoveis/${id}`,
+        url: `/painel/imoveis/${id}/dados`,
         form: {
           ...values,
           seoTitle: "Casa à venda em Porto Seguro",

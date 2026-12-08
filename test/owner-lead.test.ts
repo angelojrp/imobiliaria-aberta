@@ -456,7 +456,10 @@ describe("pedido do proprietário pelo site (#210)", async () => {
       expect(page.statusCode).toBe(200);
       expect(page.body).toContain("Imóvel criado em rascunho");
       expect(page.body).toContain("Este imóvel ainda não tem oferta.");
-      expect(page.body).toContain('value="Olga Prado"');
+      const ownerTab = await browse(app, jar, {
+        url: `/painel/imoveis/${property?.id}/proprietario`,
+      });
+      expect(ownerTab.body).toContain('value="Olga Prado"');
       const drafts = await browse(app, jar, { url: "/painel/imoveis?situacao=rascunhos" });
       expect(drafts.body).toContain("Casa com 3 quartos em Porto Seguro");
       expect((await app.inject({ url: "/" })).body).not.toContain("Casa com 3 quartos");

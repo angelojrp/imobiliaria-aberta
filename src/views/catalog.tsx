@@ -1,3 +1,4 @@
+import type { PropsWithChildren } from "@kitajs/html";
 import type { FieldErrors, FormValues } from "../catalog/forms.js";
 import {
   ATTRIBUTE_LABEL_MAX,
@@ -271,9 +272,11 @@ export interface PlaceOptions {
   states: readonly State[];
   cities: readonly City[];
   neighborhoods?: readonly NeighborhoodWithCity[];
+  /** Mostra "Gerenciar bairros" ao lado do campo Bairro: só o dono mantém a lista. */
+  manageNeighborhoods?: boolean;
 }
 
-/** Campos do imóvel, comuns ao cadastro e à edição. */
+/** Campos do imóvel no cadastro, todos juntos; na edição, cada aba usa os seus (#251). */
 export function PropertyFields({
   values,
   errors,
@@ -283,6 +286,31 @@ export function PropertyFields({
   errors: FieldErrors;
   places: PlaceOptions;
 }): JSX.Element {
+  return (
+    <>
+      <DetailsFields values={values} errors={errors} />
+      <fieldset>
+        <legend>Vídeo e tour 360° (opcional)</legend>
+        <MediaFields values={values} errors={errors} />
+      </fieldset>
+      <fieldset>
+        <legend>Localização</legend>
+        <LocationFields values={values} errors={errors} places={places} />
+      </fieldset>
+    </>
+  );
+}
+
+/** Algum dos campos voltou com erro ou tem valor? Decide se um bloco recolhido abre. */
+const filled = (source: FormValues | FieldErrors, names: readonly string[]) =>
+  names.some((name) => Boolean(source[name]));
+
+/** Aba Dados: tipo, título, descrição, características e, recolhido, o texto para o Google. */
+export function DetailsFields({
+  values,
+  errors,
+  children,
+}: PropsWithChildren<{ values: FormValues; errors: FieldErrors }>): JSX.Element {
   const count = { values, errors, inputmode: "numeric" as const, maxlength: 2 };
   const areaField = {
     values,
@@ -293,8 +321,10 @@ export function PropertyFields({
   };
   return (
     <>
-      <Select name="type" label="Tipo" options={TYPE_OPTIONS} values={values} errors={errors} />
-      <SubtypeSelect values={values} errors={errors} />
+      <div class="form-grid two">
+        <Select name="type" label="Tipo" options={TYPE_OPTIONS} values={values} errors={errors} />
+        <SubtypeSelect values={values} errors={errors} />
+      </div>
       <Input
         name="title"
         label="Título do anúncio"
@@ -321,44 +351,52 @@ export function PropertyFields({
         <FieldError name="description" errors={errors} />
       </p>
       <fieldset>
-        <legend>Aparecer no Google (opcional)</legend>
-        <Input
-          name="seoTitle"
-          label="Título nos resultados de busca"
-          values={values}
-          errors={errors}
-          maxlength={SEO_TITLE_MAX}
-          hint="Em branco: o site usa o título, o preço e o nome do site."
-        />
-        <Input
-          name="seoDescription"
-          label="Descrição nos resultados de busca"
-          values={values}
-          errors={errors}
-          maxlength={SEO_DESCRIPTION_MAX}
-          hint="Em branco: o site resume o tipo, o preço, as características e o local."
-        />
-      </fieldset>
-      <fieldset>
         <legend>Características (deixe em branco o que não se aplica)</legend>
-        <Input name="bedrooms" label="Quartos" {...count} />
-        <Input name="bathrooms" label="Banheiros" {...count} />
-        <Input name="parkingSpaces" label="Vagas de garagem" {...count} />
-        <Input name="builtArea" label="Área útil" {...areaField} />
-        <Input name="landArea" label="Área do terreno" {...areaField} />
+        <div class="field-row">
+          <Input name="bedrooms" label="Quartos" {...count} />
+          <Input name="bathrooms" label="Banheiros" {...count} />
+          <Input name="parkingSpaces" label="Vagas de garagem" {...count} />
+          <Input name="builtArea" label="Área útil" {...areaField} />
+          <Input name="landArea" label="Área do terreno" {...areaField} />
+        </div>
       </fieldset>
-      <MediaFields values={values} errors={errors} />
-      <LocationFields values={values} errors={errors} places={places} />
+      {children}
+      <details class="fold" open={filled(errors, ["seoTitle", "seoDescription"])}>
+        <summary>Aparecer no Google (opcional)</summary>
+        <div class="stack">
+          <Input
+            name="seoTitle"
+            label="Título nos resultados de busca"
+            values={values}
+            errors={errors}
+            maxlength={SEO_TITLE_MAX}
+            hint="Em branco: o site usa o título, o preço e o nome do site."
+          />
+          <Input
+            name="seoDescription"
+            label="Descrição nos resultados de busca"
+            values={values}
+            errors={errors}
+            maxlength={SEO_DESCRIPTION_MAX}
+            hint="Em branco: o site resume o tipo, o preço, as características e o local."
+          />
+        </div>
+      </details>
     </>
   );
 }
 
 /** Links de vídeo e de tour 360° (#173): o corretor só cola o endereço. */
-function MediaFields({ values, errors }: { values: FormValues; errors: FieldErrors }): JSX.Element {
+export function MediaFields({
+  values,
+  errors,
+}: {
+  values: FormValues;
+  errors: FieldErrors;
+}): JSX.Element {
   const link = { values, errors, type: "url" as const, inputmode: "url" as const, maxlength: 500 };
   return (
-    <fieldset>
-      <legend>Vídeo e tour 360° (opcional)</legend>
+    <>
       <p class="small t2">
         Cole só o link: o vídeo fica no serviço de origem, não na hospedagem do site. YouTube e
         Vimeo (vídeo), Matterport e Kuula (tour) aparecem dentro do anúncio; qualquer outro link
@@ -376,12 +414,12 @@ function MediaFields({ values, errors }: { values: FormValues; errors: FieldErro
         {...link}
         hint="Ex.: https://my.matterport.com/show/?m=..."
       />
-    </fieldset>
+    </>
   );
 }
 
-/** Localização do imóvel e a precisão que o anúncio pode mostrar. */
-function LocationFields({
+/** Aba Localização: onde fica o imóvel e o que o anúncio pode mostrar. */
+export function LocationFields({
   values,
   errors,
   places,
@@ -392,43 +430,33 @@ function LocationFields({
 }): JSX.Element {
   const coordinate = { values, errors, maxlength: 12 };
   return (
-    <fieldset>
-      <legend>Localização</legend>
+    <>
       <CityFields values={values} errors={errors} places={places} />
       <NeighborhoodSelect
         values={values}
         errors={errors}
         neighborhoods={places.neighborhoods ?? []}
+        manage={places.manageNeighborhoods ?? false}
       />
-      <Input
-        name="reference"
-        label="Referência"
-        values={values}
-        errors={errors}
-        maxlength={REFERENCE_MAX}
-        hint="Opcional. Rua, número ou ponto conhecido"
-      />
-      <Input
-        name="postalCode"
-        label="CEP"
-        values={values}
-        errors={errors}
-        inputmode="numeric"
-        maxlength={10}
-        hint="Opcional, exigido pelos portais. Eles mostram só o bairro; o site mostra o CEP a partir da referência."
-      />
-      <Input
-        name="latitude"
-        label="Latitude"
-        {...coordinate}
-        hint="Opcional. Em graus decimais, como -12,3456"
-      />
-      <Input
-        name="longitude"
-        label="Longitude"
-        {...coordinate}
-        hint="Opcional. Em graus decimais, como -45,6789"
-      />
+      <div class="form-grid two">
+        <Input
+          name="reference"
+          label="Referência"
+          values={values}
+          errors={errors}
+          maxlength={REFERENCE_MAX}
+          hint="Opcional. Rua, número ou ponto conhecido"
+        />
+        <Input
+          name="postalCode"
+          label="CEP"
+          values={values}
+          errors={errors}
+          inputmode="numeric"
+          maxlength={10}
+          hint="Opcional, exigido pelos portais. Eles mostram só o bairro; o site mostra o CEP a partir da referência."
+        />
+      </div>
       <Select
         name="locationPrecision"
         label="O anúncio mostra"
@@ -441,7 +469,31 @@ function LocationFields({
           O site mostra só o que você escolher aqui. Os demais dados ficam guardados no painel.
         </small>
       </p>
-    </fieldset>
+      <details
+        class="fold"
+        open={
+          filled(errors, ["latitude", "longitude"]) ||
+          (values.locationPrecision === "point" && Boolean(errors.locationPrecision)) ||
+          filled(values, ["latitude", "longitude"])
+        }
+      >
+        <summary>Ponto no mapa (opcional)</summary>
+        <div class="form-grid two">
+          <Input
+            name="latitude"
+            label="Latitude"
+            {...coordinate}
+            hint="Em graus decimais, como -12,3456"
+          />
+          <Input
+            name="longitude"
+            label="Longitude"
+            {...coordinate}
+            hint="Em graus decimais, como -45,6789"
+          />
+        </div>
+      </details>
+    </>
   );
 }
 
@@ -497,10 +549,12 @@ function NeighborhoodSelect({
   values,
   errors,
   neighborhoods,
+  manage,
 }: {
   values: FormValues;
   errors: FieldErrors;
   neighborhoods: readonly NeighborhoodWithCity[];
+  manage: boolean;
 }): JSX.Element {
   const groups = new Map<string, NeighborhoodWithCity[]>();
   for (const item of neighborhoods) {
@@ -530,7 +584,12 @@ function NeighborhoodSelect({
         </select>
       </label>{" "}
       <small>
-        Opcional. Escolha um bairro do município do imóvel. A lista é mantida pelo dono em Bairros.
+        Opcional. Escolha um bairro do município do imóvel.{" "}
+        {manage ? (
+          <a href="/painel/imoveis/bairros">Gerenciar bairros</a>
+        ) : (
+          "A lista é mantida pelo dono em Bairros."
+        )}
       </small>
       {values.legacyNeighborhood ? (
         <small safe>{` Bairro informado antes da lista: ${values.legacyNeighborhood}.`}</small>
@@ -688,46 +747,48 @@ export function TermsFields({
     <>
       <fieldset>
         <legend>Custos (opcional)</legend>
-        <Input
-          name="condoFee"
-          label="Condomínio por mês (R$)"
-          values={values}
-          errors={errors}
-          inputmode="decimal"
-          maxlength={30}
-          hint="Em branco se não houver ou não souber"
-        />
-        <Input
-          name="iptu"
-          label="IPTU (R$)"
-          values={values}
-          errors={errors}
-          inputmode="decimal"
-          maxlength={30}
-        />
-        <p>
-          <label>
-            IPTU informado{" "}
-            <select
-              name="iptuPeriod"
-              aria-invalid={errors.iptuPeriod ? "true" : undefined}
-              aria-describedby={errors.iptuPeriod ? "erro-iptuPeriod" : undefined}
-            >
-              {IPTU_PERIODS.map((period) => (
-                <option value={period} selected={(values.iptuPeriod || "month") === period} safe>
-                  {IPTU_PERIOD_LABELS[period]}
-                </option>
-              ))}
-            </select>
-          </label>{" "}
-          <small>O anúncio sempre mostra o IPTU por mês.</small>{" "}
-          <FieldError name="iptuPeriod" errors={errors} />
-        </p>
+        <div class="field-row field-row-wide">
+          <Input
+            name="condoFee"
+            label="Condomínio por mês (R$)"
+            values={values}
+            errors={errors}
+            inputmode="decimal"
+            maxlength={30}
+            hint="Em branco se não houver ou não souber"
+          />
+          <Input
+            name="iptu"
+            label="IPTU (R$)"
+            values={values}
+            errors={errors}
+            inputmode="decimal"
+            maxlength={30}
+          />
+          <p>
+            <label>
+              IPTU informado{" "}
+              <select
+                name="iptuPeriod"
+                aria-invalid={errors.iptuPeriod ? "true" : undefined}
+                aria-describedby={errors.iptuPeriod ? "erro-iptuPeriod" : undefined}
+              >
+                {IPTU_PERIODS.map((period) => (
+                  <option value={period} selected={(values.iptuPeriod || "month") === period} safe>
+                    {IPTU_PERIOD_LABELS[period]}
+                  </option>
+                ))}
+              </select>
+            </label>{" "}
+            <small>O anúncio sempre mostra o IPTU por mês.</small>{" "}
+            <FieldError name="iptuPeriod" errors={errors} />
+          </p>
+        </div>
       </fieldset>
       {CONDITION_GROUPS.filter((group) => purposes.includes(group.purpose)).map((group) => (
         <fieldset>
           <legend safe>{group.legend}</legend>
-          {group.names.map(checkbox)}
+          <div class="field-row field-row-wide">{group.names.map(checkbox)}</div>
         </fieldset>
       ))}
       <fieldset>

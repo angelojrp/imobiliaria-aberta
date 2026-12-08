@@ -382,6 +382,7 @@ catalog:
   neighborhoods:
     source: "src/catalog/neighborhoods.ts (lista, ligação do texto antigo e filtro das páginas) e src/catalog/catalog.ts (listPublicNeighborhoods, findPublicNeighborhood)"
     legacy_link: "linkLegacyNeighborhoods roda em runMigrations depois de linkLegacyCities, quando o dono salva a UF padrão e depois de salvar um imóvel sem bairro escolhido: para o imóvel com city_code e só o texto em neighborhood, usa o bairro do mesmo município com o mesmo nome normalizado (normalizeSearchText) ou cria um, liga e apaga o texto. Imóvel sem município confirmado espera. Só mexe em neighborhood_id null; não muda updated_at."
+  property_tabs: "Edição do imóvel em abas (#251, src/views/property-tabs.tsx), cada uma com GET próprio montado no servidor: /painel/imoveis/:id (Resumo), /preco[?finalidade=], /dados, /fotos, /localizacao e /proprietario. Gravação por aba: POST /dados (updateDetails, com os campos adicionais), /localizacao, /midia (links de vídeo e tour) e /ofertas/:offerId (preço, custos e condições). Salvar uma aba não altera os campos das outras; erro responde 400 com a mesma aba e o que foi digitado; sucesso volta à aba com ?aviso=. Só a aba Proprietário lê property_owners. assets/edicao.js avisa de alterações não salvas (beforeunload)."
   panel_routes: "/painel/imoveis (src/routes/panel/catalog.tsx), com GET /painel/imoveis/municipios?uf=XX (JSON dos municípios da UF, para assets/municipios.js), e /painel/imoveis/:id/fotos (src/routes/panel/photos.tsx); dono e assistente, todos os imóveis; corretor, só os que canManageProperty libera. /painel/imoveis/campos (src/routes/panel/attributes.tsx) e /painel/imoveis/bairros (src/routes/panel/neighborhoods.tsx, #176); só o dono"
   public_routes: "GET /bairros e GET /bairros/:slug (src/routes/neighborhoods.tsx, #176), com cache-control no-cache; a busca GET /?bairro=<slug> (src/routes/home.tsx)"
   rules:
@@ -410,7 +411,7 @@ catalog:
     - "Erro de formulário responde 400 com a página de novo, os valores digitados escapados e as mensagens junto dos campos."
     - "Custos e condições da oferta (#153): colunas de offers, não campos adicionais (ADR-007). Condomínio e IPTU opcionais e positivos, em centavos; o IPTU anual é exibido por mês (÷12, arredondado). parseTerms só lê as condições da finalidade da oferta e descarta as outras. monthlyCosts devolve null sem condomínio e sem IPTU (o anúncio omite o bloco 'Quanto custa por mês') e só calcula o total mensal estimado (aluguel + condomínio + IPTU mensal) no aluguel."
     - "Busca pública (#175): preco=<valor> (Preço até, no formato brasileiro) entra em listPublishedOffers como maxPriceCents; valor inválido responde 400. Busca sem resultado com algum critério do alerta (finalidade, tipo, local, bairro ou preço) e com e-mail de envio mostra o bloco do alerta de imóvel novo."
-    - "Busca pública (#153): financiamento=1 e animais=1 entram em listPublishedOffers (acceptsFinancing exige finalidade sale, acceptsPets exige rent); valor diferente de 1 responde 400. A edição dos custos de uma oferta existente é POST /painel/imoveis/:id/ofertas/:offerId/custos, dentro de catalogRoutes."
+    - "Busca pública (#153): financiamento=1 e animais=1 entram em listPublishedOffers (acceptsFinancing exige finalidade sale, acceptsPets exige rent); valor diferente de 1 responde 400. A edição do preço, dos custos e das condições de uma oferta existente é POST /painel/imoveis/:id/ofertas/:offerId, dentro de catalogRoutes."
     - "Campos adicionais (ADR-007): só o dono define; dono, assistente e corretor (nos imóveis dele) preenchem. Tipo do imóvel e formato não mudam depois de criados; até 20 campos por tipo."
     - "O site mostra um campo adicional só se is_public = true, o valor estiver preenchido e o campo for do tipo atual do imóvel; a leitura passa por listPublishedOffers."
     - "Campo com valores não é excluído (FK sem cascata); para tirá-lo do site, desmarca-se is_public."
@@ -483,7 +484,7 @@ pending:
 print:
   status: implemented
   sources: "src/print/qr.ts (codificador de QR), src/print/flyer.ts (endereço do QR e texto da ficha), src/views/ficha.tsx (a página), assets/ficha.css e assets/ficha.js, src/routes/panel/print.tsx (rotas)"
-  panel_routes: "GET /painel/imoveis/:id/ofertas/:offerId/ficha (página A4); GET /painel/imoveis/:id/ofertas/:offerId/qr.png e GET /painel/imoveis/:id/ofertas/:offerId/qr.svg (download); registradas dentro de catalogRoutes, sob o hook de escopo do corretor (#139)"
+  panel_routes: "GET /painel/imoveis/:id/ofertas/:offerId/ficha (página A4); GET /painel/imoveis/:id/ofertas/:offerId/qr.png e GET /painel/imoveis/:id/ofertas/:offerId/qr.svg (download); registradas dentro de catalogRoutes, sob o hook de escopo do corretor (#139). Os links ficam na tela Divulgar (#251)"
   rules:
     - "Só vale para oferta publicada e disponível (a que findPublicListing mostra como destaque): o QR abre um anúncio que está no ar. Rascunho, retirada, indisponível ou oferta de outro imóvel redireciona (303) ao imóvel com o aviso ficha-indisponivel (ou a lista, se a oferta não existir), sem gerar nada."
     - "O QR codifica BASE_URL/imoveis/:id?o=qr (ADR-010); com venda e aluguel no ar acrescenta finalidade=<finalidade da ficha> antes de o=qr. A visita conta como origem qr. O endereço mostrado por extenso na ficha não leva o=qr."
@@ -515,7 +516,7 @@ share:
 media:
   status: partial
   storage_interface: "MediaStorage (src/media/storage.ts): put/get/delete por chave; implementações local_disk (implementada) e s3 (planejada)"
-  panel_routes: "POST /painel/imoveis/:id/fotos (envio); POST /painel/imoveis/:id/fotos/:photoId/ + substituir, remover, principal, subir ou descer; GET /painel/imoveis/:id/fotos/:arquivo"
+  panel_routes: "GET /painel/imoveis/:id/fotos (aba Fotos e vídeo); POST /painel/imoveis/:id/fotos (envio); POST /painel/imoveis/:id/fotos/:photoId/ + substituir, remover, principal, subir ou descer; GET /painel/imoveis/:id/fotos/:arquivo"
   public_route: "GET /fotos/:arquivo (src/routes/photos.ts), também as variantes /fotos/<uuid>-<variante>.jpg; logotipo e foto do site em GET /identidade/:arquivo (site_settings), com as variantes de cada um"
   variants: "src/media/variants.ts (ADR-008 §8): PHOTO_VARIANTS (160, 480, 800, 1200, 1600, og), PORTRAIT_VARIANTS (400, 800) e LOGO_VARIANTS (h128); endereços para as views em src/views/images.ts"
   limits:

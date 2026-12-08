@@ -27,6 +27,7 @@ import { CsrfField, Section } from "../../views/forms.js";
 import { Icon, type IconName } from "../../views/icons.js";
 import { responsivePhoto } from "../../views/images.js";
 import { ConfirmContent, ConfirmLink, PanelPage, type PanelShell } from "../../views/panel.js";
+import { propertyTabUrl } from "../../views/property-tabs.js";
 import { imageFilePattern, requestedImage, sendStoredImage } from "../photos.js";
 
 /** Script que reduz as fotos no navegador antes do envio (assets/photos.js). */
@@ -153,6 +154,7 @@ export function PhotosSection({ propertyId, photos, csrf, errors = [] }: PhotosS
           action={action}
           enctype="multipart/form-data"
           data-photo-upload
+          data-unsaved
           class="drop"
         >
           <CsrfField token={csrf} />
@@ -246,6 +248,7 @@ export function PhotosSection({ propertyId, photos, csrf, errors = [] }: PhotosS
                     action={`${photoAction}/substituir`}
                     enctype="multipart/form-data"
                     data-photo-upload
+                    data-unsaved
                     class="ph-replace"
                   >
                     <CsrfField token={csrf} />
@@ -431,7 +434,7 @@ export const photoRoutes: FastifyPluginAsyncTypebox<PhotoRoutesOptions> = async 
       const index = photos.findIndex((photo) => photo.id === photoId);
       if (index === -1) return notFound(reply);
       const shell = await shellOf(reply);
-      const back = `/painel/imoveis/${id}#fotos`;
+      const back = propertyTabUrl(id, "fotos");
       const html = await (
         <PanelPage shell={shell} title="Excluir foto" current="imoveis">
           <ConfirmContent
