@@ -173,7 +173,8 @@
 
     input.addEventListener("focus", () => {
       input.select();
-      open("");
+      // assets/erros.js traz o foco ao campo recusado: a lista aberta cobriria a mensagem.
+      if (!input.hasAttribute("aria-invalid")) open("");
     });
     input.addEventListener("click", () => {
       if (list.hidden) open("");
