@@ -601,6 +601,7 @@ describe("agenda de visitas (#169)", async () => {
       const jar = await loginWithLink(app, mailer, team.owner.email);
       const { body } = await browse(app, jar, { url: "/painel/agenda" });
       expect(body).toMatch(/Hoje e próximos 6 dias · 2 visitas</);
+      expect(body).not.toContain("Últimos 7 dias: nenhuma visita.");
       const [fold = "", rest = ""] = body.split("</details>");
       expect(fold).toContain("Últimos 7 dias");
       expect(fold).not.toMatch(/visit-past"? open/);
@@ -620,6 +621,12 @@ describe("agenda de visitas (#169)", async () => {
       const before = await browse(app, jar, { url: `/painel/agenda?semana=${previous}` });
       expect(before.body).toContain("Pessoa Antiga");
       expect(before.body).not.toContain("Pessoa Ontem");
+    });
+
+    it("sem visita nos últimos 7 dias, a agenda de hoje diz isso", async () => {
+      const jar = await loginWithLink(app, mailer, team.owner.email);
+      const { body } = await browse(app, jar, { url: "/painel/agenda" });
+      expect(body).toContain("Últimos 7 dias: nenhuma visita.");
     });
 
     it("a visita tem WhatsApp, Ligar e Abrir imóvel, e Como chegar só com ponto ou referência", async () => {
