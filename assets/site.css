@@ -3739,6 +3739,26 @@ select[hidden] {
   gap: 8px;
   grid-template-columns: repeat(auto-fit, minmax(min(200px, 100%), 1fr));
 }
+.act-grid.act-pairs {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.act-pairs > .btn,
+.visit-acts > .btn {
+  padding-inline: 6px;
+}
+.act-pairs > .act-wide,
+.act-pairs > :last-child:nth-child(odd):not(.act-wide ~ *),
+.act-pairs > .act-wide ~ :last-child:nth-child(even) {
+  grid-column: 1 / -1;
+}
+@media (max-width: 359px) {
+  .act-grid.act-pairs {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .visit-row > .visit-status {
+    grid-column: 1 / -1;
+  }
+}
 /* Aviso com uma ação ao lado do texto. */
 .alert-act {
   align-items: center;
@@ -3950,17 +3970,31 @@ span.stage {
 
 /* ---------- Agenda de visitas no painel (#169) ---------- */
 .week-nav {
+  display: flex;
   flex-wrap: wrap;
+  justify-content: space-between;
   gap: 8px;
-}
-.agenda {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  gap: 20px;
-  align-items: start;
 }
 .visit-week {
   padding: 4px 16px;
+}
+.visit-past > summary {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 48px;
+  font-weight: 700;
+  list-style: none;
+  cursor: pointer;
+}
+.visit-past > summary::-webkit-details-marker {
+  display: none;
+}
+.visit-past > summary .i {
+  margin-left: auto;
+}
+.visit-past[open] > summary .i {
+  transform: rotate(180deg);
 }
 .visit-day {
   display: grid;
@@ -3981,7 +4015,9 @@ span.stage {
   padding: 0;
   list-style: none;
 }
+/* A linha inteira abre a visita; "Registrar retorno" fica por cima. */
 .visit-row {
+  position: relative;
   display: grid;
   grid-template-columns: 56px minmax(0, 1fr);
   gap: 6px 12px;
@@ -4008,6 +4044,14 @@ span.stage {
   font-weight: 700;
   text-decoration: none;
 }
+.visit-title::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+}
+.visit-status a {
+  position: relative;
+}
 .visit-title:hover {
   text-decoration: underline;
 }
@@ -4021,11 +4065,11 @@ span.stage {
   gap: 8px;
   align-items: center;
 }
-.visit-aside h2 {
-  font-size: 18px;
-}
 .visit-form {
   gap: 12px;
+}
+.visit-form .check .hint {
+  display: block;
 }
 .visit-when {
   display: grid;
@@ -4035,8 +4079,17 @@ span.stage {
 .visit-detail {
   max-width: 560px;
 }
-.visit-detail h2 {
-  font-size: 18px;
+/* Confirmar, Feita e Cancelar na mesma linha, com a mesma largura. */
+.visit-acts {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
+  gap: 8px;
+}
+@media (max-width: 359px) {
+  .visit-acts {
+    grid-auto-flow: row;
+  }
 }
 .feed {
   max-width: 640px;
@@ -4067,9 +4120,6 @@ span.stage {
   }
   .lead-when {
     justify-content: flex-end;
-  }
-  .agenda {
-    grid-template-columns: minmax(0, 1fr) 380px;
   }
   .visit-row {
     grid-template-columns: 56px minmax(0, 1fr) auto;

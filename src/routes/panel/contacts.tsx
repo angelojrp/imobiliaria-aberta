@@ -453,7 +453,7 @@ export const contactPanelRoutes: FastifyPluginAsyncTypebox<ContactPanelOptions> 
                   </button>
                 </form>
               ) : (
-                <a class="btn btn-secondary" href={`/painel/agenda?contato=${contact.id}#marcar`}>
+                <a class="btn btn-secondary" href={`/painel/agenda/nova?contato=${contact.id}`}>
                   <Icon name="calendar" />
                   Marcar visita
                 </a>

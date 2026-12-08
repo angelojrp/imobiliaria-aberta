@@ -1,6 +1,7 @@
 import {
   addDays,
   dateToBrasilia,
+  firstName,
   VISIT_STATUS_LABELS,
   type VisitFormErrors,
   type VisitFormInput,
@@ -13,8 +14,8 @@ import { Icon, type IconName } from "./icons.js";
 import { Chip } from "./panel.js";
 
 /**
- * Telas da agenda de visitas (#169, protótipo P19): a semana agrupada por dia,
- * a situação de cada visita e o formulário "Marcar visita", que também remarca.
+ * Telas da agenda de visitas (#169, protótipo P19): os dias com visita, a
+ * situação de cada uma e o formulário "Marcar visita", que também remarca.
  */
 
 const STATUS_CHIPS: Record<
@@ -71,32 +72,46 @@ export function visitWho(visit: Pick<VisitSummary, "name" | "agentName">): strin
   return `${visitName(visit)} · com ${visit.agentName ?? "corretor removido"}`;
 }
 
-/** As visitas da semana, agrupadas por dia (só os dias com visita). */
-export function WeekList({
-  visits,
-  today,
-}: {
-  visits: VisitSummary[];
-  today: string;
-}): JSX.Element {
-  if (visits.length === 0) {
-    return (
-      <div class="empty">
-        <span class="ic">
-          <Icon name="calendar" size={28} />
-        </span>
-        <h2>Nenhuma visita nesta semana.</h2>
-        <p>Marque uma visita para um pedido do site ou para quem chamou por outro canal.</p>
-      </div>
-    );
+/** "dia 10/12 às 10:00". */
+export function visitWhen(startsAt: Date): string {
+  const when = dateToBrasilia(startsAt);
+  return `dia ${shortDay(when.day)} às ${when.time}`;
+}
+
+/** Mensagem pronta do WhatsApp para o interessado, conforme a situação e se a visita já passou. */
+export function visitMessage(
+  visit: Pick<VisitSummary, "status" | "startsAt" | "propertyTitle">,
+  name: string,
+  siteName: string,
+  now: Date,
+): string {
+  const hello = `Olá, ${firstName(name)}! Aqui é de ${siteName}.`;
+  const when = visitWhen(visit.startsAt);
+  const property = `ao imóvel "${visit.propertyTitle}"`;
+  if (visit.startsAt > now && visit.status === "canceled") {
+    return `${hello} A visita ${property} do ${when} foi cancelada. Quer marcar outro dia?`;
   }
+  if (visit.startsAt > now && visit.status === "pending") {
+    return `${hello} Podemos confirmar a visita ${property} no ${when}?`;
+  }
+  return `${hello} É sobre a visita ${property} do ${when}.`;
+}
+
+/** "3 visitas", sem contar as canceladas. */
+export function visitCount(visits: VisitSummary[]): string {
+  const total = visits.filter((visit) => visit.status !== "canceled").length;
+  return `${total} ${total === 1 ? "visita" : "visitas"}`;
+}
+
+/** Visitas agrupadas por dia (só os dias com visita). */
+function VisitDays({ visits, today }: { visits: VisitSummary[]; today: string }): JSX.Element {
   const days = new Map<string, VisitSummary[]>();
   for (const visit of visits) {
     const { day } = dateToBrasilia(visit.startsAt);
     days.set(day, [...(days.get(day) ?? []), visit]);
   }
   return (
-    <section class="box visit-week" aria-label="Visitas da semana">
+    <>
       {[...days.entries()].map(([day, items]) => (
         <div class="visit-day">
           <h2 class="visit-day-h" safe>
@@ -131,7 +146,55 @@ export function WeekList({
           </ul>
         </div>
       ))}
-    </section>
+    </>
+  );
+}
+
+/**
+ * Sete dias de visitas. Na agenda de hoje, os dias anteriores (`past`) vêm
+ * recolhidos acima, para a tela começar no que falta fazer (#274).
+ */
+export function VisitPeriod({
+  visits,
+  past,
+  openPast,
+  today,
+}: {
+  visits: VisitSummary[];
+  /** Visitas dos 7 dias anteriores; null fora da agenda de hoje. */
+  past: VisitSummary[] | null;
+  openPast: boolean;
+  today: string;
+}): JSX.Element {
+  return (
+    <>
+      {past && past.length > 0 ? (
+        <details class="box visit-week visit-past" open={openPast}>
+          <summary>
+            <span>Últimos 7 dias</span>
+            <span class="small t2" safe>
+              {visitCount(past)}
+            </span>
+            <Icon name="chevron-down" size={18} />
+          </summary>
+          <VisitDays visits={past} today={today} />
+        </details>
+      ) : (
+        ""
+      )}
+      {visits.length === 0 ? (
+        <div class="empty">
+          <span class="ic">
+            <Icon name="calendar" size={28} />
+          </span>
+          <h2>{past ? "Nenhuma visita nos próximos 7 dias." : "Nenhuma visita nestes dias."}</h2>
+        </div>
+      ) : (
+        <section class="box visit-week" aria-label="Visitas">
+          <VisitDays visits={visits} today={today} />
+        </section>
+      )}
+    </>
   );
 }
 
@@ -170,8 +233,10 @@ export interface VisitFormProps {
   properties: PropertyChoice[];
   /** Quem pode fazer a visita; null: o corretor, que marca só para si. */
   agents: AgentChoice[] | null;
-  /** Na remarcação de uma visita de contato: o nome, que não muda aqui. */
+  /** Interessado que não muda nesta tela: na remarcação ou vindo do contato. */
   fixedName?: string | undefined;
+  /** O convite por e-mail pode sair: o interessado é ou pode ser um pedido com e-mail. */
+  canInvite: boolean;
 }
 
 /**
@@ -182,39 +247,73 @@ export interface VisitFormProps {
 export function VisitForm(props: VisitFormProps): JSX.Element {
   const { values, errors = {}, mode } = props;
   const prefix = mode === "create" ? "nova" : "remarcar";
+  // O primeiro campo com erro recebe o foco: a tela volta nele, e não no topo.
+  const first = (["contact", "guestName", "property", "agent", "day", "time"] as const).find(
+    (key) => errors[key],
+  );
+  const focus = (key: keyof VisitFormErrors) => key === first;
   const invalid = (key: keyof VisitFormErrors) => (errors[key] ? "true" : undefined);
   const described = (key: keyof VisitFormErrors) =>
     errors[key] ? `${prefix}-${key}-erro` : undefined;
   return (
     <form class="stack visit-form" method="post" action={props.action} novalidate>
       <CsrfField token={props.csrf} />
-      {mode === "create" ? (
+      {props.conflict ? (
+        <div class="alert alert-err" role="alert" id={`${prefix}-ocupado`}>
+          <Icon name="alert" />
+          <span safe>{props.conflict.text}</span>
+        </div>
+      ) : (
+        ""
+      )}
+      {props.fixedName !== undefined ? (
+        <p>
+          <span class="t2">Interessado: </span>
+          <b safe>{props.fixedName}</b>
+          {mode === "create" ? (
+            <>
+              <input type="hidden" name="contato" value={values.contact} />
+              <input type="hidden" name="fixo" value="1" />{" "}
+              <a class="small" href="/painel/agenda/nova">
+                Trocar
+              </a>
+            </>
+          ) : (
+            ""
+          )}
+        </p>
+      ) : (
         <>
-          <div class="field">
-            <label class="label" for={`${prefix}-contato`}>
-              Interessado
-            </label>
-            <select
-              class="select"
-              id={`${prefix}-contato`}
-              name="contato"
-              aria-invalid={invalid("contact")}
-              aria-describedby={described("contact")}
-            >
-              <option value="" selected={values.contact === ""}>
-                Outra pessoa (informe o nome abaixo)
-              </option>
-              {props.contacts.map((contact) => (
-                <option value={contact.id} selected={values.contact === contact.id} safe>
-                  {contactChoiceLabel(contact)}
+          {props.contacts.length > 0 ? (
+            <div class="field">
+              <label class="label" for={`${prefix}-contato`}>
+                Interessado
+              </label>
+              <select
+                class="select"
+                id={`${prefix}-contato`}
+                name="contato"
+                aria-invalid={invalid("contact")}
+                aria-describedby={described("contact")}
+                autofocus={focus("contact")}
+              >
+                <option value="" selected={values.contact === ""}>
+                  Outra pessoa
                 </option>
-              ))}
-            </select>
-            <FieldError id={`${prefix}-contact-erro`} message={errors.contact} />
-          </div>
+                {props.contacts.map((contact) => (
+                  <option value={contact.id} selected={values.contact === contact.id} safe>
+                    {contactChoiceLabel(contact)}
+                  </option>
+                ))}
+              </select>
+              <FieldError id={`${prefix}-contact-erro`} message={errors.contact} />
+            </div>
+          ) : (
+            ""
+          )}
           <div class="field">
             <label class="label" for={`${prefix}-nome`}>
-              Nome, se não for um pedido do site
+              {props.contacts.length > 0 ? "Nome, se for outra pessoa" : "Nome do interessado"}
             </label>
             <input
               class="input"
@@ -225,36 +324,14 @@ export function VisitForm(props: VisitFormProps): JSX.Element {
               value={values.guestName}
               aria-invalid={invalid("guestName")}
               aria-describedby={described("guestName") ?? `${prefix}-nome-dica`}
+              autofocus={focus("guestName")}
             />
             <span class="hint" id={`${prefix}-nome-dica`}>
-              Quem pediu a visita pelo WhatsApp ou pelo telefone. Só o nome: o sistema apaga 6 meses
-              depois da visita.
+              Só o nome. O sistema o apaga 6 meses depois da visita.
             </span>
             <FieldError id={`${prefix}-guestName-erro`} message={errors.guestName} />
           </div>
         </>
-      ) : props.fixedName !== undefined ? (
-        <p class="small t2">
-          <span>Interessado: </span>
-          <b safe>{props.fixedName}</b>
-        </p>
-      ) : (
-        <div class="field">
-          <label class="label" for={`${prefix}-nome`}>
-            Nome do interessado
-          </label>
-          <input
-            class="input"
-            id={`${prefix}-nome`}
-            name="nome"
-            maxlength="120"
-            autocomplete="off"
-            value={values.guestName}
-            aria-invalid={invalid("guestName")}
-            aria-describedby={described("guestName")}
-          />
-          <FieldError id={`${prefix}-guestName-erro`} message={errors.guestName} />
-        </div>
       )}
       <div class="field">
         <label class="label" for={`${prefix}-imovel`}>
@@ -266,6 +343,7 @@ export function VisitForm(props: VisitFormProps): JSX.Element {
           name="imovel"
           aria-invalid={invalid("property")}
           aria-describedby={described("property")}
+          autofocus={focus("property")}
         >
           {values.property === "" ? <option value="">Escolha o imóvel</option> : ""}
           {props.properties.map((property) => (
@@ -287,6 +365,7 @@ export function VisitForm(props: VisitFormProps): JSX.Element {
             name="corretor"
             aria-invalid={invalid("agent")}
             aria-describedby={described("agent")}
+            autofocus={focus("agent")}
           >
             {props.agents.map((agent) => (
               <option value={agent.id} selected={values.agent === agent.id} safe>
@@ -312,6 +391,7 @@ export function VisitForm(props: VisitFormProps): JSX.Element {
             value={values.day}
             aria-invalid={invalid("day") ?? (props.conflict ? "true" : undefined)}
             aria-describedby={described("day")}
+            autofocus={focus("day")}
           />
           <FieldError id={`${prefix}-day-erro`} message={errors.day} />
         </div>
@@ -329,26 +409,31 @@ export function VisitForm(props: VisitFormProps): JSX.Element {
             aria-describedby={
               described("time") ?? (props.conflict ? `${prefix}-ocupado` : undefined)
             }
+            autofocus={focus("time")}
           />
           <FieldError id={`${prefix}-time-erro`} message={errors.time} />
         </div>
       </div>
-      {props.conflict ? (
-        <div class="alert alert-err" role="alert" id={`${prefix}-ocupado`}>
-          <Icon name="alert" />
-          <span safe>{props.conflict.text}</span>
-        </div>
+      {props.canInvite ? (
+        <label class="check">
+          <input
+            type="checkbox"
+            name="convite"
+            value="1"
+            checked={values.sendInvite}
+            aria-describedby={`${prefix}-convite-dica`}
+          />
+          <span>
+            Enviar o convite por e-mail
+            <span class="hint" id={`${prefix}-convite-dica`}>
+              {props.fixedName === undefined ? "Só para pedido do site com e-mail. " : ""}
+              Leva o dia, a hora e o local que o anúncio mostra.
+            </span>
+          </span>
+        </label>
       ) : (
         ""
       )}
-      <label class="check">
-        <input type="checkbox" name="convite" value="1" checked={values.sendInvite} />
-        <span>Enviar ao interessado a confirmação com o convite de agenda</span>
-      </label>
-      <p class="hint">
-        O convite sai só para um pedido do site que deixou e-mail, com o dia, a hora, o imóvel e a
-        localização que o anúncio mostra.
-      </p>
       <div class="row">
         <button class="btn btn-primary" type="submit">
           {mode === "create" ? "Salvar visita" : "Salvar remarcação"}
@@ -365,7 +450,6 @@ export function VisitForm(props: VisitFormProps): JSX.Element {
   );
 }
 
-/** Texto do aviso de horário ocupado. */
 /**
  * Texto do aviso de horário ocupado. Sem `conflict` (a visita que ocupa o
  * horário é de um imóvel que o ator não vê), o aviso não diz hora nem imóvel.

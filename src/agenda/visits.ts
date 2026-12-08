@@ -21,7 +21,7 @@ import {
   isScoped,
   managedPropertiesFilter,
 } from "../catalog/access.js";
-import type { LocationData } from "../catalog/model.js";
+import { type LocationData, type PublicLocation, publicLocation } from "../catalog/model.js";
 import {
   activeContact,
   contactPhones,
@@ -276,6 +276,51 @@ export interface CheckedVisit {
   property: { id: string; title: string } & LocationData;
 }
 
+/** Imóvel da visita, com a localização completa e os campos que decidem quem o mantém. */
+async function propertyPlace(db: Database, id: string) {
+  const [row] = await db
+    .select({
+      id: properties.id,
+      title: properties.title,
+      // O município da lista (#163) vale sobre o texto antigo, que só resta nos imóveis por confirmar.
+      city: sql<string>`coalesce(${cities.name}, ${properties.city})`,
+      state: cities.stateCode,
+      // O bairro da lista (#176) vale sobre o texto livre anterior.
+      neighborhood: sql<string>`coalesce(${neighborhoods.name}, ${properties.neighborhood})`,
+      reference: properties.reference,
+      latitude: properties.latitude,
+      longitude: properties.longitude,
+      locationPrecision: properties.locationPrecision,
+      createdByUserId: properties.createdByUserId,
+      responsibleMemberId: properties.responsibleMemberId,
+    })
+    .from(properties)
+    .leftJoin(cities, eq(properties.cityCode, cities.ibgeCode))
+    .leftJoin(neighborhoods, eq(properties.neighborhoodId, neighborhoods.id))
+    .where(eq(properties.id, id))
+    .limit(1);
+  return row;
+}
+
+/** Local da visita como o ator já o vê: completo para quem mantém o imóvel, o do anúncio para os demais. */
+export interface VisitPlace {
+  canManage: boolean;
+  location: PublicLocation;
+}
+
+/** Local da visita para "Como chegar" (#274). Quem chama já conferiu o acesso à visita. */
+export async function findVisitPlace(
+  db: Database,
+  actor: CatalogActor,
+  propertyId: string,
+): Promise<VisitPlace | null> {
+  const property = await propertyPlace(db, propertyId);
+  if (!property) return null;
+  const canManage = canManageProperty(actor, property);
+  const locationPrecision = canManage ? "point" : property.locationPrecision;
+  return { canManage, location: publicLocation({ ...property, locationPrecision }) };
+}
+
 /** Contato ainda com dados e no prazo, sem a matriz de acesso (a visita já foi conferida). */
 async function activeContactById(
   db: Database,
@@ -326,27 +371,7 @@ export async function checkVisitDraft(
       propertyId: found.propertyId,
     };
   }
-  const [property] = await db
-    .select({
-      id: properties.id,
-      title: properties.title,
-      // O município da lista (#163) vale sobre o texto antigo, que só resta nos imóveis por confirmar.
-      city: sql<string>`coalesce(${cities.name}, ${properties.city})`,
-      state: cities.stateCode,
-      // O bairro da lista (#176) vale sobre o texto livre anterior.
-      neighborhood: sql<string>`coalesce(${neighborhoods.name}, ${properties.neighborhood})`,
-      reference: properties.reference,
-      latitude: properties.latitude,
-      longitude: properties.longitude,
-      locationPrecision: properties.locationPrecision,
-      createdByUserId: properties.createdByUserId,
-      responsibleMemberId: properties.responsibleMemberId,
-    })
-    .from(properties)
-    .leftJoin(cities, eq(properties.cityCode, cities.ibgeCode))
-    .leftJoin(neighborhoods, eq(properties.neighborhoodId, neighborhoods.id))
-    .where(eq(properties.id, draft.propertyId))
-    .limit(1);
+  const property = await propertyPlace(db, draft.propertyId);
   if (!property) return { ok: false, reason: "property" };
   const allowed =
     canManageProperty(actor, property) ||
