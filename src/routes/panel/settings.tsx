@@ -40,7 +40,7 @@ const SETTINGS: readonly { href: string; icon: IconName; label: string; text: st
     href: "/painel/email",
     icon: "mail",
     label: "E-mails e avisos",
-    text: "Servidor de envio do link de acesso e dos avisos",
+    text: "Servidor de envio e prazo de reconfirmação dos imóveis",
   },
   {
     href: "/painel/dados",

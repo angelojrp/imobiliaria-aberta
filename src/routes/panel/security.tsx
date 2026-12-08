@@ -16,6 +16,7 @@ import {
   revokeSessions,
 } from "../../auth/users.js";
 import type { Database } from "../../db/client.js";
+import { readDigestPreference } from "../../pending/digest.js";
 import type { SiteSettings } from "../../site/settings.js";
 import { ActionButton, CsrfField, formatDate, Notice, Section } from "../../views/forms.js";
 import { Icon } from "../../views/icons.js";
@@ -27,11 +28,14 @@ import {
   PanelPage,
   panelShell,
 } from "../../views/panel.js";
+import { DigestSection } from "../../views/pending.js";
 import { PASSKEY_SCRIPTS } from "../assets.js";
 import { panelOf, ROLE_LABELS } from "./context.js";
 
 /** Avisos depois de cada ação; a URL só carrega o código, nunca o texto. */
 const NOTICES: Record<string, string> = {
+  "resumo-ligado": "Você vai receber o resumo semanal toda segunda-feira.",
+  "resumo-desligado": "Resumo semanal desligado.",
   "sessao-encerrada": "Sessão encerrada.",
   "passkey-cadastrada": "Passkey cadastrada neste aparelho.",
   "passkey-removida": "Passkey removida.",
@@ -83,7 +87,7 @@ export interface SecurityOptions {
 
 /**
  * Minha conta (/painel/seguranca, ADR-003 §3), de todos os papéis: perfil do
- * corretor, passkeys, sessões, conta do marketplace e Sair. Os usuários do
+ * corretor, passkeys, sessões, conta do marketplace, resumo semanal e Sair. Os usuários do
  * painel ficam em users.tsx, só para o dono (#249).
  */
 export const securityRoutes: FastifyPluginAsyncTypebox<SecurityOptions> = async (
@@ -94,11 +98,12 @@ export const securityRoutes: FastifyPluginAsyncTypebox<SecurityOptions> = async 
 
   app.get("/", { schema: { querystring: SecurityQuery } }, async (request, reply) => {
     const { user, session } = panelOf(request);
-    const [myPasskeys, mySessions, identity, google] = await Promise.all([
+    const [myPasskeys, mySessions, identity, google, digestOn] = await Promise.all([
       listPasskeys(db, user.id),
       listSessions(db, user.id),
       site.identity(),
       findMarketplaceAccount(db, user.id),
+      readDigestPreference(db, user),
     ]);
     const code = request.query.error
       ? request.query.error === "account_already_linked_to_different_user"
@@ -259,6 +264,13 @@ export const securityRoutes: FastifyPluginAsyncTypebox<SecurityOptions> = async 
         ) : (
           ""
         )}
+
+        <DigestSection
+          enabled={digestOn}
+          emailConfigured={request.server.mailer.isConfigured()}
+          isOwner={user.role === "owner"}
+          csrf={csrf}
+        />
       </PanelPage>
     );
     return reply.type("text/html; charset=utf-8").send(await html);

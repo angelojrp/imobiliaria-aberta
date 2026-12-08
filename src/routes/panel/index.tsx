@@ -16,7 +16,7 @@ import type { MediaStorage } from "../../media/storage.js";
 import type { NewsFeedService } from "../../news/fetch.js";
 import { loadPanelNews } from "../../news/news.js";
 import { listExpiringAuthorizations } from "../../owners/owners.js";
-import { readDigestPreference, writeDigestPreference } from "../../pending/digest.js";
+import { writeDigestPreference } from "../../pending/digest.js";
 import { parseStaleDays } from "../../pending/model.js";
 import { loadPending, pendingCount, readStaleDays, writeStaleDays } from "../../pending/pending.js";
 import type { PortalKeys } from "../../portals/keys.js";
@@ -30,7 +30,7 @@ import { StatsNotice } from "../../views/install-stats.js";
 import { NewsCard, NewsSecurityBanner } from "../../views/news.js";
 import { ExpiringAuthorizationsPending } from "../../views/owner.js";
 import { MoreMenu, PanelHead, PanelPage, panelShell } from "../../views/panel.js";
-import { DigestBox, PendingList, pendingSummary } from "../../views/pending.js";
+import { PendingList, pendingSummary } from "../../views/pending.js";
 import { InstalledVersion, UpdateNotice } from "../../views/updates.js";
 import { agendaPanelRoutes } from "./agenda.js";
 import { attributeRoutes } from "./attributes.js";
@@ -62,9 +62,6 @@ const PENDING_CONTACTS = 5;
 /** Avisos do Início (#156), por código fixo; nunca refletidos da URL. */
 const HOME_NOTICES = {
   "disponibilidade-confirmada": "Disponibilidade confirmada.",
-  "resumo-ligado": "Você vai receber o resumo semanal toda segunda-feira.",
-  "resumo-desligado": "Resumo semanal desligado.",
-  "prazo-salvo": "Prazo de reconfirmação salvo.",
   "estatisticas-ligadas":
     "Obrigado. As estatísticas anônimas vão uma vez por semana; veja o que é enviado em Estatísticas anônimas.",
   "estatisticas-recusadas":
@@ -222,7 +219,6 @@ export async function panelRoutes(app: FastifyInstance, opts: PanelOptions): Pro
       identity,
       properties,
       pending,
-      digestOn,
       contactTotals,
       newContacts,
       expiring,
@@ -232,7 +228,6 @@ export async function panelRoutes(app: FastifyInstance, opts: PanelOptions): Pro
       site.identity(),
       listProperties(db, scope),
       loadPending({ db, scope, now, staleDays }),
-      readDigestPreference(db, user),
       countContacts(db, actor, now),
       listContacts(db, actor, "new", now, PENDING_CONTACTS),
       listExpiringAuthorizations(db, actor, now),
@@ -243,7 +238,6 @@ export async function panelRoutes(app: FastifyInstance, opts: PanelOptions): Pro
       code && Object.hasOwn(HOME_NOTICES, code)
         ? HOME_NOTICES[code as keyof typeof HOME_NOTICES]
         : undefined;
-    const invalidDays = code === "prazo-invalido";
     // Só o dono atualiza o site, então só ele dispara a consulta e vê o aviso.
     const updateStatus = user.role === "owner" ? await updates.status() : undefined;
     // Aviso único das estatísticas (#205): só para o dono, com STATS_URL e sem resposta.
@@ -267,14 +261,6 @@ export async function panelRoutes(app: FastifyInstance, opts: PanelOptions): Pro
           {pendingSummary(pendingCount(pending) + contactTotals.new + expiring.length)}
         </p>
         <Notice message={notice} />
-        {invalidDays ? (
-          <div class="alert alert-err" role="alert">
-            <Icon name="x-circle" />
-            <span>Informe um prazo de 1 a 365 dias.</span>
-          </div>
-        ) : (
-          ""
-        )}
         {updateStatus ? (
           <UpdateNotice
             status={updateStatus}
@@ -296,25 +282,15 @@ export async function panelRoutes(app: FastifyInstance, opts: PanelOptions): Pro
         ) : (
           ""
         )}
-        <div class="home-grid" id="pendencias">
-          <div class="stack">
-            <NewContactsPending total={contactTotals.new} items={newContacts} now={now} />
-            <ExpiringAuthorizationsPending items={expiring} />
-            <PendingList
-              groups={pending}
-              csrf={shell.csrf}
-              others={contactTotals.new + expiring.length}
-            />
-          </div>
-          <DigestBox
-            enabled={digestOn}
-            emailConfigured={request.server.mailer.isConfigured()}
-            isOwner={user.role === "owner"}
-            staleDays={staleDays}
+        <div class="stack" id="pendencias">
+          <NewContactsPending total={contactTotals.new} items={newContacts} now={now} />
+          <ExpiringAuthorizationsPending items={expiring} />
+          <PendingList
+            groups={pending}
             csrf={shell.csrf}
+            others={contactTotals.new + expiring.length}
           />
         </div>
-        <NewsCard news={panelNews} />
         <section class="stats" aria-label="Resumo">
           <a class="box stat" href="/painel/imoveis">
             <b class="num" safe>
@@ -335,76 +311,7 @@ export async function panelRoutes(app: FastifyInstance, opts: PanelOptions): Pro
             <span class="small t2">publicadas e indisponíveis</span>
           </a>
         </section>
-        <nav class="shortcuts" aria-label="Atalhos">
-          <a class="box shortcut" href="/painel/imoveis">
-            <Icon name="list" size={24} />
-            <span>
-              <b>Imóveis</b>
-              <span class="small t2">Cadastrar, publicar e confirmar a disponibilidade</span>
-            </span>
-          </a>
-          <a class="box shortcut" href="/painel/contatos">
-            <Icon name="chat" size={24} />
-            <span>
-              <b>Contatos</b>
-              <span class="small t2">Pedidos de visita e de informação feitos no site</span>
-            </span>
-          </a>
-          <a class="box shortcut" href="/painel/agenda">
-            <Icon name="calendar" size={24} />
-            <span>
-              <b>Agenda</b>
-              <span class="small t2">Visitas da semana e a agenda no celular</span>
-            </span>
-          </a>
-          {user.role === "owner" ? (
-            <a class="box shortcut" href="/painel/site">
-              <Icon name="palette" size={24} />
-              <span>
-                <b>Identidade do site</b>
-                <span class="small t2">Nome, cor, contatos, Sobre e Equipe</span>
-              </span>
-            </a>
-          ) : (
-            ""
-          )}
-          {user.role === "broker" ? (
-            <a class="box shortcut" href="/painel/perfil">
-              <Icon name="users" size={24} />
-              <span>
-                <b>Meu perfil</b>
-                <span class="small t2">Foto, WhatsApp, Instagram e CRECI na Equipe</span>
-              </span>
-            </a>
-          ) : (
-            ""
-          )}
-          {user.role === "owner" ? (
-            <a class="box shortcut" href="/painel/email">
-              <Icon name="mail" size={24} />
-              <span>
-                <b>E-mail de envio</b>
-                <span class="small t2">Servidor do link de acesso por e-mail</span>
-              </span>
-            </a>
-          ) : (
-            ""
-          )}
-          <a class="box shortcut" href="/painel/seguranca">
-            <Icon name="shield" size={24} />
-            <span>
-              <b>Minha conta</b>
-              <span class="small t2">Passkeys, sessões e Sair</span>
-            </span>
-          </a>
-          <a class="box shortcut" href="/">
-            <Icon name="external" size={24} />
-            <span>
-              <b>Ver o site</b>
-              <span class="small t2">Como o visitante vê</span>
-            </span>
-          </a>
-        </nav>
+        <NewsCard news={panelNews} />
         <InstalledVersion version={updateStatus?.installed ?? INSTALLED_VERSION} />
       </PanelPage>
     );
@@ -428,7 +335,10 @@ export async function panelRoutes(app: FastifyInstance, opts: PanelOptions): Pro
     const { user } = panelOf(request);
     const enabled = request.body.receber === "1";
     await writeDigestPreference(db, user.id, enabled);
-    return reply.redirect(`/painel?aviso=resumo-${enabled ? "ligado" : "desligado"}`, 303);
+    return reply.redirect(
+      `/painel/seguranca?aviso=resumo-${enabled ? "ligado" : "desligado"}`,
+      303,
+    );
   });
 
   // Prazo para pedir a reconfirmação da disponibilidade: só o dono muda (#156).
@@ -437,10 +347,11 @@ export async function panelRoutes(app: FastifyInstance, opts: PanelOptions): Pro
     { schema: { body: StaleDaysBody }, onRequest: requireOwner },
     async (request, reply) => {
       const days = parseStaleDays(request.body.dias);
-      if (days === undefined) return reply.redirect("/painel?aviso=prazo-invalido", 303);
+      if (days === undefined)
+        return reply.redirect("/painel/email?aviso=prazo-invalido#reconfirmacao", 303);
       await writeStaleDays(db, days);
       request.log.info("pendências: prazo de reconfirmação salvo");
-      return reply.redirect("/painel?aviso=prazo-salvo#pendencias", 303);
+      return reply.redirect("/painel/email?aviso=prazo-salvo", 303);
     },
   );
 
@@ -459,7 +370,7 @@ export async function panelRoutes(app: FastifyInstance, opts: PanelOptions): Pro
   });
   await app.register(userRoutes, { db, auth, site, prefix: "/seguranca/usuarios" });
   await app.register(settingsPanelRoutes, { site, prefix: "/configuracoes" });
-  await app.register(emailPanelRoutes, { site, email, prefix: "/email" });
+  await app.register(emailPanelRoutes, { db, site, email, prefix: "/email" });
   await app.register(googlePanelRoutes, { db, site, baseUrl, prefix: "/google" });
   await app.register(marketplacePanelRoutes, {
     db,

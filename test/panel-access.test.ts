@@ -329,7 +329,7 @@ describe("acesso ao painel", async () => {
 
     it("aceita o token no cabeçalho, como o htmx envia", async () => {
       const jar = await loginWithLink(app, mailer, users.owner.email);
-      const csrf = await csrfToken(app, jar, "/painel");
+      const csrf = await csrfToken(app, jar, "/painel/seguranca");
 
       const response = await browse(app, jar, {
         method: "POST",

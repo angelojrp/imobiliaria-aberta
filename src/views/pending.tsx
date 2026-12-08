@@ -1,13 +1,12 @@
 import { OFFER_PURPOSE_LABELS } from "../catalog/model.js";
 import { MAX_STALE_DAYS, MIN_STALE_DAYS, plural } from "../pending/model.js";
 import type { PendingGroup, PendingItem } from "../pending/pending.js";
-import { CsrfField } from "./forms.js";
+import { CsrfField, Section } from "./forms.js";
 import { Icon } from "./icons.js";
 import { Chip } from "./panel.js";
 
 /**
- * Pendências do Início do painel e caixa do resumo semanal (#156, protótipo
- * P14). Cada grupo tem um título, a contagem e as linhas com a ação que
+ * Pendências do Início do painel e preferências ligadas a elas (#156, #254). Cada grupo tem um título, a contagem e as linhas com a ação que
  * resolve; a ação funciona por form POST, sem JavaScript.
  */
 
@@ -111,45 +110,34 @@ export function pendingSummary(count: number): string {
   return `${plural(count, "pendência", "pendências")} hoje. Resolver leva poucos minutos.`;
 }
 
-export function DigestBox({
+/** Escolha de cada pessoa sobre o resumo semanal, em Minha conta (#254). */
+export function DigestSection({
   enabled,
   emailConfigured,
   isOwner,
-  staleDays,
   csrf,
 }: {
   enabled: boolean;
   emailConfigured: boolean;
   isOwner: boolean;
-  staleDays: number;
   csrf: string;
 }): JSX.Element {
   return (
-    <aside class="box digest stack" aria-labelledby="resumo-semanal">
-      <h2 id="resumo-semanal">Resumo semanal por e-mail</h2>
+    <Section title="Resumo semanal por e-mail" id="resumo-semanal">
       <p class="small t2">
         Toda segunda-feira: visualizações e cliques no WhatsApp da semana e as pendências
         {isOwner ? "." : " dos imóveis que você mantém."}
       </p>
-      {emailConfigured ? (
+      {/* O dono já vê o aviso fixo do painel (shell.emailMissing). */}
+      {emailConfigured || isOwner ? (
         ""
       ) : (
         <div class="alert alert-warn" role="status" data-digest-no-email>
           <Icon name="alert" />
-          <span>
-            Sem o e-mail de envio, o resumo não sai. As pendências continuam aqui no painel.
-            {isOwner ? (
-              <>
-                {" "}
-                <a href="/painel/email">Configurar o e-mail de envio</a>
-              </>
-            ) : (
-              ""
-            )}
-          </span>
+          <span>Sem o e-mail de envio, o resumo não sai. As pendências continuam no Início.</span>
         </div>
       )}
-      <form method="post" action="/painel/resumo-semanal" class="stack">
+      <form method="post" action="/painel/resumo-semanal" class="pn-form">
         <CsrfField token={csrf} />
         <label class="check">
           <input type="checkbox" name="receber" value="1" checked={enabled} />
@@ -159,30 +147,54 @@ export function DigestBox({
           Salvar
         </button>
       </form>
-      {isOwner ? (
-        <form method="post" action="/painel/pendencias/prazo" class="stack">
-          <CsrfField token={csrf} />
-          <label class="field">
-            <span class="label">Pedir a reconfirmação depois de quantos dias</span>
-            <input
-              class="input"
-              type="number"
-              name="dias"
-              inputmode="numeric"
-              min={String(MIN_STALE_DAYS)}
-              max={String(MAX_STALE_DAYS)}
-              required
-              value={String(staleDays)}
-            />
-            <span class="hint">Vale para todos os imóveis. Padrão: 30 dias.</span>
-          </label>
-          <button type="submit" class="btn btn-secondary btn-sm">
-            Salvar o prazo
-          </button>
-        </form>
-      ) : (
-        ""
-      )}
-    </aside>
+    </Section>
+  );
+}
+
+/** Prazo de reconfirmação, que é do dono, em E-mails e avisos (#254). */
+export function StaleDaysSection({
+  staleDays,
+  invalid,
+  csrf,
+}: {
+  staleDays: number;
+  invalid: boolean;
+  csrf: string;
+}): JSX.Element {
+  return (
+    <Section title="Reconfirmação da disponibilidade" id="reconfirmacao">
+      <p class="small t2">
+        Passado o prazo, a oferta no ar entra nas pendências do Início e no resumo semanal.
+      </p>
+      <form method="post" action="/painel/pendencias/prazo" class="pn-form">
+        <CsrfField token={csrf} />
+        <label class="field">
+          <span class="label">Pedir a reconfirmação depois de quantos dias</span>
+          <input
+            class="input"
+            type="number"
+            name="dias"
+            inputmode="numeric"
+            min={String(MIN_STALE_DAYS)}
+            max={String(MAX_STALE_DAYS)}
+            required
+            value={String(staleDays)}
+            aria-invalid={invalid ? "true" : undefined}
+            aria-describedby={invalid ? "erro-prazo" : undefined}
+          />
+          <span class="hint">Vale para todos os imóveis. Padrão: 30 dias.</span>
+        </label>
+        {invalid ? (
+          <p class="err-msg" id="erro-prazo" role="alert">
+            {`Informe um prazo de ${MIN_STALE_DAYS} a ${MAX_STALE_DAYS} dias.`}
+          </p>
+        ) : (
+          ""
+        )}
+        <button type="submit" class="btn btn-secondary btn-sm">
+          Salvar o prazo
+        </button>
+      </form>
+    </Section>
   );
 }

@@ -2667,13 +2667,7 @@ main.pn-main {
   font-size: 28px;
   line-height: 1.1;
 }
-/* Pendências do Início e resumo semanal (#156) */
-.home-grid {
-  display: grid;
-  gap: 16px;
-  grid-template-columns: minmax(0, 1fr);
-  align-items: start;
-}
+/* Pendências do Início (#156) */
 .pending {
   display: flex;
   flex-direction: column;
@@ -2727,13 +2721,6 @@ main.pn-main {
 }
 .empty-pending > .i {
   color: var(--ink);
-}
-.digest h2 {
-  margin: 0;
-  font-size: 18px;
-}
-.digest p {
-  margin: 0;
 }
 /* Estatísticas (ADR-010, #154) */
 .kpis {
@@ -3764,9 +3751,6 @@ form.inline {
   }
   .shortcuts {
     grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-  .home-grid {
-    grid-template-columns: minmax(0, 1fr) 340px;
   }
   .wrap.gal-wrap {
     margin-top: 8px;
