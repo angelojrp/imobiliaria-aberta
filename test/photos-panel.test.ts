@@ -8,6 +8,7 @@ import { offers, propertyPhotos } from "../src/db/schema.js";
 import {
   browse,
   type CookieJar,
+  createListingByPanel,
   csrfToken,
   loginWithLink,
   type SeededUsers,
@@ -67,17 +68,7 @@ describe("fotos do anúncio", async () => {
     users = await seedUsers(db);
   });
 
-  async function createListing(jar: CookieJar) {
-    const csrf = await csrfToken(app, jar, "/painel/imoveis/novo");
-    const response = await browse(app, jar, {
-      method: "POST",
-      url: "/painel/imoveis",
-      form: { _csrf: csrf, ...listing },
-    });
-    const match = String(response.headers.location).match(/imoveis\/([0-9a-f-]{36})\?/);
-    if (!match?.[1]) throw new Error(`redirecionamento inesperado: ${response.headers.location}`);
-    return match[1];
-  }
+  const createListing = (jar: CookieJar) => createListingByPanel(app, jar, listing);
 
   async function upload(
     jar: CookieJar,
@@ -142,7 +133,7 @@ describe("fotos do anúncio", async () => {
       url: `/painel/imoveis/${id}/fotos/00000000-0000-4000-8000-000000000000.jpg`,
     });
     expect(page.statusCode).toBe(303);
-    expect(page.headers.location).toBe("/entrar");
+    expect(page.headers.location).toMatch(/^\/entrar(\?|$)/);
   });
 
   it("recusa envio sem token CSRF", async () => {
@@ -165,7 +156,7 @@ describe("fotos do anúncio", async () => {
       photo("quarto.webp", WEBP_LOSSY, "fotos"),
     ]);
     expect(response.statusCode).toBe(303);
-    expect(response.headers.location).toBe(`/painel/imoveis/${id}?aviso=fotos-adicionadas`);
+    expect(response.headers.location).toBe(`/painel/imoveis/${id}/fotos?aviso=fotos-adicionadas`);
 
     const list = await photosOf(id);
     expect(list.map((item) => [item.position, item.format, item.width, item.height])).toEqual([
@@ -181,7 +172,9 @@ describe("fotos do anúncio", async () => {
       for (const marker of SECRET_MARKERS) expect(stored.toString("latin1")).not.toContain(marker);
     }
 
-    const page = await browse(app, jar, { url: `/painel/imoveis/${id}?aviso=fotos-adicionadas` });
+    const page = await browse(app, jar, {
+      url: `/painel/imoveis/${id}/fotos?aviso=fotos-adicionadas`,
+    });
     expect(page.body).toContain("Fotos adicionadas à galeria.");
     expect(page.body).toContain('src="/assets/photos.js"');
     expect(page.body).not.toContain("fachada.jpg");
@@ -278,7 +271,7 @@ describe("fotos do anúncio", async () => {
     const order = async () => (await photosOf(id)).map((item) => item.id);
 
     const main = await post(jar, `/painel/imoveis/${id}/fotos/${c.id}/principal`);
-    expect(main.headers.location).toBe(`/painel/imoveis/${id}?aviso=foto-principal`);
+    expect(main.headers.location).toBe(`/painel/imoveis/${id}/fotos?aviso=foto-principal`);
     expect(await order()).toEqual([c.id, a.id, b.id]);
     expect((await photosOf(id)).map((item) => item.position)).toEqual([1, 2, 3]);
 
@@ -287,11 +280,11 @@ describe("fotos do anúncio", async () => {
     await post(jar, `/painel/imoveis/${id}/fotos/${c.id}/descer`);
     expect(await order()).toEqual([b.id, c.id, a.id]);
     const stay = await post(jar, `/painel/imoveis/${id}/fotos/${b.id}/subir`);
-    expect(stay.headers.location).toBe(`/painel/imoveis/${id}?aviso=foto-no-lugar`);
+    expect(stay.headers.location).toBe(`/painel/imoveis/${id}/fotos?aviso=foto-no-lugar`);
     expect(await order()).toEqual([b.id, c.id, a.id]);
 
     // No painel, a galeria aparece na ordem salva.
-    const page = (await browse(app, jar, { url: `/painel/imoveis/${id}` })).body;
+    const page = (await browse(app, jar, { url: `/painel/imoveis/${id}/fotos` })).body;
     const positions = [b, c, a].map((item) => page.indexOf(item.storageKey.slice(0, 36)));
     expect(positions.every((value) => value > 0)).toBe(true);
     expect([...positions].sort((x, y) => x - y)).toEqual(positions);
@@ -323,7 +316,7 @@ describe("fotos do anúncio", async () => {
       photo("nova.webp", WEBP_LOSSY, "foto"),
     ]);
     expect(response.statusCode).toBe(303);
-    expect(response.headers.location).toBe(`/painel/imoveis/${id}?aviso=foto-substituida`);
+    expect(response.headers.location).toBe(`/painel/imoveis/${id}/fotos?aviso=foto-substituida`);
     const [replaced, second] = await photosOf(id);
     expect(replaced).toMatchObject({ id: a.id, position: 1, format: "webp" });
     expect(replaced?.storageKey).not.toBe(a.storageKey);
@@ -356,7 +349,7 @@ describe("fotos do anúncio", async () => {
     const [a, b, c] = await photosOf(id);
     if (!a || !b || !c) throw new Error("fotos não gravadas");
     const response = await post(jar, `/painel/imoveis/${id}/fotos/${a.id}/remover`);
-    expect(response.headers.location).toBe(`/painel/imoveis/${id}?aviso=foto-removida`);
+    expect(response.headers.location).toBe(`/painel/imoveis/${id}/fotos?aviso=foto-removida`);
     const list = await photosOf(id);
     expect(list.map((item) => [item.id, item.position])).toEqual([
       [b.id, 1],
@@ -481,7 +474,7 @@ describe("fotos do anúncio", async () => {
     const [first, second] = await photosOf(id);
     if (!first || !second) throw new Error("sem fotos");
 
-    const page = (await browse(app, jar, { url: `/painel/imoveis/${id}` })).body;
+    const page = (await browse(app, jar, { url: `/painel/imoveis/${id}/fotos` })).body;
     // O link leva à confirmação; o script troca por um <dialog> que envia o mesmo POST.
     expect(page).toContain(`href="/painel/imoveis/${id}/fotos/${second.id}/excluir"`);
     expect(page).toContain(
@@ -491,12 +484,36 @@ describe("fotos do anúncio", async () => {
     expect(page).toContain('aria-label="Subir a foto 2"');
     expect(page).toContain('src="/assets/confirmar.js"');
 
+    // As ações ficam num <details> por foto (#252), e todas citam a posição.
+    const menus = page.match(/<details class="ph-menu">[\s\S]*?<\/details>/g) ?? [];
+    const labels = menus.map((menu) =>
+      [...menu.matchAll(/aria-label="([^"]+)"/g)].map((m) => m[1]),
+    );
+    expect(labels).toEqual([
+      [
+        "Opções da foto 1",
+        "Descer a foto 1",
+        "Arquivo para substituir a foto 1",
+        "Substituir a foto 1",
+        "Excluir a foto 1",
+      ],
+      [
+        "Opções da foto 2",
+        "Tornar principal a foto 2",
+        "Subir a foto 2",
+        "Arquivo para substituir a foto 2",
+        "Substituir a foto 2",
+        "Excluir a foto 2",
+      ],
+    ]);
+    expect(page.match(/>Principal</g)).toHaveLength(1);
+
     const confirm = await browse(app, jar, {
       url: `/painel/imoveis/${id}/fotos/${second.id}/excluir`,
     });
     expect(confirm.statusCode).toBe(200);
     expect(confirm.body).toContain("Excluir a foto 2?");
-    expect(confirm.body).toContain(`href="/painel/imoveis/${id}#fotos"`);
+    expect(confirm.body).toContain(`href="/painel/imoveis/${id}/fotos"`);
     expect(await photosOf(id)).toHaveLength(2);
 
     await post(jar, `/painel/imoveis/${id}/fotos/${second.id}/remover`);

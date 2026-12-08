@@ -16,12 +16,13 @@ import { createListing, findProperty, publishOffer } from "../src/catalog/catalo
 import type { PropertyInput } from "../src/catalog/forms.js";
 import { eraseContact, purgeExpiredContacts } from "../src/contacts/contacts.js";
 import { CONSENT_VERSION } from "../src/contacts/model.js";
-import { appSettings, calendarFeeds, contacts, visits } from "../src/db/schema.js";
+import { appSettings, calendarFeeds, contacts, properties, visits } from "../src/db/schema.js";
 import { identityRows, SITE_KEYS } from "../src/site/settings.js";
 import {
   browse,
   type CookieJar,
   csrfFrom,
+  csrfToken,
   loginWithLink,
   type SeededBroker,
   type SeededUsers,
@@ -56,7 +57,7 @@ describe("agenda de visitas (#169)", async () => {
   let team: SeededUsers;
   let broker: SeededBroker;
 
-  /** Daqui a dois dias, no horário de Brasília: dentro da semana mostrada ou da seguinte. */
+  /** Daqui a dois dias, no horário de Brasília: dentro dos sete dias da agenda de hoje. */
   const visitDay = addDays(dateToBrasilia(new Date()).day, 2);
 
   afterAll(async () => {
@@ -120,12 +121,12 @@ describe("agenda de visitas (#169)", async () => {
     return id;
   }
 
-  /** Abre a agenda e envia o "Marcar visita". */
+  /** Abre a página "Marcar visita" e envia o formulário. */
   async function mark(jar: CookieJar, form: Record<string, string>) {
-    const page = await browse(app, jar, { url: "/painel/agenda" });
+    const page = await browse(app, jar, { url: "/painel/agenda/nova" });
     return browse(app, jar, {
       method: "POST",
-      url: "/painel/agenda",
+      url: "/painel/agenda/nova",
       form: { _csrf: csrfFrom(page.body), dia: visitDay, hora: "10:00", ...form },
     });
   }
@@ -138,14 +139,15 @@ describe("agenda de visitas (#169)", async () => {
     it("pede sessão e aparece no menu", async () => {
       const anonymous = await app.inject({ url: "/painel/agenda" });
       expect(anonymous.statusCode).toBe(303);
-      expect(anonymous.headers.location).toBe("/entrar");
+      expect(anonymous.headers.location).toMatch(/^\/entrar(\?|$)/);
       const jar = await loginWithLink(app, mailer, team.assistant.email);
       const page = await browse(app, jar, { url: "/painel/agenda" });
       expect(page.statusCode).toBe(200);
       expect(page.body).toContain("Agenda de visitas");
       expect(page.body).toMatch(/href="\/painel\/agenda" aria-current="page"/);
-      expect(page.body).toContain("Assinar no celular (.ics)");
-      expect(page.body).toContain("Nenhuma visita nesta semana.");
+      expect(page.body).toContain('href="/painel/agenda/assinatura"');
+      expect(page.body).toContain('href="/painel/agenda/nova"');
+      expect(page.body).toContain("Nenhuma visita nos próximos 7 dias.");
     });
 
     it("marca a visita de um pedido, manda o convite e passa o contato a Visita marcada", async () => {
@@ -153,8 +155,13 @@ describe("agenda de visitas (#169)", async () => {
       const contactId = await seedContact(offerId);
       const jar = await loginWithLink(app, mailer, team.owner.email);
       mailer.messages.length = 0;
-      const preset = await browse(app, jar, { url: `/painel/agenda?contato=${contactId}` });
-      expect(preset.body).toContain(`<option value="${contactId}" selected>`);
+      // O endereço antigo do "Marcar visita" leva à página nova.
+      const old = await browse(app, jar, { url: `/painel/agenda?contato=${contactId}` });
+      expect(old.headers.location).toBe(`/painel/agenda/nova?contato=${contactId}`);
+      const preset = await browse(app, jar, { url: `/painel/agenda/nova?contato=${contactId}` });
+      // O interessado já vem do contato: fixo, sem a lista nem o nome avulso.
+      expect(preset.body).toContain(`name="contato" value="${contactId}"`);
+      expect(preset.body).not.toContain('name="nome"');
       expect(preset.body).toContain(`<option value="${id}" selected>`);
       const response = await mark(jar, {
         contato: contactId,
@@ -178,8 +185,10 @@ describe("agenda de visitas (#169)", async () => {
       const [contact] = await db.select().from(contacts).where(eq(contacts.id, contactId));
       expect(contact?.status).toBe("visit_scheduled");
 
-      const week = await browse(app, jar, { url: response.headers.location as string });
-      expect(week.body).toContain("Visita marcada. O convite vai para o e-mail do interessado.");
+      expect(response.headers.location).toBe(`/painel/agenda/${visit?.id}?aviso=marcada-convite`);
+      const saved = await browse(app, jar, { url: response.headers.location as string });
+      expect(saved.body).toContain("Visita marcada. O convite vai para o e-mail do interessado.");
+      const week = await browse(app, jar, { url: "/painel/agenda" });
       expect(week.body).toContain(house.title);
       expect(week.body).toContain("Ana Souza · com Corretora Exemplo");
       expect(week.body).toContain("Aguardando resposta");
@@ -220,6 +229,9 @@ describe("agenda de visitas (#169)", async () => {
       });
       expect(missing.statusCode).toBe(400);
       expect(missing.body).toContain("Informe o nome do interessado");
+      // O erro aparece no alto, em vermelho, e o campo recebe o foco.
+      expect(missing.body).toContain('class="alert alert-err" role="alert"');
+      expect(missing.body).toMatch(/id="nova-nome"[^>]*autofocus/);
       expect(await allVisits()).toHaveLength(0);
       const response = await mark(jar, {
         contato: "",
@@ -229,7 +241,7 @@ describe("agenda de visitas (#169)", async () => {
         convite: "1",
       });
       expect(response.statusCode).toBe(303);
-      expect(response.headers.location).toContain("aviso=marcada-sem-email");
+      expect(response.headers.location).toMatch(/aviso=marcada$/);
       const [visit] = await allVisits();
       expect(visit?.guestName).toBe("Rui Martins");
       await app.backgroundTasks.settled();
@@ -320,7 +332,7 @@ describe("agenda de visitas (#169)", async () => {
       const detail = await browse(app, jar, { url });
       const moved = await browse(app, jar, {
         method: "POST",
-        url,
+        url: `${url}/remarcar`,
         form: {
           _csrf: csrfFrom(detail.body),
           imovel: id,
@@ -349,7 +361,7 @@ describe("agenda de visitas (#169)", async () => {
       expect(detail.body).toContain(`href="/painel/contatos/${contactId}"`);
       const moved = await browse(app, jar, {
         method: "POST",
-        url,
+        url: `${url}/remarcar`,
         form: {
           _csrf: csrfFrom(detail.body),
           imovel: id,
@@ -427,7 +439,7 @@ describe("agenda de visitas (#169)", async () => {
       const jar = await loginWithLink(app, mailer, team.owner.email);
       const response = await browse(app, jar, {
         method: "POST",
-        url: "/painel/agenda",
+        url: "/painel/agenda/nova",
         form: { nome: "Rui", imovel: id, corretor: team.owner.id, dia: visitDay, hora: "10:00" },
       });
       expect(response.statusCode).toBe(403);
@@ -459,9 +471,10 @@ describe("agenda de visitas (#169)", async () => {
       expect(week.body).toContain("Lia Costa");
       expect(week.body).toContain("Joana Alves");
       expect(week.body).not.toContain("Pedro Lopes");
-      expect(week.body).not.toContain('name="corretor"');
+      const form = await browse(app, jar, { url: "/painel/agenda/nova" });
+      expect(form.body).not.toContain('name="corretor"');
       // O imóvel alheio não é oferecido.
-      expect(week.body).not.toContain(`<option value="${alien.id}"`);
+      expect(form.body).not.toContain(`<option value="${alien.id}"`);
       const hidden = await browse(app, jar, { url: `/painel/agenda/${hiddenVisit?.id}` });
       expect(hidden.statusCode).toBe(404);
       const malformed = await browse(app, jar, { url: "/painel/agenda/nao-existe" });
@@ -469,7 +482,7 @@ describe("agenda de visitas (#169)", async () => {
       const changed = await browse(app, jar, {
         method: "POST",
         url: `/painel/agenda/${hiddenVisit?.id}/situacao`,
-        form: { _csrf: csrfFrom(week.body), situacao: "done" },
+        form: { _csrf: csrfFrom(form.body), situacao: "done" },
       });
       expect(changed.statusCode).toBe(404);
 
@@ -505,7 +518,7 @@ describe("agenda de visitas (#169)", async () => {
       const page = await browse(app, jar, { url: `/painel/agenda/${visit?.id}` });
       const moved = await browse(app, jar, {
         method: "POST",
-        url: `/painel/agenda/${visit?.id}`,
+        url: `/painel/agenda/${visit?.id}/remarcar`,
         form: { _csrf: csrfFrom(page.body), imovel: own.id, dia: visitDay, hora: "14:30" },
       });
       expect(moved.statusCode).toBe(409);
@@ -546,7 +559,7 @@ describe("agenda de visitas (#169)", async () => {
       const alien = await seedProperty("Casa sem responsável");
       const contactId = await seedContact(alien.offerId, { assignedMemberId: broker.memberId });
       const jar = await loginWithLink(app, mailer, broker.email);
-      const page = await browse(app, jar, { url: "/painel/agenda" });
+      const page = await browse(app, jar, { url: "/painel/agenda/nova" });
       expect(page.body).toContain(`<option value="${alien.id}"`);
       const response = await mark(jar, { contato: contactId, imovel: alien.id });
       expect(response.statusCode).toBe(303);
@@ -554,12 +567,191 @@ describe("agenda de visitas (#169)", async () => {
       expect(visit?.agentUserId).toBe(broker.id);
     });
 
+    /** Visita gravada direto no banco, em qualquer dia. */
+    async function seedVisit(values: Partial<typeof visits.$inferInsert> & { propertyId: string }) {
+      const id = randomUUID();
+      const now = new Date();
+      await db.insert(visits).values({
+        id,
+        guestName: null,
+        agentUserId: team.owner.id,
+        startsAt: brasiliaToDate(visitDay, "10:00") as Date,
+        status: "pending",
+        createdByUserId: team.owner.id,
+        createdAt: now,
+        updatedAt: now,
+        ...values,
+      });
+      return id;
+    }
+
+    it("começa em hoje, com os dias passados recolhidos e os outros por link", async () => {
+      const { id } = await seedProperty();
+      const today = dateToBrasilia(new Date()).day;
+      const at = (days: number) => brasiliaToDate(addDays(today, days), "00:30") as Date;
+      for (const [guestName, days] of [
+        ["Pessoa Antiga", -8],
+        ["Pessoa Ontem", -1],
+        ["Pessoa Hoje", 0],
+        ["Pessoa Sexto Dia", 6],
+        ["Pessoa Depois", 7],
+      ] as const) {
+        await seedVisit({ propertyId: id, guestName, startsAt: at(days) });
+      }
+      const jar = await loginWithLink(app, mailer, team.owner.email);
+      const { body } = await browse(app, jar, { url: "/painel/agenda" });
+      expect(body).toMatch(/Hoje e próximos 6 dias · 2 visitas</);
+      expect(body).not.toContain("Últimos 7 dias: nenhuma visita.");
+      const [fold = "", rest = ""] = body.split("</details>");
+      expect(fold).toContain("Últimos 7 dias");
+      expect(fold).not.toMatch(/visit-past"? open/);
+      expect(fold).toContain("Pessoa Ontem");
+      expect(fold).not.toContain("Pessoa Hoje");
+      expect(rest).toContain("Pessoa Hoje");
+      expect(rest).toContain("Pessoa Sexto Dia");
+      expect(body).not.toContain("Pessoa Antiga");
+      expect(body).not.toContain("Pessoa Depois");
+      const next = addDays(today, 7);
+      const previous = addDays(today, -14);
+      expect(body).toContain(`href="/painel/agenda?semana=${next}"`);
+      expect(body).toContain(`href="/painel/agenda?semana=${previous}"`);
+      const later = await browse(app, jar, { url: `/painel/agenda?semana=${next}` });
+      expect(later.body).toContain("Pessoa Depois");
+      expect(later.body).not.toContain("Pessoa Hoje");
+      const before = await browse(app, jar, { url: `/painel/agenda?semana=${previous}` });
+      expect(before.body).toContain("Pessoa Antiga");
+      expect(before.body).not.toContain("Pessoa Ontem");
+    });
+
+    it("sem visita nos últimos 7 dias, a agenda de hoje diz isso", async () => {
+      const jar = await loginWithLink(app, mailer, team.owner.email);
+      const { body } = await browse(app, jar, { url: "/painel/agenda" });
+      expect(body).toContain("Últimos 7 dias: nenhuma visita.");
+    });
+
+    it("a visita tem WhatsApp, Ligar e Abrir imóvel, e Como chegar só com ponto ou referência", async () => {
+      const { id, offerId } = await seedProperty();
+      const contactId = await seedContact(offerId, { status: "visit_scheduled" });
+      const visitId = await seedVisit({ propertyId: id, contactId });
+      const jar = await loginWithLink(app, mailer, team.assistant.email);
+      const url = `/painel/agenda/${visitId}`;
+      await db
+        .update(properties)
+        .set({ reference: "", latitude: null, longitude: null })
+        .where(eq(properties.id, id));
+      const bare = await browse(app, jar, { url });
+      expect(bare.body).toContain("https://wa.me/5511900000000?text=");
+      expect(bare.body).toContain(encodeURIComponent("Podemos confirmar a visita"));
+      expect(bare.body).toContain('href="tel:+5511900000000"');
+      expect(bare.body).toContain(`href="/painel/imoveis/${id}"`);
+      expect(bare.body).not.toContain("Como chegar");
+      await db
+        .update(properties)
+        .set({ reference: "Perto da escola" })
+        .where(eq(properties.id, id));
+      const byReference = await browse(app, jar, { url });
+      expect(byReference.body).toContain("Como chegar");
+      expect(byReference.body).toContain(encodeURIComponent("Perto da escola, Centro"));
+      await db
+        .update(properties)
+        .set({ latitude: "-14.120000", longitude: "-39.010000" })
+        .where(eq(properties.id, id));
+      expect((await browse(app, jar, { url })).body).toContain('href="geo:-14.12,-39.01"');
+      // Sem contato ligado, não há telefone para mostrar.
+      const guest = await seedVisit({ propertyId: id, guestName: "Rui Martins" });
+      const guestPage = await browse(app, jar, { url: `/painel/agenda/${guest}` });
+      expect(guestPage.body).not.toContain("wa.me");
+      expect(guestPage.body).not.toContain("tel:");
+    });
+
+    it("quem só faz a visita não vê o telefone nem o local que o anúncio esconde", async () => {
+      const alien = await seedProperty("Casa de outro");
+      const contactId = await seedContact(alien.offerId);
+      await db
+        .update(properties)
+        .set({ reference: "Referência Escondida", latitude: "-14.120000", longitude: "-39.010000" })
+        .where(eq(properties.id, alien.id));
+      const visitId = await seedVisit({
+        propertyId: alien.id,
+        contactId,
+        agentUserId: broker.id,
+      });
+      const url = `/painel/agenda/${visitId}`;
+      const jar = await loginWithLink(app, mailer, broker.email);
+      const page = await browse(app, jar, { url });
+      expect(page.statusCode).toBe(200);
+      expect(page.body).toContain("Ana Souza");
+      for (const secret of ["5511900000000", "Referência Escondida", "-14.12", "Como chegar"]) {
+        expect(page.body).not.toContain(secret);
+      }
+      expect(page.body).not.toContain(`href="/painel/imoveis/${alien.id}"`);
+      expect(page.body).toContain(`href="/imoveis/${alien.id}"`);
+    });
+
+    it("Confirmar, Feita e Cancelar em botões, e o cancelamento oferece o aviso pelo WhatsApp", async () => {
+      const { id, offerId } = await seedProperty();
+      const contactId = await seedContact(offerId, { status: "visit_scheduled" });
+      const visitId = await seedVisit({ propertyId: id, contactId, feedback: "Anotação antiga" });
+      const jar = await loginWithLink(app, mailer, team.owner.email);
+      const url = `/painel/agenda/${visitId}`;
+      let body = (await browse(app, jar, { url })).body;
+      const change = async (form: Record<string, string>) => {
+        const response = await browse(app, jar, {
+          method: "POST",
+          url: `${url}/situacao`,
+          form: { _csrf: csrfFrom(body), ...form },
+        });
+        body = (await browse(app, jar, { url: response.headers.location as string })).body;
+      };
+      for (const status of ["confirmed", "done", "canceled"]) {
+        expect(body).toContain(`name="situacao" value="${status}"`);
+      }
+      await change({ situacao: "confirmed" });
+      expect(body).toContain("Visita confirmada.");
+      expect(body).not.toContain('value="confirmed"');
+      await change({ situacao: "canceled" });
+      expect(body).toContain("Visita cancelada. O sistema não avisa o interessado.");
+      expect(body).toContain("Avisar no WhatsApp");
+      expect(body).toContain(encodeURIComponent("foi cancelada. Quer marcar outro dia?"));
+      expect(mailer.messages.some((message) => message.to === "ana@exemplo.test")).toBe(false);
+      // Salvar só o retorno não muda a situação.
+      await change({ retorno: "Vai viajar." });
+      expect(body).toContain("Retorno salvo.");
+      const [row] = await allVisits();
+      expect(row).toMatchObject({ status: "canceled", feedback: "Vai viajar." });
+      await change({ situacao: "pending" });
+      expect((await allVisits())[0]).toMatchObject({ status: "pending", feedback: "Vai viajar." });
+    });
+
+    it("as páginas Marcar visita e Remarcar exigem sessão e acesso", async () => {
+      const alien = await seedProperty("Casa de outro");
+      const contactId = await seedContact(alien.offerId);
+      const visitId = await seedVisit({ propertyId: alien.id, contactId });
+      for (const url of ["/painel/agenda/nova", `/painel/agenda/${visitId}/remarcar`]) {
+        expect((await app.inject({ url })).headers.location).toMatch(/^\/entrar(\?|$)/);
+      }
+      const jar = await loginWithLink(app, mailer, broker.email);
+      const form = await browse(app, jar, { url: `/painel/agenda/nova?contato=${contactId}` });
+      expect(form.statusCode).toBe(200);
+      expect(form.body).not.toContain("Ana Souza");
+      for (const id of [visitId, randomUUID(), "nao-existe"]) {
+        const url = `/painel/agenda/${id}/remarcar`;
+        expect((await browse(app, jar, { url })).statusCode).toBe(404);
+        const post = await browse(app, jar, {
+          method: "POST",
+          url,
+          form: { _csrf: csrfFrom(form.body), imovel: alien.id, dia: visitDay, hora: "09:00" },
+        });
+        expect(post.statusCode).toBe(404);
+      }
+    });
+
     it("o contato mostra o botão Marcar visita", async () => {
       const { offerId } = await seedProperty();
       const contactId = await seedContact(offerId);
       const jar = await loginWithLink(app, mailer, team.owner.email);
       const detail = await browse(app, jar, { url: `/painel/contatos/${contactId}` });
-      expect(detail.body).toContain(`href="/painel/agenda?contato=${contactId}#marcar"`);
+      expect(detail.body).toContain(`href="/painel/agenda/nova?contato=${contactId}"`);
     });
   });
 
@@ -631,14 +823,14 @@ describe("agenda de visitas (#169)", async () => {
 
     it("trocar a chave revoga o endereço antigo; desligar e remover o acesso também", async () => {
       const jar = await loginWithLink(app, mailer, team.owner.email);
-      const { key, page } = await createFeed(jar);
+      const { key } = await createFeed(jar);
       expect((await app.inject({ url: `/agenda.ics?chave=${key}` })).statusCode).toBe(200);
       const confirm = await browse(app, jar, { url: "/painel/agenda/assinatura/trocar" });
       expect(confirm.body).toContain("Trocar o endereço da agenda?");
       const renewed = await browse(app, jar, {
         method: "POST",
         url: "/painel/agenda/assinatura/trocar",
-        form: { _csrf: csrfFrom(page.body) },
+        form: { _csrf: await csrfToken(app, jar, "/painel/seguranca") },
       });
       expect(renewed.statusCode).toBe(303);
       expect((await app.inject({ url: `/agenda.ics?chave=${key}` })).statusCode).toBe(404);
@@ -650,7 +842,7 @@ describe("agenda de visitas (#169)", async () => {
       const off = await browse(app, jar, {
         method: "POST",
         url: "/painel/agenda/assinatura/desligar",
-        form: { _csrf: csrfFrom(shown.body) },
+        form: { _csrf: await csrfToken(app, jar, "/painel/seguranca") },
       });
       expect(off.statusCode).toBe(303);
       expect((await app.inject({ url: `/agenda.ics?chave=${fresh}` })).statusCode).toBe(404);

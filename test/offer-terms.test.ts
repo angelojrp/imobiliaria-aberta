@@ -222,9 +222,10 @@ describe("custos e condições: painel, anúncio e busca", async () => {
     const csrf = await csrfToken(app, jar, "/painel/imoveis/novo");
     const saved = await browse(app, jar, {
       method: "POST",
-      url: `/painel/imoveis/${id}/ofertas/${offerId}/custos`,
+      url: `/painel/imoveis/${id}/ofertas/${offerId}`,
       form: {
         _csrf: csrf,
+        price: "2.500",
         condoFee: "450",
         iptu: "1.200",
         iptuPeriod: "year",
@@ -236,7 +237,9 @@ describe("custos e condições: painel, anúncio e busca", async () => {
       },
     });
     expect(saved.statusCode).toBe(303);
-    expect(saved.headers.location).toBe(`/painel/imoveis/${id}?aviso=custos-salvos`);
+    expect(saved.headers.location).toBe(
+      `/painel/imoveis/${id}/preco?finalidade=rent&aviso=oferta-salva`,
+    );
 
     const [stored] = await db.select().from(offers).where(eq(offers.id, offerId));
     expect(stored).toMatchObject({
@@ -264,6 +267,7 @@ describe("custos e condições: painel, anúncio e busca", async () => {
     expect(page).toContain("Aceita caução");
     expect(page).toContain("Documentação em dia");
     expect(page).not.toContain("Aceita financiamento");
+    expect(page).toContain("Total R$ 3.050,00/mês com condomínio e IPTU");
 
     const card = nbsp((await app.inject({ url: "/" })).body);
     expect(card).toContain("Total R$ 3.050,00/mês com condomínio e IPTU");
@@ -276,30 +280,29 @@ describe("custos e condições: painel, anúncio e busca", async () => {
     const csrf = await csrfToken(app, jar, "/painel/imoveis/novo");
     const response = await browse(app, jar, {
       method: "POST",
-      url: `/painel/imoveis/${id}/ofertas/${offerId}/custos`,
-      form: { _csrf: csrf, condoFee: "muito caro" },
+      url: `/painel/imoveis/${id}/ofertas/${offerId}`,
+      form: { _csrf: csrf, price: "2.600", condoFee: "muito caro" },
     });
     expect(response.statusCode).toBe(400);
     expect(response.body).toContain("Informe o valor em reais");
+    // A mesma aba volta, com tudo o que foi digitado.
+    expect(response.body).toMatch(/aria-current="page"[^>]*>Preço e condições</);
+    expect(response.body).toContain('value="2.600"');
+    expect(response.body).toContain('value="muito caro"');
     const [stored] = await db.select().from(offers).where(eq(offers.id, offerId));
-    expect(stored?.condoFeeCents).toBeNull();
+    expect(stored).toMatchObject({ condoFeeCents: null, priceCents: 250_000 });
   });
 
-  it("cadastra o imóvel novo com os custos e só as condições da finalidade", async () => {
+  it("cria a oferta nova com os custos e só as condições da finalidade", async () => {
     const users = await seedUsers(db);
     const jar = await loginWithLink(app, mailer, users.owner.email);
+    const { id } = await seed("Casa para alugar", "rent");
     const csrf = await csrfToken(app, jar, "/painel/imoveis/novo");
     const created = await browse(app, jar, {
       method: "POST",
-      url: "/painel/imoveis",
+      url: `/painel/imoveis/${id}/ofertas`,
       form: {
         _csrf: csrf,
-        type: "apartment",
-        title: "Apartamento novo",
-        description: "",
-        state: "BA",
-        cityCode: "2925303",
-        locationPrecision: "city",
         purpose: "sale",
         price: "300.000",
         condoFee: "600",
@@ -309,7 +312,7 @@ describe("custos e condições: painel, anúncio e busca", async () => {
       },
     });
     expect(created.statusCode).toBe(303);
-    const [offer] = await db.select().from(offers);
+    const [offer] = await db.select().from(offers).where(eq(offers.purpose, "sale"));
     expect(offer).toMatchObject({
       condoFeeCents: 60_000,
       iptuCents: null,
@@ -331,6 +334,7 @@ describe("custos e condições: painel, anúncio e busca", async () => {
     expect(page).toContain("<dd>R$ 800,00</dd>");
     expect(page).toContain("<dd>R$ 150,00</dd>");
     expect(page).not.toContain("Total estimado");
+    expect(page).not.toContain("data-monthly-total");
     expect(page).toContain("Aceita financiamento");
     expect(page).toContain("Aceita permuta");
     const card = (await app.inject({ url: "/" })).body;

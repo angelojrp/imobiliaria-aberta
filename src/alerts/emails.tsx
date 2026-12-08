@@ -2,16 +2,13 @@ import type { PublicListing } from "../catalog/catalog.js";
 import { formatOfferPrice } from "../catalog/model.js";
 import {
   absolute,
-  FONT,
   INK,
   listingLink,
   listingPlace,
-  MUTED,
   PropertyCard,
 } from "../contacts/confirmation.js";
-import { contrastColor, type SiteIdentity } from "../site/settings.js";
-import { logoImage } from "../views/images.js";
-import { IDENTITY_PREFIX } from "../views/site.js";
+import { EmailButton, emailShell } from "../contacts/email-shell.js";
+import type { SiteIdentity } from "../site/settings.js";
 import { UNCONFIRMED_DAYS } from "./model.js";
 
 /**
@@ -38,89 +35,6 @@ export function unsubscribeHeaders(cancelUrl: string): Record<string, string> {
 
 function criteriaLine(criteria: string[]): string {
   return criteria.join(" · ");
-}
-
-/** Moldura com a marca do site: cabeçalho na cor do site, corpo e rodapé. */
-async function shell({
-  identity,
-  baseUrl,
-  title,
-  body,
-  footer,
-}: {
-  identity: SiteIdentity;
-  baseUrl: string;
-  title: string;
-  body: JSX.Element;
-  footer: JSX.Element;
-}): Promise<string> {
-  const accent = identity.color;
-  const onAccent = contrastColor(accent);
-  const logo = identity.logo ? logoImage(IDENTITY_PREFIX, identity.logo, 36) : undefined;
-  return `<!doctype html>${await (
-    <html lang="pt-BR">
-      <head>
-        <meta charset="utf-8" />
-        <meta name="viewport" content="width=device-width, initial-scale=1" />
-        <title safe>{title}</title>
-      </head>
-      <body style={`margin:0;padding:0;background:#f2f4f7;${FONT}`}>
-        <table role="presentation" width="100%" cellpadding="0" cellspacing="0">
-          <tr>
-            <td align="center" style="padding:16px">
-              <table
-                role="presentation"
-                width="100%"
-                cellpadding="0"
-                cellspacing="0"
-                style="max-width:600px;background:#ffffff;border-radius:8px;overflow:hidden"
-              >
-                <tr>
-                  <td style={`background:${accent};padding:16px 24px;color:${onAccent};${FONT}`}>
-                    {logo ? (
-                      <img
-                        src={absolute(baseUrl, logo.src)}
-                        width={logo.width}
-                        height={logo.height}
-                        alt={identity.name}
-                        style="display:block;border:0"
-                      />
-                    ) : (
-                      <span style="font-size:20px;font-weight:bold" safe>
-                        {identity.name}
-                      </span>
-                    )}
-                  </td>
-                </tr>
-                <tr>
-                  <td style={`padding:24px;color:${INK};${FONT}`}>{body}</td>
-                </tr>
-                <tr>
-                  <td
-                    style={`padding:16px 24px 24px;border-top:1px solid #d9dee6;font-size:12px;line-height:1.6;color:${MUTED};${FONT}`}
-                  >
-                    {footer}
-                  </td>
-                </tr>
-              </table>
-            </td>
-          </tr>
-        </table>
-      </body>
-    </html>
-  )}`;
-}
-
-function Button({ href, label, accent }: { href: string; label: string; accent: string }) {
-  return (
-    <a
-      href={href}
-      style={`display:inline-block;background:${accent};color:${contrastColor(accent)};padding:12px 20px;border-radius:6px;font-size:15px;font-weight:bold;text-decoration:none`}
-      safe
-    >
-      {label}
-    </a>
-  );
 }
 
 export interface AlertConfirmationInput {
@@ -154,7 +68,7 @@ export async function buildAlertConfirmationEmail(
     `Cancelar alerta: ${cancelUrl}`,
     `Como cuidamos dos seus dados: ${privacy}`,
   ].join("\n");
-  const html = await shell({
+  const html = await emailShell({
     identity,
     baseUrl,
     title,
@@ -170,7 +84,7 @@ export async function buildAlertConfirmationEmail(
           {criteriaLine(criteria)}
         </p>
         <p style="margin:0">
-          <Button href={confirmUrl} label="Confirmar alerta" accent={identity.color} />
+          <EmailButton href={confirmUrl} label="Confirmar alerta" accent={identity.color} />
         </p>
       </>
     ),
@@ -233,7 +147,7 @@ export async function buildAlertMatchEmail(input: AlertMatchInput): Promise<Aler
     `Cancelar alerta: ${cancelUrl}`,
     `Como cuidamos dos seus dados: ${privacy}`,
   );
-  const html = await shell({
+  const html = await emailShell({
     identity,
     baseUrl,
     title,

@@ -49,7 +49,8 @@ export async function browse(
   options: {
     method?: "GET" | "POST";
     url: string;
-    form?: Record<string, string>;
+    /** Em pares, para repetir um campo (várias caixas com o mesmo nome). */
+    form?: Record<string, string> | [string, string][];
     json?: unknown;
     remoteAddress?: string;
     headers?: Record<string, string>;
@@ -324,4 +325,66 @@ export async function loginWithPasskey(
     throw new Error(`Entrada com passkey falhou: ${response.statusCode}`);
   }
   return jar;
+}
+
+/**
+ * Cadastra um imóvel pelo painel, como a pessoa faz (#253): cria o rascunho e
+ * completa as abas Dados, Localização e Fotos e vídeo com os campos de `form`.
+ */
+export async function createListingByPanel(
+  app: FastifyInstance,
+  jar: CookieJar,
+  form: Record<string, string>,
+): Promise<string> {
+  const _csrf = await csrfToken(app, jar, "/painel/imoveis/novo");
+  const send = async (url: string) => {
+    const response = await browse(app, jar, { method: "POST", url, form: { _csrf, ...form } });
+    if (response.statusCode !== 303) throw new Error(`${url}: ${response.statusCode}`);
+    return String(response.headers.location);
+  };
+  const location = await send("/painel/imoveis");
+  const id = location.match(
+    /^\/painel\/imoveis\/([0-9a-f-]{36})\/preco\?aviso=imovel-criado$/,
+  )?.[1];
+  if (!id) throw new Error(`redirecionamento inesperado: ${location}`);
+  await send(`/painel/imoveis/${id}/dados`);
+  if (form.locationPrecision) await send(`/painel/imoveis/${id}/localizacao`);
+  if (form.videoUrl || form.tourUrl) await send(`/painel/imoveis/${id}/midia`);
+  return id;
+}
+
+/** Campos de cada bloco da Identidade do site (#274). */
+const SITE_BLOCKS: Record<string, string[]> = {
+  "/painel/site": ["name", "color", "appearance"],
+  "/painel/site/canais": [
+    "whatsapp",
+    "phone",
+    "email",
+    "address",
+    "instagram",
+    "facebook",
+    "youtube",
+  ],
+  "/painel/site/inicio": ["cities", "state", "tagline"],
+  "/painel/site/atendimento": ["hours", "replyDeadline"],
+};
+
+/**
+ * Salva a identidade pelos blocos do painel, um envio por bloco, e devolve a
+ * primeira resposta recusada (ou a última, se todas passarem).
+ */
+export async function saveSiteBlocks(
+  app: FastifyInstance,
+  jar: CookieJar,
+  values: Record<string, string>,
+): Promise<LightMyRequestResponse> {
+  const csrf = await csrfToken(app, jar, "/painel/site");
+  let response: LightMyRequestResponse | undefined;
+  for (const [url, fields] of Object.entries(SITE_BLOCKS)) {
+    const form = Object.fromEntries(fields.map((field) => [field, values[field] ?? ""]));
+    response = await browse(app, jar, { method: "POST", url, form: { _csrf: csrf, ...form } });
+    if (response.statusCode !== 303) return response;
+  }
+  if (!response) throw new Error("nenhum bloco enviado");
+  return response;
 }

@@ -14,6 +14,7 @@ import {
   marketplaceIssuer,
   marketplaceLoginPlugin,
 } from "./marketplace-login.js";
+import { RETURN_PARAM, safeReturnTo } from "./return-to.js";
 
 /** Caminho em que o Better Auth atende (passkey, verificação do link, sessão). */
 export const AUTH_BASE_PATH = "/api/auth";
@@ -81,7 +82,7 @@ export function createAuth({ config, db, mailer, log }: AuthDeps) {
       // Tokens do marketplace cifrados no banco; o painel não os usa.
       encryptOAuthTokens: true,
       accountLinking: {
-        // Só o vínculo feito em Segurança, com sessão: nunca pelo e-mail na entrada.
+        // Só o vínculo feito em Minha conta, com sessão: nunca pelo e-mail na entrada.
         disableImplicitLinking: true,
         trustedProviders: [MARKETPLACE_PROVIDER_ID],
         // A conta do marketplace pode ter outro e-mail que o do painel.
@@ -123,7 +124,7 @@ export function createAuth({ config, db, mailer, log }: AuthDeps) {
         expiresIn: MAGIC_LINK_TTL_SECONDS,
         disableSignUp: true,
         storeToken: "hashed",
-        async sendMagicLink({ email, token }) {
+        async sendMagicLink({ email, token, url: verifyUrl }) {
           // Só quem já tem acesso recebe e-mail; a resposta ao visitante é a mesma.
           const [user] = await db
             .select({ id: users.id })
@@ -135,6 +136,8 @@ export function createAuth({ config, db, mailer, log }: AuthDeps) {
           // automáticos de e-mail que visitam links não consomem o token de uso único.
           const url = new URL("/entrar/confirmar", config.BASE_URL);
           url.searchParams.set("token", token);
+          const target = safeReturnTo(new URL(verifyUrl).searchParams.get("callbackURL"));
+          if (target) url.searchParams.set(RETURN_PARAM, target);
           await mailer.send({
             to: email,
             subject: `Seu link de acesso ao painel de ${config.SITE_NAME}`,

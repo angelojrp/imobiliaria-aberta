@@ -36,6 +36,7 @@ import {
   parseCoordinate,
 } from "../catalog/model.js";
 import {
+  addOldSlugs,
   createNeighborhood,
   DuplicateNeighborhoodError,
   linkLegacyNeighborhoods,
@@ -428,11 +429,14 @@ class Importer {
         this.skip(subject, `o texto passa de ${NEIGHBORHOOD_DESCRIPTION_MAX} caracteres.`);
         continue;
       }
+      // Os links para a página do bairro no site de origem continuam a funcionar (#274).
+      const oldSlugs = [area.slug, ...(area.previousSlugs ?? [])];
       const existing = find(city.ibgeCode, name);
       if (existing) {
         this.areaIds.set(area.id, existing.id);
         this.areaCities.set(existing.id, existing.cityCode);
         this.report.neighborhoods.matched++;
+        await addOldSlugs(this.db, existing.id, oldSlugs);
         continue;
       }
       try {
@@ -440,6 +444,7 @@ class Importer {
         this.areaIds.set(area.id, id);
         this.areaCities.set(id, city.ibgeCode);
         this.report.neighborhoods.added++;
+        await addOldSlugs(this.db, id, oldSlugs);
       } catch (error) {
         if (!(error instanceof DuplicateNeighborhoodError)) throw error;
         // Criado ao mesmo tempo por outra tela: lê a lista de novo e usa o que está lá.

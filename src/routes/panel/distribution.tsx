@@ -9,11 +9,17 @@ import {
 } from "../../contacts/distribution.js";
 import type { Database } from "../../db/client.js";
 import type { SiteSettings } from "../../site/settings.js";
-import { CsrfField, Notice } from "../../views/forms.js";
+import { CsrfField, err, Notice, type NoticeMessage, noticeFor, ok } from "../../views/forms.js";
 import { Icon } from "../../views/icons.js";
-import { Chip, PanelHead, PanelPage, type PanelShell, panelShell } from "../../views/panel.js";
+import {
+  Chip,
+  PanelHead,
+  PanelPage,
+  type PanelShell,
+  panelShell,
+  SETTINGS_BACK,
+} from "../../views/panel.js";
 import { requireOwner } from "./context.js";
-import { IdentityTabs } from "./site.js";
 
 export interface DistributionPanelOptions {
   db: Database;
@@ -23,8 +29,8 @@ export interface DistributionPanelOptions {
 const BASE = "/painel/site/contatos";
 
 /** Avisos fixos depois de uma ação: nada da URL é refletido. */
-const NOTICES: Record<string, string> = {
-  salvo: "Regra salva.",
+const NOTICES: Record<string, NoticeMessage> = {
+  salvo: ok("Regra salva."),
 };
 
 const Query = Type.Object(
@@ -54,22 +60,19 @@ function DistributionPage({
 }: {
   shell: PanelShell;
   overview: DistributionOverview;
-  notice?: string | undefined;
+  notice?: NoticeMessage | undefined;
   invalid?: boolean;
 }): JSX.Element {
   const { distribution, rows, emptyQueue } = overview;
   return (
-    <PanelPage shell={shell} title="Quem recebe os contatos do site" current="site">
-      <PanelHead title="Identidade do site" />
-      <IdentityTabs current="contatos" />
-      <Notice message={notice} />
-      {invalid ? (
-        <p class="alert alert-err" role="alert">
-          Nada foi salvo. Escolha uma das regras e envie de novo.
-        </p>
-      ) : (
-        ""
-      )}
+    <PanelPage shell={shell} title="Distribuição de contatos" current="configuracoes">
+      <PanelHead title="Distribuição de contatos" back={SETTINGS_BACK} />
+      <Notice notice={notice} />
+      <Notice
+        notice={
+          invalid ? err("Nada foi salvo. Escolha uma das regras e envie de novo.") : undefined
+        }
+      />
       <form method="post" action={BASE} class="box stack pn-form">
         <CsrfField token={shell.csrf} />
         <h2>Quem recebe os contatos do site</h2>
@@ -181,7 +184,7 @@ export const distributionPanelRoutes: FastifyPluginAsyncTypebox<DistributionPane
 
   app.get("/", { schema: { querystring: Query } }, async (request, reply) => {
     const [identity, overview] = await Promise.all([site.identity(), distributionOverview(db)]);
-    const notice = request.query.aviso ? NOTICES[request.query.aviso] : undefined;
+    const notice = noticeFor(NOTICES, request.query.aviso);
     const shell = panelShell(request, reply, identity.name);
     const html = await (<DistributionPage shell={shell} overview={overview} notice={notice} />);
     return reply.type("text/html; charset=utf-8").send(html);

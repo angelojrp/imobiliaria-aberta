@@ -674,28 +674,63 @@ export function parseSiteProfile(
   };
 }
 
-/** Grava os dados de texto da identidade; campo opcional vazio apaga a chave. */
-export async function saveSiteProfile(db: Database, profile: SiteProfile): Promise<void> {
-  const values: [string, string | undefined][] = [
-    [SITE_KEYS.name, profile.name],
-    [SITE_KEYS.city, profile.cities.join("\n")],
-    [SITE_KEYS.color, profile.color],
-    [SITE_KEYS.whatsapp, profile.whatsapp],
-    [SITE_KEYS.tagline, profile.tagline],
-    [SITE_KEYS.email, profile.email],
-    [SITE_KEYS.phone, profile.phone],
-    [SITE_KEYS.address, profile.address],
-    [SITE_KEYS.hours, profile.hours],
-    [SITE_KEYS.replyDeadline, profile.replyDeadline],
+export type SiteField = keyof SiteProfileInput;
+
+/** Valores que sempre passam na conferência, para os campos de fora do bloco. */
+const NEUTRAL_PROFILE: SiteProfileInput = {
+  name: "-",
+  cities: "-",
+  color: DEFAULT_COLOR,
+  whatsapp: "",
+  instagram: "",
+  facebook: "",
+  youtube: "",
+};
+
+/**
+ * Confere só os campos de um bloco da identidade (#274). O perfil devolvido
+ * traz valores neutros nos outros: grave-o com os mesmos `fields`.
+ */
+export function parseSiteBlock(
+  input: Partial<Record<SiteField, string>>,
+  fields: readonly SiteField[],
+  stateCodes: readonly string[] = [],
+): ReturnType<typeof parseSiteProfile> {
+  const values = Object.fromEntries(fields.map((field) => [field, input[field] ?? ""]));
+  return parseSiteProfile({ ...NEUTRAL_PROFILE, ...values }, stateCodes);
+}
+
+/**
+ * Grava os dados de texto da identidade; campo opcional vazio apaga a chave.
+ * Com `fields`, só as chaves desses campos mudam.
+ */
+export async function saveSiteProfile(
+  db: Database,
+  profile: SiteProfile,
+  fields?: readonly SiteField[],
+): Promise<void> {
+  const values: Record<SiteField, [string, string | undefined]> = {
+    name: [SITE_KEYS.name, profile.name],
+    cities: [SITE_KEYS.city, profile.cities.join("\n")],
+    color: [SITE_KEYS.color, profile.color],
+    whatsapp: [SITE_KEYS.whatsapp, profile.whatsapp],
+    tagline: [SITE_KEYS.tagline, profile.tagline],
+    email: [SITE_KEYS.email, profile.email],
+    phone: [SITE_KEYS.phone, profile.phone],
+    address: [SITE_KEYS.address, profile.address],
+    hours: [SITE_KEYS.hours, profile.hours],
+    replyDeadline: [SITE_KEYS.replyDeadline, profile.replyDeadline],
     // Automática é o padrão: não precisa de chave.
-    [SITE_KEYS.appearance, profile.appearance === "auto" ? undefined : profile.appearance],
-    [SITE_KEYS.state, profile.defaultState],
-    ...SOCIAL_KEYS.map((network): [string, string | undefined] => [
-      SITE_KEYS[network],
-      profile.social[network],
-    ]),
-  ];
-  await saveSettings(db, values);
+    appearance: [
+      SITE_KEYS.appearance,
+      profile.appearance === "auto" ? undefined : profile.appearance,
+    ],
+    state: [SITE_KEYS.state, profile.defaultState],
+    instagram: [SITE_KEYS.instagram, profile.social.instagram],
+    facebook: [SITE_KEYS.facebook, profile.social.facebook],
+    youtube: [SITE_KEYS.youtube, profile.social.youtube],
+  };
+  await saveSettings(db, fields ? fields.map((field) => values[field]) : Object.values(values));
 }
 
 /** Grava as chaves com valor e apaga as sem valor, numa transação. */

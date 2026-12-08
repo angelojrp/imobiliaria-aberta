@@ -4,10 +4,16 @@ import type { PublicListing } from "../catalog/catalog.js";
 import { findSimilarListings } from "../catalog/similar.js";
 import type { Database } from "../db/client.js";
 import type { SiteIdentity } from "../site/settings.js";
-import { buildConfirmationEmail, type ReplyContact } from "./confirmation.js";
+import {
+  buildConfirmationEmail,
+  type ConfirmationEmail,
+  type ReplyContact,
+} from "./confirmation.js";
 import { releaseConfirmation } from "./contacts.js";
 import { signLinkToken } from "./link-token.js";
 import type { ContactRequest } from "./model.js";
+import type { OwnerLeadRequest } from "./owner-lead.js";
+import { buildOwnerLeadEmail } from "./owner-lead-email.js";
 
 /** Endereço da página "Apagar meus dados" (GET mostra, POST apaga). */
 export const ERASE_PATH = "/privacidade/apagar";
@@ -25,6 +31,11 @@ export function replyContact(listing: PublicListing, identity: SiteIdentity): Re
   if (listing.responsible) {
     return { name: listing.responsible.name, phone: listing.responsible.whatsapp };
   }
+  return siteReply(identity);
+}
+
+/** O próprio site retorna: sem corretor do imóvel nem atribuído. */
+function siteReply(identity: SiteIdentity): ReplyContact {
   return { name: identity.name, phone: identity.whatsapp ?? identity.phone };
 }
 
@@ -49,28 +60,19 @@ export interface ConfirmationRequest {
 }
 
 /**
- * Envia a confirmação do pedido (#167). Falha de envio ou de montagem devolve a
+ * Monta e envia a confirmação de um pedido (#167, #210). Falha de envio ou de montagem devolve a
  * reserva do contato e registra só o código do erro: nunca o destinatário, o
  * contato nem o texto (ADR-011 §8). O pedido já está gravado, então a falha não
  * volta para quem preencheu o formulário.
  */
-export async function sendConfirmation(
+async function deliver(
   deps: ConfirmationDeps,
-  { contactId, email, request, listing, identity, chatUrl, assigned }: ConfirmationRequest,
+  contactId: string,
+  email: string,
+  build: (eraseUrl: string) => Promise<ConfirmationEmail>,
 ): Promise<void> {
   try {
-    const message = await buildConfirmationEmail({
-      identity,
-      baseUrl: deps.baseUrl,
-      listing,
-      similar: await findSimilarListings(deps.db, listing),
-      name: request.name,
-      kind: request.kind,
-      period: request.period,
-      reply: assigned ?? replyContact(listing, identity),
-      chatUrl,
-      eraseUrl: eraseLink(deps.baseUrl, deps.secret, contactId),
-    });
+    const message = await build(eraseLink(deps.baseUrl, deps.secret, contactId));
     await deps.mailer.send({ to: email, ...message });
   } catch (error) {
     const { code } = (error ?? {}) as { code?: unknown };
@@ -80,4 +82,50 @@ export async function sendConfirmation(
     );
     await releaseConfirmation(deps.db, contactId).catch(() => undefined);
   }
+}
+
+/** Confirmação do pedido de visita ou de informação (#167). */
+export function sendConfirmation(
+  deps: ConfirmationDeps,
+  { contactId, email, request, listing, identity, chatUrl, assigned }: ConfirmationRequest,
+): Promise<void> {
+  return deliver(deps, contactId, email, async (eraseUrl) =>
+    buildConfirmationEmail({
+      identity,
+      baseUrl: deps.baseUrl,
+      listing,
+      similar: await findSimilarListings(deps.db, listing),
+      name: request.name,
+      kind: request.kind,
+      period: request.period,
+      reply: assigned ?? replyContact(listing, identity),
+      chatUrl,
+      eraseUrl,
+    }),
+  );
+}
+
+/** Confirmação do pedido do proprietário (#210). */
+export function sendOwnerLeadConfirmation(
+  deps: ConfirmationDeps,
+  {
+    contactId,
+    email,
+    request,
+    identity,
+    chatUrl,
+    assigned,
+  }: Omit<ConfirmationRequest, "listing" | "request"> & { request: OwnerLeadRequest },
+): Promise<void> {
+  return deliver(deps, contactId, email, (eraseUrl) =>
+    buildOwnerLeadEmail({
+      identity,
+      baseUrl: deps.baseUrl,
+      lead: request,
+      name: request.name,
+      reply: assigned ?? siteReply(identity),
+      chatUrl,
+      eraseUrl,
+    }),
+  );
 }

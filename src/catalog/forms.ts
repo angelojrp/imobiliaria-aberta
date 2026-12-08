@@ -1,5 +1,5 @@
 import { Type } from "typebox";
-import { type MediaKind, mediaUrlError, normalizeMediaUrl } from "./media-links.js";
+import { mediaUrlError, normalizeMediaUrl } from "./media-links.js";
 import {
   type AttributeValueType,
   COMMON_CONDITIONS,
@@ -38,7 +38,8 @@ import type { City } from "./places.js";
 
 const text = (maxLength: number) => Type.Optional(Type.String({ maxLength }));
 
-const propertyFields = {
+/** Aba Dados: tipo, textos e características. */
+const detailsFields = {
   type: text(20),
   /** Subtipo do tipo escolhido (#174); vazio = o padrão do tipo. */
   subtype: text(40),
@@ -51,21 +52,33 @@ const propertyFields = {
   parkingSpaces: text(10),
   builtArea: text(20),
   landArea: text(20),
+};
+
+/** Aba Localização. */
+const locationFields = {
   /** UF que filtra a lista de municípios (#163). */
   state: text(10),
   /** Código do IBGE do município escolhido. */
   cityCode: text(20),
   /** Bairro da lista do dono (#176): o id, ou vazio para nenhum. */
   neighborhoodId: text(40),
+  /** Bairro escrito por quem pode criá-lo (#274); vale mais que neighborhoodId. */
+  newNeighborhood: text(200),
   reference: text(400),
   /** CEP (#174), com ou sem hífen. */
   postalCode: text(20),
   latitude: text(30),
   longitude: text(30),
   locationPrecision: text(20),
-  videoUrl: text(600),
-  tourUrl: text(600),
 };
+
+/** Links de vídeo e tour da aba Fotos e vídeo (#173). */
+const mediaFields = { videoUrl: text(600), tourUrl: text(600) };
+
+/** Campos de cada formulário da edição: cada aba lê e grava só os seus (#251). */
+export const DETAILS_FIELDS = Object.keys(detailsFields);
+export const LOCATION_FIELDS = Object.keys(locationFields);
+export const MEDIA_FIELDS = Object.keys(mediaFields);
 
 /**
  * Botão "Atualizar municípios" do formulário sem JavaScript: o envio só
@@ -94,25 +107,34 @@ const offerFields = {
 
 const csrf = { _csrf: Type.Optional(Type.String({ maxLength: 200 })) };
 
-/** Novo imóvel com a primeira oferta. */
-export const NewListingBody = Type.Object(
-  { ...csrf, ...formAction, ...propertyFields, ...offerFields },
+/** Rascunho do imóvel com a primeira oferta (#253): só o essencial; o resto fica nas abas. */
+const draftFields = {
+  purpose: offerFields.purpose,
+  type: detailsFields.type,
+  price: offerFields.price,
+  title: detailsFields.title,
+  state: locationFields.state,
+  cityCode: locationFields.cityCode,
+  neighborhoodId: locationFields.neighborhoodId,
+  newNeighborhood: locationFields.newNeighborhood,
+};
+export const DRAFT_FIELDS = Object.keys(draftFields);
+export const DraftBody = Type.Object(
+  { ...csrf, ...formAction, ...draftFields },
   { additionalProperties: false },
 );
-export const PropertyBody = Type.Object(
-  { ...csrf, ...formAction, ...propertyFields },
+export const LocationBody = Type.Object(
+  { ...csrf, ...formAction, ...locationFields },
   { additionalProperties: false },
 );
+export const MediaBody = Type.Object({ ...csrf, ...mediaFields }, { additionalProperties: false });
 export const NewOfferBody = Type.Object(
   { ...csrf, ...offerFields },
   { additionalProperties: false },
 );
-export const OfferPriceBody = Type.Object(
-  { ...csrf, price: text(30) },
-  { additionalProperties: false },
-);
-export const OfferTermsBody = Type.Object(
-  { ...csrf, ...termsFields },
+/** Oferta que já existe: preço, custos e condições; a finalidade não muda. */
+export const OfferBody = Type.Object(
+  { ...csrf, price: text(30), ...termsFields },
   { additionalProperties: false },
 );
 
@@ -143,7 +165,8 @@ export interface LocationInput {
   locationPrecision: LocationPrecision;
 }
 
-export interface PropertyInput extends LocationInput {
+/** O que a aba Dados grava. */
+export interface DetailsInput {
   type: PropertyType;
   /** Subtipo do tipo (#174); null = o padrão do tipo. Ausente: a gravação não mexe nele. */
   subtype?: PropertySubtype | null;
@@ -157,10 +180,15 @@ export interface PropertyInput extends LocationInput {
   parkingSpaces: number | null;
   builtArea: number | null;
   landArea: number | null;
-  /** Links de mídia (#173); null apaga o link. Omitidos, não mudam o que está gravado. */
+}
+
+/** Links de mídia (#173); null apaga o link. Omitidos, não mudam o que está gravado. */
+export interface MediaInput {
   videoUrl?: string | null;
   tourUrl?: string | null;
 }
+
+export interface PropertyInput extends DetailsInput, LocationInput, MediaInput {}
 
 /** Custos e condições da oferta (#153); as condições que não valem para a finalidade ficam false. */
 export interface OfferTermsInput {
@@ -189,7 +217,7 @@ export const AREA_MAX = 100_000_000;
 export const REFERENCE_MAX = 200;
 
 /** Inteiro opcional; aceita ponto de milhar ("1.200"). undefined = inválido. */
-function optionalInteger(raw: string | undefined, min: number, max: number) {
+export function optionalInteger(raw: string | undefined, min: number, max: number) {
   const value = (raw ?? "").trim();
   if (value === "") return null;
   if (!/^(\d{1,3}(\.\d{3})+|\d+)$/.test(value)) return undefined;
@@ -202,7 +230,7 @@ function optionalInteger(raw: string | undefined, min: number, max: number) {
  * decimal ("120,5", "120.5") e ponto de milhar ("1.200", "1.200,5"): com uma só
  * casa depois do ponto, ele é decimal; com três, é milhar. undefined = inválido.
  */
-function optionalArea(raw: string | undefined, max: number) {
+export function optionalArea(raw: string | undefined, max: number) {
   const value = (raw ?? "").trim();
   if (value === "") return null;
   let normalized: string;
@@ -214,18 +242,8 @@ function optionalArea(raw: string | undefined, max: number) {
   return number > 0 && number <= max ? number : undefined;
 }
 
-/**
- * Confere o formulário do imóvel. `city` é o município do código enviado, já
- * lido do banco (findCity); undefined se o código não existe na lista.
- * `legacyNeighborhood` é o bairro digitado antes da lista (#176) que o imóvel
- * ainda guarda: ele vale como bairro até ser ligado à lista.
- */
-export function parseProperty(
-  body: FormValues,
-  city: City | undefined,
-  neighborhood?: Neighborhood | undefined,
-  legacyNeighborhood = "",
-): ParseResult<PropertyInput> {
+/** Aba Dados: tipo, subtipo, textos e características do imóvel. */
+export function parseDetails(body: FormValues): ParseResult<DetailsInput> {
   const errors: FieldErrors = {};
   const type = (body.type ?? "").trim();
   if (!isPropertyType(type)) errors.type = "Escolha o tipo do imóvel.";
@@ -269,27 +287,14 @@ export function parseProperty(
   if (builtArea === undefined) errors.builtArea = areaError;
   if (landArea === undefined) errors.landArea = areaError;
 
-  const location = parseLocation(body, city, neighborhood, legacyNeighborhood);
-  if (!location.ok) Object.assign(errors, location.errors);
-
-  const links: Record<MediaKind, string | null | undefined> = {
-    video: normalizeMediaUrl(body.videoUrl),
-    tour: normalizeMediaUrl(body.tourUrl),
-  };
-  if (links.video === undefined) errors.videoUrl = mediaUrlError("video");
-  if (links.tour === undefined) errors.tourUrl = mediaUrlError("tour");
-
   if (
     Object.keys(errors).length > 0 ||
-    !location.ok ||
     !isPropertyType(type) ||
     bedrooms === undefined ||
     bathrooms === undefined ||
     parkingSpaces === undefined ||
     builtArea === undefined ||
-    landArea === undefined ||
-    links.video === undefined ||
-    links.tour === undefined
+    landArea === undefined
   ) {
     return { ok: false, errors };
   }
@@ -307,11 +312,62 @@ export function parseProperty(
       parkingSpaces,
       builtArea,
       landArea,
-      videoUrl: links.video,
-      tourUrl: links.tour,
-      ...location.value,
     },
   };
+}
+
+/** Links de vídeo e de tour 360° (#173). */
+export function parseMedia(body: FormValues): ParseResult<MediaInput> {
+  const errors: FieldErrors = {};
+  const videoUrl = normalizeMediaUrl(body.videoUrl);
+  const tourUrl = normalizeMediaUrl(body.tourUrl);
+  if (videoUrl === undefined) errors.videoUrl = mediaUrlError("video");
+  if (tourUrl === undefined) errors.tourUrl = mediaUrlError("tour");
+  if (videoUrl === undefined || tourUrl === undefined) return { ok: false, errors };
+  return { ok: true, value: { videoUrl, tourUrl } };
+}
+
+/**
+ * Confere o imóvel inteiro, no cadastro; na edição, cada aba confere a sua parte. `city` é o município do código enviado, já
+ * lido do banco (findCity); undefined se o código não existe na lista.
+ * `legacyNeighborhood` é o bairro digitado antes da lista (#176) que o imóvel
+ * ainda guarda: ele vale como bairro até ser ligado à lista.
+ */
+export function parseProperty(
+  body: FormValues,
+  city: City | undefined,
+  neighborhood?: Pick<Neighborhood, "id" | "cityCode"> | undefined,
+  legacyNeighborhood = "",
+): ParseResult<PropertyInput> {
+  const details = parseDetails(body);
+  const location = parseLocation(body, city, neighborhood, legacyNeighborhood);
+  const media = parseMedia(body);
+  if (details.ok && location.ok && media.ok) {
+    return { ok: true, value: { ...details.value, ...media.value, ...location.value } };
+  }
+  const errors: FieldErrors = {};
+  for (const part of [details, location, media]) if (!part.ok) Object.assign(errors, part.errors);
+  return { ok: false, errors };
+}
+
+/**
+ * Rascunho do cadastro (#253). Sem escolha explícita, o anúncio mostra o bairro,
+ * se houver, ou só o município; nunca a referência nem o ponto no mapa.
+ */
+export function parseDraft(
+  body: FormValues,
+  city: City | undefined,
+  neighborhood?: Pick<Neighborhood, "id" | "cityCode"> | undefined,
+): ParseResult<{ property: PropertyInput; offer: OfferInput }> {
+  const locationPrecision = (body.neighborhoodId ?? "").trim() === "" ? "city" : "neighborhood";
+  const property = parseProperty({ ...body, locationPrecision }, city, neighborhood);
+  const offer = parseOffer(body);
+  if (property.ok && offer.ok) {
+    return { ok: true, value: { property: property.value, offer: offer.value } };
+  }
+  const errors: FieldErrors = {};
+  for (const part of [property, offer]) if (!part.ok) Object.assign(errors, part.errors);
+  return { ok: false, errors };
 }
 
 const oneLine = (raw: string | undefined) => (raw ?? "").trim().replace(/\s+/g, " ");
@@ -333,7 +389,7 @@ const oneLine = (raw: string | undefined) => (raw ?? "").trim().replace(/\s+/g, 
 export function parseLocation(
   body: FormValues,
   city: City | undefined,
-  neighborhood?: Neighborhood | undefined,
+  neighborhood?: Pick<Neighborhood, "id" | "cityCode"> | undefined,
   legacyNeighborhood = "",
 ): ParseResult<LocationInput> {
   const errors: FieldErrors = {};
@@ -458,6 +514,7 @@ export function parseTerms(body: FormValues, purpose: OfferPurpose): ParseResult
   return { ok: true, value: { condoFeeCents, iptuCents, iptuPeriod: period, conditions } };
 }
 
+/** Oferta nova (finalidade no formulário) ou já gravada (`purpose: oferta.purpose`). */
 export function parseOffer(body: FormValues): ParseResult<OfferInput> {
   const errors: FieldErrors = {};
   const purpose = (body.purpose ?? "").trim();
@@ -500,9 +557,20 @@ export const AttributeBody = Type.Object(
 
 const neighborhoodFields = { name: text(200), description: text(1200) };
 
-/** Novo bairro: o município só se escolhe na criação. */
-export const NewNeighborhoodBody = Type.Object(
-  { ...csrf, ...formAction, ...neighborhoodFields, state: text(10), cityCode: text(20) },
+/** Nomes de bairro aceitos num envio só, um por linha. */
+export const NEIGHBORHOOD_NAMES_MAX = 100;
+/** Maior texto do campo com os nomes. */
+export const NEIGHBORHOOD_NAMES_LENGTH = 12_000;
+
+/** Bairros novos: o município só se escolhe na criação. */
+export const NewNeighborhoodsBody = Type.Object(
+  {
+    ...csrf,
+    ...formAction,
+    names: text(NEIGHBORHOOD_NAMES_LENGTH),
+    state: text(10),
+    cityCode: text(20),
+  },
   { additionalProperties: false },
 );
 export const NeighborhoodBody = Type.Object(
@@ -510,11 +578,13 @@ export const NeighborhoodBody = Type.Object(
   { additionalProperties: false },
 );
 
+const hasLetter = (name: string) => /[\p{L}\p{N}]/u.test(name);
+
 /** Nome e texto do bairro, como o dono escreve. */
 export function parseNeighborhood(body: FormValues): ParseResult<NeighborhoodInput> {
   const errors: FieldErrors = {};
   const name = oneLine(body.name);
-  if (!/[\p{L}\p{N}]/u.test(name)) {
+  if (!hasLetter(name)) {
     errors.name = "Escreva o nome do bairro ou localidade.";
   } else if (name.length > NEIGHBORHOOD_NAME_MAX) {
     errors.name = `O nome pode ter até ${NEIGHBORHOOD_NAME_MAX} caracteres.`;
@@ -527,11 +597,11 @@ export function parseNeighborhood(body: FormValues): ParseResult<NeighborhoodInp
   return { ok: true, value: { name, description } };
 }
 
-/** Novo bairro: o município da lista do IBGE, da UF escolhida, mais o nome e o texto. */
-export function parseNewNeighborhood(
+/** Bairros novos: o município da lista do IBGE, da UF escolhida, e um nome por linha. */
+export function parseNewNeighborhoods(
   body: FormValues,
   city: City | undefined,
-): ParseResult<NeighborhoodInput & { city: City }> {
+): ParseResult<{ city: City; names: string[] }> {
   const errors: FieldErrors = {};
   const state = (body.state ?? "").trim();
   if (state === "") {
@@ -541,10 +611,24 @@ export function parseNewNeighborhood(
   } else if (city.stateCode !== state) {
     errors.cityCode = "Escolha um município da UF escolhida.";
   }
-  const common = parseNeighborhood(body);
-  if (!common.ok) Object.assign(errors, common.errors);
-  if (!common.ok || !city || Object.keys(errors).length > 0) return { ok: false, errors };
-  return { ok: true, value: { ...common.value, city } };
+  // Uma lista colada pode trazer marcadores no começo da linha.
+  const names = (body.names ?? "")
+    .split(/\r?\n/)
+    .map((line) => oneLine(line.replace(/^[\s•*–-]+/, "")))
+    .filter((name) => name !== "");
+  const long = names.find((name) => name.length > NEIGHBORHOOD_NAME_MAX);
+  const invalid = names.find((name) => !hasLetter(name));
+  if (names.length === 0) {
+    errors.names = "Escreva o nome de pelo menos um bairro.";
+  } else if (names.length > NEIGHBORHOOD_NAMES_MAX) {
+    errors.names = `São ${names.length} nomes. Envie até ${NEIGHBORHOOD_NAMES_MAX} por vez.`;
+  } else if (long) {
+    errors.names = `Cada nome pode ter até ${NEIGHBORHOOD_NAME_MAX} caracteres. Confira a linha “${long.slice(0, 40)}…”.`;
+  } else if (invalid) {
+    errors.names = `A linha “${invalid}” não tem letra nem número.`;
+  }
+  if (!city || Object.keys(errors).length > 0) return { ok: false, errors };
+  return { ok: true, value: { city, names } };
 }
 
 /** Prefixo do nome dos campos adicionais no formulário do imóvel: campo_<id>. */
@@ -553,12 +637,13 @@ export const attributeFieldName = (attributeId: string) =>
   `${ATTRIBUTE_FIELD_PREFIX}${attributeId}`;
 
 /**
- * Valores dos campos adicionais de um imóvel. Só aceita o token CSRF e nomes
- * campo_<uuid>; os ids que não forem campos do tipo do imóvel são ignorados.
+ * Aba Dados (#251): os dados do imóvel e os campos adicionais num envio só. Dos
+ * campos adicionais, só aceita nomes campo_<uuid>; os ids que não forem campos
+ * do tipo do imóvel são ignorados.
  */
-export const AttributeValuesBody = Type.Unsafe<Record<string, string>>({
+export const DetailsBody = Type.Unsafe<Record<string, string>>({
   type: "object",
-  properties: { _csrf: { type: "string", maxLength: 200 } },
+  properties: { ...csrf, ...detailsFields },
   patternProperties: {
     [`^${ATTRIBUTE_FIELD_PREFIX}[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$`]: {
       type: "string",
@@ -566,7 +651,7 @@ export const AttributeValuesBody = Type.Unsafe<Record<string, string>>({
     },
   },
   additionalProperties: false,
-  maxProperties: 64,
+  maxProperties: 80,
 });
 
 export interface AttributeInput {

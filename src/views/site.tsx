@@ -1,4 +1,5 @@
 import type { PropsWithChildren } from "@kitajs/html";
+import { OWNER_LEAD_PATH } from "../contacts/owner-lead.js";
 import { formatCreci } from "../site/creci.js";
 import {
   formatWhatsapp,
@@ -47,13 +48,15 @@ export interface SitePage {
 
 /**
  * Páginas do menu. Só entram as que existem: uma página institucional sem
- * dados responde 404 e não aparece aqui (ADR-008).
+ * dados responde 404 e não aparece aqui (ADR-008). "Anuncie seu imóvel" (#210)
+ * existe em toda instalação: é um formulário, não depende de dados.
  */
 export function sitePages(identity: SiteIdentity): SitePage[] {
   const pages: SitePage[] = [{ id: "imoveis", href: "/", label: "Imóveis" }];
   if (identity.hasNeighborhoods) pages.push({ id: "bairros", href: "/bairros", label: "Bairros" });
   if (identity.aboutText) pages.push({ id: "sobre", href: "/sobre", label: "Sobre" });
   if (identity.teamSize >= 2) pages.push({ id: "equipe", href: "/equipe", label: "Equipe" });
+  pages.push({ id: "anuncie", href: OWNER_LEAD_PATH, label: "Anuncie seu imóvel" });
   if (hasContact(identity)) pages.push({ id: "contato", href: "/contato", label: "Contato" });
   return pages;
 }

@@ -3,6 +3,10 @@ import type { PanelContext } from "../../auth/fastify.js";
 import type { CatalogActor } from "../../catalog/access.js";
 
 declare module "fastify" {
+  interface FastifyInstance {
+    /** Contatos novos que a pessoa da requisição vê, para o menu; só dentro do painel (#249). */
+    countNewContacts(request: FastifyRequest): Promise<number>;
+  }
   interface FastifyRequest {
     /** Preenchido pelo hook de autenticação do painel; null fora dele. */
     panel: PanelContext | null;
@@ -29,10 +33,7 @@ export function catalogActorOf(request: FastifyRequest): CatalogActor {
  */
 export async function requireOwner(request: FastifyRequest, reply: FastifyReply) {
   if (panelOf(request).user.role !== "owner") {
-    return reply
-      .code(403)
-      .type("text/plain; charset=utf-8")
-      .send("Ação restrita ao dono da instalação.");
+    return reply.errorPage("owner-only");
   }
 }
 
@@ -42,9 +43,6 @@ export async function requireOwner(request: FastifyRequest, reply: FastifyReply)
  */
 export async function denyBroker(request: FastifyRequest, reply: FastifyReply) {
   if (panelOf(request).user.role === "broker") {
-    return reply
-      .code(403)
-      .type("text/plain; charset=utf-8")
-      .send("Ação restrita ao dono e ao assistente.");
+    return reply.errorPage("staff-only");
   }
 }

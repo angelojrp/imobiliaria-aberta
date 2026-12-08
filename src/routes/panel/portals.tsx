@@ -1,45 +1,60 @@
 import type { FastifyPluginAsyncTypebox } from "@fastify/type-provider-typebox";
 import type { FastifyReply, FastifyRequest } from "fastify";
 import { Type } from "typebox";
-import {
-  listPortalOffers,
-  listProperties,
-  type PropertyWithOffers,
-  setPortalSharing,
-} from "../../catalog/catalog.js";
-import { OFFER_PURPOSE_LABELS, type OfferPurpose } from "../../catalog/model.js";
+import { listPortalOffers, listProperties } from "../../catalog/catalog.js";
 import type { Database } from "../../db/client.js";
 import type { PortalFeed, PortalKeys } from "../../portals/keys.js";
-import { offerIssues, siteIssues } from "../../portals/vrsync.js";
+import { offerIssues, type PortalIssue, siteIssues } from "../../portals/vrsync.js";
 import type { SiteSettings } from "../../site/settings.js";
-import { CsrfField, formatDate, Notice, Section } from "../../views/forms.js";
+import {
+  CsrfField,
+  formatDate,
+  Notice,
+  type NoticeMessage,
+  noticeFor,
+  ok,
+  okKeep,
+  Section,
+  warn,
+} from "../../views/forms.js";
 import { Icon } from "../../views/icons.js";
 import {
   Chip,
+  type Confirmation,
   ConfirmContent,
   ConfirmLink,
   PanelHead,
   PanelPage,
   panelShell,
 } from "../../views/panel.js";
+import { type PropertyTab, propertyTabUrl } from "../../views/property-tabs.js";
+import { SharingForm, sharingRows } from "../../views/sharing.js";
 import { assetUrl } from "../assets.js";
 import { panelOf, requireOwner } from "./context.js";
 import { COPY_SCRIPT } from "./google.js";
+import { SharingBody, saveSharing } from "./sharing.js";
+
+const DISABLE_FEED: Confirmation = {
+  title: "Desligar o envio aos portais?",
+  text: "O endereço deixa de funcionar na hora, e os portais param de receber as ofertas deste site. Você pode ligar de novo depois, com outro endereço.",
+  confirmLabel: "Desligar",
+  icon: "x-circle",
+};
 
 /** Endereços da tela. */
 export const PORTALS_PANEL_PATH = "/painel/portais";
 const KEY_PATH = `${PORTALS_PANEL_PATH}/chave`;
 const DISABLE_PATH = `${PORTALS_PANEL_PATH}/desligar`;
+const SHARING_PATH = `${PORTALS_PANEL_PATH}/ofertas`;
 
-const NOTICES: Record<string, string> = {
-  ligado: "Feed ligado. Copie o endereço e cole na área de integração de cada portal.",
-  "chave-trocada":
-    "Chave trocada. O endereço antigo deixou de funcionar: informe o novo em cada portal.",
-  desligado: "Feed desligado. O endereço deixou de funcionar e os portais vão parar de ler.",
-  "nao-ligado": "O feed já estava desligado.",
-  enviada: "A oferta vai para os portais enquanto estiver publicada, disponível e sem pendência.",
-  "fora-do-feed": "A oferta não vai mais para os portais.",
-  "nao-encontrada": "Oferta não encontrada.",
+const NOTICES: Record<string, NoticeMessage> = {
+  ligado: okKeep("Envio ligado. Copie o endereço e cole na área de integração de cada portal."),
+  "chave-trocada": okKeep(
+    "Endereço trocado. O endereço antigo deixou de funcionar: informe o novo em cada portal.",
+  ),
+  desligado: ok("Envio desligado. O endereço deixou de funcionar e os portais vão parar de ler."),
+  "nao-ligado": warn("O envio já estava desligado."),
+  salva: ok("Escolha salva. Os portais recebem a mudança na próxima leitura."),
 };
 
 const Query = Type.Object(
@@ -48,17 +63,6 @@ const Query = Type.Object(
 );
 const CsrfBody = Type.Object(
   { _csrf: Type.Optional(Type.String({ maxLength: 200 })) },
-  { additionalProperties: false },
-);
-const OfferParams = Type.Object(
-  { offerId: Type.String({ format: "uuid" }) },
-  { additionalProperties: false },
-);
-const SharingBody = Type.Object(
-  {
-    _csrf: Type.Optional(Type.String({ maxLength: 200 })),
-    enviar: Type.Union([Type.Literal("1"), Type.Literal("0")]),
-  },
   { additionalProperties: false },
 );
 
@@ -80,168 +84,28 @@ export function readAgo(lastReadAt: Date | null, now = new Date()): string {
   return `lido há ${days} ${days === 1 ? "dia" : "dias"}`;
 }
 
-/** Situação de uma oferta na lista. */
-type RowState =
-  | { kind: "in-feed" }
-  | { kind: "off" }
-  | { kind: "blocked"; label: string }
-  | { kind: "issues"; messages: string[] };
+/** Aba do imóvel que resolve cada pendência. */
+const ISSUE_TABS: Record<PortalIssue["code"], PropertyTab> = {
+  city: "localizacao",
+  neighborhood: "localizacao",
+  "postal-code": "localizacao",
+  subtype: "dados",
+  title: "dados",
+  description: "dados",
+  "living-area": "dados",
+  "lot-area": "dados",
+  bedrooms: "dados",
+  bathrooms: "dados",
+  photos: "fotos",
+  "photo-size": "fotos",
+};
 
-interface OfferRow {
-  id: string;
-  propertyId: string;
-  title: string;
-  purpose: OfferPurpose;
-  shared: boolean;
-  state: RowState;
-}
-
-function offerRows(
-  properties: PropertyWithOffers[],
-  issues: Map<string, string[]>,
-  siteBlocked: boolean,
-): OfferRow[] {
-  return properties.flatMap((property) =>
-    property.offers.map((offer): OfferRow => {
-      let state: RowState;
-      if (offer.status === "draft") {
-        state = { kind: "blocked", label: "Rascunho: entra ao ser publicada" };
-      } else if (offer.status === "withdrawn") {
-        state = { kind: "blocked", label: "Retirada do site" };
-      } else if (!offer.available) {
-        state = { kind: "blocked", label: "Indisponível: sai do feed sozinha" };
-      } else if (!offer.shareOnPortals) {
-        state = { kind: "off" };
-      } else {
-        const messages = issues.get(offer.id) ?? [];
-        state =
-          messages.length > 0
-            ? { kind: "issues", messages }
-            : siteBlocked
-              ? { kind: "blocked", label: "Aguarda o e-mail do site" }
-              : { kind: "in-feed" };
-      }
-      return {
-        id: offer.id,
-        propertyId: property.id,
-        title: property.title,
-        purpose: offer.purpose,
-        shared: offer.shareOnPortals,
-        state,
-      };
-    }),
-  );
-}
-
-function RowStatus({ state }: { state: RowState }): JSX.Element {
-  switch (state.kind) {
-    case "in-feed":
-      return (
-        <Chip tone="ok" icon="check-circle">
-          No feed
-        </Chip>
-      );
-    case "off":
-      return (
-        <Chip tone="neutral" icon="eye-off">
-          Fora do feed
-        </Chip>
-      );
-    case "blocked":
-      return (
-        <Chip tone="line" icon="clock">
-          <span safe>{state.label}</span>
-        </Chip>
-      );
-    case "issues":
-      return (
-        <div class="stack">
-          <Chip tone="warn" icon="alert">
-            Pendente: os portais recusam
-          </Chip>
-          <ul class="small">
-            {state.messages.map((message) => (
-              <li safe>{message}</li>
-            ))}
-          </ul>
-        </div>
-      );
-  }
-}
-
-function OfferTable({ rows, csrf }: { rows: OfferRow[]; csrf: string }): JSX.Element {
-  if (rows.length === 0) {
-    return <p class="t2">Nenhuma oferta cadastrada ainda.</p>;
-  }
+function FeedSection({ feed, csrf }: { feed: PortalFeed; csrf: string }): JSX.Element {
   return (
-    <div class="table-wrap">
-      <table class="data-table">
-        <thead>
-          <tr>
-            <th scope="col">Oferta</th>
-            <th scope="col">Situação</th>
-            <th scope="col">Enviar</th>
-          </tr>
-        </thead>
-        <tbody>
-          {rows.map((row) => (
-            <tr data-offer={row.id}>
-              <th scope="row">
-                <a href={`/painel/imoveis/${row.propertyId}`} safe>
-                  {row.title}
-                </a>
-                <span class="small t2" safe>
-                  {` · ${OFFER_PURPOSE_LABELS[row.purpose]}`}
-                </span>
-              </th>
-              <td>
-                <RowStatus state={row.state} />
-              </td>
-              <td>
-                <form
-                  method="post"
-                  action={`${PORTALS_PANEL_PATH}/ofertas/${row.id}`}
-                  class="inline"
-                >
-                  <CsrfField token={csrf} />
-                  <input type="hidden" name="enviar" value={row.shared ? "0" : "1"} />
-                  <button type="submit" class="btn btn-secondary btn-sm">
-                    {row.shared ? "Não enviar" : "Enviar"}
-                  </button>
-                </form>
-              </td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
-    </div>
-  );
-}
-
-function FeedSection({ feed, csrf }: { feed: PortalFeed | null; csrf: string }): JSX.Element {
-  if (!feed) {
-    return (
-      <Section title="Endereço do feed">
-        <p class="row">
-          <Chip tone="line" icon="info">
-            Desligado
-          </Chip>
-          <span class="t2">Nenhum portal consegue ler as ofertas deste site.</span>
-        </p>
-        <form method="post" action={KEY_PATH} class="inline">
-          <CsrfField token={csrf} />
-          <button type="submit" class="btn btn-primary">
-            Gerar o endereço do feed
-          </button>
-        </form>
-      </Section>
-    );
-  }
-  return (
-    <Section title="Endereço do feed">
+    <Section title="Envio aos portais">
       <p class="row">
         <Chip tone="ok" icon="check-circle">
-          <span safe>{`Ativo · ${readAgo(feed.lastReadAt)}`}</span>
+          <span safe>{`Ligado · ${readAgo(feed.lastReadAt)}`}</span>
         </Chip>
         <span class="small t2" safe>
           {feed.lastReadAt
@@ -255,34 +119,47 @@ function FeedSection({ feed, csrf }: { feed: PortalFeed | null; csrf: string }):
           class="input"
           readonly
           value={feed.url}
-          aria-label="Endereço do feed para os portais"
+          aria-label="Endereço para os portais"
           size="60"
           autocomplete="off"
           spellcheck="false"
         />
       </p>
       <p class="hint">
-        Cole este endereço na área de integração do portal (formato VRSync). Trocar a chave corta o
-        acesso de quem tem o endereço antigo.
+        Cole este endereço na área de integração de cada portal. Se ele perguntar o formato, é
+        VRSync.
       </p>
       <div class="row">
+        <a class="btn btn-secondary btn-sm" href={KEY_PATH}>
+          Trocar o endereço
+        </a>
         <ConfirmLink
-          href={KEY_PATH}
-          action={KEY_PATH}
-          csrf={csrf}
-          message="Trocar a chave? O endereço atual deixa de funcionar na hora, e cada portal precisa receber o novo."
-          label="Trocar a chave"
-          confirmLabel="Trocar a chave"
-        />
-        <ConfirmLink
+          {...DISABLE_FEED}
           href={DISABLE_PATH}
           action={DISABLE_PATH}
           csrf={csrf}
-          message="Desligar o feed? O endereço deixa de funcionar na hora."
-          label="Desligar o feed"
-          confirmLabel="Desligar"
+          label="Desligar"
         />
       </div>
+    </Section>
+  );
+}
+
+/** Envio desligado: só como ligar. Nada é dito sobre ofertas, porque nenhuma sai do site. */
+function TurnOnSection({ csrf }: { csrf: string }): JSX.Element {
+  return (
+    <Section title="Como ligar">
+      <ol class="how-to">
+        <li>Ligue o envio. O painel mostra um endereço.</li>
+        <li>Cole o endereço na área de integração do portal em que você anuncia.</li>
+        <li>O portal passa a ler seus anúncios e a atualizar sozinho.</li>
+      </ol>
+      <form method="post" action={KEY_PATH} class="inline">
+        <CsrfField token={csrf} />
+        <button type="submit" class="btn btn-primary">
+          Ligar o envio
+        </button>
+      </form>
     </Section>
   );
 }
@@ -298,7 +175,7 @@ export const portalPanelRoutes: FastifyPluginAsyncTypebox<PortalPanelOptions> = 
 ) => {
   app.addHook("onRequest", requireOwner);
 
-  async function render(request: FastifyRequest, reply: FastifyReply, notice?: string) {
+  async function render(request: FastifyRequest, reply: FastifyReply, notice?: NoticeMessage) {
     const [identity, feed, properties, published] = await Promise.all([
       site.identity(),
       portals.active(db),
@@ -306,12 +183,16 @@ export const portalPanelRoutes: FastifyPluginAsyncTypebox<PortalPanelOptions> = 
       listPortalOffers(db),
     ]);
     const shell = panelShell(request, reply, identity.name);
-    const general = siteIssues(identity);
     const issues = new Map(
-      published.map((offer) => [offer.id, offerIssues(offer).map((issue) => issue.message)]),
+      published.map((offer) => [
+        offer.id,
+        offerIssues(offer).map((issue) => ({
+          message: issue.message,
+          href: propertyTabUrl(offer.propertyId, ISSUE_TABS[issue.code]),
+        })),
+      ]),
     );
-    const rows = offerRows(properties, issues, general.length > 0);
-    const inFeed = rows.filter((row) => row.state.kind === "in-feed").length;
+    const rows = sharingRows(properties, "shareOnPortals", issues);
     return (
       <PanelPage
         shell={shell}
@@ -320,34 +201,37 @@ export const portalPanelRoutes: FastifyPluginAsyncTypebox<PortalPanelOptions> = 
         scripts={[assetUrl(COPY_SCRIPT)]}
       >
         <PanelHead title="Publicar em portais" back={{ href: "/painel/google", label: "Google" }} />
-        <Notice message={notice} />
+        <Notice notice={notice} />
         <p class="t2">
-          Cadastre uma vez aqui. Os portais que aceitam o padrão VRSync leem este feed e atualizam
-          os anúncios sozinhos. O feed leva só o que o anúncio do site mostra, sem proprietário nem
-          interessados; o CEP vai junto do bairro, e os portais mostram só o bairro.
+          Cadastre uma vez aqui e os portais copiam os anúncios. Vai só o que o site mostra, mais o
+          CEP; nada do proprietário nem dos interessados.
         </p>
-        {general.map((message) => (
+        {siteIssues(identity).map((message) => (
           <div class="alert alert-warn" role="status">
             <Icon name="alert" />
             <span>
-              <span safe>{message}</span>. <a href="/painel/site">Informe em Identidade do site</a>.
+              <span safe>{message}</span>. Sem ele, nenhum anúncio vai.{" "}
+              <a href="/painel/site/canais">Informar o e-mail</a>
             </span>
           </div>
         ))}
-        <FeedSection feed={feed} csrf={shell.csrf} />
-        <Section title="Ofertas no feed" id="ofertas">
-          <p class="small t2" safe>
-            {`Toda oferta nova é enviada. ${inFeed} ${inFeed === 1 ? "oferta vai" : "ofertas vão"} para os portais agora.`}
-          </p>
-          <OfferTable rows={rows} csrf={shell.csrf} />
-        </Section>
+        {feed ? (
+          <>
+            <FeedSection feed={feed} csrf={shell.csrf} />
+            <Section title="Ofertas" id="ofertas">
+              <SharingForm action={SHARING_PATH} csrf={shell.csrf} rows={rows} />
+            </Section>
+          </>
+        ) : (
+          <TurnOnSection csrf={shell.csrf} />
+        )}
       </PanelPage>
     );
   }
 
   app.get("/", { schema: { querystring: Query } }, async (request, reply) => {
     const { aviso } = request.query;
-    const notice = aviso && Object.hasOwn(NOTICES, aviso) ? NOTICES[aviso] : undefined;
+    const notice = noticeFor(NOTICES, aviso);
     return reply.type("text/html; charset=utf-8").send(await render(request, reply, notice));
   });
 
@@ -355,14 +239,15 @@ export const portalPanelRoutes: FastifyPluginAsyncTypebox<PortalPanelOptions> = 
     const identity = await site.identity();
     const shell = panelShell(request, reply, identity.name);
     const html = (
-      <PanelPage shell={shell} title="Trocar a chave" current="google">
+      <PanelPage shell={shell} title="Trocar o endereço" current="google">
         <ConfirmContent
-          title="Trocar a chave do feed?"
-          text="O endereço atual deixa de funcionar na hora. Depois, informe o endereço novo em cada portal."
+          title="Trocar o endereço?"
+          text="O endereço atual deixa de funcionar na hora. Depois, informe o novo em cada portal."
           action={KEY_PATH}
           csrf={shell.csrf}
           cancelHref={PORTALS_PANEL_PATH}
-          confirmLabel="Trocar a chave"
+          confirmLabel="Trocar o endereço"
+          icon="refresh"
         />
       </PanelPage>
     );
@@ -381,14 +266,12 @@ export const portalPanelRoutes: FastifyPluginAsyncTypebox<PortalPanelOptions> = 
     const identity = await site.identity();
     const shell = panelShell(request, reply, identity.name);
     const html = (
-      <PanelPage shell={shell} title="Desligar o feed" current="google">
+      <PanelPage shell={shell} title="Desligar o envio" current="google">
         <ConfirmContent
-          title="Desligar o feed dos portais?"
-          text="O endereço deixa de funcionar na hora, e os portais param de receber as ofertas deste site."
+          {...DISABLE_FEED}
           action={DISABLE_PATH}
           csrf={shell.csrf}
           cancelHref={PORTALS_PANEL_PATH}
-          confirmLabel="Desligar"
         />
       </PanelPage>
     );
@@ -404,14 +287,9 @@ export const portalPanelRoutes: FastifyPluginAsyncTypebox<PortalPanelOptions> = 
     );
   });
 
-  app.post(
-    "/ofertas/:offerId",
-    { schema: { params: OfferParams, body: SharingBody } },
-    async (request, reply) => {
-      const share = request.body.enviar === "1";
-      const found = await setPortalSharing(db, request.params.offerId, share);
-      const aviso = !found ? "nao-encontrada" : share ? "enviada" : "fora-do-feed";
-      return reply.redirect(`${PORTALS_PANEL_PATH}?aviso=${aviso}#ofertas`, 303);
-    },
-  );
+  app.post("/ofertas", { schema: { body: SharingBody } }, async (request, reply) => {
+    const { oferta, enviar = [] } = request.body;
+    await saveSharing(db, "shareOnPortals", oferta, enviar);
+    return reply.redirect(`${PORTALS_PANEL_PATH}?aviso=salva`, 303);
+  });
 };

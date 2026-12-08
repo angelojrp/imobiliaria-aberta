@@ -13,7 +13,7 @@ As variáveis citadas aqui são definidas no painel da hospedagem, como as do [r
 | Entrar com Google pela conta do marketplace | você entra | não, depende de `MARKETPLACE_URL` | o pedido de login | `MARKETPLACE_URL` vazia |
 | Conexão ao marketplace | o marketplace lê | não: só depois que você conecta | as ofertas marcadas para divulgação e a versão instalada; ao conectar por redirecionamento, a chave e o endereço do feed | desconectar no painel |
 | Novidades do projeto | o site busca | sim | nada além do pedido | `NEWS_FEED_URL` vazia |
-| Estatísticas anônimas | o site envia | **não**: só se você escolher "Informar" | a lista fechada abaixo | desligar em **Painel → Estatísticas anônimas**, ou `STATS_URL` vazia |
+| Estatísticas anônimas | o site envia | **não**: só se você escolher "Informar" | a lista fechada abaixo | desligar em **Painel → Configurações → Estatísticas anônimas**, ou `STATS_URL` vazia |
 
 Toda busca e todo envio feitos pelo site partem do servidor da hospedagem. Quem recebe vê o endereço IP desse servidor, nunca o seu nem o de quem visita o site.
 
@@ -59,7 +59,7 @@ Com elas, o projeto sabe quantas instalações estão em uso, em quais versões 
   - se o site está conectado ao marketplace, se o feed dos portais está ligado e se há mais de uma pessoa na equipe (sim ou não);
   - a UF, só se você marcar essa opção à parte.
 - **O que nunca é enviado:** domínio, nome comercial, contatos, município, números exatos, e-mails, nomes, dados de quem visita, de interessados ou de proprietários, e as estatísticas dos anúncios.
-- **Ver o que foi enviado:** em **Painel → Estatísticas anônimas**, "Ver o que é enviado" mostra o conteúdo exato do último envio, com a data e o resultado, e uma prévia do próximo.
-- **Como desligar:** em **Painel → Estatísticas anônimas**, a qualquer momento; o envio para na hora, e o id e o registro do último envio são apagados. A variável `STATS_URL` vazia desliga o envio para todo o site, qualquer que seja a escolha.
+- **Ver o que foi enviado:** em **Painel → Configurações → Estatísticas anônimas**, "Ver o que é enviado" mostra o conteúdo exato do último envio, com a data e o resultado, e uma prévia do próximo.
+- **Como desligar:** em **Painel → Configurações → Estatísticas anônimas**, a qualquer momento; o envio para na hora, e o id e o registro do último envio são apagados. A variável `STATS_URL` vazia desliga o envio para todo o site, qualquer que seja a escolha.
 
 A exportação dos dados ([ADR-012](../adr/adr-012-exportacao-e-importacao-dos-dados.md)) não leva a escolha nem o id: um site novo, criado com os dados importados, pergunta de novo.

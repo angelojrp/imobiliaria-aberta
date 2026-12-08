@@ -77,6 +77,7 @@ export const shareRoutes: FastifyPluginAsyncTypebox<ShareOptions> = async (
         label: index === 0 ? "Foto principal" : `Foto ${index + 1}`,
       }));
       const page = `/painel/imoveis/${id}`;
+      const offer = `${page}/ofertas/${listing.featured.id}`;
       const purposeLinks = listing.offers.map((offer) => ({
         href: `${page}/divulgar?finalidade=${offer.purpose}`,
         label: OFFER_PURPOSE_LABELS[offer.purpose],
@@ -107,6 +108,7 @@ export const shareRoutes: FastifyPluginAsyncTypebox<ShareOptions> = async (
             image={shareImageData(listing, identity.name)}
             photos={photos}
             purposeLinks={purposeLinks}
+            print={{ ficha: `${offer}/ficha`, png: `${offer}/qr.png`, svg: `${offer}/qr.svg` }}
           />
         </PanelPage>
       );

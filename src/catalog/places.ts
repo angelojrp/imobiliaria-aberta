@@ -1,6 +1,7 @@
-import { and, eq, isNull, ne, type SQL } from "drizzle-orm";
+import { and, desc, eq, isNull, ne, type SQL } from "drizzle-orm";
 import type { Database } from "../db/client.js";
 import { cities, properties, states } from "../db/schema.js";
+import { type CatalogActor, managedPropertiesFilter } from "./access.js";
 import { normalizeSearchText } from "./model.js";
 
 /**
@@ -163,4 +164,36 @@ export async function linkLegacyCities(
     linked += result.affectedRows;
   }
   return linked;
+}
+
+/**
+ * UF e município com que um formulário novo do painel começa (#274), como
+ * valores de `state` e `cityCode`. Vale o município do último imóvel que a
+ * pessoa cadastrou ou, sem ele, do último que ela mantém; depois, a primeira
+ * cidade de atuação da Identidade que estiver na lista da UF padrão; por fim,
+ * só a UF padrão.
+ */
+export async function initialPlace(
+  db: Database,
+  actor: CatalogActor,
+  identity: { cities: readonly string[]; defaultState: string | undefined },
+): Promise<{ state?: string; cityCode?: string }> {
+  const [last] = await db
+    .select({ code: cities.ibgeCode, state: cities.stateCode })
+    .from(properties)
+    .innerJoin(cities, eq(properties.cityCode, cities.ibgeCode))
+    .where(managedPropertiesFilter(actor))
+    .orderBy(desc(eq(properties.createdByUserId, actor.userId)), desc(properties.createdAt))
+    .limit(1);
+  if (last) return { state: last.state, cityCode: String(last.code) };
+  const { defaultState } = identity;
+  if (!defaultState) return {};
+  const index = new Map(
+    (await listCities(db, defaultState)).map((city) => [normalizeSearchText(city.name), [city]]),
+  );
+  for (const text of identity.cities) {
+    const city = matchLegacyCity(text, index, defaultState);
+    if (city) return { state: defaultState, cityCode: String(city.ibgeCode) };
+  }
+  return { state: defaultState };
 }

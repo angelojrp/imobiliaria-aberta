@@ -47,6 +47,17 @@ export function PriceLine({
   );
 }
 
+/** Total do aluguel com condomínio e IPTU (#153); some quando não há total. */
+export function MonthlyTotal({ offer }: { offer: PublicOfferSummary }): JSX.Element {
+  const total = offer.terms.costs?.monthlyTotalCents;
+  if (total == null) return "";
+  return (
+    <span class="small t2" data-monthly-total safe>
+      {`Total ${formatPrice(total)}/mês com condomínio e IPTU`}
+    </span>
+  );
+}
+
 /**
  * Bloco "Quanto custa por mês" da página do imóvel (#153): aluguel, condomínio
  * e IPTU por mês e, no aluguel, o total estimado. Some quando a oferta não tem
@@ -168,13 +179,7 @@ export function ListingCard({
         </div>
         <div class="card-body">
           <PriceLine offer={listing.featured} />
-          {listing.featured.terms.costs?.monthlyTotalCents != null ? (
-            <span class="small t2" data-monthly-total safe>
-              {`Total ${formatPrice(listing.featured.terms.costs.monthlyTotalCents)}/mês com condomínio e IPTU`}
-            </span>
-          ) : (
-            ""
-          )}
+          <MonthlyTotal offer={listing.featured} />
           <h3 class="card-title">
             <a class="card-link" href={listingUrl(listing.id, highlight)} safe>
               {listing.property.title}

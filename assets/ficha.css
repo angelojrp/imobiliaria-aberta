@@ -38,7 +38,7 @@ body {
 .ficha-print {
   padding: 8px 14px;
   border: 2px solid #000;
-  border-radius: 6px;
+  border-radius: 0;
   background: #000;
   color: #fff;
   text-decoration: none;
@@ -165,7 +165,7 @@ body {
 .ficha-facts li {
   padding: 1mm 3mm;
   border: 0.3mm solid #000;
-  border-radius: 2mm;
+  border-radius: 0;
   font-weight: 600;
 }
 .ficha-desc {

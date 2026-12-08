@@ -118,6 +118,8 @@ export async function createTestApp(
     contactCap?: GlobalCap;
     /** Resumo semanal disparado pelo acesso, com o relógio do teste; desligado por padrão. */
     weeklyDigest?: { clock: () => Date };
+    /** Teto global de pedidos de proprietários por hora (#210). */
+    ownerLeadCap?: GlobalCap;
     /** Teto global de alertas por hora (#175). */
     alertCap?: GlobalCap;
     /** Avisos do alerta disparados pelas respostas (#175); desligado por padrão. */

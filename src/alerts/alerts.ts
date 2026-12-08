@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { and, eq, gt, isNotNull, isNull, lt, or } from "drizzle-orm";
+import { and, count, eq, gt, isNotNull, isNull, lt, or } from "drizzle-orm";
 import type { Database } from "../db/client.js";
 import {
   appSettings,
@@ -30,6 +30,36 @@ export async function alertNeighborhoodBySlug(
     .where(eq(neighborhoods.slug, slug))
     .limit(1);
   return row;
+}
+
+/** Alertas confirmados de um bairro: quantos, sem ler quem. */
+export async function countNeighborhoodAlerts(
+  db: Pick<Database, "select">,
+  neighborhoodId: string,
+): Promise<number> {
+  const [row] = await db
+    .select({ total: count() })
+    .from(searchAlerts)
+    .where(
+      and(eq(searchAlerts.neighborhoodId, neighborhoodId), isNotNull(searchAlerts.confirmedAt)),
+    );
+  return row?.total ?? 0;
+}
+
+/**
+ * Passa os alertas de um bairro para outro, na união dos dois (#274). Cada
+ * inscrição continua sendo a mesma linha, para o link de descadastro já enviado
+ * seguir valendo.
+ */
+export async function moveNeighborhoodAlerts(
+  db: Pick<Database, "update">,
+  fromId: string,
+  toId: string,
+): Promise<void> {
+  await db
+    .update(searchAlerts)
+    .set({ neighborhoodId: toId })
+    .where(eq(searchAlerts.neighborhoodId, fromId));
 }
 
 /** O alerta ainda vale: confirmado, ou não confirmado dentro dos 7 dias. */

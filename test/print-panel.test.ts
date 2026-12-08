@@ -198,14 +198,13 @@ describe("ficha para imprimir e QR Code da placa (#155)", async () => {
     expect(anonymous.body).not.toContain("Casa de exemplo");
   });
 
-  it("a página do imóvel mostra os botões só para oferta publicada e disponível", async () => {
+  it("a tela Divulgar tem a ficha e os downloads; a página do imóvel não (#251)", async () => {
     const { id, offerId } = await listing();
     const owner = await loginWithLink(app, mailer, users.owner.email);
-    let page = await browse(app, owner, { url: `/painel/imoveis/${id}` });
-    expect(page.body).not.toContain("Imprimir ficha");
-
     await publishOffer(db, id, offerId);
-    page = await browse(app, owner, { url: `/painel/imoveis/${id}` });
+    const edit = await browse(app, owner, { url: `/painel/imoveis/${id}` });
+    expect(edit.body).not.toContain("Imprimir ficha");
+    const page = await browse(app, owner, { url: `/painel/imoveis/${id}/divulgar` });
     expect(page.body).toContain("Imprimir ficha");
     expect(page.body).toContain(`href="${fichaUrl(id, offerId, "qr.png")}"`);
     expect(page.body).toContain(`href="${fichaUrl(id, offerId, "qr.svg")}"`);

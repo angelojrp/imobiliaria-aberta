@@ -254,7 +254,7 @@ describe("estatísticas anônimas na instalação", async () => {
     const other = await browse(app, assistant, { url: "/painel" });
     expect(other.body).not.toContain("data-stats-notice");
     // A escolha é só do dono.
-    const csrf = csrfFrom(other.body);
+    const csrf = await csrfToken(app, assistant, "/painel/seguranca");
     const denied = await browse(app, assistant, {
       method: "POST",
       url: "/painel/estatisticas-anonimas/escolha",

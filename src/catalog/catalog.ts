@@ -26,11 +26,12 @@ import {
   states,
   teamMembers,
 } from "../db/schema.js";
-import { listPublicTeam, type TeamMember } from "../site/team.js";
+import { listPublicTeam, type TeamMember, type Transaction } from "../site/team.js";
 import { localDay } from "../stats/model.js";
 import type {
   AttributeInput,
   AttributeValue,
+  DetailsInput,
   NewAttributeInput,
   OfferInput,
   OfferTermsInput,
@@ -158,6 +159,38 @@ export interface ListingAuthor {
   responsibleMemberId?: string | null;
 }
 
+/**
+ * Grava só o imóvel, sem oferta, dentro de uma transação. Sem oferta ele não
+ * aparece no site: é o rascunho da captação (#210), à espera do preço.
+ */
+export async function insertProperty(
+  tx: Transaction,
+  property: PropertyInput,
+  author: ListingAuthor | undefined,
+  now: Date,
+): Promise<string> {
+  const id = randomUUID();
+  await tx.insert(properties).values({
+    id,
+    ...property,
+    createdByUserId: author?.userId ?? null,
+    responsibleMemberId: author?.responsibleMemberId ?? null,
+    createdAt: now,
+    updatedAt: now,
+  });
+  return id;
+}
+
+/** Grava uma oferta em rascunho, dentro de uma transação. */
+export async function insertOffer(
+  tx: Transaction,
+  propertyId: string,
+  offer: OfferInput,
+  now: Date,
+): Promise<void> {
+  await tx.insert(offers).values(offerRow(propertyId, offer, now));
+}
+
 /** Cria o imóvel com a primeira oferta, em rascunho. Retorna o id do imóvel. */
 export async function createListing(
   db: Database,
@@ -166,30 +199,22 @@ export async function createListing(
   author?: ListingAuthor,
 ): Promise<string> {
   const now = new Date();
-  const id = randomUUID();
-  await db.transaction(async (tx) => {
-    await tx.insert(properties).values({
-      id,
-      ...property,
-      createdByUserId: author?.userId ?? null,
-      responsibleMemberId: author?.responsibleMemberId ?? null,
-      createdAt: now,
-      updatedAt: now,
-    });
-    await tx.insert(offers).values(offerRow(id, offer, now));
+  return db.transaction(async (tx) => {
+    const id = await insertProperty(tx, property, author, now);
+    await insertOffer(tx, id, offer, now);
+    return id;
   });
-  return id;
 }
 
 /**
- * Atualiza os dados do imóvel. Retorna false se ele não existir. Escolher um
- * bairro da lista apaga o texto antigo; sem bairro escolhido, o texto antigo
+ * Atualiza só as colunas enviadas: cada aba da edição grava a sua parte (#251).
+ * Retorna false se o imóvel não existir. Escolher um bairro da lista apaga o texto antigo; sem bairro escolhido, o texto antigo
  * fica, para linkLegacyNeighborhoods levá-lo à lista quando houver município.
  */
 export async function updateProperty(
   db: Database,
   id: string,
-  property: PropertyInput,
+  property: Partial<PropertyInput>,
 ): Promise<boolean> {
   const [result] = await db
     .update(properties)
@@ -293,41 +318,24 @@ export async function findOffer(
   return offer ?? null;
 }
 
-/**
- * Grava os custos e as condições (#153) de uma oferta, publicada ou não.
- * Retorna false se ela não existir.
- */
-export async function updateOfferTerms(
-  db: Database,
-  propertyId: string,
-  offerId: string,
-  terms: OfferTermsInput,
-): Promise<boolean> {
-  const now = new Date();
-  const [result] = await db
-    .update(offers)
-    .set({ ...termsColumns(terms), updatedAt: now })
-    .where(offerOf(propertyId, offerId));
-  if (result.affectedRows === 0) return false;
-  await touchProperty(db, propertyId, now);
-  return true;
-}
-
 async function touchProperty(db: Database, propertyId: string, now: Date) {
   await db.update(properties).set({ updatedAt: now }).where(eq(properties.id, propertyId));
 }
 
-/** Muda o preço da oferta, publicada ou não. Retorna false se ela não existir. */
-export async function updateOfferPrice(
+/**
+ * Grava o preço, os custos e as condições (#153) da oferta, publicada ou não
+ * (aba Preço e condições). A finalidade não muda. Retorna false se ela não existir.
+ */
+export async function updateOffer(
   db: Database,
   propertyId: string,
   offerId: string,
-  priceCents: number,
+  { priceCents, terms }: Pick<OfferInput, "priceCents" | "terms">,
 ): Promise<boolean> {
   const now = new Date();
   const [result] = await db
     .update(offers)
-    .set({ priceCents, updatedAt: now })
+    .set({ priceCents, ...termsColumns(terms), updatedAt: now })
     .where(offerOf(propertyId, offerId));
   if (result.affectedRows === 0) return false;
   await touchProperty(db, propertyId, now);
@@ -817,19 +825,6 @@ export async function listPortalOffers(
   });
 }
 
-/** Marca ou desmarca uma oferta para os portais. Devolve false se a oferta não existe. */
-export async function setPortalSharing(
-  db: Database,
-  offerId: string,
-  share: boolean,
-): Promise<boolean> {
-  const [found] = await db.select({ id: offers.id }).from(offers).where(eq(offers.id, offerId));
-  if (!found) return false;
-  // Sem tocar updated_at: enviar aos portais é uma escolha do dono, não uma mudança do anúncio.
-  await db.update(offers).set({ shareOnPortals: share }).where(eq(offers.id, offerId));
-  return true;
-}
-
 // ── Campos adicionais por tipo de imóvel (ADR-007) ───────────────────────────
 
 export type Attribute = typeof propertyAttributes.$inferSelect;
@@ -966,22 +961,23 @@ export async function attributesOfProperty(
 }
 
 /**
- * Grava os valores dos campos adicionais de um imóvel: null apaga o valor.
- * Só grava campos do tipo atual do imóvel. Retorna false se o imóvel não existir.
+ * Grava a aba Dados (#251): os dados do imóvel e os campos adicionais, juntos.
+ * Nos campos, null apaga o valor, e só entram os do tipo do imóvel. Retorna
+ * false se o imóvel não existir.
  */
-export async function saveAttributeValues(
+export async function updateDetails(
   db: Database,
   propertyId: string,
+  details: DetailsInput,
   values: Map<string, AttributeValue>,
 ): Promise<boolean> {
   const now = new Date();
   return db.transaction(async (tx) => {
-    const [property] = await tx
-      .select({ id: properties.id, type: properties.type })
-      .from(properties)
-      .where(eq(properties.id, propertyId))
-      .for("update");
-    if (!property) return false;
+    const [result] = await tx
+      .update(properties)
+      .set({ ...details, updatedAt: now })
+      .where(eq(properties.id, propertyId));
+    if (result.affectedRows === 0) return false;
     const ids = [...values.keys()];
     const allowed =
       ids.length === 0
@@ -992,7 +988,7 @@ export async function saveAttributeValues(
             .where(
               and(
                 inArray(propertyAttributes.id, ids),
-                eq(propertyAttributes.propertyType, property.type),
+                eq(propertyAttributes.propertyType, details.type),
               ),
             );
     for (const attribute of allowed) {
@@ -1016,7 +1012,6 @@ export async function saveAttributeValues(
         .values({ propertyId, attributeId: attribute.id, ...row })
         .onDuplicateKeyUpdate({ set: row });
     }
-    await tx.update(properties).set({ updatedAt: now }).where(eq(properties.id, propertyId));
     return true;
   });
 }
@@ -1121,14 +1116,17 @@ export function groupListings(list: PublicOffer[], purpose?: OfferPurpose): Publ
  * Imóveis que o site público pode mostrar (#74): cada um uma vez, com todas as
  * ofertas publicadas e disponíveis. O filtro de finalidade encontra o imóvel se
  * alguma oferta combinar e destaca o preço dela; tipo e localidade como em
- * listPublishedOffers. Ordem: publicação mais recente primeiro.
+ * listPublishedOffers. Ordem: publicação mais recente primeiro, com os anúncios
+ * sem foto depois dos que têm (#274).
  */
 export async function listPublishedListings(
   db: Database,
   filters: PublicOfferFilters = {},
 ): Promise<PublicListing[]> {
   const { purpose, ...rest } = filters;
-  return groupListings(await listPublishedOffers(db, rest), purpose);
+  const listings = groupListings(await listPublishedOffers(db, rest), purpose);
+  const hasPhoto = (listing: PublicListing) => listing.photos.length > 0;
+  return [...listings.filter(hasPhoto), ...listings.filter((listing) => !hasPhoto(listing))];
 }
 
 /**

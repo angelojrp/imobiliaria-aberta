@@ -68,11 +68,13 @@ import {
   type ContactFormState,
   ContactRequestBlock,
 } from "../views/contact-form.js";
+import { ERRORS_SCRIPT } from "../views/forms.js";
 import { Icon } from "../views/icons.js";
 import { photoOgUrl, photoVariantUrl, portraitImage, responsivePhoto } from "../views/images.js";
 import {
   ConditionsList,
   CostsBlock,
+  MonthlyTotal,
   PriceLine,
   PUBLIC_PHOTO_PREFIX,
   PURPOSE_BADGES,
@@ -205,7 +207,12 @@ function OtherOffer({ id, offer }: { id: string; offer: PublicOfferSummary }): J
   );
 }
 
-/** Carrossel: scroll-snap e âncoras #foto-n, funciona sem JavaScript. */
+/**
+ * Fotos do imóvel, com o mesmo HTML em toda largura e sem depender de JavaScript.
+ * No celular, carrossel com scroll-snap e âncoras #foto-n. A partir de 880 px,
+ * mosaico (#257): as três primeiras fotos, cada uma um link para a tela cheia, e
+ * "Ver N fotos".
+ */
 function Gallery({ listing }: { listing: PublicListing }): JSX.Element {
   const photos = listing.photos;
   const total = photos.length;
@@ -217,6 +224,8 @@ function Gallery({ listing }: { listing: PublicListing }): JSX.Element {
           {photos.map((photo, index) => {
             const image = responsivePhoto(PUBLIC_PHOTO_PREFIX, photo, 1200);
             const n = index + 1;
+            // Mosaico: a principal ocupa dois terços (ou tudo, se for a única); as outras, um terço.
+            const wide = index > 0 ? 376 : total > 1 ? 752 : 1136;
             return (
               <figure
                 class="gal-slide"
@@ -227,7 +236,7 @@ function Gallery({ listing }: { listing: PublicListing }): JSX.Element {
                 <img
                   src={image.src}
                   srcset={image.srcset}
-                  sizes="(min-width: 880px) 1136px, 100vw"
+                  sizes={`(min-width: 880px) ${wide}px, 100vw`}
                   width={image.width}
                   height={image.height}
                   alt={n === 1 ? `Foto principal: ${title}` : `Foto ${n} de ${title}`}
@@ -256,12 +265,22 @@ function Gallery({ listing }: { listing: PublicListing }): JSX.Element {
                   data-lightbox={String(index)}
                 >
                   <Icon name="photo" size={18} />
-                  Tela cheia
+                  <span>
+                    Tela cheia<span class="sr-only" safe>{`: foto ${n}`}</span>
+                  </span>
                 </a>
               </figure>
             );
           })}
         </div>
+        <a
+          class="btn btn-secondary btn-sm gal-all"
+          href={`/imoveis/${listing.id}/fotos`}
+          data-lightbox="0"
+        >
+          <Icon name="photo" size={18} />
+          {total > 1 ? `Ver ${total} fotos` : "Ver foto inteira"}
+        </a>
         {total > 1 ? (
           <ul class="gal-thumbs" aria-label="Miniaturas">
             {photos.map((photo, index) => (
@@ -602,24 +621,20 @@ function ListingPage({
   const fullPlace = locationText(listing.location);
   const point = listing.location.point;
   const features = characteristicItems(property);
-  const featureLabels: Record<string, string> = {
-    bed: "quartos",
-    bath: "banheiros",
-    car: "vagas",
-    area: "área útil",
-    land: "terreno",
-  };
 
   const priceBlock = (
     <>
-      <span class="small t2" safe>
-        {PRICE_LABELS[featured.purpose]}
+      <span class="pp-label">
+        <span class="small t2" safe>
+          {PRICE_LABELS[featured.purpose]}
+        </span>
+        <span class="avail">
+          <Icon name="check-circle" size={18} />
+          Disponível
+        </span>
       </span>
       <PriceLine offer={featured} large />
-      <span class="avail">
-        <Icon name="check-circle" size={18} />
-        Disponível
-      </span>
+      <MonthlyTotal offer={featured} />
       {others.map((offer) => (
         <OtherOffer id={listing.id} offer={offer} />
       ))}
@@ -689,36 +704,20 @@ function ListingPage({
               {priceBlock}
               <a class="btn btn-secondary contact-req-jump" href={`#${CONTACT_FORM_ID}`}>
                 <Icon name="clock" size={18} />
-                Quero visitar este imóvel
+                Marcar uma visita
               </a>
             </div>
           </div>
           {features.length > 0 ? (
             <ul class="facts" aria-label="Características">
-              {features.map((feature) => {
-                const [value, ...rest] = feature.text.split(" ");
-                const label =
-                  feature.icon === "area" || feature.icon === "land"
-                    ? featureLabels[feature.icon]
-                    : rest.join(" ");
-                const shown =
-                  feature.icon === "area" || feature.icon === "land"
-                    ? `${value} m²`
-                    : (value ?? "");
-                return (
-                  <li class="fact">
-                    <span class="ic">
-                      <Icon name={feature.icon} />
-                    </span>
-                    <span>
-                      <b class="num" safe>
-                        {shown}
-                      </b>
-                      <small safe>{label}</small>
-                    </span>
-                  </li>
-                );
-              })}
+              {features.map((feature) => (
+                <li>
+                  <Icon name={feature.icon} />
+                  <span class="num" safe>
+                    {feature.icon === "area" ? `${feature.text} de área útil` : feature.text}
+                  </span>
+                </li>
+              ))}
             </ul>
           ) : (
             ""
@@ -787,7 +786,7 @@ function ListingPage({
           </div>
         </div>
         <aside class="pp-aside" aria-label="Preço e contato">
-          <div class="box stack show-wide-flex">
+          <div class="pp-buy show-wide-flex">
             {priceBlock}
             {chatUrl ? (
               <a class="btn btn-primary btn-lg btn-block" href={chatUrl} rel="nofollow">
@@ -797,10 +796,6 @@ function ListingPage({
             ) : (
               ""
             )}
-            <a class="btn btn-secondary btn-block" href={shareUrl} rel="noopener noreferrer">
-              <Icon name="share" size={18} />
-              Compartilhar
-            </a>
           </div>
           <ContactRequestBlock listingId={listing.id} state={contact} chatUrl={chatUrl} />
           <div class="show-wide">
@@ -997,6 +992,7 @@ export const listingRoutes: FastifyPluginAsyncTypebox<ListingOptions> = async (
         scripts={[
           ...(listing.photos.length > 0 ? [assetUrl(GALLERY_SCRIPT)] : []),
           ...(mediaLinks(listing).length > 0 ? [assetUrl(MEDIA_SCRIPT)] : []),
+          ...(contact.mode === "form" && contact.errors ? [assetUrl(ERRORS_SCRIPT)] : []),
         ]}
         meta={{
           description: listingSeoDescription(listing),

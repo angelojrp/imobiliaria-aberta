@@ -1,6 +1,7 @@
 import type { FastifyRequest } from "fastify";
 import type { Auth } from "./auth.js";
 import { authHeaders } from "./fastify.js";
+import { PANEL_PATH } from "./return-to.js";
 import { normalizeEmail } from "./users.js";
 
 /**
@@ -12,10 +13,12 @@ export async function sendAccessLink(
   auth: Auth,
   request: FastifyRequest,
   email: string,
+  /** Página do painel para depois do login, já conferida por safeReturnTo. */
+  target: string = PANEL_PATH,
 ): Promise<boolean> {
   try {
     await auth.api.signInMagicLink({
-      body: { email: normalizeEmail(email), callbackURL: "/painel" },
+      body: { email: normalizeEmail(email), callbackURL: target },
       headers: authHeaders(request),
     });
     return true;

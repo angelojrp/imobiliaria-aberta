@@ -16,7 +16,22 @@ import { REPORT_LINK_DAYS, type ReportLinkState } from "../owners/report.js";
 import { formatWhatsapp, whatsappUrl } from "../site/settings.js";
 import { CsrfField, Section } from "./forms.js";
 import { Icon } from "./icons.js";
-import { Chip, ConfirmLink } from "./panel.js";
+import { Chip, type Confirmation, ConfirmLink } from "./panel.js";
+import { MoreLink, PENDING_LIMIT } from "./pending.js";
+import { propertyTabUrl } from "./property-tabs.js";
+
+/** Confirmações da aba Proprietário. */
+export const REVOKE_REPORT: Confirmation = {
+  title: "Revogar o link do relatório?",
+  text: "Quem tem o link deixa de abrir o relatório agora. Você pode gerar um link novo depois.",
+  confirmLabel: "Revogar link",
+  icon: "x-circle",
+};
+export const ERASE_OWNER: Confirmation = {
+  title: "Apagar os dados do proprietário?",
+  text: "O nome, o telefone, o e-mail, as observações e a autorização de venda somem agora e não voltam. O imóvel e o anúncio não mudam.",
+  confirmLabel: "Apagar agora",
+};
 
 /** Campos do formulário "Proprietário", preenchidos com o que está gravado. */
 export function ownerFormValues(owner: OwnerRecord | null): FormValues {
@@ -215,17 +230,16 @@ function ReportLinkBlock({
             type="submit"
             class={report.state === "ok" ? "btn btn-secondary btn-sm" : "btn btn-primary"}
           >
-            {report.state === "ok" ? "Gerar link novo" : "Enviar relatório ao proprietário"}
+            {report.state === "ok" ? "Gerar link novo" : "Gerar link do relatório"}
           </button>
         </form>
         {report.state === "ok" || report.state === "unreadable" ? (
           <ConfirmLink
+            {...REVOKE_REPORT}
             href={revoke}
             action={revoke}
             csrf={csrf}
-            message="Revogar o link do relatório? Quem tem o link deixa de abrir o relatório agora."
             label="Revogar link"
-            confirmLabel="Revogar link"
           />
         ) : (
           ""
@@ -253,15 +267,15 @@ export interface OwnerSectionProps {
   csrf: string;
   /** Dia de hoje em Brasília ("2026-12-03"), para o selo da validade. */
   today: string;
-  /** Aviso da última ação (salvo, apagado) ou do erro de formulário, dentro da aba. */
-  notice?: { text: string; tone: "ok" | "err" } | undefined;
+  /** O formulário voltou com erro: sair sem salvar perde o que foi digitado. */
+  unsaved?: boolean;
 }
 
 /**
  * Aba "Proprietário" do imóvel (#171, protótipo P13): o aviso de que a seção é
  * privada, o proprietário, a autorização de venda com o selo dos dias que
  * faltam e o "Apagar dados do proprietário". Não há contrato nem assinatura
- * (fora do MVP). O botão "Enviar relatório ao proprietário" gera o link
+ * (fora do MVP). O botão "Gerar link do relatório" gera o link
  * privado do relatório (#177).
  */
 export function OwnerSection({
@@ -273,31 +287,18 @@ export function OwnerSection({
   errors = {},
   csrf,
   today,
-  notice,
+  unsaved = false,
 }: OwnerSectionProps): JSX.Element {
   const action = `/painel/imoveis/${propertyId}/proprietario`;
   const hasAuthorization = owner?.authType && owner.expiresOn;
   return (
     <Section title="Proprietário" id="proprietario">
-      {notice?.tone === "ok" ? (
-        <div class="alert alert-ok" role="status">
-          <Icon name="check-circle" />
-          <span safe>{notice.text}</span>
-        </div>
-      ) : notice ? (
-        <div class="alert alert-err" role="alert">
-          <Icon name="x-circle" />
-          <span safe>{notice.text}</span>
-        </div>
-      ) : (
-        ""
-      )}
       <div class="alert alert-info" role="note" data-owner-private>
         <Icon name="shield" />
         <span>
-          <b>Seção privada.</b> Estes dados ficam só no painel: nunca aparecem no site, no feed nem
-          em exportações públicas. Quem vê é o dono, o assistente e os corretores que mantêm este
-          imóvel.
+          <b>Seção privada.</b> Estes dados ficam só no painel: nunca aparecem no site, nos portais
+          nem em exportações públicas. Quem vê é o dono, o assistente e os corretores que mantêm
+          este imóvel.
         </span>
       </div>
       {hasAuthorization && owner?.expiresOn ? (
@@ -310,37 +311,46 @@ export function OwnerSection({
       ) : (
         ""
       )}
-      <form method="post" action={action} class="pn-form" novalidate>
+      <form
+        method="post"
+        action={action}
+        class="pn-form"
+        novalidate
+        data-unsaved={unsaved ? "1" : ""}
+        data-step
+      >
         <CsrfField token={csrf} />
         <fieldset>
           <legend>Dados do proprietário</legend>
-          <OwnerInput
-            name="name"
-            label="Nome"
-            values={values}
-            errors={errors}
-            maxlength={OWNER_NAME_MAX}
-            required
-          />
-          <OwnerInput
-            name="phone"
-            label="Telefone"
-            values={values}
-            errors={errors}
-            type="tel"
-            inputmode="tel"
-            maxlength={20}
-            hint="com DDD, ex.: (11) 90000-0000"
-          />
-          <OwnerInput
-            name="email"
-            label="E-mail"
-            values={values}
-            errors={errors}
-            type="email"
-            inputmode="email"
-            maxlength={254}
-          />
+          <div class="field-row field-row-wide">
+            <OwnerInput
+              name="name"
+              label="Nome"
+              values={values}
+              errors={errors}
+              maxlength={OWNER_NAME_MAX}
+              required
+            />
+            <OwnerInput
+              name="phone"
+              label="Telefone"
+              values={values}
+              errors={errors}
+              type="tel"
+              inputmode="tel"
+              maxlength={20}
+              hint="com DDD, ex.: (11) 90000-0000"
+            />
+            <OwnerInput
+              name="email"
+              label="E-mail"
+              values={values}
+              errors={errors}
+              type="email"
+              inputmode="email"
+              maxlength={254}
+            />
+          </div>
           <p>
             <label>
               Observações{" "}
@@ -385,23 +395,31 @@ export function OwnerSection({
             </label>{" "}
             <FieldError name="authType" errors={errors} />
           </p>
-          <OwnerInput name="startsOn" label="Início" values={values} errors={errors} type="date" />
-          <OwnerInput
-            name="expiresOn"
-            label="Validade"
-            values={values}
-            errors={errors}
-            type="date"
-          />
-          <OwnerInput
-            name="commission"
-            label="Comissão combinada (%)"
-            values={values}
-            errors={errors}
-            inputmode="decimal"
-            maxlength={7}
-            hint="ex.: 6 ou 5,5"
-          />
+          <div class="field-row field-row-wide">
+            <OwnerInput
+              name="startsOn"
+              label="Início"
+              values={values}
+              errors={errors}
+              type="date"
+            />
+            <OwnerInput
+              name="expiresOn"
+              label="Validade"
+              values={values}
+              errors={errors}
+              type="date"
+            />
+            <OwnerInput
+              name="commission"
+              label="Comissão combinada (%)"
+              values={values}
+              errors={errors}
+              inputmode="decimal"
+              maxlength={7}
+              hint="ex.: 6 ou 5,5"
+            />
+          </div>
           <p>
             <label>
               <input
@@ -432,12 +450,11 @@ export function OwnerSection({
       {owner ? (
         <p>
           <ConfirmLink
+            {...ERASE_OWNER}
             href={`${action}/apagar`}
             action={`${action}/apagar`}
             csrf={csrf}
-            message="Apagar o nome, o telefone, o e-mail, as observações e a autorização deste proprietário? Os dados somem agora e não voltam."
             label="Apagar dados do proprietário"
-            confirmLabel="Apagar agora"
           />
         </p>
       ) : (
@@ -447,9 +464,6 @@ export function OwnerSection({
   );
 }
 
-/** Quantas autorizações a pendência lista; o resto vira só a contagem. */
-const PENDING_LIMIT = 5;
-
 /**
  * Pendência "Autorizações perto de vencer" do início do painel (#171): o imóvel,
  * o tipo e o selo da validade, com o botão para abrir a aba do proprietário.
@@ -458,11 +472,14 @@ const PENDING_LIMIT = 5;
  */
 export function ExpiringAuthorizationsPending({
   items,
+  all = false,
 }: {
   items: ExpiringAuthorization[];
+  /** Mostra todas, sem o limite. */
+  all?: boolean;
 }): JSX.Element {
   if (items.length === 0) return "";
-  const shown = items.slice(0, PENDING_LIMIT);
+  const shown = all ? items : items.slice(0, PENDING_LIMIT);
   return (
     <section class="box stack pending" aria-labelledby="pendencia-autorizacoes">
       <div class="pending-h">
@@ -485,7 +502,7 @@ export function ExpiringAuthorizationsPending({
             </span>
             <a
               class="btn btn-secondary btn-sm"
-              href={`/painel/imoveis/${item.propertyId}#proprietario`}
+              href={propertyTabUrl(item.propertyId, "proprietario")}
             >
               Abrir
             </a>
@@ -493,9 +510,11 @@ export function ExpiringAuthorizationsPending({
         ))}
       </ul>
       {items.length > shown.length ? (
-        <p class="small t2" safe>
-          {`e mais ${items.length - shown.length} no painel de cada imóvel`}
-        </p>
+        <MoreLink
+          href="/painel?ver=autorizacoes#pendencia-autorizacoes"
+          count={items.length - shown.length}
+          label="autorizações perto de vencer"
+        />
       ) : (
         ""
       )}

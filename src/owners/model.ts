@@ -25,7 +25,8 @@ export const EXPIRY_NOTICE_DAYS = 15;
 
 export const OWNER_NAME_MIN = 2;
 export const OWNER_NAME_MAX = 120;
-export const OWNER_NOTES_MAX = 500;
+/** Cabe a mensagem do pedido do site (500) com a finalidade e o bairro informado (#210). */
+export const OWNER_NOTES_MAX = 700;
 const EMAIL_MAX = 254;
 /** Comissão em pontos-base (1% = 100): de 0,01% a 100%. */
 export const COMMISSION_MAX_BP = 10_000;
