@@ -2108,17 +2108,18 @@ dialog.lb :focus-visible {
 /* ---------- Painel (#69) ---------- */
 .pn {
   display: flex;
-  flex-wrap: wrap;
-  min-height: 100vh;
-  align-items: stretch;
-}
-.pn-side {
-  flex: 1 1 100%;
-  min-width: 0;
-  display: flex;
   flex-direction: column;
-  gap: 10px;
-  padding: 12px 16px;
+  min-height: 100vh;
+  padding: 0 env(safe-area-inset-right) 0 env(safe-area-inset-left);
+}
+/* No celular, o nome do site fica no topo e o menu vira a barra inferior (#250). */
+.pn-side {
+  display: contents;
+}
+.pn-side .brand {
+  min-height: 44px;
+  margin: 0;
+  padding: 4px 16px;
   background: var(--surface);
   border-bottom: 1px solid var(--line);
 }
@@ -2133,14 +2134,30 @@ dialog.lb :focus-visible {
   font-weight: 500;
   color: var(--muted);
 }
+.pn-side .brand-sub {
+  display: none;
+}
+/* A barra ocupa lugar no fim da página: nunca cobre o último botão. */
 .pn-nav {
-  display: flex;
-  gap: 4px;
-  min-width: 0;
-  max-width: 100%;
-  margin: 0 -4px;
-  overflow-x: auto;
-  scrollbar-width: none;
+  position: sticky;
+  bottom: 0;
+  z-index: 5;
+  order: 1;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(60px, 1fr));
+  padding: 4px 4px calc(4px + env(safe-area-inset-bottom));
+  background: var(--surface);
+  border-top: 1px solid var(--line);
+}
+/* O elemento em foco para acima da barra. */
+html:has(.pn-nav) {
+  scroll-padding-bottom: calc(80px + env(safe-area-inset-bottom));
+}
+/* Tela baixa (teclado aberto, celular deitado) ou zoom alto: a barra sai do caminho. */
+@media (max-height: 420px), (max-width: 309px) {
+  .pn-nav {
+    position: static;
+  }
 }
 .pn-link {
   display: inline-flex;
@@ -2167,12 +2184,47 @@ dialog.lb :focus-visible {
   background: var(--soft);
   color: var(--ink);
 }
+.pn-nav .pn-group {
+  display: contents;
+}
+.pn-nav .pn-group-title,
+.pn-nav .pn-link {
+  display: none;
+}
+.pn-nav .pn-bar {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 2px;
+  min-width: 0;
+  min-height: 56px;
+  padding: 0;
+  font-size: 13px;
+}
+.pn-nav .pn-bar .pn-count {
+  position: absolute;
+  top: 2px;
+  left: calc(50% + 4px);
+  padding: 0 5px;
+  line-height: 18px;
+}
 .pn-group {
   display: flex;
-  gap: 4px;
+  flex-direction: column;
+}
+.pn-foot {
+  margin-top: auto;
+  padding-top: 8px;
+  border-top: 1px solid var(--line);
+}
+.pn-more-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 8px;
 }
 .pn-group-title {
-  display: none;
   padding: 10px 12px 2px;
   color: var(--text-2);
   font-size: 13px;
@@ -2188,7 +2240,8 @@ dialog.lb :focus-visible {
   line-height: 22px;
 }
 .pn-main {
-  flex: 999 1 560px;
+  flex: 1 0 auto;
+  width: 100%;
   min-width: 0;
   display: flex;
   flex-direction: column;
@@ -3631,39 +3684,66 @@ form.inline {
     gap: 24px;
     align-items: start;
   }
+  .pn {
+    flex-direction: row;
+  }
   .pn-side {
     position: sticky;
     top: 0;
+    display: flex;
     flex: 0 0 248px;
+    flex-direction: column;
+    gap: 10px;
+    min-width: 0;
     height: 100vh;
     padding: 16px 12px;
     overflow-y: auto;
+    background: var(--surface);
     border-right: 1px solid var(--line);
-    border-bottom: 0;
   }
   .pn-side .brand {
     padding: 0 12px;
+    border-bottom: 0;
   }
-  .pn-nav {
-    flex: 1 0 auto;
-    flex-direction: column;
-    gap: 0;
-    margin: 0;
-    overflow: visible;
-  }
-  .pn-group {
-    flex-direction: column;
-    gap: 0;
-  }
-  .pn-group-title {
+  .pn-side .brand-sub {
     display: block;
   }
-  .pn-foot {
-    margin-top: auto;
-    padding-top: 8px;
-    border-top: 1px solid var(--line);
+  .pn-nav {
+    position: static;
+    display: flex;
+    flex: 1 0 auto;
+    flex-direction: column;
+    padding: 0;
+    border-top: 0;
+  }
+  html:has(.pn-nav) {
+    scroll-padding-bottom: 0;
+  }
+  .pn-nav .pn-group {
+    display: flex;
+  }
+  .pn-nav .pn-group-title {
+    display: block;
+  }
+  .pn-nav .pn-group .pn-link {
+    display: flex;
+    flex-direction: row;
+    justify-content: flex-start;
+    gap: 10px;
+    min-height: 44px;
+    padding: 0 12px;
+    font-size: 15px;
+  }
+  .pn-nav .pn-more {
+    display: none;
+  }
+  .pn-nav .pn-bar .pn-count {
+    position: static;
+    padding: 0 8px;
+    line-height: 22px;
   }
   .pn-main {
+    flex: 1 1 0;
     padding: 32px 40px 48px;
   }
   .pn-head h1 {

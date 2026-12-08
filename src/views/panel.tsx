@@ -120,7 +120,7 @@ const NAV = [
 }[];
 
 /** Item do menu que a tela marca como atual. */
-export type PanelSection = (typeof NAV)[number]["items"][number]["id"];
+export type PanelSection = (typeof NAV)[number]["items"][number]["id"] | "mais";
 
 /** Contador do item Contatos; some com zero. */
 async function NewContactsCount({ shell }: { shell: PanelShell }): Promise<string> {
@@ -134,15 +134,30 @@ async function NewContactsCount({ shell }: { shell: PanelShell }): Promise<strin
   );
 }
 
-/** Itens do papel, em grupos; grupo com um só item fica sem título. */
-function NavGroups({ shell, current }: { shell: PanelShell; current: PanelSection }): JSX.Element {
+/** Itens que ficam na barra inferior do celular (#250); os demais, na página Mais. */
+const BAR_ITEMS: readonly string[] = ["inicio", "imoveis", "contatos", "agenda"];
+
+/** Grupos do menu com os itens do papel; `more` deixa só os que não estão na barra do celular. */
+function NavGroups({
+  shell,
+  current,
+  more = false,
+}: {
+  shell: PanelShell;
+  current: PanelSection;
+  more?: boolean;
+}): JSX.Element {
   return (
     <>
       {NAV.map((group) => {
         const items = (group.items as readonly NavItem[]).filter(
-          (item) => !item.ownerOnly || shell.role === "owner",
+          (item) =>
+            (!item.ownerOnly || shell.role === "owner") && !(more && BAR_ITEMS.includes(item.id)),
         );
-        const titleId = group.title && items.length > 1 ? `menu-${group.id}` : undefined;
+        if (items.length === 0) return "";
+        // Grupo com um só item fica sem título.
+        const titleId =
+          group.title && items.length > 1 ? `${more ? "mais" : "menu"}-${group.id}` : undefined;
         return (
           // biome-ignore lint/a11y/useSemanticElements: <fieldset> é de formulário; aqui o grupo é de links.
           <div
@@ -159,7 +174,7 @@ function NavGroups({ shell, current }: { shell: PanelShell; current: PanelSectio
             )}
             {items.map((item) => (
               <a
-                class="pn-link"
+                class={BAR_ITEMS.includes(item.id) ? "pn-link pn-bar" : "pn-link"}
                 href={item.href}
                 aria-current={item.id === current ? "page" : undefined}
               >
@@ -175,9 +190,19 @@ function NavGroups({ shell, current }: { shell: PanelShell; current: PanelSectio
   );
 }
 
+/** Conteúdo da página Mais (#250): os itens fora da barra do celular, nos mesmos grupos. */
+export function MoreMenu({ shell }: { shell: PanelShell }): JSX.Element {
+  return (
+    <nav class="box pn-more-list" aria-label="Mais opções">
+      <NavGroups shell={shell} current="mais" more />
+    </nav>
+  );
+}
+
 /**
- * Página do painel (ADR-008, #69): menu lateral em grupos a partir de 880 px
- * (no celular, uma faixa que rola). O mesmo HTML serve as duas larguras.
+ * Página do painel (ADR-008, #69): menu lateral em grupos a partir de 880 px;
+ * no celular, a mesma lista vira a barra inferior com os itens .pn-bar (#250).
+ * O mesmo HTML serve as duas larguras.
  */
 export function PanelPage({
   shell,
@@ -192,7 +217,11 @@ export function PanelPage({
   scripts?: string[];
 }>): JSX.Element {
   return (
-    <Layout title={`${title} · ${shell.siteName}`} scripts={[...scripts, CONFIRM_SCRIPT]}>
+    <Layout
+      title={`${title} · ${shell.siteName}`}
+      scripts={[...scripts, CONFIRM_SCRIPT]}
+      edgeToEdge
+    >
       <a class="skip" href="#conteudo">
         Pular para o conteúdo
       </a>
@@ -208,6 +237,16 @@ export function PanelPage({
           </a>
           <nav class="pn-nav" aria-label="Painel">
             <NavGroups shell={shell} current={current} />
+            <a
+              class="pn-link pn-bar pn-more"
+              href="/painel/mais"
+              aria-current={
+                current === "mais" ? "page" : BAR_ITEMS.includes(current) ? undefined : "true"
+              }
+            >
+              <Icon name="menu" />
+              <span>Mais</span>
+            </a>
           </nav>
         </aside>
         <main id="conteudo" class="pn-main">

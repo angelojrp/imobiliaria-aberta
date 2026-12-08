@@ -43,6 +43,7 @@ describe("acesso ao painel", async () => {
       "/painel/seguranca",
       "/painel/seguranca/usuarios",
       "/painel/configuracoes",
+      "/painel/mais",
     ])("GET %s leva à tela de entrada", async (url) => {
       const response = await app.inject({ url });
       expect(response.statusCode).toBe(303);
