@@ -319,6 +319,18 @@ export const neighborhoods = mysqlTable(
   ],
 );
 
+/**
+ * Endereços que um bairro já teve (#274): o do nome anterior e os dos bairros
+ * unidos a ele. A página pública redireciona cada um para o endereço atual.
+ */
+export const neighborhoodSlugs = mysqlTable("neighborhood_slugs", {
+  slug: varchar("slug", { length: 160 }).primaryKey(),
+  neighborhoodId: varchar("neighborhood_id", { length: 36 })
+    .notNull()
+    .references(() => neighborhoods.id, { onDelete: "cascade" }),
+  createdAt: datetime("created_at", { fsp: 3 }).notNull(),
+});
+
 // ─────────────────────────────────────────────────────────────────────────────
 // Catálogo (ADR-006). Um imóvel (properties) guarda o que descreve o bem; cada
 // oferta (offers) guarda a finalidade, o preço e o estado de publicação. Um

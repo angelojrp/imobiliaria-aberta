@@ -2472,6 +2472,95 @@ main.pn-main {
   background: var(--surface-2);
   font-size: 12px;
 }
+/* Lista de ajustes com página própria (Bairros): uma linha por item, o link é a linha. */
+.item-group {
+  display: grid;
+  gap: 10px;
+}
+.item-group h2 {
+  font-size: 17px;
+}
+.item-group h2 .t2 {
+  font-size: 15px;
+  font-weight: 400;
+}
+.item-list {
+  display: grid;
+  margin: 0;
+  padding: 0;
+  overflow: hidden;
+  list-style: none;
+}
+.item-list li {
+  min-width: 0;
+  box-shadow: 0 1px 0 var(--line);
+  /* Ao voltar depois de salvar, o item fica no meio da tela. */
+  scroll-margin-top: 40vh;
+}
+.item-list a {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 52px;
+  padding: 8px 12px 8px 16px;
+  color: var(--text);
+  text-decoration: none;
+}
+.item-list a:hover {
+  background: var(--surface-2);
+}
+.item-list a:focus-visible {
+  outline-offset: -3px;
+}
+.item-list .i {
+  flex: none;
+  color: var(--muted);
+}
+.item-name {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  font-weight: 600;
+}
+.item-detail {
+  color: var(--text-2);
+  font-size: 14px;
+  text-align: right;
+}
+.item-list .is-saved {
+  background: var(--ok-soft);
+}
+.item-saved {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--ok);
+  font-size: 14px;
+  font-weight: 700;
+}
+.item-saved .i {
+  color: inherit;
+}
+.link-list {
+  display: grid;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.link-list a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 32px;
+}
+@media (min-width: 880px) {
+  .item-list {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .item-list li:nth-child(odd) {
+    border-right: 1px solid var(--line);
+  }
+}
 .prop-list {
   margin: 0;
   padding: 0;
@@ -3465,11 +3554,12 @@ form.inline {
 }
 [data-city-refresh][hidden],
 [data-city-hint][hidden],
-[data-city-select][hidden],
-.combo-list[hidden] {
+.combo-list[hidden],
+[data-no-script][hidden],
+select[hidden] {
   display: none;
 }
-/* Município com busca (assets/municipios.js): um campo que abre e filtra a lista. */
+/* Município e bairro com busca (assets/municipios.js): um campo que abre e filtra a lista. */
 .combo {
   position: relative;
   display: block;

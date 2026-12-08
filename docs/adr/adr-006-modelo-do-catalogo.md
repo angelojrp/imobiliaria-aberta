@@ -224,7 +224,7 @@ O [mapeamento VRSync e RESO](../research/vrsync-reso-mapping.md) revisou o vocab
 
 Quem procura imóvel busca pelo bairro ou pela praia, e o site só tinha a busca geral. Com o bairro em texto livre, o mesmo lugar aparecia escrito de jeitos diferentes ("Centro", "centro", "Centro Histórico"), e não havia como montar uma página por bairro nem pôr cada uma no mapa do site (#152).
 
-**Lista de bairros.** A tabela `neighborhoods` guarda a lista que o dono mantém: `id`, `city_code` (o município da lista do IBGE, sem cascata), `name`, `slug` (o endereço da página, único no site) e `description` (um texto curto, até 600 caracteres, opcional). O bairro pertence a um município, porque o mesmo nome se repete entre municípios e o site pode atender mais de um. O nome é único no município sem diferença de acento, caixa ou espaços; a conferência é feita na aplicação, como a da busca (`normalizeSearchText`), porque as colações diferem entre MySQL e MariaDB. O endereço vem do nome ("Arraial d'Ajuda" → `arraial-d-ajuda`); se outro bairro já o usa, ganha o município (`centro-santa-cruz-cabralia`) e, em último caso, um número. Renomear o bairro muda o endereço.
+**Lista de bairros.** A tabela `neighborhoods` guarda a lista que o dono mantém: `id`, `city_code` (o município da lista do IBGE, sem cascata), `name`, `slug` (o endereço da página, único no site) e `description` (um texto curto, até 600 caracteres, opcional). O bairro pertence a um município, porque o mesmo nome se repete entre municípios e o site pode atender mais de um. O nome é único no município sem diferença de acento, caixa ou espaços; a conferência é feita na aplicação, como a da busca (`normalizeSearchText`), porque as colações diferem entre MySQL e MariaDB. O endereço vem do nome ("Arraial d'Ajuda" → `arraial-d-ajuda`); se outro bairro já o usa, ganha o município (`centro-santa-cruz-cabralia`) e, em último caso, um número. Renomear o bairro muda o endereço, e o antigo redireciona ([#274](#atualização--unir-bairros-e-endereços-antigos-274)).
 
 **Imóvel.** A coluna `neighborhood_id` (referência a `neighborhoods`, sem cascata) é a fonte do bairro: o site mostra o nome da lista. A coluna `neighborhood` passa a guardar só o texto antigo, enquanto `neighborhood_id` é nulo. O formulário do imóvel escolhe o bairro numa lista com os bairros de todos os municípios, agrupados por município, que funciona sem JavaScript; o servidor confere que o bairro é do município escolhido. Escolher um bairro apaga o texto antigo. A precisão de localização não muda: `neighborhood` agora exige um bairro da lista.
 
@@ -246,10 +246,19 @@ Quem procura imóvel busca pelo bairro ou pela praia, e o site só tinha a busca
 - *Lista de bairros sem município:* rejeitada. "Centro" existe em quase todo município, e o site pode atender mais de um.
 - *Deixar o texto antigo solto até o dono confirmar cada imóvel:* rejeitada. As páginas de bairro nasceriam vazias e o dono teria de recadastrar o que já digitou. Criar a lista a partir dos textos preserva o trabalho; juntar grafias diferentes fica com o dono, renomeando.
 - *Conferir o nome único com um índice no banco:* rejeitada. A comparação sem acento dependeria da colação, que difere entre MySQL e MariaDB. O índice único fica no endereço, que já é normalizado.
-- *Endereço fixo, que não muda ao renomear:* rejeitada por ora. Um endereço que não acompanha o nome confunde quem compartilha o link; renomear é raro, e o mapa do site leva o endereço novo na próxima leitura.
+- *Endereço fixo, que não muda ao renomear:* rejeitada por ora. Um endereço que não acompanha o nome confunde quem compartilha o link; desde a #274, o endereço antigo redireciona para o novo.
 - *Página com todos os imóveis do bairro, sem a busca:* rejeitada. A busca já tem os filtros de finalidade, tipo e condições; a página do bairro apresenta e leva até ela.
 
-Fora do escopo: juntar dois bairros da lista, mapa ou polígono do bairro e o bairro no feed dos portais (#174), que o [mapeamento VRSync e RESO](../research/vrsync-reso-mapping.md) aponta como lacuna.
+Fora do escopo: mapa ou polígono do bairro e o bairro no feed dos portais (#174), que o [mapeamento VRSync e RESO](../research/vrsync-reso-mapping.md) aponta como lacuna.
+
+## Atualização — unir bairros e endereços antigos (#274)
+
+A lista juntava grafias diferentes do mesmo bairro ("S. José" e "São José"), sem jeito de uni-las, e renomear um bairro quebrava os links já compartilhados.
+
+- **Unir:** `mergeNeighborhoods` passa imóveis, demandas e alertas de um bairro para outro do mesmo município, numa transação, e tira o primeiro da lista. O dono confere os números antes. Os parecidos são só uma sugestão (`similarityKey`: abreviações, acento e partículas; numeral diferente separa).
+- **Alertas:** cada inscrição continua sendo a mesma linha, para o link de descadastro já enviado valer. Quem se inscreveu pode receber os imóveis que já estavam no outro bairro.
+- **Endereços antigos:** a tabela `neighborhood_slugs` (migração 0034) guarda o endereço de antes do novo nome e o do bairro unido. `/bairros/<antigo>` e `/?bairro=<antigo>` respondem 301 para o atual, com `no-cache`, porque um bairro novo pode passar a usar o endereço: o atual sempre vence. Sem página pública no destino, `/bairros/<antigo>` responde 404, como o atual. Vão na exportação (formato 1.3).
+- **Excluir:** continua só para bairro sem imóveis; a confirmação diz quantas demandas ficam sem bairro e quantos alertas se perdem.
 
 ## Atualização — CEP e subtipo (#174)
 

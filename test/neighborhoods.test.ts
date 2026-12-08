@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { eq } from "drizzle-orm";
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import {
@@ -12,13 +13,15 @@ import type { PropertyInput } from "../src/catalog/forms.js";
 import { slugify } from "../src/catalog/model.js";
 import {
   createNeighborhood,
+  createNeighborhoods,
   DuplicateNeighborhoodError,
   linkLegacyNeighborhoods,
   listNeighborhoods,
+  similarityKey,
   updateNeighborhood,
 } from "../src/catalog/neighborhoods.js";
 import { findCity } from "../src/catalog/places.js";
-import { appSettings, neighborhoods, properties } from "../src/db/schema.js";
+import { appSettings, demands, neighborhoods, properties, searchAlerts } from "../src/db/schema.js";
 import { identityRows, SITE_KEYS } from "../src/site/settings.js";
 import {
   browse,
@@ -26,6 +29,7 @@ import {
   csrfToken,
   loginWithLink,
   type SeededUsers,
+  seedBroker,
   seedUsers,
 } from "./auth-helpers.js";
 import { createTestApp, resetAuthData, resetCatalogData, seedNeighborhood } from "./helpers.js";
@@ -126,6 +130,56 @@ describe("bairro padronizado e páginas por bairro (#176)", async () => {
       await expect(
         updateNeighborhood(db, id, { name: "cidade alta", description: "" }),
       ).rejects.toThrow(DuplicateNeighborhoodError);
+    });
+  });
+
+  describe("nomes parecidos (#274)", () => {
+    it("junta abreviações e acentos, e separa numerais", () => {
+      for (const [a, b] of [
+        ["S. José", "São José"],
+        ["Sta. Luzia", "Santa Luzia"],
+        ["Jd. América", "Jardim América"],
+        ["Vl Nova", "Vila Nova"],
+        ["V. Nova", "Vila Nova"],
+        ["Pq. das Flores", "Parque Flores"],
+        ["Jardim Ipê II", "Jd Ipê 2"],
+        ["Beira-Mar", "Beiramar"],
+      ] as const) {
+        expect(similarityKey(a), a).toBe(similarityKey(b));
+      }
+      for (const [a, b] of [
+        ["Jardim Ipê", "Jardim Ipê II"],
+        ["Jardim Ipê II", "Jardim Ipê III"],
+        ["Vila Nova", "Jardim Nova"],
+      ] as const) {
+        expect(similarityKey(a), a).not.toBe(similarityKey(b));
+      }
+    });
+  });
+
+  describe("endereço antigo (#274)", () => {
+    it("redireciona para o atual com 301, sem revelar bairro sem página", async () => {
+      const id = await seedNeighborhood(db, "Jd. América");
+      await updateNeighborhood(db, id, { name: "Jardim América", description: "" });
+      // Sem imóvel anunciado, o bairro não tem página em nenhum dos dois endereços.
+      expect((await get("/bairros/jd-america")).statusCode).toBe(404);
+      await seed({ title: "Casa", neighborhoodId: id });
+      const old = await get("/bairros/jd-america");
+      expect(old.statusCode).toBe(301);
+      expect(old.headers.location).toBe("/bairros/jardim-america");
+      expect(old.headers["cache-control"]).toBe("no-cache");
+      const search = await get("/?bairro=jd-america&finalidade=sale");
+      expect(search.statusCode).toBe(301);
+      expect(search.headers.location).toBe("/?bairro=jardim-america&finalidade=sale");
+      expect(search.headers["cache-control"]).toBe("no-cache");
+
+      // Voltar ao nome antigo e dar o nome a outro bairro não criam laço.
+      await updateNeighborhood(db, id, { name: "Jd. América", description: "" });
+      expect((await get("/bairros/jd-america")).statusCode).toBe(200);
+      expect((await get("/bairros/jardim-america")).headers.location).toBe("/bairros/jd-america");
+      const other = await seedNeighborhood(db, "Jardim América");
+      await seed({ title: "Outra", neighborhoodId: other });
+      expect((await get("/bairros/jardim-america")).statusCode).toBe(200);
     });
   });
 
@@ -335,90 +389,228 @@ describe("bairro padronizado e páginas por bairro (#176)", async () => {
   });
 
   describe("painel", () => {
-    it("o dono cria, edita e exclui bairros; o bairro com imóvel não sai", async () => {
+    const LIST = "/painel/imoveis/bairros";
+    const items = (body: string) =>
+      [...body.matchAll(/<span class="item-name">([^<]*)<\/span>/g)].map((m) => m[1]);
+
+    it("cria vários bairros de uma vez e pula os que já estão na lista", async () => {
       const jar = await loginWithLink(app, mailer, users.owner.email);
-      const empty = await browse(app, jar, { url: "/painel/imoveis/bairros" });
+      const empty = await browse(app, jar, { url: LIST });
       expect(empty.statusCode).toBe(200);
-      expect(empty.body).toContain("Nenhum bairro cadastrado.");
+      expect(empty.body).toContain("Nenhum bairro na lista ainda.");
       expect(empty.body).toContain('href="/painel/configuracoes" aria-current="page"');
 
-      const created = await post(jar, "/painel/imoveis/bairros", {
-        state: "BA",
-        cityCode: String(PORTO_SEGURO),
-        name: "  Praia   do Forte ",
-        description: "Perto do mar.",
+      const place = { state: "BA", cityCode: String(PORTO_SEGURO) };
+      const created = await post(jar, LIST, {
+        ...place,
+        names: "  Praia   do Forte \r\n\r\n- Centro\npraia do forte\n",
       });
       expect(created.statusCode).toBe(303);
-      expect(created.headers.location).toBe("/painel/imoveis/bairros?aviso=bairro-criado");
-      const [item] = await listNeighborhoods(db);
-      expect(item).toMatchObject({
-        name: "Praia do Forte",
-        slug: "praia-do-forte",
-        description: "Perto do mar.",
-      });
+      expect(created.headers.location).toBe(`${LIST}?aviso=criados&criados=2&existiam=1`);
+      expect((await listNeighborhoods(db)).map((item) => [item.name, item.slug])).toEqual([
+        ["Centro", "centro"],
+        ["Praia do Forte", "praia-do-forte"],
+      ]);
+      const list = await browse(app, jar, { url: String(created.headers.location) });
+      expect(list.body).toContain("2 bairros criados. 1 nome já estava na lista");
+      // Um município só: sem o título do grupo.
+      expect(list.body).not.toContain("<h2>");
 
-      const duplicate = await post(jar, "/painel/imoveis/bairros", {
-        state: "BA",
-        cityCode: String(PORTO_SEGURO),
-        name: "praia do forte",
-      });
-      expect(duplicate.statusCode).toBe(400);
-      expect(duplicate.body).toContain("Esse bairro já está na lista deste município.");
-
+      const many = Array.from({ length: 101 }, (_, n) => `Bairro ${n}`).join("\n");
       for (const [form, message] of [
-        [{ state: "BA", cityCode: String(PORTO_SEGURO), name: "" }, "Escreva o nome do bairro"],
-        [
-          { state: "MG", cityCode: String(PORTO_SEGURO), name: "Centro" },
-          "Escolha um município da UF escolhida.",
-        ],
-        [{ state: "BA", cityCode: "", name: "Centro" }, "Escolha o município na lista."],
-        [
-          {
-            state: "BA",
-            cityCode: String(PORTO_SEGURO),
-            name: "Centro",
-            description: "x".repeat(601),
-          },
-          "O texto pode ter até 600",
-        ],
+        [{ ...place, names: " \n " }, "Escreva o nome de pelo menos um bairro."],
+        [{ ...place, names: "Centro\n!!!" }, "A linha “!!!” não tem letra nem número."],
+        [{ ...place, names: "x".repeat(101) }, "Cada nome pode ter até 100 caracteres."],
+        [{ ...place, names: many }, "São 101 nomes. Envie até 100 por vez."],
+        [{ ...place, state: "MG", names: "Novo" }, "Escolha um município da UF escolhida."],
+        [{ ...place, cityCode: "", names: "Novo" }, "Escolha o município na lista."],
       ] as const) {
-        const response = await post(jar, "/painel/imoveis/bairros", form);
+        const response = await post(jar, LIST, form);
         expect(response.statusCode, message).toBe(400);
         expect(response.body).toContain(message);
       }
       // "Atualizar municípios" sem JavaScript remonta a tela sem gravar.
-      const refresh = await post(jar, "/painel/imoveis/bairros", {
-        state: "BA",
-        acao: "municipios",
-        name: "X",
-      });
+      const refresh = await post(jar, LIST, { state: "BA", acao: "municipios", names: "X" });
       expect(refresh.statusCode).toBe(200);
       expect(refresh.body).toContain("Porto Seguro</option>");
-      expect(await listNeighborhoods(db)).toHaveLength(1);
+      expect(refresh.body).toContain(">X</textarea>");
+      expect(await listNeighborhoods(db)).toHaveLength(2);
+    });
 
-      const id = item?.id as string;
-      const edited = await post(jar, `/painel/imoveis/bairros/${id}`, {
-        name: "Praia do Forte",
-        description: "Texto novo.",
+    it("a lista tem busca, filtros e páginas, e volta ao item salvo", async () => {
+      const porto = await findCity(db, PORTO_SEGURO);
+      const cabralia = await findCity(db, CABRALIA);
+      if (!porto || !cabralia) throw new Error("municípios de teste fora da lista");
+      const names = Array.from({ length: 90 }, (_, n) => `Vila ${String(n).padStart(2, "0")}`);
+      await createNeighborhoods(db, porto, [...names, "São José", "S. José"]);
+      await createNeighborhoods(db, cabralia, ["Coroa Vermelha"]);
+      const all = await listNeighborhoods(db);
+      const id = (name: string) => all.find((item) => item.name === name)?.id as string;
+      await seed({ title: "Casa", neighborhoodId: id("São José") });
+      const jar = await loginWithLink(app, mailer, users.owner.email);
+      const open = async (query = "") => (await browse(app, jar, { url: `${LIST}${query}` })).body;
+
+      const first = await open();
+      expect(items(first)).toHaveLength(40);
+      expect(first).toContain("1 de 3");
+      expect(first).toContain(`href="${LIST}?pagina=2"`);
+      expect(items(await open("?pagina=3"))).toHaveLength(13);
+      expect(await open("?pagina=3")).toContain("Santa Cruz Cabrália – BA");
+      expect(items(await open("?q=jose"))).toEqual(["S. José", "São José"]);
+      expect(items(await open("?q=cabralia"))).toEqual(["Coroa Vermelha"]);
+      expect(items(await open("?q=jose&filtro=sem-imovel"))).toEqual(["S. José"]);
+      expect(items(await open("?filtro=parecidos"))).toEqual(["S. José", "São José"]);
+      const none = await open(`?q=${encodeURIComponent("<b>luz")}`);
+      expect(none).toContain("Nenhum bairro para “&lt;b>luz”.");
+      expect(none).toContain(`href="${LIST}/novo?nome=%3Cb%3Eluz"`);
+
+      const saved = await post(jar, `${LIST}/${id("Vila 50")}`, {
+        name: "Vila 50",
+        description: "",
       });
-      expect(edited.headers.location).toBe("/painel/imoveis/bairros?aviso=bairro-salvo");
+      expect(saved.headers.location).toBe(
+        `${LIST}?aviso=salvo&item=${id("Vila 50")}#item-${id("Vila 50")}`,
+      );
+      const back = await open(`?aviso=salvo&item=${id("Vila 50")}`);
+      expect(back).toContain("2 de 3");
+      expect(back).toContain(`<li id="item-${id("Vila 50")}" class="is-saved">`);
+    });
 
-      // Em uso por um imóvel: não sai.
-      const property = await seed({ title: "Casa", neighborhoodId: id });
-      const inUse = await post(jar, `/painel/imoveis/bairros/${id}/excluir`);
-      expect(inUse.headers.location).toBe("/painel/imoveis/bairros?aviso=bairro-em-uso");
-      expect(await listNeighborhoods(db)).toHaveLength(1);
-      const confirm = await browse(app, jar, { url: `/painel/imoveis/bairros/${id}/excluir` });
-      expect(confirm.body).toContain("Excluir o bairro Praia do Forte?");
+    it("a página do bairro edita, mostra os imóveis e recusa o nome repetido", async () => {
+      const centro = await seedNeighborhood(db, "Centro");
+      await seedNeighborhood(db, "Cidade Alta");
+      const house = await seed({ title: "Casa Centro", neighborhoodId: centro });
+      const jar = await loginWithLink(app, mailer, users.owner.email);
+      const page = await browse(app, jar, { url: `${LIST}/${centro}` });
+      expect(page.body).toContain(`<a href="/painel/imoveis/${house.id}">Casa Centro</a>`);
+      expect(page.body).toContain('href="/bairros/centro"');
+      const duplicate = await post(jar, `${LIST}/${centro}`, { name: "cidade alta" });
+      expect(duplicate.statusCode).toBe(400);
+      expect(duplicate.body).toContain("Esse bairro já está na lista deste município.");
+      expect(duplicate.body).toContain('value="cidade alta"');
+      const long = await post(jar, `${LIST}/${centro}`, {
+        name: "Centro",
+        description: "x".repeat(601),
+      });
+      expect(long.body).toContain("O texto pode ter até 600");
+      const missing = await browse(app, jar, { url: `${LIST}/${randomUUID()}` });
+      expect(missing.headers.location).toBe(`${LIST}?aviso=nao-encontrado`);
+    });
 
+    it("excluir diz a consequência; com imóveis, leva a unir", async () => {
+      const centro = await seedNeighborhood(db, "Centro");
+      const property = await seed({ title: "Casa", neighborhoodId: centro });
+      const jar = await loginWithLink(app, mailer, users.owner.email);
+      const inUse = await post(jar, `${LIST}/${centro}/excluir`);
+      expect(inUse.headers.location).toBe(`${LIST}/${centro}/excluir`);
+      expect((await browse(app, jar, { url: `${LIST}/${centro}/excluir` })).body).toContain(
+        "Centro tem 1 imóvel",
+      );
       await db
         .update(properties)
         .set({ neighborhoodId: null })
         .where(eq(properties.id, property.id));
-      const deleted = await post(jar, `/painel/imoveis/bairros/${id}/excluir`);
-      expect(deleted.headers.location).toBe("/painel/imoveis/bairros?aviso=bairro-excluido");
+      await linkAlertAndDemand(centro);
+      const confirm = await browse(app, jar, { url: `${LIST}/${centro}/excluir` });
+      expect(confirm.body).toContain("1 demanda fica sem bairro.");
+      expect(confirm.body).toContain("1 visitante deixa de receber alertas deste bairro.");
+      // Só a contagem: a tela não mostra quem se inscreveu.
+      expect(confirm.body).not.toContain("visitante@example.test");
+      const deleted = await post(jar, `${LIST}/${centro}/excluir`);
+      expect(deleted.headers.location).toBe(`${LIST}?aviso=excluido`);
       expect(await listNeighborhoods(db)).toHaveLength(0);
     });
+
+    it("une dois bairros: imóveis, demandas, alertas e endereços passam para o destino", async () => {
+      const source = await seedNeighborhood(db, "S. José", { description: "Texto da origem." });
+      const target = await seedNeighborhood(db, "São José");
+      const elsewhere = await seedNeighborhood(db, "Centro", { cityCode: CABRALIA });
+      await updateNeighborhood(db, source, { name: "Sto. José", description: "Texto da origem." });
+      const house = await seed({ title: "Casa", neighborhoodId: source });
+      const { alertId, demandId } = await linkAlertAndDemand(source);
+      const jar = await loginWithLink(app, mailer, users.owner.email);
+
+      const page = await browse(app, jar, { url: `${LIST}/${source}` });
+      expect(page.body).toContain(`href="${LIST}/${source}/unir?destino=${target}"`);
+      const choose = await browse(app, jar, { url: `${LIST}/${source}/unir` });
+      expect(choose.body).toContain(`<option value="${target}">São José</option>`);
+      expect(choose.body).not.toContain(elsewhere);
+      const review = await browse(app, jar, { url: `${LIST}/${source}/unir?destino=${target}` });
+      expect(review.body).toContain(
+        "1 imóvel, 1 demanda e 1 alerta de visitante passam para São José.",
+      );
+
+      // Outro município, ele mesmo ou bairro inexistente: nada muda.
+      for (const destino of [elsewhere, source, randomUUID()]) {
+        const refused = await post(jar, `${LIST}/${source}/unir`, { destino });
+        expect(refused.headers.location).toBe(`${LIST}?aviso=nao-encontrado`);
+      }
+      expect(await listNeighborhoods(db)).toHaveLength(3);
+
+      const merged = await post(jar, `${LIST}/${source}/unir`, { destino: target });
+      expect(merged.headers.location).toBe(`${LIST}?aviso=unido&item=${target}`);
+      expect((await browse(app, jar, { url: String(merged.headers.location) })).body).toContain(
+        "Bairros unidos em São José.",
+      );
+      const rows = await listNeighborhoods(db);
+      expect(rows.map((item) => item.id).sort()).toEqual([target, elsewhere].sort());
+      expect(rows.find((item) => item.id === target)?.description).toBe("Texto da origem.");
+      expect((await findProperty(db, house.id))?.neighborhoodId).toBe(target);
+      const [demand] = await db.select().from(demands).where(eq(demands.id, demandId));
+      const [alert] = await db.select().from(searchAlerts).where(eq(searchAlerts.id, alertId));
+      expect(demand?.neighborhoodId).toBe(target);
+      expect(alert?.neighborhoodId).toBe(target);
+      for (const slug of ["s-jose", "sto-jose"]) {
+        const old = await get(`/bairros/${slug}`);
+        expect(old.statusCode, slug).toBe(301);
+        expect(old.headers.location).toBe("/bairros/sao-jose");
+      }
+    });
+
+    it("só o dono abre, cria, edita, une e exclui", async () => {
+      const centro = await seedNeighborhood(db, "Centro");
+      const outro = await seedNeighborhood(db, "Outro");
+      const broker = await seedBroker(db);
+      for (const email of [users.assistant.email, broker.email]) {
+        const jar = await loginWithLink(app, mailer, email);
+        for (const path of ["/novo", `/${centro}`, `/${centro}/unir`, `/${centro}/excluir`]) {
+          expect((await browse(app, jar, { url: `${LIST}${path}` })).statusCode, path).toBe(403);
+        }
+        for (const path of ["", `/${centro}`, `/${centro}/unir`, `/${centro}/excluir`]) {
+          const form = { name: "X", names: "X", destino: outro };
+          expect((await post(jar, `${LIST}${path}`, form)).statusCode, path).toBe(403);
+        }
+      }
+      for (const path of ["/novo", `/${centro}`, `/${centro}/unir`, `/${centro}/excluir`]) {
+        expect((await get(`${LIST}${path}`)).headers.location, path).toContain("/entrar");
+      }
+      expect(await listNeighborhoods(db)).toHaveLength(2);
+    });
+
+    /** Uma demanda e um alerta confirmado ligados ao bairro. */
+    async function linkAlertAndDemand(neighborhoodId: string) {
+      const now = new Date();
+      const [alertId, demandId] = [randomUUID(), randomUUID()];
+      await db.insert(demands).values({
+        id: demandId,
+        purpose: "sale",
+        cityCode: PORTO_SEGURO,
+        neighborhoodId,
+        notes: "",
+        createdAt: now,
+        updatedAt: now,
+      });
+      await db.insert(searchAlerts).values({
+        id: alertId,
+        email: "visitante@example.test",
+        neighborhoodId,
+        consentVersion: "alert-v1",
+        consentAt: now,
+        createdAt: now,
+        confirmedAt: now,
+      });
+      return { alertId, demandId };
+    }
 
     it("só o dono mantém a lista; sem sessão, vai para a entrada", async () => {
       const anonymous = await get("/painel/imoveis/bairros");
@@ -431,7 +623,7 @@ describe("bairro padronizado e páginas por bairro (#176)", async () => {
       const refused = await post(assistant, "/painel/imoveis/bairros", {
         state: "BA",
         cityCode: String(PORTO_SEGURO),
-        name: "Centro",
+        names: "Centro",
       });
       expect(refused.statusCode).toBe(403);
       expect(await listNeighborhoods(db)).toHaveLength(0);

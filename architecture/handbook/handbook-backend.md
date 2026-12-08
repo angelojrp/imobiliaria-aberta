@@ -324,7 +324,16 @@ O bairro do imóvel vem da lista que o dono mantém (`neighborhoods`, por munic�
 - **Gravar:** `PropertyInput.neighborhoodId`. Escolher um bairro apaga o texto antigo (`properties.neighborhood`); sem bairro, o texto fica e `linkLegacyNeighborhoods` o leva para a lista quando o imóvel tiver município. Não grave texto novo em `properties.neighborhood`.
 - **Exibir:** o nome sai de `neighborhoods` (`propertyLocation` no painel, `listPublishedOffers` no site). `publicLocation` devolve `neighborhoodSlug` só junto do bairro autorizado; use-o para ligar à página do bairro (`neighborhoodPath`).
 - **Páginas e contagens:** só por `listPublicNeighborhoods`/`findPublicNeighborhood` e `listPublishedListings({ neighborhoodSlug })`. Elas aplicam `neighborhoodOfferFilter`: oferta publicada, disponível e de imóvel com precisão que mostra o bairro (`NEIGHBORHOOD_PRECISIONS`). Nunca conte imóvel com precisão `city` num bairro: revelaria o bairro escondido.
-- **Endereço:** o `slug` vem de `slugify` e tem até 100 caracteres (`NEIGHBORHOOD_SLUG_MAX`), o limite de parâmetro de rota do Fastify. Renomear o bairro muda o endereço.
+- **Endereço:** o `slug` vem de `slugify` e tem até 100 caracteres (`NEIGHBORHOOD_SLUG_MAX`), o limite de parâmetro de rota do Fastify. Renomear muda o endereço, e o antigo fica em `neighborhood_slugs`.
+- **Endereço antigo (#274):** rota pública nova com o `slug` do bairro tenta `currentNeighborhoodSlug` antes do 404 e redireciona com 301 e `no-cache`.
+- **Unir (#274):** só por `mergeNeighborhoods`. Tabela nova que aponte para `neighborhoods` entra nessa transação, em `neighborhoodLinks` e nos textos de unir e excluir.
+- **Município inicial (#274):** formulário novo do painel começa com `initialPlace`: o município do último imóvel da pessoa, depois a primeira cidade de atuação da Identidade.
+
+### Lista de ajustes com página própria (#274)
+
+Bairros é o modelo: a lista usa `ItemList` ([`src/views/item-list.tsx`](../../src/views/item-list.tsx)), com uma linha por item; criar e editar têm página própria; salvar volta à lista com `?aviso=salvo&item=<id>#item-<id>`, que abre na página do item e o marca.
+
+- **Não faça:** ponha um formulário aberto para cada item da lista.
 
 ### CEP e subtipo (#174)
 
