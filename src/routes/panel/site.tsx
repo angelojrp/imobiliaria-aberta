@@ -44,6 +44,8 @@ import {
 import {
   CsrfField,
   err,
+  FieldError,
+  invalidAttrs,
   NOT_SAVED,
   NOT_SAVED_FIELDS,
   Notice,
@@ -245,26 +247,14 @@ interface PageState {
   invalidForm?: boolean;
 }
 
-function FieldError({ message }: { message: string | undefined }): JSX.Element {
-  return message ? (
-    <span class="err-msg" role="alert" safe>
-      {` ${message}`}
-    </span>
-  ) : (
-    ""
-  );
-}
-
 function ImageSection({
   kind,
   identity,
   csrf,
-  error,
 }: {
   kind: SiteImageKind;
   identity: SiteIdentity;
   csrf: string;
-  error: string | undefined;
 }): JSX.Element {
   const info = IMAGES[kind];
   const image = identity[kind];
@@ -275,7 +265,6 @@ function ImageSection({
       <p class="small t2" safe>
         {info.hint}
       </p>
-      <Notice notice={error ? err(`A imagem não foi salva. ${error}`) : undefined} />
       {image && size ? (
         <p>
           <img
@@ -348,7 +337,15 @@ function SitePage({
   const csrf = shell.csrf;
   const values = state.values ?? profileValues(identity);
   const errors = state.errors ?? {};
-  const hasErrors = state.invalidForm || Object.keys(errors).length > 0;
+  // No topo: quem envia do fim da página vê o resultado na primeira tela.
+  const refused = SITE_IMAGE_KINDS.find((kind) => state.imageErrors?.[kind]);
+  const failure = refused
+    ? err(`${IMAGES[refused].label}: a imagem não foi salva. ${state.imageErrors?.[refused]}`)
+    : state.invalidForm
+      ? NOT_SAVED
+      : Object.keys({ ...errors, ...state.aboutErrors }).length > 0
+        ? NOT_SAVED_FIELDS
+        : undefined;
   return (
     <PanelPage shell={shell} title="Identidade do site" current="configuracoes">
       <PanelHead title="Identidade do site" back={SETTINGS_BACK}>
@@ -362,12 +359,9 @@ function SitePage({
         tabs={IDENTITY_TABS}
         current={tab === "sobre" ? "/painel/site/sobre" : "/painel/site"}
       />
-      <Notice notice={state.notice} />
+      <Notice notice={failure ?? state.notice} />
       {tab === "dados" ? (
         <Section title="Dados do site" id="dados">
-          <Notice
-            notice={hasErrors ? (state.invalidForm ? NOT_SAVED : NOT_SAVED_FIELDS) : undefined}
-          />
           <form method="post" action="/painel/site" class="pn-form">
             <CsrfField token={csrf} />
             <p>
@@ -375,19 +369,27 @@ function SitePage({
                 Nome comercial{" "}
                 <input
                   name="name"
+                  {...invalidAttrs("campo-name-erro", errors.name)}
                   value={values.name}
                   maxlength={String(NAME_MAX)}
                   required
                   autocomplete="organization"
                 />
               </label>
-              <FieldError message={errors.name} />
+              <FieldError id="campo-name-erro" message={errors.name} />
             </p>
             <p>
               <label>
-                Cor principal <input name="color" type="color" value={values.color} required />
+                Cor principal{" "}
+                <input
+                  name="color"
+                  {...invalidAttrs("campo-color-erro", errors.color)}
+                  type="color"
+                  value={values.color}
+                  required
+                />
               </label>
-              <FieldError message={errors.color} />
+              <FieldError id="campo-color-erro" message={errors.color} />
             </p>
             <p>
               Qualquer cor funciona: o site ajusta os tons de botões e links para manter o texto
@@ -396,7 +398,10 @@ function SitePage({
             <p>
               <label>
                 Aparência do site{" "}
-                <select name="appearance">
+                <select
+                  name="appearance"
+                  {...invalidAttrs("campo-appearance-erro", errors.appearance)}
+                >
                   {APPEARANCES.map((option) => (
                     <option value={option} selected={(values.appearance || "auto") === option} safe>
                       {APPEARANCE_LABELS[option]}
@@ -404,23 +409,30 @@ function SitePage({
                   ))}
                 </select>
               </label>
-              <FieldError message={errors.appearance} />
+              <FieldError id="campo-appearance-erro" message={errors.appearance} />
             </p>
             <p>
               <label>
                 <span>{`Cidades de atuação (uma por linha, até ${MAX_CITIES})`}</span>
                 <br />
-                <textarea name="cities" rows="4" cols="40" required safe>
+                <textarea
+                  name="cities"
+                  {...invalidAttrs("campo-cities-erro", errors.cities)}
+                  rows="4"
+                  cols="40"
+                  required
+                  safe
+                >
                   {values.cities}
                 </textarea>
               </label>
-              <FieldError message={errors.cities} />
+              <FieldError id="campo-cities-erro" message={errors.cities} />
             </p>
             <p>{`Cada cidade com até ${CITY_MAX} caracteres. Elas aparecem no topo do site.`}</p>
             <p>
               <label>
                 UF padrão{" "}
-                <select name="state">
+                <select name="state" {...invalidAttrs("campo-state-erro", errors.state)}>
                   <option value="" selected={!values.state}>
                     Nenhuma
                   </option>
@@ -431,7 +443,7 @@ function SitePage({
                   ))}
                 </select>
               </label>
-              <FieldError message={errors.state} />
+              <FieldError id="campo-state-erro" message={errors.state} />
             </p>
             <p class="hint">
               O cadastro de imóveis já começa com a lista de municípios desta UF. Ela também resolve
@@ -442,6 +454,7 @@ function SitePage({
                 WhatsApp com DDD{" "}
                 <input
                   name="whatsapp"
+                  {...invalidAttrs("campo-whatsapp-erro", errors.whatsapp)}
                   type="tel"
                   value={values.whatsapp}
                   maxlength="25"
@@ -449,7 +462,7 @@ function SitePage({
                   autocomplete="tel"
                 />
               </label>
-              <FieldError message={errors.whatsapp} />
+              <FieldError id="campo-whatsapp-erro" message={errors.whatsapp} />
             </p>
             {SOCIAL_KEYS.map((network) => (
               <p>
@@ -457,13 +470,14 @@ function SitePage({
                   <span>{SOCIAL_NETWORKS[network].label}</span>{" "}
                   <input
                     name={network}
+                    {...invalidAttrs(`campo-${network}-erro`, errors[network])}
                     type="url"
                     value={values[network]}
                     maxlength={String(SOCIAL_URL_MAX)}
                     placeholder={`https://${SOCIAL_NETWORKS[network].domains[0]}/...`}
                   />
                 </label>
-                <FieldError message={errors[network]} />
+                <FieldError id={`campo-${network}-erro`} message={errors[network]} />
               </p>
             ))}
             <p>Deixe em branco o WhatsApp ou a rede social que não quiser mostrar.</p>
@@ -472,12 +486,13 @@ function SitePage({
                 {`Chamada da página inicial (opcional, até ${TAGLINE_MAX} caracteres)`}{" "}
                 <input
                   name="tagline"
+                  {...invalidAttrs("campo-tagline-erro", errors.tagline)}
                   value={values.tagline ?? ""}
                   maxlength={String(TAGLINE_MAX)}
                   placeholder="Imóveis à venda e para alugar em Cidade Exemplo e região"
                 />
               </label>
-              <FieldError message={errors.tagline} />
+              <FieldError id="campo-tagline-erro" message={errors.tagline} />
             </p>
             <fieldset>
               <legend>Contato (opcional; aparece na página Contato)</legend>
@@ -486,49 +501,59 @@ function SitePage({
                   E-mail{" "}
                   <input
                     name="email"
+                    {...invalidAttrs("campo-email-erro", errors.email)}
                     type="email"
                     value={values.email ?? ""}
                     maxlength={String(EMAIL_MAX)}
                     autocomplete="email"
                   />
                 </label>
-                <FieldError message={errors.email} />
+                <FieldError id="campo-email-erro" message={errors.email} />
               </p>
               <p>
                 <label>
                   Telefone com DDD{" "}
                   <input
                     name="phone"
+                    {...invalidAttrs("campo-phone-erro", errors.phone)}
                     type="tel"
                     value={values.phone ?? ""}
                     maxlength="25"
                     placeholder="(DD) 3333-0000"
                   />
                 </label>
-                <FieldError message={errors.phone} />
+                <FieldError id="campo-phone-erro" message={errors.phone} />
               </p>
               <p>
                 <label>
                   Endereço do escritório{" "}
                   <input
                     name="address"
+                    {...invalidAttrs("campo-address-erro", errors.address)}
                     value={values.address ?? ""}
                     maxlength={String(ADDRESS_MAX)}
                     placeholder="Rua Exemplo, 100 · Centro · Cidade Exemplo"
                     autocomplete="street-address"
                   />
                 </label>
-                <FieldError message={errors.address} />
+                <FieldError id="campo-address-erro" message={errors.address} />
               </p>
               <p>
                 <label>
                   <span>Horário de atendimento (até 3 linhas)</span>
                   <br />
-                  <textarea name="hours" rows="3" cols="40" maxlength={String(HOURS_MAX)} safe>
+                  <textarea
+                    name="hours"
+                    {...invalidAttrs("campo-hours-erro", errors.hours)}
+                    rows="3"
+                    cols="40"
+                    maxlength={String(HOURS_MAX)}
+                    safe
+                  >
                     {values.hours ?? ""}
                   </textarea>
                 </label>
-                <FieldError message={errors.hours} />
+                <FieldError id="campo-hours-erro" message={errors.hours} />
               </p>
             </fieldset>
             <p>
@@ -536,6 +561,7 @@ function SitePage({
                 {`Prazo de retorno aos pedidos do anúncio (opcional, até ${REPLY_DEADLINE_MAX} caracteres)`}{" "}
                 <input
                   name="replyDeadline"
+                  {...invalidAttrs("campo-replyDeadline-erro", errors.replyDeadline)}
                   value={values.replyDeadline ?? ""}
                   maxlength={String(REPLY_DEADLINE_MAX)}
                   placeholder={DEFAULT_REPLY_DEADLINE}
@@ -545,7 +571,7 @@ function SitePage({
               <span>
                 {`Aparece no e-mail de confirmação enviado a quem pede visita e informa o e-mail. Por exemplo: "até amanhã às 12h". Sem ele, o e-mail diz "${DEFAULT_REPLY_DEADLINE}".`}
               </span>
-              <FieldError message={errors.replyDeadline} />
+              <FieldError id="campo-replyDeadline-erro" message={errors.replyDeadline} />
             </p>
             <button type="submit" class="btn btn-primary">
               Salvar dados do site
@@ -556,12 +582,7 @@ function SitePage({
         <AboutSection identity={identity} csrf={csrf} state={state} />
       )}
       {SITE_IMAGE_KINDS.filter((kind) => IMAGE_TAB[kind] === tab).map((kind) => (
-        <ImageSection
-          kind={kind}
-          identity={identity}
-          csrf={csrf}
-          error={state.imageErrors?.[kind]}
-        />
+        <ImageSection kind={kind} identity={identity} csrf={csrf} />
       ))}
     </PanelPage>
   );
@@ -594,47 +615,51 @@ function AboutSection({
           "Escreva a história para a página Sobre aparecer no site e no menu."
         )}
       </p>
-      {Object.keys(errors).length > 0 ? (
-        <p role="alert">Nada foi salvo. Corrija os campos indicados.</p>
-      ) : (
-        ""
-      )}
       <form method="post" action="/painel/site/sobre" class="pn-form">
         <CsrfField token={csrf} />
         <p>
           <label>
             <span>{`Nossa história (até ${ABOUT_TEXT_MAX} caracteres)`}</span>
             <br />
-            <textarea name="aboutText" rows="8" cols="60" maxlength={String(ABOUT_TEXT_MAX)} safe>
+            <textarea
+              name="aboutText"
+              {...invalidAttrs("campo-aboutText-erro", errors.aboutText)}
+              rows="8"
+              cols="60"
+              maxlength={String(ABOUT_TEXT_MAX)}
+              safe
+            >
               {values.aboutText}
             </textarea>
           </label>
-          <FieldError message={errors.aboutText} />
+          <FieldError id="campo-aboutText-erro" message={errors.aboutText} />
         </p>
         <p>
           <label>
             Atuando desde (ano){" "}
             <input
               name="activeSince"
+              {...invalidAttrs("campo-activeSince-erro", errors.activeSince)}
               value={values.activeSince}
               inputmode="numeric"
               maxlength="4"
               placeholder="2009"
             />
           </label>
-          <FieldError message={errors.activeSince} />
+          <FieldError id="campo-activeSince-erro" message={errors.activeSince} />
         </p>
         <p>
           <label>
             CRECI{" "}
             <input
               name="creci"
+              {...invalidAttrs("campo-creci-erro", errors.creci)}
               value={values.creci}
               maxlength={String(CRECI_MAX)}
               placeholder={CRECI_PLACEHOLDER}
             />
           </label>
-          <FieldError message={errors.creci} />
+          <FieldError id="campo-creci-erro" message={errors.creci} />
         </p>
         <p>O CRECI também aparece no rodapé de todas as páginas.</p>
         <button type="submit" class="btn btn-primary">

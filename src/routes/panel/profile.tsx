@@ -22,6 +22,8 @@ import {
 import {
   CsrfField,
   err,
+  FieldError,
+  invalidAttrs,
   NOT_SAVED,
   NOT_SAVED_FIELDS,
   Notice,
@@ -93,16 +95,6 @@ function valuesOf(member: TeamMember): ContactInput {
   };
 }
 
-function FieldError({ message }: { message: string | undefined }): JSX.Element {
-  return message ? (
-    <span role="alert" safe>
-      {` ${message}`}
-    </span>
-  ) : (
-    ""
-  );
-}
-
 function ProfilePage({
   shell,
   member,
@@ -122,21 +114,24 @@ function ProfilePage({
 }): JSX.Element {
   const csrf = shell.csrf;
   const form = values ?? valuesOf(member);
+  // No topo: quem envia do fim da página vê o resultado na primeira tela.
+  const failure = photoError
+    ? err(`A foto não foi salva. ${photoError}`)
+    : invalidForm
+      ? NOT_SAVED
+      : Object.keys(errors).length > 0
+        ? NOT_SAVED_FIELDS
+        : undefined;
   return (
     <PanelPage shell={shell} title="Meu perfil" current="conta">
       <PanelHead title="Meu perfil" back={ACCOUNT_BACK} />
-      <Notice notice={notice} />
+      <Notice notice={failure ?? notice} />
       <p class="t2">
         Você aparece na Equipe como <b safe>{member.name}</b>
         {member.isPublic ? "." : ", oculto no site."} O nome, a função e a visibilidade no site
         ficam com o dono.
       </p>
       <Section title="Contatos">
-        <Notice
-          notice={
-            invalidForm ? NOT_SAVED : Object.keys(errors).length > 0 ? NOT_SAVED_FIELDS : undefined
-          }
-        />
         <form method="post" action={BASE} class="pn-form">
           <CsrfField token={csrf} />
           <p>
@@ -144,6 +139,7 @@ function ProfilePage({
               WhatsApp com DDD{" "}
               <input
                 name="whatsapp"
+                {...invalidAttrs("campo-whatsapp-erro", errors.whatsapp)}
                 type="tel"
                 value={form.whatsapp}
                 maxlength="25"
@@ -151,7 +147,7 @@ function ProfilePage({
                 required
               />
             </label>
-            <FieldError message={errors.whatsapp} />
+            <FieldError id="campo-whatsapp-erro" message={errors.whatsapp} />
           </p>
           <p class="hint">Os contatos dos anúncios dos quais você é o responsável vão para ele.</p>
           <p>
@@ -159,25 +155,27 @@ function ProfilePage({
               Instagram (opcional){" "}
               <input
                 name="instagram"
+                {...invalidAttrs("campo-instagram-erro", errors.instagram)}
                 type="url"
                 value={form.instagram}
                 maxlength="300"
                 placeholder="https://instagram.com/..."
               />
             </label>
-            <FieldError message={errors.instagram} />
+            <FieldError id="campo-instagram-erro" message={errors.instagram} />
           </p>
           <p>
             <label>
               CRECI (opcional){" "}
               <input
                 name="creci"
+                {...invalidAttrs("campo-creci-erro", errors.creci)}
                 value={form.creci}
                 maxlength={String(MEMBER_CRECI_MAX)}
                 placeholder={CRECI_PLACEHOLDER}
               />
             </label>
-            <FieldError message={errors.creci} />
+            <FieldError id="campo-creci-erro" message={errors.creci} />
           </p>
           <button type="submit" class="btn btn-primary">
             Salvar
@@ -186,7 +184,6 @@ function ProfilePage({
       </Section>
       <Section title="Foto">
         <p>Prefira uma foto quadrada, de rosto. O site apaga os metadados da imagem.</p>
-        <Notice notice={photoError ? err(`A foto não foi salva. ${photoError}`) : undefined} />
         <div class="member-preview">
           <MemberPhoto member={member} size={160} prefix={PHOTO_PREFIX} />
         </div>

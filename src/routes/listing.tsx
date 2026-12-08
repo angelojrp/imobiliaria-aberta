@@ -68,6 +68,7 @@ import {
   type ContactFormState,
   ContactRequestBlock,
 } from "../views/contact-form.js";
+import { ERRORS_SCRIPT } from "../views/forms.js";
 import { Icon } from "../views/icons.js";
 import { photoOgUrl, photoVariantUrl, portraitImage, responsivePhoto } from "../views/images.js";
 import {
@@ -991,6 +992,7 @@ export const listingRoutes: FastifyPluginAsyncTypebox<ListingOptions> = async (
         scripts={[
           ...(listing.photos.length > 0 ? [assetUrl(GALLERY_SCRIPT)] : []),
           ...(mediaLinks(listing).length > 0 ? [assetUrl(MEDIA_SCRIPT)] : []),
+          ...(contact.mode === "form" && contact.errors ? [assetUrl(ERRORS_SCRIPT)] : []),
         ]}
         meta={{
           description: listingSeoDescription(listing),
