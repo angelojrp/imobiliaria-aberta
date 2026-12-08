@@ -387,7 +387,7 @@ describe("pedido do proprietário pelo site (#210)", async () => {
       for (const url of ["/painel", "/painel/contatos?vista=etapas"]) {
         expect((await browse(app, jar, { url })).body, url).toContain("Olga Prado · captação");
       }
-      const stage = await browse(app, jar, { url: `/painel/contatos/${id}/etapa` });
+      const stage = await browse(app, jar, { url: `/painel/contatos/${id}/etapa?etapa=lost` });
       expect(stage.body).toContain("Fechou com outro corretor");
       expect(await listOpenContacts(db, ownerActor())).toHaveLength(0);
       const agenda = await browse(app, jar, { url: `/painel/agenda?contato=${id}` });

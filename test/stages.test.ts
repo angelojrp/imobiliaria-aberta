@@ -170,7 +170,7 @@ describe("etapas dos contatos (#170)", async () => {
 
     it("sugere um passo por etapa", () => {
       expect(nextStep({ ...base, status: "new", nextVisit: null }, now)).toBe(
-        "Responder: há 25 min",
+        "Responder (chegou há 25 min)",
       );
       expect(nextStep({ ...base, status: "talking", nextVisit: null }, now)).toBe("Propor visita");
       expect(nextStep({ ...base, status: "proposal", nextVisit: null }, now)).toBe(
@@ -278,14 +278,18 @@ describe("etapas dos contatos (#170)", async () => {
       const id = await seedContact(sale.id);
       const jar = await loginWithLink(app, mailer, team.assistant.email);
       const detail = await browse(app, jar, { url: `/painel/contatos/${id}` });
-      expect(detail.body).toContain(`href="/painel/contatos/${id}/etapa"`);
       expect(detail.body).toContain("Próximo passo:");
-      expect(detail.body).toContain("Responder: agora");
+      expect(detail.body).toContain("Responder (chegou agora)");
+      // Os botões estão no próprio contato e na página aberta pelo quadro; a etapa atual não é botão.
       const form = await browse(app, jar, { url: `/painel/contatos/${id}/etapa` });
       expect(form.statusCode).toBe(200);
-      expect(form.body).toContain('name="etapa"');
-      expect(form.body).toContain('name="motivo"');
-      expect(form.body).toContain('<option value="visit_scheduled">Visita marcada</option>');
+      for (const body of [detail.body, form.body]) {
+        expect(body).toContain('<span class="stage" aria-current="step">Novo</span>');
+        expect(body).toContain('name="etapa" value="visit_scheduled">Visita marcada</button>');
+        expect(body).toContain(`href="/painel/contatos/${id}/etapa?etapa=lost"`);
+        // O motivo só aparece em Perdido.
+        expect(body).not.toContain('name="motivo"');
+      }
       const response = await browse(app, jar, {
         method: "POST",
         url: `/painel/contatos/${id}/etapa`,
@@ -299,14 +303,19 @@ describe("etapas dos contatos (#170)", async () => {
       expect(after.body).toContain("Levar proposta ao proprietário");
     });
 
-    it("a página da etapa abre já com a etapa escolhida na URL", async () => {
+    it("Perdido abre a página com um botão por motivo", async () => {
       const { sale } = await seedListing();
       const id = await seedContact(sale.id);
       const jar = await loginWithLink(app, mailer, team.owner.email);
       const page = await browse(app, jar, {
         url: `/painel/contatos/${id}/etapa?etapa=lost&voltar=etapas`,
       });
-      expect(page.body).toContain('<option value="lost" selected>Perdido</option>');
+      expect(page.body).toContain('name="etapa" value="lost"');
+      for (const reason of LOST_REASONS) {
+        expect(page.body).toContain(
+          `name="motivo" value="${reason}">${LOST_REASON_LABELS[reason]}</button>`,
+        );
+      }
       expect(page.body).toContain('name="voltar" value="etapas"');
     });
 
@@ -322,7 +331,7 @@ describe("etapas dos contatos (#170)", async () => {
       });
       expect(response.statusCode).toBe(400);
       expect(response.body).toContain("Escolha o motivo da perda.");
-      expect(response.body).toContain('<option value="lost" selected>Perdido</option>');
+      expect(response.body).toContain('name="motivo" value="price"');
       expect(await row(id)).toMatchObject({ status: "new", lostReason: null });
       // Um motivo fora da lista também não vale.
       const invented = await browse(app, jar, {
@@ -452,6 +461,103 @@ describe("etapas dos contatos (#170)", async () => {
     });
   });
 
+  describe("Responder no WhatsApp (#274)", () => {
+    it("registra a resposta, passa pela página do WhatsApp e deixa desfazer", async () => {
+      const { sale } = await seedListing();
+      const id = await seedContact(sale.id);
+      const jar = await loginWithLink(app, mailer, team.assistant.email);
+      const url = `/painel/contatos/${id}`;
+      const page = await browse(app, jar, { url });
+      expect(page.body).toContain(`action="${url}/responder"`);
+      expect(page.body).toContain("/assets/responder.js");
+      expect(page.body).toContain('href="tel:+5511900000000"');
+      expect(page.body).not.toContain("Desfazer");
+      const csrf = csrfFrom(page.body);
+      const noToken = await browse(app, jar, { method: "POST", url: `${url}/responder`, form: {} });
+      expect(noToken.statusCode).toBe(403);
+      expect(await row(id)).toMatchObject({ status: "new" });
+
+      const response = await browse(app, jar, {
+        method: "POST",
+        url: `${url}/responder`,
+        form: { _csrf: csrf },
+      });
+      expect(response.statusCode).toBe(303);
+      expect(response.headers.location).toBe(`${url}/whatsapp`);
+      expect(await row(id)).toMatchObject({ status: "talking" });
+      const passage = await browse(app, jar, { url: `${url}/whatsapp` });
+      expect(passage.statusCode).toBe(200);
+      expect(passage.headers.refresh).toMatch(/^0;url=https:\/\/wa\.me\/5511900000000\?text=/);
+      expect(passage.headers["content-security-policy"]).toContain("form-action 'self'");
+      expect(passage.headers["cache-control"]).toBe("no-store");
+
+      // Na volta, o contato oferece desfazer; já respondido, o WhatsApp é um link comum.
+      const back = await browse(app, jar, { url });
+      expect(back.body).toContain("Resposta registrada.");
+      expect(back.body).toContain(`action="${url}/desfazer"`);
+      expect(back.body).not.toContain(`action="${url}/responder"`);
+      const undone = await browse(app, jar, {
+        method: "POST",
+        url: `${url}/desfazer`,
+        form: { _csrf: csrf },
+      });
+      expect(undone.headers.location).toBe(`${url}?aviso=desfeito`);
+      expect(await row(id)).toMatchObject({ status: "new" });
+    });
+
+    it("responder e desfazer não mexem no contato que já avançou", async () => {
+      const { sale } = await seedListing();
+      const id = await seedContact(sale.id, { status: "proposal" });
+      const jar = await loginWithLink(app, mailer, team.owner.email);
+      const url = `/painel/contatos/${id}`;
+      const csrf = csrfFrom((await browse(app, jar, { url })).body);
+      for (const action of ["responder", "desfazer"]) {
+        const response = await browse(app, jar, {
+          method: "POST",
+          url: `${url}/${action}`,
+          form: { _csrf: csrf },
+        });
+        expect(response.statusCode).toBe(303);
+        expect(await row(id)).toMatchObject({ status: "proposal" });
+      }
+      expect((await browse(app, jar, { url })).body).not.toContain("Desfazer");
+    });
+
+    it("exige sessão, e o corretor responde só os contatos que vê", async () => {
+      const own = await seedListing("Casa do corretor", broker.memberId);
+      const other = await seedListing("Casa de outra pessoa");
+      const ownId = await seedContact(own.sale.id);
+      const otherId = await seedContact(other.sale.id, { name: "Interessado Alheio" });
+      const anonymous = await app.inject({ url: `/painel/contatos/${ownId}/whatsapp` });
+      expect(anonymous.statusCode).toBe(303);
+      expect(anonymous.headers.location).toBe("/entrar");
+      const jar = await loginWithLink(app, mailer, broker.email);
+      const csrf = csrfFrom((await browse(app, jar, { url: `/painel/contatos/${ownId}` })).body);
+      for (const id of [otherId, randomUUID(), "nao-e-um-id"]) {
+        const passage = await browse(app, jar, { url: `/painel/contatos/${id}/whatsapp` });
+        expect(passage.statusCode).toBe(404);
+        expect(passage.headers.refresh).toBeUndefined();
+        for (const action of ["responder", "desfazer"]) {
+          const response = await browse(app, jar, {
+            method: "POST",
+            url: `/painel/contatos/${id}/${action}`,
+            form: { _csrf: csrf },
+          });
+          expect(response.statusCode).toBe(404);
+          expect(response.body).not.toContain("Interessado Alheio");
+        }
+      }
+      expect(await row(otherId)).toMatchObject({ status: "new" });
+      const mine = await browse(app, jar, {
+        method: "POST",
+        url: `/painel/contatos/${ownId}/responder`,
+        form: { _csrf: csrf },
+      });
+      expect(mine.statusCode).toBe(303);
+      expect(await row(ownId)).toMatchObject({ status: "talking" });
+    });
+  });
+
   describe("quadro por etapa", () => {
     it("tem uma coluna por etapa, com a contagem e o próximo passo de cada cartão", async () => {
       const { sale } = await seedListing();
@@ -480,7 +586,7 @@ describe("etapas dos contatos (#170)", async () => {
         expect(page.body).toContain(`data-stage="${status}"`);
         expect(page.body).toContain(`>${CONTACT_STATUS_LABELS[status]}</span>`);
       }
-      expect(page.body).toContain("Responder: há 25 min");
+      expect(page.body).toContain("Responder (chegou há 25 min)");
       expect(page.body).toContain("Propor visita");
       expect(page.body).toContain("Levar proposta ao proprietário");
       expect(page.body).toContain("Marcar a oferta como indisponível");
@@ -512,7 +618,7 @@ describe("etapas dos contatos (#170)", async () => {
       expect(after.body).not.toContain("Marcar a oferta como indisponível");
     });
 
-    it("o detalhe do fechado leva ao imóvel só para quem o mantém", async () => {
+    it("ao fechar, oferece tirar o imóvel do site só a quem o mantém", async () => {
       const own = await seedListing("Casa do corretor", broker.memberId);
       const other = await seedListing("Casa de outra pessoa");
       const ownId = await seedContact(own.sale.id, { status: "closed", closedAt: new Date() });
@@ -524,12 +630,25 @@ describe("etapas dos contatos (#170)", async () => {
       });
       const jar = await loginWithLink(app, mailer, broker.email);
       const mine = await browse(app, jar, { url: `/painel/contatos/${ownId}` });
-      expect(mine.body).toContain("Marcar a oferta como indisponível");
-      expect(mine.body).toContain(`>Abrir o imóvel</a>`);
+      expect(mine.body).toContain("A oferta de venda continua no site.");
+      const action = `/painel/imoveis/${own.id}/ofertas/${own.sale.id}/indisponivel`;
+      expect(mine.body).toContain(`action="${action}"`);
       const foreign = await browse(app, jar, { url: `/painel/contatos/${assigned}` });
       expect(foreign.statusCode).toBe(200);
       expect(foreign.body).toContain("Marcar a oferta como indisponível");
-      expect(foreign.body).not.toContain("Abrir o imóvel");
+      expect(foreign.body).not.toContain("Tirar do site");
+      expect(foreign.body).not.toContain(`href="/painel/imoveis/${other.id}"`);
+      const removed = await browse(app, jar, {
+        method: "POST",
+        url: action,
+        form: { _csrf: csrfFrom(mine.body) },
+      });
+      expect(removed.statusCode).toBe(303);
+      expect(
+        (await findProperty(db, own.id))?.offers.find((o) => o.id === own.sale.id),
+      ).toMatchObject({ available: false });
+      const after = await browse(app, jar, { url: `/painel/contatos/${ownId}` });
+      expect(after.body).not.toContain("Tirar do site");
     });
 
     it("a coluna avisa quando há mais cartões do que cabem", async () => {
