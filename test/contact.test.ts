@@ -3,11 +3,10 @@ import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import { appSettings } from "../src/db/schema.js";
 import { identityRows, parseSiteProfile, SITE_KEYS } from "../src/site/settings.js";
 import {
-  browse,
   type CookieJar,
-  csrfToken,
   loginWithLink,
   type SeededUsers,
+  saveSiteBlocks,
   seedUsers,
 } from "./auth-helpers.js";
 import { createTestApp, resetAuthData } from "./helpers.js";
@@ -71,12 +70,7 @@ describe("página Contato", async () => {
   });
 
   async function save(jar: CookieJar, values: Record<string, string>) {
-    const csrf = await csrfToken(app, jar, "/painel/site");
-    return browse(app, jar, {
-      method: "POST",
-      url: "/painel/site",
-      form: { _csrf: csrf, ...base, ...values },
-    });
+    return saveSiteBlocks(app, jar, { ...base, ...values });
   }
 
   async function setting(key: string) {

@@ -14,7 +14,7 @@ import {
 } from "./auth-helpers.js";
 import { createTestApp, resetAuthData, TEST_BASE_URL } from "./helpers.js";
 
-describe("tela de Segurança", async () => {
+describe("Minha conta e usuários", async () => {
   const { app, db, mailer } = await createTestApp();
   let users: SeededUsers;
   afterAll(() => app.close());
@@ -36,11 +36,18 @@ describe("tela de Segurança", async () => {
     expect(response.body).toContain("Nenhuma passkey cadastrada");
     expect(response.body).toContain("Este aparelho");
     expect(response.body).toContain("Sair de todas as sessões");
-    expect(response.body).toContain(users.assistant.email);
-    expect(response.body).toContain(` · ${users.assistant.email} · assistente · `);
-    expect(response.body).toContain(` · ${users.owner.email} · dono · `);
+    expect(response.body).toContain('<form method="post" action="/painel/sair">');
+    // Os outros usuários ficam em Configurações (#249).
+    expect(response.body).not.toContain(users.assistant.email);
     // A sessão aparece pelo navegador e pelo sistema, não pelo User-Agent bruto.
     expect(response.body).not.toContain("Navegador Exemplo/1.0");
+
+    const list = await browse(app, jar, { url: "/painel/seguranca/usuarios" });
+    expect(list.statusCode).toBe(200);
+    expect(list.body).toContain(users.assistant.email);
+    expect(list.body).toContain("Assistente · ainda não entrou");
+    expect(list.body).toContain(users.owner.email);
+    expect(list.body).toContain("Dono · 1 sessão aberta");
   });
 
   it("encerra outra sessão da própria pessoa", async () => {
@@ -116,7 +123,7 @@ describe("tela de Segurança", async () => {
       form: { _csrf: csrf },
     });
 
-    expect(response.headers.location).toBe("/painel/seguranca?aviso=sessoes-encerradas");
+    expect(response.headers.location).toBe("/painel/seguranca/usuarios?aviso=sessoes-encerradas");
     expect((await browse(app, assistantJar, { url: "/painel" })).statusCode).toBe(303);
   });
 

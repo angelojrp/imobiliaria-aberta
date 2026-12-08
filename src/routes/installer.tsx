@@ -351,7 +351,7 @@ function PasskeyStep({
             <b>Este navegador não aceita passkey.</b> Você já está no painel por este navegador, e a
             sessão vale 7 dias, renovada a cada dia de uso. Para não perder o acesso, atualize este
             navegador ou ative o bloqueio de tela do aparelho (PIN, digital ou rosto) e cadastre a
-            passkey em Painel › Segurança, neste mesmo navegador.
+            passkey em Painel › Minha conta, neste mesmo navegador.
             {emailConfigured
               ? " Se perder o acesso, peça um link por e-mail em /entrar."
               : " Configure também o e-mail de envio, para poder receber o link de acesso."}
@@ -360,7 +360,7 @@ function PasskeyStep({
         <noscript>
           <p class="alert alert-warn">
             A passkey precisa de JavaScript. Ative o JavaScript e cadastre a passkey em Painel ›
-            Segurança, neste mesmo navegador.
+            Minha conta, neste mesmo navegador.
           </p>
         </noscript>
       </section>
@@ -626,14 +626,14 @@ export const installerRoutes: FastifyPluginAsyncTypebox<InstallerOptions> = asyn
   const emailPage = async (
     reply: FastifyReply,
     ownerEmail: string,
+    siteName: string,
     state: { values: EmailFormValues; error?: string; errors?: EmailFormErrors | undefined },
   ) =>
     page(
       <>
         <p>
-          Último passo, opcional: o e-mail de envio. Com ele, o site manda o link de acesso ao
-          painel e a recuperação por e-mail. Se ainda não tiver os dados da caixa de e-mail, pule e
-          configure depois em Painel › E-mail de envio.
+          Último passo, opcional. Se ainda não tiver a senha da caixa de e-mail, pule e configure
+          depois em Painel › Configurações › E-mails e avisos.
         </p>
         <section class="stack">
           <h2>4. Configure o e-mail de envio (opcional)</h2>
@@ -642,6 +642,7 @@ export const installerRoutes: FastifyPluginAsyncTypebox<InstallerOptions> = asyn
             csrf={reply.generateCsrf()}
             action="/instalar/email"
             ownerEmail={ownerEmail}
+            siteName={siteName}
             values={state.values}
             error={state.error}
             errors={state.errors}
@@ -702,8 +703,11 @@ export const installerRoutes: FastifyPluginAsyncTypebox<InstallerOptions> = asyn
           ),
         );
       }
+      const { name } = await site.identity();
       return reply.send(
-        await emailPage(reply, owner.user.email, { values: statusValues(email.status()) }),
+        await emailPage(reply, owner.user.email, name, {
+          values: statusValues(email.status(), name),
+        }),
       );
     },
   );
@@ -717,10 +721,7 @@ export const installerRoutes: FastifyPluginAsyncTypebox<InstallerOptions> = asyn
       onRequest: async (request, reply) => {
         const owner = await ownerOf(request, reply);
         if (!owner) {
-          return reply
-            .code(401)
-            .type("text/plain; charset=utf-8")
-            .send("Sessão inválida ou encerrada.");
+          return reply.errorPage("session-ended");
         }
         owners.set(request, owner);
       },
@@ -741,7 +742,7 @@ export const installerRoutes: FastifyPluginAsyncTypebox<InstallerOptions> = asyn
       });
       if (result.ok) return reply.redirect("/instalar/email?pronto=1", 303);
       if (result.status === 409) return reply.redirect(finalStep(), 303);
-      const html = await emailPage(reply, owner.user.email, {
+      const html = await emailPage(reply, owner.user.email, name, {
         values: typedEmailValues(request.body),
         error: result.error,
         errors: result.errors,
@@ -760,7 +761,7 @@ export const installerRoutes: FastifyPluginAsyncTypebox<InstallerOptions> = asyn
           Aberta não sabe quantos sites estão no ar nem em quais versões. Com esses números, o
           projeto sabe quantas instalações uma correção de segurança precisa alcançar e quais bancos
           e versões do Node.js manter. Nada é enviado sem a sua escolha, e você muda depois em
-          Painel › Estatísticas anônimas.
+          Painel › Configurações › Estatísticas anônimas.
         </p>
         <section class="stack">
           <h2>Estatísticas anônimas (opcional)</h2>
@@ -796,10 +797,7 @@ export const installerRoutes: FastifyPluginAsyncTypebox<InstallerOptions> = asyn
       onRequest: async (request, reply) => {
         const owner = await ownerOf(request, reply);
         if (!owner) {
-          return reply
-            .code(401)
-            .type("text/plain; charset=utf-8")
-            .send("Sessão inválida ou encerrada.");
+          return reply.errorPage("session-ended");
         }
       },
       preValidation: app.csrfProtection,

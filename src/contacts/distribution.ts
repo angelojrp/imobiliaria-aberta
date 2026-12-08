@@ -13,6 +13,8 @@ import type { TeamMember, Transaction } from "../site/team.js";
  *    espera nem metas;
  * 3. imóvel sem responsável e número do site: ninguém (null).
  *
+ * O pedido do proprietário (#210) ainda não tem imóvel: segue as regras 2 e 3.
+ *
  * O botão de WhatsApp do anúncio é um link, sem registro do toque: o rodízio
  * vale para os pedidos do formulário, e o botão de um anúncio sem responsável
  * segue no número do site.
@@ -112,14 +114,19 @@ function lockedTeam(tx: Transaction): Promise<TeamMember[]> {
  * Equipe antes de ler e mexer no ponteiro: uma mudança na tela (marcar,
  * desmarcar, excluir) só vale inteira, antes ou depois do pedido.
  */
-export async function chooseAssignee(tx: Transaction, offerId: string): Promise<string | null> {
-  const [property] = await tx
-    .select({ responsibleMemberId: properties.responsibleMemberId })
-    .from(offers)
-    .innerJoin(properties, eq(offers.propertyId, properties.id))
-    .where(eq(offers.id, offerId))
-    .limit(1);
-  if (property?.responsibleMemberId) return property.responsibleMemberId;
+export async function chooseAssignee(
+  tx: Transaction,
+  offerId: string | null,
+): Promise<string | null> {
+  if (offerId !== null) {
+    const [property] = await tx
+      .select({ responsibleMemberId: properties.responsibleMemberId })
+      .from(offers)
+      .innerJoin(properties, eq(offers.propertyId, properties.id))
+      .where(eq(offers.id, offerId))
+      .limit(1);
+    if (property?.responsibleMemberId) return property.responsibleMemberId;
+  }
   if ((await getDistribution(tx)) !== "rotation") return null;
   const team = await lockedTeam(tx);
   // Depois da trava da Equipe, a regra e o ponteiro são lidos de novo, já confirmados.

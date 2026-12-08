@@ -31,6 +31,7 @@ import { calendarFeedRoutes } from "./routes/calendar.js";
 import { contactRoutes } from "./routes/contact.js";
 import { demoHook, demoRoutes, hideDemoContacts } from "./routes/demo.js";
 import { contactErasureRoutes } from "./routes/erasure.js";
+import { registerErrorPages } from "./routes/errors.js";
 import { healthRoutes } from "./routes/health.js";
 import { homeRoutes } from "./routes/home.js";
 import { identityImageRoutes } from "./routes/identity.js";
@@ -40,6 +41,7 @@ import { loginRoutes } from "./routes/login.js";
 import { maintenanceHook } from "./routes/maintenance.js";
 import { marketplaceFeedRoutes } from "./routes/marketplace-feed.js";
 import { neighborhoodRoutes } from "./routes/neighborhoods.js";
+import { ownerLeadRoutes } from "./routes/owner-lead.js";
 import { ownerReportRoutes } from "./routes/owner-report.js";
 import { panelRoutes } from "./routes/panel/index.js";
 import { publicPhotoRoutes } from "./routes/photos.js";
@@ -71,6 +73,8 @@ export interface AppDeps {
   retention?: boolean;
   /** Teto global de pedidos do anúncio por hora; os testes passam um menor. */
   contactCap?: GlobalCap;
+  /** Teto global de pedidos de proprietários por hora (#210); os testes passam um menor. */
+  ownerLeadCap?: GlobalCap;
   /** Teto global de alertas criados por hora (#175); os testes passam um menor. */
   alertCap?: GlobalCap;
   /**
@@ -133,6 +137,7 @@ export async function buildApp(
     fetch,
     retention = true,
     contactCap,
+    ownerLeadCap,
     alertCap = createGlobalCap(ALERT_HOURLY_CAP),
     alertDispatch = true,
     weeklyDigest = true,
@@ -186,6 +191,11 @@ export async function buildApp(
     }
   });
 
+  // Identidade do site (instalador e painel); SITE_NAME vale até a instalação.
+  const site = createSiteSettings(db, config.SITE_NAME, config.DEMO_MODE);
+  // Antes das rotas: cada plugin herda o tratador de erros daqui (#274).
+  registerErrorPages(app, { site, baseUrl: config.BASE_URL });
+
   await app.register(fastifyFormbody);
   await app.register(fastifyCookie, { secret: config.AUTH_SECRET });
   await app.register(fastifyCsrfProtection, {
@@ -235,8 +245,6 @@ export async function buildApp(
     });
   }
 
-  // Identidade do site (instalador e painel); SITE_NAME vale até a instalação.
-  const site = createSiteSettings(db, config.SITE_NAME, config.DEMO_MODE);
   if (demo) await app.register(demoRoutes, { site, wizardUrl: config.UPDATE_WIZARD_URL });
 
   await app.register(healthRoutes, { db });
@@ -254,6 +262,14 @@ export async function buildApp(
     baseUrl: config.BASE_URL,
     secret: config.AUTH_SECRET,
     ...(contactCap ? { contactCap } : {}),
+    background: backgroundTasks,
+  });
+  await app.register(ownerLeadRoutes, {
+    db,
+    site,
+    baseUrl: config.BASE_URL,
+    secret: config.AUTH_SECRET,
+    ...(ownerLeadCap ? { cap: ownerLeadCap } : {}),
     background: backgroundTasks,
   });
   await app.register(neighborhoodRoutes, { db, site, baseUrl: config.BASE_URL });

@@ -236,10 +236,8 @@ describe("papel de corretor", async () => {
     it("o dono liga o acesso de corretor a uma pessoa da Equipe que já existe", async () => {
       const memberId = (await createMember(db, ana)) as string;
       const owner = await loginWithLink(app, mailer, users_.owner.email);
-      const page = await browse(app, owner, { url: "/painel/seguranca" });
-      expect(page.body).toContain(
-        '<option value="broker">Corretor (só os próprios imóveis)</option>',
-      );
+      const page = await browse(app, owner, { url: "/painel/seguranca/usuarios/novo" });
+      expect(page.body).toContain('name="role" value="broker"');
       expect(page.body).toContain(`<option value="${memberId}">Ana Exemplo</option>`);
       // Pessoa já ligada a outro acesso não aparece.
       expect(page.body).not.toContain(`<option value="${bia.memberId}">`);
@@ -257,7 +255,7 @@ describe("papel de corretor", async () => {
           whatsapp: "",
         },
       });
-      expect(response.headers.location).toBe("/painel/seguranca?aviso=convite-enviado");
+      expect(response.headers.location).toBe("/painel/seguranca/usuarios?aviso=convite-enviado");
       const [user] = await db
         .select()
         .from(users)
@@ -266,8 +264,8 @@ describe("papel de corretor", async () => {
       const [member] = await db.select().from(teamMembers).where(eq(teamMembers.id, memberId));
       expect(member?.userId).toBe(user?.id);
 
-      const list = await browse(app, owner, { url: "/painel/seguranca" });
-      expect(list.body).toContain("corretor (Ana Exemplo na Equipe)");
+      const list = await browse(app, owner, { url: "/painel/seguranca/usuarios" });
+      expect(list.body).toContain("Corretor (Ana Exemplo na Equipe)");
     });
 
     it("o dono cria a pessoa da Equipe no próprio convite, com o WhatsApp", async () => {
@@ -287,13 +285,18 @@ describe("papel de corretor", async () => {
         });
 
       const missing = await invite({ memberId: "", whatsapp: "" });
-      expect(missing.headers.location).toBe("/painel/seguranca?aviso=whatsapp-invalido");
+      expect(missing.statusCode).toBe(400);
+      expect(missing.body).toContain("Informe o WhatsApp com DDD");
+      // O que foi digitado continua na tela (#274).
+      expect(missing.body).toContain('value="Davi Exemplo"');
+      expect(missing.body).toContain('value="davi@imobiliaria-exemplo.test"');
+      expect(missing.body).toContain('value="broker" checked');
       expect(
         await db.select().from(users).where(eq(users.email, "davi@imobiliaria-exemplo.test")),
       ).toEqual([]);
 
       const created = await invite({ memberId: "", whatsapp: "(73) 99999-1003" });
-      expect(created.headers.location).toBe("/painel/seguranca?aviso=convite-enviado");
+      expect(created.headers.location).toBe("/painel/seguranca/usuarios?aviso=convite-enviado");
       const [user] = await db
         .select()
         .from(users)
@@ -323,7 +326,8 @@ describe("papel de corretor", async () => {
           memberId: bia.memberId,
         },
       });
-      expect(response.headers.location).toBe("/painel/seguranca?aviso=pessoa-indisponivel");
+      expect(response.statusCode).toBe(400);
+      expect(response.body).toContain("Essa pessoa já tem acesso ou saiu da Equipe.");
       // A transação desfaz o acesso criado.
       expect(
         await db.select().from(users).where(eq(users.email, "outra@imobiliaria-exemplo.test")),
@@ -346,7 +350,7 @@ describe("papel de corretor", async () => {
           role: "assistant",
         },
       });
-      expect(response.headers.location).toBe("/painel/seguranca?aviso=convite-enviado");
+      expect(response.headers.location).toBe("/painel/seguranca/usuarios?aviso=convite-enviado");
       expect(await db.select().from(teamMembers)).toHaveLength(before.length);
     });
 
@@ -354,7 +358,7 @@ describe("papel de corretor", async () => {
       const jar = await loginWithLink(app, mailer, bia.email);
       const page = await browse(app, jar, { url: "/painel/seguranca" });
       expect(page.statusCode).toBe(200);
-      expect(page.body).not.toContain("Dar acesso a uma pessoa");
+      expect(page.body).not.toContain("Dar acesso");
       const invite = await post(jar, "/painel/seguranca/usuarios", {
         name: "Intrusa",
         email: "intrusa@imobiliaria-exemplo.test",
@@ -398,6 +402,16 @@ describe("papel de corretor", async () => {
       expect(published.body).toContain("Casa da Bia");
       expect(published.body).not.toContain("Casa do Caio");
 
+      // A busca (#255) olha só os imóveis do corretor, inclusive pelo código.
+      const found = await browse(app, jar, { url: "/painel/imoveis?q=casa" });
+      expect(found.body).toContain("Casa da Bia");
+      expect(found.body).not.toContain("Casa do Caio");
+      const byCode = await browse(app, jar, {
+        url: `/painel/imoveis?q=${foreign.id.slice(0, 8)}`,
+      });
+      expect(byCode.body).toContain("Nenhum imóvel para");
+      expect(byCode.body).not.toContain("Casa do Caio");
+
       const home = await browse(app, jar, { url: "/painel" });
       const stats = [...home.body.matchAll(/<b class="num">(\d+)<\/b>/g)].map((m) => m[1]);
       // Uma publicada (a da Bia), uma em rascunho; a publicada do Caio fica de fora.
@@ -419,7 +433,7 @@ describe("papel de corretor", async () => {
         price: "300.000",
       });
       expect(response.statusCode).toBe(303);
-      const id = String(response.headers.location).match(/imoveis\/([0-9a-f-]{36})\?/)?.[1] ?? "";
+      const id = String(response.headers.location).match(/imoveis\/([0-9a-f-]{36})\//)?.[1] ?? "";
       const saved = await findProperty(db, id);
       expect(saved).toMatchObject({ createdByUserId: bia.id, responsibleMemberId: bia.memberId });
 
@@ -437,7 +451,7 @@ describe("papel de corretor", async () => {
         purpose: "rent",
         price: "2.000",
       });
-      const id = String(response.headers.location).match(/imoveis\/([0-9a-f-]{36})\?/)?.[1] ?? "";
+      const id = String(response.headers.location).match(/imoveis\/([0-9a-f-]{36})\//)?.[1] ?? "";
       expect(await findProperty(db, id)).toMatchObject({
         createdByUserId: users_.assistant.id,
         responsibleMemberId: null,
@@ -452,7 +466,7 @@ describe("papel de corretor", async () => {
         expect(response.statusCode).toBe(403);
       }
       // Campo a mais no formulário do imóvel é descartado pela validação (removeAdditional).
-      const edit = await post(jar, `/painel/imoveis/${own.id}`, {
+      const edit = await post(jar, `/painel/imoveis/${own.id}/dados`, {
         ...propertyForm,
         responsibleMemberId: caio.memberId,
       });
@@ -477,8 +491,9 @@ describe("papel de corretor", async () => {
       const jar = await loginWithLink(app, mailer, bia.email);
       const base = `/painel/imoveis/${own.id}`;
       expect(
-        (await post(jar, base, { ...propertyForm, title: "Título novo" })).headers.location,
-      ).toBe(`${base}?aviso=imovel-salvo`);
+        (await post(jar, `${base}/dados`, { ...propertyForm, title: "Título novo" })).headers
+          .location,
+      ).toBe(`${base}/dados?aviso=imovel-salvo`);
       expect((await post(jar, `${base}/ofertas/${own.offerId}/publicar`)).headers.location).toBe(
         `${base}?aviso=oferta-publicada`,
       );
@@ -489,7 +504,10 @@ describe("papel de corretor", async () => {
         `${base}?aviso=oferta-retirada`,
       );
       expect((await upload(jar, `${base}/fotos`, "fotos")).headers.location).toBe(
-        `${base}?aviso=fotos-adicionadas`,
+        `${base}/fotos?aviso=fotos-adicionadas`,
+      );
+      expect((await post(jar, `${base}/localizacao`, propertyForm)).headers.location).toBe(
+        `${base}/localizacao?aviso=localizacao-salva`,
       );
       expect((await findProperty(db, own.id))?.title).toBe("Título novo");
     });
@@ -579,8 +597,18 @@ describe("papel de corretor", async () => {
     };
     const routes: Route[] = [
       { method: "GET", path: "/painel/imoveis/:id" },
-      { method: "POST", path: "/painel/imoveis/:id", form: { ...propertyForm, title: "Invadido" } },
-      { method: "POST", path: "/painel/imoveis/:id/campos", form: {} },
+      { method: "GET", path: "/painel/imoveis/:id/preco" },
+      { method: "GET", path: "/painel/imoveis/:id/dados" },
+      { method: "GET", path: "/painel/imoveis/:id/fotos" },
+      { method: "GET", path: "/painel/imoveis/:id/localizacao" },
+      { method: "GET", path: "/painel/imoveis/:id/proprietario" },
+      {
+        method: "POST",
+        path: "/painel/imoveis/:id/dados",
+        form: { ...propertyForm, title: "Invadido" },
+      },
+      { method: "POST", path: "/painel/imoveis/:id/localizacao", form: propertyForm },
+      { method: "POST", path: "/painel/imoveis/:id/midia", form: { videoUrl: "", tourUrl: "" } },
       {
         method: "POST",
         path: "/painel/imoveis/:id/ofertas",
@@ -588,18 +616,14 @@ describe("papel de corretor", async () => {
       },
       {
         method: "POST",
-        path: "/painel/imoveis/:id/ofertas/:offerId/preco",
-        form: { price: "1,00" },
-      },
-      {
-        method: "POST",
-        path: "/painel/imoveis/:id/ofertas/:offerId/custos",
-        form: { condoFee: "500" },
+        path: "/painel/imoveis/:id/ofertas/:offerId",
+        form: { price: "1,00", condoFee: "500" },
       },
       { method: "POST", path: "/painel/imoveis/:id/ofertas/:offerId/publicar" },
       { method: "POST", path: "/painel/imoveis/:id/ofertas/:offerId/retirar" },
       { method: "POST", path: "/painel/imoveis/:id/ofertas/:offerId/disponivel" },
       { method: "POST", path: "/painel/imoveis/:id/ofertas/:offerId/indisponivel" },
+      { method: "GET", path: "/painel/imoveis/:id/ofertas/:offerId/indisponivel" },
       { method: "GET", path: "/painel/imoveis/:id/ofertas/:offerId/ficha" },
       { method: "GET", path: "/painel/imoveis/:id/ofertas/:offerId/qr.png" },
       { method: "GET", path: "/painel/imoveis/:id/ofertas/:offerId/qr.svg" },
@@ -717,16 +741,16 @@ describe("papel de corretor", async () => {
       expect(response.statusCode).toBe(403);
     });
 
-    it("o menu do corretor tem Meu perfil e não tem as telas do dono", async () => {
+    it("Minha conta leva o corretor ao perfil, e o menu não tem as telas do dono", async () => {
       const jar = await loginWithLink(app, mailer, bia.email);
-      const page = await browse(app, jar, { url: "/painel" });
-      expect(page.body).toContain('<span class="xs muted">corretor</span>');
+      const page = await browse(app, jar, { url: "/painel/seguranca" });
+      expect(page.body).toContain("<span data-role>corretor</span>");
       expect(page.body).toContain('href="/painel/perfil"');
-      for (const href of ["/painel/site", "/painel/imoveis/campos", "/painel/email"]) {
+      for (const href of ["/painel/configuracoes", "/painel/google", "/painel/marketplace"]) {
         expect(page.body).not.toContain(`href="${href}"`);
       }
       const owner = await loginWithLink(app, mailer, users_.owner.email);
-      expect((await browse(app, owner, { url: "/painel" })).body).not.toContain(
+      expect((await browse(app, owner, { url: "/painel/seguranca" })).body).not.toContain(
         'href="/painel/perfil"',
       );
     });
@@ -828,7 +852,7 @@ describe("papel de corretor", async () => {
       await publishOffer(db, own.id, own.offerId);
       const owner = await loginWithLink(app, mailer, users_.owner.email);
       const response = await post(owner, `/painel/seguranca/usuarios/${bia.id}/remover`);
-      expect(response.headers.location).toBe("/painel/seguranca?aviso=usuario-removido");
+      expect(response.headers.location).toBe("/painel/seguranca/usuarios?aviso=usuario-removido");
 
       expect(await findProperty(db, own.id)).toMatchObject({
         createdByUserId: null,
@@ -851,7 +875,7 @@ describe("papel de corretor", async () => {
       const owner = await loginWithLink(app, mailer, users_.owner.email);
       await post(owner, `/painel/seguranca/usuarios/${second}/remover`);
       const self = await post(owner, `/painel/seguranca/usuarios/${users_.owner.id}/remover`);
-      expect(self.headers.location).toBe("/painel/seguranca?aviso=proprio-usuario");
+      expect(self.headers.location).toBe("/painel/seguranca/usuarios?aviso=proprio-usuario");
       const owners = await db.select().from(users).where(eq(users.role, "owner"));
       expect(owners).toHaveLength(1);
     });

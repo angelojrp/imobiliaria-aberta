@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "title": "Exportação da Imobiliária Aberta 1.2",
+  "title": "Exportação da Imobiliária Aberta 1.3",
   "description": "Pacote ZIP com manifest.json (Manifest), data.json (Data) e media/<chave> com as imagens. Gerado por npm run export:schema a partir de src/portability/format.ts.",
   "$defs": {
     "Manifest": {
@@ -551,6 +551,13 @@
               "description": {
                 "type": "string",
                 "description": "Texto do corretor sobre o bairro; vazio se não escrito."
+              },
+              "previousSlugs": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                },
+                "description": "Endereços antigos do bairro, que levam ao atual. Desde a versão 1.3."
               }
             },
             "additionalProperties": false,

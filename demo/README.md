@@ -12,6 +12,6 @@ Ela fica fora do ZIP da versão e só vai para a branch `demo`.
 
 ## Fotos
 
-As 32 fotos (8 imóveis, 4 de cada) foram geradas por IA em 5 de dezembro de 2026, com o ChatGPT Imagens, e revisadas uma a uma: sem pessoas, textos, marcas, placas nem metadados. Nenhuma mostra um imóvel real.
+As 64 fotos (16 imóveis, 4 de cada) foram geradas por IA em 5 e 8 de dezembro de 2026, com o ChatGPT Imagens, e revisadas uma a uma: sem pessoas, textos, marcas, placas nem metadados. Nenhuma mostra um imóvel real.
 
 Use-as só como exemplo, com a indicação "Imóvel fictício · imagens geradas por IA". Nunca as use no anúncio de um imóvel de verdade.

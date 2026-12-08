@@ -1,15 +1,43 @@
-import { OFFER_PURPOSE_LABELS } from "../catalog/model.js";
+import { OFFER_PURPOSE_LABELS, type OfferPurpose } from "../catalog/model.js";
 import { MAX_STALE_DAYS, MIN_STALE_DAYS, plural } from "../pending/model.js";
 import type { PendingGroup, PendingItem } from "../pending/pending.js";
-import { CsrfField } from "./forms.js";
+import { CsrfField, Section } from "./forms.js";
 import { Icon } from "./icons.js";
 import { Chip } from "./panel.js";
 
 /**
- * Pendências do Início do painel e caixa do resumo semanal (#156, protótipo
- * P14). Cada grupo tem um título, a contagem e as linhas com a ação que
+ * Pendências do Início do painel e preferências ligadas a elas (#156, #254). Cada grupo tem um título, a contagem e as linhas com a ação que
  * resolve; a ação funciona por form POST, sem JavaScript.
  */
+
+/** Textos da confirmação "Não está mais disponível", no diálogo e na página sem JavaScript. */
+export const UNAVAILABLE_TITLE = "Não está mais disponível?";
+export const UNAVAILABLE_CONFIRM = "Tirar do site";
+export const unavailableText = (title: string, purpose: OfferPurpose) =>
+  `A oferta de ${OFFER_PURPOSE_LABELS[purpose].toLocaleLowerCase("pt-BR")} de “${title}” sai do site. Se ela voltar, é só marcar como disponível na página do imóvel.`;
+
+/** Quantos itens cada pendência mostra; os outros abrem pelo link "e mais N". */
+export const PENDING_LIMIT = 5;
+
+/** "e mais 3": sempre um link para a lista toda (#274). */
+export function MoreLink({
+  href,
+  count,
+  label,
+}: {
+  href: string;
+  count: number;
+  /** O que a lista traz, para o leitor de tela. */
+  label: string;
+}): JSX.Element {
+  return (
+    <a class="small pending-more" href={href}>
+      <span safe>{`e mais ${count}`}</span>
+      <span class="sr-only" safe>{` ${label}`}</span>
+      <Icon name="chevron-right" size={16} />
+    </a>
+  );
+}
 
 function ItemAction({
   group,
@@ -21,23 +49,35 @@ function ItemAction({
   csrf: string;
 }) {
   if (group.kind === "stale-offer") {
+    const offer = `/painel/imoveis/${item.propertyId}/ofertas/${item.offerId}`;
+    const name = `${item.title}, ${OFFER_PURPOSE_LABELS[item.purpose]}`;
     return (
-      <form
-        method="post"
-        action={`/painel/imoveis/${item.propertyId}/ofertas/${item.offerId}/disponivel`}
-        class="inline"
-      >
-        <CsrfField token={csrf} />
-        <input type="hidden" name="voltar" value="inicio" />
-        <button
-          type="submit"
+      <div class="pending-acts">
+        <form method="post" action={`${offer}/disponivel`} class="inline">
+          <CsrfField token={csrf} />
+          <input type="hidden" name="voltar" value="inicio" />
+          <button
+            type="submit"
+            class="btn btn-secondary btn-sm"
+            aria-label={`Continua disponível: ${name}`}
+          >
+            <Icon name="check" size={16} />
+            Continua disponível
+          </button>
+        </form>
+        <a
           class="btn btn-secondary btn-sm"
-          aria-label={`Continua disponível: ${item.title}, ${OFFER_PURPOSE_LABELS[item.purpose]}`}
+          href={`${offer}/indisponivel?voltar=inicio`}
+          aria-label={`Não está mais disponível: ${name}`}
+          data-confirm={UNAVAILABLE_TITLE}
+          data-confirm-text={unavailableText(item.title, item.purpose)}
+          data-confirm-action={`${offer}/indisponivel?voltar=inicio`}
+          data-confirm-label={UNAVAILABLE_CONFIRM}
+          data-csrf={csrf}
         >
-          <Icon name="check" size={16} />
-          Continua disponível
-        </button>
-      </form>
+          Não está mais disponível
+        </a>
+      </div>
     );
   }
   return (
@@ -56,15 +96,21 @@ export function PendingList({
   groups,
   csrf,
   others = 0,
+  open,
+  nothingOnline = false,
 }: {
   groups: PendingGroup[];
   csrf: string;
   /** Pendências mostradas por outros blocos (contatos sem resposta, autorizações). */
   others?: number;
+  /** Grupo aberto por inteiro, pelo link "e mais N". */
+  open?: string | undefined;
+  /** Sem nenhuma oferta no ar, não há o que dizer sobre a disponibilidade. */
+  nothingOnline?: boolean;
 }): JSX.Element {
   const visible = groups.filter((group) => group.items.length > 0);
   if (visible.length === 0) {
-    if (others > 0) return "";
+    if (others > 0 || nothingOnline) return "";
     return (
       <div class="box empty-pending" data-pending-empty>
         <Icon name="check-circle" size={24} />
@@ -74,33 +120,49 @@ export function PendingList({
   }
   return (
     <>
-      {visible.map((group) => (
-        <section class="box pending" data-pending={group.kind} aria-labelledby={`p-${group.kind}`}>
-          <div class="pending-h">
-            <h2 id={`p-${group.kind}`} safe>
-              {group.title}
-            </h2>
-            <Chip tone="warn" icon="alert">
-              <span safe>{String(group.items.length)}</span>
-            </Chip>
-          </div>
-          <ul class="pending-list">
-            {group.items.map((item) => (
-              <li class="pending-item">
-                <span class="stack">
-                  <a class="pending-title" href={`/painel/imoveis/${item.propertyId}`} safe>
-                    {item.title}
-                  </a>
-                  <span class="small t2" safe>
-                    {`${OFFER_PURPOSE_LABELS[item.purpose]} · ${item.detail}`}
+      {visible.map((group) => {
+        const shown = open === group.kind ? group.items : group.items.slice(0, PENDING_LIMIT);
+        return (
+          <section
+            class="box pending"
+            data-pending={group.kind}
+            aria-labelledby={`p-${group.kind}`}
+          >
+            <div class="pending-h">
+              <h2 id={`p-${group.kind}`} safe>
+                {group.title}
+              </h2>
+              <Chip tone="warn" icon="alert">
+                <span safe>{String(group.items.length)}</span>
+              </Chip>
+            </div>
+            <ul class="pending-list">
+              {shown.map((item) => (
+                <li class="pending-item">
+                  <span class="stack">
+                    <a class="pending-title" href={`/painel/imoveis/${item.propertyId}`} safe>
+                      {item.title}
+                    </a>
+                    <span class="small t2" safe>
+                      {`${OFFER_PURPOSE_LABELS[item.purpose]} · ${item.detail}`}
+                    </span>
                   </span>
-                </span>
-                <ItemAction group={group} item={item} csrf={csrf} />
-              </li>
-            ))}
-          </ul>
-        </section>
-      ))}
+                  <ItemAction group={group} item={item} csrf={csrf} />
+                </li>
+              ))}
+            </ul>
+            {shown.length < group.items.length ? (
+              <MoreLink
+                href={`/painel?ver=${group.kind}#p-${group.kind}`}
+                count={group.items.length - shown.length}
+                label={`em ${group.title}`}
+              />
+            ) : (
+              ""
+            )}
+          </section>
+        );
+      })}
     </>
   );
 }
@@ -111,45 +173,34 @@ export function pendingSummary(count: number): string {
   return `${plural(count, "pendência", "pendências")} hoje. Resolver leva poucos minutos.`;
 }
 
-export function DigestBox({
+/** Escolha de cada pessoa sobre o resumo semanal, em Minha conta (#254). */
+export function DigestSection({
   enabled,
   emailConfigured,
   isOwner,
-  staleDays,
   csrf,
 }: {
   enabled: boolean;
   emailConfigured: boolean;
   isOwner: boolean;
-  staleDays: number;
   csrf: string;
 }): JSX.Element {
   return (
-    <aside class="box digest stack" aria-labelledby="resumo-semanal">
-      <h2 id="resumo-semanal">Resumo semanal por e-mail</h2>
+    <Section title="Resumo semanal por e-mail" id="resumo-semanal">
       <p class="small t2">
         Toda segunda-feira: visualizações e cliques no WhatsApp da semana e as pendências
         {isOwner ? "." : " dos imóveis que você mantém."}
       </p>
-      {emailConfigured ? (
+      {/* O dono já vê o aviso fixo do painel (shell.emailMissing). */}
+      {emailConfigured || isOwner ? (
         ""
       ) : (
         <div class="alert alert-warn" role="status" data-digest-no-email>
           <Icon name="alert" />
-          <span>
-            Sem o e-mail de envio, o resumo não sai. As pendências continuam aqui no painel.
-            {isOwner ? (
-              <>
-                {" "}
-                <a href="/painel/email">Configurar o e-mail de envio</a>
-              </>
-            ) : (
-              ""
-            )}
-          </span>
+          <span>Sem o e-mail de envio, o resumo não sai. As pendências continuam no Início.</span>
         </div>
       )}
-      <form method="post" action="/painel/resumo-semanal" class="stack">
+      <form method="post" action="/painel/resumo-semanal" class="pn-form">
         <CsrfField token={csrf} />
         <label class="check">
           <input type="checkbox" name="receber" value="1" checked={enabled} />
@@ -159,30 +210,54 @@ export function DigestBox({
           Salvar
         </button>
       </form>
-      {isOwner ? (
-        <form method="post" action="/painel/pendencias/prazo" class="stack">
-          <CsrfField token={csrf} />
-          <label class="field">
-            <span class="label">Pedir a reconfirmação depois de quantos dias</span>
-            <input
-              class="input"
-              type="number"
-              name="dias"
-              inputmode="numeric"
-              min={String(MIN_STALE_DAYS)}
-              max={String(MAX_STALE_DAYS)}
-              required
-              value={String(staleDays)}
-            />
-            <span class="hint">Vale para todos os imóveis. Padrão: 30 dias.</span>
-          </label>
-          <button type="submit" class="btn btn-secondary btn-sm">
-            Salvar o prazo
-          </button>
-        </form>
-      ) : (
-        ""
-      )}
-    </aside>
+    </Section>
+  );
+}
+
+/** Prazo de reconfirmação, que é do dono, em E-mails e avisos (#254). */
+export function StaleDaysSection({
+  staleDays,
+  invalid,
+  csrf,
+}: {
+  staleDays: number;
+  invalid: boolean;
+  csrf: string;
+}): JSX.Element {
+  return (
+    <Section title="Reconfirmação da disponibilidade" id="reconfirmacao">
+      <p class="small t2">
+        Passado o prazo, a oferta no ar entra nas pendências do Início e no resumo semanal.
+      </p>
+      <form method="post" action="/painel/pendencias/prazo" class="pn-form">
+        <CsrfField token={csrf} />
+        <label class="field">
+          <span class="label">Pedir a reconfirmação depois de quantos dias</span>
+          <input
+            class="input"
+            type="number"
+            name="dias"
+            inputmode="numeric"
+            min={String(MIN_STALE_DAYS)}
+            max={String(MAX_STALE_DAYS)}
+            required
+            value={String(staleDays)}
+            aria-invalid={invalid ? "true" : undefined}
+            aria-describedby={invalid ? "erro-prazo" : undefined}
+          />
+          <span class="hint">Vale para todos os imóveis. Padrão: 30 dias.</span>
+        </label>
+        {invalid ? (
+          <p class="err-msg" id="erro-prazo" role="alert">
+            {`Informe um prazo de ${MIN_STALE_DAYS} a ${MAX_STALE_DAYS} dias.`}
+          </p>
+        ) : (
+          ""
+        )}
+        <button type="submit" class="btn btn-secondary btn-sm">
+          Salvar o prazo
+        </button>
+      </form>
+    </Section>
   );
 }

@@ -9,6 +9,7 @@ import {
   type ShareImageData,
 } from "../share/texts.js";
 import { Icon } from "./icons.js";
+import { propertyTabUrl } from "./property-tabs.js";
 
 /** Script da tela Divulgar: abas, copiar, compartilhar e as imagens no canvas (#172). */
 export const SHARE_SCRIPT = "/assets/divulgar.js";
@@ -40,6 +41,7 @@ export function ShareContent({
   image,
   photos,
   purposeLinks,
+  print,
 }: {
   listing: PublicListing;
   texts: Record<ShareChannel, string>;
@@ -48,6 +50,8 @@ export function ShareContent({
   photos: SharePhoto[];
   /** Com venda e aluguel no ar: o link para divulgar cada oferta. */
   purposeLinks: { href: string; label: string; current: boolean }[];
+  /** Ficha e QR Code (#155) da oferta divulgada. */
+  print: { ficha: string; png: string; svg: string };
 }): JSX.Element {
   const code = listing.id.slice(0, 8).toLowerCase();
   return (
@@ -125,7 +129,8 @@ export function ShareContent({
           <h2 id="divulgar-imagens">Imagens para postar</h2>
           {photos.length === 0 ? (
             <p class="t2">
-              Este imóvel ainda não tem fotos. Envie as fotos na página do imóvel para montar as
+              Este imóvel ainda não tem fotos.{" "}
+              <a href={propertyTabUrl(listing.id, "fotos")}>Envie as fotos</a> para montar as
               imagens do feed e do story.
             </p>
           ) : (
@@ -185,6 +190,23 @@ export function ShareContent({
               </p>
             </>
           )}
+        </section>
+        <section class="box pn-sec" aria-labelledby="divulgar-impressos">
+          <h2 id="divulgar-impressos">Ficha e QR Code da placa</h2>
+          <p class="small t2">
+            A ficha sai numa folha A4. O QR Code, para a placa do imóvel, abre este anúncio.
+          </p>
+          <div class="row">
+            <a class="btn btn-secondary btn-sm" href={print.ficha}>
+              Imprimir ficha
+            </a>
+            <a class="btn btn-secondary btn-sm" href={print.png}>
+              Baixar QR Code (PNG)
+            </a>
+            <a class="btn btn-secondary btn-sm" href={print.svg}>
+              Baixar QR Code (SVG)
+            </a>
+          </div>
         </section>
       </div>
     </>

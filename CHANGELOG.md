@@ -1,5 +1,55 @@
 # Changelog
 
+## [0.6.0](https://github.com/angelojrp/imobiliaria-aberta/compare/v0.5.0...v0.6.0) (2026-12-08)
+
+
+### Novidades
+
+* **anuncio:** mostra preço e WhatsApp na primeira tela do computador ([571fdae](https://github.com/angelojrp/imobiliaria-aberta/commit/571fdaecfe0ede76e705796c8771f4ea92a753d2))
+* **busca:** mostra a busca curta e os imóveis na primeira tela do celular ([28c826f](https://github.com/angelojrp/imobiliaria-aberta/commit/28c826fa3caaa37341a35f753284bcc719df742f))
+* **contatos:** recebe no site o pedido do proprietário que quer anunciar ([1c95d01](https://github.com/angelojrp/imobiliaria-aberta/commit/1c95d01441f5ebe847823bfb806731e7bf6b2d1f))
+* corrige os problemas de uso do painel e do site ([45a7f3c](https://github.com/angelojrp/imobiliaria-aberta/commit/45a7f3cafdba4eb1f29cbcd8f6b415228d55f24a))
+* **demo:** acrescenta oito imóveis fictícios à demonstração ([b4a67cc](https://github.com/angelojrp/imobiliaria-aberta/commit/b4a67cc93856a20b58ddf87e06c7019286a1bab0))
+* **painel:** agrupa o menu e cria Configurações e Minha conta ([97e23de](https://github.com/angelojrp/imobiliaria-aberta/commit/97e23ded00083922806c818c24a8993fa30954ba))
+* **painel:** agrupa por situação as ofertas de Portais e Marketplace ([db41513](https://github.com/angelojrp/imobiliaria-aberta/commit/db415132e5ae12af189ae40e32d67309dfe996e5))
+* **painel:** busca contatos por nome ou telefone e divide a lista em páginas ([75c2819](https://github.com/angelojrp/imobiliaria-aberta/commit/75c2819b5fa654532307e3bbe1946bd45970d80a))
+* **painel:** busca imóveis na lista do painel ([989ff5b](https://github.com/angelojrp/imobiliaria-aberta/commit/989ff5be6e773e04ce39f88d1ac0e9eb7a1cc0d2))
+* **painel:** cadastra o rascunho do imóvel com sete campos ([46179ef](https://github.com/angelojrp/imobiliaria-aberta/commit/46179ef47b0374f647f707cc617af9f941909415))
+* **painel:** campos adicionais em lista, com uma página para cada campo ([b2bdf7d](https://github.com/angelojrp/imobiliaria-aberta/commit/b2bdf7da737830ccfea169db1562943eb2faeadd))
+* **painel:** começa a agenda em hoje e dá à visita o que se usa na rua ([7f6edc1](https://github.com/angelojrp/imobiliaria-aberta/commit/7f6edc10e5d4e26ca2fcacd04eecc7e7dc784ece))
+* **painel:** começa no município da pessoa e aceita escrever o bairro que falta ([855ed07](https://github.com/angelojrp/imobiliaria-aberta/commit/855ed07e60c318322683328c06cf0cf3cfb743be))
+* **painel:** compacta o gerenciador de fotos do imóvel ([ec554e6](https://github.com/angelojrp/imobiliaria-aberta/commit/ec554e64c1010707666b1ebb59d14d8a7b2197b2))
+* **painel:** confere o pedido do proprietário antes de criar o imóvel ([4ccb9ca](https://github.com/angelojrp/imobiliaria-aberta/commit/4ccb9cac516456267421a543192dfbc04c3a74e8))
+* **painel:** configura o e-mail de envio só com e-mail e senha ([4241a91](https://github.com/angelojrp/imobiliaria-aberta/commit/4241a9170f9ec39bb75ff02eb722173e8f8674c7))
+* **painel:** deixa o Início só com pendências e números ([0935e11](https://github.com/angelojrp/imobiliaria-aberta/commit/0935e11995b85aef36ba18ccca316d28f4cbadd9))
+* **painel:** divide a edição do imóvel em abas ([d16fbb3](https://github.com/angelojrp/imobiliaria-aberta/commit/d16fbb3b6dc00ca8965f03bdcdc701bcbed279f3))
+* **painel:** divide a Identidade do site em blocos curtos ([3ec9437](https://github.com/angelojrp/imobiliaria-aberta/commit/3ec94376a6d062587ccf99d6ba63f470b96307a9))
+* **painel:** envia um convite próprio, sem prazo, com reenvio ([28eb0bd](https://github.com/angelojrp/imobiliaria-aberta/commit/28eb0bdd8d45f59b380b82e79d38fe89957660f2))
+* **painel:** lista curta de bairros, com página própria, unir e endereço antigo ([77b8674](https://github.com/angelojrp/imobiliaria-aberta/commit/77b8674909e7ec832d02451eca278bb48a298600))
+* **painel:** mostra as visitas de hoje e o que falta no Início ([fe209e3](https://github.com/angelojrp/imobiliaria-aberta/commit/fe209e327db7d25d5747c2de973a7dae6ab1d0ad))
+* **painel:** mostra na demanda os imóveis no ar que combinam ([0f8dd9d](https://github.com/angelojrp/imobiliaria-aberta/commit/0f8dd9d8b982ff623d250efc741a1a7a975897e8))
+* **painel:** passos na edição do imóvel e aviso de sucesso em toast ([32d664d](https://github.com/angelojrp/imobiliaria-aberta/commit/32d664d4eaf768c26c361c4184c0c33fe4dd5dfa))
+* **painel:** registra a resposta ao abrir o WhatsApp do contato ([6d65d71](https://github.com/angelojrp/imobiliaria-aberta/commit/6d65d7108fba71a8884bcd98986ddbf0e98059c8))
+* **painel:** troca a faixa do menu por uma barra inferior no celular ([efbc698](https://github.com/angelojrp/imobiliaria-aberta/commit/efbc698f5d1602978326bd39343f7b986c20eba2))
+* **site:** divide a home e os resultados em páginas ([5980590](https://github.com/angelojrp/imobiliaria-aberta/commit/59805904fc1d186fa56e902f4c0511b0eee4b9e1))
+* **site:** mostra página de erro em português e volta à página pedida no login ([384376b](https://github.com/angelojrp/imobiliaria-aberta/commit/384376b9588f42416a00011a59084de2303b7d0c))
+* **visual:** corrige o seletor de opções e adota cantos retos sem sombra ([a389c0c](https://github.com/angelojrp/imobiliaria-aberta/commit/a389c0c1ca42038e347eeee8efc4d9a78a1de4ca))
+
+
+### Correções
+
+* **anuncio:** evita o corte da coluna de preço no Safari ([27302e5](https://github.com/angelojrp/imobiliaria-aberta/commit/27302e5f74cf71d191cb4cb9ef402a00ea4abc1f))
+* **painel:** abre o anúncio a partir da edição do imóvel ([5db2c1e](https://github.com/angelojrp/imobiliaria-aberta/commit/5db2c1e5de7c22e78a6935211150cc3fcacbb7b8))
+* **painel:** diz a consequência no diálogo de confirmação ([6e5d0a6](https://github.com/angelojrp/imobiliaria-aberta/commit/6e5d0a61be939ccb4ec0fef13251c30caae1a176))
+* **painel:** diz na agenda quando não houve visita nos últimos 7 dias ([359cfcd](https://github.com/angelojrp/imobiliaria-aberta/commit/359cfcd3b16e5bf4c55c648ca483379f433a2bb7))
+* **painel:** leva ao campo com erro depois de um envio recusado ([4c67ffa](https://github.com/angelojrp/imobiliaria-aberta/commit/4c67ffa4feedbf8a111846651b973ae5f4b4e92b))
+* **painel:** mostra erro em vermelho e atenção em amarelo nos avisos ([50cc216](https://github.com/angelojrp/imobiliaria-aberta/commit/50cc216bad4d998127d60908d324c1cbf3156808))
+* **painel:** não cobre a mensagem de erro com a lista do campo com busca ([862fe35](https://github.com/angelojrp/imobiliaria-aberta/commit/862fe35d1be27f92b0ad45d0eea19d67e0cbcc9d))
+* **painel:** permite escolher as ofertas antes de conectar o marketplace ([b626fc8](https://github.com/angelojrp/imobiliaria-aberta/commit/b626fc824e04a7369ec41151f9f68fb0616b8b50))
+* **painel:** tira a busca e os filtros sem uso da lista curta de bairros ([f64d488](https://github.com/angelojrp/imobiliaria-aberta/commit/f64d4883603a4a2534e2f360c7ed621e455c392a))
+* **painel:** tira da lista de imóveis os links que foram para Configurações ([5bd8dbd](https://github.com/angelojrp/imobiliaria-aberta/commit/5bd8dbdddd5b421532e5a3eac33314db98e8ec88))
+* **painel:** unifica o campo de município e corrige campos e menus no Safari ([fe6127b](https://github.com/angelojrp/imobiliaria-aberta/commit/fe6127ba4f3f39c3d4a16336392adeae46460b0d))
+
 ## [0.5.0](https://github.com/angelojrp/imobiliaria-aberta/compare/v0.4.0...v0.5.0) (2026-12-07)
 
 

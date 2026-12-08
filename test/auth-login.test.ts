@@ -155,7 +155,7 @@ describe("entrada pelo link por e-mail", async () => {
 
   it("sai do painel e encerra a sessão no banco", async () => {
     const jar = await loginWithLink(app, mailer, users.owner.email);
-    const csrf = await csrfToken(app, jar, "/painel");
+    const csrf = await csrfToken(app, jar, "/painel/seguranca");
     const stale = jar.clone();
 
     const response = await browse(app, jar, {
@@ -168,6 +168,6 @@ describe("entrada pelo link por e-mail", async () => {
 
     const reused = await browse(app, stale, { url: "/painel" });
     expect(reused.statusCode).toBe(303);
-    expect(reused.headers.location).toBe("/entrar");
+    expect(reused.headers.location).toMatch(/^\/entrar(\?|$)/);
   });
 });

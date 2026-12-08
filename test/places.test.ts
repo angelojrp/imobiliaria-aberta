@@ -20,6 +20,7 @@ import {
   csrfToken,
   loginWithLink,
   type SeededUsers,
+  saveSiteBlocks,
   seedUsers,
 } from "./auth-helpers.js";
 import { createTestApp, resetAuthData, resetCatalogData } from "./helpers.js";
@@ -202,7 +203,7 @@ describe("UFs e municípios do IBGE (#163)", async () => {
       const pending = await browse(app, jar, { url: `/painel/imoveis/${unknown}` });
       expect(pending.body).toContain("Confirme o município");
       expect(pending.body).toContain("O município “P. Seguro” não foi encontrado");
-      const linked = await browse(app, jar, { url: `/painel/imoveis/${exact}` });
+      const linked = await browse(app, jar, { url: `/painel/imoveis/${exact}/localizacao` });
       expect(linked.body).not.toContain("Confirme o município");
       expect(linked.body).toMatch(/<option value="2925303" selected>Porto Seguro<\/option>/);
     });
@@ -231,13 +232,13 @@ describe("UFs e municípios do IBGE (#163)", async () => {
       expect(setting?.value).toBe("PI");
       expect((await stored(ambiguous)).cityCode).toBe(2201903);
 
-      const page = await browse(app, jar, { url: "/painel/site" });
+      const page = await browse(app, jar, { url: "/painel/site/inicio" });
       expect(page.body).toMatch(/<option value="PI" selected>Piauí \(PI\)<\/option>/);
 
       // O cadastro já começa na UF padrão, com os municípios dela.
       const form = await browse(app, jar, { url: "/painel/imoveis/novo" });
       expect(form.body).toMatch(/<option value="PI" selected>Piauí \(PI\)<\/option>/);
-      expect(form.body).toContain('<option value="2201903">Bom Jesus</option>');
+      expect(form.body).toContain('<option value="2201903" selected>Bom Jesus</option>');
       expect(form.body).not.toContain("Porto Seguro");
 
       // "Nenhuma" apaga a UF padrão.
@@ -249,14 +250,8 @@ describe("UFs e municípios do IBGE (#163)", async () => {
       expect(cleared).toBeUndefined();
     });
 
-    async function saveSite(jar: CookieJar, form: Record<string, string>) {
-      const csrf = await csrfToken(app, jar, "/painel/site");
-      return browse(app, jar, {
-        method: "POST",
-        url: "/painel/site",
-        form: { _csrf: csrf, ...form },
-      });
-    }
+    const saveSite = (jar: CookieJar, form: Record<string, string>) =>
+      saveSiteBlocks(app, jar, form);
 
     const listing = {
       type: "house",
@@ -309,7 +304,7 @@ describe("UFs e municípios do IBGE (#163)", async () => {
       // Na edição, o mesmo botão também só remonta a tela.
       const edit = await browse(app, jar, {
         method: "POST",
-        url: `/painel/imoveis/${row?.id}`,
+        url: `/painel/imoveis/${row?.id}/localizacao`,
         form: { _csrf: csrf, ...listing, state: "PI", cityCode: "2925303", acao: "municipios" },
       });
       expect(edit.statusCode).toBe(200);
@@ -342,7 +337,7 @@ describe("UFs e municípios do IBGE (#163)", async () => {
       const csrf = await csrfToken(app, jar, `/painel/imoveis/${id}`);
       const response = await browse(app, jar, {
         method: "POST",
-        url: `/painel/imoveis/${id}`,
+        url: `/painel/imoveis/${id}/localizacao`,
         form: { _csrf: csrf, ...form, title: "Casa P. Seguro", cityCode: "2925303" },
       });
       expect(response.statusCode).toBe(303);

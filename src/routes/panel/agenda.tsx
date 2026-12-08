@@ -20,11 +20,9 @@ import {
   isVisitStatus,
   parseVisitForm,
   VISIT_FORM_MESSAGES,
-  VISIT_STATUS_LABELS,
-  VISIT_STATUSES,
   type VisitFormErrors,
   type VisitFormInput,
-  weekStart,
+  type VisitStatus,
 } from "../../agenda/model.js";
 import {
   type CheckedVisit,
@@ -33,6 +31,7 @@ import {
   eraseVisitName,
   findConflict,
   findVisit,
+  findVisitPlace,
   listAgentChoices,
   listPropertyChoices,
   listVisits,
@@ -43,22 +42,43 @@ import {
   type VisitSummary,
 } from "../../agenda/visits.js";
 import type { CatalogActor } from "../../catalog/access.js";
-import { findContact, listOpenContacts } from "../../contacts/contacts.js";
+import { findPublicListing } from "../../catalog/catalog.js";
+import type { PublicLocation } from "../../catalog/model.js";
+import { findContact, isListingContact, listOpenContacts } from "../../contacts/contacts.js";
 import { FREE_TEXT_GUIDANCE, RETENTION_MONTHS } from "../../contacts/model.js";
 import type { Database } from "../../db/client.js";
-import type { SiteSettings } from "../../site/settings.js";
+import {
+  addressGeoUrl,
+  addressMapUrl,
+  phoneUrl,
+  type SiteSettings,
+  whatsappUrl,
+} from "../../site/settings.js";
 import {
   type ContactChoice,
   conflictText,
+  dayLabel,
   shortDay,
   VisitForm,
+  VisitPeriod,
   VisitStatusChip,
+  visitCount,
+  visitMessage,
   visitName,
-  WeekList,
 } from "../../views/agenda.js";
-import { CsrfField, Notice } from "../../views/forms.js";
+import { locationText, pointGeoUrl, pointMapUrl } from "../../views/catalog.js";
+import {
+  CsrfField,
+  FORM_ERROR,
+  Notice,
+  type NoticeMessage,
+  noticeFor,
+  ok,
+  warn,
+} from "../../views/forms.js";
 import { Icon } from "../../views/icons.js";
 import {
+  type Confirmation,
   ConfirmContent,
   ConfirmLink,
   PanelHead,
@@ -68,6 +88,24 @@ import {
 } from "../../views/panel.js";
 import { listingCode } from "../listing.js";
 import { catalogActorOf, panelOf } from "./context.js";
+
+const RENEW_FEED: Confirmation = {
+  title: "Trocar o endereço da agenda?",
+  text: "O endereço atual para de funcionar agora. Depois, assine o endereço novo no celular.",
+  confirmLabel: "Trocar endereço",
+  icon: "refresh",
+};
+const DISABLE_FEED: Confirmation = {
+  title: "Desligar o endereço da agenda?",
+  text: "O calendário do celular para de receber as visitas. Você pode criar outro endereço depois.",
+  confirmLabel: "Desligar",
+  icon: "x-circle",
+};
+const ERASE_VISIT: Confirmation = {
+  title: "Apagar o nome desta visita?",
+  text: "O nome e o retorno somem agora e não voltam. Ficam o dia, a hora, o imóvel e a situação, sem identificação.",
+  confirmLabel: "Apagar agora",
+};
 
 export interface AgendaPanelOptions {
   db: Database;
@@ -83,25 +121,33 @@ const BASE = "/painel/agenda";
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
 /** Avisos fixos depois de uma ação: nada da URL é refletido. */
-const NOTICES: Record<string, string> = {
-  marcada: "Visita marcada.",
-  "marcada-convite": "Visita marcada. O convite vai para o e-mail do interessado.",
-  "marcada-sem-email": "Visita marcada. O convite não saiu: o interessado não deixou e-mail.",
-  "marcada-sem-envio":
+const NOTICES: Record<string, NoticeMessage> = {
+  marcada: ok("Visita marcada."),
+  "marcada-convite": ok("Visita marcada. O convite vai para o e-mail do interessado."),
+  "marcada-sem-email": warn("Visita marcada. O convite não saiu: o interessado não deixou e-mail."),
+  "marcada-sem-envio": warn(
     "Visita marcada. O convite não saiu: o e-mail de envio do site não está configurado.",
-  remarcada: "Visita remarcada.",
-  "remarcada-convite": "Visita remarcada. O convite novo vai para o e-mail do interessado.",
-  "remarcada-sem-email": "Visita remarcada. O convite não saiu: o interessado não deixou e-mail.",
-  "remarcada-sem-envio":
+  ),
+  remarcada: ok("Visita remarcada."),
+  "remarcada-convite": ok("Visita remarcada. O convite novo vai para o e-mail do interessado."),
+  "remarcada-sem-email": warn(
+    "Visita remarcada. O convite não saiu: o interessado não deixou e-mail.",
+  ),
+  "remarcada-sem-envio": warn(
     "Visita remarcada. O convite não saiu: o e-mail de envio do site não está configurado.",
-  situacao: "Situação da visita atualizada.",
-  apagado: "Nome apagado. A visita ficou só para a contagem.",
+  ),
+  situacao: ok("Situação da visita atualizada."),
+  confirmada: ok("Visita confirmada."),
+  feita: ok("Visita feita. Anote o retorno para não esquecer."),
+  cancelada: warn("Visita cancelada. O sistema não avisa o interessado."),
+  retorno: ok("Retorno salvo."),
+  apagado: ok("Nome apagado. A visita ficou só para a contagem."),
 };
 
-const FEED_NOTICES: Record<string, string> = {
-  criado: "Endereço criado. Abra-o no celular para assinar a agenda.",
-  trocado: "Endereço trocado. O endereço antigo parou de funcionar.",
-  desligado: "Endereço desligado. O calendário do celular para de receber as visitas.",
+const FEED_NOTICES: Record<string, NoticeMessage> = {
+  criado: ok("Endereço criado. Abra-o no celular para assinar a agenda."),
+  trocado: ok("Endereço trocado. O endereço antigo parou de funcionar."),
+  desligado: ok("Endereço desligado. O calendário do celular para de receber as visitas."),
 };
 
 const ListQuery = Type.Object(
@@ -126,6 +172,8 @@ const VisitBody = Type.Object(
     corretor: Type.Optional(Type.String({ maxLength: 60 })),
     dia: Type.Optional(Type.String({ maxLength: 20 })),
     hora: Type.Optional(Type.String({ maxLength: 10 })),
+    /** O interessado veio do contato e não muda na tela. */
+    fixo: Type.Optional(Type.String({ maxLength: 5 })),
     convite: Type.Optional(Type.String({ maxLength: 5 })),
     mesmo_assim: Type.Optional(Type.String({ maxLength: 5 })),
   },
@@ -134,9 +182,14 @@ const VisitBody = Type.Object(
 const StatusBody = Type.Object(
   {
     _csrf: Type.Optional(Type.String()),
-    situacao: Type.String({ maxLength: 20 }),
+    /** Ausente: salva só o retorno. */
+    situacao: Type.Optional(Type.String({ maxLength: 20 })),
     retorno: Type.Optional(Type.String({ maxLength: 2000 })),
   },
+  { additionalProperties: false },
+);
+const NewQuery = Type.Object(
+  { contato: Type.Optional(Type.String({ maxLength: 60 })) },
   { additionalProperties: false },
 );
 const CsrfBody = Type.Object(
@@ -149,6 +202,17 @@ type VisitBodyType = Static<typeof VisitBody>;
 /** Hoje, no horário de Brasília ("2026-12-02"). */
 function todayOf(now: Date): string {
   return dateToBrasilia(now).day;
+}
+
+/** Dias mostrados de cada vez. */
+const PERIOD_DAYS = 7;
+
+/** O dia está nos sete que começam em `start`? */
+const inPeriod = (day: string, start: string) => day >= start && day < addDays(start, PERIOD_DAYS);
+
+/** Agenda com o dia à vista: a de hoje ou a que começa nele. */
+function agendaUrl(day: string, today: string): string {
+  return inPeriod(day, today) ? BASE : `${BASE}?semana=${day}`;
 }
 
 /** Valores do formulário como chegaram. */
@@ -177,9 +241,30 @@ interface FormState {
   conflict?: { text: string };
 }
 
+/** "Como chegar": o ponto do mapa ou, sem ele, a busca pela referência; null sem nenhum dos dois. */
+function directions(location: PublicLocation): { web: string; app: string } | null {
+  if (location.point) {
+    return { web: pointMapUrl(location.point), app: pointGeoUrl(location.point) };
+  }
+  if (!location.reference) return null;
+  const address = [location.reference, location.neighborhood, location.city, location.state]
+    .filter(Boolean)
+    .join(", ");
+  return { web: addressMapUrl(address), app: addressGeoUrl(address) };
+}
+
+/** Avisos de cada mudança de situação. */
+const STATUS_NOTICES: Record<VisitStatus, string> = {
+  pending: "situacao",
+  confirmed: "confirmada",
+  done: "feita",
+  canceled: "cancelada",
+};
+
 /**
- * Agenda de visitas do painel (/painel/agenda, #169, protótipo P19): a semana
- * agrupada por dia, marcar, remarcar e mudar a situação da visita, e o
+ * Agenda de visitas do painel (/painel/agenda, #169, protótipo P19): de hoje em
+ * diante, agrupada por dia, com os dias anteriores recolhidos (#274); marcar,
+ * remarcar e mudar a situação da visita, cada um na própria página, e o
  * endereço da agenda para assinar no celular. Dono e assistente veem todas as
  * visitas; o corretor, as dos imóveis que mantém e as que ele faz (ADR-011 §2).
  * Visita alheia, inexistente ou com id malformado: o mesmo 404.
@@ -246,82 +331,51 @@ export const agendaPanelRoutes: FastifyPluginAsyncTypebox<AgendaPanelOptions> = 
     return { contacts, properties: sorted, agents: actor.role === "broker" ? null : agents };
   }
 
-  /** A semana da agenda com o formulário "Marcar visita" ao lado. */
-  async function renderWeek(
+  /** Página do "Marcar visita" (também a resposta 400 ou 409, com o que foi digitado). */
+  async function renderNew(
     request: FastifyRequest,
     reply: FastifyReply,
-    week: string,
     state: FormState,
     options: {
       code?: number;
-      notice?: string | undefined;
       preset?: Awaited<ReturnType<typeof presetContact>>;
+      /** O interessado veio do contato: aparece fixo, sem a lista de pedidos. */
+      fixed?: boolean;
     } = {},
   ) {
-    const actor = catalogActorOf(request);
-    const now = new Date();
-    const today = todayOf(now);
-    const from = brasiliaToDate(week, "00:00") as Date;
-    const to = brasiliaToDate(addDays(week, 7), "00:00") as Date;
-    const [identity, visits, choices] = await Promise.all([
+    const { preset } = options;
+    const [identity, choices] = await Promise.all([
       site.identity(),
-      listVisits(db, actor, from, to, now),
-      formOptions(actor, now, options.preset ? { contact: options.preset } : {}),
+      formOptions(catalogActorOf(request), new Date(), preset ? { contact: preset } : {}),
     ]);
     const shell = panelShell(request, reply, identity.name);
-    const total = visits.filter((visit) => visit.status !== "canceled").length;
-    const weekHref = (day: string) => `${BASE}?semana=${day}`;
-    const thisWeek = weekStart(today);
+    const fixed = options.fixed && preset ? preset : null;
     const html = await (
-      <PanelPage shell={shell} title="Agenda de visitas" current="agenda">
-        <PanelHead title="Agenda de visitas">
-          <a class="btn btn-secondary" href={`${BASE}/assinatura`}>
-            <Icon name="calendar" />
-            Assinar no celular (.ics)
-          </a>
-          <a class="btn btn-primary" href="#marcar">
-            <Icon name="plus" />
-            Marcar visita
-          </a>
-        </PanelHead>
-        <p class="t2" safe>
-          {`Semana de ${shortDay(week)} a ${shortDay(addDays(week, 6))} · ${total} ${total === 1 ? "visita" : "visitas"}`}
-        </p>
-        <Notice message={options.notice} />
-        <nav class="row week-nav" aria-label="Semanas">
-          <a class="btn btn-secondary btn-sm" href={weekHref(addDays(week, -7))}>
-            <Icon name="chevron-left" size={18} />
-            Semana anterior
-          </a>
-          {week === thisWeek ? (
-            ""
-          ) : (
-            <a class="btn btn-secondary btn-sm" href={BASE}>
-              Esta semana
-            </a>
-          )}
-          <a class="btn btn-secondary btn-sm" href={weekHref(addDays(week, 7))}>
-            Próxima semana
-            <Icon name="chevron-right" size={18} />
-          </a>
-        </nav>
-        <div class="agenda">
-          <WeekList visits={visits} today={today} />
-          <section class="box stack visit-aside" id="marcar" aria-labelledby="marcar-h">
-            <h2 id="marcar-h">Marcar visita</h2>
-            <VisitForm
-              action={BASE}
-              csrf={shell.csrf}
-              mode="create"
-              values={state.values}
-              errors={state.errors}
-              conflict={state.conflict}
-              contacts={choices.contacts}
-              properties={choices.properties}
-              agents={choices.agents}
-            />
-          </section>
-        </div>
+      <PanelPage shell={shell} title="Marcar visita" current="agenda">
+        <PanelHead
+          title="Marcar visita"
+          back={
+            fixed
+              ? { href: `/painel/contatos/${fixed.id}`, label: fixed.name }
+              : { href: BASE, label: "Agenda" }
+          }
+        />
+        <Notice notice={state.errors ? FORM_ERROR : undefined} />
+        <section class="box visit-detail" aria-label="Marcar visita">
+          <VisitForm
+            action={`${BASE}/nova`}
+            csrf={shell.csrf}
+            mode="create"
+            values={state.values}
+            errors={state.errors}
+            conflict={state.conflict}
+            contacts={choices.contacts}
+            properties={choices.properties}
+            agents={choices.agents}
+            fixedName={fixed?.name}
+            canInvite={fixed ? fixed.hasEmail : choices.contacts.length > 0}
+          />
+        </section>
       </PanelPage>
     );
     return send(reply, html, options.code);
@@ -331,13 +385,14 @@ export const agendaPanelRoutes: FastifyPluginAsyncTypebox<AgendaPanelOptions> = 
   async function presetContact(actor: CatalogActor, id: string | undefined) {
     if (!id || !UUID.test(id)) return undefined;
     const contact = await findContact(db, actor, id);
-    if (!contact) return undefined;
+    if (!contact || !isListingContact(contact)) return undefined;
     return {
       id: contact.id,
       name: contact.name,
       kind: contact.kind,
       propertyId: contact.propertyId,
       propertyTitle: contact.propertyTitle,
+      hasEmail: contact.email !== null,
     };
   }
 
@@ -355,18 +410,87 @@ export const agendaPanelRoutes: FastifyPluginAsyncTypebox<AgendaPanelOptions> = 
   }
 
   app.get("/", { schema: { querystring: ListQuery } }, async (request, reply) => {
+    const { contato, semana, aviso } = request.query;
+    // Endereço antigo do "Marcar visita", quando o formulário ficava nesta página.
+    if (contato) {
+      return reply.redirect(UUID.test(contato) ? `${BASE}/nova?contato=${contato}` : BASE, 303);
+    }
     const actor = catalogActorOf(request);
     const now = new Date();
-    const asked = request.query.semana;
-    const week = weekStart(asked && isDay(asked) ? asked : todayOf(now));
+    const today = todayOf(now);
+    const asked = semana && isDay(semana) ? semana : today;
+    // O período que inclui hoje começa hoje; os dias antes dele ficam recolhidos.
+    const start = inPeriod(today, asked) ? today : asked;
+    const current = start === today;
+    const from = current ? addDays(start, -PERIOD_DAYS) : start;
+    const [identity, list] = await Promise.all([
+      site.identity(),
+      listVisits(
+        db,
+        actor,
+        brasiliaToDate(from, "00:00") as Date,
+        brasiliaToDate(addDays(start, PERIOD_DAYS), "00:00") as Date,
+        now,
+      ),
+    ]);
+    const starting = brasiliaToDate(start, "00:00") as Date;
+    const visits = list.filter((visit) => visit.startsAt >= starting);
+    const past = current ? list.filter((visit) => visit.startsAt < starting) : null;
+    const label = (day: string) => `${shortDay(day)} a ${shortDay(addDays(day, PERIOD_DAYS - 1))}`;
+    const previous = addDays(from, -PERIOD_DAYS);
+    const next = addDays(start, PERIOD_DAYS);
+    const periodUrl = (day: string) => (inPeriod(today, day) ? BASE : `${BASE}?semana=${day}`);
+    const shell = panelShell(request, reply, identity.name);
+    const html = await (
+      <PanelPage shell={shell} title="Agenda de visitas" current="agenda">
+        <PanelHead title="Agenda de visitas">
+          <a class="btn btn-primary" href={`${BASE}/nova`}>
+            <Icon name="plus" />
+            Marcar visita
+          </a>
+        </PanelHead>
+        <Notice notice={noticeFor(NOTICES, aviso)} />
+        <p class="t2">
+          <span safe>
+            {`${current ? "Hoje e próximos 6 dias" : label(start)} · ${visitCount(visits)}`}
+          </span>
+          {current ? (
+            ""
+          ) : (
+            <>
+              {" · "}
+              <a href={BASE}>Voltar para hoje</a>
+            </>
+          )}
+        </p>
+        <VisitPeriod visits={visits} past={past} openPast={asked < today} today={today} />
+        <nav class="week-nav" aria-label="Outros dias">
+          <a class="btn btn-secondary btn-sm" href={periodUrl(previous)}>
+            <Icon name="chevron-left" size={18} />
+            <span safe>{label(inPeriod(today, previous) ? today : previous)}</span>
+          </a>
+          <a class="btn btn-secondary btn-sm" href={periodUrl(next)}>
+            <span safe>{label(inPeriod(today, next) ? today : next)}</span>
+            <Icon name="chevron-right" size={18} />
+          </a>
+        </nav>
+        <p>
+          <a href={`${BASE}/assinatura`}>Ver as visitas no calendário do celular</a>
+        </p>
+      </PanelPage>
+    );
+    return send(reply, html);
+  });
+
+  app.get("/nova", { schema: { querystring: NewQuery } }, async (request, reply) => {
+    const actor = catalogActorOf(request);
     const preset = await presetContact(actor, request.query.contato);
-    const values = blankForm(actor, now);
+    const values = blankForm(actor, new Date());
     if (preset) {
       values.contact = preset.id;
       values.property = preset.propertyId;
     }
-    const notice = request.query.aviso ? NOTICES[request.query.aviso] : undefined;
-    return renderWeek(request, reply, week, { values }, { notice, preset });
+    return renderNew(request, reply, { values }, { preset, fixed: true });
   });
 
   /**
@@ -409,8 +533,8 @@ export const agendaPanelRoutes: FastifyPluginAsyncTypebox<AgendaPanelOptions> = 
 
   /**
    * Dispara o convite, se pedido e possível, e devolve o sufixo do aviso:
-   * "-convite", "-sem-email" (pedido sem e-mail ou nome avulso), "-sem-envio"
-   * (site sem e-mail de envio) ou "" (caixa desmarcada).
+   * "-convite", "-sem-email" (pedido sem e-mail), "-sem-envio" (site sem e-mail
+   * de envio) ou "" (caixa desmarcada ou nome avulso, que nunca recebe convite).
    */
   async function maybeInvite(
     request: FastifyRequest,
@@ -419,8 +543,8 @@ export const agendaPanelRoutes: FastifyPluginAsyncTypebox<AgendaPanelOptions> = 
     rescheduled: boolean,
   ): Promise<string> {
     const { draft, contact, property } = checked;
-    if (!draft.sendInvite) return "";
-    if (!contact?.email) return "-sem-email";
+    if (!draft.sendInvite || !contact) return "";
+    if (!contact.email) return "-sem-email";
     if (!request.server.mailer.isConfigured()) return "-sem-envio";
     const identity = await site.identity();
     const email = contact.email;
@@ -444,15 +568,18 @@ export const agendaPanelRoutes: FastifyPluginAsyncTypebox<AgendaPanelOptions> = 
     return "-convite";
   }
 
-  app.post("/", { schema: { body: VisitBody } }, async (request, reply) => {
+  app.post("/nova", { schema: { body: VisitBody } }, async (request, reply) => {
     const actor = catalogActorOf(request);
     const values = formInput(request.body, actor);
     const result = await checkForm(request, request.body, values);
     if (!result.ok) {
-      const week = weekStart(isDay(values.day) ? values.day : todayOf(new Date()));
       // O contato escolhido continua na lista mesmo se já não estiver aberto (veio de ?contato=).
       const preset = await presetContact(actor, values.contact);
-      return renderWeek(request, reply, week, result.state, { code: result.code, preset });
+      return renderNew(request, reply, result.state, {
+        code: result.code,
+        preset,
+        fixed: request.body.fixo === "1",
+      });
     }
     const id = await createVisit(db, actor, result.checked);
     const suffix = await maybeInvite(
@@ -461,12 +588,11 @@ export const agendaPanelRoutes: FastifyPluginAsyncTypebox<AgendaPanelOptions> = 
       { id, sequence: 0, agentUserId: result.checked.draft.agentUserId },
       false,
     );
-    const week = weekStart(dateToBrasilia(result.checked.draft.startsAt).day);
-    return reply.redirect(`${BASE}?semana=${week}&aviso=marcada${suffix}`, 303);
+    return reply.redirect(`${BASE}/${id}?aviso=marcada${suffix}`, 303);
   });
 
   /** Página da assinatura: o endereço, como assinar, trocar e desligar. */
-  async function renderFeed(request: FastifyRequest, reply: FastifyReply, notice?: string) {
+  async function renderFeed(request: FastifyRequest, reply: FastifyReply, notice?: NoticeMessage) {
     const { user } = panelOf(request);
     const [identity, feed] = await Promise.all([site.identity(), readFeedKey(db, user.id, secret)]);
     const shell = panelShell(request, reply, identity.name);
@@ -474,7 +600,7 @@ export const agendaPanelRoutes: FastifyPluginAsyncTypebox<AgendaPanelOptions> = 
     const html = await (
       <PanelPage shell={shell} title="Assinar a agenda no celular" current="agenda">
         <PanelHead title="Assinar a agenda no celular" back={{ href: BASE, label: "Agenda" }} />
-        <Notice message={notice} />
+        <Notice notice={notice} />
         <section class="box stack feed" aria-label="Endereço da agenda">
           <p>
             {`O calendário do celular lê este endereço e mostra as visitas que você faz, de ${FEED_PAST_DAYS} dias atrás a ${FEED_FUTURE_DAYS} dias à frente, e se atualiza sozinho.`}
@@ -532,20 +658,18 @@ export const agendaPanelRoutes: FastifyPluginAsyncTypebox<AgendaPanelOptions> = 
           ) : (
             <div class="row">
               <ConfirmLink
+                {...RENEW_FEED}
                 href={`${BASE}/assinatura/trocar`}
                 action={`${BASE}/assinatura/trocar`}
                 csrf={shell.csrf}
-                message="Trocar o endereço? O endereço atual para de funcionar agora e você assina o novo no celular."
                 label="Trocar endereço"
-                confirmLabel="Trocar endereço"
               />
               <ConfirmLink
+                {...DISABLE_FEED}
                 href={`${BASE}/assinatura/desligar`}
                 action={`${BASE}/assinatura/desligar`}
                 csrf={shell.csrf}
-                message="Desligar o endereço? O calendário do celular para de receber as visitas."
                 label="Desligar endereço"
-                confirmLabel="Desligar"
               />
             </div>
           )}
@@ -556,7 +680,7 @@ export const agendaPanelRoutes: FastifyPluginAsyncTypebox<AgendaPanelOptions> = 
   }
 
   app.get("/assinatura", { schema: { querystring: NoticeQuery } }, async (request, reply) => {
-    const notice = request.query.aviso ? FEED_NOTICES[request.query.aviso] : undefined;
+    const notice = noticeFor(FEED_NOTICES, request.query.aviso);
     return renderFeed(request, reply, notice);
   });
 
@@ -571,18 +695,17 @@ export const agendaPanelRoutes: FastifyPluginAsyncTypebox<AgendaPanelOptions> = 
   const confirmPage = async (
     request: FastifyRequest,
     reply: FastifyReply,
-    page: { title: string; text: string; action: string; label: string },
+    action: string,
+    confirmation: Confirmation,
   ) => {
     const shell: PanelShell = panelShell(request, reply, (await site.identity()).name);
     const html = await (
-      <PanelPage shell={shell} title={page.title} current="agenda">
+      <PanelPage shell={shell} title={confirmation.title} current="agenda">
         <ConfirmContent
-          title={page.title}
-          text={page.text}
-          action={page.action}
+          {...confirmation}
+          action={action}
           csrf={shell.csrf}
           cancelHref={`${BASE}/assinatura`}
-          confirmLabel={page.label}
         />
       </PanelPage>
     );
@@ -590,12 +713,7 @@ export const agendaPanelRoutes: FastifyPluginAsyncTypebox<AgendaPanelOptions> = 
   };
 
   app.get("/assinatura/trocar", async (request, reply) =>
-    confirmPage(request, reply, {
-      title: "Trocar o endereço da agenda?",
-      text: "O endereço atual para de funcionar agora. Depois, assine o endereço novo no celular.",
-      action: `${BASE}/assinatura/trocar`,
-      label: "Trocar endereço",
-    }),
+    confirmPage(request, reply, `${BASE}/assinatura/trocar`, RENEW_FEED),
   );
 
   app.post("/assinatura/trocar", { schema: { body: CsrfBody } }, async (request, reply) => {
@@ -604,12 +722,7 @@ export const agendaPanelRoutes: FastifyPluginAsyncTypebox<AgendaPanelOptions> = 
   });
 
   app.get("/assinatura/desligar", async (request, reply) =>
-    confirmPage(request, reply, {
-      title: "Desligar o endereço da agenda?",
-      text: "O calendário do celular para de receber as visitas. Você pode criar outro endereço depois.",
-      action: `${BASE}/assinatura/desligar`,
-      label: "Desligar",
-    }),
+    confirmPage(request, reply, `${BASE}/assinatura/desligar`, DISABLE_FEED),
   );
 
   app.post("/assinatura/desligar", { schema: { body: CsrfBody } }, async (request, reply) => {
@@ -617,52 +730,105 @@ export const agendaPanelRoutes: FastifyPluginAsyncTypebox<AgendaPanelOptions> = 
     return reply.redirect(`${BASE}/assinatura?aviso=desligado`, 303);
   });
 
-  /** Detalhe da visita: dados, situação e retorno, e o formulário de remarcar. */
+  /** A visita com nome avulso já apagado (prazo) fica só para as contagens: não se remarca. */
+  const reschedulable = (visit: VisitSummary) => visit.contactId !== null || visit.name !== null;
+
+  /** Detalhe da visita: o que se usa na rua no topo, a situação em botões e o retorno. */
   async function renderDetail(
     request: FastifyRequest,
     reply: FastifyReply,
     visit: VisitSummary,
-    options: { state?: FormState; code?: number; notice?: string | undefined } = {},
+    notice: NoticeMessage | undefined,
   ) {
     const actor = catalogActorOf(request);
     const now = new Date();
-    const [identity, choices, contact] = await Promise.all([
+    const [identity, contact, place, listing] = await Promise.all([
       site.identity(),
-      formOptions(actor, now, { property: { id: visit.propertyId, title: visit.propertyTitle } }),
+      // O telefone só aparece para quem vê o contato (ADR-011 §2).
       visit.contactId && visit.name !== null
         ? findContact(db, actor, visit.contactId, now)
         : Promise.resolve(null),
+      findVisitPlace(db, actor, visit.propertyId),
+      findPublicListing(db, visit.propertyId),
     ]);
     const shell = panelShell(request, reply, identity.name);
     const url = `${BASE}/${visit.id}`;
     const when = dateToBrasilia(visit.startsAt);
-    const values: VisitFormInput = options.state?.values ?? {
-      contact: visit.contactId ?? "",
-      guestName: visit.contactId === null ? (visit.name ?? "") : "",
-      property: visit.propertyId,
-      agent: visit.agentUserId ?? actor.userId,
-      day: when.day,
-      time: when.time,
-      sendInvite: visit.contactId !== null,
-    };
-    const fixedName = visit.contactId !== null ? visitName(visit) : undefined;
-    // A visita com nome avulso já apagado (prazo) fica só para as contagens: não se remarca.
-    const reschedulable = visit.contactId !== null || visit.name !== null;
-    const title = `Visita · ${visit.propertyTitle}`;
+    const today = todayOf(now);
+    const map = place ? directions(place.location) : null;
+    // Quem não mantém o imóvel abre o anúncio, se ele estiver no ar.
+    const propertyUrl = place?.canManage
+      ? `/painel/imoveis/${visit.propertyId}`
+      : listing && listing !== "gone"
+        ? `/imoveis/${visit.propertyId}`
+        : null;
+    const canceledAhead = visit.status === "canceled" && visit.startsAt > now;
+    // "Amanhã, 09/12 às 10:00": com "hoje" ou "amanhã", o dia da semana sobra no título.
+    const title = `${dayLabel(when.day, today).replace(/ · [^,]+/, "")} às ${when.time}`;
+    const setStatus = (status: VisitStatus, label: string, danger = false) => (
+      <button
+        class={`btn btn-secondary${danger ? " btn-danger-text" : ""}`}
+        type="submit"
+        name="situacao"
+        value={status}
+        safe
+      >
+        {label}
+      </button>
+    );
     const html = await (
-      <PanelPage shell={shell} title={title} current="agenda">
-        <PanelHead
-          title={title}
-          back={{ href: `${BASE}?semana=${weekStart(when.day)}`, label: "Agenda" }}
-        />
-        <Notice message={options.notice} />
+      <PanelPage shell={shell} title={`Visita · ${visit.propertyTitle}`} current="agenda">
+        <PanelHead title={title} back={{ href: agendaUrl(when.day, today), label: "Agenda" }} />
+        <Notice notice={notice} />
         <section class="box stack visit-detail" aria-label="Visita">
           <div class="row">
             <VisitStatusChip status={visit.status} />
-            <span class="small t2" safe>
-              {`${shortDay(when.day)}/${when.day.slice(0, 4)} às ${when.time}`}
-            </span>
           </div>
+          {contact || map || propertyUrl ? (
+            <div class="act-grid act-pairs">
+              {contact ? (
+                <>
+                  <a
+                    class={`btn btn-primary${canceledAhead ? " act-wide" : ""}`}
+                    href={`${whatsappUrl(contact.phone)}?text=${encodeURIComponent(visitMessage(visit, contact.name, identity.name, now))}`}
+                    rel="noopener noreferrer"
+                  >
+                    <Icon name="chat" />
+                    {canceledAhead ? "Avisar no WhatsApp" : "WhatsApp"}
+                  </a>
+                  <a class="btn btn-secondary" href={phoneUrl(contact.phone)}>
+                    <Icon name="phone" />
+                    Ligar
+                  </a>
+                </>
+              ) : (
+                ""
+              )}
+              {map ? (
+                <a
+                  class="btn btn-secondary"
+                  href={map.web}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                >
+                  <Icon name="map" />
+                  Como chegar
+                </a>
+              ) : (
+                ""
+              )}
+              {propertyUrl ? (
+                <a class="btn btn-secondary" href={propertyUrl}>
+                  <Icon name="house" />
+                  Abrir imóvel
+                </a>
+              ) : (
+                ""
+              )}
+            </div>
+          ) : (
+            ""
+          )}
           <dl class="dl">
             <div>
               <dt>Interessado</dt>
@@ -680,28 +846,48 @@ export const agendaPanelRoutes: FastifyPluginAsyncTypebox<AgendaPanelOptions> = 
               <dt>Imóvel</dt>
               <dd safe>{`${visit.propertyTitle} (cód. ${listingCode(visit.propertyId)})`}</dd>
             </div>
+            {place ? (
+              <div>
+                <dt>Local</dt>
+                <dd>
+                  <span safe>{locationText(place.location)}</span>
+                  {map ? (
+                    <>
+                      <br />
+                      <a class="small" href={map.app}>
+                        Abrir no aplicativo de mapas
+                      </a>
+                    </>
+                  ) : (
+                    ""
+                  )}
+                </dd>
+              </div>
+            ) : (
+              ""
+            )}
             <div>
               <dt>Quem faz a visita</dt>
               <dd safe>{visit.agentName ?? "Corretor removido"}</dd>
             </div>
           </dl>
-          <form class="stack" method="post" action={`${url}/situacao`} id="retorno">
+          <form class="visit-acts" method="post" action={`${url}/situacao`}>
             <CsrfField token={shell.csrf} />
-            <div class="field">
-              <label class="label" for="situacao">
-                Situação
-              </label>
-              <select class="select" id="situacao" name="situacao">
-                {VISIT_STATUSES.map((status) => (
-                  <option value={status} selected={status === visit.status} safe>
-                    {VISIT_STATUS_LABELS[status]}
-                  </option>
-                ))}
-              </select>
-            </div>
-            {visit.name === null ? (
-              ""
+            {visit.status === "pending" ? setStatus("confirmed", "Confirmar") : ""}
+            {visit.status === "pending" || visit.status === "confirmed" ? (
+              <>
+                {setStatus("done", "Feita")}
+                {setStatus("canceled", "Cancelar", true)}
+              </>
             ) : (
+              setStatus("pending", "Reabrir visita")
+            )}
+          </form>
+        </section>
+        {visit.name !== null && (visit.status === "done" || visit.feedback !== null) ? (
+          <section class="box visit-detail" id="retorno" aria-label="Retorno da visita">
+            <form class="stack" method="post" action={`${url}/situacao`}>
+              <CsrfField token={shell.csrf} />
               <div class="field">
                 <label class="label" for="retorno-texto">
                   Retorno da visita
@@ -720,45 +906,85 @@ export const agendaPanelRoutes: FastifyPluginAsyncTypebox<AgendaPanelOptions> = 
                   {`O que o interessado achou e o próximo passo. ${FREE_TEXT_GUIDANCE} Apagado com o contato, ou ${RETENTION_MONTHS} meses depois da visita.`}
                 </span>
               </div>
-            )}
-            <button class="btn btn-secondary" type="submit">
-              Salvar situação
-            </button>
-          </form>
-          {visit.contactId === null && visit.name !== null ? (
-            <div class="row">
-              <ConfirmLink
-                href={`${url}/apagar`}
-                action={`${url}/apagar`}
-                csrf={shell.csrf}
-                message="Apagar o nome e o retorno desta visita? Fica só a contagem."
-                label="Apagar agora"
-                confirmLabel="Apagar agora"
-              />
-            </div>
-          ) : (
-            ""
-          )}
-        </section>
-        {reschedulable ? (
-          <section class="box stack visit-detail" aria-labelledby="remarcar-h">
-            <h2 id="remarcar-h">Remarcar</h2>
-            <VisitForm
-              action={url}
-              csrf={shell.csrf}
-              mode="edit"
-              values={values}
-              errors={options.state?.errors}
-              conflict={options.state?.conflict}
-              contacts={[]}
-              properties={choices.properties}
-              agents={choices.agents}
-              fixedName={fixedName}
-            />
+              <button class="btn btn-primary" type="submit">
+                Salvar retorno
+              </button>
+            </form>
           </section>
         ) : (
           ""
         )}
+        {reschedulable(visit) ? (
+          <div class="row">
+            <a class="btn btn-secondary btn-sm" href={`${url}/remarcar`}>
+              <Icon name="edit" size={18} />
+              Remarcar
+            </a>
+            {erasable(visit) ? (
+              <ConfirmLink
+                {...ERASE_VISIT}
+                href={`${url}/apagar`}
+                action={`${url}/apagar`}
+                csrf={shell.csrf}
+                label="Apagar agora"
+              />
+            ) : (
+              ""
+            )}
+          </div>
+        ) : (
+          ""
+        )}
+      </PanelPage>
+    );
+    return send(reply, html);
+  }
+
+  /** Página do "Remarcar" (também a resposta 400 ou 409, com o que foi digitado). */
+  async function renderReschedule(
+    request: FastifyRequest,
+    reply: FastifyReply,
+    visit: VisitSummary,
+    options: { state?: FormState; code?: number } = {},
+  ) {
+    const actor = catalogActorOf(request);
+    const [identity, choices] = await Promise.all([
+      site.identity(),
+      formOptions(actor, new Date(), {
+        property: { id: visit.propertyId, title: visit.propertyTitle },
+      }),
+    ]);
+    const shell = panelShell(request, reply, identity.name);
+    const url = `${BASE}/${visit.id}`;
+    const when = dateToBrasilia(visit.startsAt);
+    const values: VisitFormInput = options.state?.values ?? {
+      contact: visit.contactId ?? "",
+      guestName: visit.contactId === null ? (visit.name ?? "") : "",
+      property: visit.propertyId,
+      agent: visit.agentUserId ?? actor.userId,
+      day: when.day,
+      time: when.time,
+      sendInvite: visit.contactId !== null,
+    };
+    const html = await (
+      <PanelPage shell={shell} title="Remarcar visita" current="agenda">
+        <PanelHead title="Remarcar visita" back={{ href: url, label: "Visita" }} />
+        <Notice notice={options.state?.errors ? FORM_ERROR : undefined} />
+        <section class="box visit-detail" aria-label="Remarcar visita">
+          <VisitForm
+            action={`${url}/remarcar`}
+            csrf={shell.csrf}
+            mode="edit"
+            values={values}
+            errors={options.state?.errors}
+            conflict={options.state?.conflict}
+            contacts={[]}
+            properties={choices.properties}
+            agents={choices.agents}
+            fixedName={visit.contactId !== null ? visitName(visit) : undefined}
+            canInvite={visit.contactId !== null && visit.name !== null}
+          />
+        </section>
       </PanelPage>
     );
     return send(reply, html, options.code);
@@ -770,38 +996,46 @@ export const agendaPanelRoutes: FastifyPluginAsyncTypebox<AgendaPanelOptions> = 
     async (request, reply) => {
       const visit = await load(request, request.params.id);
       if (!visit) return hidden(reply);
-      const notice = request.query.aviso ? NOTICES[request.query.aviso] : undefined;
-      return renderDetail(request, reply, visit, { notice });
+      return renderDetail(request, reply, visit, noticeFor(NOTICES, request.query.aviso));
     },
   );
 
-  app.post("/:id", { schema: { params: Params, body: VisitBody } }, async (request, reply) => {
+  app.get("/:id/remarcar", { schema: { params: Params } }, async (request, reply) => {
     const visit = await load(request, request.params.id);
     if (!visit) return hidden(reply);
-    if (visit.contactId === null && visit.name === null) {
-      return reply.redirect(`${BASE}/${visit.id}`, 303);
-    }
-    const actor = catalogActorOf(request);
-    const values: VisitFormInput = {
-      ...formInput(request.body, actor),
-      // O interessado não muda na remarcação; o nome avulso pode ser corrigido.
-      contact: visit.contactId ?? "",
-      guestName: visit.contactId === null ? (request.body.nome ?? visit.name ?? "") : "",
-    };
-    if (actor.role === "broker") values.agent = visit.agentUserId ?? actor.userId;
-    const result = await checkForm(request, request.body, values, visit);
-    if (!result.ok) {
-      return renderDetail(request, reply, visit, { state: result.state, code: result.code });
-    }
-    const sequence = await rescheduleVisit(db, visit, result.checked);
-    const suffix = await maybeInvite(
-      request,
-      result.checked,
-      { id: visit.id, sequence, agentUserId: result.checked.draft.agentUserId },
-      true,
-    );
-    return reply.redirect(`${BASE}/${visit.id}?aviso=remarcada${suffix}`, 303);
+    if (!reschedulable(visit)) return reply.redirect(`${BASE}/${visit.id}`, 303);
+    return renderReschedule(request, reply, visit);
   });
+
+  app.post(
+    "/:id/remarcar",
+    { schema: { params: Params, body: VisitBody } },
+    async (request, reply) => {
+      const visit = await load(request, request.params.id);
+      if (!visit) return hidden(reply);
+      if (!reschedulable(visit)) return reply.redirect(`${BASE}/${visit.id}`, 303);
+      const actor = catalogActorOf(request);
+      const values: VisitFormInput = {
+        ...formInput(request.body, actor),
+        // O interessado não muda na remarcação; o nome avulso pode ser corrigido.
+        contact: visit.contactId ?? "",
+        guestName: visit.contactId === null ? (request.body.nome ?? visit.name ?? "") : "",
+      };
+      if (actor.role === "broker") values.agent = visit.agentUserId ?? actor.userId;
+      const result = await checkForm(request, request.body, values, visit);
+      if (!result.ok) {
+        return renderReschedule(request, reply, visit, { state: result.state, code: result.code });
+      }
+      const sequence = await rescheduleVisit(db, visit, result.checked);
+      const suffix = await maybeInvite(
+        request,
+        result.checked,
+        { id: visit.id, sequence, agentUserId: result.checked.draft.agentUserId },
+        true,
+      );
+      return reply.redirect(`${BASE}/${visit.id}?aviso=remarcada${suffix}`, 303);
+    },
+  );
 
   app.post(
     "/:id/situacao",
@@ -809,13 +1043,15 @@ export const agendaPanelRoutes: FastifyPluginAsyncTypebox<AgendaPanelOptions> = 
     async (request, reply) => {
       const visit = await load(request, request.params.id);
       if (!visit) return hidden(reply);
-      const status = request.body.situacao;
+      // Sem a situação, o formulário é o do retorno: a visita continua como está.
+      const status = request.body.situacao ?? visit.status;
       if (!isVisitStatus(status)) return reply.redirect(`${BASE}/${visit.id}`, 303);
       const typed = (request.body.retorno ?? visit.feedback ?? "").trim().replace(/\r\n/g, "\n");
       // Retorno além do limite é cortado: o campo já limita no navegador.
       const feedback = [...typed].slice(0, FEEDBACK_MAX).join("") || null;
       await setVisitStatus(db, visit, status, feedback);
-      return reply.redirect(`${BASE}/${visit.id}?aviso=situacao`, 303);
+      const aviso = request.body.situacao === undefined ? "retorno" : STATUS_NOTICES[status];
+      return reply.redirect(`${BASE}/${visit.id}?aviso=${aviso}`, 303);
     },
   );
 
@@ -832,12 +1068,10 @@ export const agendaPanelRoutes: FastifyPluginAsyncTypebox<AgendaPanelOptions> = 
     const html = await (
       <PanelPage shell={shell} title="Apagar o nome da visita" current="agenda">
         <ConfirmContent
-          title="Apagar o nome desta visita?"
-          text="O nome e o retorno somem agora e não voltam. Ficam o dia, a hora, o imóvel e a situação, sem identificação."
+          {...ERASE_VISIT}
           action={`${url}/apagar`}
           csrf={shell.csrf}
           cancelHref={url}
-          confirmLabel="Apagar agora"
         />
       </PanelPage>
     );

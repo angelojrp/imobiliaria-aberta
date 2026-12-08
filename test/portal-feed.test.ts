@@ -25,6 +25,7 @@ import { identityRows, SITE_KEYS } from "../src/site/settings.js";
 import {
   browse,
   type CookieJar,
+  createListingByPanel,
   csrfToken,
   loginWithLink,
   type SeededUsers,
@@ -122,6 +123,23 @@ describe("feed VRSync para os portais", async () => {
   async function post(jar: CookieJar, url: string, form: Record<string, string> = {}) {
     const csrf = await csrfToken(app, jar, "/painel/seguranca");
     return browse(app, jar, { method: "POST", url, form: { _csrf: csrf, ...form } });
+  }
+
+  /** Salva a escolha das ofertas: as mostradas na tela e, delas, as marcadas. */
+  async function share(jar: CookieJar, shown: string[], marked: string[]) {
+    const csrf = await csrfToken(app, jar, "/painel/seguranca");
+    const form: [string, string][] = [
+      ["_csrf", csrf],
+      ...shown.map((id): [string, string] => ["oferta", id]),
+      ...marked.map((id): [string, string] => ["enviar", id]),
+    ];
+    return browse(app, jar, { method: "POST", url: "/painel/portais/ofertas", form });
+  }
+
+  /** Ofertas de um grupo da tela (missing, ready, offline ou removed). */
+  function groupOf(body: string, group: string): string[] {
+    const block = body.split(`data-group="${group}"`)[1]?.split("</details>")[0] ?? "";
+    return [...block.matchAll(/data-offer="([^"]+)"/g)].map((match) => match[1] ?? "").sort();
   }
 
   /** Liga o feed (ou troca a chave) pela tela e devolve o endereço mostrado. */
@@ -223,8 +241,10 @@ describe("feed VRSync para os portais", async () => {
       const page = await browse(app, owner, { url: "/painel/portais" });
       expect(page.statusCode).toBe(200);
       expect(page.body).toContain("Publicar em portais");
-      expect(page.body).toContain("Desligado");
-      expect(page.body).toContain("Gerar o endereço do feed");
+      expect(page.body).toContain("Como ligar");
+      expect(page.body).toContain("Ligar o envio");
+      // Desligado, a tela não fala das ofertas (#274).
+      expect(page.body).not.toContain("data-offer");
       expect((await app.inject({ url: PORTAL_FEED_PATH })).statusCode).toBe(404);
       expect(
         (await app.inject({ url: `${PORTAL_FEED_PATH}?chave=${"A".repeat(43)}` })).statusCode,
@@ -242,7 +262,7 @@ describe("feed VRSync para os portais", async () => {
       expect(JSON.stringify(row)).not.toContain(key);
 
       let page = await browse(app, owner, { url: "/painel/portais" });
-      expect(page.body).toContain("Ativo · ainda não lido");
+      expect(page.body).toContain("Ligado · ainda não lido");
 
       const response = await read(url);
       expect(response.statusCode).toBe(200);
@@ -254,7 +274,7 @@ describe("feed VRSync para os portais", async () => {
       const [after] = await db.select().from(portalFeedKeys);
       expect(after?.lastReadAt).toBeInstanceOf(Date);
       page = await browse(app, owner, { url: "/painel/portais" });
-      expect(page.body).toContain("Ativo · lido há poucos minutos");
+      expect(page.body).toContain("Ligado · lido há poucos minutos");
       expect(page.body).toContain("Última leitura em");
       // A chave nunca vai para o log, nem na leitura nem na tela.
       expect(log.join("")).not.toContain(key);
@@ -276,7 +296,7 @@ describe("feed VRSync para os portais", async () => {
 
       const confirm = await browse(app, owner, { url: "/painel/portais/chave" });
       expect(confirm.statusCode).toBe(200);
-      expect(confirm.body).toContain("Trocar a chave do feed?");
+      expect(confirm.body).toContain("Trocar o endereço?");
       const response = await post(owner, "/painel/portais/chave");
       expect(response.headers.location).toBe("/painel/portais?aviso=chave-trocada");
       const page = await browse(app, owner, { url: "/painel/portais?aviso=chave-trocada" });
@@ -293,12 +313,12 @@ describe("feed VRSync para os portais", async () => {
     it("desligar o feed faz o endereço responder 404", async () => {
       const url = await enable();
       const confirm = await browse(app, owner, { url: "/painel/portais/desligar" });
-      expect(confirm.body).toContain("Desligar o feed dos portais?");
+      expect(confirm.body).toContain("Desligar o envio aos portais?");
       const response = await post(owner, "/painel/portais/desligar");
       expect(response.headers.location).toBe("/painel/portais?aviso=desligado");
       expect((await read(url)).statusCode).toBe(404);
       const page = await browse(app, owner, { url: "/painel/portais" });
-      expect(page.body).toContain("Gerar o endereço do feed");
+      expect(page.body).toContain("Ligar o envio");
       const again = await post(owner, "/painel/portais/desligar");
       expect(again.headers.location).toBe("/painel/portais?aviso=nao-ligado");
     });
@@ -333,7 +353,7 @@ describe("feed VRSync para os portais", async () => {
     it("exige sessão", async () => {
       const response = await app.inject({ method: "GET", url: "/painel/portais" });
       expect(response.statusCode).toBe(303);
-      expect(response.headers.location).toBe("/entrar");
+      expect(response.headers.location).toMatch(/^\/entrar(\?|$)/);
     });
 
     it("é só do dono: assistente e corretor recebem 403", async () => {
@@ -345,8 +365,7 @@ describe("feed VRSync para os portais", async () => {
         expect((await browse(app, jar, { url: "/painel/portais" })).statusCode).toBe(403);
         expect((await post(jar, "/painel/portais/chave")).statusCode).toBe(403);
         expect((await post(jar, "/painel/portais/desligar")).statusCode).toBe(403);
-        const share = await post(jar, `/painel/portais/ofertas/${saleId}`, { enviar: "0" });
-        expect(share.statusCode).toBe(403);
+        expect((await share(jar, [saleId], [])).statusCode).toBe(403);
       }
       expect(await db.select().from(portalFeedKeys)).toHaveLength(0);
       expect((await findProperty(db, id))?.offers[0]?.shareOnPortals).toBe(true);
@@ -448,17 +467,18 @@ describe("feed VRSync para os portais", async () => {
       expect(xml).toContain("<TransactionType>For Rent</TransactionType>");
       expect(xml).not.toContain("<ListPrice");
       let page = await browse(app, owner, { url: "/painel/portais" });
-      expect(page.body).toContain("Indisponível: sai do feed sozinha");
+      expect(groupOf(page.body, "offline")).toEqual([saleId]);
+      expect(page.body).toContain("Venda · Indisponível");
 
-      const response = await post(owner, `/painel/portais/ofertas/${rentId}`, { enviar: "0" });
-      expect(response.headers.location).toBe("/painel/portais?aviso=fora-do-feed#ofertas");
+      const response = await share(owner, [rentId ?? ""], []);
+      expect(response.headers.location).toBe("/painel/portais?aviso=salva");
       xml = (await read(url)).body;
       expect(xml).not.toContain("<Listing>");
       expect(await schemaErrors(xml)).toEqual([]);
       page = await browse(app, owner, { url: "/painel/portais" });
-      expect(page.body).toContain("Fora do feed");
+      expect(groupOf(page.body, "removed")).toEqual([rentId]);
 
-      await post(owner, `/painel/portais/ofertas/${rentId}`, { enviar: "1" });
+      await share(owner, [rentId ?? ""], [rentId ?? ""]);
       await setOfferAvailability(db, id, saleId, true);
       expect((await read(url)).body).toContain("Sale/Rent");
       await withdrawOffer(db, id, saleId);
@@ -469,7 +489,7 @@ describe("feed VRSync para os portais", async () => {
     });
 
     it("oferta sem os campos exigidos mostra a pendência e não entra", async () => {
-      await seedListing({ postalCode: null, title: "Apartamento novo ok" });
+      const noPostalCode = await seedListing({ postalCode: null, title: "Apartamento novo ok" });
       const short = await seedListing(
         { title: "Casa", description: "Curta.", subtype: null, type: "commercial" },
         { photos: 2 },
@@ -481,15 +501,20 @@ describe("feed VRSync para os portais", async () => {
       expect(await schemaErrors(xml)).toEqual([]);
 
       const page = await browse(app, owner, { url: "/painel/portais" });
-      expect(page.body).toContain("Pendente: os portais recusam");
-      expect(page.body).toContain("Falta o CEP: os portais recusam sem ele");
-      expect(page.body).toContain("O título precisa ter de 10 a 100 caracteres (tem 4)");
-      expect(page.body).toContain("A descrição precisa ter de 50 a 3.000 caracteres (tem 6)");
-      expect(page.body).toContain("Os portais pedem pelo menos 5 fotos (tem 2)");
-      expect(page.body).toContain("Escolha o subtipo do imóvel comercial");
-      expect(page.body).toContain("O anúncio não mostra o bairro");
-      expect(page.body).toContain("0 ofertas vão para os portais agora.");
-      expect(short.id).not.toBe(hidden.id);
+      expect(page.body).toContain("Falta algo");
+      expect(page.body).toContain("Falta o CEP");
+      expect(page.body).toContain("Título com 10 a 100 caracteres (tem 4)");
+      expect(page.body).toContain("Descrição com 50 a 3.000 caracteres (tem 6)");
+      expect(page.body).toContain("Pelo menos 5 fotos (tem 2)");
+      expect(page.body).toContain("Escolha o subtipo");
+      expect(page.body).toContain("Mostre o bairro no anúncio");
+      // Cada pendência leva à aba que a resolve.
+      expect(page.body).toContain(`href="/painel/imoveis/${noPostalCode.id}/localizacao"`);
+      expect(page.body).toContain(`href="/painel/imoveis/${hidden.id}/localizacao"`);
+      expect(page.body).toContain(`href="/painel/imoveis/${short.id}/dados"`);
+      expect(page.body).toContain(`href="/painel/imoveis/${short.id}/fotos"`);
+      expect(groupOf(page.body, "missing")).toHaveLength(3);
+      expect(groupOf(page.body, "ready")).toEqual([]);
     });
 
     it("foto PNG ou JPEG grande vai pela variante JPEG; grande demais vira pendência", async () => {
@@ -506,7 +531,7 @@ describe("feed VRSync para os portais", async () => {
       xml = (await read(url)).body;
       expect(xml).not.toContain("<Listing>");
       const page = await browse(app, owner, { url: "/painel/portais" });
-      expect(page.body).toContain("Uma foto é grande demais para virar JPG");
+      expect(page.body).toContain("Uma foto é grande demais");
     });
 
     it("sem o e-mail do site, nenhuma oferta entra e a tela avisa", async () => {
@@ -517,16 +542,31 @@ describe("feed VRSync para os portais", async () => {
       expect(xml).not.toContain("<Listing>");
       const page = await browse(app, owner, { url: "/painel/portais" });
       expect(page.body).toContain("Falta o e-mail do site");
-      expect(page.body).toContain("Aguarda o e-mail do site");
+      expect(page.body).toContain("Informar o e-mail");
     });
 
     it("oferta nova vai para os portais por padrão", async () => {
       const { saleId } = await seedListing();
+      await enable();
       const [row] = await db.select().from(offers).where(eq(offers.id, saleId));
       expect(row?.shareOnPortals).toBe(true);
       const page = await browse(app, owner, { url: "/painel/portais" });
-      expect(page.body).toContain("No feed");
-      expect(page.body).toContain("1 oferta vai para os portais agora.");
+      expect(groupOf(page.body, "ready")).toEqual([saleId]);
+    });
+
+    it("salva várias de uma vez e só muda as que estavam na tela", async () => {
+      const first = await seedListing();
+      const second = await seedListing();
+      const later = await seedListing();
+      await enable();
+      await share(owner, [first.saleId, second.saleId], [later.saleId]);
+      const page = await browse(app, owner, { url: "/painel/portais" });
+      expect(groupOf(page.body, "removed")).toEqual([first.saleId, second.saleId].sort());
+      expect(groupOf(page.body, "ready")).toEqual([later.saleId]);
+      // Oferta fora da tela não volta só por vir marcada.
+      await share(owner, [first.saleId], [first.saleId, second.saleId]);
+      const after = await browse(app, owner, { url: "/painel/portais" });
+      expect(groupOf(after.body, "removed")).toEqual([second.saleId]);
     });
   });
 
@@ -558,19 +598,19 @@ describe("feed VRSync para os portais", async () => {
         expect(bad.errors.subtype).toContain("subtipo do tipo escolhido");
       }
 
-      const csrf = await csrfToken(app, owner, "/painel/imoveis/novo");
-      const created = await browse(app, owner, {
-        method: "POST",
-        url: "/painel/imoveis",
-        form: { _csrf: csrf, ...form, purpose: "sale", price: "900.000" },
+      const propertyId = await createListingByPanel(app, owner, {
+        ...form,
+        purpose: "sale",
+        price: "900.000",
       });
-      expect(created.statusCode).toBe(303);
-      const propertyId = String(created.headers.location).split("/")[3]?.split("?")[0] ?? "";
       const saved = await findProperty(db, propertyId);
       expect(saved?.postalCode).toBe("45810000");
       expect(saved?.subtype).toBe("penthouse");
-      const edit = await browse(app, owner, { url: `/painel/imoveis/${propertyId}` });
-      expect(edit.body).toContain('value="45810-000"');
+      const location = await browse(app, owner, {
+        url: `/painel/imoveis/${propertyId}/localizacao`,
+      });
+      expect(location.body).toContain('value="45810-000"');
+      const edit = await browse(app, owner, { url: `/painel/imoveis/${propertyId}/dados` });
       expect(edit.body).toMatch(/<option value="penthouse" selected/);
     });
 

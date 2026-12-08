@@ -6,7 +6,9 @@ import type { Database } from "../../db/client.js";
 import { type OwnerFormInput, parseOwnerForm } from "../../owners/model.js";
 import { eraseOwner, findOwner, saveOwner } from "../../owners/owners.js";
 import { renewReportLink, revokeReportLink } from "../../owners/report.js";
+import { ERASE_OWNER, REVOKE_REPORT } from "../../views/owner.js";
 import { ConfirmContent, PanelPage, type PanelShell } from "../../views/panel.js";
+import { StepQuery } from "../../views/property-tabs.js";
 import { catalogActorOf } from "./context.js";
 
 /** Campos do formulário "Proprietário" (#171), na ordem da tela. */
@@ -59,8 +61,8 @@ export interface OwnerRoutesOptions {
     owner: { values: FormValues; errors: FieldErrors },
     notice: "invalid" | "fields",
   ) => Promise<FastifyReply>;
-  /** Volta à aba do proprietário com o aviso (só o código vai na URL). */
-  redirectTo: (reply: FastifyReply, id: string, notice: string) => FastifyReply;
+  /** Volta à aba do proprietário, ou à aba `step`, com o aviso (só o código vai na URL). */
+  redirectTo: (reply: FastifyReply, id: string, notice: string, step?: string) => FastifyReply;
   notFound: (reply: FastifyReply) => FastifyReply;
   shellOf: (reply: FastifyReply) => Promise<PanelShell>;
 }
@@ -79,7 +81,10 @@ export const ownerRoutes: FastifyPluginAsyncTypebox<OwnerRoutesOptions> = async 
 
   app.post(
     "/:id/proprietario",
-    { schema: { params: OwnerParams, body: OwnerBody }, attachValidation: true },
+    {
+      schema: { params: OwnerParams, querystring: StepQuery, body: OwnerBody },
+      attachValidation: true,
+    },
     async (request, reply) => {
       const { id } = request.params;
       const body = (request.body ?? {}) as Record<string, string | undefined>;
@@ -105,7 +110,7 @@ export const ownerRoutes: FastifyPluginAsyncTypebox<OwnerRoutesOptions> = async 
       if (result === "not-found") return notFound(reply);
       // Sem nome, telefone, e-mail nem observações no log (ADR-011).
       request.log.info("proprietário: dados salvos");
-      return redirectTo(reply, id, "proprietario-salvo");
+      return redirectTo(reply, id, "proprietario-salvo", request.query.ir);
     },
   );
 
@@ -120,12 +125,10 @@ export const ownerRoutes: FastifyPluginAsyncTypebox<OwnerRoutesOptions> = async 
       const html = await (
         <PanelPage shell={shell} title="Apagar dados do proprietário" current="imoveis">
           <ConfirmContent
-            title="Apagar os dados do proprietário?"
-            text="O nome, o telefone, o e-mail, as observações e a autorização de venda somem agora e não voltam. O imóvel e o anúncio não mudam."
+            {...ERASE_OWNER}
             action={`${base(id)}/apagar`}
             csrf={shell.csrf}
-            cancelHref={`/painel/imoveis/${id}#proprietario`}
-            confirmLabel="Apagar agora"
+            cancelHref={base(id)}
           />
         </PanelPage>
       );
@@ -169,12 +172,10 @@ export const ownerRoutes: FastifyPluginAsyncTypebox<OwnerRoutesOptions> = async 
       const html = await (
         <PanelPage shell={shell} title="Revogar o link do relatório" current="imoveis">
           <ConfirmContent
-            title="Revogar o link do relatório?"
-            text="Quem tem o link deixa de abrir o relatório agora. Você pode gerar um link novo depois."
+            {...REVOKE_REPORT}
             action={`${base(id)}/relatorio/revogar`}
             csrf={shell.csrf}
-            cancelHref={`/painel/imoveis/${id}#proprietario`}
-            confirmLabel="Revogar link"
+            cancelHref={base(id)}
           />
         </PanelPage>
       );

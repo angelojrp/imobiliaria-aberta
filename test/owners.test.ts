@@ -13,6 +13,7 @@ import {
   commissionText,
   daysUntil,
   expiryBadge,
+  OWNER_NOTES_MAX,
   type OwnerFormInput,
   parseCommission,
   parseOwnerForm,
@@ -103,7 +104,7 @@ describe("proprietário e autorização: regras do formulário (#171)", () => {
       name: "Maria",
       phone: "12345",
       email: "sem-arroba",
-      notes: "x".repeat(501),
+      notes: "x".repeat(OWNER_NOTES_MAX + 1),
     });
     expect(parsed.ok).toBe(false);
     if (parsed.ok) return;
@@ -259,7 +260,7 @@ describe("proprietário e autorização de venda no painel (#171)", async () => 
 
   /** Envia o formulário do proprietário, como o navegador. */
   async function submit(jar: CookieJar, id: string, form: Record<string, string>) {
-    const page = await browse(app, jar, { url: `/painel/imoveis/${id}` });
+    const page = await browse(app, jar, { url: `/painel/imoveis/${id}/proprietario` });
     return browse(app, jar, {
       method: "POST",
       url: `/painel/imoveis/${id}/proprietario`,
@@ -284,7 +285,7 @@ describe("proprietário e autorização de venda no painel (#171)", async () => 
       const { id } = await seedProperty();
       const get = await app.inject({ url: `/painel/imoveis/${id}/proprietario/apagar` });
       expect(get.statusCode).toBe(303);
-      expect(get.headers.location).toBe("/entrar");
+      expect(get.headers.location).toMatch(/^\/entrar(\?|$)/);
       const post = await app.inject({ method: "POST", url: `/painel/imoveis/${id}/proprietario` });
       expect(post.statusCode).toBe(401);
       expect(await rows()).toHaveLength(0);
@@ -293,9 +294,9 @@ describe("proprietário e autorização de venda no painel (#171)", async () => 
     it("aparece no imóvel com o aviso de seção privada e o liga por padrão", async () => {
       const { id } = await seedProperty();
       const jar = await loginWithLink(app, mailer, team.owner.email);
-      const page = await browse(app, jar, { url: `/painel/imoveis/${id}` });
+      const page = await browse(app, jar, { url: `/painel/imoveis/${id}/proprietario` });
       expect(page.statusCode).toBe(200);
-      expect(page.body).toContain('href="#proprietario"');
+      expect(page.body).toMatch(/aria-current="page"[^>]*>Proprietário</);
       expect(page.body).toContain('id="proprietario"');
       expect(page.body).toContain("Seção privada.");
       expect(page.body).toContain("o dono, o assistente e os corretores que mantêm este imóvel");
@@ -303,7 +304,7 @@ describe("proprietário e autorização de venda no painel (#171)", async () => 
       expect(page.body).toMatch(/name="notify"[^>]*checked/);
       expect(page.body).not.toContain("Apagar dados do proprietário");
       // O relatório ao proprietário (#177) não depende de haver proprietário gravado.
-      expect(page.body).toContain("Enviar relatório ao proprietário");
+      expect(page.body).toContain("Gerar link do relatório");
     });
 
     it("dono, assistente e o corretor do imóvel veem a aba; o corretor alheio, não", async () => {
@@ -313,17 +314,17 @@ describe("proprietário e autorização de venda no painel (#171)", async () => 
       await seedOwner(alien.id, { name: "Dono Alheio" });
       for (const email of [team.owner.email, team.assistant.email, broker.email]) {
         const jar = await loginWithLink(app, mailer, email);
-        const page = await browse(app, jar, { url: `/painel/imoveis/${own.id}` });
+        const page = await browse(app, jar, { url: `/painel/imoveis/${own.id}/proprietario` });
         expect(page.statusCode, email).toBe(200);
         expect(page.body, email).toContain("Dono Do Corretor");
       }
       const jar = await loginWithLink(app, mailer, broker.email);
-      const hidden = await browse(app, jar, { url: `/painel/imoveis/${alien.id}` });
+      const hidden = await browse(app, jar, { url: `/painel/imoveis/${alien.id}/proprietario` });
       expect(hidden.statusCode).toBe(404);
       expect(hidden.body).not.toContain("proprietario");
       expect(hidden.body).not.toContain("Dono Alheio");
       const shared = await loginWithLink(app, mailer, team.assistant.email);
-      const seen = await browse(app, shared, { url: `/painel/imoveis/${alien.id}` });
+      const seen = await browse(app, shared, { url: `/painel/imoveis/${alien.id}/proprietario` });
       expect(seen.body).toContain("Dono Alheio");
     });
 
@@ -335,7 +336,7 @@ describe("proprietário e autorização de venda no painel (#171)", async () => 
         .where(eq(properties.id, id));
       await seedOwner(id, { name: "Dono Responsável" });
       const jar = await loginWithLink(app, mailer, broker.email);
-      const page = await browse(app, jar, { url: `/painel/imoveis/${id}` });
+      const page = await browse(app, jar, { url: `/painel/imoveis/${id}/proprietario` });
       expect(page.statusCode).toBe(200);
       expect(page.body).toContain("Dono Responsável");
     });
@@ -345,7 +346,9 @@ describe("proprietário e autorização de venda no painel (#171)", async () => 
       const alien = await seedProperty("Casa de outra pessoa");
       await seedOwner(alien.id, { name: "Dono Alheio" });
       const jar = await loginWithLink(app, mailer, broker.email);
-      const csrf = csrfFrom((await browse(app, jar, { url: `/painel/imoveis/${own.id}` })).body);
+      const csrf = csrfFrom(
+        (await browse(app, jar, { url: `/painel/imoveis/${own.id}/proprietario` })).body,
+      );
 
       const save = await browse(app, jar, {
         method: "POST",
@@ -382,7 +385,7 @@ describe("proprietário e autorização de venda no painel (#171)", async () => 
       const saved = await submit(jar, own.id, validForm());
       expect(saved.statusCode).toBe(303);
       expect(await rows()).toHaveLength(1);
-      const page = await browse(app, jar, { url: `/painel/imoveis/${own.id}` });
+      const page = await browse(app, jar, { url: `/painel/imoveis/${own.id}/proprietario` });
       const erased = await browse(app, jar, {
         method: "POST",
         url: `/painel/imoveis/${own.id}/proprietario/apagar`,
@@ -400,7 +403,7 @@ describe("proprietário e autorização de venda no painel (#171)", async () => 
       const response = await submit(jar, id, validForm());
       expect(response.statusCode).toBe(303);
       expect(response.headers.location).toBe(
-        `/painel/imoveis/${id}?aviso=proprietario-salvo#proprietario`,
+        `/painel/imoveis/${id}/proprietario?aviso=proprietario-salvo`,
       );
       const [row] = await rows();
       expect(row).toMatchObject({
@@ -444,7 +447,7 @@ describe("proprietário e autorização de venda no painel (#171)", async () => 
         commissionBp: 550,
         notifyBeforeExpiry: false,
       });
-      const page = await browse(app, jar, { url: `/painel/imoveis/${id}` });
+      const page = await browse(app, jar, { url: `/painel/imoveis/${id}/proprietario` });
       expect(page.body).toContain("Sem exclusividade");
       expect(page.body).not.toMatch(/name="notify"[^>]*checked/);
     });
@@ -474,7 +477,7 @@ describe("proprietário e autorização de venda no painel (#171)", async () => 
         expiresOn: null,
         commissionBp: null,
       });
-      const page = await browse(app, jar, { url: `/painel/imoveis/${id}` });
+      const page = await browse(app, jar, { url: `/painel/imoveis/${id}/proprietario` });
       expect(page.body).not.toContain("data-owner-expiry");
     });
 
@@ -506,7 +509,7 @@ describe("proprietário e autorização de venda no painel (#171)", async () => 
     it("recusa o envio sem token CSRF e descarta campo desconhecido", async () => {
       const { id } = await seedProperty();
       const jar = await loginWithLink(app, mailer, team.owner.email);
-      const page = await browse(app, jar, { url: `/painel/imoveis/${id}` });
+      const page = await browse(app, jar, { url: `/painel/imoveis/${id}/proprietario` });
       const noToken = await browse(app, jar, {
         method: "POST",
         url: `/painel/imoveis/${id}/proprietario`,
@@ -535,7 +538,7 @@ describe("proprietário e autorização de venda no painel (#171)", async () => 
       try {
         const { id } = await seedProperty();
         const jar = await loginWithLink(logged.app, logged.mailer, team.owner.email);
-        const page = await browse(logged.app, jar, { url: `/painel/imoveis/${id}` });
+        const page = await browse(logged.app, jar, { url: `/painel/imoveis/${id}/proprietario` });
         const response = await browse(logged.app, jar, {
           method: "POST",
           url: `/painel/imoveis/${id}/proprietario`,
@@ -578,7 +581,7 @@ describe("proprietário e autorização de venda no painel (#171)", async () => 
       });
       expect(erased.statusCode).toBe(303);
       expect(erased.headers.location).toBe(
-        `/painel/imoveis/${id}?aviso=proprietario-apagado#proprietario`,
+        `/painel/imoveis/${id}/proprietario?aviso=proprietario-apagado`,
       );
       expect(await rows()).toHaveLength(0);
       const page = await browse(app, jar, { url: erased.headers.location as string });
@@ -594,7 +597,7 @@ describe("proprietário e autorização de venda no painel (#171)", async () => 
       const confirm = await browse(app, jar, { url: `/painel/imoveis/${id}/proprietario/apagar` });
       expect(confirm.statusCode).toBe(303);
       expect(confirm.headers.location).toContain("aviso=proprietario-sem-dados");
-      const page = await browse(app, jar, { url: `/painel/imoveis/${id}` });
+      const page = await browse(app, jar, { url: `/painel/imoveis/${id}/proprietario` });
       const erased = await browse(app, jar, {
         method: "POST",
         url: `/painel/imoveis/${id}/proprietario/apagar`,
@@ -624,7 +627,7 @@ describe("proprietário e autorização de venda no painel (#171)", async () => 
       expect(page.body).toContain("Autorizações perto de vencer");
       expect(page.body).toContain("Casa que vence logo");
       expect(page.body).toContain("Vence em 15 dias");
-      expect(page.body).toContain(`href="/painel/imoveis/${id}#proprietario"`);
+      expect(page.body).toContain(`href="/painel/imoveis/${id}/proprietario"`);
       expect(page.body).not.toContain("Maria das Dores");
       expect(page.body).not.toContain("999990001");
     });

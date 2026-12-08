@@ -7,7 +7,7 @@ import {
   findPublicListing,
   type PublicListing,
   publishOffer,
-  updateOfferTerms,
+  updateOffer,
   withdrawOffer,
 } from "../src/catalog/catalog.js";
 import type { PropertyInput } from "../src/catalog/forms.js";
@@ -90,11 +90,14 @@ describe("divulgar o anúncio nas redes (#172)", async () => {
     );
     const offer = (await findProperty(db, id))?.offers[0];
     if (!offer) throw new Error("sem oferta");
-    await updateOfferTerms(db, id, offer.id, {
-      condoFeeCents: null,
-      iptuCents: 120_000,
-      iptuPeriod: "year",
-      conditions: { ...noConditions(), acceptsFinancing: true, acceptsFgts: true },
+    await updateOffer(db, id, offer.id, {
+      priceCents: offer.priceCents,
+      terms: {
+        condoFeeCents: null,
+        iptuCents: 120_000,
+        iptuPeriod: "year",
+        conditions: { ...noConditions(), acceptsFinancing: true, acceptsFgts: true },
+      },
     });
     if (publish) await publishOffer(db, id, offer.id);
     const now = new Date();
@@ -242,7 +245,7 @@ describe("divulgar o anúncio nas redes (#172)", async () => {
       const { id } = await seed();
       const response = await app.inject({ url: shareUrl(id) });
       expect(response.statusCode).toBe(303);
-      expect(response.headers.location).toBe("/entrar");
+      expect(response.headers.location).toMatch(/^\/entrar(\?|$)/);
     });
 
     it("mostra os três textos editáveis, os links do canal e as imagens montadas no navegador", async () => {
@@ -296,7 +299,6 @@ describe("divulgar o anúncio nas redes (#172)", async () => {
       const owner = await loginWithLink(app, mailer, users.owner.email);
       const page = await browse(app, owner, { url: `/painel/imoveis/${id}` });
       expect(page.body).toContain(`href="/painel/imoveis/${id}/divulgar"`);
-      expect(page.body).toContain(`href="/painel/imoveis/${id}/divulgar?finalidade=sale"`);
     });
 
     it("o corretor divulga o imóvel que mantém e recebe 404 no alheio", async () => {

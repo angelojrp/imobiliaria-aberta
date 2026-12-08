@@ -1,6 +1,7 @@
 import type { FastifyInstance } from "fastify";
 import { UNCONFIRMED_DAYS } from "../alerts/model.js";
 import { RETENTION_MONTHS } from "../contacts/model.js";
+import { OWNER_LEAD_PATH } from "../contacts/owner-lead.js";
 import { formatCreci } from "../site/creci.js";
 import {
   formatWhatsapp,
@@ -51,7 +52,7 @@ function Channels({ identity }: { identity: SiteIdentity }): JSX.Element {
  * Aviso de privacidade (/privacidade, ADR-011 §1), montado a partir da
  * identidade do site: quem é o controlador, o que o formulário do anúncio
  * guarda, para quê, com qual base legal, por quanto tempo e como apagar. Existe
- * em toda instalação, porque o formulário do anúncio aponta para ele.
+ * em toda instalação, porque os formulários do site apontam para ele.
  */
 export async function privacyRoutes(app: FastifyInstance, { site }: PrivacyOptions): Promise<void> {
   app.get("/privacidade", async (_request, reply) => {
@@ -106,6 +107,37 @@ export async function privacyRoutes(app: FastifyInstance, { site }: PrivacyOptio
                 <b>Quem vê:</b> as pessoas da equipe que usam o painel do site, e o corretor só os
                 pedidos dos imóveis que ele atende. Os pedidos nunca aparecem no site nem são
                 enviados a portais.
+              </p>
+            </section>
+            <section class="stack" aria-labelledby="proprietario">
+              <h2 id="proprietario">Pedido para anunciar ou avaliar um imóvel</h2>
+              <p>
+                Quando você pede, em <a href={OWNER_LEAD_PATH}>Anuncie seu imóvel</a>, para vender,
+                alugar ou avaliar o seu imóvel, guardamos:
+              </p>
+              <ul>
+                <li>seu nome e telefone com DDD;</li>
+                <li>seu e-mail, só se você informar (o campo é opcional);</li>
+                <li>
+                  o que você quer fazer, o tipo do imóvel, o município, o bairro, a área aproximada
+                  e os quartos;
+                </li>
+                <li>a mensagem, se houver, e por onde você chegou ao site;</li>
+                <li>a versão do texto de autorização que você marcou e o momento em que marcou.</li>
+              </ul>
+              <p>
+                Não pedimos o endereço completo, a matrícula nem documentos. <b>Para quê:</b> só
+                para retornar o contato sobre esse imóvel. <b>Base legal:</b> o seu consentimento
+                (art. 7º, I), dado na caixa do formulário. Sem ela marcada, o pedido não é gravado.
+                Se você informar o e-mail, enviamos uma confirmação automática, com o link "Apagar
+                meus dados".
+              </p>
+              <p>
+                {`Se o imóvel não for cadastrado, os dados são apagados ${RETENTION_MONTHS} meses depois do encerramento do atendimento. Se for, seu nome, telefone, e-mail e a mensagem passam para o cadastro do proprietário, que só a equipe do site vê. Eles ficam lá para captar e anunciar o imóvel, a seu pedido (art. 7º, V), enquanto ele estiver no painel. Nesse caso o link do e-mail deixa de valer: peça a exclusão pelos canais do fim desta página.`}
+              </p>
+              <p>
+                <b>Quem vê:</b> as pessoas da equipe que usam o painel do site, e o corretor só os
+                pedidos que ele atende. O pedido nunca aparece no site nem é enviado a portais.
               </p>
             </section>
             <section class="stack" aria-labelledby="visita-marcada">

@@ -1,3 +1,4 @@
+import type { PropsWithChildren } from "@kitajs/html";
 import type { FieldErrors, FormValues } from "../catalog/forms.js";
 import {
   ATTRIBUTE_LABEL_MAX,
@@ -5,6 +6,8 @@ import {
   ATTRIBUTE_UNIT_MAX,
   attributeFieldName,
   DESCRIPTION_MAX,
+  NEIGHBORHOOD_NAMES_LENGTH,
+  NEIGHBORHOOD_NAMES_MAX,
   REFERENCE_MAX,
   SEO_DESCRIPTION_MAX,
   SEO_TITLE_MAX,
@@ -161,7 +164,7 @@ export function attributeValueText(attribute: AttributeDisplay): string {
 }
 
 /** Mensagem de erro de um campo, ligada a ele por aria-describedby. */
-function FieldError({ name, errors }: { name: string; errors: FieldErrors }): JSX.Element {
+export function FieldError({ name, errors }: { name: string; errors: FieldErrors }): JSX.Element {
   const message = errors[name];
   if (!message) return "";
   return (
@@ -177,6 +180,7 @@ type InputProps = {
   values: FormValues;
   errors: FieldErrors;
   hint?: string;
+  placeholder?: string;
   inputmode?: "numeric" | "decimal" | "url" | undefined;
   required?: boolean;
   maxlength?: number;
@@ -189,6 +193,7 @@ function Input({
   values,
   errors,
   hint,
+  placeholder,
   inputmode,
   required,
   maxlength,
@@ -203,6 +208,7 @@ function Input({
           type={type}
           value={values[name] ?? ""}
           inputmode={inputmode}
+          placeholder={placeholder}
           required={required}
           maxlength={maxlength}
           aria-invalid={errors[name] ? "true" : undefined}
@@ -271,10 +277,48 @@ export interface PlaceOptions {
   states: readonly State[];
   cities: readonly City[];
   neighborhoods?: readonly NeighborhoodWithCity[];
+  /** A pessoa pode criar o bairro que falta (canCreateNeighborhoods)? Ausente: o campo não fala disso. */
+  createNeighborhoods?: boolean;
 }
 
-/** Campos do imóvel, comuns ao cadastro e à edição. */
-export function PropertyFields({
+/** Venda ou aluguel, numa faixa de duas opções. */
+export function PurposeRadios({
+  values,
+  errors,
+  required = false,
+}: {
+  values: FormValues;
+  errors: FieldErrors;
+  required?: boolean;
+}): JSX.Element {
+  return (
+    <>
+      <div
+        class="seg"
+        role="radiogroup"
+        aria-label="Finalidade"
+        aria-describedby={errors.purpose ? "erro-purpose" : undefined}
+      >
+        {OFFER_PURPOSES.map((purpose) => (
+          <label class="seg-opt">
+            <input
+              type="radio"
+              name="purpose"
+              value={purpose}
+              required={required}
+              checked={values.purpose === purpose}
+            />
+            <span safe>{OFFER_PURPOSE_LABELS[purpose]}</span>
+          </label>
+        ))}
+      </div>
+      <FieldError name="purpose" errors={errors} />
+    </>
+  );
+}
+
+/** Rascunho do imóvel (#253): os 7 campos do cadastro; o resto se completa nas abas. */
+export function DraftFields({
   values,
   errors,
   places,
@@ -283,6 +327,48 @@ export function PropertyFields({
   errors: FieldErrors;
   places: PlaceOptions;
 }): JSX.Element {
+  return (
+    <>
+      <PurposeRadios values={values} errors={errors} required />
+      <div class="draft-row">
+        <Select name="type" label="Tipo" options={TYPE_OPTIONS} values={values} errors={errors} />
+        <Input
+          name="price"
+          label="Preço (R$)"
+          values={values}
+          errors={errors}
+          required
+          inputmode="decimal"
+          maxlength={30}
+          hint="Por mês, no aluguel"
+        />
+      </div>
+      <Input
+        name="title"
+        label="Título do anúncio"
+        values={values}
+        errors={errors}
+        required
+        maxlength={TITLE_MAX}
+      />
+      <div class="draft-row">
+        <CityFields values={values} errors={errors} places={places} />
+        <NeighborhoodSelect values={values} errors={errors} places={places} />
+      </div>
+    </>
+  );
+}
+
+/** Algum dos campos voltou com erro ou tem valor? Decide se um bloco recolhido abre. */
+const filled = (source: FormValues | FieldErrors, names: readonly string[]) =>
+  names.some((name) => Boolean(source[name]));
+
+/** Aba Dados: tipo, título, descrição, características e, recolhido, o texto para o Google. */
+export function DetailsFields({
+  values,
+  errors,
+  children,
+}: PropsWithChildren<{ values: FormValues; errors: FieldErrors }>): JSX.Element {
   const count = { values, errors, inputmode: "numeric" as const, maxlength: 2 };
   const areaField = {
     values,
@@ -293,8 +379,10 @@ export function PropertyFields({
   };
   return (
     <>
-      <Select name="type" label="Tipo" options={TYPE_OPTIONS} values={values} errors={errors} />
-      <SubtypeSelect values={values} errors={errors} />
+      <div class="form-grid two">
+        <Select name="type" label="Tipo" options={TYPE_OPTIONS} values={values} errors={errors} />
+        <SubtypeSelect values={values} errors={errors} />
+      </div>
       <Input
         name="title"
         label="Título do anúncio"
@@ -321,44 +409,52 @@ export function PropertyFields({
         <FieldError name="description" errors={errors} />
       </p>
       <fieldset>
-        <legend>Aparecer no Google (opcional)</legend>
-        <Input
-          name="seoTitle"
-          label="Título nos resultados de busca"
-          values={values}
-          errors={errors}
-          maxlength={SEO_TITLE_MAX}
-          hint="Em branco: o site usa o título, o preço e o nome do site."
-        />
-        <Input
-          name="seoDescription"
-          label="Descrição nos resultados de busca"
-          values={values}
-          errors={errors}
-          maxlength={SEO_DESCRIPTION_MAX}
-          hint="Em branco: o site resume o tipo, o preço, as características e o local."
-        />
-      </fieldset>
-      <fieldset>
         <legend>Características (deixe em branco o que não se aplica)</legend>
-        <Input name="bedrooms" label="Quartos" {...count} />
-        <Input name="bathrooms" label="Banheiros" {...count} />
-        <Input name="parkingSpaces" label="Vagas de garagem" {...count} />
-        <Input name="builtArea" label="Área útil" {...areaField} />
-        <Input name="landArea" label="Área do terreno" {...areaField} />
+        <div class="field-row">
+          <Input name="bedrooms" label="Quartos" {...count} />
+          <Input name="bathrooms" label="Banheiros" {...count} />
+          <Input name="parkingSpaces" label="Vagas de garagem" {...count} />
+          <Input name="builtArea" label="Área útil" {...areaField} />
+          <Input name="landArea" label="Área do terreno" {...areaField} />
+        </div>
       </fieldset>
-      <MediaFields values={values} errors={errors} />
-      <LocationFields values={values} errors={errors} places={places} />
+      {children}
+      <details class="fold" open={filled(errors, ["seoTitle", "seoDescription"])}>
+        <summary>Aparecer no Google (opcional)</summary>
+        <div class="stack">
+          <Input
+            name="seoTitle"
+            label="Título nos resultados de busca"
+            values={values}
+            errors={errors}
+            maxlength={SEO_TITLE_MAX}
+            hint="Em branco: o site usa o título, o preço e o nome do site."
+          />
+          <Input
+            name="seoDescription"
+            label="Descrição nos resultados de busca"
+            values={values}
+            errors={errors}
+            maxlength={SEO_DESCRIPTION_MAX}
+            hint="Em branco: o site resume o tipo, o preço, as características e o local."
+          />
+        </div>
+      </details>
     </>
   );
 }
 
 /** Links de vídeo e de tour 360° (#173): o corretor só cola o endereço. */
-function MediaFields({ values, errors }: { values: FormValues; errors: FieldErrors }): JSX.Element {
+export function MediaFields({
+  values,
+  errors,
+}: {
+  values: FormValues;
+  errors: FieldErrors;
+}): JSX.Element {
   const link = { values, errors, type: "url" as const, inputmode: "url" as const, maxlength: 500 };
   return (
-    <fieldset>
-      <legend>Vídeo e tour 360° (opcional)</legend>
+    <>
       <p class="small t2">
         Cole só o link: o vídeo fica no serviço de origem, não na hospedagem do site. YouTube e
         Vimeo (vídeo), Matterport e Kuula (tour) aparecem dentro do anúncio; qualquer outro link
@@ -376,12 +472,12 @@ function MediaFields({ values, errors }: { values: FormValues; errors: FieldErro
         {...link}
         hint="Ex.: https://my.matterport.com/show/?m=..."
       />
-    </fieldset>
+    </>
   );
 }
 
-/** Localização do imóvel e a precisão que o anúncio pode mostrar. */
-function LocationFields({
+/** Aba Localização: onde fica o imóvel e o que o anúncio pode mostrar. */
+export function LocationFields({
   values,
   errors,
   places,
@@ -392,43 +488,28 @@ function LocationFields({
 }): JSX.Element {
   const coordinate = { values, errors, maxlength: 12 };
   return (
-    <fieldset>
-      <legend>Localização</legend>
+    <>
       <CityFields values={values} errors={errors} places={places} />
-      <NeighborhoodSelect
-        values={values}
-        errors={errors}
-        neighborhoods={places.neighborhoods ?? []}
-      />
-      <Input
-        name="reference"
-        label="Referência"
-        values={values}
-        errors={errors}
-        maxlength={REFERENCE_MAX}
-        hint="Opcional. Rua, número ou ponto conhecido"
-      />
-      <Input
-        name="postalCode"
-        label="CEP"
-        values={values}
-        errors={errors}
-        inputmode="numeric"
-        maxlength={10}
-        hint="Opcional, exigido pelos portais. Eles mostram só o bairro; o site mostra o CEP a partir da referência."
-      />
-      <Input
-        name="latitude"
-        label="Latitude"
-        {...coordinate}
-        hint="Opcional. Em graus decimais, como -12,3456"
-      />
-      <Input
-        name="longitude"
-        label="Longitude"
-        {...coordinate}
-        hint="Opcional. Em graus decimais, como -45,6789"
-      />
+      <NeighborhoodSelect values={values} errors={errors} places={places} />
+      <div class="form-grid two">
+        <Input
+          name="reference"
+          label="Referência"
+          values={values}
+          errors={errors}
+          maxlength={REFERENCE_MAX}
+          hint="Opcional. Rua, número ou ponto conhecido"
+        />
+        <Input
+          name="postalCode"
+          label="CEP"
+          values={values}
+          errors={errors}
+          inputmode="numeric"
+          maxlength={10}
+          hint="Opcional, exigido pelos portais. Eles mostram só o bairro; o site mostra o CEP a partir da referência."
+        />
+      </div>
       <Select
         name="locationPrecision"
         label="O anúncio mostra"
@@ -441,7 +522,31 @@ function LocationFields({
           O site mostra só o que você escolher aqui. Os demais dados ficam guardados no painel.
         </small>
       </p>
-    </fieldset>
+      <details
+        class="fold"
+        open={
+          filled(errors, ["latitude", "longitude"]) ||
+          (values.locationPrecision === "point" && Boolean(errors.locationPrecision)) ||
+          filled(values, ["latitude", "longitude"])
+        }
+      >
+        <summary>Ponto no mapa (opcional)</summary>
+        <div class="form-grid two">
+          <Input
+            name="latitude"
+            label="Latitude"
+            {...coordinate}
+            hint="Em graus decimais, como -12,3456"
+          />
+          <Input
+            name="longitude"
+            label="Longitude"
+            {...coordinate}
+            hint="Em graus decimais, como -45,6789"
+          />
+        </div>
+      </details>
+    </>
   );
 }
 
@@ -466,7 +571,7 @@ function SubtypeSelect({
           aria-invalid={errors.subtype ? "true" : undefined}
           aria-describedby={errors.subtype ? "erro-subtype" : undefined}
         >
-          <option value="">Padrão do tipo</option>
+          <option value="">Não especificar</option>
           {PROPERTY_TYPES.map((type) => (
             <optgroup label={PROPERTY_TYPE_LABELS[type]}>
               {PROPERTY_SUBTYPES[type].map((subtype) => (
@@ -490,63 +595,96 @@ function SubtypeSelect({
 /**
  * Bairro da lista do dono (#176), agrupado por município. A lista tem os
  * bairros de todos os municípios, para funcionar sem JavaScript; o servidor
- * confere que o escolhido é do município do imóvel. `values.legacyNeighborhood`
- * traz o texto digitado antes da lista, se o imóvel ainda o tiver.
+ * confere que o escolhido é do município. Com assets/municipios.js, vira um
+ * campo com busca, só com os do município, e quem pode criar bairros escreve
+ * nele o que falta (#274). `values.legacyNeighborhood` traz o texto digitado
+ * antes da lista, se o imóvel ainda o tiver.
  */
-function NeighborhoodSelect({
+export function NeighborhoodSelect({
   values,
   errors,
-  neighborhoods,
+  places,
+  label = "Bairro (opcional)",
+  empty = "Sem bairro",
+  placeholder,
 }: {
   values: FormValues;
   errors: FieldErrors;
-  neighborhoods: readonly NeighborhoodWithCity[];
+  places: Pick<PlaceOptions, "neighborhoods" | "createNeighborhoods">;
+  label?: string;
+  /** Opção sem bairro. */
+  empty?: string;
+  /** Texto do campo vazio, com JavaScript. */
+  placeholder?: string;
 }): JSX.Element {
   const groups = new Map<string, NeighborhoodWithCity[]>();
-  for (const item of neighborhoods) {
-    const label = cityLabel(item.city);
-    groups.set(label, [...(groups.get(label) ?? []), item]);
+  for (const item of places.neighborhoods ?? []) {
+    const city = cityLabel(item.city);
+    groups.set(city, [...(groups.get(city) ?? []), item]);
   }
   const selected = values.neighborhoodId ?? "";
+  const create = places.createNeighborhoods;
   return (
-    <p>
+    <div class="stack neighborhood-field">
       <label>
-        Bairro ou localidade{" "}
+        <span safe>{label}</span>{" "}
         <select
           name="neighborhoodId"
+          data-neighborhoods
+          data-placeholder={placeholder ?? (create ? "Escolha ou escreva o nome" : undefined)}
           aria-invalid={errors.neighborhoodId ? "true" : undefined}
           aria-describedby={errors.neighborhoodId ? "erro-neighborhoodId" : undefined}
         >
-          <option value="">Sem bairro</option>
-          {[...groups].map(([label, items]) => (
-            <optgroup label={label}>
+          <option value="" safe>
+            {empty}
+          </option>
+          {[...groups].map(([city, items]) => (
+            <optgroup label={city}>
               {items.map((item) => (
-                <option value={item.id} selected={selected === item.id} safe>
+                <option
+                  value={item.id}
+                  selected={selected === item.id}
+                  data-city={String(item.cityCode)}
+                  safe
+                >
                   {item.name}
                 </option>
               ))}
             </optgroup>
           ))}
         </select>
-      </label>{" "}
-      <small>
-        Opcional. Escolha um bairro do município do imóvel. A lista é mantida pelo dono em Bairros.
-      </small>
-      {values.legacyNeighborhood ? (
-        <small safe>{` Bairro informado antes da lista: ${values.legacyNeighborhood}.`}</small>
+      </label>
+      {create ? (
+        <details class="fold" data-no-script open={Boolean(values.newNeighborhood)}>
+          <summary>Não está na lista? Escreva o bairro</summary>
+          <input
+            name="newNeighborhood"
+            value={values.newNeighborhood ?? ""}
+            maxlength={NEIGHBORHOOD_NAME_MAX}
+            aria-label="Nome do bairro"
+            data-new-neighborhood
+          />
+        </details>
+      ) : create === false ? (
+        <small>Não está na lista? Deixe em branco e avise o dono.</small>
       ) : (
         ""
-      )}{" "}
+      )}
+      {values.legacyNeighborhood ? (
+        <small safe>{`Bairro informado antes da lista: ${values.legacyNeighborhood}.`}</small>
+      ) : (
+        ""
+      )}
       <FieldError name="neighborhoodId" errors={errors} />
-    </p>
+    </div>
   );
 }
 
 /**
  * UF e município da lista do IBGE (#163). Sem JavaScript, o botão "Atualizar
  * municípios" envia o formulário só para trocar a lista pela da UF escolhida;
- * com assets/municipios.js, a lista muda ao escolher a UF e ganha um campo de
- * busca. O valor gravado é sempre o código do município.
+ * com assets/municipios.js, a lista muda ao escolher a UF, e o município vira um
+ * campo que filtra a lista ao digitar. O valor gravado é sempre o código do município.
  */
 export function CityFields({
   values,
@@ -632,30 +770,6 @@ export function CityFields({
   );
 }
 
-/**
- * Finalidade, preço, custos e condições de uma oferta nova. Com mais de uma
- * finalidade a escolher (imóvel novo), mostra as condições das duas: as que não
- * valem para a finalidade escolhida são descartadas ao gravar.
- */
-export function OfferFields({
-  values,
-  errors,
-  purposes = OFFER_PURPOSES,
-}: {
-  values: FormValues;
-  errors: FieldErrors;
-  purposes?: readonly OfferPurpose[];
-}): JSX.Element {
-  const options = purposes.map((value) => ({ value, label: OFFER_PURPOSE_LABELS[value] }));
-  return (
-    <>
-      <Select name="purpose" label="Finalidade" options={options} values={values} errors={errors} />
-      <PriceInput values={values} errors={errors} />
-      <TermsFields values={values} errors={errors} purposes={purposes} />
-    </>
-  );
-}
-
 const CONDITION_GROUPS: {
   purpose: OfferPurpose;
   legend: string;
@@ -688,46 +802,48 @@ export function TermsFields({
     <>
       <fieldset>
         <legend>Custos (opcional)</legend>
-        <Input
-          name="condoFee"
-          label="Condomínio por mês (R$)"
-          values={values}
-          errors={errors}
-          inputmode="decimal"
-          maxlength={30}
-          hint="Em branco se não houver ou não souber"
-        />
-        <Input
-          name="iptu"
-          label="IPTU (R$)"
-          values={values}
-          errors={errors}
-          inputmode="decimal"
-          maxlength={30}
-        />
-        <p>
-          <label>
-            IPTU informado{" "}
-            <select
-              name="iptuPeriod"
-              aria-invalid={errors.iptuPeriod ? "true" : undefined}
-              aria-describedby={errors.iptuPeriod ? "erro-iptuPeriod" : undefined}
-            >
-              {IPTU_PERIODS.map((period) => (
-                <option value={period} selected={(values.iptuPeriod || "month") === period} safe>
-                  {IPTU_PERIOD_LABELS[period]}
-                </option>
-              ))}
-            </select>
-          </label>{" "}
-          <small>O anúncio sempre mostra o IPTU por mês.</small>{" "}
-          <FieldError name="iptuPeriod" errors={errors} />
-        </p>
+        <div class="field-row field-row-wide">
+          <Input
+            name="condoFee"
+            label="Condomínio por mês (R$)"
+            values={values}
+            errors={errors}
+            inputmode="decimal"
+            maxlength={30}
+            hint="Em branco se não houver ou não souber"
+          />
+          <Input
+            name="iptu"
+            label="IPTU (R$)"
+            values={values}
+            errors={errors}
+            inputmode="decimal"
+            maxlength={30}
+          />
+          <p>
+            <label>
+              IPTU informado{" "}
+              <select
+                name="iptuPeriod"
+                aria-invalid={errors.iptuPeriod ? "true" : undefined}
+                aria-describedby={errors.iptuPeriod ? "erro-iptuPeriod" : undefined}
+              >
+                {IPTU_PERIODS.map((period) => (
+                  <option value={period} selected={(values.iptuPeriod || "month") === period} safe>
+                    {IPTU_PERIOD_LABELS[period]}
+                  </option>
+                ))}
+              </select>
+            </label>{" "}
+            <small>O anúncio sempre mostra o IPTU por mês.</small>{" "}
+            <FieldError name="iptuPeriod" errors={errors} />
+          </p>
+        </div>
       </fieldset>
       {CONDITION_GROUPS.filter((group) => purposes.includes(group.purpose)).map((group) => (
         <fieldset>
           <legend safe>{group.legend}</legend>
-          {group.names.map(checkbox)}
+          <div class="field-row field-row-wide">{group.names.map(checkbox)}</div>
         </fieldset>
       ))}
       <fieldset>
@@ -741,20 +857,26 @@ export function TermsFields({
 export function PriceInput({
   values,
   errors,
+  label = "Preço (R$)",
+  hint = "Valor total na venda; valor mensal no aluguel",
+  required = true,
 }: {
   values: FormValues;
   errors: FieldErrors;
+  label?: string;
+  hint?: string;
+  required?: boolean;
 }): JSX.Element {
   return (
     <Input
       name="price"
-      label="Preço (R$)"
+      label={label}
       values={values}
       errors={errors}
-      required
+      required={required}
       inputmode="decimal"
       maxlength={30}
-      hint="Valor total na venda; valor mensal no aluguel"
+      hint={hint}
     />
   );
 }
@@ -840,23 +962,27 @@ export function NewAttributeFields({
         errors={errors}
         required
         maxlength={ATTRIBUTE_LABEL_MAX}
-        hint="Ex.: Distância da praia"
+        hint="Ex.: Distância da praia, Topografia, Onde ficam as chaves"
       />
-      <Select
-        name="valueType"
-        label="Formato"
-        options={VALUE_TYPE_OPTIONS}
-        values={values}
-        errors={errors}
-      />
-      <Input
-        name="unit"
-        label="Unidade"
-        values={values}
-        errors={errors}
-        maxlength={ATTRIBUTE_UNIT_MAX}
-        hint="Só para o formato Número, ex.: m. Deixe em branco no formato Texto"
-      />
+      <div class="draft-row">
+        <Select
+          name="valueType"
+          label="Formato"
+          options={VALUE_TYPE_OPTIONS}
+          values={values}
+          errors={errors}
+        />
+        <div class="attribute-unit">
+          <Input
+            name="unit"
+            label="Unidade (opcional)"
+            values={values}
+            errors={errors}
+            maxlength={ATTRIBUTE_UNIT_MAX}
+            placeholder="m, km, sacas"
+          />
+        </div>
+      </div>
       <PublicCheckbox values={values} />
     </>
   );
@@ -885,11 +1011,11 @@ export function AttributeFields({
       {valueType === "number" ? (
         <Input
           name="unit"
-          label="Unidade"
+          label="Unidade (opcional)"
           values={values}
           errors={errors}
           maxlength={ATTRIBUTE_UNIT_MAX}
-          hint="Opcional"
+          placeholder="m, km, sacas"
         />
       ) : (
         ""
@@ -899,7 +1025,37 @@ export function AttributeFields({
   );
 }
 
-/** Nome e texto de um bairro da lista (#176), na criação e na edição. */
+/** Nomes dos bairros novos, um por linha (#274). */
+export function NeighborhoodNamesField({
+  values,
+  errors,
+}: {
+  values: FormValues;
+  errors: FieldErrors;
+}): JSX.Element {
+  return (
+    <p>
+      <label>
+        Nomes dos bairros, um por linha{" "}
+        <textarea
+          name="names"
+          rows="8"
+          required
+          maxlength={NEIGHBORHOOD_NAMES_LENGTH}
+          aria-invalid={errors.names ? "true" : undefined}
+          aria-describedby={errors.names ? "erro-names" : undefined}
+          safe
+        >
+          {values.names ?? ""}
+        </textarea>
+      </label>{" "}
+      <small>Dá para colar a lista da cidade, até {NEIGHBORHOOD_NAMES_MAX} nomes por vez.</small>{" "}
+      <FieldError name="names" errors={errors} />
+    </p>
+  );
+}
+
+/** Nome e texto de um bairro da lista (#176), na página dele. */
 export function NeighborhoodFields({
   values,
   errors,
@@ -911,19 +1067,18 @@ export function NeighborhoodFields({
     <>
       <Input
         name="name"
-        label="Nome do bairro ou localidade"
+        label="Nome"
         values={values}
         errors={errors}
         required
         maxlength={NEIGHBORHOOD_NAME_MAX}
-        hint="Ex.: Centro, Praia do Forte, distrito ou povoado"
       />
       <p>
         <label>
-          Texto sobre o bairro (opcional){" "}
+          Texto da página no site (opcional){" "}
           <textarea
             name="description"
-            rows="3"
+            rows="4"
             maxlength={NEIGHBORHOOD_DESCRIPTION_MAX}
             aria-invalid={errors.description ? "true" : undefined}
             aria-describedby={errors.description ? "erro-description" : undefined}
@@ -932,7 +1087,7 @@ export function NeighborhoodFields({
             {values.description ?? ""}
           </textarea>
         </label>{" "}
-        <small>Aparece no alto da página do bairro, ex.: perto do quê, como é a vizinhança.</small>{" "}
+        <small>Como é a vizinhança e o que há por perto.</small>{" "}
         <FieldError name="description" errors={errors} />
       </p>
     </>

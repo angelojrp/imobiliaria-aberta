@@ -156,7 +156,7 @@ describe("conexão com o marketplace por redirecionamento", async () => {
     expect(await db.select().from(marketplaceConnectionRequests)).toEqual([]);
     expect(page.body).toContain("Conectado");
     expect(page.body).toContain("aprovado no marketplace");
-    expect(page.body).toContain("feed ainda não lido");
+    expect(page.body).toContain("ofertas ainda não lidas");
     expect(page.body).toContain("Conectar de novo");
 
     // O marketplace lê o feed com a chave, que traz a versão da instalação.
@@ -167,7 +167,7 @@ describe("conexão com o marketplace por redirecionamento", async () => {
     expect(feed.statusCode).toBe(200);
     expect(feed.json().installationVersion).toBe(INSTALLED_VERSION);
     const after = await browse(app, jar, { url: PANEL });
-    expect(after.body).toContain("última leitura do feed em");
+    expect(after.body).toContain("última leitura das ofertas em");
   });
 
   it("recusa o retorno repetido: o state é de uso único", async () => {
@@ -296,7 +296,7 @@ describe("conexão com o marketplace por redirecionamento", async () => {
 
     for (const email of [users.assistant.email, broker.email]) {
       const other = await loginWithLink(app, mailer, email);
-      const csrf = await csrfToken(app, other, "/painel");
+      const csrf = await csrfToken(app, other, "/painel/seguranca");
       const post = await browse(app, other, {
         method: "POST",
         url: `${PANEL}/autorizar`,
@@ -311,7 +311,7 @@ describe("conexão com o marketplace por redirecionamento", async () => {
     // Sem sessão, o retorno vai para a entrada.
     const anonymous = await app.inject({ url: back });
     expect(anonymous.statusCode).toBe(303);
-    expect(anonymous.headers.location).toBe("/entrar");
+    expect(anonymous.headers.location).toMatch(/^\/entrar(\?|$)/);
   });
 });
 

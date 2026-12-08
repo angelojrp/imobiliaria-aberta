@@ -20,6 +20,14 @@ export type PropertyOwnership = {
   responsibleMemberId: string | null;
 };
 
+/**
+ * Quem cria um bairro ao escrevê-lo no formulário do imóvel (#274). Ponto único
+ * da regra: hoje, só o dono, como na tela Bairros.
+ */
+export function canCreateNeighborhoods(role: Role): boolean {
+  return role === "owner";
+}
+
 /** O papel só enxerga parte do catálogo? Hoje, só o corretor. */
 export function isScoped(actor: Pick<CatalogActor, "role">): boolean {
   return actor.role === "broker";

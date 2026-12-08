@@ -23,8 +23,7 @@ export interface ContactOptions {
 }
 
 /**
- * Página de contato (/contato, #68), sem formulário: o site não guarda dados de
- * visitantes. WhatsApp em destaque, telefone, e-mail, horário, endereço com
+ * Página de contato (/contato, #68), sem formulário. WhatsApp em destaque, telefone, e-mail, horário, endereço com
  * link geo: (sem mapa de terceiros), redes sociais e a equipe. Sem nenhum meio
  * de contato, responde 404 e não aparece no menu.
  */

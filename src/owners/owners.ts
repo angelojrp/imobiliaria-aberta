@@ -8,6 +8,7 @@ import {
 } from "../catalog/access.js";
 import type { Database } from "../db/client.js";
 import { properties, propertyOwners } from "../db/schema.js";
+import type { Transaction } from "../site/team.js";
 import { type AuthorizationType, daysUntil, noticeLimit, type OwnerInput } from "./model.js";
 
 /**
@@ -76,6 +77,20 @@ export async function saveOwner(
     .values({ propertyId, ...values, createdAt: now })
     .onDuplicateKeyUpdate({ set: values });
   return "saved";
+}
+
+/**
+ * Proprietário do imóvel recém-criado pela conversão de um contato de captação
+ * (#210), na transação dela. Quem chama já conferiu o acesso ao contato e
+ * acabou de criar o imóvel. Ainda sem autorização de venda.
+ */
+export async function insertOwner(
+  tx: Transaction,
+  propertyId: string,
+  owner: Pick<OwnerInput, "name" | "phone" | "email" | "notes">,
+  now: Date,
+): Promise<void> {
+  await tx.insert(propertyOwners).values({ propertyId, ...owner, createdAt: now, updatedAt: now });
 }
 
 /**

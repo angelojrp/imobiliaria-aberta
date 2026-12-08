@@ -1,9 +1,20 @@
 import type { FastifyPluginAsyncTypebox } from "@fastify/type-provider-typebox";
 import type { FastifyReply, FastifyRequest } from "fastify";
 import { Type } from "typebox";
+import { firstName } from "../../agenda/model.js";
+import {
+  cleanSearchTerm,
+  openSearchTerm,
+  SEALED_TERM_MAX,
+  SEARCH_TERM_MAX,
+  sealSearchTerm,
+} from "../../auth/search-term.js";
+import { groupListings, listPublishedOffers, type PublicListing } from "../../catalog/catalog.js";
 import type { FieldErrors, FormValues } from "../../catalog/forms.js";
 import {
+  formatOfferPrice,
   formatPrice,
+  normalizeSearchText,
   OFFER_PURPOSE_LABELS,
   OFFER_PURPOSES,
   PROPERTY_TYPE_LABELS,
@@ -17,6 +28,7 @@ import {
 import {
   cityLabel,
   findCity,
+  initialPlace,
   listCities,
   listStates,
   parseCityCode,
@@ -26,11 +38,13 @@ import {
   createDemand,
   type DemandListItem,
   findDemand,
+  findDemandItem,
   listDemands,
   setDemandStatus,
   updateDemand,
 } from "../../demands/demands.js";
 import { DEMAND_FIELDS, DemandBody, demandValues, parseDemand } from "../../demands/forms.js";
+import { offerMatches } from "../../demands/matches.js";
 import {
   DEMAND_CLIENT_CONTACT_MAX,
   DEMAND_CLIENT_NAME_MAX,
@@ -39,25 +53,44 @@ import {
   DEMAND_VISIBILITY_LABELS,
   type DemandStatus,
 } from "../../demands/model.js";
-import type { SiteSettings } from "../../site/settings.js";
-import { CityFields } from "../../views/catalog.js";
-import { ActionButton, CsrfField, formatDate, Notice, Section } from "../../views/forms.js";
+import { shortLink } from "../../share/texts.js";
+import {
+  normalizeWhatsapp,
+  phoneUrl,
+  type SiteSettings,
+  whatsappUrl,
+} from "../../site/settings.js";
+import { CityFields, locationText, NeighborhoodSelect } from "../../views/catalog.js";
+import {
+  ActionButton,
+  CsrfField,
+  err,
+  FORM_ERROR,
+  INVALID_FORM,
+  Notice,
+  type NoticeMessage,
+  noticeFor,
+  ok,
+} from "../../views/forms.js";
 import { Icon } from "../../views/icons.js";
+import { photoVariantUrl } from "../../views/images.js";
+import { PUBLIC_PHOTO_PREFIX } from "../../views/offer-card.js";
+import { Pagination, pageSlice } from "../../views/pagination.js";
 import { Chip, PanelHead, PanelPage, panelShell } from "../../views/panel.js";
+import { PrivateSearch } from "../../views/panel-search.js";
+import { assetUrl } from "../assets.js";
 import { catalogActorOf } from "./context.js";
 
 /** Avisos por código fixo; nunca refletidos da URL. */
-const NOTICES: Record<string, string> = {
-  "demanda-criada": "Demanda cadastrada.",
-  "demanda-salva": "Demanda salva.",
-  "demanda-encerrada": "Demanda encerrada. Ela não é mais compartilhada.",
-  "demanda-reaberta": "Demanda reaberta.",
-  "nao-encontrada": "Demanda não encontrada.",
+const NOTICES: Record<string, NoticeMessage> = {
+  "demanda-criada": ok("Demanda cadastrada."),
+  "demanda-salva": ok("Demanda salva."),
+  "demanda-encerrada": ok("Demanda encerrada. Ela não é mais compartilhada."),
+  "demanda-reaberta": ok("Demanda reaberta."),
+  "nao-encontrada": err("Demanda não encontrada."),
 };
 
-const FORM_ERROR = "Confira os campos destacados.";
-const INVALID_FORM = "Não foi possível ler o formulário. Confira os dados e tente de novo.";
-const CITY_SCRIPTS = ["/assets/municipios.js"];
+const CITY_SCRIPTS = [assetUrl("/assets/municipios.js")];
 
 /** Filtro da lista: ativas (padrão), encerradas ou todas. */
 const LIST_FILTERS = {
@@ -67,10 +100,24 @@ const LIST_FILTERS = {
 } as const satisfies Record<string, DemandStatus | undefined>;
 type ListFilter = keyof typeof LIST_FILTERS;
 
+/** Com menos demandas que isso, a busca só ocuparia lugar. */
+const SEARCH_FROM = 10;
+/** Imóveis que combinam por página. */
+const MATCH_PAGE_SIZE = 10;
+
 const ListQuery = Type.Object(
   {
     aviso: Type.Optional(Type.String({ maxLength: 40 })),
     estado: Type.Optional(Type.String({ maxLength: 20 })),
+    /** Termo cifrado por sealSearchTerm. */
+    busca: Type.Optional(Type.String({ maxLength: SEALED_TERM_MAX })),
+  },
+  { additionalProperties: false },
+);
+const SearchBody = Type.Object(
+  {
+    _csrf: Type.Optional(Type.String({ maxLength: 200 })),
+    termo: Type.String({ maxLength: SEARCH_TERM_MAX }),
   },
   { additionalProperties: false },
 );
@@ -78,8 +125,11 @@ const DemandParams = Type.Object(
   { demandId: Type.String({ format: "uuid" }) },
   { additionalProperties: false },
 );
-const NoticeQuery = Type.Object(
-  { aviso: Type.Optional(Type.String({ maxLength: 40 })) },
+const DetailQuery = Type.Object(
+  {
+    aviso: Type.Optional(Type.String({ maxLength: 40 })),
+    pagina: Type.Optional(Type.String({ pattern: "^[1-9][0-9]{0,3}$" })),
+  },
   { additionalProperties: false },
 );
 const CsrfBody = Type.Object(
@@ -135,16 +185,42 @@ function StatusChip({ status }: { status: DemandStatus }): JSX.Element {
   );
 }
 
-function VisibilityChip({ shared }: { shared: boolean }): JSX.Element {
-  return shared ? (
+function SharedChip(): JSX.Element {
+  return (
     <Chip tone="brand" icon="share">
       Pode ir ao marketplace
     </Chip>
-  ) : (
-    <Chip tone="neutral" icon="eye-off">
-      Só no painel
-    </Chip>
   );
+}
+
+const clientTitle = (item: Pick<DemandListItem, "clientName">) =>
+  item.clientName || "Cliente sem nome";
+
+/**
+ * Cada palavra está no nome, no contato ou na região, sem diferença de acento.
+ * Um telefone se acha pelos dígitos, com ou sem pontuação.
+ */
+function matchesSearch(item: DemandListItem, search: string): boolean {
+  const digits = search.replace(/\D/g, "");
+  if (!/\p{L}/u.test(search) && digits.length >= 3) {
+    return item.clientContact.replace(/\D/g, "").includes(digits);
+  }
+  const text = normalizeSearchText(
+    [item.clientName, item.clientContact, regionText(item)].join(" "),
+  );
+  return normalizeSearchText(search)
+    .split(" ")
+    .every((word) => text.includes(word));
+}
+
+/** Conversa com o cliente; sem telefone no contato, o WhatsApp pergunta para quem enviar. */
+function chatUrl(phone: string | null, text: string): string {
+  return `${whatsappUrl(phone ?? "")}?text=${encodeURIComponent(text)}`;
+}
+
+function greeting(item: DemandListItem, siteName: string): string {
+  const name = firstName(item.clientName);
+  return `Olá${name ? `, ${name}` : ""}! Aqui é de ${siteName}.`;
 }
 
 function FieldError({ name, errors }: { name: string; errors: FieldErrors }): JSX.Element {
@@ -210,8 +286,6 @@ function DemandFields({
     neighborhoods: NeighborhoodWithCity[];
   };
 }): JSX.Element {
-  const cityCode = values.cityCode ?? "";
-  const neighborhoods = places.neighborhoods.filter((item) => String(item.cityCode) === cityCode);
   return (
     <>
       <fieldset>
@@ -275,28 +349,13 @@ function DemandFields({
       <fieldset>
         <legend>Região</legend>
         <CityFields values={values} errors={errors} places={places} />
-        <p>
-          <label>
-            Bairro ou localidade{" "}
-            <select
-              name="neighborhoodId"
-              aria-invalid={invalid(errors, "neighborhoodId")}
-              aria-describedby={describedBy(errors, "neighborhoodId")}
-            >
-              <option value="">Qualquer bairro</option>
-              {neighborhoods.map((item) => (
-                <option value={item.id} selected={values.neighborhoodId === item.id} safe>
-                  {item.name}
-                </option>
-              ))}
-            </select>
-          </label>{" "}
-          <small>
-            Opcional. Mostra os bairros do município escolhido; troque o município e toque em
-            Atualizar municípios para ver os outros.
-          </small>{" "}
-          <FieldError name="neighborhoodId" errors={errors} />
-        </p>
+        <NeighborhoodSelect
+          values={values}
+          errors={errors}
+          places={places}
+          empty="Qualquer bairro"
+          placeholder="Qualquer bairro"
+        />
       </fieldset>
       <fieldset>
         <legend>Cliente (só no painel)</legend>
@@ -363,6 +422,10 @@ function DemandFields({
 export interface DemandPanelOptions {
   db: Database;
   site: SiteSettings;
+  /** Endereço público do site, para o link do imóvel enviado ao cliente. */
+  baseUrl: string;
+  /** Segredo de autenticação, para cifrar o termo da busca na URL. */
+  secret: string;
 }
 
 /**
@@ -372,12 +435,14 @@ export interface DemandPanelOptions {
  */
 export const demandPanelRoutes: FastifyPluginAsyncTypebox<DemandPanelOptions> = async (
   app,
-  { db, site },
+  { db, site, baseUrl, secret },
 ) => {
   const base = "/painel/demandas";
 
   const send = (reply: FastifyReply, html: JSX.Element) =>
     reply.type("text/html; charset=utf-8").send(html);
+
+  const origin = (request: FastifyRequest) => baseUrl || `${request.protocol}://${request.host}`;
 
   async function places(values: FormValues) {
     const [states, cities, neighborhoods] = await Promise.all([
@@ -393,10 +458,9 @@ export const demandPanelRoutes: FastifyPluginAsyncTypebox<DemandPanelOptions> = 
     reply: FastifyReply,
     form: {
       demandId?: string;
-      status?: DemandStatus;
       values: FormValues;
       errors: FieldErrors;
-      notice?: string | undefined;
+      notice?: NoticeMessage | undefined;
     },
   ) {
     const identity = await site.identity();
@@ -406,23 +470,13 @@ export const demandPanelRoutes: FastifyPluginAsyncTypebox<DemandPanelOptions> = 
     const title = editing ? "Editar demanda" : "Nova demanda";
     return (
       <PanelPage shell={shell} title={title} current="demandas" scripts={CITY_SCRIPTS}>
-        <PanelHead title={title} back={{ href: base, label: "Demandas" }} />
-        <Notice message={form.notice} />
-        {form.errors && Object.keys(form.errors).length > 0 ? (
-          <div class="alert alert-err" role="alert">
-            <Icon name="x-circle" />
-            <span>{FORM_ERROR}</span>
-          </div>
-        ) : (
-          ""
-        )}
-        {form.status ? (
-          <p class="row">
-            <StatusChip status={form.status} />
-          </p>
-        ) : (
-          ""
-        )}
+        <PanelHead
+          title={title}
+          back={editing ? { href: action, label: "Demanda" } : { href: base, label: "Demandas" }}
+        />
+        <Notice
+          notice={form.errors && Object.keys(form.errors).length > 0 ? FORM_ERROR : form.notice}
+        />
         <form method="post" action={action} class="box pn-form">
           <CsrfField token={shell.csrf} />
           <DemandFields
@@ -434,34 +488,6 @@ export const demandPanelRoutes: FastifyPluginAsyncTypebox<DemandPanelOptions> = 
             {editing ? "Salvar demanda" : "Cadastrar demanda"}
           </button>
         </form>
-        {editing && form.status ? (
-          <Section title={form.status === "active" ? "Encerrar" : "Reabrir"}>
-            {form.status === "active" ? (
-              <>
-                <p class="small t2">
-                  Encerre quando o cliente fechar negócio ou desistir. A demanda sai de qualquer
-                  compartilhamento e continua no painel, em Encerradas.
-                </p>
-                <ActionButton
-                  action={`${action}/encerrar`}
-                  csrf={shell.csrf}
-                  label="Encerrar demanda"
-                />
-              </>
-            ) : (
-              <>
-                <p class="small t2">Reabrir volta a demanda para a lista de ativas.</p>
-                <ActionButton
-                  action={`${action}/reabrir`}
-                  csrf={shell.csrf}
-                  label="Reabrir demanda"
-                />
-              </>
-            )}
-          </Section>
-        ) : (
-          ""
-        )}
       </PanelPage>
     );
   }
@@ -484,12 +510,17 @@ export const demandPanelRoutes: FastifyPluginAsyncTypebox<DemandPanelOptions> = 
     const actor = catalogActorOf(request);
     const raw = request.query.estado ?? "ativas";
     const filter: ListFilter = Object.hasOwn(LIST_FILTERS, raw) ? (raw as ListFilter) : "ativas";
-    const code = request.query.aviso;
-    const notice = code && Object.hasOwn(NOTICES, code) ? NOTICES[code] : undefined;
-    const [identity, items] = await Promise.all([
+    const notice = noticeFor(NOTICES, request.query.aviso);
+    const search = openSearchTerm(request.query.busca, secret, actor.userId);
+    const [identity, all, offers] = await Promise.all([
       site.identity(),
-      listDemands(db, actor, LIST_FILTERS[filter]),
+      listDemands(db, actor),
+      listPublishedOffers(db),
     ]);
+    const inFilter = (id: ListFilter) =>
+      all.filter((item) => !LIST_FILTERS[id] || item.status === LIST_FILTERS[id]);
+    // A busca olha as ativas e as encerradas.
+    const items = search ? all.filter((item) => matchesSearch(item, search)) : inFilter(filter);
     const shell = panelShell(request, reply, identity.name);
     const tabs: { id: ListFilter; label: string }[] = [
       { id: "ativas", label: "Ativas" },
@@ -504,68 +535,119 @@ export const demandPanelRoutes: FastifyPluginAsyncTypebox<DemandPanelOptions> = 
             Nova demanda
           </a>
         </PanelHead>
-        <Notice message={notice} />
-        <p class="t2">
-          Registre o que cada cliente procura para comprar ou alugar: tipo, região e faixa de preço.
-          Encerre a demanda quando ela for atendida.
-        </p>
-        <nav class="tabs" aria-label="Filtrar demandas">
-          {tabs.map((tab) =>
-            tab.id === filter ? (
-              <a class="tab" href={`${base}?estado=${tab.id}`} aria-current="page" safe>
-                {tab.label}
-              </a>
-            ) : (
-              <a class="tab" href={`${base}?estado=${tab.id}`} safe>
-                {tab.label}
-              </a>
-            ),
-          )}
-        </nav>
-        {items.length === 0 ? (
-          <div class="empty">
-            <p>Nenhuma demanda nesta lista.</p>
-          </div>
+        <Notice notice={notice} />
+        <p class="t2">O que cada cliente procura para comprar ou alugar.</p>
+        {search || all.length >= SEARCH_FROM ? (
+          <PrivateSearch
+            base={base}
+            csrf={shell.csrf}
+            value={search}
+            name="Buscar demandas"
+            fields="Nome ou telefone"
+            found={
+              items.length === 0
+                ? "Nenhuma demanda encontrada"
+                : `${items.length} ${items.length === 1 ? "demanda encontrada" : "demandas encontradas"}`
+            }
+          />
         ) : (
-          <div class="stack">
-            {items.map((item) => (
-              <article class="box offer" data-demand={item.id}>
-                <div class="offer-h">
-                  <h2>
-                    <a href={`${base}/${item.id}`} safe>
-                      {demandTitle(item)}
-                    </a>
-                  </h2>
-                  <div class="row">
-                    <StatusChip status={item.status} />
-                    <VisibilityChip shared={item.visibility === "marketplace"} />
-                  </div>
-                </div>
-                <p class="small t2" safe>
-                  {`${regionText(item)} · ${priceRangeText(item)}`}
-                </p>
-                <p class="small t2" safe>
-                  {[
-                    item.clientName || "Cliente sem nome",
-                    item.clientContact,
-                    `alterada em ${formatDate(item.updatedAt)}`,
-                  ]
-                    .filter(Boolean)
-                    .join(" · ")}
-                </p>
-              </article>
+          ""
+        )}
+        {search ? (
+          ""
+        ) : (
+          <nav class="tabs" aria-label="Filtrar demandas">
+            {tabs.map((tab) => (
+              <a
+                class="tab"
+                href={`${base}?estado=${tab.id}`}
+                aria-current={tab.id === filter ? "page" : undefined}
+              >
+                <span safe>{tab.label}</span>
+                <span class="n" safe>
+                  {String(inFilter(tab.id).length)}
+                </span>
+              </a>
             ))}
-          </div>
+          </nav>
+        )}
+        {items.length === 0 ? (
+          search ? (
+            ""
+          ) : (
+            <div class="empty">
+              <p>Nenhuma demanda nesta lista.</p>
+            </div>
+          )
+        ) : (
+          <ul class="box lead-list">
+            {items.map((item) => {
+              const phone = normalizeWhatsapp(item.clientContact);
+              const matches =
+                item.status === "active"
+                  ? offers.filter((offer) => offerMatches(item, offer)).length
+                  : 0;
+              return (
+                <li class="lead-row demand-row" data-demand={item.id}>
+                  <span class="stack lead-main">
+                    <a class="lead-name" href={`${base}/${item.id}`} safe>
+                      {clientTitle(item)}
+                    </a>
+                    <span class="small t2" safe>
+                      {`${demandTitle(item)} · ${regionText(item)}`}
+                    </span>
+                    <span class="small t2" safe>
+                      {priceRangeText(item)}
+                    </span>
+                    {matches > 0 ? (
+                      <b class="small" safe>
+                        {matches === 1 ? "1 imóvel combina" : `${matches} imóveis combinam`}
+                      </b>
+                    ) : (
+                      ""
+                    )}
+                  </span>
+                  <span class="row demand-side">
+                    {item.status === "closed" && (search || filter === "todas") ? (
+                      <StatusChip status={item.status} />
+                    ) : (
+                      ""
+                    )}
+                    {item.visibility === "marketplace" ? <SharedChip /> : ""}
+                    {phone ? (
+                      <a
+                        class="btn btn-secondary btn-sm"
+                        href={chatUrl(phone, greeting(item, identity.name))}
+                        rel="noopener noreferrer"
+                        aria-label={`WhatsApp de ${clientTitle(item)}`}
+                      >
+                        <Icon name="chat" size={18} />
+                        WhatsApp
+                      </a>
+                    ) : (
+                      ""
+                    )}
+                  </span>
+                </li>
+              );
+            })}
+          </ul>
         )}
       </PanelPage>
     );
     return send(reply, await html);
   });
 
+  app.post("/busca", { schema: { body: SearchBody } }, async (request, reply) => {
+    const term = cleanSearchTerm(request.body.termo);
+    if (!term) return reply.redirect(base, 303);
+    const sealed = sealSearchTerm(term, secret, catalogActorOf(request).userId);
+    return reply.redirect(`${base}?busca=${sealed}`, 303);
+  });
+
   app.get("/nova", async (request, reply) => {
-    const identity = await site.identity();
-    const values: FormValues = { visibility: "private" };
-    if (identity.defaultState) values.state = identity.defaultState;
+    const place = await initialPlace(db, catalogActorOf(request), await site.identity());
+    const values: FormValues = { visibility: "private", ...place };
     return send(reply, await formPage(request, reply, { values, errors: {} }));
   });
 
@@ -573,7 +655,7 @@ export const demandPanelRoutes: FastifyPluginAsyncTypebox<DemandPanelOptions> = 
   async function readForm(
     request: FastifyRequest,
     reply: FastifyReply,
-    form: { demandId?: string; status?: DemandStatus },
+    form: { demandId?: string },
   ) {
     const values = formValues(request.body);
     if (request.validationError) {
@@ -609,33 +691,203 @@ export const demandPanelRoutes: FastifyPluginAsyncTypebox<DemandPanelOptions> = 
     async (request, reply) => {
       const input = await readForm(request, reply, {});
       if (!input) return reply;
-      await createDemand(db, catalogActorOf(request), input);
+      const id = await createDemand(db, catalogActorOf(request), input);
       request.log.info("demandas: demanda cadastrada");
-      return reply.redirect(`${base}?aviso=demanda-criada`, 303);
+      return reply.redirect(`${base}/${id}?aviso=demanda-criada`, 303);
     },
   );
 
+  /** Um imóvel que combina, com o anúncio e o envio do link curto ao cliente. */
+  const matchRow = (listing: PublicListing, sendUrl: string) => {
+    const cover = listing.photos[0];
+    return (
+      <li class="prop-row">
+        <div class="th">
+          {cover ? (
+            <img
+              src={photoVariantUrl(PUBLIC_PHOTO_PREFIX, cover, "160")}
+              width="88"
+              height="66"
+              alt=""
+              loading="lazy"
+            />
+          ) : (
+            <span class="th-empty">
+              <Icon name="photo" />
+            </span>
+          )}
+        </div>
+        <div class="stack prop-info">
+          <b safe>{listing.property.title}</b>
+          <span class="small num" safe>
+            {formatOfferPrice(listing.featured.purpose, listing.featured.priceCents)}
+          </span>
+          <span class="small t2" safe>
+            {locationText({ ...listing.location, reference: "" })}
+          </span>
+        </div>
+        <div class="acts">
+          <a
+            class="btn btn-secondary btn-sm"
+            href={`/imoveis/${listing.id}?finalidade=${listing.featured.purpose}`}
+            aria-label={`Ver anúncio: ${listing.property.title}`}
+          >
+            Ver anúncio
+          </a>
+          <a
+            class="btn btn-secondary btn-sm"
+            href={sendUrl}
+            rel="noopener noreferrer"
+            aria-label={`Enviar no WhatsApp: ${listing.property.title}`}
+          >
+            <Icon name="chat" size={18} />
+            Enviar
+          </a>
+        </div>
+      </li>
+    );
+  };
+
   app.get(
     "/:demandId",
-    { schema: { params: DemandParams, querystring: NoticeQuery } },
+    { schema: { params: DemandParams, querystring: DetailQuery } },
     async (request, reply) => {
-      const demand = await findDemand(db, catalogActorOf(request), request.params.demandId);
+      const demand = await findDemandItem(db, catalogActorOf(request), request.params.demandId);
       if (!demand) return hiddenDemand(request, reply);
-      const city = await findCity(db, demand.cityCode);
-      const code = request.query.aviso;
-      const notice = code && Object.hasOwn(NOTICES, code) ? NOTICES[code] : undefined;
-      return send(
-        reply,
-        await formPage(request, reply, {
-          demandId: demand.id,
-          status: demand.status,
-          values: demandValues(demand, city?.stateCode ?? ""),
-          errors: {},
-          notice,
-        }),
+      const active = demand.status === "active";
+      // Só leitura, sobre o que o site já mostra a todos.
+      const [identity, offers] = await Promise.all([
+        site.identity(),
+        active ? listPublishedOffers(db, { purpose: demand.purpose }) : Promise.resolve([]),
+      ]);
+      const matches = pageSlice(
+        groupListings(
+          offers.filter((offer) => offerMatches(demand, offer)),
+          demand.purpose,
+        ),
+        Number(request.query.pagina ?? 1),
+        MATCH_PAGE_SIZE,
       );
+      const shell = panelShell(request, reply, identity.name);
+      const url = `${base}/${demand.id}`;
+      const phone = normalizeWhatsapp(demand.clientContact);
+      const hello = greeting(demand, identity.name);
+      const sendUrl = (listing: PublicListing) => {
+        // `listing` só traz a oferta que combina: com a outra também no ar, o link abre esta.
+        const link = new URL(shortLink(origin(request), listing, "wa"));
+        link.searchParams.set("finalidade", demand.purpose);
+        return chatUrl(
+          phone,
+          `${hello} Este imóvel combina com o que você procura: ${listing.property.title}. ${link.href}`,
+        );
+      };
+      const html = (
+        <PanelPage shell={shell} title={clientTitle(demand)} current="demandas">
+          <PanelHead title={clientTitle(demand)} back={{ href: base, label: "Demandas" }} />
+          <Notice notice={noticeFor(NOTICES, request.query.aviso)} />
+          <section class="box stack lead-detail" aria-label="Demanda">
+            <div class="row">
+              <StatusChip status={demand.status} />
+              {demand.visibility === "marketplace" ? <SharedChip /> : ""}
+            </div>
+            {phone ? (
+              <div class="act-grid act-pairs">
+                <a class="btn btn-primary" href={chatUrl(phone, hello)} rel="noopener noreferrer">
+                  <Icon name="chat" />
+                  WhatsApp
+                </a>
+                <a class="btn btn-secondary" href={phoneUrl(phone)}>
+                  <Icon name="phone" />
+                  Ligar
+                </a>
+              </div>
+            ) : (
+              ""
+            )}
+            <dl class="dl">
+              <div>
+                <dt>Procura</dt>
+                <dd safe>{demandTitle(demand)}</dd>
+              </div>
+              <div>
+                <dt>Região</dt>
+                <dd safe>{regionText(demand)}</dd>
+              </div>
+              <div>
+                <dt>Preço</dt>
+                <dd safe>{priceRangeText(demand)}</dd>
+              </div>
+              {demand.clientContact ? (
+                <div>
+                  <dt>Contato</dt>
+                  <dd safe>{demand.clientContact}</dd>
+                </div>
+              ) : (
+                ""
+              )}
+            </dl>
+            {demand.notes ? (
+              <p class="pre" safe>
+                {demand.notes}
+              </p>
+            ) : (
+              ""
+            )}
+            <div class="row">
+              <a class="btn btn-secondary btn-sm" href={`${url}/editar`}>
+                <Icon name="edit" size={18} />
+                Editar
+              </a>
+              <ActionButton
+                action={`${url}/${active ? "encerrar" : "reabrir"}`}
+                csrf={shell.csrf}
+                label={active ? "Encerrar demanda" : "Reabrir demanda"}
+              />
+            </div>
+          </section>
+          {active ? (
+            <section class="stack" aria-labelledby="combinam">
+              <h2 id="combinam" safe>
+                {matches.total === 0
+                  ? "Nenhum imóvel no ar combina"
+                  : `Imóveis no ar que combinam (${matches.total})`}
+              </h2>
+              {matches.total === 0 ? (
+                ""
+              ) : (
+                <ul class="box prop-list">
+                  {matches.items.map((listing) => matchRow(listing, sendUrl(listing)))}
+                </ul>
+              )}
+              <Pagination
+                page={matches.page}
+                pages={matches.pages}
+                href={(page) => `${url}?pagina=${page}#combinam`}
+                label="Páginas de imóveis que combinam"
+              />
+            </section>
+          ) : (
+            ""
+          )}
+        </PanelPage>
+      );
+      return send(reply, await html);
     },
   );
+
+  app.get("/:demandId/editar", { schema: { params: DemandParams } }, async (request, reply) => {
+    const demand = await findDemand(db, catalogActorOf(request), request.params.demandId);
+    if (!demand) return hiddenDemand(request, reply);
+    const city = await findCity(db, demand.cityCode);
+    return send(
+      reply,
+      await formPage(request, reply, {
+        demandId: demand.id,
+        values: demandValues(demand, city?.stateCode ?? ""),
+        errors: {},
+      }),
+    );
+  });
 
   app.post(
     "/:demandId",
@@ -644,10 +896,7 @@ export const demandPanelRoutes: FastifyPluginAsyncTypebox<DemandPanelOptions> = 
       const actor = catalogActorOf(request);
       const demand = await findDemand(db, actor, request.params.demandId);
       if (!demand) return hiddenDemand(request, reply);
-      const input = await readForm(request, reply, {
-        demandId: demand.id,
-        status: demand.status,
-      });
+      const input = await readForm(request, reply, { demandId: demand.id });
       if (!input) return reply;
       if (!(await updateDemand(db, actor, demand.id, input))) return hiddenDemand(request, reply);
       request.log.info("demandas: demanda salva");

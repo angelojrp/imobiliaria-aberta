@@ -4,6 +4,7 @@ import { trimDecimal } from "../catalog/model.js";
 import type { Database } from "../db/client.js";
 import {
   demands,
+  neighborhoodSlugs,
   neighborhoods,
   offers,
   properties,
@@ -54,6 +55,7 @@ async function loadSnapshot(db: Database) {
     .select()
     .from(neighborhoods)
     .orderBy(asc(neighborhoods.createdAt), asc(neighborhoods.id));
+  const areaSlugs = await db.select().from(neighborhoodSlugs).orderBy(asc(neighborhoodSlugs.slug));
   const attributes = await listAttributes(db);
   const propertyRows = await db
     .select()
@@ -73,6 +75,7 @@ async function loadSnapshot(db: Database) {
     identity,
     team,
     areas,
+    areaSlugs,
     attributes,
     propertyRows,
     offerRows,
@@ -168,6 +171,9 @@ function buildData(snapshot: Snapshot, present: Set<string>): ExportData {
       name: area.name,
       slug: area.slug,
       description: area.description,
+      previousSlugs: snapshot.areaSlugs
+        .filter((item) => item.neighborhoodId === area.id)
+        .map((item) => item.slug),
     })),
     attributes: snapshot.attributes.map((attribute) => ({
       id: attribute.id,

@@ -415,7 +415,7 @@ describe("contagem de visualizações e cliques no WhatsApp", async () => {
     it("sem sessão leva à entrada", async () => {
       const response = await app.inject({ url: "/painel/estatisticas" });
       expect(response.statusCode).toBe(303);
-      expect(response.headers.location).toBe("/entrar");
+      expect(response.headers.location).toMatch(/^\/entrar(\?|$)/);
     });
 
     it("o dono vê totais, origens e todos os anúncios", async () => {

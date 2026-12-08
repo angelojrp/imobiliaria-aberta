@@ -11,9 +11,11 @@ import { attributeValueText } from "../src/views/catalog.js";
 import {
   browse,
   type CookieJar,
+  createListingByPanel,
   csrfToken,
   loginWithLink,
   type SeededUsers,
+  seedBroker,
   seedUsers,
 } from "./auth-helpers.js";
 import { createTestApp, resetAuthData, resetCatalogData } from "./helpers.js";
@@ -147,19 +149,17 @@ describe("campos adicionais no painel e no site", async () => {
   async function createField(jar: CookieJar, form: Record<string, string>) {
     const response = await post(jar, FIELDS_URL, form);
     expect(response.statusCode).toBe(303);
-    expect(response.headers.location).toBe(`${FIELDS_URL}?aviso=campo-criado`);
     const rows = await db.select().from(propertyAttributes);
-    const field = rows.find((row) => row.label === form.label);
+    const field = rows.find(
+      (row) => row.label === form.label && row.propertyType === form.propertyType,
+    );
     if (!field) throw new Error("campo não gravado");
+    expect(response.headers.location).toBe(`${FIELDS_URL}?aviso=campo-criado&item=${field.id}`);
     return field;
   }
 
-  async function createListing(jar: CookieJar, form: Record<string, string> = listing) {
-    const response = await post(jar, "/painel/imoveis", form);
-    const match = String(response.headers.location).match(/^\/painel\/imoveis\/([0-9a-f-]{36})\?/);
-    if (!match?.[1]) throw new Error(`redirecionamento inesperado: ${response.headers.location}`);
-    return match[1];
-  }
+  const createListing = (jar: CookieJar, form: Record<string, string> = listing) =>
+    createListingByPanel(app, jar, form);
 
   async function publish(jar: CookieJar, propertyId: string) {
     const [offer] = await db.select().from(offers).where(eq(offers.propertyId, propertyId));
@@ -185,7 +185,7 @@ describe("campos adicionais no painel e no site", async () => {
     for (const url of [
       FIELDS_URL,
       `${FIELDS_URL}/${MISSING_ID}`,
-      `/painel/imoveis/${MISSING_ID}/campos`,
+      `/painel/imoveis/${MISSING_ID}/dados`,
     ]) {
       const response = await app.inject({ method: "POST", url, payload: { label: "x" } });
       expect(response.statusCode).toBe(401);
@@ -194,8 +194,14 @@ describe("campos adicionais no painel e no site", async () => {
 
   it("só o dono configura os campos; o assistente não vê o link nem cria", async () => {
     const jar = await loginWithLink(app, mailer, users.assistant.email);
-    const page = await browse(app, jar, { url: FIELDS_URL });
-    expect(page.statusCode).toBe(403);
+    const broker = await seedBroker(db);
+    const brokerJar = await loginWithLink(app, mailer, broker.email);
+    const item = `${FIELDS_URL}/${MISSING_ID}`;
+    for (const url of [FIELDS_URL, `${FIELDS_URL}/novo`, item, `${item}/excluir`]) {
+      expect((await browse(app, jar, { url })).statusCode, url).toBe(403);
+      expect((await browse(app, brokerJar, { url })).statusCode, url).toBe(403);
+      expect((await app.inject({ url })).headers.location, url).toContain("/entrar");
+    }
     const list = await browse(app, jar, { url: "/painel/imoveis" });
     expect(list.body).not.toContain(`href="${FIELDS_URL}"`);
     const created = await post(jar, FIELDS_URL, {
@@ -209,8 +215,8 @@ describe("campos adicionais no painel e no site", async () => {
 
   it("dono cria o campo, assistente preenche e o site mostra só quando autorizado", async () => {
     const owner = await loginWithLink(app, mailer, users.owner.email);
-    const list = await browse(app, owner, { url: "/painel/imoveis" });
-    expect(list.body).toContain(`href="${FIELDS_URL}"`);
+    const settings = await browse(app, owner, { url: "/painel/configuracoes" });
+    expect(settings.body).toContain(`href="${FIELDS_URL}"`);
 
     const beach = await createField(owner, {
       propertyType: "house",
@@ -230,18 +236,19 @@ describe("campos adicionais no painel e no site", async () => {
 
     const assistant = await loginWithLink(app, mailer, users.assistant.email);
     const id = await createListing(assistant);
-    const page = await browse(app, assistant, { url: `/painel/imoveis/${id}` });
+    const page = await browse(app, assistant, { url: `/painel/imoveis/${id}/dados` });
     expect(page.body).toContain("Distância da praia (m)");
     expect(page.body).toContain("Onde ficam as chaves");
     expect(page.body).not.toContain("Topografia");
 
-    const saved = await post(assistant, `/painel/imoveis/${id}/campos`, {
+    const saved = await post(assistant, `/painel/imoveis/${id}/dados`, {
+      ...listing,
       [attributeFieldName(beach.id)]: "300",
       [attributeFieldName(keys.id)]: "Com o porteiro",
     });
     expect(saved.statusCode).toBe(303);
-    expect(saved.headers.location).toBe(`/painel/imoveis/${id}?aviso=campos-salvos`);
-    const after = await browse(app, assistant, { url: `/painel/imoveis/${id}` });
+    expect(saved.headers.location).toBe(`/painel/imoveis/${id}/dados?aviso=imovel-salvo`);
+    const after = await browse(app, assistant, { url: `/painel/imoveis/${id}/dados` });
     expect(after.body).toContain('value="300"');
     expect(after.body).toContain('value="Com o porteiro"');
 
@@ -258,13 +265,17 @@ describe("campos adicionais no painel e no site", async () => {
       label: "Distância da praia",
       unit: "m",
     });
-    expect(hidden.headers.location).toBe(`${FIELDS_URL}?aviso=campo-salvo`);
+    expect(hidden.headers.location).toBe(`${FIELDS_URL}?item=${beach.id}#item-${beach.id}`);
+    const marked = await browse(app, owner, { url: `${FIELDS_URL}?item=${beach.id}` });
+    expect(marked.body).toContain(`id="item-${beach.id}" class="is-saved"`);
+    expect(marked.body).toContain("só no painel · 1 imóvel");
     site = await home();
     expect(site).not.toContain("Distância da praia");
     expect(await db.select().from(propertyAttributeValues)).toHaveLength(2);
 
     // Apagar o valor remove a linha.
-    await post(assistant, `/painel/imoveis/${id}/campos`, {
+    await post(assistant, `/painel/imoveis/${id}/dados`, {
+      ...listing,
       [attributeFieldName(beach.id)]: "",
       [attributeFieldName(keys.id)]: "Com o porteiro",
     });
@@ -281,14 +292,22 @@ describe("campos adicionais no painel e no site", async () => {
       isPublic: "1",
     });
     const id = await createListing(owner);
-    await post(owner, `/painel/imoveis/${id}/campos`, { [attributeFieldName(beach.id)]: "50" });
+    await post(owner, `/painel/imoveis/${id}/dados`, {
+      ...listing,
+      [attributeFieldName(beach.id)]: "50",
+    });
     await publish(owner, id);
     expect(await home()).toContain("<dd>50</dd>");
 
-    const { purpose: _p, price: _q, ...propertyForm } = listing;
-    await post(owner, `/painel/imoveis/${id}`, { ...propertyForm, type: "apartment" });
+    // O campo do tipo anterior vai no mesmo envio e é ignorado.
+    const apartment = { ...listing, type: "apartment" };
+    const changed = await post(owner, `/painel/imoveis/${id}/dados`, {
+      ...apartment,
+      [attributeFieldName(beach.id)]: "70",
+    });
+    expect(changed.headers.location).toBe(`/painel/imoveis/${id}/dados?aviso=imovel-salvo`);
     expect(await home()).not.toContain("Distância da praia");
-    const page = await browse(app, owner, { url: `/painel/imoveis/${id}` });
+    const page = await browse(app, owner, { url: `/painel/imoveis/${id}/dados` });
     expect(page.body).toContain("Nenhum campo adicional para Apartamento.");
 
     // Formulário antigo (do tipo anterior) não apaga valores do tipo atual.
@@ -297,8 +316,12 @@ describe("campos adicionais no painel e no site", async () => {
       label: "Andar",
       valueType: "number",
     });
-    await post(owner, `/painel/imoveis/${id}/campos`, { [attributeFieldName(floor.id)]: "7" });
-    const stale = await post(owner, `/painel/imoveis/${id}/campos`, {
+    await post(owner, `/painel/imoveis/${id}/dados`, {
+      ...apartment,
+      [attributeFieldName(floor.id)]: "7",
+    });
+    const stale = await post(owner, `/painel/imoveis/${id}/dados`, {
+      ...apartment,
       [attributeFieldName(beach.id)]: "60",
     });
     expect(stale.statusCode).toBe(303);
@@ -309,7 +332,10 @@ describe("campos adicionais no painel e no site", async () => {
     expect(kept[0]?.numberValue).toBe(7);
 
     // Um id de outro tipo enviado à mão é ignorado.
-    await post(owner, `/painel/imoveis/${id}/campos`, { [attributeFieldName(beach.id)]: "999" });
+    await post(owner, `/painel/imoveis/${id}/dados`, {
+      ...apartment,
+      [attributeFieldName(beach.id)]: "999",
+    });
     const [value] = await db
       .select()
       .from(propertyAttributeValues)
@@ -331,7 +357,8 @@ describe("campos adicionais no painel e no site", async () => {
       isPublic: "1",
     });
     const id = await createListing(owner);
-    const bad = await post(owner, `/painel/imoveis/${id}/campos`, {
+    const bad = await post(owner, `/painel/imoveis/${id}/dados`, {
+      ...listing,
       [attributeFieldName(beach.id)]: "perto",
       [attributeFieldName(note.id)]: '<script>alert("x")</script>',
     });
@@ -344,12 +371,13 @@ describe("campos adicionais no painel e no site", async () => {
     expect(bad.body).not.toContain("<b>Vista</b>");
     expect(await db.select().from(propertyAttributeValues)).toHaveLength(0);
 
-    const unknown = await post(owner, `/painel/imoveis/${id}/campos`, { status: "x" });
+    const unknown = await post(owner, `/painel/imoveis/${id}/dados`, { ...listing, status: "x" });
     // Campos fora do formulário são descartados, como no resto do painel.
     expect(unknown.statusCode).toBe(303);
     expect(await db.select().from(propertyAttributeValues)).toHaveLength(0);
 
-    await post(owner, `/painel/imoveis/${id}/campos`, {
+    await post(owner, `/painel/imoveis/${id}/dados`, {
+      ...listing,
       [attributeFieldName(note.id)]: '<script>alert("x")</script>',
     });
     await publish(owner, id);
@@ -407,14 +435,21 @@ describe("campos adicionais no painel e no site", async () => {
       valueType: "text",
     });
     const id = await createListing(owner);
-    await post(owner, `/painel/imoveis/${id}/campos`, { [attributeFieldName(used.id)]: "Mar" });
+    await post(owner, `/painel/imoveis/${id}/dados`, {
+      ...listing,
+      [attributeFieldName(used.id)]: "Mar",
+    });
 
     const page = await browse(app, owner, { url: FIELDS_URL });
-    expect(page.body).toContain(`${FIELDS_URL}/${unused.id}/excluir`);
-    expect(page.body).not.toContain(`${FIELDS_URL}/${used.id}/excluir`);
+    expect(page.body).toContain(`href="${FIELDS_URL}/${unused.id}"`);
+    const confirm = await browse(app, owner, { url: `${FIELDS_URL}/${unused.id}/excluir` });
+    expect(confirm.body).toContain(`action="${FIELDS_URL}/${unused.id}/excluir"`);
+    const explained = await browse(app, owner, { url: `${FIELDS_URL}/${used.id}/excluir` });
+    expect(explained.body).toContain("Vista está preenchido em 1 imóvel");
+    expect(explained.body).not.toContain(`action="${FIELDS_URL}/${used.id}/excluir"`);
 
     const blocked = await post(owner, `${FIELDS_URL}/${used.id}/excluir`);
-    expect(blocked.headers.location).toBe(`${FIELDS_URL}?aviso=campo-em-uso`);
+    expect(blocked.headers.location).toBe(`${FIELDS_URL}/${used.id}/excluir`);
     const deleted = await post(owner, `${FIELDS_URL}/${unused.id}/excluir`);
     expect(deleted.headers.location).toBe(`${FIELDS_URL}?aviso=campo-excluido`);
     const missing = await post(owner, `${FIELDS_URL}/${MISSING_ID}/excluir`);

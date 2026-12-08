@@ -1,5 +1,5 @@
 import type { FastifyReply, FastifyRequest } from "fastify";
-import { Layout } from "../views/layout.js";
+import { PlainErrorPage } from "../views/error-page.js";
 
 /** Rotas que continuam respondendo no modo de manutenção. */
 export const MAINTENANCE_ALLOWED = ["/instalar", "/tema.css"];
@@ -19,12 +19,12 @@ export async function maintenanceHook(request: FastifyRequest, reply: FastifyRep
   reply.code(503).header("cache-control", "no-store").header("retry-after", "300");
   if (path === "/healthz") return reply.send({ status: "error", database: "unavailable" });
   const html = await (
-    <Layout title="Site em manutenção">
-      <main>
-        <h1>Site em manutenção</h1>
-        <p>O site está temporariamente indisponível. Tente de novo em alguns minutos.</p>
-      </main>
-    </Layout>
+    <PlainErrorPage
+      content={{
+        title: "Site em manutenção",
+        text: "O site está temporariamente indisponível. Tente de novo em alguns minutos.",
+      }}
+    />
   );
   return reply.type("text/html; charset=utf-8").send(html);
 }
