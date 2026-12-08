@@ -4,6 +4,7 @@ import { Type } from "typebox";
 import { dateToBrasilia } from "../../agenda/model.js";
 import {
   type CatalogActor,
+  canCreateNeighborhoods,
   canManageProperty,
   findPropertyOwnership,
   isScoped,
@@ -67,8 +68,8 @@ import {
   SALE_CONDITIONS,
   trimDecimal,
 } from "../../catalog/model.js";
+import { readNeighborhoodField } from "../../catalog/neighborhood-field.js";
 import {
-  findNeighborhood,
   legacyNeighborhoodOf,
   linkLegacyNeighborhoods,
   listNeighborhoods,
@@ -77,6 +78,7 @@ import { listPhotos, photoSummaries } from "../../catalog/photos.js";
 import {
   cityLabel,
   findCity,
+  initialPlace,
   listCities,
   listStates,
   parseCityCode,
@@ -447,16 +449,11 @@ export const catalogRoutes: FastifyPluginAsyncTypebox<CatalogOptions> = async (
       listCities(db, values.state ?? ""),
       listNeighborhoods(db),
     ]);
-    return { states, cities, neighborhoods, manageNeighborhoods: role === "owner" };
+    return { states, cities, neighborhoods, createNeighborhoods: canCreateNeighborhoods(role) };
   };
 
   /** Município do código enviado, lido do banco; undefined se não estiver na lista. */
   const cityOf = (values: FormValues) => findCity(db, parseCityCode(values.cityCode));
-  /** Bairro do id enviado, lido do banco; undefined se não estiver na lista (#176). */
-  const neighborhoodOf = (values: FormValues) => {
-    const id = (values.neighborhoodId ?? "").trim();
-    return UUID_PATTERN.test(id) ? findNeighborhood(db, id) : Promise.resolve(undefined);
-  };
   const base = "/painel/imoveis";
   /** Aba do imóvel, com o aviso da última ação. */
   const tabUrl = (id: string, tab: PropertyTab, aviso: keyof typeof NOTICES) =>
@@ -737,9 +734,9 @@ export const catalogRoutes: FastifyPluginAsyncTypebox<CatalogOptions> = async (
 
   const shellOf = async (reply: FastifyReply) => panelShell(reply.request, reply, await siteName());
 
-  app.get("/novo", async (_request, reply) => {
-    const state = await defaultState();
-    return send(reply, await newPage(await shellOf(reply), state ? { state } : {}, {}));
+  app.get("/novo", async (request, reply) => {
+    const place = await initialPlace(db, catalogActorOf(request), await site.identity());
+    return send(reply, await newPage(await shellOf(reply), place, {}));
   });
 
   // Municípios de uma UF para assets/municipios.js (#163): a lista é pública
@@ -764,16 +761,17 @@ export const catalogRoutes: FastifyPluginAsyncTypebox<CatalogOptions> = async (
     if (request.body.acao === "municipios") {
       return send(reply, await newPage(await shellOf(reply), values, {}));
     }
-    const parsed = parseDraft(values, await cityOf(values), await neighborhoodOf(values));
-    if (!parsed.ok) {
-      return send(
-        reply.code(400),
-        await newPage(await shellOf(reply), values, parsed.errors, FORM_ERROR),
-      );
-    }
-    const { property, offer } = parsed.value;
-    // Quem cadastra fica registrado; o corretor também vira o responsável (#139).
     const { user, memberId } = panelOf(request);
+    const city = await cityOf(values);
+    const area = await readNeighborhoodField(db, user.role, values, city);
+    const parsed = parseDraft(area.values, city, area.neighborhood);
+    if (!parsed.ok || area.errors.neighborhoodId) {
+      const errors = { ...(parsed.ok ? {} : parsed.errors), ...area.errors };
+      return send(reply.code(400), await newPage(await shellOf(reply), values, errors, FORM_ERROR));
+    }
+    const { offer } = parsed.value;
+    const property = { ...parsed.value.property, neighborhoodId: await area.save() };
+    // Quem cadastra fica registrado; o corretor também vira o responsável (#139).
     const id = await createListing(db, property, offer, {
       userId: user.id,
       responsibleMemberId: user.role === "broker" ? memberId : null,
@@ -1097,16 +1095,23 @@ export const catalogRoutes: FastifyPluginAsyncTypebox<CatalogOptions> = async (
         showTab(reply, id, "localizacao", { notice, form: { values, errors } }, status);
       if (request.validationError) return again(400, INVALID_FORM);
       if (request.body.acao === "municipios") return again(200);
+      const city = await cityOf(values);
+      const area = await readNeighborhoodField(db, panelOf(request).user.role, values, city);
       const parsed = parseLocation(
-        values,
-        await cityOf(values),
-        await neighborhoodOf(values),
+        area.values,
+        city,
+        area.neighborhood,
         await legacyNeighborhoodOf(db, id),
       );
-      if (!parsed.ok) return again(400, FORM_ERROR, parsed.errors);
-      if (!(await updateProperty(db, id, parsed.value))) return notFound(reply);
+      if (!parsed.ok || area.errors.neighborhoodId) {
+        return again(400, FORM_ERROR, { ...(parsed.ok ? {} : parsed.errors), ...area.errors });
+      }
+      const neighborhoodId = await area.save();
+      if (!(await updateProperty(db, id, { ...parsed.value, neighborhoodId }))) {
+        return notFound(reply);
+      }
       // Com o município confirmado, o bairro digitado antes da lista vai para ela (#176).
-      if (!parsed.value.neighborhoodId) await linkLegacyNeighborhoods(db);
+      if (!neighborhoodId) await linkLegacyNeighborhoods(db);
       return reply.redirect(tabUrl(id, "localizacao", "localizacao-salva"), 303);
     },
   );

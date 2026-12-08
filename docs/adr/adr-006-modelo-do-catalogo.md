@@ -258,6 +258,8 @@ A lista juntava grafias diferentes do mesmo bairro ("S. José" e "São José"), 
 - **Unir:** `mergeNeighborhoods` passa imóveis, demandas e alertas de um bairro para outro do mesmo município, numa transação, e tira o primeiro da lista. O dono confere os números antes. Os parecidos são só uma sugestão (`similarityKey`: abreviações, acento e partículas; numeral diferente separa).
 - **Alertas:** cada inscrição continua sendo a mesma linha, para o link de descadastro já enviado valer. Quem se inscreveu pode receber os imóveis que já estavam no outro bairro.
 - **Endereços antigos:** a tabela `neighborhood_slugs` (migração 0034) guarda o endereço de antes do novo nome e o do bairro unido. `/bairros/<antigo>` e `/?bairro=<antigo>` respondem 301 para o atual, com `no-cache`, porque um bairro novo pode passar a usar o endereço: o atual sempre vence. Sem página pública no destino, `/bairros/<antigo>` responde 404, como o atual. Vão na exportação (formato 1.3).
+- **Bairro que falta:** no cadastro e na aba Localização, o dono escreve o nome e o bairro nasce ao salvar; o igual é aproveitado. A regra de quem pode fica em `canCreateNeighborhoods`.
+- **Município inicial:** imóvel, demanda e bairro novos começam no município do último imóvel da pessoa ou, sem ele, na primeira cidade de atuação da Identidade que estiver na UF padrão.
 - **Excluir:** continua só para bairro sem imóveis; a confirmação diz quantas demandas ficam sem bairro e quantos alertas se perdem.
 
 ## Atualização — CEP e subtipo (#174)

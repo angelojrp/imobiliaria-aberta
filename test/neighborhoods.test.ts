@@ -390,6 +390,7 @@ describe("bairro padronizado e páginas por bairro (#176)", async () => {
 
   describe("painel", () => {
     const LIST = "/painel/imoveis/bairros";
+    const LIST_NEW = `${LIST}/novo`;
     const items = (body: string) =>
       [...body.matchAll(/<span class="item-name">([^<]*)<\/span>/g)].map((m) => m[1]);
 
@@ -632,6 +633,86 @@ describe("bairro padronizado e páginas por bairro (#176)", async () => {
       expect(panel.body).not.toContain('href="/painel/imoveis/bairros"');
     });
 
+    it("o dono escreve o bairro que falta no cadastro e na Localização (#274)", async () => {
+      const centro = await seedNeighborhood(db, "Centro");
+      const draft = {
+        type: "house",
+        title: "Casa com quintal",
+        state: "BA",
+        cityCode: String(PORTO_SEGURO),
+        purpose: "sale",
+        price: "300.000",
+      };
+      const owner = await loginWithLink(app, mailer, users.owner.email);
+      const last = async () => (await db.select().from(properties)).at(-1);
+
+      // Formulário recusado não cria bairro e devolve o que foi escrito.
+      const refused = await post(owner, "/painel/imoveis", {
+        ...draft,
+        price: "",
+        newNeighborhood: "Vila Nova",
+      });
+      expect(refused.statusCode).toBe(400);
+      expect(refused.body).toContain('value="Vila Nova"');
+      const symbols = await post(owner, "/painel/imoveis", { ...draft, newNeighborhood: "!!!" });
+      expect(symbols.statusCode).toBe(400);
+      expect(symbols.body).toContain("Escreva o nome do bairro ou localidade.");
+      expect(await listNeighborhoods(db)).toHaveLength(1);
+
+      // O nome igual aproveita o da lista; o novo entra no município do imóvel.
+      await post(owner, "/painel/imoveis", { ...draft, newNeighborhood: " centro " });
+      expect(await last()).toMatchObject({
+        neighborhoodId: centro,
+        locationPrecision: "neighborhood",
+      });
+      const id = (await last())?.id as string;
+      const location = { ...draft, locationPrecision: "neighborhood" };
+      await post(owner, `/painel/imoveis/${id}/localizacao`, {
+        ...location,
+        neighborhoodId: centro,
+        newNeighborhood: "Vila  Nova",
+      });
+      const created = (await listNeighborhoods(db)).find((item) => item.name === "Vila Nova");
+      expect(created?.cityCode).toBe(PORTO_SEGURO);
+      expect((await findProperty(db, id))?.neighborhoodId).toBe(created?.id);
+
+      // Quem não é dono não cria: o campo é ignorado.
+      const broker = await seedBroker(db);
+      for (const email of [users.assistant.email, broker.email]) {
+        const jar = await loginWithLink(app, mailer, email);
+        const response = await post(jar, "/painel/imoveis", { ...draft, newNeighborhood: "Outro" });
+        expect(response.statusCode).toBe(303);
+      }
+      expect(await listNeighborhoods(db)).toHaveLength(2);
+    });
+
+    it("os formulários começam no município da pessoa (#274)", async () => {
+      const selected = (body: string) => /<option value="(\d+)" selected/.exec(body)?.[1];
+      const forms = ["/painel/imoveis/novo", "/painel/demandas/nova"];
+      const owner = await loginWithLink(app, mailer, users.owner.email);
+      // Sem imóvel nem UF padrão, nada vem escolhido.
+      expect(selected((await browse(app, owner, { url: LIST_NEW })).body)).toBeUndefined();
+      // A primeira cidade de atuação da Identidade, na UF padrão.
+      await db.insert(appSettings).values({ key: SITE_KEYS.state, value: "BA" });
+      for (const url of [...forms, LIST_NEW]) {
+        expect(selected((await browse(app, owner, { url })).body), url).toBe(String(PORTO_SEGURO));
+      }
+      // O último imóvel que a pessoa cadastrou vale mais; o corretor não herda o de outro.
+      await createListing(
+        db,
+        { ...base, title: "Casa", cityCode: CABRALIA },
+        { purpose: "sale", priceCents: 100_000 },
+        { userId: users.owner.id },
+      );
+      await seed({ title: "Mais nova, de outra pessoa" });
+      const broker = await seedBroker(db);
+      const jar = await loginWithLink(app, mailer, broker.email);
+      for (const url of forms) {
+        expect(selected((await browse(app, owner, { url })).body), url).toBe(String(CABRALIA));
+        expect(selected((await browse(app, jar, { url })).body), url).toBe(String(PORTO_SEGURO));
+      }
+    });
+
     it("o formulário do imóvel escolhe o bairro na lista, do município do imóvel", async () => {
       const centro = await seedNeighborhood(db, "Centro");
       const coroa = await seedNeighborhood(db, "Coroa Vermelha", { cityCode: CABRALIA });
@@ -639,7 +720,9 @@ describe("bairro padronizado e páginas por bairro (#176)", async () => {
       const form = await browse(app, jar, { url: "/painel/imoveis/novo" });
       expect(form.body).toContain('<select name="neighborhoodId"');
       expect(form.body).toContain('<optgroup label="Porto Seguro – BA">');
-      expect(form.body).toContain(`<option value="${coroa}">Coroa Vermelha</option>`);
+      expect(form.body).toContain(
+        `<option value="${coroa}" data-city="${CABRALIA}">Coroa Vermelha</option>`,
+      );
 
       const listing = {
         type: "house",
@@ -660,7 +743,9 @@ describe("bairro padronizado e páginas por bairro (#176)", async () => {
       const [row] = await db.select().from(properties);
       expect(row).toMatchObject({ neighborhoodId: centro, neighborhood: "" });
       const edit = await browse(app, jar, { url: `/painel/imoveis/${row?.id}/localizacao` });
-      expect(edit.body).toContain(`<option value="${centro}" selected>Centro</option>`);
+      expect(edit.body).toContain(
+        `<option value="${centro}" selected data-city="${PORTO_SEGURO}">Centro</option>`,
+      );
       expect(edit.body).toContain("Centro, Porto Seguro – BA");
     });
   });

@@ -305,10 +305,10 @@ describe("edição do imóvel em abas (#251)", async () => {
     expect(more).not.toContain("Publicar no site");
   });
 
-  it("só o dono vê Gerenciar bairros", async () => {
-    expect((await tab("/localizacao")).body).toContain("Gerenciar bairros");
+  it("só o dono escreve um bairro fora da lista", async () => {
+    expect((await tab("/localizacao")).body).toContain('name="newNeighborhood"');
     jar = await loginWithLink(app, mailer, users.assistant.email);
-    expect((await tab("/localizacao")).body).not.toContain("Gerenciar bairros");
+    expect((await tab("/localizacao")).body).not.toContain('name="newNeighborhood"');
   });
 });
 

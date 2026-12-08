@@ -3580,6 +3580,15 @@ form.inline {
 select[hidden] {
   display: none;
 }
+/* Com JavaScript, o campo com busca faz o mesmo: o caminho alternativo nem chega a aparecer. */
+@media (scripting: enabled) {
+  [data-no-script] {
+    display: none;
+  }
+}
+.neighborhood-field {
+  gap: 6px;
+}
 /* Município e bairro com busca (assets/municipios.js): um campo que abre e filtra a lista. */
 .combo {
   position: relative;

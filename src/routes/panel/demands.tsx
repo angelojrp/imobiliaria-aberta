@@ -17,6 +17,7 @@ import {
 import {
   cityLabel,
   findCity,
+  initialPlace,
   listCities,
   listStates,
   parseCityCode,
@@ -40,7 +41,7 @@ import {
   type DemandStatus,
 } from "../../demands/model.js";
 import type { SiteSettings } from "../../site/settings.js";
-import { CityFields } from "../../views/catalog.js";
+import { CityFields, NeighborhoodSelect } from "../../views/catalog.js";
 import {
   ActionButton,
   CsrfField,
@@ -221,8 +222,6 @@ function DemandFields({
     neighborhoods: NeighborhoodWithCity[];
   };
 }): JSX.Element {
-  const cityCode = values.cityCode ?? "";
-  const neighborhoods = places.neighborhoods.filter((item) => String(item.cityCode) === cityCode);
   return (
     <>
       <fieldset>
@@ -286,28 +285,13 @@ function DemandFields({
       <fieldset>
         <legend>Região</legend>
         <CityFields values={values} errors={errors} places={places} />
-        <p>
-          <label>
-            Bairro ou localidade{" "}
-            <select
-              name="neighborhoodId"
-              aria-invalid={invalid(errors, "neighborhoodId")}
-              aria-describedby={describedBy(errors, "neighborhoodId")}
-            >
-              <option value="">Qualquer bairro</option>
-              {neighborhoods.map((item) => (
-                <option value={item.id} selected={values.neighborhoodId === item.id} safe>
-                  {item.name}
-                </option>
-              ))}
-            </select>
-          </label>{" "}
-          <small>
-            Opcional. Mostra os bairros do município escolhido; troque o município e toque em
-            Atualizar municípios para ver os outros.
-          </small>{" "}
-          <FieldError name="neighborhoodId" errors={errors} />
-        </p>
+        <NeighborhoodSelect
+          values={values}
+          errors={errors}
+          places={places}
+          empty="Qualquer bairro"
+          placeholder="Qualquer bairro"
+        />
       </fieldset>
       <fieldset>
         <legend>Cliente (só no painel)</legend>
@@ -567,9 +551,8 @@ export const demandPanelRoutes: FastifyPluginAsyncTypebox<DemandPanelOptions> = 
   });
 
   app.get("/nova", async (request, reply) => {
-    const identity = await site.identity();
-    const values: FormValues = { visibility: "private" };
-    if (identity.defaultState) values.state = identity.defaultState;
+    const place = await initialPlace(db, catalogActorOf(request), await site.identity());
+    const values: FormValues = { visibility: "private", ...place };
     return send(reply, await formPage(request, reply, { values, errors: {} }));
   });
 
