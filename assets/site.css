@@ -2522,7 +2522,9 @@ main.pn-main {
   overflow-wrap: anywhere;
   font-weight: 600;
 }
+/* O nome fica com a maior parte da linha, mesmo em 320 px. */
 .item-detail {
+  max-width: 45%;
   color: var(--text-2);
   font-size: 14px;
   text-align: right;
@@ -2648,6 +2650,11 @@ main.pn-main {
 }
 .draft-row .city-picker + * {
   grid-column: 1 / -1;
+}
+/* Campo adicional novo: a unidade só aparece no formato Número, ou se já estiver escrita. */
+form:not(:has([name="valueType"] option[value="number"]:checked))
+  .attribute-unit:has(input:placeholder-shown) {
+  display: none;
 }
 /* No celular, o link "Imóveis" do alto já volta à lista. */
 @media (max-width: 559px) {
