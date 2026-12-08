@@ -657,7 +657,7 @@ describe("etapas dos contatos (#170)", async () => {
         await seedContact(sale.id, { name: `Pessoa ${index}` });
       const jar = await loginWithLink(app, mailer, team.owner.email);
       const page = await browse(app, jar, { url: "/painel/contatos?vista=etapas" });
-      expect(page.body).toContain("Mostrando 30 de 31. Veja os demais na lista.");
+      expect(page.body).toMatch(/href="\/painel\/contatos\?situacao=novos">Ver os 31 na lista</);
     });
 
     it("a etapa Visita marcada cita o dia da próxima visita", async () => {
@@ -814,7 +814,7 @@ describe("etapas dos contatos (#170)", async () => {
         expect(page.body).toMatch(/Contatos<\/dt>\s*<dd class="num">4</);
         expect(page.body).toMatch(/Fechados<\/dt>\s*<dd class="num">1</);
         expect(page.body).toMatch(/Perdidos<\/dt>\s*<dd class="num">3</);
-        expect(page.body).toContain("2 por preço (o motivo mais comum)");
+        expect(page.body).toContain("2 por preço");
       }
     });
   });

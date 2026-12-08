@@ -1,12 +1,20 @@
 import type { FastifyPluginAsyncTypebox } from "@fastify/type-provider-typebox";
 import type { FastifyReply, FastifyRequest } from "fastify";
 import { Type } from "typebox";
+import {
+  cleanSearchTerm,
+  openSearchTerm,
+  SEALED_TERM_MAX,
+  SEARCH_TERM_MAX,
+  sealSearchTerm,
+} from "../../auth/search-term.js";
 import { canCreateNeighborhoods } from "../../catalog/access.js";
 import { type FieldErrors, type FormValues, parseOffer } from "../../catalog/forms.js";
 import { OFFER_PURPOSE_LABELS } from "../../catalog/model.js";
 import { readNeighborhoodField } from "../../catalog/neighborhood-field.js";
 import { listNeighborhoods, suggestNeighborhood } from "../../catalog/neighborhoods.js";
 import {
+  CONTACT_PAGE_SIZE,
   type ContactDetail,
   type ContactFilter,
   type ContactSummary,
@@ -42,6 +50,7 @@ import {
   MonthSummaryBox,
   nextStep,
   STAGE_FORM_MESSAGES,
+  STAGE_TABS,
   StageBoard,
   StageButtons,
   sendWhatsappPassage,
@@ -59,6 +68,7 @@ import {
 } from "../../views/forms.js";
 import { Icon } from "../../views/icons.js";
 import { ConvertLeadForm } from "../../views/owner-lead-convert.js";
+import { Pagination } from "../../views/pagination.js";
 import {
   ConfirmContent,
   ConfirmLink,
@@ -66,6 +76,7 @@ import {
   PanelPage,
   panelShell,
 } from "../../views/panel.js";
+import { PrivateSearch } from "../../views/panel-search.js";
 import { assetUrl } from "../assets.js";
 import { listingCode } from "../listing.js";
 import { catalogActorOf } from "./context.js";
@@ -85,18 +96,20 @@ const REPLIED_SECONDS = 15 * 60;
 export interface ContactPanelOptions {
   db: Database;
   site: SiteSettings;
+  /** Segredo de autenticação, para cifrar o termo da busca na URL. */
+  secret: string;
 }
 
 const BASE = "/painel/contatos";
 
 /** Abas da lista: chave da URL, filtro e rótulo. */
 const TABS: { key: string; filter: ContactFilter; label: string }[] = [
-  { key: "novos", filter: "new", label: "Novos" },
-  { key: "conversa", filter: "talking", label: "Em conversa" },
-  { key: "visita", filter: "visit_scheduled", label: "Visita marcada" },
-  { key: "proposta", filter: "proposal", label: "Proposta" },
-  { key: "fechados", filter: "closed", label: "Fechados" },
-  { key: "perdidos", filter: "lost", label: "Perdidos" },
+  { key: STAGE_TABS.new, filter: "new", label: "Novos" },
+  { key: STAGE_TABS.talking, filter: "talking", label: "Em conversa" },
+  { key: STAGE_TABS.visit_scheduled, filter: "visit_scheduled", label: "Visita marcada" },
+  { key: STAGE_TABS.proposal, filter: "proposal", label: "Proposta" },
+  { key: STAGE_TABS.closed, filter: "closed", label: "Fechados" },
+  { key: STAGE_TABS.lost, filter: "lost", label: "Perdidos" },
   { key: "todos", filter: "all", label: "Todos" },
 ];
 
@@ -117,6 +130,16 @@ const ListQuery = Type.Object(
     situacao: Type.Optional(Type.String({ maxLength: 20 })),
     vista: Type.Optional(Type.String({ maxLength: 10 })),
     aviso: Type.Optional(Type.String({ maxLength: 40 })),
+    /** Termo cifrado por sealSearchTerm. */
+    busca: Type.Optional(Type.String({ maxLength: SEALED_TERM_MAX })),
+    pagina: Type.Optional(Type.String({ pattern: "^[1-9][0-9]{0,3}$" })),
+  },
+  { additionalProperties: false },
+);
+const SearchBody = Type.Object(
+  {
+    _csrf: Type.Optional(Type.String()),
+    termo: Type.String({ maxLength: SEARCH_TERM_MAX }),
   },
   { additionalProperties: false },
 );
@@ -181,7 +204,7 @@ function chatUrl(contact: ContactDetail, siteName: string): string {
  */
 export const contactPanelRoutes: FastifyPluginAsyncTypebox<ContactPanelOptions> = async (
   app,
-  { db, site },
+  { db, site, secret },
 ) => {
   const send = (reply: FastifyReply, html: string) =>
     reply.type("text/html; charset=utf-8").send(html);
@@ -225,11 +248,11 @@ export const contactPanelRoutes: FastifyPluginAsyncTypebox<ContactPanelOptions> 
     const tab = TABS.find((item) => item.key === request.query.situacao) ?? TABS[0];
     if (!tab) throw new Error("Abas dos contatos vazias.");
     const now = new Date();
-    const [identity, totals, summary, list, columns] = await Promise.all([
+    const search = board ? "" : openSearchTerm(request.query.busca, secret, actor.userId);
+    const [identity, totals, summary, columns] = await Promise.all([
       site.identity(),
-      countContacts(db, actor, now),
-      monthSummary(db, actor, now),
-      board ? Promise.resolve([]) : listContacts(db, actor, tab.filter, now),
+      countContacts(db, actor, now, search),
+      search ? Promise.resolve(null) : monthSummary(db, actor, now),
       board ? listColumns(actor, now) : Promise.resolve(null),
     ]);
     const notice = noticeFor(NOTICES, request.query.aviso);
@@ -238,6 +261,25 @@ export const contactPanelRoutes: FastifyPluginAsyncTypebox<ContactPanelOptions> 
       filter === "all"
         ? CONTACT_STATUSES.reduce((sum, status) => sum + totals[status], 0)
         : totals[filter];
+    // A busca olha todas as etapas.
+    const filter = search ? "all" : tab.filter;
+    const total = count(filter);
+    const pages = Math.max(1, Math.ceil(total / CONTACT_PAGE_SIZE));
+    const page = Math.min(Number(request.query.pagina ?? 1), pages);
+    const list =
+      board || total === 0
+        ? []
+        : await listContacts(db, actor, filter, now, CONTACT_PAGE_SIZE, {
+            offset: (page - 1) * CONTACT_PAGE_SIZE,
+            search,
+          });
+    const pageUrl = (target: number) => {
+      const query = new URLSearchParams();
+      if (search) query.set("busca", request.query.busca ?? "");
+      else if (tab.key !== "novos") query.set("situacao", tab.key);
+      if (target > 1) query.set("pagina", String(target));
+      return query.size > 0 ? `${BASE}?${query}` : BASE;
+    };
     const html = await (
       <PanelPage
         shell={shell}
@@ -247,11 +289,9 @@ export const contactPanelRoutes: FastifyPluginAsyncTypebox<ContactPanelOptions> 
       >
         <PanelHead title="Contatos" />
         <p class="t2">
-          Pedidos de visita e de informação feitos pelo site e de proprietários que querem anunciar
-          o imóvel (captação).
           {actor.role === "broker"
-            ? " Você vê os contatos dos imóveis que atende e os que chegaram para você."
-            : " Cada corretor vê os contatos dos próprios imóveis e os que chegaram para ele."}
+            ? "Pedidos dos imóveis que você atende e os que chegaram para você."
+            : "Cada corretor vê só os contatos dos próprios imóveis e os que chegaram para ele."}
           {actor.role === "owner" ? (
             <>
               {" "}
@@ -262,7 +302,7 @@ export const contactPanelRoutes: FastifyPluginAsyncTypebox<ContactPanelOptions> 
           )}
         </p>
         <Notice notice={notice} />
-        <MonthSummaryBox summary={summary} />
+        {summary ? <MonthSummaryBox summary={summary} /> : ""}
         <nav class="view-switch" aria-label="Forma de ver os contatos">
           {board ? (
             <a href={BASE}>
@@ -291,36 +331,47 @@ export const contactPanelRoutes: FastifyPluginAsyncTypebox<ContactPanelOptions> 
           <StageBoard columns={columns} totals={totals} csrf={shell.csrf} now={now} />
         ) : (
           <>
-            <nav class="tabs" aria-label="Filtrar por etapa">
-              {TABS.map((item) => {
-                const href = item.key === "novos" ? BASE : `${BASE}?situacao=${item.key}`;
-                const label = (
-                  <>
-                    <span safe>{item.label}</span>
-                    <span class="n" safe>
-                      {String(count(item.filter))}
-                    </span>
-                  </>
-                );
-                return item.key === tab.key ? (
-                  <a class="tab" href={href} aria-current="page">
-                    {label}
-                  </a>
-                ) : (
-                  <a class="tab" href={href}>
-                    {label}
-                  </a>
-                );
-              })}
-            </nav>
-            {count(tab.filter) > list.length ? (
-              <p class="small t2" role="status" safe>
-                {`Mostrando os ${list.length} contatos mais recentes de ${count(tab.filter)}. Feche ou marque como perdidos os já atendidos para ver os mais antigos.`}
-              </p>
-            ) : (
+            <PrivateSearch
+              base={BASE}
+              csrf={shell.csrf}
+              value={search}
+              name="Buscar contatos"
+              fields="Nome ou telefone"
+              found={
+                total === 0
+                  ? "Nenhum contato encontrado"
+                  : `${total} ${total === 1 ? "contato encontrado" : "contatos encontrados"}`
+              }
+            />
+            {search ? (
               ""
+            ) : (
+              <nav class="tabs" aria-label="Filtrar por etapa">
+                {TABS.map((item) => {
+                  const href = item.key === "novos" ? BASE : `${BASE}?situacao=${item.key}`;
+                  const label = (
+                    <>
+                      <span safe>{item.label}</span>
+                      <span class="n" safe>
+                        {String(count(item.filter))}
+                      </span>
+                    </>
+                  );
+                  return item.key === tab.key ? (
+                    <a class="tab" href={href} aria-current="page">
+                      {label}
+                    </a>
+                  ) : (
+                    <a class="tab" href={href}>
+                      {label}
+                    </a>
+                  );
+                })}
+              </nav>
             )}
-            {list.length === 0 ? (
+            {list.length === 0 && search ? (
+              ""
+            ) : list.length === 0 ? (
               <div class="empty">
                 <span class="ic">
                   <Icon name="chat" size={28} />
@@ -346,7 +397,7 @@ export const contactPanelRoutes: FastifyPluginAsyncTypebox<ContactPanelOptions> 
                       {contact.assignedName ?? contact.responsibleName ?? "Sem responsável"}
                     </span>
                     <span class="lead-when">
-                      <ContactStatusChip status={contact.status} />
+                      {filter === "all" ? <ContactStatusChip status={contact.status} /> : ""}
                       <span class="small t2" safe>
                         {lostReasonText(contact) ?? whenText(contact.createdAt, now)}
                       </span>
@@ -355,11 +406,19 @@ export const contactPanelRoutes: FastifyPluginAsyncTypebox<ContactPanelOptions> 
                 ))}
               </ul>
             )}
+            <Pagination page={page} pages={pages} href={pageUrl} label="Páginas de contatos" />
           </>
         )}
       </PanelPage>
     );
     return send(reply, await html);
+  });
+
+  app.post("/busca", { schema: { body: SearchBody } }, async (request, reply) => {
+    const term = cleanSearchTerm(request.body.termo);
+    if (!term) return reply.redirect(BASE, 303);
+    const sealed = sealSearchTerm(term, secret, catalogActorOf(request).userId);
+    return reply.redirect(`${BASE}?busca=${sealed}`, 303);
   });
 
   app.get(

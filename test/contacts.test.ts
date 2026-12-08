@@ -13,8 +13,7 @@ import {
 } from "../src/catalog/catalog.js";
 import type { PropertyInput } from "../src/catalog/forms.js";
 import {
-  CONTACT_LIST_LIMIT,
-  listContacts,
+  CONTACT_PAGE_SIZE,
   purgeExpiredContacts,
   retentionCutoff,
   saveContactRequest,
@@ -593,37 +592,109 @@ describe("pedidos de visita e de informação (#166)", async () => {
       expect(home.body).not.toContain("Interessado Alheio");
     });
 
-    it("avisa quando a aba tem mais contatos do que a lista mostra", async () => {
+    it("a aba se divide em páginas, até o contato mais antigo", async () => {
       const { sale } = await seedListing();
       const base = Date.now() - 60 * 60 * 1000;
-      await db.insert(contacts).values(
-        Array.from({ length: CONTACT_LIST_LIMIT + 1 }, (_, index) => ({
-          id: randomUUID(),
-          offerId: sale.id,
-          kind: "visit" as const,
-          period: "morning" as const,
-          name: `Pessoa ${index}`,
-          phone: `55119${String(10_000_000 + index)}`,
-          message: null,
-          origin: "direct" as const,
-          status: "new" as const,
-          consentVersion: CONSENT_VERSION,
-          consentAt: new Date(base + index * 1000),
-          createdAt: new Date(base + index * 1000),
-          updatedAt: new Date(base + index * 1000),
-        })),
-      );
-      const owner = { userId: team.owner.id, role: "owner" as const, memberId: null };
-      const list = await listContacts(db, owner, "new");
-      expect(list).toHaveLength(CONTACT_LIST_LIMIT);
-      // Os mais recentes primeiro: o mais antigo fica de fora.
-      expect(list[0]?.name).toBe(`Pessoa ${CONTACT_LIST_LIMIT}`);
-      expect(list.some((contact) => contact.name === "Pessoa 0")).toBe(false);
+      for (let index = 0; index <= CONTACT_PAGE_SIZE; index++) {
+        const at = new Date(base + index * 1000);
+        await seedContact(sale.id, { name: `Pessoa N${index}.`, createdAt: at, updatedAt: at });
+      }
       const jar = await loginWithLink(app, mailer, team.owner.email);
-      const page = await browse(app, jar, { url: "/painel/contatos" });
-      expect(page.body).toContain(
-        `Mostrando os ${CONTACT_LIST_LIMIT} contatos mais recentes de ${CONTACT_LIST_LIMIT + 1}.`,
-      );
+      const first = await browse(app, jar, { url: "/painel/contatos" });
+      expect(first.body).toContain(`Pessoa N${CONTACT_PAGE_SIZE}.`);
+      expect(first.body).not.toContain("Pessoa N0.");
+      expect(first.body).not.toContain("Feche ou marque");
+      expect(first.body).toContain('href="/painel/contatos?pagina=2"');
+      for (const url of ["/painel/contatos?pagina=2", "/painel/contatos?pagina=99"]) {
+        const last = await browse(app, jar, { url });
+        expect(last.body).toContain("Pessoa N0.");
+        expect(last.body).not.toContain("Pessoa N1.");
+        expect(last.body).toContain("2 de 2");
+      }
+      const all = await browse(app, jar, { url: "/painel/contatos?situacao=todos" });
+      expect(all.body).toMatch(/href="\/painel\/contatos\?situacao=todos&(amp;|#38;)?pagina=2"/);
+    });
+
+    describe("busca", () => {
+      async function search(jar: CookieJar, termo: string) {
+        const page = await browse(app, jar, { url: "/painel/contatos" });
+        const response = await browse(app, jar, {
+          method: "POST",
+          url: "/painel/contatos/busca",
+          form: { _csrf: csrfFrom(page.body), termo },
+        });
+        expect(response.statusCode).toBe(303);
+        const location = response.headers.location as string;
+        return { location, body: (await browse(app, jar, { url: location })).body };
+      }
+
+      it("acha por nome, sem acento, e por telefone, em todas as etapas", async () => {
+        const { sale } = await seedListing();
+        await seedContact(sale.id, { name: "João Modelo Alves", phone: "5573999990011" });
+        await seedContact(sale.id, {
+          name: "Rita 100% Modelo",
+          phone: "5573999990022",
+          status: "closed",
+          closedAt: new Date(),
+        });
+        const jar = await loginWithLink(app, mailer, team.assistant.email);
+        for (const [termo, joao, rita] of [
+          ["joao alves", true, false],
+          ["modelo", true, true],
+          ["(73) 99999-0022", false, true],
+          ["073 99999-0011", true, false],
+          ["0022", false, true],
+          ["rita 100%", false, true],
+          ["j%o", false, false],
+          ["_", false, false],
+          ["ninguém", false, false],
+        ] as const) {
+          const { body } = await search(jar, termo);
+          expect(body.includes("João Modelo Alves"), termo).toBe(joao);
+          expect(body.includes("Rita 100% Modelo"), termo).toBe(rita);
+        }
+        expect((await search(jar, "   ")).location).toBe("/painel/contatos");
+      });
+
+      it("o termo não aparece na URL e só abre para quem buscou", async () => {
+        const { sale } = await seedListing();
+        await seedContact(sale.id, { name: "Joana Modelo" });
+        const jar = await loginWithLink(app, mailer, team.owner.email);
+        const { location, body } = await search(jar, "joana");
+        expect(location).toMatch(/^\/painel\/contatos\?busca=[\w-]+$/);
+        expect(location).not.toContain("joana");
+        expect(location).not.toContain(Buffer.from("joana").toString("base64url"));
+        expect(body).toContain('value="joana"');
+        const other = await loginWithLink(app, mailer, team.assistant.email);
+        for (const url of [location, "/painel/contatos?busca=adulterado"]) {
+          const page = await browse(app, other, { url });
+          expect(page.statusCode).toBe(200);
+          expect(page.body).not.toContain('value="joana"');
+        }
+      });
+
+      it("o corretor não acha contato alheio; sem sessão ou sem CSRF, não há busca", async () => {
+        const broker = await seedBroker(db, "Beto Corretor", "beto@exemplo.test", "5573999991009");
+        const { sale } = await seedListing();
+        await seedContact(sale.id, { name: "Interessado Alheio", phone: "5573999990033" });
+        const jar = await loginWithLink(app, mailer, broker.email);
+        for (const termo of ["interessado", "5573999990033"]) {
+          const { body } = await search(jar, termo);
+          expect(body).not.toContain("Interessado Alheio");
+          expect(body).toContain("Nenhum contato encontrado");
+        }
+        const form = { termo: "interessado" };
+        const url = "/painel/contatos/busca";
+        expect((await browse(app, jar, { method: "POST", url, form })).statusCode).toBe(403);
+        const anonymous = await app.inject({
+          method: "POST",
+          url,
+          headers: { "content-type": "application/x-www-form-urlencoded" },
+          payload: "termo=interessado",
+        });
+        expect(anonymous.headers.location ?? "").not.toContain("busca=");
+        expect(anonymous.statusCode).toBe(401);
+      });
     });
 
     it("Apagar agora pede confirmação e anonimiza o contato", async () => {
