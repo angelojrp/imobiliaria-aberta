@@ -63,7 +63,7 @@ Ao publicar uma versão, o `release.yml` grava os arquivos dela, com `demo/`, na
 ## Consequências
 
 - O código da demonstração vai em todas as instalações, desligado. A recusa de banco com conta evita que ligá-lo por engano apague um site real.
-- As fotos acrescentam cerca de 6 MB ao repositório.
+- As fotos acrescentam cerca de 12 MB ao repositório.
 - Toda tabela nova precisa entrar na restauração. Um teste acusa a que faltar.
 - O domínio `imobiliariaaberta.com.br` passa a ser usado pela demonstração. A landing page e o assistente de instalação continuam no GitHub Pages.
 - A primeira publicação depende de uma versão nova e de passos manuais na hospedagem e no DNS, descritos no [handbook de infra](../../architecture/handbook/handbook-infra.md#8-site-de-demonstração).
