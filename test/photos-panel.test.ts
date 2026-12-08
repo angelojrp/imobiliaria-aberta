@@ -8,6 +8,7 @@ import { offers, propertyPhotos } from "../src/db/schema.js";
 import {
   browse,
   type CookieJar,
+  createListingByPanel,
   csrfToken,
   loginWithLink,
   type SeededUsers,
@@ -67,17 +68,7 @@ describe("fotos do anúncio", async () => {
     users = await seedUsers(db);
   });
 
-  async function createListing(jar: CookieJar) {
-    const csrf = await csrfToken(app, jar, "/painel/imoveis/novo");
-    const response = await browse(app, jar, {
-      method: "POST",
-      url: "/painel/imoveis",
-      form: { _csrf: csrf, ...listing },
-    });
-    const match = String(response.headers.location).match(/imoveis\/([0-9a-f-]{36})\?/);
-    if (!match?.[1]) throw new Error(`redirecionamento inesperado: ${response.headers.location}`);
-    return match[1];
-  }
+  const createListing = (jar: CookieJar) => createListingByPanel(app, jar, listing);
 
   async function upload(
     jar: CookieJar,

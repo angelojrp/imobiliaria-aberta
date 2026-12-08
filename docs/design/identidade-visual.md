@@ -227,6 +227,7 @@ Telas reais com dados e imagens fictícias, tiradas com a cor padrão em 360 px 
 
 - [ ] **Entrar e instalador:** erros ligados ao campo por `aria-describedby`; verificações com ícone e as palavras OK, Atenção ou Corrigir.
 - [ ] **Lista de imóveis:** abas com `aria-current`; selos de situação e disponibilidade com ícone e texto; data da última confirmação em texto.
+- [ ] **Cadastro do imóvel (#253):** sete campos, sem rolagem em 1280 × 800 e em 390 × 844; a lista "Depois, no rascunho" diz o que fica para as abas.
 - [ ] **Edição do imóvel (#251):** uma página por aba, com `aria-current="page"`; um formulário principal por aba; erro de validação reabre a mesma aba. As ações de cada foto (principal, subir, descer, substituir, excluir) ficam no `<details class="ph-menu">` (#252), todas com `aria-label` que cita a posição da foto; contador de fotos em texto.
 - [ ] **Identidade:** escolha da cor com rótulo e valor em texto; prévia do tema não depende só de cor.
 - [ ] **Menu:** grupos com título ligado por `aria-labelledby`; contatos novos em número e em texto para leitor de tela; item atual com `aria-current`. Na barra inferior, cada item tem ícone, texto e alvo de 44 px ou mais em 320 px, e a barra não cobre o foco (`scroll-padding-bottom`).

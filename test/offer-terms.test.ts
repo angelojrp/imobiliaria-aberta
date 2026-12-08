@@ -293,21 +293,16 @@ describe("custos e condições: painel, anúncio e busca", async () => {
     expect(stored).toMatchObject({ condoFeeCents: null, priceCents: 250_000 });
   });
 
-  it("cadastra o imóvel novo com os custos e só as condições da finalidade", async () => {
+  it("cria a oferta nova com os custos e só as condições da finalidade", async () => {
     const users = await seedUsers(db);
     const jar = await loginWithLink(app, mailer, users.owner.email);
+    const { id } = await seed("Casa para alugar", "rent");
     const csrf = await csrfToken(app, jar, "/painel/imoveis/novo");
     const created = await browse(app, jar, {
       method: "POST",
-      url: "/painel/imoveis",
+      url: `/painel/imoveis/${id}/ofertas`,
       form: {
         _csrf: csrf,
-        type: "apartment",
-        title: "Apartamento novo",
-        description: "",
-        state: "BA",
-        cityCode: "2925303",
-        locationPrecision: "city",
         purpose: "sale",
         price: "300.000",
         condoFee: "600",
@@ -317,7 +312,7 @@ describe("custos e condições: painel, anúncio e busca", async () => {
       },
     });
     expect(created.statusCode).toBe(303);
-    const [offer] = await db.select().from(offers);
+    const [offer] = await db.select().from(offers).where(eq(offers.purpose, "sale"));
     expect(offer).toMatchObject({
       condoFeeCents: 60_000,
       iptuCents: null,

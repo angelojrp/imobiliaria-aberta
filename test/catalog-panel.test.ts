@@ -4,6 +4,7 @@ import { offers, properties } from "../src/db/schema.js";
 import {
   browse,
   type CookieJar,
+  createListingByPanel,
   csrfToken,
   loginWithLink,
   type SeededUsers,
@@ -53,21 +54,9 @@ describe("cadastro de imóveis e ofertas no painel", async () => {
     listing.neighborhoodId = await seedNeighborhood(db, "Coroa Vermelha", { cityCode: 2927705 });
   });
 
-  /** Cadastra pelo formulário e devolve o id do imóvel. */
-  async function createListing(jar: CookieJar, form: Record<string, string> = listing) {
-    const csrf = await csrfToken(app, jar, "/painel/imoveis/novo");
-    const response = await browse(app, jar, {
-      method: "POST",
-      url: "/painel/imoveis",
-      form: { _csrf: csrf, ...form },
-    });
-    expect(response.statusCode).toBe(303);
-    const match = String(response.headers.location).match(
-      /^\/painel\/imoveis\/([0-9a-f-]{36})\?aviso=imovel-criado$/,
-    );
-    if (!match?.[1]) throw new Error(`redirecionamento inesperado: ${response.headers.location}`);
-    return match[1];
-  }
+  /** Cadastra pelo painel (rascunho e abas) e devolve o id do imóvel. */
+  const createListing = (jar: CookieJar, form: Record<string, string> = listing) =>
+    createListingByPanel(app, jar, form);
 
   async function post(jar: CookieJar, url: string, form: Record<string, string> = {}) {
     const csrf = await csrfToken(app, jar, "/painel/imoveis/novo");
@@ -157,7 +146,7 @@ describe("cadastro de imóveis e ofertas no painel", async () => {
 
     const page = await browse(app, jar, { url: `/painel/imoveis/${id}?aviso=imovel-criado` });
     expect(page.statusCode).toBe(200);
-    expect(page.body).toContain("Imóvel cadastrado");
+    expect(page.body).toContain("Rascunho criado.");
     expect(page.body).toContain("Rascunho");
     const price = await browse(app, jar, { url: `/painel/imoveis/${id}/preco` });
     expect(price.body).toContain('value="450.000,00"');
@@ -170,6 +159,62 @@ describe("cadastro de imóveis e ofertas no painel", async () => {
     expect(await home()).toContain("Nenhum imóvel anunciado no momento.");
   });
 
+  describe("rascunho com 7 campos (#253)", () => {
+    const draft = () => ({
+      purpose: "rent",
+      type: "apartment",
+      price: "1.800",
+      title: "Apartamento com varanda",
+      state: "BA",
+      cityCode: "2927705",
+      neighborhoodId: "",
+    });
+
+    it("pede só o essencial e diz o que fica para depois", async () => {
+      const jar = await loginWithLink(app, mailer, users.owner.email);
+      const { body } = await browse(app, jar, { url: "/painel/imoveis/novo" });
+      const names = [...body.matchAll(/<(?:input|select|textarea) [^>]*name="(\w+)"/g)].map(
+        (match) => match[1],
+      );
+      expect([...new Set(names)].filter((name) => name !== "_csrf")).toEqual(Object.keys(draft()));
+      expect(body).toContain("Depois, no rascunho");
+      expect(body).toContain("Gerenciar bairros");
+      const assistant = await loginWithLink(app, mailer, users.assistant.email);
+      const page = await browse(app, assistant, { url: "/painel/imoveis/novo" });
+      expect(page.body).not.toContain("Gerenciar bairros");
+    });
+
+    it("mostra só o município, ou o bairro se houver, nunca a referência ou o ponto", async () => {
+      const jar = await loginWithLink(app, mailer, users.assistant.email);
+      const cases = [
+        ["", "city"],
+        [listing.neighborhoodId, "neighborhood"],
+      ] as const;
+      for (const [neighborhoodId, locationPrecision] of cases) {
+        // O que não é do rascunho, enviado à mão, é descartado.
+        const response = await post(jar, "/painel/imoveis", {
+          ...draft(),
+          neighborhoodId,
+          locationPrecision: "point",
+          reference: "Rua das Jangadas, 42",
+          ...POINT,
+        });
+        const id = String(response.headers.location).split("/")[3] ?? "";
+        expect(response.headers.location).toBe(`/painel/imoveis/${id}/fotos?aviso=imovel-criado`);
+        const [property] = await db.select().from(properties).where(eq(properties.id, id));
+        expect(property).toMatchObject({
+          locationPrecision,
+          neighborhoodId: neighborhoodId || null,
+          reference: "",
+          latitude: null,
+        });
+        expect((await offerOf(id, "rent")).status).toBe("draft");
+        expect((await app.inject({ url: `/imoveis/${id}` })).statusCode).toBe(410);
+      }
+      expect(await home()).not.toContain("Apartamento com varanda");
+    });
+  });
+
   it("mostra os erros e mantém o que foi digitado, sem gravar", async () => {
     const jar = await loginWithLink(app, mailer, users.owner.email);
     const csrf = await csrfToken(app, jar, "/painel/imoveis/novo");
@@ -179,9 +224,8 @@ describe("cadastro de imóveis e ofertas no painel", async () => {
       form: {
         _csrf: csrf,
         ...listing,
-        title: "ab",
-        description: '<img src=x onerror="alert(1)">',
-        price: "muito caro",
+        title: "<a",
+        price: '"><img src=x>',
       },
     });
 
@@ -189,10 +233,11 @@ describe("cadastro de imóveis e ofertas no painel", async () => {
     expect(response.body).toContain("Confira os campos destacados.");
     expect(response.body).toContain("Escreva um título de 3 a 120 caracteres.");
     expect(response.body).toContain("Informe o preço em reais");
-    expect(response.body).toContain('value="muito caro"');
-    expect(response.body).toContain("&lt;img src=x");
-    expect(response.body).not.toContain("<img");
+    expect(response.body).toContain('value="<a"');
+    expect(response.body).toContain("&#34;><img src=x");
+    expect(outsideAttributes(response.body)).not.toContain("<img");
     expect(response.body).toMatch(/<option value="house" selected>/);
+    expect(response.body).toMatch(/name="purpose" value="sale" required checked/);
     expect(await db.select().from(properties)).toHaveLength(0);
   });
 
@@ -242,22 +287,17 @@ describe("cadastro de imóveis e ofertas no painel", async () => {
 
   it("recusa link de vídeo ou tour que não seja https, sem gravar", async () => {
     const jar = await loginWithLink(app, mailer, users.owner.email);
-    const csrf = await csrfToken(app, jar, "/painel/imoveis/novo");
-    const response = await browse(app, jar, {
-      method: "POST",
-      url: "/painel/imoveis",
-      form: {
-        _csrf: csrf,
-        ...listing,
-        videoUrl: "http://exemplo.com.br/video",
-        tourUrl: "javascript:alert(1)",
-      },
+    const id = await createListing(jar);
+    const response = await post(jar, `/painel/imoveis/${id}/midia`, {
+      videoUrl: "http://exemplo.com.br/video",
+      tourUrl: "javascript:alert(1)",
     });
     expect(response.statusCode).toBe(400);
     expect(response.body).toContain("Cole o link completo do vídeo, começando com https://.");
     expect(response.body).toContain("Cole o link completo do tour 360°, começando com https://.");
     expect(response.body).toContain('value="http://exemplo.com.br/video"');
-    expect(await db.select().from(properties)).toHaveLength(0);
+    const [property] = await db.select().from(properties);
+    expect(property).toMatchObject({ videoUrl: null, tourUrl: null });
   });
 
   it("ignora campos fora do formulário, como o estado da oferta", async () => {
@@ -600,7 +640,8 @@ describe("cadastro de imóveis e ofertas no painel", async () => {
 
     it("recusa precisão sem o dado correspondente e coordenada inválida, sem gravar", async () => {
       const jar = await loginWithLink(app, mailer, users.owner.email);
-      const csrf = await csrfToken(app, jar, "/painel/imoveis/novo");
+      const id = await createListing(jar);
+      const before = await db.select().from(properties);
       const cases: [Record<string, string>, string][] = [
         [{ locationPrecision: "point" }, "informe a latitude e a longitude"],
         [
@@ -619,15 +660,14 @@ describe("cadastro de imóveis e ofertas no painel", async () => {
         [{ locationPrecision: "exact" }, "Escolha o que o anúncio mostra"],
       ];
       for (const [change, message] of cases) {
-        const response = await browse(app, jar, {
-          method: "POST",
-          url: "/painel/imoveis",
-          form: { _csrf: csrf, ...listing, ...change },
+        const response = await post(jar, `/painel/imoveis/${id}/localizacao`, {
+          ...listing,
+          ...change,
         });
         expect(response.statusCode, message).toBe(400);
         expect(response.body).toContain(message);
       }
-      expect(await db.select().from(properties)).toHaveLength(0);
+      expect(await db.select().from(properties)).toEqual(before);
     });
 
     it("muda a precisão na edição e o site acompanha", async () => {

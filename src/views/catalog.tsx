@@ -276,8 +276,8 @@ export interface PlaceOptions {
   manageNeighborhoods?: boolean;
 }
 
-/** Campos do imóvel no cadastro, todos juntos; na edição, cada aba usa os seus (#251). */
-export function PropertyFields({
+/** Rascunho do imóvel (#253): os 7 campos do cadastro; o resto se completa nas abas. */
+export function DraftFields({
   values,
   errors,
   places,
@@ -288,15 +288,51 @@ export function PropertyFields({
 }): JSX.Element {
   return (
     <>
-      <DetailsFields values={values} errors={errors} />
-      <fieldset>
-        <legend>Vídeo e tour 360° (opcional)</legend>
-        <MediaFields values={values} errors={errors} />
-      </fieldset>
-      <fieldset>
-        <legend>Localização</legend>
-        <LocationFields values={values} errors={errors} places={places} />
-      </fieldset>
+      <div
+        class="seg"
+        role="radiogroup"
+        aria-label="Finalidade"
+        aria-describedby={errors.purpose ? "erro-purpose" : undefined}
+      >
+        {OFFER_PURPOSES.map((purpose) => (
+          <label class="seg-opt">
+            <input
+              type="radio"
+              name="purpose"
+              value={purpose}
+              required
+              checked={values.purpose === purpose}
+            />
+            <span safe>{OFFER_PURPOSE_LABELS[purpose]}</span>
+          </label>
+        ))}
+      </div>
+      <FieldError name="purpose" errors={errors} />
+      <div class="draft-row">
+        <Select name="type" label="Tipo" options={TYPE_OPTIONS} values={values} errors={errors} />
+        <Input
+          name="price"
+          label="Preço (R$)"
+          values={values}
+          errors={errors}
+          required
+          inputmode="decimal"
+          maxlength={30}
+          hint="Por mês, no aluguel"
+        />
+      </div>
+      <Input
+        name="title"
+        label="Título do anúncio"
+        values={values}
+        errors={errors}
+        required
+        maxlength={TITLE_MAX}
+      />
+      <div class="draft-row">
+        <CityFields values={values} errors={errors} places={places} />
+        <NeighborhoodSelect values={values} errors={errors} places={places} brief />
+      </div>
     </>
   );
 }
@@ -432,12 +468,7 @@ export function LocationFields({
   return (
     <>
       <CityFields values={values} errors={errors} places={places} />
-      <NeighborhoodSelect
-        values={values}
-        errors={errors}
-        neighborhoods={places.neighborhoods ?? []}
-        manage={places.manageNeighborhoods ?? false}
-      />
+      <NeighborhoodSelect values={values} errors={errors} places={places} />
       <div class="form-grid two">
         <Input
           name="reference"
@@ -548,16 +579,17 @@ function SubtypeSelect({
 function NeighborhoodSelect({
   values,
   errors,
-  neighborhoods,
-  manage,
+  places,
+  brief = false,
 }: {
   values: FormValues;
   errors: FieldErrors;
-  neighborhoods: readonly NeighborhoodWithCity[];
-  manage: boolean;
+  places: PlaceOptions;
+  /** Cadastro do rascunho: sem o texto de ajuda. */
+  brief?: boolean;
 }): JSX.Element {
   const groups = new Map<string, NeighborhoodWithCity[]>();
-  for (const item of neighborhoods) {
+  for (const item of places.neighborhoods ?? []) {
     const label = cityLabel(item.city);
     groups.set(label, [...(groups.get(label) ?? []), item]);
   }
@@ -565,7 +597,7 @@ function NeighborhoodSelect({
   return (
     <p>
       <label>
-        Bairro ou localidade{" "}
+        {brief ? "Bairro (opcional)" : "Bairro ou localidade"}{" "}
         <select
           name="neighborhoodId"
           aria-invalid={errors.neighborhoodId ? "true" : undefined}
@@ -584,9 +616,11 @@ function NeighborhoodSelect({
         </select>
       </label>{" "}
       <small>
-        Opcional. Escolha um bairro do município do imóvel.{" "}
-        {manage ? (
+        {brief ? "" : "Opcional. Escolha um bairro do município do imóvel. "}
+        {places.manageNeighborhoods ? (
           <a href="/painel/imoveis/bairros">Gerenciar bairros</a>
+        ) : brief ? (
+          ""
         ) : (
           "A lista é mantida pelo dono em Bairros."
         )}
@@ -688,30 +722,6 @@ export function CityFields({
         Sem a lista certa? Escolha a UF e toque em Atualizar municípios.
       </p>
     </div>
-  );
-}
-
-/**
- * Finalidade, preço, custos e condições de uma oferta nova. Com mais de uma
- * finalidade a escolher (imóvel novo), mostra as condições das duas: as que não
- * valem para a finalidade escolhida são descartadas ao gravar.
- */
-export function OfferFields({
-  values,
-  errors,
-  purposes = OFFER_PURPOSES,
-}: {
-  values: FormValues;
-  errors: FieldErrors;
-  purposes?: readonly OfferPurpose[];
-}): JSX.Element {
-  const options = purposes.map((value) => ({ value, label: OFFER_PURPOSE_LABELS[value] }));
-  return (
-    <>
-      <Select name="purpose" label="Finalidade" options={options} values={values} errors={errors} />
-      <PriceInput values={values} errors={errors} />
-      <TermsFields values={values} errors={errors} purposes={purposes} />
-    </>
   );
 }
 

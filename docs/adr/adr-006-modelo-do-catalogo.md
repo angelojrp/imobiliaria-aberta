@@ -97,7 +97,7 @@ Dono e assistente cadastram, editam, publicam e retiram ofertas de todos os imó
 ### Negativas / trade-offs
 
 - Os códigos fechados exigem validação na aplicação, porque o banco aceita qualquer texto na coluna.
-- O formulário de cadastro junta imóvel e primeira oferta; a segunda oferta é criada na página do imóvel.
+- O formulário de cadastro junta imóvel e primeira oferta; a segunda oferta é criada na página do imóvel. Desde a [#253](#atualização--rascunho-com-7-campos-253), ele pede só o essencial.
 - Sem exclusão, imóveis cadastrados por engano ficam no painel como rascunho.
 
 ---
@@ -287,3 +287,9 @@ A página do imóvel empilhava todos os formulários, e salvar um perdia o que e
 - **Município por confirmar (#163):** continua pendente até salvar a aba Localização. As outras abas podem ser salvas antes disso; o anúncio segue no site.
 - **Campos adicionais ao trocar o tipo:** os do tipo anterior são ignorados no envio e continuam gravados.
 - **Ficha e QR Code (#155):** saem da página do imóvel e ficam na tela Divulgar.
+
+## Atualização — rascunho com 7 campos (#253)
+
+O cadastro pede só finalidade, tipo, preço, título, UF, município e bairro (opcional). O imóvel nasce em rascunho e abre a aba Fotos e vídeo; o resto se completa nas abas.
+
+- **Precisão inicial:** sem uma escolha da pessoa, o anúncio mostra o bairro, se houver, ou só o município. A referência e o ponto no mapa continuam a exigir escolha explícita na aba Localização.
