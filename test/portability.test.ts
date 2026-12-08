@@ -11,6 +11,7 @@ import {
   findProperty,
   publishOffer,
   saveAttributeValues,
+  setAgentSharing,
   setResponsibleMember,
 } from "../src/catalog/catalog.js";
 import type { PropertyInput } from "../src/catalog/forms.js";
@@ -350,6 +351,8 @@ describe("exportação e importação dos dados do site", async () => {
 
   it("leva um conjunto fictício para outra instalação com os dados previstos", async () => {
     const seeded = await seedSource(sourceStorage);
+    // Oferta que o dono ocultou dos agentes de IA (#30): a escolha vai no pacote.
+    await setAgentSharing(db, seeded.saleId, false);
     const sourceJar = await loginWithLink(source.app, source.mailer, users.owner.email);
     const response = await exportFrom(sourceJar);
     expect(response.headers["content-type"]).toBe("application/zip");
@@ -367,7 +370,7 @@ describe("exportação e importação dos dados do site", async () => {
     expect(Value.Check(ExportData, data)).toBe(true);
     expect(manifest).toMatchObject({
       format: EXPORT_FORMAT,
-      version: "1.2",
+      version: "1.3",
       siteName: "Imobiliária Exemplo",
       counts: {
         properties: 2,
@@ -441,6 +444,7 @@ describe("exportação e importação dos dados do site", async () => {
       iptuPeriod: "year",
       acceptsFinancing: true,
       documentsOk: true,
+      shareWithAgents: false,
     });
     expect(property?.offers.find((offer) => offer.purpose === "rent")?.status).toBe("draft");
     // A confirmação de disponibilidade entra no histórico do relatório ao
@@ -650,6 +654,8 @@ describe("exportação e importação dos dados do site", async () => {
       // Condição de aluguel numa oferta de venda não vale.
       acceptsPets: false,
       shareOnPortals: false,
+      // Pacote sem a escolha (anterior à 1.3): o padrão da oferta nova.
+      shareWithAgents: true,
     });
     expect(await listPhotos(db, valid)).toHaveLength(1);
     expect(await db.select().from(properties)).toHaveLength(1);

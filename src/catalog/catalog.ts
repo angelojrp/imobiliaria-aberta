@@ -536,6 +536,10 @@ export interface PublicOfferFilters {
   marketplace?: boolean;
   /** Só as ofertas marcadas para os portais (feed VRSync, #174). */
   portals?: boolean;
+  /** Só as ofertas liberadas para agentes de IA (ADR-018, #30). */
+  agents?: boolean;
+  /** Só esta oferta (consulta de um agente, #30). */
+  offerId?: string;
 }
 
 /**
@@ -628,6 +632,8 @@ export async function listPublishedOffers(
         // Divulgação (#27): soma-se a publicada e disponível, nunca as substitui.
         filters.marketplace ? eq(offers.shareOnMarketplace, true) : undefined,
         filters.portals ? eq(offers.shareOnPortals, true) : undefined,
+        filters.agents ? eq(offers.shareWithAgents, true) : undefined,
+        filters.offerId ? eq(offers.id, filters.offerId) : undefined,
       ),
     )
     .orderBy(desc(offers.publishedAt), asc(offers.id));
@@ -841,6 +847,19 @@ export async function setPortalSharing(
   if (!found) return false;
   // Sem tocar updated_at: enviar aos portais é uma escolha do dono, não uma mudança do anúncio.
   await db.update(offers).set({ shareOnPortals: share }).where(eq(offers.id, offerId));
+  return true;
+}
+
+/** Libera ou oculta uma oferta para agentes de IA (#30). Devolve false se a oferta não existe. */
+export async function setAgentSharing(
+  db: Database,
+  offerId: string,
+  share: boolean,
+): Promise<boolean> {
+  const [found] = await db.select({ id: offers.id }).from(offers).where(eq(offers.id, offerId));
+  if (!found) return false;
+  // Sem tocar updated_at, como em setPortalSharing.
+  await db.update(offers).set({ shareWithAgents: share }).where(eq(offers.id, offerId));
   return true;
 }
 

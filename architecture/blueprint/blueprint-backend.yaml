@@ -48,6 +48,7 @@ project_structure:
     - "src/portability/ — exportação e importação dos dados do site (ADR-012, #25): formato TypeBox (format.ts), ZIP em fluxo e leitura com limites (zip.ts), montagem do pacote (export.ts) e importação com relatório (import.ts); JSON Schema em docs/api/site-export/"
     - "src/demands/ — demandas de compra ou aluguel (ADR-013, #28): estados, visibilidade e projeção para compartilhar (model.ts), formulário (forms.ts), consultas com o ator e a porta única de saída listShareableDemands (demands.ts)"
     - "src/portals/ — feed VRSync para os portais (ADR-004, #174): endereço com a chave derivada (keys.ts), pendências e montagem do XML (vrsync.ts); esquema em docs/api/vrsync/vrsync.xsd"
+    - "src/agents/ — consultas de agentes de IA por MCP (ADR-018, #30): contrato das ferramentas (contract.ts), consultas (queries.ts), protocolo (mcp.ts) e acesso ligado pelo dono (settings.ts)"
     - "src/routes/ — um plugin Fastify por área (health, home, seo, theme, maintenance, installer, login, photos, identity, privacy, erasure, alerts, calendar, panel/ com security, site, google, portals, marketplace, data, demands, neighborhoods, stats, catalog, attributes, photos, contacts, agenda, owner, distribution e share; marketplace-feed, portal-feed e owner-report)"
     - "assets/ — arquivos do navegador servidos por src/routes/assets.ts (sem build, sem inline): passkey.js, photos.js, galeria.js, confirmar.js (diálogo de confirmação do painel), copiar.js (botão Copiar do endereço do mapa), municipios.js, midia.js (vídeo e tour 360° após o toque, #173), etapas.js (arrastar no quadro de etapas, #170), divulgar.js (textos e imagens da tela Divulgar, #172), site.css (CSS base), icones.svg (sprite) e fonts/ (Figtree, OFL-1.1)"
     - "src/views/ — componentes TSX compartilhados (layout, formulários, campos do catálogo, aviso de versão)"
@@ -658,6 +659,25 @@ portal_feed:
     - "Sem proprietário, interessados, usuários do painel, campos adicionais nem condições sem equivalente no VRSync. Telefone: o do corretor responsável visível no site ou o WhatsApp do site."
 
 # ─────────────────────────────────────────────────────────────────────────────
+# CONSULTAS DE AGENTES DE IA (MCP, ADR-018, #30)
+# ─────────────────────────────────────────────────────────────────────────────
+
+agent_access:
+  status: implemented
+  endpoint: "POST /mcp (MCP por HTTP, JSON-RPC, sem sessão nem SSE), público; 404 com o acesso desligado, 403 para outra origem, 405 para outro método, 413 acima de 16 KiB, 429 acima do limite"
+  storage: "app_settings agents.enabled ('1' = ligado; sem linha = desligado; fora da exportação) e offers.share_with_agents (padrão true; na exportação desde a 1.3)"
+  schema: "docs/api/agents/mcp-tools.json, gerado de src/agents/contract.ts; teste falha se ficar diferente"
+  rules:
+    - "Começa desligado. Só o dono liga, desliga e oculta ofertas, em /painel/agentes (requireOwner, CSRF). A escolha é lida a cada pedido, sem cache."
+    - "Lista fechada de ferramentas, todas de leitura: search_offers, get_offer e get_advertiser. Ferramenta com dados internos ou escrita exige autenticação e ADR novo."
+    - "Leitura só por listPublishedOffers com o filtro agents (publicada, disponível e liberada), com a localização de publicLocation; a saída é copiada campo a campo. Valores em reais."
+    - "Oferta oculta, em rascunho, retirada, indisponível ou inexistente recebe a mesma recusa (isError)."
+    - "Sem proprietário, contatos, visitas, alertas, demandas, usuários, estatísticas nem campos internos. Nada de quem consulta é gravado, e a consulta não conta como visita (ADR-010)."
+    - "Argumentos conferidos pelos schemas TypeBox sem conversão de tipos, com additionalProperties false."
+    - "MCP 2026-07-28 (versão em _meta e nos cabeçalhos MCP-Protocol-Version, Mcp-Method e Mcp-Name) e, pelo initialize, 2025-11-25 e 2025-06-18. Origin presente e diferente da origem do site responde 403."
+    - "Limite de 120 pedidos por minuto por IP (TRUST_PROXY). O servidor informa a versão do contrato, não a da instalação."
+
+# ─────────────────────────────────────────────────────────────────────────────
 # EXPORTAÇÃO E IMPORTAÇÃO (ADR-012, #25)
 # ─────────────────────────────────────────────────────────────────────────────
 
@@ -667,7 +687,7 @@ portability:
   schema: "docs/api/site-export/site-export-v1.schema.json, gerado de src/portability/format.ts; teste falha se ficar diferente"
   rules:
     - "Pacote ZIP com manifest.json, data.json e media/<chave>; versão MAJOR.MINOR: campo opcional novo sobe o MINOR, a importação ignora o que não conhece e recusa MAJOR mais novo."
-    - "Leva identidade, equipe, bairros, campos adicionais, imóveis, ofertas, valores, fotos originais, desde a 1.2 os links de vídeo e tour (#173) e, desde a 1.1, as demandas (sem autor; bairro casado pela lista importada). Nunca leva usuários, sessões, passkeys, e-mail de envio, chaves do marketplace e dos portais, estatísticas, preferências do resumo nem dados de terceiros do ADR-011 (contatos, visitas, alertas, proprietários); a importação mantém o prazo de retorno do site de destino."
+    - "Leva identidade, equipe, bairros, campos adicionais, imóveis, ofertas, valores, fotos originais, desde a 1.2 os links de vídeo e tour (#173), desde a 1.3 a escolha de agentes de IA por oferta (#30) e, desde a 1.1, as demandas (sem autor; bairro casado pela lista importada). Nunca leva usuários, sessões, passkeys, e-mail de envio, chaves do marketplace e dos portais, estatísticas, preferências do resumo nem dados de terceiros do ADR-011 (contatos, visitas, alertas, proprietários); a importação mantém o prazo de retorno do site de destino."
     - "Importação aditiva: mantém os ids de imóveis, ofertas e pessoas; o que já existe é pulado e listado; bairros casados por município e nome, campos por tipo e nome; cada imóvel numa transação com ofertas, valores e fotos."
     - "Cada registro passa pelas regras do painel; o inválido é pulado com mensagem fixa. Imagens passam por sanitizeImage e ganham chave nova."
     - "O envio vai para um temporário do sistema (limite 512 MB), apagado no onSend; a leitura do ZIP não extrai para o disco, lê só as entradas pelo nome, com limite de tamanho declarado e descompactado, e confere tamanho e CRC. Sem ZIP64."

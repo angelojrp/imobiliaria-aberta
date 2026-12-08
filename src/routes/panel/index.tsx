@@ -33,6 +33,7 @@ import { PanelHead, PanelPage, panelShell } from "../../views/panel.js";
 import { DigestBox, PendingList, pendingSummary } from "../../views/pending.js";
 import { InstalledVersion, UpdateNotice } from "../../views/updates.js";
 import { agendaPanelRoutes } from "./agenda.js";
+import { agentPanelRoutes } from "./agents.js";
 import { attributeRoutes } from "./attributes.js";
 import { catalogRoutes } from "./catalog.js";
 import { contactPanelRoutes } from "./contacts.js";
@@ -451,6 +452,7 @@ export async function panelRoutes(app: FastifyInstance, opts: PanelOptions): Pro
     prefix: "/marketplace",
   });
   await app.register(portalPanelRoutes, { db, site, portals, prefix: "/portais" });
+  await app.register(agentPanelRoutes, { db, site, baseUrl, prefix: "/agentes" });
   await app.register(dataPanelRoutes, { db, site, storage, prefix: "/dados" });
   await app.register(catalogRoutes, { db, site, storage, baseUrl, secret, prefix: "/imoveis" });
   await app.register(demandPanelRoutes, { db, site, prefix: "/demandas" });

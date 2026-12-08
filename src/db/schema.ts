@@ -472,6 +472,12 @@ export const offers = mysqlTable(
      * e sem pendência. Padrão: todas; só o dono desmarca, em /painel/portais.
      */
     shareOnPortals: boolean("share_on_portals").notNull().default(true),
+    /**
+     * Liberada para as consultas de agentes de IA (ADR-018, #30) enquanto
+     * publicada e disponível, com o acesso ligado. Padrão: todas; só o dono
+     * oculta, em /painel/agentes.
+     */
+    shareWithAgents: boolean("share_with_agents").notNull().default(true),
     createdAt: datetime("created_at", { fsp: 3 }).notNull(),
     updatedAt: datetime("updated_at", { fsp: 3 }).notNull(),
   },

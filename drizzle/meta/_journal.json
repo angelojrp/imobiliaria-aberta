@@ -239,6 +239,13 @@
       "when": 1796673165315,
       "tag": "0033_pedido_do_proprietario",
       "breakpoints": true
+    },
+    {
+      "idx": 34,
+      "version": "5",
+      "when": 1796737631738,
+      "tag": "0034_agentes_de_ia",
+      "breakpoints": true
     }
   ]
 }

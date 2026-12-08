@@ -664,6 +664,8 @@ class Importer {
         offer.availabilityCheckedAt === null ? null : new Date(offer.availabilityCheckedAt),
       shareOnMarketplace: offer.shareOnMarketplace,
       shareOnPortals: offer.shareOnPortals,
+      // Pacote anterior à 1.3: o padrão da oferta nova.
+      shareWithAgents: offer.shareWithAgents ?? true,
       createdAt: new Date(offer.createdAt),
       updatedAt,
     };

@@ -34,6 +34,7 @@ src/
   portability/     exportação e importação dos dados do site (#25): formato (format.ts), ZIP (zip.ts), pacote (export.ts), importação (import.ts)
   demo/            site de demonstração (ADR-017): restauração dos dados fictícios de demo/ (restore.ts); o bloqueio e a página ficam em routes/demo.tsx
   demands/         demandas de compra ou aluguel (#28): estados, visibilidade e projeção para compartilhar (model.ts), formulário (forms.ts), consultas e porta única de saída (demands.ts)
+  agents/          consultas de agentes de IA por MCP (#30, ADR-018): contrato das ferramentas (contract.ts), consultas (queries.ts), protocolo (mcp.ts) e acesso ligado pelo dono (settings.ts)
   portals/         feed VRSync para os portais (#174): endereço com a chave derivada (keys.ts), pendências e XML (vrsync.ts)
   routes/          um plugin por área (health.ts, theme.ts, identity.ts, installer.tsx, login.tsx, photos.ts, panel/, ...)
   views/           componentes TSX compartilhados (layout, formulários)
@@ -242,6 +243,12 @@ Use em toda mudança que envolva autenticação, formulários, upload, dados pes
 - [ ] Limite de requisições por credencial.
 - [ ] Demandas (#28): leitura para fora do painel só por `listShareableDemands`, que exige a conexão ativa, a demanda ativa e a visibilidade `marketplace`, e nunca leva nome, contato, observações nem autor ([§8.8](#88-demandas-de-compra-ou-aluguel-28)).
 - [ ] Feed dos portais (#174): chave só na querystring, nunca guardada nem no log, revogável pela tela; resposta 404 para chave errada ou trocada; leitura só por `listPortalOffers` e pendências por `offerIssues` ([§8.6](#86-feed-para-os-portais-174)).
+
+**Agentes de IA ([ADR-018](../../docs/adr/adr-018-consultas-de-agentes-de-ia.md))**
+
+- [ ] Acesso desligado por padrão; desligado, `/mcp` responde 404 ([§8.11](#811-consultas-de-agentes-de-ia-30)).
+- [ ] Ferramenta só de leitura e só com o que o site mostra: ofertas por `listPublishedOffers({ agents: true })`, sem dados internos nem de terceiros. O teste-sentinela chama toda ferramenta.
+- [ ] Mesma recusa para a oferta oculta, fora do ar e inexistente.
 
 **Comunicação com o projeto ([ADR-014](../../docs/adr/adr-014-novidades-e-estatisticas-da-instalacao.md))**: Novidades e estatísticas anônimas. Detalhes em [§8.10](#810-novidades-e-estatísticas-anônimas-da-instalação-adr-014).
 
@@ -584,6 +591,31 @@ Novidades implementadas na #204; estatísticas anônimas na #205. Regras no blue
 - **Não faça:** ponha a chave pública ou a lista de links em variável de ambiente: as duas ficam no código, revisadas como o resto.
 - **Faça:** confira cada item à parte (`acceptItem`): o item fora do schema ou com link fora da lista sai sozinho, e o resto do feed vale. Revalide o feed guardado ao ler do banco, como a consulta de versões.
 - **Faça:** mostre o texto pela variável `safeBody` de `renderNewsMarkdown`, nunca com `safe` desligado em outra string. O renderizador só gera `p`, `strong`, `em`, `ul`, `ol`, `li` e `a`.
+
+---
+
+## 8.11. Consultas de agentes de IA (#30)
+
+Regras e porquê no [ADR-018](../../docs/adr/adr-018-consultas-de-agentes-de-ia.md). Contrato e exemplos em [`docs/api/agents/`](../../docs/api/agents/README.md).
+
+| Peça | Onde |
+| --- | --- |
+| Ferramentas (`AGENT_TOOLS`), entradas, saídas e limites | [`src/agents/contract.ts`](../../src/agents/contract.ts) |
+| Consultas (`runAgentTool`) | [`src/agents/queries.ts`](../../src/agents/queries.ts) |
+| Protocolo MCP, versão atual e anteriores (`handleMcp`) | [`src/agents/mcp.ts`](../../src/agents/mcp.ts) |
+| Acesso ligado ou desligado (`agents.enabled` em `app_settings`) | [`src/agents/settings.ts`](../../src/agents/settings.ts) |
+| Rota `POST /mcp` | [`src/routes/agents.ts`](../../src/routes/agents.ts) |
+| Tela `/painel/agentes` (só o dono), no item de menu "Google e portais" | [`src/routes/panel/agents.tsx`](../../src/routes/panel/agents.tsx) |
+| Coluna `offers.share_with_agents` e `setAgentSharing` | [`src/db/schema.ts`](../../src/db/schema.ts) e [`src/catalog/catalog.ts`](../../src/catalog/catalog.ts) |
+
+### Faça / não faça
+
+- **Faça:** leia as ofertas só por `listPublishedOffers(db, { agents: true })`.
+- **Faça:** um campo novo entra em `contract.ts`, sobe o MINOR de `AGENT_CONTRACT_VERSION` e regenera o arquivo com `npm run agents:schema`. Copie campo a campo em `queries.ts`, sem espalhar o objeto do feed.
+- **Faça:** recuse com `AgentQueryError` e mensagem fixa; ela volta ao agente como `isError`.
+- **Não faça:** crie ferramenta que grave, ou que leia contatos, visitas, proprietários, demandas ou estatísticas. O endereço é público: isso pede autenticação e um ADR novo.
+- **Não faça:** valide o corpo pelo schema do Fastify, que converte tipos e mudaria o `id` do JSON-RPC.
+- **Não faça:** guarde quem consultou, nem conte a consulta como visita.
 
 ---
 

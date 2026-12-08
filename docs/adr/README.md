@@ -23,3 +23,4 @@ Os ADRs registram **por que** uma regra existe. A regra vigente fica no [bluepri
 | [ADR-015 · Nome e identidade visual do projeto](adr-015-identidade-do-projeto.md) | transversal | Aceito · marca na issue #219, nome no produto na #220 |
 | [ADR-016 · Link de afiliado de hospedagem na landing page](adr-016-link-de-afiliado.md) | transversal | Aceito · implementado na issue #57 |
 | [ADR-017 · Site de demonstração com dados fictícios](adr-017-site-de-demonstracao.md) | transversal | Aceito · implementado na issue #58; publicação depois da próxima versão |
+| [ADR-018 · Consultas de agentes de IA por MCP](adr-018-consultas-de-agentes-de-ia.md) | backend | Aceito · implementado na issue #30 |

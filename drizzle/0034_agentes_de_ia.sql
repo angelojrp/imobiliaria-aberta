@@ -1,0 +1,1 @@
+ALTER TABLE `offers` ADD `share_with_agents` boolean DEFAULT true NOT NULL;

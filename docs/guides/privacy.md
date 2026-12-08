@@ -12,6 +12,7 @@ As variáveis citadas aqui são definidas no painel da hospedagem, como as do [r
 | Link do assistente de atualização | você clica | não | o domínio e a versão, na URL | `UPDATE_WIZARD_URL` vazia |
 | Entrar com Google pela conta do marketplace | você entra | não, depende de `MARKETPLACE_URL` | o pedido de login | `MARKETPLACE_URL` vazia |
 | Conexão ao marketplace | o marketplace lê | não: só depois que você conecta | as ofertas marcadas para divulgação e a versão instalada; ao conectar por redirecionamento, a chave e o endereço do feed | desconectar no painel |
+| Agentes de IA | o agente lê | não: só depois que você liga | as ofertas liberadas e os contatos públicos do site | desligar em **Painel → Google e portais → Agentes de IA** |
 | Novidades do projeto | o site busca | sim | nada além do pedido | `NEWS_FEED_URL` vazia |
 | Estatísticas anônimas | o site envia | **não**: só se você escolher "Informar" | a lista fechada abaixo | desligar em **Painel → Estatísticas anônimas**, ou `STATS_URL` vazia |
 
@@ -27,6 +28,14 @@ O link **Atualizar com o assistente**, quando aparece no aviso, abre o assistent
 
 - **Entrar com Google** usa a conta do marketplace, endereço definido em `MARKETPLACE_URL` ([ADR-003](../adr/adr-003-autenticacao-do-painel.md)). Com a variável vazia, a opção some, e a entrada é só por passkey e link por e-mail.
 - **A conexão ao marketplace** começa desligada. Depois que você conecta, o marketplace lê o feed das ofertas publicadas, disponíveis e marcadas para divulgação, sem proprietário, contatos, visitas, usuários nem estatísticas, e com a versão da Imobiliária Aberta instalada ([ADR-004](../adr/adr-004-conexao-com-o-marketplace.md), [o que o feed leva](../api/README.md#conteúdo)). Com `MARKETPLACE_URL` e um marketplace que ofereça o redirecionamento, você conecta assim: aprova no marketplace e o site entrega a ele a chave e o endereço do feed numa chamada direta, sem mostrar a chave na tela. Nos outros casos, você copia a chave e a informa no marketplace. Você desconecta quando quiser, na tela **Marketplace** ou em **Segurança**.
+
+## Agentes de IA
+
+O acesso começa desligado. Depois que você o liga, qualquer agente de IA que conheça o endereço `/mcp` do site pode buscar os imóveis, sem senha e só para leitura ([ADR-018](../adr/adr-018-consultas-de-agentes-de-ia.md), [o que um agente consulta](../api/agents/README.md#o-que-um-agente-consulta)).
+
+- **O que o agente vê:** as ofertas publicadas, disponíveis e liberadas, com a localização que o anúncio mostra, e os contatos públicos do site. Nunca interessados, visitas, proprietários, usuários nem estatísticas.
+- **O que fica no seu banco:** nada sobre quem consultou.
+- **Como limitar:** oculte ofertas na mesma tela ou desligue o acesso, que para na hora. O anúncio oculto para agentes continua público no site, e um agente ainda pode ler a página dele.
 
 ## Novidades do projeto
 
