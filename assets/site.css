@@ -2901,6 +2901,97 @@ main.pn-main {
 .pending-title:hover {
   text-decoration: underline;
 }
+.pending-more {
+  display: inline-flex;
+  gap: 4px;
+  align-items: center;
+  align-self: start;
+  min-height: 44px;
+}
+/* Duas ações: lado a lado no computador; no celular, uma embaixo da outra, da mesma largura. */
+.pending-acts {
+  display: grid;
+  gap: 8px;
+  width: 100%;
+}
+.pending-acts .btn {
+  width: 100%;
+}
+@media (min-width: 560px) {
+  .pending-acts {
+    grid-template-columns: auto auto;
+    width: auto;
+  }
+}
+@media (max-width: 559.98px) {
+  .stats .stat {
+    padding: 12px 10px;
+  }
+}
+/* Visitas de hoje (#274): a hora na frente; no celular, o WhatsApp embaixo do texto. */
+.pending-item.today-visit {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: start;
+}
+.today-visit .btn {
+  grid-column: 2;
+  justify-self: start;
+}
+.today-time {
+  font-size: 18px;
+  line-height: 1.4;
+}
+@media (min-width: 560px) {
+  .pending-item.today-visit {
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    align-items: center;
+  }
+  .today-visit .btn {
+    grid-column: 3;
+  }
+}
+/* Deixe o site pronto (#274) */
+.setup-list {
+  display: grid;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.setup-list li + li {
+  border-top: 1px solid var(--line);
+}
+.setup-step {
+  display: grid;
+  grid-template-columns: 24px minmax(0, 1fr) auto;
+  gap: 12px;
+  align-items: center;
+  min-height: 48px;
+  padding: 10px 0;
+  color: var(--text);
+  text-decoration: none;
+}
+.setup-step .stack {
+  gap: 2px;
+}
+a.setup-step:hover b {
+  text-decoration: underline;
+}
+.setup-n {
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  border: 1px solid var(--field);
+  font-size: 13px;
+  font-weight: 700;
+}
+.setup-done {
+  color: var(--text-2);
+}
+.setup-done .i {
+  color: var(--ok);
+}
 .empty-pending {
   display: flex;
   gap: 12px;

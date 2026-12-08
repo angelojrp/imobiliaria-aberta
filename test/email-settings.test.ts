@@ -400,7 +400,7 @@ describe("acesso à tela de e-mail de envio", async () => {
       await resetAuthData(empty.db);
       const { owner: seeded } = await seedUsers(empty.db);
       const jar = await loginWithLink(empty.app, empty.mailer, seeded.email);
-      const panel = await browse(empty.app, jar, { url: "/painel" });
+      const panel = await browse(empty.app, jar, { url: "/painel/imoveis" });
       expect(panel.body).toContain("data-email-missing");
       expect(panel.body).toContain('<a href="/painel/email">Configurar o e-mail de envio</a>');
     } finally {

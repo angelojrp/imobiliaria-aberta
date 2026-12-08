@@ -470,6 +470,43 @@ export async function listContacts(
   );
 }
 
+/**
+ * Contatos novos do ator, de quem espera há mais tempo para o mais recente: a
+ * pendência do Início (#274).
+ */
+export async function listWaitingContacts(
+  db: Database,
+  actor: CatalogActor,
+  now: Date,
+  limit: number,
+): Promise<ContactSummary[]> {
+  const rows = (await baseQuery(db, summaryColumns)
+    .where(and(visibleTo(actor, now), eq(contacts.status, "new")))
+    .orderBy(asc(contacts.createdAt), asc(contacts.id))
+    .limit(limit)) as unknown as SummaryRow[];
+  return rows.map((row) => toSummary(row, actor));
+}
+
+/**
+ * Telefones dos contatos que o ator vê, pela mesma regra da página do contato:
+ * quem só faz a visita em imóvel alheio não recebe o telefone (ADR-011 §2).
+ */
+export async function contactPhones(
+  db: Database,
+  actor: CatalogActor,
+  ids: string[],
+  now: Date,
+): Promise<Map<string, string>> {
+  if (ids.length === 0) return new Map();
+  const rows = await db
+    .select({ id: contacts.id, phone: contacts.phone })
+    .from(contacts)
+    .leftJoin(offers, eq(contacts.offerId, offers.id))
+    .leftJoin(properties, eq(offers.propertyId, properties.id))
+    .where(and(inArray(contacts.id, ids), visibleTo(actor, now)));
+  return new Map(rows.flatMap((row) => (row.phone ? [[row.id, row.phone] as const] : [])));
+}
+
 /** Quantos contatos o ator vê em cada etapa. */
 export async function countContacts(
   db: Database,

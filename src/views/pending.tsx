@@ -1,4 +1,4 @@
-import { OFFER_PURPOSE_LABELS } from "../catalog/model.js";
+import { OFFER_PURPOSE_LABELS, type OfferPurpose } from "../catalog/model.js";
 import { MAX_STALE_DAYS, MIN_STALE_DAYS, plural } from "../pending/model.js";
 import type { PendingGroup, PendingItem } from "../pending/pending.js";
 import { CsrfField, Section } from "./forms.js";
@@ -10,6 +10,35 @@ import { Chip } from "./panel.js";
  * resolve; a ação funciona por form POST, sem JavaScript.
  */
 
+/** Textos da confirmação "Não está mais disponível", no diálogo e na página sem JavaScript. */
+export const UNAVAILABLE_TITLE = "Não está mais disponível?";
+export const UNAVAILABLE_CONFIRM = "Tirar do site";
+export const unavailableText = (title: string, purpose: OfferPurpose) =>
+  `A oferta de ${OFFER_PURPOSE_LABELS[purpose].toLocaleLowerCase("pt-BR")} de “${title}” sai do site. Se ela voltar, é só marcar como disponível na página do imóvel.`;
+
+/** Quantos itens cada pendência mostra; os outros abrem pelo link "e mais N". */
+export const PENDING_LIMIT = 5;
+
+/** "e mais 3": sempre um link para a lista toda (#274). */
+export function MoreLink({
+  href,
+  count,
+  label,
+}: {
+  href: string;
+  count: number;
+  /** O que a lista traz, para o leitor de tela. */
+  label: string;
+}): JSX.Element {
+  return (
+    <a class="small pending-more" href={href}>
+      <span safe>{`e mais ${count}`}</span>
+      <span class="sr-only" safe>{` ${label}`}</span>
+      <Icon name="chevron-right" size={16} />
+    </a>
+  );
+}
+
 function ItemAction({
   group,
   item,
@@ -20,23 +49,35 @@ function ItemAction({
   csrf: string;
 }) {
   if (group.kind === "stale-offer") {
+    const offer = `/painel/imoveis/${item.propertyId}/ofertas/${item.offerId}`;
+    const name = `${item.title}, ${OFFER_PURPOSE_LABELS[item.purpose]}`;
     return (
-      <form
-        method="post"
-        action={`/painel/imoveis/${item.propertyId}/ofertas/${item.offerId}/disponivel`}
-        class="inline"
-      >
-        <CsrfField token={csrf} />
-        <input type="hidden" name="voltar" value="inicio" />
-        <button
-          type="submit"
+      <div class="pending-acts">
+        <form method="post" action={`${offer}/disponivel`} class="inline">
+          <CsrfField token={csrf} />
+          <input type="hidden" name="voltar" value="inicio" />
+          <button
+            type="submit"
+            class="btn btn-secondary btn-sm"
+            aria-label={`Continua disponível: ${name}`}
+          >
+            <Icon name="check" size={16} />
+            Continua disponível
+          </button>
+        </form>
+        <a
           class="btn btn-secondary btn-sm"
-          aria-label={`Continua disponível: ${item.title}, ${OFFER_PURPOSE_LABELS[item.purpose]}`}
+          href={`${offer}/indisponivel?voltar=inicio`}
+          aria-label={`Não está mais disponível: ${name}`}
+          data-confirm={UNAVAILABLE_TITLE}
+          data-confirm-text={unavailableText(item.title, item.purpose)}
+          data-confirm-action={`${offer}/indisponivel?voltar=inicio`}
+          data-confirm-label={UNAVAILABLE_CONFIRM}
+          data-csrf={csrf}
         >
-          <Icon name="check" size={16} />
-          Continua disponível
-        </button>
-      </form>
+          Não está mais disponível
+        </a>
+      </div>
     );
   }
   return (
@@ -55,15 +96,21 @@ export function PendingList({
   groups,
   csrf,
   others = 0,
+  open,
+  nothingOnline = false,
 }: {
   groups: PendingGroup[];
   csrf: string;
   /** Pendências mostradas por outros blocos (contatos sem resposta, autorizações). */
   others?: number;
+  /** Grupo aberto por inteiro, pelo link "e mais N". */
+  open?: string | undefined;
+  /** Sem nenhuma oferta no ar, não há o que dizer sobre a disponibilidade. */
+  nothingOnline?: boolean;
 }): JSX.Element {
   const visible = groups.filter((group) => group.items.length > 0);
   if (visible.length === 0) {
-    if (others > 0) return "";
+    if (others > 0 || nothingOnline) return "";
     return (
       <div class="box empty-pending" data-pending-empty>
         <Icon name="check-circle" size={24} />
@@ -73,33 +120,49 @@ export function PendingList({
   }
   return (
     <>
-      {visible.map((group) => (
-        <section class="box pending" data-pending={group.kind} aria-labelledby={`p-${group.kind}`}>
-          <div class="pending-h">
-            <h2 id={`p-${group.kind}`} safe>
-              {group.title}
-            </h2>
-            <Chip tone="warn" icon="alert">
-              <span safe>{String(group.items.length)}</span>
-            </Chip>
-          </div>
-          <ul class="pending-list">
-            {group.items.map((item) => (
-              <li class="pending-item">
-                <span class="stack">
-                  <a class="pending-title" href={`/painel/imoveis/${item.propertyId}`} safe>
-                    {item.title}
-                  </a>
-                  <span class="small t2" safe>
-                    {`${OFFER_PURPOSE_LABELS[item.purpose]} · ${item.detail}`}
+      {visible.map((group) => {
+        const shown = open === group.kind ? group.items : group.items.slice(0, PENDING_LIMIT);
+        return (
+          <section
+            class="box pending"
+            data-pending={group.kind}
+            aria-labelledby={`p-${group.kind}`}
+          >
+            <div class="pending-h">
+              <h2 id={`p-${group.kind}`} safe>
+                {group.title}
+              </h2>
+              <Chip tone="warn" icon="alert">
+                <span safe>{String(group.items.length)}</span>
+              </Chip>
+            </div>
+            <ul class="pending-list">
+              {shown.map((item) => (
+                <li class="pending-item">
+                  <span class="stack">
+                    <a class="pending-title" href={`/painel/imoveis/${item.propertyId}`} safe>
+                      {item.title}
+                    </a>
+                    <span class="small t2" safe>
+                      {`${OFFER_PURPOSE_LABELS[item.purpose]} · ${item.detail}`}
+                    </span>
                   </span>
-                </span>
-                <ItemAction group={group} item={item} csrf={csrf} />
-              </li>
-            ))}
-          </ul>
-        </section>
-      ))}
+                  <ItemAction group={group} item={item} csrf={csrf} />
+                </li>
+              ))}
+            </ul>
+            {shown.length < group.items.length ? (
+              <MoreLink
+                href={`/painel?ver=${group.kind}#p-${group.kind}`}
+                count={group.items.length - shown.length}
+                label={`em ${group.title}`}
+              />
+            ) : (
+              ""
+            )}
+          </section>
+        );
+      })}
     </>
   );
 }

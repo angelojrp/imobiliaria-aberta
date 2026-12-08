@@ -154,7 +154,7 @@ export function contactTitle(contact: Pick<ContactSummary, "name" | "kind">): st
 
 /**
  * Pendência "Contatos sem resposta" do início do painel (protótipo P14): a
- * contagem e os mais recentes, com o botão Responder. Some sem contato novo.
+ * contagem e quem espera há mais tempo, com o botão Responder. Some sem contato novo.
  */
 export function NewContactsPending({
   total,
@@ -190,9 +190,9 @@ export function NewContactsPending({
         ))}
       </ul>
       {total > items.length ? (
-        <a class="small" href="/painel/contatos">
-          <Icon name="list" size={16} />
+        <a class="small pending-more" href="/painel/contatos">
           <span safe>{`Ver os ${total} contatos novos`}</span>
+          <Icon name="chevron-right" size={16} />
         </a>
       ) : (
         ""
