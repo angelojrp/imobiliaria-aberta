@@ -33,6 +33,8 @@ import {
   ActionButton,
   CsrfField,
   err,
+  FieldError,
+  invalidAttrs,
   NOT_SAVED,
   NOT_SAVED_FIELDS,
   Notice,
@@ -130,16 +132,6 @@ function valuesOf(member: TeamMember): MemberInput {
   };
 }
 
-function FieldError({ message }: { message: string | undefined }): JSX.Element {
-  return message ? (
-    <span role="alert" safe>
-      {` ${message}`}
-    </span>
-  ) : (
-    ""
-  );
-}
-
 /** Campos de uma pessoa, usados para acrescentar e para editar. */
 function MemberFields({ values, errors }: { values: MemberInput; errors: MemberErrors }) {
   return (
@@ -147,39 +139,48 @@ function MemberFields({ values, errors }: { values: MemberInput; errors: MemberE
       <p>
         <label>
           Nome{" "}
-          <input name="name" value={values.name} maxlength={String(MEMBER_NAME_MAX)} required />
+          <input
+            name="name"
+            {...invalidAttrs("campo-name-erro", errors.name)}
+            value={values.name}
+            maxlength={String(MEMBER_NAME_MAX)}
+            required
+          />
         </label>
-        <FieldError message={errors.name} />
+        <FieldError id="campo-name-erro" message={errors.name} />
       </p>
       <p>
         <label>
           Função (opcional){" "}
           <input
             name="role"
+            {...invalidAttrs("campo-role-erro", errors.role)}
             value={values.role}
             maxlength={String(MEMBER_ROLE_MAX)}
             placeholder="Locação residencial"
           />
         </label>
-        <FieldError message={errors.role} />
+        <FieldError id="campo-role-erro" message={errors.role} />
       </p>
       <p>
         <label>
           CRECI (opcional){" "}
           <input
             name="creci"
+            {...invalidAttrs("campo-creci-erro", errors.creci)}
             value={values.creci}
             maxlength={String(MEMBER_CRECI_MAX)}
             placeholder={CRECI_PLACEHOLDER}
           />
         </label>
-        <FieldError message={errors.creci} />
+        <FieldError id="campo-creci-erro" message={errors.creci} />
       </p>
       <p>
         <label>
           WhatsApp com DDD{" "}
           <input
             name="whatsapp"
+            {...invalidAttrs("campo-whatsapp-erro", errors.whatsapp)}
             type="tel"
             value={values.whatsapp}
             maxlength="25"
@@ -187,20 +188,21 @@ function MemberFields({ values, errors }: { values: MemberInput; errors: MemberE
             required
           />
         </label>
-        <FieldError message={errors.whatsapp} />
+        <FieldError id="campo-whatsapp-erro" message={errors.whatsapp} />
       </p>
       <p>
         <label>
           Instagram (opcional){" "}
           <input
             name="instagram"
+            {...invalidAttrs("campo-instagram-erro", errors.instagram)}
             type="url"
             value={values.instagram}
             maxlength="300"
             placeholder="https://instagram.com/..."
           />
         </label>
-        <FieldError message={errors.instagram} />
+        <FieldError id="campo-instagram-erro" message={errors.instagram} />
       </p>
       <p>
         <label>
@@ -231,7 +233,16 @@ function TeamPage({
     <PanelPage shell={shell} title="Equipe" current="configuracoes">
       <PanelHead title="Equipe e usuários" back={SETTINGS_BACK} />
       <TeamTabs current="equipe" />
-      <Notice notice={notice} />
+      {Object.keys(errors).length > 0 ? (
+        <div class="alert alert-err" role="alert">
+          <Icon name="x-circle" />
+          <span>
+            A pessoa não foi acrescentada. <a href="#nova-pessoa">Corrigir os campos indicados</a>
+          </span>
+        </div>
+      ) : (
+        <Notice notice={notice} />
+      )}
       <p class="t2">
         {visible >= TEAM_PAGE_MIN
           ? `${visible} pessoas aparecem na página Equipe do site.`
@@ -301,12 +312,7 @@ function TeamPage({
       ) : (
         ""
       )}
-      <Section title="Acrescentar pessoa">
-        {Object.keys(errors).length > 0 ? (
-          <p role="alert">Nada foi salvo. Corrija os campos indicados.</p>
-        ) : (
-          ""
-        )}
+      <Section title="Acrescentar pessoa" id="nova-pessoa">
         <form method="post" action={BASE} class="pn-form">
           <CsrfField token={csrf} />
           <MemberFields values={values} errors={errors} />
@@ -339,16 +345,19 @@ function MemberPage({
 }): JSX.Element {
   const csrf = shell.csrf;
   const action = `${BASE}/${member.id}`;
+  // No topo: quem envia do fim da página vê o resultado na primeira tela.
+  const failure = photoError
+    ? err(`A foto não foi salva. ${photoError}`)
+    : invalidForm
+      ? NOT_SAVED
+      : Object.keys(errors).length > 0
+        ? NOT_SAVED_FIELDS
+        : undefined;
   return (
     <PanelPage shell={shell} title={member.name} current="configuracoes">
       <PanelHead title={member.name} back={{ href: BASE, label: "Equipe" }} />
-      <Notice notice={notice} />
+      <Notice notice={failure ?? notice} />
       <Section title="Dados">
-        <Notice
-          notice={
-            invalidForm ? NOT_SAVED : Object.keys(errors).length > 0 ? NOT_SAVED_FIELDS : undefined
-          }
-        />
         <form method="post" action={action} class="pn-form">
           <CsrfField token={csrf} />
           <MemberFields values={values ?? valuesOf(member)} errors={errors} />
@@ -359,7 +368,6 @@ function MemberPage({
       </Section>
       <Section title="Foto">
         <p>Prefira uma foto quadrada, de rosto. O site apaga os metadados da imagem.</p>
-        <Notice notice={photoError ? err(`A foto não foi salva. ${photoError}`) : undefined} />
         <div class="member-preview">
           <MemberPhoto member={member} size={160} prefix={PANEL_PHOTO_PREFIX} />
         </div>

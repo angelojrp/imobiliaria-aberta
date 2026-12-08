@@ -2359,6 +2359,13 @@ main.pn-main {
 .pn-main select:not([class]) {
   padding-right: 40px;
 }
+/* Campo recusado sem classe (Equipe, Perfil, Identidade), como o .input (#274). */
+.pn-main .pn-form :is(input, select, textarea):not([class]):not(#_)[aria-invalid="true"] {
+  border: 2px solid var(--err);
+}
+.pn-form p > .err-msg {
+  margin-top: 6px;
+}
 .pn-main textarea:not([class]) {
   min-height: 120px;
 }

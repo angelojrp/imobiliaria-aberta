@@ -10,7 +10,7 @@ import {
   NAME_MAX,
   PERIOD_FORM_VALUES,
 } from "../contacts/model.js";
-import { CsrfField } from "./forms.js";
+import { CsrfField, FieldError } from "./forms.js";
 import { Icon } from "./icons.js";
 
 /** Âncora do bloco do pedido no anúncio. */
@@ -35,22 +35,6 @@ export type ContactFormState =
   | { mode: "sent"; emailed?: boolean }
   /** Teto global da hora atingido: o formulário dá lugar ao WhatsApp. */
   | { mode: "capped" };
-
-export function FieldError({
-  id,
-  message,
-}: {
-  id: string;
-  message: string | undefined;
-}): JSX.Element {
-  if (!message) return "";
-  return (
-    <span class="err-msg" id={id}>
-      <Icon name="alert" size={18} />
-      <span safe>{message}</span>
-    </span>
-  );
-}
 
 export function WhatsappLink({ chatUrl }: { chatUrl: string | undefined }): JSX.Element {
   if (!chatUrl) return "";

@@ -75,6 +75,9 @@ export function Notice({ notice }: { notice: NoticeMessage | undefined }): JSX.E
   );
 }
 
+/** Leva ao primeiro campo com erro; use nas páginas públicas que reabrem um formulário. */
+export const ERRORS_SCRIPT = "/assets/erros.js";
+
 /** Mensagem de um campo recusado; ligue-a ao campo com `invalidAttrs`. */
 export function FieldError({
   id,
