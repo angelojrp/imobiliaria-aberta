@@ -286,6 +286,12 @@ Um **imóvel** (`properties`) descreve o bem; cada **oferta** (`offers`) traz fi
 | Tela da lista de bairros (`/painel/imoveis/bairros`, só o dono) | [`src/routes/panel/neighborhoods.tsx`](../../src/routes/panel/neighborhoods.tsx) |
 | Páginas públicas `/bairros` e `/bairros/:slug` | [`src/routes/neighborhoods.tsx`](../../src/routes/neighborhoods.tsx) |
 
+### Busca na lista do painel (#255)
+
+`GET /painel/imoveis?q=` combina com `situacao`. `matchesSearch` ([`src/routes/panel/catalog.tsx`](../../src/routes/panel/catalog.tsx)) compara título, bairro, referência e código do anúncio sobre a lista que `managedPropertiesFilter` já limitou, sem `LIKE`.
+
+- **Não faça:** inclua dados do proprietário na busca.
+
 ### Cadastro do rascunho (#253)
 
 `/painel/imoveis/novo` pede só finalidade, tipo, preço, título, UF, município e bairro (opcional), com `DraftFields`, `DraftBody` e `parseDraft`. O imóvel nasce em rascunho e abre a aba Fotos e vídeo. A precisão inicial é o bairro, se houver, ou o município.

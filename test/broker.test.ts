@@ -400,6 +400,16 @@ describe("papel de corretor", async () => {
       expect(published.body).toContain("Casa da Bia");
       expect(published.body).not.toContain("Casa do Caio");
 
+      // A busca (#255) olha só os imóveis do corretor, inclusive pelo código.
+      const found = await browse(app, jar, { url: "/painel/imoveis?q=casa" });
+      expect(found.body).toContain("Casa da Bia");
+      expect(found.body).not.toContain("Casa do Caio");
+      const byCode = await browse(app, jar, {
+        url: `/painel/imoveis?q=${foreign.id.slice(0, 8)}`,
+      });
+      expect(byCode.body).toContain("Nenhum imóvel para");
+      expect(byCode.body).not.toContain("Casa do Caio");
+
       const home = await browse(app, jar, { url: "/painel" });
       const stats = [...home.body.matchAll(/<b class="num">(\d+)<\/b>/g)].map((m) => m[1]);
       // Uma publicada (a da Bia), uma em rascunho; a publicada do Caio fica de fora.
