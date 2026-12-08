@@ -861,8 +861,8 @@ export const contactPanelRoutes: FastifyPluginAsyncTypebox<ContactPanelOptions> 
       request.log.info("catálogo: imóvel criado de um contato de captação");
       return reply.redirect(
         offer
-          ? `/painel/imoveis/${propertyId}/fotos?aviso=captacao-oferta`
-          : `/painel/imoveis/${propertyId}?aviso=captacao`,
+          ? `/painel/imoveis/${propertyId}/preco?aviso=captacao-oferta`
+          : `/painel/imoveis/${propertyId}/preco?aviso=captacao`,
         303,
       );
     },

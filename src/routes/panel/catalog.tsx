@@ -127,14 +127,17 @@ import { UNAVAILABLE_CONFIRM, UNAVAILABLE_TITLE, unavailableText } from "../../v
 import {
   AvailabilityChip,
   isOnAir,
+  isPropertyTab,
   OfferStatusChip,
   OfferTab,
   offerTabUrl,
   PROPERTY_TABS,
+  PropertySteps,
   type PropertyTab,
   PropertyTabs,
   propertyTabUrl,
   ResponsibleSection,
+  StepQuery,
   SummaryTab,
 } from "../../views/property-tabs.js";
 import { assetUrl } from "../assets.js";
@@ -150,13 +153,11 @@ const FICHA_UNAVAILABLE =
 
 /** Avisos depois de cada ação; a URL só carrega o código, nunca o texto. */
 const NOTICES: Record<string, NoticeMessage> = {
-  "imovel-criado": ok("Rascunho criado. Adicione as fotos e, quando quiser, publique no Resumo."),
+  "imovel-criado": ok("Rascunho criado. Siga os passos e, quando quiser, publique no Resumo."),
   "captacao-oferta": ok(
-    "Rascunho criado, com o proprietário e o preço. Adicione as fotos e, quando quiser, publique no Resumo.",
+    "Rascunho criado, com o proprietário e o preço. Siga os passos e, quando quiser, publique no Resumo.",
   ),
-  captacao: ok(
-    "Imóvel criado em rascunho, com o proprietário do pedido. Confira os dados e acrescente a oferta com o preço para publicar.",
-  ),
+  captacao: ok("Rascunho criado, com o proprietário do pedido. Informe o preço e siga os passos."),
   "imovel-salvo": ok("Dados do imóvel salvos."),
   "tipo-alterado": warn("Dados do imóvel salvos. O tipo mudou: confira os campos adicionais."),
   "localizacao-salva": ok("Localização salva."),
@@ -461,6 +462,9 @@ export const catalogRoutes: FastifyPluginAsyncTypebox<CatalogOptions> = async (
   /** Aba do imóvel, com o aviso da última ação. */
   const tabUrl = (id: string, tab: PropertyTab, aviso: keyof typeof NOTICES) =>
     `${propertyTabUrl(id, tab)}?aviso=${aviso}`;
+  /** Aba pedida pelos passos, com o aviso; `stay` é o endereço sem passo. */
+  const stepUrl = (id: string, ir: string | undefined, aviso: string, stay: string) =>
+    ir && isPropertyTab(ir) ? tabUrl(id, ir, aviso) : stay;
   const summaryUrl = (id: string, aviso: keyof typeof NOTICES) => tabUrl(id, "resumo", aviso);
 
   const send = (reply: FastifyReply, html: JSX.Element) =>
@@ -780,7 +784,7 @@ export const catalogRoutes: FastifyPluginAsyncTypebox<CatalogOptions> = async (
       responsibleMemberId: user.role === "broker" ? memberId : null,
     });
     request.log.info({ purpose: offer.purpose }, "catálogo: imóvel cadastrado");
-    return reply.redirect(tabUrl(id, "fotos", "imovel-criado"), 303);
+    return reply.redirect(tabUrl(id, "preco", "imovel-criado"), 303);
   });
 
   // ── Abas do imóvel (#251) ──────────────────────────────────────────────────
@@ -837,6 +841,7 @@ export const catalogRoutes: FastifyPluginAsyncTypebox<CatalogOptions> = async (
           action={propertyTabUrl(property.id, "dados")}
           class="box pn-form"
           data-unsaved={state.form ? "1" : ""}
+          data-step
         >
           <CsrfField token={shell.csrf} />
           <DetailsFields values={values} errors={errors}>
@@ -896,6 +901,7 @@ export const catalogRoutes: FastifyPluginAsyncTypebox<CatalogOptions> = async (
               action={`${base}/${property.id}/midia`}
               class="pn-form"
               data-unsaved={state.form ? "1" : ""}
+              data-step
             >
               <CsrfField token={shell.csrf} />
               <MediaFields values={values} errors={state.form?.errors ?? {}} />
@@ -917,6 +923,7 @@ export const catalogRoutes: FastifyPluginAsyncTypebox<CatalogOptions> = async (
           action={propertyTabUrl(property.id, "localizacao")}
           class="box pn-form"
           data-unsaved={state.form ? "1" : ""}
+          data-step
         >
           <CsrfField token={shell.csrf} />
           {location.city ? (
@@ -1029,6 +1036,7 @@ export const catalogRoutes: FastifyPluginAsyncTypebox<CatalogOptions> = async (
           </div>
         )}
         {safeContent}
+        <PropertySteps id={property.id} current={tab} />
       </PanelPage>
     );
     return send(reply.code(status), html);
@@ -1051,7 +1059,10 @@ export const catalogRoutes: FastifyPluginAsyncTypebox<CatalogOptions> = async (
   // Dados do imóvel e campos adicionais (ADR-007), num envio só.
   app.post(
     "/:id/dados",
-    { schema: { params: PropertyParams, body: DetailsBody }, attachValidation: true },
+    {
+      schema: { params: PropertyParams, querystring: StepQuery, body: DetailsBody },
+      attachValidation: true,
+    },
     async (request, reply) => {
       const { id } = request.params;
       const details = formValues(request.body, DETAILS_FIELDS);
@@ -1084,13 +1095,19 @@ export const catalogRoutes: FastifyPluginAsyncTypebox<CatalogOptions> = async (
       }
       if (!(await updateDetails(db, id, parsed.value, extra.value))) return notFound(reply);
       const changed = parsed.value.type !== property.type && attributes.length > 0;
-      return reply.redirect(tabUrl(id, "dados", changed ? "tipo-alterado" : "imovel-salvo"), 303);
+      // Com o tipo trocado, a pessoa fica na aba para conferir os campos adicionais.
+      if (changed) return reply.redirect(tabUrl(id, "dados", "tipo-alterado"), 303);
+      const stay = tabUrl(id, "dados", "imovel-salvo");
+      return reply.redirect(stepUrl(id, request.query.ir, "imovel-salvo", stay), 303);
     },
   );
 
   app.post(
     "/:id/localizacao",
-    { schema: { params: PropertyParams, body: LocationBody }, attachValidation: true },
+    {
+      schema: { params: PropertyParams, querystring: StepQuery, body: LocationBody },
+      attachValidation: true,
+    },
     async (request, reply) => {
       const { id } = request.params;
       const values = formValues(request.body, LOCATION_FIELDS);
@@ -1115,14 +1132,18 @@ export const catalogRoutes: FastifyPluginAsyncTypebox<CatalogOptions> = async (
       }
       // Com o município confirmado, o bairro digitado antes da lista vai para ela (#176).
       if (!neighborhoodId) await linkLegacyNeighborhoods(db);
-      return reply.redirect(tabUrl(id, "localizacao", "localizacao-salva"), 303);
+      const stay = tabUrl(id, "localizacao", "localizacao-salva");
+      return reply.redirect(stepUrl(id, request.query.ir, "localizacao-salva", stay), 303);
     },
   );
 
   // Links de vídeo e tour 360° (#173), na aba Fotos e vídeo.
   app.post(
     "/:id/midia",
-    { schema: { params: PropertyParams, body: MediaBody }, attachValidation: true },
+    {
+      schema: { params: PropertyParams, querystring: StepQuery, body: MediaBody },
+      attachValidation: true,
+    },
     async (request, reply) => {
       const { id } = request.params;
       const values = formValues(request.body, MEDIA_FIELDS);
@@ -1133,7 +1154,8 @@ export const catalogRoutes: FastifyPluginAsyncTypebox<CatalogOptions> = async (
         return showTab(reply, id, "fotos", { notice, form: { values, errors } }, 400);
       }
       if (!(await updateProperty(db, id, parsed.value))) return notFound(reply);
-      return reply.redirect(tabUrl(id, "fotos", "links-salvos"), 303);
+      const stay = tabUrl(id, "fotos", "links-salvos");
+      return reply.redirect(stepUrl(id, request.query.ir, "links-salvos", stay), 303);
     },
   );
 
@@ -1144,7 +1166,10 @@ export const catalogRoutes: FastifyPluginAsyncTypebox<CatalogOptions> = async (
 
   app.post(
     "/:id/ofertas",
-    { schema: { params: PropertyParams, body: NewOfferBody }, attachValidation: true },
+    {
+      schema: { params: PropertyParams, querystring: StepQuery, body: NewOfferBody },
+      attachValidation: true,
+    },
     async (request, reply) => {
       const { id } = request.params;
       const values = formValues(request.body, OFFER_FIELDS);
@@ -1163,14 +1188,18 @@ export const catalogRoutes: FastifyPluginAsyncTypebox<CatalogOptions> = async (
         // A tela só cria a oferta que falta: a existente aparece, com o aviso no topo.
         return showTab(reply, id, "preco", { notice: DUPLICATE_PURPOSE, purpose }, 400);
       }
-      return reply.redirect(offerSavedUrl(id, parsed.value.purpose, "oferta-criada"), 303);
+      const stay = offerSavedUrl(id, parsed.value.purpose, "oferta-criada");
+      return reply.redirect(stepUrl(id, request.query.ir, "oferta-criada", stay), 303);
     },
   );
 
   // Preço, custos e condições (#153) da oferta, num envio só.
   app.post(
     "/:id/ofertas/:offerId",
-    { schema: { params: OfferParams, body: OfferBody }, attachValidation: true },
+    {
+      schema: { params: OfferParams, querystring: StepQuery, body: OfferBody },
+      attachValidation: true,
+    },
     async (request, reply) => {
       const { id, offerId } = request.params;
       const offer = await findOffer(db, id, offerId);
@@ -1184,7 +1213,8 @@ export const catalogRoutes: FastifyPluginAsyncTypebox<CatalogOptions> = async (
         return showTab(reply, id, "preco", { notice, purpose, form: { values, errors } }, 400);
       }
       if (!(await updateOffer(db, id, offerId, parsed.value))) return notFound(reply);
-      return reply.redirect(offerSavedUrl(id, purpose, "oferta-salva"), 303);
+      const stay = offerSavedUrl(id, purpose, "oferta-salva");
+      return reply.redirect(stepUrl(id, request.query.ir, "oferta-salva", stay), 303);
     },
   );
 
@@ -1270,7 +1300,10 @@ export const catalogRoutes: FastifyPluginAsyncTypebox<CatalogOptions> = async (
   // Só o dono e o assistente trocam o responsável; o corretor recebe 403 (#139).
   app.post(
     "/:id/responsavel",
-    { schema: { params: PropertyParams, body: ResponsibleBody }, onRequest: denyBroker },
+    {
+      schema: { params: PropertyParams, querystring: StepQuery, body: ResponsibleBody },
+      onRequest: denyBroker,
+    },
     async (request, reply) => {
       const memberId = request.body.memberId || null;
       const result = await setResponsibleMember(db, request.params.id, memberId);
@@ -1279,7 +1312,9 @@ export const catalogRoutes: FastifyPluginAsyncTypebox<CatalogOptions> = async (
         return reply.redirect(summaryUrl(request.params.id, "nao-encontrado"), 303);
       }
       request.log.info("catálogo: corretor responsável salvo");
-      return reply.redirect(summaryUrl(request.params.id, "responsavel-salvo"), 303);
+      const { id } = request.params;
+      const stay = summaryUrl(id, "responsavel-salvo");
+      return reply.redirect(stepUrl(id, request.query.ir, "responsavel-salvo", stay), 303);
     },
   );
 
@@ -1296,7 +1331,8 @@ export const catalogRoutes: FastifyPluginAsyncTypebox<CatalogOptions> = async (
         { notice: notice === "invalid" ? INVALID_FORM : FORM_ERROR, form: owner },
         400,
       ),
-    redirectTo: (reply, id, aviso) => reply.redirect(tabUrl(id, "proprietario", aviso), 303),
+    redirectTo: (reply, id, aviso, ir) =>
+      reply.redirect(stepUrl(id, ir, aviso, tabUrl(id, "proprietario", aviso)), 303),
     notFound,
     shellOf,
   });

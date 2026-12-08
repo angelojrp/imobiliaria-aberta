@@ -2,7 +2,7 @@ import type { PropsWithChildren } from "@kitajs/html";
 import type { FastifyReply, FastifyRequest } from "fastify";
 import type { PanelContext } from "../auth/fastify.js";
 import type { ROLE_LABELS } from "../routes/panel/context.js";
-import { CsrfField, ERRORS_SCRIPT } from "./forms.js";
+import { CsrfField, ERRORS_SCRIPT, NOTICES_SCRIPT } from "./forms.js";
 import { Icon, type IconName } from "./icons.js";
 import { Layout } from "./layout.js";
 
@@ -219,7 +219,7 @@ export function PanelPage({
   return (
     <Layout
       title={`${title} · ${shell.siteName}`}
-      scripts={[...scripts, CONFIRM_SCRIPT, ERRORS_SCRIPT]}
+      scripts={[...scripts, CONFIRM_SCRIPT, ERRORS_SCRIPT, NOTICES_SCRIPT]}
       edgeToEdge
     >
       <a class="skip" href="#conteudo">

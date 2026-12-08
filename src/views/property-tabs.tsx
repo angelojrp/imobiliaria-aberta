@@ -1,4 +1,5 @@
 import type { PropsWithChildren } from "@kitajs/html";
+import { Type } from "typebox";
 import { type PropertyWithOffers, propertyLocation } from "../catalog/catalog.js";
 import type { FieldErrors, FormValues } from "../catalog/forms.js";
 import {
@@ -56,6 +57,45 @@ export function PropertyTabs({ id, current }: { id: string; current: PropertyTab
           {PROPERTY_TABS[tab]}
         </a>
       ))}
+    </nav>
+  );
+}
+
+/** Aba para abrir depois de salvar (`?ir=`, pelos passos); sem ela, a mesma aba. */
+export const StepQuery = Type.Object(
+  { ir: Type.Optional(Type.String({ maxLength: 20 })) },
+  { additionalProperties: false },
+);
+
+export const isPropertyTab = (value: string): value is PropertyTab =>
+  Object.hasOwn(PROPERTY_TABS, value);
+
+/**
+ * Passos no fim de cada aba (#274). São links; com alterações não salvas,
+ * assets/edicao.js envia antes o formulário da aba (`data-step`), com `?ir=`.
+ */
+export function PropertySteps({ id, current }: { id: string; current: PropertyTab }): JSX.Element {
+  const index = TAB_KEYS.indexOf(current);
+  const previous = TAB_KEYS[index - 1];
+  const next = TAB_KEYS[index + 1];
+  const target = next ?? "resumo";
+  return (
+    <nav class="step-nav" aria-label="Passos do cadastro">
+      {previous ? (
+        <a class="btn btn-secondary" href={propertyTabUrl(id, previous)} data-step-to={previous}>
+          <Icon name="chevron-left" size={18} />
+          Anterior
+          <span class="sr-only" safe>{`: ${PROPERTY_TABS[previous]}`}</span>
+        </a>
+      ) : (
+        ""
+      )}
+      <span class="small t2 num" safe>{`${index + 1} de ${TAB_KEYS.length}`}</span>
+      <a class="btn btn-secondary" href={propertyTabUrl(id, target)} data-step-to={target}>
+        {next ? "Próximo" : "Concluir"}
+        <span class="sr-only" safe>{`: ${PROPERTY_TABS[target]}`}</span>
+        <Icon name={next ? "chevron-right" : "check"} size={18} />
+      </a>
     </nav>
   );
 }
@@ -350,6 +390,7 @@ export function ResponsibleSection({
           action={`/painel/imoveis/${property.id}/responsavel`}
           class="price-form"
           data-unsaved
+          data-step
         >
           <CsrfField token={csrf} />
           <p>
@@ -430,6 +471,7 @@ export function OfferTab({
           action={offer ? `${url}/${offer.id}` : url}
           class="pn-form"
           data-unsaved={unsaved ? "1" : ""}
+          data-step
         >
           <CsrfField token={csrf} />
           {offer ? "" : <input type="hidden" name="purpose" value={purpose} />}

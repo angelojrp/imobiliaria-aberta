@@ -47,6 +47,8 @@ const SOURCES: [url: string, file: string, type: string][] = [
   ["/assets/confirmar.js", projectAsset("confirmar.js"), JS],
   // Leva ao primeiro campo com erro depois de um envio recusado (#274, melhoria progressiva).
   ["/assets/erros.js", projectAsset("erros.js"), JS],
+  // Aviso de sucesso do painel que some sozinho, sem perder a posição da página (#274).
+  ["/assets/avisos.js", projectAsset("avisos.js"), JS],
   // Botão "Copiar" do endereço do mapa do site (#152, melhoria progressiva).
   ["/assets/copiar.js", projectAsset("copiar.js"), JS],
   // Tela Divulgar: abas, copiar, compartilhar e imagens no canvas (melhoria progressiva, #172).

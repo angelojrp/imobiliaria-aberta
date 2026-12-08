@@ -619,6 +619,51 @@ a.chip-x {
 .alert-info > .i {
   color: var(--ink);
 }
+/* Sucesso no painel: aviso no alto da tela, por cima do conteúdo (assets/avisos.js). */
+.pn .toast {
+  position: fixed;
+  z-index: 40;
+  top: calc(12px + env(safe-area-inset-top));
+  left: 50%;
+  align-items: center;
+  width: max-content;
+  max-width: min(520px, calc(100% - 24px));
+  min-height: 52px;
+  padding: 4px 4px 4px 16px;
+  background: var(--text);
+  color: var(--bg);
+  font-weight: 600;
+  transform: translateX(-50%);
+}
+.pn .toast > .i {
+  flex: none;
+  margin: 0;
+  color: inherit;
+}
+.toast-close {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  margin-left: auto;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+}
+.toast-close[hidden] {
+  display: none;
+}
+@media (scripting: none) {
+  .pn .toast {
+    position: static;
+    width: auto;
+    max-width: none;
+    transform: none;
+  }
+}
 .empty {
   display: flex;
   flex-direction: column;
@@ -2700,6 +2745,32 @@ form:not(:has([name="valueType"] option[value="number"]:checked))
   .draft-grid .form-submit .btn,
   .convert-lead .form-submit .btn {
     flex: 1;
+  }
+}
+/* Passos no fim das abas do imóvel. */
+.step-nav {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding-top: 16px;
+  border-top: 1px solid var(--line);
+}
+.step-nav > .num {
+  white-space: nowrap;
+}
+.step-nav > .num:first-child {
+  margin-left: auto;
+}
+@media (max-width: 359.98px) {
+  .step-nav {
+    flex-wrap: wrap;
+  }
+  .step-nav > .num {
+    display: none;
+  }
+  .step-nav > .btn:last-child {
+    margin-left: auto;
   }
 }
 /* Abas da edição: rolam no celular; assets/edicao.js deixa a atual à vista. */

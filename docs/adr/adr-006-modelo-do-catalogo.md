@@ -301,6 +301,6 @@ A página do imóvel empilhava todos os formulários, e salvar um perdia o que e
 
 ## Atualização — rascunho com 7 campos (#253)
 
-O cadastro pede só finalidade, tipo, preço, título, UF, município e bairro (opcional). O imóvel nasce em rascunho e abre a aba Fotos e vídeo; o resto se completa nas abas.
+O cadastro pede só finalidade, tipo, preço, título, UF, município e bairro (opcional). O imóvel nasce em rascunho e abre a aba Preço e condições, o primeiro passo depois do Resumo (#274); o resto se completa nas abas.
 
 - **Precisão inicial:** sem uma escolha da pessoa, o anúncio mostra o bairro, se houver, ou só o município. A referência e o ponto no mapa continuam a exigir escolha explícita na aba Localização.

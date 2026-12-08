@@ -13,6 +13,7 @@ import {
   type NoticeMessage,
   noticeFor,
   ok,
+  okKeep,
   Section,
   warn,
 } from "../../views/forms.js";
@@ -47,8 +48,8 @@ const DISABLE_PATH = `${PORTALS_PANEL_PATH}/desligar`;
 const SHARING_PATH = `${PORTALS_PANEL_PATH}/ofertas`;
 
 const NOTICES: Record<string, NoticeMessage> = {
-  ligado: ok("Envio ligado. Copie o endereço e cole na área de integração de cada portal."),
-  "chave-trocada": ok(
+  ligado: okKeep("Envio ligado. Copie o endereço e cole na área de integração de cada portal."),
+  "chave-trocada": okKeep(
     "Endereço trocado. O endereço antigo deixou de funcionar: informe o novo em cada portal.",
   ),
   desligado: ok("Envio desligado. O endereço deixou de funcionar e os portais vão parar de ler."),
