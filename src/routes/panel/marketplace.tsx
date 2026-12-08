@@ -37,6 +37,7 @@ import { Icon } from "../../views/icons.js";
 import { sendMarketplaceRedirect } from "../../views/marketplace-redirect.js";
 import {
   Chip,
+  type Confirmation,
   ConfirmContent,
   ConfirmLink,
   PanelHead,
@@ -48,6 +49,14 @@ import { assetUrl } from "../assets.js";
 import { panelOf, requireOwner } from "./context.js";
 import { COPY_SCRIPT } from "./google.js";
 import { SharingBody, saveSharing } from "./sharing.js";
+
+/** Também na lista de acessos (Usuários). */
+export const MARKETPLACE_DISCONNECT: Confirmation = {
+  title: "Desligar a conexão com o marketplace?",
+  text: "A chave deixa de valer na hora, e o marketplace retira as ofertas deste site na próxima consulta. Você pode conectar de novo depois.",
+  confirmLabel: "Desligar",
+  icon: "x-circle",
+};
 
 /** Endereços da tela, também usados pela tela Usuários. */
 export const MARKETPLACE_PANEL_PATH = "/painel/marketplace";
@@ -176,12 +185,11 @@ export const marketplacePanelRoutes: FastifyPluginAsyncTypebox<MarketplacePanelO
     const shell = panelShell(request, reply, identity.name);
     const disconnect = connection ? (
       <ConfirmLink
+        {...MARKETPLACE_DISCONNECT}
         href={MARKETPLACE_DISCONNECT_PATH}
         action={MARKETPLACE_DISCONNECT_PATH}
         csrf={shell.csrf}
-        message="Desligar a conexão com o marketplace? A chave deixa de valer na hora."
         label="Desligar conexão"
-        confirmLabel="Desligar"
       />
     ) : (
       ""
@@ -404,12 +412,10 @@ export const marketplacePanelRoutes: FastifyPluginAsyncTypebox<MarketplacePanelO
     const html = (
       <PanelPage shell={shell} title="Desligar conexão" current="marketplace">
         <ConfirmContent
-          title="Desligar a conexão com o marketplace?"
-          text="A chave deixa de valer na hora, e o marketplace retira as ofertas deste site na próxima consulta."
+          {...MARKETPLACE_DISCONNECT}
           action={MARKETPLACE_DISCONNECT_PATH}
           csrf={shell.csrf}
           cancelHref={MARKETPLACE_PANEL_PATH}
-          confirmLabel="Desligar"
         />
       </PanelPage>
     );

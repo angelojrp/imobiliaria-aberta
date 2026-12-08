@@ -58,6 +58,7 @@ import {
 } from "../../views/forms.js";
 import { Icon } from "../../views/icons.js";
 import {
+  type Confirmation,
   ConfirmContent,
   ConfirmLink,
   PanelHead,
@@ -69,6 +70,12 @@ import {
 } from "../../views/panel.js";
 import { scaledSize, siteImageUrl } from "../../views/site.js";
 import { requireOwner } from "./context.js";
+
+const removeImage = (action: string): Confirmation => ({
+  title: `${action}?`,
+  text: "A imagem sai do site e é apagada. Não dá para desfazer.",
+  confirmLabel: "Remover",
+});
 
 const ACCEPT = "image/jpeg,image/png,image/webp";
 const MAX_MEGABYTES = MAX_PHOTO_BYTES / (1024 * 1024);
@@ -350,12 +357,11 @@ function ImageSection({
       </form>
       {image ? (
         <ConfirmLink
+          {...removeImage(info.remove)}
           href={`${action}/excluir`}
           action={`${action}/remover`}
           csrf={csrf}
-          message={`${info.remove}?`}
           label={info.remove}
-          confirmLabel="Remover"
         />
       ) : (
         ""
@@ -935,12 +941,10 @@ export const siteRoutes: FastifyPluginAsyncTypebox<SiteRoutesOptions> = async (
       const html = await (
         <PanelPage shell={shell} title={info.remove} current="configuracoes">
           <ConfirmContent
-            title={`${info.remove}?`}
-            text="A imagem sai do site e do armazenamento, com as versões reduzidas. Não dá para desfazer."
+            {...removeImage(info.remove)}
             action={`/painel/site/${info.path}/remover`}
             csrf={shell.csrf}
             cancelHref={BLOCKS[IMAGE_TAB[kind]].href}
-            confirmLabel="Remover"
           />
         </PanelPage>
       );

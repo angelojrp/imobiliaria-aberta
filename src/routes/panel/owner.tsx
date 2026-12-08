@@ -6,6 +6,7 @@ import type { Database } from "../../db/client.js";
 import { type OwnerFormInput, parseOwnerForm } from "../../owners/model.js";
 import { eraseOwner, findOwner, saveOwner } from "../../owners/owners.js";
 import { renewReportLink, revokeReportLink } from "../../owners/report.js";
+import { ERASE_OWNER, REVOKE_REPORT } from "../../views/owner.js";
 import { ConfirmContent, PanelPage, type PanelShell } from "../../views/panel.js";
 import { catalogActorOf } from "./context.js";
 
@@ -120,12 +121,10 @@ export const ownerRoutes: FastifyPluginAsyncTypebox<OwnerRoutesOptions> = async 
       const html = await (
         <PanelPage shell={shell} title="Apagar dados do proprietário" current="imoveis">
           <ConfirmContent
-            title="Apagar os dados do proprietário?"
-            text="O nome, o telefone, o e-mail, as observações e a autorização de venda somem agora e não voltam. O imóvel e o anúncio não mudam."
+            {...ERASE_OWNER}
             action={`${base(id)}/apagar`}
             csrf={shell.csrf}
             cancelHref={base(id)}
-            confirmLabel="Apagar agora"
           />
         </PanelPage>
       );
@@ -169,12 +168,10 @@ export const ownerRoutes: FastifyPluginAsyncTypebox<OwnerRoutesOptions> = async 
       const html = await (
         <PanelPage shell={shell} title="Revogar o link do relatório" current="imoveis">
           <ConfirmContent
-            title="Revogar o link do relatório?"
-            text="Quem tem o link deixa de abrir o relatório agora. Você pode gerar um link novo depois."
+            {...REVOKE_REPORT}
             action={`${base(id)}/relatorio/revogar`}
             csrf={shell.csrf}
             cancelHref={base(id)}
-            confirmLabel="Revogar link"
           />
         </PanelPage>
       );

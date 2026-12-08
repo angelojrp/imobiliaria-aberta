@@ -1238,6 +1238,7 @@ export const catalogRoutes: FastifyPluginAsyncTypebox<CatalogOptions> = async (
             csrf={shell.csrf}
             cancelHref={home ? "/painel#pendencias" : propertyTabUrl(id)}
             confirmLabel={UNAVAILABLE_CONFIRM}
+            icon="eye-off"
           />
         </PanelPage>
       );

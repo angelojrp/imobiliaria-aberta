@@ -171,7 +171,7 @@ A autenticação usa o **Better Auth** (adaptador Drizzle, plugins de link por e
 - No celular, o mesmo menu vira a barra inferior (#250) com os itens de `BAR_ITEMS`; os demais aparecem sozinhos em `/painel/mais`.
 - O contador de contatos novos do menu roda em toda tela: só por `countNewContacts`, que segue a matriz de acesso dos contatos e lê o índice da etapa.
 - Use `shell.csrf` em todos os formulários da tela. Um segundo `reply.generateCsrf()` na mesma resposta, sem o cookie ainda gravado, invalida o primeiro token.
-- Ação destrutiva (excluir, remover acesso, remover imagem): `ConfirmLink` aponta para uma rota GET de confirmação, que responde com `ConfirmContent`, e leva o POST real em `data-confirm-action`. Sem JavaScript, a pessoa confirma na página; com `assets/confirmar.js`, num `<dialog>`.
+- Ação destrutiva (excluir, remover acesso, remover imagem): `ConfirmLink` aponta para uma rota GET de confirmação, que responde com `ConfirmContent`, e leva o POST real em `data-confirm-action`. Sem JavaScript, a pessoa confirma na página; com `assets/confirmar.js`, num `<dialog>`. Os dois dizem a mesma consequência (#274): declare uma `Confirmation` e espalhe-a nos dois componentes. "Não dá para desfazer" só quando for verdade; lixeira só para o que apaga (`refresh` para trocar, `x-circle` para desligar ou revogar).
 - Estado sempre com ícone e texto: `Chip`. Sessões aparecem por `describeUserAgent` ([`src/auth/user-agent.ts`](../../src/auth/user-agent.ts)), nunca pelo User-Agent bruto.
 - Confira a tela em 360 px, sem rolagem horizontal.
 

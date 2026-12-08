@@ -708,6 +708,17 @@ describe("exportação e importação dos dados do site", async () => {
     expect(response.body).toContain("O data.json da exportação está corrompido");
   });
 
+  it("só sugere trocar a identidade num site recém-instalado (#274)", async () => {
+    const box = /name="identidade" value="1"( checked)?/;
+    const jar = await freshTarget();
+    const fresh = await browse(target.app, jar, { url: "/painel/dados" });
+    expect(fresh.body.match(box)?.[1]).toBe(" checked");
+    await db.insert(appSettings).values({ key: "site.whatsapp", value: "5511900000000" });
+    const used = await browse(target.app, jar, { url: "/painel/dados" });
+    expect(used.body).toMatch(box);
+    expect(used.body.match(box)?.[1]).toBeUndefined();
+  });
+
   it("pede o arquivo quando o formulário vem sem ele", async () => {
     const jar = await freshTarget();
     const csrf = await csrfToken(target.app, jar, "/painel/dados");

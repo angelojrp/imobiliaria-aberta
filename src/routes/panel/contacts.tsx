@@ -70,6 +70,7 @@ import { Icon } from "../../views/icons.js";
 import { ConvertLeadForm } from "../../views/owner-lead-convert.js";
 import { Pagination } from "../../views/pagination.js";
 import {
+  type Confirmation,
   ConfirmContent,
   ConfirmLink,
   PanelHead,
@@ -80,6 +81,12 @@ import { PrivateSearch } from "../../views/panel-search.js";
 import { assetUrl } from "../assets.js";
 import { listingCode } from "../listing.js";
 import { catalogActorOf } from "./context.js";
+
+const ERASE_CONTACT: Confirmation = {
+  title: "Apagar este contato?",
+  text: "O nome, o telefone e a mensagem somem agora e não voltam. Fica só a contagem do pedido, sem identificação.",
+  confirmLabel: "Apagar agora",
+};
 
 /** Arrastar os cartões do quadro de etapas (melhoria progressiva, #170). */
 const BOARD_SCRIPT = "/assets/etapas.js";
@@ -625,12 +632,11 @@ export const contactPanelRoutes: FastifyPluginAsyncTypebox<ContactPanelOptions> 
             </p>
             <div class="row">
               <ConfirmLink
+                {...ERASE_CONTACT}
                 href={`${url}/apagar`}
                 action={`${url}/apagar`}
                 csrf={shell.csrf}
-                message="Apagar o nome, o telefone e a mensagem deste contato? Fica só a contagem."
                 label="Apagar agora"
-                confirmLabel="Apagar agora"
               />
             </div>
           </div>
@@ -870,12 +876,10 @@ export const contactPanelRoutes: FastifyPluginAsyncTypebox<ContactPanelOptions> 
     const html = await (
       <PanelPage shell={shell} title="Apagar contato" current="contatos">
         <ConfirmContent
-          title="Apagar este contato?"
-          text="O nome, o telefone e a mensagem somem agora e não voltam. Fica só a contagem do pedido, sem identificação."
+          {...ERASE_CONTACT}
           action={`${url}/apagar`}
           csrf={shell.csrf}
           cancelHref={url}
-          confirmLabel="Apagar agora"
         />
       </PanelPage>
     );
