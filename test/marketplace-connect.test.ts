@@ -156,7 +156,7 @@ describe("conexão com o marketplace por redirecionamento", async () => {
     expect(await db.select().from(marketplaceConnectionRequests)).toEqual([]);
     expect(page.body).toContain("Conectado");
     expect(page.body).toContain("aprovado no marketplace");
-    expect(page.body).toContain("feed ainda não lido");
+    expect(page.body).toContain("ofertas ainda não lidas");
     expect(page.body).toContain("Conectar de novo");
 
     // O marketplace lê o feed com a chave, que traz a versão da instalação.
@@ -167,7 +167,7 @@ describe("conexão com o marketplace por redirecionamento", async () => {
     expect(feed.statusCode).toBe(200);
     expect(feed.json().installationVersion).toBe(INSTALLED_VERSION);
     const after = await browse(app, jar, { url: PANEL });
-    expect(after.body).toContain("última leitura do feed em");
+    expect(after.body).toContain("última leitura das ofertas em");
   });
 
   it("recusa o retorno repetido: o state é de uso único", async () => {

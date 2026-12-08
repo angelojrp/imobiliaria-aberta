@@ -130,8 +130,8 @@ export function ConnectionStatus({
     );
   }
   const used = connection.lastUsedAt
-    ? `última leitura do feed em ${formatDate(connection.lastUsedAt)}`
-    : "feed ainda não lido";
+    ? `última leitura das ofertas em ${formatDate(connection.lastUsedAt)}`
+    : "ofertas ainda não lidas";
   // A chave entregue pelo redirecionamento nunca foi vista pelo dono: o final dela não ajuda.
   const how =
     connection.connectedVia === "redirect"
@@ -225,7 +225,7 @@ export const marketplacePanelRoutes: FastifyPluginAsyncTypebox<MarketplacePanelO
                 class="input"
                 readonly
                 value={feedUrl}
-                aria-label="Endereço do feed"
+                aria-label="Endereço das ofertas"
                 size="60"
               />
             </p>

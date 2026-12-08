@@ -2493,6 +2493,17 @@ main.pn-main {
   background: var(--surface-2);
   font-size: 12px;
 }
+/* No celular, as cinco abas da Identidade cabem numa linha; no zoom alto, quebram. */
+@media (max-width: 559px) {
+  .panel-tabs {
+    flex-wrap: wrap;
+    gap: 0;
+  }
+  .panel-tabs .tab {
+    padding: 0 8px;
+    font-size: 15px;
+  }
+}
 /* Lista de ajustes com página própria (Bairros): uma linha por item, o link é a linha. */
 .item-group {
   display: grid;

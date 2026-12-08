@@ -201,9 +201,8 @@ function GoogleContent({
       </Section>
       <Section title="Verificação do Search Console">
         <p>
-          No Search Console, escolha verificar pela <b>tag HTML</b> e cole aqui o código, ou a tag{" "}
-          <code>meta</code> inteira. Ele fica na página inicial do site. Deixe em branco para
-          remover.
+          No Search Console, escolha verificar pela <b>tag HTML</b> e cole aqui o que ele mostrar. O
+          código fica na página inicial do site. Deixe em branco para remover.
         </p>
         <Notice notice={codeError ? err(codeError) : undefined} />
         <form method="post" action="/painel/google" class="pn-form">

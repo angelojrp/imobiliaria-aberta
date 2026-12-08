@@ -96,7 +96,7 @@ export function setupSteps(state: {
       id: "contact",
       label: "Seus contatos",
       detail: "Ponha o WhatsApp no site. Aproveite e envie o logotipo.",
-      href: "/painel/site",
+      href: "/painel/site/canais",
       done: state.hasContact,
     },
     {

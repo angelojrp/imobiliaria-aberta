@@ -352,3 +352,39 @@ export async function createListingByPanel(
   if (form.videoUrl || form.tourUrl) await send(`/painel/imoveis/${id}/midia`);
   return id;
 }
+
+/** Campos de cada bloco da Identidade do site (#274). */
+const SITE_BLOCKS: Record<string, string[]> = {
+  "/painel/site": ["name", "color", "appearance"],
+  "/painel/site/canais": [
+    "whatsapp",
+    "phone",
+    "email",
+    "address",
+    "instagram",
+    "facebook",
+    "youtube",
+  ],
+  "/painel/site/inicio": ["cities", "state", "tagline"],
+  "/painel/site/atendimento": ["hours", "replyDeadline"],
+};
+
+/**
+ * Salva a identidade pelos blocos do painel, um envio por bloco, e devolve a
+ * primeira resposta recusada (ou a última, se todas passarem).
+ */
+export async function saveSiteBlocks(
+  app: FastifyInstance,
+  jar: CookieJar,
+  values: Record<string, string>,
+): Promise<LightMyRequestResponse> {
+  const csrf = await csrfToken(app, jar, "/painel/site");
+  let response: LightMyRequestResponse | undefined;
+  for (const [url, fields] of Object.entries(SITE_BLOCKS)) {
+    const form = Object.fromEntries(fields.map((field) => [field, values[field] ?? ""]));
+    response = await browse(app, jar, { method: "POST", url, form: { _csrf: csrf, ...form } });
+    if (response.statusCode !== 303) return response;
+  }
+  if (!response) throw new Error("nenhum bloco enviado");
+  return response;
+}

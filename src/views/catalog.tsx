@@ -571,7 +571,7 @@ function SubtypeSelect({
           aria-invalid={errors.subtype ? "true" : undefined}
           aria-describedby={errors.subtype ? "erro-subtype" : undefined}
         >
-          <option value="">Padrão do tipo</option>
+          <option value="">Não especificar</option>
           {PROPERTY_TYPES.map((type) => (
             <optgroup label={PROPERTY_TYPE_LABELS[type]}>
               {PROPERTY_SUBTYPES[type].map((subtype) => (

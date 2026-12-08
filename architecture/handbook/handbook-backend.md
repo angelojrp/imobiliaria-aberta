@@ -662,7 +662,7 @@ As fotos pertencem ao **imóvel** (`property_photos`), não à oferta. A posiç�
 | Versões reduzidas (geração, nomes, exclusão) | [`src/media/variants.ts`](../../src/media/variants.ts) |
 | Endereços das versões para as views (`srcset`) | [`src/views/images.ts`](../../src/views/images.ts) |
 | Fotos da equipe (`/painel/site/equipe/:id/foto`, `/equipe/fotos/:arquivo`) | [`src/routes/panel/team.tsx`](../../src/routes/panel/team.tsx), [`src/routes/team.tsx`](../../src/routes/team.tsx) e [`src/site/team.ts`](../../src/site/team.ts) |
-| Logotipo e foto profissional (`/painel/site`, `/identidade/:arquivo`) | [`src/routes/panel/site.tsx`](../../src/routes/panel/site.tsx), [`src/routes/identity.ts`](../../src/routes/identity.ts) e [`src/site/settings.ts`](../../src/site/settings.ts) |
+| Logotipo e foto profissional (`/painel/site` e `/painel/site/canais`, `/identidade/:arquivo`) | [`src/routes/panel/site.tsx`](../../src/routes/panel/site.tsx), [`src/routes/identity.ts`](../../src/routes/identity.ts) e [`src/site/settings.ts`](../../src/site/settings.ts) |
 | Redução no navegador antes do envio | [`assets/photos.js`](../../assets/photos.js) |
 | Limites do multipart | [`src/routes/panel/index.tsx`](../../src/routes/panel/index.tsx) |
 

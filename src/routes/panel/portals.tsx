@@ -203,7 +203,7 @@ export const portalPanelRoutes: FastifyPluginAsyncTypebox<PortalPanelOptions> = 
             <Icon name="alert" />
             <span>
               <span safe>{message}</span>. Sem ele, nenhum anúncio vai.{" "}
-              <a href="/painel/site">Informar o e-mail</a>
+              <a href="/painel/site/canais">Informar o e-mail</a>
             </span>
           </div>
         ))}

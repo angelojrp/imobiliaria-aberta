@@ -112,7 +112,10 @@ describe("painel no sistema visual", async () => {
   it("Identidade e Equipe e usuários têm abas com endereço próprio", async () => {
     const owner = await loginWithLink(app, mailer, users.owner.email);
     for (const [url, current] of [
-      ["/painel/site", "Dados"],
+      ["/painel/site", "Marca"],
+      ["/painel/site/canais", "Contatos"],
+      ["/painel/site/inicio", "Início"],
+      ["/painel/site/atendimento", "Horários"],
       ["/painel/site/sobre", "Sobre"],
       ["/painel/site/equipe", "Equipe"],
       ["/painel/seguranca/usuarios", "Usuários"],
