@@ -56,7 +56,7 @@ O hash é SHA-256, sem sal nem custo, porque a chave é aleatória e longa; for�
 
 ### Escolha das ofertas
 
-A oferta ganhou `share_on_marketplace` (padrão verdadeiro). O dono desmarca ou marca cada oferta na tela Marketplace. O feed usa `listPublishedOffers` com o filtro `marketplace`, que se soma a publicada e disponível; a localização passa por `publicLocation`, como no site.
+A oferta ganhou `share_on_marketplace` (padrão verdadeiro). O dono marca ou desmarca as ofertas na tela Marketplace, depois de conectar (#274). O feed usa `listPublishedOffers` com o filtro `marketplace`, que se soma a publicada e disponível; a localização passa por `publicLocation`, como no site.
 
 ### Contrato
 
@@ -78,13 +78,13 @@ O corretor cadastra o mesmo imóvel no site e em cada portal, e a disponibilidad
 
 - **Os portais só aceitam um endereço.** Não enviam cabeçalho de autorização, então a chave vai na querystring: `GET /feed/vrsync.xml?chave=<chave>`. O log da aplicação já descarta a querystring.
 - **A chave não é guardada.** Ela é o HMAC-SHA256 do id aleatório da linha ativa de `portal_feed_keys`, com uma chave derivada do `AUTH_SECRET` (HKDF), e é comparada em tempo constante. Assim a tela mostra o endereço com o botão "Copiar" sempre que o dono precisar, e quem lê só o banco não monta o endereço. Trocar o `AUTH_SECRET` muda o endereço; a tela mostra o novo.
-- **Autorização revogável.** O feed começa desligado. O dono gera o endereço em **Google e portais › Publicar em portais** (`/painel/portais`, só o dono). "Trocar a chave" revoga a linha e cria outra na mesma transação: o endereço antigo responde **404** na leitura seguinte. "Desligar o feed" faz o mesmo sem criar outra.
-- Chave errada, trocada, ausente ou feed desligado respondem 404, como um endereço que não existe. Limite de 60 leituras por minuto por chave. A tela mostra quando o feed foi lido pela última vez ("Ativo · lido há 3 h"); a leitura é gravada no máximo a cada 5 minutos.
+- **Autorização revogável.** O feed começa desligado. O dono gera o endereço em **Google e portais › Publicar em portais** (`/painel/portais`, só o dono). "Trocar o endereço" revoga a linha e cria outra na mesma transação: o endereço antigo responde **404** na leitura seguinte. "Desligar" faz o mesmo sem criar outra.
+- Chave errada, trocada, ausente ou feed desligado respondem 404, como um endereço que não existe. Limite de 60 leituras por minuto por chave. A tela mostra quando o feed foi lido pela última vez ("Ligado · lido há 3 h"); a leitura é gravada no máximo a cada 5 minutos.
 
 ### Ofertas e pendências
 
-- Cada oferta tem a caixa "Enviar" (`offers.share_on_portals`, padrão: todas, como no §2). Entram as publicadas, disponíveis, marcadas **e sem pendência**. A indisponível, a retirada e a desmarcada saem na leitura seguinte, sem ação do corretor.
-- **Pendências.** O VRSync exige o que o site não exige: bairro no anúncio, CEP, subtipo (no tipo Comercial), título de 10 a 100 caracteres, descrição de 50 a 3.000, 5 fotos em JPG, área e, conforme o tipo, quartos e banheiros. A tela mostra cada pendência por oferta ("Falta o CEP: os portais recusam sem ele"), e a oferta com pendência não entra. Uma função só calcula as pendências para a tela e para o feed. Sem o e-mail do site, que o portal exige do anunciante, nenhuma oferta entra.
+- Cada oferta tem uma caixa de seleção (`offers.share_on_portals`, padrão: todas, como no §2). Entram as publicadas, disponíveis, marcadas **e sem pendência**. A indisponível, a retirada e a desmarcada saem na leitura seguinte, sem ação do corretor.
+- **Pendências.** O VRSync exige o que o site não exige: bairro no anúncio, CEP, subtipo (no tipo Comercial), título de 10 a 100 caracteres, descrição de 50 a 3.000, 5 fotos em JPG, área e, conforme o tipo, quartos e banheiros. A tela mostra cada pendência por oferta ("Falta o CEP"), com link para a aba que a resolve, e a oferta com pendência não entra. Uma função só calcula as pendências para a tela e para o feed. Sem o e-mail do site, que o portal exige do anunciante, nenhuma oferta entra.
 - **Conversões.** Um `Listing` por imóvel, com venda e aluguel juntos (`Sale/Rent`). Preços em reais inteiros e áreas em m² inteiros. Condomínio e IPTU vêm do aluguel quando o imóvel tem as duas ofertas. Foto PNG, WebP ou JPEG acima de 7 MB vai pela variante JPEG de 1600 px. Os detalhes estão no [mapeamento VRSync e RESO](../research/vrsync-reso-mapping.md).
 - **Esquema.** O XSD oficial do VRSync não é público. O projeto mantém um esquema escrito a partir da documentação pública ([`docs/api/vrsync/vrsync.xsd`](../api/vrsync/vrsync.xsd)), e os testes validam o feed contra ele.
 

@@ -815,19 +815,6 @@ export async function listPortalOffers(
   });
 }
 
-/** Marca ou desmarca uma oferta para os portais. Devolve false se a oferta não existe. */
-export async function setPortalSharing(
-  db: Database,
-  offerId: string,
-  share: boolean,
-): Promise<boolean> {
-  const [found] = await db.select({ id: offers.id }).from(offers).where(eq(offers.id, offerId));
-  if (!found) return false;
-  // Sem tocar updated_at: enviar aos portais é uma escolha do dono, não uma mudança do anúncio.
-  await db.update(offers).set({ shareOnPortals: share }).where(eq(offers.id, offerId));
-  return true;
-}
-
 // ── Campos adicionais por tipo de imóvel (ADR-007) ───────────────────────────
 
 export type Attribute = typeof propertyAttributes.$inferSelect;

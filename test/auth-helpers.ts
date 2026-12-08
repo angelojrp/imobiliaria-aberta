@@ -49,7 +49,8 @@ export async function browse(
   options: {
     method?: "GET" | "POST";
     url: string;
-    form?: Record<string, string>;
+    /** Em pares, para repetir um campo (várias caixas com o mesmo nome). */
+    form?: Record<string, string> | [string, string][];
     json?: unknown;
     remoteAddress?: string;
     headers?: Record<string, string>;

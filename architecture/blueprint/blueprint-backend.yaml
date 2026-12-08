@@ -159,7 +159,7 @@ project_structure:
     portal_feed:
       status: implemented
       responsibility: "Feed VRSync das ofertas para os portais, com autorização revogável (ADR-004, #174)."
-      implemented: "GET /feed/vrsync.xml?chave= (src/routes/portal-feed.ts); tela /painel/portais, só do dono, no item de menu Google e portais, para ligar, copiar, trocar a chave, desligar e escolher as ofertas, com a situação e as pendências de cada uma (src/routes/panel/portals.tsx). Esquema em docs/api/vrsync/vrsync.xsd."
+      implemented: "GET /feed/vrsync.xml?chave= (src/routes/portal-feed.ts); tela /painel/portais, só do dono, no item de menu Google e portais, para ligar, copiar, trocar a chave, desligar e escolher as ofertas (src/routes/panel/portals.tsx). Ofertas agrupadas por situação, cada pendência com link para a aba que a resolve; POST /painel/portais/ofertas grava todas de uma vez e só as que estavam na tela. Com o canal desligado, a tela mostra só como ligar (#274; o mesmo em /painel/marketplace). Esquema em docs/api/vrsync/vrsync.xsd."
   rules:
     - "ESM com imports relativos terminados em .js (inclusive para arquivos .ts/.tsx)."
     - "Sem top-level await em src/: a hospedagem pode carregar a entrada com require(). Use uma função main() async."
