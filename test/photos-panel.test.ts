@@ -493,6 +493,30 @@ describe("fotos do anúncio", async () => {
     expect(page).toContain('aria-label="Subir a foto 2"');
     expect(page).toContain('src="/assets/confirmar.js"');
 
+    // As ações ficam num <details> por foto (#252), e todas citam a posição.
+    const menus = page.match(/<details class="ph-menu">[\s\S]*?<\/details>/g) ?? [];
+    const labels = menus.map((menu) =>
+      [...menu.matchAll(/aria-label="([^"]+)"/g)].map((m) => m[1]),
+    );
+    expect(labels).toEqual([
+      [
+        "Opções da foto 1",
+        "Descer a foto 1",
+        "Arquivo para substituir a foto 1",
+        "Substituir a foto 1",
+        "Excluir a foto 1",
+      ],
+      [
+        "Opções da foto 2",
+        "Tornar principal a foto 2",
+        "Subir a foto 2",
+        "Arquivo para substituir a foto 2",
+        "Substituir a foto 2",
+        "Excluir a foto 2",
+      ],
+    ]);
+    expect(page.match(/>Principal</g)).toHaveLength(1);
+
     const confirm = await browse(app, jar, {
       url: `/painel/imoveis/${id}/fotos/${second.id}/excluir`,
     });
