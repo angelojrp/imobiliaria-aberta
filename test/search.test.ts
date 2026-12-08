@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import {
   addOffer,
@@ -8,7 +9,8 @@ import {
 } from "../src/catalog/catalog.js";
 import type { PropertyInput } from "../src/catalog/forms.js";
 import type { OfferPurpose } from "../src/catalog/model.js";
-import { createTestApp, resetCatalogData, seedNeighborhood } from "./helpers.js";
+import { propertyPhotos } from "../src/db/schema.js";
+import { createTestApp, resetCatalogData, seedNeighborhood, TEST_BASE_URL } from "./helpers.js";
 
 const base: PropertyInput = {
   type: "house",
@@ -271,5 +273,82 @@ describe("busca no catálogo público", async () => {
     // As aspas saem escapadas: o texto não fecha o atributo value.
     expect(response.body).toContain('value="&#34;><script>"');
     expect(response.body).not.toContain('value="">');
+  });
+
+  describe("páginas (#274)", () => {
+    const order: (string | undefined)[] = [];
+    beforeAll(async () => {
+      // 7 imóveis do começo + 19 = 26: três páginas.
+      for (let index = 1; index <= 19; index++) {
+        const title = `Sítio ${String(index).padStart(2, "0")}`;
+        const { id } = await seed({ title, type: "rural" });
+        // O primeiro e mais antigo é o único com foto.
+        if (index === 1) {
+          await db.insert(propertyPhotos).values({
+            id: randomUUID(),
+            propertyId: id,
+            storageKey: randomUUID(),
+            format: "jpeg",
+            width: 1200,
+            height: 800,
+            byteSize: 1,
+            position: 1,
+            createdAt: new Date(),
+            updatedAt: new Date(),
+          });
+        }
+      }
+      for (const page of ["/", "/?pagina=2", "/?pagina=3"]) {
+        order.push(...titles((await search(page)).body));
+      }
+    });
+
+    it("divide a home em páginas de 12, sem repetir nem perder imóvel", async () => {
+      expect(order).toHaveLength(26);
+      expect(new Set(order).size).toBe(26);
+      const first = (await search("/")).body;
+      expect(titles(first)).toHaveLength(12);
+      expect(first).toContain('href="/?pagina=2#lista" rel="next"');
+      expect(first).not.toContain('rel="prev"');
+      expect(first).toContain("1 de 3");
+      const last = (await search("/?pagina=3")).body;
+      expect(titles(last)).toHaveLength(2);
+      expect(last).toContain('href="/?pagina=2#lista" rel="prev"');
+      expect(last).not.toContain('rel="next"');
+      expect((await search("/?pagina=2")).body).toContain('href="/#lista" rel="prev"');
+    });
+
+    it("anúncio sem foto vem depois dos que têm", () => {
+      expect(order[0]).toBe("Sítio 01");
+    });
+
+    it("a página mantém os filtros, e trocar um filtro volta à primeira", async () => {
+      const { body } = await search("/?tipo=rural&pagina=2");
+      expect(titles(body)).toHaveLength(7);
+      expect(body).toContain("19 imóveis encontrados.");
+      expect(body).toContain('href="/?tipo=rural#lista" rel="prev"');
+      expect(body).not.toContain('name="pagina"');
+      expect(body).toContain('<a class="chip chip-x" href="/" aria-label="Remover filtro ');
+    });
+
+    it("cada página tem canônico e título próprios; o mapa do site não muda", async () => {
+      const canonical = (body: string) => /rel="canonical" href="([^"]*)"/.exec(body)?.[1];
+      const home = (await search("/?pagina=1")).body;
+      expect(canonical(home)).toBe(`${TEST_BASE_URL}/`);
+      const second = (await search("/?pagina=2")).body;
+      expect(canonical(second)).toBe(`${TEST_BASE_URL}/?pagina=2`);
+      expect(second).toContain("<title>Imóveis à venda e para alugar, página 2 · ");
+      expect((await search("/sitemap.xml")).body).not.toContain("pagina=");
+    });
+
+    it("página além da última leva à última; valor inválido responde 400", async () => {
+      const beyond = await search("/?tipo=rural&pagina=9");
+      expect(beyond.statusCode).toBe(302);
+      expect(beyond.headers.location).toBe("/?tipo=rural&pagina=2");
+      expect((await search("/?tipo=apartment&pagina=2")).headers.location).toBe("/?tipo=apartment");
+      for (const page of ["0", "-1", "abc"]) {
+        expect((await search(`/?pagina=${page}`)).statusCode).toBe(400);
+      }
+    });
   });
 });
