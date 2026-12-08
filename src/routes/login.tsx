@@ -10,7 +10,7 @@ import {
   MARKETPLACE_PROVIDER_ID,
 } from "../auth/marketplace-login.js";
 import type { SiteSettings } from "../site/settings.js";
-import { CsrfField, Notice } from "../views/forms.js";
+import { CsrfField, err, Notice, type NoticeMessage, ok } from "../views/forms.js";
 import { Icon } from "../views/icons.js";
 import { Layout } from "../views/layout.js";
 import { sendMarketplaceRedirect } from "../views/marketplace-redirect.js";
@@ -55,20 +55,22 @@ export interface LoginOptions {
 }
 
 /** Mensagens fixas para os erros que o Better Auth devolve na URL. */
-function loginError(code: string | undefined): string | undefined {
+function loginError(code: string | undefined): NoticeMessage | undefined {
   if (!code) return undefined;
   if (code === "INVALID_TOKEN" || code === "EXPIRED_TOKEN") {
-    return "Este link de acesso expirou ou já foi usado. Peça um novo.";
+    return err("Este link de acesso expirou ou já foi usado. Peça um novo.");
   }
-  if (code === "new_user_signup_disabled") return "Este e-mail não tem acesso ao painel.";
+  if (code === "new_user_signup_disabled") return err("Este e-mail não tem acesso ao painel.");
   // Conta do marketplace sem vínculo com um acesso do painel (#37).
   if (code === "account_not_linked" || code === "signup_disabled") {
-    return "Esta conta do Google não está vinculada a um acesso do painel. Entre com a passkey ou o link por e-mail e vincule a conta em Minha conta.";
+    return err(
+      "Esta conta do Google não está vinculada a um acesso do painel. Entre com a passkey ou o link por e-mail e vincule a conta em Minha conta.",
+    );
   }
   if (code === "marketplace_unavailable") {
-    return "O marketplace não respondeu. Entre com a passkey ou o link por e-mail.";
+    return err("O marketplace não respondeu. Entre com a passkey ou o link por e-mail.");
   }
-  return "Não foi possível entrar. Tente de novo.";
+  return err("Não foi possível entrar. Tente de novo.");
 }
 
 /** Entrada no painel: passkey ou link de acesso por e-mail. */
@@ -76,7 +78,7 @@ export const loginRoutes: FastifyPluginAsyncTypebox<LoginOptions> = async (
   app,
   { auth, site, mailer, baseUrl, marketplace },
 ) => {
-  const page = async (csrf: string, message?: string) => {
+  const page = async (csrf: string, notice?: NoticeMessage) => {
     const siteName = (await site.identity()).name;
     return (
       <Layout title={`Entrar · ${siteName}`} scripts={PASSKEY_SCRIPTS}>
@@ -86,7 +88,7 @@ export const loginRoutes: FastifyPluginAsyncTypebox<LoginOptions> = async (
               <p class="eyebrow">Painel</p>
               <h1 safe>{siteName}</h1>
             </div>
-            <Notice message={message} />
+            <Notice notice={notice} />
             <section class="stack">
               <h2>Entrar com passkey</h2>
               <p class="small t2">Use a digital, o rosto ou o PIN deste aparelho.</p>
@@ -149,7 +151,9 @@ export const loginRoutes: FastifyPluginAsyncTypebox<LoginOptions> = async (
 
   app.get("/entrar", { schema: { querystring: LoginQuery } }, async (request, reply) => {
     if (await loadPanelContext(auth, request, reply)) return reply.redirect("/painel", 303);
-    const message = request.query.saiu ? "Você saiu do painel." : loginError(request.query.error);
+    const message = request.query.saiu
+      ? ok("Você saiu do painel.")
+      : loginError(request.query.error);
     return reply.type("text/html; charset=utf-8").send(await page(reply.generateCsrf(), message));
   });
 
@@ -165,13 +169,15 @@ export const loginRoutes: FastifyPluginAsyncTypebox<LoginOptions> = async (
       reply.type("text/html; charset=utf-8");
       const csrf = reply.generateCsrf();
       if (request.validationError) {
-        return reply.code(400).send(await page(csrf, "Informe um e-mail válido."));
+        return reply.code(400).send(await page(csrf, err("Informe um e-mail válido.")));
       }
       await sendAccessLink(auth, request, request.body.email);
       // Mesma resposta exista ou não o e-mail: não revela quem tem acesso.
       const message = mailer.isConfigured()
-        ? "Se este e-mail tiver acesso ao painel, enviamos um link. Ele vale por 15 minutos."
-        : "O e-mail de envio deste site não está configurado: nenhum link foi enviado. Entre com a passkey.";
+        ? ok("Se este e-mail tiver acesso ao painel, enviamos um link. Ele vale por 15 minutos.")
+        : err(
+            "O e-mail de envio deste site não está configurado: nenhum link foi enviado. Entre com a passkey.",
+          );
       return reply.send(await page(csrf, message));
     },
   );

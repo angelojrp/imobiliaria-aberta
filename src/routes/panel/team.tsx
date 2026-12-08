@@ -29,7 +29,19 @@ import {
   type TeamMember,
   updateMember,
 } from "../../site/team.js";
-import { ActionButton, CsrfField, Notice, Section } from "../../views/forms.js";
+import {
+  ActionButton,
+  CsrfField,
+  err,
+  NOT_SAVED,
+  NOT_SAVED_FIELDS,
+  Notice,
+  type NoticeMessage,
+  noticeFor,
+  ok,
+  Section,
+  warn,
+} from "../../views/forms.js";
 import { Icon } from "../../views/icons.js";
 import {
   Chip,
@@ -53,16 +65,16 @@ const BASE = "/painel/site/equipe";
 const PANEL_PHOTO_PREFIX = `${BASE}/fotos`;
 
 const NOTICES = {
-  "pessoa-criada": "Pessoa acrescentada à equipe.",
-  "pessoa-salva": "Dados salvos.",
-  "pessoa-excluida": "Pessoa excluída da equipe.",
-  "foto-salva": "Foto salva.",
-  "foto-removida": "Foto removida.",
-  "sem-foto": "Não havia foto para remover.",
-  "pessoa-movida": "Ordem salva.",
-  "pessoa-no-lugar": "A pessoa já está nessa ponta da lista.",
-  "equipe-cheia": `A equipe já tem ${MAX_TEAM_MEMBERS} pessoas, o máximo.`,
-} as const;
+  "pessoa-criada": ok("Pessoa acrescentada à equipe."),
+  "pessoa-salva": ok("Dados salvos."),
+  "pessoa-excluida": ok("Pessoa excluída da equipe."),
+  "foto-salva": ok("Foto salva."),
+  "foto-removida": ok("Foto removida."),
+  "sem-foto": warn("Não havia foto para remover."),
+  "pessoa-movida": ok("Ordem salva."),
+  "pessoa-no-lugar": warn("A pessoa já está nessa ponta da lista."),
+  "equipe-cheia": err(`A equipe já tem ${MAX_TEAM_MEMBERS} pessoas, o máximo.`),
+} satisfies Record<string, NoticeMessage>;
 type NoticeCode = keyof typeof NOTICES;
 
 const Query = Type.Object(
@@ -209,7 +221,7 @@ function TeamPage({
 }: {
   shell: PanelShell;
   team: TeamMember[];
-  notice?: string | undefined;
+  notice?: NoticeMessage | undefined;
   values?: MemberInput;
   errors?: MemberErrors;
 }): JSX.Element {
@@ -219,7 +231,7 @@ function TeamPage({
     <PanelPage shell={shell} title="Equipe" current="configuracoes">
       <PanelHead title="Equipe e usuários" back={SETTINGS_BACK} />
       <TeamTabs current="equipe" />
-      <Notice message={notice} />
+      <Notice notice={notice} />
       <p class="t2">
         {visible >= TEAM_PAGE_MIN
           ? `${visible} pessoas aparecem na página Equipe do site.`
@@ -318,7 +330,7 @@ function MemberPage({
 }: {
   shell: PanelShell;
   member: TeamMember;
-  notice?: string | undefined;
+  notice?: NoticeMessage | undefined;
   values?: MemberInput;
   errors?: MemberErrors;
   photoError?: string;
@@ -330,17 +342,13 @@ function MemberPage({
   return (
     <PanelPage shell={shell} title={member.name} current="configuracoes">
       <PanelHead title={member.name} back={{ href: BASE, label: "Equipe" }} />
-      <Notice message={notice} />
+      <Notice notice={notice} />
       <Section title="Dados">
-        {invalidForm ? (
-          <p class="alert alert-err" role="alert">
-            Nada foi salvo. Confira os dados e envie de novo.
-          </p>
-        ) : Object.keys(errors).length > 0 ? (
-          <p role="alert">Nada foi salvo. Corrija os campos indicados.</p>
-        ) : (
-          ""
-        )}
+        <Notice
+          notice={
+            invalidForm ? NOT_SAVED : Object.keys(errors).length > 0 ? NOT_SAVED_FIELDS : undefined
+          }
+        />
         <form method="post" action={action} class="pn-form">
           <CsrfField token={csrf} />
           <MemberFields values={values ?? valuesOf(member)} errors={errors} />
@@ -351,13 +359,7 @@ function MemberPage({
       </Section>
       <Section title="Foto">
         <p>Prefira uma foto quadrada, de rosto. O site apaga os metadados da imagem.</p>
-        {photoError ? (
-          <p class="alert alert-err" role="alert" safe>
-            {`A foto não foi salva. ${photoError}`}
-          </p>
-        ) : (
-          ""
-        )}
+        <Notice notice={photoError ? err(`A foto não foi salva. ${photoError}`) : undefined} />
         <div class="member-preview">
           <MemberPhoto member={member} size={160} prefix={PANEL_PHOTO_PREFIX} />
         </div>
@@ -464,8 +466,7 @@ export const teamPanelRoutes: FastifyPluginAsyncTypebox<TeamRoutesOptions> = asy
     );
   const back = (reply: FastifyReply, path: string, notice: NoticeCode) =>
     reply.redirect(`${path}?aviso=${notice}`, 303);
-  const noticeOf = (code: string | undefined) =>
-    code && code in NOTICES ? NOTICES[code as NoticeCode] : undefined;
+  const noticeOf = (code: string | undefined) => noticeFor(NOTICES, code);
   const notFound = (reply: FastifyReply) =>
     reply.code(404).type("text/plain; charset=utf-8").send("Pessoa não encontrada.");
 

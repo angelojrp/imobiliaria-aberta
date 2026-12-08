@@ -98,7 +98,18 @@ import {
   MediaFields,
   type PlaceOptions,
 } from "../../views/catalog.js";
-import { CsrfField, formatDate, Notice } from "../../views/forms.js";
+import {
+  CsrfField,
+  err,
+  FORM_ERROR,
+  formatDate,
+  INVALID_FORM,
+  Notice,
+  type NoticeMessage,
+  noticeFor,
+  ok,
+  warn,
+} from "../../views/forms.js";
 import { Icon } from "../../views/icons.js";
 import { photoVariantUrl } from "../../views/images.js";
 import { OwnerSection, ownerFormValues } from "../../views/owner.js";
@@ -128,59 +139,41 @@ const FICHA_UNAVAILABLE =
   "Publique a oferta e confirme que está disponível antes de imprimir a ficha: o QR Code só abre um anúncio que está no ar.";
 
 /** Avisos depois de cada ação; a URL só carrega o código, nunca o texto. */
-const NOTICES: Record<string, string> = {
-  "imovel-criado": "Rascunho criado. Adicione as fotos e, quando quiser, publique no Resumo.",
-  captacao:
+const NOTICES: Record<string, NoticeMessage> = {
+  "imovel-criado": ok("Rascunho criado. Adicione as fotos e, quando quiser, publique no Resumo."),
+  captacao: ok(
     "Imóvel criado em rascunho, com o proprietário do pedido. Confira os dados e acrescente a oferta com o preço para publicar.",
-  "imovel-salvo": "Dados do imóvel salvos.",
-  "tipo-alterado": "Dados do imóvel salvos. O tipo mudou: confira os campos adicionais.",
-  "localizacao-salva": "Localização salva.",
-  "links-salvos": "Links de vídeo e tour salvos.",
-  "oferta-criada": "Oferta criada em rascunho.",
-  "oferta-salva": "Oferta salva.",
-  "oferta-publicada": "Oferta publicada. Ela já aparece no site.",
-  "oferta-retirada": "Oferta retirada do site. Ela continua aqui e pode ser publicada de novo.",
-  "ja-publicada": "A oferta já estava publicada.",
-  "nao-publicada": "A oferta não estava publicada.",
-  "disponibilidade-confirmada": "Disponibilidade confirmada.",
-  "oferta-indisponivel": "Oferta marcada como indisponível. Ela não aparece no site.",
-  "responsavel-salvo": "Corretor responsável salvo.",
-  "proprietario-salvo": "Dados do proprietário salvos.",
-  "proprietario-apagado": "Dados do proprietário apagados.",
-  "proprietario-sem-dados": "Este imóvel não tem dados de proprietário gravados.",
-  "relatorio-gerado": "Link do relatório gerado. Ele vale por 30 dias.",
-  "relatorio-revogado": "Link do relatório revogado. Ele não abre mais.",
-  "nao-encontrado": "Item não encontrado.",
-  "ficha-indisponivel": FICHA_UNAVAILABLE,
-  "divulgar-indisponivel":
+  ),
+  "imovel-salvo": ok("Dados do imóvel salvos."),
+  "tipo-alterado": warn("Dados do imóvel salvos. O tipo mudou: confira os campos adicionais."),
+  "localizacao-salva": ok("Localização salva."),
+  "links-salvos": ok("Links de vídeo e tour salvos."),
+  "oferta-criada": ok("Oferta criada em rascunho."),
+  "oferta-salva": ok("Oferta salva."),
+  "oferta-publicada": ok("Oferta publicada. Ela já aparece no site."),
+  "oferta-retirada": ok("Oferta retirada do site. Ela continua aqui e pode ser publicada de novo."),
+  "ja-publicada": warn("A oferta já estava publicada."),
+  "nao-publicada": warn("A oferta não estava publicada."),
+  "disponibilidade-confirmada": ok("Disponibilidade confirmada."),
+  "oferta-indisponivel": ok("Oferta marcada como indisponível. Ela não aparece no site."),
+  "responsavel-salvo": ok("Corretor responsável salvo."),
+  "proprietario-salvo": ok("Dados do proprietário salvos."),
+  "proprietario-apagado": ok("Dados do proprietário apagados."),
+  "proprietario-sem-dados": warn("Este imóvel não tem dados de proprietário gravados."),
+  "relatorio-gerado": ok("Link do relatório gerado. Ele vale por 30 dias."),
+  "relatorio-revogado": ok("Link do relatório revogado. Ele não abre mais."),
+  "nao-encontrado": err("Item não encontrado."),
+  "ficha-indisponivel": err(FICHA_UNAVAILABLE),
+  "divulgar-indisponivel": err(
     "Publique uma oferta e confirme que está disponível antes de divulgar: o link e as imagens levam a um anúncio que está no ar.",
+  ),
   ...PHOTO_NOTICES,
 };
 
-/** Aviso no topo: de sucesso (verde) ou, nos textos de erro, um alerta de correção. */
-function FormAlert({ message }: { message: string | undefined }): JSX.Element {
-  if (!message) return "";
-  if (!ERROR_MESSAGES.has(message)) return <Notice message={message} />;
-  return (
-    <div class="alert alert-err" role="alert">
-      <Icon name="x-circle" />
-      <span safe>{message}</span>
-    </div>
-  );
-}
-
-const FORM_ERROR = "Confira os campos destacados.";
-const FORM_ERROR_PHOTOS = "Confira as fotos enviadas.";
-const INVALID_FORM = "Não foi possível ler o formulário. Confira os dados e tente de novo.";
-const DUPLICATE_PURPOSE =
-  "O imóvel já tem uma oferta com essa finalidade. Altere a oferta existente.";
-const ERROR_MESSAGES = new Set<string>([
-  DUPLICATE_PURPOSE,
-  FORM_ERROR,
-  FORM_ERROR_PHOTOS,
-  INVALID_FORM,
-  FICHA_UNAVAILABLE,
-]);
+const FORM_ERROR_PHOTOS = err("Confira as fotos enviadas.");
+const DUPLICATE_PURPOSE = err(
+  "O imóvel já tem uma oferta com essa finalidade. Altere a oferta existente.",
+);
 
 const TabQuery = Type.Object(
   {
@@ -305,7 +298,7 @@ function attributeFormValues(attributes: readonly AttributeWithValue[]): FormVal
 
 /** O que a aba mostra além do que está gravado. */
 interface TabState {
-  notice?: string | undefined;
+  notice?: NoticeMessage | undefined;
   /** Finalidade da oferta aberta em Preço e condições. */
   purpose?: OfferPurpose | undefined;
   /** Formulário da aba que voltou com erro (ou só para trocar a lista de municípios). */
@@ -503,7 +496,7 @@ export const catalogRoutes: FastifyPluginAsyncTypebox<CatalogOptions> = async (
       siteName(),
       photoSummaries(db),
     ]);
-    const notice = request.query.aviso ? NOTICES[request.query.aviso] : undefined;
+    const notice = noticeFor(NOTICES, request.query.aviso);
     const filter = isListFilter(request.query.situacao) ? request.query.situacao : "todos";
     const search = (request.query.q ?? "").trim();
     const found = search === "" ? list : list.filter((item) => matchesSearch(item, search));
@@ -523,7 +516,7 @@ export const catalogRoutes: FastifyPluginAsyncTypebox<CatalogOptions> = async (
             Cadastrar imóvel
           </a>
         </PanelHead>
-        <Notice message={notice} />
+        <Notice notice={notice} />
         {list.length === 0 ? (
           <div class="empty">
             <span class="ic">
@@ -687,11 +680,11 @@ export const catalogRoutes: FastifyPluginAsyncTypebox<CatalogOptions> = async (
     shell: PanelShell,
     values: FormValues,
     errors: FieldErrors,
-    notice?: string,
+    notice?: NoticeMessage,
   ) => (
     <PanelPage shell={shell} title="Cadastrar imóvel" current="imoveis" scripts={CITY_SCRIPTS}>
       <PanelHead title="Cadastrar imóvel" back={{ href: base, label: "Imóveis" }} />
-      <FormAlert message={notice} />
+      <Notice notice={notice} />
       <div class="draft-grid">
         <form method="post" action={base} class="box pn-form">
           <CsrfField token={shell.csrf} />
@@ -1000,7 +993,7 @@ export const catalogRoutes: FastifyPluginAsyncTypebox<CatalogOptions> = async (
           )}
         </PanelHead>
         <PropertyTabs id={property.id} current={tab} />
-        <FormAlert message={state.notice} />
+        <Notice notice={state.notice} />
         {property.place ? (
           ""
         ) : (
@@ -1033,7 +1026,7 @@ export const catalogRoutes: FastifyPluginAsyncTypebox<CatalogOptions> = async (
       async (request, reply) => {
         const { aviso, finalidade } = request.query;
         return showTab(reply, request.params.id, tab, {
-          notice: aviso ? NOTICES[aviso] : undefined,
+          notice: noticeFor(NOTICES, aviso),
           purpose: finalidade && isOfferPurpose(finalidade) ? finalidade : undefined,
         });
       },
@@ -1086,7 +1079,7 @@ export const catalogRoutes: FastifyPluginAsyncTypebox<CatalogOptions> = async (
     async (request, reply) => {
       const { id } = request.params;
       const values = formValues(request.body, LOCATION_FIELDS);
-      const again = (status: number, notice?: string, errors: FieldErrors = {}) =>
+      const again = (status: number, notice?: NoticeMessage, errors: FieldErrors = {}) =>
         showTab(reply, id, "localizacao", { notice, form: { values, errors } }, status);
       if (request.validationError) return again(400, INVALID_FORM);
       if (request.body.acao === "municipios") return again(200);

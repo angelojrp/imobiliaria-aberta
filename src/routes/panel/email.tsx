@@ -5,7 +5,7 @@ import type { AppMailer } from "../../auth/mailer.js";
 import type { Database } from "../../db/client.js";
 import { readStaleDays } from "../../pending/pending.js";
 import type { SiteSettings } from "../../site/settings.js";
-import { Notice, Section } from "../../views/forms.js";
+import { Notice, type NoticeMessage, noticeFor, ok, Section } from "../../views/forms.js";
 import { PanelHead, PanelPage, panelShell, SETTINGS_BACK } from "../../views/panel.js";
 import { StaleDaysSection } from "../../views/pending.js";
 import {
@@ -20,10 +20,11 @@ import {
 import { panelOf, requireOwner } from "./context.js";
 
 /** Avisos depois de cada ação; a URL só carrega o código, nunca o texto. */
-const NOTICES: Record<string, string> = {
-  "email-configurado":
+const NOTICES: Record<string, NoticeMessage> = {
+  "email-configurado": ok(
     "E-mail de teste enviado e configuração salva. O link de acesso por e-mail já funciona.",
-  "prazo-salvo": "Prazo de reconfirmação salvo.",
+  ),
+  "prazo-salvo": ok("Prazo de reconfirmação salvo."),
 };
 
 const EmailQuery = Type.Object(
@@ -53,7 +54,7 @@ export const emailPanelRoutes: FastifyPluginAsyncTypebox<EmailPanelOptions> = as
     reply: FastifyReply,
     state: {
       values: EmailFormValues;
-      notice?: string | undefined;
+      notice?: NoticeMessage | undefined;
       error?: string | undefined;
       errors?: EmailFormErrors | undefined;
       invalidDays?: boolean;
@@ -65,7 +66,7 @@ export const emailPanelRoutes: FastifyPluginAsyncTypebox<EmailPanelOptions> = as
     return (
       <PanelPage shell={shell} title="E-mails e avisos" current="configuracoes">
         <PanelHead title="E-mails e avisos" back={SETTINGS_BACK} />
-        <Notice message={state.notice} />
+        <Notice notice={state.notice} />
         <Section title="Servidor de envio (SMTP)">
           <EmailSettingsContent
             status={email.status()}
@@ -87,7 +88,7 @@ export const emailPanelRoutes: FastifyPluginAsyncTypebox<EmailPanelOptions> = as
   };
 
   app.get("/", { schema: { querystring: EmailQuery } }, async (request, reply) => {
-    const notice = request.query.aviso ? NOTICES[request.query.aviso] : undefined;
+    const notice = noticeFor(NOTICES, request.query.aviso);
     const html = await render(request, reply, {
       values: statusValues(email.status()),
       notice,

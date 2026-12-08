@@ -24,7 +24,17 @@ import {
   setOfferSharing,
 } from "../../marketplace/credentials.js";
 import type { SiteSettings } from "../../site/settings.js";
-import { CsrfField, formatDate, Notice, Section } from "../../views/forms.js";
+import {
+  CsrfField,
+  err,
+  formatDate,
+  Notice,
+  type NoticeMessage,
+  noticeFor,
+  ok,
+  Section,
+  warn,
+} from "../../views/forms.js";
 import { Icon } from "../../views/icons.js";
 import { sendMarketplaceRedirect } from "../../views/marketplace-redirect.js";
 import {
@@ -45,24 +55,32 @@ export const MARKETPLACE_DISCONNECT_PATH = `${MARKETPLACE_PANEL_PATH}/desligar`;
 /** Começa a conexão por redirecionamento (#206); o retorno é CONNECT_RETURN_PATH. */
 export const MARKETPLACE_AUTHORIZE_PATH = `${MARKETPLACE_PANEL_PATH}/autorizar`;
 
-const NOTICES: Record<string, string> = {
-  desligada: "Conexão desligada. A chave deixou de valer e o marketplace vai retirar as ofertas.",
-  "nao-conectada": "O marketplace já estava desconectado.",
-  divulgada: "A oferta vai para o marketplace enquanto estiver publicada e disponível.",
-  "fora-do-feed": "A oferta não vai mais para o marketplace.",
-  "nao-encontrada": "Oferta não encontrada.",
+const NOTICES: Record<string, NoticeMessage> = {
+  desligada: ok(
+    "Conexão desligada. A chave deixou de valer e o marketplace vai retirar as ofertas.",
+  ),
+  "nao-conectada": warn("O marketplace já estava desconectado."),
+  divulgada: ok("A oferta vai para o marketplace enquanto estiver publicada e disponível."),
+  "fora-do-feed": ok("A oferta não vai mais para o marketplace."),
+  "nao-encontrada": err("Oferta não encontrada."),
   // Conexão por redirecionamento (#206).
-  conectada:
+  conectada: ok(
     "Conexão ligada. O marketplace recebeu a chave direto do site e já pode buscar as ofertas divulgadas.",
-  "conexao-cancelada": "A conexão não foi aprovada no marketplace. Nada mudou.",
-  "conexao-recusada":
+  ),
+  "conexao-cancelada": warn("A conexão não foi aprovada no marketplace. Nada mudou."),
+  "conexao-recusada": err(
     "O marketplace recusou o pedido: o código venceu ou já foi usado. Conecte de novo.",
-  "conexao-vencida": "O pedido de conexão venceu. Conecte de novo.",
-  "conexao-invalida":
+  ),
+  "conexao-vencida": err("O pedido de conexão venceu. Conecte de novo."),
+  "conexao-invalida": err(
     "Este retorno do marketplace não corresponde a um pedido seu em andamento. Nada mudou.",
-  "marketplace-indisponivel": "O marketplace não respondeu. Nada mudou; tente de novo mais tarde.",
-  "sem-redirecionamento":
+  ),
+  "marketplace-indisponivel": err(
+    "O marketplace não respondeu. Nada mudou; tente de novo mais tarde.",
+  ),
+  "sem-redirecionamento": err(
     "Este marketplace não aceita a conexão automática. Gere a chave para copiar e informe-a no marketplace.",
+  ),
 };
 
 const Query = Type.Object(
@@ -239,7 +257,7 @@ export const marketplacePanelRoutes: FastifyPluginAsyncTypebox<MarketplacePanelO
   async function render(
     request: FastifyRequest,
     reply: FastifyReply,
-    state: { notice?: string | undefined; token?: string },
+    state: { notice?: NoticeMessage | undefined; token?: string },
   ) {
     const [identity, connection, properties] = await Promise.all([
       site.identity(),
@@ -269,7 +287,7 @@ export const marketplacePanelRoutes: FastifyPluginAsyncTypebox<MarketplacePanelO
         scripts={[assetUrl(COPY_SCRIPT)]}
       >
         <PanelHead title="Marketplace" />
-        <Notice message={state.notice} />
+        <Notice notice={state.notice} />
         {state.token ? (
           <Section title="Chave do marketplace">
             <div class="alert alert-warn" role="status">
@@ -388,7 +406,7 @@ export const marketplacePanelRoutes: FastifyPluginAsyncTypebox<MarketplacePanelO
 
   app.get("/", { schema: { querystring: Query } }, async (request, reply) => {
     const { aviso } = request.query;
-    const notice = aviso && Object.hasOwn(NOTICES, aviso) ? NOTICES[aviso] : undefined;
+    const notice = noticeFor(NOTICES, aviso);
     return reply.type("text/html; charset=utf-8").send(await render(request, reply, { notice }));
   });
 

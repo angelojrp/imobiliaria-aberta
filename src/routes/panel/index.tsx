@@ -24,7 +24,7 @@ import type { SiteSettings } from "../../site/settings.js";
 import { memberIdOfUser } from "../../site/team.js";
 import { INSTALLED_VERSION, type UpdateChecker, updateWizardLink } from "../../updates/releases.js";
 import { NewContactsPending } from "../../views/contacts.js";
-import { Notice } from "../../views/forms.js";
+import { Notice, type NoticeMessage, noticeFor, ok } from "../../views/forms.js";
 import { Icon } from "../../views/icons.js";
 import { StatsNotice } from "../../views/install-stats.js";
 import { NewsCard, NewsSecurityBanner } from "../../views/news.js";
@@ -61,12 +61,14 @@ const PENDING_CONTACTS = 5;
 
 /** Avisos do Início (#156), por código fixo; nunca refletidos da URL. */
 const HOME_NOTICES = {
-  "disponibilidade-confirmada": "Disponibilidade confirmada.",
-  "estatisticas-ligadas":
+  "disponibilidade-confirmada": ok("Disponibilidade confirmada."),
+  "estatisticas-ligadas": ok(
     "Obrigado. As estatísticas anônimas vão uma vez por semana; veja o que é enviado em Estatísticas anônimas.",
-  "estatisticas-recusadas":
+  ),
+  "estatisticas-recusadas": ok(
     "Tudo bem, nada é enviado. Se mudar de ideia, ligue em Estatísticas anônimas.",
-} as const;
+  ),
+} satisfies Record<string, NoticeMessage>;
 
 const HomeQuery = Type.Object(
   { aviso: Type.Optional(Type.String({ maxLength: 40 })) },
@@ -233,11 +235,7 @@ export async function panelRoutes(app: FastifyInstance, opts: PanelOptions): Pro
       listExpiringAuthorizations(db, actor, now),
       loadPanelNews(db, news, user),
     ]);
-    const code = request.query.aviso;
-    const notice =
-      code && Object.hasOwn(HOME_NOTICES, code)
-        ? HOME_NOTICES[code as keyof typeof HOME_NOTICES]
-        : undefined;
+    const notice = noticeFor(HOME_NOTICES, request.query.aviso);
     // Só o dono atualiza o site, então só ele dispara a consulta e vê o aviso.
     const updateStatus = user.role === "owner" ? await updates.status() : undefined;
     // Aviso único das estatísticas (#205): só para o dono, com STATS_URL e sem resposta.
@@ -260,7 +258,7 @@ export async function panelRoutes(app: FastifyInstance, opts: PanelOptions): Pro
         <p class="t2" data-pending-summary safe>
           {pendingSummary(pendingCount(pending) + contactTotals.new + expiring.length)}
         </p>
-        <Notice message={notice} />
+        <Notice notice={notice} />
         {updateStatus ? (
           <UpdateNotice
             status={updateStatus}

@@ -42,7 +42,14 @@ import {
   type StageFormErrors,
   whenText,
 } from "../../views/contacts.js";
-import { CsrfField, formatDate, Notice } from "../../views/forms.js";
+import {
+  CsrfField,
+  formatDate,
+  Notice,
+  type NoticeMessage,
+  noticeFor,
+  ok,
+} from "../../views/forms.js";
 import { Icon } from "../../views/icons.js";
 import {
   ConfirmContent,
@@ -79,9 +86,9 @@ const TABS: { key: string; filter: ContactFilter; label: string }[] = [
 const BOARD_COLUMN_LIMIT = 30;
 
 /** Avisos fixos depois de uma ação: nada da URL é refletido. */
-const NOTICES: Record<string, string> = {
-  etapa: "Etapa atualizada.",
-  apagado: "Contato apagado. Ficou só a contagem, sem nome nem telefone.",
+const NOTICES: Record<string, NoticeMessage> = {
+  etapa: ok("Etapa atualizada."),
+  apagado: ok("Contato apagado. Ficou só a contagem, sem nome nem telefone."),
 };
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
@@ -191,7 +198,7 @@ export const contactPanelRoutes: FastifyPluginAsyncTypebox<ContactPanelOptions> 
       board ? Promise.resolve([]) : listContacts(db, actor, tab.filter, now),
       board ? listColumns(actor, now) : Promise.resolve(null),
     ]);
-    const notice = request.query.aviso ? NOTICES[request.query.aviso] : undefined;
+    const notice = noticeFor(NOTICES, request.query.aviso);
     const shell = panelShell(request, reply, identity.name);
     const count = (filter: ContactFilter) =>
       filter === "all"
@@ -220,7 +227,7 @@ export const contactPanelRoutes: FastifyPluginAsyncTypebox<ContactPanelOptions> 
             ""
           )}
         </p>
-        <Notice message={notice} />
+        <Notice notice={notice} />
         <MonthSummaryBox summary={summary} />
         <nav class="view-switch" aria-label="Forma de ver os contatos">
           {board ? (
@@ -329,7 +336,7 @@ export const contactPanelRoutes: FastifyPluginAsyncTypebox<ContactPanelOptions> 
       if (!contact) return convertedOrHidden(request, reply, request.params.id);
       const identity = await site.identity();
       const shell = panelShell(request, reply, identity.name);
-      const notice = request.query.aviso ? NOTICES[request.query.aviso] : undefined;
+      const notice = noticeFor(NOTICES, request.query.aviso);
       const url = `${BASE}/${contact.id}`;
       const chat = `${whatsappUrl(contact.phone)}?text=${encodeURIComponent(replyMessage(contact, identity.name))}`;
       const now = new Date();
@@ -338,7 +345,7 @@ export const contactPanelRoutes: FastifyPluginAsyncTypebox<ContactPanelOptions> 
       const html = await (
         <PanelPage shell={shell} title={contact.name} current="contatos">
           <PanelHead title={contact.name} back={{ href: BASE, label: "Contatos" }} />
-          <Notice message={notice} />
+          <Notice notice={notice} />
           <section class="box stack lead-detail" aria-label="Pedido">
             <div class="row">
               <ContactStatusChip status={contact.status} />

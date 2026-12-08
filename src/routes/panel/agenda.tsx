@@ -56,7 +56,7 @@ import {
   visitName,
   WeekList,
 } from "../../views/agenda.js";
-import { CsrfField, Notice } from "../../views/forms.js";
+import { CsrfField, Notice, type NoticeMessage, noticeFor, ok, warn } from "../../views/forms.js";
 import { Icon } from "../../views/icons.js";
 import {
   ConfirmContent,
@@ -83,25 +83,29 @@ const BASE = "/painel/agenda";
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
 /** Avisos fixos depois de uma ação: nada da URL é refletido. */
-const NOTICES: Record<string, string> = {
-  marcada: "Visita marcada.",
-  "marcada-convite": "Visita marcada. O convite vai para o e-mail do interessado.",
-  "marcada-sem-email": "Visita marcada. O convite não saiu: o interessado não deixou e-mail.",
-  "marcada-sem-envio":
+const NOTICES: Record<string, NoticeMessage> = {
+  marcada: ok("Visita marcada."),
+  "marcada-convite": ok("Visita marcada. O convite vai para o e-mail do interessado."),
+  "marcada-sem-email": warn("Visita marcada. O convite não saiu: o interessado não deixou e-mail."),
+  "marcada-sem-envio": warn(
     "Visita marcada. O convite não saiu: o e-mail de envio do site não está configurado.",
-  remarcada: "Visita remarcada.",
-  "remarcada-convite": "Visita remarcada. O convite novo vai para o e-mail do interessado.",
-  "remarcada-sem-email": "Visita remarcada. O convite não saiu: o interessado não deixou e-mail.",
-  "remarcada-sem-envio":
+  ),
+  remarcada: ok("Visita remarcada."),
+  "remarcada-convite": ok("Visita remarcada. O convite novo vai para o e-mail do interessado."),
+  "remarcada-sem-email": warn(
+    "Visita remarcada. O convite não saiu: o interessado não deixou e-mail.",
+  ),
+  "remarcada-sem-envio": warn(
     "Visita remarcada. O convite não saiu: o e-mail de envio do site não está configurado.",
-  situacao: "Situação da visita atualizada.",
-  apagado: "Nome apagado. A visita ficou só para a contagem.",
+  ),
+  situacao: ok("Situação da visita atualizada."),
+  apagado: ok("Nome apagado. A visita ficou só para a contagem."),
 };
 
-const FEED_NOTICES: Record<string, string> = {
-  criado: "Endereço criado. Abra-o no celular para assinar a agenda.",
-  trocado: "Endereço trocado. O endereço antigo parou de funcionar.",
-  desligado: "Endereço desligado. O calendário do celular para de receber as visitas.",
+const FEED_NOTICES: Record<string, NoticeMessage> = {
+  criado: ok("Endereço criado. Abra-o no celular para assinar a agenda."),
+  trocado: ok("Endereço trocado. O endereço antigo parou de funcionar."),
+  desligado: ok("Endereço desligado. O calendário do celular para de receber as visitas."),
 };
 
 const ListQuery = Type.Object(
@@ -254,7 +258,7 @@ export const agendaPanelRoutes: FastifyPluginAsyncTypebox<AgendaPanelOptions> = 
     state: FormState,
     options: {
       code?: number;
-      notice?: string | undefined;
+      notice?: NoticeMessage | undefined;
       preset?: Awaited<ReturnType<typeof presetContact>>;
     } = {},
   ) {
@@ -287,7 +291,7 @@ export const agendaPanelRoutes: FastifyPluginAsyncTypebox<AgendaPanelOptions> = 
         <p class="t2" safe>
           {`Semana de ${shortDay(week)} a ${shortDay(addDays(week, 6))} · ${total} ${total === 1 ? "visita" : "visitas"}`}
         </p>
-        <Notice message={options.notice} />
+        <Notice notice={options.notice} />
         <nav class="row week-nav" aria-label="Semanas">
           <a class="btn btn-secondary btn-sm" href={weekHref(addDays(week, -7))}>
             <Icon name="chevron-left" size={18} />
@@ -365,7 +369,7 @@ export const agendaPanelRoutes: FastifyPluginAsyncTypebox<AgendaPanelOptions> = 
       values.contact = preset.id;
       values.property = preset.propertyId;
     }
-    const notice = request.query.aviso ? NOTICES[request.query.aviso] : undefined;
+    const notice = noticeFor(NOTICES, request.query.aviso);
     return renderWeek(request, reply, week, { values }, { notice, preset });
   });
 
@@ -466,7 +470,7 @@ export const agendaPanelRoutes: FastifyPluginAsyncTypebox<AgendaPanelOptions> = 
   });
 
   /** Página da assinatura: o endereço, como assinar, trocar e desligar. */
-  async function renderFeed(request: FastifyRequest, reply: FastifyReply, notice?: string) {
+  async function renderFeed(request: FastifyRequest, reply: FastifyReply, notice?: NoticeMessage) {
     const { user } = panelOf(request);
     const [identity, feed] = await Promise.all([site.identity(), readFeedKey(db, user.id, secret)]);
     const shell = panelShell(request, reply, identity.name);
@@ -474,7 +478,7 @@ export const agendaPanelRoutes: FastifyPluginAsyncTypebox<AgendaPanelOptions> = 
     const html = await (
       <PanelPage shell={shell} title="Assinar a agenda no celular" current="agenda">
         <PanelHead title="Assinar a agenda no celular" back={{ href: BASE, label: "Agenda" }} />
-        <Notice message={notice} />
+        <Notice notice={notice} />
         <section class="box stack feed" aria-label="Endereço da agenda">
           <p>
             {`O calendário do celular lê este endereço e mostra as visitas que você faz, de ${FEED_PAST_DAYS} dias atrás a ${FEED_FUTURE_DAYS} dias à frente, e se atualiza sozinho.`}
@@ -556,7 +560,7 @@ export const agendaPanelRoutes: FastifyPluginAsyncTypebox<AgendaPanelOptions> = 
   }
 
   app.get("/assinatura", { schema: { querystring: NoticeQuery } }, async (request, reply) => {
-    const notice = request.query.aviso ? FEED_NOTICES[request.query.aviso] : undefined;
+    const notice = noticeFor(FEED_NOTICES, request.query.aviso);
     return renderFeed(request, reply, notice);
   });
 
@@ -622,7 +626,7 @@ export const agendaPanelRoutes: FastifyPluginAsyncTypebox<AgendaPanelOptions> = 
     request: FastifyRequest,
     reply: FastifyReply,
     visit: VisitSummary,
-    options: { state?: FormState; code?: number; notice?: string | undefined } = {},
+    options: { state?: FormState; code?: number; notice?: NoticeMessage | undefined } = {},
   ) {
     const actor = catalogActorOf(request);
     const now = new Date();
@@ -655,7 +659,7 @@ export const agendaPanelRoutes: FastifyPluginAsyncTypebox<AgendaPanelOptions> = 
           title={title}
           back={{ href: `${BASE}?semana=${weekStart(when.day)}`, label: "Agenda" }}
         />
-        <Notice message={options.notice} />
+        <Notice notice={options.notice} />
         <section class="box stack visit-detail" aria-label="Visita">
           <div class="row">
             <VisitStatusChip status={visit.status} />
@@ -770,7 +774,7 @@ export const agendaPanelRoutes: FastifyPluginAsyncTypebox<AgendaPanelOptions> = 
     async (request, reply) => {
       const visit = await load(request, request.params.id);
       if (!visit) return hidden(reply);
-      const notice = request.query.aviso ? NOTICES[request.query.aviso] : undefined;
+      const notice = noticeFor(NOTICES, request.query.aviso);
       return renderDetail(request, reply, visit, { notice });
     },
   );

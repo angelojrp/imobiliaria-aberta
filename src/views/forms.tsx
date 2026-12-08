@@ -34,13 +34,43 @@ export function ActionButton({
   );
 }
 
-/** Mensagem de retorno de uma ação. Textos fixos, nunca refletidos da URL. */
-export function Notice({ message }: { message: string | undefined }): JSX.Element {
-  if (!message) return "";
+/** Tom do aviso: deu certo, deu certo em parte (ou nada mudou), não deu certo. */
+export type NoticeTone = "ok" | "warn" | "err";
+export type NoticeMessage = { tone: NoticeTone; text: string };
+
+export const ok = (text: string): NoticeMessage => ({ tone: "ok", text });
+export const warn = (text: string): NoticeMessage => ({ tone: "warn", text });
+export const err = (text: string): NoticeMessage => ({ tone: "err", text });
+
+/** Avisos comuns de formulário recusado. */
+export const FORM_ERROR = err("Confira os campos destacados.");
+export const INVALID_FORM = err(
+  "Não foi possível ler o formulário. Confira os dados e tente de novo.",
+);
+
+export const NOT_SAVED = err("Nada foi salvo. Confira os dados e envie de novo.");
+export const NOT_SAVED_FIELDS = err("Nada foi salvo. Corrija os campos indicados.");
+
+/** Aviso do código que veio em `?aviso=`; código desconhecido não mostra nada. */
+export function noticeFor(
+  notices: Record<string, NoticeMessage>,
+  code: string | undefined,
+): NoticeMessage | undefined {
+  return code && Object.hasOwn(notices, code) ? notices[code] : undefined;
+}
+
+const NOTICE_ICONS = { ok: "check-circle", warn: "alert", err: "x-circle" } as const;
+
+/**
+ * Aviso de uma ação, no tom que ela teve (#274): erro nunca sai em verde.
+ * Textos fixos, nunca refletidos da URL.
+ */
+export function Notice({ notice }: { notice: NoticeMessage | undefined }): JSX.Element {
+  if (!notice) return "";
   return (
-    <div class="alert alert-ok" role="status">
-      <Icon name="check-circle" />
-      <span safe>{message}</span>
+    <div class={`alert alert-${notice.tone}`} role={notice.tone === "err" ? "alert" : "status"}>
+      <Icon name={NOTICE_ICONS[notice.tone]} />
+      <span safe>{notice.text}</span>
     </div>
   );
 }

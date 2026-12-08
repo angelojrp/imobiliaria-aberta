@@ -29,7 +29,17 @@ import {
 import type { Database } from "../../db/client.js";
 import type { SiteSettings } from "../../site/settings.js";
 import { AttributeFields, NewAttributeFields } from "../../views/catalog.js";
-import { CsrfField, Notice, Section } from "../../views/forms.js";
+import {
+  CsrfField,
+  err,
+  FORM_ERROR,
+  INVALID_FORM,
+  Notice,
+  type NoticeMessage,
+  noticeFor,
+  ok,
+  Section,
+} from "../../views/forms.js";
 import {
   ConfirmContent,
   ConfirmLink,
@@ -40,17 +50,16 @@ import {
 } from "../../views/panel.js";
 import { requireOwner } from "./context.js";
 
-const NOTICES: Record<string, string> = {
-  "campo-criado": "Campo criado. Preencha o valor na página de cada imóvel desse tipo.",
-  "campo-salvo": "Campo salvo.",
-  "campo-excluido": "Campo excluído.",
-  "campo-em-uso":
+const NOTICES: Record<string, NoticeMessage> = {
+  "campo-criado": ok("Campo criado. Preencha o valor na página de cada imóvel desse tipo."),
+  "campo-salvo": ok("Campo salvo."),
+  "campo-excluido": ok("Campo excluído."),
+  "campo-em-uso": err(
     "O campo já tem valores em imóveis e não pode ser excluído. Desmarque “Mostrar no site” para ocultá-lo.",
-  "nao-encontrado": "Campo não encontrado.",
+  ),
+  "nao-encontrado": err("Campo não encontrado."),
 };
 
-const FORM_ERROR = "Confira os campos destacados.";
-const INVALID_FORM = "Não foi possível ler o formulário. Confira os dados e tente de novo.";
 const DUPLICATE = "Já existe um campo com esse nome para esse tipo de imóvel.";
 
 const NoticeQuery = Type.Object(
@@ -86,7 +95,7 @@ const attributeValues = (attribute: Attribute): FormValues => ({
 });
 
 interface PageState {
-  notice?: string | undefined;
+  notice?: NoticeMessage | undefined;
   create?: { values: FormValues; errors: FieldErrors };
   edit?: { attributeId: string; values: FormValues; errors: FieldErrors };
 }
@@ -122,7 +131,7 @@ export const attributeRoutes: FastifyPluginAsyncTypebox<AttributesOptions> = asy
     return (
       <PanelPage shell={shell} title="Campos adicionais" current="configuracoes">
         <PanelHead title="Campos adicionais" back={SETTINGS_BACK} />
-        <Notice message={state.notice} />
+        <Notice notice={state.notice} />
         <p class="t2">
           Acrescente informações próprias de cada tipo de imóvel, como a distância da praia. Os
           campos comuns do cadastro não mudam. Um campo só aparece no site se “Mostrar no site”
@@ -194,7 +203,7 @@ export const attributeRoutes: FastifyPluginAsyncTypebox<AttributesOptions> = asy
   }
 
   app.get("/", { schema: { querystring: NoticeQuery } }, async (request, reply) => {
-    const notice = request.query.aviso ? NOTICES[request.query.aviso] : undefined;
+    const notice = noticeFor(NOTICES, request.query.aviso);
     return send(reply, await page(reply, { notice }));
   });
 
@@ -223,7 +232,7 @@ export const attributeRoutes: FastifyPluginAsyncTypebox<AttributesOptions> = asy
           });
         }
         if (error instanceof AttributeLimitError) {
-          return rerender(reply, { notice: error.message, create: { values, errors: {} } });
+          return rerender(reply, { notice: err(error.message), create: { values, errors: {} } });
         }
         throw error;
       }
