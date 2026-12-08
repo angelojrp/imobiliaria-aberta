@@ -2,6 +2,7 @@ import fastifyMultipart from "@fastify/multipart";
 import type { TypeBoxTypeProvider } from "@fastify/type-provider-typebox";
 import type { FastifyInstance, FastifyRequest } from "fastify";
 import { Type } from "typebox";
+import { listTodayVisits } from "../../agenda/visits.js";
 import type { Auth } from "../../auth/auth.js";
 import { authHeaders, forwardSetCookies, loadPanelContext } from "../../auth/fastify.js";
 import type { AppMailer } from "../../auth/mailer.js";
@@ -9,7 +10,7 @@ import { listPasskeys } from "../../auth/users.js";
 import { managedPropertiesFilter } from "../../catalog/access.js";
 import { listProperties } from "../../catalog/catalog.js";
 import { MAX_PHOTO_BYTES, MAX_PHOTOS_PER_UPLOAD } from "../../catalog/photos.js";
-import { countContacts, countNewContacts, listContacts } from "../../contacts/contacts.js";
+import { countContacts, countNewContacts, listWaitingContacts } from "../../contacts/contacts.js";
 import type { Database } from "../../db/client.js";
 import type { InstallStatsService } from "../../install-stats/send.js";
 import type { MediaStorage } from "../../media/storage.js";
@@ -20,21 +21,22 @@ import { writeDigestPreference } from "../../pending/digest.js";
 import { parseStaleDays } from "../../pending/model.js";
 import { loadPending, pendingCount, readStaleDays, writeStaleDays } from "../../pending/pending.js";
 import type { PortalKeys } from "../../portals/keys.js";
-import type { SiteSettings } from "../../site/settings.js";
+import { hasContact, type SiteSettings } from "../../site/settings.js";
 import { memberIdOfUser } from "../../site/team.js";
 import { INSTALLED_VERSION, type UpdateChecker, updateWizardLink } from "../../updates/releases.js";
 import { NewContactsPending } from "../../views/contacts.js";
 import { Notice, type NoticeMessage, noticeFor, ok } from "../../views/forms.js";
+import { SetupList, setupSteps, TodayVisits } from "../../views/home.js";
 import { Icon } from "../../views/icons.js";
 import { StatsNotice } from "../../views/install-stats.js";
 import { NewsCard, NewsSecurityBanner } from "../../views/news.js";
 import { ExpiringAuthorizationsPending } from "../../views/owner.js";
 import { MoreMenu, PanelHead, PanelPage, panelShell } from "../../views/panel.js";
-import { PendingList, pendingSummary } from "../../views/pending.js";
+import { PENDING_LIMIT, PendingList, pendingSummary } from "../../views/pending.js";
 import { InstalledVersion, UpdateNotice } from "../../views/updates.js";
 import { agendaPanelRoutes } from "./agenda.js";
 import { attributeRoutes } from "./attributes.js";
-import { catalogRoutes } from "./catalog.js";
+import { catalogRoutes, LIST_FILTERS } from "./catalog.js";
 import { contactPanelRoutes } from "./contacts.js";
 import { catalogActorOf, panelOf, requireOwner } from "./context.js";
 import { dataPanelRoutes } from "./data.js";
@@ -57,11 +59,17 @@ import { cleanUploads, saveToDisk } from "./upload.js";
 import { userRoutes } from "./users.js";
 
 /** Contatos novos listados nas pendências do início; o resto fica no link para a lista. */
-const PENDING_CONTACTS = 5;
+/** Números do Início: imóveis de cada situação, com a lista já filtrada no link. */
+const HOME_NUMBERS = [
+  { filter: "publicadas", label: "no site" },
+  { filter: "rascunhos", label: "em rascunho" },
+  { filter: "indisponiveis", label: "indisponíveis" },
+] as const;
 
 /** Avisos do Início (#156), por código fixo; nunca refletidos da URL. */
 const HOME_NOTICES = {
   "disponibilidade-confirmada": ok("Disponibilidade confirmada."),
+  "oferta-indisponivel": ok("A oferta saiu do site."),
   "estatisticas-ligadas": ok(
     "Obrigado. As estatísticas anônimas vão uma vez por semana; veja o que é enviado em Estatísticas anônimas.",
   ),
@@ -71,7 +79,11 @@ const HOME_NOTICES = {
 } satisfies Record<string, NoticeMessage>;
 
 const HomeQuery = Type.Object(
-  { aviso: Type.Optional(Type.String({ maxLength: 40 })) },
+  {
+    aviso: Type.Optional(Type.String({ maxLength: 40 })),
+    // Pendência aberta por inteiro, pelo link "e mais N" (#274).
+    ver: Type.Optional(Type.String({ maxLength: 20 })),
+  },
   { additionalProperties: false },
 );
 
@@ -223,6 +235,7 @@ export async function panelRoutes(app: FastifyInstance, opts: PanelOptions): Pro
       pending,
       contactTotals,
       newContacts,
+      visits,
       expiring,
       panelNews,
     ] = await Promise.all([
@@ -231,7 +244,8 @@ export async function panelRoutes(app: FastifyInstance, opts: PanelOptions): Pro
       listProperties(db, scope),
       loadPending({ db, scope, now, staleDays }),
       countContacts(db, actor, now),
-      listContacts(db, actor, "new", now, PENDING_CONTACTS),
+      listWaitingContacts(db, actor, now, PENDING_LIMIT),
+      listTodayVisits(db, actor, now),
       listExpiringAuthorizations(db, actor, now),
       loadPanelNews(db, news, user),
     ]);
@@ -241,12 +255,22 @@ export async function panelRoutes(app: FastifyInstance, opts: PanelOptions): Pro
     // Aviso único das estatísticas (#205): só para o dono, com STATS_URL e sem resposta.
     const askStats = user.role === "owner" && stats.enabled && (await stats.readConsent()) === null;
     const offers = properties.flatMap((property) => property.offers);
-    const published = offers.filter((offer) => offer.status === "published").length;
-    const drafts = offers.filter((offer) => offer.status === "draft").length;
-    const unavailable = offers.filter(
-      (offer) => offer.status === "published" && !offer.available,
-    ).length;
+    const nothingOnline = !offers.some((offer) => offer.status === "published" && offer.available);
+    const total = pendingCount(pending) + contactTotals.new + expiring.length;
+    // Instalação nova (#274): só o dono completa os passos, então só ele os vê.
+    const steps =
+      user.role === "owner"
+        ? setupSteps({
+            hasContact: hasContact(identity),
+            propertyId: properties[0]?.id ?? null,
+            published: offers.some((offer) => offer.publishedAt !== null),
+            emailConfigured: app.mailer.isConfigured(),
+          })
+        : [];
+    const settingUp = steps.some((step) => !step.done);
     const shell = panelShell(request, reply, identity.name);
+    // O passo do e-mail já diz o que o aviso fixo diria.
+    if (settingUp) shell.emailMissing = false;
     const html = (
       <PanelPage shell={shell} title="Início" current="inicio">
         <PanelHead title={`Olá, ${user.name}`}>
@@ -255,10 +279,17 @@ export async function panelRoutes(app: FastifyInstance, opts: PanelOptions): Pro
             Cadastrar imóvel
           </a>
         </PanelHead>
-        <p class="t2" data-pending-summary safe>
-          {pendingSummary(pendingCount(pending) + contactTotals.new + expiring.length)}
-        </p>
+        {settingUp && nothingOnline && total === 0 ? (
+          ""
+        ) : (
+          <p class="t2" data-pending-summary safe>
+            {pendingSummary(total)}
+          </p>
+        )}
         <Notice notice={notice} />
+        <NewsSecurityBanner news={panelNews} csrf={shell.csrf} />
+        <TodayVisits visits={visits} userId={user.id} />
+        <SetupList steps={steps} />
         {updateStatus ? (
           <UpdateNotice
             status={updateStatus}
@@ -267,7 +298,6 @@ export async function panelRoutes(app: FastifyInstance, opts: PanelOptions): Pro
         ) : (
           ""
         )}
-        <NewsSecurityBanner news={panelNews} csrf={shell.csrf} />
         {askStats ? <StatsNotice csrf={shell.csrf} /> : ""}
         {passkeys.length === 0 ? (
           <div class="alert alert-info" role="status">
@@ -282,33 +312,32 @@ export async function panelRoutes(app: FastifyInstance, opts: PanelOptions): Pro
         )}
         <div class="stack" id="pendencias">
           <NewContactsPending total={contactTotals.new} items={newContacts} now={now} />
-          <ExpiringAuthorizationsPending items={expiring} />
+          <ExpiringAuthorizationsPending
+            items={expiring}
+            all={request.query.ver === "autorizacoes"}
+          />
           <PendingList
             groups={pending}
             csrf={shell.csrf}
             others={contactTotals.new + expiring.length}
+            open={request.query.ver}
+            nothingOnline={nothingOnline}
           />
         </div>
-        <section class="stats" aria-label="Resumo">
-          <a class="box stat" href="/painel/imoveis">
-            <b class="num" safe>
-              {String(published)}
-            </b>
-            <span class="small t2">publicadas no site</span>
-          </a>
-          <a class="box stat" href="/painel/imoveis">
-            <b class="num" safe>
-              {String(drafts)}
-            </b>
-            <span class="small t2">em rascunho</span>
-          </a>
-          <a class="box stat" href="/painel/imoveis">
-            <b class="num" safe>
-              {String(unavailable)}
-            </b>
-            <span class="small t2">publicadas e indisponíveis</span>
-          </a>
-        </section>
+        {properties.length === 0 ? (
+          ""
+        ) : (
+          <section class="stats" aria-label="Seus imóveis">
+            {HOME_NUMBERS.map(({ filter, label }) => (
+              <a class="box stat" href={`/painel/imoveis?situacao=${filter}`}>
+                <b class="num" safe>
+                  {String(properties.filter(LIST_FILTERS[filter].match).length)}
+                </b>
+                <span class="small t2">{label}</span>
+              </a>
+            ))}
+          </section>
+        )}
         <NewsCard news={panelNews} />
         <InstalledVersion version={updateStatus?.installed ?? INSTALLED_VERSION} />
       </PanelPage>

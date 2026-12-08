@@ -230,6 +230,8 @@ describe("pendências no início do painel e resumo semanal", async () => {
     const after = await browse(app, owner, { url: "/painel?aviso=disponibilidade-confirmada" });
     expect(after.body).toContain("Disponibilidade confirmada.");
     expect(after.body).toContain("Nenhuma pendência hoje.");
+    // Primeiro as pendências, depois os números.
+    expect(after.body.indexOf('id="pendencias"')).toBeLessThan(after.body.indexOf('class="stats"'));
     expect(after.body).toContain("data-pending-empty");
     expect(after.body).not.toContain('data-pending="stale-offer"');
     const [row] = await db.select().from(offers).where(eq(offers.id, stale.offerId));
@@ -516,11 +518,10 @@ describe("painel sem e-mail de envio", async () => {
     const count = (body: string) => body.match(/data-email-missing|data-digest-no-email/g)?.length;
     const owner = await loginWithLink(app, mailer, seeded.owner.email);
     const home = await browse(app, owner, { url: "/painel" });
-    expect(home.body).toContain("Nenhuma pendência hoje.");
-    // Primeiro as pendências, depois os números.
-    expect(home.body.indexOf('id="pendencias"')).toBeLessThan(home.body.indexOf('class="stats"'));
-    expect(count(home.body)).toBe(1);
-    for (const url of ["/painel/seguranca", "/painel/email"]) {
+    // Na instalação nova, o aviso é um passo do "Deixe o site pronto" (#274).
+    expect(home.body).toContain('data-setup-todo="email"');
+    expect(count(home.body)).toBeUndefined();
+    for (const url of ["/painel/imoveis", "/painel/seguranca", "/painel/email"]) {
       expect(count((await browse(app, owner, { url })).body), url).toBe(1);
     }
     // O assistente não vê o aviso do dono, só o do próprio resumo.

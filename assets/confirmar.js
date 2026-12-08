@@ -13,7 +13,7 @@
     title.id = "dlg-titulo";
     title.textContent = link.dataset.confirm;
     const text = document.createElement("p");
-    text.textContent = "Não dá para desfazer.";
+    text.textContent = link.dataset.confirmText || "Não dá para desfazer.";
     const form = document.createElement("form");
     form.method = "post";
     form.action = link.dataset.confirmAction;

@@ -113,7 +113,15 @@ import {
 import { Icon } from "../../views/icons.js";
 import { photoVariantUrl } from "../../views/images.js";
 import { OwnerSection, ownerFormValues } from "../../views/owner.js";
-import { Chip, PanelHead, PanelPage, type PanelShell, panelShell } from "../../views/panel.js";
+import {
+  Chip,
+  ConfirmContent,
+  PanelHead,
+  PanelPage,
+  type PanelShell,
+  panelShell,
+} from "../../views/panel.js";
+import { UNAVAILABLE_CONFIRM, UNAVAILABLE_TITLE, unavailableText } from "../../views/pending.js";
 import {
   AvailabilityChip,
   isOnAir,
@@ -215,6 +223,12 @@ const AvailabilityBody = Type.Object(
   { additionalProperties: false },
 );
 
+/** Volta ao Início depois do diálogo de confirmação, que só envia o token (#274). */
+const AvailabilityQuery = Type.Object(
+  { voltar: Type.Optional(Type.Literal("inicio")) },
+  { additionalProperties: false },
+);
+
 /** Só os campos de texto conhecidos, para repreencher o formulário depois de um erro. */
 function formValues(body: unknown, fields: readonly string[]): FormValues {
   const values: FormValues = {};
@@ -308,7 +322,7 @@ interface TabState {
 }
 
 /** Filtros da lista de imóveis por situação das ofertas. */
-const LIST_FILTERS = {
+export const LIST_FILTERS = {
   todos: { label: "Todos", match: () => true },
   publicadas: {
     label: "Publicadas",
@@ -1196,18 +1210,45 @@ export const catalogRoutes: FastifyPluginAsyncTypebox<CatalogOptions> = async (
     },
   );
 
+  // Confirmação de "Não está mais disponível" para quem navega sem JavaScript (#274).
+  app.get(
+    "/:id/ofertas/:offerId/indisponivel",
+    { schema: { params: OfferParams, querystring: AvailabilityQuery } },
+    async (request, reply) => {
+      const { id, offerId } = request.params;
+      const property = await findProperty(db, id);
+      const offer = property?.offers.find((item) => item.id === offerId);
+      if (!property || !offer) return notFound(reply);
+      const home = request.query.voltar === "inicio";
+      const shell = await shellOf(reply);
+      const html = (
+        <PanelPage shell={shell} title={UNAVAILABLE_TITLE} current={home ? "inicio" : "imoveis"}>
+          <ConfirmContent
+            title={UNAVAILABLE_TITLE}
+            text={unavailableText(property.title, offer.purpose)}
+            action={`${base}/${id}/ofertas/${offerId}/indisponivel${home ? "?voltar=inicio" : ""}`}
+            csrf={shell.csrf}
+            cancelHref={home ? "/painel#pendencias" : propertyTabUrl(id)}
+            confirmLabel={UNAVAILABLE_CONFIRM}
+          />
+        </PanelPage>
+      );
+      return send(reply, await html);
+    },
+  );
+
   for (const [path, available, notice] of [
     ["disponivel", true, "disponibilidade-confirmada"],
     ["indisponivel", false, "oferta-indisponivel"],
   ] as const) {
     app.post(
       `/:id/ofertas/:offerId/${path}`,
-      { schema: { params: OfferParams, body: AvailabilityBody } },
+      { schema: { params: OfferParams, body: AvailabilityBody, querystring: AvailabilityQuery } },
       async (request, reply) => {
         const { id, offerId } = request.params;
         if (!(await setOfferAvailability(db, id, offerId, available))) return notFound(reply);
         request.log.info(`catálogo: disponibilidade ${available ? "confirmada" : "negada"}`);
-        if (request.body.voltar === "inicio") {
+        if (request.body.voltar === "inicio" || request.query.voltar === "inicio") {
           return reply.redirect(`/painel?aviso=${notice}#pendencias`, 303);
         }
         return reply.redirect(summaryUrl(id, notice), 303);

@@ -621,6 +621,7 @@ describe("papel de corretor", async () => {
       { method: "POST", path: "/painel/imoveis/:id/ofertas/:offerId/retirar" },
       { method: "POST", path: "/painel/imoveis/:id/ofertas/:offerId/disponivel" },
       { method: "POST", path: "/painel/imoveis/:id/ofertas/:offerId/indisponivel" },
+      { method: "GET", path: "/painel/imoveis/:id/ofertas/:offerId/indisponivel" },
       { method: "GET", path: "/painel/imoveis/:id/ofertas/:offerId/ficha" },
       { method: "GET", path: "/painel/imoveis/:id/ofertas/:offerId/qr.png" },
       { method: "GET", path: "/painel/imoveis/:id/ofertas/:offerId/qr.svg" },

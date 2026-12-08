@@ -17,6 +17,7 @@ import { formatWhatsapp, whatsappUrl } from "../site/settings.js";
 import { CsrfField, Section } from "./forms.js";
 import { Icon } from "./icons.js";
 import { Chip, ConfirmLink } from "./panel.js";
+import { MoreLink, PENDING_LIMIT } from "./pending.js";
 import { propertyTabUrl } from "./property-tabs.js";
 
 /** Campos do formulário "Proprietário", preenchidos com o que está gravado. */
@@ -451,9 +452,6 @@ export function OwnerSection({
   );
 }
 
-/** Quantas autorizações a pendência lista; o resto vira só a contagem. */
-const PENDING_LIMIT = 5;
-
 /**
  * Pendência "Autorizações perto de vencer" do início do painel (#171): o imóvel,
  * o tipo e o selo da validade, com o botão para abrir a aba do proprietário.
@@ -462,11 +460,14 @@ const PENDING_LIMIT = 5;
  */
 export function ExpiringAuthorizationsPending({
   items,
+  all = false,
 }: {
   items: ExpiringAuthorization[];
+  /** Mostra todas, sem o limite. */
+  all?: boolean;
 }): JSX.Element {
   if (items.length === 0) return "";
-  const shown = items.slice(0, PENDING_LIMIT);
+  const shown = all ? items : items.slice(0, PENDING_LIMIT);
   return (
     <section class="box stack pending" aria-labelledby="pendencia-autorizacoes">
       <div class="pending-h">
@@ -497,9 +498,11 @@ export function ExpiringAuthorizationsPending({
         ))}
       </ul>
       {items.length > shown.length ? (
-        <p class="small t2" safe>
-          {`e mais ${items.length - shown.length} no painel de cada imóvel`}
-        </p>
+        <MoreLink
+          href="/painel?ver=autorizacoes#pendencia-autorizacoes"
+          count={items.length - shown.length}
+          label="autorizações perto de vencer"
+        />
       ) : (
         ""
       )}

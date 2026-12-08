@@ -24,6 +24,7 @@ import {
 import type { LocationData } from "../catalog/model.js";
 import {
   activeContact,
+  contactPhones,
   findContact,
   isListingContact,
   retentionCutoff,
@@ -38,7 +39,14 @@ import {
   users,
   visits,
 } from "../db/schema.js";
-import { VISIT_DURATION_MS, type VisitDraft, type VisitStatus } from "./model.js";
+import {
+  addDays,
+  brasiliaToDate,
+  dateToBrasilia,
+  VISIT_DURATION_MS,
+  type VisitDraft,
+  type VisitStatus,
+} from "./model.js";
 
 /**
  * Visitas da agenda (#169) e as regras do ADR-011: quem vê (dono e assistente,
@@ -136,6 +144,32 @@ export async function listVisits(
     .where(and(gte(visits.startsAt, from), lt(visits.startsAt, to), accessFilter(actor)))
     .orderBy(asc(visits.startsAt), asc(visits.id));
   return rows.map((row) => toSummary(row, now));
+}
+
+/** Visita do dia, com o telefone do contato quando o ator vê o contato. */
+export interface DayVisit extends VisitSummary {
+  phone: string | null;
+}
+
+/** Visitas de hoje (dia de Brasília) ainda por fazer, para o Início do painel (#274). */
+export async function listTodayVisits(
+  db: Database,
+  actor: CatalogActor,
+  now: Date = new Date(),
+): Promise<DayVisit[]> {
+  const { day } = dateToBrasilia(now);
+  const from = brasiliaToDate(day, "00:00") as Date;
+  const to = brasiliaToDate(addDays(day, 1), "00:00") as Date;
+  const open = (await listVisits(db, actor, from, to, now)).filter(
+    (visit) => visit.status === "pending" || visit.status === "confirmed",
+  );
+  const phones = await contactPhones(
+    db,
+    actor,
+    open.flatMap((visit) => visit.contactId ?? []),
+    now,
+  );
+  return open.map((visit) => ({ ...visit, phone: phones.get(visit.contactId ?? "") ?? null }));
 }
 
 /**
