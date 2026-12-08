@@ -21,12 +21,14 @@ const PASSWORD = "senha-ficticia-Xy7#2026";
 const owner = { name: "Dona Exemplo", email: "dona@imobiliaria-exemplo.test" };
 const identity = { siteName: "Imobiliária Exemplo", city: "Cidade Exemplo", color: "#8B1E3F" };
 const smtp = {
-  host: "smtp.imobiliaria-exemplo.test",
-  port: "587",
-  user: "painel@imobiliaria-exemplo.test",
+  email: "painel@imobiliaria-exemplo.test",
   password: PASSWORD,
-  from: "Imobiliária Exemplo <painel@imobiliaria-exemplo.test>",
+  host: "mail.imobiliaria-exemplo.test",
+  port: "587",
+  user: "envio-painel",
+  senderName: "Atendimento Exemplo",
 };
+const FROM = "Atendimento Exemplo <painel@imobiliaria-exemplo.test>";
 
 function logCollector() {
   const lines: string[] = [];
@@ -97,7 +99,7 @@ describe("e-mail de envio pelo painel", async () => {
     const before = await browse(app, jar, { url: "/painel/email" });
     expect(before.statusCode).toBe(200);
     expect(before.body).toContain("Não configurado");
-    expect(before.body).toContain("Enviar e-mail de teste");
+    expect(before.body).toContain("Testar e salvar");
     expect(before.body).toContain('aria-current="page"');
 
     // Antes da configuração, o pedido de link não sai.
@@ -119,7 +121,7 @@ describe("e-mail de envio pelo painel", async () => {
     expect(transport.sent).toHaveLength(1);
     const [test] = transport.sent;
     expect(test?.message.to).toBe(owner.email);
-    expect(test?.message.from).toBe(smtp.from);
+    expect(test?.message.from).toBe(FROM);
     expect(test?.settings).toMatchObject({ host: smtp.host, port: 587, user: smtp.user });
     expect(email.isConfigured()).toBe(true);
 
@@ -131,7 +133,7 @@ describe("e-mail de envio pelo painel", async () => {
     expect(stored.host).toBe(smtp.host);
     expect(decryptSecret(stored.password, AUTH_SECRET)).toBe(PASSWORD);
 
-    // A tela mostra "senha definida", nunca a senha, e o aviso fixo some.
+    // A tela mostra "Já há uma senha definida", nunca a senha, e o aviso fixo some.
     const after = await browse(app, jar, { url: "/painel/email?aviso=email-configurado" });
     expect(after.body).toContain("E-mail de teste enviado e configuração salva.");
     expect(after.body).toContain("senha definida");
@@ -157,6 +159,45 @@ describe("e-mail de envio pelo painel", async () => {
     expect(lines.join("")).not.toContain(PASSWORD);
   });
 
+  it("só com e-mail e senha, deduz o servidor, a porta, o usuário e o remetente", async () => {
+    const { jar } = await installOwner(app);
+    const address = "Painel@Imobiliaria-Exemplo.test";
+    expect((await submit(jar, { email: address, password: PASSWORD })).statusCode).toBe(303);
+    expect(transport.sent[0]?.settings).toMatchObject({
+      host: "smtp.imobiliaria-exemplo.test",
+      port: 587,
+      user: address,
+    });
+    expect(transport.sent[0]?.message.from).toBe(`Imobiliária Exemplo <${address}>`);
+
+    // O deduzido volta em branco: trocar só o e-mail troca o servidor e o usuário.
+    const page = await browse(app, jar, { url: "/painel/email" });
+    expect(page.body).toContain(`value="${address}"`);
+    expect(page.body).toContain("Envia por smtp.imobiliaria-exemplo.test, porta 587");
+    expect(page.body).not.toContain('value="smtp.imobiliaria-exemplo.test"');
+    expect(page.body).not.toContain('<details class="fold" open');
+    const kept = await submit(jar, { email: address, password: "", port: "465" });
+    expect(kept.statusCode).toBe(303);
+    const other = { email: "painel@outro.test", password: "outra-senha-ficticia" };
+    expect((await submit(jar, other)).statusCode).toBe(303);
+    expect(transport.sent.at(-1)?.settings).toMatchObject({
+      host: "smtp.outro.test",
+      user: "painel@outro.test",
+    });
+  });
+
+  it("servidor sugerido que não existe: mostra o que foi tentado e abre o Avançado", async () => {
+    const { jar } = await installOwner(app);
+    transport.fail = "EDNS";
+    const response = await submit(jar, { email: "painel@outro.test", password: PASSWORD });
+    expect(response.statusCode).toBe(422);
+    expect(response.body).toContain("Tentamos smtp.outro.test, porta 587.");
+    expect(response.body).toContain('<details class="fold" open');
+    expect(response.body).toContain('value="painel@outro.test"');
+    expect(response.body).not.toContain(PASSWORD);
+    expect(await storedRow(db)).toBeUndefined();
+  });
+
   it("não grava nada quando o e-mail de teste falha", async () => {
     const { jar } = await installOwner(app);
     transport.fail = "EAUTH";
@@ -179,16 +220,23 @@ describe("e-mail de envio pelo painel", async () => {
     for (const port of ["25", "2525", "abc"]) {
       const response = await submit(jar, { ...smtp, port });
       expect(response.statusCode).toBe(400);
-      expect(response.body).toContain("Escolha a porta 465 (TLS) ou 587 (STARTTLS).");
+      expect(response.body).toContain("Escolha a porta 465 ou 587.");
     }
     const invalid = await submit(jar, {
       ...smtp,
       host: "https://smtp.exemplo.test:25",
-      from: "Nome\r\nBcc: outro@exemplo.test",
+      user: "painel\r\nBcc",
+      senderName: "Nome\r\nBcc: outro@exemplo.test",
     });
     expect(invalid.statusCode).toBe(400);
     expect(invalid.body).toContain("Informe o servidor de envio");
-    expect(invalid.body).toContain("Informe o remetente");
+    expect(invalid.body).toContain("Informe o usuário em uma linha só.");
+    expect(invalid.body).toContain("Use um nome sem parênteses");
+    for (const email of ["", "painel", "a@b.test, c@d.test", "a@b.test\r\nBcc: c@d.test"]) {
+      const response = await submit(jar, { ...smtp, email });
+      expect(response.statusCode).toBe(400);
+      expect(response.body).toContain("Informe o e-mail completo");
+    }
     const noPassword = await submit(jar, { ...smtp, password: "" });
     expect(noPassword.statusCode).toBe(400);
     expect(noPassword.body).toContain("Informe a senha da caixa de e-mail.");
@@ -211,7 +259,13 @@ describe("e-mail de envio pelo painel", async () => {
     const { jar } = await installOwner(app);
     expect((await submit(jar, smtp)).statusCode).toBe(303);
     const sent = transport.sent.length;
-    for (const change of [{ host: "smtp.outro.test" }, { user: "outro@exemplo.test" }]) {
+    for (const change of [
+      { host: "smtp.outro.test" },
+      { user: "outro@exemplo.test" },
+      // Em branco, o servidor e o usuário saem do e-mail: também são outros.
+      { email: "painel@outro.test", host: "" },
+      { user: "" },
+    ]) {
       const response = await submit(jar, { ...smtp, ...change, password: "" });
       expect(response.statusCode).toBe(400);
       expect(response.body).toContain("Informe a senha da caixa de e-mail.");
@@ -348,7 +402,7 @@ describe("e-mail de envio definido pela hospedagem", async () => {
     expect(screen.body).toContain("definida pela hospedagem");
     expect(screen.body).not.toContain("senha-da-hospedagem-ficticia");
     expect(screen.body).not.toContain('name="host"');
-    expect(screen.body).not.toContain("Enviar e-mail de teste");
+    expect(screen.body).not.toContain("Testar e salvar");
 
     const response = await browse(app, jar, {
       method: "POST",

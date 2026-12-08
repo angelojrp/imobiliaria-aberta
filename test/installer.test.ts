@@ -21,7 +21,7 @@ import {
 import { createTestApp, resetAuthData, TEST_INSTALL_CODE } from "./helpers.js";
 
 const EMAIL_MISSING =
-  "E-mail de envio não configurado: sem link de acesso nem recuperação por e-mail";
+  "E-mail de envio não configurado: o cliente não recebe confirmação, o corretor não recebe aviso e o link de acesso não sai";
 
 const owner = { name: "Dona Exemplo", email: "dona@imobiliaria-exemplo.test" };
 const identity = { siteName: "Imobiliária Exemplo", city: "Cidade Exemplo", color: "#8B1E3F" };

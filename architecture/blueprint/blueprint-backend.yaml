@@ -88,11 +88,11 @@ project_structure:
       panel_routes: "GET/POST /painel/email; só o dono (requireOwner); POST limitado a 5 a cada 15 minutos por IP"
       rules:
         - "Precedência: com SMTP_HOST, SMTP_USER, SMTP_PASSWORD e SMTP_FROM definidas, as variáveis valem; a tela mostra os dados como 'definidos pela hospedagem', só para leitura, e o POST responde 409 sem gravar."
-        - "Campos: servidor (nome ou IPv4, sem esquema nem porta), porta 465 (TLS) ou 587 (STARTTLS), usuário, senha e remetente (e-mail ou 'Nome <e-mail>', sem quebra de linha). Outra porta é recusada (400)."
-        - "O botão 'Enviar e-mail de teste' manda uma mensagem ao e-mail do dono com os dados informados. Só se o envio passar a configuração é gravada e passa a valer na hora (AppMailer.save), sem reiniciar a aplicação. Falha: 422, mensagem fixa pelo código do nodemailer, nada gravado."
+        - "Campos (#274): e-mail e senha; em 'Avançado', servidor (nome ou IPv4, sem esquema nem porta), porta 587 (STARTTLS, padrão) ou 465 (TLS), usuário e nome do remetente. Em branco: servidor smtp.<domínio do e-mail>, usuário igual ao e-mail e nome do site no remetente ('Nome <e-mail>', sem quebra de linha nem separador de endereços). O que foi deduzido volta em branco ao formulário. Outra porta é recusada (400)."
+        - "O botão 'Testar e salvar' manda uma mensagem ao e-mail do dono com os dados informados. Só se o envio passar a configuração é gravada e passa a valer na hora (AppMailer.save), sem reiniciar a aplicação. Falha: 422, mensagem fixa pelo código do nodemailer, nada gravado."
         - "Tempo limite: conexão e saudação em 10 s, inatividade do socket em 20 s e 30 s no total (SMTP_TIMEOUT_MS)."
         - "Senha cifrada com AES-256-GCM, IV aleatório de 12 bytes e chave derivada do AUTH_SECRET por HKDF-SHA256 (salt e info fixos); formato v1.<iv>.<tag>.<cifra> em base64url. Se o AUTH_SECRET mudar, a decifragem falha, o e-mail de envio fica desligado e a tela pede a senha de novo."
-        - "A senha é só de escrita: nunca volta ao HTML (a tela mostra 'senha definida'); em branco, mantém a gravada só se o servidor e o usuário não mudarem (a senha gravada nunca vai a outro servidor)."
+        - "A senha é só de escrita: nunca volta ao HTML (a tela só avisa que há uma definida); em branco, mantém a gravada só se o servidor e o usuário não mudarem (a senha gravada nunca vai a outro servidor)."
         - "Log da troca (servidor, porta e id do dono) e da falha do teste (código e resposta do SMTP); nunca a senha, o usuário, o remetente nem a mensagem de erro do servidor."
         - "A configuração fica na memória do processo: com mais de uma instância, as outras só a leem ao reiniciar."
     site_settings:
@@ -325,7 +325,7 @@ authentication:
     - "Toda ação POST do painel, do instalador e do pedido de link confere o CSRF antes da validação do corpo (403)."
     - "Instalador exige INSTALL_CODE (comparação em tempo constante); depois do primeiro dono, só a retomada, antes da primeira passkey e nas 24 h seguintes, reabre a sessão desse dono."
     - "Só a requisição do /instalar que criou o primeiro dono, ou a retomada com o código, abre a sessão dele (openOwnerSession); o endpoint não tem rota HTTP."
-    - "Sem e-mail de envio, todas as telas do painel mostram ao dono (nunca ao assistente) o aviso fixo 'E-mail de envio não configurado: sem link de acesso nem recuperação por e-mail' (EMAIL_MISSING_WARNING em src/views/panel.tsx), com o link para /painel/email; o /entrar avisa que o link não chega e o convite avisa que o link não saiu."
+    - "Sem e-mail de envio, todas as telas do painel mostram ao dono (nunca ao assistente) o aviso fixo 'E-mail de envio não configurado: o cliente não recebe confirmação, o corretor não recebe aviso e o link de acesso não sai' (EMAIL_MISSING_WARNING em src/views/panel.tsx), com o link para /painel/email; o /entrar avisa que o link não chega e o convite avisa que o link não saiu."
     - "Remover usuário: ninguém remove a si mesmo, e a transação trava os donos (SELECT ... FOR UPDATE) para sempre restar um dono."
     - "Link por e-mail: só para quem já tem acesso, 15 minutos, uso único, guardado como hash; o pedido responde igual exista ou não o e-mail."
     - "O link do e-mail abre /entrar/confirmar; só o botão dessa página consome o token."

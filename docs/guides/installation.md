@@ -139,14 +139,16 @@ Nos próximos acessos, abra `/entrar` e use **Entrar com passkey**.
 
 ### E-mail de envio (opcional)
 
-O site usa uma caixa de e-mail para mandar o link de acesso e a recuperação por e-mail. A hospedagem costuma mostrar os dados na área de e-mail:
+Sem o e-mail de envio, o cliente não recebe a confirmação do pedido, o convite da visita nem os alertas; o corretor não recebe o aviso de pedido novo nem o resumo da semana; e o link de acesso e o convite ao painel não saem.
 
-- **Servidor de envio (SMTP):** por exemplo, `smtp.imobiliaria-exemplo.com.br`, sem `https://`.
-- **Porta:** 465 (TLS) ou 587 (STARTTLS). Outras portas não são aceitas.
-- **Usuário** e **senha** da caixa de e-mail.
-- **Remetente:** `painel@imobiliaria-exemplo.com.br` ou `Imobiliária Exemplo <painel@imobiliaria-exemplo.com.br>`.
+Informe o **e-mail que envia** e a **senha** dele. Com verificação em duas etapas, crie uma senha de aplicativo no seu serviço de e-mail. O resto sai daí; mude em **Avançado** só se o seu serviço pedir:
 
-Clique em **Enviar e-mail de teste**. O site manda uma mensagem para o seu e-mail e só grava a configuração se ela sair. Se falhar, a tela diz o que conferir, e nada muda. A senha fica guardada cifrada e nunca volta à tela: depois de gravada, aparece "senha definida", e o campo em branco mantém a senha atual, se o servidor e o usuário não mudarem.
+- **Servidor de envio (SMTP):** em branco, `smtp.` mais o domínio do e-mail (por exemplo, `smtp.imobiliaria-exemplo.com.br`). Informe sem `https://`.
+- **Porta:** 587 (STARTTLS) ou 465 (TLS). Outras portas não são aceitas.
+- **Usuário:** em branco, o próprio e-mail.
+- **Nome do remetente:** em branco, o nome do site.
+
+Clique em **Testar e salvar**. O site manda uma mensagem para o seu e-mail e só grava a configuração se ela sair. Se falhar, a tela diz o que conferir, e nada muda. A senha fica guardada cifrada e nunca volta à tela: depois de gravada, a tela avisa que já há uma senha definida, e o campo em branco mantém a senha atual, se o servidor e o usuário não mudarem.
 
 Se as variáveis `SMTP_*` estiverem definidas na hospedagem, esta etapa é pulada.
 
@@ -164,7 +166,7 @@ Se o navegador não aceitar passkey, a página explica o que fazer. Você contin
 
 - Depois da primeira passkey, o endereço `/instalar` passa a mostrar "Instalação concluída" e não aceita outra instalação.
 - Depois da primeira passkey, apague a variável `INSTALL_CODE` se quiser. Ela não é mais usada. Antes disso, e por 24 horas depois da criação do acesso de dono, ela reabre a etapa da passkey no `/instalar`.
-- Sem e-mail de envio, o painel mostra ao dono o aviso "E-mail de envio não configurado: sem link de acesso nem recuperação por e-mail". Para tirar o aviso, configure o e-mail em **Painel → Configurações → E-mails e avisos**, como descrito na etapa 7. Vale na hora, sem reiniciar. Com o e-mail configurado, você pode entrar num aparelho novo pelo link de acesso e cadastrar a passkey dele.
+- Sem e-mail de envio, o painel mostra ao dono o aviso "E-mail de envio não configurado: o cliente não recebe confirmação, o corretor não recebe aviso e o link de acesso não sai". Para tirar o aviso, configure o e-mail em **Painel → Configurações → E-mails e avisos**, como descrito na etapa 7. Vale na hora, sem reiniciar. Com o e-mail configurado, você pode entrar num aparelho novo pelo link de acesso e cadastrar a passkey dele.
 - Se você trocar o `AUTH_SECRET`, a senha do e-mail de envio gravada pelo painel deixa de ser lida: o site para de enviar e-mail, e o painel pede a senha de novo em **Painel → Configurações → E-mails e avisos**.
 - Confira se o backup diário da hospedagem inclui o banco e a pasta de `MEDIA_DIR`.
 - O rodapé do painel mostra a versão instalada, e o painel avisa quando há versão nova. Para atualizar, siga o [roteiro de atualização](updating.md).

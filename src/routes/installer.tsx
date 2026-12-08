@@ -626,14 +626,14 @@ export const installerRoutes: FastifyPluginAsyncTypebox<InstallerOptions> = asyn
   const emailPage = async (
     reply: FastifyReply,
     ownerEmail: string,
+    siteName: string,
     state: { values: EmailFormValues; error?: string; errors?: EmailFormErrors | undefined },
   ) =>
     page(
       <>
         <p>
-          Último passo, opcional: o e-mail de envio. Com ele, o site manda o link de acesso ao
-          painel e a recuperação por e-mail. Se ainda não tiver os dados da caixa de e-mail, pule e
-          configure depois em Painel › Configurações › E-mails e avisos.
+          Último passo, opcional. Se ainda não tiver a senha da caixa de e-mail, pule e configure
+          depois em Painel › Configurações › E-mails e avisos.
         </p>
         <section class="stack">
           <h2>4. Configure o e-mail de envio (opcional)</h2>
@@ -642,6 +642,7 @@ export const installerRoutes: FastifyPluginAsyncTypebox<InstallerOptions> = asyn
             csrf={reply.generateCsrf()}
             action="/instalar/email"
             ownerEmail={ownerEmail}
+            siteName={siteName}
             values={state.values}
             error={state.error}
             errors={state.errors}
@@ -702,8 +703,11 @@ export const installerRoutes: FastifyPluginAsyncTypebox<InstallerOptions> = asyn
           ),
         );
       }
+      const { name } = await site.identity();
       return reply.send(
-        await emailPage(reply, owner.user.email, { values: statusValues(email.status()) }),
+        await emailPage(reply, owner.user.email, name, {
+          values: statusValues(email.status(), name),
+        }),
       );
     },
   );
@@ -738,7 +742,7 @@ export const installerRoutes: FastifyPluginAsyncTypebox<InstallerOptions> = asyn
       });
       if (result.ok) return reply.redirect("/instalar/email?pronto=1", 303);
       if (result.status === 409) return reply.redirect(finalStep(), 303);
-      const html = await emailPage(reply, owner.user.email, {
+      const html = await emailPage(reply, owner.user.email, name, {
         values: typedEmailValues(request.body),
         error: result.error,
         errors: result.errors,
