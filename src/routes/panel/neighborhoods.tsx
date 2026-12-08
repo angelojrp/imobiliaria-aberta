@@ -67,6 +67,8 @@ const CITY_SCRIPTS = [assetUrl("/assets/municipios.js")];
 
 /** Bairros por página da lista. */
 export const NEIGHBORHOODS_PER_PAGE = 40;
+/** Até aqui, a lista aparece sem a busca. */
+const SHORT_LIST = 10;
 /** Imóveis mostrados na página do bairro; os demais, pela busca de imóveis. */
 const PROPERTIES_SHOWN = 10;
 
@@ -235,6 +237,14 @@ export const neighborhoodPanelRoutes: FastifyPluginAsyncTypebox<NeighborhoodPane
       groups.set(item.cityCode, [...(groups.get(item.cityCode) ?? []), item]);
     const manyCities = new Set(all.map((item) => item.cityCode)).size > 1;
 
+    // Lista que cabe na tela não precisa de busca, nem de filtro sem nada a mostrar.
+    const showSearch = all.length > SHORT_LIST || search !== "";
+    const showFilters =
+      showSearch ||
+      filter !== "todos" ||
+      inFilter["sem-imovel"].length > 0 ||
+      inFilter.parecidos.length > 0;
+
     const listUrl = (next: { filtro?: Filter; q?: string; pagina?: number }) => {
       const params = new URLSearchParams();
       if (next.q) params.set("q", next.q);
@@ -291,42 +301,50 @@ export const neighborhoodPanelRoutes: FastifyPluginAsyncTypebox<NeighborhoodPane
             </div>
           ) : (
             <>
-              <form method="get" action={base} aria-label="Buscar bairros" class="list-search">
-                {filter === "todos" ? "" : <input type="hidden" name="filtro" value={filter} />}
-                <input
-                  type="search"
-                  name="q"
-                  value={search}
-                  maxlength={NEIGHBORHOOD_NAME_MAX}
-                  aria-label={manyCities ? "Buscar por bairro ou município" : "Buscar bairro"}
-                  placeholder={manyCities ? "Bairro ou município" : "Nome do bairro"}
-                />
-                <button type="submit" class="btn btn-secondary">
-                  <Icon name="search" />
-                  Buscar
-                </button>
-                {search !== "" && shown.length > 0 ? (
-                  <a class="btn btn-secondary" href={listUrl({ filtro: filter })}>
-                    Limpar busca
-                  </a>
-                ) : (
-                  ""
-                )}
-              </form>
-              <nav class="tabs" aria-label="Filtrar bairros">
-                {(Object.keys(FILTERS) as Filter[]).map((key) => (
-                  <a
-                    class="tab"
-                    href={listUrl({ filtro: key, q: search })}
-                    aria-current={key === filter ? "page" : undefined}
-                  >
-                    <span>{FILTERS[key]}</span>
-                    <span class="n" safe>
-                      {String(inFilter[key].length)}
-                    </span>
-                  </a>
-                ))}
-              </nav>
+              {showSearch ? (
+                <form method="get" action={base} aria-label="Buscar bairros" class="list-search">
+                  {filter === "todos" ? "" : <input type="hidden" name="filtro" value={filter} />}
+                  <input
+                    type="search"
+                    name="q"
+                    value={search}
+                    maxlength={NEIGHBORHOOD_NAME_MAX}
+                    aria-label={manyCities ? "Buscar por bairro ou município" : "Buscar bairro"}
+                    placeholder={manyCities ? "Bairro ou município" : "Nome do bairro"}
+                  />
+                  <button type="submit" class="btn btn-secondary">
+                    <Icon name="search" />
+                    Buscar
+                  </button>
+                  {search !== "" && shown.length > 0 ? (
+                    <a class="btn btn-secondary" href={listUrl({ filtro: filter })}>
+                      Limpar busca
+                    </a>
+                  ) : (
+                    ""
+                  )}
+                </form>
+              ) : (
+                ""
+              )}
+              {showFilters ? (
+                <nav class="tabs" aria-label="Filtrar bairros">
+                  {(Object.keys(FILTERS) as Filter[]).map((key) => (
+                    <a
+                      class="tab"
+                      href={listUrl({ filtro: key, q: search })}
+                      aria-current={key === filter ? "page" : undefined}
+                    >
+                      <span>{FILTERS[key]}</span>
+                      <span class="n" safe>
+                        {String(inFilter[key].length)}
+                      </span>
+                    </a>
+                  ))}
+                </nav>
+              ) : (
+                ""
+              )}
               {filter === "parecidos" && shown.length > 0 ? (
                 <p class="small t2">
                   Podem ser o mesmo bairro escrito de dois jeitos. Abra um deles para unir.

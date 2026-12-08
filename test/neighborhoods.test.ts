@@ -633,6 +633,20 @@ describe("bairro padronizado e páginas por bairro (#176)", async () => {
       expect(panel.body).not.toContain('href="/painel/imoveis/bairros"');
     });
 
+    it("a lista curta vem sem busca, e sem filtros quando não há o que filtrar (#274)", async () => {
+      const centro = await seedNeighborhood(db, "Centro");
+      await seed({ title: "Casa", neighborhoodId: centro });
+      const jar = await loginWithLink(app, mailer, users.owner.email);
+      const list = async (query = "") => (await browse(app, jar, { url: LIST + query })).body;
+      expect(await list()).not.toContain("Filtrar bairros");
+      expect(await list()).not.toContain("Buscar bairros");
+      expect(await list("?q=centro")).toContain("Buscar bairros");
+      await seedNeighborhood(db, "Sem casa");
+      expect(await list()).toContain("Filtrar bairros");
+      for (let i = 0; i < 9; i++) await seedNeighborhood(db, `Bairro ${"abcdefghi"[i]}`);
+      expect(await list()).toContain("Buscar bairros");
+    });
+
     it("o dono escreve o bairro que falta no cadastro e na Localização (#274)", async () => {
       const centro = await seedNeighborhood(db, "Centro");
       const draft = {

@@ -2518,6 +2518,10 @@ main.pn-main {
   /* Ao voltar depois de salvar, o item fica no meio da tela. */
   scroll-margin-top: 40vh;
 }
+/* Item sozinho ocupa a linha, sem meia caixa vazia ao lado. */
+.item-list li:only-child {
+  grid-column: 1 / -1;
+}
 .item-list a {
   display: flex;
   align-items: center;
@@ -2580,7 +2584,7 @@ main.pn-main {
   .item-list {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
-  .item-list li:nth-child(odd) {
+  .item-list li:nth-child(odd):not(:only-child) {
     border-right: 1px solid var(--line);
   }
 }
