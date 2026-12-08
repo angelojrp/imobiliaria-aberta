@@ -454,7 +454,7 @@ describe("papel de corretor", async () => {
         expect(response.statusCode).toBe(403);
       }
       // Campo a mais no formulário do imóvel é descartado pela validação (removeAdditional).
-      const edit = await post(jar, `/painel/imoveis/${own.id}`, {
+      const edit = await post(jar, `/painel/imoveis/${own.id}/dados`, {
         ...propertyForm,
         responsibleMemberId: caio.memberId,
       });
@@ -479,8 +479,9 @@ describe("papel de corretor", async () => {
       const jar = await loginWithLink(app, mailer, bia.email);
       const base = `/painel/imoveis/${own.id}`;
       expect(
-        (await post(jar, base, { ...propertyForm, title: "Título novo" })).headers.location,
-      ).toBe(`${base}?aviso=imovel-salvo`);
+        (await post(jar, `${base}/dados`, { ...propertyForm, title: "Título novo" })).headers
+          .location,
+      ).toBe(`${base}/dados?aviso=imovel-salvo`);
       expect((await post(jar, `${base}/ofertas/${own.offerId}/publicar`)).headers.location).toBe(
         `${base}?aviso=oferta-publicada`,
       );
@@ -491,7 +492,10 @@ describe("papel de corretor", async () => {
         `${base}?aviso=oferta-retirada`,
       );
       expect((await upload(jar, `${base}/fotos`, "fotos")).headers.location).toBe(
-        `${base}?aviso=fotos-adicionadas`,
+        `${base}/fotos?aviso=fotos-adicionadas`,
+      );
+      expect((await post(jar, `${base}/localizacao`, propertyForm)).headers.location).toBe(
+        `${base}/localizacao?aviso=localizacao-salva`,
       );
       expect((await findProperty(db, own.id))?.title).toBe("Título novo");
     });
@@ -581,8 +585,18 @@ describe("papel de corretor", async () => {
     };
     const routes: Route[] = [
       { method: "GET", path: "/painel/imoveis/:id" },
-      { method: "POST", path: "/painel/imoveis/:id", form: { ...propertyForm, title: "Invadido" } },
-      { method: "POST", path: "/painel/imoveis/:id/campos", form: {} },
+      { method: "GET", path: "/painel/imoveis/:id/preco" },
+      { method: "GET", path: "/painel/imoveis/:id/dados" },
+      { method: "GET", path: "/painel/imoveis/:id/fotos" },
+      { method: "GET", path: "/painel/imoveis/:id/localizacao" },
+      { method: "GET", path: "/painel/imoveis/:id/proprietario" },
+      {
+        method: "POST",
+        path: "/painel/imoveis/:id/dados",
+        form: { ...propertyForm, title: "Invadido" },
+      },
+      { method: "POST", path: "/painel/imoveis/:id/localizacao", form: propertyForm },
+      { method: "POST", path: "/painel/imoveis/:id/midia", form: { videoUrl: "", tourUrl: "" } },
       {
         method: "POST",
         path: "/painel/imoveis/:id/ofertas",
@@ -590,13 +604,8 @@ describe("papel de corretor", async () => {
       },
       {
         method: "POST",
-        path: "/painel/imoveis/:id/ofertas/:offerId/preco",
-        form: { price: "1,00" },
-      },
-      {
-        method: "POST",
-        path: "/painel/imoveis/:id/ofertas/:offerId/custos",
-        form: { condoFee: "500" },
+        path: "/painel/imoveis/:id/ofertas/:offerId",
+        form: { price: "1,00", condoFee: "500" },
       },
       { method: "POST", path: "/painel/imoveis/:id/ofertas/:offerId/publicar" },
       { method: "POST", path: "/painel/imoveis/:id/ofertas/:offerId/retirar" },

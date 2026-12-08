@@ -2292,32 +2292,6 @@ main.pn-main {
 .pn-version {
   color: var(--muted);
 }
-.anchor-nav {
-  position: sticky;
-  top: 0;
-  z-index: 2;
-  display: flex;
-  gap: 6px;
-  padding: 6px 0;
-  overflow-x: auto;
-  scrollbar-width: none;
-  background: var(--bg);
-}
-.anchor-nav a {
-  display: inline-flex;
-  align-items: center;
-  min-height: 40px;
-  padding: 0 12px;
-  border-radius: var(--r-pill);
-  border: 1px solid var(--line);
-  background: var(--surface);
-  color: var(--text-2);
-  font-size: 14px;
-  font-weight: 600;
-  text-decoration: none;
-  white-space: nowrap;
-}
-
 /* Formulários do painel: os campos sem classe ganham o visual do sistema. */
 .pn-main label:not([class]) {
   display: flex;
@@ -2519,6 +2493,113 @@ main.pn-main {
 }
 
 /* Página do imóvel */
+/* Abas da edição: rolam no celular; assets/edicao.js deixa a atual à vista. */
+.property-tabs {
+  position: relative;
+}
+.offer-cards {
+  display: grid;
+  gap: 16px;
+  grid-template-columns: repeat(auto-fit, minmax(min(300px, 100%), 1fr));
+  align-items: start;
+}
+.offer-card {
+  display: grid;
+  gap: 10px;
+  padding: 16px;
+}
+.offer-h {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.offer-h h2 {
+  font-size: 18px;
+}
+.offer-h .row {
+  gap: 6px;
+}
+.offer-price {
+  font-size: 22px;
+  font-weight: 750;
+}
+.offer-acts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+/* "Mais ações": abre no lugar, sem JavaScript; aberto, ocupa a linha de baixo. */
+.offer-more > summary {
+  list-style: none;
+}
+.offer-more > summary::-webkit-details-marker {
+  display: none;
+}
+.offer-more[open] {
+  flex-basis: 100%;
+}
+.offer-more-acts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding-top: 8px;
+}
+.offer-more[open] > summary .i {
+  transform: rotate(180deg);
+}
+.check-list {
+  display: grid;
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.check-list li {
+  display: flex;
+  gap: 10px;
+}
+.check-list .i {
+  flex: none;
+  color: var(--muted);
+}
+.check-list .check-ok .i {
+  color: var(--ok);
+}
+.check-list .check-missing .i {
+  color: var(--warn);
+}
+/* Bloco opcional recolhido dentro de um formulário. */
+.fold > summary {
+  min-height: 44px;
+  align-content: center;
+  font-weight: 700;
+  cursor: pointer;
+}
+.fold > summary + * {
+  padding-top: 8px;
+}
+.pn-form > .fold {
+  border-top: 1px solid var(--line);
+}
+.field-row {
+  display: grid;
+  gap: 12px;
+  grid-template-columns: repeat(auto-fit, minmax(96px, 1fr));
+}
+.field-row-wide,
+.city-picker {
+  grid-template-columns: repeat(auto-fit, minmax(min(200px, 100%), 1fr));
+}
+.city-picker {
+  display: grid;
+  gap: 12px;
+  align-items: start;
+}
+.city-picker [data-city-hint] {
+  grid-column: 1 / -1;
+}
 .offer {
   display: grid;
   gap: 12px;
@@ -2532,16 +2613,6 @@ main.pn-main {
 }
 .offer + .offer {
   margin-top: 4px;
-}
-.offer-h {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-}
-.offer-acts {
-  gap: 8px;
 }
 .price-form {
   display: flex;
@@ -3881,7 +3952,8 @@ form.inline {
   font-weight: 650;
   text-decoration: none;
 }
-.media-tab[aria-selected="true"] {
+.media-tab[aria-selected="true"],
+.media-tab[aria-current] {
   background: var(--soft);
   color: var(--ink);
   box-shadow: inset 0 0 0 2px var(--ink);

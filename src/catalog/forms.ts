@@ -1,5 +1,5 @@
 import { Type } from "typebox";
-import { type MediaKind, mediaUrlError, normalizeMediaUrl } from "./media-links.js";
+import { mediaUrlError, normalizeMediaUrl } from "./media-links.js";
 import {
   type AttributeValueType,
   COMMON_CONDITIONS,
@@ -38,7 +38,8 @@ import type { City } from "./places.js";
 
 const text = (maxLength: number) => Type.Optional(Type.String({ maxLength }));
 
-const propertyFields = {
+/** Aba Dados: tipo, textos e características. */
+const detailsFields = {
   type: text(20),
   /** Subtipo do tipo escolhido (#174); vazio = o padrão do tipo. */
   subtype: text(40),
@@ -51,6 +52,10 @@ const propertyFields = {
   parkingSpaces: text(10),
   builtArea: text(20),
   landArea: text(20),
+};
+
+/** Aba Localização. */
+const locationFields = {
   /** UF que filtra a lista de municípios (#163). */
   state: text(10),
   /** Código do IBGE do município escolhido. */
@@ -63,9 +68,17 @@ const propertyFields = {
   latitude: text(30),
   longitude: text(30),
   locationPrecision: text(20),
-  videoUrl: text(600),
-  tourUrl: text(600),
 };
+
+/** Links de vídeo e tour da aba Fotos e vídeo (#173). */
+const mediaFields = { videoUrl: text(600), tourUrl: text(600) };
+
+const propertyFields = { ...detailsFields, ...locationFields, ...mediaFields };
+
+/** Campos de cada formulário da edição: cada aba lê e grava só os seus (#251). */
+export const DETAILS_FIELDS = Object.keys(detailsFields);
+export const LOCATION_FIELDS = Object.keys(locationFields);
+export const MEDIA_FIELDS = Object.keys(mediaFields);
 
 /**
  * Botão "Atualizar municípios" do formulário sem JavaScript: o envio só
@@ -99,20 +112,18 @@ export const NewListingBody = Type.Object(
   { ...csrf, ...formAction, ...propertyFields, ...offerFields },
   { additionalProperties: false },
 );
-export const PropertyBody = Type.Object(
-  { ...csrf, ...formAction, ...propertyFields },
+export const LocationBody = Type.Object(
+  { ...csrf, ...formAction, ...locationFields },
   { additionalProperties: false },
 );
+export const MediaBody = Type.Object({ ...csrf, ...mediaFields }, { additionalProperties: false });
 export const NewOfferBody = Type.Object(
   { ...csrf, ...offerFields },
   { additionalProperties: false },
 );
-export const OfferPriceBody = Type.Object(
-  { ...csrf, price: text(30) },
-  { additionalProperties: false },
-);
-export const OfferTermsBody = Type.Object(
-  { ...csrf, ...termsFields },
+/** Oferta que já existe: preço, custos e condições; a finalidade não muda. */
+export const OfferBody = Type.Object(
+  { ...csrf, price: text(30), ...termsFields },
   { additionalProperties: false },
 );
 
@@ -143,7 +154,8 @@ export interface LocationInput {
   locationPrecision: LocationPrecision;
 }
 
-export interface PropertyInput extends LocationInput {
+/** O que a aba Dados grava. */
+export interface DetailsInput {
   type: PropertyType;
   /** Subtipo do tipo (#174); null = o padrão do tipo. Ausente: a gravação não mexe nele. */
   subtype?: PropertySubtype | null;
@@ -157,10 +169,15 @@ export interface PropertyInput extends LocationInput {
   parkingSpaces: number | null;
   builtArea: number | null;
   landArea: number | null;
-  /** Links de mídia (#173); null apaga o link. Omitidos, não mudam o que está gravado. */
+}
+
+/** Links de mídia (#173); null apaga o link. Omitidos, não mudam o que está gravado. */
+export interface MediaInput {
   videoUrl?: string | null;
   tourUrl?: string | null;
 }
+
+export interface PropertyInput extends DetailsInput, LocationInput, MediaInput {}
 
 /** Custos e condições da oferta (#153); as condições que não valem para a finalidade ficam false. */
 export interface OfferTermsInput {
@@ -214,18 +231,8 @@ export function optionalArea(raw: string | undefined, max: number) {
   return number > 0 && number <= max ? number : undefined;
 }
 
-/**
- * Confere o formulário do imóvel. `city` é o município do código enviado, já
- * lido do banco (findCity); undefined se o código não existe na lista.
- * `legacyNeighborhood` é o bairro digitado antes da lista (#176) que o imóvel
- * ainda guarda: ele vale como bairro até ser ligado à lista.
- */
-export function parseProperty(
-  body: FormValues,
-  city: City | undefined,
-  neighborhood?: Neighborhood | undefined,
-  legacyNeighborhood = "",
-): ParseResult<PropertyInput> {
+/** Aba Dados: tipo, subtipo, textos e características do imóvel. */
+export function parseDetails(body: FormValues): ParseResult<DetailsInput> {
   const errors: FieldErrors = {};
   const type = (body.type ?? "").trim();
   if (!isPropertyType(type)) errors.type = "Escolha o tipo do imóvel.";
@@ -269,27 +276,14 @@ export function parseProperty(
   if (builtArea === undefined) errors.builtArea = areaError;
   if (landArea === undefined) errors.landArea = areaError;
 
-  const location = parseLocation(body, city, neighborhood, legacyNeighborhood);
-  if (!location.ok) Object.assign(errors, location.errors);
-
-  const links: Record<MediaKind, string | null | undefined> = {
-    video: normalizeMediaUrl(body.videoUrl),
-    tour: normalizeMediaUrl(body.tourUrl),
-  };
-  if (links.video === undefined) errors.videoUrl = mediaUrlError("video");
-  if (links.tour === undefined) errors.tourUrl = mediaUrlError("tour");
-
   if (
     Object.keys(errors).length > 0 ||
-    !location.ok ||
     !isPropertyType(type) ||
     bedrooms === undefined ||
     bathrooms === undefined ||
     parkingSpaces === undefined ||
     builtArea === undefined ||
-    landArea === undefined ||
-    links.video === undefined ||
-    links.tour === undefined
+    landArea === undefined
   ) {
     return { ok: false, errors };
   }
@@ -307,11 +301,42 @@ export function parseProperty(
       parkingSpaces,
       builtArea,
       landArea,
-      videoUrl: links.video,
-      tourUrl: links.tour,
-      ...location.value,
     },
   };
+}
+
+/** Links de vídeo e de tour 360° (#173). */
+export function parseMedia(body: FormValues): ParseResult<MediaInput> {
+  const errors: FieldErrors = {};
+  const videoUrl = normalizeMediaUrl(body.videoUrl);
+  const tourUrl = normalizeMediaUrl(body.tourUrl);
+  if (videoUrl === undefined) errors.videoUrl = mediaUrlError("video");
+  if (tourUrl === undefined) errors.tourUrl = mediaUrlError("tour");
+  if (videoUrl === undefined || tourUrl === undefined) return { ok: false, errors };
+  return { ok: true, value: { videoUrl, tourUrl } };
+}
+
+/**
+ * Confere o imóvel inteiro, no cadastro; na edição, cada aba confere a sua parte. `city` é o município do código enviado, já
+ * lido do banco (findCity); undefined se o código não existe na lista.
+ * `legacyNeighborhood` é o bairro digitado antes da lista (#176) que o imóvel
+ * ainda guarda: ele vale como bairro até ser ligado à lista.
+ */
+export function parseProperty(
+  body: FormValues,
+  city: City | undefined,
+  neighborhood?: Neighborhood | undefined,
+  legacyNeighborhood = "",
+): ParseResult<PropertyInput> {
+  const details = parseDetails(body);
+  const location = parseLocation(body, city, neighborhood, legacyNeighborhood);
+  const media = parseMedia(body);
+  if (details.ok && location.ok && media.ok) {
+    return { ok: true, value: { ...details.value, ...media.value, ...location.value } };
+  }
+  const errors: FieldErrors = {};
+  for (const part of [details, location, media]) if (!part.ok) Object.assign(errors, part.errors);
+  return { ok: false, errors };
 }
 
 const oneLine = (raw: string | undefined) => (raw ?? "").trim().replace(/\s+/g, " ");
@@ -458,6 +483,7 @@ export function parseTerms(body: FormValues, purpose: OfferPurpose): ParseResult
   return { ok: true, value: { condoFeeCents, iptuCents, iptuPeriod: period, conditions } };
 }
 
+/** Oferta nova (finalidade no formulário) ou já gravada (`purpose: oferta.purpose`). */
 export function parseOffer(body: FormValues): ParseResult<OfferInput> {
   const errors: FieldErrors = {};
   const purpose = (body.purpose ?? "").trim();
@@ -553,12 +579,13 @@ export const attributeFieldName = (attributeId: string) =>
   `${ATTRIBUTE_FIELD_PREFIX}${attributeId}`;
 
 /**
- * Valores dos campos adicionais de um imóvel. Só aceita o token CSRF e nomes
- * campo_<uuid>; os ids que não forem campos do tipo do imóvel são ignorados.
+ * Aba Dados (#251): os dados do imóvel e os campos adicionais num envio só. Dos
+ * campos adicionais, só aceita nomes campo_<uuid>; os ids que não forem campos
+ * do tipo do imóvel são ignorados.
  */
-export const AttributeValuesBody = Type.Unsafe<Record<string, string>>({
+export const DetailsBody = Type.Unsafe<Record<string, string>>({
   type: "object",
-  properties: { _csrf: { type: "string", maxLength: 200 } },
+  properties: { ...csrf, ...detailsFields },
   patternProperties: {
     [`^${ATTRIBUTE_FIELD_PREFIX}[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$`]: {
       type: "string",
@@ -566,7 +593,7 @@ export const AttributeValuesBody = Type.Unsafe<Record<string, string>>({
     },
   },
   additionalProperties: false,
-  maxProperties: 64,
+  maxProperties: 80,
 });
 
 export interface AttributeInput {

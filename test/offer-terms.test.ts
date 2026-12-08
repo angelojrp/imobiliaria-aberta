@@ -222,9 +222,10 @@ describe("custos e condições: painel, anúncio e busca", async () => {
     const csrf = await csrfToken(app, jar, "/painel/imoveis/novo");
     const saved = await browse(app, jar, {
       method: "POST",
-      url: `/painel/imoveis/${id}/ofertas/${offerId}/custos`,
+      url: `/painel/imoveis/${id}/ofertas/${offerId}`,
       form: {
         _csrf: csrf,
+        price: "2.500",
         condoFee: "450",
         iptu: "1.200",
         iptuPeriod: "year",
@@ -236,7 +237,9 @@ describe("custos e condições: painel, anúncio e busca", async () => {
       },
     });
     expect(saved.statusCode).toBe(303);
-    expect(saved.headers.location).toBe(`/painel/imoveis/${id}?aviso=custos-salvos`);
+    expect(saved.headers.location).toBe(
+      `/painel/imoveis/${id}/preco?finalidade=rent&aviso=oferta-salva`,
+    );
 
     const [stored] = await db.select().from(offers).where(eq(offers.id, offerId));
     expect(stored).toMatchObject({
@@ -277,13 +280,17 @@ describe("custos e condições: painel, anúncio e busca", async () => {
     const csrf = await csrfToken(app, jar, "/painel/imoveis/novo");
     const response = await browse(app, jar, {
       method: "POST",
-      url: `/painel/imoveis/${id}/ofertas/${offerId}/custos`,
-      form: { _csrf: csrf, condoFee: "muito caro" },
+      url: `/painel/imoveis/${id}/ofertas/${offerId}`,
+      form: { _csrf: csrf, price: "2.600", condoFee: "muito caro" },
     });
     expect(response.statusCode).toBe(400);
     expect(response.body).toContain("Informe o valor em reais");
+    // A mesma aba volta, com tudo o que foi digitado.
+    expect(response.body).toMatch(/aria-current="page"[^>]*>Preço e condições</);
+    expect(response.body).toContain('value="2.600"');
+    expect(response.body).toContain('value="muito caro"');
     const [stored] = await db.select().from(offers).where(eq(offers.id, offerId));
-    expect(stored?.condoFeeCents).toBeNull();
+    expect(stored).toMatchObject({ condoFeeCents: null, priceCents: 250_000 });
   });
 
   it("cadastra o imóvel novo com os custos e só as condições da finalidade", async () => {

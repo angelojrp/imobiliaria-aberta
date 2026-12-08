@@ -9,14 +9,18 @@ import {
   createListing,
   findProperty,
   publishOffer,
-  saveAttributeValues,
   setOfferAvailability,
   setResponsibleMember,
   withdrawOffer,
 } from "../src/catalog/catalog.js";
 import type { PropertyInput } from "../src/catalog/forms.js";
 import { noConditions } from "../src/catalog/model.js";
-import { appSettings, marketplaceCredentials, propertyPhotos } from "../src/db/schema.js";
+import {
+  appSettings,
+  marketplaceCredentials,
+  propertyAttributeValues,
+  propertyPhotos,
+} from "../src/db/schema.js";
 import {
   FEED_PATH,
   FEED_RATE_LIMIT_PER_MINUTE,
@@ -380,14 +384,15 @@ describe("feed do marketplace", async () => {
         unit: "",
         isPublic: false,
       });
-      await saveAttributeValues(
-        db,
-        id,
-        new Map([
-          [publicField, { number: 400 }],
-          [internalField, { text: "Senha do portão 4321" }],
-        ]),
-      );
+      await db.insert(propertyAttributeValues).values([
+        { propertyId: id, attributeId: publicField, numberValue: 400, updatedAt: now },
+        {
+          propertyId: id,
+          attributeId: internalField,
+          textValue: "Senha do portão 4321",
+          updatedAt: now,
+        },
+      ]);
       const memberId = await createMember(db, {
         name: "Corretora Exemplo",
         role: "Corretora",

@@ -202,7 +202,7 @@ describe("UFs e municípios do IBGE (#163)", async () => {
       const pending = await browse(app, jar, { url: `/painel/imoveis/${unknown}` });
       expect(pending.body).toContain("Confirme o município");
       expect(pending.body).toContain("O município “P. Seguro” não foi encontrado");
-      const linked = await browse(app, jar, { url: `/painel/imoveis/${exact}` });
+      const linked = await browse(app, jar, { url: `/painel/imoveis/${exact}/localizacao` });
       expect(linked.body).not.toContain("Confirme o município");
       expect(linked.body).toMatch(/<option value="2925303" selected>Porto Seguro<\/option>/);
     });
@@ -309,7 +309,7 @@ describe("UFs e municípios do IBGE (#163)", async () => {
       // Na edição, o mesmo botão também só remonta a tela.
       const edit = await browse(app, jar, {
         method: "POST",
-        url: `/painel/imoveis/${row?.id}`,
+        url: `/painel/imoveis/${row?.id}/localizacao`,
         form: { _csrf: csrf, ...listing, state: "PI", cityCode: "2925303", acao: "municipios" },
       });
       expect(edit.statusCode).toBe(200);
@@ -342,7 +342,7 @@ describe("UFs e municípios do IBGE (#163)", async () => {
       const csrf = await csrfToken(app, jar, `/painel/imoveis/${id}`);
       const response = await browse(app, jar, {
         method: "POST",
-        url: `/painel/imoveis/${id}`,
+        url: `/painel/imoveis/${id}/localizacao`,
         form: { _csrf: csrf, ...form, title: "Casa P. Seguro", cityCode: "2925303" },
       });
       expect(response.statusCode).toBe(303);

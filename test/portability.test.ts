@@ -10,7 +10,6 @@ import {
   createListing,
   findProperty,
   publishOffer,
-  saveAttributeValues,
   setResponsibleMember,
 } from "../src/catalog/catalog.js";
 import type { PropertyInput } from "../src/catalog/forms.js";
@@ -281,14 +280,11 @@ describe("exportação e importação dos dados do site", async () => {
     const sale = listing?.offers.find((offer) => offer.purpose === "sale");
     if (!sale) throw new Error("sem oferta");
     await publishOffer(db, propertyId, sale.id);
-    await saveAttributeValues(
-      db,
-      propertyId,
-      new Map([
-        [floors, { number: 2 }],
-        [view, { text: "Mar" }],
-      ]),
-    );
+    const updatedAt = new Date();
+    await db.insert(propertyAttributeValues).values([
+      { propertyId, attributeId: floors, numberValue: 2, updatedAt },
+      { propertyId, attributeId: view, textValue: "Mar", updatedAt },
+    ]);
     await addPhotos(db, storage, propertyId, [image(JPEG), image(PNG)]);
     await setResponsibleMember(db, propertyId, memberId);
     const draft = await createListing(

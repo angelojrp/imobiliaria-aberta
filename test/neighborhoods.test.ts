@@ -177,9 +177,9 @@ describe("bairro padronizado e páginas por bairro (#176)", async () => {
       // mesmo com o anúncio mostrando o bairro: o texto antigo vale como bairro
       // até ser ligado, e quem não é dono não cadastraria o bairro que falta.
       const jar = await loginWithLink(app, mailer, users.assistant.email);
-      const form = await browse(app, jar, { url: `/painel/imoveis/${pending}` });
+      const form = await browse(app, jar, { url: `/painel/imoveis/${pending}/localizacao` });
       expect(form.body).toContain("Bairro informado antes da lista: Trancoso.");
-      const saved = await post(jar, `/painel/imoveis/${pending}`, {
+      const saved = await post(jar, `/painel/imoveis/${pending}/localizacao`, {
         type: "house",
         title: "Casa E",
         state: "BA",
@@ -467,7 +467,7 @@ describe("bairro padronizado e páginas por bairro (#176)", async () => {
       expect(created.statusCode).toBe(303);
       const [row] = await db.select().from(properties);
       expect(row).toMatchObject({ neighborhoodId: centro, neighborhood: "" });
-      const edit = await browse(app, jar, { url: `/painel/imoveis/${row?.id}` });
+      const edit = await browse(app, jar, { url: `/painel/imoveis/${row?.id}/localizacao` });
       expect(edit.body).toContain(`<option value="${centro}" selected>Centro</option>`);
       expect(edit.body).toContain("Centro, Porto Seguro – BA");
     });

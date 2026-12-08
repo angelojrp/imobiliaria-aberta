@@ -17,6 +17,7 @@ import { formatWhatsapp, whatsappUrl } from "../site/settings.js";
 import { CsrfField, Section } from "./forms.js";
 import { Icon } from "./icons.js";
 import { Chip, ConfirmLink } from "./panel.js";
+import { propertyTabUrl } from "./property-tabs.js";
 
 /** Campos do formulário "Proprietário", preenchidos com o que está gravado. */
 export function ownerFormValues(owner: OwnerRecord | null): FormValues {
@@ -253,8 +254,8 @@ export interface OwnerSectionProps {
   csrf: string;
   /** Dia de hoje em Brasília ("2026-12-03"), para o selo da validade. */
   today: string;
-  /** Aviso da última ação (salvo, apagado) ou do erro de formulário, dentro da aba. */
-  notice?: { text: string; tone: "ok" | "err" } | undefined;
+  /** O formulário voltou com erro: sair sem salvar perde o que foi digitado. */
+  unsaved?: boolean;
 }
 
 /**
@@ -273,25 +274,12 @@ export function OwnerSection({
   errors = {},
   csrf,
   today,
-  notice,
+  unsaved = false,
 }: OwnerSectionProps): JSX.Element {
   const action = `/painel/imoveis/${propertyId}/proprietario`;
   const hasAuthorization = owner?.authType && owner.expiresOn;
   return (
     <Section title="Proprietário" id="proprietario">
-      {notice?.tone === "ok" ? (
-        <div class="alert alert-ok" role="status">
-          <Icon name="check-circle" />
-          <span safe>{notice.text}</span>
-        </div>
-      ) : notice ? (
-        <div class="alert alert-err" role="alert">
-          <Icon name="x-circle" />
-          <span safe>{notice.text}</span>
-        </div>
-      ) : (
-        ""
-      )}
       <div class="alert alert-info" role="note" data-owner-private>
         <Icon name="shield" />
         <span>
@@ -310,37 +298,45 @@ export function OwnerSection({
       ) : (
         ""
       )}
-      <form method="post" action={action} class="pn-form" novalidate>
+      <form
+        method="post"
+        action={action}
+        class="pn-form"
+        novalidate
+        data-unsaved={unsaved ? "1" : ""}
+      >
         <CsrfField token={csrf} />
         <fieldset>
           <legend>Dados do proprietário</legend>
-          <OwnerInput
-            name="name"
-            label="Nome"
-            values={values}
-            errors={errors}
-            maxlength={OWNER_NAME_MAX}
-            required
-          />
-          <OwnerInput
-            name="phone"
-            label="Telefone"
-            values={values}
-            errors={errors}
-            type="tel"
-            inputmode="tel"
-            maxlength={20}
-            hint="com DDD, ex.: (11) 90000-0000"
-          />
-          <OwnerInput
-            name="email"
-            label="E-mail"
-            values={values}
-            errors={errors}
-            type="email"
-            inputmode="email"
-            maxlength={254}
-          />
+          <div class="field-row field-row-wide">
+            <OwnerInput
+              name="name"
+              label="Nome"
+              values={values}
+              errors={errors}
+              maxlength={OWNER_NAME_MAX}
+              required
+            />
+            <OwnerInput
+              name="phone"
+              label="Telefone"
+              values={values}
+              errors={errors}
+              type="tel"
+              inputmode="tel"
+              maxlength={20}
+              hint="com DDD, ex.: (11) 90000-0000"
+            />
+            <OwnerInput
+              name="email"
+              label="E-mail"
+              values={values}
+              errors={errors}
+              type="email"
+              inputmode="email"
+              maxlength={254}
+            />
+          </div>
           <p>
             <label>
               Observações{" "}
@@ -385,23 +381,31 @@ export function OwnerSection({
             </label>{" "}
             <FieldError name="authType" errors={errors} />
           </p>
-          <OwnerInput name="startsOn" label="Início" values={values} errors={errors} type="date" />
-          <OwnerInput
-            name="expiresOn"
-            label="Validade"
-            values={values}
-            errors={errors}
-            type="date"
-          />
-          <OwnerInput
-            name="commission"
-            label="Comissão combinada (%)"
-            values={values}
-            errors={errors}
-            inputmode="decimal"
-            maxlength={7}
-            hint="ex.: 6 ou 5,5"
-          />
+          <div class="field-row field-row-wide">
+            <OwnerInput
+              name="startsOn"
+              label="Início"
+              values={values}
+              errors={errors}
+              type="date"
+            />
+            <OwnerInput
+              name="expiresOn"
+              label="Validade"
+              values={values}
+              errors={errors}
+              type="date"
+            />
+            <OwnerInput
+              name="commission"
+              label="Comissão combinada (%)"
+              values={values}
+              errors={errors}
+              inputmode="decimal"
+              maxlength={7}
+              hint="ex.: 6 ou 5,5"
+            />
+          </div>
           <p>
             <label>
               <input
@@ -485,7 +489,7 @@ export function ExpiringAuthorizationsPending({
             </span>
             <a
               class="btn btn-secondary btn-sm"
-              href={`/painel/imoveis/${item.propertyId}#proprietario`}
+              href={propertyTabUrl(item.propertyId, "proprietario")}
             >
               Abrir
             </a>

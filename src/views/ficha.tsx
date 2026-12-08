@@ -29,7 +29,7 @@ export interface FichaProps {
   qr: QrCode;
   /** Endereços de download do QR Code. */
   downloads: { png: string; svg: string };
-  /** Volta para o imóvel no painel. */
+  /** Volta para a tela Divulgar do imóvel. */
   back: string;
 }
 
@@ -68,7 +68,7 @@ export function Ficha({ listing, identity, target, qr, downloads, back }: FichaP
         <body>
           <div class="ficha-bar">
             <a class="ficha-back" href={back}>
-              Voltar ao imóvel
+              Voltar a Divulgar
             </a>
             <button type="button" class="ficha-print" data-print hidden>
               Imprimir ficha

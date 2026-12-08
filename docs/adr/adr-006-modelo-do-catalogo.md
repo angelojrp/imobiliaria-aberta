@@ -200,7 +200,7 @@ As condições são `boolean NOT NULL DEFAULT false`: desmarcada e "nunca inform
 - **Só o que vale para a finalidade:** `parseTerms` descarta as condições de outra finalidade (marcar "aceita animais" numa venda não grava nada), e `markedConditions` repete o corte na leitura.
 - **Anúncio:** o bloco "Quanto custa por mês" mostra condomínio e IPTU por mês e, no aluguel, o **total estimado** (aluguel + condomínio + IPTU mensal, `monthlyCosts`). Na venda não há total: o preço é único. O bloco some quando a oferta não tem condomínio nem IPTU, como nas ofertas antigas. A lista "Condições" mostra só as marcadas. O cartão de aluguel da busca traz o total mensal.
 - **Busca:** dois filtros, `financiamento=1` (vendas que aceitam financiamento) e `animais=1` (aluguéis que aceitam animais). A consulta confere a finalidade além da marcação. Num imóvel com venda e aluguel, o filtro tira da lista a oferta que não combina e destaca a que combina. Os dois juntos não encontram nada, pois as condições são de finalidades diferentes.
-- **Painel:** o formulário de imóvel novo e o de oferta nova recebem os campos; a oferta existente ganha "Custos e condições" em `POST /painel/imoveis/:id/ofertas/:offerId/custos`, sob a checagem de escopo do corretor.
+- **Painel:** o formulário de imóvel novo e o de oferta nova recebem os campos; a oferta existente ganha "Custos e condições" em `POST /painel/imoveis/:id/ofertas/:offerId/custos`, sob a checagem de escopo do corretor. Desde a [#251](#atualização--edição-em-abas-251), preço, custos e condições vão juntos em `POST …/ofertas/:offerId`.
 
 **Alternativas consideradas:**
 
@@ -278,3 +278,12 @@ Fora do escopo: mostrar o subtipo no site e levá-lo, com o CEP, ao feed própri
 
 - *Tipos novos em vez de subtipo:* rejeitada. Multiplicaria os atalhos e os filtros da busca por valores que só os portais distinguem.
 - *CEP só a partir da precisão `reference`, também nos portais:* rejeitada. A precisão mais usada é `neighborhood`, e quase nenhuma oferta iria aos portais sem expor a referência no site.
+
+## Atualização — edição em abas (#251)
+
+A página do imóvel empilhava todos os formulários, e salvar um perdia o que estava digitado nos outros. A edição passa a ter seis abas (Resumo, Preço e condições, Dados, Fotos e vídeo, Localização e Proprietário), cada uma com endereço próprio, montada no servidor. O banco não muda.
+
+- **Gravação por aba:** os dados (com os campos adicionais do [ADR-007](adr-007-campos-adicionais-por-tipo.md)), a localização, os links de mídia e cada oferta têm rota própria e gravam só as próprias colunas.
+- **Município por confirmar (#163):** continua pendente até salvar a aba Localização. As outras abas podem ser salvas antes disso; o anúncio segue no site.
+- **Campos adicionais ao trocar o tipo:** os do tipo anterior são ignorados no envio e continuam gravados.
+- **Ficha e QR Code (#155):** saem da página do imóvel e ficam na tela Divulgar.
