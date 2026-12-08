@@ -181,7 +181,7 @@ Cada linha aponta para a prancheta do canvas (acesso restrito) e para a issue qu
 
 ### Capturas
 
-Telas reais com dados e imagens fictícias, tiradas com a cor padrão em 360 px e 1280 px.
+Telas reais com dados e imagens fictícias, tiradas com a cor padrão em 360 px e 1280 px, na primeira tela. As do lightbox e do modo escuro são anteriores aos cantos retos (#258).
 
 | Tela | Celular | Desktop |
 | --- | --- | --- |
