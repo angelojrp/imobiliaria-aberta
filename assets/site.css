@@ -3920,7 +3920,7 @@ span.stage {
   margin: 0;
 }
 .month-grid .num {
-  font-size: 28px;
+  font-size: 20px;
   font-weight: 700;
   line-height: 1.2;
 }
@@ -3953,6 +3953,12 @@ span.stage {
 }
 .lead-next {
   margin: 0;
+}
+/* No toque não se arrasta: a dica sobra. */
+@media (hover: none) {
+  .board-help {
+    display: none;
+  }
 }
 .board {
   display: grid;

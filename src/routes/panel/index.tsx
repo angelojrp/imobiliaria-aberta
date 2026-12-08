@@ -421,7 +421,7 @@ export async function panelRoutes(app: FastifyInstance, opts: PanelOptions): Pro
     prefix: "/estatisticas-anonimas",
   });
   await app.register(statsPanelRoutes, { db, site, prefix: "/estatisticas" });
-  await app.register(contactPanelRoutes, { db, site, prefix: "/contatos" });
+  await app.register(contactPanelRoutes, { db, site, secret, prefix: "/contatos" });
   await app.register(agendaPanelRoutes, { db, site, baseUrl, secret, prefix: "/agenda" });
   await app.register(attributeRoutes, { db, site, prefix: "/imoveis/campos" });
   await app.register(neighborhoodPanelRoutes, { db, site, prefix: "/imoveis/bairros" });

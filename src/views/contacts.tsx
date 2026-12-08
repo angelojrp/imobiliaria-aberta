@@ -236,7 +236,7 @@ export function MonthSummaryBox({ summary }: { summary: MonthSummary }): JSX.Ele
           </dd>
           {top ? (
             <dd class="small t2" safe>
-              {`${top} (o motivo mais comum)`}
+              {top}
             </dd>
           ) : (
             ""
@@ -246,6 +246,16 @@ export function MonthSummaryBox({ summary }: { summary: MonthSummary }): JSX.Ele
     </section>
   );
 }
+
+/** Aba da lista de cada etapa, no `?situacao=` da URL. */
+export const STAGE_TABS: Record<ContactStatus, string> = {
+  new: "novos",
+  talking: "conversa",
+  visit_scheduled: "visita",
+  proposal: "proposta",
+  closed: "fechados",
+  lost: "perdidos",
+};
 
 /** Mensagens fixas da mudança de etapa. */
 export const STAGE_FORM_MESSAGES = {
@@ -425,9 +435,9 @@ export function StageBoard({
                 })}
               </ul>
               {totals[status] > cards.length ? (
-                <p class="small t2" safe>
-                  {`Mostrando ${cards.length} de ${totals[status]}. Veja os demais na lista.`}
-                </p>
+                <a class="small" href={`/painel/contatos?situacao=${STAGE_TABS[status]}`} safe>
+                  {`Ver os ${totals[status]} na lista`}
+                </a>
               ) : (
                 ""
               )}

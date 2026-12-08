@@ -9,6 +9,7 @@ import {
   inArray,
   isNotNull,
   isNull,
+  like,
   lt,
   or,
   type SQL,
@@ -448,21 +449,44 @@ async function withNextVisits(
 /** Tolerância depois do início: a visita de uma hora atrás ainda é "a de hoje". */
 const VISIT_GRACE_MS = 60 * 60 * 1000;
 
-/** Máximo de contatos numa aba do painel; a tela avisa quando há mais. */
-export const CONTACT_LIST_LIMIT = 200;
+/** Contatos por página da lista do painel (#274). */
+export const CONTACT_PAGE_SIZE = 30;
 
-/** Contatos do ator numa aba, dos mais recentes aos mais antigos, até `limit`. */
+/** Termo do LIKE em qualquer posição, sem os curingas que a pessoa digitou. */
+const contains = (text: string) => `%${text.replace(/[\\%_]/g, "\\$&")}%`;
+
+/**
+ * Busca por nome (todas as palavras) ou, sem letras e com 3 dígitos ou mais,
+ * por telefone, com ou sem pontuação e o zero do DDD. Acento e caixa seguem a
+ * colação da tabela, que os ignora.
+ */
+function searchFilter(search: string): SQL | undefined {
+  if (!search) return undefined;
+  const digits = search.replace(/\D/g, "").replace(/^0(?=\d{10})/, "");
+  if (!/\p{L}/u.test(search) && digits.length >= 3) return like(contacts.phone, contains(digits));
+  return and(...search.split(" ").map((word) => like(contacts.name, contains(word))));
+}
+
+/** Contatos do ator numa aba ou numa busca, dos mais recentes aos mais antigos. */
 export async function listContacts(
   db: Database,
   actor: CatalogActor,
   filter: ContactFilter,
   now: Date = new Date(),
-  limit = CONTACT_LIST_LIMIT,
+  limit = CONTACT_PAGE_SIZE,
+  { offset = 0, search = "" }: { offset?: number; search?: string } = {},
 ): Promise<ContactSummary[]> {
   const rows = (await baseQuery(db, summaryColumns)
-    .where(and(visibleTo(actor, now), filter === "all" ? undefined : eq(contacts.status, filter)))
+    .where(
+      and(
+        visibleTo(actor, now),
+        filter === "all" ? undefined : eq(contacts.status, filter),
+        searchFilter(search),
+      ),
+    )
     .orderBy(desc(contacts.createdAt), desc(contacts.id))
-    .limit(limit)) as unknown as SummaryRow[];
+    .limit(limit)
+    .offset(offset)) as unknown as SummaryRow[];
   return withNextVisits(
     db,
     rows.map((row) => toSummary(row, actor)),
@@ -507,18 +531,19 @@ export async function contactPhones(
   return new Map(rows.flatMap((row) => (row.phone ? [[row.id, row.phone] as const] : [])));
 }
 
-/** Quantos contatos o ator vê em cada etapa. */
+/** Quantos contatos o ator vê em cada etapa; com `search`, só os da busca. */
 export async function countContacts(
   db: Database,
   actor: CatalogActor,
   now: Date = new Date(),
+  search = "",
 ): Promise<Record<ContactStatus, number>> {
   const rows = (await db
     .select({ status: contacts.status, total: count() })
     .from(contacts)
     .leftJoin(offers, eq(contacts.offerId, offers.id))
     .leftJoin(properties, eq(offers.propertyId, properties.id))
-    .where(visibleTo(actor, now))
+    .where(and(visibleTo(actor, now), searchFilter(search)))
     .groupBy(contacts.status)) as { status: ContactStatus; total: number }[];
   const totals: Record<ContactStatus, number> = {
     new: 0,
