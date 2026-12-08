@@ -12,7 +12,7 @@ import {
   seedBroker,
   seedUsers,
 } from "./auth-helpers.js";
-import { createTestApp, resetAuthData } from "./helpers.js";
+import { createTestApp, resetAuthData, TEST_BASE_URL } from "./helpers.js";
 
 /** Ajustes que só o dono abre, pela página Configurações (#249). */
 const SETTINGS_URLS = [
@@ -20,6 +20,7 @@ const SETTINGS_URLS = [
   "/painel/site/equipe",
   "/painel/site/contatos",
   "/painel/seguranca/usuarios",
+  "/painel/seguranca/usuarios/novo",
   "/painel/imoveis/bairros",
   "/painel/imoveis/campos",
   "/painel/email",
@@ -137,7 +138,7 @@ describe("acesso ao painel", async () => {
       expect(panel.statusCode).toBe(200);
     });
 
-    it("dono convida um assistente, que recebe o link de primeiro acesso", async () => {
+    it("dono convida um assistente, que recebe um convite sem token e entra por /entrar (#274)", async () => {
       const jar = await loginWithLink(app, mailer, users.owner.email);
       const csrf = await csrfToken(app, jar, "/painel/seguranca");
 
@@ -159,7 +160,12 @@ describe("acesso ao painel", async () => {
         .from(usersTable)
         .where(eq(usersTable.email, "corretor@exemplo.test"));
       expect(created?.role).toBe("assistant");
-      expect(mailer.lastLinkTo("corretor@exemplo.test")).toBeDefined();
+      const invitation = mailer.messages.at(-1);
+      expect(invitation?.to).toBe("corretor@exemplo.test");
+      expect(invitation?.subject).toMatch(/^Convite para o painel de /);
+      expect(invitation?.text).toContain("Dona Exemplo criou um acesso para você");
+      expect(invitation?.text).toContain(`${TEST_BASE_URL}/entrar\n`);
+      expect(invitation?.text).not.toContain("token");
 
       const invited = await loginWithLink(app, mailer, "corretor@exemplo.test");
       const panel = await browse(app, invited, { url: "/painel" });
@@ -176,12 +182,59 @@ describe("acesso ao painel", async () => {
         form: { _csrf: csrf, name: "Outra", email: users.assistant.email, role: "owner" },
       });
 
-      expect(response.headers.location).toBe("/painel/seguranca/usuarios?aviso=email-em-uso");
+      expect(response.statusCode).toBe(400);
+      expect(response.body).toContain("Este e-mail já tem acesso ao painel.");
+      expect(response.body).toContain('name="name" value="Outra"');
       const [assistant] = await db
         .select()
         .from(usersTable)
         .where(eq(usersTable.id, users.assistant.id));
       expect(assistant?.role).toBe("assistant");
+    });
+
+    it("o convite recusado marca os campos e mantém o que foi digitado", async () => {
+      const jar = await loginWithLink(app, mailer, users.owner.email);
+      const csrf = await csrfToken(app, jar, "/painel/seguranca");
+      const response = await browse(app, jar, {
+        method: "POST",
+        url: "/painel/seguranca/usuarios",
+        form: { _csrf: csrf, name: 'Ana "<b>', email: "sem-arroba", role: "assistant" },
+      });
+      expect(response.statusCode).toBe(400);
+      expect(response.body).toContain("Informe um e-mail válido.");
+      expect(response.body).not.toContain("Informe o nome da pessoa.");
+      expect(response.body).toContain('value="sem-arroba"');
+      expect(response.body).toContain("Ana &#34;");
+    });
+
+    it("dono reenvia o convite só a quem ainda não entrou; os outros papéis não", async () => {
+      const jar = await loginWithLink(app, mailer, users.owner.email);
+      const url = `/painel/seguranca/usuarios/${users.assistant.id}/convite`;
+      const list = async () => (await browse(app, jar, { url: "/painel/seguranca/usuarios" })).body;
+      expect(await list()).toContain(`action="${url}"`);
+      mailer.messages.length = 0;
+      const send = async (from: CookieJar) =>
+        browse(app, from, {
+          method: "POST",
+          url,
+          form: { _csrf: await csrfToken(app, from, "/painel/seguranca") },
+        });
+      expect((await send(jar)).headers.location).toBe(
+        "/painel/seguranca/usuarios?aviso=convite-reenviado",
+      );
+      expect(mailer.messages).toHaveLength(1);
+      expect(mailer.messages[0]?.to).toBe(users.assistant.email);
+      expect(mailer.messages[0]?.text).not.toContain("token");
+
+      const assistantJar = await loginWithLink(app, mailer, users.assistant.email);
+      mailer.messages.length = 0;
+      expect((await send(assistantJar)).statusCode).toBe(403);
+      expect((await app.inject({ method: "POST", url })).statusCode).toBe(401);
+      // Depois de entrar, o convite não sai mais, nem com as sessões encerradas.
+      await db.delete(sessions).where(eq(sessions.userId, users.assistant.id));
+      expect(await list()).not.toContain(`action="${url}"`);
+      expect((await send(jar)).headers.location).toBe("/painel/seguranca/usuarios?aviso=ja-entrou");
+      expect(mailer.messages).toHaveLength(0);
     });
 
     it("dono remove o assistente, e as sessões dele deixam de valer", async () => {

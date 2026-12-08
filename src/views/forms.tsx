@@ -75,6 +75,28 @@ export function Notice({ notice }: { notice: NoticeMessage | undefined }): JSX.E
   );
 }
 
+/** Mensagem de um campo recusado; ligue-a ao campo com `invalidAttrs`. */
+export function FieldError({
+  id,
+  message,
+}: {
+  id: string;
+  message: string | undefined;
+}): JSX.Element {
+  if (!message) return "";
+  return (
+    <span class="err-msg" id={id}>
+      <Icon name="alert" size={18} />
+      <span safe>{message}</span>
+    </span>
+  );
+}
+
+/** Atributos do campo recusado: assets/erros.js leva o foco ao primeiro deles. */
+export function invalidAttrs(errorId: string, message: string | undefined) {
+  return message ? { "aria-invalid": "true" as const, "aria-describedby": errorId } : {};
+}
+
 export function Section({
   title,
   id,

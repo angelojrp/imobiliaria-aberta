@@ -196,7 +196,11 @@ export async function inviteBroker(
   return row.id;
 }
 
-/** Usuários com a quantidade de passkeys e de sessões ativas e, do corretor, a pessoa da Equipe. */
+/**
+ * Usuários com a quantidade de passkeys e de sessões ativas e, do corretor, a
+ * pessoa da Equipe. `invited`: nunca entrou (o link de acesso confirma o
+ * e-mail, e a passkey exige ter entrado), então o convite ainda vale reenviar.
+ */
 export async function listUsers(db: Database) {
   const rows = await db
     .select({
@@ -204,6 +208,7 @@ export async function listUsers(db: Database) {
       name: users.name,
       email: users.email,
       role: users.role,
+      emailVerified: users.emailVerified,
       memberName: teamMembers.name,
     })
     .from(users)
@@ -219,11 +224,14 @@ export async function listUsers(db: Database) {
     .groupBy(sessions.userId);
   const byUser = (list: { userId: string; total: number }[], id: string) =>
     list.find((item) => item.userId === id)?.total ?? 0;
-  return rows.map((row) => ({
-    ...row,
-    passkeys: byUser(passkeyCounts, row.id),
-    sessions: byUser(sessionCounts, row.id),
-  }));
+  return rows.map(({ emailVerified, ...row }) => {
+    const counts = {
+      passkeys: byUser(passkeyCounts, row.id),
+      sessions: byUser(sessionCounts, row.id),
+    };
+    const invited = !emailVerified && counts.passkeys === 0 && counts.sessions === 0;
+    return { ...row, ...counts, invited };
+  });
 }
 
 export async function findUser(db: Database, id: string) {

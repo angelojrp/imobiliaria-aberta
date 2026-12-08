@@ -168,7 +168,7 @@ describe("entrar com Google pela conta do marketplace", async () => {
     expect(panel.body).toContain("Olá, Dona Exemplo");
     // Entrar pelo marketplace não muda o nome nem o e-mail do painel.
     const home = await browse(app, login.jar, { url: "/painel/seguranca/usuarios" });
-    expect(home.body).toContain(` · ${users.owner.email} · dono · `);
+    expect(home.body).toContain(users.owner.email);
 
     // Volta à página pedida (#274); destino de fora do painel é ignorado.
     const back = await loginWithMarketplace(app, fake, GOOGLE_OWNER, {

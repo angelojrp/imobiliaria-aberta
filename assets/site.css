@@ -3304,6 +3304,27 @@ meter.bar::-moz-meter-bar {
   margin: 0;
 }
 
+/* Convite (#274): os campos do corretor só aparecem com esse papel escolhido. */
+.user-info,
+.invite-roles .radio-card .stack {
+  gap: 2px;
+}
+.pn-main .pn-form .invite-roles {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.invite-roles legend {
+  margin-bottom: 6px;
+  padding: 0;
+}
+@supports selector(:has(*)) {
+  .invite-form:not(:has([value="broker"]:checked)) .invite-broker {
+    display: none;
+  }
+}
 /* Entrar e instalador: um cartão no centro */
 .auth {
   display: grid;
