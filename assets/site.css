@@ -2496,6 +2496,31 @@ main.pn-main {
 }
 
 /* Página do imóvel */
+/* Cadastro do rascunho (#253): curto, para caber numa tela. */
+.draft-grid {
+  display: grid;
+  gap: 16px;
+  align-items: start;
+}
+.draft-row {
+  display: grid;
+  gap: 12px;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: start;
+}
+/* UF, busca, município e bairro dividem a mesma grade. */
+.draft-row .city-picker {
+  display: contents;
+}
+/* No celular, o link "Imóveis" do alto já volta à lista. */
+@media (max-width: 559px) {
+  .draft-cancel {
+    display: none;
+  }
+  .draft-grid .form-submit .btn {
+    flex: 1;
+  }
+}
 /* Abas da edição: rolam no celular; assets/edicao.js deixa a atual à vista. */
 .property-tabs {
   position: relative;
@@ -3825,6 +3850,9 @@ form.inline {
   .prop-row .acts {
     grid-column: auto;
     justify-content: flex-end;
+  }
+  .draft-grid {
+    grid-template-columns: minmax(0, 1fr) 300px;
   }
   .ph-grid {
     grid-template-columns: repeat(4, minmax(0, 1fr));

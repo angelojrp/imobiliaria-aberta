@@ -25,6 +25,7 @@ import { identityRows, SITE_KEYS } from "../src/site/settings.js";
 import {
   browse,
   type CookieJar,
+  createListingByPanel,
   csrfToken,
   loginWithLink,
   type SeededUsers,
@@ -558,14 +559,11 @@ describe("feed VRSync para os portais", async () => {
         expect(bad.errors.subtype).toContain("subtipo do tipo escolhido");
       }
 
-      const csrf = await csrfToken(app, owner, "/painel/imoveis/novo");
-      const created = await browse(app, owner, {
-        method: "POST",
-        url: "/painel/imoveis",
-        form: { _csrf: csrf, ...form, purpose: "sale", price: "900.000" },
+      const propertyId = await createListingByPanel(app, owner, {
+        ...form,
+        purpose: "sale",
+        price: "900.000",
       });
-      expect(created.statusCode).toBe(303);
-      const propertyId = String(created.headers.location).split("/")[3]?.split("?")[0] ?? "";
       const saved = await findProperty(db, propertyId);
       expect(saved?.postalCode).toBe("45810000");
       expect(saved?.subtype).toBe("penthouse");

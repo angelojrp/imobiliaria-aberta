@@ -11,6 +11,7 @@ import { attributeValueText } from "../src/views/catalog.js";
 import {
   browse,
   type CookieJar,
+  createListingByPanel,
   csrfToken,
   loginWithLink,
   type SeededUsers,
@@ -154,12 +155,8 @@ describe("campos adicionais no painel e no site", async () => {
     return field;
   }
 
-  async function createListing(jar: CookieJar, form: Record<string, string> = listing) {
-    const response = await post(jar, "/painel/imoveis", form);
-    const match = String(response.headers.location).match(/^\/painel\/imoveis\/([0-9a-f-]{36})\?/);
-    if (!match?.[1]) throw new Error(`redirecionamento inesperado: ${response.headers.location}`);
-    return match[1];
-  }
+  const createListing = (jar: CookieJar, form: Record<string, string> = listing) =>
+    createListingByPanel(app, jar, form);
 
   async function publish(jar: CookieJar, propertyId: string) {
     const [offer] = await db.select().from(offers).where(eq(offers.propertyId, propertyId));

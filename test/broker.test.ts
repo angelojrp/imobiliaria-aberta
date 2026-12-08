@@ -421,7 +421,7 @@ describe("papel de corretor", async () => {
         price: "300.000",
       });
       expect(response.statusCode).toBe(303);
-      const id = String(response.headers.location).match(/imoveis\/([0-9a-f-]{36})\?/)?.[1] ?? "";
+      const id = String(response.headers.location).match(/imoveis\/([0-9a-f-]{36})\//)?.[1] ?? "";
       const saved = await findProperty(db, id);
       expect(saved).toMatchObject({ createdByUserId: bia.id, responsibleMemberId: bia.memberId });
 
@@ -439,7 +439,7 @@ describe("papel de corretor", async () => {
         purpose: "rent",
         price: "2.000",
       });
-      const id = String(response.headers.location).match(/imoveis\/([0-9a-f-]{36})\?/)?.[1] ?? "";
+      const id = String(response.headers.location).match(/imoveis\/([0-9a-f-]{36})\//)?.[1] ?? "";
       expect(await findProperty(db, id)).toMatchObject({
         createdByUserId: users_.assistant.id,
         responsibleMemberId: null,

@@ -286,6 +286,13 @@ Um **imóvel** (`properties`) descreve o bem; cada **oferta** (`offers`) traz fi
 | Tela da lista de bairros (`/painel/imoveis/bairros`, só o dono) | [`src/routes/panel/neighborhoods.tsx`](../../src/routes/panel/neighborhoods.tsx) |
 | Páginas públicas `/bairros` e `/bairros/:slug` | [`src/routes/neighborhoods.tsx`](../../src/routes/neighborhoods.tsx) |
 
+### Cadastro do rascunho (#253)
+
+`/painel/imoveis/novo` pede só finalidade, tipo, preço, título, UF, município e bairro (opcional), com `DraftFields`, `DraftBody` e `parseDraft`. O imóvel nasce em rascunho e abre a aba Fotos e vídeo. A precisão inicial é o bairro, se houver, ou o município.
+
+- **Não faça:** acrescente campo ao cadastro; ponha na aba certa da edição. Nunca grave a precisão `reference` ou `point` sem escolha da pessoa.
+- **Testes:** use `createListingByPanel` ([`test/auth-helpers.ts`](../../test/auth-helpers.ts)) para cadastrar e preencher as abas.
+
 ### Abas da edição (#251)
 
 | Aba | Tela | Grava |
@@ -306,7 +313,7 @@ Um **imóvel** (`properties`) descreve o bem; cada **oferta** (`offers`) traz fi
 
 O bairro do imóvel vem da lista que o dono mantém (`neighborhoods`, por município). Regras e porquê no [ADR-006](../../docs/adr/adr-006-modelo-do-catalogo.md#atualização--bairro-padronizado-e-páginas-por-bairro-176).
 
-- **Formulário:** o campo é `neighborhoodId` (vazio = sem bairro). A rota lê o bairro com `findNeighborhood` e o passa a `parseLocation` (no cadastro, `parseProperty`), que confere se ele é do município escolhido. `LocationFields` recebe a lista em `places.neighborhoods` (`listNeighborhoods`).
+- **Formulário:** o campo é `neighborhoodId` (vazio = sem bairro). A rota lê o bairro com `findNeighborhood` e o passa a `parseLocation` (no cadastro, `parseDraft`), que confere se ele é do município escolhido. `LocationFields` recebe a lista em `places.neighborhoods` (`listNeighborhoods`).
 - **Gravar:** `PropertyInput.neighborhoodId`. Escolher um bairro apaga o texto antigo (`properties.neighborhood`); sem bairro, o texto fica e `linkLegacyNeighborhoods` o leva para a lista quando o imóvel tiver município. Não grave texto novo em `properties.neighborhood`.
 - **Exibir:** o nome sai de `neighborhoods` (`propertyLocation` no painel, `listPublishedOffers` no site). `publicLocation` devolve `neighborhoodSlug` só junto do bairro autorizado; use-o para ligar à página do bairro (`neighborhoodPath`).
 - **Páginas e contagens:** só por `listPublicNeighborhoods`/`findPublicNeighborhood` e `listPublishedListings({ neighborhoodSlug })`. Elas aplicam `neighborhoodOfferFilter`: oferta publicada, disponível e de imóvel com precisão que mostra o bairro (`NEIGHBORHOOD_PRECISIONS`). Nunca conte imóvel com precisão `city` num bairro: revelaria o bairro escondido.

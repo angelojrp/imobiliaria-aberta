@@ -73,8 +73,6 @@ const locationFields = {
 /** Links de vídeo e tour da aba Fotos e vídeo (#173). */
 const mediaFields = { videoUrl: text(600), tourUrl: text(600) };
 
-const propertyFields = { ...detailsFields, ...locationFields, ...mediaFields };
-
 /** Campos de cada formulário da edição: cada aba lê e grava só os seus (#251). */
 export const DETAILS_FIELDS = Object.keys(detailsFields);
 export const LOCATION_FIELDS = Object.keys(locationFields);
@@ -107,9 +105,19 @@ const offerFields = {
 
 const csrf = { _csrf: Type.Optional(Type.String({ maxLength: 200 })) };
 
-/** Novo imóvel com a primeira oferta. */
-export const NewListingBody = Type.Object(
-  { ...csrf, ...formAction, ...propertyFields, ...offerFields },
+/** Rascunho do imóvel com a primeira oferta (#253): só o essencial; o resto fica nas abas. */
+const draftFields = {
+  purpose: offerFields.purpose,
+  type: detailsFields.type,
+  price: offerFields.price,
+  title: detailsFields.title,
+  state: locationFields.state,
+  cityCode: locationFields.cityCode,
+  neighborhoodId: locationFields.neighborhoodId,
+};
+export const DRAFT_FIELDS = Object.keys(draftFields);
+export const DraftBody = Type.Object(
+  { ...csrf, ...formAction, ...draftFields },
   { additionalProperties: false },
 );
 export const LocationBody = Type.Object(
@@ -336,6 +344,26 @@ export function parseProperty(
   }
   const errors: FieldErrors = {};
   for (const part of [details, location, media]) if (!part.ok) Object.assign(errors, part.errors);
+  return { ok: false, errors };
+}
+
+/**
+ * Rascunho do cadastro (#253). Sem escolha explícita, o anúncio mostra o bairro,
+ * se houver, ou só o município; nunca a referência nem o ponto no mapa.
+ */
+export function parseDraft(
+  body: FormValues,
+  city: City | undefined,
+  neighborhood?: Neighborhood | undefined,
+): ParseResult<{ property: PropertyInput; offer: OfferInput }> {
+  const locationPrecision = (body.neighborhoodId ?? "").trim() === "" ? "city" : "neighborhood";
+  const property = parseProperty({ ...body, locationPrecision }, city, neighborhood);
+  const offer = parseOffer(body);
+  if (property.ok && offer.ok) {
+    return { ok: true, value: { property: property.value, offer: offer.value } };
+  }
+  const errors: FieldErrors = {};
+  for (const part of [property, offer]) if (!part.ok) Object.assign(errors, part.errors);
   return { ok: false, errors };
 }
 

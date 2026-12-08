@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { Window } from "happy-dom";
 import { describe, expect, it, vi } from "vitest";
-import { PropertyFields } from "../src/views/catalog.js";
+import { LocationFields } from "../src/views/catalog.js";
 
 const SCRIPT = readFileSync(new URL("../assets/municipios.js", import.meta.url), "utf8");
 
@@ -28,7 +28,7 @@ const BAHIA = [
 async function setup(fetchImpl: (url: string) => Promise<unknown>) {
   const window = new Window({ url: "https://imobiliaria-exemplo.test/painel/imoveis/novo" });
   const { document } = window;
-  const html = await PropertyFields({
+  const html = await LocationFields({
     values: { state: "BA", cityCode: "2925303" },
     errors: {},
     places: { states: STATES, cities: BAHIA },

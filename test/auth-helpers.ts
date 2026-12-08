@@ -325,3 +325,29 @@ export async function loginWithPasskey(
   }
   return jar;
 }
+
+/**
+ * Cadastra um imóvel pelo painel, como a pessoa faz (#253): cria o rascunho e
+ * completa as abas Dados, Localização e Fotos e vídeo com os campos de `form`.
+ */
+export async function createListingByPanel(
+  app: FastifyInstance,
+  jar: CookieJar,
+  form: Record<string, string>,
+): Promise<string> {
+  const _csrf = await csrfToken(app, jar, "/painel/imoveis/novo");
+  const send = async (url: string) => {
+    const response = await browse(app, jar, { method: "POST", url, form: { _csrf, ...form } });
+    if (response.statusCode !== 303) throw new Error(`${url}: ${response.statusCode}`);
+    return String(response.headers.location);
+  };
+  const location = await send("/painel/imoveis");
+  const id = location.match(
+    /^\/painel\/imoveis\/([0-9a-f-]{36})\/fotos\?aviso=imovel-criado$/,
+  )?.[1];
+  if (!id) throw new Error(`redirecionamento inesperado: ${location}`);
+  await send(`/painel/imoveis/${id}/dados`);
+  if (form.locationPrecision) await send(`/painel/imoveis/${id}/localizacao`);
+  if (form.videoUrl || form.tourUrl) await send(`/painel/imoveis/${id}/midia`);
+  return id;
+}

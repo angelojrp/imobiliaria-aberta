@@ -32,21 +32,22 @@ import {
   attributeFieldName,
   DETAILS_FIELDS,
   DetailsBody,
+  DRAFT_FIELDS,
+  DraftBody,
   type FieldErrors,
   type FormValues,
   LOCATION_FIELDS,
   LocationBody,
   MEDIA_FIELDS,
   MediaBody,
-  NewListingBody,
   NewOfferBody,
   OfferBody,
   parseAttributeValues,
   parseDetails,
+  parseDraft,
   parseLocation,
   parseMedia,
   parseOffer,
-  parseProperty,
 } from "../../catalog/forms.js";
 import {
   COMMON_CONDITIONS,
@@ -89,12 +90,11 @@ import { listTeam } from "../../site/team.js";
 import {
   AttributeValueFields,
   DetailsFields,
+  DraftFields,
   LocationFields,
   LocationLine,
   MediaFields,
-  OfferFields,
   type PlaceOptions,
-  PropertyFields,
 } from "../../views/catalog.js";
 import { CsrfField, formatDate, Notice } from "../../views/forms.js";
 import { Icon } from "../../views/icons.js";
@@ -127,7 +127,7 @@ const FICHA_UNAVAILABLE =
 
 /** Avisos depois de cada ação; a URL só carrega o código, nunca o texto. */
 const NOTICES: Record<string, string> = {
-  "imovel-criado": "Imóvel cadastrado. A oferta está em rascunho: publique quando quiser.",
+  "imovel-criado": "Rascunho criado. Adicione as fotos e, quando quiser, publique no Resumo.",
   captacao:
     "Imóvel criado em rascunho, com o proprietário do pedido. Confira os dados e acrescente a oferta com o preço para publicar.",
   "imovel-salvo": "Dados do imóvel salvos.",
@@ -231,7 +231,6 @@ function formValues(body: unknown, fields: readonly string[]): FormValues {
   return values;
 }
 
-const PROPERTY_FIELDS = [...DETAILS_FIELDS, ...LOCATION_FIELDS, ...MEDIA_FIELDS];
 const OFFER_FIELDS = [
   "purpose",
   "price",
@@ -351,6 +350,14 @@ const CitiesResponse = Type.Array(
 
 /** Lista de municípios que muda com a UF e busca (#163), melhoria progressiva. */
 const CITY_SCRIPTS = ["/assets/municipios.js"];
+
+/** O que se completa nas abas depois do cadastro (#253). */
+const DRAFT_LATER = [
+  { icon: "photo", label: "Fotos e vídeo", detail: "até 20 fotos" },
+  { icon: "edit", label: "Descrição e características", detail: "quartos, vagas e área" },
+  { icon: "tag", label: "Custos e condições", detail: "condomínio, IPTU, financiamento" },
+  { icon: "pin", label: "Localização no anúncio", detail: "referência, CEP e mapa" },
+] as const;
 
 /** Aviso de alterações não salvas e aba atual à vista (#251), melhoria progressiva. */
 const EDIT_SCRIPT = "/assets/edicao.js";
@@ -637,22 +644,39 @@ export const catalogRoutes: FastifyPluginAsyncTypebox<CatalogOptions> = async (
     <PanelPage shell={shell} title="Cadastrar imóvel" current="imoveis" scripts={CITY_SCRIPTS}>
       <PanelHead title="Cadastrar imóvel" back={{ href: base, label: "Imóveis" }} />
       <FormAlert message={notice} />
-      <form method="post" action={base} class="box pn-form">
-        <CsrfField token={shell.csrf} />
-        <PropertyFields
-          values={values}
-          errors={errors}
-          places={await placesFor(values, shell.role)}
-        />
-        <fieldset>
-          <legend>Oferta</legend>
-          <OfferFields values={values} errors={errors} />
-        </fieldset>
-        <p class="hint">A oferta fica em rascunho até você publicá-la na página do imóvel.</p>
-        <button type="submit" class="btn btn-primary">
-          Salvar
-        </button>
-      </form>
+      <div class="draft-grid">
+        <form method="post" action={base} class="box pn-form">
+          <CsrfField token={shell.csrf} />
+          <DraftFields
+            values={values}
+            errors={errors}
+            places={await placesFor(values, shell.role)}
+          />
+          <div class="row form-submit">
+            <a class="btn btn-secondary draft-cancel" href={base}>
+              Cancelar
+            </a>
+            <button type="submit" class="btn btn-primary">
+              Criar rascunho e adicionar fotos
+            </button>
+          </div>
+        </form>
+        <aside class="box pn-sec" aria-labelledby="depois">
+          <h2 id="depois">Depois, no rascunho</h2>
+          <p class="small t2">O imóvel só aparece no site quando você publicar.</p>
+          <ul class="check-list">
+            {DRAFT_LATER.map((item) => (
+              <li>
+                <Icon name={item.icon} />
+                <span>
+                  <b>{item.label}</b>
+                  <span class="small t2" safe>{`: ${item.detail}`}</span>
+                </span>
+              </li>
+            ))}
+          </ul>
+        </aside>
+      </div>
     </PanelPage>
   );
 
@@ -676,40 +700,32 @@ export const catalogRoutes: FastifyPluginAsyncTypebox<CatalogOptions> = async (
     },
   );
 
-  app.post(
-    "/",
-    { schema: { body: NewListingBody }, attachValidation: true },
-    async (request, reply) => {
-      const values = formValues(request.body, [...PROPERTY_FIELDS, ...OFFER_FIELDS]);
-      if (request.validationError) {
-        return send(reply.code(400), await newPage(await shellOf(reply), values, {}, INVALID_FORM));
-      }
-      // "Atualizar municípios" sem JavaScript: só remonta a tela com a lista da UF.
-      if (request.body.acao === "municipios") {
-        return send(reply, await newPage(await shellOf(reply), values, {}));
-      }
-      const property = parseProperty(values, await cityOf(values), await neighborhoodOf(values));
-      const offer = parseOffer(values);
-      if (!property.ok || !offer.ok) {
-        const errors = {
-          ...(property.ok ? {} : property.errors),
-          ...(offer.ok ? {} : offer.errors),
-        };
-        return send(
-          reply.code(400),
-          await newPage(await shellOf(reply), values, errors, FORM_ERROR),
-        );
-      }
-      // Quem cadastra fica registrado; o corretor também vira o responsável (#139).
-      const { user, memberId } = panelOf(request);
-      const id = await createListing(db, property.value, offer.value, {
-        userId: user.id,
-        responsibleMemberId: user.role === "broker" ? memberId : null,
-      });
-      request.log.info({ purpose: offer.value.purpose }, "catálogo: imóvel cadastrado");
-      return reply.redirect(summaryUrl(id, "imovel-criado"), 303);
-    },
-  );
+  app.post("/", { schema: { body: DraftBody }, attachValidation: true }, async (request, reply) => {
+    const values = formValues(request.body, DRAFT_FIELDS);
+    if (request.validationError) {
+      return send(reply.code(400), await newPage(await shellOf(reply), values, {}, INVALID_FORM));
+    }
+    // "Atualizar municípios" sem JavaScript: só remonta a tela com a lista da UF.
+    if (request.body.acao === "municipios") {
+      return send(reply, await newPage(await shellOf(reply), values, {}));
+    }
+    const parsed = parseDraft(values, await cityOf(values), await neighborhoodOf(values));
+    if (!parsed.ok) {
+      return send(
+        reply.code(400),
+        await newPage(await shellOf(reply), values, parsed.errors, FORM_ERROR),
+      );
+    }
+    const { property, offer } = parsed.value;
+    // Quem cadastra fica registrado; o corretor também vira o responsável (#139).
+    const { user, memberId } = panelOf(request);
+    const id = await createListing(db, property, offer, {
+      userId: user.id,
+      responsibleMemberId: user.role === "broker" ? memberId : null,
+    });
+    request.log.info({ purpose: offer.purpose }, "catálogo: imóvel cadastrado");
+    return reply.redirect(tabUrl(id, "fotos", "imovel-criado"), 303);
+  });
 
   // ── Abas do imóvel (#251) ──────────────────────────────────────────────────
 
