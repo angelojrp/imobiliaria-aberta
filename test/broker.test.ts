@@ -236,10 +236,8 @@ describe("papel de corretor", async () => {
     it("o dono liga o acesso de corretor a uma pessoa da Equipe que já existe", async () => {
       const memberId = (await createMember(db, ana)) as string;
       const owner = await loginWithLink(app, mailer, users_.owner.email);
-      const page = await browse(app, owner, { url: "/painel/seguranca/usuarios" });
-      expect(page.body).toContain(
-        '<option value="broker">Corretor (só os próprios imóveis)</option>',
-      );
+      const page = await browse(app, owner, { url: "/painel/seguranca/usuarios/novo" });
+      expect(page.body).toContain('name="role" value="broker"');
       expect(page.body).toContain(`<option value="${memberId}">Ana Exemplo</option>`);
       // Pessoa já ligada a outro acesso não aparece.
       expect(page.body).not.toContain(`<option value="${bia.memberId}">`);
@@ -267,7 +265,7 @@ describe("papel de corretor", async () => {
       expect(member?.userId).toBe(user?.id);
 
       const list = await browse(app, owner, { url: "/painel/seguranca/usuarios" });
-      expect(list.body).toContain("corretor (Ana Exemplo na Equipe)");
+      expect(list.body).toContain("Corretor (Ana Exemplo na Equipe)");
     });
 
     it("o dono cria a pessoa da Equipe no próprio convite, com o WhatsApp", async () => {
@@ -287,7 +285,12 @@ describe("papel de corretor", async () => {
         });
 
       const missing = await invite({ memberId: "", whatsapp: "" });
-      expect(missing.headers.location).toBe("/painel/seguranca/usuarios?aviso=whatsapp-invalido");
+      expect(missing.statusCode).toBe(400);
+      expect(missing.body).toContain("Informe o WhatsApp com DDD");
+      // O que foi digitado continua na tela (#274).
+      expect(missing.body).toContain('value="Davi Exemplo"');
+      expect(missing.body).toContain('value="davi@imobiliaria-exemplo.test"');
+      expect(missing.body).toContain('value="broker" checked');
       expect(
         await db.select().from(users).where(eq(users.email, "davi@imobiliaria-exemplo.test")),
       ).toEqual([]);
@@ -323,9 +326,8 @@ describe("papel de corretor", async () => {
           memberId: bia.memberId,
         },
       });
-      expect(response.headers.location).toBe(
-        "/painel/seguranca/usuarios?aviso=pessoa-indisponivel",
-      );
+      expect(response.statusCode).toBe(400);
+      expect(response.body).toContain("Essa pessoa já tem acesso ou saiu da Equipe.");
       // A transação desfaz o acesso criado.
       expect(
         await db.select().from(users).where(eq(users.email, "outra@imobiliaria-exemplo.test")),
@@ -356,7 +358,7 @@ describe("papel de corretor", async () => {
       const jar = await loginWithLink(app, mailer, bia.email);
       const page = await browse(app, jar, { url: "/painel/seguranca" });
       expect(page.statusCode).toBe(200);
-      expect(page.body).not.toContain("Dar acesso a uma pessoa");
+      expect(page.body).not.toContain("Dar acesso");
       const invite = await post(jar, "/painel/seguranca/usuarios", {
         name: "Intrusa",
         email: "intrusa@imobiliaria-exemplo.test",

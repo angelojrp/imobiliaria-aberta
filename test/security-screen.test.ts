@@ -44,8 +44,10 @@ describe("Minha conta e usuários", async () => {
 
     const list = await browse(app, jar, { url: "/painel/seguranca/usuarios" });
     expect(list.statusCode).toBe(200);
-    expect(list.body).toContain(` · ${users.assistant.email} · assistente · `);
-    expect(list.body).toContain(` · ${users.owner.email} · dono · `);
+    expect(list.body).toContain(users.assistant.email);
+    expect(list.body).toContain("Assistente · ainda não entrou");
+    expect(list.body).toContain(users.owner.email);
+    expect(list.body).toContain("Dono · 1 sessão aberta");
   });
 
   it("encerra outra sessão da própria pessoa", async () => {

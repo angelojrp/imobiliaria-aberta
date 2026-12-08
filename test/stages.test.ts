@@ -530,7 +530,7 @@ describe("etapas dos contatos (#170)", async () => {
       const otherId = await seedContact(other.sale.id, { name: "Interessado Alheio" });
       const anonymous = await app.inject({ url: `/painel/contatos/${ownId}/whatsapp` });
       expect(anonymous.statusCode).toBe(303);
-      expect(anonymous.headers.location).toBe("/entrar");
+      expect(anonymous.headers.location).toMatch(/^\/entrar(\?|$)/);
       const jar = await loginWithLink(app, mailer, broker.email);
       const csrf = csrfFrom((await browse(app, jar, { url: `/painel/contatos/${ownId}` })).body);
       for (const id of [otherId, randomUUID(), "nao-e-um-id"]) {

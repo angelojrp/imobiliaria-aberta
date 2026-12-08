@@ -397,7 +397,7 @@ export async function panelRoutes(app: FastifyInstance, opts: PanelOptions): Pro
     marketplaceLogin: opts.marketplaceLogin ?? false,
     prefix: "/seguranca",
   });
-  await app.register(userRoutes, { db, auth, site, prefix: "/seguranca/usuarios" });
+  await app.register(userRoutes, { db, site, baseUrl, prefix: "/seguranca/usuarios" });
   await app.register(settingsPanelRoutes, { site, prefix: "/configuracoes" });
   await app.register(emailPanelRoutes, { db, site, email, prefix: "/email" });
   await app.register(googlePanelRoutes, { db, site, baseUrl, prefix: "/google" });

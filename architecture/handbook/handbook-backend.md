@@ -152,6 +152,7 @@ A autenticação usa o **Better Auth** (adaptador Drizzle, plugins de link por e
 | Usuários (`/painel/seguranca/usuarios`, só o dono), aberta por Configurações › Equipe e usuários | [`src/routes/panel/users.tsx`](../../src/routes/panel/users.tsx) |
 | Configurações (`/painel/configuracoes`, só o dono): leva a cada ajuste | [`src/routes/panel/settings.tsx`](../../src/routes/panel/settings.tsx) |
 | Usuários, sessões e passkeys no banco, convite do corretor (`inviteBroker`) | [`src/auth/users.ts`](../../src/auth/users.ts) |
+| E-mail do convite (#274): sem token, diz quem convidou e leva a `/entrar`; "Reenviar convite" só para quem nunca entrou | [`src/auth/invite.ts`](../../src/auth/invite.ts) |
 | Próprio perfil do corretor na Equipe (`/painel/perfil`) | [`src/routes/panel/profile.tsx`](../../src/routes/panel/profile.tsx) |
 | Script de passkey no navegador | [`assets/passkey.js`](../../assets/passkey.js) |
 | Sessão do dono aberta pelo instalador (endpoint só de servidor) | [`src/auth/installer-session.ts`](../../src/auth/installer-session.ts) |
