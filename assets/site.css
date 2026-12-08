@@ -2373,8 +2373,8 @@ main.pn-main {
 .pn-main select:not([class]) {
   padding-right: 40px;
 }
-/* Campo recusado sem classe (Equipe, Perfil, Identidade), como o .input (#274). */
-.pn-main .pn-form :is(input, select, textarea):not([class]):not(#_)[aria-invalid="true"] {
+/* Campo recusado, como o .input (#274). O :not(#_) vence a borda padrão, que soma vários :not([type]). */
+.pn-main :is(input, select, textarea)[aria-invalid="true"]:not(#_) {
   border: 2px solid var(--err);
 }
 .pn-form p > .err-msg {
@@ -3626,11 +3626,6 @@ form.inline {
 .pn-main .field-error {
   display: block;
   font-size: 14px;
-}
-/* O :not(#_) vence a borda padrão dos campos, que soma vários :not([type]). */
-.pn-main :is(input, select, textarea)[aria-invalid="true"]:not(#_) {
-  border-color: var(--err);
-  border-width: 2px;
 }
 .update {
   padding: 1rem;

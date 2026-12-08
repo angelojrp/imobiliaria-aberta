@@ -28,12 +28,13 @@ const BAHIA = [
 async function setup(
   fetchImpl: (url: string) => Promise<unknown>,
   areas: Partial<PlaceOptions> = {},
+  errors: Record<string, string> = {},
 ) {
   const window = new Window({ url: "https://imobiliaria-exemplo.test/painel/imoveis/novo" });
   const { document } = window;
   const html = await LocationFields({
     values: { state: "BA", cityCode: "2925303" },
-    errors: {},
+    errors,
     places: { states: STATES, cities: BAHIA, ...areas },
   });
   document.body.innerHTML = `<form>${html}</form>`;
@@ -136,6 +137,18 @@ describe("lista de municípios no formulário (assets/municipios.js)", () => {
     expect($("[data-city-refresh]").hidden).toBe(false);
     expect($("[data-city-hint]").hidden).toBe(false);
     expect(names()).toEqual(["Eunápolis", "Porto Seguro", "Santa Cruz Cabrália"]);
+  });
+
+  it("o foco no campo recusado não abre a lista sobre a mensagem; o clique abre (#274)", async () => {
+    const { $, fire, search } = await setup(
+      async () => ({ ok: true, json: async () => [] }),
+      {},
+      { cityCode: "Escolha o município na lista." },
+    );
+    fire(search(), "focus");
+    expect($("[role=listbox]").hidden).toBe(true);
+    fire(search(), "click");
+    expect($("[role=listbox]").hidden).toBe(false);
   });
 
   it("o bairro mostra só os do município, e quem pode criar escreve o que falta (#274)", async () => {
