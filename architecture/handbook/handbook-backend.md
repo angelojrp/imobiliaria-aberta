@@ -163,6 +163,7 @@ A autenticação usa o **Better Auth** (adaptador Drizzle, plugins de link por e
 
 - Envolva a tela em `PanelPage` com `panelShell(request, reply, siteName)` e use `PanelHead` para o título, o link de volta e a ação principal ([`src/views/panel.tsx`](../../src/views/panel.tsx)). O item do menu vem de `current`.
 - O menu (`NAV`, em `panel.tsx`) tem só a rotina, em grupos (#249). Ajuste novo do dono não entra no menu: acrescente-o à lista de [`settings.tsx`](../../src/routes/panel/settings.tsx), com `onRequest: requireOwner` na rota, `current="configuracoes"` e `back={SETTINGS_BACK}` no `PanelHead`. O que é da própria pessoa fica em Minha conta.
+- No celular, o mesmo menu vira a barra inferior (#250) com os itens de `BAR_ITEMS`; os demais aparecem sozinhos em `/painel/mais`.
 - O contador de contatos novos do menu roda em toda tela: só por `countNewContacts`, que segue a matriz de acesso dos contatos e lê o índice da etapa.
 - Use `shell.csrf` em todos os formulários da tela. Um segundo `reply.generateCsrf()` na mesma resposta, sem o cookie ainda gravado, invalida o primeiro token.
 - Ação destrutiva (excluir, remover acesso, remover imagem): `ConfirmLink` aponta para uma rota GET de confirmação, que responde com `ConfirmContent`, e leva o POST real em `data-confirm-action`. Sem JavaScript, a pessoa confirma na página; com `assets/confirmar.js`, num `<dialog>`.

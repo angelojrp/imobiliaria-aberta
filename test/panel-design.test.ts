@@ -30,7 +30,7 @@ describe("painel no sistema visual", async () => {
   it("o menu agrupa o que cada papel usa, com a página atual marcada", async () => {
     const owner = await loginWithLink(app, mailer, users.owner.email);
     const ownerHome = (await browse(app, owner, { url: "/painel" })).body;
-    expect(ownerHome).toContain('<a class="pn-link" href="/painel" aria-current="page">');
+    expect(ownerHome).toContain('<a class="pn-link pn-bar" href="/painel" aria-current="page">');
     expect(menu(ownerHome)).toEqual([
       "Início",
       "Imóveis",
@@ -45,6 +45,7 @@ describe("painel no sistema visual", async () => {
       "Configurações",
       "Ver o site",
       "Minha conta",
+      "Mais",
     ]);
 
     // Grupo com um só item fica sem título, e Configurações é só do dono.
@@ -61,7 +62,33 @@ describe("painel no sistema visual", async () => {
         "Estatísticas",
         "Ver o site",
         "Minha conta",
+        "Mais",
       ]);
+    }
+  });
+
+  it("a barra do celular tem 5 itens, e Mais leva aos demais de cada papel", async () => {
+    const owner = await loginWithLink(app, mailer, users.owner.email);
+    const page = (await browse(app, owner, { url: "/painel/mais" })).body;
+    expect(page).toContain("viewport-fit=cover");
+    expect(
+      [...page.matchAll(/class="pn-link pn-bar[^"]*" href="([^"]+)"/g)].map((m) => m[1]),
+    ).toEqual(["/painel", "/painel/imoveis", "/painel/contatos", "/painel/agenda", "/painel/mais"]);
+    const more = (body: string) => body.slice(body.indexOf('aria-label="Mais opções"'));
+    expect(more(page)).toContain('href="/painel/demandas"');
+    expect(more(page)).toContain('href="/painel/configuracoes"');
+    expect(more(page)).not.toContain('href="/painel/contatos"');
+    expect(more(page)).toContain('id="mais-divulgacao">Divulgação');
+    expect(page).toContain('href="/painel/mais" aria-current="page"');
+    // Fora da barra, a tela marca Mais no celular.
+    const demands = (await browse(app, owner, { url: "/painel/demandas" })).body;
+    expect(demands).toContain('href="/painel/mais" aria-current="true"');
+
+    const assistant = await loginWithLink(app, mailer, users.assistant.email);
+    const limited = more((await browse(app, assistant, { url: "/painel/mais" })).body);
+    expect(limited).toContain('href="/painel/estatisticas"');
+    for (const href of ["/painel/configuracoes", "/painel/google", "/painel/marketplace"]) {
+      expect(limited).not.toContain(`href="${href}"`);
     }
   });
 

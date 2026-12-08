@@ -29,7 +29,7 @@ import { Icon } from "../../views/icons.js";
 import { StatsNotice } from "../../views/install-stats.js";
 import { NewsCard, NewsSecurityBanner } from "../../views/news.js";
 import { ExpiringAuthorizationsPending } from "../../views/owner.js";
-import { PanelHead, PanelPage, panelShell } from "../../views/panel.js";
+import { MoreMenu, PanelHead, PanelPage, panelShell } from "../../views/panel.js";
 import { DigestBox, PendingList, pendingSummary } from "../../views/pending.js";
 import { InstalledVersion, UpdateNotice } from "../../views/updates.js";
 import { agendaPanelRoutes } from "./agenda.js";
@@ -409,6 +409,18 @@ export async function panelRoutes(app: FastifyInstance, opts: PanelOptions): Pro
       </PanelPage>
     );
     return reply.type("text/html; charset=utf-8").send(await html);
+  });
+
+  // Itens do menu que não cabem na barra inferior do celular (#250).
+  typed.get("/mais", async (request, reply) => {
+    const shell = panelShell(request, reply, (await site.identity()).name);
+    const html = await (
+      <PanelPage shell={shell} title="Mais" current="mais">
+        <PanelHead title="Mais" />
+        <MoreMenu shell={shell} />
+      </PanelPage>
+    );
+    return reply.type("text/html; charset=utf-8").send(html);
   });
 
   // Cada pessoa liga ou desliga o próprio resumo semanal (#156).
