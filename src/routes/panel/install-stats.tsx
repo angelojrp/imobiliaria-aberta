@@ -16,7 +16,7 @@ import {
   StatsFieldList,
   StatsSent,
 } from "../../views/install-stats.js";
-import { PanelHead, PanelPage, panelShell } from "../../views/panel.js";
+import { PanelHead, PanelPage, panelShell, SETTINGS_BACK } from "../../views/panel.js";
 import { requireOwner } from "./context.js";
 
 /** Avisos da página, por código fixo; nunca refletidos da URL. */
@@ -90,8 +90,8 @@ export const installStatsPanelRoutes: FastifyPluginAsyncTypebox<{
     const shell = panelShell(request, reply, identity.name);
     const sharing = consent?.choice === "share";
     return (
-      <PanelPage shell={shell} title="Estatísticas anônimas" current="estatisticas-anonimas">
-        <PanelHead title="Estatísticas anônimas" />
+      <PanelPage shell={shell} title="Estatísticas anônimas" current="configuracoes">
+        <PanelHead title="Estatísticas anônimas" back={SETTINGS_BACK} />
         <Notice message={state.notice} />
         {stats.enabled ? (
           ""

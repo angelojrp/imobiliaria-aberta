@@ -39,11 +39,13 @@ import {
   PanelPage,
   type PanelShell,
   panelShell,
+  SETTINGS_BACK,
+  TeamTabs,
 } from "../../views/panel.js";
 import { MemberPhoto } from "../../views/team.js";
 import { imageFilePattern, requestedImage, sendStoredImage } from "../photos.js";
 import { requireOwner } from "./context.js";
-import { IdentityTabs, REJECTIONS, UPLOAD_ERRORS, uploadedFile } from "./site.js";
+import { REJECTIONS, UPLOAD_ERRORS, uploadedFile } from "./site.js";
 
 /** Endereço base da equipe no painel. */
 const BASE = "/painel/site/equipe";
@@ -214,9 +216,9 @@ function TeamPage({
   const csrf = shell.csrf;
   const visible = team.filter((member) => member.isPublic).length;
   return (
-    <PanelPage shell={shell} title="Equipe" current="site">
-      <PanelHead title="Identidade do site" />
-      <IdentityTabs current="equipe" />
+    <PanelPage shell={shell} title="Equipe" current="configuracoes">
+      <PanelHead title="Equipe e usuários" back={SETTINGS_BACK} />
+      <TeamTabs current="equipe" />
       <Notice message={notice} />
       <p class="t2">
         {visible >= TEAM_PAGE_MIN
@@ -326,7 +328,7 @@ function MemberPage({
   const csrf = shell.csrf;
   const action = `${BASE}/${member.id}`;
   return (
-    <PanelPage shell={shell} title={member.name} current="site">
+    <PanelPage shell={shell} title={member.name} current="configuracoes">
       <PanelHead title={member.name} back={{ href: BASE, label: "Equipe" }} />
       <Notice message={notice} />
       <Section title="Dados">
@@ -399,7 +401,7 @@ function MemberPage({
 /** Confirmação antes de excluir; funciona sem JavaScript. */
 function ConfirmDeletePage({ shell, member }: { shell: PanelShell; member: TeamMember }) {
   return (
-    <PanelPage shell={shell} title={`Excluir ${member.name}`} current="site">
+    <PanelPage shell={shell} title={`Excluir ${member.name}`} current="configuracoes">
       <ConfirmContent
         title={`Excluir ${member.name} da equipe?`}
         text="A pessoa sai do site, e a foto dela é apagada. Não dá para desfazer."
@@ -414,7 +416,7 @@ function ConfirmDeletePage({ shell, member }: { shell: PanelShell; member: TeamM
 /** Confirmação antes de remover a foto; funciona sem JavaScript. */
 function ConfirmPhotoPage({ shell, member }: { shell: PanelShell; member: TeamMember }) {
   return (
-    <PanelPage shell={shell} title="Remover foto" current="site">
+    <PanelPage shell={shell} title="Remover foto" current="configuracoes">
       <ConfirmContent
         title={`Remover a foto de ${member.name}?`}
         text="A foto sai do site e do armazenamento, com as versões reduzidas. Não dá para desfazer."

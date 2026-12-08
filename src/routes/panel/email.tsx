@@ -4,7 +4,7 @@ import { Type } from "typebox";
 import type { AppMailer } from "../../auth/mailer.js";
 import type { SiteSettings } from "../../site/settings.js";
 import { Notice, Section } from "../../views/forms.js";
-import { PanelHead, PanelPage, panelShell } from "../../views/panel.js";
+import { PanelHead, PanelPage, panelShell, SETTINGS_BACK } from "../../views/panel.js";
 import {
   EmailBody,
   type EmailFormErrors,
@@ -33,7 +33,7 @@ export interface EmailPanelOptions {
 }
 
 /**
- * Tela "E-mail de envio" (/painel/email, issue #107), só do dono. As SMTP_* da
+ * Tela "E-mails e avisos" (/painel/email, issue #107), só do dono. As SMTP_* da
  * hospedagem têm precedência: com elas, a tela fica só para leitura.
  */
 export const emailPanelRoutes: FastifyPluginAsyncTypebox<EmailPanelOptions> = async (
@@ -55,15 +55,14 @@ export const emailPanelRoutes: FastifyPluginAsyncTypebox<EmailPanelOptions> = as
     const { user } = panelOf(request);
     const identity = await site.identity();
     const shell = panelShell(request, reply, identity.name);
-    const csrf = reply.generateCsrf();
     return (
-      <PanelPage shell={shell} title="E-mail de envio" current="email">
-        <PanelHead title="E-mail de envio" />
+      <PanelPage shell={shell} title="E-mails e avisos" current="configuracoes">
+        <PanelHead title="E-mails e avisos" back={SETTINGS_BACK} />
         <Notice message={state.notice} />
         <Section title="Servidor de envio (SMTP)">
           <EmailSettingsContent
             status={email.status()}
-            csrf={csrf}
+            csrf={shell.csrf}
             action="/painel/email"
             ownerEmail={user.email}
             values={state.values}

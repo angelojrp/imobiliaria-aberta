@@ -46,6 +46,8 @@ export const ICON_NAMES = [
   "chart",
   "tag",
   "palette",
+  "settings",
+  "user",
   "users",
   "star",
   "instagram",

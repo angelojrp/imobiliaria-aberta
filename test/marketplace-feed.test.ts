@@ -244,15 +244,16 @@ describe("feed do marketplace", async () => {
       expect(rows.filter((row) => row.revokedAt === null)).toHaveLength(1);
     });
 
-    it("a tela de Segurança mostra a conexão ao dono e revoga por ela", async () => {
+    it("a tela de Usuários mostra a conexão ao dono e revoga por ela", async () => {
       const token = await connect();
-      const page = await browse(app, owner, { url: "/painel/seguranca" });
+      const page = await browse(app, owner, { url: "/painel/seguranca/usuarios" });
       expect(page.body).toContain("Marketplace");
       expect(page.body).toContain("Revogar acesso");
       expect(page.body).toContain('data-confirm-action="/painel/marketplace/desligar"');
 
       const assistant = await loginWithLink(app, mailer, users.assistant.email);
-      const other = await browse(app, assistant, { url: "/painel/seguranca" });
+      const other = await browse(app, assistant, { url: "/painel/seguranca/usuarios" });
+      expect(other.statusCode).toBe(403);
       expect(other.body).not.toContain("Revogar acesso");
 
       const csrf = csrfFrom(page.body);

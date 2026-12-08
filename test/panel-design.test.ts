@@ -1,7 +1,7 @@
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import { appSettings } from "../src/db/schema.js";
 import { identityRows } from "../src/site/settings.js";
-import { browse, loginWithLink, type SeededUsers, seedUsers } from "./auth-helpers.js";
+import { browse, loginWithLink, type SeededUsers, seedBroker, seedUsers } from "./auth-helpers.js";
 import { createTestApp, resetAuthData } from "./helpers.js";
 
 describe("painel no sistema visual", async () => {
@@ -19,29 +19,78 @@ describe("painel no sistema visual", async () => {
       );
   });
 
-  it("o menu mostra só o que cada papel pode usar, com a página atual marcada", async () => {
+  /** Rótulos e títulos do menu lateral, na ordem. */
+  function menu(body: string): string[] {
+    const nav = body.match(/<nav class="pn-nav"[\s\S]*?<\/nav>/)?.[0] ?? "";
+    return [...nav.matchAll(/<\/svg><span>([^<]+)|class="pn-group-title"[^>]*>([^<]+)/g)].map(
+      ([, item, title]) => item ?? `# ${title}`,
+    );
+  }
+
+  it("o menu agrupa o que cada papel usa, com a página atual marcada", async () => {
     const owner = await loginWithLink(app, mailer, users.owner.email);
     const ownerHome = (await browse(app, owner, { url: "/painel" })).body;
     expect(ownerHome).toContain('<a class="pn-link" href="/painel" aria-current="page">');
-    expect(ownerHome).toContain('href="/painel/site"');
-    expect(ownerHome).toContain('href="/painel/imoveis/campos"');
-    expect(ownerHome).toContain('<form method="post" action="/painel/sair">');
+    expect(menu(ownerHome)).toEqual([
+      "Início",
+      "Imóveis",
+      "# Atendimento",
+      "Contatos",
+      "Agenda",
+      "Demandas",
+      "# Divulgação",
+      "Google e portais",
+      "Marketplace",
+      "Estatísticas",
+      "Configurações",
+      "Ver o site",
+      "Minha conta",
+    ]);
 
-    const assistant = await loginWithLink(app, mailer, users.assistant.email);
-    const assistantHome = (await browse(app, assistant, { url: "/painel" })).body;
-    expect(assistantHome).not.toContain('href="/painel/site"');
-    expect(assistantHome).not.toContain('href="/painel/imoveis/campos"');
+    // Grupo com um só item fica sem título, e Configurações é só do dono.
+    const broker = await seedBroker(db);
+    for (const email of [users.assistant.email, broker.email]) {
+      const jar = await loginWithLink(app, mailer, email);
+      expect(menu((await browse(app, jar, { url: "/painel" })).body)).toEqual([
+        "Início",
+        "Imóveis",
+        "# Atendimento",
+        "Contatos",
+        "Agenda",
+        "Demandas",
+        "Estatísticas",
+        "Ver o site",
+        "Minha conta",
+      ]);
+    }
   });
 
-  it("Identidade tem as abas Dados, Sobre e Equipe, só para o dono", async () => {
+  it("Configurações leva a cada ajuste, que volta para ela e a marca no menu", async () => {
+    const owner = await loginWithLink(app, mailer, users.owner.email);
+    const settings = (await browse(app, owner, { url: "/painel/configuracoes" })).body;
+    const urls = [...settings.matchAll(/class="box shortcut" href="([^"]+)"/g)].map(
+      ([, href]) => href as string,
+    );
+    expect(urls).toHaveLength(8);
+    for (const url of [...urls, "/painel/site/sobre", "/painel/seguranca/usuarios"]) {
+      const page = await browse(app, owner, { url });
+      expect(page.statusCode, url).toBe(200);
+      expect(page.body, url).toContain(
+        '<a class="pn-link" href="/painel/configuracoes" aria-current="page">',
+      );
+      expect(page.body, url).toContain('<a class="back" href="/painel/configuracoes">');
+    }
+  });
+
+  it("Identidade e Equipe e usuários têm abas com endereço próprio", async () => {
     const owner = await loginWithLink(app, mailer, users.owner.email);
     for (const [url, current] of [
       ["/painel/site", "Dados"],
       ["/painel/site/sobre", "Sobre"],
       ["/painel/site/equipe", "Equipe"],
+      ["/painel/seguranca/usuarios", "Usuários"],
     ] as const) {
       const page = await browse(app, owner, { url });
-      expect(page.statusCode).toBe(200);
       expect(page.body).toContain(
         `<a class="tab" href="${url}" aria-current="page">${current}</a>`,
       );
@@ -52,7 +101,7 @@ describe("painel no sistema visual", async () => {
 
   it("remover o acesso de alguém pede confirmação, só para o dono", async () => {
     const owner = await loginWithLink(app, mailer, users.owner.email);
-    const security = (await browse(app, owner, { url: "/painel/seguranca" })).body;
+    const security = (await browse(app, owner, { url: "/painel/seguranca/usuarios" })).body;
     expect(security).toContain(`href="/painel/seguranca/usuarios/${users.assistant.id}/excluir"`);
     const confirm = await browse(app, owner, {
       url: `/painel/seguranca/usuarios/${users.assistant.id}/excluir`,

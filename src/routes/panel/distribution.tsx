@@ -11,9 +11,15 @@ import type { Database } from "../../db/client.js";
 import type { SiteSettings } from "../../site/settings.js";
 import { CsrfField, Notice } from "../../views/forms.js";
 import { Icon } from "../../views/icons.js";
-import { Chip, PanelHead, PanelPage, type PanelShell, panelShell } from "../../views/panel.js";
+import {
+  Chip,
+  PanelHead,
+  PanelPage,
+  type PanelShell,
+  panelShell,
+  SETTINGS_BACK,
+} from "../../views/panel.js";
 import { requireOwner } from "./context.js";
-import { IdentityTabs } from "./site.js";
 
 export interface DistributionPanelOptions {
   db: Database;
@@ -59,9 +65,8 @@ function DistributionPage({
 }): JSX.Element {
   const { distribution, rows, emptyQueue } = overview;
   return (
-    <PanelPage shell={shell} title="Quem recebe os contatos do site" current="site">
-      <PanelHead title="Identidade do site" />
-      <IdentityTabs current="contatos" />
+    <PanelPage shell={shell} title="Distribuição de contatos" current="configuracoes">
+      <PanelHead title="Distribuição de contatos" back={SETTINGS_BACK} />
       <Notice message={notice} />
       {invalid ? (
         <p class="alert alert-err" role="alert">

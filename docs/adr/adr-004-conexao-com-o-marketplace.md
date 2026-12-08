@@ -25,7 +25,7 @@ A instalação expõe um **feed autenticado** das ofertas autorizadas. O marketp
 - O dono clica em "Conectar ao marketplace", aprova na tela do marketplace e a instalação recebe uma credencial de **somente leitura**, guardada como hash.
 - O dono escolhe quais ofertas divulgar (padrão: todas as publicadas e disponíveis).
 - A conexão autoriza a **leitura do feed**. Quando e como as ofertas aparecem no marketplace é decisão do marketplace, informada ao dono na tela de aprovação ([atualização da #206](#atualização--conexão-por-redirecionamento-206)).
-- Revogar a conexão na tela de Segurança invalida a credencial na hora. O marketplace remove as ofertas na próxima consulta recusada.
+- Revogar a conexão na tela Usuários (antes em Segurança) invalida a credencial na hora. O marketplace remove as ofertas na próxima consulta recusada.
 
 ### 3. Conteúdo do feed
 
@@ -48,7 +48,7 @@ Como o marketplace ainda não existe, a credencial nasce na instalação e o don
 2. A instalação gera uma chave aleatória de 256 bits (`ore_feed_` + 43 caracteres base64url), mostra-a **uma única vez**, junto com o endereço do feed, e guarda só o SHA-256 (`marketplace_credentials`). A chave nunca vai para a URL nem para o log.
 3. O dono cola o endereço do site e a chave no marketplace, que é onde aprova a conexão.
 4. Há no máximo uma chave ativa. "Trocar a chave" revoga a anterior na mesma transação.
-5. Revogar (em Marketplace ou na tela de Segurança) grava `revoked_at`; a consulta seguinte recebe 401, e o marketplace retira as ofertas.
+5. Revogar (em Marketplace ou na tela Usuários) grava `revoked_at`; a consulta seguinte recebe 401, e o marketplace retira as ofertas.
 
 Quando o marketplace existir, um fluxo com redirecionamento e troca de código pode substituir o copiar e colar sem mudar o feed: a instalação continua emitindo a chave e guardando o hash. A #206 fez isso ([atualização abaixo](#atualização--conexão-por-redirecionamento-206)); o copiar e colar ficou como alternativa.
 

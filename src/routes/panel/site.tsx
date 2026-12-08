@@ -49,7 +49,9 @@ import {
   PanelHead,
   PanelPage,
   type PanelShell,
+  PanelTabs,
   panelShell,
+  SETTINGS_BACK,
 } from "../../views/panel.js";
 import { scaledSize, siteImageUrl } from "../../views/site.js";
 import { requireOwner } from "./context.js";
@@ -308,34 +310,11 @@ function ImageSection({
   );
 }
 
-/** Abas de Identidade: Dados, Sobre, Equipe (#69) e Contatos (#168). */
-export function IdentityTabs({
-  current,
-}: {
-  current: "dados" | "sobre" | "equipe" | "contatos";
-}): JSX.Element {
-  const tabs = [
-    { id: "dados", href: "/painel/site", label: "Dados" },
-    { id: "sobre", href: "/painel/site/sobre", label: "Sobre" },
-    { id: "equipe", href: "/painel/site/equipe", label: "Equipe" },
-    { id: "contatos", href: "/painel/site/contatos", label: "Contatos" },
-  ] as const;
-  return (
-    <nav class="tabs" aria-label="Identidade do site">
-      {tabs.map((tab) =>
-        tab.id === current ? (
-          <a class="tab" href={tab.href} aria-current="page">
-            {tab.label}
-          </a>
-        ) : (
-          <a class="tab" href={tab.href}>
-            {tab.label}
-          </a>
-        ),
-      )}
-    </nav>
-  );
-}
+/** Abas de Identidade (#69): cada uma com o próprio endereço. */
+const IDENTITY_TABS = [
+  { href: "/painel/site", label: "Dados" },
+  { href: "/painel/site/sobre", label: "Sobre" },
+];
 
 type SiteTab = "dados" | "sobre";
 
@@ -366,14 +345,18 @@ function SitePage({
   const errors = state.errors ?? {};
   const hasErrors = state.invalidForm || Object.keys(errors).length > 0;
   return (
-    <PanelPage shell={shell} title="Identidade do site" current="site">
-      <PanelHead title="Identidade do site">
+    <PanelPage shell={shell} title="Identidade do site" current="configuracoes">
+      <PanelHead title="Identidade do site" back={SETTINGS_BACK}>
         <a class="btn btn-secondary btn-sm" href="/">
           <Icon name="external" size={18} />
           Ver o site
         </a>
       </PanelHead>
-      <IdentityTabs current={tab} />
+      <PanelTabs
+        label="Identidade do site"
+        tabs={IDENTITY_TABS}
+        current={tab === "sobre" ? "/painel/site/sobre" : "/painel/site"}
+      />
       <Notice message={state.notice} />
       {tab === "dados" ? (
         <Section title="Dados do site" id="dados">
@@ -828,7 +811,7 @@ export const siteRoutes: FastifyPluginAsyncTypebox<SiteRoutesOptions> = async (
       if (!identity[kind]) return back(reply, "sem-imagem", IMAGE_TAB[kind]);
       const shell = panelShell(request, reply, identity.name);
       const html = await (
-        <PanelPage shell={shell} title={info.remove} current="site">
+        <PanelPage shell={shell} title={info.remove} current="configuracoes">
           <ConfirmContent
             title={`${info.remove}?`}
             text="A imagem sai do site e do armazenamento, com as versões reduzidas. Não dá para desfazer."

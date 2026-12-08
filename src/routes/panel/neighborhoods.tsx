@@ -37,6 +37,7 @@ import {
   PanelHead,
   PanelPage,
   panelShell,
+  SETTINGS_BACK,
 } from "../../views/panel.js";
 import { requireOwner } from "./context.js";
 
@@ -131,11 +132,8 @@ export const neighborhoodPanelRoutes: FastifyPluginAsyncTypebox<NeighborhoodPane
       groups.set(label, [...(groups.get(label) ?? []), item]);
     }
     return (
-      <PanelPage shell={shell} title="Bairros" current="bairros" scripts={CITY_SCRIPTS}>
-        <PanelHead
-          title="Bairros e localidades"
-          back={{ href: "/painel/imoveis", label: "Imóveis" }}
-        />
+      <PanelPage shell={shell} title="Bairros" current="configuracoes" scripts={CITY_SCRIPTS}>
+        <PanelHead title="Bairros e localidades" back={SETTINGS_BACK} />
         <Notice message={state.notice} />
         <p class="t2">
           O cadastro do imóvel escolhe o bairro nesta lista. Cada bairro com imóvel no ar ganha uma
@@ -291,7 +289,7 @@ export const neighborhoodPanelRoutes: FastifyPluginAsyncTypebox<NeighborhoodPane
       return send(
         reply,
         await (
-          <PanelPage shell={shell} title="Excluir bairro" current="bairros">
+          <PanelPage shell={shell} title="Excluir bairro" current="configuracoes">
             <ConfirmContent
               title={`Excluir o bairro ${item.name}?`}
               text="O bairro sai da lista. Só bairros sem imóveis podem ser excluídos."

@@ -4,7 +4,7 @@ Formato do envio que a instalação faz a `STATS_URL` quando o dono escolhe **In
 
 ## O envio
 
-- Só sai com a escolha **Informar** do dono, feita no último passo do `/instalar`, no aviso único do Início ou em **Painel → Estatísticas anônimas**. Sem resposta, com "Agora não" ou com `STATS_URL` vazia, nenhuma requisição sai.
+- Só sai com a escolha **Informar** do dono, feita no último passo do `/instalar`, no aviso único do Início ou em **Painel → Configurações → Estatísticas anônimas**. Sem resposta, com "Agora não" ou com `STATS_URL` vazia, nenhuma requisição sai.
 - `POST` no endereço exato de `STATS_URL`, com o corpo em JSON (`Content-Type: application/json`) e `User-Agent: open-real-estate`. Sem cookie, `Authorization`, `Referer` nem querystring acrescentada.
 - No máximo um envio bem-sucedido por semana (a partir de segunda-feira, horário de Brasília), no primeiro acesso da semana a qualquer página do site, depois da resposta. A semana é reivindicada no banco antes do envio, para dois processos não enviarem duas vezes.
 - Redirecionamento é tratado como erro. Tempo-limite de 5 segundos.
@@ -52,7 +52,7 @@ Exemplo fictício:
 
 ## Transparência na instalação
 
-**Painel → Estatísticas anônimas** mostra, em "Ver o que é enviado", o JSON exato do último envio (o texto é o mesmo, byte a byte; a tela só acrescenta o recuo), com a data e o resultado, e uma prévia do próximo. Desligar apaga o id, o registro do último envio e a semana reivindicada.
+**Painel → Configurações → Estatísticas anônimas** mostra, em "Ver o que é enviado", o JSON exato do último envio (o texto é o mesmo, byte a byte; a tela só acrescenta o recuo), com a data e o resultado, e uma prévia do próximo. Desligar apaga o id, o registro do último envio e a semana reivindicada.
 
 A escolha, o id e o registro do último envio ficam em `app_settings` e não entram na [exportação dos dados](../site-export/README.md); a importação não os altera.
 

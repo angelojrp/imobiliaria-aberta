@@ -340,7 +340,7 @@ describe("bairro padronizado e páginas por bairro (#176)", async () => {
       const empty = await browse(app, jar, { url: "/painel/imoveis/bairros" });
       expect(empty.statusCode).toBe(200);
       expect(empty.body).toContain("Nenhum bairro cadastrado.");
-      expect(empty.body).toContain('href="/painel/imoveis/bairros" aria-current="page"');
+      expect(empty.body).toContain('href="/painel/configuracoes" aria-current="page"');
 
       const created = await post(jar, "/painel/imoveis/bairros", {
         state: "BA",

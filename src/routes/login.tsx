@@ -63,7 +63,7 @@ function loginError(code: string | undefined): string | undefined {
   if (code === "new_user_signup_disabled") return "Este e-mail não tem acesso ao painel.";
   // Conta do marketplace sem vínculo com um acesso do painel (#37).
   if (code === "account_not_linked" || code === "signup_disabled") {
-    return "Esta conta do Google não está vinculada a um acesso do painel. Entre com a passkey ou o link por e-mail e vincule a conta em Segurança.";
+    return "Esta conta do Google não está vinculada a um acesso do painel. Entre com a passkey ou o link por e-mail e vincule a conta em Minha conta.";
   }
   if (code === "marketplace_unavailable") {
     return "O marketplace não respondeu. Entre com a passkey ou o link por e-mail.";
@@ -105,7 +105,7 @@ export const loginRoutes: FastifyPluginAsyncTypebox<LoginOptions> = async (
                 <section class="stack" data-marketplace-login>
                   <h2>Entrar com Google</h2>
                   <p class="small t2">
-                    Pela sua conta do marketplace, se você já a vinculou em Segurança.
+                    Pela sua conta do marketplace, se você já a vinculou em Minha conta.
                   </p>
                   <form method="post" action="/entrar/marketplace">
                     <CsrfField token={csrf} />

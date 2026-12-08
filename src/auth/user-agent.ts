@@ -1,6 +1,6 @@
 /**
  * Descrição curta de uma sessão a partir do User-Agent: "Chrome no Android",
- * "Safari no iPhone". A tela de Segurança mostra isso em vez do texto bruto
+ * "Safari no iPhone". A tela Minha conta mostra isso em vez do texto bruto
  * (#69). Nada aqui decide acesso: é só um rótulo para a pessoa reconhecer o
  * aparelho.
  */

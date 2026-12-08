@@ -36,6 +36,8 @@ O painel mostra usuários e papéis, passkeys por aparelho, sessões ativas com 
 
 Entregue na issue #10: usuários e papéis (com convite, remoção e encerramento das sessões de outra pessoa, só para o dono), passkeys da própria pessoa (cadastro e remoção) e sessões da própria pessoa (encerrar uma ou todas). O histórico de acesso, o estado da conexão com o marketplace ([ADR-004](adr-004-conexao-com-o-marketplace.md)) e o aviso de atualização entram nas issues dessas funcionalidades. A #37 acrescentou o vínculo da própria pessoa com a conta do marketplace, para entrar com Google.
 
+Desde a [#249](https://github.com/angelojrp/imobiliaria-aberta/issues/249), a tela está dividida, com as mesmas permissões e endereços: **Minha conta** (`/painel/seguranca`, todos os papéis) tem perfil do corretor, passkeys, sessões, o vínculo com a conta do marketplace e Sair; **Usuários** (`/painel/seguranca/usuarios`, só o dono), aberta por Configurações › Equipe e usuários, tem usuários e papéis e o estado da conexão com o marketplace. Onde este ADR diz "Segurança" para algo da própria pessoa, leia "Minha conta".
+
 ### 4. Biblioteca
 
 Usar bibliotecas prontas, sem criptografia ou fluxo de autenticação escritos do zero.

@@ -2167,23 +2167,25 @@ dialog.lb :focus-visible {
   background: var(--soft);
   color: var(--ink);
 }
-.pn-foot {
+.pn-group {
   display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 4px 8px;
-  padding-top: 8px;
-  border-top: 1px solid var(--line);
+  gap: 4px;
 }
-.pn-foot form {
-  margin: 0;
+.pn-group-title {
+  display: none;
+  padding: 10px 12px 2px;
+  color: var(--text-2);
+  font-size: 13px;
+  font-weight: 700;
+  line-height: 1.4;
 }
-.pn-user {
-  display: flex;
-  flex-direction: column;
-  margin: 0;
-  padding: 0 12px;
-  line-height: 1.2;
+.pn-count {
+  margin-left: auto;
+  padding: 0 8px;
+  background: var(--brand-fill);
+  color: var(--brand-contrast);
+  font-size: 13px;
+  line-height: 22px;
 }
 .pn-main {
   flex: 999 1 560px;
@@ -2775,6 +2777,9 @@ meter.bar::-moz-meter-bar {
   font-weight: 400;
 }
 .shortcuts {
+  list-style: none;
+  margin: 0;
+  padding: 0;
   display: grid;
   gap: 12px;
   grid-template-columns: minmax(0, 1fr);
@@ -3631,22 +3636,32 @@ form.inline {
     top: 0;
     flex: 0 0 248px;
     height: 100vh;
-    padding: 20px 14px;
+    padding: 16px 12px;
+    overflow-y: auto;
     border-right: 1px solid var(--line);
     border-bottom: 0;
   }
+  .pn-side .brand {
+    padding: 0 12px;
+  }
   .pn-nav {
+    flex: 1 0 auto;
     flex-direction: column;
-    margin: 8px 0 0;
+    gap: 0;
+    margin: 0;
     overflow: visible;
   }
-  .pn-foot {
+  .pn-group {
     flex-direction: column;
-    align-items: stretch;
-    margin-top: auto;
+    gap: 0;
   }
-  .pn-user {
-    padding: 8px 12px;
+  .pn-group-title {
+    display: block;
+  }
+  .pn-foot {
+    margin-top: auto;
+    padding-top: 8px;
+    border-top: 1px solid var(--line);
   }
   .pn-main {
     padding: 32px 40px 48px;

@@ -22,6 +22,7 @@ import {
 import { CsrfField, Notice, Section } from "../../views/forms.js";
 import { Icon } from "../../views/icons.js";
 import {
+  ACCOUNT_BACK,
   ConfirmContent,
   ConfirmLink,
   PanelHead,
@@ -111,8 +112,8 @@ function ProfilePage({
   const csrf = shell.csrf;
   const form = values ?? valuesOf(member);
   return (
-    <PanelPage shell={shell} title="Meu perfil" current="perfil">
-      <PanelHead title="Meu perfil" />
+    <PanelPage shell={shell} title="Meu perfil" current="conta">
+      <PanelHead title="Meu perfil" back={ACCOUNT_BACK} />
       <Notice message={notice} />
       <p class="t2">
         Você aparece na Equipe como <b safe>{member.name}</b>
@@ -218,8 +219,8 @@ function ProfilePage({
 /** Corretor sem pessoa da Equipe (o dono a excluiu): nada a editar. */
 function UnlinkedPage({ shell }: { shell: PanelShell }): JSX.Element {
   return (
-    <PanelPage shell={shell} title="Meu perfil" current="perfil">
-      <PanelHead title="Meu perfil" />
+    <PanelPage shell={shell} title="Meu perfil" current="conta">
+      <PanelHead title="Meu perfil" back={ACCOUNT_BACK} />
       <div class="alert alert-info" role="status">
         <Icon name="info" />
         <span>
@@ -384,7 +385,7 @@ export const profileRoutes: FastifyPluginAsyncTypebox<ProfileRoutesOptions> = as
     const shell = await shellOf(reply);
     return html(
       reply,
-      <PanelPage shell={shell} title="Remover foto" current="perfil">
+      <PanelPage shell={shell} title="Remover foto" current="conta">
         <ConfirmContent
           title="Remover a sua foto?"
           text="A foto sai do site e do armazenamento, com as versões reduzidas. Não dá para desfazer."

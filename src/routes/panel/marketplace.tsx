@@ -39,7 +39,7 @@ import { assetUrl } from "../assets.js";
 import { panelOf, requireOwner } from "./context.js";
 import { COPY_SCRIPT } from "./google.js";
 
-/** Endereços da tela, também usados pela tela de Segurança. */
+/** Endereços da tela, também usados pela tela Usuários. */
 export const MARKETPLACE_PANEL_PATH = "/painel/marketplace";
 export const MARKETPLACE_DISCONNECT_PATH = `${MARKETPLACE_PANEL_PATH}/desligar`;
 /** Começa a conexão por redirecionamento (#206); o retorno é CONNECT_RETURN_PATH. */
@@ -106,7 +106,7 @@ export interface MarketplacePanelOptions {
   fetch?: typeof fetch;
 }
 
-/** Situação da conexão em uma linha, também usada na tela de Segurança. */
+/** Situação da conexão em uma linha, também usada na tela Usuários. */
 export function ConnectionStatus({
   connection,
 }: {

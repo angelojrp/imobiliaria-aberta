@@ -79,7 +79,7 @@ project_structure:
         - "Navegador sem passkey: assets/passkey.js revela os blocos [data-passkey-unsupported] (com <noscript> equivalente), antes do formulário e na etapa da passkey."
     auth:
       status: implemented
-      responsibility: "Passkey, link por e-mail, sessões, papéis e tela de Segurança (ADR-003)."
+      responsibility: "Passkey, link por e-mail, sessões, papéis, Minha conta (/painel/seguranca, todos os papéis) e Usuários (/painel/seguranca/usuarios, só o dono: requireOwner no plugin inteiro) (ADR-003, #249)."
     email_settings:
       status: implemented
       responsibility: "E-mail de envio (SMTP) configurado pelo dono em /painel/email e na etapa opcional /instalar/email (ADR-003, issue #107)."
@@ -147,7 +147,7 @@ project_structure:
     marketplace_feed:
       status: implemented
       responsibility: "Feed autenticado e autorização do marketplace (ADR-004)."
-      implemented: "Lado da instalação (#27): GET /api/marketplace/v1/offers com Bearer (src/routes/marketplace-feed.ts); tela /painel/marketplace, só do dono, para conectar, trocar a chave, desligar e escolher as ofertas (src/routes/panel/marketplace.tsx); situação e revogação também na tela de Segurança. Contrato em docs/api/ (OpenAPI 3.1 gerado por npm run feed:openapi). Conexão por redirecionamento (#206, src/marketplace/connect.ts): POST /painel/marketplace/autorizar e GET /painel/marketplace/retorno, só com MARKETPLACE_URL; copiar e colar continua como alternativa."
+      implemented: "Lado da instalação (#27): GET /api/marketplace/v1/offers com Bearer (src/routes/marketplace-feed.ts); tela /painel/marketplace, só do dono, para conectar, trocar a chave, desligar e escolher as ofertas (src/routes/panel/marketplace.tsx); situação e revogação também na tela Usuários. Contrato em docs/api/ (OpenAPI 3.1 gerado por npm run feed:openapi). Conexão por redirecionamento (#206, src/marketplace/connect.ts): POST /painel/marketplace/autorizar e GET /painel/marketplace/retorno, só com MARKETPLACE_URL; copiar e colar continua como alternativa."
     portability:
       status: implemented
       responsibility: "Exportação e importação dos dados do site (ADR-012)."
@@ -245,7 +245,10 @@ views:
     - "Mesmo HTML no celular e no desktop; o layout muda só pelo CSS, com pontos de quebra em 560 px e 880 px (ADR-008); só o menu do cabeçalho abre em linha a partir de 1100 px (#210)."
     - "Toda tela funciona sem JavaScript e passa no checklist WCAG AA de docs/design/identidade-visual.md."
     - "Painel (#69): toda tela usa PanelPage (src/views/panel.tsx). Ação destrutiva passa por uma rota GET de confirmação (ConfirmContent) e um POST; assets/confirmar.js troca a página por um <dialog> com foco inicial em Cancelar. Rotas de confirmação: /painel/imoveis/:id/fotos/:photoId/excluir, /painel/imoveis/campos/:id/excluir, /painel/site/equipe/:id/excluir, /painel/seguranca/passkeys/:id/excluir e /painel/seguranca/usuarios/:id/excluir (só o dono)."
-    - "Identidade no painel em abas: Dados (/painel/site), Sobre (/painel/site/sobre) e Equipe (/painel/site/equipe)."
+    - "Menu do painel (#249): Início, Imóveis, Atendimento (Contatos, com o número de novos, Agenda e Demandas), Divulgação (Google e portais, Marketplace e Estatísticas) e, no rodapé, Configurações, Ver o site e Minha conta. Grupo com um só item fica sem título. Google e portais, Marketplace e Configurações só para o dono. O menu do dono cabe em 700 px de altura."
+    - "Configurações (/painel/configuracoes, src/routes/panel/settings.tsx), só do dono: Identidade do site, Bairros, Campos adicionais, Equipe e usuários, Distribuição de contatos, E-mails e avisos, Exportar e importar e Estatísticas anônimas. Cada ajuste marca Configurações no menu e tem link de volta."
+    - "Abas do painel: Identidade do site com Dados (/painel/site) e Sobre (/painel/site/sobre); Equipe e usuários com Equipe (/painel/site/equipe) e Usuários (/painel/seguranca/usuarios)."
+    - "Contador de contatos novos do menu: countNewContacts (src/contacts/contacts.ts), com a mesma visibilidade da lista de contatos e uma consulta por tela."
 
 # Sistema visual (ADR-008).
 theme:
@@ -326,7 +329,7 @@ authentication:
     - "Limite de tentativas: POST /instalar, /instalar/email, /painel/email e /entrar/link, 5 a cada 15 minutos; GET /instalar, /instalar/email e /api/auth/*, 30 por minuto, por IP."
     - "IDs gerados pelo Better Auth em formato UUID (advanced.database.generateId = uuid), para caber em varchar(36)."
     - "Telemetria do Better Auth desligada."
-    - "Marketplace (#37): a conta do marketplace só entra no painel depois do vínculo explícito em Segurança (accountLinking.disableImplicitLinking; provider com disableSignUp): nunca cria usuário nem liga pelo e-mail. Vincular exige sessão de até 1 dia e CSRF; desvincular apaga a linha de accounts da própria pessoa e vale na hora."
+    - "Marketplace (#37): a conta do marketplace só entra no painel depois do vínculo explícito em Minha conta (accountLinking.disableImplicitLinking; provider com disableSignUp): nunca cria usuário nem liga pelo e-mail. Vincular exige sessão de até 1 dia e CSRF; desvincular apaga a linha de accounts da própria pessoa e vale na hora."
     - "Marketplace (#37): os endpoints HTTP /sign-in/social, /link-social, /unlink-account, /list-accounts, /get-access-token, /refresh-token e /account-info do Better Auth ficam desligados (disabledPaths); as telas chamam auth.api.signInSocial e auth.api.linkSocialAccount. Do fluxo OAuth, só /api/auth/callback/marketplace fica no roteador."
     - "Marketplace (#37): o discovery na inicialização tem prazo de 3 s (DISCOVERY_STARTUP_TIMEOUT_MS); vencido, o provider fica pendente e é buscado de novo só nas requisições do marketplace. Marketplace fora do ar ou travado nunca bloqueia passkey nem link por e-mail."
     - "Marketplace (#37): tokens do marketplace cifrados no banco (account.encryptOAuthTokens). O POST de entrar e de vincular responde a página de passagem (src/views/marketplace-redirect.tsx, cabeçalho Refresh e link), nunca um redirecionamento para a autorização: o form-action da CSP fica só com 'self' e valeria em cada salto (marketplace e Google). Em produção, MARKETPLACE_URL exige https://."
@@ -419,7 +422,7 @@ seo:
   status: implemented
   sources: "src/seo/sitemap.ts, src/seo/listing.ts, src/routes/seo.ts e src/routes/panel/google.tsx"
   public_routes: "GET /sitemap.xml e GET /robots.txt (src/routes/seo.ts)"
-  panel_routes: "GET e POST /painel/google (src/routes/panel/google.tsx); só o dono, com o item 'Aparecer no Google' no menu"
+  panel_routes: "GET e POST /painel/google (src/routes/panel/google.tsx); só o dono, com o item 'Google e portais' no menu"
   settings: "site.search_console em app_settings: código de verificação do Search Console, validado na leitura e na gravação (parseSearchConsoleCode: 20 a 100 letras, números, hífen e sublinhado; aceita a tag meta inteira)"
   rules:
     - "O mapa é montado a cada requisição, sem guardar nada: lista o início, as buscas ?finalidade=sale e ?finalidade=rent (só com oferta no ar), as páginas que sitePages() mostra (institucionais, /anuncie-seu-imovel e /bairros), as páginas de bairro de listPublicNeighborhoods (#176) e os imóveis de listSitemapListings, com a última alteração (a maior entre o imóvel, que muda com as fotos, e as ofertas no ar). Só entra oferta publicada e disponível; oferta indisponível, retirada ou em rascunho sai na próxima leitura. Endereços absolutos a partir de BASE_URL, escapados em XML, até 50.000."
@@ -630,7 +633,7 @@ marketplace_feed:
     - "Conexão por redirecionamento (#206, ADR-004), só com MARKETPLACE_URL e só o dono: descoberta de feed_authorization_endpoint e feed_credential_endpoint no openid-configuration do marketplace, ambos na mesma origem de MARKETPLACE_URL (sem eles, o painel avisa e oferece o copiar e colar). O POST /painel/marketplace/autorizar (CSRF) grava o pedido (hash do state, code_verifier, dono, validade de 10 min) e responde a página de passagem para a autorização, com response_type=code, client_id do documento de metadados (que lista o retorno), redirect_uri, state e PKCE S256."
     - "Retorno (GET /painel/marketplace/retorno): o pedido do state é consumido antes de tudo, por DELETE (uso único); state desconhecido, usado, vencido ou de outra pessoa e iss diferente do emissor (sem contar a barra do fim) são recusados. A instalação gera a chave e a entrega por POST form-urlencoded ao feed_credential_endpoint (grant_type, code, code_verifier, client_id, redirect_uri, feed_url, feed_token), com redirect error e prazo de 10 s; só com 2xx a chave é ativada (connected_via redirect). Código, state, verifier e chave nunca vão para o log."
     - "A conexão autoriza só a leitura do feed; quando e como as ofertas aparecem no marketplace é decisão dele, informada ao dono na tela de aprovação."
-    - "Revogar (tela Marketplace ou Segurança) grava revoked_at; a consulta seguinte recebe 401. A chave só é lida do cabeçalho Authorization, nunca da URL."
+    - "Revogar (tela Marketplace ou Usuários) grava revoked_at; a consulta seguinte recebe 401. A chave só é lida do cabeçalho Authorization, nunca da URL."
     - "Só ofertas publicadas, disponíveis e marcadas para divulgação (listPublishedOffers com o filtro marketplace), com a localização de publicLocation."
     - "Sem dados internos (proprietário, observações, endereço oculto, campos adicionais internos, usuários, autor do cadastro, pessoas ocultas da Equipe, estatísticas) nem dados de terceiros do ADR-011 (contatos, visitas, alertas, proprietários); só contagens. O schema de resposta do Fastify descarta o que não está no contrato."
     - "Contrato JSON versionado (caminho /v1 e version MAJOR.MINOR no corpo) e documentado em OpenAPI 3.1 gerado dos schemas TypeBox (src/marketplace/contract.ts). Campo novo opcional sobe o MINOR; mudança incompatível abre /v2. Versão atual 1.1, com installationVersion (#206)."

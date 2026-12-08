@@ -9,7 +9,7 @@ import { listPasskeys } from "../../auth/users.js";
 import { managedPropertiesFilter } from "../../catalog/access.js";
 import { listProperties } from "../../catalog/catalog.js";
 import { MAX_PHOTO_BYTES, MAX_PHOTOS_PER_UPLOAD } from "../../catalog/photos.js";
-import { countContacts, listContacts } from "../../contacts/contacts.js";
+import { countContacts, countNewContacts, listContacts } from "../../contacts/contacts.js";
 import type { Database } from "../../db/client.js";
 import type { InstallStatsService } from "../../install-stats/send.js";
 import type { MediaStorage } from "../../media/storage.js";
@@ -49,10 +49,12 @@ import { newsPanelRoutes } from "./news.js";
 import { portalPanelRoutes } from "./portals.js";
 import { profileRoutes } from "./profile.js";
 import { securityRoutes } from "./security.js";
+import { settingsPanelRoutes } from "./settings.js";
 import { siteRoutes } from "./site.js";
 import { statsPanelRoutes } from "./stats.js";
 import { teamPanelRoutes } from "./team.js";
 import { cleanUploads, saveToDisk } from "./upload.js";
+import { userRoutes } from "./users.js";
 
 /** Contatos novos listados nas pendências do início; o resto fica no link para a lista. */
 const PENDING_CONTACTS = 5;
@@ -137,6 +139,9 @@ export async function panelRoutes(app: FastifyInstance, opts: PanelOptions): Pro
     baseUrl = "",
   } = opts;
   app.decorateRequest("panel", null);
+  app.decorate("countNewContacts", (request: FastifyRequest) =>
+    countNewContacts(db, catalogActorOf(request)),
+  );
 
   app.addHook("onRequest", async (_request, reply) => {
     reply.header("cache-control", "no-store");
@@ -284,7 +289,7 @@ export async function panelRoutes(app: FastifyInstance, opts: PanelOptions): Pro
           <div class="alert alert-info" role="status">
             <Icon name="info" />
             <span>
-              Cadastre uma passkey em <a href="/painel/seguranca">Segurança</a> para entrar nos
+              Cadastre uma passkey em <a href="/painel/seguranca">Minha conta</a> para entrar nos
               próximos acessos sem esperar o e-mail.
             </span>
           </div>
@@ -388,8 +393,8 @@ export async function panelRoutes(app: FastifyInstance, opts: PanelOptions): Pro
           <a class="box shortcut" href="/painel/seguranca">
             <Icon name="shield" size={24} />
             <span>
-              <b>Segurança</b>
-              <span class="small t2">Passkeys, sessões e usuários</span>
+              <b>Minha conta</b>
+              <span class="small t2">Passkeys, sessões e Sair</span>
             </span>
           </a>
           <a class="box shortcut" href="/">
@@ -440,6 +445,8 @@ export async function panelRoutes(app: FastifyInstance, opts: PanelOptions): Pro
     marketplaceLogin: opts.marketplaceLogin ?? false,
     prefix: "/seguranca",
   });
+  await app.register(userRoutes, { db, auth, site, prefix: "/seguranca/usuarios" });
+  await app.register(settingsPanelRoutes, { site, prefix: "/configuracoes" });
   await app.register(emailPanelRoutes, { site, email, prefix: "/email" });
   await app.register(googlePanelRoutes, { db, site, baseUrl, prefix: "/google" });
   await app.register(marketplacePanelRoutes, {

@@ -351,7 +351,7 @@ function PasskeyStep({
             <b>Este navegador não aceita passkey.</b> Você já está no painel por este navegador, e a
             sessão vale 7 dias, renovada a cada dia de uso. Para não perder o acesso, atualize este
             navegador ou ative o bloqueio de tela do aparelho (PIN, digital ou rosto) e cadastre a
-            passkey em Painel › Segurança, neste mesmo navegador.
+            passkey em Painel › Minha conta, neste mesmo navegador.
             {emailConfigured
               ? " Se perder o acesso, peça um link por e-mail em /entrar."
               : " Configure também o e-mail de envio, para poder receber o link de acesso."}
@@ -360,7 +360,7 @@ function PasskeyStep({
         <noscript>
           <p class="alert alert-warn">
             A passkey precisa de JavaScript. Ative o JavaScript e cadastre a passkey em Painel ›
-            Segurança, neste mesmo navegador.
+            Minha conta, neste mesmo navegador.
           </p>
         </noscript>
       </section>
@@ -633,7 +633,7 @@ export const installerRoutes: FastifyPluginAsyncTypebox<InstallerOptions> = asyn
         <p>
           Último passo, opcional: o e-mail de envio. Com ele, o site manda o link de acesso ao
           painel e a recuperação por e-mail. Se ainda não tiver os dados da caixa de e-mail, pule e
-          configure depois em Painel › E-mail de envio.
+          configure depois em Painel › Configurações › E-mails e avisos.
         </p>
         <section class="stack">
           <h2>4. Configure o e-mail de envio (opcional)</h2>
@@ -760,7 +760,7 @@ export const installerRoutes: FastifyPluginAsyncTypebox<InstallerOptions> = asyn
           Aberta não sabe quantos sites estão no ar nem em quais versões. Com esses números, o
           projeto sabe quantas instalações uma correção de segurança precisa alcançar e quais bancos
           e versões do Node.js manter. Nada é enviado sem a sua escolha, e você muda depois em
-          Painel › Estatísticas anônimas.
+          Painel › Configurações › Estatísticas anônimas.
         </p>
         <section class="stack">
           <h2>Estatísticas anônimas (opcional)</h2>

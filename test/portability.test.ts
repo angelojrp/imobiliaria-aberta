@@ -749,13 +749,14 @@ describe("exportação e importação dos dados do site", async () => {
   });
 
   describe("acesso", () => {
-    it("só o dono vê a tela e o item do menu", async () => {
+    it("só o dono vê a tela", async () => {
       const owner = await loginWithLink(source.app, source.mailer, users.owner.email);
       const page = await browse(source.app, owner, { url: "/painel/dados" });
       expect(page.statusCode).toBe(200);
       expect(page.body).toContain("Baixar a exportação");
       expect(page.body).toContain('enctype="multipart/form-data"');
-      expect(page.body).toContain('href="/painel/dados"');
+      const settings = await browse(source.app, owner, { url: "/painel/configuracoes" });
+      expect(settings.body).toContain('href="/painel/dados"');
 
       const assistant = await loginWithLink(source.app, source.mailer, users.assistant.email);
       const home = await browse(source.app, assistant, { url: "/painel" });

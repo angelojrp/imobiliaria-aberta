@@ -58,7 +58,7 @@ async function loginWithMarketplace(app: TestApp, fake: FakeMarketplace, user: M
   return { jar, callback };
 }
 
-/** Vínculo completo em Segurança, com a sessão do navegador. */
+/** Vínculo completo em Minha conta, com a sessão do navegador. */
 async function link(app: TestApp, fake: FakeMarketplace, jar: CookieJar, user: MarketplaceUser) {
   const csrf = await csrfToken(app, jar, "/painel/seguranca");
   const started = await browse(app, jar, {
@@ -162,7 +162,7 @@ describe("entrar com Google pela conta do marketplace", async () => {
     expect(panel.statusCode).toBe(200);
     expect(panel.body).toContain("Olá, Dona Exemplo");
     // Entrar pelo marketplace não muda o nome nem o e-mail do painel.
-    const home = await browse(app, login.jar, { url: "/painel/seguranca" });
+    const home = await browse(app, login.jar, { url: "/painel/seguranca/usuarios" });
     expect(home.body).toContain(` · ${users.owner.email} · dono · `);
   });
 

@@ -117,7 +117,7 @@ Cada componente é uma classe no CSS base. Estado, cor e variação são classe 
 | Faixa do corretor | `.agent-band`, `.avatar` (`.av-48` a `.av-112`) | WhatsApp como ação principal. |
 | Rodapé | `.ftr`, `.ftr-bottom` | Contatos, redes, cidades e CRECI quando houver. |
 | Estado vazio | `.empty` | Ícone, frase curta e uma ação. |
-| Painel | `.pn`, `.pn-side`, `.pn-nav`, `.pn-link`, `.pn-main`, `.pn-head`, `.tabs`/`.tab`, `.view-switch` (alternância Lista / Etapas), `.board`/`.board-col`/`.board-card` (quadro de etapas dos contatos, #170), `.month-summary`, `.prop-row`, `.offer`, `.form-grid`, `.drop`, `.ph-grid`/`.ph-item`, `.chk` (verificações do instalador), `.steps`, `.update` | Menu lateral a partir de 880 px; abas e menu rolam na horizontal no celular. |
+| Painel | `.pn`, `.pn-side`, `.pn-nav`, `.pn-group` (com `.pn-group-title`), `.pn-link`, `.pn-count` (contatos novos), `.shortcuts`/`.shortcut` (destinos de Configurações), `.pn-main`, `.pn-head`, `.tabs`/`.tab`, `.view-switch` (alternância Lista / Etapas), `.board`/`.board-col`/`.board-card` (quadro de etapas dos contatos, #170), `.month-summary`, `.prop-row`, `.offer`, `.form-grid`, `.drop`, `.ph-grid`/`.ph-item`, `.chk` (verificações do instalador), `.steps`, `.update` | Menu lateral a partir de 880 px; abas e menu rolam na horizontal no celular. |
 | Tabela de dados | `.table-wrap` > `table.data-table`; `.num` nas colunas de números; `.cell-sub` para a linha de apoio sob o nome | `th scope="col"` no cabeçalho e `th scope="row"` no nome de cada linha. A caixa rola na horizontal no celular; a página não. |
 | Barras de proporção | `ul.bars` > `li` com `.bar-label` e `meter.bar` | O número (e a porcentagem) fica em texto; o `<meter>` é decorativo (`aria-hidden`). Sem `style=`: a largura vem de `value` e `max`. |
 | Divulgar nas redes (#172) | `.share-grid`, `.share-tabs` (com `.media-tab`), `.share-panel`, `.share-text`, `.share-previews`/`.share-preview` (`.share-feed`, `.share-story`) | As abas e os botões de copiar e compartilhar nascem do `assets/divulgar.js`; sem ele, os três textos aparecem em sequência. As prévias são `<canvas>` com `role="img"` e `aria-label`. |
@@ -142,8 +142,8 @@ Sprite em `/assets/icones.svg` (desenhos do Lucide, ISC), usado pelo componente 
 | `house`, `building`, `store`, `tree` | tipos de imóvel | `eye`, `eye-off` | ver no site, retirada |
 | `photo` | contagem de fotos | `check`, `check-circle`, `x-circle` | OK, disponível, corrigir |
 | `chat` | WhatsApp | `alert`, `info` | atenção, informação |
-| `phone`, `mail`, `clock`, `map` | contato | `shield`, `logout`, `users` | segurança, sair, equipe |
-| `share`, `external` | compartilhar, abrir fora | `list`, `tag`, `palette` | menu do painel |
+| `phone`, `mail`, `clock`, `map` | contato | `shield`, `logout`, `user`, `users` | segurança, sair, minha conta, equipe |
+| `share`, `external` | compartilhar, abrir fora | `list`, `tag`, `palette`, `settings` | menu e Configurações do painel |
 | `up`, `down` | subir e descer foto | `star` | foto principal |
 | `chevron-left`, `chevron-right`, `chevron-down` | navegação | `instagram`, `facebook`, `youtube` | redes sociais |
 
@@ -228,5 +228,6 @@ Telas reais com dados e imagens fictícias, tiradas com a cor padrão em 360 px 
 - [ ] **Lista de imóveis:** abas com `aria-current`; selos de situação e disponibilidade com ícone e texto; data da última confirmação em texto.
 - [ ] **Edição do imóvel:** cada botão de foto (subir, descer, principal, substituir, excluir) com `aria-label` que cita a posição da foto; contador de fotos em texto.
 - [ ] **Identidade:** escolha da cor com rótulo e valor em texto; prévia do tema não depende só de cor.
-- [ ] **Segurança:** sessões identificadas por navegador e sistema em texto.
+- [ ] **Menu:** grupos com título ligado por `aria-labelledby`; contatos novos em número e em texto para leitor de tela; item atual com `aria-current`.
+- [ ] **Minha conta:** sessões identificadas por navegador e sistema em texto.
 - [ ] **Excluir:** confirmação antes de excluir, com foco inicial em "Cancelar"; sem JavaScript, uma página de confirmação.
