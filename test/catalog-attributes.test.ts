@@ -206,8 +206,8 @@ describe("campos adicionais no painel e no site", async () => {
 
   it("dono cria o campo, assistente preenche e o site mostra só quando autorizado", async () => {
     const owner = await loginWithLink(app, mailer, users.owner.email);
-    const list = await browse(app, owner, { url: "/painel/imoveis" });
-    expect(list.body).toContain(`href="${FIELDS_URL}"`);
+    const settings = await browse(app, owner, { url: "/painel/configuracoes" });
+    expect(settings.body).toContain(`href="${FIELDS_URL}"`);
 
     const beach = await createField(owner, {
       propertyType: "house",

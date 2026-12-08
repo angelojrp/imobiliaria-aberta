@@ -498,7 +498,6 @@ export const catalogRoutes: FastifyPluginAsyncTypebox<CatalogOptions> = async (
 
   app.get("/", { schema: { querystring: ListQuery } }, async (request, reply) => {
     const actor = catalogActorOf(request);
-    const isOwner = actor.role === "owner";
     const [list, name, photos] = await Promise.all([
       listProperties(db, managedPropertiesFilter(actor)),
       siteName(),
@@ -676,14 +675,6 @@ export const catalogRoutes: FastifyPluginAsyncTypebox<CatalogOptions> = async (
               </ul>
             )}
           </>
-        )}
-        {isOwner ? (
-          <p class="small">
-            <a href={`${base}/campos`}>Campos adicionais por tipo</a> ·{" "}
-            <a href={`${base}/bairros`}>Bairros e localidades</a>
-          </p>
-        ) : (
-          ""
         )}
       </PanelPage>
     );
