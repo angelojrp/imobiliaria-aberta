@@ -11,7 +11,7 @@ export const CONFIRM_SCRIPT = "/assets/confirmar.js";
 
 /** Aviso fixo do painel e do instalador quando não há e-mail de envio (issue #106). */
 export const EMAIL_MISSING_WARNING =
-  "E-mail de envio não configurado: sem link de acesso nem recuperação por e-mail";
+  "E-mail de envio não configurado: o cliente não recebe confirmação, o corretor não recebe aviso e o link de acesso não sai";
 
 const EMAIL_PANEL_PATH = "/painel/email";
 

@@ -21,9 +21,7 @@ import { panelOf, requireOwner } from "./context.js";
 
 /** Avisos depois de cada ação; a URL só carrega o código, nunca o texto. */
 const NOTICES: Record<string, NoticeMessage> = {
-  "email-configurado": ok(
-    "E-mail de teste enviado e configuração salva. O link de acesso por e-mail já funciona.",
-  ),
+  "email-configurado": ok("E-mail de teste enviado e configuração salva. O site já envia e-mails."),
   "prazo-salvo": ok("Prazo de reconfirmação salvo."),
 };
 
@@ -67,12 +65,13 @@ export const emailPanelRoutes: FastifyPluginAsyncTypebox<EmailPanelOptions> = as
       <PanelPage shell={shell} title="E-mails e avisos" current="configuracoes">
         <PanelHead title="E-mails e avisos" back={SETTINGS_BACK} />
         <Notice notice={state.notice} />
-        <Section title="Servidor de envio (SMTP)">
+        <Section title="E-mail de envio">
           <EmailSettingsContent
             status={email.status()}
             csrf={shell.csrf}
             action="/painel/email"
             ownerEmail={user.email}
+            siteName={identity.name}
             values={state.values}
             error={state.error}
             errors={state.errors}
@@ -90,7 +89,7 @@ export const emailPanelRoutes: FastifyPluginAsyncTypebox<EmailPanelOptions> = as
   app.get("/", { schema: { querystring: EmailQuery } }, async (request, reply) => {
     const notice = noticeFor(NOTICES, request.query.aviso);
     const html = await render(request, reply, {
-      values: statusValues(email.status()),
+      values: statusValues(email.status(), (await site.identity()).name),
       notice,
       invalidDays: request.query.aviso === "prazo-invalido",
     });
@@ -118,7 +117,9 @@ export const emailPanelRoutes: FastifyPluginAsyncTypebox<EmailPanelOptions> = as
       if (result.ok) return reply.redirect("/painel/email?aviso=email-configurado", 303);
       const html = await render(request, reply, {
         values:
-          result.status === 409 ? statusValues(email.status()) : typedEmailValues(request.body),
+          result.status === 409
+            ? statusValues(email.status(), identity.name)
+            : typedEmailValues(request.body),
         error: result.error,
         errors: result.errors,
       });

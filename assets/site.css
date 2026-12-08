@@ -2195,6 +2195,20 @@ html:has(.pn-nav) {
     position: static;
   }
 }
+/* Zoom alto: botão e selo quebram a linha em vez de alargar a página. */
+@media (max-width: 309px) {
+  .pn-main .btn,
+  .pn-main .chip {
+    max-width: 100%;
+    height: auto;
+    padding-block: 6px;
+    white-space: normal;
+  }
+  .pn-main h2 {
+    hyphens: auto;
+    overflow-wrap: anywhere;
+  }
+}
 .pn-link {
   display: inline-flex;
   align-items: center;
@@ -2733,6 +2747,18 @@ main.pn-main {
 }
 .offer-more[open] > summary .i {
   transform: rotate(180deg);
+}
+/* E-mail de envio (#107). Servidor e endereço longos quebram a linha. */
+.email-without {
+  display: grid;
+  gap: 4px;
+  margin: 8px 0 0;
+  padding-left: 20px;
+}
+.email-server,
+.email-test {
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 /* Portais e Marketplace (#274): ofertas agrupadas por situação. */
 .how-to {

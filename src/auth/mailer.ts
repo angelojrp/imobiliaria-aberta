@@ -197,7 +197,7 @@ export class AppMailer implements Mailer {
     }
     if (!this.isConfigured() && this.config.NODE_ENV === "production") {
       this.log.warn(
-        "E-mail de envio não configurado: sem link de acesso nem recuperação por e-mail. Configure em Painel › Configurações › E-mails e avisos ou defina SMTP_HOST, SMTP_USER, SMTP_PASSWORD e SMTP_FROM.",
+        "E-mail de envio não configurado: o cliente não recebe confirmação, o corretor não recebe aviso e o link de acesso não sai. Configure em Painel › Configurações › E-mails e avisos ou defina SMTP_HOST, SMTP_USER, SMTP_PASSWORD e SMTP_FROM.",
       );
     }
   }
