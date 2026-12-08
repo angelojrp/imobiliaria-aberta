@@ -264,6 +264,7 @@ describe("custos e condições: painel, anúncio e busca", async () => {
     expect(page).toContain("Aceita caução");
     expect(page).toContain("Documentação em dia");
     expect(page).not.toContain("Aceita financiamento");
+    expect(page).toContain("Total R$ 3.050,00/mês com condomínio e IPTU");
 
     const card = nbsp((await app.inject({ url: "/" })).body);
     expect(card).toContain("Total R$ 3.050,00/mês com condomínio e IPTU");
@@ -331,6 +332,7 @@ describe("custos e condições: painel, anúncio e busca", async () => {
     expect(page).toContain("<dd>R$ 800,00</dd>");
     expect(page).toContain("<dd>R$ 150,00</dd>");
     expect(page).not.toContain("Total estimado");
+    expect(page).not.toContain("data-monthly-total");
     expect(page).toContain("Aceita financiamento");
     expect(page).toContain("Aceita permuta");
     const card = (await app.inject({ url: "/" })).body;
