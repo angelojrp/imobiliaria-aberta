@@ -1,6 +1,6 @@
 import { eq } from "drizzle-orm";
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
-import { offers, properties } from "../src/db/schema.js";
+import { neighborhoods, offers, properties } from "../src/db/schema.js";
 import {
   browse,
   type CookieJar,
@@ -212,6 +212,87 @@ describe("cadastro de imóveis e ofertas no painel", async () => {
         expect((await app.inject({ url: `/imoveis/${id}` })).statusCode).toBe(410);
       }
       expect(await home()).not.toContain("Apartamento com varanda");
+    });
+  });
+
+  describe("busca na lista (#255)", () => {
+    const search = async (jar: CookieJar, q: string, more = "") =>
+      (await browse(app, jar, { url: `/painel/imoveis?q=${encodeURIComponent(q)}${more}` })).body;
+    const titles = (html: string) =>
+      [...html.matchAll(/class="prop-title"[^>]*>([^<]+)</g)].map((match) => match[1]).sort();
+    const totals = (html: string) =>
+      [...html.matchAll(/<span class="n">(\d+)</g)].map((match) => Number(match[1]));
+
+    async function seedTwo(jar: CookieJar) {
+      const first = await createListing(jar, {
+        ...listing,
+        title: "Sobrado azul",
+        reference: "Perto da praça São João",
+      });
+      const second = await createListing(jar, {
+        ...listing,
+        title: "Galpão 100% novo",
+        neighborhoodId: "",
+        reference: "",
+        latitude: "",
+        longitude: "",
+        locationPrecision: "city",
+      });
+      const offer = await offerOf(second);
+      await post(jar, `/painel/imoveis/${second}/ofertas/${offer.id}/publicar`);
+      return { first, second };
+    }
+
+    it("acha por título, bairro, referência e código, sem curinga", async () => {
+      const jar = await loginWithLink(app, mailer, users.owner.email);
+      const { first } = await seedTwo(jar);
+      const code = first.slice(0, 8);
+      const [area] = await db
+        .select()
+        .from(neighborhoods)
+        .where(eq(neighborhoods.id, listing.neighborhoodId));
+      for (const q of ["SOBRADO", area?.name ?? "?", "praca sao joao", code, `Cód. ${code}`]) {
+        expect(titles(await search(jar, q)), q).toEqual(["Sobrado azul"]);
+      }
+      expect(titles(await search(jar, "%"))).toEqual(["Galpão 100% novo"]);
+      expect(titles(await search(jar, "_"))).toEqual([]);
+    });
+
+    it("combina com a situação, e os totais acompanham o resultado", async () => {
+      const jar = await loginWithLink(app, mailer, users.owner.email);
+      await seedTwo(jar);
+      const page = await search(jar, "sobrado");
+      expect(totals(page).slice(0, 3)).toEqual([1, 0, 1]);
+      expect(page).toMatch(/href="\/painel\/imoveis\?situacao=rascunhos&(?:amp;)?q=sobrado"/);
+
+      const published = await search(jar, "sobrado", "&situacao=publicadas");
+      expect(published).toContain("Nenhum imóvel para “sobrado” nesta situação.");
+      expect(published).toContain('<input type="hidden" name="situacao" value="publicadas"');
+      expect(published).toMatch(/href="\/painel\/imoveis\?situacao=publicadas">\s*Limpar busca/);
+    });
+
+    it("sem resultado, diz o que foi buscado, com escape, e oferece limpar", async () => {
+      const jar = await loginWithLink(app, mailer, users.owner.email);
+      await seedTwo(jar);
+      const page = await search(jar, "<b>castelo");
+      expect(page).toContain("Nenhum imóvel para “&lt;b>castelo”.");
+      expect(outsideAttributes(page)).not.toContain("<b>castelo");
+      expect(page).toMatch(/href="\/painel\/imoveis">\s*Limpar busca/);
+    });
+
+    it("não busca pelos dados do proprietário", async () => {
+      const jar = await loginWithLink(app, mailer, users.owner.email);
+      const { first } = await seedTwo(jar);
+      const saved = await post(jar, `/painel/imoveis/${first}/proprietario`, {
+        name: "Zulmira Exemplo",
+        phone: "73999990000",
+        email: "zulmira@example.com",
+        notes: "",
+      });
+      expect(saved.statusCode).toBe(303);
+      for (const q of ["zulmira", "73999990000", "zulmira@example.com"]) {
+        expect(titles(await search(jar, q)), q).toEqual([]);
+      }
     });
   });
 

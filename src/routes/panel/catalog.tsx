@@ -57,6 +57,7 @@ import {
   formatPriceInput,
   isOfferPurpose,
   isPropertyType,
+  normalizeSearchText,
   OFFER_PURPOSE_LABELS,
   type OfferPurpose,
   PROPERTY_TYPE_LABELS,
@@ -85,6 +86,7 @@ import type { Role } from "../../db/schema.js";
 import type { MediaStorage } from "../../media/storage.js";
 import { findOwner } from "../../owners/owners.js";
 import { readReportLink, reportUrl } from "../../owners/report.js";
+import { shortCode } from "../../share/texts.js";
 import type { SiteSettings } from "../../site/settings.js";
 import { listTeam } from "../../site/team.js";
 import {
@@ -339,6 +341,21 @@ const LIST_FILTER_KEYS = Object.keys(LIST_FILTERS) as ListFilter[];
 const isListFilter = (value: string | undefined): value is ListFilter =>
   value !== undefined && value in LIST_FILTERS;
 
+/**
+ * Busca da lista (#255), sobre os imóveis que a pessoa já pode ver: cada
+ * palavra está no título, no bairro ou na referência, ou é o código do anúncio.
+ * Sem diferença de acento ou caixa. Os dados do proprietário não entram.
+ */
+function matchesSearch(property: PropertyWithOffers, search: string): boolean {
+  const { neighborhood, reference } = propertyLocation(property);
+  const text = normalizeSearchText([property.title, neighborhood, reference].join(" "));
+  const code = shortCode(property.id).toLowerCase();
+  return normalizeSearchText(search)
+    .replace(/^cod(?:igo)?[. ]+(?=[0-9a-f]{8}$)/, "")
+    .split(" ")
+    .every((word) => text.includes(word) || word === code);
+}
+
 const CitiesQuery = Type.Object(
   { uf: Type.String({ pattern: "^[A-Z]{2}$" }) },
   { additionalProperties: false },
@@ -377,6 +394,7 @@ const ListQuery = Type.Object(
   {
     aviso: Type.Optional(Type.String({ maxLength: 40 })),
     situacao: Type.Optional(Type.String({ maxLength: 20 })),
+    q: Type.Optional(Type.String({ maxLength: 120 })),
   },
   { additionalProperties: false },
 );
@@ -488,7 +506,15 @@ export const catalogRoutes: FastifyPluginAsyncTypebox<CatalogOptions> = async (
     ]);
     const notice = request.query.aviso ? NOTICES[request.query.aviso] : undefined;
     const filter = isListFilter(request.query.situacao) ? request.query.situacao : "todos";
-    const shown = list.filter((property) => LIST_FILTERS[filter].match(property));
+    const search = (request.query.q ?? "").trim();
+    const found = search === "" ? list : list.filter((item) => matchesSearch(item, search));
+    const shown = found.filter((property) => LIST_FILTERS[filter].match(property));
+    const listUrl = (key: ListFilter, q = "") => {
+      const query = new URLSearchParams();
+      if (key !== "todos") query.set("situacao", key);
+      if (q !== "") query.set("q", q);
+      return query.size === 0 ? base : `${base}?${query}`;
+    };
     const shell = panelShell(request, reply, name);
     const html = (
       <PanelPage shell={shell} title="Imóveis" current="imoveis">
@@ -518,10 +544,32 @@ export const catalogRoutes: FastifyPluginAsyncTypebox<CatalogOptions> = async (
           </div>
         ) : (
           <>
+            <form method="get" action={base} aria-label="Buscar imóveis" class="list-search">
+              {filter === "todos" ? "" : <input type="hidden" name="situacao" value={filter} />}
+              <input
+                type="search"
+                name="q"
+                value={search}
+                maxlength={120}
+                aria-label="Buscar por título, bairro, referência ou código"
+                placeholder="Título, bairro, referência ou código"
+              />
+              <button type="submit" class="btn btn-secondary">
+                <Icon name="search" />
+                Buscar
+              </button>
+              {search !== "" && shown.length > 0 ? (
+                <a class="btn btn-secondary" href={listUrl(filter)}>
+                  Limpar busca
+                </a>
+              ) : (
+                ""
+              )}
+            </form>
             <nav class="tabs" aria-label="Filtrar por situação">
               {LIST_FILTER_KEYS.map((key) => {
-                const total = list.filter((property) => LIST_FILTERS[key].match(property)).length;
-                const href = key === "todos" ? base : `${base}?situacao=${key}`;
+                const total = found.filter((property) => LIST_FILTERS[key].match(property)).length;
+                const href = listUrl(key, search);
                 return key === filter ? (
                   <a class="tab" href={href} aria-current="page">
                     <span>{LIST_FILTERS[key].label}</span>
@@ -539,7 +587,16 @@ export const catalogRoutes: FastifyPluginAsyncTypebox<CatalogOptions> = async (
                 );
               })}
             </nav>
-            {shown.length === 0 ? (
+            {shown.length === 0 && search !== "" ? (
+              <div class="empty">
+                <h2
+                  safe
+                >{`Nenhum imóvel para “${search}”${found.length > 0 ? " nesta situação" : ""}.`}</h2>
+                <a class="btn btn-secondary" href={listUrl(filter)}>
+                  Limpar busca
+                </a>
+              </div>
+            ) : shown.length === 0 ? (
               <p class="t2">Nenhum imóvel nesta situação.</p>
             ) : (
               <ul class="box prop-list">

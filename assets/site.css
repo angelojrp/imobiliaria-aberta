@@ -2398,6 +2398,15 @@ main.pn-main {
 }
 
 /* Lista de imóveis e de pessoas */
+.list-search {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.list-search input[type="search"] {
+  flex: 1 1 180px;
+  min-width: 0;
+}
 .tabs {
   display: flex;
   gap: 4px;
