@@ -296,7 +296,7 @@ describe("conexão com o marketplace por redirecionamento", async () => {
 
     for (const email of [users.assistant.email, broker.email]) {
       const other = await loginWithLink(app, mailer, email);
-      const csrf = await csrfToken(app, other, "/painel");
+      const csrf = await csrfToken(app, other, "/painel/seguranca");
       const post = await browse(app, other, {
         method: "POST",
         url: `${PANEL}/autorizar`,

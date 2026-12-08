@@ -196,7 +196,7 @@ describe("bairro padronizado e páginas por bairro (#176)", async () => {
   });
 
   async function post(jar: CookieJar, url: string, form: Record<string, string> = {}) {
-    const csrf = await csrfToken(app, jar, "/painel");
+    const csrf = await csrfToken(app, jar, "/painel/seguranca");
     return browse(app, jar, { method: "POST", url, form: { _csrf: csrf, ...form } });
   }
 

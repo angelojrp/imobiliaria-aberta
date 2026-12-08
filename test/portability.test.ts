@@ -774,7 +774,7 @@ describe("exportação e importação dos dados do site", async () => {
     it("assistente não importa, e o envio sem sessão ou sem CSRF é recusado", async () => {
       const archive = await zipBuffer([{ name: "x.txt", data: Buffer.from("x") }]);
       const assistant = await loginWithLink(target.app, target.mailer, users.assistant.email);
-      const csrf = await csrfToken(target.app, assistant, "/painel");
+      const csrf = await csrfToken(target.app, assistant, "/painel/seguranca");
       const body = multipart({ _csrf: csrf }, [
         { field: "pacote", filename: "a.zip", data: archive, type: "application/zip" },
       ]);

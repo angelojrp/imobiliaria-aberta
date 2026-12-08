@@ -428,7 +428,7 @@ describe("quem recebe os contatos do site (#168)", async () => {
       for (const email of [users_.assistant.email, bia.email]) {
         const jar = await loginWithLink(app, mailer, email);
         expect((await browse(app, jar, { url: "/painel/site/contatos" })).statusCode).toBe(403);
-        const csrf = csrfFrom((await browse(app, jar, { url: "/painel" })).body);
+        const csrf = csrfFrom((await browse(app, jar, { url: "/painel/seguranca" })).body);
         const post = await browse(app, jar, {
           method: "POST",
           url: "/painel/site/contatos",

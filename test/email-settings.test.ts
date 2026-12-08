@@ -383,7 +383,7 @@ describe("acesso à tela de e-mail de envio", async () => {
     const jar = await loginWithLink(app, mailer, assistant.email);
     const page = await browse(app, jar, { url: "/painel/email" });
     expect(page.statusCode).toBe(403);
-    const panel = await browse(app, jar, { url: "/painel" });
+    const panel = await browse(app, jar, { url: "/painel/seguranca" });
     expect(panel.body).not.toContain('href="/painel/email"');
     const response = await browse(app, jar, {
       method: "POST",

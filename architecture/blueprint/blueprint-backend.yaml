@@ -473,7 +473,8 @@ pending:
     - "Escopo: as pendências da tela e do resumo usam managedPropertiesFilter do ator; o corretor vê e recebe só as dos imóveis que mantém."
     - "Resumo semanal: ligado por padrão só para o dono (digestEnabledByDefault); cada pessoa liga ou desliga o próprio. Conta a semana fechada de segunda a domingo (fuso America/Sao_Paulo) contra a anterior, com as pendências do momento do envio; texto simples, assunto sem dado cadastrado, no máximo 10 linhas por grupo."
     - "Disparo (handbook de infra, §1): hook onResponse da aplicação, a partir de segunda às 7h, sem atrasar a resposta. Antes de enviar, cada pessoa tem a semana reivindicada por UPDATE condicional em weekly_digests (affectedRows = 1): nunca dois envios na mesma semana, mesmo com vários processos. Falha do SMTP depois da reivindicação perde o resumo daquela semana. Sem e-mail de envio, nada é reivindicado. Quem ganhou acesso na semana corrente espera a próxima segunda."
-    - "Sem e-mail de envio, a caixa do resumo no Início avisa e as pendências continuam na tela."
+    - "Preferências fora do Início (#254): 'Receber o resumo semanal' em Minha conta (/painel/seguranca) e o prazo de reconfirmação em E-mails e avisos (/painel/email, só o dono). Os dois POST voltam para essas telas."
+    - "Sem e-mail de envio, o aviso aparece uma vez por tela: o fixo do painel para o dono e, em Minha conta, o do resumo para os outros papéis. As pendências continuam no Início."
 
 # ─────────────────────────────────────────────────────────────────────────────
 # FICHA PARA IMPRIMIR E QR CODE DA PLACA (#155)

@@ -159,7 +159,9 @@ describe("identidade e contatos no painel", async () => {
     expect(storedFiles()).toHaveLength(0);
 
     const owner = await loginWithLink(app, mailer, users.owner.email);
-    expect((await browse(app, owner, { url: "/painel" })).body).toContain('href="/painel/site"');
+    expect((await browse(app, owner, { url: "/painel/configuracoes" })).body).toContain(
+      'href="/painel/site"',
+    );
     const page = await browse(app, owner, { url: "/painel/site" });
     expect(page.statusCode).toBe(200);
     expect(page.body).toContain('value="Imobiliária Exemplo"');

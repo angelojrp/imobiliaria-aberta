@@ -261,7 +261,7 @@ describe("pendências no início do painel e resumo semanal", async () => {
   it("o dono ajusta o prazo; os outros papéis não", async () => {
     await seed("Casa confirmada há 10 dias", daysAgo(10));
     const owner = await loginWithLink(app, mailer, seeded.owner.email);
-    const home = await browse(app, owner, { url: "/painel" });
+    const home = await browse(app, owner, { url: "/painel/email" });
     expect(home.body).toContain('action="/painel/pendencias/prazo"');
     expect(home.body).toContain(`value="${DEFAULT_STALE_DAYS}"`);
 
@@ -271,23 +271,24 @@ describe("pendências no início do painel e resumo semanal", async () => {
       url: "/painel/pendencias/prazo",
       form: { _csrf: csrf, dias: "0" },
     });
-    expect(invalid.headers.location).toBe("/painel?aviso=prazo-invalido");
-    expect((await browse(app, owner, { url: "/painel?aviso=prazo-invalido" })).body).toContain(
-      "Informe um prazo de 1 a 365 dias.",
-    );
+    expect(invalid.headers.location).toBe("/painel/email?aviso=prazo-invalido#reconfirmacao");
+    expect(
+      (await browse(app, owner, { url: "/painel/email?aviso=prazo-invalido" })).body,
+    ).toContain("Informe um prazo de 1 a 365 dias.");
 
     const saved = await browse(app, owner, {
       method: "POST",
       url: "/painel/pendencias/prazo",
       form: { _csrf: csrf, dias: "7" },
     });
-    expect(saved.headers.location).toBe("/painel?aviso=prazo-salvo#pendencias");
+    expect(saved.headers.location).toBe("/painel/email?aviso=prazo-salvo");
     const after = await browse(app, owner, { url: "/painel" });
     expect(after.body).toContain("Casa confirmada há 10 dias");
-    expect(after.body).toContain('value="7"');
+    expect(after.body).not.toContain('action="/painel/pendencias/prazo"');
+    expect((await browse(app, owner, { url: "/painel/email" })).body).toContain('value="7"');
 
     const assistant = await loginWithLink(app, mailer, seeded.assistant.email);
-    const assistantHome = await browse(app, assistant, { url: "/painel" });
+    const assistantHome = await browse(app, assistant, { url: "/painel/seguranca" });
     expect(assistantHome.body).not.toContain('action="/painel/pendencias/prazo"');
     const denied = await browse(app, assistant, {
       method: "POST",
@@ -315,27 +316,33 @@ describe("pendências no início do painel e resumo semanal", async () => {
     expect(await readDigestPreference(db, { id: broker.id, role: "broker" })).toBe(false);
 
     const owner = await loginWithLink(app, mailer, seeded.owner.email);
-    const home = await browse(app, owner, { url: "/painel" });
+    const home = await browse(app, owner, { url: "/painel/seguranca" });
     expect(home.body).toMatch(/name="receber" value="1" checked/);
     const off = await browse(app, owner, {
       method: "POST",
       url: "/painel/resumo-semanal",
       form: { _csrf: csrfFrom(home.body) },
     });
-    expect(off.headers.location).toBe("/painel?aviso=resumo-desligado");
+    expect(off.headers.location).toBe("/painel/seguranca?aviso=resumo-desligado");
     expect(await readDigestPreference(db, { id: seeded.owner.id, role: "owner" })).toBe(false);
-    expect((await browse(app, owner, { url: "/painel" })).body).not.toMatch(
+    expect((await browse(app, owner, { url: "/painel/seguranca" })).body).not.toMatch(
       /name="receber" value="1" checked/,
     );
 
+    // O assistente, desligado por padrão, também tem a opção.
+    const assistant = await loginWithLink(app, mailer, seeded.assistant.email);
+    expect((await browse(app, assistant, { url: "/painel/seguranca" })).body).toContain(
+      'action="/painel/resumo-semanal"',
+    );
+
     const jar = await loginWithLink(app, mailer, broker.email);
-    const brokerHome = await browse(app, jar, { url: "/painel" });
+    const brokerHome = await browse(app, jar, { url: "/painel/seguranca" });
     const on = await browse(app, jar, {
       method: "POST",
       url: "/painel/resumo-semanal",
       form: { _csrf: csrfFrom(brokerHome.body), receber: "1" },
     });
-    expect(on.headers.location).toBe("/painel?aviso=resumo-ligado");
+    expect(on.headers.location).toBe("/painel/seguranca?aviso=resumo-ligado");
     expect(await readDigestPreference(db, { id: broker.id, role: "broker" })).toBe(true);
     // A escolha do corretor não muda a do dono.
     expect(await readDigestPreference(db, { id: seeded.owner.id, role: "owner" })).toBe(false);
@@ -502,14 +509,25 @@ describe("painel sem e-mail de envio", async () => {
   const { app, db, mailer } = await createTestApp({}, { emailConfigured: false });
   afterAll(() => app.close());
 
-  it("avisa na caixa do resumo e as pendências continuam", async () => {
+  it("o aviso de e-mail não configurado aparece uma vez por tela", async () => {
     await resetCatalogData(db);
     await resetAuthData(db);
     const seeded = await seedUsers(db);
+    const count = (body: string) => body.match(/data-email-missing|data-digest-no-email/g)?.length;
     const owner = await loginWithLink(app, mailer, seeded.owner.email);
     const home = await browse(app, owner, { url: "/painel" });
-    expect(home.statusCode).toBe(200);
-    expect(home.body).toContain("data-digest-no-email");
     expect(home.body).toContain("Nenhuma pendência hoje.");
+    // Primeiro as pendências, depois os números.
+    expect(home.body.indexOf('id="pendencias"')).toBeLessThan(home.body.indexOf('class="stats"'));
+    expect(count(home.body)).toBe(1);
+    for (const url of ["/painel/seguranca", "/painel/email"]) {
+      expect(count((await browse(app, owner, { url })).body), url).toBe(1);
+    }
+    // O assistente não vê o aviso do dono, só o do próprio resumo.
+    const assistant = await loginWithLink(app, mailer, seeded.assistant.email);
+    expect(count((await browse(app, assistant, { url: "/painel" })).body)).toBeUndefined();
+    const account = await browse(app, assistant, { url: "/painel/seguranca" });
+    expect(account.body).toContain("data-digest-no-email");
+    expect(count(account.body)).toBe(1);
   });
 });
