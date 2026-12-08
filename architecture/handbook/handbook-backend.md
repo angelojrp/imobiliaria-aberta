@@ -96,6 +96,7 @@ export const offerRoutes: FastifyPluginAsyncTypebox<{ db: Database }> = async (a
 - Componentes com filhos usam `PropsWithChildren` de `@kitajs/html` (veja [`src/views/layout.tsx`](../../src/views/layout.tsx)).
 - Interatividade do painel com atributos `hx-*` do htmx. Sem `<script>` inline.
 - Responda HTML com `reply.type("text/html; charset=utf-8").send(html)`.
+- Página de erro (#274): responda com `reply.errorPage("not-found")` (ou `session-ended`, `owner-only`...) de [`src/routes/errors.ts`](../../src/routes/errors.ts), nunca com `text/plain`. Erro não tratado, CSRF vencido, limite de tentativas e endereço inválido já caem nela. Os textos são fixos, sem mensagem do erro nem valor da URL. JSON só para programas (`/api`, `/oauth`, feeds, `/healthz`, listas de municípios ou `Accept: application/json`). Com o banco fora do ar, sai a versão simples.
 - Retorno de uma ação (#274): `<Notice notice={...}>` de [`src/views/forms.tsx`](../../src/views/forms.tsx), com o tom obrigatório por `ok()`, `warn()` ou `err()`. O mapa `NOTICES` da tela é `Record<string, NoticeMessage>` e é lido só por `noticeFor(NOTICES, request.query.aviso)`. Formulário recusado usa `FORM_ERROR`, `INVALID_FORM`, `NOT_SAVED` ou `NOT_SAVED_FIELDS`.
 - Nome do site: leia de `site.identity()` ([`src/site/settings.ts`](../../src/site/settings.ts)), recebido nas opções do plugin. Não use `config.SITE_NAME`, que só vale antes da instalação.
 - Página do site público: envolva o conteúdo em `PublicPage` de [`src/views/site.tsx`](../../src/views/site.tsx), que monta o cabeçalho (faixa com as cidades, logotipo, menu e WhatsApp), o `<main id="conteudo">` e o rodapé com os contatos, já validados por `loadSiteIdentity`. Use `AgentBand` para o convite ao WhatsApp com a foto profissional e `EmptyState` para estados vazios. O menu vem de `sitePages()`: uma página nova só entra lá quando tem dados (a lista de bairros, #176, entra com `identity.hasNeighborhoods`; "Anuncie seu imóvel", #210, é um formulário e existe sempre). O `NavLinks` acrescenta no fim o link "Área do corretor" (`STAFF_LINK`, para `/painel`), sem depender de sessão: a página pública é igual para todos. Para o WhatsApp de um anúncio, o botão aponta para `contactPath()` de [`src/routes/listing.tsx`](../../src/routes/listing.tsx), que conta o clique e redireciona ([§8.2](#82-estatísticas-dos-anúncios-154)).
@@ -145,6 +146,7 @@ A autenticação usa o **Better Auth** (adaptador Drizzle, plugins de link por e
 | Endpoints do Better Auth (`/api/auth/*`) | rota-ponte em [`src/auth/fastify.ts`](../../src/auth/fastify.ts) |
 | Instalador (`/instalar`) | [`src/routes/installer.tsx`](../../src/routes/installer.tsx), com as verificações de ambiente em [`src/installer/environment.ts`](../../src/installer/environment.ts) |
 | Entrada (`/entrar`, `/entrar/link`, `/entrar/confirmar`) | [`src/routes/login.tsx`](../../src/routes/login.tsx) |
+| Volta à página pedida depois do login (`?voltar=`, #274) | [`src/auth/return-to.ts`](../../src/auth/return-to.ts) |
 | Painel (`/painel/*`) | [`src/routes/panel/`](../../src/routes/panel/index.tsx) |
 | Minha conta (`/painel/seguranca`, todos os papéis): perfil do corretor, passkeys, sessões, resumo semanal e Sair | [`src/routes/panel/security.tsx`](../../src/routes/panel/security.tsx) |
 | Usuários (`/painel/seguranca/usuarios`, só o dono), aberta por Configurações › Equipe e usuários | [`src/routes/panel/users.tsx`](../../src/routes/panel/users.tsx) |
@@ -209,6 +211,7 @@ Use em toda mudança que envolva autenticação, formulários, upload, dados pes
 - [ ] Rota nova do catálogo com o imóvel na URL fica dentro de `catalogRoutes` (ou de um plugin registrado por ele), para passar por `canManageProperty`, e entra na lista de rotas de `test/broker.test.ts`.
 - [ ] Instalador exige o código de instalação, e as mensagens das verificações de ambiente não expõem erros brutos, caminhos nem o `Host` da requisição. Só a requisição que criou o primeiro dono, ou a retomada com o código (antes da primeira passkey e nas 24 horas seguintes), abre a sessão dele.
 - [ ] Link de acesso de uso único, com validade curta, guardado como hash e sem o token no log (nem o texto do e-mail, quando o envio está desligado em produção).
+- [ ] Destino depois do login (`?voltar=`, #274) lido só por `safeReturnTo`: caminho de `/painel/`, nunca outra origem nem o retorno da conexão com o marketplace.
 - [ ] Entrada por provedor externo (marketplace, #37): só conta vinculada explicitamente, sem cadastro nem vínculo pelo e-mail; id_token conferido pelas chaves do provedor, com nonce e PKCE; o acesso local não depende do provedor estar no ar.
 
 **Entrada e saída**

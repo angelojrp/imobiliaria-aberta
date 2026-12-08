@@ -139,7 +139,7 @@ describe("agenda de visitas (#169)", async () => {
     it("pede sessão e aparece no menu", async () => {
       const anonymous = await app.inject({ url: "/painel/agenda" });
       expect(anonymous.statusCode).toBe(303);
-      expect(anonymous.headers.location).toBe("/entrar");
+      expect(anonymous.headers.location).toMatch(/^\/entrar(\?|$)/);
       const jar = await loginWithLink(app, mailer, team.assistant.email);
       const page = await browse(app, jar, { url: "/painel/agenda" });
       expect(page.statusCode).toBe(200);

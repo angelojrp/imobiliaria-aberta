@@ -355,7 +355,7 @@ describe("demandas no painel (#28)", async () => {
   it("recusa sem sessão e sem CSRF", async () => {
     const anonymous = await app.inject({ url: "/painel/demandas" });
     expect(anonymous.statusCode).toBe(303);
-    expect(anonymous.headers.location).toBe("/entrar");
+    expect(anonymous.headers.location).toMatch(/^\/entrar(\?|$)/);
     const post401 = await app.inject({
       method: "POST",
       url: "/painel/demandas",

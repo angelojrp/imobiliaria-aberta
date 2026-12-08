@@ -92,7 +92,7 @@ describe("cadastro de imóveis e ofertas no painel", async () => {
       async (url) => {
         const response = await app.inject({ url });
         expect(response.statusCode).toBe(303);
-        expect(response.headers.location).toBe("/entrar");
+        expect(response.headers.location).toMatch(/^\/entrar(\?|$)/);
       },
     );
 

@@ -9,6 +9,13 @@ import {
   clientMetadata,
   MARKETPLACE_PROVIDER_ID,
 } from "../auth/marketplace-login.js";
+import {
+  loginUrl,
+  MAX_RETURN_LENGTH,
+  PANEL_PATH,
+  RETURN_PARAM,
+  safeReturnTo,
+} from "../auth/return-to.js";
 import type { SiteSettings } from "../site/settings.js";
 import { CsrfField, err, Notice, type NoticeMessage, ok } from "../views/forms.js";
 import { Icon } from "../views/icons.js";
@@ -16,11 +23,15 @@ import { Layout } from "../views/layout.js";
 import { sendMarketplaceRedirect } from "../views/marketplace-redirect.js";
 import { PASSKEY_SCRIPTS } from "./assets.js";
 
+/** Destino depois do login (#274): lido só por safeReturnTo. */
+const ReturnTo = Type.Optional(Type.String({ maxLength: MAX_RETURN_LENGTH }));
+
 const LoginQuery = Type.Object(
   {
     error: Type.Optional(Type.String({ maxLength: 100 })),
     error_description: Type.Optional(Type.String({ maxLength: 500 })),
     saiu: Type.Optional(Type.String({ maxLength: 10 })),
+    voltar: ReturnTo,
   },
   { additionalProperties: false },
 );
@@ -29,17 +40,18 @@ const LinkBody = Type.Object(
   {
     _csrf: Type.Optional(Type.String({ maxLength: 200 })),
     email: Type.String({ format: "email", maxLength: 255 }),
+    voltar: ReturnTo,
   },
   { additionalProperties: false },
 );
 
-const CsrfBody = Type.Object(
-  { _csrf: Type.Optional(Type.String({ maxLength: 200 })) },
+const MarketplaceBody = Type.Object(
+  { _csrf: Type.Optional(Type.String({ maxLength: 200 })), voltar: ReturnTo },
   { additionalProperties: false },
 );
 
 const ConfirmQuery = Type.Object(
-  { token: Type.String({ pattern: "^[A-Za-z0-9_-]{16,128}$" }) },
+  { token: Type.String({ pattern: "^[A-Za-z0-9_-]{16,128}$" }), voltar: ReturnTo },
   { additionalProperties: false },
 );
 
@@ -73,12 +85,17 @@ function loginError(code: string | undefined): NoticeMessage | undefined {
   return err("Não foi possível entrar. Tente de novo.");
 }
 
+/** Leva o destino adiante nos formulários da entrada. */
+function ReturnField({ target }: { target: string | undefined }): JSX.Element {
+  return target ? <input type="hidden" name={RETURN_PARAM} value={target} /> : "";
+}
+
 /** Entrada no painel: passkey ou link de acesso por e-mail. */
 export const loginRoutes: FastifyPluginAsyncTypebox<LoginOptions> = async (
   app,
   { auth, site, mailer, baseUrl, marketplace },
 ) => {
-  const page = async (csrf: string, notice?: NoticeMessage) => {
+  const page = async (csrf: string, target: string | undefined, notice?: NoticeMessage) => {
     const siteName = (await site.identity()).name;
     return (
       <Layout title={`Entrar · ${siteName}`} scripts={PASSKEY_SCRIPTS}>
@@ -92,7 +109,12 @@ export const loginRoutes: FastifyPluginAsyncTypebox<LoginOptions> = async (
             <section class="stack">
               <h2>Entrar com passkey</h2>
               <p class="small t2">Use a digital, o rosto ou o PIN deste aparelho.</p>
-              <button type="button" class="btn btn-primary btn-block" data-passkey-login>
+              <button
+                type="button"
+                class="btn btn-primary btn-block"
+                data-passkey-login
+                data-passkey-next={target}
+              >
                 <Icon name="shield" />
                 Entrar com passkey
               </button>
@@ -111,6 +133,7 @@ export const loginRoutes: FastifyPluginAsyncTypebox<LoginOptions> = async (
                   </p>
                   <form method="post" action="/entrar/marketplace">
                     <CsrfField token={csrf} />
+                    <ReturnField target={target} />
                     <button type="submit" class="btn btn-secondary btn-block">
                       <Icon name="external" />
                       Entrar com Google
@@ -134,6 +157,7 @@ export const loginRoutes: FastifyPluginAsyncTypebox<LoginOptions> = async (
               )}
               <form method="post" action="/entrar/link" class="stack">
                 <CsrfField token={csrf} />
+                <ReturnField target={target} />
                 <label>
                   E-mail <input name="email" type="email" required maxlength="255" />
                 </label>
@@ -150,11 +174,15 @@ export const loginRoutes: FastifyPluginAsyncTypebox<LoginOptions> = async (
   };
 
   app.get("/entrar", { schema: { querystring: LoginQuery } }, async (request, reply) => {
-    if (await loadPanelContext(auth, request, reply)) return reply.redirect("/painel", 303);
+    const target = safeReturnTo(request.query.voltar);
+    if (await loadPanelContext(auth, request, reply))
+      return reply.redirect(target ?? PANEL_PATH, 303);
     const message = request.query.saiu
       ? ok("Você saiu do painel.")
       : loginError(request.query.error);
-    return reply.type("text/html; charset=utf-8").send(await page(reply.generateCsrf(), message));
+    return reply
+      .type("text/html; charset=utf-8")
+      .send(await page(reply.generateCsrf(), target, message));
   });
 
   app.post(
@@ -168,17 +196,19 @@ export const loginRoutes: FastifyPluginAsyncTypebox<LoginOptions> = async (
     async (request, reply) => {
       reply.type("text/html; charset=utf-8");
       const csrf = reply.generateCsrf();
+      // Com o formulário recusado, o corpo não foi conferido: safeReturnTo aceita qualquer valor.
+      const target = safeReturnTo((request.body as { voltar?: unknown } | null)?.voltar);
       if (request.validationError) {
-        return reply.code(400).send(await page(csrf, err("Informe um e-mail válido.")));
+        return reply.code(400).send(await page(csrf, target, err("Informe um e-mail válido.")));
       }
-      await sendAccessLink(auth, request, request.body.email);
+      await sendAccessLink(auth, request, request.body.email, target);
       // Mesma resposta exista ou não o e-mail: não revela quem tem acesso.
       const message = mailer.isConfigured()
         ? ok("Se este e-mail tiver acesso ao painel, enviamos um link. Ele vale por 15 minutos.")
         : err(
             "O e-mail de envio deste site não está configurado: nenhum link foi enviado. Entre com a passkey.",
           );
-      return reply.send(await page(csrf, message));
+      return reply.send(await page(csrf, target, message));
     },
   );
 
@@ -197,18 +227,19 @@ export const loginRoutes: FastifyPluginAsyncTypebox<LoginOptions> = async (
     app.post(
       "/entrar/marketplace",
       {
-        schema: { body: CsrfBody },
+        schema: { body: MarketplaceBody },
         preValidation: app.csrfProtection,
         config: { rateLimit: { max: 10, timeWindow: "15 minutes" } },
       },
       async (request, reply) => {
+        const target = safeReturnTo(request.body.voltar);
         try {
           const result = await auth.api.signInSocial({
             headers: authHeaders(request),
             body: {
               provider: MARKETPLACE_PROVIDER_ID,
-              callbackURL: "/painel",
-              errorCallbackURL: "/entrar",
+              callbackURL: target ?? PANEL_PATH,
+              errorCallbackURL: loginUrl(target),
               disableRedirect: true,
             },
             returnHeaders: true,
@@ -230,6 +261,7 @@ export const loginRoutes: FastifyPluginAsyncTypebox<LoginOptions> = async (
     { schema: { querystring: ConfirmQuery } },
     async (request, reply) => {
       const siteName = (await site.identity()).name;
+      const target = safeReturnTo(request.query.voltar);
       const html = (
         <Layout title={`Entrar · ${siteName}`}>
           <main class="auth">
@@ -241,8 +273,8 @@ export const loginRoutes: FastifyPluginAsyncTypebox<LoginOptions> = async (
               <p class="t2">Confirme para entrar no painel com este link de acesso.</p>
               <form method="get" action={`${AUTH_BASE_PATH}/magic-link/verify`}>
                 <input type="hidden" name="token" value={request.query.token} />
-                <input type="hidden" name="callbackURL" value="/painel" />
-                <input type="hidden" name="errorCallbackURL" value="/entrar" />
+                <input type="hidden" name="callbackURL" value={target ?? PANEL_PATH} />
+                <input type="hidden" name="errorCallbackURL" value={loginUrl(target)} />
                 <button type="submit" class="btn btn-primary btn-block">
                   Entrar no painel
                 </button>

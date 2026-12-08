@@ -134,7 +134,7 @@ describe("identidade e contatos no painel", async () => {
   it("exige sessão e restringe a tela ao dono", async () => {
     const anonymous = await app.inject({ url: "/painel/site" });
     expect(anonymous.statusCode).toBe(303);
-    expect(anonymous.headers.location).toBe("/entrar");
+    expect(anonymous.headers.location).toMatch(/^\/entrar(\?|$)/);
     const anonymousPost = await app.inject({
       method: "POST",
       url: "/painel/site",

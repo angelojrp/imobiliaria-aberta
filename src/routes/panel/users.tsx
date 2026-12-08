@@ -305,10 +305,7 @@ export const userRoutes: FastifyPluginAsyncTypebox<UsersOptions> = async (
       if (result === "self") return reply.redirect(back("proprio-usuario"), 303);
       if (result === "not-found") return reply.redirect(back("nao-encontrado"), 303);
       if (result === "not-owner") {
-        return reply
-          .code(403)
-          .type("text/plain; charset=utf-8")
-          .send("Ação restrita ao dono da instalação.");
+        return reply.errorPage("owner-only");
       }
       request.log.info("painel: acesso removido");
       return reply.redirect(back("usuario-removido"), 303);

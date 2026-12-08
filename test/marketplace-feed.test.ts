@@ -283,7 +283,7 @@ describe("feed do marketplace", async () => {
     it("exige sessão", async () => {
       const response = await app.inject({ method: "GET", url: "/painel/marketplace" });
       expect(response.statusCode).toBe(303);
-      expect(response.headers.location).toBe("/entrar");
+      expect(response.headers.location).toMatch(/^\/entrar(\?|$)/);
     });
 
     it("é só do dono: assistente e corretor recebem 403", async () => {

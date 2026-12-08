@@ -31,6 +31,7 @@ import { calendarFeedRoutes } from "./routes/calendar.js";
 import { contactRoutes } from "./routes/contact.js";
 import { demoHook, demoRoutes, hideDemoContacts } from "./routes/demo.js";
 import { contactErasureRoutes } from "./routes/erasure.js";
+import { registerErrorPages } from "./routes/errors.js";
 import { healthRoutes } from "./routes/health.js";
 import { homeRoutes } from "./routes/home.js";
 import { identityImageRoutes } from "./routes/identity.js";
@@ -190,6 +191,11 @@ export async function buildApp(
     }
   });
 
+  // Identidade do site (instalador e painel); SITE_NAME vale até a instalação.
+  const site = createSiteSettings(db, config.SITE_NAME, config.DEMO_MODE);
+  // Antes das rotas: cada plugin herda o tratador de erros daqui (#274).
+  registerErrorPages(app, { site, baseUrl: config.BASE_URL });
+
   await app.register(fastifyFormbody);
   await app.register(fastifyCookie, { secret: config.AUTH_SECRET });
   await app.register(fastifyCsrfProtection, {
@@ -239,8 +245,6 @@ export async function buildApp(
     });
   }
 
-  // Identidade do site (instalador e painel); SITE_NAME vale até a instalação.
-  const site = createSiteSettings(db, config.SITE_NAME, config.DEMO_MODE);
   if (demo) await app.register(demoRoutes, { site, wizardUrl: config.UPDATE_WIZARD_URL });
 
   await app.register(healthRoutes, { db });

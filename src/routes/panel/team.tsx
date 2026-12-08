@@ -467,8 +467,7 @@ export const teamPanelRoutes: FastifyPluginAsyncTypebox<TeamRoutesOptions> = asy
   const back = (reply: FastifyReply, path: string, notice: NoticeCode) =>
     reply.redirect(`${path}?aviso=${notice}`, 303);
   const noticeOf = (code: string | undefined) => noticeFor(NOTICES, code);
-  const notFound = (reply: FastifyReply) =>
-    reply.code(404).type("text/plain; charset=utf-8").send("Pessoa não encontrada.");
+  const notFound = (reply: FastifyReply) => reply.errorPage("not-found");
 
   // Limites do multipart estourados antes do handler: volta à página da pessoa com a mensagem.
   app.setErrorHandler(async (error, request, reply) => {

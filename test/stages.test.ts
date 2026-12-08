@@ -389,7 +389,7 @@ describe("etapas dos contatos (#170)", async () => {
       const id = await seedContact(sale.id);
       const anonymous = await app.inject({ url: `/painel/contatos/${id}/etapa` });
       expect(anonymous.statusCode).toBe(303);
-      expect(anonymous.headers.location).toBe("/entrar");
+      expect(anonymous.headers.location).toMatch(/^\/entrar(\?|$)/);
       const jar = await loginWithLink(app, mailer, team.owner.email);
       const noToken = await browse(app, jar, {
         method: "POST",

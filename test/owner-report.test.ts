@@ -204,7 +204,7 @@ describe("relatório ao proprietário por link privado (#177)", async () => {
       expect(post.statusCode).toBe(401);
       const get = await app.inject({ url: `/painel/imoveis/${id}/proprietario/relatorio/revogar` });
       expect(get.statusCode).toBe(303);
-      expect(get.headers.location).toBe("/entrar");
+      expect(get.headers.location).toMatch(/^\/entrar(\?|$)/);
       expect(await db.select().from(ownerReportLinks)).toHaveLength(0);
     });
 
