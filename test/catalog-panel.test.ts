@@ -313,6 +313,22 @@ describe("cadastro de imóveis e ofertas no painel", async () => {
     expect(await home()).toContain(listing.title);
   });
 
+  it("liga a edição à página do anúncio só com oferta publicada e disponível (#248)", async () => {
+    const jar = await loginWithLink(app, mailer, users.assistant.email);
+    const id = await createListing(jar);
+    const url = `/painel/imoveis/${id}`;
+    expect((await browse(app, jar, { url })).body).not.toContain("Ver anúncio");
+
+    const offer = await offerOf(id);
+    await post(jar, `${url}/ofertas/${offer.id}/publicar`);
+    expect((await browse(app, jar, { url })).body).toMatch(
+      new RegExp(`href="/imoveis/${id}"[^>]*>(?:(?!</a>)[^])*Ver anúncio`),
+    );
+
+    await post(jar, `${url}/ofertas/${offer.id}/indisponivel`);
+    expect((await browse(app, jar, { url })).body).not.toContain("Ver anúncio");
+  });
+
   it("confirma a disponibilidade e tira do site a oferta indisponível", async () => {
     const jar = await loginWithLink(app, mailer, users.assistant.email);
     const id = await createListing(jar);
