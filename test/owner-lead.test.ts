@@ -390,7 +390,7 @@ describe("pedido do proprietário pelo site (#210)", async () => {
       const stage = await browse(app, jar, { url: `/painel/contatos/${id}/etapa?etapa=lost` });
       expect(stage.body).toContain("Fechou com outro corretor");
       expect(await listOpenContacts(db, ownerActor())).toHaveLength(0);
-      const agenda = await browse(app, jar, { url: `/painel/agenda?contato=${id}` });
+      const agenda = await browse(app, jar, { url: `/painel/agenda/nova?contato=${id}` });
       expect(agenda.statusCode).toBe(200);
       expect(agenda.body).not.toContain("Olga Prado");
     });
