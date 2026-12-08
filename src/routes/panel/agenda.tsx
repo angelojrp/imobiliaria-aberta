@@ -43,7 +43,7 @@ import {
   type VisitSummary,
 } from "../../agenda/visits.js";
 import type { CatalogActor } from "../../catalog/access.js";
-import { findContact, listOpenContacts } from "../../contacts/contacts.js";
+import { findContact, isListingContact, listOpenContacts } from "../../contacts/contacts.js";
 import { FREE_TEXT_GUIDANCE, RETENTION_MONTHS } from "../../contacts/model.js";
 import type { Database } from "../../db/client.js";
 import type { SiteSettings } from "../../site/settings.js";
@@ -331,7 +331,7 @@ export const agendaPanelRoutes: FastifyPluginAsyncTypebox<AgendaPanelOptions> = 
   async function presetContact(actor: CatalogActor, id: string | undefined) {
     if (!id || !UUID.test(id)) return undefined;
     const contact = await findContact(db, actor, id);
-    if (!contact) return undefined;
+    if (!contact || !isListingContact(contact)) return undefined;
     return {
       id: contact.id,
       name: contact.name,

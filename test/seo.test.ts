@@ -122,6 +122,7 @@ describe("mapa do site, robots e dados estruturados", async () => {
         `${TEST_BASE_URL}/`,
         `${TEST_BASE_URL}/?finalidade=sale`,
         `${TEST_BASE_URL}/bairros`,
+        `${TEST_BASE_URL}/anuncie-seu-imovel`,
         `${TEST_BASE_URL}/contato`,
         `${TEST_BASE_URL}/bairros/centro`,
         `${TEST_BASE_URL}/imoveis/${live.id}`,
@@ -176,7 +177,11 @@ describe("mapa do site, robots e dados estruturados", async () => {
 
     it("sem anúncios, traz só o início e as páginas que existem", async () => {
       const { body } = await app.inject({ url: "/sitemap.xml" });
-      expect(sitemapLocs(body)).toEqual([`${TEST_BASE_URL}/`, `${TEST_BASE_URL}/contato`]);
+      expect(sitemapLocs(body)).toEqual([
+        `${TEST_BASE_URL}/`,
+        `${TEST_BASE_URL}/anuncie-seu-imovel`,
+        `${TEST_BASE_URL}/contato`,
+      ]);
     });
 
     it("lista a busca por aluguel só quando há oferta de aluguel no ar", async () => {

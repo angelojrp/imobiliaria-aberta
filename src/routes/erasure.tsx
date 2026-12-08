@@ -75,7 +75,8 @@ export const contactErasureRoutes: FastifyPluginAsyncTypebox<ErasureOptions> = a
         <h1 id="apagar-h">Link sem dados</h1>
         <p>Não encontramos dados para este link. Eles podem já ter sido apagados.</p>
         <p>
-          <a href="/privacidade">Como cuidamos dos seus dados</a>
+          Se você pediu para anunciar um imóvel e ele já foi cadastrado, peça a exclusão pelos
+          canais da página <a href="/privacidade">Como cuidamos dos seus dados</a>.
         </p>
       </>,
     );
@@ -107,7 +108,7 @@ export const contactErasureRoutes: FastifyPluginAsyncTypebox<ErasureOptions> = a
         <>
           <h1 id="apagar-h">Apagar meus dados</h1>
           <p>
-            Vamos apagar seu nome, telefone, e-mail e a mensagem do pedido que você fez no anúncio.
+            Vamos apagar seu nome, telefone, e-mail e a mensagem do pedido que você fez neste site.
             Depois disso, o corretor não consegue mais ver quem pediu. Isso não pode ser desfeito.
           </p>
           <div class="dlg-acts">
@@ -151,7 +152,7 @@ export const contactErasureRoutes: FastifyPluginAsyncTypebox<ErasureOptions> = a
             <Icon name="check-circle" />
             <span>
               Apagamos seus dados deste pedido. Se você ainda quiser falar com a gente, é só fazer
-              um novo pedido no anúncio.
+              um novo pedido pelo site.
             </span>
           </div>
         </>,

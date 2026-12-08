@@ -3076,6 +3076,25 @@ form.inline {
   align-self: flex-start;
   margin-top: 8px;
 }
+/* Anuncie seu imóvel (#210). */
+.owner-lead {
+  max-width: 640px;
+  margin-bottom: 32px;
+}
+.owner-lead p {
+  margin: 0;
+}
+.owner-lead [data-city-refresh] {
+  align-self: flex-start;
+}
+[data-city-refresh][hidden] {
+  display: none;
+}
+.owner-lead-size {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 16px;
+}
 /* Alerta de imóvel novo na busca sem resultado (#175, P07). */
 .alert-req {
   max-width: 640px;
@@ -3205,7 +3224,8 @@ form.inline {
   font-weight: 700;
   line-height: 1.2;
 }
-.seg {
+/* Alternância por links (Lista / Etapas); o .seg com opções de formulário fica na grade. */
+nav.seg {
   display: inline-flex;
   align-self: flex-start;
   border: 1px solid var(--line);
@@ -3472,14 +3492,8 @@ form.inline {
   .hdr-bar .wrap {
     min-height: 80px;
   }
-  .hdr-nav {
-    display: flex;
-  }
   .hdr-cta {
     display: inline-flex;
-  }
-  .menu {
-    display: none;
   }
   .hero {
     padding: 32px 0 16px;
@@ -3807,4 +3821,14 @@ form.inline {
 .stats-fields {
   margin: 0;
   padding-left: 20px;
+}
+
+/* Menu do cabeçalho em linha: com todas as páginas (#210), só cabe a partir daqui. */
+@media (min-width: 1100px) {
+  .hdr-nav {
+    display: flex;
+  }
+  .menu {
+    display: none;
+  }
 }

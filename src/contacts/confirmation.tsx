@@ -61,7 +61,7 @@ export function listingLink(baseUrl: string, listing: PublicListing): string {
   return absolute(baseUrl, `/imoveis/${listing.id}?finalidade=${listing.featured.purpose}`);
 }
 
-function firstName(name: string): string {
+export function firstName(name: string): string {
   return name.split(" ")[0] ?? name;
 }
 
@@ -73,7 +73,7 @@ export function listingPlace(listing: PublicListing): string {
     .join(" · ");
 }
 
-function replyLine(reply: ReplyContact): string {
+export function replyLine(reply: ReplyContact): string {
   return reply.phone ? `${reply.name}, pelo telefone ${formatWhatsapp(reply.phone)}` : reply.name;
 }
 
@@ -191,7 +191,7 @@ export function PropertyCard({
   );
 }
 
-function Fact({ label, value }: { label: string; value: string }): JSX.Element {
+export function Fact({ label, value }: { label: string; value: string }): JSX.Element {
   return (
     <tr>
       <td style={`padding:4px 12px 4px 0;font-size:13px;color:${MUTED};${FONT}`} valign="top" safe>

@@ -40,6 +40,7 @@ import { loginRoutes } from "./routes/login.js";
 import { maintenanceHook } from "./routes/maintenance.js";
 import { marketplaceFeedRoutes } from "./routes/marketplace-feed.js";
 import { neighborhoodRoutes } from "./routes/neighborhoods.js";
+import { ownerLeadRoutes } from "./routes/owner-lead.js";
 import { ownerReportRoutes } from "./routes/owner-report.js";
 import { panelRoutes } from "./routes/panel/index.js";
 import { publicPhotoRoutes } from "./routes/photos.js";
@@ -71,6 +72,8 @@ export interface AppDeps {
   retention?: boolean;
   /** Teto global de pedidos do anúncio por hora; os testes passam um menor. */
   contactCap?: GlobalCap;
+  /** Teto global de pedidos de proprietários por hora (#210); os testes passam um menor. */
+  ownerLeadCap?: GlobalCap;
   /** Teto global de alertas criados por hora (#175); os testes passam um menor. */
   alertCap?: GlobalCap;
   /**
@@ -133,6 +136,7 @@ export async function buildApp(
     fetch,
     retention = true,
     contactCap,
+    ownerLeadCap,
     alertCap = createGlobalCap(ALERT_HOURLY_CAP),
     alertDispatch = true,
     weeklyDigest = true,
@@ -254,6 +258,14 @@ export async function buildApp(
     baseUrl: config.BASE_URL,
     secret: config.AUTH_SECRET,
     ...(contactCap ? { contactCap } : {}),
+    background: backgroundTasks,
+  });
+  await app.register(ownerLeadRoutes, {
+    db,
+    site,
+    baseUrl: config.BASE_URL,
+    secret: config.AUTH_SECRET,
+    ...(ownerLeadCap ? { cap: ownerLeadCap } : {}),
     background: backgroundTasks,
   });
   await app.register(neighborhoodRoutes, { db, site, baseUrl: config.BASE_URL });

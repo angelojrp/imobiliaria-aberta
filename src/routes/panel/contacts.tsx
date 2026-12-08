@@ -21,6 +21,12 @@ import {
   RETENTION_MONTHS,
   requestSummary,
 } from "../../contacts/model.js";
+import {
+  leadPurposeText,
+  leadSizeText,
+  OWNER_LEAD_PURPOSE_VALUES,
+} from "../../contacts/owner-lead.js";
+import { convertedProperty, convertOwnerLead } from "../../contacts/owner-leads.js";
 import type { Database } from "../../db/client.js";
 import { formatWhatsapp, type SiteSettings, whatsappUrl } from "../../site/settings.js";
 import { trafficSourceLabel } from "../../stats/model.js";
@@ -36,7 +42,7 @@ import {
   type StageFormErrors,
   whenText,
 } from "../../views/contacts.js";
-import { formatDate, Notice } from "../../views/forms.js";
+import { CsrfField, formatDate, Notice } from "../../views/forms.js";
 import { Icon } from "../../views/icons.js";
 import {
   ConfirmContent,
@@ -117,6 +123,10 @@ const CsrfBody = Type.Object(
 /** Mensagem pronta do "Responder no WhatsApp". */
 function replyMessage(contact: ContactDetail, siteName: string): string {
   const first = contact.name.split(" ")[0] ?? contact.name;
+  if (contact.lead) {
+    return `Olá, ${first}! Aqui é de ${siteName}, sobre o imóvel que você quer ${OWNER_LEAD_PURPOSE_VALUES[contact.lead.purpose]}: ${contact.propertyTitle}.`;
+  }
+  if (!contact.propertyId) return `Olá, ${first}! Aqui é de ${siteName}, sobre o seu pedido.`;
   return `Olá, ${first}! Aqui é de ${siteName}, sobre o seu pedido do imóvel "${contact.propertyTitle}" (cód. ${listingCode(contact.propertyId)}).`;
 }
 
@@ -124,7 +134,8 @@ function replyMessage(contact: ContactDetail, siteName: string): string {
  * Contatos do painel (/painel/contatos, #166, protótipo P06): pedidos de visita
  * e de informação feitos no anúncio, acompanhados por etapa até o fechamento
  * (#170, protótipo P20), em lista ou em quadro, e o "Apagar agora". Dono e assistente veem todos; o corretor, só os dos imóveis que ele
- * mantém (ADR-011 §2). Contato alheio, inexistente, apagado ou com id
+ * mantém e os atribuídos a ele (ADR-011 §2). O pedido do proprietário (#210) é um
+ * contato de captação, com o "Converter em imóvel". Contato alheio, inexistente, apagado ou com id
  * malformado: o mesmo 404.
  */
 export const contactPanelRoutes: FastifyPluginAsyncTypebox<ContactPanelOptions> = async (
@@ -159,6 +170,14 @@ export const contactPanelRoutes: FastifyPluginAsyncTypebox<ContactPanelOptions> 
   const load = (request: FastifyRequest, id: string) =>
     UUID.test(id) ? findContact(db, catalogActorOf(request), id) : Promise.resolve(null);
 
+  /** Contato já convertido em imóvel (#210): leva ao imóvel que o ator mantém; senão, o 404. */
+  const convertedOrHidden = async (request: FastifyRequest, reply: FastifyReply, id: string) => {
+    const propertyId = UUID.test(id)
+      ? await convertedProperty(db, catalogActorOf(request), id)
+      : null;
+    return propertyId ? reply.redirect(`/painel/imoveis/${propertyId}`, 303) : hidden(reply);
+  };
+
   app.get("/", { schema: { querystring: ListQuery } }, async (request, reply) => {
     const actor = catalogActorOf(request);
     const board = request.query.vista === "etapas";
@@ -187,7 +206,8 @@ export const contactPanelRoutes: FastifyPluginAsyncTypebox<ContactPanelOptions> 
       >
         <PanelHead title="Contatos" />
         <p class="t2">
-          Pedidos de visita e de informação feitos pelo site.
+          Pedidos de visita e de informação feitos pelo site e de proprietários que querem anunciar
+          o imóvel (captação).
           {actor.role === "broker"
             ? " Você vê os contatos dos imóveis que atende e os que chegaram para você."
             : " Cada corretor vê os contatos dos próprios imóveis e os que chegaram para ele."}
@@ -265,7 +285,9 @@ export const contactPanelRoutes: FastifyPluginAsyncTypebox<ContactPanelOptions> 
                   <Icon name="chat" size={28} />
                 </span>
                 <h2>Nenhum contato nesta etapa.</h2>
-                <p>Os pedidos feitos no anúncio de um imóvel aparecem aqui.</p>
+                <p>
+                  Os pedidos feitos no anúncio de um imóvel e em Anuncie seu imóvel aparecem aqui.
+                </p>
               </div>
             ) : (
               <ul class="box lead-list">
@@ -285,7 +307,7 @@ export const contactPanelRoutes: FastifyPluginAsyncTypebox<ContactPanelOptions> 
                     <span class="lead-when">
                       <ContactStatusChip status={contact.status} />
                       <span class="small t2" safe>
-                        {lostReasonText(contact.lostReason) ?? whenText(contact.createdAt, now)}
+                        {lostReasonText(contact) ?? whenText(contact.createdAt, now)}
                       </span>
                     </span>
                   </li>
@@ -304,7 +326,7 @@ export const contactPanelRoutes: FastifyPluginAsyncTypebox<ContactPanelOptions> 
     { schema: { params: Params, querystring: DetailQuery } },
     async (request, reply) => {
       const contact = await load(request, request.params.id);
-      if (!contact) return hidden(reply);
+      if (!contact) return convertedOrHidden(request, reply, request.params.id);
       const identity = await site.identity();
       const shell = panelShell(request, reply, identity.name);
       const notice = request.query.aviso ? NOTICES[request.query.aviso] : undefined;
@@ -312,7 +334,7 @@ export const contactPanelRoutes: FastifyPluginAsyncTypebox<ContactPanelOptions> 
       const chat = `${whatsappUrl(contact.phone)}?text=${encodeURIComponent(replyMessage(contact, identity.name))}`;
       const now = new Date();
       const step = nextStep(contact, now);
-      const lostReason = lostReasonText(contact.lostReason);
+      const lostReason = lostReasonText(contact);
       const html = await (
         <PanelPage shell={shell} title={contact.name} current="contatos">
           <PanelHead title={contact.name} back={{ href: BASE, label: "Contatos" }} />
@@ -334,15 +356,27 @@ export const contactPanelRoutes: FastifyPluginAsyncTypebox<ContactPanelOptions> 
             <dl class="dl">
               <div>
                 <dt>Pedido</dt>
-                <dd safe>{requestSummary(contact.kind, contact.period)}</dd>
+                <dd safe>
+                  {contact.lead
+                    ? `Captação · ${leadPurposeText(contact.lead.purpose).toLocaleLowerCase("pt-BR")}`
+                    : requestSummary(contact.kind, contact.period)}
+                </dd>
               </div>
               <div>
                 <dt>Imóvel</dt>
-                <dd>
-                  <a href={`/painel/imoveis/${contact.propertyId}`} safe>
-                    {`${contact.propertyTitle} (cód. ${listingCode(contact.propertyId)})`}
-                  </a>
-                </dd>
+                {contact.propertyId ? (
+                  <dd>
+                    <a href={`/painel/imoveis/${contact.propertyId}`} safe>
+                      {`${contact.propertyTitle} (cód. ${listingCode(contact.propertyId)})`}
+                    </a>
+                  </dd>
+                ) : (
+                  <dd safe>
+                    {[contact.propertyTitle, contact.lead ? leadSizeText(contact.lead) : ""]
+                      .filter(Boolean)
+                      .join(" · ")}
+                  </dd>
+                )}
               </div>
               <div>
                 <dt>Telefone</dt>
@@ -380,19 +414,37 @@ export const contactPanelRoutes: FastifyPluginAsyncTypebox<ContactPanelOptions> 
                 <dt>Atendido por</dt>
                 <dd safe>{contact.assignedName ?? "Número da imobiliária"}</dd>
               </div>
-              <div>
-                <dt>Responsável pelo imóvel</dt>
-                <dd safe>{contact.responsibleName ?? "Sem responsável"}</dd>
-              </div>
+              {contact.lead ? (
+                ""
+              ) : (
+                <div>
+                  <dt>Responsável pelo imóvel</dt>
+                  <dd safe>{contact.responsibleName ?? "Sem responsável"}</dd>
+                </div>
+              )}
             </dl>
             <a class="btn btn-primary" href={chat} rel="noopener noreferrer">
               <Icon name="chat" />
               Responder no WhatsApp
             </a>
-            <a class="btn btn-secondary" href={`/painel/agenda?contato=${contact.id}#marcar`}>
-              <Icon name="calendar" />
-              Marcar visita
-            </a>
+            {contact.lead ? (
+              <form class="stack" method="post" action={`${url}/converter`}>
+                <CsrfField token={shell.csrf} />
+                <button class="btn btn-secondary" type="submit">
+                  <Icon name="house" />
+                  Converter em imóvel
+                </button>
+                <span class="hint">
+                  Cria o imóvel em rascunho e leva o nome, o telefone, o e-mail e a mensagem para a
+                  seção Proprietário dele. O contato sai desta lista.
+                </span>
+              </form>
+            ) : (
+              <a class="btn btn-secondary" href={`/painel/agenda?contato=${contact.id}#marcar`}>
+                <Icon name="calendar" />
+                Marcar visita
+              </a>
+            )}
             {step ? (
               <p class="lead-next">
                 <b>Próximo passo:</b> <span safe>{step}</span>
@@ -414,7 +466,9 @@ export const contactPanelRoutes: FastifyPluginAsyncTypebox<ContactPanelOptions> 
               Mudar etapa
             </a>
             <p class="small t2">
-              {`Os dados de contato são apagados ${RETENTION_MONTHS} meses depois do encerramento.`}
+              {contact.lead
+                ? `Os dados de contato são apagados ${RETENTION_MONTHS} meses depois do encerramento, se o pedido não virar imóvel.`
+                : `Os dados de contato são apagados ${RETENTION_MONTHS} meses depois do encerramento.`}
             </p>
             <div class="row">
               <ConfirmLink
@@ -469,6 +523,7 @@ export const contactPanelRoutes: FastifyPluginAsyncTypebox<ContactPanelOptions> 
           <StageForm
             action={`${url}/etapa`}
             csrf={shell.csrf}
+            kind={contact.kind}
             status={form.status}
             lostReason={form.lostReason}
             errors={form.errors ?? {}}
@@ -530,6 +585,21 @@ export const contactPanelRoutes: FastifyPluginAsyncTypebox<ContactPanelOptions> 
         back ? `${BASE}?vista=etapas&aviso=etapa` : `${BASE}/${contact.id}?aviso=etapa`,
         303,
       );
+    },
+  );
+
+  // "Converter em imóvel" (#210): o segundo clique cai no imóvel já criado.
+  app.post(
+    "/:id/converter",
+    { schema: { params: Params, body: CsrfBody } },
+    async (request, reply) => {
+      const { id } = request.params;
+      const propertyId = UUID.test(id)
+        ? await convertOwnerLead(db, catalogActorOf(request), id)
+        : null;
+      if (!propertyId) return convertedOrHidden(request, reply, id);
+      request.log.info("catálogo: imóvel criado de um contato de captação");
+      return reply.redirect(`/painel/imoveis/${propertyId}?aviso=captacao`, 303);
     },
   );
 

@@ -91,7 +91,8 @@ Texto nunca abaixo de 13 px.
 
 - Conteúdo até **1200 px**, centralizado, com margem lateral de **16 px** no celular e **32 px** a partir de 880 px.
 - **560 px:** grades de cartões, equipe e fotos passam a 2 colunas.
-- **880 px:** cabeçalho com menu e botão de WhatsApp, hero em 2 colunas, cartões em 3 colunas, equipe em 4, anúncio com coluna lateral fixa, painel com menu lateral.
+- **880 px:** cabeçalho com botão de WhatsApp, hero em 2 colunas, cartões em 3 colunas, equipe em 4, anúncio com coluna lateral fixa, painel com menu lateral.
+- **1100 px:** menu do cabeçalho em linha; abaixo disso, no botão de menu.
 - Sem rolagem horizontal em 320 px nem com zoom de 200%. Tabelas largas rolam dentro de uma caixa própria.
 
 ## Componentes

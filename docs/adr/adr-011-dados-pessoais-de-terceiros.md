@@ -1,6 +1,6 @@
 # ADR-011 — Dados pessoais de interessados, inscritos em alertas e proprietários
 
-- **Status:** Aceito · regras de produto validadas nos protótipos da rodada de 02/12/2026; detalhes técnicos pelo agente autônomo na issue #165, a confirmar na revisão do PR
+- **Status:** Aceito · emendado em 2026-12-07 pela issue #210 ([proprietário pelo site](#emenda--proprietário-pelo-site-210)) · regras de produto validadas nos protótipos da rodada de 02/12/2026; detalhes técnicos pelo agente autônomo na issue #165, a confirmar na revisão do PR
 - **Data:** 2026-12-02
 - **Deciders:** mantenedor (angelojrp), na validação dos protótipos P06, P07, P13, P19, P20 e P23; redação e detalhes técnicos pelo agente autônomo na issue #165
 - **Escopo:** backend
@@ -44,13 +44,14 @@ Dados pessoais de terceiros entram no sistema só pelos casos da tabela abaixo, 
 | Interessado | nome, telefone com DDD, e-mail (opcional, #167), tipo do pedido (visita ou informação), melhor período, mensagem curta (opcional, até 500 caracteres), oferta, origem da visita (lista fechada da #154), corretor atribuído, etapa e motivo da perda, versão do texto do consentimento e o momento em que foi dado | retornar o contato sobre **aquele** imóvel e acompanhar o atendimento | **consentimento** (inciso I), dado na caixa do formulário |
 | Inscrito no alerta | e-mail, critérios da busca (tipo, finalidade, localidade, preço máximo), versão do consentimento, momento da inscrição e da confirmação, ofertas já avisadas | avisar por e-mail quando surgir oferta compatível | **consentimento** (inciso I), com confirmação por e-mail (dupla adesão) |
 | Visita com nome avulso (#169) | nome da pessoa que pediu a visita por outro canal (WhatsApp, telefone), dia, hora, oferta e corretor | marcar e fazer a visita | **procedimentos preliminares a contrato**, a pedido do titular (inciso V) |
+| Proprietário pelo site (#210) | nome, telefone com DDD, e-mail (opcional), o que quer fazer (vender, alugar ou avaliar), tipo do imóvel, município, bairro, área aproximada, quartos, mensagem curta (opcional, até 500 caracteres), origem da visita, corretor atribuído, etapa e motivo da perda, versão do texto do consentimento e o momento em que foi dado | retornar o contato sobre o imóvel que a pessoa quer vender, alugar ou avaliar | **consentimento** (inciso I), dado na caixa do formulário |
 | Proprietário | nome, telefone, e-mail, observações; autorização de venda: tipo (exclusiva ou não), início, validade, comissão combinada e o aviso de vencimento | captar e anunciar o imóvel e cumprir a autorização de venda | **execução de contrato** ou de procedimentos preliminares a pedido do titular (inciso V) |
 
 Regras comuns:
 
 - **Mínimo necessário.** Nada além da tabela. O sistema não pede nem guarda CPF, RG, dados bancários, data de nascimento, endereço do interessado nem dado sensível (art. 5º, II). Campo de texto livre (mensagem, observações) leva a orientação "Não anote documentos, dados bancários nem informações de saúde, religião ou política".
 - **Nada de quem só visita.** IP, user-agent, cookie de identificação e qualquer identificador de dispositivo ficam fora das tabelas, como já dizia o [ADR-008](adr-008-identidade-visual.md). O único cookie do formulário público é o do CSRF, estritamente necessário.
-- **Consentimento registrado.** O texto de cada consentimento é uma constante versionada no código (por exemplo, `contact-v1`, `alert-v1`). A linha guarda a versão e o momento do aceite, porque o ônus da prova é do controlador (art. 8º, § 2º). Mudar o texto cria uma versão nova; as linhas antigas mantêm a delas.
+- **Consentimento registrado.** O texto de cada consentimento é uma constante versionada no código (por exemplo, `contact-v1`, `alert-v1`, `owner-lead-v1`). A linha guarda a versão e o momento do aceite, porque o ônus da prova é do controlador (art. 8º, § 2º). Mudar o texto cria uma versão nova; as linhas antigas mantêm a delas.
 - **Sem consentimento, nada é gravado.** O servidor confere a caixa; o formulário sem ela volta com a mensagem fixa e não grava nada.
 - **Texto dos consentimentos.** Pedido do anúncio: "Autorizo o uso do meu nome e telefone só para o contato sobre este imóvel. Os dados são apagados 6 meses depois do atendimento." Com e-mail (#167), versão `contact-v2`: "…do meu nome, telefone e e-mail (se informado)…". O campo de e-mail é opcional, então o texto é um só; as linhas gravadas com a `contact-v1` mantêm a versão delas. O protótipo P06 dizia "apagados em 6 meses"; o texto passa a casar com o prazo do item 3, que conta do encerramento. Alerta: o texto do protótipo P07.
 - **Aviso de privacidade.** O site público ganha a página `/privacidade`, montada pelo sistema a partir da identidade do site: quem é o controlador (nome comercial e contatos), o que cada formulário guarda, a finalidade, a base legal, o prazo, como apagar e o canal para os demais direitos do titular (art. 18). O link "Privacidade" do formulário aponta para ela. Ela nasce com a #166.
@@ -60,12 +61,13 @@ Regras comuns:
 | Dado | Dono | Assistente | Corretor | Site, feed e exportações públicas |
 | --- | --- | --- | --- | --- |
 | Contatos e visitas | todos | todos | os de imóveis que ele mantém (`canManageProperty`) e os atribuídos a ele (rodízio, #168) | **nunca** |
+| Proprietário pelo site (#210) | todos | todos | só os atribuídos a ele | **nunca** |
 | Alertas | todos | todos | nenhum (o alerta não é de um imóvel) | **nunca** |
 | Proprietário e autorização | todos | todos | os de imóveis que ele mantém (`canManageProperty`) | **nunca** |
 
 - A checagem é no servidor e falha fechado, como a do catálogo: para o corretor, o registro alheio, o inexistente e o id malformado respondem o mesmo 404.
 - "Nunca" vale para toda resposta sem login: páginas do site, busca, `sitemap.xml`, dados estruturados e Open Graph (#152), feed do marketplace ([ADR-004](adr-004-conexao-com-o-marketplace.md)), feed dos portais (#174), ficha A4 e QR Code (#155), estatísticas (#154) e o relatório ao proprietário (#177). Esses canais só podem levar **contagens** (por exemplo, "4 visitas no mês"), nunca nome, telefone ou e-mail de interessado.
-- Os dados de terceiros ficam em **tabelas próprias**, nunca em colunas de `properties` ou `offers`: `contacts`, `visits`, `search_alerts` e `property_owners` (1:1 com o imóvel). As consultas públicas de `src/catalog/catalog.ts` não as leem, e nenhuma consulta pública junta com elas.
+- Os dados de terceiros ficam em **tabelas próprias**, nunca em colunas de `properties` ou `offers`: `contacts`, `owner_leads` (1:1 com o contato, #210), `visits`, `search_alerts` e `property_owners` (1:1 com o imóvel). As consultas públicas de `src/catalog/catalog.ts` não as leem, e nenhuma consulta pública junta com elas.
 - A exportação de portabilidade para o próprio dono (MVP, P1) é outra decisão: o [ADR-012](adr-012-exportacao-e-importacao-dos-dados.md#4-o-que-vai-e-o-que-fica) deixa esses dados de fora do pacote.
 
 ### 3. Prazo de guarda
@@ -73,6 +75,7 @@ Regras comuns:
 | Dado | Prazo | O que acontece |
 | --- | --- | --- |
 | Contato do interessado | **6 meses depois do encerramento** (fechado, perdido ou "Encerrado" na #166) | identificação apagada (item 5) |
+| Proprietário pelo site (#210) | o do contato do interessado, se o pedido não virar imóvel | identificação e imóvel descrito apagados; se virar imóvel, vale a linha "Proprietário" |
 | Contato aberto esquecido | 6 meses **sem nenhuma alteração** | encerrado como perdido, motivo "sem retorno", e identificação apagada |
 | Visita com nome avulso (sem contato, #169) | 6 meses depois da data da visita | nome apagado; a visita fica para as contagens |
 | Alerta não confirmado | 7 dias depois da inscrição | linha apagada |
@@ -134,7 +137,7 @@ Todo endereço com chave criado depois segue as mesmas regras: chave aleatória 
 
 ### 7. Proteção contra spam sem captcha de terceiros
 
-Os formulários públicos (pedido do anúncio e alerta) usam, além do CSRF que já existe:
+Os formulários públicos (pedido do anúncio, alerta e pedido do proprietário) usam, além do CSRF que já existe:
 
 1. **Campo isca:** um campo escondido pelo CSS (`display: none`, fora da ordem do teclado), que pessoas não preenchem. Preenchido, a resposta é a mesma do sucesso e nada é gravado nem enviado.
 2. **Tempo de preenchimento:** o formulário leva um carimbo de horário assinado com HMAC (chave derivada do `AUTH_SECRET`). Envio com menos de 3 segundos, com mais de 24 horas ou com assinatura inválida volta à página com os dados digitados, um carimbo novo e a mensagem fixa "Confira os dados e envie de novo".
@@ -148,6 +151,22 @@ Nenhum serviço de terceiros entra no site, e a tentativa recusada não é regis
 - **Log:** nenhum log registra nome, telefone, e-mail, mensagem, critério do alerta, token ou chave. O log de requisição continua com o método, o caminho e o IP ([ADR-003](adr-003-autenticacao-do-painel.md)), sem querystring e sem corpo; nenhum log liga esse IP a um contato. Falha de envio de e-mail registra só o código do SMTP, nunca o destinatário.
 - **E-mail:** só sai e-mail para o titular quando ele pediu (confirmação do pedido, convite da visita) ou confirmou o alerta. Todo e-mail diz por que a pessoa o recebeu e leva o link de exclusão ou de descadastro. Sem e-mail de envio configurado, o pedido é gravado e nada é enviado.
 - **Testes:** um **teste-sentinela** grava contato, visita, alerta e proprietário com textos marcados e confere que nenhuma resposta pública (páginas, busca, sitemap, feeds, arquivos) contém esses textos. Cada issue que cria uma resposta pública ou um dado de terceiro acrescenta o seu caso. Os prazos e a anonimização têm teste com relógio controlado, e a matriz de acesso do item 2 tem teste por papel.
+
+---
+
+## Emenda — Proprietário pelo site (#210)
+
+O proprietário que quer vender, alugar ou avaliar o imóvel passa a deixar o pedido na página pública **"Anuncie seu imóvel"** (`/anuncie-seu-imovel`). É um caso novo: o titular é o proprietário, como na #171, mas o dado nasce no **site público**, e a base é o **consentimento**. O pedido fica só na instalação: o controlador é o dono dela, e nenhum outro serviço recebe nada.
+
+- **Texto do consentimento** (`owner-lead-v1`): "Autorizo o uso do meu nome, telefone e e-mail (se informado) só para o contato sobre este imóvel. Se ele não for cadastrado para anúncio, os dados são apagados 6 meses depois do atendimento."
+- **Mínimo necessário.** O formulário não pede endereço completo, matrícula nem documentos. A mensagem leva a orientação do item 1.
+- **É um contato de captação.** A linha fica em `contacts` (tipo `owner`, sem oferta), com as etapas, o rodízio, o prazo e a exclusão dos demais contatos. O imóvel descrito fica em `owner_leads`, apagada junto com a identificação. Sem imóvel no painel, o corretor vê só o pedido atribuído a ele.
+- **"Converter em imóvel"** muda o caso do dado. Numa transação, cria o imóvel em rascunho, leva nome, telefone, e-mail e mensagem para `property_owners` e anonimiza o contato. O titular não fica em dois lugares, e passam a valer a base (inciso V) e o prazo do caso "Proprietário". A linha anonimizada guarda só o id do imóvel criado, para um segundo clique não criar outro.
+- **Exclusão:** "Apagar agora" no painel e "Apagar meus dados" no e-mail, enquanto é um contato. Depois da conversão, o link do e-mail cai na página neutra, e a exclusão é pelo botão "Apagar dados do proprietário", a pedido do titular. O e-mail, a página neutra e `/privacidade` dizem isso.
+- **Proteção:** a do item 7, com teto por hora próprio. O mesmo telefone e o mesmo e-mail, com o mesmo imóvel descrito, em 24 horas, atualizam o pedido aberto; um imóvel diferente é outro pedido.
+- **E-mail de confirmação:** segue o item 8 e não leva o bairro nem a mensagem, que são texto livre, para o site não servir para mandar texto a um terceiro.
+
+**Trade-off:** quem guardou o e-mail de confirmação não apaga sozinho os dados depois da conversão. Nesse momento eles já servem à captação do imóvel, pedida pelo titular, e seguem a regra de todo proprietário do painel.
 
 ---
 
@@ -199,6 +218,7 @@ Nenhum serviço de terceiros entra no site, e a tentativa recusada não é regis
 | #170 | etapas, motivo da perda e anonimização das observações |
 | #171 | tabela `property_owners`, aba privada e "Apagar dados do proprietário" |
 | #175 | tabela `search_alerts`, dupla adesão, descadastro e limite de confirmações |
+| #210 | página "Anuncie seu imóvel", tabela `owner_leads`, consentimento `owner-lead-v1` e "Converter em imóvel" ([emenda](#emenda--proprietário-pelo-site-210)) |
 | #152, #154, #155, #174, #177 | só contagens; acrescentam o próprio caso ao teste-sentinela |
 
 As regras normativas estão no [blueprint backend](../../architecture/blueprint/blueprint-backend.yaml) (`personal_data`) e no [handbook backend](../../architecture/handbook/handbook-backend.md#11-dados-pessoais-de-terceiros-adr-011), com o checklist em [§7](../../architecture/handbook/handbook-backend.md#7-checklist-de-segurança).

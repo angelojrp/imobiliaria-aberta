@@ -189,7 +189,7 @@ export const AREA_MAX = 100_000_000;
 export const REFERENCE_MAX = 200;
 
 /** Inteiro opcional; aceita ponto de milhar ("1.200"). undefined = inválido. */
-function optionalInteger(raw: string | undefined, min: number, max: number) {
+export function optionalInteger(raw: string | undefined, min: number, max: number) {
   const value = (raw ?? "").trim();
   if (value === "") return null;
   if (!/^(\d{1,3}(\.\d{3})+|\d+)$/.test(value)) return undefined;
@@ -202,7 +202,7 @@ function optionalInteger(raw: string | undefined, min: number, max: number) {
  * decimal ("120,5", "120.5") e ponto de milhar ("1.200", "1.200,5"): com uma só
  * casa depois do ponto, ele é decimal; com três, é milhar. undefined = inválido.
  */
-function optionalArea(raw: string | undefined, max: number) {
+export function optionalArea(raw: string | undefined, max: number) {
   const value = (raw ?? "").trim();
   if (value === "") return null;
   let normalized: string;

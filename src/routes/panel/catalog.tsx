@@ -113,6 +113,8 @@ const FICHA_UNAVAILABLE =
 /** Avisos depois de cada ação; a URL só carrega o código, nunca o texto. */
 const NOTICES: Record<string, string> = {
   "imovel-criado": "Imóvel cadastrado. A oferta está em rascunho: publique quando quiser.",
+  captacao:
+    "Imóvel criado em rascunho, com o proprietário do pedido. Confira os dados e acrescente a oferta com o preço para publicar.",
   "imovel-salvo": "Dados do imóvel salvos.",
   "oferta-criada": "Oferta criada em rascunho.",
   "preco-salvo": "Preço salvo.",
@@ -347,7 +349,9 @@ const LIST_FILTERS = {
   },
   rascunhos: {
     label: "Rascunhos",
-    match: (p: PropertyWithOffers) => p.offers.some((o) => o.status === "draft"),
+    // O imóvel da captação (#210) nasce sem oferta: também é um rascunho.
+    match: (p: PropertyWithOffers) =>
+      p.offers.length === 0 || p.offers.some((o) => o.status === "draft"),
   },
   retiradas: {
     label: "Retiradas",
@@ -629,6 +633,11 @@ export const catalogRoutes: FastifyPluginAsyncTypebox<CatalogOptions> = async (
                           </span>
                         </div>
                         {property.place ? "" : <ConfirmCityChip />}
+                        {property.offers.length === 0 ? (
+                          <span class="small t2">Rascunho sem oferta: falta o preço.</span>
+                        ) : (
+                          ""
+                        )}
                         <ul class="offer-lines">
                           {property.offers.map((offer) => (
                             <li class="row">
@@ -847,6 +856,11 @@ export const catalogRoutes: FastifyPluginAsyncTypebox<CatalogOptions> = async (
         )}
 
         <Section title="Ofertas" id="ofertas">
+          {property.offers.length === 0 ? (
+            <p class="t2">Este imóvel ainda não tem oferta. Acrescente uma, com o preço.</p>
+          ) : (
+            ""
+          )}
           {property.offers.map((offer) => {
             const price =
               state.price?.offerId === offer.id
