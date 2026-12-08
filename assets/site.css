@@ -39,13 +39,14 @@
   --ink: var(--brand-ink);
   --soft: var(--brand-soft);
   --focus: var(--brand-ink);
-  --r-sm: 8px;
-  --r-md: 12px;
-  --r-lg: 18px;
-  --r-xl: 28px;
-  --r-pill: 999px;
-  --sh-1: 0 1px 2px rgba(28, 26, 23, 0.06), 0 1px 1px rgba(28, 26, 23, 0.04);
-  --sh-2: 0 6px 20px rgba(28, 26, 23, 0.08), 0 1px 3px rgba(28, 26, 23, 0.06);
+  /* Visual flat: cantos retos e sem sombra, menos no diálogo. Só a foto de pessoa é redonda. */
+  --r-sm: 0;
+  --r-md: 0;
+  --r-lg: 0;
+  --r-xl: 0;
+  --r-pill: 0;
+  --sh-1: none;
+  --sh-2: none;
   --sh-3: 0 24px 60px rgba(28, 26, 23, 0.22);
   --font: "Figtree", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
   --select-arrow: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%236b655d' stroke-width='2' stroke-linecap='round'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E");
@@ -76,8 +77,8 @@
   --ink: var(--brand-ink-d);
   --soft: var(--brand-soft-d);
   --focus: var(--brand-ink-d);
-  --sh-1: 0 1px 2px rgba(0, 0, 0, 0.4);
-  --sh-2: 0 6px 20px rgba(0, 0, 0, 0.45);
+  --sh-1: none;
+  --sh-2: none;
   --sh-3: 0 24px 60px rgba(0, 0, 0, 0.6);
   color-scheme: dark;
   --select-arrow: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23a8a298' stroke-width='2' stroke-linecap='round'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E");
@@ -103,8 +104,8 @@
     --ink: var(--brand-ink-d);
     --soft: var(--brand-soft-d);
     --focus: var(--brand-ink-d);
-    --sh-1: 0 1px 2px rgba(0, 0, 0, 0.4);
-    --sh-2: 0 6px 20px rgba(0, 0, 0, 0.45);
+    --sh-1: none;
+    --sh-2: none;
     --sh-3: 0 24px 60px rgba(0, 0, 0, 0.6);
     color-scheme: dark;
     --select-arrow: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23a8a298' stroke-width='2' stroke-linecap='round'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E");
@@ -318,7 +319,7 @@ a {
   min-height: 56px;
   padding: 0 24px;
   font-size: 17px;
-  border-radius: 14px;
+  border-radius: 0;
 }
 .btn-block {
   width: 100%;
@@ -479,21 +480,23 @@ a.chip-x {
 .input-icon > .input {
   padding-left: 42px;
 }
+/* Segmento: opções de mesma largura numa faixa reta; a escolhida tem fundo e linha embaixo. */
 .seg {
   display: grid;
   grid-auto-flow: column;
-  grid-auto-columns: 1fr;
-  gap: 4px;
+  grid-auto-columns: minmax(0, 1fr);
   margin: 0;
-  padding: 4px;
-  border: 0;
-  border-radius: 14px;
-  background: var(--surface-2);
+  padding: 0;
+  border: 1px solid var(--field);
+  background: var(--surface);
 }
 .seg label {
   position: relative;
   display: block;
   cursor: pointer;
+}
+.seg label + label {
+  border-left: 1px solid var(--line);
 }
 .seg input {
   position: absolute;
@@ -506,18 +509,28 @@ a.chip-x {
   display: flex;
   align-items: center;
   justify-content: center;
-  min-height: 44px;
-  border-radius: 10px;
-  font-weight: 650;
+  height: 100%;
+  min-height: 46px;
+  box-sizing: border-box;
+  padding: 4px 8px;
+  border-bottom: 3px solid transparent;
+  font-weight: 600;
   font-size: 15px;
+  line-height: 1.2;
+  text-align: center;
   color: var(--text-2);
 }
+.seg label:hover span {
+  background: var(--surface-2);
+}
 .seg input:checked + span {
-  background: var(--surface);
-  color: var(--text);
-  box-shadow: var(--sh-1);
+  border-bottom-color: var(--ink);
+  background: var(--soft);
+  color: var(--ink);
+  font-weight: 700;
 }
 .seg input:focus-visible + span {
+  position: relative;
   outline: 3px solid var(--focus);
   outline-offset: 1px;
 }
@@ -622,7 +635,7 @@ a.chip-x {
   place-items: center;
   width: 64px;
   height: 64px;
-  border-radius: 50%;
+  border-radius: 0;
   background: var(--soft);
   color: var(--ink);
 }
@@ -657,12 +670,10 @@ a.chip-x {
   box-shadow: var(--sh-1);
   color: var(--text);
   text-decoration: none;
-  transition:
-    box-shadow 0.15s,
-    transform 0.15s;
+  transition: border-color 0.15s;
 }
 .card:hover {
-  box-shadow: var(--sh-2);
+  border-color: var(--ink);
 }
 /* O título é o único link e cobre o cartão inteiro (foto incluída). */
 .card {
@@ -689,11 +700,6 @@ a.chip-x {
 .card:has(.card-link:focus-visible) {
   outline: 3px solid var(--focus);
   outline-offset: 2px;
-}
-@media (prefers-reduced-motion: no-preference) {
-  .card:hover {
-    transform: translateY(-2px);
-  }
 }
 .card-media {
   position: relative;
@@ -945,7 +951,7 @@ main.site-main {
   height: 48px;
   min-width: 48px;
   padding: 5px;
-  border-radius: 12px;
+  border-radius: 0;
   border: 1px solid var(--line);
   background: #fff;
 }
@@ -972,7 +978,7 @@ main.site-main {
   align-items: center;
   min-height: 44px;
   padding: 0 12px;
-  border-radius: 10px;
+  border-radius: 0;
   color: var(--text-2);
   font-weight: 600;
   font-size: 15px;
@@ -998,7 +1004,7 @@ main.site-main {
 .menu-panel .nav-staff {
   margin-top: 4px;
   border-top: 1px solid var(--line);
-  border-radius: 0 0 10px 10px;
+  border-radius: 0;
 }
 .hdr-cta {
   display: none;
@@ -1009,7 +1015,7 @@ main.site-main {
   place-items: center;
   width: 44px;
   height: 44px;
-  border-radius: 12px;
+  border-radius: 0;
   border: 1px solid var(--line);
   cursor: pointer;
 }
@@ -1065,7 +1071,7 @@ a.hero-tag {
   max-width: calc(100% - 24px);
   margin: 0;
   padding: 8px 12px;
-  border-radius: 14px;
+  border-radius: 0;
   background: var(--surface);
   color: var(--text);
   box-shadow: var(--sh-2);
@@ -1359,7 +1365,7 @@ a.hero-tag {
   place-items: center;
   width: 44px;
   height: 44px;
-  border-radius: 50%;
+  border-radius: 0;
   border: 1px solid #4a453e;
 }
 .ftr :focus-visible {
@@ -1444,7 +1450,7 @@ a.hero-tag {
   place-items: center;
   width: 44px;
   height: 44px;
-  border-radius: 50%;
+  border-radius: 0;
   background: rgba(255, 255, 255, 0.92);
   color: #1c1a17;
   box-shadow: var(--sh-2);
@@ -1496,7 +1502,7 @@ a.hero-tag {
   padding: 0;
   overflow: hidden;
   border: 2px solid transparent;
-  border-radius: 10px;
+  border-radius: 0;
   background: none;
   cursor: pointer;
   opacity: 0.75;
@@ -1597,7 +1603,7 @@ a.hero-tag {
   flex: none;
   width: 40px;
   height: 40px;
-  border-radius: 10px;
+  border-radius: 0;
   background: var(--soft);
   color: var(--ink);
 }
@@ -1637,7 +1643,6 @@ a.hero-tag {
   padding: 10px 16px calc(10px + env(safe-area-inset-bottom));
   background: var(--surface);
   border-top: 1px solid var(--line);
-  box-shadow: 0 -6px 20px rgba(28, 26, 23, 0.08);
 }
 .cta-bar .p {
   display: flex;
@@ -1717,7 +1722,7 @@ dialog.lb::backdrop {
   width: 48px;
   height: 48px;
   border: 0;
-  border-radius: 50%;
+  border-radius: 0;
   background: rgba(255, 255, 255, 0.12);
   color: #fff;
   cursor: pointer;
@@ -1778,7 +1783,7 @@ dialog.lb::backdrop {
   padding: 0;
   overflow: hidden;
   border: 2px solid transparent;
-  border-radius: 10px;
+  border-radius: 0;
   background: none;
   cursor: pointer;
   opacity: 0.55;
@@ -2062,7 +2067,7 @@ dialog.lb :focus-visible {
   flex: none;
   width: 44px;
   height: 44px;
-  border-radius: 12px;
+  border-radius: 0;
   background: var(--soft);
   color: var(--ink);
 }
@@ -2122,7 +2127,7 @@ dialog.lb :focus-visible {
   min-height: 44px;
   padding: 0 12px;
   border: 0;
-  border-radius: 10px;
+  border-radius: 0;
   background: transparent;
   color: var(--text-2);
   font: inherit;
@@ -2387,7 +2392,7 @@ main.pn-main {
   width: 88px;
   height: 66px;
   overflow: hidden;
-  border-radius: 10px;
+  border-radius: 0;
   background: var(--surface-2);
 }
 .prop-row .th.th-square {
@@ -2518,7 +2523,7 @@ main.pn-main {
   position: relative;
   overflow: hidden;
   aspect-ratio: 4 / 3;
-  border-radius: 10px;
+  border-radius: 0;
   background: var(--surface-2);
 }
 .ph-img img {
@@ -2767,7 +2772,7 @@ meter.bar::-moz-meter-bar {
   flex-direction: column;
 }
 .shortcut:hover {
-  box-shadow: var(--sh-2);
+  border-color: var(--ink);
 }
 .update {
   display: flex;
@@ -3224,25 +3229,30 @@ form.inline {
   font-weight: 700;
   line-height: 1.2;
 }
-/* Alternância por links (Lista / Etapas); o .seg com opções de formulário fica na grade. */
-nav.seg {
+/* Alternância Lista / Etapas dos contatos: links com o visual do .seg. */
+.view-switch {
   display: inline-flex;
   align-self: flex-start;
-  border: 1px solid var(--line);
-  border-radius: var(--r-pill);
-  overflow: hidden;
+  border: 1px solid var(--field);
+  background: var(--surface);
 }
-.seg-item {
+.view-switch a {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  min-height: 44px;
+  min-height: 46px;
+  box-sizing: border-box;
   padding: 0 16px;
+  border-bottom: 3px solid transparent;
   color: var(--text-2);
   font-weight: 600;
   text-decoration: none;
 }
-.seg-item[aria-current] {
+.view-switch a + a {
+  border-left: 1px solid var(--line);
+}
+.view-switch a[aria-current] {
+  border-bottom-color: var(--ink);
   background: var(--soft);
   color: var(--ink);
 }
