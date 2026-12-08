@@ -27,6 +27,7 @@ import {
   type NoticeMessage,
   noticeFor,
   ok,
+  okKeep,
   Section,
 } from "../../views/forms.js";
 import { Icon } from "../../views/icons.js";
@@ -64,7 +65,7 @@ const NOTICES: Record<string, NoticeMessage> = {
   "passkey-removida": ok("Passkey removida."),
   "nao-encontrado": err("Item não encontrado."),
   "google-vinculado": ok("Conta vinculada. Você já pode entrar com Google pela tela de entrada."),
-  "google-desvinculado": ok(
+  "google-desvinculado": okKeep(
     "Conta desvinculada: ela não entra mais no painel. Se suspeitar de acesso indevido, saia de todas as sessões.",
   ),
   "google-sessao-antiga": err(

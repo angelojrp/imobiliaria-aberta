@@ -140,7 +140,7 @@ describe("relatório ao proprietário por link privado (#177)", async () => {
     });
   }
 
-  /** Clica em "Enviar relatório ao proprietário" e devolve a chave mostrada na aba. */
+  /** Clica em "Gerar link do relatório" e devolve a chave mostrada na aba. */
   async function generate(jar: CookieJar, id: string) {
     const page = await browse(app, jar, { url: `/painel/imoveis/${id}/proprietario` });
     const response = await browse(app, jar, {
@@ -166,7 +166,7 @@ describe("relatório ao proprietário por link privado (#177)", async () => {
       await seedOwner(id);
       const jar = await loginWithLink(app, mailer, team.owner.email);
       const before = await browse(app, jar, { url: `/painel/imoveis/${id}/proprietario` });
-      expect(before.body).toContain("Enviar relatório ao proprietário");
+      expect(before.body).toContain("Gerar link do relatório");
       expect(before.body).not.toContain("/relatorio?chave=");
 
       const { key, tab } = await generate(jar, id);
@@ -264,7 +264,7 @@ describe("relatório ao proprietário por link privado (#177)", async () => {
       expect((await open(key)).statusCode).toBe(404);
       const tab = await browse(app, jar, { url: `/painel/imoveis/${id}/proprietario` });
       expect(tab.body).toContain("O link anterior venceu em");
-      expect(tab.body).toContain("Enviar relatório ao proprietário");
+      expect(tab.body).toContain("Gerar link do relatório");
       expect(tab.body).not.toContain(key);
     });
 

@@ -231,6 +231,49 @@ describe("edição do imóvel em abas (#251)", async () => {
     expect(media.offers).toEqual(before.offers);
   });
 
+  it("os passos seguem a ordem das abas e terminam no Resumo", async () => {
+    const steps = async (path: string) =>
+      [...(await tab(path)).body.matchAll(/data-step-to="(\w+)"/g)].map((match) => match[1]);
+    expect(await steps("")).toEqual(["preco"]);
+    expect(await steps("/dados")).toEqual(["preco", "fotos"]);
+    expect(await steps("/proprietario")).toEqual(["localizacao", "resumo"]);
+  });
+
+  it("com ?ir=, salva e abre a aba pedida; um destino desconhecido fica na mesma", async () => {
+    const url = `/painel/imoveis/${id}`;
+    const save = async (action: string, path: string, ir: string) => {
+      const form = formOf((await tab(path)).body, `${url}${action}`);
+      return (await post(`${action}?ir=${ir}`, form)).headers.location;
+    };
+    expect(await save("/dados", "/dados", "fotos")).toBe(`${url}/fotos?aviso=imovel-salvo`);
+    expect(await save("/midia", "/fotos", "localizacao")).toBe(
+      `${url}/localizacao?aviso=links-salvos`,
+    );
+    expect(await save("/localizacao", "/localizacao", "proprietario")).toBe(
+      `${url}/proprietario?aviso=localizacao-salva`,
+    );
+    expect(await save("/proprietario", "/proprietario", "resumo")).toBe(
+      `${url}?aviso=proprietario-salvo`,
+    );
+    expect(await save(`/ofertas/${saleId}`, "/preco?finalidade=sale", "dados")).toBe(
+      `${url}/dados?aviso=oferta-salva`,
+    );
+    for (const ir of ["outra", "constructor", "//exemplo.test"]) {
+      expect(await save("/dados", "/dados", ir)).toBe(`${url}/dados?aviso=imovel-salvo`);
+    }
+    // Com o tipo trocado, fica em Dados para conferir os campos adicionais.
+    const form = formOf((await tab("/dados")).body, `${url}/dados`);
+    await createAttribute(db, {
+      propertyType: "land",
+      valueType: "number",
+      label: "Frente",
+      unit: "m",
+      isPublic: true,
+    });
+    const changed = await post("/dados?ir=fotos", { ...form, type: "land", subtype: "" });
+    expect(changed.headers.location).toBe(`${url}/dados?aviso=tipo-alterado`);
+  });
+
   it("o erro reabre a mesma aba, com o digitado, e não grava", async () => {
     const before = await state();
     const cases: [string, Record<string, string>, string, string][] = [

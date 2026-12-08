@@ -300,12 +300,14 @@ Um **imóvel** (`properties`) descreve o bem; cada **oferta** (`offers`) traz fi
 
 ### Cadastro do rascunho (#253)
 
-`/painel/imoveis/novo` pede só finalidade, tipo, preço, título, UF, município e bairro (opcional), com `DraftFields`, `DraftBody` e `parseDraft`. O imóvel nasce em rascunho e abre a aba Fotos e vídeo. A precisão inicial é o bairro, se houver, ou o município.
+`/painel/imoveis/novo` pede só finalidade, tipo, preço, título, UF, município e bairro (opcional), com `DraftFields`, `DraftBody` e `parseDraft`. O imóvel nasce em rascunho e abre a aba Preço e condições, o primeiro passo depois do Resumo (#274). A precisão inicial é o bairro, se houver, ou o município.
 
 - **Não faça:** acrescente campo ao cadastro; ponha na aba certa da edição. Nunca grave a precisão `reference` ou `point` sem escolha da pessoa.
 - **Testes:** use `createListingByPanel` ([`test/auth-helpers.ts`](../../test/auth-helpers.ts)) para cadastrar e preencher as abas.
 
 ### Abas da edição (#251)
+
+No fim de cada aba, `PropertySteps` mostra Anterior e Próximo (#274). São links; com alterações não salvas, `assets/edicao.js` envia antes o formulário marcado com `data-step`, com `?ir=<aba>` (`StepQuery`), e o servidor só aceita o nome de uma aba. Formulário novo numa aba: use `data-unsaved` e, se a rota aceita `?ir=`, `data-step`.
 
 | Aba | Tela | Grava |
 | --- | --- | --- |

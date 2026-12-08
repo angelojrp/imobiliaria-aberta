@@ -203,7 +203,7 @@ describe("cadastro de imóveis e ofertas no painel", async () => {
           ...POINT,
         });
         const id = String(response.headers.location).split("/")[3] ?? "";
-        expect(response.headers.location).toBe(`/painel/imoveis/${id}/fotos?aviso=imovel-criado`);
+        expect(response.headers.location).toBe(`/painel/imoveis/${id}/preco?aviso=imovel-criado`);
         const [property] = await db.select().from(properties).where(eq(properties.id, id));
         expect(property).toMatchObject({
           locationPrecision,

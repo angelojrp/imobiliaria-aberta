@@ -230,7 +230,7 @@ function ReportLinkBlock({
             type="submit"
             class={report.state === "ok" ? "btn btn-secondary btn-sm" : "btn btn-primary"}
           >
-            {report.state === "ok" ? "Gerar link novo" : "Enviar relatório ao proprietário"}
+            {report.state === "ok" ? "Gerar link novo" : "Gerar link do relatório"}
           </button>
         </form>
         {report.state === "ok" || report.state === "unreadable" ? (
@@ -275,7 +275,7 @@ export interface OwnerSectionProps {
  * Aba "Proprietário" do imóvel (#171, protótipo P13): o aviso de que a seção é
  * privada, o proprietário, a autorização de venda com o selo dos dias que
  * faltam e o "Apagar dados do proprietário". Não há contrato nem assinatura
- * (fora do MVP). O botão "Enviar relatório ao proprietário" gera o link
+ * (fora do MVP). O botão "Gerar link do relatório" gera o link
  * privado do relatório (#177).
  */
 export function OwnerSection({
@@ -317,6 +317,7 @@ export function OwnerSection({
         class="pn-form"
         novalidate
         data-unsaved={unsaved ? "1" : ""}
+        data-step
       >
         <CsrfField token={csrf} />
         <fieldset>

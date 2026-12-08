@@ -344,7 +344,7 @@ export async function createListingByPanel(
   };
   const location = await send("/painel/imoveis");
   const id = location.match(
-    /^\/painel\/imoveis\/([0-9a-f-]{36})\/fotos\?aviso=imovel-criado$/,
+    /^\/painel\/imoveis\/([0-9a-f-]{36})\/preco\?aviso=imovel-criado$/,
   )?.[1];
   if (!id) throw new Error(`redirecionamento inesperado: ${location}`);
   await send(`/painel/imoveis/${id}/dados`);

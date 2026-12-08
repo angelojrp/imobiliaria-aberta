@@ -304,7 +304,7 @@ describe("proprietário e autorização de venda no painel (#171)", async () => 
       expect(page.body).toMatch(/name="notify"[^>]*checked/);
       expect(page.body).not.toContain("Apagar dados do proprietário");
       // O relatório ao proprietário (#177) não depende de haver proprietário gravado.
-      expect(page.body).toContain("Enviar relatório ao proprietário");
+      expect(page.body).toContain("Gerar link do relatório");
     });
 
     it("dono, assistente e o corretor do imóvel veem a aba; o corretor alheio, não", async () => {

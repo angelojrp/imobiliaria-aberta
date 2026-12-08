@@ -410,7 +410,9 @@ describe("pedido do proprietário pelo site (#210)", async () => {
       expect(response.statusCode).toBe(303);
       const [property, ...others] = await db.select().from(properties);
       expect(others).toHaveLength(0);
-      expect(response.headers.location).toBe(`/painel/imoveis/${property?.id}?aviso=captacao`);
+      expect(response.headers.location).toBe(
+        `/painel/imoveis/${property?.id}/preco?aviso=captacao`,
+      );
       expect(property).toMatchObject({
         type: "house",
         title: "Casa com 3 quartos em Porto Seguro",
@@ -453,8 +455,8 @@ describe("pedido do proprietário pelo site (#210)", async () => {
 
       const page = await browse(app, jar, { url: response.headers.location as string });
       expect(page.statusCode).toBe(200);
-      expect(page.body).toContain("Imóvel criado em rascunho");
-      expect(page.body).toContain("Este imóvel ainda não tem oferta.");
+      expect(page.body).toContain("Rascunho criado, com o proprietário do pedido");
+      expect(page.body).toContain("Nova oferta de");
       const ownerTab = await browse(app, jar, {
         url: `/painel/imoveis/${property?.id}/proprietario`,
       });
@@ -496,7 +498,7 @@ describe("pedido do proprietário pelo site (#210)", async () => {
       const response = await send({ purpose: "rent", price: "2.500", neighborhoodId });
       const [property] = await db.select().from(properties);
       expect(response.headers.location).toBe(
-        `/painel/imoveis/${property?.id}/fotos?aviso=captacao-oferta`,
+        `/painel/imoveis/${property?.id}/preco?aviso=captacao-oferta`,
       );
       expect(property).toMatchObject({ neighborhoodId, locationPrecision: "city" });
       expect((await findProperty(db, property?.id ?? ""))?.offers).toMatchObject([

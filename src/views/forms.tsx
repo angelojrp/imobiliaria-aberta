@@ -36,9 +36,11 @@ export function ActionButton({
 
 /** Tom do aviso: deu certo, deu certo em parte (ou nada mudou), não deu certo. */
 export type NoticeTone = "ok" | "warn" | "err";
-export type NoticeMessage = { tone: NoticeTone; text: string };
+/** `keep`: o sucesso pede uma providência e fica na página, em vez de sumir sozinho. */
+export type NoticeMessage = { tone: NoticeTone; text: string; keep?: boolean };
 
 export const ok = (text: string): NoticeMessage => ({ tone: "ok", text });
+export const okKeep = (text: string): NoticeMessage => ({ tone: "ok", text, keep: true });
 export const warn = (text: string): NoticeMessage => ({ tone: "warn", text });
 export const err = (text: string): NoticeMessage => ({ tone: "err", text });
 
@@ -63,10 +65,24 @@ const NOTICE_ICONS = { ok: "check-circle", warn: "alert", err: "x-circle" } as c
 
 /**
  * Aviso de uma ação, no tom que ela teve (#274): erro nunca sai em verde.
- * Textos fixos, nunca refletidos da URL.
+ * Textos fixos, nunca refletidos da URL. No painel, o sucesso é um toast
+ * (`.pn .toast`, assets/avisos.js); fora dele e nos outros tons, fica na página.
  */
 export function Notice({ notice }: { notice: NoticeMessage | undefined }): JSX.Element {
   if (!notice) return "";
+  if (notice.tone === "ok" && !notice.keep) {
+    return (
+      <div class="alert alert-ok toast" role="status" data-toast>
+        <Icon name="check-circle" />
+        <span data-toast-text safe>
+          {notice.text}
+        </span>
+        <button type="button" class="toast-close" aria-label="Fechar aviso" data-toast-close hidden>
+          <Icon name="close" size={18} />
+        </button>
+      </div>
+    );
+  }
   return (
     <div class={`alert alert-${notice.tone}`} role={notice.tone === "err" ? "alert" : "status"}>
       <Icon name={NOTICE_ICONS[notice.tone]} />
@@ -74,6 +90,9 @@ export function Notice({ notice }: { notice: NoticeMessage | undefined }): JSX.E
     </div>
   );
 }
+
+/** Aviso de sucesso que some sozinho; o painel já o carrega. */
+export const NOTICES_SCRIPT = "/assets/avisos.js";
 
 /** Leva ao primeiro campo com erro; use nas páginas públicas que reabrem um formulário. */
 export const ERRORS_SCRIPT = "/assets/erros.js";
