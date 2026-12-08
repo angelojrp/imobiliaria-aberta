@@ -12,7 +12,17 @@ import type { Database } from "../../db/client.js";
 import type { PortalFeed, PortalKeys } from "../../portals/keys.js";
 import { offerIssues, siteIssues } from "../../portals/vrsync.js";
 import type { SiteSettings } from "../../site/settings.js";
-import { CsrfField, formatDate, Notice, Section } from "../../views/forms.js";
+import {
+  CsrfField,
+  err,
+  formatDate,
+  Notice,
+  type NoticeMessage,
+  noticeFor,
+  ok,
+  Section,
+  warn,
+} from "../../views/forms.js";
 import { Icon } from "../../views/icons.js";
 import {
   Chip,
@@ -31,15 +41,18 @@ export const PORTALS_PANEL_PATH = "/painel/portais";
 const KEY_PATH = `${PORTALS_PANEL_PATH}/chave`;
 const DISABLE_PATH = `${PORTALS_PANEL_PATH}/desligar`;
 
-const NOTICES: Record<string, string> = {
-  ligado: "Feed ligado. Copie o endereço e cole na área de integração de cada portal.",
-  "chave-trocada":
+const NOTICES: Record<string, NoticeMessage> = {
+  ligado: ok("Feed ligado. Copie o endereço e cole na área de integração de cada portal."),
+  "chave-trocada": ok(
     "Chave trocada. O endereço antigo deixou de funcionar: informe o novo em cada portal.",
-  desligado: "Feed desligado. O endereço deixou de funcionar e os portais vão parar de ler.",
-  "nao-ligado": "O feed já estava desligado.",
-  enviada: "A oferta vai para os portais enquanto estiver publicada, disponível e sem pendência.",
-  "fora-do-feed": "A oferta não vai mais para os portais.",
-  "nao-encontrada": "Oferta não encontrada.",
+  ),
+  desligado: ok("Feed desligado. O endereço deixou de funcionar e os portais vão parar de ler."),
+  "nao-ligado": warn("O feed já estava desligado."),
+  enviada: ok(
+    "A oferta vai para os portais enquanto estiver publicada, disponível e sem pendência.",
+  ),
+  "fora-do-feed": ok("A oferta não vai mais para os portais."),
+  "nao-encontrada": err("Oferta não encontrada."),
 };
 
 const Query = Type.Object(
@@ -298,7 +311,7 @@ export const portalPanelRoutes: FastifyPluginAsyncTypebox<PortalPanelOptions> = 
 ) => {
   app.addHook("onRequest", requireOwner);
 
-  async function render(request: FastifyRequest, reply: FastifyReply, notice?: string) {
+  async function render(request: FastifyRequest, reply: FastifyReply, notice?: NoticeMessage) {
     const [identity, feed, properties, published] = await Promise.all([
       site.identity(),
       portals.active(db),
@@ -320,7 +333,7 @@ export const portalPanelRoutes: FastifyPluginAsyncTypebox<PortalPanelOptions> = 
         scripts={[assetUrl(COPY_SCRIPT)]}
       >
         <PanelHead title="Publicar em portais" back={{ href: "/painel/google", label: "Google" }} />
-        <Notice message={notice} />
+        <Notice notice={notice} />
         <p class="t2">
           Cadastre uma vez aqui. Os portais que aceitam o padrão VRSync leem este feed e atualizam
           os anúncios sozinhos. O feed leva só o que o anúncio do site mostra, sem proprietário nem
@@ -347,7 +360,7 @@ export const portalPanelRoutes: FastifyPluginAsyncTypebox<PortalPanelOptions> = 
 
   app.get("/", { schema: { querystring: Query } }, async (request, reply) => {
     const { aviso } = request.query;
-    const notice = aviso && Object.hasOwn(NOTICES, aviso) ? NOTICES[aviso] : undefined;
+    const notice = noticeFor(NOTICES, aviso);
     return reply.type("text/html; charset=utf-8").send(await render(request, reply, notice));
   });
 

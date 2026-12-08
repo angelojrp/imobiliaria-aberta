@@ -30,7 +30,17 @@ import type { Database } from "../../db/client.js";
 import { neighborhoodPath } from "../../seo/sitemap.js";
 import type { SiteSettings } from "../../site/settings.js";
 import { CityFields, NeighborhoodFields } from "../../views/catalog.js";
-import { CsrfField, Notice, Section } from "../../views/forms.js";
+import {
+  CsrfField,
+  err,
+  FORM_ERROR,
+  INVALID_FORM,
+  Notice,
+  type NoticeMessage,
+  noticeFor,
+  ok,
+  Section,
+} from "../../views/forms.js";
 import {
   ConfirmContent,
   ConfirmLink,
@@ -42,17 +52,16 @@ import {
 import { assetUrl } from "../assets.js";
 import { requireOwner } from "./context.js";
 
-const NOTICES: Record<string, string> = {
-  "bairro-criado": "Bairro criado. Ele já aparece na lista do cadastro do imóvel.",
-  "bairro-salvo": "Bairro salvo.",
-  "bairro-excluido": "Bairro excluído.",
-  "bairro-em-uso":
+const NOTICES: Record<string, NoticeMessage> = {
+  "bairro-criado": ok("Bairro criado. Ele já aparece na lista do cadastro do imóvel."),
+  "bairro-salvo": ok("Bairro salvo."),
+  "bairro-excluido": ok("Bairro excluído."),
+  "bairro-em-uso": err(
     "O bairro tem imóveis e não pode ser excluído. Troque o bairro desses imóveis antes.",
-  "nao-encontrado": "Bairro não encontrado.",
+  ),
+  "nao-encontrado": err("Bairro não encontrado."),
 };
 
-const FORM_ERROR = "Confira os campos destacados.";
-const INVALID_FORM = "Não foi possível ler o formulário. Confira os dados e tente de novo.";
 const DUPLICATE = "Esse bairro já está na lista deste município.";
 const CITY_SCRIPTS = [assetUrl("/assets/municipios.js")];
 
@@ -88,7 +97,7 @@ const neighborhoodValues = (item: NeighborhoodWithCity): FormValues => ({
 });
 
 interface PageState {
-  notice?: string | undefined;
+  notice?: NoticeMessage | undefined;
   create?: { values: FormValues; errors: FieldErrors };
   edit?: { neighborhoodId: string; values: FormValues; errors: FieldErrors };
 }
@@ -135,7 +144,7 @@ export const neighborhoodPanelRoutes: FastifyPluginAsyncTypebox<NeighborhoodPane
     return (
       <PanelPage shell={shell} title="Bairros" current="configuracoes" scripts={CITY_SCRIPTS}>
         <PanelHead title="Bairros e localidades" back={SETTINGS_BACK} />
-        <Notice message={state.notice} />
+        <Notice notice={state.notice} />
         <p class="t2">
           O cadastro do imóvel escolhe o bairro nesta lista. Cada bairro com imóvel no ar ganha uma
           página no site, com o texto que você escrever aqui. Só entram os imóveis cujo anúncio
@@ -204,7 +213,7 @@ export const neighborhoodPanelRoutes: FastifyPluginAsyncTypebox<NeighborhoodPane
   }
 
   app.get("/", { schema: { querystring: NoticeQuery } }, async (request, reply) => {
-    const notice = request.query.aviso ? NOTICES[request.query.aviso] : undefined;
+    const notice = noticeFor(NOTICES, request.query.aviso);
     return send(reply, await page(reply, { notice }));
   });
 

@@ -5,7 +5,14 @@ import type { Database } from "../../db/client.js";
 import { type Consent, saveConsent } from "../../install-stats/consent.js";
 import type { InstallStatsService } from "../../install-stats/send.js";
 import type { SiteSettings } from "../../site/settings.js";
-import { formatDate, Notice, Section } from "../../views/forms.js";
+import {
+  formatDate,
+  Notice,
+  type NoticeMessage,
+  noticeFor,
+  ok,
+  Section,
+} from "../../views/forms.js";
 import { Icon } from "../../views/icons.js";
 import {
   parseStatsChoice,
@@ -21,9 +28,9 @@ import { requireOwner } from "./context.js";
 
 /** Avisos da página, por código fixo; nunca refletidos da URL. */
 const NOTICES = {
-  ligadas: "Estatísticas anônimas ligadas. O envio sai uma vez por semana.",
-  desligadas: "Estatísticas anônimas desligadas. Nada mais é enviado, e o código foi apagado.",
-} as const;
+  ligadas: ok("Estatísticas anônimas ligadas. O envio sai uma vez por semana."),
+  desligadas: ok("Estatísticas anônimas desligadas. Nada mais é enviado, e o código foi apagado."),
+} satisfies Record<string, NoticeMessage>;
 
 const PageQuery = Type.Object(
   { aviso: Type.Optional(Type.String({ maxLength: 40 })) },
@@ -72,7 +79,7 @@ export const installStatsPanelRoutes: FastifyPluginAsyncTypebox<{
   async function render(
     request: FastifyRequest,
     reply: FastifyReply,
-    state: { notice?: string | undefined; error?: string } = {},
+    state: { notice?: NoticeMessage | undefined; error?: string } = {},
   ) {
     const [identity, consent, last, preview] = await Promise.all([
       site.identity(),
@@ -92,7 +99,7 @@ export const installStatsPanelRoutes: FastifyPluginAsyncTypebox<{
     return (
       <PanelPage shell={shell} title="Estatísticas anônimas" current="configuracoes">
         <PanelHead title="Estatísticas anônimas" back={SETTINGS_BACK} />
-        <Notice message={state.notice} />
+        <Notice notice={state.notice} />
         {stats.enabled ? (
           ""
         ) : (
@@ -132,9 +139,7 @@ export const installStatsPanelRoutes: FastifyPluginAsyncTypebox<{
   }
 
   app.get("/", { schema: { querystring: PageQuery } }, async (request, reply) => {
-    const code = request.query.aviso;
-    const notice =
-      code && Object.hasOwn(NOTICES, code) ? NOTICES[code as keyof typeof NOTICES] : undefined;
+    const notice = noticeFor(NOTICES, request.query.aviso);
     return reply
       .type("text/html; charset=utf-8")
       .header("cache-control", "no-store")

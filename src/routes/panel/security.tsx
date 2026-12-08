@@ -18,7 +18,17 @@ import {
 import type { Database } from "../../db/client.js";
 import { readDigestPreference } from "../../pending/digest.js";
 import type { SiteSettings } from "../../site/settings.js";
-import { ActionButton, CsrfField, formatDate, Notice, Section } from "../../views/forms.js";
+import {
+  ActionButton,
+  CsrfField,
+  err,
+  formatDate,
+  Notice,
+  type NoticeMessage,
+  noticeFor,
+  ok,
+  Section,
+} from "../../views/forms.js";
 import { Icon } from "../../views/icons.js";
 import { sendMarketplaceRedirect } from "../../views/marketplace-redirect.js";
 import {
@@ -33,21 +43,23 @@ import { PASSKEY_SCRIPTS } from "../assets.js";
 import { panelOf, ROLE_LABELS } from "./context.js";
 
 /** Avisos depois de cada ação; a URL só carrega o código, nunca o texto. */
-const NOTICES: Record<string, string> = {
-  "resumo-ligado": "Você vai receber o resumo semanal toda segunda-feira.",
-  "resumo-desligado": "Resumo semanal desligado.",
-  "sessao-encerrada": "Sessão encerrada.",
-  "passkey-cadastrada": "Passkey cadastrada neste aparelho.",
-  "passkey-removida": "Passkey removida.",
-  "nao-encontrado": "Item não encontrado.",
-  "google-vinculado": "Conta vinculada. Você já pode entrar com Google pela tela de entrada.",
-  "google-desvinculado":
+const NOTICES: Record<string, NoticeMessage> = {
+  "resumo-ligado": ok("Você vai receber o resumo semanal toda segunda-feira."),
+  "resumo-desligado": ok("Resumo semanal desligado."),
+  "sessao-encerrada": ok("Sessão encerrada."),
+  "passkey-cadastrada": ok("Passkey cadastrada neste aparelho."),
+  "passkey-removida": ok("Passkey removida."),
+  "nao-encontrado": err("Item não encontrado."),
+  "google-vinculado": ok("Conta vinculada. Você já pode entrar com Google pela tela de entrada."),
+  "google-desvinculado": ok(
     "Conta desvinculada: ela não entra mais no painel. Se suspeitar de acesso indevido, saia de todas as sessões.",
-  "google-sessao-antiga":
+  ),
+  "google-sessao-antiga": err(
     "Para vincular a conta, saia e entre de novo no painel: o vínculo exige uma entrada de menos de 1 dia.",
-  "google-ja-vinculado": "Esta conta do Google já está vinculada a outro acesso do painel.",
-  "google-erro": "Não foi possível vincular a conta. Tente de novo.",
-  "google-indisponivel": "O marketplace não respondeu. Tente de novo mais tarde.",
+  ),
+  "google-ja-vinculado": err("Esta conta do Google já está vinculada a outro acesso do painel."),
+  "google-erro": err("Não foi possível vincular a conta. Tente de novo."),
+  "google-indisponivel": err("O marketplace não respondeu. Tente de novo mais tarde."),
 };
 
 /** Vincular uma forma de entrar exige sessão recente, como cadastrar passkey (ADR-003 §5). */
@@ -110,7 +122,7 @@ export const securityRoutes: FastifyPluginAsyncTypebox<SecurityOptions> = async 
         ? "google-ja-vinculado"
         : "google-erro"
       : request.query.aviso;
-    const notice = code && Object.hasOwn(NOTICES, code) ? NOTICES[code] : undefined;
+    const notice = noticeFor(NOTICES, code);
 
     const shell = panelShell(request, reply, identity.name);
     const csrf = shell.csrf;
@@ -132,7 +144,7 @@ export const securityRoutes: FastifyPluginAsyncTypebox<SecurityOptions> = async 
           {" · "}
           <span data-role>{ROLE_LABELS[user.role]}</span>
         </p>
-        <Notice message={notice} />
+        <Notice notice={notice} />
 
         {user.role === "broker" ? (
           <a class="box shortcut" href="/painel/perfil">

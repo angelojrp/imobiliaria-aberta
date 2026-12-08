@@ -41,7 +41,18 @@ import {
   saveSiteProfile,
   TAGLINE_MAX,
 } from "../../site/settings.js";
-import { CsrfField, Notice, Section } from "../../views/forms.js";
+import {
+  CsrfField,
+  err,
+  NOT_SAVED,
+  NOT_SAVED_FIELDS,
+  Notice,
+  type NoticeMessage,
+  noticeFor,
+  ok,
+  Section,
+  warn,
+} from "../../views/forms.js";
 import { Icon } from "../../views/icons.js";
 import {
   ConfirmContent,
@@ -62,18 +73,18 @@ const integer = new Intl.NumberFormat("pt-BR");
 
 /** Avisos depois de cada ação; a URL só carrega o código, nunca o texto. */
 const NOTICES = {
-  "dados-salvos": "Dados do site salvos. O site público já mostra as alterações.",
-  "logo-salvo": "Logotipo salvo.",
-  "logo-removido": "Logotipo removido.",
-  "foto-salva": "Foto profissional salva.",
-  "foto-removida": "Foto profissional removida.",
-  "capa-salva": "Foto de capa salva.",
-  "capa-removida": "Foto de capa removida.",
-  "sobre-salvo": "Página Sobre salva. Sem a história, ela sai do site.",
-  "foto-sobre-salva": "Foto da página Sobre salva.",
-  "foto-sobre-removida": "Foto da página Sobre removida.",
-  "sem-imagem": "Não havia imagem para remover.",
-} as const;
+  "dados-salvos": ok("Dados do site salvos. O site público já mostra as alterações."),
+  "logo-salvo": ok("Logotipo salvo."),
+  "logo-removido": ok("Logotipo removido."),
+  "foto-salva": ok("Foto profissional salva."),
+  "foto-removida": ok("Foto profissional removida."),
+  "capa-salva": ok("Foto de capa salva."),
+  "capa-removida": ok("Foto de capa removida."),
+  "sobre-salvo": ok("Página Sobre salva. Sem a história, ela sai do site."),
+  "foto-sobre-salva": ok("Foto da página Sobre salva."),
+  "foto-sobre-removida": ok("Foto da página Sobre removida."),
+  "sem-imagem": warn("Não havia imagem para remover."),
+} satisfies Record<string, NoticeMessage>;
 type NoticeCode = keyof typeof NOTICES;
 
 /** Nome de cada imagem no endereço e nos textos. */
@@ -229,7 +240,7 @@ interface PageState {
   aboutValues?: SiteAboutInput;
   aboutErrors?: SiteAboutErrors;
   imageErrors?: Partial<Record<SiteImageKind, string>>;
-  notice?: string | undefined;
+  notice?: NoticeMessage | undefined;
   /** Envio fora do formato do formulário: aviso geral, sem refletir o corpo. */
   invalidForm?: boolean;
 }
@@ -264,13 +275,7 @@ function ImageSection({
       <p class="small t2" safe>
         {info.hint}
       </p>
-      {error ? (
-        <p class="alert alert-err" role="alert" safe>
-          {`A imagem não foi salva. ${error}`}
-        </p>
-      ) : (
-        ""
-      )}
+      <Notice notice={error ? err(`A imagem não foi salva. ${error}`) : undefined} />
       {image && size ? (
         <p>
           <img
@@ -357,18 +362,12 @@ function SitePage({
         tabs={IDENTITY_TABS}
         current={tab === "sobre" ? "/painel/site/sobre" : "/painel/site"}
       />
-      <Notice message={state.notice} />
+      <Notice notice={state.notice} />
       {tab === "dados" ? (
         <Section title="Dados do site" id="dados">
-          {hasErrors ? (
-            <p class="alert alert-err" role="alert">
-              {state.invalidForm
-                ? "Nada foi salvo. Confira os dados e envie de novo."
-                : "Nada foi salvo. Corrija os campos indicados."}
-            </p>
-          ) : (
-            ""
-          )}
+          <Notice
+            notice={hasErrors ? (state.invalidForm ? NOT_SAVED : NOT_SAVED_FIELDS) : undefined}
+          />
           <form method="post" action="/painel/site" class="pn-form">
             <CsrfField token={csrf} />
             <p>
@@ -702,14 +701,12 @@ export const siteRoutes: FastifyPluginAsyncTypebox<SiteRoutesOptions> = async (
   });
 
   app.get("/", { schema: { querystring: SiteQuery } }, async (request, reply) => {
-    const code = request.query.aviso;
-    const notice = code && code in NOTICES ? NOTICES[code as NoticeCode] : undefined;
+    const notice = noticeFor(NOTICES, request.query.aviso);
     return render(reply, { notice });
   });
 
   app.get("/sobre", { schema: { querystring: SiteQuery } }, async (request, reply) => {
-    const code = request.query.aviso;
-    const notice = code && code in NOTICES ? NOTICES[code as NoticeCode] : undefined;
+    const notice = noticeFor(NOTICES, request.query.aviso);
     return render(reply, { notice }, 200, "sobre");
   });
 

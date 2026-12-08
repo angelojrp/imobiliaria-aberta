@@ -23,7 +23,14 @@ import {
 } from "../../media/images.js";
 import type { MediaStorage } from "../../media/storage.js";
 import { PHOTO_VARIANTS } from "../../media/variants.js";
-import { ActionButton, CsrfField, Section } from "../../views/forms.js";
+import {
+  ActionButton,
+  CsrfField,
+  type NoticeMessage,
+  ok,
+  Section,
+  warn,
+} from "../../views/forms.js";
 import { Icon } from "../../views/icons.js";
 import { responsivePhoto } from "../../views/images.js";
 import { ConfirmContent, ConfirmLink, PanelPage, type PanelShell } from "../../views/panel.js";
@@ -48,13 +55,13 @@ const REJECTIONS: Record<ImageRejection | "empty" | "too-big", string> = {
 };
 
 export const PHOTO_NOTICES = {
-  "fotos-adicionadas": "Fotos adicionadas à galeria.",
-  "foto-substituida": "Foto substituída. Ela continua na mesma posição.",
-  "foto-removida": "Foto excluída.",
-  "foto-principal": "Foto principal escolhida.",
-  "foto-movida": "Ordem das fotos salva.",
-  "foto-no-lugar": "A foto já estava nessa posição.",
-} as const;
+  "fotos-adicionadas": ok("Fotos adicionadas à galeria."),
+  "foto-substituida": ok("Foto substituída. Ela continua na mesma posição."),
+  "foto-removida": ok("Foto excluída."),
+  "foto-principal": ok("Foto principal escolhida."),
+  "foto-movida": ok("Ordem das fotos salva."),
+  "foto-no-lugar": warn("A foto já estava nessa posição."),
+} satisfies Record<string, NoticeMessage>;
 
 const NO_FILE = "Escolha ao menos uma foto.";
 const FULL_GALLERY = `O imóvel já tem ${MAX_PHOTOS_PER_PROPERTY} fotos, o máximo. Exclua alguma para enviar outra.`;

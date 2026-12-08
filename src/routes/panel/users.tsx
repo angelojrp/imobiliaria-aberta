@@ -18,7 +18,17 @@ import type { Database } from "../../db/client.js";
 import { activeConnection } from "../../marketplace/credentials.js";
 import { normalizeWhatsapp, type SiteSettings } from "../../site/settings.js";
 import { listUnlinkedMembers, MAX_TEAM_MEMBERS } from "../../site/team.js";
-import { ActionButton, CsrfField, Notice, Section } from "../../views/forms.js";
+import {
+  ActionButton,
+  CsrfField,
+  err,
+  Notice,
+  type NoticeMessage,
+  noticeFor,
+  ok,
+  Section,
+  warn,
+} from "../../views/forms.js";
 import { Icon } from "../../views/icons.js";
 import {
   ConfirmContent,
@@ -39,21 +49,26 @@ import {
 const BASE = "/painel/seguranca/usuarios";
 
 /** Avisos depois de cada ação; a URL só carrega o código, nunca o texto. */
-const NOTICES: Record<string, string> = {
-  "convite-enviado": "Acesso criado. Enviamos um link para o e-mail da pessoa.",
-  "convite-sem-email":
+const NOTICES: Record<string, NoticeMessage> = {
+  "convite-enviado": ok("Acesso criado. Enviamos um link para o e-mail da pessoa."),
+  "convite-sem-email": warn(
     "Acesso criado, mas o e-mail de envio não está configurado: a pessoa não recebeu o link de acesso.",
-  "email-em-uso": "Este e-mail já tem acesso ao painel.",
-  "dados-invalidos": "Confira o nome, o e-mail e o papel informados.",
-  "whatsapp-invalido":
+  ),
+  "email-em-uso": err("Este e-mail já tem acesso ao painel."),
+  "dados-invalidos": err("Confira o nome, o e-mail e o papel informados."),
+  "whatsapp-invalido": err(
     "Para criar a pessoa do corretor na Equipe, informe o WhatsApp com DDD, por exemplo (DD) 99999-0000.",
-  "pessoa-indisponivel":
+  ),
+  "pessoa-indisponivel": err(
     "Essa pessoa da Equipe não existe mais ou já tem acesso ao painel. Escolha outra ou crie uma nova.",
-  "equipe-cheia": `A Equipe já tem ${MAX_TEAM_MEMBERS} pessoas, o máximo. Escolha uma pessoa que já existe.`,
-  "usuario-removido": "Acesso removido. As sessões e passkeys da pessoa foram apagadas.",
-  "proprio-usuario": "Você não pode remover o próprio acesso.",
-  "sessoes-encerradas": "Sessões encerradas.",
-  "nao-encontrado": "Item não encontrado.",
+  ),
+  "equipe-cheia": err(
+    `A Equipe já tem ${MAX_TEAM_MEMBERS} pessoas, o máximo. Escolha uma pessoa que já existe.`,
+  ),
+  "usuario-removido": ok("Acesso removido. As sessões e passkeys da pessoa foram apagadas."),
+  "proprio-usuario": err("Você não pode remover o próprio acesso."),
+  "sessoes-encerradas": ok("Sessões encerradas."),
+  "nao-encontrado": err("Item não encontrado."),
 };
 
 const Query = Type.Object(
@@ -112,15 +127,14 @@ export const userRoutes: FastifyPluginAsyncTypebox<UsersOptions> = async (
       site.identity(),
       activeConnection(db),
     ]);
-    const code = request.query.aviso;
-    const notice = code && Object.hasOwn(NOTICES, code) ? NOTICES[code] : undefined;
+    const notice = noticeFor(NOTICES, request.query.aviso);
     const shell = panelShell(request, reply, identity.name);
     const csrf = shell.csrf;
     const html = await (
       <PanelPage shell={shell} title="Usuários" current="configuracoes">
         <PanelHead title="Equipe e usuários" back={SETTINGS_BACK} />
         <TeamTabs current="usuarios" />
-        <Notice message={notice} />
+        <Notice notice={notice} />
         <Section title="Quem acessa o painel">
           <ul class="list">
             {allUsers.map((item) => (

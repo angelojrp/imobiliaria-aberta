@@ -41,23 +41,33 @@ import {
 } from "../../demands/model.js";
 import type { SiteSettings } from "../../site/settings.js";
 import { CityFields } from "../../views/catalog.js";
-import { ActionButton, CsrfField, formatDate, Notice, Section } from "../../views/forms.js";
+import {
+  ActionButton,
+  CsrfField,
+  err,
+  FORM_ERROR,
+  formatDate,
+  INVALID_FORM,
+  Notice,
+  type NoticeMessage,
+  noticeFor,
+  ok,
+  Section,
+} from "../../views/forms.js";
 import { Icon } from "../../views/icons.js";
 import { Chip, PanelHead, PanelPage, panelShell } from "../../views/panel.js";
 import { assetUrl } from "../assets.js";
 import { catalogActorOf } from "./context.js";
 
 /** Avisos por código fixo; nunca refletidos da URL. */
-const NOTICES: Record<string, string> = {
-  "demanda-criada": "Demanda cadastrada.",
-  "demanda-salva": "Demanda salva.",
-  "demanda-encerrada": "Demanda encerrada. Ela não é mais compartilhada.",
-  "demanda-reaberta": "Demanda reaberta.",
-  "nao-encontrada": "Demanda não encontrada.",
+const NOTICES: Record<string, NoticeMessage> = {
+  "demanda-criada": ok("Demanda cadastrada."),
+  "demanda-salva": ok("Demanda salva."),
+  "demanda-encerrada": ok("Demanda encerrada. Ela não é mais compartilhada."),
+  "demanda-reaberta": ok("Demanda reaberta."),
+  "nao-encontrada": err("Demanda não encontrada."),
 };
 
-const FORM_ERROR = "Confira os campos destacados.";
-const INVALID_FORM = "Não foi possível ler o formulário. Confira os dados e tente de novo.";
 const CITY_SCRIPTS = [assetUrl("/assets/municipios.js")];
 
 /** Filtro da lista: ativas (padrão), encerradas ou todas. */
@@ -397,7 +407,7 @@ export const demandPanelRoutes: FastifyPluginAsyncTypebox<DemandPanelOptions> = 
       status?: DemandStatus;
       values: FormValues;
       errors: FieldErrors;
-      notice?: string | undefined;
+      notice?: NoticeMessage | undefined;
     },
   ) {
     const identity = await site.identity();
@@ -408,15 +418,9 @@ export const demandPanelRoutes: FastifyPluginAsyncTypebox<DemandPanelOptions> = 
     return (
       <PanelPage shell={shell} title={title} current="demandas" scripts={CITY_SCRIPTS}>
         <PanelHead title={title} back={{ href: base, label: "Demandas" }} />
-        <Notice message={form.notice} />
-        {form.errors && Object.keys(form.errors).length > 0 ? (
-          <div class="alert alert-err" role="alert">
-            <Icon name="x-circle" />
-            <span>{FORM_ERROR}</span>
-          </div>
-        ) : (
-          ""
-        )}
+        <Notice
+          notice={form.errors && Object.keys(form.errors).length > 0 ? FORM_ERROR : form.notice}
+        />
         {form.status ? (
           <p class="row">
             <StatusChip status={form.status} />
@@ -485,8 +489,7 @@ export const demandPanelRoutes: FastifyPluginAsyncTypebox<DemandPanelOptions> = 
     const actor = catalogActorOf(request);
     const raw = request.query.estado ?? "ativas";
     const filter: ListFilter = Object.hasOwn(LIST_FILTERS, raw) ? (raw as ListFilter) : "ativas";
-    const code = request.query.aviso;
-    const notice = code && Object.hasOwn(NOTICES, code) ? NOTICES[code] : undefined;
+    const notice = noticeFor(NOTICES, request.query.aviso);
     const [identity, items] = await Promise.all([
       site.identity(),
       listDemands(db, actor, LIST_FILTERS[filter]),
@@ -505,7 +508,7 @@ export const demandPanelRoutes: FastifyPluginAsyncTypebox<DemandPanelOptions> = 
             Nova demanda
           </a>
         </PanelHead>
-        <Notice message={notice} />
+        <Notice notice={notice} />
         <p class="t2">
           Registre o que cada cliente procura para comprar ou alugar: tipo, região e faixa de preço.
           Encerre a demanda quando ela for atendida.
@@ -623,8 +626,7 @@ export const demandPanelRoutes: FastifyPluginAsyncTypebox<DemandPanelOptions> = 
       const demand = await findDemand(db, catalogActorOf(request), request.params.demandId);
       if (!demand) return hiddenDemand(request, reply);
       const city = await findCity(db, demand.cityCode);
-      const code = request.query.aviso;
-      const notice = code && Object.hasOwn(NOTICES, code) ? NOTICES[code] : undefined;
+      const notice = noticeFor(NOTICES, request.query.aviso);
       return send(
         reply,
         await formPage(request, reply, {

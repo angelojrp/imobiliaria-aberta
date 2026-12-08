@@ -19,7 +19,18 @@ import {
   type TeamMember,
   updateMemberContact,
 } from "../../site/team.js";
-import { CsrfField, Notice, Section } from "../../views/forms.js";
+import {
+  CsrfField,
+  err,
+  NOT_SAVED,
+  NOT_SAVED_FIELDS,
+  Notice,
+  type NoticeMessage,
+  noticeFor,
+  ok,
+  Section,
+  warn,
+} from "../../views/forms.js";
 import { Icon } from "../../views/icons.js";
 import {
   ACCOUNT_BACK,
@@ -41,11 +52,11 @@ const BASE = "/painel/perfil";
 const PHOTO_PREFIX = `${BASE}/fotos`;
 
 const NOTICES = {
-  "perfil-salvo": "Dados salvos. O site já usa o WhatsApp novo nos seus anúncios.",
-  "foto-salva": "Foto salva.",
-  "foto-removida": "Foto removida.",
-  "sem-foto": "Não havia foto para remover.",
-} as const;
+  "perfil-salvo": ok("Dados salvos. O site já usa o WhatsApp novo nos seus anúncios."),
+  "foto-salva": ok("Foto salva."),
+  "foto-removida": ok("Foto removida."),
+  "sem-foto": warn("Não havia foto para remover."),
+} satisfies Record<string, NoticeMessage>;
 type NoticeCode = keyof typeof NOTICES;
 
 const Query = Type.Object(
@@ -103,7 +114,7 @@ function ProfilePage({
 }: {
   shell: PanelShell;
   member: TeamMember;
-  notice?: string | undefined;
+  notice?: NoticeMessage | undefined;
   values?: ContactInput;
   errors?: MemberErrors;
   photoError?: string;
@@ -114,22 +125,18 @@ function ProfilePage({
   return (
     <PanelPage shell={shell} title="Meu perfil" current="conta">
       <PanelHead title="Meu perfil" back={ACCOUNT_BACK} />
-      <Notice message={notice} />
+      <Notice notice={notice} />
       <p class="t2">
         Você aparece na Equipe como <b safe>{member.name}</b>
         {member.isPublic ? "." : ", oculto no site."} O nome, a função e a visibilidade no site
         ficam com o dono.
       </p>
       <Section title="Contatos">
-        {invalidForm ? (
-          <p class="alert alert-err" role="alert">
-            Nada foi salvo. Confira os dados e envie de novo.
-          </p>
-        ) : Object.keys(errors).length > 0 ? (
-          <p role="alert">Nada foi salvo. Corrija os campos indicados.</p>
-        ) : (
-          ""
-        )}
+        <Notice
+          notice={
+            invalidForm ? NOT_SAVED : Object.keys(errors).length > 0 ? NOT_SAVED_FIELDS : undefined
+          }
+        />
         <form method="post" action={BASE} class="pn-form">
           <CsrfField token={csrf} />
           <p>
@@ -179,13 +186,7 @@ function ProfilePage({
       </Section>
       <Section title="Foto">
         <p>Prefira uma foto quadrada, de rosto. O site apaga os metadados da imagem.</p>
-        {photoError ? (
-          <p class="alert alert-err" role="alert" safe>
-            {`A foto não foi salva. ${photoError}`}
-          </p>
-        ) : (
-          ""
-        )}
+        <Notice notice={photoError ? err(`A foto não foi salva. ${photoError}`) : undefined} />
         <div class="member-preview">
           <MemberPhoto member={member} size={160} prefix={PHOTO_PREFIX} />
         </div>
@@ -271,8 +272,7 @@ export const profileRoutes: FastifyPluginAsyncTypebox<ProfileRoutesOptions> = as
     );
   const back = (reply: FastifyReply, notice: NoticeCode) =>
     reply.redirect(`${BASE}?aviso=${notice}`, 303);
-  const noticeOf = (code: string | undefined) =>
-    code && code in NOTICES ? NOTICES[code as NoticeCode] : undefined;
+  const noticeOf = (code: string | undefined) => noticeFor(NOTICES, code);
   /** Pessoa ligada ao corretor desta requisição, ou null. */
   const ownMember = async (request: FastifyRequest) => {
     const { memberId } = panelOf(request);

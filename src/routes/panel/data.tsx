@@ -14,7 +14,7 @@ import {
 } from "../../portability/import.js";
 import { writeZip } from "../../portability/zip.js";
 import type { SiteSettings } from "../../site/settings.js";
-import { CsrfField, Section } from "../../views/forms.js";
+import { CsrfField, err, Notice, Section } from "../../views/forms.js";
 import { Icon } from "../../views/icons.js";
 import { PanelHead, PanelPage, panelShell, SETTINGS_BACK } from "../../views/panel.js";
 import { requireOwner } from "./context.js";
@@ -91,14 +91,7 @@ function ImportSection({ csrf, error }: { csrf: string; error?: string | undefin
         existem aqui são pulados, e bairros e campos adicionais com o mesmo nome são aproveitados.
         Se ela parar no meio, envie o mesmo arquivo de novo para continuar.
       </p>
-      {error ? (
-        <div class="alert alert-err" role="alert">
-          <Icon name="x-circle" />
-          <span safe>{error}</span>
-        </div>
-      ) : (
-        ""
-      )}
+      <Notice notice={error ? err(error) : undefined} />
       <form method="post" action={IMPORT_PATH} enctype="multipart/form-data" class="stack">
         <CsrfField token={csrf} />
         <label class="label">
