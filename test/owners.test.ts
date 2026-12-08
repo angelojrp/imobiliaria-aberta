@@ -285,7 +285,7 @@ describe("proprietário e autorização de venda no painel (#171)", async () => 
       const { id } = await seedProperty();
       const get = await app.inject({ url: `/painel/imoveis/${id}/proprietario/apagar` });
       expect(get.statusCode).toBe(303);
-      expect(get.headers.location).toBe("/entrar");
+      expect(get.headers.location).toMatch(/^\/entrar(\?|$)/);
       const post = await app.inject({ method: "POST", url: `/painel/imoveis/${id}/proprietario` });
       expect(post.statusCode).toBe(401);
       expect(await rows()).toHaveLength(0);

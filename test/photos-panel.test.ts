@@ -133,7 +133,7 @@ describe("fotos do anúncio", async () => {
       url: `/painel/imoveis/${id}/fotos/00000000-0000-4000-8000-000000000000.jpg`,
     });
     expect(page.statusCode).toBe(303);
-    expect(page.headers.location).toBe("/entrar");
+    expect(page.headers.location).toMatch(/^\/entrar(\?|$)/);
   });
 
   it("recusa envio sem token CSRF", async () => {

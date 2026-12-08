@@ -168,6 +168,6 @@ describe("entrada pelo link por e-mail", async () => {
 
     const reused = await browse(app, stale, { url: "/painel" });
     expect(reused.statusCode).toBe(303);
-    expect(reused.headers.location).toBe("/entrar");
+    expect(reused.headers.location).toMatch(/^\/entrar(\?|$)/);
   });
 });

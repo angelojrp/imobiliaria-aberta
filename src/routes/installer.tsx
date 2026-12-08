@@ -717,10 +717,7 @@ export const installerRoutes: FastifyPluginAsyncTypebox<InstallerOptions> = asyn
       onRequest: async (request, reply) => {
         const owner = await ownerOf(request, reply);
         if (!owner) {
-          return reply
-            .code(401)
-            .type("text/plain; charset=utf-8")
-            .send("Sessão inválida ou encerrada.");
+          return reply.errorPage("session-ended");
         }
         owners.set(request, owner);
       },
@@ -796,10 +793,7 @@ export const installerRoutes: FastifyPluginAsyncTypebox<InstallerOptions> = asyn
       onRequest: async (request, reply) => {
         const owner = await ownerOf(request, reply);
         if (!owner) {
-          return reply
-            .code(401)
-            .type("text/plain; charset=utf-8")
-            .send("Sessão inválida ou encerrada.");
+          return reply.errorPage("session-ended");
         }
       },
       preValidation: app.csrfProtection,

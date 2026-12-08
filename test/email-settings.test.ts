@@ -301,7 +301,7 @@ describe("e-mail de envio pelo painel", async () => {
     const anonymous = new CookieJar();
     const page = await browse(app, anonymous, { url: "/instalar/email" });
     expect(page.statusCode).toBe(303);
-    expect(page.headers.location).toBe("/entrar");
+    expect(page.headers.location).toMatch(/^\/entrar(\?|$)/);
     const csrf = await csrfToken(app, anonymous, "/entrar");
     const response = await browse(app, anonymous, {
       method: "POST",
@@ -373,7 +373,7 @@ describe("acesso à tela de e-mail de envio", async () => {
   it("sem sessão, redireciona para /entrar e recusa o envio", async () => {
     const page = await app.inject({ url: "/painel/email" });
     expect(page.statusCode).toBe(303);
-    expect(page.headers.location).toBe("/entrar");
+    expect(page.headers.location).toMatch(/^\/entrar(\?|$)/);
     const post = await app.inject({ method: "POST", url: "/painel/email", payload: {} });
     expect(post.statusCode).toBe(401);
   });

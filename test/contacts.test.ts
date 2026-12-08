@@ -495,7 +495,7 @@ describe("pedidos de visita e de informação (#166)", async () => {
     it("pede sessão", async () => {
       const response = await app.inject({ url: "/painel/contatos" });
       expect(response.statusCode).toBe(303);
-      expect(response.headers.location).toBe("/entrar");
+      expect(response.headers.location).toMatch(/^\/entrar(\?|$)/);
     });
 
     it("mostra o pedido enviado no anúncio, com o imóvel, o período e a origem", async () => {

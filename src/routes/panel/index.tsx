@@ -5,6 +5,7 @@ import { Type } from "typebox";
 import type { Auth } from "../../auth/auth.js";
 import { authHeaders, forwardSetCookies, loadPanelContext } from "../../auth/fastify.js";
 import type { AppMailer } from "../../auth/mailer.js";
+import { loginUrl } from "../../auth/return-to.js";
 import { listPasskeys } from "../../auth/users.js";
 import { managedPropertiesFilter } from "../../catalog/access.js";
 import { listProperties } from "../../catalog/catalog.js";
@@ -32,6 +33,7 @@ import { ExpiringAuthorizationsPending } from "../../views/owner.js";
 import { MoreMenu, PanelHead, PanelPage, panelShell } from "../../views/panel.js";
 import { PendingList, pendingSummary } from "../../views/pending.js";
 import { InstalledVersion, UpdateNotice } from "../../views/updates.js";
+import { notFound } from "../errors.js";
 import { agendaPanelRoutes } from "./agenda.js";
 import { attributeRoutes } from "./attributes.js";
 import { catalogRoutes } from "./catalog.js";
@@ -150,11 +152,8 @@ export async function panelRoutes(app: FastifyInstance, opts: PanelOptions): Pro
   app.addHook("onRequest", async (request, reply) => {
     const context = await loadPanelContext(auth, request, reply);
     if (!context) {
-      if (request.method === "GET") return reply.redirect("/entrar", 303);
-      return reply
-        .code(401)
-        .type("text/plain; charset=utf-8")
-        .send("Sessão inválida ou encerrada.");
+      if (request.method === "GET") return reply.redirect(loginUrl(request.url), 303);
+      return reply.errorPage("session-ended");
     }
     // A ligação do corretor com a Equipe é lida a cada requisição: o escopo
     // dele segue o banco, sem cache na sessão (#139).
@@ -207,6 +206,9 @@ export async function panelRoutes(app: FastifyInstance, opts: PanelOptions): Pro
     if (request.method === "GET" || request.method === "HEAD") return done();
     app.csrfProtection(request, reply, done);
   });
+
+  // Dentro do plugin, o endereço que não existe também pede sessão e mostra o menu.
+  app.setNotFoundHandler((request, reply) => notFound(request, reply));
 
   const typed = app.withTypeProvider<TypeBoxTypeProvider>();
 

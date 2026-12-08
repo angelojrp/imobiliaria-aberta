@@ -260,7 +260,7 @@ export const profileRoutes: FastifyPluginAsyncTypebox<ProfileRoutesOptions> = as
   // Só o corretor tem uma pessoa da Equipe ligada ao acesso.
   app.addHook("onRequest", async (request, reply) => {
     if (panelOf(request).user.role !== "broker") {
-      return reply.code(403).type("text/plain; charset=utf-8").send("Tela do perfil do corretor.");
+      return reply.errorPage("broker-only");
     }
   });
 

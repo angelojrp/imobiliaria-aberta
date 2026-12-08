@@ -41,17 +41,16 @@
           body: JSON.stringify({ response }),
         }),
       );
-      window.location.assign("/painel");
+      window.location.assign(nextPage(button, "/painel"));
     } catch (error) {
       setStatus(button, friendlyError(error));
     }
   }
 
-  // Destino depois do cadastro: data-passkey-next (só caminho do próprio site).
-  function nextPage(form) {
-    const next = form.dataset.passkeyNext;
-    if (next && /^\/(?![/\\])/.test(next)) return next;
-    return "/painel/seguranca?aviso=passkey-cadastrada";
+  // Destino depois da entrada ou do cadastro: data-passkey-next (só caminho do próprio site).
+  function nextPage(element, fallback) {
+    const next = element.dataset.passkeyNext;
+    return next && /^\/(?![/\\])/.test(next) ? next : fallback;
   }
 
   async function register(form) {
@@ -70,7 +69,7 @@
           body: JSON.stringify({ response, name }),
         }),
       );
-      window.location.assign(nextPage(form));
+      window.location.assign(nextPage(form, "/painel/seguranca?aviso=passkey-cadastrada"));
     } catch (error) {
       setStatus(form, friendlyError(error));
     }

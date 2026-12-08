@@ -408,7 +408,7 @@ describe("quem recebe os contatos do site (#168)", async () => {
     it("pede sessão, recusa o POST sem CSRF e fecha a tela para assistente e corretor", async () => {
       const anonymous = await app.inject({ url: "/painel/site/contatos" });
       expect(anonymous.statusCode).toBe(303);
-      expect(anonymous.headers.location).toBe("/entrar");
+      expect(anonymous.headers.location).toMatch(/^\/entrar(\?|$)/);
       const noSession = await app.inject({
         method: "POST",
         url: "/painel/site/contatos",

@@ -33,10 +33,7 @@ export function catalogActorOf(request: FastifyRequest): CatalogActor {
  */
 export async function requireOwner(request: FastifyRequest, reply: FastifyReply) {
   if (panelOf(request).user.role !== "owner") {
-    return reply
-      .code(403)
-      .type("text/plain; charset=utf-8")
-      .send("Ação restrita ao dono da instalação.");
+    return reply.errorPage("owner-only");
   }
 }
 
@@ -46,9 +43,6 @@ export async function requireOwner(request: FastifyRequest, reply: FastifyReply)
  */
 export async function denyBroker(request: FastifyRequest, reply: FastifyReply) {
   if (panelOf(request).user.role === "broker") {
-    return reply
-      .code(403)
-      .type("text/plain; charset=utf-8")
-      .send("Ação restrita ao dono e ao assistente.");
+    return reply.errorPage("staff-only");
   }
 }

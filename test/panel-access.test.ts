@@ -47,7 +47,7 @@ describe("acesso ao painel", async () => {
     ])("GET %s leva à tela de entrada", async (url) => {
       const response = await app.inject({ url });
       expect(response.statusCode).toBe(303);
-      expect(response.headers.location).toBe("/entrar");
+      expect(response.headers.location).toMatch(/^\/entrar(\?|$)/);
     });
 
     it.each([

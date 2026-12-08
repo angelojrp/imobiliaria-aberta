@@ -245,7 +245,7 @@ describe("divulgar o anúncio nas redes (#172)", async () => {
       const { id } = await seed();
       const response = await app.inject({ url: shareUrl(id) });
       expect(response.statusCode).toBe(303);
-      expect(response.headers.location).toBe("/entrar");
+      expect(response.headers.location).toMatch(/^\/entrar(\?|$)/);
     });
 
     it("mostra os três textos editáveis, os links do canal e as imagens montadas no navegador", async () => {

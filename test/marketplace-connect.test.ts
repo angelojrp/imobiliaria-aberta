@@ -311,7 +311,7 @@ describe("conexão com o marketplace por redirecionamento", async () => {
     // Sem sessão, o retorno vai para a entrada.
     const anonymous = await app.inject({ url: back });
     expect(anonymous.statusCode).toBe(303);
-    expect(anonymous.headers.location).toBe("/entrar");
+    expect(anonymous.headers.location).toMatch(/^\/entrar(\?|$)/);
   });
 });
 
