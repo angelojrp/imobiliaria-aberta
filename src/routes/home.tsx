@@ -24,6 +24,7 @@ import {
   type PropertyType,
   parsePriceCents,
 } from "../catalog/model.js";
+import { currentNeighborhoodSlug } from "../catalog/neighborhoods.js";
 import type { PublicPhoto } from "../catalog/photos.js";
 import type { GlobalCap } from "../contacts/form-guard.js";
 import type { Database } from "../db/client.js";
@@ -698,7 +699,16 @@ export const homeRoutes: FastifyPluginAsyncTypebox<HomeOptions> = async (app, op
       const bairroName = search?.values.bairro
         ? await neighborhoodNameBySlug(opts.db, search.values.bairro)
         : undefined;
-      if (search?.values.bairro && !bairroName) search = null;
+      if (search?.values.bairro && !bairroName) {
+        // Endereço antigo do bairro (#274): a mesma busca, com o atual.
+        const current = await currentNeighborhoodSlug(opts.db, search.values.bairro);
+        if (current) {
+          const query = new URLSearchParams(request.query as Record<string, string>);
+          query.set("bairro", current);
+          return reply.header("cache-control", "no-cache").redirect(`/?${query}`, 301);
+        }
+        search = null;
+      }
       const values = search?.values ?? EMPTY_SEARCH;
       const filtered = Boolean(
         values.finalidade ||

@@ -554,9 +554,20 @@ export const AttributeBody = Type.Object(
 
 const neighborhoodFields = { name: text(200), description: text(1200) };
 
-/** Novo bairro: o município só se escolhe na criação. */
-export const NewNeighborhoodBody = Type.Object(
-  { ...csrf, ...formAction, ...neighborhoodFields, state: text(10), cityCode: text(20) },
+/** Nomes de bairro aceitos num envio só, um por linha. */
+export const NEIGHBORHOOD_NAMES_MAX = 100;
+/** Maior texto do campo com os nomes. */
+export const NEIGHBORHOOD_NAMES_LENGTH = 12_000;
+
+/** Bairros novos: o município só se escolhe na criação. */
+export const NewNeighborhoodsBody = Type.Object(
+  {
+    ...csrf,
+    ...formAction,
+    names: text(NEIGHBORHOOD_NAMES_LENGTH),
+    state: text(10),
+    cityCode: text(20),
+  },
   { additionalProperties: false },
 );
 export const NeighborhoodBody = Type.Object(
@@ -564,11 +575,13 @@ export const NeighborhoodBody = Type.Object(
   { additionalProperties: false },
 );
 
+const hasLetter = (name: string) => /[\p{L}\p{N}]/u.test(name);
+
 /** Nome e texto do bairro, como o dono escreve. */
 export function parseNeighborhood(body: FormValues): ParseResult<NeighborhoodInput> {
   const errors: FieldErrors = {};
   const name = oneLine(body.name);
-  if (!/[\p{L}\p{N}]/u.test(name)) {
+  if (!hasLetter(name)) {
     errors.name = "Escreva o nome do bairro ou localidade.";
   } else if (name.length > NEIGHBORHOOD_NAME_MAX) {
     errors.name = `O nome pode ter até ${NEIGHBORHOOD_NAME_MAX} caracteres.`;
@@ -581,11 +594,11 @@ export function parseNeighborhood(body: FormValues): ParseResult<NeighborhoodInp
   return { ok: true, value: { name, description } };
 }
 
-/** Novo bairro: o município da lista do IBGE, da UF escolhida, mais o nome e o texto. */
-export function parseNewNeighborhood(
+/** Bairros novos: o município da lista do IBGE, da UF escolhida, e um nome por linha. */
+export function parseNewNeighborhoods(
   body: FormValues,
   city: City | undefined,
-): ParseResult<NeighborhoodInput & { city: City }> {
+): ParseResult<{ city: City; names: string[] }> {
   const errors: FieldErrors = {};
   const state = (body.state ?? "").trim();
   if (state === "") {
@@ -595,10 +608,24 @@ export function parseNewNeighborhood(
   } else if (city.stateCode !== state) {
     errors.cityCode = "Escolha um município da UF escolhida.";
   }
-  const common = parseNeighborhood(body);
-  if (!common.ok) Object.assign(errors, common.errors);
-  if (!common.ok || !city || Object.keys(errors).length > 0) return { ok: false, errors };
-  return { ok: true, value: { ...common.value, city } };
+  // Uma lista colada pode trazer marcadores no começo da linha.
+  const names = (body.names ?? "")
+    .split(/\r?\n/)
+    .map((line) => oneLine(line.replace(/^[\s•*–-]+/, "")))
+    .filter((name) => name !== "");
+  const long = names.find((name) => name.length > NEIGHBORHOOD_NAME_MAX);
+  const invalid = names.find((name) => !hasLetter(name));
+  if (names.length === 0) {
+    errors.names = "Escreva o nome de pelo menos um bairro.";
+  } else if (names.length > NEIGHBORHOOD_NAMES_MAX) {
+    errors.names = `São ${names.length} nomes. Envie até ${NEIGHBORHOOD_NAMES_MAX} por vez.`;
+  } else if (long) {
+    errors.names = `Cada nome pode ter até ${NEIGHBORHOOD_NAME_MAX} caracteres. Confira a linha “${long.slice(0, 40)}…”.`;
+  } else if (invalid) {
+    errors.names = `A linha “${invalid}” não tem letra nem número.`;
+  }
+  if (!city || Object.keys(errors).length > 0) return { ok: false, errors };
+  return { ok: true, value: { city, names } };
 }
 
 /** Prefixo do nome dos campos adicionais no formulário do imóvel: campo_<id>. */

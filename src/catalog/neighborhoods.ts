@@ -1,10 +1,19 @@
 import { randomUUID } from "node:crypto";
-import { and, count, eq, inArray, isNotNull, isNull, ne } from "drizzle-orm";
+import { and, asc, count, eq, inArray, isNotNull, isNull, ne } from "drizzle-orm";
+import { countNeighborhoodAlerts, moveNeighborhoodAlerts } from "../alerts/alerts.js";
 import type { Database } from "../db/client.js";
-import { cities, neighborhoods, offers, properties } from "../db/schema.js";
+import {
+  cities,
+  demands,
+  neighborhoodSlugs,
+  neighborhoods,
+  offers,
+  properties,
+} from "../db/schema.js";
 import {
   NEIGHBORHOOD_PRECISIONS,
   NEIGHBORHOOD_SLUG_MAX,
+  NEIGHBORHOOD_SLUG_PATTERN,
   normalizeSearchText,
   slugify,
 } from "./model.js";
@@ -149,24 +158,30 @@ export interface NeighborhoodInput {
 
 type Executor = Pick<Database, "select">;
 
-/** O município já tem um bairro com esse nome (sem diferença de acento ou caixa)? */
-async function nameTaken(
-  db: Executor,
-  cityCode: number,
-  name: string,
-  exceptId?: string,
-): Promise<boolean> {
-  const rows = await db
-    .select({ name: neighborhoods.name })
+type Writer = Pick<Database, "select" | "insert" | "update" | "delete">;
+
+/**
+ * Trava os bairros do município e devolve os nomes em uso, normalizados: dois
+ * cadastros iguais ao mesmo tempo não passam.
+ */
+async function lockCity(tx: Writer, cityCode: number, exceptId?: string): Promise<Set<string>> {
+  const rows = await tx
+    .select({ id: neighborhoods.id, name: neighborhoods.name })
     .from(neighborhoods)
-    .where(
-      and(
-        eq(neighborhoods.cityCode, cityCode),
-        exceptId ? ne(neighborhoods.id, exceptId) : undefined,
-      ),
-    );
-  const wanted = normalizeSearchText(name);
-  return rows.some((row) => normalizeSearchText(row.name) === wanted);
+    .where(eq(neighborhoods.cityCode, cityCode))
+    .for("update");
+  return new Set(
+    rows.filter((row) => row.id !== exceptId).map((row) => normalizeSearchText(row.name)),
+  );
+}
+
+/** Endereços em uso por outros bairros. Os antigos não contam: quem chega com o nome fica com ele. */
+async function takenSlugs(db: Executor, exceptId?: string): Promise<Set<string>> {
+  const rows = await db
+    .select({ slug: neighborhoods.slug })
+    .from(neighborhoods)
+    .where(exceptId ? ne(neighborhoods.id, exceptId) : undefined);
+  return new Set(rows.map((row) => row.slug));
 }
 
 /**
@@ -174,22 +189,9 @@ async function nameTaken(
  * bairro, o nome com o município ("centro-porto-seguro"); se ainda assim
  * repetir, um número no fim.
  */
-async function freeSlug(
-  db: Executor,
-  name: string,
-  city: { name: string },
-  exceptId?: string,
-): Promise<string> {
+function freeSlug(taken: ReadonlySet<string>, name: string, city: { name: string }): string {
   const base = slugify(name) || "bairro";
   const withCity = slugify(`${name} ${city.name}`) || base;
-  const taken = new Set(
-    (
-      await db
-        .select({ slug: neighborhoods.slug })
-        .from(neighborhoods)
-        .where(exceptId ? ne(neighborhoods.id, exceptId) : undefined)
-    ).map((row) => row.slug),
-  );
   for (const candidate of [base, withCity]) {
     if (!taken.has(candidate)) return candidate;
   }
@@ -201,9 +203,79 @@ async function freeSlug(
   }
 }
 
+/** Guarda o endereço que o bairro deixou de usar; a página redireciona para o atual. */
+async function keepOldSlug(tx: Writer, slug: string, neighborhoodId: string): Promise<void> {
+  const createdAt = new Date();
+  await tx
+    .insert(neighborhoodSlugs)
+    .values({ slug, neighborhoodId, createdAt })
+    .onDuplicateKeyUpdate({ set: { neighborhoodId, createdAt } });
+}
+
 function isDuplicateKey(error: unknown): boolean {
   const cause = (error as { cause?: { code?: string } }).cause ?? error;
   return (cause as { code?: string }).code === "ER_DUP_ENTRY";
+}
+
+/**
+ * Acrescenta bairros ao município, sem texto. Os nomes que já estão na lista
+ * (ou se repetem no envio) são pulados. Retorna os ids criados e quantos já
+ * existiam.
+ */
+export async function createNeighborhoods(
+  db: Database,
+  city: City,
+  names: readonly string[],
+): Promise<{ ids: string[]; existing: number }> {
+  return insertNeighborhoods(
+    db,
+    city,
+    names.map((name) => ({ name, description: "" })),
+  );
+}
+
+async function insertNeighborhoods(
+  db: Database,
+  city: City,
+  inputs: readonly NeighborhoodInput[],
+): Promise<{ ids: string[]; existing: number }> {
+  try {
+    return await db.transaction(async (tx) => {
+      const names = await lockCity(tx, city.ibgeCode);
+      const slugs = await takenSlugs(tx);
+      const now = new Date();
+      const rows: (typeof neighborhoods.$inferInsert)[] = [];
+      for (const input of inputs) {
+        const key = normalizeSearchText(input.name);
+        if (names.has(key)) continue;
+        names.add(key);
+        const slug = freeSlug(slugs, input.name, city);
+        slugs.add(slug);
+        rows.push({
+          id: randomUUID(),
+          cityCode: city.ibgeCode,
+          ...input,
+          slug,
+          createdAt: now,
+          updatedAt: now,
+        });
+      }
+      if (rows.length > 0) {
+        await tx.insert(neighborhoods).values(rows);
+        await tx.delete(neighborhoodSlugs).where(
+          inArray(
+            neighborhoodSlugs.slug,
+            rows.map((row) => row.slug),
+          ),
+        );
+      }
+      return { ids: rows.map((row) => row.id), existing: inputs.length - rows.length };
+    });
+  } catch (error) {
+    // Endereço tomado por outro cadastro simultâneo: o dono tenta de novo.
+    if (isDuplicateKey(error)) throw new DuplicateNeighborhoodError();
+    throw error;
+  }
 }
 
 /** Acrescenta um bairro ao município. Retorna o id. */
@@ -212,38 +284,15 @@ export async function createNeighborhood(
   city: City,
   input: NeighborhoodInput,
 ): Promise<string> {
-  const id = randomUUID();
-  const now = new Date();
-  try {
-    await db.transaction(async (tx) => {
-      // Trava os bairros do município: dois cadastros iguais ao mesmo tempo não passam.
-      await tx
-        .select({ id: neighborhoods.id })
-        .from(neighborhoods)
-        .where(eq(neighborhoods.cityCode, city.ibgeCode))
-        .for("update");
-      if (await nameTaken(tx, city.ibgeCode, input.name)) throw new DuplicateNeighborhoodError();
-      await tx.insert(neighborhoods).values({
-        id,
-        cityCode: city.ibgeCode,
-        name: input.name,
-        slug: await freeSlug(tx, input.name, city),
-        description: input.description,
-        createdAt: now,
-        updatedAt: now,
-      });
-    });
-  } catch (error) {
-    // Endereço tomado por outro cadastro simultâneo: o dono tenta de novo.
-    if (isDuplicateKey(error)) throw new DuplicateNeighborhoodError();
-    throw error;
-  }
-  return id;
+  const { ids } = await insertNeighborhoods(db, city, [input]);
+  if (!ids[0]) throw new DuplicateNeighborhoodError();
+  return ids[0];
 }
 
 /**
  * Muda o nome e o texto do bairro; o município não muda. O endereço da página
- * acompanha o nome. Retorna false se o bairro não existir.
+ * acompanha o nome, e o anterior passa a redirecionar para ele (#274). Retorna
+ * false se o bairro não existir.
  */
 export async function updateNeighborhood(
   db: Database,
@@ -254,28 +303,189 @@ export async function updateNeighborhood(
   if (!current) return false;
   try {
     return await db.transaction(async (tx) => {
-      await tx
-        .select({ id: neighborhoods.id })
-        .from(neighborhoods)
-        .where(eq(neighborhoods.cityCode, current.cityCode))
-        .for("update");
-      if (await nameTaken(tx, current.cityCode, input.name, id)) {
-        throw new DuplicateNeighborhoodError();
-      }
+      const names = await lockCity(tx, current.cityCode, id);
+      if (names.has(normalizeSearchText(input.name))) throw new DuplicateNeighborhoodError();
       const slug =
         input.name === current.name
           ? current.slug
-          : await freeSlug(tx, input.name, current.city, id);
+          : freeSlug(await takenSlugs(tx, id), input.name, current.city);
       const [result] = await tx
         .update(neighborhoods)
         .set({ name: input.name, description: input.description, slug, updatedAt: new Date() })
         .where(eq(neighborhoods.id, id));
-      return result.affectedRows > 0;
+      if (result.affectedRows === 0) return false;
+      if (slug !== current.slug) {
+        await keepOldSlug(tx, current.slug, id);
+        await tx.delete(neighborhoodSlugs).where(eq(neighborhoodSlugs.slug, slug));
+      }
+      return true;
     });
   } catch (error) {
     if (isDuplicateKey(error)) throw new DuplicateNeighborhoodError();
     throw error;
   }
+}
+
+/** Endereço atual do bairro que já usou `slug`; undefined se ninguém o usou. */
+export async function currentNeighborhoodSlug(
+  db: Database,
+  slug: string,
+): Promise<string | undefined> {
+  const [row] = await db
+    .select({ slug: neighborhoods.slug })
+    .from(neighborhoodSlugs)
+    .innerJoin(neighborhoods, eq(neighborhoodSlugs.neighborhoodId, neighborhoods.id))
+    .where(eq(neighborhoodSlugs.slug, slug))
+    .limit(1);
+  return row?.slug;
+}
+
+/**
+ * Endereços que o bairro teve no site de origem (importação): passam a levar a
+ * ele, menos os que já são de outro bairro, atuais ou antigos.
+ */
+export async function addOldSlugs(
+  db: Database,
+  neighborhoodId: string,
+  slugs: readonly string[],
+): Promise<void> {
+  const pattern = new RegExp(NEIGHBORHOOD_SLUG_PATTERN);
+  const valid = slugs.filter((slug) => slug.length <= NEIGHBORHOOD_SLUG_MAX && pattern.test(slug));
+  if (valid.length === 0) return;
+  const taken = await takenSlugs(db);
+  const free = valid.filter((slug) => !taken.has(slug));
+  if (free.length === 0) return;
+  const createdAt = new Date();
+  await db
+    .insert(neighborhoodSlugs)
+    .ignore()
+    .values(free.map((slug) => ({ slug, neighborhoodId, createdAt })));
+}
+
+/** O que está ligado a um bairro e muda quando ele é unido ou excluído. */
+export interface NeighborhoodLinks {
+  properties: { id: string; title: string }[];
+  demands: number;
+  /** Alertas de imóvel confirmados por visitantes (#175). */
+  alerts: number;
+}
+
+export async function neighborhoodLinks(db: Database, id: string): Promise<NeighborhoodLinks> {
+  const [list, [demandCount], alerts] = await Promise.all([
+    db
+      .select({ id: properties.id, title: properties.title })
+      .from(properties)
+      .where(eq(properties.neighborhoodId, id))
+      .orderBy(asc(properties.title), asc(properties.id)),
+    db.select({ total: count() }).from(demands).where(eq(demands.neighborhoodId, id)),
+    countNeighborhoodAlerts(db, id),
+  ]);
+  return { properties: list, demands: demandCount?.total ?? 0, alerts };
+}
+
+/**
+ * Une `sourceId` a `targetId`, do mesmo município (#274): imóveis, demandas e
+ * alertas passam para o destino, os endereços da origem levam a ele e a origem
+ * sai da lista. O texto da origem só vale se o destino não tiver um. Tudo numa
+ * transação. Retorna false se um dos dois não existir, se forem o mesmo ou de
+ * municípios diferentes.
+ */
+export async function mergeNeighborhoods(
+  db: Database,
+  sourceId: string,
+  targetId: string,
+): Promise<boolean> {
+  if (sourceId === targetId) return false;
+  return db.transaction(async (tx) => {
+    const rows = await tx
+      .select()
+      .from(neighborhoods)
+      .where(inArray(neighborhoods.id, [sourceId, targetId]))
+      .for("update");
+    const source = rows.find((row) => row.id === sourceId);
+    const target = rows.find((row) => row.id === targetId);
+    if (!source || !target || source.cityCode !== target.cityCode) return false;
+    const now = new Date();
+    // O bairro é dado do imóvel no feed: a data de alteração acompanha.
+    await tx
+      .update(properties)
+      .set({ neighborhoodId: targetId, updatedAt: now })
+      .where(eq(properties.neighborhoodId, sourceId));
+    await tx
+      .update(demands)
+      .set({ neighborhoodId: targetId })
+      .where(eq(demands.neighborhoodId, sourceId));
+    await moveNeighborhoodAlerts(tx, sourceId, targetId);
+    await tx
+      .update(neighborhoodSlugs)
+      .set({ neighborhoodId: targetId })
+      .where(eq(neighborhoodSlugs.neighborhoodId, sourceId));
+    await keepOldSlug(tx, source.slug, targetId);
+    await tx
+      .update(neighborhoods)
+      .set({ description: target.description || source.description, updatedAt: now })
+      .where(eq(neighborhoods.id, targetId));
+    await tx.delete(neighborhoods).where(eq(neighborhoods.id, sourceId));
+    return true;
+  });
+}
+
+/** Abreviações comuns em nome de bairro, já sem acento, ponto e maiúscula. */
+const ABBREVIATIONS: Record<string, string> = {
+  ...Object.fromEntries(["sao", "santo", "santa", "sto", "sta"].map((word) => [word, "s"])),
+  jd: "jardim",
+  jard: "jardim",
+  vl: "vila",
+  pq: "parque",
+  pque: "parque",
+  prq: "parque",
+  res: "residencial",
+  resid: "residencial",
+  cj: "conjunto",
+  conj: "conjunto",
+  cond: "condominio",
+  lot: "loteamento",
+  ch: "chacara",
+  pca: "praca",
+  ii: "2",
+  iii: "3",
+  iv: "4",
+  vi: "6",
+  vii: "7",
+  viii: "8",
+  ix: "9",
+};
+const PARTICLES = new Set(["de", "da", "do", "das", "dos", "d", "e", "bairro"]);
+
+/**
+ * Chave para achar nomes parecidos: "S. José" e "São José", "Jd. América" e
+ * "Jardim América" têm a mesma. O numeral conta: "Jardim X" e "Jardim X II" são
+ * bairros diferentes. Serve só para sugerir; a pessoa decide se são o mesmo.
+ */
+export function similarityKey(name: string): string {
+  const words = slugify(name).split("-");
+  const kept = words.filter((word) => !PARTICLES.has(word));
+  return (kept.length > 0 ? kept : words)
+    .map((word, index) => (word === "v" && index === 0 ? "vila" : (ABBREVIATIONS[word] ?? word)))
+    .join("");
+}
+
+/** Bairros do mesmo município com nome parecido, por id; só entram os que têm algum. */
+export function similarNeighborhoods<T extends Pick<Neighborhood, "id" | "cityCode" | "name">>(
+  list: readonly T[],
+): Map<string, T[]> {
+  const groups = new Map<string, T[]>();
+  for (const item of list) {
+    const key = `${item.cityCode}:${similarityKey(item.name)}`;
+    groups.set(key, [...(groups.get(key) ?? []), item]);
+  }
+  return new Map(
+    [...groups.values()]
+      .filter((group) => group.length > 1)
+      .flatMap((group) =>
+        group.map((item) => [item.id, group.filter((other) => other !== item)] as const),
+      ),
+  );
 }
 
 function isReferenced(error: unknown): boolean {

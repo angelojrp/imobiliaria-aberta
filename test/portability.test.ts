@@ -13,6 +13,7 @@ import {
   setResponsibleMember,
 } from "../src/catalog/catalog.js";
 import type { PropertyInput } from "../src/catalog/forms.js";
+import { addOldSlugs, currentNeighborhoodSlug } from "../src/catalog/neighborhoods.js";
 import { addPhotos, listPhotos } from "../src/catalog/photos.js";
 import {
   appSettings,
@@ -233,6 +234,7 @@ describe("exportação e importação dos dados do site", async () => {
     if (!memberId) throw new Error("sem pessoa");
     await setMemberPhoto(db, storage, memberId, image(JPEG));
     const centro = await seedNeighborhood(db, "Centro", { description: "Perto de tudo." });
+    await addOldSlugs(db, centro, ["centro-antigo"]);
     const floors = await createAttribute(db, {
       propertyType: "house",
       label: "Andares",
@@ -363,7 +365,7 @@ describe("exportação e importação dos dados do site", async () => {
     expect(Value.Check(ExportData, data)).toBe(true);
     expect(manifest).toMatchObject({
       format: EXPORT_FORMAT,
-      version: "1.2",
+      version: "1.3",
       siteName: "Imobiliária Exemplo",
       counts: {
         properties: 2,
@@ -455,6 +457,9 @@ describe("exportação e importação dos dados do site", async () => {
     expect(photos.map((photo) => photo.format)).toEqual(["jpeg", "png"]);
     for (const photo of photos) expect(await targetStorage.get(photo.storageKey)).toBeTruthy();
     expect((await findProperty(db, seeded.draft))?.offers[0]?.status).toBe("draft");
+
+    // O endereço antigo do bairro continua a levar ao atual (#274).
+    expect(await currentNeighborhoodSlug(db, "centro-antigo")).toBe("centro");
 
     // As demandas entram com o bairro casado, o estado e a visibilidade, sem quem cadastrou.
     expect(imported.body).toContain("2 demandas importadas.");

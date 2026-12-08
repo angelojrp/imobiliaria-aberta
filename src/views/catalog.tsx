@@ -6,6 +6,8 @@ import {
   ATTRIBUTE_UNIT_MAX,
   attributeFieldName,
   DESCRIPTION_MAX,
+  NEIGHBORHOOD_NAMES_LENGTH,
+  NEIGHBORHOOD_NAMES_MAX,
   REFERENCE_MAX,
   SEO_DESCRIPTION_MAX,
   SEO_TITLE_MAX,
@@ -970,7 +972,37 @@ export function AttributeFields({
   );
 }
 
-/** Nome e texto de um bairro da lista (#176), na criação e na edição. */
+/** Nomes dos bairros novos, um por linha (#274). */
+export function NeighborhoodNamesField({
+  values,
+  errors,
+}: {
+  values: FormValues;
+  errors: FieldErrors;
+}): JSX.Element {
+  return (
+    <p>
+      <label>
+        Nomes dos bairros, um por linha{" "}
+        <textarea
+          name="names"
+          rows="8"
+          required
+          maxlength={NEIGHBORHOOD_NAMES_LENGTH}
+          aria-invalid={errors.names ? "true" : undefined}
+          aria-describedby={errors.names ? "erro-names" : undefined}
+          safe
+        >
+          {values.names ?? ""}
+        </textarea>
+      </label>{" "}
+      <small>Dá para colar a lista da cidade, até {NEIGHBORHOOD_NAMES_MAX} nomes por vez.</small>{" "}
+      <FieldError name="names" errors={errors} />
+    </p>
+  );
+}
+
+/** Nome e texto de um bairro da lista (#176), na página dele. */
 export function NeighborhoodFields({
   values,
   errors,
@@ -982,19 +1014,18 @@ export function NeighborhoodFields({
     <>
       <Input
         name="name"
-        label="Nome do bairro ou localidade"
+        label="Nome"
         values={values}
         errors={errors}
         required
         maxlength={NEIGHBORHOOD_NAME_MAX}
-        hint="Ex.: Centro, Praia do Forte, distrito ou povoado"
       />
       <p>
         <label>
-          Texto sobre o bairro (opcional){" "}
+          Texto da página no site (opcional){" "}
           <textarea
             name="description"
-            rows="3"
+            rows="4"
             maxlength={NEIGHBORHOOD_DESCRIPTION_MAX}
             aria-invalid={errors.description ? "true" : undefined}
             aria-describedby={errors.description ? "erro-description" : undefined}
@@ -1003,7 +1034,7 @@ export function NeighborhoodFields({
             {values.description ?? ""}
           </textarea>
         </label>{" "}
-        <small>Aparece no alto da página do bairro, ex.: perto do quê, como é a vizinhança.</small>{" "}
+        <small>Como é a vizinhança e o que há por perto.</small>{" "}
         <FieldError name="description" errors={errors} />
       </p>
     </>
