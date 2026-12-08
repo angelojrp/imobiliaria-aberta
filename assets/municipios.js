@@ -241,7 +241,7 @@
     };
   }
 
-  /** Bairro do formulário: só os do município escolhido. */
+  /** Bairro do formulário: só os do município escolhido; sem o campo do município, todos. */
   function setupAreas(select, citySelect) {
     const all = optionsOf(select);
     const form = select.closest("form");
@@ -253,7 +253,8 @@
       none: "Nenhum bairro encontrado",
       create,
       placeholder: (items) => {
-        if (!citySelect.value) return { text: "Escolha o município primeiro", disabled: true };
+        if (citySelect && !citySelect.value)
+          return { text: "Escolha o município primeiro", disabled: true };
         if (items.length > 0) {
           return { text: select.dataset.placeholder || "Digite ou escolha", disabled: false };
         }
@@ -263,6 +264,7 @@
       },
     });
     for (const item of form.querySelectorAll("[data-no-script]")) item.hidden = true;
+    if (!citySelect) return;
     const refresh = () => areas.setItems(all.filter((item) => item.city === citySelect.value));
     citySelect.addEventListener("change", refresh);
     document.defaultView.addEventListener("pageshow", refresh);
@@ -325,6 +327,10 @@
   }
 
   for (const picker of document.querySelectorAll("[data-city-picker]")) setupCity(picker);
+  // Município já definido pela página.
+  for (const select of document.querySelectorAll("[data-neighborhoods]")) {
+    if (!select.hidden) setupAreas(select);
+  }
   // Lista avulsa: data-combo="Bairro|Bairros".
   for (const select of document.querySelectorAll("select[data-combo]")) {
     const [label, plural] = select.dataset.combo.split("|");

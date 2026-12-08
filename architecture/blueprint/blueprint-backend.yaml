@@ -570,8 +570,8 @@ personal_data:
       data: "nome, telefone, e-mail opcional, finalidade (sale, rent, appraisal), tipo do imóvel, município, bairro digitado, área aproximada, quartos, mensagem opcional (até 500 caracteres), origem, corretor atribuído, etapa, motivo da perda, consent_version e consent_at; sem endereço completo, matrícula ou documentos"
       legal_basis: "consentimento (art. 7º, I), texto owner-lead-v1"
       retention: "a do contact, se não virar imóvel; a linha de owner_leads sai na anonimização. Convertido, vale a regra de property_owner"
-      routes: "GET e POST /anuncie-seu-imovel (src/routes/owner-lead.tsx); GET /anuncie-seu-imovel/municipios?uf= (JSON) e POST no mesmo caminho (troca a lista sem JavaScript, sem gravar); POST /painel/contatos/:id/converter"
-      conversion: "convertOwnerLead (src/contacts/owner-leads.ts), numa transação com o contato travado: cria o imóvel sem oferta (insertProperty, precisão city), grava property_owners (insertOwner), marca o contato como closed com converted_property_id e o anonimiza. Quem atendia vira o responsável pelo imóvel. Finalidade, bairro fora da lista do dono e mensagem vão para as observações (OWNER_NOTES_MAX = 700)"
+      routes: "GET e POST /anuncie-seu-imovel (src/routes/owner-lead.tsx); GET /anuncie-seu-imovel/municipios?uf= (JSON) e POST no mesmo caminho (troca a lista sem JavaScript, sem gravar); GET (conferência da finalidade, do preço e do bairro, #274) e POST /painel/contatos/:id/converter, com o acesso de findContact"
+      conversion: "convertOwnerLead (src/contacts/owner-leads.ts), numa transação com o contato travado: cria o imóvel (insertProperty, precisão city) com o bairro conferido e, se houver preço, a oferta em rascunho (insertOffer), grava property_owners (insertOwner), marca o contato como closed com converted_property_id e o anonimiza. Quem atendia vira o responsável pelo imóvel. Finalidade, bairro informado (quando difere do escolhido) e mensagem vão para as observações (OWNER_NOTES_MAX = 700)"
       agenda: "fora do Marcar visita (listOpenContacts, checkVisitDraft): a visita exige um imóvel do painel"
     visit:
       issues: "#169"

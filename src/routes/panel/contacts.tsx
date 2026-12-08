@@ -1,7 +1,11 @@
 import type { FastifyPluginAsyncTypebox } from "@fastify/type-provider-typebox";
 import type { FastifyReply, FastifyRequest } from "fastify";
 import { Type } from "typebox";
+import { canCreateNeighborhoods } from "../../catalog/access.js";
+import { type FieldErrors, type FormValues, parseOffer } from "../../catalog/forms.js";
 import { OFFER_PURPOSE_LABELS } from "../../catalog/model.js";
+import { readNeighborhoodField } from "../../catalog/neighborhood-field.js";
+import { listNeighborhoods, suggestNeighborhood } from "../../catalog/neighborhoods.js";
 import {
   type ContactDetail,
   type ContactFilter,
@@ -24,6 +28,7 @@ import {
   leadPurposeText,
   leadSizeText,
   OWNER_LEAD_PURPOSE_VALUES,
+  type OwnerLead,
 } from "../../contacts/owner-lead.js";
 import { convertedProperty, convertOwnerLead } from "../../contacts/owner-leads.js";
 import type { Database } from "../../db/client.js";
@@ -44,13 +49,16 @@ import {
 } from "../../views/contacts.js";
 import {
   CsrfField,
+  FORM_ERROR,
   formatDate,
+  INVALID_FORM,
   Notice,
   type NoticeMessage,
   noticeFor,
   ok,
 } from "../../views/forms.js";
 import { Icon } from "../../views/icons.js";
+import { ConvertLeadForm } from "../../views/owner-lead-convert.js";
 import {
   ConfirmContent,
   ConfirmLink,
@@ -121,6 +129,16 @@ const StageQuery = Type.Object(
   {
     etapa: Type.Optional(Type.String({ maxLength: 20 })),
     voltar: Type.Optional(Type.String({ maxLength: 10 })),
+  },
+  { additionalProperties: false },
+);
+const ConvertBody = Type.Object(
+  {
+    _csrf: Type.Optional(Type.String({ maxLength: 200 })),
+    purpose: Type.Optional(Type.String({ maxLength: 10 })),
+    price: Type.Optional(Type.String({ maxLength: 30 })),
+    neighborhoodId: Type.Optional(Type.String({ maxLength: 40 })),
+    newNeighborhood: Type.Optional(Type.String({ maxLength: 200 })),
   },
   { additionalProperties: false },
 );
@@ -441,17 +459,10 @@ export const contactPanelRoutes: FastifyPluginAsyncTypebox<ContactPanelOptions> 
                 </a>
               )}
               {contact.lead ? (
-                <form method="post" action={`${url}/converter`}>
-                  <CsrfField token={shell.csrf} />
-                  <button
-                    class="btn btn-secondary btn-block"
-                    type="submit"
-                    aria-describedby="converter-dica"
-                  >
-                    <Icon name="house" />
-                    Converter em imóvel
-                  </button>
-                </form>
+                <a class="btn btn-secondary" href={`${url}/converter`}>
+                  <Icon name="house" />
+                  Converter em imóvel
+                </a>
               ) : (
                 <a class="btn btn-secondary" href={`/painel/agenda/nova?contato=${contact.id}`}>
                   <Icon name="calendar" />
@@ -459,14 +470,6 @@ export const contactPanelRoutes: FastifyPluginAsyncTypebox<ContactPanelOptions> 
                 </a>
               )}
             </div>
-            {contact.lead ? (
-              <span class="hint" id="converter-dica">
-                Converter cria o imóvel em rascunho e leva o nome, o telefone, o e-mail e a mensagem
-                para a aba Proprietário. O contato sai desta lista.
-              </span>
-            ) : (
-              ""
-            )}
             <dl class="dl">
               <div>
                 <dt>Telefone</dt>
@@ -712,18 +715,91 @@ export const contactPanelRoutes: FastifyPluginAsyncTypebox<ContactPanelOptions> 
     },
   );
 
-  // "Converter em imóvel" (#210): o segundo clique cai no imóvel já criado.
+  // "Converter em imóvel" (#210): confere a finalidade, o preço e o bairro (#274).
+  const convertPage = async (
+    request: FastifyRequest,
+    reply: FastifyReply,
+    contact: ContactDetail & { lead: OwnerLead },
+    form?: { values: FormValues; errors: FieldErrors; notice?: NoticeMessage },
+  ) => {
+    const { lead } = contact;
+    const shell = panelShell(request, reply, (await site.identity()).name);
+    const url = `${BASE}/${contact.id}`;
+    const neighborhoods = (await listNeighborhoods(db)).filter(
+      (item) => item.cityCode === lead.city.ibgeCode,
+    );
+    const canCreate = canCreateNeighborhoods(shell.role);
+    const suggested = suggestNeighborhood(neighborhoods, lead.neighborhood);
+    const html = await (
+      <PanelPage
+        shell={shell}
+        title="Converter em imóvel"
+        current="contatos"
+        scripts={[assetUrl("/assets/municipios.js")]}
+      >
+        <PanelHead title="Converter em imóvel" back={{ href: url, label: contact.name }} />
+        <Notice notice={form?.notice} />
+        <ConvertLeadForm
+          lead={lead}
+          url={url}
+          csrf={shell.csrf}
+          values={
+            form?.values ?? {
+              purpose: lead.purpose === "appraisal" ? "" : lead.purpose,
+              neighborhoodId: suggested?.id ?? "",
+              newNeighborhood: suggested || !canCreate ? "" : lead.neighborhood,
+            }
+          }
+          errors={form?.errors ?? {}}
+          neighborhoods={neighborhoods}
+          createNeighborhoods={canCreate}
+        />
+      </PanelPage>
+    );
+    return send(reply.code(form ? 400 : 200), html);
+  };
+
+  app.get("/:id/converter", { schema: { params: Params } }, async (request, reply) => {
+    const contact = await load(request, request.params.id);
+    if (!contact?.lead) return convertedOrHidden(request, reply, request.params.id);
+    return convertPage(request, reply, { ...contact, lead: contact.lead });
+  });
+
+  // O segundo clique cai no imóvel já criado.
   app.post(
     "/:id/converter",
-    { schema: { params: Params, body: CsrfBody } },
+    { schema: { params: Params, body: ConvertBody }, attachValidation: true },
     async (request, reply) => {
       const { id } = request.params;
-      const propertyId = UUID.test(id)
-        ? await convertOwnerLead(db, catalogActorOf(request), id)
-        : null;
+      const actor = catalogActorOf(request);
+      const contact = await load(request, id);
+      if (!contact?.lead) return convertedOrHidden(request, reply, id);
+      const { lead } = contact;
+      const again = (values: FormValues, errors: FieldErrors, notice: NoticeMessage) =>
+        convertPage(request, reply, { ...contact, lead }, { values, errors, notice });
+      if (request.validationError) return again({}, {}, INVALID_FORM);
+      const { _csrf, ...values } = request.body;
+      const area = await readNeighborhoodField(db, actor.role, values, lead.city);
+      const errors: FieldErrors = { ...area.errors };
+      if (values.neighborhoodId && area.neighborhood?.cityCode !== lead.city.ibgeCode) {
+        errors.neighborhoodId ??= "Escolha o bairro na lista.";
+      }
+      // Sem preço, o imóvel nasce sem oferta: ela se cria depois, na aba Preço e condições.
+      const offer = values.price?.trim() ? parseOffer(values) : null;
+      if (offer && !offer.ok) Object.assign(errors, offer.errors);
+      if (Object.keys(errors).length > 0) return again(values, errors, FORM_ERROR);
+      const propertyId = await convertOwnerLead(db, actor, id, {
+        neighborhoodId: await area.save(),
+        offer: offer?.ok ? offer.value : null,
+      });
       if (!propertyId) return convertedOrHidden(request, reply, id);
       request.log.info("catálogo: imóvel criado de um contato de captação");
-      return reply.redirect(`/painel/imoveis/${propertyId}?aviso=captacao`, 303);
+      return reply.redirect(
+        offer
+          ? `/painel/imoveis/${propertyId}/fotos?aviso=captacao-oferta`
+          : `/painel/imoveis/${propertyId}?aviso=captacao`,
+        303,
+      );
     },
   );
 

@@ -470,6 +470,21 @@ export function similarityKey(name: string): string {
     .join("");
 }
 
+/**
+ * Bairro da lista para um nome escrito por outra pessoa: o igual ou, sem ele, o
+ * único parecido. Só sugere; quem cadastra confere.
+ */
+export function suggestNeighborhood<T extends Pick<Neighborhood, "name">>(
+  list: readonly T[],
+  name: string,
+): T | undefined {
+  const wanted = normalizeSearchText(name);
+  const same = list.find((item) => normalizeSearchText(item.name) === wanted);
+  if (same) return same;
+  const similar = list.filter((item) => similarityKey(item.name) === similarityKey(name));
+  return similar.length === 1 ? similar[0] : undefined;
+}
+
 /** Bairros do mesmo município com nome parecido, por id; só entram os que têm algum. */
 export function similarNeighborhoods<T extends Pick<Neighborhood, "id" | "cityCode" | "name">>(
   list: readonly T[],
