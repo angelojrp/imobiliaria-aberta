@@ -155,7 +155,7 @@ project_structure:
     demands:
       status: implemented
       responsibility: "Demandas de compra ou aluguel com visibilidade definida antes de qualquer compartilhamento (ADR-013)."
-      implemented: "Tela /painel/demandas para todos os papéis (src/routes/panel/demands.tsx, #28): criar, editar, encerrar e reabrir; o corretor vê só as próprias. Saída para fora do painel só por listShareableDemands (src/demands/demands.ts); nenhum canal a consome ainda."
+      implemented: "Tela /painel/demandas para todos os papéis (src/routes/panel/demands.tsx, #28): criar, editar, encerrar e reabrir; o corretor vê só as próprias. Lista com o cliente no título, WhatsApp e busca (termo cifrado na URL); página da demanda com os imóveis no ar que combinam (offerMatches, src/demands/matches.ts, #274), só leitura e sobre a projeção pública do catálogo. Saída para fora do painel só por listShareableDemands (src/demands/demands.ts); nenhum canal a consome ainda."
     portal_feed:
       status: implemented
       responsibility: "Feed VRSync das ofertas para os portais, com autorização revogável (ADR-004, #174)."
@@ -691,7 +691,7 @@ portability:
 
 demands:
   status: implemented
-  endpoints: "GET /painel/demandas (?estado=ativas|encerradas|todas), GET /painel/demandas/nova, POST /painel/demandas, GET e POST /painel/demandas/:demandId, POST /painel/demandas/:demandId/encerrar e /reabrir; todos os papéis, com CSRF"
+  endpoints: "GET /painel/demandas (?estado=ativas|encerradas|todas), GET /painel/demandas/nova, POST /painel/demandas, POST /painel/demandas/busca, GET e POST /painel/demandas/:demandId, GET /painel/demandas/:demandId/editar, POST /painel/demandas/:demandId/encerrar e /reabrir; todos os papéis, com CSRF"
   storage: "demands (purpose, property_type null = qualquer, city_code obrigatório, neighborhood_id null = qualquer com ON DELETE SET NULL, min_price_cents e max_price_cents opcionais, client_name, client_contact, notes, visibility padrão private, status active|closed, created_by_user_id com ON DELETE SET NULL, created_at, updated_at, closed_at)"
   rules:
     - "Dono e assistente mantêm todas; o corretor só as que cadastrou (managedDemandsFilter, canManageDemand). A demanda de outro corretor responde 404, como a inexistente."

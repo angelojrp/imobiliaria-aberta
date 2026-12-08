@@ -19,6 +19,8 @@ export interface DemandListItem extends Demand {
   cityName: string;
   stateCode: string;
   neighborhoodName: string | null;
+  /** Endereço do bairro, para comparar com o bairro que o anúncio mostra. */
+  neighborhoodSlug: string | null;
 }
 
 const columns = {
@@ -53,25 +55,41 @@ export function canManageDemand(
   return !isScoped(actor) || demand.createdByUserId === actor.userId;
 }
 
-/** Demandas do ator, ativas primeiro e as mais recentes no topo. */
-export async function listDemands(
-  db: Database,
-  actor: CatalogActor,
-  status?: DemandStatus,
-): Promise<DemandListItem[]> {
-  const rows = await db
+function listQuery(db: Database) {
+  return db
     .select({
       ...columns,
       cityName: cities.name,
       stateCode: cities.stateCode,
       neighborhoodName: neighborhoods.name,
+      neighborhoodSlug: neighborhoods.slug,
     })
     .from(demands)
     .innerJoin(cities, eq(demands.cityCode, cities.ibgeCode))
-    .leftJoin(neighborhoods, eq(demands.neighborhoodId, neighborhoods.id))
+    .leftJoin(neighborhoods, eq(demands.neighborhoodId, neighborhoods.id));
+}
+
+/** Demandas do ator, as alteradas mais recentemente no topo. */
+export async function listDemands(
+  db: Database,
+  actor: CatalogActor,
+  status?: DemandStatus,
+): Promise<DemandListItem[]> {
+  return listQuery(db)
     .where(and(managedDemandsFilter(actor), status ? eq(demands.status, status) : undefined))
     .orderBy(desc(demands.updatedAt));
-  return rows;
+}
+
+/** A demanda da página de leitura, com a região; a mesma regra de findDemand. */
+export async function findDemandItem(
+  db: Database,
+  actor: CatalogActor,
+  id: string,
+): Promise<DemandListItem | undefined> {
+  const [row] = await listQuery(db)
+    .where(and(eq(demands.id, id), managedDemandsFilter(actor)))
+    .limit(1);
+  return row;
 }
 
 /**

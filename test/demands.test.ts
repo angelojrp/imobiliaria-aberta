@@ -2,7 +2,13 @@ import { eq } from "drizzle-orm";
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import { deleteNeighborhood } from "../src/catalog/neighborhoods.js";
 import { findCity } from "../src/catalog/places.js";
-import { appSettings, demands, marketplaceCredentials } from "../src/db/schema.js";
+import {
+  appSettings,
+  demands,
+  marketplaceCredentials,
+  offers,
+  properties,
+} from "../src/db/schema.js";
 import {
   createDemand,
   findDemand,
@@ -224,7 +230,6 @@ describe("demandas no painel (#28)", async () => {
     const centro = await seedNeighborhood(db, "Centro");
     const created = await post(jar, "/painel/demandas", form({ neighborhoodId: centro }));
     expect(created.statusCode).toBe(303);
-    expect(created.headers.location).toBe("/painel/demandas?aviso=demanda-criada");
     const [row] = await db.select().from(demands);
     expect(row).toMatchObject({
       purpose: "sale",
@@ -239,17 +244,25 @@ describe("demandas no painel (#28)", async () => {
       closedAt: null,
     });
     if (!row) throw new Error("sem demanda");
+    // Depois de cadastrar, a página da demanda já mostra os imóveis que combinam.
+    const url = `/painel/demandas/${row.id}`;
+    expect(created.headers.location).toBe(`${url}?aviso=demanda-criada`);
+    const page = await browse(app, jar, { url: `${url}?aviso=demanda-criada` });
+    expect(page.body).toContain("Demanda cadastrada.");
+    expect(page.body).toContain("Nenhum imóvel no ar combina");
+    expect(page.body).toContain("Quer quintal para o cachorro.");
 
-    const list = await browse(app, jar, { url: "/painel/demandas?aviso=demanda-criada" });
-    expect(list.body).toContain("Demanda cadastrada.");
+    const list = await browse(app, jar, { url: "/painel/demandas" });
+    // O cliente no título, e o WhatsApp porque o contato é um telefone.
+    expect(list.body).toMatch(new RegExp(`href="${url}">Cliente Exemplo<`));
+    expect(list.body).toContain("https://wa.me/5573999990002?text=");
     expect(list.body).toContain("Compra · Casa");
     expect(list.body).toContain("Centro, Porto Seguro – BA");
     // O formato da moeda usa espaço não separável entre "R$" e o número.
     expect(plain(list.body)).toContain("De R$ 300.000,00 a R$ 500.000,00");
-    expect(list.body).toContain("Só no painel");
+    expect(list.body).not.toContain("Pode ir ao marketplace");
 
-    const url = `/painel/demandas/${row.id}`;
-    const edit = await browse(app, jar, { url });
+    const edit = await browse(app, jar, { url: `${url}/editar` });
     expect(edit.statusCode).toBe(200);
     expect(edit.body).toContain('value="300.000,00"');
     const saved = await post(
@@ -320,6 +333,7 @@ describe("demandas no painel (#28)", async () => {
     const ownCsrf = await csrfToken(app, jar, `/painel/demandas/${own}`);
     for (const [method, path] of [
       ["GET", ""],
+      ["GET", "/editar"],
       ["POST", ""],
       ["POST", "/encerrar"],
       ["POST", "/reabrir"],
@@ -350,6 +364,131 @@ describe("demandas no painel (#28)", async () => {
       200,
     );
     expect(await listDemands(db, ownerActor())).toHaveLength(2);
+  });
+
+  /** Imóvel com a oferta no ar, fictício. */
+  async function seedOffer(
+    title: string,
+    property: Partial<typeof properties.$inferInsert> = {},
+    offer: Partial<typeof offers.$inferInsert> = {},
+  ) {
+    const id = crypto.randomUUID();
+    const now = new Date();
+    const address = { city: "", neighborhood: "", reference: "Referência Interna" };
+    await db.insert(properties).values({
+      id,
+      type: "house",
+      title,
+      description: "",
+      ...address,
+      cityCode: PORTO_SEGURO,
+      locationPrecision: "neighborhood",
+      createdAt: now,
+      updatedAt: now,
+      ...property,
+    });
+    await db.insert(offers).values({
+      id: crypto.randomUUID(),
+      propertyId: id,
+      purpose: "sale",
+      priceCents: 40_000_000,
+      status: "published",
+      available: true,
+      publishedAt: now,
+      createdAt: now,
+      updatedAt: now,
+      ...offer,
+    });
+    return id;
+  }
+
+  it("mostra só os imóveis no ar que combinam, com o link para enviar", async () => {
+    const centro = await seedNeighborhood(db, "Centro");
+    const house = await seedOffer("Casa Que Combina", { neighborhoodId: centro });
+    await seedOffer("Bairro Escondido", { neighborhoodId: centro, locationPrecision: "city" });
+    await seedOffer("Outro Bairro");
+    await seedOffer("Outro Tipo", { neighborhoodId: centro, type: "apartment" });
+    await seedOffer("Outra Cidade", { cityCode: CABRALIA });
+    await seedOffer("Cara", { neighborhoodId: centro }, { priceCents: 50_000_001 });
+    await seedOffer("Barata", { neighborhoodId: centro }, { priceCents: 29_999_999 });
+    await seedOffer("Aluguel", { neighborhoodId: centro }, { purpose: "rent" });
+    await seedOffer("Rascunho", { neighborhoodId: centro }, { status: "draft" });
+    await seedOffer("Indisponível", { neighborhoodId: centro }, { available: false });
+    const narrow = await createDemand(db, brokerActor(bia), { ...input, neighborhoodId: centro });
+    const wide = await createDemand(db, brokerActor(bia), {
+      ...input,
+      clientName: "",
+      clientContact: "cliente@exemplo.test",
+    });
+    const jar = await loginWithLink(app, mailer, bia.email);
+    const list = await browse(app, jar, { url: "/painel/demandas" });
+    expect(list.body).toContain("1 imóvel combina");
+    expect(list.body).toContain("3 imóveis combinam");
+
+    const page = await browse(app, jar, { url: `/painel/demandas/${narrow}` });
+    expect(page.body).toContain("Imóveis no ar que combinam (1)");
+    expect(page.body).toContain("Casa Que Combina");
+    expect(page.body).toContain(`href="/imoveis/${house}?finalidade=sale"`);
+    expect(page.body).toContain(encodeURIComponent(`/i/${house.slice(0, 8).toUpperCase()}?o=wa`));
+    for (const title of [
+      "Bairro Escondido",
+      "Outro Bairro",
+      "Outro Tipo",
+      "Outra Cidade",
+      "Cara",
+      "Barata",
+      "Rascunho",
+      "Indisponível",
+      "Referência Interna",
+    ]) {
+      expect(page.body, title).not.toContain(title);
+    }
+
+    // Contato por e-mail: o WhatsApp pergunta para quem enviar. O bairro escondido segue escondido.
+    const open = await browse(app, jar, { url: `/painel/demandas/${wide}` });
+    expect(open.body).toContain("Cliente sem nome");
+    expect(open.body).toContain("Bairro Escondido");
+    expect(open.body).toContain('href="https://wa.me/?text=');
+    expect(open.body).not.toContain("tel:");
+
+    await setDemandStatus(db, brokerActor(bia), narrow, "closed");
+    const closed = await browse(app, jar, { url: `/painel/demandas/${narrow}` });
+    expect(closed.body).not.toContain("Casa Que Combina");
+    expect(closed.body).toContain("Reabrir demanda");
+  });
+
+  it("a busca acha por nome, telefone e região, sem o termo na URL nem demanda alheia", async () => {
+    for (let index = 0; index < 9; index++) {
+      await createDemand(db, brokerActor(bia), { ...input, clientName: `Pessoa ${index}` });
+    }
+    await createDemand(db, brokerActor(caio), { ...input, clientName: "Cliente do Caio" });
+    const jar = await loginWithLink(app, mailer, bia.email);
+    // Com poucas demandas, não há campo de busca.
+    expect((await browse(app, jar, { url: "/painel/demandas" })).body).not.toContain(
+      'name="termo"',
+    );
+    const joao = await createDemand(db, brokerActor(bia), {
+      ...input,
+      clientName: "João Modelo",
+      clientContact: "(73) 98888-0003",
+    });
+    await setDemandStatus(db, brokerActor(bia), joao, "closed");
+    expect((await browse(app, jar, { url: "/painel/demandas" })).body).toContain('name="termo"');
+    for (const [termo, found] of [
+      ["joao", "1 demanda encontrada"],
+      ["73988880003", "1 demanda encontrada"],
+      ["porto seguro", "10 demandas encontradas"],
+      ["caio", "Nenhuma demanda encontrada"],
+    ] as const) {
+      const response = await post(jar, "/painel/demandas/busca", { termo });
+      expect(response.headers.location).toMatch(/^\/painel\/demandas\?busca=[\w-]+$/);
+      const page = await browse(app, jar, { url: response.headers.location as string });
+      expect(page.body, termo).toContain(found);
+      expect(page.body).not.toContain("Cliente do Caio");
+    }
+    const form = { termo: "joao" };
+    const url = "/painel/demandas/busca";
+    expect((await browse(app, jar, { method: "POST", url, form })).statusCode).toBe(403);
   });
 
   it("recusa sem sessão e sem CSRF", async () => {

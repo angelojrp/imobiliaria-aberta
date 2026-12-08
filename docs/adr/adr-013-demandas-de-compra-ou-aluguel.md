@@ -33,7 +33,7 @@ Uma demanda (`demands`) guarda:
 - **cliente**: nome, contato e observações, todos opcionais;
 - **visibilidade** e **estado** (abaixo).
 
-A tela é `/painel/demandas`, com Ativas, Encerradas e Todas. O corretor cria, edita, encerra e reabre. Não há exclusão: encerrar basta e preserva o histórico. O piloto (#23) pode pedir outros campos (quartos, várias regiões); eles entram por migração nova.
+A tela é `/painel/demandas`, com Ativas, Encerradas e Todas. O corretor cria, edita, encerra e reabre. A página da demanda ativa lista os imóveis no ar que combinam, com o link para enviar ao cliente (#274). Não há exclusão: encerrar basta e preserva o histórico. O piloto (#23) pode pedir outros campos (quartos, várias regiões); eles entram por migração nova.
 
 ### 2. Quem vê
 
