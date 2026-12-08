@@ -222,25 +222,25 @@ export const contactPanelRoutes: FastifyPluginAsyncTypebox<ContactPanelOptions> 
         </p>
         <Notice message={notice} />
         <MonthSummaryBox summary={summary} />
-        <nav class="seg" aria-label="Forma de ver os contatos">
+        <nav class="view-switch" aria-label="Forma de ver os contatos">
           {board ? (
-            <a class="seg-item" href={BASE}>
+            <a href={BASE}>
               <Icon name="list" size={18} />
               Lista
             </a>
           ) : (
-            <a class="seg-item" href={BASE} aria-current="page">
+            <a href={BASE} aria-current="page">
               <Icon name="list" size={18} />
               Lista
             </a>
           )}
           {board ? (
-            <a class="seg-item" href={`${BASE}?vista=etapas`} aria-current="page">
+            <a href={`${BASE}?vista=etapas`} aria-current="page">
               <Icon name="tag" size={18} />
               Etapas
             </a>
           ) : (
-            <a class="seg-item" href={`${BASE}?vista=etapas`}>
+            <a href={`${BASE}?vista=etapas`}>
               <Icon name="tag" size={18} />
               Etapas
             </a>

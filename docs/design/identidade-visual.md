@@ -84,8 +84,8 @@ Texto nunca abaixo de 13 px.
 ### Espaçamento, raios e sombras
 
 - **Espaçamento:** base 4 — 4, 8, 12, 16, 24, 32, 48, 56.
-- **Raios:** 8 (miniaturas), 12 (campos e botões), 18 (cartões e caixas), 28 (fotos de destaque), 999 (selos e pílulas).
-- **Sombras:** `--sh-1` em repouso (cartões), `--sh-2` na busca e no hover, `--sh-3` em diálogos.
+- **Cantos:** retos em tudo (visual flat, escolha do mantenedor em 08/12/2026). Os tokens `--r-*` valem 0. Só a foto de pessoa (`.avatar`) é redonda.
+- **Sombras:** nenhuma; borda e cor de fundo separam as superfícies. Só o diálogo tem sombra (`--sh-3`), porque fica sobre a página.
 
 ### Layout e pontos de quebra
 
@@ -105,7 +105,7 @@ Cada componente é uma classe no CSS base. Estado, cor e variação são classe 
 | Botão só de ícone | `.icon-btn`, `.icon-btn.sq`, `.icon-btn.danger` | 44 × 44 px e `aria-label` sempre. |
 | Selo | `.chip` + `.chip-brand`, `.chip-solid`, `.chip-ok`, `.chip-warn`, `.chip-err`, `.chip-line`; filtro removível `.chip-x` | Texto e ícone; nunca só cor. |
 | Campo | `.field` > `.label` + `.input`/`.select`/`.textarea` + `.hint`/`.err-msg`; `.input-icon` | Altura 48 px, borda `--field`; erro com `aria-invalid` e `aria-describedby` apontando para `.err-msg`. |
-| Segmento | `.seg` com `<input type="radio">` dentro de `<label>` | Grupo com `role="radiogroup"` e `aria-label`; foco visível no item. |
+| Segmento | `.seg` com `<input type="radio">` dentro de `<label>` | Opções da mesma largura; a escolhida tem fundo `--soft` e linha embaixo em `--ink`. Grupo com `role="radiogroup"` e `aria-label`; foco visível no item. |
 | Caixa de seleção e cartão de opção | `.check`, `.radio-card` | Alvo de 44 px; `accent-color: var(--brand-fill)`. |
 | Alerta | `.alert` + `.alert-ok`, `.alert-warn`, `.alert-err`, `.alert-info` | Ícone e a palavra "OK.", "Atenção." ou "Corrigir." no início. Resumo de erro de formulário com `role="alert"` só depois do envio. |
 | Caixa | `.box`, `.box-soft`, `.divider` | Superfícies de agrupamento. |
@@ -116,7 +116,7 @@ Cada componente é uma classe no CSS base. Estado, cor e variação são classe 
 | Faixa do corretor | `.agent-band`, `.avatar` (`.av-48` a `.av-112`) | WhatsApp como ação principal. |
 | Rodapé | `.ftr`, `.ftr-bottom` | Contatos, redes, cidades e CRECI quando houver. |
 | Estado vazio | `.empty` | Ícone, frase curta e uma ação. |
-| Painel | `.pn`, `.pn-side`, `.pn-nav`, `.pn-link`, `.pn-main`, `.pn-head`, `.tabs`/`.tab`, `.seg`/`.seg-item` (alternância Lista / Etapas), `.board`/`.board-col`/`.board-card` (quadro de etapas dos contatos, #170), `.month-summary`, `.prop-row`, `.offer`, `.form-grid`, `.drop`, `.ph-grid`/`.ph-item`, `.chk` (verificações do instalador), `.steps`, `.update` | Menu lateral a partir de 880 px; abas e menu rolam na horizontal no celular. |
+| Painel | `.pn`, `.pn-side`, `.pn-nav`, `.pn-link`, `.pn-main`, `.pn-head`, `.tabs`/`.tab`, `.view-switch` (alternância Lista / Etapas), `.board`/`.board-col`/`.board-card` (quadro de etapas dos contatos, #170), `.month-summary`, `.prop-row`, `.offer`, `.form-grid`, `.drop`, `.ph-grid`/`.ph-item`, `.chk` (verificações do instalador), `.steps`, `.update` | Menu lateral a partir de 880 px; abas e menu rolam na horizontal no celular. |
 | Tabela de dados | `.table-wrap` > `table.data-table`; `.num` nas colunas de números; `.cell-sub` para a linha de apoio sob o nome | `th scope="col"` no cabeçalho e `th scope="row"` no nome de cada linha. A caixa rola na horizontal no celular; a página não. |
 | Barras de proporção | `ul.bars` > `li` com `.bar-label` e `meter.bar` | O número (e a porcentagem) fica em texto; o `<meter>` é decorativo (`aria-hidden`). Sem `style=`: a largura vem de `value` e `max`. |
 | Divulgar nas redes (#172) | `.share-grid`, `.share-tabs` (com `.media-tab`), `.share-panel`, `.share-text`, `.share-previews`/`.share-preview` (`.share-feed`, `.share-story`) | As abas e os botões de copiar e compartilhar nascem do `assets/divulgar.js`; sem ele, os três textos aparecem em sequência. As prévias são `<canvas>` com `role="img"` e `aria-label`. |
