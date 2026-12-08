@@ -3528,11 +3528,69 @@ form.inline {
 .lead-detail {
   max-width: 560px;
 }
-.lead-status {
-  gap: 10px;
+.lead-detail h2 {
+  font-size: 18px;
 }
-.lead-status .btn {
-  align-self: flex-start;
+/* Ações principais de um contato ou de uma visita: botões da mesma largura. */
+.act-grid {
+  display: grid;
+  gap: 8px;
+  grid-template-columns: repeat(auto-fit, minmax(min(200px, 100%), 1fr));
+}
+/* Aviso com uma ação ao lado do texto. */
+.alert-act {
+  align-items: center;
+}
+.alert-act > span {
+  flex: 1 1 0;
+}
+.alert-act .btn {
+  flex: none;
+}
+/* Etapas em botões: uma grade reta, com a etapa atual marcada. */
+.stages {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 1px;
+  border: 1px solid var(--field);
+  background: var(--line);
+}
+/* Uma opção por linha (motivo da perda). */
+.stages.stages-list {
+  grid-template-columns: minmax(0, 1fr);
+}
+.stage {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 48px;
+  box-sizing: border-box;
+  margin: 0;
+  padding: 4px 8px;
+  border: 0;
+  border-bottom: 3px solid transparent;
+  border-radius: 0;
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+  font-size: 15px;
+  font-weight: 600;
+  text-align: center;
+  text-decoration: none;
+  cursor: pointer;
+}
+button.stage:hover,
+a.stage:hover {
+  background: var(--surface-2);
+}
+.stage[aria-current] {
+  border-bottom-color: var(--ink);
+  background: var(--soft);
+  color: var(--ink);
+  font-weight: 700;
+}
+span.stage {
+  cursor: default;
 }
 /* Etapas dos contatos (#170) */
 .month-summary {
@@ -3784,6 +3842,9 @@ form.inline {
 
 /* ---------- Pontos de quebra (o mesmo HTML no celular e no desktop) ---------- */
 @media (min-width: 560px) {
+  .stages {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
   .cards,
   .team {
     grid-template-columns: repeat(2, minmax(0, 1fr));

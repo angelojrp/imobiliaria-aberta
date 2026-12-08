@@ -41,6 +41,8 @@ const SOURCES: [url: string, file: string, type: string][] = [
   ["/assets/midia.js", projectAsset("midia.js"), JS],
   // Arrastar os cartões do quadro de etapas dos contatos (melhoria progressiva, #170).
   ["/assets/etapas.js", projectAsset("etapas.js"), JS],
+  // "Responder no WhatsApp" direto na conversa, com a resposta registrada (melhoria progressiva, #274).
+  ["/assets/responder.js", projectAsset("responder.js"), JS],
   // Confirmação antes de excluir num <dialog> (painel, melhoria progressiva).
   ["/assets/confirmar.js", projectAsset("confirmar.js"), JS],
   // Botão "Copiar" do endereço do mapa do site (#152, melhoria progressiva).

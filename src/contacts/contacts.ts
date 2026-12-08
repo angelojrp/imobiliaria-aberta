@@ -20,6 +20,7 @@ import {
   canManageProperty,
   managedPropertiesFilter,
 } from "../catalog/access.js";
+import type { OfferPurpose, OfferStatus } from "../catalog/model.js";
 import type { Database } from "../db/client.js";
 import {
   cities,
@@ -269,6 +270,8 @@ export interface ContactSummary {
   responsibleName: string | null;
   /** Corretor que atende o pedido (#168); null: o número do site. */
   assignedName: string | null;
+  /** Oferta do anúncio de onde veio o pedido; null no pedido do proprietário. */
+  offer: { id: string; purpose: OfferPurpose; published: boolean } | null;
   /** A oferta do pedido ainda está marcada como disponível (base do "marcar como indisponível"). */
   offerAvailable: boolean;
   /** O ator mantém o imóvel (canManageProperty): pode marcar a oferta como indisponível. */
@@ -303,6 +306,9 @@ const summaryColumns = {
   responsibleName: teamMembers.name,
   assignedName: assignedMember.name,
   offerAvailable: offers.available,
+  offerId: offers.id,
+  offerPurpose: offers.purpose,
+  offerStatus: offers.status,
   propertyAuthorId: properties.createdByUserId,
   propertyResponsibleId: properties.responsibleMemberId,
   leadPurpose: ownerLeads.purpose,
@@ -333,11 +339,14 @@ function baseQuery<T extends Record<string, unknown>>(db: Database | Transaction
 /** Linha crua da consulta de resumo, antes de virar ContactSummary. */
 type SummaryRow = Omit<
   ContactSummary,
-  "name" | "propertyTitle" | "offerAvailable" | "lead" | "canManageProperty" | "nextVisit"
+  "name" | "propertyTitle" | "offer" | "offerAvailable" | "lead" | "canManageProperty" | "nextVisit"
 > & {
   name: string | null;
   propertyTitle: string | null;
   offerAvailable: boolean | null;
+  offerId: string | null;
+  offerPurpose: OfferPurpose | null;
+  offerStatus: OfferStatus | null;
   propertyAuthorId: string | null;
   propertyResponsibleId: string | null;
   leadPurpose: OwnerLead["purpose"] | null;
@@ -386,6 +395,10 @@ function toSummary(row: SummaryRow, actor: CatalogActor): ContactSummary {
     lead,
     responsibleName: row.responsibleName,
     assignedName: row.assignedName,
+    offer:
+      row.offerId !== null && row.offerPurpose !== null
+        ? { id: row.offerId, purpose: row.offerPurpose, published: row.offerStatus === "published" }
+        : null,
     offerAvailable: row.offerAvailable ?? false,
     canManageProperty:
       row.propertyId !== null &&
@@ -680,6 +693,7 @@ export type StageResult = "changed" | "unchanged" | "reason-required" | "not-fou
  * Muda a etapa (#170). Encerrar (fechado ou perdido) marca o início do prazo
  * de 6 meses; reabrir o limpa, junto com o motivo. "Perdido" exige um dos
  * cinco motivos: sem ele, nada muda. O motivo de outra etapa é descartado.
+ * Com `from`, só muda o contato que ainda está nessa etapa.
  */
 export async function setContactStage(
   db: Database,
@@ -687,6 +701,7 @@ export async function setContactStage(
   status: ContactStatus,
   lostReason: string | null,
   now: Date = new Date(),
+  from?: ContactStatus,
 ): Promise<StageResult> {
   let reason: LostReason | null = null;
   if (status === "lost") {
@@ -701,6 +716,7 @@ export async function setContactStage(
       .limit(1)
       .for("update");
     if (!current) return "not-found";
+    if (from && current.status !== from) return "unchanged";
     if (current.status === status && current.lostReason === reason) return "unchanged";
     const ended = ENDED_STATUSES.includes(status);
     const keepClosedAt = current.status === status;

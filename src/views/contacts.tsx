@@ -1,3 +1,4 @@
+import type { FastifyReply } from "fastify";
 import { dateToBrasilia } from "../agenda/model.js";
 import type { ContactSummary, MonthSummary } from "../contacts/contacts.js";
 import {
@@ -8,11 +9,11 @@ import {
   type ContactStatus,
   LOST_REASON_LABELS,
   LOST_REASONS,
-  type LostReason,
   lostReasonLabel,
 } from "../contacts/model.js";
 import { CsrfField } from "./forms.js";
 import { Icon, type IconName } from "./icons.js";
+import { Layout } from "./layout.js";
 import { Chip } from "./panel.js";
 
 const dayFormat = new Intl.DateTimeFormat("pt-BR", {
@@ -32,6 +33,12 @@ export function whenText(date: Date, now: Date = new Date()): string {
   const yesterday = dayKey.format(new Date(now.getTime() - 24 * 60 * 60 * 1000));
   if (dayKey.format(date) === yesterday) return "ontem";
   return dayFormat.format(date);
+}
+
+/** "chegou há 25 min", "chegou ontem" ou "chegou em 29/11". */
+export function arrivedText(date: Date, now: Date): string {
+  const when = whenText(date, now);
+  return `chegou ${/^\d/.test(when) ? "em " : ""}${when}`;
 }
 
 const STATUS_CHIPS: Record<
@@ -101,7 +108,7 @@ function ownerLeadStep(
 ): string | null {
   switch (contact.status) {
     case "new":
-      return `Responder: ${whenText(contact.createdAt, now)}`;
+      return `Responder (${arrivedText(contact.createdAt, now)})`;
     case "talking":
       return "Combinar uma visita ao imóvel";
     case "visit_scheduled":
@@ -122,7 +129,7 @@ export function nextStep(
   if (contact.kind === "owner") return ownerLeadStep(contact, now);
   switch (contact.status) {
     case "new":
-      return `Responder: ${whenText(contact.createdAt, now)}`;
+      return `Responder (${arrivedText(contact.createdAt, now)})`;
     case "talking":
       return "Propor visita";
     case "visit_scheduled": {
@@ -240,105 +247,111 @@ export function MonthSummaryBox({ summary }: { summary: MonthSummary }): JSX.Ele
   );
 }
 
-/** Erros do formulário de etapa: mensagens fixas. */
-export type StageFormErrors = { stage?: string; reason?: string };
-
+/** Mensagens fixas da mudança de etapa. */
 export const STAGE_FORM_MESSAGES = {
   stage: "Escolha uma das etapas.",
   reason: "Escolha o motivo da perda.",
 } as const;
 
-/**
- * Formulário de mudança de etapa (#170): funciona sem JavaScript, por teclado.
- * O motivo da perda só vale na etapa "Perdido" e é obrigatório nela.
- */
-export function StageForm({
-  action,
-  csrf,
-  kind,
-  status,
-  lostReason,
-  errors = {},
-  back,
-  submitLabel = "Mudar etapa",
-}: {
-  action: string;
+interface StageActionProps {
+  /** Endereço do contato no painel, sem barra no fim. */
+  url: string;
   csrf: string;
-  kind: ContactKind;
-  status: ContactStatus;
-  lostReason: LostReason | null;
-  errors?: StageFormErrors;
   /** Para onde voltar depois de salvar; só o valor fixo "etapas" é aceito. */
   back?: "etapas" | undefined;
-  submitLabel?: string;
-}): JSX.Element {
+}
+
+/**
+ * As seis etapas em botões (#274): um toque muda a etapa, sem JavaScript. Só
+ * "Perdido" abre outra página, porque pede o motivo.
+ */
+export function StageButtons({
+  url,
+  csrf,
+  status,
+  back,
+}: StageActionProps & { status: ContactStatus }): JSX.Element {
   return (
-    <form class="stack lead-status" method="post" action={action}>
+    <form class="stages" method="post" action={`${url}/etapa`} aria-label="Mudar etapa">
       <CsrfField token={csrf} />
       {back ? <input type="hidden" name="voltar" value={back} /> : ""}
-      <div class="field">
-        <label class="label" for="etapa">
-          Etapa
-        </label>
-        <select
-          class="select"
-          id="etapa"
-          name="etapa"
-          aria-invalid={errors.stage ? "true" : undefined}
-          aria-describedby={errors.stage ? "etapa-erro" : undefined}
-        >
-          {CONTACT_STATUSES.map((item) => (
-            <option value={item} selected={item === status} safe>
-              {CONTACT_STATUS_LABELS[item]}
-            </option>
-          ))}
-        </select>
-        {errors.stage ? (
-          <span class="err-msg" id="etapa-erro">
-            <Icon name="alert" size={18} />
-            <span safe>{errors.stage}</span>
+      {CONTACT_STATUSES.map((item) =>
+        item === "lost" ? (
+          <a
+            class="stage"
+            href={`${url}/etapa?etapa=lost${back ? `&voltar=${back}` : ""}`}
+            aria-current={item === status ? "step" : undefined}
+            safe
+          >
+            {CONTACT_STATUS_LABELS[item]}
+          </a>
+        ) : item === status ? (
+          <span class="stage" aria-current="step" safe>
+            {CONTACT_STATUS_LABELS[item]}
           </span>
         ) : (
-          ""
-        )}
-      </div>
-      <div class="field">
-        <label class="label" for="motivo">
-          Motivo da perda
-        </label>
-        <select
-          class="select"
-          id="motivo"
-          name="motivo"
-          aria-invalid={errors.reason ? "true" : undefined}
-          aria-describedby={errors.reason ? "motivo-erro motivo-dica" : "motivo-dica"}
-        >
-          <option value="" selected={lostReason === null}>
-            Escolha o motivo
-          </option>
-          {LOST_REASONS.map((reason) => (
-            <option value={reason} selected={reason === lostReason} safe>
-              {lostReasonLabel(reason, kind)}
-            </option>
-          ))}
-        </select>
-        <span class="hint" id="motivo-dica">
-          Obrigatório só na etapa Perdido.
-        </span>
-        {errors.reason ? (
-          <span class="err-msg" id="motivo-erro">
-            <Icon name="alert" size={18} />
-            <span safe>{errors.reason}</span>
-          </span>
-        ) : (
-          ""
-        )}
-      </div>
-      <button class="btn btn-primary" type="submit">
-        <span safe>{submitLabel}</span>
-      </button>
+          <button class="stage" type="submit" name="etapa" value={item} safe>
+            {CONTACT_STATUS_LABELS[item]}
+          </button>
+        ),
+      )}
     </form>
   );
+}
+
+/** Motivo da perda, um botão para cada: escolher já marca o contato como perdido. */
+export function LostReasonButtons({
+  url,
+  csrf,
+  kind,
+  back,
+}: StageActionProps & { kind: ContactKind }): JSX.Element {
+  return (
+    <form
+      class="stages stages-list"
+      method="post"
+      action={`${url}/etapa`}
+      aria-label="Motivo da perda"
+    >
+      <CsrfField token={csrf} />
+      <input type="hidden" name="etapa" value="lost" />
+      {back ? <input type="hidden" name="voltar" value={back} /> : ""}
+      {LOST_REASONS.map((reason) => (
+        <button class="stage" type="submit" name="motivo" value={reason} safe>
+          {lostReasonLabel(reason, kind)}
+        </button>
+      ))}
+    </form>
+  );
+}
+
+/**
+ * Página de passagem para o WhatsApp, depois do POST que registra a resposta
+ * (#274). Como em marketplace-redirect.tsx, o cabeçalho Refresh abre a conversa
+ * fora do formulário, porque o `form-action` da CSP é só 'self'.
+ */
+export async function sendWhatsappPassage(
+  reply: FastifyReply,
+  { url, back }: { url: string; back: string },
+) {
+  const html = await (
+    <Layout title="Abrindo o WhatsApp">
+      <main class="auth">
+        <div class="box auth-card stack">
+          <h1>Abrindo o WhatsApp</h1>
+          <p class="small t2">Se a conversa não abrir sozinha, use o botão.</p>
+          <a class="btn btn-primary btn-block" href={url} rel="noopener noreferrer">
+            <Icon name="chat" />
+            Abrir a conversa
+          </a>
+          <a class="btn btn-secondary btn-block" href={back}>
+            Voltar ao contato
+          </a>
+        </div>
+      </main>
+    </Layout>
+  );
+  return reply.header("refresh", `0;url=${url}`).type("text/html; charset=utf-8").send(html);
 }
 
 /**
