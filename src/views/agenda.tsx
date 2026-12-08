@@ -179,6 +179,8 @@ export function VisitPeriod({
           </summary>
           <VisitDays visits={past} today={today} />
         </details>
+      ) : past ? (
+        <p class="small t2">Últimos 7 dias: nenhuma visita.</p>
       ) : (
         ""
       )}
