@@ -2180,7 +2180,7 @@ dialog.lb :focus-visible {
   z-index: 5;
   order: 1;
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(60px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(56px, 1fr));
   padding: 4px 4px calc(4px + env(safe-area-inset-bottom));
   background: var(--surface);
   border-top: 1px solid var(--line);

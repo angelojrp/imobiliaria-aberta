@@ -63,6 +63,7 @@ const NOTICES: Record<string, NoticeMessage> = {
   ),
   "nao-conectada": warn("O marketplace já estava desconectado."),
   salva: ok("Escolha salva. O marketplace recebe a mudança na próxima leitura."),
+  "salva-antes": ok("Escolha salva. Ela vale quando você conectar o marketplace."),
   // Conexão por redirecionamento (#206).
   conectada: ok(
     "Conexão ligada. O marketplace recebeu a chave direto do site e já pode buscar as ofertas divulgadas.",
@@ -311,6 +312,20 @@ export const marketplacePanelRoutes: FastifyPluginAsyncTypebox<MarketplacePanelO
               rows={sharingRows(properties, "shareOnMarketplace")}
             />
           </Section>
+        ) : properties.some((property) => property.offers.length > 0) ? (
+          <Section title="Ofertas" id="ofertas">
+            <p class="small t2">
+              Ao conectar, o marketplace recebe as ofertas marcadas que estiverem no site.
+            </p>
+            <details data-choose-before>
+              <summary class="small">Escolher antes de conectar</summary>
+              <SharingForm
+                action={SHARING_PATH}
+                csrf={shell.csrf}
+                rows={sharingRows(properties, "shareOnMarketplace")}
+              />
+            </details>
+          </Section>
         ) : (
           ""
         )}
@@ -428,6 +443,7 @@ export const marketplacePanelRoutes: FastifyPluginAsyncTypebox<MarketplacePanelO
   app.post("/ofertas", { schema: { body: SharingBody } }, async (request, reply) => {
     const { oferta, enviar = [] } = request.body;
     await saveSharing(db, "shareOnMarketplace", oferta, enviar);
-    return reply.redirect(`${MARKETPLACE_PANEL_PATH}?aviso=salva`, 303);
+    const aviso = (await activeConnection(db)) ? "salva" : "salva-antes";
+    return reply.redirect(`${MARKETPLACE_PANEL_PATH}?aviso=${aviso}`, 303);
   });
 };

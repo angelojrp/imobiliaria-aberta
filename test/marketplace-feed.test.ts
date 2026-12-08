@@ -181,14 +181,24 @@ describe("feed do marketplace", async () => {
       expect(page.statusCode).toBe(200);
       expect(page.body).toContain("Desconectado");
       expect(page.body).toContain("Conectar ao marketplace");
-      // Desconectado, a tela não fala das ofertas (#274).
-      expect(page.body).not.toContain("data-offer");
+      // A escolha das ofertas fica recolhida até conectar (#274).
+      expect(page.body).toMatch(/<details data-choose-before(="")?>/);
 
       const response = await feed();
       expect(response.statusCode).toBe(401);
       expect(response.headers["www-authenticate"]).toContain("Bearer");
       expect(response.json()).toEqual({ error: "invalid_token" });
       expect(await db.select().from(marketplaceCredentials)).toHaveLength(0);
+    });
+
+    it("a oferta tirada antes de conectar não vai na primeira leitura", async () => {
+      const { saleId } = await seedListing();
+      const { saleId: keptId } = await seedListing({ title: "Casa que continua" });
+      const saved = await share(owner, [saleId, keptId], [keptId]);
+      expect(saved.headers.location).toBe("/painel/marketplace?aviso=salva-antes");
+      const { body } = await feed(await connect());
+      expect(body).toContain(keptId);
+      expect(body).not.toContain(saleId);
     });
 
     it("o dono conecta e recebe a chave uma vez; o banco guarda só o hash", async () => {
