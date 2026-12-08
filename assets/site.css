@@ -3811,6 +3811,9 @@ select[hidden] {
 .lead-name:hover {
   text-decoration: underline;
 }
+.demand-side:empty {
+  display: none;
+}
 .lead-when {
   display: flex;
   flex-wrap: wrap;
@@ -4213,6 +4216,9 @@ span.stage {
   }
   .lead-row {
     grid-template-columns: minmax(0, 1fr) 180px 200px;
+  }
+  .lead-row.demand-row {
+    grid-template-columns: minmax(0, 1fr) auto;
   }
   .lead-when {
     justify-content: flex-end;
