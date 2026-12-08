@@ -163,6 +163,8 @@ describe("pedidos de visita e de informação (#166)", async () => {
       expect(response.statusCode).toBe(200);
       const html = response.body;
       expect(html).toContain("Quero visitar este imóvel");
+      // No computador, o formulário começa recolhido em "Marcar uma visita" (#257).
+      expect(html).toContain('<details class="visit">');
       expect(html).toContain(CONSENT_TEXT);
       expect(html).toContain('href="/privacidade"');
       expect(html).toContain(`name="${HONEYPOT_FIELD}"`);
@@ -241,6 +243,8 @@ describe("pedidos de visita e de informação (#166)", async () => {
       });
       expect(response.statusCode).toBe(400);
       expect(response.body).toContain("Marque a autorização para enviarmos o pedido.");
+      // O erro mantém o formulário aberto (#257).
+      expect(response.body).toContain('<details class="visit" open>');
       // O que foi digitado volta escapado.
       expect(response.body).toMatch(/value="Ana (&quot;|&#34;)Souza(&quot;|&#34;) /);
       expect(response.body).not.toContain('"Souza"');

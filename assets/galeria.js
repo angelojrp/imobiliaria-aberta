@@ -6,6 +6,13 @@
   const smooth = !window.matchMedia("(prefers-reduced-motion: reduce)").matches;
   const behavior = smooth ? "smooth" : "auto";
 
+  // "Marcar uma visita" (#257): o formulário abre abaixo da dobra; a página rola até ele.
+  const visit = document.querySelector(".visit");
+  visit?.querySelector("summary")?.addEventListener("click", () => {
+    // O open ainda é o de antes do clique.
+    if (!visit.open) requestAnimationFrame(() => visit.scrollIntoView({ behavior }));
+  });
+
   // ── Carrossel ──────────────────────────────────────────────────────────────
   for (const gal of document.querySelectorAll("[data-gal]")) {
     const track = gal.querySelector(".gal-track");
@@ -36,6 +43,14 @@
       else return;
       event.preventDefault();
     });
+
+    // No mosaico do computador (#257) o trilho não rola: sai da ordem do Tab.
+    const mosaic = window.matchMedia("(min-width: 880px)");
+    const syncTrack = () => {
+      track.tabIndex = mosaic.matches ? -1 : 0;
+    };
+    mosaic.addEventListener("change", syncTrack);
+    syncTrack();
 
     // Foto visível → miniatura atual.
     const observer = new IntersectionObserver(
@@ -110,7 +125,7 @@
       if (index !== current) show(index, false);
     }, 120);
   });
-  // Clique no fundo fecha; o foco volta para "Tela cheia".
+  // Clique no fundo fecha; o foco volta para o link que o abriu.
   dialog.addEventListener("click", (event) => {
     if (event.target === dialog) dialog.close();
   });
