@@ -1,0 +1,48 @@
+import { inArray } from "drizzle-orm";
+import { Type } from "typebox";
+import type { Database } from "../../db/client.js";
+import { offers } from "../../db/schema.js";
+
+/**
+ * Corpo do formulário de Portais e Marketplace: `oferta` traz as ofertas que a
+ * tela mostrava e `enviar`, as marcadas. Um campo só chega como texto e vira
+ * lista na validação.
+ */
+export const SharingBody = Type.Object(
+  {
+    _csrf: Type.Optional(Type.String({ maxLength: 200 })),
+    oferta: Type.Array(Type.String({ format: "uuid" }), { minItems: 1, maxItems: 10_000 }),
+    enviar: Type.Optional(
+      Type.Array(Type.String({ format: "uuid" }), { minItems: 0, maxItems: 10_000 }),
+    ),
+  },
+  { additionalProperties: false },
+);
+
+/**
+ * Grava a escolha das ofertas que estavam na tela; a oferta criada depois que
+ * a página abriu não muda. Sem tocar updated_at: enviar é uma escolha do dono,
+ * não uma mudança do anúncio.
+ */
+export async function saveSharing(
+  db: Database,
+  channel: "shareOnPortals" | "shareOnMarketplace",
+  shown: string[],
+  marked: string[],
+): Promise<void> {
+  const chosen = new Set(marked);
+  const groups = [
+    { share: true, ids: shown.filter((id) => chosen.has(id)) },
+    { share: false, ids: shown.filter((id) => !chosen.has(id)) },
+  ];
+  await db.transaction(async (tx) => {
+    for (const { share, ids } of groups) {
+      if (ids.length > 0) {
+        await tx
+          .update(offers)
+          .set({ [channel]: share })
+          .where(inArray(offers.id, ids));
+      }
+    }
+  });
+}

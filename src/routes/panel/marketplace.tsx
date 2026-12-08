@@ -2,8 +2,7 @@ import type { FastifyPluginAsyncTypebox } from "@fastify/type-provider-typebox";
 import type { FastifyReply, FastifyRequest } from "fastify";
 import { Type } from "typebox";
 import { clientMetadataUrl } from "../../auth/marketplace-login.js";
-import { listProperties, type PropertyWithOffers } from "../../catalog/catalog.js";
-import { OFFER_PURPOSE_LABELS } from "../../catalog/model.js";
+import { listProperties } from "../../catalog/catalog.js";
 import type { Database } from "../../db/client.js";
 import {
   CONNECT_RETURN_PATH,
@@ -21,7 +20,6 @@ import {
   generateToken,
   type MarketplaceConnection,
   revokeConnection,
-  setOfferSharing,
 } from "../../marketplace/credentials.js";
 import type { SiteSettings } from "../../site/settings.js";
 import {
@@ -45,9 +43,11 @@ import {
   PanelPage,
   panelShell,
 } from "../../views/panel.js";
+import { SharingForm, sharingRows } from "../../views/sharing.js";
 import { assetUrl } from "../assets.js";
 import { panelOf, requireOwner } from "./context.js";
 import { COPY_SCRIPT } from "./google.js";
+import { SharingBody, saveSharing } from "./sharing.js";
 
 /** Endereços da tela, também usados pela tela Usuários. */
 export const MARKETPLACE_PANEL_PATH = "/painel/marketplace";
@@ -55,14 +55,14 @@ export const MARKETPLACE_DISCONNECT_PATH = `${MARKETPLACE_PANEL_PATH}/desligar`;
 /** Começa a conexão por redirecionamento (#206); o retorno é CONNECT_RETURN_PATH. */
 export const MARKETPLACE_AUTHORIZE_PATH = `${MARKETPLACE_PANEL_PATH}/autorizar`;
 
+const SHARING_PATH = `${MARKETPLACE_PANEL_PATH}/ofertas`;
+
 const NOTICES: Record<string, NoticeMessage> = {
   desligada: ok(
     "Conexão desligada. A chave deixou de valer e o marketplace vai retirar as ofertas.",
   ),
   "nao-conectada": warn("O marketplace já estava desconectado."),
-  divulgada: ok("A oferta vai para o marketplace enquanto estiver publicada e disponível."),
-  "fora-do-feed": ok("A oferta não vai mais para o marketplace."),
-  "nao-encontrada": err("Oferta não encontrada."),
+  salva: ok("Escolha salva. O marketplace recebe a mudança na próxima leitura."),
   // Conexão por redirecionamento (#206).
   conectada: ok(
     "Conexão ligada. O marketplace recebeu a chave direto do site e já pode buscar as ofertas divulgadas.",
@@ -100,17 +100,6 @@ const ReturnQuery = Type.Object(
 );
 const CsrfBody = Type.Object(
   { _csrf: Type.Optional(Type.String({ maxLength: 200 })) },
-  { additionalProperties: false },
-);
-const OfferParams = Type.Object(
-  { offerId: Type.String({ format: "uuid" }) },
-  { additionalProperties: false },
-);
-const SharingBody = Type.Object(
-  {
-    _csrf: Type.Optional(Type.String({ maxLength: 200 })),
-    divulgar: Type.Union([Type.Literal("1"), Type.Literal("0")]),
-  },
   { additionalProperties: false },
 );
 
@@ -160,86 +149,6 @@ export function ConnectionStatus({
   );
 }
 
-/** Uma oferta da lista, com a situação no site e no feed. */
-interface OfferRow {
-  id: string;
-  propertyId: string;
-  title: string;
-  purpose: keyof typeof OFFER_PURPOSE_LABELS;
-  /** Vai para o feed agora: publicada, disponível e marcada. */
-  inFeed: boolean;
-  shared: boolean;
-  /** Por que, mesmo marcada, a oferta não vai: rascunho, retirada ou indisponível. */
-  blocked: string | undefined;
-}
-
-function offerRows(properties: PropertyWithOffers[]): OfferRow[] {
-  return properties.flatMap((property) =>
-    property.offers.map((offer) => {
-      const blocked =
-        offer.status === "draft"
-          ? "Rascunho"
-          : offer.status === "withdrawn"
-            ? "Retirada do site"
-            : !offer.available
-              ? "Indisponível"
-              : undefined;
-      return {
-        id: offer.id,
-        propertyId: property.id,
-        title: property.title,
-        purpose: offer.purpose,
-        inFeed: offer.shareOnMarketplace && blocked === undefined,
-        shared: offer.shareOnMarketplace,
-        blocked,
-      };
-    }),
-  );
-}
-
-function OfferList({ rows, csrf }: { rows: OfferRow[]; csrf: string }): JSX.Element {
-  if (rows.length === 0) {
-    return <p class="t2">Nenhuma oferta cadastrada ainda.</p>;
-  }
-  return (
-    <ul class="list">
-      {rows.map((row) => (
-        <li data-offer={row.id}>
-          <Icon name={row.inFeed ? "share" : "eye-off"} />
-          <span class="grow">
-            <a href={`/painel/imoveis/${row.propertyId}`} safe>
-              {row.title}
-            </a>
-            <span class="small t2" safe>
-              {` · ${OFFER_PURPOSE_LABELS[row.purpose]}`}
-            </span>{" "}
-            {row.inFeed ? (
-              <Chip tone="ok" icon="check-circle">
-                No feed
-              </Chip>
-            ) : row.shared ? (
-              <Chip tone="line" icon="clock">
-                <span safe>{`${row.blocked ?? ""}: entra ao ser publicada e disponível`}</span>
-              </Chip>
-            ) : (
-              <Chip tone="neutral" icon="eye-off">
-                Não divulgada
-              </Chip>
-            )}
-          </span>
-          <form method="post" action={`${MARKETPLACE_PANEL_PATH}/ofertas/${row.id}`} class="inline">
-            <CsrfField token={csrf} />
-            <input type="hidden" name="divulgar" value={row.shared ? "0" : "1"} />
-            <button type="submit" class="btn btn-secondary btn-sm">
-              {row.shared ? "Não divulgar" : "Divulgar"}
-            </button>
-          </form>
-        </li>
-      ))}
-    </ul>
-  );
-}
-
 /**
  * Tela "Marketplace" (/painel/marketplace, ADR-004, #27), só do dono: ligar a
  * conexão (gera a chave de somente leitura, mostrada uma vez), desligar, e
@@ -265,8 +174,6 @@ export const marketplacePanelRoutes: FastifyPluginAsyncTypebox<MarketplacePanelO
       listProperties(db),
     ]);
     const shell = panelShell(request, reply, identity.name);
-    const rows = offerRows(properties);
-    const inFeed = rows.filter((row) => row.inFeed).length;
     const disconnect = connection ? (
       <ConfirmLink
         href={MARKETPLACE_DISCONNECT_PATH}
@@ -298,7 +205,7 @@ export const marketplacePanelRoutes: FastifyPluginAsyncTypebox<MarketplacePanelO
             </div>
             <p>
               No marketplace, escolha conectar um site e informe o endereço do site e esta chave.
-              Ela só permite ler as ofertas divulgadas abaixo.
+              Ela só permite ler as ofertas marcadas abaixo.
             </p>
             <p class="row" data-copy>
               <input
@@ -328,19 +235,21 @@ export const marketplacePanelRoutes: FastifyPluginAsyncTypebox<MarketplacePanelO
         )}
         <Section title="Conexão">
           <p class="small t2">
-            O site funciona completo sem o marketplace. Conectado, o marketplace busca aqui as
-            ofertas publicadas, disponíveis e marcadas para divulgação, sem o proprietário, sem as
-            observações e só com a localização que o anúncio mostra.
+            O marketplace mostra seus imóveis também fora do seu site, que funciona completo sem
+            ele. Vai só o que o anúncio mostra; nada do proprietário nem das observações.
           </p>
           <ConnectionStatus connection={connection} />
           {issuer ? (
             <>
-              <p class="small t2">
-                No marketplace, você entra, vê como as ofertas vão aparecer lá e aprova. A conexão
-                só autoriza a leitura das ofertas divulgadas; quando e como elas aparecem é decisão
-                do marketplace, mostrada na tela de aprovação. A chave vai direto do site para o
-                marketplace e não aparece para ninguém.
-              </p>
+              {connection ? (
+                ""
+              ) : (
+                <p class="small t2">
+                  Ao conectar, você entra no marketplace, vê como as ofertas vão aparecer e aprova.
+                  A conexão só permite ler as ofertas; quando e como elas aparecem é decisão do
+                  marketplace.
+                </p>
+              )}
               <div class="row">
                 <form method="post" action={MARKETPLACE_AUTHORIZE_PATH} class="inline">
                   <CsrfField token={shell.csrf} />
@@ -394,12 +303,17 @@ export const marketplacePanelRoutes: FastifyPluginAsyncTypebox<MarketplacePanelO
             </>
           )}
         </Section>
-        <Section title="Ofertas divulgadas" id="ofertas">
-          <p class="small t2" safe>
-            {`Toda oferta nova é divulgada. ${inFeed} ${inFeed === 1 ? "oferta vai" : "ofertas vão"} para o feed agora.`}
-          </p>
-          <OfferList rows={rows} csrf={shell.csrf} />
-        </Section>
+        {connection ? (
+          <Section title="Ofertas" id="ofertas">
+            <SharingForm
+              action={SHARING_PATH}
+              csrf={shell.csrf}
+              rows={sharingRows(properties, "shareOnMarketplace")}
+            />
+          </Section>
+        ) : (
+          ""
+        )}
       </PanelPage>
     );
   }
@@ -511,14 +425,9 @@ export const marketplacePanelRoutes: FastifyPluginAsyncTypebox<MarketplacePanelO
     );
   });
 
-  app.post(
-    "/ofertas/:offerId",
-    { schema: { params: OfferParams, body: SharingBody } },
-    async (request, reply) => {
-      const share = request.body.divulgar === "1";
-      const found = await setOfferSharing(db, request.params.offerId, share);
-      const aviso = !found ? "nao-encontrada" : share ? "divulgada" : "fora-do-feed";
-      return reply.redirect(`${MARKETPLACE_PANEL_PATH}?aviso=${aviso}#ofertas`, 303);
-    },
-  );
+  app.post("/ofertas", { schema: { body: SharingBody } }, async (request, reply) => {
+    const { oferta, enviar = [] } = request.body;
+    await saveSharing(db, "shareOnMarketplace", oferta, enviar);
+    return reply.redirect(`${MARKETPLACE_PANEL_PATH}?aviso=salva`, 303);
+  });
 };

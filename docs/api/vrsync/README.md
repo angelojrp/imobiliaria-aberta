@@ -4,11 +4,11 @@ Arquivo XML no padrão VRSync que cada instalação oferece aos portais imobili�
 
 ## Ligar
 
-1. O dono do site abre **Google e portais › Publicar em portais** no painel e clica em "Gerar o endereço do feed".
+1. O dono do site abre **Google e portais › Publicar em portais** no painel e clica em "Ligar o envio".
 2. O painel mostra o endereço, com o botão "Copiar": `https://<site>/feed/vrsync.xml?chave=<chave>`.
 3. O dono cola o endereço na área de integração de cada portal que aceita o VRSync.
 
-O endereço fica na tela enquanto o feed estiver ligado. "Trocar a chave" gera outro endereço e corta quem tem o antigo; "Desligar o feed" corta todos.
+O endereço fica na tela enquanto o feed estiver ligado. "Trocar o endereço" gera outro endereço e corta quem tem o antigo; "Desligar" corta todos.
 
 ## Ler
 

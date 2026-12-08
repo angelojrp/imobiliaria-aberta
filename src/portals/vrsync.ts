@@ -151,43 +151,34 @@ export function offerIssues(offer: PortalOffer): PortalIssue[] {
   const add = (code: PortalIssue["code"], message: string) => issues.push({ code, message });
 
   if (!location.state || !portal.stateName) {
-    add("city", "Confirme o município do imóvel");
+    add("city", "Confirme o município");
   }
   if (!location.neighborhood) {
-    add(
-      "neighborhood",
-      "O anúncio não mostra o bairro: os portais exigem pelo menos o bairro na localização",
-    );
+    add("neighborhood", "Mostre o bairro no anúncio");
   } else if (!portal.postalCode) {
-    add("postal-code", "Falta o CEP: os portais recusam sem ele");
+    add("postal-code", "Falta o CEP");
   }
 
   const subtype = portal.subtype;
-  if (!subtype) add("subtype", "Escolha o subtipo do imóvel comercial (sala, loja, galpão...)");
+  if (!subtype) add("subtype", "Escolha o subtipo (sala, loja, galpão...)");
 
   const title = charCount(property.title);
   if (title < VRSYNC_TITLE.min || title > VRSYNC_TITLE.max) {
-    add(
-      "title",
-      `O título precisa ter de ${VRSYNC_TITLE.min} a ${VRSYNC_TITLE.max} caracteres (tem ${title})`,
-    );
+    add("title", `Título com ${VRSYNC_TITLE.min} a ${VRSYNC_TITLE.max} caracteres (tem ${title})`);
   }
   const description = charCount(property.description);
   if (description < VRSYNC_DESCRIPTION.min || description > VRSYNC_DESCRIPTION.max) {
     add(
       "description",
-      `A descrição precisa ter de ${VRSYNC_DESCRIPTION.min} a 3.000 caracteres (tem ${description})`,
+      `Descrição com ${VRSYNC_DESCRIPTION.min} a 3.000 caracteres (tem ${description})`,
     );
   }
 
   if (portal.photos.length < VRSYNC_MIN_PHOTOS) {
-    add(
-      "photos",
-      `Os portais pedem pelo menos ${VRSYNC_MIN_PHOTOS} fotos (tem ${portal.photos.length})`,
-    );
+    add("photos", `Pelo menos ${VRSYNC_MIN_PHOTOS} fotos (tem ${portal.photos.length})`);
   }
   if (portal.photos.some((photo) => portalPhotoKey(photo) === null)) {
-    add("photo-size", "Uma foto é grande demais para virar JPG: envie-a de novo, menor");
+    add("photo-size", "Uma foto é grande demais: envie-a de novo, menor");
   }
 
   if (subtype) {

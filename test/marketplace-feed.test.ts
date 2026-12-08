@@ -126,6 +126,23 @@ describe("feed do marketplace", async () => {
     return browse(app, jar, { method: "POST", url, form: { _csrf: csrf, ...form } });
   }
 
+  /** Salva a escolha das ofertas: as mostradas na tela e, delas, as marcadas. */
+  async function share(jar: CookieJar, shown: string[], marked: string[]) {
+    const csrf = await csrfToken(app, jar, "/painel/seguranca");
+    const form: [string, string][] = [
+      ["_csrf", csrf],
+      ...shown.map((id): [string, string] => ["oferta", id]),
+      ...marked.map((id): [string, string] => ["enviar", id]),
+    ];
+    return browse(app, jar, { method: "POST", url: "/painel/marketplace/ofertas", form });
+  }
+
+  /** Ofertas de um grupo da tela (missing, ready, offline ou removed). */
+  function groupOf(body: string, group: string): string[] {
+    const block = body.split(`data-group="${group}"`)[1]?.split("</details>")[0] ?? "";
+    return [...block.matchAll(/data-offer="([^"]+)"/g)].map((match) => match[1] ?? "").sort();
+  }
+
   /** Imóvel com a venda publicada; devolve o id do imóvel e das ofertas por finalidade. */
   async function seedListing(property: Partial<PropertyInput> = {}) {
     const neighborhoodId = await seedNeighborhood(db, "Centro");
@@ -164,6 +181,8 @@ describe("feed do marketplace", async () => {
       expect(page.statusCode).toBe(200);
       expect(page.body).toContain("Desconectado");
       expect(page.body).toContain("Conectar ao marketplace");
+      // Desconectado, a tela não fala das ofertas (#274).
+      expect(page.body).not.toContain("data-offer");
 
       const response = await feed();
       expect(response.statusCode).toBe(401);
@@ -295,8 +314,7 @@ describe("feed do marketplace", async () => {
         expect((await browse(app, jar, { url: "/painel/marketplace" })).statusCode).toBe(403);
         expect((await post(jar, "/painel/marketplace/conectar")).statusCode).toBe(403);
         expect((await post(jar, "/painel/marketplace/desligar")).statusCode).toBe(403);
-        const share = await post(jar, `/painel/marketplace/ofertas/${saleId}`, { divulgar: "0" });
-        expect(share.statusCode).toBe(403);
+        expect((await share(jar, [saleId], [])).statusCode).toBe(403);
         const menu = await browse(app, jar, { url: "/painel" });
         expect(menu.body).not.toContain('href="/painel/marketplace"');
       }
@@ -334,10 +352,8 @@ describe("feed do marketplace", async () => {
       const hidden = await seedListing({ title: "Não divulgada" });
 
       const token = await connect();
-      const share = await post(owner, `/painel/marketplace/ofertas/${hidden.saleId}`, {
-        divulgar: "0",
-      });
-      expect(share.headers.location).toBe("/painel/marketplace?aviso=fora-do-feed#ofertas");
+      const saved = await share(owner, [hidden.saleId, shown.saleId], [shown.saleId]);
+      expect(saved.headers.location).toBe("/painel/marketplace?aviso=salva");
 
       const body = await readFeed(token);
       expect(body.offers.map((offer) => offer.id).sort()).toEqual([shown.saleId, rent.id].sort());
@@ -345,12 +361,13 @@ describe("feed do marketplace", async () => {
       expect(JSON.stringify(body)).not.toContain(draft);
 
       const page = await browse(app, owner, { url: "/painel/marketplace" });
-      expect(page.body).toContain("2 ofertas vão para o feed agora.");
-      expect(page.body).toContain("Não divulgada");
-      expect(page.body).toContain("Rascunho: entra ao ser publicada e disponível");
+      expect(groupOf(page.body, "ready")).toEqual([shown.saleId, rent.id].sort());
+      expect(groupOf(page.body, "removed")).toEqual([hidden.saleId]);
+      expect(groupOf(page.body, "offline")).toHaveLength(3);
+      expect(page.body).toContain("Venda · Rascunho");
 
       // Voltar a divulgar devolve a oferta ao feed.
-      await post(owner, `/painel/marketplace/ofertas/${hidden.saleId}`, { divulgar: "1" });
+      await share(owner, [hidden.saleId], [hidden.saleId]);
       const again = await readFeed(token);
       expect(again.offers.map((offer) => offer.id)).toContain(hidden.saleId);
     });

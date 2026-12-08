@@ -491,12 +491,13 @@ Regras e porquê no [ADR-004](../../docs/adr/adr-004-conexao-com-o-marketplace.m
 | Peça | Onde |
 | --- | --- |
 | Schemas do contrato (`Feed`, `FeedOffer`...), `FEED_VERSION`, `FEED_PATH` e o limite | [`src/marketplace/contract.ts`](../../src/marketplace/contract.ts) |
-| Chave (`createConnection`, `activateToken`, `revokeConnection`, `verifyToken`, `bearerToken`) e escolha das ofertas (`setOfferSharing`) | [`src/marketplace/credentials.ts`](../../src/marketplace/credentials.ts) |
+| Chave (`createConnection`, `activateToken`, `revokeConnection`, `verifyToken`, `bearerToken`) | [`src/marketplace/credentials.ts`](../../src/marketplace/credentials.ts) |
 | Conexão por redirecionamento (#206): descoberta, pedido com `state` e PKCE, consumo do pedido e entrega da chave | [`src/marketplace/connect.ts`](../../src/marketplace/connect.ts) |
 | Montagem do feed (`loadFeed`, `feedOffer`) | [`src/marketplace/feed.ts`](../../src/marketplace/feed.ts) |
 | OpenAPI e exemplo (`feedOpenApi`, `FEED_EXAMPLE`); saída em `docs/api/` por `npm run feed:openapi` | [`src/marketplace/openapi.ts`](../../src/marketplace/openapi.ts) |
 | Rota `GET /api/marketplace/v1/offers` | [`src/routes/marketplace-feed.ts`](../../src/routes/marketplace-feed.ts) |
 | Tela `/painel/marketplace` (só o dono) e o bloco na tela Usuários | [`src/routes/panel/marketplace.tsx`](../../src/routes/panel/marketplace.tsx) e [`src/routes/panel/users.tsx`](../../src/routes/panel/users.tsx) |
+| Escolha das ofertas em Portais e Marketplace (#274): `SharingForm` agrupa por situação; `saveSharing` grava só as que estavam na tela | [`src/views/sharing.tsx`](../../src/views/sharing.tsx) e [`src/routes/panel/sharing.ts`](../../src/routes/panel/sharing.ts) |
 | Tabelas `marketplace_credentials` e `marketplace_connection_requests`, coluna `offers.share_on_marketplace` | [`src/db/schema.ts`](../../src/db/schema.ts) |
 
 ### Faça / não faça
@@ -520,7 +521,7 @@ Regras e porquê no [ADR-004](../../docs/adr/adr-004-conexao-com-o-marketplace.m
 | --- | --- |
 | Endereço e chave (`createPortalKeys`: `active`, `rotate`, `disable`, `verify`), `PORTAL_FEED_PATH` e o limite | [`src/portals/keys.ts`](../../src/portals/keys.ts) |
 | Pendências (`offerIssues`, `siteIssues`), foto aceita (`portalPhotoKey`), classificação (`VRSYNC_KINDS`) e o XML (`buildVrsyncFeed`, `loadVrsyncFeed`) | [`src/portals/vrsync.ts`](../../src/portals/vrsync.ts) |
-| Ofertas para os portais (`listPortalOffers`) e a caixa "Enviar" (`setPortalSharing`) | [`src/catalog/catalog.ts`](../../src/catalog/catalog.ts) |
+| Ofertas para os portais (`listPortalOffers`) | [`src/catalog/catalog.ts`](../../src/catalog/catalog.ts) |
 | Rota `GET /feed/vrsync.xml?chave=` | [`src/routes/portal-feed.ts`](../../src/routes/portal-feed.ts) |
 | Tela `/painel/portais` (só o dono), no item de menu "Google e portais" | [`src/routes/panel/portals.tsx`](../../src/routes/panel/portals.tsx) |
 | Esquema VRSync (XSD) validado nos testes | [`docs/api/vrsync/vrsync.xsd`](../../docs/api/vrsync/vrsync.xsd) |
@@ -529,7 +530,7 @@ Regras e porquê no [ADR-004](../../docs/adr/adr-004-conexao-com-o-marketplace.m
 ### Faça / não faça
 
 - **Faça:** leia as ofertas dos portais só por `listPortalOffers` (com `shared: true` no feed), que parte de `listPublishedOffers` e acrescenta só o CEP com o bairro autorizado, o subtipo em vigor, o nome da UF e os arquivos das fotos.
-- **Faça:** uma regra nova do VRSync vira uma pendência em `offerIssues`, com mensagem fixa em linguagem do painel, e entra no XSD de `docs/api/vrsync/`. A tela e o feed usam a mesma função: nunca filtre o feed por outra regra.
+- **Faça:** uma regra nova do VRSync vira uma pendência em `offerIssues`, com mensagem fixa em linguagem do painel e a aba que a resolve (`ISSUE_TABS` em `portals.tsx`), e entra no XSD de `docs/api/vrsync/`. A tela e o feed usam a mesma função: nunca filtre o feed por outra regra.
 - **Faça:** mude a chave só por `rotate` e `disable`. A chave sai do id da linha pelo HMAC; não a grave no banco, não a escreva no log e não a mande para outra página (o feed responde com `Referrer-Policy: no-referrer`).
 - **Faça:** escreva texto livre no XML por `cdata` e valores por `xmlEscape`, que tiram os caracteres que o XML 1.0 não aceita.
 - **Não faça:** responda 401 ou uma mensagem diferente para a chave errada: o feed responde 404, como um endereço que não existe.

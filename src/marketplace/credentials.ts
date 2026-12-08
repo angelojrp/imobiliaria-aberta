@@ -1,7 +1,7 @@
 import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { and, desc, eq, isNull, lt, or } from "drizzle-orm";
 import type { Database } from "../db/client.js";
-import { marketplaceCredentials, offers } from "../db/schema.js";
+import { marketplaceCredentials } from "../db/schema.js";
 
 /**
  * Credencial de somente leitura do feed do marketplace (ADR-004, #27).
@@ -149,17 +149,4 @@ export function bearerToken(header: string | undefined): string | undefined {
   if (!header) return undefined;
   const match = /^Bearer[ \t]+(\S+)[ \t]*$/i.exec(header);
   return match?.[1];
-}
-
-/** Marca ou desmarca uma oferta para o feed. Devolve false se a oferta não existe. */
-export async function setOfferSharing(
-  db: Database,
-  offerId: string,
-  share: boolean,
-): Promise<boolean> {
-  const [found] = await db.select({ id: offers.id }).from(offers).where(eq(offers.id, offerId));
-  if (!found) return false;
-  // Sem tocar updated_at: divulgar é uma escolha do dono, não uma mudança do anúncio.
-  await db.update(offers).set({ shareOnMarketplace: share }).where(eq(offers.id, offerId));
-  return true;
 }

@@ -2,12 +2,7 @@ import { randomUUID } from "node:crypto";
 import { Writable } from "node:stream";
 import { eq } from "drizzle-orm";
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
-import {
-  createListing,
-  findProperty,
-  publishOffer,
-  setPortalSharing,
-} from "../src/catalog/catalog.js";
+import { createListing, findProperty, publishOffer } from "../src/catalog/catalog.js";
 import {
   countContacts,
   countNewContacts,
@@ -34,11 +29,7 @@ import {
   propertyOwners,
   teamMembers,
 } from "../src/db/schema.js";
-import {
-  createConnection,
-  revokeConnection,
-  setOfferSharing,
-} from "../src/marketplace/credentials.js";
+import { createConnection, revokeConnection } from "../src/marketplace/credentials.js";
 import { createStorage } from "../src/media/storage.js";
 import { OWNER_NOTES_MAX } from "../src/owners/model.js";
 import { exportEntries } from "../src/portability/export.js";
@@ -665,10 +656,10 @@ describe("pedido do proprietário pelo site (#210)", async () => {
   }
 
   it("nenhuma resposta pública mostra o pedido, antes ou depois da conversão (teste-sentinela)", async () => {
-    const { id, offerId } = await seedListing();
+    const { id } = await seedListing();
     const token = await createConnection(db, team.owner.id);
-    await setOfferSharing(db, offerId, true);
-    await setPortalSharing(db, offerId, true);
+    const { shareOnMarketplace, shareOnPortals } = (await findProperty(db, id))?.offers[0] ?? {};
+    expect([shareOnMarketplace, shareOnPortals]).toEqual([true, true]);
     const portals = createPortalKeys(secret, config.BASE_URL);
     const feed = new URL((await portals.rotate(db, team.owner.id)).url);
     const marker = "Sentinela210";

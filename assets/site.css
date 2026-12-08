@@ -2734,6 +2734,67 @@ main.pn-main {
 .offer-more[open] > summary .i {
   transform: rotate(180deg);
 }
+/* Portais e Marketplace (#274): ofertas agrupadas por situação. */
+.how-to {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding-left: 20px;
+}
+.share-group {
+  border-bottom: 1px solid var(--line);
+}
+.share-group > summary {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  min-height: 48px;
+  font-weight: 700;
+  list-style: none;
+  cursor: pointer;
+}
+.share-group > summary::-webkit-details-marker {
+  display: none;
+}
+.share-group > summary .n {
+  font-weight: 500;
+  color: var(--muted);
+}
+.share-group > summary .i {
+  margin-left: auto;
+}
+.share-group[open] > summary .i {
+  transform: rotate(180deg);
+}
+.share-group > p {
+  margin: 0 0 4px;
+}
+.share-list,
+.share-issues {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.share-list > li {
+  border-top: 1px solid var(--line);
+}
+.share-kind {
+  display: block;
+}
+/* Alinhadas ao texto da caixa de seleção. */
+.share-issues {
+  display: flex;
+  flex-wrap: wrap;
+  column-gap: 16px;
+  padding: 0 0 8px 32px;
+}
+.share-issues a {
+  display: inline-block;
+  padding: 6px 0;
+}
+.share-form .form-submit {
+  margin-top: 16px;
+}
 .check-list {
   display: grid;
   gap: 10px;
