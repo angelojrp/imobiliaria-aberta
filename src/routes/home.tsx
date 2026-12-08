@@ -215,7 +215,14 @@ function searchUrl(values: SearchValues): string {
   return query ? `/?${query}` : "/";
 }
 
-function SearchForm({ values, id }: { values: SearchValues; id: string }): JSX.Element {
+/**
+ * Busca (#256). No celular, "Mais filtros" recolhe os campos .more-field; no
+ * computador, todos aparecem. Os campos ficam ao lado do <details>, não dentro
+ * dele: um <details> fechado esconderia o conteúdo também no computador. Quem
+ * os mostra ou esconde é o CSS, pelo atributo open. Filtro novo: mais um .more-field.
+ */
+function SearchForm({ values }: { values: SearchValues }): JSX.Element {
+  const moreActive = Boolean(values.tipo || values.preco || values.financiamento || values.animais);
   return (
     // biome-ignore lint/a11y/useSemanticElements: o @kitajs/html não tipa <search>; role="search" é equivalente.
     <form class="search" method="get" action="/" role="search" aria-label="Buscar imóveis">
@@ -239,11 +246,34 @@ function SearchForm({ values, id }: { values: SearchValues; id: string }): JSX.E
         ))}
       </fieldset>
       <div class="search-fields">
-        <div class="field">
-          <label class="label" for={`${id}-tipo`}>
+        <div class="field field-place">
+          <label class="label" for="busca-local">
+            Município, bairro ou referência
+          </label>
+          <span class="input-icon">
+            <Icon name="pin" />
+            <input
+              class="input"
+              id="busca-local"
+              name="local"
+              type="search"
+              value={values.local}
+              maxlength={LOCALITY_QUERY_MAX}
+              placeholder="Ex.: Centro"
+            />
+          </span>
+        </div>
+        <details class="more" open={moreActive}>
+          <summary>
+            Mais filtros
+            <Icon name="chevron-down" size={18} />
+          </summary>
+        </details>
+        <div class="field field-type more-field">
+          <label class="label" for="busca-tipo">
             Tipo de imóvel
           </label>
-          <select class="select" id={`${id}-tipo`} name="tipo">
+          <select class="select" id="busca-tipo" name="tipo">
             <option value="" selected={!values.tipo}>
               Todos os tipos
             </option>
@@ -254,30 +284,13 @@ function SearchForm({ values, id }: { values: SearchValues; id: string }): JSX.E
             ))}
           </select>
         </div>
-        <div class="field">
-          <label class="label" for={`${id}-local`}>
-            Município, bairro ou referência
-          </label>
-          <span class="input-icon">
-            <Icon name="pin" />
-            <input
-              class="input"
-              id={`${id}-local`}
-              name="local"
-              type="search"
-              value={values.local}
-              maxlength={LOCALITY_QUERY_MAX}
-              placeholder="Ex.: Centro"
-            />
-          </span>
-        </div>
-        <div class="field">
-          <label class="label" for={`${id}-preco`}>
+        <div class="field more-field">
+          <label class="label" for="busca-preco">
             Preço até (R$)
           </label>
           <input
             class="input"
-            id={`${id}-preco`}
+            id="busca-preco"
             name="preco"
             type="text"
             inputmode="decimal"
@@ -286,25 +299,25 @@ function SearchForm({ values, id }: { values: SearchValues; id: string }): JSX.E
             placeholder="Ex.: 450.000"
           />
         </div>
-        <button class="btn btn-primary btn-lg" type="submit">
+        <div class="search-checks more-field">
+          <label class="check">
+            <input
+              type="checkbox"
+              name="financiamento"
+              value="1"
+              checked={values.financiamento === "1"}
+            />
+            <span>Aceita financiamento</span>
+          </label>
+          <label class="check">
+            <input type="checkbox" name="animais" value="1" checked={values.animais === "1"} />
+            <span>Aceita animais</span>
+          </label>
+        </div>
+        <button class="btn btn-primary" type="submit">
           <Icon name="search" />
           Buscar
         </button>
-      </div>
-      <div class="search-checks">
-        <label class="check">
-          <input
-            type="checkbox"
-            name="financiamento"
-            value="1"
-            checked={values.financiamento === "1"}
-          />
-          <span>Aceita financiamento</span>
-        </label>
-        <label class="check">
-          <input type="checkbox" name="animais" value="1" checked={values.animais === "1"} />
-          <span>Aceita animais</span>
-        </label>
       </div>
     </form>
   );
@@ -410,7 +423,10 @@ function TypePills({ offers }: { offers: PublicListing[] }): JSX.Element {
   );
 }
 
-/** Foto do topo da home: a capa do corretor ou a foto principal do anúncio mais recente. */
+/**
+ * Foto do topo da home: a capa do corretor ou a foto principal do anúncio mais
+ * recente. Só aparece no computador (#256); com loading="lazy", o celular não a baixa.
+ */
 function HeroMedia({
   identity,
   latest,
@@ -439,6 +455,7 @@ function HeroMedia({
         width={image.width}
         height={image.height}
         alt=""
+        loading="lazy"
         fetchpriority="high"
       />
       {!cover && latest ? (
@@ -473,7 +490,6 @@ function WhatsappInvite({ identity }: { identity: SiteIdentity }): JSX.Element {
   );
 }
 
-/** Home sem filtros: chamada, busca, atalhos por tipo, imóveis recentes e o corretor. */
 /** Com uma pessoa visível na equipe, o cartão dela; senão, o convite do site. */
 function ContactBand({
   identity,
@@ -485,6 +501,7 @@ function ContactBand({
   return solo ? <MemberBand member={solo} /> : <AgentBand identity={identity} />;
 }
 
+/** Home sem filtros: chamada, busca, atalhos por tipo, imóveis recentes e o corretor. */
 function HomeContent({
   identity,
   offers,
@@ -530,8 +547,8 @@ function HomeContent({
               {identity.name}
             </p>
             <h1 safe>{headline(identity)}</h1>
-            <p class="lead">Diga o que procura:</p>
-            <SearchForm values={EMPTY_SEARCH} id="busca" />
+            <p class="lead show-wide">Diga o que procura:</p>
+            <SearchForm values={EMPTY_SEARCH} />
           </div>
         </div>
       </section>
@@ -576,27 +593,14 @@ function ResultsContent({
           <Icon name="alert" />
           <span>A busca tem um filtro inválido. Escolha os filtros de novo.</span>
         </div>
-        <SearchForm values={EMPTY_SEARCH} id="busca" />
+        <SearchForm values={EMPTY_SEARCH} />
       </div>
     );
   }
   const title = resultsTitle(values, bairroName);
   return (
     <div class="wrap page-body">
-      {/* Celular: os filtros ficam recolhidos; desktop: o formulário inteiro. */}
-      <details class="filters hide-wide">
-        <summary class="filter-sum">
-          <span class="stack">
-            <b safe>{title}</b>
-            <span class="small t2">Alterar a busca</span>
-          </span>
-          <Icon name="chevron-down" />
-        </summary>
-        <SearchForm values={values} id="busca-celular" />
-      </details>
-      <div class="show-wide">
-        <SearchForm values={values} id="busca" />
-      </div>
+      <SearchForm values={values} />
       <div class="results-bar">
         <div class="stack">
           <h1 safe>{title}</h1>

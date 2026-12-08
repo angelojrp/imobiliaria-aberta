@@ -223,6 +223,27 @@ describe("busca no catálogo público", async () => {
     expect(response.body).toContain('href="/?tipo=apartment"');
   });
 
+  it("Mais filtros começa aberto só quando um filtro de dentro está ativo (#256)", async () => {
+    for (const url of ["/", "/?finalidade=sale", "/?local=Centro"]) {
+      const { body } = await search(url);
+      expect(body).toContain('<details class="more">');
+    }
+    for (const filter of ["tipo=house", "preco=450.000", "financiamento=1", "animais=1"]) {
+      const { body } = await search(`/?local=Centro&${filter}`);
+      expect(body).toContain('<details class="more" open>');
+    }
+  });
+
+  it("uma busca só por página, com os mesmos campos no celular e no computador (#256)", async () => {
+    for (const url of ["/", "/?finalidade=sale"]) {
+      const { body } = await search(url);
+      expect(body.match(/role="search"/g)).toHaveLength(1);
+      for (const name of ["tipo", "local", "preco", "financiamento", "animais"]) {
+        expect(body.match(new RegExp(` name="${name}"`, "g"))).toHaveLength(1);
+      }
+    }
+  });
+
   it("campos vazios do formulário equivalem a sem filtro", async () => {
     const response = await search("/?finalidade=&tipo=&local=");
     expect(titles(response.body)).toHaveLength(7);

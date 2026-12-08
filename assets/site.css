@@ -1044,11 +1044,12 @@ main.site-main {
   display: grid;
   gap: 20px;
 }
+/* Só no computador: no celular, a busca e os imóveis vêm primeiro (#256). */
 .hero-media {
+  display: none;
   position: relative;
   border-radius: var(--r-xl);
   overflow: hidden;
-  aspect-ratio: 16 / 10;
   background: var(--surface-2);
 }
 .hero-media img {
@@ -1088,7 +1089,7 @@ a.hero-tag {
   margin: 0;
 }
 .hero h1 {
-  font-size: 32px;
+  font-size: 26px;
 }
 .search {
   display: grid;
@@ -1101,12 +1102,55 @@ a.hero-tag {
 }
 .search-fields {
   display: grid;
+  grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr);
   gap: 12px;
+  align-items: end;
+}
+.field-place,
+.search-checks,
+.more[open],
+.more[open] ~ .btn {
+  grid-column: 1 / -1;
+}
+/*
+ * "Mais filtros" (#256): os .more-field vêm depois do <details>, e não dentro
+ * dele, para o computador mostrá-los sempre, em qualquer navegador.
+ */
+.more summary {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 48px;
+  color: var(--ink);
+  font-weight: 650;
+  cursor: pointer;
+  list-style: none;
+}
+.more summary::-webkit-details-marker {
+  display: none;
+}
+.more[open] summary .i {
+  transform: rotate(180deg);
 }
 .search-checks {
   display: flex;
   flex-wrap: wrap;
   gap: 0 24px;
+}
+@media (max-width: 879.98px) {
+  .more:not([open]) ~ .more-field {
+    display: none;
+  }
+  .field-type .select {
+    padding-left: 12px;
+    padding-right: 34px;
+    background-position: right 10px center;
+  }
+}
+@media (max-width: 359.98px) {
+  .more-field {
+    grid-column: 1 / -1;
+  }
 }
 .type-nav {
   margin-top: 20px;
@@ -1262,32 +1306,6 @@ a.hero-tag {
 }
 .results-bar h1 {
   font-size: 26px;
-}
-.filters {
-  margin-bottom: 8px;
-}
-.filter-sum {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  min-height: 56px;
-  padding: 8px 16px;
-  background: var(--surface);
-  border: 1px solid var(--line);
-  border-radius: var(--r-lg);
-  cursor: pointer;
-  list-style: none;
-}
-.filter-sum::-webkit-details-marker {
-  display: none;
-}
-.filter-sum .stack {
-  gap: 0;
-  min-width: 0;
-}
-.filters[open] .filter-sum {
-  margin-bottom: 12px;
 }
 .filter-chips {
   display: flex;
@@ -3517,16 +3535,36 @@ form.inline {
     font-size: 52px;
   }
   .hero-media {
+    display: block;
     order: 2;
-    aspect-ratio: auto;
     height: 540px;
   }
   .search-fields {
     grid-template-columns: minmax(0, 1fr) minmax(0, 1.3fr) minmax(0, 0.8fr) auto;
-    align-items: end;
+    /* O foco segue a ordem visual (navegadores sem suporte seguem a do HTML). */
+    reading-flow: grid-order;
   }
   .hero .search-fields {
     grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  }
+  .more {
+    display: none;
+  }
+  .field-type {
+    order: -1;
+  }
+  .field-place {
+    grid-column: auto;
+  }
+  .search-checks {
+    order: 1;
+  }
+  .search-fields .btn,
+  .more[open] ~ .btn {
+    grid-column: auto;
+    min-height: 56px;
+    padding: 0 24px;
+    font-size: 17px;
   }
   .hero .search-fields .btn {
     grid-column: 1 / -1;
