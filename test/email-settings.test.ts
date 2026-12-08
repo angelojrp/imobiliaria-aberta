@@ -353,7 +353,7 @@ describe("e-mail de envio definido pela hospedagem", async () => {
     const response = await browse(app, jar, {
       method: "POST",
       url: "/painel/email",
-      form: { _csrf: csrfFrom(screen.body), ...smtp },
+      form: { _csrf: await csrfToken(app, jar, "/painel/seguranca"), ...smtp },
       remoteAddress: nextAddress(),
     });
     expect(response.statusCode).toBe(409);

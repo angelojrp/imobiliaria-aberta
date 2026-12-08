@@ -64,9 +64,9 @@ describe("instalador", async () => {
 
     const authenticator = await registerPasskey(app, jar);
     const passkeyJar = await loginWithPasskey(app, authenticator);
-    const panel = await browse(app, passkeyJar, { url: "/painel" });
+    const panel = await browse(app, passkeyJar, { url: "/painel/seguranca" });
     expect(panel.statusCode).toBe(200);
-    expect(panel.body).toContain('<span class="xs muted">dono</span>');
+    expect(panel.body).toContain("<span data-role>dono</span>");
     expect(panel.body).not.toContain("data-email-missing");
     expect(mailer.messages).toHaveLength(0);
 
@@ -84,7 +84,7 @@ describe("instalador", async () => {
 
     const response = await install(TEST_INSTALL_CODE);
     expect(response.body).toContain("data-passkey-unsupported hidden");
-    expect(response.body).toContain("cadastre a passkey em Painel › Segurança");
+    expect(response.body).toContain("cadastre a passkey em Painel › Minha conta");
     // Sem passkey, segue para a etapa opcional do e-mail de envio, que leva ao painel.
     expect(response.body).toContain('href="/instalar/email"');
   });
@@ -485,7 +485,7 @@ describe("aviso de e-mail de envio no painel", async () => {
         role: "assistant",
       },
     });
-    expect(response.headers.location).toBe("/painel/seguranca?aviso=convite-sem-email");
+    expect(response.headers.location).toBe("/painel/seguranca/usuarios?aviso=convite-sem-email");
     expect(mailer.messages).toHaveLength(0);
   });
 });

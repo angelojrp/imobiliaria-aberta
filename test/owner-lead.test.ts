@@ -10,6 +10,7 @@ import {
 } from "../src/catalog/catalog.js";
 import {
   countContacts,
+  countNewContacts,
   listOpenContacts,
   monthSummary,
   purgeExpiredContacts,
@@ -46,6 +47,7 @@ import {
   browse,
   CookieJar,
   csrfFrom,
+  csrfToken,
   loginWithLink,
   nextAddress,
   type SeededBroker,
@@ -351,10 +353,20 @@ describe("pedido do proprietário pelo site (#210)", async () => {
         const hidden = await browse(app, jar, { url: `/painel/contatos/${unassigned.id}${path}` });
         expect(hidden.statusCode, path).toBe(404);
       }
+      // O contador do menu (#249) segue a mesma regra: um para o corretor, dois para o dono.
+      expect(list.body).toContain(
+        '<b class="pn-count" data-new-contacts>1<span class="sr-only"> contato novo</span></b>',
+      );
+      const ownerJar = await loginWithLink(app, mailer, team.owner.email);
+      expect((await browse(app, ownerJar, { url: "/painel/agenda" })).body).toContain(
+        '<b class="pn-count" data-new-contacts>2<span class="sr-only"> contatos novos</span></b>',
+      );
+      const noMember = await countNewContacts(db, brokerActor(null));
+      expect(noMember).toBe(0);
       const convert = await browse(app, jar, {
         method: "POST",
         url: `/painel/contatos/${unassigned.id}/converter`,
-        form: { _csrf: csrfFrom(list.body) },
+        form: { _csrf: await csrfToken(app, jar, "/painel/seguranca") },
       });
       expect(convert.statusCode).toBe(404);
       expect(await db.select().from(properties)).toHaveLength(0);

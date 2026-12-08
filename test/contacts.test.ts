@@ -33,6 +33,7 @@ import {
   browse,
   CookieJar,
   csrfFrom,
+  csrfToken,
   loginWithLink,
   nextAddress,
   type SeededBroker,
@@ -521,10 +522,11 @@ describe("pedidos de visita e de informação (#166)", async () => {
       const contactId = await seedContact(sale.id);
       const jar = await loginWithLink(app, mailer, team.assistant.email);
       const page = await browse(app, jar, { url: `/painel/contatos/${contactId}` });
+      expect(page.statusCode).toBe(200);
       const response = await browse(app, jar, {
         method: "POST",
         url: `/painel/contatos/${contactId}/etapa`,
-        form: { _csrf: csrfFrom(page.body), etapa: "talking" },
+        form: { _csrf: await csrfToken(app, jar, "/painel/seguranca"), etapa: "talking" },
       });
       expect(response.statusCode).toBe(303);
       const talking = await browse(app, jar, { url: "/painel/contatos?situacao=conversa" });
@@ -534,7 +536,7 @@ describe("pedidos de visita e de informação (#166)", async () => {
       await browse(app, jar, {
         method: "POST",
         url: `/painel/contatos/${contactId}/etapa`,
-        form: { _csrf: csrfFrom(page.body), etapa: "closed" },
+        form: { _csrf: await csrfToken(app, jar, "/painel/seguranca"), etapa: "closed" },
       });
       const [row] = await db.select().from(contacts).where(eq(contacts.id, contactId));
       expect(row?.status).toBe("closed");
@@ -551,6 +553,8 @@ describe("pedidos de visita e de informação (#166)", async () => {
       expect(list.body).toContain("Interessado Do Corretor");
       expect(list.body).toContain("Corretora Exemplo");
       expect(list.body).not.toContain("Interessado Alheio");
+      // O contador do menu (#249) conta só o que ele vê.
+      expect(list.body).toContain("data-new-contacts>1<");
       expect((await browse(app, jar, { url: `/painel/contatos/${ownContact}` })).statusCode).toBe(
         200,
       );
@@ -564,7 +568,7 @@ describe("pedidos de visita e de informação (#166)", async () => {
         expect(response.body).not.toContain("Interessado Alheio");
       }
       // Nem a situação nem o "Apagar agora" de um contato alheio passam.
-      const csrf = csrfFrom(list.body);
+      const csrf = await csrfToken(app, jar, "/painel/seguranca");
       for (const url of [
         `/painel/contatos/${otherContact}/etapa`,
         `/painel/contatos/${otherContact}/apagar`,

@@ -36,6 +36,7 @@ import {
   PanelHead,
   PanelPage,
   panelShell,
+  SETTINGS_BACK,
 } from "../../views/panel.js";
 import { requireOwner } from "./context.js";
 
@@ -119,8 +120,8 @@ export const attributeRoutes: FastifyPluginAsyncTypebox<AttributesOptions> = asy
     const shell = panelShell(reply.request, reply, identity.name);
     const csrf = shell.csrf;
     return (
-      <PanelPage shell={shell} title="Campos adicionais" current="campos">
-        <PanelHead title="Campos adicionais" back={{ href: "/painel/imoveis", label: "Imóveis" }} />
+      <PanelPage shell={shell} title="Campos adicionais" current="configuracoes">
+        <PanelHead title="Campos adicionais" back={SETTINGS_BACK} />
         <Notice message={state.notice} />
         <p class="t2">
           Acrescente informações próprias de cada tipo de imóvel, como a distância da praia. Os
@@ -279,7 +280,7 @@ export const attributeRoutes: FastifyPluginAsyncTypebox<AttributesOptions> = asy
       return send(
         reply,
         await (
-          <PanelPage shell={shell} title="Excluir campo" current="campos">
+          <PanelPage shell={shell} title="Excluir campo" current="configuracoes">
             <ConfirmContent
               title={`Excluir o campo ${attribute.label}?`}
               text="O campo sai do cadastro deste tipo de imóvel. Só campos sem valores podem ser excluídos."

@@ -3,6 +3,10 @@ import type { PanelContext } from "../../auth/fastify.js";
 import type { CatalogActor } from "../../catalog/access.js";
 
 declare module "fastify" {
+  interface FastifyInstance {
+    /** Contatos novos que a pessoa da requisição vê, para o menu; só dentro do painel (#249). */
+    countNewContacts(request: FastifyRequest): Promise<number>;
+  }
   interface FastifyRequest {
     /** Preenchido pelo hook de autenticação do painel; null fora dele. */
     panel: PanelContext | null;

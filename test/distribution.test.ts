@@ -338,7 +338,7 @@ describe("quem recebe os contatos do site (#168)", async () => {
       expect(page.body).toMatch(/name="regra" value="rotation" checked/);
       expect(page.body).toContain(`value="${bia.memberId}" checked`);
       expect(page.body).not.toContain(`value="${duda.memberId}" checked`);
-      expect(page.body).toContain('aria-current="page">Contatos');
+      expect(page.body).toContain("<h1>Distribuição de contatos</h1>");
     });
 
     it("avisa quando o rodízio está ligado e ninguém está na fila", async () => {

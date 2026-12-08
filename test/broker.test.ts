@@ -236,7 +236,7 @@ describe("papel de corretor", async () => {
     it("o dono liga o acesso de corretor a uma pessoa da Equipe que já existe", async () => {
       const memberId = (await createMember(db, ana)) as string;
       const owner = await loginWithLink(app, mailer, users_.owner.email);
-      const page = await browse(app, owner, { url: "/painel/seguranca" });
+      const page = await browse(app, owner, { url: "/painel/seguranca/usuarios" });
       expect(page.body).toContain(
         '<option value="broker">Corretor (só os próprios imóveis)</option>',
       );
@@ -257,7 +257,7 @@ describe("papel de corretor", async () => {
           whatsapp: "",
         },
       });
-      expect(response.headers.location).toBe("/painel/seguranca?aviso=convite-enviado");
+      expect(response.headers.location).toBe("/painel/seguranca/usuarios?aviso=convite-enviado");
       const [user] = await db
         .select()
         .from(users)
@@ -266,7 +266,7 @@ describe("papel de corretor", async () => {
       const [member] = await db.select().from(teamMembers).where(eq(teamMembers.id, memberId));
       expect(member?.userId).toBe(user?.id);
 
-      const list = await browse(app, owner, { url: "/painel/seguranca" });
+      const list = await browse(app, owner, { url: "/painel/seguranca/usuarios" });
       expect(list.body).toContain("corretor (Ana Exemplo na Equipe)");
     });
 
@@ -287,13 +287,13 @@ describe("papel de corretor", async () => {
         });
 
       const missing = await invite({ memberId: "", whatsapp: "" });
-      expect(missing.headers.location).toBe("/painel/seguranca?aviso=whatsapp-invalido");
+      expect(missing.headers.location).toBe("/painel/seguranca/usuarios?aviso=whatsapp-invalido");
       expect(
         await db.select().from(users).where(eq(users.email, "davi@imobiliaria-exemplo.test")),
       ).toEqual([]);
 
       const created = await invite({ memberId: "", whatsapp: "(73) 99999-1003" });
-      expect(created.headers.location).toBe("/painel/seguranca?aviso=convite-enviado");
+      expect(created.headers.location).toBe("/painel/seguranca/usuarios?aviso=convite-enviado");
       const [user] = await db
         .select()
         .from(users)
@@ -323,7 +323,9 @@ describe("papel de corretor", async () => {
           memberId: bia.memberId,
         },
       });
-      expect(response.headers.location).toBe("/painel/seguranca?aviso=pessoa-indisponivel");
+      expect(response.headers.location).toBe(
+        "/painel/seguranca/usuarios?aviso=pessoa-indisponivel",
+      );
       // A transação desfaz o acesso criado.
       expect(
         await db.select().from(users).where(eq(users.email, "outra@imobiliaria-exemplo.test")),
@@ -346,7 +348,7 @@ describe("papel de corretor", async () => {
           role: "assistant",
         },
       });
-      expect(response.headers.location).toBe("/painel/seguranca?aviso=convite-enviado");
+      expect(response.headers.location).toBe("/painel/seguranca/usuarios?aviso=convite-enviado");
       expect(await db.select().from(teamMembers)).toHaveLength(before.length);
     });
 
@@ -717,16 +719,16 @@ describe("papel de corretor", async () => {
       expect(response.statusCode).toBe(403);
     });
 
-    it("o menu do corretor tem Meu perfil e não tem as telas do dono", async () => {
+    it("Minha conta leva o corretor ao perfil, e o menu não tem as telas do dono", async () => {
       const jar = await loginWithLink(app, mailer, bia.email);
-      const page = await browse(app, jar, { url: "/painel" });
-      expect(page.body).toContain('<span class="xs muted">corretor</span>');
+      const page = await browse(app, jar, { url: "/painel/seguranca" });
+      expect(page.body).toContain("<span data-role>corretor</span>");
       expect(page.body).toContain('href="/painel/perfil"');
-      for (const href of ["/painel/site", "/painel/imoveis/campos", "/painel/email"]) {
+      for (const href of ["/painel/configuracoes", "/painel/google", "/painel/marketplace"]) {
         expect(page.body).not.toContain(`href="${href}"`);
       }
       const owner = await loginWithLink(app, mailer, users_.owner.email);
-      expect((await browse(app, owner, { url: "/painel" })).body).not.toContain(
+      expect((await browse(app, owner, { url: "/painel/seguranca" })).body).not.toContain(
         'href="/painel/perfil"',
       );
     });
@@ -828,7 +830,7 @@ describe("papel de corretor", async () => {
       await publishOffer(db, own.id, own.offerId);
       const owner = await loginWithLink(app, mailer, users_.owner.email);
       const response = await post(owner, `/painel/seguranca/usuarios/${bia.id}/remover`);
-      expect(response.headers.location).toBe("/painel/seguranca?aviso=usuario-removido");
+      expect(response.headers.location).toBe("/painel/seguranca/usuarios?aviso=usuario-removido");
 
       expect(await findProperty(db, own.id)).toMatchObject({
         createdByUserId: null,
@@ -851,7 +853,7 @@ describe("papel de corretor", async () => {
       const owner = await loginWithLink(app, mailer, users_.owner.email);
       await post(owner, `/painel/seguranca/usuarios/${second}/remover`);
       const self = await post(owner, `/painel/seguranca/usuarios/${users_.owner.id}/remover`);
-      expect(self.headers.location).toBe("/painel/seguranca?aviso=proprio-usuario");
+      expect(self.headers.location).toBe("/painel/seguranca/usuarios?aviso=proprio-usuario");
       const owners = await db.select().from(users).where(eq(users.role, "owner"));
       expect(owners).toHaveLength(1);
     });

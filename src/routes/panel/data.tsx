@@ -16,7 +16,7 @@ import { writeZip } from "../../portability/zip.js";
 import type { SiteSettings } from "../../site/settings.js";
 import { CsrfField, Section } from "../../views/forms.js";
 import { Icon } from "../../views/icons.js";
-import { PanelHead, PanelPage, panelShell } from "../../views/panel.js";
+import { PanelHead, PanelPage, panelShell, SETTINGS_BACK } from "../../views/panel.js";
 import { requireOwner } from "./context.js";
 import { isDiskUpload } from "./upload.js";
 
@@ -194,8 +194,8 @@ export const dataPanelRoutes: FastifyPluginAsyncTypebox<DataPanelOptions> = asyn
     const identity = await site.identity();
     const shell = panelShell(request, reply, identity.name);
     return (
-      <PanelPage shell={shell} title="Exportar e importar" current="dados">
-        <PanelHead title="Exportar e importar" />
+      <PanelPage shell={shell} title="Exportar e importar" current="configuracoes">
+        <PanelHead title="Exportar e importar" back={SETTINGS_BACK} />
         {state.report ? <ReportSection report={state.report} /> : ""}
         <ExportSection />
         <ImportSection csrf={shell.csrf} error={state.error} />

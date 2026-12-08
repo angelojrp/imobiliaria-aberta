@@ -191,13 +191,13 @@ export class AppMailer implements Mailer {
       }
       if (this.stored && !this.panel) {
         this.log.warn(
-          "E-mail de envio: a senha gravada não abre com o AUTH_SECRET atual. Informe a senha de novo em Painel › E-mail de envio.",
+          "E-mail de envio: a senha gravada não abre com o AUTH_SECRET atual. Informe a senha de novo em Painel › Configurações › E-mails e avisos.",
         );
       }
     }
     if (!this.isConfigured() && this.config.NODE_ENV === "production") {
       this.log.warn(
-        "E-mail de envio não configurado: sem link de acesso nem recuperação por e-mail. Configure em Painel › E-mail de envio ou defina SMTP_HOST, SMTP_USER, SMTP_PASSWORD e SMTP_FROM.",
+        "E-mail de envio não configurado: sem link de acesso nem recuperação por e-mail. Configure em Painel › Configurações › E-mails e avisos ou defina SMTP_HOST, SMTP_USER, SMTP_PASSWORD e SMTP_FROM.",
       );
     }
   }

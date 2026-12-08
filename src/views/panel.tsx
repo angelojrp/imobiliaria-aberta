@@ -1,7 +1,7 @@
 import type { PropsWithChildren } from "@kitajs/html";
 import type { FastifyReply, FastifyRequest } from "fastify";
 import type { PanelContext } from "../auth/fastify.js";
-import { ROLE_LABELS } from "../routes/panel/context.js";
+import type { ROLE_LABELS } from "../routes/panel/context.js";
 import { CsrfField } from "./forms.js";
 import { Icon, type IconName } from "./icons.js";
 import { Layout } from "./layout.js";
@@ -13,14 +13,19 @@ export const CONFIRM_SCRIPT = "/assets/confirmar.js";
 export const EMAIL_MISSING_WARNING =
   "E-mail de envio não configurado: sem link de acesso nem recuperação por e-mail";
 
-/** Dados do cabeçalho do painel: quem está usando e o token para "Sair". */
+const EMAIL_PANEL_PATH = "/painel/email";
+
+/** Dados comuns das telas do painel: papel de quem usa, token CSRF e avisos. */
 export interface PanelShell {
-  userName: string;
   role: keyof typeof ROLE_LABELS;
   siteName: string;
   csrf: string;
   /** Mostra ao dono o aviso fixo de e-mail de envio não configurado. */
   emailMissing: boolean;
+  /** Endereço da tela, sem a querystring. */
+  path: string;
+  /** Contatos novos que a pessoa vê; a consulta só roda quando o menu é montado (#249). */
+  countNewContacts: () => Promise<number>;
 }
 
 export function panelShell(
@@ -30,89 +35,149 @@ export function panelShell(
 ): PanelShell {
   const panel = request.panel as PanelContext;
   return {
-    userName: panel.user.name,
     role: panel.user.role,
     siteName,
     csrf: reply.generateCsrf(),
     emailMissing: panel.user.role === "owner" && !request.server.mailer.isConfigured(),
+    path: request.url.split("?", 1)[0] ?? "",
+    countNewContacts: () => request.server.countNewContacts(request),
   };
 }
 
-/** Itens do menu do painel; os de dono somem para os outros papéis, e "Meu perfil" é só do corretor. */
-const NAV: {
+interface NavItem {
   id: string;
   href: string;
   label: string;
   icon: IconName;
   ownerOnly?: boolean;
-  brokerOnly?: boolean;
-}[] = [
-  { id: "inicio", href: "/painel", label: "Início", icon: "house" },
-  { id: "imoveis", href: "/painel/imoveis", label: "Imóveis", icon: "list" },
-  { id: "contatos", href: "/painel/contatos", label: "Contatos", icon: "chat" },
-  { id: "agenda", href: "/painel/agenda", label: "Agenda", icon: "calendar" },
-  // Demandas de compra ou aluguel (#28): todos os papéis; o corretor vê só as dele.
-  { id: "demandas", href: "/painel/demandas", label: "Demandas", icon: "search" },
-  { id: "estatisticas", href: "/painel/estatisticas", label: "Estatísticas", icon: "chart" },
-  {
-    id: "campos",
-    href: "/painel/imoveis/campos",
-    label: "Campos adicionais",
-    icon: "tag",
-    ownerOnly: true,
-  },
-  {
-    id: "bairros",
-    href: "/painel/imoveis/bairros",
-    label: "Bairros",
-    icon: "pin",
-    ownerOnly: true,
-  },
-  {
-    id: "site",
-    href: "/painel/site",
-    label: "Identidade do site",
-    icon: "palette",
-    ownerOnly: true,
-  },
-  {
-    id: "google",
-    href: "/painel/google",
-    // Aparecer no Google (#152) e Publicar em portais (#174).
-    label: "Google e portais",
-    icon: "search",
-    ownerOnly: true,
-  },
-  {
-    id: "marketplace",
-    href: "/painel/marketplace",
-    label: "Marketplace",
-    icon: "share",
-    ownerOnly: true,
-  },
-  {
-    id: "dados",
-    href: "/painel/dados",
-    label: "Exportar e importar",
-    icon: "download",
-    ownerOnly: true,
-  },
-  {
-    id: "estatisticas-anonimas",
-    href: "/painel/estatisticas-anonimas",
-    label: "Estatísticas anônimas",
-    icon: "chart",
-    ownerOnly: true,
-  },
-  { id: "perfil", href: "/painel/perfil", label: "Meu perfil", icon: "users", brokerOnly: true },
-  { id: "seguranca", href: "/painel/seguranca", label: "Segurança", icon: "shield" },
-  { id: "email", href: "/painel/email", label: "E-mail de envio", icon: "mail", ownerOnly: true },
-];
+}
 
 /**
- * Página do painel (ADR-008, #69): menu lateral a partir de 880 px (no celular,
- * uma faixa que rola), quem está usando, "Ver o site" e "Sair". O mesmo HTML
- * serve as duas larguras.
+ * Menu do painel (#249): a rotina em grupos e, no rodapé, o que se usa pouco.
+ * Os ajustes do dono ficam na página Configurações (src/routes/panel/settings.tsx).
+ * Esconder um item não protege a rota: o papel é conferido no servidor.
+ */
+const NAV = [
+  {
+    id: "principal",
+    title: null,
+    items: [
+      { id: "inicio", href: "/painel", label: "Início", icon: "house" },
+      { id: "imoveis", href: "/painel/imoveis", label: "Imóveis", icon: "list" },
+    ],
+  },
+  {
+    id: "atendimento",
+    title: "Atendimento",
+    items: [
+      { id: "contatos", href: "/painel/contatos", label: "Contatos", icon: "chat" },
+      { id: "agenda", href: "/painel/agenda", label: "Agenda", icon: "calendar" },
+      // Demandas de compra ou aluguel (#28): todos os papéis; o corretor vê só as dele.
+      { id: "demandas", href: "/painel/demandas", label: "Demandas", icon: "users" },
+    ],
+  },
+  {
+    id: "divulgacao",
+    title: "Divulgação",
+    items: [
+      // Aparecer no Google (#152) e Publicar em portais (#174).
+      {
+        id: "google",
+        href: "/painel/google",
+        label: "Google e portais",
+        icon: "search",
+        ownerOnly: true,
+      },
+      {
+        id: "marketplace",
+        href: "/painel/marketplace",
+        label: "Marketplace",
+        icon: "share",
+        ownerOnly: true,
+      },
+      { id: "estatisticas", href: "/painel/estatisticas", label: "Estatísticas", icon: "chart" },
+    ],
+  },
+  {
+    id: "rodape",
+    title: null,
+    items: [
+      {
+        id: "configuracoes",
+        href: "/painel/configuracoes",
+        label: "Configurações",
+        icon: "settings",
+        ownerOnly: true,
+      },
+      { id: "ver-site", href: "/", label: "Ver o site", icon: "external" },
+      { id: "conta", href: "/painel/seguranca", label: "Minha conta", icon: "user" },
+    ],
+  },
+] as const satisfies readonly {
+  id: string;
+  title: string | null;
+  items: readonly NavItem[];
+}[];
+
+/** Item do menu que a tela marca como atual. */
+export type PanelSection = (typeof NAV)[number]["items"][number]["id"];
+
+/** Contador do item Contatos; some com zero. */
+async function NewContactsCount({ shell }: { shell: PanelShell }): Promise<string> {
+  const total = await shell.countNewContacts();
+  if (total === 0) return "";
+  return (
+    <b class="pn-count" data-new-contacts>
+      {total > 99 ? "99+" : total}
+      <span class="sr-only">{total === 1 ? " contato novo" : " contatos novos"}</span>
+    </b>
+  );
+}
+
+/** Itens do papel, em grupos; grupo com um só item fica sem título. */
+function NavGroups({ shell, current }: { shell: PanelShell; current: PanelSection }): JSX.Element {
+  return (
+    <>
+      {NAV.map((group) => {
+        const items = (group.items as readonly NavItem[]).filter(
+          (item) => !item.ownerOnly || shell.role === "owner",
+        );
+        const titleId = group.title && items.length > 1 ? `menu-${group.id}` : undefined;
+        return (
+          // biome-ignore lint/a11y/useSemanticElements: <fieldset> é de formulário; aqui o grupo é de links.
+          <div
+            class={group.id === "rodape" ? "pn-group pn-foot" : "pn-group"}
+            role="group"
+            aria-labelledby={titleId}
+          >
+            {titleId ? (
+              <span class="pn-group-title" id={titleId}>
+                {group.title}
+              </span>
+            ) : (
+              ""
+            )}
+            {items.map((item) => (
+              <a
+                class="pn-link"
+                href={item.href}
+                aria-current={item.id === current ? "page" : undefined}
+              >
+                <Icon name={item.icon} />
+                <span safe>{item.label}</span>
+                {item.id === "contatos" ? <NewContactsCount shell={shell} /> : ""}
+              </a>
+            ))}
+          </div>
+        );
+      })}
+    </>
+  );
+}
+
+/**
+ * Página do painel (ADR-008, #69): menu lateral em grupos a partir de 880 px
+ * (no celular, uma faixa que rola). O mesmo HTML serve as duas larguras.
  */
 export function PanelPage({
   shell,
@@ -123,13 +188,9 @@ export function PanelPage({
 }: PropsWithChildren<{
   shell: PanelShell;
   title: string;
-  current: string;
+  current: PanelSection;
   scripts?: string[];
 }>): JSX.Element {
-  const items = NAV.filter(
-    (item) =>
-      (!item.ownerOnly || shell.role === "owner") && (!item.brokerOnly || shell.role === "broker"),
-  );
   return (
     <Layout title={`${title} · ${shell.siteName}`} scripts={[...scripts, CONFIRM_SCRIPT]}>
       <a class="skip" href="#conteudo">
@@ -146,37 +207,8 @@ export function PanelPage({
             </span>
           </a>
           <nav class="pn-nav" aria-label="Painel">
-            {items.map((item) =>
-              item.id === current ? (
-                <a class="pn-link" href={item.href} aria-current="page">
-                  <Icon name={item.icon} />
-                  <span safe>{item.label}</span>
-                </a>
-              ) : (
-                <a class="pn-link" href={item.href}>
-                  <Icon name={item.icon} />
-                  <span safe>{item.label}</span>
-                </a>
-              ),
-            )}
+            <NavGroups shell={shell} current={current} />
           </nav>
-          <div class="pn-foot">
-            <a class="pn-link" href="/">
-              <Icon name="external" />
-              Ver o site
-            </a>
-            <p class="pn-user">
-              <b safe>{shell.userName}</b>
-              <span class="xs muted">{ROLE_LABELS[shell.role]}</span>
-            </p>
-            <form method="post" action="/painel/sair">
-              <CsrfField token={shell.csrf} />
-              <button type="submit" class="pn-link pn-logout">
-                <Icon name="logout" />
-                Sair
-              </button>
-            </form>
-          </div>
         </aside>
         <main id="conteudo" class="pn-main">
           {shell.emailMissing ? (
@@ -184,10 +216,10 @@ export function PanelPage({
               <Icon name="alert" />
               <span>
                 {`${EMAIL_MISSING_WARNING}.`}{" "}
-                {current === "email" ? (
+                {shell.path === EMAIL_PANEL_PATH ? (
                   ""
                 ) : (
-                  <a href="/painel/email">Configurar o e-mail de envio</a>
+                  <a href={EMAIL_PANEL_PATH}>Configurar o e-mail de envio</a>
                 )}
               </span>
             </div>
@@ -198,6 +230,55 @@ export function PanelPage({
         </main>
       </div>
     </Layout>
+  );
+}
+
+/** Link de volta das telas de ajuste, abertas pela página Configurações (#249). */
+export const SETTINGS_BACK = { href: "/painel/configuracoes", label: "Configurações" };
+
+/** Link de volta das telas abertas por Minha conta (#249). */
+export const ACCOUNT_BACK = { href: "/painel/seguranca", label: "Minha conta" };
+
+/** Abas de uma tela do painel: cada aba é um endereço. */
+export function PanelTabs({
+  label,
+  tabs,
+  current,
+}: {
+  label: string;
+  tabs: readonly { href: string; label: string }[];
+  /** Endereço da aba atual. */
+  current: string;
+}): JSX.Element {
+  return (
+    <nav class="tabs" aria-label={label}>
+      {tabs.map((tab) => (
+        <a
+          class="tab"
+          href={tab.href}
+          aria-current={tab.href === current ? "page" : undefined}
+          safe
+        >
+          {tab.label}
+        </a>
+      ))}
+    </nav>
+  );
+}
+
+/** Abas de Equipe e usuários (#249): quem aparece no site e quem acessa o painel. */
+export function TeamTabs({ current }: { current: "equipe" | "usuarios" }): JSX.Element {
+  const team = "/painel/site/equipe";
+  const users = "/painel/seguranca/usuarios";
+  return (
+    <PanelTabs
+      label="Equipe e usuários"
+      tabs={[
+        { href: team, label: "Equipe" },
+        { href: users, label: "Usuários" },
+      ]}
+      current={current === "equipe" ? team : users}
+    />
   );
 }
 

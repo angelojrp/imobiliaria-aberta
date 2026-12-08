@@ -482,6 +482,26 @@ export async function countContacts(
   return totals;
 }
 
+/**
+ * Contatos novos que o ator vê, para o menu do painel (#249): a mesma regra de
+ * countContacts, inclusive o pedido do proprietário. Roda em toda tela, então
+ * lê só a etapa "new" (pelo índice) e só junta o imóvel para o corretor.
+ */
+export async function countNewContacts(
+  db: Database,
+  actor: CatalogActor,
+  now: Date = new Date(),
+): Promise<number> {
+  const query = db.select({ total: count() }).from(contacts).$dynamic();
+  if (managedPropertiesFilter(actor)) {
+    query
+      .leftJoin(offers, eq(contacts.offerId, offers.id))
+      .leftJoin(properties, eq(offers.propertyId, properties.id));
+  }
+  const [row] = await query.where(and(eq(contacts.status, "new"), visibleTo(actor, now)));
+  return Number(row?.total ?? 0);
+}
+
 /** Resumo do mês corrente (#170), no calendário de Brasília. */
 export interface MonthSummary {
   /** Contatos que chegaram no mês. */

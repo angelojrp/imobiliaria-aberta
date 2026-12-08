@@ -72,7 +72,7 @@ Na área de variáveis de ambiente da aplicação, crie:
 | `MEDIA_DIR` | O caminho da pasta da etapa 2 | `/home/usuario_exemplo/arquivos-do-site` |
 | `INSTALL_METHOD` | `manual`, para dizer que o site foi instalado por este roteiro. Só é usado nas estatísticas anônimas, se você escolher informá-las | `manual` |
 
-O e-mail de envio não precisa de variáveis: você o configura na última etapa do instalador ou depois, em **Painel → E-mail de envio** (veja a etapa 7). Se preferir definir pela hospedagem, crie as variáveis abaixo. Elas têm precedência sobre o painel, que passa a mostrar os dados só para leitura; para mudar, altere as variáveis e reinicie a aplicação.
+O e-mail de envio não precisa de variáveis: você o configura na última etapa do instalador ou depois, em **Painel → Configurações → E-mails e avisos** (veja a etapa 7). Se preferir definir pela hospedagem, crie as variáveis abaixo. Elas têm precedência sobre o painel, que passa a mostrar os dados só para leitura; para mudar, altere as variáveis e reinicie a aplicação.
 
 | Variável | O que colocar | Exemplo fictício |
 | --- | --- | --- |
@@ -124,7 +124,7 @@ Preencha o formulário:
 
 - **Código de instalação:** o valor de `INSTALL_CODE`.
 - **Seu nome** e **seu e-mail:** o e-mail serve para o link de acesso e a recuperação, quando o e-mail de envio estiver configurado. Confira com atenção: depois de criado, o dono não muda pelo instalador.
-- **Nome comercial**, **cidade de atuação** e **cor principal:** aparecem no site público. Depois, em **Painel → Site**, você corrige esses dados e acrescenta outras cidades, WhatsApp, redes sociais, logotipo e foto profissional.
+- **Nome comercial**, **cidade de atuação** e **cor principal:** aparecem no site público. Depois, em **Painel → Configurações → Identidade do site**, você corrige esses dados e acrescenta outras cidades, WhatsApp, redes sociais, logotipo e foto profissional.
 
 Ao clicar em **Criar o acesso de dono**, o site já passa a mostrar o nome, a cidade e a cor, e você entra no painel neste navegador, sem esperar e-mail. Em seguida, o instalador pede a passkey:
 
@@ -152,20 +152,20 @@ Se as variáveis `SMTP_*` estiverem definidas na hospedagem, esta etapa é pulad
 
 ### Estatísticas anônimas (opcional)
 
-O último passo pergunta se você quer ajudar o projeto com estatísticas anônimas: uma vez por semana, a versão, o banco, a faixa de ofertas no ar e quais recursos o site usa, sem o domínio, o nome do site nem nenhum dado de pessoas. Nenhuma opção vem marcada, e nada sai sem você clicar em **Informar**. A UF só vai se você marcar a caixa dela. Você muda a escolha e vê o conteúdo exato do último envio em **Painel → Estatísticas anônimas**. O guia [O que a instalação busca e envia](privacy.md#estatísticas-anônimas-da-instalação) lista os campos.
+O último passo pergunta se você quer ajudar o projeto com estatísticas anônimas: uma vez por semana, a versão, o banco, a faixa de ofertas no ar e quais recursos o site usa, sem o domínio, o nome do site nem nenhum dado de pessoas. Nenhuma opção vem marcada, e nada sai sem você clicar em **Informar**. A UF só vai se você marcar a caixa dela. Você muda a escolha e vê o conteúdo exato do último envio em **Painel → Configurações → Estatísticas anônimas**. O guia [O que a instalação busca e envia](privacy.md#estatísticas-anônimas-da-instalação) lista os campos.
 
 Enquanto `STATS_URL` estiver vazio, este passo não aparece.
 
 ### Sem passkey no navegador
 
-Se o navegador não aceitar passkey, a página explica o que fazer. Você continua no painel por este navegador: a sessão vale 7 dias e se renova a cada dia de uso. Atualize o navegador ou ative o bloqueio de tela e cadastre a passkey em **Painel → Segurança**, neste mesmo navegador, antes que a sessão termine. Sem passkey e sem e-mail de envio, não há outro jeito de entrar.
+Se o navegador não aceitar passkey, a página explica o que fazer. Você continua no painel por este navegador: a sessão vale 7 dias e se renova a cada dia de uso. Atualize o navegador ou ative o bloqueio de tela e cadastre a passkey em **Painel → Minha conta**, neste mesmo navegador, antes que a sessão termine. Sem passkey e sem e-mail de envio, não há outro jeito de entrar.
 
 ## 8. Depois da instalação
 
 - Depois da primeira passkey, o endereço `/instalar` passa a mostrar "Instalação concluída" e não aceita outra instalação.
 - Depois da primeira passkey, apague a variável `INSTALL_CODE` se quiser. Ela não é mais usada. Antes disso, e por 24 horas depois da criação do acesso de dono, ela reabre a etapa da passkey no `/instalar`.
-- Sem e-mail de envio, o painel mostra ao dono o aviso "E-mail de envio não configurado: sem link de acesso nem recuperação por e-mail". Para tirar o aviso, configure o e-mail em **Painel → E-mail de envio**, como descrito na etapa 7. Vale na hora, sem reiniciar. Com o e-mail configurado, você pode entrar num aparelho novo pelo link de acesso e cadastrar a passkey dele.
-- Se você trocar o `AUTH_SECRET`, a senha do e-mail de envio gravada pelo painel deixa de ser lida: o site para de enviar e-mail, e o painel pede a senha de novo em **Painel → E-mail de envio**.
+- Sem e-mail de envio, o painel mostra ao dono o aviso "E-mail de envio não configurado: sem link de acesso nem recuperação por e-mail". Para tirar o aviso, configure o e-mail em **Painel → Configurações → E-mails e avisos**, como descrito na etapa 7. Vale na hora, sem reiniciar. Com o e-mail configurado, você pode entrar num aparelho novo pelo link de acesso e cadastrar a passkey dele.
+- Se você trocar o `AUTH_SECRET`, a senha do e-mail de envio gravada pelo painel deixa de ser lida: o site para de enviar e-mail, e o painel pede a senha de novo em **Painel → Configurações → E-mails e avisos**.
 - Confira se o backup diário da hospedagem inclui o banco e a pasta de `MEDIA_DIR`.
 - O rodapé do painel mostra a versão instalada, e o painel avisa quando há versão nova. Para atualizar, siga o [roteiro de atualização](updating.md).
 
@@ -173,9 +173,9 @@ Se o navegador não aceitar passkey, a página explica o que fazer. Você contin
 
 | Problema | O que fazer |
 | --- | --- |
-| O link de acesso não chegou | Confira se o painel mostra o aviso de e-mail de envio não configurado. Procure na caixa de spam. Em **Painel → E-mail de envio**, envie um e-mail de teste (ou confira as variáveis `SMTP_*`, se a hospedagem as define) e use a porta 465 ou 587. Peça um link novo em `/entrar`. |
+| O link de acesso não chegou | Confira se o painel mostra o aviso de e-mail de envio não configurado. Procure na caixa de spam. Em **Painel → Configurações → E-mails e avisos**, envie um e-mail de teste (ou confira as variáveis `SMTP_*`, se a hospedagem as define) e use a porta 465 ou 587. Peça um link novo em `/entrar`. |
 | O e-mail de teste falhou | Siga a mensagem da tela: confira o servidor, a porta, o usuário, a senha e o remetente com os dados da área de e-mail da hospedagem. A configuração anterior continua valendo. |
-| O navegador não aceita passkey | Use um navegador atualizado (Chrome, Edge, Safari ou Firefox) num aparelho com bloqueio de tela (PIN, digital ou rosto). Se já instalou, cadastre a passkey em **Painel → Segurança** no mesmo navegador em que concluiu a instalação. |
+| O navegador não aceita passkey | Use um navegador atualizado (Chrome, Edge, Safari ou Firefox) num aparelho com bloqueio de tela (PIN, digital ou rosto). Se já instalou, cadastre a passkey em **Painel → Minha conta** no mesmo navegador em que concluiu a instalação. |
 | O link expirou | Peça outro em `/entrar`. Cada link vale por 15 minutos e funciona uma vez. |
 | O instalador responde "Too Many Requests" (erro 429) | São mais de 5 tentativas em 15 minutos. Aguarde e tente de novo. |
 | Errou o e-mail do dono | O instalador já fechou. A correção exige acesso ao banco: peça ajuda a alguém de confiança com conhecimento técnico. |

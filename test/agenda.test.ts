@@ -22,6 +22,7 @@ import {
   browse,
   type CookieJar,
   csrfFrom,
+  csrfToken,
   loginWithLink,
   type SeededBroker,
   type SeededUsers,
@@ -631,14 +632,14 @@ describe("agenda de visitas (#169)", async () => {
 
     it("trocar a chave revoga o endereço antigo; desligar e remover o acesso também", async () => {
       const jar = await loginWithLink(app, mailer, team.owner.email);
-      const { key, page } = await createFeed(jar);
+      const { key } = await createFeed(jar);
       expect((await app.inject({ url: `/agenda.ics?chave=${key}` })).statusCode).toBe(200);
       const confirm = await browse(app, jar, { url: "/painel/agenda/assinatura/trocar" });
       expect(confirm.body).toContain("Trocar o endereço da agenda?");
       const renewed = await browse(app, jar, {
         method: "POST",
         url: "/painel/agenda/assinatura/trocar",
-        form: { _csrf: csrfFrom(page.body) },
+        form: { _csrf: await csrfToken(app, jar, "/painel/seguranca") },
       });
       expect(renewed.statusCode).toBe(303);
       expect((await app.inject({ url: `/agenda.ics?chave=${key}` })).statusCode).toBe(404);
@@ -650,7 +651,7 @@ describe("agenda de visitas (#169)", async () => {
       const off = await browse(app, jar, {
         method: "POST",
         url: "/painel/agenda/assinatura/desligar",
-        form: { _csrf: csrfFrom(shown.body) },
+        form: { _csrf: await csrfToken(app, jar, "/painel/seguranca") },
       });
       expect(off.statusCode).toBe(303);
       expect((await app.inject({ url: `/agenda.ics?chave=${fresh}` })).statusCode).toBe(404);

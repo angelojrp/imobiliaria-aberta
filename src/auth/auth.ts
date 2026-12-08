@@ -81,7 +81,7 @@ export function createAuth({ config, db, mailer, log }: AuthDeps) {
       // Tokens do marketplace cifrados no banco; o painel não os usa.
       encryptOAuthTokens: true,
       accountLinking: {
-        // Só o vínculo feito em Segurança, com sessão: nunca pelo e-mail na entrada.
+        // Só o vínculo feito em Minha conta, com sessão: nunca pelo e-mail na entrada.
         disableImplicitLinking: true,
         trustedProviders: [MARKETPLACE_PROVIDER_ID],
         // A conta do marketplace pode ter outro e-mail que o do painel.
