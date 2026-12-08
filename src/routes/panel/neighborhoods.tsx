@@ -39,6 +39,7 @@ import {
   panelShell,
   SETTINGS_BACK,
 } from "../../views/panel.js";
+import { assetUrl } from "../assets.js";
 import { requireOwner } from "./context.js";
 
 const NOTICES: Record<string, string> = {
@@ -53,7 +54,7 @@ const NOTICES: Record<string, string> = {
 const FORM_ERROR = "Confira os campos destacados.";
 const INVALID_FORM = "Não foi possível ler o formulário. Confira os dados e tente de novo.";
 const DUPLICATE = "Esse bairro já está na lista deste município.";
-const CITY_SCRIPTS = ["/assets/municipios.js"];
+const CITY_SCRIPTS = [assetUrl("/assets/municipios.js")];
 
 const NoticeQuery = Type.Object(
   { aviso: Type.Optional(Type.String({ maxLength: 40 })) },

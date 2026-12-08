@@ -1,5 +1,6 @@
 // Abas da edição do imóvel (#251), como melhoria progressiva: pede confirmação
-// antes de sair com alterações não salvas e deixa a aba atual à vista no celular.
+// antes de sair com alterações não salvas, deixa a aba atual à vista no celular e
+// fecha os menus (<details>) com um toque fora deles ou com Esc.
 (() => {
   const forms = [...document.querySelectorAll("form[data-unsaved]")];
   const serialize = (form) =>
@@ -26,6 +27,17 @@
     // Quem escolhe ficar na página volta a ter o próprio formulário conferido.
     sent = null;
     if (pending) event.preventDefault();
+  });
+
+  const menus = [...document.querySelectorAll(".offer-more, .ph-menu")];
+  document.addEventListener("click", (event) => {
+    for (const menu of menus) if (!menu.contains(event.target)) menu.open = false;
+  });
+  document.addEventListener("keydown", (event) => {
+    const menu = menus.find((item) => item.open);
+    if (event.key !== "Escape" || !menu || document.querySelector("dialog[open]")) return;
+    menu.open = false;
+    menu.querySelector("summary").focus();
   });
 
   const tabs = document.querySelector("[data-property-tabs]");

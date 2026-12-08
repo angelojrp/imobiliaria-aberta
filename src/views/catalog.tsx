@@ -638,8 +638,8 @@ function NeighborhoodSelect({
 /**
  * UF e município da lista do IBGE (#163). Sem JavaScript, o botão "Atualizar
  * municípios" envia o formulário só para trocar a lista pela da UF escolhida;
- * com assets/municipios.js, a lista muda ao escolher a UF e ganha um campo de
- * busca. O valor gravado é sempre o código do município.
+ * com assets/municipios.js, a lista muda ao escolher a UF, e o município vira um
+ * campo que filtra a lista ao digitar. O valor gravado é sempre o código do município.
  */
 export function CityFields({
   values,
