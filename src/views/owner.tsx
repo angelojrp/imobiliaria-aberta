@@ -16,9 +16,22 @@ import { REPORT_LINK_DAYS, type ReportLinkState } from "../owners/report.js";
 import { formatWhatsapp, whatsappUrl } from "../site/settings.js";
 import { CsrfField, Section } from "./forms.js";
 import { Icon } from "./icons.js";
-import { Chip, ConfirmLink } from "./panel.js";
+import { Chip, type Confirmation, ConfirmLink } from "./panel.js";
 import { MoreLink, PENDING_LIMIT } from "./pending.js";
 import { propertyTabUrl } from "./property-tabs.js";
+
+/** Confirmações da aba Proprietário. */
+export const REVOKE_REPORT: Confirmation = {
+  title: "Revogar o link do relatório?",
+  text: "Quem tem o link deixa de abrir o relatório agora. Você pode gerar um link novo depois.",
+  confirmLabel: "Revogar link",
+  icon: "x-circle",
+};
+export const ERASE_OWNER: Confirmation = {
+  title: "Apagar os dados do proprietário?",
+  text: "O nome, o telefone, o e-mail, as observações e a autorização de venda somem agora e não voltam. O imóvel e o anúncio não mudam.",
+  confirmLabel: "Apagar agora",
+};
 
 /** Campos do formulário "Proprietário", preenchidos com o que está gravado. */
 export function ownerFormValues(owner: OwnerRecord | null): FormValues {
@@ -222,12 +235,11 @@ function ReportLinkBlock({
         </form>
         {report.state === "ok" || report.state === "unreadable" ? (
           <ConfirmLink
+            {...REVOKE_REPORT}
             href={revoke}
             action={revoke}
             csrf={csrf}
-            message="Revogar o link do relatório? Quem tem o link deixa de abrir o relatório agora."
             label="Revogar link"
-            confirmLabel="Revogar link"
           />
         ) : (
           ""
@@ -437,12 +449,11 @@ export function OwnerSection({
       {owner ? (
         <p>
           <ConfirmLink
+            {...ERASE_OWNER}
             href={`${action}/apagar`}
             action={`${action}/apagar`}
             csrf={csrf}
-            message="Apagar o nome, o telefone, o e-mail, as observações e a autorização deste proprietário? Os dados somem agora e não voltam."
             label="Apagar dados do proprietário"
-            confirmLabel="Apagar agora"
           />
         </p>
       ) : (

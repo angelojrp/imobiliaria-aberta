@@ -33,9 +33,20 @@ import {
 } from "../../views/forms.js";
 import { Icon } from "../../views/icons.js";
 import { responsivePhoto } from "../../views/images.js";
-import { ConfirmContent, ConfirmLink, PanelPage, type PanelShell } from "../../views/panel.js";
+import {
+  type Confirmation,
+  ConfirmContent,
+  ConfirmLink,
+  PanelPage,
+  type PanelShell,
+} from "../../views/panel.js";
 import { propertyTabUrl } from "../../views/property-tabs.js";
 import { imageFilePattern, requestedImage, sendStoredImage } from "../photos.js";
+
+const confirmDelete = (which: string): Confirmation => ({
+  title: `Excluir ${which}?`,
+  text: "A foto sai do anúncio e é apagada. Não dá para desfazer.",
+});
 
 /** Script que reduz as fotos no navegador antes do envio (assets/photos.js). */
 export const PHOTO_SCRIPTS = ["/assets/photos.js"];
@@ -296,10 +307,10 @@ function PhotoMenu({
           <span role="status" data-photo-status></span>
         </form>
         <ConfirmLink
+          {...confirmDelete(which)}
           href={`${action}/excluir`}
           action={`${action}/remover`}
           csrf={csrf}
-          message={`Excluir ${which}?`}
           label="Excluir"
           ariaLabel={`Excluir ${which}`}
         />
@@ -453,8 +464,7 @@ export const photoRoutes: FastifyPluginAsyncTypebox<PhotoRoutesOptions> = async 
       const html = await (
         <PanelPage shell={shell} title="Excluir foto" current="imoveis">
           <ConfirmContent
-            title={`Excluir a foto ${index + 1}?`}
-            text="A foto sai do anúncio e do armazenamento, com as versões reduzidas. Não dá para desfazer."
+            {...confirmDelete(`a foto ${index + 1}`)}
             action={`/painel/imoveis/${id}/fotos/${photoId}/remover`}
             csrf={shell.csrf}
             cancelHref={back}

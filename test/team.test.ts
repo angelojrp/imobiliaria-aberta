@@ -217,6 +217,11 @@ describe("equipe no painel e no site", async () => {
     const screen = (await browse(app, owner, { url: base })).body;
     expect(screen).toContain(`href="${base}/foto/excluir"`);
     expect(screen).toContain('data-confirm="Remover a foto de Carla Exemplo?"');
+    // O diálogo diz a mesma consequência da página sem JavaScript (#274).
+    const consequence = "A foto sai do site e é apagada. Não dá para desfazer.";
+    expect(screen).toContain(`data-confirm-text="${consequence}"`);
+    const confirmation = await browse(app, owner, { url: `${base}/foto/excluir` });
+    expect(confirmation.body).toContain(consequence);
     expect(screen).toContain(`data-confirm-action="${base}/foto/remover"`);
     expect(screen).not.toContain(`<form method="post" action="${base}/foto/remover"`);
 

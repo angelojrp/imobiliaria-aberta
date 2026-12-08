@@ -32,6 +32,7 @@ import {
 import { Icon } from "../../views/icons.js";
 import { sendMarketplaceRedirect } from "../../views/marketplace-redirect.js";
 import {
+  type Confirmation,
   ConfirmContent,
   ConfirmLink,
   PanelHead,
@@ -41,6 +42,18 @@ import {
 import { DigestSection } from "../../views/pending.js";
 import { PASSKEY_SCRIPTS } from "../assets.js";
 import { panelOf, ROLE_LABELS } from "./context.js";
+
+const removePasskey = (name: string | null): Confirmation => ({
+  title: `Remover a passkey ${name ?? "Passkey"}?`,
+  text: "Este aparelho não vai mais entrar com a passkey. Você pode cadastrar de novo depois.",
+  confirmLabel: "Remover",
+});
+const UNLINK_GOOGLE: Confirmation = {
+  title: "Desvincular a conta do marketplace?",
+  text: "Você deixa de entrar com Google na hora. As sessões já abertas continuam até você encerrá-las. Dá para vincular de novo depois.",
+  confirmLabel: "Desvincular",
+  icon: "x-circle",
+};
 
 /** Avisos depois de cada ação; a URL só carrega o código, nunca o texto. */
 const NOTICES: Record<string, NoticeMessage> = {
@@ -182,12 +195,11 @@ export const securityRoutes: FastifyPluginAsyncTypebox<SecurityOptions> = async 
                     </span>
                   </span>
                   <ConfirmLink
+                    {...removePasskey(item.name)}
                     href={`/painel/seguranca/passkeys/${item.id}/excluir`}
                     action={`/painel/seguranca/passkeys/${item.id}/remover`}
                     csrf={csrf}
-                    message={`Remover a passkey ${item.name ?? "Passkey"}?`}
                     label="Remover"
-                    confirmLabel="Remover"
                   />
                 </li>
               ))}
@@ -249,12 +261,11 @@ export const securityRoutes: FastifyPluginAsyncTypebox<SecurityOptions> = async 
                 </p>
                 <div class="row">
                   <ConfirmLink
+                    {...UNLINK_GOOGLE}
                     href={GOOGLE_UNLINK_PATH}
                     action={GOOGLE_UNLINK_PATH}
                     csrf={csrf}
-                    message="Desvincular a conta? Ela deixa de entrar no painel na hora."
                     label="Desvincular"
-                    confirmLabel="Desvincular"
                   />
                 </div>
               </>
@@ -299,12 +310,10 @@ export const securityRoutes: FastifyPluginAsyncTypebox<SecurityOptions> = async 
     const html = await (
       <PanelPage shell={shell} title="Remover passkey" current="conta">
         <ConfirmContent
-          title={`Remover a passkey ${passkey.name ?? "Passkey"}?`}
-          text="Este aparelho não vai mais entrar com a passkey. Você pode cadastrar de novo depois."
+          {...removePasskey(passkey.name)}
           action={`/painel/seguranca/passkeys/${passkey.id}/remover`}
           csrf={shell.csrf}
           cancelHref="/painel/seguranca"
-          confirmLabel="Remover"
         />
       </PanelPage>
     );
@@ -376,12 +385,10 @@ export const securityRoutes: FastifyPluginAsyncTypebox<SecurityOptions> = async 
     const html = await (
       <PanelPage shell={shell} title="Desvincular conta" current="conta">
         <ConfirmContent
-          title="Desvincular a conta do marketplace?"
-          text="Você deixa de entrar com Google na hora. As sessões já abertas continuam até você encerrá-las. Dá para vincular de novo depois."
+          {...UNLINK_GOOGLE}
           action={GOOGLE_UNLINK_PATH}
           csrf={shell.csrf}
           cancelHref="/painel/seguranca"
-          confirmLabel="Desvincular"
         />
       </PanelPage>
     );

@@ -78,6 +78,7 @@ import {
 } from "../../views/forms.js";
 import { Icon } from "../../views/icons.js";
 import {
+  type Confirmation,
   ConfirmContent,
   ConfirmLink,
   PanelHead,
@@ -87,6 +88,24 @@ import {
 } from "../../views/panel.js";
 import { listingCode } from "../listing.js";
 import { catalogActorOf, panelOf } from "./context.js";
+
+const RENEW_FEED: Confirmation = {
+  title: "Trocar o endereço da agenda?",
+  text: "O endereço atual para de funcionar agora. Depois, assine o endereço novo no celular.",
+  confirmLabel: "Trocar endereço",
+  icon: "refresh",
+};
+const DISABLE_FEED: Confirmation = {
+  title: "Desligar o endereço da agenda?",
+  text: "O calendário do celular para de receber as visitas. Você pode criar outro endereço depois.",
+  confirmLabel: "Desligar",
+  icon: "x-circle",
+};
+const ERASE_VISIT: Confirmation = {
+  title: "Apagar o nome desta visita?",
+  text: "O nome e o retorno somem agora e não voltam. Ficam o dia, a hora, o imóvel e a situação, sem identificação.",
+  confirmLabel: "Apagar agora",
+};
 
 export interface AgendaPanelOptions {
   db: Database;
@@ -639,20 +658,18 @@ export const agendaPanelRoutes: FastifyPluginAsyncTypebox<AgendaPanelOptions> = 
           ) : (
             <div class="row">
               <ConfirmLink
+                {...RENEW_FEED}
                 href={`${BASE}/assinatura/trocar`}
                 action={`${BASE}/assinatura/trocar`}
                 csrf={shell.csrf}
-                message="Trocar o endereço? O endereço atual para de funcionar agora e você assina o novo no celular."
                 label="Trocar endereço"
-                confirmLabel="Trocar endereço"
               />
               <ConfirmLink
+                {...DISABLE_FEED}
                 href={`${BASE}/assinatura/desligar`}
                 action={`${BASE}/assinatura/desligar`}
                 csrf={shell.csrf}
-                message="Desligar o endereço? O calendário do celular para de receber as visitas."
                 label="Desligar endereço"
-                confirmLabel="Desligar"
               />
             </div>
           )}
@@ -678,18 +695,17 @@ export const agendaPanelRoutes: FastifyPluginAsyncTypebox<AgendaPanelOptions> = 
   const confirmPage = async (
     request: FastifyRequest,
     reply: FastifyReply,
-    page: { title: string; text: string; action: string; label: string },
+    action: string,
+    confirmation: Confirmation,
   ) => {
     const shell: PanelShell = panelShell(request, reply, (await site.identity()).name);
     const html = await (
-      <PanelPage shell={shell} title={page.title} current="agenda">
+      <PanelPage shell={shell} title={confirmation.title} current="agenda">
         <ConfirmContent
-          title={page.title}
-          text={page.text}
-          action={page.action}
+          {...confirmation}
+          action={action}
           csrf={shell.csrf}
           cancelHref={`${BASE}/assinatura`}
-          confirmLabel={page.label}
         />
       </PanelPage>
     );
@@ -697,12 +713,7 @@ export const agendaPanelRoutes: FastifyPluginAsyncTypebox<AgendaPanelOptions> = 
   };
 
   app.get("/assinatura/trocar", async (request, reply) =>
-    confirmPage(request, reply, {
-      title: "Trocar o endereço da agenda?",
-      text: "O endereço atual para de funcionar agora. Depois, assine o endereço novo no celular.",
-      action: `${BASE}/assinatura/trocar`,
-      label: "Trocar endereço",
-    }),
+    confirmPage(request, reply, `${BASE}/assinatura/trocar`, RENEW_FEED),
   );
 
   app.post("/assinatura/trocar", { schema: { body: CsrfBody } }, async (request, reply) => {
@@ -711,12 +722,7 @@ export const agendaPanelRoutes: FastifyPluginAsyncTypebox<AgendaPanelOptions> = 
   });
 
   app.get("/assinatura/desligar", async (request, reply) =>
-    confirmPage(request, reply, {
-      title: "Desligar o endereço da agenda?",
-      text: "O calendário do celular para de receber as visitas. Você pode criar outro endereço depois.",
-      action: `${BASE}/assinatura/desligar`,
-      label: "Desligar",
-    }),
+    confirmPage(request, reply, `${BASE}/assinatura/desligar`, DISABLE_FEED),
   );
 
   app.post("/assinatura/desligar", { schema: { body: CsrfBody } }, async (request, reply) => {
@@ -916,12 +922,11 @@ export const agendaPanelRoutes: FastifyPluginAsyncTypebox<AgendaPanelOptions> = 
             </a>
             {erasable(visit) ? (
               <ConfirmLink
+                {...ERASE_VISIT}
                 href={`${url}/apagar`}
                 action={`${url}/apagar`}
                 csrf={shell.csrf}
-                message="Apagar o nome e o retorno desta visita? Fica só a contagem."
                 label="Apagar agora"
-                confirmLabel="Apagar agora"
               />
             ) : (
               ""
@@ -1063,12 +1068,10 @@ export const agendaPanelRoutes: FastifyPluginAsyncTypebox<AgendaPanelOptions> = 
     const html = await (
       <PanelPage shell={shell} title="Apagar o nome da visita" current="agenda">
         <ConfirmContent
-          title="Apagar o nome desta visita?"
-          text="O nome e o retorno somem agora e não voltam. Ficam o dia, a hora, o imóvel e a situação, sem identificação."
+          {...ERASE_VISIT}
           action={`${url}/apagar`}
           csrf={shell.csrf}
           cancelHref={url}
-          confirmLabel="Apagar agora"
         />
       </PanelPage>
     );

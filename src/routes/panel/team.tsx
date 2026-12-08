@@ -47,6 +47,7 @@ import {
 import { Icon } from "../../views/icons.js";
 import {
   Chip,
+  type Confirmation,
   ConfirmContent,
   ConfirmLink,
   PanelHead,
@@ -60,6 +61,16 @@ import { MemberPhoto } from "../../views/team.js";
 import { imageFilePattern, requestedImage, sendStoredImage } from "../photos.js";
 import { requireOwner } from "./context.js";
 import { REJECTIONS, UPLOAD_ERRORS, uploadedFile } from "./site.js";
+
+const removePhoto = (name: string): Confirmation => ({
+  title: `Remover a foto de ${name}?`,
+  text: "A foto sai do site e é apagada. Não dá para desfazer.",
+  confirmLabel: "Remover",
+});
+const removeMember = (name: string): Confirmation => ({
+  title: `Excluir ${name} da equipe?`,
+  text: "A pessoa sai do site, a foto dela é apagada, e os imóveis dela ficam sem responsável. Não dá para desfazer.",
+});
 
 /** Endereço base da equipe no painel. */
 const BASE = "/painel/site/equipe";
@@ -383,12 +394,11 @@ function MemberPage({
         </form>
         {member.photoKey ? (
           <ConfirmLink
+            {...removePhoto(member.name)}
             href={`${action}/foto/excluir`}
             action={`${action}/foto/remover`}
             csrf={csrf}
-            message={`Remover a foto de ${member.name}?`}
             label="Remover foto"
-            confirmLabel="Remover"
           />
         ) : (
           ""
@@ -397,10 +407,10 @@ function MemberPage({
       <Section title="Excluir">
         <p>A pessoa sai da equipe e do site. Os imóveis não mudam.</p>
         <ConfirmLink
+          {...removeMember(member.name)}
           href={`${action}/excluir`}
           action={`${action}/remover`}
           csrf={csrf}
-          message={`Excluir ${member.name} da equipe?`}
           label="Excluir da equipe"
         />
       </Section>
@@ -413,8 +423,7 @@ function ConfirmDeletePage({ shell, member }: { shell: PanelShell; member: TeamM
   return (
     <PanelPage shell={shell} title={`Excluir ${member.name}`} current="configuracoes">
       <ConfirmContent
-        title={`Excluir ${member.name} da equipe?`}
-        text="A pessoa sai do site, e a foto dela é apagada. Não dá para desfazer."
+        {...removeMember(member.name)}
         action={`${BASE}/${member.id}/remover`}
         csrf={shell.csrf}
         cancelHref={`${BASE}/${member.id}`}
@@ -428,12 +437,10 @@ function ConfirmPhotoPage({ shell, member }: { shell: PanelShell; member: TeamMe
   return (
     <PanelPage shell={shell} title="Remover foto" current="configuracoes">
       <ConfirmContent
-        title={`Remover a foto de ${member.name}?`}
-        text="A foto sai do site e do armazenamento, com as versões reduzidas. Não dá para desfazer."
+        {...removePhoto(member.name)}
         action={`${BASE}/${member.id}/foto/remover`}
         csrf={shell.csrf}
         cancelHref={`${BASE}/${member.id}`}
-        confirmLabel="Remover"
       />
     </PanelPage>
   );

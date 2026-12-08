@@ -36,6 +36,7 @@ import {
 import { Icon } from "../../views/icons.js";
 import {
   ACCOUNT_BACK,
+  type Confirmation,
   ConfirmContent,
   ConfirmLink,
   PanelHead,
@@ -47,6 +48,12 @@ import { MemberPhoto } from "../../views/team.js";
 import { imageFilePattern, requestedImage, sendStoredImage } from "../photos.js";
 import { panelOf } from "./context.js";
 import { REJECTIONS, UPLOAD_ERRORS, uploadedFile } from "./site.js";
+
+const REMOVE_PHOTO: Confirmation = {
+  title: "Remover a sua foto?",
+  text: "A foto sai do site e é apagada. Não dá para desfazer.",
+  confirmLabel: "Remover",
+};
 
 /** Endereço do próprio perfil no painel. */
 const BASE = "/painel/perfil";
@@ -199,12 +206,11 @@ function ProfilePage({
         </form>
         {member.photoKey ? (
           <ConfirmLink
+            {...REMOVE_PHOTO}
             href={`${BASE}/foto/excluir`}
             action={`${BASE}/foto/remover`}
             csrf={csrf}
-            message="Remover a sua foto?"
             label="Remover foto"
-            confirmLabel="Remover"
           />
         ) : (
           ""
@@ -384,12 +390,10 @@ export const profileRoutes: FastifyPluginAsyncTypebox<ProfileRoutesOptions> = as
       reply,
       <PanelPage shell={shell} title="Remover foto" current="conta">
         <ConfirmContent
-          title="Remover a sua foto?"
-          text="A foto sai do site e do armazenamento, com as versões reduzidas. Não dá para desfazer."
+          {...REMOVE_PHOTO}
           action={`${BASE}/foto/remover`}
           csrf={shell.csrf}
           cancelHref={BASE}
-          confirmLabel="Remover"
         />
       </PanelPage>,
     );

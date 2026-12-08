@@ -35,6 +35,7 @@ import {
 } from "../../views/forms.js";
 import { Icon } from "../../views/icons.js";
 import {
+  type Confirmation,
   ConfirmContent,
   ConfirmLink,
   PanelHead,
@@ -46,9 +47,16 @@ import {
 import { panelOf, ROLE_LABELS, requireOwner } from "./context.js";
 import {
   ConnectionStatus,
+  MARKETPLACE_DISCONNECT,
   MARKETPLACE_DISCONNECT_PATH,
   MARKETPLACE_PANEL_PATH,
 } from "./marketplace.js";
+
+const removeAccess = (name: string): Confirmation => ({
+  title: `Remover o acesso de ${name}?`,
+  text: "A pessoa sai do painel na hora: as sessões e as passkeys dela são apagadas. Os imóveis não mudam.",
+  confirmLabel: "Remover acesso",
+});
 
 const BASE = "/painel/seguranca/usuarios";
 
@@ -352,13 +360,12 @@ export const userRoutes: FastifyPluginAsyncTypebox<UsersOptions> = async (
                       ""
                     )}
                     <ConfirmLink
+                      {...removeAccess(item.name)}
                       href={`${BASE}/${item.id}/excluir`}
                       action={`${BASE}/${item.id}/remover`}
                       csrf={csrf}
-                      message={`Remover o acesso de ${item.name}?`}
                       label="Remover"
                       ariaLabel={`Remover o acesso de ${item.name}`}
-                      confirmLabel="Remover acesso"
                     />
                   </span>
                 )}
@@ -375,12 +382,11 @@ export const userRoutes: FastifyPluginAsyncTypebox<UsersOptions> = async (
             </a>
             {marketplace ? (
               <ConfirmLink
+                {...MARKETPLACE_DISCONNECT}
                 href={MARKETPLACE_DISCONNECT_PATH}
                 action={MARKETPLACE_DISCONNECT_PATH}
                 csrf={csrf}
-                message="Desligar a conexão com o marketplace? A chave deixa de valer na hora."
                 label="Revogar acesso"
-                confirmLabel="Revogar"
               />
             ) : (
               ""
@@ -441,12 +447,10 @@ export const userRoutes: FastifyPluginAsyncTypebox<UsersOptions> = async (
     const html = await (
       <PanelPage shell={shell} title="Remover acesso" current="configuracoes">
         <ConfirmContent
-          title={`Remover o acesso de ${target.name}?`}
-          text="A pessoa sai do painel na hora: as sessões e as passkeys dela são apagadas. Os imóveis não mudam."
+          {...removeAccess(target.name)}
           action={`${BASE}/${target.id}/remover`}
           csrf={shell.csrf}
           cancelHref={BASE}
-          confirmLabel="Remover acesso"
         />
       </PanelPage>
     );

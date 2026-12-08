@@ -19,6 +19,7 @@ import {
 import { Icon } from "../../views/icons.js";
 import {
   Chip,
+  type Confirmation,
   ConfirmContent,
   ConfirmLink,
   PanelHead,
@@ -31,6 +32,13 @@ import { assetUrl } from "../assets.js";
 import { panelOf, requireOwner } from "./context.js";
 import { COPY_SCRIPT } from "./google.js";
 import { SharingBody, saveSharing } from "./sharing.js";
+
+const DISABLE_FEED: Confirmation = {
+  title: "Desligar o envio aos portais?",
+  text: "O endereço deixa de funcionar na hora, e os portais param de receber as ofertas deste site. Você pode ligar de novo depois, com outro endereço.",
+  confirmLabel: "Desligar",
+  icon: "x-circle",
+};
 
 /** Endereços da tela. */
 export const PORTALS_PANEL_PATH = "/painel/portais";
@@ -125,12 +133,11 @@ function FeedSection({ feed, csrf }: { feed: PortalFeed; csrf: string }): JSX.El
           Trocar o endereço
         </a>
         <ConfirmLink
+          {...DISABLE_FEED}
           href={DISABLE_PATH}
           action={DISABLE_PATH}
           csrf={csrf}
-          message="Desligar o envio? O endereço deixa de funcionar na hora."
           label="Desligar"
-          confirmLabel="Desligar"
         />
       </div>
     </Section>
@@ -239,6 +246,7 @@ export const portalPanelRoutes: FastifyPluginAsyncTypebox<PortalPanelOptions> = 
           csrf={shell.csrf}
           cancelHref={PORTALS_PANEL_PATH}
           confirmLabel="Trocar o endereço"
+          icon="refresh"
         />
       </PanelPage>
     );
@@ -259,12 +267,10 @@ export const portalPanelRoutes: FastifyPluginAsyncTypebox<PortalPanelOptions> = 
     const html = (
       <PanelPage shell={shell} title="Desligar o envio" current="google">
         <ConfirmContent
-          title="Desligar o envio aos portais?"
-          text="O endereço deixa de funcionar na hora, e os portais param de receber as ofertas deste site."
+          {...DISABLE_FEED}
           action={DISABLE_PATH}
           csrf={shell.csrf}
           cancelHref={PORTALS_PANEL_PATH}
-          confirmLabel="Desligar"
         />
       </PanelPage>
     );

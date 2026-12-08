@@ -346,6 +346,20 @@ export function PanelHead({
 }
 
 /**
+ * O que a confirmação diz (#274). Declare uma vez e espalhe no ConfirmLink e no
+ * ConfirmContent: o diálogo e a página sem JavaScript mostram a mesma consequência.
+ */
+export interface Confirmation {
+  /** A pergunta. */
+  title: string;
+  /** A consequência; "Não dá para desfazer." só quando for verdade. */
+  text: string;
+  confirmLabel?: string;
+  /** Ícone da ação; lixeira só para o que apaga. */
+  icon?: IconName;
+}
+
+/**
  * Ação destrutiva com confirmação (#69): sem JavaScript, o link leva à página
  * de confirmação; com assets/confirmar.js, abre um <dialog> com o foco em
  * "Cancelar" e envia o mesmo POST.
@@ -354,18 +368,18 @@ export function ConfirmLink({
   href,
   action,
   csrf,
-  message,
+  title,
+  text,
   label,
   confirmLabel = "Excluir",
+  icon = "trash",
   ariaLabel,
   iconOnly = false,
-}: {
+}: Confirmation & {
   href: string;
   action: string;
   csrf: string;
-  message: string;
   label: string;
-  confirmLabel?: string;
   ariaLabel?: string;
   iconOnly?: boolean;
 }): JSX.Element {
@@ -373,13 +387,14 @@ export function ConfirmLink({
     <a
       class={iconOnly ? "icon-btn sq danger" : "btn btn-secondary btn-sm btn-danger-text"}
       href={href}
-      data-confirm={message}
+      data-confirm={title}
+      data-confirm-text={text}
       data-confirm-action={action}
       data-confirm-label={confirmLabel}
       data-csrf={csrf}
       aria-label={ariaLabel}
     >
-      <Icon name="trash" size={18} />
+      <Icon name={icon} size={18} />
       {iconOnly ? "" : <span safe>{label}</span>}
     </a>
   );
@@ -393,13 +408,11 @@ export function ConfirmContent({
   csrf,
   cancelHref,
   confirmLabel = "Excluir",
-}: {
-  title: string;
-  text: string;
+  icon = "trash",
+}: Confirmation & {
   action: string;
   csrf: string;
   cancelHref: string;
-  confirmLabel?: string;
 }): JSX.Element {
   return (
     <section class="box stack confirm" aria-labelledby="confirmar">
@@ -414,7 +427,7 @@ export function ConfirmContent({
         <form method="post" action={action}>
           <CsrfField token={csrf} />
           <button type="submit" class="btn btn-danger">
-            <Icon name="trash" />
+            <Icon name={icon} />
             <span safe>{confirmLabel}</span>
           </button>
         </form>
