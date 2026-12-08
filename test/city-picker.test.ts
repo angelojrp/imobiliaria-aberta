@@ -45,31 +45,64 @@ async function setup(fetchImpl: (url: string) => Promise<unknown>) {
   const fire = (element: El, type: string) => element.dispatchEvent(new window.Event(type));
   const names = () =>
     Array.from($("[data-city-select]").options, (option) => option.textContent).slice(1);
-  return { $, fire, fetch, names, search: () => $('input[type="search"]') };
+  return { $, fire, fetch, names, search: () => $("[role=combobox]"), window };
 }
 
 const flush = () => new Promise((resolve) => setTimeout(resolve, 0));
 
 describe("lista de municípios no formulário (assets/municipios.js)", () => {
-  it("esconde o botão sem JavaScript e busca sem diferença de acento", async () => {
-    const { $, fire, names, search } = await setup(async () => ({
+  it("mostra um campo só, com o município gravado, e filtra sem diferença de acento", async () => {
+    const { $, fire, window, search } = await setup(async () => ({
       ok: true,
       json: async () => [],
     }));
+    const shown = () =>
+      Array.from(window.document.querySelectorAll("[role=option]"), (item) => item.textContent);
     expect($("[data-city-refresh]").hidden).toBe(true);
     expect($("[data-city-hint]").hidden).toBe(true);
-    expect($("[data-city-select]").value).toBe("2925303");
-    expect(names()).toEqual(["Eunápolis", "Porto Seguro", "Santa Cruz Cabrália"]);
+    expect($("[data-city-select]").hidden).toBe(true);
+    expect(window.document.querySelectorAll("input")).toHaveLength(
+      window.document.querySelectorAll("input[name], [role=combobox]").length,
+    );
+    expect(search().value).toBe("Porto Seguro");
 
+    fire(search(), "focus");
+    expect(shown()).toEqual(["Eunápolis", "Porto Seguro", "Santa Cruz Cabrália"]);
+
+    // Texto sem correspondência exata não deixa o município anterior escolhido.
     search().value = "CABRALIA";
     fire(search(), "input");
-    expect(names()).toEqual(["Santa Cruz Cabrália"]);
+    expect(shown()).toEqual(["Santa Cruz Cabrália"]);
+    expect($("[data-city-select]").value).toBe("");
+    search().dispatchEvent(new window.KeyboardEvent("keydown", { key: "Enter" }));
     expect($("[data-city-select]").value).toBe("2927705");
+    expect(search().value).toBe("Santa Cruz Cabrália");
+    expect($("[role=listbox]").hidden).toBe(true);
 
     search().value = "zzz";
     fire(search(), "input");
-    expect(names()).toEqual([]);
-    expect($("[data-city-select]").options[0]?.textContent).toBe("Nenhum município encontrado");
+    fire(search(), "blur");
+    expect($("[data-city-select]").value).toBe("");
+    expect((search() as unknown as { validationMessage: string }).validationMessage).toBe(
+      "Escolha um município da lista.",
+    );
+  });
+
+  it("escolhe com o toque e, ao sair do campo, aceita o único resultado", async () => {
+    const { $, fire, window, search } = await setup(async () => ({
+      ok: true,
+      json: async () => [],
+    }));
+    fire(search(), "focus");
+    const first = window.document.querySelector("[role=option]");
+    first?.dispatchEvent(new window.MouseEvent("click", { bubbles: true, cancelable: true }));
+    expect($("[data-city-select]").value).toBe("2910727");
+
+    search().value = "seguro";
+    fire(search(), "input");
+    fire(search(), "blur");
+    expect($("[data-city-select]").value).toBe("2925303");
+    expect(search().value).toBe("Porto Seguro");
   });
 
   it("o primeiro botão de envio é o padrão do formulário, não o de atualizar municípios", async () => {

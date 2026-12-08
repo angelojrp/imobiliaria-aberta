@@ -44,6 +44,7 @@ import { CityFields } from "../../views/catalog.js";
 import { ActionButton, CsrfField, formatDate, Notice, Section } from "../../views/forms.js";
 import { Icon } from "../../views/icons.js";
 import { Chip, PanelHead, PanelPage, panelShell } from "../../views/panel.js";
+import { assetUrl } from "../assets.js";
 import { catalogActorOf } from "./context.js";
 
 /** Avisos por código fixo; nunca refletidos da URL. */
@@ -57,7 +58,7 @@ const NOTICES: Record<string, string> = {
 
 const FORM_ERROR = "Confira os campos destacados.";
 const INVALID_FORM = "Não foi possível ler o formulário. Confira os dados e tente de novo.";
-const CITY_SCRIPTS = ["/assets/municipios.js"];
+const CITY_SCRIPTS = [assetUrl("/assets/municipios.js")];
 
 /** Filtro da lista: ativas (padrão), encerradas ou todas. */
 const LIST_FILTERS = {

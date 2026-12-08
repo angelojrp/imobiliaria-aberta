@@ -2323,6 +2323,9 @@ main.pn-main {
   font-size: 16px;
   font-weight: 400;
 }
+.pn-main select:not([class]) {
+  padding-right: 40px;
+}
 .pn-main textarea:not([class]) {
   min-height: 120px;
 }
@@ -2517,9 +2520,12 @@ main.pn-main {
   grid-template-columns: repeat(2, minmax(0, 1fr));
   align-items: start;
 }
-/* UF, busca, município e bairro dividem a mesma grade. */
+/* UF, município e bairro dividem a mesma grade. */
 .draft-row .city-picker {
   display: contents;
+}
+.draft-row .city-picker + * {
+  grid-column: 1 / -1;
 }
 /* No celular, o link "Imóveis" do alto já volta à lista. */
 @media (max-width: 559px) {
@@ -2563,25 +2569,44 @@ main.pn-main {
   font-weight: 750;
 }
 .offer-acts {
+  position: relative;
   display: flex;
   flex-wrap: wrap;
   gap: 8px;
 }
-/* "Mais ações": abre no lugar, sem JavaScript; aberto, ocupa a linha de baixo. */
+/* "Mais ações": menu por cima da página, sem JavaScript; aberto, nada sai do lugar. */
+@media (min-width: 560px) {
+  .offer-more {
+    position: relative;
+  }
+}
 .offer-more > summary {
   list-style: none;
 }
 .offer-more > summary::-webkit-details-marker {
   display: none;
 }
-.offer-more[open] {
-  flex-basis: 100%;
+.offer-more-acts,
+.ph-opts {
+  position: absolute;
+  z-index: 4;
+  top: calc(100% + 4px);
+  left: 0;
+  display: grid;
+  min-width: 100%;
+  padding: 4px;
+  background: var(--surface);
+  border: 1px solid var(--field);
 }
-.offer-more-acts {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-  padding-top: 8px;
+.offer-more-acts .btn,
+.ph-opts .btn {
+  justify-content: flex-start;
+  width: 100%;
+  border-color: transparent;
+}
+.offer-more-acts .btn:hover,
+.ph-opts .btn:hover {
+  background: var(--soft);
 }
 .offer-more[open] > summary .i {
   transform: rotate(180deg);
@@ -2748,17 +2773,29 @@ main.pn-main {
   display: none;
 }
 .ph-opts {
-  display: grid;
-  gap: 8px;
-  padding: 8px;
-  border-top: 1px solid var(--line);
+  top: 100%;
+  right: 0;
 }
-.ph-opts .btn {
-  width: 100%;
+.ph-opts > .xs {
+  padding: 8px 14px 4px;
+}
+/* Com a barra inferior, as opções da foto sobem do rodapé, por cima dela. */
+@media (max-width: 879.98px) {
+  .ph-opts {
+    position: fixed;
+    z-index: 30;
+    inset: auto 0 0;
+    max-height: 80vh;
+    padding: 8px 12px calc(12px + env(safe-area-inset-bottom));
+    overflow-y: auto;
+    border-width: 2px 0 0;
+  }
 }
 .ph-replace {
   display: grid;
   gap: 4px;
+  padding: 8px 0;
+  border-block: 1px solid var(--line);
 }
 .pn-main .ph-replace input::file-selector-button {
   max-width: 100%;
@@ -3207,6 +3244,18 @@ textarea:not([class]) {
   background: var(--surface);
   color: var(--text);
 }
+/* Sem o desenho nativo: no Safari ele ignora altura, margem e cantos dos campos. */
+select:not([class]) {
+  appearance: none;
+  padding-right: 40px;
+  background-image: var(--select-arrow);
+  background-repeat: no-repeat;
+  background-position: right 12px center;
+  background-size: 20px;
+}
+input:is([type="date"], [type="time"], [type="search"]) {
+  appearance: none;
+}
 textarea:not([class]) {
   min-height: 6rem;
 }
@@ -3290,8 +3339,60 @@ form.inline {
 .owner-lead [data-city-refresh] {
   align-self: flex-start;
 }
-[data-city-refresh][hidden] {
+[data-city-refresh][hidden],
+[data-city-hint][hidden],
+[data-city-select][hidden],
+.combo-list[hidden] {
   display: none;
+}
+/* Município com busca (assets/municipios.js): um campo que abre e filtra a lista. */
+.combo {
+  position: relative;
+  display: block;
+  font-weight: 400;
+}
+.combo .select::-webkit-search-cancel-button {
+  display: none;
+}
+.combo .select::placeholder {
+  color: var(--muted);
+  opacity: 1;
+}
+.combo .select:disabled {
+  background-color: var(--bg);
+  cursor: not-allowed;
+}
+.combo-list {
+  position: absolute;
+  z-index: 20;
+  top: calc(100% + 4px);
+  left: 0;
+  right: 0;
+  display: block;
+  max-height: 264px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  background: var(--surface);
+  border: 1px solid var(--field);
+}
+.combo-list > * {
+  display: block;
+  padding: 10px 14px;
+  min-height: 44px;
+  font-size: 16px;
+  color: var(--text);
+  cursor: pointer;
+}
+.combo-list > [aria-selected="true"],
+.combo-list > [role="option"]:not(.combo-empty):hover {
+  background: var(--soft);
+}
+.combo-list > [aria-selected="true"] {
+  box-shadow: inset 3px 0 0 var(--ink);
+}
+.combo-list > .combo-empty {
+  color: var(--muted);
+  cursor: default;
 }
 .owner-lead-size {
   display: grid;

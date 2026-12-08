@@ -366,7 +366,7 @@ const CitiesResponse = Type.Array(
 );
 
 /** Lista de municípios que muda com a UF e busca (#163), melhoria progressiva. */
-const CITY_SCRIPTS = ["/assets/municipios.js"];
+const CITY_SCRIPTS = [assetUrl("/assets/municipios.js")];
 
 /** O que se completa nas abas depois do cadastro (#253). */
 const DRAFT_LATER = [

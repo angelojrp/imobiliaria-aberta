@@ -254,6 +254,10 @@ function PhotoMenu({
         <span aria-hidden="true">⋯</span>
       </summary>
       <div class="ph-opts">
+        <span
+          class="xs muted"
+          safe
+        >{`Foto ${position} · ${photo.width} × ${photo.height} px`}</span>
         {position > 1 ? (
           <>
             {move("principal", "Tornar principal")}
@@ -292,7 +296,6 @@ function PhotoMenu({
           label="Excluir"
           ariaLabel={`Excluir ${which}`}
         />
-        <span class="xs muted" safe>{`${photo.width} × ${photo.height} px`}</span>
       </div>
     </details>
   );
