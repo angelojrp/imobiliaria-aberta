@@ -37,9 +37,9 @@ describe("erro visível depois do envio (#274)", async () => {
   });
 
   it("Identidade: aviso antes do formulário", async () => {
-    const { statusCode, body } = await send("/painel/site", { name: "", whatsapp: "99" });
+    const { statusCode, body } = await send("/painel/site/canais", { whatsapp: "99" });
     expect(statusCode).toBe(400);
-    expect(body.indexOf("Nada foi salvo.")).toBeLessThan(body.indexOf('id="dados"'));
+    expect(body.indexOf("Nada foi salvo.")).toBeLessThan(body.indexOf('class="pn-form"'));
     expect(body).toContain('aria-describedby="campo-whatsapp-erro"');
   });
 

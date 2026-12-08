@@ -290,7 +290,7 @@ export function PanelTabs({
   current: string;
 }): JSX.Element {
   return (
-    <nav class="tabs" aria-label={label}>
+    <nav class="tabs panel-tabs" aria-label={label}>
       {tabs.map((tab) => (
         <a
           class="tab"

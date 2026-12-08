@@ -1,4 +1,5 @@
 import type { FastifyPluginAsyncTypebox } from "@fastify/type-provider-typebox";
+import type { PropsWithChildren } from "@kitajs/html";
 import type { FastifyReply } from "fastify";
 import { Type } from "typebox";
 import { linkLegacyNeighborhoods } from "../../catalog/neighborhoods.js";
@@ -13,7 +14,6 @@ import {
   ADDRESS_MAX,
   APPEARANCE_LABELS,
   APPEARANCES,
-  CITY_MAX,
   CRECI_MAX,
   DEFAULT_REPLY_DEADLINE,
   EMAIL_MAX,
@@ -22,13 +22,14 @@ import {
   MAX_CITIES,
   NAME_MAX,
   parseSiteAbout,
-  parseSiteProfile,
+  parseSiteBlock,
   REPLY_DEADLINE_MAX,
   removeSiteImage,
   replaceSiteImage,
   SITE_IMAGE_KINDS,
   type SiteAboutErrors,
   type SiteAboutInput,
+  type SiteField,
   type SiteIdentity,
   type SiteImageKind,
   type SiteProfileErrors,
@@ -156,28 +157,87 @@ const SiteQuery = Type.Object(
   { additionalProperties: false },
 );
 
-/** Limites largos: a conferência fina (e a mensagem por campo) fica em parseSiteProfile. */
-const ProfileBody = Type.Object(
-  {
-    _csrf: Type.Optional(Type.String({ maxLength: 200 })),
-    name: Type.Optional(Type.String({ maxLength: 500 })),
-    cities: Type.Optional(Type.String({ maxLength: 3000 })),
-    color: Type.Optional(Type.String({ maxLength: 20 })),
-    whatsapp: Type.Optional(Type.String({ maxLength: 100 })),
-    instagram: Type.Optional(Type.String({ maxLength: 1000 })),
-    facebook: Type.Optional(Type.String({ maxLength: 1000 })),
-    youtube: Type.Optional(Type.String({ maxLength: 1000 })),
-    tagline: Type.Optional(Type.String({ maxLength: 1000 })),
-    email: Type.Optional(Type.String({ maxLength: 1000 })),
-    phone: Type.Optional(Type.String({ maxLength: 100 })),
-    address: Type.Optional(Type.String({ maxLength: 1000 })),
-    hours: Type.Optional(Type.String({ maxLength: 1000 })),
-    replyDeadline: Type.Optional(Type.String({ maxLength: 1000 })),
-    appearance: Type.Optional(Type.String({ maxLength: 20 })),
-    state: Type.Optional(Type.String({ maxLength: 10 })),
+/** Limite de cada campo no envio; a conferência fina fica em parseSiteProfile. */
+const FIELD_MAX: Record<SiteField, number> = {
+  name: 500,
+  cities: 3000,
+  color: 20,
+  whatsapp: 100,
+  instagram: 1000,
+  facebook: 1000,
+  youtube: 1000,
+  tagline: 1000,
+  email: 1000,
+  phone: 100,
+  address: 1000,
+  hours: 1000,
+  replyDeadline: 1000,
+  appearance: 20,
+  state: 10,
+};
+
+/**
+ * Blocos da identidade (#274), cada um com endereço, formulário e imagens
+ * próprios. Salvar um bloco grava só os campos dele. A página Sobre tem
+ * formulário à parte.
+ */
+const BLOCKS = {
+  marca: {
+    label: "Marca",
+    href: "/painel/site",
+    fields: ["name", "color", "appearance"],
+    images: ["logo"],
   },
-  { additionalProperties: false },
-);
+  canais: {
+    label: "Contatos",
+    href: "/painel/site/canais",
+    fields: ["whatsapp", "phone", "email", "address", "instagram", "facebook", "youtube"],
+    images: ["portrait"],
+  },
+  inicio: {
+    label: "Início",
+    href: "/painel/site/inicio",
+    fields: ["cities", "state", "tagline"],
+    images: ["cover"],
+  },
+  atendimento: {
+    label: "Horários",
+    href: "/painel/site/atendimento",
+    fields: ["hours", "replyDeadline"],
+    images: [],
+  },
+  sobre: { label: "Sobre", href: "/painel/site/sobre", fields: [], images: ["about"] },
+} as const satisfies Record<
+  string,
+  {
+    label: string;
+    href: string;
+    fields: readonly SiteField[];
+    images: readonly SiteImageKind[];
+  }
+>;
+type SiteTab = keyof typeof BLOCKS;
+const IDENTITY_TABS = Object.values(BLOCKS);
+const PROFILE_TABS = ["marca", "canais", "inicio", "atendimento"] as const;
+
+/** Bloco de cada imagem. */
+const IMAGE_TAB: Record<SiteImageKind, SiteTab> = {
+  logo: "marca",
+  portrait: "canais",
+  cover: "inicio",
+  about: "sobre",
+};
+
+const blockBody = (fields: readonly SiteField[]) =>
+  Type.Object(
+    {
+      _csrf: Type.Optional(Type.String({ maxLength: 200 })),
+      ...Object.fromEntries(
+        fields.map((field) => [field, Type.Optional(Type.String({ maxLength: FIELD_MAX[field] }))]),
+      ),
+    },
+    { additionalProperties: false },
+  );
 
 const AboutBody = Type.Object(
   {
@@ -283,7 +343,7 @@ function ImageSection({
           {image ? "Trocar por outra imagem " : "Escolher imagem "}
           <input type="file" name="imagem" accept={ACCEPT} required />
         </label>
-        <p class="hint">{`JPEG, PNG ou WebP, até ${MAX_MEGABYTES} MB. O site apaga os metadados da imagem.`}</p>
+        <p class="hint">{`JPEG, PNG ou WebP, até ${MAX_MEGABYTES} MB. O site apaga a localização e os dados da câmera.`}</p>
         <button type="submit" class="btn btn-primary btn-sm">
           {image ? "Substituir" : "Enviar"}
         </button>
@@ -304,21 +364,288 @@ function ImageSection({
   );
 }
 
-/** Abas de Identidade (#69): cada uma com o próprio endereço. */
-const IDENTITY_TABS = [
-  { href: "/painel/site", label: "Dados" },
-  { href: "/painel/site/sobre", label: "Sobre" },
-];
+/** Um campo do bloco, com o erro e a dica ligados a ele. */
+function Field({
+  name,
+  label,
+  errors,
+  hint,
+  children,
+}: PropsWithChildren<{
+  name: SiteField;
+  label: string;
+  errors: SiteProfileErrors;
+  hint?: string;
+}>): JSX.Element {
+  return (
+    <div class="field">
+      <label class="label" for={`campo-${name}`} safe>
+        {label}
+      </label>
+      {children}
+      <FieldError id={`campo-${name}-erro`} message={errors[name]} />
+      {hint ? (
+        <span class="hint" safe>
+          {hint}
+        </span>
+      ) : (
+        ""
+      )}
+    </div>
+  );
+}
 
-type SiteTab = "dados" | "sobre";
+interface BlockProps {
+  values: SiteProfileInput;
+  errors: SiteProfileErrors;
+  /** UFs da lista do IBGE, para a UF padrão (#163). */
+  states: readonly State[];
+}
 
-/** Aba de cada imagem: a foto da página Sobre fica na aba Sobre. */
-const IMAGE_TAB: Record<SiteImageKind, SiteTab> = {
-  logo: "dados",
-  portrait: "dados",
-  cover: "dados",
-  about: "sobre",
+/** Liga o campo ao rótulo e, se recusado, à mensagem. */
+const fieldAttrs = (name: SiteField, errors: SiteProfileErrors) => ({
+  id: `campo-${name}`,
+  ...invalidAttrs(`campo-${name}-erro`, errors[name]),
+});
+
+function BrandFields({ values, errors }: BlockProps): JSX.Element {
+  return (
+    <>
+      <Field name="name" label="Nome comercial" errors={errors}>
+        <input
+          class="input"
+          name="name"
+          {...fieldAttrs("name", errors)}
+          value={values.name}
+          maxlength={String(NAME_MAX)}
+          required
+          autocomplete="organization"
+        />
+      </Field>
+      <div class="form-grid two">
+        <Field
+          name="color"
+          label="Cor principal"
+          errors={errors}
+          hint="O site ajusta os tons para o texto ficar legível."
+        >
+          <input
+            class="input"
+            name="color"
+            {...fieldAttrs("color", errors)}
+            type="color"
+            value={values.color}
+            required
+          />
+        </Field>
+        <Field name="appearance" label="Aparência do site" errors={errors}>
+          <select class="select" name="appearance" {...fieldAttrs("appearance", errors)}>
+            {APPEARANCES.map((option) => (
+              <option value={option} selected={(values.appearance || "auto") === option} safe>
+                {APPEARANCE_LABELS[option]}
+              </option>
+            ))}
+          </select>
+        </Field>
+      </div>
+    </>
+  );
+}
+
+function ChannelFields({ values, errors }: BlockProps): JSX.Element {
+  return (
+    <>
+      <p class="small t2">Só aparece no site o que você preencher.</p>
+      <div class="form-grid two">
+        <Field name="whatsapp" label="WhatsApp com DDD" errors={errors}>
+          <input
+            class="input"
+            name="whatsapp"
+            {...fieldAttrs("whatsapp", errors)}
+            type="tel"
+            value={values.whatsapp}
+            maxlength="25"
+            placeholder="(DD) 99999-0000"
+            autocomplete="tel"
+          />
+        </Field>
+        <Field name="phone" label="Telefone com DDD" errors={errors}>
+          <input
+            class="input"
+            name="phone"
+            {...fieldAttrs("phone", errors)}
+            type="tel"
+            value={values.phone ?? ""}
+            maxlength="25"
+            placeholder="(DD) 3333-0000"
+          />
+        </Field>
+        <Field name="email" label="E-mail" errors={errors}>
+          <input
+            class="input"
+            name="email"
+            {...fieldAttrs("email", errors)}
+            type="email"
+            value={values.email ?? ""}
+            maxlength={String(EMAIL_MAX)}
+            autocomplete="email"
+          />
+        </Field>
+        <Field name="address" label="Endereço do escritório" errors={errors}>
+          <input
+            class="input"
+            name="address"
+            {...fieldAttrs("address", errors)}
+            value={values.address ?? ""}
+            maxlength={String(ADDRESS_MAX)}
+            placeholder="Rua Exemplo, 100 · Centro · Cidade Exemplo"
+            autocomplete="street-address"
+          />
+        </Field>
+        {SOCIAL_KEYS.map((network) => (
+          <Field name={network} label={SOCIAL_NETWORKS[network].label} errors={errors}>
+            <input
+              class="input"
+              name={network}
+              {...fieldAttrs(network, errors)}
+              type="url"
+              value={values[network]}
+              maxlength={String(SOCIAL_URL_MAX)}
+              placeholder={`https://${SOCIAL_NETWORKS[network].domains[0]}/...`}
+            />
+          </Field>
+        ))}
+      </div>
+    </>
+  );
+}
+
+function HomeFields({ values, errors, states }: BlockProps): JSX.Element {
+  return (
+    <>
+      <Field
+        name="tagline"
+        label="Chamada (opcional)"
+        errors={errors}
+        hint={`Até ${TAGLINE_MAX} caracteres. Sem ela, o site usa as cidades de atuação.`}
+      >
+        <input
+          class="input"
+          name="tagline"
+          {...fieldAttrs("tagline", errors)}
+          value={values.tagline ?? ""}
+          maxlength={String(TAGLINE_MAX)}
+          placeholder="Imóveis à venda e para alugar em Cidade Exemplo e região"
+        />
+      </Field>
+      <Field
+        name="cities"
+        label="Cidades de atuação"
+        errors={errors}
+        hint={`Uma por linha, até ${MAX_CITIES}.`}
+      >
+        <textarea
+          class="textarea"
+          name="cities"
+          {...fieldAttrs("cities", errors)}
+          rows="4"
+          required
+          safe
+        >
+          {values.cities}
+        </textarea>
+      </Field>
+      <Field
+        name="state"
+        label="Estado padrão"
+        errors={errors}
+        hint="O cadastro de imóveis já começa nele."
+      >
+        <select class="select" name="state" {...fieldAttrs("state", errors)}>
+          <option value="" selected={!values.state}>
+            Nenhum
+          </option>
+          {states.map((option) => (
+            <option value={option.code} selected={values.state === option.code} safe>
+              {`${option.name} (${option.code})`}
+            </option>
+          ))}
+        </select>
+      </Field>
+    </>
+  );
+}
+
+function ServiceFields({ values, errors }: BlockProps): JSX.Element {
+  return (
+    <>
+      <Field
+        name="hours"
+        label="Horário de atendimento"
+        errors={errors}
+        hint="Até 3 linhas. Aparece na página Contato."
+      >
+        <textarea
+          class="textarea"
+          name="hours"
+          {...fieldAttrs("hours", errors)}
+          rows="3"
+          maxlength={String(HOURS_MAX)}
+          safe
+        >
+          {values.hours ?? ""}
+        </textarea>
+      </Field>
+      <Field
+        name="replyDeadline"
+        label="Prazo de resposta aos pedidos"
+        errors={errors}
+        hint={`Vai no e-mail de confirmação ao cliente. Em branco: "${DEFAULT_REPLY_DEADLINE}".`}
+      >
+        <input
+          class="input"
+          name="replyDeadline"
+          {...fieldAttrs("replyDeadline", errors)}
+          value={values.replyDeadline ?? ""}
+          maxlength={String(REPLY_DEADLINE_MAX)}
+          placeholder="até amanhã às 12h"
+        />
+      </Field>
+    </>
+  );
+}
+
+const BLOCK_FIELDS: Record<
+  (typeof PROFILE_TABS)[number],
+  { title: string; Fields: (props: BlockProps) => JSX.Element }
+> = {
+  marca: { title: "Nome e cor", Fields: BrandFields },
+  canais: { title: "Contatos e redes", Fields: ChannelFields },
+  inicio: { title: "Página inicial", Fields: HomeFields },
+  atendimento: { title: "Horário e resposta", Fields: ServiceFields },
 };
+
+/** Formulário de um bloco da identidade. */
+function ProfileSection({
+  tab,
+  csrf,
+  ...fields
+}: BlockProps & { tab: (typeof PROFILE_TABS)[number]; csrf: string }): JSX.Element {
+  const { title, Fields } = BLOCK_FIELDS[tab];
+  return (
+    <Section title={title}>
+      <form method="post" action={BLOCKS[tab].href} class="pn-form">
+        <CsrfField token={csrf} />
+        <Fields {...fields} />
+        <div class="row form-submit">
+          <button type="submit" class="btn btn-primary">
+            Salvar
+          </button>
+        </div>
+      </form>
+    </Section>
+  );
+}
 
 function SitePage({
   identity,
@@ -335,8 +662,10 @@ function SitePage({
   states: readonly State[];
 }): JSX.Element {
   const csrf = shell.csrf;
-  const values = state.values ?? profileValues(identity);
   const errors = state.errors ?? {};
+  const images = BLOCKS[tab].images.map((kind) => (
+    <ImageSection kind={kind} identity={identity} csrf={csrf} />
+  ));
   // No topo: quem envia do fim da página vê o resultado na primeira tela.
   const refused = SITE_IMAGE_KINDS.find((kind) => state.imageErrors?.[kind]);
   const failure = refused
@@ -354,236 +683,21 @@ function SitePage({
           Ver o site
         </a>
       </PanelHead>
-      <PanelTabs
-        label="Identidade do site"
-        tabs={IDENTITY_TABS}
-        current={tab === "sobre" ? "/painel/site/sobre" : "/painel/site"}
-      />
+      <PanelTabs label="Identidade do site" tabs={IDENTITY_TABS} current={BLOCKS[tab].href} />
       <Notice notice={failure ?? state.notice} />
-      {tab === "dados" ? (
-        <Section title="Dados do site" id="dados">
-          <form method="post" action="/painel/site" class="pn-form">
-            <CsrfField token={csrf} />
-            <p>
-              <label>
-                Nome comercial{" "}
-                <input
-                  name="name"
-                  {...invalidAttrs("campo-name-erro", errors.name)}
-                  value={values.name}
-                  maxlength={String(NAME_MAX)}
-                  required
-                  autocomplete="organization"
-                />
-              </label>
-              <FieldError id="campo-name-erro" message={errors.name} />
-            </p>
-            <p>
-              <label>
-                Cor principal{" "}
-                <input
-                  name="color"
-                  {...invalidAttrs("campo-color-erro", errors.color)}
-                  type="color"
-                  value={values.color}
-                  required
-                />
-              </label>
-              <FieldError id="campo-color-erro" message={errors.color} />
-            </p>
-            <p>
-              Qualquer cor funciona: o site ajusta os tons de botões e links para manter o texto
-              legível.
-            </p>
-            <p>
-              <label>
-                Aparência do site{" "}
-                <select
-                  name="appearance"
-                  {...invalidAttrs("campo-appearance-erro", errors.appearance)}
-                >
-                  {APPEARANCES.map((option) => (
-                    <option value={option} selected={(values.appearance || "auto") === option} safe>
-                      {APPEARANCE_LABELS[option]}
-                    </option>
-                  ))}
-                </select>
-              </label>
-              <FieldError id="campo-appearance-erro" message={errors.appearance} />
-            </p>
-            <p>
-              <label>
-                <span>{`Cidades de atuação (uma por linha, até ${MAX_CITIES})`}</span>
-                <br />
-                <textarea
-                  name="cities"
-                  {...invalidAttrs("campo-cities-erro", errors.cities)}
-                  rows="4"
-                  cols="40"
-                  required
-                  safe
-                >
-                  {values.cities}
-                </textarea>
-              </label>
-              <FieldError id="campo-cities-erro" message={errors.cities} />
-            </p>
-            <p>{`Cada cidade com até ${CITY_MAX} caracteres. Elas aparecem no topo do site.`}</p>
-            <p>
-              <label>
-                UF padrão{" "}
-                <select name="state" {...invalidAttrs("campo-state-erro", errors.state)}>
-                  <option value="" selected={!values.state}>
-                    Nenhuma
-                  </option>
-                  {states.map((option) => (
-                    <option value={option.code} selected={values.state === option.code} safe>
-                      {`${option.name} (${option.code})`}
-                    </option>
-                  ))}
-                </select>
-              </label>
-              <FieldError id="campo-state-erro" message={errors.state} />
-            </p>
-            <p class="hint">
-              O cadastro de imóveis já começa com a lista de municípios desta UF. Ela também resolve
-              os municípios antigos com o mesmo nome em mais de uma UF.
-            </p>
-            <p>
-              <label>
-                WhatsApp com DDD{" "}
-                <input
-                  name="whatsapp"
-                  {...invalidAttrs("campo-whatsapp-erro", errors.whatsapp)}
-                  type="tel"
-                  value={values.whatsapp}
-                  maxlength="25"
-                  placeholder="(DD) 99999-0000"
-                  autocomplete="tel"
-                />
-              </label>
-              <FieldError id="campo-whatsapp-erro" message={errors.whatsapp} />
-            </p>
-            {SOCIAL_KEYS.map((network) => (
-              <p>
-                <label>
-                  <span>{SOCIAL_NETWORKS[network].label}</span>{" "}
-                  <input
-                    name={network}
-                    {...invalidAttrs(`campo-${network}-erro`, errors[network])}
-                    type="url"
-                    value={values[network]}
-                    maxlength={String(SOCIAL_URL_MAX)}
-                    placeholder={`https://${SOCIAL_NETWORKS[network].domains[0]}/...`}
-                  />
-                </label>
-                <FieldError id={`campo-${network}-erro`} message={errors[network]} />
-              </p>
-            ))}
-            <p>Deixe em branco o WhatsApp ou a rede social que não quiser mostrar.</p>
-            <p>
-              <label>
-                {`Chamada da página inicial (opcional, até ${TAGLINE_MAX} caracteres)`}{" "}
-                <input
-                  name="tagline"
-                  {...invalidAttrs("campo-tagline-erro", errors.tagline)}
-                  value={values.tagline ?? ""}
-                  maxlength={String(TAGLINE_MAX)}
-                  placeholder="Imóveis à venda e para alugar em Cidade Exemplo e região"
-                />
-              </label>
-              <FieldError id="campo-tagline-erro" message={errors.tagline} />
-            </p>
-            <fieldset>
-              <legend>Contato (opcional; aparece na página Contato)</legend>
-              <p>
-                <label>
-                  E-mail{" "}
-                  <input
-                    name="email"
-                    {...invalidAttrs("campo-email-erro", errors.email)}
-                    type="email"
-                    value={values.email ?? ""}
-                    maxlength={String(EMAIL_MAX)}
-                    autocomplete="email"
-                  />
-                </label>
-                <FieldError id="campo-email-erro" message={errors.email} />
-              </p>
-              <p>
-                <label>
-                  Telefone com DDD{" "}
-                  <input
-                    name="phone"
-                    {...invalidAttrs("campo-phone-erro", errors.phone)}
-                    type="tel"
-                    value={values.phone ?? ""}
-                    maxlength="25"
-                    placeholder="(DD) 3333-0000"
-                  />
-                </label>
-                <FieldError id="campo-phone-erro" message={errors.phone} />
-              </p>
-              <p>
-                <label>
-                  Endereço do escritório{" "}
-                  <input
-                    name="address"
-                    {...invalidAttrs("campo-address-erro", errors.address)}
-                    value={values.address ?? ""}
-                    maxlength={String(ADDRESS_MAX)}
-                    placeholder="Rua Exemplo, 100 · Centro · Cidade Exemplo"
-                    autocomplete="street-address"
-                  />
-                </label>
-                <FieldError id="campo-address-erro" message={errors.address} />
-              </p>
-              <p>
-                <label>
-                  <span>Horário de atendimento (até 3 linhas)</span>
-                  <br />
-                  <textarea
-                    name="hours"
-                    {...invalidAttrs("campo-hours-erro", errors.hours)}
-                    rows="3"
-                    cols="40"
-                    maxlength={String(HOURS_MAX)}
-                    safe
-                  >
-                    {values.hours ?? ""}
-                  </textarea>
-                </label>
-                <FieldError id="campo-hours-erro" message={errors.hours} />
-              </p>
-            </fieldset>
-            <p>
-              <label>
-                {`Prazo de retorno aos pedidos do anúncio (opcional, até ${REPLY_DEADLINE_MAX} caracteres)`}{" "}
-                <input
-                  name="replyDeadline"
-                  {...invalidAttrs("campo-replyDeadline-erro", errors.replyDeadline)}
-                  value={values.replyDeadline ?? ""}
-                  maxlength={String(REPLY_DEADLINE_MAX)}
-                  placeholder={DEFAULT_REPLY_DEADLINE}
-                />
-              </label>
-              <br />
-              <span>
-                {`Aparece no e-mail de confirmação enviado a quem pede visita e informa o e-mail. Por exemplo: "até amanhã às 12h". Sem ele, o e-mail diz "${DEFAULT_REPLY_DEADLINE}".`}
-              </span>
-              <FieldError id="campo-replyDeadline-erro" message={errors.replyDeadline} />
-            </p>
-            <button type="submit" class="btn btn-primary">
-              Salvar dados do site
-            </button>
-          </form>
-        </Section>
-      ) : (
+      {tab === "marca" ? images : ""}
+      {tab === "sobre" ? (
         <AboutSection identity={identity} csrf={csrf} state={state} />
+      ) : (
+        <ProfileSection
+          tab={tab}
+          csrf={csrf}
+          values={state.values ?? profileValues(identity)}
+          errors={errors}
+          states={states}
+        />
       )}
-      {SITE_IMAGE_KINDS.filter((kind) => IMAGE_TAB[kind] === tab).map((kind) => (
-        <ImageSection kind={kind} identity={identity} csrf={csrf} />
-      ))}
+      {tab === "marca" ? "" : images}
     </PanelPage>
   );
 }
@@ -620,7 +734,6 @@ function AboutSection({
         <p>
           <label>
             <span>{`Nossa história (até ${ABOUT_TEXT_MAX} caracteres)`}</span>
-            <br />
             <textarea
               name="aboutText"
               {...invalidAttrs("campo-aboutText-erro", errors.aboutText)}
@@ -661,10 +774,12 @@ function AboutSection({
           </label>
           <FieldError id="campo-creci-erro" message={errors.creci} />
         </p>
-        <p>O CRECI também aparece no rodapé de todas as páginas.</p>
-        <button type="submit" class="btn btn-primary">
-          Salvar página Sobre
-        </button>
+        <p class="hint">O CRECI também aparece no rodapé de todas as páginas.</p>
+        <div class="row form-submit">
+          <button type="submit" class="btn btn-primary">
+            Salvar
+          </button>
+        </div>
       </form>
     </Section>
   );
@@ -686,9 +801,8 @@ export const UPLOAD_ERRORS: Record<string, keyof typeof REJECTIONS> = {
 };
 
 /**
- * Identidade e contatos do site no painel (/painel/site, issue #13): nome
- * comercial, cor, cidades, WhatsApp, redes sociais, logotipo e foto
- * profissional. Só o dono acessa (ADR-003).
+ * Identidade e contatos do site no painel (/painel/site, issue #13), em blocos
+ * com página própria (#274). Só o dono acessa (ADR-003).
  */
 export const siteRoutes: FastifyPluginAsyncTypebox<SiteRoutesOptions> = async (
   app,
@@ -700,7 +814,7 @@ export const siteRoutes: FastifyPluginAsyncTypebox<SiteRoutesOptions> = async (
     reply: FastifyReply,
     state: PageState,
     status = 200,
-    tab: SiteTab = "dados",
+    tab: SiteTab = "marca",
   ) => {
     const identity = await site.identity();
     const shell = panelShell(reply.request, reply, identity.name);
@@ -710,8 +824,8 @@ export const siteRoutes: FastifyPluginAsyncTypebox<SiteRoutesOptions> = async (
     );
     return reply.code(status).type("text/html; charset=utf-8").send(html);
   };
-  const back = (reply: FastifyReply, notice: NoticeCode, tab: SiteTab = "dados") =>
-    reply.redirect(`/painel/site${tab === "sobre" ? "/sobre" : ""}?aviso=${notice}`, 303);
+  const back = (reply: FastifyReply, notice: NoticeCode, tab: SiteTab = "marca") =>
+    reply.redirect(`${BLOCKS[tab].href}?aviso=${notice}`, 303);
 
   // Limites do multipart estourados antes do handler: a página volta com a mensagem.
   app.setErrorHandler(async (error, request, reply) => {
@@ -725,62 +839,48 @@ export const siteRoutes: FastifyPluginAsyncTypebox<SiteRoutesOptions> = async (
     return render(reply, { imageErrors: { [kind]: REJECTIONS[reason] } }, 413, IMAGE_TAB[kind]);
   });
 
-  app.get("/", { schema: { querystring: SiteQuery } }, async (request, reply) => {
-    const notice = noticeFor(NOTICES, request.query.aviso);
-    return render(reply, { notice });
-  });
+  for (const tab of Object.keys(BLOCKS) as SiteTab[]) {
+    const path = BLOCKS[tab].href.slice("/painel/site".length) || "/";
+    app.get(path, { schema: { querystring: SiteQuery } }, async (request, reply) =>
+      render(reply, { notice: noticeFor(NOTICES, request.query.aviso) }, 200, tab),
+    );
+  }
 
-  app.get("/sobre", { schema: { querystring: SiteQuery } }, async (request, reply) => {
-    const notice = noticeFor(NOTICES, request.query.aviso);
-    return render(reply, { notice }, 200, "sobre");
-  });
-
-  app.post(
-    "/",
-    { schema: { body: ProfileBody }, attachValidation: true },
-    async (request, reply) => {
-      if (request.validationError) {
+  for (const tab of PROFILE_TABS) {
+    const { href, fields } = BLOCKS[tab];
+    app.post(
+      href.slice("/painel/site".length) || "/",
+      { schema: { body: blockBody(fields) }, attachValidation: true },
+      async (request, reply) => {
         // Envio fora do formulário: volta com os dados gravados, sem refletir o corpo.
-        return render(reply, { invalidForm: true }, 400);
-      }
-      const { body } = request;
-      const values: SiteProfileInput = {
-        name: body.name ?? "",
-        cities: body.cities ?? "",
-        color: body.color ?? "",
-        whatsapp: body.whatsapp ?? "",
-        instagram: body.instagram ?? "",
-        facebook: body.facebook ?? "",
-        youtube: body.youtube ?? "",
-        tagline: body.tagline ?? "",
-        email: body.email ?? "",
-        phone: body.phone ?? "",
-        address: body.address ?? "",
-        hours: body.hours ?? "",
-        replyDeadline: body.replyDeadline ?? "",
-        appearance: body.appearance ?? "",
-        state: body.state ?? "",
-      };
-      const states = await listStates(db);
-      const parsed = parseSiteProfile(
-        values,
-        states.map((option) => option.code),
-      );
-      if (!parsed.ok) return render(reply, { values, errors: parsed.errors }, 400);
-      await saveSiteProfile(db, parsed.profile);
-      // Com a UF padrão, os municípios antigos de nome repetido em várias UFs se resolvem (#163).
-      if (parsed.profile.defaultState) {
-        const linked = await linkLegacyCities(db, parsed.profile.defaultState);
-        if (linked > 0) {
-          request.log.info({ linked }, "catálogo: municípios antigos ligados");
-          // Com o município confirmado, o bairro antigo vai para a lista (#176).
-          await linkLegacyNeighborhoods(db);
+        if (request.validationError) return render(reply, { invalidForm: true }, 400, tab);
+        const body = request.body as Partial<Record<SiteField, string>>;
+        const states = await listStates(db);
+        const parsed = parseSiteBlock(
+          body,
+          fields,
+          states.map((option) => option.code),
+        );
+        if (!parsed.ok) {
+          const typed = Object.fromEntries(fields.map((field) => [field, body[field] ?? ""]));
+          const values = { ...profileValues(await site.identity()), ...typed };
+          return render(reply, { values, errors: parsed.errors }, 400, tab);
         }
-      }
-      request.log.info("identidade: dados do site salvos");
-      return back(reply, "dados-salvos");
-    },
-  );
+        await saveSiteProfile(db, parsed.profile, fields);
+        // Com a UF padrão, os municípios antigos de nome repetido em várias UFs se resolvem (#163).
+        if (parsed.profile.defaultState) {
+          const linked = await linkLegacyCities(db, parsed.profile.defaultState);
+          if (linked > 0) {
+            request.log.info({ linked }, "catálogo: municípios antigos ligados");
+            // Com o município confirmado, o bairro antigo vai para a lista (#176).
+            await linkLegacyNeighborhoods(db);
+          }
+        }
+        request.log.info({ block: tab }, "identidade: dados do site salvos");
+        return back(reply, "dados-salvos", tab);
+      },
+    );
+  }
 
   app.post(
     "/sobre",
@@ -839,7 +939,7 @@ export const siteRoutes: FastifyPluginAsyncTypebox<SiteRoutesOptions> = async (
             text="A imagem sai do site e do armazenamento, com as versões reduzidas. Não dá para desfazer."
             action={`/painel/site/${info.path}/remover`}
             csrf={shell.csrf}
-            cancelHref={IMAGE_TAB[kind] === "sobre" ? "/painel/site/sobre" : "/painel/site"}
+            cancelHref={BLOCKS[IMAGE_TAB[kind]].href}
             confirmLabel="Remover"
           />
         </PanelPage>

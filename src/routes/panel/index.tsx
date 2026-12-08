@@ -305,8 +305,8 @@ export async function panelRoutes(app: FastifyInstance, opts: PanelOptions): Pro
           <div class="alert alert-info" role="status">
             <Icon name="info" />
             <span>
-              Cadastre uma passkey em <a href="/painel/seguranca">Minha conta</a> para entrar nos
-              próximos acessos sem esperar o e-mail.
+              Entre com a digital, o rosto ou o PIN do aparelho, sem esperar o e-mail:{" "}
+              <a href="/painel/seguranca">cadastre este aparelho</a>.
             </span>
           </div>
         ) : (

@@ -367,7 +367,7 @@ function MemberPage({
         </form>
       </Section>
       <Section title="Foto">
-        <p>Prefira uma foto quadrada, de rosto. O site apaga os metadados da imagem.</p>
+        <p>Prefira uma foto quadrada, de rosto. O site apaga a localização e os dados da câmera.</p>
         <div class="member-preview">
           <MemberPhoto member={member} size={160} prefix={PANEL_PHOTO_PREFIX} />
         </div>

@@ -284,9 +284,9 @@ export function OwnerSection({
       <div class="alert alert-info" role="note" data-owner-private>
         <Icon name="shield" />
         <span>
-          <b>Seção privada.</b> Estes dados ficam só no painel: nunca aparecem no site, no feed nem
-          em exportações públicas. Quem vê é o dono, o assistente e os corretores que mantêm este
-          imóvel.
+          <b>Seção privada.</b> Estes dados ficam só no painel: nunca aparecem no site, nos portais
+          nem em exportações públicas. Quem vê é o dono, o assistente e os corretores que mantêm
+          este imóvel.
         </span>
       </div>
       {hasAuthorization && owner?.expiresOn ? (

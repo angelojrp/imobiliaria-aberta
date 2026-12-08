@@ -20,6 +20,7 @@ import {
   csrfToken,
   loginWithLink,
   type SeededUsers,
+  saveSiteBlocks,
   seedUsers,
 } from "./auth-helpers.js";
 import { createTestApp, resetAuthData, resetCatalogData } from "./helpers.js";
@@ -231,7 +232,7 @@ describe("UFs e municípios do IBGE (#163)", async () => {
       expect(setting?.value).toBe("PI");
       expect((await stored(ambiguous)).cityCode).toBe(2201903);
 
-      const page = await browse(app, jar, { url: "/painel/site" });
+      const page = await browse(app, jar, { url: "/painel/site/inicio" });
       expect(page.body).toMatch(/<option value="PI" selected>Piauí \(PI\)<\/option>/);
 
       // O cadastro já começa na UF padrão, com os municípios dela.
@@ -249,14 +250,8 @@ describe("UFs e municípios do IBGE (#163)", async () => {
       expect(cleared).toBeUndefined();
     });
 
-    async function saveSite(jar: CookieJar, form: Record<string, string>) {
-      const csrf = await csrfToken(app, jar, "/painel/site");
-      return browse(app, jar, {
-        method: "POST",
-        url: "/painel/site",
-        form: { _csrf: csrf, ...form },
-      });
-    }
+    const saveSite = (jar: CookieJar, form: Record<string, string>) =>
+      saveSiteBlocks(app, jar, form);
 
     const listing = {
       type: "house",

@@ -47,9 +47,7 @@ function StatusLine({ consent, enabled }: { consent: Consent | null; enabled: bo
         ) : (
           "A UF não é informada."
         )}{" "}
-        {enabled
-          ? ""
-          : "O envio está desligado na configuração desta instalação (STATS_URL vazio)."}
+        {enabled ? "" : "O envio está desligado na configuração desta instalação."}
       </p>
     );
   }
@@ -106,8 +104,8 @@ export const installStatsPanelRoutes: FastifyPluginAsyncTypebox<{
           <div class="alert alert-info" role="status" data-stats-disabled>
             <Icon name="info" />
             <span>
-              Esta instalação não tem endereço para o envio (STATS_URL vazio): nada é enviado,
-              qualquer que seja a escolha abaixo.
+              Esta instalação não tem endereço para o envio: nada é enviado, qualquer que seja a
+              escolha abaixo.
             </span>
           </div>
         )}
