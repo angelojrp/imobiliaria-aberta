@@ -1119,14 +1119,17 @@ export function groupListings(list: PublicOffer[], purpose?: OfferPurpose): Publ
  * Imóveis que o site público pode mostrar (#74): cada um uma vez, com todas as
  * ofertas publicadas e disponíveis. O filtro de finalidade encontra o imóvel se
  * alguma oferta combinar e destaca o preço dela; tipo e localidade como em
- * listPublishedOffers. Ordem: publicação mais recente primeiro.
+ * listPublishedOffers. Ordem: publicação mais recente primeiro, com os anúncios
+ * sem foto depois dos que têm (#274).
  */
 export async function listPublishedListings(
   db: Database,
   filters: PublicOfferFilters = {},
 ): Promise<PublicListing[]> {
   const { purpose, ...rest } = filters;
-  return groupListings(await listPublishedOffers(db, rest), purpose);
+  const listings = groupListings(await listPublishedOffers(db, rest), purpose);
+  const hasPhoto = (listing: PublicListing) => listing.photos.length > 0;
+  return [...listings.filter(hasPhoto), ...listings.filter((listing) => !hasPhoto(listing))];
 }
 
 /**

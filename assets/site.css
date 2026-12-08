@@ -1313,6 +1313,39 @@ a.hero-tag {
   gap: 8px;
   align-items: center;
 }
+/* Páginas por link: três lugares fixos, com ou sem "Anterior" e "Próxima". */
+.pages {
+  display: grid;
+  grid-template-columns: minmax(104px, 1fr) auto minmax(104px, 1fr);
+  gap: 8px;
+  align-items: center;
+  margin-top: 24px;
+}
+.pages .btn {
+  padding-inline: 12px;
+}
+.pages-prev {
+  grid-column: 1;
+  justify-self: start;
+}
+.pages-now {
+  grid-column: 2;
+  white-space: nowrap;
+}
+.pages-next {
+  grid-column: 3;
+  justify-self: end;
+}
+@media (max-width: 439.98px) {
+  .pages-word {
+    display: none;
+  }
+}
+@media (max-width: 359.98px) {
+  .pages .btn {
+    padding-inline: 8px;
+  }
+}
 .invite {
   display: flex;
   flex-wrap: wrap;
