@@ -69,7 +69,7 @@ Figtree (OFL-1.1), um `woff2` variável com subconjunto latino servido pelo pró
 
 | Papel | Tamanho / peso | Exemplo |
 | --- | --- | --- |
-| Display (hero) | 32 no celular, 52 no desktop / 700 | Seu próximo endereço |
+| Display (hero) | 26 no celular, 52 no desktop / 700 | Seu próximo endereço |
 | Título de página (`h1`) | 30 no celular, 40 no desktop / 700 | Casas à venda em Cidade Exemplo |
 | Seção (`h2`) | 22 / 700 | Imóveis recentes |
 | Subtítulo (`h3`) | 18 / 650 | Casa com quintal no Centro |
@@ -84,14 +84,14 @@ Texto nunca abaixo de 13 px.
 ### Espaçamento, raios e sombras
 
 - **Espaçamento:** base 4 — 4, 8, 12, 16, 24, 32, 48, 56.
-- **Raios:** 8 (miniaturas), 12 (campos e botões), 18 (cartões e caixas), 28 (fotos de destaque), 999 (selos e pílulas).
-- **Sombras:** `--sh-1` em repouso (cartões), `--sh-2` na busca e no hover, `--sh-3` em diálogos.
+- **Cantos:** retos em tudo (visual flat, escolha do mantenedor em 08/12/2026). Os tokens `--r-*` valem 0. Só a foto de pessoa (`.avatar`) é redonda.
+- **Sombras:** nenhuma; borda e cor de fundo separam as superfícies. Só o diálogo tem sombra (`--sh-3`), porque fica sobre a página.
 
 ### Layout e pontos de quebra
 
 - Conteúdo até **1200 px**, centralizado, com margem lateral de **16 px** no celular e **32 px** a partir de 880 px.
 - **560 px:** grades de cartões, equipe e fotos passam a 2 colunas.
-- **880 px:** cabeçalho com botão de WhatsApp, hero em 2 colunas, cartões em 3 colunas, equipe em 4, anúncio com coluna lateral fixa, painel com menu lateral.
+- **880 px:** cabeçalho com botão de WhatsApp, hero em 2 colunas, cartões em 3 colunas, equipe em 4, anúncio com coluna lateral (que rola com a página), painel com menu lateral.
 - **1100 px:** menu do cabeçalho em linha; abaixo disso, no botão de menu.
 - Sem rolagem horizontal em 320 px nem com zoom de 200%. Tabelas largas rolam dentro de uma caixa própria.
 
@@ -105,23 +105,27 @@ Cada componente é uma classe no CSS base. Estado, cor e variação são classe 
 | Botão só de ícone | `.icon-btn`, `.icon-btn.sq`, `.icon-btn.danger` | 44 × 44 px e `aria-label` sempre. |
 | Selo | `.chip` + `.chip-brand`, `.chip-solid`, `.chip-ok`, `.chip-warn`, `.chip-err`, `.chip-line`; filtro removível `.chip-x` | Texto e ícone; nunca só cor. |
 | Campo | `.field` > `.label` + `.input`/`.select`/`.textarea` + `.hint`/`.err-msg`; `.input-icon` | Altura 48 px, borda `--field`; erro com `aria-invalid` e `aria-describedby` apontando para `.err-msg`. |
-| Segmento | `.seg` com `<input type="radio">` dentro de `<label>` | Grupo com `role="radiogroup"` e `aria-label`; foco visível no item. |
+| Segmento | `.seg` com `<input type="radio">` dentro de `<label>` | Opções da mesma largura; a escolhida tem fundo `--soft` e linha embaixo em `--ink`. Grupo com `role="radiogroup"` e `aria-label`; foco visível no item. |
 | Caixa de seleção e cartão de opção | `.check`, `.radio-card` | Alvo de 44 px; `accent-color: var(--brand-fill)`. |
-| Alerta | `.alert` + `.alert-ok`, `.alert-warn`, `.alert-err`, `.alert-info` | Ícone e a palavra "OK.", "Atenção." ou "Corrigir." no início. Resumo de erro de formulário com `role="alert"` só depois do envio. |
+| Alerta | `.alert` + `.alert-ok`, `.alert-warn`, `.alert-err`, `.alert-info` | Sempre com ícone. No painel, o retorno de uma ação é `<Notice>` com o tom no tipo (#274): `ok` quando deu certo, `warn` quando deu certo em parte ou nada mudou, `err` quando não deu certo; erro nunca em verde. No painel, o `ok` é um toast (`.toast`, `assets/avisos.js`): aparece no alto da tela, some em 6 segundos e a página continua onde estava; sem JavaScript, fica na página. Use `okKeep` quando o sucesso pede uma providência. `warn` e `err` ficam sempre na página. O texto diz o que houve e o que fazer. Resumo de erro de formulário com `role="alert"` só depois do envio. |
 | Caixa | `.box`, `.box-soft`, `.divider` | Superfícies de agrupamento. |
 | Cabeçalho público | `.hdr-band` (faixa da cor com as cidades) + `.hdr-bar` (logotipo, nome, menu, WhatsApp); `<details class="menu">` no celular | Menu só com as páginas que existem; página atual com `aria-current="page"`. No fim, o link discreto `.nav-staff` "Área do corretor" para `/painel`, igual para todos os visitantes e com menos destaque que o WhatsApp. |
 | Cartão do imóvel | `.card` > `.card-media` (foto 4:3, `.card-badges`, `.card-count`) + `.card-body` (`.price`, `.card-title` com `.card-link`, `.loc`, `.feats`, `.also`) | Um cartão por imóvel, com todas as ofertas (#74). O título é o único link e cobre o cartão inteiro (`.card-link::after`): cursor de link e contorno de foco no cartão. A foto é decorativa (`alt=""`) porque o título está no texto. |
-| Busca | `.search`, `.search-fields`, `.type-pills`, `.filter-sum` (resumo em `<details>` no celular), `.filter-chips` | Os parâmetros da busca não mudam. |
-| Carrossel e lightbox | `.gal`, `.gal-track`, `.gal-slide`, `.gal-nav`, `.gal-full`, `.gal-thumbs`; `dialog.lb` | Ver a issue #21 e o [ADR-008 §6](../adr/adr-008-identidade-visual.md#6-javascript-só-como-melhoria-progressiva). |
+| Busca | `.search`, `.search-fields`, `details.more` ("Mais filtros"), `.more-field`, `.type-pills`, `.filter-chips` | Os parâmetros da busca não mudam. No celular aparecem finalidade, localidade e Buscar; os `.more-field` abrem em "Mais filtros", que já vem aberto com um filtro de dentro ativo (#256). Os `.more-field` ficam depois do `<details>`, não dentro dele: assim o computador mostra todos, em qualquer navegador. Filtro novo entra como mais um `.more-field`. |
+| Páginas | `.pages`, componente `Pagination` (`src/views/pagination.tsx`) | Links "Anterior" e "Próxima" com "Página 2 de 5" no meio, sem JavaScript. Com uma página só, não aparece. Na home e nos resultados, 12 imóveis por página (`?pagina=2`), cada página com canônico próprio e só a primeira no mapa do site; o link leva ao começo da lista (`#lista`). Anúncio sem foto vem depois dos que têm. |
+| Carrossel, mosaico e lightbox | `.gal`, `.gal-track`, `.gal-slide`, `.gal-nav`, `.gal-full`, `.gal-all`, `.gal-thumbs`; `dialog.lb` | Carrossel no celular. A partir de 880 px, o mesmo HTML vira um mosaico com até três fotos e "Ver N fotos" (#257). A altura do mosaico vem da altura da janela, para o preço e o WhatsApp caberem na primeira tela. Ver a issue #21 e o [ADR-008 §6](../adr/adr-008-identidade-visual.md#6-javascript-só-como-melhoria-progressiva). |
+| Preço e contato do anúncio | `.pp-aside`, `.pp-buy`, `details.visit` + `.contact-req`, `.facts` | A partir de 880 px, uma coluna lateral com preço, total mensal, WhatsApp e "Marcar uma visita", que abre o formulário e o mantém aberto se o envio tiver erro (#257). No celular, o formulário fica à vista. `.facts` é uma linha de características que quebra conforme a largura. |
 | Faixa do corretor | `.agent-band`, `.avatar` (`.av-48` a `.av-112`) | WhatsApp como ação principal. |
 | Rodapé | `.ftr`, `.ftr-bottom` | Contatos, redes, cidades e CRECI quando houver. |
 | Estado vazio | `.empty` | Ícone, frase curta e uma ação. |
-| Painel | `.pn`, `.pn-side`, `.pn-nav`, `.pn-link`, `.pn-main`, `.pn-head`, `.tabs`/`.tab`, `.seg`/`.seg-item` (alternância Lista / Etapas), `.board`/`.board-col`/`.board-card` (quadro de etapas dos contatos, #170), `.month-summary`, `.prop-row`, `.offer`, `.form-grid`, `.drop`, `.ph-grid`/`.ph-item`, `.chk` (verificações do instalador), `.steps`, `.update` | Menu lateral a partir de 880 px; abas e menu rolam na horizontal no celular. |
+| Painel | `.pn`, `.pn-side`, `.pn-nav`, `.pn-group` (com `.pn-group-title`), `.pn-link`, `.pn-bar` (item da barra inferior do celular), `.pn-count` (contatos novos), `.shortcuts`/`.shortcut` (destinos de Configurações), `.pn-main`, `.pn-head`, `.tabs`/`.tab`, `.view-switch` (alternância Lista / Etapas), `.board`/`.board-col`/`.board-card` (quadro de etapas dos contatos, #170), `.month-summary`, `.prop-row`, `.offer`, `.form-grid`, `.drop`, `.ph-grid`/`.ph-item`, `.chk` (verificações do instalador), `.steps`, `.update` | Menu lateral a partir de 880 px; no celular, barra inferior. As abas rolam na horizontal no celular. |
 | Tabela de dados | `.table-wrap` > `table.data-table`; `.num` nas colunas de números; `.cell-sub` para a linha de apoio sob o nome | `th scope="col"` no cabeçalho e `th scope="row"` no nome de cada linha. A caixa rola na horizontal no celular; a página não. |
 | Barras de proporção | `ul.bars` > `li` com `.bar-label` e `meter.bar` | O número (e a porcentagem) fica em texto; o `<meter>` é decorativo (`aria-hidden`). Sem `style=`: a largura vem de `value` e `max`. |
 | Divulgar nas redes (#172) | `.share-grid`, `.share-tabs` (com `.media-tab`), `.share-panel`, `.share-text`, `.share-previews`/`.share-preview` (`.share-feed`, `.share-story`) | As abas e os botões de copiar e compartilhar nascem do `assets/divulgar.js`; sem ele, os três textos aparecem em sequência. As prévias são `<canvas>` com `role="img"` e `aria-label`. |
-| Diálogo | `<dialog class="dlg">` + `.dlg-acts` | `showModal()`, foco inicial em "Cancelar", Esc fecha e o foco volta ao botão de origem. Sem JavaScript, a confirmação é uma página. No painel, use `ConfirmLink` e `ConfirmContent` de `src/views/panel.tsx`; o `assets/confirmar.js` monta o diálogo. |
-| Estrutura do painel | `PanelPage`, `PanelHead`, `Chip` (`src/views/panel.tsx`); `.pn`, `.pn-side`, `.pn-main`, `.tabs`, `.prop-row`, `.offer`, `.ph-grid`, `.drop`, `.list`, `.auth-card` | Menu lateral a partir de 880 px; no celular, uma faixa que rola. Os campos sem classe dos formulários do painel ganham o visual do sistema. |
+| Edição do imóvel (#251) | `.property-tabs`, `.offer-cards`/`.offer-card`, `.offer-more` ("Mais ações"), `.check-list` (o que falta no anúncio), `.ph-menu` (opções da foto; duas fotos por linha no celular), `.fold` (bloco opcional recolhido), `.field-row` | Uma página por aba. `.offer-more`, `.ph-menu` e `.fold` são `<details>`. Os dois primeiros abrem por cima da página, sem empurrar o conteúdo, e fecham com um toque fora ou Esc; no celular, as opções da foto sobem do rodapé. O município e o bairro são um campo só cada (`.combo`), que filtra a lista ao digitar. |
+| Lista de ajustes (#274) | `.item-group`, `.item-list` (`ItemList`) | Uma linha por item, inteira clicável, em duas colunas a partir de 880 px. O item salvo volta marcado, no meio da tela. Com até 10 itens, sem busca. |
+| Diálogo | `<dialog class="dlg">` + `.dlg-acts` | `showModal()`, foco inicial em "Cancelar", Esc fecha e o foco volta ao botão de origem. Sem JavaScript, a confirmação é uma página. No painel, use `ConfirmLink` e `ConfirmContent` de `src/views/panel.tsx`; o `assets/confirmar.js` monta o diálogo, com a mesma pergunta e a mesma consequência da página. |
+| Estrutura do painel | `PanelPage`, `PanelHead`, `Chip` (`src/views/panel.tsx`); `.pn`, `.pn-side`, `.pn-main`, `.tabs`, `.prop-row`, `.offer`, `.ph-grid`, `.drop`, `.list`, `.auth-card` | Menu lateral a partir de 880 px. Abaixo disso, o topo tem só o nome do site, e a barra inferior (#250) tem Início, Imóveis, Contatos, Agenda e Mais, com o mesmo HTML. A barra ocupa lugar no fim da página e reserva a área segura do celular; em tela com até 420 px de altura (teclado aberto, celular deitado) ou menos de 310 px de largura (zoom alto), deixa de ser fixa. Outro elemento fixo no rodapé do painel precisa ficar acima dela. Os campos sem classe dos formulários do painel ganham o visual do sistema. |
 
 ### Foco e movimento
 
@@ -141,9 +145,10 @@ Sprite em `/assets/icones.svg` (desenhos do Lucide, ISC), usado pelo componente 
 | `house`, `building`, `store`, `tree` | tipos de imóvel | `eye`, `eye-off` | ver no site, retirada |
 | `photo` | contagem de fotos | `check`, `check-circle`, `x-circle` | OK, disponível, corrigir |
 | `chat` | WhatsApp | `alert`, `info` | atenção, informação |
-| `phone`, `mail`, `clock`, `map` | contato | `shield`, `logout`, `users` | segurança, sair, equipe |
-| `share`, `external` | compartilhar, abrir fora | `list`, `tag`, `palette` | menu do painel |
+| `phone`, `mail`, `clock`, `map` | contato | `shield`, `logout`, `user`, `users` | segurança, sair, minha conta, equipe |
+| `share`, `external` | compartilhar, abrir fora | `list`, `tag`, `palette`, `settings` | menu e Configurações do painel |
 | `up`, `down` | subir e descer foto | `star` | foto principal |
+| `refresh` | trocar chave ou endereço | `x-circle` em botão | desligar, revogar |
 | `chevron-left`, `chevron-right`, `chevron-down` | navegação | `instagram`, `facebook`, `youtube` | redes sociais |
 
 Ícone novo: copie o desenho do Lucide 0.469.0 para um `<symbol>` em `assets/icones.svg` e acrescente o nome em `ICON_NAMES`.
@@ -157,7 +162,7 @@ Sprite em `/assets/icones.svg` (desenhos do Lucide, ISC), usado pelo componente 
 | Retrato (foto profissional, equipe, Sobre) | 400 e 800 px, 1:1 | faixa do corretor, equipe, contato |
 | Logotipo | 128 px de altura, PNG ou WebP se houver transparência | cabeçalho e rodapé, num quadrado branco (`.logo-tile`) para continuar legível no modo escuro |
 
-Toda `<img>` tem `width` e `height`; fora da primeira dobra, `loading="lazy"`. A primeira foto da página tem `fetchpriority="high"`.
+Toda `<img>` tem `width` e `height`; fora da primeira dobra, `loading="lazy"`. A primeira foto da página tem `fetchpriority="high"`. A foto de destaque da home só aparece no computador e leva também `loading="lazy"`, para o celular não a baixar (#256).
 
 ## Telas
 
@@ -179,7 +184,7 @@ Cada linha aponta para a prancheta do canvas (acesso restrito) e para a issue qu
 
 ### Capturas
 
-Telas reais com dados e imagens fictícias, tiradas com a cor padrão em 360 px e 1280 px.
+Telas reais com dados e imagens fictícias, tiradas com a cor padrão em 360 px e 1280 px, na primeira tela. As do lightbox e do modo escuro são anteriores aos cantos retos (#258).
 
 | Tela | Celular | Desktop |
 | --- | --- | --- |
@@ -213,9 +218,9 @@ Telas reais com dados e imagens fictícias, tiradas com a cor padrão em 360 px 
 ### Site público
 
 - [ ] **Cabeçalho:** menu do celular em `<details>` com `<summary aria-label="Abrir menu">`; página atual com `aria-current="page"`.
-- [ ] **Busca:** `<form role="search">` com rótulo visível em cada campo; finalidade em `role="radiogroup"`; total de resultados em `role="status"`; filtros removíveis com o nome do filtro no rótulo ("Remover filtro Casa").
+- [ ] **Busca:** `<form role="search">` com rótulo visível em cada campo; "Mais filtros" abre sem JavaScript no celular; em 390 × 844, o primeiro imóvel da home começa a aparecer sem rolagem; finalidade em `role="radiogroup"`; total de resultados em `role="status"`; filtros removíveis com o nome do filtro no rótulo ("Remover filtro Casa").
 - [ ] **Cartão:** um único link por cartão, com o título do imóvel no texto; preço com `tabular-nums`.
-- [ ] **Página do imóvel:** carrossel com `aria-roledescription="carrossel"` e slides "3 de 6"; setas e miniaturas com `aria-label`; sem autoplay; lightbox em `<dialog>` com Esc, botão "Fechar" e foco de volta em "Tela cheia"; barra de WhatsApp fixa não cobre conteúdo nem o foco.
+- [ ] **Página do imóvel:** carrossel com `aria-roledescription="carrossel"` e slides "3 de 6"; setas e miniaturas com `aria-label`; sem autoplay; lightbox em `<dialog>` com Esc, botão "Fechar" e foco de volta no link que o abriu; em 1280 × 800, preço e botão do WhatsApp sem rolagem, com ou sem fotos e vídeo; barra de WhatsApp fixa não cobre conteúdo nem o foco.
 - [ ] **Sobre:** texto com quebras de linha preservadas (`white-space: pre-line`), sem HTML do corretor.
 - [ ] **Equipe:** cada botão de WhatsApp com o nome da pessoa no rótulo ("Conversar com Ana Exemplo no WhatsApp").
 - [ ] **Contato:** links `tel:`, `mailto:`, `geo:` e de mapa web com o texto visível do contato; nenhum formulário.
@@ -224,8 +229,10 @@ Telas reais com dados e imagens fictícias, tiradas com a cor padrão em 360 px 
 ### Painel
 
 - [ ] **Entrar e instalador:** erros ligados ao campo por `aria-describedby`; verificações com ícone e as palavras OK, Atenção ou Corrigir.
-- [ ] **Lista de imóveis:** abas com `aria-current`; selos de situação e disponibilidade com ícone e texto; data da última confirmação em texto.
-- [ ] **Edição do imóvel:** cada botão de foto (subir, descer, principal, substituir, excluir) com `aria-label` que cita a posição da foto; contador de fotos em texto.
+- [ ] **Lista de imóveis:** busca (`.list-search`) com rótulo acessível, acima das abas; sem resultado, o texto buscado e "Limpar busca"; abas com `aria-current`; selos de situação e disponibilidade com ícone e texto; data da última confirmação em texto.
+- [ ] **Cadastro do imóvel (#253):** sete campos, sem rolagem em 1280 × 800 e em 390 × 844; a lista "Depois, no rascunho" diz o que fica para as abas.
+- [ ] **Edição do imóvel (#251):** uma página por aba, com `aria-current="page"`; um formulário principal por aba; erro de validação reabre a mesma aba. As ações de cada foto (principal, subir, descer, substituir, excluir) ficam no `<details class="ph-menu">` (#252), todas com `aria-label` que cita a posição da foto; contador de fotos em texto.
 - [ ] **Identidade:** escolha da cor com rótulo e valor em texto; prévia do tema não depende só de cor.
-- [ ] **Segurança:** sessões identificadas por navegador e sistema em texto.
+- [ ] **Menu:** grupos com título ligado por `aria-labelledby`; contatos novos em número e em texto para leitor de tela; item atual com `aria-current`. Na barra inferior, cada item tem ícone, texto e alvo de 44 px ou mais em 320 px, e a barra não cobre o foco (`scroll-padding-bottom`).
+- [ ] **Minha conta:** sessões identificadas por navegador e sistema em texto.
 - [ ] **Excluir:** confirmação antes de excluir, com foco inicial em "Cancelar"; sem JavaScript, uma página de confirmação.

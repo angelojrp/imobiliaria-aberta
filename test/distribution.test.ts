@@ -338,7 +338,7 @@ describe("quem recebe os contatos do site (#168)", async () => {
       expect(page.body).toMatch(/name="regra" value="rotation" checked/);
       expect(page.body).toContain(`value="${bia.memberId}" checked`);
       expect(page.body).not.toContain(`value="${duda.memberId}" checked`);
-      expect(page.body).toContain('aria-current="page">Contatos');
+      expect(page.body).toContain("<h1>Distribuição de contatos</h1>");
     });
 
     it("avisa quando o rodízio está ligado e ninguém está na fila", async () => {
@@ -408,7 +408,7 @@ describe("quem recebe os contatos do site (#168)", async () => {
     it("pede sessão, recusa o POST sem CSRF e fecha a tela para assistente e corretor", async () => {
       const anonymous = await app.inject({ url: "/painel/site/contatos" });
       expect(anonymous.statusCode).toBe(303);
-      expect(anonymous.headers.location).toBe("/entrar");
+      expect(anonymous.headers.location).toMatch(/^\/entrar(\?|$)/);
       const noSession = await app.inject({
         method: "POST",
         url: "/painel/site/contatos",
@@ -428,7 +428,7 @@ describe("quem recebe os contatos do site (#168)", async () => {
       for (const email of [users_.assistant.email, bia.email]) {
         const jar = await loginWithLink(app, mailer, email);
         expect((await browse(app, jar, { url: "/painel/site/contatos" })).statusCode).toBe(403);
-        const csrf = csrfFrom((await browse(app, jar, { url: "/painel" })).body);
+        const csrf = csrfFrom((await browse(app, jar, { url: "/painel/seguranca" })).body);
         const post = await browse(app, jar, {
           method: "POST",
           url: "/painel/site/contatos",

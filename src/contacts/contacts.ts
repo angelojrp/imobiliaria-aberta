@@ -9,6 +9,7 @@ import {
   inArray,
   isNotNull,
   isNull,
+  like,
   lt,
   or,
   type SQL,
@@ -20,6 +21,7 @@ import {
   canManageProperty,
   managedPropertiesFilter,
 } from "../catalog/access.js";
+import type { OfferPurpose, OfferStatus } from "../catalog/model.js";
 import type { Database } from "../db/client.js";
 import {
   cities,
@@ -269,6 +271,8 @@ export interface ContactSummary {
   responsibleName: string | null;
   /** Corretor que atende o pedido (#168); null: o número do site. */
   assignedName: string | null;
+  /** Oferta do anúncio de onde veio o pedido; null no pedido do proprietário. */
+  offer: { id: string; purpose: OfferPurpose; published: boolean } | null;
   /** A oferta do pedido ainda está marcada como disponível (base do "marcar como indisponível"). */
   offerAvailable: boolean;
   /** O ator mantém o imóvel (canManageProperty): pode marcar a oferta como indisponível. */
@@ -303,6 +307,9 @@ const summaryColumns = {
   responsibleName: teamMembers.name,
   assignedName: assignedMember.name,
   offerAvailable: offers.available,
+  offerId: offers.id,
+  offerPurpose: offers.purpose,
+  offerStatus: offers.status,
   propertyAuthorId: properties.createdByUserId,
   propertyResponsibleId: properties.responsibleMemberId,
   leadPurpose: ownerLeads.purpose,
@@ -333,11 +340,14 @@ function baseQuery<T extends Record<string, unknown>>(db: Database | Transaction
 /** Linha crua da consulta de resumo, antes de virar ContactSummary. */
 type SummaryRow = Omit<
   ContactSummary,
-  "name" | "propertyTitle" | "offerAvailable" | "lead" | "canManageProperty" | "nextVisit"
+  "name" | "propertyTitle" | "offer" | "offerAvailable" | "lead" | "canManageProperty" | "nextVisit"
 > & {
   name: string | null;
   propertyTitle: string | null;
   offerAvailable: boolean | null;
+  offerId: string | null;
+  offerPurpose: OfferPurpose | null;
+  offerStatus: OfferStatus | null;
   propertyAuthorId: string | null;
   propertyResponsibleId: string | null;
   leadPurpose: OwnerLead["purpose"] | null;
@@ -386,6 +396,10 @@ function toSummary(row: SummaryRow, actor: CatalogActor): ContactSummary {
     lead,
     responsibleName: row.responsibleName,
     assignedName: row.assignedName,
+    offer:
+      row.offerId !== null && row.offerPurpose !== null
+        ? { id: row.offerId, purpose: row.offerPurpose, published: row.offerStatus === "published" }
+        : null,
     offerAvailable: row.offerAvailable ?? false,
     canManageProperty:
       row.propertyId !== null &&
@@ -435,21 +449,44 @@ async function withNextVisits(
 /** Tolerância depois do início: a visita de uma hora atrás ainda é "a de hoje". */
 const VISIT_GRACE_MS = 60 * 60 * 1000;
 
-/** Máximo de contatos numa aba do painel; a tela avisa quando há mais. */
-export const CONTACT_LIST_LIMIT = 200;
+/** Contatos por página da lista do painel (#274). */
+export const CONTACT_PAGE_SIZE = 30;
 
-/** Contatos do ator numa aba, dos mais recentes aos mais antigos, até `limit`. */
+/** Termo do LIKE em qualquer posição, sem os curingas que a pessoa digitou. */
+const contains = (text: string) => `%${text.replace(/[\\%_]/g, "\\$&")}%`;
+
+/**
+ * Busca por nome (todas as palavras) ou, sem letras e com 3 dígitos ou mais,
+ * por telefone, com ou sem pontuação e o zero do DDD. Acento e caixa seguem a
+ * colação da tabela, que os ignora.
+ */
+function searchFilter(search: string): SQL | undefined {
+  if (!search) return undefined;
+  const digits = search.replace(/\D/g, "").replace(/^0(?=\d{10})/, "");
+  if (!/\p{L}/u.test(search) && digits.length >= 3) return like(contacts.phone, contains(digits));
+  return and(...search.split(" ").map((word) => like(contacts.name, contains(word))));
+}
+
+/** Contatos do ator numa aba ou numa busca, dos mais recentes aos mais antigos. */
 export async function listContacts(
   db: Database,
   actor: CatalogActor,
   filter: ContactFilter,
   now: Date = new Date(),
-  limit = CONTACT_LIST_LIMIT,
+  limit = CONTACT_PAGE_SIZE,
+  { offset = 0, search = "" }: { offset?: number; search?: string } = {},
 ): Promise<ContactSummary[]> {
   const rows = (await baseQuery(db, summaryColumns)
-    .where(and(visibleTo(actor, now), filter === "all" ? undefined : eq(contacts.status, filter)))
+    .where(
+      and(
+        visibleTo(actor, now),
+        filter === "all" ? undefined : eq(contacts.status, filter),
+        searchFilter(search),
+      ),
+    )
     .orderBy(desc(contacts.createdAt), desc(contacts.id))
-    .limit(limit)) as unknown as SummaryRow[];
+    .limit(limit)
+    .offset(offset)) as unknown as SummaryRow[];
   return withNextVisits(
     db,
     rows.map((row) => toSummary(row, actor)),
@@ -457,18 +494,56 @@ export async function listContacts(
   );
 }
 
-/** Quantos contatos o ator vê em cada etapa. */
+/**
+ * Contatos novos do ator, de quem espera há mais tempo para o mais recente: a
+ * pendência do Início (#274).
+ */
+export async function listWaitingContacts(
+  db: Database,
+  actor: CatalogActor,
+  now: Date,
+  limit: number,
+): Promise<ContactSummary[]> {
+  const rows = (await baseQuery(db, summaryColumns)
+    .where(and(visibleTo(actor, now), eq(contacts.status, "new")))
+    .orderBy(asc(contacts.createdAt), asc(contacts.id))
+    .limit(limit)) as unknown as SummaryRow[];
+  return rows.map((row) => toSummary(row, actor));
+}
+
+/**
+ * Telefones dos contatos que o ator vê, pela mesma regra da página do contato:
+ * quem só faz a visita em imóvel alheio não recebe o telefone (ADR-011 §2).
+ */
+export async function contactPhones(
+  db: Database,
+  actor: CatalogActor,
+  ids: string[],
+  now: Date,
+): Promise<Map<string, string>> {
+  if (ids.length === 0) return new Map();
+  const rows = await db
+    .select({ id: contacts.id, phone: contacts.phone })
+    .from(contacts)
+    .leftJoin(offers, eq(contacts.offerId, offers.id))
+    .leftJoin(properties, eq(offers.propertyId, properties.id))
+    .where(and(inArray(contacts.id, ids), visibleTo(actor, now)));
+  return new Map(rows.flatMap((row) => (row.phone ? [[row.id, row.phone] as const] : [])));
+}
+
+/** Quantos contatos o ator vê em cada etapa; com `search`, só os da busca. */
 export async function countContacts(
   db: Database,
   actor: CatalogActor,
   now: Date = new Date(),
+  search = "",
 ): Promise<Record<ContactStatus, number>> {
   const rows = (await db
     .select({ status: contacts.status, total: count() })
     .from(contacts)
     .leftJoin(offers, eq(contacts.offerId, offers.id))
     .leftJoin(properties, eq(offers.propertyId, properties.id))
-    .where(visibleTo(actor, now))
+    .where(and(visibleTo(actor, now), searchFilter(search)))
     .groupBy(contacts.status)) as { status: ContactStatus; total: number }[];
   const totals: Record<ContactStatus, number> = {
     new: 0,
@@ -480,6 +555,26 @@ export async function countContacts(
   };
   for (const row of rows) if (row.status in totals) totals[row.status] = Number(row.total);
   return totals;
+}
+
+/**
+ * Contatos novos que o ator vê, para o menu do painel (#249): a mesma regra de
+ * countContacts, inclusive o pedido do proprietário. Roda em toda tela, então
+ * lê só a etapa "new" (pelo índice) e só junta o imóvel para o corretor.
+ */
+export async function countNewContacts(
+  db: Database,
+  actor: CatalogActor,
+  now: Date = new Date(),
+): Promise<number> {
+  const query = db.select({ total: count() }).from(contacts).$dynamic();
+  if (managedPropertiesFilter(actor)) {
+    query
+      .leftJoin(offers, eq(contacts.offerId, offers.id))
+      .leftJoin(properties, eq(offers.propertyId, properties.id));
+  }
+  const [row] = await query.where(and(eq(contacts.status, "new"), visibleTo(actor, now)));
+  return Number(row?.total ?? 0);
 }
 
 /** Resumo do mês corrente (#170), no calendário de Brasília. */
@@ -660,6 +755,7 @@ export type StageResult = "changed" | "unchanged" | "reason-required" | "not-fou
  * Muda a etapa (#170). Encerrar (fechado ou perdido) marca o início do prazo
  * de 6 meses; reabrir o limpa, junto com o motivo. "Perdido" exige um dos
  * cinco motivos: sem ele, nada muda. O motivo de outra etapa é descartado.
+ * Com `from`, só muda o contato que ainda está nessa etapa.
  */
 export async function setContactStage(
   db: Database,
@@ -667,6 +763,7 @@ export async function setContactStage(
   status: ContactStatus,
   lostReason: string | null,
   now: Date = new Date(),
+  from?: ContactStatus,
 ): Promise<StageResult> {
   let reason: LostReason | null = null;
   if (status === "lost") {
@@ -681,6 +778,7 @@ export async function setContactStage(
       .limit(1)
       .for("update");
     if (!current) return "not-found";
+    if (from && current.status !== from) return "unchanged";
     if (current.status === status && current.lostReason === reason) return "unchanged";
     const ended = ENDED_STATUSES.includes(status);
     const keepClosedAt = current.status === status;

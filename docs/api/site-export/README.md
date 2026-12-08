@@ -23,7 +23,7 @@ Fica de fora: usuários, sessões e passkeys, e-mail de envio, chaves do marketp
 ## Importação
 
 - Acrescenta e não apaga nada. Imóveis, ofertas, demandas e pessoas da equipe mantêm o `id`; o que já existe é pulado. Enviar o mesmo arquivo de novo continua uma importação interrompida.
-- Bairros são casados por município e nome; campos adicionais, por tipo e nome. A demanda cita o bairro pelo `id` do pacote; se o bairro não entrar, a demanda é pulada.
+- Bairros são casados por município e nome, e os endereços que tinham no site de origem levam à página deles; campos adicionais, por tipo e nome. A demanda cita o bairro pelo `id` do pacote; se o bairro não entrar, a demanda é pulada.
 - A demanda entra sem quem a cadastrou, porque os acessos não vão no pacote: no site novo, só o dono e o assistente a veem.
 - Cada registro passa pelas regras do painel. O que não passa é pulado e aparece no relatório da tela.
 - O pacote inteiro é recusado quando não é ZIP, não tem um `manifest.json` deste formato, vem de um MAJOR mais novo ou tem `data.json` ilegível.
@@ -37,5 +37,6 @@ Fica de fora: usuários, sessões e passkeys, e-mail de envio, chaves do marketp
 | 1.0 | Primeira versão (#25). |
 | 1.1 | `demands` em `data.json` e `counts.demands` no manifest, opcionais (#28). |
 | 1.2 | `videoUrl` e `tourUrl` em cada imóvel, opcionais (#173). |
+| 1.3 | `previousSlugs` em cada bairro, opcional: os endereços antigos da página (#274). |
 
 Um campo novo e opcional sobe o MINOR; a instalação ignora os campos que não conhece. Tirar um campo ou mudar o tipo ou o sentido dele sobe o MAJOR, e a instalação mais antiga recusa o pacote.

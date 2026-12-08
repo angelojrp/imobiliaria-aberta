@@ -138,7 +138,9 @@ describe("site de demonstração", () => {
     expect(home.statusCode).toBe(200);
     expect(home.headers["x-robots-tag"]).toBe("noindex");
     expect(home.body).toContain("Site de demonstração.");
-    for (const property of data.properties) expect(home.body).toContain(property.title);
+    // São 12 imóveis por página: o catálogo inteiro cabe em duas.
+    const catalog = home.body + (await ctx.app.inject("/?pagina=2")).body;
+    for (const property of data.properties) expect(catalog).toContain(property.title);
 
     const search = await ctx.app.inject("/?finalidade=rent&tipo=commercial");
     expect(search.body).toContain("Loja térrea de 40 m²");
@@ -217,7 +219,7 @@ describe("site de demonstração", () => {
         .map((photo) => photo.key)
         .sort();
     const before = await keys();
-    expect(before).toHaveLength(32);
+    expect(before).toHaveLength(64);
     const visit = async () => {
       await ctx.app.inject("/healthz");
       await ctx.app.demo?.idle();
@@ -236,7 +238,7 @@ describe("site de demonstração", () => {
 
     now = new Date(now.getTime() + 1);
     await visit();
-    expect(await total(properties)).toBe(8);
+    expect(await total(properties)).toBe(16);
     expect(await keys()).toEqual(before);
     expect(await total(contacts)).toBe(0);
   });
@@ -249,7 +251,7 @@ describe("site de demonstração", () => {
       .set({ value: JSON.stringify({ at: now.getTime(), fingerprint: "versao-anterior" }) })
       .where(eq(appSettings.key, DEMO_MARKER));
     await start();
-    expect(await total(properties)).toBe(8);
+    expect(await total(properties)).toBe(16);
   });
 
   it("conta as datas dos anúncios a partir da restauração", async () => {
@@ -281,7 +283,7 @@ describe("site de demonstração", () => {
     });
     now = new Date(now.getTime() + RESTORE_INTERVAL_MS);
     await expect(start()).rejects.toThrow(DemoRefused);
-    expect(await total(properties)).toBe(8);
+    expect(await total(properties)).toBe(16);
   });
 });
 

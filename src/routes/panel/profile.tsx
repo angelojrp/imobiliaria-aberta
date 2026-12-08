@@ -19,9 +19,24 @@ import {
   type TeamMember,
   updateMemberContact,
 } from "../../site/team.js";
-import { CsrfField, Notice, Section } from "../../views/forms.js";
+import {
+  CsrfField,
+  err,
+  FieldError,
+  invalidAttrs,
+  NOT_SAVED,
+  NOT_SAVED_FIELDS,
+  Notice,
+  type NoticeMessage,
+  noticeFor,
+  ok,
+  Section,
+  warn,
+} from "../../views/forms.js";
 import { Icon } from "../../views/icons.js";
 import {
+  ACCOUNT_BACK,
+  type Confirmation,
   ConfirmContent,
   ConfirmLink,
   PanelHead,
@@ -34,17 +49,23 @@ import { imageFilePattern, requestedImage, sendStoredImage } from "../photos.js"
 import { panelOf } from "./context.js";
 import { REJECTIONS, UPLOAD_ERRORS, uploadedFile } from "./site.js";
 
+const REMOVE_PHOTO: Confirmation = {
+  title: "Remover a sua foto?",
+  text: "A foto sai do site e é apagada. Não dá para desfazer.",
+  confirmLabel: "Remover",
+};
+
 /** Endereço do próprio perfil no painel. */
 const BASE = "/painel/perfil";
 /** Fotos do próprio perfil no painel, só da pessoa ligada ao acesso. */
 const PHOTO_PREFIX = `${BASE}/fotos`;
 
 const NOTICES = {
-  "perfil-salvo": "Dados salvos. O site já usa o WhatsApp novo nos seus anúncios.",
-  "foto-salva": "Foto salva.",
-  "foto-removida": "Foto removida.",
-  "sem-foto": "Não havia foto para remover.",
-} as const;
+  "perfil-salvo": ok("Dados salvos. O site já usa o WhatsApp novo nos seus anúncios."),
+  "foto-salva": ok("Foto salva."),
+  "foto-removida": ok("Foto removida."),
+  "sem-foto": warn("Não havia foto para remover."),
+} satisfies Record<string, NoticeMessage>;
 type NoticeCode = keyof typeof NOTICES;
 
 const Query = Type.Object(
@@ -81,16 +102,6 @@ function valuesOf(member: TeamMember): ContactInput {
   };
 }
 
-function FieldError({ message }: { message: string | undefined }): JSX.Element {
-  return message ? (
-    <span role="alert" safe>
-      {` ${message}`}
-    </span>
-  ) : (
-    ""
-  );
-}
-
 function ProfilePage({
   shell,
   member,
@@ -102,7 +113,7 @@ function ProfilePage({
 }: {
   shell: PanelShell;
   member: TeamMember;
-  notice?: string | undefined;
+  notice?: NoticeMessage | undefined;
   values?: ContactInput;
   errors?: MemberErrors;
   photoError?: string;
@@ -110,25 +121,24 @@ function ProfilePage({
 }): JSX.Element {
   const csrf = shell.csrf;
   const form = values ?? valuesOf(member);
+  // No topo: quem envia do fim da página vê o resultado na primeira tela.
+  const failure = photoError
+    ? err(`A foto não foi salva. ${photoError}`)
+    : invalidForm
+      ? NOT_SAVED
+      : Object.keys(errors).length > 0
+        ? NOT_SAVED_FIELDS
+        : undefined;
   return (
-    <PanelPage shell={shell} title="Meu perfil" current="perfil">
-      <PanelHead title="Meu perfil" />
-      <Notice message={notice} />
+    <PanelPage shell={shell} title="Meu perfil" current="conta">
+      <PanelHead title="Meu perfil" back={ACCOUNT_BACK} />
+      <Notice notice={failure ?? notice} />
       <p class="t2">
         Você aparece na Equipe como <b safe>{member.name}</b>
         {member.isPublic ? "." : ", oculto no site."} O nome, a função e a visibilidade no site
         ficam com o dono.
       </p>
       <Section title="Contatos">
-        {invalidForm ? (
-          <p class="alert alert-err" role="alert">
-            Nada foi salvo. Confira os dados e envie de novo.
-          </p>
-        ) : Object.keys(errors).length > 0 ? (
-          <p role="alert">Nada foi salvo. Corrija os campos indicados.</p>
-        ) : (
-          ""
-        )}
         <form method="post" action={BASE} class="pn-form">
           <CsrfField token={csrf} />
           <p>
@@ -136,6 +146,7 @@ function ProfilePage({
               WhatsApp com DDD{" "}
               <input
                 name="whatsapp"
+                {...invalidAttrs("campo-whatsapp-erro", errors.whatsapp)}
                 type="tel"
                 value={form.whatsapp}
                 maxlength="25"
@@ -143,7 +154,7 @@ function ProfilePage({
                 required
               />
             </label>
-            <FieldError message={errors.whatsapp} />
+            <FieldError id="campo-whatsapp-erro" message={errors.whatsapp} />
           </p>
           <p class="hint">Os contatos dos anúncios dos quais você é o responsável vão para ele.</p>
           <p>
@@ -151,25 +162,27 @@ function ProfilePage({
               Instagram (opcional){" "}
               <input
                 name="instagram"
+                {...invalidAttrs("campo-instagram-erro", errors.instagram)}
                 type="url"
                 value={form.instagram}
                 maxlength="300"
                 placeholder="https://instagram.com/..."
               />
             </label>
-            <FieldError message={errors.instagram} />
+            <FieldError id="campo-instagram-erro" message={errors.instagram} />
           </p>
           <p>
             <label>
               CRECI (opcional){" "}
               <input
                 name="creci"
+                {...invalidAttrs("campo-creci-erro", errors.creci)}
                 value={form.creci}
                 maxlength={String(MEMBER_CRECI_MAX)}
                 placeholder={CRECI_PLACEHOLDER}
               />
             </label>
-            <FieldError message={errors.creci} />
+            <FieldError id="campo-creci-erro" message={errors.creci} />
           </p>
           <button type="submit" class="btn btn-primary">
             Salvar
@@ -177,14 +190,7 @@ function ProfilePage({
         </form>
       </Section>
       <Section title="Foto">
-        <p>Prefira uma foto quadrada, de rosto. O site apaga os metadados da imagem.</p>
-        {photoError ? (
-          <p class="alert alert-err" role="alert" safe>
-            {`A foto não foi salva. ${photoError}`}
-          </p>
-        ) : (
-          ""
-        )}
+        <p>Prefira uma foto quadrada, de rosto. O site apaga a localização e os dados da câmera.</p>
         <div class="member-preview">
           <MemberPhoto member={member} size={160} prefix={PHOTO_PREFIX} />
         </div>
@@ -200,12 +206,11 @@ function ProfilePage({
         </form>
         {member.photoKey ? (
           <ConfirmLink
+            {...REMOVE_PHOTO}
             href={`${BASE}/foto/excluir`}
             action={`${BASE}/foto/remover`}
             csrf={csrf}
-            message="Remover a sua foto?"
             label="Remover foto"
-            confirmLabel="Remover"
           />
         ) : (
           ""
@@ -218,8 +223,8 @@ function ProfilePage({
 /** Corretor sem pessoa da Equipe (o dono a excluiu): nada a editar. */
 function UnlinkedPage({ shell }: { shell: PanelShell }): JSX.Element {
   return (
-    <PanelPage shell={shell} title="Meu perfil" current="perfil">
-      <PanelHead title="Meu perfil" />
+    <PanelPage shell={shell} title="Meu perfil" current="conta">
+      <PanelHead title="Meu perfil" back={ACCOUNT_BACK} />
       <div class="alert alert-info" role="status">
         <Icon name="info" />
         <span>
@@ -258,7 +263,7 @@ export const profileRoutes: FastifyPluginAsyncTypebox<ProfileRoutesOptions> = as
   // Só o corretor tem uma pessoa da Equipe ligada ao acesso.
   app.addHook("onRequest", async (request, reply) => {
     if (panelOf(request).user.role !== "broker") {
-      return reply.code(403).type("text/plain; charset=utf-8").send("Tela do perfil do corretor.");
+      return reply.errorPage("broker-only");
     }
   });
 
@@ -270,8 +275,7 @@ export const profileRoutes: FastifyPluginAsyncTypebox<ProfileRoutesOptions> = as
     );
   const back = (reply: FastifyReply, notice: NoticeCode) =>
     reply.redirect(`${BASE}?aviso=${notice}`, 303);
-  const noticeOf = (code: string | undefined) =>
-    code && code in NOTICES ? NOTICES[code as NoticeCode] : undefined;
+  const noticeOf = (code: string | undefined) => noticeFor(NOTICES, code);
   /** Pessoa ligada ao corretor desta requisição, ou null. */
   const ownMember = async (request: FastifyRequest) => {
     const { memberId } = panelOf(request);
@@ -384,14 +388,12 @@ export const profileRoutes: FastifyPluginAsyncTypebox<ProfileRoutesOptions> = as
     const shell = await shellOf(reply);
     return html(
       reply,
-      <PanelPage shell={shell} title="Remover foto" current="perfil">
+      <PanelPage shell={shell} title="Remover foto" current="conta">
         <ConfirmContent
-          title="Remover a sua foto?"
-          text="A foto sai do site e do armazenamento, com as versões reduzidas. Não dá para desfazer."
+          {...REMOVE_PHOTO}
           action={`${BASE}/foto/remover`}
           csrf={shell.csrf}
           cancelHref={BASE}
-          confirmLabel="Remover"
         />
       </PanelPage>,
     );

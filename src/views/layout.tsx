@@ -36,6 +36,8 @@ export type LayoutProps = PropsWithChildren<{
    * escolha do dono.
    */
   appearance?: Appearance;
+  /** Usa a tela toda nos celulares sem botão físico; o CSS reserva a área segura (#250). */
+  edgeToEdge?: boolean;
 }>;
 
 export function Layout({
@@ -44,6 +46,7 @@ export function Layout({
   ogImage,
   meta,
   appearance = "clara",
+  edgeToEdge = false,
   children,
 }: LayoutProps): JSX.Element {
   const image = meta?.ogImage ?? ogImage;
@@ -53,7 +56,10 @@ export function Layout({
       <html lang="pt-BR" data-aparencia={appearance === "auto" ? undefined : appearance}>
         <head>
           <meta charset="utf-8" />
-          <meta name="viewport" content="width=device-width, initial-scale=1" />
+          <meta
+            name="viewport"
+            content={`width=device-width, initial-scale=1${edgeToEdge ? ", viewport-fit=cover" : ""}`}
+          />
           <title safe>{title}</title>
           {meta ? (
             <>

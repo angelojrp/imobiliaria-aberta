@@ -764,7 +764,7 @@ describe("wizard automático: e-mail de envio", () => {
     expect(Object.keys(api.envOf(domain)).some((key) => key.startsWith("SMTP_"))).toBe(false);
     expect(w.$('#a-progress [data-step="email"]').textContent).toContain("pulada");
     expect(w.$("#a-notes").textContent).toContain(`${domain} não tem e-mail na hospedagem`);
-    expect(w.$("#a-notes").textContent).toContain("Painel › E-mail de envio");
+    expect(w.$("#a-notes").textContent).toContain("Painel › Configurações › E-mails e avisos");
   });
 
   it("com o e-mail ainda não ativado, orienta a ativação no painel", async () => {

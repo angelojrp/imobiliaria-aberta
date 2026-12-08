@@ -140,9 +140,9 @@ describe("relatório ao proprietário por link privado (#177)", async () => {
     });
   }
 
-  /** Clica em "Enviar relatório ao proprietário" e devolve a chave mostrada na aba. */
+  /** Clica em "Gerar link do relatório" e devolve a chave mostrada na aba. */
   async function generate(jar: CookieJar, id: string) {
-    const page = await browse(app, jar, { url: `/painel/imoveis/${id}` });
+    const page = await browse(app, jar, { url: `/painel/imoveis/${id}/proprietario` });
     const response = await browse(app, jar, {
       method: "POST",
       url: `/painel/imoveis/${id}/proprietario/relatorio`,
@@ -150,7 +150,7 @@ describe("relatório ao proprietário por link privado (#177)", async () => {
     });
     expect(response.statusCode).toBe(303);
     expect(response.headers.location).toBe(
-      `/painel/imoveis/${id}?aviso=relatorio-gerado#proprietario`,
+      `/painel/imoveis/${id}/proprietario?aviso=relatorio-gerado`,
     );
     const tab = await browse(app, jar, { url: String(response.headers.location) });
     const match = tab.body.match(/value="https:\/\/[^"/]+\/relatorio\?chave=([A-Za-z0-9_-]{43})"/);
@@ -165,8 +165,8 @@ describe("relatório ao proprietário por link privado (#177)", async () => {
       const { id } = await seedProperty();
       await seedOwner(id);
       const jar = await loginWithLink(app, mailer, team.owner.email);
-      const before = await browse(app, jar, { url: `/painel/imoveis/${id}` });
-      expect(before.body).toContain("Enviar relatório ao proprietário");
+      const before = await browse(app, jar, { url: `/painel/imoveis/${id}/proprietario` });
+      expect(before.body).toContain("Gerar link do relatório");
       expect(before.body).not.toContain("/relatorio?chave=");
 
       const { key, tab } = await generate(jar, id);
@@ -204,7 +204,7 @@ describe("relatório ao proprietário por link privado (#177)", async () => {
       expect(post.statusCode).toBe(401);
       const get = await app.inject({ url: `/painel/imoveis/${id}/proprietario/relatorio/revogar` });
       expect(get.statusCode).toBe(303);
-      expect(get.headers.location).toBe("/entrar");
+      expect(get.headers.location).toMatch(/^\/entrar(\?|$)/);
       expect(await db.select().from(ownerReportLinks)).toHaveLength(0);
     });
 
@@ -262,9 +262,9 @@ describe("relatório ao proprietário por link privado (#177)", async () => {
         .set({ expiresAt: new Date(Date.now() - 1000) })
         .where(eq(ownerReportLinks.propertyId, id));
       expect((await open(key)).statusCode).toBe(404);
-      const tab = await browse(app, jar, { url: `/painel/imoveis/${id}` });
+      const tab = await browse(app, jar, { url: `/painel/imoveis/${id}/proprietario` });
       expect(tab.body).toContain("O link anterior venceu em");
-      expect(tab.body).toContain("Enviar relatório ao proprietário");
+      expect(tab.body).toContain("Gerar link do relatório");
       expect(tab.body).not.toContain(key);
     });
 
@@ -284,7 +284,7 @@ describe("relatório ao proprietário por link privado (#177)", async () => {
       });
       expect(revoked.statusCode).toBe(303);
       expect(revoked.headers.location).toBe(
-        `/painel/imoveis/${id}?aviso=relatorio-revogado#proprietario`,
+        `/painel/imoveis/${id}/proprietario?aviso=relatorio-revogado`,
       );
       expect((await open(key)).statusCode).toBe(404);
       expect(await db.select().from(ownerReportLinks)).toHaveLength(0);
@@ -337,13 +337,13 @@ describe("relatório ao proprietário por link privado (#177)", async () => {
       try {
         const { id } = await seedProperty();
         const jar = await loginWithLink(logged.app, logged.mailer, team.owner.email);
-        const page = await browse(logged.app, jar, { url: `/painel/imoveis/${id}` });
+        const page = await browse(logged.app, jar, { url: `/painel/imoveis/${id}/proprietario` });
         await browse(logged.app, jar, {
           method: "POST",
           url: `/painel/imoveis/${id}/proprietario/relatorio`,
           form: { _csrf: csrfFrom(page.body) },
         });
-        const tab = await browse(logged.app, jar, { url: `/painel/imoveis/${id}` });
+        const tab = await browse(logged.app, jar, { url: `/painel/imoveis/${id}/proprietario` });
         key = tab.body.match(/relatorio\?chave=([A-Za-z0-9_-]{43})/)?.[1] ?? "";
         expect(key).not.toBe("");
         const response = await logged.app.inject({ url: `/relatorio?chave=${key}` });
@@ -500,7 +500,7 @@ describe("relatório ao proprietário por link privado (#177)", async () => {
       const { id, offerId } = await seedProperty();
       const jar = await loginWithLink(app, mailer, team.owner.email);
       for (let i = 0; i < 2; i += 1) {
-        const page = await browse(app, jar, { url: `/painel/imoveis/${id}` });
+        const page = await browse(app, jar, { url: `/painel/imoveis/${id}/proprietario` });
         const response = await browse(app, jar, {
           method: "POST",
           url: `/painel/imoveis/${id}/ofertas/${offerId}/disponivel`,
@@ -508,7 +508,7 @@ describe("relatório ao proprietário por link privado (#177)", async () => {
         });
         expect(response.statusCode).toBe(303);
       }
-      const page = await browse(app, jar, { url: `/painel/imoveis/${id}` });
+      const page = await browse(app, jar, { url: `/painel/imoveis/${id}/proprietario` });
       await browse(app, jar, {
         method: "POST",
         url: `/painel/imoveis/${id}/ofertas/${offerId}/indisponivel`,

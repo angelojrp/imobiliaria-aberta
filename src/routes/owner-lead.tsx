@@ -25,6 +25,7 @@ import { saveOwnerLead } from "../contacts/owner-leads.js";
 import type { Database } from "../db/client.js";
 import { type SiteIdentity, type SiteSettings, whatsappUrl } from "../site/settings.js";
 import { isTrafficSource, SOURCE_PARAM, trafficSource } from "../stats/model.js";
+import { ERRORS_SCRIPT } from "../views/forms.js";
 import {
   OWNER_LEAD_CITIES_PATH,
   OwnerLeadBlock,
@@ -136,7 +137,7 @@ export const ownerLeadRoutes: FastifyPluginAsyncTypebox<OwnerLeadOptions> = asyn
         identity={identity}
         title={`Anuncie seu imóvel · ${identity.name}`}
         current="anuncie"
-        scripts={state.mode === "form" ? [assetUrl(CITY_SCRIPT)] : []}
+        scripts={state.mode === "form" ? [assetUrl(CITY_SCRIPT), assetUrl(ERRORS_SCRIPT)] : []}
         meta={{
           description: `Quer vender, alugar ou avaliar o seu imóvel? Conte como ele é, e ${identity.name} entra em contato.`,
           canonical: new URL(OWNER_LEAD_PATH, baseUrl).href,

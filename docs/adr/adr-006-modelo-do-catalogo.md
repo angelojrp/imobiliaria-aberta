@@ -97,7 +97,7 @@ Dono e assistente cadastram, editam, publicam e retiram ofertas de todos os imó
 ### Negativas / trade-offs
 
 - Os códigos fechados exigem validação na aplicação, porque o banco aceita qualquer texto na coluna.
-- O formulário de cadastro junta imóvel e primeira oferta; a segunda oferta é criada na página do imóvel.
+- O formulário de cadastro junta imóvel e primeira oferta; a segunda oferta é criada na página do imóvel. Desde a [#253](#atualização--rascunho-com-7-campos-253), ele pede só o essencial.
 - Sem exclusão, imóveis cadastrados por engano ficam no painel como rascunho.
 
 ---
@@ -169,7 +169,7 @@ O município do imóvel era texto livre. O mesmo lugar aparecia escrito de jeito
 
 **Tabelas de referência.** `states` (sigla, código do IBGE de 2 dígitos e nome) e `cities` (código do IBGE de 7 dígitos, nome oficial e UF) guardam a lista oficial do IBGE. A fonte são os arquivos versionados [`data/ibge/`](../../data/ibge/README.md), com a data de referência e a licença; a migração 0011 cria as tabelas e a 0012, gerada desses arquivos por `scripts/ibge-localidades.ts`, as carrega com `INSERT ... ON DUPLICATE KEY UPDATE` pelo código do IBGE. Rodar a carga de novo não duplica nada, e o site no ar nunca consulta o IBGE. Quando o IBGE criar ou renomear um município, o mesmo script baixa a lista e gera uma migração nova.
 
-**Imóvel.** A coluna `city_code` (referência a `cities`, sem cascata) é a fonte do município: o nome e a UF exibidos vêm da tabela, e o site mostra "Município – UF". O formulário tem a UF e o município; o imóvel só é salvo com um município da lista e da UF escolhida. Sem JavaScript, o botão "Atualizar municípios" remonta o formulário com a lista da UF; com JavaScript, a lista muda ao escolher a UF e ganha um campo de busca. A precisão de localização não muda: o município aparece em todos os níveis.
+**Imóvel.** A coluna `city_code` (referência a `cities`, sem cascata) é a fonte do município: o nome e a UF exibidos vêm da tabela, e o site mostra "Município – UF". O formulário tem a UF e o município; o imóvel só é salvo com um município da lista e da UF escolhida. Sem JavaScript, o botão "Atualizar municípios" remonta o formulário com a lista da UF; com JavaScript, a lista muda ao escolher a UF, e o próprio campo do município filtra a lista ao digitar. A precisão de localização não muda: o município aparece em todos os níveis.
 
 **UF padrão do site.** O dono escolhe a UF padrão na identidade do site (`site.state`). O formulário do imóvel já começa nela.
 
@@ -200,7 +200,7 @@ As condições são `boolean NOT NULL DEFAULT false`: desmarcada e "nunca inform
 - **Só o que vale para a finalidade:** `parseTerms` descarta as condições de outra finalidade (marcar "aceita animais" numa venda não grava nada), e `markedConditions` repete o corte na leitura.
 - **Anúncio:** o bloco "Quanto custa por mês" mostra condomínio e IPTU por mês e, no aluguel, o **total estimado** (aluguel + condomínio + IPTU mensal, `monthlyCosts`). Na venda não há total: o preço é único. O bloco some quando a oferta não tem condomínio nem IPTU, como nas ofertas antigas. A lista "Condições" mostra só as marcadas. O cartão de aluguel da busca traz o total mensal.
 - **Busca:** dois filtros, `financiamento=1` (vendas que aceitam financiamento) e `animais=1` (aluguéis que aceitam animais). A consulta confere a finalidade além da marcação. Num imóvel com venda e aluguel, o filtro tira da lista a oferta que não combina e destaca a que combina. Os dois juntos não encontram nada, pois as condições são de finalidades diferentes.
-- **Painel:** o formulário de imóvel novo e o de oferta nova recebem os campos; a oferta existente ganha "Custos e condições" em `POST /painel/imoveis/:id/ofertas/:offerId/custos`, sob a checagem de escopo do corretor.
+- **Painel:** o formulário de imóvel novo e o de oferta nova recebem os campos; a oferta existente ganha "Custos e condições" em `POST /painel/imoveis/:id/ofertas/:offerId/custos`, sob a checagem de escopo do corretor. Desde a [#251](#atualização--edição-em-abas-251), preço, custos e condições vão juntos em `POST …/ofertas/:offerId`.
 
 **Alternativas consideradas:**
 
@@ -224,7 +224,7 @@ O [mapeamento VRSync e RESO](../research/vrsync-reso-mapping.md) revisou o vocab
 
 Quem procura imóvel busca pelo bairro ou pela praia, e o site só tinha a busca geral. Com o bairro em texto livre, o mesmo lugar aparecia escrito de jeitos diferentes ("Centro", "centro", "Centro Histórico"), e não havia como montar uma página por bairro nem pôr cada uma no mapa do site (#152).
 
-**Lista de bairros.** A tabela `neighborhoods` guarda a lista que o dono mantém: `id`, `city_code` (o município da lista do IBGE, sem cascata), `name`, `slug` (o endereço da página, único no site) e `description` (um texto curto, até 600 caracteres, opcional). O bairro pertence a um município, porque o mesmo nome se repete entre municípios e o site pode atender mais de um. O nome é único no município sem diferença de acento, caixa ou espaços; a conferência é feita na aplicação, como a da busca (`normalizeSearchText`), porque as colações diferem entre MySQL e MariaDB. O endereço vem do nome ("Arraial d'Ajuda" → `arraial-d-ajuda`); se outro bairro já o usa, ganha o município (`centro-santa-cruz-cabralia`) e, em último caso, um número. Renomear o bairro muda o endereço.
+**Lista de bairros.** A tabela `neighborhoods` guarda a lista que o dono mantém: `id`, `city_code` (o município da lista do IBGE, sem cascata), `name`, `slug` (o endereço da página, único no site) e `description` (um texto curto, até 600 caracteres, opcional). O bairro pertence a um município, porque o mesmo nome se repete entre municípios e o site pode atender mais de um. O nome é único no município sem diferença de acento, caixa ou espaços; a conferência é feita na aplicação, como a da busca (`normalizeSearchText`), porque as colações diferem entre MySQL e MariaDB. O endereço vem do nome ("Arraial d'Ajuda" → `arraial-d-ajuda`); se outro bairro já o usa, ganha o município (`centro-santa-cruz-cabralia`) e, em último caso, um número. Renomear o bairro muda o endereço, e o antigo redireciona ([#274](#atualização--unir-bairros-e-endereços-antigos-274)).
 
 **Imóvel.** A coluna `neighborhood_id` (referência a `neighborhoods`, sem cascata) é a fonte do bairro: o site mostra o nome da lista. A coluna `neighborhood` passa a guardar só o texto antigo, enquanto `neighborhood_id` é nulo. O formulário do imóvel escolhe o bairro numa lista com os bairros de todos os municípios, agrupados por município, que funciona sem JavaScript; o servidor confere que o bairro é do município escolhido. Escolher um bairro apaga o texto antigo. A precisão de localização não muda: `neighborhood` agora exige um bairro da lista.
 
@@ -246,10 +246,21 @@ Quem procura imóvel busca pelo bairro ou pela praia, e o site só tinha a busca
 - *Lista de bairros sem município:* rejeitada. "Centro" existe em quase todo município, e o site pode atender mais de um.
 - *Deixar o texto antigo solto até o dono confirmar cada imóvel:* rejeitada. As páginas de bairro nasceriam vazias e o dono teria de recadastrar o que já digitou. Criar a lista a partir dos textos preserva o trabalho; juntar grafias diferentes fica com o dono, renomeando.
 - *Conferir o nome único com um índice no banco:* rejeitada. A comparação sem acento dependeria da colação, que difere entre MySQL e MariaDB. O índice único fica no endereço, que já é normalizado.
-- *Endereço fixo, que não muda ao renomear:* rejeitada por ora. Um endereço que não acompanha o nome confunde quem compartilha o link; renomear é raro, e o mapa do site leva o endereço novo na próxima leitura.
+- *Endereço fixo, que não muda ao renomear:* rejeitada por ora. Um endereço que não acompanha o nome confunde quem compartilha o link; desde a #274, o endereço antigo redireciona para o novo.
 - *Página com todos os imóveis do bairro, sem a busca:* rejeitada. A busca já tem os filtros de finalidade, tipo e condições; a página do bairro apresenta e leva até ela.
 
-Fora do escopo: juntar dois bairros da lista, mapa ou polígono do bairro e o bairro no feed dos portais (#174), que o [mapeamento VRSync e RESO](../research/vrsync-reso-mapping.md) aponta como lacuna.
+Fora do escopo: mapa ou polígono do bairro e o bairro no feed dos portais (#174), que o [mapeamento VRSync e RESO](../research/vrsync-reso-mapping.md) aponta como lacuna.
+
+## Atualização — unir bairros e endereços antigos (#274)
+
+A lista juntava grafias diferentes do mesmo bairro ("S. José" e "São José"), sem jeito de uni-las, e renomear um bairro quebrava os links já compartilhados.
+
+- **Unir:** `mergeNeighborhoods` passa imóveis, demandas e alertas de um bairro para outro do mesmo município, numa transação, e tira o primeiro da lista. O dono confere os números antes. Os parecidos são só uma sugestão (`similarityKey`: abreviações, acento e partículas; numeral diferente separa).
+- **Alertas:** cada inscrição continua sendo a mesma linha, para o link de descadastro já enviado valer. Quem se inscreveu pode receber os imóveis que já estavam no outro bairro.
+- **Endereços antigos:** a tabela `neighborhood_slugs` (migração 0034) guarda o endereço de antes do novo nome e o do bairro unido. `/bairros/<antigo>` e `/?bairro=<antigo>` respondem 301 para o atual, com `no-cache`, porque um bairro novo pode passar a usar o endereço: o atual sempre vence. Sem página pública no destino, `/bairros/<antigo>` responde 404, como o atual. Vão na exportação (formato 1.3).
+- **Bairro que falta:** no cadastro e na aba Localização, o dono escreve o nome e o bairro nasce ao salvar; o igual é aproveitado. A regra de quem pode fica em `canCreateNeighborhoods`.
+- **Município inicial:** imóvel, demanda e bairro novos começam no município do último imóvel da pessoa ou, sem ele, na primeira cidade de atuação da Identidade que estiver na UF padrão.
+- **Excluir:** continua só para bairro sem imóveis; a confirmação diz quantas demandas ficam sem bairro e quantos alertas se perdem.
 
 ## Atualização — CEP e subtipo (#174)
 
@@ -278,3 +289,18 @@ Fora do escopo: mostrar o subtipo no site e levá-lo, com o CEP, ao feed própri
 
 - *Tipos novos em vez de subtipo:* rejeitada. Multiplicaria os atalhos e os filtros da busca por valores que só os portais distinguem.
 - *CEP só a partir da precisão `reference`, também nos portais:* rejeitada. A precisão mais usada é `neighborhood`, e quase nenhuma oferta iria aos portais sem expor a referência no site.
+
+## Atualização — edição em abas (#251)
+
+A página do imóvel empilhava todos os formulários, e salvar um perdia o que estava digitado nos outros. A edição passa a ter seis abas (Resumo, Preço e condições, Dados, Fotos e vídeo, Localização e Proprietário), cada uma com endereço próprio, montada no servidor. O banco não muda.
+
+- **Gravação por aba:** os dados (com os campos adicionais do [ADR-007](adr-007-campos-adicionais-por-tipo.md)), a localização, os links de mídia e cada oferta têm rota própria e gravam só as próprias colunas.
+- **Município por confirmar (#163):** continua pendente até salvar a aba Localização. As outras abas podem ser salvas antes disso; o anúncio segue no site.
+- **Campos adicionais ao trocar o tipo:** os do tipo anterior são ignorados no envio e continuam gravados.
+- **Ficha e QR Code (#155):** saem da página do imóvel e ficam na tela Divulgar.
+
+## Atualização — rascunho com 7 campos (#253)
+
+O cadastro pede só finalidade, tipo, preço, título, UF, município e bairro (opcional). O imóvel nasce em rascunho e abre a aba Preço e condições, o primeiro passo depois do Resumo (#274); o resto se completa nas abas.
+
+- **Precisão inicial:** sem uma escolha da pessoa, o anúncio mostra o bairro, se houver, ou só o município. A referência e o ponto no mapa continuam a exigir escolha explícita na aba Localização.

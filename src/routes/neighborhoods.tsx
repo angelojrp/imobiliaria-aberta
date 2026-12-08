@@ -13,6 +13,7 @@ import {
   OFFER_PURPOSES,
   type OfferPurpose,
 } from "../catalog/model.js";
+import { currentNeighborhoodSlug } from "../catalog/neighborhoods.js";
 import { cityLabel } from "../catalog/places.js";
 import type { Database } from "../db/client.js";
 import { neighborhoodPath } from "../seo/sitemap.js";
@@ -167,7 +168,13 @@ export const neighborhoodRoutes: FastifyPluginAsyncTypebox<NeighborhoodOptions> 
         site.identity(),
         slug ? findPublicNeighborhood(db, slug) : undefined,
       ]);
-      if (!item) return notFound(reply, identity);
+      if (!item) {
+        // Endereço antigo (#274): leva ao atual, se o bairro tiver página.
+        const current = slug ? await currentNeighborhoodSlug(db, slug) : undefined;
+        return current && (await findPublicNeighborhood(db, current))
+          ? reply.redirect(neighborhoodPath(current), 301)
+          : notFound(reply, identity);
+      }
       const listings = await listPublishedListings(db, { neighborhoodSlug: item.slug });
       // O bairro saiu do ar entre as duas leituras: o mesmo 404.
       if (listings.length === 0) return notFound(reply, identity);

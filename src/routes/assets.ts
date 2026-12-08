@@ -33,14 +33,22 @@ const SOURCES: [url: string, file: string, type: string][] = [
   ["/assets/photos.js", projectAsset("photos.js"), JS],
   // Municípios da UF e busca no formulário do imóvel (#163, melhoria progressiva).
   ["/assets/municipios.js", projectAsset("municipios.js"), JS],
+  // Aviso de alterações não salvas nas abas da edição do imóvel (#251, melhoria progressiva).
+  ["/assets/edicao.js", projectAsset("edicao.js"), JS],
   // Carrossel e lightbox da página do imóvel (melhoria progressiva, #21).
   ["/assets/galeria.js", projectAsset("galeria.js"), JS],
   // Abas Fotos / Vídeo / Tour 360° e reprodução sob demanda (melhoria progressiva, #173).
   ["/assets/midia.js", projectAsset("midia.js"), JS],
   // Arrastar os cartões do quadro de etapas dos contatos (melhoria progressiva, #170).
   ["/assets/etapas.js", projectAsset("etapas.js"), JS],
+  // "Responder no WhatsApp" direto na conversa, com a resposta registrada (melhoria progressiva, #274).
+  ["/assets/responder.js", projectAsset("responder.js"), JS],
   // Confirmação antes de excluir num <dialog> (painel, melhoria progressiva).
   ["/assets/confirmar.js", projectAsset("confirmar.js"), JS],
+  // Leva ao primeiro campo com erro depois de um envio recusado (#274, melhoria progressiva).
+  ["/assets/erros.js", projectAsset("erros.js"), JS],
+  // Aviso de sucesso do painel que some sozinho, sem perder a posição da página (#274).
+  ["/assets/avisos.js", projectAsset("avisos.js"), JS],
   // Botão "Copiar" do endereço do mapa do site (#152, melhoria progressiva).
   ["/assets/copiar.js", projectAsset("copiar.js"), JS],
   // Tela Divulgar: abas, copiar, compartilhar e imagens no canvas (melhoria progressiva, #172).

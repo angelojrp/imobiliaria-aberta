@@ -54,6 +54,13 @@
       "description": "Comércio, praça e casas antigas a poucos passos umas das outras. Bairro fictício, criado para esta demonstração."
     },
     {
+      "id": "ee943f3d-62c5-43c6-bab4-cf15c2df24b9",
+      "cityCode": 5999999,
+      "name": "Distrito Exemplo",
+      "slug": "distrito-exemplo",
+      "description": "Galpões e empresas perto da rodovia, com ruas largas para caminhões. Bairro fictício, criado para esta demonstração."
+    },
+    {
       "id": "512526d9-771a-4176-8170-b9ebc52492b7",
       "cityCode": 5999999,
       "name": "Jardim Exemplo",
@@ -66,6 +73,20 @@
       "name": "Lagoa Modelo",
       "slug": "lagoa-modelo",
       "description": "Condomínios e chácaras perto da área verde da cidade. Bairro fictício, criado para esta demonstração."
+    },
+    {
+      "id": "84ab911e-b9dc-49bb-a4a0-6095f7f2abe6",
+      "cityCode": 5999999,
+      "name": "Praia Modelo",
+      "slug": "praia-modelo",
+      "description": "Casas com varanda e jardim, a poucos minutos da areia. Bairro fictício, criado para esta demonstração."
+    },
+    {
+      "id": "c2dfdd38-5080-4c50-b853-69a9a74b9bb5",
+      "cityCode": 5999999,
+      "name": "Serra Modelo",
+      "slug": "serra-modelo",
+      "description": "Sítios e chalés entre morros verdes, com manhãs de neblina. Bairro fictício, criado para esta demonstração."
     }
   ],
   "attributes": [],
@@ -156,6 +177,202 @@
       ]
     },
     {
+      "id": "48024640-b209-4b04-a976-ccbdcf5606e8",
+      "type": "apartment",
+      "subtype": "penthouse",
+      "title": "Cobertura duplex com terraço",
+      "description": "Cobertura em dois andares, com sala aberta para o terraço e vista da cidade. A suíte fica no andar de cima, com janelas de ponta a ponta.\n\nImóvel fictício · imagens geradas por IA.",
+      "bedrooms": 3,
+      "bathrooms": 4,
+      "parkingSpaces": 2,
+      "builtArea": 185,
+      "landArea": null,
+      "location": {
+        "cityCode": 5999999,
+        "cityText": "",
+        "neighborhoodId": "7d17d8ae-4e99-4900-8e5e-9a9b5c5019f3",
+        "neighborhoodText": "",
+        "reference": "Perto da praça central",
+        "latitude": null,
+        "longitude": null,
+        "postalCode": null,
+        "precision": "reference"
+      },
+      "videoUrl": null,
+      "tourUrl": null,
+      "seoTitle": "",
+      "seoDescription": "",
+      "responsibleMemberId": "d96299c6-9c1a-4c82-8876-88776fd806a7",
+      "createdAt": "2026-12-07T08:00:00.000Z",
+      "updatedAt": "2026-12-07T09:00:00.000Z",
+      "offers": [
+        {
+          "id": "c1cf1c4f-dee4-4cb2-a234-5d91ae64753f",
+          "purpose": "sale",
+          "priceCents": 129000000,
+          "condoFeeCents": 115000,
+          "iptuCents": 32000,
+          "iptuPeriod": "month",
+          "conditions": {
+            "acceptsFinancing": true,
+            "acceptsFgts": false,
+            "acceptsExchange": true,
+            "acceptsPets": false,
+            "furnished": false,
+            "suretyInsurance": false,
+            "securityDeposit": false,
+            "documentsOk": false
+          },
+          "status": "published",
+          "publishedAt": "2026-12-07T09:00:00.000Z",
+          "available": true,
+          "availabilityCheckedAt": "2026-12-07T09:30:00.000Z",
+          "shareOnMarketplace": false,
+          "shareOnPortals": false,
+          "createdAt": "2026-12-07T08:00:00.000Z",
+          "updatedAt": "2026-12-07T09:00:00.000Z"
+        }
+      ],
+      "attributeValues": [],
+      "photos": [
+        {
+          "file": "media/1362d0fe-7efc-421d-9963-a110a52b0598.webp",
+          "format": "webp",
+          "width": 1600,
+          "height": 1067
+        },
+        {
+          "file": "media/e5a111ad-4f6d-4e35-b959-78097a2f95cc.webp",
+          "format": "webp",
+          "width": 1600,
+          "height": 1067
+        },
+        {
+          "file": "media/033dd7db-1d16-4b40-b8eb-c2f0678f25a7.webp",
+          "format": "webp",
+          "width": 1600,
+          "height": 1067
+        },
+        {
+          "file": "media/0a7910ac-7f99-42ed-b8da-576ae4d1a34a.webp",
+          "format": "webp",
+          "width": 1600,
+          "height": 1067
+        }
+      ]
+    },
+    {
+      "id": "94e17e6e-2d30-4f03-91b4-8c2128f20258",
+      "type": "apartment",
+      "subtype": "apartment",
+      "title": "Apartamento garden com pátio privativo",
+      "description": "Apartamento no térreo, com portas de vidro entre a sala e o pátio. O quarto tem vista para o jardim, e o banheiro tem box de vidro.\n\nImóvel fictício · imagens geradas por IA.",
+      "bedrooms": 2,
+      "bathrooms": 1,
+      "parkingSpaces": 1,
+      "builtArea": 70,
+      "landArea": null,
+      "location": {
+        "cityCode": 5999999,
+        "cityText": "",
+        "neighborhoodId": "512526d9-771a-4176-8170-b9ebc52492b7",
+        "neighborhoodText": "",
+        "reference": "Perto da praça do bairro",
+        "latitude": null,
+        "longitude": null,
+        "postalCode": null,
+        "precision": "reference"
+      },
+      "videoUrl": null,
+      "tourUrl": null,
+      "seoTitle": "",
+      "seoDescription": "",
+      "responsibleMemberId": "64a396a6-6832-4a47-8669-60c64f6f29e1",
+      "createdAt": "2026-12-06T08:00:00.000Z",
+      "updatedAt": "2026-12-06T14:00:00.000Z",
+      "offers": [
+        {
+          "id": "3d89d99f-eac5-4461-adfe-d69c4f30e12f",
+          "purpose": "sale",
+          "priceCents": 34500000,
+          "condoFeeCents": 39000,
+          "iptuCents": 7500,
+          "iptuPeriod": "month",
+          "conditions": {
+            "acceptsFinancing": true,
+            "acceptsFgts": true,
+            "acceptsExchange": false,
+            "acceptsPets": false,
+            "furnished": false,
+            "suretyInsurance": false,
+            "securityDeposit": false,
+            "documentsOk": false
+          },
+          "status": "published",
+          "publishedAt": "2026-12-06T14:00:00.000Z",
+          "available": true,
+          "availabilityCheckedAt": "2026-12-06T14:30:00.000Z",
+          "shareOnMarketplace": false,
+          "shareOnPortals": false,
+          "createdAt": "2026-12-06T08:00:00.000Z",
+          "updatedAt": "2026-12-06T14:00:00.000Z"
+        },
+        {
+          "id": "b1aa7de1-0c91-44e1-a757-4e8d5412c514",
+          "purpose": "rent",
+          "priceCents": 210000,
+          "condoFeeCents": 39000,
+          "iptuCents": 7500,
+          "iptuPeriod": "month",
+          "conditions": {
+            "acceptsFinancing": false,
+            "acceptsFgts": false,
+            "acceptsExchange": false,
+            "acceptsPets": true,
+            "furnished": false,
+            "suretyInsurance": true,
+            "securityDeposit": false,
+            "documentsOk": false
+          },
+          "status": "published",
+          "publishedAt": "2026-12-06T14:00:00.000Z",
+          "available": true,
+          "availabilityCheckedAt": "2026-12-07T09:30:00.000Z",
+          "shareOnMarketplace": false,
+          "shareOnPortals": false,
+          "createdAt": "2026-12-06T08:00:00.000Z",
+          "updatedAt": "2026-12-06T14:00:00.000Z"
+        }
+      ],
+      "attributeValues": [],
+      "photos": [
+        {
+          "file": "media/5a17cccf-16de-4856-8823-e25dc47fa143.webp",
+          "format": "webp",
+          "width": 1600,
+          "height": 1067
+        },
+        {
+          "file": "media/d7fce256-5868-4b66-8ffc-9e23cfab0523.webp",
+          "format": "webp",
+          "width": 1600,
+          "height": 1067
+        },
+        {
+          "file": "media/186aa307-e27d-415d-9b6c-143a41583838.webp",
+          "format": "webp",
+          "width": 1600,
+          "height": 1067
+        },
+        {
+          "file": "media/3b481a82-81dd-4a16-bbb1-b82bf9341f14.webp",
+          "format": "webp",
+          "width": 1600,
+          "height": 1067
+        }
+      ]
+    },
+    {
       "id": "a726fd66-bfe4-4306-89d0-8912f766c926",
       "type": "house",
       "subtype": "condo_house",
@@ -234,6 +451,91 @@
         },
         {
           "file": "media/b2e362a7-5bf9-4bed-8568-15cbe276fffb.webp",
+          "format": "webp",
+          "width": 1600,
+          "height": 1067
+        }
+      ]
+    },
+    {
+      "id": "b361474f-7e66-4961-99c8-42b7e564c6c0",
+      "type": "house",
+      "subtype": "house",
+      "title": "Casa de praia com varanda e rede",
+      "description": "Casa térrea com varanda em toda a frente, telhado de cerâmica e jardim. Sala e quarto têm janelas de madeira que abrem para o verde.\n\nImóvel fictício · imagens geradas por IA.",
+      "bedrooms": 3,
+      "bathrooms": 2,
+      "parkingSpaces": 2,
+      "builtArea": 140,
+      "landArea": 420,
+      "location": {
+        "cityCode": 5999999,
+        "cityText": "",
+        "neighborhoodId": "84ab911e-b9dc-49bb-a4a0-6095f7f2abe6",
+        "neighborhoodText": "",
+        "reference": "A poucos minutos da praia",
+        "latitude": null,
+        "longitude": null,
+        "postalCode": null,
+        "precision": "reference"
+      },
+      "videoUrl": null,
+      "tourUrl": null,
+      "seoTitle": "",
+      "seoDescription": "",
+      "responsibleMemberId": "d96299c6-9c1a-4c82-8876-88776fd806a7",
+      "createdAt": "2026-12-05T08:00:00.000Z",
+      "updatedAt": "2026-12-05T15:00:00.000Z",
+      "offers": [
+        {
+          "id": "5a3e570b-8fd5-452c-8908-cd02ec950c76",
+          "purpose": "sale",
+          "priceCents": 72000000,
+          "condoFeeCents": null,
+          "iptuCents": 138000,
+          "iptuPeriod": "year",
+          "conditions": {
+            "acceptsFinancing": false,
+            "acceptsFgts": false,
+            "acceptsExchange": true,
+            "acceptsPets": false,
+            "furnished": true,
+            "suretyInsurance": false,
+            "securityDeposit": false,
+            "documentsOk": false
+          },
+          "status": "published",
+          "publishedAt": "2026-12-05T15:00:00.000Z",
+          "available": true,
+          "availabilityCheckedAt": "2026-12-05T15:30:00.000Z",
+          "shareOnMarketplace": false,
+          "shareOnPortals": false,
+          "createdAt": "2026-12-05T08:00:00.000Z",
+          "updatedAt": "2026-12-05T15:00:00.000Z"
+        }
+      ],
+      "attributeValues": [],
+      "photos": [
+        {
+          "file": "media/a1f40e65-0684-406f-a569-a205bc977ceb.webp",
+          "format": "webp",
+          "width": 1600,
+          "height": 1067
+        },
+        {
+          "file": "media/03daf755-7577-4fb2-a626-96aabd3f6242.webp",
+          "format": "webp",
+          "width": 1600,
+          "height": 1067
+        },
+        {
+          "file": "media/3ef1733e-26ad-4169-bdfa-3b47ed10a398.webp",
+          "format": "webp",
+          "width": 1600,
+          "height": 1067
+        },
+        {
+          "file": "media/751a6a89-7c97-435e-aed9-dbb900c9c4b9.webp",
           "format": "webp",
           "width": 1600,
           "height": 1067
@@ -352,6 +654,202 @@
       ]
     },
     {
+      "id": "72217301-1cb7-4ff9-a92f-187e3c67aba5",
+      "type": "house",
+      "subtype": "house",
+      "title": "Casa geminada de 2 quartos",
+      "description": "Casa térrea com sala, cozinha com armários e quintal gramado. A lavanderia é coberta e há vaga na frente.\n\nImóvel fictício · imagens geradas por IA.",
+      "bedrooms": 2,
+      "bathrooms": 1,
+      "parkingSpaces": 1,
+      "builtArea": 62,
+      "landArea": 125,
+      "location": {
+        "cityCode": 5999999,
+        "cityText": "",
+        "neighborhoodId": "512526d9-771a-4176-8170-b9ebc52492b7",
+        "neighborhoodText": "",
+        "reference": "Perto da escola do bairro",
+        "latitude": null,
+        "longitude": null,
+        "postalCode": null,
+        "precision": "reference"
+      },
+      "videoUrl": null,
+      "tourUrl": null,
+      "seoTitle": "",
+      "seoDescription": "",
+      "responsibleMemberId": "64a396a6-6832-4a47-8669-60c64f6f29e1",
+      "createdAt": "2026-12-04T08:00:00.000Z",
+      "updatedAt": "2026-12-04T10:00:00.000Z",
+      "offers": [
+        {
+          "id": "294e2a51-b5e9-4017-97cf-6e9ff508c4b4",
+          "purpose": "sale",
+          "priceCents": 21500000,
+          "condoFeeCents": null,
+          "iptuCents": 48000,
+          "iptuPeriod": "year",
+          "conditions": {
+            "acceptsFinancing": true,
+            "acceptsFgts": true,
+            "acceptsExchange": false,
+            "acceptsPets": false,
+            "furnished": false,
+            "suretyInsurance": false,
+            "securityDeposit": false,
+            "documentsOk": true
+          },
+          "status": "published",
+          "publishedAt": "2026-12-04T10:00:00.000Z",
+          "available": true,
+          "availabilityCheckedAt": "2026-12-06T09:30:00.000Z",
+          "shareOnMarketplace": false,
+          "shareOnPortals": false,
+          "createdAt": "2026-12-04T08:00:00.000Z",
+          "updatedAt": "2026-12-04T10:00:00.000Z"
+        }
+      ],
+      "attributeValues": [],
+      "photos": [
+        {
+          "file": "media/6665d978-ff60-4160-b254-d43e08728d7d.webp",
+          "format": "webp",
+          "width": 1600,
+          "height": 1067
+        },
+        {
+          "file": "media/07a74a28-636e-4ae6-be44-7704655a5976.webp",
+          "format": "webp",
+          "width": 1600,
+          "height": 1067
+        },
+        {
+          "file": "media/6e579b6c-1b9f-437a-8cde-4b06af95fea8.webp",
+          "format": "webp",
+          "width": 1600,
+          "height": 1067
+        },
+        {
+          "file": "media/29bd82f1-5470-4258-901f-c6a31d910b62.webp",
+          "format": "webp",
+          "width": 1600,
+          "height": 1067
+        }
+      ]
+    },
+    {
+      "id": "b4b98f0f-332c-4d62-8023-a5cf2aa0b74a",
+      "type": "commercial",
+      "subtype": "office",
+      "title": "Sala comercial com recepção",
+      "description": "Sala em andar alto, com recepção, salão principal, sala de reunião e copa. As divisórias de vidro deixam a luz passar.\n\nImóvel fictício · imagens geradas por IA.",
+      "bedrooms": null,
+      "bathrooms": 1,
+      "parkingSpaces": 1,
+      "builtArea": 68,
+      "landArea": null,
+      "location": {
+        "cityCode": 5999999,
+        "cityText": "",
+        "neighborhoodId": "7d17d8ae-4e99-4900-8e5e-9a9b5c5019f3",
+        "neighborhoodText": "",
+        "reference": "Perto da praça central",
+        "latitude": null,
+        "longitude": null,
+        "postalCode": null,
+        "precision": "reference"
+      },
+      "videoUrl": null,
+      "tourUrl": null,
+      "seoTitle": "",
+      "seoDescription": "",
+      "responsibleMemberId": "64a396a6-6832-4a47-8669-60c64f6f29e1",
+      "createdAt": "2026-12-03T08:00:00.000Z",
+      "updatedAt": "2026-12-03T15:00:00.000Z",
+      "offers": [
+        {
+          "id": "899483e4-e183-430d-8479-161241c2806e",
+          "purpose": "sale",
+          "priceCents": 29800000,
+          "condoFeeCents": 46000,
+          "iptuCents": 11000,
+          "iptuPeriod": "month",
+          "conditions": {
+            "acceptsFinancing": true,
+            "acceptsFgts": false,
+            "acceptsExchange": false,
+            "acceptsPets": false,
+            "furnished": false,
+            "suretyInsurance": false,
+            "securityDeposit": false,
+            "documentsOk": false
+          },
+          "status": "published",
+          "publishedAt": "2026-12-03T15:00:00.000Z",
+          "available": true,
+          "availabilityCheckedAt": "2026-12-07T09:30:00.000Z",
+          "shareOnMarketplace": false,
+          "shareOnPortals": false,
+          "createdAt": "2026-12-03T08:00:00.000Z",
+          "updatedAt": "2026-12-03T15:00:00.000Z"
+        },
+        {
+          "id": "21618ddf-bb8d-4e22-b0a2-2b909d8f3e1c",
+          "purpose": "rent",
+          "priceCents": 195000,
+          "condoFeeCents": 46000,
+          "iptuCents": 11000,
+          "iptuPeriod": "month",
+          "conditions": {
+            "acceptsFinancing": false,
+            "acceptsFgts": false,
+            "acceptsExchange": false,
+            "acceptsPets": false,
+            "furnished": false,
+            "suretyInsurance": true,
+            "securityDeposit": false,
+            "documentsOk": false
+          },
+          "status": "published",
+          "publishedAt": "2026-12-03T15:00:00.000Z",
+          "available": true,
+          "availabilityCheckedAt": "2026-12-05T09:30:00.000Z",
+          "shareOnMarketplace": false,
+          "shareOnPortals": false,
+          "createdAt": "2026-12-03T08:00:00.000Z",
+          "updatedAt": "2026-12-03T15:00:00.000Z"
+        }
+      ],
+      "attributeValues": [],
+      "photos": [
+        {
+          "file": "media/69f6694c-543c-4a35-8fd7-8940c83550bf.webp",
+          "format": "webp",
+          "width": 1600,
+          "height": 1067
+        },
+        {
+          "file": "media/39d94567-c159-431c-8d6c-8086ced8bdac.webp",
+          "format": "webp",
+          "width": 1600,
+          "height": 1067
+        },
+        {
+          "file": "media/86db0148-62e9-41db-920e-f697a5844792.webp",
+          "format": "webp",
+          "width": 1600,
+          "height": 1067
+        },
+        {
+          "file": "media/4e5b9a46-2266-4485-b3f1-f6ea8b23599e.webp",
+          "format": "webp",
+          "width": 1600,
+          "height": 1067
+        }
+      ]
+    },
+    {
       "id": "40579835-e9d9-46bb-8a46-5cc77b40c60d",
       "type": "rural",
       "subtype": "farm",
@@ -437,6 +935,91 @@
       ]
     },
     {
+      "id": "fb2d297a-cdc9-4322-80d4-455a3688df13",
+      "type": "rural",
+      "subtype": "farm",
+      "title": "Sítio na serra com chalé e horta",
+      "description": "Chalé de madeira e pedra com varanda voltada para os morros. A horta tem canteiros prontos, e o caminho até a casa passa pelo jardim.\n\nImóvel fictício · imagens geradas por IA.",
+      "bedrooms": 2,
+      "bathrooms": 1,
+      "parkingSpaces": 4,
+      "builtArea": 90,
+      "landArea": 18000,
+      "location": {
+        "cityCode": 5999999,
+        "cityText": "",
+        "neighborhoodId": "c2dfdd38-5080-4c50-b853-69a9a74b9bb5",
+        "neighborhoodText": "",
+        "reference": "Estrada da serra",
+        "latitude": null,
+        "longitude": null,
+        "postalCode": null,
+        "precision": "reference"
+      },
+      "videoUrl": null,
+      "tourUrl": null,
+      "seoTitle": "",
+      "seoDescription": "",
+      "responsibleMemberId": "d96299c6-9c1a-4c82-8876-88776fd806a7",
+      "createdAt": "2026-12-02T08:00:00.000Z",
+      "updatedAt": "2026-12-02T15:00:00.000Z",
+      "offers": [
+        {
+          "id": "c3964cc2-34e2-4df3-bb9b-cf9c96a14d19",
+          "purpose": "sale",
+          "priceCents": 46500000,
+          "condoFeeCents": null,
+          "iptuCents": null,
+          "iptuPeriod": "year",
+          "conditions": {
+            "acceptsFinancing": false,
+            "acceptsFgts": false,
+            "acceptsExchange": true,
+            "acceptsPets": false,
+            "furnished": false,
+            "suretyInsurance": false,
+            "securityDeposit": false,
+            "documentsOk": false
+          },
+          "status": "published",
+          "publishedAt": "2026-12-02T15:00:00.000Z",
+          "available": true,
+          "availabilityCheckedAt": "2026-12-06T09:30:00.000Z",
+          "shareOnMarketplace": false,
+          "shareOnPortals": false,
+          "createdAt": "2026-12-02T08:00:00.000Z",
+          "updatedAt": "2026-12-02T15:00:00.000Z"
+        }
+      ],
+      "attributeValues": [],
+      "photos": [
+        {
+          "file": "media/f9cafd9f-c829-4b68-9d3d-ed4f6791cf44.webp",
+          "format": "webp",
+          "width": 1600,
+          "height": 1067
+        },
+        {
+          "file": "media/68c9b4e5-8639-4acf-b2e8-3f6247ddd172.webp",
+          "format": "webp",
+          "width": 1600,
+          "height": 1067
+        },
+        {
+          "file": "media/626a3067-f5c5-448a-bcf0-e9210c892d11.webp",
+          "format": "webp",
+          "width": 1600,
+          "height": 1067
+        },
+        {
+          "file": "media/27dbd35d-e5dc-4d12-8309-4d4a60e7213d.webp",
+          "format": "webp",
+          "width": 1600,
+          "height": 1067
+        }
+      ]
+    },
+    {
       "id": "742d5bcb-dcfc-4e2c-8871-89bea0edfff2",
       "type": "apartment",
       "subtype": "apartment",
@@ -515,6 +1098,91 @@
         },
         {
           "file": "media/0472daaf-a9bb-48fd-8213-548b68ace4f3.webp",
+          "format": "webp",
+          "width": 1600,
+          "height": 1067
+        }
+      ]
+    },
+    {
+      "id": "96fde1ff-ac24-4d84-af89-d759d674f5c4",
+      "type": "commercial",
+      "subtype": "warehouse",
+      "title": "Galpão de 800 m² com doca",
+      "description": "Galpão com vão livre, piso de concreto e doca coberta com porta de enrolar. O escritório tem janela para o salão.\n\nImóvel fictício · imagens geradas por IA.",
+      "bedrooms": null,
+      "bathrooms": 2,
+      "parkingSpaces": 8,
+      "builtArea": 800,
+      "landArea": 1500,
+      "location": {
+        "cityCode": 5999999,
+        "cityText": "",
+        "neighborhoodId": "ee943f3d-62c5-43c6-bab4-cf15c2df24b9",
+        "neighborhoodText": "",
+        "reference": "Perto do acesso à rodovia",
+        "latitude": null,
+        "longitude": null,
+        "postalCode": null,
+        "precision": "reference"
+      },
+      "videoUrl": null,
+      "tourUrl": null,
+      "seoTitle": "",
+      "seoDescription": "",
+      "responsibleMemberId": "d96299c6-9c1a-4c82-8876-88776fd806a7",
+      "createdAt": "2026-12-01T08:00:00.000Z",
+      "updatedAt": "2026-12-01T10:00:00.000Z",
+      "offers": [
+        {
+          "id": "96fb25e8-e222-4e56-837c-0e7ce37d4be4",
+          "purpose": "rent",
+          "priceCents": 1450000,
+          "condoFeeCents": null,
+          "iptuCents": 68000,
+          "iptuPeriod": "month",
+          "conditions": {
+            "acceptsFinancing": false,
+            "acceptsFgts": false,
+            "acceptsExchange": false,
+            "acceptsPets": false,
+            "furnished": false,
+            "suretyInsurance": true,
+            "securityDeposit": true,
+            "documentsOk": false
+          },
+          "status": "published",
+          "publishedAt": "2026-12-01T10:00:00.000Z",
+          "available": true,
+          "availabilityCheckedAt": "2026-12-07T09:30:00.000Z",
+          "shareOnMarketplace": false,
+          "shareOnPortals": false,
+          "createdAt": "2026-12-01T08:00:00.000Z",
+          "updatedAt": "2026-12-01T10:00:00.000Z"
+        }
+      ],
+      "attributeValues": [],
+      "photos": [
+        {
+          "file": "media/e6cb6798-44be-4ef2-81f2-06125c99d9ab.webp",
+          "format": "webp",
+          "width": 1600,
+          "height": 1067
+        },
+        {
+          "file": "media/5c9adaa7-238c-4e02-9c7d-b38263028eca.webp",
+          "format": "webp",
+          "width": 1600,
+          "height": 1067
+        },
+        {
+          "file": "media/dba8531d-81cc-4cf8-9265-4c459bfd60ab.webp",
+          "format": "webp",
+          "width": 1600,
+          "height": 1067
+        },
+        {
+          "file": "media/abc824f7-244d-49a7-8545-c18a6d849dc5.webp",
           "format": "webp",
           "width": 1600,
           "height": 1067
@@ -685,6 +1353,91 @@
         },
         {
           "file": "media/3fa18bcf-ffe9-487d-8971-1116c206de1d.webp",
+          "format": "webp",
+          "width": 1600,
+          "height": 1067
+        }
+      ]
+    },
+    {
+      "id": "dd4ef040-9a97-4a04-a653-a0b20a576255",
+      "type": "land",
+      "subtype": "residential_lot",
+      "title": "Terreno de esquina de 420 m²",
+      "description": "Terreno de esquina, plano, com calçada nas duas frentes e muro nos fundos. A rua é asfaltada e tranquila.\n\nImóvel fictício · imagens geradas por IA.",
+      "bedrooms": null,
+      "bathrooms": null,
+      "parkingSpaces": null,
+      "builtArea": null,
+      "landArea": 420,
+      "location": {
+        "cityCode": 5999999,
+        "cityText": "",
+        "neighborhoodId": "512526d9-771a-4176-8170-b9ebc52492b7",
+        "neighborhoodText": "",
+        "reference": "Na entrada do bairro",
+        "latitude": null,
+        "longitude": null,
+        "postalCode": null,
+        "precision": "reference"
+      },
+      "videoUrl": null,
+      "tourUrl": null,
+      "seoTitle": "",
+      "seoDescription": "",
+      "responsibleMemberId": "d96299c6-9c1a-4c82-8876-88776fd806a7",
+      "createdAt": "2026-11-27T08:00:00.000Z",
+      "updatedAt": "2026-11-27T10:00:00.000Z",
+      "offers": [
+        {
+          "id": "35af70c6-d0f3-4dad-ae94-122e1441f289",
+          "purpose": "sale",
+          "priceCents": 15800000,
+          "condoFeeCents": null,
+          "iptuCents": 52000,
+          "iptuPeriod": "year",
+          "conditions": {
+            "acceptsFinancing": true,
+            "acceptsFgts": false,
+            "acceptsExchange": false,
+            "acceptsPets": false,
+            "furnished": false,
+            "suretyInsurance": false,
+            "securityDeposit": false,
+            "documentsOk": true
+          },
+          "status": "published",
+          "publishedAt": "2026-11-27T10:00:00.000Z",
+          "available": true,
+          "availabilityCheckedAt": "2026-12-05T09:30:00.000Z",
+          "shareOnMarketplace": false,
+          "shareOnPortals": false,
+          "createdAt": "2026-11-27T08:00:00.000Z",
+          "updatedAt": "2026-11-27T10:00:00.000Z"
+        }
+      ],
+      "attributeValues": [],
+      "photos": [
+        {
+          "file": "media/75900e60-0844-4e01-8307-f1a5fb5b4f3c.webp",
+          "format": "webp",
+          "width": 1600,
+          "height": 1067
+        },
+        {
+          "file": "media/ca3fe41b-ab3e-4aa7-a42b-1b28c0ceab23.webp",
+          "format": "webp",
+          "width": 1600,
+          "height": 1067
+        },
+        {
+          "file": "media/fc6b7c1a-a551-4bea-bbb0-dcb5d96fe412.webp",
+          "format": "webp",
+          "width": 1600,
+          "height": 1067
+        },
+        {
+          "file": "media/b3c3fd3a-69b5-4508-834c-927438b65430.webp",
           "format": "webp",
           "width": 1600,
           "height": 1067

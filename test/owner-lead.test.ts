@@ -2,14 +2,10 @@ import { randomUUID } from "node:crypto";
 import { Writable } from "node:stream";
 import { eq } from "drizzle-orm";
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
-import {
-  createListing,
-  findProperty,
-  publishOffer,
-  setPortalSharing,
-} from "../src/catalog/catalog.js";
+import { createListing, findProperty, publishOffer } from "../src/catalog/catalog.js";
 import {
   countContacts,
+  countNewContacts,
   listOpenContacts,
   monthSummary,
   purgeExpiredContacts,
@@ -27,16 +23,13 @@ import { convertOwnerLead, saveOwnerLead } from "../src/contacts/owner-leads.js"
 import {
   appSettings,
   contacts,
+  neighborhoods,
   ownerLeads,
   properties,
   propertyOwners,
   teamMembers,
 } from "../src/db/schema.js";
-import {
-  createConnection,
-  revokeConnection,
-  setOfferSharing,
-} from "../src/marketplace/credentials.js";
+import { createConnection, revokeConnection } from "../src/marketplace/credentials.js";
 import { createStorage } from "../src/media/storage.js";
 import { OWNER_NOTES_MAX } from "../src/owners/model.js";
 import { exportEntries } from "../src/portability/export.js";
@@ -46,6 +39,7 @@ import {
   browse,
   CookieJar,
   csrfFrom,
+  csrfToken,
   loginWithLink,
   nextAddress,
   type SeededBroker,
@@ -85,6 +79,9 @@ const validForm = {
   mensagem: "",
   consentimento: "sim",
 };
+
+/** Conversão sem bairro nem oferta. */
+const NO_CHOICES = { neighborhoodId: null, offer: null };
 
 describe("pedido do proprietário pelo site (#210)", async () => {
   const { app, db, mailer, config } = await createTestApp();
@@ -351,10 +348,20 @@ describe("pedido do proprietário pelo site (#210)", async () => {
         const hidden = await browse(app, jar, { url: `/painel/contatos/${unassigned.id}${path}` });
         expect(hidden.statusCode, path).toBe(404);
       }
+      // O contador do menu (#249) segue a mesma regra: um para o corretor, dois para o dono.
+      expect(list.body).toContain(
+        '<b class="pn-count" data-new-contacts>1<span class="sr-only"> contato novo</span></b>',
+      );
+      const ownerJar = await loginWithLink(app, mailer, team.owner.email);
+      expect((await browse(app, ownerJar, { url: "/painel/agenda" })).body).toContain(
+        '<b class="pn-count" data-new-contacts>2<span class="sr-only"> contatos novos</span></b>',
+      );
+      const noMember = await countNewContacts(db, brokerActor(null));
+      expect(noMember).toBe(0);
       const convert = await browse(app, jar, {
         method: "POST",
         url: `/painel/contatos/${unassigned.id}/converter`,
-        form: { _csrf: csrfFrom(list.body) },
+        form: { _csrf: await csrfToken(app, jar, "/painel/seguranca") },
       });
       expect(convert.statusCode).toBe(404);
       expect(await db.select().from(properties)).toHaveLength(0);
@@ -375,10 +382,10 @@ describe("pedido do proprietário pelo site (#210)", async () => {
       for (const url of ["/painel", "/painel/contatos?vista=etapas"]) {
         expect((await browse(app, jar, { url })).body, url).toContain("Olga Prado · captação");
       }
-      const stage = await browse(app, jar, { url: `/painel/contatos/${id}/etapa` });
+      const stage = await browse(app, jar, { url: `/painel/contatos/${id}/etapa?etapa=lost` });
       expect(stage.body).toContain("Fechou com outro corretor");
       expect(await listOpenContacts(db, ownerActor())).toHaveLength(0);
-      const agenda = await browse(app, jar, { url: `/painel/agenda?contato=${id}` });
+      const agenda = await browse(app, jar, { url: `/painel/agenda/nova?contato=${id}` });
       expect(agenda.statusCode).toBe(200);
       expect(agenda.body).not.toContain("Olga Prado");
     });
@@ -388,18 +395,24 @@ describe("pedido do proprietário pelo site (#210)", async () => {
       const { id } = await saveOwnerLead(db, { ...lead, neighborhood: "centro" });
       await assign(id, broker.memberId);
       const jar = await loginWithLink(app, mailer, broker.email);
-      const detail = await browse(app, jar, { url: `/painel/contatos/${id}` });
+      // A conferência (#274) já traz a finalidade e o bairro do pedido.
+      const detail = await browse(app, jar, { url: `/painel/contatos/${id}/converter` });
+      expect(detail.body).toContain('name="purpose" value="sale" checked');
+      expect(detail.body).toContain(`<option value="${neighborhoodId}" selected`);
+      expect(detail.body).not.toContain('name="newNeighborhood"');
       const convert = () =>
         browse(app, jar, {
           method: "POST",
           url: `/painel/contatos/${id}/converter`,
-          form: { _csrf: csrfFrom(detail.body) },
+          form: { _csrf: csrfFrom(detail.body), purpose: "sale", price: "", neighborhoodId },
         });
       const response = await convert();
       expect(response.statusCode).toBe(303);
       const [property, ...others] = await db.select().from(properties);
       expect(others).toHaveLength(0);
-      expect(response.headers.location).toBe(`/painel/imoveis/${property?.id}?aviso=captacao`);
+      expect(response.headers.location).toBe(
+        `/painel/imoveis/${property?.id}/preco?aviso=captacao`,
+      );
       expect(property).toMatchObject({
         type: "house",
         title: "Casa com 3 quartos em Porto Seguro",
@@ -442,19 +455,86 @@ describe("pedido do proprietário pelo site (#210)", async () => {
 
       const page = await browse(app, jar, { url: response.headers.location as string });
       expect(page.statusCode).toBe(200);
-      expect(page.body).toContain("Imóvel criado em rascunho");
-      expect(page.body).toContain("Este imóvel ainda não tem oferta.");
-      expect(page.body).toContain('value="Olga Prado"');
+      expect(page.body).toContain("Rascunho criado, com o proprietário do pedido");
+      expect(page.body).toContain("Nova oferta de");
+      const ownerTab = await browse(app, jar, {
+        url: `/painel/imoveis/${property?.id}/proprietario`,
+      });
+      expect(ownerTab.body).toContain('value="Olga Prado"');
       const drafts = await browse(app, jar, { url: "/painel/imoveis?situacao=rascunhos" });
       expect(drafts.body).toContain("Casa com 3 quartos em Porto Seguro");
       expect((await app.inject({ url: "/" })).body).not.toContain("Casa com 3 quartos");
     });
 
+    it("a conferência cria a oferta e sugere o bairro parecido, sem perder o que foi informado", async () => {
+      const neighborhoodId = await seedNeighborhood(db, "Jardim América");
+      const other = await seedNeighborhood(db, "Centro", { cityCode: 2927705 });
+      const { id } = await saveOwnerLead(db, {
+        ...lead,
+        purpose: "rent",
+        neighborhood: "Jd. América",
+      });
+      const url = `/painel/contatos/${id}/converter`;
+      const jar = await loginWithLink(app, mailer, team.owner.email);
+      const page = await browse(app, jar, { url });
+      expect(page.body).toContain('name="purpose" value="rent" checked');
+      expect(page.body).toContain(`<option value="${neighborhoodId}" selected`);
+      expect(page.body).toContain("Jd. América, Porto Seguro – BA");
+      const send = (form: Record<string, string>) =>
+        browse(app, jar, { method: "POST", url, form: { _csrf: csrfFrom(page.body), ...form } });
+
+      for (const [form, message] of [
+        [{ purpose: "rent", price: "abc", neighborhoodId }, "Informe o preço em reais"],
+        [{ price: "2.500", neighborhoodId }, "Escolha venda ou aluguel."],
+        [{ purpose: "rent", price: "", neighborhoodId: other }, "Escolha o bairro na lista."],
+      ] as const) {
+        const refused = await send(form);
+        expect(refused.statusCode, message).toBe(400);
+        expect(refused.body).toContain(message);
+      }
+      expect(await db.select().from(properties)).toHaveLength(0);
+      expect((await allContacts())[0]?.name).toBe("Olga Prado");
+
+      const response = await send({ purpose: "rent", price: "2.500", neighborhoodId });
+      const [property] = await db.select().from(properties);
+      expect(response.headers.location).toBe(
+        `/painel/imoveis/${property?.id}/preco?aviso=captacao-oferta`,
+      );
+      expect(property).toMatchObject({ neighborhoodId, locationPrecision: "city" });
+      expect((await findProperty(db, property?.id ?? ""))?.offers).toMatchObject([
+        { purpose: "rent", priceCents: 250_000, status: "draft" },
+      ]);
+      const [owner] = await db.select().from(propertyOwners);
+      expect(owner?.notes).toContain("quer alugar. Bairro informado: Jd. América.");
+    });
+
+    it("a conferência segue o acesso ao contato, e só o dono cria o bairro que falta", async () => {
+      const { id } = await saveOwnerLead(db, { ...lead, neighborhood: "Vila Nova" });
+      const url = `/painel/contatos/${id}/converter`;
+      expect((await app.inject({ url })).headers.location).toContain("/entrar");
+      const brokerJar = await loginWithLink(app, mailer, broker.email);
+      expect((await browse(app, brokerJar, { url })).statusCode).toBe(404);
+      const assistant = await loginWithLink(app, mailer, team.assistant.email);
+      expect((await browse(app, assistant, { url })).body).not.toContain('name="newNeighborhood"');
+      const jar = await loginWithLink(app, mailer, team.owner.email);
+      const page = await browse(app, jar, { url });
+      expect(page.body).toContain('name="newNeighborhood" value="Vila Nova"');
+      await browse(app, jar, {
+        method: "POST",
+        url,
+        form: { _csrf: csrfFrom(page.body), newNeighborhood: "Vila Nova" },
+      });
+      const [property] = await db.select().from(properties);
+      const [area] = await db.select().from(neighborhoods);
+      expect(area?.name).toBe("Vila Nova");
+      expect(property?.neighborhoodId).toBe(area?.id);
+    });
+
     it("dois cliques ao mesmo tempo criam um imóvel só", async () => {
       const { id } = await saveOwnerLead(db, lead);
       const results = await Promise.all([
-        convertOwnerLead(db, ownerActor(), id),
-        convertOwnerLead(db, ownerActor(), id),
+        convertOwnerLead(db, ownerActor(), id, NO_CHOICES),
+        convertOwnerLead(db, ownerActor(), id, NO_CHOICES),
       ]);
       expect(results.filter(Boolean)).toHaveLength(1);
       expect(await db.select().from(properties)).toHaveLength(1);
@@ -469,7 +549,7 @@ describe("pedido do proprietário pelo site (#210)", async () => {
         neighborhood: "b".repeat(100),
         message: "m".repeat(500),
       });
-      const propertyId = await convertOwnerLead(db, ownerActor(), id);
+      const propertyId = await convertOwnerLead(db, ownerActor(), id, NO_CHOICES);
       const property = await findProperty(db, propertyId ?? "");
       expect(property).toMatchObject({
         title: "Terreno ou lote em Porto Seguro",
@@ -502,7 +582,7 @@ describe("pedido do proprietário pelo site (#210)", async () => {
         createdAt: now,
         updatedAt: now,
       });
-      expect(await convertOwnerLead(db, ownerActor(), id)).toBeNull();
+      expect(await convertOwnerLead(db, ownerActor(), id, NO_CHOICES)).toBeNull();
       expect((await allContacts())[0]?.name).toBe("Ana Souza");
     });
 
@@ -526,7 +606,7 @@ describe("pedido do proprietário pelo site (#210)", async () => {
     const closedAt = new Date("2026-06-06T15:00:00Z");
     const recent = new Date("2026-06-08T15:00:00Z");
     const converted = await saveOwnerLead(db, { ...lead, name: "Convertida" }, closedAt);
-    await convertOwnerLead(db, ownerActor(), converted.id, closedAt);
+    await convertOwnerLead(db, ownerActor(), converted.id, NO_CHOICES, closedAt);
     const forgotten = await saveOwnerLead(db, { ...lead, bedrooms: 1 }, closedAt);
     const expired = await saveOwnerLead(db, { ...lead, bedrooms: 2 }, closedAt);
     const kept = await saveOwnerLead(db, { ...lead, bedrooms: 4 }, closedAt);
@@ -578,10 +658,10 @@ describe("pedido do proprietário pelo site (#210)", async () => {
   }
 
   it("nenhuma resposta pública mostra o pedido, antes ou depois da conversão (teste-sentinela)", async () => {
-    const { id, offerId } = await seedListing();
+    const { id } = await seedListing();
     const token = await createConnection(db, team.owner.id);
-    await setOfferSharing(db, offerId, true);
-    await setPortalSharing(db, offerId, true);
+    const { shareOnMarketplace, shareOnPortals } = (await findProperty(db, id))?.offers[0] ?? {};
+    expect([shareOnMarketplace, shareOnPortals]).toEqual([true, true]);
     const portals = createPortalKeys(secret, config.BASE_URL);
     const feed = new URL((await portals.rotate(db, team.owner.id)).url);
     const marker = "Sentinela210";
@@ -595,7 +675,7 @@ describe("pedido do proprietário pelo site (#210)", async () => {
     };
     await saveOwnerLead(db, marked);
     const second = await saveOwnerLead(db, { ...marked, bedrooms: 7 });
-    expect(await convertOwnerLead(db, ownerActor(), second.id)).not.toBeNull();
+    expect(await convertOwnerLead(db, ownerActor(), second.id, NO_CHOICES)).not.toBeNull();
     const [draft] = await db
       .select({ id: properties.id })
       .from(properties)

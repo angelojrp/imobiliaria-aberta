@@ -29,21 +29,48 @@ import {
   type TeamMember,
   updateMember,
 } from "../../site/team.js";
-import { ActionButton, CsrfField, Notice, Section } from "../../views/forms.js";
+import {
+  ActionButton,
+  CsrfField,
+  err,
+  FieldError,
+  invalidAttrs,
+  NOT_SAVED,
+  NOT_SAVED_FIELDS,
+  Notice,
+  type NoticeMessage,
+  noticeFor,
+  ok,
+  Section,
+  warn,
+} from "../../views/forms.js";
 import { Icon } from "../../views/icons.js";
 import {
   Chip,
+  type Confirmation,
   ConfirmContent,
   ConfirmLink,
   PanelHead,
   PanelPage,
   type PanelShell,
   panelShell,
+  SETTINGS_BACK,
+  TeamTabs,
 } from "../../views/panel.js";
 import { MemberPhoto } from "../../views/team.js";
 import { imageFilePattern, requestedImage, sendStoredImage } from "../photos.js";
 import { requireOwner } from "./context.js";
-import { IdentityTabs, REJECTIONS, UPLOAD_ERRORS, uploadedFile } from "./site.js";
+import { REJECTIONS, UPLOAD_ERRORS, uploadedFile } from "./site.js";
+
+const removePhoto = (name: string): Confirmation => ({
+  title: `Remover a foto de ${name}?`,
+  text: "A foto sai do site e é apagada. Não dá para desfazer.",
+  confirmLabel: "Remover",
+});
+const removeMember = (name: string): Confirmation => ({
+  title: `Excluir ${name} da equipe?`,
+  text: "A pessoa sai do site, a foto dela é apagada, e os imóveis dela ficam sem responsável. Não dá para desfazer.",
+});
 
 /** Endereço base da equipe no painel. */
 const BASE = "/painel/site/equipe";
@@ -51,16 +78,16 @@ const BASE = "/painel/site/equipe";
 const PANEL_PHOTO_PREFIX = `${BASE}/fotos`;
 
 const NOTICES = {
-  "pessoa-criada": "Pessoa acrescentada à equipe.",
-  "pessoa-salva": "Dados salvos.",
-  "pessoa-excluida": "Pessoa excluída da equipe.",
-  "foto-salva": "Foto salva.",
-  "foto-removida": "Foto removida.",
-  "sem-foto": "Não havia foto para remover.",
-  "pessoa-movida": "Ordem salva.",
-  "pessoa-no-lugar": "A pessoa já está nessa ponta da lista.",
-  "equipe-cheia": `A equipe já tem ${MAX_TEAM_MEMBERS} pessoas, o máximo.`,
-} as const;
+  "pessoa-criada": ok("Pessoa acrescentada à equipe."),
+  "pessoa-salva": ok("Dados salvos."),
+  "pessoa-excluida": ok("Pessoa excluída da equipe."),
+  "foto-salva": ok("Foto salva."),
+  "foto-removida": ok("Foto removida."),
+  "sem-foto": warn("Não havia foto para remover."),
+  "pessoa-movida": ok("Ordem salva."),
+  "pessoa-no-lugar": warn("A pessoa já está nessa ponta da lista."),
+  "equipe-cheia": err(`A equipe já tem ${MAX_TEAM_MEMBERS} pessoas, o máximo.`),
+} satisfies Record<string, NoticeMessage>;
 type NoticeCode = keyof typeof NOTICES;
 
 const Query = Type.Object(
@@ -116,16 +143,6 @@ function valuesOf(member: TeamMember): MemberInput {
   };
 }
 
-function FieldError({ message }: { message: string | undefined }): JSX.Element {
-  return message ? (
-    <span role="alert" safe>
-      {` ${message}`}
-    </span>
-  ) : (
-    ""
-  );
-}
-
 /** Campos de uma pessoa, usados para acrescentar e para editar. */
 function MemberFields({ values, errors }: { values: MemberInput; errors: MemberErrors }) {
   return (
@@ -133,39 +150,48 @@ function MemberFields({ values, errors }: { values: MemberInput; errors: MemberE
       <p>
         <label>
           Nome{" "}
-          <input name="name" value={values.name} maxlength={String(MEMBER_NAME_MAX)} required />
+          <input
+            name="name"
+            {...invalidAttrs("campo-name-erro", errors.name)}
+            value={values.name}
+            maxlength={String(MEMBER_NAME_MAX)}
+            required
+          />
         </label>
-        <FieldError message={errors.name} />
+        <FieldError id="campo-name-erro" message={errors.name} />
       </p>
       <p>
         <label>
           Função (opcional){" "}
           <input
             name="role"
+            {...invalidAttrs("campo-role-erro", errors.role)}
             value={values.role}
             maxlength={String(MEMBER_ROLE_MAX)}
             placeholder="Locação residencial"
           />
         </label>
-        <FieldError message={errors.role} />
+        <FieldError id="campo-role-erro" message={errors.role} />
       </p>
       <p>
         <label>
           CRECI (opcional){" "}
           <input
             name="creci"
+            {...invalidAttrs("campo-creci-erro", errors.creci)}
             value={values.creci}
             maxlength={String(MEMBER_CRECI_MAX)}
             placeholder={CRECI_PLACEHOLDER}
           />
         </label>
-        <FieldError message={errors.creci} />
+        <FieldError id="campo-creci-erro" message={errors.creci} />
       </p>
       <p>
         <label>
           WhatsApp com DDD{" "}
           <input
             name="whatsapp"
+            {...invalidAttrs("campo-whatsapp-erro", errors.whatsapp)}
             type="tel"
             value={values.whatsapp}
             maxlength="25"
@@ -173,20 +199,21 @@ function MemberFields({ values, errors }: { values: MemberInput; errors: MemberE
             required
           />
         </label>
-        <FieldError message={errors.whatsapp} />
+        <FieldError id="campo-whatsapp-erro" message={errors.whatsapp} />
       </p>
       <p>
         <label>
           Instagram (opcional){" "}
           <input
             name="instagram"
+            {...invalidAttrs("campo-instagram-erro", errors.instagram)}
             type="url"
             value={values.instagram}
             maxlength="300"
             placeholder="https://instagram.com/..."
           />
         </label>
-        <FieldError message={errors.instagram} />
+        <FieldError id="campo-instagram-erro" message={errors.instagram} />
       </p>
       <p>
         <label>
@@ -207,17 +234,26 @@ function TeamPage({
 }: {
   shell: PanelShell;
   team: TeamMember[];
-  notice?: string | undefined;
+  notice?: NoticeMessage | undefined;
   values?: MemberInput;
   errors?: MemberErrors;
 }): JSX.Element {
   const csrf = shell.csrf;
   const visible = team.filter((member) => member.isPublic).length;
   return (
-    <PanelPage shell={shell} title="Equipe" current="site">
-      <PanelHead title="Identidade do site" />
-      <IdentityTabs current="equipe" />
-      <Notice message={notice} />
+    <PanelPage shell={shell} title="Equipe" current="configuracoes">
+      <PanelHead title="Equipe e usuários" back={SETTINGS_BACK} />
+      <TeamTabs current="equipe" />
+      {Object.keys(errors).length > 0 ? (
+        <div class="alert alert-err" role="alert">
+          <Icon name="x-circle" />
+          <span>
+            A pessoa não foi acrescentada. <a href="#nova-pessoa">Corrigir os campos indicados</a>
+          </span>
+        </div>
+      ) : (
+        <Notice notice={notice} />
+      )}
       <p class="t2">
         {visible >= TEAM_PAGE_MIN
           ? `${visible} pessoas aparecem na página Equipe do site.`
@@ -287,12 +323,7 @@ function TeamPage({
       ) : (
         ""
       )}
-      <Section title="Acrescentar pessoa">
-        {Object.keys(errors).length > 0 ? (
-          <p role="alert">Nada foi salvo. Corrija os campos indicados.</p>
-        ) : (
-          ""
-        )}
+      <Section title="Acrescentar pessoa" id="nova-pessoa">
         <form method="post" action={BASE} class="pn-form">
           <CsrfField token={csrf} />
           <MemberFields values={values} errors={errors} />
@@ -316,7 +347,7 @@ function MemberPage({
 }: {
   shell: PanelShell;
   member: TeamMember;
-  notice?: string | undefined;
+  notice?: NoticeMessage | undefined;
   values?: MemberInput;
   errors?: MemberErrors;
   photoError?: string;
@@ -325,20 +356,19 @@ function MemberPage({
 }): JSX.Element {
   const csrf = shell.csrf;
   const action = `${BASE}/${member.id}`;
+  // No topo: quem envia do fim da página vê o resultado na primeira tela.
+  const failure = photoError
+    ? err(`A foto não foi salva. ${photoError}`)
+    : invalidForm
+      ? NOT_SAVED
+      : Object.keys(errors).length > 0
+        ? NOT_SAVED_FIELDS
+        : undefined;
   return (
-    <PanelPage shell={shell} title={member.name} current="site">
+    <PanelPage shell={shell} title={member.name} current="configuracoes">
       <PanelHead title={member.name} back={{ href: BASE, label: "Equipe" }} />
-      <Notice message={notice} />
+      <Notice notice={failure ?? notice} />
       <Section title="Dados">
-        {invalidForm ? (
-          <p class="alert alert-err" role="alert">
-            Nada foi salvo. Confira os dados e envie de novo.
-          </p>
-        ) : Object.keys(errors).length > 0 ? (
-          <p role="alert">Nada foi salvo. Corrija os campos indicados.</p>
-        ) : (
-          ""
-        )}
         <form method="post" action={action} class="pn-form">
           <CsrfField token={csrf} />
           <MemberFields values={values ?? valuesOf(member)} errors={errors} />
@@ -348,14 +378,7 @@ function MemberPage({
         </form>
       </Section>
       <Section title="Foto">
-        <p>Prefira uma foto quadrada, de rosto. O site apaga os metadados da imagem.</p>
-        {photoError ? (
-          <p class="alert alert-err" role="alert" safe>
-            {`A foto não foi salva. ${photoError}`}
-          </p>
-        ) : (
-          ""
-        )}
+        <p>Prefira uma foto quadrada, de rosto. O site apaga a localização e os dados da câmera.</p>
         <div class="member-preview">
           <MemberPhoto member={member} size={160} prefix={PANEL_PHOTO_PREFIX} />
         </div>
@@ -371,12 +394,11 @@ function MemberPage({
         </form>
         {member.photoKey ? (
           <ConfirmLink
+            {...removePhoto(member.name)}
             href={`${action}/foto/excluir`}
             action={`${action}/foto/remover`}
             csrf={csrf}
-            message={`Remover a foto de ${member.name}?`}
             label="Remover foto"
-            confirmLabel="Remover"
           />
         ) : (
           ""
@@ -385,10 +407,10 @@ function MemberPage({
       <Section title="Excluir">
         <p>A pessoa sai da equipe e do site. Os imóveis não mudam.</p>
         <ConfirmLink
+          {...removeMember(member.name)}
           href={`${action}/excluir`}
           action={`${action}/remover`}
           csrf={csrf}
-          message={`Excluir ${member.name} da equipe?`}
           label="Excluir da equipe"
         />
       </Section>
@@ -399,10 +421,9 @@ function MemberPage({
 /** Confirmação antes de excluir; funciona sem JavaScript. */
 function ConfirmDeletePage({ shell, member }: { shell: PanelShell; member: TeamMember }) {
   return (
-    <PanelPage shell={shell} title={`Excluir ${member.name}`} current="site">
+    <PanelPage shell={shell} title={`Excluir ${member.name}`} current="configuracoes">
       <ConfirmContent
-        title={`Excluir ${member.name} da equipe?`}
-        text="A pessoa sai do site, e a foto dela é apagada. Não dá para desfazer."
+        {...removeMember(member.name)}
         action={`${BASE}/${member.id}/remover`}
         csrf={shell.csrf}
         cancelHref={`${BASE}/${member.id}`}
@@ -414,14 +435,12 @@ function ConfirmDeletePage({ shell, member }: { shell: PanelShell; member: TeamM
 /** Confirmação antes de remover a foto; funciona sem JavaScript. */
 function ConfirmPhotoPage({ shell, member }: { shell: PanelShell; member: TeamMember }) {
   return (
-    <PanelPage shell={shell} title="Remover foto" current="site">
+    <PanelPage shell={shell} title="Remover foto" current="configuracoes">
       <ConfirmContent
-        title={`Remover a foto de ${member.name}?`}
-        text="A foto sai do site e do armazenamento, com as versões reduzidas. Não dá para desfazer."
+        {...removePhoto(member.name)}
         action={`${BASE}/${member.id}/foto/remover`}
         csrf={shell.csrf}
         cancelHref={`${BASE}/${member.id}`}
-        confirmLabel="Remover"
       />
     </PanelPage>
   );
@@ -462,10 +481,8 @@ export const teamPanelRoutes: FastifyPluginAsyncTypebox<TeamRoutesOptions> = asy
     );
   const back = (reply: FastifyReply, path: string, notice: NoticeCode) =>
     reply.redirect(`${path}?aviso=${notice}`, 303);
-  const noticeOf = (code: string | undefined) =>
-    code && code in NOTICES ? NOTICES[code as NoticeCode] : undefined;
-  const notFound = (reply: FastifyReply) =>
-    reply.code(404).type("text/plain; charset=utf-8").send("Pessoa não encontrada.");
+  const noticeOf = (code: string | undefined) => noticeFor(NOTICES, code);
+  const notFound = (reply: FastifyReply) => reply.errorPage("not-found");
 
   // Limites do multipart estourados antes do handler: volta à página da pessoa com a mensagem.
   app.setErrorHandler(async (error, request, reply) => {

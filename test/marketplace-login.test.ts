@@ -23,12 +23,12 @@ const GOOGLE_OWNER: MarketplaceUser = { sub: "google-dona-123", email: "dona.exe
 const GOOGLE_OTHER: MarketplaceUser = { sub: "google-outra-456", email: "outra@gmail.test" };
 
 /** Começa a entrada pelo marketplace num navegador novo e devolve o endereço de autorização. */
-async function startLogin(app: TestApp, jar: CookieJar) {
+async function startLogin(app: TestApp, jar: CookieJar, form: Record<string, string> = {}) {
   const csrf = await csrfToken(app, jar, "/entrar");
   return browse(app, jar, {
     method: "POST",
     url: "/entrar/marketplace",
-    form: { _csrf: csrf },
+    form: { _csrf: csrf, ...form },
     remoteAddress: nextAddress(),
   });
 }
@@ -49,16 +49,21 @@ function authorizationUrl(response: Awaited<ReturnType<typeof browse>>): string 
 }
 
 /** Entrada completa pelo marketplace: devolve o navegador e a resposta do retorno. */
-async function loginWithMarketplace(app: TestApp, fake: FakeMarketplace, user: MarketplaceUser) {
+async function loginWithMarketplace(
+  app: TestApp,
+  fake: FakeMarketplace,
+  user: MarketplaceUser,
+  form: Record<string, string> = {},
+) {
   const jar = new CookieJar();
-  const started = await startLogin(app, jar);
+  const started = await startLogin(app, jar, form);
   const callback = await browse(app, jar, {
     url: fake.approve(authorizationUrl(started), user),
   });
   return { jar, callback };
 }
 
-/** Vínculo completo em Segurança, com a sessão do navegador. */
+/** Vínculo completo em Minha conta, com a sessão do navegador. */
 async function link(app: TestApp, fake: FakeMarketplace, jar: CookieJar, user: MarketplaceUser) {
   const csrf = await csrfToken(app, jar, "/painel/seguranca");
   const started = await browse(app, jar, {
@@ -162,8 +167,22 @@ describe("entrar com Google pela conta do marketplace", async () => {
     expect(panel.statusCode).toBe(200);
     expect(panel.body).toContain("Olá, Dona Exemplo");
     // Entrar pelo marketplace não muda o nome nem o e-mail do painel.
-    const home = await browse(app, login.jar, { url: "/painel/seguranca" });
-    expect(home.body).toContain(` · ${users.owner.email} · dono · `);
+    const home = await browse(app, login.jar, { url: "/painel/seguranca/usuarios" });
+    expect(home.body).toContain(users.owner.email);
+
+    // Volta à página pedida (#274); destino de fora do painel é ignorado.
+    const back = await loginWithMarketplace(app, fake, GOOGLE_OWNER, {
+      voltar: "/painel/contatos?vista=etapas",
+    });
+    expect(back.callback.headers.location).toBe("/painel/contatos?vista=etapas");
+    const evil = await loginWithMarketplace(app, fake, GOOGLE_OWNER, { voltar: "//mal.test/x" });
+    expect(evil.callback.headers.location).toBe("/painel");
+    const unknown = await loginWithMarketplace(app, fake, GOOGLE_OTHER, {
+      voltar: "/painel/contatos",
+    });
+    expect(unknown.callback.headers.location).toBe(
+      "/entrar?voltar=%2Fpainel%2Fcontatos&error=signup_disabled",
+    );
   });
 
   it("conta do marketplace sem vínculo não entra nem cria usuário", async () => {

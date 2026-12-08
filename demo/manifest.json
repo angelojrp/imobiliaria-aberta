@@ -5,11 +5,11 @@
   "exportedAt": "2026-12-07T12:00:00.000Z",
   "siteName": "Imobiliária Exemplo",
   "counts": {
-    "properties": 8,
-    "offers": 9,
-    "photos": 32,
+    "properties": 16,
+    "offers": 19,
+    "photos": 64,
     "team": 2,
-    "neighborhoods": 3,
+    "neighborhoods": 6,
     "attributes": 0,
     "demands": 0
   }

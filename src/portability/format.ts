@@ -33,7 +33,7 @@ import { APPEARANCES } from "../site/settings.js";
  * mais antiga recusa o pacote pedindo para atualizar.
  */
 export const EXPORT_FORMAT = "open-real-estate/site-export";
-export const EXPORT_VERSION = "1.2";
+export const EXPORT_VERSION = "1.3";
 export const EXPORT_MAJOR = 1;
 
 /** Nomes das entradas do ZIP. */
@@ -120,6 +120,11 @@ export const ExportNeighborhood = Type.Object(
     name: Text("Nome do bairro ou localidade."),
     slug: Text("Endereço da página do bairro no site de origem (/bairros/<slug>)."),
     description: Text("Texto do corretor sobre o bairro; vazio se não escrito."),
+    previousSlugs: Type.Optional(
+      Type.Array(Type.String(), {
+        description: "Endereços antigos do bairro, que levam ao atual. Desde a versão 1.3.",
+      }),
+    ),
   },
   { additionalProperties: false, description: "Bairro da lista do dono (#176)." },
 );
