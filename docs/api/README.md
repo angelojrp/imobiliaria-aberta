@@ -2,6 +2,8 @@
 
 > O feed VRSync para os portais (#174) tem guia próprio: [`vrsync/`](vrsync/README.md). O formato da exportação dos dados do site (#25) está em [`site-export/`](site-export/README.md). O feed de Novidades que o site busca no projeto (#204) está em [`news-feed/`](news-feed/README.md). As consultas de agentes de IA por MCP (#30) estão em [`agents/`](agents/README.md). O envio das estatísticas anônimas da instalação (#205) está em [`install-stats/`](install-stats/README.md). O "Entrar com Google" pela conta do marketplace (#37) usa OpenID Connect, e o que o marketplace precisa oferecer está no [ADR-003](../adr/adr-003-autenticacao-do-painel.md#o-que-o-marketplace-precisa-oferecer).
 
+> **Conexão a vários marketplaces.** O protocolo de conexão pelo OAuth 2.0, com a instalação como servidor de autorização, está especificado em [`marketplace/`](marketplace/README.md) ([ADR-019](../adr/adr-019-conexao-a-marketplaces-por-oauth.md), #329). Ele substitui a conexão por redirecionamento descrita abaixo quando for implementado (#331, #323, #332 e #333). O feed não muda.
+
 Contrato que cada instalação oferece ao marketplace ([ADR-004](../adr/adr-004-conexao-com-o-marketplace.md), #27). O documento normativo é o [OpenAPI 3.1](marketplace-feed-v1.openapi.json), gerado dos schemas de [`src/marketplace/contract.ts`](../../src/marketplace/contract.ts). Este guia resume o uso.
 
 ## Conectar
@@ -9,6 +11,8 @@ Contrato que cada instalação oferece ao marketplace ([ADR-004](../adr/adr-004-
 A chave (`ore_feed_...`) é de somente leitura. O site guarda só o hash dela. Se o dono trocar a chave ou desligar a conexão, a chave antiga deixa de valer na hora. Há dois caminhos para ela chegar ao marketplace.
 
 ### Por redirecionamento (#206)
+
+> Substituído pelo [protocolo de conexão a marketplaces](marketplace/README.md) ([ADR-019](../adr/adr-019-conexao-a-marketplaces-por-oauth.md)) e removido na #333. Não implemente este fluxo num marketplace novo.
 
 Com `MARKETPLACE_URL` configurado no site, a chave vai direto do site para o marketplace, sem aparecer na tela. Fluxo, motivos e regras no [ADR-004](../adr/adr-004-conexao-com-o-marketplace.md#atualização--conexão-por-redirecionamento-206).
 
