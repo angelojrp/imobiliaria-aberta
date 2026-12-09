@@ -1,5 +1,19 @@
 # Changelog
 
+## [0.7.0](https://github.com/angelojrp/imobiliaria-aberta/compare/v0.6.0...v0.7.0) (2026-12-09)
+
+
+### Novidades
+
+* **demo:** entra no painel da demonstração por perfil, sem senha ([ebd0e23](https://github.com/angelojrp/imobiliaria-aberta/commit/ebd0e23ea8b90d506d7465bb37dd151b7d9b4d95))
+* **demo:** entra no painel da demonstração por perfil, sem senha ([618470e](https://github.com/angelojrp/imobiliaria-aberta/commit/618470e442de47b96884ef11d61eb1dd60873aba)), closes [#224](https://github.com/angelojrp/imobiliaria-aberta/issues/224)
+* **demo:** restaura na hora por endpoint autenticado ([f4da8ee](https://github.com/angelojrp/imobiliaria-aberta/commit/f4da8ee9ee551aaa2996db750dc85eaaf2828368)), closes [#224](https://github.com/angelojrp/imobiliaria-aberta/issues/224)
+
+
+### Correções
+
+* **demo:** corrige o que a rodada no navegador encontrou ([ec9ccbe](https://github.com/angelojrp/imobiliaria-aberta/commit/ec9ccbef7b86d6fb102c7f13fc99e5dabd599085)), closes [#224](https://github.com/angelojrp/imobiliaria-aberta/issues/224)
+
 ## [0.6.0](https://github.com/angelojrp/imobiliaria-aberta/compare/v0.5.0...v0.6.0) (2026-12-08)
 
 
