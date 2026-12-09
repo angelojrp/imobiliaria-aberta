@@ -1,0 +1,7 @@
+{
+  "resource": "https://imobiliaria-exemplo.test",
+  "authorization_servers": ["https://imobiliaria-exemplo.test"],
+  "scopes_supported": ["feed.read"],
+  "bearer_methods_supported": ["header"],
+  "resource_documentation": "https://github.com/angelojrp/imobiliaria-aberta/blob/main/docs/api/marketplace/README.md"
+}

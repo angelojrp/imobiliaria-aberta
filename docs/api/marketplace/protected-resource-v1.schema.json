@@ -1,0 +1,54 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Metadados do recurso protegido (RFC 9728, opcional) · protocolo de conexão a marketplaces 1",
+  "description": "Metadados do recurso protegido (RFC 9728), opcionais. Publicado em <site>/.well-known/oauth-protected-resource. Gerado por npm run marketplace:schema a partir de src/marketplace/protocol.ts.",
+  "type": "object",
+  "required": ["resource", "authorization_servers", "scopes_supported", "bearer_methods_supported"],
+  "properties": {
+    "resource": {
+      "type": "string",
+      "pattern": "^https://[^/?#\\s]+$",
+      "maxLength": 2000,
+      "description": "Origem do site: o recurso protegido é o feed dele."
+    },
+    "authorization_servers": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "pattern": "^https://[^/?#\\s]+$",
+        "maxLength": 2000,
+        "description": "issuer da instalação."
+      },
+      "minItems": 1,
+      "maxItems": 1
+    },
+    "scopes_supported": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "uniqueItems": true,
+      "contains": {
+        "const": "feed.read"
+      },
+      "description": "Contém \"feed.read\"."
+    },
+    "bearer_methods_supported": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "uniqueItems": true,
+      "contains": {
+        "const": "header"
+      },
+      "description": "Contém \"header\": a chave nunca vai na URL."
+    },
+    "resource_documentation": {
+      "type": "string",
+      "pattern": "^https://[^\\s]+$",
+      "maxLength": 2000,
+      "description": "Especificação do protocolo."
+    }
+  }
+}

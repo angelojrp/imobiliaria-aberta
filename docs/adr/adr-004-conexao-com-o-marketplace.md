@@ -1,16 +1,18 @@
 # ADR-004 — Conexão com o marketplace
 
-- **Status:** Proposto · lado da instalação implementado na #27 · feed para os portais (VRSync) na #174 · conexão por redirecionamento na #206
+- **Status:** Proposto · lado da instalação implementado na #27 · feed para os portais (VRSync) na #174 · conexão por redirecionamento na #206 · conexão e chave única substituídas pelo [ADR-019](adr-019-conexao-a-marketplaces-por-oauth.md) (#329)
 - **Data:** 2026-11-28
 - **Deciders:** angelojrp (dono do produto)
 - **Escopo:** backend
-- **Relacionado:** [ADR-001](adr-001-instalacao-individual.md), [ADR-003](adr-003-autenticacao-do-painel.md), [padrões a estudar](../research/existing-standards.md)
+- **Relacionado:** [ADR-001](adr-001-instalacao-individual.md), [ADR-003](adr-003-autenticacao-do-painel.md), [ADR-019](adr-019-conexao-a-marketplaces-por-oauth.md), [padrões a estudar](../research/existing-standards.md)
 
 ---
 
 ## Contexto
 
 O corretor administra a própria instalação e pode autorizar o marketplace a buscar seus imóveis para divulgação ([ADR-001](adr-001-instalacao-individual.md)). A hospedagem compartilhada não garante tarefas em segundo plano nem filas, e a instalação pode ficar fora do ar sem que o corretor perceba.
+
+> **Substituição parcial ([ADR-019](adr-019-conexao-a-marketplaces-por-oauth.md), #329).** A forma de conectar e o número de conexões mudaram: a conexão segue o OAuth 2.0 com a instalação como servidor de autorização, com vários marketplaces e uma chave por origem. Continuam valendo deste ADR o feed buscado pelo marketplace (§1), a escolha das ofertas, o conteúdo e o contrato do feed (§3), a credencial guardada como hash e o feed para os portais (#174). A regra de uma só chave ativa (#27) e a conexão por redirecionamento (#206) estão substituídas e saem nas #331 e #333.
 
 ---
 
@@ -47,7 +49,7 @@ Como o marketplace ainda não existe, a credencial nasce na instalação e o don
 1. O dono abre **Marketplace** no painel (`/painel/marketplace`, só o dono) e clica em "Conectar ao marketplace". Sem esse clique, não há credencial e o feed recusa toda consulta: a conexão começa desligada.
 2. A instalação gera uma chave aleatória de 256 bits (`ore_feed_` + 43 caracteres base64url), mostra-a **uma única vez**, junto com o endereço do feed, e guarda só o SHA-256 (`marketplace_credentials`). A chave nunca vai para a URL nem para o log.
 3. O dono cola o endereço do site e a chave no marketplace, que é onde aprova a conexão.
-4. Há no máximo uma chave ativa. "Trocar a chave" revoga a anterior na mesma transação.
+4. Há no máximo uma chave ativa. "Trocar a chave" revoga a anterior na mesma transação. *(Substituído pelo [ADR-019](adr-019-conexao-a-marketplaces-por-oauth.md#6-uma-conexão-por-origem-do-client_id): uma chave por conexão, até 10 conexões.)*
 5. Revogar (em Marketplace ou na tela Usuários) grava `revoked_at`; a consulta seguinte recebe 401, e o marketplace retira as ofertas.
 
 Quando o marketplace existir, um fluxo com redirecionamento e troca de código pode substituir o copiar e colar sem mudar o feed: a instalação continua emitindo a chave e guardando o hash. A #206 fez isso ([atualização abaixo](#atualização--conexão-por-redirecionamento-206)); o copiar e colar ficou como alternativa.
@@ -109,6 +111,8 @@ Nunca vão: proprietário, interessados, usuários do painel, referência, campo
 ---
 
 ## Atualização — conexão por redirecionamento (#206)
+
+> **Substituída pelo [ADR-019](adr-019-conexao-a-marketplaces-por-oauth.md#4-o-fluxo-da-206-é-substituído) (#329).** O fluxo com papéis invertidos obriga cada marketplace a implementar à mão um protocolo próprio. A conexão passa a seguir o OAuth 2.0 padrão, com a instalação como servidor de autorização, e este fluxo sai na #333. A seção fica como registro.
 
 Esta seção registra como a #206 trocou o copiar e colar da chave por um fluxo com redirecionamento, como o §2 previa. É uma proposta para revisão no PR; o status do ADR continua com o dono do produto.
 
