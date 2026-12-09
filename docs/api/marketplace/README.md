@@ -364,7 +364,7 @@ Resposta `200` com `Content-Type: application/json`. Esquema: [`connection-statu
 | `status` | Obrigatório. Um dos valores da tabela abaixo. |
 | `updated_at` | Obrigatório. Quando o status mudou pela última vez ([RFC 3339](https://www.rfc-editor.org/rfc/rfc3339)). |
 | `message` | Opcional. Texto livre do marketplace, até 500 caracteres, por exemplo as condições do período de teste ou do plano. A instalação o mostra como **texto simples**: HTML e Markdown aparecem como escritos. |
-| `action_url` | Opcional. Página onde o dono conclui ou resolve algo, em `https` e na origem do `client_id`. Fora disso, a instalação descarta o link e mostra o resto. |
+| `action_url` | Opcional. Página onde o dono conclui ou resolve algo, em `https` e na origem do `client_id`. Fora disso, a instalação descarta **só o link**, antes de conferir o resto da resposta pelo esquema: o `status` e a mensagem continuam valendo, inclusive `rejected` e `ended`. |
 
 | `status` | Significado | O que a instalação faz |
 | --- | --- | --- |
@@ -374,7 +374,7 @@ Resposta `200` com `Content-Type: application/json`. Esquema: [`connection-statu
 | `rejected` | O marketplace recusou a conexão. | Mostra "Recusado" e a mensagem, e **revoga a chave**. |
 | `ended` | O marketplace encerrou a conexão. | Mostra "Encerrado" e a mensagem, e **revoga a chave**. |
 
-Qualquer outra resposta (`401`, `404`, erro, prazo vencido, redirecionamento, corpo fora do esquema ou `status` desconhecido) é uma **falha da verificação**: a instalação mostra "Não foi possível verificar", com a data da última verificação, e não muda a conexão. Os valores de `status` são fechados na versão 1. A instalação ignora os campos que não conhece.
+Qualquer outra resposta (`401`, `404`, erro, prazo vencido, redirecionamento, corpo fora do esquema depois de descartado um `action_url` inválido, ou `status` desconhecido) é uma **falha da verificação**: a instalação mostra "Não foi possível verificar", com a data da última verificação, e não muda a conexão. Os valores de `status` são fechados na versão 1. A instalação ignora os campos que não conhece.
 
 Depois de `rejected` ou `ended`, uma nova conexão com o mesmo marketplace precisa de uma nova autorização.
 
