@@ -266,7 +266,17 @@ curl -fsS -X POST -H "Authorization: Bearer $DEMO_RESTORE_TOKEN" \
   https://demo.imobiliariaaberta.com.br/demonstracao/restaurar
 ```
 
-A resposta 204 diz que a base voltou ao original. 401 é token errado; 404, variável ausente ou site sem `DEMO_MODE`. O mesmo comando serve a um cron a cada 2 horas, se o plano tiver, como reforço da restauração no acesso.
+A resposta 204 diz que a base voltou ao original. 401 é token errado; 404, variável ausente ou site sem `DEMO_MODE`.
+
+**Cron a cada 2 horas** (opcional, reforço da restauração no acesso): rode [`scripts/demo-restore.mjs`](../../scripts/demo-restore.mjs) com o arquivo de variáveis do site, no horário `0 */2 * * *`:
+
+```sh
+node --env-file=<arquivo de variáveis do site> scripts/demo-restore.mjs
+```
+
+O script lê `DEMO_RESTORE_TOKEN` e `BASE_URL` do ambiente, então o token não fica escrito no comando do cron. A saída tem o status e o tempo, nunca o token; sem a variável ou sem resposta 204, ele sai com código 1 e o cron registra a falha. O arquivo vai junto em cada versão publicada, no mesmo caminho.
+
+Confira se o cron recebe as variáveis antes de confiar nele: um cron de comando livre costuma rodar num shell sem as variáveis do site, e aí o script responde "falta DEMO_RESTORE_TOKEN". Se a hospedagem não tiver um cron que rode Node com essas variáveis, use o `curl` acima no comando do cron, com o token escrito nele.
 
 Sem o token, troque por `{}` o valor da linha `demo.restored` da tabela `app_settings` (não apague a linha). O primeiro acesso depois de no máximo 1 minuto restaura, sem reiniciar o site.
 
