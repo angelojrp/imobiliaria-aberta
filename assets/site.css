@@ -942,6 +942,94 @@ main.site-main {
   text-decoration: underline;
 }
 
+/* Faixa do painel da demonstração (#224): perfil em uso, trocar e sair. */
+.demo-panel-bar {
+  border: 1px solid var(--line);
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 16px;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 16px;
+  padding: 0 12px;
+}
+.demo-panel-actions {
+  display: flex;
+  gap: 16px;
+  align-items: center;
+  padding: 8px 0;
+}
+.demo-panel-actions form {
+  margin: 0;
+}
+.link-button {
+  background: none;
+  border: 0;
+  color: inherit;
+  cursor: pointer;
+  font: inherit;
+  font-weight: 650;
+  min-height: 44px;
+  padding: 0;
+  text-decoration: underline;
+}
+.demo-panel-actions a {
+  align-items: center;
+  display: inline-flex;
+  min-height: 44px;
+}
+
+/* Página de entrada da demonstração (#224): um cartão por perfil. */
+.demo-profiles {
+  display: grid;
+  gap: 16px;
+  grid-template-columns: minmax(0, 1fr);
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.demo-profile {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 20px;
+}
+.demo-profile h2,
+.demo-profile p {
+  margin: 0;
+}
+.demo-profile-icon {
+  align-items: center;
+  background: var(--soft);
+  color: var(--ink);
+  display: inline-flex;
+  height: 48px;
+  justify-content: center;
+  width: 48px;
+}
+.demo-profile-text {
+  flex: 1;
+}
+.demo-profile form {
+  margin: 8px 0 0;
+}
+.demo-client {
+  margin: 20px 0 32px;
+}
+.demo-client a {
+  align-items: center;
+  display: inline-flex;
+  gap: 8px;
+  min-height: 44px;
+}
+@media (min-width: 880px) {
+  .demo-profiles {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
 /* ---------- Cabeçalho público ---------- */
 .hdr-band {
   background: var(--brand-fill);

@@ -102,7 +102,7 @@ describe("corretor responsável pelo imóvel", async () => {
     // Excluir limpa a coluna (ON DELETE SET NULL).
     await deleteMember(
       db,
-      { delete: async () => {}, get: async () => null, put: async () => {} },
+      { delete: async () => {}, get: async () => null, put: async () => {}, keys: async () => [] },
       memberId,
     );
     const [row] = await db.select().from(properties).where(eq(properties.id, id));

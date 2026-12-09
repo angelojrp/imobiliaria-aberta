@@ -16,9 +16,11 @@ import { createGlobalCap, type GlobalCap } from "./contacts/form-guard.js";
 import { createRetentionScheduler, type RetentionScheduler } from "./contacts/retention.js";
 import { contentSecurityPolicy } from "./csp.js";
 import type { Database } from "./db/client.js";
+import { demoRouteKey } from "./demo/policy.js";
 import { createDemoRestorer, type DemoRestorer } from "./demo/restore.js";
 import { parseInstallMethod } from "./install-stats/contract.js";
 import { createInstallStats, type InstallStatsService } from "./install-stats/send.js";
+import { checkDatabase } from "./installer/environment.js";
 import { createStorage, type MediaStorage } from "./media/storage.js";
 import { createNewsFeed, type NewsFeedService } from "./news/fetch.js";
 import type { NewsPublicKeys } from "./news/trust.js";
@@ -29,7 +31,7 @@ import { alertRoutes } from "./routes/alerts.js";
 import { assetRoutes } from "./routes/assets.js";
 import { calendarFeedRoutes } from "./routes/calendar.js";
 import { contactRoutes } from "./routes/contact.js";
-import { demoHook, demoRoutes, hideDemoContacts } from "./routes/demo.js";
+import { createDemoHook, createDemoLimits, demoRoutes, hideDemoContacts } from "./routes/demo.js";
 import { contactErasureRoutes } from "./routes/erasure.js";
 import { registerErrorPages } from "./routes/errors.js";
 import { healthRoutes } from "./routes/health.js";
@@ -113,6 +115,8 @@ declare module "fastify" {
     installStats: InstallStatsService;
     /** Restauração dos dados fictícios (ADR-017); null fora do site de demonstração. */
     demo: DemoRestorer | null;
+    /** Gravações registradas (MÉTODO /rota), só com DEMO_MODE; lidas pelo teste da política. */
+    demoWriteRoutes: string[];
   }
 }
 
@@ -209,8 +213,9 @@ export async function buildApp(
   const maintenance = migrationError !== undefined;
   if (maintenance) app.addHook("onRequest", maintenanceHook);
 
-  // Site de demonstração (ADR-017): painel fechado, nada é gravado por quem visita e
-  // os dados fictícios voltam ao original na inicialização (server.ts) e no acesso.
+  // Site de demonstração (ADR-017, #224): o visitante entra no painel por um perfil
+  // fictício e grava só o que src/demo/policy.ts libera. Os dados voltam ao original
+  // na inicialização (server.ts) e no primeiro acesso depois do prazo, antes da resposta.
   const demo =
     config.DEMO_MODE && !maintenance
       ? createDemoRestorer({
@@ -221,13 +226,30 @@ export async function buildApp(
         })
       : null;
   app.decorate("demo", demo);
+  // Rotas de gravação registradas, para o teste que acusa a que não foi classificada.
+  const demoWriteRoutes: string[] = [];
+  app.decorate("demoWriteRoutes", demoWriteRoutes);
   if (config.DEMO_MODE) {
-    app.addHook("onRequest", demoHook);
+    app.addHook("onRoute", (route) => {
+      demoWriteRoutes.push(...demoRouteKey(route.method, route.url));
+    });
+    if (demo) app.addHook("onRequest", async () => demo.ready());
+    const limits = createDemoLimits();
+    app.addHook(
+      "onRequest",
+      createDemoHook(limits, () => demo?.nextRestoreAt() ?? 0),
+    );
     app.addHook("onSend", hideDemoContacts);
+    app.addHook("onClose", async () => demo?.idle());
   }
-  if (demo) {
-    app.addHook("onResponse", async () => demo.trigger());
-    app.addHook("onClose", async () => demo.idle());
+  if (config.DEMO_MODE && maintenance) {
+    // /instalar fica fechado na demonstração: o motivo do banco fora do ar vai para o log,
+    // com a mesma mensagem do instalador, que não traz credenciais nem o erro bruto.
+    const check = await checkDatabase(db, { migrationFailed: true });
+    app.log.error(
+      { check: check.status, reason: check.message },
+      "Demonstração em manutenção: o banco não respondeu ou as migrações falharam.",
+    );
   }
 
   // Prazos do ADR-011 sem depender de cron: a limpeza roda na inicialização
@@ -244,8 +266,6 @@ export async function buildApp(
       scheduler.maybeRun();
     });
   }
-
-  if (demo) await app.register(demoRoutes, { site, wizardUrl: config.UPDATE_WIZARD_URL });
 
   await app.register(healthRoutes, { db });
   await app.register(homeRoutes, {
@@ -297,6 +317,16 @@ export async function buildApp(
   await app.register(publicPhotoRoutes, { db, storage });
   await app.register(identityImageRoutes, { site, storage });
   await app.register(authBridgeRoutes, { auth, baseUrl: config.BASE_URL });
+  // Entrada por perfil e explicação (#224): só existem com DEMO_MODE.
+  if (demo) {
+    await app.register(demoRoutes, {
+      site,
+      auth,
+      wizardUrl: config.UPDATE_WIZARD_URL,
+      demo,
+      restoreToken: config.DEMO_RESTORE_TOKEN,
+    });
+  }
   // Estatísticas anônimas (#205, ADR-014): só com a escolha "Informar" do dono.
   const stats = createInstallStats({
     db,
@@ -361,6 +391,7 @@ export async function buildApp(
     portals,
     marketplaceLogin: marketplaceUrl !== null,
     marketplaceUrl,
+    demo: config.DEMO_MODE,
     ...(fetch ? { fetch } : {}),
     prefix: "/painel",
   });

@@ -13,6 +13,7 @@ import { listProperties } from "../../catalog/catalog.js";
 import { MAX_PHOTO_BYTES, MAX_PHOTOS_PER_UPLOAD } from "../../catalog/photos.js";
 import { countContacts, countNewContacts, listWaitingContacts } from "../../contacts/contacts.js";
 import type { Database } from "../../db/client.js";
+import { sampleDemoPhoto } from "../../demo/photos.js";
 import type { InstallStatsService } from "../../install-stats/send.js";
 import type { MediaStorage } from "../../media/storage.js";
 import type { NewsFeedService } from "../../news/fetch.js";
@@ -34,6 +35,7 @@ import { NewsCard, NewsSecurityBanner } from "../../views/news.js";
 import { ExpiringAuthorizationsPending } from "../../views/owner.js";
 import { MoreMenu, PanelHead, PanelPage, panelShell } from "../../views/panel.js";
 import { PENDING_LIMIT, PendingList, pendingSummary } from "../../views/pending.js";
+import { DEMO_PATH } from "../../views/site.js";
 import { InstalledVersion, UpdateNotice } from "../../views/updates.js";
 import { notFound } from "../errors.js";
 import { agendaPanelRoutes } from "./agenda.js";
@@ -89,6 +91,11 @@ const HomeQuery = Type.Object(
   { additionalProperties: false },
 );
 
+const DemoOffQuery = Type.Object(
+  { motivo: Type.Optional(Type.String({ maxLength: 20 })) },
+  { additionalProperties: false },
+);
+
 const DigestBody = Type.Object(
   {
     _csrf: Type.Optional(Type.String({ maxLength: 200 })),
@@ -130,6 +137,8 @@ export interface PanelOptions {
   marketplaceUrl?: string | null;
   /** Cliente HTTP das chamadas ao marketplace; os testes passam um falso. */
   fetch?: typeof fetch;
+  /** Site de demonstração (DEMO_MODE, #224): entrada por perfil e fotos de exemplo. */
+  demo?: boolean;
 }
 
 /**
@@ -150,6 +159,7 @@ export async function panelRoutes(app: FastifyInstance, opts: PanelOptions): Pro
     secret,
     wizardUrl = "",
     baseUrl = "",
+    demo = false,
   } = opts;
   app.decorateRequest("panel", null);
   app.decorate("countNewContacts", (request: FastifyRequest) =>
@@ -163,6 +173,11 @@ export async function panelRoutes(app: FastifyInstance, opts: PanelOptions): Pro
   // Sessão conferida no onRequest, antes de qualquer validação ou leitura do corpo.
   app.addHook("onRequest", async (request, reply) => {
     const context = await loadPanelContext(auth, request, reply);
+    if (!context && demo) {
+      // Sem sessão na demonstração: de volta aos perfis. Quem tinha sessão perdeu-a na restauração.
+      const restarted = Object.keys(request.cookies).some((name) => name.endsWith("session_token"));
+      return reply.redirect(restarted ? `${DEMO_PATH}?aviso=reiniciada` : DEMO_PATH, 303);
+    }
     if (!context) {
       if (request.method === "GET") return reply.redirect(loginUrl(request.url), 303);
       return reply.errorPage("session-ended");
@@ -200,6 +215,9 @@ export async function panelRoutes(app: FastifyInstance, opts: PanelOptions): Pro
       const value = this.routeOptions.config.uploadToDisk
         ? await saveToDisk(this, part)
         : { filename: part.filename, data: await part.toBuffer() };
+      // Na demonstração, o arquivo enviado é descartado e entra uma foto de exemplo (#224):
+      // nenhuma imagem de visitante fica no endereço do projeto.
+      if (demo && "data" in value) value.data = await sampleDemoPhoto();
       (part as unknown as { value: unknown }).value = value;
     },
   });
@@ -260,8 +278,9 @@ export async function panelRoutes(app: FastifyInstance, opts: PanelOptions): Pro
     const nothingOnline = !offers.some((offer) => offer.status === "published" && offer.available);
     const total = pendingCount(pending) + contactTotals.new + expiring.length;
     // Instalação nova (#274): só o dono completa os passos, então só ele os vê.
+    // Na demonstração, o passo do e-mail nunca se completa (o envio fica desligado).
     const steps =
-      user.role === "owner"
+      user.role === "owner" && !demo
         ? setupSteps({
             hasContact: hasContact(identity),
             propertyId: properties[0]?.id ?? null,
@@ -301,7 +320,7 @@ export async function panelRoutes(app: FastifyInstance, opts: PanelOptions): Pro
           ""
         )}
         {askStats ? <StatsNotice csrf={shell.csrf} /> : ""}
-        {passkeys.length === 0 ? (
+        {passkeys.length === 0 && !demo ? (
           <div class="alert alert-info" role="status">
             <Icon name="info" />
             <span>
@@ -346,6 +365,36 @@ export async function panelRoutes(app: FastifyInstance, opts: PanelOptions): Pro
     );
     return reply.type("text/html; charset=utf-8").send(await html);
   });
+
+  // Ação desligada na demonstração (#224): a tela abre, a gravação não.
+  if (demo) {
+    typed.get("/desligado", { schema: { querystring: DemoOffQuery } }, async (request, reply) => {
+      const shell = panelShell(request, reply, (await site.identity()).name);
+      const limit = request.query.motivo === "limite";
+      const html = await (
+        <PanelPage shell={shell} title="Desligado na demonstração" current="inicio">
+          <PanelHead
+            title="Desligado na demonstração"
+            back={{ href: "/painel", label: "Início" }}
+          />
+          <div class="alert alert-info" role="status">
+            <Icon name="info" />
+            <span>
+              {limit
+                ? "Você fez muitas alterações em pouco tempo. Espere alguns minutos ou até a demonstração voltar ao início."
+                : "Esta ação fica desligada na demonstração: ela enviaria e-mail, mudaria o acesso de outras pessoas, levaria dados para fora ou usaria um serviço externo. Nada foi gravado. No seu site, ela funciona normalmente."}
+            </span>
+          </div>
+          <p>
+            <a class="btn btn-secondary" href="/painel">
+              Voltar ao Início
+            </a>
+          </p>
+        </PanelPage>
+      );
+      return reply.type("text/html; charset=utf-8").send(html);
+    });
+  }
 
   // Itens do menu que não cabem na barra inferior do celular (#250).
   typed.get("/mais", async (request, reply) => {

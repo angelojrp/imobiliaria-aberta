@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { mkdir, readFile, rename, rm, writeFile } from "node:fs/promises";
+import { mkdir, readdir, readFile, rename, rm, writeFile } from "node:fs/promises";
 import { isAbsolute, join, resolve } from "node:path";
 import type { Config } from "../config.js";
 
@@ -14,6 +14,8 @@ export interface MediaStorage {
   get(key: string): Promise<Buffer | null>;
   /** Apaga o arquivo; chave inexistente não é erro. */
   delete(key: string): Promise<void>;
+  /** Todas as chaves guardadas, com as variantes; usado só pela restauração da demonstração. */
+  keys(): Promise<string[]>;
 }
 
 /** Chave gerada pela aplicação: UUID aleatório e extensão do formato. Nunca o nome enviado. */
@@ -68,6 +70,15 @@ export class LocalDiskStorage implements MediaStorage {
 
   async delete(key: string): Promise<void> {
     await rm(this.path(key), { force: true });
+  }
+
+  async keys(): Promise<string[]> {
+    try {
+      return (await readdir(this.dir)).filter((name) => KEY.test(name));
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code === "ENOENT") return [];
+      throw error;
+    }
   }
 }
 
