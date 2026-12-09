@@ -130,6 +130,7 @@ describe("painel da demonstração", () => {
     expect(home.body).toContain('href="/demonstracao">Trocar de perfil');
     expect(home.body).toContain("Não digite dados reais");
     expect(home.body).not.toContain("E-mail de envio não configurado");
+    expect(home.body).not.toContain("Deixe o site pronto");
 
     // Trocar de perfil: o cartão do corretor abre outra sessão no mesmo navegador.
     await enter("corretor", jar);
@@ -191,6 +192,14 @@ describe("painel da demonstração", () => {
       .where(eq(contacts.id, lead?.id ?? ""));
     expect(after?.status).toBe("talking");
 
+    // O botão vira link direto com assets/responder.js: o data-reply também é trocado.
+    const [fresh] = await ctx.db
+      .select({ id: contacts.id })
+      .from(contacts)
+      .where(eq(contacts.name, "Igor Modelo"));
+    const detail = await browse(ctx.app, jar, { url: `/painel/contatos/${fresh?.id}` });
+    expect(detail.body).not.toContain("wa.me/55");
+    expect(detail.body).toContain('data-reply="/demonstracao"');
     // Responder no WhatsApp: a página de passagem não leva ao número inventado.
     const reply = await post(jar, `/painel/contatos/${lead?.id}/responder`);
     const passage = await browse(ctx.app, jar, { url: reply.headers.location ?? "" });

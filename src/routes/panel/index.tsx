@@ -278,8 +278,9 @@ export async function panelRoutes(app: FastifyInstance, opts: PanelOptions): Pro
     const nothingOnline = !offers.some((offer) => offer.status === "published" && offer.available);
     const total = pendingCount(pending) + contactTotals.new + expiring.length;
     // Instalação nova (#274): só o dono completa os passos, então só ele os vê.
+    // Na demonstração, o passo do e-mail nunca se completa (o envio fica desligado).
     const steps =
-      user.role === "owner"
+      user.role === "owner" && !demo
         ? setupSteps({
             hasContact: hasContact(identity),
             propertyId: properties[0]?.id ?? null,
@@ -319,7 +320,7 @@ export async function panelRoutes(app: FastifyInstance, opts: PanelOptions): Pro
           ""
         )}
         {askStats ? <StatsNotice csrf={shell.csrf} /> : ""}
-        {passkeys.length === 0 ? (
+        {passkeys.length === 0 && !demo ? (
           <div class="alert alert-info" role="status">
             <Icon name="info" />
             <span>

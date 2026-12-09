@@ -9,6 +9,8 @@ export interface DemoProfile {
   /** Endereço da entrada: /demonstracao/entrar/<slug>. */
   slug: "dono" | "assistente" | "corretor";
   role: Role;
+  /** Nome do papel, no título do cartão. */
+  title: string;
   userId: string;
   name: string;
   email: string;
@@ -26,6 +28,7 @@ export const DEMO_BROKER_MEMBER_ID = "64a396a6-6832-4a47-8669-60c64f6f29e1";
 export const DEMO_PROFILES: readonly DemoProfile[] = [
   {
     slug: "dono",
+    title: "Dono",
     role: "owner",
     userId: "0d3e0000-0000-4000-8000-000000000001",
     name: "Carla Exemplo",
@@ -36,6 +39,7 @@ export const DEMO_PROFILES: readonly DemoProfile[] = [
   },
   {
     slug: "assistente",
+    title: "Assistente",
     role: "assistant",
     userId: "0d3e0000-0000-4000-8000-000000000002",
     name: "Davi Exemplo",
@@ -46,6 +50,7 @@ export const DEMO_PROFILES: readonly DemoProfile[] = [
   },
   {
     slug: "corretor",
+    title: "Corretor",
     role: "broker",
     userId: "0d3e0000-0000-4000-8000-000000000003",
     name: "Ana Exemplo",

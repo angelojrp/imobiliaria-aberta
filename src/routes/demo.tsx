@@ -115,7 +115,7 @@ function off(reply: FastifyReply, reason: "fechado" | "limite") {
 }
 
 /** Links que abririam uma conversa, uma ligação ou um e-mail com os contatos fictícios. */
-const CONTACT_LINKS = /href="(?:https:\/\/wa\.me\/\d|tel:|mailto:)[^"]*"/g;
+const CONTACT_LINKS = /(\s[a-z-]+)="(?:https:\/\/wa\.me\/\d|tel:|mailto:)[^"]*"/g;
 const CONTACT_TARGET = /(?:https:\/\/wa\.me\/\d|tel:|mailto:)/;
 
 /**
@@ -137,7 +137,8 @@ export async function hideDemoContacts(
   }
   const html = String(reply.getHeader("content-type") ?? "").startsWith("text/html");
   if (!html || typeof payload !== "string") return payload;
-  return payload.replace(CONTACT_LINKS, `href="${DEMO_PATH}"`);
+  // Qualquer atributo: href e também o data-reply que assets/responder.js transforma em link.
+  return payload.replace(CONTACT_LINKS, `$1="${DEMO_PATH}"`);
 }
 
 const ICONS: Record<DemoProfile["slug"], IconName> = {
@@ -194,7 +195,7 @@ export const demoRoutes: FastifyPluginAsync<{
                   <Icon name={ICONS[profile.slug]} size={28} />
                 </span>
                 <h2 class="demo-profile-role" safe>
-                  {profile.action.replace("Entrar como ", "")}
+                  {profile.title}
                 </h2>
                 <p class="small t2" safe>
                   {profile.name}
