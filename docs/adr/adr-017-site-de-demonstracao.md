@@ -1,10 +1,10 @@
 # ADR-017 — Site de demonstração com dados fictícios
 
-- **Status:** Aceito · implementado na issue #58; publicação depois da próxima versão
-- **Data:** 2026-12-07
-- **Deciders:** mantenedor (angelojrp): hospedagem, endereço, frequência da restauração e painel fechado; detalhes técnicos (marcados com *detalhe a confirmar*) pelo agente, a confirmar na revisão do PR
+- **Status:** Aceito · implementado nas issues #58 e #224 (entrada no painel por perfil)
+- **Data:** 2026-12-07 · revisto em 2026-12-09 (#224)
+- **Deciders:** mantenedor (angelojrp): hospedagem, endereço, frequência da restauração, entrada no painel por perfil e gravação pelo visitante (8 de dezembro de 2026); detalhes técnicos (marcados com *detalhe a confirmar*) pelo agente, a confirmar na revisão do PR
 - **Escopo:** transversal
-- **Relacionado:** [ADR-002](adr-002-stack-da-aplicacao.md), [ADR-011](adr-011-dados-pessoais-de-terceiros.md), [ADR-012](adr-012-exportacao-e-importacao-dos-dados.md), [ADR-015](adr-015-identidade-do-projeto.md), épico [#94](https://github.com/angelojrp/imobiliaria-aberta/issues/94), issues [#58](https://github.com/angelojrp/imobiliaria-aberta/issues/58) e [#57](https://github.com/angelojrp/imobiliaria-aberta/issues/57), [blueprint-infra.yaml](../../architecture/blueprint/blueprint-infra.yaml)
+- **Relacionado:** [ADR-002](adr-002-stack-da-aplicacao.md), [ADR-011](adr-011-dados-pessoais-de-terceiros.md), [ADR-012](adr-012-exportacao-e-importacao-dos-dados.md), [ADR-015](adr-015-identidade-do-projeto.md), épico [#94](https://github.com/angelojrp/imobiliaria-aberta/issues/94), issues [#58](https://github.com/angelojrp/imobiliaria-aberta/issues/58), [#224](https://github.com/angelojrp/imobiliaria-aberta/issues/224) e [#57](https://github.com/angelojrp/imobiliaria-aberta/issues/57), [blueprint-infra.yaml](../../architecture/blueprint/blueprint-infra.yaml)
 
 ---
 
@@ -20,14 +20,19 @@ O corretor quer ver o produto funcionando antes de contratar uma hospedagem e in
 
 O site fica na conta de hospedagem que o mantenedor já tem, sem custo extra, em `demo.imobiliariaaberta.com.br`. Tem site, banco e pasta de fotos próprios.
 
-### 2. Painel fechado e nada gravado
+### 2. Painel por perfil, com gravações liberadas uma a uma (#224)
 
-Não existe conta no banco. Com `DEMO_MODE=true`:
+Com `DEMO_MODE=true`, quem visita também conhece o painel. A página `/demonstracao` é a porta de entrada, e "Área do corretor", `/entrar` e `/painel` sem sessão levam a ela. Ela tem um cartão por perfil (dono, assistente e corretor), cada um com um formulário que abre a sessão sem senha nem e-mail, e funciona sem JavaScript.
 
-- o painel, a entrada, o instalador e os endereços de autenticação levam a `/demonstracao`, que explica o que é o site;
-- os formulários públicos aparecem, mas qualquer envio leva à mesma página, antes de o corpo do pedido ser lido. Assim, nenhum dado pessoal de visitante é guardado;
-- os links de WhatsApp, telefone e e-mail também levam a ela, para ninguém chamar um número inventado (*detalhe a confirmar*);
-- toda página mostra o aviso de dados fictícios e sai com `noindex`, para um imóvel inventado não aparecer nos buscadores (*detalhe a confirmar*).
+- **Contas fictícias.** Os perfis são três contas de identificador fixo (`src/demo/profiles.ts`), recriadas a cada restauração. A sessão é aberta por um endpoint só de servidor do Better Auth (`src/auth/demo-session.ts`), que só atende com `DEMO_MODE` e só para essas contas. Sem `DEMO_MODE`, a rota de entrada não existe (404).
+- **O visitante salva.** A demonstração é uma só para todos: o que um visitante muda, os outros veem até a próxima restauração. Uma faixa no painel diz o perfil em uso, oferece "Trocar de perfil" e "Sair", mostra a hora da próxima restauração e pede para não digitar dados reais.
+- **Lista de gravações permitidas.** O hook da demonstração (`src/routes/demo.tsx`) libera só as gravações de `DEMO_ALLOWED_WRITES` (`src/demo/policy.ts`), pela rota registrada e antes de o corpo ser lido. Rota nova nasce fechada. Um teste percorre todas as rotas de gravação e acusa a que não estiver em `DEMO_ALLOWED_WRITES` nem em `DEMO_CLOSED_WRITES`.
+- **O que continua fechado.** E-mail e convites (spam), usuários, sessões, passkeys e conta Google (um visitante tiraria o acesso dos outros), importação e exportação, marketplace, portais, estatísticas anônimas e verificação do Google (serviços externos e segredos), o endereço da agenda e o link do relatório ao proprietário (segredos). Essas telas abrem, mas a ação leva a `/painel/desligado`, com o aviso "Desligado na demonstração". `/api/auth` e `/instalar` continuam fechados.
+- **Formulários do site público.** Continuam sem gravar: qualquer envio leva a `/demonstracao` antes de o corpo ser lido. Alguém poderia deixar dados pessoais reais, visíveis a todos no painel.
+- **Fotos.** O envio funciona, mas o arquivo é descartado e entra uma das fotos de `demo/media` no lugar, avisado na faixa. Nenhuma imagem enviada por visitante fica no endereço do projeto. Ordem, foto principal e exclusão funcionam normalmente (*detalhe a confirmar*: proposta da issue, a confirmar pelo mantenedor).
+- **Limites.** Cada visitante (IP) faz até 120 gravações por hora, e o site aceita até 300 criações (imóvel, oferta, foto, visita, demanda, bairro, campo, pessoa da Equipe) entre duas restaurações. Passado o limite, a ação mostra o aviso (*detalhe a confirmar*).
+- **Links de contato.** Os links de WhatsApp, telefone e e-mail, do site e do painel, levam a `/demonstracao`, inclusive a página de passagem do "Responder no WhatsApp".
+- Toda página mostra o aviso de dados fictícios e sai com `noindex`, para um imóvel inventado não aparecer nos buscadores (*detalhe a confirmar*).
 
 ### 3. Dados
 
@@ -35,9 +40,13 @@ A pasta `demo/` é um pacote de exportação (ADR-012) descompactado. A cidade �
 
 ### 4. Restauração
 
-Os dados voltam ao original **a cada versão**, na inicialização, e **a cada 2 horas**, no primeiro acesso depois do prazo. A hospedagem suspende o processo ocioso, então acordar dentro do prazo não restaura de novo (*detalhe a confirmar*).
+Os dados voltam ao original **a cada versão**, na inicialização, e **a cada 2 horas**, no primeiro acesso depois do prazo. A restauração roda **antes** de responder a esse acesso: o visitante que chega depois do prazo já vê a base original. Não depende de cron. A hospedagem suspende o processo ocioso, então acordar dentro do prazo não restaura de novo (*detalhe a confirmar*).
 
-A restauração apaga o conteúdo do banco. Por isso, ela só aceita um banco vazio ou já marcado como demonstração, e nunca um banco com alguma conta. Fora disso, a aplicação não inicia e nada é apagado.
+Restaurar é, numa transação: apagar o conteúdo do banco, importar `demo/`, recriar as contas dos três perfis e o movimento do painel (`src/demo/sample.ts`: contatos, visitas de hoje e dos próximos dias, proprietários, demandas e números, tudo fictício). Depois da confirmação, saem os arquivos que nenhuma foto do pacote usa: fotos, logotipo, capa e fotos da Equipe enviadas por visitantes. As sessões caem junto com as contas, e quem estava no painel volta à página de perfis com o aviso "A demonstração voltou ao início".
+
+A restauração apaga o conteúdo do banco. Por isso, ela só aceita um banco vazio ou já marcado como demonstração, e com nenhuma conta além das três fictícias. Fora disso, a aplicação não inicia e nada é apagado.
+
+O mantenedor dispara a restauração na hora, se aparecer conteúdo impróprio, trocando por `{}` o valor da linha `demo.restored` de `app_settings`. A marca é conferida no máximo a cada minuto, sem reiniciar o site.
 
 ### 5. Atualização
 
@@ -53,7 +62,9 @@ Ao publicar uma versão, o `release.yml` grava os arquivos dela, com `demo/`, na
 
 | Alternativa | Por que não |
 | --- | --- |
-| Acesso de demonstração ao painel | Exige impedir cada gravação do painel e aumenta a superfície de ataque. Pode virar uma issue própria. |
+| Painel fechado, só com a explicação (decisão da #58) | O corretor não via o painel, que é onde ele passa o dia. Trocado pela entrada por perfil na #224. |
+| Painel só de leitura | O visitante não experimentaria cadastrar um imóvel nem responder um contato. O mantenedor preferiu salvar e restaurar a cada 2 horas. |
+| Uma cópia da demonstração por visitante | Um banco por sessão não cabe na hospedagem compartilhada. |
 | Publicar pela API da hospedagem a partir do GitHub Actions | O token dá acesso à conta inteira, inclusive aos outros sites. |
 | Cron da hospedagem para restaurar | Nem todo plano oferece, e o projeto já faz as tarefas periódicas no acesso. |
 | Cópia estática das páginas | A busca não funcionaria, e o corretor não veria o produto real. |
@@ -62,8 +73,11 @@ Ao publicar uma versão, o `release.yml` grava os arquivos dela, com `demo/`, na
 
 ## Consequências
 
-- O código da demonstração vai em todas as instalações, desligado. A recusa de banco com conta evita que ligá-lo por engano apague um site real.
+- O código da demonstração vai em todas as instalações, desligado. A recusa de banco com conta real evita que ligá-lo por engano apague um site real.
+- A superfície da demonstração cresce com o painel: toda rota de gravação nova precisa entrar numa das listas de `src/demo/policy.ts`, ou o teste falha; sem isso, ela fica fechada.
+- Um visitante vê o que outro gravou até a próxima restauração. A faixa avisa, e as fotos enviadas são trocadas pelas de exemplo.
 - As fotos acrescentam cerca de 12 MB ao repositório.
 - Toda tabela nova precisa entrar na restauração. Um teste acusa a que faltar.
+- Com o banco fora do ar, `/instalar` continua fechado na demonstração; o motivo vai para o log, com a mesma mensagem do instalador, sem credenciais.
 - O domínio `imobiliariaaberta.com.br` passa a ser usado pela demonstração. A landing page e o assistente de instalação continuam no GitHub Pages.
 - A primeira publicação depende de uma versão nova e de passos manuais na hospedagem e no DNS, descritos no [handbook de infra](../../architecture/handbook/handbook-infra.md#8-site-de-demonstração).

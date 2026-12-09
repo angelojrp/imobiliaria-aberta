@@ -32,7 +32,7 @@ src/
   updates/         versão instalada e consulta das versões publicadas (releases.ts)
   marketplace/     feed do marketplace (#27): contrato (contract.ts), chave e escolha das ofertas (credentials.ts), conexão por redirecionamento (connect.ts), montagem (feed.ts), OpenAPI (openapi.ts)
   portability/     exportação e importação dos dados do site (#25): formato (format.ts), ZIP (zip.ts), pacote (export.ts), importação (import.ts)
-  demo/            site de demonstração (ADR-017): restauração dos dados fictícios de demo/ (restore.ts); o bloqueio e a página ficam em routes/demo.tsx
+  demo/            site de demonstração (ADR-017): restauração (restore.ts), perfis fictícios (profiles.ts), movimento do painel (sample.ts) e gravações liberadas (policy.ts); o hook e a página de entrada ficam em routes/demo.tsx
   demands/         demandas de compra ou aluguel (#28): estados, visibilidade e projeção para compartilhar (model.ts), formulário (forms.ts), consultas e porta única de saída (demands.ts)
   portals/         feed VRSync para os portais (#174): endereço com a chave derivada (keys.ts), pendências e XML (vrsync.ts)
   routes/          um plugin por área (health.ts, theme.ts, identity.ts, installer.tsx, login.tsx, photos.ts, panel/, ...)
@@ -255,6 +255,13 @@ Use em toda mudança que envolva autenticação, formulários, upload, dados pes
 - [ ] Limite de requisições por credencial.
 - [ ] Demandas (#28): leitura para fora do painel só por `listShareableDemands`, que exige a conexão ativa, a demanda ativa e a visibilidade `marketplace`, e nunca leva nome, contato, observações nem autor ([§8.8](#88-demandas-de-compra-ou-aluguel-28)).
 - [ ] Feed dos portais (#174): chave só na querystring, nunca guardada nem no log, revogável pela tela; resposta 404 para chave errada ou trocada; leitura só por `listPortalOffers` e pendências por `offerIssues` ([§8.6](#86-feed-para-os-portais-174)).
+
+**Site de demonstração ([ADR-017](../../docs/adr/adr-017-site-de-demonstracao.md))**: só com `DEMO_MODE`. Operação no [handbook de infra](handbook-infra.md#8-site-de-demonstração).
+
+- [ ] Rota nova de gravação (POST e outros métodos que não leem) entra em `DEMO_ALLOWED_WRITES` ou em `DEMO_CLOSED_WRITES` de [`src/demo/policy.ts`](../../src/demo/policy.ts), com o motivo; `test/demo-panel.test.ts` acusa a que faltar. Libere só o que não envia mensagem, não mexe no acesso de outra pessoa, não leva dados para fora e não chama serviço externo.
+- [ ] `GET` que grava, gera arquivo, mostra segredo ou chama serviço externo entra em `DEMO_CLOSED_READS`, ou fica sem efeito porque a gravação que o alimenta está fechada.
+- [ ] A entrada por perfil abre sessão só para as contas fixas de `src/demo/profiles.ts`, só com `DEMO_MODE`; sem ele, a rota é 404 e o endpoint recusa.
+- [ ] Tabela nova com dado que o visitante cria sai na restauração (`RESTORED_TABLES` ou cascata); arquivo novo no armazenamento sai por `removeVisitorFiles`, que apaga toda chave que o pacote não usa.
 
 **Comunicação com o projeto ([ADR-014](../../docs/adr/adr-014-novidades-e-estatisticas-da-instalacao.md))**: Novidades e estatísticas anônimas. Detalhes em [§8.10](#810-novidades-e-estatísticas-anônimas-da-instalação-adr-014).
 
