@@ -7,6 +7,7 @@ import type { FastifyBaseLogger } from "fastify";
 import type { Config } from "../config.js";
 import type { Database } from "../db/client.js";
 import { accounts, passkeys, sessions, users, verifications } from "../db/schema.js";
+import { demoSessionPlugin } from "./demo-session.js";
 import { installerSessionPlugin } from "./installer-session.js";
 import type { Mailer } from "./mailer.js";
 import {
@@ -160,6 +161,8 @@ export function createAuth({ config, db, mailer, log }: AuthDeps) {
       }),
       // Sessão do dono aberta pelo instalador, sem e-mail (só de servidor).
       installerSessionPlugin(),
+      // Entrada por perfil do site de demonstração (#224): só atende com DEMO_MODE.
+      demoSessionPlugin({ enabled: config.DEMO_MODE }),
       ...(marketplace
         ? [marketplaceLoginPlugin({ issuer: marketplace, baseUrl: config.BASE_URL })]
         : []),

@@ -22,4 +22,4 @@ Os ADRs registram **por que** uma regra existe. A regra vigente fica no [bluepri
 | [ADR-014 · Novidades e estatísticas anônimas da instalação](adr-014-novidades-e-estatisticas-da-instalacao.md) | backend | Proposto · implementado nas issues #204 e #205 |
 | [ADR-015 · Nome e identidade visual do projeto](adr-015-identidade-do-projeto.md) | transversal | Aceito · marca na issue #219, nome no produto na #220 |
 | [ADR-016 · Link de afiliado de hospedagem na landing page](adr-016-link-de-afiliado.md) | transversal | Aceito · implementado na issue #57 |
-| [ADR-017 · Site de demonstração com dados fictícios](adr-017-site-de-demonstracao.md) | transversal | Aceito · implementado na issue #58; publicação depois da próxima versão |
+| [ADR-017 · Site de demonstração com dados fictícios](adr-017-site-de-demonstracao.md) | transversal | Aceito · implementado nas issues #58 e #224 (entrada no painel por perfil) |

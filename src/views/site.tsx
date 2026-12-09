@@ -369,7 +369,7 @@ function DemoNotice(): JSX.Element {
       <div class="wrap">
         <p>
           <b>Site de demonstração.</b> Imobiliária e imóveis fictícios, com fotos geradas por IA. Os
-          formulários não enviam nada. <a href={DEMO_PATH}>Saiba mais</a>
+          formulários não enviam nada. <a href={DEMO_PATH}>Conheça o painel</a>
         </p>
       </div>
     </aside>

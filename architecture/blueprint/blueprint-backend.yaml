@@ -174,7 +174,7 @@ configuration:
   source: "variáveis de ambiente validadas por ConfigSchema (src/config.ts) com env-schema"
   rules:
     - "Variável obrigatória sem default falha na inicialização."
-    - "Toda variável nova entra em ConfigSchema, no .env.example e nesta lista. Exceção: DEMO_MODE fica fora do .env.example, porque só serve ao site de demonstração do projeto e uma variável nova ali tira todos os sites da atualização automática (ADR-017)."
+    - "Toda variável nova entra em ConfigSchema, no .env.example e nesta lista. Exceção: DEMO_MODE e DEMO_RESTORE_TOKEN ficam fora do .env.example, porque só serve ao site de demonstração do projeto e uma variável nova ali tira todos os sites da atualização automática (ADR-017)."
     - "Segredos nunca têm valor padrão no código."
   variables:
     [
@@ -202,6 +202,7 @@ configuration:
       STATS_URL,
       INSTALL_METHOD,
       DEMO_MODE,
+      DEMO_RESTORE_TOKEN,
     ]
   required_in_production:
     - "DATABASE_URL, BASE_URL (https://) e AUTH_SECRET (32+ caracteres)"
