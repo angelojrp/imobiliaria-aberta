@@ -8,13 +8,13 @@ import type { Config } from "../config.js";
 import type { Database } from "../db/client.js";
 import { accounts, passkeys, sessions, users, verifications } from "../db/schema.js";
 import { demoSessionPlugin } from "./demo-session.js";
+import {
+  IDENTITY_PROVIDER_ID,
+  identityProviderPlugin,
+  identityProviderSetting,
+} from "./identity-provider.js";
 import { installerSessionPlugin } from "./installer-session.js";
 import type { Mailer } from "./mailer.js";
-import {
-  MARKETPLACE_PROVIDER_ID,
-  marketplaceIssuer,
-  marketplaceLoginPlugin,
-} from "./marketplace-login.js";
 import { RETURN_PARAM, safeReturnTo } from "./return-to.js";
 
 /** Caminho em que o Better Auth atende (passkey, verificação do link, sessão). */
@@ -47,8 +47,9 @@ export function isSecureBaseUrl(config: Config): boolean {
  */
 export function createAuth({ config, db, mailer, log }: AuthDeps) {
   const baseUrl = new URL(config.BASE_URL);
-  // "Entrar com Google" pela conta do marketplace (#37), só com MARKETPLACE_URL.
-  const marketplace = marketplaceIssuer(config.MARKETPLACE_URL);
+  // "Entrar com Google" pelo provedor de identidade (#37, #330), só com IDENTITY_PROVIDER_URL
+  // ou o nome antigo, MARKETPLACE_URL.
+  const identityProvider = identityProviderSetting(config).issuer;
 
   return betterAuth({
     appName: config.SITE_NAME,
@@ -80,15 +81,15 @@ export function createAuth({ config, db, mailer, log }: AuthDeps) {
     },
     account: {
       modelName: "accounts",
-      // Tokens do marketplace cifrados no banco; o painel não os usa.
+      // Tokens do provedor de identidade cifrados no banco; o painel não os usa.
       encryptOAuthTokens: true,
       accountLinking: {
         // Só o vínculo feito em Minha conta, com sessão: nunca pelo e-mail na entrada.
         disableImplicitLinking: true,
-        trustedProviders: [MARKETPLACE_PROVIDER_ID],
-        // A conta do marketplace pode ter outro e-mail que o do painel.
+        trustedProviders: [IDENTITY_PROVIDER_ID],
+        // A conta Google pode ter outro e-mail que o do painel.
         allowDifferentEmails: true,
-        // Passkeys não são contas: desvincular o marketplace pode tirar a única conta.
+        // Passkeys não são contas: desvincular o Google pode tirar a única conta.
         allowUnlinkingAll: true,
         updateUserInfoOnLink: false,
       },
@@ -97,9 +98,9 @@ export function createAuth({ config, db, mailer, log }: AuthDeps) {
     // Sem senha e sem cadastro aberto: usuários são criados pelo instalador ou pelo dono.
     emailAndPassword: { enabled: false },
     // O pedido de link passa pela rota /entrar/link, que tem CSRF e limite de tentativas.
-    // Entrar, vincular e desvincular o marketplace passam pelas rotas /entrar/marketplace
-    // e /painel/seguranca/marketplace/*, com CSRF; do fluxo OAuth, só o retorno
-    // (/callback/marketplace) fica no roteador.
+    // Entrar, vincular e desvincular o Google passam pelas rotas /entrar/google e
+    // /painel/seguranca/google/*, com CSRF; do fluxo OAuth, só o retorno
+    // (/callback/marketplace, nome mantido pela #330) fica no roteador.
     disabledPaths: [
       "/sign-in/magic-link",
       "/sign-in/social",
@@ -110,7 +111,7 @@ export function createAuth({ config, db, mailer, log }: AuthDeps) {
       "/refresh-token",
       "/account-info",
     ],
-    // Erro no retorno do marketplace sem destino próprio volta para a tela de entrada.
+    // Erro no retorno do provedor de identidade sem destino próprio volta para a entrada.
     onAPIError: { errorURL: `${baseUrl.origin}/entrar` },
     // O limite de tentativas é feito pelo @fastify/rate-limit, com o IP de TRUST_PROXY.
     rateLimit: { enabled: false },
@@ -163,8 +164,8 @@ export function createAuth({ config, db, mailer, log }: AuthDeps) {
       installerSessionPlugin(),
       // Entrada por perfil do site de demonstração (#224): só atende com DEMO_MODE.
       demoSessionPlugin({ enabled: config.DEMO_MODE }),
-      ...(marketplace
-        ? [marketplaceLoginPlugin({ issuer: marketplace, baseUrl: config.BASE_URL })]
+      ...(identityProvider
+        ? [identityProviderPlugin({ issuer: identityProvider, baseUrl: config.BASE_URL })]
         : []),
     ],
   });

@@ -3,10 +3,11 @@ import { createServer, type IncomingMessage, type Server, type ServerResponse } 
 import type { AddressInfo, Socket } from "node:net";
 
 /**
- * Marketplace falso para os testes de "Entrar com Google" (#37): um provedor
- * OpenID Connect mínimo, com discovery, chaves (JWKS), troca do código com
- * PKCE e id_token RS256 assinado de verdade. A tela de autorização é simulada
- * por approve(), que faz o papel da pessoa entrando com Google no marketplace.
+ * Provedor de identidade falso para os testes de "Entrar com Google" (#37,
+ * #330): um provedor OpenID Connect mínimo, com discovery, chaves (JWKS), troca
+ * do código com PKCE e id_token RS256 assinado de verdade. A tela de
+ * autorização é simulada por approve(), que faz o papel da pessoa entrando com
+ * Google no provedor.
  *
  * Também faz o lado do marketplace na conexão do feed por redirecionamento
  * (#206): approveFeed() simula o dono aprovando, e o endpoint de credencial
