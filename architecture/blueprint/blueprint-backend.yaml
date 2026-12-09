@@ -15,6 +15,7 @@ decisions:
   - ../../docs/adr/adr-012-exportacao-e-importacao-dos-dados.md
   - ../../docs/adr/adr-013-demandas-de-compra-ou-aluguel.md
   - ../../docs/adr/adr-014-novidades-e-estatisticas-da-instalacao.md
+  - ../../docs/adr/adr-019-conexao-a-marketplaces-por-oauth.md
 
 description: >
   Escopo backend: código em src/, rotas, views, banco, autenticação, mídia,
@@ -44,7 +45,7 @@ project_structure:
     - "src/owners/ — proprietário e autorização de venda (#171, ADR-011): vocabulário e formulário (model.ts), matriz de acesso e banco (owners.ts); relatório ao proprietário por link privado (#177): chave, validade e contagens (report.ts)"
     - "src/pending/ — pendências do Início e resumo semanal (#156): regras puras (model.ts), grupos de pendências e prazo de reconfirmação (pending.ts), preferência, texto e envio do resumo (digest.ts)"
     - "src/updates/ — versão instalada e consulta das versões publicadas (releases.ts)"
-    - "src/marketplace/ — feed do marketplace (ADR-004, #27): contrato TypeBox (contract.ts), chave de somente leitura e escolha das ofertas (credentials.ts), conexão por redirecionamento (connect.ts, #206), montagem do feed (feed.ts) e OpenAPI gerado (openapi.ts)"
+    - "src/marketplace/ — feed do marketplace (ADR-004, #27): contrato TypeBox (contract.ts), chave de somente leitura e escolha das ofertas (credentials.ts), conexão por redirecionamento (connect.ts, #206, substituída pelo ADR-019), montagem do feed (feed.ts), OpenAPI gerado (openapi.ts) e schemas do protocolo de conexão a marketplaces (protocol.ts, ADR-019; JSON Schema em docs/api/marketplace/)"
     - "src/portability/ — exportação e importação dos dados do site (ADR-012, #25): formato TypeBox (format.ts), ZIP em fluxo e leitura com limites (zip.ts), montagem do pacote (export.ts) e importação com relatório (import.ts); JSON Schema em docs/api/site-export/"
     - "src/demands/ — demandas de compra ou aluguel (ADR-013, #28): estados, visibilidade e projeção para compartilhar (model.ts), formulário (forms.ts), consultas com o ator e a porta única de saída listShareableDemands (demands.ts)"
     - "src/portals/ — feed VRSync para os portais (ADR-004, #174): endereço com a chave derivada (keys.ts), pendências e montagem do XML (vrsync.ts); esquema em docs/api/vrsync/vrsync.xsd"
@@ -640,8 +641,8 @@ marketplace_feed:
   storage: "marketplace_credentials (token_hash SHA-256 único, token_hint, created_by_user_id, connected_via manual|redirect, created_at, last_used_at, revoked_at), marketplace_connection_requests (state_hash SHA-256 único, code_verifier, user_id, created_at, expires_at; #206) e offers.share_on_marketplace (padrão true)"
   rules:
     - "A conexão começa desligada: sem chave ativa, o feed responde 401. Só o dono liga, em /painel/marketplace (requireOwner, CSRF)."
-    - "Credencial de somente leitura: 256 bits aleatórios com o prefixo ore_feed_, guardada só como SHA-256 e nunca na URL nem no log. No copiar e colar, mostrada uma única vez (página no-store). No máximo uma ativa; ativar outra (activateToken) revoga a anterior na mesma transação."
-    - "Conexão por redirecionamento (#206, ADR-004), só com MARKETPLACE_URL e só o dono: descoberta de feed_authorization_endpoint e feed_credential_endpoint no openid-configuration do marketplace, ambos na mesma origem de MARKETPLACE_URL (sem eles, o painel avisa e oferece o copiar e colar). O POST /painel/marketplace/autorizar (CSRF) grava o pedido (hash do state, code_verifier, dono, validade de 10 min) e responde a página de passagem para a autorização, com response_type=code, client_id do documento de metadados (que lista o retorno), redirect_uri, state e PKCE S256."
+    - "Credencial de somente leitura: 256 bits aleatórios com prefixo (ore_feed_ hoje; imobiliaria_aberta_feed_ a partir da #331, com as ore_feed_ ainda aceitas), guardada só como SHA-256 e nunca na URL nem no log. No copiar e colar, mostrada uma única vez (página no-store). Uma chave ativa por conexão: trocar a chave de uma conexão revoga a anterior dela na mesma transação, sem afetar as outras (ADR-019; até a #331, a instalação tem uma conexão só)."
+    - "Conexão por redirecionamento (#206, ADR-004; substituída pelo ADR-019 e removida na #333), só com MARKETPLACE_URL e só o dono: descoberta de feed_authorization_endpoint e feed_credential_endpoint no openid-configuration do marketplace, ambos na mesma origem de MARKETPLACE_URL (sem eles, o painel avisa e oferece o copiar e colar). O POST /painel/marketplace/autorizar (CSRF) grava o pedido (hash do state, code_verifier, dono, validade de 10 min) e responde a página de passagem para a autorização, com response_type=code, client_id do documento de metadados (que lista o retorno), redirect_uri, state e PKCE S256."
     - "Retorno (GET /painel/marketplace/retorno): o pedido do state é consumido antes de tudo, por DELETE (uso único); state desconhecido, usado, vencido ou de outra pessoa e iss diferente do emissor (sem contar a barra do fim) são recusados. A instalação gera a chave e a entrega por POST form-urlencoded ao feed_credential_endpoint (grant_type, code, code_verifier, client_id, redirect_uri, feed_url, feed_token), com redirect error e prazo de 10 s; só com 2xx a chave é ativada (connected_via redirect). Código, state, verifier e chave nunca vão para o log."
     - "A conexão autoriza só a leitura do feed; quando e como as ofertas aparecem no marketplace é decisão dele, informada ao dono na tela de aprovação."
     - "Revogar (tela Marketplace ou Usuários) grava revoked_at; a consulta seguinte recebe 401. A chave só é lida do cabeçalho Authorization, nunca da URL."
@@ -650,6 +651,33 @@ marketplace_feed:
     - "Contrato JSON versionado (caminho /v1 e version MAJOR.MINOR no corpo) e documentado em OpenAPI 3.1 gerado dos schemas TypeBox (src/marketplace/contract.ts). Campo novo opcional sobe o MINOR; mudança incompatível abre /v2. Versão atual 1.1, com installationVersion (#206)."
     - "Limite de 60 requisições por minuto por credencial (balde pelo hash da chave; sem chave, pelo IP de TRUST_PROXY)."
     - "last_used_at é gravado no máximo a cada 5 minutos, para não escrever a cada consulta."
+
+# ─────────────────────────────────────────────────────────────────────────────
+# CONEXÕES A MARKETPLACES (ADR-019, épico #328)
+# ─────────────────────────────────────────────────────────────────────────────
+
+marketplace_connections:
+  status: planned
+  responsibility: "Várias conexões a marketplaces pelo OAuth 2.0, com a instalação como servidor de autorização e do feed (ADR-019). Especificação normativa em docs/api/marketplace/."
+  contract: "Schemas TypeBox em src/marketplace/protocol.ts (fonte única); JSON Schema em docs/api/marketplace/ por npm run marketplace:schema; exemplos em docs/api/marketplace/examples/, conferidos por test/marketplace-protocol.test.ts."
+  endpoints: "GET /.well-known/oauth-authorization-server (RFC 8414, com o objeto imobiliaria_aberta: protocol_versions e feed_endpoint), opcional GET /.well-known/oauth-protected-resource (RFC 9728), GET e POST /oauth/authorize, POST /oauth/token, POST /oauth/revoke (RFC 7009)."
+  issues: "#331 (conexões e migração), #323 (servidor de autorização), #332 (status), #333 (início pelo painel e retirada da #206)"
+  rules:
+    - "Marketplace é portal ou hub que usa os padrões da Imobiliária Aberta para receber ofertas. Portais VRSync, o MCP público e o provedor de identidade não são marketplaces. O marketplace não fornece login ao painel."
+    - "Perfil OAuth 2.0 mínimo: só authorization_code, PKCE S256 obrigatório, state, iss na resposta (RFC 9207), escopo único feed.read, cliente público (token_endpoint_auth_method none) identificado pelo documento de metadados do cliente (client_id = endereço https do documento). Sem refresh token, sem expiração, sem JWT."
+    - "Implementação própria mínima (ADR-019 §5), só com primitivas de node:crypto; conformidade provada por teste com uma biblioteca comum de cliente OAuth 2.0 (devDependency)."
+    - "Uma conexão por origem do client_id; autorizar de novo troca a chave da conexão existente na mesma transação. Revogar uma conexão não afeta as outras. Até 10 conexões ativas (OAuth, manuais e migradas)."
+    - "Autorização só pelo dono (requireOwner); sem sessão, entra e volta ao pedido; equipe recebe recusa. Tela de consentimento com nome marcado como informado pelo marketplace, origem em destaque, região, política, o que será lido e quantas ofertas; POST com CSRF; frame-ancestors 'none'. client_id ou redirect_uri inválido: erro na tela, sem redirecionar."
+    - "Documento do cliente: buscado a cada autorização, só https, sem redirecionamento, IP público conferido depois da resolução do DNS, prazo curto, até 16 KiB; conferido pelo schema ClientMetadata, client_id idêntico ao endereço, redirect_uri idêntico a um de redirect_uris, protocol_versions com '1'. redirect_uris, client_uri, logo_uri, connection_status_endpoint, connect_uri e action_url na origem do client_id; policy_uri em qualquer origem https. Conteúdo tratado como texto."
+    - "Código de autorização: aleatório, guardado como hash, de uso único, válido por até 60 s, ligado ao client_id, redirect_uri, code_challenge e dono. Reuso revoga a chave emitida com ele. Até 3 autorizações pendentes por dono (acima: temporarily_unavailable)."
+    - "POST /oauth/token (form-urlencoded): confere código, code_verifier, client_id e redirect_uri; exige connection_token (b64token de 32 a 512 caracteres); resposta {access_token, token_type: Bearer, scope} com Cache-Control no-store. connection_token guardado cifrado (como a senha SMTP), nunca na tela nem no log."
+    - "POST /oauth/revoke (RFC 7009): 200 também para chave desconhecida; client_id de outra origem recebe 400 unauthorized_client; a chave de conexão manual ou migrada é revogada sem conferir client_id. /oauth/token e /oauth/revoke limitados a 10 pedidos por minuto por IP."
+    - "Status (#332): GET connection_status_endpoint com Bearer connection_token, sem cookie nem redirecionamento, prazo de 5 s, até 16 KiB, lido por readConnectionStatus (src/marketplace/protocol.ts), que descarta um action_url fora de https ou da origem do client_id antes de conferir o schema ConnectionStatus. Consulta ao abrir /painel/marketplace (no máximo a cada 5 min por conexão), ao voltar do marketplace e em 'Verificar agora'. rejected e ended revogam a chave; pending, approved e suspended não mexem nela; falha, 401 ou status desconhecido não mudam a conexão. message (até 500) mostrada como texto; action_url só https e na origem do client_id, senão só o link é descartado."
+    - "Consentimento e aprovação separados: a chave vale desde o consentimento; a aprovação do marketplace decide só a exibição."
+    - "Início pelo painel (#333): o dono informa o endereço do marketplace; a instalação lê /.well-known/imobiliaria-aberta (client_id e connect_uri na mesma origem, com as proteções de rede do documento do cliente) e leva o navegador a connect_uri?site=<origem do site>."
+    - "MARKETPLACE_URL não configura marketplace (#333); fica só como nome antigo do provedor de identidade (#330). A chave ativa atual migra para a primeira conexão, marcada como migrada, sem client_id nem status, e continua lendo o feed (#331)."
+    - "Conexão manual (copiar e colar) continua, com nome, sem client_id nem status; a chave aparece uma única vez."
+    - "Versão do protocolo inteira em protocol_versions; campo novo e opcional não muda a versão; mudança incompatível abre a '2'. Extensões nos documentos de metadados ficam no objeto imobiliaria_aberta."
 
 # ─────────────────────────────────────────────────────────────────────────────
 # FEED PARA OS PORTAIS (VRSync, ADR-004, #174)

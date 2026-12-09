@@ -1,0 +1,6 @@
+{
+  "status": "pending",
+  "updated_at": "2026-12-09T14:00:00Z",
+  "message": "Conexão recebida. Conclua o cadastro do anunciante para as ofertas aparecerem.",
+  "action_url": "https://marketplace.exemplo.test/conexoes/c-1029/concluir"
+}
