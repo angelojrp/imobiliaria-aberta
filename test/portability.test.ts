@@ -10,16 +10,16 @@ import {
   createListing,
   findProperty,
   publishOffer,
-  saveAttributeValues,
-  setAgentSharing,
   setResponsibleMember,
 } from "../src/catalog/catalog.js";
 import type { PropertyInput } from "../src/catalog/forms.js";
+import { addOldSlugs, currentNeighborhoodSlug } from "../src/catalog/neighborhoods.js";
 import { addPhotos, listPhotos } from "../src/catalog/photos.js";
 import {
   appSettings,
   demands,
   offerAvailabilityChecks,
+  offers,
   properties,
   propertyAttributeValues,
   teamMembers,
@@ -235,6 +235,7 @@ describe("exportação e importação dos dados do site", async () => {
     if (!memberId) throw new Error("sem pessoa");
     await setMemberPhoto(db, storage, memberId, image(JPEG));
     const centro = await seedNeighborhood(db, "Centro", { description: "Perto de tudo." });
+    await addOldSlugs(db, centro, ["centro-antigo"]);
     const floors = await createAttribute(db, {
       propertyType: "house",
       label: "Andares",
@@ -282,14 +283,11 @@ describe("exportação e importação dos dados do site", async () => {
     const sale = listing?.offers.find((offer) => offer.purpose === "sale");
     if (!sale) throw new Error("sem oferta");
     await publishOffer(db, propertyId, sale.id);
-    await saveAttributeValues(
-      db,
-      propertyId,
-      new Map([
-        [floors, { number: 2 }],
-        [view, { text: "Mar" }],
-      ]),
-    );
+    const updatedAt = new Date();
+    await db.insert(propertyAttributeValues).values([
+      { propertyId, attributeId: floors, numberValue: 2, updatedAt },
+      { propertyId, attributeId: view, textValue: "Mar", updatedAt },
+    ]);
     await addPhotos(db, storage, propertyId, [image(JPEG), image(PNG)]);
     await setResponsibleMember(db, propertyId, memberId);
     const draft = await createListing(
@@ -352,7 +350,7 @@ describe("exportação e importação dos dados do site", async () => {
   it("leva um conjunto fictício para outra instalação com os dados previstos", async () => {
     const seeded = await seedSource(sourceStorage);
     // Oferta que o dono ocultou dos agentes de IA (#30): a escolha vai no pacote.
-    await setAgentSharing(db, seeded.saleId, false);
+    await db.update(offers).set({ shareWithAgents: false }).where(eq(offers.id, seeded.saleId));
     const sourceJar = await loginWithLink(source.app, source.mailer, users.owner.email);
     const response = await exportFrom(sourceJar);
     expect(response.headers["content-type"]).toBe("application/zip");
@@ -370,7 +368,7 @@ describe("exportação e importação dos dados do site", async () => {
     expect(Value.Check(ExportData, data)).toBe(true);
     expect(manifest).toMatchObject({
       format: EXPORT_FORMAT,
-      version: "1.3",
+      version: "1.4",
       siteName: "Imobiliária Exemplo",
       counts: {
         properties: 2,
@@ -463,6 +461,9 @@ describe("exportação e importação dos dados do site", async () => {
     expect(photos.map((photo) => photo.format)).toEqual(["jpeg", "png"]);
     for (const photo of photos) expect(await targetStorage.get(photo.storageKey)).toBeTruthy();
     expect((await findProperty(db, seeded.draft))?.offers[0]?.status).toBe("draft");
+
+    // O endereço antigo do bairro continua a levar ao atual (#274).
+    expect(await currentNeighborhoodSlug(db, "centro-antigo")).toBe("centro");
 
     // As demandas entram com o bairro casado, o estado e a visibilidade, sem quem cadastrou.
     expect(imported.body).toContain("2 demandas importadas.");
@@ -654,7 +655,7 @@ describe("exportação e importação dos dados do site", async () => {
       // Condição de aluguel numa oferta de venda não vale.
       acceptsPets: false,
       shareOnPortals: false,
-      // Pacote sem a escolha (anterior à 1.3): o padrão da oferta nova.
+      // Pacote sem a escolha (anterior à 1.4): o padrão da oferta nova.
       shareWithAgents: true,
     });
     expect(await listPhotos(db, valid)).toHaveLength(1);
@@ -713,6 +714,17 @@ describe("exportação e importação dos dados do site", async () => {
     expect(response.body).toContain("O data.json da exportação está corrompido");
   });
 
+  it("só sugere trocar a identidade num site recém-instalado (#274)", async () => {
+    const box = /name="identidade" value="1"( checked)?/;
+    const jar = await freshTarget();
+    const fresh = await browse(target.app, jar, { url: "/painel/dados" });
+    expect(fresh.body.match(box)?.[1]).toBe(" checked");
+    await db.insert(appSettings).values({ key: "site.whatsapp", value: "5511900000000" });
+    const used = await browse(target.app, jar, { url: "/painel/dados" });
+    expect(used.body).toMatch(box);
+    expect(used.body.match(box)?.[1]).toBeUndefined();
+  });
+
   it("pede o arquivo quando o formulário vem sem ele", async () => {
     const jar = await freshTarget();
     const csrf = await csrfToken(target.app, jar, "/painel/dados");
@@ -755,13 +767,14 @@ describe("exportação e importação dos dados do site", async () => {
   });
 
   describe("acesso", () => {
-    it("só o dono vê a tela e o item do menu", async () => {
+    it("só o dono vê a tela", async () => {
       const owner = await loginWithLink(source.app, source.mailer, users.owner.email);
       const page = await browse(source.app, owner, { url: "/painel/dados" });
       expect(page.statusCode).toBe(200);
       expect(page.body).toContain("Baixar a exportação");
       expect(page.body).toContain('enctype="multipart/form-data"');
-      expect(page.body).toContain('href="/painel/dados"');
+      const settings = await browse(source.app, owner, { url: "/painel/configuracoes" });
+      expect(settings.body).toContain('href="/painel/dados"');
 
       const assistant = await loginWithLink(source.app, source.mailer, users.assistant.email);
       const home = await browse(source.app, assistant, { url: "/painel" });
@@ -779,7 +792,7 @@ describe("exportação e importação dos dados do site", async () => {
     it("assistente não importa, e o envio sem sessão ou sem CSRF é recusado", async () => {
       const archive = await zipBuffer([{ name: "x.txt", data: Buffer.from("x") }]);
       const assistant = await loginWithLink(target.app, target.mailer, users.assistant.email);
-      const csrf = await csrfToken(target.app, assistant, "/painel");
+      const csrf = await csrfToken(target.app, assistant, "/painel/seguranca");
       const body = multipart({ _csrf: csrf }, [
         { field: "pacote", filename: "a.zip", data: archive, type: "application/zip" },
       ]);

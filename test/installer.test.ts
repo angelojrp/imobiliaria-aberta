@@ -21,7 +21,7 @@ import {
 import { createTestApp, resetAuthData, TEST_INSTALL_CODE } from "./helpers.js";
 
 const EMAIL_MISSING =
-  "E-mail de envio não configurado: sem link de acesso nem recuperação por e-mail";
+  "E-mail de envio não configurado: o cliente não recebe confirmação, o corretor não recebe aviso e o link de acesso não sai";
 
 const owner = { name: "Dona Exemplo", email: "dona@imobiliaria-exemplo.test" };
 const identity = { siteName: "Imobiliária Exemplo", city: "Cidade Exemplo", color: "#8B1E3F" };
@@ -64,9 +64,9 @@ describe("instalador", async () => {
 
     const authenticator = await registerPasskey(app, jar);
     const passkeyJar = await loginWithPasskey(app, authenticator);
-    const panel = await browse(app, passkeyJar, { url: "/painel" });
+    const panel = await browse(app, passkeyJar, { url: "/painel/seguranca" });
     expect(panel.statusCode).toBe(200);
-    expect(panel.body).toContain('<span class="xs muted">dono</span>');
+    expect(panel.body).toContain("<span data-role>dono</span>");
     expect(panel.body).not.toContain("data-email-missing");
     expect(mailer.messages).toHaveLength(0);
 
@@ -84,7 +84,7 @@ describe("instalador", async () => {
 
     const response = await install(TEST_INSTALL_CODE);
     expect(response.body).toContain("data-passkey-unsupported hidden");
-    expect(response.body).toContain("cadastre a passkey em Painel › Segurança");
+    expect(response.body).toContain("cadastre a passkey em Painel › Minha conta");
     // Sem passkey, segue para a etapa opcional do e-mail de envio, que leva ao painel.
     expect(response.body).toContain('href="/instalar/email"');
   });
@@ -437,7 +437,9 @@ describe("produção sem e-mail de envio", async () => {
     const passkeyJar = await loginWithPasskey(app, authenticator);
     const panel = await browse(app, passkeyJar, { url: "/painel" });
     expect(panel.statusCode).toBe(200);
-    expect(panel.body).toContain(EMAIL_MISSING);
+    // Na instalação nova, o aviso é um passo do "Deixe o site pronto" (#274).
+    expect(panel.body).toContain('data-setup-todo="email"');
+    expect(panel.body).not.toContain("data-email-missing");
   });
 
   it("avisa na tela de entrada que o link por e-mail não chega", async () => {
@@ -458,7 +460,7 @@ describe("aviso de e-mail de envio no painel", async () => {
   it("aparece só para o dono, em todas as telas do painel", async () => {
     const seeded = await seedUsers(db);
     const ownerJar = await loginWithLink(app, mailer, seeded.owner.email);
-    for (const url of ["/painel", "/painel/imoveis", "/painel/seguranca"]) {
+    for (const url of ["/painel/imoveis", "/painel/seguranca"]) {
       const page = await browse(app, ownerJar, { url });
       expect(page.statusCode).toBe(200);
       expect(page.body).toContain(EMAIL_MISSING);
@@ -485,7 +487,7 @@ describe("aviso de e-mail de envio no painel", async () => {
         role: "assistant",
       },
     });
-    expect(response.headers.location).toBe("/painel/seguranca?aviso=convite-sem-email");
+    expect(response.headers.location).toBe("/painel/seguranca/usuarios?aviso=convite-sem-email");
     expect(mailer.messages).toHaveLength(0);
   });
 });

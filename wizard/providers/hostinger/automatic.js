@@ -736,7 +736,7 @@ const email = {
  */
 export function notes(p) {
   const later =
-    "Depois, configure a caixa no seu site, em **Painel › E-mail de envio**, com o servidor `smtp.hostinger.com`, porta `465`.";
+    "Depois, configure a caixa no seu site, em **Painel › Configurações › E-mails e avisos**, com o servidor `smtp.hostinger.com`, porta `465`.";
   if (p.mailboxId && !p.mailSkip) {
     const limit = p.mailLimit ? ` O plano de e-mail envia até ${p.mailLimit}.` : "";
     return [

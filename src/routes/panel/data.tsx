@@ -3,6 +3,7 @@ import type { FastifyPluginAsyncTypebox } from "@fastify/type-provider-typebox";
 import type { FastifyReply, FastifyRequest } from "fastify";
 import { Type } from "typebox";
 import type { Database } from "../../db/client.js";
+import { properties } from "../../db/schema.js";
 import type { MediaStorage } from "../../media/storage.js";
 import { exportEntries, exportFileName } from "../../portability/export.js";
 import { EXPORT_VERSION } from "../../portability/format.js";
@@ -13,10 +14,10 @@ import {
   MAX_IMPORT_BYTES,
 } from "../../portability/import.js";
 import { writeZip } from "../../portability/zip.js";
-import type { SiteSettings } from "../../site/settings.js";
-import { CsrfField, Section } from "../../views/forms.js";
+import type { SiteIdentity, SiteSettings } from "../../site/settings.js";
+import { CsrfField, err, Notice, Section } from "../../views/forms.js";
 import { Icon } from "../../views/icons.js";
-import { PanelHead, PanelPage, panelShell } from "../../views/panel.js";
+import { PanelHead, PanelPage, panelShell, SETTINGS_BACK } from "../../views/panel.js";
 import { requireOwner } from "./context.js";
 import { isDiskUpload } from "./upload.js";
 
@@ -82,7 +83,31 @@ function ExportSection(): JSX.Element {
   );
 }
 
-function ImportSection({ csrf, error }: { csrf: string; error?: string | undefined }): JSX.Element {
+/**
+ * Site recém-instalado, só com o que o instalador pede: a importação já sugere
+ * trazer a identidade do arquivo. Em qualquer outro, o dono precisa marcar (#274).
+ */
+function isFreshSite(identity: SiteIdentity, propertyCount: number): boolean {
+  const { logo, portrait, cover, about, whatsapp, tagline, aboutText, creci } = identity;
+  const { email, phone, address, hours } = identity;
+  return (
+    propertyCount === 0 &&
+    identity.teamSize === 0 &&
+    Object.keys(identity.social).length === 0 &&
+    ![logo, portrait, cover, about, whatsapp, tagline, aboutText, creci].some(Boolean) &&
+    ![email, phone, address, hours].some(Boolean)
+  );
+}
+
+function ImportSection({
+  csrf,
+  fresh,
+  error,
+}: {
+  csrf: string;
+  fresh: boolean;
+  error?: string | undefined;
+}): JSX.Element {
   return (
     <Section title="Importar" id="importar">
       <p>
@@ -91,14 +116,7 @@ function ImportSection({ csrf, error }: { csrf: string; error?: string | undefin
         existem aqui são pulados, e bairros e campos adicionais com o mesmo nome são aproveitados.
         Se ela parar no meio, envie o mesmo arquivo de novo para continuar.
       </p>
-      {error ? (
-        <div class="alert alert-err" role="alert">
-          <Icon name="x-circle" />
-          <span safe>{error}</span>
-        </div>
-      ) : (
-        ""
-      )}
+      <Notice notice={error ? err(error) : undefined} />
       <form method="post" action={IMPORT_PATH} enctype="multipart/form-data" class="stack">
         <CsrfField token={csrf} />
         <label class="label">
@@ -107,7 +125,7 @@ function ImportSection({ csrf, error }: { csrf: string; error?: string | undefin
         </label>
         <p class="hint">{`Arquivo .zip de até ${MAX_IMPORT_MEGABYTES} MB.`}</p>
         <label class="check">
-          <input type="checkbox" name="identidade" value="1" checked />{" "}
+          <input type="checkbox" name="identidade" value="1" checked={fresh} />{" "}
           <span>
             Substituir a identidade deste site (nome, cor, contatos, textos e imagens) pela do
             arquivo
@@ -191,14 +209,14 @@ export const dataPanelRoutes: FastifyPluginAsyncTypebox<DataPanelOptions> = asyn
     reply: FastifyReply,
     state: { error?: string; report?: ImportReport } = {},
   ) {
-    const identity = await site.identity();
+    const [identity, total] = await Promise.all([site.identity(), db.$count(properties)]);
     const shell = panelShell(request, reply, identity.name);
     return (
-      <PanelPage shell={shell} title="Exportar e importar" current="dados">
-        <PanelHead title="Exportar e importar" />
+      <PanelPage shell={shell} title="Exportar e importar" current="configuracoes">
+        <PanelHead title="Exportar e importar" back={SETTINGS_BACK} />
         {state.report ? <ReportSection report={state.report} /> : ""}
         <ExportSection />
-        <ImportSection csrf={shell.csrf} error={state.error} />
+        <ImportSection csrf={shell.csrf} fresh={isFreshSite(identity, total)} error={state.error} />
       </PanelPage>
     );
   }

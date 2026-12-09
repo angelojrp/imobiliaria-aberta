@@ -234,7 +234,7 @@ Cinco páginas estáticas em `site/` apresentam o projeto ao corretor ([#57](htt
 
 ## 8. Site de demonstração
 
-Decisão: [ADR-017](../../docs/adr/adr-017-site-de-demonstracao.md). Uma instalação pública com dados fictícios, em `https://demo.imobiliariaaberta.com.br`, na conta de hospedagem do mantenedor. O visitante usa o site público; o painel fica fechado e nenhum formulário grava ou envia nada.
+Decisão: [ADR-017](../../docs/adr/adr-017-site-de-demonstracao.md). Uma instalação pública com dados fictícios, em `https://demo.imobiliariaaberta.com.br`, na conta de hospedagem do mantenedor. O visitante usa o site público e entra no painel por `/demonstracao`, escolhendo um perfil (dono, assistente ou corretor), sem senha (#224). O que ele grava no painel fica até a próxima restauração; formulários públicos, e-mail, contas, importação e serviços externos continuam fechados.
 
 ### Publicar pela primeira vez
 
@@ -242,9 +242,9 @@ A branch `demo` nasce na primeira versão publicada com o job `demo`. Depois del
 
 1. Crie na hospedagem um **site novo**, um **banco novo e vazio** e uma pasta de fotos só dele. Não reaproveite nada de outro site.
 2. Conecte o repositório do projeto pelo painel da hospedagem, na branch `demo`, com **publicação automática a cada push**. Script de build `build` e arquivo de entrada `dist/server.js`, como em qualquer instalação.
-3. Defina as variáveis `DEMO_MODE=true`, `BASE_URL=https://demo.imobiliariaaberta.com.br`, `DATABASE_URL`, `MEDIA_DIR` e `AUTH_SECRET`. Não defina `SMTP_*` nem `INSTALL_CODE`.
+3. Defina as variáveis `DEMO_MODE=true`, `BASE_URL=https://demo.imobiliariaaberta.com.br`, `DATABASE_URL`, `MEDIA_DIR` e `AUTH_SECRET`. Não defina `SMTP_*` nem `INSTALL_CODE`. Para restaurar na hora pelo endpoint, defina também `DEMO_RESTORE_TOKEN`, com 32 caracteres aleatórios ou mais (por exemplo, `openssl rand -hex 32`), e guarde-o no gerenciador de senhas.
 4. Aponte o DNS do subdomínio para o site e ative o HTTPS.
-5. Confira: a página inicial mostra a faixa "Site de demonstração" e os imóveis com fotos, a busca responde e `/painel` leva a `/demonstracao`.
+5. Confira: a página inicial mostra a faixa "Site de demonstração" e os imóveis com fotos, a busca responde, `/painel` leva a `/demonstracao` e cada cartão abre o painel com o perfil dele.
 
 ### Atualizar
 
@@ -252,14 +252,37 @@ Não há passo manual. Ao publicar uma versão, o job `demo` do [`release.yml`](
 
 ### Restaurar
 
-[`src/demo/restore.ts`](../../src/demo/restore.ts) apaga o conteúdo do banco e importa `demo/` de novo, numa transação:
+[`src/demo/restore.ts`](../../src/demo/restore.ts) apaga o conteúdo do banco, importa `demo/` de novo, recria as contas dos três perfis ([`profiles.ts`](../../src/demo/profiles.ts)) e o movimento do painel ([`sample.ts`](../../src/demo/sample.ts)), numa transação. Depois, apaga os arquivos que nenhuma foto do pacote usa:
 
 - **a cada versão:** na inicialização, quando a versão ou o pacote mudou;
-- **a cada 2 horas:** no primeiro acesso depois do prazo, em segundo plano. Sem acesso, nada roda.
+- **a cada 2 horas:** no primeiro acesso depois do prazo, **antes da resposta**. Sem acesso, nada roda.
 
-As datas dos anúncios são contadas a partir da restauração, e os arquivos das fotos são mantidos. Para restaurar na hora, troque por `{}` o valor da linha `demo.restored` da tabela `app_settings` (não apague a linha) e reinicie o site.
+As datas dos anúncios e dos exemplos são contadas a partir da restauração, e os arquivos das fotos do pacote são mantidos. As sessões caem com as contas, e quem estava no painel volta aos perfis com o aviso "A demonstração voltou ao início".
 
-Se a aplicação não iniciar com a mensagem "este banco não é de uma demonstração", o banco tem uma conta ou dados de outro site, e nada foi apagado. Corrija o `DATABASE_URL` ou tire o `DEMO_MODE`.
+**Restaurar na hora** (conteúdo impróprio, por exemplo), com `DEMO_RESTORE_TOKEN` definido:
+
+```sh
+curl -fsS -X POST -H "Authorization: Bearer $DEMO_RESTORE_TOKEN" \
+  https://demo.imobiliariaaberta.com.br/demonstracao/restaurar
+```
+
+A resposta 204 diz que a base voltou ao original. 401 é token errado; 404, variável ausente ou site sem `DEMO_MODE`.
+
+**Cron a cada 2 horas** (opcional, reforço da restauração no acesso): rode [`scripts/demo-restore.mjs`](../../scripts/demo-restore.mjs) com o arquivo de variáveis do site, no horário `0 */2 * * *`:
+
+```sh
+node --env-file=<arquivo de variáveis do site> scripts/demo-restore.mjs
+```
+
+O script lê `DEMO_RESTORE_TOKEN` e `BASE_URL` do ambiente, então o token não fica escrito no comando do cron. A saída tem o status e o tempo, nunca o token; sem a variável ou sem resposta 204, ele sai com código 1 e o cron registra a falha. O arquivo vai junto em cada versão publicada, no mesmo caminho.
+
+Confira se o cron recebe as variáveis antes de confiar nele: um cron de comando livre costuma rodar num shell sem as variáveis do site, e aí o script responde "falta DEMO_RESTORE_TOKEN". Se a hospedagem não tiver um cron que rode Node com essas variáveis, use o `curl` acima no comando do cron, com o token escrito nele.
+
+Sem o token, troque por `{}` o valor da linha `demo.restored` da tabela `app_settings` (não apague a linha). O primeiro acesso depois de no máximo 1 minuto restaura, sem reiniciar o site.
+
+Se a aplicação não iniciar com a mensagem "este banco não é de uma demonstração", o banco tem uma conta além das três fictícias ou dados de outro site, e nada foi apagado. Corrija o `DATABASE_URL` ou tire o `DEMO_MODE`.
+
+Se o site mostrar "Site em manutenção", o banco não respondeu ou as migrações falharam. Na demonstração, `/instalar` fica fechado: o motivo está no log da aplicação, na linha "Demonstração em manutenção", com a mesma mensagem do instalador e sem credenciais.
 
 ### Mudar os dados
 
@@ -269,3 +292,4 @@ Edite [`demo/data.json`](../../demo/README.md) e as fotos em `demo/media/`. Para
 - [ ] Foto nova com nome novo (UUID), sem pessoas, marcas, placas nem metadados, com a origem no [README da pasta](../../demo/README.md).
 - [ ] Contagens do `manifest.json` em dia (`test/demo.test.ts`).
 - [ ] Tabela nova no schema? Ela entra em `RESTORED_TABLES` ou cai em cascata. O teste acusa.
+- [ ] Imóvel ou oferta usado nos exemplos do painel mudou? Atualize `SAMPLE_OFFERS` em `src/demo/sample.ts` (`test/demo-panel.test.ts` confere).

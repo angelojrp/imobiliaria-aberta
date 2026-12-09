@@ -411,17 +411,25 @@ hosting_affiliate:
 # ─────────────────────────────────────────────────────────────────────────────
 
 demo_site:
-  status: implemented # ADR-017 (#58); publicação depois da primeira versão com a branch demo
+  status: implemented # ADR-017 (#58, #224); no ar pela branch demo
   decision: ../../docs/adr/adr-017-site-de-demonstracao.md
   address: https://demo.imobiliariaaberta.com.br
   data: "demo/: pacote de exportação (ADR-012) descompactado, só com dados fictícios; fora do ZIP da release"
-  switch: "DEMO_MODE=true, só nessa instalação; fora do .env.example"
+  switch: "DEMO_MODE=true, só nessa instalação; fora do .env.example. DEMO_RESTORE_TOKEN (opcional, 32+ caracteres) liga POST /demonstracao/restaurar"
   update: "job demo do release.yml grava a versão publicada na branch demo (scripts/demo-branch.sh); a hospedagem publica a cada push nela. O job tem continue-on-error: uma falha não impede o wizard.yml de publicar a versão no release.json"
-  restore: "na inicialização, se a versão ou o pacote mudou, e a cada 2 horas, no hook onResponse, numa transação (src/demo/restore.ts)"
+  restore: "na inicialização, se a versão ou o pacote mudou, e a cada 2 horas, no hook onRequest, antes da resposta, numa transação (src/demo/restore.ts): pacote, contas dos perfis e movimento do painel (src/demo/sample.ts); depois, apaga os arquivos que o pacote não usa. Trocar demo.restored por {} restaura em até 1 minuto"
+  panel: "entrada por perfil em /demonstracao (dono, assistente, corretor), sem senha, por src/auth/demo-session.ts; gravações liberadas uma a uma em src/demo/policy.ts"
   rules:
-    - "Banco e MEDIA_DIR próprios, sem SMTP_* nem INSTALL_CODE. Nenhuma conta no banco."
-    - "A restauração recusa um banco com conta, ou com conteúdo e sem a marca demo.restored, e não apaga nada."
-    - "Painel, entrada, instalador, /api/auth e clique no WhatsApp fechados; nenhum envio de formulário é lido (src/routes/demo.tsx)."
+    - "Banco e MEDIA_DIR próprios, sem SMTP_* nem INSTALL_CODE. Só as três contas fictícias de identificador fixo (src/demo/profiles.ts)."
+    - "A restauração recusa um banco com outra conta, ou com conteúdo e sem a marca demo.restored, e não apaga nada."
+    - "Sem DEMO_MODE, a entrada por perfil responde 404 e o endpoint openDemoSession recusa."
+    - "Toda rota de gravação está em DEMO_ALLOWED_WRITES ou DEMO_CLOSED_WRITES (test/demo-panel.test.ts); fora da primeira lista, fica fechada. Rota nova nasce fechada."
+    - "Fechados: e-mail, convites, usuários, sessões, passkeys, conta Google, importação, exportação, marketplace, portais, estatísticas anônimas, Google, endereço da agenda e relatório ao proprietário (/painel/desligado)."
+    - "Instalador, /api/auth, clique no WhatsApp e formulários públicos fechados; nenhum envio público é lido (src/routes/demo.tsx)."
+    - "Foto enviada no painel é descartada e trocada por uma de demo/media."
+    - "Limite de 120 gravações por IP por hora e de 300 criações entre restaurações."
+    - "POST /demonstracao/restaurar: só com DEMO_MODE e DEMO_RESTORE_TOKEN (senão 404); token Bearer comparado em tempo constante, nunca na URL nem no log; 5 tentativas por minuto por IP."
+    - "Cron opcional a cada 2 horas (0 */2 * * *): node --env-file=<variáveis do site> scripts/demo-restore.mjs (#316). O script lê DEMO_RESTORE_TOKEN e BASE_URL do ambiente, nunca escreve o token e sai com código 1 sem a variável ou sem resposta 204. Token escrito no comando do cron só se a hospedagem não rodar Node com as variáveis do site."
     - "Toda página mostra o aviso de dados fictícios e sai com X-Robots-Tag: noindex."
     - "Nenhuma pessoa, cidade, telefone ou e-mail real em demo/ (test/demo.test.ts)."
     - "Nenhuma credencial da hospedagem no GitHub."

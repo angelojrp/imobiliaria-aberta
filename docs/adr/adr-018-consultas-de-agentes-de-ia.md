@@ -32,9 +32,9 @@ O endereço `/mcp` não pede chave. Ele só responde depois que o dono liga o ac
 
 ### 3. Preferência por oferta
 
-Cada oferta tem a própria escolha (`offers.share_with_agents`), separada do marketplace e dos portais. Toda oferta começa liberada, e o dono oculta as exceções. A oferta oculta, em rascunho, retirada, indisponível ou inexistente recebe a mesma recusa.
+Cada oferta tem a própria escolha (`offers.share_with_agents`), separada do marketplace e dos portais. Toda oferta começa liberada, e o dono desmarca as exceções, na mesma lista usada em Portais e Marketplace. A oferta oculta, em rascunho, retirada, indisponível ou inexistente recebe a mesma recusa.
 
-Ocultar vale só para esta consulta: a página do anúncio continua pública.
+Desmarcar vale só para esta consulta: a página do anúncio continua pública.
 
 ### 4. Protocolo sem sessão e sem dependência nova
 

@@ -2,9 +2,12 @@ import type { FastifyPluginAsyncTypebox } from "@fastify/type-provider-typebox";
 import type { FastifyReply, FastifyRequest } from "fastify";
 import { Type } from "typebox";
 import type { AppMailer } from "../../auth/mailer.js";
+import type { Database } from "../../db/client.js";
+import { readStaleDays } from "../../pending/pending.js";
 import type { SiteSettings } from "../../site/settings.js";
-import { Notice, Section } from "../../views/forms.js";
-import { PanelHead, PanelPage, panelShell } from "../../views/panel.js";
+import { Notice, type NoticeMessage, noticeFor, ok, Section } from "../../views/forms.js";
+import { PanelHead, PanelPage, panelShell, SETTINGS_BACK } from "../../views/panel.js";
+import { StaleDaysSection } from "../../views/pending.js";
 import {
   EmailBody,
   type EmailFormErrors,
@@ -17,9 +20,9 @@ import {
 import { panelOf, requireOwner } from "./context.js";
 
 /** Avisos depois de cada ação; a URL só carrega o código, nunca o texto. */
-const NOTICES: Record<string, string> = {
-  "email-configurado":
-    "E-mail de teste enviado e configuração salva. O link de acesso por e-mail já funciona.",
+const NOTICES: Record<string, NoticeMessage> = {
+  "email-configurado": ok("E-mail de teste enviado e configuração salva. O site já envia e-mails."),
+  "prazo-salvo": ok("Prazo de reconfirmação salvo."),
 };
 
 const EmailQuery = Type.Object(
@@ -28,17 +31,19 @@ const EmailQuery = Type.Object(
 );
 
 export interface EmailPanelOptions {
+  db: Database;
   site: SiteSettings;
   email: AppMailer;
 }
 
 /**
- * Tela "E-mail de envio" (/painel/email, issue #107), só do dono. As SMTP_* da
+ * Tela "E-mails e avisos" (/painel/email, issue #107), só do dono, com
+ * o servidor de envio e o prazo de reconfirmação (#254). As SMTP_* da
  * hospedagem têm precedência: com elas, a tela fica só para leitura.
  */
 export const emailPanelRoutes: FastifyPluginAsyncTypebox<EmailPanelOptions> = async (
   app,
-  { site, email },
+  { db, site, email },
 ) => {
   app.addHook("onRequest", requireOwner);
 
@@ -47,37 +52,47 @@ export const emailPanelRoutes: FastifyPluginAsyncTypebox<EmailPanelOptions> = as
     reply: FastifyReply,
     state: {
       values: EmailFormValues;
-      notice?: string | undefined;
+      notice?: NoticeMessage | undefined;
       error?: string | undefined;
       errors?: EmailFormErrors | undefined;
+      invalidDays?: boolean;
     },
   ) => {
     const { user } = panelOf(request);
-    const identity = await site.identity();
+    const [identity, staleDays] = await Promise.all([site.identity(), readStaleDays(db)]);
     const shell = panelShell(request, reply, identity.name);
-    const csrf = reply.generateCsrf();
     return (
-      <PanelPage shell={shell} title="E-mail de envio" current="email">
-        <PanelHead title="E-mail de envio" />
-        <Notice message={state.notice} />
-        <Section title="Servidor de envio (SMTP)">
+      <PanelPage shell={shell} title="E-mails e avisos" current="configuracoes">
+        <PanelHead title="E-mails e avisos" back={SETTINGS_BACK} />
+        <Notice notice={state.notice} />
+        <Section title="E-mail de envio">
           <EmailSettingsContent
             status={email.status()}
-            csrf={csrf}
+            csrf={shell.csrf}
             action="/painel/email"
             ownerEmail={user.email}
+            siteName={identity.name}
             values={state.values}
             error={state.error}
             errors={state.errors}
           />
         </Section>
+        <StaleDaysSection
+          staleDays={staleDays}
+          invalid={state.invalidDays ?? false}
+          csrf={shell.csrf}
+        />
       </PanelPage>
     );
   };
 
   app.get("/", { schema: { querystring: EmailQuery } }, async (request, reply) => {
-    const notice = request.query.aviso ? NOTICES[request.query.aviso] : undefined;
-    const html = await render(request, reply, { values: statusValues(email.status()), notice });
+    const notice = noticeFor(NOTICES, request.query.aviso);
+    const html = await render(request, reply, {
+      values: statusValues(email.status(), (await site.identity()).name),
+      notice,
+      invalidDays: request.query.aviso === "prazo-invalido",
+    });
     return reply.type("text/html; charset=utf-8").send(html);
   });
 
@@ -102,7 +117,9 @@ export const emailPanelRoutes: FastifyPluginAsyncTypebox<EmailPanelOptions> = as
       if (result.ok) return reply.redirect("/painel/email?aviso=email-configurado", 303);
       const html = await render(request, reply, {
         values:
-          result.status === 409 ? statusValues(email.status()) : typedEmailValues(request.body),
+          result.status === 409
+            ? statusValues(email.status(), identity.name)
+            : typedEmailValues(request.body),
         error: result.error,
         errors: result.errors,
       });

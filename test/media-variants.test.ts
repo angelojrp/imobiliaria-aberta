@@ -35,6 +35,9 @@ class MemoryStorage implements MediaStorage {
   async delete(key: string) {
     this.files.delete(key);
   }
+  async keys() {
+    return [...this.files.keys()];
+  }
 }
 
 function sanitized(data: Buffer) {

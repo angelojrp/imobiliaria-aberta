@@ -143,7 +143,7 @@ export function digestMessage(content: DigestContent): Omit<MailMessage, "to"> {
   lines.push(
     `Abrir o painel: ${content.baseUrl}/painel`,
     "",
-    "Você recebe este resumo toda segunda-feira. Para não receber mais, desmarque “Receber o resumo semanal” no início do painel.",
+    "Você recebe este resumo toda segunda-feira. Para não receber mais, desmarque “Receber o resumo semanal” em Painel › Minha conta.",
   );
   return {
     subject:

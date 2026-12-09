@@ -138,7 +138,9 @@ describe("site de demonstração", () => {
     expect(home.statusCode).toBe(200);
     expect(home.headers["x-robots-tag"]).toBe("noindex");
     expect(home.body).toContain("Site de demonstração.");
-    for (const property of data.properties) expect(home.body).toContain(property.title);
+    // São 12 imóveis por página: o catálogo inteiro cabe em duas.
+    const catalog = home.body + (await ctx.app.inject("/?pagina=2")).body;
+    for (const property of data.properties) expect(catalog).toContain(property.title);
 
     const search = await ctx.app.inject("/?finalidade=rent&tipo=commercial");
     expect(search.body).toContain("Loja térrea de 40 m²");
@@ -187,8 +189,9 @@ describe("site de demonstração", () => {
     }
   });
 
-  it("não grava nem envia nada que o visitante preencher", async () => {
+  it("não grava nem envia nada que o visitante preencher no site público", async () => {
     await start();
+    const contactsBefore = await total(contacts);
     for (const url of [
       `/imoveis/${data.properties[0]?.id}/pedido`,
       "/alertas",
@@ -205,8 +208,9 @@ describe("site de demonstração", () => {
       });
       expect(response.headers.location, url).toBe("/demonstracao");
     }
-    expect(await total(contacts)).toBe(0);
-    expect(await total(users)).toBe(0);
+    // Só os contatos e as contas fictícias da restauração (src/demo/sample.ts).
+    expect(await total(contacts)).toBe(contactsBefore);
+    expect(await total(users)).toBe(3);
     expect(ctx.mailer.messages).toEqual([]);
   });
 
@@ -217,13 +221,15 @@ describe("site de demonstração", () => {
         .map((photo) => photo.key)
         .sort();
     const before = await keys();
-    expect(before).toHaveLength(32);
+    expect(before).toHaveLength(64);
     const visit = async () => {
       await ctx.app.inject("/healthz");
       await ctx.app.demo?.idle();
     };
-    const ids = { propertyId: data.properties[0]?.id ?? "", offerId: "" };
-    ids.offerId = data.properties[0]?.offers[0]?.id ?? "";
+    const contactsBefore = await total(contacts);
+    // A casa de praia não tem proprietário nos exemplos do painel.
+    const beach = data.properties.find((item) => item.title.startsWith("Casa de praia"));
+    const ids = { propertyId: beach?.id ?? "", offerId: beach?.offers[0]?.id ?? "" };
     await seedThirdPartyData(ctx.db, ids, "SENTINELA");
     await ctx.db.delete(properties).where(ne(properties.id, ids.propertyId));
 
@@ -236,9 +242,9 @@ describe("site de demonstração", () => {
 
     now = new Date(now.getTime() + 1);
     await visit();
-    expect(await total(properties)).toBe(8);
+    expect(await total(properties)).toBe(16);
     expect(await keys()).toEqual(before);
-    expect(await total(contacts)).toBe(0);
+    expect(await total(contacts)).toBe(contactsBefore);
   });
 
   it("restaura na inicialização quando a versão ou o pacote muda", async () => {
@@ -249,7 +255,7 @@ describe("site de demonstração", () => {
       .set({ value: JSON.stringify({ at: now.getTime(), fingerprint: "versao-anterior" }) })
       .where(eq(appSettings.key, DEMO_MARKER));
     await start();
-    expect(await total(properties)).toBe(8);
+    expect(await total(properties)).toBe(16);
   });
 
   it("conta as datas dos anúncios a partir da restauração", async () => {
@@ -281,7 +287,7 @@ describe("site de demonstração", () => {
     });
     now = new Date(now.getTime() + RESTORE_INTERVAL_MS);
     await expect(start()).rejects.toThrow(DemoRefused);
-    expect(await total(properties)).toBe(8);
+    expect(await total(properties)).toBe(16);
   });
 });
 

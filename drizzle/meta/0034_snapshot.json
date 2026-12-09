@@ -1,7 +1,7 @@
 {
   "version": "5",
   "dialect": "mysql",
-  "id": "9fc66366-c951-40b4-8e80-48150536c76e",
+  "id": "12bfe45d-3740-4a57-b1ab-1d7001c430bc",
   "prevId": "41ecb46d-8189-49ca-9b59-5510573773fa",
   "tables": {
     "accounts": {
@@ -910,6 +910,58 @@
       },
       "checkConstraint": {}
     },
+    "neighborhood_slugs": {
+      "name": "neighborhood_slugs",
+      "columns": {
+        "slug": {
+          "name": "slug",
+          "type": "varchar(160)",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "neighborhood_id": {
+          "name": "neighborhood_id",
+          "type": "varchar(36)",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "datetime(3)",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "neighborhood_slugs_neighborhood_id_neighborhoods_id_fk": {
+          "name": "neighborhood_slugs_neighborhood_id_neighborhoods_id_fk",
+          "tableFrom": "neighborhood_slugs",
+          "tableTo": "neighborhoods",
+          "columnsFrom": [
+            "neighborhood_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {
+        "neighborhood_slugs_slug": {
+          "name": "neighborhood_slugs_slug",
+          "columns": [
+            "slug"
+          ]
+        }
+      },
+      "uniqueConstraints": {},
+      "checkConstraint": {}
+    },
     "neighborhoods": {
       "name": "neighborhoods",
       "columns": {
@@ -1425,14 +1477,6 @@
         },
         "share_on_portals": {
           "name": "share_on_portals",
-          "type": "boolean",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false,
-          "default": true
-        },
-        "share_with_agents": {
-          "name": "share_with_agents",
           "type": "boolean",
           "primaryKey": false,
           "notNull": true,

@@ -5,7 +5,14 @@ import type { Database } from "../../db/client.js";
 import { type Consent, saveConsent } from "../../install-stats/consent.js";
 import type { InstallStatsService } from "../../install-stats/send.js";
 import type { SiteSettings } from "../../site/settings.js";
-import { formatDate, Notice, Section } from "../../views/forms.js";
+import {
+  formatDate,
+  Notice,
+  type NoticeMessage,
+  noticeFor,
+  ok,
+  Section,
+} from "../../views/forms.js";
 import { Icon } from "../../views/icons.js";
 import {
   parseStatsChoice,
@@ -16,14 +23,14 @@ import {
   StatsFieldList,
   StatsSent,
 } from "../../views/install-stats.js";
-import { PanelHead, PanelPage, panelShell } from "../../views/panel.js";
+import { PanelHead, PanelPage, panelShell, SETTINGS_BACK } from "../../views/panel.js";
 import { requireOwner } from "./context.js";
 
 /** Avisos da página, por código fixo; nunca refletidos da URL. */
 const NOTICES = {
-  ligadas: "Estatísticas anônimas ligadas. O envio sai uma vez por semana.",
-  desligadas: "Estatísticas anônimas desligadas. Nada mais é enviado, e o código foi apagado.",
-} as const;
+  ligadas: ok("Estatísticas anônimas ligadas. O envio sai uma vez por semana."),
+  desligadas: ok("Estatísticas anônimas desligadas. Nada mais é enviado, e o código foi apagado."),
+} satisfies Record<string, NoticeMessage>;
 
 const PageQuery = Type.Object(
   { aviso: Type.Optional(Type.String({ maxLength: 40 })) },
@@ -40,9 +47,7 @@ function StatusLine({ consent, enabled }: { consent: Consent | null; enabled: bo
         ) : (
           "A UF não é informada."
         )}{" "}
-        {enabled
-          ? ""
-          : "O envio está desligado na configuração desta instalação (STATS_URL vazio)."}
+        {enabled ? "" : "O envio está desligado na configuração desta instalação."}
       </p>
     );
   }
@@ -72,7 +77,7 @@ export const installStatsPanelRoutes: FastifyPluginAsyncTypebox<{
   async function render(
     request: FastifyRequest,
     reply: FastifyReply,
-    state: { notice?: string | undefined; error?: string } = {},
+    state: { notice?: NoticeMessage | undefined; error?: string } = {},
   ) {
     const [identity, consent, last, preview] = await Promise.all([
       site.identity(),
@@ -90,17 +95,17 @@ export const installStatsPanelRoutes: FastifyPluginAsyncTypebox<{
     const shell = panelShell(request, reply, identity.name);
     const sharing = consent?.choice === "share";
     return (
-      <PanelPage shell={shell} title="Estatísticas anônimas" current="estatisticas-anonimas">
-        <PanelHead title="Estatísticas anônimas" />
-        <Notice message={state.notice} />
+      <PanelPage shell={shell} title="Estatísticas anônimas" current="configuracoes">
+        <PanelHead title="Estatísticas anônimas" back={SETTINGS_BACK} />
+        <Notice notice={state.notice} />
         {stats.enabled ? (
           ""
         ) : (
           <div class="alert alert-info" role="status" data-stats-disabled>
             <Icon name="info" />
             <span>
-              Esta instalação não tem endereço para o envio (STATS_URL vazio): nada é enviado,
-              qualquer que seja a escolha abaixo.
+              Esta instalação não tem endereço para o envio: nada é enviado, qualquer que seja a
+              escolha abaixo.
             </span>
           </div>
         )}
@@ -132,9 +137,7 @@ export const installStatsPanelRoutes: FastifyPluginAsyncTypebox<{
   }
 
   app.get("/", { schema: { querystring: PageQuery } }, async (request, reply) => {
-    const code = request.query.aviso;
-    const notice =
-      code && Object.hasOwn(NOTICES, code) ? NOTICES[code as keyof typeof NOTICES] : undefined;
+    const notice = noticeFor(NOTICES, request.query.aviso);
     return reply
       .type("text/html; charset=utf-8")
       .header("cache-control", "no-store")

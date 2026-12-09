@@ -14,7 +14,7 @@ As variáveis citadas aqui são definidas no painel da hospedagem, como as do [r
 | Conexão ao marketplace | o marketplace lê | não: só depois que você conecta | as ofertas marcadas para divulgação e a versão instalada; ao conectar por redirecionamento, a chave e o endereço do feed | desconectar no painel |
 | Agentes de IA | o agente lê | não: só depois que você liga | as ofertas liberadas e os contatos públicos do site | desligar em **Painel → Google e portais → Agentes de IA** |
 | Novidades do projeto | o site busca | sim | nada além do pedido | `NEWS_FEED_URL` vazia |
-| Estatísticas anônimas | o site envia | **não**: só se você escolher "Informar" | a lista fechada abaixo | desligar em **Painel → Estatísticas anônimas**, ou `STATS_URL` vazia |
+| Estatísticas anônimas | o site envia | **não**: só se você escolher "Informar" | a lista fechada abaixo | desligar em **Painel → Configurações → Estatísticas anônimas**, ou `STATS_URL` vazia |
 
 Toda busca e todo envio feitos pelo site partem do servidor da hospedagem. Quem recebe vê o endereço IP desse servidor, nunca o seu nem o de quem visita o site.
 
@@ -35,7 +35,7 @@ O acesso começa desligado. Depois que você o liga, qualquer agente de IA que c
 
 - **O que o agente vê:** as ofertas publicadas, disponíveis e liberadas, com a localização que o anúncio mostra, e os contatos públicos do site. Nunca interessados, visitas, proprietários, usuários nem estatísticas.
 - **O que fica no seu banco:** nada sobre quem consultou.
-- **Como limitar:** oculte ofertas na mesma tela ou desligue o acesso, que para na hora. O anúncio oculto para agentes continua público no site, e um agente ainda pode ler a página dele.
+- **Como limitar:** desmarque ofertas na mesma tela ou desligue o acesso, que para na hora. O anúncio oculto para agentes continua público no site, e um agente ainda pode ler a página dele.
 
 ## Novidades do projeto
 
@@ -68,7 +68,7 @@ Com elas, o projeto sabe quantas instalações estão em uso, em quais versões 
   - se o site está conectado ao marketplace, se o feed dos portais está ligado e se há mais de uma pessoa na equipe (sim ou não);
   - a UF, só se você marcar essa opção à parte.
 - **O que nunca é enviado:** domínio, nome comercial, contatos, município, números exatos, e-mails, nomes, dados de quem visita, de interessados ou de proprietários, e as estatísticas dos anúncios.
-- **Ver o que foi enviado:** em **Painel → Estatísticas anônimas**, "Ver o que é enviado" mostra o conteúdo exato do último envio, com a data e o resultado, e uma prévia do próximo.
-- **Como desligar:** em **Painel → Estatísticas anônimas**, a qualquer momento; o envio para na hora, e o id e o registro do último envio são apagados. A variável `STATS_URL` vazia desliga o envio para todo o site, qualquer que seja a escolha.
+- **Ver o que foi enviado:** em **Painel → Configurações → Estatísticas anônimas**, "Ver o que é enviado" mostra o conteúdo exato do último envio, com a data e o resultado, e uma prévia do próximo.
+- **Como desligar:** em **Painel → Configurações → Estatísticas anônimas**, a qualquer momento; o envio para na hora, e o id e o registro do último envio são apagados. A variável `STATS_URL` vazia desliga o envio para todo o site, qualquer que seja a escolha.
 
 A exportação dos dados ([ADR-012](../adr/adr-012-exportacao-e-importacao-dos-dados.md)) não leva a escolha nem o id: um site novo, criado com os dados importados, pergunta de novo.

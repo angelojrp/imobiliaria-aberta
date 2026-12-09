@@ -1,4 +1,5 @@
 import { readFileSync } from "node:fs";
+import { eq } from "drizzle-orm";
 import { Value } from "typebox/value";
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import {
@@ -23,14 +24,12 @@ import {
   createListing,
   findProperty,
   publishOffer,
-  saveAttributeValues,
-  setAgentSharing,
   setOfferAvailability,
   withdrawOffer,
 } from "../src/catalog/catalog.js";
 import type { PropertyInput } from "../src/catalog/forms.js";
 import { noConditions, type OfferPurpose } from "../src/catalog/model.js";
-import { appSettings } from "../src/db/schema.js";
+import { appSettings, offers, propertyAttributeValues } from "../src/db/schema.js";
 import { identityRows, SITE_KEYS } from "../src/site/settings.js";
 import {
   browse,
@@ -250,7 +249,7 @@ describe("agentes de IA (MCP)", async () => {
 
     it("nega, com a mesma resposta, o que não está no ar ou o dono ocultou", async () => {
       const hidden = await seedOffer({ title: "Oculta" });
-      await setAgentSharing(db, hidden.offerId, false);
+      await db.update(offers).set({ shareWithAgents: false }).where(eq(offers.id, hidden.offerId));
       const draft = await seedOffer({ title: "Rascunho" }, { publish: false });
       const withdrawn = await seedOffer({ title: "Retirada" });
       await withdrawOffer(db, withdrawn.id, withdrawn.offerId);
@@ -282,7 +281,12 @@ describe("agentes de IA (MCP)", async () => {
         unit: "",
         isPublic: false,
       });
-      await saveAttributeValues(db, id, new Map([[attributeId, { text: "Vizinho Interno" }]]));
+      await db.insert(propertyAttributeValues).values({
+        propertyId: id,
+        attributeId,
+        textValue: "Vizinho Interno",
+        updatedAt: new Date(),
+      });
       const { text, structuredContent } = await call("get_offer", { id: offerId });
       for (const secret of ["Centro", "Escondida", "16.44", "39.06", "Vizinho Interno"]) {
         expect(text).not.toContain(secret);
@@ -505,9 +509,9 @@ describe("agentes de IA (MCP)", async () => {
   });
 
   describe("tela do painel", () => {
-    const post = async (jar: CookieJar, url: string, liberar: string) => {
+    const post = async (jar: CookieJar, url: string, fields: [string, string][]) => {
       const _csrf = await csrfToken(app, jar, "/painel/seguranca");
-      return browse(app, jar, { method: "POST", url, form: { _csrf, liberar } });
+      return browse(app, jar, { method: "POST", url, form: [["_csrf", _csrf], ...fields] });
     };
 
     it("o dono liga, oculta uma oferta e desliga", async () => {
@@ -519,16 +523,21 @@ describe("agentes de IA (MCP)", async () => {
       expect(page.body).toContain("Desligado");
       expect(page.body).not.toContain(`${TEST_BASE_URL}${AGENT_PATH}`);
 
-      const on = await post(owner, "/painel/agentes/acesso", "1");
+      const on = await post(owner, "/painel/agentes/acesso", [["liberar", "1"]]);
       expect(on.headers.location).toBe("/painel/agentes?aviso=ligado");
       page = await browse(app, owner, { url: "/painel/agentes" });
       expect(page.body).toContain(`${TEST_BASE_URL}${AGENT_PATH}`);
-      expect(page.body).toContain("Visível para agentes");
+      expect(page.body).toContain(`name="enviar" value="${offerId}" checked`);
       expect(await searchTitles()).toHaveLength(1);
 
-      await seedOffer({ title: "Outra" });
-      const hide = await post(owner, `/painel/agentes/ofertas/${offerId}`, "0");
-      expect(hide.headers.location).toBe("/painel/agentes?aviso=oculta#ofertas");
+      const other = await seedOffer({ title: "Outra" });
+      // Desmarca a primeira e mantém a outra, num envio só.
+      const hide = await post(owner, "/painel/agentes/ofertas", [
+        ["oferta", offerId],
+        ["oferta", other.offerId],
+        ["enviar", other.offerId],
+      ]);
+      expect(hide.headers.location).toBe("/painel/agentes?aviso=salva");
       expect(await searchTitles()).toEqual(["Outra"]);
       // A escolha é só dos agentes: marketplace e portais não mudam.
       expect((await findProperty(db, id))?.offers[0]).toMatchObject({
@@ -536,10 +545,8 @@ describe("agentes de IA (MCP)", async () => {
         shareOnMarketplace: true,
         shareOnPortals: true,
       });
-      const missing = await post(owner, `/painel/agentes/ofertas/${UNKNOWN_ID}`, "0");
-      expect(missing.headers.location).toContain("aviso=nao-encontrada");
 
-      await post(owner, "/painel/agentes/acesso", "0");
+      await post(owner, "/painel/agentes/acesso", [["liberar", "0"]]);
       expect((await modern(app, "tools/list")).statusCode).toBe(404);
     });
 
@@ -549,8 +556,10 @@ describe("agentes de IA (MCP)", async () => {
       const broker = await loginWithLink(app, mailer, (await seedBroker(db)).email);
       for (const jar of [assistant, broker]) {
         expect((await browse(app, jar, { url: "/painel/agentes" })).statusCode).toBe(403);
-        expect((await post(jar, "/painel/agentes/acesso", "1")).statusCode).toBe(403);
-        const hide = await post(jar, `/painel/agentes/ofertas/${offerId}`, "0");
+        expect((await post(jar, "/painel/agentes/acesso", [["liberar", "1"]])).statusCode).toBe(
+          403,
+        );
+        const hide = await post(jar, "/painel/agentes/ofertas", [["oferta", offerId]]);
         expect(hide.statusCode).toBe(403);
       }
       owner = await loginWithLink(app, mailer, users.owner.email);

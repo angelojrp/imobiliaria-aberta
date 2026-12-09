@@ -16,8 +16,15 @@ import {
   type SiteSettings,
   saveSearchConsoleCode,
 } from "../../site/settings.js";
-import { CsrfField, Notice, Section } from "../../views/forms.js";
-import { Icon } from "../../views/icons.js";
+import {
+  CsrfField,
+  err,
+  Notice,
+  type NoticeMessage,
+  noticeFor,
+  ok,
+  Section,
+} from "../../views/forms.js";
 import { Chip, PanelHead, PanelPage, panelShell } from "../../views/panel.js";
 import { assetUrl } from "../assets.js";
 import { requireOwner } from "./context.js";
@@ -30,9 +37,9 @@ const CODE_FIELD_MAX = 400;
 /** Anúncios listados com a descrição curta; o resto vira "e mais N". */
 const SHORT_LIST_MAX = 10;
 
-const NOTICES: Record<string, string> = {
-  "codigo-salvo": "Código salvo. Ele já está na página inicial do site.",
-  "codigo-removido": "Código removido da página inicial.",
+const NOTICES: Record<string, NoticeMessage> = {
+  "codigo-salvo": ok("Código salvo. Ele já está na página inicial do site."),
+  "codigo-removido": ok("Código removido da página inicial."),
 };
 
 const Query = Type.Object(
@@ -194,18 +201,10 @@ function GoogleContent({
       </Section>
       <Section title="Verificação do Search Console">
         <p>
-          No Search Console, escolha verificar pela <b>tag HTML</b> e cole aqui o código, ou a tag{" "}
-          <code>meta</code> inteira. Ele fica na página inicial do site. Deixe em branco para
-          remover.
+          No Search Console, escolha verificar pela <b>tag HTML</b> e cole aqui o que ele mostrar. O
+          código fica na página inicial do site. Deixe em branco para remover.
         </p>
-        {codeError ? (
-          <p class="alert alert-err" role="alert">
-            <Icon name="alert" />
-            <span safe>{codeError}</span>
-          </p>
-        ) : (
-          ""
-        )}
+        <Notice notice={codeError ? err(codeError) : undefined} />
         <form method="post" action="/painel/google" class="pn-form">
           <CsrfField token={csrf} />
           <p>
@@ -246,7 +245,7 @@ export const googlePanelRoutes: FastifyPluginAsyncTypebox<GooglePanelOptions> = 
   async function render(
     request: FastifyRequest,
     reply: FastifyReply,
-    state: { notice?: string | undefined; codeValue?: string; codeError?: string },
+    state: { notice?: NoticeMessage | undefined; codeValue?: string; codeError?: string },
   ) {
     const [identity, listings, sitemap, neighborhoods] = await Promise.all([
       site.identity(),
@@ -282,7 +281,7 @@ export const googlePanelRoutes: FastifyPluginAsyncTypebox<GooglePanelOptions> = 
             Agentes de IA
           </a>
         </PanelHead>
-        <Notice message={state.notice} />
+        <Notice notice={state.notice} />
         <GoogleContent
           status={status}
           identity={identity}
@@ -296,7 +295,7 @@ export const googlePanelRoutes: FastifyPluginAsyncTypebox<GooglePanelOptions> = 
 
   app.get("/", { schema: { querystring: Query } }, async (request, reply) => {
     const { aviso } = request.query;
-    const notice = aviso && Object.hasOwn(NOTICES, aviso) ? NOTICES[aviso] : undefined;
+    const notice = noticeFor(NOTICES, aviso);
     const html = await render(request, reply, { notice });
     return reply.type("text/html; charset=utf-8").send(html);
   });

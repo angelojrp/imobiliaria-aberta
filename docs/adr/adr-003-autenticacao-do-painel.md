@@ -23,7 +23,7 @@ O login social parece o caminho mais fácil, mas na instalação individual cada
 ### 1. Formas de acesso no MVP
 
 - **Passkey** (digital, rosto ou PIN do aparelho) como forma principal, sem senha.
-- **Link de acesso por e-mail**, opcional, para cadastrar um aparelho novo, recuperar o acesso e dar o primeiro acesso a quem o dono convida. Só funciona com o e-mail de envio (SMTP) configurado.
+- **Link de acesso por e-mail**, opcional, para cadastrar um aparelho novo, recuperar o acesso e dar o primeiro acesso a quem o dono convida. O e-mail do convite não leva o link nem o token: diz quem convidou e leva a `/entrar`, onde a pessoa pede o link na hora (#274). Só funciona com o e-mail de envio (SMTP) configurado.
 - O **instalador** exige um código gerado na instalação para criar o primeiro dono. Sem o código, ninguém assume uma instalação recém-publicada. Depois de criar o dono, o instalador abre a sessão dele e pede o cadastro da passkey, sem e-mail. Se a sessão não abrir ou a página fechar antes da passkey, o dono retoma no `/instalar` com o mesmo código (ver [retomada antes da passkey](#retomada-antes-da-passkey-118)).
 
 ### 2. Papéis
@@ -35,6 +35,8 @@ O login social parece o caminho mais fácil, mas na instalação individual cada
 O painel mostra usuários e papéis, passkeys por aparelho, sessões ativas com "sair de todas", histórico de acesso, estado da conexão com o marketplace e aviso de atualização.
 
 Entregue na issue #10: usuários e papéis (com convite, remoção e encerramento das sessões de outra pessoa, só para o dono), passkeys da própria pessoa (cadastro e remoção) e sessões da própria pessoa (encerrar uma ou todas). O histórico de acesso, o estado da conexão com o marketplace ([ADR-004](adr-004-conexao-com-o-marketplace.md)) e o aviso de atualização entram nas issues dessas funcionalidades. A #37 acrescentou o vínculo da própria pessoa com a conta do marketplace, para entrar com Google.
+
+Desde a [#249](https://github.com/angelojrp/imobiliaria-aberta/issues/249), a tela está dividida, com as mesmas permissões e endereços: **Minha conta** (`/painel/seguranca`, todos os papéis) tem perfil do corretor, passkeys, sessões, o vínculo com a conta do marketplace e Sair; **Usuários** (`/painel/seguranca/usuarios`, só o dono), aberta por Configurações › Equipe e usuários, tem usuários e papéis e o estado da conexão com o marketplace. Onde este ADR diz "Segurança" para algo da própria pessoa, leia "Minha conta".
 
 ### 4. Biblioteca
 

@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { eq } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import {
   addOffer,
@@ -125,6 +125,25 @@ describe("página do imóvel", async () => {
     expect(photos.statusCode).toBe(200);
     expect(photos.body).toContain('id="foto-2"');
     expect(photos.body).toContain("Voltar ao anúncio");
+  });
+
+  it("mosaico: Ver N fotos leva à galeria sem JavaScript, com uma, com várias ou sem fotos (#257)", async () => {
+    const { id } = await seed();
+    const body = async () => (await app.inject({ url: `/imoveis/${id}` })).body;
+    const link = new RegExp(`class="[^"]*gal-all" href="/imoveis/${id}/fotos" data-lightbox="0"`);
+    const two = await body();
+    expect(two).toMatch(link);
+    expect(two).toContain("Ver 2 fotos");
+    await db
+      .delete(propertyPhotos)
+      .where(and(eq(propertyPhotos.propertyId, id), eq(propertyPhotos.position, 2)));
+    const one = await body();
+    expect(one).toMatch(link);
+    expect(one).toContain("Ver foto inteira");
+    await db.delete(propertyPhotos).where(eq(propertyPhotos.propertyId, id));
+    const none = await body();
+    expect(none).not.toContain("gal-all");
+    expect(none).not.toContain("gal-track");
   });
 
   it("destaca a finalidade de quem chega da busca", async () => {

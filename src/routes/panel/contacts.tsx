@@ -2,6 +2,19 @@ import type { FastifyPluginAsyncTypebox } from "@fastify/type-provider-typebox";
 import type { FastifyReply, FastifyRequest } from "fastify";
 import { Type } from "typebox";
 import {
+  cleanSearchTerm,
+  openSearchTerm,
+  SEALED_TERM_MAX,
+  SEARCH_TERM_MAX,
+  sealSearchTerm,
+} from "../../auth/search-term.js";
+import { canCreateNeighborhoods } from "../../catalog/access.js";
+import { type FieldErrors, type FormValues, parseOffer } from "../../catalog/forms.js";
+import { OFFER_PURPOSE_LABELS } from "../../catalog/model.js";
+import { readNeighborhoodField } from "../../catalog/neighborhood-field.js";
+import { listNeighborhoods, suggestNeighborhood } from "../../catalog/neighborhoods.js";
+import {
+  CONTACT_PAGE_SIZE,
   type ContactDetail,
   type ContactFilter,
   type ContactSummary,
@@ -16,8 +29,6 @@ import {
   CONTACT_STATUSES,
   type ContactStatus,
   isContactStatus,
-  isLostReason,
-  type LostReason,
   RETENTION_MONTHS,
   requestSummary,
 } from "../../contacts/model.js";
@@ -25,53 +36,87 @@ import {
   leadPurposeText,
   leadSizeText,
   OWNER_LEAD_PURPOSE_VALUES,
+  type OwnerLead,
 } from "../../contacts/owner-lead.js";
 import { convertedProperty, convertOwnerLead } from "../../contacts/owner-leads.js";
 import type { Database } from "../../db/client.js";
-import { formatWhatsapp, type SiteSettings, whatsappUrl } from "../../site/settings.js";
+import { formatWhatsapp, phoneUrl, type SiteSettings, whatsappUrl } from "../../site/settings.js";
 import { trafficSourceLabel } from "../../stats/model.js";
 import {
   ContactStatusChip,
   contactTitle,
+  LostReasonButtons,
   lostReasonText,
   MonthSummaryBox,
   nextStep,
   STAGE_FORM_MESSAGES,
+  STAGE_TABS,
   StageBoard,
-  StageForm,
-  type StageFormErrors,
+  StageButtons,
+  sendWhatsappPassage,
   whenText,
 } from "../../views/contacts.js";
-import { CsrfField, formatDate, Notice } from "../../views/forms.js";
-import { Icon } from "../../views/icons.js";
 import {
+  CsrfField,
+  FORM_ERROR,
+  formatDate,
+  INVALID_FORM,
+  Notice,
+  type NoticeMessage,
+  noticeFor,
+  ok,
+} from "../../views/forms.js";
+import { Icon } from "../../views/icons.js";
+import { ConvertLeadForm } from "../../views/owner-lead-convert.js";
+import { Pagination } from "../../views/pagination.js";
+import {
+  type Confirmation,
   ConfirmContent,
   ConfirmLink,
   PanelHead,
   PanelPage,
   panelShell,
 } from "../../views/panel.js";
+import { PrivateSearch } from "../../views/panel-search.js";
+import { assetUrl } from "../assets.js";
 import { listingCode } from "../listing.js";
 import { catalogActorOf } from "./context.js";
 
+const ERASE_CONTACT: Confirmation = {
+  title: "Apagar este contato?",
+  text: "O nome, o telefone e a mensagem somem agora e não voltam. Fica só a contagem do pedido, sem identificação.",
+  confirmLabel: "Apagar agora",
+};
+
 /** Arrastar os cartões do quadro de etapas (melhoria progressiva, #170). */
 const BOARD_SCRIPT = "/assets/etapas.js";
+/** "Responder no WhatsApp" direto na conversa, sem a página de passagem (melhoria progressiva). */
+const REPLY_SCRIPT = assetUrl("/assets/responder.js");
+
+/**
+ * Cookie com o id do último contato respondido: ao voltar do WhatsApp, a página
+ * dele oferece "Desfazer". Só o id, por 15 minutos.
+ */
+const REPLIED_COOKIE = "ore.respondido";
+const REPLIED_SECONDS = 15 * 60;
 
 export interface ContactPanelOptions {
   db: Database;
   site: SiteSettings;
+  /** Segredo de autenticação, para cifrar o termo da busca na URL. */
+  secret: string;
 }
 
 const BASE = "/painel/contatos";
 
 /** Abas da lista: chave da URL, filtro e rótulo. */
 const TABS: { key: string; filter: ContactFilter; label: string }[] = [
-  { key: "novos", filter: "new", label: "Novos" },
-  { key: "conversa", filter: "talking", label: "Em conversa" },
-  { key: "visita", filter: "visit_scheduled", label: "Visita marcada" },
-  { key: "proposta", filter: "proposal", label: "Proposta" },
-  { key: "fechados", filter: "closed", label: "Fechados" },
-  { key: "perdidos", filter: "lost", label: "Perdidos" },
+  { key: STAGE_TABS.new, filter: "new", label: "Novos" },
+  { key: STAGE_TABS.talking, filter: "talking", label: "Em conversa" },
+  { key: STAGE_TABS.visit_scheduled, filter: "visit_scheduled", label: "Visita marcada" },
+  { key: STAGE_TABS.proposal, filter: "proposal", label: "Proposta" },
+  { key: STAGE_TABS.closed, filter: "closed", label: "Fechados" },
+  { key: STAGE_TABS.lost, filter: "lost", label: "Perdidos" },
   { key: "todos", filter: "all", label: "Todos" },
 ];
 
@@ -79,9 +124,10 @@ const TABS: { key: string; filter: ContactFilter; label: string }[] = [
 const BOARD_COLUMN_LIMIT = 30;
 
 /** Avisos fixos depois de uma ação: nada da URL é refletido. */
-const NOTICES: Record<string, string> = {
-  etapa: "Etapa atualizada.",
-  apagado: "Contato apagado. Ficou só a contagem, sem nome nem telefone.",
+const NOTICES: Record<string, NoticeMessage> = {
+  etapa: ok("Etapa atualizada."),
+  desfeito: ok("O contato voltou para Novo."),
+  apagado: ok("Contato apagado. Ficou só a contagem, sem nome nem telefone."),
 };
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
@@ -91,6 +137,16 @@ const ListQuery = Type.Object(
     situacao: Type.Optional(Type.String({ maxLength: 20 })),
     vista: Type.Optional(Type.String({ maxLength: 10 })),
     aviso: Type.Optional(Type.String({ maxLength: 40 })),
+    /** Termo cifrado por sealSearchTerm. */
+    busca: Type.Optional(Type.String({ maxLength: SEALED_TERM_MAX })),
+    pagina: Type.Optional(Type.String({ pattern: "^[1-9][0-9]{0,3}$" })),
+  },
+  { additionalProperties: false },
+);
+const SearchBody = Type.Object(
+  {
+    _csrf: Type.Optional(Type.String()),
+    termo: Type.String({ maxLength: SEARCH_TERM_MAX }),
   },
   { additionalProperties: false },
 );
@@ -103,6 +159,16 @@ const StageQuery = Type.Object(
   {
     etapa: Type.Optional(Type.String({ maxLength: 20 })),
     voltar: Type.Optional(Type.String({ maxLength: 10 })),
+  },
+  { additionalProperties: false },
+);
+const ConvertBody = Type.Object(
+  {
+    _csrf: Type.Optional(Type.String({ maxLength: 200 })),
+    purpose: Type.Optional(Type.String({ maxLength: 10 })),
+    price: Type.Optional(Type.String({ maxLength: 30 })),
+    neighborhoodId: Type.Optional(Type.String({ maxLength: 40 })),
+    newNeighborhood: Type.Optional(Type.String({ maxLength: 200 })),
   },
   { additionalProperties: false },
 );
@@ -130,6 +196,11 @@ function replyMessage(contact: ContactDetail, siteName: string): string {
   return `Olá, ${first}! Aqui é de ${siteName}, sobre o seu pedido do imóvel "${contact.propertyTitle}" (cód. ${listingCode(contact.propertyId)}).`;
 }
 
+/** Conversa no WhatsApp com a mensagem pronta. */
+function chatUrl(contact: ContactDetail, siteName: string): string {
+  return `${whatsappUrl(contact.phone)}?text=${encodeURIComponent(replyMessage(contact, siteName))}`;
+}
+
 /**
  * Contatos do painel (/painel/contatos, #166, protótipo P06): pedidos de visita
  * e de informação feitos no anúncio, acompanhados por etapa até o fechamento
@@ -140,7 +211,7 @@ function replyMessage(contact: ContactDetail, siteName: string): string {
  */
 export const contactPanelRoutes: FastifyPluginAsyncTypebox<ContactPanelOptions> = async (
   app,
-  { db, site },
+  { db, site, secret },
 ) => {
   const send = (reply: FastifyReply, html: string) =>
     reply.type("text/html; charset=utf-8").send(html);
@@ -184,19 +255,38 @@ export const contactPanelRoutes: FastifyPluginAsyncTypebox<ContactPanelOptions> 
     const tab = TABS.find((item) => item.key === request.query.situacao) ?? TABS[0];
     if (!tab) throw new Error("Abas dos contatos vazias.");
     const now = new Date();
-    const [identity, totals, summary, list, columns] = await Promise.all([
+    const search = board ? "" : openSearchTerm(request.query.busca, secret, actor.userId);
+    const [identity, totals, summary, columns] = await Promise.all([
       site.identity(),
-      countContacts(db, actor, now),
-      monthSummary(db, actor, now),
-      board ? Promise.resolve([]) : listContacts(db, actor, tab.filter, now),
+      countContacts(db, actor, now, search),
+      search ? Promise.resolve(null) : monthSummary(db, actor, now),
       board ? listColumns(actor, now) : Promise.resolve(null),
     ]);
-    const notice = request.query.aviso ? NOTICES[request.query.aviso] : undefined;
+    const notice = noticeFor(NOTICES, request.query.aviso);
     const shell = panelShell(request, reply, identity.name);
     const count = (filter: ContactFilter) =>
       filter === "all"
         ? CONTACT_STATUSES.reduce((sum, status) => sum + totals[status], 0)
         : totals[filter];
+    // A busca olha todas as etapas.
+    const filter = search ? "all" : tab.filter;
+    const total = count(filter);
+    const pages = Math.max(1, Math.ceil(total / CONTACT_PAGE_SIZE));
+    const page = Math.min(Number(request.query.pagina ?? 1), pages);
+    const list =
+      board || total === 0
+        ? []
+        : await listContacts(db, actor, filter, now, CONTACT_PAGE_SIZE, {
+            offset: (page - 1) * CONTACT_PAGE_SIZE,
+            search,
+          });
+    const pageUrl = (target: number) => {
+      const query = new URLSearchParams();
+      if (search) query.set("busca", request.query.busca ?? "");
+      else if (tab.key !== "novos") query.set("situacao", tab.key);
+      if (target > 1) query.set("pagina", String(target));
+      return query.size > 0 ? `${BASE}?${query}` : BASE;
+    };
     const html = await (
       <PanelPage
         shell={shell}
@@ -206,11 +296,9 @@ export const contactPanelRoutes: FastifyPluginAsyncTypebox<ContactPanelOptions> 
       >
         <PanelHead title="Contatos" />
         <p class="t2">
-          Pedidos de visita e de informação feitos pelo site e de proprietários que querem anunciar
-          o imóvel (captação).
           {actor.role === "broker"
-            ? " Você vê os contatos dos imóveis que atende e os que chegaram para você."
-            : " Cada corretor vê os contatos dos próprios imóveis e os que chegaram para ele."}
+            ? "Pedidos dos imóveis que você atende e os que chegaram para você."
+            : "Cada corretor vê só os contatos dos próprios imóveis e os que chegaram para ele."}
           {actor.role === "owner" ? (
             <>
               {" "}
@@ -220,27 +308,27 @@ export const contactPanelRoutes: FastifyPluginAsyncTypebox<ContactPanelOptions> 
             ""
           )}
         </p>
-        <Notice message={notice} />
-        <MonthSummaryBox summary={summary} />
-        <nav class="seg" aria-label="Forma de ver os contatos">
+        <Notice notice={notice} />
+        {summary ? <MonthSummaryBox summary={summary} /> : ""}
+        <nav class="view-switch" aria-label="Forma de ver os contatos">
           {board ? (
-            <a class="seg-item" href={BASE}>
+            <a href={BASE}>
               <Icon name="list" size={18} />
               Lista
             </a>
           ) : (
-            <a class="seg-item" href={BASE} aria-current="page">
+            <a href={BASE} aria-current="page">
               <Icon name="list" size={18} />
               Lista
             </a>
           )}
           {board ? (
-            <a class="seg-item" href={`${BASE}?vista=etapas`} aria-current="page">
+            <a href={`${BASE}?vista=etapas`} aria-current="page">
               <Icon name="tag" size={18} />
               Etapas
             </a>
           ) : (
-            <a class="seg-item" href={`${BASE}?vista=etapas`}>
+            <a href={`${BASE}?vista=etapas`}>
               <Icon name="tag" size={18} />
               Etapas
             </a>
@@ -250,36 +338,47 @@ export const contactPanelRoutes: FastifyPluginAsyncTypebox<ContactPanelOptions> 
           <StageBoard columns={columns} totals={totals} csrf={shell.csrf} now={now} />
         ) : (
           <>
-            <nav class="tabs" aria-label="Filtrar por etapa">
-              {TABS.map((item) => {
-                const href = item.key === "novos" ? BASE : `${BASE}?situacao=${item.key}`;
-                const label = (
-                  <>
-                    <span safe>{item.label}</span>
-                    <span class="n" safe>
-                      {String(count(item.filter))}
-                    </span>
-                  </>
-                );
-                return item.key === tab.key ? (
-                  <a class="tab" href={href} aria-current="page">
-                    {label}
-                  </a>
-                ) : (
-                  <a class="tab" href={href}>
-                    {label}
-                  </a>
-                );
-              })}
-            </nav>
-            {count(tab.filter) > list.length ? (
-              <p class="small t2" role="status" safe>
-                {`Mostrando os ${list.length} contatos mais recentes de ${count(tab.filter)}. Feche ou marque como perdidos os já atendidos para ver os mais antigos.`}
-              </p>
-            ) : (
+            <PrivateSearch
+              base={BASE}
+              csrf={shell.csrf}
+              value={search}
+              name="Buscar contatos"
+              fields="Nome ou telefone"
+              found={
+                total === 0
+                  ? "Nenhum contato encontrado"
+                  : `${total} ${total === 1 ? "contato encontrado" : "contatos encontrados"}`
+              }
+            />
+            {search ? (
               ""
+            ) : (
+              <nav class="tabs" aria-label="Filtrar por etapa">
+                {TABS.map((item) => {
+                  const href = item.key === "novos" ? BASE : `${BASE}?situacao=${item.key}`;
+                  const label = (
+                    <>
+                      <span safe>{item.label}</span>
+                      <span class="n" safe>
+                        {String(count(item.filter))}
+                      </span>
+                    </>
+                  );
+                  return item.key === tab.key ? (
+                    <a class="tab" href={href} aria-current="page">
+                      {label}
+                    </a>
+                  ) : (
+                    <a class="tab" href={href}>
+                      {label}
+                    </a>
+                  );
+                })}
+              </nav>
             )}
-            {list.length === 0 ? (
+            {list.length === 0 && search ? (
+              ""
+            ) : list.length === 0 ? (
               <div class="empty">
                 <span class="ic">
                   <Icon name="chat" size={28} />
@@ -305,7 +404,7 @@ export const contactPanelRoutes: FastifyPluginAsyncTypebox<ContactPanelOptions> 
                       {contact.assignedName ?? contact.responsibleName ?? "Sem responsável"}
                     </span>
                     <span class="lead-when">
-                      <ContactStatusChip status={contact.status} />
+                      {filter === "all" ? <ContactStatusChip status={contact.status} /> : ""}
                       <span class="small t2" safe>
                         {lostReasonText(contact) ?? whenText(contact.createdAt, now)}
                       </span>
@@ -314,11 +413,19 @@ export const contactPanelRoutes: FastifyPluginAsyncTypebox<ContactPanelOptions> 
                 ))}
               </ul>
             )}
+            <Pagination page={page} pages={pages} href={pageUrl} label="Páginas de contatos" />
           </>
         )}
       </PanelPage>
     );
     return send(reply, await html);
+  });
+
+  app.post("/busca", { schema: { body: SearchBody } }, async (request, reply) => {
+    const term = cleanSearchTerm(request.body.termo);
+    if (!term) return reply.redirect(BASE, 303);
+    const sealed = sealSearchTerm(term, secret, catalogActorOf(request).userId);
+    return reply.redirect(`${BASE}?busca=${sealed}`, 303);
   });
 
   app.get(
@@ -329,16 +436,65 @@ export const contactPanelRoutes: FastifyPluginAsyncTypebox<ContactPanelOptions> 
       if (!contact) return convertedOrHidden(request, reply, request.params.id);
       const identity = await site.identity();
       const shell = panelShell(request, reply, identity.name);
-      const notice = request.query.aviso ? NOTICES[request.query.aviso] : undefined;
+      const notice = noticeFor(NOTICES, request.query.aviso);
       const url = `${BASE}/${contact.id}`;
-      const chat = `${whatsappUrl(contact.phone)}?text=${encodeURIComponent(replyMessage(contact, identity.name))}`;
+      const chat = chatUrl(contact, identity.name);
       const now = new Date();
       const step = nextStep(contact, now);
       const lostReason = lostReasonText(contact);
+      const replied =
+        contact.status === "talking" && request.cookies[REPLIED_COOKIE] === contact.id;
+      // Negócio fechado com o anúncio no ar: oferece tirar, pela rota do catálogo, só a quem mantém o imóvel.
+      const toRemove =
+        contact.status === "closed" &&
+        contact.canManageProperty &&
+        contact.offerAvailable &&
+        contact.offer?.published
+          ? contact.offer
+          : null;
       const html = await (
-        <PanelPage shell={shell} title={contact.name} current="contatos">
+        <PanelPage
+          shell={shell}
+          title={contact.name}
+          current="contatos"
+          scripts={contact.status === "new" ? [REPLY_SCRIPT] : []}
+        >
           <PanelHead title={contact.name} back={{ href: BASE, label: "Contatos" }} />
-          <Notice message={notice} />
+          <Notice notice={notice} />
+          {replied ? (
+            <form
+              class="alert alert-ok alert-act lead-detail"
+              method="post"
+              action={`${url}/desfazer`}
+            >
+              <CsrfField token={shell.csrf} />
+              <Icon name="check-circle" />
+              <span role="status">Resposta registrada.</span>
+              <button class="btn btn-secondary btn-sm" type="submit">
+                Desfazer
+              </button>
+            </form>
+          ) : (
+            ""
+          )}
+          {toRemove ? (
+            <form
+              class="alert alert-warn alert-act lead-detail"
+              method="post"
+              action={`/painel/imoveis/${contact.propertyId}/ofertas/${toRemove.id}/indisponivel`}
+            >
+              <CsrfField token={shell.csrf} />
+              <Icon name="house" />
+              <span safe>
+                {`Negócio fechado. A oferta de ${OFFER_PURPOSE_LABELS[toRemove.purpose].toLocaleLowerCase("pt-BR")} continua no site.`}
+              </span>
+              <button class="btn btn-secondary btn-sm" type="submit">
+                Tirar do site
+              </button>
+            </form>
+          ) : (
+            ""
+          )}
           <section class="box stack lead-detail" aria-label="Pedido">
             <div class="row">
               <ContactStatusChip status={contact.status} />
@@ -350,38 +506,43 @@ export const contactPanelRoutes: FastifyPluginAsyncTypebox<ContactPanelOptions> 
                 ""
               )}
               <span class="small t2" safe>
-                {`Chegou ${whenText(contact.createdAt, now)} (${formatDate(contact.createdAt)})`}
+                {`Chegou em ${formatDate(contact.createdAt)}`}
               </span>
+            </div>
+            <div class="act-grid">
+              {contact.status === "new" ? (
+                <form method="post" action={`${url}/responder`} data-reply={chat}>
+                  <CsrfField token={shell.csrf} />
+                  <button class="btn btn-primary btn-block" type="submit">
+                    <Icon name="chat" />
+                    Responder no WhatsApp
+                  </button>
+                </form>
+              ) : (
+                <a class="btn btn-primary" href={chat} rel="noopener noreferrer">
+                  <Icon name="chat" />
+                  Abrir no WhatsApp
+                </a>
+              )}
+              {contact.lead ? (
+                <a class="btn btn-secondary" href={`${url}/converter`}>
+                  <Icon name="house" />
+                  Converter em imóvel
+                </a>
+              ) : (
+                <a class="btn btn-secondary" href={`/painel/agenda/nova?contato=${contact.id}`}>
+                  <Icon name="calendar" />
+                  Marcar visita
+                </a>
+              )}
             </div>
             <dl class="dl">
               <div>
-                <dt>Pedido</dt>
-                <dd safe>
-                  {contact.lead
-                    ? `Captação · ${leadPurposeText(contact.lead.purpose).toLocaleLowerCase("pt-BR")}`
-                    : requestSummary(contact.kind, contact.period)}
-                </dd>
-              </div>
-              <div>
-                <dt>Imóvel</dt>
-                {contact.propertyId ? (
-                  <dd>
-                    <a href={`/painel/imoveis/${contact.propertyId}`} safe>
-                      {`${contact.propertyTitle} (cód. ${listingCode(contact.propertyId)})`}
-                    </a>
-                  </dd>
-                ) : (
-                  <dd safe>
-                    {[contact.propertyTitle, contact.lead ? leadSizeText(contact.lead) : ""]
-                      .filter(Boolean)
-                      .join(" · ")}
-                  </dd>
-                )}
-              </div>
-              <div>
                 <dt>Telefone</dt>
-                <dd class="num" safe>
-                  {formatWhatsapp(contact.phone)}
+                <dd>
+                  <a class="num" href={phoneUrl(contact.phone)} safe>
+                    {formatWhatsapp(contact.phone)}
+                  </a>
                 </dd>
               </div>
               {contact.email ? (
@@ -396,6 +557,34 @@ export const contactPanelRoutes: FastifyPluginAsyncTypebox<ContactPanelOptions> 
               ) : (
                 ""
               )}
+              <div>
+                <dt>Pedido</dt>
+                <dd safe>
+                  {contact.lead
+                    ? `Captação · ${leadPurposeText(contact.lead.purpose).toLocaleLowerCase("pt-BR")}`
+                    : requestSummary(contact.kind, contact.period)}
+                </dd>
+              </div>
+              <div>
+                <dt>Imóvel</dt>
+                {contact.propertyId && contact.canManageProperty ? (
+                  <dd>
+                    <a href={`/painel/imoveis/${contact.propertyId}`} safe>
+                      {`${contact.propertyTitle} (cód. ${listingCode(contact.propertyId)})`}
+                    </a>
+                  </dd>
+                ) : (
+                  <dd safe>
+                    {[
+                      contact.propertyTitle,
+                      contact.propertyId ? `cód. ${listingCode(contact.propertyId)}` : "",
+                      contact.lead ? leadSizeText(contact.lead) : "",
+                    ]
+                      .filter(Boolean)
+                      .join(" · ")}
+                  </dd>
+                )}
+              </div>
               {contact.message ? (
                 <div>
                   <dt>Mensagem</dt>
@@ -423,48 +612,19 @@ export const contactPanelRoutes: FastifyPluginAsyncTypebox<ContactPanelOptions> 
                 </div>
               )}
             </dl>
-            <a class="btn btn-primary" href={chat} rel="noopener noreferrer">
-              <Icon name="chat" />
-              Responder no WhatsApp
-            </a>
-            {contact.lead ? (
-              <form class="stack" method="post" action={`${url}/converter`}>
-                <CsrfField token={shell.csrf} />
-                <button class="btn btn-secondary" type="submit">
-                  <Icon name="house" />
-                  Converter em imóvel
-                </button>
-                <span class="hint">
-                  Cria o imóvel em rascunho e leva o nome, o telefone, o e-mail e a mensagem para a
-                  seção Proprietário dele. O contato sai desta lista.
-                </span>
-              </form>
-            ) : (
-              <a class="btn btn-secondary" href={`/painel/agenda?contato=${contact.id}#marcar`}>
-                <Icon name="calendar" />
-                Marcar visita
-              </a>
-            )}
-            {step ? (
-              <p class="lead-next">
+          </section>
+          <section class="box stack lead-detail" aria-labelledby="etapa-h">
+            <h2 id="etapa-h">Etapa</h2>
+            <StageButtons url={url} csrf={shell.csrf} status={contact.status} />
+            {step && !toRemove ? (
+              <p class="small lead-next">
                 <b>Próximo passo:</b> <span safe>{step}</span>
-                {contact.status === "closed" &&
-                contact.offerAvailable &&
-                contact.canManageProperty ? (
-                  <>
-                    {" "}
-                    <a href={`/painel/imoveis/${contact.propertyId}`}>Abrir o imóvel</a>
-                  </>
-                ) : (
-                  ""
-                )}
               </p>
             ) : (
               ""
             )}
-            <a class="btn btn-secondary" href={`${url}/etapa`}>
-              Mudar etapa
-            </a>
+          </section>
+          <div class="stack lead-detail">
             <p class="small t2">
               {contact.lead
                 ? `Os dados de contato são apagados ${RETENTION_MONTHS} meses depois do encerramento, se o pedido não virar imóvel.`
@@ -472,43 +632,95 @@ export const contactPanelRoutes: FastifyPluginAsyncTypebox<ContactPanelOptions> 
             </p>
             <div class="row">
               <ConfirmLink
+                {...ERASE_CONTACT}
                 href={`${url}/apagar`}
                 action={`${url}/apagar`}
                 csrf={shell.csrf}
-                message="Apagar o nome, o telefone e a mensagem deste contato? Fica só a contagem."
                 label="Apagar agora"
-                confirmLabel="Apagar agora"
               />
             </div>
-          </section>
+          </div>
         </PanelPage>
       );
       return send(reply, await html);
     },
   );
 
-  /** Página do formulário de etapa (também a resposta 400 quando falta o motivo). */
+  // "Responder no WhatsApp" (#274): registra a resposta e leva à página de passagem.
+  app.post(
+    "/:id/responder",
+    { schema: { params: Params, body: CsrfBody } },
+    async (request, reply) => {
+      const contact = await load(request, request.params.id);
+      if (!contact) return hidden(reply);
+      if (
+        (await setContactStage(db, contact.id, "talking", null, new Date(), "new")) === "changed"
+      ) {
+        reply.setCookie(REPLIED_COOKIE, contact.id, {
+          path: BASE,
+          httpOnly: true,
+          sameSite: "lax",
+          secure: request.protocol === "https",
+          maxAge: REPLIED_SECONDS,
+        });
+      }
+      return reply.redirect(`${BASE}/${contact.id}/whatsapp`, 303);
+    },
+  );
+
+  app.get("/:id/whatsapp", { schema: { params: Params } }, async (request, reply) => {
+    const contact = await load(request, request.params.id);
+    if (!contact) return hidden(reply);
+    const url = chatUrl(contact, (await site.identity()).name);
+    return sendWhatsappPassage(reply, { url, back: `${BASE}/${contact.id}` });
+  });
+
+  // "Desfazer" a resposta: só volta para Novo o contato que ainda está Em conversa.
+  app.post(
+    "/:id/desfazer",
+    { schema: { params: Params, body: CsrfBody } },
+    async (request, reply) => {
+      const contact = await load(request, request.params.id);
+      if (!contact) return hidden(reply);
+      const result = await setContactStage(db, contact.id, "new", null, new Date(), "talking");
+      reply.clearCookie(REPLIED_COOKIE, { path: BASE });
+      const url = `${BASE}/${contact.id}`;
+      return reply.redirect(result === "changed" ? `${url}?aviso=desfeito` : url, 303);
+    },
+  );
+
+  /**
+   * Página da etapa, aberta pelo quadro e por "Perdido" (com `lost`, pede o
+   * motivo). Também é a resposta 400 quando falta o motivo ou a etapa não existe.
+   */
   const stagePage = async (
     request: FastifyRequest,
     reply: FastifyReply,
     contact: ContactDetail,
-    form: {
-      status: ContactStatus;
-      lostReason: LostReason | null;
-      back: "etapas" | undefined;
-      errors?: StageFormErrors;
-    },
+    form: { lost: boolean; back: "etapas" | undefined; error?: string },
   ) => {
     const shell = panelShell(request, reply, (await site.identity()).name);
     const url = `${BASE}/${contact.id}`;
-    const back = form.back ? `${BASE}?vista=etapas` : url;
+    const title = form.lost ? "Por que o contato foi perdido?" : "Mudar etapa";
     const html = await (
-      <PanelPage shell={shell} title="Mudar etapa" current="contatos">
+      <PanelPage shell={shell} title={title} current="contatos">
         <PanelHead
-          title="Mudar etapa"
-          back={{ href: back, label: form.back ? "Contatos" : contact.name }}
+          title={title}
+          back={
+            form.back
+              ? { href: `${BASE}?vista=etapas`, label: "Contatos" }
+              : { href: url, label: contact.name }
+          }
         />
-        <section class="box stack lead-detail" aria-label="Mudar etapa">
+        {form.error ? (
+          <div class="alert alert-err" role="alert">
+            <Icon name="x-circle" />
+            <span safe>{form.error}</span>
+          </div>
+        ) : (
+          ""
+        )}
+        <section class="box stack lead-detail" aria-label={title}>
           <p>
             <b safe>{contactTitle(contact)}</b>
             <br />
@@ -516,24 +728,16 @@ export const contactPanelRoutes: FastifyPluginAsyncTypebox<ContactPanelOptions> 
               {contact.propertyTitle}
             </span>
           </p>
-          <div class="row">
-            <span class="small t2">Etapa atual:</span>
-            <ContactStatusChip status={contact.status} />
-          </div>
-          <StageForm
-            action={`${url}/etapa`}
-            csrf={shell.csrf}
-            kind={contact.kind}
-            status={form.status}
-            lostReason={form.lostReason}
-            errors={form.errors ?? {}}
-            back={form.back}
-          />
+          {form.lost ? (
+            <LostReasonButtons url={url} csrf={shell.csrf} kind={contact.kind} back={form.back} />
+          ) : (
+            <StageButtons url={url} csrf={shell.csrf} status={contact.status} back={form.back} />
+          )}
         </section>
       </PanelPage>
     );
     return reply
-      .code(form.errors ? 400 : 200)
+      .code(form.error ? 400 : 200)
       .type("text/html; charset=utf-8")
       .send(html);
   };
@@ -544,10 +748,8 @@ export const contactPanelRoutes: FastifyPluginAsyncTypebox<ContactPanelOptions> 
     async (request, reply) => {
       const contact = await load(request, request.params.id);
       if (!contact) return hidden(reply);
-      const wanted = request.query.etapa ?? "";
       return stagePage(request, reply, contact, {
-        status: isContactStatus(wanted) ? wanted : contact.status,
-        lostReason: contact.lostReason,
+        lost: request.query.etapa === "lost",
         back: request.query.voltar === "etapas" ? "etapas" : undefined,
       });
     },
@@ -561,24 +763,14 @@ export const contactPanelRoutes: FastifyPluginAsyncTypebox<ContactPanelOptions> 
       if (!contact) return hidden(reply);
       const back = request.body.voltar === "etapas" ? "etapas" : undefined;
       const status = request.body.etapa;
-      const motive = request.body.motivo ?? "";
-      const lostReason = isLostReason(motive) ? motive : null;
       if (!isContactStatus(status)) {
-        return stagePage(request, reply, contact, {
-          status: contact.status,
-          lostReason,
-          back,
-          errors: { stage: STAGE_FORM_MESSAGES.stage },
-        });
+        const error = STAGE_FORM_MESSAGES.stage;
+        return stagePage(request, reply, contact, { lost: false, back, error });
       }
-      const result = await setContactStage(db, contact.id, status, lostReason);
+      const result = await setContactStage(db, contact.id, status, request.body.motivo ?? null);
       if (result === "reason-required") {
-        return stagePage(request, reply, contact, {
-          status,
-          lostReason: null,
-          back,
-          errors: { reason: STAGE_FORM_MESSAGES.reason },
-        });
+        const error = STAGE_FORM_MESSAGES.reason;
+        return stagePage(request, reply, contact, { lost: true, back, error });
       }
       if (result === "not-found") return hidden(reply);
       return reply.redirect(
@@ -588,18 +780,91 @@ export const contactPanelRoutes: FastifyPluginAsyncTypebox<ContactPanelOptions> 
     },
   );
 
-  // "Converter em imóvel" (#210): o segundo clique cai no imóvel já criado.
+  // "Converter em imóvel" (#210): confere a finalidade, o preço e o bairro (#274).
+  const convertPage = async (
+    request: FastifyRequest,
+    reply: FastifyReply,
+    contact: ContactDetail & { lead: OwnerLead },
+    form?: { values: FormValues; errors: FieldErrors; notice?: NoticeMessage },
+  ) => {
+    const { lead } = contact;
+    const shell = panelShell(request, reply, (await site.identity()).name);
+    const url = `${BASE}/${contact.id}`;
+    const neighborhoods = (await listNeighborhoods(db)).filter(
+      (item) => item.cityCode === lead.city.ibgeCode,
+    );
+    const canCreate = canCreateNeighborhoods(shell.role);
+    const suggested = suggestNeighborhood(neighborhoods, lead.neighborhood);
+    const html = await (
+      <PanelPage
+        shell={shell}
+        title="Converter em imóvel"
+        current="contatos"
+        scripts={[assetUrl("/assets/municipios.js")]}
+      >
+        <PanelHead title="Converter em imóvel" back={{ href: url, label: contact.name }} />
+        <Notice notice={form?.notice} />
+        <ConvertLeadForm
+          lead={lead}
+          url={url}
+          csrf={shell.csrf}
+          values={
+            form?.values ?? {
+              purpose: lead.purpose === "appraisal" ? "" : lead.purpose,
+              neighborhoodId: suggested?.id ?? "",
+              newNeighborhood: suggested || !canCreate ? "" : lead.neighborhood,
+            }
+          }
+          errors={form?.errors ?? {}}
+          neighborhoods={neighborhoods}
+          createNeighborhoods={canCreate}
+        />
+      </PanelPage>
+    );
+    return send(reply.code(form ? 400 : 200), html);
+  };
+
+  app.get("/:id/converter", { schema: { params: Params } }, async (request, reply) => {
+    const contact = await load(request, request.params.id);
+    if (!contact?.lead) return convertedOrHidden(request, reply, request.params.id);
+    return convertPage(request, reply, { ...contact, lead: contact.lead });
+  });
+
+  // O segundo clique cai no imóvel já criado.
   app.post(
     "/:id/converter",
-    { schema: { params: Params, body: CsrfBody } },
+    { schema: { params: Params, body: ConvertBody }, attachValidation: true },
     async (request, reply) => {
       const { id } = request.params;
-      const propertyId = UUID.test(id)
-        ? await convertOwnerLead(db, catalogActorOf(request), id)
-        : null;
+      const actor = catalogActorOf(request);
+      const contact = await load(request, id);
+      if (!contact?.lead) return convertedOrHidden(request, reply, id);
+      const { lead } = contact;
+      const again = (values: FormValues, errors: FieldErrors, notice: NoticeMessage) =>
+        convertPage(request, reply, { ...contact, lead }, { values, errors, notice });
+      if (request.validationError) return again({}, {}, INVALID_FORM);
+      const { _csrf, ...values } = request.body;
+      const area = await readNeighborhoodField(db, actor.role, values, lead.city);
+      const errors: FieldErrors = { ...area.errors };
+      if (values.neighborhoodId && area.neighborhood?.cityCode !== lead.city.ibgeCode) {
+        errors.neighborhoodId ??= "Escolha o bairro na lista.";
+      }
+      // Sem preço, o imóvel nasce sem oferta: ela se cria depois, na aba Preço e condições.
+      const offer = values.price?.trim() ? parseOffer(values) : null;
+      if (offer && !offer.ok) Object.assign(errors, offer.errors);
+      if (Object.keys(errors).length > 0) return again(values, errors, FORM_ERROR);
+      const propertyId = await convertOwnerLead(db, actor, id, {
+        neighborhoodId: await area.save(),
+        offer: offer?.ok ? offer.value : null,
+      });
       if (!propertyId) return convertedOrHidden(request, reply, id);
       request.log.info("catálogo: imóvel criado de um contato de captação");
-      return reply.redirect(`/painel/imoveis/${propertyId}?aviso=captacao`, 303);
+      return reply.redirect(
+        offer
+          ? `/painel/imoveis/${propertyId}/preco?aviso=captacao-oferta`
+          : `/painel/imoveis/${propertyId}/preco?aviso=captacao`,
+        303,
+      );
     },
   );
 
@@ -611,12 +876,10 @@ export const contactPanelRoutes: FastifyPluginAsyncTypebox<ContactPanelOptions> 
     const html = await (
       <PanelPage shell={shell} title="Apagar contato" current="contatos">
         <ConfirmContent
-          title="Apagar este contato?"
-          text="O nome, o telefone e a mensagem somem agora e não voltam. Fica só a contagem do pedido, sem identificação."
+          {...ERASE_CONTACT}
           action={`${url}/apagar`}
           csrf={shell.csrf}
           cancelHref={url}
-          confirmLabel="Apagar agora"
         />
       </PanelPage>
     );
