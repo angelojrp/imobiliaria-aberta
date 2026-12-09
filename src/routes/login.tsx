@@ -2,13 +2,13 @@ import type { FastifyPluginAsyncTypebox } from "@fastify/type-provider-typebox";
 import { Type } from "typebox";
 import { AUTH_BASE_PATH, type Auth } from "../auth/auth.js";
 import { authHeaders, forwardSetCookies, loadPanelContext } from "../auth/fastify.js";
-import { sendAccessLink } from "../auth/links.js";
-import type { Mailer } from "../auth/mailer.js";
 import {
   CLIENT_METADATA_PATH,
   clientMetadata,
-  MARKETPLACE_PROVIDER_ID,
-} from "../auth/marketplace-login.js";
+  IDENTITY_PROVIDER_ID,
+} from "../auth/identity-provider.js";
+import { sendAccessLink } from "../auth/links.js";
+import type { Mailer } from "../auth/mailer.js";
 import {
   loginUrl,
   MAX_RETURN_LENGTH,
@@ -17,10 +17,10 @@ import {
   safeReturnTo,
 } from "../auth/return-to.js";
 import type { SiteSettings } from "../site/settings.js";
+import { GOOGLE_REDIRECT, sendExternalRedirect } from "../views/external-redirect.js";
 import { CsrfField, err, Notice, type NoticeMessage, ok } from "../views/forms.js";
 import { Icon } from "../views/icons.js";
 import { Layout } from "../views/layout.js";
-import { sendMarketplaceRedirect } from "../views/marketplace-redirect.js";
 import { PASSKEY_SCRIPTS } from "./assets.js";
 
 /** Destino depois do login (#274): lido só por safeReturnTo. */
@@ -45,7 +45,11 @@ const LinkBody = Type.Object(
   { additionalProperties: false },
 );
 
-const MarketplaceBody = Type.Object(
+/** Entrada com Google (#37); o caminho antigo, /entrar/marketplace, redireciona (#330). */
+const GOOGLE_LOGIN_PATH = "/entrar/google";
+const LEGACY_GOOGLE_LOGIN_PATH = "/entrar/marketplace";
+
+const GoogleBody = Type.Object(
   { _csrf: Type.Optional(Type.String({ maxLength: 200 })), voltar: ReturnTo },
   { additionalProperties: false },
 );
@@ -62,8 +66,13 @@ export interface LoginOptions {
   mailer: Mailer;
   /** Endereço público do site, para o documento de metadados do cliente OIDC. */
   baseUrl: string;
-  /** "Entrar com Google" pela conta do marketplace (#37): ligado com MARKETPLACE_URL. */
-  marketplace: boolean;
+  /** "Entrar com Google" pelo provedor de identidade (#37, #330). */
+  identityProvider: boolean;
+  /**
+   * Conexão do feed por redirecionamento (#206, até a #333): também usa o
+   * documento de metadados como client_id.
+   */
+  marketplaceConnect: boolean;
 }
 
 /** Mensagens fixas para os erros que o Better Auth devolve na URL. */
@@ -73,14 +82,15 @@ function loginError(code: string | undefined): NoticeMessage | undefined {
     return err("Este link de acesso expirou ou já foi usado. Peça um novo.");
   }
   if (code === "new_user_signup_disabled") return err("Este e-mail não tem acesso ao painel.");
-  // Conta do marketplace sem vínculo com um acesso do painel (#37).
+  // Conta Google sem vínculo com um acesso do painel (#37).
   if (code === "account_not_linked" || code === "signup_disabled") {
     return err(
       "Esta conta do Google não está vinculada a um acesso do painel. Entre com a passkey ou o link por e-mail e vincule a conta em Minha conta.",
     );
   }
-  if (code === "marketplace_unavailable") {
-    return err("O marketplace não respondeu. Entre com a passkey ou o link por e-mail.");
+  // marketplace_unavailable é o código antigo (#330), de uma tela aberta antes da atualização.
+  if (code === "google_unavailable" || code === "marketplace_unavailable") {
+    return err("A entrada com Google não respondeu. Entre com a passkey ou o link por e-mail.");
   }
   return err("Não foi possível entrar. Tente de novo.");
 }
@@ -93,7 +103,7 @@ function ReturnField({ target }: { target: string | undefined }): JSX.Element {
 /** Entrada no painel: passkey ou link de acesso por e-mail. */
 export const loginRoutes: FastifyPluginAsyncTypebox<LoginOptions> = async (
   app,
-  { auth, site, mailer, baseUrl, marketplace },
+  { auth, site, mailer, baseUrl, identityProvider, marketplaceConnect },
 ) => {
   const page = async (csrf: string, target: string | undefined, notice?: NoticeMessage) => {
     const siteName = (await site.identity()).name;
@@ -123,15 +133,13 @@ export const loginRoutes: FastifyPluginAsyncTypebox<LoginOptions> = async (
                 A passkey precisa de JavaScript. Ative-o ou use o link por e-mail.
               </noscript>
             </section>
-            {marketplace ? (
+            {identityProvider ? (
               <>
                 <p class="auth-sep">ou</p>
-                <section class="stack" data-marketplace-login>
+                <section class="stack" data-google-login>
                   <h2>Entrar com Google</h2>
-                  <p class="small t2">
-                    Pela sua conta do marketplace, se você já a vinculou em Minha conta.
-                  </p>
-                  <form method="post" action="/entrar/marketplace">
+                  <p class="small t2">Se você já vinculou sua conta Google em Minha conta.</p>
+                  <form method="post" action={GOOGLE_LOGIN_PATH}>
                     <CsrfField token={csrf} />
                     <ReturnField target={target} />
                     <button type="submit" class="btn btn-secondary btn-block">
@@ -212,22 +220,33 @@ export const loginRoutes: FastifyPluginAsyncTypebox<LoginOptions> = async (
     },
   );
 
-  if (marketplace) {
-    // Documento de metadados do cliente: a URL dele é o client_id no marketplace.
+  if (identityProvider || marketplaceConnect) {
+    // Documento de metadados do cliente: a URL dele é o client_id no provedor de
+    // identidade e, até a #333, no marketplace da conexão por redirecionamento.
     app.get(CLIENT_METADATA_PATH, async (_request, reply) => {
       const siteName = (await site.identity()).name;
       return reply
         .header("cache-control", "public, max-age=3600")
         .type("application/json; charset=utf-8")
-        .send(clientMetadata(baseUrl, AUTH_BASE_PATH, siteName));
+        .send(
+          clientMetadata({
+            baseUrl,
+            authBasePath: AUTH_BASE_PATH,
+            siteName,
+            identityProvider,
+            marketplaceConnect,
+          }),
+        );
     });
+  }
 
-    // Começa a entrada pelo marketplace. O Better Auth gera state, PKCE e nonce e
-    // devolve o endereço de autorização; o retorno vai para /api/auth/callback/marketplace.
+  if (identityProvider) {
+    // Começa a entrada com Google. O Better Auth gera state, PKCE e nonce e devolve
+    // o endereço de autorização; o retorno vai para /api/auth/callback/marketplace.
     app.post(
-      "/entrar/marketplace",
+      GOOGLE_LOGIN_PATH,
       {
-        schema: { body: MarketplaceBody },
+        schema: { body: GoogleBody },
         preValidation: app.csrfProtection,
         config: { rateLimit: { max: 10, timeWindow: "15 minutes" } },
       },
@@ -237,7 +256,7 @@ export const loginRoutes: FastifyPluginAsyncTypebox<LoginOptions> = async (
           const result = await auth.api.signInSocial({
             headers: authHeaders(request),
             body: {
-              provider: MARKETPLACE_PROVIDER_ID,
+              provider: IDENTITY_PROVIDER_ID,
               callbackURL: target ?? PANEL_PATH,
               errorCallbackURL: loginUrl(target),
               disableRedirect: true,
@@ -245,12 +264,20 @@ export const loginRoutes: FastifyPluginAsyncTypebox<LoginOptions> = async (
             returnHeaders: true,
           });
           forwardSetCookies(reply, result.headers);
-          if (result.response.url) return sendMarketplaceRedirect(reply, result.response.url);
+          if (result.response.url) {
+            return sendExternalRedirect(reply, result.response.url, GOOGLE_REDIRECT);
+          }
         } catch (error) {
-          request.log.warn({ err: error }, "entrada pelo marketplace indisponível");
+          request.log.warn({ err: error }, "entrada com Google indisponível");
         }
-        return reply.redirect("/entrar?error=marketplace_unavailable", 303);
+        return reply.redirect("/entrar?error=google_unavailable", 303);
       },
+    );
+
+    // Caminho antigo (#330): uma tela de entrada aberta antes da atualização. O 308
+    // repete o POST, com o mesmo corpo e o CSRF, no caminho novo.
+    app.post(LEGACY_GOOGLE_LOGIN_PATH, async (_request, reply) =>
+      reply.redirect(GOOGLE_LOGIN_PATH, 308),
     );
   }
 

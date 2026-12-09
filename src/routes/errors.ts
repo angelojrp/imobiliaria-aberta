@@ -59,7 +59,7 @@ const isUnder = (path: string, root: string) => path === root || path.startsWith
 function errorFormat(request: FastifyRequest): ErrorFormat {
   const path = pathOf(request);
   const { accept } = request.headers;
-  // O botão do link por e-mail e a volta do marketplace abrem /api/auth no navegador.
+  // O botão do link por e-mail e a volta do provedor de identidade abrem /api/auth no navegador.
   if (isUnder(path, AUTH_BASE_PATH) && accept?.includes("text/html")) return "html";
   if (MACHINE_PATHS.includes(path) || MACHINE_PREFIXES.some((prefix) => path.startsWith(prefix)))
     return "json";
