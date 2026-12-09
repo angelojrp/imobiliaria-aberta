@@ -15,6 +15,7 @@ import {
   protocolJsonSchema,
   protocolSchemaFile,
   REVOKE_PATH,
+  readConnectionStatus,
   TOKEN_PATH,
 } from "../src/marketplace/protocol.js";
 
@@ -185,5 +186,40 @@ describe("o que os esquemas recusam", () => {
   it("resposta do token sem Bearer", () => {
     const token = example("token-response");
     expect(check("token-response", { ...token, token_type: "mac" })).toBe(false);
+  });
+});
+
+describe("leitura do status pela instalação (readConnectionStatus)", () => {
+  const CLIENT_ID = "https://marketplace.exemplo.test/oauth/client.json";
+  const rejected = {
+    status: "rejected",
+    updated_at: "2026-12-09T16:00:00Z",
+    message: "Cadastro recusado.",
+  };
+
+  it("aceita o exemplo como está", () => {
+    const pending = example("connection-status-pending");
+    expect(readConnectionStatus(pending, CLIENT_ID)).toEqual(pending);
+  });
+
+  it.each([
+    ["http", "http://marketplace.exemplo.test/conexoes/c-1"],
+    ["outra origem", "https://outro.exemplo.test/conexoes/c-1"],
+    ["javascript", "javascript:alert(1)"],
+    ["não texto", 42],
+    ["inválido", "https://"],
+  ])("descarta só o action_url (%s) e mantém o status", (_, actionUrl) => {
+    const read = readConnectionStatus({ ...rejected, action_url: actionUrl }, CLIENT_ID);
+    expect(read).toEqual(rejected);
+  });
+
+  it("falha com status desconhecido, data inválida, mensagem longa ou corpo que não é objeto", () => {
+    const long = "x".repeat(MAX_STATUS_MESSAGE_LENGTH + 1);
+    expect(readConnectionStatus({ ...rejected, status: "paused" }, CLIENT_ID)).toBeNull();
+    expect(readConnectionStatus({ ...rejected, updated_at: "ontem" }, CLIENT_ID)).toBeNull();
+    expect(readConnectionStatus({ ...rejected, message: long }, CLIENT_ID)).toBeNull();
+    expect(readConnectionStatus([rejected], CLIENT_ID)).toBeNull();
+    expect(readConnectionStatus(null, CLIENT_ID)).toBeNull();
+    expect(readConnectionStatus(rejected, "não é endereço")).toBeNull();
   });
 });

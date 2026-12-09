@@ -1,4 +1,5 @@
 import { type Static, Type } from "typebox";
+import { Value } from "typebox/value";
 import { UFS } from "../install-stats/contract.js";
 
 /**
@@ -309,6 +310,42 @@ export const ConnectionStatus = Type.Object(
   },
 );
 export type ConnectionStatus = Static<typeof ConnectionStatus>;
+
+/** Endereço `https` na mesma origem de `origin`, ou null. */
+function sameOriginHttps(value: unknown, origin: string): string | null {
+  if (typeof value !== "string" || value.length > MAX_URL_LENGTH) return null;
+  try {
+    const url = new URL(value);
+    return url.protocol === "https:" && url.origin === origin ? url.href : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Lê a resposta do endpoint de status como a instalação a trata (#332): um
+ * `action_url` fora de `https` ou de outra origem que não a do `client_id` é
+ * descartado antes da conferência, e o resto vale. Assim um `rejected` ou
+ * `ended` com link ruim ainda revoga a chave. Qualquer outro desvio do schema
+ * (status desconhecido, data inválida, mensagem longa) devolve null: falha da
+ * verificação, sem mudar a conexão.
+ *
+ * O schema ConnectionStatus continua estrito: é o que o marketplace precisa
+ * responder.
+ */
+export function readConnectionStatus(body: unknown, clientId: string): ConnectionStatus | null {
+  if (typeof body !== "object" || body === null || Array.isArray(body)) return null;
+  let origin: string;
+  try {
+    origin = new URL(clientId).origin;
+  } catch {
+    return null;
+  }
+  const { action_url, ...rest } = body as Record<string, unknown>;
+  const link = action_url === undefined ? null : sameOriginHttps(action_url, origin);
+  const candidate = link ? { ...rest, action_url: link } : rest;
+  return Value.Check(ConnectionStatus, candidate) ? candidate : null;
+}
 
 /** Documentos publicados em docs/api/marketplace/, com o nome do arquivo. */
 export const PROTOCOL_DOCUMENTS = {
