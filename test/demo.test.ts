@@ -189,8 +189,9 @@ describe("site de demonstração", () => {
     }
   });
 
-  it("não grava nem envia nada que o visitante preencher", async () => {
+  it("não grava nem envia nada que o visitante preencher no site público", async () => {
     await start();
+    const contactsBefore = await total(contacts);
     for (const url of [
       `/imoveis/${data.properties[0]?.id}/pedido`,
       "/alertas",
@@ -207,8 +208,9 @@ describe("site de demonstração", () => {
       });
       expect(response.headers.location, url).toBe("/demonstracao");
     }
-    expect(await total(contacts)).toBe(0);
-    expect(await total(users)).toBe(0);
+    // Só os contatos e as contas fictícias da restauração (src/demo/sample.ts).
+    expect(await total(contacts)).toBe(contactsBefore);
+    expect(await total(users)).toBe(3);
     expect(ctx.mailer.messages).toEqual([]);
   });
 
@@ -224,8 +226,10 @@ describe("site de demonstração", () => {
       await ctx.app.inject("/healthz");
       await ctx.app.demo?.idle();
     };
-    const ids = { propertyId: data.properties[0]?.id ?? "", offerId: "" };
-    ids.offerId = data.properties[0]?.offers[0]?.id ?? "";
+    const contactsBefore = await total(contacts);
+    // A casa de praia não tem proprietário nos exemplos do painel.
+    const beach = data.properties.find((item) => item.title.startsWith("Casa de praia"));
+    const ids = { propertyId: beach?.id ?? "", offerId: beach?.offers[0]?.id ?? "" };
     await seedThirdPartyData(ctx.db, ids, "SENTINELA");
     await ctx.db.delete(properties).where(ne(properties.id, ids.propertyId));
 
@@ -240,7 +244,7 @@ describe("site de demonstração", () => {
     await visit();
     expect(await total(properties)).toBe(16);
     expect(await keys()).toEqual(before);
-    expect(await total(contacts)).toBe(0);
+    expect(await total(contacts)).toBe(contactsBefore);
   });
 
   it("restaura na inicialização quando a versão ou o pacote muda", async () => {

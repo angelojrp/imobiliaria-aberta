@@ -26,6 +26,8 @@ export interface PanelShell {
   path: string;
   /** Contatos novos que a pessoa vê; a consulta só roda quando o menu é montado (#249). */
   countNewContacts: () => Promise<number>;
+  /** Site de demonstração (#224): perfil em uso e próxima restauração; null fora dele. */
+  demo: { name: string; nextRestoreAt: number } | null;
 }
 
 export function panelShell(
@@ -38,10 +40,52 @@ export function panelShell(
     role: panel.user.role,
     siteName,
     csrf: reply.generateCsrf(),
-    emailMissing: panel.user.role === "owner" && !request.server.mailer.isConfigured(),
+    // Na demonstração o e-mail fica desligado de propósito: o aviso só confundiria.
+    emailMissing:
+      panel.user.role === "owner" && !request.server.demo && !request.server.mailer.isConfigured(),
     path: request.url.split("?", 1)[0] ?? "",
     countNewContacts: () => request.server.countNewContacts(request),
+    demo: request.server.demo
+      ? { name: panel.user.name, nextRestoreAt: request.server.demo.nextRestoreAt() }
+      : null,
   };
+}
+
+const ROLE_NAMES = { owner: "dono", assistant: "assistente", broker: "corretor" } as const;
+
+const clock = new Intl.DateTimeFormat("pt-BR", {
+  timeZone: "America/Sao_Paulo",
+  hour: "2-digit",
+  minute: "2-digit",
+});
+
+/**
+ * Faixa do painel da demonstração (#224): o perfil em uso, a troca, a saída, a
+ * próxima restauração e o pedido de não digitar dados reais.
+ */
+function DemoPanelBar({ shell }: { shell: PanelShell }): JSX.Element {
+  if (!shell.demo) return "";
+  return (
+    <aside class="demo-bar demo-panel-bar" aria-label="Demonstração">
+      <p>
+        <b
+          safe
+        >{`Demonstração · você está como ${ROLE_NAMES[shell.role]} (${shell.demo.name}).`}</b>{" "}
+        <span safe>
+          {`O que você muda, os outros visitantes veem até as ${clock.format(shell.demo.nextRestoreAt)}, quando tudo volta ao início. Não digite dados reais; fotos enviadas viram fotos de exemplo.`}
+        </span>
+      </p>
+      <div class="demo-panel-actions">
+        <a href="/demonstracao">Trocar de perfil</a>
+        <form method="post" action="/painel/sair">
+          <CsrfField token={shell.csrf} />
+          <button type="submit" class="link-button">
+            Sair
+          </button>
+        </form>
+      </div>
+    </aside>
+  );
 }
 
 interface NavItem {
@@ -250,6 +294,7 @@ export function PanelPage({
           </nav>
         </aside>
         <main id="conteudo" class="pn-main">
+          <DemoPanelBar shell={shell} />
           {shell.emailMissing ? (
             <div class="alert alert-warn" role="status" data-email-missing>
               <Icon name="alert" />
