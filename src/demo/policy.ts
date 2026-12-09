@@ -118,6 +118,11 @@ export const DEMO_CLOSED_WRITES: Readonly<Record<string, string>> = {
   "POST /painel/portais/ofertas": "portais",
   "POST /painel/estatisticas-anonimas/escolha": "envio ao projeto",
   "POST /painel/google": "verificação de domínio no Google",
+  // Agentes de IA (#30): o acesso fica desligado e o endereço /mcp, fechado.
+  "POST /painel/agentes/acesso": "agentes de IA",
+  "POST /painel/agentes/ofertas": "agentes de IA",
+  "POST /mcp": "agentes de IA",
+  "DELETE /mcp": "agentes de IA",
   // Endereços secretos: a agenda do celular e o relatório ao proprietário.
   "POST /painel/agenda/assinatura": "endereço secreto",
   "POST /painel/agenda/assinatura/trocar": "endereço secreto",

@@ -4,10 +4,14 @@ import { CsrfField } from "./forms.js";
 import { Icon } from "./icons.js";
 
 /**
- * Escolha das ofertas que vão para fora do site (#274): Portais e Marketplace.
+ * Escolha das ofertas que vão para fora do site (#274): Portais, Marketplace e
+ * Agentes de IA (#30).
  * Um formulário só, com as ofertas agrupadas por situação; marcar várias e
  * salvar uma vez.
  */
+
+/** Escolha da oferta em cada canal: portais, marketplace e agentes de IA (#30). */
+export type SharingChannel = "shareOnPortals" | "shareOnMarketplace" | "shareWithAgents";
 
 /** O que falta na oferta, com a tela que resolve. */
 export interface SharingIssue {
@@ -30,7 +34,7 @@ export interface SharingRow {
 /** Uma linha por oferta, com a escolha do canal e as pendências que ele exige. */
 export function sharingRows(
   properties: PropertyWithOffers[],
-  channel: "shareOnPortals" | "shareOnMarketplace",
+  channel: SharingChannel,
   issues: Map<string, SharingIssue[]> = new Map(),
 ): SharingRow[] {
   return properties.flatMap((property) =>

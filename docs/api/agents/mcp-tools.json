@@ -1,0 +1,675 @@
+{
+  "version": "1.0.0",
+  "tools": [
+    {
+      "name": "search_offers",
+      "title": "Buscar imóveis",
+      "description": "Busca as ofertas de venda e aluguel que o anunciante liberou para agentes. Os filtros se somam; sem filtro, lista as mais recentes.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "purpose": {
+            "enum": ["sale", "rent"],
+            "description": "Finalidade: sale (venda) ou rent (aluguel)."
+          },
+          "type": {
+            "enum": ["house", "apartment", "land", "commercial", "rural"],
+            "description": "Tipo: house (casa), apartment (apartamento), land (terreno), commercial (comercial) ou rural."
+          },
+          "locality": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100,
+            "description": "Trecho do município, do bairro ou da referência, sem diferença de acento ou maiúscula. Um lugar por busca."
+          },
+          "maxPrice": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 10000000000,
+            "description": "Preço máximo em reais: total na venda, mensal no aluguel. Combine com purpose."
+          },
+          "minBedrooms": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 100,
+            "description": "Mínimo de quartos."
+          },
+          "acceptsFinancing": {
+            "type": "boolean",
+            "description": "true: só vendas que aceitam financiamento."
+          },
+          "acceptsPets": {
+            "type": "boolean",
+            "description": "true: só aluguéis que aceitam animais."
+          },
+          "limit": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 50,
+            "description": "Ofertas por resposta; padrão 10."
+          },
+          "offset": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 100000,
+            "description": "Quantas ofertas pular, para ler a página seguinte."
+          }
+        },
+        "additionalProperties": false
+      },
+      "outputSchema": {
+        "type": "object",
+        "required": ["total", "offset", "offers"],
+        "properties": {
+          "total": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "Ofertas que atendem aos filtros."
+          },
+          "offset": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "Ofertas puladas."
+          },
+          "offers": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "id",
+                "propertyId",
+                "url",
+                "purpose",
+                "price",
+                "type",
+                "title",
+                "bedrooms",
+                "bathrooms",
+                "parkingSpaces",
+                "builtArea",
+                "landArea",
+                "city",
+                "state",
+                "neighborhood"
+              ],
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "format": "uuid",
+                  "description": "Id da oferta."
+                },
+                "propertyId": {
+                  "type": "string",
+                  "format": "uuid",
+                  "description": "Id do imóvel: venda e aluguel do mesmo imóvel têm o mesmo."
+                },
+                "url": {
+                  "type": "string",
+                  "format": "uri",
+                  "description": "Página do anúncio no site."
+                },
+                "purpose": {
+                  "enum": ["sale", "rent"],
+                  "description": "sale (venda) ou rent (aluguel)."
+                },
+                "price": {
+                  "type": "number",
+                  "minimum": 0,
+                  "description": "Preço em reais: total na venda, mensal no aluguel."
+                },
+                "type": {
+                  "enum": ["house", "apartment", "land", "commercial", "rural"],
+                  "description": "Tipo do imóvel."
+                },
+                "title": {
+                  "type": "string",
+                  "description": "Título do anúncio."
+                },
+                "bedrooms": {
+                  "anyOf": [
+                    {
+                      "type": "integer",
+                      "minimum": 0,
+                      "description": "Quartos."
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "bathrooms": {
+                  "anyOf": [
+                    {
+                      "type": "integer",
+                      "minimum": 0,
+                      "description": "Banheiros."
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "parkingSpaces": {
+                  "anyOf": [
+                    {
+                      "type": "integer",
+                      "minimum": 0,
+                      "description": "Vagas."
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "builtArea": {
+                  "anyOf": [
+                    {
+                      "type": "number",
+                      "minimum": 0,
+                      "description": "Área construída em m²."
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "landArea": {
+                  "anyOf": [
+                    {
+                      "type": "number",
+                      "minimum": 0,
+                      "description": "Área do terreno em m²."
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "city": {
+                  "type": "string",
+                  "description": "Município."
+                },
+                "state": {
+                  "anyOf": [
+                    {
+                      "type": "string",
+                      "description": "Sigla da UF."
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "neighborhood": {
+                  "anyOf": [
+                    {
+                      "type": "string",
+                      "description": "Bairro, quando o anúncio o mostra."
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                }
+              },
+              "additionalProperties": false
+            },
+            "description": "Das mais recentes às mais antigas."
+          }
+        },
+        "additionalProperties": false
+      },
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      }
+    },
+    {
+      "name": "get_offer",
+      "title": "Ver uma oferta",
+      "description": "Detalhes de uma oferta: descrição, custos, condições, localização autorizada, fotos e corretor.",
+      "inputSchema": {
+        "type": "object",
+        "required": ["id"],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "description": "Id da oferta, devolvido por search_offers."
+          }
+        },
+        "additionalProperties": false
+      },
+      "outputSchema": {
+        "type": "object",
+        "required": [
+          "id",
+          "propertyId",
+          "url",
+          "purpose",
+          "price",
+          "type",
+          "title",
+          "bedrooms",
+          "bathrooms",
+          "parkingSpaces",
+          "builtArea",
+          "landArea",
+          "city",
+          "state",
+          "neighborhood",
+          "description",
+          "condoFee",
+          "iptu",
+          "conditions",
+          "location",
+          "photos",
+          "attributes",
+          "responsible",
+          "publishedAt",
+          "availabilityCheckedAt",
+          "updatedAt"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "description": "Id da oferta."
+          },
+          "propertyId": {
+            "type": "string",
+            "format": "uuid",
+            "description": "Id do imóvel: venda e aluguel do mesmo imóvel têm o mesmo."
+          },
+          "url": {
+            "type": "string",
+            "format": "uri",
+            "description": "Página do anúncio no site."
+          },
+          "purpose": {
+            "enum": ["sale", "rent"],
+            "description": "sale (venda) ou rent (aluguel)."
+          },
+          "price": {
+            "type": "number",
+            "minimum": 0,
+            "description": "Preço em reais: total na venda, mensal no aluguel."
+          },
+          "type": {
+            "enum": ["house", "apartment", "land", "commercial", "rural"],
+            "description": "Tipo do imóvel."
+          },
+          "title": {
+            "type": "string",
+            "description": "Título do anúncio."
+          },
+          "bedrooms": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 0,
+                "description": "Quartos."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "bathrooms": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 0,
+                "description": "Banheiros."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "parkingSpaces": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 0,
+                "description": "Vagas."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "builtArea": {
+            "anyOf": [
+              {
+                "type": "number",
+                "minimum": 0,
+                "description": "Área construída em m²."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "landArea": {
+            "anyOf": [
+              {
+                "type": "number",
+                "minimum": 0,
+                "description": "Área do terreno em m²."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "city": {
+            "type": "string",
+            "description": "Município."
+          },
+          "state": {
+            "anyOf": [
+              {
+                "type": "string",
+                "description": "Sigla da UF."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "neighborhood": {
+            "anyOf": [
+              {
+                "type": "string",
+                "description": "Bairro, quando o anúncio o mostra."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "description": {
+            "type": "string",
+            "description": "Texto do anúncio, escrito pelo corretor."
+          },
+          "condoFee": {
+            "anyOf": [
+              {
+                "type": "number",
+                "minimum": 0,
+                "description": "Condomínio mensal em reais."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "iptu": {
+            "anyOf": [
+              {
+                "type": "object",
+                "required": ["amount", "period"],
+                "properties": {
+                  "amount": {
+                    "type": "number",
+                    "minimum": 0,
+                    "description": "IPTU em reais, no período de period."
+                  },
+                  "period": {
+                    "enum": ["month", "year"],
+                    "description": "month (mês) ou year (ano)."
+                  }
+                },
+                "additionalProperties": false
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "conditions": {
+            "type": "array",
+            "items": {
+              "enum": [
+                "acceptsFinancing",
+                "acceptsFgts",
+                "acceptsExchange",
+                "acceptsPets",
+                "furnished",
+                "suretyInsurance",
+                "securityDeposit",
+                "documentsOk"
+              ],
+              "description": "Condição marcada pelo corretor."
+            },
+            "description": "Só as marcadas; a ausência significa não informado, nunca uma negativa."
+          },
+          "location": {
+            "type": "object",
+            "required": ["precision", "reference", "latitude", "longitude"],
+            "properties": {
+              "precision": {
+                "enum": ["city", "neighborhood", "reference", "point"],
+                "description": "Até onde o anúncio mostra a localização."
+              },
+              "reference": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "description": "Referência, quando autorizada."
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "latitude": {
+                "anyOf": [
+                  {
+                    "type": "number",
+                    "description": "Latitude, quando autorizada."
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "longitude": {
+                "anyOf": [
+                  {
+                    "type": "number",
+                    "description": "Longitude, quando autorizada."
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              }
+            },
+            "additionalProperties": false
+          },
+          "photos": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uri"
+            },
+            "description": "Endereços públicos das fotos, na ordem da galeria."
+          },
+          "attributes": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": ["label", "value", "unit"],
+              "properties": {
+                "label": {
+                  "type": "string"
+                },
+                "value": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "number"
+                    }
+                  ]
+                },
+                "unit": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                }
+              },
+              "additionalProperties": false
+            },
+            "description": "Campos adicionais públicos."
+          },
+          "responsible": {
+            "anyOf": [
+              {
+                "type": "object",
+                "required": ["name", "creci", "whatsapp"],
+                "properties": {
+                  "name": {
+                    "type": "string",
+                    "description": "Nome."
+                  },
+                  "creci": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "description": "CRECI."
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "whatsapp": {
+                    "type": "string",
+                    "description": "WhatsApp, só dígitos com o DDI 55."
+                  }
+                },
+                "additionalProperties": false,
+                "description": "Corretor que o anúncio mostra. Sem ele, use o contato de get_advertiser."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "publishedAt": {
+            "type": "string",
+            "format": "date-time",
+            "description": "Publicação."
+          },
+          "availabilityCheckedAt": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time",
+                "description": "Última confirmação da disponibilidade."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time",
+            "description": "Última mudança do anúncio."
+          }
+        },
+        "additionalProperties": false
+      },
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      }
+    },
+    {
+      "name": "get_advertiser",
+      "title": "Ver o anunciante",
+      "description": "Nome, CRECI, cidades de atuação e contatos públicos do corretor ou imobiliária.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {},
+        "additionalProperties": false
+      },
+      "outputSchema": {
+        "type": "object",
+        "required": ["name", "url", "creci", "whatsapp", "email", "cities"],
+        "properties": {
+          "name": {
+            "type": "string",
+            "description": "Nome comercial."
+          },
+          "url": {
+            "type": "string",
+            "format": "uri",
+            "description": "Endereço do site."
+          },
+          "creci": {
+            "anyOf": [
+              {
+                "type": "string",
+                "description": "CRECI."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "whatsapp": {
+            "anyOf": [
+              {
+                "type": "string",
+                "description": "WhatsApp, só dígitos com o DDI 55."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "email": {
+            "anyOf": [
+              {
+                "type": "string",
+                "description": "E-mail de contato."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "cities": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Cidades de atuação."
+          }
+        },
+        "additionalProperties": false
+      },
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      }
+    }
+  ]
+}

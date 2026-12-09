@@ -27,6 +27,7 @@ import type { NewsPublicKeys } from "./news/trust.js";
 import { WeeklyDigestScheduler } from "./pending/digest.js";
 import { createPortalKeys } from "./portals/keys.js";
 import { aboutRoutes } from "./routes/about.js";
+import { agentRoutes } from "./routes/agents.js";
 import { alertRoutes } from "./routes/alerts.js";
 import { assetRoutes } from "./routes/assets.js";
 import { calendarFeedRoutes } from "./routes/calendar.js";
@@ -310,6 +311,8 @@ export async function buildApp(
   // Feed dos portais (#174): a chave do endereço é derivada do AUTH_SECRET.
   const portals = createPortalKeys(config.AUTH_SECRET, config.BASE_URL);
   await app.register(portalFeedRoutes, { db, site, portals, baseUrl: config.BASE_URL });
+  // Consultas dos agentes de IA por MCP (ADR-018, #30): 404 até o dono ligar.
+  await app.register(agentRoutes, { db, site, baseUrl: config.BASE_URL });
   await app.register(teamRoutes, { db, site, storage });
   await app.register(contactRoutes, { db, site });
   await app.register(themeRoutes, { site });

@@ -236,6 +236,7 @@ function buildData(snapshot: Snapshot, present: Set<string>): ExportData {
           availabilityCheckedAt: offer.availabilityCheckedAt?.toISOString() ?? null,
           shareOnMarketplace: offer.shareOnMarketplace,
           shareOnPortals: offer.shareOnPortals,
+          shareWithAgents: offer.shareWithAgents,
           createdAt: offer.createdAt.toISOString(),
           updatedAt: offer.updatedAt.toISOString(),
         })),

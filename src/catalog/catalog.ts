@@ -530,6 +530,10 @@ export interface PublicOfferFilters {
   marketplace?: boolean;
   /** Só as ofertas marcadas para os portais (feed VRSync, #174). */
   portals?: boolean;
+  /** Só as ofertas liberadas para agentes de IA (ADR-018, #30). */
+  agents?: boolean;
+  /** Só esta oferta (consulta de um agente, #30). */
+  offerId?: string;
 }
 
 /**
@@ -622,6 +626,8 @@ export async function listPublishedOffers(
         // Divulgação (#27): soma-se a publicada e disponível, nunca as substitui.
         filters.marketplace ? eq(offers.shareOnMarketplace, true) : undefined,
         filters.portals ? eq(offers.shareOnPortals, true) : undefined,
+        filters.agents ? eq(offers.shareWithAgents, true) : undefined,
+        filters.offerId ? eq(offers.id, filters.offerId) : undefined,
       ),
     )
     .orderBy(desc(offers.publishedAt), asc(offers.id));
