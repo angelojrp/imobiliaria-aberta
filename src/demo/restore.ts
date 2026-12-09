@@ -193,6 +193,7 @@ export async function restoreDemo(
   storage: MediaStorage,
   now: Date,
   files?: DemoFiles,
+  { force = false }: { force?: boolean } = {},
 ): Promise<{ restored: boolean; at: number }> {
   const demo = files ?? (await readDemoFiles());
   const { fingerprint } = demo;
@@ -216,6 +217,7 @@ export async function restoreDemo(
       throw new DemoRefused();
     }
     if (
+      !force &&
       marker &&
       marker.fingerprint === fingerprint &&
       now.getTime() - marker.at < RESTORE_INTERVAL_MS
@@ -276,6 +278,8 @@ export interface DemoRestorer {
    * conferências, nada consulta o banco. Uma falha fica no log e a página sai.
    */
   ready(): Promise<void>;
+  /** Restaura agora, mesmo dentro do prazo (POST /demonstracao/restaurar). */
+  force(): Promise<void>;
   /** Momento da próxima restauração (ms), para a faixa do painel. */
   nextRestoreAt(): number;
   /** Espera a restauração em andamento. */
@@ -299,7 +303,7 @@ export function createDemoRestorer({
   let running: Promise<void> | undefined;
   let files: Promise<DemoFiles> | undefined;
 
-  async function run(): Promise<void> {
+  async function run(force = false): Promise<void> {
     files ??= readDemoFiles();
     const current = now();
     const { restored, at } = await restoreDemo(
@@ -310,6 +314,7 @@ export function createDemoRestorer({
         files = undefined;
         throw error;
       }),
+      { force },
     );
     restoredAt = at;
     checkAt = Math.min(at + RESTORE_INTERVAL_MS, current.getTime() + MARKER_CHECK_MS);
@@ -325,6 +330,14 @@ export function createDemoRestorer({
 
   return {
     start: shared,
+    async force() {
+      // Espera a restauração em andamento e força a seguinte.
+      await running?.catch(() => undefined);
+      running = run(true).finally(() => {
+        running = undefined;
+      });
+      return running;
+    },
     async ready() {
       if (!running && now().getTime() < checkAt) return;
       try {

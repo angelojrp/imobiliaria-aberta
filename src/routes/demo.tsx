@@ -1,3 +1,4 @@
+import { createHash, timingSafeEqual } from "node:crypto";
 import type { TypeBoxTypeProvider } from "@fastify/type-provider-typebox";
 import type { FastifyPluginAsync, FastifyReply, FastifyRequest } from "fastify";
 import { Type } from "typebox";
@@ -5,6 +6,7 @@ import type { Auth } from "../auth/auth.js";
 import { authHeaders, forwardSetCookies } from "../auth/fastify.js";
 import { DEMO_CLOSED_READS, demoRouteKey, demoWriteAllowed } from "../demo/policy.js";
 import { DEMO_PROFILES, type DemoProfile, demoProfileBySlug } from "../demo/profiles.js";
+import type { DemoRestorer } from "../demo/restore.js";
 import type { SiteSettings } from "../site/settings.js";
 import { CsrfField, Notice, type NoticeMessage, noticeFor, warn } from "../views/forms.js";
 import { Icon, type IconName } from "../views/icons.js";
@@ -164,11 +166,23 @@ const EntryBody = Type.Object(
   { additionalProperties: false },
 );
 
+/** Endereço da restauração na hora, para um cron ou o mantenedor. */
+export const DEMO_RESTORE_PATH = `${DEMO_PATH}/restaurar`;
+
+/** Compara o token em tempo constante: os resumos SHA-256 têm sempre o mesmo tamanho. */
+function sameToken(given: string, expected: string): boolean {
+  const digest = (value: string) => createHash("sha256").update(value).digest();
+  return timingSafeEqual(digest(given), digest(expected));
+}
+
 export const demoRoutes: FastifyPluginAsync<{
   site: SiteSettings;
   auth: Auth;
   wizardUrl: string;
-}> = async (app, { site, auth, wizardUrl }) => {
+  demo: DemoRestorer;
+  /** DEMO_RESTORE_TOKEN; sem ele, a restauração pelo endpoint não existe (404). */
+  restoreToken: string | undefined;
+}> = async (app, { site, auth, wizardUrl, demo, restoreToken }) => {
   const typed = app.withTypeProvider<TypeBoxTypeProvider>();
 
   // Página de entrada: um cartão por perfil, um formulário por cartão (funciona sem JavaScript).
@@ -245,6 +259,26 @@ export const demoRoutes: FastifyPluginAsync<{
     );
     return reply.type("text/html; charset=utf-8").send(html);
   });
+
+  // Restauração na hora (#224): o token vai no cabeçalho Authorization, nunca na URL
+  // nem no log. A restauração no acesso continua valendo com ou sem este endpoint.
+  app.post(
+    DEMO_RESTORE_PATH,
+    { config: { rateLimit: { max: 5, timeWindow: "1 minute" } } },
+    async (request, reply) => {
+      reply.header("cache-control", "no-store");
+      if (!restoreToken) return reply.code(404).send();
+      const header = request.headers.authorization ?? "";
+      const given = header.startsWith("Bearer ") ? header.slice("Bearer ".length) : "";
+      if (!given || !sameToken(given, restoreToken)) {
+        request.log.warn("demonstração: restauração recusada (token inválido)");
+        return reply.code(401).header("www-authenticate", "Bearer").send();
+      }
+      await demo.force();
+      request.log.info("demonstração: restauração pedida pelo endpoint");
+      return reply.code(204).send();
+    },
+  );
 
   // Abre a sessão do perfil escolhido: sem senha, só com DEMO_MODE (este plugin só existe nele).
   typed.post(

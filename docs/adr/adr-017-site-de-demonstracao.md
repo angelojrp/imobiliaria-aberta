@@ -46,7 +46,10 @@ Restaurar é, numa transação: apagar o conteúdo do banco, importar `demo/`, r
 
 A restauração apaga o conteúdo do banco. Por isso, ela só aceita um banco vazio ou já marcado como demonstração, e com nenhuma conta além das três fictícias. Fora disso, a aplicação não inicia e nada é apagado.
 
-O mantenedor dispara a restauração na hora, se aparecer conteúdo impróprio, trocando por `{}` o valor da linha `demo.restored` de `app_settings`. A marca é conferida no máximo a cada minuto, sem reiniciar o site.
+O mantenedor dispara a restauração na hora, se aparecer conteúdo impróprio, de dois jeitos:
+
+- **Endpoint autenticado:** `POST /demonstracao/restaurar`, com `Authorization: Bearer <DEMO_RESTORE_TOKEN>`. Só existe com `DEMO_MODE` e com a variável definida (32+ caracteres); sem ela, responde 404. Token comparado em tempo constante, fora da URL e do log, com limite de 5 tentativas por minuto por IP. O mesmo endpoint serve a um cron, se o plano da hospedagem tiver, como reforço: a restauração no acesso continua valendo sem ele (*detalhe a confirmar*).
+- **Pelo banco:** trocando por `{}` o valor da linha `demo.restored` de `app_settings`. A marca é conferida no máximo a cada minuto, sem reiniciar o site.
 
 ### 5. Atualização
 
@@ -54,7 +57,7 @@ Ao publicar uma versão, o `release.yml` grava os arquivos dela, com `demo/`, na
 
 ### 6. Fora do caminho do corretor
 
-`demo/` não vai no ZIP da versão. `DEMO_MODE` não entra no `.env.example`: uma variável nova ali cria a seção Configuração nas notas e tira todos os sites da atualização automática (*detalhe a confirmar*).
+`demo/` não vai no ZIP da versão. `DEMO_MODE` e `DEMO_RESTORE_TOKEN` não entram no `.env.example`: uma variável nova ali cria a seção Configuração nas notas e tira todos os sites da atualização automática (*detalhe a confirmar*).
 
 ---
 
@@ -66,7 +69,7 @@ Ao publicar uma versão, o `release.yml` grava os arquivos dela, com `demo/`, na
 | Painel só de leitura | O visitante não experimentaria cadastrar um imóvel nem responder um contato. O mantenedor preferiu salvar e restaurar a cada 2 horas. |
 | Uma cópia da demonstração por visitante | Um banco por sessão não cabe na hospedagem compartilhada. |
 | Publicar pela API da hospedagem a partir do GitHub Actions | O token dá acesso à conta inteira, inclusive aos outros sites. |
-| Cron da hospedagem para restaurar | Nem todo plano oferece, e o projeto já faz as tarefas periódicas no acesso. |
+| Cron da hospedagem para restaurar, como mecanismo principal | Nem todo plano oferece, e o projeto já faz as tarefas periódicas no acesso. Um cron externo (agendamento do GitHub Actions) atrasa e é desligado sem atividade, e deixaria uma janela entre o prazo e a chamada. Fica como reforço opcional, pelo endpoint autenticado. |
 | Cópia estática das páginas | A busca não funcionaria, e o corretor não veria o produto real. |
 
 ---

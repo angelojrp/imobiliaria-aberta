@@ -79,6 +79,9 @@ export const ConfigSchema = Type.Object({
   // de demo/, de tempos em tempos, e abre o painel por perfis fictícios (#224). Só para o site do projeto: fica
   // fora do .env.example, para não aparecer aos corretores nas notas de cada versão.
   DEMO_MODE: Type.Boolean({ default: false }),
+  // Token do endpoint POST /demonstracao/restaurar (#224): restaura na hora, por um
+  // cron ou pelo mantenedor. Só vale com DEMO_MODE; sem ele, o endpoint responde 404.
+  DEMO_RESTORE_TOKEN: Type.Optional(Type.String({ minLength: 32 })),
 });
 
 export type Config = Static<typeof ConfigSchema>;

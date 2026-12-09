@@ -343,9 +343,90 @@ describe("painel da demonstração", () => {
   });
 });
 
+describe("restauração pelo endpoint (DEMO_RESTORE_TOKEN)", () => {
+  const TOKEN = "token-de-teste-da-restauracao-0123456789";
+  let ctx: Awaited<ReturnType<typeof createTestApp>>;
+
+  beforeEach(async () => {
+    ctx = await createTestApp({ DEMO_MODE: "true", DEMO_RESTORE_TOKEN: TOKEN });
+    await resetAuthData(ctx.db);
+    await resetCatalogData(ctx.db);
+    await ctx.app.demo?.start();
+  });
+
+  afterEach(async () => {
+    await ctx.app.demo?.idle();
+    await resetAuthData(ctx.db);
+    await resetCatalogData(ctx.db);
+    await ctx.app.close();
+  });
+
+  // As outras suítes contam só as UFs e os municípios do IBGE.
+  afterAll(async () => {
+    const { app, db } = await createTestApp();
+    await db.delete(cities).where(eq(cities.ibgeCode, DEMO_CITY.ibgeCode));
+    await db.delete(states).where(eq(states.code, DEMO_STATE.code));
+    await app.close();
+  });
+
+  const restore = (authorization?: string, remoteAddress = "203.0.113.10") =>
+    ctx.app.inject({
+      method: "POST",
+      url: "/demonstracao/restaurar",
+      remoteAddress,
+      ...(authorization ? { headers: { authorization } } : {}),
+    });
+  const demandTotal = async () =>
+    (await ctx.db.select({ total: count() }).from(demands))[0]?.total ?? 0;
+
+  it("restaura na hora, dentro do prazo, com o token certo", async () => {
+    await ctx.db.delete(demands);
+    const response = await restore(`Bearer ${TOKEN}`);
+    expect(response.statusCode).toBe(204);
+    expect(response.headers["cache-control"]).toBe("no-store");
+    expect(await demandTotal()).toBe(3);
+  });
+
+  it("recusa sem token, com token errado ou fora do cabeçalho, sem apagar nada", async () => {
+    await ctx.db.delete(demands);
+    for (const authorization of [undefined, "Bearer errado", `Basic ${TOKEN}`, TOKEN]) {
+      const response = await restore(authorization, "203.0.113.11");
+      expect(response.statusCode, authorization).toBe(401);
+    }
+    const inQuery = await ctx.app.inject({
+      method: "POST",
+      url: `/demonstracao/restaurar?token=${TOKEN}`,
+      remoteAddress: "203.0.113.12",
+    });
+    expect(inQuery.statusCode).toBe(401);
+    expect(await demandTotal()).toBe(0);
+  });
+
+  it("limita as tentativas por IP", async () => {
+    const codes: number[] = [];
+    for (let attempt = 0; attempt < 6; attempt++) {
+      codes.push((await restore("Bearer errado", "203.0.113.13")).statusCode);
+    }
+    expect(codes.at(-1)).toBe(429);
+  });
+
+  it("sem DEMO_RESTORE_TOKEN, o endpoint responde 404", async () => {
+    const plain = await createTestApp({ DEMO_MODE: "true" });
+    const response = await plain.app.inject({
+      method: "POST",
+      url: "/demonstracao/restaurar",
+      headers: { authorization: `Bearer ${TOKEN}` },
+    });
+    expect(response.statusCode).toBe(404);
+    await plain.app.close();
+  });
+});
+
 describe("sem DEMO_MODE", () => {
-  it("a entrada por perfil não existe e a sessão fictícia não abre", async () => {
-    const { app } = await createTestApp();
+  it("a entrada por perfil e a restauração pelo endpoint não existem", async () => {
+    const { app } = await createTestApp({
+      DEMO_RESTORE_TOKEN: "token-de-teste-da-restauracao-0123456789",
+    });
     const response = await app.inject({
       method: "POST",
       url: "/demonstracao/entrar/dono",
@@ -354,6 +435,13 @@ describe("sem DEMO_MODE", () => {
     });
     expect(response.statusCode).toBe(404);
     expect(app.demoWriteRoutes).toEqual([]);
+    // Mesmo com o token definido, sem DEMO_MODE nada restaura.
+    const restore = await app.inject({
+      method: "POST",
+      url: "/demonstracao/restaurar",
+      headers: { authorization: "Bearer token-de-teste-da-restauracao-0123456789" },
+    });
+    expect(restore.statusCode).toBe(404);
     await app.close();
   });
 });

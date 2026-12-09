@@ -12,6 +12,8 @@
 export const DEMO_ALLOWED_WRITES: readonly string[] = [
   // Entrada por perfil e saída.
   "POST /demonstracao/entrar/:profile",
+  // Restauração na hora, com o token de DEMO_RESTORE_TOKEN (sem corpo).
+  "POST /demonstracao/restaurar",
   "POST /painel/sair",
   // Início e pendências.
   "POST /painel/pendencias/prazo",

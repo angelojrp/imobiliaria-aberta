@@ -242,7 +242,7 @@ A branch `demo` nasce na primeira versão publicada com o job `demo`. Depois del
 
 1. Crie na hospedagem um **site novo**, um **banco novo e vazio** e uma pasta de fotos só dele. Não reaproveite nada de outro site.
 2. Conecte o repositório do projeto pelo painel da hospedagem, na branch `demo`, com **publicação automática a cada push**. Script de build `build` e arquivo de entrada `dist/server.js`, como em qualquer instalação.
-3. Defina as variáveis `DEMO_MODE=true`, `BASE_URL=https://demo.imobiliariaaberta.com.br`, `DATABASE_URL`, `MEDIA_DIR` e `AUTH_SECRET`. Não defina `SMTP_*` nem `INSTALL_CODE`.
+3. Defina as variáveis `DEMO_MODE=true`, `BASE_URL=https://demo.imobiliariaaberta.com.br`, `DATABASE_URL`, `MEDIA_DIR` e `AUTH_SECRET`. Não defina `SMTP_*` nem `INSTALL_CODE`. Para restaurar na hora pelo endpoint, defina também `DEMO_RESTORE_TOKEN`, com 32 caracteres aleatórios ou mais (por exemplo, `openssl rand -hex 32`), e guarde-o no gerenciador de senhas.
 4. Aponte o DNS do subdomínio para o site e ative o HTTPS.
 5. Confira: a página inicial mostra a faixa "Site de demonstração" e os imóveis com fotos, a busca responde, `/painel` leva a `/demonstracao` e cada cartão abre o painel com o perfil dele.
 
@@ -259,7 +259,16 @@ Não há passo manual. Ao publicar uma versão, o job `demo` do [`release.yml`](
 
 As datas dos anúncios e dos exemplos são contadas a partir da restauração, e os arquivos das fotos do pacote são mantidos. As sessões caem com as contas, e quem estava no painel volta aos perfis com o aviso "A demonstração voltou ao início".
 
-**Restaurar na hora** (conteúdo impróprio, por exemplo): troque por `{}` o valor da linha `demo.restored` da tabela `app_settings` (não apague a linha). O primeiro acesso depois de no máximo 1 minuto restaura, sem reiniciar o site.
+**Restaurar na hora** (conteúdo impróprio, por exemplo), com `DEMO_RESTORE_TOKEN` definido:
+
+```sh
+curl -fsS -X POST -H "Authorization: Bearer $DEMO_RESTORE_TOKEN" \
+  https://demo.imobiliariaaberta.com.br/demonstracao/restaurar
+```
+
+A resposta 204 diz que a base voltou ao original. 401 é token errado; 404, variável ausente ou site sem `DEMO_MODE`. O mesmo comando serve a um cron a cada 2 horas, se o plano tiver, como reforço da restauração no acesso.
+
+Sem o token, troque por `{}` o valor da linha `demo.restored` da tabela `app_settings` (não apague a linha). O primeiro acesso depois de no máximo 1 minuto restaura, sem reiniciar o site.
 
 Se a aplicação não iniciar com a mensagem "este banco não é de uma demonstração", o banco tem uma conta além das três fictícias ou dados de outro site, e nada foi apagado. Corrija o `DATABASE_URL` ou tire o `DEMO_MODE`.
 

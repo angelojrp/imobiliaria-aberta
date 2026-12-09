@@ -61,7 +61,7 @@ Variável nova:
 2. Adicione ao [`.env.example`](../../.env.example) com valor fictício.
 3. Adicione à lista `configuration.variables` do blueprint.
 
-`DEMO_MODE` é a exceção ao passo 2: só serve ao [site de demonstração](handbook-infra.md#8-site-de-demonstração), e uma variável nova no `.env.example` tira todos os sites da atualização automática.
+`DEMO_MODE` e `DEMO_RESTORE_TOKEN` são a exceção ao passo 2: só serve ao [site de demonstração](handbook-infra.md#8-site-de-demonstração), e uma variável nova no `.env.example` tira todos os sites da atualização automática.
 
 ---
 

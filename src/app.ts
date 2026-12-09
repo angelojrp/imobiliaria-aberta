@@ -318,7 +318,15 @@ export async function buildApp(
   await app.register(identityImageRoutes, { site, storage });
   await app.register(authBridgeRoutes, { auth, baseUrl: config.BASE_URL });
   // Entrada por perfil e explicação (#224): só existem com DEMO_MODE.
-  if (demo) await app.register(demoRoutes, { site, auth, wizardUrl: config.UPDATE_WIZARD_URL });
+  if (demo) {
+    await app.register(demoRoutes, {
+      site,
+      auth,
+      wizardUrl: config.UPDATE_WIZARD_URL,
+      demo,
+      restoreToken: config.DEMO_RESTORE_TOKEN,
+    });
+  }
   // Estatísticas anônimas (#205, ADR-014): só com a escolha "Informar" do dono.
   const stats = createInstallStats({
     db,
