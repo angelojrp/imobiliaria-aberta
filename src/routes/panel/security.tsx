@@ -3,10 +3,10 @@ import { Type } from "typebox";
 import type { Auth } from "../../auth/auth.js";
 import { authHeaders, forwardSetCookies } from "../../auth/fastify.js";
 import {
-  findMarketplaceAccount,
-  MARKETPLACE_PROVIDER_ID,
-  unlinkMarketplaceAccount,
-} from "../../auth/marketplace-login.js";
+  findGoogleAccount,
+  IDENTITY_PROVIDER_ID,
+  unlinkGoogleAccount,
+} from "../../auth/identity-provider.js";
 import { describeUserAgent } from "../../auth/user-agent.js";
 import {
   deletePasskey,
@@ -18,6 +18,7 @@ import {
 import type { Database } from "../../db/client.js";
 import { readDigestPreference } from "../../pending/digest.js";
 import type { SiteSettings } from "../../site/settings.js";
+import { GOOGLE_REDIRECT, sendExternalRedirect } from "../../views/external-redirect.js";
 import {
   ActionButton,
   CsrfField,
@@ -31,7 +32,6 @@ import {
   Section,
 } from "../../views/forms.js";
 import { Icon } from "../../views/icons.js";
-import { sendMarketplaceRedirect } from "../../views/marketplace-redirect.js";
 import {
   type Confirmation,
   ConfirmContent,
@@ -50,7 +50,7 @@ const removePasskey = (name: string | null): Confirmation => ({
   confirmLabel: "Remover",
 });
 const UNLINK_GOOGLE: Confirmation = {
-  title: "Desvincular a conta do marketplace?",
+  title: "Desvincular a conta Google?",
   text: "Você deixa de entrar com Google na hora. As sessões já abertas continuam até você encerrá-las. Dá para vincular de novo depois.",
   confirmLabel: "Desvincular",
   icon: "x-circle",
@@ -73,7 +73,7 @@ const NOTICES: Record<string, NoticeMessage> = {
   ),
   "google-ja-vinculado": err("Esta conta do Google já está vinculada a outro acesso do painel."),
   "google-erro": err("Não foi possível vincular a conta. Tente de novo."),
-  "google-indisponivel": err("O marketplace não respondeu. Tente de novo mais tarde."),
+  "google-indisponivel": err("A entrada com Google não respondeu. Tente de novo mais tarde."),
 };
 
 /** Vincular uma forma de entrar exige sessão recente, como cadastrar passkey (ADR-003 §5). */
@@ -82,7 +82,7 @@ const FRESH_SESSION_MS = 24 * 60 * 60 * 1000;
 const SecurityQuery = Type.Object(
   {
     aviso: Type.Optional(Type.String({ maxLength: 40 })),
-    // Erro do retorno do marketplace, acrescentado pelo Better Auth ao vincular (#37).
+    // Erro do retorno do provedor de identidade, acrescentado pelo Better Auth ao vincular (#37).
     error: Type.Optional(Type.String({ maxLength: 100 })),
     error_description: Type.Optional(Type.String({ maxLength: 500 })),
   },
@@ -94,9 +94,9 @@ const IdParams = Type.Object(
   { additionalProperties: false },
 );
 
-const GOOGLE_LINK_PATH = "/painel/seguranca/marketplace/vincular";
+const GOOGLE_LINK_PATH = "/painel/seguranca/google/vincular";
 /** POST desvincula; o GET do mesmo caminho é a confirmação para quem navega sem JavaScript. */
-const GOOGLE_UNLINK_PATH = "/painel/seguranca/marketplace/desvincular";
+const GOOGLE_UNLINK_PATH = "/painel/seguranca/google/desvincular";
 
 const CsrfBody = Type.Object(
   { _csrf: Type.Optional(Type.String({ maxLength: 200 })) },
@@ -107,18 +107,18 @@ export interface SecurityOptions {
   db: Database;
   auth: Auth;
   site: SiteSettings;
-  /** "Entrar com Google" pela conta do marketplace (#37): ligado com MARKETPLACE_URL. */
-  marketplaceLogin: boolean;
+  /** "Entrar com Google" pelo provedor de identidade (#37, #330). */
+  identityProvider: boolean;
 }
 
 /**
  * Minha conta (/painel/seguranca, ADR-003 §3), de todos os papéis: perfil do
- * corretor, passkeys, sessões, conta do marketplace, resumo semanal e Sair. Os usuários do
+ * corretor, passkeys, sessões, conta Google, resumo semanal e Sair. Os usuários do
  * painel ficam em users.tsx, só para o dono (#249).
  */
 export const securityRoutes: FastifyPluginAsyncTypebox<SecurityOptions> = async (
   app,
-  { db, auth, site, marketplaceLogin },
+  { db, auth, site, identityProvider },
 ) => {
   const back = (aviso: keyof typeof NOTICES) => `/painel/seguranca?aviso=${aviso}`;
 
@@ -128,7 +128,7 @@ export const securityRoutes: FastifyPluginAsyncTypebox<SecurityOptions> = async 
       listPasskeys(db, user.id),
       listSessions(db, user.id),
       site.identity(),
-      findMarketplaceAccount(db, user.id),
+      findGoogleAccount(db, user.id),
       readDigestPreference(db, user),
     ]);
     const code = request.query.error
@@ -253,12 +253,12 @@ export const securityRoutes: FastifyPluginAsyncTypebox<SecurityOptions> = async 
           />
         </Section>
 
-        {marketplaceLogin || google ? (
+        {identityProvider || google ? (
           <Section title="Entrar com Google" id="google">
             {google ? (
               <>
                 <p class="small t2" data-google-linked safe>
-                  {`Sua conta do marketplace está vinculada desde ${formatDate(google.createdAt)}: você entra com Google pela tela de entrada. A passkey e o link por e-mail continuam valendo.`}
+                  {`Sua conta Google está vinculada desde ${formatDate(google.createdAt)}: você entra com Google pela tela de entrada. A passkey e o link por e-mail continuam valendo.`}
                 </p>
                 <div class="row">
                   <ConfirmLink
@@ -273,13 +273,13 @@ export const securityRoutes: FastifyPluginAsyncTypebox<SecurityOptions> = async 
             ) : (
               <>
                 <p class="small t2">
-                  Vincule sua conta do marketplace para entrar com Google. O marketplace faz a ponte
-                  com o Google; a passkey e o link por e-mail continuam valendo.
+                  Vincule sua conta Google para entrar com ela pela tela de entrada. A passkey e o
+                  link por e-mail continuam valendo.
                 </p>
                 <form method="post" action={GOOGLE_LINK_PATH} class="inline">
                   <CsrfField token={csrf} />
                   <button type="submit" class="btn btn-secondary btn-sm">
-                    Vincular conta do marketplace
+                    Vincular conta Google
                   </button>
                 </form>
               </>
@@ -347,12 +347,14 @@ export const securityRoutes: FastifyPluginAsyncTypebox<SecurityOptions> = async 
     return reply.redirect("/entrar?saiu=1", 303);
   });
 
-  // ── Entrar com Google pela conta do marketplace (#37) ──────────────────────
+  // ── Entrar com Google pelo provedor de identidade (#37, #330) ───────────────
+  // Os caminhos antigos, /painel/seguranca/marketplace/*, redirecionam para os novos:
+  // 308 no POST, que o navegador repete com o mesmo corpo e o CSRF; 301 no GET.
 
-  if (marketplaceLogin) {
+  if (identityProvider) {
     // Vincular: o Better Auth guarda a sessão no state e, no retorno, liga a conta
-    // do marketplace a esta pessoa. Exige sessão recente, como a passkey.
-    app.post("/marketplace/vincular", { schema: { body: CsrfBody } }, async (request, reply) => {
+    // Google a esta pessoa. Exige sessão recente, como a passkey.
+    app.post("/google/vincular", { schema: { body: CsrfBody } }, async (request, reply) => {
       const { session } = panelOf(request);
       if (Date.now() - session.createdAt.getTime() > FRESH_SESSION_MS) {
         return reply.redirect(back("google-sessao-antiga"), 303);
@@ -361,7 +363,7 @@ export const securityRoutes: FastifyPluginAsyncTypebox<SecurityOptions> = async 
         const result = await auth.api.linkSocialAccount({
           headers: authHeaders(request),
           body: {
-            provider: MARKETPLACE_PROVIDER_ID,
+            provider: IDENTITY_PROVIDER_ID,
             callbackURL: `${back("google-vinculado")}#google`,
             errorCallbackURL: "/painel/seguranca",
             disableRedirect: true,
@@ -369,17 +371,22 @@ export const securityRoutes: FastifyPluginAsyncTypebox<SecurityOptions> = async 
           returnHeaders: true,
         });
         forwardSetCookies(reply, result.headers);
-        if (result.response.url) return sendMarketplaceRedirect(reply, result.response.url);
+        if (result.response.url) {
+          return sendExternalRedirect(reply, result.response.url, GOOGLE_REDIRECT);
+        }
       } catch (error) {
-        request.log.warn({ err: error }, "vínculo com o marketplace indisponível");
+        request.log.warn({ err: error }, "vínculo com o Google indisponível");
       }
       return reply.redirect(back("google-indisponivel"), 303);
     });
+    app.post("/marketplace/vincular", async (_request, reply) =>
+      reply.redirect(GOOGLE_LINK_PATH, 308),
+    );
   }
 
-  // Desvincular vale mesmo com o marketplace desligado, para limpar um vínculo antigo.
-  app.get("/marketplace/desvincular", async (request, reply) => {
-    if (!(await findMarketplaceAccount(db, panelOf(request).user.id))) {
+  // Desvincular vale mesmo com a entrada com Google desligada, para limpar um vínculo antigo.
+  app.get("/google/desvincular", async (request, reply) => {
+    if (!(await findGoogleAccount(db, panelOf(request).user.id))) {
       return reply.redirect(back("nao-encontrado"), 303);
     }
     const shell = panelShell(request, reply, (await site.identity()).name);
@@ -396,9 +403,15 @@ export const securityRoutes: FastifyPluginAsyncTypebox<SecurityOptions> = async 
     return reply.type("text/html; charset=utf-8").send(html);
   });
 
-  app.post("/marketplace/desvincular", { schema: { body: CsrfBody } }, async (request, reply) => {
-    const removed = await unlinkMarketplaceAccount(db, panelOf(request).user.id);
-    if (removed) request.log.info("painel: conta do marketplace desvinculada");
+  app.post("/google/desvincular", { schema: { body: CsrfBody } }, async (request, reply) => {
+    const removed = await unlinkGoogleAccount(db, panelOf(request).user.id);
+    if (removed) request.log.info("painel: conta Google desvinculada");
     return reply.redirect(back(removed ? "google-desvinculado" : "nao-encontrado"), 303);
   });
+  app.get("/marketplace/desvincular", async (_request, reply) =>
+    reply.redirect(GOOGLE_UNLINK_PATH, 301),
+  );
+  app.post("/marketplace/desvincular", async (_request, reply) =>
+    reply.redirect(GOOGLE_UNLINK_PATH, 308),
+  );
 };

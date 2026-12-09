@@ -8,8 +8,8 @@ import { ALERT_HOURLY_CAP } from "./alerts/model.js";
 import { AlertDispatcher } from "./alerts/notify.js";
 import { createAuth, isSecureBaseUrl } from "./auth/auth.js";
 import { authBridgeRoutes } from "./auth/fastify.js";
+import { identityProviderSetting, normalizeIssuer } from "./auth/identity-provider.js";
 import { createMailer, type Mailer, type SmtpTransportFactory } from "./auth/mailer.js";
-import { marketplaceIssuer } from "./auth/marketplace-login.js";
 import { type Config, trustProxySetting } from "./config.js";
 import { type BackgroundTasks, createBackgroundTasks } from "./contacts/background.js";
 import { createGlobalCap, type GlobalCap } from "./contacts/form-guard.js";
@@ -180,7 +180,15 @@ export async function buildApp(
   const appMailer = mailer ?? email;
   app.decorate("mailer", appMailer);
   const auth = createAuth({ config, db, mailer: appMailer, log: app.log });
-  const marketplaceUrl = marketplaceIssuer(config.MARKETPLACE_URL);
+  // Conexão do feed por redirecionamento (#206, até a #333).
+  const marketplaceUrl = normalizeIssuer(config.MARKETPLACE_URL);
+  // "Entrar com Google" (#37): IDENTITY_PROVIDER_URL ou o nome antigo, MARKETPLACE_URL (#330).
+  const identityProvider = identityProviderSetting(config);
+  if (identityProvider.legacyName) {
+    app.log.warn(
+      "MARKETPLACE_URL liga a entrada com Google só como nome antigo: configure IDENTITY_PROVIDER_URL com o endereço do provedor de identidade.",
+    );
+  }
   const csp = contentSecurityPolicy();
 
   app.addHook("onSend", async (_request, reply) => {
@@ -360,7 +368,8 @@ export async function buildApp(
     site,
     mailer: appMailer,
     baseUrl: config.BASE_URL,
-    marketplace: marketplaceUrl !== null,
+    identityProvider: identityProvider.issuer !== null,
+    marketplaceConnect: marketplaceUrl !== null,
   });
   const updates = createUpdateChecker({
     db,
@@ -392,7 +401,7 @@ export async function buildApp(
     secret: config.AUTH_SECRET,
     email,
     portals,
-    marketplaceLogin: marketplaceUrl !== null,
+    identityProvider: identityProvider.issuer !== null,
     marketplaceUrl,
     demo: config.DEMO_MODE,
     ...(fetch ? { fetch } : {}),

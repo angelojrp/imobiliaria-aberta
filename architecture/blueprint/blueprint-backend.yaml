@@ -32,7 +32,7 @@ project_structure:
     - "src/app.ts — buildApp(): monta a aplicação sem abrir porta (usado pelos testes)"
     - "src/config.ts — schema TypeBox das variáveis de ambiente"
     - "src/db/ — client, schema Drizzle e migrador"
-    - "src/auth/ — Better Auth (auth.ts), ponte com o Fastify, e-mail, usuários e sessões, entrada pelo marketplace (marketplace-login.ts)"
+    - "src/auth/ — Better Auth (auth.ts), ponte com o Fastify, e-mail, usuários e sessões, entrada com Google pelo provedor de identidade (identity-provider.ts)"
     - "src/agenda/ — agenda de visitas (#169, ADR-011): vocabulário, formulário e horário de Brasília (model.ts), consultas, acesso, conflito e prazo (visits.ts), arquivo iCalendar (ical.ts), assinatura com chave (feeds.ts) e convite por e-mail (invite.tsx)"
     - "src/catalog/ — vocabulário (model.ts), formulários (forms.ts), consultas (catalog.ts), fotos (photos.ts), UFs e municípios do IBGE (places.ts), lista de bairros (neighborhoods.ts, #176) e links de vídeo e tour 360° (media-links.ts) do catálogo"
     - "data/ibge/ — UFs e municípios do IBGE em CSV, versionados, com fonte, data de referência e licença (README.md); scripts/ibge-localidades.ts os baixa e gera a migração de carga"
@@ -199,6 +199,7 @@ configuration:
       MEDIA_DIR,
       UPDATE_CHECK_URL,
       UPDATE_WIZARD_URL,
+      IDENTITY_PROVIDER_URL,
       MARKETPLACE_URL,
       NEWS_FEED_URL,
       STATS_URL,
@@ -311,7 +312,7 @@ authentication:
     csrf: "@fastify/csrf-protection (segredo em cookie assinado); token em _csrf ou x-csrf-token."
     email: "nodemailer por SMTP autenticado, opcional, das variáveis SMTP_* ou da tela /painel/email (AppMailer em src/auth/mailer.ts, lido na inicialização e trocado em memória). Mailer.isConfigured() diz se há e-mail de envio; a instância fica em app.mailer. Sem SMTP: em produção, envio desligado (descarta a mensagem e não a registra no log); em desenvolvimento, a mensagem vai para o log. Testes injetam um Mailer que guarda as mensagens, ou uma conexão SMTP falsa (AppDeps.smtpTransport)."
     installer_session: "Plugin src/auth/installer-session.ts: endpoint openOwnerSession declarado com createAuthEndpoint.serverOnly (fora do roteador HTTP), que abre sessão só para usuário dono, com createSession e setSessionCookie da biblioteca."
-    marketplace_login: "Entrar com Google pela conta do marketplace (#37): plugin genericOAuth do Better Auth (src/auth/marketplace-login.ts), provider 'marketplace', ligado só com MARKETPLACE_URL. Discovery em MARKETPLACE_URL/.well-known/openid-configuration, com requireIdTokenVerification, nonce e PKCE S256. Cliente público (token_endpoint_auth_method none) cujo client_id é a URL de BASE_URL/oauth/client-metadata.json (documento de metadados do cliente). Rotas: POST /entrar/marketplace (src/routes/login.tsx), POST /painel/seguranca/marketplace/vincular, GET e POST /painel/seguranca/marketplace/desvincular (src/routes/panel/security.tsx); retorno em /api/auth/callback/marketplace. O documento de metadados lista também o retorno da conexão do feed (/painel/marketplace/retorno, #206)."
+    identity_provider: "Entrar com Google pelo provedor de identidade (#37, #330): plugin genericOAuth do Better Auth (src/auth/identity-provider.ts), ligado só com IDENTITY_PROVIDER_URL ou, vazia, com o nome antigo MARKETPLACE_URL (aviso no log ao iniciar). Discovery em <emissor>/.well-known/openid-configuration, com requireIdTokenVerification, nonce e PKCE S256. Cliente público (token_endpoint_auth_method none) cujo client_id é a URL de BASE_URL/oauth/client-metadata.json (documento de metadados do cliente). Rotas: POST /entrar/google (src/routes/login.tsx), POST /painel/seguranca/google/vincular, GET e POST /painel/seguranca/google/desvincular (src/routes/panel/security.tsx); os caminhos antigos /entrar/marketplace e /painel/seguranca/marketplace/* redirecionam (308 no POST, 301 no GET). Mantidos de propósito (#330): providerId 'marketplace' (IDENTITY_PROVIDER_ID) nos vínculos, retorno em /api/auth/callback/marketplace e o caminho do documento de metadados. O documento lista o retorno de cada fluxo ligado: o da entrada e, com MARKETPLACE_URL, o da conexão do feed (/painel/marketplace/retorno, #206, até a #333)."
   rules:
     - "Biblioteca pronta (ADR-003 §4); nenhum fluxo criptográfico escrito no projeto."
     - "Sessões guardadas no banco, revogáveis, sem cookieCache; cookie HttpOnly, Secure, SameSite=Lax; sessão nova a cada login."
@@ -336,11 +337,12 @@ authentication:
     - "Limite de tentativas: POST /instalar, /instalar/email, /painel/email e /entrar/link, 5 a cada 15 minutos; GET /instalar, /instalar/email e /api/auth/*, 30 por minuto, por IP."
     - "IDs gerados pelo Better Auth em formato UUID (advanced.database.generateId = uuid), para caber em varchar(36)."
     - "Telemetria do Better Auth desligada."
-    - "Marketplace (#37): a conta do marketplace só entra no painel depois do vínculo explícito em Minha conta (accountLinking.disableImplicitLinking; provider com disableSignUp): nunca cria usuário nem liga pelo e-mail. Vincular exige sessão de até 1 dia e CSRF; desvincular apaga a linha de accounts da própria pessoa e vale na hora."
-    - "Marketplace (#37): os endpoints HTTP /sign-in/social, /link-social, /unlink-account, /list-accounts, /get-access-token, /refresh-token e /account-info do Better Auth ficam desligados (disabledPaths); as telas chamam auth.api.signInSocial e auth.api.linkSocialAccount. Do fluxo OAuth, só /api/auth/callback/marketplace fica no roteador."
-    - "Marketplace (#37): o discovery na inicialização tem prazo de 3 s (DISCOVERY_STARTUP_TIMEOUT_MS); vencido, o provider fica pendente e é buscado de novo só nas requisições do marketplace. Marketplace fora do ar ou travado nunca bloqueia passkey nem link por e-mail."
-    - "Marketplace (#37): tokens do marketplace cifrados no banco (account.encryptOAuthTokens). O POST de entrar e de vincular responde a página de passagem (src/views/marketplace-redirect.tsx, cabeçalho Refresh e link), nunca um redirecionamento para a autorização: o form-action da CSP fica só com 'self' e valeria em cada salto (marketplace e Google). Em produção, MARKETPLACE_URL exige https://."
-    - "Limite de tentativas: POST /entrar/marketplace, 10 a cada 15 minutos por IP."
+    - "Provedor de identidade (#37): a conta Google só entra no painel depois do vínculo explícito em Minha conta (accountLinking.disableImplicitLinking; provider com disableSignUp): nunca cria usuário nem liga pelo e-mail. Vincular exige sessão de até 1 dia e CSRF; desvincular apaga a linha de accounts da própria pessoa e vale na hora."
+    - "Provedor de identidade (#37): os endpoints HTTP /sign-in/social, /link-social, /unlink-account, /list-accounts, /get-access-token, /refresh-token e /account-info do Better Auth ficam desligados (disabledPaths); as telas chamam auth.api.signInSocial e auth.api.linkSocialAccount. Do fluxo OAuth, só /api/auth/callback/marketplace fica no roteador."
+    - "Provedor de identidade (#37): o discovery na inicialização tem prazo de 3 s (DISCOVERY_STARTUP_TIMEOUT_MS); vencido, o provider fica pendente e é buscado de novo só nas requisições da entrada com Google. Provedor fora do ar ou travado nunca bloqueia passkey nem link por e-mail."
+    - "Provedor de identidade (#37): tokens do provedor cifrados no banco (account.encryptOAuthTokens). O POST de entrar e de vincular responde a página de passagem (sendExternalRedirect em src/views/external-redirect.tsx, cabeçalho Refresh e link), nunca um redirecionamento para a autorização: o form-action da CSP fica só com 'self' e valeria em cada salto (provedor e Google). Em produção, IDENTITY_PROVIDER_URL e MARKETPLACE_URL exigem https://."
+    - "Provedor de identidade (#330): nenhum texto do painel liga a entrada com Google a marketplace; o marketplace não fornece login (ADR-019)."
+    - "Limite de tentativas: POST /entrar/google, 10 a cada 15 minutos por IP."
 
 # ─────────────────────────────────────────────────────────────────────────────
 # CATÁLOGO (ADR-006)

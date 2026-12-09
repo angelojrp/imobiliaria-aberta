@@ -337,7 +337,7 @@ export function LostReasonButtons({
 
 /**
  * Página de passagem para o WhatsApp, depois do POST que registra a resposta
- * (#274). Como em marketplace-redirect.tsx, o cabeçalho Refresh abre a conversa
+ * (#274). Como em external-redirect.tsx, o cabeçalho Refresh abre a conversa
  * fora do formulário, porque o `form-action` da CSP é só 'self'.
  */
 export async function sendWhatsappPassage(

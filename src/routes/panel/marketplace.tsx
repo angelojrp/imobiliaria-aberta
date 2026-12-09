@@ -1,7 +1,7 @@
 import type { FastifyPluginAsyncTypebox } from "@fastify/type-provider-typebox";
 import type { FastifyReply, FastifyRequest } from "fastify";
 import { Type } from "typebox";
-import { clientMetadataUrl } from "../../auth/marketplace-login.js";
+import { clientMetadataUrl } from "../../auth/identity-provider.js";
 import { listProperties } from "../../catalog/catalog.js";
 import type { Database } from "../../db/client.js";
 import {
@@ -22,6 +22,7 @@ import {
   revokeConnection,
 } from "../../marketplace/credentials.js";
 import type { SiteSettings } from "../../site/settings.js";
+import { MARKETPLACE_REDIRECT, sendExternalRedirect } from "../../views/external-redirect.js";
 import {
   CsrfField,
   err,
@@ -34,7 +35,6 @@ import {
   warn,
 } from "../../views/forms.js";
 import { Icon } from "../../views/icons.js";
-import { sendMarketplaceRedirect } from "../../views/marketplace-redirect.js";
 import {
   Chip,
   type Confirmation,
@@ -370,7 +370,7 @@ export const marketplacePanelRoutes: FastifyPluginAsyncTypebox<MarketplacePanelO
         endpoints,
         installation,
       );
-      return sendMarketplaceRedirect(reply, url);
+      return sendExternalRedirect(reply, url, MARKETPLACE_REDIRECT);
     });
 
     // Retorno do marketplace. O state é consumido antes de tudo (uso único),
