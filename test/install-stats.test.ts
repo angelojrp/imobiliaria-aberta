@@ -75,7 +75,7 @@ describe("contrato das estatísticas anônimas", () => {
     expect(parseInstallMethod("outro")).toBe("unknown");
     expect(parseInstallMethod(undefined)).toBe("unknown");
     const env = {
-      DATABASE_URL: "mysql://u:p@127.0.0.1:3306/ore",
+      DATABASE_URL: "mysql://u:p@127.0.0.1:3306/imobiliaria_aberta",
       BASE_URL: "https://imobiliaria-exemplo.test",
       AUTH_SECRET: "x".repeat(32),
     };
@@ -295,7 +295,7 @@ describe("estatísticas anônimas na instalação", async () => {
     expect(call?.init?.headers).toEqual(STATS_REQUEST_HEADERS);
     expect(call?.init?.headers).toEqual({
       "content-type": "application/json",
-      "user-agent": "open-real-estate",
+      "user-agent": "imobiliaria-aberta",
     });
     expect(call?.init?.redirect).toBe("error");
     expect(call?.init?.credentials).toBe("omit");

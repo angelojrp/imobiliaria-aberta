@@ -124,7 +124,7 @@ describe("consulta de versões", async () => {
     expect(fake.calls).toHaveLength(1);
     expect(fake.calls[0]?.url).toBe(RELEASES_URL);
     const headers = new Headers(fake.calls[0]?.init?.headers);
-    expect(headers.get("user-agent")).toBe("open-real-estate/0.2.0");
+    expect(headers.get("user-agent")).toBe("imobiliaria-aberta/0.2.0");
     expect(headers.get("cookie")).toBeNull();
   });
 

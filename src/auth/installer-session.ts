@@ -14,7 +14,7 @@ import { setSessionCookie } from "better-auth/cookies";
  */
 export function installerSessionPlugin() {
   return {
-    id: "ore-installer-session",
+    id: "imobiliaria-aberta-installer-session",
     endpoints: {
       openOwnerSession: createAuthEndpoint.serverOnly(
         // Sem schema de validação: o tipo do corpo vem de $Infer e o valor é conferido abaixo.

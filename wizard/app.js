@@ -19,7 +19,7 @@ import {
   toDotenv,
 } from "./lib/config.js";
 import { clearProgress, loadProgress, saveProgress } from "./lib/progress.js";
-import { parseReleases, parseUpdateLink } from "./lib/releases.js";
+import { parseReleases, parseUpdateLink, zipName, zipUrl } from "./lib/releases.js";
 import { HOSTING_REQUIREMENTS, isStale, orderAdapters, STEP_IDS } from "./providers/contract.js";
 import { adapters as registeredAdapters } from "./providers/index.js";
 
@@ -705,15 +705,15 @@ export function start({
     const zip = $("#zip-link");
     const hint = $("#zip-hint");
     if (release.tag) {
-      const file = `open-real-estate-${release.tag}.zip`;
-      zip.href = `https://github.com/${release.repository}/releases/download/${release.tag}/${file}`;
+      const file = zipName(release.releases, release.tag);
+      zip.href = zipUrl(release.repository, release.tag, release.releases);
       zip.textContent = `Baixar ${file}`;
       hint.textContent = "Versão mais recente publicada do projeto.";
     } else {
       zip.href = `https://github.com/${release.repository}/releases/latest`;
       zip.textContent = "Abrir a versão mais recente";
       hint.textContent =
-        "Baixe o arquivo open-real-estate-vX.Y.Z.zip da lista de arquivos (Assets) da versão.";
+        "Baixe o arquivo imobiliaria-aberta-vX.Y.Z.zip da lista de arquivos (Assets) da versão.";
     }
   }
 

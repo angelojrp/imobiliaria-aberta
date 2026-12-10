@@ -25,7 +25,16 @@ type El = {
   dispatchEvent(event: unknown): boolean;
 };
 
-const RELEASE = { repository: "angelojrp/imobiliaria-aberta", tag: "v0.2.0", dist: "dist" };
+const NONE = { migrations: false, config: false, security: false };
+const RELEASE = {
+  repository: "angelojrp/imobiliaria-aberta",
+  tag: "v0.2.0",
+  dist: "dist",
+  releases: [
+    { tag: "v0.3.0", ...NONE, zip: "imobiliaria-aberta-v0.3.0.zip" },
+    { tag: "v0.2.0", ...NONE, zip: "imobiliaria-aberta-v0.2.0.zip" },
+  ],
+};
 
 function setup({
   api = new FakeHostingApi(),
@@ -34,7 +43,7 @@ function setup({
 }: {
   api?: FakeHostingApi;
   saved?: string | null;
-  release?: Record<string, string>;
+  release?: Record<string, unknown>;
 } = {}) {
   const window = new Window({ url: "https://angelojrp.github.io/imobiliaria-aberta/wizard/" });
   const { document } = window;
@@ -131,7 +140,7 @@ describe("wizard automático: instalação do zero", () => {
     // Banco criado com a senha gerada no navegador, com o prefixo da conta.
     expect(api.databases).toHaveLength(1);
     const db = api.databases[0];
-    expect(db?.name).toMatch(new RegExp(`^${ACCOUNT}_ore[a-z0-9]{5}$`));
+    expect(db?.name).toMatch(new RegExp(`^${ACCOUNT}_imob[a-z0-9]{5}$`));
     expect(db?.password).toMatch(/^[A-Za-z0-9]{24}$/);
 
     // Variáveis gravadas de uma vez, válidas para a aplicação, sem SMTP.
@@ -156,7 +165,7 @@ describe("wizard automático: instalação do zero", () => {
     expect(clone?.body).toEqual({
       repository_url: "https://github.com/angelojrp/imobiliaria-aberta.git",
       branch: "dist",
-      directory: expect.stringMatching(/^ore-release-v0\.2\.0-[a-z0-9]{6}$/),
+      directory: expect.stringMatching(/^imobiliaria-aberta-v0\.2\.0-[a-z0-9]{6}$/),
     });
     const directory = (clone?.body as { directory?: string } | undefined)?.directory ?? "";
     const build = [...api.builds.values()][0];
@@ -165,7 +174,7 @@ describe("wizard automático: instalação do zero", () => {
       entry_file: "dist/server.js",
       build_script: "build",
       source_type: "archive",
-      source_options: { archive_path: `${directory}/open-real-estate-v0.2.0.zip` },
+      source_options: { archive_path: `${directory}/imobiliaria-aberta-v0.2.0.zip` },
     });
     expect(api.count("POST", /\/ssl\/setup$/)).toBe(1);
 
@@ -495,9 +504,9 @@ describe("wizard automático: falha, retomada e desfazer", () => {
     const clones = api.calls.filter((call) => call.path.endsWith("/git/repositories/deploy"));
     const directory = (clones.at(-1)?.body as { directory?: string } | undefined)?.directory ?? "";
     expect(clones.at(-1)?.body).toMatchObject({ branch: "dist" });
-    expect(directory).toMatch(/^ore-release-v0\.3\.0-[a-z0-9]{6}$/);
+    expect(directory).toMatch(/^imobiliaria-aberta-v0\.3\.0-[a-z0-9]{6}$/);
     expect([...api.builds.values()].at(-1)?.body).toMatchObject({
-      source_options: { archive_path: `${directory}/open-real-estate-v0.3.0.zip` },
+      source_options: { archive_path: `${directory}/imobiliaria-aberta-v0.3.0.zip` },
     });
   });
 
@@ -538,7 +547,7 @@ describe("wizard automático: falha, retomada e desfazer", () => {
     expect(dirs).toHaveLength(2);
     expect(new Set(dirs).size).toBe(2);
     expect([...api.builds.values()].at(-1)?.body).toMatchObject({
-      source_options: { archive_path: `${dirs[1]}/open-real-estate-v0.2.0.zip` },
+      source_options: { archive_path: `${dirs[1]}/imobiliaria-aberta-v0.2.0.zip` },
     });
   });
 
@@ -568,7 +577,7 @@ describe("wizard automático: falha, retomada e desfazer", () => {
     const deleted = api.calls.filter((call) => call.method === "DELETE").map((call) => call.path);
     expect(deleted).toHaveLength(2);
     expect(deleted[0]).toMatch(
-      new RegExp(`^/api/hosting/v1/accounts/${ACCOUNT}/databases/${ACCOUNT}_ore`),
+      new RegExp(`^/api/hosting/v1/accounts/${ACCOUNT}/databases/${ACCOUNT}_imob`),
     );
     expect(deleted[1]).toBe("/api/hosting/v1/websites/imobiliariaexemplo.com.br");
     expect(w.window.localStorage.getItem(AUTO_STORAGE_KEY)).toBeNull();

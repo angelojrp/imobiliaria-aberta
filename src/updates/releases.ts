@@ -183,7 +183,7 @@ export function createUpdateChecker(options: UpdateCheckerOptions): UpdateChecke
     const response = await fetchFn(url, {
       headers: {
         accept: "application/vnd.github+json, application/json",
-        "user-agent": `open-real-estate/${installed}`,
+        "user-agent": `imobiliaria-aberta/${installed}`,
       },
       redirect: "error",
       signal: AbortSignal.timeout(CHECK_TIMEOUT_MS),

@@ -44,7 +44,17 @@ type El = {
 
 const DOMAIN = "imobiliariaexemplo.com.br";
 const OLD_ARCHIVE = "ore-release-v0.2.0-abc123/open-real-estate-v0.2.0.zip";
-const PATCH = { tag: "v0.2.1", migrations: false, config: false, security: false };
+/**
+ * A v0.2.1 já sai com o ZIP de nome novo (#327); a v0.2.0, instalada antes, vem
+ * sem `zip` e vale pelo nome antigo, como OLD_ARCHIVE.
+ */
+const PATCH = {
+  tag: "v0.2.1",
+  migrations: false,
+  config: false,
+  security: false,
+  zip: "imobiliaria-aberta-v0.2.1.zip",
+};
 const RELEASE = {
   repository: "angelojrp/imobiliaria-aberta",
   tag: "v0.2.1",
@@ -194,7 +204,7 @@ describe("wizard: atualizar um site já instalado", () => {
     expect(clone?.body).toEqual({
       repository_url: "https://github.com/angelojrp/imobiliaria-aberta.git",
       branch: "dist",
-      directory: expect.stringMatching(/^ore-release-v0\.2\.1-[a-z0-9]{6}$/),
+      directory: expect.stringMatching(/^imobiliaria-aberta-v0\.2\.1-[a-z0-9]{6}$/),
     });
     const build = [...api.builds.values()].at(-1);
     expect(build?.body).toEqual({
@@ -207,11 +217,12 @@ describe("wizard: atualizar um site já instalado", () => {
       package_manager: "npm",
       source_type: "archive",
       source_options: {
-        archive_path: `${directory}/open-real-estate-v0.2.1.zip`,
+        archive_path: `${directory}/imobiliaria-aberta-v0.2.1.zip`,
         message: "Imobiliária Aberta v0.2.1 (atualização de v0.2.0 pelo assistente)",
       },
     });
-    expect(api.liveArchive(DOMAIN)).toBe(`${directory}/open-real-estate-v0.2.1.zip`);
+    // A v0.2.0 no ar foi montada com os nomes antigos (OLD_ARCHIVE): a nova sai com os novos.
+    expect(api.liveArchive(DOMAIN)).toBe(`${directory}/imobiliaria-aberta-v0.2.1.zip`);
 
     // Pronto: versão nova, como conferir no painel, a anterior guardada e o token.
     expect(w.$("#u-done-lead").textContent).toBe(
@@ -427,7 +438,7 @@ describe("wizard: falha e retomada da atualização", () => {
     expect(directories).toHaveLength(2);
     expect(new Set(directories).size).toBe(2);
     expect(api.count("POST", /\/nodejs\/builds$/)).toBe(2);
-    expect(api.liveArchive(DOMAIN)).toBe(`${directories[1]}/open-real-estate-v0.2.1.zip`);
+    expect(api.liveArchive(DOMAIN)).toBe(`${directories[1]}/imobiliaria-aberta-v0.2.1.zip`);
   });
 
   it("para sem atualizar se a versão no ar mudou depois da revisão", async () => {
@@ -531,6 +542,7 @@ describe("wizard: versões e builds da atualização", () => {
       config: true,
       security: false,
       notes: { migrations: [], config: [] },
+      zip: "",
     });
     expect(parseReleases(undefined)).toEqual([]);
   });
@@ -560,6 +572,8 @@ describe("wizard: versões e builds da atualização", () => {
     expect(versionFromArchive(OLD_ARCHIVE)).toBe("v0.2.0");
     expect(versionFromArchive("open-real-estate-v1.2.3.zip")).toBe("v1.2.3");
     expect(versionFromArchive("open-real-estate-v1.2.3.zip.bak")).toBe("");
+    expect(versionFromArchive("pasta/imobiliaria-aberta-v1.2.3.zip")).toBe("v1.2.3");
+    expect(versionFromArchive("pasta/outro-v1.2.3.zip")).toBe("");
     expect(versionFromArchive(undefined)).toBe("");
     const builds = [
       { uuid: "a", state: "completed", created_at: "2026-11-30T10:00:00Z" },
@@ -721,7 +735,9 @@ describe("wizard: voltar à versão anterior", () => {
     // Confirmação antes de qualquer escrita.
     const before = api.calls.length;
     const updated = api.liveArchive(DOMAIN) ?? "";
-    expect(updated).toMatch(/^ore-release-v0\.2\.1-[a-z0-9]{6}\/open-real-estate-v0\.2\.1\.zip$/);
+    expect(updated).toMatch(
+      /^imobiliaria-aberta-v0\.2\.1-[a-z0-9]{6}\/imobiliaria-aberta-v0\.2\.1\.zip$/,
+    );
     w.$("#d-rollback-start").click();
     expect(w.current()).toBe("auto-rollback");
     expect(w.$("#steps").textContent).toContain("Voltando");
@@ -863,7 +879,8 @@ describe("wizard: voltar à versão anterior", () => {
     ]);
     const clone = api.calls.find((call) => call.path.endsWith("/git/repositories/deploy"));
     const directory = (clone?.body as { directory?: string } | undefined)?.directory ?? "";
-    expect(directory).toMatch(/^ore-release-v0\.2\.0-[a-z0-9]{6}$/);
+    // Pasta com o nome novo; o ZIP da v0.2.0, publicada antes da #327, tem o nome antigo.
+    expect(directory).toMatch(/^imobiliaria-aberta-v0\.2\.0-[a-z0-9]{6}$/);
     expect(api.liveArchive(DOMAIN)).toBe(`${directory}/open-real-estate-v0.2.0.zip`);
     expect(w.wizard.automatic.log.join("\n")).toContain("falhou");
   });
@@ -880,7 +897,7 @@ describe("wizard: voltar à versão anterior", () => {
     await vi.waitFor(() => expect(w.current()).toBe("auto-updated"));
     expect(api.count("POST", /\/git\/repositories\/deploy$/)).toBe(1);
     expect(api.liveArchive(DOMAIN)).toMatch(
-      /^ore-release-v0\.2\.0-[a-z0-9]{6}\/open-real-estate-v0\.2\.0\.zip$/,
+      /^imobiliaria-aberta-v0\.2\.0-[a-z0-9]{6}\/open-real-estate-v0\.2\.0\.zip$/,
     );
     expect(w.wizard.automatic.log.join("\n")).toContain("recusou o ZIP guardado");
   });
@@ -1018,6 +1035,15 @@ describe("wizard: revisão da volta e versão anterior", () => {
     expect(builtByAssistant("ore-release-v0.2.0-def456/open-real-estate-v0.2.1.zip")).toBe(false);
     expect(builtByAssistant("ore-release-v0.2.1-x/open-real-estate-v0.2.1.zip")).toBe(false);
     expect(builtByAssistant(undefined)).toBe(false);
+    // Nomes novos (#327), e as misturas de pasta e ZIP de antes e depois da troca.
+    expect(builtByAssistant("imobiliaria-aberta-v0.3.0-def456/imobiliaria-aberta-v0.3.0.zip")).toBe(
+      true,
+    );
+    expect(builtByAssistant("imobiliaria-aberta-v0.2.0-def456/open-real-estate-v0.2.0.zip")).toBe(
+      true,
+    );
+    expect(builtByAssistant("imobiliaria-aberta-v0.3.0.zip")).toBe(false);
+    expect(builtByAssistant("outro-v0.3.0-def456/imobiliaria-aberta-v0.3.0.zip")).toBe(false);
   });
 
   it("escolhe como anterior o build concluído mais recente de versão menor que a no ar", () => {

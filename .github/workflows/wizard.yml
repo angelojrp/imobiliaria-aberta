@@ -64,10 +64,14 @@ jobs:
           TAG=$(gh release view --repo "$GITHUB_REPOSITORY" --json tagName --jq .tagName 2>/dev/null || true)
           # Branch com o ZIP dessa versão, para a instalação automática (release.yml).
           # Sem ela, o wizard oferece só o caminho guiado.
+          # O ZIP tem o nome novo desde a #327; as versões anteriores, o antigo.
           DIST=""
-          if [ -n "$TAG" ] && gh api "repos/$GITHUB_REPOSITORY/contents/open-real-estate-$TAG.zip?ref=dist" --silent 2>/dev/null; then
-            DIST=dist
-          fi
+          for zip in "imobiliaria-aberta-$TAG.zip" "open-real-estate-$TAG.zip"; do
+            if [ -n "$TAG" ] && gh api "repos/$GITHUB_REPOSITORY/contents/$zip?ref=dist" --silent 2>/dev/null; then
+              DIST=dist
+              break
+            fi
+          done
           # Marcas de cada versão publicada (migrations, config, security), lidas
           # das seções das notas (scripts/release/marks.ts).
           gh api --paginate --slurp "repos/$GITHUB_REPOSITORY/releases" | npm run --silent release:marks > "$RUNNER_TEMP/versoes.json"

@@ -111,7 +111,9 @@ export function envVariables(text: string): Set<string> {
 }
 
 /** Marca das seções acrescentadas; evita repeti-las quando o job roda de novo. */
-export const NOTES_MARKER = "<!-- open-real-estate:notas -->";
+export const NOTES_MARKER = "<!-- imobiliaria-aberta:notas -->";
+/** Marca das releases publicadas antes da troca do nome (#327): também conta. */
+export const LEGACY_NOTES_MARKER = "<!-- open-real-estate:notas -->";
 
 export interface SectionsInput {
   /** Tag da versão anterior; undefined na primeira versão. */
@@ -202,7 +204,9 @@ export function releaseSections(input: SectionsInput): string {
  */
 export function mergeNotes(body: string, sections: string): string {
   const text = body.trim();
-  if (sections === "" || text.includes(NOTES_MARKER)) return `${text}\n`;
+  if (sections === "" || text.includes(NOTES_MARKER) || text.includes(LEGACY_NOTES_MARKER)) {
+    return `${text}\n`;
+  }
   const [first = "", ...rest] = text.split("\n");
   if (!first.startsWith("## ")) return `${sections}\n${text}\n`;
   return `${first}\n\n${sections}\n${rest.join("\n").replace(/^\n+/, "\n")}\n`;

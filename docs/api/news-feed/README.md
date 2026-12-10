@@ -5,7 +5,7 @@ Formato do arquivo que a instalação busca em `NEWS_FEED_URL` para mostrar as *
 ## A busca
 
 - `GET` no endereço exato de `NEWS_FEED_URL`, no máximo uma busca bem-sucedida por dia (dia de Brasília), no primeiro acesso do dia ao painel, depois da resposta. Depois de uma falha, a instalação tenta de novo uma hora depois.
-- Cabeçalhos: só `Accept: application/json` e `User-Agent: open-real-estate`. Sem querystring, cookie, `Authorization`, `Referer`, versão da aplicação nem cabeçalho condicional (`If-None-Match`, `If-Modified-Since`). O feed vem inteiro a cada busca.
+- Cabeçalhos: só `Accept: application/json` e `User-Agent: imobiliaria-aberta` (`open-real-estate` nas versões anteriores à [#327](../../adr/adr-015-identidade-do-projeto.md#troca-dos-identificadores-antigos-327)). Sem querystring, cookie, `Authorization`, `Referer`, versão da aplicação nem cabeçalho condicional (`If-None-Match`, `If-Modified-Since`). O feed vem inteiro a cada busca.
 - Redirecionamento é tratado como erro. Tempo-limite de 3 segundos e resposta de até 256 KiB.
 - O serviço não grava o IP nem os cabeçalhos dessas requisições e não as usa para contar instalações ([ADR-014 §9](../../adr/adr-014-novidades-e-estatisticas-da-instalacao.md#9-o-que-a-instalação-exige-do-serviço-do-projeto)).
 
@@ -15,13 +15,14 @@ A resposta é um JSON (`$defs.Envelope`):
 
 ```json
 {
-  "format": "ore-signed-json",
+  "format": "imobiliaria-aberta/signed-json",
   "keyId": "2026-12",
   "payload": "{\"version\":\"1.0\",\"generatedAt\":\"2026-12-04T12:00:00Z\",\"expiresAt\":\"2026-12-18T12:00:00Z\",\"items\":[]}",
   "signature": "<Ed25519 dos bytes UTF-8 de payload, em base64url sem preenchimento>"
 }
 ```
 
+- `format` é `imobiliaria-aberta/signed-json`. A instalação também aceita o nome anterior à #327, `ore-signed-json`, que é o único que as versões anteriores conhecem.
 - `payload` é o feed em JSON **como texto**. A assinatura vale para os bytes UTF-8 desse texto, sem canonicalização: a instalação confere a assinatura antes de ler o conteúdo.
 - `keyId` escolhe a chave pública. As chaves aceitas ficam no código, em [`src/news/trust.ts`](../../../src/news/trust.ts) (`NEWS_PUBLIC_KEYS`), no máximo duas ao mesmo tempo, para a troca de chave. Hoje a lista está vazia: a versão que ligar o serviço do projeto acrescenta a chave e o novo padrão de `NEWS_FEED_URL`.
 - O feed inteiro é descartado com `keyId` desconhecido, assinatura que não confere, envelope fora do formato, `payload` fora do schema, MAJOR mais novo que o da instalação, `expiresAt` vencido, `generatedAt` mais de um dia no futuro ou anterior ao do feed guardado. O feed guardado continua valendo, e o log registra só o motivo.

@@ -4,7 +4,7 @@
 # carrega as variáveis do site no build; o .npmrc mantém as dependências de
 # desenvolvimento, #118), build e carga por require(). Usado pelo release.yml.
 #
-#   sh scripts/release-zip.sh <ref> <pasta>   cria <pasta>/open-real-estate-<ref>.zip
+#   sh scripts/release-zip.sh <ref> <pasta>   cria <pasta>/imobiliaria-aberta-<ref>.zip
 #
 # Precisa de git, jq, unzip e docker.
 set -eu
@@ -17,7 +17,7 @@ mkdir -p "$out"
 # Caminho absoluto: o docker run -v trata um caminho relativo como nome de
 # volume, e o release.yml passa a pasta relativa "dist".
 out=$(cd "$out" && pwd -P)
-zip="$out/open-real-estate-$name.zip"
+zip="$out/imobiliaria-aberta-$name.zip"
 git archive --format=zip --output "$zip" "$ref"
 
 # Pasta temporária própria para a conferência, apagada ao sair. Fica dentro

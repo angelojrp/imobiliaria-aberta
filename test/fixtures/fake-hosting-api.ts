@@ -258,7 +258,8 @@ export class FakeHostingApi {
   private archiveExists(archive: string) {
     const [folder = "", file = ""] = archive.split("/");
     if (this.missingFolders.has(folder)) return false;
-    const tag = file.match(/^open-real-estate-(v\d+\.\d+\.\d+)\.zip$/)?.[1] ?? "";
+    const tag =
+      file.match(/^(?:imobiliaria-aberta|open-real-estate)-(v\d+\.\d+\.\d+)\.zip$/)?.[1] ?? "";
     return !this.freshFolders.has(folder) || this.distTags === null || this.distTags.includes(tag);
   }
 

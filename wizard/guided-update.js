@@ -11,7 +11,14 @@
 // Segurança: os valores das variáveis ficam só na memória desta página; nada
 // do roteiro vai para o armazenamento do navegador nem para o endereço.
 import { checkBaseUrl, quoteEnvValue } from "./lib/config.js";
-import { configChanges, normalizeTag, notesUrl, reviewUpdate, zipUrl } from "./lib/releases.js";
+import {
+  configChanges,
+  normalizeTag,
+  notesUrl,
+  reviewUpdate,
+  zipName,
+  zipUrl,
+} from "./lib/releases.js";
 
 /** Roteiro de atualização, para os casos que o assistente não atualiza sozinho. */
 export const UPDATE_GUIDE =
@@ -443,8 +450,8 @@ export function createGuidedUpdate(deps) {
 
   function renderPublish() {
     const link = $("#g-zip");
-    const file = `open-real-estate-${route.tag}.zip`;
-    link.href = zipUrl(release.repository, route.tag);
+    const file = zipName(release.releases, route.tag);
+    link.href = zipUrl(release.repository, route.tag, release.releases);
     link.textContent = `Baixar ${file}`;
     fillList("#g-publish-steps", route.adapter.updateSteps.publish);
     $("#g-built").checked = built;
@@ -513,8 +520,8 @@ export function createGuidedUpdate(deps) {
     publish.append(
       doc.createTextNode(`Publique de novo a versão anterior, a ${route.fromTag}: `),
       external(
-        zipUrl(release.repository, route.fromTag),
-        `baixe open-real-estate-${route.fromTag}.zip`,
+        zipUrl(release.repository, route.fromTag, release.releases),
+        `baixe ${zipName(release.releases, route.fromTag)}`,
       ),
       doc.createTextNode(" e envie com as mesmas opções."),
     );

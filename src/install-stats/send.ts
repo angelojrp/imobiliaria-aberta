@@ -28,7 +28,7 @@ const IDLE_CHECK_MS = 10 * 60 * 1000;
 /** Cabeçalhos do envio: só estes, iguais em toda instalação. */
 export const STATS_REQUEST_HEADERS = {
   "content-type": "application/json",
-  "user-agent": "open-real-estate",
+  "user-agent": "imobiliaria-aberta",
 } as const;
 
 /** Semana reivindicada e a última tentativa (install_stats.send). */
