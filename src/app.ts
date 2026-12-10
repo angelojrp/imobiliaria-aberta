@@ -25,6 +25,7 @@ import {
   CLIENT_METADATA_MAX_BYTES,
   CLIENT_METADATA_TIMEOUT_MS,
 } from "./marketplace/client-metadata.js";
+import { statusFetcher } from "./marketplace/status.js";
 import { createStorage, type MediaStorage } from "./media/storage.js";
 import { safeFetchJson } from "./net/safe-fetch.js";
 import { createNewsFeed, type NewsFeedService } from "./news/fetch.js";
@@ -433,6 +434,8 @@ export async function buildApp(
     marketplaceUrl,
     demo: config.DEMO_MODE,
     ...(fetch ? { fetch } : {}),
+    // Status da aprovação do marketplace (#332), com as proteções de rede da descoberta.
+    fetchStatus: statusFetcher(safeFetch, config.NODE_ENV === "production"),
     prefix: "/painel",
   });
 

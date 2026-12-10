@@ -246,6 +246,15 @@ export const marketplaceConnections = mysqlTable(
     status: varchar("status", { length: 16 }),
     statusMessage: varchar("status_message", { length: 500 }),
     statusCheckedAt: datetime("status_checked_at", { fsp: 3 }),
+    /** Link "Concluir no marketplace" da última resposta (https, na origem do client_id). */
+    statusActionUrl: varchar("status_action_url", { length: 2000 }),
+    /** Quando o marketplace diz que o status mudou (updated_at da resposta). */
+    statusUpdatedAt: datetime("status_updated_at", { fsp: 3 }),
+    /**
+     * Última tentativa de consulta, com ou sem sucesso. Limita a frequência
+     * (5 minutos por conexão); depois do status_checked_at, a consulta falhou.
+     */
+    statusAttemptedAt: datetime("status_attempted_at", { fsp: 3 }),
     createdAt: datetime("created_at", { fsp: 3 }).notNull(),
     /** Última consulta aceita, gravada no máximo a cada alguns minutos. */
     lastUsedAt: datetime("last_used_at", { fsp: 3 }),
