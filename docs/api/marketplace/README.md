@@ -2,7 +2,7 @@
 
 Esta especificação descreve como um **marketplace** se conecta a uma instalação da Imobiliária Aberta para ler o feed de ofertas. Ela basta para implementar o lado do marketplace sem ler o código da instalação. As decisões e os motivos estão no [ADR-019](../../adr/adr-019-conexao-a-marketplaces-por-oauth.md).
 
-> **Situação.** Versão 1, proposta na #329. O lado da instalação será implementado nas issues #331 (várias conexões), #323 (servidor de autorização), #332 (status) e #333 (início pelo painel). Até lá, a instalação oferece a conexão da #206, descrita no [guia do feed](../README.md#conectar).
+> **Situação.** Versão 1, proposta na #329. A instalação já guarda várias conexões, cada uma com a própria chave (#331). O resto do lado da instalação será implementado nas issues #323 (servidor de autorização), #332 (status) e #333 (início pelo painel). Até lá, a instalação oferece a conexão da #206 e a conexão manual, descritas no [guia do feed](../README.md#conectar).
 
 Neste documento, **precisa** indica obrigação, **recomenda-se** indica uma prática que só deve ser diferente com motivo, e **pode** indica uma opção.
 

@@ -2,13 +2,15 @@
 
 > O feed VRSync para os portais (#174) tem guia próprio: [`vrsync/`](vrsync/README.md). O formato da exportação dos dados do site (#25) está em [`site-export/`](site-export/README.md). O feed de Novidades que o site busca no projeto (#204) está em [`news-feed/`](news-feed/README.md). As consultas de agentes de IA por MCP (#30) estão em [`agents/`](agents/README.md). O envio das estatísticas anônimas da instalação (#205) está em [`install-stats/`](install-stats/README.md). O "Entrar com Google" pelo provedor de identidade (#37, #330) usa OpenID Connect, e o que o provedor precisa oferecer está no [ADR-003](../adr/adr-003-autenticacao-do-painel.md#o-que-o-provedor-de-identidade-precisa-oferecer). O provedor de identidade não é marketplace e não lê o feed.
 
-> **Conexão a vários marketplaces.** O protocolo de conexão pelo OAuth 2.0, com a instalação como servidor de autorização, está especificado em [`marketplace/`](marketplace/README.md) ([ADR-019](../adr/adr-019-conexao-a-marketplaces-por-oauth.md), #329). Ele substitui a conexão por redirecionamento descrita abaixo quando for implementado (#331, #323, #332 e #333). O feed não muda.
+> **Conexão a vários marketplaces.** O protocolo de conexão pelo OAuth 2.0, com a instalação como servidor de autorização, está especificado em [`marketplace/`](marketplace/README.md) ([ADR-019](../adr/adr-019-conexao-a-marketplaces-por-oauth.md), #329). Ele substitui a conexão por redirecionamento descrita abaixo quando for implementado (#323, #332 e #333). Desde a #331, o site guarda várias conexões, cada uma com a própria chave. O feed não muda.
 
 Contrato que cada instalação oferece ao marketplace ([ADR-004](../adr/adr-004-conexao-com-o-marketplace.md), #27). O documento normativo é o [OpenAPI 3.1](marketplace-feed-v1.openapi.json), gerado dos schemas de [`src/marketplace/contract.ts`](../../src/marketplace/contract.ts). Este guia resume o uso.
 
 ## Conectar
 
-A chave (`ore_feed_...`) é de somente leitura. O site guarda só o hash dela. Se o dono trocar a chave ou desligar a conexão, a chave antiga deixa de valer na hora. Há dois caminhos para ela chegar ao marketplace.
+A chave é de somente leitura e opaca: trate-a como um texto de até 255 caracteres, sem conferir prefixo nem formato. As chaves novas começam com `imobiliaria_aberta_feed_`, e as emitidas antes da #331, com `ore_feed_`, continuam valendo. O site guarda só o hash dela.
+
+Cada conexão tem a própria chave: o site se conecta a até 10 marketplaces ao mesmo tempo, com uma conexão por origem (#331, [ADR-019](../adr/adr-019-conexao-a-marketplaces-por-oauth.md#6-uma-conexão-por-origem-do-client_id)). Se o dono desligar uma conexão, ou se a mesma origem conectar de novo, a chave anterior dela deixa de valer na hora, e as das outras conexões continuam. Há dois caminhos para a chave chegar ao marketplace.
 
 ### Por redirecionamento (#206)
 
@@ -40,7 +42,7 @@ Com `MARKETPLACE_URL` configurado no site, a chave vai direto do site para o mar
    &client_id=https%3A%2F%2Fimobiliaria-exemplo.test%2Foauth%2Fclient-metadata.json
    &redirect_uri=https%3A%2F%2Fimobiliaria-exemplo.test%2Fpainel%2Fmarketplace%2Fretorno
    &feed_url=https%3A%2F%2Fimobiliaria-exemplo.test%2Fapi%2Fmarketplace%2Fv1%2Foffers
-   &feed_token=ore_feed_...
+   &feed_token=imobiliaria_aberta_feed_...
    ```
 
    O marketplace confere o código (uso único, validade, `client_id`, `redirect_uri` e o PKCE), guarda o endereço e a chave e responde `2xx`. Código reutilizado, vencido ou que não confere: `400` com `{"error": "invalid_grant"}`. A chave só passa a valer no site depois do `2xx`; o site não segue redirecionamentos nesta chamada.
@@ -49,7 +51,7 @@ Com `MARKETPLACE_URL` configurado no site, a chave vai direto do site para o mar
 
 Para marketplaces que não oferecem o redirecionamento, ou com o site sem `MARKETPLACE_URL`:
 
-1. O dono do site abre **Marketplace** no painel e gera a chave ("Conectar ao marketplace" ou, com `MARKETPLACE_URL`, "Gerar chave para copiar").
+1. O dono do site abre **Marketplace** no painel, dá um nome à conexão (por exemplo, o nome do marketplace) e clica em "Gerar chave para copiar". Cada vez cria uma conexão manual nova, sem origem.
 2. O painel mostra uma vez a chave e o endereço do feed (`https://<site>/api/marketplace/v1/offers`).
 3. O dono informa os dois no marketplace.
 
@@ -58,13 +60,13 @@ Para marketplaces que não oferecem o redirecionamento, ou com o site sem `MARKE
 ```http
 GET /api/marketplace/v1/offers HTTP/1.1
 Host: imobiliaria-exemplo.test
-Authorization: Bearer ore_feed_AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA
+Authorization: Bearer imobiliaria_aberta_feed_AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA
 ```
 
 | Resposta | Significado | O que o marketplace faz |
 | --- | --- | --- |
 | `200` | Feed completo, numa resposta só. | Substitui as ofertas do site pelas da lista. A oferta que saiu da lista foi retirada, ficou indisponível ou deixou de ser divulgada. |
-| `401` | Chave ausente, desconhecida ou revogada. | Retira todas as ofertas do site. |
+| `401` | Chave ausente, desconhecida ou revogada (conexão desligada ou com a chave trocada). | Retira todas as ofertas do site. |
 | `429` | Mais de 60 consultas por minuto com a mesma chave. | Espera os segundos de `retry-after`. |
 
 A resposta sai com `Cache-Control: no-store`. A chave nunca é aceita na URL.

@@ -11,7 +11,7 @@ As variáveis citadas aqui são definidas no painel da hospedagem, como as do [r
 | Aviso de versão nova | o site busca | sim | a versão instalada, no `User-Agent` | `UPDATE_CHECK_URL` vazia |
 | Link do assistente de atualização | você clica | não | o domínio e a versão, na URL | `UPDATE_WIZARD_URL` vazia |
 | Entrar com Google pelo provedor de identidade | você entra | não, depende de `IDENTITY_PROVIDER_URL` | o pedido de login | `IDENTITY_PROVIDER_URL` e `MARKETPLACE_URL` vazias |
-| Conexão ao marketplace | o marketplace lê | não: só depois que você conecta | as ofertas marcadas para divulgação e a versão instalada; ao conectar por redirecionamento, a chave e o endereço do feed | desconectar no painel |
+| Conexão a marketplaces | cada marketplace conectado lê | não: só depois que você conecta | as ofertas marcadas para divulgação e a versão instalada; ao conectar por redirecionamento, a chave e o endereço do feed | desligar a conexão no painel |
 | Agentes de IA | o agente lê | não: só depois que você liga | as ofertas liberadas e os contatos públicos do site | desligar em **Painel → Google e portais → Agentes de IA** |
 | Novidades do projeto | o site busca | sim | nada além do pedido | `NEWS_FEED_URL` vazia |
 | Estatísticas anônimas | o site envia | **não**: só se você escolher "Informar" | a lista fechada abaixo | desligar em **Painel → Configurações → Estatísticas anônimas**, ou `STATS_URL` vazia |
@@ -30,7 +30,7 @@ O **Entrar com Google** passa por um provedor de identidade, um serviço que faz
 
 ## Marketplace
 
-- **A conexão ao marketplace** começa desligada. Depois que você conecta, o marketplace lê o feed das ofertas publicadas, disponíveis e marcadas para divulgação, sem proprietário, contatos, visitas, usuários nem estatísticas, e com a versão da Imobiliária Aberta instalada ([ADR-004](../adr/adr-004-conexao-com-o-marketplace.md), [o que o feed leva](../api/README.md#conteúdo)). Com `MARKETPLACE_URL` e um marketplace que ofereça o redirecionamento, você conecta assim: aprova no marketplace e o site entrega a ele a chave e o endereço do feed numa chamada direta, sem mostrar a chave na tela. Nos outros casos, você copia a chave e a informa no marketplace. Você desconecta quando quiser, na tela **Marketplace** ou em **Segurança**.
+- **A conexão a marketplaces** começa desligada. Depois que você conecta, cada marketplace lê o feed das ofertas publicadas, disponíveis e marcadas para divulgação, sem proprietário, contatos, visitas, usuários nem estatísticas, e com a versão da Imobiliária Aberta instalada ([ADR-004](../adr/adr-004-conexao-com-o-marketplace.md), [o que o feed leva](../api/README.md#conteúdo)). Com `MARKETPLACE_URL` e um marketplace que ofereça o redirecionamento, você conecta assim: aprova no marketplace e o site entrega a ele a chave e o endereço do feed numa chamada direta, sem mostrar a chave na tela. Nos outros casos, você dá um nome à conexão, copia a chave e a informa no marketplace. Você pode conectar até 10 marketplaces, cada um com a própria chave, e desligar cada conexão quando quiser, na tela **Marketplace** ou em **Equipe e usuários**: as outras continuam.
 
 ## Agentes de IA
 

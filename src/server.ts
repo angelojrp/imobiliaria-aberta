@@ -15,7 +15,7 @@ async function main() {
   let migrationError: unknown;
   if (config.MIGRATE_ON_START) {
     try {
-      await runMigrations(db);
+      await runMigrations(db, { marketplaceUrl: config.MARKETPLACE_URL });
     } catch (error) {
       migrationError = error;
       console.error(

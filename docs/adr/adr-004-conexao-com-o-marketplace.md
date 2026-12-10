@@ -47,7 +47,7 @@ Esta seção registra como a #27 implementou a decisão. É uma proposta para re
 Como o marketplace ainda não existe, a credencial nasce na instalação e o dono a leva até o marketplace:
 
 1. O dono abre **Marketplace** no painel (`/painel/marketplace`, só o dono) e clica em "Conectar ao marketplace". Sem esse clique, não há credencial e o feed recusa toda consulta: a conexão começa desligada.
-2. A instalação gera uma chave aleatória de 256 bits (`ore_feed_` + 43 caracteres base64url), mostra-a **uma única vez**, junto com o endereço do feed, e guarda só o SHA-256 (`marketplace_credentials`). A chave nunca vai para a URL nem para o log.
+2. A instalação gera uma chave aleatória de 256 bits (`ore_feed_` + 43 caracteres base64url), mostra-a **uma única vez**, junto com o endereço do feed, e guarda só o SHA-256 (`marketplace_credentials`). A chave nunca vai para a URL nem para o log. *(Desde a #331, as chaves novas começam com `imobiliaria_aberta_feed_`, e as `ore_feed_` continuam aceitas: [ADR-019 §12](adr-019-conexao-a-marketplaces-por-oauth.md#12-prefixo-das-chaves-novas).)*
 3. O dono cola o endereço do site e a chave no marketplace, que é onde aprova a conexão.
 4. Há no máximo uma chave ativa. "Trocar a chave" revoga a anterior na mesma transação. *(Substituído pelo [ADR-019](adr-019-conexao-a-marketplaces-por-oauth.md#6-uma-conexão-por-origem-do-client_id): uma chave por conexão, até 10 conexões.)*
 5. Revogar (em Marketplace ou na tela Usuários) grava `revoked_at`; a consulta seguinte recebe 401, e o marketplace retira as ofertas.
