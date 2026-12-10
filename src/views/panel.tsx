@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import type { PropsWithChildren } from "@kitajs/html";
 import type { FastifyReply, FastifyRequest } from "fastify";
 import type { PanelContext } from "../auth/fastify.js";
@@ -8,6 +9,16 @@ import { Layout } from "./layout.js";
 
 /** Script que troca a página de confirmação por um <dialog> (melhoria progressiva). */
 export const CONFIRM_SCRIPT = "/assets/confirmar.js";
+
+/**
+ * Avisos no celular (#234, ADR-022): ativa a notificação na tela "Avisos no
+ * celular" e, em todo o painel, confere a inscrição do aparelho com a sessão
+ * atual e a desfaz ao sair (melhoria progressiva).
+ */
+export const PUSH_SCRIPT = "/assets/avisos-celular.js";
+
+/** Tela "Avisos no celular" (#234), aberta por Minha conta. */
+export const PUSH_PATH = "/painel/avisos-no-celular";
 
 /** Aviso fixo do painel e do instalador quando não há e-mail de envio (issue #106). */
 export const EMAIL_MISSING_WARNING =
@@ -28,6 +39,12 @@ export interface PanelShell {
   countNewContacts: () => Promise<number>;
   /** Site de demonstração (#224): perfil em uso e próxima restauração; null fora dele. */
   demo: { name: string; nextRestoreAt: number } | null;
+  /**
+   * Marca da sessão para a conferência dos avisos no celular (#234): o script
+   * confere a inscrição do aparelho uma vez por sessão. Não é o id nem o token
+   * da sessão. null para quem não recebe o aviso (assistente) e na demonstração.
+   */
+  pushSync: string | null;
 }
 
 export function panelShell(
@@ -48,6 +65,10 @@ export function panelShell(
     demo: request.server.demo
       ? { name: panel.user.name, nextRestoreAt: request.server.demo.nextRestoreAt() }
       : null,
+    pushSync:
+      panel.user.role === "assistant" || request.server.demo
+        ? null
+        : createHash("sha256").update(`push-sync:${panel.session.id}`).digest("hex").slice(0, 16),
   };
 }
 
@@ -263,14 +284,24 @@ export function PanelPage({
   return (
     <Layout
       title={`${title} · ${shell.siteName}`}
-      scripts={[...scripts, CONFIRM_SCRIPT, ERRORS_SCRIPT, NOTICES_SCRIPT]}
+      scripts={[
+        ...scripts,
+        CONFIRM_SCRIPT,
+        ERRORS_SCRIPT,
+        NOTICES_SCRIPT,
+        ...(shell.pushSync ? [PUSH_SCRIPT] : []),
+      ]}
       edgeToEdge
       appName={shell.siteName}
     >
       <a class="skip" href="#conteudo">
         Pular para o conteúdo
       </a>
-      <div class="pn">
+      <div
+        class="pn"
+        data-push-sync={shell.pushSync ?? undefined}
+        data-csrf={shell.pushSync ? shell.csrf : undefined}
+      >
         <aside class="pn-side">
           <a class="brand" href="/painel">
             <span class="stack pn-brand">

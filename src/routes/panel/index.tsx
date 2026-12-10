@@ -62,6 +62,7 @@ import { neighborhoodPanelRoutes } from "./neighborhoods.js";
 import { newsPanelRoutes } from "./news.js";
 import { portalPanelRoutes } from "./portals.js";
 import { profileRoutes } from "./profile.js";
+import { pushPanelRoutes } from "./push.js";
 import { securityRoutes } from "./security.js";
 import { settingsPanelRoutes } from "./settings.js";
 import { siteRoutes } from "./site.js";
@@ -516,4 +517,13 @@ export async function panelRoutes(app: FastifyInstance, opts: PanelOptions): Pro
   await app.register(profileRoutes, { db, site, storage, prefix: "/perfil" });
   // Instalar no celular (#233, ADR-021): todos os papéis, aberta por Minha conta.
   await app.register(appInstallRoutes, { site, baseUrl, prefix: "/aplicativo" });
+  // Avisos no celular (#234, ADR-022): dono e corretor, aberta por Minha conta.
+  await app.register(pushPanelRoutes, {
+    db,
+    site,
+    push: app.push,
+    secret,
+    baseUrl,
+    prefix: "/avisos-no-celular",
+  });
 }

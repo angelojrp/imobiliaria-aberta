@@ -1,5 +1,5 @@
 import { lookup as dnsLookup } from "node:dns";
-import { request as httpRequest } from "node:http";
+import { request as httpRequest, type IncomingMessage } from "node:http";
 import { request as httpsRequest } from "node:https";
 import { BlockList, isIP } from "node:net";
 
@@ -22,7 +22,8 @@ import { BlockList, isIP } from "node:net";
  * - tempo-limite total curto e corpo com tamanho máximo;
  * - Content-Type `application/json` (ou `+json`).
  *
- * Não depende do marketplace: serve a quem precisar de JSON externo.
+ * Não depende do marketplace: serve a quem precisar de JSON externo. O envio
+ * por POST ({@link safePost}) usa a mesma conexão protegida.
  */
 
 /** Motivo da recusa; a tela mostra a mensagem de {@link safeFetchMessage}. */
@@ -218,17 +219,31 @@ function isJsonContentType(value: string | undefined): boolean {
   return type === "application/json" || (type.startsWith("application/") && type.endsWith("+json"));
 }
 
+/** O que as duas chamadas (GET de JSON e POST de bytes) pedem à conexão protegida. */
+interface GuardedRequest {
+  method: "GET" | "POST";
+  headers: Record<string, string>;
+  body?: Buffer;
+}
+
+type Finish<T> = (error: SafeFetchError | null, value?: T) => void;
+
 /**
- * Busca um documento JSON e o devolve já lido. Falha sempre com
- * {@link SafeFetchError}: o código diz o que mostrar na tela.
+ * Abre a conexão com as proteções de rede (https, IP conferido na conexão, sem
+ * agente compartilhado, tempo-limite) e entrega a resposta a `onResponse`, que
+ * termina com `finish`. Falha sempre com {@link SafeFetchError}.
  */
-export async function safeFetchJson(address: string, options: SafeFetchOptions): Promise<unknown> {
+async function guardedRequest<T>(
+  address: string,
+  options: SafeFetchOptions,
+  { method, headers, body }: GuardedRequest,
+  onResponse: (response: IncomingMessage, finish: Finish<T>) => void,
+): Promise<T> {
   const doubles = options.localDoubles;
   if (doubles && options.production) {
     throw new Error("safe-fetch: dublês locais não valem em produção.");
   }
   const timeoutMs = options.timeoutMs ?? SAFE_FETCH_TIMEOUT_MS;
-  const maxBytes = options.maxBytes ?? SAFE_FETCH_MAX_BYTES;
 
   let url: URL;
   try {
@@ -255,11 +270,11 @@ export async function safeFetchJson(address: string, options: SafeFetchOptions):
       dnsLookup(hostname, { all: true }, callback);
     });
 
-  return await new Promise<unknown>((done, fail) => {
+  return await new Promise<T>((done, fail) => {
     let settled = false;
     let blocked = false;
     let timer: NodeJS.Timeout | undefined;
-    const finish = (error: SafeFetchError | null, value?: unknown) => {
+    const finish: Finish<T> = (error, value) => {
       if (settled) return;
       settled = true;
       clearTimeout(timer);
@@ -267,7 +282,7 @@ export async function safeFetchJson(address: string, options: SafeFetchOptions):
         request?.destroy();
         fail(error);
       } else {
-        done(value);
+        done(value as T);
       }
     };
 
@@ -298,12 +313,7 @@ export async function safeFetchJson(address: string, options: SafeFetchOptions):
     try {
       request = send(
         url,
-        {
-          method: "GET",
-          headers: { ...options.headers, accept: "application/json" },
-          lookup,
-          agent: false,
-        } as Parameters<typeof httpRequest>[1],
+        { method, headers, lookup, agent: false } as Parameters<typeof httpRequest>[1],
         (response) => {
           const status = response.statusCode ?? 0;
           if (status >= 300 && status < 400) {
@@ -311,41 +321,7 @@ export async function safeFetchJson(address: string, options: SafeFetchOptions):
             finish(new SafeFetchError("redirect", status));
             return;
           }
-          if (status < 200 || status >= 300) {
-            response.resume();
-            finish(new SafeFetchError("http-error", status));
-            return;
-          }
-          if (!isJsonContentType(response.headers["content-type"])) {
-            response.resume();
-            finish(new SafeFetchError("unsupported-content-type"));
-            return;
-          }
-          const declared = Number(response.headers["content-length"]);
-          if (Number.isFinite(declared) && declared > maxBytes) {
-            response.resume();
-            finish(new SafeFetchError("too-large"));
-            return;
-          }
-          const chunks: Buffer[] = [];
-          let size = 0;
-          response.on("data", (chunk: Buffer) => {
-            size += chunk.length;
-            if (size > maxBytes) {
-              finish(new SafeFetchError("too-large"));
-              return;
-            }
-            chunks.push(chunk);
-          });
-          response.on("end", () => {
-            try {
-              finish(null, JSON.parse(Buffer.concat(chunks).toString("utf8")));
-            } catch {
-              finish(new SafeFetchError("invalid-document"));
-            }
-          });
-          response.on("error", () => finish(new SafeFetchError("network")));
-          response.on("aborted", () => finish(new SafeFetchError("network")));
+          onResponse(response, finish);
         },
       );
     } catch {
@@ -354,6 +330,90 @@ export async function safeFetchJson(address: string, options: SafeFetchOptions):
     }
     timer = setTimeout(() => finish(new SafeFetchError("timeout")), timeoutMs);
     request.on("error", () => finish(new SafeFetchError(blocked ? "private-address" : "network")));
-    request.end();
+    request.end(body);
   });
+}
+
+/**
+ * Busca um documento JSON e o devolve já lido. Falha sempre com
+ * {@link SafeFetchError}: o código diz o que mostrar na tela.
+ */
+export async function safeFetchJson(address: string, options: SafeFetchOptions): Promise<unknown> {
+  const maxBytes = options.maxBytes ?? SAFE_FETCH_MAX_BYTES;
+  return guardedRequest<unknown>(
+    address,
+    options,
+    { method: "GET", headers: { ...options.headers, accept: "application/json" } },
+    (response, finish) => {
+      const status = response.statusCode ?? 0;
+      if (status < 200 || status >= 300) {
+        response.resume();
+        finish(new SafeFetchError("http-error", status));
+        return;
+      }
+      if (!isJsonContentType(response.headers["content-type"])) {
+        response.resume();
+        finish(new SafeFetchError("unsupported-content-type"));
+        return;
+      }
+      const declared = Number(response.headers["content-length"]);
+      if (Number.isFinite(declared) && declared > maxBytes) {
+        response.resume();
+        finish(new SafeFetchError("too-large"));
+        return;
+      }
+      const chunks: Buffer[] = [];
+      let size = 0;
+      response.on("data", (chunk: Buffer) => {
+        size += chunk.length;
+        if (size > maxBytes) {
+          finish(new SafeFetchError("too-large"));
+          return;
+        }
+        chunks.push(chunk);
+      });
+      response.on("end", () => {
+        try {
+          finish(null, JSON.parse(Buffer.concat(chunks).toString("utf8")));
+        } catch {
+          finish(new SafeFetchError("invalid-document"));
+        }
+      });
+      response.on("error", () => finish(new SafeFetchError("network")));
+      response.on("aborted", () => finish(new SafeFetchError("network")));
+    },
+  );
+}
+
+/** Corpo máximo de um envio por {@link safePost}: uma mensagem de Web Push tem até 4 KiB. */
+export const SAFE_POST_MAX_BYTES = 8 * 1024;
+
+/**
+ * Envia bytes por POST a um endereço que um terceiro informou (o endereço do
+ * aparelho no serviço de notificação do navegador, #234) e devolve só o status
+ * da resposta: o corpo é descartado sem ser lido. Vale tudo o que vale para
+ * {@link safeFetchJson} (https, IP conferido na conexão, sem redirecionamento,
+ * tempo-limite). Status fora de 2xx **não** é erro aqui: quem chama decide
+ * (404 e 410 dizem que o aparelho saiu). Nunca envia cookie.
+ */
+export async function safePost(
+  address: string,
+  body: Buffer,
+  options: SafeFetchOptions,
+): Promise<{ status: number }> {
+  if (body.length > SAFE_POST_MAX_BYTES) throw new SafeFetchError("too-large");
+  return guardedRequest<{ status: number }>(
+    address,
+    options,
+    {
+      method: "POST",
+      headers: { ...options.headers, "content-length": String(body.length) },
+      body,
+    },
+    (response, finish) => {
+      // O corpo da resposta não interessa: a conexão fecha sem que ele seja lido.
+      finish(null, { status: response.statusCode ?? 0 });
+      response.destroy();
+    },
+  );
 }

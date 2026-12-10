@@ -170,7 +170,8 @@ export const weeklyDigests = mysqlTable("weekly_digests", {
 
 /**
  * Avisos de contato novo (#232), por pessoa. Sem linha, o aviso por e-mail
- * fica ligado. O aviso no celular (#234) acrescenta a coluna do seu canal.
+ * fica ligado. O aviso no celular (#234) não tem coluna aqui: ele é ligado por
+ * aparelho, em `push_subscriptions`.
  */
 export const contactAlertPreferences = mysqlTable("contact_alert_preferences", {
   userId: varchar("user_id", { length: 36 })
@@ -180,6 +181,39 @@ export const contactAlertPreferences = mysqlTable("contact_alert_preferences", {
   email: boolean("email").notNull(),
   updatedAt: datetime("updated_at", { fsp: 3 }).notNull(),
 });
+
+/**
+ * Aparelhos que recebem o aviso de contato novo pela notificação do navegador
+ * (#234, ADR-022): uma linha por sessão do painel em que a pessoa tocou em
+ * "Receber avisos neste celular". O endereço (`endpoint`) e a chave `p256dh`
+ * vêm do navegador; o segredo `auth` fica cifrado com encryptSecret. A linha
+ * some com a sessão (sair, encerrar a sessão) e com o usuário (remover o
+ * acesso), em cascata. Não entra na exportação.
+ */
+export const pushSubscriptions = mysqlTable(
+  "push_subscriptions",
+  {
+    id: varchar("id", { length: 36 }).primaryKey(),
+    userId: varchar("user_id", { length: 36 })
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    /** Sessão do painel naquele aparelho; no máximo um aparelho por sessão. */
+    sessionId: varchar("session_id", { length: 36 })
+      .notNull()
+      .unique()
+      .references(() => sessions.id, { onDelete: "cascade" }),
+    /** Endereço do aparelho no serviço de notificação do navegador (lista fechada de serviços). */
+    endpoint: text("endpoint").notNull(),
+    /** SHA-256 do endereço, em hexadecimal: um aparelho tem uma linha só. */
+    endpointHash: char("endpoint_hash", { length: 64 }).notNull().unique(),
+    /** Chave pública ECDH do aparelho, em base64url (65 bytes). */
+    p256dh: varchar("p256dh", { length: 100 }).notNull(),
+    /** Segredo de autenticação do aparelho, cifrado (formato de encryptSecret). */
+    authEncrypted: varchar("auth_encrypted", { length: 255 }).notNull(),
+    createdAt: datetime("created_at", { fsp: 3 }).notNull(),
+  },
+  (table) => [index("push_subscriptions_user_id_idx").on(table.userId)],
+);
 
 /**
  * Novidades já lidas (ADR-014 §4, #204), por pessoa. A marca fica só no banco

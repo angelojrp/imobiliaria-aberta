@@ -1,5 +1,3 @@
-import { readFileSync } from "node:fs";
-import vm from "node:vm";
 import pngjs from "pngjs";
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import { initialOf } from "../src/pwa/initial.js";
@@ -18,8 +16,7 @@ import {
 import { solidPng } from "./fixtures/bitmaps.js";
 import { multipart } from "./fixtures/multipart.js";
 import { createTestApp, resetAuthData, TEST_BASE_URL } from "./helpers.js";
-
-const SW_SOURCE = readFileSync(new URL("../assets/painel-sw.js", import.meta.url), "utf8");
+import { loadWorker, SW_SOURCE } from "./service-worker-harness.js";
 
 /** Pixel RGBA de um PNG. */
 function pixel(png: pngjs.PNG, x: number, y: number): number[] {
@@ -212,111 +209,6 @@ describe("inicial do ícone", () => {
 });
 
 // ── Service worker ───────────────────────────────────────────────────────────
-
-interface FakeRequest {
-  url: string;
-  mode: string;
-  method: string;
-}
-
-/**
- * Roda assets/painel-sw.js num contexto isolado, com o Cache Storage, o
- * IndexedDB e o localStorage vigiados: qualquer uso que não seja listar e
- * apagar caches fica registrado.
- */
-function loadWorker(network: (request: FakeRequest) => Promise<Response>) {
-  const listeners = new Map<string, (event: unknown) => void>();
-  const storageUses: string[] = [];
-  const deleted: string[] = [];
-  const watch = (name: string) =>
-    new Proxy(
-      {},
-      {
-        get(_target, property) {
-          storageUses.push(`${name}.${String(property)}`);
-          return () => {
-            throw new Error(`${name} não deveria ser usado`);
-          };
-        },
-      },
-    );
-  const caches = new Proxy(
-    {
-      keys: async () => ["cache-antigo"],
-      delete: async (name: string) => {
-        deleted.push(name);
-        return true;
-      },
-    } as Record<string, unknown>,
-    {
-      get(target, property) {
-        if (property === "keys" || property === "delete") return target[property];
-        storageUses.push(`caches.${String(property)}`);
-        return () => {
-          throw new Error("caches não deveria ser usado");
-        };
-      },
-    },
-  );
-  let claimed = false;
-  let skipped = false;
-  const self = {
-    location: new URL(TEST_BASE_URL),
-    addEventListener: (type: string, listener: (event: unknown) => void) =>
-      listeners.set(type, listener),
-    skipWaiting: () => {
-      skipped = true;
-    },
-    clients: {
-      claim: async () => {
-        claimed = true;
-      },
-    },
-  };
-  const context = vm.createContext({
-    self,
-    caches,
-    indexedDB: watch("indexedDB"),
-    localStorage: watch("localStorage"),
-    sessionStorage: watch("sessionStorage"),
-    fetch: network,
-    Response,
-    URL,
-    Promise,
-  });
-  vm.runInContext(SW_SOURCE, context);
-
-  /** Dispara uma navegação ou um pedido; devolve a resposta dada pelo worker, ou null. */
-  async function request(url: string, mode = "navigate", method = "GET") {
-    let answer: Promise<Response> | null = null;
-    listeners.get("fetch")?.({
-      request: { url: new URL(url, TEST_BASE_URL).toString(), mode, method },
-      respondWith: (response: Promise<Response>) => {
-        answer = response;
-      },
-    });
-    return answer === null ? null : await (answer as Promise<Response>);
-  }
-
-  async function activate() {
-    listeners.get("install")?.({});
-    let pending: Promise<unknown> = Promise.resolve();
-    listeners.get("activate")?.({
-      waitUntil: (promise: Promise<unknown>) => {
-        pending = promise;
-      },
-    });
-    await pending;
-  }
-
-  return {
-    request,
-    activate,
-    storageUses,
-    deleted,
-    state: () => ({ claimed, skipped }),
-  };
-}
 
 describe("service worker do painel: não guarda nada", () => {
   it("na ativação, assume na hora e apaga todo cache do site", async () => {

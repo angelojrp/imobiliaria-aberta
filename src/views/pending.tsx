@@ -4,7 +4,7 @@ import { MAX_STALE_DAYS, MIN_STALE_DAYS, plural } from "../pending/model.js";
 import type { PendingGroup, PendingItem } from "../pending/pending.js";
 import { CsrfField, Section } from "./forms.js";
 import { Icon } from "./icons.js";
-import { Chip } from "./panel.js";
+import { Chip, PUSH_PATH } from "./panel.js";
 
 /**
  * Pendências do Início do painel e preferências ligadas a elas (#156, #254). Cada grupo tem um título, a contagem e as linhas com a ação que
@@ -215,32 +215,53 @@ export function DigestSection({
   );
 }
 
-/** Aviso de contato novo por e-mail (#232), em Minha conta. */
+const devicesText = (total: number) =>
+  total === 0
+    ? "Nenhum aparelho ativado."
+    : total === 1
+      ? "1 aparelho ativado."
+      : `${total} aparelhos ativados.`;
+
+/** Aviso de contato novo por e-mail (#232) e no celular (#234), em Minha conta. */
 export function ContactAlertSection({
   enabled,
   emailConfigured,
   isOwner,
+  pushDevices,
   csrf,
 }: {
   enabled: boolean;
   emailConfigured: boolean;
   isOwner: boolean;
+  /** Aparelhos em que a pessoa ativou a notificação. */
+  pushDevices: number;
   csrf: string;
 }): JSX.Element {
   return (
     <Section title="Avisos de contato novo" id={CONTACT_ALERT_SECTION}>
       <p class="small t2">
         {isOwner
-          ? "Um e-mail a cada pedido do site que não tem corretor com acesso ao painel."
-          : "Um e-mail a cada pedido do site atribuído a você."}{" "}
+          ? "Um aviso a cada pedido do site que não tem corretor com acesso ao painel, por e-mail e no celular."
+          : "Um aviso a cada pedido do site atribuído a você, por e-mail e no celular."}{" "}
         O aviso diz o tipo do pedido e o imóvel; os dados de quem pediu ficam só no painel.
       </p>
+      <div class="row" data-push-shortcut>
+        <a class="btn btn-secondary btn-sm" href={PUSH_PATH}>
+          <Icon name="phone" />
+          Avisos no celular
+        </a>
+        <span class="small t2" safe>
+          {devicesText(pushDevices)}
+        </span>
+      </div>
       {emailConfigured || isOwner ? (
         ""
       ) : (
         <div class="alert alert-warn" role="status" data-contact-alert-no-email>
           <Icon name="alert" />
-          <span>Sem o e-mail de envio, o aviso não sai. Os contatos continuam no painel.</span>
+          <span>
+            Sem o e-mail de envio, o aviso por e-mail não sai. Os contatos continuam no painel.
+          </span>
         </div>
       )}
       <form method="post" action="/painel/avisos-de-contato" class="pn-form">

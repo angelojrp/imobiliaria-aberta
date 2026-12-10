@@ -55,6 +55,8 @@ const SOURCES: [url: string, file: string, type: string][] = [
   ["/assets/divulgar.js", projectAsset("divulgar.js"), JS],
   // Painel instalável (#233): registro do service worker e botão de instalar (melhoria progressiva).
   ["/assets/aplicativo.js", projectAsset("aplicativo.js"), JS],
+  // Avisos no celular (#234): ativa, confere e desfaz a inscrição do navegador (melhoria progressiva).
+  ["/assets/avisos-celular.js", projectAsset("avisos-celular.js"), JS],
   // Ficha A4 para imprimir e botão de imprimir (#155, melhoria progressiva).
   ["/assets/ficha.js", projectAsset("ficha.js"), JS],
   ["/assets/ficha.css", projectAsset("ficha.css"), "text/css; charset=utf-8"],

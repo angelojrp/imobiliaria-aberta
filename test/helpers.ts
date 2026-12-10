@@ -39,6 +39,7 @@ import {
 } from "../src/db/schema.js";
 import type { safeFetchJson } from "../src/net/safe-fetch.js";
 import type { NewsPublicKeys } from "../src/news/trust.js";
+import type { PushTransport } from "../src/push/service.js";
 
 export const TEST_BASE_URL = "https://imobiliaria-exemplo.test";
 export const TEST_INSTALL_CODE = "codigo-de-teste-9876";
@@ -104,6 +105,8 @@ export async function createTestApp(
     fetch?: typeof fetch;
     /** Busca de JSON de terceiros (#337); os testes do OAuth (#323) levam os endereços a dublês locais. */
     safeFetch?: typeof safeFetchJson;
+    /** Serviço de notificação falso dos avisos no celular (#234): guarda os pedidos. */
+    pushTransport?: PushTransport;
     /** false: o mailer falso diz que não há e-mail de envio. */
     emailConfigured?: boolean;
     /** true: usa o envio real da configuração (createMailer), e não o mailer falso. */

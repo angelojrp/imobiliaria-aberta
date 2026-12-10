@@ -17,6 +17,7 @@ decisions:
   - ../../docs/adr/adr-014-novidades-e-estatisticas-da-instalacao.md
   - ../../docs/adr/adr-019-conexao-a-marketplaces-por-oauth.md
   - ../../docs/adr/adr-021-painel-instalavel.md
+  - ../../docs/adr/adr-022-avisos-no-celular.md
 
 description: >
   Escopo backend: código em src/, rotas, views, banco, autenticação, mídia,
@@ -46,15 +47,16 @@ project_structure:
     - "src/owners/ — proprietário e autorização de venda (#171, ADR-011): vocabulário e formulário (model.ts), matriz de acesso e banco (owners.ts); relatório ao proprietário por link privado (#177): chave, validade e contagens (report.ts)"
     - "src/pending/ — pendências do Início e resumo semanal (#156): regras puras (model.ts), grupos de pendências e prazo de reconfirmação (pending.ts), preferência, texto e envio do resumo (digest.ts)"
     - "src/updates/ — versão instalada e consulta das versões publicadas (releases.ts)"
-    - "src/net/ — busca de documentos JSON em endereços informados por terceiros, com proteção de rede (#337): safeFetchJson, erros tipados e conferência do IP (safe-fetch.ts)"
+    - "src/net/ — busca de documentos JSON em endereços informados por terceiros, com proteção de rede (#337): safeFetchJson, erros tipados e conferência do IP (safe-fetch.ts); safePost (#234) envia bytes por POST com as mesmas proteções e devolve só o status"
     - "src/marketplace/ — feed do marketplace (ADR-004, #27): contrato TypeBox (contract.ts), chave de somente leitura e escolha das ofertas (credentials.ts), início da conexão pelo painel (discovery.ts, #333: descoberta do marketplace e connect_uri?site=), montagem do feed (feed.ts), OpenAPI gerado (openapi.ts) e schemas do protocolo de conexão a marketplaces (protocol.ts, ADR-019; JSON Schema em docs/api/marketplace/)"
     - "src/portability/ — exportação e importação dos dados do site (ADR-012, #25): formato TypeBox (format.ts), ZIP em fluxo e leitura com limites (zip.ts), montagem do pacote (export.ts) e importação com relatório (import.ts); JSON Schema em docs/api/site-export/"
     - "src/demands/ — demandas de compra ou aluguel (ADR-013, #28): estados, visibilidade e projeção para compartilhar (model.ts), formulário (forms.ts), consultas com o ator e a porta única de saída listShareableDemands (demands.ts)"
     - "src/portals/ — feed VRSync para os portais (ADR-004, #174): endereço com a chave derivada (keys.ts), pendências e montagem do XML (vrsync.ts); esquema em docs/api/vrsync/vrsync.xsd"
     - "src/pwa/ — painel instalável (ADR-021, #233): manifesto, endereços e versão dos ícones (manifest.ts) e a inicial do nome desenhada em traços para o ícone sem logotipo (initial.ts)"
+    - "src/push/ — avisos no celular pela notificação do navegador (ADR-022, #234): VAPID e cifra aes128gcm com node:crypto (webpush.ts), lista fechada de serviços de notificação (endpoints.ts), chaves de envio do site (keys.ts), aparelhos por sessão (devices.ts) e envio (service.ts)"
     - "src/agents/ — consultas de agentes de IA por MCP (ADR-018, #30): contrato das ferramentas (contract.ts), consultas (queries.ts), protocolo (mcp.ts) e acesso ligado pelo dono (settings.ts)"
     - "src/routes/ — um plugin Fastify por área (health, home, seo, theme, maintenance, installer, login, photos, identity, privacy, erasure, alerts, calendar, panel/ com security, site, google, portals, marketplace, data, demands, neighborhoods, stats, catalog, attributes, photos, contacts, agenda, owner, distribution e share; marketplace-feed, portal-feed e owner-report)"
-    - "assets/ — arquivos do navegador servidos por src/routes/assets.ts (sem build, sem inline): passkey.js, photos.js, galeria.js, confirmar.js (diálogo de confirmação do painel), copiar.js (botão Copiar do endereço do mapa), municipios.js, midia.js (vídeo e tour 360° após o toque, #173), etapas.js (arrastar no quadro de etapas, #170), divulgar.js (textos e imagens da tela Divulgar, #172), aplicativo.js (registro do service worker e botão de instalar, #233), painel-sw.js (service worker do painel, servido em /aplicativo/sw.js, #233), site.css (CSS base), icones.svg (sprite) e fonts/ (Figtree, OFL-1.1)"
+    - "assets/ — arquivos do navegador servidos por src/routes/assets.ts (sem build, sem inline): passkey.js, photos.js, galeria.js, confirmar.js (diálogo de confirmação do painel), copiar.js (botão Copiar do endereço do mapa), municipios.js, midia.js (vídeo e tour 360° após o toque, #173), etapas.js (arrastar no quadro de etapas, #170), divulgar.js (textos e imagens da tela Divulgar, #172), aplicativo.js (registro do service worker e botão de instalar, #233), avisos-celular.js (ativa, confere e desfaz a inscrição dos avisos no celular, #234), painel-sw.js (service worker do painel, servido em /aplicativo/sw.js, #233; mostra a notificação do aviso, #234), site.css (CSS base), icones.svg (sprite) e fonts/ (Figtree, OFL-1.1)"
     - "src/views/ — componentes TSX compartilhados (layout, formulários, campos do catálogo, aviso de versão)"
     - "drizzle/ — migrações SQL geradas pelo drizzle-kit, versionadas"
     - "test/ — testes Vitest contra MySQL real"
@@ -236,7 +238,7 @@ http:
     - "/assets/* responde com Content-Type fixo por arquivo; com ?v= igual ao hash atual, cache-control public, max-age=31536000, immutable; sem ele, max-age=3600."
     - "/identidade/:arquivo responde só o logotipo ou a foto em uso, com cache-control public, max-age=3600."
     - "Painel instalável (ADR-021, #233), sem sessão: /aplicativo/manifesto.webmanifest (application/manifest+json, no-cache; start_url e id /painel, scope /, display standalone, nome e cor do site), /aplicativo/icone-{180,192,512,mascara-512}.png (PNG pela resposta de imagem, max-age=3600; variantes i180, i192, i512 e m512 do logotipo ou a inicial sobre a cor do site; o manifesto leva ?v= pela versão de iconVersion) e /aplicativo/sw.js (assets/painel-sw.js, text/javascript, no-cache, Service-Worker-Allowed: /)."
-    - "Service worker do painel (ADR-021): não usa Cache Storage, IndexedDB nem outro armazenamento e apaga todo cache na ativação; responde só às navegações GET de /painel e /entrar, pela rede, e sem rede devolve a página fixa 'Você está sem conexão' (503, no-store, CSP própria). test/installable-app.test.ts o roda com o armazenamento vigiado."
+    - "Service worker do painel (ADR-021): não usa Cache Storage, IndexedDB nem outro armazenamento e apaga todo cache na ativação; responde só às navegações GET de /painel e /entrar, pela rede, e sem rede devolve a página fixa 'Você está sem conexão' (503, no-store, CSP própria). Desde a #234 (ADR-022), também mostra a notificação do aviso recebido (evento push: título, texto, marca e caminho, com textos limitados) e, no toque (notificationclick), abre só uma página de /painel deste site, reaproveitando a janela do painel já aberta; não guarda a mensagem nem busca nada na rede por ela. test/installable-app.test.ts e test/push.test.ts o rodam com o armazenamento vigiado (test/service-worker-harness.ts)."
     - "O log de requisição não registra a querystring (o link de acesso, os links por e-mail do ADR-011 e a chave da agenda levam o segredo na URL) nem o corpo."
   health:
     path: /healthz
@@ -259,6 +261,7 @@ views:
     - "Configurações (/painel/configuracoes, src/routes/panel/settings.tsx), só do dono: Identidade do site, Bairros, Campos adicionais, Equipe e usuários, Distribuição de contatos, E-mails e avisos, Exportar e importar e Estatísticas anônimas. Cada ajuste marca Configurações no menu e tem link de volta."
     - "Abas do painel: Identidade do site com Marca (/painel/site), Contatos (/painel/site/canais), Início (/painel/site/inicio), Horários (/painel/site/atendimento) e Sobre (/painel/site/sobre); Equipe e usuários com Equipe (/painel/site/equipe) e Usuários (/painel/seguranca/usuarios)."
     - "Painel instalável (ADR-021, #233): só PanelPage e as telas de /entrar passam appName ao Layout, que liga o manifesto, o apple-touch-icon e assets/aplicativo.js; as páginas públicas nunca. Instalar no celular (/painel/aplicativo, src/routes/panel/app-install.tsx, todos os papéis) abre por Minha conta: botão só com beforeinstallprompt (hidden até o script), passo a passo do Android e do iPhone e o aviso do endereço definitivo."
+    - "Avisos no celular (ADR-022, #234): tela /painel/avisos-no-celular (src/routes/panel/push.tsx), aberta por Minha conta, para o dono e o corretor (404 para o assistente). O botão Receber avisos neste celular nasce hidden e só o script (assets/avisos-celular.js) o mostra; a permissão do navegador só é pedida no toque. Sem JavaScript, sem suporte, com a notificação bloqueada ou no iPhone sem o painel instalado, a tela mostra a explicação de cada caso. PanelPage carrega o script e põe data-push-sync (marca da sessão) e data-csrf para quem recebe o aviso; nunca na demonstração."
     - "Contador de contatos novos do menu: countNewContacts (src/contacts/contacts.ts), com a mesma visibilidade da lista de contatos e uma consulta por tela."
 
 # Sistema visual (ADR-008).
@@ -638,7 +641,8 @@ personal_data:
     - "Repetição: mesmo telefone na mesma oferta em 24 h atualiza o pedido aberto; no pedido do proprietário (#210), mesmo telefone, mesmo e-mail e o mesmo imóvel descrito; confirmação de alerta no máximo uma vez por endereço a cada 24 h."
     - "E-mail ao titular só quando ele pediu ou confirmou; todo e-mail diz por que foi enviado e leva o link de exclusão ou de descadastro. Sem e-mail de envio, o pedido é gravado e nada é enviado."
     - "Confirmação do pedido (#167): e-mail opcional no formulário, mensagem fixa (sem IA, sem fingir ser o corretor) com quem retorna e de qual telefone, o prazo de retorno (texto livre do dono, site.reply_deadline; padrão 'em até um dia útil'), o período, o cartão do imóvel, o WhatsApp, até três imóveis parecidos (mesma finalidade e tipo, preço a até 30% do da oferta, publicados e disponíveis, só campos públicos) e o rodapé com o link Apagar meus dados. O envio roda depois da resposta (app.backgroundTasks); falha devolve a reserva e registra só o código. No máximo uma confirmação por endereço a cada 24 h (contacts.confirmation_sent_at); o e-mail e essa marca somem na anonimização."
-    - "Aviso de contato novo (#232): pedido novo (outcome created; o repetido não avisa) gera, por app.backgroundTasks.run, um e-mail a quem atende: a pessoa atribuída, se tem acesso ao painel (team_members.user_id); senão, os donos. Assistente não recebe. Quem desligou em Minha conta (contact_alert_preferences.email = false; sem linha, ligado) não recebe, e o aviso não passa aos donos. Leva só tipo do pedido, título do imóvel, finalidade e código (no pedido do proprietário, finalidade e tipo do imóvel) e o botão Ver contato para /painel/contatos/:id; nunca nome, telefone, e-mail, mensagem, bairro digitado ou outro texto livre do titular. Sem e-mail de envio, nada sai; falha registra só o código."
+    - "Aviso de contato novo (#232): pedido novo (outcome created; o repetido não avisa) gera, por app.backgroundTasks.run, um e-mail a quem atende: a pessoa atribuída, se tem acesso ao painel (team_members.user_id); senão, os donos. Assistente não recebe. Quem desligou em Minha conta (contact_alert_preferences.email = false; sem linha, ligado) não recebe, e o aviso não passa aos donos. Leva só tipo do pedido, título do imóvel, finalidade e código (no pedido do proprietário, finalidade e tipo do imóvel) e o botão Ver contato para /painel/contatos/:id; nunca nome, telefone, e-mail, mensagem, bairro digitado ou outro texto livre do titular. Sem e-mail de envio, o e-mail não sai (a notificação no celular da #234 sai do mesmo jeito); falha registra só o código."
+    - "Aviso de contato novo no celular (#234, ADR-022): a mesma função (sendNewContactAlert) avisa os aparelhos de quem atende, pelas mesmas pessoas do e-mail, sem depender do e-mail de envio nem da preferência do e-mail. A notificação leva só o tipo do pedido, o título do imóvel e o bairro quando a precisão pública do anúncio o mostra (no pedido do proprietário, tipo do imóvel e finalidade) e o caminho /painel/contatos/:id; nunca dado do titular. O teste-sentinela decifra a mensagem enviada."
     - "Log sem nome, telefone, e-mail, mensagem, critério de alerta, token ou chave; falha de envio registra só o código do SMTP, nunca o destinatário."
     - "Teste-sentinela: contato, visita, alerta e proprietário gravados com textos marcados não aparecem em nenhuma resposta pública; cada issue que cria resposta pública ou dado de terceiro acrescenta o seu caso. Prazos e anonimização com relógio controlado; matriz de acesso testada por papel."
 
@@ -735,6 +739,25 @@ agent_access:
     - "Limite de 120 pedidos por minuto por IP (TRUST_PROXY). O servidor informa a versão do contrato, não a da instalação."
 
 # ─────────────────────────────────────────────────────────────────────────────
+# AVISOS NO CELULAR (ADR-022, #234)
+# ─────────────────────────────────────────────────────────────────────────────
+
+push_notifications:
+  status: implemented
+  endpoints: "GET /painel/avisos-no-celular; POST /painel/avisos-no-celular/aparelhos (ativar), /conferir (204), /aparelhos/:id/testar e /aparelhos/:id/remover; dono e corretor, com CSRF"
+  storage: "push_subscriptions (migração 0041: uma linha por sessão e por endereço de aparelho, cascata de sessions e users, segredo auth cifrado) e app_settings push.vapid (par de chaves de envio com a privada cifrada e a origem do site); os dois fora da exportação"
+  rules:
+    - "Criptografia só com node:crypto (src/push/webpush.ts): VAPID da RFC 8292 (JWT ES256, sub = origem do site, validade de 12 h) e cifra aes128gcm das RFCs 8291 e 8188, num registro só. Nenhuma biblioteca de Web Push (a usual é MPL-2.0, fora do ADR-005). Os testes reproduzem o exemplo do Apêndice A da RFC 8291 e o JWT da RFC 8292 §2.4."
+    - "Endereço do aparelho só de serviço da lista fechada de src/push/endpoints.ts (parsePushEndpoint): https, porta padrão, sem usuário e senha, em fcm.googleapis.com, *.push.services.mozilla.com, *.push.apple.com ou *.notify.windows.com, por nome inteiro ou subdomínio. Conferido ao gravar e de novo antes de enviar. Serviço novo entra na lista com teste."
+    - "Envio só por safePost (src/net/safe-fetch.ts), injetável em AppDeps.pushTransport para os testes: IP conferido na conexão, sem redirecionamento, 5 s, corpo de até 8 KiB; a resposta é só o status. Nunca fetch direto no endereço do aparelho."
+    - "Chaves de envio geradas na primeira abertura da tela (ensurePushKeys), nunca por variável de ambiente; a privada e o segredo auth de cada aparelho ficam cifrados com encryptSecret. Chave ilegível (AUTH_SECRET trocado) ou origem diferente de BASE_URL gera outro par e apaga todos os aparelhos."
+    - "Aparelho preso à sessão: sair, encerrar a sessão e remover o usuário apagam a linha em cascata. O envio não confere expires_at: a sessão que só venceu continua recebendo. POST /conferir, chamado pelo script uma vez por sessão, religa à sessão atual só o aparelho que já era da mesma pessoa, apaga o de outra pessoa, atualiza o endereço que o navegador trocou e nunca cria aparelho; responde sempre 204."
+    - "Até 10 aparelhos por pessoa (MAX_DEVICES_PER_USER). Cada pessoa lista, testa e remove só os próprios; o aviso de teste tem limite de 10 a cada 10 minutos por pessoa, nunca só pelo IP."
+    - "Sem fila: uma tentativa por aparelho, depois da resposta (app.backgroundTasks). 2xx é enviado; 404 e 410 apagam o aparelho; o resto registra só o status ou o código do SafeFetchError, nunca o endereço do aparelho, a chave ou o destinatário. Falha no aviso não afeta a gravação do pedido nem o e-mail."
+    - "Mensagem: JSON com title, body, path e tag, com textos de até 120 caracteres, TTL de 24 h e urgência high. Só dados do catálogo e listas fechadas (regra em personal_data)."
+    - "Na demonstração (ADR-017), a tela e as gravações ficam fechadas (DEMO_CLOSED_READS e DEMO_CLOSED_WRITES)."
+
+# ─────────────────────────────────────────────────────────────────────────────
 # EXPORTAÇÃO E IMPORTAÇÃO (ADR-012, #25)
 # ─────────────────────────────────────────────────────────────────────────────
 
@@ -749,6 +772,7 @@ portability:
     - "Cada registro passa pelas regras do painel; o inválido é pulado com mensagem fixa. Imagens passam por sanitizeImage e ganham chave nova."
     - "O envio vai para um temporário do sistema (limite 512 MB), apagado no onSend; a leitura do ZIP não extrai para o disco, lê só as entradas pelo nome, com limite de tamanho declarado e descompactado, e confere tamanho e CRC. Sem ZIP64."
     - "A exportação sai em fluxo, uma imagem por vez; imagem ausente do armazenamento fica de fora do data.json."
+    - "As chaves de envio dos avisos no celular (app_settings push.vapid) e os aparelhos (push_subscriptions) ficam fora do pacote (ADR-022, #234); test/push.test.ts confere."
 
 # ─────────────────────────────────────────────────────────────────────────────
 # DEMANDAS DE COMPRA OU ALUGUEL (ADR-013, #28)
@@ -828,4 +852,5 @@ testing:
     - "Requisições de teste ao site público que devem contar uma visita mandam um User-Agent de navegador (test/stats.test.ts); o padrão do app.inject não é robô e também conta."
     - "createTestApp() deixa NEWS_FEED_URL vazio; os testes das Novidades passam o endereço, um fetch falso e as chaves de um par Ed25519 gerado na hora (test/news.test.ts)."
     - "createTestApp() deixa STATS_URL vazio, INSTALL_METHOD ausente e o envio das estatísticas desligado; os testes delas passam o endereço, um fetch falso e o relógio (test/install-stats.test.ts)."
+    - "Avisos no celular (#234): os testes passam pushTransport a createTestApp() (CapturingPush, de test/push-helpers.ts, guarda os pedidos e responde o status combinado) e usam FakeDevice, que faz o papel do navegador na RFC 8291 e decifra cada mensagem. O script do navegador roda no happy-dom com um navegador simulado (test/push-script.test.ts)."
     - "createTestApp() grava as fotos num diretório temporário próprio (MEDIA_DIR); as imagens de teste e os metadados fictícios ficam em test/fixtures/images.ts."
