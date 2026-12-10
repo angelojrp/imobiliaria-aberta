@@ -15,6 +15,7 @@ import {
   revokeSession,
   revokeSessions,
 } from "../../auth/users.js";
+import { readContactAlertPreference } from "../../contacts/new-contact-alert.js";
 import type { Database } from "../../db/client.js";
 import { readDigestPreference } from "../../pending/digest.js";
 import type { SiteSettings } from "../../site/settings.js";
@@ -40,7 +41,7 @@ import {
   PanelPage,
   panelShell,
 } from "../../views/panel.js";
-import { DigestSection } from "../../views/pending.js";
+import { ContactAlertSection, DigestSection } from "../../views/pending.js";
 import { PASSKEY_SCRIPTS } from "../assets.js";
 import { panelOf, ROLE_LABELS } from "./context.js";
 
@@ -60,6 +61,8 @@ const UNLINK_GOOGLE: Confirmation = {
 const NOTICES: Record<string, NoticeMessage> = {
   "resumo-ligado": ok("Você vai receber o resumo semanal toda segunda-feira."),
   "resumo-desligado": ok("Resumo semanal desligado."),
+  "avisos-ligados": ok("Você vai receber por e-mail o aviso de cada contato novo."),
+  "avisos-desligados": ok("Aviso de contato novo por e-mail desligado."),
   "sessao-encerrada": ok("Sessão encerrada."),
   "passkey-cadastrada": ok("Passkey cadastrada neste aparelho."),
   "passkey-removida": ok("Passkey removida."),
@@ -124,12 +127,13 @@ export const securityRoutes: FastifyPluginAsyncTypebox<SecurityOptions> = async 
 
   app.get("/", { schema: { querystring: SecurityQuery } }, async (request, reply) => {
     const { user, session } = panelOf(request);
-    const [myPasskeys, mySessions, identity, google, digestOn] = await Promise.all([
+    const [myPasskeys, mySessions, identity, google, digestOn, contactAlertOn] = await Promise.all([
       listPasskeys(db, user.id),
       listSessions(db, user.id),
       site.identity(),
       findGoogleAccount(db, user.id),
       readDigestPreference(db, user),
+      readContactAlertPreference(db, user.id),
     ]);
     const code = request.query.error
       ? request.query.error === "account_already_linked_to_different_user"
@@ -287,6 +291,18 @@ export const securityRoutes: FastifyPluginAsyncTypebox<SecurityOptions> = async 
           </Section>
         ) : (
           ""
+        )}
+
+        {/* O assistente não recebe o aviso de contato novo (#232). */}
+        {user.role === "assistant" ? (
+          ""
+        ) : (
+          <ContactAlertSection
+            enabled={contactAlertOn}
+            emailConfigured={request.server.mailer.isConfigured()}
+            isOwner={user.role === "owner"}
+            csrf={csrf}
+          />
         )}
 
         <DigestSection

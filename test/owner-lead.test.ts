@@ -108,6 +108,10 @@ describe("pedido do proprietário pelo site (#210)", async () => {
     broker = await seedBroker(db);
   });
 
+  /** Mensagens ao interessado: sem o aviso de contato novo a quem atende (#232). */
+  const confirmations = () =>
+    mailer.messages.filter((message) => !message.subject.startsWith("Novo pedido"));
+
   const allContacts = () => db.select().from(contacts);
   const ownerActor = () => ({ userId: team.owner.id, role: "owner" as const, memberId: null });
   const brokerActor = (memberId: string | null = broker.memberId) => ({
@@ -310,7 +314,7 @@ describe("pedido do proprietário pelo site (#210)", async () => {
       });
       expect(response.headers.location).toBe(`${OWNER_LEAD_PATH}?pedido=enviado-email`);
       await app.backgroundTasks.settled();
-      const [message, ...rest] = mailer.messages;
+      const [message, ...rest] = confirmations();
       expect(rest).toHaveLength(0);
       expect(message?.to).toBe("olga@exemplo.test");
       expect(message?.subject).toContain("Recebemos seu pedido para vender o imóvel");

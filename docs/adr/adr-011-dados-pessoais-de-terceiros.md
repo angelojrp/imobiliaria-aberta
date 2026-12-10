@@ -1,6 +1,6 @@
 # ADR-011 — Dados pessoais de interessados, inscritos em alertas e proprietários
 
-- **Status:** Aceito · emendado em 2026-12-07 pela issue #210 ([proprietário pelo site](#emenda--proprietário-pelo-site-210)) · regras de produto validadas nos protótipos da rodada de 02/12/2026; detalhes técnicos pelo agente autônomo na issue #165, a confirmar na revisão do PR
+- **Status:** Aceito · emendado em 2026-12-07 pela issue #210 ([proprietário pelo site](#emenda--proprietário-pelo-site-210)) e em 2026-12-10 pela issue #232 ([aviso de contato novo a quem atende](#emenda--aviso-de-contato-novo-a-quem-atende-232)) · regras de produto validadas nos protótipos da rodada de 02/12/2026; detalhes técnicos pelo agente autônomo na issue #165, a confirmar na revisão do PR
 - **Data:** 2026-12-02
 - **Deciders:** mantenedor (angelojrp), na validação dos protótipos P06, P07, P13, P19, P20 e P23; redação e detalhes técnicos pelo agente autônomo na issue #165
 - **Escopo:** backend
@@ -170,6 +170,20 @@ O proprietário que quer vender, alugar ou avaliar o imóvel passa a deixar o pe
 
 ---
 
+## Emenda — Aviso de contato novo a quem atende (#232)
+
+O item 8 tratava só do e-mail ao **titular**. O pedido novo passa a gerar também um e-mail a **quem atende**, para o corretor não depender de entrar no painel ou do resumo semanal. A caixa de e-mail fica fora do controle de acesso do painel (item 2), então o aviso não leva dado do titular.
+
+- **Quando:** logo depois de gravar um pedido **novo** (do anúncio ou do proprietário), fora da resposta ao visitante. O pedido repetido, que só atualiza um contato aberto (item 7), não gera outro aviso.
+- **Para quem:** a pessoa atribuída ao pedido (#168), se ela tem acesso ao painel. Sem pessoa atribuída, ou com pessoa sem acesso, os donos. O assistente não recebe. Quem desligou o aviso não recebe, e o aviso não passa para os donos no lugar do corretor que desligou.
+- **O que leva:** o tipo do pedido, o título do imóvel, a finalidade e o código do anúncio, com o botão "Ver contato" para `/painel/contatos/:id`, que exige login e confere o acesso. No pedido do proprietário, a finalidade e o tipo do imóvel. **Nunca** vão nome, telefone, e-mail, mensagem, bairro digitado ou qualquer texto livre do titular, nem no assunto. Há teste-sentinela para isso.
+- **Preferência:** "Avisos de contato novo" em Minha conta, por pessoa, com o e-mail ligado por padrão (tabela `contact_alert_preferences`; sem linha, ligado). O rodapé do aviso diz por que a pessoa o recebeu e onde desligá-lo.
+- **Falha:** sem e-mail de envio configurado, nada sai. Falha de envio registra só o código do erro, nunca o destinatário, e não desfaz nem atrasa a gravação do pedido.
+
+**Trade-off:** quem atende precisa entrar no painel para ver quem pediu. É o custo de não pôr dado do titular numa caixa de e-mail que o site não controla.
+
+---
+
 ## Alternativas consideradas
 
 ### A — Captcha de terceiros — *rejeitada porque* exige liberar a CSP, envia dados do visitante a outro provedor e piora a acessibilidade. Isca, tempo mínimo e limites resolvem o volume esperado de um site de corretor.
@@ -219,6 +233,7 @@ O proprietário que quer vender, alugar ou avaliar o imóvel passa a deixar o pe
 | #171 | tabela `property_owners`, aba privada e "Apagar dados do proprietário" |
 | #175 | tabela `search_alerts`, dupla adesão, descadastro e limite de confirmações |
 | #210 | página "Anuncie seu imóvel", tabela `owner_leads`, consentimento `owner-lead-v1` e "Converter em imóvel" ([emenda](#emenda--proprietário-pelo-site-210)) |
+| #232 | aviso de contato novo por e-mail a quem atende, sem dado do titular, e a preferência `contact_alert_preferences` ([emenda](#emenda--aviso-de-contato-novo-a-quem-atende-232)) |
 | #152, #154, #155, #174, #177 | só contagens; acrescentam o próprio caso ao teste-sentinela |
 
 As regras normativas estão no [blueprint backend](../../architecture/blueprint/blueprint-backend.yaml) (`personal_data`) e no [handbook backend](../../architecture/handbook/handbook-backend.md#11-dados-pessoais-de-terceiros-adr-011), com o checklist em [§7](../../architecture/handbook/handbook-backend.md#7-checklist-de-segurança).

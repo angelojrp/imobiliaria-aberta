@@ -169,6 +169,19 @@ export const weeklyDigests = mysqlTable("weekly_digests", {
 });
 
 /**
+ * Avisos de contato novo (#232), por pessoa. Sem linha, o aviso por e-mail
+ * fica ligado. O aviso no celular (#234) acrescenta a coluna do seu canal.
+ */
+export const contactAlertPreferences = mysqlTable("contact_alert_preferences", {
+  userId: varchar("user_id", { length: 36 })
+    .primaryKey()
+    .references(() => users.id, { onDelete: "cascade" }),
+  /** Receber o aviso por e-mail. */
+  email: boolean("email").notNull(),
+  updatedAt: datetime("updated_at", { fsp: 3 }).notNull(),
+});
+
+/**
  * Novidades já lidas (ADR-014 §4, #204), por pessoa. A marca fica só no banco
  * da instalação e nada sobre leitura sai dela. item_id é o id do item no feed;
  * ao guardar um feed novo, as marcas de itens que saíram dele são apagadas.

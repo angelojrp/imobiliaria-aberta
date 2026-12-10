@@ -94,6 +94,7 @@ export const DEMO_CLOSED_WRITES: Readonly<Record<string, string>> = {
   // E-mail e convites: o site viraria um meio de enviar spam.
   "POST /painel/email": "e-mail",
   "POST /painel/resumo-semanal": "e-mail",
+  "POST /painel/avisos-de-contato": "e-mail",
   "POST /painel/seguranca/usuarios": "convites",
   "POST /painel/seguranca/usuarios/:id/convite": "convites",
   "POST /entrar/link": "e-mail",

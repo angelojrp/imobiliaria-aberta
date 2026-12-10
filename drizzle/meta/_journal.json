@@ -281,6 +281,13 @@
       "when": 1796868838724,
       "tag": "0039_retira_pedidos_da_conexao_por_redirecionamento",
       "breakpoints": true
+    },
+    {
+      "idx": 40,
+      "version": "5",
+      "when": 1796937620965,
+      "tag": "0040_avisos_de_contato_novo",
+      "breakpoints": true
     }
   ]
 }
