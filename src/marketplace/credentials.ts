@@ -289,17 +289,26 @@ export async function findActiveConnectionByToken(
 /**
  * Revogação pelo marketplace (RFC 7009, #323): a chave deixa de valer e a
  * conexão fica como encerrada por ele ("ended"). Devolve false se ela já
- * estava desligada.
+ * estava desligada ou se trocou de chave depois da busca (#360): uma
+ * reconexão da mesma origem reaproveita a linha, e a revogação feita com a
+ * chave antiga não pode encerrar a conexão com a chave nova.
  */
 export async function endConnectionByMarketplace(
   db: Database,
   id: string,
+  tokenHash: string,
   now = new Date(),
 ): Promise<boolean> {
   const [result] = await db
     .update(marketplaceConnections)
     .set({ revokedAt: now, status: "ended", statusMessage: null })
-    .where(and(eq(marketplaceConnections.id, id), isNull(marketplaceConnections.revokedAt)));
+    .where(
+      and(
+        eq(marketplaceConnections.id, id),
+        eq(marketplaceConnections.tokenHash, tokenHash),
+        isNull(marketplaceConnections.revokedAt),
+      ),
+    );
   return result.affectedRows > 0;
 }
 
