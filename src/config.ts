@@ -67,9 +67,9 @@ export const ConfigSchema = Type.Object({
   // (#37, #330). Vazio desliga a opção, a menos que MARKETPLACE_URL, o nome antigo, esteja
   // preenchido. O acesso local (passkey e e-mail) não depende dele.
   IDENTITY_PROVIDER_URL: Type.String({ default: "", pattern: "^(https?://[^\\s?#]+)?$" }),
-  // Endereço do marketplace para a conexão do feed por redirecionamento (#206, até a #333).
-  // Também aceito como nome antigo de IDENTITY_PROVIDER_URL durante a transição, com aviso
-  // no log. Vazio desliga o redirecionamento; a chave para copiar não depende dele.
+  // Nome antigo de IDENTITY_PROVIDER_URL, aceito durante a transição, com aviso no log. Não
+  // conecta marketplaces (a conexão pelo redirecionamento da #206 saiu na #333): só dá, na
+  // atualização, a origem da conexão que ela deixou.
   MARKETPLACE_URL: Type.String({ default: "", pattern: "^(https?://[^\\s?#]+)?$" }),
 
   // Página do assistente de atualização, aberta pelo link do aviso de versão nova.

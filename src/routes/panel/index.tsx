@@ -15,6 +15,8 @@ import { countContacts, countNewContacts, listWaitingContacts } from "../../cont
 import type { Database } from "../../db/client.js";
 import { sampleDemoPhoto } from "../../demo/photos.js";
 import type { InstallStatsService } from "../../install-stats/send.js";
+import type { FetchClientDocument } from "../../marketplace/client-metadata.js";
+import type { FetchConnectionStatus } from "../../marketplace/status.js";
 import type { MediaStorage } from "../../media/storage.js";
 import type { NewsFeedService } from "../../news/fetch.js";
 import { loadPanelNews } from "../../news/news.js";
@@ -134,10 +136,10 @@ export interface PanelOptions {
   portals: PortalKeys;
   /** "Entrar com Google" pelo provedor de identidade (#37, #330). */
   identityProvider?: boolean;
-  /** Endereço do marketplace (MARKETPLACE_URL normalizado) para a conexão por redirecionamento (#206). */
-  marketplaceUrl?: string | null;
-  /** Cliente HTTP das chamadas ao marketplace; os testes passam um falso. */
-  fetch?: typeof fetch;
+  /** Consulta do status da aprovação (#332); por padrão, safeFetchJson em produção. */
+  fetchStatus?: FetchConnectionStatus;
+  /** Busca da descoberta do marketplace (#333); por padrão, safeFetchJson em produção. */
+  fetchDiscovery?: FetchClientDocument;
   /** Site de demonstração (DEMO_MODE, #224): entrada por perfil e fotos de exemplo. */
   demo?: boolean;
 }
@@ -455,8 +457,9 @@ export async function panelRoutes(app: FastifyInstance, opts: PanelOptions): Pro
     db,
     site,
     baseUrl,
-    issuer: opts.marketplaceUrl ?? null,
-    ...(opts.fetch ? { fetch: opts.fetch } : {}),
+    secret,
+    ...(opts.fetchStatus ? { fetchStatus: opts.fetchStatus } : {}),
+    ...(opts.fetchDiscovery ? { fetchDiscovery: opts.fetchDiscovery } : {}),
     prefix: "/marketplace",
   });
   await app.register(portalPanelRoutes, { db, site, portals, prefix: "/portais" });

@@ -12,8 +12,8 @@ const migrationsFolder = fileURLToPath(new URL("../../drizzle", import.meta.url)
 
 export interface MigrationOptions {
   /**
-   * MARKETPLACE_URL: dá a origem da conexão por redirecionamento (#206) quando
-   * ela vira conexão migrada (#331). Vazio, a conexão fica sem origem.
+   * MARKETPLACE_URL: dá a origem da conexão por redirecionamento (#206, retirada
+   * na #333) quando ela vira conexão migrada (#331). Vazio, a conexão fica sem origem.
    */
   marketplaceUrl?: string | null;
 }

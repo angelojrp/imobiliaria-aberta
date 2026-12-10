@@ -260,6 +260,27 @@
       "when": 1796860224225,
       "tag": "0036_conexoes_a_marketplaces",
       "breakpoints": true
+    },
+    {
+      "idx": 37,
+      "version": "5",
+      "when": 1796865734194,
+      "tag": "0037_autorizacoes_de_marketplaces",
+      "breakpoints": true
+    },
+    {
+      "idx": 38,
+      "version": "5",
+      "when": 1796867579269,
+      "tag": "0038_status_da_aprovacao_do_marketplace",
+      "breakpoints": true
+    },
+    {
+      "idx": 39,
+      "version": "5",
+      "when": 1796868838724,
+      "tag": "0039_retira_pedidos_da_conexao_por_redirecionamento",
+      "breakpoints": true
     }
   ]
 }

@@ -75,6 +75,10 @@ export interface MarketplaceConnection {
   status: string | null;
   statusMessage: string | null;
   statusCheckedAt: Date | null;
+  /** Link "Concluir no marketplace" da última resposta; confira com safeActionUrl antes de mostrar. */
+  statusActionUrl: string | null;
+  /** Última tentativa de consulta, com ou sem sucesso; depois de statusCheckedAt, a consulta falhou. */
+  statusAttemptedAt: Date | null;
   createdAt: Date;
   lastUsedAt: Date | null;
 }
@@ -89,6 +93,8 @@ const connectionColumns = {
   status: marketplaceConnections.status,
   statusMessage: marketplaceConnections.statusMessage,
   statusCheckedAt: marketplaceConnections.statusCheckedAt,
+  statusActionUrl: marketplaceConnections.statusActionUrl,
+  statusAttemptedAt: marketplaceConnections.statusAttemptedAt,
   createdAt: marketplaceConnections.createdAt,
   lastUsedAt: marketplaceConnections.lastUsedAt,
 };
@@ -144,8 +150,6 @@ export interface OAuthConnectionDetails {
 /** A conexão cuja chave é ativada. */
 export type ConnectionTarget =
   | { kind: "manual"; name: string }
-  /** Conexão por redirecionamento da #206 (até a #333), na origem de MARKETPLACE_URL. */
-  | { kind: "migrated"; origin: string }
   | { kind: "oauth"; name: string; origin: string; details: OAuthConnectionDetails };
 
 /**
@@ -191,7 +195,7 @@ export async function activateConnectionKey(
       tokenHint: token.slice(-HINT_LENGTH),
       createdByUserId: userId,
       connectedVia: target.kind,
-      name: target.kind === "migrated" ? null : target.name,
+      name: target.name,
       origin,
       clientId: oauth?.clientId ?? null,
       policyUri: oauth?.policyUri ?? null,
@@ -203,6 +207,9 @@ export async function activateConnectionKey(
       status: null,
       statusMessage: null,
       statusCheckedAt: null,
+      statusActionUrl: null,
+      statusUpdatedAt: null,
+      statusAttemptedAt: null,
     };
     if (existing) {
       await tx.update(marketplaceConnections).set(values).where(eq(marketplaceConnections.id, id));
@@ -244,13 +251,88 @@ export async function revokeConnection(
   return result.affectedRows > 0;
 }
 
+/** Conexão ativa dona de uma chave, para a revogação pelo marketplace (#323). */
+export interface ConnectionOfToken {
+  id: string;
+  kind: MarketplaceConnectionKind;
+  origin: string | null;
+}
+
+/**
+ * Conexão ativa da chave, ou undefined (chave fora do formato, desconhecida
+ * ou revogada). Não grava last_used_at: não é uma leitura do feed.
+ */
+export async function findActiveConnectionByToken(
+  db: Database,
+  token: string,
+): Promise<ConnectionOfToken | undefined> {
+  if (!TOKEN_PATTERN.test(token)) return undefined;
+  const [row] = await db
+    .select({
+      id: marketplaceConnections.id,
+      connectedVia: marketplaceConnections.connectedVia,
+      origin: marketplaceConnections.origin,
+    })
+    .from(marketplaceConnections)
+    .where(
+      and(
+        eq(marketplaceConnections.tokenHash, hashToken(token)),
+        isNull(marketplaceConnections.revokedAt),
+      ),
+    )
+    .limit(1);
+  if (!row) return undefined;
+  const kind = row.connectedVia === "redirect" ? "migrated" : row.connectedVia;
+  return { id: row.id, kind, origin: row.origin };
+}
+
+/**
+ * Revogação pelo marketplace (RFC 7009, #323): a chave deixa de valer e a
+ * conexão fica como encerrada por ele ("ended"). Devolve false se ela já
+ * estava desligada.
+ */
+export async function endConnectionByMarketplace(
+  db: Database,
+  id: string,
+  now = new Date(),
+): Promise<boolean> {
+  const [result] = await db
+    .update(marketplaceConnections)
+    .set({ revokedAt: now, status: "ended", statusMessage: null })
+    .where(and(eq(marketplaceConnections.id, id), isNull(marketplaceConnections.revokedAt)));
+  return result.affectedRows > 0;
+}
+
+/**
+ * Revoga a conexão cuja chave ativa tem este SHA-256, se houver: usada quando
+ * um código de autorização é reutilizado (#323). Uma conexão que já trocou de
+ * chave depois não é afetada.
+ */
+export async function revokeConnectionByTokenHash(
+  db: Database,
+  tokenHash: string,
+  now = new Date(),
+): Promise<boolean> {
+  const [result] = await db
+    .update(marketplaceConnections)
+    .set({ revokedAt: now })
+    .where(
+      and(
+        eq(marketplaceConnections.tokenHash, tokenHash),
+        isNull(marketplaceConnections.revokedAt),
+      ),
+    );
+  return result.affectedRows > 0;
+}
+
 /**
  * Converte as conexões de antes da #331 em conexões migradas (ADR-019 §9),
  * sem ação do dono. Roda na inicialização, depois das migrações, e rodar de
  * novo não muda nada:
  *
- * - a conexão por redirecionamento (#206) recebe a origem de MARKETPLACE_URL,
- *   ou fica sem origem se a variável não estiver definida;
+ * - a conexão por redirecionamento (#206, retirada na #333) recebe a origem de
+ *   MARKETPLACE_URL, ou fica sem origem se a variável não estiver definida. É o
+ *   único uso que sobra da variável como marketplace, só na conversão;
  * - a manual sem nome (a chave copiada da #27) fica sem origem.
  *
  * Linhas gravadas por uma versão anterior, se o site voltou a ela e depois
