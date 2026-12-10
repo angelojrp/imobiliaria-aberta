@@ -3734,6 +3734,9 @@ main.auth {
   font-weight: 700;
 }
 /* Explicação para navegador sem passkey; assets/passkey.js remove o hidden. */
+/* Painel instalável (#233): o botão e o aviso de instalado só aparecem pelo assets/aplicativo.js. */
+[data-app-install][hidden],
+[data-app-installed][hidden],
 [data-passkey-unsupported][hidden] {
   display: none;
 }

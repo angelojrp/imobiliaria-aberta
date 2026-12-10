@@ -265,6 +265,7 @@ export function PanelPage({
       title={`${title} · ${shell.siteName}`}
       scripts={[...scripts, CONFIRM_SCRIPT, ERRORS_SCRIPT, NOTICES_SCRIPT]}
       edgeToEdge
+      appName={shell.siteName}
     >
       <a class="skip" href="#conteudo">
         Pular para o conteúdo

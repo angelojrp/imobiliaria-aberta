@@ -43,6 +43,7 @@ import {
 } from "../../views/panel.js";
 import { ContactAlertSection, DigestSection } from "../../views/pending.js";
 import { PASSKEY_SCRIPTS } from "../assets.js";
+import { APP_INSTALL_PATH } from "./app-install.js";
 import { panelOf, ROLE_LABELS } from "./context.js";
 
 const removePasskey = (name: string | null): Confirmation => ({
@@ -175,6 +176,16 @@ export const securityRoutes: FastifyPluginAsyncTypebox<SecurityOptions> = async 
         ) : (
           ""
         )}
+
+        <a class="box shortcut" href={APP_INSTALL_PATH}>
+          <Icon name="phone" size={24} />
+          <span>
+            <b>Instalar no celular</b>
+            <span class="small t2">
+              O painel com ícone na tela de início, sem loja de aplicativos
+            </span>
+          </span>
+        </a>
 
         <Section title="Suas passkeys">
           <p class="small t2">

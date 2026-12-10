@@ -46,6 +46,7 @@ import { InstalledVersion, UpdateNotice } from "../../views/updates.js";
 import { notFound } from "../errors.js";
 import { agendaPanelRoutes } from "./agenda.js";
 import { agentPanelRoutes } from "./agents.js";
+import { appInstallRoutes } from "./app-install.js";
 import { attributeRoutes } from "./attributes.js";
 import { catalogRoutes, LIST_FILTERS } from "./catalog.js";
 import { contactPanelRoutes } from "./contacts.js";
@@ -513,4 +514,6 @@ export async function panelRoutes(app: FastifyInstance, opts: PanelOptions): Pro
   await app.register(teamPanelRoutes, { db, site, storage, prefix: "/site/equipe" });
   await app.register(distributionPanelRoutes, { db, site, prefix: "/site/contatos" });
   await app.register(profileRoutes, { db, site, storage, prefix: "/perfil" });
+  // Instalar no celular (#233, ADR-021): todos os papéis, aberta por Minha conta.
+  await app.register(appInstallRoutes, { site, baseUrl, prefix: "/aplicativo" });
 }
