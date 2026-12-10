@@ -6,6 +6,10 @@ import { Icon } from "./icons.js";
 export const UPDATE_GUIDE_URL =
   "https://github.com/angelojrp/imobiliaria-aberta/blob/main/docs/guides/updating.md";
 
+/** Atualização da instalação por Docker (ADR-020), no guia do VPS. */
+export const DOCKER_UPDATE_GUIDE_URL =
+  "https://github.com/angelojrp/imobiliaria-aberta/blob/main/docs/guides/docker.md#atualizar";
+
 /**
  * Aviso de versão nova, só para o dono. Correção de segurança vira alerta.
  * Os links vêm da consulta já validada (https) e saem escapados.
@@ -13,10 +17,16 @@ export const UPDATE_GUIDE_URL =
 export function UpdateNotice({
   status,
   wizardLink,
+  docker = false,
 }: {
   status: UpdateStatus;
   /** Link do assistente de atualização; ausente com o assistente desligado. */
   wizardLink?: string | null;
+  /**
+   * Instalação por Docker (INSTALL_METHOD=docker, ADR-020): o assistente é da
+   * hospedagem compartilhada, então o aviso leva ao guia do VPS.
+   */
+  docker?: boolean;
 }): JSX.Element {
   const latest = status.newer[0];
   if (!latest) {
@@ -59,7 +69,7 @@ export function UpdateNotice({
       ) : (
         ""
       )}
-      {wizardLink ? (
+      {wizardLink && !docker ? (
         <p>
           <a
             class={status.security ? "btn btn-primary" : "btn btn-secondary"}
@@ -83,13 +93,23 @@ export function UpdateNotice({
           </li>
         ))}
       </ul>
-      <p>
-        <a href={UPDATE_GUIDE_URL} rel="noopener noreferrer" target="_blank">
-          Como atualizar
-        </a>
-        : faça o backup do banco e da pasta de fotos e publique a versão nova pelo painel da
-        hospedagem.
-      </p>
+      {docker ? (
+        <p>
+          <a href={DOCKER_UPDATE_GUIDE_URL} rel="noopener noreferrer" target="_blank">
+            Como atualizar no servidor
+          </a>
+          : faça o backup do banco e das fotos, troque o número da versão da imagem no
+          docker-compose.yml e rode <code>docker compose up -d</code>.
+        </p>
+      ) : (
+        <p>
+          <a href={UPDATE_GUIDE_URL} rel="noopener noreferrer" target="_blank">
+            Como atualizar
+          </a>
+          : faça o backup do banco e da pasta de fotos e publique a versão nova pelo painel da
+          hospedagem.
+        </p>
+      )}
     </section>
   );
 }

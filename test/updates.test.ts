@@ -12,6 +12,7 @@ import {
   UPDATE_CHECK_KEY,
   updateWizardLink,
 } from "../src/updates/releases.js";
+import { DOCKER_UPDATE_GUIDE_URL, UPDATE_GUIDE_URL } from "../src/views/updates.js";
 import { browse, loginWithLink, seedUsers } from "./auth-helpers.js";
 import { createTestApp, resetAuthData, TEST_BASE_URL } from "./helpers.js";
 
@@ -271,16 +272,22 @@ describe("link do assistente de atualização", async () => {
     { UPDATE_CHECK_URL: RELEASES_URL, UPDATE_WIZARD_URL: "" },
     { fetch: fake.fn },
   );
+  const docker = await createTestApp(
+    { UPDATE_CHECK_URL: RELEASES_URL, UPDATE_WIZARD_URL: WIZARD_URL, INSTALL_METHOD: "docker" },
+    { fetch: fake.fn },
+  );
   afterAll(async () => {
     await resetAuthData(db);
     await app.close();
     await off.app.close();
+    await docker.app.close();
   });
   let users: Awaited<ReturnType<typeof seedUsers>>;
   beforeEach(async () => {
     await resetAuthData(db);
     mailer.messages.length = 0;
     off.mailer.messages.length = 0;
+    docker.mailer.messages.length = 0;
     users = await seedUsers(db);
   });
 
@@ -323,6 +330,17 @@ describe("link do assistente de atualização", async () => {
     const jar = await loginWithLink(app, mailer, users.assistant.email);
     const response = await browse(app, jar, { url: "/painel" });
     expect(response.body).not.toContain("Atualizar com o assistente");
+  });
+
+  it("na instalação por Docker, leva ao guia do VPS, e não ao assistente", async () => {
+    payload = [release(`v${nextVersion()}`)];
+    const jar = await loginWithLink(docker.app, docker.mailer, users.owner.email);
+    const response = await browse(docker.app, jar, { url: "/painel" });
+    expect(response.body).toContain("Versão nova disponível");
+    expect(response.body).not.toContain("Atualizar com o assistente");
+    expect(response.body).not.toContain(WIZARD_URL);
+    expect(response.body).toContain(`href="${DOCKER_UPDATE_GUIDE_URL}"`);
+    expect(response.body).not.toContain(`href="${UPDATE_GUIDE_URL}"`);
   });
 
   it("com o assistente desligado, o aviso segue só com as notas", async () => {
