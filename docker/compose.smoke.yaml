@@ -1,0 +1,9 @@
+# Ajustes do teste de fumaça (scripts/docker-smoke.sh) sobre o docker-compose.yml de
+# produção: a imagem montada no CI no lugar da publicada e o HTTPS numa porta local,
+# para não disputar as portas 80 e 443 da máquina. Nada mais muda.
+services:
+  app:
+    image: ${SMOKE_IMAGE:?informe a imagem a testar}
+  proxy:
+    ports: !override
+      - "127.0.0.1:${SMOKE_HTTPS_PORT:-8443}:443"

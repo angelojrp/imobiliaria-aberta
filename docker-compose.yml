@@ -1,0 +1,79 @@
+# Imobiliária Aberta: instalação por Docker Compose num servidor próprio (VPS).
+# Guia completo: https://github.com/angelojrp/imobiliaria-aberta/blob/main/docs/guides/docker.md
+#
+# Este arquivo funciona sozinho: não precisa do resto do repositório. Antes de subir,
+# aponte o domínio para o servidor e defina as variáveis abaixo, no painel do Docker
+# do servidor ou num arquivo .env ao lado deste:
+#
+#   DOMAIN        domínio do site, sem https:// (ex.: imoveis.exemplo.com.br)
+#   AUTH_SECRET   pelo menos 32 caracteres aleatórios: openssl rand -hex 32
+#   INSTALL_CODE  código do /instalar, pelo menos 12 caracteres: openssl rand -hex 8
+#   DB_PASSWORD   senha do banco, só letras e números: openssl rand -hex 24
+#
+# Nenhuma tem valor padrão: sem elas, o Compose se recusa a subir.
+# Depois: docker compose up -d e abra https://DOMAIN/instalar.
+#
+# Só o proxy publica portas (80 e 443). Banco e aplicação ficam na rede interna.
+# Banco, fotos e certificados ficam em volumes, que sobrevivem a atualizações.
+
+name: imobiliaria-aberta
+
+services:
+  app:
+    image: ghcr.io/angelojrp/imobiliaria-aberta:0.7.0 # x-release-please-version
+    restart: unless-stopped
+    environment:
+      BASE_URL: https://${DOMAIN:?defina DOMAIN, o domínio do site}
+      AUTH_SECRET: ${AUTH_SECRET:?defina AUTH_SECRET, com pelo menos 32 caracteres aleatórios}
+      INSTALL_CODE: ${INSTALL_CODE:?defina INSTALL_CODE, com pelo menos 12 caracteres}
+      DATABASE_URL: mysql://imobiliaria:${DB_PASSWORD:?defina DB_PASSWORD, só letras e números}@db:3306/imobiliaria
+      # Só o proxy alcança a aplicação, e ele descarta o X-Forwarded-For de quem não é
+      # proxy confiável: o IP do visitante vem dele.
+      TRUST_PROXY: uniquelocal
+    volumes:
+      - media:/data/media
+    depends_on:
+      db:
+        condition: service_healthy
+
+  db:
+    image: mysql:8.4
+    restart: unless-stopped
+    environment:
+      MYSQL_DATABASE: imobiliaria
+      MYSQL_USER: imobiliaria
+      MYSQL_PASSWORD: ${DB_PASSWORD:?defina DB_PASSWORD, só letras e números}
+      # A aplicação não usa o root: a senha dele é sorteada e não fica em lugar nenhum.
+      MYSQL_RANDOM_ROOT_PASSWORD: "yes"
+    volumes:
+      - db:/var/lib/mysql
+    healthcheck:
+      # Via TCP: durante a inicialização, o servidor temporário não aceita rede.
+      test:
+        - CMD-SHELL
+        - mysqladmin ping -h 127.0.0.1 -u"$$MYSQL_USER" -p"$$MYSQL_PASSWORD" --silent
+      interval: 5s
+      timeout: 5s
+      retries: 30
+      start_period: 30s
+
+  proxy:
+    image: caddy:2.10
+    restart: unless-stopped
+    # HTTPS automático: o Caddy obtém e renova o certificado do domínio. O domínio
+    # precisa apontar para o servidor, com as portas 80 e 443 livres.
+    command: caddy reverse-proxy --from ${DOMAIN:?defina DOMAIN, o domínio do site} --to app:3000
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - caddy-data:/data
+      - caddy-config:/config
+    depends_on:
+      - app
+
+volumes:
+  db:
+  media:
+  caddy-data:
+  caddy-config:
