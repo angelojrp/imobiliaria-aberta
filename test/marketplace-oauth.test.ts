@@ -308,24 +308,27 @@ describe("servidor de autorização dos marketplaces (#323)", async () => {
     });
   }
 
-  const exchange = (code: string, overrides: Record<string, string> = {}) =>
-    tokenRequest({
-      grant_type: "authorization_code",
-      code,
-      redirect_uri: redirectOf(MARKETPLACE),
-      client_id: clientIdOf(MARKETPLACE),
-      code_verifier: VERIFIER,
-      connection_token: connectionToken(),
-      ...overrides,
-    });
+  const exchange = (code: string, overrides: Record<string, string> = {}, ip = marketplaceIp) =>
+    tokenRequest(
+      {
+        grant_type: "authorization_code",
+        code,
+        redirect_uri: redirectOf(MARKETPLACE),
+        client_id: clientIdOf(MARKETPLACE),
+        code_verifier: VERIFIER,
+        connection_token: connectionToken(),
+        ...overrides,
+      },
+      ip,
+    );
 
-  function revokeRequest(form: Record<string, string>) {
+  function revokeRequest(form: Record<string, string>, ip = marketplaceIp) {
     return app.inject({
       method: "POST",
       url: REVOKE_PATH,
       headers: { "content-type": "application/x-www-form-urlencoded" },
       payload: new URLSearchParams(form).toString(),
-      remoteAddress: marketplaceIp,
+      remoteAddress: ip,
     });
   }
 
@@ -627,6 +630,21 @@ describe("servidor de autorização dos marketplaces (#323)", async () => {
         iss: TEST_BASE_URL,
       });
     });
+
+    it("pedidos pendentes de outra origem não bloqueiam o marketplace (#350)", async () => {
+      // Uma página maliciosa abre o limite de pedidos com o documento de outro cliente.
+      for (let index = 0; index < MAX_PENDING_AUTHORIZATIONS_PER_OWNER; index += 1) {
+        const query = authorizeQuery({
+          client_id: clientIdOf(VITRINE),
+          redirect_uri: redirectOf(VITRINE),
+          state: `estado-da-vitrine-${index}`,
+        });
+        expect((await browse(app, owner, { url: query })).statusCode).toBe(200);
+      }
+      const marketplace = await marketplaceClient(MARKETPLACE);
+      const { tokens } = await connect(marketplace);
+      expect((await feed(tokens.access_token)).statusCode).toBe(200);
+    });
   });
 
   // ── Recusas na tela, sem voltar ao marketplace ────────────────────────────
@@ -861,14 +879,26 @@ describe("servidor de autorização dos marketplaces (#323)", async () => {
       expect((await exchange(code)).statusCode).toBe(200);
     });
 
-    it(`limita a ${TOKEN_RATE_LIMIT_PER_MINUTE} pedidos por minuto por IP`, async () => {
-      const ip = "192.0.2.77";
+    it(`limita a ${TOKEN_RATE_LIMIT_PER_MINUTE} tentativas por minuto com o mesmo código`, async () => {
+      const code = await codeFor();
       for (let index = 0; index < TOKEN_RATE_LIMIT_PER_MINUTE; index += 1) {
-        expect((await tokenRequest({ grant_type: "x" }, ip)).statusCode).toBe(400);
+        const wrong = await exchange(code, { code_verifier: "x".repeat(43) });
+        expect(wrong.statusCode).toBe(400);
       }
-      const limited = await tokenRequest({ grant_type: "x" }, ip);
+      const limited = await exchange(code);
       expect(limited.statusCode).toBe(429);
       expect(limited.headers["retry-after"]).toBeDefined();
+    });
+
+    it("pedidos de outros clientes atrás do mesmo proxy não esgotam o limite do marketplace (#350)", async () => {
+      // Sem TRUST_PROXY, todos chegam com o IP do proxy da hospedagem.
+      const proxy = "192.0.2.77";
+      for (let index = 0; index < TOKEN_RATE_LIMIT_PER_MINUTE * 2; index += 1) {
+        await tokenRequest({ grant_type: "x" }, proxy);
+        await exchange(randomBytes(32).toString("base64url"), {}, proxy);
+      }
+      const code = await codeFor();
+      expect((await exchange(code, {}, proxy)).statusCode).toBe(200);
     });
   });
 
@@ -907,6 +937,46 @@ describe("servidor de autorização dos marketplaces (#323)", async () => {
       expect(response.statusCode).toBe(400);
       expect(response.json().error).toBe("invalid_request");
     });
+
+    it("pedidos de outros clientes atrás do mesmo proxy não impedem a revogação (#350)", async () => {
+      const token = (await exchange(await codeFor())).json().access_token as string;
+      const proxy = "192.0.2.78";
+      for (let index = 0; index < TOKEN_RATE_LIMIT_PER_MINUTE * 2; index += 1) {
+        await revokeRequest({}, proxy);
+        await revokeRequest(
+          { token: `imobiliaria_aberta_feed_${randomBytes(32).toString("base64url")}` },
+          proxy,
+        );
+      }
+      const response = await revokeRequest({ token, client_id: clientIdOf(MARKETPLACE) }, proxy);
+      expect(response.statusCode).toBe(200);
+      expect((await feed(token)).statusCode).toBe(401);
+    });
+
+    it(`limita a ${TOKEN_RATE_LIMIT_PER_MINUTE} pedidos por minuto com a mesma chave`, async () => {
+      const token = `imobiliaria_aberta_feed_${randomBytes(32).toString("base64url")}`;
+      for (let index = 0; index < TOKEN_RATE_LIMIT_PER_MINUTE; index += 1) {
+        expect((await revokeRequest({ token }, nextAddress())).statusCode).toBe(200);
+      }
+      expect((await revokeRequest({ token }, nextAddress())).statusCode).toBe(429);
+    });
+  });
+
+  it("o dono sem sessão vai à entrada mesmo depois de muitos pedidos do mesmo IP (#350)", async () => {
+    const stranger = new CookieJar();
+    for (let index = 0; index < 40; index += 1) {
+      const response = await browse(app, stranger, {
+        url: authorizeQuery({ state: `estranho-${index}` }),
+        remoteAddress: "192.0.2.79",
+      });
+      expect(response.statusCode).toBe(303);
+    }
+    const first = await browse(app, new CookieJar(), {
+      url: authorizeQuery(),
+      remoteAddress: "192.0.2.79",
+    });
+    expect(first.statusCode).toBe(303);
+    expect(new URL(String(first.headers.location), TEST_BASE_URL).pathname).toBe("/entrar");
   });
 
   it("a autorização vencida não vale e sai da tabela depois do prazo de guarda", async () => {

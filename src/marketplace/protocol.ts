@@ -49,8 +49,9 @@ export const CONNECTION_TOKEN_PARAM = "connection_token";
 /** Prazos e limites do protocolo (ADR-019). */
 export const AUTHORIZATION_CODE_TTL_SECONDS = 60;
 export const MAX_MARKETPLACE_CONNECTIONS = 10;
+/** Autorizações pendentes do dono por origem do client_id (#350). */
 export const MAX_PENDING_AUTHORIZATIONS_PER_OWNER = 3;
-/** Pedidos por minuto por IP em /oauth/token e /oauth/revoke. */
+/** Pedidos por minuto com o mesmo código (/oauth/token) ou a mesma chave (/oauth/revoke) (#350). */
 export const TOKEN_RATE_LIMIT_PER_MINUTE = 10;
 export const MAX_STATUS_MESSAGE_LENGTH = 500;
 export const MAX_ACCESS_TOKEN_LENGTH = 255;
