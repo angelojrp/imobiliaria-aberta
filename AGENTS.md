@@ -13,13 +13,13 @@
 A documentação arquitetural tem três camadas:
 
 - **ADRs** ([`docs/adr/`](docs/adr/README.md)) registram o porquê de cada decisão.
-- **Blueprints** ([`architecture/`](architecture/blueprint-fastify-single-site.yaml)) trazem as regras normativas por escopo, em YAML.
+- **Blueprints** trazem as regras normativas por escopo, em YAML: [backend](architecture/blueprint/blueprint-backend.yaml) e [infra](architecture/blueprint/blueprint-infra.yaml). O [índice](architecture/blueprint-fastify-single-site.yaml) só guarda as variáveis compartilhadas e aponta para eles.
 - **Handbooks** ([`architecture/handbook/`](architecture/handbook/README.md)) traduzem os blueprints em passos e checklists de codificação.
 
 Regras:
 
 1. Antes de qualquer tarefa de código, identifique o escopo (**backend** ou **infra**) e leia o handbook correspondente: [backend](architecture/handbook/handbook-backend.md) ou [infra](architecture/handbook/handbook-infra.md). Se a tarefa cruza escopos, leia todos os afetados.
-2. Em caso de conflito, o blueprint YAML prevalece sobre o handbook. Corrija o handbook quando notar divergência.
+2. Em caso de conflito, o blueprint do escopo prevalece sobre o handbook. Corrija o handbook quando notar divergência. Ao procurar uma regra para atualizar, busque em `architecture/blueprint/`, não só no índice.
 3. Quando um ADR mudar uma regra, atualize o blueprint e o handbook no mesmo PR.
 4. Toda mudança que envolva autenticação, upload, dados pessoais, o feed do marketplace ou a comunicação com o projeto (Novidades e estatísticas) segue o [checklist de segurança](architecture/handbook/handbook-backend.md#7-checklist-de-segurança).
 5. Antes de abrir PR, rode `make verify`.

@@ -117,15 +117,15 @@ A instalação implementa o servidor de autorização com código próprio, rest
 | --- | --- | --- |
 | Conexões ativas | 10 por instalação, contando as manuais | Limita leituras simultâneas numa hospedagem compartilhada e o tamanho da tela. |
 | Leituras do feed | 60 por minuto por chave | O mesmo da #27, agora por conexão. |
-| Autorizações pendentes | 3 por dono | Uma página maliciosa não enche a tabela de códigos nem a fila de consentimentos. |
+| Autorizações pendentes | 3 por dono e por origem do `client_id` (#350) | Uma página maliciosa não enche a tabela de códigos nem a fila de consentimentos. Por origem, para que os pedidos abertos com o documento de outro cliente não bloqueiem o marketplace legítimo; o total fica limitado pelos pedidos por minuto do `/oauth/authorize`. |
 | Código de autorização | até 1 minuto, uso único | O marketplace troca o código logo no retorno; código reutilizado revoga a chave emitida com ele. |
-| `/oauth/token` e `/oauth/revoke` | 10 pedidos por minuto por IP | Limita tentativas contra códigos e chaves. |
+| `/oauth/token` e `/oauth/revoke` | 10 pedidos por minuto com o mesmo código (`/oauth/token`) ou a mesma chave (`/oauth/revoke`); sem eles, por IP (#350) | Limita tentativas repetidas com o mesmo código ou chave. Não por IP: sem proxy confiável, todos chegam com o mesmo IP, e pedidos inválidos de terceiros esgotariam o limite do marketplace na troca do código. |
 | `/oauth/authorize` | 30 pedidos por minuto por sessão do dono (#323) | Cada pedido busca um documento externo; uma página maliciosa aberta pelo dono não faz a instalação buscar sem parar. Por sessão, porque na hospedagem compartilhada sem proxy confiável todos chegam com o mesmo IP. |
 
 ### 9. `MARKETPLACE_URL` deixa de configurar marketplace
 
 - Nenhum fluxo de marketplace depende de `MARKETPLACE_URL`. A variável fica só como nome antigo do provedor de identidade durante a transição (#330). Desde a #333, o único uso que sobra dela como marketplace é a conversão da conexão da #206 na inicialização, que lhe dá a origem; não abre nem inicia conexão alguma.
-- **Migração sem ação do dono (#331):** a chave ativa atual vira a primeira conexão, marcada como migrada. Ela recebe a origem de `MARKETPLACE_URL` se foi conectada pela #206 e fica sem origem se foi manual. Não tem `client_id` nem status até o marketplace refazer a conexão pelo OAuth, e continua lendo o feed.
+- **Migração sem ação do dono (#331):** a chave ativa atual vira a primeira conexão, marcada como migrada. Ela recebe a origem de `MARKETPLACE_URL` (ou, vazia, de `IDENTITY_PROVIDER_URL`, o mesmo serviço antes da #330) se foi conectada pela #206, e fica sem origem se foi manual. Sem nenhuma das duas, a conexão da #206 espera uma inicialização com o endereço (#350). Não tem `client_id` nem status até o marketplace refazer a conexão pelo OAuth, e continua lendo o feed.
 
 ### 10. Copiar e colar continua, sem `client_id`
 

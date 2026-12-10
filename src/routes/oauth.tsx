@@ -68,9 +68,11 @@ export interface OAuthRoutesOptions {
 export const AUTHORIZE_RATE_LIMIT_PER_MINUTE = 30;
 
 /**
- * Balde do limite do /oauth/authorize: o hash do cookie de sessão, ou o IP sem
- * sessão (que só leva à entrada, sem buscar nada). Por sessão, e não por IP:
- * sem TRUST_PROXY, todos chegam com o mesmo IP na hospedagem compartilhada.
+ * Balde do limite do /oauth/authorize: o hash do cookie de sessão. Por sessão,
+ * e não por IP: sem TRUST_PROXY, todos chegam com o mesmo IP na hospedagem
+ * compartilhada. O limite roda depois do onRequest da rota (requireOwnerSession),
+ * então o pedido sem sessão vai à entrada sem passar por ele (#350); o IP fica
+ * só como reserva.
  */
 function authorizeRateKey(request: FastifyRequest): string {
   const session = Object.entries(request.cookies ?? {}).find(([name]) =>
@@ -80,6 +82,25 @@ function authorizeRateKey(request: FastifyRequest): string {
     ? `oauth-sessao:${createHash("sha256").update(session).digest("hex")}`
     : `oauth-ip:${request.ip}`;
 }
+
+/**
+ * Balde do limite do /oauth/token e do /oauth/revoke: o hash do código (token)
+ * ou da chave (revoke) enviados, nunca o valor em si; sem eles, o IP. Como no
+ * feed (marketplace-feed.ts): sem TRUST_PROXY, todos chegam com o IP do proxy
+ * da hospedagem, e quem mandasse pedidos inválidos esgotaria o balde do
+ * marketplace legítimo, que perderia o código de 1 minuto (#350). O código e a
+ * chave têm 256 bits, então um balde por valor não facilita adivinhá-los.
+ * Roda no preValidation, com o corpo já lido.
+ */
+function credentialRateKey(field: "code" | "token") {
+  return (request: FastifyRequest): string => {
+    const value = single(formBody(request), field);
+    return value === undefined || value === "repeated" || value === ""
+      ? `oauth-ip:${request.ip}`
+      : `oauth-${field}:${createHash("sha256").update(value).digest("hex")}`;
+  };
+}
+
 /** Corpo máximo do /oauth/token e do /oauth/revoke. */
 const FORM_BODY_LIMIT = 16 * 1024;
 const MAX_STATE_LENGTH = 512;
@@ -424,14 +445,19 @@ export const oauthRoutes: FastifyPluginAsyncTypebox<OAuthRoutesOptions> = async 
     },
   );
 
-  const tokenLimit = {
-    rateLimit: { max: TOKEN_RATE_LIMIT_PER_MINUTE, timeWindow: "1 minute" },
-  };
+  const credentialLimit = (field: "code" | "token") => ({
+    rateLimit: {
+      max: TOKEN_RATE_LIMIT_PER_MINUTE,
+      timeWindow: "1 minute",
+      hook: "preValidation" as const,
+      keyGenerator: credentialRateKey(field),
+    },
+  });
 
   // Troca do código pela chave do feed (chamada direta do marketplace).
   app.post(
     TOKEN_PATH,
-    { bodyLimit: FORM_BODY_LIMIT, config: tokenLimit },
+    { bodyLimit: FORM_BODY_LIMIT, config: credentialLimit("code") },
     async (request, reply) => {
       const form = formBody(request);
       if (!form)
@@ -521,7 +547,7 @@ export const oauthRoutes: FastifyPluginAsyncTypebox<OAuthRoutesOptions> = async 
   // Revogação pelo marketplace (RFC 7009).
   app.post(
     REVOKE_PATH,
-    { bodyLimit: FORM_BODY_LIMIT, config: tokenLimit },
+    { bodyLimit: FORM_BODY_LIMIT, config: credentialLimit("token") },
     async (request, reply) => {
       const form = formBody(request);
       if (!form)

@@ -203,9 +203,13 @@ export type MarketplaceConnectionKind = "oauth" | "manual" | "migrated";
  * origem; reconectar a mesma origem troca a chave da linha, e revogar grava a
  * data só nela.
  *
- * A tabela mantém o nome da #27 de propósito: a #331 só acrescentou colunas
- * anuláveis, então a versão anterior continua lendo as chaves ativas se o site
- * voltar a ela.
+ * A tabela mantém o nome da #27 e a #331 só acrescentou colunas anuláveis:
+ * restaurado o backup de antes da atualização, a versão anterior encontra a
+ * tabela como a deixou. Voltar a ela sem restaurar o backup não é suportado
+ * (#350): ela só aceita chaves "ore_feed_", então as conexões criadas depois
+ * recebem 401, e as rotas dela leem marketplace_connection_requests, que a
+ * migração 0039 apaga. É o roteiro de toda versão com migração
+ * (docs/guides/updating.md, "Se algo der errado").
  */
 export const marketplaceConnections = mysqlTable(
   "marketplace_credentials",

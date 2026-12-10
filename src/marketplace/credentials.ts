@@ -331,8 +331,11 @@ export async function revokeConnectionByTokenHash(
  * novo não muda nada:
  *
  * - a conexão por redirecionamento (#206, retirada na #333) recebe a origem de
- *   MARKETPLACE_URL, ou fica sem origem se a variável não estiver definida. É o
- *   único uso que sobra da variável como marketplace, só na conversão;
+ *   legacyMarketplaceUrl (MARKETPLACE_URL ou, vazia, IDENTITY_PROVIDER_URL:
+ *   veja runMigrations). Sem endereço, a linha fica como "redirect" até uma
+ *   inicialização com ele (#350): convertida sem origem, ela não ganharia mais
+ *   o "Reconectar pelo marketplace", e a reconexão criaria uma segunda conexão.
+ *   Enquanto isso, a tela já a mostra como migrada e a chave lê o feed;
  * - a manual sem nome (a chave copiada da #27) fica sem origem.
  *
  * Linhas gravadas por uma versão anterior, se o site voltou a ela e depois
@@ -344,10 +347,12 @@ export async function adoptLegacyConnections(
   legacyMarketplaceUrl: string | null,
 ): Promise<void> {
   const origin = legacyMarketplaceUrl ? originOf(legacyMarketplaceUrl) : null;
-  await db
-    .update(marketplaceConnections)
-    .set({ connectedVia: "migrated", origin })
-    .where(eq(marketplaceConnections.connectedVia, "redirect"));
+  if (origin) {
+    await db
+      .update(marketplaceConnections)
+      .set({ connectedVia: "migrated", origin })
+      .where(eq(marketplaceConnections.connectedVia, "redirect"));
+  }
   await db
     .update(marketplaceConnections)
     .set({ connectedVia: "migrated" })
