@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import type { FastifyPluginAsyncTypebox } from "@fastify/type-provider-typebox";
 import { inArray } from "drizzle-orm";
-import type { FastifyReply, FastifyRequest } from "fastify";
+import type { FastifyError, FastifyReply, FastifyRequest } from "fastify";
 import { Type } from "typebox";
 import type { Auth } from "../auth/auth.js";
 import { loadPanelContext, type PanelContext } from "../auth/fastify.js";
@@ -36,6 +36,7 @@ import {
   AUTHORIZE_PATH,
   CONNECTION_TOKEN_PARAM,
   MAX_MARKETPLACE_CONNECTIONS,
+  MAX_PENDING_AUTHORIZATIONS_PER_OWNER,
   MAX_URL_LENGTH,
   PROTECTED_RESOURCE_METADATA_PATH,
   REVOKE_PATH,
@@ -121,6 +122,25 @@ function oauthError(reply: FastifyReply, error: string, description?: string) {
     .send(description ? { error, error_description: description } : { error });
 }
 
+/**
+ * Limite por IP do /oauth/token e do /oauth/revoke no formato de erro do OAuth
+ * (RFC 6749 §5.2), em português, com o Retry-After já posto pelo limitador.
+ * O §5.2 não tem código para limite: temporarily_unavailable é o mais próximo.
+ */
+function sendRateLimited(reply: FastifyReply) {
+  const seconds = Number(reply.getHeader("retry-after"));
+  const wait = Number.isFinite(seconds) && seconds > 0 ? `${seconds} segundos` : "1 minuto";
+  return reply
+    .code(429)
+    .header("cache-control", "no-store")
+    .header("pragma", "no-cache")
+    .type("application/json; charset=utf-8")
+    .send({
+      error: "temporarily_unavailable",
+      error_description: `Muitos pedidos seguidos deste endereço IP. Tente de novo em ${wait}.`,
+    });
+}
+
 /** Região de atuação em texto: UFs e até 5 municípios pelo nome. */
 async function describeRegion(
   db: Database,
@@ -185,6 +205,17 @@ export const oauthRoutes: FastifyPluginAsyncTypebox<OAuthRoutesOptions> = async 
       .type("application/json; charset=utf-8")
       .send(protectedResourceMetadata(baseUrl)),
   );
+
+  // Só o 429 das rotas lidas pelo marketplace muda de formato; o resto (e o
+  // /oauth/authorize, que é uma tela do dono) segue para o tratador do site.
+  app.setErrorHandler<FastifyError>(async (error, request, reply) => {
+    const path = request.routeOptions.url;
+    if (error.statusCode === 429 && (path === TOKEN_PATH || path === REVOKE_PATH)) {
+      request.log.info({ status: 429 }, "requisição recusada");
+      return sendRateLimited(reply);
+    }
+    throw error;
+  });
 
   const siteName = async () => (await site.identity()).name;
 
@@ -327,7 +358,12 @@ export const oauthRoutes: FastifyPluginAsyncTypebox<OAuthRoutesOptions> = async 
       // Daqui em diante, o erro volta ao marketplace, com state e iss.
       const state = single(query, "state");
       const echoState = state === "repeated" ? undefined : state;
-      const fail = (error: string) => backToClient(reply, redirectUri, { error, state: echoState });
+      const fail = (error: string, description?: string) =>
+        backToClient(reply, redirectUri, {
+          error,
+          error_description: description,
+          state: echoState,
+        });
       const responseType = single(query, "response_type");
       if (responseType === undefined || responseType === "repeated") return fail("invalid_request");
       if (responseType !== "code") return fail("unsupported_response_type");
@@ -360,7 +396,10 @@ export const oauthRoutes: FastifyPluginAsyncTypebox<OAuthRoutesOptions> = async 
       );
       if (pending === "busy") {
         request.log.warn("marketplace: autorizações pendentes no limite");
-        return fail("temporarily_unavailable");
+        return fail(
+          "temporarily_unavailable",
+          `O dono do site já tem ${MAX_PENDING_AUTHORIZATIONS_PER_OWNER} autorizações em aberto. Tente de novo em alguns minutos.`,
+        );
       }
       return renderConsent(request, reply, pending);
     },
