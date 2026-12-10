@@ -117,11 +117,38 @@ describe("conexões a marketplaces (#331)", async () => {
       expect(connection).toMatchObject({ kind: "migrated", origin: MARKETPLACE, clientId: null });
     });
 
-    it("sem MARKETPLACE_URL, a conexão por redirecionamento fica sem origem", async () => {
-      await insertLegacy(legacyToken(), "redirect");
-      await adoptLegacyConnections(db, null);
+    it("só com IDENTITY_PROVIDER_URL, a conexão por redirecionamento recebe a origem dela (#350)", async () => {
+      const token = legacyToken();
+      await insertLegacy(token, "redirect");
+
+      await runMigrations(db, { marketplaceUrl: "", identityProviderUrl: `${MARKETPLACE}/` });
+
       const [row] = await db.select().from(marketplaceConnections);
-      expect([row?.connectedVia, row?.origin]).toEqual(["migrated", null]);
+      expect([row?.connectedVia, row?.origin]).toEqual(["migrated", MARKETPLACE]);
+      expect((await feed(token)).statusCode).toBe(200);
+    });
+
+    it("MARKETPLACE_URL vale mais que IDENTITY_PROVIDER_URL na conversão", async () => {
+      await insertLegacy(legacyToken(), "redirect");
+      await runMigrations(db, { marketplaceUrl: MARKETPLACE, identityProviderUrl: OTHER });
+      const [row] = await db.select().from(marketplaceConnections);
+      expect(row?.origin).toBe(MARKETPLACE);
+    });
+
+    it("sem endereço, a conexão por redirecionamento espera, lendo o feed, e é convertida depois (#350)", async () => {
+      const token = legacyToken();
+      await insertLegacy(token, "redirect");
+
+      await runMigrations(db, {});
+
+      const [waiting] = await db.select().from(marketplaceConnections);
+      expect([waiting?.connectedVia, waiting?.origin]).toEqual(["redirect", null]);
+      expect((await listConnections(db))[0]?.kind).toBe("migrated");
+      expect((await feed(token)).statusCode).toBe(200);
+
+      await runMigrations(db, { identityProviderUrl: MARKETPLACE });
+      const [converted] = await db.select().from(marketplaceConnections);
+      expect([converted?.connectedVia, converted?.origin]).toEqual(["migrated", MARKETPLACE]);
     });
 
     it("rodar de novo não muda nada, e a conexão manual com nome não é migrada", async () => {

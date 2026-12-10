@@ -13,9 +13,16 @@ const migrationsFolder = fileURLToPath(new URL("../../drizzle", import.meta.url)
 export interface MigrationOptions {
   /**
    * MARKETPLACE_URL: dá a origem da conexão por redirecionamento (#206, retirada
-   * na #333) quando ela vira conexão migrada (#331). Vazio, a conexão fica sem origem.
+   * na #333) quando ela vira conexão migrada (#331).
    */
   marketplaceUrl?: string | null;
+  /**
+   * IDENTITY_PROVIDER_URL: a origem da conexão da #206 quando MARKETPLACE_URL
+   * está vazia. Antes da #330, as duas eram o mesmo serviço, e a documentação
+   * manda passar o valor de uma para a outra (#350). Sem nenhuma das duas, a
+   * conexão espera uma inicialização com o endereço.
+   */
+  identityProviderUrl?: string | null;
 }
 
 /**
@@ -43,7 +50,7 @@ export async function runMigrations(db: Database, options: MigrationOptions = {}
   // Sem a conversão, a chave antiga continua lendo o feed: só a tela a mostra
   // como manual sem nome. A próxima inicialização tenta de novo.
   try {
-    await adoptLegacyConnections(db, options.marketplaceUrl ?? null);
+    await adoptLegacyConnections(db, options.marketplaceUrl || options.identityProviderUrl || null);
   } catch (error) {
     console.warn("Não foi possível converter a conexão antiga com o marketplace:", error);
   }
@@ -54,7 +61,10 @@ export async function runMigrations(db: Database, options: MigrationOptions = {}
 if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
   const config = loadConfig();
   const { db, close } = createDb(config.DATABASE_URL);
-  runMigrations(db, { marketplaceUrl: config.MARKETPLACE_URL })
+  runMigrations(db, {
+    marketplaceUrl: config.MARKETPLACE_URL,
+    identityProviderUrl: config.IDENTITY_PROVIDER_URL,
+  })
     .then(() => console.log("Migrações aplicadas."))
     .catch((error: unknown) => {
       console.error(error);
