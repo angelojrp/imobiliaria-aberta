@@ -1,10 +1,10 @@
 # ADR-003 — Autenticação do painel
 
-- **Status:** Aceito · biblioteca escolhida (Better Auth) e implementada em 2026-11-28 (ver *Decisão*, item 4, e *Prova da biblioteca*) · revisado em 2026-11-30: SMTP opcional, passkey do dono no instalador e e-mail de envio configurado pelo painel (ver *Revisão de 2026-11-30*) · revisado em 2026-12-01: papel de corretor (ver *Revisão de 2026-12-01*) · atualizado em 2026-12-03: "Entrar com Google" pelo marketplace, proposta em revisão (ver *Atualização — Entrar com Google pelo provedor de identidade (#37)*) · atualizado em 2026-12-09: a entrada com Google passa ao provedor de identidade, separado do marketplace (ver *Revisão de 2026-12-09*)
+- **Status:** Aceito · biblioteca escolhida (Better Auth) e implementada em 2026-11-28 (ver *Decisão*, item 4, e *Prova da biblioteca*) · revisado em 2026-11-30: SMTP opcional, passkey do dono no instalador e e-mail de envio configurado pelo painel (ver *Revisão de 2026-11-30*) · revisado em 2026-12-01: papel de corretor (ver *Revisão de 2026-12-01*) · atualizado em 2026-12-03: "Entrar com Google" pelo marketplace, proposta em revisão (ver *Atualização — Entrar com Google pelo provedor de identidade (#37)*) · atualizado em 2026-12-09: a entrada com Google passa ao provedor de identidade, separado do marketplace (ver *Revisão de 2026-12-09*) · revisado em 2026-12-10: código no e-mail do link, para o painel instalado (ver *Revisão de 2026-12-10*)
 - **Data:** 2026-11-28
 - **Deciders:** angelojrp (dono do produto)
 - **Escopo:** backend
-- **Relacionado:** [ADR-001](adr-001-instalacao-individual.md), [ADR-002](adr-002-stack-da-aplicacao.md), [ADR-004](adr-004-conexao-com-o-marketplace.md), issues [#10](https://github.com/angelojrp/imobiliaria-aberta/issues/10), [#37](https://github.com/angelojrp/imobiliaria-aberta/issues/37), [#139](https://github.com/angelojrp/imobiliaria-aberta/issues/139), [#106](https://github.com/angelojrp/imobiliaria-aberta/issues/106) e [#107](https://github.com/angelojrp/imobiliaria-aberta/issues/107), [ADR-009](adr-009-wizard-de-instalacao.md), [ADR-019](adr-019-conexao-a-marketplaces-por-oauth.md), issue [#330](https://github.com/angelojrp/imobiliaria-aberta/issues/330), [blueprint-backend.yaml](../../architecture/blueprint/blueprint-backend.yaml), [handbook backend · segurança](../../architecture/handbook/handbook-backend.md#7-checklist-de-segurança)
+- **Relacionado:** [ADR-001](adr-001-instalacao-individual.md), [ADR-002](adr-002-stack-da-aplicacao.md), [ADR-004](adr-004-conexao-com-o-marketplace.md), issues [#10](https://github.com/angelojrp/imobiliaria-aberta/issues/10), [#37](https://github.com/angelojrp/imobiliaria-aberta/issues/37), [#139](https://github.com/angelojrp/imobiliaria-aberta/issues/139), [#106](https://github.com/angelojrp/imobiliaria-aberta/issues/106) e [#107](https://github.com/angelojrp/imobiliaria-aberta/issues/107), [ADR-009](adr-009-wizard-de-instalacao.md), [ADR-019](adr-019-conexao-a-marketplaces-por-oauth.md), issue [#330](https://github.com/angelojrp/imobiliaria-aberta/issues/330), [ADR-021](adr-021-painel-instalavel.md), issue [#233](https://github.com/angelojrp/imobiliaria-aberta/issues/233), [blueprint-backend.yaml](../../architecture/blueprint/blueprint-backend.yaml), [handbook backend · segurança](../../architecture/handbook/handbook-backend.md#7-checklist-de-segurança)
 
 ---
 
@@ -23,7 +23,7 @@ O login social parece o caminho mais fácil, mas na instalação individual cada
 ### 1. Formas de acesso no MVP
 
 - **Passkey** (digital, rosto ou PIN do aparelho) como forma principal, sem senha.
-- **Link de acesso por e-mail**, opcional, para cadastrar um aparelho novo, recuperar o acesso e dar o primeiro acesso a quem o dono convida. O e-mail do convite não leva o link nem o token: diz quem convidou e leva a `/entrar`, onde a pessoa pede o link na hora (#274). Só funciona com o e-mail de envio (SMTP) configurado.
+- **Link de acesso por e-mail**, opcional, para cadastrar um aparelho novo, recuperar o acesso e dar o primeiro acesso a quem o dono convida. O e-mail do convite não leva o link nem o token: diz quem convidou e leva a `/entrar`, onde a pessoa pede o link na hora (#274). Só funciona com o e-mail de envio (SMTP) configurado. Desde a [revisão de 2026-12-10](#revisão-de-2026-12-10), o mesmo e-mail leva um código para digitar, para o painel instalado no celular.
 - O **instalador** exige um código gerado na instalação para criar o primeiro dono. Sem o código, ninguém assume uma instalação recém-publicada. Depois de criar o dono, o instalador abre a sessão dele e pede o cadastro da passkey, sem e-mail. Se a sessão não abrir ou a página fechar antes da passkey, o dono retoma no `/instalar` com o mesmo código (ver [retomada antes da passkey](#retomada-antes-da-passkey-118)).
 
 ### 2. Papéis
@@ -246,3 +246,20 @@ O [ADR-019](adr-019-conexao-a-marketplaces-por-oauth.md) define que o marketplac
 - **Documento de metadados.** É servido quando a entrada com Google ou a conexão por redirecionamento está ligada, e lista só o retorno de cada fluxo ligado. *(Desde a #333, só com a entrada com Google, e lista só o retorno dela.)*
 - **Rotas.** `/entrar/marketplace` passa a `/entrar/google`, e `/painel/seguranca/marketplace/*` a `/painel/seguranca/google/*`. As antigas redirecionam: `308` nos `POST`, que o navegador repete com o mesmo corpo e o CSRF, e `301` no `GET` da confirmação de desvínculo.
 - **Textos.** O painel fala em "Entrar com Google" e "Vincular conta Google", sem mencionar marketplace. A página de passagem diz "Abrindo a entrada com Google".
+
+---
+
+## Revisão de 2026-12-10
+
+### Código no e-mail do link, para o painel instalado ([#233](https://github.com/angelojrp/imobiliaria-aberta/issues/233))
+
+O painel pode ser instalado no celular ([ADR-021](adr-021-painel-instalavel.md)). No iPhone, o aplicativo instalado guarda cookies à parte do Safari, e o link do e-mail abre no Safari: a sessão aberta pelo link não chega ao aplicativo, que não tem barra de endereço para colar o link. A passkey funciona no aplicativo, mas o critério da #233 pede que dono, assistente e corretor entrem também pelo acesso por e-mail, e quem perdeu a passkey ou usa um aparelho novo depende dele.
+
+- **Um e-mail, duas formas.** O e-mail do link (`/entrar/link`) passa a levar também um código de 8 algarismos, mostrado em dois grupos ("1234 5678"). A resposta ao pedido mostra o campo do código, e `/entrar/codigo` o oferece a qualquer momento (o aplicativo pode ter sido fechado enquanto a pessoa abria o e-mail).
+- **Mesma regra do link.** Só quem já tem acesso recebe; a resposta ao pedido é igual exista ou não o e-mail; o código vale 15 minutos e uma vez só; a sessão é nova, como em qualquer entrada. Código errado, vencido, usado ou de e-mail sem acesso recebem a mesma mensagem.
+- **Força bruta.** Cada código aceita 3 tentativas; depois disso, só um novo pedido gera outro, e cada pedido manda um e-mail à pessoa. O `POST /entrar/codigo` tem CSRF e limite de 10 tentativas a cada 15 minutos por IP, e o pedido de link continua com 5. Com 8 algarismos, 3 tentativas por código e o limite do pedido, acertar por tentativa exigiria milhões de e-mails à vítima.
+- **Guarda.** O código fica cifrado com o `AUTH_SECRET` (8 algarismos com hash simples seriam revertidos por força bruta a partir de uma cópia do banco).
+- **Biblioteca.** Plugin `emailOTP` do Better Auth, com cadastro desligado. O código sai do endpoint só de servidor `createVerificationOTP`, chamado dentro do envio do link; a entrada passa por `auth.api.signInEmailOTP`. Todos os endpoints HTTP do plugin ficam em `disabledPaths`.
+- **Link e código independentes.** Usar um não invalida o outro; os dois vencem juntos, em 15 minutos.
+
+A prova em iPhone real fica com o mantenedor (ADR-021, *Plano de execução*). Se o link passar a levar a sessão ao aplicativo, o código continua útil para quem lê o e-mail em outro aparelho.

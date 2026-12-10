@@ -98,6 +98,8 @@ export const DEMO_CLOSED_WRITES: Readonly<Record<string, string>> = {
   "POST /painel/seguranca/usuarios": "convites",
   "POST /painel/seguranca/usuarios/:id/convite": "convites",
   "POST /entrar/link": "e-mail",
+  // Código do e-mail (#233): sem o e-mail do link, não há código para digitar.
+  "POST /entrar/codigo": "e-mail",
   // Usuários, passkeys e conta Google: um visitante tiraria o acesso dos outros.
   "POST /painel/seguranca/usuarios/:id/remover": "usuários",
   "POST /painel/seguranca/usuarios/:id/encerrar-sessoes": "usuários",

@@ -35,11 +35,12 @@ src/
   portability/     exportação e importação dos dados do site (#25): formato (format.ts), ZIP (zip.ts), pacote (export.ts), importação (import.ts)
   demo/            site de demonstração (ADR-017): restauração (restore.ts), perfis fictícios (profiles.ts), movimento do painel (sample.ts) e gravações liberadas (policy.ts); o hook e a página de entrada ficam em routes/demo.tsx
   demands/         demandas de compra ou aluguel (#28): estados, visibilidade e projeção para compartilhar (model.ts), formulário (forms.ts), consultas e porta única de saída (demands.ts)
+  pwa/             painel instalável (#233, ADR-021): manifesto, endereços e versão dos ícones (manifest.ts) e a inicial do nome desenhada em traços (initial.ts)
   agents/          consultas de agentes de IA por MCP (#30, ADR-018): contrato das ferramentas (contract.ts), consultas (queries.ts), protocolo (mcp.ts) e acesso ligado pelo dono (settings.ts)
   portals/         feed VRSync para os portais (#174): endereço com a chave derivada (keys.ts), pendências e XML (vrsync.ts)
   routes/          um plugin por área (health.ts, theme.ts, identity.ts, installer.tsx, login.tsx, photos.ts, panel/, ...)
   views/           componentes TSX compartilhados (layout, formulários)
-assets/            arquivos do navegador servidos por routes/assets.ts: scripts (passkey.js, photos.js, galeria.js, midia.js, municipios.js, copiar.js, divulgar.js), CSS base (site.css), ícones (icones.svg) e fonte (fonts/)
+assets/            arquivos do navegador servidos por routes/assets.ts: scripts (passkey.js, photos.js, galeria.js, midia.js, municipios.js, copiar.js, divulgar.js, aplicativo.js), CSS base (site.css), ícones (icones.svg) e fonte (fonts/); o service worker (painel-sw.js) sai por routes/pwa.ts
 data/ibge/         UFs e municípios do IBGE em CSV, com fonte, data de referência e licença (README.md)
 drizzle/           migrações SQL versionadas
 test/              Vitest + app.inject() contra MySQL real
@@ -162,9 +163,20 @@ A autenticação usa o **Better Auth** (adaptador Drizzle, plugins de link por e
 | Envio de e-mail (opcional): configuração ativa, SMTP_* ou painel | [`src/auth/mailer.ts`](../../src/auth/mailer.ts) |
 | Configuração do e-mail de envio no banco, com a senha cifrada | [`src/auth/email-settings.ts`](../../src/auth/email-settings.ts) |
 | Etapa "E-mail de envio" (`/painel/email` e `/instalar/email`) | [`src/routes/email-settings.tsx`](../../src/routes/email-settings.tsx) e [`src/routes/panel/email.tsx`](../../src/routes/panel/email.tsx) |
+| Código no e-mail do link (#233): `/entrar/codigo`, plugin `emailOTP` | `sendMagicLink` e `emailOTP` em [`src/auth/auth.ts`](../../src/auth/auth.ts), rotas em [`src/routes/login.tsx`](../../src/routes/login.tsx) |
 | "Entrar com Google" pelo provedor de identidade (#37, #330): provider OIDC, vínculo e desvínculo | [`src/auth/identity-provider.ts`](../../src/auth/identity-provider.ts), `/entrar/google` em [`src/routes/login.tsx`](../../src/routes/login.tsx) e `/painel/seguranca/google/*` em [`src/routes/panel/security.tsx`](../../src/routes/panel/security.tsx) |
 
 **Entrar com Google (#37, #330).** Só existe com `IDENTITY_PROVIDER_URL` ou, vazia, com o nome antigo `MARKETPLACE_URL` (regra em `identityProviderSetting`). O provedor de identidade não é marketplace: não use "marketplace" em texto do painel sobre a entrada com Google. A conta Google entra no painel apenas depois que a própria pessoa a vincula em Minha conta (sessão de até 1 dia); nunca cria usuário nem é ligada pelo e-mail. Para mexer no fluxo, mude a configuração do provider em `identity-provider.ts` ou do `accountLinking` em `auth.ts`; não reabra os endpoints HTTP do Better Auth listados em `disabledPaths`. Não troque `IDENTITY_PROVIDER_ID` (`"marketplace"`): é o `providerId` dos vínculos gravados e define o retorno que o provedor confere ([ADR-003](../../docs/adr/adr-003-autenticacao-do-painel.md#revisão-de-2026-12-09)). Leve o navegador à autorização com `sendExternalRedirect` ([`src/views/external-redirect.tsx`](../../src/views/external-redirect.tsx)), nunca com `reply.redirect`: o `form-action` da CSP é só `'self'` e o navegador o confere em cada salto do formulário. Os testes ([`test/identity-provider.test.ts`](../../test/identity-provider.test.ts)) usam o provedor falso de [`test/fake-identity-provider.ts`](../../test/fake-identity-provider.ts), com id_token assinado de verdade. Ele não faz papel de marketplace: o marketplace da conexão do feed é um cliente OAuth de verdade (`openid-client`).
+
+**Código no e-mail (#233).** O e-mail do link leva também um código de 8 algarismos, para o painel instalado no iPhone, que não recebe a sessão aberta pelo link no Safari ([ADR-003](../../docs/adr/adr-003-autenticacao-do-painel.md#revisão-de-2026-12-10)). O código sai de `auth.api.createVerificationOTP` dentro de `sendMagicLink`, só para quem tem acesso, e a entrada é só por `POST /entrar/codigo`, com `auth.api.signInEmailOTP`. Não reabra os endpoints HTTP do plugin (`disabledPaths`), não troque a guarda cifrada (`storeOTP: "encrypted"`) por hash e mantenha a mesma mensagem para toda recusa. Os testes leem o código do e-mail com o padrão `1234 5678` ([`test/auth-code.test.ts`](../../test/auth-code.test.ts)).
+
+### Painel instalável ([ADR-021](../../docs/adr/adr-021-painel-instalavel.md), #233)
+
+- Só o painel e a entrada são instaláveis: `PanelPage` e as telas de `/entrar` passam `appName` ao `Layout`, que liga o manifesto, o ícone do iPhone e `assets/aplicativo.js`. Página pública nunca passa `appName`.
+- Manifesto, ícones e service worker ficam em `/aplicativo/*` ([`src/routes/pwa.ts`](../../src/routes/pwa.ts)), sem sessão: o navegador os busca sem cookie. Só mostram o que o site já mostra (nome, cor, logotipo).
+- **Não faça:** guarde qualquer coisa no service worker ([`assets/painel-sw.js`](../../assets/painel-sw.js)): nada de Cache Storage, IndexedDB ou `importScripts`. Ele só busca na rede as navegações de `/painel` e `/entrar` e, sem rede, mostra o aviso fixo. O teste em [`test/installable-app.test.ts`](../../test/installable-app.test.ts) roda o arquivo com o armazenamento vigiado.
+- Ícone novo ou de outro tamanho: acrescente a variante em `LOGO_VARIANTS` (tipo `icon`, sempre PNG) e o nome em `APP_ICONS` ([`src/pwa/manifest.ts`](../../src/pwa/manifest.ts)). Sem logotipo, o ícone é a inicial desenhada por `initialIcon` ([`src/pwa/initial.ts`](../../src/pwa/initial.ts)).
+- A tela Instalar no celular (`/painel/aplicativo`) abre por Minha conta, para todos os papéis. O botão de instalar nasce com `hidden`; só o script o mostra.
 
 ### Tela nova do painel ([ADR-008](../../docs/adr/adr-008-identidade-visual.md), #69)
 
@@ -216,6 +228,8 @@ Use em toda mudança que envolva autenticação, formulários, upload, dados pes
 - [ ] Instalador exige o código de instalação, e as mensagens das verificações de ambiente não expõem erros brutos, caminhos nem o `Host` da requisição. Só a requisição que criou o primeiro dono, ou a retomada com o código (antes da primeira passkey e nas 24 horas seguintes), abre a sessão dele.
 - [ ] Link de acesso de uso único, com validade curta, guardado como hash e sem o token no log (nem o texto do e-mail, quando o envio está desligado em produção).
 - [ ] Destino depois do login (`?voltar=`, #274) lido só por `safeReturnTo`: caminho de `/painel/` ou o pedido de autorização de um marketplace (`/oauth/authorize`, #323), nunca outra origem.
+- [ ] Código no e-mail (#233): só para quem tem acesso, junto com o link; 8 algarismos, 15 minutos, uso único, 3 tentativas, guardado cifrado; entrada só por `/entrar/codigo` com CSRF e limite por IP; mesma mensagem para toda recusa; endpoints HTTP do `emailOTP` desligados.
+- [ ] Painel instalável (#233): o service worker não guarda páginas, fotos nem dados (teste com o armazenamento vigiado); manifesto e ícones sem dado além do que o site já mostra.
 - [ ] Entrada por provedor de identidade (#37, #330): só conta vinculada explicitamente, sem cadastro nem vínculo pelo e-mail; id_token conferido pelas chaves do provedor, com nonce e PKCE; o acesso local não depende do provedor estar no ar.
 
 **Entrada e saída**

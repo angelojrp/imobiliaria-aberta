@@ -53,6 +53,8 @@ const SOURCES: [url: string, file: string, type: string][] = [
   ["/assets/copiar.js", projectAsset("copiar.js"), JS],
   // Tela Divulgar: abas, copiar, compartilhar e imagens no canvas (melhoria progressiva, #172).
   ["/assets/divulgar.js", projectAsset("divulgar.js"), JS],
+  // Painel instalável (#233): registro do service worker e botão de instalar (melhoria progressiva).
+  ["/assets/aplicativo.js", projectAsset("aplicativo.js"), JS],
   // Ficha A4 para imprimir e botão de imprimir (#155, melhoria progressiva).
   ["/assets/ficha.js", projectAsset("ficha.js"), JS],
   ["/assets/ficha.css", projectAsset("ficha.css"), "text/css; charset=utf-8"],

@@ -58,6 +58,7 @@ import { panelRoutes } from "./routes/panel/index.js";
 import { publicPhotoRoutes } from "./routes/photos.js";
 import { portalFeedRoutes } from "./routes/portal-feed.js";
 import { privacyRoutes } from "./routes/privacy.js";
+import { installableRoutes } from "./routes/pwa.js";
 import { seoRoutes } from "./routes/seo.js";
 import { teamRoutes } from "./routes/team.js";
 import { themeRoutes } from "./routes/theme.js";
@@ -355,6 +356,8 @@ export async function buildApp(
   await app.register(assetRoutes);
   await app.register(publicPhotoRoutes, { db, storage });
   await app.register(identityImageRoutes, { site, storage });
+  // Painel instalável (#233, ADR-021): manifesto, ícones e service worker, sem sessão.
+  await app.register(installableRoutes, { site, storage });
   await app.register(authBridgeRoutes, { auth, baseUrl: config.BASE_URL });
   // Entrada por perfil e explicação (#224): só existem com DEMO_MODE.
   if (demo) {
