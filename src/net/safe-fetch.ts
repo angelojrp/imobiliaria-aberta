@@ -108,7 +108,11 @@ export interface SafeFetchOptions {
   timeoutMs?: number;
   /** Tamanho máximo do corpo, em bytes. */
   maxBytes?: number;
-  /** Cabeçalhos extras (por exemplo `user-agent`). Nunca cookie nem autorização. */
+  /**
+   * Cabeçalhos extras (por exemplo `user-agent`). Nunca cookie. `authorization`
+   * só para a consulta de status do marketplace (#332), no endereço que o
+   * próprio marketplace declarou, sem seguir redirecionamentos.
+   */
   headers?: Record<string, string>;
   /** Passe `config.NODE_ENV === "production"`: com `localDoubles`, a busca nem começa. */
   production: boolean;

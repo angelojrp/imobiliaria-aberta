@@ -409,6 +409,9 @@ describe("conexões a marketplaces (#331)", async () => {
       "status",
       "status_message",
       "status_checked_at",
+      "status_action_url",
+      "status_updated_at",
+      "status_attempted_at",
     ];
     for (const name of added) {
       expect(columns.find((column) => column.name === name)?.nullable, name).toBe("YES");

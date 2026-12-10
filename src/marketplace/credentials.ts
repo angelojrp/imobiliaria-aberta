@@ -75,6 +75,10 @@ export interface MarketplaceConnection {
   status: string | null;
   statusMessage: string | null;
   statusCheckedAt: Date | null;
+  /** Link "Concluir no marketplace" da última resposta; confira com safeActionUrl antes de mostrar. */
+  statusActionUrl: string | null;
+  /** Última tentativa de consulta, com ou sem sucesso; depois de statusCheckedAt, a consulta falhou. */
+  statusAttemptedAt: Date | null;
   createdAt: Date;
   lastUsedAt: Date | null;
 }
@@ -89,6 +93,8 @@ const connectionColumns = {
   status: marketplaceConnections.status,
   statusMessage: marketplaceConnections.statusMessage,
   statusCheckedAt: marketplaceConnections.statusCheckedAt,
+  statusActionUrl: marketplaceConnections.statusActionUrl,
+  statusAttemptedAt: marketplaceConnections.statusAttemptedAt,
   createdAt: marketplaceConnections.createdAt,
   lastUsedAt: marketplaceConnections.lastUsedAt,
 };
@@ -203,6 +209,9 @@ export async function activateConnectionKey(
       status: null,
       statusMessage: null,
       statusCheckedAt: null,
+      statusActionUrl: null,
+      statusUpdatedAt: null,
+      statusAttemptedAt: null,
     };
     if (existing) {
       await tx.update(marketplaceConnections).set(values).where(eq(marketplaceConnections.id, id));

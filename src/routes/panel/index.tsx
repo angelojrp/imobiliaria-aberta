@@ -15,6 +15,7 @@ import { countContacts, countNewContacts, listWaitingContacts } from "../../cont
 import type { Database } from "../../db/client.js";
 import { sampleDemoPhoto } from "../../demo/photos.js";
 import type { InstallStatsService } from "../../install-stats/send.js";
+import type { FetchConnectionStatus } from "../../marketplace/status.js";
 import type { MediaStorage } from "../../media/storage.js";
 import type { NewsFeedService } from "../../news/fetch.js";
 import { loadPanelNews } from "../../news/news.js";
@@ -138,6 +139,8 @@ export interface PanelOptions {
   marketplaceUrl?: string | null;
   /** Cliente HTTP das chamadas ao marketplace; os testes passam um falso. */
   fetch?: typeof fetch;
+  /** Consulta do status da aprovação (#332); por padrão, safeFetchJson em produção. */
+  fetchStatus?: FetchConnectionStatus;
   /** Site de demonstração (DEMO_MODE, #224): entrada por perfil e fotos de exemplo. */
   demo?: boolean;
 }
@@ -456,7 +459,9 @@ export async function panelRoutes(app: FastifyInstance, opts: PanelOptions): Pro
     site,
     baseUrl,
     issuer: opts.marketplaceUrl ?? null,
+    secret,
     ...(opts.fetch ? { fetch: opts.fetch } : {}),
+    ...(opts.fetchStatus ? { fetchStatus: opts.fetchStatus } : {}),
     prefix: "/marketplace",
   });
   await app.register(portalPanelRoutes, { db, site, portals, prefix: "/portais" });

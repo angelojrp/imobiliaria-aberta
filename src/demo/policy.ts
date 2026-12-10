@@ -115,6 +115,9 @@ export const DEMO_CLOSED_WRITES: Readonly<Record<string, string>> = {
   "POST /painel/marketplace/conectar": "marketplace",
   "POST /painel/marketplace/autorizar": "marketplace",
   "POST /painel/marketplace/conexoes/:id/desligar": "marketplace",
+  // Status da aprovação (#332): "Verificar agora" chama o marketplace; dispensar apaga a linha.
+  "POST /painel/marketplace/conexoes/:id/verificar": "marketplace",
+  "POST /painel/marketplace/conexoes/:id/dispensar": "marketplace",
   "POST /painel/marketplace/ofertas": "marketplace",
   // Autorização de marketplaces pelo OAuth (#323): emite a chave do feed.
   "POST /oauth/authorize": "marketplace",

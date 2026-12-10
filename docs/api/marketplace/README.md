@@ -2,7 +2,7 @@
 
 Esta especificação descreve como um **marketplace** se conecta a uma instalação da Imobiliária Aberta para ler o feed de ofertas. Ela basta para implementar o lado do marketplace sem ler o código da instalação. As decisões e os motivos estão no [ADR-019](../../adr/adr-019-conexao-a-marketplaces-por-oauth.md).
 
-> **Situação.** Versão 1, proposta na #329. A instalação guarda várias conexões, cada uma com a própria chave (#331), e é servidor de autorização: metadados, consentimento, token e revogação (#323). Faltam a consulta do [status](#status-da-conexão) (#332) e o início pelo painel (#333). Até a #333, a instalação também oferece a conexão da #206, além da conexão manual, descritas no [guia do feed](../README.md#conectar).
+> **Situação.** Versão 1, proposta na #329. A instalação guarda várias conexões, cada uma com a própria chave (#331), e é servidor de autorização: metadados, consentimento, token e revogação (#323). A instalação consulta o [status](#status-da-conexão) da aprovação (#332). Falta o início pelo painel (#333). Até a #333, a instalação também oferece a conexão da #206, além da conexão manual, descritas no [guia do feed](../README.md#conectar).
 
 Neste documento, **precisa** indica obrigação, **recomenda-se** indica uma prática que só deve ser diferente com motivo, e **pode** indica uma opção.
 
@@ -345,6 +345,8 @@ Accept: application/json
 
 O `connection_token` identifica a conexão. A instalação não manda cookie, não segue redirecionamento, espera no máximo 5 segundos e lê até 16 KiB. Como não há tarefa em segundo plano, ela consulta quando o dono abre a tela do marketplace no painel (no máximo a cada 5 minutos por conexão), quando ele volta do marketplace e quando ele pede "Verificar agora". Não há frequência garantida.
 
+Para a volta do marketplace, o marketplace pode levar o dono ao painel da instalação em `<site>/painel/marketplace?voltou=1` (por exemplo, no "Voltar ao site" depois de concluir o cadastro). A instalação consulta o status na hora, no máximo uma vez a cada 30 segundos por conexão. O dono precisa estar logado no painel; sem sessão, ele entra e volta.
+
 Resposta `200` com `Content-Type: application/json`. Esquema: [`connection-status-v1.schema.json`](connection-status-v1.schema.json).
 
 ```json
@@ -382,6 +384,8 @@ Resposta `200` com `Content-Type: application/json`. Esquema: [`connection-statu
 Qualquer outra resposta (`401`, `404`, erro, prazo vencido, redirecionamento, corpo fora do esquema depois de descartado um `action_url` inválido, ou `status` desconhecido) é uma **falha da verificação**: a instalação mostra "Não foi possível verificar", com a data da última verificação, e não muda a conexão. Os valores de `status` são fechados na versão 1. A instalação ignora os campos que não conhece.
 
 Depois de `rejected` ou `ended`, uma nova conexão com o mesmo marketplace precisa de uma nova autorização.
+
+**O que o dono vê.** Cada conexão por OAuth mostra o status da última consulta e há quanto tempo foi lida ("Aprovado · lido há 3 h"), a `message` como texto e, em `pending` e `suspended`, o `action_url` como link ("Concluir no marketplace"). Uma conexão recusada ou encerrada sai da lista de ativas, mas continua visível, com a `message`, na seção das recusadas ou encerradas até o dono retirá-la da lista. Se a última consulta falhar, a tela diz "Não foi possível verificar" e mostra a data da última leitura bem-sucedida; a chave não muda. Depois de uma falha, a próxima consulta automática espera o intervalo normal de 5 minutos. Uma nova autorização do mesmo marketplace (a [troca da chave](#7-reconectar-e-trocar-a-chave)) apaga o status guardado até a consulta seguinte, que usa o `connection_token` novo.
 
 ## Revogação
 
