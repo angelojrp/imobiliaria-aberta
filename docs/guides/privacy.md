@@ -66,7 +66,7 @@ Com elas, o projeto sabe quantas instalações estão em uso, em quais versões 
   - a semana do envio;
   - a versão da Imobiliária Aberta;
   - o banco (MySQL ou MariaDB) e a versão dele, e a versão do Node.js, sem o último número;
-  - a forma de instalação (assistente automático, assistente guiado ou roteiro manual);
+  - a forma de instalação (assistente automático, assistente guiado, roteiro manual ou Docker);
   - a faixa de ofertas no ar: 0, 1 a 10, 11 a 50 ou mais de 50;
   - se o site está conectado ao marketplace, se o feed dos portais está ligado e se há mais de uma pessoa na equipe (sim ou não);
   - a UF, só se você marcar essa opção à parte.

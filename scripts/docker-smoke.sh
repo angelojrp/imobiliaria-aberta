@@ -1,0 +1,140 @@
+#!/bin/sh
+# Teste de fumaça da instalação por Docker Compose (ADR-020). Sobe o
+# docker-compose.yml de produção numa pasta vazia, só com ele e as variáveis,
+# como num servidor limpo, e confere:
+#
+#   - o arquivo recusa subir sem os segredos e só publica as portas 80 e 443;
+#   - a aplicação fica saudável e responde pelo HTTPS do proxy (/healthz e /instalar);
+#   - banco e fotos continuam depois de recriar os contêineres.
+#
+#   sh scripts/docker-smoke.sh <imagem>    ex.: sh scripts/docker-smoke.sh imobiliaria-aberta:local
+#
+# A imagem precisa existir localmente (docker build -t <imagem> .). O domínio é
+# localhost, com o certificado da CA interna do proxy; o HTTPS fica em
+# 127.0.0.1:${SMOKE_HTTPS_PORT:-8443}. Precisa de docker com Compose v2.24 ou superior,
+# curl e openssl. Usado pelo ci.yml e pelo release.yml (make docker-smoke).
+set -eu
+
+image="${1:?informe a imagem, por exemplo imobiliaria-aberta:local}"
+root=$(cd "$(dirname "$0")/.." && pwd -P)
+port="${SMOKE_HTTPS_PORT:-8443}"
+project="imobiliaria-aberta-smoke-$$"
+
+work=$(mktemp -d)
+compose() {
+  docker compose --project-name "$project" --project-directory "$work" \
+    -f "$work/docker-compose.yml" -f "$work/compose.smoke.yaml" "$@"
+}
+cleanup() {
+  status=$?
+  if [ "$status" -ne 0 ]; then
+    echo "Falhou. Log dos contêineres:" >&2
+    compose logs --no-color --tail=80 >&2 || true
+  fi
+  compose down --volumes --remove-orphans >/dev/null 2>&1 || true
+  rm -r -f -- "${work:?}"
+  exit "$status"
+}
+trap cleanup EXIT
+
+# Só o arquivo de produção, sem o resto do repositório nem o .env local.
+cp "$root/docker-compose.yml" "$work/docker-compose.yml"
+cp "$root/docker/compose.smoke.yaml" "$work/compose.smoke.yaml"
+
+fail() {
+  echo "::error::$*" >&2
+  exit 1
+}
+
+# 1. Sem as variáveis, o Compose recusa subir: nenhum segredo tem valor padrão.
+secrets="DOMAIN AUTH_SECRET INSTALL_CODE DB_PASSWORD"
+for name in $secrets; do
+  others=""
+  for other in $secrets; do
+    [ "$other" = "$name" ] || others="$others $other=x"
+  done
+  # shellcheck disable=SC2086 # $others são atribuições NOME=x separadas por espaço.
+  if (cd "$work" && env -u "$name" $others \
+    docker compose -f docker-compose.yml config --quiet) 2>/dev/null; then
+    fail "docker-compose.yml aceitou subir sem $name."
+  fi
+done
+echo "Segredos: o Compose recusa subir sem DOMAIN, AUTH_SECRET, INSTALL_CODE e DB_PASSWORD."
+
+# 2. Só o proxy publica portas, e só a 80 e a 443.
+published=$(cd "$work" && DOMAIN=localhost AUTH_SECRET=x INSTALL_CODE=x DB_PASSWORD=x \
+  docker compose -f docker-compose.yml config --format json |
+  docker run --rm -i --entrypoint node "$image" -e '
+    let raw = ""; process.stdin.on("data", (d) => (raw += d)).on("end", () => {
+      const { services } = JSON.parse(raw);
+      for (const [name, s] of Object.entries(services))
+        for (const p of s.ports ?? []) console.log(`${name}:${p.published}:${p.target}`);
+    });')
+expected=$(printf 'proxy:443:443\nproxy:80:80')
+if [ "$(printf '%s\n' "$published" | sort)" != "$expected" ]; then
+  fail "portas publicadas diferentes de 80 e 443 no proxy: $published"
+fi
+echo "Portas: só 80 e 443, no proxy."
+
+# 3. Sobe com segredos novos, como numa instalação de verdade.
+cat > "$work/.env" <<EOF
+DOMAIN=localhost
+AUTH_SECRET=$(openssl rand -hex 32)
+INSTALL_CODE=$(openssl rand -hex 8)
+DB_PASSWORD=$(openssl rand -hex 24)
+SMOKE_IMAGE=$image
+SMOKE_HTTPS_PORT=$port
+EOF
+
+wait_https() {
+  # O proxy pode levar alguns segundos para emitir o certificado local.
+  i=0
+  until curl -fsS --insecure "https://localhost:$port/healthz" >"$work/healthz" 2>/dev/null; do
+    i=$((i + 1))
+    [ "$i" -lt 60 ] || fail "/healthz não respondeu pelo HTTPS do proxy."
+    sleep 2
+  done
+  grep -q '"status":"ok"' "$work/healthz" || fail "/healthz respondeu $(cat "$work/healthz")"
+}
+
+compose up --detach --wait --wait-timeout 300
+wait_https
+echo "Saúde: /healthz respondeu ok pelo HTTPS do proxy."
+
+code=$(curl -sS --insecure -o "$work/instalar" -w '%{http_code}' "https://localhost:$port/instalar")
+[ "$code" = 200 ] || fail "/instalar respondeu $code."
+grep -qi 'código de instalação' "$work/instalar" || fail "/instalar não pediu o código de instalação."
+echo "Instalador: /instalar abriu e pede o código."
+
+# 4. Banco e fotos sobrevivem à recriação dos contêineres.
+compose exec -T app sh -c 'echo smoke > /data/media/.smoke'
+compose exec -T db sh -c \
+  'mysql -u"$MYSQL_USER" -p"$MYSQL_PASSWORD" "$MYSQL_DATABASE" -e "CREATE TABLE smoke_marker (id INT)"' 2>/dev/null
+compose up --detach --wait --wait-timeout 300 --force-recreate
+wait_https
+compose exec -T app test -f /data/media/.smoke || fail "a foto de teste sumiu ao recriar os contêineres."
+compose exec -T db sh -c \
+  'mysql -u"$MYSQL_USER" -p"$MYSQL_PASSWORD" "$MYSQL_DATABASE" -e "SELECT 1 FROM smoke_marker LIMIT 1"' \
+  >/dev/null 2>&1 || fail "a tabela de teste sumiu ao recriar os contêineres."
+echo "Volumes: banco e fotos continuam depois de recriar os contêineres."
+
+# 5. Backup e restauração com os comandos do guia (docs/guides/docker.md), numa
+#    instalação zerada: os volumes são apagados antes de restaurar.
+compose exec -T db sh -c \
+  'exec mysqldump -u"$MYSQL_USER" -p"$MYSQL_PASSWORD" --single-transaction --no-tablespaces "$MYSQL_DATABASE"' \
+  >"$work/banco.sql" 2>/dev/null
+compose exec -T app tar czf - -C /data/media . >"$work/fotos.tar.gz"
+compose down --volumes
+compose up --detach --wait --wait-timeout 300 db
+compose exec -T db sh -c 'exec mysql -u"$MYSQL_USER" -p"$MYSQL_PASSWORD" "$MYSQL_DATABASE"' \
+  <"$work/banco.sql" 2>/dev/null
+compose up --detach --wait --wait-timeout 300
+compose exec -T app tar xzf - -C /data/media <"$work/fotos.tar.gz"
+wait_https
+compose exec -T app test -f /data/media/.smoke || fail "a foto de teste não voltou com a restauração."
+compose exec -T db sh -c \
+  'mysql -u"$MYSQL_USER" -p"$MYSQL_PASSWORD" "$MYSQL_DATABASE" -e "SELECT 1 FROM smoke_marker LIMIT 1"' \
+  >/dev/null 2>&1 || fail "a tabela de teste não voltou com a restauração."
+echo "Backup: banco e fotos restaurados numa instalação zerada."
+
+echo "Teste de fumaça do Docker Compose concluído com $image."

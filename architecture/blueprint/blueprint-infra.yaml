@@ -9,10 +9,12 @@ decisions:
   - ../../docs/adr/adr-005-licenca-do-projeto.md
   - ../../docs/adr/adr-009-wizard-de-instalacao.md
   - ../../docs/adr/adr-015-identidade-do-projeto.md
+  - ../../docs/adr/adr-020-instalacao-por-docker-compose.md
 
 description: >
-  Escopo infra: requisitos de hospedagem, build e inicialização, ambiente
-  local, tarefas, CI, atualização e wizard de instalação. Provedores não são
+  Escopo infra: requisitos de hospedagem, build e inicialização, instalação
+  por Docker num servidor próprio (ADR-020), ambiente local, tarefas, CI,
+  atualização e wizard de instalação. Provedores não são
   citados pelo nome, exceto no plano de referência (reference_plan) e na
   interface e nos adaptadores do wizard (installation_wizard, ADR-009).
 
@@ -46,6 +48,7 @@ hosting_requirements:
   rules:
     - "Documentação descreve requisitos, nunca nomes de provedores, exceto em reference_plan, em installation_wizard.provider_names_allowed_in (ADR-009) e em hosting_affiliate.provider_name_allowed_in (ADR-016)."
     - "Requisito novo ou alterado entra no README, no roteiro de instalação e nas verificações do instalador (src/installer/environment.ts) no mesmo PR."
+    - "A hospedagem compartilhada é o caminho recomendado ao corretor; a instalação por Docker num servidor próprio (docker_installation, ADR-020) é a segunda forma suportada."
   reference_plan: # ADR-002, Plano de referência. Parâmetro de recursos, não exigência.
     provider: Hostinger
     plan: "Hospedagem de aplicações web, plano Unlimited"
@@ -76,7 +79,10 @@ hosting_requirements:
 # ─────────────────────────────────────────────────────────────────────────────
 
 root_layout:
-  - "compose.yaml — serviços db (MySQL/MariaDB) e app (Node 24)"
+  - "compose.dev.yaml — ambiente local: serviços db (MySQL/MariaDB) e app (Node 24); o Makefile o usa por padrão"
+  - "docker-compose.yml — instalação por Docker num VPS (ADR-020): app (imagem publicada), db e proxy com HTTPS; funciona sozinho"
+  - "Dockerfile e .dockerignore — imagem de produção publicada no GHCR (ADR-020)"
+  - "docker/compose.smoke.yaml — ajustes do teste de fumaça sobre o docker-compose.yml (imagem local e porta do HTTPS)"
   - "docker/mysql-init/ — cria o banco de testes (carregado pelo entrypoint do banco)"
   - "Makefile — fonte única dos comandos; o CI chama os mesmos alvos"
   - ".env.example — todas as variáveis, valores fictícios"
@@ -99,11 +105,14 @@ root_layout:
   - "scripts/release-zip.sh — monta e testa o ZIP da versão (release.yml)"
   - "scripts/demo-branch.sh — cria o commit da branch demo (release.yml, ADR-017)"
   - "scripts/check-require.cjs — carrega dist/ com require() (sem top-level await)"
+  - "scripts/docker-smoke.sh — teste de fumaça do docker-compose.yml de produção (make docker-smoke, ci.yml e release.yml)"
+  - "scripts/prune-production.cjs — deixa na imagem só as dependências que a produção alcança (Dockerfile)"
   - "scripts/check-licenses.cjs — licenças das dependências (dependency_licenses) e dos arquivos de terceiros em assets/ (fonte e ícones, ADR-008) e site/ (fonte e ícones, ADR-015): licença ao lado e aviso no NOTICE"
   - "LICENSE e NOTICE — Apache-2.0 (ADR-005)"
 
 local_environment:
   tool: docker compose
+  file: "compose.dev.yaml (COMPOSE ?= docker compose -f compose.dev.yaml no Makefile); o docker-compose.yml da raiz é o de produção"
   services:
     db:
       image: "${DB_IMAGE}, padrão mysql:8.4; alternativa mariadb:11.4"
@@ -118,6 +127,7 @@ local_environment:
     - "Portas publicadas só em 127.0.0.1."
     - "Segredos só no .env, que não é versionado."
     - "Nada roda no host além de docker e make."
+    - "Comando direto do Compose no ambiente local leva -f compose.dev.yaml: sem ele, o Compose lê o docker-compose.yml de produção."
 
 tasks:
   runner: make
@@ -133,11 +143,13 @@ tasks:
     build: "tsc -p tsconfig.build.json."
     require-check: "Carrega dist/ com require(), como o carregador da hospedagem."
     license-check: "Licenças do package-lock.json contra dependency_licenses, e licença e NOTICE dos arquivos de terceiros em assets/ e site/."
-    version-check: "Mesma versão no package.json, no package-lock.json e no .release-please-manifest.json."
+    version-check: "Mesma versão no package.json, no package-lock.json, no .release-please-manifest.json e na imagem do docker-compose.yml."
     commit-check: "Padrão de commits em COMMIT_RANGE (padrão origin/develop..HEAD) e de PR_TITLE."
     release-notes: "Notas da release TAG (arquivo BODY do release-please) com Segurança, Migrações e Configuração; usado pelo release.yml."
     docs-check: "Links, âncoras e caminhos da documentação e da landing page (site/)."
     verify: "install, license-check, version-check, typecheck, lint, xss, build, require-check, migrate, test e docs-check."
+    docker-build: "Monta a imagem de produção (Dockerfile) como IMAGE (padrão imobiliaria-aberta:local)."
+    docker-smoke: "docker-build e scripts/docker-smoke.sh: docker-compose.yml de produção com IMAGE; fora do verify, roda no job docker do CI."
 
 dependency_licenses:
   project: Apache-2.0
@@ -169,11 +181,12 @@ ci:
     - { arch: amd64, db: "mysql:8.4" }
     - { arch: arm64, db: "mysql:8.4" }
     - { arch: amd64, db: "mariadb:11.4" }
+  docker_job: "job docker do ci.yml, em amd64 e arm64: make docker-smoke (imagem montada na arquitetura do runner)"
   commits_workflow: ../../.github/workflows/commits.yml
   release_workflow: ../../.github/workflows/release.yml
   wizard_workflow: ../../.github/workflows/wizard.yml
   rules:
-    - "Qualquer falha de make verify bloqueia o PR."
+    - "Qualquer falha de make verify ou do job docker bloqueia o PR."
     - "main e develop só aceitam código por PR, sem exceções; os workflows abrem PRs (release e back-merge), mas não fazem push nelas."
     - "PRs abertos pelo GITHUB_TOKEN não disparam o CI sozinhos; o CI é disparado à mão na branch do PR."
     - "commits.yml confere os commits que não são merge e o título do PR; o título não é conferido quando a origem é wip/* ou develop."
@@ -236,7 +249,7 @@ releases:
     promote: "PR develop → main com merge commit"
     release_pr: "a cada push na main, o release-please abre ou atualiza o PR de release (versões e CHANGELOG.md)"
     release: "mesclar o PR de release cria a tag e a release em rascunho (draft, force-tag-creation)"
-    publish: "jobs zip e publicar no mesmo workflow: ZIP testado, seções das notas, anexo e saída do rascunho"
+    publish: "jobs zip, imagem e publicar no mesmo workflow: ZIP testado, imagem testada pelo docker-compose.yml e publicada no GHCR, seções das notas, anexo e saída do rascunho (só com o ZIP e a imagem prontos)"
     back_merge: "PR main → develop com o commit de release, mesclado com merge commit"
     manual: "workflow_dispatch: sem tag, só monta o ZIP como artefato; com tag, conclui a release em rascunho"
   artifact:
@@ -244,7 +257,7 @@ releases:
     content: "git archive da tag: código-fonte com os arquivos na raiz; a hospedagem instala e faz o build"
     check: "npm ci, npm run build e check:require no ZIP antes de publicar"
   rules:
-    - "Ninguém edita as versões à mão; make version-check (no verify) falha se elas divergirem."
+    - "Ninguém edita as versões à mão; make version-check (no verify) falha se elas divergirem. A imagem do docker-compose.yml muda pelo release-please (extra-files, marca x-release-please-version)."
     - "O painel ignora rascunhos: a versão só aparece para os sites com o ZIP anexado e as notas completas."
     - "Back-merge e PRs develop → main com merge commit, nunca squash."
     - "A opção do repositório que permite ao GitHub Actions criar PRs precisa estar ligada."
@@ -394,9 +407,16 @@ hosting_affiliate:
   provider_name_allowed_in:
     - "landing page (site/), seção 'O que contratar'"
     - "landing page (site/), seção do instalador, junto da hospedagem com instalação automática"
+    - "README, seção 'Instalar com Docker (VPS)': um botão de instalação de provedor de VPS (revisão de 2026-12-10 do ADR-016), só depois da prova no VPS (ADR-020)"
   eligible_provider: "com adaptador automático no wizard validado até o /instalar"
   url: "variável de repositório HOSTING_AFFILIATE_URL do GitHub Actions, inserida na publicação; nunca em arquivo do repositório (testes e exemplos com endereço fictício)"
   without_url: "página sem o link, sem o nome do provedor e sem o aviso de comissão; o texto genérico continua"
+  readme_button:
+    status: "pendente: entra depois da imagem publicada e da prova num VPS real (ADR-020)"
+    rules:
+      - "Rótulo visível 'link de afiliado' ao lado e a frase 'funciona em qualquer VPS com Docker', com o link para o guia do VPS."
+      - "A URL fica no README (sem etapa de publicação); sem script, pixel nem imagem de rastreamento, e a imagem do botão, se houver, no repositório."
+      - "Sem superlativo, comparação nem preço; botão que deixa de abrir a instalação sai num PR."
   rules:
     - 'Link com o rótulo visível ''link de afiliado'' ao lado e rel="sponsored"; rodapé explica que o projeto recebe comissão, sem custo a mais para o corretor.'
     - "Publicação aceita só URL https:// e a escreve escapada no href."
@@ -434,3 +454,51 @@ demo_site:
     - "Nenhuma pessoa, cidade, telefone ou e-mail real em demo/ (test/demo.test.ts)."
     - "Nenhuma credencial da hospedagem no GitHub."
     - "Tabela nova no schema: entra em RESTORED_TABLES ou cai em cascata (test/demo.test.ts)."
+
+# ─────────────────────────────────────────────────────────────────────────────
+# INSTALAÇÃO POR DOCKER NUM SERVIDOR PRÓPRIO (ADR-020)
+# ─────────────────────────────────────────────────────────────────────────────
+
+docker_installation:
+  status: implemented # ADR-020 (#242); prova num VPS real pendente, feita pelo mantenedor
+  decision: ../../docs/adr/adr-020-instalacao-por-docker-compose.md
+  guide: ../../docs/guides/docker.md
+  audience: "Quem administra um servidor próprio; o caminho recomendado ao corretor continua sendo a hospedagem compartilhada"
+  image:
+    name: ghcr.io/angelojrp/imobiliaria-aberta
+    dockerfile: ../../Dockerfile
+    tags: "X.Y.Z a cada versão; latest acompanha só a release nova"
+    platforms: [linux/amd64, linux/arm64]
+    base: node:24-bookworm-slim
+    build: "etapa de build no BUILDPLATFORM (npm ci, tsc e scripts/prune-production.cjs); a final só copia dist/, drizzle/, assets/, node_modules/ de produção, package.json, LICENSE e NOTICE"
+    user: "node (uid 1000), sem root"
+    env:
+      {
+        NODE_ENV: production,
+        MEDIA_DIR: /data/media,
+        INSTALL_METHOD: docker,
+        MIGRATE_ON_START: "true",
+      }
+    healthcheck: "GET /healthz em 127.0.0.1:PORT; 503 em modo de manutenção deixa o contêiner unhealthy"
+  compose:
+    file: ../../docker-compose.yml
+    services:
+      app: "imagem com a versão fixa (linha x-release-please-version); volume media em /data/media; TRUST_PROXY=uniquelocal; BASE_URL=https://DOMAIN"
+      db: "mysql:8.4, volume db, MYSQL_RANDOM_ROOT_PASSWORD; healthcheck via TCP"
+      proxy: "caddy:2.10 com caddy reverse-proxy --from DOMAIN --to app:3000; volumes caddy-data e caddy-config; portas 80 e 443"
+    variables: "DOMAIN, AUTH_SECRET, INSTALL_CODE e DB_PASSWORD, obrigatórias (${VAR:?}), sem valor padrão; DB_PASSWORD só com letras e números (vai no DATABASE_URL)"
+  smoke_test:
+    script: ../../scripts/docker-smoke.sh
+    override: ../../docker/compose.smoke.yaml
+    checks: "pasta vazia só com o docker-compose.yml; recusa sem cada segredo; só 80 e 443 publicadas, no proxy; /healthz pelo HTTPS do proxy (CA interna, DOMAIN=localhost); /instalar pede o código; banco e fotos depois de --force-recreate; backup e restauração do guia numa instalação zerada"
+    runs_in: "job docker do ci.yml (amd64 e arm64) e job imagem do release.yml, antes de publicar"
+  update_notice: "INSTALL_METHOD=docker: o aviso de versão nova esconde o link do assistente e aponta o guia do VPS (DOCKER_UPDATE_GUIDE_URL em src/views/updates.tsx)"
+  rules:
+    - "O docker-compose.yml funciona sozinho: sem build:, sem caminho relativo, sem outro arquivo do repositório."
+    - "Nenhum segredo com valor padrão; nada gerado na primeira inicialização, e o INSTALL_CODE nunca no log (ADR-003)."
+    - "Só o proxy publica portas, e só 80 e 443; banco e aplicação só na rede interna."
+    - "Banco, fotos e certificados em volumes nomeados."
+    - "A imagem só é publicada depois do teste de fumaça; a release só sai do rascunho com a imagem publicada."
+    - "Versão da imagem no docker-compose.yml igual à do package.json (make version-check)."
+    - "Documentação genérica: nenhum provedor de VPS pelo nome, exceto o botão do README (hosting_affiliate, revisão do ADR-016), que só entra depois da prova no VPS."
+    - "Variável nova obrigatória da aplicação entra no docker-compose.yml, no guia do VPS e no README no mesmo PR."

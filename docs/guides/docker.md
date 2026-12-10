@@ -1,0 +1,182 @@
+# Instalar com Docker num servidor próprio (VPS)
+
+Este guia é para quem administra um servidor próprio (VPS) e quer instalar a Imobiliária Aberta com Docker Compose. É uma opção a mais, para quem tem conhecimento técnico. Para o corretor, o caminho recomendado continua sendo a hospedagem compartilhada, com o [assistente de instalação](https://angelojrp.github.io/imobiliaria-aberta/wizard/) ou o [roteiro de instalação](installation.md). A decisão está no [ADR-020](../adr/adr-020-instalacao-por-docker-compose.md).
+
+O [`docker-compose.yml`](../../docker-compose.yml) da raiz do repositório funciona sozinho: você não precisa clonar o projeto nem montar a imagem. Ele sobe três serviços:
+
+| Serviço | Imagem | O que faz |
+| --- | --- | --- |
+| `app` | `ghcr.io/angelojrp/imobiliaria-aberta`, com o número da versão | A aplicação. Roda sem root, aplica as migrações ao iniciar e guarda as fotos no volume `media`. |
+| `db` | `mysql:8.4` | O banco, no volume `db`. Não fica exposto à internet. |
+| `proxy` | `caddy:2.10` | Recebe as portas 80 e 443, obtém e renova sozinho o certificado HTTPS do domínio e repassa à aplicação. |
+
+Só o proxy publica portas, e só a 80 e a 443.
+
+## Requisitos
+
+- Servidor **amd64 ou arm64** com **Docker Engine** e o plugin **Compose v2** (`docker compose version`).
+- Pelo menos **1 GB de RAM** (2 GB recomendados, por causa do MySQL) e **10 GB de disco** livres.
+- Um **domínio** (ou subdomínio) cujo registro DNS (A e, se houver IPv6, AAAA) aponta para o IP do servidor.
+- As portas **80 e 443** livres no servidor e abertas no firewall. A 80 é usada na emissão do certificado.
+- Recomendado: uma caixa de e-mail com **SMTP autenticado** nas portas 465 ou 587, para o link de acesso e a recuperação por e-mail. Sem ela, o site funciona e o dono entra só com passkey.
+
+## O que fica com quem administra o servidor
+
+O projeto entrega a imagem e o arquivo do Compose. Ficam com você:
+
+- as atualizações do sistema operacional e do Docker, e o firewall;
+- o acesso ao servidor (SSH com chave, sem senha);
+- o **backup** do banco e das fotos, guardado fora do servidor (veja [Backup](#backup));
+- o acompanhamento do espaço em disco e de que o site está no ar;
+- a guarda do arquivo de variáveis, que tem os segredos do site.
+
+## Instalar
+
+### 1. Aponte o domínio
+
+No painel do seu domínio, crie o registro A (e AAAA, se o servidor tiver IPv6) com o IP do servidor. Espere a propagação: `getent hosts imoveis.exemplo.com.br` no servidor deve mostrar o IP dele. Sem isso, o proxy não obtém o certificado, e a passkey só funciona com HTTPS.
+
+### 2. Baixe o arquivo do Compose
+
+```sh
+mkdir -p /opt/imobiliaria-aberta && cd /opt/imobiliaria-aberta
+curl -fsSLO https://raw.githubusercontent.com/angelojrp/imobiliaria-aberta/main/docker-compose.yml
+```
+
+O arquivo da `main` aponta para a versão publicada mais recente. Para uma versão específica, troque `main` pela tag (`v0.8.0`, por exemplo).
+
+### 3. Defina as variáveis
+
+Nenhuma variável tem valor padrão: sem elas, o Compose se recusa a subir. Crie o arquivo `.env` ao lado do `docker-compose.yml`:
+
+```sh
+cat > .env <<EOF
+DOMAIN=imoveis.exemplo.com.br
+AUTH_SECRET=$(openssl rand -hex 32)
+INSTALL_CODE=$(openssl rand -hex 8)
+DB_PASSWORD=$(openssl rand -hex 24)
+EOF
+chmod 600 .env
+```
+
+| Variável | O que é |
+| --- | --- |
+| `DOMAIN` | O domínio do site, sem `https://` e sem barra. Define o endereço público (`https://DOMAIN`), ao qual as passkeys ficam vinculadas, e o certificado do proxy. |
+| `AUTH_SECRET` | Segredo das sessões e da cifra da senha do e-mail de envio, com pelo menos 32 caracteres aleatórios. Trocá-lo derruba as sessões e exige configurar de novo o e-mail de envio do painel. |
+| `INSTALL_CODE` | Código que o `/instalar` pede para criar o primeiro dono, com pelo menos 12 caracteres. |
+| `DB_PASSWORD` | Senha do usuário do banco. Use **só letras e números**: ela vai dentro do endereço de conexão, e símbolos o quebram. Defina antes do primeiro `up`: depois, o banco guarda a senha antiga. |
+
+Se o painel do seu servidor tem uma tela própria para Docker Compose, cole nela o endereço do `docker-compose.yml` (ou o conteúdo dele) e preencha as mesmas quatro variáveis no formulário de variáveis, com valores gerados como acima.
+
+Guarde uma cópia do `.env` num gerenciador de senhas. Para restaurar o site em outro servidor, você vai precisar do mesmo `AUTH_SECRET` e do mesmo `DOMAIN`.
+
+### 4. Suba o site
+
+```sh
+docker compose up -d
+docker compose ps
+```
+
+O `app` fica `healthy` quando responde e alcança o banco, em até um minuto. O certificado sai na primeira visita ou logo depois da subida; acompanhe com `docker compose logs proxy`.
+
+### 5. Crie o primeiro dono
+
+Abra `https://imoveis.exemplo.com.br/instalar`. O instalador confere o ambiente, pede o `INSTALL_CODE` e cria o dono, que cadastra a passkey em seguida. É o mesmo instalador da hospedagem compartilhada ([roteiro de instalação](installation.md#7-crie-o-acesso-de-dono-e-a-identidade-do-site)).
+
+O `INSTALL_CODE` pode continuar no `.env`: depois que o primeiro dono existe, o instalador não cria outro.
+
+### 6. Configure o e-mail de envio
+
+Na última etapa do instalador ou depois, em **Painel → Configurações → E-mails e avisos**, informe o servidor SMTP, a porta (465 ou 587), o usuário, a senha e o remetente. A configuração só passa a valer depois que um e-mail de teste chega ao dono. Muitos provedores de VPS bloqueiam a porta 25: use 465 ou 587 com autenticação.
+
+## Atualizar
+
+Quando há versão nova, o painel mostra o aviso **Versão nova disponível**, com o link para este guia e as notas de cada versão. Na instalação por Docker, o aviso não leva ao assistente de atualização, que é da hospedagem compartilhada.
+
+1. **Leia as notas** de todas as versões entre a instalada e a nova. As seções **Migrações** e **Configuração** dizem se a versão muda o banco ou pede uma variável nova.
+2. **Faça o backup** do banco e das fotos ([Backup](#backup)). Com migração, o backup do banco é o único caminho de volta.
+3. **Troque o arquivo do Compose** pelo da versão nova, mantendo o `.env`:
+
+   ```sh
+   cd /opt/imobiliaria-aberta
+   cp docker-compose.yml docker-compose.yml.anterior
+   curl -fsSLO https://raw.githubusercontent.com/angelojrp/imobiliaria-aberta/v0.8.0/docker-compose.yml
+   ```
+
+   Se a seção **Configuração** pedir uma variável nova, acrescente-a ao `.env` antes de subir.
+4. **Suba a versão nova:**
+
+   ```sh
+   docker compose pull
+   docker compose up -d
+   docker compose ps
+   ```
+
+   As migrações rodam na inicialização. Os volumes do banco, das fotos e dos certificados continuam.
+5. **Confira** se o rodapé do painel mostra a versão nova e se o site abre.
+
+Para pular versões, use direto o arquivo da versão mais nova: as migrações de todas as versões do meio rodam em ordem.
+
+## Voltar à versão anterior
+
+- **Sem migração no intervalo:** volte o arquivo anterior e suba de novo.
+
+  ```sh
+  mv docker-compose.yml.anterior docker-compose.yml
+  docker compose up -d
+  ```
+
+- **Com migração:** a versão anterior pode não entender o banco novo. Volte o arquivo anterior, restaure o banco do backup feito antes da atualização ([Restaurar](#restaurar)) e suba de novo.
+
+Se a aplicação abrir em **modo de manutenção** depois de uma atualização (o site mostra "Site em manutenção" e o `app` fica `unhealthy`), uma migração falhou. Abra `/instalar`, que mostra o que corrigir, veja `docker compose logs app` e, se preciso, volte a versão como acima.
+
+## Backup
+
+Os dados ficam em três volumes: `db` (o banco), `media` (as fotos) e `caddy-data` (os certificados, que o proxy obtém de novo se faltarem). Faça o backup do banco e das fotos, e guarde-o **fora do servidor**:
+
+```sh
+cd /opt/imobiliaria-aberta
+docker compose exec -T db sh -c \
+  'exec mysqldump -u"$MYSQL_USER" -p"$MYSQL_PASSWORD" --single-transaction --no-tablespaces "$MYSQL_DATABASE"' \
+  > banco-$(date +%F).sql
+docker compose exec -T app tar czf - -C /data/media . > fotos-$(date +%F).tar.gz
+```
+
+Os dois comandos rodam com o site no ar. Agende-os (com o `cron` do servidor, por exemplo) e copie os arquivos para outro lugar. O backup do servidor oferecido pelo provedor, quando existe, é um reforço: ele não substitui uma cópia que você consegue restaurar em outro servidor.
+
+O `.env` não entra nesse backup. Guarde-o à parte, num gerenciador de senhas.
+
+## Restaurar
+
+Num servidor novo (ou no mesmo, depois de apagar os volumes), com o mesmo `docker-compose.yml` da versão do backup e o mesmo `.env`:
+
+```sh
+cd /opt/imobiliaria-aberta
+# Só o banco, para restaurar antes de a aplicação criar as tabelas.
+docker compose up -d --wait db
+docker compose exec -T db sh -c 'exec mysql -u"$MYSQL_USER" -p"$MYSQL_PASSWORD" "$MYSQL_DATABASE"' \
+  < banco-AAAA-MM-DD.sql
+docker compose up -d --wait
+docker compose exec -T app tar xzf - -C /data/media < fotos-AAAA-MM-DD.tar.gz
+```
+
+Aponte o domínio para o servidor novo antes de abrir o site: as passkeys continuam valendo porque ficam vinculadas ao domínio, e não ao servidor. Com outro `AUTH_SECRET`, todos precisam entrar de novo e o e-mail de envio do painel precisa ser configurado outra vez.
+
+O CI do projeto roda esses comandos de backup e restauração a cada mudança, numa instalação zerada ([`scripts/docker-smoke.sh`](../../scripts/docker-smoke.sh)).
+
+## Problemas comuns
+
+| Sintoma | O que fazer |
+| --- | --- |
+| `required variable DOMAIN is missing` (ou outra variável) | Falta a variável no `.env` ou no formulário do painel. Veja [Defina as variáveis](#3-defina-as-variáveis). |
+| O navegador avisa que o certificado não é válido | O domínio ainda não aponta para o servidor, ou a porta 80 está fechada. Veja `docker compose logs proxy`. |
+| O `app` reinicia com erro de acesso ao banco | `DB_PASSWORD` mudou depois do primeiro `up` (o banco guarda a antiga) ou tem símbolos. Volte a senha antiga ou, numa instalação ainda sem dados, apague o volume com `docker compose down --volumes` e suba de novo. |
+| "Site em manutenção" | O banco não respondeu ou uma migração falhou. Abra `/instalar` para o diagnóstico e veja `docker compose logs app`. |
+| A passkey não aparece | O site precisa abrir por `https://` no mesmo domínio de `DOMAIN`. |
+
+## Detalhes técnicos
+
+- A imagem define `NODE_ENV=production`, `MEDIA_DIR=/data/media` e `INSTALL_METHOD=docker`. O último só identifica a forma de instalação: muda o link do aviso de versão nova e vai nas [estatísticas anônimas](privacy.md), se o dono escolher informá-las.
+- O proxy descarta o `X-Forwarded-For` que vem de fora e informa à aplicação o IP de quem visita. Como só ele alcança a aplicação, o Compose define `TRUST_PROXY=uniquelocal` (endereços da rede interna).
+- As demais variáveis da aplicação (as opcionais do [roteiro de instalação](installation.md#4-defina-as-variáveis-de-ambiente)) podem ser acrescentadas na seção `environment` do serviço `app`.
+- A imagem é publicada a cada versão, para amd64 e arm64, depois de o CI subir este mesmo `docker-compose.yml` e conferir o HTTPS, o `/instalar`, os volumes e o backup.
