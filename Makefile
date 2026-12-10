@@ -1,6 +1,10 @@
 # Atalhos do ambiente local. Os comandos rodam dentro dos contêineres:
 # o host precisa apenas de Docker (com Compose v2) e make.
-COMPOSE ?= docker compose
+# Ambiente local: compose.dev.yaml. O docker-compose.yml da raiz é o de produção
+# (instalação por Docker num VPS, ADR-020) e não é usado aqui.
+COMPOSE ?= docker compose -f compose.dev.yaml
+# Imagem de produção montada por make docker-build e testada por make docker-smoke.
+IMAGE ?= imobiliaria-aberta:local
 RUN = $(COMPOSE) run --rm app
 RUN_NODB = $(COMPOSE) run --rm --no-deps app
 # Sem TTY, para receber pela entrada padrão os dados do git extraídos no host.
@@ -9,11 +13,11 @@ RUN_PIPE = $(COMPOSE) run --rm --no-deps -T
 # Commits conferidos por make commit-check (o CI passa o intervalo do PR).
 COMMIT_RANGE ?= origin/develop..HEAD
 
-# O contêiner app roda com o mesmo uid/gid do host (ver compose.yaml).
+# O contêiner app roda com o mesmo uid/gid do host (ver compose.dev.yaml).
 export HOST_UID ?= $(shell id -u)
 export HOST_GID ?= $(shell id -g)
 
-.PHONY: env install up down migrate typecheck lint xss test build require-check license-check version-check commit-check release-notes docs-check verify shell clean
+.PHONY: env install up down migrate typecheck lint xss test build require-check license-check version-check commit-check release-notes docs-check verify docker-build docker-smoke shell clean
 
 env: ## Cria .env a partir de .env.example, sem sobrescrever
 	@test -f .env || cp .env.example .env
@@ -66,6 +70,12 @@ docs-check: env ## Confere links relativos dos Markdown e caminhos dos blueprint
 	$(RUN_NODB) npm run docs:check
 
 verify: install license-check version-check typecheck lint xss build require-check migrate test docs-check ## Executa todas as verificações básicas
+
+docker-build: ## Monta a imagem de produção (Dockerfile) como IMAGE
+	docker build -t $(IMAGE) .
+
+docker-smoke: docker-build ## Sobe o docker-compose.yml de produção com IMAGE e confere HTTPS, /instalar e volumes
+	sh scripts/docker-smoke.sh $(IMAGE)
 
 shell: env
 	$(RUN) bash

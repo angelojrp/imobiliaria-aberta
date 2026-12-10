@@ -573,7 +573,7 @@ describe("transição do nome antigo (#330)", () => {
       DATABASE_URL: "mysql://usuario:senha@127.0.0.1:3306/banco",
       BASE_URL: "https://imobiliaria-exemplo.test",
       AUTH_SECRET: "segredo-ficticio-0123456789abcdef0123",
-      MEDIA_DIR: mkdtempSync(join(tmpdir(), "ore-media-")),
+      MEDIA_DIR: mkdtempSync(join(tmpdir(), "imobiliaria-aberta-media-")),
     };
     expect(() =>
       loadConfig({ ...production, IDENTITY_PROVIDER_URL: "http://login.exemplo.test" }),

@@ -144,7 +144,7 @@ export async function createTestApp(
     INSTALL_CODE: TEST_INSTALL_CODE,
     TRUST_PROXY: "",
     // Cada aplicação de teste grava fotos num diretório temporário próprio.
-    MEDIA_DIR: mkdtempSync(join(tmpdir(), "ore-media-")),
+    MEDIA_DIR: mkdtempSync(join(tmpdir(), "imobiliaria-aberta-media-")),
     // Sem consulta de versões pela rede; os testes de atualização passam um fetch falso.
     UPDATE_CHECK_URL: "",
     // Sem link do assistente por padrão; os testes dele passam a URL.

@@ -35,6 +35,7 @@ import {
   ExportData,
   ExportManifest,
   exportJsonSchema,
+  LEGACY_EXPORT_FORMAT,
   MANIFEST_ENTRY,
 } from "../src/portability/format.js";
 import { writeZip, ZipError, type ZipInput, ZipReader } from "../src/portability/zip.js";
@@ -72,7 +73,7 @@ const demandInput: DemandInput = {
   visibility: "private",
 };
 
-const scratch = () => mkdtempSync(join(tmpdir(), "ore-teste-zip-"));
+const scratch = () => mkdtempSync(join(tmpdir(), "imobiliaria-aberta-teste-zip-"));
 
 async function zipBuffer(entries: ZipInput[]): Promise<Buffer> {
   const parts: Buffer[] = [];
@@ -345,7 +346,8 @@ describe("exportação e importação dos dados do site", async () => {
     return loginWithLink(target.app, target.mailer, users.owner.email);
   }
 
-  const leftovers = () => readdirSync(tmpdir()).filter((name) => name.startsWith("ore-envio-"));
+  const leftovers = () =>
+    readdirSync(tmpdir()).filter((name) => name.startsWith("imobiliaria-aberta-envio-"));
 
   it("leva um conjunto fictício para outra instalação com os dados previstos", async () => {
     const seeded = await seedSource(sourceStorage);
@@ -627,7 +629,8 @@ describe("exportação e importação dos dados do site", async () => {
       { name: DATA_ENTRY, data: Buffer.from(JSON.stringify(data)), compress: true },
       {
         name: MANIFEST_ENTRY,
-        data: Buffer.from(JSON.stringify({ format: EXPORT_FORMAT, version: "1.7" })),
+        // Pacote com o formato anterior à troca do nome (#327): continua aceito.
+        data: Buffer.from(JSON.stringify({ format: LEGACY_EXPORT_FORMAT, version: "1.7" })),
       },
     ]);
     const jar = await freshTarget();
@@ -667,6 +670,16 @@ describe("exportação e importação dos dados do site", async () => {
     [
       "sem manifest",
       [{ name: DATA_ENTRY, data: Buffer.from("{}") }],
+      "O ZIP não é uma exportação da Imobiliária Aberta",
+    ],
+    [
+      "formato desconhecido",
+      [
+        {
+          name: MANIFEST_ENTRY,
+          data: Buffer.from('{"format":"outro/site-export","version":"1.0"}'),
+        },
+      ],
       "O ZIP não é uma exportação da Imobiliária Aberta",
     ],
     [

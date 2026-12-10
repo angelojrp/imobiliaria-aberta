@@ -47,7 +47,7 @@ export async function saveToDisk(
   request: FastifyRequest,
   part: MultipartFile,
 ): Promise<DiskUpload> {
-  const dir = await mkdtemp(join(tmpdir(), "ore-envio-"));
+  const dir = await mkdtemp(join(tmpdir(), "imobiliaria-aberta-envio-"));
   request.uploadDirs = [...(request.uploadDirs ?? []), dir];
   const path = join(dir, "envio");
   try {

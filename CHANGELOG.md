@@ -1,5 +1,16 @@
 # Changelog
 
+## [0.9.0](https://github.com/angelojrp/imobiliaria-aberta/compare/v0.8.0...v0.9.0) (2026-12-10)
+
+
+### Novidades
+
+* **docker:** aviso de versão nova leva ao guia do VPS e estatísticas aceitam docker ([59f1b8f](https://github.com/angelojrp/imobiliaria-aberta/commit/59f1b8f30f279cd7860b35e8ac60a809fcd16960)), closes [#242](https://github.com/angelojrp/imobiliaria-aberta/issues/242)
+* **docker:** imagem de produção e docker-compose.yml para instalar num VPS ([09dd5db](https://github.com/angelojrp/imobiliaria-aberta/commit/09dd5db2802f529f0e814589c0be353f499ee385)), closes [#242](https://github.com/angelojrp/imobiliaria-aberta/issues/242)
+* **docker:** instalar com Docker Compose num VPS ([bfad327](https://github.com/angelojrp/imobiliaria-aberta/commit/bfad327eac97b8c6de8d8672ade8a5f0a99e1fe3))
+* tira o nome antigo open-real-estate e a sigla ORE dos identificadores ([8d6b55c](https://github.com/angelojrp/imobiliaria-aberta/commit/8d6b55c08b52e0676ec5981be6499f91fa17a1c7))
+* tira o nome antigo open-real-estate e a sigla ORE dos identificadores ([5a43c36](https://github.com/angelojrp/imobiliaria-aberta/commit/5a43c36db276dad6032cbb67f789fd29796ce5b6)), closes [#327](https://github.com/angelojrp/imobiliaria-aberta/issues/327)
+
 ## [0.8.0](https://github.com/angelojrp/imobiliaria-aberta/compare/v0.7.0...v0.8.0) (2026-12-10)
 
 

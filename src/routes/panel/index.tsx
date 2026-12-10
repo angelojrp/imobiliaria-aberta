@@ -142,6 +142,8 @@ export interface PanelOptions {
   fetchDiscovery?: FetchClientDocument;
   /** Site de demonstração (DEMO_MODE, #224): entrada por perfil e fotos de exemplo. */
   demo?: boolean;
+  /** Instalação por Docker (INSTALL_METHOD=docker, ADR-020): o aviso de versão leva ao guia do VPS. */
+  docker?: boolean;
 }
 
 /**
@@ -163,6 +165,7 @@ export async function panelRoutes(app: FastifyInstance, opts: PanelOptions): Pro
     wizardUrl = "",
     baseUrl = "",
     demo = false,
+    docker = false,
   } = opts;
   app.decorateRequest("panel", null);
   app.decorate("countNewContacts", (request: FastifyRequest) =>
@@ -318,6 +321,7 @@ export async function panelRoutes(app: FastifyInstance, opts: PanelOptions): Pro
           <UpdateNotice
             status={updateStatus}
             wizardLink={updateWizardLink(wizardUrl, baseUrl, INSTALLED_VERSION)}
+            docker={docker}
           />
         ) : (
           ""

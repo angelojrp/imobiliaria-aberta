@@ -85,7 +85,6 @@ import {
 import { localDay } from "../stats/model.js";
 import {
   DATA_ENTRY,
-  EXPORT_FORMAT,
   EXPORT_MAJOR,
   ExportAttribute,
   ExportDemand,
@@ -96,6 +95,7 @@ import {
   ExportProperty,
   ExportSite,
   ExportTeamMember,
+  IMPORT_FORMATS,
   MANIFEST_ENTRY,
   MEDIA_PREFIX,
 } from "./format.js";
@@ -209,7 +209,11 @@ async function readManifest(zip: PackageSource): Promise<void> {
   const manifest = data ? parseJson(data) : undefined;
   if (!manifest || typeof manifest !== "object") throw new ImportRejected("not-export");
   const { format, version } = manifest as { format?: unknown; version?: unknown };
-  if (format !== EXPORT_FORMAT || typeof version !== "string") {
+  if (
+    typeof format !== "string" ||
+    !IMPORT_FORMATS.includes(format) ||
+    typeof version !== "string"
+  ) {
     throw new ImportRejected("not-export");
   }
   const match = version.match(/^(\d+)\.(\d+)$/);

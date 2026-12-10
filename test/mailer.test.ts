@@ -103,7 +103,7 @@ describe("senha do e-mail de envio no banco", () => {
     const second = encryptSecret("senha-ficticia-123", secret);
     expect(first).not.toContain("senha-ficticia-123");
     expect(first).not.toBe(second);
-    expect(first.startsWith("v1.")).toBe(true);
+    expect(first.startsWith("v2.")).toBe(true);
     expect(decryptSecret(first, secret)).toBe("senha-ficticia-123");
   });
 

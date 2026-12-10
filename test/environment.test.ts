@@ -20,7 +20,7 @@ describe("verificações de ambiente", () => {
   const { db, close } = createDb(testDatabaseUrl());
   let scratch: string;
   beforeAll(async () => {
-    scratch = await mkdtemp(join(tmpdir(), "ore-ambiente-"));
+    scratch = await mkdtemp(join(tmpdir(), "imobiliaria-aberta-ambiente-"));
   });
   afterAll(async () => {
     await close();

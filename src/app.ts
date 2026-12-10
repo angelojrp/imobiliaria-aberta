@@ -225,7 +225,7 @@ export async function buildApp(
   await app.register(fastifyFormbody);
   await app.register(fastifyCookie, { secret: config.AUTH_SECRET });
   await app.register(fastifyCsrfProtection, {
-    cookieKey: secure ? "__Host-ore.csrf" : "ore.csrf",
+    cookieKey: secure ? "__Host-imobiliaria-aberta.csrf" : "imobiliaria-aberta.csrf",
     cookieOpts: { signed: true, httpOnly: true, sameSite: "lax", secure, path: "/" },
   });
   // Limites por rota (config.rateLimit), pelo IP calculado com TRUST_PROXY.
@@ -430,6 +430,7 @@ export async function buildApp(
     portals,
     identityProvider: identityProvider.issuer !== null,
     demo: config.DEMO_MODE,
+    docker: parseInstallMethod(config.INSTALL_METHOD) === "docker",
     // Status da aprovação do marketplace (#332) e descoberta do início pelo painel
     // (#333), com as proteções de rede de safeFetchJson.
     fetchStatus: statusFetcher(safeFetch, config.NODE_ENV === "production"),

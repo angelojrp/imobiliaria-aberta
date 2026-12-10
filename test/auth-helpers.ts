@@ -40,7 +40,7 @@ export class CookieJar {
   }
 }
 
-export const SESSION_COOKIE = "__Secure-ore.session_token";
+export const SESSION_COOKIE = "__Secure-imobiliaria-aberta.session_token";
 
 /** Requisição com os cookies do navegador simulado; guarda os cookies da resposta. */
 export async function browse(

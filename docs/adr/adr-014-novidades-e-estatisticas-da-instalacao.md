@@ -1,6 +1,6 @@
 # ADR-014 — Novidades e estatísticas anônimas da instalação
 
-- **Status:** Proposto
+- **Status:** Proposto · [revisão de 2026-12-10](#revisão-de-2026-12-10): valor `docker` na forma de instalação (#242)
 - **Data:** 2026-12-04
 - **Deciders:** agente autônomo na issue #203, a confirmar pelo dono do produto (angelojrp) na revisão do PR
 - **Escopo:** backend
@@ -53,7 +53,7 @@ Os dois endereços começam **vazios** enquanto o serviço do projeto não estiv
 A requisição ao feed é um `GET` no endereço de `NEWS_FEED_URL` **exatamente como configurado**:
 
 - sem querystring acrescentada pela aplicação, sem cookie, sem `Authorization` e sem `Referer`;
-- `User-Agent: open-real-estate`, **sem a versão** (a segmentação por versão é local, [seção 4](#4-novidades-segmentação-local));
+- `User-Agent: open-real-estate` (`imobiliaria-aberta` desde a [#327](adr-015-identidade-do-projeto.md#troca-dos-identificadores-antigos-327)), **sem a versão** (a segmentação por versão é local, [seção 4](#4-novidades-segmentação-local));
 - sem `If-None-Match` nem `If-Modified-Since`: um `ETag` ou uma data escolhidos pelo servidor serviriam de identificador. O feed é pequeno e vem inteiro a cada busca;
 - `redirect: "error"`, tempo-limite de 3 segundos e resposta de no máximo 256 KiB.
 
@@ -74,6 +74,7 @@ O feed chega num envelope:
 }
 ```
 
+- `format` passou a ser `imobiliaria-aberta/signed-json` na [#327](adr-015-identidade-do-projeto.md#troca-dos-identificadores-antigos-327); a instalação aceita os dois.
 - `payload` é o feed em JSON **como texto**. A assinatura vale para os bytes UTF-8 desse texto, sem canonicalização: a instalação confere a assinatura antes de fazer o parse do conteúdo.
 - A chave pública fica **na aplicação**, identificada por `keyId`. Há no máximo duas aceitas ao mesmo tempo, para trocar de chave sem parar o feed: uma versão acrescenta a nova, o serviço passa a assinar com ela, e uma versão seguinte retira a antiga. Se a chave privada vazar, uma versão com a marca de segurança retira a chave pública dela.
 - A verificação usa o `node:crypto` (`verify` com chave Ed25519), sem dependência nova.
@@ -118,7 +119,7 @@ O envio leva **só** estes campos:
 | `app.version` | versão do Open Real Estate (`X.Y.Z`) | alcance das versões e das correções de segurança |
 | `database.engine` e `database.version` | `mysql` ou `mariadb`, e `MAJOR.MINOR` | lista de compatibilidade |
 | `node.version` | `MAJOR.MINOR` do Node.js | lista de compatibilidade |
-| `installMethod` | `automatic`, `guided`, `manual` ou `unknown` | saber se o assistente de instalação ([ADR-009](adr-009-wizard-de-instalacao.md)) funciona |
+| `installMethod` | `automatic`, `guided`, `manual`, `docker` (desde a 1.1, [revisão de 2026-12-10](#revisão-de-2026-12-10)) ou `unknown` | saber se o assistente de instalação ([ADR-009](adr-009-wizard-de-instalacao.md)) funciona |
 | `publishedOffers` | faixa das ofertas no ar: `0`, `1-10`, `11-50` ou `51+` | separar teste de uso real |
 | `features.marketplace` | sim/não: conexão ativa com o marketplace | uso dos recursos |
 | `features.portals` | sim/não: feed dos portais ligado | uso dos recursos |
@@ -126,7 +127,7 @@ O envio leva **só** estes campos:
 | `uf` | sigla da UF ou `null` | distribuição por estado |
 
 - A **UF é opcional dentro do opcional**: o dono marca uma caixa à parte (desmarcada) e escolhe a UF. Sem a caixa, vai `null`.
-- A **forma de instalação** vem da variável `INSTALL_METHOD`: o assistente grava `automatic` ou `guided`, e o [roteiro de instalação](../guides/installation.md) manual pede `manual`. Sem a variável (instalações anteriores), vai `unknown`.
+- A **forma de instalação** vem da variável `INSTALL_METHOD`: o assistente grava `automatic` ou `guided`, e o [roteiro de instalação](../guides/installation.md) manual pede `manual`. A imagem da instalação por Docker define `docker` ([ADR-020](adr-020-instalacao-por-docker-compose.md)). Sem a variável (instalações anteriores), vai `unknown`.
 - **Ficam de fora:** domínio, endereço do site, nome comercial, contatos, município, cidades de atuação, números exatos (de ofertas, imóveis, pessoas, visitas ou contatos), e-mails, nomes, qualquer dado de quem visita ou de terceiros ([ADR-011](adr-011-dados-pessoais-de-terceiros.md)) e as estatísticas dos anúncios ([ADR-010](adr-010-estatisticas-sem-rastrear-visitantes.md)).
 - A lista é **fechada**: um campo novo exige emendar este ADR, além de subir o MINOR do contrato. A faixa das ofertas é calculada no momento do envio; o número exato não sai da instalação.
 
@@ -142,7 +143,7 @@ Sem a escolha "Informar", **nenhuma requisição de estatística sai da instala�
 
 **Envio.** Um `POST` em JSON para `STATS_URL`, no primeiro acesso da semana (a partir de segunda-feira, horário de Brasília), depois da resposta:
 
-- sem cookie, sem `Authorization`, sem `Referer`, com `User-Agent: open-real-estate`, `redirect: "error"` e tempo-limite de 5 segundos;
+- sem cookie, sem `Authorization`, sem `Referer`, com `User-Agent: open-real-estate` (`imobiliaria-aberta` desde a [#327](adr-015-identidade-do-projeto.md#troca-dos-identificadores-antigos-327)), `redirect: "error"` e tempo-limite de 5 segundos;
 - a semana é reivindicada no banco antes do envio (escrita condicional em `app_settings`), para dois processos não enviarem duas vezes;
 - **a resposta é ignorada**, exceto o status: o serviço não manda instruções à instalação por esse canal. Uma falha vai para o log sem o conteúdo e é tentada de novo depois de uma hora, dentro da mesma semana;
 - uma semana sem nenhum acesso ao site não tem envio. Uma falha nunca afeta o site.
@@ -225,3 +226,17 @@ O serviço fica fora deste repositório, mas o contrato publicado em `docs/api/`
 - **Campo novo "inofensivo" nas estatísticas:** a lista fechada só muda por emenda deste ADR, e o teste do contrato falha se o envio levar um campo fora do schema.
 - **Reidentificação pela combinação de campos** (versão rara, UF pequena, banco incomum): a UF é opcional e desmarcada, as versões de banco e Node.js vão só até o MINOR e os números são faixas. O risco residual é aceito e explicado ao dono no texto da escolha.
 - **Serviço fora do ar ou lento:** os dois fluxos rodam depois da resposta, com tempo-limite curto e uma nova tentativa só depois de uma hora.
+
+---
+
+## Revisão de 2026-12-10
+
+### Valor `docker` na forma de instalação ([#242](https://github.com/angelojrp/imobiliaria-aberta/issues/242))
+
+O [ADR-020](adr-020-instalacao-por-docker-compose.md) cria a instalação por Docker Compose num servidor próprio. A imagem dela define `INSTALL_METHOD=docker`. Decisão do agente autônomo, a confirmar na revisão do PR:
+
+- **Valor novo.** `installMethod` aceita `docker`. Sem ele, essas instalações iriam como `unknown`, e o projeto não saberia se a instalação por Docker é usada nem com que banco e Node.js.
+- **Versão do contrato.** Sobe para **1.1**. A lista de campos não muda; muda só a lista de valores de um campo, o que um receptor que confere o enum da 1.0 recusaria. Como `STATS_URL` começa vazia e o serviço do projeto ainda não existe, nenhum receptor é afetado.
+- **Nada mais sai.** O valor diz só a forma de instalação: nem o provedor do servidor nem a arquitetura.
+- **Aviso de versão nova.** Com `docker`, o painel aponta o [guia do VPS](../guides/docker.md#atualizar), e não o assistente de atualização. A variável continua sendo só um rótulo: valor fora da lista vira `unknown` e não impede a aplicação de iniciar.
+

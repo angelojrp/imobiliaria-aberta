@@ -13,7 +13,7 @@ import { DEMO_USER_IDS } from "../demo/profiles.js";
  */
 export function demoSessionPlugin({ enabled }: { enabled: boolean }) {
   return {
-    id: "ore-demo-session",
+    id: "imobiliaria-aberta-demo-session",
     endpoints: {
       openDemoSession: createAuthEndpoint.serverOnly(
         { method: "POST", metadata: { $Infer: { body: {} as { userId: string } } } },
