@@ -312,6 +312,9 @@ describe("conexão com o marketplace por redirecionamento", async () => {
     }
     const page = await browse(app, jar, { url: PANEL });
     expect(page.body).toContain("Limite de 10 conexões atingido");
+    expect(page.body).toContain(`action="${PANEL}/autorizar"`);
+    expect(page.body).toContain("Conectar de novo");
+    expect(page.body).not.toContain(`action="${PANEL}/conectar"`);
     await connect();
     expect(fake.feedCredentials).toHaveLength(2);
     expect(await feedStatus(app, delivered)).toBe(401);
@@ -324,6 +327,8 @@ describe("conexão com o marketplace por redirecionamento", async () => {
       .delete(marketplaceConnections)
       .where(eq(marketplaceConnections.id, issuerRow?.id ?? ""));
     await createManualConnection(db, users.owner.id, "Portal 10");
+    const full = await browse(app, jar, { url: PANEL });
+    expect(full.body).not.toContain(`action="${PANEL}/autorizar"`);
     expect(notice(await startConnect(app, jar))).toBe("limite");
     expect(fake.feedCredentials).toHaveLength(2);
   });
