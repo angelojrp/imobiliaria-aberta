@@ -25,7 +25,7 @@ Configuração no painel da hospedagem:
   - `INSTALL_CODE`: pelo menos 12 caracteres, exigido pelo instalador (`/instalar`) para criar o primeiro dono. Pode sair depois.
   - `MEDIA_DIR`: caminho absoluto de um diretório gravável **fora da pasta de deploy**, onde ficam as fotos (ex.: `/home/usuario/fotos-do-site`). Sem ele, ou com um caminho relativo ou dentro da pasta da aplicação, a aplicação não inicia em produção. O instalador confere a gravação e recusa diretório dentro da aplicação, inclusive por link simbólico. Inclua esse diretório no backup.
 - **E-mail de envio (recomendado):** `SMTP_HOST`, `SMTP_PORT` (465 ou 587), `SMTP_USER`, `SMTP_PASSWORD` e `SMTP_FROM`. Sem os quatro obrigatórios (a porta tem padrão), a aplicação inicia em produção, mas não envia e-mail: o dono entra só com passkey, sem link de acesso nem recuperação por e-mail, e o painel mostra esse aviso a ele ([ADR-003](../../docs/adr/adr-003-autenticacao-do-painel.md)).
-- **Variáveis opcionais:** `TRUST_PROXY` (proxies confiáveis para o IP do visitante, usado no limite de tentativas), `SITE_NAME` (nome exibido só antes da instalação), `UPDATE_CHECK_URL` (lista de versões publicadas; vazio desliga o aviso de versão nova), `UPDATE_WIZARD_URL` (página do assistente de atualização; vazio tira o link do aviso), `MARKETPLACE_URL` (endereço do marketplace para "Entrar com Google" e para a conexão do feed por redirecionamento, `https://` em produção; vazio, o padrão, desliga as duas, [ADR-003](../../docs/adr/adr-003-autenticacao-do-painel.md#atualização--entrar-com-google-pelo-marketplace-37) e [ADR-004](../../docs/adr/adr-004-conexao-com-o-marketplace.md#atualização--conexão-por-redirecionamento-206)), `NEWS_FEED_URL` (feed de Novidades do projeto) e `STATS_URL` (envio das estatísticas anônimas, só com a escolha do dono), as duas vazias por padrão até o serviço do projeto existir, `INSTALL_METHOD` (`automatic` ou `guided`, gravado pelo assistente, ou `manual`, pelo roteiro; [ADR-014](../../docs/adr/adr-014-novidades-e-estatisticas-da-instalacao.md)) e as que têm padrão em [`src/config.ts`](../../src/config.ts).
+- **Variáveis opcionais:** `TRUST_PROXY` (proxies confiáveis para o IP do visitante, usado no limite de tentativas), `SITE_NAME` (nome exibido só antes da instalação), `UPDATE_CHECK_URL` (lista de versões publicadas; vazio desliga o aviso de versão nova), `UPDATE_WIZARD_URL` (página do assistente de atualização; vazio tira o link do aviso), `IDENTITY_PROVIDER_URL` (endereço do provedor de identidade para "Entrar com Google", `https://` em produção; vazio, o padrão, desliga a opção, [ADR-003](../../docs/adr/adr-003-autenticacao-do-painel.md#atualização--entrar-com-google-pelo-provedor-de-identidade-37)), `MARKETPLACE_URL` (nome antigo de `IDENTITY_PROVIDER_URL`: com ela vazia, liga o "Entrar com Google", com aviso no log, `https://` em produção; não conecta marketplaces, que se conectam pelo painel com o endereço informado pelo dono, [ADR-019](../../docs/adr/adr-019-conexao-a-marketplaces-por-oauth.md#9-marketplace_url-deixa-de-configurar-marketplace)), `NEWS_FEED_URL` (feed de Novidades do projeto) e `STATS_URL` (envio das estatísticas anônimas, só com a escolha do dono), as duas vazias por padrão até o serviço do projeto existir, `INSTALL_METHOD` (`automatic` ou `guided`, gravado pelo assistente, ou `manual`, pelo roteiro; [ADR-014](../../docs/adr/adr-014-novidades-e-estatisticas-da-instalacao.md)) e as que têm padrão em [`src/config.ts`](../../src/config.ts).
 
 O que a validação mostrou ([ADR-002](../../docs/adr/adr-002-stack-da-aplicacao.md#validação-em-hospedagem-real)):
 
@@ -266,7 +266,17 @@ curl -fsS -X POST -H "Authorization: Bearer $DEMO_RESTORE_TOKEN" \
   https://demo.imobiliariaaberta.com.br/demonstracao/restaurar
 ```
 
-A resposta 204 diz que a base voltou ao original. 401 é token errado; 404, variável ausente ou site sem `DEMO_MODE`. O mesmo comando serve a um cron a cada 2 horas, se o plano tiver, como reforço da restauração no acesso.
+A resposta 204 diz que a base voltou ao original. 401 é token errado; 404, variável ausente ou site sem `DEMO_MODE`.
+
+**Cron a cada 2 horas** (opcional, reforço da restauração no acesso): rode [`scripts/demo-restore.mjs`](../../scripts/demo-restore.mjs) com o arquivo de variáveis do site, no horário `0 */2 * * *`:
+
+```sh
+node --env-file=<arquivo de variáveis do site> scripts/demo-restore.mjs
+```
+
+O script lê `DEMO_RESTORE_TOKEN` e `BASE_URL` do ambiente, então o token não fica escrito no comando do cron. A saída tem o status e o tempo, nunca o token; sem a variável ou sem resposta 204, ele sai com código 1 e o cron registra a falha. O arquivo vai junto em cada versão publicada, no mesmo caminho.
+
+Confira se o cron recebe as variáveis antes de confiar nele: um cron de comando livre costuma rodar num shell sem as variáveis do site, e aí o script responde "falta DEMO_RESTORE_TOKEN". Se a hospedagem não tiver um cron que rode Node com essas variáveis, use o `curl` acima no comando do cron, com o token escrito nele.
 
 Sem o token, troque por `{}` o valor da linha `demo.restored` da tabela `app_settings` (não apague a linha). O primeiro acesso depois de no máximo 1 minuto restaura, sem reiniciar o site.
 

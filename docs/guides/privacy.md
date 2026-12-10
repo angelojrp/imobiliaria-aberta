@@ -10,8 +10,9 @@ As variáveis citadas aqui são definidas no painel da hospedagem, como as do [r
 | --- | --- | --- | --- | --- |
 | Aviso de versão nova | o site busca | sim | a versão instalada, no `User-Agent` | `UPDATE_CHECK_URL` vazia |
 | Link do assistente de atualização | você clica | não | o domínio e a versão, na URL | `UPDATE_WIZARD_URL` vazia |
-| Entrar com Google pela conta do marketplace | você entra | não, depende de `MARKETPLACE_URL` | o pedido de login | `MARKETPLACE_URL` vazia |
-| Conexão ao marketplace | o marketplace lê | não: só depois que você conecta | as ofertas marcadas para divulgação e a versão instalada; ao conectar por redirecionamento, a chave e o endereço do feed | desconectar no painel |
+| Entrar com Google pelo provedor de identidade | você entra | não, depende de `IDENTITY_PROVIDER_URL` | o pedido de login | `IDENTITY_PROVIDER_URL` e `MARKETPLACE_URL` vazias |
+| Conexão a marketplaces | cada marketplace conectado lê | não: só depois que você conecta | as ofertas marcadas para divulgação e a versão instalada; ao conectar, o site só lê o documento público do marketplace (a descoberta e o documento do cliente), sem enviar dado seu | desligar a conexão no painel |
+| Agentes de IA | o agente lê | não: só depois que você liga | as ofertas liberadas e os contatos públicos do site | desligar em **Painel → Google e portais → Agentes de IA** |
 | Novidades do projeto | o site busca | sim | nada além do pedido | `NEWS_FEED_URL` vazia |
 | Estatísticas anônimas | o site envia | **não**: só se você escolher "Informar" | a lista fechada abaixo | desligar em **Painel → Configurações → Estatísticas anônimas**, ou `STATS_URL` vazia |
 
@@ -23,10 +24,21 @@ Quando você abre o painel, o site consulta a lista de versões publicadas do pr
 
 O link **Atualizar com o assistente**, quando aparece no aviso, abre o assistente com o domínio do site e a versão instalada na URL. Isso só acontece se você clicar. Para tirar o link, crie `UPDATE_WIZARD_URL` vazia.
 
+## Entrar com Google
+
+O **Entrar com Google** passa por um provedor de identidade, um serviço que faz a ponte com o Google, no endereço definido em `IDENTITY_PROVIDER_URL` ([ADR-003](../adr/adr-003-autenticacao-do-painel.md#atualização--entrar-com-google-pelo-provedor-de-identidade-37)). O provedor recebe só o pedido de login, com o endereço e o nome do site, e devolve a conta Google de quem entra. Ele não lê ofertas nem nenhum outro dado do site, e não é um marketplace. Com a variável vazia, a opção some, e a entrada é só por passkey e link por e-mail. Instalações antigas que usam `MARKETPLACE_URL` para isso continuam funcionando até trocarem o nome da variável; para desligar, deixe as duas vazias.
+
 ## Marketplace
 
-- **Entrar com Google** usa a conta do marketplace, endereço definido em `MARKETPLACE_URL` ([ADR-003](../adr/adr-003-autenticacao-do-painel.md)). Com a variável vazia, a opção some, e a entrada é só por passkey e link por e-mail.
-- **A conexão ao marketplace** começa desligada. Depois que você conecta, o marketplace lê o feed das ofertas publicadas, disponíveis e marcadas para divulgação, sem proprietário, contatos, visitas, usuários nem estatísticas, e com a versão da Imobiliária Aberta instalada ([ADR-004](../adr/adr-004-conexao-com-o-marketplace.md), [o que o feed leva](../api/README.md#conteúdo)). Com `MARKETPLACE_URL` e um marketplace que ofereça o redirecionamento, você conecta assim: aprova no marketplace e o site entrega a ele a chave e o endereço do feed numa chamada direta, sem mostrar a chave na tela. Nos outros casos, você copia a chave e a informa no marketplace. Você desconecta quando quiser, na tela **Marketplace** ou em **Segurança**.
+- **A conexão a marketplaces** começa desligada. Depois que você conecta, cada marketplace lê o feed das ofertas publicadas, disponíveis e marcadas para divulgação, sem proprietário, contatos, visitas, usuários nem estatísticas, e com a versão da Imobiliária Aberta instalada ([ADR-004](../adr/adr-004-conexao-com-o-marketplace.md), [o que o feed leva](../api/README.md#conteúdo)). Você conecta pelo painel: informa o endereço do marketplace, o site lê o documento público de descoberta dele e leva você até lá. Você aprova na própria instalação, e o marketplace recebe a chave direto do site, sem mostrá-la na tela. Se o marketplace não oferecer isso, você dá um nome à conexão, copia a chave e a informa nele. `MARKETPLACE_URL` não conecta marketplaces. Você pode conectar até 10 marketplaces, cada um com a própria chave, e desligar cada conexão quando quiser, na tela **Marketplace** ou em **Equipe e usuários**: as outras continuam.
+
+## Agentes de IA
+
+O acesso começa desligado. Depois que você o liga, qualquer agente de IA que conheça o endereço `/mcp` do site pode buscar os imóveis, sem senha e só para leitura ([ADR-018](../adr/adr-018-consultas-de-agentes-de-ia.md), [o que um agente consulta](../api/agents/README.md#o-que-um-agente-consulta)).
+
+- **O que o agente vê:** as ofertas publicadas, disponíveis e liberadas, com a localização que o anúncio mostra, e os contatos públicos do site. Nunca interessados, visitas, proprietários, usuários nem estatísticas.
+- **O que fica no seu banco:** nada sobre quem consultou.
+- **Como limitar:** desmarque ofertas na mesma tela ou desligue o acesso, que para na hora. O anúncio oculto para agentes continua público no site, e um agente ainda pode ler a página dele.
 
 ## Novidades do projeto
 

@@ -103,6 +103,9 @@ export const DEMO_CLOSED_WRITES: Readonly<Record<string, string>> = {
   "POST /painel/seguranca/passkeys/:id/remover": "passkeys",
   "POST /painel/seguranca/sessoes/encerrar-todas": "sessões",
   "POST /painel/seguranca/sessoes/:id/encerrar": "sessões",
+  "POST /painel/seguranca/google/vincular": "conta Google",
+  "POST /painel/seguranca/google/desvincular": "conta Google",
+  // Caminhos antigos (#330): só redirecionam para os novos, mas ficam fechados também.
   "POST /painel/seguranca/marketplace/vincular": "conta Google",
   "POST /painel/seguranca/marketplace/desvincular": "conta Google",
   "POST /api/auth/*": "autenticação",
@@ -110,14 +113,26 @@ export const DEMO_CLOSED_WRITES: Readonly<Record<string, string>> = {
   "POST /painel/dados/importar": "importação",
   // Marketplace, portais e serviços externos.
   "POST /painel/marketplace/conectar": "marketplace",
-  "POST /painel/marketplace/autorizar": "marketplace",
-  "POST /painel/marketplace/desligar": "marketplace",
+  "POST /painel/marketplace/iniciar": "marketplace",
+  "POST /painel/marketplace/conexoes/:id/desligar": "marketplace",
+  // Status da aprovação (#332): "Verificar agora" chama o marketplace; dispensar apaga a linha.
+  "POST /painel/marketplace/conexoes/:id/verificar": "marketplace",
+  "POST /painel/marketplace/conexoes/:id/dispensar": "marketplace",
   "POST /painel/marketplace/ofertas": "marketplace",
+  // Autorização de marketplaces pelo OAuth (#323): emite a chave do feed.
+  "POST /oauth/authorize": "marketplace",
+  "POST /oauth/token": "marketplace",
+  "POST /oauth/revoke": "marketplace",
   "POST /painel/portais/chave": "chave dos portais",
   "POST /painel/portais/desligar": "chave dos portais",
   "POST /painel/portais/ofertas": "portais",
   "POST /painel/estatisticas-anonimas/escolha": "envio ao projeto",
   "POST /painel/google": "verificação de domínio no Google",
+  // Agentes de IA (#30): o acesso fica desligado e o endereço /mcp, fechado.
+  "POST /painel/agentes/acesso": "agentes de IA",
+  "POST /painel/agentes/ofertas": "agentes de IA",
+  "POST /mcp": "agentes de IA",
+  "DELETE /mcp": "agentes de IA",
   // Endereços secretos: a agenda do celular e o relatório ao proprietário.
   "POST /painel/agenda/assinatura": "endereço secreto",
   "POST /painel/agenda/assinatura/trocar": "endereço secreto",
@@ -146,7 +161,8 @@ export const DEMO_CLOSED_WRITES: Readonly<Record<string, string>> = {
  */
 export const DEMO_CLOSED_READS: readonly string[] = [
   "/painel/dados/exportar",
-  "/painel/marketplace/retorno",
+  // Busca o documento do cliente no endereço que o marketplace informa (#323).
+  "/oauth/authorize",
 ];
 
 const allowed = new Set(DEMO_ALLOWED_WRITES);

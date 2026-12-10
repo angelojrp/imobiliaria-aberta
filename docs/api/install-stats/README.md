@@ -26,7 +26,7 @@ A lista é **fechada** (`additionalProperties: false` em todos os níveis). Um c
 | `node.version` | Versão do Node.js, só `MAJOR.MINOR`. |
 | `installMethod` | `automatic` (assistente pela API da hospedagem), `guided` (assistente passo a passo), `manual` (roteiro de instalação) ou `unknown` (sem `INSTALL_METHOD`). |
 | `publishedOffers` | Faixa das ofertas no ar (publicadas e disponíveis), calculada no envio: `0`, `1-10`, `11-50` ou `51+`. |
-| `features.marketplace` | Há conexão ativa com o marketplace. |
+| `features.marketplace` | Há conexão ativa com algum marketplace (#331). |
 | `features.portals` | O feed dos portais está ligado. |
 | `features.team` | Mais de uma pessoa com acesso ao painel. |
 | `uf` | Sigla da UF, só se o dono marcou a caixa à parte; senão `null`. |

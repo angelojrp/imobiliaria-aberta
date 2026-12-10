@@ -2,9 +2,10 @@ import { inArray } from "drizzle-orm";
 import { Type } from "typebox";
 import type { Database } from "../../db/client.js";
 import { offers } from "../../db/schema.js";
+import type { SharingChannel } from "../../views/sharing.js";
 
 /**
- * Corpo do formulário de Portais e Marketplace: `oferta` traz as ofertas que a
+ * Corpo do formulário de Portais, Marketplace e Agentes de IA: `oferta` traz as ofertas que a
  * tela mostrava e `enviar`, as marcadas. Um campo só chega como texto e vira
  * lista na validação.
  */
@@ -26,7 +27,7 @@ export const SharingBody = Type.Object(
  */
 export async function saveSharing(
   db: Database,
-  channel: "shareOnPortals" | "shareOnMarketplace",
+  channel: SharingChannel,
   shown: string[],
   marked: string[],
 ): Promise<void> {

@@ -15,6 +15,8 @@ import { countContacts, countNewContacts, listWaitingContacts } from "../../cont
 import type { Database } from "../../db/client.js";
 import { sampleDemoPhoto } from "../../demo/photos.js";
 import type { InstallStatsService } from "../../install-stats/send.js";
+import type { FetchClientDocument } from "../../marketplace/client-metadata.js";
+import type { FetchConnectionStatus } from "../../marketplace/status.js";
 import type { MediaStorage } from "../../media/storage.js";
 import type { NewsFeedService } from "../../news/fetch.js";
 import { loadPanelNews } from "../../news/news.js";
@@ -39,6 +41,7 @@ import { DEMO_PATH } from "../../views/site.js";
 import { InstalledVersion, UpdateNotice } from "../../views/updates.js";
 import { notFound } from "../errors.js";
 import { agendaPanelRoutes } from "./agenda.js";
+import { agentPanelRoutes } from "./agents.js";
 import { attributeRoutes } from "./attributes.js";
 import { catalogRoutes, LIST_FILTERS } from "./catalog.js";
 import { contactPanelRoutes } from "./contacts.js";
@@ -131,12 +134,12 @@ export interface PanelOptions {
   email: AppMailer;
   /** Endereço e chave do feed dos portais (/painel/portais, #174). */
   portals: PortalKeys;
-  /** "Entrar com Google" pela conta do marketplace (#37): ligado com MARKETPLACE_URL. */
-  marketplaceLogin?: boolean;
-  /** Endereço do marketplace (MARKETPLACE_URL normalizado) para a conexão por redirecionamento (#206). */
-  marketplaceUrl?: string | null;
-  /** Cliente HTTP das chamadas ao marketplace; os testes passam um falso. */
-  fetch?: typeof fetch;
+  /** "Entrar com Google" pelo provedor de identidade (#37, #330). */
+  identityProvider?: boolean;
+  /** Consulta do status da aprovação (#332); por padrão, safeFetchJson em produção. */
+  fetchStatus?: FetchConnectionStatus;
+  /** Busca da descoberta do marketplace (#333); por padrão, safeFetchJson em produção. */
+  fetchDiscovery?: FetchClientDocument;
   /** Site de demonstração (DEMO_MODE, #224): entrada por perfil e fotos de exemplo. */
   demo?: boolean;
 }
@@ -443,7 +446,7 @@ export async function panelRoutes(app: FastifyInstance, opts: PanelOptions): Pro
     db,
     auth,
     site,
-    marketplaceLogin: opts.marketplaceLogin ?? false,
+    identityProvider: opts.identityProvider ?? false,
     prefix: "/seguranca",
   });
   await app.register(userRoutes, { db, site, baseUrl, prefix: "/seguranca/usuarios" });
@@ -454,11 +457,13 @@ export async function panelRoutes(app: FastifyInstance, opts: PanelOptions): Pro
     db,
     site,
     baseUrl,
-    issuer: opts.marketplaceUrl ?? null,
-    ...(opts.fetch ? { fetch: opts.fetch } : {}),
+    secret,
+    ...(opts.fetchStatus ? { fetchStatus: opts.fetchStatus } : {}),
+    ...(opts.fetchDiscovery ? { fetchDiscovery: opts.fetchDiscovery } : {}),
     prefix: "/marketplace",
   });
   await app.register(portalPanelRoutes, { db, site, portals, prefix: "/portais" });
+  await app.register(agentPanelRoutes, { db, site, baseUrl, prefix: "/agentes" });
   await app.register(dataPanelRoutes, { db, site, storage, prefix: "/dados" });
   await app.register(catalogRoutes, { db, site, storage, baseUrl, secret, prefix: "/imoveis" });
   await app.register(demandPanelRoutes, { db, site, baseUrl, secret, prefix: "/demandas" });
