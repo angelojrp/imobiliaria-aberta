@@ -10,17 +10,18 @@ import {
   type PublicOfferFilters,
 } from "../catalog/catalog.js";
 import {
-  formatOfferPrice,
   formatPrice,
   formatPriceInput,
   isOfferPurpose,
   isPropertyType,
   LOCALITY_QUERY_MAX,
+  MAX_GUESTS,
   NEIGHBORHOOD_SLUG_MAX,
   NEIGHBORHOOD_SLUG_PATTERN,
   normalizeSearchText,
   OFFER_PURPOSES,
   type OfferPurpose,
+  offerPriceLabel,
   PROPERTY_TYPE_LABELS,
   PROPERTY_TYPES,
   type PropertyType,
@@ -81,6 +82,8 @@ const SearchQuery = Type.Object(
     // Quartos e vagas no mínimo (#235): um número inteiro.
     quartos: Type.Optional(Type.String({ maxLength: 3 })),
     vagas: Type.Optional(Type.String({ maxLength: 3 })),
+    // Hóspedes no mínimo (#241): só ofertas de temporada para esse número.
+    hospedes: Type.Optional(Type.String({ maxLength: 3 })),
     // Ordem dos resultados (#235); sem ela, os mais recentes.
     ordem: Type.Optional(Type.String({ maxLength: 20 })),
     // Volta do formulário do alerta (#175): mostra "Confira seu e-mail".
@@ -110,6 +113,8 @@ interface SearchValues {
   quartos: string;
   /** Vagas no mínimo (#235), em dígitos; vazio = qualquer. */
   vagas: string;
+  /** Hóspedes no mínimo (#241), em dígitos; vazio = qualquer. Só a temporada tem hóspedes. */
+  hospedes: string;
   /** Código da ordem na URL (SORT_CODES); vazio = mais recentes. */
   ordem: string;
 }
@@ -125,6 +130,7 @@ const EMPTY_SEARCH: SearchValues = {
   precoMin: "",
   quartos: "",
   vagas: "",
+  hospedes: "",
   ordem: "",
 };
 
@@ -132,6 +138,8 @@ const EMPTY_SEARCH: SearchValues = {
 const COUNT_FILTER_MAX = 20;
 /** Opções do campo; valor maior que as opções (link editado) continua valendo. */
 const COUNT_CHOICES = [1, 2, 3, 4, 5];
+/** Hóspedes (#241): até o máximo que a oferta aceita, com opções para grupos. */
+const GUEST_CHOICES = [2, 3, 4, 5, 6, 8, 10, 12];
 
 /** Ordens da busca (#235): o código na URL e o da consulta. A padrão fica fora da URL. */
 const SORT_CODES: Record<string, ListingSort> = {
@@ -156,11 +164,11 @@ function priceQueryValue(cents: number): string {
   return cents % 100 === 0 ? integer.format(cents / 100) : formatPriceInput(cents);
 }
 
-/** Número de quartos ou vagas do filtro: inteiro de 1 a COUNT_FILTER_MAX, ou null se for outra coisa. */
-function parseCount(text: string): number | null {
+/** Número de quartos, vagas ou hóspedes do filtro: inteiro de 1 a `max`, ou null se for outra coisa. */
+function parseCount(text: string, max = COUNT_FILTER_MAX): number | null {
   if (!/^[1-9][0-9]{0,2}$/.test(text)) return null;
   const value = Number(text);
-  return value <= COUNT_FILTER_MAX ? value : null;
+  return value <= max ? value : null;
 }
 
 interface ParsedSearch {
@@ -183,6 +191,7 @@ interface RawSearch {
   preco_min?: string | undefined;
   quartos?: string | undefined;
   vagas?: string | undefined;
+  hospedes?: string | undefined;
   ordem?: string | undefined;
 }
 
@@ -207,9 +216,12 @@ function parseSearch(query: RawSearch): ParsedSearch | null {
   const precoMin = minPriceCents === null ? "" : priceQueryValue(minPriceCents);
   const quartos = query.quartos ?? "";
   const vagas = query.vagas ?? "";
+  const hospedes = query.hospedes ?? "";
   const minBedrooms = quartos ? parseCount(quartos) : null;
   const minParking = vagas ? parseCount(vagas) : null;
+  const minGuests = hospedes ? parseCount(hospedes, MAX_GUESTS) : null;
   if ((quartos && minBedrooms === null) || (vagas && minParking === null)) return null;
+  if (hospedes && minGuests === null) return null;
   const ordem = query.ordem ?? "";
   if (ordem && !(ordem in SORT_CODES)) return null;
   if ((financiamento && financiamento !== "1") || (animais && animais !== "1")) return null;
@@ -232,6 +244,7 @@ function parseSearch(query: RawSearch): ParsedSearch | null {
   if (minPriceCents !== null) filters.minPriceCents = minPriceCents;
   if (minBedrooms !== null) filters.minBedrooms = minBedrooms;
   if (minParking !== null) filters.minParkingSpaces = minParking;
+  if (minGuests !== null) filters.minGuests = minGuests;
   return {
     values: {
       finalidade,
@@ -244,6 +257,7 @@ function parseSearch(query: RawSearch): ParsedSearch | null {
       precoMin,
       quartos: minBedrooms === null ? "" : String(minBedrooms),
       vagas: minParking === null ? "" : String(minParking),
+      hospedes: minGuests === null ? "" : String(minGuests),
       ordem,
     },
     filters,
@@ -254,10 +268,22 @@ function parseSearch(query: RawSearch): ParsedSearch | null {
 }
 
 /** Finalidade como o visitante escolhe na busca. */
-const PURPOSE_CHOICES: Record<OfferPurpose, string> = { sale: "Comprar", rent: "Alugar" };
+const PURPOSE_CHOICES: Record<OfferPurpose, string> = {
+  sale: "Comprar",
+  rent: "Alugar",
+  seasonal: "Temporada",
+};
 /** Finalidade nos títulos e nos filtros ativos. */
-const PURPOSE_PHRASES: Record<OfferPurpose, string> = { sale: "à venda", rent: "para alugar" };
-const PURPOSE_CHIPS: Record<OfferPurpose, string> = { sale: "À venda", rent: "Para alugar" };
+const PURPOSE_PHRASES: Record<OfferPurpose, string> = {
+  sale: "à venda",
+  rent: "para alugar",
+  seasonal: "para temporada",
+};
+const PURPOSE_CHIPS: Record<OfferPurpose, string> = {
+  sale: "À venda",
+  rent: "Para alugar",
+  seasonal: "Temporada",
+};
 
 /** Tipo no plural, para os títulos e os atalhos. */
 const TYPE_PLURALS: Record<PropertyType, string> = {
@@ -331,6 +357,7 @@ function searchUrl(values: SearchValues, page = 1, withSort = true): string {
   if (values.precoMin) params.set("preco_min", values.precoMin);
   if (values.quartos) params.set("quartos", values.quartos);
   if (values.vagas) params.set("vagas", values.vagas);
+  if (values.hospedes) params.set("hospedes", values.hospedes);
   if (withSort && values.ordem) params.set("ordem", values.ordem);
   if (page > 1) params.set("pagina", String(page));
   const query = params.toString();
@@ -352,13 +379,15 @@ function CountSelect({
   name,
   label,
   value,
+  options = COUNT_CHOICES,
 }: {
   id: string;
   name: string;
   label: string;
   value: string;
+  options?: readonly number[];
 }): JSX.Element {
-  const choices = [...COUNT_CHOICES];
+  const choices = [...options];
   const current = Number(value);
   if (value && !choices.includes(current)) choices.push(current);
   return (
@@ -403,6 +432,7 @@ function SearchForm({
       values.precoMin ||
       values.quartos ||
       values.vagas ||
+      values.hospedes ||
       values.bairros.length > 0 ||
       values.financiamento ||
       values.animais,
@@ -514,6 +544,13 @@ function SearchForm({
           value={values.quartos}
         />
         <CountSelect id="busca-vagas" name="vagas" label="Vagas (mínimo)" value={values.vagas} />
+        <CountSelect
+          id="busca-hospedes"
+          name="hospedes"
+          label="Hóspedes na temporada"
+          value={values.hospedes}
+          options={GUEST_CHOICES}
+        />
         {hoodField ? (
           <fieldset class="field field-hoods more-field">
             <legend class="label">Bairros</legend>
@@ -611,6 +648,12 @@ function FilterChips({
     chips.push({
       label: `${values.vagas}+ ${values.vagas === "1" ? "vaga" : "vagas"}`,
       without: { ...values, vagas: "" },
+    });
+  }
+  if (values.hospedes) {
+    chips.push({
+      label: `${values.hospedes}+ ${values.hospedes === "1" ? "hóspede" : "hóspedes"}`,
+      without: { ...values, hospedes: "" },
     });
   }
   if (values.financiamento) {
@@ -765,7 +808,7 @@ function HeroMedia({
         <a class="hero-tag" href={listingUrl(latest.id)}>
           <b safe>{latest.property.title}</b>
           <span class="t2 num" safe>
-            {formatOfferPrice(latest.featured.purpose, latest.featured.priceCents)}
+            {offerPriceLabel(latest.featured.purpose, latest.featured.priceCents)}
           </span>
         </a>
       ) : (
@@ -1017,6 +1060,7 @@ function alertCarry(values: SearchValues): string {
   if (values.precoMin) params.set("preco_min", values.precoMin);
   if (values.quartos) params.set("quartos", values.quartos);
   if (values.vagas) params.set("vagas", values.vagas);
+  if (values.hospedes) params.set("hospedes", values.hospedes);
   if (values.ordem) params.set("ordem", values.ordem);
   if (values.bairros.length > 1) {
     for (const bairro of values.bairros) params.append("bairro", bairro);
@@ -1075,7 +1119,8 @@ export const homeRoutes: FastifyPluginAsyncTypebox<HomeOptions> = async (app, op
           values.preco ||
           values.precoMin ||
           values.quartos ||
-          values.vagas,
+          values.vagas ||
+          values.hospedes,
       );
       const priceError = search?.priceRangeError ?? false;
       const [identity, offers, hoods] = await Promise.all([
@@ -1093,8 +1138,8 @@ export const homeRoutes: FastifyPluginAsyncTypebox<HomeOptions> = async (app, op
       // com algum critério do alerta e com o e-mail de envio, sem o qual ninguém confirmaria.
       // Financiamento e animais não são critérios do alerta (ADR-011): com eles
       // marcados, o alerta avisaria de imóveis que a busca recusa, então não aparece.
-      // Quartos, vagas, preço a partir de e mais de um bairro (#235) também não são
-      // critérios dele; o bloco aparece e avisa quais ficam de fora.
+      // Quartos, vagas, preço a partir de e mais de um bairro (#235) e hóspedes
+      // (#241) também não são critérios dele; o bloco aparece e avisa quais ficam de fora.
       let alert: AlertFormState | null = null;
       if (
         search &&

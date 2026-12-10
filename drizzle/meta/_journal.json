@@ -295,6 +295,13 @@
       "when": 1796941175119,
       "tag": "0041_avisos_no_celular",
       "breakpoints": true
+    },
+    {
+      "idx": 42,
+      "version": "5",
+      "when": 1796943685814,
+      "tag": "0042_temporada",
+      "breakpoints": true
     }
   ]
 }

@@ -1270,6 +1270,22 @@ a.hero-tag {
   flex-wrap: wrap;
   gap: 0 24px;
 }
+/*
+ * Finalidade da busca com a temporada (#241): quatro opções não cabem numa linha
+ * no celular, então a faixa vira duas linhas de duas.
+ */
+@media (max-width: 559.98px) {
+  .search .seg {
+    grid-auto-flow: row;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .search .seg label:nth-of-type(odd) {
+    border-left: 0;
+  }
+  .search .seg label:nth-of-type(n + 3) {
+    border-top: 1px solid var(--line);
+  }
+}
 /* Bairros (#235): caixas de marcação numa lista que rola quando é longa. */
 .field-hoods {
   grid-column: 1 / -1;

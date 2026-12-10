@@ -1,12 +1,14 @@
 import type { PublicListing } from "../catalog/catalog.js";
 import {
   CONDITION_LABELS,
-  formatOfferPrice,
   formatPrice,
   normalizeSearchText,
   OFFER_PURPOSE_LABELS,
   type OfferPurpose,
+  offerPriceLabel,
   PROPERTY_TYPE_LABELS,
+  SEASONAL_NOTICE,
+  seasonalFacts,
 } from "../catalog/model.js";
 import { SOURCE_PARAM, type TrafficSource } from "../stats/model.js";
 import { characteristicItems, locationText } from "../views/catalog.js";
@@ -73,6 +75,7 @@ export function shortLink(baseUrl: string, listing: PublicListing, source: Traff
 const PURPOSE_PHRASES: Record<OfferPurpose, string> = {
   sale: "à venda",
   rent: "para alugar",
+  seasonal: "para temporada",
 };
 
 /** "Casa", "Terreno ou lote", "Rural": o tipo sem o parêntese. */
@@ -100,6 +103,16 @@ function costsText(listing: PublicListing): string {
   return parts.join(" · ");
 }
 
+/**
+ * Hospedagem da temporada (#241) e o aviso de consultar datas: "Até 6 hóspedes ·
+ * Mínimo de 2 noites · Consulte datas e valores com o corretor."; vazio fora dela.
+ */
+function stayText(listing: PublicListing): string {
+  const stay = listing.featured.terms.seasonal;
+  if (!stay) return "";
+  return [...seasonalFacts(stay), SEASONAL_NOTICE].join(" · ");
+}
+
 function conditionsText(listing: PublicListing): string {
   return listing.featured.terms.conditions.map((code) => CONDITION_LABELS[code]).join(" · ");
 }
@@ -116,16 +129,21 @@ export function hashtag(text: string): string {
   return tag ? `#${tag}` : "";
 }
 
-/** "Casa à venda · R$ 480.000,00" */
+/** "Casa à venda · R$ 480.000,00"; "Casa para temporada · A partir de R$ 500,00/diária" (#241). */
 function headline(listing: PublicListing): string {
   const offer = listing.featured;
-  return `${kindLabel(listing)} ${PURPOSE_PHRASES[offer.purpose]} · ${formatOfferPrice(offer.purpose, offer.priceCents)}`;
+  return `${kindLabel(listing)} ${PURPOSE_PHRASES[offer.purpose]} · ${offerPriceLabel(offer.purpose, offer.priceCents)}`;
 }
 
 /** Mensagem do WhatsApp: título em negrito, local, preço, tópicos e o link. */
 function whatsappText(listing: PublicListing, link: string): string {
   const place = placeText(listing);
-  const bullets = [featuresText(listing), costsText(listing), conditionsText(listing)]
+  const bullets = [
+    featuresText(listing),
+    stayText(listing),
+    costsText(listing),
+    conditionsText(listing),
+  ]
     .filter(Boolean)
     .map((line) => `• ${line}`);
   return [
@@ -142,9 +160,12 @@ function whatsappText(listing: PublicListing, link: string): string {
 /** Legenda do Instagram: sem negrito (o Instagram não formata), com hashtags no fim. */
 function instagramText(listing: PublicListing, link: string): string {
   const place = placeText(listing);
-  const lines = [featuresText(listing), costsText(listing), conditionsText(listing)].filter(
-    Boolean,
-  );
+  const lines = [
+    featuresText(listing),
+    stayText(listing),
+    costsText(listing),
+    conditionsText(listing),
+  ].filter(Boolean);
   const location = listing.location;
   const tags = [
     "#imoveis",
@@ -204,7 +225,7 @@ export function shareImageData(listing: PublicListing, siteName: string): ShareI
   const city = location.state ? `${location.city} – ${location.state}` : location.city;
   return {
     purpose: OFFER_PURPOSE_LABELS[offer.purpose],
-    price: formatOfferPrice(offer.purpose, offer.priceCents),
+    price: offerPriceLabel(offer.purpose, offer.priceCents),
     place: location.neighborhood ? `${location.neighborhood} · ${city}` : city,
     features: characteristicItems(listing.property)
       .slice(0, 3)

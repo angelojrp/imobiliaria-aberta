@@ -80,6 +80,12 @@ O servidor fala o MCP `2026-07-28` e também o modo anterior, com `initialize` (
 
 ---
 
+## Atualização — temporada fora das consultas (#241)
+
+A oferta de temporada ([ADR-006](adr-006-modelo-do-catalogo.md#atualização--temporada-241)) não aparece nas ferramentas. O contrato tem a finalidade em lista fechada (`sale` ou `rent`) e o preço sem unidade; a diária lida como aluguel mensal enganaria o agente. `listPublishedOffers` descarta a temporada com `agents`, o contrato usa `SHARED_PURPOSES` e `get_offer` devolve a mesma recusa da oferta inexistente. Levar a temporada aos agentes pede um MINOR do contrato com a unidade do preço.
+
+---
+
 ## Plano de execução
 
 Implementado na #30. O contrato e os exemplos estão no [guia das consultas](../api/agents/README.md).

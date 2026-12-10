@@ -489,7 +489,7 @@ describe("pedido do proprietário pelo site (#210)", async () => {
 
       for (const [form, message] of [
         [{ purpose: "rent", price: "abc", neighborhoodId }, "Informe o preço em reais"],
-        [{ price: "2.500", neighborhoodId }, "Escolha venda ou aluguel."],
+        [{ price: "2.500", neighborhoodId }, "Escolha venda, aluguel ou temporada."],
         [{ purpose: "rent", price: "", neighborhoodId: other }, "Escolha o bairro na lista."],
       ] as const) {
         const refused = await send(form);

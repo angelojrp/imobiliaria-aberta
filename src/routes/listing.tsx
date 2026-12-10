@@ -14,6 +14,7 @@ import {
   formatOfferPrice,
   isOfferPurpose,
   type OfferPurpose,
+  offerPriceLabel,
   PROPERTY_TYPE_LABELS,
 } from "../catalog/model.js";
 import type { PublicPhoto } from "../catalog/photos.js";
@@ -68,17 +69,21 @@ import {
   CONTACT_FORM_ID,
   type ContactFormState,
   ContactRequestBlock,
+  requestOpenLabel,
 } from "../views/contact-form.js";
 import { ERRORS_SCRIPT } from "../views/forms.js";
 import { Icon } from "../views/icons.js";
 import { photoOgUrl, photoVariantUrl, portraitImage, responsivePhoto } from "../views/images.js";
 import {
+  ALSO_LABELS,
   ConditionsList,
   CostsBlock,
   MonthlyTotal,
   PriceLine,
   PUBLIC_PHOTO_PREFIX,
   PURPOSE_BADGES,
+  SeasonalNotice,
+  StayBlock,
 } from "../views/offer-card.js";
 import {
   EmptyState,
@@ -186,24 +191,31 @@ export function listingCode(id: string): string {
 const PURPOSE_PHRASES: Record<OfferPurpose, string> = {
   sale: "à venda por",
   rent: "para alugar por",
+  seasonal: "para temporada, a partir de",
 };
 const PRICE_LABELS: Record<OfferPurpose, string> = {
   sale: "Valor de venda",
   rent: "Aluguel mensal",
+  seasonal: "Diária na temporada",
+};
+/** Pergunta do fim da mensagem: na temporada (#241), as datas, que o site não controla. */
+const WHATSAPP_QUESTIONS: Record<OfferPurpose, string> = {
+  sale: "Ainda está disponível?",
+  rent: "Ainda está disponível?",
+  seasonal: "Quais datas estão livres?",
 };
 
 /** Mensagem pré-preenchida do WhatsApp (tela Compartilhar da proposta). */
 export function whatsappMessage(listing: PublicListing, url: string): string {
   const offer = listing.featured;
-  return `Olá! Vi no site o imóvel "${listing.property.title}" (cód. ${listingCode(listing.id)}), ${PURPOSE_PHRASES[offer.purpose]} ${formatOfferPrice(offer.purpose, offer.priceCents)}. Ainda está disponível?\n${url}`;
+  return `Olá! Vi no site o imóvel "${listing.property.title}" (cód. ${listingCode(listing.id)}), ${PURPOSE_PHRASES[offer.purpose]} ${formatOfferPrice(offer.purpose, offer.priceCents)}. ${WHATSAPP_QUESTIONS[offer.purpose]}\n${url}`;
 }
 
 /** Outra oferta do imóvel, com o link que a destaca. */
 function OtherOffer({ id, offer }: { id: string; offer: PublicOfferSummary }): JSX.Element {
-  const label = offer.purpose === "rent" ? "Também para alugar" : "Também à venda";
   return (
     <a class="small other-offer" href={`/imoveis/${id}?finalidade=${offer.purpose}`} safe>
-      {`${label}: ${formatOfferPrice(offer.purpose, offer.priceCents)}`}
+      {`${ALSO_LABELS[offer.purpose]}: ${offerPriceLabel(offer.purpose, offer.priceCents)}`}
     </a>
   );
 }
@@ -629,13 +641,19 @@ function ListingPage({
         <span class="small t2" safe>
           {PRICE_LABELS[featured.purpose]}
         </span>
-        <span class="avail">
-          <Icon name="check-circle" size={18} />
-          Disponível
-        </span>
+        {/* Na temporada (#241), "Disponível" sugeriria datas livres: o aviso fala delas. */}
+        {featured.purpose === "seasonal" ? (
+          ""
+        ) : (
+          <span class="avail">
+            <Icon name="check-circle" size={18} />
+            Disponível
+          </span>
+        )}
       </span>
       <PriceLine offer={featured} large />
       <MonthlyTotal offer={featured} />
+      <SeasonalNotice offer={featured} />
       {others.map((offer) => (
         <OtherOffer id={listing.id} offer={offer} />
       ))}
@@ -705,7 +723,7 @@ function ListingPage({
               {priceBlock}
               <a class="btn btn-secondary contact-req-jump" href={`#${CONTACT_FORM_ID}`}>
                 <Icon name="clock" size={18} />
-                Marcar uma visita
+                <span safe>{requestOpenLabel(featured.purpose === "seasonal")}</span>
               </a>
             </div>
           </div>
@@ -733,6 +751,7 @@ function ListingPage({
           ) : (
             ""
           )}
+          <StayBlock offer={featured} />
           <CostsBlock offer={featured} />
           <ConditionsList offer={featured} />
           {listing.attributes.length > 0 ? (
@@ -798,7 +817,12 @@ function ListingPage({
               ""
             )}
           </div>
-          <ContactRequestBlock listingId={listing.id} state={contact} chatUrl={chatUrl} />
+          <ContactRequestBlock
+            listingId={listing.id}
+            state={contact}
+            chatUrl={chatUrl}
+            seasonal={featured.purpose === "seasonal"}
+          />
           <div class="show-wide">
             <AgentCard listing={listing} identity={identity} />
           </div>
@@ -807,7 +831,7 @@ function ListingPage({
       {chatUrl ? (
         <div class="cta-bar">
           <span class="p">
-            <b safe>{formatOfferPrice(featured.purpose, featured.priceCents)}</b>
+            <b safe>{offerPriceLabel(featured.purpose, featured.priceCents)}</b>
             <span class="xs muted" safe>
               {[PROPERTY_TYPE_LABELS[property.type], listing.location.neighborhood]
                 .filter(Boolean)
@@ -981,7 +1005,7 @@ export const listingRoutes: FastifyPluginAsyncTypebox<ListingOptions> = async (
     const origins = frameOrigins(listing);
     // CSP só desta página, e só com as origens dos serviços incorporados nela.
     if (origins.length > 0) reply.header("content-security-policy", contentSecurityPolicy(origins));
-    const price = formatOfferPrice(listing.featured.purpose, listing.featured.priceCents);
+    const price = offerPriceLabel(listing.featured.purpose, listing.featured.priceCents);
     const photoUrls = listing.photos
       .slice(0, MAX_STRUCTURED_PHOTOS)
       .map((photo) => new URL(responsivePhoto(PUBLIC_PHOTO_PREFIX, photo, 1200).src, baseUrl).href);

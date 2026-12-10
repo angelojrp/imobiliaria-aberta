@@ -1,6 +1,6 @@
 # ADR-004 — Conexão com o marketplace
 
-- **Status:** Proposto · lado da instalação implementado na #27 · feed para os portais (VRSync) na #174 · conexão por redirecionamento na #206, retirada na #333 · conexão e chave única substituídas pelo [ADR-019](adr-019-conexao-a-marketplaces-por-oauth.md) (#329)
+- **Status:** Proposto · lado da instalação implementado na #27 · feed para os portais (VRSync) na #174 · conexão por redirecionamento na #206, retirada na #333 · conexão e chave única substituídas pelo [ADR-019](adr-019-conexao-a-marketplaces-por-oauth.md) (#329) · temporada fora dos feeds na #241
 - **Data:** 2026-11-28
 - **Deciders:** angelojrp (dono do produto)
 - **Escopo:** backend
@@ -163,6 +163,12 @@ O feed passou à versão `1.1`, com o campo `installationVersion` (a versão ins
 
 - **Marketplace comprometido.** Ele recebe a chave, como no copiar e colar. Mitigação: só leitura de ofertas que o site já mostra, revogação imediata e `MARKETPLACE_URL` vazio desliga o fluxo.
 - **Resposta perdida.** Se o marketplace guardar a chave e a resposta não chegar, a instalação não a ativa: o feed responde `401` e o dono conecta de novo.
+
+---
+
+## Atualização — temporada fora dos feeds (#241)
+
+A finalidade Temporada ([ADR-006](adr-006-modelo-do-catalogo.md#atualização--temporada-241)) não vai ao feed do marketplace nem ao dos portais. O contrato `/v1` só conhece venda e aluguel mensal e não tem a unidade do preço, e o VRSync junta venda e aluguel mensal no mesmo `Listing`, sem lugar para a diária ao lado do aluguel. Os dois feeds continuam iguais quando uma oferta de temporada é publicada: `listPublishedOffers` a descarta com `marketplace` e `portals`, os schemas usam a lista fechada `SHARED_PURPOSES` e as telas de escolha das ofertas não a mostram. A demanda de temporada também não é compartilhada. Levar a temporada aos feeds pede um MINOR no contrato, com a unidade do preço, e um `Listing` próprio no VRSync.
 
 ---
 

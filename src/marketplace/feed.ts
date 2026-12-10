@@ -1,4 +1,5 @@
 import { listPublishedOffers, offerWhatsapp, type PublicOffer } from "../catalog/catalog.js";
+import { isSharedPurpose, type SharedPurpose } from "../catalog/model.js";
 import type { Database } from "../db/client.js";
 import type { SiteIdentity } from "../site/settings.js";
 import { INSTALLED_VERSION, parseVersion } from "../updates/releases.js";
@@ -20,6 +21,13 @@ export async function loadFeed(
   return buildFeed(offers, identity, baseUrl, now);
 }
 
+/** Oferta que o contrato /v1 conhece: venda ou aluguel mensal, nunca temporada (#241). */
+export type SharedOffer = PublicOffer & { purpose: SharedPurpose };
+
+export function isSharedOffer(offer: PublicOffer): offer is SharedOffer {
+  return isSharedPurpose(offer.purpose);
+}
+
 export function buildFeed(
   offers: PublicOffer[],
   identity: SiteIdentity,
@@ -37,13 +45,14 @@ export function buildFeed(
       whatsapp: identity.whatsapp ?? null,
       email: identity.email ?? null,
     },
-    offers: offers.map((offer) => feedOffer(offer, baseUrl)),
+    // listPublishedOffers já tira a temporada; o filtro aqui garante o contrato.
+    offers: offers.filter(isSharedOffer).map((offer) => feedOffer(offer, baseUrl)),
   };
 }
 
 const coordinate = (value: string | undefined) => (value === undefined ? null : Number(value));
 
-export function feedOffer(offer: PublicOffer, baseUrl: string): FeedOfferData {
+export function feedOffer(offer: SharedOffer, baseUrl: string): FeedOfferData {
   const { property, location, terms, responsible } = offer;
   const page = new URL(`/imoveis/${offer.propertyId}`, baseUrl);
   page.searchParams.set("finalidade", offer.purpose);

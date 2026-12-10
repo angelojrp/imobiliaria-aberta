@@ -3,10 +3,10 @@ import {
   COMMON_CONDITIONS,
   IPTU_PERIODS,
   LOCATION_PRECISIONS,
-  OFFER_PURPOSES,
   PROPERTY_TYPES,
   RENT_CONDITIONS,
   SALE_CONDITIONS,
+  SHARED_PURPOSES,
 } from "../catalog/model.js";
 
 /**
@@ -70,7 +70,7 @@ export const FeedOffer = Type.Object(
       format: "uri",
       description: "Página do anúncio no site, com a oferta em destaque.",
     }),
-    purpose: Enum(OFFER_PURPOSES, "Finalidade: sale (venda) ou rent (aluguel mensal)."),
+    purpose: Enum(SHARED_PURPOSES, "Finalidade: sale (venda) ou rent (aluguel mensal)."),
     priceCents: Cents("Preço em centavos de real: total na venda, mensal no aluguel."),
     currency: Type.Literal("BRL", { description: "Moeda de todos os valores: sempre real." }),
     condoFeeCents: Nullable(Cents("Condomínio mensal em centavos; null se não informado.")),

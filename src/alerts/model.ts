@@ -98,7 +98,7 @@ const CARRY_MAX_NEIGHBORHOODS = 20;
 export function parseAlertCarry(raw: string): string {
   const source = new URLSearchParams(raw.slice(0, 2000));
   const out = new URLSearchParams();
-  for (const key of ["quartos", "vagas"]) {
+  for (const key of ["quartos", "vagas", "hospedes"]) {
     const value = source.get(key) ?? "";
     if (CARRY_COUNT.test(value)) out.set(key, value);
   }
@@ -124,6 +124,7 @@ export function unsavedFilterLabels(carry: string): string[] {
   if (params.has("preco_min")) labels.push("preço a partir de");
   if (params.has("quartos")) labels.push("quartos");
   if (params.has("vagas")) labels.push("vagas");
+  if (params.has("hospedes")) labels.push("hóspedes");
   return labels;
 }
 
@@ -138,7 +139,11 @@ export function hasCriteria(criteria: AlertCriteria): boolean {
   );
 }
 
-const PURPOSE_LABELS: Record<OfferPurpose, string> = { sale: "Venda", rent: "Aluguel" };
+const PURPOSE_LABELS: Record<OfferPurpose, string> = {
+  sale: "Venda",
+  rent: "Aluguel",
+  seasonal: "Temporada",
+};
 
 /**
  * Critérios em palavras, na ordem do protótipo: "Casa", "Venda", "Centro",
@@ -152,7 +157,11 @@ export function criteriaLabels(criteria: AlertCriteria, neighborhoodName?: strin
   if (criteria.purpose) labels.push(PURPOSE_LABELS[criteria.purpose]);
   if (neighborhoodName) labels.push(neighborhoodName);
   if (criteria.locality) labels.push(criteria.locality);
-  if (criteria.maxPriceCents !== null) labels.push(`Até ${formatPrice(criteria.maxPriceCents)}`);
+  if (criteria.maxPriceCents !== null) {
+    // Na temporada, o preço do alerta é a diária (#241).
+    const unit = criteria.purpose === "seasonal" ? "/diária" : "";
+    labels.push(`Até ${formatPrice(criteria.maxPriceCents)}${unit}`);
+  }
   return labels.filter(Boolean);
 }
 

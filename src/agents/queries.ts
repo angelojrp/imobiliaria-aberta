@@ -3,7 +3,7 @@ import { Value } from "typebox/value";
 import { listPublishedOffers, type PublicOffer } from "../catalog/catalog.js";
 import { normalizeSearchText } from "../catalog/model.js";
 import type { Database } from "../db/client.js";
-import { feedOffer } from "../marketplace/feed.js";
+import { feedOffer, isSharedOffer } from "../marketplace/feed.js";
 import type { SiteSettings } from "../site/settings.js";
 import {
   type Advertiser,
@@ -101,9 +101,12 @@ async function searchOffers({ db, baseUrl }: AgentDeps, input: SearchInput): Pro
     ...(input.acceptsFinancing ? { acceptsFinancing: true } : {}),
     ...(input.acceptsPets ? { acceptsPets: true } : {}),
   });
-  const matches = found.filter(
-    (offer: PublicOffer) => minBedrooms === 0 || (offer.property.bedrooms ?? 0) >= minBedrooms,
-  );
+  // listPublishedOffers já tira a temporada (#241); o filtro garante o contrato.
+  const matches = found
+    .filter(isSharedOffer)
+    .filter(
+      (offer: PublicOffer) => minBedrooms === 0 || (offer.property.bedrooms ?? 0) >= minBedrooms,
+    );
   return {
     total: matches.length,
     offset,
@@ -115,7 +118,7 @@ async function searchOffers({ db, baseUrl }: AgentDeps, input: SearchInput): Pro
 
 async function getOffer({ db, baseUrl }: AgentDeps, id: string): Promise<OfferDetail> {
   const [offer] = await listPublishedOffers(db, { agents: true, offerId: id });
-  if (!offer) throw new AgentQueryError(OFFER_NOT_FOUND);
+  if (!offer || !isSharedOffer(offer)) throw new AgentQueryError(OFFER_NOT_FOUND);
   return detail(feedOffer(offer, baseUrl));
 }
 
