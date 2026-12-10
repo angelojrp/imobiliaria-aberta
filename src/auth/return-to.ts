@@ -1,5 +1,4 @@
 import type { FastifyRequest } from "fastify";
-import { CONNECT_RETURN_PATH } from "../marketplace/connect.js";
 import { AUTHORIZE_PATH } from "../marketplace/protocol.js";
 
 /**
@@ -48,8 +47,7 @@ export function safeInternalPath(
 /**
  * Página para depois do login, ou undefined: uma página do painel (até
  * MAX_RETURN_LENGTH) ou o pedido de autorização de um marketplace (até
- * MAX_AUTHORIZE_RETURN_LENGTH). O retorno da conexão por redirecionamento
- * (#206) fica de fora: o código de uso único não passa pela tela de entrada.
+ * MAX_AUTHORIZE_RETURN_LENGTH).
  */
 export function safeReturnTo(value: unknown): string | undefined {
   const path = safeInternalPath(value, MAX_AUTHORIZE_RETURN_LENGTH);
@@ -58,7 +56,7 @@ export function safeReturnTo(value: unknown): string | undefined {
   if (pathname === AUTHORIZE_PATH) return path;
   if (!pathname.startsWith(`${PANEL_PATH}/`)) return undefined;
   if ((value as string).length > MAX_RETURN_LENGTH) return undefined;
-  return pathname === CONNECT_RETURN_PATH ? undefined : path;
+  return path;
 }
 
 /** Tela de entrada que volta a `target`; sem destino válido, a entrada comum. */

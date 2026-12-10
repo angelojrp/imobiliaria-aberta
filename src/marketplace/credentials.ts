@@ -150,8 +150,6 @@ export interface OAuthConnectionDetails {
 /** A conexão cuja chave é ativada. */
 export type ConnectionTarget =
   | { kind: "manual"; name: string }
-  /** Conexão por redirecionamento da #206 (até a #333), na origem de MARKETPLACE_URL. */
-  | { kind: "migrated"; origin: string }
   | { kind: "oauth"; name: string; origin: string; details: OAuthConnectionDetails };
 
 /**
@@ -197,7 +195,7 @@ export async function activateConnectionKey(
       tokenHint: token.slice(-HINT_LENGTH),
       createdByUserId: userId,
       connectedVia: target.kind,
-      name: target.kind === "migrated" ? null : target.name,
+      name: target.name,
       origin,
       clientId: oauth?.clientId ?? null,
       policyUri: oauth?.policyUri ?? null,
@@ -332,8 +330,9 @@ export async function revokeConnectionByTokenHash(
  * sem ação do dono. Roda na inicialização, depois das migrações, e rodar de
  * novo não muda nada:
  *
- * - a conexão por redirecionamento (#206) recebe a origem de MARKETPLACE_URL,
- *   ou fica sem origem se a variável não estiver definida;
+ * - a conexão por redirecionamento (#206, retirada na #333) recebe a origem de
+ *   MARKETPLACE_URL, ou fica sem origem se a variável não estiver definida. É o
+ *   único uso que sobra da variável como marketplace, só na conversão;
  * - a manual sem nome (a chave copiada da #27) fica sem origem.
  *
  * Linhas gravadas por uma versão anterior, se o site voltou a ela e depois

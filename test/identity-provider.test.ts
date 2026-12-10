@@ -20,13 +20,17 @@ import {
   type SeededUsers,
   seedUsers,
 } from "./auth-helpers.js";
-import { closedPortUrl, FakeMarketplace, type MarketplaceUser } from "./fake-marketplace.js";
+import {
+  closedPortUrl,
+  FakeIdentityProvider,
+  type IdentityUser,
+} from "./fake-identity-provider.js";
 import { createTestApp, resetAuthData, TEST_BASE_URL } from "./helpers.js";
 
 type TestApp = Awaited<ReturnType<typeof createTestApp>>["app"];
 
-const GOOGLE_OWNER: MarketplaceUser = { sub: "google-dona-123", email: "dona.exemplo@gmail.test" };
-const GOOGLE_OTHER: MarketplaceUser = { sub: "google-outra-456", email: "outra@gmail.test" };
+const GOOGLE_OWNER: IdentityUser = { sub: "google-dona-123", email: "dona.exemplo@gmail.test" };
+const GOOGLE_OTHER: IdentityUser = { sub: "google-outra-456", email: "outra@gmail.test" };
 
 /** Começa a entrada com Google num navegador novo e devolve o endereço de autorização. */
 async function startLogin(app: TestApp, jar: CookieJar, form: Record<string, string> = {}) {
@@ -57,8 +61,8 @@ function authorizationUrl(response: Awaited<ReturnType<typeof browse>>): string 
 /** Entrada completa com Google: devolve o navegador e a resposta do retorno. */
 async function loginWithGoogle(
   app: TestApp,
-  fake: FakeMarketplace,
-  user: MarketplaceUser,
+  fake: FakeIdentityProvider,
+  user: IdentityUser,
   form: Record<string, string> = {},
 ) {
   const jar = new CookieJar();
@@ -70,7 +74,7 @@ async function loginWithGoogle(
 }
 
 /** Vínculo completo em Minha conta, com a sessão do navegador. */
-async function link(app: TestApp, fake: FakeMarketplace, jar: CookieJar, user: MarketplaceUser) {
+async function link(app: TestApp, fake: FakeIdentityProvider, jar: CookieJar, user: IdentityUser) {
   const csrf = await csrfToken(app, jar, "/painel/seguranca");
   const started = await browse(app, jar, {
     method: "POST",
@@ -88,7 +92,7 @@ function googleSection(body: string): string {
 }
 
 describe("entrar com Google pelo provedor de identidade", async () => {
-  const fake = await FakeMarketplace.start();
+  const fake = await FakeIdentityProvider.start();
   const { app, db, mailer } = await createTestApp({ IDENTITY_PROVIDER_URL: fake.issuer });
   let users: SeededUsers;
   afterAll(async () => {
@@ -376,9 +380,9 @@ describe("entrar com Google sem o provedor de identidade disponível", () => {
   }, 30_000);
 
   describe("provedor que aceita a conexão e não responde", () => {
-    let hanging: FakeMarketplace;
+    let hanging: FakeIdentityProvider;
     beforeAll(async () => {
-      hanging = await FakeMarketplace.start("hang");
+      hanging = await FakeIdentityProvider.start("hang");
     });
     afterAll(() => hanging.stop());
 
@@ -422,7 +426,7 @@ describe("entrar com Google sem o provedor de identidade disponível", () => {
 
 describe("transição do nome antigo (#330)", () => {
   it("só com MARKETPLACE_URL, a entrada com Google continua e o log avisa do nome antigo", async () => {
-    const fake = await FakeMarketplace.start();
+    const fake = await FakeIdentityProvider.start();
     const logStream = new PassThrough();
     const log: string[] = [];
     logStream.on("data", (chunk) => log.push(String(chunk)));
@@ -438,11 +442,10 @@ describe("transição do nome antigo (#330)", () => {
 
       const page = await app.inject({ url: "/entrar" });
       expect(page.body).toContain('action="/entrar/google"');
-      // Com MARKETPLACE_URL, o documento lista também o retorno da conexão da #206.
+      // O documento lista só o retorno da entrada com Google: o da #206 saiu na #333.
       const metadata = await app.inject({ url: "/oauth/client-metadata.json" });
       expect(metadata.json().redirect_uris).toEqual([
         `${TEST_BASE_URL}/api/auth/callback/marketplace`,
-        `${TEST_BASE_URL}/painel/marketplace/retorno`,
       ]);
 
       const jar = await loginWithLink(app, mailer, users.owner.email);
@@ -457,8 +460,8 @@ describe("transição do nome antigo (#330)", () => {
   });
 
   it("com o nome novo preenchido, não avisa e usa o provedor de IDENTITY_PROVIDER_URL", async () => {
-    const identity = await FakeMarketplace.start();
-    const marketplace = await FakeMarketplace.start();
+    const identity = await FakeIdentityProvider.start();
+    const marketplace = await FakeIdentityProvider.start();
     const logStream = new PassThrough();
     const log: string[] = [];
     logStream.on("data", (chunk) => log.push(String(chunk)));
@@ -483,7 +486,7 @@ describe("transição do nome antigo (#330)", () => {
   });
 
   it("quem vinculou o Google antes da atualização continua entrando, sem vincular de novo", async () => {
-    const fake = await FakeMarketplace.start();
+    const fake = await FakeIdentityProvider.start();
     const { app, db } = await createTestApp({ IDENTITY_PROVIDER_URL: fake.issuer });
     try {
       await resetAuthData(db);
@@ -513,7 +516,7 @@ describe("transição do nome antigo (#330)", () => {
   });
 
   it("os caminhos antigos redirecionam para os novos", async () => {
-    const fake = await FakeMarketplace.start();
+    const fake = await FakeIdentityProvider.start();
     const { app, db, mailer } = await createTestApp({ IDENTITY_PROVIDER_URL: fake.issuer });
     try {
       await resetAuthData(db);

@@ -1,29 +1,25 @@
 import type { FastifyPluginAsyncTypebox } from "@fastify/type-provider-typebox";
 import type { FastifyReply, FastifyRequest } from "fastify";
 import { Type } from "typebox";
-import { clientMetadataUrl } from "../../auth/identity-provider.js";
 import { listProperties } from "../../catalog/catalog.js";
 import type { Database } from "../../db/client.js";
-import {
-  CONNECT_RETURN_PATH,
-  consumeConnectionRequest,
-  deliverCredential,
-  discoverConnectEndpoints,
-  type InstallationUrls,
-  startConnectionRequest,
-} from "../../marketplace/connect.js";
+import type { FetchClientDocument } from "../../marketplace/client-metadata.js";
 import { FEED_PATH } from "../../marketplace/contract.js";
 import {
-  activateConnectionKey,
   createManualConnection,
-  generateToken,
   hasActiveConnection,
   listConnections,
   MAX_CONNECTION_NAME_LENGTH,
   type MarketplaceConnection,
-  originOf,
   revokeConnection,
 } from "../../marketplace/credentials.js";
+import {
+  connectUrl,
+  DISCOVERY_MAX_BYTES,
+  DISCOVERY_TIMEOUT_MS,
+  discoverMarketplace,
+  discoveryRefusalMessage,
+} from "../../marketplace/discovery.js";
 import { MAX_MARKETPLACE_CONNECTIONS } from "../../marketplace/protocol.js";
 import {
   ageLabel,
@@ -71,8 +67,8 @@ import { SharingBody, saveSharing } from "./sharing.js";
 
 /** Endereços da tela, também usados pela tela Usuários. */
 export const MARKETPLACE_PANEL_PATH = "/painel/marketplace";
-/** Começa a conexão por redirecionamento (#206); o retorno é CONNECT_RETURN_PATH. */
-export const MARKETPLACE_AUTHORIZE_PATH = `${MARKETPLACE_PANEL_PATH}/autorizar`;
+/** Começa a conexão pelo endereço do marketplace (#333): leva o dono até ele. */
+export const MARKETPLACE_START_PATH = `${MARKETPLACE_PANEL_PATH}/iniciar`;
 /** Cria uma conexão manual: gera a chave para copiar. */
 export const MARKETPLACE_MANUAL_PATH = `${MARKETPLACE_PANEL_PATH}/conectar`;
 
@@ -121,24 +117,6 @@ const NOTICES: Record<string, NoticeMessage> = {
   dispensada: ok("Conexão retirada da lista."),
   salva: ok("Escolha salva. Os marketplaces recebem a mudança na próxima leitura."),
   "salva-antes": ok("Escolha salva. Ela vale quando você conectar um marketplace."),
-  // Conexão por redirecionamento (#206).
-  conectada: ok(
-    "Conexão ligada. O marketplace recebeu a chave direto do site e já pode buscar as ofertas divulgadas.",
-  ),
-  "conexao-cancelada": warn("A conexão não foi aprovada no marketplace. Nada mudou."),
-  "conexao-recusada": err(
-    "O marketplace recusou o pedido: o código venceu ou já foi usado. Conecte de novo.",
-  ),
-  "conexao-vencida": err("O pedido de conexão venceu. Conecte de novo."),
-  "conexao-invalida": err(
-    "Este retorno do marketplace não corresponde a um pedido seu em andamento. Nada mudou.",
-  ),
-  "marketplace-indisponivel": err(
-    "O marketplace não respondeu. Nada mudou; tente de novo mais tarde.",
-  ),
-  "sem-redirecionamento": err(
-    "Este marketplace não aceita a conexão automática. Gere uma chave para copiar e informe-a no marketplace.",
-  ),
 };
 
 const NAME_REQUIRED = "Dê um nome à conexão, por exemplo o nome do marketplace.";
@@ -151,19 +129,15 @@ const Query = Type.Object(
   },
   { additionalProperties: false },
 );
-const ReturnQuery = Type.Object(
-  {
-    code: Type.Optional(Type.String({ maxLength: 512 })),
-    state: Type.Optional(Type.String({ maxLength: 128 })),
-    iss: Type.Optional(Type.String({ maxLength: 512 })),
-    error: Type.Optional(Type.String({ maxLength: 64 })),
-    error_description: Type.Optional(Type.String({ maxLength: 512 })),
-  },
-  // O marketplace pode acrescentar parâmetros: o retorno não recusa o que não usa.
-  { additionalProperties: true },
-);
 const CsrfBody = Type.Object(
   { _csrf: Type.Optional(Type.String({ maxLength: 200 })) },
+  { additionalProperties: false },
+);
+const StartBody = Type.Object(
+  {
+    _csrf: Type.Optional(Type.String({ maxLength: 200 })),
+    endereco: Type.Optional(Type.String({ maxLength: 2100 })),
+  },
   { additionalProperties: false },
 );
 const ManualBody = Type.Object(
@@ -193,20 +167,18 @@ export interface MarketplacePanelOptions {
   db: Database;
   site: SiteSettings;
   baseUrl: string;
-  /** Endereço do marketplace (MARKETPLACE_URL normalizado); null desliga o redirecionamento. */
-  issuer: string | null;
-  /** Cliente HTTP das chamadas ao marketplace; os testes passam um falso. */
-  fetch?: typeof fetch;
   /** AUTH_SECRET, que decifra o connection_token da consulta de status (#332). */
   secret: string;
   /** Consulta do status da aprovação; por padrão, safeFetchJson. */
   fetchStatus?: FetchConnectionStatus;
+  /** Busca da descoberta do marketplace (#333); por padrão, safeFetchJson. */
+  fetchDiscovery?: FetchClientDocument;
 }
 
 /** Como a chave chegou ao marketplace, numa frase. */
 function connectedHow(connection: MarketplaceConnection): string {
   if (connection.kind === "oauth") return "autorizado por você";
-  // A chave entregue pelo redirecionamento (#206) nunca foi vista pelo dono: o final dela não ajuda.
+  // A chave entregue pelo redirecionamento (#206, retirado na #333) nunca foi vista pelo dono: o final dela não ajuda.
   if (connection.kind === "migrated" && connection.origin) return "aprovado no marketplace";
   return `chave terminada em ${connection.tokenHint}`;
 }
@@ -303,6 +275,44 @@ function StatusDetail({ connection }: { connection: MarketplaceConnection }): JS
 }
 
 /**
+ * Conexão de antes da atualização (migrada): continua lendo as ofertas, mas
+ * não informa o status da aprovação. Sugere reconectar pelo marketplace
+ * (#333). Com a origem conhecida, o botão leva direto a ele; a troca da chave
+ * só acontece quando o dono aprova no marketplace.
+ */
+function ReconnectHint({
+  connection,
+  csrf,
+}: {
+  connection: MarketplaceConnection;
+  csrf: string;
+}): JSX.Element {
+  if (connection.kind !== "migrated") return "";
+  return (
+    <>
+      <p class="small t2" data-reconnect-hint>
+        Esta conexão foi feita antes da atualização e continua lendo as ofertas. Reconecte pelo
+        marketplace para acompanhar aqui o status da aprovação.
+        {connection.origin
+          ? " Ao reconectar, a chave atual é trocada pela nova."
+          : " Conecte pelo endereço do marketplace e, depois, desligue esta chave."}
+      </p>
+      {connection.origin ? (
+        <form method="post" action={MARKETPLACE_START_PATH} class="inline">
+          <CsrfField token={csrf} />
+          <input type="hidden" name="endereco" value={connection.origin} />
+          <button type="submit" class="btn btn-secondary btn-sm">
+            Reconectar pelo marketplace
+          </button>
+        </form>
+      ) : (
+        ""
+      )}
+    </>
+  );
+}
+
+/**
  * Conexões ativas, uma por linha: nome, origem, situação (a aprovação do
  * marketplace, #332) e os botões. Também usada na tela Usuários.
  */
@@ -352,6 +362,7 @@ export function ConnectionList({
                 </span>
               </span>
               <StatusDetail connection={connection} />
+              <ReconnectHint connection={connection} csrf={csrf} />
               {connection.kind === "oauth" ? (
                 <form method="post" action={verifyPath(connection.id)} class="inline">
                   <CsrfField token={csrf} />
@@ -447,10 +458,14 @@ export const marketplacePanelRoutes: FastifyPluginAsyncTypebox<MarketplacePanelO
     db,
     site,
     baseUrl,
-    issuer,
     secret,
-    fetch: fetchImpl = fetch,
     fetchStatus = statusFetcher(safeFetchJson, true),
+    fetchDiscovery = (url) =>
+      safeFetchJson(url, {
+        production: true,
+        maxBytes: DISCOVERY_MAX_BYTES,
+        timeoutMs: DISCOVERY_TIMEOUT_MS,
+      }),
   },
 ) => {
   app.addHook("onRequest", requireOwner);
@@ -458,9 +473,6 @@ export const marketplacePanelRoutes: FastifyPluginAsyncTypebox<MarketplacePanelO
   const statusDeps = { db, secret, fetchStatus, log: app.log };
 
   const feedUrl = new URL(FEED_PATH, baseUrl).href;
-  const installation: InstallationUrls = { clientId: clientMetadataUrl(baseUrl), baseUrl };
-  /** Origem da conexão por redirecionamento (#206): a de MARKETPLACE_URL. */
-  const issuerOrigin = issuer ? originOf(issuer) : null;
 
   async function render(
     request: FastifyRequest,
@@ -471,6 +483,8 @@ export const marketplacePanelRoutes: FastifyPluginAsyncTypebox<MarketplacePanelO
       tokenName?: string;
       name?: string;
       nameError?: string;
+      address?: string;
+      addressError?: string;
     },
   ) {
     const [identity, connections, ended, properties] = await Promise.all([
@@ -481,8 +495,6 @@ export const marketplacePanelRoutes: FastifyPluginAsyncTypebox<MarketplacePanelO
     ]);
     const shell = panelShell(request, reply, identity.name);
     const atLimit = connections.length >= MAX_MARKETPLACE_CONNECTIONS;
-    const issuerConnected =
-      issuerOrigin !== null && connections.some((item) => item.origin === issuerOrigin);
     const manualForm = (
       <form method="post" action={MARKETPLACE_MANUAL_PATH} class="stack">
         <CsrfField token={shell.csrf} />
@@ -504,12 +516,7 @@ export const marketplacePanelRoutes: FastifyPluginAsyncTypebox<MarketplacePanelO
           <span class="hint">Para você reconhecer a conexão na lista.</span>
         </div>
         <p>
-          <button
-            type="submit"
-            class={
-              connections.length > 0 || issuer ? "btn btn-secondary btn-sm" : "btn btn-primary"
-            }
-          >
+          <button type="submit" class={"btn btn-secondary btn-sm"}>
             Gerar chave para copiar
           </button>
         </p>
@@ -577,63 +584,56 @@ export const marketplacePanelRoutes: FastifyPluginAsyncTypebox<MarketplacePanelO
             <div class="alert alert-warn" role="status">
               <Icon name="alert" />
               <span>
-                {`Limite de ${MAX_MARKETPLACE_CONNECTIONS} conexões atingido. Desligue uma para conectar outra.`}
+                {`Limite de ${MAX_MARKETPLACE_CONNECTIONS} conexões atingido. Desligue uma para conectar outra; um marketplace já conectado ainda pode ser reconectado.`}
               </span>
             </div>
           ) : (
             ""
           )}
-          {/* No limite, a conexão que já existe ainda troca a chave: o botão dela continua. */}
-          {issuer && (!atLimit || issuerConnected) ? (
-            <>
-              {issuerConnected ? (
-                ""
-              ) : (
-                <p class="small t2">
-                  Ao conectar, você entra no marketplace, vê como as ofertas vão aparecer e aprova.
-                  A conexão só permite ler as ofertas; quando e como elas aparecem é decisão do
-                  marketplace.
-                </p>
-              )}
-              <form method="post" action={MARKETPLACE_AUTHORIZE_PATH} class="inline">
-                <CsrfField token={shell.csrf} />
-                <button
-                  type="submit"
-                  class={issuerConnected ? "btn btn-secondary btn-sm" : "btn btn-primary"}
-                >
-                  {issuerConnected ? "Conectar de novo" : "Conectar ao marketplace"}
-                </button>
-              </form>
-              {issuerConnected ? (
-                <p class="hint">
-                  Conectar de novo troca a chave desta conexão: a atual deixa de valer.
-                </p>
-              ) : (
-                ""
-              )}
-              {atLimit ? (
-                ""
-              ) : (
-                <details open={state.nameError !== undefined}>
-                  <summary class="small">O marketplace pede uma chave?</summary>
-                  <p class="small t2">
-                    Se o marketplace não oferecer a conexão automática, crie uma conexão manual: dê
-                    um nome, gere a chave, copie e informe-a lá. Ela aparece uma vez só.
-                  </p>
-                  {manualForm}
-                </details>
-              )}
-            </>
-          ) : atLimit ? (
+          {/* No limite, só um marketplace já conectado pode ser reconectado (a chave dele é trocada). */}
+          <form method="post" action={MARKETPLACE_START_PATH} class="stack" data-start-form>
+            <CsrfField token={shell.csrf} />
+            <div class="field">
+              <label class="label" for="endereco-marketplace">
+                Endereço do marketplace
+              </label>
+              <input
+                id="endereco-marketplace"
+                class="input"
+                name="endereco"
+                type="text"
+                inputmode="url"
+                value={state.address ?? ""}
+                maxlength="2100"
+                placeholder="https://marketplace.exemplo.test"
+                autocomplete="off"
+                spellcheck="false"
+                required
+                {...invalidAttrs("endereco-marketplace-erro", state.addressError)}
+              />
+              <FieldError id="endereco-marketplace-erro" message={state.addressError} />
+              <span class="hint">
+                Você vai até o marketplace, vê como as ofertas vão aparecer e aprova. A conexão só
+                permite ler as ofertas; quando e como elas aparecem é decisão do marketplace.
+              </span>
+            </div>
+            <p>
+              <button type="submit" class="btn btn-primary">
+                Conectar ao marketplace
+              </button>
+            </p>
+          </form>
+          {atLimit ? (
             ""
           ) : (
-            <>
+            <details open={state.nameError !== undefined}>
+              <summary class="small">O marketplace pede uma chave?</summary>
               <p class="small t2">
-                Para conectar um marketplace, dê um nome à conexão e gere a chave. Copie a chave e
-                informe-a no marketplace, com o endereço das ofertas. Ela aparece uma vez só.
+                Se o marketplace não oferecer a conexão pelo endereço, crie uma conexão manual: dê
+                um nome, gere a chave, copie e informe-a lá. Ela aparece uma vez só.
               </p>
               {manualForm}
-            </>
+            </details>
           )}
         </Section>
         {connections.length > 0 ? (
@@ -698,91 +698,34 @@ export const marketplacePanelRoutes: FastifyPluginAsyncTypebox<MarketplacePanelO
       .send(await render(request, reply, { token: created.token, tokenName: name }));
   });
 
-  // ── Conexão por redirecionamento (#206), só com MARKETPLACE_URL ─────────────
-  if (issuer && issuerOrigin) {
-    /** Sem vaga, a não ser que a origem já tenha conexão (que só troca de chave). */
-    async function hasRoom(): Promise<boolean> {
-      const connections = await listConnections(db);
-      return (
-        connections.length < MAX_MARKETPLACE_CONNECTIONS ||
-        connections.some((item) => item.origin === issuerOrigin)
-      );
+  // Início pelo painel (#333): o dono informa o endereço do marketplace, a
+  // instalação lê a descoberta dele e leva o navegador a connect_uri?site=...
+  // Dali em diante o fluxo é o OAuth da #323. Nada é gravado aqui. A página de
+  // passagem leva o dono, porque o form-action da CSP conferiria cada salto
+  // de um redirecionamento.
+  app.post("/iniciar", { schema: { body: StartBody } }, async (request, reply) => {
+    const address = request.body.endereco ?? "";
+    const found = await discoverMarketplace(fetchDiscovery, address);
+    if ("reason" in found) {
+      request.log.warn(`marketplace: início pelo painel recusado (${found.reason})`);
+      const html = await render(request, reply, {
+        notice: err("A conexão não foi iniciada. Confira o endereço do marketplace."),
+        address,
+        addressError: discoveryRefusalMessage(found),
+      });
+      return reply.code(422).type("text/html; charset=utf-8").send(html);
     }
-
-    // Leva o dono à aprovação no marketplace, pela página de passagem: o
-    // form-action da CSP conferiria cada salto de um redirecionamento.
-    app.post("/autorizar", { schema: { body: CsrfBody } }, async (request, reply) => {
-      if (!(await hasRoom())) return reply.redirect(back("limite"), 303);
-      const endpoints = await discoverConnectEndpoints(issuer, fetchImpl);
-      if (endpoints === "unavailable") return reply.redirect(back("marketplace-indisponivel"), 303);
-      if (endpoints === "unsupported") return reply.redirect(back("sem-redirecionamento"), 303);
-      const url = await startConnectionRequest(
-        db,
-        panelOf(request).user.id,
-        endpoints,
-        installation,
-      );
-      return sendExternalRedirect(reply, url, MARKETPLACE_REDIRECT);
-    });
-
-    // Retorno do marketplace. O state é consumido antes de tudo (uso único),
-    // e a chave só vale depois que o marketplace confirma o recebimento. Nem o
-    // código, nem o state, nem a chave vão para o log.
-    app.get(
-      CONNECT_RETURN_PATH.slice(MARKETPLACE_PANEL_PATH.length),
-      { schema: { querystring: ReturnQuery } },
-      async (request, reply) => {
-        const { code, state, iss, error } = request.query;
-        const userId = panelOf(request).user.id;
-        const pending = state ? await consumeConnectionRequest(db, userId, state) : "invalid";
-        if (pending === "invalid" || pending === "expired") {
-          request.log.warn(`marketplace: retorno da conexão recusado (${pending})`);
-          return reply.redirect(
-            back(pending === "expired" ? "conexao-vencida" : "conexao-invalida"),
-            303,
-          );
-        }
-        if (error) return reply.redirect(back("conexao-cancelada"), 303);
-        // RFC 9207: quando o marketplace informa o emissor, ele tem de ser o configurado.
-        // O emissor configurado vem sem a barra do fim (marketplaceIssuer); o iss também.
-        if (!code || (iss !== undefined && iss.replace(/\/+$/, "") !== issuer)) {
-          request.log.warn("marketplace: retorno da conexão recusado (código ou emissor)");
-          return reply.redirect(back("conexao-invalida"), 303);
-        }
-        // Sem vaga, a chave nem sai: o marketplace ficaria com uma chave que não vale.
-        if (!(await hasRoom())) return reply.redirect(back("limite"), 303);
-        const endpoints = await discoverConnectEndpoints(issuer, fetchImpl);
-        if (typeof endpoints === "string") {
-          return reply.redirect(back("marketplace-indisponivel"), 303);
-        }
-        const token = generateToken();
-        const delivered = await deliverCredential(
-          endpoints.credential,
-          { code, codeVerifier: pending.codeVerifier, token, installation },
-          fetchImpl,
-        );
-        if (delivered !== "ok") {
-          request.log.warn(`marketplace: entrega da chave não concluída (${delivered})`);
-          return reply.redirect(
-            back(delivered === "refused" ? "conexao-recusada" : "marketplace-indisponivel"),
-            303,
-          );
-        }
-        const activated = await activateConnectionKey(
-          db,
-          token,
-          { kind: "migrated", origin: issuerOrigin },
-          userId,
-        );
-        if (activated === "limit") {
-          request.log.warn("marketplace: chave entregue sem vaga para a conexão");
-          return reply.redirect(back("limite"), 303);
-        }
-        request.log.info("marketplace: conexão ligada por redirecionamento");
-        return reply.redirect(back("conectada"), 303);
-      },
-    );
-  }
+    // Sem vaga, a não ser que a origem já tenha conexão (que só troca de chave).
+    const connections = await listConnections(db);
+    if (
+      connections.length >= MAX_MARKETPLACE_CONNECTIONS &&
+      !connections.some((item) => item.origin === found.origin)
+    ) {
+      return reply.redirect(back("limite"), 303);
+    }
+    request.log.info(`marketplace: conexão iniciada pelo painel (${found.origin})`);
+    return sendExternalRedirect(reply, connectUrl(found.connectUri, baseUrl), MARKETPLACE_REDIRECT);
+  });
 
   /** A conexão ativa do id, ou undefined. */
   async function findActive(id: string): Promise<MarketplaceConnection | undefined> {

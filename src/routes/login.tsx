@@ -68,11 +68,6 @@ export interface LoginOptions {
   baseUrl: string;
   /** "Entrar com Google" pelo provedor de identidade (#37, #330). */
   identityProvider: boolean;
-  /**
-   * Conexão do feed por redirecionamento (#206, até a #333): também usa o
-   * documento de metadados como client_id.
-   */
-  marketplaceConnect: boolean;
 }
 
 /** Mensagens fixas para os erros que o Better Auth devolve na URL. */
@@ -103,7 +98,7 @@ function ReturnField({ target }: { target: string | undefined }): JSX.Element {
 /** Entrada no painel: passkey ou link de acesso por e-mail. */
 export const loginRoutes: FastifyPluginAsyncTypebox<LoginOptions> = async (
   app,
-  { auth, site, mailer, baseUrl, identityProvider, marketplaceConnect },
+  { auth, site, mailer, baseUrl, identityProvider },
 ) => {
   const page = async (csrf: string, target: string | undefined, notice?: NoticeMessage) => {
     const siteName = (await site.identity()).name;
@@ -220,9 +215,8 @@ export const loginRoutes: FastifyPluginAsyncTypebox<LoginOptions> = async (
     },
   );
 
-  if (identityProvider || marketplaceConnect) {
-    // Documento de metadados do cliente: a URL dele é o client_id no provedor de
-    // identidade e, até a #333, no marketplace da conexão por redirecionamento.
+  if (identityProvider) {
+    // Documento de metadados do cliente: a URL dele é o client_id no provedor de identidade.
     app.get(CLIENT_METADATA_PATH, async (_request, reply) => {
       const siteName = (await site.identity()).name;
       return reply
@@ -234,7 +228,6 @@ export const loginRoutes: FastifyPluginAsyncTypebox<LoginOptions> = async (
             authBasePath: AUTH_BASE_PATH,
             siteName,
             identityProvider,
-            marketplaceConnect,
           }),
         );
     });

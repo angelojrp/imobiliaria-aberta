@@ -13,7 +13,7 @@ export const GOOGLE_REDIRECT: ExternalRedirectTexts = {
   action: "Continuar",
 };
 
-/** Conexão do feed por redirecionamento (#206, até a #333). */
+/** Início da conexão pelo painel (#333): leva o dono ao marketplace. */
 export const MARKETPLACE_REDIRECT: ExternalRedirectTexts = {
   title: "Abrindo o marketplace",
   action: "Continuar no marketplace",
@@ -21,7 +21,8 @@ export const MARKETPLACE_REDIRECT: ExternalRedirectTexts = {
 
 /**
  * Leva o navegador a uma autorização de fora do site depois do POST de
- * "Entrar com Google", "Vincular conta Google" ou da conexão do feed (#206).
+ * "Entrar com Google", "Vincular conta Google" ou do início da conexão com um
+ * marketplace pelo painel (#333).
  *
  * Não usa um redirecionamento: o navegador aplica o `form-action` da CSP a
  * toda a cadeia de redirecionamentos de um formulário, e o provedor manda a
