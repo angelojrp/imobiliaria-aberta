@@ -1,5 +1,31 @@
 # Changelog
 
+## [0.8.0](https://github.com/angelojrp/imobiliaria-aberta/compare/v0.7.0...v0.8.0) (2026-12-10)
+
+
+### Novidades
+
+* **agentes:** permite que agentes de IA consultem os imóveis por MCP ([759ebb7](https://github.com/angelojrp/imobiliaria-aberta/commit/759ebb754489aa881ef931ffbdb530477b31489d))
+* **auth:** separa a entrada com Google do marketplace ([8e329c5](https://github.com/angelojrp/imobiliaria-aberta/commit/8e329c54f97a78bb1f0d60c3d0b1a8b2f24589ef)), closes [#330](https://github.com/angelojrp/imobiliaria-aberta/issues/330)
+* **demo:** script do cron que restaura a demonstração pelo ambiente ([da5f47b](https://github.com/angelojrp/imobiliaria-aberta/commit/da5f47b5562c8db3e5b59b68d5938cc0b082d71c))
+* **demo:** script do cron que restaura a demonstração pelo ambiente ([bb8877e](https://github.com/angelojrp/imobiliaria-aberta/commit/bb8877ec44e1aa2933b3c84209d09780a74e6bdd)), closes [#316](https://github.com/angelojrp/imobiliaria-aberta/issues/316)
+* **marketplace:** autoriza marketplaces pelo OAuth 2.0 ([5161ccd](https://github.com/angelojrp/imobiliaria-aberta/commit/5161ccd6b3d396436c3fcbddb291c819a40002a4)), closes [#323](https://github.com/angelojrp/imobiliaria-aberta/issues/323)
+* **marketplace:** conecta pelo painel e retira o fluxo da [#206](https://github.com/angelojrp/imobiliaria-aberta/issues/206) ([891be7e](https://github.com/angelojrp/imobiliaria-aberta/commit/891be7e9d6234001fbf00f79e7120576407ee17e)), closes [#333](https://github.com/angelojrp/imobiliaria-aberta/issues/333)
+* **marketplace:** especificação OAuth, provedor de identidade e várias conexões ([#328](https://github.com/angelojrp/imobiliaria-aberta/issues/328)) ([5d56962](https://github.com/angelojrp/imobiliaria-aberta/commit/5d56962153b96290f577f6432507880f0bf7d52c))
+* **marketplace:** guarda várias conexões, com uma chave por origem ([67fe1f3](https://github.com/angelojrp/imobiliaria-aberta/commit/67fe1f3364334f037775240dadf655baeebcd1e0)), closes [#331](https://github.com/angelojrp/imobiliaria-aberta/issues/331)
+* **marketplace:** mostra o status da aprovação do marketplace ([ab572ce](https://github.com/angelojrp/imobiliaria-aberta/commit/ab572ceca0b178bf3079c1e53679756edc378578))
+* **marketplace:** OAuth 2.0, status da aprovação e início pelo painel ([#328](https://github.com/angelojrp/imobiliaria-aberta/issues/328)) ([844b965](https://github.com/angelojrp/imobiliaria-aberta/commit/844b96501a47528ee770565a06f225d2bd5574e2))
+* **net:** buscar documentos de marketplaces com proteção de rede ([dd5c338](https://github.com/angelojrp/imobiliaria-aberta/commit/dd5c3386616f98b920806006beea83ea3172a44c))
+* **net:** buscar documentos de marketplaces com proteção de rede ([478bbbb](https://github.com/angelojrp/imobiliaria-aberta/commit/478bbbbacc15701b0c39402842e86d86a0f6337f))
+
+
+### Correções
+
+* **marketplace:** mantém o "Conectar de novo" no limite de conexões ([9cacd90](https://github.com/angelojrp/imobiliaria-aberta/commit/9cacd904e17b0a720f3243666b321459845894bc))
+* **marketplace:** mantém o status quando só o action_url é inválido ([b9adefd](https://github.com/angelojrp/imobiliaria-aberta/commit/b9adefdedbdaf8bd7b46b406ce34bfebd94b3b3f)), closes [#329](https://github.com/angelojrp/imobiliaria-aberta/issues/329)
+* **security:** corrige os achados da revisão das conexões a marketplaces ([99461d2](https://github.com/angelojrp/imobiliaria-aberta/commit/99461d2f3a5d36409d1337911e186d1cb4949952))
+* **security:** corrige os achados da revisão das conexões a marketplaces ([6478687](https://github.com/angelojrp/imobiliaria-aberta/commit/64786877c639cbb32930191d17e297fc188a7901)), closes [#350](https://github.com/angelojrp/imobiliaria-aberta/issues/350)
+
 ## [0.7.0](https://github.com/angelojrp/imobiliaria-aberta/compare/v0.6.0...v0.7.0) (2026-12-09)
 
 
