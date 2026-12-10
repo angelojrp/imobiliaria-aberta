@@ -1131,10 +1131,13 @@ export const listingRoutes: FastifyPluginAsyncTypebox<ListingOptions> = async (
       if (!contactCap.take(now))
         return sendListing(reply, identity, listing, { mode: "capped" }, origin);
       const saved = await saveContactRequest(db, parsed.value, now);
-      // Aviso a quem atende (#232): só pedido novo, depois da resposta; o repetido não avisa de novo.
+      // Aviso a quem atende (#232, #234): só pedido novo, depois da resposta; o repetido não avisa de novo.
       if (saved.outcome === "created") {
         background.run(() =>
-          sendNewContactAlert({ db, mailer: app.mailer, site, log: app.log, baseUrl }, saved.id),
+          sendNewContactAlert(
+            { db, mailer: app.mailer, push: app.push, site, log: app.log, baseUrl },
+            saved.id,
+          ),
         );
       }
       // Confirmação por e-mail (#167): só com e-mail informado e e-mail de envio configurado;

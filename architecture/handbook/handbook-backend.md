@@ -30,17 +30,18 @@ src/
   owners/          proprietário e autorização de venda (#171, ADR-011): vocabulário e formulário (model.ts), acesso e banco (owners.ts); relatório ao proprietário por link privado (#177): chave, validade e contagens (report.ts)
   pending/         pendências do Início e resumo semanal (#156): regras (model.ts), grupos e prazo (pending.ts), envio do resumo (digest.ts)
   updates/         versão instalada e consulta das versões publicadas (releases.ts)
-  net/             busca de documentos JSON em endereços de terceiros, com proteção de rede (#337): `safeFetchJson`, erros tipados e conferência do IP (safe-fetch.ts)
+  net/             busca de documentos JSON em endereços de terceiros, com proteção de rede (#337): `safeFetchJson`, erros tipados e conferência do IP (safe-fetch.ts); `safePost` envia bytes por POST com as mesmas proteções (#234)
   marketplace/     feed do marketplace (#27): contrato (contract.ts), conexões e a chave de cada uma (credentials.ts, #331), início da conexão pelo painel (discovery.ts, #333), montagem (feed.ts), OpenAPI (openapi.ts), schemas do protocolo de conexão a marketplaces (protocol.ts, ADR-019)
   portability/     exportação e importação dos dados do site (#25): formato (format.ts), ZIP (zip.ts), pacote (export.ts), importação (import.ts)
   demo/            site de demonstração (ADR-017): restauração (restore.ts), perfis fictícios (profiles.ts), movimento do painel (sample.ts) e gravações liberadas (policy.ts); o hook e a página de entrada ficam em routes/demo.tsx
   demands/         demandas de compra ou aluguel (#28): estados, visibilidade e projeção para compartilhar (model.ts), formulário (forms.ts), consultas e porta única de saída (demands.ts)
   pwa/             painel instalável (#233, ADR-021): manifesto, endereços e versão dos ícones (manifest.ts) e a inicial do nome desenhada em traços (initial.ts)
+  push/            avisos no celular pela notificação do navegador (#234, ADR-022): VAPID e cifra da mensagem com `node:crypto` (webpush.ts), lista fechada de serviços de notificação (endpoints.ts), chaves de envio do site (keys.ts), aparelhos por sessão (devices.ts) e envio (service.ts)
   agents/          consultas de agentes de IA por MCP (#30, ADR-018): contrato das ferramentas (contract.ts), consultas (queries.ts), protocolo (mcp.ts) e acesso ligado pelo dono (settings.ts)
   portals/         feed VRSync para os portais (#174): endereço com a chave derivada (keys.ts), pendências e XML (vrsync.ts)
   routes/          um plugin por área (health.ts, theme.ts, identity.ts, installer.tsx, login.tsx, photos.ts, panel/, ...)
   views/           componentes TSX compartilhados (layout, formulários)
-assets/            arquivos do navegador servidos por routes/assets.ts: scripts (passkey.js, photos.js, galeria.js, midia.js, municipios.js, copiar.js, divulgar.js, aplicativo.js), CSS base (site.css), ícones (icones.svg) e fonte (fonts/); o service worker (painel-sw.js) sai por routes/pwa.ts
+assets/            arquivos do navegador servidos por routes/assets.ts: scripts (passkey.js, photos.js, galeria.js, midia.js, municipios.js, copiar.js, divulgar.js, aplicativo.js, avisos-celular.js), CSS base (site.css), ícones (icones.svg) e fonte (fonts/); o service worker (painel-sw.js) sai por routes/pwa.ts
 data/ibge/         UFs e municípios do IBGE em CSV, com fonte, data de referência e licença (README.md)
 drizzle/           migrações SQL versionadas
 test/              Vitest + app.inject() contra MySQL real
@@ -152,7 +153,7 @@ A autenticação usa o **Better Auth** (adaptador Drizzle, plugins de link por e
 | Entrada (`/entrar`, `/entrar/link`, `/entrar/confirmar`) | [`src/routes/login.tsx`](../../src/routes/login.tsx) |
 | Volta à página pedida depois do login (`?voltar=`, #274) | [`src/auth/return-to.ts`](../../src/auth/return-to.ts) |
 | Painel (`/painel/*`) | [`src/routes/panel/`](../../src/routes/panel/index.tsx) |
-| Minha conta (`/painel/seguranca`, todos os papéis): perfil do corretor, passkeys, sessões, resumo semanal e Sair | [`src/routes/panel/security.tsx`](../../src/routes/panel/security.tsx) |
+| Minha conta (`/painel/seguranca`, todos os papéis): perfil do corretor, passkeys, sessões, avisos de contato novo, resumo semanal e Sair | [`src/routes/panel/security.tsx`](../../src/routes/panel/security.tsx) |
 | Usuários (`/painel/seguranca/usuarios`, só o dono), aberta por Configurações › Equipe e usuários | [`src/routes/panel/users.tsx`](../../src/routes/panel/users.tsx) |
 | Configurações (`/painel/configuracoes`, só o dono): leva a cada ajuste | [`src/routes/panel/settings.tsx`](../../src/routes/panel/settings.tsx) |
 | Usuários, sessões e passkeys no banco, convite do corretor (`inviteBroker`) | [`src/auth/users.ts`](../../src/auth/users.ts) |
@@ -163,6 +164,7 @@ A autenticação usa o **Better Auth** (adaptador Drizzle, plugins de link por e
 | Envio de e-mail (opcional): configuração ativa, SMTP_* ou painel | [`src/auth/mailer.ts`](../../src/auth/mailer.ts) |
 | Configuração do e-mail de envio no banco, com a senha cifrada | [`src/auth/email-settings.ts`](../../src/auth/email-settings.ts) |
 | Etapa "E-mail de envio" (`/painel/email` e `/instalar/email`) | [`src/routes/email-settings.tsx`](../../src/routes/email-settings.tsx) e [`src/routes/panel/email.tsx`](../../src/routes/panel/email.tsx) |
+| Avisos no celular (#234): `/painel/avisos-no-celular`, para o dono e o corretor | [`src/routes/panel/push.tsx`](../../src/routes/panel/push.tsx), [`assets/avisos-celular.js`](../../assets/avisos-celular.js) e [`src/push/`](../../src/push/service.ts) |
 | Código no e-mail do link (#233): `/entrar/codigo`, plugin `emailOTP` | `sendMagicLink` e `emailOTP` em [`src/auth/auth.ts`](../../src/auth/auth.ts), rotas em [`src/routes/login.tsx`](../../src/routes/login.tsx) |
 | "Entrar com Google" pelo provedor de identidade (#37, #330): provider OIDC, vínculo e desvínculo | [`src/auth/identity-provider.ts`](../../src/auth/identity-provider.ts), `/entrar/google` em [`src/routes/login.tsx`](../../src/routes/login.tsx) e `/painel/seguranca/google/*` em [`src/routes/panel/security.tsx`](../../src/routes/panel/security.tsx) |
 
@@ -174,9 +176,36 @@ A autenticação usa o **Better Auth** (adaptador Drizzle, plugins de link por e
 
 - Só o painel e a entrada são instaláveis: `PanelPage` e as telas de `/entrar` passam `appName` ao `Layout`, que liga o manifesto, o ícone do iPhone e `assets/aplicativo.js`. Página pública nunca passa `appName`.
 - Manifesto, ícones e service worker ficam em `/aplicativo/*` ([`src/routes/pwa.ts`](../../src/routes/pwa.ts)), sem sessão: o navegador os busca sem cookie. Só mostram o que o site já mostra (nome, cor, logotipo).
-- **Não faça:** guarde qualquer coisa no service worker ([`assets/painel-sw.js`](../../assets/painel-sw.js)): nada de Cache Storage, IndexedDB ou `importScripts`. Ele só busca na rede as navegações de `/painel` e `/entrar` e, sem rede, mostra o aviso fixo. O teste em [`test/installable-app.test.ts`](../../test/installable-app.test.ts) roda o arquivo com o armazenamento vigiado.
+- **Não faça:** guarde qualquer coisa no service worker ([`assets/painel-sw.js`](../../assets/painel-sw.js)): nada de Cache Storage, IndexedDB ou `importScripts`. Ele só busca na rede as navegações de `/painel` e `/entrar`, sem rede mostra o aviso fixo e, desde a #234, mostra a notificação do aviso recebido. Os testes rodam o arquivo com o armazenamento vigiado, pelo simulador de [`test/service-worker-harness.ts`](../../test/service-worker-harness.ts).
 - Ícone novo ou de outro tamanho: acrescente a variante em `LOGO_VARIANTS` (tipo `icon`, sempre PNG) e o nome em `APP_ICONS` ([`src/pwa/manifest.ts`](../../src/pwa/manifest.ts)). Sem logotipo, o ícone é a inicial desenhada por `initialIcon` ([`src/pwa/initial.ts`](../../src/pwa/initial.ts)).
 - A tela Instalar no celular (`/painel/aplicativo`) abre por Minha conta, para todos os papéis. O botão de instalar nasce com `hidden`; só o script o mostra.
+
+### Avisos no celular ([ADR-022](../../docs/adr/adr-022-avisos-no-celular.md), #234)
+
+O aviso de contato novo sai também como notificação do navegador (Web Push), nos aparelhos em que a pessoa tocou em "Receber avisos neste celular".
+
+| Peça | Onde |
+| --- | --- |
+| VAPID (RFC 8292) e cifra `aes128gcm` (RFC 8291), só com `node:crypto` | [`src/push/webpush.ts`](../../src/push/webpush.ts) |
+| Serviços de notificação aceitos (`parsePushEndpoint`) | [`src/push/endpoints.ts`](../../src/push/endpoints.ts) |
+| Chaves de envio do site (`ensurePushKeys`, `readPushKeys`) | [`src/push/keys.ts`](../../src/push/keys.ts) |
+| Aparelhos: ativar, conferir, listar, remover (`saveDevice`, `syncDevice`...) | [`src/push/devices.ts`](../../src/push/devices.ts) |
+| Envio (`app.push.notifyUsers`, `notifyDevice`) | [`src/push/service.ts`](../../src/push/service.ts) |
+| POST com proteção de rede (`safePost`) | [`src/net/safe-fetch.ts`](../../src/net/safe-fetch.ts) |
+| Tela, aviso de teste e conferência (`/painel/avisos-no-celular`) | [`src/routes/panel/push.tsx`](../../src/routes/panel/push.tsx) |
+| Script do navegador e notificação no service worker | [`assets/avisos-celular.js`](../../assets/avisos-celular.js) e [`assets/painel-sw.js`](../../assets/painel-sw.js) |
+| Texto da notificação do pedido (`buildNewContactPush`) | [`src/contacts/new-contact-alert.tsx`](../../src/contacts/new-contact-alert.tsx) |
+| Testes: vetores das RFCs, tela, envio, sessão, service worker e script | [`test/push.test.ts`](../../test/push.test.ts) e [`test/push-script.test.ts`](../../test/push-script.test.ts) |
+
+- **Faça:** envie um aviso novo por `app.push.notifyUsers(userIds, mensagem)`, dentro de `app.backgroundTasks.run`. A função não lança, apaga o aparelho inativo (404 e 410) e registra só o status ou o código da falha.
+- **Faça:** monte a mensagem só com dados do catálogo e listas fechadas, em poucas palavras: ela aparece na tela bloqueada. O caminho (`path`) é sempre uma página de `/painel`, que pede login.
+- **Faça:** confira todo endereço de aparelho por `parsePushEndpoint` e envie só pelo transporte de `app.push` (`safePost`). Serviço de notificação novo: uma linha em `endpoints.ts`, com a fonte, e um teste.
+- **Faça:** nos testes, passe `pushTransport` a `createTestApp()` com um `CapturingPush` e leia a mensagem com `FakeDevice.read()` ([`test/push-helpers.ts`](../../test/push-helpers.ts)): ele decifra como o navegador.
+- **Não faça:** use `fetch` no endereço do aparelho, nem aceite endereço fora da lista: ele vem do navegador de quem está no painel.
+- **Não faça:** acrescente biblioteca de Web Push (a usual é MPL-2.0, fora do [ADR-005](../../docs/adr/adr-005-licenca-do-projeto.md)) nem troque o módulo `crypto` do Node por código próprio de curva ou de cifra. Ao mexer em `webpush.ts`, os vetores das RFCs em `test/push.test.ts` têm de continuar passando.
+- **Não faça:** ative um aparelho sem o toque da pessoa. A conferência (`POST /conferir`, `syncDevice`) só religa à sessão atual o aparelho que já era da mesma pessoa.
+- **Não faça:** solte o aparelho da sessão (`push_subscriptions.session_id`, em cascata): é o que faz sair da conta, encerrar a sessão e remover o acesso encerrarem os avisos.
+- **Não faça:** ponha o endereço do aparelho, as chaves ou a chave privada de envio na tela, na URL, no log ou na exportação.
 
 ### Tela nova do painel ([ADR-008](../../docs/adr/adr-008-identidade-visual.md), #69)
 
@@ -230,6 +259,7 @@ Use em toda mudança que envolva autenticação, formulários, upload, dados pes
 - [ ] Destino depois do login (`?voltar=`, #274) lido só por `safeReturnTo`: caminho de `/painel/` ou o pedido de autorização de um marketplace (`/oauth/authorize`, #323), nunca outra origem.
 - [ ] Código no e-mail (#233): só para quem tem acesso, junto com o link; 8 algarismos, 15 minutos, uso único, 3 tentativas, guardado cifrado; entrada só por `/entrar/codigo` com CSRF e limite por IP; mesma mensagem para toda recusa; endpoints HTTP do `emailOTP` desligados.
 - [ ] Painel instalável (#233): o service worker não guarda páginas, fotos nem dados (teste com o armazenamento vigiado); manifesto e ícones sem dado além do que o site já mostra.
+- [ ] Avisos no celular (#234): aparelho preso à sessão (sair, encerrar a sessão e remover o acesso o apagam); a conferência nunca ativa um aparelho; cada pessoa lista, testa e remove só os próprios; chave privada de envio e segredo do aparelho cifrados com `encryptSecret`, fora da tela, do log e da exportação.
 - [ ] Entrada por provedor de identidade (#37, #330): só conta vinculada explicitamente, sem cadastro nem vínculo pelo e-mail; id_token conferido pelas chaves do provedor, com nonce e PKCE; o acesso local não depende do provedor estar no ar.
 
 **Entrada e saída**
@@ -263,12 +293,14 @@ Use em toda mudança que envolva autenticação, formulários, upload, dados pes
 - [ ] Formulário público com CSRF, campo isca, carimbo de tempo assinado, limite por IP só em memória e teto global.
 - [ ] Log e e-mail sem nome, telefone, e-mail, mensagem, token, chave nem destinatário.
 - [ ] Aviso a quem atende (#232) só com dados do catálogo e listas fechadas (tipo, imóvel, finalidade, código) e o link do painel; nada do titular, com teste-sentinela.
+- [ ] Notificação no celular (#234) com ainda menos: tipo do pedido, título do imóvel e o bairro só quando a precisão pública do anúncio o mostra; o teste-sentinela decifra a mensagem enviada.
 
 **Feed do marketplace**
 
 - [ ] Credencial de somente leitura, guardada como hash, revogável por conexão sem afetar as outras; até 10 conexões, uma por origem, ativadas só por `activateConnectionKey` ([§8.5](#85-feed-do-marketplace-27)).
 - [ ] Início da conexão pelo painel (#333, `POST /painel/marketplace/iniciar`): só o dono, com CSRF; o endereço digitado vira origem `https` (sem usuário e senha) e o documento de descoberta vem só por `safeFetchJson`, conferido pelo schema, pela versão e pela origem de `client_id` e `connect_uri`; o navegador sai só pela página de passagem; nada é gravado nem enviado do site ao marketplace nesse passo; o erro na tela é a mensagem fixa de `discoveryRefusalMessage`.
 - [ ] Conexões por OAuth ([ADR-019](../../docs/adr/adr-019-conexao-a-marketplaces-por-oauth.md), #323): sessão do dono conferida antes de ler o pedido e a equipe recusada sem voltar ao marketplace; consentimento com CSRF, `frame-ancestors 'none'` e `no-store`; volta ao marketplace só pela página de passagem; código de uso único, até 1 minuto, guardado como hash e ligado ao `client_id`, `redirect_uri`, `code_challenge` e dono; reuso revoga a chave emitida com ele; `redirect_uri` idêntico ao do documento do cliente; uma chave por origem; `connection_token` cifrado e fora da tela e do log; limites de pendentes (por origem), de conexões e de pedidos por código, por chave e por sessão, nunca só pelo IP, que sem `TRUST_PROXY` é o mesmo para todos (#350) ([§8.5](#conexões-a-marketplaces-adr-019)).
+- [ ] Endereço de aparelho dos avisos no celular (#234): vem do navegador, então só entra se passar por `parsePushEndpoint` (`https`, porta padrão, serviço da lista fechada), e o envio é só por `safePost`, que confere o IP na conexão e não segue redirecionamento. O log leva o status ou o código, nunca o endereço.
 - [ ] Documento buscado em endereço que um terceiro informa (cliente OAuth, marketplace, status da aprovação, descoberta; #337): só por `safeFetchJson` de [`src/net/safe-fetch.ts`](../../src/net/safe-fetch.ts), nunca por `fetch` direto. O módulo recusa o que não é `https`, o redirecionamento e IP privado, local ou reservado (conferido depois do DNS, na conexão), e limita tempo (5 s), tamanho (256 KiB) e tipo (JSON). Trate `SafeFetchError` pelo `code` e mostre `safeFetchMessage(code)`, nunca o erro bruto. `localDoubles` é só para teste: passe `production: config.NODE_ENV === "production"` e a busca falha em produção. O conteúdo é conferido pelo schema de `src/marketplace/protocol.ts` e mostrado como texto.
 - [ ] Status da aprovação (#332): o `connection_token` só é decifrado dentro de `refreshConnectionStatus` e só vai no `Authorization` de `safeFetchJson`, para o endereço de status da própria origem da conexão (conferida de novo, `https`); `message` como texto e `action_url` só por `safeActionUrl`; a falha não muda a conexão; o resultado de uma autorização antiga não revoga a chave nova; nem o token nem a chave vão para a tela, a URL ou o log.
 - [ ] Só ofertas autorizadas e sem dados internos nem dados de terceiros (proprietário, contatos, visitas, alertas): leitura por `listPublishedOffers({ marketplace: true })` e resposta pelo schema do contrato.
@@ -621,7 +653,7 @@ Regras e porquê no [ADR-012](../../docs/adr/adr-012-exportacao-e-importacao-dos
 - **Faça:** grave `EXPORT_FORMAT` (`imobiliaria-aberta/site-export`) e aceite na importação os `IMPORT_FORMATS`, que incluem o formato anterior à #327 (`open-real-estate/site-export`).
 - **Faça:** valide cada registro importado com as regras do painel (`parseMember`, `parseSiteProfile`, limites de `forms.ts`) e pule o inválido com uma mensagem fixa no relatório, sem recusar o pacote.
 - **Faça:** passe toda imagem do pacote por `sanitizeImage` e grave com `newStorageKey`; nunca use o nome da entrada como caminho.
-- **Não faça:** exporte usuários, sessões, passkeys, segredos (e-mail de envio, chaves do marketplace e dos portais), estatísticas nem dados de terceiros do [ADR-011](../../docs/adr/adr-011-dados-pessoais-de-terceiros.md) (contatos, visitas, alertas e proprietários).
+- **Não faça:** exporte usuários, sessões, passkeys, segredos (e-mail de envio, chaves do marketplace e dos portais, chaves de envio e aparelhos dos avisos no celular), estatísticas nem dados de terceiros do [ADR-011](../../docs/adr/adr-011-dados-pessoais-de-terceiros.md) (contatos, visitas, alertas e proprietários).
 - **Não faça:** apague ou sobrescreva dados na importação: o que já existe é pulado.
 - **Não faça:** extraia o ZIP para o disco; leia só as entradas esperadas, com limite.
 
@@ -812,7 +844,7 @@ O site guarda dados de três tipos de terceiro: o **interessado** que pede visit
 | Pedido do proprietário: página `/anuncie-seu-imovel`, lista de municípios e e-mail de confirmação | [`src/routes/owner-lead.tsx`](../../src/routes/owner-lead.tsx), [`src/views/owner-lead-form.tsx`](../../src/views/owner-lead-form.tsx) e [`src/contacts/owner-lead-email.tsx`](../../src/contacts/owner-lead-email.tsx) |
 | Pedido do proprietário: formulário, acesso, conversão, prazo e teste-sentinela | [`test/owner-lead.test.ts`](../../test/owner-lead.test.ts) |
 | Moldura dos e-mails com a marca do site (`emailShell`, `EmailButton`) | [`src/contacts/email-shell.tsx`](../../src/contacts/email-shell.tsx) |
-| Aviso de contato novo a quem atende (#232): destinatários, preferência por pessoa, mensagem sem dado do titular e envio | [`src/contacts/new-contact-alert.tsx`](../../src/contacts/new-contact-alert.tsx) e [`test/contact-alert.test.ts`](../../test/contact-alert.test.ts) |
+| Aviso de contato novo a quem atende (#232): destinatários, preferência por pessoa, mensagem sem dado do titular e envio; notificação no celular (#234) | [`src/contacts/new-contact-alert.tsx`](../../src/contacts/new-contact-alert.tsx), [`test/contact-alert.test.ts`](../../test/contact-alert.test.ts) e [`test/push.test.ts`](../../test/push.test.ts) |
 | Contatos no painel (`/painel/contatos/*`), lista, quadro por etapa e a pendência do início | [`src/routes/panel/contacts.tsx`](../../src/routes/panel/contacts.tsx) e [`src/views/contacts.tsx`](../../src/views/contacts.tsx) |
 | Etapas (#170): vocabulário, motivos da perda, `setContactStage` e `monthSummary` | [`src/contacts/model.ts`](../../src/contacts/model.ts) e [`src/contacts/contacts.ts`](../../src/contacts/contacts.ts) |
 | Arrastar os cartões do quadro (melhoria progressiva) | [`assets/etapas.js`](../../assets/etapas.js) |
@@ -890,8 +922,8 @@ O site guarda dados de três tipos de terceiro: o **interessado** que pede visit
 - **Faça:** acrescente ao teste-sentinela toda resposta pública nova e todo dado de terceiro novo.
 - **Não faça:** coloque dado de terceiro em colunas de `properties` ou `offers`, nem leia `contacts`, `owner_leads`, `visits`, `search_alerts` ou `property_owners` numa consulta pública. Relatório, estatística, feed e ficha recebem só contagens.
 - **Não faça:** guarde IP, user-agent ou identificador de quem visita. O limite por IP é só o da memória do `@fastify/rate-limit`.
-- **Faça:** avise quem atende só pelo pedido novo (`saved.outcome === "created"`), com `sendNewContactAlert` dentro de `app.backgroundTasks.run`. A função escolhe os destinatários (`alertRecipients`: a pessoa atribuída com acesso ao painel ou, sem ela, os donos; quem desligou não recebe), lê do banco só o que o aviso pode dizer e registra só o código da falha ([emenda #232 do ADR-011](../../docs/adr/adr-011-dados-pessoais-de-terceiros.md#emenda--aviso-de-contato-novo-a-quem-atende-232)).
-- **Não faça:** ponha no aviso a quem atende (#232) nome, telefone, e-mail, mensagem, bairro digitado ou outro texto do titular, nem no assunto. O botão "Ver contato" leva ao painel, que pede login.
+- **Faça:** avise quem atende só pelo pedido novo (`saved.outcome === "created"`), com `sendNewContactAlert` dentro de `app.backgroundTasks.run`. A função escolhe quem atende (a pessoa atribuída com acesso ao painel ou, sem ela, os donos), envia o e-mail a quem não o desligou (`alertRecipients`) e a notificação aos aparelhos ativados (#234, `buildNewContactPush`), lê do banco só o que o aviso pode dizer e registra só o código da falha ([emenda #232 do ADR-011](../../docs/adr/adr-011-dados-pessoais-de-terceiros.md#emenda--aviso-de-contato-novo-a-quem-atende-232)).
+- **Não faça:** ponha no aviso a quem atende (#232), nem na notificação do celular (#234), nome, telefone, e-mail, mensagem, bairro digitado ou outro texto do titular, nem no assunto. O botão "Ver contato" e o toque na notificação levam ao painel, que pede login. O bairro do imóvel só entra na notificação pela precisão pública do anúncio.
 - **Não faça:** registre no log nome, telefone, e-mail, mensagem, critério de alerta, token, chave ou destinatário de e-mail.
 - **Não faça:** use captcha ou qualquer serviço de terceiros no formulário.
 - **Não faça:** torne o prazo configurável.

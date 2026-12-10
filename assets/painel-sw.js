@@ -6,6 +6,11 @@
 // reinstalar. Sem internet, as navegações do painel e da entrada recebem só o
 // aviso "Você está sem conexão", montado aqui mesmo. O resto (arquivos, fotos,
 // formulários, o site público) segue direto para a rede, sem passar por aqui.
+//
+// Avisos no celular (#234, ADR-022): o aviso de contato novo chega pelo
+// serviço de notificação do navegador e vira uma notificação do aparelho. A
+// mensagem traz só o tipo do pedido e o imóvel; nada dela é guardado aqui. O
+// toque abre a página do painel indicada, e o painel pede login.
 
 // Caminhos do aplicativo: o painel e a entrada.
 const APP_PATH = /^\/(painel|entrar)(\/|$)/;
@@ -67,4 +72,64 @@ self.addEventListener("fetch", (event) => {
   const url = new URL(request.url);
   if (url.origin !== self.location.origin || !APP_PATH.test(url.pathname)) return;
   event.respondWith(fetch(request).catch(offlineResponse));
+});
+
+// ── Avisos no celular ──────────────────────────────────────────────────────
+
+// Texto de uma linha: só texto simples, com tamanho limitado.
+function shortText(value, fallback) {
+  return typeof value === "string" && value.trim() !== "" ? value.slice(0, 160) : fallback;
+}
+
+// O toque só abre uma página do painel deste site; qualquer outro valor leva ao início dele.
+function panelPath(value) {
+  return typeof value === "string" && /^\/painel(\/[A-Za-z0-9/_-]*)?$/.test(value)
+    ? value
+    : "/painel";
+}
+
+self.addEventListener("push", (event) => {
+  let message = {};
+  try {
+    const data = event.data?.json();
+    if (data && typeof data === "object") message = data;
+  } catch {
+    // Mensagem ilegível: mostra o aviso genérico, que leva ao início do painel.
+  }
+  // O navegador exige uma notificação visível para cada mensagem recebida.
+  event.waitUntil(
+    self.registration.showNotification(shortText(message.title, "Aviso do painel"), {
+      body: shortText(message.body, ""),
+      tag: shortText(message.tag, "painel"),
+      // Um aviso com a mesma marca (o aviso de teste repetido) toca de novo, em vez de trocar em silêncio.
+      renotify: true,
+      icon: "/aplicativo/icone-192.png",
+      data: { path: panelPath(message.path) },
+    }),
+  );
+});
+
+self.addEventListener("notificationclick", (event) => {
+  event.notification.close();
+  const path = panelPath(event.notification.data?.path);
+  const target = new URL(path, self.location.origin).href;
+  event.waitUntil(
+    (async () => {
+      const windows = await self.clients.matchAll({ type: "window", includeUncontrolled: true });
+      for (const client of windows) {
+        // Reaproveita a janela do painel que já está aberta, em vez de abrir outra.
+        // Uma aba no site público fica como está.
+        const open = new URL(client.url);
+        if (open.origin !== self.location.origin || !APP_PATH.test(open.pathname)) continue;
+        try {
+          const moved = await client.navigate(target);
+          await (moved || client).focus();
+          return;
+        } catch {
+          // Janela que não aceita navegar (não controlada): tenta a próxima ou abre outra.
+        }
+      }
+      await self.clients.openWindow(target);
+    })(),
+  );
 });

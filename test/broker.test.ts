@@ -709,7 +709,8 @@ describe("papel de corretor", async () => {
             ? await upload(jar, missing, route.upload)
             : await post(jar, missing, route.form);
       expect(absent.statusCode).toBe(404);
-      const withoutCsrf = (html: string) => html.replace(/value="[^"]+"/g, "");
+      // O token também vai no data-csrf do painel, para o script dos avisos no celular (#234).
+      const withoutCsrf = (html: string) => html.replace(/(?:value|data-csrf)="[^"]+"/g, "");
       expect(withoutCsrf(absent.body)).toBe(withoutCsrf(response.body));
 
       // O dono do imóvel (o Caio) chega à mesma rota.

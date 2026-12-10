@@ -1,6 +1,6 @@
 # ADR-021 — Painel instalável no celular
 
-- **Status:** Proposto · implementado na issue [#233](https://github.com/angelojrp/imobiliaria-aberta/issues/233) · conferência em Android e iPhone reais pendente
+- **Status:** Proposto · implementado na issue [#233](https://github.com/angelojrp/imobiliaria-aberta/issues/233) · conferência em Android e iPhone reais pendente · atualizado em 2026-12-10: o service worker mostra a notificação do aviso de contato novo ([ADR-022](adr-022-avisos-no-celular.md))
 - **Data:** 2026-12-10
 - **Deciders:** angelojrp (dono do produto)
 - **Escopo:** backend
@@ -46,6 +46,8 @@ O service worker (`assets/painel-sw.js`, servido em `/aplicativo/sw.js` com `Ser
 - `skipWaiting` e `clients.claim`, e o arquivo é servido com `no-cache`: uma atualização do site vale na abertura seguinte, sem reinstalar.
 
 Um teste roda o service worker num contexto isolado, com o armazenamento vigiado, e falha se ele guardar ou ler qualquer coisa.
+
+Desde a #234, o service worker também mostra a notificação do aviso de contato novo e, no toque, abre a página do painel indicada ([ADR-022 §7](adr-022-avisos-no-celular.md#7-service-worker)). Ele continua sem guardar nada: a mensagem recebida vira a notificação do aparelho, só com o tipo do pedido e o imóvel.
 
 ### 4. Sem uso offline
 

@@ -18,6 +18,7 @@ import {
 import { readContactAlertPreference } from "../../contacts/new-contact-alert.js";
 import type { Database } from "../../db/client.js";
 import { readDigestPreference } from "../../pending/digest.js";
+import { countDevices } from "../../push/devices.js";
 import type { SiteSettings } from "../../site/settings.js";
 import { GOOGLE_REDIRECT, sendExternalRedirect } from "../../views/external-redirect.js";
 import {
@@ -128,14 +129,16 @@ export const securityRoutes: FastifyPluginAsyncTypebox<SecurityOptions> = async 
 
   app.get("/", { schema: { querystring: SecurityQuery } }, async (request, reply) => {
     const { user, session } = panelOf(request);
-    const [myPasskeys, mySessions, identity, google, digestOn, contactAlertOn] = await Promise.all([
-      listPasskeys(db, user.id),
-      listSessions(db, user.id),
-      site.identity(),
-      findGoogleAccount(db, user.id),
-      readDigestPreference(db, user),
-      readContactAlertPreference(db, user.id),
-    ]);
+    const [myPasskeys, mySessions, identity, google, digestOn, contactAlertOn, pushDevices] =
+      await Promise.all([
+        listPasskeys(db, user.id),
+        listSessions(db, user.id),
+        site.identity(),
+        findGoogleAccount(db, user.id),
+        readDigestPreference(db, user),
+        readContactAlertPreference(db, user.id),
+        countDevices(db, user.id),
+      ]);
     const code = request.query.error
       ? request.query.error === "account_already_linked_to_different_user"
         ? "google-ja-vinculado"
@@ -312,6 +315,7 @@ export const securityRoutes: FastifyPluginAsyncTypebox<SecurityOptions> = async 
             enabled={contactAlertOn}
             emailConfigured={request.server.mailer.isConfigured()}
             isOwner={user.role === "owner"}
+            pushDevices={pushDevices}
             csrf={csrf}
           />
         )}

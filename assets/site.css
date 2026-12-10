@@ -3740,6 +3740,12 @@ main.auth {
 [data-passkey-unsupported][hidden] {
   display: none;
 }
+/* Avisos no celular (#234): os estados e o botão só aparecem pelo assets/avisos-celular.js. */
+[data-push-state][hidden],
+[data-push-enable][hidden],
+[data-push-on][hidden] {
+  display: none;
+}
 .auth-card [data-passkey-status]:empty {
   display: none;
 }

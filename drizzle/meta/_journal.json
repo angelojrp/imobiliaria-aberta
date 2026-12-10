@@ -288,6 +288,13 @@
       "when": 1796937620965,
       "tag": "0040_avisos_de_contato_novo",
       "breakpoints": true
+    },
+    {
+      "idx": 41,
+      "version": "5",
+      "when": 1796941175119,
+      "tag": "0041_avisos_no_celular",
+      "breakpoints": true
     }
   ]
 }

@@ -182,6 +182,8 @@ O item 8 tratava só do e-mail ao **titular**. O pedido novo passa a gerar tamb�
 
 **Trade-off:** quem atende precisa entrar no painel para ver quem pediu. É o custo de não pôr dado do titular numa caixa de e-mail que o site não controla.
 
+**Notificação no celular (#234).** O mesmo aviso sai também como notificação do navegador, nos aparelhos em que a pessoa a ativou ([ADR-022](adr-022-avisos-no-celular.md)), para as mesmas pessoas e no mesmo momento. Ela aparece na tela bloqueada e passa pelo serviço de notificação do navegador, então leva ainda menos: o tipo do pedido, o título do imóvel e o bairro que o anúncio mostra (no pedido do proprietário, o tipo do imóvel e a finalidade). Vale a mesma proibição, com teste-sentinela que decifra a mensagem enviada. A notificação não depende do e-mail de envio nem da preferência do e-mail: é ligada por aparelho.
+
 ---
 
 ## Alternativas consideradas
@@ -234,6 +236,7 @@ O item 8 tratava só do e-mail ao **titular**. O pedido novo passa a gerar tamb�
 | #175 | tabela `search_alerts`, dupla adesão, descadastro e limite de confirmações |
 | #210 | página "Anuncie seu imóvel", tabela `owner_leads`, consentimento `owner-lead-v1` e "Converter em imóvel" ([emenda](#emenda--proprietário-pelo-site-210)) |
 | #232 | aviso de contato novo por e-mail a quem atende, sem dado do titular, e a preferência `contact_alert_preferences` ([emenda](#emenda--aviso-de-contato-novo-a-quem-atende-232)) |
+| #234 | o mesmo aviso como notificação no celular, sem dado do titular ([ADR-022](adr-022-avisos-no-celular.md)) |
 | #152, #154, #155, #174, #177 | só contagens; acrescentam o próprio caso ao teste-sentinela |
 
 As regras normativas estão no [blueprint backend](../../architecture/blueprint/blueprint-backend.yaml) (`personal_data`) e no [handbook backend](../../architecture/handbook/handbook-backend.md#11-dados-pessoais-de-terceiros-adr-011), com o checklist em [§7](../../architecture/handbook/handbook-backend.md#7-checklist-de-segurança).
