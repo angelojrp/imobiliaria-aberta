@@ -11,7 +11,7 @@ import { sendAccessLink } from "../auth/links.js";
 import type { Mailer } from "../auth/mailer.js";
 import {
   loginUrl,
-  MAX_RETURN_LENGTH,
+  MAX_AUTHORIZE_RETURN_LENGTH,
   PANEL_PATH,
   RETURN_PARAM,
   safeReturnTo,
@@ -23,8 +23,8 @@ import { Icon } from "../views/icons.js";
 import { Layout } from "../views/layout.js";
 import { PASSKEY_SCRIPTS } from "./assets.js";
 
-/** Destino depois do login (#274): lido só por safeReturnTo. */
-const ReturnTo = Type.Optional(Type.String({ maxLength: MAX_RETURN_LENGTH }));
+/** Destino depois do login (#274): lido só por safeReturnTo, que limita o tamanho por destino. */
+const ReturnTo = Type.Optional(Type.String({ maxLength: MAX_AUTHORIZE_RETURN_LENGTH }));
 
 const LoginQuery = Type.Object(
   {

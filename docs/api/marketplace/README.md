@@ -2,7 +2,7 @@
 
 Esta especificação descreve como um **marketplace** se conecta a uma instalação da Imobiliária Aberta para ler o feed de ofertas. Ela basta para implementar o lado do marketplace sem ler o código da instalação. As decisões e os motivos estão no [ADR-019](../../adr/adr-019-conexao-a-marketplaces-por-oauth.md).
 
-> **Situação.** Versão 1, proposta na #329. A instalação já guarda várias conexões, cada uma com a própria chave (#331). O resto do lado da instalação será implementado nas issues #323 (servidor de autorização), #332 (status) e #333 (início pelo painel). Até lá, a instalação oferece a conexão da #206 e a conexão manual, descritas no [guia do feed](../README.md#conectar).
+> **Situação.** Versão 1, proposta na #329. A instalação guarda várias conexões, cada uma com a própria chave (#331), e é servidor de autorização: metadados, consentimento, token e revogação (#323). Faltam a consulta do [status](#status-da-conexão) (#332) e o início pelo painel (#333). Até a #333, a instalação também oferece a conexão da #206, além da conexão manual, descritas no [guia do feed](../README.md#conectar).
 
 Neste documento, **precisa** indica obrigação, **recomenda-se** indica uma prática que só deve ser diferente com motivo, e **pode** indica uma opção.
 
@@ -218,37 +218,42 @@ Todos os parâmetros são obrigatórios. `code_challenge` é o SHA-256 do `code_
 
 A instalação:
 
-1. exige o **dono** logado. Quem não está logado entra e volta ao pedido. Outra pessoa da equipe vê uma recusa, e o navegador não volta ao marketplace;
+1. exige o **dono** logado. Quem não está logado entra (passkey, link por e-mail ou Google) e volta ao pedido. Outra pessoa da equipe vê uma recusa, e o navegador não volta ao marketplace;
 2. busca o documento do `client_id` e o confere: esquema, `client_id` idêntico ao endereço, origens, versão do protocolo, `redirect_uri` idêntico a um dos `redirect_uris` e `scope` contido no do documento;
 3. mostra a tela de consentimento: o nome (marcado como informado pelo marketplace), a **origem em destaque**, a região, a política de privacidade, o que será lido (as ofertas marcadas para divulgação, com a quantidade) e a regra de exibição: quando e como as ofertas aparecem é decisão do marketplace;
-4. se já há conexão com a mesma origem, avisa que autorizar troca a chave dela.
+4. se já há conexão com a mesma origem, avisa que autorizar troca a chave dela;
+5. se a origem é nova e o site já tem 10 conexões, explica o limite e só deixa recusar.
 
-Se o `client_id` ou o `redirect_uri` não passam na conferência, a instalação mostra o erro ao dono e **não** redireciona ao marketplace ([RFC 6749 §4.1.2.1](https://www.rfc-editor.org/rfc/rfc6749#section-4.1.2.1)).
+Se o `client_id` ou o `redirect_uri` não passam na conferência, a instalação mostra o erro ao dono e **não** redireciona ao marketplace ([RFC 6749 §4.1.2.1](https://www.rfc-editor.org/rfc/rfc6749#section-4.1.2.1)). O mesmo vale quando o documento não pode ser lido: sem `https`, em endereço privado ou local, com redirecionamento, fora do prazo ou do tamanho, ou fora do esquema.
+
+O pedido aberto fica guardado na instalação, com o documento lido naquele momento, e o dono tem **10 minutos** para decidir. Ele conta como autorização pendente até o código ser trocado ou vencer. Abrir de novo o mesmo pedido (mesmos parâmetros) não conta outra vez.
 
 ### 4. Resposta da autorização
 
-Quando o dono autoriza, a instalação emite um código e redireciona:
+Quando o dono autoriza, a instalação emite um código e leva o navegador ao `redirect_uri`, que recebe um `GET` comum:
 
 ```http
-HTTP/1.1 303 See Other
-Location: https://marketplace.exemplo.test/conexoes/retorno?code=c0d1g0-de-exemplo-uso-unico&state=Q2hhdmUtZGUtZXhlbXBsby1kby1lc3RhZG8&iss=https%3A%2F%2Fimobiliaria-exemplo.test
+GET /conexoes/retorno?code=c0d1g0-de-exemplo-uso-unico&state=Q2hhdmUtZGUtZXhlbXBsby1kby1lc3RhZG8&iss=https%3A%2F%2Fimobiliaria-exemplo.test HTTP/1.1
+Host: marketplace.exemplo.test
 ```
+
+A instalação chega ao `redirect_uri` por uma página de passagem (cabeçalho `Refresh` e um link), e não por um `303`. A política de conteúdo dela só aceita envio de formulário para o próprio site (`form-action 'self'`), e o navegador aplica essa regra a toda a cadeia de redirecionamentos de um formulário, inclusive aos saltos que o marketplace fizer depois do retorno. Para o marketplace, nada muda: o retorno é um `GET` no `redirect_uri`, com os parâmetros abaixo. A página não envia `Referer`.
 
 O código vale por **até 1 minuto**, é de **uso único** e fica ligado ao `client_id`, ao `redirect_uri`, ao `code_challenge` e ao dono que consentiu.
 
 No retorno, o marketplace precisa conferir que o `state` é o da sessão (e descartá-lo) e que `iss` é idêntico ao `issuer` da instalação ([RFC 9207](https://www.rfc-editor.org/rfc/rfc9207)).
 
-Se o dono recusar, ou se o pedido tiver erro depois de conferidos o `client_id` e o `redirect_uri`, o retorno traz `error`, `state` e `iss`:
+Se o dono recusar, ou se o pedido tiver erro depois de conferidos o `client_id` e o `redirect_uri`, o retorno traz `error`, `state` (se o pedido trouxe um) e `iss`:
 
 ```http
-HTTP/1.1 303 See Other
-Location: https://marketplace.exemplo.test/conexoes/retorno?error=access_denied&state=Q2hhdmUtZGUtZXhlbXBsby1kby1lc3RhZG8&iss=https%3A%2F%2Fimobiliaria-exemplo.test
+GET /conexoes/retorno?error=access_denied&state=Q2hhdmUtZGUtZXhlbXBsby1kby1lc3RhZG8&iss=https%3A%2F%2Fimobiliaria-exemplo.test HTTP/1.1
+Host: marketplace.exemplo.test
 ```
 
 | `error` | Quando |
 | --- | --- |
 | `access_denied` | O dono recusou, ou desistiu ao ver que o limite de conexões foi atingido. |
-| `invalid_request` | Falta parâmetro, ou `code_challenge_method` não é `S256`. |
+| `invalid_request` | Falta parâmetro ou ele veio repetido, `code_challenge` fora do formato S256 (43 caracteres base64url), ou `code_challenge_method` não é `S256`. |
 | `unsupported_response_type` | `response_type` não é `code`. |
 | `invalid_scope` | Escopo sem `feed.read`, desconhecido ou fora do `scope` do documento. |
 | `temporarily_unavailable` | O dono tem 3 autorizações pendentes; tente de novo em alguns minutos. |
@@ -256,7 +261,7 @@ Location: https://marketplace.exemplo.test/conexoes/retorno?error=access_denied&
 
 ### 5. Token
 
-O marketplace troca o código pela chave do feed numa chamada direta ao `token_endpoint`, sem autenticação de cliente:
+O marketplace troca o código pela chave do feed numa chamada direta ao `token_endpoint`, sem autenticação de cliente, com o corpo em `application/x-www-form-urlencoded`:
 
 ```http
 POST /oauth/token HTTP/1.1
@@ -303,8 +308,8 @@ Cache-Control: no-store
 
 | `error` | Quando |
 | --- | --- |
-| `invalid_request` | Falta parâmetro, parâmetro repetido, ou `connection_token` ausente ou fora do formato. |
-| `invalid_grant` | Código desconhecido, vencido ou já usado; `code_verifier`, `client_id` ou `redirect_uri` que não conferem. Um código usado duas vezes também **revoga a chave** emitida com ele. |
+| `invalid_request` | Corpo que não é `application/x-www-form-urlencoded`, falta parâmetro, parâmetro repetido, `code_verifier` fora do formato da RFC 7636, ou `connection_token` ausente ou fora do formato. |
+| `invalid_grant` | Código desconhecido, vencido ou já usado; `code_verifier`, `client_id` ou `redirect_uri` que não conferem. Um código usado duas vezes também **revoga a chave** emitida com ele (se ela ainda for a da conexão). Também quando outra conexão ocupou a última das 10 vagas entre o consentimento e a troca: o dono precisa desligar uma e autorizar de novo. |
 | `unsupported_grant_type` | `grant_type` não é `authorization_code`. |
 
 Acima de 10 pedidos por minuto do mesmo IP, a resposta é `429` com `Retry-After`.
@@ -393,7 +398,8 @@ token=imobiliaria_aberta_feed_q5Hn0wF3c1mR8yTzKp2LxVb7sJdA9eGu4oNiWkY6hQZ
 ```
 
 - A resposta é `200` sem corpo, também para chave desconhecida ou já revogada. A leitura seguinte do feed recebe `401`.
-- O `client_id` precisa ser da mesma origem da conexão da chave; se não for, a resposta é `400` com `{"error": "unauthorized_client"}`. A chave de uma [conexão manual](#conexão-manual) é revogada sem conferir o `client_id`.
+- O `client_id` precisa ser da mesma origem da conexão da chave; se não for, ou se faltar, a resposta é `400` com `{"error": "unauthorized_client"}`. A chave de uma [conexão manual](#conexão-manual) ou migrada é revogada sem conferir o `client_id`.
+- Sem `token`, ou com o corpo fora de `application/x-www-form-urlencoded`, a resposta é `400` com `{"error": "invalid_request"}`.
 - A instalação marca a conexão como encerrada pelo marketplace e para de consultar o status dela.
 - Mesmo limite do `/oauth/token`: 10 pedidos por minuto por IP.
 
@@ -453,7 +459,8 @@ Para quem não implementa o protocolo, o copiar e colar continua: o dono cria um
 | Limite | Valor | Ao passar |
 | --- | --- | --- |
 | Conexões ativas por instalação | 10 (OAuth e manuais) | A tela de consentimento de uma origem nova explica o limite e oferece desligar outra; desistir volta com `access_denied`. Reconectar uma origem existente não conta. |
-| Autorizações pendentes por dono | 3 | `temporarily_unavailable` no retorno. |
+| Autorizações pendentes por dono | 3, contando cada uma do consentimento (até 10 minutos) até a troca do código | `temporarily_unavailable` no retorno. |
+| Pedidos em `/oauth/authorize` | 30 por minuto por sessão do dono | `429` ao dono, sem voltar ao marketplace. |
 | Validade do código | até 1 minuto, uso único | `invalid_grant` no `/oauth/token`. |
 | Pedidos em `/oauth/token` e `/oauth/revoke` | 10 por minuto por IP | `429` com `Retry-After`. |
 | Leituras do feed | 60 por minuto por chave | `429` com `Retry-After`. |

@@ -2,7 +2,7 @@
 
 > O feed VRSync para os portais (#174) tem guia próprio: [`vrsync/`](vrsync/README.md). O formato da exportação dos dados do site (#25) está em [`site-export/`](site-export/README.md). O feed de Novidades que o site busca no projeto (#204) está em [`news-feed/`](news-feed/README.md). As consultas de agentes de IA por MCP (#30) estão em [`agents/`](agents/README.md). O envio das estatísticas anônimas da instalação (#205) está em [`install-stats/`](install-stats/README.md). O "Entrar com Google" pelo provedor de identidade (#37, #330) usa OpenID Connect, e o que o provedor precisa oferecer está no [ADR-003](../adr/adr-003-autenticacao-do-painel.md#o-que-o-provedor-de-identidade-precisa-oferecer). O provedor de identidade não é marketplace e não lê o feed.
 
-> **Conexão a vários marketplaces.** O protocolo de conexão pelo OAuth 2.0, com a instalação como servidor de autorização, está especificado em [`marketplace/`](marketplace/README.md) ([ADR-019](../adr/adr-019-conexao-a-marketplaces-por-oauth.md), #329). Ele substitui a conexão por redirecionamento descrita abaixo quando for implementado (#323, #332 e #333). Desde a #331, o site guarda várias conexões, cada uma com a própria chave. O feed não muda.
+> **Conexão a vários marketplaces.** O protocolo de conexão pelo OAuth 2.0, com a instalação como servidor de autorização, está especificado em [`marketplace/`](marketplace/README.md) ([ADR-019](../adr/adr-019-conexao-a-marketplaces-por-oauth.md), #329). Desde a #323, o site atende o protocolo: o marketplace se conecta com uma biblioteca comum de cliente OAuth 2.0, e a chave do feed é o token de acesso. Ele substitui a conexão por redirecionamento descrita abaixo, que sai na #333. Desde a #331, o site guarda várias conexões, cada uma com a própria chave. O feed não muda.
 
 Contrato que cada instalação oferece ao marketplace ([ADR-004](../adr/adr-004-conexao-com-o-marketplace.md), #27). O documento normativo é o [OpenAPI 3.1](marketplace-feed-v1.openapi.json), gerado dos schemas de [`src/marketplace/contract.ts`](../../src/marketplace/contract.ts). Este guia resume o uso.
 
@@ -10,7 +10,7 @@ Contrato que cada instalação oferece ao marketplace ([ADR-004](../adr/adr-004-
 
 A chave é de somente leitura e opaca: trate-a como um texto de até 255 caracteres, sem conferir prefixo nem formato. As chaves novas começam com `imobiliaria_aberta_feed_`, e as emitidas antes da #331, com `ore_feed_`, continuam valendo. O site guarda só o hash dela.
 
-Cada conexão tem a própria chave: o site se conecta a até 10 marketplaces ao mesmo tempo, com uma conexão por origem (#331, [ADR-019](../adr/adr-019-conexao-a-marketplaces-por-oauth.md#6-uma-conexão-por-origem-do-client_id)). Se o dono desligar uma conexão, ou se a mesma origem conectar de novo, a chave anterior dela deixa de valer na hora, e as das outras conexões continuam. Há dois caminhos para a chave chegar ao marketplace.
+Cada conexão tem a própria chave: o site se conecta a até 10 marketplaces ao mesmo tempo, com uma conexão por origem (#331, [ADR-019](../adr/adr-019-conexao-a-marketplaces-por-oauth.md#6-uma-conexão-por-origem-do-client_id)). Se o dono desligar uma conexão, ou se a mesma origem conectar de novo, a chave anterior dela deixa de valer na hora, e as das outras conexões continuam. O caminho principal para a chave chegar ao marketplace é o [protocolo de conexão](marketplace/README.md) pelo OAuth 2.0 (#323). Os dois caminhos abaixo continuam: o redirecionamento da #206 até a #333, e o copiar e colar.
 
 ### Por redirecionamento (#206)
 

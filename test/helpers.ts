@@ -37,6 +37,7 @@ import {
   verifications,
   visits,
 } from "../src/db/schema.js";
+import type { safeFetchJson } from "../src/net/safe-fetch.js";
 import type { NewsPublicKeys } from "../src/news/trust.js";
 
 export const TEST_BASE_URL = "https://imobiliaria-exemplo.test";
@@ -101,6 +102,8 @@ export async function createTestApp(
   deps: {
     migrationError?: unknown;
     fetch?: typeof fetch;
+    /** Busca de JSON de terceiros (#337); os testes do OAuth (#323) levam os endereços a dublês locais. */
+    safeFetch?: typeof safeFetchJson;
     /** false: o mailer falso diz que não há e-mail de envio. */
     emailConfigured?: boolean;
     /** true: usa o envio real da configuração (createMailer), e não o mailer falso. */

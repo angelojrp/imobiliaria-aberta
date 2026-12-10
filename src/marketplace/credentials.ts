@@ -244,6 +244,80 @@ export async function revokeConnection(
   return result.affectedRows > 0;
 }
 
+/** Conexão ativa dona de uma chave, para a revogação pelo marketplace (#323). */
+export interface ConnectionOfToken {
+  id: string;
+  kind: MarketplaceConnectionKind;
+  origin: string | null;
+}
+
+/**
+ * Conexão ativa da chave, ou undefined (chave fora do formato, desconhecida
+ * ou revogada). Não grava last_used_at: não é uma leitura do feed.
+ */
+export async function findActiveConnectionByToken(
+  db: Database,
+  token: string,
+): Promise<ConnectionOfToken | undefined> {
+  if (!TOKEN_PATTERN.test(token)) return undefined;
+  const [row] = await db
+    .select({
+      id: marketplaceConnections.id,
+      connectedVia: marketplaceConnections.connectedVia,
+      origin: marketplaceConnections.origin,
+    })
+    .from(marketplaceConnections)
+    .where(
+      and(
+        eq(marketplaceConnections.tokenHash, hashToken(token)),
+        isNull(marketplaceConnections.revokedAt),
+      ),
+    )
+    .limit(1);
+  if (!row) return undefined;
+  const kind = row.connectedVia === "redirect" ? "migrated" : row.connectedVia;
+  return { id: row.id, kind, origin: row.origin };
+}
+
+/**
+ * Revogação pelo marketplace (RFC 7009, #323): a chave deixa de valer e a
+ * conexão fica como encerrada por ele ("ended"). Devolve false se ela já
+ * estava desligada.
+ */
+export async function endConnectionByMarketplace(
+  db: Database,
+  id: string,
+  now = new Date(),
+): Promise<boolean> {
+  const [result] = await db
+    .update(marketplaceConnections)
+    .set({ revokedAt: now, status: "ended", statusMessage: null })
+    .where(and(eq(marketplaceConnections.id, id), isNull(marketplaceConnections.revokedAt)));
+  return result.affectedRows > 0;
+}
+
+/**
+ * Revoga a conexão cuja chave ativa tem este SHA-256, se houver: usada quando
+ * um código de autorização é reutilizado (#323). Uma conexão que já trocou de
+ * chave depois não é afetada.
+ */
+export async function revokeConnectionByTokenHash(
+  db: Database,
+  tokenHash: string,
+  now = new Date(),
+): Promise<boolean> {
+  const [result] = await db
+    .update(marketplaceConnections)
+    .set({ revokedAt: now })
+    .where(
+      and(
+        eq(marketplaceConnections.tokenHash, tokenHash),
+        isNull(marketplaceConnections.revokedAt),
+      ),
+    );
+  return result.affectedRows > 0;
+}
+
 /**
  * Converte as conexões de antes da #331 em conexões migradas (ADR-019 §9),
  * sem ação do dono. Roda na inicialização, depois das migrações, e rodar de

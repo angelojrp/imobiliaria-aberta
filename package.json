@@ -65,6 +65,7 @@
     "@types/pngjs": "6.0.5",
     "drizzle-kit": "0.31.11",
     "happy-dom": "21.0.4",
+    "openid-client": "6.9.1",
     "tsx": "4.23.15",
     "typescript": "5.9.3",
     "vitest": "5.1.2",

@@ -260,6 +260,13 @@
       "when": 1796860224225,
       "tag": "0036_conexoes_a_marketplaces",
       "breakpoints": true
+    },
+    {
+      "idx": 37,
+      "version": "5",
+      "when": 1796865734194,
+      "tag": "0037_autorizacoes_de_marketplaces",
+      "breakpoints": true
     }
   ]
 }

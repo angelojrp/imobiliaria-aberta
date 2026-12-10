@@ -21,7 +21,12 @@ import { createDemoRestorer, type DemoRestorer } from "./demo/restore.js";
 import { parseInstallMethod } from "./install-stats/contract.js";
 import { createInstallStats, type InstallStatsService } from "./install-stats/send.js";
 import { checkDatabase } from "./installer/environment.js";
+import {
+  CLIENT_METADATA_MAX_BYTES,
+  CLIENT_METADATA_TIMEOUT_MS,
+} from "./marketplace/client-metadata.js";
 import { createStorage, type MediaStorage } from "./media/storage.js";
+import { safeFetchJson } from "./net/safe-fetch.js";
 import { createNewsFeed, type NewsFeedService } from "./news/fetch.js";
 import type { NewsPublicKeys } from "./news/trust.js";
 import { WeeklyDigestScheduler } from "./pending/digest.js";
@@ -44,6 +49,7 @@ import { loginRoutes } from "./routes/login.js";
 import { maintenanceHook } from "./routes/maintenance.js";
 import { marketplaceFeedRoutes } from "./routes/marketplace-feed.js";
 import { neighborhoodRoutes } from "./routes/neighborhoods.js";
+import { oauthRoutes } from "./routes/oauth.js";
 import { ownerLeadRoutes } from "./routes/owner-lead.js";
 import { ownerReportRoutes } from "./routes/owner-report.js";
 import { panelRoutes } from "./routes/panel/index.js";
@@ -69,6 +75,12 @@ export interface AppDeps {
   storage?: MediaStorage;
   /** Cliente HTTP da consulta de versões e das chamadas ao marketplace; os testes passam um falso. */
   fetch?: typeof fetch;
+  /**
+   * Busca de JSON em endereço informado por terceiro (#337), como o documento
+   * do cliente OAuth (#323). Os testes passam um que leva os endereços de
+   * exemplo a dublês locais, pelo próprio safeFetchJson com localDoubles.
+   */
+  safeFetch?: typeof safeFetchJson;
   /**
    * Limpeza dos dados de terceiros disparada por requisição (ADR-011 §3). Os
    * testes a desligam (false) e chamam a função de limpeza com relógio controlado.
@@ -140,6 +152,7 @@ export async function buildApp(
     migrationError,
     storage = createStorage(config),
     fetch,
+    safeFetch = safeFetchJson,
     retention = true,
     contactCap,
     ownerLeadCap,
@@ -316,6 +329,21 @@ export async function buildApp(
   await app.register(calendarFeedRoutes, { db, site, baseUrl: config.BASE_URL });
   await app.register(ownerReportRoutes, { db, site });
   await app.register(marketplaceFeedRoutes, { db, site, baseUrl: config.BASE_URL });
+  // Servidor de autorização dos marketplaces (ADR-019, #323): metadados,
+  // consentimento do dono, troca do código pela chave do feed e revogação.
+  await app.register(oauthRoutes, {
+    db,
+    auth,
+    site,
+    baseUrl: config.BASE_URL,
+    secret: config.AUTH_SECRET,
+    fetchClientDocument: (url) =>
+      safeFetch(url, {
+        production: config.NODE_ENV === "production",
+        maxBytes: CLIENT_METADATA_MAX_BYTES,
+        timeoutMs: CLIENT_METADATA_TIMEOUT_MS,
+      }),
+  });
   // Feed dos portais (#174): a chave do endereço é derivada do AUTH_SECRET.
   const portals = createPortalKeys(config.AUTH_SECRET, config.BASE_URL);
   await app.register(portalFeedRoutes, { db, site, portals, baseUrl: config.BASE_URL });

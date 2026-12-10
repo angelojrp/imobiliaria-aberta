@@ -1,7 +1,12 @@
 import { randomUUID } from "node:crypto";
 import { Writable } from "node:stream";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { loginUrl, MAX_RETURN_LENGTH, safeReturnTo } from "../src/auth/return-to.js";
+import {
+  loginUrl,
+  MAX_AUTHORIZE_RETURN_LENGTH,
+  MAX_RETURN_LENGTH,
+  safeReturnTo,
+} from "../src/auth/return-to.js";
 import {
   browse,
   CookieJar,
@@ -22,6 +27,11 @@ describe("destino depois do login (#274)", () => {
     ["/painel/imoveis?situacao=publicados&q=casa%20azul", undefined],
     ["/painel/contatos/abc?aviso=etapa", "/painel/contatos/abc"],
     ["/painel/contatos?vista=etapas&aviso=etapa", "/painel/contatos?vista=etapas"],
+    // Pedido de autorização de um marketplace (#323), com querystring longa.
+    [
+      `/oauth/authorize?response_type=code&client_id=https%3A%2F%2Fmarketplace.exemplo.test%2Foauth%2Fclient.json&state=${"e".repeat(600)}`,
+      undefined,
+    ],
   ])("aceita %s", (value, expected) => {
     expect(safeReturnTo(value)).toBe(expected ?? value);
   });
@@ -50,6 +60,11 @@ describe("destino depois do login (#274)", () => {
     "/\t/mal.test/painel/x",
     "/painel/marketplace/retorno?code=segredo&state=x",
     `/painel/${"a".repeat(MAX_RETURN_LENGTH)}`,
+    "/oauth/token",
+    "/oauth/authorize/../token",
+    "/oauth/authorizex?client_id=x",
+    "//mal.test/oauth/authorize",
+    `/oauth/authorize?state=${"a".repeat(MAX_AUTHORIZE_RETURN_LENGTH)}`,
   ])("recusa %j", (value) => {
     expect(safeReturnTo(value)).toBeUndefined();
     expect(loginUrl(value)).toBe("/entrar");
