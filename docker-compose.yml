@@ -20,7 +20,7 @@ name: imobiliaria-aberta
 
 services:
   app:
-    image: ghcr.io/angelojrp/imobiliaria-aberta:0.8.0 # x-release-please-version
+    image: ghcr.io/angelojrp/imobiliaria-aberta:0.9.0 # x-release-please-version
     restart: unless-stopped
     environment:
       BASE_URL: https://${DOMAIN:?defina DOMAIN, o domínio do site}
