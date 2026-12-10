@@ -29,7 +29,7 @@ import {
   propertyOwners,
   teamMembers,
 } from "../src/db/schema.js";
-import { createConnection, revokeConnection } from "../src/marketplace/credentials.js";
+import { createManualConnection, revokeConnection } from "../src/marketplace/credentials.js";
 import { createStorage } from "../src/media/storage.js";
 import { OWNER_NOTES_MAX } from "../src/owners/model.js";
 import { exportEntries } from "../src/portability/export.js";
@@ -659,7 +659,9 @@ describe("pedido do proprietário pelo site (#210)", async () => {
 
   it("nenhuma resposta pública mostra o pedido, antes ou depois da conversão (teste-sentinela)", async () => {
     const { id } = await seedListing();
-    const token = await createConnection(db, team.owner.id);
+    const connection = await createManualConnection(db, team.owner.id, "Portal Exemplo");
+    if (connection === "limit") throw new Error("limite");
+    const { token } = connection;
     const { shareOnMarketplace, shareOnPortals } = (await findProperty(db, id))?.offers[0] ?? {};
     expect([shareOnMarketplace, shareOnPortals]).toEqual([true, true]);
     const portals = createPortalKeys(secret, config.BASE_URL);
@@ -714,7 +716,7 @@ describe("pedido do proprietário pelo site (#210)", async () => {
       expect(entry.data.toString(), entry.name).not.toMatch(/sentinela210|987654321/i);
     }
     await portals.disable(db);
-    await revokeConnection(db);
+    await revokeConnection(db, connection.id);
   });
 
   it("explica o caso em /privacidade", async () => {

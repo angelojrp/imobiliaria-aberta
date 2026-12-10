@@ -3,7 +3,7 @@ import { and, desc, eq, type SQL } from "drizzle-orm";
 import { type CatalogActor, isScoped } from "../catalog/access.js";
 import type { Database } from "../db/client.js";
 import { cities, demands, neighborhoods } from "../db/schema.js";
-import { activeConnection } from "../marketplace/credentials.js";
+import { hasActiveConnection } from "../marketplace/credentials.js";
 import type { DemandInput } from "./forms.js";
 import { type Demand, type DemandStatus, type ShareableDemand, shareableDemand } from "./model.js";
 
@@ -163,12 +163,12 @@ export async function setDemandStatus(
 }
 
 /**
- * Única leitura das demandas para fora do painel (ADR-013). Sem a conexão do
- * marketplace ativa, não há nada para compartilhar. Com ela, só as demandas
+ * Única leitura das demandas para fora do painel (ADR-013). Sem conexão ativa
+ * com algum marketplace, não há nada para compartilhar. Com ela, só as demandas
  * ativas e marcadas para o marketplace, pela projeção sem os dados do cliente.
  */
 export async function listShareableDemands(db: Database): Promise<ShareableDemand[]> {
-  if (!(await activeConnection(db))) return [];
+  if (!(await hasActiveConnection(db))) return [];
   const rows = await db
     .select(columns)
     .from(demands)

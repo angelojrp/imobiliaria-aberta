@@ -2,9 +2,10 @@ import { createHash } from "node:crypto";
 import { PassThrough } from "node:stream";
 import { eq, isNull } from "drizzle-orm";
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
-import { marketplaceConnectionRequests, marketplaceCredentials } from "../src/db/schema.js";
+import { marketplaceConnectionRequests, marketplaceConnections } from "../src/db/schema.js";
 import { FEED_PATH } from "../src/marketplace/contract.js";
-import { hashToken } from "../src/marketplace/credentials.js";
+import { createManualConnection, hashToken } from "../src/marketplace/credentials.js";
+import { MAX_MARKETPLACE_CONNECTIONS } from "../src/marketplace/protocol.js";
 import { INSTALLED_VERSION } from "../src/updates/releases.js";
 import {
   browse,
@@ -34,7 +35,8 @@ function authorizationUrl(response: Response): string {
 
 /** O dono clica em "Conectar ao marketplace". */
 async function startConnect(app: TestApp, jar: CookieJar): Promise<Response> {
-  const csrf = await csrfToken(app, jar, PANEL);
+  // O token vem de outra tela: no limite de conexões, a do marketplace não tem o botão.
+  const csrf = await csrfToken(app, jar, "/painel/seguranca");
   return browse(app, jar, { method: "POST", url: `${PANEL}/autorizar`, form: { _csrf: csrf } });
 }
 
@@ -69,7 +71,7 @@ describe("conexão com o marketplace por redirecionamento", async () => {
   });
 
   beforeEach(async () => {
-    await db.delete(marketplaceCredentials);
+    await db.delete(marketplaceConnections);
     await db.delete(marketplaceConnectionRequests);
     await resetAuthData(db);
     mailer.messages.length = 0;
@@ -133,7 +135,7 @@ describe("conexão com o marketplace por redirecionamento", async () => {
     const delivered = fake.feedCredentials[0];
     if (!delivered) throw new Error("Sem chave entregue.");
     expect(delivered.feedUrl).toBe(`${TEST_BASE_URL}${FEED_PATH}`);
-    expect(delivered.feedToken).toMatch(/^ore_feed_[A-Za-z0-9_-]{43}$/);
+    expect(delivered.feedToken).toMatch(/^imobiliaria_aberta_feed_[A-Za-z0-9_-]{43}$/);
     expect(fake.feedRequests[0]?.contentType).toBe("application/x-www-form-urlencoded");
 
     // A chave não volta ao navegador nem vai para a URL, o banco ou o log.
@@ -141,10 +143,13 @@ describe("conexão com o marketplace por redirecionamento", async () => {
     for (const text of [returned.body, String(returned.headers.location), back, page.body]) {
       expect(text).not.toContain(delivered.feedToken);
     }
-    const rows = await db.select().from(marketplaceCredentials);
+    const rows = await db.select().from(marketplaceConnections);
     expect(rows).toHaveLength(1);
     expect(rows[0]?.tokenHash).toBe(hashToken(delivered.feedToken));
-    expect(rows[0]?.connectedVia).toBe("redirect");
+    // Até a #333, a conexão da #206 é da origem de MARKETPLACE_URL, sem client_id nem status.
+    expect(rows[0]?.connectedVia).toBe("migrated");
+    expect(rows[0]?.origin).toBe(new URL(fake.issuer).origin);
+    expect(rows[0]?.clientId).toBeNull();
     expect(JSON.stringify(rows)).not.toContain(delivered.feedToken);
     const code = new URL(back, TEST_BASE_URL).searchParams.get("code") ?? "";
     const state = new URL(back, TEST_BASE_URL).searchParams.get("state") ?? "";
@@ -178,7 +183,7 @@ describe("conexão com o marketplace por redirecionamento", async () => {
 
     expect(notice(replay)).toBe("conexao-invalida");
     expect(fake.feedRequests).toHaveLength(requests);
-    expect(await db.select().from(marketplaceCredentials)).toHaveLength(1);
+    expect(await db.select().from(marketplaceConnections)).toHaveLength(1);
   });
 
   it("um código reutilizado é recusado pelo marketplace e não troca a conexão", async () => {
@@ -197,8 +202,8 @@ describe("conexão com o marketplace por redirecionamento", async () => {
     expect(fake.feedErrors).toEqual(["código desconhecido ou já usado"]);
     const active = await db
       .select()
-      .from(marketplaceCredentials)
-      .where(isNull(marketplaceCredentials.revokedAt));
+      .from(marketplaceConnections)
+      .where(isNull(marketplaceConnections.revokedAt));
     expect(active).toHaveLength(1);
     expect(active[0]?.tokenHash).toBe(hashToken(first));
     expect(await feedStatus(app, first)).toBe(200);
@@ -213,7 +218,7 @@ describe("conexão com o marketplace por redirecionamento", async () => {
 
     expect(notice(returned)).toBe("conexao-recusada");
     expect(fake.feedErrors).toEqual(["código vencido"]);
-    expect(await db.select().from(marketplaceCredentials)).toEqual([]);
+    expect(await db.select().from(marketplaceConnections)).toEqual([]);
   });
 
   it("um pedido vencido na instalação é recusado sem chamar o marketplace", async () => {
@@ -228,7 +233,7 @@ describe("conexão com o marketplace por redirecionamento", async () => {
 
     expect(notice(returned)).toBe("conexao-vencida");
     expect(fake.feedRequests).toEqual([]);
-    expect(await db.select().from(marketplaceCredentials)).toEqual([]);
+    expect(await db.select().from(marketplaceConnections)).toEqual([]);
   });
 
   it("recusa o state diferente, sem state ou com outro emissor", async () => {
@@ -248,7 +253,7 @@ describe("conexão com o marketplace por redirecionamento", async () => {
     expect(notice(otherIssuer)).toBe("conexao-invalida");
 
     expect(fake.feedRequests).toEqual([]);
-    expect(await db.select().from(marketplaceCredentials)).toEqual([]);
+    expect(await db.select().from(marketplaceConnections)).toEqual([]);
   });
 
   it("aceita o iss do emissor com a barra no fim (RFC 9207)", async () => {
@@ -278,15 +283,49 @@ describe("conexão com o marketplace por redirecionamento", async () => {
     expect(second).not.toBe(first);
     expect(await feedStatus(app, first)).toBe(401);
     expect(await feedStatus(app, second)).toBe(200);
+    // Uma conexão por origem: a mesma linha, com a chave nova.
+    const rows = await db.select().from(marketplaceConnections);
+    expect(rows).toHaveLength(1);
+    expect(rows[0]?.tokenHash).toBe(hashToken(second));
 
     const csrf = await csrfToken(app, jar, PANEL);
     const revoked = await browse(app, jar, {
       method: "POST",
-      url: `${PANEL}/desligar`,
+      url: `${PANEL}/conexoes/${rows[0]?.id}/desligar`,
       form: { _csrf: csrf },
     });
     expect(notice(revoked)).toBe("desligada");
     expect(await feedStatus(app, second)).toBe(401);
+  });
+
+  it("convive com as conexões manuais e respeita o limite", async () => {
+    const manual = await createManualConnection(db, users.owner.id, "Portal Exemplo");
+    if (manual === "limit") throw new Error("limite");
+    await connect();
+    const delivered = fake.feedCredentials[0]?.feedToken ?? "";
+    expect(await feedStatus(app, manual.token)).toBe(200);
+    expect(await feedStatus(app, delivered)).toBe(200);
+
+    // Com o limite cheio, reconectar a mesma origem ainda troca a chave.
+    for (let i = 3; i <= MAX_MARKETPLACE_CONNECTIONS; i++) {
+      await createManualConnection(db, users.owner.id, `Portal ${i}`);
+    }
+    const page = await browse(app, jar, { url: PANEL });
+    expect(page.body).toContain("Limite de 10 conexões atingido");
+    await connect();
+    expect(fake.feedCredentials).toHaveLength(2);
+    expect(await feedStatus(app, delivered)).toBe(401);
+    expect(await feedStatus(app, fake.feedCredentials[1]?.feedToken ?? "")).toBe(200);
+
+    // Sem a conexão da origem e sem vaga, nem começa: o marketplace não recebe chave.
+    const own = await db.select().from(marketplaceConnections);
+    const issuerRow = own.find((row) => row.origin !== null);
+    await db
+      .delete(marketplaceConnections)
+      .where(eq(marketplaceConnections.id, issuerRow?.id ?? ""));
+    await createManualConnection(db, users.owner.id, "Portal 10");
+    expect(notice(await startConnect(app, jar))).toBe("limite");
+    expect(fake.feedCredentials).toHaveLength(2);
   });
 
   it("só o dono conecta: o assistente e o corretor são recusados", async () => {
@@ -327,7 +366,7 @@ describe("conexão com marketplace sem redirecionamento ou fora do ar", async ()
   });
 
   beforeEach(async () => {
-    await legacy.db.delete(marketplaceCredentials);
+    await legacy.db.delete(marketplaceConnections);
     await legacy.db.delete(marketplaceConnectionRequests);
     await resetAuthData(legacy.db);
   });
@@ -344,12 +383,13 @@ describe("conexão com marketplace sem redirecionamento ou fora do ar", async ()
     const manual = await browse(legacy.app, jar, {
       method: "POST",
       url: `${PANEL}/conectar`,
-      form: { _csrf: csrf },
+      form: { _csrf: csrf, nome: "Portal Exemplo" },
     });
     expect(manual.statusCode).toBe(200);
-    const token = manual.body.match(/value="(ore_feed_[A-Za-z0-9_-]{43})"/)?.[1] ?? "";
+    const token =
+      manual.body.match(/value="(imobiliaria_aberta_feed_[A-Za-z0-9_-]{43})"/)?.[1] ?? "";
     expect(await feedStatus(legacy.app, token)).toBe(200);
-    const [row] = await legacy.db.select().from(marketplaceCredentials);
+    const [row] = await legacy.db.select().from(marketplaceConnections);
     expect(row?.connectedVia).toBe("manual");
   });
 

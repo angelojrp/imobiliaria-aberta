@@ -17,7 +17,7 @@ import type { PropertyInput } from "../src/catalog/forms.js";
 import { noConditions } from "../src/catalog/model.js";
 import {
   appSettings,
-  marketplaceCredentials,
+  marketplaceConnections,
   propertyAttributeValues,
   propertyPhotos,
 } from "../src/db/schema.js";
@@ -30,6 +30,7 @@ import {
 } from "../src/marketplace/contract.js";
 import { bearerToken, hashToken } from "../src/marketplace/credentials.js";
 import { FEED_EXAMPLE, feedOpenApi } from "../src/marketplace/openapi.js";
+import { MAX_MARKETPLACE_CONNECTIONS } from "../src/marketplace/protocol.js";
 import { identityRows, SITE_KEYS } from "../src/site/settings.js";
 import { createMember } from "../src/site/team.js";
 import {
@@ -72,7 +73,7 @@ const apartment: PropertyInput = {
 
 /** Lê a chave mostrada na página depois de conectar. */
 function tokenFrom(html: string): string {
-  const match = html.match(/value="(ore_feed_[A-Za-z0-9_-]{43})"/);
+  const match = html.match(/value="(imobiliaria_aberta_feed_[A-Za-z0-9_-]{43})"/);
   if (!match?.[1]) throw new Error("Página sem a chave do feed.");
   return match[1];
 }
@@ -87,7 +88,7 @@ describe("feed do marketplace", async () => {
   afterAll(() => app.close());
 
   beforeEach(async () => {
-    await db.delete(marketplaceCredentials);
+    await db.delete(marketplaceConnections);
     await resetCatalogData(db);
     await resetAuthData(db);
     mailer.messages.length = 0;
@@ -109,17 +110,27 @@ describe("feed do marketplace", async () => {
       headers: token ? { authorization: `Bearer ${token}`, ...headers } : headers,
     });
 
-  async function connect(jar = owner): Promise<string> {
+  async function connect(name = "Portal Exemplo", jar = owner): Promise<string> {
     const csrf = await csrfToken(app, jar, "/painel/marketplace");
     const response = await browse(app, jar, {
       method: "POST",
       url: "/painel/marketplace/conectar",
-      form: { _csrf: csrf },
+      form: { _csrf: csrf, nome: name },
     });
     expect(response.statusCode).toBe(200);
     expect(response.headers["cache-control"]).toBe("no-store");
     return tokenFrom(response.body);
   }
+
+  /** Id da conexão ativa com o nome. */
+  async function connectionId(name: string): Promise<string> {
+    const rows = await db.select().from(marketplaceConnections);
+    const row = rows.find((item) => item.name === name && item.revokedAt === null);
+    if (!row) throw new Error(`Sem a conexão ${name}.`);
+    return row.id;
+  }
+
+  const disconnectUrl = (id: string) => `/painel/marketplace/conexoes/${id}/desligar`;
 
   async function post(jar: CookieJar, url: string, form: Record<string, string> = {}) {
     const csrf = await csrfToken(app, jar, "/painel/seguranca");
@@ -180,7 +191,8 @@ describe("feed do marketplace", async () => {
       const page = await browse(app, owner, { url: "/painel/marketplace" });
       expect(page.statusCode).toBe(200);
       expect(page.body).toContain("Desconectado");
-      expect(page.body).toContain("Conectar ao marketplace");
+      expect(page.body).toContain("Gerar chave para copiar");
+      expect(page.body).toContain(`0 de ${MAX_MARKETPLACE_CONNECTIONS} conexões.`);
       // A escolha das ofertas fica recolhida até conectar (#274).
       expect(page.body).toMatch(/<details data-choose-before(="")?>/);
 
@@ -188,7 +200,7 @@ describe("feed do marketplace", async () => {
       expect(response.statusCode).toBe(401);
       expect(response.headers["www-authenticate"]).toContain("Bearer");
       expect(response.json()).toEqual({ error: "invalid_token" });
-      expect(await db.select().from(marketplaceCredentials)).toHaveLength(0);
+      expect(await db.select().from(marketplaceConnections)).toHaveLength(0);
     });
 
     it("a oferta tirada antes de conectar não vai na primeira leitura", async () => {
@@ -203,13 +215,18 @@ describe("feed do marketplace", async () => {
 
     it("o dono conecta e recebe a chave uma vez; o banco guarda só o hash", async () => {
       const token = await connect();
-      const [row] = await db.select().from(marketplaceCredentials);
+      const [row] = await db.select().from(marketplaceConnections);
       expect(row?.tokenHash).toBe(hashToken(token));
       expect(JSON.stringify(row)).not.toContain(token);
       expect(row?.createdByUserId).toBe(users.owner.id);
+      expect(row?.connectedVia).toBe("manual");
+      expect(row?.name).toBe("Portal Exemplo");
+      expect(row?.origin).toBeNull();
 
       const page = await browse(app, owner, { url: "/painel/marketplace" });
       expect(page.body).toContain("Conectado");
+      expect(page.body).toContain("Portal Exemplo");
+      expect(page.body).toContain(`1 de ${MAX_MARKETPLACE_CONNECTIONS} conexões.`);
       expect(page.body).toContain(`chave terminada em ${token.slice(-4)}`);
       expect(page.body).not.toContain(token);
       // A chave não vai para o log.
@@ -231,30 +248,32 @@ describe("feed do marketplace", async () => {
       const body = await readFeed(token);
       expect(body.version).toBe(FEED_VERSION);
       expect(body.offers).toHaveLength(1);
-      const [row] = await db.select().from(marketplaceCredentials);
+      const [row] = await db.select().from(marketplaceConnections);
       expect(row?.lastUsedAt).toBeInstanceOf(Date);
       expect(log.join("")).not.toContain(token);
     });
 
     it("recusa chave desconhecida, fora do formato e na URL", async () => {
       const token = await connect();
-      const other = `ore_feed_${"A".repeat(43)}`;
+      const other = `imobiliaria_aberta_feed_${"A".repeat(43)}`;
       expect((await feed(other)).statusCode).toBe(401);
+      expect((await feed(`ore_feed_${"A".repeat(43)}`)).statusCode).toBe(401);
       expect((await feed("abc")).statusCode).toBe(401);
       expect((await feed(undefined, { authorization: `Basic ${token}` })).statusCode).toBe(401);
       const inUrl = await app.inject({ method: "GET", url: `${FEED_PATH}?token=${token}` });
       expect(inUrl.statusCode).toBe(401);
     });
 
-    it("revogar invalida a chave na hora", async () => {
+    it("desligar invalida a chave na hora", async () => {
       await seedListing();
       const token = await connect();
       expect((await feed(token)).statusCode).toBe(200);
+      const id = await connectionId("Portal Exemplo");
 
-      const confirm = await browse(app, owner, { url: "/painel/marketplace/desligar" });
+      const confirm = await browse(app, owner, { url: disconnectUrl(id) });
       expect(confirm.statusCode).toBe(200);
-      expect(confirm.body).toContain("Desligar a conexão com o marketplace?");
-      const response = await post(owner, "/painel/marketplace/desligar");
+      expect(confirm.body).toContain("Desligar a conexão com Portal Exemplo?");
+      const response = await post(owner, disconnectUrl(id));
       expect(response.statusCode).toBe(303);
       expect(response.headers.location).toBe("/painel/marketplace?aviso=desligada");
 
@@ -263,26 +282,77 @@ describe("feed do marketplace", async () => {
       expect(page.body).toContain("Desconectado");
       expect(page.body).toContain("Conexão desligada.");
 
-      const again = await post(owner, "/painel/marketplace/desligar");
+      const again = await post(owner, disconnectUrl(id));
       expect(again.headers.location).toBe("/painel/marketplace?aviso=nao-conectada");
+      const gone = await browse(app, owner, { url: disconnectUrl(id) });
+      expect(gone.headers.location).toBe("/painel/marketplace?aviso=nao-conectada");
+      const unknown = await post(owner, disconnectUrl(randomUUID()));
+      expect(unknown.headers.location).toBe("/painel/marketplace?aviso=nao-conectada");
     });
 
-    it("trocar a chave revoga a anterior", async () => {
-      const first = await connect();
-      const second = await connect();
+    it("duas conexões leem ao mesmo tempo, e desligar uma não afeta a outra", async () => {
+      await seedListing();
+      const first = await connect("Portal Exemplo");
+      const second = await connect("Vitrine Exemplo");
       expect(second).not.toBe(first);
+      expect((await feed(first)).statusCode).toBe(200);
+      expect((await feed(second)).statusCode).toBe(200);
+      const rows = await db.select().from(marketplaceConnections);
+      expect(rows.filter((row) => row.revokedAt === null)).toHaveLength(2);
+      expect(rows.every((row) => row.lastUsedAt instanceof Date)).toBe(true);
+
+      const page = await browse(app, owner, { url: "/painel/marketplace" });
+      expect(page.body).toContain("Portal Exemplo");
+      expect(page.body).toContain("Vitrine Exemplo");
+      expect(page.body.match(/data-connection="/g)).toHaveLength(2);
+
+      await post(owner, disconnectUrl(await connectionId("Portal Exemplo")));
       expect((await feed(first)).statusCode).toBe(401);
       expect((await feed(second)).statusCode).toBe(200);
-      const rows = await db.select().from(marketplaceCredentials);
-      expect(rows.filter((row) => row.revokedAt === null)).toHaveLength(1);
+    });
+
+    it("a conexão manual precisa de nome", async () => {
+      for (const name of ["", "   ", "\u0000\u200b"]) {
+        const csrf = await csrfToken(app, owner, "/painel/marketplace");
+        const response = await browse(app, owner, {
+          method: "POST",
+          url: "/painel/marketplace/conectar",
+          form: { _csrf: csrf, nome: name },
+        });
+        expect(response.statusCode).toBe(422);
+        expect(response.body).toContain("Dê um nome à conexão");
+        expect(response.body).not.toMatch(/imobiliaria_aberta_feed_/);
+      }
+      expect(await db.select().from(marketplaceConnections)).toHaveLength(0);
+    });
+
+    it(`aceita até ${MAX_MARKETPLACE_CONNECTIONS} conexões ativas`, async () => {
+      for (let i = 1; i <= MAX_MARKETPLACE_CONNECTIONS; i++) await connect(`Portal ${i}`);
+      const page = await browse(app, owner, { url: "/painel/marketplace" });
+      expect(page.body).toContain("Limite de 10 conexões atingido");
+      expect(page.body).not.toContain('action="/painel/marketplace/conectar"');
+
+      const response = await post(owner, "/painel/marketplace/conectar", { nome: "Portal a mais" });
+      expect(response.headers.location).toBe("/painel/marketplace?aviso=limite");
+      expect(await db.select().from(marketplaceConnections)).toHaveLength(
+        MAX_MARKETPLACE_CONNECTIONS,
+      );
+
+      // Desligar uma abre a vaga.
+      await post(owner, disconnectUrl(await connectionId("Portal 1")));
+      expect((await feed(await connect("Portal a mais"))).statusCode).toBe(200);
     });
 
     it("a tela de Usuários mostra a conexão ao dono e revoga por ela", async () => {
       const token = await connect();
+      const kept = await connect("Vitrine Exemplo");
+      const id = await connectionId("Portal Exemplo");
       const page = await browse(app, owner, { url: "/painel/seguranca/usuarios" });
       expect(page.body).toContain("Marketplace");
+      expect(page.body).toContain("Portal Exemplo");
+      expect(page.body).toContain("Vitrine Exemplo");
       expect(page.body).toContain("Revogar acesso");
-      expect(page.body).toContain('data-confirm-action="/painel/marketplace/desligar"');
+      expect(page.body).toContain(`data-confirm-action="${disconnectUrl(id)}"`);
 
       const assistant = await loginWithLink(app, mailer, users.assistant.email);
       const other = await browse(app, assistant, { url: "/painel/seguranca/usuarios" });
@@ -292,11 +362,12 @@ describe("feed do marketplace", async () => {
       const csrf = csrfFrom(page.body);
       const response = await browse(app, owner, {
         method: "POST",
-        url: "/painel/marketplace/desligar",
+        url: disconnectUrl(id),
         form: { _csrf: csrf },
       });
       expect(response.statusCode).toBe(303);
       expect((await feed(token)).statusCode).toBe(401);
+      expect((await feed(kept)).statusCode).toBe(200);
     });
 
     it("limita as consultas por chave", async () => {
@@ -317,18 +388,23 @@ describe("feed do marketplace", async () => {
 
     it("é só do dono: assistente e corretor recebem 403", async () => {
       const { id, saleId } = await seedListing();
+      await connect();
+      const connection = await connectionId("Portal Exemplo");
       const assistant = await loginWithLink(app, mailer, users.assistant.email);
       const broker = await seedBroker(db);
       const brokerJar = await loginWithLink(app, mailer, broker.email);
       for (const jar of [assistant, brokerJar]) {
         expect((await browse(app, jar, { url: "/painel/marketplace" })).statusCode).toBe(403);
-        expect((await post(jar, "/painel/marketplace/conectar")).statusCode).toBe(403);
-        expect((await post(jar, "/painel/marketplace/desligar")).statusCode).toBe(403);
+        const create = await post(jar, "/painel/marketplace/conectar", { nome: "Portal Outro" });
+        expect(create.statusCode).toBe(403);
+        expect((await post(jar, disconnectUrl(connection))).statusCode).toBe(403);
+        expect((await browse(app, jar, { url: disconnectUrl(connection) })).statusCode).toBe(403);
         expect((await share(jar, [saleId], [])).statusCode).toBe(403);
         const menu = await browse(app, jar, { url: "/painel" });
         expect(menu.body).not.toContain('href="/painel/marketplace"');
       }
-      expect(await db.select().from(marketplaceCredentials)).toHaveLength(0);
+      const rows = await db.select().from(marketplaceConnections);
+      expect(rows.map((row) => [row.name, row.revokedAt])).toEqual([["Portal Exemplo", null]]);
       expect((await findProperty(db, id))?.offers[0]?.shareOnMarketplace).toBe(true);
     });
 
@@ -336,10 +412,10 @@ describe("feed do marketplace", async () => {
       const response = await browse(app, owner, {
         method: "POST",
         url: "/painel/marketplace/conectar",
-        form: {},
+        form: { nome: "Portal Exemplo" },
       });
       expect(response.statusCode).toBe(403);
-      expect(await db.select().from(marketplaceCredentials)).toHaveLength(0);
+      expect(await db.select().from(marketplaceConnections)).toHaveLength(0);
     });
   });
 

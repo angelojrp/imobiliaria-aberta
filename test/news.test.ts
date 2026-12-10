@@ -4,8 +4,8 @@ import { eq, sql } from "drizzle-orm";
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import { createListing } from "../src/catalog/catalog.js";
 import type { PropertyInput } from "../src/catalog/forms.js";
-import { appSettings, marketplaceCredentials, newsReads, users } from "../src/db/schema.js";
-import { createConnection } from "../src/marketplace/credentials.js";
+import { appSettings, marketplaceConnections, newsReads, users } from "../src/db/schema.js";
+import { createManualConnection } from "../src/marketplace/credentials.js";
 import { matchesAudience, type NewsViewer } from "../src/news/audience.js";
 import { NEWS_FEED_FORMAT, type NewsItem, newsFeedJsonSchema } from "../src/news/contract.js";
 import {
@@ -342,7 +342,7 @@ describe("Novidades no painel", async () => {
 
   beforeEach(async () => {
     await resetCatalogData(db);
-    await db.delete(marketplaceCredentials);
+    await db.delete(marketplaceConnections);
     await resetAuthData(db);
     seeded = await seedUsers(db);
     broker = await seedBroker(db);
@@ -423,7 +423,7 @@ describe("Novidades no painel", async () => {
     expect(brokerPage.body).not.toContain('data-news-item="donos"');
 
     // Com o marketplace conectado, o item dele aparece.
-    await createConnection(db, seeded.owner.id);
+    await createManualConnection(db, seeded.owner.id, "Portal Exemplo");
     const connected = await openPanel(owner, "/painel/novidades");
     expect(connected.body).toContain('data-news-item="conectados"');
   });

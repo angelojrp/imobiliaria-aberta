@@ -3,18 +3,28 @@ import { migrate } from "drizzle-orm/mysql2/migrator";
 import { linkLegacyNeighborhoods } from "../catalog/neighborhoods.js";
 import { linkLegacyCities } from "../catalog/places.js";
 import { loadConfig } from "../config.js";
+import { adoptLegacyConnections } from "../marketplace/credentials.js";
 import { loadDefaultState } from "../site/settings.js";
 import { createDb, type Database } from "./client.js";
 
 // Pasta drizzle/ na raiz do projeto, válida tanto em src/ (tsx) quanto em dist/ (build).
 const migrationsFolder = fileURLToPath(new URL("../../drizzle", import.meta.url));
 
+export interface MigrationOptions {
+  /**
+   * MARKETPLACE_URL: dá a origem da conexão por redirecionamento (#206) quando
+   * ela vira conexão migrada (#331). Vazio, a conexão fica sem origem.
+   */
+  marketplaceUrl?: string | null;
+}
+
 /**
  * Aplica as migrações pendentes e liga os imóveis antigos ao município da
- * lista do IBGE (#163) e ao bairro da lista do dono (#176). As ligações só
- * mexem no que ainda está pendente, então rodar de novo não muda nada.
+ * lista do IBGE (#163) e ao bairro da lista do dono (#176). Depois, converte a
+ * chave do marketplace de antes da #331 em conexão migrada. As ligações e a
+ * conversão só mexem no que ainda está pendente, então rodar de novo não muda nada.
  */
-export async function runMigrations(db: Database): Promise<void> {
+export async function runMigrations(db: Database, options: MigrationOptions = {}): Promise<void> {
   await migrate(db, { migrationsFolder });
   // Ligação best-effort: o esquema já está atualizado, então uma falha aqui não
   // pode derrubar o site em modo de manutenção. Ela roda de novo na próxima
@@ -30,13 +40,21 @@ export async function runMigrations(db: Database): Promise<void> {
   } catch (error) {
     console.warn("Não foi possível levar os bairros antigos para a lista de bairros:", error);
   }
+  // Sem a conversão, a chave antiga continua lendo o feed: só a tela a mostra
+  // como manual sem nome. A próxima inicialização tenta de novo.
+  try {
+    await adoptLegacyConnections(db, options.marketplaceUrl ?? null);
+  } catch (error) {
+    console.warn("Não foi possível converter a conexão antiga com o marketplace:", error);
+  }
 }
 
 // Execução direta: npm run db:migrate. Sem top-level await, porque o carregador do
 // Node.js gerenciado da hospedagem importa a aplicação com require().
 if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
-  const { db, close } = createDb(loadConfig().DATABASE_URL);
-  runMigrations(db)
+  const config = loadConfig();
+  const { db, close } = createDb(config.DATABASE_URL);
+  runMigrations(db, { marketplaceUrl: config.MARKETPLACE_URL })
     .then(() => console.log("Migrações aplicadas."))
     .catch((error: unknown) => {
       console.error(error);

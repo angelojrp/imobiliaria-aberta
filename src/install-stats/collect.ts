@@ -1,7 +1,7 @@
 import { and, count, eq, isNull, sql } from "drizzle-orm";
 import type { Database } from "../db/client.js";
 import { offers, portalFeedKeys, users } from "../db/schema.js";
-import { activeConnection } from "../marketplace/credentials.js";
+import { hasActiveConnection } from "../marketplace/credentials.js";
 import { digestWeek } from "../pending/model.js";
 import { INSTALLED_VERSION } from "../updates/releases.js";
 import type { Consent } from "./consent.js";
@@ -51,14 +51,14 @@ export async function loadFacts(db: Database): Promise<InstallationFacts> {
       .select({ total: count() })
       .from(offers)
       .where(and(eq(offers.status, "published"), eq(offers.available, true))),
-    activeConnection(db),
+    hasActiveConnection(db),
     db.select({ total: count() }).from(portalFeedKeys).where(isNull(portalFeedKeys.revokedAt)),
     db.select({ total: count() }).from(users),
   ]);
   return {
     databaseVersion: String(version[0][0]?.version ?? ""),
     publishedOffers: offerRows[0]?.total ?? 0,
-    marketplace: connection !== null,
+    marketplace: connection,
     portals: (portalRows[0]?.total ?? 0) > 0,
     users: userRows[0]?.total ?? 0,
   };
