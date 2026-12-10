@@ -373,7 +373,11 @@ export const marketplacePanelRoutes: FastifyPluginAsyncTypebox<MarketplacePanelO
                 {`Limite de ${MAX_MARKETPLACE_CONNECTIONS} conexões atingido. Desligue uma para conectar outra.`}
               </span>
             </div>
-          ) : issuer ? (
+          ) : (
+            ""
+          )}
+          {/* No limite, a conexão que já existe ainda troca a chave: o botão dela continua. */}
+          {issuer && (!atLimit || issuerConnected) ? (
             <>
               {issuerConnected ? (
                 ""
@@ -400,15 +404,21 @@ export const marketplacePanelRoutes: FastifyPluginAsyncTypebox<MarketplacePanelO
               ) : (
                 ""
               )}
-              <details open={state.nameError !== undefined}>
-                <summary class="small">O marketplace pede uma chave?</summary>
-                <p class="small t2">
-                  Se o marketplace não oferecer a conexão automática, crie uma conexão manual: dê um
-                  nome, gere a chave, copie e informe-a lá. Ela aparece uma vez só.
-                </p>
-                {manualForm}
-              </details>
+              {atLimit ? (
+                ""
+              ) : (
+                <details open={state.nameError !== undefined}>
+                  <summary class="small">O marketplace pede uma chave?</summary>
+                  <p class="small t2">
+                    Se o marketplace não oferecer a conexão automática, crie uma conexão manual: dê
+                    um nome, gere a chave, copie e informe-a lá. Ela aparece uma vez só.
+                  </p>
+                  {manualForm}
+                </details>
+              )}
             </>
+          ) : atLimit ? (
+            ""
           ) : (
             <>
               <p class="small t2">
