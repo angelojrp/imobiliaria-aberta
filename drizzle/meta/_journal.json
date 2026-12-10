@@ -274,6 +274,13 @@
       "when": 1796867579269,
       "tag": "0038_status_da_aprovacao_do_marketplace",
       "breakpoints": true
+    },
+    {
+      "idx": 39,
+      "version": "5",
+      "when": 1796868838724,
+      "tag": "0039_retira_pedidos_da_conexao_por_redirecionamento",
+      "breakpoints": true
     }
   ]
 }

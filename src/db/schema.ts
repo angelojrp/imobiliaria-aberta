@@ -190,7 +190,8 @@ export const newsReads = mysqlTable(
  * - "oauth": autorizada pelo dono no consentimento da instalação (#323);
  * - "manual": o dono gerou a chave, deu um nome e a copiou (#27);
  * - "migrated": a chave ativa antes da #331, ou a conexão por redirecionamento
- *   da #206 enquanto ela existir (até a #333). Sem client_id nem status.
+ *   da #206 (retirada na #333). Continua lendo o feed; sem client_id nem status
+ *   até o dono reconectar pelo marketplace.
  * "redirect" é o valor antigo da #206: a inicialização o converte em "migrated".
  */
 export type MarketplaceConnectionKind = "oauth" | "manual" | "migrated";
@@ -264,29 +265,6 @@ export const marketplaceConnections = mysqlTable(
     index("marketplace_credentials_revoked_at_idx").on(table.revokedAt),
     index("marketplace_credentials_origin_idx").on(table.origin),
   ],
-);
-
-/**
- * Pedidos de conexão com o marketplace em andamento (#206): o dono foi ao
- * marketplace aprovar e ainda não voltou. Guarda o hash do state e o
- * code_verifier do PKCE; o retorno apaga a linha (uso único) e a linha vencida
- * não vale. Nenhuma chave do feed passa por aqui.
- */
-export const marketplaceConnectionRequests = mysqlTable(
-  "marketplace_connection_requests",
-  {
-    id: varchar("id", { length: 36 }).primaryKey(),
-    /** SHA-256 do state, em hexadecimal. */
-    stateHash: char("state_hash", { length: 64 }).notNull().unique(),
-    codeVerifier: varchar("code_verifier", { length: 128 }).notNull(),
-    /** Dono que começou o pedido: só ele conclui. */
-    userId: varchar("user_id", { length: 36 })
-      .notNull()
-      .references(() => users.id, { onDelete: "cascade" }),
-    createdAt: datetime("created_at", { fsp: 3 }).notNull(),
-    expiresAt: datetime("expires_at", { fsp: 3 }).notNull(),
-  },
-  (table) => [index("marketplace_connection_requests_expires_at_idx").on(table.expiresAt)],
 );
 
 /**

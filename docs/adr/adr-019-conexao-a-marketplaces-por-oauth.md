@@ -79,6 +79,14 @@ O fluxo com papéis invertidos sai (#333), com `feed_authorization_endpoint`, `f
 
 A conexão também pode começar no painel: o dono informa o endereço do marketplace, a instalação lê `/.well-known/imobiliaria-aberta` nele (`client_id` e `connect_uri`) e leva o navegador a `connect_uri?site=<origem do site>`. Dali em diante, o fluxo é o mesmo (#333).
 
+**Implementado na #333.** O fluxo da #206 foi retirado e o início pelo painel entrou, assim:
+
+- **Início.** Em `/painel/marketplace`, o dono informa o endereço (`POST /painel/marketplace/iniciar`, só o dono, com CSRF). A instalação reduz o texto à origem (sem esquema, vale `https://`; `http` e endereço com usuário e senha são recusados), busca `<origem>/.well-known/imobiliaria-aberta` pelas mesmas proteções de rede da busca do documento do cliente (`safeFetchJson`: só `https`, sem redirecionamento, IP público conferido depois do DNS, 5 s, 16 KiB, JSON) e confere o documento pelo schema, a versão `"1"` e a origem de `client_id` e `connect_uri`. Conferido, leva o navegador a `connect_uri` com `site=<origem do site>` (uma querystring existente é mantida), pela página de passagem, por causa do `form-action 'self'` da CSP. Recusado, a tela do painel mostra o motivo em texto fixo, sem repetir o erro bruto, e nada é gravado.
+- **Nada se grava no início.** A conexão só nasce no consentimento (#323). Por isso não há tabela de pedidos pendentes: a migração `0039` a apaga. Como a #206 só gravava ali o `state` e o `code_verifier` de um pedido de até 10 minutos, perder a tabela não perde conexão nenhuma.
+- **Limite.** Com 10 conexões, o início só segue para uma origem que já tem conexão (a chave dela é trocada); para outra, o painel avisa o limite antes de levar o dono ao marketplace.
+- **Retirada.** Saem `feed_authorization_endpoint`, `feed_credential_endpoint` (a instalação não lê mais campos de extensão do `openid-configuration`), a rota `/painel/marketplace/retorno`, a tabela `marketplace_connection_requests` e o retorno da #206 do documento de metadados do site, que passa a existir só com a entrada com Google.
+- **Conexão migrada.** Continua lendo o feed, sem ação do dono. A tela sugere reconectar pelo marketplace para ganhar o status da aprovação; com a origem conhecida, o botão leva direto a ele, e a chave só é trocada quando o dono aprova lá (uma conexão por origem).
+
 ### 5. Implementação própria mínima do servidor de autorização
 
 A instalação implementa o servidor de autorização com código próprio, restrito ao perfil do §3, usando só as primitivas de `node:crypto` (números aleatórios, SHA-256 e comparação em tempo constante). Não há assinatura, JWT nem chave privada.
@@ -116,7 +124,7 @@ A instalação implementa o servidor de autorização com código próprio, rest
 
 ### 9. `MARKETPLACE_URL` deixa de configurar marketplace
 
-- Nenhum fluxo de marketplace depende de `MARKETPLACE_URL`. A variável fica só como nome antigo do provedor de identidade durante a transição (#330).
+- Nenhum fluxo de marketplace depende de `MARKETPLACE_URL`. A variável fica só como nome antigo do provedor de identidade durante a transição (#330). Desde a #333, o único uso que sobra dela como marketplace é a conversão da conexão da #206 na inicialização, que lhe dá a origem; não abre nem inicia conexão alguma.
 - **Migração sem ação do dono (#331):** a chave ativa atual vira a primeira conexão, marcada como migrada. Ela recebe a origem de `MARKETPLACE_URL` se foi conectada pela #206 e fica sem origem se foi manual. Não tem `client_id` nem status até o marketplace refazer a conexão pelo OAuth, e continua lendo o feed.
 
 ### 10. Copiar e colar continua, sem `client_id`

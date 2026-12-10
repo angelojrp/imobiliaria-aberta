@@ -4,7 +4,6 @@ import { and, eq } from "drizzle-orm";
 import type { Config } from "../config.js";
 import type { Database } from "../db/client.js";
 import { accounts } from "../db/schema.js";
-import { connectReturnUrl } from "../marketplace/connect.js";
 
 /**
  * "Entrar com Google" pelo provedor de identidade (ADR-003 §6, issues #37 e #330).
@@ -77,28 +76,24 @@ export function identityProviderCallbackUrl(baseUrl: string, authBasePath: strin
 }
 
 /**
- * Documento de metadados do cliente, servido em CLIENT_METADATA_PATH. Lista o
- * retorno de cada fluxo ligado: a entrada com Google (#37) e a conexão do feed
- * por redirecionamento (#206, até a #333).
+ * Documento de metadados do cliente, servido em CLIENT_METADATA_PATH: o
+ * client_id da entrada com Google (#37), com o retorno dela. A conexão do feed
+ * por redirecionamento (#206) saiu na #333.
  */
 export function clientMetadata(options: {
   baseUrl: string;
   authBasePath: string;
   siteName: string;
   identityProvider: boolean;
-  marketplaceConnect: boolean;
 }) {
   const { baseUrl } = options;
   return {
     client_id: clientMetadataUrl(baseUrl),
     client_name: options.siteName,
     client_uri: new URL("/", baseUrl).toString(),
-    redirect_uris: [
-      ...(options.identityProvider
-        ? [identityProviderCallbackUrl(baseUrl, options.authBasePath)]
-        : []),
-      ...(options.marketplaceConnect ? [connectReturnUrl(baseUrl)] : []),
-    ],
+    redirect_uris: options.identityProvider
+      ? [identityProviderCallbackUrl(baseUrl, options.authBasePath)]
+      : [],
     grant_types: ["authorization_code"],
     response_types: ["code"],
     token_endpoint_auth_method: "none",

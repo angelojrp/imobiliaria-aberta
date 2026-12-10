@@ -113,7 +113,7 @@ export const DEMO_CLOSED_WRITES: Readonly<Record<string, string>> = {
   "POST /painel/dados/importar": "importação",
   // Marketplace, portais e serviços externos.
   "POST /painel/marketplace/conectar": "marketplace",
-  "POST /painel/marketplace/autorizar": "marketplace",
+  "POST /painel/marketplace/iniciar": "marketplace",
   "POST /painel/marketplace/conexoes/:id/desligar": "marketplace",
   // Status da aprovação (#332): "Verificar agora" chama o marketplace; dispensar apaga a linha.
   "POST /painel/marketplace/conexoes/:id/verificar": "marketplace",
@@ -161,7 +161,6 @@ export const DEMO_CLOSED_WRITES: Readonly<Record<string, string>> = {
  */
 export const DEMO_CLOSED_READS: readonly string[] = [
   "/painel/dados/exportar",
-  "/painel/marketplace/retorno",
   // Busca o documento do cliente no endereço que o marketplace informa (#323).
   "/oauth/authorize",
 ];

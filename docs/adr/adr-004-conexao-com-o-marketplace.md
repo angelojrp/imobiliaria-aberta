@@ -1,6 +1,6 @@
 # ADR-004 — Conexão com o marketplace
 
-- **Status:** Proposto · lado da instalação implementado na #27 · feed para os portais (VRSync) na #174 · conexão por redirecionamento na #206 · conexão e chave única substituídas pelo [ADR-019](adr-019-conexao-a-marketplaces-por-oauth.md) (#329)
+- **Status:** Proposto · lado da instalação implementado na #27 · feed para os portais (VRSync) na #174 · conexão por redirecionamento na #206, retirada na #333 · conexão e chave única substituídas pelo [ADR-019](adr-019-conexao-a-marketplaces-por-oauth.md) (#329)
 - **Data:** 2026-11-28
 - **Deciders:** angelojrp (dono do produto)
 - **Escopo:** backend
@@ -12,7 +12,7 @@
 
 O corretor administra a própria instalação e pode autorizar o marketplace a buscar seus imóveis para divulgação ([ADR-001](adr-001-instalacao-individual.md)). A hospedagem compartilhada não garante tarefas em segundo plano nem filas, e a instalação pode ficar fora do ar sem que o corretor perceba.
 
-> **Substituição parcial ([ADR-019](adr-019-conexao-a-marketplaces-por-oauth.md), #329).** A forma de conectar e o número de conexões mudaram: a conexão segue o OAuth 2.0 com a instalação como servidor de autorização, com vários marketplaces e uma chave por origem. Continuam valendo deste ADR o feed buscado pelo marketplace (§1), a escolha das ofertas, o conteúdo e o contrato do feed (§3), a credencial guardada como hash e o feed para os portais (#174). A regra de uma só chave ativa (#27) e a conexão por redirecionamento (#206) estão substituídas e saem nas #331 e #333.
+> **Substituição parcial ([ADR-019](adr-019-conexao-a-marketplaces-por-oauth.md), #329).** A forma de conectar e o número de conexões mudaram: a conexão segue o OAuth 2.0 com a instalação como servidor de autorização, com vários marketplaces e uma chave por origem. Continuam valendo deste ADR o feed buscado pelo marketplace (§1), a escolha das ofertas, o conteúdo e o contrato do feed (§3), a credencial guardada como hash e o feed para os portais (#174). A regra de uma só chave ativa (#27) saiu na #331, e a conexão por redirecionamento (#206), na #333.
 
 ---
 
@@ -112,7 +112,7 @@ Nunca vão: proprietário, interessados, usuários do painel, referência, campo
 
 ## Atualização — conexão por redirecionamento (#206)
 
-> **Substituída pelo [ADR-019](adr-019-conexao-a-marketplaces-por-oauth.md#4-o-fluxo-da-206-é-substituído) (#329).** O fluxo com papéis invertidos obriga cada marketplace a implementar à mão um protocolo próprio. A conexão passa a seguir o OAuth 2.0 padrão, com a instalação como servidor de autorização, e este fluxo sai na #333. A seção fica como registro.
+> **Substituída pelo [ADR-019](adr-019-conexao-a-marketplaces-por-oauth.md#4-o-fluxo-da-206-é-substituído) (#329) e retirada do código na #333.** O fluxo com papéis invertidos obrigava cada marketplace a implementar à mão um protocolo próprio. A conexão segue o OAuth 2.0 padrão, com a instalação como servidor de autorização, e quem começa pelo painel informa o endereço do marketplace. Não existem mais `feed_authorization_endpoint`, `feed_credential_endpoint`, a rota de retorno nem a tabela de pedidos; a conexão que o fluxo deixou continua lendo o feed como "migrada". A seção fica como registro histórico.
 
 Esta seção registra como a #206 trocou o copiar e colar da chave por um fluxo com redirecionamento, como o §2 previa. É uma proposta para revisão no PR; o status do ADR continua com o dono do produto.
 

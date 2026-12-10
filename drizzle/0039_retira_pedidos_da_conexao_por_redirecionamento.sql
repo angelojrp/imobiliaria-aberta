@@ -1,0 +1,2 @@
+-- Retira os pedidos pendentes da conexão por redirecionamento (#206, #333). A chave de quem já conectou por ela não muda: a conexão continua lendo o feed como "migrada".
+DROP TABLE `marketplace_connection_requests`;

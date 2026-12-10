@@ -8,7 +8,7 @@ import { ALERT_HOURLY_CAP } from "./alerts/model.js";
 import { AlertDispatcher } from "./alerts/notify.js";
 import { createAuth, isSecureBaseUrl } from "./auth/auth.js";
 import { authBridgeRoutes } from "./auth/fastify.js";
-import { identityProviderSetting, normalizeIssuer } from "./auth/identity-provider.js";
+import { identityProviderSetting } from "./auth/identity-provider.js";
 import { createMailer, type Mailer, type SmtpTransportFactory } from "./auth/mailer.js";
 import { type Config, trustProxySetting } from "./config.js";
 import { type BackgroundTasks, createBackgroundTasks } from "./contacts/background.js";
@@ -25,6 +25,7 @@ import {
   CLIENT_METADATA_MAX_BYTES,
   CLIENT_METADATA_TIMEOUT_MS,
 } from "./marketplace/client-metadata.js";
+import { DISCOVERY_MAX_BYTES, DISCOVERY_TIMEOUT_MS } from "./marketplace/discovery.js";
 import { statusFetcher } from "./marketplace/status.js";
 import { createStorage, type MediaStorage } from "./media/storage.js";
 import { safeFetchJson } from "./net/safe-fetch.js";
@@ -194,8 +195,6 @@ export async function buildApp(
   const appMailer = mailer ?? email;
   app.decorate("mailer", appMailer);
   const auth = createAuth({ config, db, mailer: appMailer, log: app.log });
-  // Conexão do feed por redirecionamento (#206, até a #333).
-  const marketplaceUrl = normalizeIssuer(config.MARKETPLACE_URL);
   // "Entrar com Google" (#37): IDENTITY_PROVIDER_URL ou o nome antigo, MARKETPLACE_URL (#330).
   const identityProvider = identityProviderSetting(config);
   if (identityProvider.legacyName) {
@@ -398,7 +397,6 @@ export async function buildApp(
     mailer: appMailer,
     baseUrl: config.BASE_URL,
     identityProvider: identityProvider.issuer !== null,
-    marketplaceConnect: marketplaceUrl !== null,
   });
   const updates = createUpdateChecker({
     db,
@@ -431,11 +429,16 @@ export async function buildApp(
     email,
     portals,
     identityProvider: identityProvider.issuer !== null,
-    marketplaceUrl,
     demo: config.DEMO_MODE,
-    ...(fetch ? { fetch } : {}),
-    // Status da aprovação do marketplace (#332), com as proteções de rede da descoberta.
+    // Status da aprovação do marketplace (#332) e descoberta do início pelo painel
+    // (#333), com as proteções de rede de safeFetchJson.
     fetchStatus: statusFetcher(safeFetch, config.NODE_ENV === "production"),
+    fetchDiscovery: (url) =>
+      safeFetch(url, {
+        production: config.NODE_ENV === "production",
+        maxBytes: DISCOVERY_MAX_BYTES,
+        timeoutMs: DISCOVERY_TIMEOUT_MS,
+      }),
     prefix: "/painel",
   });
 

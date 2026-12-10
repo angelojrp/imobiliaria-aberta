@@ -58,7 +58,6 @@ describe("destino depois do login (#274)", () => {
     "/painel/%5cmal.test",
     "/painel/x\r\nlocation: https://mal.test",
     "/\t/mal.test/painel/x",
-    "/painel/marketplace/retorno?code=segredo&state=x",
     `/painel/${"a".repeat(MAX_RETURN_LENGTH)}`,
     "/oauth/token",
     "/oauth/authorize/../token",
