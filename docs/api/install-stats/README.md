@@ -5,7 +5,7 @@ Formato do envio que a instalação faz a `STATS_URL` quando o dono escolhe **In
 ## O envio
 
 - Só sai com a escolha **Informar** do dono, feita no último passo do `/instalar`, no aviso único do Início ou em **Painel → Configurações → Estatísticas anônimas**. Sem resposta, com "Agora não" ou com `STATS_URL` vazia, nenhuma requisição sai.
-- `POST` no endereço exato de `STATS_URL`, com o corpo em JSON (`Content-Type: application/json`) e `User-Agent: open-real-estate`. Sem cookie, `Authorization`, `Referer` nem querystring acrescentada.
+- `POST` no endereço exato de `STATS_URL`, com o corpo em JSON (`Content-Type: application/json`) e `User-Agent: imobiliaria-aberta` (`open-real-estate` nas versões anteriores à [#327](../../adr/adr-015-identidade-do-projeto.md#troca-dos-identificadores-antigos-327); quem recebe aceita os dois). Sem cookie, `Authorization`, `Referer` nem querystring acrescentada.
 - No máximo um envio bem-sucedido por semana (a partir de segunda-feira, horário de Brasília), no primeiro acesso da semana a qualquer página do site, depois da resposta. A semana é reivindicada no banco antes do envio, para dois processos não enviarem duas vezes.
 - Redirecionamento é tratado como erro. Tempo-limite de 5 segundos.
 - **A resposta é ignorada, exceto o status**: um `2xx` conta como recebido; qualquer outro status, erro de rede ou tempo-limite é uma falha, tentada de novo uma hora depois, dentro da mesma semana. O serviço não manda instruções à instalação por esse canal.

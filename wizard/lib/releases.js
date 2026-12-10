@@ -8,7 +8,8 @@
 /**
  * Uma versão publicada, com as marcas das notas e o texto das seções
  * Migrações e Configuração (`notes`, linhas em Markdown com **negrito** e
- * `código`; vazias num release.json anterior à #136).
+ * `código`; vazias num release.json anterior à #136). `zip` é o nome do ZIP
+ * anexado à release (vazio num release.json anterior à #327).
  * @typedef {{ migrations: string[], config: string[] }} ReleaseNotes
  * @typedef {{
  *   tag: string,
@@ -16,6 +17,7 @@
  *   config: boolean,
  *   security: boolean,
  *   notes: ReleaseNotes,
+ *   zip: string,
  * }} Release
  *
  * Resultado da revisão de uma atualização.
@@ -38,6 +40,28 @@
  */
 
 const TAG = /^v(\d+)\.(\d+)\.(\d+)$/;
+
+/**
+ * Prefixos do ZIP da release: o atual e o anterior à troca do nome (#327,
+ * ADR-015). As versões publicadas antes da #327 continuam com o nome antigo.
+ */
+export const ZIP_PREFIX = "imobiliaria-aberta";
+export const LEGACY_ZIP_PREFIX = "open-real-estate";
+
+/** Nome do ZIP de uma versão com o nome antigo (as publicadas antes da #327). */
+export const legacyZipName = (/** @type {string} */ tag) => `${LEGACY_ZIP_PREFIX}-${tag}.zip`;
+
+/**
+ * O nome do ZIP, se for o de uma release dessa versão, com um dos dois prefixos.
+ * @param {unknown} value
+ * @param {string} tag
+ */
+function zipOf(value, tag) {
+  if (typeof value !== "string") return "";
+  return [ZIP_PREFIX, LEGACY_ZIP_PREFIX].some((prefix) => value === `${prefix}-${tag}.zip`)
+    ? value
+    : "";
+}
 
 /**
  * Versão digitada pelo corretor ("0.3.1" ou "v0.3.1") no formato da tag.
@@ -120,6 +144,7 @@ export function parseReleases(value) {
       config: mark("config"),
       security: /** @type {Record<string, unknown>} */ (item).security === true,
       notes: { migrations: lines("migrations"), config: lines("config") },
+      zip: zipOf(/** @type {Record<string, unknown>} */ (item).zip, tag),
     });
   }
   return [...found.values()].sort((a, b) => compareTags(b.tag, a.tag));
@@ -213,12 +238,24 @@ export function configChanges(versions) {
 }
 
 /**
+ * Nome do ZIP de uma versão: o da lista de versões (release.json) ou, sem ele,
+ * o nome antigo, porque só um release.json anterior à #327 não traz o nome e,
+ * nele, todas as versões usavam o nome antigo.
+ * @param {Release[]} releases lista de parseReleases
+ * @param {string} tag
+ */
+export function zipName(releases, tag) {
+  return releases.find((item) => item.tag === tag)?.zip || legacyZipName(tag);
+}
+
+/**
  * Link direto do ZIP de uma versão (o arquivo anexado à release).
  * @param {string} repository dono/nome
  * @param {string} tag
+ * @param {Release[]} releases lista de parseReleases, para o nome do ZIP
  */
-export function zipUrl(repository, tag) {
-  return `https://github.com/${repository}/releases/download/${tag}/open-real-estate-${tag}.zip`;
+export function zipUrl(repository, tag, releases) {
+  return `https://github.com/${repository}/releases/download/${tag}/${zipName(releases, tag)}`;
 }
 
 /**

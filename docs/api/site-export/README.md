@@ -8,7 +8,7 @@ Um arquivo `.zip` (sem ZIP64, métodos "armazenado" ou "deflate") com:
 
 | Entrada | Conteúdo |
 | --- | --- |
-| `manifest.json` | `format` (`open-real-estate/site-export`), `version` (`MAJOR.MINOR`), `appVersion`, `exportedAt`, `siteName` e as contagens (`$defs.Manifest`). |
+| `manifest.json` | `format` (`imobiliaria-aberta/site-export`; a importação também aceita o anterior à [#327](../../adr/adr-015-identidade-do-projeto.md#troca-dos-identificadores-antigos-327), `open-real-estate/site-export`, e uma instalação anterior à #327 não reconhece o novo), `version` (`MAJOR.MINOR`), `appVersion`, `exportedAt`, `siteName` e as contagens (`$defs.Manifest`). |
 | `data.json` | `site`, `team`, `neighborhoods`, `attributes`, `properties` e, desde a 1.1, `demands` (`$defs.Data`). |
 | `media/<uuid>.<jpg\|png\|webp>` | Arquivo original de cada imagem citada em `data.json` pelo campo `file`. |
 

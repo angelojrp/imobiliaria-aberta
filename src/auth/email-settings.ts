@@ -1,7 +1,8 @@
-import { createCipheriv, createDecipheriv, hkdfSync, randomBytes } from "node:crypto";
+import { createCipheriv, createDecipheriv, randomBytes } from "node:crypto";
 import { eq } from "drizzle-orm";
 import type { Database } from "../db/client.js";
 import { appSettings } from "../db/schema.js";
+import { deriveKey, HKDF_SALT, LEGACY_HKDF_SALT } from "./derived-keys.js";
 
 /**
  * Configuração do e-mail de envio feita pelo painel (issue #107), guardada numa
@@ -37,24 +38,28 @@ export interface StoredEmailSettings {
   password: string;
 }
 
-// Parâmetros fixos da derivação e da cifra. Mudar qualquer um exige um formato novo (v2).
-const FORMAT = "v1";
-const HKDF_SALT = "open-real-estate";
+// Parâmetros fixos da derivação e da cifra. Mudar qualquer um exige um formato novo.
+// O v1 usava o nome antigo do projeto no salt e no AAD (ADR-015); desde a #327 o
+// valor novo sai em v2, e o v1 já gravado continua sendo lido até ser salvo de novo.
 const HKDF_INFO = "smtp-password";
-const AAD = Buffer.from(`open-real-estate:${EMAIL_SETTINGS_KEY}:${FORMAT}`);
 const IV_BYTES = 12;
 const TAG_BYTES = 16;
 
-/** Chave AES-256 derivada do AUTH_SECRET (HKDF-SHA256). */
-function deriveKey(secret: string): Buffer {
-  return Buffer.from(hkdfSync("sha256", secret, HKDF_SALT, HKDF_INFO, 32));
-}
+/** Formato atual: o que encryptSecret grava. */
+const FORMAT = "v2";
+const CIPHERS: Record<string, { salt: string; aad: Buffer }> = {
+  v2: { salt: HKDF_SALT, aad: Buffer.from(`imobiliaria-aberta:${EMAIL_SETTINGS_KEY}:v2`) },
+  v1: { salt: LEGACY_HKDF_SALT, aad: Buffer.from(`open-real-estate:${EMAIL_SETTINGS_KEY}:v1`) },
+};
 
-/** Cifra a senha com AES-256-GCM e um IV aleatório: `v1.<iv>.<tag>.<cifra>` em base64url. */
+/** Cifra a senha com AES-256-GCM e um IV aleatório: `v2.<iv>.<tag>.<cifra>` em base64url. */
 export function encryptSecret(plain: string, secret: string): string {
+  const { salt, aad } = CIPHERS[FORMAT] as { salt: string; aad: Buffer };
   const iv = randomBytes(IV_BYTES);
-  const cipher = createCipheriv("aes-256-gcm", deriveKey(secret), iv, { authTagLength: TAG_BYTES });
-  cipher.setAAD(AAD);
+  const cipher = createCipheriv("aes-256-gcm", deriveKey(secret, HKDF_INFO, salt), iv, {
+    authTagLength: TAG_BYTES,
+  });
+  cipher.setAAD(aad);
   const data = Buffer.concat([cipher.update(plain, "utf8"), cipher.final()]);
   return [FORMAT, iv, cipher.getAuthTag(), data]
     .map((part) => (typeof part === "string" ? part : part.toString("base64url")))
@@ -62,20 +67,22 @@ export function encryptSecret(plain: string, secret: string): string {
 }
 
 /**
- * Decifra a senha. Devolve null se o valor estiver corrompido ou se o
- * AUTH_SECRET mudou: a autenticação do GCM falha e o painel pede a senha de novo.
+ * Decifra a senha, em v2 ou no v1 anterior à #327. Devolve null se o valor
+ * estiver corrompido ou se o AUTH_SECRET mudou: a autenticação do GCM falha e o
+ * painel pede a senha de novo.
  */
 export function decryptSecret(value: string, secret: string): string | null {
   const [format, iv, tag, data, ...rest] = value.split(".");
-  if (format !== FORMAT || !iv || !tag || data === undefined || rest.length > 0) return null;
+  const params = format && Object.hasOwn(CIPHERS, format) ? CIPHERS[format] : undefined;
+  if (!params || !iv || !tag || data === undefined || rest.length > 0) return null;
   try {
     const decipher = createDecipheriv(
       "aes-256-gcm",
-      deriveKey(secret),
+      deriveKey(secret, HKDF_INFO, params.salt),
       Buffer.from(iv, "base64url"),
       { authTagLength: TAG_BYTES },
     );
-    decipher.setAAD(AAD);
+    decipher.setAAD(params.aad);
     decipher.setAuthTag(Buffer.from(tag, "base64url"));
     const plain = Buffer.concat([
       decipher.update(Buffer.from(data, "base64url")),

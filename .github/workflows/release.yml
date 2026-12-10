@@ -139,7 +139,10 @@ jobs:
           blob=$(git hash-object -w "$zip")
           entries=$(printf '100644 blob %s\t%s' "$blob" "$name")
           if git fetch --quiet origin dist 2>/dev/null; then
-            prev=$(git ls-tree --name-only FETCH_HEAD | grep -v -x -F "$name" | sort -V | tail -n 1 || true)
+            # A anterior pela versão, não pelo nome: o prefixo do ZIP mudou na #327.
+            prev=$(git ls-tree --name-only FETCH_HEAD | grep -v -x -F "$name" \
+              | sed -n -E 's/^.*-(v[0-9]+\.[0-9]+\.[0-9]+)\.zip$/\1 &/p' \
+              | sort -V | tail -n 1 | cut -d ' ' -f 2- || true)
             if [ -n "$prev" ]; then
               entries=$(printf '%s\n%s' "$entries" "$(git ls-tree FETCH_HEAD -- "$prev")")
             fi

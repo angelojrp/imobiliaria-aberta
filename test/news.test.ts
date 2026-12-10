@@ -7,7 +7,12 @@ import type { PropertyInput } from "../src/catalog/forms.js";
 import { appSettings, marketplaceConnections, newsReads, users } from "../src/db/schema.js";
 import { createManualConnection } from "../src/marketplace/credentials.js";
 import { matchesAudience, type NewsViewer } from "../src/news/audience.js";
-import { NEWS_FEED_FORMAT, type NewsItem, newsFeedJsonSchema } from "../src/news/contract.js";
+import {
+  LEGACY_NEWS_FEED_FORMAT,
+  NEWS_FEED_FORMAT,
+  type NewsItem,
+  newsFeedJsonSchema,
+} from "../src/news/contract.js";
 import {
   FeedRejected,
   NEWS_FEED_KEY,
@@ -69,10 +74,14 @@ function payloadOf(items: unknown[], extra: Record<string, unknown> = {}) {
 
 function envelope(
   payload: string,
-  { key = pair.privateKey, keyId = KEY_ID }: { key?: KeyObject; keyId?: string } = {},
+  {
+    key = pair.privateKey,
+    keyId = KEY_ID,
+    format = NEWS_FEED_FORMAT,
+  }: { key?: KeyObject; keyId?: string; format?: string } = {},
 ) {
   return JSON.stringify({
-    format: NEWS_FEED_FORMAT,
+    format,
     keyId,
     payload,
     signature: sign(null, Buffer.from(payload, "utf8"), key).toString("base64url"),
@@ -106,6 +115,15 @@ describe("assinatura e conferência do feed", () => {
     expect(feed.items.map((entry) => entry.id)).toEqual(["a", "b"]);
     expect(feed.generatedAt).toBe("2026-12-04T12:00:00.000Z");
     expect(feed.dropped).toBe(0);
+  });
+
+  it("aceita o formato novo e o anterior à troca do nome (#327)", () => {
+    expect(NEWS_FEED_FORMAT).toBe("imobiliaria-aberta/signed-json");
+    expect(LEGACY_NEWS_FEED_FORMAT).toBe("ore-signed-json");
+    for (const format of [NEWS_FEED_FORMAT, LEGACY_NEWS_FEED_FORMAT]) {
+      const feed = verifyFeed(envelope(payloadOf([item("a")]), { format }), verifyOptions);
+      expect(feed.items.map((entry) => entry.id)).toEqual(["a"]);
+    }
   });
 
   it("descarta o feed inteiro sem assinatura válida", () => {
@@ -374,7 +392,7 @@ describe("Novidades no painel", async () => {
     expect(call?.init?.headers).toEqual(NEWS_REQUEST_HEADERS);
     expect(call?.init?.headers).toEqual({
       accept: "application/json",
-      "user-agent": "open-real-estate",
+      "user-agent": "imobiliaria-aberta",
     });
     expect(call?.init?.redirect).toBe("error");
     expect(call?.init?.credentials).toBe("omit");

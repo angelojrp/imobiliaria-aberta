@@ -41,7 +41,7 @@ const FUTURE_TOLERANCE_MS = 24 * 60 * 60 * 1000;
 /** Cabeçalhos da busca: só estes, iguais em toda instalação. */
 export const NEWS_REQUEST_HEADERS = {
   accept: "application/json",
-  "user-agent": "open-real-estate",
+  "user-agent": "imobiliaria-aberta",
 } as const;
 
 /** Motivo do descarte, registrado no log sem o conteúdo do feed. */

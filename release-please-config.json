@@ -7,7 +7,7 @@
   "packages": {
     ".": {
       "release-type": "node",
-      "package-name": "open-real-estate",
+      "package-name": "imobiliaria-aberta",
       "initial-version": "0.1.0",
       "changelog-path": "CHANGELOG.md",
       "changelog-sections": [

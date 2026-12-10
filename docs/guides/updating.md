@@ -80,7 +80,7 @@ Use este caminho se a aplicação foi criada a partir do repositório Git.
 
 Use este caminho se a aplicação foi criada a partir de um arquivo ZIP.
 
-1. Na página da versão (o link **Notas da versão** do aviso), baixe o arquivo `open-real-estate-vX.Y.Z.zip` da lista de arquivos (*Assets*). Não use o ZIP do código-fonte gerado automaticamente: ele coloca os arquivos dentro de uma pasta, e a hospedagem não encontra o `package.json`.
+1. Na página da versão (o link **Notas da versão** do aviso), baixe o arquivo `imobiliaria-aberta-vX.Y.Z.zip` da lista de arquivos (*Assets*); nas versões publicadas antes da troca do nome, ele se chama `open-real-estate-vX.Y.Z.zip`. Não use o ZIP do código-fonte gerado automaticamente: ele coloca os arquivos dentro de uma pasta, e a hospedagem não encontra o `package.json`.
 2. No painel da hospedagem, abra a aplicação Node.js e envie o ZIP novo, com as mesmas opções da instalação (Node.js 22 ou 24, build `build`, arquivo de entrada `dist/server.js`).
 3. Aguarde o build terminar.
 

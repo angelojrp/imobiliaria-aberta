@@ -24,6 +24,13 @@ export interface ReleaseMarks {
    * essas linhas e tira delas as variáveis novas, alteradas e removidas.
    */
   notes: { migrations: string[]; config: string[] };
+  /**
+   * Nome do ZIP anexado à release, que o wizard baixa ou manda a hospedagem
+   * montar: `imobiliaria-aberta-vX.Y.Z.zip` desde a #327 e
+   * `open-real-estate-vX.Y.Z.zip` nas versões anteriores. Ausente quando a
+   * release não tem o ZIP.
+   */
+  zip?: string;
 }
 
 /** Release como a API do GitHub devolve (só os campos usados). */
@@ -32,6 +39,18 @@ export interface RawRelease {
   body?: string | null;
   draft?: boolean;
   prerelease?: boolean;
+  assets?: { name?: string }[] | null;
+}
+
+/** Prefixos do ZIP da release: o atual e o anterior à troca do nome (#327). */
+const ZIP_PREFIXES = ["imobiliaria-aberta", "open-real-estate"];
+
+/** O ZIP da versão entre os arquivos da release; o de nome novo, se houver os dois. */
+function releaseZip(release: RawRelease): string | undefined {
+  const names = new Set((release.assets ?? []).map((asset) => asset.name));
+  return ZIP_PREFIXES.map((prefix) => `${prefix}-${release.tag_name}.zip`).find((name) =>
+    names.has(name),
+  );
 }
 
 /**
@@ -97,12 +116,14 @@ export function releaseMarks(release: RawRelease): ReleaseMarks {
   const lines = (release.body ?? "").replace(/\r\n?/g, "\n").split("\n");
   const migrations = section(lines, "Migrações");
   const config = section(lines, "Configuração");
+  const zip = releaseZip(release);
   return {
     tag: release.tag_name,
     migrations: migrations !== null,
     config: config !== null,
     security: section(lines, "Segurança") !== null,
     notes: { migrations: migrations ?? [], config: config ?? [] },
+    ...(zip ? { zip } : {}),
   };
 }
 

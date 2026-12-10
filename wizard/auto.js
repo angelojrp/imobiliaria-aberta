@@ -23,7 +23,7 @@ import {
   loadProgress,
   saveProgress,
 } from "./lib/progress.js";
-import { normalizeTag, notesUrl, reviewRollback, reviewUpdate } from "./lib/releases.js";
+import { normalizeTag, notesUrl, reviewRollback, reviewUpdate, zipName } from "./lib/releases.js";
 
 export { UPDATE_GUIDE };
 
@@ -85,6 +85,7 @@ function emptyProgress() {
     domain: "",
     siteName: "",
     tag: "",
+    zip: "",
     dist: "",
     repository: "",
     username: "",
@@ -666,6 +667,7 @@ export function createAutomatic(deps) {
       fromTag: offer.live,
       fromArchive: offer.site.archive,
       tag: offer.target.version,
+      zip: zipName(release.releases, offer.target.version),
       toArchive: offer.target.archive,
       dist: release.dist,
       repository: release.repository,
@@ -924,6 +926,7 @@ export function createAutomatic(deps) {
       domain: target.domain,
       siteName: target.siteName,
       tag: release.tag,
+      zip: zipName(release.releases, release.tag),
       dist: release.dist,
       repository: release.repository,
     };
@@ -944,6 +947,7 @@ export function createAutomatic(deps) {
       fromTag: from,
       fromArchive: site.archive,
       tag: release.tag,
+      zip: zipName(release.releases, release.tag),
       dist: release.dist,
       repository: release.repository,
     };
@@ -1078,6 +1082,7 @@ export function createAutomatic(deps) {
       guided: false,
       backupConfirmed: false,
       tag: release.tag,
+      zip: zipName(release.releases, release.tag),
       dist: release.dist,
       repository: release.repository,
     };
@@ -1154,6 +1159,7 @@ export function createAutomatic(deps) {
       ) {
         addLog(`Versão atualizada de ${progress.tag} para ${release.tag}.`);
         progress.tag = release.tag;
+        progress.zip = zipName(release.releases, release.tag);
         progress.dist = release.dist;
         progress.repository = release.repository;
         save();

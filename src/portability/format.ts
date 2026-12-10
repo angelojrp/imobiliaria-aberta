@@ -32,7 +32,15 @@ import { APPEARANCES } from "../site/settings.js";
  * fora). Tirar um campo, mudar o tipo ou o sentido sobe o MAJOR, e a instalação
  * mais antiga recusa o pacote pedindo para atualizar.
  */
-export const EXPORT_FORMAT = "open-real-estate/site-export";
+export const EXPORT_FORMAT = "imobiliaria-aberta/site-export";
+/**
+ * Formato dos pacotes exportados antes da troca do nome (#327, ADR-015): a
+ * importação continua aceitando. Uma instalação anterior à #327 não reconhece
+ * o formato novo.
+ */
+export const LEGACY_EXPORT_FORMAT = "open-real-estate/site-export";
+/** Formatos que a importação aceita. */
+export const IMPORT_FORMATS: readonly string[] = [EXPORT_FORMAT, LEGACY_EXPORT_FORMAT];
 export const EXPORT_VERSION = "1.4";
 export const EXPORT_MAJOR = 1;
 
@@ -297,7 +305,9 @@ export const ExportEnvelope = Type.Object({
 
 export const ExportManifest = Type.Object(
   {
-    format: Type.Literal(EXPORT_FORMAT, { description: "Identifica o pacote." }),
+    format: Type.Union([Type.Literal(EXPORT_FORMAT), Type.Literal(LEGACY_EXPORT_FORMAT)], {
+      description: `Identifica o pacote: "${EXPORT_FORMAT}" (o que a exportação grava) ou o anterior, "${LEGACY_EXPORT_FORMAT}" (só lido).`,
+    }),
     version: Type.String({
       pattern: "^[0-9]+\\.[0-9]+$",
       description: "Versão do formato, MAJOR.MINOR.",

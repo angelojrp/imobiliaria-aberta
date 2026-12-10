@@ -53,7 +53,7 @@ No painel da hospedagem, crie uma aplicação Node.js para o domínio do site:
 
 | Opção | Valor |
 | --- | --- |
-| Origem | O repositório Git do projeto (ou o seu fork), branch `main`, ou o arquivo `open-real-estate-vX.Y.Z.zip` da versão mais recente, na lista de arquivos (*Assets*) da página de versões do projeto |
+| Origem | O repositório Git do projeto (ou o seu fork), branch `main`, ou o arquivo `imobiliaria-aberta-vX.Y.Z.zip` da versão mais recente (`open-real-estate-vX.Y.Z.zip` nas versões publicadas antes da troca do nome), na lista de arquivos (*Assets*) da página de versões do projeto |
 | Versão do Node.js | 22 ou 24 |
 | Instalação de dependências | `npm install` ou `npm ci`, **com** as dependências de desenvolvimento |
 | Script de build | `build` |

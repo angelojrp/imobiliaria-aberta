@@ -82,9 +82,9 @@ describe("regras das estatísticas", () => {
     expect(request("HEAD")).toBe(false);
     expect(request("GET", { "sec-purpose": "prefetch;prerender" })).toBe(false);
     expect(request("GET", { purpose: "prefetch" })).toBe(false);
-    expect(request("GET", { cookie: "__Secure-ore.session_token=abc" })).toBe(false);
-    expect(request("GET", { cookie: "a=1; ore.session_token=abc" })).toBe(false);
-    expect(request("GET", { cookie: "ore.csrf=abc" })).toBe(true);
+    expect(request("GET", { cookie: "__Secure-imobiliaria-aberta.session_token=abc" })).toBe(false);
+    expect(request("GET", { cookie: "a=1; imobiliaria-aberta.session_token=abc" })).toBe(false);
+    expect(request("GET", { cookie: "imobiliaria-aberta.csrf=abc" })).toBe(true);
   });
 
   it("usa o dia de Brasília, guarda 180 dias e monta os períodos", () => {

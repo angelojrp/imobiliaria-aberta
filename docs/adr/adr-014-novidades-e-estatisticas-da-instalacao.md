@@ -53,7 +53,7 @@ Os dois endereços começam **vazios** enquanto o serviço do projeto não estiv
 A requisição ao feed é um `GET` no endereço de `NEWS_FEED_URL` **exatamente como configurado**:
 
 - sem querystring acrescentada pela aplicação, sem cookie, sem `Authorization` e sem `Referer`;
-- `User-Agent: open-real-estate`, **sem a versão** (a segmentação por versão é local, [seção 4](#4-novidades-segmentação-local));
+- `User-Agent: open-real-estate` (`imobiliaria-aberta` desde a [#327](adr-015-identidade-do-projeto.md#troca-dos-identificadores-antigos-327)), **sem a versão** (a segmentação por versão é local, [seção 4](#4-novidades-segmentação-local));
 - sem `If-None-Match` nem `If-Modified-Since`: um `ETag` ou uma data escolhidos pelo servidor serviriam de identificador. O feed é pequeno e vem inteiro a cada busca;
 - `redirect: "error"`, tempo-limite de 3 segundos e resposta de no máximo 256 KiB.
 
@@ -74,6 +74,7 @@ O feed chega num envelope:
 }
 ```
 
+- `format` passou a ser `imobiliaria-aberta/signed-json` na [#327](adr-015-identidade-do-projeto.md#troca-dos-identificadores-antigos-327); a instalação aceita os dois.
 - `payload` é o feed em JSON **como texto**. A assinatura vale para os bytes UTF-8 desse texto, sem canonicalização: a instalação confere a assinatura antes de fazer o parse do conteúdo.
 - A chave pública fica **na aplicação**, identificada por `keyId`. Há no máximo duas aceitas ao mesmo tempo, para trocar de chave sem parar o feed: uma versão acrescenta a nova, o serviço passa a assinar com ela, e uma versão seguinte retira a antiga. Se a chave privada vazar, uma versão com a marca de segurança retira a chave pública dela.
 - A verificação usa o `node:crypto` (`verify` com chave Ed25519), sem dependência nova.
@@ -142,7 +143,7 @@ Sem a escolha "Informar", **nenhuma requisição de estatística sai da instala�
 
 **Envio.** Um `POST` em JSON para `STATS_URL`, no primeiro acesso da semana (a partir de segunda-feira, horário de Brasília), depois da resposta:
 
-- sem cookie, sem `Authorization`, sem `Referer`, com `User-Agent: open-real-estate`, `redirect: "error"` e tempo-limite de 5 segundos;
+- sem cookie, sem `Authorization`, sem `Referer`, com `User-Agent: open-real-estate` (`imobiliaria-aberta` desde a [#327](adr-015-identidade-do-projeto.md#troca-dos-identificadores-antigos-327)), `redirect: "error"` e tempo-limite de 5 segundos;
 - a semana é reivindicada no banco antes do envio (escrita condicional em `app_settings`), para dois processos não enviarem duas vezes;
 - **a resposta é ignorada**, exceto o status: o serviço não manda instruções à instalação por esse canal. Uma falha vai para o log sem o conteúdo e é tentada de novo depois de uma hora, dentro da mesma semana;
 - uma semana sem nenhum acesso ao site não tem envio. Uma falha nunca afeta o site.

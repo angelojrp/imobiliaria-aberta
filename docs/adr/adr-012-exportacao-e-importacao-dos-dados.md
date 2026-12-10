@@ -26,7 +26,7 @@ O [mapeamento VRSync e RESO](../research/vrsync-reso-mapping.md#questões-em-abe
 
 A exportação é um arquivo `.zip` com:
 
-- `manifest.json`: formato (`open-real-estate/site-export`), versão do formato, versão do Open Real Estate, data e contagens;
+- `manifest.json`: formato (`open-real-estate/site-export`; `imobiliaria-aberta/site-export` desde a [#327](adr-015-identidade-do-projeto.md#troca-dos-identificadores-antigos-327), que continua importando o anterior), versão do formato, versão do Open Real Estate, data e contagens;
 - `data.json`: identidade do site, equipe, bairros, campos adicionais e imóveis, cada um com as ofertas, os valores dos campos e as fotos;
 - `media/<chave>`: o arquivo original de cada imagem citada.
 

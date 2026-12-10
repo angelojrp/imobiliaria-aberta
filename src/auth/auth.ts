@@ -24,7 +24,7 @@ export const AUTH_BASE_PATH = "/api/auth";
  * Cabeçalho interno com o IP do visitante, calculado pelo Fastify (TRUST_PROXY).
  * A ponte com o Better Auth descarta qualquer valor enviado pelo cliente.
  */
-export const CLIENT_IP_HEADER = "x-ore-client-ip";
+export const CLIENT_IP_HEADER = "x-imobiliaria-aberta-client-ip";
 
 /** Validade do link de acesso por e-mail. */
 export const MAGIC_LINK_TTL_SECONDS = 15 * 60;
@@ -117,7 +117,7 @@ export function createAuth({ config, db, mailer, log }: AuthDeps) {
     rateLimit: { enabled: false },
     advanced: {
       useSecureCookies: isSecureBaseUrl(config),
-      cookiePrefix: "ore",
+      cookiePrefix: "imobiliaria-aberta",
       database: { generateId: "uuid" },
       ipAddress: { ipAddressHeaders: [CLIENT_IP_HEADER] },
     },
