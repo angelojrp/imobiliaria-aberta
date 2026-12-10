@@ -5,7 +5,7 @@ import { findCity } from "../src/catalog/places.js";
 import {
   appSettings,
   demands,
-  marketplaceCredentials,
+  marketplaceConnections,
   offers,
   properties,
 } from "../src/db/schema.js";
@@ -18,7 +18,7 @@ import {
 } from "../src/demands/demands.js";
 import { type DemandInput, parseDemand } from "../src/demands/forms.js";
 import { type Demand, isShareable, shareableDemand } from "../src/demands/model.js";
-import { createConnection, revokeConnection } from "../src/marketplace/credentials.js";
+import { createManualConnection, revokeConnection } from "../src/marketplace/credentials.js";
 import { identityRows } from "../src/site/settings.js";
 import {
   browse,
@@ -184,13 +184,13 @@ describe("demandas no painel (#28)", async () => {
   let bia: SeededBroker;
   let caio: SeededBroker;
   afterAll(async () => {
-    await db.delete(marketplaceCredentials);
+    await db.delete(marketplaceConnections);
     await resetCatalogData(db);
     await app.close();
   });
 
   beforeEach(async () => {
-    await db.delete(marketplaceCredentials);
+    await db.delete(marketplaceConnections);
     await resetCatalogData(db);
     await resetAuthData(db);
     mailer.messages.length = 0;
@@ -520,7 +520,8 @@ describe("demandas no painel (#28)", async () => {
 
     // Sem a conexão do dono, nada sai.
     expect(await listShareableDemands(db)).toEqual([]);
-    await createConnection(db, users.owner.id);
+    const connection = await createManualConnection(db, users.owner.id, "Portal Exemplo");
+    if (connection === "limit") throw new Error("limite");
     const list = await listShareableDemands(db);
     expect(list.map((item) => item.id)).toEqual([shared]);
     const text = JSON.stringify(list);
@@ -534,7 +535,7 @@ describe("demandas no painel (#28)", async () => {
     expect(await listShareableDemands(db)).toEqual([]);
     await setDemandStatus(db, ownerActor(), shared, "active");
     expect(await listShareableDemands(db)).toHaveLength(1);
-    await revokeConnection(db);
+    await revokeConnection(db, connection.id);
     expect(await listShareableDemands(db)).toEqual([]);
   });
 

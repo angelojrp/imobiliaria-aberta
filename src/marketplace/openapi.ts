@@ -6,7 +6,6 @@ import {
   type FeedData,
   FeedError,
 } from "./contract.js";
-import { TOKEN_PREFIX } from "./credentials.js";
 
 /**
  * Documento OpenAPI 3.1 do feed do marketplace (#27), gerado dos schemas de
@@ -177,7 +176,7 @@ export function feedOpenApi() {
       description: [
         "Feed autenticado das ofertas que o dono do site autorizou divulgar (ADR-004).",
         "Cada instalação é um site próprio: o endereço do servidor é o do site.",
-        `A chave começa com \`${TOKEN_PREFIX}\` e é de somente leitura. A instalação a entrega ao marketplace quando o dono aprova a conexão (redirecionamento), ou o dono a gera no painel (Marketplace) e a cola no marketplace.`,
+        "A chave é de somente leitura e opaca: trate-a como um texto de até 255 caracteres, sem conferir prefixo nem formato. Cada conexão tem a própria chave, e desligar uma não afeta as outras. A instalação a entrega ao marketplace na conexão automática, ou o dono cria uma conexão manual no painel (Marketplace) e cola a chave no marketplace.",
         "Versionamento: o caminho leva o MAJOR; `version`, no corpo, leva MAJOR.MINOR. Um MINOR novo só acrescenta campos opcionais; ignore campos desconhecidos.",
         "Valores em centavos de real; datas em ISO 8601 (UTC); campos sem valor vêm `null`.",
       ].join("\n\n"),

@@ -30,10 +30,12 @@ src/
   owners/          proprietário e autorização de venda (#171, ADR-011): vocabulário e formulário (model.ts), acesso e banco (owners.ts); relatório ao proprietário por link privado (#177): chave, validade e contagens (report.ts)
   pending/         pendências do Início e resumo semanal (#156): regras (model.ts), grupos e prazo (pending.ts), envio do resumo (digest.ts)
   updates/         versão instalada e consulta das versões publicadas (releases.ts)
-  marketplace/     feed do marketplace (#27): contrato (contract.ts), chave e escolha das ofertas (credentials.ts), conexão por redirecionamento (connect.ts), montagem (feed.ts), OpenAPI (openapi.ts)
+  net/             busca de documentos JSON em endereços de terceiros, com proteção de rede (#337): `safeFetchJson`, erros tipados e conferência do IP (safe-fetch.ts)
+  marketplace/     feed do marketplace (#27): contrato (contract.ts), conexões e a chave de cada uma (credentials.ts, #331), início da conexão pelo painel (discovery.ts, #333), montagem (feed.ts), OpenAPI (openapi.ts), schemas do protocolo de conexão a marketplaces (protocol.ts, ADR-019)
   portability/     exportação e importação dos dados do site (#25): formato (format.ts), ZIP (zip.ts), pacote (export.ts), importação (import.ts)
   demo/            site de demonstração (ADR-017): restauração (restore.ts), perfis fictícios (profiles.ts), movimento do painel (sample.ts) e gravações liberadas (policy.ts); o hook e a página de entrada ficam em routes/demo.tsx
   demands/         demandas de compra ou aluguel (#28): estados, visibilidade e projeção para compartilhar (model.ts), formulário (forms.ts), consultas e porta única de saída (demands.ts)
+  agents/          consultas de agentes de IA por MCP (#30, ADR-018): contrato das ferramentas (contract.ts), consultas (queries.ts), protocolo (mcp.ts) e acesso ligado pelo dono (settings.ts)
   portals/         feed VRSync para os portais (#174): endereço com a chave derivada (keys.ts), pendências e XML (vrsync.ts)
   routes/          um plugin por área (health.ts, theme.ts, identity.ts, installer.tsx, login.tsx, photos.ts, panel/, ...)
   views/           componentes TSX compartilhados (layout, formulários)
@@ -160,9 +162,9 @@ A autenticação usa o **Better Auth** (adaptador Drizzle, plugins de link por e
 | Envio de e-mail (opcional): configuração ativa, SMTP_* ou painel | [`src/auth/mailer.ts`](../../src/auth/mailer.ts) |
 | Configuração do e-mail de envio no banco, com a senha cifrada | [`src/auth/email-settings.ts`](../../src/auth/email-settings.ts) |
 | Etapa "E-mail de envio" (`/painel/email` e `/instalar/email`) | [`src/routes/email-settings.tsx`](../../src/routes/email-settings.tsx) e [`src/routes/panel/email.tsx`](../../src/routes/panel/email.tsx) |
-| "Entrar com Google" pela conta do marketplace (#37): provider OIDC, vínculo e desvínculo | [`src/auth/marketplace-login.ts`](../../src/auth/marketplace-login.ts), `/entrar/marketplace` em [`src/routes/login.tsx`](../../src/routes/login.tsx) e `/painel/seguranca/marketplace/*` em [`src/routes/panel/security.tsx`](../../src/routes/panel/security.tsx) |
+| "Entrar com Google" pelo provedor de identidade (#37, #330): provider OIDC, vínculo e desvínculo | [`src/auth/identity-provider.ts`](../../src/auth/identity-provider.ts), `/entrar/google` em [`src/routes/login.tsx`](../../src/routes/login.tsx) e `/painel/seguranca/google/*` em [`src/routes/panel/security.tsx`](../../src/routes/panel/security.tsx) |
 
-**Entrar com Google (#37).** Só existe com `MARKETPLACE_URL`. A conta do marketplace entra no painel apenas depois que a própria pessoa a vincula em Minha conta (sessão de até 1 dia); nunca cria usuário nem é ligada pelo e-mail. Para mexer no fluxo, mude a configuração do provider em `marketplace-login.ts` ou do `accountLinking` em `auth.ts`; não reabra os endpoints HTTP do Better Auth listados em `disabledPaths`. Leve o navegador à autorização com `sendMarketplaceRedirect` ([`src/views/marketplace-redirect.tsx`](../../src/views/marketplace-redirect.tsx)), nunca com `reply.redirect`: o `form-action` da CSP é só `'self'` e o navegador o confere em cada salto do formulário. Os testes usam o provedor falso de [`test/fake-marketplace.ts`](../../test/fake-marketplace.ts), com id_token assinado de verdade.
+**Entrar com Google (#37, #330).** Só existe com `IDENTITY_PROVIDER_URL` ou, vazia, com o nome antigo `MARKETPLACE_URL` (regra em `identityProviderSetting`). O provedor de identidade não é marketplace: não use "marketplace" em texto do painel sobre a entrada com Google. A conta Google entra no painel apenas depois que a própria pessoa a vincula em Minha conta (sessão de até 1 dia); nunca cria usuário nem é ligada pelo e-mail. Para mexer no fluxo, mude a configuração do provider em `identity-provider.ts` ou do `accountLinking` em `auth.ts`; não reabra os endpoints HTTP do Better Auth listados em `disabledPaths`. Não troque `IDENTITY_PROVIDER_ID` (`"marketplace"`): é o `providerId` dos vínculos gravados e define o retorno que o provedor confere ([ADR-003](../../docs/adr/adr-003-autenticacao-do-painel.md#revisão-de-2026-12-09)). Leve o navegador à autorização com `sendExternalRedirect` ([`src/views/external-redirect.tsx`](../../src/views/external-redirect.tsx)), nunca com `reply.redirect`: o `form-action` da CSP é só `'self'` e o navegador o confere em cada salto do formulário. Os testes ([`test/identity-provider.test.ts`](../../test/identity-provider.test.ts)) usam o provedor falso de [`test/fake-identity-provider.ts`](../../test/fake-identity-provider.ts), com id_token assinado de verdade. Ele não faz papel de marketplace: o marketplace da conexão do feed é um cliente OAuth de verdade (`openid-client`).
 
 ### Tela nova do painel ([ADR-008](../../docs/adr/adr-008-identidade-visual.md), #69)
 
@@ -213,8 +215,8 @@ Use em toda mudança que envolva autenticação, formulários, upload, dados pes
 - [ ] Rota nova do catálogo com o imóvel na URL fica dentro de `catalogRoutes` (ou de um plugin registrado por ele), para passar por `canManageProperty`, e entra na lista de rotas de `test/broker.test.ts`.
 - [ ] Instalador exige o código de instalação, e as mensagens das verificações de ambiente não expõem erros brutos, caminhos nem o `Host` da requisição. Só a requisição que criou o primeiro dono, ou a retomada com o código (antes da primeira passkey e nas 24 horas seguintes), abre a sessão dele.
 - [ ] Link de acesso de uso único, com validade curta, guardado como hash e sem o token no log (nem o texto do e-mail, quando o envio está desligado em produção).
-- [ ] Destino depois do login (`?voltar=`, #274) lido só por `safeReturnTo`: caminho de `/painel/`, nunca outra origem nem o retorno da conexão com o marketplace.
-- [ ] Entrada por provedor externo (marketplace, #37): só conta vinculada explicitamente, sem cadastro nem vínculo pelo e-mail; id_token conferido pelas chaves do provedor, com nonce e PKCE; o acesso local não depende do provedor estar no ar.
+- [ ] Destino depois do login (`?voltar=`, #274) lido só por `safeReturnTo`: caminho de `/painel/` ou o pedido de autorização de um marketplace (`/oauth/authorize`, #323), nunca outra origem.
+- [ ] Entrada por provedor de identidade (#37, #330): só conta vinculada explicitamente, sem cadastro nem vínculo pelo e-mail; id_token conferido pelas chaves do provedor, com nonce e PKCE; o acesso local não depende do provedor estar no ar.
 
 **Entrada e saída**
 
@@ -249,12 +251,21 @@ Use em toda mudança que envolva autenticação, formulários, upload, dados pes
 
 **Feed do marketplace**
 
-- [ ] Credencial de somente leitura, guardada como hash, revogável ([§8.5](#85-feed-do-marketplace-27)).
-- [ ] Conexão por redirecionamento (#206): só o dono; `state` de uso único, ligado ao dono e com validade; PKCE S256; entrega da chave só à origem de `MARKETPLACE_URL`, sem seguir redirecionamentos; chave fora da tela, da URL e do log.
+- [ ] Credencial de somente leitura, guardada como hash, revogável por conexão sem afetar as outras; até 10 conexões, uma por origem, ativadas só por `activateConnectionKey` ([§8.5](#85-feed-do-marketplace-27)).
+- [ ] Início da conexão pelo painel (#333, `POST /painel/marketplace/iniciar`): só o dono, com CSRF; o endereço digitado vira origem `https` (sem usuário e senha) e o documento de descoberta vem só por `safeFetchJson`, conferido pelo schema, pela versão e pela origem de `client_id` e `connect_uri`; o navegador sai só pela página de passagem; nada é gravado nem enviado do site ao marketplace nesse passo; o erro na tela é a mensagem fixa de `discoveryRefusalMessage`.
+- [ ] Conexões por OAuth ([ADR-019](../../docs/adr/adr-019-conexao-a-marketplaces-por-oauth.md), #323): sessão do dono conferida antes de ler o pedido e a equipe recusada sem voltar ao marketplace; consentimento com CSRF, `frame-ancestors 'none'` e `no-store`; volta ao marketplace só pela página de passagem; código de uso único, até 1 minuto, guardado como hash e ligado ao `client_id`, `redirect_uri`, `code_challenge` e dono; reuso revoga a chave emitida com ele; `redirect_uri` idêntico ao do documento do cliente; uma chave por origem; `connection_token` cifrado e fora da tela e do log; limites de pendentes (por origem), de conexões e de pedidos por código, por chave e por sessão, nunca só pelo IP, que sem `TRUST_PROXY` é o mesmo para todos (#350) ([§8.5](#conexões-a-marketplaces-adr-019)).
+- [ ] Documento buscado em endereço que um terceiro informa (cliente OAuth, marketplace, status da aprovação, descoberta; #337): só por `safeFetchJson` de [`src/net/safe-fetch.ts`](../../src/net/safe-fetch.ts), nunca por `fetch` direto. O módulo recusa o que não é `https`, o redirecionamento e IP privado, local ou reservado (conferido depois do DNS, na conexão), e limita tempo (5 s), tamanho (256 KiB) e tipo (JSON). Trate `SafeFetchError` pelo `code` e mostre `safeFetchMessage(code)`, nunca o erro bruto. `localDoubles` é só para teste: passe `production: config.NODE_ENV === "production"` e a busca falha em produção. O conteúdo é conferido pelo schema de `src/marketplace/protocol.ts` e mostrado como texto.
+- [ ] Status da aprovação (#332): o `connection_token` só é decifrado dentro de `refreshConnectionStatus` e só vai no `Authorization` de `safeFetchJson`, para o endereço de status da própria origem da conexão (conferida de novo, `https`); `message` como texto e `action_url` só por `safeActionUrl`; a falha não muda a conexão; o resultado de uma autorização antiga não revoga a chave nova; nem o token nem a chave vão para a tela, a URL ou o log.
 - [ ] Só ofertas autorizadas e sem dados internos nem dados de terceiros (proprietário, contatos, visitas, alertas): leitura por `listPublishedOffers({ marketplace: true })` e resposta pelo schema do contrato.
 - [ ] Limite de requisições por credencial.
 - [ ] Demandas (#28): leitura para fora do painel só por `listShareableDemands`, que exige a conexão ativa, a demanda ativa e a visibilidade `marketplace`, e nunca leva nome, contato, observações nem autor ([§8.8](#88-demandas-de-compra-ou-aluguel-28)).
 - [ ] Feed dos portais (#174): chave só na querystring, nunca guardada nem no log, revogável pela tela; resposta 404 para chave errada ou trocada; leitura só por `listPortalOffers` e pendências por `offerIssues` ([§8.6](#86-feed-para-os-portais-174)).
+
+**Agentes de IA ([ADR-018](../../docs/adr/adr-018-consultas-de-agentes-de-ia.md))**
+
+- [ ] Acesso desligado por padrão; desligado, `/mcp` responde 404 ([§8.11](#811-consultas-de-agentes-de-ia-30)).
+- [ ] Ferramenta só de leitura e só com o que o site mostra: ofertas por `listPublishedOffers({ agents: true })`, sem dados internos nem de terceiros. O teste-sentinela chama toda ferramenta.
+- [ ] Mesma recusa para a oferta oculta, fora do ar e inexistente.
 
 **Site de demonstração ([ADR-017](../../docs/adr/adr-017-site-de-demonstracao.md))**: só com `DEMO_MODE`. Operação no [handbook de infra](handbook-infra.md#8-site-de-demonstração).
 
@@ -496,30 +507,57 @@ O Início do painel lista o que fazer hoje, e quem quiser recebe toda segunda um
 
 ## 8.5. Feed do marketplace (#27)
 
-Regras e porquê no [ADR-004](../../docs/adr/adr-004-conexao-com-o-marketplace.md#atualização--implementação-do-lado-da-instalação-27). Contrato para quem consome em [`docs/api/`](../../docs/api/README.md).
+Regras e porquê no [ADR-004](../../docs/adr/adr-004-conexao-com-o-marketplace.md#atualização--implementação-do-lado-da-instalação-27). Contrato para quem consome em [`docs/api/`](../../docs/api/README.md). A forma de conectar muda com o [ADR-019](../../docs/adr/adr-019-conexao-a-marketplaces-por-oauth.md): vários marketplaces pelo OAuth 2.0, uma chave por origem ([abaixo](#conexões-a-marketplaces-adr-019)).
 
 | Peça | Onde |
 | --- | --- |
 | Schemas do contrato (`Feed`, `FeedOffer`...), `FEED_VERSION`, `FEED_PATH` e o limite | [`src/marketplace/contract.ts`](../../src/marketplace/contract.ts) |
-| Chave (`createConnection`, `activateToken`, `revokeConnection`, `verifyToken`, `bearerToken`) | [`src/marketplace/credentials.ts`](../../src/marketplace/credentials.ts) |
-| Conexão por redirecionamento (#206): descoberta, pedido com `state` e PKCE, consumo do pedido e entrega da chave | [`src/marketplace/connect.ts`](../../src/marketplace/connect.ts) |
+| Conexões e chaves (`listConnections`, `hasActiveConnection`, `activateConnectionKey`, `createManualConnection`, `revokeConnection`, `adoptLegacyConnections`, `verifyToken`, `bearerToken`) | [`src/marketplace/credentials.ts`](../../src/marketplace/credentials.ts) |
+| Início pelo painel (#333): endereço do marketplace (`marketplaceOrigin`), descoberta (`discoverMarketplace`, `checkDiscovery`), `connectUrl` e as mensagens de recusa (`discoveryRefusalMessage`) | [`src/marketplace/discovery.ts`](../../src/marketplace/discovery.ts) |
 | Montagem do feed (`loadFeed`, `feedOffer`) | [`src/marketplace/feed.ts`](../../src/marketplace/feed.ts) |
 | OpenAPI e exemplo (`feedOpenApi`, `FEED_EXAMPLE`); saída em `docs/api/` por `npm run feed:openapi` | [`src/marketplace/openapi.ts`](../../src/marketplace/openapi.ts) |
 | Rota `GET /api/marketplace/v1/offers` | [`src/routes/marketplace-feed.ts`](../../src/routes/marketplace-feed.ts) |
-| Tela `/painel/marketplace` (só o dono) e o bloco na tela Usuários | [`src/routes/panel/marketplace.tsx`](../../src/routes/panel/marketplace.tsx) e [`src/routes/panel/users.tsx`](../../src/routes/panel/users.tsx) |
+| Tela `/painel/marketplace` (só o dono): lista das conexões (`ConnectionList`), conexão manual com nome e Desligar por conexão; a mesma lista na tela Usuários | [`src/routes/panel/marketplace.tsx`](../../src/routes/panel/marketplace.tsx) e [`src/routes/panel/users.tsx`](../../src/routes/panel/users.tsx) |
 | Escolha das ofertas em Portais e Marketplace (#274): `SharingForm` agrupa por situação; `saveSharing` grava só as que estavam na tela | [`src/views/sharing.tsx`](../../src/views/sharing.tsx) e [`src/routes/panel/sharing.ts`](../../src/routes/panel/sharing.ts) |
-| Tabelas `marketplace_credentials` e `marketplace_connection_requests`, coluna `offers.share_on_marketplace` | [`src/db/schema.ts`](../../src/db/schema.ts) |
+| Tabela das conexões (`marketplaceConnections`, sobre `marketplace_credentials`), `marketplace_authorizations` e coluna `offers.share_on_marketplace` | [`src/db/schema.ts`](../../src/db/schema.ts) |
+| Conversão da chave de antes da #331 em conexão migrada, a cada inicialização | `runMigrations` em [`src/db/migrate.ts`](../../src/db/migrate.ts) |
+| Schemas do protocolo de conexão (`ClientMetadata`, `InstallationMetadata`, `ConnectionStatus`...), constantes e limites; JSON Schema em `docs/api/marketplace/` por `npm run marketplace:schema` | [`src/marketplace/protocol.ts`](../../src/marketplace/protocol.ts) |
+| Documento do cliente (#323): busca (`loadClientMetadata`), conferência (`checkClientMetadata`: schema, versão, `client_id` idêntico, cliente público, origens, `redirect_uri` idêntico), escopo concedido (`grantedScope`) e mensagens da tela (`clientRefusalMessage`) | [`src/marketplace/client-metadata.ts`](../../src/marketplace/client-metadata.ts) |
+| Servidor de autorização (#323): metadados (`installationMetadata`, `protectedResourceMetadata`), pedidos (`openAuthorization`, `findOpenAuthorization`, `denyAuthorization`), código (`issueAuthorizationCode`), troca (`exchangeAuthorizationCode`, `pkceMatches`) e revogação (`revokeByMarketplace`) | [`src/marketplace/authorization.ts`](../../src/marketplace/authorization.ts) |
+| Rotas `/.well-known/oauth-authorization-server`, `/.well-known/oauth-protected-resource`, `/oauth/authorize` (GET e POST), `/oauth/token` e `/oauth/revoke`; tela de consentimento e recusas | [`src/routes/oauth.tsx`](../../src/routes/oauth.tsx) e [`src/views/marketplace-consent.tsx`](../../src/views/marketplace-consent.tsx) |
+| Tabela dos pedidos de autorização (`marketplaceAuthorizations`, migração 0037) | [`src/db/schema.ts`](../../src/db/schema.ts) |
+| Status da aprovação (#332): consulta e gravação (`refreshConnectionStatus`, `refreshDueStatuses`), o cliente HTTP (`statusFetcher`), as recusadas ou encerradas (`listEndedConnections`, `dismissEndedConnection`) e os textos da tela (`ageLabel`, `safeActionUrl`) | [`src/marketplace/status.ts`](../../src/marketplace/status.ts) |
 
 ### Faça / não faça
 
 - **Faça:** leia as ofertas do feed só por `listPublishedOffers(db, { marketplace: true })`, que soma o filtro de divulgação ao de publicada e disponível e já corta a localização.
 - **Faça:** um campo novo no feed entra primeiro no schema de `contract.ts`, como opcional (`null` quando sem valor), sobe o MINOR de `FEED_VERSION` e regenera o OpenAPI (`npm run feed:openapi`). O teste falha se o arquivo de `docs/api/` ficar diferente.
-- **Faça:** mude a chave só por `createConnection`, `activateToken` e `revokeConnection`. No copiar e colar, a chave em texto só existe na resposta do `POST /painel/marketplace/conectar`, que renderiza a página (o painel manda `no-store`). No redirecionamento (#206), só existe no corpo do `POST` ao `feed_credential_endpoint`, e só é ativada depois do `2xx`.
-- **Faça:** no retorno do redirecionamento, consuma o pedido do `state` (`consumeConnectionRequest`) antes de qualquer outra conferência, para que ele seja de uso único mesmo com `error` ou código ausente. Chamadas ao marketplace usam `redirect: "error"`, prazo e só endereços da mesma origem de `MARKETPLACE_URL`.
-- **Não faça:** registre no log o código, o `state` ou o `code_verifier` do redirecionamento, nem mostre a chave entregue ao marketplace.
+- **Faça:** ative uma chave só por `activateConnectionKey` (ou `createManualConnection`) e desligue só por `revokeConnection(db, id)`. A ativação toma a trava das conexões, confere o limite de 10 e troca a chave da conexão da mesma origem na mesma linha; revogar mexe só na conexão do id. Não há regra de chave única entre marketplaces (ADR-019). No copiar e colar, a chave em texto só existe na resposta do `POST /painel/marketplace/conectar`, que renderiza a página (o painel manda `no-store`). No OAuth, só existe na resposta do `/oauth/token`.
+- **Faça:** para saber se o site está conectado (estatísticas, Novidades, demandas), use `hasActiveConnection`: qualquer conexão ativa conta.
+- **Não faça:** renomeie ou apague colunas de `marketplace_credentials`: as chaves ativas são lidas pelo hash, e o feed não pode parar numa atualização. Coluna nova entra anulável ou com valor padrão.
+- **Faça:** conte que voltar a uma versão anterior a uma migração exige restaurar o backup do banco ([guia de atualização](../../docs/guides/updating.md#se-algo-der-errado)); a volta sem o backup não é garantida. Na volta da versão das várias conexões (#331, #333) para a 0.7, por exemplo, a 0.7 só aceita chaves `ore_feed_`, e a migração 0039 apagou a tabela que o fluxo da #206 lia (#350). As conexões feitas depois do backup se perdem e precisam ser refeitas.
 - **Não faça:** aceite a chave pela URL, grave-a no banco ou no log, nem a compare em texto: o banco guarda e consulta o SHA-256.
 - **Não faça:** tire campo, troque o tipo ou o sentido de um campo no `/v1`. Mudança incompatível é um `/v2` ao lado.
 - **Não faça:** devolva no feed algo que o anúncio do site não mostra.
+
+### Conexões a marketplaces (ADR-019)
+
+Regras e porquê no [ADR-019](../../docs/adr/adr-019-conexao-a-marketplaces-por-oauth.md); regra normativa em `marketplace_connections` do blueprint. A [especificação](../../docs/api/marketplace/README.md) é o contrato com o marketplace: o código segue o que ela diz, e uma mudança de comportamento muda a especificação no mesmo PR. As várias conexões, o limite, a migração e o prefixo novo vêm da #331, e o servidor de autorização, da #323; o status da aprovação, da #332 (`src/marketplace/status.ts`); o início pelo painel, da #333 (`src/marketplace/discovery.ts`); o fluxo da #206 saiu nela.
+
+- **Faça:** confira todo documento que vem do marketplace (documento do cliente, descoberta, status) pelos schemas de [`src/marketplace/protocol.ts`](../../src/marketplace/protocol.ts) e, depois, as regras entre campos da especificação (`client_id` idêntico ao endereço, origens, `redirect_uri` idêntico). A resposta do status passa por `readConnectionStatus`, que descarta só um `action_url` inválido e mantém o resto: um `rejected` ou `ended` com link ruim ainda revoga a chave.
+- **Faça:** busque esses documentos só por `https`, sem seguir redirecionamentos, com IP público conferido depois da resolução do DNS, prazo curto e tamanho limitado. Mostre o conteúdo como texto e os links só se forem `https`.
+- **Faça:** emita a chave só no `/oauth/token`, por `exchangeAuthorizationCode`, que confere código, `code_verifier`, `client_id` e `redirect_uri`, consome o código num `UPDATE` condicional e ativa a chave com `activateConnectionKey` (`kind: "oauth"`, origem do `client_id` e o retrato do documento do cliente guardado no consentimento): ela troca a chave da conexão da mesma origem na mesma transação, assume a conexão migrada dessa origem e cifra o `connection_token`. Com `"limit"`, nada foi gravado.
+- **Faça:** confira a sessão do dono antes de ler o pedido de autorização (o `onRequest` das rotas de `/oauth/authorize`): sem sessão, o `GET` vai à entrada e volta pelo `safeReturnTo`; a equipe recebe a recusa sem buscar o documento. O erro de `client_id` ou `redirect_uri` fica na tela; os outros voltam ao marketplace, sempre pela página de passagem (`sendExternalRedirect`), nunca por `303`, por causa do `form-action 'self'`.
+- **Faça:** nos testes, passe `safeFetch` a `createTestApp()` para levar os endereços `https` de exemplo a um servidor local (por `safeFetchJson` com `localDoubles`), e use o `openid-client` com `customFetch` sobre o `app.inject` para fazer o papel do marketplace ([`test/marketplace-oauth.test.ts`](../../test/marketplace-oauth.test.ts)).
+- **Faça:** um campo novo num documento do protocolo entra como opcional em `protocol.ts`, com o exemplo em `docs/api/marketplace/examples/` e o JSON Schema regenerado (`npm run marketplace:schema`). O teste falha se o arquivo de `docs/api/` ou o guia ficarem diferentes.
+- **Faça:** consulte o status só por `refreshConnectionStatus` (ou `refreshDueStatuses`), que reserva a tentativa antes de chamar, decifra o `connection_token` só dentro da chamada, usa `safeFetchJson` e grava o resultado apenas se o token cifrado da linha ainda for o mesmo. Rejeitar ou encerrar revoga na mesma gravação. Nos testes, o marketplace é um servidor local, com `safeFetch` levando o endereço `https` de exemplo a ele ([`test/marketplace-status.test.ts`](../../test/marketplace-status.test.ts)).
+- **Faça:** mostre a `message` com `safe` (texto) e o link só depois de `safeActionUrl`, com `rel="noopener noreferrer"`.
+- **Não faça:** consulte o status a cada abertura da tela sem o limite de 5 minutos, nem grave o resultado de uma falha: ela só atualiza `status_attempted_at`.
+- **Faça:** comece a conexão pelo painel só por `POST /painel/marketplace/iniciar`: o endereço do marketplace vem do que o dono digita, nunca de variável de ambiente, e a descoberta passa por `discoverMarketplace` com `fetchDiscovery` (em produção, `safeFetchJson`). Nos testes, passe `safeFetch` a `createTestApp()` e sirva `/.well-known/imobiliaria-aberta` do servidor local ([`test/marketplace-start.test.ts`](../../test/marketplace-start.test.ts)).
+- **Não faça:** use `MARKETPLACE_URL` em fluxo de marketplace (a variável, ou `IDENTITY_PROVIDER_URL` quando ela está vazia, só dá a origem da conexão da #206 na conversão de `runMigrations`), nem limite a instalação a uma chave ativa, nem reabra `feed_authorization_endpoint`, `feed_credential_endpoint` ou uma rota de retorno por redirecionamento.
+- **Faça:** a conexão migrada (da #206 ou chave copiada) continua lendo o feed e mostra a sugestão de reconectar pelo marketplace (`ReconnectHint`); só o consentimento da #323 troca a chave dela.
+- **Não faça:** registre no log o código, o `state`, o `code_verifier`, a chave ou o `connection_token`, nem mostre o `connection_token` na tela. A origem do marketplace pode ir para o log.
+- **Não faça:** acrescente refresh token, expiração, outro fluxo OAuth ou valor de `status` sem emendar o ADR-019 e a versão do protocolo.
 
 ---
 
@@ -654,6 +692,31 @@ Novidades implementadas na #204; estatísticas anônimas na #205. Regras no blue
 - **Não faça:** ponha a chave pública ou a lista de links em variável de ambiente: as duas ficam no código, revisadas como o resto.
 - **Faça:** confira cada item à parte (`acceptItem`): o item fora do schema ou com link fora da lista sai sozinho, e o resto do feed vale. Revalide o feed guardado ao ler do banco, como a consulta de versões.
 - **Faça:** mostre o texto pela variável `safeBody` de `renderNewsMarkdown`, nunca com `safe` desligado em outra string. O renderizador só gera `p`, `strong`, `em`, `ul`, `ol`, `li` e `a`.
+
+---
+
+## 8.11. Consultas de agentes de IA (#30)
+
+Regras e porquê no [ADR-018](../../docs/adr/adr-018-consultas-de-agentes-de-ia.md). Contrato e exemplos em [`docs/api/agents/`](../../docs/api/agents/README.md).
+
+| Peça | Onde |
+| --- | --- |
+| Ferramentas (`AGENT_TOOLS`), entradas, saídas e limites | [`src/agents/contract.ts`](../../src/agents/contract.ts) |
+| Consultas (`runAgentTool`) | [`src/agents/queries.ts`](../../src/agents/queries.ts) |
+| Protocolo MCP, versão atual e anteriores (`handleMcp`) | [`src/agents/mcp.ts`](../../src/agents/mcp.ts) |
+| Acesso ligado ou desligado (`agents.enabled` em `app_settings`) | [`src/agents/settings.ts`](../../src/agents/settings.ts) |
+| Rota `POST /mcp` | [`src/routes/agents.ts`](../../src/routes/agents.ts) |
+| Tela `/painel/agentes` (só o dono), no item de menu "Google e portais" | [`src/routes/panel/agents.tsx`](../../src/routes/panel/agents.tsx) |
+| Coluna `offers.share_with_agents`, gravada por `saveSharing` como a dos portais e do marketplace | [`src/db/schema.ts`](../../src/db/schema.ts) e [`src/routes/panel/sharing.ts`](../../src/routes/panel/sharing.ts) |
+
+### Faça / não faça
+
+- **Faça:** leia as ofertas só por `listPublishedOffers(db, { agents: true })`.
+- **Faça:** um campo novo entra em `contract.ts`, sobe o MINOR de `AGENT_CONTRACT_VERSION` e regenera o arquivo com `npm run agents:schema`. Copie campo a campo em `queries.ts`, sem espalhar o objeto do feed.
+- **Faça:** recuse com `AgentQueryError` e mensagem fixa; ela volta ao agente como `isError`.
+- **Não faça:** crie ferramenta que grave, ou que leia contatos, visitas, proprietários, demandas ou estatísticas. O endereço é público: isso pede autenticação e um ADR novo.
+- **Não faça:** valide o corpo pelo schema do Fastify, que converte tipos e mudaria o `id` do JSON-RPC.
+- **Não faça:** guarde quem consultou, nem conte a consulta como visita.
 
 ---
 

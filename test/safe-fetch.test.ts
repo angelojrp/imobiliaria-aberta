@@ -1,0 +1,439 @@
+import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
+import type { AddressInfo } from "node:net";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import {
+  isPublicAddress,
+  type ResolveAll,
+  SafeFetchError,
+  type SafeFetchErrorCode,
+  safeFetchJson,
+  safeFetchMessage,
+} from "../src/net/safe-fetch.js";
+
+type Handler = (request: IncomingMessage, response: ServerResponse) => void;
+
+let server: Server;
+let origin: string;
+let handler: Handler = () => {};
+let hits = 0;
+
+beforeAll(async () => {
+  server = createServer((request, response) => {
+    hits += 1;
+    handler(request, response);
+  });
+  await new Promise<void>((ready) => server.listen(0, "127.0.0.1", ready));
+  origin = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+});
+
+afterAll(async () => {
+  server.closeAllConnections();
+  await new Promise<void>((done) => server.close(() => done()));
+});
+
+/** Dublê local: HTTP e loopback liberados, só fora de produção. */
+const LOCAL = { allowHttp: true, allowPrivateAddresses: true } as const;
+
+function json(body: string, headers: Record<string, string> = {}): Handler {
+  return (_request, response) => {
+    response.writeHead(200, { "content-type": "application/json", ...headers });
+    response.end(body);
+  };
+}
+
+async function codeOf(promise: Promise<unknown>): Promise<SafeFetchErrorCode> {
+  const error = await promise.then(
+    () => undefined,
+    (reason: unknown) => reason,
+  );
+  expect(error).toBeInstanceOf(SafeFetchError);
+  return (error as SafeFetchError).code;
+}
+
+describe("safeFetchJson — documento válido", () => {
+  it("lê o JSON do dublê local", async () => {
+    handler = json('{"ok":true,"n":1}');
+    const document = await safeFetchJson(`${origin}/doc`, {
+      production: false,
+      localDoubles: LOCAL,
+    });
+    expect(document).toEqual({ ok: true, n: 1 });
+  });
+
+  it("aceita application/json com charset e tipos +json", async () => {
+    handler = json("[1]", { "content-type": "Application/JSON; charset=utf-8" });
+    expect(await safeFetchJson(origin, { production: false, localDoubles: LOCAL })).toEqual([1]);
+    handler = json("{}", { "content-type": "application/oauth-authz-req+json" });
+    expect(await safeFetchJson(origin, { production: false, localDoubles: LOCAL })).toEqual({});
+  });
+
+  it("não envia cookie nem autorização e pede JSON", async () => {
+    let seen: IncomingMessage["headers"] = {};
+    handler = (request, response) => {
+      seen = request.headers;
+      json("{}")(request, response);
+    };
+    await safeFetchJson(origin, {
+      production: false,
+      localDoubles: LOCAL,
+      headers: { "user-agent": "teste" },
+    });
+    expect(seen.accept).toBe("application/json");
+    expect(seen["user-agent"]).toBe("teste");
+    expect(seen.cookie).toBeUndefined();
+    expect(seen.authorization).toBeUndefined();
+    expect(seen["accept-encoding"]).toBeUndefined();
+  });
+});
+
+describe("safeFetchJson — recusas", () => {
+  it("recusa HTTP sem HTTPS, mesmo para um endereço público", async () => {
+    hits = 0;
+    expect(await codeOf(safeFetchJson("http://example.com/doc", { production: false }))).toBe(
+      "not-https",
+    );
+    expect(await codeOf(safeFetchJson(`${origin}/doc`, { production: false }))).toBe("not-https");
+    expect(hits).toBe(0);
+  });
+
+  it("recusa esquemas que não são http(s) e endereços malformados", async () => {
+    for (const address of [
+      "ftp://example.com/x",
+      "file:///etc/passwd",
+      "javascript:1",
+      "nada",
+      "",
+    ]) {
+      expect(await codeOf(safeFetchJson(address, { production: false }))).toBe("invalid-url");
+    }
+  });
+
+  it("recusa usuário e senha na URL", async () => {
+    expect(
+      await codeOf(safeFetchJson("https://user:pass@example.com/doc", { production: false })),
+    ).toBe("invalid-url");
+  });
+
+  it("recusa IP privado escrito na URL, sem conectar", async () => {
+    hits = 0;
+    for (const host of [
+      "127.0.0.1",
+      "10.1.2.3",
+      "192.168.0.10",
+      "172.16.0.1",
+      "169.254.169.254",
+      "100.64.0.1",
+      "0.0.0.0",
+      "[::1]",
+      "[fe80::1]",
+      "[fd00::1]",
+      "[::ffff:127.0.0.1]",
+      "[::ffff:7f00:1]",
+      "[64:ff9b::a00:1]",
+      "[2002:7f00:1::]",
+    ]) {
+      expect(await codeOf(safeFetchJson(`https://${host}/doc`, { production: false })), host).toBe(
+        "private-address",
+      );
+    }
+    expect(hits).toBe(0);
+  });
+
+  it("recusa o nome que resolve para IP privado (DNS rebinding)", async () => {
+    hits = 0;
+    const privateAnswers = [
+      "10.0.0.5",
+      "127.0.0.1",
+      "169.254.169.254",
+      "100.64.1.1",
+      "::1",
+      "fd12::1",
+    ];
+    for (const address of privateAnswers) {
+      const resolve: ResolveAll = (_host, callback) =>
+        callback(null, [{ address, family: address.includes(":") ? 6 : 4 }]);
+      const code = await codeOf(
+        safeFetchJson("https://marketplace.example.test/doc", {
+          production: false,
+          localDoubles: { resolve },
+        }),
+      );
+      expect(code, address).toBe("private-address");
+    }
+    expect(hits).toBe(0);
+  });
+
+  it("recusa se qualquer um dos IPs do nome for privado", async () => {
+    const resolve: ResolveAll = (_host, callback) =>
+      callback(null, [
+        { address: "93.184.216.34", family: 4 },
+        { address: "10.0.0.5", family: 4 },
+      ]);
+    expect(
+      await codeOf(
+        safeFetchJson("https://misto.example.test/doc", {
+          production: false,
+          localDoubles: { resolve },
+        }),
+      ),
+    ).toBe("private-address");
+  });
+
+  it("confere o IP na hora da conexão: segunda resposta do DNS privada é recusada", async () => {
+    // O nome responde público na primeira consulta e privado na seguinte.
+    // A busca consulta uma única vez, e o IP conferido é o IP conectado.
+    let queries = 0;
+    const resolve: ResolveAll = (_host, callback) => {
+      queries += 1;
+      callback(null, [{ address: queries === 1 ? "127.0.0.1" : "93.184.216.34", family: 4 }]);
+    };
+    expect(
+      await codeOf(
+        safeFetchJson("https://rebind.example.test/doc", {
+          production: false,
+          localDoubles: { resolve },
+        }),
+      ),
+    ).toBe("private-address");
+    expect(queries).toBe(1);
+  });
+
+  it("falha por rede quando o DNS não resolve", async () => {
+    const resolve: ResolveAll = (_host, callback) =>
+      callback(Object.assign(new Error("nada"), { code: "ENOTFOUND" }), []);
+    expect(
+      await codeOf(
+        safeFetchJson("https://inexistente.example.test/doc", {
+          production: false,
+          localDoubles: { resolve },
+        }),
+      ),
+    ).toBe("network");
+  });
+
+  it("não segue redirecionamento", async () => {
+    hits = 0;
+    handler = (_request, response) => {
+      response.writeHead(302, { location: `${origin}/outro` });
+      response.end();
+    };
+    const error = await safeFetchJson(`${origin}/doc`, {
+      production: false,
+      localDoubles: LOCAL,
+    }).catch((reason: unknown) => reason);
+    expect(error).toMatchObject({ code: "redirect", status: 302 });
+    expect(hits).toBe(1);
+  });
+
+  it("recusa status de erro", async () => {
+    handler = (_request, response) => {
+      response.writeHead(500, { "content-type": "application/json" });
+      response.end("{}");
+    };
+    const error = await safeFetchJson(origin, {
+      production: false,
+      localDoubles: LOCAL,
+    }).catch((reason: unknown) => reason);
+    expect(error).toMatchObject({ code: "http-error", status: 500 });
+  });
+
+  it("recusa Content-Type que não é JSON", async () => {
+    for (const type of ["text/html", "text/plain", "application/xml", "application/jsonx"]) {
+      handler = json("{}", { "content-type": type });
+      expect(
+        await codeOf(safeFetchJson(origin, { production: false, localDoubles: LOCAL })),
+        type,
+      ).toBe("unsupported-content-type");
+    }
+    handler = (_request, response) => {
+      response.writeHead(200);
+      response.end("{}");
+    };
+    expect(await codeOf(safeFetchJson(origin, { production: false, localDoubles: LOCAL }))).toBe(
+      "unsupported-content-type",
+    );
+  });
+
+  it("recusa JSON inválido", async () => {
+    handler = json("{não é json");
+    expect(await codeOf(safeFetchJson(origin, { production: false, localDoubles: LOCAL }))).toBe(
+      "invalid-document",
+    );
+  });
+
+  it("recusa o corpo acima do limite, com ou sem Content-Length", async () => {
+    handler = json(JSON.stringify({ texto: "x".repeat(2_000) }));
+    const options = { production: false, localDoubles: LOCAL, maxBytes: 1_000 } as const;
+    expect(await codeOf(safeFetchJson(origin, options))).toBe("too-large");
+    // Sem Content-Length (transferência em partes).
+    handler = (_request, response) => {
+      response.writeHead(200, { "content-type": "application/json" });
+      response.write(`{"texto":"${"x".repeat(800)}`);
+      setTimeout(() => response.end(`${"x".repeat(800)}"}`), 20);
+    };
+    expect(await codeOf(safeFetchJson(origin, options))).toBe("too-large");
+  });
+
+  it("aceita um corpo no limite exato", async () => {
+    const body = '{"a":1}';
+    handler = json(body);
+    expect(
+      await safeFetchJson(origin, {
+        production: false,
+        localDoubles: LOCAL,
+        maxBytes: body.length,
+      }),
+    ).toEqual({ a: 1 });
+  });
+
+  it("estoura o tempo-limite quando o servidor não responde", async () => {
+    handler = () => {};
+    const started = Date.now();
+    expect(
+      await codeOf(
+        safeFetchJson(origin, { production: false, localDoubles: LOCAL, timeoutMs: 150 }),
+      ),
+    ).toBe("timeout");
+    expect(Date.now() - started).toBeLessThan(2_000);
+  });
+
+  it("estoura o tempo-limite quando o corpo vem devagar demais", async () => {
+    handler = (_request, response) => {
+      response.writeHead(200, { "content-type": "application/json" });
+      response.write("{");
+    };
+    expect(
+      await codeOf(
+        safeFetchJson(origin, { production: false, localDoubles: LOCAL, timeoutMs: 150 }),
+      ),
+    ).toBe("timeout");
+  });
+
+  it("falha por rede quando a porta está fechada", async () => {
+    const closed = createServer();
+    await new Promise<void>((ready) => closed.listen(0, "127.0.0.1", ready));
+    const port = (closed.address() as AddressInfo).port;
+    await new Promise<void>((done) => closed.close(() => done()));
+    expect(
+      await codeOf(
+        safeFetchJson(`http://127.0.0.1:${port}`, { production: false, localDoubles: LOCAL }),
+      ),
+    ).toBe("network");
+  });
+});
+
+describe("safeFetchJson — exceção dos dublês locais", () => {
+  it("sem a exceção, o loopback é recusado mesmo com o nome apontando para ele", async () => {
+    const resolve: ResolveAll = (_host, callback) =>
+      callback(null, [{ address: "127.0.0.1", family: 4 }]);
+    expect(
+      await codeOf(
+        safeFetchJson("https://local.example.test/doc", {
+          production: false,
+          localDoubles: { resolve },
+        }),
+      ),
+    ).toBe("private-address");
+  });
+
+  it("não vale em produção: a busca nem começa", async () => {
+    hits = 0;
+    await expect(safeFetchJson(origin, { production: true, localDoubles: LOCAL })).rejects.toThrow(
+      /produção/,
+    );
+    expect(hits).toBe(0);
+  });
+
+  it("em produção, sem exceção, mantém todas as recusas", async () => {
+    expect(await codeOf(safeFetchJson(`${origin}/doc`, { production: true }))).toBe("not-https");
+    expect(await codeOf(safeFetchJson("https://127.0.0.1/doc", { production: true }))).toBe(
+      "private-address",
+    );
+  });
+});
+
+describe("isPublicAddress", () => {
+  it("aceita endereços públicos", () => {
+    for (const address of [
+      "93.184.216.34",
+      "8.8.8.8",
+      "100.63.255.255",
+      "100.128.0.1",
+      "172.15.255.255",
+      "172.32.0.1",
+      "2606:2800:220:1:248:1893:25c8:1946",
+      "2001:4860:4860::8888",
+      "::ffff:8.8.8.8",
+      "2002:0808:0808::1",
+    ]) {
+      expect(isPublicAddress(address), address).toBe(true);
+    }
+  });
+
+  it("recusa faixas privadas, locais e reservadas", () => {
+    for (const address of [
+      "0.0.0.0",
+      "0.1.2.3",
+      "10.0.0.1",
+      "100.64.0.1",
+      "100.127.255.255",
+      "127.0.0.1",
+      "127.255.255.254",
+      "169.254.169.254",
+      "172.16.0.1",
+      "172.31.255.255",
+      "192.168.1.1",
+      "192.0.0.1",
+      "198.18.0.1",
+      "224.0.0.1",
+      "240.0.0.1",
+      "255.255.255.255",
+      "::",
+      "::1",
+      "fc00::1",
+      "fd12:3456::1",
+      "fe80::1",
+      "febf::1",
+      "fec0::1",
+      "ff02::1",
+      "2001:db8::1",
+      "2001::1",
+      "::ffff:10.0.0.1",
+      "::ffff:a00:1",
+      "0:0:0:0:0:ffff:127.0.0.1",
+      "::127.0.0.1",
+      "64:ff9b::7f00:1",
+      "64:ff9b:1::1",
+      "2002:7f00:1::1",
+      "2002:c0a8:101::",
+    ]) {
+      expect(isPublicAddress(address), address).toBe(false);
+    }
+  });
+
+  it("trata o que não é IP como não público", () => {
+    for (const value of ["", "example.com", "999.1.1.1", "1.2.3", "::g", "1:2:3:4:5:6:7:8:9"]) {
+      expect(isPublicAddress(value), value).toBe(false);
+    }
+  });
+});
+
+describe("safeFetchMessage", () => {
+  it("tem uma mensagem em português para cada código", () => {
+    const codes: SafeFetchErrorCode[] = [
+      "invalid-url",
+      "not-https",
+      "private-address",
+      "redirect",
+      "timeout",
+      "http-error",
+      "unsupported-content-type",
+      "too-large",
+      "invalid-document",
+      "network",
+    ];
+    const messages = new Set(codes.map((code) => safeFetchMessage(code)));
+    expect(messages.size).toBe(codes.length);
+    for (const message of messages) expect(message.length).toBeGreaterThan(10);
+  });
+});

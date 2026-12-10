@@ -429,6 +429,7 @@ demo_site:
     - "Foto enviada no painel é descartada e trocada por uma de demo/media."
     - "Limite de 120 gravações por IP por hora e de 300 criações entre restaurações."
     - "POST /demonstracao/restaurar: só com DEMO_MODE e DEMO_RESTORE_TOKEN (senão 404); token Bearer comparado em tempo constante, nunca na URL nem no log; 5 tentativas por minuto por IP."
+    - "Cron opcional a cada 2 horas (0 */2 * * *): node --env-file=<variáveis do site> scripts/demo-restore.mjs (#316). O script lê DEMO_RESTORE_TOKEN e BASE_URL do ambiente, nunca escreve o token e sai com código 1 sem a variável ou sem resposta 204. Token escrito no comando do cron só se a hospedagem não rodar Node com as variáveis do site."
     - "Toda página mostra o aviso de dados fictícios e sai com X-Robots-Tag: noindex."
     - "Nenhuma pessoa, cidade, telefone ou e-mail real em demo/ (test/demo.test.ts)."
     - "Nenhuma credencial da hospedagem no GitHub."

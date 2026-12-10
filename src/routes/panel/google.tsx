@@ -277,6 +277,9 @@ export const googlePanelRoutes: FastifyPluginAsyncTypebox<GooglePanelOptions> = 
           <a class="btn btn-secondary btn-sm" href="/painel/portais">
             Publicar em portais
           </a>
+          <a class="btn btn-secondary btn-sm" href="/painel/agentes">
+            Agentes de IA
+          </a>
         </PanelHead>
         <Notice notice={state.notice} />
         <GoogleContent

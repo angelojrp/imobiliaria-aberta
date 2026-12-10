@@ -1,10 +1,10 @@
 # ADR-003 — Autenticação do painel
 
-- **Status:** Aceito · biblioteca escolhida (Better Auth) e implementada em 2026-11-28 (ver *Decisão*, item 4, e *Prova da biblioteca*) · revisado em 2026-11-30: SMTP opcional, passkey do dono no instalador e e-mail de envio configurado pelo painel (ver *Revisão de 2026-11-30*) · revisado em 2026-12-01: papel de corretor (ver *Revisão de 2026-12-01*) · atualizado em 2026-12-03: "Entrar com Google" pelo marketplace, proposta em revisão (ver *Atualização — Entrar com Google pelo marketplace (#37)*)
+- **Status:** Aceito · biblioteca escolhida (Better Auth) e implementada em 2026-11-28 (ver *Decisão*, item 4, e *Prova da biblioteca*) · revisado em 2026-11-30: SMTP opcional, passkey do dono no instalador e e-mail de envio configurado pelo painel (ver *Revisão de 2026-11-30*) · revisado em 2026-12-01: papel de corretor (ver *Revisão de 2026-12-01*) · atualizado em 2026-12-03: "Entrar com Google" pelo marketplace, proposta em revisão (ver *Atualização — Entrar com Google pelo provedor de identidade (#37)*) · atualizado em 2026-12-09: a entrada com Google passa ao provedor de identidade, separado do marketplace (ver *Revisão de 2026-12-09*)
 - **Data:** 2026-11-28
 - **Deciders:** angelojrp (dono do produto)
 - **Escopo:** backend
-- **Relacionado:** [ADR-001](adr-001-instalacao-individual.md), [ADR-002](adr-002-stack-da-aplicacao.md), [ADR-004](adr-004-conexao-com-o-marketplace.md), issues [#10](https://github.com/angelojrp/imobiliaria-aberta/issues/10), [#37](https://github.com/angelojrp/imobiliaria-aberta/issues/37), [#139](https://github.com/angelojrp/imobiliaria-aberta/issues/139), [#106](https://github.com/angelojrp/imobiliaria-aberta/issues/106) e [#107](https://github.com/angelojrp/imobiliaria-aberta/issues/107), [ADR-009](adr-009-wizard-de-instalacao.md), [blueprint-backend.yaml](../../architecture/blueprint/blueprint-backend.yaml), [handbook backend · segurança](../../architecture/handbook/handbook-backend.md#7-checklist-de-segurança)
+- **Relacionado:** [ADR-001](adr-001-instalacao-individual.md), [ADR-002](adr-002-stack-da-aplicacao.md), [ADR-004](adr-004-conexao-com-o-marketplace.md), issues [#10](https://github.com/angelojrp/imobiliaria-aberta/issues/10), [#37](https://github.com/angelojrp/imobiliaria-aberta/issues/37), [#139](https://github.com/angelojrp/imobiliaria-aberta/issues/139), [#106](https://github.com/angelojrp/imobiliaria-aberta/issues/106) e [#107](https://github.com/angelojrp/imobiliaria-aberta/issues/107), [ADR-009](adr-009-wizard-de-instalacao.md), [ADR-019](adr-019-conexao-a-marketplaces-por-oauth.md), issue [#330](https://github.com/angelojrp/imobiliaria-aberta/issues/330), [blueprint-backend.yaml](../../architecture/blueprint/blueprint-backend.yaml), [handbook backend · segurança](../../architecture/handbook/handbook-backend.md#7-checklist-de-segurança)
 
 ---
 
@@ -34,9 +34,9 @@ O login social parece o caminho mais fácil, mas na instalação individual cada
 
 O painel mostra usuários e papéis, passkeys por aparelho, sessões ativas com "sair de todas", histórico de acesso, estado da conexão com o marketplace e aviso de atualização.
 
-Entregue na issue #10: usuários e papéis (com convite, remoção e encerramento das sessões de outra pessoa, só para o dono), passkeys da própria pessoa (cadastro e remoção) e sessões da própria pessoa (encerrar uma ou todas). O histórico de acesso, o estado da conexão com o marketplace ([ADR-004](adr-004-conexao-com-o-marketplace.md)) e o aviso de atualização entram nas issues dessas funcionalidades. A #37 acrescentou o vínculo da própria pessoa com a conta do marketplace, para entrar com Google.
+Entregue na issue #10: usuários e papéis (com convite, remoção e encerramento das sessões de outra pessoa, só para o dono), passkeys da própria pessoa (cadastro e remoção) e sessões da própria pessoa (encerrar uma ou todas). O histórico de acesso, o estado da conexão com o marketplace ([ADR-004](adr-004-conexao-com-o-marketplace.md)) e o aviso de atualização entram nas issues dessas funcionalidades. A #37 acrescentou o vínculo da própria pessoa com a conta Google, pelo provedor de identidade, para entrar com Google.
 
-Desde a [#249](https://github.com/angelojrp/imobiliaria-aberta/issues/249), a tela está dividida, com as mesmas permissões e endereços: **Minha conta** (`/painel/seguranca`, todos os papéis) tem perfil do corretor, passkeys, sessões, o vínculo com a conta do marketplace e Sair; **Usuários** (`/painel/seguranca/usuarios`, só o dono), aberta por Configurações › Equipe e usuários, tem usuários e papéis e o estado da conexão com o marketplace. Onde este ADR diz "Segurança" para algo da própria pessoa, leia "Minha conta".
+Desde a [#249](https://github.com/angelojrp/imobiliaria-aberta/issues/249), a tela está dividida, com as mesmas permissões e endereços: **Minha conta** (`/painel/seguranca`, todos os papéis) tem perfil do corretor, passkeys, sessões, o vínculo com a conta Google e Sair; **Usuários** (`/painel/seguranca/usuarios`, só o dono), aberta por Configurações › Equipe e usuários, tem usuários e papéis e o estado da conexão com o marketplace. Onde este ADR diz "Segurança" para algo da própria pessoa, leia "Minha conta".
 
 ### 4. Biblioteca
 
@@ -64,7 +64,9 @@ Composição em volta da biblioteca:
 
 ### 6. Login com Google depois
 
-No P1, "Entrar com Google" passa pela conta do marketplace, que faz a ponte (OIDC) para a instalação. O acesso local (passkey e e-mail) continua disponível como reserva. A implementação do lado da instalação está em [Atualização — Entrar com Google pelo marketplace (#37)](#atualização--entrar-com-google-pelo-marketplace-37).
+No P1, "Entrar com Google" passa por um **provedor de identidade**, um serviço OpenID Connect que faz a ponte com o Google para a instalação. O acesso local (passkey e e-mail) continua disponível como reserva. A implementação do lado da instalação está em [Atualização — Entrar com Google pelo provedor de identidade (#37)](#atualização--entrar-com-google-pelo-provedor-de-identidade-37).
+
+Até a #330, esse papel era do marketplace, configurado pelo mesmo `MARKETPLACE_URL`. O marketplace não fornece login ([ADR-019](adr-019-conexao-a-marketplaces-por-oauth.md)): o provedor de identidade tem configuração própria, e um mesmo serviço pode cumprir os dois papéis, tratados como independentes. Ver [Revisão de 2026-12-09](#revisão-de-2026-12-09).
 
 ---
 
@@ -193,40 +195,54 @@ Prova da biblioteca e implementação na issue [#10](https://github.com/angelojr
 
 ---
 
-## Atualização — Entrar com Google pelo marketplace (#37)
+## Atualização — Entrar com Google pelo provedor de identidade (#37)
 
-Esta seção registra como a #37 implementou o item 6. É uma proposta para revisão no PR; o status do ADR continua com o dono do produto.
+Esta seção registra como a #37 implementou o item 6. É uma proposta para revisão no PR; o status do ADR continua com o dono do produto. A #330 trocou "marketplace" por "provedor de identidade" e mudou a variável e as rotas; o resto do fluxo é o da #37 (ver [Revisão de 2026-12-09](#revisão-de-2026-12-09)).
 
 ### Como funciona
 
-A instalação é **cliente OpenID Connect** do marketplace, e o marketplace faz a ponte com o Google. Todo o fluxo é do plugin `genericOAuth` do Better Auth 1.7 (state no banco com cookie assinado, PKCE S256, nonce e conferência do `id_token` pelas chaves publicadas do marketplace). O projeto só configura o provedor (`src/auth/marketplace-login.ts`) e liga as telas.
+A instalação é **cliente OpenID Connect** do provedor de identidade, e o provedor faz a ponte com o Google. Todo o fluxo é do plugin `genericOAuth` do Better Auth 1.7 (state no banco com cookie assinado, PKCE S256, nonce e conferência do `id_token` pelas chaves publicadas do provedor). O projeto só configura o provedor (`src/auth/identity-provider.ts`) e liga as telas.
 
-- **Ligado por `MARKETPLACE_URL`.** É o endereço do marketplace (o emissor OIDC). Vazio, o padrão enquanto o marketplace não existe, a opção não aparece e nenhuma rota dela responde. Em produção, exige `https://`.
+- **Ligado por `IDENTITY_PROVIDER_URL`.** É o endereço do provedor de identidade (o emissor OIDC). Vazio, o padrão, a opção não aparece e nenhuma rota dela responde, a menos que o nome antigo, `MARKETPLACE_URL`, esteja preenchido. Em produção, exige `https://`.
 - **Sem cadastro por instalação.** O `client_id` é a URL de um documento de metadados publicado pelo próprio site, `https://<site>/oauth/client-metadata.json` (o modelo do *OAuth Client ID Metadata Document*), com o nome do site, o endereço de retorno (`/api/auth/callback/marketplace`) e `token_endpoint_auth_method: none`. É um cliente público, sem segredo: o PKCE protege a troca do código. O corretor não registra aplicativo em lugar nenhum, que era o problema da alternativa A.
-- **Vincular.** Em **Segurança › Entrar com Google**, a própria pessoa (dono, assistente ou corretor, como a passkey) clica em "Vincular conta do marketplace", entra no marketplace com Google e volta já vinculada. O vínculo exige sessão de até 1 dia, como cadastrar passkey, e o formulário tem CSRF. A conta do marketplace pode ter outro e-mail que o do painel.
-- **Entrar.** A tela `/entrar` ganha "Entrar com Google". Só entra a conta do marketplace vinculada: ela nunca cria usuário e nunca é ligada a um acesso pelo e-mail (`disableImplicitLinking`). Conta sem vínculo volta à tela de entrada com o aviso de vincular em Segurança. O nome e o e-mail do painel não mudam pelo marketplace.
-- **Desvincular.** Apaga o vínculo da própria pessoa na hora: a conta do marketplace deixa de entrar. As sessões já abertas continuam até a pessoa encerrá-las ("Sair de todas as sessões"); a confirmação avisa isso. Remover o acesso da pessoa apaga o vínculo junto.
-- **Sem o marketplace.** A passkey e o link por e-mail não dependem dele. O discovery do marketplace tem prazo de 3 s na inicialização; vencido, ou com o marketplace fora do ar, só "Entrar com Google" e "Vincular" falham, com aviso, e tentam de novo no clique seguinte.
-- **Superfície HTTP mínima.** Os endpoints de conta social do Better Auth (`/sign-in/social`, `/link-social`, `/unlink-account`, `/list-accounts`, `/get-access-token`, `/refresh-token`, `/account-info`) ficam desligados no roteador. As telas chamam `auth.api.*` no servidor; do fluxo, só o retorno fica exposto. Os tokens do marketplace ficam cifrados no banco, e o painel não os usa.
+- **Vincular.** Em **Minha conta › Entrar com Google**, a própria pessoa (dono, assistente ou corretor, como a passkey) clica em "Vincular conta Google", entra com Google pelo provedor e volta já vinculada (`POST /painel/seguranca/google/vincular`). O vínculo exige sessão de até 1 dia, como cadastrar passkey, e o formulário tem CSRF. A conta Google pode ter outro e-mail que o do painel.
+- **Entrar.** A tela `/entrar` ganha "Entrar com Google" (`POST /entrar/google`). Só entra a conta Google vinculada: ela nunca cria usuário e nunca é ligada a um acesso pelo e-mail (`disableImplicitLinking`). Conta sem vínculo volta à tela de entrada com o aviso de vincular em Minha conta. O nome e o e-mail do painel não mudam pelo provedor.
+- **Desvincular.** Apaga o vínculo da própria pessoa na hora (`/painel/seguranca/google/desvincular`): a conta Google deixa de entrar. As sessões já abertas continuam até a pessoa encerrá-las ("Sair de todas as sessões"); a confirmação avisa isso. Remover o acesso da pessoa apaga o vínculo junto.
+- **Sem o provedor.** A passkey e o link por e-mail não dependem dele. O discovery do provedor tem prazo de 3 s na inicialização; vencido, ou com o provedor fora do ar, só "Entrar com Google" e "Vincular" falham, com aviso, e tentam de novo no clique seguinte.
+- **Superfície HTTP mínima.** Os endpoints de conta social do Better Auth (`/sign-in/social`, `/link-social`, `/unlink-account`, `/list-accounts`, `/get-access-token`, `/refresh-token`, `/account-info`) ficam desligados no roteador. As telas chamam `auth.api.*` no servidor; do fluxo, só o retorno fica exposto. Os tokens do provedor ficam cifrados no banco, e o painel não os usa.
 
-### O que o marketplace precisa oferecer
+### O que o provedor de identidade precisa oferecer
 
-1. Discovery em `<MARKETPLACE_URL>/.well-known/openid-configuration`, com `issuer`, `authorization_endpoint`, `token_endpoint`, `jwks_uri` e `id_token_signing_alg_values_supported`.
+1. Discovery em `<IDENTITY_PROVIDER_URL>/.well-known/openid-configuration`, com `issuer`, `authorization_endpoint`, `token_endpoint`, `jwks_uri` e `id_token_signing_alg_values_supported`.
 2. Aceitar como `client_id` a URL do documento de metadados do site: buscar o documento, conferir que o `client_id` dele é a própria URL e aceitar só os `redirect_uris` listados nele.
 3. Fluxo de código com PKCE S256, cliente público (sem `client_secret`), escopos `openid email`, e `id_token` com `sub` estável, `email` e o `nonce` recebido.
 4. Liberdade para mandar a pessoa adiante (para o Google, por exemplo): o site não redireciona o formulário para a autorização, porque o navegador aplica o `form-action` da CSP a cada salto da cadeia. O POST responde uma página de passagem do próprio site, com o cabeçalho `Refresh` e um link, que abre a autorização numa navegação nova; o `form-action` continua só com `'self'`.
 
-O mesmo documento de metadados lista também o retorno da conexão do feed por redirecionamento (`/painel/marketplace/retorno`, #206), descrita no [ADR-004](adr-004-conexao-com-o-marketplace.md#atualização--conexão-por-redirecionamento-206).
+Até a #333, com `MARKETPLACE_URL` o mesmo documento de metadados listava também o retorno da conexão do feed por redirecionamento (`/painel/marketplace/retorno`, #206), descrita no [ADR-004](adr-004-conexao-com-o-marketplace.md#atualização--conexão-por-redirecionamento-206). Esse fluxo saiu, e o documento lista só o retorno da entrada com Google.
 
 ### Alternativas consideradas
 
 - *Variáveis `MARKETPLACE_CLIENT_ID` e `MARKETPLACE_CLIENT_SECRET` por instalação:* rejeitada. Volta ao cadastro manual que a alternativa A rejeitou, agora no marketplace, e põe um segredo a mais na hospedagem.
 - *Registro dinâmico de cliente (RFC 7591) ao vincular:* rejeitada. O cliente teria de ser gravado no banco e o provedor montado em tempo de execução, o que a configuração do Better Auth não prevê; o documento de metadados dá o mesmo resultado sem estado.
-- *Ligar a conta pelo e-mail na primeira entrada:* rejeitada. Quem controlasse no marketplace uma conta com o e-mail do dono entraria sem ação dele, e desvincular não fecharia o caminho, que se refaria na entrada seguinte.
-- *Encerrar no desvínculo as sessões abertas pelo marketplace:* adiada. A sessão não guarda por onde a pessoa entrou; "Sair de todas as sessões" já cobre o caso de suspeita.
+- *Ligar a conta pelo e-mail na primeira entrada:* rejeitada. Quem controlasse no provedor uma conta com o e-mail do dono entraria sem ação dele, e desvincular não fecharia o caminho, que se refaria na entrada seguinte.
+- *Encerrar no desvínculo as sessões abertas pelo Google:* adiada. A sessão não guarda por onde a pessoa entrou; "Sair de todas as sessões" já cobre o caso de suspeita.
 
 ### Riscos
 
 - **Conta do Google comprometida.** Quem a controla entra no painel enquanto houver vínculo. Mitigação: o vínculo é opcional, a passkey continua sendo a forma principal, e desvincular e "Sair de todas as sessões" fecham o acesso na hora.
-- **Marketplace comprometido.** Ele poderia emitir `id_token` para o `sub` vinculado. Mitigação: só abre o painel de quem vinculou; o dono desliga a opção esvaziando `MARKETPLACE_URL`.
-- **Dependência de um campo interno do Better Auth** (`genericOAuthPendingDiscovery`) no prazo do discovery. Mitigação: versão fixada e teste do marketplace que não responde.
+- **Provedor de identidade comprometido.** Ele poderia emitir `id_token` para o `sub` vinculado. Mitigação: só abre o painel de quem vinculou; o dono desliga a opção esvaziando `IDENTITY_PROVIDER_URL` (e, durante a transição, `MARKETPLACE_URL`).
+- **Dependência de um campo interno do Better Auth** (`genericOAuthPendingDiscovery`) no prazo do discovery. Mitigação: versão fixada e teste do provedor que não responde.
+
+---
+
+## Revisão de 2026-12-09
+
+### Provedor de identidade separado do marketplace ([#330](https://github.com/angelojrp/imobiliaria-aberta/issues/330))
+
+O [ADR-019](adr-019-conexao-a-marketplaces-por-oauth.md) define que o marketplace não fornece login. A entrada com Google passa a ser do **provedor de identidade**, com configuração própria. O comportamento para quem entra não muda. Decisões do mantenedor:
+
+- **Variável.** `IDENTITY_PROVIDER_URL`, com as regras de antes (`https://` em produção, vazia desliga). Vazia, vale `MARKETPLACE_URL`, o nome antigo, e a aplicação registra um aviso no log ao iniciar. As duas vazias desligam a entrada com Google. Até a [#333](https://github.com/angelojrp/imobiliaria-aberta/issues/333), `MARKETPLACE_URL` continuava ligando também a conexão do feed por redirecionamento; desde a #333 ela só liga a entrada com Google, como nome antigo, e quem a usava para as duas coisas passa a desligar só a entrada esvaziando a variável.
+- **Identificadores mantidos.** O `providerId` dos vínculos (`marketplace`, na tabela `accounts`), o retorno (`/api/auth/callback/marketplace`) e o documento de metadados (`/oauth/client-metadata.json`) continuam iguais, como nomes internos. Trocar o `providerId` exigiria migração e mudaria o retorno, que o Better Auth deriva dele; o provedor confere o retorno pelo documento de metadados, que pode estar em cache (o site manda `max-age=3600`), e a entrada falharia nesse intervalo. Nenhum desses nomes aparece para o dono. Assim, quem já vinculou o Google continua entrando, sem migração nem novo vínculo.
+- **Documento de metadados.** É servido quando a entrada com Google ou a conexão por redirecionamento está ligada, e lista só o retorno de cada fluxo ligado. *(Desde a #333, só com a entrada com Google, e lista só o retorno dela.)*
+- **Rotas.** `/entrar/marketplace` passa a `/entrar/google`, e `/painel/seguranca/marketplace/*` a `/painel/seguranca/google/*`. As antigas redirecionam: `308` nos `POST`, que o navegador repete com o mesmo corpo e o CSRF, e `301` no `GET` da confirmação de desvínculo.
+- **Textos.** O painel fala em "Entrar com Google" e "Vincular conta Google", sem mencionar marketplace. A página de passagem diz "Abrindo a entrada com Google".

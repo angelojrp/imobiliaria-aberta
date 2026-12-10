@@ -33,7 +33,7 @@ import { APPEARANCES } from "../site/settings.js";
  * mais antiga recusa o pacote pedindo para atualizar.
  */
 export const EXPORT_FORMAT = "open-real-estate/site-export";
-export const EXPORT_VERSION = "1.3";
+export const EXPORT_VERSION = "1.4";
 export const EXPORT_MAJOR = 1;
 
 /** Nomes das entradas do ZIP. */
@@ -166,6 +166,11 @@ export const ExportOffer = Type.Object(
     availabilityCheckedAt: Nullable(DateTime("Última confirmação da disponibilidade.")),
     shareOnMarketplace: Type.Boolean({ description: "Divulgada no feed do marketplace." }),
     shareOnPortals: Type.Boolean({ description: "Enviada ao feed dos portais." }),
+    shareWithAgents: Type.Optional(
+      Type.Boolean({
+        description: "Liberada para agentes de IA. Desde a versão 1.4; ausente = liberada.",
+      }),
+    ),
     createdAt: DateTime("Cadastro da oferta."),
     updatedAt: DateTime("Última alteração da oferta."),
   },

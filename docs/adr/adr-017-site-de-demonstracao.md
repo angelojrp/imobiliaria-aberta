@@ -48,7 +48,7 @@ A restauração apaga o conteúdo do banco. Por isso, ela só aceita um banco va
 
 O mantenedor dispara a restauração na hora, se aparecer conteúdo impróprio, de dois jeitos:
 
-- **Endpoint autenticado:** `POST /demonstracao/restaurar`, com `Authorization: Bearer <DEMO_RESTORE_TOKEN>`. Só existe com `DEMO_MODE` e com a variável definida (32+ caracteres); sem ela, responde 404. Token comparado em tempo constante, fora da URL e do log, com limite de 5 tentativas por minuto por IP. O mesmo endpoint serve a um cron, se o plano da hospedagem tiver, como reforço: a restauração no acesso continua valendo sem ele (*detalhe a confirmar*).
+- **Endpoint autenticado:** `POST /demonstracao/restaurar`, com `Authorization: Bearer <DEMO_RESTORE_TOKEN>`. Só existe com `DEMO_MODE` e com a variável definida (32+ caracteres); sem ela, responde 404. Token comparado em tempo constante, fora da URL e do log, com limite de 5 tentativas por minuto por IP. O mesmo endpoint serve a um cron, se o plano da hospedagem tiver, como reforço: a restauração no acesso continua valendo sem ele. O cron roda `scripts/demo-restore.mjs` com o arquivo de variáveis do site (`node --env-file=...`), para o token ficar só na variável de ambiente (#316). Na hospedagem da demonstração, um cron de comando livre não recebe as variáveis do site; o que roda Node com esse arquivo recebe.
 - **Pelo banco:** trocando por `{}` o valor da linha `demo.restored` de `app_settings`. A marca é conferida no máximo a cada minuto, sem reiniciar o site.
 
 ### 5. Atualização

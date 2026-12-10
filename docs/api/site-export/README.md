@@ -38,5 +38,6 @@ Fica de fora: usuários, sessões e passkeys, e-mail de envio, chaves do marketp
 | 1.1 | `demands` em `data.json` e `counts.demands` no manifest, opcionais (#28). |
 | 1.2 | `videoUrl` e `tourUrl` em cada imóvel, opcionais (#173). |
 | 1.3 | `previousSlugs` em cada bairro, opcional: os endereços antigos da página (#274). |
+| 1.4 | `shareWithAgents` em cada oferta, opcional; ausente vale liberada (#30). |
 
 Um campo novo e opcional sobe o MINOR; a instalação ignora os campos que não conhece. Tirar um campo ou mudar o tipo ou o sentido dele sobe o MAJOR, e a instalação mais antiga recusa o pacote.

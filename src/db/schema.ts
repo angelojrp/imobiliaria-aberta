@@ -186,11 +186,32 @@ export const newsReads = mysqlTable(
 );
 
 /**
- * Credenciais de somente leitura do feed do marketplace (ADR-004, #27). Guarda
- * só o SHA-256 da chave, mostrada ao dono uma única vez. No máximo uma ativa
- * (revoked_at null); revogar grava a data e a próxima consulta é recusada.
+ * Forma da conexão com o marketplace (ADR-019, #331):
+ * - "oauth": autorizada pelo dono no consentimento da instalação (#323);
+ * - "manual": o dono gerou a chave, deu um nome e a copiou (#27);
+ * - "migrated": a chave ativa antes da #331, ou a conexão por redirecionamento
+ *   da #206 (retirada na #333). Continua lendo o feed; sem client_id nem status
+ *   até o dono reconectar pelo marketplace.
+ * "redirect" é o valor antigo da #206: a inicialização o converte em "migrated".
  */
-export const marketplaceCredentials = mysqlTable(
+export type MarketplaceConnectionKind = "oauth" | "manual" | "migrated";
+
+/**
+ * Conexões a marketplaces (ADR-019, #331), uma por linha, cada uma com a
+ * própria chave de somente leitura do feed (ADR-004, #27). Guarda só o
+ * SHA-256 da chave. Até 10 ativas (revoked_at null), no máximo uma por
+ * origem; reconectar a mesma origem troca a chave da linha, e revogar grava a
+ * data só nela.
+ *
+ * A tabela mantém o nome da #27 e a #331 só acrescentou colunas anuláveis:
+ * restaurado o backup de antes da atualização, a versão anterior encontra a
+ * tabela como a deixou. Voltar a ela sem restaurar o backup não é suportado
+ * (#350): ela só aceita chaves "ore_feed_", então as conexões criadas depois
+ * recebem 401, e as rotas dela leem marketplace_connection_requests, que a
+ * migração 0039 apaga. É o roteiro de toda versão com migração
+ * (docs/guides/updating.md, "Se algo der errado").
+ */
+export const marketplaceConnections = mysqlTable(
   "marketplace_credentials",
   {
     id: varchar("id", { length: 36 }).primaryKey(),
@@ -202,43 +223,100 @@ export const marketplaceCredentials = mysqlTable(
     createdByUserId: varchar("created_by_user_id", { length: 36 }).references(() => users.id, {
       onDelete: "set null",
     }),
-    /**
-     * Como a chave chegou ao marketplace (#206): "manual" (o dono copiou e
-     * colou) ou "redirect" (entregue pela instalação depois da aprovação).
-     */
+    /** Forma da conexão (MarketplaceConnectionKind); "redirect" só em linha ainda não convertida. */
     connectedVia: varchar("connected_via", { length: 16 })
-      .$type<"manual" | "redirect">()
+      .$type<MarketplaceConnectionKind | "redirect">()
       .notNull()
       .default("manual"),
+    /**
+     * Nome mostrado ao dono: o que ele deu à conexão manual ou o client_name
+     * informado pelo marketplace. Null na conexão migrada.
+     */
+    name: varchar("name", { length: 100 }),
+    /** Origem do client_id (esquema, host e porta); null na manual e na migrada sem origem. */
+    origin: varchar("origin", { length: 300 }),
+    /** Endereço do documento de metadados do cliente; só na conexão por OAuth. */
+    clientId: varchar("client_id", { length: 2000 }),
+    /** Do documento do cliente, no último consentimento (#323). */
+    policyUri: varchar("policy_uri", { length: 2000 }),
+    /** Região do documento do cliente (JSON de ClientRegion), só informativa. */
+    region: text("region"),
+    /** Capacidades declaradas no documento do cliente (JSON, lista de nomes). */
+    capabilities: text("capabilities"),
+    /** Endpoint de status do marketplace (#332). */
+    statusEndpoint: varchar("status_endpoint", { length: 2000 }),
+    /** connection_token do marketplace, cifrado com sealConnectionToken; nunca em texto. */
+    connectionToken: text("connection_token"),
+    /** Último status lido do marketplace (#332), mensagem e data da verificação. */
+    status: varchar("status", { length: 16 }),
+    statusMessage: varchar("status_message", { length: 500 }),
+    statusCheckedAt: datetime("status_checked_at", { fsp: 3 }),
+    /** Link "Concluir no marketplace" da última resposta (https, na origem do client_id). */
+    statusActionUrl: varchar("status_action_url", { length: 2000 }),
+    /** Quando o marketplace diz que o status mudou (updated_at da resposta). */
+    statusUpdatedAt: datetime("status_updated_at", { fsp: 3 }),
+    /**
+     * Última tentativa de consulta, com ou sem sucesso. Limita a frequência
+     * (5 minutos por conexão); depois do status_checked_at, a consulta falhou.
+     */
+    statusAttemptedAt: datetime("status_attempted_at", { fsp: 3 }),
     createdAt: datetime("created_at", { fsp: 3 }).notNull(),
     /** Última consulta aceita, gravada no máximo a cada alguns minutos. */
     lastUsedAt: datetime("last_used_at", { fsp: 3 }),
     revokedAt: datetime("revoked_at", { fsp: 3 }),
   },
-  (table) => [index("marketplace_credentials_revoked_at_idx").on(table.revokedAt)],
+  (table) => [
+    index("marketplace_credentials_revoked_at_idx").on(table.revokedAt),
+    index("marketplace_credentials_origin_idx").on(table.origin),
+  ],
 );
 
 /**
- * Pedidos de conexão com o marketplace em andamento (#206): o dono foi ao
- * marketplace aprovar e ainda não voltou. Guarda o hash do state e o
- * code_verifier do PKCE; o retorno apaga a linha (uso único) e a linha vencida
- * não vale. Nenhuma chave do feed passa por aqui.
+ * Pedidos de autorização de marketplaces pelo OAuth 2.0 (ADR-019, #323). A
+ * linha nasce quando o dono abre o consentimento, já com o documento do
+ * cliente conferido, e guarda o que ele viu na tela. Ao autorizar, recebe o
+ * SHA-256 do código, que vale por 60 s; o /oauth/token a consome (used_at) e
+ * grava o SHA-256 da chave emitida com ela, para que um código reutilizado
+ * revogue essa chave. Pendente: sem used_at e antes de expires_at.
  */
-export const marketplaceConnectionRequests = mysqlTable(
-  "marketplace_connection_requests",
+export const marketplaceAuthorizations = mysqlTable(
+  "marketplace_authorizations",
   {
     id: varchar("id", { length: 36 }).primaryKey(),
-    /** SHA-256 do state, em hexadecimal. */
-    stateHash: char("state_hash", { length: 64 }).notNull().unique(),
-    codeVerifier: varchar("code_verifier", { length: 128 }).notNull(),
-    /** Dono que começou o pedido: só ele conclui. */
+    /** Dono que abriu o consentimento: só ele decide, e a conexão fica no nome dele. */
     userId: varchar("user_id", { length: 36 })
       .notNull()
       .references(() => users.id, { onDelete: "cascade" }),
+    clientId: varchar("client_id", { length: 2000 }).notNull(),
+    /** Origem do client_id: identifica a conexão. */
+    origin: varchar("origin", { length: 300 }).notNull(),
+    redirectUri: varchar("redirect_uri", { length: 2000 }).notNull(),
+    /** Devolvido ao marketplace como veio; não é segredo da instalação. */
+    state: varchar("state", { length: 512 }).notNull(),
+    scope: varchar("scope", { length: 200 }).notNull(),
+    codeChallenge: varchar("code_challenge", { length: 64 }).notNull(),
+    /**
+     * Documento do cliente do consentimento (JSON de AuthorizedClient em
+     * src/marketplace/authorization.ts): nome, política, região, capacidades
+     * e endpoint de status.
+     */
+    client: text("client").notNull(),
+    /** SHA-256 do código de autorização, em hexadecimal; null até o dono autorizar. */
+    codeHash: char("code_hash", { length: 64 }).unique(),
     createdAt: datetime("created_at", { fsp: 3 }).notNull(),
+    /** Prazo do consentimento e, depois de autorizado, do código. */
     expiresAt: datetime("expires_at", { fsp: 3 }).notNull(),
+    /** Troca do código pela chave (uso único). */
+    usedAt: datetime("used_at", { fsp: 3 }),
+    /** SHA-256 da chave emitida com o código. */
+    issuedTokenHash: char("issued_token_hash", { length: 64 }),
+    /** Segunda apresentação do código: a chave emitida com ele foi revogada. */
+    reusedAt: datetime("reused_at", { fsp: 3 }),
   },
-  (table) => [index("marketplace_connection_requests_expires_at_idx").on(table.expiresAt)],
+  (table) => [
+    index("marketplace_authorizations_user_expires_idx").on(table.userId, table.expiresAt),
+    index("marketplace_authorizations_expires_at_idx").on(table.expiresAt),
+  ],
 );
 
 /**
@@ -484,6 +562,12 @@ export const offers = mysqlTable(
      * e sem pendência. Padrão: todas; só o dono desmarca, em /painel/portais.
      */
     shareOnPortals: boolean("share_on_portals").notNull().default(true),
+    /**
+     * Liberada para as consultas de agentes de IA (ADR-018, #30) enquanto
+     * publicada e disponível, com o acesso ligado. Padrão: todas; só o dono
+     * oculta, em /painel/agentes.
+     */
+    shareWithAgents: boolean("share_with_agents").notNull().default(true),
     createdAt: datetime("created_at", { fsp: 3 }).notNull(),
     updatedAt: datetime("updated_at", { fsp: 3 }).notNull(),
   },

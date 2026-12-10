@@ -8,8 +8,8 @@ import { ALERT_HOURLY_CAP } from "./alerts/model.js";
 import { AlertDispatcher } from "./alerts/notify.js";
 import { createAuth, isSecureBaseUrl } from "./auth/auth.js";
 import { authBridgeRoutes } from "./auth/fastify.js";
+import { identityProviderSetting } from "./auth/identity-provider.js";
 import { createMailer, type Mailer, type SmtpTransportFactory } from "./auth/mailer.js";
-import { marketplaceIssuer } from "./auth/marketplace-login.js";
 import { type Config, trustProxySetting } from "./config.js";
 import { type BackgroundTasks, createBackgroundTasks } from "./contacts/background.js";
 import { createGlobalCap, type GlobalCap } from "./contacts/form-guard.js";
@@ -21,12 +21,20 @@ import { createDemoRestorer, type DemoRestorer } from "./demo/restore.js";
 import { parseInstallMethod } from "./install-stats/contract.js";
 import { createInstallStats, type InstallStatsService } from "./install-stats/send.js";
 import { checkDatabase } from "./installer/environment.js";
+import {
+  CLIENT_METADATA_MAX_BYTES,
+  CLIENT_METADATA_TIMEOUT_MS,
+} from "./marketplace/client-metadata.js";
+import { DISCOVERY_MAX_BYTES, DISCOVERY_TIMEOUT_MS } from "./marketplace/discovery.js";
+import { statusFetcher } from "./marketplace/status.js";
 import { createStorage, type MediaStorage } from "./media/storage.js";
+import { safeFetchJson } from "./net/safe-fetch.js";
 import { createNewsFeed, type NewsFeedService } from "./news/fetch.js";
 import type { NewsPublicKeys } from "./news/trust.js";
 import { WeeklyDigestScheduler } from "./pending/digest.js";
 import { createPortalKeys } from "./portals/keys.js";
 import { aboutRoutes } from "./routes/about.js";
+import { agentRoutes } from "./routes/agents.js";
 import { alertRoutes } from "./routes/alerts.js";
 import { assetRoutes } from "./routes/assets.js";
 import { calendarFeedRoutes } from "./routes/calendar.js";
@@ -43,6 +51,7 @@ import { loginRoutes } from "./routes/login.js";
 import { maintenanceHook } from "./routes/maintenance.js";
 import { marketplaceFeedRoutes } from "./routes/marketplace-feed.js";
 import { neighborhoodRoutes } from "./routes/neighborhoods.js";
+import { oauthRoutes } from "./routes/oauth.js";
 import { ownerLeadRoutes } from "./routes/owner-lead.js";
 import { ownerReportRoutes } from "./routes/owner-report.js";
 import { panelRoutes } from "./routes/panel/index.js";
@@ -68,6 +77,12 @@ export interface AppDeps {
   storage?: MediaStorage;
   /** Cliente HTTP da consulta de versões e das chamadas ao marketplace; os testes passam um falso. */
   fetch?: typeof fetch;
+  /**
+   * Busca de JSON em endereço informado por terceiro (#337), como o documento
+   * do cliente OAuth (#323). Os testes passam um que leva os endereços de
+   * exemplo a dublês locais, pelo próprio safeFetchJson com localDoubles.
+   */
+  safeFetch?: typeof safeFetchJson;
   /**
    * Limpeza dos dados de terceiros disparada por requisição (ADR-011 §3). Os
    * testes a desligam (false) e chamam a função de limpeza com relógio controlado.
@@ -139,6 +154,7 @@ export async function buildApp(
     migrationError,
     storage = createStorage(config),
     fetch,
+    safeFetch = safeFetchJson,
     retention = true,
     contactCap,
     ownerLeadCap,
@@ -179,7 +195,13 @@ export async function buildApp(
   const appMailer = mailer ?? email;
   app.decorate("mailer", appMailer);
   const auth = createAuth({ config, db, mailer: appMailer, log: app.log });
-  const marketplaceUrl = marketplaceIssuer(config.MARKETPLACE_URL);
+  // "Entrar com Google" (#37): IDENTITY_PROVIDER_URL ou o nome antigo, MARKETPLACE_URL (#330).
+  const identityProvider = identityProviderSetting(config);
+  if (identityProvider.legacyName) {
+    app.log.warn(
+      "MARKETPLACE_URL liga a entrada com Google só como nome antigo: configure IDENTITY_PROVIDER_URL com o endereço do provedor de identidade.",
+    );
+  }
   const csp = contentSecurityPolicy();
 
   app.addHook("onSend", async (_request, reply) => {
@@ -307,9 +329,26 @@ export async function buildApp(
   await app.register(calendarFeedRoutes, { db, site, baseUrl: config.BASE_URL });
   await app.register(ownerReportRoutes, { db, site });
   await app.register(marketplaceFeedRoutes, { db, site, baseUrl: config.BASE_URL });
+  // Servidor de autorização dos marketplaces (ADR-019, #323): metadados,
+  // consentimento do dono, troca do código pela chave do feed e revogação.
+  await app.register(oauthRoutes, {
+    db,
+    auth,
+    site,
+    baseUrl: config.BASE_URL,
+    secret: config.AUTH_SECRET,
+    fetchClientDocument: (url) =>
+      safeFetch(url, {
+        production: config.NODE_ENV === "production",
+        maxBytes: CLIENT_METADATA_MAX_BYTES,
+        timeoutMs: CLIENT_METADATA_TIMEOUT_MS,
+      }),
+  });
   // Feed dos portais (#174): a chave do endereço é derivada do AUTH_SECRET.
   const portals = createPortalKeys(config.AUTH_SECRET, config.BASE_URL);
   await app.register(portalFeedRoutes, { db, site, portals, baseUrl: config.BASE_URL });
+  // Consultas dos agentes de IA por MCP (ADR-018, #30): 404 até o dono ligar.
+  await app.register(agentRoutes, { db, site, baseUrl: config.BASE_URL });
   await app.register(teamRoutes, { db, site, storage });
   await app.register(contactRoutes, { db, site });
   await app.register(themeRoutes, { site });
@@ -357,7 +396,7 @@ export async function buildApp(
     site,
     mailer: appMailer,
     baseUrl: config.BASE_URL,
-    marketplace: marketplaceUrl !== null,
+    identityProvider: identityProvider.issuer !== null,
   });
   const updates = createUpdateChecker({
     db,
@@ -389,10 +428,17 @@ export async function buildApp(
     secret: config.AUTH_SECRET,
     email,
     portals,
-    marketplaceLogin: marketplaceUrl !== null,
-    marketplaceUrl,
+    identityProvider: identityProvider.issuer !== null,
     demo: config.DEMO_MODE,
-    ...(fetch ? { fetch } : {}),
+    // Status da aprovação do marketplace (#332) e descoberta do início pelo painel
+    // (#333), com as proteções de rede de safeFetchJson.
+    fetchStatus: statusFetcher(safeFetch, config.NODE_ENV === "production"),
+    fetchDiscovery: (url) =>
+      safeFetch(url, {
+        production: config.NODE_ENV === "production",
+        maxBytes: DISCOVERY_MAX_BYTES,
+        timeoutMs: DISCOVERY_TIMEOUT_MS,
+      }),
     prefix: "/painel",
   });
 

@@ -3,6 +3,7 @@ import type { FastifyError, FastifyInstance, FastifyReply, FastifyRequest } from
 import { FEED_PATH as CALENDAR_PATH } from "../agenda/feeds.js";
 import { AUTH_BASE_PATH } from "../auth/auth.js";
 import { LOGIN_PATH, loginUrl, PANEL_PATH, refererPath } from "../auth/return-to.js";
+import { AUTHORIZE_PATH } from "../marketplace/protocol.js";
 import { PORTAL_FEED_PATH } from "../portals/keys.js";
 import type { SiteIdentity, SiteSettings } from "../site/settings.js";
 import {
@@ -59,8 +60,10 @@ const isUnder = (path: string, root: string) => path === root || path.startsWith
 function errorFormat(request: FastifyRequest): ErrorFormat {
   const path = pathOf(request);
   const { accept } = request.headers;
-  // O botão do link por e-mail e a volta do marketplace abrem /api/auth no navegador.
+  // O botão do link por e-mail e a volta do provedor de identidade abrem /api/auth no navegador.
   if (isUnder(path, AUTH_BASE_PATH) && accept?.includes("text/html")) return "html";
+  // O consentimento do marketplace (#323) é uma tela do dono, apesar do /oauth/.
+  if (path === AUTHORIZE_PATH) return "html";
   if (MACHINE_PATHS.includes(path) || MACHINE_PREFIXES.some((prefix) => path.startsWith(prefix)))
     return "json";
   // Lista de municípios (assets/municipios.js); por POST, o mesmo endereço é uma página.
@@ -72,7 +75,7 @@ function errorFormat(request: FastifyRequest): ErrorFormat {
 }
 
 /** Telas sem o cabeçalho do site público. */
-const STAFF_PATHS = [PANEL_PATH, LOGIN_PATH, AUTH_BASE_PATH, "/instalar"];
+const STAFF_PATHS = [PANEL_PATH, LOGIN_PATH, AUTH_BASE_PATH, AUTHORIZE_PATH, "/instalar"];
 
 /** Espera curta pela identidade: com o banco fora, a página sai sem ela. */
 const IDENTITY_TIMEOUT_MS = 1500;
