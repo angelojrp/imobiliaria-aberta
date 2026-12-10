@@ -12,6 +12,10 @@ import { managedPropertiesFilter } from "../../catalog/access.js";
 import { listProperties } from "../../catalog/catalog.js";
 import { MAX_PHOTO_BYTES, MAX_PHOTOS_PER_UPLOAD } from "../../catalog/photos.js";
 import { countContacts, countNewContacts, listWaitingContacts } from "../../contacts/contacts.js";
+import {
+  CONTACT_ALERT_SECTION,
+  writeContactAlertPreference,
+} from "../../contacts/new-contact-alert.js";
 import type { Database } from "../../db/client.js";
 import { sampleDemoPhoto } from "../../demo/photos.js";
 import type { InstallStatsService } from "../../install-stats/send.js";
@@ -99,6 +103,13 @@ const DemoOffQuery = Type.Object(
   { additionalProperties: false },
 );
 
+const ContactAlertBody = Type.Object(
+  {
+    _csrf: Type.Optional(Type.String({ maxLength: 200 })),
+    email: Type.Optional(Type.Literal("1")),
+  },
+  { additionalProperties: false },
+);
 const DigestBody = Type.Object(
   {
     _csrf: Type.Optional(Type.String({ maxLength: 200 })),
@@ -414,6 +425,21 @@ export async function panelRoutes(app: FastifyInstance, opts: PanelOptions): Pro
     );
     return reply.type("text/html; charset=utf-8").send(html);
   });
+
+  // Cada pessoa liga ou desliga o próprio aviso de contato novo por e-mail (#232).
+  typed.post(
+    "/avisos-de-contato",
+    { schema: { body: ContactAlertBody } },
+    async (request, reply) => {
+      const { user } = panelOf(request);
+      const enabled = request.body.email === "1";
+      await writeContactAlertPreference(db, user.id, enabled);
+      return reply.redirect(
+        `/painel/seguranca?aviso=avisos-${enabled ? "ligados" : "desligados"}#${CONTACT_ALERT_SECTION}`,
+        303,
+      );
+    },
+  );
 
   // Cada pessoa liga ou desliga o próprio resumo semanal (#156).
   typed.post("/resumo-semanal", { schema: { body: DigestBody } }, async (request, reply) => {

@@ -1,4 +1,5 @@
 import { OFFER_PURPOSE_LABELS, type OfferPurpose } from "../catalog/model.js";
+import { CONTACT_ALERT_SECTION } from "../contacts/model.js";
 import { MAX_STALE_DAYS, MIN_STALE_DAYS, plural } from "../pending/model.js";
 import type { PendingGroup, PendingItem } from "../pending/pending.js";
 import { CsrfField, Section } from "./forms.js";
@@ -205,6 +206,48 @@ export function DigestSection({
         <label class="check">
           <input type="checkbox" name="receber" value="1" checked={enabled} />
           <span>Receber o resumo semanal</span>
+        </label>
+        <button type="submit" class="btn btn-secondary btn-sm">
+          Salvar
+        </button>
+      </form>
+    </Section>
+  );
+}
+
+/** Aviso de contato novo por e-mail (#232), em Minha conta. */
+export function ContactAlertSection({
+  enabled,
+  emailConfigured,
+  isOwner,
+  csrf,
+}: {
+  enabled: boolean;
+  emailConfigured: boolean;
+  isOwner: boolean;
+  csrf: string;
+}): JSX.Element {
+  return (
+    <Section title="Avisos de contato novo" id={CONTACT_ALERT_SECTION}>
+      <p class="small t2">
+        {isOwner
+          ? "Um e-mail a cada pedido do site que não tem corretor com acesso ao painel."
+          : "Um e-mail a cada pedido do site atribuído a você."}{" "}
+        O aviso diz o tipo do pedido e o imóvel; os dados de quem pediu ficam só no painel.
+      </p>
+      {emailConfigured || isOwner ? (
+        ""
+      ) : (
+        <div class="alert alert-warn" role="status" data-contact-alert-no-email>
+          <Icon name="alert" />
+          <span>Sem o e-mail de envio, o aviso não sai. Os contatos continuam no painel.</span>
+        </div>
+      )}
+      <form method="post" action="/painel/avisos-de-contato" class="pn-form">
+        <CsrfField token={csrf} />
+        <label class="check">
+          <input type="checkbox" name="email" value="1" checked={enabled} />
+          <span>Receber por e-mail</span>
         </label>
         <button type="submit" class="btn btn-secondary btn-sm">
           Salvar

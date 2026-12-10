@@ -155,6 +155,10 @@ describe("confirmação do pedido por e-mail (#167)", async () => {
     consentimento: "sim",
   };
 
+  /** Mensagens ao interessado: sem o aviso de contato novo a quem atende (#232). */
+  const confirmations = () =>
+    mailer.messages.filter((message) => !message.subject.startsWith("Novo pedido"));
+
   async function allContacts() {
     return db.select().from(contacts);
   }
@@ -186,7 +190,7 @@ describe("confirmação do pedido por e-mail (#167)", async () => {
       expect(response.statusCode).toBe(400);
       expect(response.body).toContain("Informe um e-mail válido");
       expect(await allContacts()).toHaveLength(0);
-      expect(mailer.messages).toHaveLength(0);
+      expect(confirmations()).toHaveLength(0);
       const parsed = parseContactForm({
         offerId: "x",
         kind: "visita",
@@ -214,8 +218,8 @@ describe("confirmação do pedido por e-mail (#167)", async () => {
       expect(response.headers.location).toContain("pedido=enviado-email");
       await app.backgroundTasks.settled();
 
-      expect(mailer.messages).toHaveLength(1);
-      const message = mailer.messages[0];
+      expect(confirmations()).toHaveLength(1);
+      const message = confirmations()[0];
       if (!message?.html) throw new Error("E-mail sem HTML.");
       expect(message.to).toBe(EMAIL);
       expect(message.subject).toBe(`Recebemos seu pedido de visita · ${house.title}`);
@@ -253,7 +257,7 @@ describe("confirmação do pedido por e-mail (#167)", async () => {
       const { id } = await seedListing();
       await submit(id, { ...validForm, tipo: "informacao", periodo: "sabado" });
       await app.backgroundTasks.settled();
-      const message = mailer.messages[0];
+      const message = confirmations()[0];
       expect(message?.subject).toBe(`Recebemos seu pedido de informações · ${house.title}`);
       expect(message?.text).toContain("Quem retorna: Imobiliária Exemplo, pelo telefone +55 (73)");
       expect(message?.text).toContain(`Retorno previsto: ${DEFAULT_REPLY_DEADLINE}`);
@@ -277,7 +281,7 @@ describe("confirmação do pedido por e-mail (#167)", async () => {
 
       await submit(id, validForm);
       await app.backgroundTasks.settled();
-      const message = mailer.messages[0];
+      const message = confirmations()[0];
       const text = message?.text ?? "";
       expect(text).toContain("Imóveis parecidos");
       for (const title of ["Casa parecida 1", "Casa parecida 2", "Casa parecida 3"]) {
@@ -303,15 +307,15 @@ describe("confirmação do pedido por e-mail (#167)", async () => {
       const { id } = await seedListing();
       await submit(id, validForm);
       await app.backgroundTasks.settled();
-      expect(mailer.messages[0]?.text).not.toContain("Imóveis parecidos");
-      expect(mailer.messages[0]?.html).not.toContain("Imóveis parecidos");
+      expect(confirmations()[0]?.text).not.toContain("Imóveis parecidos");
+      expect(confirmations()[0]?.html).not.toContain("Imóveis parecidos");
     });
 
     it("escapa no HTML o que veio do formulário", async () => {
       const { id } = await seedListing();
       await submit(id, { ...validForm, nome: '<img src=x onerror="alert(1)">' });
       await app.backgroundTasks.settled();
-      const html = mailer.messages[0]?.html ?? "";
+      const html = confirmations()[0]?.html ?? "";
       expect(html).not.toContain("<img src=x");
       expect(html).toContain("&lt;img");
     });
@@ -323,11 +327,11 @@ describe("confirmação do pedido por e-mail (#167)", async () => {
       await submit(id, validForm);
       await app.backgroundTasks.settled();
       expect(await allContacts()).toHaveLength(2);
-      expect(mailer.messages).toHaveLength(1);
+      expect(confirmations()).toHaveLength(1);
       // Outro endereço recebe a dele.
       await submit(id, { ...validForm, telefone: "(11) 92222-2222", email: "outra@exemplo.test" });
       await app.backgroundTasks.settled();
-      expect(mailer.messages.map((message) => message.to)).toEqual([EMAIL, "outra@exemplo.test"]);
+      expect(confirmations().map((message) => message.to)).toEqual([EMAIL, "outra@exemplo.test"]);
     });
 
     it("duas reservas ao mesmo tempo para o mesmo endereço: só uma passa", async () => {
@@ -361,7 +365,7 @@ describe("confirmação do pedido por e-mail (#167)", async () => {
       await submit(id, { ...validForm, site: "http://spam.test" });
       await app.backgroundTasks.settled();
       expect(await allContacts()).toHaveLength(0);
-      expect(mailer.messages).toHaveLength(0);
+      expect(confirmations()).toHaveLength(0);
     });
   });
 
@@ -373,7 +377,7 @@ describe("confirmação do pedido por e-mail (#167)", async () => {
       expect(response.headers.location).toContain("pedido=enviado");
       expect(response.headers.location).not.toContain("enviado-email");
       await app.backgroundTasks.settled();
-      expect(mailer.messages).toHaveLength(0);
+      expect(confirmations()).toHaveLength(0);
       expect(await allContacts()).toMatchObject([{ email: null, confirmationSentAt: null }]);
       const page = await app.inject({ url: response.headers.location as string });
       expect(page.body).toContain("Recebemos seu pedido");
@@ -456,7 +460,7 @@ describe("confirmação do pedido por e-mail (#167)", async () => {
       const { id } = await seedListing();
       await submit(id, validForm);
       await app.backgroundTasks.settled();
-      const message = mailer.messages.at(-1);
+      const message = confirmations().at(-1);
       if (!message) throw new Error("E-mail não enviado.");
       return { listingId: id, link: eraseUrlOf(message.text), htmlLink: message.html ?? "" };
     }
@@ -525,7 +529,7 @@ describe("confirmação do pedido por e-mail (#167)", async () => {
       const { id } = await seedListing({ title: "Outro imóvel" });
       await submit(id, { ...validForm, telefone: "(11) 95555-5555", email: "outra@exemplo.test" });
       await app.backgroundTasks.settled();
-      const second = eraseUrlOf(mailer.messages.at(-1)?.text ?? "");
+      const second = eraseUrlOf(confirmations().at(-1)?.text ?? "");
       const [c1, t1] = [
         new URL(first.link, "https://x.test").searchParams.get("c") ?? "",
         new URL(first.link, "https://x.test").searchParams.get("t") ?? "",

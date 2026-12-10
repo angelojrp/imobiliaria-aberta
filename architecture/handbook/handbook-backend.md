@@ -248,6 +248,7 @@ Use em toda mudança que envolva autenticação, formulários, upload, dados pes
 - [ ] Endereço com chave (agenda, relatório ao proprietário): chave aleatória guardada como hash, só o mínimo para o uso, revogável pelo painel; o relatório também vence em 30 dias.
 - [ ] Formulário público com CSRF, campo isca, carimbo de tempo assinado, limite por IP só em memória e teto global.
 - [ ] Log e e-mail sem nome, telefone, e-mail, mensagem, token, chave nem destinatário.
+- [ ] Aviso a quem atende (#232) só com dados do catálogo e listas fechadas (tipo, imóvel, finalidade, código) e o link do painel; nada do titular, com teste-sentinela.
 
 **Feed do marketplace**
 
@@ -797,6 +798,7 @@ O site guarda dados de três tipos de terceiro: o **interessado** que pede visit
 | Pedido do proprietário: página `/anuncie-seu-imovel`, lista de municípios e e-mail de confirmação | [`src/routes/owner-lead.tsx`](../../src/routes/owner-lead.tsx), [`src/views/owner-lead-form.tsx`](../../src/views/owner-lead-form.tsx) e [`src/contacts/owner-lead-email.tsx`](../../src/contacts/owner-lead-email.tsx) |
 | Pedido do proprietário: formulário, acesso, conversão, prazo e teste-sentinela | [`test/owner-lead.test.ts`](../../test/owner-lead.test.ts) |
 | Moldura dos e-mails com a marca do site (`emailShell`, `EmailButton`) | [`src/contacts/email-shell.tsx`](../../src/contacts/email-shell.tsx) |
+| Aviso de contato novo a quem atende (#232): destinatários, preferência por pessoa, mensagem sem dado do titular e envio | [`src/contacts/new-contact-alert.tsx`](../../src/contacts/new-contact-alert.tsx) e [`test/contact-alert.test.ts`](../../test/contact-alert.test.ts) |
 | Contatos no painel (`/painel/contatos/*`), lista, quadro por etapa e a pendência do início | [`src/routes/panel/contacts.tsx`](../../src/routes/panel/contacts.tsx) e [`src/views/contacts.tsx`](../../src/views/contacts.tsx) |
 | Etapas (#170): vocabulário, motivos da perda, `setContactStage` e `monthSummary` | [`src/contacts/model.ts`](../../src/contacts/model.ts) e [`src/contacts/contacts.ts`](../../src/contacts/contacts.ts) |
 | Arrastar os cartões do quadro (melhoria progressiva) | [`assets/etapas.js`](../../assets/etapas.js) |
@@ -874,6 +876,8 @@ O site guarda dados de três tipos de terceiro: o **interessado** que pede visit
 - **Faça:** acrescente ao teste-sentinela toda resposta pública nova e todo dado de terceiro novo.
 - **Não faça:** coloque dado de terceiro em colunas de `properties` ou `offers`, nem leia `contacts`, `owner_leads`, `visits`, `search_alerts` ou `property_owners` numa consulta pública. Relatório, estatística, feed e ficha recebem só contagens.
 - **Não faça:** guarde IP, user-agent ou identificador de quem visita. O limite por IP é só o da memória do `@fastify/rate-limit`.
+- **Faça:** avise quem atende só pelo pedido novo (`saved.outcome === "created"`), com `sendNewContactAlert` dentro de `app.backgroundTasks.run`. A função escolhe os destinatários (`alertRecipients`: a pessoa atribuída com acesso ao painel ou, sem ela, os donos; quem desligou não recebe), lê do banco só o que o aviso pode dizer e registra só o código da falha ([emenda #232 do ADR-011](../../docs/adr/adr-011-dados-pessoais-de-terceiros.md#emenda--aviso-de-contato-novo-a-quem-atende-232)).
+- **Não faça:** ponha no aviso a quem atende (#232) nome, telefone, e-mail, mensagem, bairro digitado ou outro texto do titular, nem no assunto. O botão "Ver contato" leva ao painel, que pede login.
 - **Não faça:** registre no log nome, telefone, e-mail, mensagem, critério de alerta, token, chave ou destinatário de e-mail.
 - **Não faça:** use captcha ou qualquer serviço de terceiros no formulário.
 - **Não faça:** torne o prazo configurável.
