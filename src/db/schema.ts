@@ -592,6 +592,16 @@ export const offers = mysqlTable(
     suretyInsurance: boolean("surety_insurance").notNull().default(false),
     securityDeposit: boolean("security_deposit").notNull().default(false),
     documentsOk: boolean("documents_ok").notNull().default(false),
+    /**
+     * Hospedagem da temporada (#241; null nas outras finalidades). O preço é a
+     * diária "a partir de". O máximo de hóspedes é obrigatório para publicar;
+     * os outros são opcionais. Datas, reservas e pagamento ficam fora do site.
+     */
+    maxGuests: smallint("max_guests", { unsigned: true }),
+    minNights: smallint("min_nights", { unsigned: true }),
+    cleaningFeeCents: bigint("cleaning_fee_cents", { mode: "number", unsigned: true }),
+    /** "Valores e regras": alta temporada, feriados, horários e regras da casa. */
+    seasonalRules: text("seasonal_rules"),
     status: varchar("status", { length: 12 }).$type<OfferStatus>().notNull(),
     /** Última publicação; null enquanto rascunho. */
     publishedAt: datetime("published_at", { fsp: 3 }),
@@ -1031,7 +1041,7 @@ export const demands = mysqlTable(
   "demands",
   {
     id: varchar("id", { length: 36 }).primaryKey(),
-    /** "sale" (compra) ou "rent" (aluguel), os códigos da oferta. */
+    /** "sale" (compra), "rent" (aluguel) ou "seasonal" (temporada, #241), os códigos da oferta. */
     purpose: varchar("purpose", { length: 10 }).$type<OfferPurpose>().notNull(),
     /** Tipo de imóvel procurado; null = qualquer tipo. */
     propertyType: varchar("property_type", { length: 20 }).$type<PropertyType>(),

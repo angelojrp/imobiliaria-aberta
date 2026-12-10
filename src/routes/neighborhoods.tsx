@@ -43,9 +43,10 @@ const SlugParams = Type.Object(
 const PURPOSE_COUNTS: Record<OfferPurpose, (n: number) => string> = {
   sale: (n) => `${n} à venda`,
   rent: (n) => `${n} para alugar`,
+  seasonal: (n) => `${n} para temporada`,
 };
 
-/** "8 à venda · 3 para alugar": só as finalidades com oferta no ar. */
+/** "8 à venda · 3 para alugar · 2 para temporada": só as finalidades com oferta no ar. */
 export function purposeCounts(purposes: Record<OfferPurpose, number>): string[] {
   return OFFER_PURPOSES.filter((purpose) => purposes[purpose] > 0).map((purpose) =>
     PURPOSE_COUNTS[purpose](purposes[purpose]),

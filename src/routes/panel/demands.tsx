@@ -13,10 +13,10 @@ import { groupListings, listPublishedOffers, type PublicListing } from "../../ca
 import type { FieldErrors, FormValues } from "../../catalog/forms.js";
 import {
   formatOfferPrice,
-  formatPrice,
   normalizeSearchText,
-  OFFER_PURPOSE_LABELS,
   OFFER_PURPOSES,
+  type OfferPurpose,
+  offerPriceLabel,
   PROPERTY_TYPE_LABELS,
   PROPERTY_TYPES,
 } from "../../catalog/model.js";
@@ -147,25 +147,32 @@ function formValues(body: unknown): FormValues {
   return values;
 }
 
-/** "Até R$ 500.000,00", "A partir de R$ 2.000,00/mês", "Sem faixa de preço". */
+/** "Até R$ 500.000,00", "A partir de R$ 2.000,00/mês", "Até R$ 600,00/diária", "Sem faixa de preço". */
 export function priceRangeText(item: {
-  purpose: "sale" | "rent";
+  purpose: OfferPurpose;
   minPriceCents: number | null;
   maxPriceCents: number | null;
 }): string {
-  const unit = item.purpose === "rent" ? "/mês" : "";
-  const min = item.minPriceCents === null ? null : `${formatPrice(item.minPriceCents)}${unit}`;
-  const max = item.maxPriceCents === null ? null : `${formatPrice(item.maxPriceCents)}${unit}`;
+  const price = (cents: number | null) =>
+    cents === null ? null : formatOfferPrice(item.purpose, cents);
+  const min = price(item.minPriceCents);
+  const max = price(item.maxPriceCents);
   if (min && max) return `De ${min} a ${max}`;
   if (max) return `Até ${max}`;
   if (min) return `A partir de ${min}`;
   return "Sem faixa de preço";
 }
 
+/** Finalidade da demanda, do lado de quem procura: compra, aluguel ou temporada (#241). */
+const DEMAND_PURPOSE_LABELS: Record<OfferPurpose, string> = {
+  sale: "Compra",
+  rent: "Aluguel",
+  seasonal: "Temporada",
+};
+
 function demandTitle(item: DemandListItem): string {
   const type = item.propertyType ? PROPERTY_TYPE_LABELS[item.propertyType] : "Qualquer tipo";
-  const purpose = item.purpose === "sale" ? "Compra" : "Aluguel";
-  return `${purpose} · ${type}`;
+  return `${DEMAND_PURPOSE_LABELS[item.purpose]} · ${type}`;
 }
 
 function regionText(item: DemandListItem): string {
@@ -302,7 +309,7 @@ function DemandFields({
               <option value="">Escolha…</option>
               {OFFER_PURPOSES.map((purpose) => (
                 <option value={purpose} selected={values.purpose === purpose} safe>
-                  {purpose === "sale" ? "Compra" : OFFER_PURPOSE_LABELS[purpose]}
+                  {DEMAND_PURPOSE_LABELS[purpose]}
                 </option>
               ))}
             </select>
@@ -410,7 +417,7 @@ function DemandFields({
           <small>
             O nome, o contato e as observações nunca saem do painel. Com o marketplace, vão só a
             finalidade, o tipo, a região e a faixa de preço, enquanto a demanda estiver ativa e o
-            marketplace estiver conectado pelo dono.
+            marketplace estiver conectado pelo dono. A demanda de temporada fica só no painel.
           </small>{" "}
           <FieldError name="visibility" errors={errors} />
         </p>
@@ -720,7 +727,7 @@ export const demandPanelRoutes: FastifyPluginAsyncTypebox<DemandPanelOptions> = 
         <div class="stack prop-info">
           <b safe>{listing.property.title}</b>
           <span class="small num" safe>
-            {formatOfferPrice(listing.featured.purpose, listing.featured.priceCents)}
+            {offerPriceLabel(listing.featured.purpose, listing.featured.priceCents)}
           </span>
           <span class="small t2" safe>
             {locationText({ ...listing.location, reference: "" })}

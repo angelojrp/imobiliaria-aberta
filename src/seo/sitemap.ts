@@ -1,5 +1,5 @@
 import type { PublicNeighborhood, SitemapListing } from "../catalog/catalog.js";
-import type { OfferPurpose } from "../catalog/model.js";
+import { OFFER_PURPOSES, type OfferPurpose } from "../catalog/model.js";
 import type { SiteIdentity } from "../site/settings.js";
 import { sitePages } from "../views/site.js";
 
@@ -39,7 +39,8 @@ function xmlEscape(value: string): string {
   return value.replace(/[&<>"']/g, (char) => XML_ESCAPES[char] ?? char);
 }
 
-const SEARCH_PURPOSES: OfferPurpose[] = ["sale", "rent"];
+/** Buscas por finalidade no mapa, cada uma só quando tem imóvel no ar (temporada desde a #241). */
+const SEARCH_PURPOSES: readonly OfferPurpose[] = OFFER_PURPOSES;
 
 /** Endereço da página pública de um bairro (#176). */
 export const neighborhoodPath = (slug: string) => `/bairros/${slug}`;

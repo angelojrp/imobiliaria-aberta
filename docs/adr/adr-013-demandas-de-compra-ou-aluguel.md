@@ -26,7 +26,7 @@ O feed do marketplace ([ADR-004](adr-004-conexao-com-o-marketplace.md)) leva só
 
 Uma demanda (`demands`) guarda:
 
-- **finalidade**: compra (`sale`) ou aluguel (`rent`), com os códigos da oferta;
+- **finalidade**: compra (`sale`), aluguel (`rent`) ou, desde a #241, temporada (`seasonal`, com a faixa de preço na diária), com os códigos da oferta. A demanda de temporada não sai da instalação: o marketplace só conhece venda e aluguel ([ADR-004](adr-004-conexao-com-o-marketplace.md#atualização--temporada-fora-dos-feeds-241));
 - **tipo de imóvel**: um tipo do catálogo, ou nenhum (qualquer tipo);
 - **região**: município da lista do IBGE, obrigatório, e bairro da lista do dono, opcional (qualquer bairro). Excluir o bairro deixa a demanda com o município (`ON DELETE SET NULL`);
 - **faixa de preço**: mínimo e máximo opcionais, em centavos, com o mínimo até o máximo. Na compra, o valor total; no aluguel, por mês;

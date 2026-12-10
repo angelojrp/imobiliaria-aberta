@@ -15,7 +15,28 @@ import { Chip, PUSH_PATH } from "./panel.js";
 export const UNAVAILABLE_TITLE = "Não está mais disponível?";
 export const UNAVAILABLE_CONFIRM = "Tirar do site";
 export const unavailableText = (title: string, purpose: OfferPurpose) =>
-  `A oferta de ${OFFER_PURPOSE_LABELS[purpose].toLocaleLowerCase("pt-BR")} de “${title}” sai do site. Se ela voltar, é só marcar como disponível na página do imóvel.`;
+  purpose === "seasonal"
+    ? `A oferta de temporada de “${title}” sai do site. Use só quando o imóvel deixar de ser anunciado para temporada: datas ocupadas não tiram o anúncio do ar. Se ele voltar, é só marcar como disponível na página do imóvel.`
+    : `A oferta de ${OFFER_PURPOSE_LABELS[purpose].toLocaleLowerCase("pt-BR")} de “${title}” sai do site. Se ela voltar, é só marcar como disponível na página do imóvel.`;
+
+/**
+ * Textos da marca de disponibilidade por finalidade. Na temporada (#241), a
+ * marca diz se o imóvel ainda é anunciado, não se há datas livres: o site não
+ * controla calendário nem reservas.
+ */
+export function availabilityTexts(purpose: OfferPurpose): {
+  title: string;
+  keep: string;
+  drop: string;
+} {
+  return purpose === "seasonal"
+    ? {
+        title: "Não anuncia mais para temporada?",
+        keep: "Continua anunciado",
+        drop: "Não anuncia mais",
+      }
+    : { title: UNAVAILABLE_TITLE, keep: "Continua disponível", drop: "Não está mais disponível" };
+}
 
 /** Quantos itens cada pendência mostra; os outros abrem pelo link "e mais N". */
 export const PENDING_LIMIT = 5;
@@ -52,6 +73,7 @@ function ItemAction({
   if (group.kind === "stale-offer") {
     const offer = `/painel/imoveis/${item.propertyId}/ofertas/${item.offerId}`;
     const name = `${item.title}, ${OFFER_PURPOSE_LABELS[item.purpose]}`;
+    const texts = availabilityTexts(item.purpose);
     return (
       <div class="pending-acts">
         <form method="post" action={`${offer}/disponivel`} class="inline">
@@ -60,23 +82,24 @@ function ItemAction({
           <button
             type="submit"
             class="btn btn-secondary btn-sm"
-            aria-label={`Continua disponível: ${name}`}
+            aria-label={`${texts.keep}: ${name}`}
           >
             <Icon name="check" size={16} />
-            Continua disponível
+            <span safe>{texts.keep}</span>
           </button>
         </form>
         <a
           class="btn btn-secondary btn-sm"
           href={`${offer}/indisponivel?voltar=inicio`}
-          aria-label={`Não está mais disponível: ${name}`}
-          data-confirm={UNAVAILABLE_TITLE}
+          aria-label={`${texts.drop}: ${name}`}
+          data-confirm={texts.title}
           data-confirm-text={unavailableText(item.title, item.purpose)}
           data-confirm-action={`${offer}/indisponivel?voltar=inicio`}
           data-confirm-label={UNAVAILABLE_CONFIRM}
           data-csrf={csrf}
+          safe
         >
-          Não está mais disponível
+          {texts.drop}
         </a>
       </div>
     );

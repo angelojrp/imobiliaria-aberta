@@ -1,6 +1,6 @@
 # ADR-006 — Modelo do catálogo: imóvel e oferta
 
-- **Status:** Aceito · implementado na issue #15 · atualizado em 2026-12-01 com o papel de corretor (#139); em 2026-12-02 com as UFs e os municípios do IBGE (#163) e com os custos e as condições da oferta (#153); e em 2026-12-03 com o mapeamento VRSync e RESO (#26), com o bairro padronizado e as páginas por bairro (#176) e com o CEP e o subtipo (#174)
+- **Status:** Aceito · implementado na issue #15 · atualizado em 2026-12-01 com o papel de corretor (#139); em 2026-12-02 com as UFs e os municípios do IBGE (#163) e com os custos e as condições da oferta (#153); e em 2026-12-03 com o mapeamento VRSync e RESO (#26), com o bairro padronizado e as páginas por bairro (#176) e com o CEP e o subtipo (#174); e em 2026-12-10 com a temporada (#241)
 - **Data:** 2026-11-29
 - **Deciders:** agente autônomo na issue #15, a confirmar pelo dono do produto (angelojrp) na revisão do PR
 - **Escopo:** backend
@@ -37,7 +37,7 @@ Os códigos ficam em inglês no banco (`varchar`) e os rótulos em português na
 | Campo | Códigos | Rótulos |
 | --- | --- | --- |
 | Tipo do imóvel | `house`, `apartment`, `land`, `commercial`, `rural` | Casa, Apartamento, Terreno ou lote, Comercial, Rural (chácara, sítio ou fazenda) |
-| Finalidade | `sale`, `rent` | Venda, Aluguel |
+| Finalidade | `sale`, `rent`, `seasonal` (desde a [#241](#atualização--temporada-241)) | Venda, Aluguel, Temporada |
 | Estado da oferta | `draft`, `published`, `withdrawn` | Rascunho, Publicada, Retirada |
 
 A lista de tipos é pequena de propósito. Ela deve ser revista com os exemplos do piloto e com o mapeamento VRSync/RESO (#26), que pode pedir tipos novos ou a divisão de algum deles.
@@ -46,7 +46,7 @@ A lista de tipos é pequena de propósito. Ela deve ser revista com os exemplos 
 
 O preço é um inteiro em centavos de real (`price_cents bigint unsigned`), positivo, até R$ 10 bilhões. Na venda é o valor total; no aluguel, o valor mensal. Inteiro evita erro de arredondamento e lê como `number` no Drizzle. O formulário aceita o formato brasileiro (`450.000`, `2.500,00`), em que o ponto separa milhares e a vírgula separa centavos.
 
-Aluguel por temporada (diária), condomínio, IPTU e "preço sob consulta" ficam fora do MVP. Quando entrarem, serão uma finalidade nova ou colunas novas na oferta.
+Aluguel por temporada (diária), condomínio, IPTU e "preço sob consulta" ficam fora do MVP. Quando entrarem, serão uma finalidade nova ou colunas novas na oferta. Condomínio e IPTU entraram com a [#153](#atualização--custos-e-condições-da-oferta-153); a temporada, como finalidade nova, com a [#241](#atualização--temporada-241), em que o preço é a diária "a partir de".
 
 ### 4. Ciclo de publicação
 
@@ -304,3 +304,46 @@ A página do imóvel empilhava todos os formulários, e salvar um perdia o que e
 O cadastro pede só finalidade, tipo, preço, título, UF, município e bairro (opcional). O imóvel nasce em rascunho e abre a aba Preço e condições, o primeiro passo depois do Resumo (#274); o resto se completa nas abas.
 
 - **Precisão inicial:** sem uma escolha da pessoa, o anúncio mostra o bairro, se houver, ou só o município. A referência e o ponto no mapa continuam a exigir escolha explícita na aba Localização.
+
+## Atualização — temporada (#241)
+
+O site só anunciava venda e aluguel mensal, e o corretor que trabalha com temporada precisa mostrar o preço da diária e receber o contato. Esta atualização revê o §3, que deixou a temporada fora do MVP. As datas continuam combinadas direto com o corretor: o site **não controla** calendário, reservas nem pagamento.
+
+**Finalidade.** `seasonal` ("Temporada") entra em `OFFER_PURPOSES`. Como as outras, é uma oferta do imóvel, então o mesmo imóvel pode estar à venda, para alugar e para temporada, com preços e publicação independentes (o índice único continua sendo `property_id, purpose`). O código cabe no `varchar(10)` e não pede migração.
+
+**Preço.** `price_cents` guarda a diária "a partir de": o menor valor, que o corretor informa sabendo que as datas mudam o preço. A diária sai sempre com a unidade (`formatOfferPrice`: "R$ 500,00/diária") e, sozinha, com o "a partir de" (`offerPriceLabel`: "A partir de R$ 500,00/diária"). O anúncio leva o aviso "Consulte datas e valores com o corretor."
+
+**Hospedagem.** Quatro colunas de `offers`, nulas nas outras finalidades (migração 0042, que só acrescenta colunas nulas):
+
+| Coluna | Conteúdo |
+| --- | --- |
+| `max_guests` | Máximo de hóspedes, de 1 a 99. Obrigatório para salvar a oferta na aba Preço e condições e para publicá-la. |
+| `min_nights` | Mínimo de noites, de 1 a 90, opcional. |
+| `cleaning_fee_cents` | Taxa de limpeza em centavos, opcional. |
+| `seasonal_rules` | "Valores e regras", texto de até 2.000 caracteres, opcional: alta temporada, feriados, horários e regras da casa. |
+
+- **Condições.** Só "aceita animais", na mesma coluna do aluguel (`accepts_pets`). Condomínio, IPTU, garantias do aluguel mensal e "documentação em dia" não valem para a temporada: `parseTerms` os descarta e `monthlyCosts` devolve `null`, então o anúncio não mostra "Quanto custa por mês".
+- **Rascunho.** O cadastro do rascunho ([#253](#atualização--rascunho-com-7-campos-253)) continua com 7 campos, e a temporada nasce sem o máximo de hóspedes. `publishOffer` recusa publicar a oferta de temporada sem ele (devolve `incomplete`), e o painel leva à aba que o pede. A regra fica na gravação, para nenhum caminho publicar sem ele.
+- **Lembrete da lei.** O formulário lembra que a locação para temporada vai até 90 dias (Lei 8.245/1991, art. 48) e que o condomínio pode ter regras próprias.
+- **Disponibilidade.** Continua só a marca que põe ou tira o anúncio do ar. Na temporada, os botões e a confirmação perguntam se o imóvel ainda é anunciado ("Continua anunciado", "Não anuncia mais"), não se há datas livres, e o anúncio não mostra o selo "Disponível".
+
+**Site.** O cartão e a página do imóvel mostram a diária com o "a partir de", o aviso e o bloco "Hospedagem". O contato usa o WhatsApp e o formulário de sempre, com o texto da temporada ("Quero alugar para temporada", "Quais datas estão livres?") e sem campos de data. Título, descrição e dados estruturados levam a diária como diária: no JSON-LD, a oferta é `LeaseOut` com a unidade `DAY` e `minPrice`, e a residência ganha `occupancy` com o máximo de hóspedes. A página do bairro ("2 para temporada"), o mapa do site (`/?finalidade=seasonal`), a ficha, os textos e as imagens de divulgação, as demandas, os alertas, as estatísticas e a exportação reconhecem a finalidade.
+
+**Busca.**
+
+- `?finalidade=seasonal` e `?hospedes=N` (máximo de hóspedes de ao menos N). Como `financiamento=1` só encontra venda, `hospedes` só encontra temporada.
+- A faixa de preço (`preco`, `preco_min`) vale para a diária só quando a finalidade escolhida é a temporada. Sem finalidade, ou com venda ou aluguel, a oferta de temporada fica fora da faixa, para a diária não se misturar com o preço de venda ou o aluguel mensal (`listPublishedOffers` recebe em `pricePurpose` a finalidade da faixa).
+- `animais=1` passa a valer para aluguel e temporada.
+
+**Fora dos feeds e dos agentes.** A temporada não vai ao feed do marketplace, ao feed dos portais nem às consultas de agentes de IA ([ADR-004](adr-004-conexao-com-o-marketplace.md#atualização--temporada-fora-dos-feeds-241), [ADR-018](adr-018-consultas-de-agentes-de-ia.md)). O contrato `/v1` só conhece venda e aluguel mensal, o VRSync não aceita aluguel mensal e temporada no mesmo anúncio, e o contrato dos agentes tem a finalidade em lista fechada. Os três contratos usam `SHARED_PURPOSES` (venda e aluguel), e `listPublishedOffers` descarta a temporada quando recebe `marketplace`, `portals` ou `agents`. As telas de escolha desses canais não listam a oferta de temporada, e a demanda de temporada não é compartilhada.
+
+**Exportação.** O formato sobe para 1.5, com `maxGuests`, `minNights`, `cleaningFeeCents` e `seasonalRules` opcionais na oferta ([ADR-012](adr-012-exportacao-e-importacao-dos-dados.md)). Pacotes antigos continuam sendo importados. Uma instalação anterior à 1.5 não conhece a finalidade e pula o imóvel que tem oferta de temporada.
+
+**Alternativas consideradas:**
+
+- *Tabela própria para a hospedagem:* rejeitada. São quatro valores por oferta, sem lista; colunas nulas seguem o modelo dos custos (#153), e a busca filtra os hóspedes com `WHERE`.
+- *Diária numa coluna nova, com `price_cents` só para venda e aluguel:* rejeitada. A busca, a ordem e os textos já leem `price_cents`; uma coluna à parte espalharia exceções. A unidade vem da finalidade.
+- *Máximo de hóspedes no cadastro do rascunho:* rejeitada. O cadastro pede só o essencial (#253); a publicação é que exige o campo.
+- *Mandar a temporada aos feeds com `RentalPrice period="Daily"`:* adiada. O contrato `/v1` pede um MINOR com a unidade do preço, e o VRSync teria de separar o anúncio de temporada do de aluguel mensal.
+
+Fora do escopo: calendário, datas ocupadas, reserva, pagamento, cadastro de hóspedes e integração com outros sites de temporada.

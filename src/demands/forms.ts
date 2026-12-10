@@ -98,7 +98,7 @@ export function parseDemand(
 ): ParseResult<DemandInput> {
   const errors: FieldErrors = {};
   const purpose = (body.purpose ?? "").trim();
-  if (!isOfferPurpose(purpose)) errors.purpose = "Escolha compra ou aluguel.";
+  if (!isOfferPurpose(purpose)) errors.purpose = "Escolha compra, aluguel ou temporada.";
 
   const rawType = (body.propertyType ?? "").trim();
   if (rawType !== "" && !isPropertyType(rawType)) errors.propertyType = "Escolha o tipo na lista.";

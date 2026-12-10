@@ -2,6 +2,7 @@ import type { PublicListing, PublicOfferSummary } from "../catalog/catalog.js";
 import {
   formatOfferPrice,
   type OfferPurpose,
+  offerPriceLabel,
   PROPERTY_TYPE_LABELS,
   type PropertyType,
 } from "../catalog/model.js";
@@ -22,13 +23,17 @@ export const SHORT_DESCRIPTION_CHARS = 100;
 const PURPOSE_PHRASES: Record<OfferPurpose, string> = {
   sale: "à venda por",
   rent: "para alugar por",
+  seasonal: "para temporada a partir de",
 };
 
-/** Título da página: o do corretor, ou "Título · Preço · Nome do site". */
+/**
+ * Título da página: o do corretor, ou "Título · Preço · Nome do site". Na
+ * temporada, o preço é "A partir de R$ 500,00/diária" (#241).
+ */
 export function listingSeoTitle(listing: PublicListing, siteName: string): string {
   const custom = listing.property.seoTitle.trim();
   if (custom) return custom;
-  const price = formatOfferPrice(listing.featured.purpose, listing.featured.priceCents);
+  const price = offerPriceLabel(listing.featured.purpose, listing.featured.priceCents);
   return `${listing.property.title} · ${price} · ${siteName}`;
 }
 
@@ -76,7 +81,11 @@ const RESIDENCE_TYPES: Partial<Record<PropertyType, string>> = {
 const BUSINESS_FUNCTIONS: Record<OfferPurpose, string> = {
   sale: "http://purl.org/goodrelations/v1#Sell",
   rent: "http://purl.org/goodrelations/v1#LeaseOut",
+  seasonal: "http://purl.org/goodrelations/v1#LeaseOut",
 };
+
+/** Unidade do preço de locação (UN/CEFACT): mês no aluguel, dia na temporada (#241). */
+const PRICE_UNIT_CODES: Partial<Record<OfferPurpose, string>> = { rent: "MON", seasonal: "DAY" };
 
 type JsonObject = { [key: string]: unknown };
 
@@ -112,13 +121,17 @@ function offerNode(
     availability: "https://schema.org/InStock",
     businessFunction: BUSINESS_FUNCTIONS[offer.purpose],
   };
-  if (offer.purpose === "rent") {
-    // Aluguel é mensal: o preço por mês fica explícito.
+  const unitCode = PRICE_UNIT_CODES[offer.purpose];
+  if (unitCode) {
+    // Aluguel é mensal e temporada é por diária: a unidade fica explícita, para
+    // o preço nunca ser lido como valor de venda.
     node.priceSpecification = {
       "@type": "UnitPriceSpecification",
       price,
       priceCurrency: "BRL",
-      referenceQuantity: { "@type": "QuantitativeValue", value: 1, unitCode: "MON" },
+      referenceQuantity: { "@type": "QuantitativeValue", value: 1, unitCode },
+      // A diária é "a partir de": o menor valor, que muda com as datas.
+      ...(offer.purpose === "seasonal" ? { minPrice: price } : {}),
     };
   }
   if (offer.publishedAt) node.validFrom = offer.publishedAt.toISOString();
@@ -191,6 +204,11 @@ export function listingJsonLd(
     extra.push(measure("Vagas de garagem", property.parkingSpaces));
   }
   if (extra.length > 0) node.additionalProperty = extra;
+  // Hóspedes da temporada (#241), na residência (Accommodation do schema.org).
+  const guests = listing.offers.find((offer) => offer.terms.seasonal)?.terms.seasonal?.maxGuests;
+  if (residence && guests) {
+    node.occupancy = { "@type": "QuantitativeValue", maxValue: guests };
+  }
   node.offers = listing.offers.map((offer) => offerNode(offer, options.url, place));
   return node;
 }

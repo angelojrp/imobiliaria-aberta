@@ -1,10 +1,12 @@
 import type { PublicListing } from "../catalog/catalog.js";
 import { offerWhatsapp } from "../catalog/catalog.js";
 import {
-  formatOfferPrice,
   formatPrice,
   OFFER_PURPOSE_LABELS,
+  offerPriceLabel,
   PROPERTY_TYPE_LABELS,
+  SEASONAL_NOTICE,
+  seasonalFacts,
 } from "../catalog/model.js";
 import { FLYER_PHOTOS, flyerDescription } from "../print/flyer.js";
 import { type QrCode, qrPath, qrSide } from "../print/qr.js";
@@ -142,8 +144,15 @@ export function Ficha({ listing, identity, target, qr, downloads, back }: FichaP
               </p>
               <h1 safe>{property.title}</h1>
               <p class="ficha-price" safe>
-                {formatOfferPrice(featured.purpose, featured.priceCents)}
+                {offerPriceLabel(featured.purpose, featured.priceCents)}
               </p>
+              {featured.terms.seasonal ? (
+                <p class="ficha-small" data-stay safe>
+                  {[...seasonalFacts(featured.terms.seasonal), SEASONAL_NOTICE].join(". ")}
+                </p>
+              ) : (
+                ""
+              )}
               {costs ? (
                 <p class="ficha-small">
                   {costs.condoFeeCents !== null ? (

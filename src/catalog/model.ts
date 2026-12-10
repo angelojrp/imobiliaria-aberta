@@ -87,14 +87,31 @@ export function formatPostalCode(digits: string): string {
   return `${digits.slice(0, 5)}-${digits.slice(5)}`;
 }
 
-/** Venda (preço total) ou aluguel (preço mensal). */
-export const OFFER_PURPOSES = ["sale", "rent"] as const;
+/**
+ * Venda (preço total), aluguel (preço mensal) ou temporada (#241: diária "a
+ * partir de"; as datas são combinadas com o corretor, fora do site).
+ */
+export const OFFER_PURPOSES = ["sale", "rent", "seasonal"] as const;
 export type OfferPurpose = (typeof OFFER_PURPOSES)[number];
 
 export const OFFER_PURPOSE_LABELS: Record<OfferPurpose, string> = {
   sale: "Venda",
   rent: "Aluguel",
+  seasonal: "Temporada",
 };
+
+/**
+ * Finalidades que os feeds do marketplace (/v1) e dos portais e as consultas de
+ * agentes de IA conhecem. A temporada fica fora deles (#241): o contrato /v1 só
+ * tem venda e aluguel mensal, e o VRSync não aceita os dois aluguéis no mesmo
+ * anúncio. Lista fechada à parte, para os contratos não mudarem com OFFER_PURPOSES.
+ */
+export const SHARED_PURPOSES = ["sale", "rent"] as const;
+export type SharedPurpose = (typeof SHARED_PURPOSES)[number];
+
+export function isSharedPurpose(value: string): value is SharedPurpose {
+  return (SHARED_PURPOSES as readonly string[]).includes(value);
+}
 
 /**
  * Rascunho (nunca publicada), publicada (aparece no site) ou retirada (saiu do
@@ -152,15 +169,37 @@ export function formatPriceInput(cents: number): string {
   return decimal.format(cents / 100);
 }
 
-/** Preço com a unidade da finalidade: "R$ 2.500,00/mês" no aluguel. */
+/** Unidade do preço: total na venda, por mês no aluguel e por diária na temporada. */
+const PRICE_UNITS: Record<OfferPurpose, string> = { sale: "", rent: "/mês", seasonal: "/diária" };
+
+/**
+ * Preço com a unidade da finalidade: "R$ 2.500,00/mês" no aluguel e
+ * "R$ 500,00/diária" na temporada. A diária nunca sai sem a unidade (#241).
+ */
 export function formatOfferPrice(purpose: OfferPurpose, cents: number): string {
-  return purpose === "rent" ? `${formatPrice(cents)}/mês` : formatPrice(cents);
+  return `${formatPrice(cents)}${PRICE_UNITS[purpose]}`;
 }
+
+/** Antes da diária: o corretor informa o menor valor, e as datas mudam o preço (#241). */
+export const SEASONAL_PRICE_PREFIX = "A partir de";
+
+/**
+ * Preço como aparece sozinho (cartão, faixa do WhatsApp, ficha): na temporada,
+ * "A partir de R$ 500,00/diária"; nas outras, como formatOfferPrice.
+ */
+export function offerPriceLabel(purpose: OfferPurpose, cents: number): string {
+  const price = formatOfferPrice(purpose, cents);
+  return purpose === "seasonal" ? `${SEASONAL_PRICE_PREFIX} ${price}` : price;
+}
+
+/** Aviso do anúncio de temporada: o site não controla datas nem reservas (#241). */
+export const SEASONAL_NOTICE = "Consulte datas e valores com o corretor.";
 
 /**
  * Condições da oferta (#153), marcadas pelo corretor. Cada código é também o
  * nome da coluna em `offers` (camelCase no Drizzle). As de venda e de aluguel
- * valem só para a finalidade; a documentação em dia vale para as duas.
+ * valem só para a finalidade; a documentação em dia vale para as duas. A
+ * temporada (#241) só tem "aceita animais", a mesma coluna do aluguel.
  */
 export const SALE_CONDITIONS = ["acceptsFinancing", "acceptsFgts", "acceptsExchange"] as const;
 export const RENT_CONDITIONS = [
@@ -170,6 +209,7 @@ export const RENT_CONDITIONS = [
   "securityDeposit",
 ] as const;
 export const COMMON_CONDITIONS = ["documentsOk"] as const;
+export const SEASONAL_CONDITIONS = ["acceptsPets"] as const;
 export type OfferCondition =
   | (typeof SALE_CONDITIONS)[number]
   | (typeof RENT_CONDITIONS)[number]
@@ -193,10 +233,66 @@ export function noConditions(): Record<OfferCondition, boolean> {
   ) as Record<OfferCondition, boolean>;
 }
 
+const CONDITIONS_BY_PURPOSE: Record<OfferPurpose, readonly OfferCondition[]> = {
+  sale: [...SALE_CONDITIONS, ...COMMON_CONDITIONS],
+  rent: [...RENT_CONDITIONS, ...COMMON_CONDITIONS],
+  seasonal: SEASONAL_CONDITIONS,
+};
+
 /** Condições que se aplicam à finalidade, na ordem em que aparecem. */
 export function conditionsFor(purpose: OfferPurpose): readonly OfferCondition[] {
-  return [...(purpose === "sale" ? SALE_CONDITIONS : RENT_CONDITIONS), ...COMMON_CONDITIONS];
+  return CONDITIONS_BY_PURPOSE[purpose];
 }
+
+/** A finalidade tem condomínio e IPTU? A temporada não (#241): a diária já os inclui. */
+export function hasMonthlyCosts(purpose: OfferPurpose): boolean {
+  return purpose !== "seasonal";
+}
+
+/** Maior número de hóspedes e de noites mínimas aceito na oferta de temporada. */
+export const MAX_GUESTS = 99;
+export const MAX_MIN_NIGHTS = 90;
+/** Maior texto de "Valores e regras" da temporada. */
+export const SEASONAL_RULES_MAX = 2000;
+
+/**
+ * Hospedagem da oferta de temporada (#241). `maxGuests` é obrigatório para
+ * salvar a oferta e para publicá-la; os outros são opcionais (null = não
+ * informado). O site não guarda datas, reservas nem pagamento.
+ */
+export interface SeasonalTerms {
+  maxGuests: number | null;
+  minNights: number | null;
+  cleaningFeeCents: number | null;
+  /** "Valores e regras": alta temporada, feriados, horários e regras da casa. Vazio = nada. */
+  rules: string;
+}
+
+/**
+ * Hospedagem em frases curtas, só o que foi informado: "Até 6 hóspedes",
+ * "Mínimo de 2 noites", "Taxa de limpeza R$ 150,00". "Valores e regras" fica
+ * de fora: é texto livre, mostrado à parte.
+ */
+export function seasonalFacts(terms: SeasonalTerms): string[] {
+  const facts: string[] = [];
+  if (terms.maxGuests !== null) {
+    facts.push(`Até ${terms.maxGuests} ${terms.maxGuests === 1 ? "hóspede" : "hóspedes"}`);
+  }
+  if (terms.minNights !== null) {
+    facts.push(`Mínimo de ${terms.minNights} ${terms.minNights === 1 ? "noite" : "noites"}`);
+  }
+  if (terms.cleaningFeeCents !== null) {
+    facts.push(`Taxa de limpeza ${formatPrice(terms.cleaningFeeCents)}`);
+  }
+  return facts;
+}
+
+/**
+ * Lembrete do formulário: a locação para temporada tem prazo máximo em lei
+ * (Lei 8.245/1991, art. 48) e o condomínio pode ter regras próprias.
+ */
+export const SEASONAL_LEGAL_NOTE =
+  "A locação para temporada vai até 90 dias (Lei 8.245/1991, art. 48). Confira também as regras do condomínio para esse uso.";
 
 /** Condições marcadas, só as que valem para a finalidade. */
 export function markedConditions(
@@ -237,7 +333,8 @@ export interface MonthlyCosts {
 
 /**
  * Custos do anúncio, ou null quando nem condomínio nem IPTU foram informados
- * (ofertas anteriores à #153): o anúncio fica sem o bloco.
+ * (ofertas anteriores à #153): o anúncio fica sem o bloco. A temporada nunca
+ * tem o bloco (#241), mesmo com valores gravados.
  */
 export function monthlyCosts(offer: {
   purpose: OfferPurpose;
@@ -246,6 +343,7 @@ export function monthlyCosts(offer: {
   iptuCents: number | null;
   iptuPeriod: IptuPeriod;
 }): MonthlyCosts | null {
+  if (!hasMonthlyCosts(offer.purpose)) return null;
   const iptu = iptuMonthlyCents(offer.iptuCents, offer.iptuPeriod);
   if (offer.condoFeeCents === null && iptu === null) return null;
   return {

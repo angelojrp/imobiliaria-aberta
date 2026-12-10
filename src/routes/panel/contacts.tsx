@@ -850,7 +850,8 @@ export const contactPanelRoutes: FastifyPluginAsyncTypebox<ContactPanelOptions> 
         errors.neighborhoodId ??= "Escolha o bairro na lista.";
       }
       // Sem preço, o imóvel nasce sem oferta: ela se cria depois, na aba Preço e condições.
-      const offer = values.price?.trim() ? parseOffer(values) : null;
+      // Como no cadastro do rascunho, a temporada nasce sem os hóspedes (#241).
+      const offer = values.price?.trim() ? parseOffer(values, { draft: true }) : null;
       if (offer && !offer.ok) Object.assign(errors, offer.errors);
       if (Object.keys(errors).length > 0) return again(values, errors, FORM_ERROR);
       const propertyId = await convertOwnerLead(db, actor, id, {
