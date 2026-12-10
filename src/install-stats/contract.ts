@@ -108,7 +108,7 @@ export const InstallStats = Type.Object(
     }),
     features: Type.Object(
       {
-        marketplace: Type.Boolean({ description: "Conexão ativa com o marketplace." }),
+        marketplace: Type.Boolean({ description: "Há conexão ativa com algum marketplace." }),
         portals: Type.Boolean({ description: "Feed dos portais ligado." }),
         team: Type.Boolean({ description: "Mais de uma pessoa com acesso ao painel." }),
       },

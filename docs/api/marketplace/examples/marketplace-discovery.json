@@ -1,0 +1,5 @@
+{
+  "client_id": "https://marketplace.exemplo.test/oauth/client.json",
+  "connect_uri": "https://marketplace.exemplo.test/conectar",
+  "protocol_versions": ["1"]
+}

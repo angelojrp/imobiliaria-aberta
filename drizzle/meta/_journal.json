@@ -253,6 +253,13 @@
       "when": 1796823289388,
       "tag": "0035_agentes_de_ia",
       "breakpoints": true
+    },
+    {
+      "idx": 36,
+      "version": "5",
+      "when": 1796860224225,
+      "tag": "0036_conexoes_a_marketplaces",
+      "breakpoints": true
     }
   ]
 }

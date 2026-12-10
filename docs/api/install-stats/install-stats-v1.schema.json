@@ -83,7 +83,7 @@
       "properties": {
         "marketplace": {
           "type": "boolean",
-          "description": "Conexão ativa com o marketplace."
+          "description": "Há conexão ativa com algum marketplace."
         },
         "portals": {
           "type": "boolean",

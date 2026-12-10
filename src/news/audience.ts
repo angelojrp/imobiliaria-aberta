@@ -1,7 +1,7 @@
 import { eq, isNotNull } from "drizzle-orm";
 import type { Database } from "../db/client.js";
 import { cities, properties, type Role } from "../db/schema.js";
-import { activeConnection } from "../marketplace/credentials.js";
+import { hasActiveConnection } from "../marketplace/credentials.js";
 import { compareVersions, INSTALLED_VERSION, parseVersion } from "../updates/releases.js";
 import { KNOWN_AUDIENCE_FILTERS, type NewsAudience, type NewsItem } from "./contract.js";
 
@@ -18,7 +18,7 @@ export interface InstallationProfile {
   states: ReadonlySet<string>;
   /** Municípios (código IBGE) dos imóveis cadastrados. */
   cities: ReadonlySet<number>;
-  /** Há conexão ativa com o marketplace. */
+  /** Há conexão ativa com algum marketplace. */
   marketplace: boolean;
 }
 
@@ -37,13 +37,13 @@ export async function loadInstallationProfile(
       .from(properties)
       .innerJoin(cities, eq(cities.ibgeCode, properties.cityCode))
       .where(isNotNull(properties.cityCode)),
-    activeConnection(db),
+    hasActiveConnection(db),
   ]);
   return {
     version,
     states: new Set(places.map((place) => place.stateCode)),
     cities: new Set(places.flatMap((place) => (place.cityCode === null ? [] : [place.cityCode]))),
-    marketplace: connection !== null,
+    marketplace: connection,
   };
 }
 

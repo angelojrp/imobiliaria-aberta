@@ -132,8 +132,8 @@ export interface PanelOptions {
   email: AppMailer;
   /** Endereço e chave do feed dos portais (/painel/portais, #174). */
   portals: PortalKeys;
-  /** "Entrar com Google" pela conta do marketplace (#37): ligado com MARKETPLACE_URL. */
-  marketplaceLogin?: boolean;
+  /** "Entrar com Google" pelo provedor de identidade (#37, #330). */
+  identityProvider?: boolean;
   /** Endereço do marketplace (MARKETPLACE_URL normalizado) para a conexão por redirecionamento (#206). */
   marketplaceUrl?: string | null;
   /** Cliente HTTP das chamadas ao marketplace; os testes passam um falso. */
@@ -444,7 +444,7 @@ export async function panelRoutes(app: FastifyInstance, opts: PanelOptions): Pro
     db,
     auth,
     site,
-    marketplaceLogin: opts.marketplaceLogin ?? false,
+    identityProvider: opts.identityProvider ?? false,
     prefix: "/seguranca",
   });
   await app.register(userRoutes, { db, site, baseUrl, prefix: "/seguranca/usuarios" });

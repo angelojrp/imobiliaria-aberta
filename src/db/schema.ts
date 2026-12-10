@@ -186,11 +186,27 @@ export const newsReads = mysqlTable(
 );
 
 /**
- * Credenciais de somente leitura do feed do marketplace (ADR-004, #27). Guarda
- * só o SHA-256 da chave, mostrada ao dono uma única vez. No máximo uma ativa
- * (revoked_at null); revogar grava a data e a próxima consulta é recusada.
+ * Forma da conexão com o marketplace (ADR-019, #331):
+ * - "oauth": autorizada pelo dono no consentimento da instalação (#323);
+ * - "manual": o dono gerou a chave, deu um nome e a copiou (#27);
+ * - "migrated": a chave ativa antes da #331, ou a conexão por redirecionamento
+ *   da #206 enquanto ela existir (até a #333). Sem client_id nem status.
+ * "redirect" é o valor antigo da #206: a inicialização o converte em "migrated".
  */
-export const marketplaceCredentials = mysqlTable(
+export type MarketplaceConnectionKind = "oauth" | "manual" | "migrated";
+
+/**
+ * Conexões a marketplaces (ADR-019, #331), uma por linha, cada uma com a
+ * própria chave de somente leitura do feed (ADR-004, #27). Guarda só o
+ * SHA-256 da chave. Até 10 ativas (revoked_at null), no máximo uma por
+ * origem; reconectar a mesma origem troca a chave da linha, e revogar grava a
+ * data só nela.
+ *
+ * A tabela mantém o nome da #27 de propósito: a #331 só acrescentou colunas
+ * anuláveis, então a versão anterior continua lendo as chaves ativas se o site
+ * voltar a ela.
+ */
+export const marketplaceConnections = mysqlTable(
   "marketplace_credentials",
   {
     id: varchar("id", { length: 36 }).primaryKey(),
@@ -202,20 +218,43 @@ export const marketplaceCredentials = mysqlTable(
     createdByUserId: varchar("created_by_user_id", { length: 36 }).references(() => users.id, {
       onDelete: "set null",
     }),
-    /**
-     * Como a chave chegou ao marketplace (#206): "manual" (o dono copiou e
-     * colou) ou "redirect" (entregue pela instalação depois da aprovação).
-     */
+    /** Forma da conexão (MarketplaceConnectionKind); "redirect" só em linha ainda não convertida. */
     connectedVia: varchar("connected_via", { length: 16 })
-      .$type<"manual" | "redirect">()
+      .$type<MarketplaceConnectionKind | "redirect">()
       .notNull()
       .default("manual"),
+    /**
+     * Nome mostrado ao dono: o que ele deu à conexão manual ou o client_name
+     * informado pelo marketplace. Null na conexão migrada.
+     */
+    name: varchar("name", { length: 100 }),
+    /** Origem do client_id (esquema, host e porta); null na manual e na migrada sem origem. */
+    origin: varchar("origin", { length: 300 }),
+    /** Endereço do documento de metadados do cliente; só na conexão por OAuth. */
+    clientId: varchar("client_id", { length: 2000 }),
+    /** Do documento do cliente, no último consentimento (#323). */
+    policyUri: varchar("policy_uri", { length: 2000 }),
+    /** Região do documento do cliente (JSON de ClientRegion), só informativa. */
+    region: text("region"),
+    /** Capacidades declaradas no documento do cliente (JSON, lista de nomes). */
+    capabilities: text("capabilities"),
+    /** Endpoint de status do marketplace (#332). */
+    statusEndpoint: varchar("status_endpoint", { length: 2000 }),
+    /** connection_token do marketplace, cifrado com sealConnectionToken; nunca em texto. */
+    connectionToken: text("connection_token"),
+    /** Último status lido do marketplace (#332), mensagem e data da verificação. */
+    status: varchar("status", { length: 16 }),
+    statusMessage: varchar("status_message", { length: 500 }),
+    statusCheckedAt: datetime("status_checked_at", { fsp: 3 }),
     createdAt: datetime("created_at", { fsp: 3 }).notNull(),
     /** Última consulta aceita, gravada no máximo a cada alguns minutos. */
     lastUsedAt: datetime("last_used_at", { fsp: 3 }),
     revokedAt: datetime("revoked_at", { fsp: 3 }),
   },
-  (table) => [index("marketplace_credentials_revoked_at_idx").on(table.revokedAt)],
+  (table) => [
+    index("marketplace_credentials_revoked_at_idx").on(table.revokedAt),
+    index("marketplace_credentials_origin_idx").on(table.origin),
+  ],
 );
 
 /**

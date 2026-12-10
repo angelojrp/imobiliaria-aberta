@@ -69,7 +69,7 @@ A instalação aplica os filtros com os próprios dados, e nada sobre o que ela 
 | `states` | `["BA", "SE"]` | as UFs dos municípios dos imóveis cadastrados |
 | `cities` | `[2925303]` | os municípios (código IBGE) dos imóveis cadastrados |
 | `roles` | `["owner"]` | o papel de quem abre o painel: `owner`, `assistant` ou `broker` |
-| `marketplace` | `true` | se há conexão ativa com o marketplace |
+| `marketplace` | `true` | se há conexão ativa com algum marketplace |
 
 **Um filtro que a instalação não conhece esconde o item.** Um filtro novo restringe o público; uma instalação antiga que o ignorasse mostraria o item a quem não devia.
 

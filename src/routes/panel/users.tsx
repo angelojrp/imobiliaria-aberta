@@ -16,7 +16,7 @@ import {
   TeamFullError,
 } from "../../auth/users.js";
 import type { Database } from "../../db/client.js";
-import { activeConnection } from "../../marketplace/credentials.js";
+import { listConnections } from "../../marketplace/credentials.js";
 import { normalizeWhatsapp, type SiteSettings } from "../../site/settings.js";
 import { listUnlinkedMembers, MAX_TEAM_MEMBERS } from "../../site/team.js";
 import {
@@ -45,12 +45,7 @@ import {
   TeamTabs,
 } from "../../views/panel.js";
 import { panelOf, ROLE_LABELS, requireOwner } from "./context.js";
-import {
-  ConnectionStatus,
-  MARKETPLACE_DISCONNECT,
-  MARKETPLACE_DISCONNECT_PATH,
-  MARKETPLACE_PANEL_PATH,
-} from "./marketplace.js";
+import { ConnectionList, MARKETPLACE_PANEL_PATH } from "./marketplace.js";
 
 const removeAccess = (name: string): Confirmation => ({
   title: `Remover o acesso de ${name}?`,
@@ -306,7 +301,7 @@ export const userRoutes: FastifyPluginAsyncTypebox<UsersOptions> = async (
     const [allUsers, identity, marketplace] = await Promise.all([
       listUsers(db),
       site.identity(),
-      activeConnection(db),
+      listConnections(db),
     ]);
     const notice = noticeFor(NOTICES, request.query.aviso);
     const shell = panelShell(request, reply, identity.name);
@@ -375,22 +370,13 @@ export const userRoutes: FastifyPluginAsyncTypebox<UsersOptions> = async (
         </Section>
 
         <Section title="Marketplace" id="marketplace">
-          <ConnectionStatus connection={marketplace} />
+          <ConnectionList connections={marketplace} csrf={csrf} disconnectLabel="Revogar acesso" />
           <div class="row">
             <a class="btn btn-secondary btn-sm" href={MARKETPLACE_PANEL_PATH}>
-              {marketplace ? "Ofertas divulgadas" : "Conectar ao marketplace"}
+              {marketplace.length > 0
+                ? "Conexões e ofertas divulgadas"
+                : "Conectar a um marketplace"}
             </a>
-            {marketplace ? (
-              <ConfirmLink
-                {...MARKETPLACE_DISCONNECT}
-                href={MARKETPLACE_DISCONNECT_PATH}
-                action={MARKETPLACE_DISCONNECT_PATH}
-                csrf={csrf}
-                label="Revogar acesso"
-              />
-            ) : (
-              ""
-            )}
           </div>
         </Section>
       </PanelPage>
