@@ -393,5 +393,8 @@ export async function revokeByMarketplace(
     const origin = clientId ? originOf(clientId) : null;
     if (!origin || origin !== connection.origin) return "unauthorized-client";
   }
-  return (await endConnectionByMarketplace(db, connection.id, now)) ? "revoked" : "unknown";
+  // O hash da chave enviada vai no WHERE: se uma reconexão trocou a chave
+  // entre a busca e o encerramento, nada muda e o resultado é unknown (#360).
+  const ended = await endConnectionByMarketplace(db, connection.id, hashToken(token), now);
+  return ended ? "revoked" : "unknown";
 }
