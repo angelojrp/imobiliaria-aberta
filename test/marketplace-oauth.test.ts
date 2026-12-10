@@ -27,6 +27,7 @@ import {
   TokenResponse,
 } from "../src/marketplace/protocol.js";
 import { type ResolveAll, safeFetchJson } from "../src/net/safe-fetch.js";
+import { AUTHORIZE_RATE_LIMIT_PER_MINUTE } from "../src/routes/oauth.js";
 import {
   browse,
   CookieJar,
@@ -623,9 +624,24 @@ describe("servidor de autorização dos marketplaces (#323)", async () => {
       const back = passage(busy);
       expect(Object.fromEntries(back.searchParams)).toEqual({
         error: "temporarily_unavailable",
+        error_description: `O dono do site já tem ${MAX_PENDING_AUTHORIZATIONS_PER_OWNER} autorizações em aberto. Tente de novo em alguns minutos.`,
         state: "mais-um",
         iss: TEST_BASE_URL,
       });
+      expect(await authorizationRows()).toHaveLength(MAX_PENDING_AUTHORIZATIONS_PER_OWNER);
+    });
+
+    it(`limita a ${AUTHORIZE_RATE_LIMIT_PER_MINUTE} pedidos por minuto por sessão, com recusa ao dono`, async () => {
+      const query = authorizeQuery();
+      for (let index = 0; index < AUTHORIZE_RATE_LIMIT_PER_MINUTE; index += 1) {
+        expect((await browse(app, owner, { url: query })).statusCode).toBe(200);
+      }
+      const limited = await browse(app, owner, { url: query });
+      expect(limited.statusCode).toBe(429);
+      expect(limited.headers["content-type"]).toContain("text/html");
+      expect(limited.body).toContain("Muitas tentativas seguidas");
+      expect(limited.headers.refresh).toBeUndefined();
+      expect(limited.headers["retry-after"]).toBeDefined();
     });
   });
 
@@ -868,7 +884,29 @@ describe("servidor de autorização dos marketplaces (#323)", async () => {
       }
       const limited = await tokenRequest({ grant_type: "x" }, ip);
       expect(limited.statusCode).toBe(429);
-      expect(limited.headers["retry-after"]).toBeDefined();
+      const retryAfter = Number(limited.headers["retry-after"]);
+      expect(retryAfter).toBeGreaterThan(0);
+      expect(limited.headers["cache-control"]).toBe("no-store");
+      expect(limited.json()).toEqual({
+        error: "temporarily_unavailable",
+        error_description: `Muitos pedidos seguidos deste endereço IP. Tente de novo em ${retryAfter} segundos.`,
+      });
+      // O limite é por IP: outro marketplace segue atendido.
+      expect((await tokenRequest({ grant_type: "x" }, "192.0.2.78")).statusCode).toBe(400);
+    });
+
+    it(`com ${MAX_MARKETPLACE_CONNECTIONS} conexões ocupadas depois do consentimento, a troca é recusada com explicação`, async () => {
+      const code = await codeFor();
+      for (let index = 0; index < MAX_MARKETPLACE_CONNECTIONS; index += 1) {
+        await createManualConnection(db, users.owner.id, `Portal ${index}`);
+      }
+      const response = await exchange(code);
+      expect(response.statusCode).toBe(400);
+      expect(response.json()).toEqual({
+        error: "invalid_grant",
+        error_description: `O site já tem ${MAX_MARKETPLACE_CONNECTIONS} conexões ligadas. Peça ao dono para desligar uma e autorizar de novo.`,
+      });
+      expect(await listConnections(db)).toHaveLength(MAX_MARKETPLACE_CONNECTIONS);
     });
   });
 
@@ -906,6 +944,19 @@ describe("servidor de autorização dos marketplaces (#323)", async () => {
       const response = await revokeRequest({ client_id: clientIdOf(MARKETPLACE) });
       expect(response.statusCode).toBe(400);
       expect(response.json().error).toBe("invalid_request");
+    });
+
+    it(`limita a ${TOKEN_RATE_LIMIT_PER_MINUTE} pedidos por minuto por IP, com erro OAuth`, async () => {
+      for (let index = 0; index < TOKEN_RATE_LIMIT_PER_MINUTE; index += 1) {
+        expect((await revokeRequest({})).statusCode).toBe(400);
+      }
+      const limited = await revokeRequest({});
+      expect(limited.statusCode).toBe(429);
+      expect(limited.headers["retry-after"]).toBeDefined();
+      expect(limited.json()).toMatchObject({
+        error: "temporarily_unavailable",
+        error_description: expect.stringContaining("Tente de novo em"),
+      });
     });
   });
 

@@ -243,7 +243,7 @@ O código vale por **até 1 minuto**, é de **uso único** e fica ligado ao `cli
 
 No retorno, o marketplace precisa conferir que o `state` é o da sessão (e descartá-lo) e que `iss` é idêntico ao `issuer` da instalação ([RFC 9207](https://www.rfc-editor.org/rfc/rfc9207)).
 
-Se o dono recusar, ou se o pedido tiver erro depois de conferidos o `client_id` e o `redirect_uri`, o retorno traz `error`, `state` (se o pedido trouxe um) e `iss`:
+Se o dono recusar, ou se o pedido tiver erro depois de conferidos o `client_id` e o `redirect_uri`, o retorno traz `error`, `state` (se o pedido trouxe um) e `iss`. Alguns erros trazem também `error_description`, em português, para o marketplace mostrar ao dono:
 
 ```http
 GET /conexoes/retorno?error=access_denied&state=Q2hhdmUtZGUtZXhlbXBsby1kby1lc3RhZG8&iss=https%3A%2F%2Fimobiliaria-exemplo.test HTTP/1.1
@@ -256,7 +256,7 @@ Host: marketplace.exemplo.test
 | `invalid_request` | Falta parâmetro ou ele veio repetido, `code_challenge` fora do formato S256 (43 caracteres base64url), ou `code_challenge_method` não é `S256`. |
 | `unsupported_response_type` | `response_type` não é `code`. |
 | `invalid_scope` | Escopo sem `feed.read`, desconhecido ou fora do `scope` do documento. |
-| `temporarily_unavailable` | O dono tem 3 autorizações pendentes; tente de novo em alguns minutos. |
+| `temporarily_unavailable` | O dono tem 3 autorizações pendentes; tente de novo em alguns minutos. Vem com `error_description`. |
 | `server_error` | Erro interno da instalação. |
 
 ### 5. Token
@@ -312,7 +312,16 @@ Cache-Control: no-store
 | `invalid_grant` | Código desconhecido, vencido ou já usado; `code_verifier`, `client_id` ou `redirect_uri` que não conferem. Um código usado duas vezes também **revoga a chave** emitida com ele (se ela ainda for a da conexão). Também quando outra conexão ocupou a última das 10 vagas entre o consentimento e a troca: o dono precisa desligar uma e autorizar de novo. |
 | `unsupported_grant_type` | `grant_type` não é `authorization_code`. |
 
-Acima de 10 pedidos por minuto do mesmo IP, a resposta é `429` com `Retry-After`.
+Acima de 10 pedidos por minuto do mesmo IP, a resposta é `429` com `Retry-After` (em segundos) e o mesmo formato de erro:
+
+```http
+HTTP/1.1 429 Too Many Requests
+Content-Type: application/json
+Cache-Control: no-store
+Retry-After: 42
+
+{"error": "temporarily_unavailable", "error_description": "Muitos pedidos seguidos deste endereço IP. Tente de novo em 42 segundos."}
+```
 
 ### 6. Leitura do feed
 
@@ -405,7 +414,7 @@ token=imobiliaria_aberta_feed_q5Hn0wF3c1mR8yTzKp2LxVb7sJdA9eGu4oNiWkY6hQZ
 - O `client_id` precisa ser da mesma origem da conexão da chave; se não for, ou se faltar, a resposta é `400` com `{"error": "unauthorized_client"}`. A chave de uma [conexão manual](#conexão-manual) ou migrada é revogada sem conferir o `client_id`.
 - Sem `token`, ou com o corpo fora de `application/x-www-form-urlencoded`, a resposta é `400` com `{"error": "invalid_request"}`.
 - A instalação marca a conexão como encerrada pelo marketplace e para de consultar o status dela.
-- Mesmo limite do `/oauth/token`: 10 pedidos por minuto por IP.
+- Mesmo limite do `/oauth/token`: 10 pedidos por minuto por IP, com a mesma resposta `429`.
 
 Quando o **dono** desliga a conexão no painel, a instalação revoga a chave, e o marketplace descobre na leitura seguinte, que recebe `401`. A versão 1 não avisa o marketplace de outro jeito.
 
@@ -463,10 +472,10 @@ Para quem não implementa o protocolo, o copiar e colar continua: o dono cria um
 | Limite | Valor | Ao passar |
 | --- | --- | --- |
 | Conexões ativas por instalação | 10 (OAuth e manuais) | A tela de consentimento de uma origem nova explica o limite e oferece desligar outra; desistir volta com `access_denied`. Reconectar uma origem existente não conta. |
-| Autorizações pendentes por dono | 3, contando cada uma do consentimento (até 10 minutos) até a troca do código | `temporarily_unavailable` no retorno. |
+| Autorizações pendentes por dono | 3, contando cada uma do consentimento (até 10 minutos) até a troca do código | `temporarily_unavailable` no retorno, com `error_description`. |
 | Pedidos em `/oauth/authorize` | 30 por minuto por sessão do dono | `429` ao dono, sem voltar ao marketplace. |
 | Validade do código | até 1 minuto, uso único | `invalid_grant` no `/oauth/token`. |
-| Pedidos em `/oauth/token` e `/oauth/revoke` | 10 por minuto por IP | `429` com `Retry-After`. |
+| Pedidos em `/oauth/token` e `/oauth/revoke` | 10 por minuto por IP | `429` com `Retry-After` e `{"error": "temporarily_unavailable", "error_description": ...}`. |
 | Leituras do feed | 60 por minuto por chave | `429` com `Retry-After`. |
 | `message` do status | 500 caracteres | Falha da verificação (corpo fora do esquema). |
 | Documentos buscados pela instalação | 16 KiB, 5 s, sem redirecionamento | Recusa com mensagem ao dono (documento do cliente ou descoberta) ou falha da verificação (status). |
