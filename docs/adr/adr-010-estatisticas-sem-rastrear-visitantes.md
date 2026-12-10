@@ -65,7 +65,7 @@ O parâmetro `o` vale primeiro; um valor fora da lista é ignorado, sem erro (a 
 
 - **Robôs conhecidos**, pelo User-Agent: buscadores, leitores de prévia de link (o WhatsApp busca a página para montar a prévia), monitores e clientes HTTP de linha de comando. Requisição **sem User-Agent** também não conta. A lista fica em `src/stats/model.ts` (`isBot`).
 - **`HEAD`** e **pré-carregamento** do navegador (`Sec-Purpose` ou `Purpose` com `prefetch`/`prerender`).
-- **A equipe com o painel aberto:** requisição com o cookie de sessão do painel (`ore.session_token`). Só a presença do cookie é olhada; a sessão não é lida.
+- **A equipe com o painel aberto:** requisição com o cookie de sessão do painel (`imobiliaria-aberta.session_token`; `ore.session_token` até a #327). Só a presença do cookie é olhada; a sessão não é lida.
 
 ### 5. Gravação leve: uma escrita por evento
 

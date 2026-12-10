@@ -1,5 +1,6 @@
-import { createHmac, hkdfSync, randomUUID, timingSafeEqual } from "node:crypto";
+import { createHmac, randomUUID, timingSafeEqual } from "node:crypto";
 import { and, desc, eq, isNull, lt, or } from "drizzle-orm";
+import { acceptedKeys, deriveKey } from "../auth/derived-keys.js";
 import type { Database } from "../db/client.js";
 import { portalFeedKeys } from "../db/schema.js";
 
@@ -25,8 +26,9 @@ export const LAST_READ_RESOLUTION_MS = 5 * 60 * 1000;
 /** Formato da chave: 32 bytes do HMAC em base64url. */
 export const PORTAL_KEY_PATTERN = /^[A-Za-z0-9_-]{43}$/;
 
-// Parâmetros fixos da derivação. Mudar qualquer um muda todos os endereços.
-const HKDF_SALT = "open-real-estate";
+// Finalidade fixa da derivação. Mudar a finalidade ou o salt muda todos os endereços:
+// desde a #327 a tela mostra a chave do salt novo, e a leitura também aceita a do
+// salt antigo, que os portais configurados antes continuam usando.
 const HKDF_INFO = "portal-feed-key";
 
 /** Situação do feed mostrada ao dono. */
@@ -57,9 +59,9 @@ export interface PortalKeys {
  * público do site, para montar o endereço que o dono cola no portal.
  */
 export function createPortalKeys(secret: string, baseUrl: string): PortalKeys {
-  const derived = Buffer.from(hkdfSync("sha256", secret, HKDF_SALT, HKDF_INFO, 32));
-  const keyOf = (id: string) =>
-    createHmac("sha256", derived).update(id, "utf8").digest("base64url");
+  const derived = acceptedKeys(secret, HKDF_INFO);
+  const keyOf = (id: string, key: Buffer = deriveKey(secret, HKDF_INFO)) =>
+    createHmac("sha256", key).update(id, "utf8").digest("base64url");
   const urlOf = (id: string) => {
     const url = new URL(PORTAL_FEED_PATH, baseUrl);
     url.searchParams.set("chave", keyOf(id));
@@ -110,9 +112,12 @@ export function createPortalKeys(secret: string, baseUrl: string): PortalKeys {
       if (!PORTAL_KEY_PATTERN.test(key)) return false;
       const row = await activeRow(db);
       if (!row) return false;
-      const expected = Buffer.from(keyOf(row.id));
       const given = Buffer.from(key);
-      if (given.length !== expected.length || !timingSafeEqual(given, expected)) return false;
+      const valid = derived.some((derivedKey) => {
+        const expected = Buffer.from(keyOf(row.id, derivedKey));
+        return given.length === expected.length && timingSafeEqual(given, expected);
+      });
+      if (!valid) return false;
       await db
         .update(portalFeedKeys)
         .set({ lastReadAt: now })

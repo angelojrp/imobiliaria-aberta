@@ -97,7 +97,7 @@ const REPLY_SCRIPT = assetUrl("/assets/responder.js");
  * Cookie com o id do último contato respondido: ao voltar do WhatsApp, a página
  * dele oferece "Desfazer". Só o id, por 15 minutos.
  */
-const REPLIED_COOKIE = "ore.respondido";
+const REPLIED_COOKIE = "imobiliaria-aberta.respondido";
 const REPLIED_SECONDS = 15 * 60;
 
 export interface ContactPanelOptions {

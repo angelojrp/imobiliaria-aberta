@@ -14,7 +14,7 @@ const productionEnv = {
 
 describe("armazenamento das fotos", () => {
   it("grava, lê e apaga pela chave, sem deixar temporários", async () => {
-    const dir = join(mkdtempSync(join(tmpdir(), "ore-storage-")), "fotos");
+    const dir = join(mkdtempSync(join(tmpdir(), "imobiliaria-aberta-storage-")), "fotos");
     const storage = new LocalDiskStorage(dir);
     const key = newStorageKey("jpg");
     expect(key).toMatch(/^[0-9a-f-]{36}\.jpg$/);
@@ -29,7 +29,9 @@ describe("armazenamento das fotos", () => {
   });
 
   it("recusa chaves fora do padrão, como caminhos", async () => {
-    const storage = new LocalDiskStorage(mkdtempSync(join(tmpdir(), "ore-storage-")));
+    const storage = new LocalDiskStorage(
+      mkdtempSync(join(tmpdir(), "imobiliaria-aberta-storage-")),
+    );
     for (const key of ["../segredo.jpg", "foto.svg", "a/b.jpg", ""]) {
       await expect(storage.get(key)).rejects.toThrow("Chave de armazenamento inválida.");
       await expect(storage.put(key, Buffer.from("x"))).rejects.toThrow();
@@ -44,7 +46,7 @@ describe("armazenamento das fotos", () => {
     expect(() => loadConfig({ ...productionEnv, MEDIA_DIR: resolve("storage/media") })).toThrow(
       "MEDIA_DIR não pode ficar dentro da pasta da aplicação",
     );
-    const outside = mkdtempSync(join(tmpdir(), "ore-media-"));
+    const outside = mkdtempSync(join(tmpdir(), "imobiliaria-aberta-media-"));
     expect(loadConfig({ ...productionEnv, MEDIA_DIR: outside }).MEDIA_DIR).toBe(outside);
   });
 

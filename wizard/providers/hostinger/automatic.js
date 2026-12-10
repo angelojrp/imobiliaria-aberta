@@ -22,7 +22,7 @@ import {
   generateMailboxPassword,
   randomString,
 } from "../../lib/config.js";
-import { compareTags } from "../../lib/releases.js";
+import { compareTags, legacyZipName } from "../../lib/releases.js";
 
 export const API_ORIGIN = "https://developers.hostinger.com";
 
@@ -223,7 +223,16 @@ export function checkTarget(account, input) {
  * @param {string} [suffix]
  */
 export function releaseDir(tag, suffix = randomString(6, LOWER_ALNUM)) {
-  return `ore-release-${tag}-${suffix}`;
+  return `imobiliaria-aberta-${tag}-${suffix}`;
+}
+
+/**
+ * ZIP da versão `tag` na branch `dist`: o nome do release.json (`zip`) ou, num
+ * progresso salvo antes da #327, o nome antigo.
+ * @param {AutoProgress} p
+ */
+export function distZip(p) {
+  return p.zip || legacyZipName(p.tag);
 }
 
 /** @param {AutoProgress} p */
@@ -418,7 +427,7 @@ const database = {
   async run(ctx) {
     const { client, progress: p, secrets } = ctx;
     if (!p.dbName) {
-      p.dbName = `${p.username}_ore${randomString(5, LOWER_ALNUM)}`;
+      p.dbName = `${p.username}_imob${randomString(5, LOWER_ALNUM)}`;
       ctx.save();
     }
     const existing = await findDatabase(client, p);
@@ -867,7 +876,7 @@ async function cloneAndBuild(ctx, options, message) {
       hint: "Costuma ser instabilidade passageira. Tente de novo em alguns minutos.",
     });
   }
-  return startBuild(ctx, options, `${directory}/open-real-estate-${p.tag}.zip`, message);
+  return startBuild(ctx, options, `${directory}/${distZip(p)}`, message);
 }
 
 /**
@@ -1095,13 +1104,13 @@ export function details(p) {
   return [
     `site          ${domain}, Node.js ${NODE_VERSION}, build "build", entrada dist/server.js`,
     `plano         ${p.planLabel} (pedido ${p.orderId})`,
-    "banco         <conta>_ore + 5 letras, usuário com o mesmo nome, host 127.0.0.1",
+    "banco         <conta>_imob + 5 letras, usuário com o mesmo nome, host 127.0.0.1",
     "MEDIA_DIR     pasta storage/media do domínio, fora de public_html",
     p.domainMode === "temp"
       ? "e-mail        sem caixa de envio (o endereço temporário não tem e-mail)"
       : `e-mail        caixa ${MAIL_LOCAL_PART}@ no e-mail ativo do domínio, se houver; SMTP ${MAIL_SMTP.host}:${MAIL_SMTP.port}, remetente igual à caixa`,
     "variáveis     BASE_URL, DATABASE_URL, MEDIA_DIR, SITE_NAME, MIGRATE_ON_START, AUTH_SECRET, INSTALL_CODE, INSTALL_METHOD e, com a caixa, SMTP_* (senhas e chaves geradas no navegador)",
-    `origem        open-real-estate-${p.tag}.zip (release oficial), clonado da branch ${p.dist} de github.com/${p.repository}`,
+    `origem        ${distZip(p)} (release oficial), clonado da branch ${p.dist} de github.com/${p.repository}`,
   ];
 }
 
@@ -1113,8 +1122,11 @@ export function details(p) {
 // concluído; até lá, e se o build falhar, o site continua na anterior. Nada é
 // apagado: a pasta clonada da versão anterior fica no site, para voltar atrás.
 
-/** ZIP da release, como o build o registra: `<pasta>/open-real-estate-vX.Y.Z.zip`. */
-const RELEASE_ZIP = /(?:^|\/)open-real-estate-(v\d+\.\d+\.\d+)\.zip$/;
+/**
+ * ZIP da release, como o build o registra: `<pasta>/imobiliaria-aberta-vX.Y.Z.zip`
+ * ou, nas versões publicadas antes da #327, `<pasta>/open-real-estate-vX.Y.Z.zip`.
+ */
+const RELEASE_ZIP = /(?:^|\/)(?:imobiliaria-aberta|open-real-estate)-(v\d+\.\d+\.\d+)\.zip$/;
 
 /** Tipos de site que nunca são uma aplicação Node.js. */
 const NOT_NODE = ["wordpress", "builder", "horizons"];
@@ -1162,12 +1174,13 @@ export function lastBuilds(builds) {
 }
 
 /**
- * ZIP montado pelo assistente: `ore-release-vX.Y.Z-<6 letras>/open-real-estate-vX.Y.Z.zip`,
- * com a mesma versão na pasta e no arquivo (o padrão de `releaseDir`). Um ZIP
- * enviado pelo painel da hospedagem não tem essa pasta.
+ * ZIP montado pelo assistente: `imobiliaria-aberta-vX.Y.Z-<6 letras>/<ZIP da release>`,
+ * com a mesma versão na pasta e no arquivo (o padrão de `releaseDir`). Antes da
+ * #327 a pasta era `ore-release-vX.Y.Z-<6 letras>`, e o ZIP pode ter qualquer um
+ * dos dois nomes. Um ZIP enviado pelo painel da hospedagem não tem essa pasta.
  */
 const ASSISTANT_ARCHIVE =
-  /(?:^|\/)ore-release-(v\d+\.\d+\.\d+)-[a-z0-9]{6}\/open-real-estate-(v\d+\.\d+\.\d+)\.zip$/;
+  /(?:^|\/)(?:imobiliaria-aberta|ore-release)-(v\d+\.\d+\.\d+)-[a-z0-9]{6}\/(?:imobiliaria-aberta|open-real-estate)-(v\d+\.\d+\.\d+)\.zip$/;
 
 /**
  * Se a versão no ar foi montada pelo assistente.
@@ -1339,7 +1352,7 @@ export function updateDetails(p) {
   return [
     `site          ${p.domain}`,
     `versão        ${p.fromTag} → ${p.tag}`,
-    `origem        open-real-estate-${p.tag}.zip (release oficial), clonado da branch ${p.dist} de github.com/${p.repository} numa pasta nova`,
+    `origem        ${distZip(p)} (release oficial), clonado da branch ${p.dist} de github.com/${p.repository} numa pasta nova`,
     "build         as mesmas opções do último build concluído (Node.js, script de build, arquivo de entrada)",
     `anterior      ${p.fromArchive || "(não informado)"}, mantido no site para voltar atrás`,
     "não muda      banco de dados, variáveis, pasta das fotos e e-mail de envio",
@@ -1482,8 +1495,8 @@ export function rollbackDetails(p) {
     `site          ${p.domain}`,
     `versão        ${p.fromTag} → ${p.tag} (volta à versão anterior)`,
     p.toArchive
-      ? `origem        ${p.toArchive}, a pasta que ficou no site; se ela não servir, open-real-estate-${p.tag}.zip da branch ${p.dist} de github.com/${p.repository}`
-      : `origem        open-real-estate-${p.tag}.zip, clonado da branch ${p.dist} de github.com/${p.repository} numa pasta nova`,
+      ? `origem        ${p.toArchive}, a pasta que ficou no site; se ela não servir, ${distZip(p)} da branch ${p.dist} de github.com/${p.repository}`
+      : `origem        ${distZip(p)}, clonado da branch ${p.dist} de github.com/${p.repository} numa pasta nova`,
     "build         as mesmas opções do último build concluído (Node.js, script de build, arquivo de entrada)",
     `atual         ${p.fromArchive || "(não informado)"}, continua no site`,
     "não muda      banco de dados, variáveis, pasta das fotos e e-mail de envio",

@@ -1,7 +1,7 @@
 /**
  * Confere se a versão é a mesma em todos os arquivos que a guardam:
- * package.json, package-lock.json (topo e pacote raiz) e o manifest do
- * release-please. O release-please atualiza todos no PR de release; não edite
+ * package.json, package-lock.json (topo e pacote raiz), o manifest do
+ * release-please e a imagem do docker-comp.yml de produção (ADR-020). O release-please atualiza todos no PR de release; não edite
  * as versões à mão. Uso: npm run check:versions (parte do make verify).
  */
 import { readFileSync } from "node:fs";
@@ -17,7 +17,16 @@ const found: Record<string, unknown> = {
   "package-lock.json": lock.version,
   'package-lock.json (packages[""])': lock.packages?.[""]?.version,
   ".release-please-manifest.json": readJson(".release-please-manifest.json")["."],
+  "docker-compose.yml (imagem da aplicação)": composeImageVersion(),
 };
+
+/** Versão da imagem da aplicação no docker-compose.yml, na linha marcada para o release-please. */
+function composeImageVersion(): string | undefined {
+  const compose = readFileSync(resolve(root, "docker-compose.yml"), "utf8");
+  return compose.match(
+    /^\s*image: ghcr\.io\/angelojrp\/imobiliaria-aberta:(\S+) # x-release-please-version$/m,
+  )?.[1];
+}
 
 const errors: string[] = [];
 if (!parseVersion(version) || version.startsWith("v")) {
@@ -34,5 +43,5 @@ if (errors.length > 0) {
   process.exit(1);
 }
 console.log(
-  `Versão: ${version} no package.json, no package-lock.json e no manifest do release-please.`,
+  `Versão: ${version} no package.json, no package-lock.json, no manifest do release-please e no docker-compose.yml.`,
 );

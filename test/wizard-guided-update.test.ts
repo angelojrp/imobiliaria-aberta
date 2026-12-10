@@ -11,7 +11,7 @@ import { needsConfig, needsRestore, UPDATE_GUIDE } from "../wizard/guided-update
 import { createClient } from "../wizard/lib/api.js";
 import { StepError } from "../wizard/lib/automatic.js";
 import { AUTO_STORAGE_KEY } from "../wizard/lib/progress.js";
-import { configChanges, parseReleases, reviewUpdate, zipUrl } from "../wizard/lib/releases.js";
+import { configChanges, parseReleases, reviewUpdate } from "../wizard/lib/releases.js";
 import { update } from "../wizard/providers/hostinger/automatic.js";
 import { ACCOUNT, API_ORIGIN, FakeHostingApi, VALID_TOKEN } from "./fixtures/fake-hosting-api.js";
 
@@ -36,9 +36,14 @@ const REPOSITORY = "angelojrp/imobiliaria-aberta";
 const NONE = { migrations: false, config: false, security: false };
 const NO_NOTES = { migrations: [], config: [] };
 
-/** v0.3.0 muda o banco e cria uma variável; v0.2.1 é só um ajuste. */
+/**
+ * v0.3.0 muda o banco e cria uma variável; v0.2.1 é só um ajuste. A v0.3.0 tem
+ * o ZIP com o nome novo (#327); as outras vêm sem `zip`, como num release.json
+ * anterior à #327, e valem pelo nome antigo.
+ */
 const MIGRATION = {
   tag: "v0.3.0",
+  zip: "imobiliaria-aberta-v0.3.0.zip",
   migrations: true,
   config: true,
   security: false,
@@ -227,7 +232,9 @@ describe("roteiro guiado pelo caminho automático", () => {
       (link) => (link as unknown as El).href,
     );
     expect(links).toContain(`https://${DOMAIN}/instalar`);
-    expect(links).toContain(zipUrl(REPOSITORY, "v0.2.0"));
+    expect(links).toContain(
+      `https://github.com/${REPOSITORY}/releases/download/v0.2.0/open-real-estate-v0.2.0.zip`,
+    );
     expect(links).toContain(`${UPDATE_GUIDE}#se-algo-der-errado`);
     // A volta automática não é oferecida: houve migração.
     await vi.waitFor(() => expect(w.$("#d-rollback").hidden).toBe(false));
@@ -422,7 +429,10 @@ describe("roteiro guiado sem chave de acesso", () => {
 
     // Publicar: o ZIP da versão nova, e só segue depois do build.
     expect(w.current()).toBe("upd-publish");
-    expect(w.$("#g-zip").href).toBe(zipUrl(REPOSITORY, "v0.3.0"));
+    expect(w.$("#g-zip").href).toBe(
+      `https://github.com/${REPOSITORY}/releases/download/v0.3.0/imobiliaria-aberta-v0.3.0.zip`,
+    );
+    expect(w.text("#g-zip")).toBe("Baixar imobiliaria-aberta-v0.3.0.zip");
     expect(w.text("#g-publish-steps")).toContain("dist/server.js");
     w.$("#g-publish-next").click();
     expect(w.current()).toBe("upd-publish");

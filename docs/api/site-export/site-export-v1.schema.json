@@ -8,9 +8,17 @@
       "required": ["format", "version", "appVersion", "exportedAt", "siteName", "counts"],
       "properties": {
         "format": {
-          "type": "string",
-          "const": "open-real-estate/site-export",
-          "description": "Identifica o pacote."
+          "anyOf": [
+            {
+              "type": "string",
+              "const": "imobiliaria-aberta/site-export"
+            },
+            {
+              "type": "string",
+              "const": "open-real-estate/site-export"
+            }
+          ],
+          "description": "Identifica o pacote: \"imobiliaria-aberta/site-export\" (o que a exportação grava) ou o anterior, \"open-real-estate/site-export\" (só lido)."
         },
         "version": {
           "type": "string",

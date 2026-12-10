@@ -1,12 +1,14 @@
 # Handbook infra
 
-Guia prático para hospedagem, ambiente local e CI. Fonte normativa: [`../blueprint/blueprint-infra.yaml`](../blueprint/blueprint-infra.yaml). Leia este handbook **antes** de mexer em `compose.yaml`, `Makefile`, `docker/`, `.github/` ou `scripts/`.
+Guia prático para hospedagem, ambiente local e CI. Fonte normativa: [`../blueprint/blueprint-infra.yaml`](../blueprint/blueprint-infra.yaml). Leia este handbook **antes** de mexer em `compose.dev.yaml`, `docker-compose.yml`, `Dockerfile`, `Makefile`, `docker/`, `.github/` ou `scripts/`.
 
 ---
 
 ## 1. Hospedagem da instalação
 
 A instalação roda em hospedagem compartilhada com **Node.js gerenciado** e **MySQL** ou **MariaDB**. A documentação descreve requisitos e não cita provedores pelo nome. As exceções são o [plano de referência](../../docs/adr/adr-002-stack-da-aplicacao.md#plano-de-referência) do ADR-002, a interface e os adaptadores do [wizard de instalação](#5-wizard-de-instalação) ([ADR-009](../../docs/adr/adr-009-wizard-de-instalacao.md)) e o [link de afiliado](#7-landing-page-e-link-de-afiliado) na landing page ([ADR-016](../../docs/adr/adr-016-link-de-afiliado.md)).
+
+A segunda forma suportada é a [instalação por Docker num servidor próprio](#9-instalação-por-docker) ([ADR-020](../../docs/adr/adr-020-instalacao-por-docker-compose.md)), para quem administra um VPS. O caminho recomendado ao corretor continua sendo a hospedagem compartilhada.
 
 | Etapa | O que a hospedagem executa |
 | --- | --- |
@@ -25,7 +27,7 @@ Configuração no painel da hospedagem:
   - `INSTALL_CODE`: pelo menos 12 caracteres, exigido pelo instalador (`/instalar`) para criar o primeiro dono. Pode sair depois.
   - `MEDIA_DIR`: caminho absoluto de um diretório gravável **fora da pasta de deploy**, onde ficam as fotos (ex.: `/home/usuario/fotos-do-site`). Sem ele, ou com um caminho relativo ou dentro da pasta da aplicação, a aplicação não inicia em produção. O instalador confere a gravação e recusa diretório dentro da aplicação, inclusive por link simbólico. Inclua esse diretório no backup.
 - **E-mail de envio (recomendado):** `SMTP_HOST`, `SMTP_PORT` (465 ou 587), `SMTP_USER`, `SMTP_PASSWORD` e `SMTP_FROM`. Sem os quatro obrigatórios (a porta tem padrão), a aplicação inicia em produção, mas não envia e-mail: o dono entra só com passkey, sem link de acesso nem recuperação por e-mail, e o painel mostra esse aviso a ele ([ADR-003](../../docs/adr/adr-003-autenticacao-do-painel.md)).
-- **Variáveis opcionais:** `TRUST_PROXY` (proxies confiáveis para o IP do visitante, usado no limite de tentativas), `SITE_NAME` (nome exibido só antes da instalação), `UPDATE_CHECK_URL` (lista de versões publicadas; vazio desliga o aviso de versão nova), `UPDATE_WIZARD_URL` (página do assistente de atualização; vazio tira o link do aviso), `IDENTITY_PROVIDER_URL` (endereço do provedor de identidade para "Entrar com Google", `https://` em produção; vazio, o padrão, desliga a opção, [ADR-003](../../docs/adr/adr-003-autenticacao-do-painel.md#atualização--entrar-com-google-pelo-provedor-de-identidade-37)), `MARKETPLACE_URL` (nome antigo de `IDENTITY_PROVIDER_URL`: com ela vazia, liga o "Entrar com Google", com aviso no log, `https://` em produção; não conecta marketplaces, que se conectam pelo painel com o endereço informado pelo dono, [ADR-019](../../docs/adr/adr-019-conexao-a-marketplaces-por-oauth.md#9-marketplace_url-deixa-de-configurar-marketplace)), `NEWS_FEED_URL` (feed de Novidades do projeto) e `STATS_URL` (envio das estatísticas anônimas, só com a escolha do dono), as duas vazias por padrão até o serviço do projeto existir, `INSTALL_METHOD` (`automatic` ou `guided`, gravado pelo assistente, ou `manual`, pelo roteiro; [ADR-014](../../docs/adr/adr-014-novidades-e-estatisticas-da-instalacao.md)) e as que têm padrão em [`src/config.ts`](../../src/config.ts).
+- **Variáveis opcionais:** `TRUST_PROXY` (proxies confiáveis para o IP do visitante, usado no limite de tentativas), `SITE_NAME` (nome exibido só antes da instalação), `UPDATE_CHECK_URL` (lista de versões publicadas; vazio desliga o aviso de versão nova), `UPDATE_WIZARD_URL` (página do assistente de atualização; vazio tira o link do aviso), `IDENTITY_PROVIDER_URL` (endereço do provedor de identidade para "Entrar com Google", `https://` em produção; vazio, o padrão, desliga a opção, [ADR-003](../../docs/adr/adr-003-autenticacao-do-painel.md#atualização--entrar-com-google-pelo-provedor-de-identidade-37)), `MARKETPLACE_URL` (nome antigo de `IDENTITY_PROVIDER_URL`: com ela vazia, liga o "Entrar com Google", com aviso no log, `https://` em produção; não conecta marketplaces, que se conectam pelo painel com o endereço informado pelo dono, [ADR-019](../../docs/adr/adr-019-conexao-a-marketplaces-por-oauth.md#9-marketplace_url-deixa-de-configurar-marketplace)), `NEWS_FEED_URL` (feed de Novidades do projeto) e `STATS_URL` (envio das estatísticas anônimas, só com a escolha do dono), as duas vazias por padrão até o serviço do projeto existir, `INSTALL_METHOD` (`automatic` ou `guided`, gravado pelo assistente, `manual`, pelo roteiro, ou `docker`, definido pela imagem da [instalação por Docker](#9-instalação-por-docker); [ADR-014](../../docs/adr/adr-014-novidades-e-estatisticas-da-instalacao.md)) e as que têm padrão em [`src/config.ts`](../../src/config.ts).
 
 O que a validação mostrou ([ADR-002](../../docs/adr/adr-002-stack-da-aplicacao.md#validação-em-hospedagem-real)):
 
@@ -91,22 +93,25 @@ Para testar com MariaDB, defina `DB_IMAGE=mariadb:11.4` no `.env` e rode `make c
 | `make install` | `npm ci` no contêiner. |
 | `make migrate` | Aplica migrações. |
 | `make typecheck` | `tsc --noEmit`. |
-| `make lint` | Biome (lint e formatação). Para corrigir: `docker compose run --rm app npm run format`. |
+| `make lint` | Biome (lint e formatação). Para corrigir: `docker compose -f compose.dev.yaml run --rm app npm run format`. |
 | `make xss` | Procura conteúdo sem escape nos templates TSX. |
 | `make test` | Testes contra o banco. |
 | `make build` | Gera `dist/`. |
 | `make require-check` | Carrega `dist/` com `require()`, como o carregador da hospedagem (pega top-level await). |
 | `make license-check` | Licenças das dependências contra a lista aceita ([ADR-005](../../docs/adr/adr-005-licenca-do-projeto.md)), e licença e `NOTICE` dos arquivos de terceiros em `assets/` e `site/fonts/`. |
-| `make version-check` | Mesma versão no `package.json`, no `package-lock.json` e no `.release-please-manifest.json`. |
+| `make version-check` | Mesma versão no `package.json`, no `package-lock.json`, no `.release-please-manifest.json` e na imagem do `docker-compose.yml`. |
 | `make commit-check` | Padrão das mensagens de commit em `COMMIT_RANGE` (padrão `origin/develop..HEAD`) e em `PR_TITLE`, se definido. |
 | `make release-notes` | Usado pelo `release.yml`: notas da release `TAG` (as do release-please, no arquivo `BODY`) com as seções Segurança, Migrações e Configuração. |
 | `make docs-check` | Links, âncoras e caminhos da documentação e da landing page (`site/`). |
 | `make verify` | Todas as verificações básicas. |
+| `make docker-build` | Monta a imagem de produção (`Dockerfile`) como `IMAGE` (padrão `imobiliaria-aberta:local`). |
+| `make docker-smoke` | Monta a imagem e sobe o `docker-compose.yml` de produção com ela ([seção 9](#9-instalação-por-docker)). Fora do `verify`; roda no job `docker` do CI. |
 | `make shell` | Shell no contêiner da aplicação. |
 | `make clean` | Remove contêineres **e o volume do banco**. |
 
 ### Armadilhas
 
+- **`docker compose` direto lê o arquivo de produção:** o ambiente local está em `compose.dev.yaml`, que o `Makefile` usa (`COMPOSE ?= docker compose -f compose.dev.yaml`). Fora do `make`, passe `-f compose.dev.yaml` (ou exporte `COMPOSE_FILE=compose.dev.yaml`). Para um ambiente isolado, `make <alvo> COMPOSE="docker compose -f compose.dev.yaml -p <nome>"`.
 - **Porta 3000 ocupada:** defina `APP_PORT` no `.env`.
 - **Erro `defina no .env`:** o `.env` não existe ou faltam variáveis `DB_*`. Rode `make env`.
 - **Senha do banco trocada depois do primeiro `up`:** o volume mantém a senha antiga. Rode `make clean` e suba de novo.
@@ -122,6 +127,7 @@ Para testar com MariaDB, defina `DB_IMAGE=mariadb:11.4` no `.env` e rode `make c
 
 - O [`ci.yml`](../../.github/workflows/ci.yml) roda `make verify` em PRs e em pushes para `main` e `develop`.
 - Matriz: MySQL 8.4 em AMD64 e ARM64, e MariaDB 11.4 em AMD64.
+- O job `docker` roda `make docker-smoke` em AMD64 e ARM64: monta a imagem de produção na arquitetura do runner e sobe o `docker-compose.yml` com ela ([seção 9](#9-instalação-por-docker)).
 - O [`commits.yml`](../../.github/workflows/commits.yml) roda `make commit-check` em cada PR: commits que não são merge e título no padrão `tipo(escopo opcional): descrição`. Nos PRs com origem em `wip/*` ou `develop`, que entram por merge commit, o título não é conferido.
 - O [`release.yml`](../../.github/workflows/release.yml) roda a cada push na `main`: abre ou atualiza o PR de release e, quando ele é mesclado, publica a versão (seção 4).
 - O [`wizard.yml`](../../.github/workflows/wizard.yml) publica a landing page (seção 7) e o wizard de instalação (seção 5) no GitHub Pages, a partir da `main`.
@@ -140,8 +146,9 @@ O corretor atualiza pelo mesmo caminho da instalação (Git ou ZIP), seguindo o 
 - **Segurança:** uma release cujas notas têm um título `Segurança` vira alerta no painel. Rascunhos, pré-releases e tags fora de `vX.Y.Z` são ignorados.
 - **Número da versão:** SemVer, calculado pelo [release-please](../../release-please-config.json) a partir dos commits convencionais. `feat` sobe o número do meio, `fix` e `perf` sobem o último. Enquanto a versão for `0.x`, uma mudança incompatível (`!` ou `BREAKING CHANGE:`) também sobe o do meio (`bump-minor-pre-major`). A primeira versão é a `0.1.0` (`initial-version`).
 - **Publicar uma versão:** siga o [guia de publicação](../../docs/guides/releasing.md). A `develop` vai para a `main` por PR. O [`release.yml`](../../.github/workflows/release.yml) abre o PR de release (versão no `package.json`, no `package-lock.json` e no manifest, mais o `CHANGELOG.md`). Mesclar esse PR cria a tag `vX.Y.Z` e a release em rascunho. No mesmo workflow:
-  - o job `zip` monta o `open-real-estate-vX.Y.Z.zip` com os arquivos na raiz ([`scripts/release-zip.sh`](../../scripts/release-zip.sh)) e confere se ele passa no `npm ci`, no build e no `require()`. O que fica fora do ZIP está no [`.gitattributes`](../../.gitattributes), sempre com a barra no começo (`/site/`): sem ela, o padrão tira também `src/site/`;
-  - o job `publicar` acrescenta às notas as seções Segurança (escopo `security`), Migrações (escopo `db` e `drizzle/*.sql` novos) e Configuração (escopo `config` e variáveis do `.env.example`), anexa o ZIP e tira a release do rascunho;
+  - o job `zip` monta o `imobiliaria-aberta-vX.Y.Z.zip` (até a #327, `open-real-estate-vX.Y.Z.zip`) com os arquivos na raiz ([`scripts/release-zip.sh`](../../scripts/release-zip.sh)) e confere se ele passa no `npm ci`, no build e no `require()`. O que fica fora do ZIP está no [`.gitattributes`](../../.gitattributes), sempre com a barra no começo (`/site/`): sem ela, o padrão tira também `src/site/`;
+  - o job `imagem` monta a imagem, roda o teste de fumaça do `docker-compose.yml` e só então publica amd64 e arm64 no GitHub Container Registry, com a tag `X.Y.Z` (e `latest` na release nova). O disparo manual sem tag só monta e testa ([seção 9](#9-instalação-por-docker));
+  - o job `publicar`, que espera o `zip` e a `imagem`, acrescenta às notas as seções Segurança (escopo `security`), Migrações (escopo `db` e `drizzle/*.sql` novos) e Configuração (escopo `config` e variáveis do `.env.example`), anexa o ZIP e tira a release do rascunho;
   - o job `back-merge` abre o PR da `main` para a `develop`, que deve ser mesclado com merge commit.
 - **Atualização pelo assistente** ([#133](https://github.com/angelojrp/imobiliaria-aberta/issues/133)): o modo Atualizar do wizard (seção 5) atualiza sozinho só as versões cujo intervalo não tem as seções Migrações nem Configuração, pelas marcas do `release.json`. Nos outros casos, guia a atualização com backup obrigatório ([#136](https://github.com/angelojrp/imobiliaria-aberta/issues/136)); o `release.json` traz também o texto dessas seções (`notes`).
 - **Pré-versões** não são geradas pelo fluxo. O disparo manual do `release.yml` numa branch monta o ZIP como artefato, para testar antes de publicar.
@@ -158,6 +165,7 @@ Nos testes, `createTestApp()` deixa `UPDATE_CHECK_URL`, `UPDATE_WIZARD_URL`, `NE
 - [ ] Dependência nova? Versão exata no `package.json`, `package-lock.json` atualizado, licença na lista `dependency_licenses` do blueprint (`make license-check`) e `make verify` verde.
 - [ ] Mudança de build ou inicialização? Confira o contrato da seção 1 e rode `make build require-check`.
 - [ ] Mudança no fluxo de versão (`release-please-config.json`, `scripts/release*`, `release.yml`, `commits.yml`)? Atualize o [guia de publicação](../../docs/guides/releasing.md) e teste o ZIP com o disparo manual do `release.yml` na branch.
+- [ ] Variável obrigatória nova, arquivo novo lido pela aplicação em execução ou mudança na inicialização? Confira o `docker-compose.yml`, o `Dockerfile` (o que a etapa final copia) e o [guia do VPS](../../docs/guides/docker.md), e rode `make docker-smoke`.
 
 ---
 
@@ -176,11 +184,11 @@ Decisão: [ADR-009](../../docs/adr/adr-009-wizard-de-instalacao.md). Uma página
 - **CSP estrita:** `default-src 'self'`, `connect-src` limitado à própria página e às APIs dos adaptadores automáticos, `frame-ancestors 'none'`. Nenhum script, fonte ou estilo de terceiros, nenhum analytics. No GitHub Pages a CSP vai em `<meta>`, onde `frame-ancestors` não vale: a página se recusa a rodar dentro de frame por script. Nada de `style=` nem de script inline, que a CSP bloqueia.
 - **Conta da hospedagem:** nunca substituir nem apagar um site ou uma caixa de e-mail existente; nada de "sobrescrever". O desfazer remove só o que o wizard criou, na ordem inversa, e **nunca o site principal da conta**, que pode levar a conta inteira junto.
 - **E-mail de envio no automático** ([#120](https://github.com/angelojrp/imobiliaria-aberta/issues/120)): etapa opcional antes das configurações. Com domínio próprio e e-mail ativo, cria uma caixa com nome livre e grava `SMTP_*` na mesma troca das variáveis; servidor e porta ficam fixos no adaptador quando a API não os informa. Sem e-mail ativo, no endereço temporário ou com a criação recusada, a etapa é pulada sem falhar e a tela final orienta a configuração no painel do site.
-- **Origem da versão:** o `open-real-estate-vX.Y.Z.zip` da release mais recente (seção 4), sem conectar o GitHub ao painel. No automático, o navegador não envia o ZIP: o `release.yml` grava o ZIP na branch pública `dist` (commit único, com o ZIP da versão anterior ao lado), a hospedagem a clona por HTTPS numa pasta do site e faz o build do ZIP clonado.
+- **Origem da versão:** o ZIP da release mais recente (seção 4), sem conectar o GitHub ao painel. O nome do ZIP de cada versão vem do campo `zip` do `release.json` (`zipName` em `wizard/lib/releases.js`), porque as versões anteriores à #327 têm o nome antigo. No automático, o navegador não envia o ZIP: o `release.yml` grava o ZIP na branch pública `dist` (commit único, com o ZIP da versão anterior ao lado), a hospedagem a clona por HTTPS numa pasta do site e faz o build do ZIP clonado.
 - **Caminho automático:** `wizard/auto.js` (telas), `wizard/lib/automatic.js` (execução, retomada e desfazer), `wizard/lib/api.js` (cliente preso à `apiOrigin` do adaptador) e `wizard/providers/<id>/` (etapas). Cada etapa lê a conta antes de criar, marca no progresso o que pediu para criar e roda de novo sem duplicar. Os segredos não ficam salvos: ao retomar numa página nova, a etapa de configurações troca a senha do banco criado pelo wizard e grava chaves novas, e a do e-mail troca a senha da caixa criada pelo wizard. Testes contra a API simulada em `test/wizard-automatic.test.ts`.
 - **Modo Atualizar** ([#133](https://github.com/angelojrp/imobiliaria-aberta/issues/133)): `AutomaticAdapter.update` (`readSites`, `steps`, `details`), telas em `wizard/auto.js` e revisão das versões em `wizard/lib/releases.js`. A versão no ar sai do ZIP do último build **concluído** do site; site publicado pelo Git ou com build em andamento fica de fora. Se alguma versão do intervalo tiver `migrations` ou `config`, ou se a lista de versões não permitir conferir, o botão de atualizar não aparece. O build novo clona a `dist` numa pasta nova e copia as opções do último build concluído; nada é apagado nem desfeito, e banco, variáveis e e-mail não mudam. Antes de clonar, o adaptador relê o último build e para se a versão no ar mudou desde a revisão. Testes em `test/wizard-update.test.ts`.
 - **Roteiro guiado de atualização** ([#136](https://github.com/angelojrp/imobiliaria-aberta/issues/136)): `wizard/guided-update.js` e `Adapter.updateSteps` (`backup`, `config`, `publish`, obrigatório em todo adaptador). Com `migrations` ou `config` no intervalo, ou sem como conferir, a revisão do automático leva ao backup (duas confirmações) e às variáveis (linha `NOME=valor` por variável de `configChanges`); só então o build sai pela API, e o passo de deploy recusa começar sem `backupConfirmed` no progresso. Sem token, o mesmo roteiro pede a versão no ar e o envio do ZIP. Valores das variáveis só na memória; variáveis removidas só na conferência. Testes em `test/wizard-guided-update.test.ts`.
-- **Voltar à versão anterior** ([#135](https://github.com/angelojrp/imobiliaria-aberta/issues/135)): `update.rollbackSteps` e `update.rollbackDetails`, com `InstalledSite.assistant` e `InstalledSite.previous` vindos da lista de builds, e `reviewRollback` em `wizard/lib/releases.js`. A opção aparece na tela final da atualização e na revisão do modo Atualizar, só se a versão no ar foi montada pelo assistente (pasta `ore-release-…`) e nenhuma versão do intervalo tem `migrations`; com migração ou lista incompleta, a tela aponta o roteiro (backup do banco). O build usa o ZIP da pasta guardada (`toArchive`); se a hospedagem recusar o pedido ou o build falhar, o passo clona a `dist` numa pasta nova. O `mode` `rollback` do progresso segue a retomada da atualização. Testes em `test/wizard-update.test.ts`.
+- **Voltar à versão anterior** ([#135](https://github.com/angelojrp/imobiliaria-aberta/issues/135)): `update.rollbackSteps` e `update.rollbackDetails`, com `InstalledSite.assistant` e `InstalledSite.previous` vindos da lista de builds, e `reviewRollback` em `wizard/lib/releases.js`. A opção aparece na tela final da atualização e na revisão do modo Atualizar, só se a versão no ar foi montada pelo assistente (pasta `imobiliaria-aberta-vX.Y.Z-…` ou, antes da #327, `ore-release-…`) e nenhuma versão do intervalo tem `migrations`; com migração ou lista incompleta, a tela aponta o roteiro (backup do banco). O build usa o ZIP da pasta guardada (`toArchive`); se a hospedagem recusar o pedido ou o build falhar, o passo clona a `dist` numa pasta nova. O `mode` `rollback` do progresso segue a retomada da atualização. Testes em `test/wizard-update.test.ts`.
 - **CORS:** se a API de um provedor recusar o navegador, o caminho automático dele vai para um executável local com o mesmo adaptador. Proxy do projeto não é opção.
 
 ### Checklist antes de mexer no wizard
@@ -197,7 +205,8 @@ Decisão: [ADR-009](../../docs/adr/adr-009-wizard-de-instalacao.md). Uma página
 Decisão: [ADR-015](../../docs/adr/adr-015-identidade-do-projeto.md). Uso do logo e das cores: [guia da marca](../../docs/design/marca-do-projeto.md). A pasta `site/` guarda a [landing page](#7-landing-page-e-link-de-afiliado), a marca, os tokens e a fonte, fora da aplicação instalada e do ZIP da release.
 
 - [ ] Texto novo com o nome do projeto? Use **Imobiliária Aberta** e diga que é um software.
-- [ ] Não troque `open-real-estate` nos identificadores da [lista do ADR-015](../../docs/adr/adr-015-identidade-do-projeto.md#identificadores-que-continuam-com-o-nome-antigo-220): sites já instalados perderiam dados ou links (`test/project-name.test.ts`).
+- [ ] Identificador novo (cookie, cabeçalho, formato, prefixo, pasta, chave)? Use o espaço de nomes `imobiliaria-aberta`, nunca `open-real-estate` nem a sigla `ORE`; em prefixo curto, evite a sigla "IA".
+- [ ] Não tire a leitura do nome antigo das constantes `LEGACY_*` da [lista do ADR-015](../../docs/adr/adr-015-identidade-do-projeto.md#troca-dos-identificadores-antigos-327): sites já instalados perderiam dados ou links (`test/project-name.test.ts`).
 - [ ] Cor, fonte ou medida nova na landing? Entra como token em `site/tokens.css`.
 - [ ] Par novo de texto e fundo? Entra em `test/site-brand.test.ts`, que confere o contraste AA.
 - [ ] Fonte nova em `site/fonts/`? Só OFL-1.1, com o `OFL.txt` ao lado e o aviso no `NOTICE` (`make license-check`).
@@ -293,3 +302,39 @@ Edite [`demo/data.json`](../../demo/README.md) e as fotos em `demo/media/`. Para
 - [ ] Contagens do `manifest.json` em dia (`test/demo.test.ts`).
 - [ ] Tabela nova no schema? Ela entra em `RESTORED_TABLES` ou cai em cascata. O teste acusa.
 - [ ] Imóvel ou oferta usado nos exemplos do painel mudou? Atualize `SAMPLE_OFFERS` em `src/demo/sample.ts` (`test/demo-panel.test.ts` confere).
+
+---
+
+## 9. Instalação por Docker
+
+Decisão: [ADR-020](../../docs/adr/adr-020-instalacao-por-docker-compose.md). Guia para quem instala: [guia do VPS](../../docs/guides/docker.md). É a segunda forma suportada, para quem administra um servidor próprio.
+
+| Arquivo | Papel |
+| --- | --- |
+| [`Dockerfile`](../../Dockerfile) | Imagem de produção. Build no `BUILDPLATFORM` (as dependências de produção não têm binário nativo); a etapa final, sobre `node:24-bookworm-slim`, copia só `dist/`, `drizzle/`, `assets/`, as dependências de produção, `package.json`, `LICENSE` e `NOTICE`. Usuário `node`, `HEALTHCHECK` em `/healthz`, `INSTALL_METHOD=docker` e `MEDIA_DIR=/data/media`. |
+| [`.dockerignore`](../../.dockerignore) | Lista de permissão: só o que o `Dockerfile` copia. O `.env` nunca entra. |
+| [`scripts/prune-production.cjs`](../../scripts/prune-production.cjs) | Apaga de `node_modules/` o que as dependências de produção não alcançam. O `npm prune --omit=dev` não basta: o `better-auth` declara `vitest` e `drizzle-kit` como peers opcionais, e o npm os mantém. |
+| [`docker-compose.yml`](../../docker-compose.yml) | Produção: `app` (imagem com a versão fixa), `db` (`mysql:8.4`) e `proxy` (`caddy:2.10`, HTTPS automático pelo comando `caddy reverse-proxy`). Funciona sozinho. |
+| [`scripts/docker-smoke.sh`](../../scripts/docker-smoke.sh) e [`docker/compose.smoke.yaml`](../../docker/compose.smoke.yaml) | Teste de fumaça: o `docker-compose.yml` numa pasta vazia, com a imagem local e o HTTPS numa porta local. |
+
+Regras:
+
+- **Funciona sozinho:** nada de `build:`, caminho relativo ou outro arquivo do repositório no `docker-compose.yml`. O painel do servidor pode receber só ele.
+- **Segredos:** `DOMAIN`, `AUTH_SECRET`, `INSTALL_CODE` e `DB_PASSWORD` com `${VAR:?mensagem}`, sem valor padrão. Nada é gerado na inicialização, e o `INSTALL_CODE` nunca vai para o log ([ADR-003](../../docs/adr/adr-003-autenticacao-do-painel.md)).
+- **Portas:** só o `proxy` publica, e só 80 e 443. O `TRUST_PROXY=uniquelocal` vale porque só o proxy alcança a aplicação e ele descarta o `X-Forwarded-For` de quem não é proxy confiável.
+- **Versão:** a linha da imagem termina em `# x-release-please-version`. O release-please a atualiza no PR de release (`extra-files`), e o `make version-check` confere.
+- **Aviso de versão nova:** com `INSTALL_METHOD=docker`, o painel não mostra o link do assistente e aponta o guia do VPS (`DOCKER_UPDATE_GUIDE_URL` em [`src/views/updates.tsx`](../../src/views/updates.tsx), teste em `test/updates.test.ts`).
+- **Nomes de provedores:** o guia e este handbook são genéricos. O botão de instalação de um provedor de VPS no README é exceção do [ADR-016](../../docs/adr/adr-016-link-de-afiliado.md#revisão-de-2026-12-10) e só entra depois da prova num VPS real.
+
+O teste de fumaça (`make docker-smoke`, ou `sh scripts/docker-smoke.sh <imagem>` com uma imagem já montada) confere, nesta ordem: o Compose recusa subir sem cada segredo; só 80 e 443 publicadas, no proxy; `/healthz` responde `ok` pelo HTTPS do proxy (domínio `localhost`, certificado da CA interna do Caddy); o `/instalar` pede o código; banco e fotos continuam depois de `--force-recreate`; e o backup e a restauração do guia funcionam numa instalação zerada. O HTTPS fica em `127.0.0.1:8443` (`SMOKE_HTTPS_PORT` muda). Precisa de Compose 2.24 ou superior (`!override`), `curl` e `openssl`.
+
+Primeira publicação da imagem: o GitHub Container Registry cria o pacote como privado. O mantenedor precisa torná-lo público uma vez ([guia de publicação](../../docs/guides/releasing.md#imagem-da-instalação-por-docker)).
+
+### Checklist antes de mexer na instalação por Docker
+
+- [ ] O `docker-compose.yml` continua funcionando sozinho, sem valor padrão para segredo e só com 80 e 443 publicadas?
+- [ ] Arquivo novo lido em execução? Entra no `COPY` da etapa final do `Dockerfile` e na lista do `.dockerignore`.
+- [ ] Dependência de produção com binário nativo? Quebra o build no `BUILDPLATFORM`: a etapa de dependências passa a rodar na arquitetura de destino.
+- [ ] Comando do guia do VPS mudou (backup, restauração, atualização)? Atualize o mesmo comando no `scripts/docker-smoke.sh`.
+- [ ] `make docker-smoke` verde.
+
