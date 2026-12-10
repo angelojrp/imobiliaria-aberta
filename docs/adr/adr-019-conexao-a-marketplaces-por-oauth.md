@@ -112,6 +112,7 @@ A instalação implementa o servidor de autorização com código próprio, rest
 | Autorizações pendentes | 3 por dono | Uma página maliciosa não enche a tabela de códigos nem a fila de consentimentos. |
 | Código de autorização | até 1 minuto, uso único | O marketplace troca o código logo no retorno; código reutilizado revoga a chave emitida com ele. |
 | `/oauth/token` e `/oauth/revoke` | 10 pedidos por minuto por IP | Limita tentativas contra códigos e chaves. |
+| `/oauth/authorize` | 30 pedidos por minuto por sessão do dono (#323) | Cada pedido busca um documento externo; uma página maliciosa aberta pelo dono não faz a instalação buscar sem parar. Por sessão, porque na hospedagem compartilhada sem proxy confiável todos chegam com o mesmo IP. |
 
 ### 9. `MARKETPLACE_URL` deixa de configurar marketplace
 

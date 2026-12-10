@@ -281,6 +281,54 @@ export const marketplaceConnectionRequests = mysqlTable(
 );
 
 /**
+ * Pedidos de autorização de marketplaces pelo OAuth 2.0 (ADR-019, #323). A
+ * linha nasce quando o dono abre o consentimento, já com o documento do
+ * cliente conferido, e guarda o que ele viu na tela. Ao autorizar, recebe o
+ * SHA-256 do código, que vale por 60 s; o /oauth/token a consome (used_at) e
+ * grava o SHA-256 da chave emitida com ela, para que um código reutilizado
+ * revogue essa chave. Pendente: sem used_at e antes de expires_at.
+ */
+export const marketplaceAuthorizations = mysqlTable(
+  "marketplace_authorizations",
+  {
+    id: varchar("id", { length: 36 }).primaryKey(),
+    /** Dono que abriu o consentimento: só ele decide, e a conexão fica no nome dele. */
+    userId: varchar("user_id", { length: 36 })
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    clientId: varchar("client_id", { length: 2000 }).notNull(),
+    /** Origem do client_id: identifica a conexão. */
+    origin: varchar("origin", { length: 300 }).notNull(),
+    redirectUri: varchar("redirect_uri", { length: 2000 }).notNull(),
+    /** Devolvido ao marketplace como veio; não é segredo da instalação. */
+    state: varchar("state", { length: 512 }).notNull(),
+    scope: varchar("scope", { length: 200 }).notNull(),
+    codeChallenge: varchar("code_challenge", { length: 64 }).notNull(),
+    /**
+     * Documento do cliente do consentimento (JSON de AuthorizedClient em
+     * src/marketplace/authorization.ts): nome, política, região, capacidades
+     * e endpoint de status.
+     */
+    client: text("client").notNull(),
+    /** SHA-256 do código de autorização, em hexadecimal; null até o dono autorizar. */
+    codeHash: char("code_hash", { length: 64 }).unique(),
+    createdAt: datetime("created_at", { fsp: 3 }).notNull(),
+    /** Prazo do consentimento e, depois de autorizado, do código. */
+    expiresAt: datetime("expires_at", { fsp: 3 }).notNull(),
+    /** Troca do código pela chave (uso único). */
+    usedAt: datetime("used_at", { fsp: 3 }),
+    /** SHA-256 da chave emitida com o código. */
+    issuedTokenHash: char("issued_token_hash", { length: 64 }),
+    /** Segunda apresentação do código: a chave emitida com ele foi revogada. */
+    reusedAt: datetime("reused_at", { fsp: 3 }),
+  },
+  (table) => [
+    index("marketplace_authorizations_user_expires_idx").on(table.userId, table.expiresAt),
+    index("marketplace_authorizations_expires_at_idx").on(table.expiresAt),
+  ],
+);
+
+/**
  * Endereço do feed dos portais (VRSync, #174). A chave do endereço não é
  * guardada: ela é o HMAC do id da linha ativa com uma chave derivada do
  * AUTH_SECRET (src/portals/keys.ts). Trocar a chave revoga a linha e cria
