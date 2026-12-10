@@ -1230,7 +1230,9 @@ export type ListingSort = "recent" | "price-asc" | "price-desc";
  * listPublishedOffers. Ordem padrão: publicação mais recente primeiro, com os
  * anúncios sem foto depois dos que têm (#274). Com `sort` por preço (#235), vale o
  * preço da oferta em destaque (`featured`), do menor ao maior ou o contrário, e o
- * mais recente desempata; a foto não conta.
+ * mais recente desempata; a foto não conta. A diária da temporada (#241) não se
+ * compara com venda nem com aluguel mensal: sem finalidade, os imóveis com a
+ * temporada em destaque vêm depois dos demais, na mesma ordem de preço.
  */
 export async function listPublishedListings(
   db: Database,
@@ -1242,8 +1244,11 @@ export async function listPublishedListings(
   const listings = groupListings(found, purpose);
   if (sort !== "recent") {
     const sign = sort === "price-asc" ? 1 : -1;
+    const daily = (listing: PublicListing) => (listing.featured.purpose === "seasonal" ? 1 : 0);
     // `sort` é estável: o empate fica na ordem das mais recentes que groupListings já traz.
-    return [...listings].sort((a, b) => sign * (a.featured.priceCents - b.featured.priceCents));
+    return [...listings].sort(
+      (a, b) => daily(a) - daily(b) || sign * (a.featured.priceCents - b.featured.priceCents),
+    );
   }
   const hasPhoto = (listing: PublicListing) => listing.photos.length > 0;
   return [...listings.filter(hasPhoto), ...listings.filter((listing) => !hasPhoto(listing))];

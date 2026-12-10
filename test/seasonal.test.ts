@@ -429,6 +429,25 @@ describe("temporada: painel, anúncio, busca e feeds", async () => {
     expect(await search("/?finalidade=rent&preco=1.000")).toEqual(["Apto para alugar"]);
     // "Aceita animais" vale para aluguel e temporada.
     expect(await search("/?animais=1")).toEqual(["Casa para 10"]);
+    // A ordem por preço sem finalidade não compara a diária com venda nem aluguel
+    // mensal: a temporada vem depois, na mesma ordem de preço.
+    const ordered = async (url: string) => titles((await app.inject({ url })).body);
+    expect(await ordered("/?ordem=menor-preco")).toEqual([
+      "Apto para alugar",
+      "Casa à venda",
+      "Casa para 4",
+      "Casa para 10",
+    ]);
+    expect(await ordered("/?ordem=maior-preco")).toEqual([
+      "Casa à venda",
+      "Apto para alugar",
+      "Casa para 10",
+      "Casa para 4",
+    ]);
+    expect(await ordered("/?finalidade=seasonal&ordem=menor-preco")).toEqual([
+      "Casa para 4",
+      "Casa para 10",
+    ]);
 
     const results = plain((await app.inject({ url: "/?finalidade=seasonal&hospedes=6" })).body);
     expect(results).toContain("Imóveis para temporada");
