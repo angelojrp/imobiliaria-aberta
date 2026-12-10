@@ -3,6 +3,8 @@ import {
   isOfferPurpose,
   isPropertyType,
   LOCALITY_QUERY_MAX,
+  NEIGHBORHOOD_SLUG_MAX,
+  NEIGHBORHOOD_SLUG_PATTERN,
   normalizeSearchText,
   type OfferPurpose,
   PROPERTY_TYPE_LABELS,
@@ -79,6 +81,50 @@ export function parseAlertSearch(
     locality: normalizeSearchText(local) ? local : null,
     maxPriceCents,
   };
+}
+
+/**
+ * Filtros da busca que o alerta não guarda (#235) e a ordem, que viajam com o
+ * formulário do alerta para a página voltar à mesma busca depois de criá-lo.
+ * Só estes nomes passam; o resto é descartado.
+ */
+const CARRY_COUNT = /^[1-9][0-9]{0,2}$/;
+const CARRY_PRICE = /^[0-9.,]{1,20}$/;
+const CARRY_SORTS = ["menor-preco", "maior-preco"];
+/** Bairros marcados a mais de um: com só um, o alerta o guarda e ele não viaja aqui. */
+const CARRY_MAX_NEIGHBORHOODS = 20;
+
+/** Confere o texto de `carry` (querystring) e devolve só os campos válidos, ou "" se nenhum. */
+export function parseAlertCarry(raw: string): string {
+  const source = new URLSearchParams(raw.slice(0, 2000));
+  const out = new URLSearchParams();
+  for (const key of ["quartos", "vagas"]) {
+    const value = source.get(key) ?? "";
+    if (CARRY_COUNT.test(value)) out.set(key, value);
+  }
+  const min = source.get("preco_min") ?? "";
+  if (CARRY_PRICE.test(min)) out.set("preco_min", min);
+  const sort = source.get("ordem") ?? "";
+  if (CARRY_SORTS.includes(sort)) out.set("ordem", sort);
+  const slug = new RegExp(NEIGHBORHOOD_SLUG_PATTERN);
+  const hoods = [...new Set(source.getAll("bairro"))].filter(
+    (item) => item.length <= NEIGHBORHOOD_SLUG_MAX && slug.test(item),
+  );
+  if (hoods.length > 1 && hoods.length <= CARRY_MAX_NEIGHBORHOODS) {
+    for (const item of hoods) out.append("bairro", item);
+  }
+  return out.toString();
+}
+
+/** Os filtros de `carry` que o alerta não guarda, em palavras, para a tela avisar (#235). */
+export function unsavedFilterLabels(carry: string): string[] {
+  const params = new URLSearchParams(carry);
+  const labels: string[] = [];
+  if (params.getAll("bairro").length > 1) labels.push("mais de um bairro");
+  if (params.has("preco_min")) labels.push("preço a partir de");
+  if (params.has("quartos")) labels.push("quartos");
+  if (params.has("vagas")) labels.push("vagas");
+  return labels;
 }
 
 /** O alerta tem algum critério? Sem nenhum, ele avisaria todo imóvel novo: não é oferecido. */

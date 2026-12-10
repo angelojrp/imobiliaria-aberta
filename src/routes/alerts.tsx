@@ -14,6 +14,7 @@ import {
   type AlertFormErrors,
   criteriaLabels,
   hasCriteria,
+  parseAlertCarry,
   parseAlertForm,
   parseAlertSearch,
 } from "../alerts/model.js";
@@ -40,10 +41,20 @@ import { Icon } from "../views/icons.js";
 import { PublicPage } from "../views/site.js";
 
 /** Endereço da busca com os critérios (os campos vazios ficam de fora). */
-export function alertSearchUrl(search: AlertSearchFields, extra: Record<string, string> = {}) {
+export function alertSearchUrl(
+  search: AlertSearchFields,
+  extra: Record<string, string> = {},
+  carry = "",
+) {
   const params = new URLSearchParams();
   for (const [key, value] of Object.entries({ ...search, ...extra })) {
     if (value) params.set(key, value);
+  }
+  // Filtros que o alerta não guarda (#235): a busca volta como estava.
+  for (const [key, value] of new URLSearchParams(carry)) {
+    // Vários bairros vêm repetidos; o `bairro` do critério fica vazio nesse caso.
+    if (key === "bairro") params.append(key, value);
+    else params.set(key, value);
   }
   const query = params.toString();
   return query ? `/?${query}` : "/";
@@ -86,7 +97,12 @@ export function alertFormState(
   deps: AlertFormDeps,
   search: AlertSearchFields,
   labels: string[],
-  extra: { values?: { email: string; consent: boolean }; errors?: AlertFormErrors } = {},
+  extra: {
+    values?: { email: string; consent: boolean };
+    errors?: AlertFormErrors;
+    /** Filtros da busca fora do alerta (parseAlertCarry); "" = nenhum. */
+    carry?: string;
+  } = {},
 ): AlertFormState {
   if (deps.cap.reached(deps.clock())) return { mode: "capped" };
   return {
@@ -95,7 +111,8 @@ export function alertFormState(
     stamp: signFormStamp(deps.secret, deps.clock()),
     search,
     criteria: labels,
-    adjustUrl: alertSearchUrl(search),
+    carry: extra.carry ?? "",
+    adjustUrl: alertSearchUrl(search, {}, extra.carry),
     ...extra,
   };
 }
@@ -121,6 +138,8 @@ const CreateBody = Type.Object(
     local: Type.Optional(Type.String({ maxLength: 200 })),
     bairro: Type.Optional(Type.String({ maxLength: 200 })),
     preco: Type.Optional(Type.String({ maxLength: 30 })),
+    // Filtros da busca que o alerta não guarda (#235); conferidos por parseAlertCarry.
+    busca: Type.Optional(Type.String({ maxLength: 2000 })),
     email: Type.Optional(Type.String({ maxLength: 500 })),
     consentimento: Type.Optional(Type.String({ maxLength: 10 })),
   },
@@ -224,14 +243,15 @@ export const alertRoutes: FastifyPluginAsyncTypebox<AlertRoutesOptions> = async 
         bairro: body.bairro ?? "",
         preco: body.preco ?? "",
       };
+      const carry = parseAlertCarry(body.busca ?? "");
       const resolved = await resolveAlertCriteria(db, search);
       // Critério fora da lista, bairro que saiu ou nenhum critério: volta à busca limpa.
       if (!resolved || !hasCriteria(resolved.criteria)) return reply.redirect("/", 303);
-      const sent = `${alertSearchUrl(search, { alerta: "enviado" })}#${ALERT_FORM_ID}`;
+      const sent = `${alertSearchUrl(search, { alerta: "enviado" }, carry)}#${ALERT_FORM_ID}`;
       // Campo isca preenchido: a mesma resposta do sucesso, e nada é gravado.
       if (body[HONEYPOT_FIELD]) return reply.redirect(sent, 303);
       // Sem e-mail de envio, ninguém confirmaria o alerta: nada é gravado.
-      if (!app.mailer.isConfigured()) return reply.redirect(alertSearchUrl(search), 303);
+      if (!app.mailer.isConfigured()) return reply.redirect(alertSearchUrl(search, {}, carry), 303);
       const values = { email: body.email ?? "", consent: body.consentimento === "sim" };
       const now = clock();
       if (!checkFormStamp(secret, body.t ?? "", now)) {
@@ -240,6 +260,7 @@ export const alertRoutes: FastifyPluginAsyncTypebox<AlertRoutesOptions> = async 
           identity,
           alertFormState(reply, formDeps, search, resolved.labels, {
             values,
+            carry,
             errors: { form: ALERT_FORM_MESSAGES.stamp },
           }),
           400,
@@ -252,6 +273,7 @@ export const alertRoutes: FastifyPluginAsyncTypebox<AlertRoutesOptions> = async 
           identity,
           alertFormState(reply, formDeps, search, resolved.labels, {
             values,
+            carry,
             errors: parsed.errors,
           }),
           400,

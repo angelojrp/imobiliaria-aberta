@@ -6,6 +6,7 @@ import {
   desc,
   eq,
   gt,
+  gte,
   inArray,
   isNotNull,
   like,
@@ -518,12 +519,23 @@ export interface PublicOfferFilters {
    * anúncio: o filtro vale depois do corte de precisão, como a localidade.
    */
   neighborhoodSlug?: string;
+  /**
+   * Só os imóveis de algum destes bairros (#235, escolha de mais de um), com a
+   * mesma regra de `neighborhoodSlug`: vale depois do corte de precisão.
+   */
+  neighborhoodSlugs?: string[];
+  /** Só os imóveis com ao menos este número de quartos; sem quartos informados, fora (#235). */
+  minBedrooms?: number;
+  /** Só os imóveis com ao menos este número de vagas; sem vagas informadas, fora (#235). */
+  minParkingSpaces?: number;
   /** Só vendas que aceitam financiamento (#153). */
   acceptsFinancing?: boolean;
   /** Só aluguéis que aceitam animais (#153). */
   acceptsPets?: boolean;
   /** Preço até este valor, em centavos (busca "Preço até" e alerta, #175). */
   maxPriceCents?: number;
+  /** Preço a partir deste valor, em centavos (busca "Preço a partir de", #235). */
+  minPriceCents?: number;
   /** Só as ofertas publicadas depois deste momento (alerta de imóvel novo, #175). */
   publishedSince?: Date;
   /** Só as ofertas marcadas para divulgação no marketplace (feed, ADR-004, #27). */
@@ -612,8 +624,21 @@ export async function listPublishedOffers(
         filters.type ? eq(properties.type, filters.type) : undefined,
         filters.propertyId ? eq(properties.id, filters.propertyId) : undefined,
         filters.neighborhoodSlug ? eq(neighborhoods.slug, filters.neighborhoodSlug) : undefined,
+        filters.neighborhoodSlugs
+          ? inArray(neighborhoods.slug, filters.neighborhoodSlugs)
+          : undefined,
         filters.maxPriceCents !== undefined
           ? lte(offers.priceCents, filters.maxPriceCents)
+          : undefined,
+        filters.minPriceCents !== undefined
+          ? gte(offers.priceCents, filters.minPriceCents)
+          : undefined,
+        // Coluna nula (não informado) nunca satisfaz o mínimo: o imóvel fica de fora (#235).
+        filters.minBedrooms !== undefined
+          ? gte(properties.bedrooms, filters.minBedrooms)
+          : undefined,
+        filters.minParkingSpaces !== undefined
+          ? gte(properties.parkingSpaces, filters.minParkingSpaces)
           : undefined,
         filters.publishedSince ? gt(offers.publishedAt, filters.publishedSince) : undefined,
         // Financiamento é condição de venda; animais, de aluguel (#153).
@@ -720,12 +745,15 @@ export async function listPublishedOffers(
       responsible: responsibleMemberId ? members.get(responsibleMemberId) : undefined,
     }),
   );
-  const { locality, neighborhoodSlug } = filters;
+  const { locality, neighborhoodSlug, neighborhoodSlugs } = filters;
   return list.filter(
     (offer) =>
       (!locality || matchesLocality(offer.location, locality)) &&
       // O bairro só filtra quando o anúncio o mostra (publicLocation).
-      (!neighborhoodSlug || offer.location.neighborhoodSlug === neighborhoodSlug),
+      (!neighborhoodSlug || offer.location.neighborhoodSlug === neighborhoodSlug) &&
+      (!neighborhoodSlugs ||
+        (offer.location.neighborhoodSlug !== undefined &&
+          neighborhoodSlugs.includes(offer.location.neighborhoodSlug))),
   );
 }
 
@@ -1118,19 +1146,30 @@ export function groupListings(list: PublicOffer[], purpose?: OfferPurpose): Publ
   return listings;
 }
 
+/** Ordem da busca pública (#235): `recent` é a padrão. */
+export type ListingSort = "recent" | "price-asc" | "price-desc";
+
 /**
  * Imóveis que o site público pode mostrar (#74): cada um uma vez, com todas as
  * ofertas publicadas e disponíveis. O filtro de finalidade encontra o imóvel se
  * alguma oferta combinar e destaca o preço dela; tipo e localidade como em
- * listPublishedOffers. Ordem: publicação mais recente primeiro, com os anúncios
- * sem foto depois dos que têm (#274).
+ * listPublishedOffers. Ordem padrão: publicação mais recente primeiro, com os
+ * anúncios sem foto depois dos que têm (#274). Com `sort` por preço (#235), vale o
+ * preço da oferta em destaque (`featured`), do menor ao maior ou o contrário, e o
+ * mais recente desempata; a foto não conta.
  */
 export async function listPublishedListings(
   db: Database,
   filters: PublicOfferFilters = {},
+  sort: ListingSort = "recent",
 ): Promise<PublicListing[]> {
   const { purpose, ...rest } = filters;
   const listings = groupListings(await listPublishedOffers(db, rest), purpose);
+  if (sort !== "recent") {
+    const sign = sort === "price-asc" ? 1 : -1;
+    // `sort` é estável: o empate fica na ordem das mais recentes que groupListings já traz.
+    return [...listings].sort((a, b) => sign * (a.featured.priceCents - b.featured.priceCents));
+  }
   const hasPhoto = (listing: PublicListing) => listing.photos.length > 0;
   return [...listings.filter(hasPhoto), ...listings.filter((listing) => !hasPhoto(listing))];
 }
@@ -1308,6 +1347,19 @@ export async function findPublicNeighborhood(
 ): Promise<PublicNeighborhood | undefined> {
   const [item] = await listPublicNeighborhoods(db, slug);
   return item;
+}
+
+/** Nomes dos bairros da lista pelos endereços (#235, vários bairros na busca); o que não existe fica de fora. */
+export async function neighborhoodNamesBySlugs(
+  db: Database,
+  slugs: string[],
+): Promise<Map<string, string>> {
+  if (slugs.length === 0) return new Map();
+  const rows = await db
+    .select({ slug: neighborhoods.slug, name: neighborhoods.name })
+    .from(neighborhoods)
+    .where(inArray(neighborhoods.slug, slugs));
+  return new Map(rows.map((row) => [row.slug, row.name]));
 }
 
 /**
