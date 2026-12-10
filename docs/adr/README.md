@@ -19,9 +19,10 @@ Os ADRs registram **por que** uma regra existe. A regra vigente fica no [bluepri
 | [ADR-011 · Dados pessoais de interessados, inscritos em alertas e proprietários](adr-011-dados-pessoais-de-terceiros.md) | backend | Aceito · implementação no épico #164 |
 | [ADR-012 · Exportação e importação dos dados do site](adr-012-exportacao-e-importacao-dos-dados.md) | backend | Proposto · implementado na issue #25 |
 | [ADR-013 · Demandas de compra ou aluguel](adr-013-demandas-de-compra-ou-aluguel.md) | backend | Proposto · implementado na issue #28 |
-| [ADR-014 · Novidades e estatísticas anônimas da instalação](adr-014-novidades-e-estatisticas-da-instalacao.md) | backend | Proposto · implementado nas issues #204 e #205 |
+| [ADR-014 · Novidades e estatísticas anônimas da instalação](adr-014-novidades-e-estatisticas-da-instalacao.md) | backend | Proposto · implementado nas issues #204 e #205 · valor `docker` na #242 |
 | [ADR-015 · Nome e identidade visual do projeto](adr-015-identidade-do-projeto.md) | transversal | Aceito · marca na issue #219, nome no produto na #220 |
-| [ADR-016 · Link de afiliado de hospedagem na landing page](adr-016-link-de-afiliado.md) | transversal | Aceito · implementado na issue #57 |
+| [ADR-016 · Link de afiliado de hospedagem na landing page](adr-016-link-de-afiliado.md) | transversal | Aceito · implementado na issue #57 · botão do README na #242 (depois da prova no VPS) |
 | [ADR-017 · Site de demonstração com dados fictícios](adr-017-site-de-demonstracao.md) | transversal | Aceito · implementado nas issues #58 e #224 (entrada no painel por perfil) |
 | [ADR-018 · Consultas de agentes de IA por MCP](adr-018-consultas-de-agentes-de-ia.md) | backend | Aceito · implementado na issue #30 |
 | [ADR-019 · Conexão a marketplaces por OAuth 2.0](adr-019-conexao-a-marketplaces-por-oauth.md) | backend | Proposto · especificação na issue #329, implementação no épico #328 |
+| [ADR-020 · Instalação por Docker Compose num servidor próprio](adr-020-instalacao-por-docker-compose.md) | infra | Proposto · implementado na issue #242, prova num VPS real pendente |
