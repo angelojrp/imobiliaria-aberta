@@ -103,6 +103,9 @@ export const DEMO_CLOSED_WRITES: Readonly<Record<string, string>> = {
   "POST /painel/seguranca/passkeys/:id/remover": "passkeys",
   "POST /painel/seguranca/sessoes/encerrar-todas": "sessões",
   "POST /painel/seguranca/sessoes/:id/encerrar": "sessões",
+  "POST /painel/seguranca/google/vincular": "conta Google",
+  "POST /painel/seguranca/google/desvincular": "conta Google",
+  // Caminhos antigos (#330): só redirecionam para os novos, mas ficam fechados também.
   "POST /painel/seguranca/marketplace/vincular": "conta Google",
   "POST /painel/seguranca/marketplace/desvincular": "conta Google",
   "POST /api/auth/*": "autenticação",
@@ -111,7 +114,7 @@ export const DEMO_CLOSED_WRITES: Readonly<Record<string, string>> = {
   // Marketplace, portais e serviços externos.
   "POST /painel/marketplace/conectar": "marketplace",
   "POST /painel/marketplace/autorizar": "marketplace",
-  "POST /painel/marketplace/desligar": "marketplace",
+  "POST /painel/marketplace/conexoes/:id/desligar": "marketplace",
   "POST /painel/marketplace/ofertas": "marketplace",
   "POST /painel/portais/chave": "chave dos portais",
   "POST /painel/portais/desligar": "chave dos portais",

@@ -1,16 +1,18 @@
 # ADR-004 — Conexão com o marketplace
 
-- **Status:** Proposto · lado da instalação implementado na #27 · feed para os portais (VRSync) na #174 · conexão por redirecionamento na #206
+- **Status:** Proposto · lado da instalação implementado na #27 · feed para os portais (VRSync) na #174 · conexão por redirecionamento na #206 · conexão e chave única substituídas pelo [ADR-019](adr-019-conexao-a-marketplaces-por-oauth.md) (#329)
 - **Data:** 2026-11-28
 - **Deciders:** angelojrp (dono do produto)
 - **Escopo:** backend
-- **Relacionado:** [ADR-001](adr-001-instalacao-individual.md), [ADR-003](adr-003-autenticacao-do-painel.md), [padrões a estudar](../research/existing-standards.md)
+- **Relacionado:** [ADR-001](adr-001-instalacao-individual.md), [ADR-003](adr-003-autenticacao-do-painel.md), [ADR-019](adr-019-conexao-a-marketplaces-por-oauth.md), [padrões a estudar](../research/existing-standards.md)
 
 ---
 
 ## Contexto
 
 O corretor administra a própria instalação e pode autorizar o marketplace a buscar seus imóveis para divulgação ([ADR-001](adr-001-instalacao-individual.md)). A hospedagem compartilhada não garante tarefas em segundo plano nem filas, e a instalação pode ficar fora do ar sem que o corretor perceba.
+
+> **Substituição parcial ([ADR-019](adr-019-conexao-a-marketplaces-por-oauth.md), #329).** A forma de conectar e o número de conexões mudaram: a conexão segue o OAuth 2.0 com a instalação como servidor de autorização, com vários marketplaces e uma chave por origem. Continuam valendo deste ADR o feed buscado pelo marketplace (§1), a escolha das ofertas, o conteúdo e o contrato do feed (§3), a credencial guardada como hash e o feed para os portais (#174). A regra de uma só chave ativa (#27) e a conexão por redirecionamento (#206) estão substituídas e saem nas #331 e #333.
 
 ---
 
@@ -45,9 +47,9 @@ Esta seção registra como a #27 implementou a decisão. É uma proposta para re
 Como o marketplace ainda não existe, a credencial nasce na instalação e o dono a leva até o marketplace:
 
 1. O dono abre **Marketplace** no painel (`/painel/marketplace`, só o dono) e clica em "Conectar ao marketplace". Sem esse clique, não há credencial e o feed recusa toda consulta: a conexão começa desligada.
-2. A instalação gera uma chave aleatória de 256 bits (`ore_feed_` + 43 caracteres base64url), mostra-a **uma única vez**, junto com o endereço do feed, e guarda só o SHA-256 (`marketplace_credentials`). A chave nunca vai para a URL nem para o log.
+2. A instalação gera uma chave aleatória de 256 bits (`ore_feed_` + 43 caracteres base64url), mostra-a **uma única vez**, junto com o endereço do feed, e guarda só o SHA-256 (`marketplace_credentials`). A chave nunca vai para a URL nem para o log. *(Desde a #331, as chaves novas começam com `imobiliaria_aberta_feed_`, e as `ore_feed_` continuam aceitas: [ADR-019 §12](adr-019-conexao-a-marketplaces-por-oauth.md#12-prefixo-das-chaves-novas).)*
 3. O dono cola o endereço do site e a chave no marketplace, que é onde aprova a conexão.
-4. Há no máximo uma chave ativa. "Trocar a chave" revoga a anterior na mesma transação.
+4. Há no máximo uma chave ativa. "Trocar a chave" revoga a anterior na mesma transação. *(Substituído pelo [ADR-019](adr-019-conexao-a-marketplaces-por-oauth.md#6-uma-conexão-por-origem-do-client_id): uma chave por conexão, até 10 conexões.)*
 5. Revogar (em Marketplace ou na tela Usuários) grava `revoked_at`; a consulta seguinte recebe 401, e o marketplace retira as ofertas.
 
 Quando o marketplace existir, um fluxo com redirecionamento e troca de código pode substituir o copiar e colar sem mudar o feed: a instalação continua emitindo a chave e guardando o hash. A #206 fez isso ([atualização abaixo](#atualização--conexão-por-redirecionamento-206)); o copiar e colar ficou como alternativa.
@@ -110,6 +112,8 @@ Nunca vão: proprietário, interessados, usuários do painel, referência, campo
 
 ## Atualização — conexão por redirecionamento (#206)
 
+> **Substituída pelo [ADR-019](adr-019-conexao-a-marketplaces-por-oauth.md#4-o-fluxo-da-206-é-substituído) (#329).** O fluxo com papéis invertidos obriga cada marketplace a implementar à mão um protocolo próprio. A conexão passa a seguir o OAuth 2.0 padrão, com a instalação como servidor de autorização, e este fluxo sai na #333. A seção fica como registro.
+
 Esta seção registra como a #206 trocou o copiar e colar da chave por um fluxo com redirecionamento, como o §2 previa. É uma proposta para revisão no PR; o status do ADR continua com o dono do produto.
 
 O papel é o inverso do OAuth comum: aqui quem concede acesso é a instalação. O marketplace autentica o dono e mostra o que vai fazer com as ofertas; a instalação entrega a chave do feed ao marketplace numa chamada direta, depois da aprovação. O feed não muda.
@@ -117,7 +121,7 @@ O papel é o inverso do OAuth comum: aqui quem concede acesso é a instalação.
 ### Fluxo
 
 1. O dono clica em "Conectar ao marketplace" em **Marketplace** (`/painel/marketplace`, só o dono; `POST` com CSRF). A opção só existe com `MARKETPLACE_URL`.
-2. A instalação lê no documento de descoberta do marketplace (`<MARKETPLACE_URL>/.well-known/openid-configuration`, o mesmo da [entrada com Google](adr-003-autenticacao-do-painel.md#o-que-o-marketplace-precisa-oferecer)) dois campos de extensão: `feed_authorization_endpoint` e `feed_credential_endpoint`. Os dois precisam estar na mesma origem de `MARKETPLACE_URL`. Sem eles, o painel avisa e o dono usa o copiar e colar.
+2. A instalação lê no documento de descoberta do marketplace (`<MARKETPLACE_URL>/.well-known/openid-configuration`, o mesmo da [entrada com Google](adr-003-autenticacao-do-painel.md#o-que-o-provedor-de-identidade-precisa-oferecer) enquanto o provedor de identidade era configurado pelo `MARKETPLACE_URL`, até a #330) dois campos de extensão: `feed_authorization_endpoint` e `feed_credential_endpoint`. Os dois precisam estar na mesma origem de `MARKETPLACE_URL`. Sem eles, o painel avisa e o dono usa o copiar e colar.
 3. A instalação grava um pedido pendente (`marketplace_connection_requests`): o hash do `state`, o `code_verifier` do PKCE, o dono que começou e a validade de 10 minutos. Leva o navegador a `feed_authorization_endpoint` pela página de passagem da #37, com `response_type=code`, `client_id` (o documento de metadados do site, que lista o novo `redirect_uri`), `redirect_uri=<site>/painel/marketplace/retorno`, `state`, `code_challenge` e `code_challenge_method=S256`.
 4. No marketplace, o dono entra (#37), vê como as ofertas vão aparecer e aprova. O marketplace volta para o `redirect_uri` com `code`, `state` e, se quiser, `iss` (RFC 9207). Se o dono recusar, volta com `error=access_denied` e `state`.
 5. No retorno (só o dono, com sessão), a instalação consome o pedido do `state` antes de tudo: a linha é apagada na primeira leitura. `state` desconhecido, já usado, vencido ou de outra pessoa é recusado, assim como um `iss` diferente do emissor configurado.
