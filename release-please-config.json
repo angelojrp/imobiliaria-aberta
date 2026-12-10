@@ -10,6 +10,7 @@
       "package-name": "imobiliaria-aberta",
       "initial-version": "0.1.0",
       "changelog-path": "CHANGELOG.md",
+      "extra-files": [{ "type": "generic", "path": "docker-compose.yml" }],
       "changelog-sections": [
         { "type": "feat", "section": "Novidades" },
         { "type": "fix", "section": "Correções" },

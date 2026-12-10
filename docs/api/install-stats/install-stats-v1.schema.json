@@ -16,8 +16,8 @@
   "properties": {
     "version": {
       "type": "string",
-      "const": "1.0",
-      "description": "Versão do contrato, MAJOR.MINOR (atual: 1.0)."
+      "const": "1.1",
+      "description": "Versão do contrato, MAJOR.MINOR (atual: 1.1)."
     },
     "installationId": {
       "type": "string",
@@ -70,7 +70,7 @@
       "additionalProperties": false
     },
     "installMethod": {
-      "enum": ["automatic", "guided", "manual", "unknown"],
+      "enum": ["automatic", "guided", "manual", "docker", "unknown"],
       "description": "Forma de instalação (INSTALL_METHOD)."
     },
     "publishedOffers": {
@@ -139,5 +139,5 @@
   },
   "additionalProperties": false,
   "description": "Corpo do POST que a instalação envia a STATS_URL, só com a escolha do dono. Gerado por npm run install-stats:schema a partir de src/install-stats/contract.ts. Lista fechada de campos (ADR-014 §6).",
-  "title": "Estatísticas anônimas da instalação da Imobiliária Aberta 1.0"
+  "title": "Estatísticas anônimas da instalação da Imobiliária Aberta 1.1"
 }

@@ -1,6 +1,6 @@
 # ADR-014 — Novidades e estatísticas anônimas da instalação
 
-- **Status:** Proposto
+- **Status:** Proposto · [revisão de 2026-12-10](#revisão-de-2026-12-10): valor `docker` na forma de instalação (#242)
 - **Data:** 2026-12-04
 - **Deciders:** agente autônomo na issue #203, a confirmar pelo dono do produto (angelojrp) na revisão do PR
 - **Escopo:** backend
@@ -119,7 +119,7 @@ O envio leva **só** estes campos:
 | `app.version` | versão do Open Real Estate (`X.Y.Z`) | alcance das versões e das correções de segurança |
 | `database.engine` e `database.version` | `mysql` ou `mariadb`, e `MAJOR.MINOR` | lista de compatibilidade |
 | `node.version` | `MAJOR.MINOR` do Node.js | lista de compatibilidade |
-| `installMethod` | `automatic`, `guided`, `manual` ou `unknown` | saber se o assistente de instalação ([ADR-009](adr-009-wizard-de-instalacao.md)) funciona |
+| `installMethod` | `automatic`, `guided`, `manual`, `docker` (desde a 1.1, [revisão de 2026-12-10](#revisão-de-2026-12-10)) ou `unknown` | saber se o assistente de instalação ([ADR-009](adr-009-wizard-de-instalacao.md)) funciona |
 | `publishedOffers` | faixa das ofertas no ar: `0`, `1-10`, `11-50` ou `51+` | separar teste de uso real |
 | `features.marketplace` | sim/não: conexão ativa com o marketplace | uso dos recursos |
 | `features.portals` | sim/não: feed dos portais ligado | uso dos recursos |
@@ -127,7 +127,7 @@ O envio leva **só** estes campos:
 | `uf` | sigla da UF ou `null` | distribuição por estado |
 
 - A **UF é opcional dentro do opcional**: o dono marca uma caixa à parte (desmarcada) e escolhe a UF. Sem a caixa, vai `null`.
-- A **forma de instalação** vem da variável `INSTALL_METHOD`: o assistente grava `automatic` ou `guided`, e o [roteiro de instalação](../guides/installation.md) manual pede `manual`. Sem a variável (instalações anteriores), vai `unknown`.
+- A **forma de instalação** vem da variável `INSTALL_METHOD`: o assistente grava `automatic` ou `guided`, e o [roteiro de instalação](../guides/installation.md) manual pede `manual`. A imagem da instalação por Docker define `docker` ([ADR-020](adr-020-instalacao-por-docker-compose.md)). Sem a variável (instalações anteriores), vai `unknown`.
 - **Ficam de fora:** domínio, endereço do site, nome comercial, contatos, município, cidades de atuação, números exatos (de ofertas, imóveis, pessoas, visitas ou contatos), e-mails, nomes, qualquer dado de quem visita ou de terceiros ([ADR-011](adr-011-dados-pessoais-de-terceiros.md)) e as estatísticas dos anúncios ([ADR-010](adr-010-estatisticas-sem-rastrear-visitantes.md)).
 - A lista é **fechada**: um campo novo exige emendar este ADR, além de subir o MINOR do contrato. A faixa das ofertas é calculada no momento do envio; o número exato não sai da instalação.
 
@@ -226,3 +226,17 @@ O serviço fica fora deste repositório, mas o contrato publicado em `docs/api/`
 - **Campo novo "inofensivo" nas estatísticas:** a lista fechada só muda por emenda deste ADR, e o teste do contrato falha se o envio levar um campo fora do schema.
 - **Reidentificação pela combinação de campos** (versão rara, UF pequena, banco incomum): a UF é opcional e desmarcada, as versões de banco e Node.js vão só até o MINOR e os números são faixas. O risco residual é aceito e explicado ao dono no texto da escolha.
 - **Serviço fora do ar ou lento:** os dois fluxos rodam depois da resposta, com tempo-limite curto e uma nova tentativa só depois de uma hora.
+
+---
+
+## Revisão de 2026-12-10
+
+### Valor `docker` na forma de instalação ([#242](https://github.com/angelojrp/imobiliaria-aberta/issues/242))
+
+O [ADR-020](adr-020-instalacao-por-docker-compose.md) cria a instalação por Docker Compose num servidor próprio. A imagem dela define `INSTALL_METHOD=docker`. Decisão do agente autônomo, a confirmar na revisão do PR:
+
+- **Valor novo.** `installMethod` aceita `docker`. Sem ele, essas instalações iriam como `unknown`, e o projeto não saberia se a instalação por Docker é usada nem com que banco e Node.js.
+- **Versão do contrato.** Sobe para **1.1**. A lista de campos não muda; muda só a lista de valores de um campo, o que um receptor que confere o enum da 1.0 recusaria. Como `STATS_URL` começa vazia e o serviço do projeto ainda não existe, nenhum receptor é afetado.
+- **Nada mais sai.** O valor diz só a forma de instalação: nem o provedor do servidor nem a arquitetura.
+- **Aviso de versão nova.** Com `docker`, o painel aponta o [guia do VPS](../guides/docker.md#atualizar), e não o assistente de atualização. A variável continua sendo só um rótulo: valor fora da lista vira `unknown` e não impede a aplicação de iniciar.
+

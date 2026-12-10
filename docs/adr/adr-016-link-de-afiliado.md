@@ -1,6 +1,6 @@
 # ADR-016 — Link de afiliado de hospedagem na landing page
 
-- **Status:** Aceito · implementado na issue #57
+- **Status:** Aceito · implementado na issue #57 · [revisão de 2026-12-10](#revisão-de-2026-12-10): botão de instalação por Docker no README (#242)
 - **Data:** 2026-12-07
 - **Deciders:** mantenedor (angelojrp), nas regras da issue #158; redação e detalhes (marcados com *detalhe a confirmar*) pelo agente autônomo, a confirmar na revisão do PR
 - **Escopo:** transversal
@@ -103,3 +103,22 @@ Este ADR só registra a decisão. A página, a inserção da URL na publicação
 - **A página parecer uma propaganda do provedor** e afastar quem já tem hospedagem. Mitigação: só dois lugares, requisitos genéricos sempre visíveis e nenhum superlativo.
 - **O nome no texto e a variável apontarem para provedores diferentes.** Mitigação: a troca é um PR junto com a variável, e o mantenedor confere a página publicada.
 - **Os termos do programa mudarem** (preço pelo link, regras de rótulo, fim do programa). Mitigação: o mantenedor esvazia a variável, e a página volta a ser genérica.
+
+---
+
+## Revisão de 2026-12-10
+
+### Botão de instalação por Docker no README ([#242](https://github.com/angelojrp/imobiliaria-aberta/issues/242))
+
+O [ADR-020](adr-020-instalacao-por-docker-compose.md) cria a instalação por Docker Compose num servidor próprio. Um provedor de VPS oferece um botão que abre a instalação do `docker-compose.yml` no painel dele, e o programa de parceria desse provedor pede o botão no README. Decisões do mantenedor, na issue #242:
+
+- **Exceção nova, só no botão.** A seção "Instalar com Docker (VPS)" do README pode ter **um** botão de instalação de um provedor de VPS, com o nome dele no botão. É o único lugar do README, dos guias, dos ADRs, dos blueprints e dos handbooks onde o provedor aparece por causa deste ADR.
+- **Transparência.** Ao lado do botão, visível, o rótulo **"link de afiliado"**, e a frase **"funciona em qualquer VPS com Docker"**, com o link para o [guia do VPS](../guides/docker.md). O guia continua genérico.
+- **Quando entra.** Só depois de a imagem estar publicada e a prova num VPS real (ADR-020) passar.
+
+Detalhes, a confirmar na revisão do PR e na prova:
+
+- **A URL fica no README.** O README é lido no próprio repositório, sem etapa de publicação, então a regra do item 4 (URL só pela variável do GitHub Actions) não vale para o botão. Uma cópia (fork) leva o botão junto; o risco é aceito, porque o botão instala a imagem do projeto. O formato do botão (a página do programa e a ajuda do provedor mostram endereços diferentes) sai da prova.
+- **Mesmas regras de neutralidade do item 3:** sem superlativo, comparação nem preço, sem script, pixel nem imagem de rastreamento. A imagem do botão, se houver, fica no repositório.
+- **Troca e retirada como no item 6:** se o provedor deixar o programa ou o botão parar de abrir a instalação, o botão sai do README num PR.
+

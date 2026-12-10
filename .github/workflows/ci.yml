@@ -27,4 +27,20 @@ jobs:
         run: make verify
       - name: Encerrar
         if: always()
-        run: docker compose down --volumes
+        run: docker compose -f compose.dev.yaml down --volumes
+
+  # Instalação por Docker (ADR-020): monta a imagem de produção na arquitetura do
+  # runner e sobe o docker-compose.yml da raiz com ela (HTTPS, /instalar e volumes).
+  docker:
+    name: docker (${{ matrix.arch }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { arch: amd64, runner: ubuntu-24.04 }
+          - { arch: arm64, runner: ubuntu-24.04-arm }
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Imagem e Compose de produção
+        run: make docker-smoke

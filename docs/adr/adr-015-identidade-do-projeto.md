@@ -109,7 +109,7 @@ Decisão do mantenedor, item a item. Nenhum identificador novo usa `open-real-es
 
 | Antes | Agora | Efeito |
 | --- | --- | --- |
-| `open-real-estate` no `package.json`, no release-please, no Compose e no blueprint | `imobiliaria-aberta` | O volume do banco local do Compose muda de nome: quem desenvolve recria o banco local. |
+| `open-real-estate` no `package.json`, no release-please, no Compose de desenvolvimento e no blueprint | `imobiliaria-aberta`; no `compose.dev.yaml`, `imobiliaria-aberta-dev`, para não se confundir com o projeto `imobiliaria-aberta` do `docker-compose.yml` de produção ([ADR-020](adr-020-instalacao-por-docker-compose.md)) | O volume do banco local do Compose muda de nome: quem desenvolve recria o banco local. |
 | Banco `open_real_estate` no `.env.example` | `imobiliaria_aberta` | Só o exemplo; o `.env` de cada um continua como está. |
 | Cookies `ore.session_token`, `ore.csrf` (`__Host-ore.csrf`) e `ore.respondido` | prefixo `imobiliaria-aberta` | Depois da atualização, a equipe entra de novo no painel uma vez, e um formulário aberto no momento da atualização pede reenvio. |
 | Cabeçalho interno `x-ore-client-ip`, plugins `ore-demo-session` e `ore-installer-session`, pasta temporária `ore-envio-` | `x-imobiliaria-aberta-client-ip`, `imobiliaria-aberta-demo-session`, `imobiliaria-aberta-installer-session`, `imobiliaria-aberta-envio-` | Nenhum: não são gravados. |

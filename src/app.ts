@@ -430,6 +430,7 @@ export async function buildApp(
     portals,
     identityProvider: identityProvider.issuer !== null,
     demo: config.DEMO_MODE,
+    docker: parseInstallMethod(config.INSTALL_METHOD) === "docker",
     // Status da aprovação do marketplace (#332) e descoberta do início pelo painel
     // (#333), com as proteções de rede de safeFetchJson.
     fetchStatus: statusFetcher(safeFetch, config.NODE_ENV === "production"),

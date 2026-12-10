@@ -127,7 +127,7 @@ Os tokens, os componentes, os pontos de quebra e o checklist de acessibilidade e
 ## 5. Banco e migrações
 
 1. Altere o schema em [`src/db/schema.ts`](../../src/db/schema.ts).
-2. Gere a migração: `docker compose run --rm app npm run db:generate -- --name <descricao>`.
+2. Gere a migração: `docker compose -f compose.dev.yaml run --rm app npm run db:generate -- --name <descricao>`.
 3. Revise o SQL gerado em `drizzle/` e rode `make migrate test`.
 
 Regras:
