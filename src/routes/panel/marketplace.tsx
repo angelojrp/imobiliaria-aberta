@@ -299,7 +299,10 @@ function NoticeDetail({
   return (
     <p class="small t2" data-notice>
       {delivered ? (
-        <span data-notice-delivered>{`Último aviso entregue ${ageLabel(delivered, now)}`}</span>
+        <span
+          data-notice-delivered
+          safe
+        >{`Último aviso entregue ${ageLabel(delivered, now)}`}</span>
       ) : (
         <span data-notice-delivered>Nenhum aviso entregue ainda</span>
       )}
