@@ -81,6 +81,15 @@ export interface MarketplaceConnection {
   statusAttemptedAt: Date | null;
   createdAt: Date;
   lastUsedAt: Date | null;
+  /** A conexão recebe aviso de mudança (#374): tem endereço de aviso. O endereço em si nunca sai daqui. */
+  receivesNotice: boolean;
+  /** Último aviso entregue com 2xx (#376). */
+  noticeDeliveredAt: Date | null;
+  /** Última falha de envio e o código curto dela; mostre por noticeFailureLabel, nunca cru. */
+  noticeFailedAt: Date | null;
+  noticeFailure: string | null;
+  /** Há aviso a enviar (pendente ou em nova tentativa). */
+  noticePending: boolean;
 }
 
 const connectionColumns = {
@@ -97,16 +106,30 @@ const connectionColumns = {
   statusAttemptedAt: marketplaceConnections.statusAttemptedAt,
   createdAt: marketplaceConnections.createdAt,
   lastUsedAt: marketplaceConnections.lastUsedAt,
+  webhookEndpoint: marketplaceConnections.webhookEndpoint,
+  noticeDueAt: marketplaceConnections.noticeDueAt,
+  noticeDeliveredAt: marketplaceConnections.noticeDeliveredAt,
+  noticeFailedAt: marketplaceConnections.noticeFailedAt,
+  noticeFailure: marketplaceConnections.noticeFailure,
 };
 
 function toConnection({
   connectedVia,
+  webhookEndpoint,
+  noticeDueAt,
   ...row
-}: Omit<MarketplaceConnection, "kind"> & {
+}: Omit<MarketplaceConnection, "kind" | "receivesNotice" | "noticePending"> & {
   connectedVia: MarketplaceConnectionKind | "redirect";
+  webhookEndpoint: string | null;
+  noticeDueAt: Date | null;
 }): MarketplaceConnection {
   // Uma linha "redirect" ainda não convertida (adoptLegacyConnections) é migrada.
-  return { ...row, kind: connectedVia === "redirect" ? "migrated" : connectedVia };
+  return {
+    ...row,
+    kind: connectedVia === "redirect" ? "migrated" : connectedVia,
+    receivesNotice: Boolean(webhookEndpoint),
+    noticePending: Boolean(webhookEndpoint) && noticeDueAt !== null,
+  };
 }
 
 /** Conexões ativas, da mais antiga para a mais nova. */

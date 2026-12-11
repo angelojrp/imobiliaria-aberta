@@ -246,6 +246,24 @@ function failureCode(error: unknown): string {
 }
 
 /**
+ * Motivo da última falha em texto fixo para o painel (#376): "sem resposta",
+ * "recusado" ou "endereço inválido". Nunca o erro bruto nem o endereço.
+ */
+export function noticeFailureLabel(code: string | null): string {
+  if (code === "timeout" || code === "network" || code === "error") return "sem resposta";
+  if (
+    code === "invalid-url" ||
+    code === "not-https" ||
+    code === "private-address" ||
+    code === "origin" ||
+    code === "token"
+  ) {
+    return "endereço inválido";
+  }
+  return "recusado";
+}
+
+/**
  * Reserva a conexão, monta e envia os avisos e grava o resultado. O resultado
  * só é gravado com a reserva ainda desta rodada e o mesmo connection_token
  * cifrado: uma nova autorização no meio do envio troca o token e recomeça a
