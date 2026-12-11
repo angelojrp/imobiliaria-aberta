@@ -23,6 +23,8 @@ import {
   IPTU_PERIODS,
   LOCATION_PRECISION_LABELS,
   LOCATION_PRECISIONS,
+  MAX_GUESTS,
+  MAX_MIN_NIGHTS,
   OFFER_PURPOSE_LABELS,
   OFFER_PURPOSES,
   type OfferCondition,
@@ -34,6 +36,9 @@ import {
   type PublicLocation,
   RENT_CONDITIONS,
   SALE_CONDITIONS,
+  SEASONAL_CONDITIONS,
+  SEASONAL_LEGAL_NOTE,
+  SEASONAL_RULES_MAX,
 } from "../catalog/model.js";
 import {
   NEIGHBORHOOD_DESCRIPTION_MAX,
@@ -281,7 +286,7 @@ export interface PlaceOptions {
   createNeighborhoods?: boolean;
 }
 
-/** Venda ou aluguel, numa faixa de duas opções. */
+/** Venda, aluguel ou temporada (#241), numa faixa de opções. */
 export function PurposeRadios({
   values,
   errors,
@@ -340,7 +345,7 @@ export function DraftFields({
           required
           inputmode="decimal"
           maxlength={30}
-          hint="Por mês, no aluguel"
+          hint="Por mês no aluguel; a menor diária na temporada"
         />
       </div>
       <Input
@@ -777,11 +782,82 @@ const CONDITION_GROUPS: {
 }[] = [
   { purpose: "sale", legend: "Condições da venda", names: SALE_CONDITIONS },
   { purpose: "rent", legend: "Condições do aluguel", names: RENT_CONDITIONS },
+  { purpose: "seasonal", legend: "Condições da temporada", names: SEASONAL_CONDITIONS },
 ];
 
 /**
+ * Hospedagem da temporada (#241): hóspedes (obrigatório), mínimo de noites,
+ * taxa de limpeza e "Valores e regras", com o lembrete da lei. Sem datas: o
+ * site não controla calendário, reservas nem pagamento.
+ */
+function SeasonalFields({
+  values,
+  errors,
+}: {
+  values: FormValues;
+  errors: FieldErrors;
+}): JSX.Element {
+  return (
+    <fieldset data-seasonal>
+      <legend>Hospedagem</legend>
+      <p class="small t2">{SEASONAL_LEGAL_NOTE}</p>
+      <div class="field-row field-row-wide">
+        <Input
+          name="maxGuests"
+          label="Máximo de hóspedes"
+          values={values}
+          errors={errors}
+          required
+          inputmode="numeric"
+          maxlength={2}
+          hint={`De 1 a ${MAX_GUESTS}`}
+        />
+        <Input
+          name="minNights"
+          label="Mínimo de noites (opcional)"
+          values={values}
+          errors={errors}
+          inputmode="numeric"
+          maxlength={2}
+          hint={`Até ${MAX_MIN_NIGHTS}`}
+        />
+        <Input
+          name="cleaningFee"
+          label="Taxa de limpeza (R$, opcional)"
+          values={values}
+          errors={errors}
+          inputmode="decimal"
+          maxlength={30}
+        />
+      </div>
+      <p>
+        <label>
+          Valores e regras (opcional){" "}
+          <textarea
+            name="seasonalRules"
+            rows="5"
+            maxlength={SEASONAL_RULES_MAX}
+            aria-invalid={errors.seasonalRules ? "true" : undefined}
+            aria-describedby={errors.seasonalRules ? "erro-seasonalRules" : undefined}
+            safe
+          >
+            {values.seasonalRules ?? ""}
+          </textarea>
+        </label>{" "}
+        <small>
+          Alta temporada, feriados, horários de entrada e saída e regras da casa. As datas são
+          combinadas com quem procura, fora do site.
+        </small>{" "}
+        <FieldError name="seasonalRules" errors={errors} />
+      </p>
+    </fieldset>
+  );
+}
+
+/**
  * Custos mensais (condomínio e IPTU) e condições da oferta (#153), todos
- * opcionais. `purposes` diz quais grupos de condições mostrar.
+ * opcionais. `purposes` diz quais grupos de condições mostrar. A temporada
+ * (#241) troca os custos mensais e a documentação pela hospedagem.
  */
 export function TermsFields({
   values,
@@ -798,58 +874,72 @@ export function TermsFields({
       <span safe>{CONDITION_LABELS[name]}</span>
     </label>
   );
+  const monthly = purposes.some((purpose) => purpose !== "seasonal");
   return (
     <>
-      <fieldset>
-        <legend>Custos (opcional)</legend>
-        <div class="field-row field-row-wide">
-          <Input
-            name="condoFee"
-            label="Condomínio por mês (R$)"
-            values={values}
-            errors={errors}
-            inputmode="decimal"
-            maxlength={30}
-            hint="Em branco se não houver ou não souber"
-          />
-          <Input
-            name="iptu"
-            label="IPTU (R$)"
-            values={values}
-            errors={errors}
-            inputmode="decimal"
-            maxlength={30}
-          />
-          <p>
-            <label>
-              IPTU informado{" "}
-              <select
-                name="iptuPeriod"
-                aria-invalid={errors.iptuPeriod ? "true" : undefined}
-                aria-describedby={errors.iptuPeriod ? "erro-iptuPeriod" : undefined}
-              >
-                {IPTU_PERIODS.map((period) => (
-                  <option value={period} selected={(values.iptuPeriod || "month") === period} safe>
-                    {IPTU_PERIOD_LABELS[period]}
-                  </option>
-                ))}
-              </select>
-            </label>{" "}
-            <small>O anúncio sempre mostra o IPTU por mês.</small>{" "}
-            <FieldError name="iptuPeriod" errors={errors} />
-          </p>
-        </div>
-      </fieldset>
+      {purposes.includes("seasonal") ? <SeasonalFields values={values} errors={errors} /> : ""}
+      {monthly ? (
+        <fieldset>
+          <legend>Custos (opcional)</legend>
+          <div class="field-row field-row-wide">
+            <Input
+              name="condoFee"
+              label="Condomínio por mês (R$)"
+              values={values}
+              errors={errors}
+              inputmode="decimal"
+              maxlength={30}
+              hint="Em branco se não houver ou não souber"
+            />
+            <Input
+              name="iptu"
+              label="IPTU (R$)"
+              values={values}
+              errors={errors}
+              inputmode="decimal"
+              maxlength={30}
+            />
+            <p>
+              <label>
+                IPTU informado{" "}
+                <select
+                  name="iptuPeriod"
+                  aria-invalid={errors.iptuPeriod ? "true" : undefined}
+                  aria-describedby={errors.iptuPeriod ? "erro-iptuPeriod" : undefined}
+                >
+                  {IPTU_PERIODS.map((period) => (
+                    <option
+                      value={period}
+                      selected={(values.iptuPeriod || "month") === period}
+                      safe
+                    >
+                      {IPTU_PERIOD_LABELS[period]}
+                    </option>
+                  ))}
+                </select>
+              </label>{" "}
+              <small>O anúncio sempre mostra o IPTU por mês.</small>{" "}
+              <FieldError name="iptuPeriod" errors={errors} />
+            </p>
+          </div>
+        </fieldset>
+      ) : (
+        ""
+      )}
       {CONDITION_GROUPS.filter((group) => purposes.includes(group.purpose)).map((group) => (
         <fieldset>
           <legend safe>{group.legend}</legend>
           <div class="field-row field-row-wide">{group.names.map(checkbox)}</div>
         </fieldset>
       ))}
-      <fieldset>
-        <legend>Documentação</legend>
-        {COMMON_CONDITIONS.map(checkbox)}
-      </fieldset>
+      {monthly ? (
+        <fieldset>
+          <legend>Documentação</legend>
+          {COMMON_CONDITIONS.map(checkbox)}
+        </fieldset>
+      ) : (
+        ""
+      )}
     </>
   );
 }
@@ -858,7 +948,7 @@ export function PriceInput({
   values,
   errors,
   label = "Preço (R$)",
-  hint = "Valor total na venda; valor mensal no aluguel",
+  hint = "Valor total na venda; valor mensal no aluguel; a menor diária na temporada",
   required = true,
 }: {
   values: FormValues;

@@ -12,6 +12,10 @@ import { managedPropertiesFilter } from "../../catalog/access.js";
 import { listProperties } from "../../catalog/catalog.js";
 import { MAX_PHOTO_BYTES, MAX_PHOTOS_PER_UPLOAD } from "../../catalog/photos.js";
 import { countContacts, countNewContacts, listWaitingContacts } from "../../contacts/contacts.js";
+import {
+  CONTACT_ALERT_SECTION,
+  writeContactAlertPreference,
+} from "../../contacts/new-contact-alert.js";
 import type { Database } from "../../db/client.js";
 import { sampleDemoPhoto } from "../../demo/photos.js";
 import type { InstallStatsService } from "../../install-stats/send.js";
@@ -42,6 +46,7 @@ import { InstalledVersion, UpdateNotice } from "../../views/updates.js";
 import { notFound } from "../errors.js";
 import { agendaPanelRoutes } from "./agenda.js";
 import { agentPanelRoutes } from "./agents.js";
+import { appInstallRoutes } from "./app-install.js";
 import { attributeRoutes } from "./attributes.js";
 import { catalogRoutes, LIST_FILTERS } from "./catalog.js";
 import { contactPanelRoutes } from "./contacts.js";
@@ -57,6 +62,7 @@ import { neighborhoodPanelRoutes } from "./neighborhoods.js";
 import { newsPanelRoutes } from "./news.js";
 import { portalPanelRoutes } from "./portals.js";
 import { profileRoutes } from "./profile.js";
+import { pushPanelRoutes } from "./push.js";
 import { securityRoutes } from "./security.js";
 import { settingsPanelRoutes } from "./settings.js";
 import { siteRoutes } from "./site.js";
@@ -99,6 +105,13 @@ const DemoOffQuery = Type.Object(
   { additionalProperties: false },
 );
 
+const ContactAlertBody = Type.Object(
+  {
+    _csrf: Type.Optional(Type.String({ maxLength: 200 })),
+    email: Type.Optional(Type.Literal("1")),
+  },
+  { additionalProperties: false },
+);
 const DigestBody = Type.Object(
   {
     _csrf: Type.Optional(Type.String({ maxLength: 200 })),
@@ -415,6 +428,21 @@ export async function panelRoutes(app: FastifyInstance, opts: PanelOptions): Pro
     return reply.type("text/html; charset=utf-8").send(html);
   });
 
+  // Cada pessoa liga ou desliga o próprio aviso de contato novo por e-mail (#232).
+  typed.post(
+    "/avisos-de-contato",
+    { schema: { body: ContactAlertBody } },
+    async (request, reply) => {
+      const { user } = panelOf(request);
+      const enabled = request.body.email === "1";
+      await writeContactAlertPreference(db, user.id, enabled);
+      return reply.redirect(
+        `/painel/seguranca?aviso=avisos-${enabled ? "ligados" : "desligados"}#${CONTACT_ALERT_SECTION}`,
+        303,
+      );
+    },
+  );
+
   // Cada pessoa liga ou desliga o próprio resumo semanal (#156).
   typed.post("/resumo-semanal", { schema: { body: DigestBody } }, async (request, reply) => {
     const { user } = panelOf(request);
@@ -487,4 +515,15 @@ export async function panelRoutes(app: FastifyInstance, opts: PanelOptions): Pro
   await app.register(teamPanelRoutes, { db, site, storage, prefix: "/site/equipe" });
   await app.register(distributionPanelRoutes, { db, site, prefix: "/site/contatos" });
   await app.register(profileRoutes, { db, site, storage, prefix: "/perfil" });
+  // Instalar no celular (#233, ADR-021): todos os papéis, aberta por Minha conta.
+  await app.register(appInstallRoutes, { site, baseUrl, prefix: "/aplicativo" });
+  // Avisos no celular (#234, ADR-022): dono e corretor, aberta por Minha conta.
+  await app.register(pushPanelRoutes, {
+    db,
+    site,
+    push: app.push,
+    secret,
+    baseUrl,
+    prefix: "/avisos-no-celular",
+  });
 }

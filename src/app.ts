@@ -28,11 +28,12 @@ import {
 import { DISCOVERY_MAX_BYTES, DISCOVERY_TIMEOUT_MS } from "./marketplace/discovery.js";
 import { statusFetcher } from "./marketplace/status.js";
 import { createStorage, type MediaStorage } from "./media/storage.js";
-import { safeFetchJson } from "./net/safe-fetch.js";
+import { safeFetchJson, safePost } from "./net/safe-fetch.js";
 import { createNewsFeed, type NewsFeedService } from "./news/fetch.js";
 import type { NewsPublicKeys } from "./news/trust.js";
 import { WeeklyDigestScheduler } from "./pending/digest.js";
 import { createPortalKeys } from "./portals/keys.js";
+import { createPushService, type PushService, type PushTransport } from "./push/service.js";
 import { aboutRoutes } from "./routes/about.js";
 import { agentRoutes } from "./routes/agents.js";
 import { alertRoutes } from "./routes/alerts.js";
@@ -58,6 +59,7 @@ import { panelRoutes } from "./routes/panel/index.js";
 import { publicPhotoRoutes } from "./routes/photos.js";
 import { portalFeedRoutes } from "./routes/portal-feed.js";
 import { privacyRoutes } from "./routes/privacy.js";
+import { installableRoutes } from "./routes/pwa.js";
 import { seoRoutes } from "./routes/seo.js";
 import { teamRoutes } from "./routes/team.js";
 import { themeRoutes } from "./routes/theme.js";
@@ -83,6 +85,11 @@ export interface AppDeps {
    * exemplo a dublês locais, pelo próprio safeFetchJson com localDoubles.
    */
   safeFetch?: typeof safeFetchJson;
+  /**
+   * POST ao serviço de notificação do navegador (#234). Por padrão, safePost com
+   * as proteções de rede; os testes passam um que guarda os pedidos.
+   */
+  pushTransport?: PushTransport;
   /**
    * Limpeza dos dados de terceiros disparada por requisição (ADR-011 §3). Os
    * testes a desligam (false) e chamam a função de limpeza com relógio controlado.
@@ -141,6 +148,8 @@ declare module "fastify" {
     retention: RetentionScheduler;
     /** Tarefas depois da resposta, como a confirmação por e-mail (#167); os testes esperam por settled(). */
     backgroundTasks: BackgroundTasks;
+    /** Avisos no celular pela notificação do navegador (#234, ADR-022). */
+    push: PushService;
   }
 }
 
@@ -155,6 +164,7 @@ export async function buildApp(
     storage = createStorage(config),
     fetch,
     safeFetch = safeFetchJson,
+    pushTransport,
     retention = true,
     contactCap,
     ownerLeadCap,
@@ -281,6 +291,21 @@ export async function buildApp(
   app.decorate("backgroundTasks", backgroundTasks);
   // Um desligamento não corta um e-mail em andamento.
   app.addHook("onClose", async () => backgroundTasks.settled());
+  // Avisos no celular (#234): o endereço do aparelho vem do navegador, então o
+  // envio passa pela lista de serviços (src/push/endpoints.ts) e por safePost.
+  const production = config.NODE_ENV === "production";
+  app.decorate(
+    "push",
+    createPushService({
+      db,
+      secret: config.AUTH_SECRET,
+      baseUrl: config.BASE_URL,
+      log: app.log,
+      transport:
+        pushTransport ??
+        (({ endpoint, headers, body }) => safePost(endpoint, body, { headers, production })),
+    }),
+  );
   const scheduler = createRetentionScheduler({ db, log: app.log });
   app.decorate("retention", scheduler);
   if (retention && !maintenance) {
@@ -355,6 +380,8 @@ export async function buildApp(
   await app.register(assetRoutes);
   await app.register(publicPhotoRoutes, { db, storage });
   await app.register(identityImageRoutes, { site, storage });
+  // Painel instalável (#233, ADR-021): manifesto, ícones e service worker, sem sessão.
+  await app.register(installableRoutes, { site, storage });
   await app.register(authBridgeRoutes, { auth, baseUrl: config.BASE_URL });
   // Entrada por perfil e explicação (#224): só existem com DEMO_MODE.
   if (demo) {

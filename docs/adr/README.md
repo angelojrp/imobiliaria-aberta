@@ -26,3 +26,5 @@ Os ADRs registram **por que** uma regra existe. A regra vigente fica no [bluepri
 | [ADR-018 · Consultas de agentes de IA por MCP](adr-018-consultas-de-agentes-de-ia.md) | backend | Aceito · implementado na issue #30 |
 | [ADR-019 · Conexão a marketplaces por OAuth 2.0](adr-019-conexao-a-marketplaces-por-oauth.md) | backend | Proposto · especificação na issue #329, implementação no épico #328 |
 | [ADR-020 · Instalação por Docker Compose num servidor próprio](adr-020-instalacao-por-docker-compose.md) | infra | Proposto · implementado na issue #242, prova num VPS real pendente |
+| [ADR-021 · Painel instalável no celular](adr-021-painel-instalavel.md) | backend | Proposto · implementado na issue #233, conferência em Android e iPhone reais pendente |
+| [ADR-022 · Avisos no celular pela notificação do navegador](adr-022-avisos-no-celular.md) | backend | Proposto · implementado na issue #234, conferência em Android e iPhone reais pendente |

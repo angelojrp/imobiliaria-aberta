@@ -1,4 +1,5 @@
 import type { PropsWithChildren } from "@kitajs/html";
+import { APP_BASE, MANIFEST_PATH, TOUCH_ICON } from "../pwa/manifest.js";
 import { assetUrl } from "../routes/assets.js";
 import type { Appearance } from "../site/settings.js";
 
@@ -38,7 +39,16 @@ export type LayoutProps = PropsWithChildren<{
   appearance?: Appearance;
   /** Usa a tela toda nos celulares sem botão físico; o CSS reserva a área segura (#250). */
   edgeToEdge?: boolean;
+  /**
+   * Painel instalável (#233, ADR-021): o nome do aplicativo. Liga o manifesto, o
+   * ícone do iPhone e o script que registra o service worker. Só o painel e a
+   * entrada passam; as páginas públicas não oferecem instalação.
+   */
+  appName?: string | undefined;
 }>;
+
+/** Registra o service worker e cuida do botão "Instalar o painel" (melhoria progressiva). */
+export const APP_SCRIPT = "/assets/aplicativo.js";
 
 export function Layout({
   title,
@@ -47,9 +57,11 @@ export function Layout({
   meta,
   appearance = "clara",
   edgeToEdge = false,
+  appName,
   children,
 }: LayoutProps): JSX.Element {
   const image = meta?.ogImage ?? ogImage;
+  const allScripts = appName === undefined ? scripts : [...scripts, APP_SCRIPT];
   return (
     <>
       {"<!doctype html>"}
@@ -99,7 +111,18 @@ export function Layout({
           <link rel="stylesheet" href="/tema.css" />
           {/* Componentes do sistema visual (ADR-008), com cache longo. */}
           <link rel="stylesheet" href={assetUrl("/assets/site.css")} />
-          {scripts.map((src) => (
+          {appName === undefined ? (
+            ""
+          ) : (
+            <>
+              <link rel="manifest" href={MANIFEST_PATH} />
+              <link rel="apple-touch-icon" href={`${APP_BASE}/icone-${TOUCH_ICON}.png`} />
+              <meta name="apple-mobile-web-app-title" content={appName} />
+              <meta name="mobile-web-app-capable" content="yes" />
+              <meta name="apple-mobile-web-app-capable" content="yes" />
+            </>
+          )}
+          {allScripts.map((src) => (
             <script src={src} defer></script>
           ))}
         </head>

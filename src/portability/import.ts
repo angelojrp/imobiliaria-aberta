@@ -28,12 +28,15 @@ import {
   conditionsFor,
   formatPriceInput,
   isSubtypeOf,
+  MAX_GUESTS,
+  MAX_MIN_NIGHTS,
   MAX_PRICE_CENTS,
   normalizeSearchText,
   OFFER_PURPOSE_LABELS,
   type OfferCondition,
   type PropertySubtype,
   parseCoordinate,
+  SEASONAL_RULES_MAX,
 } from "../catalog/model.js";
 import {
   addOldSlugs,
@@ -637,11 +640,33 @@ class Importer {
     };
   }
 
-  /** Linha de offers, ou o motivo da recusa. */
+  /**
+   * Linha de offers, ou o motivo da recusa. Na temporada (#241), condomínio e
+   * IPTU ficam de fora e a hospedagem segue as regras do painel; fora dela, a
+   * hospedagem fica nula. A temporada publicada sem hóspedes é recusada, como
+   * no painel.
+   */
   private offerRow(propertyId: string, offer: ExportOffer): OfferRow | string {
-    const amounts = [offer.priceCents, offer.condoFeeCents, offer.iptuCents];
+    const seasonal = offer.purpose === "seasonal";
+    const cleaningFeeCents = seasonal ? (offer.cleaningFeeCents ?? null) : null;
+    const amounts = [offer.priceCents, offer.condoFeeCents, offer.iptuCents, cleaningFeeCents];
     if (amounts.some((value) => value !== null && value > MAX_PRICE_CENTS)) {
       return "o valor passa do máximo aceito.";
+    }
+    const maxGuests = seasonal ? (offer.maxGuests ?? null) : null;
+    const minNights = seasonal ? (offer.minNights ?? null) : null;
+    const rules = seasonal ? (offer.seasonalRules ?? "").trim() : "";
+    if (maxGuests !== null && maxGuests > MAX_GUESTS) {
+      return `o máximo de hóspedes passa de ${MAX_GUESTS}.`;
+    }
+    if (minNights !== null && minNights > MAX_MIN_NIGHTS) {
+      return `o mínimo de noites passa de ${MAX_MIN_NIGHTS}.`;
+    }
+    if (rules.length > SEASONAL_RULES_MAX) {
+      return `os valores e regras passam de ${SEASONAL_RULES_MAX} caracteres.`;
+    }
+    if (seasonal && offer.status === "published" && maxGuests === null) {
+      return "a oferta de temporada publicada não tem o máximo de hóspedes.";
     }
     const allowed = new Set<OfferCondition>(conditionsFor(offer.purpose));
     const conditions = Object.fromEntries(
@@ -656,10 +681,14 @@ class Importer {
       propertyId,
       purpose: offer.purpose,
       priceCents: offer.priceCents,
-      condoFeeCents: offer.condoFeeCents,
-      iptuCents: offer.iptuCents,
-      iptuPeriod: offer.iptuPeriod,
+      condoFeeCents: seasonal ? null : offer.condoFeeCents,
+      iptuCents: seasonal ? null : offer.iptuCents,
+      iptuPeriod: seasonal ? "month" : offer.iptuPeriod,
       ...conditions,
+      maxGuests,
+      minNights,
+      cleaningFeeCents,
+      seasonalRules: rules || null,
       status: offer.status,
       // Publicada sem data (pacote editado à mão): a data da última alteração.
       publishedAt:

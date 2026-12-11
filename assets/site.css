@@ -1270,6 +1270,69 @@ a.hero-tag {
   flex-wrap: wrap;
   gap: 0 24px;
 }
+/*
+ * Finalidade da busca com a temporada (#241): quatro opções não cabem numa linha
+ * no celular, então a faixa vira duas linhas de duas.
+ */
+@media (max-width: 559.98px) {
+  .search .seg {
+    grid-auto-flow: row;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .search .seg label:nth-of-type(odd) {
+    border-left: 0;
+  }
+  .search .seg label:nth-of-type(n + 3) {
+    border-top: 1px solid var(--line);
+  }
+}
+/* Bairros (#235): caixas de marcação numa lista que rola quando é longa. */
+.field-hoods {
+  grid-column: 1 / -1;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.hood-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 24px;
+  max-height: 180px;
+  padding: 2px;
+  overflow-y: auto;
+}
+/* Ordem dos resultados (#235): links, para funcionar sem JavaScript. */
+.sort-links {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 12px;
+  margin: 0 0 16px;
+}
+.sort-links ul {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 16px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.sort-links a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  color: var(--ink);
+  text-decoration: none;
+}
+.sort-links a:hover {
+  text-decoration: underline;
+}
+.sort-links a[aria-current="true"] {
+  font-weight: 700;
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
 @media (max-width: 879.98px) {
   .more:not([open]) ~ .more-field {
     display: none;
@@ -3687,7 +3750,16 @@ main.auth {
   font-weight: 700;
 }
 /* Explicação para navegador sem passkey; assets/passkey.js remove o hidden. */
+/* Painel instalável (#233): o botão e o aviso de instalado só aparecem pelo assets/aplicativo.js. */
+[data-app-install][hidden],
+[data-app-installed][hidden],
 [data-passkey-unsupported][hidden] {
+  display: none;
+}
+/* Avisos no celular (#234): os estados e o botão só aparecem pelo assets/avisos-celular.js. */
+[data-push-state][hidden],
+[data-push-enable][hidden],
+[data-push-on][hidden] {
   display: none;
 }
 .auth-card [data-passkey-status]:empty {
@@ -4471,7 +4543,7 @@ span.stage {
     height: 540px;
   }
   .search-fields {
-    grid-template-columns: minmax(0, 1fr) minmax(0, 1.3fr) minmax(0, 0.8fr) auto;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.3fr) minmax(0, 0.8fr) minmax(0, 0.8fr);
     /* O foco segue a ordem visual (navegadores sem suporte seguem a do HTML). */
     reading-flow: grid-order;
   }
@@ -4487,18 +4559,24 @@ span.stage {
   .field-place {
     grid-column: auto;
   }
-  .search-checks {
+  .field-hoods {
     order: 1;
+  }
+  .search-checks {
+    order: 2;
   }
   .search-fields .btn,
   .more[open] ~ .btn {
-    grid-column: auto;
+    /* Na linha de quartos e vagas, na última coluna (#235). */
+    grid-column: 4;
     min-height: 56px;
     padding: 0 24px;
     font-size: 17px;
   }
   .hero .search-fields .btn {
     grid-column: 1 / -1;
+    /* Depois dos bairros e das caixas, que no resultado vêm abaixo do botão. */
+    order: 3;
   }
   .sec {
     padding: 56px 0;

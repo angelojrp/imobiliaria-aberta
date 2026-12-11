@@ -1,6 +1,7 @@
 import type { FastifyPluginAsyncTypebox } from "@fastify/type-provider-typebox";
+import { APIError } from "better-auth/api";
 import { Type } from "typebox";
-import { AUTH_BASE_PATH, type Auth } from "../auth/auth.js";
+import { ACCESS_CODE_LENGTH, AUTH_BASE_PATH, type Auth } from "../auth/auth.js";
 import { authHeaders, forwardSetCookies, loadPanelContext } from "../auth/fastify.js";
 import {
   CLIENT_METADATA_PATH,
@@ -16,6 +17,7 @@ import {
   RETURN_PARAM,
   safeReturnTo,
 } from "../auth/return-to.js";
+import { normalizeEmail } from "../auth/users.js";
 import type { SiteSettings } from "../site/settings.js";
 import { GOOGLE_REDIRECT, sendExternalRedirect } from "../views/external-redirect.js";
 import { CsrfField, err, Notice, type NoticeMessage, ok } from "../views/forms.js";
@@ -54,6 +56,33 @@ const GoogleBody = Type.Object(
   { additionalProperties: false },
 );
 
+/** Entrada com o código do e-mail (#233), para o painel instalado no iPhone. */
+const CODE_PATH = "/entrar/codigo";
+
+const CodeQuery = Type.Object({ voltar: ReturnTo }, { additionalProperties: false });
+
+const CodeBody = Type.Object(
+  {
+    _csrf: Type.Optional(Type.String({ maxLength: 200 })),
+    email: Type.String({ format: "email", maxLength: 255 }),
+    // Aceita os grupos separados por espaço ou hífen, como no e-mail.
+    codigo: Type.String({ maxLength: 20 }),
+    voltar: ReturnTo,
+  },
+  { additionalProperties: false },
+);
+
+/** Só algarismos, sem os separadores; null se não for um código possível. */
+export function parseAccessCode(typed: string): string | null {
+  const digits = typed.replace(/[\s.-]/g, "");
+  return new RegExp(`^[0-9]{${ACCESS_CODE_LENGTH}}$`).test(digits) ? digits : null;
+}
+
+/** Mesma mensagem para código errado, vencido, usado ou de e-mail sem acesso. */
+const CODE_REFUSED = err(
+  "Código inválido ou vencido. Confira os números ou peça um novo e-mail. Depois de três erros, o código deixa de valer.",
+);
+
 const ConfirmQuery = Type.Object(
   { token: Type.String({ pattern: "^[A-Za-z0-9_-]{16,128}$" }), voltar: ReturnTo },
   { additionalProperties: false },
@@ -90,6 +119,11 @@ function loginError(code: string | undefined): NoticeMessage | undefined {
   return err("Não foi possível entrar. Tente de novo.");
 }
 
+/** Caminho da entrada com o destino depois do login, se houver. */
+function withReturn(path: string, target: string | undefined): string {
+  return target ? `${path}?${new URLSearchParams({ [RETURN_PARAM]: target })}` : path;
+}
+
 /** Leva o destino adiante nos formulários da entrada. */
 function ReturnField({ target }: { target: string | undefined }): JSX.Element {
   return target ? <input type="hidden" name={RETURN_PARAM} value={target} /> : "";
@@ -103,7 +137,7 @@ export const loginRoutes: FastifyPluginAsyncTypebox<LoginOptions> = async (
   const page = async (csrf: string, target: string | undefined, notice?: NoticeMessage) => {
     const siteName = (await site.identity()).name;
     return (
-      <Layout title={`Entrar · ${siteName}`} scripts={PASSKEY_SCRIPTS}>
+      <Layout title={`Entrar · ${siteName}`} scripts={PASSKEY_SCRIPTS} appName={siteName}>
         <main class="auth">
           <div class="box auth-card">
             <div class="stack auth-head">
@@ -169,6 +203,75 @@ export const loginRoutes: FastifyPluginAsyncTypebox<LoginOptions> = async (
                   Enviar link
                 </button>
               </form>
+              <p class="small">
+                <a href={withReturn(CODE_PATH, target)}>Já recebi o e-mail: digitar o código</a>
+              </p>
+            </section>
+          </div>
+        </main>
+      </Layout>
+    );
+  };
+
+  /**
+   * Tela do código (#233): o e-mail traz o link e um código. No iPhone, o painel
+   * instalado não recebe a sessão aberta pelo link (ele abre no Safari), então a
+   * pessoa digita o código aqui. `email` vem do pedido do link, já validado.
+   */
+  const codePage = async (
+    csrf: string,
+    target: string | undefined,
+    { email, notice }: { email?: string | undefined; notice?: NoticeMessage | undefined } = {},
+  ) => {
+    const siteName = (await site.identity()).name;
+    return (
+      <Layout title={`Digitar o código · ${siteName}`} appName={siteName}>
+        <main class="auth">
+          <div class="box auth-card">
+            <div class="stack auth-head">
+              <p class="eyebrow">Painel</p>
+              <h1 safe>{siteName}</h1>
+            </div>
+            <Notice notice={notice} />
+            <section class="stack" data-access-code>
+              <h2>Digitar o código</h2>
+              <p class="small t2">
+                O e-mail traz um link e um código de 8 números. No painel instalado no celular,
+                digite o código aqui. No navegador, você também pode abrir o link.
+              </p>
+              <form method="post" action={CODE_PATH} class="stack">
+                <CsrfField token={csrf} />
+                <ReturnField target={target} />
+                <label>
+                  E-mail{" "}
+                  <input
+                    name="email"
+                    type="email"
+                    required
+                    maxlength="255"
+                    autocomplete="email"
+                    value={email}
+                  />
+                </label>
+                <label>
+                  Código{" "}
+                  <input
+                    name="codigo"
+                    type="text"
+                    required
+                    maxlength="20"
+                    inputmode="numeric"
+                    autocomplete="one-time-code"
+                    autofocus={email ? true : undefined}
+                  />
+                </label>
+                <button type="submit" class="btn btn-primary btn-block">
+                  Entrar no painel
+                </button>
+              </form>
+              <p class="small">
+                <a href={loginUrl(target)}>Pedir outro e-mail ou usar a passkey</a>
+              </p>
             </section>
           </div>
         </main>
@@ -206,12 +309,67 @@ export const loginRoutes: FastifyPluginAsyncTypebox<LoginOptions> = async (
       }
       await sendAccessLink(auth, request, request.body.email, target);
       // Mesma resposta exista ou não o e-mail: não revela quem tem acesso.
-      const message = mailer.isConfigured()
-        ? ok("Se este e-mail tiver acesso ao painel, enviamos um link. Ele vale por 15 minutos.")
-        : err(
-            "O e-mail de envio deste site não está configurado: nenhum link foi enviado. Entre com a passkey.",
-          );
-      return reply.send(await page(csrf, target, message));
+      if (!mailer.isConfigured()) {
+        const message = err(
+          "O e-mail de envio deste site não está configurado: nenhum link foi enviado. Entre com a passkey.",
+        );
+        return reply.send(await page(csrf, target, message));
+      }
+      const message = ok(
+        "Se este e-mail tiver acesso ao painel, enviamos um link e um código. Eles valem por 15 minutos.",
+      );
+      return reply.send(
+        await codePage(csrf, target, {
+          email: normalizeEmail(request.body.email),
+          notice: message,
+        }),
+      );
+    },
+  );
+
+  app.get(CODE_PATH, { schema: { querystring: CodeQuery } }, async (request, reply) => {
+    const target = safeReturnTo(request.query.voltar);
+    if (await loadPanelContext(auth, request, reply))
+      return reply.redirect(target ?? PANEL_PATH, 303);
+    return reply
+      .type("text/html; charset=utf-8")
+      .send(await codePage(reply.generateCsrf(), target));
+  });
+
+  app.post(
+    CODE_PATH,
+    {
+      schema: { body: CodeBody },
+      attachValidation: true,
+      preValidation: app.csrfProtection,
+      config: { rateLimit: { max: 10, timeWindow: "15 minutes" } },
+    },
+    async (request, reply) => {
+      reply.type("text/html; charset=utf-8");
+      const csrf = reply.generateCsrf();
+      const body = request.body as Partial<Record<"email" | "codigo" | "voltar", unknown>> | null;
+      const target = safeReturnTo(body?.voltar);
+      const code = request.validationError ? null : parseAccessCode(request.body.codigo);
+      if (request.validationError || code === null) {
+        // O e-mail só volta ao campo se for um e-mail válido.
+        const email = request.validationError ? undefined : normalizeEmail(request.body.email);
+        return reply.code(400).send(await codePage(csrf, target, { email, notice: CODE_REFUSED }));
+      }
+      const email = normalizeEmail(request.body.email);
+      try {
+        const result = await auth.api.signInEmailOTP({
+          body: { email, otp: code },
+          headers: authHeaders(request),
+          returnHeaders: true,
+        });
+        forwardSetCookies(reply, result.headers);
+      } catch (error) {
+        if (!(error instanceof APIError)) throw error;
+        // Sem o e-mail nem o código no log.
+        request.log.info({ status: error.status }, "entrada pelo código recusada");
+        return reply.code(400).send(await codePage(csrf, target, { email, notice: CODE_REFUSED }));
+      }
+      return reply.redirect(target ?? PANEL_PATH, 303);
     },
   );
 
@@ -283,7 +441,7 @@ export const loginRoutes: FastifyPluginAsyncTypebox<LoginOptions> = async (
       const siteName = (await site.identity()).name;
       const target = safeReturnTo(request.query.voltar);
       const html = (
-        <Layout title={`Entrar · ${siteName}`}>
+        <Layout title={`Entrar · ${siteName}`} appName={siteName}>
           <main class="auth">
             <div class="box auth-card">
               <div class="stack auth-head">

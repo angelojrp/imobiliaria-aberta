@@ -1,5 +1,5 @@
 import type { PropertyWithOffers } from "../catalog/catalog.js";
-import { OFFER_PURPOSE_LABELS, type OfferPurpose } from "../catalog/model.js";
+import { isSharedPurpose, OFFER_PURPOSE_LABELS, type OfferPurpose } from "../catalog/model.js";
 import { CsrfField } from "./forms.js";
 import { Icon } from "./icons.js";
 
@@ -31,29 +31,34 @@ export interface SharingRow {
   issues: SharingIssue[];
 }
 
-/** Uma linha por oferta, com a escolha do canal e as pendências que ele exige. */
+/**
+ * Uma linha por oferta, com a escolha do canal e as pendências que ele exige. A
+ * oferta de temporada não vai a nenhum dos canais (#241) e fica fora da lista.
+ */
 export function sharingRows(
   properties: PropertyWithOffers[],
   channel: SharingChannel,
   issues: Map<string, SharingIssue[]> = new Map(),
 ): SharingRow[] {
   return properties.flatMap((property) =>
-    property.offers.map((offer) => ({
-      id: offer.id,
-      propertyId: property.id,
-      title: property.title,
-      purpose: offer.purpose,
-      shared: offer[channel],
-      offline:
-        offer.status === "draft"
-          ? "Rascunho"
-          : offer.status === "withdrawn"
-            ? "Retirada do site"
-            : offer.available
-              ? null
-              : "Indisponível",
-      issues: issues.get(offer.id) ?? [],
-    })),
+    property.offers
+      .filter((offer) => isSharedPurpose(offer.purpose))
+      .map((offer) => ({
+        id: offer.id,
+        propertyId: property.id,
+        title: property.title,
+        purpose: offer.purpose,
+        shared: offer[channel],
+        offline:
+          offer.status === "draft"
+            ? "Rascunho"
+            : offer.status === "withdrawn"
+              ? "Retirada do site"
+              : offer.available
+                ? null
+                : "Indisponível",
+        issues: issues.get(offer.id) ?? [],
+      })),
   );
 }
 
@@ -113,7 +118,9 @@ export function SharingForm({
   csrf: string;
   rows: SharingRow[];
 }): JSX.Element {
-  if (rows.length === 0) return <p class="t2">Nenhuma oferta cadastrada ainda.</p>;
+  if (rows.length === 0) {
+    return <p class="t2">Nenhuma oferta de venda ou aluguel cadastrada ainda.</p>;
+  }
   const groups = GROUPS.map((item) => ({
     ...item,
     rows: rows.filter((row) => sharingGroup(row) === item.group),

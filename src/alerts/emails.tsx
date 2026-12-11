@@ -1,5 +1,5 @@
 import type { PublicListing } from "../catalog/catalog.js";
-import { formatOfferPrice } from "../catalog/model.js";
+import { offerPriceLabel } from "../catalog/model.js";
 import {
   absolute,
   INK,
@@ -134,7 +134,7 @@ export async function buildAlertMatchEmail(input: AlertMatchInput): Promise<Aler
   const lines = [`${title}.`, ""];
   for (const listing of listings) {
     lines.push(
-      `- ${listing.property.title} · ${formatOfferPrice(listing.featured.purpose, listing.featured.priceCents)}`,
+      `- ${listing.property.title} · ${offerPriceLabel(listing.featured.purpose, listing.featured.priceCents)}`,
       `  ${listingPlace(listing)}`,
       `  ${listingLink(baseUrl, listing)}`,
     );

@@ -41,7 +41,7 @@ export const EXPORT_FORMAT = "imobiliaria-aberta/site-export";
 export const LEGACY_EXPORT_FORMAT = "open-real-estate/site-export";
 /** Formatos que a importação aceita. */
 export const IMPORT_FORMATS: readonly string[] = [EXPORT_FORMAT, LEGACY_EXPORT_FORMAT];
-export const EXPORT_VERSION = "1.4";
+export const EXPORT_VERSION = "1.5";
 export const EXPORT_MAJOR = 1;
 
 /** Nomes das entradas do ZIP. */
@@ -154,8 +154,13 @@ const CONDITIONS = [...SALE_CONDITIONS, ...RENT_CONDITIONS, ...COMMON_CONDITIONS
 export const ExportOffer = Type.Object(
   {
     id: Uuid("Identificador da oferta, mantido na importação."),
-    purpose: Enum(OFFER_PURPOSES, "Finalidade: sale (venda) ou rent (aluguel)."),
-    priceCents: Cents("Preço em centavos de real: total na venda, mensal no aluguel."),
+    purpose: Enum(
+      OFFER_PURPOSES,
+      "Finalidade: sale (venda), rent (aluguel) ou seasonal (temporada, desde a versão 1.5).",
+    ),
+    priceCents: Cents(
+      "Preço em centavos de real: total na venda, mensal no aluguel, a diária mínima na temporada.",
+    ),
     condoFeeCents: Nullable(Cents("Condomínio mensal em centavos.")),
     iptuCents: Nullable(Cents("IPTU em centavos, no período de iptuPeriod.")),
     iptuPeriod: Enum(IPTU_PERIODS, "Período do IPTU: month ou year."),
@@ -179,10 +184,37 @@ export const ExportOffer = Type.Object(
         description: "Liberada para agentes de IA. Desde a versão 1.4; ausente = liberada.",
       }),
     ),
+    maxGuests: Type.Optional(
+      Nullable(
+        Type.Integer({
+          minimum: 1,
+          description:
+            "Máximo de hóspedes da temporada. Desde a versão 1.5; null ou ausente fora da temporada.",
+        }),
+      ),
+    ),
+    minNights: Type.Optional(
+      Nullable(
+        Type.Integer({
+          minimum: 1,
+          description: "Mínimo de noites da temporada. Desde a versão 1.5; null = não informado.",
+        }),
+      ),
+    ),
+    cleaningFeeCents: Type.Optional(
+      Nullable(
+        Cents(
+          "Taxa de limpeza da temporada em centavos. Desde a versão 1.5; null = não informada.",
+        ),
+      ),
+    ),
+    seasonalRules: Type.Optional(
+      Text('"Valores e regras" da temporada. Desde a versão 1.5; vazio ou ausente = nada.'),
+    ),
     createdAt: DateTime("Cadastro da oferta."),
     updatedAt: DateTime("Última alteração da oferta."),
   },
-  { additionalProperties: false, description: "Oferta de venda ou aluguel do imóvel." },
+  { additionalProperties: false, description: "Oferta de venda, aluguel ou temporada do imóvel." },
 );
 
 export const ExportAttributeValue = Type.Object(
@@ -251,7 +283,10 @@ export const ExportProperty = Type.Object(
 export const ExportDemand = Type.Object(
   {
     id: Uuid("Identificador no site de origem, mantido na importação."),
-    purpose: Enum(OFFER_PURPOSES, "sale (compra) ou rent (aluguel)."),
+    purpose: Enum(
+      OFFER_PURPOSES,
+      "sale (compra), rent (aluguel) ou seasonal (temporada, desde a versão 1.5).",
+    ),
     propertyType: Nullable(Enum(PROPERTY_TYPES, "Tipo procurado; null = qualquer tipo.")),
     cityCode: Type.Integer({ description: "Código do município no IBGE (7 dígitos)." }),
     neighborhoodId: Nullable(

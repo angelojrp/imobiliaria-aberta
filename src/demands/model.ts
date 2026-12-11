@@ -1,4 +1,9 @@
-import type { OfferPurpose, PropertyType } from "../catalog/model.js";
+import {
+  isSharedPurpose,
+  type OfferPurpose,
+  type PropertyType,
+  type SharedPurpose,
+} from "../catalog/model.js";
 
 /**
  * Demandas de compra ou aluguel (#28, ADR-013): a intenção de um cliente, com
@@ -50,7 +55,7 @@ export interface Demand {
   cityCode: number;
   /** Null: qualquer bairro do município. */
   neighborhoodId: string | null;
-  /** Faixa de preço em centavos (venda: total; aluguel: por mês); null = sem limite. */
+  /** Faixa de preço em centavos (venda: total; aluguel: por mês; temporada: diária); null = sem limite. */
   minPriceCents: number | null;
   maxPriceCents: number | null;
   clientName: string;
@@ -70,7 +75,8 @@ export interface Demand {
  */
 export interface ShareableDemand {
   id: string;
-  purpose: OfferPurpose;
+  /** Só venda e aluguel: a demanda de temporada não sai da instalação (#241). */
+  purpose: SharedPurpose;
   propertyType: PropertyType | null;
   cityCode: number;
   neighborhoodId: string | null;
@@ -88,12 +94,17 @@ export function isShareable(demand: Pick<Demand, "status" | "visibility">): bool
   return demand.status === "active" && demand.visibility === "marketplace";
 }
 
-/** Projeção para compartilhar; null quando a demanda não pode sair. */
+/**
+ * Projeção para compartilhar; null quando a demanda não pode sair. A demanda de
+ * temporada não sai (#241): o marketplace só conhece venda e aluguel mensal.
+ */
 export function shareableDemand(demand: Demand): ShareableDemand | null {
   if (!isShareable(demand)) return null;
+  const { purpose } = demand;
+  if (!isSharedPurpose(purpose)) return null;
   return {
     id: demand.id,
-    purpose: demand.purpose,
+    purpose,
     propertyType: demand.propertyType,
     cityCode: demand.cityCode,
     neighborhoodId: demand.neighborhoodId,

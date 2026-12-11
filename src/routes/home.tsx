@@ -2,23 +2,26 @@ import type { FastifyPluginAsyncTypebox } from "@fastify/type-provider-typebox";
 import { Type } from "typebox";
 import { hasCriteria } from "../alerts/model.js";
 import {
+  type ListingSort,
+  listPublicNeighborhoods,
   listPublishedListings,
-  neighborhoodNameBySlug,
+  neighborhoodNamesBySlugs,
   type PublicListing,
   type PublicOfferFilters,
 } from "../catalog/catalog.js";
 import {
-  formatOfferPrice,
   formatPrice,
   formatPriceInput,
   isOfferPurpose,
   isPropertyType,
   LOCALITY_QUERY_MAX,
+  MAX_GUESTS,
   NEIGHBORHOOD_SLUG_MAX,
   NEIGHBORHOOD_SLUG_PATTERN,
   normalizeSearchText,
   OFFER_PURPOSES,
   type OfferPurpose,
+  offerPriceLabel,
   PROPERTY_TYPE_LABELS,
   PROPERTY_TYPES,
   type PropertyType,
@@ -50,6 +53,9 @@ export interface HomeOptions {
   alertCap: GlobalCap;
 }
 
+/** Bairros marcados de uma vez na busca; o teto mantém o endereço e a consulta curtos. */
+const MAX_NEIGHBORHOODS = 20;
+
 /**
  * Filtros da busca na querystring. O formulário envia o campo vazio para
  * "todas"/"todos"; os valores de finalidade e tipo são os códigos de model.ts.
@@ -62,10 +68,24 @@ const SearchQuery = Type.Object(
     // Caixas de marcação (#153): só chegam marcadas, com o valor "1".
     financiamento: Type.Optional(Type.String({ maxLength: 5 })),
     animais: Type.Optional(Type.String({ maxLength: 5 })),
-    // Bairro da lista (#176), pelo endereço da página do bairro.
-    bairro: Type.Optional(Type.String({ maxLength: NEIGHBORHOOD_SLUG_MAX })),
+    // Bairros da lista (#176, vários desde a #235), pelo endereço da página do
+    // bairro: `?bairro=a&bairro=b`. Um só valor também chega como lista.
+    bairro: Type.Optional(
+      Type.Array(Type.String({ maxLength: NEIGHBORHOOD_SLUG_MAX }), {
+        maxItems: MAX_NEIGHBORHOODS,
+      }),
+    ),
     // Preço até (#175), como digitado: "450.000" ou "2.500,50".
     preco: Type.Optional(Type.String({ maxLength: 30 })),
+    // Preço a partir de (#235), no mesmo formato.
+    preco_min: Type.Optional(Type.String({ maxLength: 30 })),
+    // Quartos e vagas no mínimo (#235): um número inteiro.
+    quartos: Type.Optional(Type.String({ maxLength: 3 })),
+    vagas: Type.Optional(Type.String({ maxLength: 3 })),
+    // Hóspedes no mínimo (#241): só ofertas de temporada para esse número.
+    hospedes: Type.Optional(Type.String({ maxLength: 3 })),
+    // Ordem dos resultados (#235); sem ela, os mais recentes.
+    ordem: Type.Optional(Type.String({ maxLength: 20 })),
     // Volta do formulário do alerta (#175): mostra "Confira seu e-mail".
     alerta: Type.Optional(Type.String({ maxLength: 20 })),
     // Página da lista (#274); sem ela, a primeira.
@@ -83,10 +103,20 @@ interface SearchValues {
   financiamento: string;
   /** "1" quando marcado: só aluguéis que aceitam animais. */
   animais: string;
-  /** Endereço do bairro (#176): só os imóveis que mostram esse bairro no anúncio. */
-  bairro: string;
+  /** Endereços dos bairros (#176, #235): só os imóveis que mostram algum deles no anúncio. */
+  bairros: string[];
   /** Preço até (#175), já normalizado ("450.000"); vazio = sem limite. */
   preco: string;
+  /** Preço a partir de (#235), já normalizado; vazio = sem piso. */
+  precoMin: string;
+  /** Quartos no mínimo (#235), em dígitos; vazio = qualquer. */
+  quartos: string;
+  /** Vagas no mínimo (#235), em dígitos; vazio = qualquer. */
+  vagas: string;
+  /** Hóspedes no mínimo (#241), em dígitos; vazio = qualquer. Só a temporada tem hóspedes. */
+  hospedes: string;
+  /** Código da ordem na URL (SORT_CODES); vazio = mais recentes. */
+  ordem: string;
 }
 
 const EMPTY_SEARCH: SearchValues = {
@@ -95,9 +125,32 @@ const EMPTY_SEARCH: SearchValues = {
   local: "",
   financiamento: "",
   animais: "",
-  bairro: "",
+  bairros: [],
   preco: "",
+  precoMin: "",
+  quartos: "",
+  vagas: "",
+  hospedes: "",
+  ordem: "",
 };
+
+/** Quartos e vagas aceitos no filtro (inteiro de 1 a este valor). */
+const COUNT_FILTER_MAX = 20;
+/** Opções do campo; valor maior que as opções (link editado) continua valendo. */
+const COUNT_CHOICES = [1, 2, 3, 4, 5];
+/** Hóspedes (#241): até o máximo que a oferta aceita, com opções para grupos. */
+const GUEST_CHOICES = [2, 3, 4, 5, 6, 8, 10, 12];
+
+/** Ordens da busca (#235): o código na URL e o da consulta. A padrão fica fora da URL. */
+const SORT_CODES: Record<string, ListingSort> = {
+  "menor-preco": "price-asc",
+  "maior-preco": "price-desc",
+};
+const SORT_LABELS: [string, string][] = [
+  ["", "Mais recentes"],
+  ["menor-preco", "Menor preço"],
+  ["maior-preco", "Maior preço"],
+];
 
 /** Imóveis por página: enche as grades de uma, duas e três colunas. */
 const PAGE_SIZE = 12;
@@ -111,28 +164,71 @@ function priceQueryValue(cents: number): string {
   return cents % 100 === 0 ? integer.format(cents / 100) : formatPriceInput(cents);
 }
 
+/** Número de quartos, vagas ou hóspedes do filtro: inteiro de 1 a `max`, ou null se for outra coisa. */
+function parseCount(text: string, max = COUNT_FILTER_MAX): number | null {
+  if (!/^[1-9][0-9]{0,2}$/.test(text)) return null;
+  const value = Number(text);
+  return value <= max ? value : null;
+}
+
+interface ParsedSearch {
+  values: SearchValues;
+  filters: PublicOfferFilters;
+  sort: ListingSort;
+  /** Preço a partir de maior que o preço até: a página explica e não lista (#235). */
+  priceRangeError: boolean;
+}
+
+/** Os campos como chegam da querystring: texto, e os bairros em lista. */
+interface RawSearch {
+  finalidade?: string | undefined;
+  tipo?: string | undefined;
+  local?: string | undefined;
+  financiamento?: string | undefined;
+  animais?: string | undefined;
+  bairro?: string[] | undefined;
+  preco?: string | undefined;
+  preco_min?: string | undefined;
+  quartos?: string | undefined;
+  vagas?: string | undefined;
+  hospedes?: string | undefined;
+  ordem?: string | undefined;
+}
+
 /**
  * Confere os filtros. Retorna null se algum não for reconhecido (link antigo ou
  * editado à mão): a página responde 400 com a busca limpa, sem refletir o valor.
  */
-function parseSearch(query: Partial<SearchValues>): {
-  values: SearchValues;
-  filters: PublicOfferFilters;
-} | null {
+function parseSearch(query: RawSearch): ParsedSearch | null {
   const finalidade = query.finalidade ?? "";
   const tipo = query.tipo ?? "";
   const local = (query.local ?? "").replace(/\s+/g, " ").trim();
   const financiamento = query.financiamento ?? "";
   const animais = query.animais ?? "";
-  const bairro = query.bairro ?? "";
+  const bairros = [...new Set(query.bairro ?? [])].filter(Boolean);
   const typedPrice = (query.preco ?? "").trim();
   const maxPriceCents = typedPrice ? parsePriceCents(typedPrice) : null;
   if (typedPrice && maxPriceCents === null) return null;
   const preco = maxPriceCents === null ? "" : priceQueryValue(maxPriceCents);
+  const typedMin = (query.preco_min ?? "").trim();
+  const minPriceCents = typedMin ? parsePriceCents(typedMin) : null;
+  if (typedMin && minPriceCents === null) return null;
+  const precoMin = minPriceCents === null ? "" : priceQueryValue(minPriceCents);
+  const quartos = query.quartos ?? "";
+  const vagas = query.vagas ?? "";
+  const hospedes = query.hospedes ?? "";
+  const minBedrooms = quartos ? parseCount(quartos) : null;
+  const minParking = vagas ? parseCount(vagas) : null;
+  const minGuests = hospedes ? parseCount(hospedes, MAX_GUESTS) : null;
+  if ((quartos && minBedrooms === null) || (vagas && minParking === null)) return null;
+  if (hospedes && minGuests === null) return null;
+  const ordem = query.ordem ?? "";
+  if (ordem && !(ordem in SORT_CODES)) return null;
   if ((financiamento && financiamento !== "1") || (animais && animais !== "1")) return null;
-  if (bairro && !new RegExp(NEIGHBORHOOD_SLUG_PATTERN).test(bairro)) return null;
+  const slug = new RegExp(NEIGHBORHOOD_SLUG_PATTERN);
+  if (bairros.some((item) => !slug.test(item))) return null;
   const filters: PublicOfferFilters = {};
-  if (bairro) filters.neighborhoodSlug = bairro;
+  if (bairros.length > 0) filters.neighborhoodSlugs = bairros;
   if (financiamento) filters.acceptsFinancing = true;
   if (animais) filters.acceptsPets = true;
   if (finalidade) {
@@ -145,17 +241,49 @@ function parseSearch(query: Partial<SearchValues>): {
   }
   if (normalizeSearchText(local)) filters.locality = local;
   if (maxPriceCents !== null) filters.maxPriceCents = maxPriceCents;
+  if (minPriceCents !== null) filters.minPriceCents = minPriceCents;
+  if (minBedrooms !== null) filters.minBedrooms = minBedrooms;
+  if (minParking !== null) filters.minParkingSpaces = minParking;
+  if (minGuests !== null) filters.minGuests = minGuests;
   return {
-    values: { finalidade, tipo, local, financiamento, animais, bairro, preco },
+    values: {
+      finalidade,
+      tipo,
+      local,
+      financiamento,
+      animais,
+      bairros,
+      preco,
+      precoMin,
+      quartos: minBedrooms === null ? "" : String(minBedrooms),
+      vagas: minParking === null ? "" : String(minParking),
+      hospedes: minGuests === null ? "" : String(minGuests),
+      ordem,
+    },
     filters,
+    sort: SORT_CODES[ordem] ?? "recent",
+    priceRangeError:
+      minPriceCents !== null && maxPriceCents !== null && minPriceCents > maxPriceCents,
   };
 }
 
 /** Finalidade como o visitante escolhe na busca. */
-const PURPOSE_CHOICES: Record<OfferPurpose, string> = { sale: "Comprar", rent: "Alugar" };
+const PURPOSE_CHOICES: Record<OfferPurpose, string> = {
+  sale: "Comprar",
+  rent: "Alugar",
+  seasonal: "Temporada",
+};
 /** Finalidade nos títulos e nos filtros ativos. */
-const PURPOSE_PHRASES: Record<OfferPurpose, string> = { sale: "à venda", rent: "para alugar" };
-const PURPOSE_CHIPS: Record<OfferPurpose, string> = { sale: "À venda", rent: "Para alugar" };
+const PURPOSE_PHRASES: Record<OfferPurpose, string> = {
+  sale: "à venda",
+  rent: "para alugar",
+  seasonal: "para temporada",
+};
+const PURPOSE_CHIPS: Record<OfferPurpose, string> = {
+  sale: "À venda",
+  rent: "Para alugar",
+  seasonal: "Temporada",
+};
 
 /** Tipo no plural, para os títulos e os atalhos. */
 const TYPE_PLURALS: Record<PropertyType, string> = {
@@ -190,40 +318,95 @@ function headline(identity: SiteIdentity): string {
 function homeDescription(
   identity: SiteIdentity,
   values: SearchValues | undefined,
-  bairroName: string | undefined,
+  bairroNames: string[],
   pageSuffix: string,
 ): string {
-  const lead = values ? resultsTitle(values, bairroName) + pageSuffix : headline(identity);
+  const lead = values ? resultsTitle(values, bairroNames) + pageSuffix : headline(identity);
   const contact = identity.whatsapp ? " pelo WhatsApp" : "";
   return `${lead}. Veja fotos, preços e fale direto com ${identity.name}${contact}.`;
 }
 
 /**
- * "Casas à venda em Centro": o título da busca a partir dos filtros. O bairro
- * da lista (#176) vale sobre o texto digitado.
+ * "Casas à venda em Centro": o título da busca a partir dos filtros. Os bairros
+ * da lista (#176) valem sobre o texto digitado; com mais de três, só a quantidade.
  */
-function resultsTitle(values: SearchValues, bairroName?: string): string {
+function resultsTitle(values: SearchValues, bairroNames: string[] = []): string {
   const type = isPropertyType(values.tipo) ? TYPE_PLURALS[values.tipo] : "Imóveis";
   const purpose = isOfferPurpose(values.finalidade)
     ? PURPOSE_PHRASES[values.finalidade]
     : "à venda e para alugar";
-  const place = bairroName ?? values.local;
+  const place =
+    bairroNames.length > 3
+      ? `${bairroNames.length} bairros`
+      : bairroNames.length > 0
+        ? cityList.format(bairroNames)
+        : values.local;
   return place ? `${type} ${purpose} em ${place}` : `${type} ${purpose}`;
 }
 
 /** Endereço da busca com os valores dados (campos vazios ficam de fora). */
-function searchUrl(values: SearchValues, page = 1): string {
+function searchUrl(values: SearchValues, page = 1, withSort = true): string {
   const params = new URLSearchParams();
   if (values.finalidade) params.set("finalidade", values.finalidade);
   if (values.tipo) params.set("tipo", values.tipo);
   if (values.local) params.set("local", values.local);
   if (values.financiamento) params.set("financiamento", values.financiamento);
   if (values.animais) params.set("animais", values.animais);
-  if (values.bairro) params.set("bairro", values.bairro);
+  for (const bairro of values.bairros) params.append("bairro", bairro);
   if (values.preco) params.set("preco", values.preco);
+  if (values.precoMin) params.set("preco_min", values.precoMin);
+  if (values.quartos) params.set("quartos", values.quartos);
+  if (values.vagas) params.set("vagas", values.vagas);
+  if (values.hospedes) params.set("hospedes", values.hospedes);
+  if (withSort && values.ordem) params.set("ordem", values.ordem);
   if (page > 1) params.set("pagina", String(page));
   const query = params.toString();
   return query ? `/?${query}` : "/";
+}
+
+/** Bairro da lista como opção da busca (#235): o endereço e o texto do campo. */
+interface HoodChoice {
+  slug: string;
+  label: string;
+}
+
+/**
+ * Quartos ou vagas no mínimo (#235): "Qualquer" e 1+ a 5+. Valor de um link
+ * editado, fora dessas opções, entra na lista para o campo não o perder.
+ */
+function CountSelect({
+  id,
+  name,
+  label,
+  value,
+  options = COUNT_CHOICES,
+}: {
+  id: string;
+  name: string;
+  label: string;
+  value: string;
+  options?: readonly number[];
+}): JSX.Element {
+  const choices = [...options];
+  const current = Number(value);
+  if (value && !choices.includes(current)) choices.push(current);
+  return (
+    <div class="field more-field">
+      <label class="label" for={id} safe>
+        {label}
+      </label>
+      <select class="select" id={id} name={name}>
+        <option value="" selected={!value}>
+          Qualquer
+        </option>
+        {choices.map((count) => (
+          <option value={String(count)} selected={value === String(count)} safe>
+            {`${count}+`}
+          </option>
+        ))}
+      </select>
+    </div>
+  );
 }
 
 /**
@@ -231,13 +414,40 @@ function searchUrl(values: SearchValues, page = 1): string {
  * computador, todos aparecem. Os campos ficam ao lado do <details>, não dentro
  * dele: um <details> fechado esconderia o conteúdo também no computador. Quem
  * os mostra ou esconde é o CSS, pelo atributo open. Filtro novo: mais um .more-field.
+ * `hoods` é a lista de bairros para marcar (#235); com menos de dois, não há o
+ * que escolher e os bairros já marcados seguem em campos ocultos.
  */
-function SearchForm({ values }: { values: SearchValues }): JSX.Element {
-  const moreActive = Boolean(values.tipo || values.preco || values.financiamento || values.animais);
+function SearchForm({
+  values,
+  hoods = [],
+  priceError = false,
+}: {
+  values: SearchValues;
+  hoods?: HoodChoice[];
+  priceError?: boolean;
+}): JSX.Element {
+  const moreActive = Boolean(
+    values.tipo ||
+      values.preco ||
+      values.precoMin ||
+      values.quartos ||
+      values.vagas ||
+      values.hospedes ||
+      values.bairros.length > 0 ||
+      values.financiamento ||
+      values.animais,
+  );
+  const hoodField = hoods.length >= 2;
+  const priceProps = priceError
+    ? { "aria-invalid": "true", "aria-describedby": "busca-preco-erro" }
+    : {};
   return (
     // biome-ignore lint/a11y/useSemanticElements: o @kitajs/html não tipa <search>; role="search" é equivalente.
     <form class="search" method="get" action="/" role="search" aria-label="Buscar imóveis">
-      {values.bairro ? <input type="hidden" name="bairro" value={values.bairro} /> : ""}
+      {hoodField
+        ? ""
+        : values.bairros.map((bairro) => <input type="hidden" name="bairro" value={bairro} />)}
+      {values.ordem ? <input type="hidden" name="ordem" value={values.ordem} /> : ""}
       <fieldset class="seg">
         <legend class="sr-only">Finalidade</legend>
         <label>
@@ -296,6 +506,22 @@ function SearchForm({ values }: { values: SearchValues }): JSX.Element {
           </select>
         </div>
         <div class="field more-field">
+          <label class="label" for="busca-preco-min">
+            Preço a partir de (R$)
+          </label>
+          <input
+            class="input"
+            id="busca-preco-min"
+            name="preco_min"
+            type="text"
+            inputmode="decimal"
+            value={values.precoMin}
+            maxlength="20"
+            placeholder="Ex.: 200.000"
+            {...priceProps}
+          />
+        </div>
+        <div class="field more-field">
           <label class="label" for="busca-preco">
             Preço até (R$)
           </label>
@@ -308,8 +534,43 @@ function SearchForm({ values }: { values: SearchValues }): JSX.Element {
             value={values.preco}
             maxlength="20"
             placeholder="Ex.: 450.000"
+            {...priceProps}
           />
         </div>
+        <CountSelect
+          id="busca-quartos"
+          name="quartos"
+          label="Quartos (mínimo)"
+          value={values.quartos}
+        />
+        <CountSelect id="busca-vagas" name="vagas" label="Vagas (mínimo)" value={values.vagas} />
+        <CountSelect
+          id="busca-hospedes"
+          name="hospedes"
+          label="Hóspedes na temporada"
+          value={values.hospedes}
+          options={GUEST_CHOICES}
+        />
+        {hoodField ? (
+          <fieldset class="field field-hoods more-field">
+            <legend class="label">Bairros</legend>
+            <div class="hood-list">
+              {hoods.map((hood) => (
+                <label class="check">
+                  <input
+                    type="checkbox"
+                    name="bairro"
+                    value={hood.slug}
+                    checked={values.bairros.includes(hood.slug)}
+                  />
+                  <span safe>{hood.label}</span>
+                </label>
+              ))}
+            </div>
+          </fieldset>
+        ) : (
+          ""
+        )}
         <div class="search-checks more-field">
           <label class="check">
             <input
@@ -340,14 +601,21 @@ const resultCount = (count: number) =>
 /** Filtros ativos, cada um com o link que o tira da busca. */
 function FilterChips({
   values,
-  bairroName,
+  bairroNames,
 }: {
   values: SearchValues;
-  bairroName: string | undefined;
+  bairroNames: Map<string, string>;
 }): JSX.Element {
   const chips: { label: string; without: SearchValues }[] = [];
-  if (values.bairro && bairroName) {
-    chips.push({ label: bairroName, without: { ...values, bairro: "" } });
+  // Cada bairro tem o seu chip: tirar um deixa os outros (#235).
+  for (const bairro of values.bairros) {
+    const name = bairroNames.get(bairro);
+    if (name) {
+      chips.push({
+        label: name,
+        without: { ...values, bairros: values.bairros.filter((item) => item !== bairro) },
+      });
+    }
   }
   if (isOfferPurpose(values.finalidade)) {
     chips.push({
@@ -359,9 +627,34 @@ function FilterChips({
     chips.push({ label: PROPERTY_TYPE_LABELS[values.tipo], without: { ...values, tipo: "" } });
   }
   if (values.local) chips.push({ label: values.local, without: { ...values, local: "" } });
+  const minPrice = values.precoMin ? parsePriceCents(values.precoMin) : null;
+  if (minPrice !== null) {
+    chips.push({
+      label: `A partir de ${formatPrice(minPrice)}`,
+      without: { ...values, precoMin: "" },
+    });
+  }
   const maxPrice = values.preco ? parsePriceCents(values.preco) : null;
   if (maxPrice !== null) {
     chips.push({ label: `Até ${formatPrice(maxPrice)}`, without: { ...values, preco: "" } });
+  }
+  if (values.quartos) {
+    chips.push({
+      label: `${values.quartos}+ ${values.quartos === "1" ? "quarto" : "quartos"}`,
+      without: { ...values, quartos: "" },
+    });
+  }
+  if (values.vagas) {
+    chips.push({
+      label: `${values.vagas}+ ${values.vagas === "1" ? "vaga" : "vagas"}`,
+      without: { ...values, vagas: "" },
+    });
+  }
+  if (values.hospedes) {
+    chips.push({
+      label: `${values.hospedes}+ ${values.hospedes === "1" ? "hóspede" : "hóspedes"}`,
+      without: { ...values, hospedes: "" },
+    });
   }
   if (values.financiamento) {
     chips.push({
@@ -388,6 +681,31 @@ function FilterChips({
         Limpar filtros
       </a>
     </div>
+  );
+}
+
+/**
+ * Ordem dos resultados (#235): links que mantêm os filtros, então funcionam
+ * sem JavaScript. A ordem atual leva `aria-current`.
+ */
+function SortLinks({ values }: { values: SearchValues }): JSX.Element {
+  return (
+    <nav class="sort-links" aria-label="Ordenar resultados">
+      <span class="t2 small">Ordenar por</span>
+      <ul>
+        {SORT_LABELS.map(([code, label]) => (
+          <li>
+            <a
+              href={searchUrl({ ...values, ordem: code })}
+              aria-current={values.ordem === code ? "true" : undefined}
+              safe
+            >
+              {label}
+            </a>
+          </li>
+        ))}
+      </ul>
+    </nav>
   );
 }
 
@@ -490,7 +808,7 @@ function HeroMedia({
         <a class="hero-tag" href={listingUrl(latest.id)}>
           <b safe>{latest.property.title}</b>
           <span class="t2 num" safe>
-            {formatOfferPrice(latest.featured.purpose, latest.featured.priceCents)}
+            {offerPriceLabel(latest.featured.purpose, latest.featured.priceCents)}
           </span>
         </a>
       ) : (
@@ -535,7 +853,9 @@ function HomeContent({
   offers,
   list,
   solo,
+  hoods,
 }: {
+  hoods: HoodChoice[];
   identity: SiteIdentity;
   /** Todos os imóveis no ar, para o topo e os atalhos por tipo. */
   offers: PublicListing[];
@@ -578,7 +898,7 @@ function HomeContent({
             </p>
             <h1 safe>{headline(identity)}</h1>
             <p class="lead show-wide">Diga o que procura:</p>
-            <SearchForm values={EMPTY_SEARCH} />
+            <SearchForm values={EMPTY_SEARCH} hoods={hoods} />
           </div>
         </div>
       </section>
@@ -589,6 +909,7 @@ function HomeContent({
             <h2 id="recentes">Imóveis recentes</h2>
             {list.pages > 1 ? <span class="t2 num" safe>{`${list.total} imóveis`}</span> : ""}
           </div>
+          <SortLinks values={EMPTY_SEARCH} />
           <OfferGrid offers={list.items} />
           <ListPages list={list} values={EMPTY_SEARCH} />
         </div>
@@ -604,19 +925,25 @@ function HomeContent({
 function ResultsContent({
   identity,
   values,
-  bairroName,
+  bairroNames,
+  hoods,
   list,
   filtered,
   invalid,
+  priceError,
   alert,
 }: {
   identity: SiteIdentity;
   values: SearchValues;
-  bairroName: string | undefined;
+  /** Nome de cada bairro marcado, pelo endereço. */
+  bairroNames: Map<string, string>;
+  hoods: HoodChoice[];
   list: PageSlice<PublicListing>;
   /** false: todos os imóveis, da segunda página em diante. */
   filtered: boolean;
   invalid: boolean;
+  /** Preço a partir de maior que o preço até (#235): a mensagem no lugar da lista. */
+  priceError: boolean;
   /** Bloco do alerta de imóvel novo na busca sem resultado (#175); null: não oferecido. */
   alert: AlertFormState | null;
 }): JSX.Element {
@@ -628,14 +955,29 @@ function ResultsContent({
           <Icon name="alert" />
           <span>A busca tem um filtro inválido. Escolha os filtros de novo.</span>
         </div>
-        <SearchForm values={EMPTY_SEARCH} />
+        <SearchForm values={EMPTY_SEARCH} hoods={hoods} />
       </div>
     );
   }
-  const title = resultsTitle(values, bairroName);
+  if (priceError) {
+    return (
+      <div class="wrap page-body stack">
+        <h1>Buscar imóveis</h1>
+        <div class="alert alert-err" role="alert" id="busca-preco-erro">
+          <Icon name="alert" />
+          <span>
+            O preço a partir de é maior que o preço até. Ajuste os valores e busque de novo.
+          </span>
+        </div>
+        <SearchForm values={values} hoods={hoods} priceError />
+      </div>
+    );
+  }
+  const bairroList = [...bairroNames.values()];
+  const title = resultsTitle(values, bairroList);
   return (
     <div class="wrap page-body">
-      <SearchForm values={values} />
+      <SearchForm values={values} hoods={hoods} />
       <div class="results-bar" id={LIST_ID}>
         <div class="stack">
           <h1 safe>{title}</h1>
@@ -645,8 +987,9 @@ function ResultsContent({
               : "Nenhum imóvel encontrado com esses filtros."}
           </p>
         </div>
-        {filtered ? <FilterChips values={values} bairroName={bairroName} /> : ""}
+        {filtered ? <FilterChips values={values} bairroNames={bairroNames} /> : ""}
       </div>
+      {list.total > 1 ? <SortLinks values={values} /> : ""}
       {list.total > 0 ? (
         <>
           <OfferGrid
@@ -683,6 +1026,49 @@ function ResultsContent({
 }
 
 /**
+ * Bairros para marcar na busca (#235): os que têm imóvel no ar, mais os já
+ * marcados (a busca não os perde), por nome. Nomes iguais em municípios
+ * diferentes ganham o município no texto.
+ */
+async function hoodChoices(db: Database, selected: Map<string, string>): Promise<HoodChoice[]> {
+  const listed = await listPublicNeighborhoods(db);
+  const choices = listed.map((item) => ({
+    slug: item.slug,
+    name: item.name,
+    city: item.city.name,
+  }));
+  for (const [slug, name] of selected) {
+    if (!choices.some((choice) => choice.slug === slug)) choices.push({ slug, name, city: "" });
+  }
+  const count = new Map<string, number>();
+  for (const choice of choices) count.set(choice.name, (count.get(choice.name) ?? 0) + 1);
+  return choices.map((choice) => ({
+    slug: choice.slug,
+    label:
+      (count.get(choice.name) ?? 0) > 1 && choice.city
+        ? `${choice.name} (${choice.city})`
+        : choice.name,
+  }));
+}
+
+/**
+ * Campos da busca que o alerta não guarda, na querystring, para o formulário do
+ * alerta devolvê-los: depois de criar o alerta, a página volta à mesma busca.
+ */
+function alertCarry(values: SearchValues): string {
+  const params = new URLSearchParams();
+  if (values.precoMin) params.set("preco_min", values.precoMin);
+  if (values.quartos) params.set("quartos", values.quartos);
+  if (values.vagas) params.set("vagas", values.vagas);
+  if (values.hospedes) params.set("hospedes", values.hospedes);
+  if (values.ordem) params.set("ordem", values.ordem);
+  if (values.bairros.length > 1) {
+    for (const bairro of values.bairros) params.append("bairro", bairro);
+  }
+  return params.toString();
+}
+
+/**
  * Página inicial do site público (ADR-008): chamada, busca por finalidade, tipo
  * e localidade (#20), imóveis recentes e o corretor. Com filtros, mostra os
  * resultados. Cada imóvel aparece uma vez, com as ofertas publicadas e
@@ -695,33 +1081,52 @@ export const homeRoutes: FastifyPluginAsyncTypebox<HomeOptions> = async (app, op
     { schema: { querystring: SearchQuery }, attachValidation: true },
     async (request, reply) => {
       let search = request.validationError ? null : parseSearch(request.query);
-      // Bairro fora da lista (link antigo ou editado): filtro inválido, como os outros.
-      const bairroName = search?.values.bairro
-        ? await neighborhoodNameBySlug(opts.db, search.values.bairro)
-        : undefined;
-      if (search?.values.bairro && !bairroName) {
+      // Bairros fora da lista (link antigo ou editado): filtro inválido, como os outros.
+      const names = search ? await neighborhoodNamesBySlugs(opts.db, search.values.bairros) : null;
+      const unknown = search?.values.bairros.filter((bairro) => !names?.has(bairro)) ?? [];
+      if (search && unknown.length > 0) {
         // Endereço antigo do bairro (#274): a mesma busca, com o atual.
-        const current = await currentNeighborhoodSlug(opts.db, search.values.bairro);
-        if (current) {
-          const query = new URLSearchParams(request.query as Record<string, string>);
-          query.set("bairro", current);
+        const renamed = new Map<string, string>();
+        for (const bairro of unknown) {
+          const current = await currentNeighborhoodSlug(opts.db, bairro);
+          if (current) renamed.set(bairro, current);
+        }
+        if (renamed.size === unknown.length) {
+          const query = new URLSearchParams();
+          for (const [key, value] of Object.entries(request.query)) {
+            for (const item of Array.isArray(value) ? value : [value]) {
+              query.append(key, key === "bairro" ? (renamed.get(item) ?? item) : String(item));
+            }
+          }
           return reply.header("cache-control", "no-cache").redirect(`/?${query}`, 301);
         }
         search = null;
       }
       const values = search?.values ?? EMPTY_SEARCH;
+      // Os bairros marcados, com o nome da lista, na ordem em que vieram.
+      const bairroNames = new Map<string, string>();
+      for (const bairro of values.bairros) {
+        const name = names?.get(bairro);
+        if (name) bairroNames.set(bairro, name);
+      }
       const filtered = Boolean(
         values.finalidade ||
           values.tipo ||
           values.local ||
           values.financiamento ||
           values.animais ||
-          values.bairro ||
-          values.preco,
+          values.bairros.length > 0 ||
+          values.preco ||
+          values.precoMin ||
+          values.quartos ||
+          values.vagas ||
+          values.hospedes,
       );
-      const [identity, offers] = await Promise.all([
+      const priceError = search?.priceRangeError ?? false;
+      const [identity, offers, hoods] = await Promise.all([
         opts.site.identity(),
-        search ? listPublishedListings(opts.db, search.filters) : [],
+        search && !priceError ? listPublishedListings(opts.db, search.filters, search.sort) : [],
+        hoodChoices(opts.db, bairroNames),
       ]);
 
       // Página além da última (o imóvel saiu do ar, link antigo): leva à última que existe.
@@ -733,9 +1138,12 @@ export const homeRoutes: FastifyPluginAsyncTypebox<HomeOptions> = async (app, op
       // com algum critério do alerta e com o e-mail de envio, sem o qual ninguém confirmaria.
       // Financiamento e animais não são critérios do alerta (ADR-011): com eles
       // marcados, o alerta avisaria de imóveis que a busca recusa, então não aparece.
+      // Quartos, vagas, preço a partir de e mais de um bairro (#235) e hóspedes
+      // (#241) também não são critérios dele; o bloco aparece e avisa quais ficam de fora.
       let alert: AlertFormState | null = null;
       if (
         search &&
+        !priceError &&
         filtered &&
         !values.financiamento &&
         !values.animais &&
@@ -746,7 +1154,7 @@ export const homeRoutes: FastifyPluginAsyncTypebox<HomeOptions> = async (app, op
           finalidade: values.finalidade,
           tipo: values.tipo,
           local: values.local,
-          bairro: values.bairro,
+          bairro: values.bairros.length === 1 ? (values.bairros[0] ?? "") : "",
           preco: values.preco,
         };
         const resolved = await resolveAlertCriteria(opts.db, fields);
@@ -759,6 +1167,7 @@ export const homeRoutes: FastifyPluginAsyncTypebox<HomeOptions> = async (app, op
                   { secret: opts.secret, cap: opts.alertCap, clock: () => new Date() },
                   fields,
                   resolved.labels,
+                  { carry: alertCarry(values) },
                 );
         }
       }
@@ -775,7 +1184,7 @@ export const homeRoutes: FastifyPluginAsyncTypebox<HomeOptions> = async (app, op
 
       // Cada página tem título, descrição e endereço canônico próprios. O mapa
       // do site continua com a primeira: as outras são achadas pelos links.
-      const asResults = search !== null && (filtered || list.page > 1);
+      const asResults = search !== null && (filtered || list.page > 1 || values.ordem !== "");
       const pageSuffix = list.page > 1 ? `, página ${list.page}` : "";
 
       const content =
@@ -783,14 +1192,16 @@ export const homeRoutes: FastifyPluginAsyncTypebox<HomeOptions> = async (app, op
           <ResultsContent
             identity={identity}
             values={values}
-            bairroName={bairroName}
+            bairroNames={bairroNames}
+            hoods={hoods}
             list={list}
             filtered={filtered}
             invalid={!search}
+            priceError={priceError}
             alert={alert}
           />
         ) : (
-          <HomeContent identity={identity} offers={offers} list={list} solo={solo} />
+          <HomeContent identity={identity} offers={offers} list={list} solo={solo} hoods={hoods} />
         );
 
       const html = await (
@@ -798,7 +1209,7 @@ export const homeRoutes: FastifyPluginAsyncTypebox<HomeOptions> = async (app, op
           identity={identity}
           title={
             asResults
-              ? `${resultsTitle(values, bairroName)}${pageSuffix} · ${identity.name}`
+              ? `${resultsTitle(values, [...bairroNames.values()])}${pageSuffix} · ${identity.name}`
               : identity.name
           }
           current="imoveis"
@@ -806,11 +1217,12 @@ export const homeRoutes: FastifyPluginAsyncTypebox<HomeOptions> = async (app, op
             description: homeDescription(
               identity,
               asResults ? values : undefined,
-              bairroName,
+              [...bairroNames.values()],
               pageSuffix,
             ),
             siteName: identity.name,
-            canonical: new URL(searchUrl(values, list.page), opts.baseUrl).href,
+            // A ordem não muda o conjunto: o endereço canônico não a leva.
+            canonical: new URL(searchUrl(values, list.page, false), opts.baseUrl).href,
             ogImage,
             ogImageAlt: list.items[0]
               ? `Foto principal: ${list.items[0].property.title}`
@@ -833,7 +1245,7 @@ export const homeRoutes: FastifyPluginAsyncTypebox<HomeOptions> = async (app, op
         </PublicPage>
       );
       return reply
-        .code(search ? 200 : 400)
+        .code(search && !priceError ? 200 : 400)
         .type("text/html; charset=utf-8")
         .send(html);
     },

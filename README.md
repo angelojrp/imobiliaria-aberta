@@ -13,6 +13,7 @@ A validação inicial será um piloto com corretores independentes e pequenas im
 | [Roteiro de atualização](docs/guides/updating.md) | Como passar para uma versão nova sem perder banco e fotos |
 | [Guia do VPS](docs/guides/docker.md) | Instalação por Docker Compose num servidor próprio, com backup, atualização e volta de versão |
 | [O que a instalação busca e envia](docs/guides/privacy.md) | Cada comunicação do site com serviços de fora, o que vai nela e como desligar |
+| [Painel no celular](docs/guides/painel-no-celular.md) | Instalar o painel como aplicativo, entrar nele, receber os avisos de contato novo e o que muda em relação ao navegador |
 | [Decisões (ADRs)](docs/adr/README.md) | Por que cada escolha de arquitetura foi feita |
 | [Blueprints](architecture/blueprint-fastify-single-site.yaml) e [handbooks](architecture/handbook/README.md) | Regras normativas por escopo e guias práticos para codificar |
 | [Pesquisa](docs/research/competitors.md), [padrões](docs/research/existing-standards.md) e [mapeamento VRSync e RESO](docs/research/vrsync-reso-mapping.md) | Referências de produto, formatos de dados a estudar e como os dados do projeto se traduzem neles |
