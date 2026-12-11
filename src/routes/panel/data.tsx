@@ -262,6 +262,7 @@ export const dataPanelRoutes: FastifyPluginAsyncTypebox<DataPanelOptions> = asyn
       try {
         report = await importArchive(db, storage, upload.path, {
           replaceIdentity: request.body.identidade === "1",
+          variants: request.server.photoVariants,
         });
       } catch (error) {
         if (error instanceof ImportRejected) {

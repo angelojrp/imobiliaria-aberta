@@ -3,6 +3,7 @@ import { and, asc, eq, inArray } from "drizzle-orm";
 import type { Database } from "../db/client.js";
 import { offers, properties, propertyPhotos } from "../db/schema.js";
 import { IMAGE_EXTENSIONS, type ImageFormat, type SanitizedImage } from "../media/images.js";
+import type { StoredPhoto, VariantPregenerator } from "../media/pregenerate.js";
 import { type MediaStorage, newStorageKey } from "../media/storage.js";
 import { deleteWithVariants, PHOTO_VARIANTS } from "../media/variants.js";
 
@@ -101,6 +102,11 @@ async function storeAll(storage: MediaStorage, images: SanitizedImage[]): Promis
   }
 }
 
+/** Dados da foto gravada para a geração das variantes. */
+function storedPhoto(key: string, image: SanitizedImage): StoredPhoto {
+  return { key, format: image.format, width: image.width, height: image.height };
+}
+
 /** Apaga as originais e as variantes já geradas: nada fica órfão no armazenamento. */
 async function removeFiles(storage: MediaStorage, keys: string[]): Promise<void> {
   for (const key of keys) await deleteWithVariants(storage, key, PHOTO_VARIANTS);
@@ -114,6 +120,7 @@ export async function addPhotos(
   storage: MediaStorage,
   propertyId: string,
   images: SanitizedImage[],
+  variants?: VariantPregenerator,
 ): Promise<AddPhotosResult> {
   const keys = await storeAll(storage, images);
   // Até a transação confirmar a inclusão, os arquivos gravados são descartáveis.
@@ -144,6 +151,10 @@ export async function addPhotos(
   } finally {
     if (result !== "added") await removeFiles(storage, keys);
   }
+  // Só depois de confirmada a inclusão: a geração não atrasa a resposta (#388).
+  if (result === "added") {
+    variants?.schedule(images.map((image, index) => storedPhoto(keys[index] as string, image)));
+  }
   return result;
 }
 
@@ -154,6 +165,7 @@ export async function replacePhoto(
   propertyId: string,
   photoId: string,
   image: SanitizedImage,
+  variants?: VariantPregenerator,
 ): Promise<boolean> {
   const [key] = await storeAll(storage, [image]);
   let oldKey: string | null = null;
@@ -184,6 +196,7 @@ export async function replacePhoto(
     // Sem troca, o arquivo novo sai; com troca, sai o antigo, com as variantes.
     await removeFiles(storage, [oldKey ?? (key as string)]);
   }
+  if (oldKey !== null) variants?.schedule([storedPhoto(key as string, image)]);
   return oldKey !== null;
 }
 

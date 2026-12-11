@@ -1,7 +1,9 @@
 import jpeg from "jpeg-js";
 import pngjs from "pngjs";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
+import { createBackgroundTasks } from "../src/contacts/background.js";
 import { sanitizeImage } from "../src/media/images.js";
+import { createVariantPregenerator } from "../src/media/pregenerate.js";
 import type { MediaStorage } from "../src/media/storage.js";
 import {
   applyOrientation,
@@ -178,5 +180,98 @@ describe("versões reduzidas", () => {
     await expect(ensureVariant(storage, huge, "480", PHOTO_VARIANTS["480"])).rejects.toBeInstanceOf(
       VariantError,
     );
+  });
+});
+
+describe("geração das variantes em segundo plano (#388)", () => {
+  const log = () => ({ warn: vi.fn(), error: vi.fn() });
+
+  /** Armazenamento que conta as gravações de cada chave. */
+  class CountingStorage extends MemoryStorage {
+    readonly puts = new Map<string, number>();
+    override async put(key: string, data: Buffer) {
+      this.puts.set(key, (this.puts.get(key) ?? 0) + 1);
+      await super.put(key, data);
+    }
+  }
+
+  async function storedJpeg(storage: MediaStorage) {
+    const original = sanitized(gradientJpeg(900, 600));
+    await storage.put(KEY, original.data);
+    return { key: KEY, format: "jpeg" as const, width: 900, height: 600 };
+  }
+
+  it("gera todas as variantes da foto sem atrasar quem agendou", async () => {
+    const storage = new MemoryStorage();
+    const background = createBackgroundTasks();
+    const image = await storedJpeg(storage);
+    const variants = createVariantPregenerator({ background, storage, log: log() });
+
+    variants.schedule([image]);
+    // Agendar devolve na hora: nenhuma variante foi gravada ainda.
+    expect([...storage.files.keys()]).toEqual([KEY]);
+
+    await background.settled();
+    const expected = Object.entries(PHOTO_VARIANTS).map(([name, spec]) =>
+      variantKey(KEY, name, spec, "jpeg"),
+    );
+    expect([...storage.files.keys()].sort()).toEqual([KEY, ...expected].sort());
+  });
+
+  it("um pedido durante a geração em segundo plano não gera o arquivo duas vezes", async () => {
+    const storage = new CountingStorage();
+    const background = createBackgroundTasks();
+    const image = await storedJpeg(storage);
+    const variants = createVariantPregenerator({ background, storage, log: log() });
+
+    variants.schedule([image]);
+    const [a, b] = await Promise.all([
+      ensureVariant(storage, image, "160", PHOTO_VARIANTS["160"]),
+      ensureVariant(storage, image, "160", PHOTO_VARIANTS["160"]),
+    ]);
+    await background.settled();
+    expect(a?.data.equals(b?.data as Buffer)).toBe(true);
+    for (const [key, count] of storage.puts) expect({ key, count }).toEqual({ key, count: 1 });
+  });
+
+  it("falha na geração só vai para o log e a fila segue com as próximas fotos", async () => {
+    const storage = new MemoryStorage();
+    const background = createBackgroundTasks();
+    const logger = log();
+    const variants = createVariantPregenerator({ background, storage, log: logger });
+    const broken = "1c7c6f4e-1a2b-4c3d-8e9f-0123456789ab.jpg";
+    await storage.put(broken, Buffer.from("não é um JPEG"));
+    const huge = {
+      key: "2c7c6f4e-1a2b-4c3d-8e9f-0123456789ab.jpg",
+      format: "jpeg" as const,
+      width: 10_000,
+      height: VARIANT_MAX_PIXELS / 5_000,
+    };
+    const image = await storedJpeg(storage);
+
+    variants.schedule([{ key: broken, format: "jpeg", width: 10, height: 10 }, huge]);
+    variants.schedule([image]);
+    await background.settled();
+
+    expect(logger.warn).toHaveBeenCalledTimes(2);
+    expect(logger.error).not.toHaveBeenCalled();
+    // As originais continuam lá, e a foto válida ganhou as variantes.
+    expect(storage.files.get(broken)?.toString()).toBe("não é um JPEG");
+    expect(storage.files.has(variantKey(KEY, "480", PHOTO_VARIANTS["480"], "jpeg"))).toBe(true);
+    expect([...storage.files.keys()].filter((key) => key.startsWith(broken.slice(0, 36)))).toEqual([
+      broken,
+    ]);
+  });
+
+  it("não deixa variante órfã de uma foto excluída durante a geração", async () => {
+    const storage = new MemoryStorage();
+    const background = createBackgroundTasks();
+    const image = await storedJpeg(storage);
+    const variants = createVariantPregenerator({ background, storage, log: log() });
+
+    variants.schedule([image]);
+    await deleteWithVariants(storage, KEY, PHOTO_VARIANTS);
+    await background.settled();
+    expect(storage.files.size).toBe(0);
   });
 });

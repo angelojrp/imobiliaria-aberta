@@ -5,6 +5,7 @@ import jpeg from "jpeg-js";
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import { MAX_PHOTOS_PER_PROPERTY } from "../src/catalog/photos.js";
 import { offers, propertyPhotos } from "../src/db/schema.js";
+import { PHOTO_VARIANTS } from "../src/media/variants.js";
 import {
   browse,
   type CookieJar,
@@ -57,10 +58,13 @@ describe("fotos do anúncio", async () => {
   const mediaDir = config.MEDIA_DIR;
   let users: SeededUsers;
   afterAll(async () => {
+    await app.backgroundTasks.settled();
     await resetCatalogData(db);
     await app.close();
   });
   beforeEach(async () => {
+    // A geração das variantes do teste anterior termina antes de limpar o disco.
+    await app.backgroundTasks.settled();
     await resetCatalogData(db);
     await resetAuthData(db);
     mailer.messages.length = 0;
@@ -116,6 +120,16 @@ describe("fotos do anúncio", async () => {
   }
 
   const storedFiles = () => (existsSync(mediaDir) ? readdirSync(mediaDir) : []);
+  /** Só as originais, sem as versões reduzidas geradas em segundo plano (#388). */
+  const originals = () => storedFiles().filter((name) => /^[0-9a-f-]{36}\./.test(name));
+  /** Arquivos de uma foto: a original e as variantes (`<uuid>-<nome>.jpg`). */
+  const filesOf = (storageKey: string) =>
+    storedFiles().filter((name) => name.startsWith(storageKey.slice(0, 36)));
+  /** Variantes de PHOTO_VARIANTS de uma original JPEG, em ordem alfabética. */
+  const allVariants = (storageKey: string) =>
+    Object.keys(PHOTO_VARIANTS)
+      .map((name) => variantOf(storageKey, name))
+      .sort();
 
   it("exige sessão para enviar e para ver as fotos do painel", async () => {
     const jar = await loginWithLink(app, mailer, users.assistant.email);
@@ -255,7 +269,7 @@ describe("fotos do anúncio", async () => {
     expect(extra.body).toContain("O imóvel pode ter até 20 fotos e já tem 20.");
     expect(extra.body).toContain("Exclua alguma para enviar outra.");
     expect(await photosOf(id)).toHaveLength(20);
-    expect(storedFiles()).toHaveLength(20);
+    expect(originals()).toHaveLength(20);
   });
 
   it("escolhe a principal e muda a ordem; o site mostra a principal conforme a ordem salva", async () => {
@@ -321,7 +335,13 @@ describe("fotos do anúncio", async () => {
     expect(replaced).toMatchObject({ id: a.id, position: 1, format: "webp" });
     expect(replaced?.storageKey).not.toBe(a.storageKey);
     expect(second?.id).toBe(b.id);
-    expect(storedFiles().sort()).toEqual([replaced?.storageKey, b.storageKey].sort());
+    expect(originals().sort()).toEqual([replaced?.storageKey, b.storageKey].sort());
+    await app.backgroundTasks.settled();
+    // A original antiga sai com as variantes; a nova ganha as dela.
+    expect(filesOf(a.storageKey)).toEqual([]);
+    expect(filesOf(replaced?.storageKey as string)).toHaveLength(
+      1 + Object.keys(PHOTO_VARIANTS).length,
+    );
 
     const refused = await upload(jar, `/painel/imoveis/${id}/fotos/${a.id}/substituir`, [
       photo("desenho.svg", SVG, "foto"),
@@ -329,13 +349,13 @@ describe("fotos do anúncio", async () => {
     expect(refused.statusCode).toBe(400);
     expect(refused.body).toContain("desenho.svg: não é uma foto em JPEG, PNG ou WebP.");
     expect((await photosOf(id))[0]?.storageKey).toBe(replaced?.storageKey);
-    expect(storedFiles()).toHaveLength(2);
+    expect(originals()).toHaveLength(2);
 
     const missing = await upload(jar, `/painel/imoveis/${id}/fotos/${MISSING_ID}/substituir`, [
       photo("nova.jpg", JPEG, "foto"),
     ]);
     expect(missing.headers.location).toBe("/painel/imoveis?aviso=nao-encontrado");
-    expect(storedFiles()).toHaveLength(2);
+    expect(originals()).toHaveLength(2);
   });
 
   it("exclui uma foto, renumera as demais e apaga o arquivo", async () => {
@@ -356,7 +376,9 @@ describe("fotos do anúncio", async () => {
       [c.id, 2],
     ]);
     expect(storedFiles()).not.toContain(a.storageKey);
-    expect(storedFiles()).toHaveLength(2);
+    expect(originals()).toHaveLength(2);
+    await app.backgroundTasks.settled();
+    expect(filesOf(a.storageKey)).toEqual([]);
 
     // Foto de outro imóvel não é alcançada pela URL deste.
     const other = await createListing(jar);
@@ -408,6 +430,11 @@ describe("fotos do anúncio", async () => {
     const [stored] = await photosOf(id);
     if (!stored) throw new Error("sem foto");
     expect([stored.width, stored.height]).toEqual([750, 1000]);
+    // As variantes são geradas em segundo plano depois do envio, sem pedido a /fotos (#388).
+    await app.backgroundTasks.settled();
+    expect(storedFiles().sort()).toEqual(
+      [stored.storageKey, ...allVariants(stored.storageKey)].sort(),
+    );
 
     // Rascunho: nem a original nem as variantes aparecem no site.
     expect((await app.inject({ url: `/fotos/${variantOf(stored.storageKey)}` })).statusCode).toBe(
@@ -445,7 +472,7 @@ describe("fotos do anúncio", async () => {
     // Segunda leitura vem do armazenamento, igual.
     const again = await app.inject({ url: `/fotos/${variantOf(stored.storageKey)}` });
     expect(again.rawPayload.length).toBeGreaterThan(0);
-    expect(storedFiles()).toHaveLength(1 + expected.length);
+    expect(storedFiles()).toHaveLength(1 + Object.keys(PHOTO_VARIANTS).length);
 
     // Nome de variante desconhecido: recusado pelo schema.
     expect(
@@ -458,9 +485,17 @@ describe("fotos do anúncio", async () => {
     ]);
     const [replaced] = await photosOf(id);
     if (!replaced) throw new Error("sem foto");
-    expect(storedFiles()).toEqual([replaced.storageKey]);
-    await app.inject({ url: `/fotos/${variantOf(replaced.storageKey)}` });
-    expect(storedFiles()).toHaveLength(2);
+    await app.backgroundTasks.settled();
+    expect(storedFiles().sort()).toEqual(
+      [replaced.storageKey, ...allVariants(replaced.storageKey)].sort(),
+    );
+
+    // Foto antiga, de antes da geração no envio: a variante nasce no primeiro pedido.
+    rmSync(join(mediaDir, variantOf(replaced.storageKey)));
+    const late = await app.inject({ url: `/fotos/${variantOf(replaced.storageKey)}` });
+    expect(late.statusCode).toBe(200);
+    expect(late.headers["content-type"]).toBe("image/jpeg");
+    expect(storedFiles()).toContain(variantOf(replaced.storageKey));
 
     // Excluir não deixa nada órfão.
     await post(jar, `/painel/imoveis/${id}/fotos/${replaced.id}/remover`);
