@@ -67,10 +67,11 @@ export { markNoticePending };
 /** Por quanto tempo a reserva de um envio vale; depois, outro processo pode reservar. */
 export const NOTICE_CLAIM_MS = 5 * 60 * 1000;
 /**
- * Recuo da marca d'água em relação à mudança mais recente avisada. Cobre a
- * gravação que já tinha a data mas ainda não estava confirmada no banco
- * quando a rodada leu as ofertas; o custo é repetir, no aviso seguinte, uma
- * oferta alterada nesses segundos (o aviso é só uma pista).
+ * Recuo da marca d'água em relação ao momento em que a rodada leu as ofertas
+ * (ou à mudança mais recente avisada, se for posterior). Cobre a gravação que
+ * já tinha a data mas ainda não estava confirmada no banco na leitura; o
+ * custo é repetir, uma vez, no aviso seguinte, uma oferta alterada nesses
+ * segundos (o aviso é só uma pista).
  */
 export const NOTICE_WATERMARK_MARGIN_MS = 5_000;
 /**
@@ -146,6 +147,9 @@ export async function changedOffersSince(db: Database, since: Date): Promise<Cha
       and(
         isNotNull(offers.publishedAt),
         inArray(offers.purpose, [...SHARED_PURPOSES]),
+        // A oferta fora do marketplace nunca vai no aviso; desmarcar a
+        // divulgação entra por feed_offer_changes (saveSharing).
+        eq(offers.shareOnMarketplace, true),
         or(gt(offers.updatedAt, since), gt(properties.updatedAt, since)),
       ),
     );
@@ -221,14 +225,16 @@ export function buildChangeNotices(
   for (let start = 0; start < changes.length; start += MAX_NOTICE_OFFER_IDS) {
     batches.push(changes.slice(start, start + MAX_NOTICE_OFFER_IDS));
   }
+  // Sem Math.max(...): com dezenas de milhares de datas, espalhar estoura a pilha.
   const latest = (dates: readonly Date[]) =>
-    new Date(Math.max(...dates.map((date) => date.getTime()))).toISOString();
+    new Date(dates.reduce((max, date) => Math.max(max, date.getTime()), 0)).toISOString();
   const { resetAt, advertiserAt } = marks;
   if (resetAt || batches.length > MAX_NOTICES_PER_ROUND) {
-    const occurredAt = latest([
-      ...changes.map((item) => item.changedAt),
-      ...[resetAt, advertiserAt].filter((date): date is Date => date instanceof Date),
-    ]);
+    const occurredAt = latest(
+      changes
+        .map((item) => item.changedAt)
+        .concat([resetAt, advertiserAt].filter((date): date is Date => date instanceof Date)),
+    );
     return [
       {
         version: PROTOCOL_VERSION,
@@ -379,6 +385,9 @@ export async function deliverNotices(
   if (connectionToken === null) return fail("token");
 
   const watermark = row.watermark ?? row.createdAt;
+  // Momento da leitura: uma gravação com data até ele menos a margem já está
+  // no banco, e a marca d'água pode passar dela (abaixo).
+  const readAt = new Date(Math.min(Date.now(), now.getTime()));
   const changes = await changedOffersSince(db, watermark);
   const { resetAt, advertiserAt } = row;
   const notices = buildChangeNotices(id, changes, { resetAt, advertiserAt });
@@ -408,8 +417,18 @@ export async function deliverNotices(
   const latest = [changes.at(-1)?.changedAt, resetAt]
     .filter((date): date is Date => date instanceof Date)
     .reduce<Date | undefined>((max, date) => (max && max > date ? max : date), undefined);
+  // A marca avança até a leitura menos a margem (ou até a mudança mais
+  // recente menos a margem, se ela for posterior), não só até a mudança
+  // mais recente: senão as ofertas avisadas por último voltariam em toda
+  // rodada seguinte, mesmo sem mudança nova.
   const watermarkTo = latest
-    ? new Date(Math.max(latest.getTime() - NOTICE_WATERMARK_MARGIN_MS, watermark.getTime()))
+    ? new Date(
+        Math.max(
+          latest.getTime() - NOTICE_WATERMARK_MARGIN_MS,
+          readAt.getTime() - NOTICE_WATERMARK_MARGIN_MS,
+          watermark.getTime(),
+        ),
+      )
     : null;
   await db
     .update(marketplaceConnections)
@@ -713,8 +732,9 @@ export class NoticeDispatcher {
       .catch((error: unknown) => {
         const { name } = error as { name?: string };
         this.deps.log.warn(`marketplace: falha ao preparar os avisos (${name ?? "erro"})`);
-        // Banco fora do ar, por exemplo: tenta de novo no próximo intervalo.
-        this.nextCheckAt = now.getTime() + NOTICE_POLL_INTERVAL_MS;
+        // Banco fora do ar, por exemplo: tenta de novo no próximo intervalo,
+        // pelo temporizador, para não depender de um novo acesso ao site.
+        this.schedule(new Date(now.getTime() + NOTICE_POLL_INTERVAL_MS), now);
       })
       .finally(() => {
         this.running = null;

@@ -6,7 +6,7 @@ import { Writable } from "node:stream";
 import { eq } from "drizzle-orm";
 import { Value } from "typebox/value";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
-import { marketplaceConnections, offers } from "../src/db/schema.js";
+import { marketplaceConnections, offers, properties } from "../src/db/schema.js";
 import { checkClientMetadata } from "../src/marketplace/client-metadata.js";
 import {
   activateConnectionKey,
@@ -16,6 +16,7 @@ import {
 import {
   buildChangeNotices,
   type ChangedOffer,
+  changedOffersSince,
   deliverNotices,
   dispatchNotices,
   MAX_NOTICES_PER_ROUND,
@@ -235,6 +236,16 @@ describe("conteúdo do aviso (#374)", () => {
     expect(built).toHaveLength(1);
     expect(built[0]?.type).toBe("catalog.reset");
     expect(Value.Check(ChangeNotice, built[0])).toBe(true);
+  });
+
+  it("um catálogo enorme de mudanças vira catalog.reset sem estourar a pilha", () => {
+    const changes = Array.from({ length: 200_000 }, (_, n) =>
+      change(n, n === 7 ? "2026-12-11T13:00:00.000Z" : undefined),
+    );
+    const built = buildChangeNotices("conexao-1", changes);
+    expect(built).toMatchObject([
+      { type: "catalog.reset", occurredAt: "2026-12-11T13:00:00.000Z" },
+    ]);
   });
 });
 
@@ -620,12 +631,15 @@ describe("despachante do aviso de mudança (#374)", async () => {
       expect((await row(connection.id)).noticeDueAt).toBeNull();
       expect(logs.join("\n")).toContain("falha ao preparar os avisos");
 
-      // Antes do intervalo, nada; depois dele, a marcação é gravada.
+      // Antes do intervalo, nada; depois dele, o temporizador grava a
+      // marcação, sem depender de um novo acesso ao site.
+      const retry = scheduled.at(-1);
+      expect(retry?.delayMs).toBe(MINUTE);
       own.trigger();
       await own.idle();
       expect((await row(connection.id)).noticeDueAt).toBeNull();
       advance(MINUTE);
-      own.trigger();
+      retry?.callback();
       await own.idle();
       expect((await row(connection.id)).noticeDueAt).not.toBeNull();
 
@@ -636,6 +650,48 @@ describe("despachante do aviso de mudança (#374)", async () => {
     } finally {
       await own.close();
     }
+  });
+
+  it("depois da entrega, uma rodada sem mudança nova não repete o aviso", async () => {
+    const { id, offerId } = await publishedListing();
+    const connection = await connect();
+    await dispatcher().idle();
+    // Mudança de 10 s atrás, depois da marca d'água: já fora da margem.
+    const now = Date.now();
+    await db
+      .update(properties)
+      .set({ updatedAt: new Date(now - 20_000) })
+      .where(eq(properties.id, id));
+    await db
+      .update(marketplaceConnections)
+      .set({ noticeWatermark: new Date(now - MINUTE) })
+      .where(eq(marketplaceConnections.id, connection.id));
+    await db
+      .update(offers)
+      .set({ updatedAt: new Date(now - 10_000) })
+      .where(eq(offers.id, offerId));
+    await markNoticePending(db, clock());
+    const later = new Date(clock().getTime() + 2 * MINUTE);
+    expect(await deliverNotices(deps, connection.id, later)).toBe("delivered");
+    expect(offerIdsOf(notices()[0])).toEqual([offerId]);
+
+    // Outro POST no painel, sem mexer na oferta: a pendência sai sem envio.
+    await markNoticePending(db, later);
+    expect(await deliverNotices(deps, connection.id, new Date(later.getTime() + 2 * MINUTE))).toBe(
+      "nothing",
+    );
+    expect(received).toHaveLength(1);
+  });
+
+  it("oferta fora do marketplace não vai no aviso", async () => {
+    const { offerId } = await publishedListing();
+    const connection = await connect();
+    const since = (await row(connection.id)).noticeWatermark ?? new Date(0);
+    await db
+      .update(offers)
+      .set({ shareOnMarketplace: false, updatedAt: new Date(since.getTime() + 1000) })
+      .where(eq(offers.id, offerId));
+    expect(await changedOffersSince(db, since)).toEqual([]);
   });
 
   it("sem oferta alterada, a pendência sai sem envio", async () => {
