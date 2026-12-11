@@ -5,6 +5,7 @@ import {
   ClientMetadata,
   type ClientRegion,
   EXTENSION_KEY,
+  FEED_NOTIFY_CAPABILITY,
   FEED_READ_SCOPE,
   KNOWN_CAPABILITIES,
   MAX_URL_LENGTH,
@@ -39,9 +40,15 @@ export interface AuthorizedClient {
   clientUri: string;
   policyUri: string;
   region: Static<typeof ClientRegion> | null;
-  /** Capacidades declaradas que a instalação conhece (hoje, só feed.read). */
+  /** Capacidades declaradas que a instalação conhece (feed.read e feed.notify). */
   capabilities: string[];
   statusEndpoint: string;
+  /**
+   * Endereço do aviso de mudança (ADR-023, #374), já conferido na origem do
+   * client_id. Só existe quando o documento declara o webhook_endpoint e a
+   * capacidade feed.notify; senão, null (e ausente nos pedidos gravados antes).
+   */
+  webhookEndpoint?: string | null;
 }
 
 /**
@@ -145,20 +152,27 @@ export function checkClientMetadata(
     ...metadata.redirect_uris,
     extension.connection_status_endpoint,
     ...(metadata.logo_uri === undefined ? [] : [metadata.logo_uri]),
+    // O aviso leva o connection_token: o endereço fica na origem do client_id
+    // mesmo quando o documento não declara feed.notify.
+    ...(extension.webhook_endpoint === undefined ? [] : [extension.webhook_endpoint]),
   ];
   if (!sameOrigin.every((url) => inOrigin(url, origin)) || !httpsUrl(metadata.policy_uri)) {
     return { reason: "origin" };
   }
   if (!metadata.redirect_uris.includes(redirectUri)) return { reason: "redirect-uri" };
   const known = new Set<string>(KNOWN_CAPABILITIES);
+  const capabilities = extension.capabilities.filter((item) => known.has(item));
   return {
     client: {
       name: metadata.client_name,
       clientUri: metadata.client_uri,
       policyUri: metadata.policy_uri,
       region: extension.region ?? null,
-      capabilities: extension.capabilities.filter((item) => known.has(item)),
+      capabilities,
       statusEndpoint: extension.connection_status_endpoint,
+      webhookEndpoint: capabilities.includes(FEED_NOTIFY_CAPABILITY)
+        ? (extension.webhook_endpoint ?? null)
+        : null,
     },
     scope: metadata.scope,
   };

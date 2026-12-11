@@ -51,6 +51,7 @@ Fica de fora o que pertence à instalação ou a quem acessa o painel:
 | Usuários, sessões, passkeys e contas | Cada instalação cria os próprios acessos; a passkey é ligada ao domínio. |
 | E-mail de envio | A senha é cifrada com o `AUTH_SECRET` da instalação. |
 | Chaves do marketplace, dos portais, da agenda no celular e do relatório ao proprietário | São credenciais da instalação; quem usa gera outras no site novo. |
+| Chaves de envio dos avisos no celular e os aparelhos ativados (#234) | A inscrição de cada aparelho vale só para o par de chaves e o endereço desta instalação ([ADR-022 §4](adr-022-avisos-no-celular.md#4-chaves)); no site novo, cada pessoa ativa de novo. |
 | Estatísticas e preferências do resumo semanal | Contadores e escolhas da instalação; não fazem parte do catálogo. |
 | Acesso dos agentes de IA ligado ou desligado (#30) | O site de destino decide por conta própria. A escolha de cada oferta (`shareWithAgents`) vai desde a 1.4. |
 | Dados pessoais de terceiros: contatos dos anúncios, visitas da agenda, inscritos em alertas e proprietários | O consentimento e a base legal do [ADR-011](adr-011-dados-pessoais-de-terceiros.md) cobrem o uso nesta instalação, com prazo de guarda e exclusão pelo titular que o pacote não carrega. Levá-los pede revisão deste ADR. A exceção é o cliente da demanda (nome, contato e observações), que vai desde a 1.1 ([ADR-013 §5](adr-013-demandas-de-compra-ou-aluguel.md#5-portabilidade)); a questão em aberto está nos riscos daquele ADR. |

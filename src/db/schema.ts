@@ -169,6 +169,53 @@ export const weeklyDigests = mysqlTable("weekly_digests", {
 });
 
 /**
+ * Avisos de contato novo (#232), por pessoa. Sem linha, o aviso por e-mail
+ * fica ligado. O aviso no celular (#234) não tem coluna aqui: ele é ligado por
+ * aparelho, em `push_subscriptions`.
+ */
+export const contactAlertPreferences = mysqlTable("contact_alert_preferences", {
+  userId: varchar("user_id", { length: 36 })
+    .primaryKey()
+    .references(() => users.id, { onDelete: "cascade" }),
+  /** Receber o aviso por e-mail. */
+  email: boolean("email").notNull(),
+  updatedAt: datetime("updated_at", { fsp: 3 }).notNull(),
+});
+
+/**
+ * Aparelhos que recebem o aviso de contato novo pela notificação do navegador
+ * (#234, ADR-022): uma linha por sessão do painel em que a pessoa tocou em
+ * "Receber avisos neste celular". O endereço (`endpoint`) e a chave `p256dh`
+ * vêm do navegador; o segredo `auth` fica cifrado com encryptSecret. A linha
+ * some com a sessão (sair, encerrar a sessão) e com o usuário (remover o
+ * acesso), em cascata. Não entra na exportação.
+ */
+export const pushSubscriptions = mysqlTable(
+  "push_subscriptions",
+  {
+    id: varchar("id", { length: 36 }).primaryKey(),
+    userId: varchar("user_id", { length: 36 })
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    /** Sessão do painel naquele aparelho; no máximo um aparelho por sessão. */
+    sessionId: varchar("session_id", { length: 36 })
+      .notNull()
+      .unique()
+      .references(() => sessions.id, { onDelete: "cascade" }),
+    /** Endereço do aparelho no serviço de notificação do navegador (lista fechada de serviços). */
+    endpoint: text("endpoint").notNull(),
+    /** SHA-256 do endereço, em hexadecimal: um aparelho tem uma linha só. */
+    endpointHash: char("endpoint_hash", { length: 64 }).notNull().unique(),
+    /** Chave pública ECDH do aparelho, em base64url (65 bytes). */
+    p256dh: varchar("p256dh", { length: 100 }).notNull(),
+    /** Segredo de autenticação do aparelho, cifrado (formato de encryptSecret). */
+    authEncrypted: varchar("auth_encrypted", { length: 255 }).notNull(),
+    createdAt: datetime("created_at", { fsp: 3 }).notNull(),
+  },
+  (table) => [index("push_subscriptions_user_id_idx").on(table.userId)],
+);
+
+/**
  * Novidades já lidas (ADR-014 §4, #204), por pessoa. A marca fica só no banco
  * da instalação e nada sobre leitura sai dela. item_id é o id do item no feed;
  * ao guardar um feed novo, as marcas de itens que saíram dele são apagadas.
@@ -260,6 +307,50 @@ export const marketplaceConnections = mysqlTable(
      * (5 minutos por conexão); depois do status_checked_at, a consulta falhou.
      */
     statusAttemptedAt: datetime("status_attempted_at", { fsp: 3 }),
+    /**
+     * Endereço do aviso de mudança (ADR-023, #374): o webhook_endpoint do
+     * documento do cliente, na origem do client_id, guardado só quando o
+     * último consentimento trouxe também a capacidade feed.notify. Null: a
+     * conexão não recebe aviso (manual, migrada ou marketplace sem o aviso).
+     */
+    webhookEndpoint: varchar("webhook_endpoint", { length: 2000 }),
+    /**
+     * Pendência do aviso (src/marketplace/notices.ts). Prazo do próximo envio
+     * (60 s depois da última mudança, com teto de 5 min desde a primeira, ou
+     * o da nova tentativa); null = nada pendente.
+     */
+    noticeDueAt: datetime("notice_due_at", { fsp: 3 }),
+    /** Primeira mudança ainda não avisada: o teto de 5 min conta daqui. */
+    noticePendingSince: datetime("notice_pending_since", { fsp: 3 }),
+    /** Última mudança marcada; depois da reserva, a mudança fica para o aviso seguinte. */
+    noticeChangedAt: datetime("notice_changed_at", { fsp: 3 }),
+    /**
+     * Marca d'água: o aviso leva as ofertas alteradas depois dela. Só avança
+     * quando o marketplace responde 2xx.
+     */
+    noticeWatermark: datetime("notice_watermark", { fsp: 3 }),
+    /** Falhas seguidas desde o último envio entregue; escolhe a espera da nova tentativa. */
+    noticeAttempts: smallint("notice_attempts", { unsigned: true }).notNull().default(0),
+    /** Reserva do envio (UPDATE condicional): token aleatório de quem envia e até quando vale. */
+    noticeClaim: char("notice_claim", { length: 36 }),
+    noticeClaimedUntil: datetime("notice_claimed_until", { fsp: 3 }),
+    /** Último aviso entregue (2xx) e última falha, com o código dela (nunca o erro bruto). */
+    noticeDeliveredAt: datetime("notice_delivered_at", { fsp: 3 }),
+    noticeFailedAt: datetime("notice_failed_at", { fsp: 3 }),
+    noticeFailure: varchar("notice_failure", { length: 40 }),
+    /**
+     * Avisos explícitos pendentes (#375; src/marketplace/notice-marks.ts), com
+     * o momento da marcação; a rodada só limpa a marca que leu, depois do 2xx.
+     * catalog.reset: importação, migração ou mudanças demais para listar.
+     */
+    noticeResetAt: datetime("notice_reset_at", { fsp: 3 }),
+    /** advertiser.changed: nome, CRECI, WhatsApp ou e-mail do site mudou. */
+    noticeAdvertiserAt: datetime("notice_advertiser_at", { fsp: 3 }),
+    /**
+     * connection.revoked: o dono desligou a conexão no painel. O despachante
+     * tenta uma vez e depois apaga o connection_token, entregue ou não.
+     */
+    noticeRevokeAt: datetime("notice_revoke_at", { fsp: 3 }),
     createdAt: datetime("created_at", { fsp: 3 }).notNull(),
     /** Última consulta aceita, gravada no máximo a cada alguns minutos. */
     lastUsedAt: datetime("last_used_at", { fsp: 3 }),
@@ -269,6 +360,24 @@ export const marketplaceConnections = mysqlTable(
     index("marketplace_credentials_revoked_at_idx").on(table.revokedAt),
     index("marketplace_credentials_origin_idx").on(table.origin),
   ],
+);
+
+/**
+ * Mudança no feed que a data de alteração não registra (#375): oferta
+ * apagada (a linha some), marcada ou desmarcada para o marketplace, ou com o
+ * município ou o bairro antigo ligado à lista. O aviso de mudança junta estas
+ * linhas às ofertas com updated_at depois da marca d'água de cada conexão.
+ * Uma linha por oferta, sem chave estrangeira (a oferta pode não existir
+ * mais); gravada só quando alguma conexão recebe aviso e apagada quando
+ * todas as marcas d'água passaram dela.
+ */
+export const feedOfferChanges = mysqlTable(
+  "feed_offer_changes",
+  {
+    offerId: varchar("offer_id", { length: 36 }).primaryKey(),
+    changedAt: datetime("changed_at", { fsp: 3 }).notNull(),
+  },
+  (table) => [index("feed_offer_changes_changed_at_idx").on(table.changedAt)],
 );
 
 /**
@@ -545,6 +654,16 @@ export const offers = mysqlTable(
     suretyInsurance: boolean("surety_insurance").notNull().default(false),
     securityDeposit: boolean("security_deposit").notNull().default(false),
     documentsOk: boolean("documents_ok").notNull().default(false),
+    /**
+     * Hospedagem da temporada (#241; null nas outras finalidades). O preço é a
+     * diária "a partir de". O máximo de hóspedes é obrigatório para publicar;
+     * os outros são opcionais. Datas, reservas e pagamento ficam fora do site.
+     */
+    maxGuests: smallint("max_guests", { unsigned: true }),
+    minNights: smallint("min_nights", { unsigned: true }),
+    cleaningFeeCents: bigint("cleaning_fee_cents", { mode: "number", unsigned: true }),
+    /** "Valores e regras": alta temporada, feriados, horários e regras da casa. */
+    seasonalRules: text("seasonal_rules"),
     status: varchar("status", { length: 12 }).$type<OfferStatus>().notNull(),
     /** Última publicação; null enquanto rascunho. */
     publishedAt: datetime("published_at", { fsp: 3 }),
@@ -984,7 +1103,7 @@ export const demands = mysqlTable(
   "demands",
   {
     id: varchar("id", { length: 36 }).primaryKey(),
-    /** "sale" (compra) ou "rent" (aluguel), os códigos da oferta. */
+    /** "sale" (compra), "rent" (aluguel) ou "seasonal" (temporada, #241), os códigos da oferta. */
     purpose: varchar("purpose", { length: 10 }).$type<OfferPurpose>().notNull(),
     /** Tipo de imóvel procurado; null = qualquer tipo. */
     propertyType: varchar("property_type", { length: 20 }).$type<PropertyType>(),

@@ -18,6 +18,9 @@ export const CONTACT_KIND_LABELS: Record<ContactKind, string> = {
   owner: "captação",
 };
 
+/** Âncora da seção "Avisos de contato novo" (#232) em Minha conta. */
+export const CONTACT_ALERT_SECTION = "avisos-de-contato";
+
 /** Melhor período para a visita ou o retorno. */
 export const CONTACT_PERIODS = ["morning", "afternoon", "saturday"] as const;
 export type ContactPeriod = (typeof CONTACT_PERIODS)[number];

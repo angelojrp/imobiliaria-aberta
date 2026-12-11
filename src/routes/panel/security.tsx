@@ -15,8 +15,10 @@ import {
   revokeSession,
   revokeSessions,
 } from "../../auth/users.js";
+import { readContactAlertPreference } from "../../contacts/new-contact-alert.js";
 import type { Database } from "../../db/client.js";
 import { readDigestPreference } from "../../pending/digest.js";
+import { countDevices } from "../../push/devices.js";
 import type { SiteSettings } from "../../site/settings.js";
 import { GOOGLE_REDIRECT, sendExternalRedirect } from "../../views/external-redirect.js";
 import {
@@ -40,8 +42,9 @@ import {
   PanelPage,
   panelShell,
 } from "../../views/panel.js";
-import { DigestSection } from "../../views/pending.js";
+import { ContactAlertSection, DigestSection } from "../../views/pending.js";
 import { PASSKEY_SCRIPTS } from "../assets.js";
+import { APP_INSTALL_PATH } from "./app-install.js";
 import { panelOf, ROLE_LABELS } from "./context.js";
 
 const removePasskey = (name: string | null): Confirmation => ({
@@ -60,6 +63,8 @@ const UNLINK_GOOGLE: Confirmation = {
 const NOTICES: Record<string, NoticeMessage> = {
   "resumo-ligado": ok("Você vai receber o resumo semanal toda segunda-feira."),
   "resumo-desligado": ok("Resumo semanal desligado."),
+  "avisos-ligados": ok("Você vai receber por e-mail o aviso de cada contato novo."),
+  "avisos-desligados": ok("Aviso de contato novo por e-mail desligado."),
   "sessao-encerrada": ok("Sessão encerrada."),
   "passkey-cadastrada": ok("Passkey cadastrada neste aparelho."),
   "passkey-removida": ok("Passkey removida."),
@@ -124,13 +129,16 @@ export const securityRoutes: FastifyPluginAsyncTypebox<SecurityOptions> = async 
 
   app.get("/", { schema: { querystring: SecurityQuery } }, async (request, reply) => {
     const { user, session } = panelOf(request);
-    const [myPasskeys, mySessions, identity, google, digestOn] = await Promise.all([
-      listPasskeys(db, user.id),
-      listSessions(db, user.id),
-      site.identity(),
-      findGoogleAccount(db, user.id),
-      readDigestPreference(db, user),
-    ]);
+    const [myPasskeys, mySessions, identity, google, digestOn, contactAlertOn, pushDevices] =
+      await Promise.all([
+        listPasskeys(db, user.id),
+        listSessions(db, user.id),
+        site.identity(),
+        findGoogleAccount(db, user.id),
+        readDigestPreference(db, user),
+        readContactAlertPreference(db, user.id),
+        countDevices(db, user.id),
+      ]);
     const code = request.query.error
       ? request.query.error === "account_already_linked_to_different_user"
         ? "google-ja-vinculado"
@@ -171,6 +179,16 @@ export const securityRoutes: FastifyPluginAsyncTypebox<SecurityOptions> = async 
         ) : (
           ""
         )}
+
+        <a class="box shortcut" href={APP_INSTALL_PATH}>
+          <Icon name="phone" size={24} />
+          <span>
+            <b>Instalar no celular</b>
+            <span class="small t2">
+              O painel com ícone na tela de início, sem loja de aplicativos
+            </span>
+          </span>
+        </a>
 
         <Section title="Suas passkeys">
           <p class="small t2">
@@ -287,6 +305,19 @@ export const securityRoutes: FastifyPluginAsyncTypebox<SecurityOptions> = async 
           </Section>
         ) : (
           ""
+        )}
+
+        {/* O assistente não recebe o aviso de contato novo (#232). */}
+        {user.role === "assistant" ? (
+          ""
+        ) : (
+          <ContactAlertSection
+            enabled={contactAlertOn}
+            emailConfigured={request.server.mailer.isConfigured()}
+            isOwner={user.role === "owner"}
+            pushDevices={pushDevices}
+            csrf={csrf}
+          />
         )}
 
         <DigestSection

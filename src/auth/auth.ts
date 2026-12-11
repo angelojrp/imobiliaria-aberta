@@ -1,6 +1,7 @@
 import { passkey } from "@better-auth/passkey";
 import { betterAuth } from "better-auth";
 import { drizzleAdapter } from "better-auth/adapters/drizzle";
+import { emailOTP } from "better-auth/plugins/email-otp";
 import { magicLink } from "better-auth/plugins/magic-link";
 import { eq } from "drizzle-orm";
 import type { FastifyBaseLogger } from "fastify";
@@ -26,8 +27,21 @@ export const AUTH_BASE_PATH = "/api/auth";
  */
 export const CLIENT_IP_HEADER = "x-imobiliaria-aberta-client-ip";
 
-/** Validade do link de acesso por e-mail. */
+/** Validade do link de acesso por e-mail (e do código que vai junto, #233). */
 export const MAGIC_LINK_TTL_SECONDS = 15 * 60;
+
+/**
+ * Código de acesso que vai no e-mail com o link (#233): no iPhone, o painel
+ * instalado não recebe a sessão aberta pelo link, que abre no Safari. São 8
+ * algarismos e 3 tentativas por código.
+ */
+export const ACCESS_CODE_LENGTH = 8;
+export const ACCESS_CODE_ATTEMPTS = 3;
+
+/** Código em dois grupos de quatro, para ler e digitar ("1234 5678"). */
+export function formatAccessCode(code: string): string {
+  return `${code.slice(0, 4)} ${code.slice(4)}`;
+}
 
 export interface AuthDeps {
   config: Config;
@@ -50,8 +64,13 @@ export function createAuth({ config, db, mailer, log }: AuthDeps) {
   // "Entrar com Google" pelo provedor de identidade (#37, #330), só com IDENTITY_PROVIDER_URL
   // ou o nome antigo, MARKETPLACE_URL.
   const identityProvider = identityProviderSetting(config).issuer;
+  // O código do e-mail sai de um endpoint só de servidor da própria biblioteca,
+  // chamado de dentro de sendMagicLink depois que a instância existe.
+  let issueAccessCode: (email: string) => Promise<string> = async () => {
+    throw new Error("Better Auth ainda não montado.");
+  };
 
-  return betterAuth({
+  const auth = betterAuth({
     appName: config.SITE_NAME,
     baseURL: config.BASE_URL,
     basePath: AUTH_BASE_PATH,
@@ -103,6 +122,16 @@ export function createAuth({ config, db, mailer, log }: AuthDeps) {
     // (/callback/marketplace, nome mantido pela #330) fica no roteador.
     disabledPaths: [
       "/sign-in/magic-link",
+      // Código por e-mail (#233): a entrada é só por /entrar/codigo; o resto do plugin não é usado.
+      "/sign-in/email-otp",
+      "/email-otp/send-verification-otp",
+      "/email-otp/check-verification-otp",
+      "/email-otp/verify-email",
+      "/email-otp/request-password-reset",
+      "/forget-password/email-otp",
+      "/email-otp/reset-password",
+      "/email-otp/request-email-change",
+      "/email-otp/change-email",
       "/sign-in/social",
       "/link-social",
       "/unlink-account",
@@ -140,6 +169,8 @@ export function createAuth({ config, db, mailer, log }: AuthDeps) {
           url.searchParams.set("token", token);
           const target = safeReturnTo(new URL(verifyUrl).searchParams.get("callbackURL"));
           if (target) url.searchParams.set(RETURN_PARAM, target);
+          // Junto com o link, um código para digitar no painel instalado (#233).
+          const code = await issueAccessCode(email);
           await mailer.send({
             to: email,
             subject: `Seu link de acesso ao painel de ${config.SITE_NAME}`,
@@ -148,10 +179,26 @@ export function createAuth({ config, db, mailer, log }: AuthDeps) {
               "",
               url.toString(),
               "",
-              `O link vale por ${MAGIC_LINK_TTL_SECONDS / 60} minutos e só pode ser usado uma vez.`,
+              "No painel instalado no celular, digite este código na tela de entrada:",
+              "",
+              formatAccessCode(code),
+              "",
+              `O link e o código valem por ${MAGIC_LINK_TTL_SECONDS / 60} minutos e só podem ser usados uma vez.`,
               "Se você não pediu este acesso, ignore este e-mail.",
             ].join("\n"),
           });
+        },
+      }),
+      emailOTP({
+        otpLength: ACCESS_CODE_LENGTH,
+        expiresIn: MAGIC_LINK_TTL_SECONDS,
+        allowedAttempts: ACCESS_CODE_ATTEMPTS,
+        disableSignUp: true,
+        // Cifrado com o AUTH_SECRET: 8 algarismos com hash simples sairiam por força bruta.
+        storeOTP: "encrypted",
+        // O código vai no e-mail do link (sendMagicLink); este envio avulso não é usado.
+        async sendVerificationOTP() {
+          log.warn("código de acesso pedido fora de /entrar/link; nada foi enviado");
         },
       }),
       passkey({
@@ -169,6 +216,8 @@ export function createAuth({ config, db, mailer, log }: AuthDeps) {
         : []),
     ],
   });
+  issueAccessCode = (email) => auth.api.createVerificationOTP({ body: { email, type: "sign-in" } });
+  return auth;
 }
 
 export type Auth = ReturnType<typeof createAuth>;

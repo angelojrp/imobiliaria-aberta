@@ -30,16 +30,18 @@ src/
   owners/          proprietário e autorização de venda (#171, ADR-011): vocabulário e formulário (model.ts), acesso e banco (owners.ts); relatório ao proprietário por link privado (#177): chave, validade e contagens (report.ts)
   pending/         pendências do Início e resumo semanal (#156): regras (model.ts), grupos e prazo (pending.ts), envio do resumo (digest.ts)
   updates/         versão instalada e consulta das versões publicadas (releases.ts)
-  net/             busca de documentos JSON em endereços de terceiros, com proteção de rede (#337): `safeFetchJson`, erros tipados e conferência do IP (safe-fetch.ts)
-  marketplace/     feed do marketplace (#27): contrato (contract.ts), conexões e a chave de cada uma (credentials.ts, #331), início da conexão pelo painel (discovery.ts, #333), montagem (feed.ts), OpenAPI (openapi.ts), schemas do protocolo de conexão a marketplaces (protocol.ts, ADR-019)
+  net/             busca de documentos JSON em endereços de terceiros, com proteção de rede (#337): `safeFetchJson`, erros tipados e conferência do IP (safe-fetch.ts); `safePost` envia bytes por POST com as mesmas proteções (#234)
+  marketplace/     feed do marketplace (#27; v2 no ADR-023): contrato (contract.ts), conexões e a chave de cada uma (credentials.ts, #331), início da conexão pelo painel (discovery.ts, #333), montagem (feed.ts), OpenAPI (openapi.ts), schemas do protocolo de conexão a marketplaces (protocol.ts, ADR-019)
   portability/     exportação e importação dos dados do site (#25): formato (format.ts), ZIP (zip.ts), pacote (export.ts), importação (import.ts)
   demo/            site de demonstração (ADR-017): restauração (restore.ts), perfis fictícios (profiles.ts), movimento do painel (sample.ts) e gravações liberadas (policy.ts); o hook e a página de entrada ficam em routes/demo.tsx
   demands/         demandas de compra ou aluguel (#28): estados, visibilidade e projeção para compartilhar (model.ts), formulário (forms.ts), consultas e porta única de saída (demands.ts)
+  pwa/             painel instalável (#233, ADR-021): manifesto, endereços e versão dos ícones (manifest.ts) e a inicial do nome desenhada em traços (initial.ts)
+  push/            avisos no celular pela notificação do navegador (#234, ADR-022): VAPID e cifra da mensagem com `node:crypto` (webpush.ts), lista fechada de serviços de notificação (endpoints.ts), chaves de envio do site (keys.ts), aparelhos por sessão (devices.ts) e envio (service.ts)
   agents/          consultas de agentes de IA por MCP (#30, ADR-018): contrato das ferramentas (contract.ts), consultas (queries.ts), protocolo (mcp.ts) e acesso ligado pelo dono (settings.ts)
   portals/         feed VRSync para os portais (#174): endereço com a chave derivada (keys.ts), pendências e XML (vrsync.ts)
   routes/          um plugin por área (health.ts, theme.ts, identity.ts, installer.tsx, login.tsx, photos.ts, panel/, ...)
   views/           componentes TSX compartilhados (layout, formulários)
-assets/            arquivos do navegador servidos por routes/assets.ts: scripts (passkey.js, photos.js, galeria.js, midia.js, municipios.js, copiar.js, divulgar.js), CSS base (site.css), ícones (icones.svg) e fonte (fonts/)
+assets/            arquivos do navegador servidos por routes/assets.ts: scripts (passkey.js, photos.js, galeria.js, midia.js, municipios.js, copiar.js, divulgar.js, aplicativo.js, avisos-celular.js), CSS base (site.css), ícones (icones.svg) e fonte (fonts/); o service worker (painel-sw.js) sai por routes/pwa.ts
 data/ibge/         UFs e municípios do IBGE em CSV, com fonte, data de referência e licença (README.md)
 drizzle/           migrações SQL versionadas
 test/              Vitest + app.inject() contra MySQL real
@@ -151,7 +153,7 @@ A autenticação usa o **Better Auth** (adaptador Drizzle, plugins de link por e
 | Entrada (`/entrar`, `/entrar/link`, `/entrar/confirmar`) | [`src/routes/login.tsx`](../../src/routes/login.tsx) |
 | Volta à página pedida depois do login (`?voltar=`, #274) | [`src/auth/return-to.ts`](../../src/auth/return-to.ts) |
 | Painel (`/painel/*`) | [`src/routes/panel/`](../../src/routes/panel/index.tsx) |
-| Minha conta (`/painel/seguranca`, todos os papéis): perfil do corretor, passkeys, sessões, resumo semanal e Sair | [`src/routes/panel/security.tsx`](../../src/routes/panel/security.tsx) |
+| Minha conta (`/painel/seguranca`, todos os papéis): perfil do corretor, passkeys, sessões, avisos de contato novo, resumo semanal e Sair | [`src/routes/panel/security.tsx`](../../src/routes/panel/security.tsx) |
 | Usuários (`/painel/seguranca/usuarios`, só o dono), aberta por Configurações › Equipe e usuários | [`src/routes/panel/users.tsx`](../../src/routes/panel/users.tsx) |
 | Configurações (`/painel/configuracoes`, só o dono): leva a cada ajuste | [`src/routes/panel/settings.tsx`](../../src/routes/panel/settings.tsx) |
 | Usuários, sessões e passkeys no banco, convite do corretor (`inviteBroker`) | [`src/auth/users.ts`](../../src/auth/users.ts) |
@@ -162,9 +164,48 @@ A autenticação usa o **Better Auth** (adaptador Drizzle, plugins de link por e
 | Envio de e-mail (opcional): configuração ativa, SMTP_* ou painel | [`src/auth/mailer.ts`](../../src/auth/mailer.ts) |
 | Configuração do e-mail de envio no banco, com a senha cifrada | [`src/auth/email-settings.ts`](../../src/auth/email-settings.ts) |
 | Etapa "E-mail de envio" (`/painel/email` e `/instalar/email`) | [`src/routes/email-settings.tsx`](../../src/routes/email-settings.tsx) e [`src/routes/panel/email.tsx`](../../src/routes/panel/email.tsx) |
+| Avisos no celular (#234): `/painel/avisos-no-celular`, para o dono e o corretor | [`src/routes/panel/push.tsx`](../../src/routes/panel/push.tsx), [`assets/avisos-celular.js`](../../assets/avisos-celular.js) e [`src/push/`](../../src/push/service.ts) |
+| Código no e-mail do link (#233): `/entrar/codigo`, plugin `emailOTP` | `sendMagicLink` e `emailOTP` em [`src/auth/auth.ts`](../../src/auth/auth.ts), rotas em [`src/routes/login.tsx`](../../src/routes/login.tsx) |
 | "Entrar com Google" pelo provedor de identidade (#37, #330): provider OIDC, vínculo e desvínculo | [`src/auth/identity-provider.ts`](../../src/auth/identity-provider.ts), `/entrar/google` em [`src/routes/login.tsx`](../../src/routes/login.tsx) e `/painel/seguranca/google/*` em [`src/routes/panel/security.tsx`](../../src/routes/panel/security.tsx) |
 
 **Entrar com Google (#37, #330).** Só existe com `IDENTITY_PROVIDER_URL` ou, vazia, com o nome antigo `MARKETPLACE_URL` (regra em `identityProviderSetting`). O provedor de identidade não é marketplace: não use "marketplace" em texto do painel sobre a entrada com Google. A conta Google entra no painel apenas depois que a própria pessoa a vincula em Minha conta (sessão de até 1 dia); nunca cria usuário nem é ligada pelo e-mail. Para mexer no fluxo, mude a configuração do provider em `identity-provider.ts` ou do `accountLinking` em `auth.ts`; não reabra os endpoints HTTP do Better Auth listados em `disabledPaths`. Não troque `IDENTITY_PROVIDER_ID` (`"marketplace"`): é o `providerId` dos vínculos gravados e define o retorno que o provedor confere ([ADR-003](../../docs/adr/adr-003-autenticacao-do-painel.md#revisão-de-2026-12-09)). Leve o navegador à autorização com `sendExternalRedirect` ([`src/views/external-redirect.tsx`](../../src/views/external-redirect.tsx)), nunca com `reply.redirect`: o `form-action` da CSP é só `'self'` e o navegador o confere em cada salto do formulário. Os testes ([`test/identity-provider.test.ts`](../../test/identity-provider.test.ts)) usam o provedor falso de [`test/fake-identity-provider.ts`](../../test/fake-identity-provider.ts), com id_token assinado de verdade. Ele não faz papel de marketplace: o marketplace da conexão do feed é um cliente OAuth de verdade (`openid-client`).
+
+**Código no e-mail (#233).** O e-mail do link leva também um código de 8 algarismos, para o painel instalado no iPhone, que não recebe a sessão aberta pelo link no Safari ([ADR-003](../../docs/adr/adr-003-autenticacao-do-painel.md#revisão-de-2026-12-10)). O código sai de `auth.api.createVerificationOTP` dentro de `sendMagicLink`, só para quem tem acesso, e a entrada é só por `POST /entrar/codigo`, com `auth.api.signInEmailOTP`. Não reabra os endpoints HTTP do plugin (`disabledPaths`), não troque a guarda cifrada (`storeOTP: "encrypted"`) por hash e mantenha a mesma mensagem para toda recusa. Os testes leem o código do e-mail com o padrão `1234 5678` ([`test/auth-code.test.ts`](../../test/auth-code.test.ts)).
+
+### Painel instalável ([ADR-021](../../docs/adr/adr-021-painel-instalavel.md), #233)
+
+- Só o painel e a entrada são instaláveis: `PanelPage` e as telas de `/entrar` passam `appName` ao `Layout`, que liga o manifesto, o ícone do iPhone e `assets/aplicativo.js`. Página pública nunca passa `appName`.
+- Manifesto, ícones e service worker ficam em `/aplicativo/*` ([`src/routes/pwa.ts`](../../src/routes/pwa.ts)), sem sessão: o navegador os busca sem cookie. Só mostram o que o site já mostra (nome, cor, logotipo).
+- **Não faça:** guarde qualquer coisa no service worker ([`assets/painel-sw.js`](../../assets/painel-sw.js)): nada de Cache Storage, IndexedDB ou `importScripts`. Ele só busca na rede as navegações de `/painel` e `/entrar`, sem rede mostra o aviso fixo e, desde a #234, mostra a notificação do aviso recebido. Os testes rodam o arquivo com o armazenamento vigiado, pelo simulador de [`test/service-worker-harness.ts`](../../test/service-worker-harness.ts).
+- Ícone novo ou de outro tamanho: acrescente a variante em `LOGO_VARIANTS` (tipo `icon`, sempre PNG) e o nome em `APP_ICONS` ([`src/pwa/manifest.ts`](../../src/pwa/manifest.ts)). Sem logotipo, o ícone é a inicial desenhada por `initialIcon` ([`src/pwa/initial.ts`](../../src/pwa/initial.ts)).
+- A tela Instalar no celular (`/painel/aplicativo`) abre por Minha conta, para todos os papéis. O botão de instalar nasce com `hidden`; só o script o mostra.
+
+### Avisos no celular ([ADR-022](../../docs/adr/adr-022-avisos-no-celular.md), #234)
+
+O aviso de contato novo sai também como notificação do navegador (Web Push), nos aparelhos em que a pessoa tocou em "Receber avisos neste celular".
+
+| Peça | Onde |
+| --- | --- |
+| VAPID (RFC 8292) e cifra `aes128gcm` (RFC 8291), só com `node:crypto` | [`src/push/webpush.ts`](../../src/push/webpush.ts) |
+| Serviços de notificação aceitos (`parsePushEndpoint`) | [`src/push/endpoints.ts`](../../src/push/endpoints.ts) |
+| Chaves de envio do site (`ensurePushKeys`, `readPushKeys`) | [`src/push/keys.ts`](../../src/push/keys.ts) |
+| Aparelhos: ativar, conferir, listar, remover (`saveDevice`, `syncDevice`...) | [`src/push/devices.ts`](../../src/push/devices.ts) |
+| Envio (`app.push.notifyUsers`, `notifyDevice`) | [`src/push/service.ts`](../../src/push/service.ts) |
+| POST com proteção de rede (`safePost`) | [`src/net/safe-fetch.ts`](../../src/net/safe-fetch.ts) |
+| Tela, aviso de teste e conferência (`/painel/avisos-no-celular`) | [`src/routes/panel/push.tsx`](../../src/routes/panel/push.tsx) |
+| Script do navegador e notificação no service worker | [`assets/avisos-celular.js`](../../assets/avisos-celular.js) e [`assets/painel-sw.js`](../../assets/painel-sw.js) |
+| Texto da notificação do pedido (`buildNewContactPush`) | [`src/contacts/new-contact-alert.tsx`](../../src/contacts/new-contact-alert.tsx) |
+| Testes: vetores das RFCs, tela, envio, sessão, service worker e script | [`test/push.test.ts`](../../test/push.test.ts) e [`test/push-script.test.ts`](../../test/push-script.test.ts) |
+
+- **Faça:** envie um aviso novo por `app.push.notifyUsers(userIds, mensagem)`, dentro de `app.backgroundTasks.run`. A função não lança, apaga o aparelho inativo (404 e 410) e registra só o status ou o código da falha.
+- **Faça:** monte a mensagem só com dados do catálogo e listas fechadas, em poucas palavras: ela aparece na tela bloqueada. O caminho (`path`) é sempre uma página de `/painel`, que pede login.
+- **Faça:** confira todo endereço de aparelho por `parsePushEndpoint` e envie só pelo transporte de `app.push` (`safePost`). Serviço de notificação novo: uma linha em `endpoints.ts`, com a fonte, e um teste.
+- **Faça:** nos testes, passe `pushTransport` a `createTestApp()` com um `CapturingPush` e leia a mensagem com `FakeDevice.read()` ([`test/push-helpers.ts`](../../test/push-helpers.ts)): ele decifra como o navegador.
+- **Não faça:** use `fetch` no endereço do aparelho, nem aceite endereço fora da lista: ele vem do navegador de quem está no painel.
+- **Não faça:** acrescente biblioteca de Web Push (a usual é MPL-2.0, fora do [ADR-005](../../docs/adr/adr-005-licenca-do-projeto.md)) nem troque o módulo `crypto` do Node por código próprio de curva ou de cifra. Ao mexer em `webpush.ts`, os vetores das RFCs em `test/push.test.ts` têm de continuar passando.
+- **Não faça:** ative um aparelho sem o toque da pessoa. A conferência (`POST /conferir`, `syncDevice`) só religa à sessão atual o aparelho que já era da mesma pessoa.
+- **Não faça:** solte o aparelho da sessão (`push_subscriptions.session_id`, em cascata): é o que faz sair da conta, encerrar a sessão e remover o acesso encerrarem os avisos.
+- **Não faça:** ponha o endereço do aparelho, as chaves ou a chave privada de envio na tela, na URL, no log ou na exportação.
 
 ### Tela nova do painel ([ADR-008](../../docs/adr/adr-008-identidade-visual.md), #69)
 
@@ -216,6 +257,9 @@ Use em toda mudança que envolva autenticação, formulários, upload, dados pes
 - [ ] Instalador exige o código de instalação, e as mensagens das verificações de ambiente não expõem erros brutos, caminhos nem o `Host` da requisição. Só a requisição que criou o primeiro dono, ou a retomada com o código (antes da primeira passkey e nas 24 horas seguintes), abre a sessão dele.
 - [ ] Link de acesso de uso único, com validade curta, guardado como hash e sem o token no log (nem o texto do e-mail, quando o envio está desligado em produção).
 - [ ] Destino depois do login (`?voltar=`, #274) lido só por `safeReturnTo`: caminho de `/painel/` ou o pedido de autorização de um marketplace (`/oauth/authorize`, #323), nunca outra origem.
+- [ ] Código no e-mail (#233): só para quem tem acesso, junto com o link; 8 algarismos, 15 minutos, uso único, 3 tentativas, guardado cifrado; entrada só por `/entrar/codigo` com CSRF e limite por IP; mesma mensagem para toda recusa; endpoints HTTP do `emailOTP` desligados.
+- [ ] Painel instalável (#233): o service worker não guarda páginas, fotos nem dados (teste com o armazenamento vigiado); manifesto e ícones sem dado além do que o site já mostra.
+- [ ] Avisos no celular (#234): aparelho preso à sessão (sair, encerrar a sessão e remover o acesso o apagam); a conferência nunca ativa um aparelho; cada pessoa lista, testa e remove só os próprios; chave privada de envio e segredo do aparelho cifrados com `encryptSecret`, fora da tela, do log e da exportação.
 - [ ] Entrada por provedor de identidade (#37, #330): só conta vinculada explicitamente, sem cadastro nem vínculo pelo e-mail; id_token conferido pelas chaves do provedor, com nonce e PKCE; o acesso local não depende do provedor estar no ar.
 
 **Entrada e saída**
@@ -248,15 +292,19 @@ Use em toda mudança que envolva autenticação, formulários, upload, dados pes
 - [ ] Endereço com chave (agenda, relatório ao proprietário): chave aleatória guardada como hash, só o mínimo para o uso, revogável pelo painel; o relatório também vence em 30 dias.
 - [ ] Formulário público com CSRF, campo isca, carimbo de tempo assinado, limite por IP só em memória e teto global.
 - [ ] Log e e-mail sem nome, telefone, e-mail, mensagem, token, chave nem destinatário.
+- [ ] Aviso a quem atende (#232) só com dados do catálogo e listas fechadas (tipo, imóvel, finalidade, código) e o link do painel; nada do titular, com teste-sentinela.
+- [ ] Notificação no celular (#234) com ainda menos: tipo do pedido, título do imóvel e o bairro só quando a precisão pública do anúncio o mostra; o teste-sentinela decifra a mensagem enviada.
 
 **Feed do marketplace**
 
 - [ ] Credencial de somente leitura, guardada como hash, revogável por conexão sem afetar as outras; até 10 conexões, uma por origem, ativadas só por `activateConnectionKey` ([§8.5](#85-feed-do-marketplace-27)).
 - [ ] Início da conexão pelo painel (#333, `POST /painel/marketplace/iniciar`): só o dono, com CSRF; o endereço digitado vira origem `https` (sem usuário e senha) e o documento de descoberta vem só por `safeFetchJson`, conferido pelo schema, pela versão e pela origem de `client_id` e `connect_uri`; o navegador sai só pela página de passagem; nada é gravado nem enviado do site ao marketplace nesse passo; o erro na tela é a mensagem fixa de `discoveryRefusalMessage`.
 - [ ] Conexões por OAuth ([ADR-019](../../docs/adr/adr-019-conexao-a-marketplaces-por-oauth.md), #323): sessão do dono conferida antes de ler o pedido e a equipe recusada sem voltar ao marketplace; consentimento com CSRF, `frame-ancestors 'none'` e `no-store`; volta ao marketplace só pela página de passagem; código de uso único, até 1 minuto, guardado como hash e ligado ao `client_id`, `redirect_uri`, `code_challenge` e dono; reuso revoga a chave emitida com ele; `redirect_uri` idêntico ao do documento do cliente; uma chave por origem; `connection_token` cifrado e fora da tela e do log; limites de pendentes (por origem), de conexões e de pedidos por código, por chave e por sessão, nunca só pelo IP, que sem `TRUST_PROXY` é o mesmo para todos (#350) ([§8.5](#conexões-a-marketplaces-adr-019)).
+- [ ] Endereço de aparelho dos avisos no celular (#234): vem do navegador, então só entra se passar por `parsePushEndpoint` (`https`, porta padrão, serviço da lista fechada), e o envio é só por `safePost`, que confere o IP na conexão e não segue redirecionamento. O log leva o status ou o código, nunca o endereço.
 - [ ] Documento buscado em endereço que um terceiro informa (cliente OAuth, marketplace, status da aprovação, descoberta; #337): só por `safeFetchJson` de [`src/net/safe-fetch.ts`](../../src/net/safe-fetch.ts), nunca por `fetch` direto. O módulo recusa o que não é `https`, o redirecionamento e IP privado, local ou reservado (conferido depois do DNS, na conexão), e limita tempo (5 s), tamanho (256 KiB) e tipo (JSON). Trate `SafeFetchError` pelo `code` e mostre `safeFetchMessage(code)`, nunca o erro bruto. `localDoubles` é só para teste: passe `production: config.NODE_ENV === "production"` e a busca falha em produção. O conteúdo é conferido pelo schema de `src/marketplace/protocol.ts` e mostrado como texto.
 - [ ] Status da aprovação (#332): o `connection_token` só é decifrado dentro de `refreshConnectionStatus` e só vai no `Authorization` de `safeFetchJson`, para o endereço de status da própria origem da conexão (conferida de novo, `https`); `message` como texto e `action_url` só por `safeActionUrl`; a falha não muda a conexão; o resultado de uma autorização antiga não revoga a chave nova; nem o token nem a chave vão para a tela, a URL ou o log.
-- [ ] Só ofertas autorizadas e sem dados internos nem dados de terceiros (proprietário, contatos, visitas, alertas): leitura por `listPublishedOffers({ marketplace: true })` e resposta pelo schema do contrato.
+- [ ] Só ofertas autorizadas e sem dados internos nem dados de terceiros (proprietário, contatos, visitas, alertas): leitura por `listPublishedOffers({ marketplace: true })` e resposta pelo schema do contrato. No v2 (#373), a página e a busca por ids usam o mesmo filtro, a chave só pelo cabeçalho e o mesmo limite por chave; a chave é conferida primeiro (401), e `limit`, `cursor` e `ids` são validados depois dela e antes da consulta; o cursor é assinado, e um cursor adulterado responde `400` em vez de uma página; id desconhecido, retirado ou não divulgado simplesmente não volta na busca.
+- [ ] Aviso de mudança ([ADR-023](../../docs/adr/adr-023-feed-do-marketplace-v2.md), #374, #375): só para conexão por OAuth com `feed.notify` e `webhook_endpoint` `https` na origem do `client_id`; envio só por `safePost`, depois da resposta e nunca dentro da requisição do painel; `connection_token` decifrado só dentro da chamada e fora da tela e do log; corpo só com ids e sem a chave do feed; a reserva da conexão no banco impede envio duplicado entre processos; a falha não perde mudança, e a marca d'água só avança com `2xx`; escrita nova nas tabelas do feed atualiza `updated_at` ou registra o aviso explícito e entra no registro do teste de cobertura; o `connection_token` da conexão desligada sai depois da tentativa do `connection.revoked` ([§8.5](#feed-v2-e-aviso-de-mudança-adr-023)).
 - [ ] Limite de requisições por credencial.
 - [ ] Demandas (#28): leitura para fora do painel só por `listShareableDemands`, que exige a conexão ativa, a demanda ativa e a visibilidade `marketplace`, e nunca leva nome, contato, observações nem autor ([§8.8](#88-demandas-de-compra-ou-aluguel-28)).
 - [ ] Feed dos portais (#174): chave só na querystring, nunca guardada nem no log, revogável pela tela; resposta 404 para chave errada ou trocada; leitura só por `listPortalOffers` e pendências por `offerIssues` ([§8.6](#86-feed-para-os-portais-174)).
@@ -291,13 +339,13 @@ Um **imóvel** (`properties`) descreve o bem; cada **oferta** (`offers`) traz fi
 
 | Peça | Onde |
 | --- | --- |
-| Tipos, finalidades, estados, precisão da localização, rótulos, preço (centavos ↔ texto), coordenadas, condições da oferta e custos mensais (`monthlyCosts`) | [`src/catalog/model.ts`](../../src/catalog/model.ts) |
+| Tipos, finalidades (`SHARED_PURPOSES`, as dos feeds e dos agentes), estados, precisão da localização, rótulos, preço (centavos ↔ texto, `formatOfferPrice`, `offerPriceLabel`), coordenadas, condições da oferta, custos mensais (`monthlyCosts`) e hospedagem da temporada (`SeasonalTerms`, `seasonalFacts`) | [`src/catalog/model.ts`](../../src/catalog/model.ts) |
 | Schemas e validação dos formulários | [`src/catalog/forms.ts`](../../src/catalog/forms.ts) |
 | Consultas e gravações (painel e site) | [`src/catalog/catalog.ts`](../../src/catalog/catalog.ts) |
 | Telas do painel (`/painel/imoveis/*`) | [`src/routes/panel/catalog.tsx`](../../src/routes/panel/catalog.tsx) |
 | Abas da edição do imóvel (`PROPERTY_TABS`, `propertyTabUrl`), Resumo e Preço e condições | [`src/views/property-tabs.tsx`](../../src/views/property-tabs.tsx) |
 | Aviso de alterações não salvas (melhoria progressiva) | [`assets/edicao.js`](../../assets/edicao.js) |
-| Catálogo público e busca (`/?finalidade=&tipo=&local=&financiamento=&animais=`) | [`src/routes/home.tsx`](../../src/routes/home.tsx) |
+| Catálogo público e busca (`/?finalidade=&tipo=&local=&financiamento=&animais=&bairro=&preco_min=&preco=&quartos=&vagas=&hospedes=&ordem=`) | [`src/routes/home.tsx`](../../src/routes/home.tsx) |
 | Campos e resumo das características | [`src/views/catalog.tsx`](../../src/views/catalog.tsx) |
 | Links de vídeo e tour 360° (validação, lista fechada, endereço do iframe) | [`src/catalog/media-links.ts`](../../src/catalog/media-links.ts) |
 | Campos adicionais por tipo (`/painel/imoveis/campos`, só o dono): lista com `ItemList`, `/novo` e página do campo (#274) | [`src/routes/panel/attributes.tsx`](../../src/routes/panel/attributes.tsx) |
@@ -378,6 +426,16 @@ Condomínio, IPTU e as condições (venda: financiamento, FGTS, permuta; aluguel
 - **Exibir:** use `monthlyCosts` (total só no aluguel; `null` sem condomínio e sem IPTU, e então não se mostra o bloco) e `markedConditions`, que `listPublishedOffers` já entrega em `terms`. Não recalcule o total na tela nem o grave em coluna.
 - **Nova condição:** acrescente o código à lista de `model.ts`, o rótulo, a coluna (migração com `DEFAULT false`) e a entrada de `termsFields` em `forms.ts`.
 
+### Temporada (#241)
+
+Regras e porquê no [ADR-006](../../docs/adr/adr-006-modelo-do-catalogo.md#atualização--temporada-241). A finalidade `seasonal` divide o imóvel com venda e aluguel; o preço é a diária "a partir de". O site não controla calendário, reservas nem pagamento.
+
+- **Formulário:** `parseTerms(body, "seasonal")` lê a hospedagem (`maxGuests`, `minNights`, `cleaningFee`, `seasonalRules`) e descarta condomínio, IPTU e as condições que não são `acceptsPets`. `parseOffer(body, { draft: true })` aceita a temporada sem hóspedes: só o cadastro do rascunho usa essa opção.
+- **Gravar:** `OfferInput.terms.seasonal` (`SeasonalTerms`); `termsColumns` deixa a hospedagem nula fora da temporada. Publicar só por `publishOffer`, que recusa a temporada sem `max_guests` e devolve `incomplete`.
+- **Exibir:** a diária só com a unidade (`formatOfferPrice`) e, sozinha, com o "A partir de" (`offerPriceLabel`). No anúncio, `SeasonalNotice` e `StayBlock` ([`src/views/offer-card.tsx`](../../src/views/offer-card.tsx)); a hospedagem chega em `terms.seasonal` de `listPublishedOffers`. Textos de disponibilidade por finalidade em `availabilityTexts` ([`src/views/pending.tsx`](../../src/views/pending.tsx)).
+- **Buscar:** `minGuests` (`?hospedes=`) só encontra temporada. A faixa de preço compara a diária só quando `purpose` ou `pricePurpose` é `seasonal`; sem isso, `priceRange` tira a temporada da faixa. Na ordem por preço sem finalidade, `listPublishedListings` põe os imóveis com a temporada em destaque depois dos demais.
+- **Não faça:** mostre a diária sem a unidade, some a diária a outro preço ou acrescente campo de data, calendário ou reserva. Não mande a temporada aos feeds nem aos agentes: os contratos usam `SHARED_PURPOSES`.
+
 ### Escopo do corretor (#139)
 
 O dono e o assistente mantêm todos os imóveis. O corretor mantém um imóvel se o **cadastrou** (`properties.created_by_user_id`) ou se a pessoa da Equipe ligada a ele (`team_members.user_id`) é a **responsável** (`properties.responsible_member_id`). A regra vale para tudo o que é do imóvel: ofertas, fotos, campos adicionais, localização e disponibilidade.
@@ -398,8 +456,8 @@ O dono e o assistente mantêm todos os imóveis. O corretor mantém um imóvel s
 - **Faça:** formulário com UF e município usa `LocationFields` ou `CityFields` com `places` (as UFs e os municípios da UF de `values.state`, que começa na UF padrão do site, `identity.defaultState`). O botão `acao=municipios` remonta a tela com status 200, sem gravar; trate-o antes de validar o formulário.
 - **Faça:** passe a localização por `publicLocation` antes de mandá-la ao site ou ao feed. O imóvel guarda município, bairro, referência e ponto, mas o anúncio mostra só até a precisão escolhida pelo corretor (`location_precision`). Uma consulta pública nunca devolve as colunas de localização cruas.
 - **Faça:** para a busca e os cartões, use `listPublishedListings` (um item por imóvel, com todas as ofertas no ar e a da finalidade filtrada em `featured`, #74); para a página do imóvel, `findPublicListing` (devolve `"gone"` para responder 410). As duas partem de `listPublishedOffers`. As páginas do imóvel (200, 404 e 410, inclusive `/imoveis/:id/fotos`) saem com `Cache-Control: no-cache`, para o navegador não guardar um 410 de uma oferta que volta ao ar (#90).
-- **Faça:** filtre a busca pública pelos parâmetros de `listPublishedOffers` (`purpose`, `type`, `locality`, `neighborhoodSlug`). O bairro (`?bairro=<slug>`, #176), como a localidade, só filtra depois do corte de precisão. A localidade é comparada com `matchesLocality` sobre a localização já cortada, sem acento nem maiúscula: município, bairro e, nos níveis `reference` e `point`, a referência. Buscar por um bairro ou uma referência que o anúncio não mostra não encontra a oferta.
-- **Faça:** guarde preço em centavos (`priceCents`) e formate com `formatOfferPrice` (venda: total; aluguel: `/mês`).
+- **Faça:** filtre a busca pública pelos parâmetros de `listPublishedOffers` (`purpose`, `type`, `locality`, `neighborhoodSlug`, `neighborhoodSlugs`, `minBedrooms`, `minParkingSpaces`, `minGuests`, `minPriceCents`, `maxPriceCents`, com `pricePurpose` quando `purpose` não restringe as linhas). O bairro (`?bairro=<slug>`, #176; repetido para mais de um, #235), como a localidade, só filtra depois do corte de precisão. A localidade é comparada com `matchesLocality` sobre a localização já cortada, sem acento nem maiúscula: município, bairro e, nos níveis `reference` e `point`, a referência. Buscar por um bairro ou uma referência que o anúncio não mostra não encontra a oferta.
+- **Faça:** guarde preço em centavos (`priceCents`) e formate com `formatOfferPrice` (venda: total; aluguel: `/mês`; temporada: `/diária`) ou, para o preço sozinho, `offerPriceLabel` ("A partir de" na temporada).
 - **Faça:** quando um formulário falhar, responda 400 com a página de novo, os valores digitados e as mensagens fixas de `forms.ts`.
 - **Não faça:** mude o estado da oferta por outro caminho que não `publishOffer` e `withdrawOffer`. Editar preço ou dados do imóvel não muda o estado.
 - **Faça:** registre a verificação de disponibilidade só por `publishOffer` (publicar ou republicar uma oferta disponível grava `availabilityCheckedAt`, #75) ou por `setOfferAvailability` (confirmar ou marcar indisponível). A oferta indisponível publicada mantém a data anterior.
@@ -507,21 +565,22 @@ O Início do painel lista o que fazer hoje, e quem quiser recebe toda segunda um
 
 ## 8.5. Feed do marketplace (#27)
 
-Regras e porquê no [ADR-004](../../docs/adr/adr-004-conexao-com-o-marketplace.md#atualização--implementação-do-lado-da-instalação-27). Contrato para quem consome em [`docs/api/`](../../docs/api/README.md). A forma de conectar muda com o [ADR-019](../../docs/adr/adr-019-conexao-a-marketplaces-por-oauth.md): vários marketplaces pelo OAuth 2.0, uma chave por origem ([abaixo](#conexões-a-marketplaces-adr-019)).
+Regras e porquê no [ADR-004](../../docs/adr/adr-004-conexao-com-o-marketplace.md#atualização--implementação-do-lado-da-instalação-27). Contrato para quem consome em [`docs/api/`](../../docs/api/README.md). A forma de conectar muda com o [ADR-019](../../docs/adr/adr-019-conexao-a-marketplaces-por-oauth.md): vários marketplaces pelo OAuth 2.0, uma chave por origem ([abaixo](#conexões-a-marketplaces-adr-019)). O contrato do feed muda com o [ADR-023](../../docs/adr/adr-023-feed-do-marketplace-v2.md): feed v2 paginado, busca por ids e aviso de mudança ([abaixo](#feed-v2-e-aviso-de-mudança-adr-023)).
 
 | Peça | Onde |
 | --- | --- |
-| Schemas do contrato (`Feed`, `FeedOffer`...), `FEED_VERSION`, `FEED_PATH` e o limite | [`src/marketplace/contract.ts`](../../src/marketplace/contract.ts) |
+| Schemas do contrato (`FeedOffer`, `FeedAdvertiser`, `FeedPage`, `FeedLookup`, `FeedV2Error`), `FEED_V2_*` e o limite (#372; o v1 saiu na #373) | [`src/marketplace/contract.ts`](../../src/marketplace/contract.ts) |
 | Conexões e chaves (`listConnections`, `hasActiveConnection`, `activateConnectionKey`, `createManualConnection`, `revokeConnection`, `adoptLegacyConnections`, `verifyToken`, `bearerToken`) | [`src/marketplace/credentials.ts`](../../src/marketplace/credentials.ts) |
 | Início pelo painel (#333): endereço do marketplace (`marketplaceOrigin`), descoberta (`discoverMarketplace`, `checkDiscovery`), `connectUrl` e as mensagens de recusa (`discoveryRefusalMessage`) | [`src/marketplace/discovery.ts`](../../src/marketplace/discovery.ts) |
-| Montagem do feed (`loadFeed`, `feedOffer`) | [`src/marketplace/feed.ts`](../../src/marketplace/feed.ts) |
-| OpenAPI e exemplo (`feedOpenApi`, `FEED_EXAMPLE`); saída em `docs/api/` por `npm run feed:openapi` | [`src/marketplace/openapi.ts`](../../src/marketplace/openapi.ts) |
-| Rota `GET /api/marketplace/v1/offers` | [`src/routes/marketplace-feed.ts`](../../src/routes/marketplace-feed.ts) |
+| Montagem do feed v2 (`loadFeedPage`, `loadFeedLookup`, `buildFeed`, `feedOffer`) | [`src/marketplace/feed.ts`](../../src/marketplace/feed.ts) |
+| OpenAPI e exemplos (`feedV2OpenApi`, `FEED_V2_*_EXAMPLE`, `FEED_V2_ERROR_EXAMPLES` e `CHANGE_NOTICE_EXAMPLES`, #372); saída em `docs/api/` por `npm run feed:openapi` | [`src/marketplace/openapi.ts`](../../src/marketplace/openapi.ts) |
+| Cursor da paginação (`encodeCursor`, `decodeCursor`): último id entregue, assinado por HMAC com chave derivada do `AUTH_SECRET` (#373) | [`src/marketplace/cursor.ts`](../../src/marketplace/cursor.ts) |
+| Rotas `GET /api/marketplace/v2/offers` e `GET /api/marketplace/v2/offers/lookup` (#373) | [`src/routes/marketplace-feed.ts`](../../src/routes/marketplace-feed.ts) |
 | Tela `/painel/marketplace` (só o dono): lista das conexões (`ConnectionList`), conexão manual com nome e Desligar por conexão; a mesma lista na tela Usuários | [`src/routes/panel/marketplace.tsx`](../../src/routes/panel/marketplace.tsx) e [`src/routes/panel/users.tsx`](../../src/routes/panel/users.tsx) |
 | Escolha das ofertas em Portais e Marketplace (#274): `SharingForm` agrupa por situação; `saveSharing` grava só as que estavam na tela | [`src/views/sharing.tsx`](../../src/views/sharing.tsx) e [`src/routes/panel/sharing.ts`](../../src/routes/panel/sharing.ts) |
 | Tabela das conexões (`marketplaceConnections`, sobre `marketplace_credentials`), `marketplace_authorizations` e coluna `offers.share_on_marketplace` | [`src/db/schema.ts`](../../src/db/schema.ts) |
 | Conversão da chave de antes da #331 em conexão migrada, a cada inicialização | `runMigrations` em [`src/db/migrate.ts`](../../src/db/migrate.ts) |
-| Schemas do protocolo de conexão (`ClientMetadata`, `InstallationMetadata`, `ConnectionStatus`...), constantes e limites; JSON Schema em `docs/api/marketplace/` por `npm run marketplace:schema` | [`src/marketplace/protocol.ts`](../../src/marketplace/protocol.ts) |
+| Schemas do protocolo de conexão (`ClientMetadata`, `InstallationMetadata`, `ConnectionStatus`, `ChangeNotice`...), constantes e limites (inclusive os do aviso, `NOTICE_*`); JSON Schema em `docs/api/marketplace/` por `npm run marketplace:schema` | [`src/marketplace/protocol.ts`](../../src/marketplace/protocol.ts) |
 | Documento do cliente (#323): busca (`loadClientMetadata`), conferência (`checkClientMetadata`: schema, versão, `client_id` idêntico, cliente público, origens, `redirect_uri` idêntico), escopo concedido (`grantedScope`) e mensagens da tela (`clientRefusalMessage`) | [`src/marketplace/client-metadata.ts`](../../src/marketplace/client-metadata.ts) |
 | Servidor de autorização (#323): metadados (`installationMetadata`, `protectedResourceMetadata`), pedidos (`openAuthorization`, `findOpenAuthorization`, `denyAuthorization`), código (`issueAuthorizationCode`), troca (`exchangeAuthorizationCode`, `pkceMatches`) e revogação (`revokeByMarketplace`) | [`src/marketplace/authorization.ts`](../../src/marketplace/authorization.ts) |
 | Rotas `/.well-known/oauth-authorization-server`, `/.well-known/oauth-protected-resource`, `/oauth/authorize` (GET e POST), `/oauth/token` e `/oauth/revoke`; tela de consentimento e recusas | [`src/routes/oauth.tsx`](../../src/routes/oauth.tsx) e [`src/views/marketplace-consent.tsx`](../../src/views/marketplace-consent.tsx) |
@@ -530,14 +589,14 @@ Regras e porquê no [ADR-004](../../docs/adr/adr-004-conexao-com-o-marketplace.m
 
 ### Faça / não faça
 
-- **Faça:** leia as ofertas do feed só por `listPublishedOffers(db, { marketplace: true })`, que soma o filtro de divulgação ao de publicada e disponível e já corta a localização.
-- **Faça:** um campo novo no feed entra primeiro no schema de `contract.ts`, como opcional (`null` quando sem valor), sobe o MINOR de `FEED_VERSION` e regenera o OpenAPI (`npm run feed:openapi`). O teste falha se o arquivo de `docs/api/` ficar diferente.
+- **Faça:** leia as ofertas do feed só por `listPublishedOffers(db, { marketplace: true })`, que soma o filtro de divulgação ao de publicada e disponível, tira a temporada (#241) e já corta a localização. `feedOffer` recebe só `SharedOffer` (venda ou aluguel).
+- **Faça:** um campo novo no feed entra primeiro no schema de `contract.ts`, como opcional (`null` quando sem valor), sobe o MINOR de `FEED_V2_VERSION` e regenera o OpenAPI (`npm run feed:openapi`). O teste falha se o arquivo de `docs/api/` ficar diferente.
 - **Faça:** ative uma chave só por `activateConnectionKey` (ou `createManualConnection`) e desligue só por `revokeConnection(db, id)`. A ativação toma a trava das conexões, confere o limite de 10 e troca a chave da conexão da mesma origem na mesma linha; revogar mexe só na conexão do id. Não há regra de chave única entre marketplaces (ADR-019). No copiar e colar, a chave em texto só existe na resposta do `POST /painel/marketplace/conectar`, que renderiza a página (o painel manda `no-store`). No OAuth, só existe na resposta do `/oauth/token`.
 - **Faça:** para saber se o site está conectado (estatísticas, Novidades, demandas), use `hasActiveConnection`: qualquer conexão ativa conta.
 - **Não faça:** renomeie ou apague colunas de `marketplace_credentials`: as chaves ativas são lidas pelo hash, e o feed não pode parar numa atualização. Coluna nova entra anulável ou com valor padrão.
 - **Faça:** conte que voltar a uma versão anterior a uma migração exige restaurar o backup do banco ([guia de atualização](../../docs/guides/updating.md#se-algo-der-errado)); a volta sem o backup não é garantida. Na volta da versão das várias conexões (#331, #333) para a 0.7, por exemplo, a 0.7 só aceita chaves `ore_feed_`, e a migração 0039 apagou a tabela que o fluxo da #206 lia (#350). As conexões feitas depois do backup se perdem e precisam ser refeitas.
 - **Não faça:** aceite a chave pela URL, grave-a no banco ou no log, nem a compare em texto: o banco guarda e consulta o SHA-256.
-- **Não faça:** tire campo, troque o tipo ou o sentido de um campo no `/v1`. Mudança incompatível é um `/v2` ao lado.
+- **Não faça:** tire campo, troque o tipo ou o sentido de um campo no `/v2`. Mudança incompatível abre o `/v3`, servido ao lado do `/v2` se houver marketplace em produção (ADR-023 §1).
 - **Não faça:** devolva no feed algo que o anúncio do site não mostra.
 
 ### Conexões a marketplaces (ADR-019)
@@ -559,6 +618,38 @@ Regras e porquê no [ADR-019](../../docs/adr/adr-019-conexao-a-marketplaces-por-
 - **Não faça:** registre no log o código, o `state`, o `code_verifier`, a chave ou o `connection_token`, nem mostre o `connection_token` na tela. A origem do marketplace pode ir para o log.
 - **Não faça:** acrescente refresh token, expiração, outro fluxo OAuth ou valor de `status` sem emendar o ADR-019 e a versão do protocolo.
 
+### Feed v2 e aviso de mudança (ADR-023)
+
+Regras e porquê no [ADR-023](../../docs/adr/adr-023-feed-do-marketplace-v2.md); regra normativa em `marketplace_feed_v2` do blueprint. A especificação está no [guia do feed](../../docs/api/README.md), no [OpenAPI do v2](../../docs/api/marketplace-feed-v2.openapi.json) e em [Aviso de mudança](../../docs/api/marketplace/README.md#aviso-de-mudança). A #372 publicou o contrato, os schemas e os exemplos. As rotas e a retirada do v1 vieram na #373; o endereço do aviso, o despachante e a marca d'água, da #374; os avisos explícitos e a cobertura dos caminhos de escrita, da #375; e a tela, da #376.
+
+| Peça | Onde |
+| --- | --- |
+| `webhook_endpoint` conferido na origem do `client_id` e guardado só com `feed.notify` (`AuthorizedClient.webhookEndpoint`) | [`src/marketplace/client-metadata.ts`](../../src/marketplace/client-metadata.ts) |
+| Endereço e estado do aviso por conexão (`webhook_endpoint`, `notice_*`, migração 0043), recomeçados a cada consentimento por `activateConnectionKey` | [`src/db/schema.ts`](../../src/db/schema.ts), [`src/marketplace/credentials.ts`](../../src/marketplace/credentials.ts) |
+| Pendência (`markNoticePending`), conteúdo (`changedOffersSince`, `buildChangeNotices`, `noticeEventId`), reserva e envio (`deliverNotices`, `dispatchNotices`, `noticeSender` sobre `safePost`) e o despachante (`NoticeDispatcher`) | [`src/marketplace/notices.ts`](../../src/marketplace/notices.ts) |
+| Ligação: `touch` nos POST do painel que deram certo, `trigger` no `onResponse` e no `onReady`, rodadas em `backgroundTasks` | [`src/app.ts`](../../src/app.ts) |
+| Marcações sem rede: pendência, ofertas que a data não registra (`recordOfferChanges`, `recordPropertyChanges`), `markCatalogReset` e `markAdvertiserChanged` | [`src/marketplace/notice-marks.ts`](../../src/marketplace/notice-marks.ts) |
+| `connection.revoked` (`deliverRevocation`) e a limpeza de `feed_offer_changes` (`pruneOfferChanges`) | [`src/marketplace/notices.ts`](../../src/marketplace/notices.ts) |
+| Testes com dublê local de marketplace | [`test/marketplace-notices.test.ts`](../../test/marketplace-notices.test.ts) |
+| Último aviso entregue, última falha e pendência por conexão na tela `/painel/marketplace` (#376); `noticeFailureLabel` mostra só um de três motivos fixos, nunca o código bruto nem o endereço | [`src/routes/panel/marketplace.tsx`](../../src/routes/panel/marketplace.tsx), [`src/marketplace/notices.ts`](../../src/marketplace/notices.ts) |
+| Avisos explícitos e rede de segurança: varredura das escritas nas tabelas do feed e o registro de cada função | [`test/marketplace-notice-coverage.test.ts`](../../test/marketplace-notice-coverage.test.ts), [`test/feed-writers.ts`](../../test/feed-writers.ts) |
+
+- **Faça:** sirva as duas rotas do v2 pelos schemas `FeedPage` e `FeedLookup` (o Fastify descarta o que não está neles) e monte cada oferta por `feedOffer`, sobre `listPublishedOffers(db, { marketplace: true })`: o filtro da página e da busca é um só (`loadFeedPage` e `loadFeedLookup` só acrescentam `orderById`, `afterOfferId`, `limit` ou `offerIds`).
+- **Faça:** pagine por keyset sobre `offers.id` (`id > cursor`, ordem crescente, `limit + 1` linhas para saber se há próxima). Não use `OFFSET` nem a data da mudança: a garantia de "cada oferta exatamente uma vez" depende do `id`, que não muda.
+- **Faça:** recuse com `400` em vez de ajustar: `limit` fora de 1 a 500 e `ids` vazio, acima de 100 ou fora do formato UUID são `invalid_request`; cursor fora do formato do contrato é `invalid_request`, e o que não confere (`decodeCursor` devolve `null`: adulterado, de outro formato ou de outro `AUTH_SECRET`) é `invalid_cursor`. Confira a chave antes de validar o pedido e de consultar o banco (401 primeiro). A chave só vem do cabeçalho, e as duas rotas dividem o balde de 60 pedidos por minuto da chave: um limitador só (`app.rateLimit`) no `onRequest` das duas, porque o `config.rateLimit` de cada rota teria um balde próprio.
+- **Faça:** a escrita que muda o feed só marca pendência na conexão (#374, #375). O envio sai pelo despachante depois da resposta, nunca dentro da requisição do painel, e só por `safePost`, com o `connection_token` decifrado dentro da chamada e o corpo conferido por `ChangeNotice`.
+- **Faça:** um tipo novo de aviso entra com uma capacidade nova em `KNOWN_CAPABILITIES`, o exemplo em `docs/api/marketplace/examples/`, o JSON Schema e o OpenAPI regenerados e a especificação no mesmo PR.
+- **Não faça:** ponha dado de oferta, a chave do feed ou qualquer coisa além de `{version, eventId, type, offerIds?, occurredAt}` no aviso. Ele é uma pista: o marketplace busca tudo no feed.
+- **Não faça:** mande aviso a conexão manual ou migrada, nem a conexão cujo último consentimento não trouxe `feed.notify` e o `webhook_endpoint` na origem do `client_id`.
+- **Não faça:** avance a marca d'água antes de um `2xx` do marketplace, nem descarte mudanças pendentes depois de muitas falhas: as tentativas espaçam até 6 horas, mas continuam enquanto houver pendência.
+- **Faça:** marque a pendência por `markNoticePending` (sem rede) e deixe o envio para o `NoticeDispatcher`. Ele reserva a conexão por UPDATE condicional antes de enviar e grava o resultado só com a reserva e o `connection_token` cifrado ainda iguais; nunca envie fora dessa reserva.
+- **Faça:** num UPDATE que lê uma coluna que ele mesmo muda, confira a ordem das colunas na tabela: o MySQL e o MariaDB avaliam o SET da esquerda para a direita, e o Drizzle monta o SET na ordem das colunas (o prazo do aviso é calculado antes de `notice_pending_since` mudar).
+- **Faça:** uma gravação nova no catálogo precisa mudar o `updated_at` da oferta ou do imóvel: é dele que sai o conteúdo do aviso (`changedOffersSince`). Mudou uma definição que vários imóveis mostram (bairro, campo adicional, pessoa da Equipe)? Toque o `updated_at` dos imóveis afetados na mesma transação.
+- **Faça:** quando a gravação muda o feed sem mudar a data (apaga a oferta ou o imóvel, muda a divulgação no marketplace, liga dado antigo sem tocar a data), chame `recordOfferChanges` ou `recordPropertyChanges` com os ids, na mesma transação. Para muita coisa de uma vez (importação, migração), chame `markCatalogReset`, e não um aviso por oferta.
+- **Faça:** registre a função nova no teste de cobertura ([`test/marketplace-notice-coverage.test.ts`](../../test/marketplace-notice-coverage.test.ts)) com um cenário. Ele varre `src/` atrás de escritas nas tabelas do feed e falha com a função que não está no registro.
+- **Faça:** fora de um POST em `/painel` (migração, tarefa em segundo plano), a escrita marca a pendência por chamada explícita. As funções de `notice-marks.ts` já marcam; um `updated_at` gravado fora do painel precisa de `markNoticePending`.
+- **Não faça:** apague o `connection_token` de uma conexão desligada pelo dono antes da tentativa do `connection.revoked`: `revokeConnection` grava `notice_revoke_at`, e o despachante apaga o token depois de tentar.
+
 ---
 
 ## 8.6. Feed para os portais (#174)
@@ -577,7 +668,7 @@ Regras e porquê no [ADR-004](../../docs/adr/adr-004-conexao-com-o-marketplace.m
 
 ### Faça / não faça
 
-- **Faça:** leia as ofertas dos portais só por `listPortalOffers` (com `shared: true` no feed), que parte de `listPublishedOffers` e acrescenta só o CEP com o bairro autorizado, o subtipo em vigor, o nome da UF e os arquivos das fotos.
+- **Faça:** leia as ofertas dos portais só por `listPortalOffers` (com `shared: true` no feed), que parte de `listPublishedOffers`, tira a temporada (#241) e acrescenta só o CEP com o bairro autorizado, o subtipo em vigor, o nome da UF e os arquivos das fotos.
 - **Faça:** uma regra nova do VRSync vira uma pendência em `offerIssues`, com mensagem fixa em linguagem do painel e a aba que a resolve (`ISSUE_TABS` em `portals.tsx`), e entra no XSD de `docs/api/vrsync/`. A tela e o feed usam a mesma função: nunca filtre o feed por outra regra.
 - **Faça:** mude a chave só por `rotate` e `disable`. A chave sai do id da linha pelo HMAC; não a grave no banco, não a escreva no log e não a mande para outra página (o feed responde com `Referrer-Policy: no-referrer`).
 - **Faça:** escreva texto livre no XML por `cdata` e valores por `xmlEscape`, que tiram os caracteres que o XML 1.0 não aceita.
@@ -602,11 +693,11 @@ Regras e porquê no [ADR-012](../../docs/adr/adr-012-exportacao-e-importacao-dos
 
 ### Faça / não faça
 
-- **Faça:** um campo novo entra primeiro em `format.ts`, como opcional, sobe o MINOR de `EXPORT_VERSION` e regenera o schema (`npm run export:schema`). O teste falha se o arquivo de `docs/api/site-export/` ficar diferente.
+- **Faça:** um campo novo entra primeiro em `format.ts`, como opcional, sobe o MINOR de `EXPORT_VERSION` e regenera o schema (`npm run export:schema`). O teste falha se o arquivo de `docs/api/site-export/` ficar diferente. A 1.5 trouxe a temporada e a hospedagem da oferta (#241); a oferta de temporada publicada sem hóspedes é pulada na importação.
 - **Faça:** grave `EXPORT_FORMAT` (`imobiliaria-aberta/site-export`) e aceite na importação os `IMPORT_FORMATS`, que incluem o formato anterior à #327 (`open-real-estate/site-export`).
 - **Faça:** valide cada registro importado com as regras do painel (`parseMember`, `parseSiteProfile`, limites de `forms.ts`) e pule o inválido com uma mensagem fixa no relatório, sem recusar o pacote.
 - **Faça:** passe toda imagem do pacote por `sanitizeImage` e grave com `newStorageKey`; nunca use o nome da entrada como caminho.
-- **Não faça:** exporte usuários, sessões, passkeys, segredos (e-mail de envio, chaves do marketplace e dos portais), estatísticas nem dados de terceiros do [ADR-011](../../docs/adr/adr-011-dados-pessoais-de-terceiros.md) (contatos, visitas, alertas e proprietários).
+- **Não faça:** exporte usuários, sessões, passkeys, segredos (e-mail de envio, chaves do marketplace e dos portais, chaves de envio e aparelhos dos avisos no celular), estatísticas nem dados de terceiros do [ADR-011](../../docs/adr/adr-011-dados-pessoais-de-terceiros.md) (contatos, visitas, alertas e proprietários).
 - **Não faça:** apague ou sobrescreva dados na importação: o que já existe é pulado.
 - **Não faça:** extraia o ZIP para o disco; leia só as entradas esperadas, com limite.
 
@@ -627,7 +718,7 @@ Regras e porquê no [ADR-013](../../docs/adr/adr-013-demandas-de-compra-ou-alugu
 ### Faça / não faça
 
 - **Faça:** leia e grave demandas só pelas funções de `demands.ts`, sempre com o ator de `catalogActorOf(request)`. O corretor vê e muda só as que cadastrou; a de outro responde 404, como a inexistente.
-- **Faça:** leve demandas para fora do painel (feed, marketplace, e-mail a terceiros) só por `listShareableDemands`. Um canal novo usa a `ShareableDemand` como está; um campo a mais na projeção é decisão de ADR.
+- **Faça:** leve demandas para fora do painel (feed, marketplace, e-mail a terceiros) só por `listShareableDemands`. Um canal novo usa a `ShareableDemand` como está; um campo a mais na projeção é decisão de ADR. A demanda de temporada (#241) não sai: `shareableDemand` devolve `null`.
 - **Faça:** compare demanda e oferta só por `offerMatches` ([`src/demands/matches.ts`](../../src/demands/matches.ts), #274), sobre `listPublishedOffers`: a página da demanda mostra o que o site já mostra, e o imóvel que esconde o bairro não aparece na demanda por bairro. Nada é enviado sozinho: o corretor toca em "Enviar".
 - **Faça:** mude o estado só por `setDemandStatus`: encerrar grava `closedAt` e tira a demanda de qualquer compartilhamento.
 - **Faça:** um campo novo da demanda entra em `parseDemand`, na coluna (migração) e, como opcional, em `ExportDemand` com o MINOR da exportação ([§8.7](#87-exportação-e-importação-25)).
@@ -712,7 +803,7 @@ Regras e porquê no [ADR-018](../../docs/adr/adr-018-consultas-de-agentes-de-ia.
 
 ### Faça / não faça
 
-- **Faça:** leia as ofertas só por `listPublishedOffers(db, { agents: true })`.
+- **Faça:** leia as ofertas só por `listPublishedOffers(db, { agents: true })`, que tira a temporada (#241): o contrato só tem venda e aluguel (`SHARED_PURPOSES`).
 - **Faça:** um campo novo entra em `contract.ts`, sobe o MINOR de `AGENT_CONTRACT_VERSION` e regenera o arquivo com `npm run agents:schema`. Copie campo a campo em `queries.ts`, sem espalhar o objeto do feed.
 - **Faça:** recuse com `AgentQueryError` e mensagem fixa; ela volta ao agente como `isError`.
 - **Não faça:** crie ferramenta que grave, ou que leia contatos, visitas, proprietários, demandas ou estatísticas. O endereço é público: isso pede autenticação e um ADR novo.
@@ -797,6 +888,7 @@ O site guarda dados de três tipos de terceiro: o **interessado** que pede visit
 | Pedido do proprietário: página `/anuncie-seu-imovel`, lista de municípios e e-mail de confirmação | [`src/routes/owner-lead.tsx`](../../src/routes/owner-lead.tsx), [`src/views/owner-lead-form.tsx`](../../src/views/owner-lead-form.tsx) e [`src/contacts/owner-lead-email.tsx`](../../src/contacts/owner-lead-email.tsx) |
 | Pedido do proprietário: formulário, acesso, conversão, prazo e teste-sentinela | [`test/owner-lead.test.ts`](../../test/owner-lead.test.ts) |
 | Moldura dos e-mails com a marca do site (`emailShell`, `EmailButton`) | [`src/contacts/email-shell.tsx`](../../src/contacts/email-shell.tsx) |
+| Aviso de contato novo a quem atende (#232): destinatários, preferência por pessoa, mensagem sem dado do titular e envio; notificação no celular (#234) | [`src/contacts/new-contact-alert.tsx`](../../src/contacts/new-contact-alert.tsx), [`test/contact-alert.test.ts`](../../test/contact-alert.test.ts) e [`test/push.test.ts`](../../test/push.test.ts) |
 | Contatos no painel (`/painel/contatos/*`), lista, quadro por etapa e a pendência do início | [`src/routes/panel/contacts.tsx`](../../src/routes/panel/contacts.tsx) e [`src/views/contacts.tsx`](../../src/views/contacts.tsx) |
 | Etapas (#170): vocabulário, motivos da perda, `setContactStage` e `monthSummary` | [`src/contacts/model.ts`](../../src/contacts/model.ts) e [`src/contacts/contacts.ts`](../../src/contacts/contacts.ts) |
 | Arrastar os cartões do quadro (melhoria progressiva) | [`assets/etapas.js`](../../assets/etapas.js) |
@@ -874,6 +966,8 @@ O site guarda dados de três tipos de terceiro: o **interessado** que pede visit
 - **Faça:** acrescente ao teste-sentinela toda resposta pública nova e todo dado de terceiro novo.
 - **Não faça:** coloque dado de terceiro em colunas de `properties` ou `offers`, nem leia `contacts`, `owner_leads`, `visits`, `search_alerts` ou `property_owners` numa consulta pública. Relatório, estatística, feed e ficha recebem só contagens.
 - **Não faça:** guarde IP, user-agent ou identificador de quem visita. O limite por IP é só o da memória do `@fastify/rate-limit`.
+- **Faça:** avise quem atende só pelo pedido novo (`saved.outcome === "created"`), com `sendNewContactAlert` dentro de `app.backgroundTasks.run`. A função escolhe quem atende (a pessoa atribuída com acesso ao painel ou, sem ela, os donos), envia o e-mail a quem não o desligou (`alertRecipients`) e a notificação aos aparelhos ativados (#234, `buildNewContactPush`), lê do banco só o que o aviso pode dizer e registra só o código da falha ([emenda #232 do ADR-011](../../docs/adr/adr-011-dados-pessoais-de-terceiros.md#emenda--aviso-de-contato-novo-a-quem-atende-232)).
+- **Não faça:** ponha no aviso a quem atende (#232), nem na notificação do celular (#234), nome, telefone, e-mail, mensagem, bairro digitado ou outro texto do titular, nem no assunto. O botão "Ver contato" e o toque na notificação levam ao painel, que pede login. O bairro do imóvel só entra na notificação pela precisão pública do anúncio.
 - **Não faça:** registre no log nome, telefone, e-mail, mensagem, critério de alerta, token, chave ou destinatário de e-mail.
 - **Não faça:** use captcha ou qualquer serviço de terceiros no formulário.
 - **Não faça:** torne o prazo configurável.

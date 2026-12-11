@@ -5,7 +5,7 @@ import { Writable } from "node:stream";
 import { eq } from "drizzle-orm";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { marketplaceConnections } from "../src/db/schema.js";
-import { FEED_PATH } from "../src/marketplace/contract.js";
+import { FEED_V2_PATH } from "../src/marketplace/contract.js";
 import {
   activateConnectionKey,
   type ConnectionTarget,
@@ -154,7 +154,7 @@ describe("status da aprovação do marketplace (#332)", async () => {
   }
 
   const feed = (key: string) =>
-    app.inject({ url: FEED_PATH, headers: { authorization: `Bearer ${key}` } });
+    app.inject({ url: FEED_V2_PATH, headers: { authorization: `Bearer ${key}` } });
   const row = async (id: string) => {
     const [found] = await db
       .select()

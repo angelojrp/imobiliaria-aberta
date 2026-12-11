@@ -14,7 +14,12 @@ import {
 } from "../src/catalog/catalog.js";
 import type { PropertyInput } from "../src/catalog/forms.js";
 import { parseProperty } from "../src/catalog/forms.js";
-import { noConditions, parsePostalCode, publicLocation } from "../src/catalog/model.js";
+import {
+  noConditions,
+  type OfferPurpose,
+  parsePostalCode,
+  publicLocation,
+} from "../src/catalog/model.js";
 import { findCity } from "../src/catalog/places.js";
 import { appSettings, offers, portalFeedKeys, propertyPhotos } from "../src/db/schema.js";
 import type { ImageFormat } from "../src/media/images.js";
@@ -178,7 +183,7 @@ describe("feed VRSync para os portais", async () => {
     return keys;
   }
 
-  async function offerIdOf(propertyId: string, purpose: "sale" | "rent"): Promise<string> {
+  async function offerIdOf(propertyId: string, purpose: OfferPurpose): Promise<string> {
     const offer = (await findProperty(db, propertyId))?.offers.find((o) => o.purpose === purpose);
     if (!offer) throw new Error("oferta não criada");
     return offer.id;
@@ -486,6 +491,36 @@ describe("feed VRSync para os portais", async () => {
       expect(xml).toContain("<TransactionType>For Rent</TransactionType>");
       page = await browse(app, owner, { url: "/painel/portais" });
       expect(page.body).toContain("Retirada do site");
+    });
+
+    it("a oferta de temporada publicada não muda o feed nem aparece na tela (#241)", async () => {
+      const { id, saleId, rentId } = await seedListing({}, { rent: true });
+      const url = await enable();
+      const before = (await read(url)).body;
+      expect(before).toContain("<TransactionType>Sale/Rent</TransactionType>");
+      await addOffer(db, id, {
+        purpose: "seasonal",
+        priceCents: 50_000,
+        terms: {
+          condoFeeCents: null,
+          iptuCents: null,
+          iptuPeriod: "month",
+          conditions: { ...noConditions(), acceptsPets: true },
+          seasonal: { maxGuests: 6, minNights: 2, cleaningFeeCents: 15_000, rules: "" },
+        },
+      });
+      const seasonalId = await offerIdOf(id, "seasonal");
+      expect(await publishOffer(db, id, seasonalId)).toBe("changed");
+
+      // Só a data de geração muda: a temporada não entra e não mexe no aluguel.
+      const after = (await read(url)).body;
+      const withoutDate = (xml: string) => xml.replace(/<PublishDate>[^<]*<\/PublishDate>/, "");
+      expect(withoutDate(after)).toBe(withoutDate(before));
+      expect(after).not.toContain('period="Daily"');
+      expect(await schemaErrors(after)).toEqual([]);
+      const page = await browse(app, owner, { url: "/painel/portais" });
+      expect(page.body).not.toContain(`data-offer="${seasonalId}"`);
+      expect(groupOf(page.body, "ready")).toEqual([saleId, rentId].sort());
     });
 
     it("oferta sem os campos exigidos mostra a pendência e não entra", async () => {

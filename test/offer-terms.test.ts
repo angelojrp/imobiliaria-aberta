@@ -141,6 +141,7 @@ describe("custos e condições: formulário", () => {
           furnished: true,
           documentsOk: true,
         },
+        seasonal: null,
       },
     });
   });
@@ -153,6 +154,7 @@ describe("custos e condições: formulário", () => {
         iptuCents: null,
         iptuPeriod: "month",
         conditions: noConditions(),
+        seasonal: null,
       },
     });
   });

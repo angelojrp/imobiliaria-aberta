@@ -25,7 +25,13 @@ export type VariantSpec =
   /** Altura fixa, largura proporcional (logotipo). */
   | { kind: "height"; height: number }
   /** Retângulo recortado ao centro (imagem de compartilhamento). */
-  | { kind: "cover"; width: number; height: number };
+  | { kind: "cover"; width: number; height: number }
+  /**
+   * Ícone do painel instalável (#233, ADR-021): quadrado com fundo branco e a
+   * imagem inteira, sem recorte, centralizada numa caixa de `inner` × o lado.
+   * Única variante que pode ampliar a original, para o logotipo pequeno.
+   */
+  | { kind: "icon"; size: number; inner: number };
 
 /** Fotos do imóvel: miniaturas, cartões, carrossel, lightbox e compartilhamento. */
 export const PHOTO_VARIANTS = {
@@ -43,9 +49,17 @@ export const PORTRAIT_VARIANTS = {
   "800": { kind: "square", size: 800 },
 } as const satisfies Record<string, VariantSpec>;
 
-/** Logotipo: 128 px de altura (2x os 64 px do cabeçalho). */
+/**
+ * Logotipo: 128 px de altura (2x os 64 px do cabeçalho) e os ícones do painel
+ * instalável (#233): 180 px para o iPhone, 192 e 512 px para o manifesto e o de
+ * 512 px "maskable", com o logotipo dentro da área segura (círculo de 80 %).
+ */
 export const LOGO_VARIANTS = {
   h128: { kind: "height", height: 128 },
+  i180: { kind: "icon", size: 180, inner: 0.72 },
+  i192: { kind: "icon", size: 192, inner: 0.72 },
+  i512: { kind: "icon", size: 512, inner: 0.72 },
+  m512: { kind: "icon", size: 512, inner: 0.56 },
 } as const satisfies Record<string, VariantSpec>;
 
 export type VariantSet = Record<string, VariantSpec>;
@@ -63,10 +77,12 @@ const UUID = "[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}";
 
 /**
  * Formato da variante: JPEG, exceto o logotipo PNG ou WebP, que continua PNG
- * para manter a transparência. Decidido só pelo formato da original, para a
+ * para manter a transparência, e os ícones, sempre PNG. Decidido só pelo formato da original, para a
  * página montar o endereço sem abrir o arquivo.
  */
 export function variantFormat(spec: VariantSpec, source: ImageFormat): "jpeg" | "png" {
+  // Ícone sempre em PNG: é o formato que o iPhone e o manifesto aceitam em toda parte.
+  if (spec.kind === "icon") return "png";
   return spec.kind === "height" && source !== "jpeg" ? "png" : "jpeg";
 }
 
@@ -142,6 +158,8 @@ export function variantSize(
       const side = Math.min(spec.size, width, height);
       return { width: side, height: side };
     }
+    case "icon":
+      return { width: spec.size, height: spec.size };
     case "cover": {
       // Mantém a proporção pedida; reduz se a original for menor.
       const scale = Math.min(1, width / spec.width, height / spec.height);
@@ -385,8 +403,71 @@ function flatten(image: Bitmap): Bitmap {
   return { ...image, data };
 }
 
+/** Desenha `over` sobre `base` na posição (left, top), com a transparência de `over`. */
+export function composite(base: Bitmap, over: Bitmap, left: number, top: number): Bitmap {
+  const data = new Uint8Array(base.data);
+  for (let y = 0; y < over.height; y++) {
+    const by = top + y;
+    if (by < 0 || by >= base.height) continue;
+    for (let x = 0; x < over.width; x++) {
+      const bx = left + x;
+      if (bx < 0 || bx >= base.width) continue;
+      const from = (y * over.width + x) * 4;
+      const to = (by * base.width + bx) * 4;
+      const alpha = (over.data[from + 3] as number) / 255;
+      if (alpha === 0) continue;
+      const below = (data[to + 3] as number) / 255;
+      const out = alpha + below * (1 - alpha);
+      for (let c = 0; c < 3; c++) {
+        const mixed =
+          ((over.data[from + c] as number) * alpha +
+            (data[to + c] as number) * below * (1 - alpha)) /
+          out;
+        data[to + c] = Math.round(mixed);
+      }
+      data[to + 3] = Math.round(out * 255);
+    }
+  }
+  return { ...base, data };
+}
+
+/** Quadrado de uma cor só, opaco. */
+export function solid(size: number, [r, g, b]: readonly [number, number, number]): Bitmap {
+  const data = new Uint8Array(size * size * 4);
+  for (let i = 0; i < data.length; i += 4) {
+    data[i] = r;
+    data[i + 1] = g;
+    data[i + 2] = b;
+    data[i + 3] = 255;
+  }
+  return { width: size, height: size, data };
+}
+
+/** Ícone: a imagem inteira, centralizada sobre o branco (o iPhone pinta de preto o transparente). */
+function iconOf(image: Bitmap, spec: { size: number; inner: number }): Bitmap {
+  const box = Math.max(1, Math.round(spec.size * spec.inner));
+  const scale = Math.min(box / image.width, box / image.height);
+  const width = Math.max(1, Math.round(image.width * scale));
+  const height = Math.max(1, Math.round(image.height * scale));
+  const logo = resize(image, width, height);
+  return composite(
+    solid(spec.size, [255, 255, 255]),
+    logo,
+    Math.floor((spec.size - width) / 2),
+    Math.floor((spec.size - height) / 2),
+  );
+}
+
+/** Bitmap em PNG, sem metadados. */
+export function encodePng(image: Bitmap): Buffer {
+  const png = new pngjs.PNG({ width: image.width, height: image.height });
+  png.data = Buffer.from(image.data.buffer, image.data.byteOffset, image.data.byteLength);
+  return pngjs.PNG.sync.write(png);
+}
+
 /** Recorte (quando houver) e redução de uma imagem já orientada. */
 export function transform(image: Bitmap, spec: VariantSpec): Bitmap {
+  if (spec.kind === "icon") return iconOf(image, spec);
   const size = variantSize(spec, image.width, image.height);
   if (spec.kind === "square" || spec.kind === "cover") {
     // Maior retângulo central com a proporção da saída.
@@ -426,9 +507,7 @@ export async function renderVariant(
   const result = transform(image, spec);
   const format = variantFormat(spec, source);
   if (format === "png") {
-    const png = new pngjs.PNG({ width: result.width, height: result.height });
-    png.data = Buffer.from(result.data.buffer, result.data.byteOffset, result.data.byteLength);
-    return { format, width: result.width, height: result.height, data: pngjs.PNG.sync.write(png) };
+    return { format, width: result.width, height: result.height, data: encodePng(result) };
   }
   const flat = flatten(result);
   const encoded = jpeg.encode(
