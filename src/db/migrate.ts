@@ -4,7 +4,10 @@ import { migrate } from "drizzle-orm/mysql2/migrator";
 import { linkLegacyNeighborhoods } from "../catalog/neighborhoods.js";
 import { linkLegacyCities } from "../catalog/places.js";
 import { loadConfig } from "../config.js";
-import { adoptLegacyConnections } from "../marketplace/credentials.js";
+import {
+  adoptLegacyConnections,
+  purgeRevokedConnectionTokens,
+} from "../marketplace/credentials.js";
 import { markCatalogReset } from "../marketplace/notice-marks.js";
 import { loadDefaultState } from "../site/settings.js";
 import { createDb, type Database } from "./client.js";
@@ -34,6 +37,7 @@ export interface MigrationOptions {
  * lista do IBGE (#163) e ao bairro da lista do dono (#176). Depois, converte a
  * chave do marketplace de antes da #331 em conexão migrada. As ligações e a
  * conversão só mexem no que ainda está pendente, então rodar de novo não muda nada.
+ * Por fim, apaga o connection_token das conexões já revogadas (#383).
  */
 export async function runMigrations(db: Database, options: MigrationOptions = {}): Promise<void> {
   const before = await appliedMigrations(db);
@@ -66,6 +70,14 @@ export async function runMigrations(db: Database, options: MigrationOptions = {}
     await adoptLegacyConnections(db, options.marketplaceUrl || options.identityProviderUrl || null);
   } catch (error) {
     console.warn("Não foi possível converter a conexão antiga com o marketplace:", error);
+  }
+  // A conexão revogada não usa mais o connection_token (#383): as linhas
+  // revogadas antes da correção perdem o token. Sem migração SQL, para não
+  // mandar um catalog.reset que não muda o feed. Repete na próxima inicialização.
+  try {
+    await purgeRevokedConnectionTokens(db);
+  } catch (error) {
+    console.warn("Não foi possível apagar o token das conexões revogadas:", error);
   }
 }
 

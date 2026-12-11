@@ -170,7 +170,8 @@ export async function refreshConnectionStatus(
       statusActionUrl: status.action_url ?? null,
       statusUpdatedAt: Number.isNaN(updatedAt.getTime()) ? null : updatedAt,
       statusCheckedAt: now,
-      ...(revoke ? { revokedAt: now } : {}),
+      // Recusada ou encerrada, a conexão não usa mais o connection_token (#383).
+      ...(revoke ? { revokedAt: now, connectionToken: null } : {}),
     })
     .where(
       and(

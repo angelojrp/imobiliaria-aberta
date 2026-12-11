@@ -128,6 +128,40 @@ describe("conexões a marketplaces (#331)", async () => {
       expect((await feed(token)).statusCode).toBe(200);
     });
 
+    it("apaga o connection_token das conexões revogadas antes da #383, menos a com connection.revoked pendente", async () => {
+      const activate = async (origin: string, connectionToken: string) => {
+        const result = await activateConnectionKey(
+          db,
+          generateToken(),
+          oauthTarget(origin, connectionToken),
+          users.owner.id,
+        );
+        if (result === "limit") throw new Error("limite");
+        return result.id;
+      };
+      const active = await activate(MARKETPLACE, "mkt_conexao_ativa383");
+      const old = await activate(OTHER, "mkt_conexao_antiga383");
+      const pending = await activate("https://portal.exemplo.test", "mkt_conexao_pendente383");
+      // Como a versão anterior gravava: revoked_at sem apagar o token.
+      await db
+        .update(marketplaceConnections)
+        .set({ revokedAt: new Date(), status: "ended" })
+        .where(sql`${marketplaceConnections.id} = ${old}`);
+      // Desligada pelo dono, com o connection.revoked ainda a enviar (#375).
+      await db
+        .update(marketplaceConnections)
+        .set({ revokedAt: new Date(), noticeRevokeAt: new Date() })
+        .where(sql`${marketplaceConnections.id} = ${pending}`);
+
+      await runMigrations(db, { migrator: async () => undefined });
+
+      const rows = await db.select().from(marketplaceConnections);
+      const tokenOf = (id: string) => rows.find((row) => row.id === id)?.connectionToken ?? null;
+      expect(tokenOf(old)).toBeNull();
+      expect(decryptSecret(tokenOf(active) ?? "", SECRET)).toBe("mkt_conexao_ativa383");
+      expect(decryptSecret(tokenOf(pending) ?? "", SECRET)).toBe("mkt_conexao_pendente383");
+    });
+
     it("MARKETPLACE_URL vale mais que IDENTITY_PROVIDER_URL na conversão", async () => {
       await insertLegacy(legacyToken(), "redirect");
       await runMigrations(db, { marketplaceUrl: MARKETPLACE, identityProviderUrl: OTHER });
