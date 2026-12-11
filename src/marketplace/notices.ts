@@ -67,8 +67,8 @@ export { markNoticePending };
 /** Por quanto tempo a reserva de um envio vale; depois, outro processo pode reservar. */
 export const NOTICE_CLAIM_MS = 5 * 60 * 1000;
 /**
- * Recuo da marca d'água em relação ao momento em que a rodada leu as ofertas
- * (ou à mudança mais recente avisada, se for posterior). Cobre a gravação que
+ * Recuo da marca d'água em relação ao momento em que a rodada leu as
+ * ofertas. Cobre a gravação que
  * já tinha a data mas ainda não estava confirmada no banco na leitura; o
  * custo é repetir, uma vez, no aviso seguinte, uma oferta alterada nesses
  * segundos (o aviso é só uma pista).
@@ -417,18 +417,14 @@ export async function deliverNotices(
   const latest = [changes.at(-1)?.changedAt, resetAt]
     .filter((date): date is Date => date instanceof Date)
     .reduce<Date | undefined>((max, date) => (max && max > date ? max : date), undefined);
-  // A marca avança até a leitura menos a margem (ou até a mudança mais
-  // recente menos a margem, se ela for posterior), não só até a mudança
-  // mais recente: senão as ofertas avisadas por último voltariam em toda
-  // rodada seguinte, mesmo sem mudança nova.
+  // A marca avança até a leitura menos a margem, não até a mudança mais
+  // recente: as ofertas avisadas por último voltariam em toda rodada
+  // seguinte, mesmo sem mudança nova; e uma data no futuro (a importação
+  // mantém as datas do pacote) levaria a marca para depois das próximas
+  // edições, que não seriam avisadas. A oferta com data no futuro volta em
+  // cada rodada até o relógio chegar nela, com o mesmo eventId.
   const watermarkTo = latest
-    ? new Date(
-        Math.max(
-          latest.getTime() - NOTICE_WATERMARK_MARGIN_MS,
-          readAt.getTime() - NOTICE_WATERMARK_MARGIN_MS,
-          watermark.getTime(),
-        ),
-      )
+    ? new Date(Math.max(readAt.getTime() - NOTICE_WATERMARK_MARGIN_MS, watermark.getTime()))
     : null;
   await db
     .update(marketplaceConnections)

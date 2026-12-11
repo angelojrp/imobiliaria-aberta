@@ -683,6 +683,43 @@ describe("despachante do aviso de mudança (#374)", async () => {
     expect(received).toHaveLength(1);
   });
 
+  it("uma data no futuro não esconde as edições seguintes", async () => {
+    const { offerId } = await publishedListing();
+    const other = await publishedListing("Apartamento perto do centro");
+    const connection = await connect();
+    await dispatcher().idle();
+    const now = Date.now();
+    await db
+      .update(marketplaceConnections)
+      .set({ noticeWatermark: new Date(now - MINUTE) })
+      .where(eq(marketplaceConnections.id, connection.id));
+    await db
+      .update(properties)
+      .set({ updatedAt: new Date(now - 20_000) })
+      .where(eq(properties.id, other.id));
+    await db
+      .update(offers)
+      .set({ updatedAt: new Date(now - 20_000) })
+      .where(eq(offers.id, other.offerId));
+    // Oferta importada com data de amanhã.
+    await db
+      .update(offers)
+      .set({ updatedAt: new Date(now + 24 * 60 * MINUTE) })
+      .where(eq(offers.id, offerId));
+    await markNoticePending(db, clock());
+    const later = new Date(clock().getTime() + 2 * MINUTE);
+    expect(await deliverNotices(deps, connection.id, later)).toBe("delivered");
+    expect((await row(connection.id)).noticeWatermark?.getTime()).toBeLessThanOrEqual(Date.now());
+
+    // Edição comum depois do aviso: entra no aviso seguinte.
+    await db.update(offers).set({ updatedAt: new Date() }).where(eq(offers.id, other.offerId));
+    await markNoticePending(db, later);
+    expect(await deliverNotices(deps, connection.id, new Date(later.getTime() + 2 * MINUTE))).toBe(
+      "delivered",
+    );
+    expect(offerIdsOf(notices().at(-1))).toContain(other.offerId);
+  });
+
   it("oferta fora do marketplace não vai no aviso", async () => {
     const { offerId } = await publishedListing();
     const connection = await connect();
