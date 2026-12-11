@@ -6,7 +6,7 @@ import { eq, sql } from "drizzle-orm";
 import * as client from "openid-client";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { marketplaceConnections } from "../src/db/schema.js";
-import { FEED_PATH } from "../src/marketplace/contract.js";
+import { FEED_V2_PATH } from "../src/marketplace/contract.js";
 import {
   adoptLegacyConnections,
   createManualConnection,
@@ -194,7 +194,7 @@ describe("início da conexão pelo painel (#333)", async () => {
   }
 
   const feed = (token: string) =>
-    app.inject({ url: FEED_PATH, headers: { authorization: `Bearer ${token}` } });
+    app.inject({ url: FEED_V2_PATH, headers: { authorization: `Bearer ${token}` } });
 
   // ── Tela ──────────────────────────────────────────────────────────────────
 

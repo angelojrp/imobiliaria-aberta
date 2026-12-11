@@ -36,7 +36,8 @@ import {
  * Especificação do feed v2 do marketplace (ADR-023, #372). Confere que o
  * OpenAPI publicado está em dia com o código, que os exemplos seguem os
  * schemas e as regras da paginação e da busca por ids, e que todo bloco JSON
- * do guia do feed é um dos exemplos do OpenAPI. As rotas entram na #373.
+ * do guia do feed é um dos exemplos do OpenAPI. As rotas, servidas desde a
+ * #373, são testadas em test/marketplace-feed.test.ts.
  */
 
 const OPENAPI_FILE = new URL("../docs/api/marketplace-feed-v2.openapi.json", import.meta.url);

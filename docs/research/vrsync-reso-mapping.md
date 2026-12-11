@@ -229,7 +229,7 @@ O feed próprio deve levar **tudo o que o site público mostra**, com os nomes d
 
 O contrato vai em JSON versionado e documentado em OpenAPI ([ADR-004](../adr/adr-004-conexao-com-o-marketplace.md#3-conteúdo-do-feed)). O CEP e o subtipo entram quando existirem no modelo.
 
-A #27 implementou esta proposta: veja o [guia do feed](../api/README.md) e o [OpenAPI](../api/marketplace-feed-v1.openapi.json). O e-mail do site também entrou no anunciante; o logotipo ficou para uma versão MINOR.
+A #27 implementou esta proposta: veja o [guia do feed](../api/README.md) e o [OpenAPI](../api/marketplace-feed-v2.openapi.json). O e-mail do site também entrou no anunciante; o logotipo ficou para uma versão MINOR.
 
 ### Feed VRSync (#174) — o que uma oferta precisa para entrar
 
