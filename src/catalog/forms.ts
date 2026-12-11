@@ -4,6 +4,7 @@ import {
   type AttributeValueType,
   COMMON_CONDITIONS,
   conditionsFor,
+  hasMonthlyCosts,
   type IptuPeriod,
   isAttributeValueType,
   isIptuPeriod,
@@ -12,6 +13,8 @@ import {
   isPropertyType,
   isSubtypeOf,
   type LocationPrecision,
+  MAX_GUESTS,
+  MAX_MIN_NIGHTS,
   type OfferCondition,
   type OfferPurpose,
   type PropertySubtype,
@@ -21,6 +24,8 @@ import {
   parsePriceCents,
   RENT_CONDITIONS,
   SALE_CONDITIONS,
+  SEASONAL_RULES_MAX,
+  type SeasonalTerms,
 } from "./model.js";
 import {
   NEIGHBORHOOD_DESCRIPTION_MAX,
@@ -94,6 +99,11 @@ const termsFields = {
   condoFee: text(30),
   iptu: text(30),
   iptuPeriod: text(10),
+  // Hospedagem da temporada (#241).
+  maxGuests: text(10),
+  minNights: text(10),
+  cleaningFee: text(30),
+  seasonalRules: text(SEASONAL_RULES_MAX * 2),
   ...Object.fromEntries(
     [...SALE_CONDITIONS, ...RENT_CONDITIONS, ...COMMON_CONDITIONS].map((name) => [name, text(5)]),
   ),
@@ -190,12 +200,18 @@ export interface MediaInput {
 
 export interface PropertyInput extends DetailsInput, LocationInput, MediaInput {}
 
-/** Custos e condições da oferta (#153); as condições que não valem para a finalidade ficam false. */
+/**
+ * Custos e condições da oferta (#153); as condições que não valem para a
+ * finalidade ficam false. Na temporada (#241), condomínio e IPTU ficam null e
+ * `seasonal` traz a hospedagem; nas outras finalidades, `seasonal` é null.
+ */
 export interface OfferTermsInput {
   condoFeeCents: number | null;
   iptuCents: number | null;
   iptuPeriod: IptuPeriod;
   conditions: Record<OfferCondition, boolean>;
+  /** Ausente nas gravações por código anteriores à #241: vale como null. */
+  seasonal?: SeasonalTerms | null;
 }
 
 export interface OfferInput {
@@ -361,7 +377,7 @@ export function parseDraft(
 ): ParseResult<{ property: PropertyInput; offer: OfferInput }> {
   const locationPrecision = (body.neighborhoodId ?? "").trim() === "" ? "city" : "neighborhood";
   const property = parseProperty({ ...body, locationPrecision }, city, neighborhood);
-  const offer = parseOffer(body);
+  const offer = parseOffer(body, { draft: true });
   if (property.ok && offer.ok) {
     return { ok: true, value: { property: property.value, offer: offer.value } };
   }
@@ -483,11 +499,84 @@ function optionalMoney(raw: string | undefined) {
 }
 
 /**
+ * Como ler a oferta: o rascunho do cadastro (#253) não tem os campos da
+ * hospedagem, então a temporada nasce sem o máximo de hóspedes (#241), que a
+ * aba Preço e condições exige depois e sem o qual a oferta não é publicada.
+ */
+export interface OfferParseOptions {
+  draft?: boolean;
+}
+
+/**
+ * Hospedagem da temporada (#241): o máximo de hóspedes é obrigatório (menos no
+ * rascunho do cadastro); mínimo de noites, taxa de limpeza e "Valores e regras"
+ * são opcionais.
+ */
+function parseSeasonal(
+  body: FormValues,
+  { draft = false }: OfferParseOptions,
+): ParseResult<SeasonalTerms> {
+  const errors: FieldErrors = {};
+  const maxGuests = optionalInteger(body.maxGuests, 1, MAX_GUESTS);
+  if (maxGuests === undefined || (maxGuests === null && !draft)) {
+    errors.maxGuests = `Informe quantos hóspedes o imóvel recebe, de 1 a ${MAX_GUESTS}.`;
+  }
+  const minNights = optionalInteger(body.minNights, 1, MAX_MIN_NIGHTS);
+  if (minNights === undefined) {
+    errors.minNights = `Informe o mínimo de noites, de 1 a ${MAX_MIN_NIGHTS}, ou deixe em branco.`;
+  }
+  const cleaningFeeCents = optionalMoney(body.cleaningFee);
+  if (cleaningFeeCents === undefined) {
+    errors.cleaningFee = "Informe o valor em reais, como 150 ou 180,50, ou deixe em branco.";
+  }
+  const rules = (body.seasonalRules ?? "").replace(/\r\n/g, "\n").trim();
+  if (rules.length > SEASONAL_RULES_MAX) {
+    errors.seasonalRules = `Use até ${SEASONAL_RULES_MAX} caracteres.`;
+  }
+  if (
+    Object.keys(errors).length > 0 ||
+    maxGuests === undefined ||
+    minNights === undefined ||
+    cleaningFeeCents === undefined
+  ) {
+    return { ok: false, errors };
+  }
+  return { ok: true, value: { maxGuests, minNights, cleaningFeeCents, rules } };
+}
+
+/**
  * Custos e condições da oferta (#153). Condomínio e IPTU são opcionais; o IPTU
  * vale por mês (padrão) ou por ano. Só as condições da finalidade são lidas:
- * a marcação de aluguel enviada para uma venda, por exemplo, é descartada.
+ * a marcação de aluguel enviada para uma venda, por exemplo, é descartada. Na
+ * temporada (#241), condomínio e IPTU não valem e são descartados; vale a
+ * hospedagem (parseSeasonal).
  */
-export function parseTerms(body: FormValues, purpose: OfferPurpose): ParseResult<OfferTermsInput> {
+export function parseTerms(
+  body: FormValues,
+  purpose: OfferPurpose,
+  options: OfferParseOptions = {},
+): ParseResult<OfferTermsInput> {
+  const applicable = new Set<OfferCondition>(conditionsFor(purpose));
+  const conditions = Object.fromEntries(
+    [...SALE_CONDITIONS, ...RENT_CONDITIONS, ...COMMON_CONDITIONS].map((name) => [
+      name,
+      applicable.has(name) && body[name] === "1",
+    ]),
+  ) as Record<OfferCondition, boolean>;
+  if (!hasMonthlyCosts(purpose)) {
+    const seasonal = parseSeasonal(body, options);
+    if (!seasonal.ok) return seasonal;
+    return {
+      ok: true,
+      value: {
+        condoFeeCents: null,
+        iptuCents: null,
+        iptuPeriod: "month",
+        conditions,
+        seasonal: seasonal.value,
+      },
+    };
+  }
   const errors: FieldErrors = {};
   const moneyError = "Informe o valor em reais, como 450 ou 1.250,50, ou deixe em branco.";
   const condoFeeCents = optionalMoney(body.condoFee);
@@ -504,25 +593,24 @@ export function parseTerms(body: FormValues, purpose: OfferPurpose): ParseResult
   ) {
     return { ok: false, errors };
   }
-  const applicable = new Set<OfferCondition>(conditionsFor(purpose));
-  const conditions = Object.fromEntries(
-    [...SALE_CONDITIONS, ...RENT_CONDITIONS, ...COMMON_CONDITIONS].map((name) => [
-      name,
-      applicable.has(name) && body[name] === "1",
-    ]),
-  ) as Record<OfferCondition, boolean>;
-  return { ok: true, value: { condoFeeCents, iptuCents, iptuPeriod: period, conditions } };
+  return {
+    ok: true,
+    value: { condoFeeCents, iptuCents, iptuPeriod: period, conditions, seasonal: null },
+  };
 }
 
 /** Oferta nova (finalidade no formulário) ou já gravada (`purpose: oferta.purpose`). */
-export function parseOffer(body: FormValues): ParseResult<OfferInput> {
+export function parseOffer(
+  body: FormValues,
+  options: OfferParseOptions = {},
+): ParseResult<OfferInput> {
   const errors: FieldErrors = {};
   const purpose = (body.purpose ?? "").trim();
-  if (!isOfferPurpose(purpose)) errors.purpose = "Escolha venda ou aluguel.";
+  if (!isOfferPurpose(purpose)) errors.purpose = "Escolha venda, aluguel ou temporada.";
   const price = parsePrice(body.price);
   if (!price.ok) Object.assign(errors, price.errors);
   // Sem finalidade válida não há como saber quais condições valem: o erro dela basta.
-  const terms = isOfferPurpose(purpose) ? parseTerms(body, purpose) : undefined;
+  const terms = isOfferPurpose(purpose) ? parseTerms(body, purpose, options) : undefined;
   if (terms && !terms.ok) Object.assign(errors, terms.errors);
   if (!isOfferPurpose(purpose) || !price.ok || !terms?.ok) return { ok: false, errors };
   return { ok: true, value: { purpose, priceCents: price.value, terms: terms.value } };

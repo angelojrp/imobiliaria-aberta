@@ -1,13 +1,15 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { Value } from "typebox/value";
 import { describe, expect, it } from "vitest";
-import { FEED_PATH } from "../src/marketplace/contract.js";
+import { FEED_V2_PATH } from "../src/marketplace/contract.js";
 import {
   AUTHORIZE_PATH,
+  ChangeNotice,
   type ClientMetadata,
   ConnectionStatus,
   EXTENSION_KEY,
   type InstallationMetadata,
+  MAX_NOTICE_OFFER_IDS,
   MAX_STATUS_MESSAGE_LENGTH,
   type MarketplaceDiscovery,
   PROTOCOL_DOCUMENTS,
@@ -79,7 +81,7 @@ describe("exemplos da especificação", () => {
     expect(metadata.authorization_endpoint).toBe(`${issuer}${AUTHORIZE_PATH}`);
     expect(metadata.token_endpoint).toBe(`${issuer}${TOKEN_PATH}`);
     expect(metadata.revocation_endpoint).toBe(`${issuer}${REVOKE_PATH}`);
-    expect(metadata[EXTENSION_KEY].feed_endpoint).toBe(`${issuer}${FEED_PATH}`);
+    expect(metadata[EXTENSION_KEY].feed_endpoint).toBe(`${issuer}${FEED_V2_PATH}`);
     const resource = example("protected-resource");
     expect(resource.resource).toBe(issuer);
     expect(resource.authorization_servers).toEqual([issuer]);
@@ -98,6 +100,11 @@ describe("exemplos da especificação", () => {
     ];
     for (const url of sameOrigin) expect(origin(url)).toBe(home);
     expect(discovery.client_id).toBe(client.client_id);
+    const notify: ClientMetadata = example("client-metadata-notify");
+    expect(notify.client_id).toBe(client.client_id);
+    const webhook = notify[EXTENSION_KEY].webhook_endpoint;
+    expect(webhook && origin(webhook)).toBe(home);
+    expect(notify[EXTENSION_KEY].capabilities).toContain("feed.notify");
     for (const name of ["connection-status-pending", "connection-status-approved"]) {
       const status = example(name);
       if (status.action_url) expect(origin(status.action_url)).toBe(home);
@@ -181,6 +188,32 @@ describe("o que os esquemas recusam", () => {
     ).toBe(false);
     const { [EXTENSION_KEY]: _, ...plain } = metadata;
     expect(check("installation-metadata", plain)).toBe(false);
+  });
+
+  it("aviso sem ids, com ids demais ou repetidos, de tipo desconhecido ou de outra versão", () => {
+    const changed = example("change-notice-offers-changed");
+    expect(Value.Check(ChangeNotice, changed)).toBe(true);
+    const { offerIds: _, ...noIds } = changed;
+    expect(Value.Check(ChangeNotice, noIds)).toBe(false);
+    expect(Value.Check(ChangeNotice, { ...changed, offerIds: [] })).toBe(false);
+    const many = Array.from(
+      { length: MAX_NOTICE_OFFER_IDS + 1 },
+      (_, i) => `6f1c2a7e-0000-4000-8000-${String(i).padStart(12, "0")}`,
+    );
+    expect(Value.Check(ChangeNotice, { ...changed, offerIds: many })).toBe(false);
+    const [id] = changed.offerIds;
+    expect(Value.Check(ChangeNotice, { ...changed, offerIds: [id, id] })).toBe(false);
+    expect(Value.Check(ChangeNotice, { ...changed, offerIds: ["oferta-1"] })).toBe(false);
+    const reset = example("change-notice-catalog-reset");
+    expect(Value.Check(ChangeNotice, { ...reset, type: "offers.deleted" })).toBe(false);
+    expect(Value.Check(ChangeNotice, { ...reset, version: "2" })).toBe(false);
+    expect(Value.Check(ChangeNotice, { ...reset, eventId: "aviso-1" })).toBe(false);
+  });
+
+  it("documento do cliente com webhook_endpoint fora de https", () => {
+    const client = example("client-metadata-notify");
+    client[EXTENSION_KEY].webhook_endpoint = "http://marketplace.exemplo.test/api/conexoes/avisos";
+    expect(check("client-metadata", client)).toBe(false);
   });
 
   it("resposta do token sem Bearer", () => {

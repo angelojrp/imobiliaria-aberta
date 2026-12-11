@@ -13,6 +13,7 @@ import {
   signFormStamp,
 } from "../contacts/form-guard.js";
 import { CONTACT_FORM_MESSAGES } from "../contacts/model.js";
+import { sendNewContactAlert } from "../contacts/new-contact-alert.js";
 import { sendOwnerLeadConfirmation } from "../contacts/notify.js";
 import {
   OWNER_LEAD_PATH,
@@ -254,6 +255,15 @@ export const ownerLeadRoutes: FastifyPluginAsyncTypebox<OwnerLeadOptions> = asyn
       }
       if (!cap.take(now)) return sendPage(reply, identity, { mode: "capped" });
       const saved = await saveOwnerLead(db, parsed.value, now);
+      // Aviso a quem atende (#232, #234): só pedido novo, depois da resposta.
+      if (saved.outcome === "created") {
+        background.run(() =>
+          sendNewContactAlert(
+            { db, mailer: app.mailer, push: app.push, site, log: app.log, baseUrl },
+            saved.id,
+          ),
+        );
+      }
       // Confirmação (#167): só com e-mail informado e e-mail de envio configurado.
       const email = app.mailer.isConfigured() ? await claimConfirmation(db, saved.id, now) : null;
       if (!email) return reply.redirect(sent, 303);

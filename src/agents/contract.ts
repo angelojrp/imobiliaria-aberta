@@ -5,10 +5,10 @@ import {
   LOCALITY_QUERY_MAX,
   LOCATION_PRECISIONS,
   MAX_PRICE_CENTS,
-  OFFER_PURPOSES,
   PROPERTY_TYPES,
   RENT_CONDITIONS,
   SALE_CONDITIONS,
+  SHARED_PURPOSES,
 } from "../catalog/model.js";
 
 /**
@@ -45,7 +45,7 @@ const CONDITIONS = [...SALE_CONDITIONS, ...RENT_CONDITIONS, ...COMMON_CONDITIONS
 
 export const SearchInput = Type.Object(
   {
-    purpose: Type.Optional(Enum(OFFER_PURPOSES, "Finalidade: sale (venda) ou rent (aluguel).")),
+    purpose: Type.Optional(Enum(SHARED_PURPOSES, "Finalidade: sale (venda) ou rent (aluguel).")),
     type: Type.Optional(
       Enum(
         PROPERTY_TYPES,
@@ -113,7 +113,7 @@ const summaryFields = {
     description: "Id do imóvel: venda e aluguel do mesmo imóvel têm o mesmo.",
   }),
   url: Type.String({ format: "uri", description: "Página do anúncio no site." }),
-  purpose: Enum(OFFER_PURPOSES, "sale (venda) ou rent (aluguel)."),
+  purpose: Enum(SHARED_PURPOSES, "sale (venda) ou rent (aluguel)."),
   price: Reais("Preço em reais: total na venda, mensal no aluguel."),
   type: Enum(PROPERTY_TYPES, "Tipo do imóvel."),
   title: Type.String({ description: "Título do anúncio." }),

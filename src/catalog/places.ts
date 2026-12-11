@@ -1,6 +1,7 @@
 import { and, desc, eq, isNull, ne, type SQL } from "drizzle-orm";
 import type { Database } from "../db/client.js";
 import { cities, properties, states } from "../db/schema.js";
+import { recordPropertyChanges } from "../marketplace/notice-marks.js";
 import { type CatalogActor, managedPropertiesFilter } from "./access.js";
 import { normalizeSearchText } from "./model.js";
 
@@ -134,7 +135,9 @@ export function matchLegacyCity(
  * Liga ao município da lista os imóveis que ainda têm só o texto antigo
  * (city_code nulo). Roda depois das migrações e quando o dono escolhe a UF
  * padrão; só mexe no que está pendente, então rodar de novo não muda nada.
- * Não altera a data de alteração do imóvel. Retorna quantos foram ligados.
+ * Não altera a data de alteração do imóvel; por isso registra as ofertas dos
+ * imóveis ligados para o aviso de mudança ao marketplace (#375), já que o
+ * município do feed muda. Retorna quantos foram ligados.
  */
 export async function linkLegacyCities(
   db: Database,
@@ -153,7 +156,7 @@ export async function linkLegacyCities(
     const key = normalizeSearchText(city.name);
     index.set(key, [...(index.get(key) ?? []), city]);
   }
-  let linked = 0;
+  const linked: string[] = [];
   for (const property of pending) {
     const city = matchLegacyCity(property.city, index, defaultState);
     if (!city) continue;
@@ -161,9 +164,10 @@ export async function linkLegacyCities(
       .update(properties)
       .set({ cityCode: city.ibgeCode })
       .where(and(eq(properties.id, property.id), pendingCityFilter));
-    linked += result.affectedRows;
+    if (result.affectedRows > 0) linked.push(property.id);
   }
-  return linked;
+  await recordPropertyChanges(db, linked);
+  return linked.length;
 }
 
 /**

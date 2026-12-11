@@ -123,7 +123,7 @@ import {
   type PanelShell,
   panelShell,
 } from "../../views/panel.js";
-import { UNAVAILABLE_CONFIRM, UNAVAILABLE_TITLE, unavailableText } from "../../views/pending.js";
+import { availabilityTexts, UNAVAILABLE_CONFIRM, unavailableText } from "../../views/pending.js";
 import {
   AvailabilityChip,
   isOnAir,
@@ -165,6 +165,9 @@ const NOTICES: Record<string, NoticeMessage> = {
   "oferta-criada": ok("Oferta criada em rascunho."),
   "oferta-salva": ok("Oferta salva."),
   "oferta-publicada": ok("Oferta publicada. Ela já aparece no site."),
+  "oferta-incompleta": err(
+    "Para publicar a oferta de temporada, informe quantos hóspedes o imóvel recebe na aba Preço e condições.",
+  ),
   "oferta-retirada": ok("Oferta retirada do site. Ela continua aqui e pode ser publicada de novo."),
   "ja-publicada": warn("A oferta já estava publicada."),
   "nao-publicada": warn("A oferta não estava publicada."),
@@ -252,18 +255,27 @@ const OFFER_FIELDS = [
   "condoFee",
   "iptu",
   "iptuPeriod",
+  "maxGuests",
+  "minNights",
+  "cleaningFee",
+  "seasonalRules",
   ...SALE_CONDITIONS,
   ...RENT_CONDITIONS,
   ...COMMON_CONDITIONS,
 ] as const;
 
-/** Valores do formulário da oferta gravada: preço, custos e condições (#153). */
+/** Valores do formulário da oferta gravada: preço, custos e condições (#153) e hospedagem (#241). */
 function offerValues(offer: PropertyWithOffers["offers"][number]): FormValues {
+  const money = (cents: number | null) => (cents === null ? "" : formatPriceInput(cents));
   const values: FormValues = {
     price: formatPriceInput(offer.priceCents),
-    condoFee: offer.condoFeeCents === null ? "" : formatPriceInput(offer.condoFeeCents),
-    iptu: offer.iptuCents === null ? "" : formatPriceInput(offer.iptuCents),
+    condoFee: money(offer.condoFeeCents),
+    iptu: money(offer.iptuCents),
     iptuPeriod: offer.iptuPeriod,
+    maxGuests: offer.maxGuests === null ? "" : String(offer.maxGuests),
+    minNights: offer.minNights === null ? "" : String(offer.minNights),
+    cleaningFee: money(offer.cleaningFeeCents),
+    seasonalRules: offer.seasonalRules ?? "",
   };
   for (const condition of conditionsFor(offer.purpose)) {
     if (offer[condition]) values[condition] = "1";
@@ -1225,6 +1237,10 @@ export const catalogRoutes: FastifyPluginAsyncTypebox<CatalogOptions> = async (
       const { id, offerId } = request.params;
       const result = await publishOffer(db, id, offerId);
       if (result === "not-found") return notFound(reply);
+      // Temporada sem o máximo de hóspedes (#241): a aba que o pede, com o aviso.
+      if (result === "incomplete") {
+        return reply.redirect(`${offerTabUrl(id, "seasonal")}&aviso=oferta-incompleta`, 303);
+      }
       if (result === "changed") request.log.info("catálogo: oferta publicada");
       return reply.redirect(
         summaryUrl(id, result === "changed" ? "oferta-publicada" : "ja-publicada"),
@@ -1260,9 +1276,13 @@ export const catalogRoutes: FastifyPluginAsyncTypebox<CatalogOptions> = async (
       const home = request.query.voltar === "inicio";
       const shell = await shellOf(reply);
       const html = (
-        <PanelPage shell={shell} title={UNAVAILABLE_TITLE} current={home ? "inicio" : "imoveis"}>
+        <PanelPage
+          shell={shell}
+          title={availabilityTexts(offer.purpose).title}
+          current={home ? "inicio" : "imoveis"}
+        >
           <ConfirmContent
-            title={UNAVAILABLE_TITLE}
+            title={availabilityTexts(offer.purpose).title}
             text={unavailableText(property.title, offer.purpose)}
             action={`${base}/${id}/ofertas/${offerId}/indisponivel${home ? "?voltar=inicio" : ""}`}
             csrf={shell.csrf}

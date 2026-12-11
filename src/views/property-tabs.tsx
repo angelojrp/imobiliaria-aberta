@@ -5,7 +5,6 @@ import type { FieldErrors, FormValues } from "../catalog/forms.js";
 import {
   CONDITION_LABELS,
   conditionsFor,
-  formatOfferPrice,
   formatPrice,
   LOCATION_PRECISION_LABELS,
   monthlyCosts,
@@ -14,6 +13,8 @@ import {
   OFFER_STATUS_LABELS,
   type OfferPurpose,
   type OfferStatus,
+  offerPriceLabel,
+  seasonalFacts,
 } from "../catalog/model.js";
 import { MAX_PHOTOS_PER_PROPERTY } from "../catalog/photos.js";
 import type { TeamMember } from "../site/team.js";
@@ -21,6 +22,7 @@ import { characteristicsText, PriceInput, TermsFields } from "./catalog.js";
 import { ActionButton, CsrfField, formatDate, Section } from "./forms.js";
 import { Icon, type IconName } from "./icons.js";
 import { Chip } from "./panel.js";
+import { availabilityTexts } from "./pending.js";
 
 /**
  * Abas da edição do imóvel (#251). Cada uma tem endereço próprio
@@ -134,9 +136,17 @@ export function AvailabilityChip({ available }: { available: boolean }): JSX.Ele
   );
 }
 
-/** Resumo dos custos e das condições gravadas. */
+/** Resumo dos custos, das condições e, na temporada (#241), da hospedagem gravada. */
 function termsSummary(offer: Offer): string {
-  const parts: string[] = [];
+  const parts: string[] =
+    offer.purpose === "seasonal"
+      ? seasonalFacts({
+          maxGuests: offer.maxGuests,
+          minNights: offer.minNights,
+          cleaningFeeCents: offer.cleaningFeeCents,
+          rules: offer.seasonalRules ?? "",
+        })
+      : [];
   const costs = monthlyCosts(offer);
   if (costs?.condoFeeCents != null)
     parts.push(`Condomínio ${formatPrice(costs.condoFeeCents)}/mês`);
@@ -175,9 +185,11 @@ function OfferCard({
       variant={variant}
     />
   );
+  // Na temporada (#241), a marca diz se o imóvel ainda é anunciado, não se há datas livres.
+  const texts = availabilityTexts(offer.purpose);
   const available = action(
     "disponivel",
-    offer.available ? "Continua disponível" : "Marcar como disponível",
+    offer.available ? texts.keep : "Marcar como disponível",
     published ? "primary" : "secondary",
   );
   return (
@@ -190,11 +202,22 @@ function OfferCard({
         </div>
       </div>
       <p class="offer-price num" safe>
-        {formatOfferPrice(offer.purpose, offer.priceCents)}
+        {offerPriceLabel(offer.purpose, offer.priceCents)}
       </p>
       <p class="small t2" data-terms-summary safe>
         {termsSummary(offer) || "Nenhum custo ou condição informado."}
       </p>
+      {offer.purpose === "seasonal" && offer.maxGuests === null ? (
+        <div class="alert alert-warn" role="status" data-missing-guests>
+          <Icon name="alert" />
+          <span>
+            Para publicar,{" "}
+            <a href={offerTabUrl(propertyId, "seasonal")}>informe o máximo de hóspedes</a>.
+          </span>
+        </div>
+      ) : (
+        ""
+      )}
       <p class="small t2">
         {published ? <span safe>{`No site desde ${formatDate(offer.publishedAt)}. `}</span> : ""}
         {"Disponibilidade: "}
@@ -210,7 +233,12 @@ function OfferCard({
           </summary>
           <div class="offer-more-acts">
             {published ? "" : available}
-            {offer.available ? action("indisponivel", "Marcar como indisponível") : ""}
+            {offer.available
+              ? action(
+                  "indisponivel",
+                  offer.purpose === "seasonal" ? texts.drop : "Marcar como indisponível",
+                )
+              : ""}
             {published ? action("retirar", "Retirar do site") : ""}
           </div>
         </details>
@@ -475,7 +503,16 @@ export function OfferTab({
         >
           <CsrfField token={csrf} />
           {offer ? "" : <input type="hidden" name="purpose" value={purpose} />}
-          <PriceInput values={values} errors={errors} />
+          {purpose === "seasonal" ? (
+            <PriceInput
+              values={values}
+              errors={errors}
+              label="Diária a partir de (R$)"
+              hint="O menor valor da diária. O anúncio mostra “a partir de” e pede para consultar datas e valores."
+            />
+          ) : (
+            <PriceInput values={values} errors={errors} />
+          )}
           <TermsFields values={values} errors={errors} purposes={[purpose]} />
           <button type="submit" class="btn btn-primary">
             {offer ? "Salvar oferta" : "Criar oferta"}

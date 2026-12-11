@@ -47,6 +47,34 @@ export function WhatsappLink({ chatUrl }: { chatUrl: string | undefined }): JSX.
 }
 
 /**
+ * Textos do bloco por finalidade da oferta em destaque. Na temporada (#241), o
+ * pedido é para consultar datas e valores: o formulário é o mesmo, sem campos
+ * de data, porque o site não controla calendário nem reservas.
+ */
+const REQUEST_TEXTS = {
+  default: {
+    open: "Marcar uma visita",
+    title: "Quero visitar este imóvel",
+    intro: "O corretor responsável retorna pelo telefone ou WhatsApp.",
+    info: "Mais informações",
+    kind: "visita",
+  },
+  seasonal: {
+    open: "Consultar datas",
+    title: "Quero alugar para temporada",
+    intro:
+      "Conte na mensagem as datas e quantas pessoas vão. O corretor responsável retorna com a disponibilidade e os valores, pelo telefone ou WhatsApp.",
+    info: "Consultar datas e valores",
+    kind: "informacao",
+  },
+} as const;
+
+/** Texto do botão que abre o bloco, também usado no atalho do celular. */
+export function requestOpenLabel(seasonal: boolean): string {
+  return REQUEST_TEXTS[seasonal ? "seasonal" : "default"].open;
+}
+
+/**
  * Bloco "Quero visitar este imóvel" (#166, protótipo P06): nome, telefone,
  * visita ou informação, melhor período, mensagem opcional e o consentimento.
  * Funciona sem JavaScript: POST normal, com CSRF, campo isca e carimbo de
@@ -59,11 +87,15 @@ export function ContactRequestBlock({
   listingId,
   state,
   chatUrl,
+  seasonal = false,
 }: {
   listingId: string;
   state: ContactFormState;
   chatUrl: string | undefined;
+  /** A oferta em destaque é de temporada (#241): os textos falam de datas. */
+  seasonal?: boolean;
 }): JSX.Element {
+  const texts = REQUEST_TEXTS[seasonal ? "seasonal" : "default"];
   if (state.mode === "sent") {
     return (
       <section class="box stack contact-req" id={CONTACT_FORM_ID} aria-labelledby="pedido-h">
@@ -89,7 +121,7 @@ export function ContactRequestBlock({
   if (state.mode === "capped") {
     return (
       <section class="box stack contact-req" id={CONTACT_FORM_ID} aria-labelledby="pedido-h">
-        <h2 id="pedido-h">Quero visitar este imóvel</h2>
+        <h2 id="pedido-h">{texts.title}</h2>
         <p class="small t2">
           Recebemos muitos pedidos pelo site nesta hora. Fale com a gente pelo WhatsApp ou tente de
           novo mais tarde.
@@ -100,7 +132,7 @@ export function ContactRequestBlock({
   }
   const values = state.values;
   const errors = state.errors ?? {};
-  const kind = values?.kind ?? "visita";
+  const kind = values?.kind ?? texts.kind;
   const invalid = (field: keyof ContactFormErrors) => (errors[field] ? "true" : undefined);
   const describedBy = (field: keyof ContactFormErrors) =>
     errors[field] ? `pedido-${field}-erro` : undefined;
@@ -110,7 +142,7 @@ export function ContactRequestBlock({
       <details class="visit" open={hasErrors}>
         <summary class="btn btn-secondary btn-block">
           <Icon name="clock" size={18} />
-          Marcar uma visita
+          <span>{texts.open}</span>
           <Icon name="chevron-down" size={18} />
         </summary>
       </details>
@@ -121,8 +153,8 @@ export function ContactRequestBlock({
           action={`/imoveis/${listingId}/pedido#${CONTACT_FORM_ID}`}
         >
           <div class="stack contact-req-head">
-            <h2 id="pedido-h">Quero visitar este imóvel</h2>
-            <p class="small t2">O corretor responsável retorna pelo telefone ou WhatsApp.</p>
+            <h2 id="pedido-h">{texts.title}</h2>
+            <p class="small t2">{texts.intro}</p>
           </div>
           {hasErrors ? (
             <div class="alert alert-err" role="alert">
@@ -156,7 +188,7 @@ export function ContactRequestBlock({
                   value="informacao"
                   checked={kind === "informacao"}
                 />
-                <span>Mais informações</span>
+                <span>{texts.info}</span>
               </label>
             </div>
             <FieldError id="pedido-kind-erro" message={errors.kind} />

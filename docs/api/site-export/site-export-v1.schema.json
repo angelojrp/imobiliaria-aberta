@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "title": "Exportação da Imobiliária Aberta 1.4",
+  "title": "Exportação da Imobiliária Aberta 1.5",
   "description": "Pacote ZIP com manifest.json (Manifest), data.json (Data) e media/<chave> com as imagens. Gerado por npm run export:schema a partir de src/portability/format.ts.",
   "$defs": {
     "Manifest": {
@@ -892,13 +892,13 @@
                       "description": "Identificador da oferta, mantido na importação."
                     },
                     "purpose": {
-                      "enum": ["sale", "rent"],
-                      "description": "Finalidade: sale (venda) ou rent (aluguel)."
+                      "enum": ["sale", "rent", "seasonal"],
+                      "description": "Finalidade: sale (venda), rent (aluguel) ou seasonal (temporada, desde a versão 1.5)."
                     },
                     "priceCents": {
                       "type": "integer",
                       "minimum": 0,
-                      "description": "Preço em centavos de real: total na venda, mensal no aluguel."
+                      "description": "Preço em centavos de real: total na venda, mensal no aluguel, a diária mínima na temporada."
                     },
                     "condoFeeCents": {
                       "anyOf": [
@@ -1021,6 +1021,46 @@
                       "type": "boolean",
                       "description": "Liberada para agentes de IA. Desde a versão 1.4; ausente = liberada."
                     },
+                    "maxGuests": {
+                      "anyOf": [
+                        {
+                          "type": "integer",
+                          "minimum": 1,
+                          "description": "Máximo de hóspedes da temporada. Desde a versão 1.5; null ou ausente fora da temporada."
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "minNights": {
+                      "anyOf": [
+                        {
+                          "type": "integer",
+                          "minimum": 1,
+                          "description": "Mínimo de noites da temporada. Desde a versão 1.5; null = não informado."
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "cleaningFeeCents": {
+                      "anyOf": [
+                        {
+                          "type": "integer",
+                          "minimum": 0,
+                          "description": "Taxa de limpeza da temporada em centavos. Desde a versão 1.5; null = não informada."
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "seasonalRules": {
+                      "type": "string",
+                      "description": "\"Valores e regras\" da temporada. Desde a versão 1.5; vazio ou ausente = nada."
+                    },
                     "createdAt": {
                       "type": "string",
                       "format": "date-time",
@@ -1033,7 +1073,7 @@
                     }
                   },
                   "additionalProperties": false,
-                  "description": "Oferta de venda ou aluguel do imóvel."
+                  "description": "Oferta de venda, aluguel ou temporada do imóvel."
                 },
                 "description": "Ofertas, no máximo uma por finalidade."
               },
@@ -1129,8 +1169,8 @@
                 "description": "Identificador no site de origem, mantido na importação."
               },
               "purpose": {
-                "enum": ["sale", "rent"],
-                "description": "sale (compra) ou rent (aluguel)."
+                "enum": ["sale", "rent", "seasonal"],
+                "description": "sale (compra), rent (aluguel) ou seasonal (temporada, desde a versão 1.5)."
               },
               "propertyType": {
                 "anyOf": [

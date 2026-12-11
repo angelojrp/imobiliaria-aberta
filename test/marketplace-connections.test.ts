@@ -6,7 +6,7 @@ import { runMigrations } from "../src/db/migrate.js";
 import { marketplaceConnections } from "../src/db/schema.js";
 import { listShareableDemands } from "../src/demands/demands.js";
 import { loadFacts } from "../src/install-stats/collect.js";
-import { FEED_PATH } from "../src/marketplace/contract.js";
+import { FEED_V2_PATH } from "../src/marketplace/contract.js";
 import {
   activateConnectionKey,
   adoptLegacyConnections,
@@ -57,7 +57,7 @@ describe("conexões a marketplaces (#331)", async () => {
   });
 
   const feed = (token: string) =>
-    app.inject({ url: FEED_PATH, headers: { authorization: `Bearer ${token}` } });
+    app.inject({ url: FEED_V2_PATH, headers: { authorization: `Bearer ${token}` } });
 
   /**
    * Grava uma linha como a versão anterior gravava: só as colunas que ela

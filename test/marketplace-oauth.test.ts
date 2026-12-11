@@ -11,8 +11,14 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { decryptSecret } from "../src/auth/email-settings.js";
 import { safeReturnTo } from "../src/auth/return-to.js";
 import { marketplaceAuthorizations, marketplaceConnections } from "../src/db/schema.js";
-import { FEED_PATH } from "../src/marketplace/contract.js";
-import { createManualConnection, listConnections } from "../src/marketplace/credentials.js";
+import { FEED_V2_PATH } from "../src/marketplace/contract.js";
+import {
+  createManualConnection,
+  endConnectionByMarketplace,
+  findActiveConnectionByToken,
+  hashToken,
+  listConnections,
+} from "../src/marketplace/credentials.js";
 import {
   AUTHORIZATION_SERVER_METADATA_PATH,
   AUTHORIZE_PATH,
@@ -267,7 +273,7 @@ describe("servidor de autorização dos marketplaces (#323)", async () => {
   }
 
   const feed = (token: string) =>
-    app.inject({ url: FEED_PATH, headers: { authorization: `Bearer ${token}` } });
+    app.inject({ url: FEED_V2_PATH, headers: { authorization: `Bearer ${token}` } });
 
   // ── Pedido montado à mão ───────────────────────────────────────────────────
 
@@ -930,6 +936,30 @@ describe("servidor de autorização dos marketplaces (#323)", async () => {
       const response = await revokeRequest({ token: manual.token });
       expect(response.statusCode).toBe(200);
       expect((await feed(manual.token)).statusCode).toBe(401);
+    });
+
+    it("a chave antiga não encerra a conexão que trocou de chave numa reconexão (#360)", async () => {
+      const old = (await exchange(await codeFor())).json().access_token as string;
+      // Primeira etapa da revogação com a chave antiga: a busca pela conexão.
+      const found = await findActiveConnectionByToken(db, old);
+      if (!found) throw new Error("conexão não encontrada");
+      // Reconexão da mesma origem entre a busca e o encerramento: a linha é
+      // reaproveitada com a chave nova.
+      const renewed = (await exchange(await codeFor())).json().access_token as string;
+      expect((await findActiveConnectionByToken(db, renewed))?.id).toBe(found.id);
+      // Segunda etapa: o encerramento com o hash da chave enviada não muda nada.
+      expect(await endConnectionByMarketplace(db, found.id, hashToken(old))).toBe(false);
+      const [row] = await db
+        .select()
+        .from(marketplaceConnections)
+        .where(eq(marketplaceConnections.id, found.id));
+      expect(row?.revokedAt).toBeNull();
+      expect(row?.status).not.toBe("ended");
+      expect((await feed(renewed)).statusCode).toBe(200);
+      // Pelo /oauth/revoke, a chave antiga também não derruba a nova.
+      const response = await revokeRequest({ token: old, client_id: clientIdOf(MARKETPLACE) });
+      expect(response.statusCode).toBe(200);
+      expect((await feed(renewed)).statusCode).toBe(200);
     });
 
     it("sem token, invalid_request", async () => {
