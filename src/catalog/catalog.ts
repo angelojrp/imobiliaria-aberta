@@ -1022,18 +1022,31 @@ export async function createAttribute(db: Database, input: NewAttributeInput): P
   return id;
 }
 
-/** Muda nome, unidade e exibição no site. Tipo e formato não mudam. */
+/**
+ * Muda nome, unidade e exibição no site. Tipo e formato não mudam. O campo é
+ * dado do imóvel no feed: a data de alteração dos imóveis que o preencheram
+ * acompanha (#375).
+ */
 export async function updateAttribute(
   db: Database,
   id: string,
   input: AttributeInput,
 ): Promise<boolean> {
   try {
-    const [result] = await db
-      .update(propertyAttributes)
-      .set({ ...input, updatedAt: new Date() })
-      .where(eq(propertyAttributes.id, id));
-    return result.affectedRows > 0;
+    return await db.transaction(async (tx) => {
+      const now = new Date();
+      const [result] = await tx
+        .update(propertyAttributes)
+        .set({ ...input, updatedAt: now })
+        .where(eq(propertyAttributes.id, id));
+      if (result.affectedRows === 0) return false;
+      const filled = tx
+        .select({ id: propertyAttributeValues.propertyId })
+        .from(propertyAttributeValues)
+        .where(eq(propertyAttributeValues.attributeId, id));
+      await tx.update(properties).set({ updatedAt: now }).where(inArray(properties.id, filled));
+      return true;
+    });
   } catch (error) {
     if (isDuplicateKey(error)) throw new DuplicateAttributeError();
     throw error;

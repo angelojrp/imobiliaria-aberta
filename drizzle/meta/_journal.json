@@ -309,6 +309,13 @@
       "when": 1797007591808,
       "tag": "0043_aviso_de_mudanca_ao_marketplace",
       "breakpoints": true
+    },
+    {
+      "idx": 44,
+      "version": "5",
+      "when": 1797011567639,
+      "tag": "0044_aviso_explicito_ao_marketplace",
+      "breakpoints": true
     }
   ]
 }

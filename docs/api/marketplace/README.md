@@ -525,7 +525,7 @@ O aviso **nunca leva a chave do feed** nem dado de oferta. A instalação ignora
 | `offers.changed` | Ofertas criadas, editadas, retiradas, despublicadas, desmarcadas para divulgação ou apagadas. | Busca os `offerIds` pela [busca por ids](../README.md#busca-por-ids): publica ou atualiza o que voltou e retira o que não voltou. |
 | `advertiser.changed` | O bloco `advertiser` mudou: nome, endereço do site, CRECI, WhatsApp ou e-mail. | Lê uma página do feed (por exemplo, `limit=1`) e atualiza o anunciante. |
 | `connection.revoked` | O dono desligou a conexão no painel. | Lê o feed. **Só com `401`** retira as ofertas do site e encerra a conexão; com `200`, ignora o aviso. |
-| `catalog.reset` | Muita coisa mudou de uma vez: importação de dados, restauração ou mudanças demais para listar. | Faz a [leitura completa](../README.md#leitura-completa). |
+| `catalog.reset` | Muita coisa mudou de uma vez: importação de dados (inclusive a restauração de uma exportação), atualização da instalação que mudou o banco ou mudanças demais para listar. | Faz a [leitura completa](../README.md#leitura-completa). |
 
 A instalação não manda `connection.revoked` quando a revogação veio do próprio marketplace: pelo [`/oauth/revoke`](#revogação) ou por um status `rejected` ou `ended`. Um tipo novo entra com uma capacidade nova, para a instalação só mandá-lo a quem o declarou.
 
@@ -547,6 +547,8 @@ Um aviso falso, repetido ou fora de ordem só provoca buscas, limitadas pelo lim
 - **Novas tentativas.** Depois de uma falha, a instalação tenta de novo depois de 1, 5, 15 e 60 minutos e, a partir daí, a cada 6 horas, enquanto houver mudança pendente. Cada tentativa leva **tudo o que mudou desde o último aviso entregue**: nenhuma mudança se perde quando a entrega finalmente dá certo.
 - **Sem prazo garantido.** A instalação não tem tarefa garantida em segundo plano: ela envia depois de responder a um acesso ou por um temporizador, com o site no ar. Uma instalação parada não avisa nada até voltar.
 - **Proteções de rede.** O envio usa as mesmas proteções da busca de documentos: só `https`, sem redirecionamento, IP público conferido depois do DNS e prazo de 5 segundos. O corpo da resposta é descartado sem ser lido.
+- **`catalog.reset` sai sozinho.** Ele cobre o anunciante e todas as ofertas, então a rodada que o manda não manda `advertiser.changed` nem `offers.changed` das mudanças anteriores a ele.
+- **`connection.revoked` tem uma tentativa só.** Depois dela, deu certo ou não, a instalação apaga o `connection_token` da conexão desligada. Um aviso perdido só atrasa a retirada até a leitura seguinte, que recebe `401`.
 - O dono vê no painel, por conexão, o último aviso entregue e a última falha.
 
 ## Com uma biblioteca de cliente OAuth 2.0

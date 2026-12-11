@@ -1,7 +1,8 @@
-import { inArray } from "drizzle-orm";
+import { and, inArray, ne } from "drizzle-orm";
 import { Type } from "typebox";
 import type { Database } from "../../db/client.js";
 import { offers } from "../../db/schema.js";
+import { recordOfferChanges } from "../../marketplace/notice-marks.js";
 import type { SharingChannel } from "../../views/sharing.js";
 
 /**
@@ -23,7 +24,9 @@ export const SharingBody = Type.Object(
 /**
  * Grava a escolha das ofertas que estavam na tela; a oferta criada depois que
  * a página abriu não muda. Sem tocar updated_at: enviar é uma escolha do dono,
- * não uma mudança do anúncio.
+ * não uma mudança do anúncio. Por isso, no marketplace, as ofertas que
+ * entraram ou saíram do feed vão para o aviso de mudança por
+ * recordOfferChanges (#375).
  */
 export async function saveSharing(
   db: Database,
@@ -37,13 +40,21 @@ export async function saveSharing(
     { share: false, ids: shown.filter((id) => !chosen.has(id)) },
   ];
   await db.transaction(async (tx) => {
+    const changed: string[] = [];
     for (const { share, ids } of groups) {
-      if (ids.length > 0) {
-        await tx
-          .update(offers)
-          .set({ [channel]: share })
-          .where(inArray(offers.id, ids));
+      if (ids.length === 0) continue;
+      if (channel === "shareOnMarketplace") {
+        const rows = await tx
+          .select({ id: offers.id })
+          .from(offers)
+          .where(and(inArray(offers.id, ids), ne(offers.shareOnMarketplace, share)));
+        changed.push(...rows.map((row) => row.id));
       }
+      await tx
+        .update(offers)
+        .set({ [channel]: share })
+        .where(inArray(offers.id, ids));
     }
+    await recordOfferChanges(tx, changed);
   });
 }
