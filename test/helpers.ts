@@ -3,7 +3,7 @@ import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { expect } from "vitest";
-import { buildApp } from "../src/app.js";
+import { type AppDeps, buildApp } from "../src/app.js";
 import type { SmtpSettings } from "../src/auth/email-settings.js";
 import type {
   Mailer,
@@ -130,6 +130,8 @@ export async function createTestApp(
     alertCap?: GlobalCap;
     /** Avisos do alerta disparados pelas respostas (#175); desligado por padrão. */
     alertDispatch?: boolean | { clock: () => Date };
+    /** Aviso de mudança ao marketplace (#374); desligado por padrão. */
+    marketplaceNotices?: AppDeps["marketplaceNotices"];
     /** Novidades (#204): chaves públicas de teste e relógio. */
     news?: { keys?: NewsPublicKeys; clock?: () => Date };
     /** Envio das estatísticas anônimas disparado pelo acesso (#205); desligado por padrão. */
@@ -172,6 +174,7 @@ export async function createTestApp(
     retention = false,
     weeklyDigest = false,
     alertDispatch = false,
+    marketplaceNotices = false,
     installStats = false,
     ...appDeps
   } = deps;
@@ -185,6 +188,7 @@ export async function createTestApp(
       ...(useConfig ? {} : { mailer }),
       weeklyDigest,
       alertDispatch,
+      marketplaceNotices,
       installStats,
       ...appDeps,
     },

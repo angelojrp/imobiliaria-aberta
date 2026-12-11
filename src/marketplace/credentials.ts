@@ -1,5 +1,5 @@
 import { createHash, randomBytes, randomUUID } from "node:crypto";
-import { and, asc, eq, isNull, lt, or } from "drizzle-orm";
+import { and, asc, eq, isNull, lt, or, sql } from "drizzle-orm";
 import type { Static } from "typebox";
 import { encryptSecret } from "../auth/email-settings.js";
 import type { Database } from "../db/client.js";
@@ -81,6 +81,15 @@ export interface MarketplaceConnection {
   statusAttemptedAt: Date | null;
   createdAt: Date;
   lastUsedAt: Date | null;
+  /** A conexão recebe aviso de mudança (#374): tem endereço de aviso. O endereço em si nunca sai daqui. */
+  receivesNotice: boolean;
+  /** Último aviso entregue com 2xx (#376). */
+  noticeDeliveredAt: Date | null;
+  /** Última falha de envio e o código curto dela; mostre por noticeFailureLabel, nunca cru. */
+  noticeFailedAt: Date | null;
+  noticeFailure: string | null;
+  /** Há aviso a enviar (pendente ou em nova tentativa). */
+  noticePending: boolean;
 }
 
 const connectionColumns = {
@@ -97,16 +106,30 @@ const connectionColumns = {
   statusAttemptedAt: marketplaceConnections.statusAttemptedAt,
   createdAt: marketplaceConnections.createdAt,
   lastUsedAt: marketplaceConnections.lastUsedAt,
+  webhookEndpoint: marketplaceConnections.webhookEndpoint,
+  noticeDueAt: marketplaceConnections.noticeDueAt,
+  noticeDeliveredAt: marketplaceConnections.noticeDeliveredAt,
+  noticeFailedAt: marketplaceConnections.noticeFailedAt,
+  noticeFailure: marketplaceConnections.noticeFailure,
 };
 
 function toConnection({
   connectedVia,
+  webhookEndpoint,
+  noticeDueAt,
   ...row
-}: Omit<MarketplaceConnection, "kind"> & {
+}: Omit<MarketplaceConnection, "kind" | "receivesNotice" | "noticePending"> & {
   connectedVia: MarketplaceConnectionKind | "redirect";
+  webhookEndpoint: string | null;
+  noticeDueAt: Date | null;
 }): MarketplaceConnection {
   // Uma linha "redirect" ainda não convertida (adoptLegacyConnections) é migrada.
-  return { ...row, kind: connectedVia === "redirect" ? "migrated" : connectedVia };
+  return {
+    ...row,
+    kind: connectedVia === "redirect" ? "migrated" : connectedVia,
+    receivesNotice: Boolean(webhookEndpoint),
+    noticePending: Boolean(webhookEndpoint) && noticeDueAt !== null,
+  };
 }
 
 /** Conexões ativas, da mais antiga para a mais nova. */
@@ -141,6 +164,11 @@ export interface OAuthConnectionDetails {
   region?: Static<typeof ClientRegion> | undefined;
   capabilities: readonly string[];
   statusEndpoint: string;
+  /**
+   * Endereço do aviso de mudança (ADR-023, #374), só quando o documento
+   * declarou feed.notify; já conferido na origem do client_id.
+   */
+  webhookEndpoint?: string | null | undefined;
   /** connection_token em texto: só é guardado cifrado com o secret. */
   connectionToken: string;
   /** AUTH_SECRET, que cifra o connection_token. */
@@ -210,6 +238,23 @@ export async function activateConnectionKey(
       statusActionUrl: null,
       statusUpdatedAt: null,
       statusAttemptedAt: null,
+      // Aviso de mudança (#374): o consentimento novo recomeça a pendência e a
+      // marca d'água. O marketplace lê o feed completo ao conectar, e a próxima
+      // gravação no painel avisa o que mudar daqui em diante.
+      webhookEndpoint: oauth?.webhookEndpoint ?? null,
+      noticeDueAt: null,
+      noticePendingSince: null,
+      noticeChangedAt: null,
+      noticeWatermark: oauth?.webhookEndpoint ? now : null,
+      noticeAttempts: 0,
+      noticeClaim: null,
+      noticeClaimedUntil: null,
+      noticeDeliveredAt: null,
+      noticeFailedAt: null,
+      noticeFailure: null,
+      noticeResetAt: null,
+      noticeAdvertiserAt: null,
+      noticeRevokeAt: null,
     };
     if (existing) {
       await tx.update(marketplaceConnections).set(values).where(eq(marketplaceConnections.id, id));
@@ -238,15 +283,28 @@ export async function createManualConnection(
 /**
  * Desliga uma conexão: só a chave dela deixa de valer, na hora. Devolve false
  * se a conexão não existe ou já estava desligada.
+ *
+ * A conexão com aviso de mudança (#375) fica com o connection.revoked
+ * pendente: o despachante (src/marketplace/notices.ts) o envia depois da
+ * resposta, uma vez, e só então apaga o connection_token. Sem aviso, o token
+ * sai aqui mesmo.
  */
 export async function revokeConnection(
   db: Database,
   id: string,
   now = new Date(),
 ): Promise<boolean> {
+  const { connectedVia, webhookEndpoint, connectionToken } = marketplaceConnections;
+  const notifies = sql`${connectedVia} = 'oauth' and ${webhookEndpoint} is not null and ${connectionToken} is not null`;
+  // A mesma condição nas duas colunas: com o token mantido, ela continua
+  // verdadeira, então o resultado não depende da ordem das atribuições.
   const [result] = await db
     .update(marketplaceConnections)
-    .set({ revokedAt: now })
+    .set({
+      connectionToken: sql`case when ${notifies} then ${connectionToken} else null end`,
+      noticeRevokeAt: sql`case when ${notifies} then ${now} else null end`,
+      revokedAt: now,
+    })
     .where(and(eq(marketplaceConnections.id, id), isNull(marketplaceConnections.revokedAt)));
   return result.affectedRows > 0;
 }

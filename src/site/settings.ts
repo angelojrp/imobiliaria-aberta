@@ -2,6 +2,7 @@ import { count, eq, inArray } from "drizzle-orm";
 import { hasPublicNeighborhoods } from "../catalog/neighborhoods.js";
 import type { Database } from "../db/client.js";
 import { appSettings, teamMembers } from "../db/schema.js";
+import { markAdvertiserChanged } from "../marketplace/notice-marks.js";
 import {
   IMAGE_EXTENSIONS,
   IMAGE_FORMATS,
@@ -733,15 +734,47 @@ export async function saveSiteProfile(
   await saveSettings(db, fields ? fields.map((field) => values[field]) : Object.values(values));
 }
 
-/** Grava as chaves com valor e apaga as sem valor, numa transação. */
+/**
+ * Chaves do bloco advertiser do feed do marketplace (src/marketplace/feed.ts):
+ * mudar uma delas manda advertiser.changed às conexões com aviso (#375).
+ */
+const ADVERTISER_KEYS: ReadonlySet<string> = new Set([
+  SITE_KEYS.name,
+  SITE_KEYS.creci,
+  SITE_KEYS.whatsapp,
+  SITE_KEYS.email,
+]);
+
+/**
+ * Grava as chaves com valor e apaga as sem valor, numa transação. Se alguma
+ * chave do anunciante mudou de valor, marca o advertiser.changed na mesma
+ * transação.
+ */
 async function saveSettings(db: Database, values: [string, string | undefined][]): Promise<void> {
   await db.transaction(async (tx) => {
+    const watched = values.filter(([key]) => ADVERTISER_KEYS.has(key));
+    const before = new Map<string, string>();
+    if (watched.length > 0) {
+      const rows = await tx
+        .select({ key: appSettings.key, value: appSettings.value })
+        .from(appSettings)
+        .where(
+          inArray(
+            appSettings.key,
+            watched.map(([key]) => key),
+          ),
+        );
+      for (const row of rows) before.set(row.key, row.value);
+    }
     const present = values.filter((entry): entry is [string, string] => entry[1] !== undefined);
     const absent = values.filter(([, value]) => value === undefined).map(([key]) => key);
     for (const [key, value] of present) {
       await tx.insert(appSettings).values({ key, value }).onDuplicateKeyUpdate({ set: { value } });
     }
     if (absent.length > 0) await tx.delete(appSettings).where(inArray(appSettings.key, absent));
+    if (watched.some(([key, value]) => before.get(key) !== value)) {
+      await markAdvertiserChanged(tx);
+    }
   });
 }
 

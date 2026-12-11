@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { and, asc, count, eq, inArray, isNull } from "drizzle-orm";
 import type { Database } from "../db/client.js";
-import { teamMembers } from "../db/schema.js";
+import { properties, teamMembers } from "../db/schema.js";
 import { IMAGE_EXTENSIONS, type ImageFormat, type SanitizedImage } from "../media/images.js";
 import { type MediaStorage, newStorageKey } from "../media/storage.js";
 import { deleteWithVariants, PORTRAIT_VARIANTS } from "../media/variants.js";
@@ -227,6 +227,18 @@ export async function listUnlinkedMembers(db: Database): Promise<TeamMember[]> {
 }
 
 /**
+ * A pessoa responsável aparece no anúncio e no feed do marketplace (nome,
+ * CRECI, WhatsApp e visibilidade): mudar ou excluir a pessoa muda a data de
+ * alteração dos imóveis dela, para o aviso de mudança (#375) e o sitemap.
+ */
+async function touchPropertiesOf(tx: Transaction, memberId: string, now: Date): Promise<void> {
+  await tx
+    .update(properties)
+    .set({ updatedAt: now })
+    .where(eq(properties.responsibleMemberId, memberId));
+}
+
+/**
  * Salva CRECI, WhatsApp e Instagram de uma pessoa: o que o corretor edita no
  * próprio perfil (#139). Nome, função, ordem e visibilidade ficam com o dono.
  */
@@ -235,20 +247,30 @@ export async function updateMemberContact(
   id: string,
   contact: ContactData,
 ): Promise<boolean> {
-  const [result] = await db
-    .update(teamMembers)
-    .set({ ...contact, updatedAt: new Date() })
-    .where(eq(teamMembers.id, id));
-  return result.affectedRows > 0;
+  return db.transaction(async (tx) => {
+    const now = new Date();
+    const [result] = await tx
+      .update(teamMembers)
+      .set({ ...contact, updatedAt: now })
+      .where(eq(teamMembers.id, id));
+    if (result.affectedRows === 0) return false;
+    await touchPropertiesOf(tx, id, now);
+    return true;
+  });
 }
 
 /** Salva os dados de uma pessoa. False se ela não existir. */
 export async function updateMember(db: Database, id: string, data: MemberData): Promise<boolean> {
-  const [result] = await db
-    .update(teamMembers)
-    .set({ ...data, updatedAt: new Date() })
-    .where(eq(teamMembers.id, id));
-  return result.affectedRows > 0;
+  return db.transaction(async (tx) => {
+    const now = new Date();
+    const [result] = await tx
+      .update(teamMembers)
+      .set({ ...data, updatedAt: now })
+      .where(eq(teamMembers.id, id));
+    if (result.affectedRows === 0) return false;
+    await touchPropertiesOf(tx, id, now);
+    return true;
+  });
 }
 
 export type MemberMove = "up" | "down";
@@ -292,7 +314,11 @@ export async function deleteMember(
 ): Promise<boolean> {
   const member = await findMember(db, id);
   if (!member) return false;
-  await db.delete(teamMembers).where(eq(teamMembers.id, id));
+  // A exclusão limpa o responsável dos imóveis (ON DELETE SET NULL) sem mudar a data.
+  await db.transaction(async (tx) => {
+    await touchPropertiesOf(tx, id, new Date());
+    await tx.delete(teamMembers).where(eq(teamMembers.id, id));
+  });
   if (member.photoKey) await deleteWithVariants(storage, member.photoKey, MEMBER_PHOTO_VARIANTS);
   return true;
 }

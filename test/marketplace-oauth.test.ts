@@ -11,7 +11,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { decryptSecret } from "../src/auth/email-settings.js";
 import { safeReturnTo } from "../src/auth/return-to.js";
 import { marketplaceAuthorizations, marketplaceConnections } from "../src/db/schema.js";
-import { FEED_PATH } from "../src/marketplace/contract.js";
+import { FEED_V2_PATH } from "../src/marketplace/contract.js";
 import {
   createManualConnection,
   endConnectionByMarketplace,
@@ -273,7 +273,7 @@ describe("servidor de autorização dos marketplaces (#323)", async () => {
   }
 
   const feed = (token: string) =>
-    app.inject({ url: FEED_PATH, headers: { authorization: `Bearer ${token}` } });
+    app.inject({ url: FEED_V2_PATH, headers: { authorization: `Bearer ${token}` } });
 
   // ── Pedido montado à mão ───────────────────────────────────────────────────
 

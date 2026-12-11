@@ -3,7 +3,7 @@ import { and, count, eq, gt, isNull, lt } from "drizzle-orm";
 import type { Database } from "../db/client.js";
 import { marketplaceAuthorizations } from "../db/schema.js";
 import type { AuthorizedClient } from "./client-metadata.js";
-import { FEED_PATH } from "./contract.js";
+import { FEED_V2_PATH } from "./contract.js";
 import {
   activateConnectionKey,
   endConnectionByMarketplace,
@@ -82,7 +82,7 @@ export function installationMetadata(baseUrl: string): InstallationMetadata {
     service_documentation: PROTOCOL_DOCUMENTATION_URL,
     [EXTENSION_KEY]: {
       protocol_versions: [...PROTOCOL_VERSIONS],
-      feed_endpoint: at(FEED_PATH),
+      feed_endpoint: at(FEED_V2_PATH),
     },
   };
 }
@@ -348,6 +348,7 @@ export async function exchangeAuthorizationCode(
         region: client.region ?? undefined,
         capabilities: client.capabilities,
         statusEndpoint: client.statusEndpoint,
+        webhookEndpoint: client.webhookEndpoint ?? null,
         connectionToken: request.connectionToken,
         secret,
       },

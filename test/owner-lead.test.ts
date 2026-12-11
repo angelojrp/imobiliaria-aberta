@@ -701,7 +701,7 @@ describe("pedido do proprietário pelo site (#210)", async () => {
       [`${OWNER_LEAD_PATH}?pedido=enviado`],
       ["/privacidade"],
       ["/contato"],
-      ["/api/marketplace/v1/offers", { authorization: `Bearer ${token}` }],
+      ["/api/marketplace/v2/offers", { authorization: `Bearer ${token}` }],
       [`${feed.pathname}${feed.search}`],
     ];
     for (const [url, headers = {}] of responses) {
@@ -711,7 +711,7 @@ describe("pedido do proprietário pelo site (#210)", async () => {
       if (url !== `/?local=${marker}`) expect(body, url).not.toContain(marker);
       expect(body, url).not.toMatch(/Nome Sentinela|sentinela210|987654321/);
     }
-    for (const url of ["/api/marketplace/v1/offers", `${feed.pathname}${feed.search}`]) {
+    for (const url of ["/api/marketplace/v2/offers", `${feed.pathname}${feed.search}`]) {
       const headers = { authorization: `Bearer ${token}` };
       expect((await app.inject({ url, headers })).statusCode, url).toBe(200);
     }

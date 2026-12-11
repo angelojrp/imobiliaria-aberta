@@ -1,10 +1,10 @@
-// Gera docs/api/marketplace-feed-v1.openapi.json a partir dos schemas do feed
+// Gera o OpenAPI do feed do marketplace em docs/api/ a partir dos schemas
 // (src/marketplace/contract.ts). Rode depois de mudar o contrato:
 //   npm run feed:openapi
 import { writeFileSync } from "node:fs";
-import { feedOpenApi } from "../src/marketplace/openapi.js";
+import { feedV2OpenApi } from "../src/marketplace/openapi.js";
 
-export const FEED_OPENAPI_FILE = "docs/api/marketplace-feed-v1.openapi.json";
+export const FEED_V2_OPENAPI_FILE = "docs/api/marketplace-feed-v2.openapi.json";
 
-writeFileSync(FEED_OPENAPI_FILE, `${JSON.stringify(feedOpenApi(), null, 2)}\n`);
-console.log(`gerado: ${FEED_OPENAPI_FILE}`);
+writeFileSync(FEED_V2_OPENAPI_FILE, `${JSON.stringify(feedV2OpenApi(), null, 2)}\n`);
+console.log(`gerado: ${FEED_V2_OPENAPI_FILE}`);

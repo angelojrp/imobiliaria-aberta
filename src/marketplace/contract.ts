@@ -10,17 +10,12 @@ import {
 } from "../catalog/model.js";
 
 /**
- * Contrato do feed do marketplace (ADR-004, #27). Estes schemas são a fonte
- * única: o Fastify serializa a resposta por eles (o que não está aqui não sai)
- * e o OpenAPI de docs/api/ é gerado a partir deles (src/marketplace/openapi.ts).
- *
- * Versionamento: o caminho leva o MAJOR (/v1) e o corpo, MAJOR.MINOR. Um campo
- * novo e opcional sobe o MINOR; tirar um campo, mudar o tipo ou o sentido
- * exige /v2, servido ao lado do /v1 enquanto houver instalações antigas.
+ * Contrato do feed do marketplace (ADR-004, ADR-023). Estes schemas são a
+ * fonte única: o Fastify serializa a resposta por eles (o que não está aqui
+ * não sai) e o OpenAPI de docs/api/ é gerado a partir deles
+ * (src/marketplace/openapi.ts).
  */
-export const FEED_VERSION = "1.1";
-export const FEED_PATH = "/api/marketplace/v1/offers";
-/** Consultas por minuto aceitas de uma mesma chave (ou de um IP, sem chave). */
+/** Consultas por minuto aceitas de uma mesma chave (ou de um IP, sem chave), páginas e buscas somadas. */
 export const FEED_RATE_LIMIT_PER_MINUTE = 60;
 
 const Nullable = <T extends TSchema>(schema: T) => Type.Union([schema, Type.Null()]);
@@ -170,38 +165,100 @@ export const FeedAdvertiser = Type.Object(
   { additionalProperties: false, description: "Quem anuncia: os contatos públicos do site." },
 );
 
-export const Feed = Type.Object(
+export type FeedOfferData = Static<typeof FeedOffer>;
+
+/**
+ * Feed v2 (ADR-023, #372, #373): página por cursor, busca por ids e o mesmo
+ * item de oferta do v1.1. Substituiu o v1 sem período de convivência, porque o
+ * v1 não estava em uso em produção.
+ *
+ * Versionamento: o caminho leva o MAJOR (/v2) e o corpo, MAJOR.MINOR ("2.0").
+ * Campo novo e opcional sobe o MINOR; mudança incompatível abre /v3.
+ */
+export const FEED_V2_VERSION = "2.0";
+export const FEED_V2_PATH = "/api/marketplace/v2/offers";
+export const FEED_V2_LOOKUP_PATH = "/api/marketplace/v2/offers/lookup";
+/** Tamanho da página sem `limit`, e o maior aceito. */
+export const FEED_V2_DEFAULT_LIMIT = 100;
+export const FEED_V2_MAX_LIMIT = 500;
+/** Ids aceitos num pedido da busca por ids. */
+export const FEED_V2_MAX_LOOKUP_IDS = 100;
+/** Tamanho máximo do cursor, opaco para o marketplace. */
+export const FEED_V2_MAX_CURSOR_LENGTH = 512;
+/** Intervalo máximo recomendado entre duas leituras completas (reconciliação). */
+export const RECOMMENDED_RECONCILIATION_HOURS = 6;
+
+const FeedV2Version = Type.String({
+  pattern: "^2\\.[0-9]+$",
+  description: "Versão do contrato (MAJOR.MINOR). O MINOR só acrescenta campos opcionais.",
+});
+const InstallationVersion = Nullable(
+  Type.String({
+    description:
+      "Versão da Imobiliária Aberta instalada no site (X.Y.Z), para saber se a instalação está atualizada; null quando desconhecida.",
+  }),
+);
+
+export const FeedCursor = Type.String({
+  minLength: 1,
+  maxLength: FEED_V2_MAX_CURSOR_LENGTH,
+  pattern: "^[A-Za-z0-9_-]+$",
+  description:
+    "Cursor opaco da próxima página: devolva-o como veio, sem interpretar. Não expira, mas pode deixar de valer depois de uma atualização da instalação (400 invalid_cursor).",
+});
+
+export const FeedPage = Type.Object(
   {
-    version: Type.String({
-      pattern: "^1\\.[0-9]+$",
-      description: "Versão do contrato (MAJOR.MINOR). O MINOR só acrescenta campos opcionais.",
-    }),
-    generatedAt: DateTime("Momento da resposta."),
-    installationVersion: Type.Optional(
-      Nullable(
-        Type.String({
-          description:
-            "Versão da Imobiliária Aberta instalada no site (X.Y.Z), para saber se a instalação está atualizada; null quando desconhecida. Desde a 1.1, opcional como todo campo de um MINOR.",
-        }),
-      ),
-    ),
+    version: FeedV2Version,
+    generatedAt: DateTime("Momento da resposta desta página."),
+    installationVersion: InstallationVersion,
     advertiser: FeedAdvertiser,
     offers: Type.Array(FeedOffer, {
+      maxItems: FEED_V2_MAX_LIMIT,
       description:
-        "Todas as ofertas publicadas, disponíveis e marcadas para divulgação, das mais recentes às mais antigas. Oferta que sai da lista deve sair do marketplace.",
+        "Ofertas publicadas, disponíveis e marcadas para divulgação, em ordem crescente de id, a partir do cursor. A ausência de uma oferta numa página não significa nada; só a leitura completa, até nextCursor null, permite retirar o que não veio.",
     }),
+    nextCursor: Nullable(FeedCursor),
   },
-  { additionalProperties: false },
-);
-
-export const FeedError = Type.Object(
   {
-    error: Type.Literal("invalid_token", {
-      description: "Chave ausente, desconhecida ou revogada. Remova as ofertas deste site.",
+    additionalProperties: false,
+    description:
+      "Uma página do feed. nextCursor null marca a última página; uma página pode vir vazia.",
+  },
+);
+
+export const FeedLookup = Type.Object(
+  {
+    version: FeedV2Version,
+    generatedAt: DateTime("Momento da resposta."),
+    installationVersion: InstallationVersion,
+    advertiser: FeedAdvertiser,
+    offers: Type.Array(FeedOffer, {
+      maxItems: FEED_V2_MAX_LOOKUP_IDS,
+      description:
+        "As ofertas pedidas que estão publicadas, disponíveis e marcadas para divulgação, em ordem crescente de id e cada uma uma vez. Um id pedido que não volta foi retirado, ficou indisponível, deixou de ser divulgado ou não existe: retire-o do marketplace.",
     }),
+  },
+  { additionalProperties: false, description: "Resposta da busca por ids." },
+);
+
+export const FEED_V2_ERRORS = ["invalid_token", "invalid_request", "invalid_cursor"] as const;
+
+export const FeedV2Error = Type.Object(
+  {
+    error: Type.Enum([...FEED_V2_ERRORS], {
+      description:
+        "invalid_token (401): chave ausente, desconhecida ou revogada; retire as ofertas do site. invalid_request (400): limit, ids ou cursor fora do formato. invalid_cursor (400): cursor que não vale mais; recomece a leitura completa do início.",
+    }),
+    error_description: Type.Optional(
+      Type.String({
+        description: "Texto para quem depura, em português; não o mostre ao usuário.",
+      }),
+    ),
   },
   { additionalProperties: false },
 );
 
-export type FeedOfferData = Static<typeof FeedOffer>;
-export type FeedData = Static<typeof Feed>;
+export type FeedPageData = Static<typeof FeedPage>;
+export type FeedLookupData = Static<typeof FeedLookup>;
+export type FeedV2ErrorData = Static<typeof FeedV2Error>;

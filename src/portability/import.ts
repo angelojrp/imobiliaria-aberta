@@ -59,6 +59,7 @@ import {
   propertyPhotos,
 } from "../db/schema.js";
 import { parseDemand } from "../demands/forms.js";
+import { markCatalogReset } from "../marketplace/notice-marks.js";
 import {
   IMAGE_EXTENSIONS,
   type ImageRejection,
@@ -1024,5 +1025,8 @@ export async function importPackage(
   await importer.demands(data.demands ?? []);
   // Bairros que não casaram ficaram como texto: a lista os cria e liga.
   await linkLegacyNeighborhoods(db);
+  // Os imóveis importados guardam as datas do pacote, que a marca d'água do
+  // aviso não vê: um catalog.reset, e não um aviso por oferta (#375).
+  if (importer.report.properties.added > 0) await markCatalogReset(db);
   return importer.report;
 }

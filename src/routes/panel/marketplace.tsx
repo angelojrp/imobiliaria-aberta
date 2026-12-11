@@ -4,7 +4,7 @@ import { Type } from "typebox";
 import { listProperties } from "../../catalog/catalog.js";
 import type { Database } from "../../db/client.js";
 import type { FetchClientDocument } from "../../marketplace/client-metadata.js";
-import { FEED_PATH } from "../../marketplace/contract.js";
+import { FEED_V2_PATH } from "../../marketplace/contract.js";
 import {
   createManualConnection,
   hasActiveConnection,
@@ -20,6 +20,7 @@ import {
   discoverMarketplace,
   discoveryRefusalMessage,
 } from "../../marketplace/discovery.js";
+import { noticeFailureLabel } from "../../marketplace/notices.js";
 import { MAX_MARKETPLACE_CONNECTIONS } from "../../marketplace/protocol.js";
 import {
   ageLabel,
@@ -275,6 +276,49 @@ function StatusDetail({ connection }: { connection: MarketplaceConnection }): JS
 }
 
 /**
+ * Aviso de mudança (#376): último aviso entregue, última falha (só em texto
+ * fixo) e pendência. Conexão sem aviso diz que o marketplace lê o catálogo
+ * periodicamente.
+ */
+function NoticeDetail({
+  connection,
+  now,
+}: {
+  connection: MarketplaceConnection;
+  now: Date;
+}): JSX.Element {
+  if (!connection.receivesNotice) {
+    return (
+      <p class="small t2" data-notice-none>
+        Não recebe avisos; o marketplace lê o catálogo periodicamente.
+      </p>
+    );
+  }
+  const { noticeDeliveredAt: delivered, noticeFailedAt: failed } = connection;
+  const lastFailed = failed !== null && (delivered === null || failed > delivered);
+  return (
+    <p class="small t2" data-notice>
+      {delivered ? (
+        <span
+          data-notice-delivered
+          safe
+        >{`Último aviso entregue ${ageLabel(delivered, now)}`}</span>
+      ) : (
+        <span data-notice-delivered>Nenhum aviso entregue ainda</span>
+      )}
+      {lastFailed ? (
+        <span data-notice-failed safe>
+          {` · Falha em ${formatDate(failed)}: ${noticeFailureLabel(connection.noticeFailure)}`}
+        </span>
+      ) : (
+        ""
+      )}
+      {connection.noticePending ? <span data-notice-pending>{" · Aviso pendente"}</span> : ""}
+    </p>
+  );
+}
+
+/**
  * Conexão de antes da atualização (migrada): continua lendo as ofertas, mas
  * não informa o status da aprovação. Sugere reconectar pelo marketplace
  * (#333). Com a origem conhecida, o botão leva direto a ele; a troca da chave
@@ -362,6 +406,7 @@ export function ConnectionList({
                 </span>
               </span>
               <StatusDetail connection={connection} />
+              <NoticeDetail connection={connection} now={now} />
               <ReconnectHint connection={connection} csrf={csrf} />
               {connection.kind === "oauth" ? (
                 <form method="post" action={verifyPath(connection.id)} class="inline">
@@ -472,7 +517,7 @@ export const marketplacePanelRoutes: FastifyPluginAsyncTypebox<MarketplacePanelO
 
   const statusDeps = { db, secret, fetchStatus, log: app.log };
 
-  const feedUrl = new URL(FEED_PATH, baseUrl).href;
+  const feedUrl = new URL(FEED_V2_PATH, baseUrl).href;
 
   async function render(
     request: FastifyRequest,

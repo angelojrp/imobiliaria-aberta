@@ -307,6 +307,50 @@ export const marketplaceConnections = mysqlTable(
      * (5 minutos por conexão); depois do status_checked_at, a consulta falhou.
      */
     statusAttemptedAt: datetime("status_attempted_at", { fsp: 3 }),
+    /**
+     * Endereço do aviso de mudança (ADR-023, #374): o webhook_endpoint do
+     * documento do cliente, na origem do client_id, guardado só quando o
+     * último consentimento trouxe também a capacidade feed.notify. Null: a
+     * conexão não recebe aviso (manual, migrada ou marketplace sem o aviso).
+     */
+    webhookEndpoint: varchar("webhook_endpoint", { length: 2000 }),
+    /**
+     * Pendência do aviso (src/marketplace/notices.ts). Prazo do próximo envio
+     * (60 s depois da última mudança, com teto de 5 min desde a primeira, ou
+     * o da nova tentativa); null = nada pendente.
+     */
+    noticeDueAt: datetime("notice_due_at", { fsp: 3 }),
+    /** Primeira mudança ainda não avisada: o teto de 5 min conta daqui. */
+    noticePendingSince: datetime("notice_pending_since", { fsp: 3 }),
+    /** Última mudança marcada; depois da reserva, a mudança fica para o aviso seguinte. */
+    noticeChangedAt: datetime("notice_changed_at", { fsp: 3 }),
+    /**
+     * Marca d'água: o aviso leva as ofertas alteradas depois dela. Só avança
+     * quando o marketplace responde 2xx.
+     */
+    noticeWatermark: datetime("notice_watermark", { fsp: 3 }),
+    /** Falhas seguidas desde o último envio entregue; escolhe a espera da nova tentativa. */
+    noticeAttempts: smallint("notice_attempts", { unsigned: true }).notNull().default(0),
+    /** Reserva do envio (UPDATE condicional): token aleatório de quem envia e até quando vale. */
+    noticeClaim: char("notice_claim", { length: 36 }),
+    noticeClaimedUntil: datetime("notice_claimed_until", { fsp: 3 }),
+    /** Último aviso entregue (2xx) e última falha, com o código dela (nunca o erro bruto). */
+    noticeDeliveredAt: datetime("notice_delivered_at", { fsp: 3 }),
+    noticeFailedAt: datetime("notice_failed_at", { fsp: 3 }),
+    noticeFailure: varchar("notice_failure", { length: 40 }),
+    /**
+     * Avisos explícitos pendentes (#375; src/marketplace/notice-marks.ts), com
+     * o momento da marcação; a rodada só limpa a marca que leu, depois do 2xx.
+     * catalog.reset: importação, migração ou mudanças demais para listar.
+     */
+    noticeResetAt: datetime("notice_reset_at", { fsp: 3 }),
+    /** advertiser.changed: nome, CRECI, WhatsApp ou e-mail do site mudou. */
+    noticeAdvertiserAt: datetime("notice_advertiser_at", { fsp: 3 }),
+    /**
+     * connection.revoked: o dono desligou a conexão no painel. O despachante
+     * tenta uma vez e depois apaga o connection_token, entregue ou não.
+     */
+    noticeRevokeAt: datetime("notice_revoke_at", { fsp: 3 }),
     createdAt: datetime("created_at", { fsp: 3 }).notNull(),
     /** Última consulta aceita, gravada no máximo a cada alguns minutos. */
     lastUsedAt: datetime("last_used_at", { fsp: 3 }),
@@ -316,6 +360,24 @@ export const marketplaceConnections = mysqlTable(
     index("marketplace_credentials_revoked_at_idx").on(table.revokedAt),
     index("marketplace_credentials_origin_idx").on(table.origin),
   ],
+);
+
+/**
+ * Mudança no feed que a data de alteração não registra (#375): oferta
+ * apagada (a linha some), marcada ou desmarcada para o marketplace, ou com o
+ * município ou o bairro antigo ligado à lista. O aviso de mudança junta estas
+ * linhas às ofertas com updated_at depois da marca d'água de cada conexão.
+ * Uma linha por oferta, sem chave estrangeira (a oferta pode não existir
+ * mais); gravada só quando alguma conexão recebe aviso e apagada quando
+ * todas as marcas d'água passaram dela.
+ */
+export const feedOfferChanges = mysqlTable(
+  "feed_offer_changes",
+  {
+    offerId: varchar("offer_id", { length: 36 }).primaryKey(),
+    changedAt: datetime("changed_at", { fsp: 3 }).notNull(),
+  },
+  (table) => [index("feed_offer_changes_changed_at_idx").on(table.changedAt)],
 );
 
 /**
