@@ -627,16 +627,18 @@ function FilterChips({
     chips.push({ label: PROPERTY_TYPE_LABELS[values.tipo], without: { ...values, tipo: "" } });
   }
   if (values.local) chips.push({ label: values.local, without: { ...values, local: "" } });
+  // Na temporada, a faixa de preço é da diária, e o chip diz isso (#364).
+  const unit = values.finalidade === "seasonal" ? "/diária" : "";
   const minPrice = values.precoMin ? parsePriceCents(values.precoMin) : null;
   if (minPrice !== null) {
     chips.push({
-      label: `A partir de ${formatPrice(minPrice)}`,
+      label: `A partir de ${formatPrice(minPrice)}${unit}`,
       without: { ...values, precoMin: "" },
     });
   }
   const maxPrice = values.preco ? parsePriceCents(values.preco) : null;
   if (maxPrice !== null) {
-    chips.push({ label: `Até ${formatPrice(maxPrice)}`, without: { ...values, preco: "" } });
+    chips.push({ label: `Até ${formatPrice(maxPrice)}${unit}`, without: { ...values, preco: "" } });
   }
   if (values.quartos) {
     chips.push({

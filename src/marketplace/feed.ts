@@ -1,5 +1,5 @@
 import { listPublishedOffers, offerWhatsapp, type PublicOffer } from "../catalog/catalog.js";
-import { isSharedPurpose, type SharedPurpose } from "../catalog/model.js";
+import { isSharedPurpose, type OfferPurpose, type SharedPurpose } from "../catalog/model.js";
 import type { Database } from "../db/client.js";
 import type { SiteIdentity } from "../site/settings.js";
 import { INSTALLED_VERSION, parseVersion } from "../updates/releases.js";
@@ -96,6 +96,18 @@ export function buildFeed(
 const coordinate = (value: string | undefined) => (value === undefined ? null : Number(value));
 
 export function feedOffer(offer: SharedOffer, baseUrl: string): FeedOfferData {
+  return { ...publicOfferData(offer, baseUrl), purpose: offer.purpose };
+}
+
+/** Os campos do feed para qualquer finalidade: a temporada só sai pelos agentes (#364). */
+export type PublicOfferData = Omit<FeedOfferData, "purpose"> & { purpose: OfferPurpose };
+
+/**
+ * Montagem comum ao feed e às consultas de agentes (ADR-018): só campos
+ * públicos, com a localização já cortada. O feed a recebe por feedOffer, que
+ * aceita só venda e aluguel.
+ */
+export function publicOfferData(offer: PublicOffer, baseUrl: string): PublicOfferData {
   const { property, location, terms, responsible } = offer;
   const page = new URL(`/imoveis/${offer.propertyId}`, baseUrl);
   page.searchParams.set("finalidade", offer.purpose);

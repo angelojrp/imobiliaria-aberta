@@ -339,7 +339,7 @@ Um **imóvel** (`properties`) descreve o bem; cada **oferta** (`offers`) traz fi
 
 | Peça | Onde |
 | --- | --- |
-| Tipos, finalidades (`SHARED_PURPOSES`, as dos feeds e dos agentes), estados, precisão da localização, rótulos, preço (centavos ↔ texto, `formatOfferPrice`, `offerPriceLabel`), coordenadas, condições da oferta, custos mensais (`monthlyCosts`) e hospedagem da temporada (`SeasonalTerms`, `seasonalFacts`) | [`src/catalog/model.ts`](../../src/catalog/model.ts) |
+| Tipos, finalidades (`SHARED_PURPOSES`, as dos feeds), estados, precisão da localização, rótulos, preço (centavos ↔ texto, `formatOfferPrice`, `offerPriceLabel`), coordenadas, condições da oferta, custos mensais (`monthlyCosts`) e hospedagem da temporada (`SeasonalTerms`, `seasonalFacts`) | [`src/catalog/model.ts`](../../src/catalog/model.ts) |
 | Schemas e validação dos formulários | [`src/catalog/forms.ts`](../../src/catalog/forms.ts) |
 | Consultas e gravações (painel e site) | [`src/catalog/catalog.ts`](../../src/catalog/catalog.ts) |
 | Telas do painel (`/painel/imoveis/*`) | [`src/routes/panel/catalog.tsx`](../../src/routes/panel/catalog.tsx) |
@@ -433,8 +433,9 @@ Regras e porquê no [ADR-006](../../docs/adr/adr-006-modelo-do-catalogo.md#atual
 - **Formulário:** `parseTerms(body, "seasonal")` lê a hospedagem (`maxGuests`, `minNights`, `cleaningFee`, `seasonalRules`) e descarta condomínio, IPTU e as condições que não são `acceptsPets`. `parseOffer(body, { draft: true })` aceita a temporada sem hóspedes: só o cadastro do rascunho usa essa opção.
 - **Gravar:** `OfferInput.terms.seasonal` (`SeasonalTerms`); `termsColumns` deixa a hospedagem nula fora da temporada. Publicar só por `publishOffer`, que recusa a temporada sem `max_guests` e devolve `incomplete`.
 - **Exibir:** a diária só com a unidade (`formatOfferPrice`) e, sozinha, com o "A partir de" (`offerPriceLabel`). No anúncio, `SeasonalNotice` e `StayBlock` ([`src/views/offer-card.tsx`](../../src/views/offer-card.tsx)); a hospedagem chega em `terms.seasonal` de `listPublishedOffers`. Textos de disponibilidade por finalidade em `availabilityTexts` ([`src/views/pending.tsx`](../../src/views/pending.tsx)).
-- **Buscar:** `minGuests` (`?hospedes=`) só encontra temporada. A faixa de preço compara a diária só quando `purpose` ou `pricePurpose` é `seasonal`; sem isso, `priceRange` tira a temporada da faixa. Na ordem por preço sem finalidade, `listPublishedListings` põe os imóveis com a temporada em destaque depois dos demais.
-- **Não faça:** mostre a diária sem a unidade, some a diária a outro preço ou acrescente campo de data, calendário ou reserva. Não mande a temporada aos feeds nem aos agentes: os contratos usam `SHARED_PURPOSES`.
+- **Buscar:** `minGuests` (`?hospedes=`) só encontra temporada. A faixa de preço compara a diária só quando `purpose` ou `pricePurpose` é `seasonal`; sem isso, `priceRange` tira a temporada da faixa. Na ordem por preço sem finalidade, `listPublishedListings` põe os imóveis com a temporada em destaque depois dos demais. Os chips da faixa levam "/diária" quando a finalidade é a temporada (#364).
+- **Agentes de IA:** recebem a temporada desde o contrato 1.1 (#364), com `priceUnit: "day"` e a hospedagem em `stay`; veja a [seção 8.11](#811-consultas-de-agentes-de-ia-30).
+- **Não faça:** mostre a diária sem a unidade, some a diária a outro preço ou acrescente campo de data, calendário ou reserva. Não mande a temporada aos feeds do marketplace e dos portais: os contratos deles usam `SHARED_PURPOSES`.
 
 ### Escopo do corretor (#139)
 
@@ -803,7 +804,7 @@ Regras e porquê no [ADR-018](../../docs/adr/adr-018-consultas-de-agentes-de-ia.
 
 ### Faça / não faça
 
-- **Faça:** leia as ofertas só por `listPublishedOffers(db, { agents: true })`, que tira a temporada (#241): o contrato só tem venda e aluguel (`SHARED_PURPOSES`).
+- **Faça:** leia as ofertas só por `listPublishedOffers(db, { agents: true })` e monte a saída a partir de `publicOfferData`. Desde o contrato 1.1 (#364), a temporada entra: toda oferta leva `priceUnit` (`total`, `month`, `day`), e `maxPrice` só compara a diária com `purpose: "seasonal"`.
 - **Faça:** um campo novo entra em `contract.ts`, sobe o MINOR de `AGENT_CONTRACT_VERSION` e regenera o arquivo com `npm run agents:schema`. Copie campo a campo em `queries.ts`, sem espalhar o objeto do feed.
 - **Faça:** recuse com `AgentQueryError` e mensagem fixa; ela volta ao agente como `isError`.
 - **Não faça:** crie ferramenta que grave, ou que leia contatos, visitas, proprietários, demandas ou estatísticas. O endereço é público: isso pede autenticação e um ADR novo.

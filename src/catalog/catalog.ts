@@ -709,8 +709,9 @@ export async function listPublishedOffers(
         filters.marketplace ? eq(offers.shareOnMarketplace, true) : undefined,
         filters.portals ? eq(offers.shareOnPortals, true) : undefined,
         filters.agents ? eq(offers.shareWithAgents, true) : undefined,
-        // Os feeds e os agentes só conhecem venda e aluguel mensal (#241).
-        filters.marketplace || filters.portals || filters.agents
+        // Os feeds só conhecem venda e aluguel mensal (#241); os agentes recebem a
+        // temporada com a unidade do preço desde o contrato 1.1 (#364).
+        filters.marketplace || filters.portals
           ? inArray(offers.purpose, [...SHARED_PURPOSES])
           : undefined,
         filters.offerId ? eq(offers.id, filters.offerId) : undefined,
