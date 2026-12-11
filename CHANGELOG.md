@@ -1,5 +1,35 @@
 # Changelog
 
+## [0.10.0](https://github.com/angelojrp/imobiliaria-aberta/compare/v0.9.0...v0.10.0) (2026-12-11)
+
+
+### ⚠ BREAKING CHANGES
+
+* **marketplace:** /api/marketplace/v1/offers deixa de existir; o marketplace lê o feed pelo /api/marketplace/v2/offers paginado.
+
+### Novidades
+
+* avisos de contato, painel no celular, filtros da busca e temporada ([16d1bcc](https://github.com/angelojrp/imobiliaria-aberta/commit/16d1bccbd7b8efcffa7587681d64dbec8bdf9fad))
+* **catalog:** anuncia imóveis para temporada ([#241](https://github.com/angelojrp/imobiliaria-aberta/issues/241)) ([a9be2b7](https://github.com/angelojrp/imobiliaria-aberta/commit/a9be2b7cb9fb1e16344abeeb71f514ef46ef83f3))
+* **catalog:** filtra a busca por quartos, vagas e faixa de preço e ordena os resultados ([#235](https://github.com/angelojrp/imobiliaria-aberta/issues/235)) ([d8a17a2](https://github.com/angelojrp/imobiliaria-aberta/commit/d8a17a23a6586c24814635805bd45cccbac5f35f))
+* **contatos:** avisa no celular quando chega um contato ([ce65ab1](https://github.com/angelojrp/imobiliaria-aberta/commit/ce65ab19c71658c7237ff2bea79dc9a9b57c139e)), closes [#234](https://github.com/angelojrp/imobiliaria-aberta/issues/234)
+* **contatos:** avisa quem atende por e-mail quando chega um contato ([#232](https://github.com/angelojrp/imobiliaria-aberta/issues/232)) ([65f8413](https://github.com/angelojrp/imobiliaria-aberta/commit/65f84134027251112d30ed4135bc8a646a99876b))
+* **marketplace:** avisa o marketplace das mudanças em segundo plano ([e450330](https://github.com/angelojrp/imobiliaria-aberta/commit/e4503300bd23a8f7f653675d239c2e7b623683d2)), closes [#374](https://github.com/angelojrp/imobiliaria-aberta/issues/374)
+* **marketplace:** avisa toda mudança do feed, inclusive fora do painel ([f8ff9ba](https://github.com/angelojrp/imobiliaria-aberta/commit/f8ff9ba01606fb87429fa924b469043d4fe1a613)), closes [#375](https://github.com/angelojrp/imobiliaria-aberta/issues/375)
+* **marketplace:** mostra no painel o último aviso entregue a cada marketplace ([d0f70e7](https://github.com/angelojrp/imobiliaria-aberta/commit/d0f70e766572b49ebe6c7f8e790d5e22fc9f020a))
+* **marketplace:** pagina o feed por cursor e busca ofertas por ids, retirando o v1 ([5be9f26](https://github.com/angelojrp/imobiliaria-aberta/commit/5be9f263f51b1d658e87ba0f41858196c887e8cc)), closes [#373](https://github.com/angelojrp/imobiliaria-aberta/issues/373)
+* **painel:** instala o painel no celular como aplicativo ([bf08419](https://github.com/angelojrp/imobiliaria-aberta/commit/bf084193b574768270887c76549b05f822cb13fb)), closes [#233](https://github.com/angelojrp/imobiliaria-aberta/issues/233)
+
+
+### Correções
+
+* **catalog:** ordena a temporada depois de venda e aluguel na busca sem finalidade ([2d03d1b](https://github.com/angelojrp/imobiliaria-aberta/commit/2d03d1b062b37437b9234d548966471cdd3c8ffb))
+* **marketplace:** limita a marca d'água do aviso ao momento da leitura ([72f2149](https://github.com/angelojrp/imobiliaria-aberta/commit/72f2149af8c2b252e3fc947ba0e30e84396177d4))
+* **marketplace:** marca o texto do aviso como safe no painel ([a6be902](https://github.com/angelojrp/imobiliaria-aberta/commit/a6be90251f8adbf37d623a4a07657eb45882c2f9))
+* **marketplace:** não repete o último aviso e reprograma a rodada que falha ([72c7945](https://github.com/angelojrp/imobiliaria-aberta/commit/72c79458c7024cbed4cc3e3270fd31ef7ac4e5d9))
+* **marketplace:** revoga pelo marketplace só a chave enviada ([7b7215e](https://github.com/angelojrp/imobiliaria-aberta/commit/7b7215eebd01166c9454406352709a6679fba7a5))
+* **marketplace:** revoga pelo marketplace só a chave enviada ([#360](https://github.com/angelojrp/imobiliaria-aberta/issues/360)) ([20d038a](https://github.com/angelojrp/imobiliaria-aberta/commit/20d038acfa08f815e5a16a803d609aa60270b9c0))
+
 ## [0.9.0](https://github.com/angelojrp/imobiliaria-aberta/compare/v0.8.0...v0.9.0) (2026-12-10)
 
 
