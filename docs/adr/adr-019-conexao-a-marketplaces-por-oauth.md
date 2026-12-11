@@ -1,10 +1,10 @@
 # ADR-019 — Conexão a marketplaces por OAuth 2.0
 
-- **Status:** Proposto · especificação na issue #329; implementação nas #331, #323, #332 e #333
+- **Status:** Proposto · especificação na issue #329; implementação nas #331, #323, #332 e #333 · aviso de mudança e feed v2 acrescentados pelo [ADR-023](adr-023-feed-do-marketplace-v2.md) (#371)
 - **Data:** 2026-12-09
 - **Deciders:** angelojrp (dono do produto), no conceito, nos papéis, no consentimento separado da aprovação, nos limites e na migração (épico #328 e issue #329); detalhes técnicos (§5, §11 e §12) pelo agente autônomo na #329, a confirmar na revisão do PR
 - **Escopo:** backend
-- **Relacionado:** [ADR-004](adr-004-conexao-com-o-marketplace.md) (substitui a conexão da #206 e a regra de chave única), [ADR-003](adr-003-autenticacao-do-painel.md), [ADR-015](adr-015-identidade-do-projeto.md), [ADR-018](adr-018-consultas-de-agentes-de-ia.md), [especificação do protocolo](../api/marketplace/README.md), épico #328, [blueprint-backend.yaml](../../architecture/blueprint/blueprint-backend.yaml)
+- **Relacionado:** [ADR-004](adr-004-conexao-com-o-marketplace.md) (substitui a conexão da #206 e a regra de chave única), [ADR-023](adr-023-feed-do-marketplace-v2.md) (aviso de mudança e feed v2), [ADR-003](adr-003-autenticacao-do-painel.md), [ADR-015](adr-015-identidade-do-projeto.md), [ADR-018](adr-018-consultas-de-agentes-de-ia.md), [especificação do protocolo](../api/marketplace/README.md), épico #328, [blueprint-backend.yaml](../../architecture/blueprint/blueprint-backend.yaml)
 
 ---
 
@@ -33,7 +33,7 @@ A conexão a marketplaces passa a seguir o **OAuth 2.0 padrão**, com a instala�
 
 ### 1. O que é um marketplace
 
-**Marketplace** é um portal ou hub que usa os padrões da Imobiliária Aberta para receber as ofertas das instalações. Ele se conecta pelo protocolo deste ADR e lê o feed v1.
+**Marketplace** é um portal ou hub que usa os padrões da Imobiliária Aberta para receber as ofertas das instalações. Ele se conecta pelo protocolo deste ADR e lê o feed v1 (o feed v2 desde o [ADR-023](adr-023-feed-do-marketplace-v2.md), #371).
 
 Não são marketplaces, e não usam este protocolo:
 
@@ -136,7 +136,7 @@ O dono pode criar uma **conexão manual**, com um nome, para serviços que não 
 - A especificação fica em [`docs/api/marketplace/`](../api/marketplace/README.md): papéis, fluxo, metadados, documento do cliente, descoberta, status, revogação, erros, limites e segurança, com exemplos fictícios.
 - Os documentos trocados têm **JSON Schema** (metadados da instalação e do recurso, documento do cliente, descoberta, resposta do token e status), gerados dos schemas TypeBox de `src/marketplace/protocol.ts`, a fonte única que a instalação usa ao implementar. Os esquemas também servem para conferir o que um marketplace publica e responde. Um teste confere os esquemas, os exemplos e os blocos JSON do guia.
 - **Extensões agrupadas.** Nos documentos de metadados, os campos próprios da Imobiliária Aberta ficam num objeto `imobiliaria_aberta` (por exemplo, `protocol_versions`, `feed_endpoint`, `capabilities`, `connection_status_endpoint` e `region`), para não colidir com nomes que venham a ser registrados para o OAuth. A presença do objeto identifica uma instalação da Imobiliária Aberta.
-- **Capacidades.** O marketplace declara o que implementa (hoje, `feed.read`). A instalação ignora capacidades desconhecidas. Capacidades futuras (aviso ao salvar, aviso ao desligar, retorno de contatos) entram como campos opcionais.
+- **Capacidades.** O marketplace declara o que implementa (hoje, `feed.read`). A instalação ignora capacidades desconhecidas. Capacidades futuras (aviso ao salvar, aviso ao desligar, retorno de contatos) entram como campos opcionais. *(O aviso ao salvar e o aviso ao desligar viraram a capacidade `feed.notify`, com o `webhook_endpoint` no documento do cliente e o documento `change-notice`, no [ADR-023](adr-023-feed-do-marketplace-v2.md#5-aviso-de-mudança). A versão do protocolo continua `"1"`.)*
 - **Versionamento.** A versão do protocolo é um inteiro (`"1"`), anunciada pelos dois lados em `protocol_versions`. Campos novos e opcionais não mudam a versão; mudança incompatível (campo obrigatório novo, campo removido, sentido alterado, valor novo de `status`) abre a versão `"2"`, anunciada ao lado da `"1"` enquanto houver quem só fale a anterior. O feed mantém a versão própria (ADR-004).
 - **Implementações conhecidas.** A especificação lista o [vitrine-imobiliaria-aberta](https://github.com/angelojrp/vitrine-imobiliaria-aberta) como implementação de exemplo de um marketplace.
 
@@ -162,7 +162,7 @@ As chaves emitidas a partir da #331 usam o prefixo `imobiliaria_aberta_feed_`, s
 
 ### G — Chave só depois da aprovação do marketplace — *rejeitada porque* o marketplace com moderação precisa ler o feed para moderar, e a instalação teria de receber um aviso do marketplace para ativar a chave, o que pede um endpoint de entrada na instalação e a instalação no ar no momento certo.
 
-### H — Status empurrado pelo marketplace (webhook na instalação) — *rejeitada porque* exige um endpoint de entrada autenticado na instalação e entrega garantida, que a hospedagem compartilhada não oferece. A consulta pela instalação segue a mesma ideia do feed (ADR-004 §1).
+### H — Status empurrado pelo marketplace (webhook na instalação) — *rejeitada porque* exige um endpoint de entrada autenticado na instalação e entrega garantida, que a hospedagem compartilhada não oferece. A consulta pela instalação segue a mesma ideia do feed (ADR-004 §1). *(O aviso de mudança do [ADR-023](adr-023-feed-do-marketplace-v2.md) vai no sentido contrário: a instalação chama o marketplace, e nada entra na instalação.)*
 
 ### I — Campos de extensão soltos no nível de cima dos metadados — *rejeitada porque* nomes genéricos como `capabilities` ou `region` podem colidir com nomes registrados no futuro. O objeto `imobiliaria_aberta` evita a colisão e identifica a instalação.
 

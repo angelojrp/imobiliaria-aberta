@@ -1,10 +1,10 @@
 # ADR-004 — Conexão com o marketplace
 
-- **Status:** Proposto · lado da instalação implementado na #27 · feed para os portais (VRSync) na #174 · conexão por redirecionamento na #206, retirada na #333 · conexão e chave única substituídas pelo [ADR-019](adr-019-conexao-a-marketplaces-por-oauth.md) (#329) · temporada fora dos feeds na #241
+- **Status:** Proposto · lado da instalação implementado na #27 · feed para os portais (VRSync) na #174 · conexão por redirecionamento na #206, retirada na #333 · conexão e chave única substituídas pelo [ADR-019](adr-019-conexao-a-marketplaces-por-oauth.md) (#329) · temporada fora dos feeds na #241 · contrato do feed substituído pelo [ADR-023](adr-023-feed-do-marketplace-v2.md) (feed v2, #371)
 - **Data:** 2026-11-28
 - **Deciders:** angelojrp (dono do produto)
 - **Escopo:** backend
-- **Relacionado:** [ADR-001](adr-001-instalacao-individual.md), [ADR-003](adr-003-autenticacao-do-painel.md), [ADR-019](adr-019-conexao-a-marketplaces-por-oauth.md), [padrões a estudar](../research/existing-standards.md)
+- **Relacionado:** [ADR-001](adr-001-instalacao-individual.md), [ADR-003](adr-003-autenticacao-do-painel.md), [ADR-019](adr-019-conexao-a-marketplaces-por-oauth.md), [ADR-023](adr-023-feed-do-marketplace-v2.md), [padrões a estudar](../research/existing-standards.md)
 
 ---
 
@@ -14,13 +14,15 @@ O corretor administra a própria instalação e pode autorizar o marketplace a b
 
 > **Substituição parcial ([ADR-019](adr-019-conexao-a-marketplaces-por-oauth.md), #329).** A forma de conectar e o número de conexões mudaram: a conexão segue o OAuth 2.0 com a instalação como servidor de autorização, com vários marketplaces e uma chave por origem. Continuam valendo deste ADR o feed buscado pelo marketplace (§1), a escolha das ofertas, o conteúdo e o contrato do feed (§3), a credencial guardada como hash e o feed para os portais (#174). A regra de uma só chave ativa (#27) saiu na #331, e a conexão por redirecionamento (#206), na #333.
 
+> **Substituição do contrato do feed ([ADR-023](adr-023-feed-do-marketplace-v2.md), #371).** O feed passa à versão 2, que substitui o v1 sem período de convivência, porque o v1 não está em uso em produção. A leitura completa passa a ser paginada por cursor, entram a busca por ids e o aviso de mudança, e a retirada por ausência só vale depois da última página. Continuam valendo deste ADR o feed buscado pelo marketplace como fonte de verdade (§1), a escolha das ofertas, o que vai e o que nunca vai no feed (§3), a credencial guardada como hash e o feed para os portais (#174). O aviso ao salvar, que o §1 previa e a #27 adiou, é o aviso de mudança do ADR-023: uma pista sem dados, enviada em segundo plano.
+
 ---
 
 ## Decisão
 
 ### 1. O marketplace busca, a instalação publica um feed
 
-A instalação expõe um **feed autenticado** das ofertas autorizadas. O marketplace consulta esse feed periodicamente. Ao salvar uma oferta, a instalação pode avisar o marketplace com uma chamada HTTP simples, mas o feed continua sendo a fonte de verdade.
+A instalação expõe um **feed autenticado** das ofertas autorizadas. O marketplace consulta esse feed periodicamente. Ao salvar uma oferta, a instalação pode avisar o marketplace com uma chamada HTTP simples, mas o feed continua sendo a fonte de verdade. *(O aviso foi especificado no [ADR-023](adr-023-feed-do-marketplace-v2.md#5-aviso-de-mudança): só os ids do que mudou, agrupados e enviados em segundo plano, com o feed v2.)*
 
 ### 2. Autorização pelo corretor
 
@@ -64,9 +66,9 @@ A oferta ganhou `share_on_marketplace` (padrão verdadeiro). O dono marca ou des
 
 - `GET /api/marketplace/v1/offers`, com `Authorization: Bearer <chave>`. A chave nunca é aceita na URL.
 - Um item por oferta, com o `propertyId` para agrupar venda e aluguel, e os campos mínimos propostos no [mapeamento VRSync e RESO](../research/vrsync-reso-mapping.md#feed-próprio-do-marketplace-27--proposta), com os nomes do projeto.
-- Versão no caminho (MAJOR) e no corpo (`version`, MAJOR.MINOR). Campo novo e opcional sobe o MINOR; tirar ou mudar um campo exige `/v2`, servido ao lado do `/v1`.
+- Versão no caminho (MAJOR) e no corpo (`version`, MAJOR.MINOR). Campo novo e opcional sobe o MINOR; tirar ou mudar um campo exige `/v2`, servido ao lado do `/v1`. *(O `/v2` do [ADR-023](adr-023-feed-do-marketplace-v2.md#1-o-v2-substitui-o-v1-sem-convivência) substitui o `/v1` sem convivência, porque o v1 não estava em uso em produção.)*
 - Os schemas TypeBox de `src/marketplace/contract.ts` são a fonte única: o Fastify serializa a resposta por eles, e o [OpenAPI](../api/marketplace-feed-v1.openapi.json) é gerado a partir deles (`npm run feed:openapi`). Veja o [guia do feed](../api/README.md).
-- O aviso ao salvar (§1) ficou para depois: o feed basta como fonte de verdade.
+- O aviso ao salvar (§1) ficou para depois: o feed basta como fonte de verdade. *(Especificado no [ADR-023](adr-023-feed-do-marketplace-v2.md), #371.)*
 
 ---
 

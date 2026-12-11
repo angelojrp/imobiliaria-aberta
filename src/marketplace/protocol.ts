@@ -7,7 +7,9 @@ import { UFS } from "../install-stats/contract.js";
  * servidor de autorização OAuth 2.0 e o servidor do feed; o marketplace é um
  * cliente público, identificado por um documento de metadados do cliente, que
  * usa código de autorização com PKCE S256. O token de acesso é a chave do
- * feed v1 (src/marketplace/contract.ts).
+ * feed (src/marketplace/contract.ts). Desde a #372 (ADR-023), o marketplace
+ * que declara a capacidade feed.notify recebe o aviso de mudança
+ * (ChangeNotice) no webhook_endpoint do documento do cliente.
  *
  * Estes schemas são a fonte única dos documentos trocados na conexão. Os
  * JSON Schema de docs/api/marketplace/ saem daqui (npm run marketplace:schema),
@@ -28,8 +30,10 @@ export const PROTOCOL_VERSIONS = [PROTOCOL_VERSION] as const;
 
 /** Único escopo da versão 1: leitura do feed de ofertas. */
 export const FEED_READ_SCOPE = "feed.read";
+/** Capacidade do aviso de mudança (ADR-023): o marketplace recebe avisos no webhook_endpoint. */
+export const FEED_NOTIFY_CAPABILITY = "feed.notify";
 /** Capacidades conhecidas. Capacidades desconhecidas são ignoradas. */
-export const KNOWN_CAPABILITIES = [FEED_READ_SCOPE] as const;
+export const KNOWN_CAPABILITIES = [FEED_READ_SCOPE, FEED_NOTIFY_CAPABILITY] as const;
 
 /** Caminhos da instalação (servidor de autorização). */
 export const AUTHORIZATION_SERVER_METADATA_PATH = "/.well-known/oauth-authorization-server";
@@ -56,6 +60,29 @@ export const TOKEN_RATE_LIMIT_PER_MINUTE = 10;
 export const MAX_STATUS_MESSAGE_LENGTH = 500;
 export const MAX_ACCESS_TOKEN_LENGTH = 255;
 export const MAX_URL_LENGTH = 2000;
+
+/**
+ * Aviso de mudança (ADR-023, #372). Tipos fechados na versão 1: um tipo novo
+ * entra com uma capacidade nova, para a instalação só mandá-lo a quem o
+ * declarou.
+ */
+export const CHANGE_NOTICE_TYPES = [
+  "offers.changed",
+  "advertiser.changed",
+  "connection.revoked",
+  "catalog.reset",
+] as const;
+export type ChangeNoticeType = (typeof CHANGE_NOTICE_TYPES)[number];
+/** Ids de oferta num aviso offers.changed: o mesmo limite da busca por ids. */
+export const MAX_NOTICE_OFFER_IDS = 100;
+/** Espera por resposta do webhook_endpoint; depois, a tentativa falhou. */
+export const NOTICE_TIMEOUT_SECONDS = 5;
+/** Agrupamento: envia depois deste silêncio sem mudanças... */
+export const NOTICE_QUIET_SECONDS = 60;
+/** ...mas nunca espera mais que isto desde a primeira mudança pendente. */
+export const NOTICE_MAX_DELAY_SECONDS = 300;
+/** Esperas entre as novas tentativas; depois da última, repete a última enquanto houver pendência. */
+export const NOTICE_RETRY_DELAYS_SECONDS = [60, 300, 900, 3600, 21600] as const;
 
 /** Situação da conexão do lado do marketplace (lista fechada na versão 1). */
 export const CONNECTION_STATUSES = [
@@ -187,10 +214,15 @@ export const ClientExtension = Type.Object(
       uniqueItems: true,
       contains: { const: FEED_READ_SCOPE },
       description:
-        'O que o marketplace implementa. Na versão 1, precisa conter "feed.read"; capacidades desconhecidas são ignoradas.',
+        'O que o marketplace implementa. Na versão 1, precisa conter "feed.read"; "feed.notify" pede o aviso de mudança no webhook_endpoint. Capacidades desconhecidas são ignoradas.',
     }),
     connection_status_endpoint: HttpsUrl(
       "Endpoint de status da conexão (GET com Authorization: Bearer <connection_token>), na origem do client_id.",
+    ),
+    webhook_endpoint: Type.Optional(
+      HttpsUrl(
+        'Endereço que recebe o aviso de mudança (POST com Authorization: Bearer <connection_token>), na origem do client_id. A instalação só avisa se capabilities também contiver "feed.notify".',
+      ),
     ),
     region: Type.Optional(ClientRegion),
   },
@@ -312,6 +344,61 @@ export const ConnectionStatus = Type.Object(
 );
 export type ConnectionStatus = Static<typeof ConnectionStatus>;
 
+const NoticeId = Type.String({
+  format: "uuid",
+  description: "Identificador do aviso. Um reenvio do mesmo conteúdo repete o eventId.",
+});
+const NoticeVersion = Type.Literal(PROTOCOL_VERSION, {
+  description: "Versão do protocolo de conexão em que o aviso foi escrito.",
+});
+const NoticeOccurredAt = Type.String({
+  format: "date-time",
+  description: "Momento da mudança mais recente que o aviso cobre (RFC 3339).",
+});
+
+/**
+ * Aviso de mudança que a instalação manda ao webhook_endpoint do marketplace
+ * (ADR-023). É só uma pista: o marketplace nunca publica nada com base nele e
+ * sempre busca os dados no feed.
+ */
+export const OffersChangedNotice = Type.Object(
+  {
+    version: NoticeVersion,
+    eventId: NoticeId,
+    type: Type.Literal("offers.changed", {
+      description:
+        "Estas ofertas mudaram: criadas, editadas, retiradas, despublicadas, desmarcadas ou apagadas. Busque-as por ids; a que não voltar sai do marketplace.",
+    }),
+    offerIds: Type.Array(Type.String({ format: "uuid" }), {
+      minItems: 1,
+      maxItems: MAX_NOTICE_OFFER_IDS,
+      uniqueItems: true,
+      description: `Ids das ofertas que mudaram, até ${MAX_NOTICE_OFFER_IDS}; cabem num pedido da busca por ids.`,
+    }),
+    occurredAt: NoticeOccurredAt,
+  },
+  { description: "Aviso offers.changed." },
+);
+
+export const SiteNotice = Type.Object(
+  {
+    version: NoticeVersion,
+    eventId: NoticeId,
+    type: Type.Enum(["advertiser.changed", "connection.revoked", "catalog.reset"], {
+      description:
+        "advertiser.changed: o bloco advertiser mudou; leia uma página do feed. connection.revoked: o dono desligou a conexão; confirme com 401 no feed antes de retirar as ofertas. catalog.reset: muita coisa mudou de uma vez (importação, restauração); faça a leitura completa.",
+    }),
+    occurredAt: NoticeOccurredAt,
+  },
+  { description: "Aviso sem ids: advertiser.changed, connection.revoked ou catalog.reset." },
+);
+
+export const ChangeNotice = Type.Union([OffersChangedNotice, SiteNotice], {
+  description:
+    "Aviso de mudança enviado pela instalação ao webhook_endpoint do marketplace, com Authorization: Bearer <connection_token>. É só uma pista: busque os dados no feed e descarte avisos repetidos pelo eventId. Campos desconhecidos são ignorados.",
+});
+export type ChangeNotice = Static<typeof ChangeNotice>;
+
 /** Endereço `https` na mesma origem de `origin`, ou null. */
 function sameOriginHttps(value: unknown, origin: string): string | null {
   if (typeof value !== "string" || value.length > MAX_URL_LENGTH) return null;
@@ -379,6 +466,11 @@ export const PROTOCOL_DOCUMENTS = {
     schema: ConnectionStatus,
     title: "Status da conexão",
     publishedAt: "<connection_status_endpoint>",
+  },
+  "change-notice": {
+    schema: ChangeNotice,
+    title: "Aviso de mudança",
+    publishedAt: "<webhook_endpoint> (corpo do POST da instalação)",
   },
 } as const;
 export type ProtocolDocument = keyof typeof PROTOCOL_DOCUMENTS;

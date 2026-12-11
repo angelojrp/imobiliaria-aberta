@@ -1,8 +1,8 @@
 # Protocolo de conexão a marketplaces · versão 1
 
-Esta especificação descreve como um **marketplace** se conecta a uma instalação da Imobiliária Aberta para ler o feed de ofertas. Ela basta para implementar o lado do marketplace sem ler o código da instalação. As decisões e os motivos estão no [ADR-019](../../adr/adr-019-conexao-a-marketplaces-por-oauth.md).
+Esta especificação descreve como um **marketplace** se conecta a uma instalação da Imobiliária Aberta para ler o feed de ofertas e como recebe dela o aviso de mudança. Ela basta, com o [guia do feed](../README.md), para implementar o lado do marketplace sem ler o código da instalação. As decisões e os motivos estão no [ADR-019](../../adr/adr-019-conexao-a-marketplaces-por-oauth.md) e, para o aviso de mudança e o feed v2, no [ADR-023](../../adr/adr-023-feed-do-marketplace-v2.md).
 
-> **Situação.** Versão 1, proposta na #329. A instalação guarda várias conexões, cada uma com a própria chave (#331), e é servidor de autorização: metadados, consentimento, token e revogação (#323). A instalação consulta o [status](#status-da-conexão) da aprovação (#332) e o dono pode começar a conexão pelo painel, pela [descoberta](#descoberta-do-marketplace) do marketplace (#333). A conexão por redirecionamento da #206 foi removida; além do OAuth, a instalação oferece só a conexão manual, descrita no [guia do feed](../README.md#conectar).
+> **Situação.** Versão 1, proposta na #329. A instalação guarda várias conexões, cada uma com a própria chave (#331), e é servidor de autorização: metadados, consentimento, token e revogação (#323). A instalação consulta o [status](#status-da-conexão) da aprovação (#332) e o dono pode começar a conexão pelo painel, pela [descoberta](#descoberta-do-marketplace) do marketplace (#333). A conexão por redirecionamento da #206 foi removida; além do OAuth, a instalação oferece só a conexão manual, descrita no [guia do feed](../README.md#conectar). O [aviso de mudança](#aviso-de-mudança) foi proposto na #372, com o feed v2; a instalação o envia a partir da #374.
 
 Neste documento, **precisa** indica obrigação, **recomenda-se** indica uma prática que só deve ser diferente com motivo, e **pode** indica uma opção.
 
@@ -14,6 +14,7 @@ Neste documento, **precisa** indica obrigação, **recomenda-se** indica uma pr�
 - [Fluxo da conexão](#fluxo-da-conexão)
 - [Status da conexão](#status-da-conexão)
 - [Revogação](#revogação)
+- [Aviso de mudança](#aviso-de-mudança)
 - [Com uma biblioteca de cliente OAuth 2.0](#com-uma-biblioteca-de-cliente-oauth-20)
 - [Conexão manual](#conexão-manual)
 - [Limites e erros](#limites-e-erros)
@@ -33,7 +34,7 @@ A conexão segue o **OAuth 2.0** ([RFC 6749](https://www.rfc-editor.org/rfc/rfc6
 | --- | --- | --- |
 | Dono do recurso | O dono da instalação (corretor ou imobiliária) | Consente na tela da instalação. |
 | Servidor de autorização | A instalação | Mostra o consentimento, emite o código e a chave do feed, revoga. |
-| Servidor do recurso | A instalação | Serve o [feed v1](../README.md) com a chave. |
+| Servidor do recurso | A instalação | Serve o [feed](../README.md) com a chave e, se o marketplace declarou, manda o [aviso de mudança](#aviso-de-mudança). |
 | Cliente público | O marketplace | Pede a autorização, troca o código pela chave e lê o feed. |
 
 O marketplace é identificado por um **documento de metadados do cliente**: o `client_id` é o endereço `https` desse documento. Não há cadastro prévio do marketplace na instalação nem segredo de cliente.
@@ -59,8 +60,10 @@ sequenceDiagram
   Dono->>M: retorno
   M->>I: POST /oauth/token (code, code_verifier, connection_token)
   I->>M: access_token (chave do feed)
-  M->>I: GET feed v1 (Bearer access_token), periodicamente
+  M->>I: GET feed (Bearer access_token): leitura completa periódica
   I->>M: GET connection_status_endpoint (Bearer connection_token)
+  I->>M: POST webhook_endpoint (Bearer connection_token): aviso de mudança
+  M->>I: GET busca por ids (Bearer access_token)
 ```
 
 ## O que o marketplace publica
@@ -70,7 +73,8 @@ Um marketplace compatível precisa:
 1. publicar o [documento de metadados do cliente](#documento-de-metadados-do-cliente) no endereço do `client_id`;
 2. receber o retorno da autorização num dos `redirect_uris`;
 3. responder no [endpoint de status](#status-da-conexão);
-4. publicar a [descoberta](#descoberta-do-marketplace), se quiser que o dono comece a conexão pelo painel da instalação (recomendado).
+4. publicar a [descoberta](#descoberta-do-marketplace), se quiser que o dono comece a conexão pelo painel da instalação (recomendado);
+5. receber o [aviso de mudança](#aviso-de-mudança) no `webhook_endpoint`, se quiser saber das mudanças sem esperar a leitura completa (recomendado).
 
 ### Documento de metadados do cliente
 
@@ -112,11 +116,31 @@ Publicado no endereço exato do `client_id`, com `Content-Type: application/json
 | `grant_types`, `response_types` | Opcionais. Se presentes, contêm `authorization_code` e `code`. |
 | `token_endpoint_auth_method` | Opcional. Se presente, `none`. O documento não pode ter `client_secret` nem `jwks`. |
 | `imobiliaria_aberta.protocol_versions` | Obrigatório. Versões do protocolo implementadas; precisa conter `"1"`. |
-| `imobiliaria_aberta.capabilities` | Obrigatório. O que o marketplace implementa; precisa conter `feed.read`. A instalação ignora capacidades que não conhece. |
+| `imobiliaria_aberta.capabilities` | Obrigatório. O que o marketplace implementa; precisa conter `feed.read`. Com `feed.notify`, ele pede o [aviso de mudança](#aviso-de-mudança). A instalação ignora capacidades que não conhece. |
 | `imobiliaria_aberta.connection_status_endpoint` | Obrigatório. Endpoint de [status](#status-da-conexão), na origem do `client_id`. |
+| `imobiliaria_aberta.webhook_endpoint` | Opcional. Endereço `https` que recebe o [aviso de mudança](#aviso-de-mudança), na origem do `client_id`. A instalação só avisa se `capabilities` também contiver `feed.notify`. |
 | `imobiliaria_aberta.region` | Opcional. Região de atuação, só informativa, mostrada no consentimento: `states` (siglas das UFs) e `cities` (códigos IBGE de 7 dígitos). Sem o campo, a região não foi informada. |
 
-A instalação ignora os campos que não conhece. Ela busca o documento a cada pedido de autorização e guarda na conexão o nome, a política, a região, as capacidades e o endpoint de status do último consentimento. Recomenda-se servir o documento com `Cache-Control` curto: uma mudança vale a partir da próxima autorização.
+A instalação ignora os campos que não conhece. Ela busca o documento a cada pedido de autorização e guarda na conexão o nome, a política, a região, as capacidades, o endpoint de status e o `webhook_endpoint` do último consentimento. Recomenda-se servir o documento com `Cache-Control` curto: uma mudança vale a partir da próxima autorização.
+
+Um marketplace que recebe o aviso de mudança declara a capacidade e o endereço. Neste exemplo, sem os campos opcionais que não são do aviso:
+
+```json
+{
+  "client_id": "https://marketplace.exemplo.test/oauth/client.json",
+  "client_name": "Marketplace Exemplo",
+  "client_uri": "https://marketplace.exemplo.test",
+  "policy_uri": "https://marketplace.exemplo.test/privacidade",
+  "redirect_uris": ["https://marketplace.exemplo.test/conexoes/retorno"],
+  "scope": "feed.read",
+  "imobiliaria_aberta": {
+    "protocol_versions": ["1"],
+    "capabilities": ["feed.read", "feed.notify"],
+    "connection_status_endpoint": "https://marketplace.exemplo.test/api/conexoes/status",
+    "webhook_endpoint": "https://marketplace.exemplo.test/api/conexoes/avisos"
+  }
+}
+```
 
 ### Descoberta do marketplace
 
@@ -164,7 +188,7 @@ Em `/.well-known/oauth-authorization-server` ([RFC 8414](https://www.rfc-editor.
 
 - O `issuer` é a origem do site, sem caminho e sem barra no fim. O marketplace precisa conferir que ele é **idêntico** à origem usada para buscar o documento ([RFC 8414 §3.3](https://www.rfc-editor.org/rfc/rfc8414#section-3.3)).
 - `client_id_metadata_document_supported: true` diz que o `client_id` é o endereço do documento de metadados do cliente, sem registro prévio.
-- O objeto `imobiliaria_aberta` identifica uma instalação da Imobiliária Aberta: `protocol_versions` traz as versões deste protocolo que ela aceita, e `feed_endpoint` o endereço do [feed v1](../README.md).
+- O objeto `imobiliaria_aberta` identifica uma instalação da Imobiliária Aberta: `protocol_versions` traz as versões deste protocolo que ela aceita, e `feed_endpoint` o endereço da [leitura completa do feed](../README.md#leitura-completa). Até a #373, ele aponta para o feed v1 (como no exemplo); a partir dela, para o v2 (`/api/marketplace/v2/offers`), sem mudar a versão do protocolo ([ADR-023 §10](../../adr/adr-023-feed-do-marketplace-v2.md#10-contrato-publicado-e-versões)). A busca por ids fica em `<feed_endpoint>/lookup`.
 - Os endpoints não mudam de caminho entre instalações, mas o marketplace precisa lê-los daqui, nunca montá-los.
 
 ### Metadados do recurso (opcional)
@@ -319,12 +343,19 @@ Acima de 10 pedidos por minuto do mesmo IP, a resposta é `429` com `Retry-After
 Com a chave, o marketplace lê o `imobiliaria_aberta.feed_endpoint`:
 
 ```http
-GET /api/marketplace/v1/offers HTTP/1.1
+GET /api/marketplace/v2/offers?limit=500 HTTP/1.1
 Host: imobiliaria-exemplo.test
 Authorization: Bearer imobiliaria_aberta_feed_q5Hn0wF3c1mR8yTzKp2LxVb7sJdA9eGu4oNiWkY6hQZ
 ```
 
-O contrato do feed não muda com este protocolo: o [guia do feed](../README.md) e o [OpenAPI](../marketplace-feed-v1.openapi.json) são a referência. Em resumo: `200` traz o feed completo, `401` diz que a chave não vale mais (retire as ofertas do site e encerre a conexão do seu lado) e `429` pede para esperar `Retry-After`. O limite é de 60 leituras por minuto por chave.
+O contrato do feed é o v2: o [guia do feed](../README.md) e o [OpenAPI](../marketplace-feed-v2.openapi.json) são a referência. Em resumo:
+
+- a [leitura completa](../README.md#leitura-completa) é paginada por cursor (`limit` até 500, `nextCursor` `null` na última página), e só ela, lida até o fim, permite retirar o que não veio;
+- a [busca por ids](../README.md#busca-por-ids) traz até 100 ofertas pelo id, e um id que não volta foi retirado;
+- `401` diz que a chave não vale mais (retire as ofertas do site e encerre a conexão do seu lado), e `429` pede para esperar `Retry-After`;
+- o limite é de 60 pedidos por minuto por chave, somando páginas e buscas.
+
+Recomenda-se uma leitura completa logo depois da troca do código e, depois, ao menos a cada 6 horas ([reconciliação](../README.md#reconciliação)).
 
 A chave vale desde o consentimento, também enquanto a conexão estiver `pending`: o marketplace pode ler o feed para moderar antes de aprovar.
 
@@ -407,7 +438,114 @@ token=imobiliaria_aberta_feed_q5Hn0wF3c1mR8yTzKp2LxVb7sJdA9eGu4oNiWkY6hQZ
 - A instalação marca a conexão como encerrada pelo marketplace e para de consultar o status dela.
 - Limite de 10 pedidos por minuto com a mesma chave.
 
-Quando o **dono** desliga a conexão no painel, a instalação revoga a chave, e o marketplace descobre na leitura seguinte, que recebe `401`. A versão 1 não avisa o marketplace de outro jeito.
+Quando o **dono** desliga a conexão no painel, a instalação revoga a chave, e o marketplace descobre na leitura seguinte, que recebe `401`. Se o marketplace declarou o [aviso de mudança](#aviso-de-mudança), a instalação também manda um aviso `connection.revoked`, e ele confirma com uma leitura do feed antes de retirar as ofertas.
+
+## Aviso de mudança
+
+O aviso diz ao marketplace **quais** ofertas de um site mudaram, para ele buscar só essas pela [busca por ids](../README.md#busca-por-ids) em vez de ler o catálogo inteiro. Ele é **só uma pista**: não carrega dados de oferta, e o marketplace sempre busca os dados no feed. As decisões e os motivos estão no [ADR-023](../../adr/adr-023-feed-do-marketplace-v2.md).
+
+### Declaração
+
+O marketplace declara no [documento do cliente](#documento-de-metadados-do-cliente):
+
+- a capacidade `feed.notify` em `imobiliaria_aberta.capabilities`;
+- o endereço em `imobiliaria_aberta.webhook_endpoint`, em `https` e na origem do `client_id`.
+
+A instalação só avisa uma conexão quando o **último consentimento** trouxe os dois. Ela lê o documento a cada autorização, então o marketplace que passa a declarar o aviso precisa de uma nova autorização de cada site (a [troca da chave](#7-reconectar-e-trocar-a-chave)). Conexões manuais e migradas não têm documento do cliente e não recebem aviso.
+
+### Pedido
+
+A instalação faz um `POST` ao `webhook_endpoint`, com o `connection_token` que o marketplace entregou no [`/oauth/token`](#5-token), o mesmo do [status](#status-da-conexão):
+
+```http
+POST /api/conexoes/avisos HTTP/1.1
+Host: marketplace.exemplo.test
+Authorization: Bearer mkt_conexao_3f9a7c1e5b2d4f6a8c0e9b7d5f3a1c2e
+Content-Type: application/json
+Accept: application/json
+```
+
+```json
+{
+  "version": "1",
+  "eventId": "3b0e4c1a-0000-4000-8000-00000000e001",
+  "type": "offers.changed",
+  "offerIds": ["6f1c2a7e-0000-4000-8000-000000000102", "6f1c2a7e-0000-4000-8000-000000000201"],
+  "occurredAt": "2026-12-11T15:00:00Z"
+}
+```
+
+Os outros tipos não têm `offerIds`:
+
+```json
+{
+  "version": "1",
+  "eventId": "3b0e4c1a-0000-4000-8000-00000000e002",
+  "type": "advertiser.changed",
+  "occurredAt": "2026-12-11T15:10:00Z"
+}
+```
+
+```json
+{
+  "version": "1",
+  "eventId": "3b0e4c1a-0000-4000-8000-00000000e003",
+  "type": "catalog.reset",
+  "occurredAt": "2026-12-11T16:00:00Z"
+}
+```
+
+```json
+{
+  "version": "1",
+  "eventId": "3b0e4c1a-0000-4000-8000-00000000e004",
+  "type": "connection.revoked",
+  "occurredAt": "2026-12-11T17:00:00Z"
+}
+```
+
+Esquema: [`change-notice-v1.schema.json`](change-notice-v1.schema.json). O aviso também aparece no [OpenAPI do feed](../marketplace-feed-v2.openapi.json), em `webhooks.changeNotice`.
+
+| Campo | Regra |
+| --- | --- |
+| `version` | Sempre `"1"`, a versão deste protocolo. |
+| `eventId` | UUID do aviso. Um reenvio com o mesmo conteúdo repete o `eventId`; um aviso com mudanças novas ganha outro. |
+| `type` | Um dos tipos da tabela abaixo, fechados na versão 1. |
+| `offerIds` | Só em `offers.changed`: de 1 a 100 ids de oferta, sem repetição, o que cabe numa busca por ids. |
+| `occurredAt` | Momento da mudança mais recente que o aviso cobre ([RFC 3339](https://www.rfc-editor.org/rfc/rfc3339)). Serve para registro; não use para descartar dados. |
+
+O aviso **nunca leva a chave do feed** nem dado de oferta. A instalação ignora o corpo da resposta, e o marketplace ignora campos que não conhece.
+
+### Tipos
+
+| `type` | Quando a instalação manda | O que o marketplace faz |
+| --- | --- | --- |
+| `offers.changed` | Ofertas criadas, editadas, retiradas, despublicadas, desmarcadas para divulgação ou apagadas. | Busca os `offerIds` pela [busca por ids](../README.md#busca-por-ids): publica ou atualiza o que voltou e retira o que não voltou. |
+| `advertiser.changed` | O bloco `advertiser` mudou: nome, endereço do site, CRECI, WhatsApp ou e-mail. | Lê uma página do feed (por exemplo, `limit=1`) e atualiza o anunciante. |
+| `connection.revoked` | O dono desligou a conexão no painel. | Lê o feed. **Só com `401`** retira as ofertas do site e encerra a conexão; com `200`, ignora o aviso. |
+| `catalog.reset` | Muita coisa mudou de uma vez: importação de dados, restauração ou mudanças demais para listar. | Faz a [leitura completa](../README.md#leitura-completa). |
+
+A instalação não manda `connection.revoked` quando a revogação veio do próprio marketplace: pelo [`/oauth/revoke`](#revogação) ou por um status `rejected` ou `ended`. Um tipo novo entra com uma capacidade nova, para a instalação só mandá-lo a quem o declarou.
+
+### O que o marketplace precisa fazer
+
+1. **Conferir o `connection_token`** do cabeçalho em tempo constante contra o hash guardado na conexão. Token desconhecido: responda `401`.
+2. **Responder `2xx` em até 5 segundos**, antes de buscar qualquer coisa (por exemplo, `202 Accepted` com o aviso numa fila do seu lado).
+3. **Descartar avisos repetidos** pelo `eventId`. Recomenda-se lembrar os `eventId` por ao menos 24 horas. Processar de novo não causa erro, só buscas a mais.
+4. **Buscar no feed**, conforme o tipo, e nunca publicar nem retirar nada com base no conteúdo do aviso. Uma oferta confirmada pela busca conta na [retirada por ausência](../README.md#retirada-por-ausência) da leitura completa em andamento.
+5. **Manter a reconciliação.** Avisos podem chegar repetidos, fora de ordem ou nunca chegar. A leitura completa, ao menos a cada 6 horas, cobre os perdidos ([reconciliação](../README.md#reconciliação)).
+
+Um aviso falso, repetido ou fora de ordem só provoca buscas, limitadas pelo limite de 60 pedidos por minuto da chave. Recomenda-se limitar os avisos aceitos por conexão do seu lado.
+
+### Entrega e novas tentativas
+
+- **Agrupamento.** A escrita no painel não manda o aviso na hora: a instalação espera 60 segundos sem mudanças, e no máximo 5 minutos desde a primeira mudança pendente, e manda um aviso com tudo o que mudou nesse tempo. Mais de 100 ofertas viram vários avisos `offers.changed` seguidos, ou um `catalog.reset`.
+- **Sucesso** é qualquer resposta `2xx` em até 5 segundos.
+- **Falha** é qualquer outra coisa: redirecionamento (a instalação não segue), `4xx`, `5xx`, erro de rede ou prazo vencido.
+- **Novas tentativas.** Depois de uma falha, a instalação tenta de novo depois de 1, 5, 15 e 60 minutos e, a partir daí, a cada 6 horas, enquanto houver mudança pendente. Cada tentativa leva **tudo o que mudou desde o último aviso entregue**: nenhuma mudança se perde quando a entrega finalmente dá certo.
+- **Sem prazo garantido.** A instalação não tem tarefa garantida em segundo plano: ela envia depois de responder a um acesso ou por um temporizador, com o site no ar. Uma instalação parada não avisa nada até voltar.
+- **Proteções de rede.** O envio usa as mesmas proteções da busca de documentos: só `https`, sem redirecionamento, IP público conferido depois do DNS e prazo de 5 segundos. O corpo da resposta é descartado sem ser lido.
+- O dono vê no painel, por conexão, o último aviso entregue e a última falha.
 
 ## Com uma biblioteca de cliente OAuth 2.0
 
@@ -467,7 +605,10 @@ Para quem não implementa o protocolo, o copiar e colar continua: o dono cria um
 | Pedidos em `/oauth/authorize` | 30 por minuto por sessão do dono | `429` ao dono, sem voltar ao marketplace. |
 | Validade do código | até 1 minuto, uso único | `invalid_grant` no `/oauth/token`. |
 | Pedidos em `/oauth/token` e `/oauth/revoke` | 10 por minuto com o mesmo `code` (token) ou o mesmo `token` (revoke); sem eles, por IP | `429` com `Retry-After`. |
-| Leituras do feed | 60 por minuto por chave | `429` com `Retry-After`. |
+| Pedidos ao feed (páginas e buscas por ids) | 60 por minuto por chave, somados | `429` com `Retry-After`. |
+| Ofertas por página do feed | 1 a 500 (padrão 100) | `400` `invalid_request`. |
+| Ids por busca e por aviso | até 100 | `400` `invalid_request` na busca; a instalação divide o aviso. |
+| Resposta ao aviso de mudança | `2xx` em até 5 s | Falha da entrega; nova tentativa mais tarde. |
 | `message` do status | 500 caracteres | Falha da verificação (corpo fora do esquema). |
 | Documentos buscados pela instalação | 16 KiB, 5 s, sem redirecionamento | Recusa com mensagem ao dono (documento do cliente ou descoberta) ou falha da verificação (status). |
 
@@ -479,9 +620,10 @@ Para quem não implementa o protocolo, o copiar e colar continua: o dono cria um
 - **Guardar a chave do feed cifrada**, nunca em log, URL ou tela. Ela dá acesso de leitura às ofertas que o site já mostra.
 - **Guardar o `connection_token` como hash** e compará-lo em tempo constante. Ele só serve para a instalação consultar o status.
 - **Tratar o que vem do feed como dado**: textos e endereços de foto são do anunciante.
-- **Retirar as ofertas** quando o feed responder `401`.
+- **Retirar as ofertas** quando o feed responder `401`, e só depois da última página de uma leitura completa quando a oferta não vier ([retirada por ausência](../README.md#retirada-por-ausência)).
+- **Tratar o aviso de mudança como pista.** Conferir o `connection_token` do aviso em tempo constante, nunca publicar nem retirar nada com base no conteúdo dele, descartar avisos repetidos pelo `eventId` e confirmar `connection.revoked` com `401` no feed.
 
-Os mesmos cuidados valem na instalação, do lado dela: busca do documento do cliente com as mesmas proteções de rede, tela de consentimento com `frame-ancestors 'none'`, chave guardada só como SHA-256 e `connection_token` cifrado.
+Os mesmos cuidados valem na instalação, do lado dela: busca do documento do cliente e envio do aviso com as mesmas proteções de rede, tela de consentimento com `frame-ancestors 'none'`, chave guardada só como SHA-256, `connection_token` cifrado e aviso sem a chave do feed.
 
 ## Esquemas e exemplos
 
@@ -492,9 +634,10 @@ Os esquemas são JSON Schema 2020-12, gerados de [`src/marketplace/protocol.ts`]
 | Metadados da instalação | Instalação | [`installation-metadata-v1.schema.json`](installation-metadata-v1.schema.json) | [`installation-metadata.json`](examples/installation-metadata.json) |
 | Metadados do recurso (opcional) | Instalação | [`protected-resource-v1.schema.json`](protected-resource-v1.schema.json) | [`protected-resource.json`](examples/protected-resource.json) |
 | Resposta do token | Instalação | [`token-response-v1.schema.json`](token-response-v1.schema.json) | [`token-response.json`](examples/token-response.json) |
-| Documento de metadados do cliente | Marketplace | [`client-metadata-v1.schema.json`](client-metadata-v1.schema.json) | [`client-metadata.json`](examples/client-metadata.json) |
+| Documento de metadados do cliente | Marketplace | [`client-metadata-v1.schema.json`](client-metadata-v1.schema.json) | [`client-metadata.json`](examples/client-metadata.json), [`client-metadata-notify.json`](examples/client-metadata-notify.json) |
 | Descoberta do marketplace | Marketplace | [`marketplace-discovery-v1.schema.json`](marketplace-discovery-v1.schema.json) | [`marketplace-discovery.json`](examples/marketplace-discovery.json) |
 | Status da conexão | Marketplace | [`connection-status-v1.schema.json`](connection-status-v1.schema.json) | [`connection-status-pending.json`](examples/connection-status-pending.json), [`connection-status-approved.json`](examples/connection-status-approved.json) |
+| Aviso de mudança | Instalação (corpo do `POST`) | [`change-notice-v1.schema.json`](change-notice-v1.schema.json) | [`change-notice-offers-changed.json`](examples/change-notice-offers-changed.json), [`change-notice-advertiser-changed.json`](examples/change-notice-advertiser-changed.json), [`change-notice-catalog-reset.json`](examples/change-notice-catalog-reset.json), [`change-notice-connection-revoked.json`](examples/change-notice-connection-revoked.json) |
 
 Para conferir o documento do seu marketplace, use qualquer validador de JSON Schema 2020-12. Por exemplo, com o [Ajv](https://ajv.js.org/):
 
@@ -509,14 +652,15 @@ O teste [`test/marketplace-protocol.test.ts`](../../../test/marketplace-protocol
 
 | Mudança | Versão |
 | --- | --- |
-| Campo novo e opcional, capacidade nova | Não muda a versão do protocolo. Quem lê ignora o que não conhece. |
+| Campo novo e opcional, capacidade nova | Não muda a versão do protocolo. Quem lê ignora o que não conhece. Um tipo novo de aviso entra com uma capacidade nova. |
 | Campo obrigatório novo, campo removido, tipo ou sentido alterado, valor novo de `status` | Abre a versão `"2"`. Instalações e marketplaces anunciam as versões em `protocol_versions` e usam a maior em comum, enquanto houver quem só fale a anterior. |
 
 | Versão | Mudança |
 | --- | --- |
 | 1 | Primeira versão (#329). |
+| 1 | Aviso de mudança: `webhook_endpoint`, capacidade `feed.notify` e documento `change-notice`; `feed_endpoint` passa ao feed v2 na #373 (#372, [ADR-023](../../adr/adr-023-feed-do-marketplace-v2.md)). Sem nova versão: os campos são opcionais, e o feed v1 não estava em uso em produção. |
 
-O feed tem versão própria (`/v1` no caminho e `version` no corpo), descrita no [guia do feed](../README.md#versões).
+O feed tem versão própria (`/v2` no caminho e `version` no corpo), descrita no [guia do feed](../README.md#versões).
 
 ## Implementações conhecidas
 
