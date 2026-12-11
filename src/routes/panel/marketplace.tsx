@@ -4,7 +4,7 @@ import { Type } from "typebox";
 import { listProperties } from "../../catalog/catalog.js";
 import type { Database } from "../../db/client.js";
 import type { FetchClientDocument } from "../../marketplace/client-metadata.js";
-import { FEED_PATH } from "../../marketplace/contract.js";
+import { FEED_V2_PATH } from "../../marketplace/contract.js";
 import {
   createManualConnection,
   hasActiveConnection,
@@ -472,7 +472,7 @@ export const marketplacePanelRoutes: FastifyPluginAsyncTypebox<MarketplacePanelO
 
   const statusDeps = { db, secret, fetchStatus, log: app.log };
 
-  const feedUrl = new URL(FEED_PATH, baseUrl).href;
+  const feedUrl = new URL(FEED_V2_PATH, baseUrl).href;
 
   async function render(
     request: FastifyRequest,

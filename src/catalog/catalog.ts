@@ -585,6 +585,21 @@ export interface PublicOfferFilters {
   agents?: boolean;
   /** Só esta oferta (consulta de um agente, #30). */
   offerId?: string;
+  /** Só estas ofertas (busca por ids do feed v2, ADR-023, #373); lista vazia não traz nada. */
+  offerIds?: string[];
+  /** Só as ofertas com id maior que este (página do feed v2 por cursor, #373). */
+  afterOfferId?: string;
+  /**
+   * Ordem crescente de id em vez da de publicação, para a paginação por cursor
+   * do feed v2 (#373): o id não muda, então editar uma oferta não a move.
+   */
+  orderById?: boolean;
+  /**
+   * Quantas linhas ler, no máximo (página do feed v2, #373). Não combine com os
+   * filtros aplicados depois do corte de precisão (localidade e bairros), que
+   * podem descartar linhas já contadas.
+   */
+  limit?: number;
 }
 
 /**
@@ -600,7 +615,7 @@ export async function listPublishedOffers(
   db: Database,
   filters: PublicOfferFilters = {},
 ): Promise<PublicOffer[]> {
-  const rows = await db
+  const query = db
     .select({
       id: offers.id,
       propertyId: offers.propertyId,
@@ -699,9 +714,17 @@ export async function listPublishedOffers(
           ? inArray(offers.purpose, [...SHARED_PURPOSES])
           : undefined,
         filters.offerId ? eq(offers.id, filters.offerId) : undefined,
+        filters.offerIds
+          ? filters.offerIds.length > 0
+            ? inArray(offers.id, filters.offerIds)
+            : sql`false`
+          : undefined,
+        filters.afterOfferId ? gt(offers.id, filters.afterOfferId) : undefined,
       ),
     )
-    .orderBy(desc(offers.publishedAt), asc(offers.id));
+    .orderBy(...(filters.orderById ? [asc(offers.id)] : [desc(offers.publishedAt), asc(offers.id)]))
+    .$dynamic();
+  const rows = await (filters.limit === undefined ? query : query.limit(filters.limit));
   const propertyIds = rows.map((row) => row.propertyId);
   const attributes = await publicAttributesOf(db, propertyIds);
   const photos = await publicPhotosByProperty(db, propertyIds);

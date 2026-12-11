@@ -1,7 +1,7 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { Value } from "typebox/value";
 import { describe, expect, it } from "vitest";
-import { FEED_PATH } from "../src/marketplace/contract.js";
+import { FEED_V2_PATH } from "../src/marketplace/contract.js";
 import {
   AUTHORIZE_PATH,
   ChangeNotice,
@@ -81,7 +81,7 @@ describe("exemplos da especificação", () => {
     expect(metadata.authorization_endpoint).toBe(`${issuer}${AUTHORIZE_PATH}`);
     expect(metadata.token_endpoint).toBe(`${issuer}${TOKEN_PATH}`);
     expect(metadata.revocation_endpoint).toBe(`${issuer}${REVOKE_PATH}`);
-    expect(metadata[EXTENSION_KEY].feed_endpoint).toBe(`${issuer}${FEED_PATH}`);
+    expect(metadata[EXTENSION_KEY].feed_endpoint).toBe(`${issuer}${FEED_V2_PATH}`);
     const resource = example("protected-resource");
     expect(resource.resource).toBe(issuer);
     expect(resource.authorization_servers).toEqual([issuer]);

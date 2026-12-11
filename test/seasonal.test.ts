@@ -24,8 +24,8 @@ import {
   SHARED_PURPOSES,
 } from "../src/catalog/model.js";
 import { appSettings, offers } from "../src/db/schema.js";
-import { Feed } from "../src/marketplace/contract.js";
-import { loadFeed } from "../src/marketplace/feed.js";
+import { FeedPage } from "../src/marketplace/contract.js";
+import { loadFeedPage } from "../src/marketplace/feed.js";
 import { loadVrsyncFeed } from "../src/portals/vrsync.js";
 import { whatsappMessage } from "../src/routes/listing.js";
 import { priceRangeText } from "../src/routes/panel/demands.js";
@@ -473,7 +473,11 @@ describe("temporada: painel, anúncio, busca e feeds", async () => {
     });
     const identity = await loadSiteIdentity(db, "Imobiliária Exemplo");
     const now = new Date("2026-12-10T12:00:00Z");
-    const feedBefore = await loadFeed(db, identity, TEST_BASE_URL, now);
+    const loadFeed = async () => {
+      const { body } = await loadFeedPage(db, identity, TEST_BASE_URL, { limit: 500 }, now);
+      return { ...body, nextCursor: null };
+    };
+    const feedBefore = await loadFeed();
     const portalsBefore = await loadVrsyncFeed(db, identity, TEST_BASE_URL, now);
     expect(feedBefore.offers).toHaveLength(1);
 
@@ -496,9 +500,9 @@ describe("temporada: painel, anúncio, busca e feeds", async () => {
       ...feed,
       offers: feed.offers.map(({ updatedAt: _updatedAt, ...offer }) => offer),
     });
-    const feedAfter = await loadFeed(db, identity, TEST_BASE_URL, now);
+    const feedAfter = await loadFeed();
     expect(withoutDates(feedAfter)).toEqual(withoutDates(feedBefore));
-    expect(Value.Check(Feed, feedAfter)).toBe(true);
+    expect(Value.Check(FeedPage, feedAfter)).toBe(true);
     expect(await loadVrsyncFeed(db, identity, TEST_BASE_URL, now)).toBe(portalsBefore);
     for (const filter of ["marketplace", "portals", "agents"] as const) {
       const shared = await listPublishedOffers(db, { [filter]: true });

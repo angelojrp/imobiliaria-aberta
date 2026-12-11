@@ -10,17 +10,12 @@ import {
 } from "../catalog/model.js";
 
 /**
- * Contrato do feed do marketplace (ADR-004, #27). Estes schemas são a fonte
- * única: o Fastify serializa a resposta por eles (o que não está aqui não sai)
- * e o OpenAPI de docs/api/ é gerado a partir deles (src/marketplace/openapi.ts).
- *
- * Versionamento: o caminho leva o MAJOR (/v1) e o corpo, MAJOR.MINOR. Um campo
- * novo e opcional sobe o MINOR; tirar um campo, mudar o tipo ou o sentido
- * exige /v2, servido ao lado do /v1 enquanto houver instalações antigas.
+ * Contrato do feed do marketplace (ADR-004, ADR-023). Estes schemas são a
+ * fonte única: o Fastify serializa a resposta por eles (o que não está aqui
+ * não sai) e o OpenAPI de docs/api/ é gerado a partir deles
+ * (src/marketplace/openapi.ts).
  */
-export const FEED_VERSION = "1.1";
-export const FEED_PATH = "/api/marketplace/v1/offers";
-/** Consultas por minuto aceitas de uma mesma chave (ou de um IP, sem chave). */
+/** Consultas por minuto aceitas de uma mesma chave (ou de um IP, sem chave), páginas e buscas somadas. */
 export const FEED_RATE_LIMIT_PER_MINUTE = 60;
 
 const Nullable = <T extends TSchema>(schema: T) => Type.Union([schema, Type.Null()]);
@@ -170,47 +165,12 @@ export const FeedAdvertiser = Type.Object(
   { additionalProperties: false, description: "Quem anuncia: os contatos públicos do site." },
 );
 
-export const Feed = Type.Object(
-  {
-    version: Type.String({
-      pattern: "^1\\.[0-9]+$",
-      description: "Versão do contrato (MAJOR.MINOR). O MINOR só acrescenta campos opcionais.",
-    }),
-    generatedAt: DateTime("Momento da resposta."),
-    installationVersion: Type.Optional(
-      Nullable(
-        Type.String({
-          description:
-            "Versão da Imobiliária Aberta instalada no site (X.Y.Z), para saber se a instalação está atualizada; null quando desconhecida. Desde a 1.1, opcional como todo campo de um MINOR.",
-        }),
-      ),
-    ),
-    advertiser: FeedAdvertiser,
-    offers: Type.Array(FeedOffer, {
-      description:
-        "Todas as ofertas publicadas, disponíveis e marcadas para divulgação, das mais recentes às mais antigas. Oferta que sai da lista deve sair do marketplace.",
-    }),
-  },
-  { additionalProperties: false },
-);
-
-export const FeedError = Type.Object(
-  {
-    error: Type.Literal("invalid_token", {
-      description: "Chave ausente, desconhecida ou revogada. Remova as ofertas deste site.",
-    }),
-  },
-  { additionalProperties: false },
-);
-
 export type FeedOfferData = Static<typeof FeedOffer>;
-export type FeedData = Static<typeof Feed>;
 
 /**
- * Feed v2 (ADR-023, #372): página por cursor, busca por ids e o mesmo item de
- * oferta do v1.1. Substitui o v1 sem período de convivência, porque o v1 não
- * está em uso em produção; até a #373, os dois convivem no código e só o v1 é
- * servido.
+ * Feed v2 (ADR-023, #372, #373): página por cursor, busca por ids e o mesmo
+ * item de oferta do v1.1. Substituiu o v1 sem período de convivência, porque o
+ * v1 não estava em uso em produção.
  *
  * Versionamento: o caminho leva o MAJOR (/v2) e o corpo, MAJOR.MINOR ("2.0").
  * Campo novo e opcional sobe o MINOR; mudança incompatível abre /v3.

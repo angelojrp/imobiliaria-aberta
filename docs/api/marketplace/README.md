@@ -181,7 +181,7 @@ Em `/.well-known/oauth-authorization-server` ([RFC 8414](https://www.rfc-editor.
   "service_documentation": "https://github.com/angelojrp/imobiliaria-aberta/blob/main/docs/api/marketplace/README.md",
   "imobiliaria_aberta": {
     "protocol_versions": ["1"],
-    "feed_endpoint": "https://imobiliaria-exemplo.test/api/marketplace/v1/offers"
+    "feed_endpoint": "https://imobiliaria-exemplo.test/api/marketplace/v2/offers"
   }
 }
 ```

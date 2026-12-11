@@ -64,10 +64,10 @@ A oferta ganhou `share_on_marketplace` (padrão verdadeiro). O dono marca ou des
 
 ### Contrato
 
-- `GET /api/marketplace/v1/offers`, com `Authorization: Bearer <chave>`. A chave nunca é aceita na URL.
+- `GET /api/marketplace/v1/offers`, com `Authorization: Bearer <chave>`. A chave nunca é aceita na URL. *(Retirado na #373: o feed passou a `GET /api/marketplace/v2/offers`, paginado, com a busca por ids do [ADR-023](adr-023-feed-do-marketplace-v2.md).)*
 - Um item por oferta, com o `propertyId` para agrupar venda e aluguel, e os campos mínimos propostos no [mapeamento VRSync e RESO](../research/vrsync-reso-mapping.md#feed-próprio-do-marketplace-27--proposta), com os nomes do projeto.
 - Versão no caminho (MAJOR) e no corpo (`version`, MAJOR.MINOR). Campo novo e opcional sobe o MINOR; tirar ou mudar um campo exige `/v2`, servido ao lado do `/v1`. *(O `/v2` do [ADR-023](adr-023-feed-do-marketplace-v2.md#1-o-v2-substitui-o-v1-sem-convivência) substitui o `/v1` sem convivência, porque o v1 não estava em uso em produção.)*
-- Os schemas TypeBox de `src/marketplace/contract.ts` são a fonte única: o Fastify serializa a resposta por eles, e o [OpenAPI](../api/marketplace-feed-v1.openapi.json) é gerado a partir deles (`npm run feed:openapi`). Veja o [guia do feed](../api/README.md).
+- Os schemas TypeBox de `src/marketplace/contract.ts` são a fonte única: o Fastify serializa a resposta por eles, e o OpenAPI é gerado a partir deles (`npm run feed:openapi`). *(O OpenAPI do v1 saiu na #373; o atual é o [do v2](../api/marketplace-feed-v2.openapi.json).)* Veja o [guia do feed](../api/README.md).
 - O aviso ao salvar (§1) ficou para depois: o feed basta como fonte de verdade. *(Especificado no [ADR-023](adr-023-feed-do-marketplace-v2.md), #371.)*
 
 ---

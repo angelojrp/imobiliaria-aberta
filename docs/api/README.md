@@ -6,7 +6,7 @@
 
 Contrato que cada instalação oferece ao marketplace: **feed v2** ([ADR-023](../adr/adr-023-feed-do-marketplace-v2.md), #371), que substitui o v1 do [ADR-004](../adr/adr-004-conexao-com-o-marketplace.md). O documento normativo é o [OpenAPI 3.1 do v2](marketplace-feed-v2.openapi.json), gerado dos schemas de [`src/marketplace/contract.ts`](../../src/marketplace/contract.ts). O aviso de mudança é especificado no [protocolo de conexão](marketplace/README.md#aviso-de-mudança) e também aparece no OpenAPI, em `webhooks.changeNotice`. Este guia resume o uso e basta para implementar o lado do marketplace.
 
-> **Situação.** Contrato v2 proposto na #372. A instalação passa a servir a leitura paginada e a busca por ids na #373, que retira o v1 ([OpenAPI do v1](marketplace-feed-v1.openapi.json)) sem período de convivência, porque ele não está em uso em produção. O aviso de mudança é enviado a partir da #374, e a cobertura de todos os caminhos de escrita chega na #375.
+> **Situação.** Contrato v2 publicado na #372. A instalação serve a leitura paginada e a busca por ids desde a #373, que retirou o v1 sem período de convivência, porque ele não estava em uso em produção. O aviso de mudança é enviado a partir da #374, e a cobertura de todos os caminhos de escrita chega na #375.
 
 Neste documento, **precisa** indica obrigação, **recomenda-se** indica uma prática que só deve ser diferente com motivo, e **pode** indica uma opção.
 
@@ -237,7 +237,7 @@ Valem para a leitura completa e para a busca por ids. Toda resposta sai com `Cac
 | --- | --- | --- |
 | `200` | Página ou resultado da busca. | Segue a leitura ou aplica a busca. |
 | `400` `invalid_request` | `limit`, `cursor` ou `ids` fora do formato. | Corrige o pedido. A leitura em andamento fica incompleta. |
-| `400` `invalid_cursor` | O cursor não vale mais (por exemplo, depois de uma atualização da instalação). | Recomeça a leitura completa do início. |
+| `400` `invalid_cursor` | O cursor não vale mais (por exemplo, depois de uma atualização da instalação) ou foi alterado. | Recomeça a leitura completa do início. |
 | `401` `invalid_token` | Chave ausente, desconhecida ou revogada (conexão desligada ou com a chave trocada). Vem com `WWW-Authenticate: Bearer`. | Retira todas as ofertas do site. |
 | `429` | Mais de 60 pedidos por minuto com a mesma chave, somando páginas e buscas. | Espera os segundos de `Retry-After`. A leitura em andamento fica incompleta. |
 

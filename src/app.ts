@@ -353,7 +353,12 @@ export async function buildApp(
   await app.register(privacyRoutes, { site });
   await app.register(calendarFeedRoutes, { db, site, baseUrl: config.BASE_URL });
   await app.register(ownerReportRoutes, { db, site });
-  await app.register(marketplaceFeedRoutes, { db, site, baseUrl: config.BASE_URL });
+  await app.register(marketplaceFeedRoutes, {
+    db,
+    site,
+    baseUrl: config.BASE_URL,
+    secret: config.AUTH_SECRET,
+  });
   // Servidor de autorização dos marketplaces (ADR-019, #323): metadados,
   // consentimento do dono, troca do código pela chave do feed e revogação.
   await app.register(oauthRoutes, {
