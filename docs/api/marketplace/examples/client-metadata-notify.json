@@ -1,0 +1,14 @@
+{
+  "client_id": "https://marketplace.exemplo.test/oauth/client.json",
+  "client_name": "Marketplace Exemplo",
+  "client_uri": "https://marketplace.exemplo.test",
+  "policy_uri": "https://marketplace.exemplo.test/privacidade",
+  "redirect_uris": ["https://marketplace.exemplo.test/conexoes/retorno"],
+  "scope": "feed.read",
+  "imobiliaria_aberta": {
+    "protocol_versions": ["1"],
+    "capabilities": ["feed.read", "feed.notify"],
+    "connection_status_endpoint": "https://marketplace.exemplo.test/api/conexoes/status",
+    "webhook_endpoint": "https://marketplace.exemplo.test/api/conexoes/avisos"
+  }
+}
