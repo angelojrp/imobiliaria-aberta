@@ -6,7 +6,7 @@
 
 Contrato que cada instalação oferece ao marketplace: **feed v2** ([ADR-023](../adr/adr-023-feed-do-marketplace-v2.md), #371), que substitui o v1 do [ADR-004](../adr/adr-004-conexao-com-o-marketplace.md). O documento normativo é o [OpenAPI 3.1 do v2](marketplace-feed-v2.openapi.json), gerado dos schemas de [`src/marketplace/contract.ts`](../../src/marketplace/contract.ts). O aviso de mudança é especificado no [protocolo de conexão](marketplace/README.md#aviso-de-mudança) e também aparece no OpenAPI, em `webhooks.changeNotice`. Este guia resume o uso e basta para implementar o lado do marketplace.
 
-> **Situação.** Contrato v2 publicado na #372. A instalação serve a leitura paginada e a busca por ids desde a #373, que retirou o v1 sem período de convivência, porque ele não estava em uso em produção. O aviso de mudança é enviado a partir da #374, e a cobertura de todos os caminhos de escrita chega na #375.
+> **Situação.** Contrato v2 publicado na #372. A instalação serve a leitura paginada e a busca por ids desde a #373, que retirou o v1 sem período de convivência, porque ele não estava em uso em produção. O aviso de mudança é enviado desde a #374, todos os caminhos de escrita o disparam desde a #375, e o dono vê no painel o último aviso entregue e a última falha desde a #376.
 
 Neste documento, **precisa** indica obrigação, **recomenda-se** indica uma prática que só deve ser diferente com motivo, e **pode** indica uma opção.
 

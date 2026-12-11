@@ -122,7 +122,7 @@ export const InstallationExtension = Type.Object(
       'Versões do protocolo de conexão que a instalação aceita. Hoje, ["1"].',
     ),
     feed_endpoint: HttpsUrl(
-      "Endereço do feed v1 de ofertas (GET com Authorization: Bearer <access_token>).",
+      "Endereço do feed v2 de ofertas, paginado por cursor (GET com Authorization: Bearer <access_token>); a busca por ids fica em <feed_endpoint>/lookup.",
     ),
   },
   { description: "Extensões da Imobiliária Aberta. A presença do objeto identifica a instalação." },

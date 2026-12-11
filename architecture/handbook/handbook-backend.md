@@ -573,8 +573,8 @@ Regras e porquê no [ADR-004](../../docs/adr/adr-004-conexao-com-o-marketplace.m
 | Conexões e chaves (`listConnections`, `hasActiveConnection`, `activateConnectionKey`, `createManualConnection`, `revokeConnection`, `adoptLegacyConnections`, `verifyToken`, `bearerToken`) | [`src/marketplace/credentials.ts`](../../src/marketplace/credentials.ts) |
 | Início pelo painel (#333): endereço do marketplace (`marketplaceOrigin`), descoberta (`discoverMarketplace`, `checkDiscovery`), `connectUrl` e as mensagens de recusa (`discoveryRefusalMessage`) | [`src/marketplace/discovery.ts`](../../src/marketplace/discovery.ts) |
 | Montagem do feed v2 (`loadFeedPage`, `loadFeedLookup`, `buildFeed`, `feedOffer`) | [`src/marketplace/feed.ts`](../../src/marketplace/feed.ts) |
-| OpenAPI e exemplos (`feedV2OpenApi`, `FEED_V2_*_EXAMPLE`, `FEED_V2_ERROR_EXAMPLES` e `CHANGE_NOTICE_EXAMPLES`, #372); saída em `docs/api/` por `npm run feed:openapi` |
-| Cursor da paginação (`encodeCursor`, `decodeCursor`): último id entregue, assinado por HMAC com chave derivada do `AUTH_SECRET` (#373) | [`src/marketplace/cursor.ts`](../../src/marketplace/cursor.ts) | [`src/marketplace/openapi.ts`](../../src/marketplace/openapi.ts) |
+| OpenAPI e exemplos (`feedV2OpenApi`, `FEED_V2_*_EXAMPLE`, `FEED_V2_ERROR_EXAMPLES` e `CHANGE_NOTICE_EXAMPLES`, #372); saída em `docs/api/` por `npm run feed:openapi` | [`src/marketplace/openapi.ts`](../../src/marketplace/openapi.ts) |
+| Cursor da paginação (`encodeCursor`, `decodeCursor`): último id entregue, assinado por HMAC com chave derivada do `AUTH_SECRET` (#373) | [`src/marketplace/cursor.ts`](../../src/marketplace/cursor.ts) |
 | Rotas `GET /api/marketplace/v2/offers` e `GET /api/marketplace/v2/offers/lookup` (#373) | [`src/routes/marketplace-feed.ts`](../../src/routes/marketplace-feed.ts) |
 | Tela `/painel/marketplace` (só o dono): lista das conexões (`ConnectionList`), conexão manual com nome e Desligar por conexão; a mesma lista na tela Usuários | [`src/routes/panel/marketplace.tsx`](../../src/routes/panel/marketplace.tsx) e [`src/routes/panel/users.tsx`](../../src/routes/panel/users.tsx) |
 | Escolha das ofertas em Portais e Marketplace (#274): `SharingForm` agrupa por situação; `saveSharing` grava só as que estavam na tela | [`src/views/sharing.tsx`](../../src/views/sharing.tsx) e [`src/routes/panel/sharing.ts`](../../src/routes/panel/sharing.ts) |
@@ -620,7 +620,7 @@ Regras e porquê no [ADR-019](../../docs/adr/adr-019-conexao-a-marketplaces-por-
 
 ### Feed v2 e aviso de mudança (ADR-023)
 
-Regras e porquê no [ADR-023](../../docs/adr/adr-023-feed-do-marketplace-v2.md); regra normativa em `marketplace_feed_v2` do blueprint (`partial`: cada regra diz se já está implementada). A especificação está no [guia do feed](../../docs/api/README.md), no [OpenAPI do v2](../../docs/api/marketplace-feed-v2.openapi.json) e em [Aviso de mudança](../../docs/api/marketplace/README.md#aviso-de-mudança). A #372 publicou o contrato, os schemas e os exemplos. As rotas e a retirada do v1 vieram na #373; o endereço do aviso, o despachante e a marca d'água, da #374; os avisos explícitos e a cobertura dos caminhos de escrita, da #375; e a tela, da #376.
+Regras e porquê no [ADR-023](../../docs/adr/adr-023-feed-do-marketplace-v2.md); regra normativa em `marketplace_feed_v2` do blueprint. A especificação está no [guia do feed](../../docs/api/README.md), no [OpenAPI do v2](../../docs/api/marketplace-feed-v2.openapi.json) e em [Aviso de mudança](../../docs/api/marketplace/README.md#aviso-de-mudança). A #372 publicou o contrato, os schemas e os exemplos. As rotas e a retirada do v1 vieram na #373; o endereço do aviso, o despachante e a marca d'água, da #374; os avisos explícitos e a cobertura dos caminhos de escrita, da #375; e a tela, da #376.
 
 | Peça | Onde |
 | --- | --- |
@@ -631,6 +631,7 @@ Regras e porquê no [ADR-023](../../docs/adr/adr-023-feed-do-marketplace-v2.md);
 | Marcações sem rede: pendência, ofertas que a data não registra (`recordOfferChanges`, `recordPropertyChanges`), `markCatalogReset` e `markAdvertiserChanged` | [`src/marketplace/notice-marks.ts`](../../src/marketplace/notice-marks.ts) |
 | `connection.revoked` (`deliverRevocation`) e a limpeza de `feed_offer_changes` (`pruneOfferChanges`) | [`src/marketplace/notices.ts`](../../src/marketplace/notices.ts) |
 | Testes com dublê local de marketplace | [`test/marketplace-notices.test.ts`](../../test/marketplace-notices.test.ts) |
+| Último aviso entregue, última falha e pendência por conexão na tela `/painel/marketplace` (#376); `noticeFailureLabel` mostra só um de três motivos fixos, nunca o código bruto nem o endereço | [`src/routes/panel/marketplace.tsx`](../../src/routes/panel/marketplace.tsx), [`src/marketplace/notices.ts`](../../src/marketplace/notices.ts) |
 | Avisos explícitos e rede de segurança: varredura das escritas nas tabelas do feed e o registro de cada função | [`test/marketplace-notice-coverage.test.ts`](../../test/marketplace-notice-coverage.test.ts), [`test/feed-writers.ts`](../../test/feed-writers.ts) |
 
 - **Faça:** sirva as duas rotas do v2 pelos schemas `FeedPage` e `FeedLookup` (o Fastify descarta o que não está neles) e monte cada oferta por `feedOffer`, sobre `listPublishedOffers(db, { marketplace: true })`: o filtro da página e da busca é um só (`loadFeedPage` e `loadFeedLookup` só acrescentam `orderById`, `afterOfferId`, `limit` ou `offerIds`).
