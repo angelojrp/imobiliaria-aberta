@@ -1,12 +1,13 @@
 import { createHash, randomUUID } from "node:crypto";
-import { and, asc, eq, gt, inArray, isNotNull, isNull, lte, or, sql } from "drizzle-orm";
+import { and, eq, gt, inArray, isNotNull, isNull, lt, lte, or, sql } from "drizzle-orm";
 import { decryptSecret } from "../auth/email-settings.js";
-import { SHARED_PURPOSES } from "../catalog/model.js";
+import { isSharedPurpose, SHARED_PURPOSES } from "../catalog/model.js";
 import type { BackgroundTasks } from "../contacts/background.js";
 import type { Database } from "../db/client.js";
-import { marketplaceConnections, offers, properties } from "../db/schema.js";
+import { feedOfferChanges, marketplaceConnections, offers, properties } from "../db/schema.js";
 import { SafeFetchError, safePost } from "../net/safe-fetch.js";
 import { originOf } from "./credentials.js";
+import { markNoticePending, notifiable, seconds } from "./notice-marks.js";
 import {
   type ChangeNotice,
   MAX_NOTICE_OFFER_IDS,
@@ -16,6 +17,8 @@ import {
   NOTICE_TIMEOUT_SECONDS,
   PROTOCOL_VERSION,
 } from "./protocol.js";
+
+export { markNoticePending };
 
 /**
  * Aviso de mudança ao marketplace (ADR-023 §5 e §6, #374).
@@ -48,9 +51,17 @@ import {
  * chave do feed nem cookie. O log leva a origem e o código do erro, nunca o
  * token nem a resposta.
  *
- * Os avisos explícitos (advertiser.changed, connection.revoked, catalog.reset
- * da importação e da restauração), as ofertas apagadas e as gravações fora do
- * painel ficam na #375.
+ * Avisos explícitos (#375; src/marketplace/notice-marks.ts):
+ *
+ * - **Ofertas que a data não registra** (apagadas, divulgação marcada ou
+ *   desmarcada, município ou bairro antigo ligado) vêm de feed_offer_changes,
+ *   pela mesma marca d'água, junto com as do updated_at.
+ * - **catalog.reset** (importação, migração) e **advertiser.changed**
+ *   (identidade do site) são marcas por conexão. O catalog.reset sai sozinho,
+ *   no lugar dos outros avisos da rodada: a leitura completa cobre tudo. A
+ *   rodada só limpa a marca que leu, e só com 2xx.
+ * - **connection.revoked**: o dono desligou a conexão no painel. Uma tentativa,
+ *   depois da resposta, e então o connection_token é apagado, entregue ou não.
  */
 
 /** Por quanto tempo a reserva de um envio vale; depois, outro processo pode reservar. */
@@ -105,43 +116,6 @@ export interface NoticeDeps {
   log: { warn(message: string): void };
 }
 
-/** Conexão que recebe aviso: por OAuth, ativa e com o endereço guardado no consentimento. */
-const notifiable = () =>
-  and(
-    eq(marketplaceConnections.connectedVia, "oauth"),
-    isNull(marketplaceConnections.revokedAt),
-    isNotNull(marketplaceConnections.webhookEndpoint),
-  );
-
-const seconds = (value: number) => sql.raw(`INTERVAL ${Math.trunc(value)} SECOND`);
-
-/**
- * Marca a pendência do aviso em todas as conexões com aviso: chamada depois
- * de uma gravação no painel. Sem chamada de rede.
- *
- * O prazo fica em 60 s depois desta mudança, sem passar de 5 min desde a
- * primeira pendente. Durante as novas tentativas (falha anterior), o prazo
- * não muda: uma gravação nova não antecipa a tentativa agendada, e a
- * mudança vai junto nela.
- *
- * A ordem do SET importa: o MySQL e o MariaDB avaliam as atribuições da
- * esquerda para a direita, então o prazo é calculado antes de
- * notice_pending_since mudar (a ordem é a das colunas na tabela).
- */
-export async function markNoticePending(db: Database, now: Date): Promise<number> {
-  const { noticeAttempts, noticeDueAt, noticePendingSince } = marketplaceConnections;
-  const quiet = new Date(now.getTime() + NOTICE_QUIET_SECONDS * 1000);
-  const [result] = await db
-    .update(marketplaceConnections)
-    .set({
-      noticeDueAt: sql`case when ${noticeAttempts} > 0 and ${noticeDueAt} is not null then ${noticeDueAt} else least(${quiet}, coalesce(${noticePendingSince}, ${now}) + ${seconds(NOTICE_MAX_DELAY_SECONDS)}) end`,
-      noticePendingSince: sql`coalesce(${noticePendingSince}, ${now})`,
-      noticeChangedAt: now,
-    })
-    .where(notifiable());
-  return result.affectedRows;
-}
-
 /** Oferta alterada depois da marca d'água, com a data da mudança mais recente dela. */
 export interface ChangedOffer {
   id: string;
@@ -153,13 +127,18 @@ export interface ChangedOffer {
  * publicadas alguma vez (um rascunho nunca esteve no feed) e de finalidade
  * que o feed divulga. A retirada, a despublicação e a indisponibilidade
  * também mudam updated_at, então entram: o marketplace busca o id, e o que
- * não voltar sai. Em ordem da mudança, do mais antigo para o mais recente.
+ * não voltar sai.
+ *
+ * Junta as registradas em feed_offer_changes depois de `since` (#375): a
+ * apagada entra sempre (não há como saber se esteve no feed); a que existe,
+ * pelo mesmo filtro. Cada oferta uma vez, com a data mais recente. Em ordem
+ * da mudança, do mais antigo para o mais recente.
  */
 export async function changedOffersSince(db: Database, since: Date): Promise<ChangedOffer[]> {
   const changedAt = sql<Date>`greatest(${offers.updatedAt}, ${properties.updatedAt})`.mapWith(
     offers.updatedAt,
   );
-  return db
+  const dated = await db
     .select({ id: offers.id, changedAt })
     .from(offers)
     .innerJoin(properties, eq(offers.propertyId, properties.id))
@@ -169,8 +148,33 @@ export async function changedOffersSince(db: Database, since: Date): Promise<Cha
         inArray(offers.purpose, [...SHARED_PURPOSES]),
         or(gt(offers.updatedAt, since), gt(properties.updatedAt, since)),
       ),
-    )
-    .orderBy(changedAt, asc(offers.id));
+    );
+  const recorded = await db
+    .select({
+      id: feedOfferChanges.offerId,
+      changedAt: feedOfferChanges.changedAt,
+      existing: offers.id,
+      publishedAt: offers.publishedAt,
+      purpose: offers.purpose,
+    })
+    .from(feedOfferChanges)
+    .leftJoin(offers, eq(offers.id, feedOfferChanges.offerId))
+    .where(gt(feedOfferChanges.changedAt, since));
+  const byId = new Map<string, ChangedOffer>();
+  for (const item of dated) byId.set(item.id, item);
+  for (const item of recorded) {
+    const gone = item.existing === null;
+    if (!gone && (item.publishedAt === null || !item.purpose || !isSharedPurpose(item.purpose))) {
+      continue;
+    }
+    const known = byId.get(item.id);
+    if (!known || item.changedAt > known.changedAt) {
+      byId.set(item.id, { id: item.id, changedAt: item.changedAt });
+    }
+  }
+  return [...byId.values()].sort(
+    (a, b) => a.changedAt.getTime() - b.changedAt.getTime() || (a.id < b.id ? -1 : 1),
+  );
 }
 
 /** Espaço de nomes dos eventId (UUID v5, RFC 9562 §5.5), fixo. */
@@ -192,24 +196,39 @@ export function noticeEventId(connectionId: string, content: string): string {
   return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`;
 }
 
+/** Avisos explícitos pendentes na conexão (#375), com o momento da marcação. */
+export interface PendingMarks {
+  resetAt?: Date | null | undefined;
+  advertiserAt?: Date | null | undefined;
+}
+
 /**
- * Avisos de uma rodada: offers.changed com até MAX_NOTICE_OFFER_IDS ids cada,
- * na ordem da mudança. occurredAt é a mudança mais recente do lote. Acima de
- * MAX_NOTICES_PER_ROUND lotes, um catalog.reset no lugar de todos.
+ * Avisos de uma rodada, na ordem do envio:
+ *
+ * - catalog.reset sozinho, quando marcado (importação, migração) ou acima de
+ *   MAX_NOTICES_PER_ROUND lotes: a leitura completa cobre o anunciante e as
+ *   ofertas. occurredAt é a mudança mais recente que ele cobre;
+ * - senão, advertiser.changed, se marcado, e offers.changed com até
+ *   MAX_NOTICE_OFFER_IDS ids cada, na ordem da mudança. occurredAt é a
+ *   mudança mais recente do lote.
  */
 export function buildChangeNotices(
   connectionId: string,
   changes: readonly ChangedOffer[],
+  marks: PendingMarks = {},
 ): ChangeNotice[] {
-  if (changes.length === 0) return [];
   const batches: ChangedOffer[][] = [];
   for (let start = 0; start < changes.length; start += MAX_NOTICE_OFFER_IDS) {
     batches.push(changes.slice(start, start + MAX_NOTICE_OFFER_IDS));
   }
-  const latest = (batch: readonly ChangedOffer[]) =>
-    new Date(Math.max(...batch.map((item) => item.changedAt.getTime()))).toISOString();
-  if (batches.length > MAX_NOTICES_PER_ROUND) {
-    const occurredAt = latest(changes);
+  const latest = (dates: readonly Date[]) =>
+    new Date(Math.max(...dates.map((date) => date.getTime()))).toISOString();
+  const { resetAt, advertiserAt } = marks;
+  if (resetAt || batches.length > MAX_NOTICES_PER_ROUND) {
+    const occurredAt = latest([
+      ...changes.map((item) => item.changedAt),
+      ...[resetAt, advertiserAt].filter((date): date is Date => date instanceof Date),
+    ]);
     return [
       {
         version: PROTOCOL_VERSION,
@@ -219,17 +238,33 @@ export function buildChangeNotices(
       },
     ];
   }
-  return batches.map((batch) => {
-    const offerIds = batch.map((item) => item.id);
-    const occurredAt = latest(batch);
-    return {
+  const site: ChangeNotice[] = [];
+  if (advertiserAt) {
+    const occurredAt = advertiserAt.toISOString();
+    site.push({
       version: PROTOCOL_VERSION,
-      eventId: noticeEventId(connectionId, `offers.changed\n${occurredAt}\n${offerIds.join(",")}`),
-      type: "offers.changed",
-      offerIds,
+      eventId: noticeEventId(connectionId, `advertiser.changed\n${occurredAt}`),
+      type: "advertiser.changed",
       occurredAt,
-    };
-  });
+    });
+  }
+  return [...site, ...batches.map((batch) => offersChanged(connectionId, batch, latest))];
+}
+
+function offersChanged(
+  connectionId: string,
+  batch: readonly ChangedOffer[],
+  latest: (dates: readonly Date[]) => string,
+): ChangeNotice {
+  const offerIds = batch.map((item) => item.id);
+  const occurredAt = latest(batch.map((item) => item.changedAt));
+  return {
+    version: PROTOCOL_VERSION,
+    eventId: noticeEventId(connectionId, `offers.changed\n${occurredAt}\n${offerIds.join(",")}`),
+    type: "offers.changed",
+    offerIds,
+    occurredAt,
+  };
 }
 
 /**
@@ -300,6 +335,8 @@ export async function deliverNotices(
       watermark: marketplaceConnections.noticeWatermark,
       attempts: marketplaceConnections.noticeAttempts,
       createdAt: marketplaceConnections.createdAt,
+      resetAt: marketplaceConnections.noticeResetAt,
+      advertiserAt: marketplaceConnections.noticeAdvertiserAt,
     })
     .from(marketplaceConnections)
     .where(and(eq(marketplaceConnections.id, id), eq(marketplaceConnections.noticeClaim, claim)))
@@ -343,7 +380,8 @@ export async function deliverNotices(
 
   const watermark = row.watermark ?? row.createdAt;
   const changes = await changedOffersSince(db, watermark);
-  const notices = buildChangeNotices(id, changes);
+  const { resetAt, advertiserAt } = row;
+  const notices = buildChangeNotices(id, changes, { resetAt, advertiserAt });
   for (const notice of notices) {
     let status: number;
     try {
@@ -362,9 +400,14 @@ export async function deliverNotices(
   // mudança marcada durante o envio fica para o aviso seguinte, com o prazo
   // contado dela e o teto contado da reserva. A ordem do SET segue a das
   // colunas: o prazo e o início da pendência leem notice_changed_at, que não muda.
-  const { noticeChangedAt, noticeWatermark } = marketplaceConnections;
+  // As marcas explícitas só saem se não foram marcadas de novo durante o envio;
+  // o catalog.reset cobre também o anunciante e as ofertas até ele.
+  const { noticeChangedAt, noticeWatermark, noticeResetAt, noticeAdvertiserAt } =
+    marketplaceConnections;
   const changedDuring = sql`${noticeChangedAt} is not null and ${noticeChangedAt} > ${now}`;
-  const latest = changes.at(-1)?.changedAt;
+  const latest = [changes.at(-1)?.changedAt, resetAt]
+    .filter((date): date is Date => date instanceof Date)
+    .reduce<Date | undefined>((max, date) => (max && max > date ? max : date), undefined);
   const watermarkTo = latest
     ? new Date(Math.max(latest.getTime() - NOTICE_WATERMARK_MARGIN_MS, watermark.getTime()))
     : null;
@@ -382,45 +425,195 @@ export async function deliverNotices(
       noticeClaim: null,
       noticeClaimedUntil: null,
       ...(notices.length > 0 ? { noticeDeliveredAt: now } : {}),
+      ...(resetAt
+        ? {
+            noticeResetAt: sql`case when ${noticeResetAt} <= ${resetAt} then null else ${noticeResetAt} end`,
+          }
+        : {}),
+      ...(advertiserAt
+        ? {
+            noticeAdvertiserAt: sql`case when ${noticeAdvertiserAt} <= ${advertiserAt} then null else ${noticeAdvertiserAt} end`,
+          }
+        : {}),
     })
     .where(mine);
   return notices.length > 0 ? "delivered" : "nothing";
 }
 
-/** Conexões com aviso de prazo vencido e sem reserva válida. */
-async function dueConnections(db: Database, now: Date): Promise<string[]> {
+/**
+ * Conexão desligada pelo dono no painel com o connection.revoked pendente
+ * (#375). A revogação vinda do marketplace não marca notice_revoke_at.
+ */
+const revoking = () =>
+  and(
+    eq(marketplaceConnections.connectedVia, "oauth"),
+    isNotNull(marketplaceConnections.revokedAt),
+    isNotNull(marketplaceConnections.noticeRevokeAt),
+  );
+
+const unclaimed = (now: Date) =>
+  or(
+    isNull(marketplaceConnections.noticeClaimedUntil),
+    lte(marketplaceConnections.noticeClaimedUntil, now),
+  );
+
+/**
+ * Envia o connection.revoked de uma conexão desligada pelo dono: uma
+ * tentativa, depois da resposta do painel, e em seguida o connection_token é
+ * apagado, entregue ou não. O marketplace confirma com 401 no feed, então um
+ * aviso perdido só atrasa a retirada até a leitura seguinte. Uma reconexão da
+ * mesma origem cria outra conexão, com o token novo: o aviso desta continua
+ * valendo e sai com o token antigo, que o marketplace confere.
+ */
+export async function deliverRevocation(
+  deps: NoticeDeps,
+  id: string,
+  now: Date,
+): Promise<NoticeOutcome> {
+  const { db, secret, send, log } = deps;
+  const claim = randomUUID();
+  const [claimed] = await db
+    .update(marketplaceConnections)
+    .set({ noticeClaim: claim, noticeClaimedUntil: new Date(now.getTime() + NOTICE_CLAIM_MS) })
+    .where(and(eq(marketplaceConnections.id, id), revoking(), unclaimed(now)));
+  if (claimed.affectedRows === 0) return "skipped";
+
+  const [row] = await db
+    .select({
+      origin: marketplaceConnections.origin,
+      webhookEndpoint: marketplaceConnections.webhookEndpoint,
+      connectionToken: marketplaceConnections.connectionToken,
+      revokedAt: marketplaceConnections.revokedAt,
+    })
+    .from(marketplaceConnections)
+    .where(and(eq(marketplaceConnections.id, id), eq(marketplaceConnections.noticeClaim, claim)))
+    .limit(1);
+  if (!row?.revokedAt) return "skipped";
+  const sealed = row.connectionToken;
+
+  let failure: string | null = null;
+  const { origin, webhookEndpoint } = row;
+  if (
+    !origin ||
+    !webhookEndpoint ||
+    originOf(webhookEndpoint) !== origin ||
+    !webhookEndpoint.startsWith("https:")
+  ) {
+    failure = "origin";
+  } else {
+    const connectionToken = sealed === null ? null : decryptSecret(sealed, secret);
+    if (connectionToken === null) {
+      failure = "token";
+    } else {
+      const occurredAt = row.revokedAt.toISOString();
+      const notice: ChangeNotice = {
+        version: PROTOCOL_VERSION,
+        eventId: noticeEventId(id, `connection.revoked\n${occurredAt}`),
+        type: "connection.revoked",
+        occurredAt,
+      };
+      try {
+        const { status } = await send(
+          webhookEndpoint,
+          Buffer.from(JSON.stringify(notice)),
+          connectionToken,
+        );
+        if (status < 200 || status >= 300) failure = `http-${status}`;
+      } catch (error) {
+        failure = failureCode(error);
+      }
+    }
+  }
+
+  // Depois da tentativa, o token sai: a conexão desligada não manda mais nada.
+  await db
+    .update(marketplaceConnections)
+    .set({
+      connectionToken: null,
+      noticeRevokeAt: null,
+      noticeDueAt: null,
+      noticePendingSince: null,
+      noticeClaim: null,
+      noticeClaimedUntil: null,
+      ...(failure === null
+        ? { noticeDeliveredAt: now }
+        : { noticeFailedAt: now, noticeFailure: failure }),
+    })
+    .where(
+      and(
+        eq(marketplaceConnections.id, id),
+        eq(marketplaceConnections.noticeClaim, claim),
+        eq(marketplaceConnections.revokedAt, row.revokedAt),
+        sealed === null
+          ? isNull(marketplaceConnections.connectionToken)
+          : eq(marketplaceConnections.connectionToken, sealed),
+      ),
+    );
+  if (failure !== null) {
+    log.warn(`marketplace: aviso de desligamento não entregue (${origin ?? "?"}: ${failure})`);
+    return "failed";
+  }
+  return "delivered";
+}
+
+/** Conexões com aviso de prazo vencido, ou com o desligamento a avisar, sem reserva válida. */
+async function dueConnections(
+  db: Database,
+  now: Date,
+): Promise<{ id: string; revoked: boolean }[]> {
   const rows = await db
-    .select({ id: marketplaceConnections.id })
+    .select({ id: marketplaceConnections.id, revokedAt: marketplaceConnections.revokedAt })
     .from(marketplaceConnections)
     .where(
       and(
-        notifiable(),
-        lte(marketplaceConnections.noticeDueAt, now),
-        or(
-          isNull(marketplaceConnections.noticeClaimedUntil),
-          lte(marketplaceConnections.noticeClaimedUntil, now),
-        ),
+        or(and(notifiable(), lte(marketplaceConnections.noticeDueAt, now)), revoking()),
+        unclaimed(now),
       ),
     );
-  return rows.map((row) => row.id);
+  return rows.map((row) => ({ id: row.id, revoked: row.revokedAt !== null }));
+}
+
+/**
+ * Apaga de feed_offer_changes o que todas as conexões com aviso já passaram:
+ * mais antigo que a menor marca d'água (com a margem). Sem conexão com aviso,
+ * nada ali serve mais: a conexão nova começa a marca no consentimento.
+ */
+export async function pruneOfferChanges(db: Database, now: Date): Promise<void> {
+  const { noticeWatermark, createdAt } = marketplaceConnections;
+  const [row] = await db
+    .select({
+      oldest: sql<Date | null>`min(coalesce(${noticeWatermark}, ${createdAt}))`.mapWith(
+        noticeWatermark,
+      ),
+    })
+    .from(marketplaceConnections)
+    .where(notifiable());
+  const oldest = row?.oldest ?? now;
+  const cutoff = new Date(Math.min(oldest.getTime(), now.getTime()) - NOTICE_WATERMARK_MARGIN_MS);
+  await db.delete(feedOfferChanges).where(lt(feedOfferChanges.changedAt, cutoff));
 }
 
 /**
  * Envia os avisos vencidos, em paralelo entre as conexões (cada envio espera
  * no máximo NOTICE_TIMEOUT_SECONDS). Uma conexão que falha não afeta as outras.
+ * Depois, limpa feed_offer_changes.
  */
 export async function dispatchNotices(deps: NoticeDeps, now: Date): Promise<NoticeOutcome[]> {
-  const ids = await dueConnections(deps.db, now);
-  return Promise.all(
-    ids.map((id) =>
-      deliverNotices(deps, id, now).catch((error: unknown) => {
-        deps.log.warn(
-          `marketplace: envio do aviso interrompido (${error instanceof Error ? error.name : "erro"})`,
-        );
-        return "skipped" as const;
-      }),
+  const due = await dueConnections(deps.db, now);
+  const outcomes = await Promise.all(
+    due.map(({ id, revoked }) =>
+      (revoked ? deliverRevocation(deps, id, now) : deliverNotices(deps, id, now)).catch(
+        (error: unknown) => {
+          deps.log.warn(
+            `marketplace: envio do aviso interrompido (${error instanceof Error ? error.name : "erro"})`,
+          );
+          return "skipped" as const;
+        },
+      ),
     ),
   );
+  await pruneOfferChanges(deps.db, now);
+  return outcomes;
 }
 
 /**
@@ -428,16 +621,17 @@ export async function dispatchNotices(deps: NoticeDeps, now: Date): Promise<Noti
  * fim da reserva de outro processo), ou null se nada está pendente.
  */
 export async function nextNoticeDue(db: Database): Promise<Date | null> {
-  const { noticeDueAt, noticeClaimedUntil } = marketplaceConnections;
+  const { noticeDueAt, noticeRevokeAt, noticeClaimedUntil } = marketplaceConnections;
   const rows = await db
-    .select({ at: noticeDueAt, claimedUntil: noticeClaimedUntil })
+    .select({ due: noticeDueAt, revoke: noticeRevokeAt, claimedUntil: noticeClaimedUntil })
     .from(marketplaceConnections)
-    .where(and(notifiable(), isNotNull(noticeDueAt)));
+    .where(or(and(notifiable(), isNotNull(noticeDueAt)), revoking()));
   let next: number | null = null;
   for (const item of rows) {
-    if (!item.at) continue;
-    const at = Math.max(item.at.getTime(), item.claimedUntil?.getTime() ?? 0);
-    if (next === null || at < next) next = at;
+    const at = item.revoke ?? item.due;
+    if (!at) continue;
+    const time = Math.max(at.getTime(), item.claimedUntil?.getTime() ?? 0);
+    if (next === null || time < next) next = time;
   }
   return next === null ? null : new Date(next);
 }

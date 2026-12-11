@@ -1,5 +1,5 @@
 import { createHash, randomBytes, randomUUID } from "node:crypto";
-import { and, asc, eq, isNull, lt, or } from "drizzle-orm";
+import { and, asc, eq, isNull, lt, or, sql } from "drizzle-orm";
 import type { Static } from "typebox";
 import { encryptSecret } from "../auth/email-settings.js";
 import type { Database } from "../db/client.js";
@@ -252,6 +252,9 @@ export async function activateConnectionKey(
       noticeDeliveredAt: null,
       noticeFailedAt: null,
       noticeFailure: null,
+      noticeResetAt: null,
+      noticeAdvertiserAt: null,
+      noticeRevokeAt: null,
     };
     if (existing) {
       await tx.update(marketplaceConnections).set(values).where(eq(marketplaceConnections.id, id));
@@ -280,15 +283,28 @@ export async function createManualConnection(
 /**
  * Desliga uma conexão: só a chave dela deixa de valer, na hora. Devolve false
  * se a conexão não existe ou já estava desligada.
+ *
+ * A conexão com aviso de mudança (#375) fica com o connection.revoked
+ * pendente: o despachante (src/marketplace/notices.ts) o envia depois da
+ * resposta, uma vez, e só então apaga o connection_token. Sem aviso, o token
+ * sai aqui mesmo.
  */
 export async function revokeConnection(
   db: Database,
   id: string,
   now = new Date(),
 ): Promise<boolean> {
+  const { connectedVia, webhookEndpoint, connectionToken } = marketplaceConnections;
+  const notifies = sql`${connectedVia} = 'oauth' and ${webhookEndpoint} is not null and ${connectionToken} is not null`;
+  // A mesma condição nas duas colunas: com o token mantido, ela continua
+  // verdadeira, então o resultado não depende da ordem das atribuições.
   const [result] = await db
     .update(marketplaceConnections)
-    .set({ revokedAt: now })
+    .set({
+      connectionToken: sql`case when ${notifies} then ${connectionToken} else null end`,
+      noticeRevokeAt: sql`case when ${notifies} then ${now} else null end`,
+      revokedAt: now,
+    })
     .where(and(eq(marketplaceConnections.id, id), isNull(marketplaceConnections.revokedAt)));
   return result.affectedRows > 0;
 }

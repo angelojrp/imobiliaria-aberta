@@ -1,9 +1,11 @@
 import { fileURLToPath } from "node:url";
+import { sql } from "drizzle-orm";
 import { migrate } from "drizzle-orm/mysql2/migrator";
 import { linkLegacyNeighborhoods } from "../catalog/neighborhoods.js";
 import { linkLegacyCities } from "../catalog/places.js";
 import { loadConfig } from "../config.js";
 import { adoptLegacyConnections } from "../marketplace/credentials.js";
+import { markCatalogReset } from "../marketplace/notice-marks.js";
 import { loadDefaultState } from "../site/settings.js";
 import { createDb, type Database } from "./client.js";
 
@@ -23,6 +25,8 @@ export interface MigrationOptions {
    * conexão espera uma inicialização com o endereço.
    */
   identityProviderUrl?: string | null;
+  /** Aplica as migrações; só os testes trocam o migrador do Drizzle. */
+  migrator?: (db: Database) => Promise<void>;
 }
 
 /**
@@ -32,7 +36,16 @@ export interface MigrationOptions {
  * conversão só mexem no que ainda está pendente, então rodar de novo não muda nada.
  */
 export async function runMigrations(db: Database, options: MigrationOptions = {}): Promise<void> {
-  await migrate(db, { migrationsFolder });
+  const before = await appliedMigrations(db);
+  await (options.migrator ?? ((target) => migrate(target, { migrationsFolder })))(db);
+  // Uma migração pode mudar o que o feed do marketplace mostra sem mudar a data
+  // das ofertas: as conexões com aviso recebem um catalog.reset (#375). Fora
+  // de um POST do painel, a marcação também marca a pendência.
+  try {
+    if ((await appliedMigrations(db)) > before) await markCatalogReset(db);
+  } catch (error) {
+    console.warn("Não foi possível marcar o aviso de mudança ao marketplace:", error);
+  }
   // Ligação best-effort: o esquema já está atualizado, então uma falha aqui não
   // pode derrubar o site em modo de manutenção. Ela roda de novo na próxima
   // inicialização e quando o dono salva a UF padrão.
@@ -53,6 +66,18 @@ export async function runMigrations(db: Database, options: MigrationOptions = {}
     await adoptLegacyConnections(db, options.marketplaceUrl || options.identityProviderUrl || null);
   } catch (error) {
     console.warn("Não foi possível converter a conexão antiga com o marketplace:", error);
+  }
+}
+
+/** Migrações já aplicadas pelo Drizzle; 0 no banco novo, sem a tabela de controle. */
+async function appliedMigrations(db: Database): Promise<number> {
+  try {
+    const [rows] = (await db.execute(
+      sql`select count(*) as total from __drizzle_migrations`,
+    )) as unknown as [{ total: number | string }[]];
+    return Number(rows[0]?.total ?? 0);
+  } catch {
+    return 0;
   }
 }
 
