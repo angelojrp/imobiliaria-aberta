@@ -620,7 +620,15 @@ Regras e porquê no [ADR-019](../../docs/adr/adr-019-conexao-a-marketplaces-por-
 
 ### Feed v2 e aviso de mudança (ADR-023)
 
-Regras e porquê no [ADR-023](../../docs/adr/adr-023-feed-do-marketplace-v2.md); regra normativa em `marketplace_feed_v2` do blueprint (`partial`: as rotas estão implementadas, o aviso ainda não). A especificação está no [guia do feed](../../docs/api/README.md), no [OpenAPI do v2](../../docs/api/marketplace-feed-v2.openapi.json) e em [Aviso de mudança](../../docs/api/marketplace/README.md#aviso-de-mudança). A #372 publicou o contrato, os schemas e os exemplos. As rotas e a retirada do v1 vieram na #373, o despachante é da #374, a marca d'água e a cobertura dos caminhos de escrita são da #375, e a tela é da #376.
+Regras e porquê no [ADR-023](../../docs/adr/adr-023-feed-do-marketplace-v2.md); regra normativa em `marketplace_feed_v2` do blueprint (`partial`: cada regra diz se já está implementada). A especificação está no [guia do feed](../../docs/api/README.md), no [OpenAPI do v2](../../docs/api/marketplace-feed-v2.openapi.json) e em [Aviso de mudança](../../docs/api/marketplace/README.md#aviso-de-mudança). A #372 publicou o contrato, os schemas e os exemplos. As rotas e a retirada do v1 vieram na #373; o endereço do aviso, o despachante e a marca d'água, da #374; os avisos explícitos e a cobertura dos caminhos de escrita, da #375; e a tela, da #376.
+
+| Peça | Onde |
+| --- | --- |
+| `webhook_endpoint` conferido na origem do `client_id` e guardado só com `feed.notify` (`AuthorizedClient.webhookEndpoint`) | [`src/marketplace/client-metadata.ts`](../../src/marketplace/client-metadata.ts) |
+| Endereço e estado do aviso por conexão (`webhook_endpoint`, `notice_*`, migração 0043), recomeçados a cada consentimento por `activateConnectionKey` | [`src/db/schema.ts`](../../src/db/schema.ts), [`src/marketplace/credentials.ts`](../../src/marketplace/credentials.ts) |
+| Pendência (`markNoticePending`), conteúdo (`changedOffersSince`, `buildChangeNotices`, `noticeEventId`), reserva e envio (`deliverNotices`, `dispatchNotices`, `noticeSender` sobre `safePost`) e o despachante (`NoticeDispatcher`) | [`src/marketplace/notices.ts`](../../src/marketplace/notices.ts) |
+| Ligação: `touch` nos POST do painel que deram certo, `trigger` no `onResponse` e no `onReady`, rodadas em `backgroundTasks` | [`src/app.ts`](../../src/app.ts) |
+| Testes com dublê local de marketplace | [`test/marketplace-notices.test.ts`](../../test/marketplace-notices.test.ts) |
 
 - **Faça:** sirva as duas rotas do v2 pelos schemas `FeedPage` e `FeedLookup` (o Fastify descarta o que não está neles) e monte cada oferta por `feedOffer`, sobre `listPublishedOffers(db, { marketplace: true })`: o filtro da página e da busca é um só (`loadFeedPage` e `loadFeedLookup` só acrescentam `orderById`, `afterOfferId`, `limit` ou `offerIds`).
 - **Faça:** pagine por keyset sobre `offers.id` (`id > cursor`, ordem crescente, `limit + 1` linhas para saber se há próxima). Não use `OFFSET` nem a data da mudança: a garantia de "cada oferta exatamente uma vez" depende do `id`, que não muda.
@@ -630,6 +638,9 @@ Regras e porquê no [ADR-023](../../docs/adr/adr-023-feed-do-marketplace-v2.md);
 - **Não faça:** ponha dado de oferta, a chave do feed ou qualquer coisa além de `{version, eventId, type, offerIds?, occurredAt}` no aviso. Ele é uma pista: o marketplace busca tudo no feed.
 - **Não faça:** mande aviso a conexão manual ou migrada, nem a conexão cujo último consentimento não trouxe `feed.notify` e o `webhook_endpoint` na origem do `client_id`.
 - **Não faça:** avance a marca d'água antes de um `2xx` do marketplace, nem descarte mudanças pendentes depois de muitas falhas: as tentativas espaçam até 6 horas, mas continuam enquanto houver pendência.
+- **Faça:** marque a pendência por `markNoticePending` (sem rede) e deixe o envio para o `NoticeDispatcher`. Ele reserva a conexão por UPDATE condicional antes de enviar e grava o resultado só com a reserva e o `connection_token` cifrado ainda iguais; nunca envie fora dessa reserva.
+- **Faça:** num UPDATE que lê uma coluna que ele mesmo muda, confira a ordem das colunas na tabela: o MySQL e o MariaDB avaliam o SET da esquerda para a direita, e o Drizzle monta o SET na ordem das colunas (o prazo do aviso é calculado antes de `notice_pending_since` mudar).
+- **Faça:** uma gravação nova no catálogo precisa mudar o `updated_at` da oferta ou do imóvel: é dele que sai o conteúdo do aviso (`changedOffersSince`). Gravação fora do painel ou que apaga a oferta é da #375.
 
 ---
 

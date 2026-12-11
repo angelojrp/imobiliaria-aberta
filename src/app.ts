@@ -26,6 +26,12 @@ import {
   CLIENT_METADATA_TIMEOUT_MS,
 } from "./marketplace/client-metadata.js";
 import { DISCOVERY_MAX_BYTES, DISCOVERY_TIMEOUT_MS } from "./marketplace/discovery.js";
+import {
+  NoticeDispatcher,
+  type NoticeTimers,
+  noticeSender,
+  type SendNotice,
+} from "./marketplace/notices.js";
 import { statusFetcher } from "./marketplace/status.js";
 import { createStorage, type MediaStorage } from "./media/storage.js";
 import { safeFetchJson, safePost } from "./net/safe-fetch.js";
@@ -107,6 +113,13 @@ export interface AppDeps {
    */
   alertDispatch?: boolean | { clock: () => Date };
   /**
+   * Aviso de mudança ao marketplace (ADR-023, #374): pendência marcada pelos
+   * POST do painel e envio depois da resposta ou pelo temporizador. Ligado por
+   * padrão; os testes o desligam, menos os do aviso, que passam o relógio, o
+   * temporizador e o envio (dublê local por safePost com localDoubles).
+   */
+  marketplaceNotices?: boolean | { clock?: () => Date; timers?: NoticeTimers; send?: SendNotice };
+  /**
    * Resumo semanal disparado pelo acesso (#156). Ligado por padrão; os testes o
    * desligam, menos os do resumo, que passam o relógio.
    */
@@ -131,6 +144,8 @@ declare module "fastify" {
     weeklyDigest: WeeklyDigestScheduler | null;
     /** Disparo dos avisos do alerta de imóvel novo (#175); null quando desligado ou em manutenção. */
     alertDispatcher: AlertDispatcher | null;
+    /** Despachante do aviso de mudança ao marketplace (#374); null quando desligado ou em manutenção. */
+    marketplaceNotices: NoticeDispatcher | null;
     /** Feed de Novidades do projeto (#204); desligado com NEWS_FEED_URL vazio. */
     newsFeed: NewsFeedService;
     /** Estatísticas anônimas da instalação (#205); envio desligado com STATS_URL vazio. */
@@ -170,6 +185,7 @@ export async function buildApp(
     ownerLeadCap,
     alertCap = createGlobalCap(ALERT_HOURLY_CAP),
     alertDispatch = true,
+    marketplaceNotices = true,
     weeklyDigest = true,
     news: newsDeps = {},
     installStats: installStatsDeps = true,
@@ -514,6 +530,43 @@ export async function buildApp(
       alerts.trigger();
     });
     app.addHook("onClose", async () => alerts.idle());
+  }
+
+  // Aviso de mudança ao marketplace (ADR-023, #374): um POST do painel que deu
+  // certo só marca a pendência, depois da resposta; o despachante envia pelo
+  // onResponse ou pelo temporizador, sem cron e nunca dentro do pedido do dono.
+  const noticeOptions = typeof marketplaceNotices === "object" ? marketplaceNotices : {};
+  const notices =
+    marketplaceNotices && !maintenance
+      ? new NoticeDispatcher(
+          {
+            db,
+            secret: config.AUTH_SECRET,
+            send: noticeOptions.send ?? noticeSender(config.NODE_ENV === "production"),
+            log: app.log,
+          },
+          {
+            ...(noticeOptions.clock ? { clock: noticeOptions.clock } : {}),
+            ...(noticeOptions.timers ? { timers: noticeOptions.timers } : {}),
+            background: backgroundTasks,
+          },
+        )
+      : null;
+  app.decorate("marketplaceNotices", notices);
+  if (notices) {
+    app.addHook("onResponse", async (request, reply) => {
+      if (
+        request.method === "POST" &&
+        request.url.startsWith("/painel") &&
+        reply.statusCode < 400
+      ) {
+        notices.touch();
+      }
+      notices.trigger();
+    });
+    // Pendência que sobrou de antes de reiniciar: a primeira rodada programa o temporizador.
+    app.addHook("onReady", async () => notices.trigger());
+    app.addHook("onClose", async () => notices.close());
   }
 
   return app;

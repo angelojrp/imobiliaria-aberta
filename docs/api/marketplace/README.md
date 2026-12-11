@@ -453,6 +453,8 @@ O marketplace declara no [documento do cliente](#documento-de-metadados-do-clien
 
 A instalação só avisa uma conexão quando o **último consentimento** trouxe os dois. Ela lê o documento a cada autorização, então o marketplace que passa a declarar o aviso precisa de uma nova autorização de cada site (a [troca da chave](#7-reconectar-e-trocar-a-chave)). Conexões manuais e migradas não têm documento do cliente e não recebem aviso.
 
+Cada autorização recomeça o aviso da conexão: ele cobre as mudanças feitas depois dela, e as anteriores ficam com a [leitura completa](../README.md#leitura-completa).
+
 ### Pedido
 
 A instalação faz um `POST` ao `webhook_endpoint`, com o `connection_token` que o marketplace entregou no [`/oauth/token`](#5-token), o mesmo do [status](#status-da-conexão):
@@ -539,7 +541,7 @@ Um aviso falso, repetido ou fora de ordem só provoca buscas, limitadas pelo lim
 
 ### Entrega e novas tentativas
 
-- **Agrupamento.** A escrita no painel não manda o aviso na hora: a instalação espera 60 segundos sem mudanças, e no máximo 5 minutos desde a primeira mudança pendente, e manda um aviso com tudo o que mudou nesse tempo. Mais de 100 ofertas viram vários avisos `offers.changed` seguidos, ou um `catalog.reset`.
+- **Agrupamento.** A escrita no painel não manda o aviso na hora: a instalação espera 60 segundos sem mudanças, e no máximo 5 minutos desde a primeira mudança pendente, e manda um aviso com tudo o que mudou nesse tempo. Mais de 100 ofertas viram vários avisos `offers.changed` seguidos; mais de 2.000 viram um `catalog.reset`.
 - **Sucesso** é qualquer resposta `2xx` em até 5 segundos.
 - **Falha** é qualquer outra coisa: redirecionamento (a instalação não segue), `4xx`, `5xx`, erro de rede ou prazo vencido.
 - **Novas tentativas.** Depois de uma falha, a instalação tenta de novo depois de 1, 5, 15 e 60 minutos e, a partir daí, a cada 6 horas, enquanto houver mudança pendente. Cada tentativa leva **tudo o que mudou desde o último aviso entregue**: nenhuma mudança se perde quando a entrega finalmente dá certo.

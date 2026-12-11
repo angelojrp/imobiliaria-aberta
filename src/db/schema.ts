@@ -307,6 +307,37 @@ export const marketplaceConnections = mysqlTable(
      * (5 minutos por conexão); depois do status_checked_at, a consulta falhou.
      */
     statusAttemptedAt: datetime("status_attempted_at", { fsp: 3 }),
+    /**
+     * Endereço do aviso de mudança (ADR-023, #374): o webhook_endpoint do
+     * documento do cliente, na origem do client_id, guardado só quando o
+     * último consentimento trouxe também a capacidade feed.notify. Null: a
+     * conexão não recebe aviso (manual, migrada ou marketplace sem o aviso).
+     */
+    webhookEndpoint: varchar("webhook_endpoint", { length: 2000 }),
+    /**
+     * Pendência do aviso (src/marketplace/notices.ts). Prazo do próximo envio
+     * (60 s depois da última mudança, com teto de 5 min desde a primeira, ou
+     * o da nova tentativa); null = nada pendente.
+     */
+    noticeDueAt: datetime("notice_due_at", { fsp: 3 }),
+    /** Primeira mudança ainda não avisada: o teto de 5 min conta daqui. */
+    noticePendingSince: datetime("notice_pending_since", { fsp: 3 }),
+    /** Última mudança marcada; depois da reserva, a mudança fica para o aviso seguinte. */
+    noticeChangedAt: datetime("notice_changed_at", { fsp: 3 }),
+    /**
+     * Marca d'água: o aviso leva as ofertas alteradas depois dela. Só avança
+     * quando o marketplace responde 2xx.
+     */
+    noticeWatermark: datetime("notice_watermark", { fsp: 3 }),
+    /** Falhas seguidas desde o último envio entregue; escolhe a espera da nova tentativa. */
+    noticeAttempts: smallint("notice_attempts", { unsigned: true }).notNull().default(0),
+    /** Reserva do envio (UPDATE condicional): token aleatório de quem envia e até quando vale. */
+    noticeClaim: char("notice_claim", { length: 36 }),
+    noticeClaimedUntil: datetime("notice_claimed_until", { fsp: 3 }),
+    /** Último aviso entregue (2xx) e última falha, com o código dela (nunca o erro bruto). */
+    noticeDeliveredAt: datetime("notice_delivered_at", { fsp: 3 }),
+    noticeFailedAt: datetime("notice_failed_at", { fsp: 3 }),
+    noticeFailure: varchar("notice_failure", { length: 40 }),
     createdAt: datetime("created_at", { fsp: 3 }).notNull(),
     /** Última consulta aceita, gravada no máximo a cada alguns minutos. */
     lastUsedAt: datetime("last_used_at", { fsp: 3 }),

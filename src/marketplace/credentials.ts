@@ -141,6 +141,11 @@ export interface OAuthConnectionDetails {
   region?: Static<typeof ClientRegion> | undefined;
   capabilities: readonly string[];
   statusEndpoint: string;
+  /**
+   * Endereço do aviso de mudança (ADR-023, #374), só quando o documento
+   * declarou feed.notify; já conferido na origem do client_id.
+   */
+  webhookEndpoint?: string | null | undefined;
   /** connection_token em texto: só é guardado cifrado com o secret. */
   connectionToken: string;
   /** AUTH_SECRET, que cifra o connection_token. */
@@ -210,6 +215,20 @@ export async function activateConnectionKey(
       statusActionUrl: null,
       statusUpdatedAt: null,
       statusAttemptedAt: null,
+      // Aviso de mudança (#374): o consentimento novo recomeça a pendência e a
+      // marca d'água. O marketplace lê o feed completo ao conectar, e a próxima
+      // gravação no painel avisa o que mudar daqui em diante.
+      webhookEndpoint: oauth?.webhookEndpoint ?? null,
+      noticeDueAt: null,
+      noticePendingSince: null,
+      noticeChangedAt: null,
+      noticeWatermark: oauth?.webhookEndpoint ? now : null,
+      noticeAttempts: 0,
+      noticeClaim: null,
+      noticeClaimedUntil: null,
+      noticeDeliveredAt: null,
+      noticeFailedAt: null,
+      noticeFailure: null,
     };
     if (existing) {
       await tx.update(marketplaceConnections).set(values).where(eq(marketplaceConnections.id, id));

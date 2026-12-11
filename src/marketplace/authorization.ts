@@ -348,6 +348,7 @@ export async function exchangeAuthorizationCode(
         region: client.region ?? undefined,
         capabilities: client.capabilities,
         statusEndpoint: client.statusEndpoint,
+        webhookEndpoint: client.webhookEndpoint ?? null,
         connectionToken: request.connectionToken,
         secret,
       },
