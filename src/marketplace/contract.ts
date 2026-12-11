@@ -30,12 +30,35 @@ const Whatsapp = (description: string) => Type.String({ description });
 
 const CONDITIONS = [...SALE_CONDITIONS, ...RENT_CONDITIONS, ...COMMON_CONDITIONS] as const;
 
+export const FeedPhotoVariant = Type.Object(
+  {
+    url: Type.String({
+      format: "uri",
+      description:
+        "Endereço público da versão reduzida, em JPEG. Estável enquanto a foto não muda; responde 404 quando a original responderia.",
+    }),
+    width: Type.Integer({ minimum: 1, description: "Largura esperada, em pixels." }),
+    height: Type.Integer({ minimum: 1, description: "Altura esperada, em pixels." }),
+  },
+  {
+    additionalProperties: false,
+    description:
+      "Versão reduzida pela largura (desde a 2.1, #387). As dimensões são as esperadas: confira o arquivo recebido.",
+  },
+);
+
 export const FeedPhoto = Type.Object(
   {
     url: Type.String({ format: "uri", description: "Endereço público da foto no site." }),
     position: Type.Integer({ minimum: 1, description: "Ordem na galeria; 1 é a foto principal." }),
     width: Type.Integer({ minimum: 1, description: "Largura em pixels." }),
     height: Type.Integer({ minimum: 1, description: "Altura em pixels." }),
+    variants: Type.Optional(
+      Type.Array(FeedPhotoVariant, {
+        description:
+          "Desde a 2.1: versões reduzidas pela largura, em ordem crescente de width, só com larguras menores que a da original. Ausente (ou vazia) quando a foto não tem versão reduzida: use a url.",
+      }),
+    ),
   },
   { additionalProperties: false },
 );
@@ -172,10 +195,11 @@ export type FeedOfferData = Static<typeof FeedOffer>;
  * item de oferta do v1.1. Substituiu o v1 sem período de convivência, porque o
  * v1 não estava em uso em produção.
  *
- * Versionamento: o caminho leva o MAJOR (/v2) e o corpo, MAJOR.MINOR ("2.0").
+ * Versionamento: o caminho leva o MAJOR (/v2) e o corpo, MAJOR.MINOR.
  * Campo novo e opcional sobe o MINOR; mudança incompatível abre /v3.
+ * 2.1: `variants` nas fotos (#387).
  */
-export const FEED_V2_VERSION = "2.0";
+export const FEED_V2_VERSION = "2.1";
 export const FEED_V2_PATH = "/api/marketplace/v2/offers";
 export const FEED_V2_LOOKUP_PATH = "/api/marketplace/v2/offers/lookup";
 /** Tamanho da página sem `limit`, e o maior aceito. */
@@ -187,6 +211,11 @@ export const FEED_V2_MAX_LOOKUP_IDS = 100;
 export const FEED_V2_MAX_CURSOR_LENGTH = 512;
 /** Intervalo máximo recomendado entre duas leituras completas (reconciliação). */
 export const RECOMMENDED_RECONCILIATION_HOURS = 6;
+/**
+ * Downloads de fotos simultâneos recomendados por instalação (#387): a variante
+ * pode ser gerada no primeiro pedido, uma por vez, na hospedagem compartilhada.
+ */
+export const RECOMMENDED_PHOTO_DOWNLOADS = 2;
 
 const FeedV2Version = Type.String({
   pattern: "^2\\.[0-9]+$",

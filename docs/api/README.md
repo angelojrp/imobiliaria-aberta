@@ -131,7 +131,7 @@ No exemplo, a oferta `…0102` foi retirada e `…0301` nunca existiu; só `…0
 
 ```json
 {
-  "version": "2.0",
+  "version": "2.1",
   "generatedAt": "2026-12-11T15:02:00.000Z",
   "installationVersion": "0.4.0",
   "advertiser": {
@@ -269,7 +269,7 @@ O feed traz só ofertas **publicadas, disponíveis e marcadas para divulgação*
 - preço, condomínio e IPTU em centavos de real (`currency` é sempre `BRL`);
 - condições só quando marcadas; ausência significa "não informado", nunca uma negativa;
 - localização cortada na precisão escolhida pelo corretor (`location.precision`): bairro, referência e ponto vêm `null` quando não autorizados;
-- fotos pela URL pública do site, na ordem da galeria;
+- fotos pela URL pública do site, na ordem da galeria, com as [versões reduzidas](#fotos-e-versões-reduzidas) desde a 2.1;
 - campos adicionais públicos (rótulo, valor e unidade);
 - corretor responsável só se estiver visível no site;
 - datas de publicação, da última confirmação de disponibilidade e da última mudança;
@@ -281,11 +281,58 @@ Nunca saem: proprietário, observações, endereço oculto, campos adicionais in
 
 As conversões para VRSync e RESO estão no [mapeamento](../research/vrsync-reso-mapping.md).
 
+### Fotos e versões reduzidas
+
+Desde a 2.1, cada foto pode trazer `variants`: versões da mesma foto reduzidas pela largura, em JPEG, para o marketplace não precisar baixar a original, que é pesada, nem redimensionar por conta própria.
+
+```json
+{
+  "url": "https://imobiliaria-exemplo.test/fotos/0f9e8d7c-6b5a-4f3e-8d1c-0b9a8f7e6d5c.jpg",
+  "position": 1,
+  "width": 2048,
+  "height": 1365,
+  "variants": [
+    {
+      "url": "https://imobiliaria-exemplo.test/fotos/0f9e8d7c-6b5a-4f3e-8d1c-0b9a8f7e6d5c-160.jpg",
+      "width": 160,
+      "height": 107
+    },
+    {
+      "url": "https://imobiliaria-exemplo.test/fotos/0f9e8d7c-6b5a-4f3e-8d1c-0b9a8f7e6d5c-480.jpg",
+      "width": 480,
+      "height": 320
+    },
+    {
+      "url": "https://imobiliaria-exemplo.test/fotos/0f9e8d7c-6b5a-4f3e-8d1c-0b9a8f7e6d5c-800.jpg",
+      "width": 800,
+      "height": 533
+    },
+    {
+      "url": "https://imobiliaria-exemplo.test/fotos/0f9e8d7c-6b5a-4f3e-8d1c-0b9a8f7e6d5c-1200.jpg",
+      "width": 1200,
+      "height": 800
+    },
+    {
+      "url": "https://imobiliaria-exemplo.test/fotos/0f9e8d7c-6b5a-4f3e-8d1c-0b9a8f7e6d5c-1600.jpg",
+      "width": 1600,
+      "height": 1066
+    }
+  ]
+}
+```
+
+- **Conteúdo.** Só as versões reduzidas pela largura, em ordem crescente de `width`, e só as de largura **menor** que a da original: a instalação nunca amplia. Recortes (como a imagem de compartilhamento) ficam de fora. A `url` é absoluta, no endereço do site.
+- **Opcional.** Foto sem `variants`, ou com a lista vazia, vale como antes: use a `url`. O campo não vem, por exemplo, quando a foto é menor que a menor versão ou grande demais para a instalação reduzir.
+- **Dimensões esperadas.** `width` e `height` são os da versão que a instalação gera. Se a geração falhar, o endereço da versão entrega a original. Confira as dimensões do arquivo recebido.
+- **Mesmo filtro da original.** A versão responde `404` quando a original responderia: quando o imóvel não tem mais oferta publicada e disponível no site.
+- **Endereço estável.** Enquanto a foto não muda, o endereço da versão também não muda. Foto nova ganha outro endereço e gera `offers.changed`. Copie a versão uma vez e só baixe de novo quando o endereço mudar.
+- **Concorrência.** A versão pode ser gerada no primeiro pedido, uma por vez, numa hospedagem compartilhada. Baixe no máximo **2 fotos ao mesmo tempo** por instalação.
+
 ## Versões
 
 | Mudança | Versão |
 | --- | --- |
-| Campo novo e opcional | Sobe o MINOR de `version` (`2.0` → `2.1`), no mesmo caminho `/v2`. O cliente ignora campos que não conhece. |
+| Campo novo e opcional | Sobe o MINOR de `version` (`2.0` → `2.1`), no mesmo caminho `/v2`. O cliente aceita qualquer `2.x` e ignora campos que não conhece. |
 | Campo removido, tipo ou sentido alterado | Novo caminho (`/v3`), servido ao lado do `/v2` enquanto houver marketplace em produção que o leia. |
 
 | Versão | Mudança |
@@ -293,5 +340,6 @@ As conversões para VRSync e RESO estão no [mapeamento](../research/vrsync-reso
 | 1.0 | Primeira versão, numa resposta só (#27). |
 | 1.1 | `installationVersion` (#206). |
 | 2.0 | Leitura paginada por cursor, busca por ids e aviso de mudança; substitui o v1 sem convivência (#371, [ADR-023](../adr/adr-023-feed-do-marketplace-v2.md)). |
+| 2.1 | `variants` nas fotos: versões reduzidas pela largura (#387, [Fotos e versões reduzidas](#fotos-e-versões-reduzidas)). |
 
 Depois de mudar o contrato, rode `npm run feed:openapi` e confira o arquivo gerado. O teste [`test/marketplace-feed-v2.test.ts`](../../test/marketplace-feed-v2.test.ts) falha se o OpenAPI ficar diferente do código, se um exemplo não seguir o schema ou se um bloco JSON deste guia não for um dos exemplos.

@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { PassThrough } from "node:stream";
 import { eq } from "drizzle-orm";
+import jpeg from "jpeg-js";
 import { Value } from "typebox/value";
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import {
@@ -40,6 +41,8 @@ import {
 import { bearerToken, hashToken } from "../src/marketplace/credentials.js";
 import { decodeCursor, encodeCursor } from "../src/marketplace/cursor.js";
 import { MAX_MARKETPLACE_CONNECTIONS } from "../src/marketplace/protocol.js";
+import { createStorage } from "../src/media/storage.js";
+import { VARIANT_MAX_PIXELS } from "../src/media/variants.js";
 import { identityRows, SITE_KEYS } from "../src/site/settings.js";
 import { createMember } from "../src/site/team.js";
 import {
@@ -91,7 +94,8 @@ describe("feed do marketplace", async () => {
   const logStream = new PassThrough();
   const log: string[] = [];
   logStream.on("data", (chunk) => log.push(String(chunk)));
-  const { app, db, mailer } = await createTestApp({ LOG_LEVEL: "info" }, { logStream });
+  const { app, db, mailer, config } = await createTestApp({ LOG_LEVEL: "info" }, { logStream });
+  const storage = createStorage(config);
   let users: SeededUsers;
   let owner: CookieJar;
   afterAll(() => app.close());
@@ -524,7 +528,7 @@ describe("feed do marketplace", async () => {
       await db.insert(propertyPhotos).values({
         id: randomUUID(),
         propertyId: id,
-        storageKey: "0f9e8d7c6b5a4f3e2d1c0b9a8f7e6d5c.jpg",
+        storageKey: "0f9e8d7c-6b5a-4f3e-8d1c-0b9a8f7e6d5c.jpg",
         format: "jpeg",
         width: 2048,
         height: 1365,
@@ -602,10 +606,15 @@ describe("feed do marketplace", async () => {
         },
         photos: [
           {
-            url: `${TEST_BASE_URL}/fotos/0f9e8d7c6b5a4f3e2d1c0b9a8f7e6d5c.jpg`,
+            url: `${TEST_BASE_URL}/fotos/0f9e8d7c-6b5a-4f3e-8d1c-0b9a8f7e6d5c.jpg`,
             position: 1,
             width: 2048,
             height: 1365,
+            variants: [160, 480, 800, 1200, 1600].map((width) => ({
+              url: `${TEST_BASE_URL}/fotos/0f9e8d7c-6b5a-4f3e-8d1c-0b9a8f7e6d5c-${width}.jpg`,
+              width,
+              height: { 160: 107, 480: 320, 800: 533, 1200: 800, 1600: 1066 }[width],
+            })),
           },
         ],
         attributes: [{ label: "Distância da praia", value: 400, unit: "m" }],
@@ -625,6 +634,72 @@ describe("feed do marketplace", async () => {
         "createdByUserId",
       ]) {
         expect(raw).not.toContain(secret);
+      }
+    });
+
+    it("informa as versões reduzidas das fotos, iguais às geradas e só enquanto a oferta está no ar (#387)", async () => {
+      const { id, saleId } = await seedListing();
+      const now = new Date();
+      // Original real de 1000 × 667: gera 160, 480 e 800; 1200 e 1600 ampliariam.
+      const width = 1000;
+      const height = 667;
+      const pixels = Buffer.alloc(width * height * 4, 200);
+      const key = `${randomUUID()}.jpg`;
+      await storage.put(key, jpeg.encode({ width, height, data: pixels }, 80).data);
+      const row = (storageKey: string, w: number, h: number, position: number) => ({
+        id: randomUUID(),
+        propertyId: id,
+        storageKey,
+        format: "jpeg" as const,
+        width: w,
+        height: h,
+        byteSize: 1000,
+        position,
+        createdAt: now,
+        updatedAt: now,
+      });
+      // Acima de VARIANT_MAX_PIXELS a geração recusa; abaixo de 160 px não há o que reduzir.
+      const huge = { width: 6000, height: Math.ceil(VARIANT_MAX_PIXELS / 6000) + 1 };
+      await db
+        .insert(propertyPhotos)
+        .values([
+          row(key, width, height, 1),
+          row(`${randomUUID()}.jpg`, huge.width, huge.height, 2),
+          row(`${randomUUID()}.png`, 150, 100, 3),
+        ]);
+
+      const token = await connect();
+      const [offer] = (await readFeed(token)).offers;
+      const [photo, big, small] = offer?.photos ?? [];
+      const uuid = key.slice(0, 36);
+      expect(photo?.variants).toEqual([
+        { url: `${TEST_BASE_URL}/fotos/${uuid}-160.jpg`, width: 160, height: 107 },
+        { url: `${TEST_BASE_URL}/fotos/${uuid}-480.jpg`, width: 480, height: 320 },
+        { url: `${TEST_BASE_URL}/fotos/${uuid}-800.jpg`, width: 800, height: 534 },
+      ]);
+      expect(big).not.toHaveProperty("variants");
+      expect(small).not.toHaveProperty("variants");
+      // A busca por ids monta a mesma foto.
+      const [found] = (await readLookup(token, [saleId])).offers;
+      expect(found?.photos).toEqual(offer?.photos);
+
+      // O declarado é igual ao gerado.
+      for (const variant of photo?.variants ?? []) {
+        const response = await app.inject({ url: new URL(variant.url).pathname });
+        expect(response.statusCode).toBe(200);
+        expect(response.headers["content-type"]).toContain("image/jpeg");
+        const image = jpeg.decode(response.rawPayload);
+        expect({ width: image.width, height: image.height }).toEqual({
+          width: variant.width,
+          height: variant.height,
+        });
+      }
+
+      // Retirada a oferta, a variante some com a original.
+      await withdrawOffer(db, id, saleId);
+      for (const url of [photo?.url, ...(photo?.variants ?? []).map((v) => v.url)]) {
+        const response = await app.inject({ url: new URL(url ?? "").pathname });
+        expect(response.statusCode).toBe(404);
       }
     });
 

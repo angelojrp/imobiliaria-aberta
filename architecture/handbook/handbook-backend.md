@@ -598,6 +598,7 @@ Regras e porquê no [ADR-004](../../docs/adr/adr-004-conexao-com-o-marketplace.m
 - **Não faça:** aceite a chave pela URL, grave-a no banco ou no log, nem a compare em texto: o banco guarda e consulta o SHA-256.
 - **Não faça:** tire campo, troque o tipo ou o sentido de um campo no `/v2`. Mudança incompatível abre o `/v3`, servido ao lado do `/v2` se houver marketplace em produção (ADR-023 §1).
 - **Não faça:** devolva no feed algo que o anúncio do site não mostra.
+- **Faça:** declare as versões reduzidas de uma foto só por `reducedPhotoVariants` ([`src/media/variants.ts`](../../src/media/variants.ts)), que usa a mesma conta da geração (`variantSize`) e corta as larguras que ampliariam e as fotos acima de `VARIANT_MAX_PIXELS` (#387). Não monte o nome da variante à mão no feed.
 
 ### Conexões a marketplaces (ADR-019)
 

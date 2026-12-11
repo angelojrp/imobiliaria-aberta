@@ -38,7 +38,8 @@ O contrato é publicado no [guia do feed](../api/README.md), no [OpenAPI do v2](
 
 - O v1 sai na #373, junto com o OpenAPI e o teste dele. A regra do ADR-004 de servir o `/v2` ao lado do `/v1` "enquanto houver instalações antigas" não se aplica a esta troca, porque nenhum marketplace em produção lê o v1.
 - O item de oferta do v2 é o mesmo do v1.1 (`FeedOffer`), e o bloco `advertiser` também. Mudam o envelope, a paginação e as rotas. `installationVersion` passa a ser obrigatório, com valor `null` quando a versão é desconhecida.
-- `version` no corpo é `"2.0"`. Campo novo e opcional sobe o MINOR; mudança incompatível abre o `/v3`, que precisa conviver com o `/v2` se houver marketplace em produção.
+- `version` no corpo é `"2.0"`. Campo novo e opcional sobe o MINOR; mudança incompatível abre o `/v3`, que precisa conviver com o `/v2` se houver marketplace em produção. O cliente aceita qualquer `2.x` e ignora campos que não conhece.
+- **Nota de versão (2.1, #387):** cada foto ganhou `variants`, opcional, com as versões reduzidas pela largura. As regras estão no [guia do feed](../api/README.md#fotos-e-versões-reduzidas).
 - O `feed_endpoint` dos metadados da instalação passa a apontar para o v2 na #373.
 
 ### 2. Leitura completa paginada por cursor
