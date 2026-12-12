@@ -80,7 +80,7 @@ Com elas, o projeto sabe quantas instalações estão em uso, em quais versões 
   - o banco (MySQL ou MariaDB) e a versão dele, e a versão do Node.js, sem o último número;
   - a forma de instalação (assistente automático, assistente guiado, roteiro manual ou Docker);
   - a faixa de ofertas no ar: 0, 1 a 10, 11 a 50 ou mais de 50;
-  - se o site está conectado ao marketplace, se o feed dos portais está ligado e se há mais de uma pessoa na equipe (sim ou não);
+  - se o site está conectado ao marketplace, se há algum portal ligado e se há mais de uma pessoa na equipe (sim ou não);
   - a UF, só se você marcar essa opção à parte.
 - **O que nunca é enviado:** domínio, nome comercial, contatos, município, números exatos, e-mails, nomes, dados de quem visita, de interessados ou de proprietários, e as estatísticas dos anúncios.
 - **Ver o que foi enviado:** em **Painel → Configurações → Estatísticas anônimas**, "Ver o que é enviado" mostra o conteúdo exato do último envio, com a data e o resultado, e uma prévia do próximo.
