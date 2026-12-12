@@ -827,13 +827,14 @@ As fotos pertencem ao **imóvel** (`property_photos`), não à oferta. A posiç�
 | Telas e ações do painel (`/painel/imoveis/:id/fotos/*`) | [`src/routes/panel/photos.tsx`](../../src/routes/panel/photos.tsx) |
 | Foto no site (`/fotos/:arquivo`) | [`src/routes/photos.ts`](../../src/routes/photos.ts) |
 | Versões reduzidas (geração, nomes, exclusão) | [`src/media/variants.ts`](../../src/media/variants.ts) |
+| Geração das versões em segundo plano depois de salvar (#388) | [`src/media/pregenerate.ts`](../../src/media/pregenerate.ts) |
 | Endereços das versões para as views (`srcset`) | [`src/views/images.ts`](../../src/views/images.ts) |
 | Fotos da equipe (`/painel/site/equipe/:id/foto`, `/equipe/fotos/:arquivo`) | [`src/routes/panel/team.tsx`](../../src/routes/panel/team.tsx), [`src/routes/team.tsx`](../../src/routes/team.tsx) e [`src/site/team.ts`](../../src/site/team.ts) |
 | Logotipo e foto profissional (`/painel/site` e `/painel/site/canais`, `/identidade/:arquivo`) | [`src/routes/panel/site.tsx`](../../src/routes/panel/site.tsx), [`src/routes/identity.ts`](../../src/routes/identity.ts) e [`src/site/settings.ts`](../../src/site/settings.ts) |
 | Redução no navegador antes do envio | [`assets/photos.js`](../../assets/photos.js) |
 | Limites do multipart | [`src/routes/panel/index.tsx`](../../src/routes/panel/index.tsx) |
 
-Fluxo de um envio: o navegador reduz cada foto (lado maior até 2048 px, JPEG) → o multipart lê os arquivos com os limites (10 MB, 10 por envio) → o CSRF é conferido → `sanitizeImage` confere cada arquivo e reescreve só os blocos de imagem → `addPhotos` grava os arquivos e as linhas (todas ou nenhuma, até 20 por imóvel).
+Fluxo de um envio: o navegador reduz cada foto (lado maior até 2048 px, JPEG) → o multipart lê os arquivos com os limites (10 MB, 10 por envio) → o CSRF é conferido → `sanitizeImage` confere cada arquivo e reescreve só os blocos de imagem → `addPhotos` grava os arquivos e as linhas (todas ou nenhuma, até 20 por imóvel) → a resposta sai, e `app.photoVariants` gera as versões reduzidas em segundo plano, uma foto por vez.
 
 ### Faça / não faça
 
@@ -843,6 +844,7 @@ Fluxo de um envio: o navegador reduz cada foto (lado maior até 2048 px, JPEG) �
 - **Faça:** mostre fotos no site só pelas URLs de `PublicPhoto` (`/fotos/:arquivo`). A rota pública aplica o mesmo filtro de `listPublishedOffers`.
 - **Faça:** responda erro de envio com a aba Fotos e vídeo de novo e mensagens fixas por arquivo. O nome do arquivo só aparece escapado (`safe`).
 - **Faça:** mostre fotos, logotipo e retrato pelas versões reduzidas: `responsivePhoto`, `logoImage` e `portraitImage` de `src/views/images.ts`, com `sizes` do espaço em que a imagem aparece. A variante é gerada na primeira leitura ([ADR-008 §8](../../docs/adr/adr-008-identidade-visual.md#8-versões-reduzidas-das-imagens-geradas-no-servidor)).
+- **Faça:** num caminho novo que grave fotos de imóvel, passe `app.photoVariants` (`VariantPregenerator`) e chame `schedule` só depois que a transação confirmar a foto: as variantes saem em segundo plano, sem atrasar a resposta (#388).
 - **Faça:** apague imagens só por `deleteWithVariants`, para não deixar variantes órfãs.
 - **Faça:** para uma variante nova, acrescente o nome no conjunto de `src/media/variants.ts`; a rota já aceita o padrão do conjunto.
 - **Não faça:** acrescente uma biblioteca nativa de imagem sem um ADR: o build da hospedagem compartilhada pode não ter os binários.
