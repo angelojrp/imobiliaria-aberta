@@ -687,7 +687,13 @@ const REGISTRY: Record<string, Coverage> = {
   },
   [`${S}#chooseForAll`]: { kind: "via", callers: ["src/routes/panel/sharing.ts#saveSharing"] },
   [`${S}#applyChoice`]: { kind: "via", callers: ["src/routes/panel/sharing.ts#saveSharing"] },
-  [`${S}#exclude`]: { kind: "via", callers: ["src/routes/panel/sharing.ts#saveSharing"] },
+  [`${S}#exclude`]: {
+    kind: "via",
+    callers: [
+      "src/routes/panel/sharing.ts#saveSharing",
+      "src/portability/import.ts#Importer.properties",
+    ],
+  },
   [`${S}#recoverSelection`]: {
     kind: "invisible",
     reason: "a conexão nova começa a marca d'água no consentimento e faz a leitura completa",
@@ -765,7 +771,8 @@ describe("rede de segurança: toda escrita nas tabelas do feed tem aviso (#375)"
     for (const [key, coverage] of Object.entries(REGISTRY)) {
       if (coverage.kind !== "via") continue;
       for (const caller of coverage.callers) {
-        expect(REGISTRY[caller]?.kind, `${key} ← ${caller}`).toBe("changes");
+        // Aviso por oferta ou, na importação, catalog.reset.
+        expect(["changes", "reset"], `${key} ← ${caller}`).toContain(REGISTRY[caller]?.kind);
       }
     }
   });

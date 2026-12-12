@@ -183,6 +183,34 @@ export async function seedSelection(
   await exclude(tx, destinationId, eq(startingPoint(type), false), now);
 }
 
+/** Marcas do ponto de partida de uma oferta importada; ausente vale verdadeira, como na coluna. */
+export interface ImportedOffer {
+  id: string;
+  shareOnMarketplace?: boolean | undefined;
+  shareOnPortals?: boolean | undefined;
+}
+
+/**
+ * Oferta importada (#399): o pacote traz só o ponto de partida, e a fora dele
+ * não vai aos destinos do tipo que o site já tem. A seleção guardada também
+ * recebe a linha: a oferta mantém a data de cadastro do pacote, então a
+ * reconexão não a trataria como nova. Na transação que grava as ofertas.
+ */
+export async function excludeImported(
+  tx: Transaction,
+  imported: readonly ImportedOffer[],
+  now: Date,
+): Promise<void> {
+  for (const type of ["marketplace", "portal"] as const) {
+    const mark = type === "marketplace" ? "shareOnMarketplace" : "shareOnPortals";
+    const ids = imported.filter((offer) => offer[mark] === false).map((offer) => offer.id);
+    if (ids.length === 0) continue;
+    for (const destinationId of await destinationsWithSelection(tx, type)) {
+      await exclude(tx, destinationId, inArray(offers.id, ids), now);
+    }
+  }
+}
+
 /** Destino desligado sem volta (portal ou conexão sem origem): a seleção sai. */
 export async function forgetSelection(tx: Transaction, destinationId: string): Promise<void> {
   await tx.delete(destinationOffers).where(eq(destinationOffers.destinationId, destinationId));
