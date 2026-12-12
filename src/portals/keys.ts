@@ -2,7 +2,8 @@ import { createHmac, randomUUID, timingSafeEqual } from "node:crypto";
 import { and, asc, count, eq, isNull, lt, or, sql } from "drizzle-orm";
 import { acceptedKeys, deriveKey } from "../auth/derived-keys.js";
 import type { Database } from "../db/client.js";
-import { appSettings, portalFeedKeys } from "../db/schema.js";
+import { portalFeedKeys } from "../db/schema.js";
+import { forgetSelection, lockDestinations, seedSelection } from "../destinations/selection.js";
 
 /**
  * Portais e o endereço do feed VRSync de cada um (#174; ADR-024, #320), com a
@@ -16,6 +17,10 @@ import { appSettings, portalFeedKeys } from "../db/schema.js";
  * HMAC-SHA256 do `key_id` aleatório do portal, com uma chave derivada do
  * AUTH_SECRET. Quem lê só o banco não monta o endereço; trocar o AUTH_SECRET
  * muda os endereços (a tela mostra os novos).
+ *
+ * Cada portal tem a própria seleção de ofertas (#398;
+ * src/destinations/selection.ts): começa pelo ponto de partida e sai quando ele
+ * é desligado. Trocar o endereço não a muda.
  */
 
 /** Caminho do feed; a chave vai em `?chave=`. */
@@ -28,11 +33,6 @@ export const LAST_READ_RESOLUTION_MS = 5 * 60 * 1000;
 export const MAX_PORTALS = 10;
 /** Tamanho máximo do nome que o dono dá ao portal. */
 export const MAX_PORTAL_NAME_LENGTH = 100;
-/**
- * Linha de trava em app_settings, gravada antes de contar os portais, como a
- * das conexões de marketplace: dois pedidos ao mesmo tempo não passam do limite.
- */
-export const PORTALS_LOCK_KEY = "portals.lock";
 /** Formato da chave: 32 bytes do HMAC em base64url. */
 export const PORTAL_KEY_PATTERN = /^[A-Za-z0-9_-]{43}$/;
 
@@ -64,13 +64,17 @@ export interface PortalKeys {
    * false se o portal não existe ou está desligado.
    */
   rotate(db: Database, id: string, userId: string): Promise<boolean>;
-  /** Desliga um portal. Devolve false se ele não existe ou já estava desligado. */
+  /**
+   * Desliga um portal e apaga a seleção de ofertas dele. Devolve false se ele
+   * não existe ou já estava desligado.
+   */
   disable(db: Database, id: string, now?: Date): Promise<boolean>;
   /**
-   * Confere a chave da leitura. Só a de um portal ligado passa; registra a
+   * Confere a chave da leitura. Só a de um portal ligado passa: devolve o id
+   * dele, cuja seleção de ofertas filtra o feed (#398), ou null. Registra a
    * leitura no last_read_at dele, no máximo a cada LAST_READ_RESOLUTION_MS.
    */
-  verify(db: Database, key: string, now?: Date): Promise<boolean>;
+  verify(db: Database, key: string, now?: Date): Promise<string | null>;
 }
 
 /** O portal do id, se estiver ligado. */
@@ -117,10 +121,7 @@ export function createPortalKeys(secret: string, baseUrl: string): PortalKeys {
       return db.transaction(async (tx) => {
         // A trava vem antes de qualquer leitura: a contagem enxerga o que o
         // pedido anterior gravou.
-        await tx
-          .insert(appSettings)
-          .values({ key: PORTALS_LOCK_KEY, value: "1" })
-          .onDuplicateKeyUpdate({ set: { value: "1" } });
+        await lockDestinations(tx);
         const [active] = await tx
           .select({ total: count() })
           .from(portalFeedKeys)
@@ -131,6 +132,7 @@ export function createPortalKeys(secret: string, baseUrl: string): PortalKeys {
         await tx
           .insert(portalFeedKeys)
           .values({ id, name, keyId, createdByUserId: userId, createdAt: now });
+        await seedSelection(tx, id, "portal", now);
         return { id, name, createdAt: now, lastReadAt: null, url: urlOf(keyId) };
       });
     },
@@ -149,15 +151,20 @@ export function createPortalKeys(secret: string, baseUrl: string): PortalKeys {
     },
 
     async disable(db, id, now = new Date()) {
-      const [result] = await db
-        .update(portalFeedKeys)
-        .set({ revokedAt: now })
-        .where(activePortal(id));
-      return result.affectedRows > 0;
+      return db.transaction(async (tx) => {
+        await lockDestinations(tx);
+        const [result] = await tx
+          .update(portalFeedKeys)
+          .set({ revokedAt: now })
+          .where(activePortal(id));
+        if (result.affectedRows === 0) return false;
+        await forgetSelection(tx, id);
+        return true;
+      });
     },
 
     async verify(db, key, now = new Date()) {
-      if (!PORTAL_KEY_PATTERN.test(key)) return false;
+      if (!PORTAL_KEY_PATTERN.test(key)) return null;
       const given = Buffer.from(key);
       const row = (await activeRows(db)).find(({ keyId }) =>
         derived.some((derivedKey) => {
@@ -165,7 +172,7 @@ export function createPortalKeys(secret: string, baseUrl: string): PortalKeys {
           return given.length === expected.length && timingSafeEqual(given, expected);
         }),
       );
-      if (!row) return false;
+      if (!row) return null;
       await db
         .update(portalFeedKeys)
         .set({ lastReadAt: now })
@@ -180,7 +187,7 @@ export function createPortalKeys(secret: string, baseUrl: string): PortalKeys {
             ),
           ),
         );
-      return true;
+      return row.id;
     },
   };
 }

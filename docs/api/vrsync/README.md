@@ -8,7 +8,7 @@ Arquivo XML no padrão VRSync que cada instalação oferece aos portais imobili�
 2. O painel mostra o endereço daquele portal, com o botão "Copiar": `https://<site>/feed/vrsync.xml?chave=<chave>`.
 3. O dono cola o endereço na área de integração do portal, que precisa aceitar o VRSync.
 
-Cada portal tem o próprio endereço, e cabem até 10 portais ligados ([ADR-024](../../adr/adr-024-destinos-de-divulgacao.md)). O endereço fica na tela enquanto o portal estiver ligado. "Trocar o endereço" gera outro e corta o antigo; "Desligar" corta o endereço daquele portal. Nenhum dos dois afeta os outros portais. A escolha das ofertas ainda é uma só para todos.
+Cada portal tem o próprio endereço, e cabem até 10 portais ligados ([ADR-024](../../adr/adr-024-destinos-de-divulgacao.md)). O endereço fica na tela enquanto o portal estiver ligado. "Trocar o endereço" gera outro e corta o antigo; "Desligar" corta o endereço daquele portal. Nenhum dos dois afeta os outros portais. Cada endereço entrega só as ofertas escolhidas para aquele portal, e trocar o endereço não muda a escolha. Por enquanto, a tela grava a mesma escolha para todos os portais.
 
 Quem já tinha o endereço único de antes continua com ele: na atualização, ele vira o primeiro portal, com o nome "Portais". Se o mesmo endereço está em mais de um portal, crie um para cada e troque quando puder.
 

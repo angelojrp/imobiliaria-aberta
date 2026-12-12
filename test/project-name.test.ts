@@ -97,9 +97,9 @@ describe("dados de sites instalados antes da troca do nome", () => {
 
   it("continua aceitando o endereço do feed que os portais já têm", async () => {
     const keys = createPortalKeys(SECRET, "https://site.exemplo.test");
-    expect(await keys.verify(portalDb(), hmac(OLD_SALT, "portal-feed-key", ID))).toBe(true);
-    expect(await keys.verify(portalDb(), hmac(NEW_SALT, "portal-feed-key", ID))).toBe(true);
-    expect(await keys.verify(portalDb(), hmac("outro", "portal-feed-key", ID))).toBe(false);
+    expect(await keys.verify(portalDb(), hmac(OLD_SALT, "portal-feed-key", ID))).toBe(ID);
+    expect(await keys.verify(portalDb(), hmac(NEW_SALT, "portal-feed-key", ID))).toBe(ID);
+    expect(await keys.verify(portalDb(), hmac("outro", "portal-feed-key", ID))).toBeNull();
   });
 
   it("importa as exportações com o formato antigo", () => {

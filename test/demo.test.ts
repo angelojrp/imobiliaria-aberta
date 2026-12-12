@@ -275,13 +275,13 @@ describe("site de demonstração", () => {
     }
     const [portal] = await keys.list(ctx.db);
     const key = new URL(portal?.url ?? "").searchParams.get("chave") ?? "";
-    expect(await keys.verify(ctx.db, key)).toBe(true);
+    expect(await keys.verify(ctx.db, key)).toBe(portal?.id);
 
     now = new Date(now.getTime() + RESTORE_INTERVAL_MS);
     await ctx.app.inject("/healthz");
     await ctx.app.demo?.idle();
     expect(await ctx.db.select().from(portalFeedKeys)).toEqual([]);
-    expect(await keys.verify(ctx.db, key)).toBe(false);
+    expect(await keys.verify(ctx.db, key)).toBeNull();
   });
 
   it("restaura na inicialização quando a versão ou o pacote muda", async () => {

@@ -714,6 +714,8 @@ describe("status da aprovação do marketplace (#332)", async () => {
       expect(dismissed.headers.location).toBe(`${PANEL}?aviso=dispensada`);
       expect(await listEndedConnections(db)).toEqual([]);
       expect((await open()).body).not.toContain("Encerrado por mim.");
+      // A linha fica: ela guarda a seleção de ofertas para a reconexão (#398).
+      expect(await row(id)).toMatchObject({ status: null, origin: MARKETPLACE });
     });
 
     it("uma nova conexão da mesma origem tira a antiga da lista, e a ativa nunca é apagada", async () => {

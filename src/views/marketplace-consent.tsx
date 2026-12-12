@@ -25,8 +25,10 @@ export interface ConsentView {
   policyUri: string;
   /** Região descrita em texto, ou null quando o marketplace não informou. */
   region: string | null;
-  /** Ofertas que o feed entrega hoje (publicadas, disponíveis e marcadas). */
+  /** Ofertas que este marketplace vai receber: publicadas, disponíveis e na seleção dele (#398). */
   offers: number;
+  /** O marketplace já esteve conectado: a escolha de ofertas de antes volta a valer. */
+  recovering: boolean;
   /** Já há conexão com esta origem: autorizar troca a chave dela. */
   replacing: boolean;
   /** Origem nova e 10 conexões ativas: só dá para recusar. */
@@ -94,7 +96,7 @@ export function ConsentPage(view: ConsentView): JSX.Element {
               <span class="grow stack">
                 <b>O que o marketplace lê</b>
                 <span class="small t2" safe>
-                  {`${offersText(view.offers)} Vai só o que o anúncio mostra: nada do proprietário, dos contatos nem das observações.`}
+                  {`${offersText(view.offers)} ${view.recovering ? "A escolha de ofertas que você tinha feito para ele volta a valer. " : ""}Vai só o que o anúncio mostra: nada do proprietário, dos contatos nem das observações.`}
                 </span>
               </span>
             </li>
