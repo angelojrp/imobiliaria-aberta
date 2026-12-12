@@ -1,6 +1,6 @@
 # ADR-019 — Conexão a marketplaces por OAuth 2.0
 
-- **Status:** Proposto · especificação na issue #329; implementação nas #331, #323, #332 e #333 · aviso de mudança e feed v2 acrescentados pelo [ADR-023](adr-023-feed-do-marketplace-v2.md) (#371) · seleção única de ofertas (§6) substituída pelo [ADR-024](adr-024-destinos-de-divulgacao.md) (#319, ainda não implementado)
+- **Status:** Proposto · especificação na issue #329; implementação nas #331, #323, #332 e #333 · aviso de mudança e feed v2 acrescentados pelo [ADR-023](adr-023-feed-do-marketplace-v2.md) (#371) · seleção única de ofertas (§6) substituída pelo [ADR-024](adr-024-destinos-de-divulgacao.md) (implementado na #398)
 - **Data:** 2026-12-09
 - **Deciders:** angelojrp (dono do produto), no conceito, nos papéis, no consentimento separado da aprovação, nos limites e na migração (épico #328 e issue #329); detalhes técnicos (§5, §11 e §12) pelo agente autônomo na #329, a confirmar na revisão do PR
 - **Escopo:** backend
@@ -101,7 +101,7 @@ A instalação implementa o servidor de autorização com código próprio, rest
 - A instalação guarda uma conexão por **origem** do `client_id` (esquema, host e porta). Autorizar de novo o mesmo marketplace **troca a chave** da conexão existente; a anterior deixa de valer na mesma transação em que a nova é emitida.
 - Cada conexão tem a própria chave, o próprio status e a própria revogação. Revogar uma não afeta as outras.
 - Os endereços do documento do cliente que a instalação usa ou mostra (`redirect_uris`, `client_uri`, `logo_uri`, endpoint de status, `action_url`, `connect_uri`) precisam estar na origem do `client_id`. Só a política de privacidade pode estar em outra origem `https`. Assim a origem mostrada no consentimento é a que recebe o código e a que fala com o dono.
-- A seleção de ofertas continua uma só para todos os marketplaces até o épico #325. *(Substituído pelo [ADR-024](adr-024-destinos-de-divulgacao.md): cada conexão tem a própria seleção, e reconectar a mesma origem a recupera. Vale quando a #398 for entregue.)*
+- A seleção de ofertas continua uma só para todos os marketplaces até o épico #325. *(Substituído pelo [ADR-024](adr-024-destinos-de-divulgacao.md): cada conexão tem a própria seleção, e reconectar a mesma origem a recupera. Implementado na #398.)*
 
 ### 7. Consentimento na instalação, aprovação no marketplace
 

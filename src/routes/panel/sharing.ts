@@ -1,8 +1,13 @@
-import { and, inArray, ne } from "drizzle-orm";
+import { inArray } from "drizzle-orm";
 import { Type } from "typebox";
 import type { Database } from "../../db/client.js";
 import { offers } from "../../db/schema.js";
-import { recordOfferChanges } from "../../marketplace/notice-marks.js";
+import {
+  chooseForAll,
+  type DestinationType,
+  lockDestinations,
+} from "../../destinations/selection.js";
+import { markNoticePending } from "../../marketplace/notice-marks.js";
 import type { SharingChannel } from "../../views/sharing.js";
 
 /**
@@ -21,12 +26,21 @@ export const SharingBody = Type.Object(
   { additionalProperties: false },
 );
 
+/** Destinos que cada canal escolhe; os agentes de IA não são destinos (ADR-024). */
+const DESTINATIONS = {
+  shareOnMarketplace: "marketplace",
+  shareOnPortals: "portal",
+  shareWithAgents: null,
+} as const satisfies Record<SharingChannel, DestinationType | null>;
+
 /**
  * Grava a escolha das ofertas que estavam na tela; a oferta criada depois que
  * a página abriu não muda. Sem tocar updated_at: enviar é uma escolha do dono,
- * não uma mudança do anúncio. Por isso, no marketplace, as ofertas que
- * entraram ou saíram do feed vão para o aviso de mudança por
- * recordOfferChanges (#375).
+ * não uma mudança do anúncio.
+ *
+ * Enquanto a tela tem uma escolha por tipo, ela vale para todos os destinos do
+ * tipo e para o ponto de partida dos novos (chooseForAll, #398). Só a conexão
+ * em que a escolha mudou fica com o aviso de mudança pendente.
  */
 export async function saveSharing(
   db: Database,
@@ -35,26 +49,23 @@ export async function saveSharing(
   marked: string[],
 ): Promise<void> {
   const chosen = new Set(marked);
-  const groups = [
-    { share: true, ids: shown.filter((id) => chosen.has(id)) },
-    { share: false, ids: shown.filter((id) => !chosen.has(id)) },
+  const choices = [
+    { shared: true, offerIds: shown.filter((id) => chosen.has(id)) },
+    { shared: false, offerIds: shown.filter((id) => !chosen.has(id)) },
   ];
+  const type = DESTINATIONS[channel];
   await db.transaction(async (tx) => {
-    const changed: string[] = [];
-    for (const { share, ids } of groups) {
-      if (ids.length === 0) continue;
-      if (channel === "shareOnMarketplace") {
-        const rows = await tx
-          .select({ id: offers.id })
-          .from(offers)
-          .where(and(inArray(offers.id, ids), ne(offers.shareOnMarketplace, share)));
-        changed.push(...rows.map((row) => row.id));
-      }
-      await tx
-        .update(offers)
-        .set({ [channel]: share })
-        .where(inArray(offers.id, ids));
+    if (type) {
+      await lockDestinations(tx);
+      // Depois da trava: a data não fica antes de uma leitura que esperou por ela.
+      const now = new Date();
+      const changed = await chooseForAll(tx, type, choices, now);
+      if (type === "marketplace") await markNoticePending(tx, now, changed);
+      return;
     }
-    await recordOfferChanges(tx, changed);
+    for (const { shared, offerIds } of choices) {
+      if (offerIds.length === 0) continue;
+      await tx.update(offers).set({ shareWithAgents: shared }).where(inArray(offers.id, offerIds));
+    }
   });
 }

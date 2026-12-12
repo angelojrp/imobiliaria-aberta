@@ -528,15 +528,15 @@ describe("feed VRSync para os portais", async () => {
         oldKey(HKDF_SALT, current),
       );
       for (const salt of [HKDF_SALT, LEGACY_HKDF_SALT]) {
-        expect(await keys.verify(db, oldKey(salt, current))).toBe(true);
-        expect(await keys.verify(db, oldKey(salt, stale))).toBe(false);
-        expect(await keys.verify(db, oldKey(salt, revoked))).toBe(false);
+        expect(await keys.verify(db, oldKey(salt, current))).toBe(current);
+        expect(await keys.verify(db, oldKey(salt, stale))).toBeNull();
+        expect(await keys.verify(db, oldKey(salt, revoked))).toBeNull();
       }
 
       // Trocar o endereço corta os dois.
       expect(await keys.rotate(db, current, users.owner.id)).toBe(true);
       for (const salt of [HKDF_SALT, LEGACY_HKDF_SALT]) {
-        expect(await keys.verify(db, oldKey(salt, current))).toBe(false);
+        expect(await keys.verify(db, oldKey(salt, current))).toBeNull();
       }
     });
 
@@ -547,7 +547,7 @@ describe("feed VRSync para os portais", async () => {
       const [portal] = await keys.list(db);
       expect(portal?.name).toBe("Portais");
       const key = new URL(portal?.url ?? "").searchParams.get("chave") ?? "";
-      expect(await keys.verify(db, key)).toBe(true);
+      expect(await keys.verify(db, key)).toBe(id);
       expect((await rowOf(id))?.lastReadAt).toBeInstanceOf(Date);
     });
   });

@@ -1,6 +1,6 @@
 # ADR-024 — Destinos de divulgação: vários portais e seleção por destino
 
-- **Status:** Proposto · vários portais (§2 e §9) implementados na #320; o resto, no épico #325 (#398, #321, #399 e #400)
+- **Status:** Proposto · vários portais (§2 e §9) implementados na #320; seleção por destino nos dados, nos feeds e nos avisos (§3 a §6), na #398; o resto, no épico #325 (#321, #399 e #400)
 - **Data:** 2026-12-12
 - **Deciders:** angelojrp (dono do produto), nas cinco regras do produto listadas em [Decisão](#decisão) (épico #325 e issue #319). O resto é do agente autônomo na #319 e fica para confirmar na revisão do PR: a visão comum sem tabela (§1), o armazenamento dos portais e da seleção (§2 e §3), o ponto de partida por tipo (§4), a seleção guardada sem prazo (§5), o aviso por conexão (§6) e a versão da exportação sem mudança (§8).
 - **Escopo:** backend
@@ -60,7 +60,7 @@ O XML VRSync e o contrato do feed v2 **não mudam**. Quem já lê um dos feeds c
   - `key_id`: o UUID aleatório que entra no HMAC da chave do endereço, no lugar do `id`.
 - O **`id` do portal não muda**. Trocar o endereço grava outro `key_id` na mesma linha e limpa `last_read_at`, para a tela mostrar se o portal já leu o endereço novo. O endereço antigo responde `404` na leitura seguinte.
 - A chave continua derivada do `AUTH_SECRET` e não é guardada (ADR-004). A leitura compara a chave recebida com a de cada portal ligado, nos dois salts aceitos desde a #327. São no máximo 20 HMACs por leitura.
-- Até **10 portais ligados**. Adicionar toma uma trava em `app_settings` antes de contar, como nas conexões de marketplace, para que dois pedidos ao mesmo tempo não passem do limite.
+- Até **10 portais ligados**. Adicionar toma uma trava em `app_settings` antes de contar, para que dois pedidos ao mesmo tempo não passem do limite. Desde a #398, ela é a mesma das conexões de marketplace e de quem salva a escolha, porque todos gravam em `destination_offers`.
 - Desligar grava `revoked_at` só naquele portal. O limite de 60 leituras por minuto continua por chave, então cada portal tem o próprio.
 - **Migração.** A linha ativa vira o primeiro portal, com `key_id` igual ao `id` que ela já tem. Por isso o endereço atual, inclusive o gerado antes da #327, continua valendo sem ação do dono. O nome dela é **"Portais"**, porque o mesmo endereço pode estar em mais de um portal. O dono pode renomeá-la e criar um endereço para cada um, sem pressa. Se houver outra linha ligada mais antiga, que a leitura já não aceitava, a migração a encerra, para um endereço trocado não voltar a valer.
 
@@ -80,7 +80,7 @@ A chave primária é (`destination_id`, `offer_id`), com um índice por `offer_i
 - **Par sem linha vai ao destino.** Assim a oferta nova entra em todos os destinos, como hoje, sem gravar nada, e uma instalação em que o dono nunca desmarcou nada não tem linha nenhuma.
 - A seleção nunca substitui os outros filtros: a oferta continua precisando estar publicada, disponível e, no VRSync, sem pendência. A temporada continua fora dos feeds (#241).
 - `destination_id` não tem chave estrangeira, porque aponta para duas tabelas. Os ids são UUIDs e não se repetem entre elas. As linhas de conexão e de portal não são apagadas, só revogadas, e quem desliga o destino cuida da seleção (§5).
-- **Migração.** Para cada destino ligado, e para cada conexão desligada que tem origem, entra uma linha com `shared = false` por oferta que hoje está desmarcada no tipo dele. Cada feed entrega as mesmas ofertas de antes, e reconectar um marketplace desligado antes da atualização não traz de volta o que estava desmarcado.
+- **Migração.** Para cada destino ligado, e para cada conexão desligada que tem origem (ou que ainda vai recebê-la: a conexão por redirecionamento por converter, [ADR-019 §9](adr-019-conexao-a-marketplaces-por-oauth.md)), entra uma linha com `shared = false` por oferta que hoje está desmarcada no tipo dele. Cada feed entrega as mesmas ofertas de antes, e reconectar um marketplace desligado antes da atualização não traz de volta o que estava desmarcado.
 
 ### 4. Ponto de partida: por oferta e por tipo de destino
 
@@ -95,7 +95,7 @@ Elas deixam de filtrar os feeds. O padrão continua verdadeiro. Separar por tipo
 - **Como o dono o vê e o muda.** A tela Portais e marketplaces tem uma parte própria, **"Ofertas para destinos novos"**, com uma lista para marketplaces e outra para portais. Ela existe com ou sem destinos ligados e diz que vale só para o que for conectado dali em diante.
 - **Mudar o ponto de partida não muda os destinos que já existem**, e mudar a seleção de um destino não muda o ponto de partida. Cada lista faz só o que o título dela diz.
 - **Antes de ligar, o dono vê quantas ofertas vão.** O consentimento do marketplace conta as ofertas que ele vai receber: pela seleção atual, pela recuperada ou pelo ponto de partida. A adição de um portal mostra a contagem pelo ponto de partida, com o link para mudá-lo.
-- **Transição.** Entre a #398 e a #400, as telas continuam com uma escolha por tipo. Salvar grava o ponto de partida e a mesma escolha em todas as seleções daquele tipo, inclusive as guardadas de marketplaces desligados.
+- **Transição.** Entre a #398 e a #400, as telas continuam com uma escolha por tipo. Salvar grava o ponto de partida e a mesma escolha em todas as seleções daquele tipo, inclusive as guardadas de marketplaces desligados. Nesse período, a confirmação de desligar ainda não fala da seleção apagada (§5): a escolha da tela é a do tipo e continua lá.
 
 ### 5. Seleção de um destino desligado
 

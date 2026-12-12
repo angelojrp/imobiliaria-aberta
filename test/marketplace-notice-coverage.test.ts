@@ -227,12 +227,13 @@ beforeEach(async () => {
 });
 
 describe("avisos explícitos (#375)", () => {
+  const lookup = async (connectionId: string, offerId: string) =>
+    (await loadFeedLookup(db, connectionId, await identity(), TEST_BASE_URL, [offerId])).offers;
+
   it("apagar uma oferta manda o id, e a busca por ids não o devolve mais", async () => {
     const { propertyId, offerId } = await publishedListing();
     const id = await connect();
-    expect(
-      (await loadFeedLookup(db, await identity(), TEST_BASE_URL, [offerId])).offers,
-    ).toHaveLength(1);
+    expect(await lookup(id, offerId)).toHaveLength(1);
 
     await db.delete(properties).where(eq(properties.id, propertyId));
     await recordOfferChanges(db, [offerId]);
@@ -242,9 +243,7 @@ describe("avisos explícitos (#375)", () => {
     expect(types()).toEqual(["offers.changed"]);
     expect(offerIdsOf(sent[0]?.notice)).toEqual([offerId]);
     expect(Value.Check(ChangeNotice, sent[0]?.notice)).toBe(true);
-    expect((await loadFeedLookup(db, await identity(), TEST_BASE_URL, [offerId])).offers).toEqual(
-      [],
-    );
+    expect(await lookup(id, offerId)).toEqual([]);
   });
 
   it("sem conexão com aviso, nada é registrado", async () => {
@@ -258,17 +257,17 @@ describe("avisos explícitos (#375)", () => {
 
   it("desmarcar e marcar a divulgação no marketplace avisa o id; outros canais não", async () => {
     const { offerId } = await publishedListing();
-    await connect();
+    const id = await connect();
 
     await saveSharing(db, "shareOnPortals", [offerId], []);
-    expect(await db.select().from(feedOfferChanges)).toEqual([]);
+    expect((await connection(id)).noticeDueAt).toBeNull();
 
     await saveSharing(db, "shareOnMarketplace", [offerId], []);
+    // A escolha é da conexão (#398): não passa pelo registro que vale para todas.
+    expect(await db.select().from(feedOfferChanges)).toEqual([]);
     expect(await dispatchLater()).toEqual(["delivered"]);
     expect(offerIdsOf(sent.at(-1)?.notice)).toEqual([offerId]);
-    expect((await loadFeedLookup(db, await identity(), TEST_BASE_URL, [offerId])).offers).toEqual(
-      [],
-    );
+    expect(await lookup(id, offerId)).toEqual([]);
 
     // Gravar a mesma escolha de novo não muda nada.
     await pause();
@@ -278,9 +277,7 @@ describe("avisos explícitos (#375)", () => {
     await saveSharing(db, "shareOnMarketplace", [offerId], [offerId]);
     expect(await dispatchLater()).toEqual(["delivered"]);
     expect(offerIdsOf(sent.at(-1)?.notice)).toEqual([offerId]);
-    expect(
-      (await loadFeedLookup(db, await identity(), TEST_BASE_URL, [offerId])).offers,
-    ).toHaveLength(1);
+    expect(await lookup(id, offerId)).toHaveLength(1);
   });
 
   it("mudar nome, CRECI, WhatsApp ou e-mail do site manda advertiser.changed; o resto não", async () => {
@@ -476,8 +473,8 @@ describe("avisos explícitos (#375)", () => {
  * (src/marketplace/notice-marks.ts), e ter o cenário que prova isso.
  *
  * - `changes`: o cenário roda a função, e a oferta aparece nas alteradas
- *   desde a marca d'água (changedOffersSince, que lê updated_at e
- *   feed_offer_changes);
+ *   desde a marca d'água (changedOffersSince, que lê updated_at,
+ *   feed_offer_changes e a escolha da conexão em destination_offers);
  * - `reset`: o cenário marca catalog.reset;
  * - `via`: função auxiliar, coberta pelos cenários de quem a chama;
  * - `invisible`: a escrita não muda o que o feed mostra (com o motivo).
@@ -536,6 +533,7 @@ let photoId = "";
 const C = "src/catalog/catalog.ts";
 const N = "src/catalog/neighborhoods.ts";
 const P = "src/catalog/photos.ts";
+const S = "src/destinations/selection.ts";
 const T = "src/site/team.ts";
 
 const REGISTRY: Record<string, Coverage> = {
@@ -687,6 +685,14 @@ const REGISTRY: Record<string, Coverage> = {
     kind: "changes",
     run: (f) => saveSharing(db, "shareOnMarketplace", [f.offerId], []),
   },
+  [`${S}#chooseForAll`]: { kind: "via", callers: ["src/routes/panel/sharing.ts#saveSharing"] },
+  [`${S}#applyChoice`]: { kind: "via", callers: ["src/routes/panel/sharing.ts#saveSharing"] },
+  [`${S}#exclude`]: { kind: "via", callers: ["src/routes/panel/sharing.ts#saveSharing"] },
+  [`${S}#recoverSelection`]: {
+    kind: "invisible",
+    reason: "a conexão nova começa a marca d'água no consentimento e faz a leitura completa",
+  },
+  [`${S}#forgetSelection`]: { kind: "invisible", reason: "o destino desligado não lê mais o feed" },
 
   [`${T}#updateMember`]: {
     kind: "changes",
@@ -768,13 +774,13 @@ describe("rede de segurança: toda escrita nas tabelas do feed tem aviso (#375)"
     if (coverage.kind === "changes") {
       it(`${key}: a oferta entra no próximo aviso`, async () => {
         const fixture = await publishedListing();
-        await connect();
+        const id = await connect();
         await coverage.prepare?.(fixture);
         await pause();
         const since = new Date();
         await pause();
         await coverage.run(fixture);
-        const changed = await changedOffersSince(db, since);
+        const changed = await changedOffersSince(db, id, since);
         expect(changed.map((item) => item.id)).toContain(fixture.offerId);
       });
     }

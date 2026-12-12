@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { eq } from "drizzle-orm";
 import { Value } from "typebox/value";
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
@@ -480,12 +481,21 @@ describe("temporada: painel, anúncio, busca e feeds", async () => {
     });
     const identity = await loadSiteIdentity(db, "Imobiliária Exemplo");
     const now = new Date("2026-12-10T12:00:00Z");
+    // Destino sem linha em destination_offers: recebe todas as ofertas (#398).
+    const destinationId = randomUUID();
     const loadFeed = async () => {
-      const { body } = await loadFeedPage(db, identity, TEST_BASE_URL, { limit: 500 }, now);
+      const { body } = await loadFeedPage(
+        db,
+        destinationId,
+        identity,
+        TEST_BASE_URL,
+        { limit: 500 },
+        now,
+      );
       return { ...body, nextCursor: null };
     };
     const feedBefore = await loadFeed();
-    const portalsBefore = await loadVrsyncFeed(db, identity, TEST_BASE_URL, now);
+    const portalsBefore = await loadVrsyncFeed(db, destinationId, identity, TEST_BASE_URL, now);
     expect(feedBefore.offers).toHaveLength(1);
 
     // Temporada no mesmo imóvel e num imóvel só de temporada, as duas publicadas.
@@ -510,9 +520,16 @@ describe("temporada: painel, anúncio, busca e feeds", async () => {
     const feedAfter = await loadFeed();
     expect(withoutDates(feedAfter)).toEqual(withoutDates(feedBefore));
     expect(Value.Check(FeedPage, feedAfter)).toBe(true);
-    expect(await loadVrsyncFeed(db, identity, TEST_BASE_URL, now)).toBe(portalsBefore);
-    for (const filter of ["marketplace", "portals"] as const) {
-      const shared = await listPublishedOffers(db, { [filter]: true });
+    expect(await loadVrsyncFeed(db, destinationId, identity, TEST_BASE_URL, now)).toBe(
+      portalsBefore,
+    );
+    const selections = [
+      { destinationId },
+      { startingPoint: "marketplace" },
+      { startingPoint: "portal" },
+    ] as const;
+    for (const selection of selections) {
+      const shared = await listPublishedOffers(db, { selection });
       expect(shared.map((offer) => offer.purpose)).toEqual(["sale"]);
     }
     expect((await listPortalOffers(db)).map((offer) => offer.purpose)).toEqual(["sale"]);
@@ -606,7 +623,8 @@ describe("temporada: painel, anúncio, busca e feeds", async () => {
     expect(await publishOffer(db, sale.id, sameProperty.id)).toBe("changed");
     const only = await seed("Só temporada", "seasonal", 60_000, { terms: stayTerms() });
 
-    const changedIds = async () => (await changedOffersSince(db, since)).map((item) => item.id);
+    const changedIds = async () =>
+      (await changedOffersSince(db, randomUUID(), since)).map((item) => item.id);
     expect(await changedIds()).toEqual([sale.offerId]);
 
     try {

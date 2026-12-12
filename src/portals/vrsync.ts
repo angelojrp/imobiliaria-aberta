@@ -386,12 +386,13 @@ export function buildVrsyncFeed(
   ].join("\n");
 }
 
-/** Feed lido pela rota: as ofertas marcadas, publicadas e disponíveis. */
+/** Feed lido pela rota: as ofertas publicadas e disponíveis da seleção do portal (#398). */
 export async function loadVrsyncFeed(
   db: Database,
+  portalId: string,
   identity: SiteIdentity,
   baseUrl: string,
   now = new Date(),
 ): Promise<string> {
-  return buildVrsyncFeed(await listPortalOffers(db, { shared: true }), identity, baseUrl, now);
+  return buildVrsyncFeed(await listPortalOffers(db, { portalId }), identity, baseUrl, now);
 }

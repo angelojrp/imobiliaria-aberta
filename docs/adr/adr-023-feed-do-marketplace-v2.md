@@ -4,7 +4,7 @@
 - **Data:** 2026-12-11
 - **Deciders:** angelojrp (dono do produto), no conceito, nos três mecanismos, no envio agrupado em segundo plano, nos limites e na retirada do v1 (épico #371 e issue #372). Os detalhes técnicos (§4, a validação do §2, a retirada por marcação do §3, as novas tentativas do §6 e o versionamento do §10) são do agente autônomo na #372 e ficam para confirmar na revisão do PR.
 - **Escopo:** backend
-- **Relacionado:** [ADR-004](adr-004-conexao-com-o-marketplace.md) (este ADR substitui o contrato do feed dele), [ADR-019](adr-019-conexao-a-marketplaces-por-oauth.md) (este ADR o complementa com o aviso de mudança), [ADR-024](adr-024-destinos-de-divulgacao.md) (seleção de ofertas por conexão no feed e no aviso, ainda não implementada), [guia do feed](../api/README.md), [especificação do protocolo](../api/marketplace/README.md#aviso-de-mudança), épico #371, [blueprint-backend.yaml](../../architecture/blueprint/blueprint-backend.yaml)
+- **Relacionado:** [ADR-004](adr-004-conexao-com-o-marketplace.md) (este ADR substitui o contrato do feed dele), [ADR-019](adr-019-conexao-a-marketplaces-por-oauth.md) (este ADR o complementa com o aviso de mudança), [ADR-024](adr-024-destinos-de-divulgacao.md) (seleção de ofertas por conexão no feed e no aviso, implementada na #398), [guia do feed](../api/README.md), [especificação do protocolo](../api/marketplace/README.md#aviso-de-mudança), épico #371, [blueprint-backend.yaml](../../architecture/blueprint/blueprint-backend.yaml)
 
 ---
 
