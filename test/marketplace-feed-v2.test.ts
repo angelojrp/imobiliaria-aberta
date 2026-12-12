@@ -12,6 +12,7 @@ import {
   FeedCursor,
   FeedLookup,
   FeedPage,
+  FeedPhoto,
   FeedV2Error,
 } from "../src/marketplace/contract.js";
 import {
@@ -22,6 +23,7 @@ import {
   FEED_V2_LAST_PAGE_EXAMPLE,
   FEED_V2_LOOKUP_EXAMPLE,
   FEED_V2_LOOKUP_IDS_EXAMPLE,
+  FEED_V2_PHOTO_EXAMPLE,
   feedV2OpenApi,
 } from "../src/marketplace/openapi.js";
 import {
@@ -31,6 +33,7 @@ import {
   KNOWN_CAPABILITIES,
   MAX_NOTICE_OFFER_IDS,
 } from "../src/marketplace/protocol.js";
+import { reducedPhotoVariants } from "../src/media/variants.js";
 
 /**
  * Especificação do feed v2 do marketplace (ADR-023, #372). Confere que o
@@ -82,6 +85,19 @@ describe("exemplos do feed v2", () => {
     }
   });
 
+  it("as versões reduzidas da foto de exemplo são as que a instalação geraria (#387)", () => {
+    const photo = FEED_V2_PHOTO_EXAMPLE;
+    if (!photo) throw new Error("exemplo sem foto");
+    const storageKey = photo.url.slice(photo.url.lastIndexOf("/") + 1);
+    const expected = reducedPhotoVariants({ storageKey, ...photo }).map((variant) => ({
+      url: new URL(variant.key, photo.url).href,
+      width: variant.width,
+      height: variant.height,
+    }));
+    expect(expected.length).toBeGreaterThan(0);
+    expect(photo.variants).toEqual(expected);
+  });
+
   it("a leitura completa traz cada oferta uma vez, em ordem crescente de id", () => {
     const first = FEED_V2_FIRST_PAGE_EXAMPLE;
     const last = FEED_V2_LAST_PAGE_EXAMPLE;
@@ -111,6 +127,7 @@ describe("exemplos do feed v2", () => {
       FEED_V2_FIRST_PAGE_EXAMPLE,
       FEED_V2_LAST_PAGE_EXAMPLE,
       FEED_V2_LOOKUP_EXAMPLE,
+      FEED_V2_PHOTO_EXAMPLE,
       ...Object.values(FEED_V2_ERROR_EXAMPLES),
       ...Object.values(CHANGE_NOTICE_EXAMPLES),
     ];
@@ -137,6 +154,19 @@ describe("o que os schemas do v2 recusam", () => {
     expect(Value.Check(FeedLookup, { ...FEED_V2_LOOKUP_EXAMPLE, nextCursor: null })).toBe(false);
     const overLookup = Array.from({ length: FEED_V2_MAX_LOOKUP_IDS + 1 }, () => offer);
     expect(Value.Check(FeedLookup, { ...FEED_V2_LOOKUP_EXAMPLE, offers: overLookup })).toBe(false);
+  });
+
+  it("foto com variante sem dimensões ou com campo desconhecido; aceita foto sem variants", () => {
+    const photo = FEED_V2_PHOTO_EXAMPLE;
+    if (!photo?.variants?.[0]) throw new Error("exemplo sem variante");
+    const { variants, ...plain } = photo;
+    expect(Value.Check(FeedPhoto, plain)).toBe(true);
+    expect(Value.Check(FeedPhoto, { ...plain, variants: [] })).toBe(true);
+    const { height: _, ...noHeight } = photo.variants[0];
+    expect(Value.Check(FeedPhoto, { ...plain, variants: [noHeight] })).toBe(false);
+    const extra = { ...photo.variants[0], format: "jpeg" };
+    expect(Value.Check(FeedPhoto, { ...plain, variants: [extra] })).toBe(false);
+    expect(variants.length).toBeGreaterThan(0);
   });
 
   it("erro com código desconhecido", () => {

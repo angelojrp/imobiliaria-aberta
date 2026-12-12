@@ -33,6 +33,7 @@ import {
   type SendNotice,
 } from "./marketplace/notices.js";
 import { statusFetcher } from "./marketplace/status.js";
+import { createVariantPregenerator, type VariantPregenerator } from "./media/pregenerate.js";
 import { createStorage, type MediaStorage } from "./media/storage.js";
 import { safeFetchJson, safePost } from "./net/safe-fetch.js";
 import { createNewsFeed, type NewsFeedService } from "./news/fetch.js";
@@ -163,6 +164,8 @@ declare module "fastify" {
     retention: RetentionScheduler;
     /** Tarefas depois da resposta, como a confirmação por e-mail (#167); os testes esperam por settled(). */
     backgroundTasks: BackgroundTasks;
+    /** Versões reduzidas das fotos de imóvel geradas depois de salvar (#388). */
+    photoVariants: VariantPregenerator;
     /** Avisos no celular pela notificação do navegador (#234, ADR-022). */
     push: PushService;
   }
@@ -307,6 +310,10 @@ export async function buildApp(
   app.decorate("backgroundTasks", backgroundTasks);
   // Um desligamento não corta um e-mail em andamento.
   app.addHook("onClose", async () => backgroundTasks.settled());
+  app.decorate(
+    "photoVariants",
+    createVariantPregenerator({ background: backgroundTasks, storage, log: app.log }),
+  );
   // Avisos no celular (#234): o endereço do aparelho vem do navegador, então o
   // envio passa pela lista de serviços (src/push/endpoints.ts) e por safePost.
   const production = config.NODE_ENV === "production";

@@ -806,6 +806,11 @@ describe("servidor de autorização dos marketplaces (#323)", async () => {
       expect(again.json().error).toBe("invalid_grant");
       expect((await feed(token)).statusCode).toBe(401);
       expect(await listConnections(db)).toEqual([]);
+      // A conexão revogada pelo reuso não guarda o connection_token (#383).
+      const rows = await db.select().from(marketplaceConnections);
+      expect(rows).toHaveLength(1);
+      expect(rows[0]?.revokedAt).toBeInstanceOf(Date);
+      expect(rows[0]?.connectionToken).toBeNull();
     });
 
     it("o reuso de um código antigo não derruba a chave de uma autorização posterior", async () => {
@@ -928,6 +933,17 @@ describe("servidor de autorização dos marketplaces (#323)", async () => {
       const missing = await revokeRequest({ token });
       expect(missing.json()).toEqual({ error: "unauthorized_client" });
       expect((await feed(token)).statusCode).toBe(200);
+    });
+
+    it("a conexão por OAuth revogada fica encerrada e sem o connection_token (#383)", async () => {
+      const token = (await exchange(await codeFor())).json().access_token as string;
+      const response = await revokeRequest({ token, client_id: clientIdOf(MARKETPLACE) });
+      expect(response.statusCode).toBe(200);
+      expect((await feed(token)).statusCode).toBe(401);
+      const [row] = await db.select().from(marketplaceConnections);
+      expect(row?.revokedAt).toBeInstanceOf(Date);
+      expect(row?.status).toBe("ended");
+      expect(row?.connectionToken).toBeNull();
     });
 
     it("a chave de conexão manual é revogada sem client_id", async () => {

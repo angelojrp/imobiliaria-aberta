@@ -13,11 +13,11 @@ O servidor fala as versões `2026-07-28`, `2025-11-25` e `2025-06-18` do MCP. N�
 
 | Ferramenta | Entrada | Resposta |
 | --- | --- | --- |
-| `search_offers` | Filtros opcionais: `purpose`, `type`, `locality`, `maxPrice`, `minBedrooms`, `acceptsFinancing`, `acceptsPets`; paginação com `limit` (até 50, padrão 10) e `offset` | `total` e o resumo das ofertas |
-| `get_offer` | `id` da oferta | Descrição, custos, condições, localização autorizada, fotos e corretor |
+| `search_offers` | Filtros opcionais: `purpose`, `type`, `locality`, `maxPrice`, `minBedrooms`, `minGuests`, `acceptsFinancing`, `acceptsPets`; paginação com `limit` (até 50, padrão 10) e `offset` | `total` e o resumo das ofertas |
+| `get_offer` | `id` da oferta | Descrição, custos, hospedagem (temporada), condições, localização autorizada, fotos e corretor |
 | `get_advertiser` | nenhuma | Nome, CRECI, cidades e contatos públicos |
 
-Os valores são em **reais** (o feed do marketplace usa centavos). Só entram ofertas **publicadas, disponíveis e liberadas para agentes**. Bairro, referência e coordenadas vêm `null` quando o anúncio não os mostra, e a busca também não os usa.
+Os valores são em **reais** (o feed do marketplace usa centavos). Toda oferta traz `priceUnit`: `total` na venda, `month` no aluguel e `day` na temporada (`purpose: "seasonal"`, desde a versão 1.1), em que `price` é a diária "a partir de" e datas e valor final se combinam com o corretor. `maxPrice` compara a diária só com `purpose: "seasonal"`; sem ele, a temporada fica fora da faixa. `minGuests` só encontra temporada, e `get_offer` traz a hospedagem em `stay` (`null` nas outras finalidades). Só entram ofertas **publicadas, disponíveis e liberadas para agentes**. Bairro, referência e coordenadas vêm `null` quando o anúncio não os mostra, e a busca também não os usa.
 
 Nunca saem: interessados, visitas, alertas, proprietários, demandas, usuários do painel, estatísticas, campos adicionais internos e endereço oculto.
 
@@ -66,6 +66,7 @@ Resposta `200`, com o resultado em `result.structuredContent` (e o mesmo JSON, c
       "url": "https://imobiliaria-exemplo.test/imoveis/6f1c2a7e-0000-4000-8000-000000000001?finalidade=sale",
       "purpose": "sale",
       "price": 450000,
+      "priceUnit": "total",
       "type": "house",
       "title": "Casa de 3 quartos com quintal",
       "bedrooms": 3,

@@ -33,7 +33,8 @@ export interface SharingRow {
 
 /**
  * Uma linha por oferta, com a escolha do canal e as pendências que ele exige. A
- * oferta de temporada não vai a nenhum dos canais (#241) e fica fora da lista.
+ * oferta de temporada não vai aos portais nem ao marketplace (#241) e fica fora
+ * dessas listas; os agentes de IA a recebem desde o contrato 1.1 (#364).
  */
 export function sharingRows(
   properties: PropertyWithOffers[],
@@ -42,7 +43,7 @@ export function sharingRows(
 ): SharingRow[] {
   return properties.flatMap((property) =>
     property.offers
-      .filter((offer) => isSharedPurpose(offer.purpose))
+      .filter((offer) => channel === "shareWithAgents" || isSharedPurpose(offer.purpose))
       .map((offer) => ({
         id: offer.id,
         propertyId: property.id,
@@ -119,7 +120,7 @@ export function SharingForm({
   rows: SharingRow[];
 }): JSX.Element {
   if (rows.length === 0) {
-    return <p class="t2">Nenhuma oferta de venda ou aluguel cadastrada ainda.</p>;
+    return <p class="t2">Nenhuma oferta para enviar ainda.</p>;
   }
   const groups = GROUPS.map((item) => ({
     ...item,

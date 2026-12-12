@@ -420,7 +420,7 @@ export const photoRoutes: FastifyPluginAsyncTypebox<PhotoRoutesOptions> = async 
         request.log.info({ refused: checked.errors.length }, "fotos: arquivos recusados");
         return rerender(reply, id, checked.errors, 400);
       }
-      const result = await addPhotos(db, storage, id, checked.images);
+      const result = await addPhotos(db, storage, id, checked.images, request.server.photoVariants);
       if (result === "not-found") return notFound(reply);
       if (result === "limit") {
         const current = (await listPhotos(db, id)).length;
@@ -444,7 +444,11 @@ export const photoRoutes: FastifyPluginAsyncTypebox<PhotoRoutesOptions> = async 
       const checked = checkFiles(files);
       if (!checked.ok) return rerender(reply, id, checked.errors, 400);
       const [image] = checked.images;
-      if (!image || !(await replacePhoto(db, storage, id, photoId, image))) return notFound(reply);
+      if (
+        !image ||
+        !(await replacePhoto(db, storage, id, photoId, image, request.server.photoVariants))
+      )
+        return notFound(reply);
       request.log.info("fotos: substituída");
       return redirectTo(reply, id, "foto-substituida");
     },

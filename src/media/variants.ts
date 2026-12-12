@@ -9,9 +9,10 @@ import type { MediaStorage } from "./storage.js";
  * Versões reduzidas das imagens (ADR-008 §8).
  *
  * Cada variante sai da imagem original, já limpa por sanitizeImage, e é gravada
- * no armazenamento ao lado dela, com o nome `<uuid>-<variante>.<ext>`. É gerada
- * na primeira vez que alguém a pede (assim as fotos antigas também ganham
- * variantes) e apagada junto com a original. Os codecs são JavaScript puro
+ * no armazenamento ao lado dela, com o nome `<uuid>-<variante>.<ext>`. As das
+ * fotos de imóvel são geradas em segundo plano logo depois de salvas (#388);
+ * qualquer variante que ainda falte é gerada na primeira vez que alguém a pede
+ * (assim as fotos antigas também ganham variantes). Apagada junto com a original. Os codecs são JavaScript puro
  * (JPEG e PNG) e WebAssembly (leitura de WebP), sem binário nativo: a geração
  * roda um arquivo por vez e recusa imagens acima de VARIANT_MAX_PIXELS.
  */
@@ -169,6 +170,43 @@ export function variantSize(
       };
     }
   }
+}
+
+/** Versão reduzida de uma foto, como o feed do marketplace a declara (#387). */
+export interface ReducedPhotoVariant {
+  /** Chave da variante no armazenamento, igual ao nome do arquivo em /fotos. */
+  key: string;
+  width: number;
+  height: number;
+}
+
+/**
+ * Versões de foto redimensionadas pela largura que a original realmente gera,
+ * em ordem crescente de largura (#387). Ficam de fora:
+ * - os recortes (`og`), que não são a foto inteira;
+ * - as larguras iguais ou maiores que a da original, porque a geração não
+ *   amplia e a variante seria a original reduzida a nada (ou repetida);
+ * - todas, quando a original passa de VARIANT_MAX_PIXELS: a geração recusa e a
+ *   rota entrega a original no endereço da variante.
+ *
+ * As dimensões saem de variantSize, a mesma conta de transform, para o
+ * declarado ser igual ao gerado. A variante pela largura é sempre JPEG,
+ * qualquer que seja o formato da original (variantFormat), por isso a chave
+ * não depende dele.
+ */
+export function reducedPhotoVariants(photo: {
+  storageKey: string;
+  width: number;
+  height: number;
+}): ReducedPhotoVariant[] {
+  if (photo.width * photo.height > VARIANT_MAX_PIXELS) return [];
+  const variants: ReducedPhotoVariant[] = [];
+  for (const [name, spec] of Object.entries(PHOTO_VARIANTS)) {
+    if (spec.kind !== "width" || spec.width >= photo.width) continue;
+    const size = variantSize(spec, photo.width, photo.height);
+    variants.push({ key: variantKey(photo.storageKey, name, spec, "jpeg"), ...size });
+  }
+  return variants.sort((a, b) => a.width - b.width);
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -525,9 +563,15 @@ function serialized<T>(task: () => Promise<T>): Promise<T> {
   return run;
 }
 
+/** Gerações em andamento por chave da variante: quem chega no meio espera a mesma. */
+const inFlight = new Map<string, Promise<{ format: "jpeg" | "png"; data: Buffer } | null>>();
+
 /**
  * Conteúdo da variante: do armazenamento, ou gerada agora a partir da original
  * e gravada para as próximas vezes. Devolve null se a original não existir.
+ * Chamada pela rota no primeiro pedido e pela geração em segundo plano depois
+ * do upload (pregenerate.ts, #388): um pedido que chega enquanto a mesma
+ * variante é gerada espera essa geração, e o arquivo nunca é gerado duas vezes.
  */
 export async function ensureVariant(
   storage: MediaStorage,
@@ -537,22 +581,35 @@ export async function ensureVariant(
 ): Promise<{ format: "jpeg" | "png"; data: Buffer } | null> {
   const key = variantKey(original.key, name, spec, original.format);
   const format = variantFormat(spec, original.format);
+  const pending = inFlight.get(key);
+  if (pending) return pending;
   const stored = await storage.get(key);
   if (stored) return { format, data: stored };
   // Confere o tamanho pelo banco antes de ler o arquivo: nada é decodificado à toa.
   if (original.width * original.height > VARIANT_MAX_PIXELS) {
     throw new VariantError("imagem grande demais para gerar variantes");
   }
+  // Outra chamada pode ter começado enquanto esta lia o armazenamento.
+  const started = inFlight.get(key);
+  if (started) return started;
   const originalKey = original.key;
   const source = original.format;
-  return serialized(async () => {
-    // Outra requisição pode ter gerado a mesma variante enquanto esta esperava.
+  const run = serialized(async () => {
+    // Outra geração pode ter gravado a mesma variante enquanto esta esperava.
     const again = await storage.get(key);
     if (again) return { format, data: again };
     const original = await storage.get(originalKey);
     if (!original) return null;
     const variant = await renderVariant(original, source, spec);
     await storage.put(key, variant.data);
+    // A foto pode ter sido excluída ou trocada durante a geração: sem a
+    // original, a variante sairia órfã no armazenamento.
+    if (!(await storage.get(originalKey))) {
+      await storage.delete(key);
+      return null;
+    }
     return { format, data: variant.data };
-  });
+  }).finally(() => inFlight.delete(key));
+  inFlight.set(key, run);
+  return run;
 }

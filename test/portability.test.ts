@@ -29,6 +29,7 @@ import { createDemand, setDemandStatus } from "../src/demands/demands.js";
 import type { DemandInput } from "../src/demands/forms.js";
 import { sanitizeImage } from "../src/media/images.js";
 import { createStorage, type MediaStorage } from "../src/media/storage.js";
+import { PHOTO_VARIANTS, variantKey } from "../src/media/variants.js";
 import { exportFileName } from "../src/portability/export.js";
 import {
   DATA_ENTRY,
@@ -189,6 +190,7 @@ describe("exportação e importação dos dados do site", async () => {
   const targetStorage = createStorage(target.config);
   let users: SeededUsers;
   afterAll(async () => {
+    // close() espera as tarefas em segundo plano (onClose).
     await source.app.close();
     await target.app.close();
   });
@@ -203,6 +205,7 @@ describe("exportação e importação dos dados do site", async () => {
   }
 
   beforeEach(async () => {
+    await target.app.backgroundTasks.settled();
     source.mailer.messages.length = 0;
     target.mailer.messages.length = 0;
     await install("Imobiliária Exemplo");
@@ -463,6 +466,14 @@ describe("exportação e importação dos dados do site", async () => {
     const photos = await listPhotos(db, seeded.propertyId);
     expect(photos.map((photo) => photo.format)).toEqual(["jpeg", "png"]);
     for (const photo of photos) expect(await targetStorage.get(photo.storageKey)).toBeTruthy();
+    // As versões reduzidas são geradas em segundo plano depois da importação (#388).
+    await target.app.backgroundTasks.settled();
+    for (const photo of photos) {
+      for (const [name, spec] of Object.entries(PHOTO_VARIANTS)) {
+        const key = variantKey(photo.storageKey, name, spec, photo.format);
+        expect(await targetStorage.get(key), key).toBeTruthy();
+      }
+    }
     expect((await findProperty(db, seeded.draft))?.offers[0]?.status).toBe("draft");
 
     // O endereço antigo do bairro continua a levar ao atual (#274).
