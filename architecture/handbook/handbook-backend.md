@@ -39,7 +39,7 @@ src/
   pwa/             painel instalável (#233, ADR-021): manifesto, endereços e versão dos ícones (manifest.ts) e a inicial do nome desenhada em traços (initial.ts)
   push/            avisos no celular pela notificação do navegador (#234, ADR-022): VAPID e cifra da mensagem com `node:crypto` (webpush.ts), lista fechada de serviços de notificação (endpoints.ts), chaves de envio do site (keys.ts), aparelhos por sessão (devices.ts) e envio (service.ts)
   agents/          consultas de agentes de IA por MCP (#30, ADR-018): contrato das ferramentas (contract.ts), consultas (queries.ts), protocolo (mcp.ts) e acesso ligado pelo dono (settings.ts)
-  agency-directory/ lista pública de imobiliárias (#416, ADR-025): contrato (contract.ts)
+  agency-directory/ lista pública de imobiliárias (ADR-025): contrato (contract.ts), aceite do dono (consent.ts) e documento público (profile.ts)
   portals/         feed VRSync para os portais (#174): endereço com a chave derivada (keys.ts), pendências e XML (vrsync.ts)
   routes/          um plugin por área (health.ts, theme.ts, identity.ts, installer.tsx, login.tsx, photos.ts, panel/, ...)
   views/           componentes TSX compartilhados (layout, formulários)
@@ -333,7 +333,7 @@ Use em toda mudança que envolva autenticação, formulários, upload, dados pes
 - [ ] Nenhuma estatística sai sem a escolha "Informar" do dono, e o envio tem só os campos da lista fechada (schema com `additionalProperties: false`). Teste confere os dois.
 - [ ] Log das duas tarefas sem o conteúdo do feed, sem o corpo enviado e sem o id da instalação.
 
-**Lista pública de imobiliárias ([ADR-025](../../docs/adr/adr-025-lista-publica-de-imobiliarias.md))**: regras planejadas para as #417 e #418. Detalhes em [§8.13](#813-lista-pública-de-imobiliárias-adr-025).
+**Lista pública de imobiliárias ([ADR-025](../../docs/adr/adr-025-lista-publica-de-imobiliarias.md))**: endereço público na #417; opção, aviso e situação na #418. Detalhes em [§8.13](#813-lista-pública-de-imobiliárias-adr-025).
 
 - [ ] Sem o aceite do dono, nada sai e `/.well-known/imobiliaria-aberta-directory` responde `404`; o mesmo depois de desligar, com `AGENCY_DIRECTORY_URL` vazia, com outra origem do site ou do serviço e com `DEMO_MODE`. Teste confere cada caso.
 - [ ] Documento só com a lista fechada, conferido por `AgencyProfile`: sem contatos, equipe, versão do sistema, quantidade de ofertas nem id das estatísticas. Teste falha com campo a mais.
@@ -873,13 +873,17 @@ Regras e porquê no [ADR-024](../../docs/adr/adr-024-destinos-de-divulgacao.md);
 
 ## 8.13. Lista pública de imobiliárias ([ADR-025](../../docs/adr/adr-025-lista-publica-de-imobiliarias.md))
 
-**Planejada.** Hoje só existe o contrato (#416). O endereço público entra na #417; a opção, o aceite, o aviso e a situação, na #418. Regras no blueprint (seção `agency_directory`); para o dono, o guia [O que a instalação busca e envia](../../docs/guides/privacy.md#lista-pública-de-imobiliárias); para quem mantém a lista, o [contrato](../../docs/api/agency-directory/README.md).
+**Parcial.** Existem o contrato (#416) e o endereço público, com a gravação do aceite (#417). A opção na tela, o aviso e a situação entram na #418; até lá, o dono não tem como aceitar. Regras no blueprint (seção `agency_directory`); para o dono, o guia [O que a instalação busca e envia](../../docs/guides/privacy.md#lista-pública-de-imobiliárias); para quem mantém a lista, o [contrato](../../docs/api/agency-directory/README.md).
 
 | Peça | Onde |
 | --- | --- |
 | Contrato (schemas fechados, endereço público, situações) | [`src/agency-directory/contract.ts`](../../src/agency-directory/contract.ts) |
 | Contrato publicado, com exemplos | [`docs/api/agency-directory/`](../../docs/api/agency-directory/README.md) (`npm run agency-directory:schema`) |
 | Teste do contrato | [`test/agency-directory-contract.test.ts`](../../test/agency-directory-contract.test.ts) |
+| Aceite do dono (`app_settings`, texto versionado) | [`src/agency-directory/consent.ts`](../../src/agency-directory/consent.ts) |
+| Documento público (também a prévia da #418) | [`src/agency-directory/profile.ts`](../../src/agency-directory/profile.ts), `buildAgencyProfile` |
+| Endereço público | [`src/routes/agency-directory.ts`](../../src/routes/agency-directory.ts) |
+| Teste do endereço público | [`test/agency-directory-profile.test.ts`](../../test/agency-directory-profile.test.ts) |
 
 ### Faça / não faça
 
@@ -890,6 +894,8 @@ Regras e porquê no [ADR-024](../../docs/adr/adr-024-destinos-de-divulgacao.md);
 - **Faça:** grave o aceite com a origem do site e a do serviço e confira as duas a cada consulta.
 - **Faça:** guarde só a hora da última saída na peça que separa a lista das estatísticas, fora dos dois módulos.
 - **Não faça:** acrescente um campo ao documento sem emendar o ADR-025, abrir a versão 2 e pedir o aceite de novo.
+- **Faça:** monte o documento, e a prévia do aceite, só por `buildAgencyProfile`, copiando cada campo um a um.
+- **Faça:** recuse sem resposta própria (`reply.callNotFound()`): o `404` precisa ser igual ao de um endereço que não existe.
 - **Não faça:** importe `src/install-stats/` em `src/agency-directory/`, nem o contrário. A lista de UFs comum fica em [`src/catalog/ufs.ts`](../../src/catalog/ufs.ts).
 - **Não faça:** diga no aviso se é entrada ou saída, nem leia o corpo da resposta como instrução.
 - **Não faça:** ofereça a lista no `/instalar` ou junto da pergunta das estatísticas.

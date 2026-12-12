@@ -58,8 +58,8 @@ project_structure:
     - "src/pwa/ — painel instalável (ADR-021, #233): manifesto, endereços e versão dos ícones (manifest.ts) e a inicial do nome desenhada em traços para o ícone sem logotipo (initial.ts)"
     - "src/push/ — avisos no celular pela notificação do navegador (ADR-022, #234): VAPID e cifra aes128gcm com node:crypto (webpush.ts), lista fechada de serviços de notificação (endpoints.ts), chaves de envio do site (keys.ts), aparelhos por sessão (devices.ts) e envio (service.ts)"
     - "src/agents/ — consultas de agentes de IA por MCP (ADR-018, #30): contrato das ferramentas (contract.ts), consultas (queries.ts), protocolo (mcp.ts) e acesso ligado pelo dono (settings.ts)"
-    - "src/agency-directory/ — lista pública de imobiliárias (ADR-025, #416): contrato TypeBox (contract.ts); JSON Schema em docs/api/agency-directory/"
-    - "src/routes/ — um plugin Fastify por área (health, home, seo, theme, maintenance, installer, login, photos, identity, privacy, erasure, alerts, calendar, panel/ com security, site, google, portals, marketplace, data, demands, neighborhoods, stats, catalog, attributes, photos, contacts, agenda, owner, distribution e share; marketplace-feed, portal-feed e owner-report)"
+    - "src/agency-directory/ — lista pública de imobiliárias (ADR-025, #416): contrato TypeBox (contract.ts), aceite do dono em app_settings (consent.ts) e montagem do documento público (profile.ts); JSON Schema em docs/api/agency-directory/"
+    - "src/routes/ — um plugin Fastify por área (health, home, seo, theme, maintenance, installer, login, photos, identity, privacy, erasure, alerts, calendar, panel/ com security, site, google, portals, marketplace, data, demands, neighborhoods, stats, catalog, attributes, photos, contacts, agenda, owner, distribution e share; marketplace-feed, portal-feed, owner-report e agency-directory)"
     - "assets/ — arquivos do navegador servidos por src/routes/assets.ts (sem build, sem inline): passkey.js, photos.js, galeria.js, confirmar.js (diálogo de confirmação do painel), copiar.js (botão Copiar do endereço do mapa), municipios.js, midia.js (vídeo e tour 360° após o toque, #173), etapas.js (arrastar no quadro de etapas, #170), divulgar.js (textos e imagens da tela Divulgar, #172), aplicativo.js (registro do service worker e botão de instalar, #233), avisos-celular.js (ativa, confere e desfaz a inscrição dos avisos no celular, #234), painel-sw.js (service worker do painel, servido em /aplicativo/sw.js, #233; mostra a notificação do aviso, #234), site.css (CSS base), icones.svg (sprite) e fonts/ (Figtree, OFL-1.1)"
     - "src/views/ — componentes TSX compartilhados (layout, formulários, campos do catálogo, aviso de versão)"
     - "drizzle/ — migrações SQL geradas pelo drizzle-kit, versionadas"
@@ -212,6 +212,7 @@ configuration:
       MARKETPLACE_URL,
       NEWS_FEED_URL,
       STATS_URL,
+      AGENCY_DIRECTORY_URL,
       INSTALL_METHOD,
       DEMO_MODE,
       DEMO_RESTORE_TOKEN,
@@ -910,8 +911,8 @@ install_stats:
 # ─────────────────────────────────────────────────────────────────────────────
 
 agency_directory:
-  status: planned
-  implemented: "Só o contrato (#416): src/agency-directory/contract.ts. O endereço público entra na #417; a opção, o aceite, o aviso, a situação e a variável, na #418."
+  status: partial
+  implemented: "Contrato (#416, contract.ts), endereço público (#417, src/routes/agency-directory.ts e profile.ts), gravação do aceite (consent.ts) e AGENCY_DIRECTORY_URL. A opção na tela, o aviso e a situação entram na #418; até lá, o dono não tem como aceitar."
   decision: ../../docs/adr/adr-025-lista-publica-de-imobiliarias.md
   configuration: "AGENCY_DIRECTORY_URL (https sem querystring, ou vazio; vazio desliga: a opção não aparece, nada sai e o endereço público responde 404). Começa vazio e só ganha padrão com o serviço no ar, com a mudança nas notas da versão, em Configuração."
   schema: "docs/api/agency-directory/, JSON Schema gerado dos schemas TypeBox (npm run agency-directory:schema); teste falha se ficar diferente"

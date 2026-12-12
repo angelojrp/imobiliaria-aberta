@@ -131,6 +131,32 @@ export function matchLegacyCity(
   return inState.length === 1 ? inState[0] : undefined;
 }
 
+async function loadCityIndex(db: Database): Promise<Map<string, City[]>> {
+  const all = await db
+    .select({ ibgeCode: cities.ibgeCode, name: cities.name, stateCode: cities.stateCode })
+    .from(cities);
+  const index = new Map<string, City[]>();
+  for (const city of all) {
+    const key = normalizeSearchText(city.name);
+    index.set(key, [...(index.get(key) ?? []), city]);
+  }
+  return index;
+}
+
+// Os municípios só mudam por migração, como as UFs: uma leitura por processo.
+const cityIndexCache = new WeakMap<Database, Promise<Map<string, City[]>>>();
+
+/** Municípios do IBGE pelo nome normalizado, para matchLegacyCity. */
+export function cityIndex(db: Database): Promise<ReadonlyMap<string, readonly City[]>> {
+  let cached = cityIndexCache.get(db);
+  if (!cached) {
+    cached = loadCityIndex(db);
+    cached.catch(() => cityIndexCache.delete(db));
+    cityIndexCache.set(db, cached);
+  }
+  return cached;
+}
+
 /**
  * Liga ao município da lista os imóveis que ainda têm só o texto antigo
  * (city_code nulo). Roda depois das migrações e quando o dono escolhe a UF
@@ -148,14 +174,7 @@ export async function linkLegacyCities(
     .from(properties)
     .where(and(pendingCityFilter, ne(properties.city, "")));
   if (pending.length === 0) return 0;
-  const all = await db
-    .select({ ibgeCode: cities.ibgeCode, name: cities.name, stateCode: cities.stateCode })
-    .from(cities);
-  const index = new Map<string, City[]>();
-  for (const city of all) {
-    const key = normalizeSearchText(city.name);
-    index.set(key, [...(index.get(key) ?? []), city]);
-  }
+  const index = await loadCityIndex(db);
   const linked: string[] = [];
   for (const property of pending) {
     const city = matchLegacyCity(property.city, index, defaultState);

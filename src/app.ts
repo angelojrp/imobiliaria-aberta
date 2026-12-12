@@ -4,6 +4,7 @@ import fastifyFormbody from "@fastify/formbody";
 import fastifyRateLimit from "@fastify/rate-limit";
 import type { TypeBoxTypeProvider } from "@fastify/type-provider-typebox";
 import Fastify, { type FastifyRequest } from "fastify";
+import { directoryOrigins } from "./agency-directory/consent.js";
 import { ALERT_HOURLY_CAP } from "./alerts/model.js";
 import { AlertDispatcher } from "./alerts/notify.js";
 import { createAuth, isSecureBaseUrl } from "./auth/auth.js";
@@ -42,6 +43,7 @@ import { WeeklyDigestScheduler } from "./pending/digest.js";
 import { createPortalKeys } from "./portals/keys.js";
 import { createPushService, type PushService, type PushTransport } from "./push/service.js";
 import { aboutRoutes } from "./routes/about.js";
+import { agencyDirectoryRoutes } from "./routes/agency-directory.js";
 import { agentRoutes } from "./routes/agents.js";
 import { alertRoutes } from "./routes/alerts.js";
 import { assetRoutes } from "./routes/assets.js";
@@ -346,6 +348,12 @@ export async function buildApp(
     alertCap,
   });
   await app.register(aboutRoutes, { site });
+  // Lista pública de imobiliárias (ADR-025): sem o serviço configurado, e na
+  // demonstração (dados fictícios), o endereço nem existe.
+  const directory = directoryOrigins(config.BASE_URL, config.AGENCY_DIRECTORY_URL);
+  if (directory && !config.DEMO_MODE) {
+    await app.register(agencyDirectoryRoutes, { db, site, origins: directory });
+  }
   await app.register(listingRoutes, {
     db,
     site,
