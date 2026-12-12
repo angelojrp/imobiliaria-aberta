@@ -1,0 +1,21 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Aviso à lista · lista pública de imobiliárias 1",
+  "description": "Aviso da instalação ao serviço da lista, igual na entrada e na saída. É só uma pista: o serviço lê o endereço público do site e decide pela resposta. Corpo do POST em <AGENCY_DIRECTORY_URL>. Gerado por npm run agency-directory:schema a partir de src/agency-directory/contract.ts.",
+  "type": "object",
+  "required": ["version", "site"],
+  "properties": {
+    "version": {
+      "type": "string",
+      "const": "1",
+      "description": "Versão do contrato."
+    },
+    "site": {
+      "type": "string",
+      "pattern": "^https://([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\\.)+[a-z]([a-z0-9-]{0,61}[a-z0-9])$",
+      "maxLength": 261,
+      "description": "Endereço do site que mudou: a origem, sem barra no fim."
+    }
+  },
+  "additionalProperties": false
+}

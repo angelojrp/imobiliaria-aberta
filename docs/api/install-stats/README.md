@@ -61,7 +61,9 @@ A escolha, o id e o registro do último envio ficam em `app_settings` e não ent
 Qualquer serviço que receba o envio ([ADR-014 §9](../../adr/adr-014-novidades-e-estatisticas-da-instalacao.md#9-o-que-a-instalação-exige-do-serviço-do-projeto)):
 
 - não grava o IP nem os cabeçalhos das requisições;
-- guarda só os campos recebidos, por `installationId`, sem cruzar com outra base (por exemplo, a lista de sites conectados ao marketplace);
+- guarda só os campos recebidos, por `installationId`, sem cruzar com outra base (por exemplo, a lista de sites conectados ao marketplace ou a [lista pública de imobiliárias](../agency-directory/README.md));
+- se também mantém a lista pública de imobiliárias, usa endereço de recebimento e tabelas separados, sem chave em comum nem consulta que junte as duas ([ADR-025 §5](../../adr/adr-025-lista-publica-de-imobiliarias.md#5-separação-das-estatísticas));
+- não guarda a hora exata do recebimento, só a semana que vem no envio;
 - publica os números só agregados.
 
 ## Versões
