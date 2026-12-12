@@ -4,7 +4,7 @@ Arquivo XML no padrão VRSync que cada instalação oferece aos portais imobili�
 
 ## Ligar
 
-1. O dono do site abre **Google e portais › Publicar em portais** no painel e adiciona um portal, com um nome.
+1. O dono do site abre **Portais e marketplaces** no painel e adiciona um portal, com um nome.
 2. O painel mostra o endereço daquele portal, com o botão "Copiar": `https://<site>/feed/vrsync.xml?chave=<chave>`.
 3. O dono cola o endereço na área de integração do portal, que precisa aceitar o VRSync.
 

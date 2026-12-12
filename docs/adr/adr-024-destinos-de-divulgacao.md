@@ -1,6 +1,6 @@
 # ADR-024 — Destinos de divulgação: vários portais e seleção por destino
 
-- **Status:** Proposto · vários portais (§2 e §9) implementados na #320; seleção por destino nos dados, nos feeds e nos avisos (§3 a §6), na #398; o resto, no épico #325 (#321, #399 e #400)
+- **Status:** Proposto · vários portais (§2 e §9) implementados na #320; seleção por destino nos dados, nos feeds e nos avisos (§3 a §6), na #398; a tela Portais e marketplaces (§1 e §10), na #321; o resto, no épico #325 (#399 e #400)
 - **Data:** 2026-12-12
 - **Deciders:** angelojrp (dono do produto), nas cinco regras do produto listadas em [Decisão](#decisão) (épico #325 e issue #319). O resto é do agente autônomo na #319 e fica para confirmar na revisão do PR: a visão comum sem tabela (§1), o armazenamento dos portais e da seleção (§2 e §3), o ponto de partida por tipo (§4), a seleção guardada sem prazo (§5), o aviso por conexão (§6) e a versão da exportação sem mudança (§8).
 - **Escopo:** backend
@@ -150,7 +150,7 @@ Elas deixam de filtrar os feeds. O padrão continua verdadeiro. Separar por tipo
 
 Só o dono vê os destinos, muda a seleção e o ponto de partida. As rotas usam `requireOwner` e CSRF, como hoje. A oferta cadastrada por corretor ou assistente entra em todos os destinos, como hoje.
 
-A tela substitui o item de menu "Marketplace". Google e Agentes de IA ficam em um item próprio. `/painel/marketplace?voltou=1` faz parte do contrato publicado da conexão ([ADR-019 §7](adr-019-conexao-a-marketplaces-por-oauth.md#7-consentimento-na-instalação-aprovação-no-marketplace)) e continua funcionando.
+A tela, em `/painel/destinos`, substitui o item de menu "Marketplace". Google e Agentes de IA ficam em um item próprio. `/painel/marketplace` e `/painel/portais` redirecionam para ela. `/painel/marketplace?voltou=1` faz parte do contrato publicado da conexão ([ADR-019 §7](adr-019-conexao-a-marketplaces-por-oauth.md#7-consentimento-na-instalação-aprovação-no-marketplace)) e continua funcionando.
 
 ---
 
