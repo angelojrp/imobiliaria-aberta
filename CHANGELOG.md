@@ -1,5 +1,23 @@
 # Changelog
 
+## [0.11.0](https://github.com/angelojrp/imobiliaria-aberta/compare/v0.10.0...v0.11.0) (2026-12-12)
+
+
+### Novidades
+
+* **agents:** reconhece a temporada nas consultas de agentes e na busca ([#364](https://github.com/angelojrp/imobiliaria-aberta/issues/364)) ([576e6ce](https://github.com/angelojrp/imobiliaria-aberta/commit/576e6ce0fa73ec2709b6d6d32fdda849acd8992c))
+* **agents:** reconhece a temporada nas consultas de agentes e na busca ([#364](https://github.com/angelojrp/imobiliaria-aberta/issues/364)) ([035682a](https://github.com/angelojrp/imobiliaria-aberta/commit/035682aa1eddda9a4387870ee7dd580100cbad80))
+* **fotos:** gera as versões reduzidas ao salvar, em segundo plano ([b67a294](https://github.com/angelojrp/imobiliaria-aberta/commit/b67a294e51890ee148eb58c5d2f9e0a36006c76c))
+* **fotos:** gera as versões reduzidas ao salvar, em segundo plano ([01ca252](https://github.com/angelojrp/imobiliaria-aberta/commit/01ca252df649f887f94f279605f2c8183fb3032d)), closes [#388](https://github.com/angelojrp/imobiliaria-aberta/issues/388)
+* **marketplace:** informa as versões reduzidas das fotos no feed (2.1) ([6eb8df2](https://github.com/angelojrp/imobiliaria-aberta/commit/6eb8df251dd5472166e93062fbf7a39d49778e24))
+* **marketplace:** informa as versões reduzidas das fotos no feed (2.1) ([ed39565](https://github.com/angelojrp/imobiliaria-aberta/commit/ed39565208f05f0492d4101781fa6585bc808e62)), closes [#387](https://github.com/angelojrp/imobiliaria-aberta/issues/387)
+
+
+### Correções
+
+* **security:** apaga o connection_token das conexões encerradas pelo marketplace ([8e1f17e](https://github.com/angelojrp/imobiliaria-aberta/commit/8e1f17edb86799c284d044c39fdab28b7be4fb8e))
+* **security:** apaga o connection_token das conexões encerradas pelo marketplace ([2daa31c](https://github.com/angelojrp/imobiliaria-aberta/commit/2daa31ce53797d23d9d4b918c174cd51a129c5ae)), closes [#383](https://github.com/angelojrp/imobiliaria-aberta/issues/383)
+
 ## [0.10.0](https://github.com/angelojrp/imobiliaria-aberta/compare/v0.9.0...v0.10.0) (2026-12-11)
 
 
