@@ -1,25 +1,23 @@
 import type { FastifyPluginAsyncTypebox } from "@fastify/type-provider-typebox";
-import type { FastifyReply, FastifyRequest } from "fastify";
 import { Type } from "typebox";
-import { listPortalOffers, listProperties } from "../../catalog/catalog.js";
 import type { Database } from "../../db/client.js";
+import type { Destination } from "../../destinations/overview.js";
 import {
   MAX_PORTAL_NAME_LENGTH,
   MAX_PORTALS,
   type Portal,
   type PortalKeys,
 } from "../../portals/keys.js";
-import { offerIssues, type PortalIssue, siteIssues } from "../../portals/vrsync.js";
+import type { PortalIssue } from "../../portals/vrsync.js";
 import type { SiteSettings } from "../../site/settings.js";
+import { DestinationState } from "../../views/destination.js";
 import {
   CsrfField,
   err,
   FieldError,
   formatDate,
   invalidAttrs,
-  Notice,
   type NoticeMessage,
-  noticeFor,
   ok,
   okKeep,
   Section,
@@ -27,26 +25,23 @@ import {
 } from "../../views/forms.js";
 import { Icon } from "../../views/icons.js";
 import {
-  Chip,
   type Confirmation,
   ConfirmContent,
   ConfirmLink,
-  PanelHead,
+  DESTINATIONS_PANEL_PATH,
   PanelPage,
   panelShell,
 } from "../../views/panel.js";
-import { type PropertyTab, propertyTabUrl } from "../../views/property-tabs.js";
-import { SharingForm, sharingRows } from "../../views/sharing.js";
-import { assetUrl } from "../assets.js";
-import { panelOf, requireOwner } from "./context.js";
-import { COPY_SCRIPT } from "./google.js";
+import type { PropertyTab } from "../../views/property-tabs.js";
+import { panelOf } from "./context.js";
+import type { RenderDestinations } from "./destinations.js";
 import { parseConnectionName } from "./marketplace.js";
 import { SharingBody, saveSharing } from "./sharing.js";
 
-/** Endereços da tela. */
-export const PORTALS_PANEL_PATH = "/painel/portais";
+/** Parte dos portais na tela Portais e marketplaces (#321): o caminho das ações. */
+const PORTALS_PANEL_PATH = "/painel/portais";
 const ADD_PATH = `${PORTALS_PANEL_PATH}/adicionar`;
-const SHARING_PATH = `${PORTALS_PANEL_PATH}/ofertas`;
+export const PORTAL_SHARING_PATH = `${PORTALS_PANEL_PATH}/ofertas`;
 const renamePath = (id: string) => `${PORTALS_PANEL_PATH}/${id}/nome`;
 const keyPath = (id: string) => `${PORTALS_PANEL_PATH}/${id}/chave`;
 const disablePath = (id: string) => `${PORTALS_PANEL_PATH}/${id}/desligar`;
@@ -61,9 +56,9 @@ const disableConfirmation = (portal: Portal): Confirmation => ({
 const LIMIT_REACHED = `Limite de ${MAX_PORTALS} portais atingido. Desligue um para adicionar outro.`;
 const NAME_REQUIRED = "Dê um nome ao portal, para reconhecê-lo na lista.";
 
-const NOTICES: Record<string, NoticeMessage> = {
+export const PORTAL_NOTICES: Record<string, NoticeMessage> = {
   adicionado: okKeep("Portal adicionado. Copie o endereço e cole na área de integração dele."),
-  limite: err(`O portal não foi adicionado. ${LIMIT_REACHED}`),
+  "limite-portais": err(`O portal não foi adicionado. ${LIMIT_REACHED}`),
   renomeado: ok("Nome salvo. O endereço do portal não mudou."),
   "sem-nome": err(`O nome não foi salvo. ${NAME_REQUIRED}`),
   "chave-trocada": okKeep(
@@ -71,13 +66,9 @@ const NOTICES: Record<string, NoticeMessage> = {
   ),
   desligado: ok("Portal desligado. O endereço dele deixou de funcionar, e os outros continuam."),
   "nao-ligado": warn("Esse portal já estava desligado."),
-  salva: ok("Escolha salva. Os portais recebem a mudança na próxima leitura."),
+  "salva-portais": ok("Escolha salva. Os portais recebem a mudança na próxima leitura."),
 };
 
-const Query = Type.Object(
-  { aviso: Type.Optional(Type.String({ maxLength: 40 })) },
-  { additionalProperties: false },
-);
 const CsrfBody = Type.Object(
   { _csrf: Type.Optional(Type.String({ maxLength: 200 })) },
   { additionalProperties: false },
@@ -100,20 +91,8 @@ export interface PortalPanelOptions {
   portals: PortalKeys;
 }
 
-/** "lido há 3 h": quanto tempo faz a última leitura do portal. */
-export function readAgo(lastReadAt: Date | null, now = new Date()): string {
-  if (!lastReadAt) return "ainda não lido";
-  const minutes = Math.max(0, Math.floor((now.getTime() - lastReadAt.getTime()) / 60_000));
-  if (minutes < 10) return "lido há poucos minutos";
-  if (minutes < 60) return `lido há ${minutes} min`;
-  const hours = Math.floor(minutes / 60);
-  if (hours < 24) return `lido há ${hours} h`;
-  const days = Math.floor(hours / 24);
-  return `lido há ${days} ${days === 1 ? "dia" : "dias"}`;
-}
-
 /** Aba do imóvel que resolve cada pendência. */
-const ISSUE_TABS: Record<PortalIssue["code"], PropertyTab> = {
+export const ISSUE_TABS: Record<PortalIssue["code"], PropertyTab> = {
   city: "localizacao",
   neighborhood: "localizacao",
   "postal-code": "localizacao",
@@ -129,21 +108,25 @@ const ISSUE_TABS: Record<PortalIssue["code"], PropertyTab> = {
 };
 
 /** Um portal ligado: situação, endereço para copiar e as ações, que só valem para ele. */
-function PortalItem({ portal, csrf }: { portal: Portal; csrf: string }): JSX.Element {
+function PortalItem({
+  portal,
+  sent,
+  csrf,
+}: {
+  portal: Portal;
+  sent: number | undefined;
+  csrf: string;
+}): JSX.Element {
   const nameId = `nome-${portal.id}`;
   return (
     <li data-portal={portal.id}>
       <span class="grow stack">
         <b safe>{portal.name}</b>
-        <span class="row">
-          <Chip tone="ok" icon="check-circle">
-            <span safe>{`Ligado · ${readAgo(portal.lastReadAt)}`}</span>
-          </Chip>
-          <span class="small t2" safe>
-            {portal.lastReadAt
-              ? `Última leitura em ${formatDate(portal.lastReadAt)}`
-              : `Adicionado em ${formatDate(portal.createdAt)}`}
-          </span>
+        <DestinationState type="portal" lastReadAt={portal.lastReadAt} sent={sent} />
+        <span class="small t2" safe>
+          {portal.lastReadAt
+            ? `Última leitura em ${formatDate(portal.lastReadAt)}`
+            : `Adicionado em ${formatDate(portal.createdAt)}`}
         </span>
         <span class="row" data-copy>
           <input
@@ -243,113 +226,89 @@ function AddForm({
 }
 
 /**
- * Tela "Publicar em portais" (/painel/portais, #174 e #320), só do dono: os
- * portais, cada um com o próprio endereço do feed VRSync (adicionar, copiar,
- * trocar, desligar), e a escolha das ofertas enviadas, que vale para todos eles,
- * com a situação e as pendências de cada uma.
+ * Os portais na tela (#174 e #320): cada um com o próprio endereço do feed
+ * VRSync, para adicionar, copiar, trocar e desligar.
  */
-export const portalPanelRoutes: FastifyPluginAsyncTypebox<PortalPanelOptions> = async (
-  app,
-  { db, site, portals },
-) => {
-  app.addHook("onRequest", requireOwner);
+export function PortalSection({
+  portals,
+  destinations,
+  siteWarnings,
+  csrf,
+  name,
+  nameError,
+}: {
+  portals: readonly Portal[];
+  destinations: ReadonlyMap<string, Destination>;
+  /** O que falta no site para o XML levar algum anúncio (siteIssues). */
+  siteWarnings: readonly string[];
+  csrf: string;
+  name?: string | undefined;
+  nameError?: string | undefined;
+}): JSX.Element {
+  return (
+    <Section title="Portais" id="portais">
+      <p class="small t2">
+        Cadastre uma vez aqui e os portais copiam os anúncios. Vai também o CEP dos imóveis que
+        mostram o bairro.
+      </p>
+      {siteWarnings.map((message) => (
+        <div class="alert alert-warn" role="status">
+          <Icon name="alert" />
+          <span>
+            <span safe>{message}</span>. Sem ele, nenhum anúncio vai.{" "}
+            <a href="/painel/site/canais">Informar o e-mail</a>
+          </span>
+        </div>
+      ))}
+      {portals.length > 0 ? (
+        <>
+          <p class="small t2">
+            Cole o endereço na área de integração do portal. Se ele perguntar o formato, é VRSync.
+            Use um endereço para cada portal: assim você troca ou desliga um sem parar os outros.
+          </p>
+          <ul class="list" data-portals>
+            {portals.map((portal) => (
+              <PortalItem portal={portal} sent={destinations.get(portal.id)?.sent} csrf={csrf} />
+            ))}
+          </ul>
+          <p class="hint" data-portal-count safe>
+            {`${portals.length} de ${MAX_PORTALS} portais.`}
+          </p>
+          {portals.length >= MAX_PORTALS ? (
+            <div class="alert alert-warn" role="status">
+              <Icon name="alert" />
+              <span>{LIMIT_REACHED}</span>
+            </div>
+          ) : (
+            <AddForm csrf={csrf} name={name} error={nameError} />
+          )}
+        </>
+      ) : (
+        // Nenhum portal: só como ligar. Nada é dito sobre ofertas, porque nenhuma sai do site.
+        <>
+          <h3 class="small">Como ligar</h3>
+          <ol class="how-to">
+            <li>Adicione o portal em que você anuncia. O painel mostra um endereço só dele.</li>
+            <li>Cole o endereço na área de integração do portal.</li>
+            <li>O portal passa a ler seus anúncios e a atualizar sozinho.</li>
+          </ol>
+          <AddForm csrf={csrf} name={name} error={nameError} />
+        </>
+      )}
+    </Section>
+  );
+}
 
-  async function render(
-    request: FastifyRequest,
-    reply: FastifyReply,
-    state: { notice?: NoticeMessage | undefined; name?: string; nameError?: string } = {},
-  ) {
-    const [identity, connected, properties, published] = await Promise.all([
-      site.identity(),
-      portals.list(db),
-      listProperties(db),
-      listPortalOffers(db),
-    ]);
-    const shell = panelShell(request, reply, identity.name);
-    const issues = new Map(
-      published.map((offer) => [
-        offer.id,
-        offerIssues(offer).map((issue) => ({
-          message: issue.message,
-          href: propertyTabUrl(offer.propertyId, ISSUE_TABS[issue.code]),
-        })),
-      ]),
-    );
-    const rows = sharingRows(properties, "shareOnPortals", issues);
-    return (
-      <PanelPage
-        shell={shell}
-        title="Publicar em portais"
-        current="google"
-        scripts={[assetUrl(COPY_SCRIPT)]}
-      >
-        <PanelHead title="Publicar em portais" back={{ href: "/painel/google", label: "Google" }} />
-        <Notice notice={state.notice} />
-        <p class="t2">
-          Cadastre uma vez aqui e os portais copiam os anúncios. Vai só o que o site mostra, mais o
-          CEP; nada do proprietário nem dos interessados.
-        </p>
-        {siteIssues(identity).map((message) => (
-          <div class="alert alert-warn" role="status">
-            <Icon name="alert" />
-            <span>
-              <span safe>{message}</span>. Sem ele, nenhum anúncio vai.{" "}
-              <a href="/painel/site/canais">Informar o e-mail</a>
-            </span>
-          </div>
-        ))}
-        {connected.length > 0 ? (
-          <Section title="Portais">
-            <p class="small t2">
-              Cole o endereço na área de integração do portal. Se ele perguntar o formato, é VRSync.
-              Use um endereço para cada portal: assim você troca ou desliga um sem parar os outros.
-            </p>
-            <ul class="list" data-portals>
-              {connected.map((portal) => (
-                <PortalItem portal={portal} csrf={shell.csrf} />
-              ))}
-            </ul>
-            <p class="hint" data-portal-count safe>
-              {`${connected.length} de ${MAX_PORTALS} portais.`}
-            </p>
-            {connected.length >= MAX_PORTALS ? (
-              <div class="alert alert-warn" role="status">
-                <Icon name="alert" />
-                <span>{LIMIT_REACHED}</span>
-              </div>
-            ) : (
-              <AddForm csrf={shell.csrf} name={state.name} error={state.nameError} />
-            )}
-          </Section>
-        ) : (
-          // Nenhum portal: só como ligar. Nada é dito sobre ofertas, porque nenhuma sai do site.
-          <Section title="Como ligar">
-            <ol class="how-to">
-              <li>Adicione o portal em que você anuncia. O painel mostra um endereço só dele.</li>
-              <li>Cole o endereço na área de integração do portal.</li>
-              <li>O portal passa a ler seus anúncios e a atualizar sozinho.</li>
-            </ol>
-            <AddForm csrf={shell.csrf} name={state.name} error={state.nameError} />
-          </Section>
-        )}
-        {connected.length > 0 ? (
-          <Section title="Ofertas" id="ofertas">
-            <SharingForm action={SHARING_PATH} csrf={shell.csrf} rows={rows} />
-          </Section>
-        ) : (
-          ""
-        )}
-      </PanelPage>
-    );
-  }
+/** Ações dos portais; registradas dentro de destinationPanelRoutes, só do dono. */
+export const portalPanelRoutes: FastifyPluginAsyncTypebox<
+  PortalPanelOptions & { render: RenderDestinations }
+> = async (app, { db, site, portals, render }) => {
+  const back = (aviso: string) => `${DESTINATIONS_PANEL_PATH}?aviso=${aviso}`;
 
-  app.get("/", { schema: { querystring: Query } }, async (request, reply) => {
-    const { aviso } = request.query;
-    const notice = noticeFor(NOTICES, aviso);
-    return reply.type("text/html; charset=utf-8").send(await render(request, reply, { notice }));
-  });
-
-  const back = (aviso: string) => `${PORTALS_PANEL_PATH}?aviso=${aviso}`;
+  // Endereço da antiga tela dos portais.
+  app.get("/", async (_request, reply) =>
+    reply.redirect(`${DESTINATIONS_PANEL_PATH}#portais`, 303),
+  );
 
   /** O portal ligado do id, ou undefined. */
   async function findActive(id: string): Promise<Portal | undefined> {
@@ -361,13 +320,13 @@ export const portalPanelRoutes: FastifyPluginAsyncTypebox<PortalPanelOptions> = 
     if (!name) {
       const html = await render(request, reply, {
         notice: err("O portal não foi adicionado. Confira o nome."),
-        name: request.body.nome ?? "",
-        nameError: NAME_REQUIRED,
+        portalName: request.body.nome ?? "",
+        portalNameError: NAME_REQUIRED,
       });
       return reply.code(422).type("text/html; charset=utf-8").send(html);
     }
     const added = await portals.add(db, panelOf(request).user.id, name);
-    if (added === "limit") return reply.redirect(back("limite"), 303);
+    if (added === "limit") return reply.redirect(back("limite-portais"), 303);
     request.log.info("portais: portal adicionado");
     return reply.redirect(back("adicionado"), 303);
   });
@@ -389,13 +348,13 @@ export const portalPanelRoutes: FastifyPluginAsyncTypebox<PortalPanelOptions> = 
     const identity = await site.identity();
     const shell = panelShell(request, reply, identity.name);
     const html = (
-      <PanelPage shell={shell} title="Trocar o endereço" current="google">
+      <PanelPage shell={shell} title="Trocar o endereço" current="destinos">
         <ConfirmContent
           title={`Trocar o endereço de ${portal.name}?`}
           text="O endereço atual deixa de funcionar na hora. Depois, informe o novo no portal. Os outros portais continuam com o endereço deles."
           action={keyPath(portal.id)}
           csrf={shell.csrf}
-          cancelHref={PORTALS_PANEL_PATH}
+          cancelHref={DESTINATIONS_PANEL_PATH}
           confirmLabel="Trocar o endereço"
           icon="refresh"
         />
@@ -420,12 +379,12 @@ export const portalPanelRoutes: FastifyPluginAsyncTypebox<PortalPanelOptions> = 
     const identity = await site.identity();
     const shell = panelShell(request, reply, identity.name);
     const html = (
-      <PanelPage shell={shell} title="Desligar portal" current="google">
+      <PanelPage shell={shell} title="Desligar portal" current="destinos">
         <ConfirmContent
           {...disableConfirmation(portal)}
           action={disablePath(portal.id)}
           csrf={shell.csrf}
-          cancelHref={PORTALS_PANEL_PATH}
+          cancelHref={DESTINATIONS_PANEL_PATH}
         />
       </PanelPage>
     );
@@ -445,6 +404,6 @@ export const portalPanelRoutes: FastifyPluginAsyncTypebox<PortalPanelOptions> = 
   app.post("/ofertas", { schema: { body: SharingBody } }, async (request, reply) => {
     const { oferta, enviar = [] } = request.body;
     await saveSharing(db, "shareOnPortals", oferta, enviar);
-    return reply.redirect(`${PORTALS_PANEL_PATH}?aviso=salva`, 303);
+    return reply.redirect(back("salva-portais"), 303);
   });
 };

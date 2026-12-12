@@ -114,10 +114,13 @@ export function SharingForm({
   action,
   csrf,
   rows,
+  submitLabel = "Salvar escolha",
 }: {
   action: string;
   csrf: string;
   rows: SharingRow[];
+  /** Diz qual escolha salva, quando a tela tem mais de um formulário. */
+  submitLabel?: string;
 }): JSX.Element {
   if (rows.length === 0) {
     return <p class="t2">Nenhuma oferta para enviar ainda.</p>;
@@ -152,7 +155,7 @@ export function SharingForm({
       ))}
       <div class="row form-submit">
         <button type="submit" class="btn btn-primary">
-          Salvar escolha
+          <span safe>{submitLabel}</span>
         </button>
       </div>
     </form>

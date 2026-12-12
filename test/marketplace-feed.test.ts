@@ -134,7 +134,7 @@ describe("feed do marketplace", async () => {
     });
 
   async function connect(name = "Portal Exemplo", jar = owner): Promise<string> {
-    const csrf = await csrfToken(app, jar, "/painel/marketplace");
+    const csrf = await csrfToken(app, jar, "/painel/destinos");
     const response = await browse(app, jar, {
       method: "POST",
       url: "/painel/marketplace/conectar",
@@ -173,7 +173,8 @@ describe("feed do marketplace", async () => {
 
   /** Ofertas de um grupo da tela (missing, ready, offline ou removed). */
   function groupOf(body: string, group: string): string[] {
-    const block = body.split(`data-group="${group}"`)[1]?.split("</details>")[0] ?? "";
+    const section = body.split('id="ofertas-marketplaces"')[1]?.split("</section>")[0] ?? "";
+    const block = section.split(`data-group="${group}"`)[1]?.split("</details>")[0] ?? "";
     return [...block.matchAll(/data-offer="([^"]+)"/g)].map((match) => match[1] ?? "").sort();
   }
 
@@ -247,7 +248,7 @@ describe("feed do marketplace", async () => {
   describe("conexão", () => {
     it("começa desligada: sem chave ativa, o feed recusa", async () => {
       await seedListing();
-      const page = await browse(app, owner, { url: "/painel/marketplace" });
+      const page = await browse(app, owner, { url: "/painel/destinos" });
       expect(page.statusCode).toBe(200);
       expect(page.body).toContain("Desconectado");
       expect(page.body).toContain("Gerar chave para copiar");
@@ -266,7 +267,7 @@ describe("feed do marketplace", async () => {
       const { saleId } = await seedListing();
       const { saleId: keptId } = await seedListing({ title: "Casa que continua" });
       const saved = await share(owner, [saleId, keptId], [keptId]);
-      expect(saved.headers.location).toBe("/painel/marketplace?aviso=salva-antes");
+      expect(saved.headers.location).toBe("/painel/destinos?aviso=salva-antes");
       const { body } = await feed(await connect());
       expect(body).toContain(keptId);
       expect(body).not.toContain(saleId);
@@ -282,8 +283,8 @@ describe("feed do marketplace", async () => {
       expect(row?.name).toBe("Portal Exemplo");
       expect(row?.origin).toBeNull();
 
-      const page = await browse(app, owner, { url: "/painel/marketplace" });
-      expect(page.body).toContain("Conectado");
+      const page = await browse(app, owner, { url: "/painel/destinos" });
+      expect(page.body).toContain("Ligado · ");
       expect(page.body).toContain("Portal Exemplo");
       expect(page.body).toContain(`1 de ${MAX_MARKETPLACE_CONNECTIONS} conexões.`);
       expect(page.body).toContain(`chave terminada em ${token.slice(-4)}`);
@@ -339,19 +340,19 @@ describe("feed do marketplace", async () => {
       expect(confirm.body).toContain("Desligar a conexão com Portal Exemplo?");
       const response = await post(owner, disconnectUrl(id));
       expect(response.statusCode).toBe(303);
-      expect(response.headers.location).toBe("/painel/marketplace?aviso=desligada");
+      expect(response.headers.location).toBe("/painel/destinos?aviso=desligada");
 
       expect((await feed(token)).statusCode).toBe(401);
-      const page = await browse(app, owner, { url: "/painel/marketplace?aviso=desligada" });
+      const page = await browse(app, owner, { url: "/painel/destinos?aviso=desligada" });
       expect(page.body).toContain("Desconectado");
       expect(page.body).toContain("Conexão desligada.");
 
       const again = await post(owner, disconnectUrl(id));
-      expect(again.headers.location).toBe("/painel/marketplace?aviso=nao-conectada");
+      expect(again.headers.location).toBe("/painel/destinos?aviso=nao-conectada");
       const gone = await browse(app, owner, { url: disconnectUrl(id) });
-      expect(gone.headers.location).toBe("/painel/marketplace?aviso=nao-conectada");
+      expect(gone.headers.location).toBe("/painel/destinos?aviso=nao-conectada");
       const unknown = await post(owner, disconnectUrl(randomUUID()));
-      expect(unknown.headers.location).toBe("/painel/marketplace?aviso=nao-conectada");
+      expect(unknown.headers.location).toBe("/painel/destinos?aviso=nao-conectada");
     });
 
     it("duas conexões leem ao mesmo tempo, e desligar uma não afeta a outra", async () => {
@@ -365,7 +366,7 @@ describe("feed do marketplace", async () => {
       expect(rows.filter((row) => row.revokedAt === null)).toHaveLength(2);
       expect(rows.every((row) => row.lastUsedAt instanceof Date)).toBe(true);
 
-      const page = await browse(app, owner, { url: "/painel/marketplace" });
+      const page = await browse(app, owner, { url: "/painel/destinos" });
       expect(page.body).toContain("Portal Exemplo");
       expect(page.body).toContain("Vitrine Exemplo");
       expect(page.body.match(/data-connection="/g)).toHaveLength(2);
@@ -377,7 +378,7 @@ describe("feed do marketplace", async () => {
 
     it("a conexão manual precisa de nome", async () => {
       for (const name of ["", "   ", "\u0000\u200b"]) {
-        const csrf = await csrfToken(app, owner, "/painel/marketplace");
+        const csrf = await csrfToken(app, owner, "/painel/destinos");
         const response = await browse(app, owner, {
           method: "POST",
           url: "/painel/marketplace/conectar",
@@ -392,12 +393,12 @@ describe("feed do marketplace", async () => {
 
     it(`aceita até ${MAX_MARKETPLACE_CONNECTIONS} conexões ativas`, async () => {
       for (let i = 1; i <= MAX_MARKETPLACE_CONNECTIONS; i++) await connect(`Portal ${i}`);
-      const page = await browse(app, owner, { url: "/painel/marketplace" });
+      const page = await browse(app, owner, { url: "/painel/destinos" });
       expect(page.body).toContain("Limite de 10 conexões atingido");
       expect(page.body).not.toContain('action="/painel/marketplace/conectar"');
 
       const response = await post(owner, "/painel/marketplace/conectar", { nome: "Portal a mais" });
-      expect(response.headers.location).toBe("/painel/marketplace?aviso=limite");
+      expect(response.headers.location).toBe("/painel/destinos?aviso=limite");
       expect(await db.select().from(marketplaceConnections)).toHaveLength(
         MAX_MARKETPLACE_CONNECTIONS,
       );
@@ -445,7 +446,7 @@ describe("feed do marketplace", async () => {
 
   describe("acesso à tela", () => {
     it("exige sessão", async () => {
-      const response = await app.inject({ method: "GET", url: "/painel/marketplace" });
+      const response = await app.inject({ method: "GET", url: "/painel/destinos" });
       expect(response.statusCode).toBe(303);
       expect(response.headers.location).toMatch(/^\/entrar(\?|$)/);
     });
@@ -458,7 +459,7 @@ describe("feed do marketplace", async () => {
       const broker = await seedBroker(db);
       const brokerJar = await loginWithLink(app, mailer, broker.email);
       for (const jar of [assistant, brokerJar]) {
-        expect((await browse(app, jar, { url: "/painel/marketplace" })).statusCode).toBe(403);
+        expect((await browse(app, jar, { url: "/painel/destinos" })).statusCode).toBe(403);
         const create = await post(jar, "/painel/marketplace/conectar", { nome: "Portal Outro" });
         expect(create.statusCode).toBe(403);
         expect((await post(jar, disconnectUrl(connection))).statusCode).toBe(403);
@@ -503,14 +504,14 @@ describe("feed do marketplace", async () => {
 
       const token = await connect();
       const saved = await share(owner, [hidden.saleId, shown.saleId], [shown.saleId]);
-      expect(saved.headers.location).toBe("/painel/marketplace?aviso=salva");
+      expect(saved.headers.location).toBe("/painel/destinos?aviso=salva");
 
       const body = await readFeed(token);
       expect(body.offers.map((offer) => offer.id).sort()).toEqual([shown.saleId, rent.id].sort());
       expect(body.offers.every((offer) => offer.propertyId === shown.id)).toBe(true);
       expect(JSON.stringify(body)).not.toContain(draft);
 
-      const page = await browse(app, owner, { url: "/painel/marketplace" });
+      const page = await browse(app, owner, { url: "/painel/destinos" });
       expect(groupOf(page.body, "ready")).toEqual([shown.saleId, rent.id].sort());
       expect(groupOf(page.body, "removed")).toEqual([hidden.saleId]);
       expect(groupOf(page.body, "offline")).toHaveLength(3);

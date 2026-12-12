@@ -12,7 +12,7 @@ import { type ConnectionStatus, readConnectionStatus } from "./protocol.js";
  * O dono consente na instalação e a chave vale desde então; o marketplace
  * aprova do lado dele e informa o andamento no `connection_status_endpoint`
  * do documento do cliente. Sem tarefa em segundo plano, a instalação consulta
- * quando o dono abre /painel/marketplace (no máximo a cada 5 minutos por
+ * quando o dono abre a tela Portais e marketplaces (no máximo a cada 5 minutos por
  * conexão), quando ele volta do marketplace e quando pede "Verificar agora".
  *
  * - `pending`, `approved` e `suspended`: só mostram o andamento; a chave continua valendo.

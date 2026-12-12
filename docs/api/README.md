@@ -74,7 +74,7 @@ Para receber o [aviso de mudança](#aviso-de-mudança), o marketplace declara no
 
 Para serviços que não implementam o protocolo de conexão:
 
-1. O dono do site abre **Marketplace** no painel, dá um nome à conexão (por exemplo, o nome do marketplace) e clica em "Gerar chave para copiar". Cada vez cria uma conexão manual nova, sem origem.
+1. O dono do site abre **Portais e marketplaces** no painel, dá um nome à conexão (por exemplo, o nome do marketplace) e clica em "Gerar chave para copiar". Cada vez cria uma conexão manual nova, sem origem.
 2. O painel mostra uma vez a chave e o endereço do feed (`https://<site>/api/marketplace/v2/offers`).
 3. O dono informa os dois no marketplace.
 

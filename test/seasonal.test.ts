@@ -538,7 +538,7 @@ describe("temporada: painel, anúncio, busca e feeds", async () => {
     // a dos agentes oferece (#364).
     const users = await seedUsers(db);
     const jar = await loginWithLink(app, mailer, users.owner.email);
-    for (const url of ["/painel/marketplace", "/painel/portais"]) {
+    for (const url of ["/painel/destinos"]) {
       const body = (await browse(app, jar, { url })).body;
       expect(body).not.toContain(`data-offer="${seasonal.id}"`);
       expect(body).not.toContain(`data-offer="${only.offerId}"`);

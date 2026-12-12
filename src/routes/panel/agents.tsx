@@ -71,7 +71,7 @@ export const agentPanelRoutes: FastifyPluginAsyncTypebox<{
       >
         <PanelHead
           title="Agentes de IA"
-          back={{ href: "/painel/google", label: "Google e portais" }}
+          back={{ href: "/painel/google", label: "Google e Agentes de IA" }}
         />
         <Notice notice={notice} />
         <Section title="Acesso">

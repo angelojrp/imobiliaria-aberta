@@ -102,6 +102,33 @@ export function inSelection(selection: Selection): SQL | undefined {
 }
 
 /**
+ * Ofertas tiradas de cada destino ligado, numa consulta só: o mesmo critério de
+ * inSelection({ destinationId }), para a tela contar vários destinos sem ler o
+ * catálogo uma vez para cada um.
+ */
+export async function excludedOffers(
+  db: Database,
+  destinationIds: string[],
+): Promise<Map<string, Set<string>>> {
+  const excluded = new Map(destinationIds.map((id) => [id, new Set<string>()]));
+  if (destinationIds.length === 0) return excluded;
+  const rows = await db
+    .select({
+      destinationId: destinationOffers.destinationId,
+      offerId: destinationOffers.offerId,
+    })
+    .from(destinationOffers)
+    .where(
+      and(
+        inArray(destinationOffers.destinationId, destinationIds),
+        eq(destinationOffers.shared, false),
+      ),
+    );
+  for (const row of rows) excluded.get(row.destinationId)?.add(row.offerId);
+  return excluded;
+}
+
+/**
  * Ofertas marcadas ou desmarcadas no destino depois de `since`, para o aviso de
  * mudança da conexão: só as publicadas alguma vez e de finalidade que o feed
  * divulga.
