@@ -15,6 +15,7 @@ import {
   type FeedPageData,
   FeedV2Error,
   type FeedV2ErrorData,
+  RECOMMENDED_PHOTO_DOWNLOADS,
   RECOMMENDED_RECONCILIATION_HOURS,
 } from "./contract.js";
 import {
@@ -75,10 +76,37 @@ const EXAMPLE_OFFERS: [FeedOfferData, FeedOfferData, FeedOfferData] = [
     },
     photos: [
       {
-        url: "https://imobiliaria-exemplo.test/fotos/0f9e8d7c6b5a4f3e2d1c0b9a8f7e6d5c.jpg",
+        url: "https://imobiliaria-exemplo.test/fotos/0f9e8d7c-6b5a-4f3e-8d1c-0b9a8f7e6d5c.jpg",
         position: 1,
         width: 2048,
         height: 1365,
+        variants: [
+          {
+            url: "https://imobiliaria-exemplo.test/fotos/0f9e8d7c-6b5a-4f3e-8d1c-0b9a8f7e6d5c-160.jpg",
+            width: 160,
+            height: 107,
+          },
+          {
+            url: "https://imobiliaria-exemplo.test/fotos/0f9e8d7c-6b5a-4f3e-8d1c-0b9a8f7e6d5c-480.jpg",
+            width: 480,
+            height: 320,
+          },
+          {
+            url: "https://imobiliaria-exemplo.test/fotos/0f9e8d7c-6b5a-4f3e-8d1c-0b9a8f7e6d5c-800.jpg",
+            width: 800,
+            height: 533,
+          },
+          {
+            url: "https://imobiliaria-exemplo.test/fotos/0f9e8d7c-6b5a-4f3e-8d1c-0b9a8f7e6d5c-1200.jpg",
+            width: 1200,
+            height: 800,
+          },
+          {
+            url: "https://imobiliaria-exemplo.test/fotos/0f9e8d7c-6b5a-4f3e-8d1c-0b9a8f7e6d5c-1600.jpg",
+            width: 1600,
+            height: 1066,
+          },
+        ],
       },
     ],
     attributes: [{ label: "Distância da praia", value: 400, unit: "m" }],
@@ -169,6 +197,8 @@ const EXAMPLE_OFFERS: [FeedOfferData, FeedOfferData, FeedOfferData] = [
 ];
 
 const [APARTMENT_SALE, APARTMENT_RENT, LAND_SALE] = EXAMPLE_OFFERS;
+/** Foto com versões reduzidas (desde a 2.1, #387), mostrada sozinha no guia do feed. */
+export const FEED_V2_PHOTO_EXAMPLE = APARTMENT_SALE.photos[0];
 /** Envelope comum às páginas e à busca, na ordem dos campos do schema. */
 const v2Envelope = (generatedAt: string) => ({
   version: FEED_V2_VERSION,
@@ -287,7 +317,8 @@ export function feedV2OpenApi() {
         "A chave é de somente leitura e opaca: trate-a como um texto de até 255 caracteres, sem conferir prefixo nem formato. Ela vai só no cabeçalho `Authorization: Bearer <chave>`, nunca na URL.",
         `Três mecanismos: a **leitura completa**, paginada por cursor, para a reconciliação; a **busca por ids**, para buscar só o que mudou; e o **aviso de mudança** (webhook \`changeNotice\`), que a instalação manda ao marketplace que declarou a capacidade \`${FEED_NOTIFY_CAPABILITY}\`. O aviso é só uma pista: os dados vêm sempre do feed.`,
         `Recomenda-se uma leitura completa ao menos a cada ${RECOMMENDED_RECONCILIATION_HOURS} horas. Sem aviso, esse intervalo é o tempo máximo até um imóvel retirado sair do marketplace.`,
-        "Versionamento: o caminho leva o MAJOR; `version`, no corpo, leva MAJOR.MINOR. Um MINOR novo só acrescenta campos opcionais; ignore campos desconhecidos.",
+        "Versionamento: o caminho leva o MAJOR; `version`, no corpo, leva MAJOR.MINOR. Um MINOR novo só acrescenta campos opcionais: aceite qualquer `2.x` e ignore campos desconhecidos.",
+        `Fotos: desde a 2.1, cada foto pode trazer \`variants\`, versões reduzidas pela largura em JPEG. Sem \`variants\`, ou com a lista vazia, use a \`url\`. As dimensões declaradas são as esperadas: confira o arquivo recebido. O endereço não muda enquanto a foto não muda (foto nova ganha outro endereço e gera \`offers.changed\`), então copie uma vez e só baixe de novo quando o endereço mudar. A variante responde \`404\` quando a original responderia. A variante pode ser gerada no primeiro pedido: baixe no máximo ${RECOMMENDED_PHOTO_DOWNLOADS} fotos ao mesmo tempo por instalação.`,
         "Valores em centavos de real; datas em ISO 8601 (UTC); campos sem valor vêm `null`.",
       ].join("\n\n"),
       license: { name: "Apache-2.0", identifier: "Apache-2.0" },

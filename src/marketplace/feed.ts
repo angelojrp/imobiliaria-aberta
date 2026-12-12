@@ -1,6 +1,8 @@
 import { listPublishedOffers, offerWhatsapp, type PublicOffer } from "../catalog/catalog.js";
 import { isSharedPurpose, type SharedPurpose } from "../catalog/model.js";
+import { publicPhotoUrl } from "../catalog/photos.js";
 import type { Database } from "../db/client.js";
+import { reducedPhotoVariants } from "../media/variants.js";
 import type { SiteIdentity } from "../site/settings.js";
 import { INSTALLED_VERSION, parseVersion } from "../updates/releases.js";
 import {
@@ -129,12 +131,25 @@ export function feedOffer(offer: SharedOffer, baseUrl: string): FeedOfferData {
       latitude: coordinate(location.point?.latitude),
       longitude: coordinate(location.point?.longitude),
     },
-    photos: offer.photos.map((photo, index) => ({
-      url: new URL(photo.url, baseUrl).href,
-      position: index + 1,
-      width: photo.width,
-      height: photo.height,
-    })),
+    photos: offer.photos.map((photo, index) => {
+      const variants = reducedPhotoVariants(photo);
+      return {
+        url: new URL(photo.url, baseUrl).href,
+        position: index + 1,
+        width: photo.width,
+        height: photo.height,
+        // Sem versão reduzida (foto pequena ou grande demais), o campo sai: o cliente usa a url.
+        ...(variants.length > 0
+          ? {
+              variants: variants.map((variant) => ({
+                url: new URL(publicPhotoUrl(variant.key), baseUrl).href,
+                width: variant.width,
+                height: variant.height,
+              })),
+            }
+          : {}),
+      };
+    }),
     attributes: offer.attributes.map((attribute) => ({
       label: attribute.label,
       value: attribute.value,
