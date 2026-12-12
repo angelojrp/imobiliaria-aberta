@@ -45,7 +45,7 @@ export const FILTER_REQUIRED =
 const reais = (cents: number) => cents / 100;
 
 /** A unidade do preço vem da finalidade (#364): a diária nunca passa por aluguel mensal. */
-const PRICE_UNIT: Record<OfferPurpose, PriceUnit> = {
+export const PRICE_UNIT: Record<OfferPurpose, PriceUnit> = {
   sale: "total",
   rent: "month",
   seasonal: "day",

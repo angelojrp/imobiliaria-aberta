@@ -1,5 +1,6 @@
 import type { FastifyPluginAsyncTypebox } from "@fastify/type-provider-typebox";
 import { Type } from "typebox";
+import { agentAccessEnabled } from "../agents/settings.js";
 import { hasCriteria } from "../alerts/model.js";
 import {
   type ListingSort,
@@ -26,11 +27,14 @@ import {
   PROPERTY_TYPES,
   type PropertyType,
   parsePriceCents,
+  SEARCH_COUNT_MAX,
+  SEARCH_NEIGHBORHOODS_MAX,
 } from "../catalog/model.js";
 import { currentNeighborhoodSlug } from "../catalog/neighborhoods.js";
 import type { PublicPhoto } from "../catalog/photos.js";
 import type { GlobalCap } from "../contacts/form-guard.js";
 import type { Database } from "../db/client.js";
+import { serializeJsonLd } from "../seo/listing.js";
 import { type SiteIdentity, type SiteSettings, whatsappUrl } from "../site/settings.js";
 import { listPublicTeam, type TeamMember } from "../site/team.js";
 import { AlertBlock, type AlertFormState } from "../views/alert-form.js";
@@ -40,7 +44,9 @@ import { ListingCard, listingUrl, PUBLIC_PHOTO_PREFIX } from "../views/offer-car
 import { type PageSlice, Pagination, pageSlice } from "../views/pagination.js";
 import { AgentBand, EmptyState, IDENTITY_PREFIX, PublicPage } from "../views/site.js";
 import { MemberBand } from "../views/team.js";
+import { WEBMCP_DATA_ID, WEBMCP_SCRIPT, webMcpData } from "../webmcp/contract.js";
 import { alertFormState, resolveAlertCriteria } from "./alerts.js";
+import { assetUrl } from "./assets.js";
 
 export interface HomeOptions {
   db: Database;
@@ -51,10 +57,9 @@ export interface HomeOptions {
   secret: string;
   /** Teto global de alertas por hora (#175). */
   alertCap: GlobalCap;
+  /** WEBMCP_EXPERIMENTAL (#295): a busca como ferramenta do navegador. */
+  webMcp: boolean;
 }
-
-/** Bairros marcados de uma vez na busca; o teto mantém o endereço e a consulta curtos. */
-const MAX_NEIGHBORHOODS = 20;
 
 /**
  * Filtros da busca na querystring. O formulário envia o campo vazio para
@@ -72,7 +77,7 @@ const SearchQuery = Type.Object(
     // bairro: `?bairro=a&bairro=b`. Um só valor também chega como lista.
     bairro: Type.Optional(
       Type.Array(Type.String({ maxLength: NEIGHBORHOOD_SLUG_MAX }), {
-        maxItems: MAX_NEIGHBORHOODS,
+        maxItems: SEARCH_NEIGHBORHOODS_MAX,
       }),
     ),
     // Preço até (#175), como digitado: "450.000" ou "2.500,50".
@@ -134,8 +139,6 @@ const EMPTY_SEARCH: SearchValues = {
   ordem: "",
 };
 
-/** Quartos e vagas aceitos no filtro (inteiro de 1 a este valor). */
-const COUNT_FILTER_MAX = 20;
 /** Opções do campo; valor maior que as opções (link editado) continua valendo. */
 const COUNT_CHOICES = [1, 2, 3, 4, 5];
 /** Hóspedes (#241): até o máximo que a oferta aceita, com opções para grupos. */
@@ -153,7 +156,7 @@ const SORT_LABELS: [string, string][] = [
 ];
 
 /** Imóveis por página: enche as grades de uma, duas e três colunas. */
-const PAGE_SIZE = 12;
+export const PAGE_SIZE = 12;
 /** Onde a lista começa: trocar de página não volta ao alto do site. */
 const LIST_ID = "lista";
 
@@ -165,7 +168,7 @@ function priceQueryValue(cents: number): string {
 }
 
 /** Número de quartos, vagas ou hóspedes do filtro: inteiro de 1 a `max`, ou null se for outra coisa. */
-function parseCount(text: string, max = COUNT_FILTER_MAX): number | null {
+function parseCount(text: string, max = SEARCH_COUNT_MAX): number | null {
   if (!/^[1-9][0-9]{0,2}$/.test(text)) return null;
   const value = Number(text);
   return value <= max ? value : null;
@@ -180,7 +183,7 @@ interface ParsedSearch {
 }
 
 /** Os campos como chegam da querystring: texto, e os bairros em lista. */
-interface RawSearch {
+export interface RawSearch {
   finalidade?: string | undefined;
   tipo?: string | undefined;
   local?: string | undefined;
@@ -199,7 +202,7 @@ interface RawSearch {
  * Confere os filtros. Retorna null se algum não for reconhecido (link antigo ou
  * editado à mão): a página responde 400 com a busca limpa, sem refletir o valor.
  */
-function parseSearch(query: RawSearch): ParsedSearch | null {
+export function parseSearch(query: RawSearch): ParsedSearch | null {
   const finalidade = query.finalidade ?? "";
   const tipo = query.tipo ?? "";
   const local = (query.local ?? "").replace(/\s+/g, " ").trim();
@@ -345,7 +348,7 @@ function resultsTitle(values: SearchValues, bairroNames: string[] = []): string 
 }
 
 /** Endereço da busca com os valores dados (campos vazios ficam de fora). */
-function searchUrl(values: SearchValues, page = 1, withSort = true): string {
+export function searchUrl(values: SearchValues, page = 1, withSort = true): string {
   const params = new URLSearchParams();
   if (values.finalidade) params.set("finalidade", values.finalidade);
   if (values.tipo) params.set("tipo", values.tipo);
@@ -1184,6 +1187,12 @@ export const homeRoutes: FastifyPluginAsyncTypebox<HomeOptions> = async (app, op
         ? new URL(photoOgUrl(PUBLIC_PHOTO_PREFIX, cover), opts.baseUrl).href
         : undefined;
 
+      // Experimento de WebMCP (#295): só com a variável e o acesso de agentes ligado.
+      const webMcp =
+        opts.webMcp && (await agentAccessEnabled(opts.db))
+          ? serializeJsonLd(webMcpData(hoods.map((hood) => hood.slug)))
+          : null;
+
       // Cada página tem título, descrição e endereço canônico próprios. O mapa
       // do site continua com a primeira: as outras são achadas pelos links.
       const asResults = search !== null && (filtered || list.page > 1 || values.ordem !== "");
@@ -1215,6 +1224,7 @@ export const homeRoutes: FastifyPluginAsyncTypebox<HomeOptions> = async (app, op
               : identity.name
           }
           current="imoveis"
+          scripts={webMcp ? [assetUrl(WEBMCP_SCRIPT)] : []}
           meta={{
             description: homeDescription(
               identity,
@@ -1244,6 +1254,13 @@ export const homeRoutes: FastifyPluginAsyncTypebox<HomeOptions> = async (app, op
             </div>
           )}
           {content}
+          {webMcp ? (
+            <script type="application/json" id={WEBMCP_DATA_ID}>
+              {webMcp}
+            </script>
+          ) : (
+            ""
+          )}
         </PublicPage>
       );
       return reply

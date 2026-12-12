@@ -70,6 +70,7 @@ import { installableRoutes } from "./routes/pwa.js";
 import { seoRoutes } from "./routes/seo.js";
 import { teamRoutes } from "./routes/team.js";
 import { themeRoutes } from "./routes/theme.js";
+import { webMcpRoutes } from "./routes/webmcp.js";
 import { createSiteSettings } from "./site/settings.js";
 import { createUpdateChecker } from "./updates/releases.js";
 
@@ -344,6 +345,7 @@ export async function buildApp(
     baseUrl: config.BASE_URL,
     secret: config.AUTH_SECRET,
     alertCap,
+    webMcp: config.WEBMCP_EXPERIMENTAL,
   });
   await app.register(aboutRoutes, { site });
   await app.register(listingRoutes, {
@@ -402,6 +404,12 @@ export async function buildApp(
   await app.register(portalFeedRoutes, { db, site, portals, baseUrl: config.BASE_URL });
   // Consultas dos agentes de IA por MCP (ADR-018, #30): 404 até o dono ligar.
   await app.register(agentRoutes, { db, site, baseUrl: config.BASE_URL });
+  // Experimento de WebMCP (#295): 404 sem WEBMCP_EXPERIMENTAL e o acesso ligado.
+  await app.register(webMcpRoutes, {
+    db,
+    baseUrl: config.BASE_URL,
+    experimental: config.WEBMCP_EXPERIMENTAL,
+  });
   await app.register(teamRoutes, { db, site, storage });
   await app.register(contactRoutes, { db, site });
   await app.register(themeRoutes, { site });
