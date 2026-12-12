@@ -1,5 +1,5 @@
 import { createHash, randomBytes, randomUUID } from "node:crypto";
-import { and, asc, eq, isNull, lt, or, sql } from "drizzle-orm";
+import { and, asc, eq, isNotNull, isNull, lt, or, sql } from "drizzle-orm";
 import type { Static } from "typebox";
 import { encryptSecret } from "../auth/email-settings.js";
 import type { Database } from "../db/client.js";
@@ -359,7 +359,8 @@ export async function endConnectionByMarketplace(
 ): Promise<boolean> {
   const [result] = await db
     .update(marketplaceConnections)
-    .set({ revokedAt: now, status: "ended", statusMessage: null })
+    // A conexão encerrada não usa mais o connection_token (#383).
+    .set({ revokedAt: now, status: "ended", statusMessage: null, connectionToken: null })
     .where(
       and(
         eq(marketplaceConnections.id, id),
@@ -382,7 +383,7 @@ export async function revokeConnectionByTokenHash(
 ): Promise<boolean> {
   const [result] = await db
     .update(marketplaceConnections)
-    .set({ revokedAt: now })
+    .set({ revokedAt: now, connectionToken: null })
     .where(
       and(
         eq(marketplaceConnections.tokenHash, tokenHash),
@@ -390,6 +391,27 @@ export async function revokeConnectionByTokenHash(
       ),
     );
   return result.affectedRows > 0;
+}
+
+/**
+ * Apaga o connection_token das conexões já revogadas que não têm mais o
+ * connection.revoked a enviar (#383). Cobre as linhas revogadas antes de cada
+ * caminho de revogação passar a apagar o token. Roda na inicialização, depois
+ * das migrações; rodar de novo não muda nada. A conexão desligada pelo dono
+ * com notice_revoke_at pendente fica com o token até a tentativa do despachante.
+ */
+export async function purgeRevokedConnectionTokens(db: Database): Promise<number> {
+  const [result] = await db
+    .update(marketplaceConnections)
+    .set({ connectionToken: null })
+    .where(
+      and(
+        isNotNull(marketplaceConnections.revokedAt),
+        isNull(marketplaceConnections.noticeRevokeAt),
+        isNotNull(marketplaceConnections.connectionToken),
+      ),
+    );
+  return result.affectedRows;
 }
 
 /**

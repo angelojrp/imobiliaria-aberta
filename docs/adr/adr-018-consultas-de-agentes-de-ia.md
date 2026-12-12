@@ -1,6 +1,6 @@
 # ADR-018 — Consultas de agentes de IA por MCP
 
-- **Status:** Aceito · implementado na issue #30; detalhes técnicos a confirmar na revisão do PR
+- **Status:** Aceito · implementado na issue #30; detalhes técnicos a confirmar na revisão do PR · atualizado em 2026-12-11 com a temporada no contrato 1.1 (#364)
 - **Data:** 2026-12-08
 - **Deciders:** mantenedor (angelojrp), nos dados expostos, no acesso público sem chave e na preferência por oferta (§1 a §3); detalhes técnicos (§4 e §5) pelo agente autônomo na issue #30
 - **Escopo:** backend
@@ -82,7 +82,27 @@ O servidor fala o MCP `2026-07-28` e também o modo anterior, com `initialize` (
 
 ## Atualização — temporada fora das consultas (#241)
 
+> Revista pela [atualização seguinte](#atualização--temporada-no-contrato-11-364): desde a #364, a temporada entra nas consultas com a unidade do preço.
+
 A oferta de temporada ([ADR-006](adr-006-modelo-do-catalogo.md#atualização--temporada-241)) não aparece nas ferramentas. O contrato tem a finalidade em lista fechada (`sale` ou `rent`) e o preço sem unidade; a diária lida como aluguel mensal enganaria o agente. `listPublishedOffers` descarta a temporada com `agents`, o contrato usa `SHARED_PURPOSES` e `get_offer` devolve a mesma recusa da oferta inexistente. Levar a temporada aos agentes pede um MINOR do contrato com a unidade do preço.
+
+---
+
+## Atualização — temporada no contrato 1.1 (#364)
+
+A #364 pede que as consultas de agentes reconheçam a temporada, como as demais telas do site. O contrato sobe para **1.1.0**, só com acréscimos:
+
+- **Finalidade.** `purpose` aceita `seasonal` na entrada de `search_offers` e na saída. O contrato volta a usar `OFFER_PURPOSES`, e `listPublishedOffers` não descarta mais a temporada com `agents` (marketplace e portais continuam sem ela, [ADR-004](adr-004-conexao-com-o-marketplace.md#atualização--temporada-fora-dos-feeds-241)).
+- **Unidade do preço.** Toda oferta traz `priceUnit`: `total` na venda, `month` no aluguel e `day` na temporada, em que `price` é a diária "a partir de". A instrução enviada na descoberta diz que datas e valor final se combinam com o anunciante.
+- **Faixa de preço.** `maxPrice` compara a diária só com `purpose: "seasonal"`. Sem finalidade, ou com venda ou aluguel, a temporada fica fora da faixa, a mesma regra da busca do site ([ADR-006](adr-006-modelo-do-catalogo.md#atualização--temporada-241)).
+- **Hóspedes.** Filtro novo `minGuests` (1 a 99), que só encontra temporada, como `?hospedes=` no site.
+- **Hospedagem.** `get_offer` traz `stay` na temporada (`maxGuests`, `minNights`, `cleaningFee` em reais e `rules`, os "Valores e regras"); nas outras finalidades, `null`.
+- **Escolha do dono.** A tela Agentes de IA lista as ofertas de temporada. A coluna `share_with_agents` já nasce `true`, então a temporada publicada passa a aparecer para agentes quando o acesso está ligado, como qualquer oferta nova.
+
+**Alternativas consideradas:**
+
+- *Ferramenta à parte para a temporada:* rejeitada. A busca é a mesma, com um filtro a mais; duas ferramentas obrigariam o agente a perguntar nas duas.
+- *Só listar a temporada quando o agente pede `purpose: "seasonal"`:* rejeitada. O site mostra a temporada na busca sem finalidade; com `priceUnit` em toda oferta, a diária não se confunde com o aluguel mensal.
 
 ---
 

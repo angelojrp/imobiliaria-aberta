@@ -1,16 +1,16 @@
 {
-  "version": "1.0.0",
+  "version": "1.1.0",
   "tools": [
     {
       "name": "search_offers",
       "title": "Buscar imóveis",
-      "description": "Busca as ofertas de venda e aluguel que o anunciante liberou para agentes. Os filtros se somam; sem filtro, lista as mais recentes.",
+      "description": "Busca as ofertas de venda, aluguel e temporada que o anunciante liberou para agentes. Os filtros se somam; sem filtro, lista as mais recentes.",
       "inputSchema": {
         "type": "object",
         "properties": {
           "purpose": {
-            "enum": ["sale", "rent"],
-            "description": "Finalidade: sale (venda) ou rent (aluguel)."
+            "enum": ["sale", "rent", "seasonal"],
+            "description": "Finalidade: sale (venda), rent (aluguel mensal) ou seasonal (temporada, por diária)."
           },
           "type": {
             "enum": ["house", "apartment", "land", "commercial", "rural"],
@@ -26,7 +26,13 @@
             "type": "number",
             "minimum": 0,
             "maximum": 10000000000,
-            "description": "Preço máximo em reais: total na venda, mensal no aluguel. Combine com purpose."
+            "description": "Preço máximo em reais: total na venda, mensal no aluguel, diária na temporada. Combine com purpose: sem purpose=seasonal, as ofertas de temporada ficam fora da faixa."
+          },
+          "minGuests": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 99,
+            "description": "Mínimo de hóspedes: só ofertas de temporada para esse número."
           },
           "minBedrooms": {
             "type": "integer",
@@ -40,7 +46,7 @@
           },
           "acceptsPets": {
             "type": "boolean",
-            "description": "true: só aluguéis que aceitam animais."
+            "description": "true: só aluguéis e temporadas que aceitam animais."
           },
           "limit": {
             "type": "integer",
@@ -81,6 +87,7 @@
                 "url",
                 "purpose",
                 "price",
+                "priceUnit",
                 "type",
                 "title",
                 "bedrooms",
@@ -101,7 +108,7 @@
                 "propertyId": {
                   "type": "string",
                   "format": "uuid",
-                  "description": "Id do imóvel: venda e aluguel do mesmo imóvel têm o mesmo."
+                  "description": "Id do imóvel: as ofertas do mesmo imóvel (venda, aluguel, temporada) têm o mesmo."
                 },
                 "url": {
                   "type": "string",
@@ -109,13 +116,17 @@
                   "description": "Página do anúncio no site."
                 },
                 "purpose": {
-                  "enum": ["sale", "rent"],
-                  "description": "sale (venda) ou rent (aluguel)."
+                  "enum": ["sale", "rent", "seasonal"],
+                  "description": "sale (venda), rent (aluguel mensal) ou seasonal (temporada, por diária)."
                 },
                 "price": {
                   "type": "number",
                   "minimum": 0,
-                  "description": "Preço em reais: total na venda, mensal no aluguel."
+                  "description": "Preço em reais, na unidade de priceUnit: total na venda, mensal no aluguel e, na temporada, a diária a partir da qual o valor é combinado."
+                },
+                "priceUnit": {
+                  "enum": ["total", "month", "day"],
+                  "description": "total (venda), month (por mês) ou day (por diária)."
                 },
                 "type": {
                   "enum": ["house", "apartment", "land", "commercial", "rural"],
@@ -229,7 +240,7 @@
     {
       "name": "get_offer",
       "title": "Ver uma oferta",
-      "description": "Detalhes de uma oferta: descrição, custos, condições, localização autorizada, fotos e corretor.",
+      "description": "Detalhes de uma oferta: descrição, custos, hospedagem (temporada), condições, localização autorizada, fotos e corretor.",
       "inputSchema": {
         "type": "object",
         "required": ["id"],
@@ -250,6 +261,7 @@
           "url",
           "purpose",
           "price",
+          "priceUnit",
           "type",
           "title",
           "bedrooms",
@@ -263,6 +275,7 @@
           "description",
           "condoFee",
           "iptu",
+          "stay",
           "conditions",
           "location",
           "photos",
@@ -281,7 +294,7 @@
           "propertyId": {
             "type": "string",
             "format": "uuid",
-            "description": "Id do imóvel: venda e aluguel do mesmo imóvel têm o mesmo."
+            "description": "Id do imóvel: as ofertas do mesmo imóvel (venda, aluguel, temporada) têm o mesmo."
           },
           "url": {
             "type": "string",
@@ -289,13 +302,17 @@
             "description": "Página do anúncio no site."
           },
           "purpose": {
-            "enum": ["sale", "rent"],
-            "description": "sale (venda) ou rent (aluguel)."
+            "enum": ["sale", "rent", "seasonal"],
+            "description": "sale (venda), rent (aluguel mensal) ou seasonal (temporada, por diária)."
           },
           "price": {
             "type": "number",
             "minimum": 0,
-            "description": "Preço em reais: total na venda, mensal no aluguel."
+            "description": "Preço em reais, na unidade de priceUnit: total na venda, mensal no aluguel e, na temporada, a diária a partir da qual o valor é combinado."
+          },
+          "priceUnit": {
+            "enum": ["total", "month", "day"],
+            "description": "total (venda), month (por mês) ou day (por diária)."
           },
           "type": {
             "enum": ["house", "apartment", "land", "commercial", "rural"],
@@ -424,6 +441,68 @@
                   }
                 },
                 "additionalProperties": false
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "stay": {
+            "anyOf": [
+              {
+                "type": "object",
+                "required": ["maxGuests", "minNights", "cleaningFee", "rules"],
+                "properties": {
+                  "maxGuests": {
+                    "anyOf": [
+                      {
+                        "type": "integer",
+                        "minimum": 0,
+                        "description": "Máximo de hóspedes."
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "minNights": {
+                    "anyOf": [
+                      {
+                        "type": "integer",
+                        "minimum": 0,
+                        "description": "Mínimo de noites."
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "cleaningFee": {
+                    "anyOf": [
+                      {
+                        "type": "number",
+                        "minimum": 0,
+                        "description": "Taxa de limpeza em reais."
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "rules": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "description": "Valores e regras escritos pelo corretor: alta temporada, feriados, horários."
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  }
+                },
+                "additionalProperties": false,
+                "description": "Só na temporada: hospedagem. Datas, disponibilidade e valor final são combinados com o corretor."
               },
               {
                 "type": "null"

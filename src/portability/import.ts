@@ -66,6 +66,7 @@ import {
   type SanitizedImage,
   sanitizeImage,
 } from "../media/images.js";
+import type { VariantPregenerator } from "../media/pregenerate.js";
 import { type MediaStorage, newStorageKey } from "../media/storage.js";
 import { deleteWithVariants, PHOTO_VARIANTS } from "../media/variants.js";
 import {
@@ -169,6 +170,12 @@ export interface ImportOptions {
    * pacote: os arquivos e as versões reduzidas já gravados continuam valendo.
    */
   keepPhotoKeys?: boolean;
+  /**
+   * Gera as versões reduzidas das fotos de cada imóvel em segundo plano, depois
+   * que o imóvel entra (#388). A restauração da demonstração não passa: roda
+   * numa transação só, e as variantes do pacote já estão gravadas.
+   */
+  variants?: VariantPregenerator;
 }
 
 /** De onde saem os arquivos do pacote: o ZIP enviado ou a pasta da demonstração. */
@@ -794,6 +801,7 @@ class Importer {
       this.report.properties.added++;
       this.report.offers += offerRows.length;
       this.report.photos += photos.length;
+      this.options.variants?.schedule(photos);
     }
   }
 

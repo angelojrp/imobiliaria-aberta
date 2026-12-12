@@ -1,6 +1,8 @@
 import { listPublishedOffers, offerWhatsapp, type PublicOffer } from "../catalog/catalog.js";
-import { isSharedPurpose, type SharedPurpose } from "../catalog/model.js";
+import { isSharedPurpose, type OfferPurpose, type SharedPurpose } from "../catalog/model.js";
+import { publicPhotoUrl } from "../catalog/photos.js";
 import type { Database } from "../db/client.js";
+import { reducedPhotoVariants } from "../media/variants.js";
 import type { SiteIdentity } from "../site/settings.js";
 import { INSTALLED_VERSION, parseVersion } from "../updates/releases.js";
 import {
@@ -96,6 +98,18 @@ export function buildFeed(
 const coordinate = (value: string | undefined) => (value === undefined ? null : Number(value));
 
 export function feedOffer(offer: SharedOffer, baseUrl: string): FeedOfferData {
+  return { ...publicOfferData(offer, baseUrl), purpose: offer.purpose };
+}
+
+/** Os campos do feed para qualquer finalidade: a temporada só sai pelos agentes (#364). */
+export type PublicOfferData = Omit<FeedOfferData, "purpose"> & { purpose: OfferPurpose };
+
+/**
+ * Montagem comum ao feed e às consultas de agentes (ADR-018): só campos
+ * públicos, com a localização já cortada. O feed a recebe por feedOffer, que
+ * aceita só venda e aluguel.
+ */
+export function publicOfferData(offer: PublicOffer, baseUrl: string): PublicOfferData {
   const { property, location, terms, responsible } = offer;
   const page = new URL(`/imoveis/${offer.propertyId}`, baseUrl);
   page.searchParams.set("finalidade", offer.purpose);
@@ -129,12 +143,25 @@ export function feedOffer(offer: SharedOffer, baseUrl: string): FeedOfferData {
       latitude: coordinate(location.point?.latitude),
       longitude: coordinate(location.point?.longitude),
     },
-    photos: offer.photos.map((photo, index) => ({
-      url: new URL(photo.url, baseUrl).href,
-      position: index + 1,
-      width: photo.width,
-      height: photo.height,
-    })),
+    photos: offer.photos.map((photo, index) => {
+      const variants = reducedPhotoVariants(photo);
+      return {
+        url: new URL(photo.url, baseUrl).href,
+        position: index + 1,
+        width: photo.width,
+        height: photo.height,
+        // Sem versão reduzida (foto pequena ou grande demais), o campo sai: o cliente usa a url.
+        ...(variants.length > 0
+          ? {
+              variants: variants.map((variant) => ({
+                url: new URL(publicPhotoUrl(variant.key), baseUrl).href,
+                width: variant.width,
+                height: variant.height,
+              })),
+            }
+          : {}),
+      };
+    }),
     attributes: offer.attributes.map((attribute) => ({
       label: attribute.label,
       value: attribute.value,
