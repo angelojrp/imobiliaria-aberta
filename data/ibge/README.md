@@ -24,8 +24,8 @@ Quando o IBGE criar ou renomear um município:
 
 1. Baixe a lista e reescreva os CSV: `npm run ibge -- baixar`. O script confere o formato (27 UFs, códigos do IBGE, nomes) antes de gravar.
 2. Atualize a data de referência acima e confira a diferença com `git diff data/ibge/`.
-3. Crie uma migração vazia: `docker compose run --rm app npm run db:generate -- --custom --name carga_ibge_AAAA_MM`.
-4. Escreva nela a carga: `docker compose run --rm app npm run ibge -- sql drizzle/<número>_carga_ibge_AAAA_MM.sql`.
+3. Crie uma migração vazia: `docker compose -f compose.dev.yaml run --rm app npm run db:generate -- --custom --name carga_ibge_AAAA_MM`.
+4. Escreva nela a carga: `docker compose -f compose.dev.yaml run --rm app npm run ibge -- sql drizzle/<número>_carga_ibge_AAAA_MM.sql`.
 5. Rode `make migrate test`. O `test/places.test.ts` confere se a última migração `carga_ibge` é a gerada dos CSV e se o banco tem todos os municípios deles.
 
 A carga usa o código do IBGE como chave: o município que já existe só recebe o nome novo, e os imóveis ligados a ele passam a mostrar esse nome. Nunca edite uma migração já publicada.

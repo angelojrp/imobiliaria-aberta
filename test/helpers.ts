@@ -3,7 +3,7 @@ import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { expect } from "vitest";
-import { buildApp } from "../src/app.js";
+import { type AppDeps, buildApp } from "../src/app.js";
 import type { SmtpSettings } from "../src/auth/email-settings.js";
 import type {
   Mailer,
@@ -39,6 +39,7 @@ import {
 } from "../src/db/schema.js";
 import type { safeFetchJson } from "../src/net/safe-fetch.js";
 import type { NewsPublicKeys } from "../src/news/trust.js";
+import type { PushTransport } from "../src/push/service.js";
 
 export const TEST_BASE_URL = "https://imobiliaria-exemplo.test";
 export const TEST_INSTALL_CODE = "codigo-de-teste-9876";
@@ -104,6 +105,8 @@ export async function createTestApp(
     fetch?: typeof fetch;
     /** Busca de JSON de terceiros (#337); os testes do OAuth (#323) levam os endereços a dublês locais. */
     safeFetch?: typeof safeFetchJson;
+    /** Serviço de notificação falso dos avisos no celular (#234): guarda os pedidos. */
+    pushTransport?: PushTransport;
     /** false: o mailer falso diz que não há e-mail de envio. */
     emailConfigured?: boolean;
     /** true: usa o envio real da configuração (createMailer), e não o mailer falso. */
@@ -127,6 +130,8 @@ export async function createTestApp(
     alertCap?: GlobalCap;
     /** Avisos do alerta disparados pelas respostas (#175); desligado por padrão. */
     alertDispatch?: boolean | { clock: () => Date };
+    /** Aviso de mudança ao marketplace (#374); desligado por padrão. */
+    marketplaceNotices?: AppDeps["marketplaceNotices"];
     /** Novidades (#204): chaves públicas de teste e relógio. */
     news?: { keys?: NewsPublicKeys; clock?: () => Date };
     /** Envio das estatísticas anônimas disparado pelo acesso (#205); desligado por padrão. */
@@ -144,7 +149,7 @@ export async function createTestApp(
     INSTALL_CODE: TEST_INSTALL_CODE,
     TRUST_PROXY: "",
     // Cada aplicação de teste grava fotos num diretório temporário próprio.
-    MEDIA_DIR: mkdtempSync(join(tmpdir(), "ore-media-")),
+    MEDIA_DIR: mkdtempSync(join(tmpdir(), "imobiliaria-aberta-media-")),
     // Sem consulta de versões pela rede; os testes de atualização passam um fetch falso.
     UPDATE_CHECK_URL: "",
     // Sem link do assistente por padrão; os testes dele passam a URL.
@@ -169,6 +174,7 @@ export async function createTestApp(
     retention = false,
     weeklyDigest = false,
     alertDispatch = false,
+    marketplaceNotices = false,
     installStats = false,
     ...appDeps
   } = deps;
@@ -182,6 +188,7 @@ export async function createTestApp(
       ...(useConfig ? {} : { mailer }),
       weeklyDigest,
       alertDispatch,
+      marketplaceNotices,
       installStats,
       ...appDeps,
     },

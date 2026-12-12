@@ -1,5 +1,5 @@
 import type { PublicListing } from "../catalog/catalog.js";
-import { formatOfferPrice, PROPERTY_TYPE_LABELS } from "../catalog/model.js";
+import { offerPriceLabel, PROPERTY_TYPE_LABELS } from "../catalog/model.js";
 import {
   contrastColor,
   DEFAULT_REPLY_DEADLINE,
@@ -100,7 +100,7 @@ function textVersion(input: ConfirmationInput): string {
     `${periodLabel(kind)}: ${CONTACT_PERIOD_LABELS[period]}`,
     "",
     "Seu pedido",
-    `${listing.property.title} · ${PURPOSE_BADGES[offer.purpose]} · ${formatOfferPrice(offer.purpose, offer.priceCents)}`,
+    `${listing.property.title} · ${PURPOSE_BADGES[offer.purpose]} · ${offerPriceLabel(offer.purpose, offer.priceCents)}`,
     listingPlace(listing),
     listingLink(baseUrl, listing),
   ];
@@ -109,7 +109,7 @@ function textVersion(input: ConfirmationInput): string {
     lines.push("", "Imóveis parecidos");
     for (const item of similar) {
       lines.push(
-        `- ${item.property.title} · ${formatOfferPrice(item.featured.purpose, item.featured.priceCents)}`,
+        `- ${item.property.title} · ${offerPriceLabel(item.featured.purpose, item.featured.priceCents)}`,
         `  ${listingPlace(item)}`,
         `  ${listingLink(baseUrl, item)}`,
       );
@@ -180,7 +180,7 @@ export function PropertyCard({
             </a>
           </div>
           <div style={`font-size:${compact ? 15 : 18}px;color:${INK}`}>
-            <span safe>{formatOfferPrice(offer.purpose, offer.priceCents)}</span>
+            <span safe>{offerPriceLabel(offer.purpose, offer.priceCents)}</span>
           </div>
           <div style={`font-size:13px;color:${MUTED};margin-top:4px`}>
             <span safe>{listingPlace(listing)}</span>

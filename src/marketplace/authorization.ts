@@ -3,7 +3,7 @@ import { and, count, eq, gt, isNull, lt } from "drizzle-orm";
 import type { Database } from "../db/client.js";
 import { marketplaceAuthorizations } from "../db/schema.js";
 import type { AuthorizedClient } from "./client-metadata.js";
-import { FEED_PATH } from "./contract.js";
+import { FEED_V2_PATH } from "./contract.js";
 import {
   activateConnectionKey,
   endConnectionByMarketplace,
@@ -33,7 +33,8 @@ import {
  *
  * - O pedido de autorização é gravado quando o dono abre o consentimento, com
  *   o documento do cliente já conferido; conta como pendente até ser trocado
- *   ou vencer, e o dono tem no máximo MAX_PENDING_AUTHORIZATIONS_PER_OWNER.
+ *   ou vencer, e o dono tem no máximo MAX_PENDING_AUTHORIZATIONS_PER_OWNER
+ *   por origem.
  * - Ao autorizar, o pedido recebe o SHA-256 de um código aleatório, que vale
  *   por AUTHORIZATION_CODE_TTL_SECONDS e é de uso único.
  * - A troca confere código, client_id, redirect_uri e PKCE S256 e ativa a
@@ -81,7 +82,7 @@ export function installationMetadata(baseUrl: string): InstallationMetadata {
     service_documentation: PROTOCOL_DOCUMENTATION_URL,
     [EXTENSION_KEY]: {
       protocol_versions: [...PROTOCOL_VERSIONS],
-      feed_endpoint: at(FEED_PATH),
+      feed_endpoint: at(FEED_V2_PATH),
     },
   };
 }
@@ -127,7 +128,11 @@ function pendingOf(userId: string, now: Date) {
 
 /**
  * Abre o pedido de autorização do dono, ou devolve "busy" se ele já tem
- * MAX_PENDING_AUTHORIZATIONS_PER_OWNER pendentes. O mesmo pedido aberto de novo
+ * MAX_PENDING_AUTHORIZATIONS_PER_OWNER pendentes da mesma origem do client_id.
+ * A conta é por origem para que os pedidos abertos por uma página com o
+ * documento de outro cliente não bloqueiem o marketplace legítimo (#350); o
+ * total segue limitado pelos pedidos por minuto do /oauth/authorize, por
+ * sessão, e pelo prazo de 10 minutos. O mesmo pedido aberto de novo
  * (a página recarregada) reaproveita a linha, com o documento lido agora.
  * Aproveita para apagar os pedidos vencidos há mais de AUTHORIZATION_RETENTION_MS.
  */
@@ -168,7 +173,7 @@ export async function openAuthorization(
   const [pending] = await db
     .select({ total: count() })
     .from(marketplaceAuthorizations)
-    .where(pendingOf(userId, now));
+    .where(and(pendingOf(userId, now), eq(marketplaceAuthorizations.origin, params.origin)));
   if ((pending?.total ?? 0) >= MAX_PENDING_AUTHORIZATIONS_PER_OWNER) return "busy";
   const id = randomUUID();
   const expiresAt = new Date(now.getTime() + AUTHORIZATION_REQUEST_TTL_MS);
@@ -343,6 +348,7 @@ export async function exchangeAuthorizationCode(
         region: client.region ?? undefined,
         capabilities: client.capabilities,
         statusEndpoint: client.statusEndpoint,
+        webhookEndpoint: client.webhookEndpoint ?? null,
         connectionToken: request.connectionToken,
         secret,
       },
@@ -388,5 +394,8 @@ export async function revokeByMarketplace(
     const origin = clientId ? originOf(clientId) : null;
     if (!origin || origin !== connection.origin) return "unauthorized-client";
   }
-  return (await endConnectionByMarketplace(db, connection.id, now)) ? "revoked" : "unknown";
+  // O hash da chave enviada vai no WHERE: se uma reconexão trocou a chave
+  // entre a busca e o encerramento, nada muda e o resultado é unknown (#360).
+  const ended = await endConnectionByMarketplace(db, connection.id, hashToken(token), now);
+  return ended ? "revoked" : "unknown";
 }

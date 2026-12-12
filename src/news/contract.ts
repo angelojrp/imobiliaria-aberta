@@ -14,7 +14,12 @@ import { ROLES } from "../db/schema.js";
  * instalação ignora os campos que não conhece, exceto os filtros de público
  * (um filtro desconhecido esconde o item). Um MAJOR mais novo é recusado.
  */
-export const NEWS_FEED_FORMAT = "ore-signed-json";
+export const NEWS_FEED_FORMAT = "imobiliaria-aberta/signed-json";
+/**
+ * Formato anterior à troca do nome (#327, ADR-015). Continua aceito: quem
+ * publica as Novidades emite este enquanto houver instalações que só o conhecem.
+ */
+export const LEGACY_NEWS_FEED_FORMAT = "ore-signed-json";
 export const NEWS_FEED_VERSION = "1.0";
 export const NEWS_FEED_MAJOR = 1;
 
@@ -170,7 +175,9 @@ export const NewsFeed = Type.Object(
 
 export const NewsEnvelope = Type.Object(
   {
-    format: Type.Literal(NEWS_FEED_FORMAT),
+    format: Type.Union([Type.Literal(NEWS_FEED_FORMAT), Type.Literal(LEGACY_NEWS_FEED_FORMAT)], {
+      description: `Identifica o envelope: "${NEWS_FEED_FORMAT}" ou o anterior, "${LEGACY_NEWS_FEED_FORMAT}".`,
+    }),
     keyId: Type.String({
       pattern: "^[A-Za-z0-9._-]{1,64}$",
       description: "Identificador da chave pública que confere a assinatura.",

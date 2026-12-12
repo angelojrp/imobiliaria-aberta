@@ -94,9 +94,12 @@ export const DEMO_CLOSED_WRITES: Readonly<Record<string, string>> = {
   // E-mail e convites: o site viraria um meio de enviar spam.
   "POST /painel/email": "e-mail",
   "POST /painel/resumo-semanal": "e-mail",
+  "POST /painel/avisos-de-contato": "e-mail",
   "POST /painel/seguranca/usuarios": "convites",
   "POST /painel/seguranca/usuarios/:id/convite": "convites",
   "POST /entrar/link": "e-mail",
+  // Código do e-mail (#233): sem o e-mail do link, não há código para digitar.
+  "POST /entrar/codigo": "e-mail",
   // Usuários, passkeys e conta Google: um visitante tiraria o acesso dos outros.
   "POST /painel/seguranca/usuarios/:id/remover": "usuários",
   "POST /painel/seguranca/usuarios/:id/encerrar-sessoes": "usuários",
@@ -133,6 +136,11 @@ export const DEMO_CLOSED_WRITES: Readonly<Record<string, string>> = {
   "POST /painel/agentes/ofertas": "agentes de IA",
   "POST /mcp": "agentes de IA",
   "DELETE /mcp": "agentes de IA",
+  // Avisos no celular (#234): cada aviso é uma chamada ao serviço de notificação do navegador.
+  "POST /painel/avisos-no-celular/aparelhos": "serviço externo",
+  "POST /painel/avisos-no-celular/conferir": "serviço externo",
+  "POST /painel/avisos-no-celular/aparelhos/:id/testar": "serviço externo",
+  "POST /painel/avisos-no-celular/aparelhos/:id/remover": "serviço externo",
   // Endereços secretos: a agenda do celular e o relatório ao proprietário.
   "POST /painel/agenda/assinatura": "endereço secreto",
   "POST /painel/agenda/assinatura/trocar": "endereço secreto",
@@ -161,6 +169,9 @@ export const DEMO_CLOSED_WRITES: Readonly<Record<string, string>> = {
  */
 export const DEMO_CLOSED_READS: readonly string[] = [
   "/painel/dados/exportar",
+  // Gera as chaves de envio dos avisos no celular (#234).
+  "/painel/avisos-no-celular",
+  "/painel/avisos-no-celular/",
   // Busca o documento do cliente no endereço que o marketplace informa (#323).
   "/oauth/authorize",
 ];

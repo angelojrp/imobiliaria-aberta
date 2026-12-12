@@ -5,7 +5,7 @@ Formato do envio que a instalação faz a `STATS_URL` quando o dono escolhe **In
 ## O envio
 
 - Só sai com a escolha **Informar** do dono, feita no último passo do `/instalar`, no aviso único do Início ou em **Painel → Configurações → Estatísticas anônimas**. Sem resposta, com "Agora não" ou com `STATS_URL` vazia, nenhuma requisição sai.
-- `POST` no endereço exato de `STATS_URL`, com o corpo em JSON (`Content-Type: application/json`) e `User-Agent: open-real-estate`. Sem cookie, `Authorization`, `Referer` nem querystring acrescentada.
+- `POST` no endereço exato de `STATS_URL`, com o corpo em JSON (`Content-Type: application/json`) e `User-Agent: imobiliaria-aberta` (`open-real-estate` nas versões anteriores à [#327](../../adr/adr-015-identidade-do-projeto.md#troca-dos-identificadores-antigos-327); quem recebe aceita os dois). Sem cookie, `Authorization`, `Referer` nem querystring acrescentada.
 - No máximo um envio bem-sucedido por semana (a partir de segunda-feira, horário de Brasília), no primeiro acesso da semana a qualquer página do site, depois da resposta. A semana é reivindicada no banco antes do envio, para dois processos não enviarem duas vezes.
 - Redirecionamento é tratado como erro. Tempo-limite de 5 segundos.
 - **A resposta é ignorada, exceto o status**: um `2xx` conta como recebido; qualquer outro status, erro de rede ou tempo-limite é uma falha, tentada de novo uma hora depois, dentro da mesma semana. O serviço não manda instruções à instalação por esse canal.
@@ -17,14 +17,14 @@ A lista é **fechada** (`additionalProperties: false` em todos os níveis). Um c
 
 | Campo | Valor |
 | --- | --- |
-| `version` | Versão do contrato: `1.0`. |
+| `version` | Versão do contrato: `1.1`. |
 | `installationId` | UUID v4 aleatório, gerado quando o dono liga as estatísticas. Desligar apaga; ligar de novo gera outro. |
 | `week` | A segunda-feira da semana do envio, `AAAA-MM-DD` (horário de Brasília). |
 | `app.version` | Versão da Imobiliária Aberta, `X.Y.Z`. |
 | `database.engine` | `mysql` ou `mariadb`. |
 | `database.version` | Versão do banco, só `MAJOR.MINOR`. |
 | `node.version` | Versão do Node.js, só `MAJOR.MINOR`. |
-| `installMethod` | `automatic` (assistente pela API da hospedagem), `guided` (assistente passo a passo), `manual` (roteiro de instalação) ou `unknown` (sem `INSTALL_METHOD`). |
+| `installMethod` | `automatic` (assistente pela API da hospedagem), `guided` (assistente passo a passo), `manual` (roteiro de instalação), `docker` (imagem da instalação por Docker Compose, desde a 1.1) ou `unknown` (sem `INSTALL_METHOD`). |
 | `publishedOffers` | Faixa das ofertas no ar (publicadas e disponíveis), calculada no envio: `0`, `1-10`, `11-50` ou `51+`. |
 | `features.marketplace` | Há conexão ativa com algum marketplace (#331). |
 | `features.portals` | O feed dos portais está ligado. |
@@ -35,7 +35,7 @@ Exemplo fictício:
 
 ```json
 {
-  "version": "1.0",
+  "version": "1.1",
   "installationId": "3f1c2a9e-7b4d-4e8a-9c0f-5a6b7c8d9e0f",
   "week": "2026-11-30",
   "app": { "version": "1.4.0" },
@@ -69,3 +69,4 @@ Qualquer serviço que receba o envio ([ADR-014 §9](../../adr/adr-014-novidades-
 | Versão | Mudança |
 | --- | --- |
 | 1.0 | Primeira versão (#205). |
+| 1.1 | `installMethod` aceita `docker`, da instalação por Docker Compose ([ADR-020](../../adr/adr-020-instalacao-por-docker-compose.md), #242). Os campos não mudam. |

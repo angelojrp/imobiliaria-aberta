@@ -10,14 +10,17 @@ import { type Static, Type } from "typebox";
  * MINOR do contrato. `additionalProperties: false` em todos os níveis faz o
  * teste do contrato falhar se o envio levar um campo fora da lista.
  */
-export const INSTALL_STATS_VERSION = "1.0";
+export const INSTALL_STATS_VERSION = "1.1";
 
 /** Faixas das ofertas no ar; o número exato não sai da instalação. */
 export const OFFER_RANGES = ["0", "1-10", "11-50", "51+"] as const;
 export type OfferRange = (typeof OFFER_RANGES)[number];
 
-/** Forma de instalação, de INSTALL_METHOD; sem a variável, `unknown`. */
-export const INSTALL_METHODS = ["automatic", "guided", "manual", "unknown"] as const;
+/**
+ * Forma de instalação, de INSTALL_METHOD; sem a variável, `unknown`. `docker` (1.1)
+ * vem da imagem da instalação por Docker Compose (ADR-020).
+ */
+export const INSTALL_METHODS = ["automatic", "guided", "manual", "docker", "unknown"] as const;
 export type InstallMethod = (typeof INSTALL_METHODS)[number];
 
 /** INSTALL_METHOD como veio do ambiente: sem maiúsculas e espaços; valor fora da lista vira `unknown`. */

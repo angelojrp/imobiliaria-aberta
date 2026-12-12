@@ -1,5 +1,5 @@
 # Ambiente local de desenvolvimento. Veja architecture/handbook/handbook-infra.md.
-name: open-real-estate
+name: imobiliaria-aberta-dev
 
 services:
   db:

@@ -87,8 +87,8 @@ export function isBot(userAgent: string | undefined): boolean {
   return BOT_USER_AGENT.test(userAgent);
 }
 
-/** Cookie de sessão do painel (prefixo "ore" do Better Auth, com __Secure- no https). */
-const PANEL_SESSION_COOKIE = /(?:^|;\s*)(?:__Secure-)?ore\.session_token=/;
+/** Cookie de sessão do painel (prefixo "imobiliaria-aberta" do Better Auth, com __Secure- no https). */
+const PANEL_SESSION_COOKIE = /(?:^|;\s*)(?:__Secure-)?imobiliaria-aberta\.session_token=/;
 
 type HeaderValue = string | string[] | undefined;
 

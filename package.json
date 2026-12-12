@@ -1,6 +1,6 @@
 {
-  "name": "open-real-estate",
-  "version": "0.7.0",
+  "name": "imobiliaria-aberta",
+  "version": "0.10.0",
   "private": true,
   "license": "Apache-2.0",
   "description": "Site imobiliário open source para corretores e pequenas imobiliárias, instalado e administrado pelo próprio anunciante.",

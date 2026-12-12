@@ -1,0 +1,14 @@
+# Só o que o Dockerfile copia entra no contexto do build. Nada de segredos
+# (.env), dependências do host nem arquivos gerados.
+*
+!package.json
+!package-lock.json
+!.npmrc
+!tsconfig.json
+!tsconfig.build.json
+!src/
+!scripts/prune-production.cjs
+!drizzle/
+!assets/
+!LICENSE
+!NOTICE

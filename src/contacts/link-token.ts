@@ -1,4 +1,5 @@
-import { createHmac, hkdfSync, timingSafeEqual } from "node:crypto";
+import { createHmac, timingSafeEqual } from "node:crypto";
+import { acceptedKeys, deriveKey } from "../auth/derived-keys.js";
 
 /**
  * Token dos links por e-mail enviados a quem deixou dados (ADR-011 §4): sem
@@ -13,27 +14,31 @@ import { createHmac, hkdfSync, timingSafeEqual } from "node:crypto";
 /** Finalidades dos links: apagar o pedido (#167) e confirmar ou cancelar o alerta (#175). */
 export type LinkPurpose = "contact-erase" | "alert-confirm" | "alert-cancel";
 
-function linkKey(secret: string): Buffer {
-  return Buffer.from(hkdfSync("sha256", secret, "open-real-estate", "link-token", 32));
-}
+const KEY_INFO = "link-token";
 
-function sign(secret: string, purpose: LinkPurpose, id: string): string {
-  return createHmac("sha256", linkKey(secret)).update(`${purpose}:${id}`).digest("base64url");
+function sign(key: Buffer, purpose: LinkPurpose, id: string): string {
+  return createHmac("sha256", key).update(`${purpose}:${id}`).digest("base64url");
 }
 
 /** Token do link da finalidade para o registro. */
 export function signLinkToken(secret: string, purpose: LinkPurpose, id: string): string {
-  return sign(secret, purpose, id);
+  return sign(deriveKey(secret, KEY_INFO), purpose, id);
 }
 
-/** O token foi assinado por este site para essa finalidade e esse registro? (tempo constante) */
+/**
+ * O token foi assinado por este site para essa finalidade e esse registro?
+ * (tempo constante). Os links não vencem: os enviados antes da #327 conferem
+ * com a chave do salt antigo.
+ */
 export function verifyLinkToken(
   secret: string,
   purpose: LinkPurpose,
   id: string,
   token: string,
 ): boolean {
-  const expected = Buffer.from(sign(secret, purpose, id));
   const given = Buffer.from(token);
-  return expected.length === given.length && timingSafeEqual(expected, given);
+  return acceptedKeys(secret, KEY_INFO).some((key) => {
+    const expected = Buffer.from(sign(key, purpose, id));
+    return expected.length === given.length && timingSafeEqual(expected, given);
+  });
 }

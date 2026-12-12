@@ -350,7 +350,7 @@ describe("instalador", async () => {
 
 describe("instalador com problema de ambiente", async () => {
   // MEDIA_DIR dentro de um arquivo: a gravação falha.
-  const scratch = mkdtempSync(join(tmpdir(), "ore-instalador-"));
+  const scratch = mkdtempSync(join(tmpdir(), "imobiliaria-aberta-instalador-"));
   writeFileSync(join(scratch, "arquivo"), "x");
   const { app, db } = await createTestApp({ MEDIA_DIR: join(scratch, "arquivo", "fotos") });
   afterAll(() => app.close());

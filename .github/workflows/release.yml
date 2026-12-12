@@ -4,7 +4,8 @@ name: release
 # cada push na main abre ou atualiza o PR de release; mesclar esse PR cria a
 # tag vX.Y.Z e a release em rascunho, que este workflow completa (ZIP e
 # seções das notas) e publica, com o ZIP também na branch dist (instalação
-# automática do wizard, com o ZIP da versão anterior ao lado). Depois, atualiza a branch
+# automática do wizard, com o ZIP da versão anterior ao lado) e a imagem da
+# instalação por Docker no GitHub Container Registry. Depois, atualiza a branch
 # demo (site de demonstração) e abre o PR de back-merge para a develop.
 
 on:
@@ -85,11 +86,54 @@ jobs:
           if-no-files-found: error
           retention-days: 14
 
+  # Imagem da instalação por Docker (ADR-020). Antes de publicar, sobe o
+  # docker-compose.yml de produção com a imagem montada aqui e confere HTTPS,
+  # /instalar e volumes (scripts/docker-smoke.sh). Só então publica amd64 e arm64
+  # no GitHub Container Registry, com o número da versão. O disparo manual sem tag
+  # só monta e testa. A release só sai do rascunho depois deste job: o
+  # docker-compose.yml da tag aponta para a imagem dela.
+  imagem:
+    needs: release-please
+    if: ${{ !cancelled() && (github.event_name != 'push' || needs.release-please.outputs.release_created == 'true') }}
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      packages: write
+    env:
+      REF: ${{ needs.release-please.outputs.tag_name || inputs.tag || github.sha }}
+      TAG: ${{ needs.release-please.outputs.tag_name || inputs.tag }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.REF }}
+      - name: Montar e testar a imagem
+        run: make docker-smoke IMAGE=imobiliaria-aberta:release
+      - if: env.TAG != ''
+        uses: docker/setup-qemu-action@v3
+      - if: env.TAG != ''
+        uses: docker/setup-buildx-action@v3
+      - if: env.TAG != ''
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ github.token }}
+      - name: Publicar amd64 e arm64
+        if: env.TAG != ''
+        run: |
+          image="ghcr.io/$(printf '%s' "$GITHUB_REPOSITORY_OWNER" | tr '[:upper:]' '[:lower:]')/imobiliaria-aberta"
+          version="${TAG#v}"
+          set -- --tag "$image:$version"
+          # latest acompanha só a release nova; refazer uma antiga não o move.
+          if [ "$GITHUB_EVENT_NAME" = push ]; then set -- "$@" --tag "$image:latest"; fi
+          docker buildx build --platform linux/amd64,linux/arm64 --push \
+            --label "org.opencontainers.image.version=$version" "$@" .
+
   # Acrescenta às notas do release-please as seções Segurança, Migrações e
   # Configuração, anexa o ZIP e publica a release.
   publicar:
-    needs: [release-please, zip]
-    if: ${{ !cancelled() && needs.zip.result == 'success' && (needs.release-please.outputs.release_created == 'true' || inputs.tag != '') }}
+    needs: [release-please, zip, imagem]
+    if: ${{ !cancelled() && needs.zip.result == 'success' && needs.imagem.result == 'success' && (needs.release-please.outputs.release_created == 'true' || inputs.tag != '') }}
     runs-on: ubuntu-24.04
     permissions:
       contents: write
@@ -139,7 +183,10 @@ jobs:
           blob=$(git hash-object -w "$zip")
           entries=$(printf '100644 blob %s\t%s' "$blob" "$name")
           if git fetch --quiet origin dist 2>/dev/null; then
-            prev=$(git ls-tree --name-only FETCH_HEAD | grep -v -x -F "$name" | sort -V | tail -n 1 || true)
+            # A anterior pela versão, não pelo nome: o prefixo do ZIP mudou na #327.
+            prev=$(git ls-tree --name-only FETCH_HEAD | grep -v -x -F "$name" \
+              | sed -n -E 's/^.*-(v[0-9]+\.[0-9]+\.[0-9]+)\.zip$/\1 &/p' \
+              | sort -V | tail -n 1 | cut -d ' ' -f 2- || true)
             if [ -n "$prev" ]; then
               entries=$(printf '%s\n%s' "$entries" "$(git ls-tree FETCH_HEAD -- "$prev")")
             fi

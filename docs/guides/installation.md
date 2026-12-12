@@ -14,6 +14,10 @@ O assistente roda só no seu navegador. Senhas, chaves e o token não são envia
 
 Este roteiro descreve as mesmas etapas, para quem prefere fazer tudo à mão ou publicar pelo Git.
 
+## Servidor próprio (VPS) com Docker
+
+Se você administra um servidor próprio com Docker, há uma instalação por Docker Compose, com HTTPS automático: veja o [guia do VPS](docker.md). É uma opção para quem tem conhecimento técnico; o restante deste roteiro trata da hospedagem compartilhada.
+
 ## Antes de começar
 
 Confira se a hospedagem atende aos [requisitos](../../README.md#requisitos-de-hospedagem): Node.js gerenciado 22.12 ou superior, MySQL 8.4 ou MariaDB 11.4 ou superior e HTTPS. O SMTP (e-mail de envio) é recomendado, mas não obrigatório.
@@ -53,7 +57,7 @@ No painel da hospedagem, crie uma aplicação Node.js para o domínio do site:
 
 | Opção | Valor |
 | --- | --- |
-| Origem | O repositório Git do projeto (ou o seu fork), branch `main`, ou o arquivo `open-real-estate-vX.Y.Z.zip` da versão mais recente, na lista de arquivos (*Assets*) da página de versões do projeto |
+| Origem | O repositório Git do projeto (ou o seu fork), branch `main`, ou o arquivo `imobiliaria-aberta-vX.Y.Z.zip` da versão mais recente (`open-real-estate-vX.Y.Z.zip` nas versões publicadas antes da troca do nome), na lista de arquivos (*Assets*) da página de versões do projeto |
 | Versão do Node.js | 22 ou 24 |
 | Instalação de dependências | `npm install` ou `npm ci`, **com** as dependências de desenvolvimento |
 | Script de build | `build` |

@@ -8,8 +8,17 @@
       "required": ["format", "keyId", "payload", "signature"],
       "properties": {
         "format": {
-          "type": "string",
-          "const": "ore-signed-json"
+          "anyOf": [
+            {
+              "type": "string",
+              "const": "imobiliaria-aberta/signed-json"
+            },
+            {
+              "type": "string",
+              "const": "ore-signed-json"
+            }
+          ],
+          "description": "Identifica o envelope: \"imobiliaria-aberta/signed-json\" ou o anterior, \"ore-signed-json\"."
         },
         "keyId": {
           "type": "string",

@@ -4,10 +4,19 @@
 // geradas (AUTH_SECRET, INSTALL_CODE) nunca entram. Ao retomar, o wizard pede
 // as senhas e o token de novo e gera chaves novas.
 
-export const STORAGE_KEY = "open-real-estate:wizard:v1";
+export const STORAGE_KEY = "imobiliaria-aberta:wizard:v1";
 
 /** Progresso do caminho automático, separado do guiado. */
-export const AUTO_STORAGE_KEY = "open-real-estate:wizard:auto:v1";
+export const AUTO_STORAGE_KEY = "imobiliaria-aberta:wizard:auto:v1";
+
+/**
+ * Chaves usadas antes da troca do nome (#327, ADR-015), para cada chave atual.
+ * Um progresso salvo nelas é lido uma vez, passado para a chave atual e apagado.
+ */
+export const LEGACY_STORAGE_KEYS = /** @type {Readonly<Record<string, string>>} */ ({
+  [STORAGE_KEY]: "open-real-estate:wizard:v1",
+  [AUTO_STORAGE_KEY]: "open-real-estate:wizard:auto:v1",
+});
 
 /** Campos não secretos que podem ser salvos, com o tipo de cada um. */
 export const SAVED_FIELDS = /** @type {const} */ ({
@@ -42,6 +51,7 @@ export const AUTO_SAVED_FIELDS = /** @type {const} */ ({
   domain: "string",
   siteName: "string",
   tag: "string",
+  zip: "string",
   dist: "string",
   repository: "string",
   username: "string",
@@ -107,6 +117,8 @@ export function saveProgress(storage, state, key = STORAGE_KEY, fields = SAVED_F
 }
 
 /**
+ * Lê o progresso. Sem nada na chave atual, lê o da chave anterior à #327 e o
+ * passa para a atual, apagando o antigo.
  * @param {StorageLike | null} storage
  * @param {string} [key]
  * @param {FieldTypes} [fields]
@@ -115,7 +127,15 @@ export function saveProgress(storage, state, key = STORAGE_KEY, fields = SAVED_F
 export function loadProgress(storage, key = STORAGE_KEY, fields = SAVED_FIELDS) {
   if (!storage) return null;
   try {
-    const raw = storage.getItem(key);
+    let raw = storage.getItem(key);
+    const legacy = LEGACY_STORAGE_KEYS[key];
+    if (!raw && legacy) {
+      raw = storage.getItem(legacy);
+      if (raw) {
+        storage.setItem(key, raw);
+        storage.removeItem(legacy);
+      }
+    }
     if (!raw) return null;
     const parsed = JSON.parse(raw);
     if (typeof parsed !== "object" || parsed === null) return null;
@@ -133,6 +153,8 @@ export function clearProgress(storage, key = STORAGE_KEY) {
   if (!storage) return;
   try {
     storage.removeItem(key);
+    const legacy = LEGACY_STORAGE_KEYS[key];
+    if (legacy) storage.removeItem(legacy);
   } catch {
     // Nada a apagar.
   }

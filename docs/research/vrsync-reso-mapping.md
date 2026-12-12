@@ -102,7 +102,7 @@ No projeto, **imóvel** e **oferta** são registros separados, com no máximo um
 | `offers.purpose = sale` | `TransactionType` `For Sale` | `PropertyType` de venda | — | Convertido. |
 | `offers.purpose = rent` | `TransactionType` `For Rent` e `RentalPrice period="Monthly"` | `PropertyType` de aluguel e `LeaseAmountFrequency = Monthly` | — | Convertido. |
 
-Os dois padrões têm aluguel por temporada (`RentalPrice period="Daily"`; `LeaseAmountFrequency = Daily`), que o ADR-006 deixou fora do MVP.
+Os dois padrões têm aluguel por temporada (`RentalPrice period="Daily"`; `LeaseAmountFrequency = Daily`), que o ADR-006 deixou fora do MVP. Desde a #241, o site anuncia a temporada (`offers.purpose = seasonal`), mas ela fica fora do feed dos portais: o VRSync junta venda e aluguel mensal no mesmo `Listing`, e a diária pediria um anúncio próprio ([ADR-004](../adr/adr-004-conexao-com-o-marketplace.md#atualização--temporada-fora-dos-feeds-241)).
 
 ### Preço, custos e condições
 
@@ -229,7 +229,7 @@ O feed próprio deve levar **tudo o que o site público mostra**, com os nomes d
 
 O contrato vai em JSON versionado e documentado em OpenAPI ([ADR-004](../adr/adr-004-conexao-com-o-marketplace.md#3-conteúdo-do-feed)). O CEP e o subtipo entram quando existirem no modelo.
 
-A #27 implementou esta proposta: veja o [guia do feed](../api/README.md) e o [OpenAPI](../api/marketplace-feed-v1.openapi.json). O e-mail do site também entrou no anunciante; o logotipo ficou para uma versão MINOR.
+A #27 implementou esta proposta: veja o [guia do feed](../api/README.md) e o [OpenAPI](../api/marketplace-feed-v2.openapi.json). O e-mail do site também entrou no anunciante; o logotipo ficou para uma versão MINOR.
 
 ### Feed VRSync (#174) — o que uma oferta precisa para entrar
 
@@ -252,7 +252,7 @@ A #174 implementou esta lista (`offerIssues` em [`src/portals/vrsync.ts`](../../
 
 O [ADR-006](../adr/adr-006-modelo-do-catalogo.md#2-vocabulário-fechado-guardado-como-código) pediu que a #26 revisse os tipos e as finalidades.
 
-**Finalidades:** manter venda e aluguel. A temporada existe nos dois padrões, mas segue fora do MVP.
+**Finalidades:** manter venda e aluguel. A temporada existe nos dois padrões, mas segue fora do MVP. Ela entrou no site com a #241 e continua fora dos feeds.
 
 **Tipos — proposta:** manter os cinco tipos, que servem à busca e às telas, e acrescentar um **subtipo opcional** com vocabulário fechado por tipo. Sem subtipo, vale o marcado como padrão. O tipo Comercial não tem padrão, porque nenhum valor serve para sala, loja e galpão ao mesmo tempo: sem subtipo, a oferta comercial fica com pendência no VRSync. A tabela é um ponto de partida; deve ser revista com os anúncios do piloto (hipótese).
 

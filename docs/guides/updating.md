@@ -80,7 +80,7 @@ Use este caminho se a aplicação foi criada a partir do repositório Git.
 
 Use este caminho se a aplicação foi criada a partir de um arquivo ZIP.
 
-1. Na página da versão (o link **Notas da versão** do aviso), baixe o arquivo `open-real-estate-vX.Y.Z.zip` da lista de arquivos (*Assets*). Não use o ZIP do código-fonte gerado automaticamente: ele coloca os arquivos dentro de uma pasta, e a hospedagem não encontra o `package.json`.
+1. Na página da versão (o link **Notas da versão** do aviso), baixe o arquivo `imobiliaria-aberta-vX.Y.Z.zip` da lista de arquivos (*Assets*); nas versões publicadas antes da troca do nome, ele se chama `open-real-estate-vX.Y.Z.zip`. Não use o ZIP do código-fonte gerado automaticamente: ele coloca os arquivos dentro de uma pasta, e a hospedagem não encontra o `package.json`.
 2. No painel da hospedagem, abra a aplicação Node.js e envie o ZIP novo, com as mesmas opções da instalação (Node.js 22 ou 24, build `build`, arquivo de entrada `dist/server.js`).
 3. Aguarde o build terminar.
 
@@ -101,6 +101,6 @@ Confira:
 | O site mostra "Site em manutenção" | As migrações falharam na inicialização. Abra `https://seu-endereco/instalar`: o diagnóstico do banco diz o que corrigir (num site já instalado, ele mostra só o banco). Corrija e reinicie a aplicação. Se o erro continuar depois de uma atualização, volte à versão anterior com o backup do banco (última linha). |
 | A aplicação não inicia | Veja o log no painel da hospedagem. Confira se as notas da versão pediram uma variável nova e se a versão do Node.js continua 22 ou 24. |
 | As fotos sumiram | Confira se `MEDIA_DIR` ainda aponta para a mesma pasta, fora da pasta da aplicação. |
-| Quer voltar à versão anterior | Se a atualização foi feita pelo assistente e a versão nova não mudou o banco, use **Voltar à versão anterior** no assistente (seção acima). Nos outros casos, publique a versão anterior (pelo Git, escolhendo a tag `vX.Y.Z` dela; por ZIP, enviando o arquivo dela, da página da versão). Se a versão nova aplicou migrações, restaure também o **backup do banco** feito antes da atualização e reinicie a aplicação: a versão anterior pode não funcionar com o banco migrado. Os dados cadastrados depois do backup se perdem. |
+| Quer voltar à versão anterior | Se a atualização foi feita pelo assistente e a versão nova não mudou o banco, use **Voltar à versão anterior** no assistente (seção acima). Nos outros casos, publique a versão anterior (pelo Git, escolhendo a tag `vX.Y.Z` dela; por ZIP, enviando o arquivo dela, da página da versão). Se a versão nova aplicou migrações, restaure também o **backup do banco** feito antes da atualização e reinicie a aplicação: a versão anterior pode não funcionar com o banco migrado. Os dados cadastrados depois do backup se perdem, inclusive as conexões com marketplaces: refaça-as depois da volta. Sem restaurar o backup, a volta de uma versão com migração não é suportada. |
 
 Detalhes técnicos estão no [handbook de infra](../../architecture/handbook/handbook-infra.md#4-atualizações).

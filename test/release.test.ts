@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import {
   type ConventionalCommit,
   envVariables,
+  LEGACY_NOTES_MARKER,
   mergeNotes,
   NOTES_MARKER,
   parseCommitMessage,
@@ -147,6 +148,12 @@ describe("seções das notas da release", () => {
     expect(mergeNotes("## [0.1.0]\n\n* item", "")).toBe("## [0.1.0]\n\n* item\n");
   });
 
+  it("reconhece a marca das releases anteriores à troca do nome (#327)", () => {
+    expect(NOTES_MARKER).toBe("<!-- imobiliaria-aberta:notas -->");
+    const old = `## [0.6.0]\n\n${LEGACY_NOTES_MARKER}\n### Migrações\n\n- x\n`;
+    expect(mergeNotes(old, "SECOES\n")).toBe(old);
+  });
+
   it("lê as variáveis do .env.example, inclusive as comentadas", () => {
     const names = envVariables("# Comentário\nPORT=3000\n# SMTP_HOST=smtp.exemplo.com.br\nx=1\n");
     expect([...names]).toEqual(["PORT", "SMTP_HOST"]);
@@ -275,6 +282,19 @@ describe("marcas das versões publicadas (release.json do wizard)", () => {
     ]);
     expect(list.map((r) => r.tag)).toEqual(["v0.3.0", "v0.2.0"]);
     expect(list[0]?.migrations).toBe(true);
+  });
+
+  it("guarda o nome do ZIP anexado, novo ou anterior à troca do nome (#327)", () => {
+    const asset = (name: string) => ({ name });
+    const zip = (tag: string, names: string[]) =>
+      releaseMarks({ tag_name: tag, assets: names.map(asset) }).zip;
+    expect(zip("v0.8.0", ["imobiliaria-aberta-v0.8.0.zip", "outro.txt"])).toBe(
+      "imobiliaria-aberta-v0.8.0.zip",
+    );
+    expect(zip("v0.7.0", ["open-real-estate-v0.7.0.zip"])).toBe("open-real-estate-v0.7.0.zip");
+    // O ZIP de outra versão ou de outro projeto não conta.
+    expect(zip("v0.7.0", ["imobiliaria-aberta-v0.6.0.zip", "outro-v0.7.0.zip"])).toBeUndefined();
+    expect(releaseMarks({ tag_name: "v0.7.0", assets: null })).not.toHaveProperty("zip");
   });
 });
 

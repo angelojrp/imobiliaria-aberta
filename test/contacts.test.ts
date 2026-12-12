@@ -176,7 +176,7 @@ describe("pedidos de visita e de informação (#166)", async () => {
       // O único cookie da página é o do CSRF.
       const cookies = [response.headers["set-cookie"]].flat().filter(Boolean);
       expect(cookies).toHaveLength(1);
-      expect(String(cookies[0])).toMatch(/^__Host-ore\.csrf=/);
+      expect(String(cookies[0])).toMatch(/^__Host-imobiliaria-aberta\.csrf=/);
     });
 
     it("leva ao formulário a origem da visita da lista do ADR-010", async () => {

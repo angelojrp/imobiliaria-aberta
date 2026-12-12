@@ -57,7 +57,7 @@ export function ConvertLeadForm({
         values={values}
         errors={errors}
         label="Preço pretendido (R$)"
-        hint="Por mês, no aluguel. Em branco, você informa depois."
+        hint="Por mês no aluguel; a menor diária na temporada. Em branco, você informa depois."
         required={false}
       />
       <NeighborhoodSelect

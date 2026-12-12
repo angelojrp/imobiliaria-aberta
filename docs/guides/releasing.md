@@ -32,18 +32,25 @@ Os demais escopos são livres. O workflow [`commits.yml`](../../.github/workflow
 ## Fluxo da release
 
 1. O trabalho entra na `develop` e, quando é hora de publicar, a `develop` é mesclada na `main` por PR, com merge commit.
-2. A cada push na `main`, o workflow [`release.yml`](../../.github/workflows/release.yml) abre ou atualiza o **PR de release**. Ele traz a versão nova no `package.json`, no `package-lock.json` e no `.release-please-manifest.json`, mais a entrada nova do `CHANGELOG.md`.
+2. A cada push na `main`, o workflow [`release.yml`](../../.github/workflows/release.yml) abre ou atualiza o **PR de release**. Ele traz a versão nova no `package.json`, no `package-lock.json`, no `.release-please-manifest.json` e na imagem do `docker-compose.yml`, mais a entrada nova do `CHANGELOG.md`.
 3. Mesclar o PR de release cria a tag `vX.Y.Z` e a GitHub Release em rascunho. Os jobs seguintes rodam no mesmo workflow, logo depois, porque tags criadas pelo `GITHUB_TOKEN` não disparam outros workflows.
-4. O job `zip` monta o `open-real-estate-vX.Y.Z.zip`, com o código-fonte e os arquivos na raiz. Ele confere se o ZIP passa no `npm ci`, no build e no `require()`, como na hospedagem.
-5. O job `publicar` acrescenta às notas do release-please as seções **Segurança**, **Migrações** e **Configuração**, anexa o ZIP e tira a release do rascunho. O painel ignora rascunhos, então os sites só veem a versão quando ela está completa. Por último, ele grava o mesmo ZIP na branch `dist`, num commit único que substitui o anterior e guarda também o ZIP da versão anterior: é de lá que a hospedagem clona a versão na instalação automática do [assistente de instalação](../adr/adr-009-wizard-de-instalacao.md#5-origem-da-versão), porque o navegador não consegue enviar nem baixar o arquivo. Ao terminar, o [`wizard.yml`](../../.github/workflows/wizard.yml) publica o assistente com o `release.json` apontando para a versão e para a branch, com as marcas de cada versão publicada e o texto das seções Migrações e Configuração, que o roteiro guiado de atualização mostra. Por isso, uma nota editada no GitHub vale para o assistente a partir da próxima publicação dele.
-6. O job `demo` grava a versão na branch `demo`, que o [site de demonstração](../../architecture/handbook/handbook-infra.md#8-site-de-demonstração) acompanha. Uma falha nele não afeta a release: refaça só esse job.
-7. Depois da release, o job `back-merge` abre o PR da `main` para a `develop`, que leva de volta o commit de release. **Mescle com merge commit, sem squash.** Um squash deixaria a `main` e a `develop` divergentes, e o próximo PR para a `main` teria conflito.
+4. O job `zip` monta o `imobiliaria-aberta-vX.Y.Z.zip`, com o código-fonte e os arquivos na raiz. Ele confere se o ZIP passa no `npm ci`, no build e no `require()`, como na hospedagem.
+5. O job `imagem` monta a imagem da [instalação por Docker](docker.md), sobe com ela o `docker-compose.yml` de produção e confere HTTPS, `/instalar`, volumes e backup ([`scripts/docker-smoke.sh`](../../scripts/docker-smoke.sh)). Só então publica a imagem para amd64 e arm64 no GitHub Container Registry, como `ghcr.io/angelojrp/imobiliaria-aberta:X.Y.Z` e `latest`.
+6. O job `publicar`, que espera o `zip` e a `imagem`, acrescenta às notas do release-please as seções **Segurança**, **Migrações** e **Configuração**, anexa o ZIP e tira a release do rascunho. O painel ignora rascunhos, então os sites só veem a versão quando ela está completa. Por último, ele grava o mesmo ZIP na branch `dist`, num commit único que substitui o anterior e guarda também o ZIP da versão anterior: é de lá que a hospedagem clona a versão na instalação automática do [assistente de instalação](../adr/adr-009-wizard-de-instalacao.md#5-origem-da-versão), porque o navegador não consegue enviar nem baixar o arquivo. Ao terminar, o [`wizard.yml`](../../.github/workflows/wizard.yml) publica o assistente com o `release.json` apontando para a versão e para a branch, com as marcas de cada versão publicada e o texto das seções Migrações e Configuração, que o roteiro guiado de atualização mostra. Por isso, uma nota editada no GitHub vale para o assistente a partir da próxima publicação dele.
+7. O job `demo` grava a versão na branch `demo`, que o [site de demonstração](../../architecture/handbook/handbook-infra.md#8-site-de-demonstração) acompanha. Uma falha nele não afeta a release: refaça só esse job.
+8. Depois da release, o job `back-merge` abre o PR da `main` para a `develop`, que leva de volta o commit de release. **Mescle com merge commit, sem squash.** Um squash deixaria a `main` e a `develop` divergentes, e o próximo PR para a `main` teria conflito.
 
 Os sites passam a ver a versão nova em até um dia, quando o dono abre o painel.
 
 O PR de release e o de back-merge são abertos pelo `GITHUB_TOKEN` e não disparam o CI sozinhos. Para rodá-lo, dispare o workflow `CI` na branch do PR ou feche e reabra o PR. As proteções de `main` e `develop` continuam valendo sem exceções: tudo entra por PR.
 
-Para testar o ZIP de uma branch sem publicar, dispare o workflow `release` manualmente (`gh workflow run release.yml --ref <branch>`). O ZIP fica como artefato do run. Para concluir uma release que ficou em rascunho porque o ZIP ou as notas falharam, dispare com `-f tag=vX.Y.Z`.
+Para testar o ZIP e a imagem de uma branch sem publicar, dispare o workflow `release` manualmente (`gh workflow run release.yml --ref <branch>`). O ZIP fica como artefato do run, e a imagem só é montada e testada. Para concluir uma release que ficou em rascunho porque o ZIP, a imagem ou as notas falharam, dispare com `-f tag=vX.Y.Z`.
+
+### Imagem da instalação por Docker
+
+Na primeira publicação, o GitHub Container Registry cria o pacote `imobiliaria-aberta` como **privado**, e o `docker compose pull` de quem instala falha. Uma vez só, em **Packages › imobiliaria-aberta › Package settings**, mude a visibilidade para **Public** e confira se o pacote está ligado ao repositório. As versões seguintes herdam a visibilidade.
+
+O `docker-compose.yml` de cada tag aponta para a imagem da mesma versão. Por isso a release só sai do rascunho com a imagem publicada.
 
 ## Notas da versão
 
@@ -65,6 +72,8 @@ Na série 0.x, uma quebra (`!`) sobe só a versão menor. A `1.0.0` fica para qu
 
 - `.release-please-manifest.json`: a versão da última release, referência para o release-please.
 - `package.json` e `package-lock.json`: a versão instalada que o painel mostra. O release-please atualiza os dois no PR de release.
+- `docker-compose.yml`: a versão da imagem, na linha marcada com `x-release-please-version`, também atualizada pelo release-please.
+- GitHub Container Registry: a imagem `ghcr.io/angelojrp/imobiliaria-aberta`, com a tag de cada versão.
 - `CHANGELOG.md`: o histórico das versões.
 - Branch `dist`: o ZIP da versão mais recente e o da anterior, para a instalação automática. Não faça commits nela: o job `publicar` a substitui a cada release.
 - Branch `demo`: a versão publicada com os dados fictícios de `demo/`, para o site de demonstração. Também não recebe commits à mão.

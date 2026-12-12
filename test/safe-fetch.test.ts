@@ -4,10 +4,12 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import {
   isPublicAddress,
   type ResolveAll,
+  SAFE_POST_MAX_BYTES,
   SafeFetchError,
   type SafeFetchErrorCode,
   safeFetchJson,
   safeFetchMessage,
+  safePost,
 } from "../src/net/safe-fetch.js";
 
 type Handler = (request: IncomingMessage, response: ServerResponse) => void;
@@ -349,6 +351,119 @@ describe("safeFetchJson — exceção dos dublês locais", () => {
     expect(await codeOf(safeFetchJson("https://127.0.0.1/doc", { production: true }))).toBe(
       "private-address",
     );
+  });
+});
+
+describe("safePost — envio a endereço de terceiro (#234)", () => {
+  const body = Buffer.from([0, 1, 2, 250, 251, 252]);
+
+  it("envia os bytes e os cabeçalhos e devolve só o status", async () => {
+    let seen:
+      | { method: string | undefined; headers: IncomingMessage["headers"]; body: Buffer }
+      | undefined;
+    handler = (request, response) => {
+      const chunks: Buffer[] = [];
+      request.on("data", (chunk: Buffer) => chunks.push(chunk));
+      request.on("end", () => {
+        seen = { method: request.method, headers: request.headers, body: Buffer.concat(chunks) };
+        response.writeHead(201, { "content-type": "text/plain", location: `${origin}/mensagem/1` });
+        response.end("corpo que ninguém lê");
+      });
+    };
+    const result = await safePost(`${origin}/push/abc`, body, {
+      production: false,
+      localDoubles: LOCAL,
+      headers: { ttl: "60", "content-encoding": "aes128gcm" },
+    });
+    expect(result).toEqual({ status: 201 });
+    expect(seen?.method).toBe("POST");
+    expect(seen?.body.equals(body)).toBe(true);
+    expect(seen?.headers).toMatchObject({
+      ttl: "60",
+      "content-encoding": "aes128gcm",
+      "content-length": String(body.length),
+    });
+    expect(seen?.headers.cookie).toBeUndefined();
+  });
+
+  it("status de erro não é exceção: quem chama decide", async () => {
+    for (const status of [404, 410, 429, 500]) {
+      handler = (_request, response) => {
+        response.writeHead(status);
+        response.end("erro");
+      };
+      expect(await safePost(origin, body, { production: false, localDoubles: LOCAL })).toEqual({
+        status,
+      });
+    }
+  });
+
+  it("não espera um corpo de resposta que não termina", async () => {
+    handler = (_request, response) => {
+      response.writeHead(201);
+      response.write("começo");
+    };
+    const started = Date.now();
+    expect(
+      await safePost(origin, body, { production: false, localDoubles: LOCAL, timeoutMs: 5_000 }),
+    ).toEqual({ status: 201 });
+    expect(Date.now() - started).toBeLessThan(2_000);
+  });
+
+  it("mantém as recusas de safeFetchJson", async () => {
+    hits = 0;
+    expect(await codeOf(safePost(`${origin}/push`, body, { production: true }))).toBe("not-https");
+    expect(await codeOf(safePost("https://127.0.0.1/push", body, { production: true }))).toBe(
+      "private-address",
+    );
+    expect(
+      await codeOf(safePost("https://u:s@exemplo.test/push", body, { production: true })),
+    ).toBe("invalid-url");
+    const resolve: ResolveAll = (_host, callback) =>
+      callback(null, [{ address: "10.0.0.7", family: 4 }]);
+    expect(
+      await codeOf(
+        safePost("https://interno.example.test/push", body, {
+          production: false,
+          localDoubles: { resolve },
+        }),
+      ),
+    ).toBe("private-address");
+    await expect(safePost(origin, body, { production: true, localDoubles: LOCAL })).rejects.toThrow(
+      /produção/,
+    );
+    expect(hits).toBe(0);
+  });
+
+  it("não segue redirecionamento nem envia corpo grande demais", async () => {
+    hits = 0;
+    handler = (_request, response) => {
+      response.writeHead(307, { location: `${origin}/outro` });
+      response.end();
+    };
+    const error = await safePost(origin, body, { production: false, localDoubles: LOCAL }).catch(
+      (reason: unknown) => reason,
+    );
+    expect(error).toMatchObject({ code: "redirect", status: 307 });
+    expect(hits).toBe(1);
+    expect(
+      await codeOf(
+        safePost(origin, Buffer.alloc(SAFE_POST_MAX_BYTES + 1), {
+          production: false,
+          localDoubles: LOCAL,
+        }),
+      ),
+    ).toBe("too-large");
+    expect(hits).toBe(1);
+  });
+
+  it("estoura o tempo-limite quando o serviço não responde", async () => {
+    handler = () => {};
+    expect(
+      await codeOf(
+        safePost(origin, body, { production: false, localDoubles: LOCAL, timeoutMs: 150 }),
+      ),
+    ).toBe("timeout");
   });
 });
 

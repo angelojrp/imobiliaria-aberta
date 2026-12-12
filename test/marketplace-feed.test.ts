@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
-import { readFileSync } from "node:fs";
 import { PassThrough } from "node:stream";
+import { eq } from "drizzle-orm";
+import jpeg from "jpeg-js";
 import { Value } from "typebox/value";
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import {
@@ -18,19 +19,30 @@ import { noConditions } from "../src/catalog/model.js";
 import {
   appSettings,
   marketplaceConnections,
+  offers as offersTable,
   propertyAttributeValues,
   propertyPhotos,
 } from "../src/db/schema.js";
 import {
-  FEED_PATH,
   FEED_RATE_LIMIT_PER_MINUTE,
-  FEED_VERSION,
-  Feed,
-  type FeedData,
+  FEED_V2_DEFAULT_LIMIT,
+  FEED_V2_LOOKUP_PATH,
+  FEED_V2_MAX_LIMIT,
+  FEED_V2_MAX_LOOKUP_IDS,
+  FEED_V2_PATH,
+  FEED_V2_VERSION,
+  FeedCursor,
+  FeedLookup,
+  type FeedLookupData,
+  FeedPage,
+  type FeedPageData,
+  FeedV2Error,
 } from "../src/marketplace/contract.js";
 import { bearerToken, hashToken } from "../src/marketplace/credentials.js";
-import { FEED_EXAMPLE, feedOpenApi } from "../src/marketplace/openapi.js";
+import { decodeCursor, encodeCursor } from "../src/marketplace/cursor.js";
 import { MAX_MARKETPLACE_CONNECTIONS } from "../src/marketplace/protocol.js";
+import { createStorage } from "../src/media/storage.js";
+import { VARIANT_MAX_PIXELS } from "../src/media/variants.js";
 import { identityRows, SITE_KEYS } from "../src/site/settings.js";
 import { createMember } from "../src/site/team.js";
 import {
@@ -82,7 +94,8 @@ describe("feed do marketplace", async () => {
   const logStream = new PassThrough();
   const log: string[] = [];
   logStream.on("data", (chunk) => log.push(String(chunk)));
-  const { app, db, mailer } = await createTestApp({ LOG_LEVEL: "info" }, { logStream });
+  const { app, db, mailer, config } = await createTestApp({ LOG_LEVEL: "info" }, { logStream });
+  const storage = createStorage(config);
   let users: SeededUsers;
   let owner: CookieJar;
   afterAll(() => app.close());
@@ -103,11 +116,21 @@ describe("feed do marketplace", async () => {
     owner = await loginWithLink(app, mailer, users.owner.email);
   });
 
-  const feed = (token?: string, headers: Record<string, string> = {}) =>
+  const feed = (token?: string, headers: Record<string, string> = {}, query = "") =>
     app.inject({
       method: "GET",
-      url: FEED_PATH,
+      url: `${FEED_V2_PATH}${query}`,
       headers: token ? { authorization: `Bearer ${token}`, ...headers } : headers,
+    });
+
+  const page = (token: string, params: Record<string, string>) =>
+    feed(token, {}, `?${new URLSearchParams(params)}`);
+
+  const lookup = (token: string | undefined, ids: string) =>
+    app.inject({
+      method: "GET",
+      url: `${FEED_V2_LOOKUP_PATH}?ids=${ids}`,
+      headers: token ? { authorization: `Bearer ${token}` } : {},
     });
 
   async function connect(name = "Portal Exemplo", jar = owner): Promise<string> {
@@ -177,11 +200,47 @@ describe("feed do marketplace", async () => {
     return { id, saleId: sale.id };
   }
 
-  async function readFeed(token: string): Promise<FeedData> {
-    const response = await feed(token);
+  /** Uma página, conferida pelo schema. */
+  async function readPage(token: string, params: Record<string, string> = {}) {
+    const response = await page(token, params);
     expect(response.statusCode).toBe(200);
-    const body = response.json() as FeedData;
-    expect(Value.Check(Feed, body)).toBe(true);
+    expect(response.headers["cache-control"]).toBe("no-store");
+    const body = response.json() as FeedPageData;
+    expect(Value.Check(FeedPage, body)).toBe(true);
+    return body;
+  }
+
+  /**
+   * Leitura completa: segue nextCursor até null e junta as ofertas, com o
+   * bloco advertiser da última página. `between` roda entre duas páginas.
+   */
+  async function readFeed(
+    token: string,
+    { limit, between }: { limit?: number; between?: (index: number) => Promise<void> } = {},
+  ) {
+    const offers: FeedPageData["offers"] = [];
+    let cursor: string | null = null;
+    let last: FeedPageData | undefined;
+    for (let index = 0; index < 1000; index++) {
+      const params: Record<string, string> = {};
+      if (limit !== undefined) params.limit = String(limit);
+      if (cursor) params.cursor = cursor;
+      last = await readPage(token, params);
+      offers.push(...last.offers);
+      cursor = last.nextCursor;
+      if (!cursor) break;
+      await between?.(index);
+    }
+    if (!last || cursor) throw new Error("Leitura sem fim.");
+    return { ...last, offers };
+  }
+
+  async function readLookup(token: string, ids: string[]) {
+    const response = await lookup(token, ids.join(","));
+    expect(response.statusCode).toBe(200);
+    expect(response.headers["cache-control"]).toBe("no-store");
+    const body = response.json() as FeedLookupData;
+    expect(Value.Check(FeedLookup, body)).toBe(true);
     return body;
   }
 
@@ -246,7 +305,7 @@ describe("feed do marketplace", async () => {
       await seedListing();
       const token = await connect();
       const body = await readFeed(token);
-      expect(body.version).toBe(FEED_VERSION);
+      expect(body.version).toBe(FEED_V2_VERSION);
       expect(body.offers).toHaveLength(1);
       const [row] = await db.select().from(marketplaceConnections);
       expect(row?.lastUsedAt).toBeInstanceOf(Date);
@@ -260,8 +319,13 @@ describe("feed do marketplace", async () => {
       expect((await feed(`ore_feed_${"A".repeat(43)}`)).statusCode).toBe(401);
       expect((await feed("abc")).statusCode).toBe(401);
       expect((await feed(undefined, { authorization: `Basic ${token}` })).statusCode).toBe(401);
-      const inUrl = await app.inject({ method: "GET", url: `${FEED_PATH}?token=${token}` });
+      const inUrl = await app.inject({ method: "GET", url: `${FEED_V2_PATH}?token=${token}` });
       expect(inUrl.statusCode).toBe(401);
+      const lookupInUrl = await app.inject({
+        method: "GET",
+        url: `${FEED_V2_LOOKUP_PATH}?ids=${randomUUID()}&token=${token}`,
+      });
+      expect(lookupInUrl.statusCode).toBe(401);
     });
 
     it("desligar invalida a chave na hora", async () => {
@@ -464,7 +528,7 @@ describe("feed do marketplace", async () => {
       await db.insert(propertyPhotos).values({
         id: randomUUID(),
         propertyId: id,
-        storageKey: "0f9e8d7c6b5a4f3e2d1c0b9a8f7e6d5c.jpg",
+        storageKey: "0f9e8d7c-6b5a-4f3e-8d1c-0b9a8f7e6d5c.jpg",
         format: "jpeg",
         width: 2048,
         height: 1365,
@@ -542,10 +606,15 @@ describe("feed do marketplace", async () => {
         },
         photos: [
           {
-            url: `${TEST_BASE_URL}/fotos/0f9e8d7c6b5a4f3e2d1c0b9a8f7e6d5c.jpg`,
+            url: `${TEST_BASE_URL}/fotos/0f9e8d7c-6b5a-4f3e-8d1c-0b9a8f7e6d5c.jpg`,
             position: 1,
             width: 2048,
             height: 1365,
+            variants: [160, 480, 800, 1200, 1600].map((width) => ({
+              url: `${TEST_BASE_URL}/fotos/0f9e8d7c-6b5a-4f3e-8d1c-0b9a8f7e6d5c-${width}.jpg`,
+              width,
+              height: { 160: 107, 480: 320, 800: 533, 1200: 800, 1600: 1066 }[width],
+            })),
           },
         ],
         attributes: [{ label: "Distância da praia", value: 400, unit: "m" }],
@@ -565,6 +634,72 @@ describe("feed do marketplace", async () => {
         "createdByUserId",
       ]) {
         expect(raw).not.toContain(secret);
+      }
+    });
+
+    it("informa as versões reduzidas das fotos, iguais às geradas e só enquanto a oferta está no ar (#387)", async () => {
+      const { id, saleId } = await seedListing();
+      const now = new Date();
+      // Original real de 1000 × 667: gera 160, 480 e 800; 1200 e 1600 ampliariam.
+      const width = 1000;
+      const height = 667;
+      const pixels = Buffer.alloc(width * height * 4, 200);
+      const key = `${randomUUID()}.jpg`;
+      await storage.put(key, jpeg.encode({ width, height, data: pixels }, 80).data);
+      const row = (storageKey: string, w: number, h: number, position: number) => ({
+        id: randomUUID(),
+        propertyId: id,
+        storageKey,
+        format: "jpeg" as const,
+        width: w,
+        height: h,
+        byteSize: 1000,
+        position,
+        createdAt: now,
+        updatedAt: now,
+      });
+      // Acima de VARIANT_MAX_PIXELS a geração recusa; abaixo de 160 px não há o que reduzir.
+      const huge = { width: 6000, height: Math.ceil(VARIANT_MAX_PIXELS / 6000) + 1 };
+      await db
+        .insert(propertyPhotos)
+        .values([
+          row(key, width, height, 1),
+          row(`${randomUUID()}.jpg`, huge.width, huge.height, 2),
+          row(`${randomUUID()}.png`, 150, 100, 3),
+        ]);
+
+      const token = await connect();
+      const [offer] = (await readFeed(token)).offers;
+      const [photo, big, small] = offer?.photos ?? [];
+      const uuid = key.slice(0, 36);
+      expect(photo?.variants).toEqual([
+        { url: `${TEST_BASE_URL}/fotos/${uuid}-160.jpg`, width: 160, height: 107 },
+        { url: `${TEST_BASE_URL}/fotos/${uuid}-480.jpg`, width: 480, height: 320 },
+        { url: `${TEST_BASE_URL}/fotos/${uuid}-800.jpg`, width: 800, height: 534 },
+      ]);
+      expect(big).not.toHaveProperty("variants");
+      expect(small).not.toHaveProperty("variants");
+      // A busca por ids monta a mesma foto.
+      const [found] = (await readLookup(token, [saleId])).offers;
+      expect(found?.photos).toEqual(offer?.photos);
+
+      // O declarado é igual ao gerado.
+      for (const variant of photo?.variants ?? []) {
+        const response = await app.inject({ url: new URL(variant.url).pathname });
+        expect(response.statusCode).toBe(200);
+        expect(response.headers["content-type"]).toContain("image/jpeg");
+        const image = jpeg.decode(response.rawPayload);
+        expect({ width: image.width, height: image.height }).toEqual({
+          width: variant.width,
+          height: variant.height,
+        });
+      }
+
+      // Retirada a oferta, a variante some com a original.
+      await withdrawOffer(db, id, saleId);
+      for (const url of [photo?.url, ...(photo?.variants ?? []).map((v) => v.url)]) {
+        const response = await app.inject({ url: new URL(url ?? "").pathname });
+        expect(response.statusCode).toBe(404);
       }
     });
 
@@ -599,18 +734,271 @@ describe("feed do marketplace", async () => {
     });
   });
 
-  describe("contrato", () => {
-    it("o exemplo do OpenAPI segue o schema", () => {
-      expect(Value.Check(Feed, FEED_EXAMPLE)).toBe(true);
+  describe("leitura paginada", () => {
+    /** Publica `count` imóveis com a venda divulgada; devolve os ids das ofertas. */
+    async function seedMany(count: number): Promise<string[]> {
+      const ids: string[] = [];
+      for (let i = 0; i < count; i++) {
+        ids.push((await seedListing({ title: `Imóvel ${i + 1} para o feed` })).saleId);
+      }
+      return ids;
+    }
+
+    const sorted = (ids: string[]) => [...ids].sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));
+
+    it("ler todas as páginas traz cada oferta divulgada uma vez, em ordem crescente de id", async () => {
+      const ids = await seedMany(5);
+      const hidden = await seedListing({ title: "Não divulgada" });
+      const token = await connect();
+      await share(owner, [hidden.saleId], []);
+
+      const first = await readPage(token, { limit: "2" });
+      expect(first.offers).toHaveLength(2);
+      expect(first.nextCursor).toMatch(/^[A-Za-z0-9_-]+$/);
+      expect(first.advertiser.name).toBe("Imobiliária Exemplo");
+      expect(first.version).toBe(FEED_V2_VERSION);
+      expect(first).toHaveProperty("installationVersion");
+
+      const all = await readFeed(token, { limit: 2 });
+      expect(all.offers.map((offer) => offer.id)).toEqual(sorted(ids));
+      expect(all.offers.map((offer) => offer.id)).not.toContain(hidden.saleId);
+
+      // Página do tamanho exato do que falta: a última já vem com nextCursor null.
+      const exact = await readPage(token, { limit: "5" });
+      expect(exact.offers).toHaveLength(5);
+      expect(exact.nextCursor).toBeNull();
+      // Sem limit, o padrão.
+      const whole = await readPage(token);
+      expect(whole.offers).toHaveLength(Math.min(5, FEED_V2_DEFAULT_LIMIT));
+      expect(whole.nextCursor).toBeNull();
+      // limit pode mudar de uma página para a outra.
+      const next = await readPage(token, { limit: "1", cursor: first.nextCursor ?? "" });
+      expect(next.offers.map((offer) => offer.id)).toEqual([sorted(ids)[2]]);
     });
 
-    it("o OpenAPI de docs/api está em dia com o código (npm run feed:openapi)", () => {
-      const file = JSON.parse(
-        readFileSync(new URL("../docs/api/marketplace-feed-v1.openapi.json", import.meta.url), {
-          encoding: "utf8",
-        }),
+    it("sem ofertas, a única página vem vazia e com nextCursor null", async () => {
+      const token = await connect();
+      const body = await readPage(token, { limit: "1" });
+      expect(body.offers).toEqual([]);
+      expect(body.nextCursor).toBeNull();
+    });
+
+    it("editar ou retirar ofertas entre duas páginas não pula nem repete as que continuam", async () => {
+      const ids = sorted(await seedMany(6));
+      const token = await connect();
+      const [read, kept, withdrawn] = [ids[0], ids[3], ids[4]];
+      if (!read || !kept || !withdrawn) throw new Error("ofertas não criadas");
+      const later = new Date(Date.now() + 60_000);
+
+      const all = await readFeed(token, {
+        limit: 2,
+        between: async (index) => {
+          if (index !== 0) return;
+          // Uma já entregue e uma por entregar mudam de preço e de data: na
+          // ordem de publicação, as duas iriam para o começo da lista.
+          for (const id of [read, kept]) {
+            await db
+              .update(offersTable)
+              .set({ priceCents: 70_000_000, publishedAt: later, updatedAt: later })
+              .where(eq(offersTable.id, id));
+          }
+          const [row] = await db.select().from(offersTable).where(eq(offersTable.id, withdrawn));
+          if (!row) throw new Error("oferta sumiu");
+          await withdrawOffer(db, row.propertyId, withdrawn);
+        },
+      });
+
+      const got = all.offers.map((offer) => offer.id);
+      expect(new Set(got).size).toBe(got.length);
+      // Toda oferta que existiu do começo ao fim da leitura veio exatamente uma vez.
+      expect(got).toEqual(ids.filter((id) => id !== withdrawn));
+      expect(all.offers.find((offer) => offer.id === kept)?.priceCents).toBe(70_000_000);
+    });
+
+    it("recusa limit fora da faixa ou não inteiro com 400 invalid_request", async () => {
+      await seedListing();
+      const token = await connect();
+      for (const limit of ["0", String(FEED_V2_MAX_LIMIT + 1), "abc", "1.5", "-1", "", "010"]) {
+        const response = await page(token, { limit });
+        expect(response.statusCode, limit).toBe(400);
+        expect(response.headers["cache-control"]).toBe("no-store");
+        expect(Value.Check(FeedV2Error, response.json())).toBe(true);
+        expect(response.json().error).toBe("invalid_request");
+      }
+      const repeated = await feed(token, {}, "?limit=1&limit=2");
+      expect(repeated.statusCode).toBe(400);
+      expect((await page(token, { limit: String(FEED_V2_MAX_LIMIT) })).statusCode).toBe(200);
+    });
+
+    it("cursor fora do formato é invalid_request; adulterado ou de outra chave, invalid_cursor", async () => {
+      const [id] = await seedMany(3);
+      if (!id) throw new Error("oferta não criada");
+      const token = await connect();
+      const { nextCursor } = await readPage(token, { limit: "1" });
+      if (!nextCursor) throw new Error("sem próxima página");
+
+      for (const cursor of ["", "não+é/base64", "A".repeat(513), "abc=", "a.b"]) {
+        const response = await page(token, { limit: "1", cursor });
+        expect(response.statusCode, cursor).toBe(400);
+        expect(response.json().error, cursor).toBe("invalid_request");
+      }
+      const flipped = `${nextCursor.slice(0, 10)}${nextCursor[10] === "A" ? "B" : "A"}${nextCursor.slice(11)}`;
+      for (const cursor of [
+        flipped,
+        nextCursor.slice(0, -1),
+        `${nextCursor}AA`,
+        "ZXhlbXBsby1kZS1jdXJzb3Itb3BhY28",
+        encodeCursor("outro-segredo-0123456789abcdef0123456789", id),
+        Buffer.from(id).toString("base64url"),
+      ]) {
+        const response = await page(token, { limit: "1", cursor });
+        expect(response.statusCode, cursor).toBe(400);
+        expect(response.json()).toEqual({
+          error: "invalid_cursor",
+          error_description: "O cursor não vale mais. Recomece a leitura completa do início.",
+        });
+      }
+      expect((await page(token, { limit: "1", cursor: nextCursor })).statusCode).toBe(200);
+    });
+
+    it("confere a chave antes do pedido: sem chave válida, 401 mesmo com cursor inválido", async () => {
+      const response = await feed(undefined, {}, "?limit=0&cursor=!!!");
+      expect(response.statusCode).toBe(401);
+      expect(response.headers["www-authenticate"]).toContain("Bearer");
+      expect(response.headers["cache-control"]).toBe("no-store");
+      expect(response.json()).toEqual({ error: "invalid_token" });
+    });
+
+    it("o v1 não é mais servido", async () => {
+      const token = await connect();
+      const response = await app.inject({
+        url: "/api/marketplace/v1/offers",
+        headers: { authorization: `Bearer ${token}` },
+      });
+      expect(response.statusCode).toBe(404);
+    });
+  });
+
+  describe("busca por ids", () => {
+    it("devolve só as ofertas divulgadas pedidas, em ordem crescente de id e uma vez cada", async () => {
+      const a = await seedListing({ title: "Primeira" });
+      const b = await seedListing({ title: "Segunda" });
+      const withdrawn = await seedListing({ title: "Retirada" });
+      const unavailable = await seedListing({ title: "Indisponível" });
+      const hidden = await seedListing({ title: "Não divulgada" });
+      const draft = await createListing(
+        db,
+        { ...apartment, title: "Rascunho" },
+        { purpose: "sale", priceCents: 1_000_000 },
       );
-      expect(file).toEqual(JSON.parse(JSON.stringify(feedOpenApi())));
+      const draftOffer = (await findProperty(db, draft))?.offers[0]?.id;
+      if (!draftOffer) throw new Error("rascunho sem oferta");
+      const token = await connect();
+      await share(owner, [hidden.saleId], []);
+
+      const before = await readLookup(token, [withdrawn.saleId]);
+      expect(before.offers.map((offer) => offer.id)).toEqual([withdrawn.saleId]);
+      await withdrawOffer(db, withdrawn.id, withdrawn.saleId);
+      await setOfferAvailability(db, unavailable.id, unavailable.saleId, false);
+
+      const asked = [
+        b.saleId,
+        withdrawn.saleId,
+        unavailable.saleId,
+        hidden.saleId,
+        draftOffer,
+        randomUUID(),
+        a.saleId,
+        b.saleId,
+      ];
+      const body = await readLookup(token, asked);
+      const expected = [a.saleId, b.saleId].sort((x, y) => (x < y ? -1 : x > y ? 1 : 0));
+      expect(body.offers.map((offer) => offer.id)).toEqual(expected);
+      expect(body.version).toBe(FEED_V2_VERSION);
+      expect(body.advertiser.name).toBe("Imobiliária Exemplo");
+      expect(body).not.toHaveProperty("nextCursor");
+
+      // A mesma montagem da página: a oferta vem igual nas duas rotas.
+      const feedOffers = (await readFeed(token)).offers;
+      expect(body.offers).toEqual(feedOffers.filter((offer) => expected.includes(offer.id)));
+    });
+
+    it("id que não existe não revela nada: a resposta é a mesma de uma oferta retirada", async () => {
+      const { id, saleId } = await seedListing();
+      const token = await connect();
+      await withdrawOffer(db, id, saleId);
+      const withdrawn = await readLookup(token, [saleId]);
+      const unknown = await readLookup(token, [randomUUID()]);
+      expect(withdrawn.offers).toEqual([]);
+      expect(unknown.offers).toEqual([]);
+    });
+
+    it(`aceita até ${FEED_V2_MAX_LOOKUP_IDS} ids e recusa lista vazia, longa ou fora do formato`, async () => {
+      const token = await connect();
+      const many = Array.from({ length: FEED_V2_MAX_LOOKUP_IDS }, () => randomUUID());
+      expect((await lookup(token, many.join(","))).statusCode).toBe(200);
+      for (const ids of [
+        "",
+        [...many, randomUUID()].join(","),
+        "abc",
+        `${randomUUID()},`,
+        `${randomUUID()},,${randomUUID()}`,
+        `${randomUUID()} `,
+      ]) {
+        const response = await lookup(token, encodeURIComponent(ids));
+        expect(response.statusCode, ids).toBe(400);
+        expect(response.headers["cache-control"]).toBe("no-store");
+        expect(response.json()).toEqual({
+          error: "invalid_request",
+          error_description: `ids precisa ter de 1 a ${FEED_V2_MAX_LOOKUP_IDS} ids no formato UUID, separados por vírgula.`,
+        });
+      }
+      const missing = await app.inject({
+        url: FEED_V2_LOOKUP_PATH,
+        headers: { authorization: `Bearer ${token}` },
+      });
+      expect(missing.statusCode).toBe(400);
+      const repeated = await app.inject({
+        url: `${FEED_V2_LOOKUP_PATH}?ids=${randomUUID()}&ids=${randomUUID()}`,
+        headers: { authorization: `Bearer ${token}` },
+      });
+      expect(repeated.statusCode).toBe(400);
+    });
+
+    it("sem chave válida, 401 antes de validar os ids", async () => {
+      for (const ids of ["", "abc", randomUUID()]) {
+        const response = await lookup(undefined, ids);
+        expect(response.statusCode).toBe(401);
+        expect(response.headers["www-authenticate"]).toContain("Bearer");
+        expect(response.json()).toEqual({ error: "invalid_token" });
+      }
+      const revoked = await lookup(`imobiliaria_aberta_feed_${"A".repeat(43)}`, randomUUID());
+      expect(revoked.statusCode).toBe(401);
+    });
+
+    it("páginas e buscas dividem o limite de leituras da chave", async () => {
+      const token = await connect();
+      const other = await connect("Vitrine Exemplo");
+      for (let i = 0; i < FEED_RATE_LIMIT_PER_MINUTE; i++) {
+        const response = i % 2 === 0 ? await feed(token) : await lookup(token, randomUUID());
+        expect(response.statusCode).toBe(200);
+      }
+      expect((await lookup(token, randomUUID())).statusCode).toBe(429);
+      expect((await feed(token)).statusCode).toBe(429);
+      // Cada chave tem o próprio balde.
+      expect((await lookup(other, randomUUID())).statusCode).toBe(200);
+    });
+  });
+
+  describe("contrato", () => {
+    it("o cursor emitido segue o formato do contrato e volta ao mesmo id", () => {
+      const secret = "test-secret-0123456789abcdef0123456789";
+      const id = randomUUID();
+      const cursor = encodeCursor(secret, id);
+      expect(Value.Check(FeedCursor, cursor)).toBe(true);
+      expect(decodeCursor(secret, cursor)).toBe(id);
+      expect(decodeCursor(`${secret}x`, cursor)).toBeNull();
+      expect(decodeCursor(secret, encodeCursor(secret, id.toUpperCase()))).toBe(id);
     });
 
     it("lê a chave só do cabeçalho Bearer", () => {

@@ -16,7 +16,7 @@ description: >
 # ─────────────────────────────────────────────────────────────────────────────
 
 variables:
-  projectName: open-real-estate
+  projectName: imobiliaria-aberta
   nodeVersion: ">=22.12 (local e CI: 24)"
   typescriptVersion: "5.9 (exigido pelo xss-scan do @kitajs/html)"
   fastifyVersion: "5"

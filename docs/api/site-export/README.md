@@ -8,7 +8,7 @@ Um arquivo `.zip` (sem ZIP64, métodos "armazenado" ou "deflate") com:
 
 | Entrada | Conteúdo |
 | --- | --- |
-| `manifest.json` | `format` (`open-real-estate/site-export`), `version` (`MAJOR.MINOR`), `appVersion`, `exportedAt`, `siteName` e as contagens (`$defs.Manifest`). |
+| `manifest.json` | `format` (`imobiliaria-aberta/site-export`; a importação também aceita o anterior à [#327](../../adr/adr-015-identidade-do-projeto.md#troca-dos-identificadores-antigos-327), `open-real-estate/site-export`, e uma instalação anterior à #327 não reconhece o novo), `version` (`MAJOR.MINOR`), `appVersion`, `exportedAt`, `siteName` e as contagens (`$defs.Manifest`). |
 | `data.json` | `site`, `team`, `neighborhoods`, `attributes`, `properties` e, desde a 1.1, `demands` (`$defs.Data`). |
 | `media/<uuid>.<jpg\|png\|webp>` | Arquivo original de cada imagem citada em `data.json` pelo campo `file`. |
 
@@ -39,5 +39,6 @@ Fica de fora: usuários, sessões e passkeys, e-mail de envio, chaves do marketp
 | 1.2 | `videoUrl` e `tourUrl` em cada imóvel, opcionais (#173). |
 | 1.3 | `previousSlugs` em cada bairro, opcional: os endereços antigos da página (#274). |
 | 1.4 | `shareWithAgents` em cada oferta, opcional; ausente vale liberada (#30). |
+| 1.5 | Finalidade `seasonal` (temporada) na oferta e na demanda, e `maxGuests`, `minNights`, `cleaningFeeCents` e `seasonalRules` em cada oferta, opcionais (#241). Uma instalação anterior à 1.5 pula o imóvel com oferta de temporada e a demanda de temporada. |
 
 Um campo novo e opcional sobe o MINOR; a instalação ignora os campos que não conhece. Tirar um campo ou mudar o tipo ou o sentido dele sobe o MAJOR, e a instalação mais antiga recusa o pacote.

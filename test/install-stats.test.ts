@@ -70,11 +70,12 @@ describe("contrato das estatísticas anônimas", () => {
   it("INSTALL_METHOD fora da lista vira unknown, sem impedir a aplicação de iniciar", () => {
     expect(parseInstallMethod("automatic")).toBe("automatic");
     expect(parseInstallMethod(" Manual ")).toBe("manual");
+    expect(parseInstallMethod("docker")).toBe("docker");
     expect(parseInstallMethod("")).toBe("unknown");
     expect(parseInstallMethod("outro")).toBe("unknown");
     expect(parseInstallMethod(undefined)).toBe("unknown");
     const env = {
-      DATABASE_URL: "mysql://u:p@127.0.0.1:3306/ore",
+      DATABASE_URL: "mysql://u:p@127.0.0.1:3306/imobiliaria_aberta",
       BASE_URL: "https://imobiliaria-exemplo.test",
       AUTH_SECRET: "x".repeat(32),
     };
@@ -119,7 +120,7 @@ describe("contrato das estatísticas anônimas", () => {
       { now: NOW, installMethod: "manual", nodeVersion: "22.11.0", appVersion: "1.4.0" },
     );
     expect(stats).toEqual({
-      version: "1.0",
+      version: "1.1",
       installationId: "3f1c2a9e-7b4d-4e8a-9c0f-5a6b7c8d9e0f",
       week: WEEK,
       app: { version: "1.4.0" },
@@ -294,7 +295,7 @@ describe("estatísticas anônimas na instalação", async () => {
     expect(call?.init?.headers).toEqual(STATS_REQUEST_HEADERS);
     expect(call?.init?.headers).toEqual({
       "content-type": "application/json",
-      "user-agent": "open-real-estate",
+      "user-agent": "imobiliaria-aberta",
     });
     expect(call?.init?.redirect).toBe("error");
     expect(call?.init?.credentials).toBe("omit");
@@ -304,7 +305,7 @@ describe("estatísticas anônimas na instalação", async () => {
     const consent = await readConsent(db);
     expect(consent?.choice).toBe("share");
     expect(sent).toMatchObject({
-      version: "1.0",
+      version: "1.1",
       installationId: consent?.choice === "share" ? consent.installationId : "",
       week: WEEK,
       installMethod: "guided",

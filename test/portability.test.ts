@@ -13,6 +13,7 @@ import {
   setResponsibleMember,
 } from "../src/catalog/catalog.js";
 import type { PropertyInput } from "../src/catalog/forms.js";
+import { noConditions } from "../src/catalog/model.js";
 import { addOldSlugs, currentNeighborhoodSlug } from "../src/catalog/neighborhoods.js";
 import { addPhotos, listPhotos } from "../src/catalog/photos.js";
 import {
@@ -36,6 +37,7 @@ import {
   ExportData,
   ExportManifest,
   exportJsonSchema,
+  LEGACY_EXPORT_FORMAT,
   MANIFEST_ENTRY,
 } from "../src/portability/format.js";
 import { writeZip, ZipError, type ZipInput, ZipReader } from "../src/portability/zip.js";
@@ -73,7 +75,7 @@ const demandInput: DemandInput = {
   visibility: "private",
 };
 
-const scratch = () => mkdtempSync(join(tmpdir(), "ore-teste-zip-"));
+const scratch = () => mkdtempSync(join(tmpdir(), "imobiliaria-aberta-teste-zip-"));
 
 async function zipBuffer(entries: ZipInput[]): Promise<Buffer> {
   const parts: Buffer[] = [];
@@ -348,7 +350,8 @@ describe("exportação e importação dos dados do site", async () => {
     return loginWithLink(target.app, target.mailer, users.owner.email);
   }
 
-  const leftovers = () => readdirSync(tmpdir()).filter((name) => name.startsWith("ore-envio-"));
+  const leftovers = () =>
+    readdirSync(tmpdir()).filter((name) => name.startsWith("imobiliaria-aberta-envio-"));
 
   it("leva um conjunto fictício para outra instalação com os dados previstos", async () => {
     const seeded = await seedSource(sourceStorage);
@@ -371,7 +374,7 @@ describe("exportação e importação dos dados do site", async () => {
     expect(Value.Check(ExportData, data)).toBe(true);
     expect(manifest).toMatchObject({
       format: EXPORT_FORMAT,
-      version: "1.4",
+      version: "1.5",
       siteName: "Imobiliária Exemplo",
       counts: {
         properties: 2,
@@ -511,6 +514,74 @@ describe("exportação e importação dos dados do site", async () => {
     expect(page.body).toContain("Casa com quintal perto da praia");
   });
 
+  it("leva a temporada com a hospedagem e pula a publicada sem hóspedes (#241)", async () => {
+    const id = await createListing(db, propertyInput({ title: "Casa de temporada" }), {
+      purpose: "seasonal",
+      priceCents: 50_000,
+      terms: {
+        condoFeeCents: null,
+        iptuCents: null,
+        iptuPeriod: "month",
+        conditions: { ...noConditions(), acceptsPets: true },
+        seasonal: {
+          maxGuests: 8,
+          minNights: 3,
+          cleaningFeeCents: 20_000,
+          rules: "Feriados: 4 noites.",
+        },
+      },
+    });
+    const offerId = (await findProperty(db, id))?.offers[0]?.id;
+    if (!offerId) throw new Error("sem oferta");
+    expect(await publishOffer(db, id, offerId)).toBe("changed");
+    // Publicada sem hóspedes por fora do painel (pacote editado à mão, por exemplo).
+    const bare = await createListing(db, propertyInput({ title: "Casa sem hóspedes" }), {
+      purpose: "seasonal",
+      priceCents: 40_000,
+    });
+    await db
+      .update(offers)
+      .set({ status: "published", publishedAt: new Date() })
+      .where(eq(offers.propertyId, bare));
+
+    const sourceJar = await loginWithLink(source.app, source.mailer, users.owner.email);
+    const archive = (await exportFrom(sourceJar)).rawPayload;
+    const zip = await openZip(archive);
+    const data = JSON.parse(String(await zip.read(DATA_ENTRY, 10_000_000)));
+    await zip.close();
+    expect(Value.Check(ExportData, data)).toBe(true);
+    const exported = data.properties.find((item: { id: string }) => item.id === id).offers[0];
+    expect(exported).toMatchObject({
+      purpose: "seasonal",
+      priceCents: 50_000,
+      maxGuests: 8,
+      minNights: 3,
+      cleaningFeeCents: 20_000,
+      seasonalRules: "Feriados: 4 noites.",
+    });
+
+    const jar = await freshTarget();
+    const imported = await postImport(target.app, jar, archive);
+    expect(imported.statusCode).toBe(200);
+    expect(imported.body).toContain(
+      "a oferta de temporada publicada não tem o máximo de hóspedes.",
+    );
+    expect((await findProperty(db, id))?.offers[0]).toMatchObject({
+      purpose: "seasonal",
+      status: "published",
+      maxGuests: 8,
+      minNights: 3,
+      cleaningFeeCents: 20_000,
+      seasonalRules: "Feriados: 4 noites.",
+      acceptsPets: true,
+      condoFeeCents: null,
+    });
+    // O imóvel entra; a oferta recusada fica de fora.
+    expect((await findProperty(db, bare))?.offers).toEqual([]);
+    const page = await target.app.inject({ url: `/imoveis/${id}` });
+    expect(page.body.replace(/\u00a0/g, " ")).toContain("R$ 500,00");
+  });
+
   it("importar de novo pula o que já existe e lista os registros ignorados", async () => {
     await seedSource(sourceStorage);
     const sourceJar = await loginWithLink(source.app, source.mailer, users.owner.email);
@@ -638,7 +709,8 @@ describe("exportação e importação dos dados do site", async () => {
       { name: DATA_ENTRY, data: Buffer.from(JSON.stringify(data)), compress: true },
       {
         name: MANIFEST_ENTRY,
-        data: Buffer.from(JSON.stringify({ format: EXPORT_FORMAT, version: "1.7" })),
+        // Pacote com o formato anterior à troca do nome (#327): continua aceito.
+        data: Buffer.from(JSON.stringify({ format: LEGACY_EXPORT_FORMAT, version: "1.7" })),
       },
     ]);
     const jar = await freshTarget();
@@ -678,6 +750,16 @@ describe("exportação e importação dos dados do site", async () => {
     [
       "sem manifest",
       [{ name: DATA_ENTRY, data: Buffer.from("{}") }],
+      "O ZIP não é uma exportação da Imobiliária Aberta",
+    ],
+    [
+      "formato desconhecido",
+      [
+        {
+          name: MANIFEST_ENTRY,
+          data: Buffer.from('{"format":"outro/site-export","version":"1.0"}'),
+        },
+      ],
       "O ZIP não é uma exportação da Imobiliária Aberta",
     ],
     [

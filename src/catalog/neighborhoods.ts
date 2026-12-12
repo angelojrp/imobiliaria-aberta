@@ -10,6 +10,7 @@ import {
   offers,
   properties,
 } from "../db/schema.js";
+import { recordPropertyChanges } from "../marketplace/notice-marks.js";
 import {
   NEIGHBORHOOD_PRECISIONS,
   NEIGHBORHOOD_SLUG_MAX,
@@ -291,8 +292,9 @@ export async function createNeighborhood(
 
 /**
  * Muda o nome e o texto do bairro; o município não muda. O endereço da página
- * acompanha o nome, e o anterior passa a redirecionar para ele (#274). Retorna
- * false se o bairro não existir.
+ * acompanha o nome, e o anterior passa a redirecionar para ele (#274). O nome
+ * é dado do imóvel no feed: com ele, a data de alteração dos imóveis do
+ * bairro acompanha (#375). Retorna false se o bairro não existir.
  */
 export async function updateNeighborhood(
   db: Database,
@@ -309,11 +311,18 @@ export async function updateNeighborhood(
         input.name === current.name
           ? current.slug
           : freeSlug(await takenSlugs(tx, id), input.name, current.city);
+      const now = new Date();
       const [result] = await tx
         .update(neighborhoods)
-        .set({ name: input.name, description: input.description, slug, updatedAt: new Date() })
+        .set({ name: input.name, description: input.description, slug, updatedAt: now })
         .where(eq(neighborhoods.id, id));
       if (result.affectedRows === 0) return false;
+      if (input.name !== current.name) {
+        await tx
+          .update(properties)
+          .set({ updatedAt: now })
+          .where(eq(properties.neighborhoodId, id));
+      }
       if (slug !== current.slug) {
         await keepOldSlug(tx, current.slug, id);
         await tx.delete(neighborhoodSlugs).where(eq(neighborhoodSlugs.slug, slug));
@@ -554,8 +563,9 @@ export async function legacyNeighborhoodOf(db: Database, propertyId: string): Pr
  *
  * Roda depois das migrações, quando o dono escolhe a UF padrão (que liga
  * municípios) e depois de salvar um imóvel. Só mexe no que está pendente, então
- * rodar de novo não muda nada. Não altera a data de alteração do imóvel.
- * Retorna quantos imóveis foram ligados.
+ * rodar de novo não muda nada. Não altera a data de alteração do imóvel; por
+ * isso registra as ofertas dos imóveis ligados para o aviso de mudança ao
+ * marketplace (#375). Retorna quantos imóveis foram ligados.
  */
 export async function linkLegacyNeighborhoods(db: Database): Promise<number> {
   const pending = await db
@@ -579,7 +589,7 @@ export async function linkLegacyNeighborhoods(db: Database): Promise<number> {
     .from(neighborhoods)) {
     known.set(key(row.cityCode, row.name), row.id);
   }
-  let linked = 0;
+  const linked: string[] = [];
   for (const property of pending) {
     const name = property.text.trim().replace(/\s+/g, " ").slice(0, NEIGHBORHOOD_NAME_MAX);
     if (!normalizeSearchText(name)) continue;
@@ -604,9 +614,10 @@ export async function linkLegacyNeighborhoods(db: Database): Promise<number> {
       .update(properties)
       .set({ neighborhoodId, neighborhood: "" })
       .where(and(eq(properties.id, property.id), pendingNeighborhood));
-    linked += result.affectedRows;
+    if (result.affectedRows > 0) linked.push(property.id);
   }
-  return linked;
+  await recordPropertyChanges(db, linked);
+  return linked.length;
 }
 
 /**

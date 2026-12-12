@@ -1,4 +1,4 @@
-import { ALERT_CONSENT_TEXT, type AlertFormErrors } from "../alerts/model.js";
+import { ALERT_CONSENT_TEXT, type AlertFormErrors, unsavedFilterLabels } from "../alerts/model.js";
 import { HONEYPOT_FIELD } from "../contacts/form-guard.js";
 import { CsrfField } from "./forms.js";
 import { Icon } from "./icons.js";
@@ -27,6 +27,11 @@ export type AlertFormState =
       criteria: string[];
       /** Volta à busca, para ajustar os critérios. */
       adjustUrl: string;
+      /**
+       * Filtros da busca que o alerta não guarda (#235), na querystring de
+       * parseAlertCarry: o bloco avisa quais são e os devolve ao servidor.
+       */
+      carry: string;
       values?: { email: string; consent: boolean };
       errors?: AlertFormErrors;
     }
@@ -90,6 +95,7 @@ export function AlertBlock({
   }
   const { search, values, errors = {} } = state;
   const hasErrors = Object.keys(errors).length > 0;
+  const unsaved = unsavedFilterLabels(state.carry);
   const invalid = (field: keyof AlertFormErrors) => (errors[field] ? "true" : undefined);
   return (
     <section class="box stack alert-req" id={ALERT_FORM_ID} aria-labelledby="alerta-h">
@@ -115,6 +121,7 @@ export function AlertBlock({
         <input type="hidden" name="local" value={search.local} />
         <input type="hidden" name="bairro" value={search.bairro} />
         <input type="hidden" name="preco" value={search.preco} />
+        {state.carry ? <input type="hidden" name="busca" value={state.carry} /> : ""}
         <div class="hp" aria-hidden="true">
           <label>
             Deixe este campo em branco
@@ -130,6 +137,16 @@ export function AlertBlock({
               </li>
             ))}
           </ul>
+          {unsaved.length > 0 ? (
+            <p class="alert alert-info small" role="note">
+              <Icon name="info" />
+              <span safe>
+                {`O alerta ainda não guarda: ${unsaved.join(", ")}. Você será avisado dos imóveis novos que combinarem com os outros critérios.`}
+              </span>
+            </p>
+          ) : (
+            ""
+          )}
           <a class="small" href={state.adjustUrl}>
             Ajustar critérios
           </a>

@@ -1,9 +1,10 @@
 import { OFFER_PURPOSE_LABELS, type OfferPurpose } from "../catalog/model.js";
+import { CONTACT_ALERT_SECTION } from "../contacts/model.js";
 import { MAX_STALE_DAYS, MIN_STALE_DAYS, plural } from "../pending/model.js";
 import type { PendingGroup, PendingItem } from "../pending/pending.js";
 import { CsrfField, Section } from "./forms.js";
 import { Icon } from "./icons.js";
-import { Chip } from "./panel.js";
+import { Chip, PUSH_PATH } from "./panel.js";
 
 /**
  * Pendências do Início do painel e preferências ligadas a elas (#156, #254). Cada grupo tem um título, a contagem e as linhas com a ação que
@@ -14,7 +15,28 @@ import { Chip } from "./panel.js";
 export const UNAVAILABLE_TITLE = "Não está mais disponível?";
 export const UNAVAILABLE_CONFIRM = "Tirar do site";
 export const unavailableText = (title: string, purpose: OfferPurpose) =>
-  `A oferta de ${OFFER_PURPOSE_LABELS[purpose].toLocaleLowerCase("pt-BR")} de “${title}” sai do site. Se ela voltar, é só marcar como disponível na página do imóvel.`;
+  purpose === "seasonal"
+    ? `A oferta de temporada de “${title}” sai do site. Use só quando o imóvel deixar de ser anunciado para temporada: datas ocupadas não tiram o anúncio do ar. Se ele voltar, é só marcar como disponível na página do imóvel.`
+    : `A oferta de ${OFFER_PURPOSE_LABELS[purpose].toLocaleLowerCase("pt-BR")} de “${title}” sai do site. Se ela voltar, é só marcar como disponível na página do imóvel.`;
+
+/**
+ * Textos da marca de disponibilidade por finalidade. Na temporada (#241), a
+ * marca diz se o imóvel ainda é anunciado, não se há datas livres: o site não
+ * controla calendário nem reservas.
+ */
+export function availabilityTexts(purpose: OfferPurpose): {
+  title: string;
+  keep: string;
+  drop: string;
+} {
+  return purpose === "seasonal"
+    ? {
+        title: "Não anuncia mais para temporada?",
+        keep: "Continua anunciado",
+        drop: "Não anuncia mais",
+      }
+    : { title: UNAVAILABLE_TITLE, keep: "Continua disponível", drop: "Não está mais disponível" };
+}
 
 /** Quantos itens cada pendência mostra; os outros abrem pelo link "e mais N". */
 export const PENDING_LIMIT = 5;
@@ -51,6 +73,7 @@ function ItemAction({
   if (group.kind === "stale-offer") {
     const offer = `/painel/imoveis/${item.propertyId}/ofertas/${item.offerId}`;
     const name = `${item.title}, ${OFFER_PURPOSE_LABELS[item.purpose]}`;
+    const texts = availabilityTexts(item.purpose);
     return (
       <div class="pending-acts">
         <form method="post" action={`${offer}/disponivel`} class="inline">
@@ -59,23 +82,24 @@ function ItemAction({
           <button
             type="submit"
             class="btn btn-secondary btn-sm"
-            aria-label={`Continua disponível: ${name}`}
+            aria-label={`${texts.keep}: ${name}`}
           >
             <Icon name="check" size={16} />
-            Continua disponível
+            <span safe>{texts.keep}</span>
           </button>
         </form>
         <a
           class="btn btn-secondary btn-sm"
           href={`${offer}/indisponivel?voltar=inicio`}
-          aria-label={`Não está mais disponível: ${name}`}
-          data-confirm={UNAVAILABLE_TITLE}
+          aria-label={`${texts.drop}: ${name}`}
+          data-confirm={texts.title}
           data-confirm-text={unavailableText(item.title, item.purpose)}
           data-confirm-action={`${offer}/indisponivel?voltar=inicio`}
           data-confirm-label={UNAVAILABLE_CONFIRM}
           data-csrf={csrf}
+          safe
         >
-          Não está mais disponível
+          {texts.drop}
         </a>
       </div>
     );
@@ -205,6 +229,69 @@ export function DigestSection({
         <label class="check">
           <input type="checkbox" name="receber" value="1" checked={enabled} />
           <span>Receber o resumo semanal</span>
+        </label>
+        <button type="submit" class="btn btn-secondary btn-sm">
+          Salvar
+        </button>
+      </form>
+    </Section>
+  );
+}
+
+const devicesText = (total: number) =>
+  total === 0
+    ? "Nenhum aparelho ativado."
+    : total === 1
+      ? "1 aparelho ativado."
+      : `${total} aparelhos ativados.`;
+
+/** Aviso de contato novo por e-mail (#232) e no celular (#234), em Minha conta. */
+export function ContactAlertSection({
+  enabled,
+  emailConfigured,
+  isOwner,
+  pushDevices,
+  csrf,
+}: {
+  enabled: boolean;
+  emailConfigured: boolean;
+  isOwner: boolean;
+  /** Aparelhos em que a pessoa ativou a notificação. */
+  pushDevices: number;
+  csrf: string;
+}): JSX.Element {
+  return (
+    <Section title="Avisos de contato novo" id={CONTACT_ALERT_SECTION}>
+      <p class="small t2">
+        {isOwner
+          ? "Um aviso a cada pedido do site que não tem corretor com acesso ao painel, por e-mail e no celular."
+          : "Um aviso a cada pedido do site atribuído a você, por e-mail e no celular."}{" "}
+        O aviso diz o tipo do pedido e o imóvel; os dados de quem pediu ficam só no painel.
+      </p>
+      <div class="row" data-push-shortcut>
+        <a class="btn btn-secondary btn-sm" href={PUSH_PATH}>
+          <Icon name="phone" />
+          Avisos no celular
+        </a>
+        <span class="small t2" safe>
+          {devicesText(pushDevices)}
+        </span>
+      </div>
+      {emailConfigured || isOwner ? (
+        ""
+      ) : (
+        <div class="alert alert-warn" role="status" data-contact-alert-no-email>
+          <Icon name="alert" />
+          <span>
+            Sem o e-mail de envio, o aviso por e-mail não sai. Os contatos continuam no painel.
+          </span>
+        </div>
+      )}
+      <form method="post" action="/painel/avisos-de-contato" class="pn-form">
+        <CsrfField token={csrf} />
+        <label class="check">
+          <input type="checkbox" name="email" value="1" checked={enabled} />
+          <span>Receber por e-mail</span>
         </label>
         <button type="submit" class="btn btn-secondary btn-sm">
           Salvar

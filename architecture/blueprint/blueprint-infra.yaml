@@ -9,10 +9,12 @@ decisions:
   - ../../docs/adr/adr-005-licenca-do-projeto.md
   - ../../docs/adr/adr-009-wizard-de-instalacao.md
   - ../../docs/adr/adr-015-identidade-do-projeto.md
+  - ../../docs/adr/adr-020-instalacao-por-docker-compose.md
 
 description: >
-  Escopo infra: requisitos de hospedagem, build e inicialização, ambiente
-  local, tarefas, CI, atualização e wizard de instalação. Provedores não são
+  Escopo infra: requisitos de hospedagem, build e inicialização, instalação
+  por Docker num servidor próprio (ADR-020), ambiente local, tarefas, CI,
+  atualização e wizard de instalação. Provedores não são
   citados pelo nome, exceto no plano de referência (reference_plan) e na
   interface e nos adaptadores do wizard (installation_wizard, ADR-009).
 
@@ -46,6 +48,7 @@ hosting_requirements:
   rules:
     - "Documentação descreve requisitos, nunca nomes de provedores, exceto em reference_plan, em installation_wizard.provider_names_allowed_in (ADR-009) e em hosting_affiliate.provider_name_allowed_in (ADR-016)."
     - "Requisito novo ou alterado entra no README, no roteiro de instalação e nas verificações do instalador (src/installer/environment.ts) no mesmo PR."
+    - "A hospedagem compartilhada é o caminho recomendado ao corretor; a instalação por Docker num servidor próprio (docker_installation, ADR-020) é a segunda forma suportada."
   reference_plan: # ADR-002, Plano de referência. Parâmetro de recursos, não exigência.
     provider: Hostinger
     plan: "Hospedagem de aplicações web, plano Unlimited"
@@ -76,7 +79,10 @@ hosting_requirements:
 # ─────────────────────────────────────────────────────────────────────────────
 
 root_layout:
-  - "compose.yaml — serviços db (MySQL/MariaDB) e app (Node 24)"
+  - "compose.dev.yaml — ambiente local: serviços db (MySQL/MariaDB) e app (Node 24); o Makefile o usa por padrão"
+  - "docker-compose.yml — instalação por Docker num VPS (ADR-020): app (imagem publicada), db e proxy com HTTPS; funciona sozinho"
+  - "Dockerfile e .dockerignore — imagem de produção publicada no GHCR (ADR-020)"
+  - "docker/compose.smoke.yaml — ajustes do teste de fumaça sobre o docker-compose.yml (imagem local e porta do HTTPS)"
   - "docker/mysql-init/ — cria o banco de testes (carregado pelo entrypoint do banco)"
   - "Makefile — fonte única dos comandos; o CI chama os mesmos alvos"
   - ".env.example — todas as variáveis, valores fictícios"
@@ -99,11 +105,14 @@ root_layout:
   - "scripts/release-zip.sh — monta e testa o ZIP da versão (release.yml)"
   - "scripts/demo-branch.sh — cria o commit da branch demo (release.yml, ADR-017)"
   - "scripts/check-require.cjs — carrega dist/ com require() (sem top-level await)"
+  - "scripts/docker-smoke.sh — teste de fumaça do docker-compose.yml de produção (make docker-smoke, ci.yml e release.yml)"
+  - "scripts/prune-production.cjs — deixa na imagem só as dependências que a produção alcança (Dockerfile)"
   - "scripts/check-licenses.cjs — licenças das dependências (dependency_licenses) e dos arquivos de terceiros em assets/ (fonte e ícones, ADR-008) e site/ (fonte e ícones, ADR-015): licença ao lado e aviso no NOTICE"
   - "LICENSE e NOTICE — Apache-2.0 (ADR-005)"
 
 local_environment:
   tool: docker compose
+  file: "compose.dev.yaml (COMPOSE ?= docker compose -f compose.dev.yaml no Makefile); o docker-compose.yml da raiz é o de produção"
   services:
     db:
       image: "${DB_IMAGE}, padrão mysql:8.4; alternativa mariadb:11.4"
@@ -118,6 +127,7 @@ local_environment:
     - "Portas publicadas só em 127.0.0.1."
     - "Segredos só no .env, que não é versionado."
     - "Nada roda no host além de docker e make."
+    - "Comando direto do Compose no ambiente local leva -f compose.dev.yaml: sem ele, o Compose lê o docker-compose.yml de produção."
 
 tasks:
   runner: make
@@ -133,11 +143,13 @@ tasks:
     build: "tsc -p tsconfig.build.json."
     require-check: "Carrega dist/ com require(), como o carregador da hospedagem."
     license-check: "Licenças do package-lock.json contra dependency_licenses, e licença e NOTICE dos arquivos de terceiros em assets/ e site/."
-    version-check: "Mesma versão no package.json, no package-lock.json e no .release-please-manifest.json."
+    version-check: "Mesma versão no package.json, no package-lock.json, no .release-please-manifest.json e na imagem do docker-compose.yml."
     commit-check: "Padrão de commits em COMMIT_RANGE (padrão origin/develop..HEAD) e de PR_TITLE."
     release-notes: "Notas da release TAG (arquivo BODY do release-please) com Segurança, Migrações e Configuração; usado pelo release.yml."
     docs-check: "Links, âncoras e caminhos da documentação e da landing page (site/)."
     verify: "install, license-check, version-check, typecheck, lint, xss, build, require-check, migrate, test e docs-check."
+    docker-build: "Monta a imagem de produção (Dockerfile) como IMAGE (padrão imobiliaria-aberta:local)."
+    docker-smoke: "docker-build e scripts/docker-smoke.sh: docker-compose.yml de produção com IMAGE; fora do verify, roda no job docker do CI."
 
 dependency_licenses:
   project: Apache-2.0
@@ -169,11 +181,12 @@ ci:
     - { arch: amd64, db: "mysql:8.4" }
     - { arch: arm64, db: "mysql:8.4" }
     - { arch: amd64, db: "mariadb:11.4" }
+  docker_job: "job docker do ci.yml, em amd64 e arm64: make docker-smoke (imagem montada na arquitetura do runner)"
   commits_workflow: ../../.github/workflows/commits.yml
   release_workflow: ../../.github/workflows/release.yml
   wizard_workflow: ../../.github/workflows/wizard.yml
   rules:
-    - "Qualquer falha de make verify bloqueia o PR."
+    - "Qualquer falha de make verify ou do job docker bloqueia o PR."
     - "main e develop só aceitam código por PR, sem exceções; os workflows abrem PRs (release e back-merge), mas não fazem push nelas."
     - "PRs abertos pelo GITHUB_TOKEN não disparam o CI sozinhos; o CI é disparado à mão na branch do PR."
     - "commits.yml confere os commits que não são merge e o título do PR; o título não é conferido quando a origem é wip/* ou develop."
@@ -199,7 +212,7 @@ updates:
     interval: "24 h depois de uma consulta bem-sucedida; 1 h depois de uma falha"
     timeout_ms: 3000
     cache: "app_settings, chave updates.check (sobrevive à suspensão do processo)"
-    request: "GET sem cookies nem dados do site; User-Agent open-real-estate/<versão>; sem seguir redirecionamentos"
+    request: "GET sem cookies nem dados do site; User-Agent imobiliaria-aberta/<versão>; sem seguir redirecionamentos"
   rules:
     - "Atualização pelo mesmo caminho do deploy (Git ou ZIP); migrações aplicadas na inicialização."
     - "Painel avisa quando há versão nova, destacando correções de segurança."
@@ -236,15 +249,15 @@ releases:
     promote: "PR develop → main com merge commit"
     release_pr: "a cada push na main, o release-please abre ou atualiza o PR de release (versões e CHANGELOG.md)"
     release: "mesclar o PR de release cria a tag e a release em rascunho (draft, force-tag-creation)"
-    publish: "jobs zip e publicar no mesmo workflow: ZIP testado, seções das notas, anexo e saída do rascunho"
+    publish: "jobs zip, imagem e publicar no mesmo workflow: ZIP testado, imagem testada pelo docker-compose.yml e publicada no GHCR, seções das notas, anexo e saída do rascunho (só com o ZIP e a imagem prontos)"
     back_merge: "PR main → develop com o commit de release, mesclado com merge commit"
     manual: "workflow_dispatch: sem tag, só monta o ZIP como artefato; com tag, conclui a release em rascunho"
   artifact:
-    name: "open-real-estate-vX.Y.Z.zip"
+    name: "imobiliaria-aberta-vX.Y.Z.zip (open-real-estate-vX.Y.Z.zip nas versões publicadas antes da #327)"
     content: "git archive da tag: código-fonte com os arquivos na raiz; a hospedagem instala e faz o build"
     check: "npm ci, npm run build e check:require no ZIP antes de publicar"
   rules:
-    - "Ninguém edita as versões à mão; make version-check (no verify) falha se elas divergirem."
+    - "Ninguém edita as versões à mão; make version-check (no verify) falha se elas divergirem. A imagem do docker-compose.yml muda pelo release-please (extra-files, marca x-release-please-version)."
     - "O painel ignora rascunhos: a versão só aparece para os sites com o ZIP anexado e as notas completas."
     - "Back-merge e PRs develop → main com merge commit, nunca squash."
     - "A opção do repositório que permite ao GitHub Actions criar PRs precisa estar ligada."
@@ -263,7 +276,7 @@ installation_wizard:
     url: "https://angelojrp.github.io/imobiliaria-aberta/wizard/"
     workflow: ../../.github/workflows/wizard.yml
     source: "sempre a main; a cada push que muda site/ ou wizard/ e ao fim do release.yml; o mesmo pacote leva a landing page na raiz (landing_page)"
-    release_info: "release.json gravado na publicação ({repository, tag, dist}) para o link direto do ZIP; dist só quando a branch dist tem o ZIP da tag; releases: lista das versões publicadas (sem rascunhos nem pré-releases, da mais nova para a mais antiga) com {tag, migrations, config, security, notes}, cada marca verdadeira quando as notas têm a seção de título exato Migrações, Configuração ou Segurança (scripts/release/marks.ts); versão sem as seções sai com as três falsas; notes.migrations e notes.config: linhas não vazias de cada seção, até o próximo título (até 30, de até 500 caracteres), para o roteiro guiado de atualização"
+    release_info: "release.json gravado na publicação ({repository, tag, dist}) para o link direto do ZIP; dist só quando a branch dist tem o ZIP da tag; releases: lista das versões publicadas (sem rascunhos nem pré-releases, da mais nova para a mais antiga) com {tag, migrations, config, security, notes, zip}, cada marca verdadeira quando as notas têm a seção de título exato Migrações, Configuração ou Segurança (scripts/release/marks.ts); versão sem as seções sai com as três falsas; notes.migrations e notes.config: linhas não vazias de cada seção, até o próximo título (até 30, de até 500 caracteres), para o roteiro guiado de atualização; zip: nome do ZIP anexado à release (imobiliaria-aberta-vX.Y.Z.zip ou, antes da #327, open-real-estate-vX.Y.Z.zip), ausente se a release não tem o ZIP; sem ele, o wizard usa o nome antigo"
     repository_settings: "Pages com fonte GitHub Actions; ambiente github-pages aceitando main e develop"
   build: "Nenhum: HTML, CSS e módulos JS servidos como estão, sem dependências; wizard/lib e wizard/providers com // @ts-check (allowJs no tsconfig)"
   guided_steps:
@@ -282,7 +295,7 @@ installation_wizard:
     - "test/wizard-automatic.test.ts: caminho automático contra a API simulada (test/fixtures/fake-hosting-api.ts, respostas da #105 com dados fictícios): instalação do zero, endereço com site bloqueado, token só no Authorization da API, retomada sem refazer etapas, desfazer sem tocar no site principal, pasta nova a cada clone, retomada com build começado na versão dele, alerta de inicialização lenta como aviso e nova conferência só com erros novos; e-mail de envio: caixa criada e SMTP gravado com e-mail ativo, etapa pulada sem e-mail ativo, pendente, sem permissão ou no endereço temporário, caixa existente nunca usada nem apagada, senha da caixa trocada ao retomar e fora do progresso, do registro e do resumo"
   runtime: "Só no navegador do corretor, sem servidor do projeto. Se a API de um provedor recusar o navegador (CORS), o caminho automático dele roda num executável local com o mesmo adaptador; proxy do projeto não é opção."
   ends_at: "/instalar do site, único lugar onde o primeiro dono é criado"
-  release_source: "open-real-estate-vX.Y.Z.zip da release mais recente (releases.artifact); não depende de conectar o GitHub ao painel. No automático, a hospedagem clona por HTTPS a branch pública dist (commit único com o ZIP da versão e o da anterior, gravado pelo release.yml; retomada sem build começado passa para a versão atual) numa pasta nova a cada clone (numa pasta já clonada a hospedagem faz git pull, que falha com a branch regravada, #118) e faz o build do ZIP clonado: o navegador não envia nem baixa o arquivo (CORS, #105)"
+  release_source: "ZIP da release mais recente (releases.artifact), com o nome dado pelo campo zip de cada versão do release.json (lido dos arquivos da release; sem ele, o nome antigo); não depende de conectar o GitHub ao painel. No automático, a hospedagem clona por HTTPS a branch pública dist (commit único com o ZIP da versão e o da anterior, gravado pelo release.yml; retomada sem build começado passa para a versão atual) numa pasta nova a cada clone (numa pasta já clonada a hospedagem faz git pull, que falha com a branch regravada, #118) e faz o build do ZIP clonado: o navegador não envia nem baixa o arquivo (CORS, #105)"
   adapters:
     path: "wizard/providers/<id>/"
     modes:
@@ -297,7 +310,7 @@ installation_wizard:
     issue: 133
     entry: "Tela inicial: Atualizar um site já instalado; depois a escolha do provedor (automático só nos adaptadores com automatic.update; os outros seguem o roteiro guiado, guided_update)"
     contract: "AutomaticAdapter.update em wizard/providers/contract.js: readSites (sites com aplicação Node.js montada e a versão no ar), steps (sem undo) e details"
-    installed_version: "Do ZIP (open-real-estate-vX.Y.Z.zip) do último build concluído, pela data de criação; sem a versão no nome, o corretor digita a do rodapé do painel"
+    installed_version: "Do ZIP (imobiliaria-aberta-vX.Y.Z.zip ou o antigo open-real-estate-vX.Y.Z.zip) do último build concluído, pela data de criação; sem a versão no nome, o corretor digita a do rodapé do painel"
     review: "wizard/lib/releases.js: versões depois da instalada até a nova, com as marcas do release.json e o link das notas"
     rules:
       - "Só versões de baixo impacto: se alguma versão do intervalo tiver migrations ou config, o botão de atualizar não aparece e a tela leva ao roteiro guiado (guided_update), com backup obrigatório."
@@ -329,7 +342,7 @@ installation_wizard:
     contract: "AutomaticAdapter.update.rollbackSteps e rollbackDetails; InstalledSite.assistant e InstalledSite.previous; AutoProgress.toArchive"
     review: "wizard/lib/releases.js, reviewRollback: versões depois da anterior até a no ar"
     rules:
-      - "A opção só aparece se a versão no ar foi montada pelo assistente (ZIP em ore-release-vX.Y.Z-<6 letras>/open-real-estate-vX.Y.Z.zip) e há versão anterior: o build concluído mais recente, mais velho que o no ar, de versão menor."
+      - "A opção só aparece se a versão no ar foi montada pelo assistente (ZIP em imobiliaria-aberta-vX.Y.Z-<6 letras>/ ou, antes da #327, em ore-release-vX.Y.Z-<6 letras>/, com qualquer um dos dois nomes de ZIP) e há versão anterior: o build concluído mais recente, mais velho que o no ar, de versão menor."
       - "Só migrations no intervalo bloqueia a volta; config não bloqueia. Lista de versões ausente, sem a versão no ar ou com marca não booleana: tratada como bloqueio, e a tela aponta o roteiro, que pede a restauração do backup do banco."
       - "Build da versão anterior: ZIP da pasta que a atualização deixou no site (toArchive) e as opções do último build concluído. Se a hospedagem recusar o pedido ou o build falhar, esquece a pasta e clona a branch dist numa pasta nova; sem a versão na dist, falha com a versão atual no ar e aponta o roteiro."
       - "Antes de começar, relê o último build concluído; se a versão no ar mudou desde a revisão, para e pede nova revisão."
@@ -361,7 +374,7 @@ project_brand:
   guide: ../../docs/design/marca-do-projeto.md
   location: "site/ — brand/ (SVGs), icons/, favicon, og-image.png, tokens.css e fonts/; export-ignore no .gitattributes"
   rules:
-    - "Textos novos usam o nome Imobiliária Aberta e dizem que é um software. Identificadores gravados em dados ou usados em criptografia continuam open-real-estate, assim como o nome do ZIP e o User-Agent (lista no ADR-015, #220; conferidos em test/project-name.test.ts)."
+    - "Textos novos usam o nome Imobiliária Aberta e dizem que é um software. Nenhum identificador novo usa open-real-estate nem a sigla ORE: o espaço de nomes é imobiliaria-aberta, e prefixos curtos não usam a sigla IA. O nome antigo só fica em constantes de leitura (LEGACY_*) do que um site já tem: salt HKDF, formato v1 de encryptSecret, formatos da exportação e das Novidades, ZIP e pasta do instalador, chaves do navegador (lista no ADR-015, #327; conferidos em test/project-name.test.ts)."
     - "Logo, cores e fonte só na landing page; os sites instalados seguem o ADR-008, e o wizard mantém o próprio visual."
     - "Cor, fonte, espaço, raio e sombra da landing só pelos tokens de site/tokens.css."
     - "Par novo de texto e fundo entra em test/site-brand.test.ts (contraste AA)."
@@ -394,9 +407,16 @@ hosting_affiliate:
   provider_name_allowed_in:
     - "landing page (site/), seção 'O que contratar'"
     - "landing page (site/), seção do instalador, junto da hospedagem com instalação automática"
+    - "README, seção 'Instalar com Docker (VPS)': um botão de instalação de provedor de VPS (revisão de 2026-12-10 do ADR-016), só depois da prova no VPS (ADR-020)"
   eligible_provider: "com adaptador automático no wizard validado até o /instalar"
   url: "variável de repositório HOSTING_AFFILIATE_URL do GitHub Actions, inserida na publicação; nunca em arquivo do repositório (testes e exemplos com endereço fictício)"
   without_url: "página sem o link, sem o nome do provedor e sem o aviso de comissão; o texto genérico continua"
+  readme_button:
+    status: "pendente: entra depois da imagem publicada e da prova num VPS real (ADR-020)"
+    rules:
+      - "Rótulo visível 'link de afiliado' ao lado e a frase 'funciona em qualquer VPS com Docker', com o link para o guia do VPS."
+      - "A URL fica no README (sem etapa de publicação); sem script, pixel nem imagem de rastreamento, e a imagem do botão, se houver, no repositório."
+      - "Sem superlativo, comparação nem preço; botão que deixa de abrir a instalação sai num PR."
   rules:
     - 'Link com o rótulo visível ''link de afiliado'' ao lado e rel="sponsored"; rodapé explica que o projeto recebe comissão, sem custo a mais para o corretor.'
     - "Publicação aceita só URL https:// e a escreve escapada no href."
@@ -434,3 +454,51 @@ demo_site:
     - "Nenhuma pessoa, cidade, telefone ou e-mail real em demo/ (test/demo.test.ts)."
     - "Nenhuma credencial da hospedagem no GitHub."
     - "Tabela nova no schema: entra em RESTORED_TABLES ou cai em cascata (test/demo.test.ts)."
+
+# ─────────────────────────────────────────────────────────────────────────────
+# INSTALAÇÃO POR DOCKER NUM SERVIDOR PRÓPRIO (ADR-020)
+# ─────────────────────────────────────────────────────────────────────────────
+
+docker_installation:
+  status: implemented # ADR-020 (#242); prova num VPS real pendente, feita pelo mantenedor
+  decision: ../../docs/adr/adr-020-instalacao-por-docker-compose.md
+  guide: ../../docs/guides/docker.md
+  audience: "Quem administra um servidor próprio; o caminho recomendado ao corretor continua sendo a hospedagem compartilhada"
+  image:
+    name: ghcr.io/angelojrp/imobiliaria-aberta
+    dockerfile: ../../Dockerfile
+    tags: "X.Y.Z a cada versão; latest acompanha só a release nova"
+    platforms: [linux/amd64, linux/arm64]
+    base: node:24-bookworm-slim
+    build: "etapa de build no BUILDPLATFORM (npm ci, tsc e scripts/prune-production.cjs); a final só copia dist/, drizzle/, assets/, node_modules/ de produção, package.json, LICENSE e NOTICE"
+    user: "node (uid 1000), sem root"
+    env:
+      {
+        NODE_ENV: production,
+        MEDIA_DIR: /data/media,
+        INSTALL_METHOD: docker,
+        MIGRATE_ON_START: "true",
+      }
+    healthcheck: "GET /healthz em 127.0.0.1:PORT; 503 em modo de manutenção deixa o contêiner unhealthy"
+  compose:
+    file: ../../docker-compose.yml
+    services:
+      app: "imagem com a versão fixa (linha x-release-please-version); volume media em /data/media; TRUST_PROXY=uniquelocal; BASE_URL=https://DOMAIN"
+      db: "mysql:8.4, volume db, MYSQL_RANDOM_ROOT_PASSWORD; healthcheck via TCP"
+      proxy: "caddy:2.10 com caddy reverse-proxy --from DOMAIN --to app:3000; volumes caddy-data e caddy-config; portas 80 e 443"
+    variables: "DOMAIN, AUTH_SECRET, INSTALL_CODE e DB_PASSWORD, obrigatórias (${VAR:?}), sem valor padrão; DB_PASSWORD só com letras e números (vai no DATABASE_URL)"
+  smoke_test:
+    script: ../../scripts/docker-smoke.sh
+    override: ../../docker/compose.smoke.yaml
+    checks: "pasta vazia só com o docker-compose.yml; recusa sem cada segredo; só 80 e 443 publicadas, no proxy; /healthz pelo HTTPS do proxy (CA interna, DOMAIN=localhost); /instalar pede o código; banco e fotos depois de --force-recreate; backup e restauração do guia numa instalação zerada"
+    runs_in: "job docker do ci.yml (amd64 e arm64) e job imagem do release.yml, antes de publicar"
+  update_notice: "INSTALL_METHOD=docker: o aviso de versão nova esconde o link do assistente e aponta o guia do VPS (DOCKER_UPDATE_GUIDE_URL em src/views/updates.tsx)"
+  rules:
+    - "O docker-compose.yml funciona sozinho: sem build:, sem caminho relativo, sem outro arquivo do repositório."
+    - "Nenhum segredo com valor padrão; nada gerado na primeira inicialização, e o INSTALL_CODE nunca no log (ADR-003)."
+    - "Só o proxy publica portas, e só 80 e 443; banco e aplicação só na rede interna."
+    - "Banco, fotos e certificados em volumes nomeados."
+    - "A imagem só é publicada depois do teste de fumaça; a release só sai do rascunho com a imagem publicada."
+    - "Versão da imagem no docker-compose.yml igual à do package.json (make version-check)."
+    - "Documentação genérica: nenhum provedor de VPS pelo nome, exceto o botão do README (hosting_affiliate, revisão do ADR-016), que só entra depois da prova no VPS."
+    - "Variável nova obrigatória da aplicação entra no docker-compose.yml, no guia do VPS e no README no mesmo PR."

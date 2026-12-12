@@ -125,6 +125,8 @@ export const STEP_IDS = /** @type {const} */ ([
  * - `fromTag` e `fromArchive`: na atualização, a versão que estava no ar e o
  *   ZIP do build dela (a pasta clonada fica no site, para voltar atrás). Na
  *   volta, a versão que está no ar e vai ser deixada, e o ZIP dela.
+ * - `zip`: nome do ZIP da versão `tag` na branch `dist` (lib/releases.js,
+ *   zipName). Vazio num progresso salvo antes da #327: vale o nome antigo.
  * - `toArchive`: só na volta, o ZIP da versão de destino (`tag`) na pasta
  *   clonada que ficou no site. Vazio quando a pasta não serve mais: o passo
  *   usa o ZIP da branch `dist`.
@@ -142,6 +144,7 @@ export const STEP_IDS = /** @type {const} */ ([
  *   domain: string,
  *   siteName: string,
  *   tag: string,
+ *   zip: string,
  *   dist: string,
  *   repository: string,
  *   username: string,

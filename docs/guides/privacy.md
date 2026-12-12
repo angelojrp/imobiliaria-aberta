@@ -13,6 +13,7 @@ As variáveis citadas aqui são definidas no painel da hospedagem, como as do [r
 | Entrar com Google pelo provedor de identidade | você entra | não, depende de `IDENTITY_PROVIDER_URL` | o pedido de login | `IDENTITY_PROVIDER_URL` e `MARKETPLACE_URL` vazias |
 | Conexão a marketplaces | cada marketplace conectado lê | não: só depois que você conecta | as ofertas marcadas para divulgação e a versão instalada; ao conectar, o site só lê o documento público do marketplace (a descoberta e o documento do cliente), sem enviar dado seu | desligar a conexão no painel |
 | Agentes de IA | o agente lê | não: só depois que você liga | as ofertas liberadas e os contatos públicos do site | desligar em **Painel → Google e portais → Agentes de IA** |
+| Avisos no celular | o site envia | não: só para os aparelhos em que alguém ativou os avisos | a notificação cifrada para o aparelho (tipo do pedido e imóvel) e o endereço do site | remover os aparelhos em **Painel → Minha conta → Avisos no celular** |
 | Novidades do projeto | o site busca | sim | nada além do pedido | `NEWS_FEED_URL` vazia |
 | Estatísticas anônimas | o site envia | **não**: só se você escolher "Informar" | a lista fechada abaixo | desligar em **Painel → Configurações → Estatísticas anônimas**, ou `STATS_URL` vazia |
 
@@ -40,6 +41,17 @@ O acesso começa desligado. Depois que você o liga, qualquer agente de IA que c
 - **O que fica no seu banco:** nada sobre quem consultou.
 - **Como limitar:** desmarque ofertas na mesma tela ou desligue o acesso, que para na hora. O anúncio oculto para agentes continua público no site, e um agente ainda pode ler a página dele.
 
+## Avisos no celular
+
+Quem atende os contatos pode receber no celular a notificação de cada pedido novo ([ADR-022](../adr/adr-022-avisos-no-celular.md), [como ativar](painel-no-celular.md#avisos-no-celular)). Nada é enviado enquanto ninguém ativa os avisos num aparelho.
+
+- **Para onde vai:** a notificação não vai direto ao aparelho. O site a entrega ao serviço de notificação do fabricante do navegador daquele aparelho, que a repassa. Só os serviços dos navegadores conhecidos são aceitos; a lista está no [ADR-022](../adr/adr-022-avisos-no-celular.md#2-serviços-de-notificação-aceitos).
+- **O que sai do site:** a mensagem cifrada para o aparelho, que o serviço entrega sem conseguir ler, e o endereço do site, como identificação de quem envia. Dentro da mensagem vão só o tipo do pedido ("Novo pedido de visita"), o título do imóvel, o bairro que o anúncio mostra e o caminho da página do contato no painel.
+- **O que nunca é enviado:** nome, telefone, e-mail ou mensagem de quem pediu, e o e-mail de quem atende.
+- **O que o serviço fica sabendo:** que o site enviou uma notificação àquele aparelho, e quando.
+- **O que fica no seu banco:** o endereço de cada aparelho ativado e as chaves dele, e as chaves de envio do site. Nada disso entra na exportação dos dados.
+- **Como desligar:** cada pessoa remove os próprios aparelhos em **Painel → Minha conta → Avisos no celular**. Sair da conta num aparelho também encerra os avisos nele. Sem aparelhos ativados, nenhuma notificação sai.
+
 ## Novidades do projeto
 
 > Até o serviço do projeto estar no ar, `NEWS_FEED_URL` fica vazia e nada é buscado. A versão que ligar o serviço avisa nas notas, em Configuração.
@@ -66,7 +78,7 @@ Com elas, o projeto sabe quantas instalações estão em uso, em quais versões 
   - a semana do envio;
   - a versão da Imobiliária Aberta;
   - o banco (MySQL ou MariaDB) e a versão dele, e a versão do Node.js, sem o último número;
-  - a forma de instalação (assistente automático, assistente guiado ou roteiro manual);
+  - a forma de instalação (assistente automático, assistente guiado, roteiro manual ou Docker);
   - a faixa de ofertas no ar: 0, 1 a 10, 11 a 50 ou mais de 50;
   - se o site está conectado ao marketplace, se o feed dos portais está ligado e se há mais de uma pessoa na equipe (sim ou não);
   - a UF, só se você marcar essa opção à parte.

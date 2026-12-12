@@ -4,6 +4,10 @@ import {
   formatOfferPrice,
   formatPrice,
   type OfferPurpose,
+  offerPriceLabel,
+  SEASONAL_NOTICE,
+  SEASONAL_PRICE_PREFIX,
+  seasonalFacts,
 } from "../catalog/model.js";
 import { characteristicItems, locationText } from "./catalog.js";
 import { Icon } from "./icons.js";
@@ -16,12 +20,14 @@ export const PUBLIC_PHOTO_PREFIX = "/fotos";
 export const PURPOSE_BADGES: Record<OfferPurpose, string> = {
   sale: "À venda",
   rent: "Para alugar",
+  seasonal: "Temporada",
 };
 
 /** "Também para alugar" etc., para as ofertas além da destacada. */
-const ALSO_LABELS: Record<OfferPurpose, string> = {
+export const ALSO_LABELS: Record<OfferPurpose, string> = {
   sale: "Também à venda",
   rent: "Também para alugar",
+  seasonal: "Também para temporada",
 };
 
 /** Endereço da página do imóvel; com a finalidade, a página destaca essa oferta. */
@@ -29,7 +35,10 @@ export function listingUrl(id: string, purpose?: OfferPurpose): string {
   return purpose ? `/imoveis/${id}?finalidade=${purpose}` : `/imoveis/${id}`;
 }
 
-/** Preço com o "/mês" à parte, menor. */
+/**
+ * Preço com o "/mês" ou o "/diária" à parte, menor. Na temporada (#241), o
+ * "A partir de" vem antes, também menor: a diária muda com as datas.
+ */
 export function PriceLine({
   offer,
   large = false,
@@ -41,9 +50,59 @@ export function PriceLine({
   const [value, per] = price.split("/");
   return (
     <span class={large ? "price-lg" : "price"}>
+      {offer.purpose === "seasonal" ? <span class="per">{`${SEASONAL_PRICE_PREFIX} `}</span> : ""}
       <span safe>{value}</span>
       {per ? <span class="per" safe>{`/${per}`}</span> : ""}
     </span>
+  );
+}
+
+/** Aviso da temporada logo abaixo da diária (#241): as datas são com o corretor. */
+export function SeasonalNotice({ offer }: { offer: PublicOfferSummary }): JSX.Element {
+  if (offer.purpose !== "seasonal") return "";
+  return (
+    <span class="small t2" data-seasonal-notice>
+      {SEASONAL_NOTICE}
+    </span>
+  );
+}
+
+/**
+ * Bloco "Hospedagem" da página do imóvel (#241): hóspedes, mínimo de noites,
+ * taxa de limpeza e "Valores e regras" da oferta de temporada. Some nas outras
+ * finalidades. Sem calendário: o aviso manda consultar datas e valores.
+ */
+export function StayBlock({ offer }: { offer: PublicOfferSummary }): JSX.Element {
+  const stay = offer.terms.seasonal;
+  if (!stay) return "";
+  const facts = seasonalFacts(stay);
+  return (
+    <section class="stack" aria-labelledby="hospedagem" data-stay>
+      <h2 id="hospedagem">Hospedagem</h2>
+      {facts.length > 0 ? (
+        <ul class="conds">
+          {facts.map((fact) => (
+            <li>
+              <Icon name="check-circle" size={18} />
+              <span safe>{fact}</span>
+            </li>
+          ))}
+        </ul>
+      ) : (
+        ""
+      )}
+      {stay.rules ? (
+        <>
+          <h3>Valores e regras</h3>
+          <p class="pre t2" safe>
+            {stay.rules}
+          </p>
+        </>
+      ) : (
+        ""
+      )}
+      <p class="small t2">{SEASONAL_NOTICE}</p>
+    </section>
   );
 }
 
@@ -180,6 +239,7 @@ export function ListingCard({
         <div class="card-body">
           <PriceLine offer={listing.featured} />
           <MonthlyTotal offer={listing.featured} />
+          <SeasonalNotice offer={listing.featured} />
           <h3 class="card-title">
             <a class="card-link" href={listingUrl(listing.id, highlight)} safe>
               {listing.property.title}
@@ -207,7 +267,7 @@ export function ListingCard({
           )}
           {others.map((offer) => (
             <span class="also" safe>
-              {`${ALSO_LABELS[offer.purpose]} · ${formatOfferPrice(offer.purpose, offer.priceCents)}`}
+              {`${ALSO_LABELS[offer.purpose]} · ${offerPriceLabel(offer.purpose, offer.priceCents)}`}
             </span>
           ))}
         </div>
