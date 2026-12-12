@@ -171,6 +171,43 @@ export function variantSize(
   }
 }
 
+/** Versão reduzida de uma foto, como o feed do marketplace a declara (#387). */
+export interface ReducedPhotoVariant {
+  /** Chave da variante no armazenamento, igual ao nome do arquivo em /fotos. */
+  key: string;
+  width: number;
+  height: number;
+}
+
+/**
+ * Versões de foto redimensionadas pela largura que a original realmente gera,
+ * em ordem crescente de largura (#387). Ficam de fora:
+ * - os recortes (`og`), que não são a foto inteira;
+ * - as larguras iguais ou maiores que a da original, porque a geração não
+ *   amplia e a variante seria a original reduzida a nada (ou repetida);
+ * - todas, quando a original passa de VARIANT_MAX_PIXELS: a geração recusa e a
+ *   rota entrega a original no endereço da variante.
+ *
+ * As dimensões saem de variantSize, a mesma conta de transform, para o
+ * declarado ser igual ao gerado. A variante pela largura é sempre JPEG,
+ * qualquer que seja o formato da original (variantFormat), por isso a chave
+ * não depende dele.
+ */
+export function reducedPhotoVariants(photo: {
+  storageKey: string;
+  width: number;
+  height: number;
+}): ReducedPhotoVariant[] {
+  if (photo.width * photo.height > VARIANT_MAX_PIXELS) return [];
+  const variants: ReducedPhotoVariant[] = [];
+  for (const [name, spec] of Object.entries(PHOTO_VARIANTS)) {
+    if (spec.kind !== "width" || spec.width >= photo.width) continue;
+    const size = variantSize(spec, photo.width, photo.height);
+    variants.push({ key: variantKey(photo.storageKey, name, spec, "jpeg"), ...size });
+  }
+  return variants.sort((a, b) => a.width - b.width);
+}
+
 // ─────────────────────────────────────────────────────────────────────────────
 // Pixels
 // ─────────────────────────────────────────────────────────────────────────────

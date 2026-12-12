@@ -268,6 +268,8 @@ describe("status da aprovação do marketplace (#332)", async () => {
 
       expect((await feed(key)).statusCode).toBe(401);
       expect((await row(id)).revokedAt).toBeInstanceOf(Date);
+      // A conexão recusada não usa mais o connection_token (#383).
+      expect((await row(id)).connectionToken).toBeNull();
       expect(page.body).toContain("Recusado");
       expect(page.body).toContain("Cadastro de anunciante incompleto.");
       expect(page.body).toContain("a chave foi revogada");
@@ -279,7 +281,7 @@ describe("status da aprovação do marketplace (#332)", async () => {
     });
 
     it("ended: mostra Encerrado com a mensagem e revoga a chave", async () => {
-      const { key } = await connect();
+      const { key, id } = await connect();
       publish(MARKETPLACE, {
         body: statusBody({ status: "ended", message: "Conta do anunciante encerrada." }),
       });
@@ -289,10 +291,17 @@ describe("status da aprovação do marketplace (#332)", async () => {
       expect(page.body).toContain("Encerrado");
       expect(page.body).toContain("Conta do anunciante encerrada.");
       expect((await feed(key)).statusCode).toBe(401);
+      expect((await row(id)).connectionToken).toBeNull();
     });
 
     it("rejected com action_url inválido ainda revoga a chave, sem mostrar o link", async () => {
-      const { key } = await connect();
+      const { key, id } = await connect();
+      // A revogação apaga o connection_token (#383): cada volta reativa a conexão com ele.
+      const { connectionToken: sealed } = await row(id);
+      const reactivate = () =>
+        db
+          .update(marketplaceConnections)
+          .set({ revokedAt: null, statusAttemptedAt: null, connectionToken: sealed });
       for (const action_url of [
         "http://marketplace.exemplo.test/x",
         "https://outro.exemplo.test/x",
@@ -301,7 +310,7 @@ describe("status da aprovação do marketplace (#332)", async () => {
         publish(MARKETPLACE, {
           body: statusBody({ status: "rejected", message: "Recusado.", action_url }),
         });
-        await db.update(marketplaceConnections).set({ revokedAt: null, statusAttemptedAt: null });
+        await reactivate();
 
         const page = await open();
 
@@ -309,7 +318,7 @@ describe("status da aprovação do marketplace (#332)", async () => {
         expect(page.body).toContain("Recusado");
         expect(page.body).not.toContain("outro.exemplo.test");
         expect(page.body).not.toContain("javascript:");
-        await db.update(marketplaceConnections).set({ revokedAt: null, statusAttemptedAt: null });
+        await reactivate();
       }
     });
 
@@ -724,7 +733,7 @@ describe("status da aprovação do marketplace (#332)", async () => {
     });
 
     it("a revogação pelo marketplace (RFC 7009) também aparece como Encerrado", async () => {
-      const { key } = await connect();
+      const { key, id } = await connect();
       const revoked = await app.inject({
         method: "POST",
         url: "/oauth/revoke",
@@ -741,6 +750,9 @@ describe("status da aprovação do marketplace (#332)", async () => {
 
       expect(page.body).toContain("Encerrado");
       expect(received).toHaveLength(0);
+      // A conexão encerrada pelo marketplace não guarda o connection_token (#383).
+      expect((await row(id)).revokedAt).toBeInstanceOf(Date);
+      expect((await row(id)).connectionToken).toBeNull();
     });
   });
 
@@ -768,8 +780,8 @@ describe("status da aprovação do marketplace (#332)", async () => {
         expect(page.body).not.toContain(key);
         expect(page.headers.location ?? "").not.toContain(token);
       }
-      const saved = await row(id);
-      expect(saved.connectionToken).not.toContain(token);
+      // O rejected do fim revoga a conexão e apaga o connection_token (#383).
+      expect((await row(id)).connectionToken).toBeNull();
       const log = logs.join("");
       expect(log).not.toContain(token);
       expect(log).not.toContain(key);
