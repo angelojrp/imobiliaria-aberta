@@ -704,6 +704,7 @@ Regras e porquê no [ADR-012](../../docs/adr/adr-012-exportacao-e-importacao-dos
 - **Faça:** passe toda imagem do pacote por `sanitizeImage` e grave com `newStorageKey`; nunca use o nome da entrada como caminho.
 - **Não faça:** exporte usuários, sessões, passkeys, segredos (e-mail de envio, chaves do marketplace e dos portais, chaves de envio e aparelhos dos avisos no celular), estatísticas nem dados de terceiros do [ADR-011](../../docs/adr/adr-011-dados-pessoais-de-terceiros.md) (contatos, visitas, alertas e proprietários).
 - **Não faça:** apague ou sobrescreva dados na importação: o que já existe é pulado.
+- **Não faça:** exporte os destinos ou a seleção de cada um. O pacote leva só o ponto de partida (`shareOnMarketplace` e `shareOnPortals`), e a importação o aplica também aos destinos que já existem ([§8.12](#812-destinos-de-divulgação-adr-024--em-implementação)).
 - **Não faça:** extraia o ZIP para o disco; leia só as entradas esperadas, com limite.
 
 ---
@@ -819,17 +820,17 @@ Regras e porquê no [ADR-018](../../docs/adr/adr-018-consultas-de-agentes-de-ia.
 
 ## 8.12. Destinos de divulgação (ADR-024) — em implementação
 
-Regras e porquê no [ADR-024](../../docs/adr/adr-024-destinos-de-divulgacao.md); regra normativa em `sharing_destinations` do blueprint, com `planned` no que falta. **Até cada issue ser entregue, o código segue o [§8.5](#85-feed-do-marketplace-27), o [§8.6](#86-feed-para-os-portais-174) e o [§8.7](#87-exportação-e-importação-25):** vários portais, cada um com o próprio endereço (#320, entregue), e a seleção por destino nos dados, nos feeds e nos avisos (#398, entregue), e a tela Portais e marketplaces (#321, entregue), ainda com uma escolha por tipo. A issue que implementa uma parte atualiza aquela seção, esta tabela e o blueprint no mesmo PR.
+Regras e porquê no [ADR-024](../../docs/adr/adr-024-destinos-de-divulgacao.md); regra normativa em `sharing_destinations` do blueprint, com `planned` no que falta. **Até cada issue ser entregue, o código segue o [§8.5](#85-feed-do-marketplace-27), o [§8.6](#86-feed-para-os-portais-174) e o [§8.7](#87-exportação-e-importação-25):** vários portais, cada um com o próprio endereço (#320, entregue), e a seleção por destino nos dados, nos feeds e nos avisos (#398, entregue), e a tela Portais e marketplaces (#321, entregue), ainda com uma escolha por tipo, e o ponto de partida na exportação e na importação (#399, entregue). A issue que implementa uma parte atualiza aquela seção, esta tabela e o blueprint no mesmo PR.
 
 | Peça | Onde entra | Issue |
 | --- | --- | --- |
 | Vários portais: `name` e `key_id` em `portal_feed_keys`, limite de 10 e trava (`lockDestinations`) | [`src/portals/keys.ts`](../../src/portals/keys.ts), [`src/db/schema.ts`](../../src/db/schema.ts) | #320 (entregue) |
-| Seleção por destino: tabela `destination_offers`, trava (`lockDestinations`), filtro (`Selection`, `inSelection`), cópia do ponto de partida (`seedSelection`), guarda e recuperação pela origem (`keepsSelection`, `forgetSelection`, `recoverSelection`, `selectionForOrigin`) e a escolha por tipo das telas atuais (`chooseForAll`) | [`src/destinations/selection.ts`](../../src/destinations/selection.ts), chamado por [`src/marketplace/credentials.ts`](../../src/marketplace/credentials.ts), [`src/portals/keys.ts`](../../src/portals/keys.ts) e [`src/routes/panel/sharing.ts`](../../src/routes/panel/sharing.ts) | #398 (entregue) |
+| Seleção por destino: tabela `destination_offers`, trava (`lockDestinations`), filtro (`Selection`, `inSelection`), cópia do ponto de partida (`seedSelection`), guarda e recuperação pela origem (`keepsSelection`, `forgetSelection`, `recoverSelection`, `selectionForOrigin`), a das ofertas importadas (`excludeImported`) e a escolha por tipo das telas atuais (`chooseForAll`) | [`src/destinations/selection.ts`](../../src/destinations/selection.ts), chamado por [`src/marketplace/credentials.ts`](../../src/marketplace/credentials.ts), [`src/portals/keys.ts`](../../src/portals/keys.ts) e [`src/routes/panel/sharing.ts`](../../src/routes/panel/sharing.ts) | #398 (entregue) |
 | Filtro por destino nos dois feeds e na contagem do consentimento | [`src/catalog/catalog.ts`](../../src/catalog/catalog.ts), [`src/marketplace/feed.ts`](../../src/marketplace/feed.ts), [`src/portals/vrsync.ts`](../../src/portals/vrsync.ts), [`src/routes/oauth.tsx`](../../src/routes/oauth.tsx) | #398 (entregue) |
 | Aviso de mudança por conexão (`changedOffersSince`, `choicesChangedSince`) | [`src/marketplace/notices.ts`](../../src/marketplace/notices.ts) | #398 (entregue) |
 | Testes da seleção: migração, feeds, reconexão, avisos e telas por tipo | [`test/destination-selection.test.ts`](../../test/destination-selection.test.ts) | #398 (entregue) |
 | Tela Portais e marketplaces (`/painel/destinos`): visão dos destinos (`listDestinations`), quantidade enviada (`excludedOffers`, `countVrsyncListings`), estado de cada um (`DestinationState`) e redirecionamento das telas antigas | [`src/routes/panel/destinations.tsx`](../../src/routes/panel/destinations.tsx), [`src/destinations/overview.ts`](../../src/destinations/overview.ts) e [`src/views/destination.tsx`](../../src/views/destination.tsx) | #321 (entregue) |
-| Ponto de partida no pacote e na importação | [`src/portability/`](../../src/portability/format.ts) | #399 |
+| Ponto de partida no pacote e na importação (`excludeImported`) | [`src/portability/`](../../src/portability/import.ts) | #399 (entregue) |
 | Escolha, pendências e contagem por destino; "Ofertas para destinos novos" | `src/routes/panel/` e [`src/views/sharing.tsx`](../../src/views/sharing.tsx) | #400 |
 
 ### Termos
@@ -846,6 +847,7 @@ Regras e porquê no [ADR-024](../../docs/adr/adr-024-destinos-de-divulgacao.md);
 - **Faça:** leia e grave `destination_offers` só por [`src/destinations/selection.ts`](../../src/destinations/selection.ts), e comece toda transação que liga ou desliga um destino ou muda a escolha por `lockDestinations`. Sem a trava, a escolha salva enquanto um destino nasce não chega a ele.
 - **Faça:** filtre cada feed pela seleção do destino dono da chave, com `selection` em `listPublishedOffers`. A página, a busca por ids, o XML e a contagem do consentimento (`selectionForOrigin`) usam o mesmo filtro.
 - **Faça:** grave a seleção inicial na mesma transação que cria o destino (`seedSelection`, ou `recoverSelection` na reconexão da mesma origem). Como par sem linha vai ao destino, esquecer a cópia volta a divulgar o que o dono tirou.
+- **Faça:** quem cria oferta já fora do ponto de partida (hoje, só a importação) chama `excludeImported` na mesma transação, depois de `lockDestinations`: os destinos que já existem, e a seleção guardada, não a conhecem.
 - **Faça:** ao desligar, apague a seleção do portal e da conexão sem origem, e mantenha a do marketplace com origem, em **todos** os caminhos que gravam `revoked_at` (painel, `/oauth/revoke`, status `rejected` ou `ended`, reuso de código).
 - **Faça:** atualize `changed_at` só na escolha que mudou. É dele que sai o aviso daquela conexão; uma gravação sem mudança avisaria à toa.
 - **Faça:** registre em `test/marketplace-notice-coverage.test.ts` a função nova que grava `destination_offers`: a tabela entra na varredura.

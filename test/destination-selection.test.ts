@@ -1,5 +1,8 @@
 import { randomBytes } from "node:crypto";
+import { mkdtempSync, writeFileSync } from "node:fs";
 import { readFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { eq, sql } from "drizzle-orm";
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import {
@@ -41,6 +44,11 @@ import {
 } from "../src/marketplace/notices.js";
 import type { ChangeNotice } from "../src/marketplace/protocol.js";
 import { dismissEndedConnection } from "../src/marketplace/status.js";
+import { createStorage } from "../src/media/storage.js";
+import { exportEntries } from "../src/portability/export.js";
+import { DATA_ENTRY, EXPORT_FORMAT, MANIFEST_ENTRY } from "../src/portability/format.js";
+import { importArchive } from "../src/portability/import.js";
+import { writeZip, ZipReader } from "../src/portability/zip.js";
 import { createPortalKeys, type Portal } from "../src/portals/keys.js";
 import { saveSharing } from "../src/routes/panel/sharing.js";
 import { identityRows, SITE_KEYS } from "../src/site/settings.js";
@@ -501,6 +509,178 @@ describe("telas atuais: uma escolha por tipo", () => {
     await saveSharing(db, "shareOnMarketplace", [a.offerId, b.offerId], []);
     expect(await feedIds(connection.key)).toEqual([]);
     expect(await rowsOf(connection.id)).toHaveLength(1);
+  });
+});
+
+describe("exportação e importação: só o ponto de partida (#399)", () => {
+  const storage = createStorage(config);
+
+  async function exportPackage() {
+    const parts: Buffer[] = [];
+    for await (const part of writeZip(exportEntries(db, storage))) parts.push(part);
+    const path = join(mkdtempSync(join(tmpdir(), "selecao-importacao-")), "pacote.zip");
+    writeFileSync(path, Buffer.concat(parts));
+    return path;
+  }
+
+  async function exportedData(path: string) {
+    const zip = await ZipReader.open(path, 100);
+    const text = String(await zip.read(DATA_ENTRY, 10_000_000));
+    await zip.close();
+    const data = JSON.parse(text) as {
+      properties: {
+        id: string;
+        offers: { shareOnMarketplace: boolean; shareOnPortals: boolean }[];
+      }[];
+    };
+    return { text, data };
+  }
+
+  const importInto = (path: string) => importArchive(db, storage, path, { replaceIdentity: false });
+
+  /** As fotos dos testes não têm arquivo: a importação traz o imóvel sem elas. */
+  async function restorePhotos(propertyIds: string[]) {
+    const now = new Date();
+    await db.insert(propertyPhotos).values(
+      propertyIds.flatMap((propertyId) =>
+        [1, 2, 3, 4, 5].map((position) => ({
+          id: crypto.randomUUID(),
+          propertyId,
+          storageKey: `${crypto.randomUUID()}.jpg`,
+          format: "jpeg" as const,
+          width: 1600,
+          height: 1067,
+          byteSize: 400_000,
+          position,
+          createdAt: now,
+          updatedAt: now,
+        })),
+      ),
+    );
+  }
+
+  /** Três imóveis: um fora dos marketplaces, um fora dos portais, um em todos. */
+  async function catalog() {
+    const [a, b, c] = [
+      await listing("Apartamento A"),
+      await listing("Apartamento B"),
+      await listing("Apartamento C"),
+    ];
+    const all = [a.offerId, b.offerId, c.offerId];
+    await saveSharing(db, "shareOnMarketplace", all, [b.offerId, c.offerId]);
+    await saveSharing(db, "shareOnPortals", all, [a.offerId, c.offerId]);
+    return { a, b, c };
+  }
+
+  it("leva o ponto de partida, sem a lista de destinos, a seleção de cada um nem segredos", async () => {
+    const { a, b, c } = await catalog();
+    const connection = await marketplace(MARKETPLACE);
+    const site = await portal("Portal Um");
+    await choose(connection.id, c.offerId, false);
+    await choose(site.id, c.offerId, false);
+
+    const { text, data } = await exportedData(await exportPackage());
+    const marks = new Map(
+      data.properties.map((property) => [
+        property.id,
+        [property.offers[0]?.shareOnMarketplace, property.offers[0]?.shareOnPortals],
+      ]),
+    );
+    expect(marks.get(a.propertyId)).toEqual([false, true]);
+    expect(marks.get(b.propertyId)).toEqual([true, false]);
+    // Tirada de um destino só: o ponto de partida não muda.
+    expect(marks.get(c.propertyId)).toEqual([true, true]);
+    const url = new URL((await portals.list(db))[0]?.url ?? "");
+    for (const secret of [
+      connection.id,
+      connection.key,
+      hashToken(connection.key),
+      MARKETPLACE,
+      "Marketplace Exemplo",
+      site.id,
+      "Portal Um",
+      ...url.searchParams.values(),
+    ]) {
+      expect(text).not.toContain(secret);
+    }
+  });
+
+  it("em outra instalação, a oferta fora do ponto de partida não entra no destino novo", async () => {
+    const { a, b, c } = await catalog();
+    const path = await exportPackage();
+    await reset();
+    users = await seedUsers(db);
+    await db
+      .insert(appSettings)
+      .values({ key: SITE_KEYS.email, value: "contato@imobiliaria.example.com" })
+      .onDuplicateKeyUpdate({ set: { value: "contato@imobiliaria.example.com" } });
+
+    expect((await importInto(path)).properties.added).toBe(3);
+    expect(await db.select().from(destinationOffers)).toEqual([]);
+    await restorePhotos([a.propertyId, b.propertyId, c.propertyId]);
+    expect((await feedIds((await marketplace(MARKETPLACE)).key)).sort()).toEqual(
+      sorted(b.offerId, c.offerId),
+    );
+    expect((await xmlIds(await portal("Portal Um"))).sort()).toEqual(
+      sorted(a.propertyId, c.propertyId),
+    );
+  });
+
+  it("em um site com destinos, as ofertas importadas entram pelo ponto de partida", async () => {
+    const { a, b, c } = await catalog();
+    const path = await exportPackage();
+    await db.delete(properties);
+
+    const connection = await marketplace(MARKETPLACE);
+    const byHand = await manual();
+    const site = await portal("Portal Um");
+    // Desligado antes da importação: a seleção guardada também recebe a escolha.
+    const off = await marketplace(VITRINE);
+    await revokeConnection(db, off.id);
+
+    expect((await importInto(path)).properties.added).toBe(3);
+    await restorePhotos([a.propertyId, b.propertyId, c.propertyId]);
+
+    const inMarketplaces = sorted(b.offerId, c.offerId);
+    expect((await feedIds(connection.key)).sort()).toEqual(inMarketplaces);
+    expect((await feedIds(byHand.key)).sort()).toEqual(inMarketplaces);
+    expect((await xmlIds(site)).sort()).toEqual(sorted(a.propertyId, c.propertyId));
+    expect((await feedIds((await marketplace(VITRINE)).key)).sort()).toEqual(inMarketplaces);
+  });
+
+  it("um pacote anterior (1.0) continua entrando, e a oferta desmarcada nele não volta", async () => {
+    const { a, b, c } = await catalog();
+    const connection = await marketplace(MARKETPLACE);
+    const { data } = await exportedData(await exportPackage());
+    // O que uma instalação 1.0 gravava: sem demandas e sem os campos opcionais novos.
+    const newer = [
+      "shareWithAgents",
+      "maxGuests",
+      "minNights",
+      "cleaningFeeCents",
+      "seasonalRules",
+    ];
+    const old = JSON.stringify({ ...data, demands: undefined }, (key, value) =>
+      newer.includes(key) || key === "videoUrl" || key === "tourUrl" ? undefined : value,
+    );
+    const parts: Buffer[] = [];
+    const manifest = { format: EXPORT_FORMAT, version: "1.0" };
+    for await (const part of writeZip([
+      { name: DATA_ENTRY, data: Buffer.from(old), compress: true },
+      { name: MANIFEST_ENTRY, data: Buffer.from(JSON.stringify(manifest)) },
+    ])) {
+      parts.push(part);
+    }
+    const path = join(mkdtempSync(join(tmpdir(), "selecao-antiga-")), "pacote.zip");
+    writeFileSync(path, Buffer.concat(parts));
+    await db.delete(properties);
+
+    expect((await importInto(path)).properties.added).toBe(3);
+    await restorePhotos([a.propertyId, b.propertyId, c.propertyId]);
+    expect((await feedIds(connection.key)).sort()).toEqual(sorted(b.offerId, c.offerId));
+    expect((await xmlIds(await portal("Portal Um"))).sort()).toEqual(
+      sorted(a.propertyId, c.propertyId),
+    );
   });
 });
 
