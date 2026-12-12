@@ -23,9 +23,10 @@ import {
   offerPriceLabel,
   SHARED_PURPOSES,
 } from "../src/catalog/model.js";
-import { appSettings, offers } from "../src/db/schema.js";
+import { appSettings, feedOfferChanges, offers } from "../src/db/schema.js";
 import { FeedPage } from "../src/marketplace/contract.js";
 import { loadFeedPage } from "../src/marketplace/feed.js";
+import { changedOffersSince } from "../src/marketplace/notices.js";
 import { loadVrsyncFeed } from "../src/portals/vrsync.js";
 import { whatsappMessage } from "../src/routes/listing.js";
 import { priceRangeText } from "../src/routes/panel/demands.js";
@@ -524,6 +525,39 @@ describe("temporada: painel, anúncio, busca e feeds", async () => {
       const body = (await browse(app, jar, { url })).body;
       expect(body).not.toContain(`data-offer="${seasonal.id}"`);
       expect(body).not.toContain(`data-offer="${only.offerId}"`);
+    }
+  });
+
+  it("os avisos de mudança ao marketplace deixam a temporada de fora (#363)", async () => {
+    // Os avisos (ADR-023, #374 e #375) vieram depois da temporada: a oferta de
+    // temporada não vai no offers.changed, nem pela data nem pelo registro
+    // explícito (bairro ou município ligado), como não vai no feed.
+    const since = new Date(Date.now() - 60_000);
+    const sale = await seed("Casa à venda", "sale", 45_000_000);
+    expect(
+      await addOffer(db, sale.id, { purpose: "seasonal", priceCents: 50_000, terms: stayTerms() }),
+    ).toBe("added");
+    const sameProperty = (await findProperty(db, sale.id))?.offers.find(
+      (o) => o.purpose === "seasonal",
+    );
+    if (!sameProperty) throw new Error("temporada não criada");
+    expect(await publishOffer(db, sale.id, sameProperty.id)).toBe("changed");
+    const only = await seed("Só temporada", "seasonal", 60_000, { terms: stayTerms() });
+
+    const changedIds = async () => (await changedOffersSince(db, since)).map((item) => item.id);
+    expect(await changedIds()).toEqual([sale.offerId]);
+
+    try {
+      const now = new Date();
+      await db.insert(feedOfferChanges).values(
+        [sale.offerId, sameProperty.id, only.offerId].map((offerId) => ({
+          offerId,
+          changedAt: now,
+        })),
+      );
+      expect(await changedIds()).toEqual([sale.offerId]);
+    } finally {
+      await db.delete(feedOfferChanges);
     }
   });
 
