@@ -1,10 +1,10 @@
 {
-  "version": "1.1.0",
+  "version": "1.2.0",
   "tools": [
     {
       "name": "search_offers",
       "title": "Buscar imóveis",
-      "description": "Busca as ofertas de venda, aluguel e temporada que o anunciante liberou para agentes. Os filtros se somam; sem filtro, lista as mais recentes.",
+      "description": "Busca as ofertas de venda, aluguel e temporada que o anunciante liberou para agentes. Informe pelo menos um destes filtros: purpose (finalidade), type (tipo) ou locality (localidade). Os filtros se somam, das ofertas mais recentes às mais antigas. Cada busca mostra no máximo 50 ofertas, somando as páginas.",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -57,8 +57,8 @@
           "offset": {
             "type": "integer",
             "minimum": 0,
-            "maximum": 100000,
-            "description": "Quantas ofertas pular, para ler a página seguinte."
+            "maximum": 49,
+            "description": "Quantas ofertas pular, para ler a página seguinte. Cada busca só mostra as 50 primeiras: para ver outras, refine os filtros."
           }
         },
         "additionalProperties": false
@@ -70,7 +70,7 @@
           "total": {
             "type": "integer",
             "minimum": 0,
-            "description": "Ofertas que atendem aos filtros."
+            "description": "Ofertas que atendem aos filtros. Só as 50 primeiras podem ser lidas."
           },
           "offset": {
             "type": "integer",

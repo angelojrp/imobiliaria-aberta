@@ -38,6 +38,7 @@ O **Entrar com Google** passa por um provedor de identidade, um serviço que faz
 O acesso começa desligado. Depois que você o liga, qualquer agente de IA que conheça o endereço `/mcp` do site pode buscar os imóveis, sem senha e só para leitura ([ADR-018](../adr/adr-018-consultas-de-agentes-de-ia.md), [o que um agente consulta](../api/agents/README.md#o-que-um-agente-consulta)).
 
 - **O que o agente vê:** as ofertas publicadas, disponíveis e liberadas, com a localização que o anúncio mostra, e os contatos públicos do site. Nunca interessados, visitas, proprietários, usuários nem estatísticas.
+- **Contra cópia:** a busca exige finalidade, tipo ou localidade, mostra até 50 ofertas e o endereço aceita um número limitado de pedidos. Isso dificulta copiar o catálogo por ali, sem impedir: os anúncios são públicos no site.
 - **O que fica no seu banco:** nada sobre quem consultou.
 - **Como limitar:** desmarque ofertas na mesma tela ou desligue o acesso, que para na hora. O anúncio oculto para agentes continua público no site, e um agente ainda pode ler a página dele.
 
