@@ -316,6 +316,7 @@ Use em toda mudança que envolva autenticação, formulários, upload, dados pes
 - [ ] Ferramenta só de leitura e só com o que o site mostra: ofertas por `listPublishedOffers({ agents: true })`, sem dados internos nem de terceiros. O teste-sentinela chama toda ferramenta.
 - [ ] Mesma recusa para a oferta oculta, fora do ar e inexistente.
 - [ ] Nenhuma ferramenta enumera o catálogo: busca com filtro obrigatório e teto de resultados, limites por IP e global, e o link do anúncio em cada oferta (#334).
+- [ ] Experimento de WebMCP (#295): 404 sem `WEBMCP_EXPERIMENTAL` ou com o acesso desligado; sem cookies; mesma escolha do dono por oferta ([§8.11](#811-consultas-de-agentes-de-ia-30)).
 
 **Site de demonstração ([ADR-017](../../docs/adr/adr-017-site-de-demonstracao.md))**: só com `DEMO_MODE`. Operação no [handbook de infra](handbook-infra.md#8-site-de-demonstração).
 
@@ -818,6 +819,14 @@ Regras e porquê no [ADR-018](../../docs/adr/adr-018-consultas-de-agentes-de-ia.
 - **Não faça:** crie ferramenta que grave, ou que leia contatos, visitas, proprietários, demandas ou estatísticas. O endereço é público: isso pede autenticação e um ADR novo.
 - **Não faça:** valide o corpo pelo schema do Fastify, que converte tipos e mudaria o `id` do JSON-RPC.
 - **Não faça:** guarde quem consultou, nem conte a consulta como visita.
+
+### Experimento: WebMCP na página inicial (#295)
+
+Desligado por padrão: exige `WEBMCP_EXPERIMENTAL=true` e o acesso de agentes ligado. Definição da ferramenta em [`src/webmcp/contract.ts`](../../src/webmcp/contract.ts), rota `POST /webmcp/search` em [`src/routes/webmcp.ts`](../../src/routes/webmcp.ts), registro no navegador em [`assets/webmcp.js`](../../assets/webmcp.js) e testes em [`test/webmcp.test.ts`](../../test/webmcp.test.ts).
+
+- **Faça:** um filtro novo no formulário de busca entra também em `WebMcpSearchInput` e em `formQuery`, com um caso no teste de paridade. A consulta passa por `parseSearch`, como a do site.
+- **Faça:** leia com `agents: true` e copie a saída campo a campo, só com o que o cartão da busca mostra.
+- **Não faça:** ligue por padrão antes da demonstração em um navegador com suporte ([ADR-018](../../docs/adr/adr-018-consultas-de-agentes-de-ia.md#atualização--experimento-de-webmcp-na-busca-pública-295)).
 
 ---
 

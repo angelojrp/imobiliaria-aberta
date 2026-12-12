@@ -807,6 +807,13 @@ agent_access:
     - "Argumentos conferidos pelos schemas TypeBox sem conversão de tipos, com additionalProperties false."
     - "MCP 2026-07-28 (versão em _meta e nos cabeçalhos MCP-Protocol-Version, Mcp-Method e Mcp-Name) e, pelo initialize, 2025-11-25 e 2025-06-18. Origin presente e diferente da origem do site responde 403."
     - "Limite de 120 pedidos por minuto por IP (TRUST_PROXY). O servidor informa a versão do contrato, não a da instalação."
+  webmcp_experiment:
+    status: "experimental (#295), desligado por padrão; adoção adiada até a demonstração em navegador com suporte"
+    enabled_when: "WEBMCP_EXPERIMENTAL=true e app_settings agents.enabled"
+    endpoint: "POST /webmcp/search, público, só de leitura, sem cookie; mesmos limites e respostas 404, 403, 413 e 429 do /mcp"
+    rules:
+      - "Melhoria progressiva: assets/webmcp.js só registra search_listings onde há document.modelContext; sem isso, a busca do site não muda."
+      - "Mesma validação (parseSearch) e mesma consulta (listPublishedListings) do formulário, mais o filtro agents; filtro desconhecido ou de tipo errado é recusado, nunca ignorado."
 
 # ─────────────────────────────────────────────────────────────────────────────
 # AVISOS NO CELULAR (ADR-022, #234)

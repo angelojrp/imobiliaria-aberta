@@ -139,6 +139,7 @@ export const DEMO_CLOSED_WRITES: Readonly<Record<string, string>> = {
   "POST /painel/agentes/ofertas": "agentes de IA",
   "POST /mcp": "agentes de IA",
   "DELETE /mcp": "agentes de IA",
+  "POST /webmcp/search": "agentes de IA",
   // Avisos no celular (#234): cada aviso é uma chamada ao serviço de notificação do navegador.
   "POST /painel/avisos-no-celular/aparelhos": "serviço externo",
   "POST /painel/avisos-no-celular/conferir": "serviço externo",

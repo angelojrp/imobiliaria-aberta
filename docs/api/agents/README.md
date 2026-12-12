@@ -141,6 +141,45 @@ Todo pedido a `/mcp` responde `404`, como um endereço que não existe.
 | `413` | Corpo acima de 16 KiB |
 | `429` | Mais de 120 pedidos por minuto de um IP, ou mais de 1.200 por hora no total; espere os segundos de `retry-after` |
 
+## Experimento: WebMCP na página inicial
+
+Experimento da #295 ([ADR-018](../../adr/adr-018-consultas-de-agentes-de-ia.md#atualização--experimento-de-webmcp-na-busca-pública-295)), fora deste contrato e sujeito a mudar. Com `WEBMCP_EXPERIMENTAL=true` e o acesso ligado, a página inicial registra a ferramenta `search_listings` no navegador que oferece `document.modelContext`. Sem suporte, a página funciona como antes.
+
+A entrada são os filtros do formulário: `purpose`, `type`, `locality`, `neighborhoods`, `minPrice`, `maxPrice`, `minBedrooms`, `minParkingSpaces`, `minGuests`, `acceptsFinancing`, `acceptsPets`, `sort` (`recent`, `price-asc`, `price-desc`) e `page` (12 anúncios por página). O script consulta `POST /webmcp/search`, sem cookies:
+
+```json
+{ "purpose": "sale", "neighborhoods": ["centro"], "maxPrice": 500000 }
+```
+
+Resposta, com dados fictícios:
+
+```json
+{
+  "total": 1,
+  "page": 1,
+  "pages": 1,
+  "searchUrl": "https://imobiliaria-exemplo.test/?finalidade=sale&bairro=centro&preco=500.000",
+  "listings": [
+    {
+      "url": "https://imobiliaria-exemplo.test/imoveis/6f1c2a7e-0000-4000-8000-000000000001?finalidade=sale",
+      "title": "Casa de 3 quartos com quintal",
+      "type": "house",
+      "city": "Porto Seguro",
+      "state": "BA",
+      "neighborhood": "Centro",
+      "bedrooms": 3,
+      "bathrooms": 2,
+      "parkingSpaces": 1,
+      "builtArea": 120,
+      "landArea": 300,
+      "offers": [{ "purpose": "sale", "price": 450000, "priceUnit": "total" }]
+    }
+  ]
+}
+```
+
+São os anúncios do formulário, na mesma ordem e com a localização que o anúncio mostra, menos as ofertas ocultadas dos agentes. Um filtro desconhecido ou inválido responde `400` com o motivo em `error`; uma busca sem resultado responde `200` com `listings` vazia. Os limites de origem, corpo e pedidos por minuto são os do `/mcp`.
+
 ## Versões
 
 Campo ou filtro novo e opcional sobe o MINOR de `version`. Tirar um campo ou mudar o sentido dele pede uma ferramenta com outro nome. A 1.2 foi a exceção registrada: restringe o uso de `search_offers` sem tirar nem mudar campo, e um cliente que buscava sem filtro passa a receber a recusa que explica o que informar. O teste [`test/agents.test.ts`](../../../test/agents.test.ts) cobre os exemplos acima e falha se o `mcp-tools.json` ficar diferente do código.

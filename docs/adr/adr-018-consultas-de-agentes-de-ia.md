@@ -127,6 +127,23 @@ Sem filtro, `search_offers` listava as ofertas mais recentes, e `limit` 50 com `
 
 ---
 
+## Atualização — experimento de WebMCP na busca pública (#295)
+
+- **Status:** experimento, desligado por padrão; a adoção fica adiada até um novo teste.
+- **Data:** 2026-12-12
+- **Decidido por:** agente autônomo na issue #295, a confirmar na revisão do PR
+
+O [WebMCP](https://developer.chrome.com/docs/ai/webmcp) deixa uma página registrar ferramentas para o agente do próprio navegador (`document.modelContext`). Ele complementa o `/mcp`: vale para quem já está com o site aberto, sem conectar endereço nenhum.
+
+- **Ligar.** Só com `WEBMCP_EXPERIMENTAL=true` **e** o acesso ligado em Agentes de IA. A página inicial carrega `/assets/webmcp.js`, que não faz nada num navegador sem suporte.
+- **Ferramenta.** `search_listings`, só de leitura, com os filtros do formulário e os nomes do contrato MCP. A consulta (`POST /webmcp/search`) reusa a validação e a consulta do formulário, com as mesmas páginas e a mesma ordem.
+- **Escolha do dono.** A oferta ocultada dos agentes não sai pela ferramenta, embora apareça no formulário. É a mesma escolha do §3, aplicada a outro canal de agentes.
+- **API imperativa.** A declarativa (atributos no formulário) ficou de fora: não faz parte da especificação, não define o que o agente recebe quando o formulário navega para os resultados e enviaria a busca completa do site, sem a escolha do dono.
+
+**Antes de adotar**, falta demonstrar descoberta e chamada da ferramenta num navegador com suporte, em HTTPS. Os testes automatizados usam um `document.modelContext` simulado. A especificação é um rascunho de grupo da comunidade do W3C, e o suporte no Chrome está em origin trial. O uso em uma instalação sem a flag do navegador pediria o token do origin trial, ainda não implementado.
+
+---
+
 ## Plano de execução
 
 Implementado na #30. O contrato e os exemplos estão no [guia das consultas](../api/agents/README.md).
