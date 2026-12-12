@@ -2,7 +2,7 @@
 
 Contrato entre a instalação e o serviço que mantém a **lista pública de imobiliárias e corretores** que usam a Imobiliária Aberta ([ADR-025](../../adr/adr-025-lista-publica-de-imobiliarias.md), #416). Este guia basta para implementar o serviço, o do projeto ou o de um fork, sem ler o código da instalação.
 
-> **Situação.** Contrato publicado na #416. A instalação ainda **não** o implementa: o endereço do site entra na #417; o aceite, o aviso e a consulta da situação, na #418.
+> **Situação.** Contrato publicado na #416. O [endereço do site](#dados-do-site) já existe na instalação (#417), mas o dono ainda não tem como aceitar: a tela do aceite, o aviso e a consulta da situação entram na #418.
 
 Neste documento, **precisa** indica obrigação, **recomenda-se** indica uma prática que só deve ser diferente com motivo, e **pode** indica uma opção.
 

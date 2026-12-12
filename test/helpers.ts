@@ -158,6 +158,8 @@ export async function createTestApp(
     NEWS_FEED_URL: "",
     // Sem estatísticas anônimas pela rede; os testes delas passam o endereço e o fetch.
     STATS_URL: "",
+    // Sem lista pública de imobiliárias; os testes dela passam o endereço do serviço.
+    AGENCY_DIRECTORY_URL: "",
     INSTALL_METHOD: undefined,
     // Sem SMTP_* do ambiente: cada teste diz se a hospedagem define o e-mail de envio.
     SMTP_HOST: undefined,
