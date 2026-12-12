@@ -1,4 +1,5 @@
 import { type Static, Type } from "typebox";
+import { UFS, type Uf } from "../catalog/ufs.js";
 
 /**
  * Contrato do envio das estatísticas anônimas da instalação (ADR-014 §6 e §8,
@@ -34,37 +35,7 @@ export function parseInstallMethod(value: string | undefined): InstallMethod {
 export const DATABASE_ENGINES = ["mysql", "mariadb"] as const;
 export type DatabaseEngine = (typeof DATABASE_ENGINES)[number];
 
-/** Siglas das 27 UFs, na ordem alfabética. */
-export const UFS = [
-  "AC",
-  "AL",
-  "AM",
-  "AP",
-  "BA",
-  "CE",
-  "DF",
-  "ES",
-  "GO",
-  "MA",
-  "MG",
-  "MS",
-  "MT",
-  "PA",
-  "PB",
-  "PE",
-  "PI",
-  "PR",
-  "RJ",
-  "RN",
-  "RO",
-  "RR",
-  "RS",
-  "SC",
-  "SE",
-  "SP",
-  "TO",
-] as const;
-export type Uf = (typeof UFS)[number];
+export { UFS, type Uf };
 
 const MajorMinor = (description: string) =>
   Type.String({ pattern: "^\\d{1,4}\\.\\d{1,4}$", description });

@@ -16,6 +16,7 @@ As variáveis citadas aqui são definidas no painel da hospedagem, como as do [r
 | Avisos no celular | o site envia | não: só para os aparelhos em que alguém ativou os avisos | a notificação cifrada para o aparelho (tipo do pedido e imóvel) e o endereço do site | remover os aparelhos em **Painel → Minha conta → Avisos no celular** |
 | Novidades do projeto | o site busca | sim | nada além do pedido | `NEWS_FEED_URL` vazia |
 | Estatísticas anônimas | o site envia | **não**: só se você escolher "Informar" | a lista fechada abaixo | desligar em **Painel → Configurações → Estatísticas anônimas**, ou `STATS_URL` vazia |
+| Lista pública de imobiliárias (ainda não disponível) | o site avisa, e o serviço da lista lê | **não**: só se você aceitar | o endereço do site, no aviso; nome, CRECI e cidades, lidos no seu site | desligar a opção no painel, ou `AGENCY_DIRECTORY_URL` vazia |
 
 Toda busca e todo envio feitos pelo site partem do servidor da hospedagem. Quem recebe vê o endereço IP desse servidor, nunca o seu nem o de quem visita o site.
 
@@ -87,3 +88,22 @@ Com elas, o projeto sabe quantas instalações estão em uso, em quais versões 
 - **Como desligar:** em **Painel → Configurações → Estatísticas anônimas**, a qualquer momento; o envio para na hora, e o id e o registro do último envio são apagados. A variável `STATS_URL` vazia desliga o envio para todo o site, qualquer que seja a escolha.
 
 A exportação dos dados ([ADR-012](../adr/adr-012-exportacao-e-importacao-dos-dados.md)) não leva a escolha nem o id: um site novo, criado com os dados importados, pergunta de novo.
+
+## Lista pública de imobiliárias
+
+> **Ainda não disponível.** As regras já estão definidas no [ADR-025](../adr/adr-025-lista-publica-de-imobiliarias.md), e o formato, no [contrato publicado](../api/agency-directory/README.md). A versão que trouxer a opção avisa nas notas, em Configuração. Até lá, o site não publica nem envia nada para a lista.
+
+É uma página aberta a todos, com as imobiliárias e os corretores que usam a Imobiliária Aberta e aceitaram aparecer, e um link para o site de cada um. Ao contrário das estatísticas anônimas, ela **mostra quem você é**. Por isso tem uma escolha própria: aceitar uma não liga a outra.
+
+- **Só com o seu aceite:** a opção fica nas Configurações, só para o dono, e vem desligada. Antes de aceitar, você vê exatamente o que será publicado.
+- **O que sai do site:** só o endereço dele, para avisar o serviço da lista quando você liga ou desliga e para consultar a situação.
+- **O que o serviço lê no seu site:** nome comercial, CRECI, e cidades e UF de atuação, num endereço público que só existe com o seu aceite. São dados que o site já mostra.
+- **O que aparece na lista:** esses dados e o link para o site. Cada site novo passa por uma análise antes de aparecer.
+- **O que nunca aparece:** WhatsApp, telefone, e-mail, endereço do escritório, pessoas da equipe, imóveis, quantidade de ofertas e versão do sistema.
+- **O que ela não autoriza:** ler os seus imóveis nem conectar o site a um marketplace.
+- **Como sair:** desligue a opção. O endereço público para de responder na hora, e o site sai da lista em até 24 horas, com os dados apagados. A variável `AGENCY_DIRECTORY_URL` vazia também fecha o endereço. Sem acesso ao painel, peça a retirada pelo canal que a página da lista informa.
+- **O que a saída não alcança:** cópias que buscadores ou outras pessoas tenham feito da página enquanto o site estava nela.
+- **Quem responde pela lista:** quem opera o serviço, identificado na página da lista. Você continua respondendo pelo seu site.
+- **Separação das estatísticas anônimas:** o serviço do projeto pode receber as duas, em tabelas separadas e sem nada que ligue uma à outra. O seu site nunca manda as duas com menos de uma hora de intervalo, e o id das estatísticas não aparece na lista.
+
+A exportação dos dados não leva o aceite, e um site em outro endereço pergunta de novo.
