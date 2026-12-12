@@ -27,7 +27,8 @@ const Query = Type.Object(
  * Limite por chave: o balde usa o hash da chave enviada, nunca a chave em si;
  * sem chave, o IP (calculado com TRUST_PROXY). Como no feed do marketplace
  * (src/routes/marketplace-feed.ts), o limite protege a montagem do XML, que só
- * acontece com a chave certa; uma chave errada custa uma comparação de HMAC.
+ * acontece com a chave certa; uma chave errada custa no máximo 20 HMACs (10
+ * portais, dois salts).
  */
 function rateLimitKey(request: FastifyRequest): string {
   const { chave } = request.query as { chave?: unknown };
@@ -39,8 +40,9 @@ function rateLimitKey(request: FastifyRequest): string {
 /**
  * Feed VRSync dos portais (#174): GET /feed/vrsync.xml?chave=<chave>. Os
  * portais só aceitam um endereço, por isso a chave vai na querystring (o log
- * da aplicação a descarta). Sem feed ligado, com a chave trocada ou errada,
- * responde 404, como um endereço que não existe.
+ * da aplicação a descarta). Cada portal ligado tem a própria chave (#320). Sem
+ * portal ligado, com a chave trocada ou errada, responde 404, como um endereço
+ * que não existe.
  */
 export const portalFeedRoutes: FastifyPluginAsyncTypebox<PortalFeedOptions> = async (
   app,

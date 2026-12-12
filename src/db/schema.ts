@@ -429,22 +429,29 @@ export const marketplaceAuthorizations = mysqlTable(
 );
 
 /**
- * Endereço do feed dos portais (VRSync, #174). A chave do endereço não é
- * guardada: ela é o HMAC do id da linha ativa com uma chave derivada do
- * AUTH_SECRET (src/portals/keys.ts). Trocar a chave revoga a linha e cria
- * outra; há no máximo uma ativa.
+ * Portais que leem o feed VRSync, um por linha (#174; ADR-024, #320). A chave
+ * do endereço não é guardada: ela é o HMAC de `keyId` com uma chave derivada do
+ * AUTH_SECRET (src/portals/keys.ts). Trocar o endereço grava outro `keyId` na
+ * mesma linha; desligar grava `revokedAt`. O `id` do portal não muda.
  */
 export const portalFeedKeys = mysqlTable(
   "portal_feed_keys",
   {
-    /** UUID aleatório: a entrada do HMAC que dá a chave do endereço. */
+    /** Identidade do portal: continua a mesma quando o endereço é trocado. */
     id: varchar("id", { length: 36 }).primaryKey(),
-    /** Dono que ligou o feed ou trocou a chave; null depois que o acesso dele é removido. */
+    /** Nome dado pelo dono. O padrão é o do endereço único de antes da #320. */
+    name: varchar("name", { length: 100 }).notNull().default("Portais"),
+    /**
+     * UUID aleatório: a entrada do HMAC que dá a chave do endereço. Null só na
+     * linha gravada por uma versão anterior à #320, que usava o próprio id.
+     */
+    keyId: varchar("key_id", { length: 36 }),
+    /** Dono que adicionou o portal ou trocou o endereço; null depois que o acesso dele é removido. */
     createdByUserId: varchar("created_by_user_id", { length: 36 }).references(() => users.id, {
       onDelete: "set null",
     }),
     createdAt: datetime("created_at", { fsp: 3 }).notNull(),
-    /** Última leitura aceita, gravada no máximo a cada alguns minutos. */
+    /** Última leitura do endereço atual, gravada no máximo a cada alguns minutos. */
     lastReadAt: datetime("last_read_at", { fsp: 3 }),
     revokedAt: datetime("revoked_at", { fsp: 3 }),
   },

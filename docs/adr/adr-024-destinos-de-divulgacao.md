@@ -1,6 +1,6 @@
 # ADR-024 — Destinos de divulgação: vários portais e seleção por destino
 
-- **Status:** Proposto · ainda não implementado; implementação no épico #325 (#320, #398, #321, #399 e #400)
+- **Status:** Proposto · vários portais (§2 e §9) implementados na #320; o resto, no épico #325 (#398, #321, #399 e #400)
 - **Data:** 2026-12-12
 - **Deciders:** angelojrp (dono do produto), nas cinco regras do produto listadas em [Decisão](#decisão) (épico #325 e issue #319). O resto é do agente autônomo na #319 e fica para confirmar na revisão do PR: a visão comum sem tabela (§1), o armazenamento dos portais e da seleção (§2 e §3), o ponto de partida por tipo (§4), a seleção guardada sem prazo (§5), o aviso por conexão (§6) e a versão da exportação sem mudança (§8).
 - **Escopo:** backend
@@ -62,7 +62,7 @@ O XML VRSync e o contrato do feed v2 **não mudam**. Quem já lê um dos feeds c
 - A chave continua derivada do `AUTH_SECRET` e não é guardada (ADR-004). A leitura compara a chave recebida com a de cada portal ligado, nos dois salts aceitos desde a #327. São no máximo 20 HMACs por leitura.
 - Até **10 portais ligados**. Adicionar toma uma trava em `app_settings` antes de contar, como nas conexões de marketplace, para que dois pedidos ao mesmo tempo não passem do limite.
 - Desligar grava `revoked_at` só naquele portal. O limite de 60 leituras por minuto continua por chave, então cada portal tem o próprio.
-- **Migração.** A linha ativa vira o primeiro portal, com `key_id` igual ao `id` que ela já tem. Por isso o endereço atual, inclusive o gerado antes da #327, continua valendo sem ação do dono. O nome dela é **"Portais"**, porque o mesmo endereço pode estar em mais de um portal. O dono pode renomeá-la e criar um endereço para cada um, sem pressa.
+- **Migração.** A linha ativa vira o primeiro portal, com `key_id` igual ao `id` que ela já tem. Por isso o endereço atual, inclusive o gerado antes da #327, continua valendo sem ação do dono. O nome dela é **"Portais"**, porque o mesmo endereço pode estar em mais de um portal. O dono pode renomeá-la e criar um endereço para cada um, sem pressa. Se houver outra linha ligada mais antiga, que a leitura já não aceitava, a migração a encerra, para um endereço trocado não voltar a valer.
 
 ### 3. Seleção: só o que foge do padrão é guardado
 

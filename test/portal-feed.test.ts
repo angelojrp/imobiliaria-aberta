@@ -1,9 +1,11 @@
-import { randomUUID } from "node:crypto";
+import { createHmac, randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
+import { readFile } from "node:fs/promises";
 import { PassThrough } from "node:stream";
-import { eq } from "drizzle-orm";
-import { afterAll, beforeEach, describe, expect, it } from "vitest";
+import { eq, sql } from "drizzle-orm";
+import { afterAll, afterEach, beforeEach, describe, expect, it } from "vitest";
 import { validateXML } from "xmllint-wasm";
+import { deriveKey, HKDF_SALT, LEGACY_HKDF_SALT } from "../src/auth/derived-keys.js";
 import {
   addOffer,
   createListing,
@@ -22,8 +24,14 @@ import {
 } from "../src/catalog/model.js";
 import { findCity } from "../src/catalog/places.js";
 import { appSettings, offers, portalFeedKeys, propertyPhotos } from "../src/db/schema.js";
+import { loadFacts } from "../src/install-stats/collect.js";
 import type { ImageFormat } from "../src/media/images.js";
-import { PORTAL_FEED_PATH, PORTAL_FEED_RATE_LIMIT_PER_MINUTE } from "../src/portals/keys.js";
+import {
+  createPortalKeys,
+  MAX_PORTALS,
+  PORTAL_FEED_PATH,
+  PORTAL_FEED_RATE_LIMIT_PER_MINUTE,
+} from "../src/portals/keys.js";
 import { charCount, xmlSafe } from "../src/portals/vrsync.js";
 import { readAgo } from "../src/routes/panel/portals.js";
 import { identityRows, SITE_KEYS } from "../src/site/settings.js";
@@ -147,13 +155,24 @@ describe("feed VRSync para os portais", async () => {
     return [...block.matchAll(/data-offer="([^"]+)"/g)].map((match) => match[1] ?? "").sort();
   }
 
-  /** Liga o feed (ou troca a chave) pela tela e devolve o endereço mostrado. */
-  async function enable(): Promise<string> {
-    const response = await post(owner, "/painel/portais/chave");
-    expect(response.statusCode).toBe(303);
-    const page = await browse(app, owner, { url: "/painel/portais" });
-    return feedUrlFrom(page.body);
+  /** Adiciona um portal pela tela e devolve o id e o endereço mostrado. */
+  async function addPortal(nome: string): Promise<{ id: string; url: string }> {
+    const response = await post(owner, "/painel/portais/adicionar", { nome });
+    expect(response.headers.location).toBe("/painel/portais?aviso=adicionado");
+    const [row] = await db.select().from(portalFeedKeys).where(eq(portalFeedKeys.name, nome));
+    if (!row) throw new Error("portal não gravado");
+    return { id: row.id, url: await urlOf(row.id) };
   }
+
+  /** Endereço de um portal, lido da linha dele na tela. */
+  async function urlOf(id: string): Promise<string> {
+    const page = await browse(app, owner, { url: "/painel/portais" });
+    return feedUrlFrom(page.body.split(`data-portal="${id}"`)[1]?.split("</li>")[0] ?? "");
+  }
+
+  const enable = async () => (await addPortal("Portal Exemplo")).url;
+  const rowOf = async (id: string) =>
+    (await db.select().from(portalFeedKeys).where(eq(portalFeedKeys.id, id)))[0];
 
   /** Fotos fictícias (só as linhas: o feed leva os endereços). */
   async function seedPhotos(
@@ -247,7 +266,7 @@ describe("feed VRSync para os portais", async () => {
       expect(page.statusCode).toBe(200);
       expect(page.body).toContain("Publicar em portais");
       expect(page.body).toContain("Como ligar");
-      expect(page.body).toContain("Ligar o envio");
+      expect(page.body).toContain("Adicionar portal");
       // Desligado, a tela não fala das ofertas (#274).
       expect(page.body).not.toContain("data-offer");
       expect((await app.inject({ url: PORTAL_FEED_PATH })).statusCode).toBe(404);
@@ -262,7 +281,7 @@ describe("feed VRSync para os portais", async () => {
       expect(url.startsWith(`${TEST_BASE_URL}${PORTAL_FEED_PATH}?chave=`)).toBe(true);
       const [row] = await db.select().from(portalFeedKeys);
       expect(row?.createdByUserId).toBe(users.owner.id);
-      // A chave não é guardada: o banco tem só o id da linha.
+      // A chave não é guardada: o banco tem só o key_id, a entrada do HMAC.
       const key = new URL(url).searchParams.get("chave") ?? "";
       expect(JSON.stringify(row)).not.toContain(key);
 
@@ -294,38 +313,138 @@ describe("feed VRSync para os portais", async () => {
       expectNoThirdPartyData(response.body, "Sentinela174");
     });
 
-    it("trocar a chave faz o endereço antigo responder 404", async () => {
+    it("dois portais leem endereços diferentes, e cada um registra a própria leitura", async () => {
       await seedListing();
-      const first = await enable();
-      expect((await read(first)).statusCode).toBe(200);
+      const first = await addPortal("Portal Um");
+      const second = await addPortal("Portal Dois");
+      expect(first.url).not.toBe(second.url);
 
-      const confirm = await browse(app, owner, { url: "/painel/portais/chave" });
+      expect((await read(first.url)).statusCode).toBe(200);
+      expect((await rowOf(first.id))?.lastReadAt).toBeInstanceOf(Date);
+      expect((await rowOf(second.id))?.lastReadAt).toBeNull();
+      const response = await read(second.url);
+      expect(response.statusCode).toBe(200);
+      expect(response.body).toContain("<Listing>");
+      expect((await rowOf(second.id))?.lastReadAt).toBeInstanceOf(Date);
+
+      const page = await browse(app, owner, { url: "/painel/portais" });
+      expect(page.body.match(/data-portal="/g)).toHaveLength(2);
+      expect(page.body).toContain("2 de 10 portais.");
+    });
+
+    it("trocar o endereço de um portal faz só o antigo dele responder 404", async () => {
+      await seedListing();
+      const portal = await addPortal("Portal Um");
+      const other = await addPortal("Portal Dois");
+      expect((await read(portal.url)).statusCode).toBe(200);
+
+      const path = `/painel/portais/${portal.id}/chave`;
+      const confirm = await browse(app, owner, { url: path });
       expect(confirm.statusCode).toBe(200);
-      expect(confirm.body).toContain("Trocar o endereço?");
-      const response = await post(owner, "/painel/portais/chave");
+      expect(confirm.body).toContain("Trocar o endereço de Portal Um?");
+      const response = await post(owner, path);
       expect(response.headers.location).toBe("/painel/portais?aviso=chave-trocada");
       const page = await browse(app, owner, { url: "/painel/portais?aviso=chave-trocada" });
       expect(page.body).toContain("O endereço antigo deixou de funcionar");
-      const second = feedUrlFrom(page.body);
 
-      expect(second).not.toBe(first);
-      expect((await read(first)).statusCode).toBe(404);
-      expect((await read(second)).statusCode).toBe(200);
-      const rows = await db.select().from(portalFeedKeys);
-      expect(rows.filter((row) => row.revokedAt === null)).toHaveLength(1);
+      // O portal é o mesmo, e a tela mostra que ele ainda não leu o endereço novo.
+      expect((await rowOf(portal.id))?.lastReadAt).toBeNull();
+      expect(await db.select().from(portalFeedKeys)).toHaveLength(2);
+      const renewed = await urlOf(portal.id);
+      expect(renewed).not.toBe(portal.url);
+      expect((await read(portal.url)).statusCode).toBe(404);
+      expect((await read(renewed)).statusCode).toBe(200);
+      expect((await read(other.url)).statusCode).toBe(200);
     });
 
-    it("desligar o feed faz o endereço responder 404", async () => {
-      const url = await enable();
-      const confirm = await browse(app, owner, { url: "/painel/portais/desligar" });
-      expect(confirm.body).toContain("Desligar o envio aos portais?");
-      const response = await post(owner, "/painel/portais/desligar");
+    it("desligar um portal faz só o endereço dele responder 404", async () => {
+      const portal = await addPortal("Portal Um");
+      const other = await addPortal("Portal Dois");
+      const path = `/painel/portais/${portal.id}/desligar`;
+      const confirm = await browse(app, owner, { url: path });
+      expect(confirm.body).toContain("Desligar o envio para Portal Um?");
+      const response = await post(owner, path);
       expect(response.headers.location).toBe("/painel/portais?aviso=desligado");
-      expect((await read(url)).statusCode).toBe(404);
+      expect((await read(portal.url)).statusCode).toBe(404);
+      expect((await read(other.url)).statusCode).toBe(200);
+      expect(await urlOf(other.id)).toBe(other.url);
+
+      // Desligado, ele não volta por troca de endereço nem de nome.
+      for (const action of ["desligar", "chave", "nome"]) {
+        const again = await post(
+          owner,
+          `/painel/portais/${portal.id}/${action}`,
+          action === "nome" ? { nome: "Outro" } : {},
+        );
+        expect(again.headers.location, action).toBe("/painel/portais?aviso=nao-ligado");
+      }
+      expect((await browse(app, owner, { url: path })).headers.location).toBe(
+        "/painel/portais?aviso=nao-ligado",
+      );
+      expect((await read(portal.url)).statusCode).toBe(404);
+      expect((await rowOf(portal.id))?.name).toBe("Portal Um");
+    });
+
+    it("muda o nome sem mudar o endereço e recusa nome vazio", async () => {
+      const portal = await addPortal("Portal Um");
+      const path = `/painel/portais/${portal.id}/nome`;
+      // O mesmo nome também conta como salvo.
+      for (const nome of ["Portal Um", "  Portal   <Novo> "]) {
+        const renamed = await post(owner, path, { nome });
+        expect(renamed.headers.location).toBe("/painel/portais?aviso=renomeado");
+      }
       const page = await browse(app, owner, { url: "/painel/portais" });
-      expect(page.body).toContain("Ligar o envio");
-      const again = await post(owner, "/painel/portais/desligar");
-      expect(again.headers.location).toBe("/painel/portais?aviso=nao-ligado");
+      expect(page.body).toContain("<b>Portal &lt;Novo></b>");
+      expect(await urlOf(portal.id)).toBe(portal.url);
+
+      const empty = await post(owner, path, { nome: "  " });
+      expect(empty.headers.location).toBe("/painel/portais?aviso=sem-nome");
+      expect((await rowOf(portal.id))?.name).toBe("Portal <Novo>");
+      const refused = await post(owner, "/painel/portais/adicionar", { nome: " " });
+      expect(refused.statusCode).toBe(422);
+      expect(refused.body).toContain("Dê um nome ao portal");
+      expect(await db.select().from(portalFeedKeys)).toHaveLength(1);
+    });
+
+    it("recusa o 11º portal com uma mensagem clara e aceita depois de desligar um", async () => {
+      const portals = [];
+      for (let i = 1; i <= MAX_PORTALS; i++) portals.push(await addPortal(`Portal ${i}`));
+      const eleventh = { nome: "Portal 11" };
+      const refused = await post(owner, "/painel/portais/adicionar", eleventh);
+      expect(refused.headers.location).toBe("/painel/portais?aviso=limite");
+      const page = await browse(app, owner, { url: "/painel/portais?aviso=limite" });
+      expect(page.body).toContain(
+        "O portal não foi adicionado. Limite de 10 portais atingido. Desligue um para adicionar outro.",
+      );
+      expect(page.body).not.toContain("data-add-portal");
+      expect(await db.select().from(portalFeedKeys)).toHaveLength(MAX_PORTALS);
+      // Todos os endereços valem, do primeiro ao último.
+      for (const portal of portals) expect((await read(portal.url)).statusCode).toBe(200);
+
+      await post(owner, `/painel/portais/${portals[0]?.id}/desligar`);
+      const added = await post(owner, "/painel/portais/adicionar", eleventh);
+      expect(added.headers.location).toBe("/painel/portais?aviso=adicionado");
+    });
+
+    it("as estatísticas indicam ao menos um portal ligado", async () => {
+      expect((await loadFacts(db)).portals).toBe(false);
+      const first = await addPortal("Portal Um");
+      const second = await addPortal("Portal Dois");
+      await post(owner, `/painel/portais/${first.id}/desligar`);
+      expect((await loadFacts(db)).portals).toBe(true);
+      await post(owner, `/painel/portais/${second.id}/desligar`);
+      expect((await loadFacts(db)).portals).toBe(false);
+    });
+
+    it("pedidos ao mesmo tempo não passam do limite", async () => {
+      const keys = createPortalKeys("segredo-ficticio-de-teste-com-32-caracteres", TEST_BASE_URL);
+      const results = await Promise.all(
+        Array.from({ length: MAX_PORTALS + 4 }, (_, i) =>
+          keys.add(db, users.owner.id, `Portal ${i}`),
+        ),
+      );
+      expect(results.filter((result) => result === "limit")).toHaveLength(4);
+      expect(await keys.list(db)).toHaveLength(MAX_PORTALS);
     });
 
     it("recusa chave errada ou fora do formato com 404", async () => {
@@ -351,6 +470,85 @@ describe("feed VRSync para os portais", async () => {
         expect((await read(url)).statusCode).toBe(200);
       }
       expect((await read(url)).statusCode).toBe(429);
+      // O limite é de cada endereço: o outro portal continua lendo.
+      expect((await read((await addPortal("Portal Dois")).url)).statusCode).toBe(200);
+    });
+  });
+
+  describe("migração do endereço único (#320)", () => {
+    const secret = "segredo-ficticio-de-teste-com-32-caracteres";
+    const table = "portal_feed_keys_0045";
+    afterEach(() => db.execute(sql.raw(`DROP TABLE IF EXISTS ${table}`)));
+
+    /** Comandos de uma migração, sobre a cópia da tabela. */
+    async function statements(file: string): Promise<string[]> {
+      const source = await readFile(new URL(`../drizzle/${file}`, import.meta.url), "utf8");
+      return source
+        .split("--> statement-breakpoint")
+        .filter((statement) => statement.includes("`portal_feed_keys`"))
+        .map((statement) => statement.replaceAll("`portal_feed_keys`", `\`${table}\``));
+    }
+
+    it("o endereço ligado vira o primeiro portal e vale nos dois salts; os antigos não voltam", async () => {
+      // A tabela como a 0026 a criou, com as linhas de um site já instalado.
+      const [create] = await statements("0026_feed_dos_portais.sql");
+      await db.execute(sql.raw((create ?? "").replace("`portal_feed_keys_id`", "`pk_0045`")));
+      const [revoked, stale, current] = [randomUUID(), randomUUID(), randomUUID()];
+      await db.execute(sql`
+        INSERT INTO ${sql.raw(table)} (id, created_by_user_id, created_at, last_read_at, revoked_at)
+        VALUES
+          (${revoked}, ${users.owner.id}, '2026-11-01 10:00:00', NULL, '2026-11-02 10:00:00'),
+          (${stale}, ${users.owner.id}, '2026-11-02 10:00:00', NULL, NULL),
+          (${current}, ${users.owner.id}, '2026-11-03 10:00:00', '2026-12-01 08:00:00', NULL)
+      `);
+      for (const statement of await statements("0045_varios_portais.sql")) {
+        await db.execute(sql.raw(statement));
+      }
+      await db.execute(
+        sql.raw(
+          `INSERT INTO portal_feed_keys (id, name, key_id, created_by_user_id, created_at, last_read_at, revoked_at)
+           SELECT id, name, key_id, created_by_user_id, created_at, last_read_at, revoked_at FROM ${table}`,
+        ),
+      );
+
+      const keys = createPortalKeys(secret, TEST_BASE_URL);
+      const portals = await keys.list(db);
+      expect(portals).toHaveLength(1);
+      expect(portals[0]).toMatchObject({
+        id: current,
+        name: "Portais",
+        lastReadAt: new Date("2026-12-01T08:00:00Z"),
+      });
+      // A chave de antes: o HMAC do id, com o salt atual e com o anterior à #327.
+      const oldKey = (salt: string, id: string) =>
+        createHmac("sha256", deriveKey(secret, "portal-feed-key", salt))
+          .update(id)
+          .digest("base64url");
+      expect(new URL(portals[0]?.url ?? "").searchParams.get("chave")).toBe(
+        oldKey(HKDF_SALT, current),
+      );
+      for (const salt of [HKDF_SALT, LEGACY_HKDF_SALT]) {
+        expect(await keys.verify(db, oldKey(salt, current))).toBe(true);
+        expect(await keys.verify(db, oldKey(salt, stale))).toBe(false);
+        expect(await keys.verify(db, oldKey(salt, revoked))).toBe(false);
+      }
+
+      // Trocar o endereço corta os dois.
+      expect(await keys.rotate(db, current, users.owner.id)).toBe(true);
+      for (const salt of [HKDF_SALT, LEGACY_HKDF_SALT]) {
+        expect(await keys.verify(db, oldKey(salt, current))).toBe(false);
+      }
+    });
+
+    it("aceita a linha gravada por uma versão anterior, sem key_id", async () => {
+      const id = randomUUID();
+      await db.insert(portalFeedKeys).values({ id, createdAt: new Date() });
+      const keys = createPortalKeys(secret, TEST_BASE_URL);
+      const [portal] = await keys.list(db);
+      expect(portal?.name).toBe("Portais");
+      const key = new URL(portal?.url ?? "").searchParams.get("chave") ?? "";
+      expect(await keys.verify(db, key)).toBe(true);
+      expect((await rowOf(id))?.lastReadAt).toBeInstanceOf(Date);
     });
   });
 
@@ -365,22 +563,28 @@ describe("feed VRSync para os portais", async () => {
       const { id, saleId } = await seedListing();
       const assistant = await loginWithLink(app, mailer, users.assistant.email);
       const broker = await seedBroker(db);
+      const portal = await addPortal("Portal Um");
       const brokerJar = await loginWithLink(app, mailer, broker.email);
       for (const jar of [assistant, brokerJar]) {
         expect((await browse(app, jar, { url: "/painel/portais" })).statusCode).toBe(403);
-        expect((await post(jar, "/painel/portais/chave")).statusCode).toBe(403);
-        expect((await post(jar, "/painel/portais/desligar")).statusCode).toBe(403);
+        const added = await post(jar, "/painel/portais/adicionar", { nome: "Portal Dois" });
+        expect(added.statusCode).toBe(403);
+        for (const action of ["nome", "chave", "desligar"]) {
+          const path = `/painel/portais/${portal.id}/${action}`;
+          expect((await post(jar, path)).statusCode, action).toBe(403);
+        }
         expect((await share(jar, [saleId], [])).statusCode).toBe(403);
       }
-      expect(await db.select().from(portalFeedKeys)).toHaveLength(0);
+      expect(await db.select().from(portalFeedKeys)).toHaveLength(1);
+      expect((await read(portal.url)).statusCode).toBe(200);
       expect((await findProperty(db, id))?.offers[0]?.shareOnPortals).toBe(true);
     });
 
     it("recusa POST sem CSRF", async () => {
       const response = await browse(app, owner, {
         method: "POST",
-        url: "/painel/portais/chave",
-        form: {},
+        url: "/painel/portais/adicionar",
+        form: { nome: "Portal Exemplo" },
       });
       expect(response.statusCode).toBe(403);
       expect(await db.select().from(portalFeedKeys)).toHaveLength(0);

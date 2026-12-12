@@ -29,4 +29,4 @@ Os ADRs registram **por que** uma regra existe. A regra vigente fica no [bluepri
 | [ADR-021 · Painel instalável no celular](adr-021-painel-instalavel.md) | backend | Proposto · implementado na issue #233, conferência em Android e iPhone reais pendente |
 | [ADR-022 · Avisos no celular pela notificação do navegador](adr-022-avisos-no-celular.md) | backend | Proposto · implementado na issue #234, conferência em Android e iPhone reais pendente |
 | [ADR-023 · Feed do marketplace v2: aviso de mudança, busca por ids e paginação](adr-023-feed-do-marketplace-v2.md) | backend | Proposto · especificação na issue #372, implementação no épico #371 |
-| [ADR-024 · Destinos de divulgação: vários portais e seleção por destino](adr-024-destinos-de-divulgacao.md) | backend | Proposto · ainda não implementado, implementação no épico #325 |
+| [ADR-024 · Destinos de divulgação: vários portais e seleção por destino](adr-024-destinos-de-divulgacao.md) | backend | Proposto · vários portais implementados na #320, o resto no épico #325 |
