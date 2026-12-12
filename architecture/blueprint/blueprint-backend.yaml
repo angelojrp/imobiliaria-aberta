@@ -19,6 +19,7 @@ decisions:
   - ../../docs/adr/adr-021-painel-instalavel.md
   - ../../docs/adr/adr-022-avisos-no-celular.md
   - ../../docs/adr/adr-023-feed-do-marketplace-v2.md
+  - ../../docs/adr/adr-024-destinos-de-divulgacao.md
 
 description: >
   Escopo backend: código em src/, rotas, views, banco, autenticação, mídia,
@@ -757,6 +758,31 @@ portal_feed:
     - "Um Listing por imóvel (ListingID = id do imóvel) com as ofertas sem pendência: For Sale, For Rent ou Sale/Rent. Condomínio e IPTU vêm do aluguel quando há os dois; valores em reais inteiros (meio para cima) e áreas em m² inteiros; 0 nunca é enviado (significa isento)."
     - "Localização sempre com displayAddress=Neighborhood, sem rua, número nem referência; coordenadas só na precisão point. Fotos: a original JPEG até 7 MB ou a variante JPEG de 1600 px; foto acima do limite de pixels das variantes vira pendência."
     - "Sem proprietário, interessados, usuários do painel, campos adicionais nem condições sem equivalente no VRSync. Telefone: o do corretor responsável visível no site ou o WhatsApp do site."
+
+# ─────────────────────────────────────────────────────────────────────────────
+# DESTINOS DE DIVULGAÇÃO (ADR-024, épico #325)
+# ─────────────────────────────────────────────────────────────────────────────
+
+sharing_destinations:
+  status: planned
+  planned: "Nada deste modelo está no código. Até cada issue ser entregue valem as regras de marketplace_feed, marketplace_feed_v2, portal_feed e portability: uma seleção por tipo (offers.share_on_marketplace e offers.share_on_portals) e um endereço VRSync só. Cada issue troca planned por implemented nas regras dela e corrige as regras antigas que substitui."
+  responsibility: "Visão comum dos marketplaces e portais, vários portais com endereço próprio e seleção de ofertas por destino (ADR-024)."
+  storage: "planned: portal_feed_keys com name e key_id (um portal por linha, #320); destination_offers (destination_id, offer_id com FK em cascata, shared, changed_at; chave primária destination_id + offer_id, índice em offer_id, #398). offers.share_on_marketplace e offers.share_on_portals ficam, com o sentido de ponto de partida."
+  issues: "#319 (ADR), #320 (vários portais), #398 (seleção por destino nos dados, nos feeds e nos avisos), #321 (tela Portais e marketplaces), #399 (exportação e importação), #400 (escolha e pendências por destino), #324 (outros formatos)"
+  rules:
+    - "O XML VRSync e o contrato do feed v2 não mudam. Quem já lê um feed continua lendo com o mesmo endereço e a mesma chave, e com as mesmas ofertas depois da migração."
+    - "planned (#321): destino é uma visão montada na leitura (id, type marketplace|portal, name, format feed-v2|vrsync, active, lastReadAt), sem tabela própria. O formato do portal é constante no código até existir um segundo. O MCP e os agentes de IA não são destinos; offers.share_with_agents não muda."
+    - "planned (#320): um portal por linha de portal_feed_keys, com id que não muda e nome de 1 a 100 caracteres. A chave do endereço é o HMAC de key_id (não mais do id), derivada e não guardada, aceita nos dois salts. Trocar o endereço grava outro key_id na mesma linha e limpa last_read_at; desligar grava revoked_at só nela. Até 10 portais ligados, contados à parte das 10 conexões, com uma trava em app_settings antes de contar. 404 para chave errada e 60 leituras por minuto por chave, como hoje."
+    - "planned (#320): a migração só acrescenta colunas; a linha ativa vira o primeiro portal, com key_id igual ao id e o nome Portais (o mesmo endereço pode estar em mais de um portal), então o endereço atual continua valendo, inclusive o gerado antes da #327."
+    - "planned (#398): par de destino e oferta sem linha em destination_offers vai ao destino; shared = false tira. Oferta nova entra em todos os destinos sem gravar nada. A seleção soma-se a publicada, disponível, finalidade divulgada e, no VRSync, sem pendência. A migração grava shared = false para cada oferta desmarcada no tipo, em cada destino ligado e em cada conexão desligada que tem origem."
+    - "planned (#398): ponto de partida por oferta e por tipo (share_on_marketplace e share_on_portals, padrão true), que deixa de filtrar os feeds. Destino novo grava shared = false, na mesma transação, para as ofertas fora do ponto de partida do tipo. Mudar o ponto de partida não muda destinos existentes, nem o contrário. Até a #400, as telas por tipo gravam o ponto de partida e todas as seleções do tipo, inclusive as guardadas."
+    - "planned (#398): ao desligar, a seleção do marketplace com origem fica guardada sem prazo; a de conexão sem origem e a de portal são apagadas na mesma transação. Reconectar uma origem desligada cria outra linha e passa para ela a seleção da conexão desligada mais recente da origem; a oferta criada depois do desligamento, sem linha e fora do ponto de partida, ganha shared = false. dismissEndedConnection passa a limpar o status em vez de apagar a linha."
+    - "planned (#398): a conferência da chave devolve a conexão, e a página e a busca por ids do feed v2 filtram pela seleção dela. O aviso de cada conexão junta as ofertas alteradas que estão na seleção dela, as linhas dela em destination_offers com changed_at depois da marca d'água e as de feed_offer_changes, que fica só com o que vale para todas (oferta apagada, município ou bairro antigo ligado). Marcar ou desmarcar não grava em feed_offer_changes, só atualiza changed_at da escolha que mudou e não avisa as outras conexões. O id da oferta apagada vai a todas."
+    - "planned (#398): o consentimento OAuth conta as ofertas que o marketplace vai receber: seleção atual, recuperada ou ponto de partida."
+    - "planned (#400): pendências pelo formato do destino: offerIssues e siteIssues no vrsync, nenhuma no feed-v2; a pendência de um formato não tira a oferta dos outros. Contagem em anúncios no vrsync (um por Listing: venda e aluguel do mesmo imóvel contam um) e em ofertas no feed-v2, pela mesma função que monta o feed."
+    - "planned (#399): o pacote leva só o ponto de partida, em shareOnMarketplace e shareOnPortals, sem mudar a versão do formato; nunca a lista de destinos, a seleção de cada um, endereço, chave ou token. Na importação, a marca falsa grava também shared = false em todas as seleções do tipo, inclusive as guardadas, na transação do imóvel."
+    - "planned (#320): features.portals das estatísticas = ao menos um portal ligado; o contrato não muda, e a quantidade não é enviada."
+    - "Só o dono vê os destinos e muda a seleção e o ponto de partida (requireOwner, CSRF). /painel/marketplace?voltou=1 faz parte do contrato da conexão e continua atualizando o status."
 
 # ─────────────────────────────────────────────────────────────────────────────
 # CONSULTAS DE AGENTES DE IA (MCP, ADR-018, #30)

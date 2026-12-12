@@ -566,7 +566,7 @@ O Início do painel lista o que fazer hoje, e quem quiser recebe toda segunda um
 
 ## 8.5. Feed do marketplace (#27)
 
-Regras e porquê no [ADR-004](../../docs/adr/adr-004-conexao-com-o-marketplace.md#atualização--implementação-do-lado-da-instalação-27). Contrato para quem consome em [`docs/api/`](../../docs/api/README.md). A forma de conectar muda com o [ADR-019](../../docs/adr/adr-019-conexao-a-marketplaces-por-oauth.md): vários marketplaces pelo OAuth 2.0, uma chave por origem ([abaixo](#conexões-a-marketplaces-adr-019)). O contrato do feed muda com o [ADR-023](../../docs/adr/adr-023-feed-do-marketplace-v2.md): feed v2 paginado, busca por ids e aviso de mudança ([abaixo](#feed-v2-e-aviso-de-mudança-adr-023)).
+Regras e porquê no [ADR-004](../../docs/adr/adr-004-conexao-com-o-marketplace.md#atualização--implementação-do-lado-da-instalação-27). Contrato para quem consome em [`docs/api/`](../../docs/api/README.md). A forma de conectar muda com o [ADR-019](../../docs/adr/adr-019-conexao-a-marketplaces-por-oauth.md): vários marketplaces pelo OAuth 2.0, uma chave por origem ([abaixo](#conexões-a-marketplaces-adr-019)). O contrato do feed muda com o [ADR-023](../../docs/adr/adr-023-feed-do-marketplace-v2.md): feed v2 paginado, busca por ids e aviso de mudança ([abaixo](#feed-v2-e-aviso-de-mudança-adr-023)). A seleção única de ofertas muda com o [ADR-024](../../docs/adr/adr-024-destinos-de-divulgacao.md), ainda não implementado ([§8.12](#812-destinos-de-divulgação-adr-024--ainda-não-implementado)).
 
 | Peça | Onde |
 | --- | --- |
@@ -658,7 +658,7 @@ Regras e porquê no [ADR-023](../../docs/adr/adr-023-feed-do-marketplace-v2.md);
 
 ## 8.6. Feed para os portais (#174)
 
-Regras e porquê no [ADR-004](../../docs/adr/adr-004-conexao-com-o-marketplace.md#atualização--feed-para-os-portais-174). Guia para quem lê o feed e esquema em [`docs/api/vrsync/`](../../docs/api/vrsync/README.md).
+Regras e porquê no [ADR-004](../../docs/adr/adr-004-conexao-com-o-marketplace.md#atualização--feed-para-os-portais-174). Guia para quem lê o feed e esquema em [`docs/api/vrsync/`](../../docs/api/vrsync/README.md). O endereço único e a seleção única mudam com o [ADR-024](../../docs/adr/adr-024-destinos-de-divulgacao.md), ainda não implementado ([§8.12](#812-destinos-de-divulgação-adr-024--ainda-não-implementado)).
 
 | Peça | Onde |
 | --- | --- |
@@ -813,6 +813,43 @@ Regras e porquê no [ADR-018](../../docs/adr/adr-018-consultas-de-agentes-de-ia.
 - **Não faça:** crie ferramenta que grave, ou que leia contatos, visitas, proprietários, demandas ou estatísticas. O endereço é público: isso pede autenticação e um ADR novo.
 - **Não faça:** valide o corpo pelo schema do Fastify, que converte tipos e mudaria o `id` do JSON-RPC.
 - **Não faça:** guarde quem consultou, nem conte a consulta como visita.
+
+---
+
+## 8.12. Destinos de divulgação (ADR-024) — ainda não implementado
+
+Regras e porquê no [ADR-024](../../docs/adr/adr-024-destinos-de-divulgacao.md); regra normativa em `sharing_destinations` do blueprint, com `planned` no que falta. **Até cada issue ser entregue, o código segue o [§8.5](#85-feed-do-marketplace-27), o [§8.6](#86-feed-para-os-portais-174) e o [§8.7](#87-exportação-e-importação-25):** uma seleção por tipo e um endereço VRSync só. A issue que implementa uma parte atualiza aquela seção, esta tabela e o blueprint no mesmo PR.
+
+| Peça prevista | Onde entra | Issue |
+| --- | --- | --- |
+| Vários portais: `name` e `key_id` em `portal_feed_keys`, limite de 10 e trava | [`src/portals/keys.ts`](../../src/portals/keys.ts), [`src/db/schema.ts`](../../src/db/schema.ts) | #320 |
+| Seleção por destino: tabela `destination_offers`, cópia do ponto de partida, guarda e recuperação pela origem | [`src/db/schema.ts`](../../src/db/schema.ts), [`src/marketplace/credentials.ts`](../../src/marketplace/credentials.ts), [`src/portals/keys.ts`](../../src/portals/keys.ts), [`src/routes/panel/sharing.ts`](../../src/routes/panel/sharing.ts) | #398 |
+| Filtro por destino nos dois feeds e na contagem do consentimento | [`src/catalog/catalog.ts`](../../src/catalog/catalog.ts), [`src/marketplace/feed.ts`](../../src/marketplace/feed.ts), [`src/portals/vrsync.ts`](../../src/portals/vrsync.ts), [`src/routes/oauth.tsx`](../../src/routes/oauth.tsx) | #398 |
+| Aviso de mudança por conexão (`changedOffersSince`) | [`src/marketplace/notices.ts`](../../src/marketplace/notices.ts) | #398 |
+| Tela Portais e marketplaces | `src/routes/panel/` | #321 |
+| Ponto de partida no pacote e na importação | [`src/portability/`](../../src/portability/format.ts) | #399 |
+| Escolha, pendências e contagem por destino; "Ofertas para destinos novos" | `src/routes/panel/` e [`src/views/sharing.tsx`](../../src/views/sharing.tsx) | #400 |
+
+### Termos
+
+| Termo | Significado |
+| --- | --- |
+| Destino | Marketplace conectado ou portal: cada lugar que lê um feed do site com credencial própria. |
+| Seleção | As ofertas que vão a **um** destino. Só as exceções são gravadas: par sem linha em `destination_offers` vai. |
+| Ponto de partida | As ofertas que entram nos destinos **novos** de um tipo: `share_on_marketplace` e `share_on_portals`. Não filtra feed. |
+| Seleção guardada | A de um marketplace desligado que tem origem. Volta quando ele é reconectado. |
+
+### Faça / não faça
+
+- **Faça:** filtre cada feed pela seleção do destino dono da chave, dentro de `listPublishedOffers`. A página, a busca por ids, o XML e a contagem usam o mesmo filtro.
+- **Faça:** grave a seleção inicial na mesma transação que cria o destino. Como par sem linha vai ao destino, esquecer a cópia volta a divulgar o que o dono tirou.
+- **Faça:** ao desligar, apague a seleção do portal e da conexão sem origem, e mantenha a do marketplace com origem, em **todos** os caminhos que gravam `revoked_at` (painel, `/oauth/revoke`, status `rejected` ou `ended`, reuso de código).
+- **Faça:** atualize `changed_at` só na escolha que mudou. É dele que sai o aviso daquela conexão; uma gravação sem mudança avisaria à toa.
+- **Faça:** registre `destination_offers` em `test/marketplace-notice-coverage.test.ts` como tabela lida pelo feed.
+- **Faça:** calcule a pendência e a contagem pelo formato do destino, com a mesma função que monta o feed. No VRSync, a unidade é o anúncio (`Listing`), não a oferta.
+- **Não faça:** grave marcação ou desmarcação em `feed_offer_changes`: a mudança de uma conexão avisaria todas.
+- **Não faça:** apague linhas de `marketplace_credentials` ou de `portal_feed_keys` ao desligar ou ao tirar da lista: `destination_offers` não tem chave estrangeira para elas, e a seleção guardada depende da conexão.
+- **Não faça:** mude o XML VRSync, o contrato do feed v2, `features.portals` ou a versão da exportação por causa da seleção por destino.
 
 ---
 
