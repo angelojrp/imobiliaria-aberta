@@ -81,7 +81,7 @@ function stayTerms(
 const plain = (text: string) => text.replace(/ /g, " ");
 
 describe("temporada: regras", () => {
-  it("a finalidade nova fica fora dos contratos dos feeds e dos agentes", () => {
+  it("a finalidade nova fica fora dos contratos dos feeds", () => {
     expect(OFFER_PURPOSES).toEqual(["sale", "rent", "seasonal"]);
     expect(SHARED_PURPOSES).toEqual(["sale", "rent"]);
   });
@@ -453,6 +453,12 @@ describe("temporada: painel, anúncio, busca e feeds", async () => {
     const results = plain((await app.inject({ url: "/?finalidade=seasonal&hospedes=6" })).body);
     expect(results).toContain("Imóveis para temporada");
     expect(results).toContain("6+ hóspedes");
+    // O chip da faixa de preço diz que é a diária (#364); sem a temporada, não.
+    const daily = plain((await app.inject({ url: "/?finalidade=seasonal&preco=500" })).body);
+    expect(daily).toContain("Até R$ 500,00/diária");
+    const monthly = plain((await app.inject({ url: "/?finalidade=rent&preco=1.000" })).body);
+    expect(monthly).toContain("Até R$ 1.000,00");
+    expect(monthly).not.toContain("/diária</");
     expect(results).toContain('name="hospedes"');
     expect((await app.inject({ url: "/?hospedes=muitos" })).statusCode).toBe(400);
     expect((await app.inject({ url: "/?hospedes=0" })).statusCode).toBe(400);
@@ -467,7 +473,7 @@ describe("temporada: painel, anúncio, busca e feeds", async () => {
     expect(hood).toContain("1 à venda e 1 para temporada");
   });
 
-  it("os feeds do marketplace e dos portais e os agentes não mudam com a temporada publicada", async () => {
+  it("os feeds do marketplace e dos portais não mudam com a temporada publicada", async () => {
     const neighborhoodId = await seedNeighborhood(db, "Centro");
     const { id } = await seed("Casa à venda", "sale", 45_000_000, {
       property: { neighborhoodId, postalCode: "45810000" },
@@ -505,27 +511,83 @@ describe("temporada: painel, anúncio, busca e feeds", async () => {
     expect(withoutDates(feedAfter)).toEqual(withoutDates(feedBefore));
     expect(Value.Check(FeedPage, feedAfter)).toBe(true);
     expect(await loadVrsyncFeed(db, identity, TEST_BASE_URL, now)).toBe(portalsBefore);
-    for (const filter of ["marketplace", "portals", "agents"] as const) {
+    for (const filter of ["marketplace", "portals"] as const) {
       const shared = await listPublishedOffers(db, { [filter]: true });
       expect(shared.map((offer) => offer.purpose)).toEqual(["sale"]);
     }
     expect((await listPortalOffers(db)).map((offer) => offer.purpose)).toEqual(["sale"]);
 
-    const deps = { db, site: { identity: async () => identity } as never, baseUrl: TEST_BASE_URL };
-    const found = (await runAgentTool(deps, "search_offers", {})) as { total: number };
-    expect(found.total).toBe(1);
-    await expect(runAgentTool(deps, "get_offer", { id: seasonal.id })).rejects.toThrow(
-      "Oferta não encontrada",
-    );
-
-    // As telas de escolha dos canais não oferecem a temporada.
+    // As telas de escolha do marketplace e dos portais não oferecem a temporada;
+    // a dos agentes oferece (#364).
     const users = await seedUsers(db);
     const jar = await loginWithLink(app, mailer, users.owner.email);
-    for (const url of ["/painel/marketplace", "/painel/portais", "/painel/agentes"]) {
+    for (const url of ["/painel/marketplace", "/painel/portais"]) {
       const body = (await browse(app, jar, { url })).body;
       expect(body).not.toContain(`data-offer="${seasonal.id}"`);
       expect(body).not.toContain(`data-offer="${only.offerId}"`);
     }
+    const agents = (await browse(app, jar, { url: "/painel/agentes" })).body;
+    expect(agents).toContain(`data-offer="${seasonal.id}"`);
+    expect(agents).toContain(`data-offer="${only.offerId}"`);
+  });
+
+  it("os agentes de IA recebem a diária como diária, com a hospedagem (#364)", async () => {
+    await seed("Casa à venda", "sale", 45_000_000);
+    await seed("Apto para alugar", "rent", 80_000);
+    const small = await seed("Casa para 4", "seasonal", 40_000, {
+      terms: stayTerms({
+        maxGuests: 4,
+        minNights: 2,
+        cleaningFeeCents: 15_000,
+        rules: "Feriados: 5 noites.",
+      }),
+    });
+    await seed("Casa para 10", "seasonal", 90_000, { terms: stayTerms({ maxGuests: 10 }) });
+    const identity = await loadSiteIdentity(db, "Imobiliária Exemplo");
+    const deps = { db, site: { identity: async () => identity } as never, baseUrl: TEST_BASE_URL };
+    type Found = { total: number; offers: { title: string; price: number; priceUnit: string }[] };
+    const run = async (input: Record<string, unknown>) =>
+      (await runAgentTool(deps, "search_offers", input)) as Found;
+    const names = (found: Found) => found.offers.map((offer) => offer.title).sort();
+
+    const all = await run({});
+    expect(all.total).toBe(4);
+    const units = Object.fromEntries(all.offers.map((offer) => [offer.title, offer.priceUnit]));
+    expect(units).toEqual({
+      "Casa à venda": "total",
+      "Apto para alugar": "month",
+      "Casa para 4": "day",
+      "Casa para 10": "day",
+    });
+    expect(all.offers.find((offer) => offer.title === "Casa para 4")?.price).toBe(400);
+
+    expect(names(await run({ purpose: "seasonal" }))).toEqual(["Casa para 10", "Casa para 4"]);
+    expect(names(await run({ purpose: "seasonal", maxPrice: 500 }))).toEqual(["Casa para 4"]);
+    expect(names(await run({ minGuests: 6 }))).toEqual(["Casa para 10"]);
+    // Sem purpose=seasonal, o preço máximo não compara a diária com aluguel e venda.
+    expect(names(await run({ maxPrice: 1_000 }))).toEqual(["Apto para alugar"]);
+    expect(names(await run({ purpose: "rent", maxPrice: 1_000 }))).toEqual(["Apto para alugar"]);
+
+    const detail = (await runAgentTool(deps, "get_offer", { id: small.offerId })) as Record<
+      string,
+      unknown
+    >;
+    expect(detail).toMatchObject({
+      purpose: "seasonal",
+      price: 400,
+      priceUnit: "day",
+      condoFee: null,
+      iptu: null,
+      stay: { maxGuests: 4, minNights: 2, cleaningFee: 150, rules: "Feriados: 5 noites." },
+    });
+    expect(String(detail.url)).toContain("finalidade=seasonal");
+    const sale = (await run({ purpose: "sale" })).offers[0] as unknown as { id: string };
+    const saleDetail = (await runAgentTool(deps, "get_offer", { id: sale.id })) as Record<
+      string,
+      unknown
+    >;
+    expect(saleDetail).toMatchObject({ priceUnit: "total", stay: null });
+    await expect(run({ minGuests: 0 })).rejects.toThrow("Argumentos inválidos");
   });
 
   it("os avisos de mudança ao marketplace deixam a temporada de fora (#363)", async () => {

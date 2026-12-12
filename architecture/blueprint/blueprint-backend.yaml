@@ -375,7 +375,7 @@ catalog:
     source: "src/catalog/model.ts"
     property_types: [house, apartment, land, commercial, rural]
     purposes: [sale, rent, seasonal]
-    # Finalidades dos contratos dos feeds do marketplace e dos portais e dos agentes de IA (#241).
+    # Finalidades dos contratos dos feeds do marketplace e dos portais (#241). Os agentes de IA usam purposes desde o contrato 1.1 (#364).
     shared_purposes: [sale, rent]
     statuses: [draft, published, withdrawn]
     location_precisions: [city, neighborhood, reference, point]
@@ -414,7 +414,9 @@ catalog:
     - "Códigos em inglês guardados como varchar, sem ENUM no banco; rótulos em pt-BR só em src/catalog/model.ts."
     - "Preço inteiro em centavos (bigint unsigned), positivo, até R$ 10 bilhões; venda = total, aluguel = mensal, temporada = diária 'a partir de' (#241). A diária sai sempre com a unidade (formatOfferPrice: '/diária') e, sozinha, com o 'A partir de' (offerPriceLabel); nunca como preço de venda ou aluguel mensal."
     - "Temporada (#241, ADR-006): finalidade seasonal no mesmo imóvel que venda e aluguel. max_guests (1 a 99) é obrigatório para salvar a oferta na aba Preço e condições e para publicá-la: publishOffer não publica a temporada sem ele e devolve incomplete; o rascunho do cadastro nasce sem ele. min_nights (1 a 90), cleaning_fee_cents e seasonal_rules (até 2.000 caracteres) são opcionais. Só a condição acceptsPets vale; condomínio, IPTU, garantias e documentsOk são descartados por parseTerms e monthlyCosts devolve null. O anúncio leva o aviso SEASONAL_NOTICE e o bloco Hospedagem; o contato usa o WhatsApp e o formulário de sempre, sem campos de data. Sem calendário, reserva ou pagamento. A marca de disponibilidade diz se o imóvel ainda é anunciado (availabilityTexts), não se há datas livres."
-    - "Temporada fora dos feeds e dos agentes (#241, ADR-004, ADR-018): listPublishedOffers descarta seasonal com marketplace, portals ou agents; os contratos usam SHARED_PURPOSES; listPortalOffers, sharingRows e shareableDemand também a tiram. O OpenAPI do feed, o schema dos agentes e os do protocolo não mudam."
+    - "Temporada fora dos feeds (#241, ADR-004): listPublishedOffers descarta seasonal com marketplace ou portals; os contratos dos feeds usam SHARED_PURPOSES; listPortalOffers, sharingRows (menos no canal shareWithAgents) e shareableDemand também a tiram. O OpenAPI do feed e os schemas do protocolo não mudam."
+    - "Temporada nos agentes de IA (#364, ADR-018): contrato 1.1.0 com purpose em OFFER_PURPOSES, priceUnit (total, month, day) em toda oferta, filtro minGuests e stay no get_offer; maxPrice compara a diária só com purpose seasonal, como a busca do site."
+    - "Na busca do site, os chips da faixa de preço levam '/diária' quando a finalidade é a temporada (#364)."
     - "Toda oferta nasce em rascunho; publicar grava published_at; retirar tira do site sem apagar; editar não muda o estado."
     - "Sem exclusão de imóvel ou oferta no MVP."
     - "Escopo do corretor (#139): canManageProperty (src/catalog/access.ts) é a checagem única. Ele mantém o imóvel se o cadastrou (properties.created_by_user_id, migração 0010, FK com ON DELETE SET NULL) ou se a pessoa da Equipe ligada a ele é a responsável; a regra vale para ofertas, fotos, campos adicionais, localização e disponibilidade. Dono e assistente mantêm todos."
@@ -768,7 +770,7 @@ agent_access:
   rules:
     - "Começa desligado. Só o dono liga, desliga e escolhe as ofertas (formulário comum de Portais e Marketplace, saveSharing), em /painel/agentes (requireOwner, CSRF). A escolha é lida a cada pedido, sem cache."
     - "Lista fechada de ferramentas, todas de leitura: search_offers, get_offer e get_advertiser. Ferramenta com dados internos ou escrita exige autenticação e ADR novo."
-    - "Leitura só por listPublishedOffers com o filtro agents (publicada, disponível e liberada), com a localização de publicLocation; a saída é copiada campo a campo. Valores em reais."
+    - "Leitura só por listPublishedOffers com o filtro agents (publicada, disponível e liberada), com a localização de publicLocation; a saída é copiada campo a campo, a partir de publicOfferData (src/marketplace/feed.ts, a montagem comum ao feed). Valores em reais, com priceUnit (total, month, day) desde a 1.1: a temporada entra com a diária e a hospedagem (#364)."
     - "Oferta oculta, em rascunho, retirada, indisponível ou inexistente recebe a mesma recusa (isError)."
     - "Sem proprietário, contatos, visitas, alertas, demandas, usuários, estatísticas nem campos internos. Nada de quem consulta é gravado, e a consulta não conta como visita (ADR-010)."
     - "Argumentos conferidos pelos schemas TypeBox sem conversão de tipos, com additionalProperties false."

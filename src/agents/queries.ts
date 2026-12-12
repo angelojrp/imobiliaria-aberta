@@ -1,9 +1,9 @@
 import type { TSchema } from "typebox";
 import { Value } from "typebox/value";
 import { listPublishedOffers, type PublicOffer } from "../catalog/catalog.js";
-import { normalizeSearchText } from "../catalog/model.js";
+import { normalizeSearchText, type OfferPurpose } from "../catalog/model.js";
 import type { Database } from "../db/client.js";
-import { feedOffer, isSharedOffer } from "../marketplace/feed.js";
+import { type PublicOfferData, publicOfferData } from "../marketplace/feed.js";
 import type { SiteSettings } from "../site/settings.js";
 import {
   type Advertiser,
@@ -11,6 +11,7 @@ import {
   type AgentToolName,
   type OfferDetail,
   type OfferSummary,
+  type PriceUnit,
   SEARCH_LIMIT_DEFAULT,
   type SearchInput,
   type SearchOutput,
@@ -38,10 +39,15 @@ export const OFFER_NOT_FOUND = "Oferta não encontrada ou não liberada para age
 
 const reais = (cents: number) => cents / 100;
 
-type FeedOffer = ReturnType<typeof feedOffer>;
+/** A unidade do preço vem da finalidade (#364): a diária nunca passa por aluguel mensal. */
+const PRICE_UNIT: Record<OfferPurpose, PriceUnit> = {
+  sale: "total",
+  rent: "month",
+  seasonal: "day",
+};
 
 /** Campo a campo, para um dado novo do feed não sair por aqui sem passar pelo contrato. */
-function summary(offer: FeedOffer): OfferSummary {
+function summary(offer: PublicOfferData): OfferSummary {
   const { property, location } = offer;
   return {
     id: offer.id,
@@ -49,6 +55,7 @@ function summary(offer: FeedOffer): OfferSummary {
     url: offer.url,
     purpose: offer.purpose,
     price: reais(offer.priceCents),
+    priceUnit: PRICE_UNIT[offer.purpose],
     type: property.type,
     title: property.title,
     bedrooms: property.bedrooms,
@@ -62,13 +69,22 @@ function summary(offer: FeedOffer): OfferSummary {
   };
 }
 
-function detail(offer: FeedOffer): OfferDetail {
+function detail(source: PublicOffer, baseUrl: string): OfferDetail {
+  const offer = publicOfferData(source, baseUrl);
   const { location, responsible } = offer;
+  const stay = source.terms.seasonal;
   return {
     ...summary(offer),
     description: offer.property.description,
     condoFee: offer.condoFeeCents === null ? null : reais(offer.condoFeeCents),
     iptu: offer.iptu && { amount: reais(offer.iptu.amountCents), period: offer.iptu.period },
+    // Hospedagem da temporada (#364); nas outras finalidades, null.
+    stay: stay && {
+      maxGuests: stay.maxGuests,
+      minNights: stay.minNights,
+      cleaningFee: stay.cleaningFeeCents === null ? null : reais(stay.cleaningFeeCents),
+      rules: stay.rules || null,
+    },
     conditions: offer.conditions,
     location: {
       precision: location.precision,
@@ -90,7 +106,7 @@ function detail(offer: FeedOffer): OfferDetail {
 }
 
 async function searchOffers({ db, baseUrl }: AgentDeps, input: SearchInput): Promise<SearchOutput> {
-  const { purpose, type, locality, maxPrice, minBedrooms = 0 } = input;
+  const { purpose, type, locality, maxPrice, minGuests, minBedrooms = 0 } = input;
   const { limit = SEARCH_LIMIT_DEFAULT, offset = 0 } = input;
   const found = await listPublishedOffers(db, {
     agents: true,
@@ -100,26 +116,25 @@ async function searchOffers({ db, baseUrl }: AgentDeps, input: SearchInput): Pro
     ...(maxPrice !== undefined ? { maxPriceCents: Math.round(maxPrice * 100) } : {}),
     ...(input.acceptsFinancing ? { acceptsFinancing: true } : {}),
     ...(input.acceptsPets ? { acceptsPets: true } : {}),
+    ...(minGuests !== undefined ? { minGuests } : {}),
   });
-  // listPublishedOffers já tira a temporada (#241); o filtro garante o contrato.
-  const matches = found
-    .filter(isSharedOffer)
-    .filter(
-      (offer: PublicOffer) => minBedrooms === 0 || (offer.property.bedrooms ?? 0) >= minBedrooms,
-    );
+  // Como na busca do site, maxPrice só compara a diária com purpose=seasonal (#364).
+  const matches = found.filter(
+    (offer: PublicOffer) => minBedrooms === 0 || (offer.property.bedrooms ?? 0) >= minBedrooms,
+  );
   return {
     total: matches.length,
     offset,
     offers: matches
       .slice(offset, offset + limit)
-      .map((offer) => summary(feedOffer(offer, baseUrl))),
+      .map((offer) => summary(publicOfferData(offer, baseUrl))),
   };
 }
 
 async function getOffer({ db, baseUrl }: AgentDeps, id: string): Promise<OfferDetail> {
   const [offer] = await listPublishedOffers(db, { agents: true, offerId: id });
-  if (!offer || !isSharedOffer(offer)) throw new AgentQueryError(OFFER_NOT_FOUND);
-  return detail(feedOffer(offer, baseUrl));
+  if (!offer) throw new AgentQueryError(OFFER_NOT_FOUND);
+  return detail(offer, baseUrl);
 }
 
 async function getAdvertiser({ site, baseUrl }: AgentDeps): Promise<Advertiser> {
