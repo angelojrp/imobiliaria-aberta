@@ -13,6 +13,7 @@ import {
   type OfferSummary,
   type PriceUnit,
   SEARCH_LIMIT_DEFAULT,
+  SEARCH_RESULTS_MAX,
   type SearchInput,
   type SearchOutput,
 } from "./contract.js";
@@ -36,6 +37,10 @@ export class AgentQueryError extends Error {}
  * ou que o dono não liberou: a resposta não revela qual é o caso.
  */
 export const OFFER_NOT_FOUND = "Oferta não encontrada ou não liberada para agentes.";
+
+/** Recusa da busca sem filtro (#334): diz ao agente o que perguntar ao visitante. */
+export const FILTER_REQUIRED =
+  "Informe pelo menos um filtro: purpose (sale, rent ou seasonal), type (house, apartment, land, commercial ou rural) ou locality (município, bairro ou referência). Os demais filtros só refinam a busca.";
 
 const reais = (cents: number) => cents / 100;
 
@@ -108,11 +113,14 @@ function detail(source: PublicOffer, baseUrl: string): OfferDetail {
 async function searchOffers({ db, baseUrl }: AgentDeps, input: SearchInput): Promise<SearchOutput> {
   const { purpose, type, locality, maxPrice, minGuests, minBedrooms = 0 } = input;
   const { limit = SEARCH_LIMIT_DEFAULT, offset = 0 } = input;
+  // Um locality só de espaços ou acentos não filtra nada, então não conta.
+  const place = locality && normalizeSearchText(locality) ? locality : undefined;
+  if (!purpose && !type && !place) throw new AgentQueryError(FILTER_REQUIRED);
   const found = await listPublishedOffers(db, {
     agents: true,
     ...(purpose ? { purpose } : {}),
     ...(type ? { type } : {}),
-    ...(locality && normalizeSearchText(locality) ? { locality } : {}),
+    ...(place ? { locality: place } : {}),
     ...(maxPrice !== undefined ? { maxPriceCents: Math.round(maxPrice * 100) } : {}),
     ...(input.acceptsFinancing ? { acceptsFinancing: true } : {}),
     ...(input.acceptsPets ? { acceptsPets: true } : {}),
@@ -125,8 +133,9 @@ async function searchOffers({ db, baseUrl }: AgentDeps, input: SearchInput): Pro
   return {
     total: matches.length,
     offset,
+    // A paginação para no teto, para uma busca não enumerar o catálogo (#334).
     offers: matches
-      .slice(offset, offset + limit)
+      .slice(offset, Math.min(offset + limit, SEARCH_RESULTS_MAX))
       .map((offer) => summary(publicOfferData(offer, baseUrl))),
   };
 }

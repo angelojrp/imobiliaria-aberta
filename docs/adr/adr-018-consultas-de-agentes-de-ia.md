@@ -1,6 +1,6 @@
 # ADR-018 — Consultas de agentes de IA por MCP
 
-- **Status:** Aceito · implementado na issue #30; detalhes técnicos a confirmar na revisão do PR · atualizado em 2026-12-11 com a temporada no contrato 1.1 (#364)
+- **Status:** Aceito · implementado na issue #30; detalhes técnicos a confirmar na revisão do PR · atualizado em 2026-12-11 com a temporada no contrato 1.1 (#364) e em 2026-12-12 com os tetos contra a cópia do catálogo (#334)
 - **Data:** 2026-12-08
 - **Deciders:** mantenedor (angelojrp), nos dados expostos, no acesso público sem chave e na preferência por oferta (§1 a §3); detalhes técnicos (§4 e §5) pelo agente autônomo na issue #30
 - **Escopo:** backend
@@ -42,7 +42,7 @@ O servidor fala o MCP `2026-07-28` e também o modo anterior, com `initialize` (
 
 ### 5. Proteções
 
-- Limite de 120 pedidos por minuto por IP e corpo de até 16 KiB.
+- Limite de 120 pedidos por minuto por IP e corpo de até 16 KiB. Os tetos contra a cópia do catálogo estão na [atualização da #334](#atualização--tetos-contra-a-cópia-do-catálogo-334).
 - Pedido de navegador vindo de outra origem recebe 403, como o MCP exige.
 - Argumentos conferidos sem conversão de tipos; o que não está no contrato é recusado.
 - Nada de quem consulta é gravado, e as consultas não contam como visitas ao anúncio.
@@ -106,6 +106,27 @@ A #364 pede que as consultas de agentes reconheçam a temporada, como as demais 
 
 ---
 
+## Atualização — tetos contra a cópia do catálogo (#334)
+
+Sem filtro, `search_offers` listava as ofertas mais recentes, e `limit` 50 com `offset` até 100.000 entregava o catálogo inteiro em poucas chamadas. O site é público e pode ser raspado; o objetivo é o MCP **não ser mais fácil de raspar do que o site**. O contrato sobe para **1.2.0**:
+
+- **Filtro obrigatório.** `search_offers` exige `purpose`, `type` ou `locality` (um `locality` só de espaços não conta). A recusa lista os filtros aceitos. A regra é conferida na consulta, e não no JSON Schema, porque clientes MCP nem sempre aceitam `anyOf` na raiz da entrada; a descrição da ferramenta e a instrução da descoberta a informam.
+- **Teto por busca: 50 ofertas**, somando as páginas. `offset` vai até 49, e a página que passaria de 50 é cortada. `total` continua completo, para o agente saber que precisa refinar.
+- **Teto global: 1.200 pedidos por hora**, de todos os IPs somados, além dos 120 por minuto por IP. O pedido recusado pelo limite do IP não gasta o teto global.
+- **Erro do protocolo.** Os dois limites respondem `429` com o erro JSON-RPC `-32000` e `retry-after`. O restante do site não é afetado.
+- **Origem visível.** Todo resultado mantém `url`, o anúncio no site.
+
+**Alternativas consideradas:**
+
+- *Ferramenta nova em vez de restringir `search_offers`:* rejeitada. A antiga continuaria permitindo a cópia.
+- *Teto de 50 por cliente, somando buscas:* rejeitado. Sem chave, o cliente é só o IP, e o servidor não guarda nada entre pedidos.
+- *Contador no banco:* rejeitado. Grava a cada pedido; a memória do processo basta, como no limite por IP.
+- *Clientes registrados, com chave ou OAuth:* adiado, até o piloto do épico #293 mostrar abuso.
+
+**Trade-offs:** combinar filtros (finalidade, tipo, localidade, preço) ainda alcança mais que 50 ofertas; os tetos encarecem a cópia, sem impedi-la. Os contadores são por processo e zeram na reinicialização. Um cliente abusivo pode gastar o teto global em cerca de 10 minutos e deixar os demais sem o `/mcp` até a hora virar.
+
+---
+
 ## Plano de execução
 
 Implementado na #30. O contrato e os exemplos estão no [guia das consultas](../api/agents/README.md).
@@ -115,5 +136,5 @@ Implementado na #30. O contrato e os exemplos estão no [guia das consultas](../
 ## Riscos
 
 - **Limite compartilhado.** Sem `TRUST_PROXY`, todos os agentes têm o mesmo IP e dividem o limite. Um cliente abusivo pode deixar os outros sem resposta por até um minuto; o site continua no ar.
-- **Cópia do catálogo.** Ler tudo fica mais fácil. São dados que o site já publica.
+- **Cópia do catálogo.** São dados que o site já publica; os [tetos da #334](#atualização--tetos-contra-a-cópia-do-catálogo-334) evitam que o MCP seja o caminho mais fácil.
 - **Texto malicioso em anúncio.** Só a equipe do painel escreve os anúncios, mas o agente de destino ainda precisa tratá-los como dados.
