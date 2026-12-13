@@ -98,10 +98,12 @@ Para testar o caminho automático localmente, sirva a pasta com um `release.json
 
 ## Acrescentar um provedor
 
-1. Abra uma issue com o plano usado no teste e a data ([ADR-009](../docs/adr/adr-009-wizard-de-instalacao.md#2-adaptadores-por-provedor)).
+1. Confira os [requisitos e as etapas](../docs/guides/hosting-providers.md) e abra a candidatura pelo formulário [Incluir minha hospedagem](https://github.com/angelojrp/imobiliaria-aberta/issues/new?template=hospedagem.yml), com o plano, as versões e o contato técnico.
 2. Crie `providers/<id>/index.js` exportando um `Adapter` (veja `providers/contract.js`): as seis etapas na ordem de `STEP_IDS`, com as instruções do painel daquele provedor, `updateSteps` (backup, variáveis e envio do ZIP no roteiro guiado de atualização), `checkedAt` com a data da conferência e, no guiado, as capturas de tela em `providers/<id>/` (com `alt`). Imagens externas não carregam: a CSP só aceita arquivos da própria página.
 3. Registre o adaptador em `providers/index.js`. A tela inicial ordena por nome, com "Outro provedor" por último.
 4. Um adaptador automático (API do provedor) declara `automatic` (`AutomaticAdapter` em `providers/contract.js`): a `apiOrigin`, que entra no `connect-src` da CSP do `index.html`, as instruções da chave de acesso, a leitura da conta, a conferência do endereço e as etapas com plano, execução e desfazer. Os testes usam uma API simulada com as respostas gravadas, sem dados reais.
-5. No PR, a evidência de uma instalação completa até o `/instalar`.
+5. No PR, a evidência de uma instalação completa até o `/instalar` e o link da candidatura.
+
+Depois de publicado, o adaptador segue as [regras de permanência](../docs/guides/hosting-providers.md#permanência-na-lista): nova conferência a cada 12 meses e os casos em que a hospedagem sai da lista.
 
 Antes de mexer no wizard, passe pelo [checklist do handbook de infra](../architecture/handbook/handbook-infra.md#checklist-antes-de-mexer-no-wizard).

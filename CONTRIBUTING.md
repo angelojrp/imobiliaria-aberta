@@ -27,6 +27,8 @@ A conta é gratuita. Os botões do GitHub estão em inglês.
 2. Abra a [página de novo pedido](https://github.com/angelojrp/imobiliaria-aberta/issues/new/choose) e escolha **Avisar sobre um erro** ou **Sugerir uma melhoria**.
 3. Preencha o formulário em português e envie no botão **Create**.
 
+Trabalha numa empresa de hospedagem e quer que ela apareça no assistente de instalação? Veja [como entrar na lista](docs/guides/hosting-providers.md) e use o formulário **Incluir minha hospedagem**.
+
 ### 3. Acompanhe
 
 O GitHub avisa por e-mail quando alguém responde ou quando o pedido é encerrado. Os seus pedidos também ficam na [lista dos que você abriu](https://github.com/angelojrp/imobiliaria-aberta/issues?q=is%3Aissue%20author%3A%40me).

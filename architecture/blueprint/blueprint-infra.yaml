@@ -305,7 +305,14 @@ installation_wizard:
     contract: [id, name, mode, requirements, steps, updateSteps, checkedAt]
     automatic_contract: "Por etapa (AutomaticStep em wizard/providers/contract.js): leitura do estado atual, plano, execução e desfazer. Operações assíncronas acompanhadas até terminar, sem reenviar a escrita. Cada etapa roda de novo sem duplicar nada (retomar e tentar de novo a partir da que falhou); o progresso marca o que o wizard pediu para criar, e só isso é desfeito. Execução e desfazer em wizard/lib/automatic.js; cliente da API em wizard/lib/api.js."
     stale_after: "12 meses desde checkedAt: aviso de que as telas podem ter mudado"
-    proposal: "Issue com plano e data do teste; PR com a pasta do adaptador, imagens (guiado) ou testes com respostas gravadas sem dados reais (automático) e evidência de instalação completa até o /instalar."
+    proposal: "Issue pelo formulário Incluir minha hospedagem (.github/ISSUE_TEMPLATE/hospedagem.yml), com plano, versões, API e contato técnico; PR com a pasta do adaptador, imagens (guiado) ou testes com respostas gravadas sem dados reais (automático) e evidência de instalação completa até o /instalar."
+    listing: # ADR-009, seção 8 (#441)
+      guide: ../../docs/guides/hosting-providers.md
+      neutrality: "Lista não paga, sem recomendação, em ordem alfabética, com requisitos iguais para todas (hosting_requirements); o link de afiliado (ADR-016) não conta."
+      entry: "Evidência da hospedagem, instalação repetida pelo projeto numa conta de teste e contato técnico indicado. Nenhuma chave, senha ou acesso na issue, que é pública."
+      recheck: "A cada 12 meses desde checkedAt, em mudança anunciada pela hospedagem, em falha relatada que se repete e em mudança dos requisitos."
+      removal: "30 dias depois do aviso sem correção nem prazo combinado (requisito não atendido, instalação que não funciona, conferência vencida que não pode ser refeita ou sem contato técnico); se só a API falhar, sai o automático e fica o guiado; imediata com risco para a conta, as chaves ou os dados do corretor, ou a pedido da hospedagem."
+      tests: "test/hosting-providers.test.ts: requisitos do guia iguais aos do README e do assistente, campos obrigatórios do formulário e links"
   update_mode:
     issue: 133
     entry: "Tela inicial: Atualizar um site já instalado; depois a escolha do provedor (automático só nos adaptadores com automatic.update; os outros seguem o roteiro guiado, guided_update)"

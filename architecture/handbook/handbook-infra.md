@@ -179,6 +179,7 @@ Decisão: [ADR-009](../../docs/adr/adr-009-wizard-de-instalacao.md). Uma página
 - **Testes:** `test/wizard-config.test.ts` confere as variáveis geradas contra o `loadConfig` e o leitor de URL do mysql2, inclusive senhas com caracteres especiais, e o `.env` contra o `util.parseEnv` do Node. `test/wizard-ui.test.ts` percorre as etapas com happy-dom e confere que nada secreto vai para o armazenamento do navegador e que a única requisição é a do `release.json`.
 
 - **Adaptadores** em `wizard/providers/<id>/`, `automatic` (API do provedor) ou `guided` (telas do painel). "Outro provedor" é o guiado genérico, sem imagens. Cada um declara `id`, `name`, `mode`, `requirements`, `steps`, `updateSteps` (backup, variáveis e envio do ZIP no roteiro guiado de atualização) e `checkedAt`; o automático implementa, por etapa, leitura do estado, plano, execução e desfazer.
+- **Entrada e permanência na lista** ([#441](https://github.com/angelojrp/imobiliaria-aberta/issues/441)): os requisitos, a evidência, a nova conferência e a saída estão no [guia para hospedagens](../../docs/guides/hosting-providers.md), e a candidatura usa o formulário [`hospedagem.yml`](../../.github/ISSUE_TEMPLATE/hospedagem.yml). Mudou um requisito de hospedagem? Atualize juntos o README, o guia, o formulário e o `HOSTING_REQUIREMENTS` do contrato; `test/hosting-providers.test.ts` confere.
 - **Nomes de provedores:** no wizard, só na interface e em `wizard/providers/`. README, guias, ADRs, blueprints e handbooks continuam genéricos. O [link de afiliado](#7-landing-page-e-link-de-afiliado) não entra no wizard.
 - **Segredos:** token e senhas só na memória da página. O progresso salvo no navegador não guarda segredo. `AUTH_SECRET`, `INSTALL_CODE` e as senhas do banco e da caixa de e-mail são gerados com `crypto.getRandomValues`. Segredos saem só para a hospedagem.
 - **CSP estrita:** `default-src 'self'`, `connect-src` limitado à própria página e às APIs dos adaptadores automáticos, `frame-ancestors 'none'`. Nenhum script, fonte ou estilo de terceiros, nenhum analytics. No GitHub Pages a CSP vai em `<meta>`, onde `frame-ancestors` não vale: a página se recusa a rodar dentro de frame por script. Nada de `style=` nem de script inline, que a CSP bloqueia.
@@ -197,6 +198,7 @@ Decisão: [ADR-009](../../docs/adr/adr-009-wizard-de-instalacao.md). Uma página
 - [ ] Alguma chamada nova altera a conta? Precisa ler o estado antes, pedir confirmação e ter o desfazer correspondente, que nunca toca no site principal.
 - [ ] Dependência ou domínio novo? Empacotado no repositório, licença na lista aceita e, se for API, no `connect-src` da CSP.
 - [ ] Adaptador novo ou alterado? `checkedAt` atualizado e evidência de instalação completa até o `/instalar` no PR.
+- [ ] Hospedagem nova? Candidatura com contato técnico e instalação repetida pelo projeto, conforme o [guia](../../docs/guides/hosting-providers.md).
 
 ---
 
