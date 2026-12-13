@@ -891,9 +891,9 @@ Implementada nas issues #416 (contrato), #417 (endereço público) e #418 (opç�
 
 ### Faça / não faça
 
-- **Faça:** monte o documento e a prévia pela mesma função, a partir da identidade do site no momento da consulta, e confira com `AgencyProfile` antes de responder.
+- **Faça:** monte o documento e a prévia do aceite só por `buildAgencyProfile`, copiando cada campo um a um da identidade do site no momento da consulta. Ela confere com `AgencyProfile` antes de responder.
 - **Faça:** case as cidades da identidade com a lista do IBGE por `matchLegacyCity` e mostre na prévia as que ficaram de fora.
-- **Faça:** responda o mesmo `404` em todos os casos em que o site não participa, sem dizer o motivo.
+- **Faça:** responda o mesmo `404` de um endereço que não existe (`reply.callNotFound()`) em todos os casos em que o site não participa, sem dizer o motivo.
 - **Faça:** feche o endereço público ao desligar, antes de tentar o aviso. A saída não depende dele.
 - **Faça:** grave o aceite com a origem do site e a do serviço e confira as duas a cada consulta.
 - **Faça:** chame `claimOutbound` logo antes de toda requisição nova da lista ou das estatísticas, e desista até o próximo acesso se ela devolver `null`. A peça guarda só a hora da última saída e não importa nenhum dos dois módulos.
@@ -901,8 +901,6 @@ Implementada nas issues #416 (contrato), #417 (endereço público) e #418 (opç�
 - **Faça:** ao mudar o texto do aceite, mude `DIRECTORY_CONSENT_VERSION`. O aceite anterior deixa de valer, e a tela pergunta de novo.
 - **Não faça:** grave o aceite sem conferir o resumo da prévia (`previewDigest`): ele vale para o que o dono viu.
 - **Não faça:** acrescente um campo ao documento sem emendar o ADR-025, abrir a versão 2 e pedir o aceite de novo.
-- **Faça:** monte o documento, e a prévia do aceite, só por `buildAgencyProfile`, copiando cada campo um a um.
-- **Faça:** recuse sem resposta própria (`reply.callNotFound()`): o `404` precisa ser igual ao de um endereço que não existe.
 - **Não faça:** importe `src/install-stats/` em `src/agency-directory/`, nem o contrário. A lista de UFs comum fica em [`src/catalog/ufs.ts`](../../src/catalog/ufs.ts).
 - **Não faça:** diga no aviso se é entrada ou saída, nem leia o corpo da resposta como instrução.
 - **Não faça:** ofereça a lista no `/instalar` ou junto da pergunta das estatísticas.
