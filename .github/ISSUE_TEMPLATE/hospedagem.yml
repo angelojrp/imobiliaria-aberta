@@ -1,0 +1,104 @@
+name: Incluir minha hospedagem
+description: Para empresas de hospedagem que querem entrar na lista do assistente de instalação.
+title: "Incluir hospedagem: "
+labels: [enhancement]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        **Esta página é pública: qualquer pessoa na internet pode ler o que você escrever e ver as imagens.**
+        **Não publique chaves de API, senhas, acessos a contas de teste nem dados pessoais.** Confira também as imagens e os vídeos. Se uma chave aparecer aqui, revogue-a: apagar o texto não basta.
+
+        Antes de preencher, leia os [requisitos, a evidência pedida e as etapas](https://github.com/angelojrp/imobiliaria-aberta/blob/develop/docs/guides/hosting-providers.md). A lista não é paga nem é recomendação, e o atendimento é voluntário, sem prazo.
+  - type: input
+    id: hosting
+    attributes:
+      label: Nome da hospedagem
+      description: Como deve aparecer na lista.
+      placeholder: "Ex.: Hospedagem Exemplo"
+    validations:
+      required: true
+  - type: dropdown
+    id: mode
+    attributes:
+      label: Modo pretendido
+      description: No automático, o assistente instala pela API. No guiado, o corretor segue as etapas no painel.
+      options:
+        - Automático (pela API)
+        - Guiado (pelo painel)
+    validations:
+      required: true
+  - type: textarea
+    id: plan
+    attributes:
+      label: Plano
+      description: O plano mais simples que atende aos requisitos, com o link da página dele, a memória, o disco e a frequência do backup. O mínimo é 1 GB de RAM, 10 GB de disco e backup diário.
+      placeholder: |
+        Ex.: Plano Exemplo, https://hospedagem.example/planos
+        2 GB de RAM, 20 GB de disco, backup diário do banco e dos arquivos
+    validations:
+      required: true
+  - type: input
+    id: node-versions
+    attributes:
+      label: Versões do Node.js
+      description: As oferecidas nesse plano. O mínimo é a 22.12.
+      placeholder: "Ex.: 22.12 e 24"
+    validations:
+      required: true
+  - type: input
+    id: database-versions
+    attributes:
+      label: Versões do banco de dados
+      description: As oferecidas nesse plano, e se o banco fica no mesmo servidor da aplicação. O mínimo é MySQL 8.4 ou MariaDB 11.4.
+      placeholder: "Ex.: MySQL 8.4, no mesmo servidor"
+    validations:
+      required: true
+  - type: textarea
+    id: deploy
+    attributes:
+      label: Publicação, variáveis, fotos e HTTPS
+      description: Como a versão é publicada (ZIP ou Git) sem o corretor ter conta no GitHub, onde ficam as variáveis de ambiente, qual pasta gravável sobrevive às atualizações e como o HTTPS é ativado.
+      placeholder: |
+        Publicação: envio de ZIP pelo painel, com build automático
+        Variáveis: na tela da aplicação
+        Fotos: /home/usuario_exemplo/arquivos, fora da pasta de deploy
+        HTTPS: automático em todo domínio
+    validations:
+      required: true
+  - type: textarea
+    id: api
+    attributes:
+      label: API
+      description: Link da documentação, o que ela cria (aplicação, banco, variáveis, domínio e HTTPS), se aceita chamadas do navegador (CORS) e se a chave tem permissões e validade limitadas. No modo guiado, se não houver API, escreva "Não temos API".
+      placeholder: |
+        Documentação: https://hospedagem.example/api
+        Cria: aplicação, banco, variáveis e HTTPS
+        CORS: liberado para https://angelojrp.github.io
+        Chave: validade de 1 dia, limitada a um site
+    validations:
+      required: true
+  - type: input
+    id: technical-contact
+    attributes:
+      label: Contato técnico
+      description: Quem avisa e responde sobre mudanças na API ou no painel. Como a página é pública, informe um canal da equipe ou um usuário do GitHub, não um e-mail ou telefone pessoal.
+      placeholder: "Ex.: integracoes@hospedagem.example"
+    validations:
+      required: true
+  - type: textarea
+    id: evidence
+    attributes:
+      label: Evidência da instalação (opcional agora)
+      description: Se já instalou, conte a data, as versões e o endereço do site de teste, e arraste as capturas. Sem ela, o pedido pode ser aberto, mas a hospedagem só entra na lista depois. Use dados fictícios.
+  - type: checkboxes
+    id: terms
+    attributes:
+      label: Antes de enviar
+      options:
+        - label: Conferi que o texto e as imagens não têm chaves, senhas nem dados pessoais. Sei que esta página é pública.
+          required: true
+        - label: Falo em nome da hospedagem e li os requisitos e as regras de permanência na lista.
+          required: true
+        - label: Entendo que a lista não é paga nem é recomendação do projeto.
+          required: true
