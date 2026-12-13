@@ -32,8 +32,19 @@ export const PROTOCOL_VERSIONS = [PROTOCOL_VERSION] as const;
 export const FEED_READ_SCOPE = "feed.read";
 /** Capacidade do aviso de mudança (ADR-023): o marketplace recebe avisos no webhook_endpoint. */
 export const FEED_NOTIFY_CAPABILITY = "feed.notify";
+/**
+ * Capacidade da busca por agentes de IA (ADR-026): o marketplace entrega a
+ * agentes as ofertas que o feed marca com shareWithAgents true. Guardada na
+ * conexão, ela vale como autorização do dono, porque o consentimento mostra o
+ * aviso sempre que o documento a declara (src/views/marketplace-consent.tsx).
+ */
+export const AGENTS_SEARCH_CAPABILITY = "agents.search";
 /** Capacidades conhecidas. Capacidades desconhecidas são ignoradas. */
-export const KNOWN_CAPABILITIES = [FEED_READ_SCOPE, FEED_NOTIFY_CAPABILITY] as const;
+export const KNOWN_CAPABILITIES = [
+  FEED_READ_SCOPE,
+  FEED_NOTIFY_CAPABILITY,
+  AGENTS_SEARCH_CAPABILITY,
+] as const;
 
 /** Caminhos da instalação (servidor de autorização). */
 export const AUTHORIZATION_SERVER_METADATA_PATH = "/.well-known/oauth-authorization-server";
@@ -214,7 +225,7 @@ export const ClientExtension = Type.Object(
       uniqueItems: true,
       contains: { const: FEED_READ_SCOPE },
       description:
-        'O que o marketplace implementa. Na versão 1, precisa conter "feed.read"; "feed.notify" pede o aviso de mudança no webhook_endpoint. Capacidades desconhecidas são ignoradas.',
+        'O que o marketplace implementa. Na versão 1, precisa conter "feed.read"; "feed.notify" pede o aviso de mudança no webhook_endpoint; "agents.search" declara que o marketplace entrega ofertas a agentes de IA e pede a marca shareWithAgents no feed. Capacidades desconhecidas são ignoradas.',
     }),
     connection_status_endpoint: HttpsUrl(
       "Endpoint de status da conexão (GET com Authorization: Bearer <connection_token>), na origem do client_id.",
@@ -222,6 +233,11 @@ export const ClientExtension = Type.Object(
     webhook_endpoint: Type.Optional(
       HttpsUrl(
         'Endereço que recebe o aviso de mudança (POST com Authorization: Bearer <connection_token>), na origem do client_id. A instalação só avisa se capabilities também contiver "feed.notify".',
+      ),
+    ),
+    assistant_uri: Type.Optional(
+      HttpsUrl(
+        'Endereço público do assistente de busca do marketplace, para o link no site. Pode estar em outra origem. Só vale se capabilities também contiver "agents.search".',
       ),
     ),
     region: Type.Optional(ClientRegion),

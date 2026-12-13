@@ -59,6 +59,8 @@ const SOURCES: [url: string, file: string, type: string][] = [
   ["/assets/avisos-celular.js", projectAsset("avisos-celular.js"), JS],
   // Ficha A4 para imprimir e botão de imprimir (#155, melhoria progressiva).
   ["/assets/ficha.js", projectAsset("ficha.js"), JS],
+  // Ferramenta de busca para agentes do navegador (WebMCP, experimento da #295).
+  ["/assets/webmcp.js", projectAsset("webmcp.js"), JS],
   ["/assets/ficha.css", projectAsset("ficha.css"), "text/css; charset=utf-8"],
   // Sistema visual (ADR-008): fonte, ícones e CSS base.
   ["/assets/fonts/figtree.woff2", projectAsset("fonts/figtree.woff2"), "font/woff2"],

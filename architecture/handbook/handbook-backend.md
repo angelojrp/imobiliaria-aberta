@@ -19,6 +19,7 @@ src/
   catalog/         vocabulário (model.ts), formulários (forms.ts), consultas (catalog.ts), imóveis parecidos (similar.ts), fotos (photos.ts), UFs e municípios (places.ts), lista de bairros (neighborhoods.ts) e links de vídeo e tour 360° (media-links.ts) do catálogo, inclusive campos adicionais
   contacts/        dados pessoais de terceiros (ADR-011): vocabulário e formulário (model.ts), consultas, prazo e anonimização (contacts.ts), limpeza (retention.ts), proteção do formulário público (form-guard.ts), token dos links por e-mail (link-token.ts), e-mail de confirmação (confirmation.tsx, notify.ts), tarefas depois da resposta (background.ts) quem recebe o pedido: atribuição e rodízio (distribution.ts), e o pedido do proprietário (#210): vocabulário e formulário (owner-lead.ts), gravação e conversão em imóvel (owner-leads.ts) e e-mail (owner-lead-email.tsx)
   csp.ts           política de conteúdo (CSP) do HTML; a exceção da página do imóvel com vídeo
+  destinations/    destinos de divulgação (ADR-024): seleção de ofertas por marketplace e por portal (selection.ts), visão comum (overview.ts), situação e contagem (situation.ts)
   installer/       verificações de ambiente do instalador (environment.ts)
   media/           conferência e limpeza das imagens (images.ts) e armazenamento das fotos (storage.ts)
   site/            identidade do site: nome, cidades, cor, contatos, logotipo e foto (settings.ts)
@@ -30,14 +31,15 @@ src/
   owners/          proprietário e autorização de venda (#171, ADR-011): vocabulário e formulário (model.ts), acesso e banco (owners.ts); relatório ao proprietário por link privado (#177): chave, validade e contagens (report.ts)
   pending/         pendências do Início e resumo semanal (#156): regras (model.ts), grupos e prazo (pending.ts), envio do resumo (digest.ts)
   updates/         versão instalada e consulta das versões publicadas (releases.ts)
-  net/             busca de documentos JSON em endereços de terceiros, com proteção de rede (#337): `safeFetchJson`, erros tipados e conferência do IP (safe-fetch.ts); `safePost` envia bytes por POST com as mesmas proteções (#234)
-  marketplace/     feed do marketplace (#27; v2 no ADR-023): contrato (contract.ts), conexões e a chave de cada uma (credentials.ts, #331), início da conexão pelo painel (discovery.ts, #333), montagem (feed.ts), OpenAPI (openapi.ts), schemas do protocolo de conexão a marketplaces (protocol.ts, ADR-019)
+  net/             busca de documentos JSON em endereços de terceiros, com proteção de rede (#337): `safeFetchJson`, erros tipados e conferência do IP (safe-fetch.ts); `safePost` envia bytes por POST com as mesmas proteções (#234); `claimOutbound` separa por 1 hora os envios das estatísticas e as requisições da lista pública (outbound-gap.ts, #418)
+  marketplace/     feed do marketplace (#27; v2 no ADR-023): contrato (contract.ts), conexões e a chave de cada uma (credentials.ts, #331), início da conexão pelo painel (discovery.ts, #333), montagem (feed.ts), OpenAPI (openapi.ts), schemas do protocolo de conexão a marketplaces (protocol.ts, ADR-019), contrato da busca de marketplaces para agentes (agent-search.ts, ADR-026), link do assistente no site (assistant-link.ts, #302)
   portability/     exportação e importação dos dados do site (#25): formato (format.ts), ZIP (zip.ts), pacote (export.ts), importação (import.ts)
   demo/            site de demonstração (ADR-017): restauração (restore.ts), perfis fictícios (profiles.ts), movimento do painel (sample.ts) e gravações liberadas (policy.ts); o hook e a página de entrada ficam em routes/demo.tsx
   demands/         demandas de compra ou aluguel (#28): estados, visibilidade e projeção para compartilhar (model.ts), formulário (forms.ts), consultas e porta única de saída (demands.ts)
   pwa/             painel instalável (#233, ADR-021): manifesto, endereços e versão dos ícones (manifest.ts) e a inicial do nome desenhada em traços (initial.ts)
   push/            avisos no celular pela notificação do navegador (#234, ADR-022): VAPID e cifra da mensagem com `node:crypto` (webpush.ts), lista fechada de serviços de notificação (endpoints.ts), chaves de envio do site (keys.ts), aparelhos por sessão (devices.ts) e envio (service.ts)
   agents/          consultas de agentes de IA por MCP (#30, ADR-018): contrato das ferramentas (contract.ts), consultas (queries.ts), protocolo (mcp.ts) e acesso ligado pelo dono (settings.ts)
+  agency-directory/ lista pública de imobiliárias (ADR-025): contrato (contract.ts), aceite do dono (consent.ts), documento público (profile.ts), aviso e situação (sync.ts)
   portals/         feed VRSync para os portais (#174): endereço com a chave derivada (keys.ts), pendências e XML (vrsync.ts)
   routes/          um plugin por área (health.ts, theme.ts, identity.ts, installer.tsx, login.tsx, photos.ts, panel/, ...)
   views/           componentes TSX compartilhados (layout, formulários)
@@ -307,13 +309,17 @@ Use em toda mudança que envolva autenticação, formulários, upload, dados pes
 - [ ] Aviso de mudança ([ADR-023](../../docs/adr/adr-023-feed-do-marketplace-v2.md), #374, #375): só para conexão por OAuth com `feed.notify` e `webhook_endpoint` `https` na origem do `client_id`; envio só por `safePost`, depois da resposta e nunca dentro da requisição do painel; `connection_token` decifrado só dentro da chamada e fora da tela e do log; corpo só com ids e sem a chave do feed; a reserva da conexão no banco impede envio duplicado entre processos; a falha não perde mudança, e a marca d'água só avança com `2xx`; escrita nova nas tabelas do feed atualiza `updated_at` ou registra o aviso explícito e entra no registro do teste de cobertura; o `connection_token` da conexão desligada sai depois da tentativa do `connection.revoked`, e o de qualquer outra conexão revogada sai na mesma gravação do `revoked_at` (#383) ([§8.5](#feed-v2-e-aviso-de-mudança-adr-023)).
 - [ ] Limite de requisições por credencial.
 - [ ] Demandas (#28): leitura para fora do painel só por `listShareableDemands`, que exige a conexão ativa, a demanda ativa e a visibilidade `marketplace`, e nunca leva nome, contato, observações nem autor ([§8.8](#88-demandas-de-compra-ou-aluguel-28)).
-- [ ] Feed dos portais (#174): chave só na querystring, nunca guardada nem no log, revogável pela tela; resposta 404 para chave errada ou trocada; leitura só por `listPortalOffers` e pendências por `offerIssues` ([§8.6](#86-feed-para-os-portais-174)).
+- [ ] Feed dos portais (#174, #320): uma chave por portal, só na querystring, nunca guardada nem no log, revogável pela tela sem afetar os outros portais; até 10 portais, contados depois da trava; resposta 404 para chave errada ou trocada; leitura só por `listPortalOffers` e pendências por `offerIssues` ([§8.6](#86-feed-para-os-portais-174)).
 
 **Agentes de IA ([ADR-018](../../docs/adr/adr-018-consultas-de-agentes-de-ia.md))**
 
 - [ ] Acesso desligado por padrão; desligado, `/mcp` responde 404 ([§8.11](#811-consultas-de-agentes-de-ia-30)).
 - [ ] Ferramenta só de leitura e só com o que o site mostra: ofertas por `listPublishedOffers({ agents: true })`, sem dados internos nem de terceiros. O teste-sentinela chama toda ferramenta.
 - [ ] Mesma recusa para a oferta oculta, fora do ar e inexistente.
+- [ ] Nenhuma ferramenta enumera o catálogo: busca com filtro obrigatório e teto de resultados, limites por IP e global, e o link do anúncio em cada oferta (#334).
+- [ ] Experimento de WebMCP (#295): 404 sem `WEBMCP_EXPERIMENTAL` ou com o acesso desligado; sem cookies; mesma escolha do dono por oferta ([§8.11](#811-consultas-de-agentes-de-ia-30)).
+- [ ] Marketplaces que respondem a agentes ([ADR-026](../../docs/adr/adr-026-ofertas-a-agentes-por-marketplaces.md)): `shareWithAgents` só para a conexão cujo último consentimento trouxe `agents.search` e mostrou o aviso; ausente nas outras; a oferta oculta vai com `false`, e a mudança da escolha gera aviso ([§8.5](#ofertas-a-agentes-de-ia-por-marketplaces-adr-026)).
+- [ ] Link do assistente (`assistant_uri`, #302): só `https` e só como link, sem credencial nem conteúdo carregado dele; desligado até o dono escolher; só com a conexão aprovada; o que o acesso do visitante dispara roda depois da resposta, com intervalo, e não leva nada dele.
 
 **Site de demonstração ([ADR-017](../../docs/adr/adr-017-site-de-demonstracao.md))**: só com `DEMO_MODE`. Operação no [handbook de infra](handbook-infra.md#8-site-de-demonstração).
 
@@ -330,6 +336,14 @@ Use em toda mudança que envolva autenticação, formulários, upload, dados pes
 - [ ] Busca das Novidades sem querystring acrescentada, cookie, `Authorization`, versão no `User-Agent` nem cabeçalho condicional; com `redirect: "error"`, tempo-limite e limite de tamanho. Teste confere a requisição.
 - [ ] Nenhuma estatística sai sem a escolha "Informar" do dono, e o envio tem só os campos da lista fechada (schema com `additionalProperties: false`). Teste confere os dois.
 - [ ] Log das duas tarefas sem o conteúdo do feed, sem o corpo enviado e sem o id da instalação.
+
+**Lista pública de imobiliárias ([ADR-025](../../docs/adr/adr-025-lista-publica-de-imobiliarias.md))**: implementada nas issues #416 a #418. Detalhes em [§8.13](#813-lista-pública-de-imobiliárias-adr-025).
+
+- [ ] Sem o aceite do dono, nada sai e `/.well-known/imobiliaria-aberta-directory` responde `404`; o mesmo depois de desligar, com `AGENCY_DIRECTORY_URL` vazia, com outra origem do site ou do serviço e com `DEMO_MODE`. Teste confere cada caso.
+- [ ] Documento só com a lista fechada, conferido por `AgencyProfile`: sem contatos, equipe, versão do sistema, quantidade de ofertas nem id das estatísticas. Teste falha com campo a mais.
+- [ ] Opção só para o dono (`requireOwner`, CSRF), com teste para cada papel; a prévia sai da função que monta o documento.
+- [ ] Aviso e consulta levam só a versão do contrato e o endereço do site; sem cookie, `Authorization`, `Referer` nem versão no `User-Agent`; `redirect: "error"` e tempo-limite.
+- [ ] Nada liga a lista às estatísticas: sem import entre os módulos, sem id em comum e ao menos uma hora entre os envios.
 
 ---
 
@@ -566,7 +580,7 @@ O Início do painel lista o que fazer hoje, e quem quiser recebe toda segunda um
 
 ## 8.5. Feed do marketplace (#27)
 
-Regras e porquê no [ADR-004](../../docs/adr/adr-004-conexao-com-o-marketplace.md#atualização--implementação-do-lado-da-instalação-27). Contrato para quem consome em [`docs/api/`](../../docs/api/README.md). A forma de conectar muda com o [ADR-019](../../docs/adr/adr-019-conexao-a-marketplaces-por-oauth.md): vários marketplaces pelo OAuth 2.0, uma chave por origem ([abaixo](#conexões-a-marketplaces-adr-019)). O contrato do feed muda com o [ADR-023](../../docs/adr/adr-023-feed-do-marketplace-v2.md): feed v2 paginado, busca por ids e aviso de mudança ([abaixo](#feed-v2-e-aviso-de-mudança-adr-023)).
+Regras e porquê no [ADR-004](../../docs/adr/adr-004-conexao-com-o-marketplace.md#atualização--implementação-do-lado-da-instalação-27). Contrato para quem consome em [`docs/api/`](../../docs/api/README.md). A forma de conectar muda com o [ADR-019](../../docs/adr/adr-019-conexao-a-marketplaces-por-oauth.md): vários marketplaces pelo OAuth 2.0, uma chave por origem ([abaixo](#conexões-a-marketplaces-adr-019)). O contrato do feed muda com o [ADR-023](../../docs/adr/adr-023-feed-do-marketplace-v2.md): feed v2 paginado, busca por ids e aviso de mudança ([abaixo](#feed-v2-e-aviso-de-mudança-adr-023)). A seleção única de ofertas deu lugar a uma por conexão, com o [ADR-024](../../docs/adr/adr-024-destinos-de-divulgacao.md) ([§8.12](#812-destinos-de-divulgação-adr-024)).
 
 | Peça | Onde |
 | --- | --- |
@@ -577,8 +591,8 @@ Regras e porquê no [ADR-004](../../docs/adr/adr-004-conexao-com-o-marketplace.m
 | OpenAPI e exemplos (`feedV2OpenApi`, `FEED_V2_*_EXAMPLE`, `FEED_V2_ERROR_EXAMPLES` e `CHANGE_NOTICE_EXAMPLES`, #372); saída em `docs/api/` por `npm run feed:openapi` | [`src/marketplace/openapi.ts`](../../src/marketplace/openapi.ts) |
 | Cursor da paginação (`encodeCursor`, `decodeCursor`): último id entregue, assinado por HMAC com chave derivada do `AUTH_SECRET` (#373) | [`src/marketplace/cursor.ts`](../../src/marketplace/cursor.ts) |
 | Rotas `GET /api/marketplace/v2/offers` e `GET /api/marketplace/v2/offers/lookup` (#373) | [`src/routes/marketplace-feed.ts`](../../src/routes/marketplace-feed.ts) |
-| Tela `/painel/marketplace` (só o dono): lista das conexões (`ConnectionList`), conexão manual com nome e Desligar por conexão; a mesma lista na tela Usuários | [`src/routes/panel/marketplace.tsx`](../../src/routes/panel/marketplace.tsx) e [`src/routes/panel/users.tsx`](../../src/routes/panel/users.tsx) |
-| Escolha das ofertas em Portais e Marketplace (#274): `SharingForm` agrupa por situação; `saveSharing` grava só as que estavam na tela | [`src/views/sharing.tsx`](../../src/views/sharing.tsx) e [`src/routes/panel/sharing.ts`](../../src/routes/panel/sharing.ts) |
+| Tela Portais e marketplaces (`/painel/destinos`, só o dono; [§8.12](#812-destinos-de-divulgação-adr-024)): lista das conexões (`ConnectionList`), conexão manual com nome e Desligar por conexão; a mesma lista na tela Usuários | [`src/routes/panel/marketplace.tsx`](../../src/routes/panel/marketplace.tsx) e [`src/routes/panel/users.tsx`](../../src/routes/panel/users.tsx) |
+| Escolha das ofertas: na tela de cada conexão, e o ponto de partida em "Ofertas para destinos novos" (#400, [§8.12](#812-destinos-de-divulgação-adr-024)) | [`src/routes/panel/destination-offers.tsx`](../../src/routes/panel/destination-offers.tsx) e [`src/routes/panel/sharing.ts`](../../src/routes/panel/sharing.ts) |
 | Tabela das conexões (`marketplaceConnections`, sobre `marketplace_credentials`), `marketplace_authorizations` e coluna `offers.share_on_marketplace` | [`src/db/schema.ts`](../../src/db/schema.ts) |
 | Conversão da chave de antes da #331 em conexão migrada e limpeza do `connection_token` das conexões revogadas (`purgeRevokedConnectionTokens`, #383), a cada inicialização | `runMigrations` em [`src/db/migrate.ts`](../../src/db/migrate.ts) |
 | Schemas do protocolo de conexão (`ClientMetadata`, `InstallationMetadata`, `ConnectionStatus`, `ChangeNotice`...), constantes e limites (inclusive os do aviso, `NOTICE_*`); JSON Schema em `docs/api/marketplace/` por `npm run marketplace:schema` | [`src/marketplace/protocol.ts`](../../src/marketplace/protocol.ts) |
@@ -590,7 +604,7 @@ Regras e porquê no [ADR-004](../../docs/adr/adr-004-conexao-com-o-marketplace.m
 
 ### Faça / não faça
 
-- **Faça:** leia as ofertas do feed só por `listPublishedOffers(db, { marketplace: true })`, que soma o filtro de divulgação ao de publicada e disponível, tira a temporada (#241) e já corta a localização. `feedOffer` recebe só `SharedOffer` (venda ou aluguel).
+- **Faça:** leia as ofertas do feed só por `listPublishedOffers(db, { selection: { destinationId } })`, com o id da conexão dona da chave (`verifyToken`), que soma a seleção dela ([§8.12](#812-destinos-de-divulgação-adr-024)) ao filtro de publicada e disponível, tira a temporada (#241) e já corta a localização. `feedOffer` recebe só `SharedOffer` (venda ou aluguel).
 - **Faça:** um campo novo no feed entra primeiro no schema de `contract.ts`, como opcional (`null` quando sem valor), sobe o MINOR de `FEED_V2_VERSION` e regenera o OpenAPI (`npm run feed:openapi`). O teste falha se o arquivo de `docs/api/` ficar diferente.
 - **Faça:** ative uma chave só por `activateConnectionKey` (ou `createManualConnection`) e desligue só por `revokeConnection(db, id)`. A ativação toma a trava das conexões, confere o limite de 10 e troca a chave da conexão da mesma origem na mesma linha; revogar mexe só na conexão do id. Não há regra de chave única entre marketplaces (ADR-019). No copiar e colar, a chave em texto só existe na resposta do `POST /painel/marketplace/conectar`, que renderiza a página (o painel manda `no-store`). No OAuth, só existe na resposta do `/oauth/token`.
 - **Faça:** para saber se o site está conectado (estatísticas, Novidades, demandas), use `hasActiveConnection`: qualquer conexão ativa conta.
@@ -633,10 +647,10 @@ Regras e porquê no [ADR-023](../../docs/adr/adr-023-feed-do-marketplace-v2.md);
 | Marcações sem rede: pendência, ofertas que a data não registra (`recordOfferChanges`, `recordPropertyChanges`), `markCatalogReset` e `markAdvertiserChanged` | [`src/marketplace/notice-marks.ts`](../../src/marketplace/notice-marks.ts) |
 | `connection.revoked` (`deliverRevocation`) e a limpeza de `feed_offer_changes` (`pruneOfferChanges`) | [`src/marketplace/notices.ts`](../../src/marketplace/notices.ts) |
 | Testes com dublê local de marketplace | [`test/marketplace-notices.test.ts`](../../test/marketplace-notices.test.ts) |
-| Último aviso entregue, última falha e pendência por conexão na tela `/painel/marketplace` (#376); `noticeFailureLabel` mostra só um de três motivos fixos, nunca o código bruto nem o endereço | [`src/routes/panel/marketplace.tsx`](../../src/routes/panel/marketplace.tsx), [`src/marketplace/notices.ts`](../../src/marketplace/notices.ts) |
+| Último aviso entregue, última falha e pendência por conexão na tela Portais e marketplaces (#376); `noticeFailureLabel` mostra só um de três motivos fixos, nunca o código bruto nem o endereço | [`src/routes/panel/marketplace.tsx`](../../src/routes/panel/marketplace.tsx), [`src/marketplace/notices.ts`](../../src/marketplace/notices.ts) |
 | Avisos explícitos e rede de segurança: varredura das escritas nas tabelas do feed e o registro de cada função | [`test/marketplace-notice-coverage.test.ts`](../../test/marketplace-notice-coverage.test.ts), [`test/feed-writers.ts`](../../test/feed-writers.ts) |
 
-- **Faça:** sirva as duas rotas do v2 pelos schemas `FeedPage` e `FeedLookup` (o Fastify descarta o que não está neles) e monte cada oferta por `feedOffer`, sobre `listPublishedOffers(db, { marketplace: true })`: o filtro da página e da busca é um só (`loadFeedPage` e `loadFeedLookup` só acrescentam `orderById`, `afterOfferId`, `limit` ou `offerIds`).
+- **Faça:** sirva as duas rotas do v2 pelos schemas `FeedPage` e `FeedLookup` (o Fastify descarta o que não está neles) e monte cada oferta por `feedOffer`, sobre `listPublishedOffers` com a `selection` da conexão dona da chave: o filtro da página e da busca é um só (`loadFeedPage` e `loadFeedLookup` só acrescentam `orderById`, `afterOfferId`, `limit` ou `offerIds`).
 - **Faça:** pagine por keyset sobre `offers.id` (`id > cursor`, ordem crescente, `limit + 1` linhas para saber se há próxima). Não use `OFFSET` nem a data da mudança: a garantia de "cada oferta exatamente uma vez" depende do `id`, que não muda.
 - **Faça:** recuse com `400` em vez de ajustar: `limit` fora de 1 a 500 e `ids` vazio, acima de 100 ou fora do formato UUID são `invalid_request`; cursor fora do formato do contrato é `invalid_request`, e o que não confere (`decodeCursor` devolve `null`: adulterado, de outro formato ou de outro `AUTH_SECRET`) é `invalid_cursor`. Confira a chave antes de validar o pedido e de consultar o banco (401 primeiro). A chave só vem do cabeçalho, e as duas rotas dividem o balde de 60 pedidos por minuto da chave: um limitador só (`app.rateLimit`) no `onRequest` das duas, porque o `config.rateLimit` de cada rota teria um balde próprio.
 - **Faça:** a escrita que muda o feed só marca pendência na conexão (#374, #375). O envio sai pelo despachante depois da resposta, nunca dentro da requisição do painel, e só por `safePost`, com o `connection_token` decifrado dentro da chamada e o corpo conferido por `ChangeNotice`.
@@ -647,34 +661,61 @@ Regras e porquê no [ADR-023](../../docs/adr/adr-023-feed-do-marketplace-v2.md);
 - **Faça:** marque a pendência por `markNoticePending` (sem rede) e deixe o envio para o `NoticeDispatcher`. Ele reserva a conexão por UPDATE condicional antes de enviar e grava o resultado só com a reserva e o `connection_token` cifrado ainda iguais; nunca envie fora dessa reserva.
 - **Faça:** num UPDATE que lê uma coluna que ele mesmo muda, confira a ordem das colunas na tabela: o MySQL e o MariaDB avaliam o SET da esquerda para a direita, e o Drizzle monta o SET na ordem das colunas (o prazo do aviso é calculado antes de `notice_pending_since` mudar).
 - **Faça:** uma gravação nova no catálogo precisa mudar o `updated_at` da oferta ou do imóvel: é dele que sai o conteúdo do aviso (`changedOffersSince`). Mudou uma definição que vários imóveis mostram (bairro, campo adicional, pessoa da Equipe)? Toque o `updated_at` dos imóveis afetados na mesma transação.
-- **Faça:** quando a gravação muda o feed sem mudar a data (apaga a oferta ou o imóvel, muda a divulgação no marketplace, liga dado antigo sem tocar a data), chame `recordOfferChanges` ou `recordPropertyChanges` com os ids, na mesma transação. Para muita coisa de uma vez (importação, migração), chame `markCatalogReset`, e não um aviso por oferta.
+- **Faça:** quando a gravação muda o feed sem mudar a data (apaga a oferta ou o imóvel, liga dado antigo sem tocar a data), chame `recordOfferChanges` ou `recordPropertyChanges` com os ids, na mesma transação. Eles valem para todas as conexões: a escolha das ofertas de uma conexão não passa por aqui, o aviso dela sai do `changed_at` da escolha (#398). Para muita coisa de uma vez (importação, migração), chame `markCatalogReset`, e não um aviso por oferta.
 - **Faça:** registre a função nova no teste de cobertura ([`test/marketplace-notice-coverage.test.ts`](../../test/marketplace-notice-coverage.test.ts)) com um cenário. Ele varre `src/` atrás de escritas nas tabelas do feed e falha com a função que não está no registro.
 - **Faça:** fora de um POST em `/painel` (migração, tarefa em segundo plano), a escrita marca a pendência por chamada explícita. As funções de `notice-marks.ts` já marcam; um `updated_at` gravado fora do painel precisa de `markNoticePending`.
 - **Não faça:** apague o `connection_token` de uma conexão desligada pelo dono antes da tentativa do `connection.revoked`: `revokeConnection` grava `notice_revoke_at`, e o despachante apaga o token depois de tentar.
 - **Faça:** todo caminho novo que grava `revoked_at` apaga o `connection_token` na mesma atualização (#383), como `endConnectionByMarketplace`, `revokeConnectionByTokenHash` e `refreshConnectionStatus`. A conexão encerrada não usa mais o token, e ele não deve ficar num dump ou backup do banco. A exceção é só a de cima, a do `connection.revoked` pendente.
 - **Não faça:** limpe dados guardados com uma migração SQL só por limpeza: toda migração nova marca `catalog.reset` nas conexões com aviso (`runMigrations`). Use um passo idempotente em `runMigrations`, como `purgeRevokedConnectionTokens`.
 
+### Ofertas a agentes de IA por marketplaces (ADR-026)
+
+Regras e porquê no [ADR-026](../../docs/adr/adr-026-ofertas-a-agentes-por-marketplaces.md); regra normativa em `marketplace_agent_search` do blueprint. Quem implementa a busca é o marketplace, pelo [contrato](../../docs/api/marketplace/agent-search/README.md). A instalação só informa a escolha do dono.
+
+| Peça | Onde | Situação |
+| --- | --- | --- |
+| Capacidade `agents.search` (`AGENTS_SEARCH_CAPABILITY`) e `assistant_uri` nos schemas | [`src/marketplace/protocol.ts`](../../src/marketplace/protocol.ts) | Feito (#401) |
+| `shareWithAgents` no contrato do feed 2.2 | [`src/marketplace/contract.ts`](../../src/marketplace/contract.ts) | Feito (#401) |
+| Ferramenta, entrada e resposta da busca | [`src/marketplace/agent-search.ts`](../../src/marketplace/agent-search.ts) | Feito (#401) |
+| Conexão autorizada para agentes (`answersAgents`, `connectionAnswersAgents`) | [`src/marketplace/capabilities.ts`](../../src/marketplace/capabilities.ts) | Feito (#402) |
+| Marca preenchida no feed (`feedOffer`) | [`src/marketplace/feed.ts`](../../src/marketplace/feed.ts) | Feito (#402) |
+| Aviso no consentimento, com a contagem | [`src/views/marketplace-consent.tsx`](../../src/views/marketplace-consent.tsx) e [`src/routes/oauth.tsx`](../../src/routes/oauth.tsx) | Feito (#402) |
+| Aviso de mudança da escolha (`recordAgentChoice`, chamado por `saveAgentSharing`) | [`src/marketplace/notice-marks.ts`](../../src/marketplace/notice-marks.ts) e [`src/routes/panel/sharing.ts`](../../src/routes/panel/sharing.ts) | Feito (#402) |
+| Estado por conexão (`AgentsDetail`) e alcance do botão na tela Agentes de IA | [`src/routes/panel/marketplace.tsx`](../../src/routes/panel/marketplace.tsx) e [`src/routes/panel/agents.tsx`](../../src/routes/panel/agents.tsx) | Feito (#402) |
+| Endereço do assistente: consentimento e releitura (`declaredAssistantUri`, `rereadAssistantUri`) | [`src/marketplace/client-metadata.ts`](../../src/marketplace/client-metadata.ts) e [`src/marketplace/status.ts`](../../src/marketplace/status.ts) | Feito (#302) |
+| Link do assistente no site: escolha do dono e regra de exibição (`siteAssistant`) | [`src/marketplace/assistant-link.ts`](../../src/marketplace/assistant-link.ts), [`src/routes/panel/marketplace.tsx`](../../src/routes/panel/marketplace.tsx) e `AssistantInvite` em [`src/views/site.tsx`](../../src/views/site.tsx) | Feito (#302) |
+
+- **Faça:** trate `agents.search` guardada na conexão como autorização do dono. Ela só é gravada na troca do código, depois do consentimento com o aviso. Nenhum outro caminho (status, releitura do documento, migração) pode acrescentá-la.
+- **Faça:** decida por `answersAgents` se uma conexão pode entregar ofertas a agentes. `shareWithAgents` entra em `feedOffer`, e não em `publicOfferData`, que também serve ao `/mcp`.
+- **Faça:** grave a escolha sobre agentes só por `saveAgentSharing`. Ela avisa as ofertas que mudaram de fato e não toca `updated_at`.
+- **Faça:** depois de mudar `agent-search.ts`, rode `npm run marketplace:schema` e ajuste o guia e os exemplos. [`test/marketplace-agent-search.test.ts`](../../test/marketplace-agent-search.test.ts) falha se algum ficar diferente.
+- **Não faça:** mande `false` a uma conexão sem a capacidade para dizer "não autorizado". O campo ausente já diz isso, e o feed dela não deve mudar.
+- **Faça:** decida por `siteAssistant` se o site mostra o link. Toda consulta nova de status passa por `refreshConnectionStatus`, que também relê o endereço.
+- **Não faça:** carregue ícone, logotipo ou script do assistente nem do marketplace na página pública, nem busque o `assistant_uri`.
+- **Não faça:** ligue a marca a `agents.enabled`. O botão da tela Agentes de IA é só das consultas do próprio site (`/mcp` e o experimento de WebMCP).
+- **Não faça:** importe limites ou schemas de `src/agents/contract.ts` em `agent-search.ts`. Os dois contratos mudam em ritmos diferentes.
+
 ---
 
 ## 8.6. Feed para os portais (#174)
 
-Regras e porquê no [ADR-004](../../docs/adr/adr-004-conexao-com-o-marketplace.md#atualização--feed-para-os-portais-174). Guia para quem lê o feed e esquema em [`docs/api/vrsync/`](../../docs/api/vrsync/README.md).
+Regras e porquê no [ADR-004](../../docs/adr/adr-004-conexao-com-o-marketplace.md#atualização--feed-para-os-portais-174). Guia para quem lê o feed e esquema em [`docs/api/vrsync/`](../../docs/api/vrsync/README.md). Cada portal tem o próprio endereço desde a #320 ([ADR-024 §2](../../docs/adr/adr-024-destinos-de-divulgacao.md#2-portais-uma-linha-por-portal-com-a-chave-trocada-na-mesma-linha)). Cada um recebe só as ofertas da seleção dele (#398, [§8.12](#812-destinos-de-divulgação-adr-024)).
 
 | Peça | Onde |
 | --- | --- |
-| Endereço e chave (`createPortalKeys`: `active`, `rotate`, `disable`, `verify`), `PORTAL_FEED_PATH` e o limite | [`src/portals/keys.ts`](../../src/portals/keys.ts) |
+| Portais e chaves (`createPortalKeys`: `list`, `add`, `rename`, `rotate`, `disable`, `verify`), `PORTAL_FEED_PATH`, `MAX_PORTALS` e o limite de leituras | [`src/portals/keys.ts`](../../src/portals/keys.ts) |
 | Pendências (`offerIssues`, `siteIssues`), foto aceita (`portalPhotoKey`), classificação (`VRSYNC_KINDS`) e o XML (`buildVrsyncFeed`, `loadVrsyncFeed`) | [`src/portals/vrsync.ts`](../../src/portals/vrsync.ts) |
 | Ofertas para os portais (`listPortalOffers`) | [`src/catalog/catalog.ts`](../../src/catalog/catalog.ts) |
 | Rota `GET /feed/vrsync.xml?chave=` | [`src/routes/portal-feed.ts`](../../src/routes/portal-feed.ts) |
-| Tela `/painel/portais` (só o dono), no item de menu "Google e portais" | [`src/routes/panel/portals.tsx`](../../src/routes/panel/portals.tsx) |
+| Tela Portais e marketplaces (`/painel/destinos`, só o dono; [§8.12](#812-destinos-de-divulgação-adr-024)): a parte dos portais e as ações em `/painel/portais` | [`src/routes/panel/portals.tsx`](../../src/routes/panel/portals.tsx) |
 | Esquema VRSync (XSD) validado nos testes | [`docs/api/vrsync/vrsync.xsd`](../../docs/api/vrsync/vrsync.xsd) |
 | Tabela `portal_feed_keys` e colunas `offers.share_on_portals`, `properties.postal_code` e `properties.subtype` | [`src/db/schema.ts`](../../src/db/schema.ts) |
 
 ### Faça / não faça
 
-- **Faça:** leia as ofertas dos portais só por `listPortalOffers` (com `shared: true` no feed), que parte de `listPublishedOffers`, tira a temporada (#241) e acrescenta só o CEP com o bairro autorizado, o subtipo em vigor, o nome da UF e os arquivos das fotos.
-- **Faça:** uma regra nova do VRSync vira uma pendência em `offerIssues`, com mensagem fixa em linguagem do painel e a aba que a resolve (`ISSUE_TABS` em `portals.tsx`), e entra no XSD de `docs/api/vrsync/`. A tela e o feed usam a mesma função: nunca filtre o feed por outra regra.
-- **Faça:** mude a chave só por `rotate` e `disable`. A chave sai do id da linha pelo HMAC; não a grave no banco, não a escreva no log e não a mande para outra página (o feed responde com `Referrer-Policy: no-referrer`).
+- **Faça:** leia as ofertas dos portais só por `listPortalOffers` (com `portalId` no feed, o id que `verify` devolve), que parte de `listPublishedOffers`, tira a temporada (#241) e acrescenta só o CEP com o bairro autorizado, o subtipo em vigor, o nome da UF e os arquivos das fotos.
+- **Faça:** uma regra nova do VRSync vira uma pendência em `offerIssues`, com mensagem fixa em linguagem do painel e a aba que a resolve (`ISSUE_TABS` em `portals.tsx`, lida por `portalIssuesOf` em `destination-offers.tsx`), e entra no XSD de `docs/api/vrsync/`. A tela e o feed usam a mesma função: nunca filtre o feed por outra regra.
+- **Faça:** crie, troque e desligue um portal só por `add`, `rotate` e `disable`, que mexem em uma linha só. A chave sai do `key_id` pelo HMAC, e o `id` do portal não muda; não a grave no banco, não a escreva no log e não a mande para outra página (o feed responde com `Referrer-Policy: no-referrer`).
 - **Faça:** escreva texto livre no XML por `cdata` e valores por `xmlEscape`, que tiram os caracteres que o XML 1.0 não aceita.
 - **Não faça:** responda 401 ou uma mensagem diferente para a chave errada: o feed responde 404, como um endereço que não existe.
 - **Não faça:** mande ao portal rua, número, referência ou coordenadas fora da precisão `point`, nem `0` em condomínio ou IPTU (o VRSync lê como isento).
@@ -703,6 +744,7 @@ Regras e porquê no [ADR-012](../../docs/adr/adr-012-exportacao-e-importacao-dos
 - **Faça:** passe toda imagem do pacote por `sanitizeImage` e grave com `newStorageKey`; nunca use o nome da entrada como caminho.
 - **Não faça:** exporte usuários, sessões, passkeys, segredos (e-mail de envio, chaves do marketplace e dos portais, chaves de envio e aparelhos dos avisos no celular), estatísticas nem dados de terceiros do [ADR-011](../../docs/adr/adr-011-dados-pessoais-de-terceiros.md) (contatos, visitas, alertas e proprietários).
 - **Não faça:** apague ou sobrescreva dados na importação: o que já existe é pulado.
+- **Não faça:** exporte os destinos ou a seleção de cada um. O pacote leva só o ponto de partida (`shareOnMarketplace` e `shareOnPortals`), e a importação o aplica também aos destinos que já existem ([§8.12](#812-destinos-de-divulgação-adr-024)).
 - **Não faça:** extraia o ZIP para o disco; leia só as entradas esperadas, com limite.
 
 ---
@@ -800,19 +842,110 @@ Regras e porquê no [ADR-018](../../docs/adr/adr-018-consultas-de-agentes-de-ia.
 | Ferramentas (`AGENT_TOOLS`), entradas, saídas e limites | [`src/agents/contract.ts`](../../src/agents/contract.ts) |
 | Consultas (`runAgentTool`) | [`src/agents/queries.ts`](../../src/agents/queries.ts) |
 | Protocolo MCP, versão atual e anteriores (`handleMcp`) | [`src/agents/mcp.ts`](../../src/agents/mcp.ts) |
+| Teto global de pedidos por hora (`createHourlyQuota`) | [`src/agents/limit.ts`](../../src/agents/limit.ts) |
 | Acesso ligado ou desligado (`agents.enabled` em `app_settings`) | [`src/agents/settings.ts`](../../src/agents/settings.ts) |
 | Rota `POST /mcp` | [`src/routes/agents.ts`](../../src/routes/agents.ts) |
-| Tela `/painel/agentes` (só o dono), no item de menu "Google e portais" | [`src/routes/panel/agents.tsx`](../../src/routes/panel/agents.tsx) |
-| Coluna `offers.share_with_agents`, gravada por `saveSharing` como a dos portais e do marketplace | [`src/db/schema.ts`](../../src/db/schema.ts) e [`src/routes/panel/sharing.ts`](../../src/routes/panel/sharing.ts) |
+| Tela `/painel/agentes` (só o dono), no item de menu "Google e Agentes de IA" | [`src/routes/panel/agents.tsx`](../../src/routes/panel/agents.tsx) |
+| Coluna `offers.share_with_agents`, gravada por `saveAgentSharing`; a escolha usa `SharingForm` ([`src/views/sharing.tsx`](../../src/views/sharing.tsx)) | [`src/db/schema.ts`](../../src/db/schema.ts) e [`src/routes/panel/sharing.ts`](../../src/routes/panel/sharing.ts) |
 
 ### Faça / não faça
 
 - **Faça:** leia as ofertas só por `listPublishedOffers(db, { agents: true })` e monte a saída a partir de `publicOfferData`. Desde o contrato 1.1 (#364), a temporada entra: toda oferta leva `priceUnit` (`total`, `month`, `day`), e `maxPrice` só compara a diária com `purpose: "seasonal"`.
 - **Faça:** um campo novo entra em `contract.ts`, sobe o MINOR de `AGENT_CONTRACT_VERSION` e regenera o arquivo com `npm run agents:schema`. Copie campo a campo em `queries.ts`, sem espalhar o objeto do feed.
 - **Faça:** recuse com `AgentQueryError` e mensagem fixa; ela volta ao agente como `isError`.
+- **Faça:** mantenha os tetos contra a cópia do catálogo (#334): filtro obrigatório (`purpose`, `type` ou `locality`), até `SEARCH_RESULTS_MAX` ofertas por busca e os limites por IP e global. Ferramenta nova que liste ofertas segue os mesmos.
 - **Não faça:** crie ferramenta que grave, ou que leia contatos, visitas, proprietários, demandas ou estatísticas. O endereço é público: isso pede autenticação e um ADR novo.
 - **Não faça:** valide o corpo pelo schema do Fastify, que converte tipos e mudaria o `id` do JSON-RPC.
 - **Não faça:** guarde quem consultou, nem conte a consulta como visita.
+
+### Experimento: WebMCP na página inicial (#295)
+
+Desligado por padrão: exige `WEBMCP_EXPERIMENTAL=true` e o acesso de agentes ligado. Definição da ferramenta em [`src/webmcp/contract.ts`](../../src/webmcp/contract.ts), rota `POST /webmcp/search` em [`src/routes/webmcp.ts`](../../src/routes/webmcp.ts), registro no navegador em [`assets/webmcp.js`](../../assets/webmcp.js) e testes em [`test/webmcp.test.ts`](../../test/webmcp.test.ts).
+
+- **Faça:** um filtro novo no formulário de busca entra também em `WebMcpSearchInput` e em `formQuery`, com um caso no teste de paridade. A consulta passa por `parseSearch`, como a do site.
+- **Faça:** leia com `agents: true` e copie a saída campo a campo, só com o que o cartão da busca mostra.
+- **Faça:** mantenha os tetos da #334: filtro obrigatório (ou `neighborhoods`), até `SEARCH_RESULTS_MAX` imóveis por busca e os limites por IP e por hora.
+- **Não faça:** ligue por padrão antes da demonstração em um navegador com suporte ([ADR-018](../../docs/adr/adr-018-consultas-de-agentes-de-ia.md#atualização--experimento-de-webmcp-na-busca-pública-295)).
+
+---
+
+## 8.12. Destinos de divulgação (ADR-024)
+
+Regras e porquê no [ADR-024](../../docs/adr/adr-024-destinos-de-divulgacao.md); regra normativa em `sharing_destinations` do blueprint. O épico está entregue: vários portais (#320), a seleção por destino nos dados, nos feeds e nos avisos (#398), a tela Portais e marketplaces (#321), o ponto de partida na exportação e na importação (#399) e a tela de cada destino (#400).
+
+| Peça | Onde entra | Issue |
+| --- | --- | --- |
+| Vários portais: `name` e `key_id` em `portal_feed_keys`, limite de 10 e trava (`lockDestinations`) | [`src/portals/keys.ts`](../../src/portals/keys.ts), [`src/db/schema.ts`](../../src/db/schema.ts) | #320 (entregue) |
+| Seleção por destino: tabela `destination_offers`, trava (`lockDestinations`), filtro (`Selection`, `inSelection`), cópia do ponto de partida (`seedSelection`), guarda e recuperação pela origem (`keepsSelection`, `forgetSelection`, `recoverSelection`, `selectionForOrigin`), a das ofertas importadas (`excludeImported`), a escolha de um destino (`chooseFor`) e o ponto de partida (`setStartingPoint`) | [`src/destinations/selection.ts`](../../src/destinations/selection.ts), chamado por [`src/marketplace/credentials.ts`](../../src/marketplace/credentials.ts), [`src/portals/keys.ts`](../../src/portals/keys.ts) e [`src/routes/panel/sharing.ts`](../../src/routes/panel/sharing.ts) | #398 (entregue) |
+| Filtro por destino nos dois feeds e na contagem do consentimento | [`src/catalog/catalog.ts`](../../src/catalog/catalog.ts), [`src/marketplace/feed.ts`](../../src/marketplace/feed.ts), [`src/portals/vrsync.ts`](../../src/portals/vrsync.ts), [`src/routes/oauth.tsx`](../../src/routes/oauth.tsx) | #398 (entregue) |
+| Aviso de mudança por conexão (`changedOffersSince`, `choicesChangedSince`) | [`src/marketplace/notices.ts`](../../src/marketplace/notices.ts) | #398 (entregue) |
+| Testes da seleção: migração, feeds, reconexão, avisos, escolha por destino e ponto de partida | [`test/destination-selection.test.ts`](../../test/destination-selection.test.ts) | #398 e #400 (entregues) |
+| Tela Portais e marketplaces (`/painel/destinos`): visão dos destinos (`listDestinations`), quantidade enviada (`excludedOffers`, `countVrsyncListings`), estado de cada um (`DestinationState`) e redirecionamento das telas antigas | [`src/routes/panel/destinations.tsx`](../../src/routes/panel/destinations.tsx), [`src/destinations/overview.ts`](../../src/destinations/overview.ts) e [`src/views/destination.tsx`](../../src/views/destination.tsx) | #321 (entregue) |
+| Ponto de partida no pacote e na importação (`excludeImported`) | [`src/portability/`](../../src/portability/import.ts) | #399 (entregue) |
+| Tela de cada destino (`/painel/destinos/:id`): contagem, filtro por situação, seleção em massa e pendências; "Ofertas para destinos novos" na tela principal; situação da oferta (`offerSituation`) e contagem (`countSent`) | [`src/routes/panel/destination-offers.tsx`](../../src/routes/panel/destination-offers.tsx), [`src/destinations/situation.ts`](../../src/destinations/situation.ts), [`src/views/offer-choice.tsx`](../../src/views/offer-choice.tsx) e [`src/routes/panel/sharing.ts`](../../src/routes/panel/sharing.ts) | #400 (entregue) |
+| Em quais destinos a oferta está, na tela do imóvel, só para o dono (`destinationsOfOffers`) | [`src/destinations/overview.ts`](../../src/destinations/overview.ts) e [`src/views/property-tabs.tsx`](../../src/views/property-tabs.tsx) | #400 (entregue) |
+| Testes das telas por destino | [`test/destination-screen.test.ts`](../../test/destination-screen.test.ts) | #400 (entregue) |
+
+### Termos
+
+| Termo | Significado |
+| --- | --- |
+| Destino | Marketplace conectado ou portal: cada lugar que lê um feed do site com credencial própria. |
+| Seleção | As ofertas que vão a **um** destino. Só as exceções são gravadas: par sem linha em `destination_offers` vai. |
+| Ponto de partida | As ofertas que entram nos destinos **novos** de um tipo: `share_on_marketplace` e `share_on_portals`. Não filtra feed. |
+| Seleção guardada | A de um marketplace desligado que tem origem. Volta quando ele é reconectado. |
+
+### Faça / não faça
+
+- **Faça:** leia e grave `destination_offers` só por [`src/destinations/selection.ts`](../../src/destinations/selection.ts), e comece toda transação que liga ou desliga um destino ou muda a escolha por `lockDestinations`. Sem a trava, a escolha salva enquanto um destino nasce não chega a ele.
+- **Faça:** filtre cada feed pela seleção do destino dono da chave, com `selection` em `listPublishedOffers`. A página, a busca por ids, o XML e a contagem do consentimento (`selectionForOrigin`) usam o mesmo filtro. Ele exige, na mesma consulta, que o destino continue ligado: a seleção some ao desligar, e uma leitura em andamento levaria o que o dono tirou.
+- **Faça:** grave a seleção inicial na mesma transação que cria o destino (`seedSelection`, ou `recoverSelection` na reconexão da mesma origem). Como par sem linha vai ao destino, esquecer a cópia volta a divulgar o que o dono tirou.
+- **Faça:** quem cria oferta já fora do ponto de partida (hoje, só a importação) chama `excludeImported` na mesma transação, depois de `lockDestinations`: os destinos que já existem, e a seleção guardada, não a conhecem.
+- **Faça:** ao desligar, apague a seleção do portal e da conexão sem origem, e mantenha a do marketplace com origem, em **todos** os caminhos que gravam `revoked_at` (painel, `/oauth/revoke`, status `rejected` ou `ended`, reuso de código).
+- **Faça:** atualize `changed_at` só na escolha que mudou. É dele que sai o aviso daquela conexão; uma gravação sem mudança avisaria à toa.
+- **Faça:** registre em `test/marketplace-notice-coverage.test.ts` a função nova que grava `destination_offers`: a tabela entra na varredura.
+- **Faça:** calcule a pendência e a contagem pelo formato do destino, com a mesma função que monta o feed. No VRSync, a unidade é o anúncio (`Listing`), não a oferta.
+- **Faça:** registre a ação nova de um destino dentro de `destinationPanelRoutes`, que exige o dono, e volte para `/painel/destinos` (a escolha de ofertas volta para a tela do destino).
+- **Faça:** grave a escolha de um destino só por `saveDestinationChoice`, que confere que ele continua ligado dentro da trava. O ponto de partida (`saveStartingPoint`) não muda destino que já existe. Não mude o redirecionamento de `/painel/marketplace?voltou=1`: ele faz parte do contrato publicado da conexão.
+- **Não faça:** grave marcação ou desmarcação de um destino em `feed_offer_changes`: a mudança de uma conexão avisaria todas. A escolha sobre agentes de IA passa por lá porque não é de uma conexão (`recordAgentChoice`).
+- **Não faça:** apague linhas de `marketplace_credentials` ou de `portal_feed_keys` ao desligar ou ao tirar da lista: `destination_offers` não tem chave estrangeira para elas, e a seleção guardada depende da conexão.
+- **Não faça:** mude o XML VRSync, o contrato do feed v2, `features.portals` ou a versão da exportação por causa da seleção por destino.
+
+---
+
+## 8.13. Lista pública de imobiliárias ([ADR-025](../../docs/adr/adr-025-lista-publica-de-imobiliarias.md))
+
+Implementada nas issues #416 (contrato), #417 (endereço público) e #418 (opção, aviso e situação). `AGENCY_DIRECTORY_URL` começa vazia até o serviço do projeto estar no ar. Regras no blueprint (seção `agency_directory`); para o dono, o guia [O que a instalação busca e envia](../../docs/guides/privacy.md#lista-pública-de-imobiliárias); para quem mantém a lista, o [contrato](../../docs/api/agency-directory/README.md).
+
+| Peça | Onde |
+| --- | --- |
+| Contrato (schemas fechados, endereço público, situações) | [`src/agency-directory/contract.ts`](../../src/agency-directory/contract.ts) |
+| Contrato publicado, com exemplos | [`docs/api/agency-directory/`](../../docs/api/agency-directory/README.md) (`npm run agency-directory:schema`) |
+| Teste do contrato | [`test/agency-directory-contract.test.ts`](../../test/agency-directory-contract.test.ts) |
+| Aceite do dono (`app_settings`, texto versionado) | [`src/agency-directory/consent.ts`](../../src/agency-directory/consent.ts) |
+| Documento público e prévia do aceite | [`src/agency-directory/profile.ts`](../../src/agency-directory/profile.ts), `buildAgencyProfile` |
+| Endereço público | [`src/routes/agency-directory.ts`](../../src/routes/agency-directory.ts) |
+| Teste do endereço público | [`test/agency-directory-profile.test.ts`](../../test/agency-directory-profile.test.ts) |
+| Ligar, desligar, aviso e situação (`app.agencyDirectory`) | [`src/agency-directory/sync.ts`](../../src/agency-directory/sync.ts) |
+| Intervalo de 1 hora entre a lista e as estatísticas (`claimOutbound`) | [`src/net/outbound-gap.ts`](../../src/net/outbound-gap.ts) |
+| Tela do dono (`/painel/lista-de-imobiliarias`) | [`src/routes/panel/agency-directory.tsx`](../../src/routes/panel/agency-directory.tsx) e [`src/views/agency-directory.tsx`](../../src/views/agency-directory.tsx) |
+| Teste da tela, do aviso, da situação e do intervalo | [`test/agency-directory-panel.test.ts`](../../test/agency-directory-panel.test.ts) |
+
+### Faça / não faça
+
+- **Faça:** monte o documento e a prévia do aceite só por `buildAgencyProfile`, copiando cada campo um a um da identidade do site no momento da consulta. Ela confere com `AgencyProfile` antes de responder.
+- **Faça:** case as cidades da identidade com a lista do IBGE por `matchLegacyCity` e mostre na prévia as que ficaram de fora.
+- **Faça:** responda o mesmo `404` de um endereço que não existe (`reply.callNotFound()`) em todos os casos em que o site não participa, sem dizer o motivo.
+- **Faça:** feche o endereço público ao desligar, antes de tentar o aviso. A saída não depende dele.
+- **Faça:** grave o aceite com a origem do site e a do serviço e confira as duas a cada consulta.
+- **Faça:** chame `claimOutbound` logo antes de toda requisição nova da lista ou das estatísticas, e desista até o próximo acesso se ela devolver `null`. A peça guarda só a hora da última saída e não importa nenhum dos dois módulos.
+- **Faça:** grave aviso e situação por troca condicional do valor lido (`swap`): desligar no meio de uma requisição não pode recriar o estado.
+- **Faça:** ao mudar o texto do aceite, mude `DIRECTORY_CONSENT_VERSION`. O aceite anterior deixa de valer, e a tela pergunta de novo.
+- **Não faça:** grave o aceite sem conferir o resumo da prévia (`previewDigest`): ele vale para o que o dono viu.
+- **Não faça:** acrescente um campo ao documento sem emendar o ADR-025, abrir a versão 2 e pedir o aceite de novo.
+- **Não faça:** importe `src/install-stats/` em `src/agency-directory/`, nem o contrário. A lista de UFs comum fica em [`src/catalog/ufs.ts`](../../src/catalog/ufs.ts).
+- **Não faça:** diga no aviso se é entrada ou saída, nem leia o corpo da resposta como instrução.
+- **Não faça:** ofereça a lista no `/instalar` ou junto da pergunta das estatísticas.
 
 ---
 

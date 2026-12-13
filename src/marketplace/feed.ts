@@ -5,6 +5,7 @@ import type { Database } from "../db/client.js";
 import { reducedPhotoVariants } from "../media/variants.js";
 import type { SiteIdentity } from "../site/settings.js";
 import { INSTALLED_VERSION, parseVersion } from "../updates/releases.js";
+import { connectionAnswersAgents } from "./capabilities.js";
 import {
   FEED_V2_VERSION,
   type FeedLookupData,
@@ -14,11 +15,16 @@ import {
 
 /**
  * Monta o feed v2 do marketplace (ADR-004, ADR-023, #373) a partir de
- * listPublishedOffers com o filtro de divulgação: só ofertas publicadas,
- * disponíveis e marcadas, com a localização já cortada por publicLocation e só
- * os campos públicos. Nada aqui lê o banco por outro caminho, para o feed nunca
- * mostrar mais do que o site. A página e a busca por ids só acrescentam o
- * recorte (cursor e limit, ou ids) à mesma consulta e à mesma montagem.
+ * listPublishedOffers com a seleção da conexão dona da chave (ADR-024, #398):
+ * só ofertas publicadas, disponíveis e marcadas para ela, com a localização já
+ * cortada por publicLocation e só os campos públicos. Nada aqui lê o banco por
+ * outro caminho, para o feed nunca mostrar mais do que o site. A página e a
+ * busca por ids só acrescentam o recorte (cursor e limit, ou ids) à mesma
+ * consulta e à mesma montagem.
+ *
+ * A conexão autorizada para agentes de IA (ADR-026, #402) recebe também
+ * shareWithAgents em toda oferta; a oferta oculta dos agentes continua no feed,
+ * com false. Para as outras conexões, o campo não sai.
  */
 
 /**
@@ -29,40 +35,48 @@ import {
  */
 export async function loadFeedPage(
   db: Database,
+  connectionId: string,
   identity: SiteIdentity,
   baseUrl: string,
   { limit, afterId }: { limit: number; afterId?: string | undefined },
   now = new Date(),
 ): Promise<{ body: Omit<FeedPageData, "nextCursor">; lastId: string | null }> {
-  const rows = await listPublishedOffers(db, {
-    marketplace: true,
-    orderById: true,
-    ...(afterId ? { afterOfferId: afterId } : {}),
-    limit: limit + 1,
-  });
+  const [agentMark, rows] = await Promise.all([
+    connectionAnswersAgents(db, connectionId),
+    listPublishedOffers(db, {
+      selection: { destinationId: connectionId },
+      orderById: true,
+      ...(afterId ? { afterOfferId: afterId } : {}),
+      limit: limit + 1,
+    }),
+  ]);
   const page = rows.slice(0, limit);
   const lastId = rows.length > limit ? (page.at(-1)?.id ?? null) : null;
-  return { body: buildFeed(page, identity, baseUrl, now), lastId };
+  return { body: buildFeed(page, identity, baseUrl, now, agentMark), lastId };
 }
 
 /**
  * Busca por ids (ADR-023 §4): só as pedidas que passam no filtro do feed, em
- * ordem crescente de id e cada uma uma vez. Id desconhecido, de oferta não
- * divulgada ou de outra instalação simplesmente não volta.
+ * ordem crescente de id e cada uma uma vez. Id desconhecido, de oferta fora
+ * da seleção da conexão ou de outra instalação simplesmente não volta.
  */
 export async function loadFeedLookup(
   db: Database,
+  connectionId: string,
   identity: SiteIdentity,
   baseUrl: string,
   ids: string[],
   now = new Date(),
 ): Promise<FeedLookupData> {
-  const offers = await listPublishedOffers(db, {
-    marketplace: true,
-    orderById: true,
-    offerIds: [...new Set(ids)],
-  });
-  return buildFeed(offers, identity, baseUrl, now);
+  const [agentMark, offers] = await Promise.all([
+    connectionAnswersAgents(db, connectionId),
+    listPublishedOffers(db, {
+      selection: { destinationId: connectionId },
+      orderById: true,
+      offerIds: [...new Set(ids)],
+    }),
+  ]);
+  return buildFeed(offers, identity, baseUrl, now, agentMark);
 }
 
 /** Oferta que o contrato do feed conhece: venda ou aluguel mensal, nunca temporada (#241). */
@@ -72,12 +86,16 @@ export function isSharedOffer(offer: PublicOffer): offer is SharedOffer {
   return isSharedPurpose(offer.purpose);
 }
 
-/** Envelope comum à página e à busca, com as ofertas montadas por feedOffer. */
+/**
+ * Envelope comum à página e à busca, com as ofertas montadas por feedOffer.
+ * `agentMark`: a conexão recebe shareWithAgents (connectionAnswersAgents).
+ */
 export function buildFeed(
   offers: PublicOffer[],
   identity: SiteIdentity,
   baseUrl: string,
   now: Date,
+  agentMark: boolean,
 ): FeedLookupData {
   return {
     version: FEED_V2_VERSION,
@@ -91,18 +109,28 @@ export function buildFeed(
       email: identity.email ?? null,
     },
     // listPublishedOffers já tira a temporada; o filtro aqui garante o contrato.
-    offers: offers.filter(isSharedOffer).map((offer) => feedOffer(offer, baseUrl)),
+    offers: offers.filter(isSharedOffer).map((offer) => feedOffer(offer, baseUrl, agentMark)),
   };
 }
 
 const coordinate = (value: string | undefined) => (value === undefined ? null : Number(value));
 
-export function feedOffer(offer: SharedOffer, baseUrl: string): FeedOfferData {
-  return { ...publicOfferData(offer, baseUrl), purpose: offer.purpose };
+export function feedOffer(offer: SharedOffer, baseUrl: string, agentMark: boolean): FeedOfferData {
+  return {
+    ...publicOfferData(offer, baseUrl),
+    purpose: offer.purpose,
+    // Ausente, e não false, para quem não foi autorizado: o feed dele não muda.
+    ...(agentMark ? { shareWithAgents: offer.shareWithAgents } : {}),
+  };
 }
 
-/** Os campos do feed para qualquer finalidade: a temporada só sai pelos agentes (#364). */
-export type PublicOfferData = Omit<FeedOfferData, "purpose"> & { purpose: OfferPurpose };
+/**
+ * Os campos do feed para qualquer finalidade: a temporada só sai pelos agentes
+ * (#364). Sem shareWithAgents, que é só do feed de uma conexão autorizada.
+ */
+export type PublicOfferData = Omit<FeedOfferData, "purpose" | "shareWithAgents"> & {
+  purpose: OfferPurpose;
+};
 
 /**
  * Montagem comum ao feed e às consultas de agentes (ADR-018): só campos

@@ -1,0 +1,1 @@
+ALTER TABLE `marketplace_credentials` ADD `assistant_uri` text;

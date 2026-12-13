@@ -2,7 +2,7 @@
 
 Esta especificação descreve como um **marketplace** se conecta a uma instalação da Imobiliária Aberta para ler o feed de ofertas e como recebe dela o aviso de mudança. Ela basta, com o [guia do feed](../README.md), para implementar o lado do marketplace sem ler o código da instalação. As decisões e os motivos estão no [ADR-019](../../adr/adr-019-conexao-a-marketplaces-por-oauth.md) e, para o aviso de mudança e o feed v2, no [ADR-023](../../adr/adr-023-feed-do-marketplace-v2.md).
 
-> **Situação.** Versão 1, proposta na #329. A instalação guarda várias conexões, cada uma com a própria chave (#331), e é servidor de autorização: metadados, consentimento, token e revogação (#323). A instalação consulta o [status](#status-da-conexão) da aprovação (#332) e o dono pode começar a conexão pelo painel, pela [descoberta](#descoberta-do-marketplace) do marketplace (#333). A conexão por redirecionamento da #206 foi removida; além do OAuth, a instalação oferece só a conexão manual, descrita no [guia do feed](../README.md#conectar). O [aviso de mudança](#aviso-de-mudança) foi proposto na #372, com o feed v2; a instalação o envia desde a #374, com os avisos explícitos (`advertiser.changed`, `catalog.reset` e `connection.revoked`) desde a #375.
+> **Situação.** Versão 1, proposta na #329. A instalação guarda várias conexões, cada uma com a própria chave (#331), e é servidor de autorização: metadados, consentimento, token e revogação (#323). A instalação consulta o [status](#status-da-conexão) da aprovação (#332) e o dono pode começar a conexão pelo painel, pela [descoberta](#descoberta-do-marketplace) do marketplace (#333). A conexão por redirecionamento da #206 foi removida; além do OAuth, a instalação oferece só a conexão manual, descrita no [guia do feed](../README.md#conectar). O [aviso de mudança](#aviso-de-mudança) foi proposto na #372, com o feed v2; a instalação o envia desde a #374, com os avisos explícitos (`advertiser.changed`, `catalog.reset` e `connection.revoked`) desde a #375. A [busca por agentes de IA](#busca-por-agentes-de-ia) foi proposta na #401; a marca no feed, o aviso no consentimento e o aviso de mudança da escolha estão na instalação desde a #402, e o link do assistente no site, desde a #302.
 
 Neste documento, **precisa** indica obrigação, **recomenda-se** indica uma prática que só deve ser diferente com motivo, e **pode** indica uma opção.
 
@@ -15,6 +15,7 @@ Neste documento, **precisa** indica obrigação, **recomenda-se** indica uma pr�
 - [Status da conexão](#status-da-conexão)
 - [Revogação](#revogação)
 - [Aviso de mudança](#aviso-de-mudança)
+- [Busca por agentes de IA](#busca-por-agentes-de-ia)
 - [Com uma biblioteca de cliente OAuth 2.0](#com-uma-biblioteca-de-cliente-oauth-20)
 - [Conexão manual](#conexão-manual)
 - [Limites e erros](#limites-e-erros)
@@ -74,7 +75,8 @@ Um marketplace compatível precisa:
 2. receber o retorno da autorização num dos `redirect_uris`;
 3. responder no [endpoint de status](#status-da-conexão);
 4. publicar a [descoberta](#descoberta-do-marketplace), se quiser que o dono comece a conexão pelo painel da instalação (recomendado);
-5. receber o [aviso de mudança](#aviso-de-mudança) no `webhook_endpoint`, se quiser saber das mudanças sem esperar a leitura completa (recomendado).
+5. receber o [aviso de mudança](#aviso-de-mudança) no `webhook_endpoint`, se quiser saber das mudanças sem esperar a leitura completa (recomendado);
+6. seguir o [contrato da busca para agentes](agent-search/README.md), se entregar ofertas a agentes de IA. Sem isso, nenhuma oferta pode ir a agentes.
 
 ### Documento de metadados do cliente
 
@@ -116,9 +118,10 @@ Publicado no endereço exato do `client_id`, com `Content-Type: application/json
 | `grant_types`, `response_types` | Opcionais. Se presentes, contêm `authorization_code` e `code`. |
 | `token_endpoint_auth_method` | Opcional. Se presente, `none`. O documento não pode ter `client_secret` nem `jwks`. |
 | `imobiliaria_aberta.protocol_versions` | Obrigatório. Versões do protocolo implementadas; precisa conter `"1"`. |
-| `imobiliaria_aberta.capabilities` | Obrigatório. O que o marketplace implementa; precisa conter `feed.read`. Com `feed.notify`, ele pede o [aviso de mudança](#aviso-de-mudança). A instalação ignora capacidades que não conhece. |
+| `imobiliaria_aberta.capabilities` | Obrigatório. O que o marketplace implementa; precisa conter `feed.read`. Com `feed.notify`, ele pede o [aviso de mudança](#aviso-de-mudança). Com `agents.search`, declara que entrega ofertas a [agentes de IA](#busca-por-agentes-de-ia). A instalação ignora capacidades que não conhece. |
 | `imobiliaria_aberta.connection_status_endpoint` | Obrigatório. Endpoint de [status](#status-da-conexão), na origem do `client_id`. |
 | `imobiliaria_aberta.webhook_endpoint` | Opcional. Endereço `https` que recebe o [aviso de mudança](#aviso-de-mudança), na origem do `client_id`. A instalação só avisa se `capabilities` também contiver `feed.notify`. |
+| `imobiliaria_aberta.assistant_uri` | Opcional. [Endereço público do assistente](#endereço-do-assistente) de busca, em `https` (pode estar em outra origem). Só vale se `capabilities` também contiver `agents.search`. |
 | `imobiliaria_aberta.region` | Opcional. Região de atuação, só informativa, mostrada no consentimento: `states` (siglas das UFs) e `cities` (códigos IBGE de 7 dígitos). Sem o campo, a região não foi informada. |
 
 A instalação ignora os campos que não conhece. Ela busca o documento a cada pedido de autorização e guarda na conexão o nome, a política, a região, as capacidades, o endpoint de status e o `webhook_endpoint` do último consentimento. Recomenda-se servir o documento com `Cache-Control` curto: uma mudança vale a partir da próxima autorização.
@@ -244,7 +247,7 @@ A instalação:
 
 1. exige o **dono** logado. Quem não está logado entra (passkey, link por e-mail ou Google) e volta ao pedido. Outra pessoa da equipe vê uma recusa, e o navegador não volta ao marketplace;
 2. busca o documento do `client_id` e o confere: esquema, `client_id` idêntico ao endereço, origens, versão do protocolo, `redirect_uri` idêntico a um dos `redirect_uris` e `scope` contido no do documento;
-3. mostra a tela de consentimento: o nome (marcado como informado pelo marketplace), a **origem em destaque**, a região, a política de privacidade, o que será lido (as ofertas marcadas para divulgação, com a quantidade) e a regra de exibição: quando e como as ofertas aparecem é decisão do marketplace;
+3. mostra a tela de consentimento: o nome (marcado como informado pelo marketplace), a **origem em destaque**, a região, a política de privacidade, o que será lido (as ofertas marcadas para divulgação, com a quantidade) e a regra de exibição: quando e como as ofertas aparecem é decisão do marketplace. Se o documento declara `agents.search`, mostra também o [aviso sobre agentes de IA](#consentimento-para-agentes);
 4. se já há conexão com a mesma origem, avisa que autorizar troca a chave dela;
 5. se a origem é nova e o site já tem 10 conexões, explica o limite e só deixa recusar.
 
@@ -374,7 +377,7 @@ Authorization: Bearer mkt_conexao_3f9a7c1e5b2d4f6a8c0e9b7d5f3a1c2e
 Accept: application/json
 ```
 
-O `connection_token` identifica a conexão. A instalação não manda cookie, não segue redirecionamento, espera no máximo 5 segundos e lê até 16 KiB. Como não há tarefa em segundo plano, ela consulta quando o dono abre a tela do marketplace no painel (no máximo a cada 5 minutos por conexão), quando ele volta do marketplace e quando ele pede "Verificar agora". Não há frequência garantida.
+O `connection_token` identifica a conexão. A instalação não manda cookie, não segue redirecionamento, espera no máximo 5 segundos e lê até 16 KiB. Como não há tarefa em segundo plano, ela consulta quando o dono abre a tela Portais e marketplaces no painel (no máximo a cada 5 minutos por conexão), quando ele volta do marketplace e quando ele pede "Verificar agora". Quando o dono mostra no site o [link do assistente](#endereço-do-assistente) deste marketplace, ela consulta também depois de um acesso à página inicial, no máximo uma vez por hora. Não há frequência garantida.
 
 Para a volta do marketplace, o marketplace pode levar o dono ao painel da instalação em `<site>/painel/marketplace?voltou=1` (por exemplo, no "Voltar ao site" depois de concluir o cadastro). A instalação consulta o status na hora, no máximo uma vez a cada 30 segundos por conexão. O dono precisa estar logado no painel; sem sessão, ele entra e volta.
 
@@ -416,7 +419,7 @@ Qualquer outra resposta (`401`, `404`, erro, prazo vencido, redirecionamento, co
 
 Depois de `rejected` ou `ended`, uma nova conexão com o mesmo marketplace precisa de uma nova autorização.
 
-**O que o dono vê.** Cada conexão por OAuth mostra o status da última consulta e há quanto tempo foi lida ("Aprovado · lido há 3 h"), a `message` como texto e, em `pending` e `suspended`, o `action_url` como link ("Concluir no marketplace"). Uma conexão recusada ou encerrada sai da lista de ativas, mas continua visível, com a `message`, na seção das recusadas ou encerradas até o dono retirá-la da lista. Se a última consulta falhar, a tela diz "Não foi possível verificar" e mostra a data da última leitura bem-sucedida; a chave não muda. Depois de uma falha, a próxima consulta automática espera o intervalo normal de 5 minutos. Uma nova autorização do mesmo marketplace (a [troca da chave](#7-reconectar-e-trocar-a-chave)) apaga o status guardado até a consulta seguinte, que usa o `connection_token` novo.
+**O que o dono vê.** Cada conexão por OAuth mostra o status da última consulta e há quanto tempo ela foi feita ("Aprovado · verificado há 3 h"), a `message` como texto e, em `pending` e `suspended`, o `action_url` como link ("Concluir no marketplace"). Uma conexão recusada ou encerrada sai da lista de ativas, mas continua visível, com a `message`, na seção das recusadas ou encerradas até o dono retirá-la da lista. Se a última consulta falhar, a tela diz "Não foi possível verificar" e mostra a data da última leitura bem-sucedida; a chave não muda. Depois de uma falha, a próxima consulta automática espera o intervalo normal de 5 minutos. Uma nova autorização do mesmo marketplace (a [troca da chave](#7-reconectar-e-trocar-a-chave)) apaga o status guardado até a consulta seguinte, que usa o `connection_token` novo.
 
 ## Revogação
 
@@ -522,7 +525,7 @@ O aviso **nunca leva a chave do feed** nem dado de oferta. A instalação ignora
 
 | `type` | Quando a instalação manda | O que o marketplace faz |
 | --- | --- | --- |
-| `offers.changed` | Ofertas criadas, editadas, retiradas, despublicadas, desmarcadas para divulgação ou apagadas. | Busca os `offerIds` pela [busca por ids](../README.md#busca-por-ids): publica ou atualiza o que voltou e retira o que não voltou. |
+| `offers.changed` | Ofertas criadas, editadas, retiradas, despublicadas, desmarcadas para divulgação ou apagadas, ou com a [escolha sobre agentes de IA](#busca-por-agentes-de-ia) mudada. | Busca os `offerIds` pela [busca por ids](../README.md#busca-por-ids): publica ou atualiza o que voltou e retira o que não voltou. |
 | `advertiser.changed` | O bloco `advertiser` mudou: nome, endereço do site, CRECI, WhatsApp ou e-mail. | Lê uma página do feed (por exemplo, `limit=1`) e atualiza o anunciante. |
 | `connection.revoked` | O dono desligou a conexão no painel. | Lê o feed. **Só com `401`** retira as ofertas do site e encerra a conexão; com `200`, ignora o aviso. |
 | `catalog.reset` | Muita coisa mudou de uma vez: importação de dados (inclusive a restauração de uma exportação), atualização da instalação que mudou o banco ou mudanças demais para listar. | Faz a [leitura completa](../README.md#leitura-completa). |
@@ -550,6 +553,63 @@ Um aviso falso, repetido ou fora de ordem só provoca buscas, limitadas pelo lim
 - **`catalog.reset` sai sozinho.** Ele cobre o anunciante e todas as ofertas, então a rodada que o manda não manda `advertiser.changed` nem `offers.changed` das mudanças anteriores a ele.
 - **`connection.revoked` tem uma tentativa só.** Depois dela, deu certo ou não, a instalação apaga o `connection_token` da conexão desligada. Um aviso perdido só atrasa a retirada até a leitura seguinte, que recebe `401`.
 - O dono vê no painel, por conexão, o último aviso entregue e a última falha.
+
+## Busca por agentes de IA
+
+> Proposta na #401 e implementada na instalação na #402. Uma instalação anterior ignora a capacidade: o consentimento dela não mostra o aviso, e o feed vem sem a marca. O link do `assistant_uri` no site veio na #302.
+
+Um marketplace pode oferecer a própria busca a agentes de IA, como um plugin num assistente. A capacidade `agents.search` é **opcional**: sem ela, nada muda na conexão, no feed nem no consentimento, e o marketplace **não pode** entregar ofertas a agentes. O que ela obriga, a ferramenta, a resposta e as regras de exibição estão no [contrato da busca](agent-search/README.md). As decisões e os motivos estão no [ADR-026](../../adr/adr-026-ofertas-a-agentes-por-marketplaces.md).
+
+### Declaração da busca
+
+O marketplace acrescenta `agents.search` a `imobiliaria_aberta.capabilities`, no [documento do cliente](#documento-de-metadados-do-cliente). Recomenda-se declarar também `feed.notify`, para a escolha do dono valer em minutos:
+
+```json
+{
+  "client_id": "https://marketplace.exemplo.test/oauth/client.json",
+  "client_name": "Marketplace Exemplo",
+  "client_uri": "https://marketplace.exemplo.test",
+  "policy_uri": "https://marketplace.exemplo.test/privacidade",
+  "redirect_uris": ["https://marketplace.exemplo.test/conexoes/retorno"],
+  "scope": "feed.read",
+  "imobiliaria_aberta": {
+    "protocol_versions": ["1"],
+    "capabilities": ["feed.read", "feed.notify", "agents.search"],
+    "connection_status_endpoint": "https://marketplace.exemplo.test/api/conexoes/status",
+    "webhook_endpoint": "https://marketplace.exemplo.test/api/conexoes/avisos",
+    "assistant_uri": "https://assistente.exemplo.test/marketplace-exemplo"
+  }
+}
+```
+
+### Consentimento para agentes
+
+Quando o documento declara `agents.search`, a tela de consentimento mostra este aviso, com as quantidades da conexão:
+
+> **Este marketplace também responde a agentes de IA.** As ofertas que você liberou para agentes (18 das 20 que vão para ele) poderão aparecer em respostas de assistentes, com o seu nome e o link do anúncio. As outras 2 ficam só nas páginas do marketplace. Você muda a escolha de cada oferta em Agentes de IA. O botão que liga o acesso ao seu site não vale para este marketplace.
+
+O texto se ajusta quando todas as ofertas estão liberadas, quando nenhuma está e quando só uma ou nenhuma vai para o marketplace.
+
+A autorização cobre a capacidade porque o dono viu o aviso. Por isso:
+
+- **A marca só vai à conexão cujo dono viu o aviso.** O feed traz [`shareWithAgents`](../README.md#marca-para-agentes-de-ia) só para a conexão cujo **último consentimento** trouxe `agents.search`. O marketplace não precisa guardar quando cada dono consentiu: sem o campo, a oferta não vai a agentes.
+- **Conexões anteriores continuam como estão.** Quem passa a declarar a capacidade precisa de uma nova autorização de cada site (a [troca da chave](#7-reconectar-e-trocar-a-chave)), como no `feed.notify`. Até lá, o feed é lido normalmente, sem o campo.
+- **Depois da nova autorização, faça a [leitura completa](../README.md#leitura-completa)** para receber a marca de todas as ofertas.
+- **Conexões manuais e migradas** não têm documento do cliente nem consentimento, e nunca trazem o campo.
+- **Deixar de declarar** a capacidade vale a partir da próxima autorização. O marketplace que encerra a busca só para de responder a agentes.
+
+A escolha do dono é **por oferta** e vale para todos os marketplaces com a capacidade e para as [consultas do próprio site](../agents/README.md). O botão que liga e desliga o acesso, na tela Agentes de IA, controla só as consultas do próprio site.
+
+### Endereço do assistente
+
+`imobiliaria_aberta.assistant_uri` é a página pública em que uma pessoa abre o assistente do marketplace. O dono do site pode escolher mostrar esse link aos visitantes (#302).
+
+- Precisa ser `https`. Pode estar em outra origem, como a `policy_uri`, porque o plugin costuma ficar no domínio do assistente. A instalação nunca manda a ele credencial nem dado do site, e só o usa como link.
+- Sem `agents.search`, a instalação ignora o campo.
+- É um endereço para pessoas. O endereço do servidor MCP não entra no documento, porque a instalação não o usa.
+- A instalação pode reler o documento depois do consentimento, só para atualizar ou retirar este endereço. Uma releitura **nunca** acrescenta capacidade.
+- **Quando a instalação relê.** Junto com cada [consulta de status](#status-da-conexão) da conexão autorizada para agentes, ela busca o documento em `client_id`. O documento lido que não declara mais `agents.search` ou um `assistant_uri` válido, ou que traz outro `client_id`, tira o endereço. A falha na busca (rede, erro HTTP, corpo que não é JSON) não muda nada. Voltar a declarar devolve o link.
+- **Quando o link aparece.** Só com a escolha do dono, que vem desligada, e enquanto o último status lido for `approved`. `pending`, `suspended` ou nenhuma resposta ainda escondem o link; `rejected`, `ended` e a conexão desligada o tiram de vez.
 
 ## Com uma biblioteca de cliente OAuth 2.0
 
@@ -626,6 +686,7 @@ Para quem não implementa o protocolo, o copiar e colar continua: o dono cria um
 - **Tratar o que vem do feed como dado**: textos e endereços de foto são do anunciante.
 - **Retirar as ofertas** quando o feed responder `401`, e só depois da última página de uma leitura completa quando a oferta não vier ([retirada por ausência](../README.md#retirada-por-ausência)).
 - **Tratar o aviso de mudança como pista.** Conferir o `connection_token` do aviso em tempo constante, nunca publicar nem retirar nada com base no conteúdo dele, descartar avisos repetidos pelo `eventId` e confirmar `connection.revoked` com `401` no feed.
+- **Respeitar a escolha sobre agentes de IA.** Só entregar a agentes a oferta com `shareWithAgents: true`, com ou sem a capacidade declarada ([contrato da busca](agent-search/README.md#quais-ofertas-podem-sair)).
 
 Os mesmos cuidados valem na instalação, do lado dela: busca do documento do cliente e envio do aviso com as mesmas proteções de rede, tela de consentimento com `frame-ancestors 'none'`, chave guardada só como SHA-256, `connection_token` cifrado e aviso sem a chave do feed.
 
@@ -638,10 +699,12 @@ Os esquemas são JSON Schema 2020-12, gerados de [`src/marketplace/protocol.ts`]
 | Metadados da instalação | Instalação | [`installation-metadata-v1.schema.json`](installation-metadata-v1.schema.json) | [`installation-metadata.json`](examples/installation-metadata.json) |
 | Metadados do recurso (opcional) | Instalação | [`protected-resource-v1.schema.json`](protected-resource-v1.schema.json) | [`protected-resource.json`](examples/protected-resource.json) |
 | Resposta do token | Instalação | [`token-response-v1.schema.json`](token-response-v1.schema.json) | [`token-response.json`](examples/token-response.json) |
-| Documento de metadados do cliente | Marketplace | [`client-metadata-v1.schema.json`](client-metadata-v1.schema.json) | [`client-metadata.json`](examples/client-metadata.json), [`client-metadata-notify.json`](examples/client-metadata-notify.json) |
+| Documento de metadados do cliente | Marketplace | [`client-metadata-v1.schema.json`](client-metadata-v1.schema.json) | [`client-metadata.json`](examples/client-metadata.json), [`client-metadata-notify.json`](examples/client-metadata-notify.json), [`client-metadata-agents.json`](examples/client-metadata-agents.json) |
 | Descoberta do marketplace | Marketplace | [`marketplace-discovery-v1.schema.json`](marketplace-discovery-v1.schema.json) | [`marketplace-discovery.json`](examples/marketplace-discovery.json) |
 | Status da conexão | Marketplace | [`connection-status-v1.schema.json`](connection-status-v1.schema.json) | [`connection-status-pending.json`](examples/connection-status-pending.json), [`connection-status-approved.json`](examples/connection-status-approved.json) |
 | Aviso de mudança | Instalação (corpo do `POST`) | [`change-notice-v1.schema.json`](change-notice-v1.schema.json) | [`change-notice-offers-changed.json`](examples/change-notice-offers-changed.json), [`change-notice-advertiser-changed.json`](examples/change-notice-advertiser-changed.json), [`change-notice-catalog-reset.json`](examples/change-notice-catalog-reset.json), [`change-notice-connection-revoked.json`](examples/change-notice-connection-revoked.json) |
+
+Os esquemas da busca por agentes ficam em [`agent-search/`](agent-search/README.md#conferir-a-implementação).
 
 Para conferir o documento do seu marketplace, use qualquer validador de JSON Schema 2020-12. Por exemplo, com o [Ajv](https://ajv.js.org/):
 
@@ -663,6 +726,7 @@ O teste [`test/marketplace-protocol.test.ts`](../../../test/marketplace-protocol
 | --- | --- |
 | 1 | Primeira versão (#329). |
 | 1 | Aviso de mudança: `webhook_endpoint`, capacidade `feed.notify` e documento `change-notice`; `feed_endpoint` passa ao feed v2 na #373 (#372, [ADR-023](../../adr/adr-023-feed-do-marketplace-v2.md)). Sem nova versão: os campos são opcionais, e o feed v1 não estava em uso em produção. |
+| 1 | Busca por agentes de IA: capacidade `agents.search`, `assistant_uri` e o [contrato da busca](agent-search/README.md) (#401, [ADR-026](../../adr/adr-026-ofertas-a-agentes-por-marketplaces.md)). Sem nova versão: tudo é opcional. |
 
 O feed tem versão própria (`/v2` no caminho e `version` no corpo), descrita no [guia do feed](../README.md#versões).
 

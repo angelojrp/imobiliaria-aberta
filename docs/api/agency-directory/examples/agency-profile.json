@@ -1,0 +1,10 @@
+{
+  "version": "1",
+  "site": "https://www.imobiliaria.exemplo.test",
+  "name": "Imobiliária Exemplo",
+  "creci": "J-00000/BA",
+  "cities": [
+    { "ibgeCode": 2925303, "name": "Porto Seguro", "state": "BA" },
+    { "ibgeCode": 2927705, "name": "Santa Cruz Cabrália", "state": "BA" }
+  ]
+}

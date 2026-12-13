@@ -1,10 +1,10 @@
 # ADR-014 — Novidades e estatísticas anônimas da instalação
 
-- **Status:** Proposto · [revisão de 2026-12-10](#revisão-de-2026-12-10): valor `docker` na forma de instalação (#242)
+- **Status:** Proposto · [revisão de 2026-12-10](#revisão-de-2026-12-10): valor `docker` na forma de instalação (#242) · [revisão de 2026-12-12](#revisão-de-2026-12-12): separação da lista pública de imobiliárias ([ADR-025](adr-025-lista-publica-de-imobiliarias.md), #416)
 - **Data:** 2026-12-04
 - **Deciders:** agente autônomo na issue #203, a confirmar pelo dono do produto (angelojrp) na revisão do PR
 - **Escopo:** backend
-- **Relacionado:** [ADR-002](adr-002-stack-da-aplicacao.md), [ADR-003](adr-003-autenticacao-do-painel.md), [ADR-004](adr-004-conexao-com-o-marketplace.md), [ADR-009](adr-009-wizard-de-instalacao.md), [ADR-010](adr-010-estatisticas-sem-rastrear-visitantes.md), [ADR-012](adr-012-exportacao-e-importacao-dos-dados.md), issue [#203](https://github.com/angelojrp/imobiliaria-aberta/issues/203), épico [#207](https://github.com/angelojrp/imobiliaria-aberta/issues/207), [blueprint-backend.yaml](../../architecture/blueprint/blueprint-backend.yaml)
+- **Relacionado:** [ADR-002](adr-002-stack-da-aplicacao.md), [ADR-003](adr-003-autenticacao-do-painel.md), [ADR-004](adr-004-conexao-com-o-marketplace.md), [ADR-009](adr-009-wizard-de-instalacao.md), [ADR-010](adr-010-estatisticas-sem-rastrear-visitantes.md), [ADR-012](adr-012-exportacao-e-importacao-dos-dados.md), [ADR-025](adr-025-lista-publica-de-imobiliarias.md) (lista pública de imobiliárias, um terceiro fluxo), issue [#203](https://github.com/angelojrp/imobiliaria-aberta/issues/203), épico [#207](https://github.com/angelojrp/imobiliaria-aberta/issues/207), [blueprint-backend.yaml](../../architecture/blueprint/blueprint-backend.yaml)
 
 ---
 
@@ -240,3 +240,15 @@ O [ADR-020](adr-020-instalacao-por-docker-compose.md) cria a instalação por Do
 - **Nada mais sai.** O valor diz só a forma de instalação: nem o provedor do servidor nem a arquitetura.
 - **Aviso de versão nova.** Com `docker`, o painel aponta o [guia do VPS](../guides/docker.md#atualizar), e não o assistente de atualização. A variável continua sendo só um rótulo: valor fora da lista vira `unknown` e não impede a aplicação de iniciar.
 
+---
+
+## Revisão de 2026-12-12
+
+### Separação da lista pública de imobiliárias ([#416](https://github.com/angelojrp/imobiliaria-aberta/issues/416))
+
+O [ADR-025](adr-025-lista-publica-de-imobiliarias.md) cria um terceiro fluxo: a lista pública de imobiliárias, que **identifica** o site, com um aceite próprio do dono. O mesmo serviço e o mesmo banco podem receber a lista e as estatísticas. **As estatísticas continuam anônimas, e o contrato delas não muda** (segue a 1.1, com os mesmos campos).
+
+- **Sem vínculo.** O id das estatísticas não aparece em nada da lista, e os módulos não se importam nem leem o estado um do outro. Aceitar uma não liga nem sugere a outra.
+- **Momentos diferentes.** O envio da semana espera ao menos uma hora depois de uma requisição da lista, e a lista espera o mesmo depois do envio ([ADR-025 §5](adr-025-lista-publica-de-imobiliarias.md#5-separação-das-estatísticas)). O envio adiado sai num acesso seguinte, na mesma semana. A regra vale desde a #418 ([`src/net/outbound-gap.ts`](../../src/net/outbound-gap.ts)). Ela também separa dois envios das próprias estatísticas: desligar e ligar de novo na mesma hora não manda dois ids seguidos.
+- **No serviço.** A proibição de cruzar com outra base ([seção 9](#9-o-que-a-instalação-exige-do-serviço-do-projeto)) vale também para a lista: tabelas separadas, nenhuma chave em comum e nenhuma consulta que junte as duas. O serviço também não guarda a hora exata do recebimento, só a semana que vem no envio.
+- **A alternativa B continua rejeitada.** O serviço passa a ler um endereço público em cada site que aceitou a lista, mas ele não leva a versão, a quantidade de ofertas nem outro campo das estatísticas.

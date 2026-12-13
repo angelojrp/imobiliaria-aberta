@@ -19,6 +19,7 @@ import {
   RECOMMENDED_RECONCILIATION_HOURS,
 } from "./contract.js";
 import {
+  AGENTS_SEARCH_CAPABILITY,
   ChangeNotice,
   type ChangeNotice as ChangeNoticeData,
   FEED_NOTIFY_CAPABILITY,
@@ -41,7 +42,11 @@ const EXAMPLE_ADVERTISER = {
   email: "contato@imobiliaria-exemplo.test",
 };
 
-/** Ofertas fictícias, em ordem crescente de id: venda e aluguel do mesmo apartamento, mais um terreno. */
+/**
+ * Ofertas fictícias, em ordem crescente de id: venda e aluguel do mesmo
+ * apartamento, mais um terreno. São as de uma conexão com a capacidade
+ * agents.search; o dono ocultou o aluguel dos agentes (ADR-026).
+ */
 const EXAMPLE_OFFERS: [FeedOfferData, FeedOfferData, FeedOfferData] = [
   {
     id: "6f1c2a7e-0000-4000-8000-000000000101",
@@ -111,6 +116,7 @@ const EXAMPLE_OFFERS: [FeedOfferData, FeedOfferData, FeedOfferData] = [
     ],
     attributes: [{ label: "Distância da praia", value: 400, unit: "m" }],
     responsible: null,
+    shareWithAgents: true,
     publishedAt: "2026-11-20T13:00:00.000Z",
     availabilityCheckedAt: "2026-12-01T12:00:00.000Z",
     updatedAt: "2026-12-01T12:00:00.000Z",
@@ -153,6 +159,7 @@ const EXAMPLE_OFFERS: [FeedOfferData, FeedOfferData, FeedOfferData] = [
       creci: "F-00000",
       whatsapp: "5573988880000",
     },
+    shareWithAgents: false,
     publishedAt: "2026-11-25T09:00:00.000Z",
     availabilityCheckedAt: null,
     updatedAt: "2026-11-25T09:00:00.000Z",
@@ -190,6 +197,7 @@ const EXAMPLE_OFFERS: [FeedOfferData, FeedOfferData, FeedOfferData] = [
     photos: [],
     attributes: [],
     responsible: null,
+    shareWithAgents: true,
     publishedAt: "2026-10-02T18:45:00.000Z",
     availabilityCheckedAt: "2026-11-30T10:15:00.000Z",
     updatedAt: "2026-11-30T10:15:00.000Z",
@@ -319,6 +327,7 @@ export function feedV2OpenApi() {
         `Recomenda-se uma leitura completa ao menos a cada ${RECOMMENDED_RECONCILIATION_HOURS} horas. Sem aviso, esse intervalo é o tempo máximo até um imóvel retirado sair do marketplace.`,
         "Versionamento: o caminho leva o MAJOR; `version`, no corpo, leva MAJOR.MINOR. Um MINOR novo só acrescenta campos opcionais: aceite qualquer `2.x` e ignore campos desconhecidos.",
         `Fotos: desde a 2.1, cada foto pode trazer \`variants\`, versões reduzidas pela largura em JPEG. Sem \`variants\`, ou com a lista vazia, use a \`url\`. As dimensões declaradas são as esperadas: confira o arquivo recebido. O endereço não muda enquanto a foto não muda (foto nova ganha outro endereço e gera \`offers.changed\`), então copie uma vez e só baixe de novo quando o endereço mudar. A variante responde \`404\` quando a original responderia. A variante pode ser gerada no primeiro pedido: baixe no máximo ${RECOMMENDED_PHOTO_DOWNLOADS} fotos ao mesmo tempo por instalação.`,
+        `Agentes de IA: desde a 2.2, a oferta pode trazer \`shareWithAgents\`. Só \`true\` permite entregá-la a agentes; \`false\` ou a ausência do campo, não. O campo só vem à conexão cujo último consentimento trouxe a capacidade \`${AGENTS_SEARCH_CAPABILITY}\`. A oferta com \`false\` continua podendo aparecer nas páginas do marketplace.`,
         "Valores em centavos de real; datas em ISO 8601 (UTC); campos sem valor vêm `null`.",
       ].join("\n\n"),
       license: { name: "Apache-2.0", identifier: "Apache-2.0" },

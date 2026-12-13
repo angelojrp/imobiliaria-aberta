@@ -5,19 +5,23 @@ import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import {
   Advertiser,
   AGENT_CONTRACT_VERSION,
+  AGENT_GLOBAL_LIMIT_PER_HOUR,
   AGENT_PATH,
   AGENT_RATE_LIMIT_PER_MINUTE,
   AGENT_TOOLS,
   OfferDetail,
+  SEARCH_RESULTS_MAX,
   SearchOutput,
 } from "../src/agents/contract.js";
+import { createHourlyQuota } from "../src/agents/limit.js";
 import {
   HEADER_MISMATCH,
   LEGACY_VERSIONS,
   MCP_VERSION,
+  RATE_LIMITED,
   UNSUPPORTED_VERSION,
 } from "../src/agents/mcp.js";
-import { OFFER_NOT_FOUND } from "../src/agents/queries.js";
+import { FILTER_REQUIRED, OFFER_NOT_FOUND } from "../src/agents/queries.js";
 import { setAgentAccess } from "../src/agents/settings.js";
 import {
   createAttribute,
@@ -142,7 +146,7 @@ describe("agentes de IA (MCP)", async () => {
     return { ...result, text: result.content[0].text as string };
   }
 
-  const searchTitles = async (args: Json = {}) =>
+  const searchTitles = async (args: Json = { purpose: "sale" }) =>
     (await call("search_offers", args)).structuredContent.offers.map(
       (offer: { title: string }) => offer.title,
     );
@@ -239,12 +243,54 @@ describe("agentes de IA (MCP)", async () => {
         "Casa cara",
       ]);
       expect(await searchTitles({ purpose: "sale", maxPrice: 200_000 })).toEqual(["Casa pequena"]);
-      expect(await searchTitles({ acceptsPets: true })).toEqual(["Aluguel"]);
-      const first = (await call("search_offers", { limit: 3 })).structuredContent;
-      const second = (await call("search_offers", { limit: 3, offset: 3 })).structuredContent;
-      expect([first.total, first.offers.length, second.offers.length]).toEqual([4, 3, 1]);
+      expect(await searchTitles({ purpose: "rent", acceptsPets: true })).toEqual(["Aluguel"]);
+      const page = { purpose: "sale", limit: 2 };
+      const first = (await call("search_offers", page)).structuredContent;
+      const second = (await call("search_offers", { ...page, offset: 2 })).structuredContent;
+      expect([first.total, first.offers.length, second.offers.length]).toEqual([3, 2, 1]);
       const ids = [...first.offers, ...second.offers].map((offer: { id: string }) => offer.id);
-      expect(new Set(ids).size).toBe(4);
+      expect(new Set(ids).size).toBe(3);
+    });
+
+    it("recusa a busca sem finalidade, tipo ou localidade, dizendo os filtros (#334)", async () => {
+      await seedOffer();
+      for (const args of [
+        {},
+        { limit: 50 },
+        { maxPrice: 1_000_000, minBedrooms: 0 },
+        { acceptsPets: true },
+        { minGuests: 1 },
+        { locality: "   " },
+      ]) {
+        const result = await call("search_offers", args);
+        expect(result.isError).toBe(true);
+        expect(result.text).toBe(FILTER_REQUIRED);
+        expect(result.structuredContent).toBeUndefined();
+      }
+      for (const args of [{ purpose: "sale" }, { type: "house" }, { locality: "porto" }]) {
+        expect(await searchTitles(args)).toHaveLength(1);
+      }
+    });
+
+    it("não passa do teto de ofertas numa busca, qualquer que seja a página (#334)", async () => {
+      for (let i = 0; i <= SEARCH_RESULTS_MAX; i++) await seedOffer();
+      const seen = new Set<string>();
+      for (let offset = 0; offset < SEARCH_RESULTS_MAX; offset += 20) {
+        const { structuredContent } = await call("search_offers", {
+          purpose: "sale",
+          limit: 20,
+          offset,
+        });
+        expect(structuredContent.total).toBe(SEARCH_RESULTS_MAX + 1);
+        for (const offer of structuredContent.offers) {
+          expect(offer.url).toContain(`${TEST_BASE_URL}/imoveis/`);
+          seen.add(offer.id);
+        }
+      }
+      expect(seen.size).toBe(SEARCH_RESULTS_MAX);
+      const beyond = await call("search_offers", { purpose: "sale", offset: SEARCH_RESULTS_MAX });
+      expect(beyond.isError).toBe(true);
+      expect(beyond.text).toContain("/offset");
     });
 
     it("nega, com a mesma resposta, o que não está no ar ou o dono ocultou", async () => {
@@ -306,7 +352,7 @@ describe("agentes de IA (MCP)", async () => {
       const { id, offerId } = await seedOffer();
       await seedThirdPartyData(db, { propertyId: id, offerId }, "Sentinela30");
       for (const [name, args] of [
-        ["search_offers", {}],
+        ["search_offers", { purpose: "sale" }],
         ["get_offer", { id: offerId }],
         ["get_advertiser", {}],
       ] as const) {
@@ -442,7 +488,12 @@ describe("agentes de IA (MCP)", async () => {
       expect([ready.statusCode, ready.body]).toEqual([202, ""]);
       const search = await legacy(
         app,
-        { jsonrpc: "2.0", id: 2, method: "tools/call", params: { name: "search_offers" } },
+        {
+          jsonrpc: "2.0",
+          id: 2,
+          method: "tools/call",
+          params: { name: "search_offers", arguments: { purpose: "sale" } },
+        },
         { "mcp-protocol-version": LEGACY_VERSIONS[0] },
       );
       expect(search.json()).toMatchObject({ id: 2, result: { structuredContent: { total: 1 } } });
@@ -495,9 +546,49 @@ describe("agentes de IA (MCP)", async () => {
         const limited = await legacy(other.app, ping);
         expect(limited.statusCode).toBe(429);
         expect(limited.headers["retry-after"]).toBeDefined();
+        expect(limited.json()).toMatchObject({ jsonrpc: "2.0", error: { code: RATE_LIMITED } });
+        expect((await other.app.inject({ method: "GET", url: "/" })).statusCode).toBe(200);
       } finally {
         await other.app.close();
       }
+    });
+
+    it("soma os pedidos de todos os IPs num teto por hora (#334)", async () => {
+      const other = await createTestApp();
+      try {
+        const send = (i: number) =>
+          other.app.inject({
+            method: "POST",
+            url: AGENT_PATH,
+            // IPs diferentes, cada um bem abaixo do limite por minuto.
+            remoteAddress: `10.0.${Math.floor(i / 100)}.1`,
+            payload: { jsonrpc: "2.0", id: i, method: "ping" },
+          });
+        for (let i = 0; i < AGENT_GLOBAL_LIMIT_PER_HOUR; i++) {
+          expect((await send(i)).statusCode).toBe(200);
+        }
+        const limited = await send(AGENT_GLOBAL_LIMIT_PER_HOUR);
+        expect(limited.statusCode).toBe(429);
+        expect(Number(limited.headers["retry-after"])).toBeGreaterThan(60);
+        expect(limited.json()).toMatchObject({
+          jsonrpc: "2.0",
+          id: AGENT_GLOBAL_LIMIT_PER_HOUR,
+          error: { code: RATE_LIMITED },
+        });
+        expect((await other.app.inject({ method: "GET", url: "/" })).statusCode).toBe(200);
+      } finally {
+        await other.app.close();
+      }
+    }, 30_000);
+
+    it("o teto por hora volta a liberar na janela seguinte", () => {
+      let now = 1_000_000_000;
+      const quota = createHourlyQuota(2, () => now);
+      expect([quota(), quota(), quota()]).toEqual([0, 0, 3600]);
+      now += 3_599_000;
+      expect(quota()).toBe(1);
+      now += 1000;
+      expect(quota()).toBe(0);
     });
 
     it("docs/api/agents está em dia com o código (npm run agents:schema)", () => {
@@ -528,6 +619,9 @@ describe("agentes de IA (MCP)", async () => {
       page = await browse(app, owner, { url: "/painel/agentes" });
       expect(page.body).toContain(`${TEST_BASE_URL}${AGENT_PATH}`);
       expect(page.body).toContain(`name="enviar" value="${offerId}" checked`);
+      // Até onde vão o botão e a escolha por oferta (ADR-026 §3).
+      expect(page.body).toContain("Este botão vale só para as consultas ao seu site.");
+      expect(page.body).toContain("todos os marketplaces conectados que respondem a agentes de IA");
       expect(await searchTitles()).toHaveLength(1);
 
       const other = await seedOffer({ title: "Outra" });
@@ -539,7 +633,7 @@ describe("agentes de IA (MCP)", async () => {
       ]);
       expect(hide.headers.location).toBe("/painel/agentes?aviso=salva");
       expect(await searchTitles()).toEqual(["Outra"]);
-      // A escolha é só dos agentes: marketplace e portais não mudam.
+      // A oferta oculta continua nos destinos: a escolha de marketplaces e portais não muda.
       expect((await findProperty(db, id))?.offers[0]).toMatchObject({
         shareWithAgents: false,
         shareOnMarketplace: true,

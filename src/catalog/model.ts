@@ -499,6 +499,13 @@ export function normalizeSearchText(value: string): string {
  */
 export const NEIGHBORHOOD_SLUG_MAX = 100;
 
+/** Imóveis por página da busca: enche as grades de uma, duas e três colunas. */
+export const SEARCH_PAGE_SIZE = 12;
+/** Quartos e vagas aceitos nos filtros da busca (inteiro de 1 a este valor). */
+export const SEARCH_COUNT_MAX = 20;
+/** Bairros que uma busca aceita marcar de uma vez. */
+export const SEARCH_NEIGHBORHOODS_MAX = 20;
+
 /** Endereço de bairro no formato certo: minúsculas, números e hífens entre eles. */
 export const NEIGHBORHOOD_SLUG_PATTERN = "^[a-z0-9]+(?:-[a-z0-9]+)*$";
 

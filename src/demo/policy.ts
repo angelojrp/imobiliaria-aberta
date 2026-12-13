@@ -122,20 +122,29 @@ export const DEMO_CLOSED_WRITES: Readonly<Record<string, string>> = {
   "POST /painel/marketplace/conexoes/:id/verificar": "marketplace",
   "POST /painel/marketplace/conexoes/:id/dispensar": "marketplace",
   "POST /painel/marketplace/ofertas": "marketplace",
+  // Link do assistente no site (#302): o visitante não escolhe o que o site público anuncia.
+  "POST /painel/marketplace/assistente": "marketplace",
   // Autorização de marketplaces pelo OAuth (#323): emite a chave do feed.
   "POST /oauth/authorize": "marketplace",
   "POST /oauth/token": "marketplace",
   "POST /oauth/revoke": "marketplace",
-  "POST /painel/portais/chave": "chave dos portais",
-  "POST /painel/portais/desligar": "chave dos portais",
+  "POST /painel/portais/adicionar": "chave dos portais",
+  "POST /painel/portais/:id/nome": "portais",
+  "POST /painel/portais/:id/chave": "chave dos portais",
+  "POST /painel/portais/:id/desligar": "chave dos portais",
   "POST /painel/portais/ofertas": "portais",
+  "POST /painel/destinos/:id/ofertas": "portais",
   "POST /painel/estatisticas-anonimas/escolha": "envio ao projeto",
+  // Só existem com AGENCY_DIRECTORY_URL e fora da demonstração (ADR-025 §2).
+  "POST /painel/lista-de-imobiliarias/ligar": "lista pública",
+  "POST /painel/lista-de-imobiliarias/desligar": "lista pública",
   "POST /painel/google": "verificação de domínio no Google",
   // Agentes de IA (#30): o acesso fica desligado e o endereço /mcp, fechado.
   "POST /painel/agentes/acesso": "agentes de IA",
   "POST /painel/agentes/ofertas": "agentes de IA",
   "POST /mcp": "agentes de IA",
   "DELETE /mcp": "agentes de IA",
+  "POST /webmcp/search": "agentes de IA",
   // Avisos no celular (#234): cada aviso é uma chamada ao serviço de notificação do navegador.
   "POST /painel/avisos-no-celular/aparelhos": "serviço externo",
   "POST /painel/avisos-no-celular/conferir": "serviço externo",

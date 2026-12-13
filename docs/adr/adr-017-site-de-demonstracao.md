@@ -1,8 +1,8 @@
 # ADR-017 — Site de demonstração com dados fictícios
 
 - **Status:** Aceito · implementado nas issues #58 e #224 (entrada no painel por perfil)
-- **Data:** 2026-12-07 · revisto em 2026-12-09 (#224)
-- **Deciders:** mantenedor (angelojrp): hospedagem, endereço, frequência da restauração, entrada no painel por perfil e gravação pelo visitante (8 de dezembro de 2026); detalhes técnicos (marcados com *detalhe a confirmar*) pelo agente, a confirmar na revisão do PR
+- **Data:** 2026-12-07 · revisto em 2026-12-09 (#224) e em 2026-12-13 (#296)
+- **Deciders:** mantenedor (angelojrp): hospedagem, endereço, frequência da restauração, entrada no painel por perfil e gravação pelo visitante (8 de dezembro de 2026); instalação separada para o piloto da busca por agentes (13 de dezembro de 2026); detalhes técnicos (marcados com *detalhe a confirmar*) pelo agente, a confirmar na revisão do PR
 - **Escopo:** transversal
 - **Relacionado:** [ADR-002](adr-002-stack-da-aplicacao.md), [ADR-011](adr-011-dados-pessoais-de-terceiros.md), [ADR-012](adr-012-exportacao-e-importacao-dos-dados.md), [ADR-015](adr-015-identidade-do-projeto.md), épico [#94](https://github.com/angelojrp/imobiliaria-aberta/issues/94), issues [#58](https://github.com/angelojrp/imobiliaria-aberta/issues/58), [#224](https://github.com/angelojrp/imobiliaria-aberta/issues/224) e [#57](https://github.com/angelojrp/imobiliaria-aberta/issues/57), [blueprint-infra.yaml](../../architecture/blueprint/blueprint-infra.yaml)
 
@@ -59,6 +59,18 @@ Ao publicar uma versão, o `release.yml` grava os arquivos dela, com `demo/`, na
 
 `demo/` não vai no ZIP da versão. `DEMO_MODE` e `DEMO_RESTORE_TOKEN` não entram no `.env.example`: uma variável nova ali cria a seção Configuração nas notas e tira todos os sites da atualização automática (*detalhe a confirmar*).
 
+### 7. Piloto da busca por agentes: instalação separada (#296)
+
+A [busca por agentes](adr-026-ofertas-a-agentes-por-marketplaces.md) precisa de uma instalação com ofertas fictícias conectada a um marketplace. **A demonstração não é essa instalação:** ela continua com o marketplace fechado, e nenhuma origem consegue autorização nela.
+
+A verificação usa uma **instalação de teste comum**, sem `DEMO_MODE`, com banco, fotos e endereço próprios. Os dados vêm do mesmo pacote `demo/`, carregado uma única vez por `src/demo/pilot.ts`:
+
+- só três ofertas ficam marcadas para marketplaces: a venda e o aluguel do "Apartamento de 2 quartos com varanda" e o aluguel do "Apartamento compacto de 1 quarto";
+- o aluguel do apartamento de 2 quartos fica **oculto dos agentes**: vai no feed com `shareWithAgents: false`, para conferir que o marketplace respeita a marca;
+- a carga só roda num site sem imóveis e não apaga nada. Depois dela, o site é uma instalação como outra qualquer: não há restauração, e conexões, revogações e escolhas do dono ficam como estão no reinício e na atualização.
+
+Como é uma instalação comum, ela não tem a faixa de dados fictícios nem o `noindex` da demonstração, e os formulários do site gravam o que receberem. Cada descrição de imóvel diz que ele é fictício. O endereço não é divulgado, e o site sai do ar quando a verificação acabar (*detalhe a confirmar*). Passo a passo no [handbook de infra](../../architecture/handbook/handbook-infra.md#instalação-de-teste-com-marketplace-296).
+
 ---
 
 ## Alternativas consideradas
@@ -70,6 +82,7 @@ Ao publicar uma versão, o `release.yml` grava os arquivos dela, com `demo/`, na
 | Uma cópia da demonstração por visitante | Um banco por sessão não cabe na hospedagem compartilhada. |
 | Publicar pela API da hospedagem a partir do GitHub Actions | O token dá acesso à conta inteira, inclusive aos outros sites. |
 | Cron da hospedagem para restaurar, como mecanismo principal | Nem todo plano oferece, e o projeto já faz as tarefas periódicas no acesso. Um cron externo (agendamento do GitHub Actions) atrasa e é desligado sem atividade, e deixaria uma janela entre o prazo e a chamada. Fica como reforço opcional, pelo endpoint autenticado. |
+| Conectar a própria demonstração a um marketplace (#296), liberando a autorização para uma origem configurada | Qualquer visitante entra no painel como dono, edita textos e cria ofertas, que nascem marcadas para marketplaces: o que ele escrevesse sairia no marketplace e nos agentes. Exigiria também abrir o servidor de autorização na demonstração e preservar a conexão na restauração. |
 | Cópia estática das páginas | A busca não funcionaria, e o corretor não veria o produto real. |
 
 ---

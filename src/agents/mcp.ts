@@ -30,6 +30,8 @@ export const PARSE_ERROR = -32700;
 export const INVALID_REQUEST = -32600;
 const METHOD_NOT_FOUND = -32601;
 const INVALID_PARAMS = -32602;
+/** Limite de pedidos estourado; faixa do JSON-RPC deixada a cada servidor. */
+export const RATE_LIMITED = -32000;
 export const HEADER_MISMATCH = -32020;
 export const UNSUPPORTED_VERSION = -32022;
 
@@ -65,6 +67,13 @@ const success = (id: Id, result: Json): McpReply => ({
   status: 200,
   body: { jsonrpc: "2.0", id, result },
 });
+
+/** O id da mensagem, quando ela tem um id que o JSON-RPC aceita. */
+export function requestId(message: unknown): Id | undefined {
+  if (!isObject(message)) return undefined;
+  const { id } = message;
+  return typeof id === "string" || Number.isInteger(id) ? (id as Id) : undefined;
+}
 
 /** Cabeçalho Mcp-*: texto simples ou "=?base64?...?=" quando tem caracteres especiais. */
 function headerValue(value: string | string[] | undefined): string | undefined {

@@ -9,6 +9,7 @@ Formato do envio que a instalação faz a `STATS_URL` quando o dono escolhe **In
 - No máximo um envio bem-sucedido por semana (a partir de segunda-feira, horário de Brasília), no primeiro acesso da semana a qualquer página do site, depois da resposta. A semana é reivindicada no banco antes do envio, para dois processos não enviarem duas vezes.
 - Redirecionamento é tratado como erro. Tempo-limite de 5 segundos.
 - **A resposta é ignorada, exceto o status**: um `2xx` conta como recebido; qualquer outro status, erro de rede ou tempo-limite é uma falha, tentada de novo uma hora depois, dentro da mesma semana. O serviço não manda instruções à instalação por esse canal.
+- Com a [lista pública de imobiliárias](../agency-directory/README.md) em uso, o envio sai com pelo menos uma hora de distância de qualquer requisição dela. O envio adiado sai num acesso seguinte, na mesma semana.
 - Uma semana sem nenhum acesso ao site não tem envio.
 
 ## Campos
@@ -27,7 +28,7 @@ A lista é **fechada** (`additionalProperties: false` em todos os níveis). Um c
 | `installMethod` | `automatic` (assistente pela API da hospedagem), `guided` (assistente passo a passo), `manual` (roteiro de instalação), `docker` (imagem da instalação por Docker Compose, desde a 1.1) ou `unknown` (sem `INSTALL_METHOD`). |
 | `publishedOffers` | Faixa das ofertas no ar (publicadas e disponíveis), calculada no envio: `0`, `1-10`, `11-50` ou `51+`. |
 | `features.marketplace` | Há conexão ativa com algum marketplace (#331). |
-| `features.portals` | O feed dos portais está ligado. |
+| `features.portals` | Há ao menos um portal ligado (#320). A quantidade não é enviada. |
 | `features.team` | Mais de uma pessoa com acesso ao painel. |
 | `uf` | Sigla da UF, só se o dono marcou a caixa à parte; senão `null`. |
 
@@ -61,7 +62,9 @@ A escolha, o id e o registro do último envio ficam em `app_settings` e não ent
 Qualquer serviço que receba o envio ([ADR-014 §9](../../adr/adr-014-novidades-e-estatisticas-da-instalacao.md#9-o-que-a-instalação-exige-do-serviço-do-projeto)):
 
 - não grava o IP nem os cabeçalhos das requisições;
-- guarda só os campos recebidos, por `installationId`, sem cruzar com outra base (por exemplo, a lista de sites conectados ao marketplace);
+- guarda só os campos recebidos, por `installationId`, sem cruzar com outra base (por exemplo, a lista de sites conectados ao marketplace ou a [lista pública de imobiliárias](../agency-directory/README.md));
+- se também mantém a lista pública de imobiliárias, usa endereço de recebimento e tabelas separados, sem chave em comum nem consulta que junte as duas ([ADR-025 §5](../../adr/adr-025-lista-publica-de-imobiliarias.md#5-separação-das-estatísticas));
+- não guarda a hora exata do recebimento, só a semana que vem no envio;
 - publica os números só agregados.
 
 ## Versões

@@ -4,6 +4,8 @@ import fastifyFormbody from "@fastify/formbody";
 import fastifyRateLimit from "@fastify/rate-limit";
 import type { TypeBoxTypeProvider } from "@fastify/type-provider-typebox";
 import Fastify, { type FastifyRequest } from "fastify";
+import { directoryOrigins } from "./agency-directory/consent.js";
+import { type AgencyDirectoryService, createAgencyDirectory } from "./agency-directory/sync.js";
 import { ALERT_HOURLY_CAP } from "./alerts/model.js";
 import { AlertDispatcher } from "./alerts/notify.js";
 import { createAuth, isSecureBaseUrl } from "./auth/auth.js";
@@ -21,10 +23,7 @@ import { createDemoRestorer, type DemoRestorer } from "./demo/restore.js";
 import { parseInstallMethod } from "./install-stats/contract.js";
 import { createInstallStats, type InstallStatsService } from "./install-stats/send.js";
 import { checkDatabase } from "./installer/environment.js";
-import {
-  CLIENT_METADATA_MAX_BYTES,
-  CLIENT_METADATA_TIMEOUT_MS,
-} from "./marketplace/client-metadata.js";
+import { clientDocumentFetcher } from "./marketplace/client-metadata.js";
 import { DISCOVERY_MAX_BYTES, DISCOVERY_TIMEOUT_MS } from "./marketplace/discovery.js";
 import {
   NoticeDispatcher,
@@ -42,6 +41,7 @@ import { WeeklyDigestScheduler } from "./pending/digest.js";
 import { createPortalKeys } from "./portals/keys.js";
 import { createPushService, type PushService, type PushTransport } from "./push/service.js";
 import { aboutRoutes } from "./routes/about.js";
+import { agencyDirectoryRoutes } from "./routes/agency-directory.js";
 import { agentRoutes } from "./routes/agents.js";
 import { alertRoutes } from "./routes/alerts.js";
 import { assetRoutes } from "./routes/assets.js";
@@ -70,6 +70,7 @@ import { installableRoutes } from "./routes/pwa.js";
 import { seoRoutes } from "./routes/seo.js";
 import { teamRoutes } from "./routes/team.js";
 import { themeRoutes } from "./routes/theme.js";
+import { webMcpRoutes } from "./routes/webmcp.js";
 import { createSiteSettings } from "./site/settings.js";
 import { createUpdateChecker } from "./updates/releases.js";
 
@@ -135,6 +136,11 @@ export interface AppDeps {
    * desligam por padrão (como o resumo semanal) ou passam o relógio.
    */
   installStats?: boolean | { clock: () => Date };
+  /**
+   * Aviso à lista pública de imobiliárias (ADR-025, #418) disparado pelo acesso.
+   * Os testes o desligam por padrão ou passam o relógio.
+   */
+  agencyDirectory?: boolean | { clock: () => Date };
   /** Restauração da demonstração (ADR-017), só com DEMO_MODE; os testes passam o relógio. */
   demo?: { clock?: () => Date };
 }
@@ -151,6 +157,8 @@ declare module "fastify" {
     newsFeed: NewsFeedService;
     /** Estatísticas anônimas da instalação (#205); envio desligado com STATS_URL vazio. */
     installStats: InstallStatsService;
+    /** Lista pública de imobiliárias (#418); null sem AGENCY_DIRECTORY_URL, na demonstração ou em manutenção. */
+    agencyDirectory: AgencyDirectoryService | null;
     /** Restauração dos dados fictícios (ADR-017); null fora do site de demonstração. */
     demo: DemoRestorer | null;
     /** Gravações registradas (MÉTODO /rota), só com DEMO_MODE; lidas pelo teste da política. */
@@ -192,6 +200,7 @@ export async function buildApp(
     weeklyDigest = true,
     news: newsDeps = {},
     installStats: installStatsDeps = true,
+    agencyDirectory: agencyDirectoryDeps = true,
     demo: demoDeps = {},
   }: AppDeps,
   options: { logStream?: NodeJS.WritableStream } = {},
@@ -329,6 +338,10 @@ export async function buildApp(
         (({ endpoint, headers, body }) => safePost(endpoint, body, { headers, production })),
     }),
   );
+  // Documentos de marketplaces: o do cliente no consentimento (#323) e na
+  // releitura do endereço do assistente (#302), e o status da aprovação (#332).
+  const fetchClientDocument = clientDocumentFetcher(safeFetch, production);
+  const fetchStatus = statusFetcher(safeFetch, production);
   const scheduler = createRetentionScheduler({ db, log: app.log });
   app.decorate("retention", scheduler);
   if (retention && !maintenance) {
@@ -344,8 +357,41 @@ export async function buildApp(
     baseUrl: config.BASE_URL,
     secret: config.AUTH_SECRET,
     alertCap,
+    webMcp: config.WEBMCP_EXPERIMENTAL,
+    marketplaceStatus: {
+      db,
+      secret: config.AUTH_SECRET,
+      fetchStatus,
+      fetchDocument: fetchClientDocument,
+      log: app.log,
+    },
   });
   await app.register(aboutRoutes, { site });
+  // Lista pública de imobiliárias (ADR-025): sem o serviço configurado, e na
+  // demonstração (dados fictícios), o endereço nem existe.
+  const directoryTargets = config.DEMO_MODE
+    ? null
+    : directoryOrigins(config.BASE_URL, config.AGENCY_DIRECTORY_URL);
+  if (directoryTargets) {
+    await app.register(agencyDirectoryRoutes, { db, site, origins: directoryTargets });
+  }
+  // Aviso e situação (#418): nada sai sem o aceite do dono.
+  const directory =
+    directoryTargets && !maintenance
+      ? createAgencyDirectory({
+          db,
+          url: config.AGENCY_DIRECTORY_URL,
+          origins: directoryTargets,
+          log: app.log,
+          ...(typeof agencyDirectoryDeps === "object" ? { now: agencyDirectoryDeps.clock } : {}),
+          ...(fetch ? { fetch } : {}),
+        })
+      : null;
+  app.decorate("agencyDirectory", directory);
+  if (directory) {
+    if (agencyDirectoryDeps) app.addHook("onResponse", async () => directory.trigger());
+    app.addHook("onClose", async () => directory.idle());
+  }
   await app.register(listingRoutes, {
     db,
     site,
@@ -390,18 +436,19 @@ export async function buildApp(
     site,
     baseUrl: config.BASE_URL,
     secret: config.AUTH_SECRET,
-    fetchClientDocument: (url) =>
-      safeFetch(url, {
-        production: config.NODE_ENV === "production",
-        maxBytes: CLIENT_METADATA_MAX_BYTES,
-        timeoutMs: CLIENT_METADATA_TIMEOUT_MS,
-      }),
+    fetchClientDocument,
   });
   // Feed dos portais (#174): a chave do endereço é derivada do AUTH_SECRET.
   const portals = createPortalKeys(config.AUTH_SECRET, config.BASE_URL);
   await app.register(portalFeedRoutes, { db, site, portals, baseUrl: config.BASE_URL });
   // Consultas dos agentes de IA por MCP (ADR-018, #30): 404 até o dono ligar.
   await app.register(agentRoutes, { db, site, baseUrl: config.BASE_URL });
+  // Experimento de WebMCP (#295): 404 sem WEBMCP_EXPERIMENTAL e o acesso ligado.
+  await app.register(webMcpRoutes, {
+    db,
+    baseUrl: config.BASE_URL,
+    experimental: config.WEBMCP_EXPERIMENTAL,
+  });
   await app.register(teamRoutes, { db, site, storage });
   await app.register(contactRoutes, { db, site });
   await app.register(themeRoutes, { site });
@@ -478,6 +525,7 @@ export async function buildApp(
     updates,
     news,
     stats,
+    directory,
     wizardUrl: config.UPDATE_WIZARD_URL,
     baseUrl: config.BASE_URL,
     secret: config.AUTH_SECRET,
@@ -488,7 +536,8 @@ export async function buildApp(
     docker: parseInstallMethod(config.INSTALL_METHOD) === "docker",
     // Status da aprovação do marketplace (#332) e descoberta do início pelo painel
     // (#333), com as proteções de rede de safeFetchJson.
-    fetchStatus: statusFetcher(safeFetch, config.NODE_ENV === "production"),
+    fetchStatus,
+    fetchDocument: fetchClientDocument,
     fetchDiscovery: (url) =>
       safeFetch(url, {
         production: config.NODE_ENV === "production",

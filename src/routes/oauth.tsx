@@ -10,6 +10,7 @@ import { listPublishedOffers } from "../catalog/catalog.js";
 import { cityLabel } from "../catalog/places.js";
 import type { Database } from "../db/client.js";
 import { cities } from "../db/schema.js";
+import { selectionForOrigin } from "../destinations/selection.js";
 import {
   denyAuthorization,
   exchangeAuthorizationCode,
@@ -32,6 +33,7 @@ import {
 } from "../marketplace/client-metadata.js";
 import { listConnections } from "../marketplace/credentials.js";
 import {
+  AGENTS_SEARCH_CAPABILITY,
   AUTHORIZATION_SERVER_METADATA_PATH,
   AUTHORIZE_PATH,
   CONNECTION_TOKEN_PARAM,
@@ -269,9 +271,10 @@ export const oauthRoutes: FastifyPluginAsyncTypebox<OAuthRoutesOptions> = async 
     pending: PendingAuthorization,
     status = 200,
   ) {
+    const selection = await selectionForOrigin(db, pending.origin);
     const [connections, offers, region, name] = await Promise.all([
       listConnections(db),
-      listPublishedOffers(db, { marketplace: true }),
+      listPublishedOffers(db, { selection }),
       describeRegion(db, pending.client.region),
       siteName(),
     ]);
@@ -285,6 +288,10 @@ export const oauthRoutes: FastifyPluginAsyncTypebox<OAuthRoutesOptions> = async 
       policyUri: pending.client.policyUri,
       region,
       offers: offers.length,
+      agentOffers: pending.client.capabilities.includes(AGENTS_SEARCH_CAPABILITY)
+        ? offers.filter((offer) => offer.shareWithAgents).length
+        : null,
+      recovering: "stored" in selection,
       replacing,
       atLimit: !replacing && connections.length >= MAX_MARKETPLACE_CONNECTIONS,
     });
