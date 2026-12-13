@@ -388,6 +388,134 @@ describe("roteiro guiado pelo caminho automático", () => {
   });
 });
 
+describe("variáveis explicadas (#435)", () => {
+  const info = (name: string, required: boolean) => ({
+    name,
+    required,
+    purpose: `Serve para ${name}.`,
+    default: required ? null : "",
+    values: "`true` ou `false`",
+    example: "true",
+    without: "O site funciona igual. Veja `OUTRA_CITADA`.",
+  });
+  /** Da v0.11.0 para a v0.12.0: duas variáveis opcionais novas, com migração. */
+  const V12 = {
+    repository: REPOSITORY,
+    tag: "v0.12.0",
+    dist: "dist",
+    releases: [
+      {
+        tag: "v0.12.0",
+        zip: "imobiliaria-aberta-v0.12.0.zip",
+        migrations: true,
+        config: true,
+        security: false,
+        notes: {
+          migrations: ["- `drizzle/0045_varios_portais.sql`."],
+          config: [
+            "O roteiro de instalação explica todas as variáveis.",
+            "- Variável nova: `WEBMCP_EXPERIMENTAL` (opcional, não precisa criar). Cita `OUTRA_CITADA`.",
+            "- Variável nova: `AGENCY_DIRECTORY_URL`.",
+          ],
+        },
+      },
+      { tag: "v0.11.0", ...NONE, notes: NO_NOTES },
+    ],
+    variables: [info("WEBMCP_EXPERIMENTAL", false), info("AGENCY_DIRECTORY_URL", false)],
+  };
+
+  /** Vai, sem chave de acesso, até a etapa Configuração. */
+  async function configStep(release: Record<string, unknown>) {
+    const w = setup({ release });
+    await w.wizard.ready;
+    w.$("#update-start").click();
+    w.$('[data-update-provider="other"]').click();
+    w.fill("#g-site", `https://${DOMAIN}`);
+    w.fill("#g-from", "v0.11.0");
+    w.$('#g-version-form button[type="submit"]').click();
+    w.$("#g-before-next").click();
+    confirmBackup(w);
+    expect(w.current()).toBe("upd-config");
+    return w;
+  }
+
+  it("da v0.11.0 para a v0.12.0, explica as duas opcionais e segue sem criá-las", async () => {
+    const w = await configStep(V12);
+    expect(w.text("#g-config-lead")).toContain("Não precisa criar nenhuma variável");
+    expect(w.document.querySelectorAll("#g-vars [data-var]")).toHaveLength(0);
+    expect(w.$("#g-vars-optional-box").hidden).toBe(false);
+    const optional = [...w.document.querySelectorAll("#g-vars-optional [data-var]")].map(
+      (field) => (field as unknown as El).dataset.var,
+    );
+    // A variável só citada na explicação não vira campo.
+    expect(optional).toEqual(["WEBMCP_EXPERIMENTAL", "AGENCY_DIRECTORY_URL"]);
+    const text = w.text('[data-var="AGENCY_DIRECTORY_URL"]');
+    expect(text).toContain("Serve para AGENCY_DIRECTORY_URL.");
+    expect(text).toContain("Opcional");
+    expect(text).toContain("Sem elaO site funciona igual.");
+    expect(text).toContain("Padrãovazio");
+    expect(text).toContain("Exemplotrue");
+    expect(w.$("#g-vars-done-box").hidden).toBe(true);
+    expect(w.$("#g-config-notice").hidden).toBe(true);
+    w.$("#g-config-next").click();
+    expect(w.current()).toBe("upd-publish");
+  });
+
+  it("no caminho automático, só com opcionais, o build sai sem a confirmação", async () => {
+    const api = new FakeHostingApi();
+    api.addInstalledSite(DOMAIN, "v0.11.0");
+    const w = setup({ api, release: V12 });
+    await review(w);
+    w.$("#u-guided").click();
+    confirmBackup(w);
+    expect(w.current()).toBe("upd-config");
+    expect(api.writes()).toHaveLength(0);
+    w.$("#g-config-next").click();
+    await vi.waitFor(() => expect(w.current()).toBe("auto-updated"));
+    expect(writes(api)).toHaveLength(2);
+  });
+
+  it("uma obrigatória continua exigindo a confirmação", async () => {
+    const w = await configStep({
+      ...V12,
+      variables: [info("WEBMCP_EXPERIMENTAL", false), info("AGENCY_DIRECTORY_URL", true)],
+    });
+    expect(w.text('#g-vars [data-var="AGENCY_DIRECTORY_URL"]')).toContain("Obrigatória");
+    expect(w.document.querySelectorAll("#g-vars-optional [data-var]")).toHaveLength(1);
+    w.$("#g-config-next").click();
+    expect(w.current()).toBe("upd-config");
+    expect(w.$("#e-g-vars").hidden).toBe(false);
+    w.$("#g-vars-done").click();
+    w.$("#g-config-next").click();
+    expect(w.current()).toBe("upd-publish");
+  });
+
+  it("sem as explicações ou com uma incompleta, pede a confirmação como antes", async () => {
+    const { without: _, ...incomplete } = info("AGENCY_DIRECTORY_URL", false);
+    for (const variables of [undefined, "x", [incomplete]]) {
+      const w = await configStep({ ...V12, variables });
+      expect(w.document.querySelectorAll("#g-vars [data-var]")).toHaveLength(2);
+      expect(w.text('[data-var="AGENCY_DIRECTORY_URL"]')).toContain("Variável nova");
+      w.$("#g-config-next").click();
+      expect(w.current()).toBe("upd-config");
+    }
+  });
+
+  it("um item que cita uma variável sem declará-la pede para conferir as notas", async () => {
+    const [latest, installed] = V12.releases;
+    const config = [...(latest?.notes.config ?? []), "- O site agora exige `MAIS_UMA` com https."];
+    const w = await configStep({
+      ...V12,
+      releases: [{ ...latest, notes: { migrations: [], config } }, installed],
+    });
+    expect(w.document.querySelectorAll("[data-var]")).toHaveLength(2);
+    expect(w.$("#g-config-notice").hidden).toBe(false);
+    expect(w.text("#g-config-notice")).toContain("v0.12.0");
+    w.$("#g-config-next").click();
+    expect(w.current()).toBe("upd-config");
+  });
+});
+
 describe("roteiro guiado sem chave de acesso", () => {
   it("outro provedor: notas, backup, variáveis, ZIP e conferência, sem chamar API nenhuma", async () => {
     const w = setup();

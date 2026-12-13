@@ -86,12 +86,12 @@ function section(lines: string[], title: string): string[] | null {
   return limit(found);
 }
 
-/** Linha que declara uma variável nova ou removida (o roteiro guiado depende delas). */
-const VARIABLE_LINE = /vari[aá]vel\s+(?:nova|removida)/iu;
+/** Linha que declara uma variável nova, alterada ou removida (o roteiro guiado depende delas). */
+const VARIABLE_LINE = /vari[aá]vel\s+(?:nova|alterada|removida)/iu;
 
 /**
  * Guarda até SECTION_LINES linhas. Com texto demais, as linhas de variável
- * nova ou removida têm prioridade sobre o resto, que vem antes na seção gerada
+ * nova, alterada ou removida têm prioridade sobre o resto, que vem antes na seção gerada
  * (itens de commit `config`); a ordem original é mantida.
  */
 function limit(lines: string[]): string[] {

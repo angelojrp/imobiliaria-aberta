@@ -67,31 +67,59 @@ No painel da hospedagem, crie uma aplicação Node.js para o domínio do site:
 
 Na área de variáveis de ambiente da aplicação, crie:
 
-| Variável | O que colocar | Exemplo fictício |
-| --- | --- | --- |
-| `DATABASE_URL` | O endereço do banco da etapa 1 | `mysql://usuario_exemplo:SenhaExemplo123@127.0.0.1:3306/banco_exemplo` |
-| `BASE_URL` | O endereço do site, com `https://` e sem barra no fim | `https://imobiliaria-exemplo.com.br` |
-| `AUTH_SECRET` | Um valor aleatório de pelo menos 32 caracteres, só para este site | 40 letras e números do gerador de senhas |
-| `INSTALL_CODE` | Outro valor aleatório, de pelo menos 12 caracteres. O instalador vai pedi-lo | 20 letras e números do gerador de senhas |
-| `MEDIA_DIR` | O caminho da pasta da etapa 2 | `/home/usuario_exemplo/arquivos-do-site` |
-| `INSTALL_METHOD` | `manual`, para dizer que o site foi instalado por este roteiro. Só é usado nas estatísticas anônimas, se você escolher informá-las | `manual` |
+<!-- variaveis:obrigatorias:inicio -->
 
-O e-mail de envio não precisa de variáveis: você o configura na última etapa do instalador ou depois, em **Painel → Configurações → E-mails e avisos** (veja a etapa 7). Se preferir definir pela hospedagem, crie as variáveis abaixo. Elas têm precedência sobre o painel, que passa a mostrar os dados só para leitura; para mudar, altere as variáveis e reinicie a aplicação.
+| Variável | Para que serve | Valores aceitos | Exemplo fictício | Sem ela |
+| --- | --- | --- | --- | --- |
+| `DATABASE_URL` | Endereço do banco de dados do site, com usuário, senha e nome do banco. | endereço que começa com `mysql://`; na hospedagem, use `127.0.0.1`, e não `localhost` | `mysql://usuario_exemplo:SenhaExemplo123@127.0.0.1:3306/banco_exemplo` | O site não inicia. |
+| `BASE_URL` | Endereço público do site. Os links dos e-mails e as passkeys ficam vinculados a ele. | endereço com `https://`, sem barra no fim | `https://imobiliaria-exemplo.com.br` | O site não inicia. |
+| `AUTH_SECRET` | Segredo que protege as sessões do painel, os formulários e as senhas guardadas pelo site. | pelo menos 32 caracteres aleatórios, só para este site | `exemplo-ficticio-gere-o-seu-0123456789` | O site não inicia. |
+| `INSTALL_CODE` | Código que o instalador pede para criar o acesso de dono. Pode ser apagado depois da instalação. | pelo menos 12 caracteres aleatórios | `codigo-exemplo-1234` | O site inicia, mas o instalador fica fechado. Num site já instalado, não faz falta. |
+| `MEDIA_DIR` | Pasta onde o site guarda as fotos. | caminho completo de uma pasta que aceite gravação, fora da pasta da aplicação e da pasta pública | `/home/usuario_exemplo/arquivos-do-site` | O site não inicia em produção: o padrão só serve ao ambiente local, porque cada publicação apaga a pasta da aplicação. |
 
-| Variável | O que colocar | Exemplo fictício |
-| --- | --- | --- |
-| `SMTP_HOST` | O servidor de envio de e-mail | `smtp.imobiliaria-exemplo.com.br` |
-| `SMTP_PORT` | `465` ou `587` | `465` |
-| `SMTP_USER` | O usuário da caixa de e-mail | `painel@imobiliaria-exemplo.com.br` |
-| `SMTP_PASSWORD` | A senha da caixa de e-mail | `senha-ficticia` |
-| `SMTP_FROM` | O remetente dos e-mails | `Imobiliária Exemplo <painel@imobiliaria-exemplo.com.br>` |
+<!-- variaveis:obrigatorias:fim -->
+
+O `DATABASE_URL` é o endereço montado na etapa 1, e o `MEDIA_DIR`, o caminho da pasta da etapa 2. Para o `AUTH_SECRET` e o `INSTALL_CODE`, use valores diferentes do gerador de senhas: por exemplo, 40 e 20 letras e números. Crie também `INSTALL_METHOD` com o valor `manual`, para dizer que o site foi instalado por este roteiro.
+
+O e-mail de envio não precisa de variáveis: você o configura na última etapa do instalador ou depois, em **Painel → Configurações → E-mails e avisos** (veja a etapa 7). Se preferir definir pela hospedagem, crie as variáveis `SMTP_*` da [tabela abaixo](#variáveis-opcionais). Elas têm precedência sobre o painel, que passa a mostrar os dados só para leitura; para mudar, altere as variáveis e reinicie a aplicação.
 
 Cuidados:
 
 - Guarde o `AUTH_SECRET` no gerenciador de senhas e não o compartilhe. Se ele mudar, todas as sessões do painel são encerradas.
 - Não use o `INSTALL_CODE` em outro lugar. Quem souber o código antes de você concluir a instalação consegue criar o acesso de dono.
 - Deixe `TRUST_PROXY` vazio, a menos que a hospedagem informe o endereço do proxy que repassa o IP dos visitantes.
-- As demais variáveis têm valores padrão e não precisam ser criadas. Uma delas, `UPDATE_CHECK_URL`, permite desligar o aviso de versão nova: veja o [roteiro de atualização](updating.md#como-saber-que-há-versão-nova). `NEWS_FEED_URL` aponta para o feed de Novidades do projeto e `STATS_URL` para o envio das estatísticas anônimas; as duas começam vazias, assim como `AGENCY_DIRECTORY_URL`, o serviço da [lista pública de imobiliárias](privacy.md#lista-pública-de-imobiliárias). Outra, `IDENTITY_PROVIDER_URL`, liga o "Entrar com Google" pelo provedor de identidade; vazia, a entrada é só por passkey e link por e-mail. Instalações antigas que ligaram o "Entrar com Google" pelo `MARKETPLACE_URL` continuam funcionando, com um aviso no log: troque o nome da variável para `IDENTITY_PROVIDER_URL` quando puder. `MARKETPLACE_URL` não conecta marketplaces: isso se faz na tela **Marketplace** do painel, informando o endereço do marketplace. O guia [O que a instalação busca e envia](privacy.md) lista todas as comunicações do site com serviços de fora e como desligar cada uma.
+- Instalações antigas que ligaram o "Entrar com Google" pelo `MARKETPLACE_URL` continuam funcionando, com um aviso no log: troque o nome da variável para `IDENTITY_PROVIDER_URL` quando puder.
+
+### Variáveis opcionais
+
+**Não precisa criar nenhuma destas.** Sem elas, o site usa o padrão. O guia [O que a instalação busca e envia](privacy.md) explica as comunicações do site com serviços de fora, como a [lista pública de imobiliárias](privacy.md#lista-pública-de-imobiliárias), e como desligar cada uma.
+
+<!-- variaveis:opcionais:inicio -->
+
+| Variável | Para que serve | Valores aceitos | Padrão | Exemplo fictício | Sem ela |
+| --- | --- | --- | --- | --- | --- |
+| `SMTP_HOST` | Servidor que envia os e-mails do site, para quem prefere configurar o envio pela hospedagem, e não pelo painel. | nome do servidor, sem `https://` | nenhum | `smtp.imobiliaria-exemplo.com.br` | Vale o e-mail de envio configurado no painel do site. |
+| `SMTP_PORT` | Porta do servidor de e-mail. | `465` (TLS) ou `587` (STARTTLS) | `587` | `465` | O site usa a porta 587. |
+| `SMTP_USER` | Usuário da caixa de e-mail que envia as mensagens do site. | em geral, o próprio endereço de e-mail | nenhum | `painel@imobiliaria-exemplo.com.br` | Vale o e-mail de envio configurado no painel do site. |
+| `SMTP_PASSWORD` | Senha da caixa de e-mail que envia as mensagens do site. | a senha da caixa ou uma senha de aplicativo | nenhum | `senha-ficticia` | Vale o e-mail de envio configurado no painel do site. |
+| `SMTP_FROM` | Remetente que aparece nos e-mails do site. | um endereço de e-mail, com ou sem o nome antes | nenhum | `Imobiliária Exemplo <painel@imobiliaria-exemplo.com.br>` | Vale o e-mail de envio configurado no painel do site. |
+| `INSTALL_METHOD` | Diz como o site foi instalado. Só vai nas estatísticas anônimas, se o dono escolher informá-las. | `manual`, `automatic`, `guided` ou `docker` | nenhum | `manual` | As estatísticas anônimas informam que a forma de instalação é desconhecida. |
+| `SITE_NAME` | Nome do site antes da instalação e em mensagens do acesso ao painel. Nas páginas, vale depois o nome comercial do painel. | texto de 1 a 120 caracteres | `Imobiliária Aberta` | `Imobiliária Exemplo` | O site usa o nome do projeto nesses lugares. |
+| `TRUST_PROXY` | Diz em quais proxies confiar para saber o IP do visitante, usado no limite de tentativas. | vazio (nenhum), `true` (qualquer um) ou uma lista de IPs ou faixas separados por vírgula | vazio | `10.0.0.1` | O site usa o IP de quem se conecta a ele. Só mude se a hospedagem informar o endereço do proxy. |
+| `IDENTITY_PROVIDER_URL` | Liga a opção Entrar com Google no painel, pelo provedor de identidade informado. | endereço com `https://`, ou vazio para desligar | vazio | `https://login.exemplo.test` | A entrada no painel é só por passkey e por link no e-mail. |
+| `MARKETPLACE_URL` | Nome antigo de `IDENTITY_PROVIDER_URL`, aceito em instalações antigas. Não conecta marketplaces: isso se faz no painel. | endereço com `https://`, ou vazio | vazio | `https://login.exemplo.test` | Nada muda: use `IDENTITY_PROVIDER_URL`. |
+| `UPDATE_CHECK_URL` | Lista de versões que o painel consulta, no máximo uma vez por dia, para avisar sobre versão nova. | endereço com `https://`, ou vazio para desligar o aviso | `https://api.github.com/repos/angelojrp/imobiliaria-aberta/releases?per_page=20` | `https://versoes.exemplo.test/releases` | O painel consulta a lista de versões do projeto. |
+| `UPDATE_WIZARD_URL` | Página do assistente aberta pelo aviso de versão nova do painel. | endereço com `https://`, ou vazio para tirar o link | `https://angelojrp.github.io/imobiliaria-aberta/wizard/` | `https://assistente.exemplo.test/wizard/` | O aviso abre o assistente do projeto. |
+| `NEWS_FEED_URL` | Endereço das Novidades do projeto mostradas no painel: avisos de segurança, versões e dicas. | endereço com `https://`, ou vazio para desligar | vazio | `https://novidades.exemplo.test/feed.json` | O painel não mostra as Novidades. |
+| `STATS_URL` | Serviço que recebe as estatísticas anônimas do site. Nada é enviado sem a escolha do dono no painel. | endereço com `https://`, ou vazio para desligar | vazio | `https://estatisticas.exemplo.test/v1/install-stats` | O site não envia estatísticas nem pergunta sobre elas. |
+| `AGENCY_DIRECTORY_URL` | Serviço da lista pública de imobiliárias. O site só aparece nela com o aceite do dono no painel. | endereço com `https://`, ou vazio para desligar | vazio | `https://lista.exemplo.test/v1/agency-directory` | A opção de aparecer na lista não é oferecida. O resto do site funciona igual. |
+| `WEBMCP_EXPERIMENTAL` | Liga um experimento: assistentes de IA do navegador do visitante podem usar a busca do site. Só vale com o acesso ligado em Agentes de IA, no painel. | `true` ou `false` | `false` | `true` | O experimento fica desligado. O resto do site funciona igual. |
+| `NODE_ENV` | Modo em que o site roda. O modo de produção liga as conferências de segurança. | `production`, `development` ou `test`; na hospedagem, sempre `production` | `production` | `production` | O site roda em modo de produção. |
+| `PORT` | Porta em que a aplicação atende. A hospedagem costuma defini-la sozinha. | número de 1 a 65535 | `3000` | `3000` | A aplicação usa a porta 3000. |
+| `LOG_LEVEL` | Quantidade de detalhes no log da aplicação. | `trace`, `debug`, `info`, `warn`, `error`, `fatal` ou `silent` | `info` | `warn` | O log usa o nível normal. |
+| `MIGRATE_ON_START` | Cria e atualiza as tabelas do banco quando o site inicia. | `true` ou `false` | `true` | `true` | O site atualiza o banco sozinho, como deve ser na hospedagem. |
+
+<!-- variaveis:opcionais:fim -->
 
 ## 5. Publique o site
 

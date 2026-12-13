@@ -17,6 +17,7 @@ import {
   releaseMarks,
   SECTION_LINES,
 } from "../scripts/release/marks.js";
+import type { Variable } from "../scripts/variables/catalog.js";
 import { parseReleases } from "../src/updates/releases.js";
 
 function commit(message: string): ConventionalCommit {
@@ -65,11 +66,24 @@ describe("padrão das mensagens de commit", () => {
   });
 });
 
+/** Variável fictícia, com a explicação completa. */
+const variable = (changes: Partial<Variable>): Variable => ({
+  name: "EXEMPLO",
+  audience: "site",
+  required: false,
+  purpose: "Limita as fotos.",
+  default: "30",
+  values: "um número",
+  example: "10",
+  without: "Vale o padrão.",
+  ...changes,
+});
+
 describe("seções das notas da release", () => {
   const base = {
     previousTag: "v0.3.2",
     migrations: [] as string[],
-    configAdded: [] as string[],
+    configAdded: [] as Variable[],
     configRemoved: [] as string[],
   };
 
@@ -84,7 +98,7 @@ describe("seções das notas da release", () => {
         commit("docs: atualiza o roteiro"),
       ],
       migrations: ["drizzle/0007_bairros.sql"],
-      configAdded: ["MAX_PHOTOS"],
+      configAdded: [variable({ name: "MAX_PHOTOS" })],
       configRemoved: ["OLD_FLAG"],
     });
     const headings = [...sections.matchAll(/^### (.+)$/gm)].map((match) => match[1]);
@@ -94,7 +108,10 @@ describe("seções das notas da release", () => {
     expect(sections).toContain("- **Incompatível:** Renomeia a tabela de fotos.");
     expect(sections).toContain("- `drizzle/0007_bairros.sql`.");
     expect(sections).toContain("- Limite de fotos por anúncio.");
-    expect(sections).toContain("- Variável nova: `MAX_PHOTOS`.");
+    // A explicação do catálogo vai na mesma linha (#435).
+    expect(sections).toContain(
+      "- Variável nova: `MAX_PHOTOS` (opcional, não precisa criar). Limita as fotos. Valores aceitos: um número. Padrão: `30`. Exemplo: `10`. Sem ela: vale o padrão.",
+    );
     expect(sections).toContain("- Variável removida: `OLD_FLAG`.");
     expect(sections).not.toContain("bairro.");
     expect(sections).not.toContain("Atualiza o roteiro");
@@ -112,7 +129,7 @@ describe("seções das notas da release", () => {
       previousTag: undefined,
       commits: [commit("feat: catálogo")],
       migrations: ["drizzle/0000_init.sql"],
-      configAdded: ["DATABASE_URL"],
+      configAdded: [variable({ name: "DATABASE_URL", required: true })],
     });
     expect(sections).toBe("");
   });

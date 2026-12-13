@@ -1,5 +1,22 @@
 # Changelog
 
+## [0.13.0](https://github.com/angelojrp/imobiliaria-aberta/compare/v0.12.0...v0.13.0) (2026-12-13)
+
+
+### Novidades
+
+* **site:** selo com link para o projeto no rodapé público ([c10c7dc](https://github.com/angelojrp/imobiliaria-aberta/commit/c10c7dcb96995df0e5eda6c1d1795ec5759d8999))
+* **site:** selo com link para o projeto no rodapé público ([77d8887](https://github.com/angelojrp/imobiliaria-aberta/commit/77d8887aa88f7958e96fafa9591e897eb26c356e)), closes [#397](https://github.com/angelojrp/imobiliaria-aberta/issues/397)
+* **variaveis:** exige a explicação de cada variável e a mostra no assistente ([3804b5e](https://github.com/angelojrp/imobiliaria-aberta/commit/3804b5ebfbe4ff7fd7b1fd5cf9152cd7da84c958))
+* **variaveis:** exige a explicação de cada variável e a mostra no assistente ([a38277b](https://github.com/angelojrp/imobiliaria-aberta/commit/a38277bf54cc799f35d92f470c204812d6a95d8c)), closes [#435](https://github.com/angelojrp/imobiliaria-aberta/issues/435)
+* **wizard:** publica os requisitos e o formulário para hospedagens ([f0122de](https://github.com/angelojrp/imobiliaria-aberta/commit/f0122de0f0e56666da2357b00e5bc27b6fbdb049))
+* **wizard:** publica os requisitos e o formulário para hospedagens ([16fb6d7](https://github.com/angelojrp/imobiliaria-aberta/commit/16fb6d70bb75e616615ba6eb9dd0cbfadb919c60)), closes [#441](https://github.com/angelojrp/imobiliaria-aberta/issues/441)
+
+
+### Correções
+
+* **inicializacao:** variável booleana vazia vale o padrão ([cb8adb9](https://github.com/angelojrp/imobiliaria-aberta/commit/cb8adb961924c82e9b132d87aa84b63ceb04557c)), closes [#435](https://github.com/angelojrp/imobiliaria-aberta/issues/435)
+
 ## [0.12.0](https://github.com/angelojrp/imobiliaria-aberta/compare/v0.11.0...v0.12.0) (2026-12-13)
 
 

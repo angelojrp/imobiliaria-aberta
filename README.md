@@ -13,6 +13,7 @@ A validação inicial será um piloto com corretores independentes e pequenas im
 | [Roteiro de atualização](docs/guides/updating.md) | Como passar para uma versão nova sem perder banco e fotos |
 | [Guia do VPS](docs/guides/docker.md) | Instalação por Docker Compose num servidor próprio, com backup, atualização e volta de versão |
 | [O que a instalação busca e envia](docs/guides/privacy.md) | Cada comunicação do site com serviços de fora, o que vai nela e como desligar |
+| [Entrar na lista de hospedagens](docs/guides/hosting-providers.md) | Para empresas de hospedagem: requisitos, evidência pedida e regras da lista do assistente de instalação |
 | [Painel no celular](docs/guides/painel-no-celular.md) | Instalar o painel como aplicativo, entrar nele, receber os avisos de contato novo e o que muda em relação ao navegador |
 | [Decisões (ADRs)](docs/adr/README.md) | Por que cada escolha de arquitetura foi feita |
 | [Blueprints](architecture/blueprint-fastify-single-site.yaml) e [handbooks](architecture/handbook/README.md) | Regras normativas por escopo e guias práticos para codificar |
