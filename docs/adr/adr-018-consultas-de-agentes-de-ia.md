@@ -137,6 +137,7 @@ O [WebMCP](https://developer.chrome.com/docs/ai/webmcp) deixa uma página regist
 
 - **Ligar.** Só com `WEBMCP_EXPERIMENTAL=true` **e** o acesso ligado em Agentes de IA. A página inicial carrega `/assets/webmcp.js`, que não faz nada num navegador sem suporte.
 - **Ferramenta.** `search_listings`, só de leitura, com os filtros do formulário e os nomes do contrato MCP. A consulta (`POST /webmcp/search`) reusa a validação e a consulta do formulário, com as mesmas páginas e a mesma ordem.
+- **Tetos.** Os da [atualização da #334](#atualização--tetos-contra-a-cópia-do-catálogo-334): a busca exige `purpose`, `type`, `locality` ou `neighborhoods`, para nos primeiros 50 imóveis (cinco páginas) e tem os mesmos limites por IP e por hora, com contador próprio. Por isso o formulário sem filtro, e as páginas além da quinta, não têm equivalente na ferramenta.
 - **Escolha do dono.** A oferta ocultada dos agentes não sai pela ferramenta, embora apareça no formulário. É a mesma escolha do §3, aplicada a outro canal de agentes.
 - **API imperativa.** A declarativa (atributos no formulário) ficou de fora: não faz parte da especificação, não define o que o agente recebe quando o formulário navega para os resultados e enviaria a busca completa do site, sem a escolha do dono.
 

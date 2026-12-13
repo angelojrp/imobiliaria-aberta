@@ -2,6 +2,7 @@ import { readFileSync } from "node:fs";
 import { eq } from "drizzle-orm";
 import { Window } from "happy-dom";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { AGENT_GLOBAL_LIMIT_PER_HOUR, SEARCH_RESULTS_MAX } from "../src/agents/contract.js";
 import { setAgentAccess } from "../src/agents/settings.js";
 import { createListing, findProperty, publishOffer } from "../src/catalog/catalog.js";
 import type { PropertyInput } from "../src/catalog/forms.js";
@@ -184,7 +185,6 @@ describe("WebMCP na busca pública (#295, experimento)", async () => {
     });
 
     it.each<[string, Json, string]>([
-      ["sem filtro", {}, ""],
       ["finalidade", { purpose: "sale" }, "finalidade=sale"],
       ["temporada", { purpose: "seasonal", minGuests: 4 }, "finalidade=seasonal&hospedes=4"],
       ["tipo", { type: "land" }, "tipo=land"],
@@ -192,14 +192,26 @@ describe("WebMCP na busca pública (#295, experimento)", async () => {
       ["bairros", { neighborhoods: ["praia-azul"] }, "bairro=praia-azul"],
       [
         "faixa de preço",
-        { minPrice: 120000.5, maxPrice: 350000 },
-        "preco_min=120.000,50&preco=350.000",
+        { purpose: "sale", minPrice: 120000.5, maxPrice: 350000 },
+        "finalidade=sale&preco_min=120.000,50&preco=350.000",
       ],
-      ["quartos e vagas", { minBedrooms: 4, minParkingSpaces: 2 }, "quartos=4&vagas=2"],
-      ["financiamento", { acceptsFinancing: true }, "financiamento=1"],
-      ["animais", { acceptsPets: true }, "animais=1"],
-      ["ordem", { sort: "price-asc" }, "ordem=menor-preco"],
-      ["segunda página", { sort: "price-desc", page: 2 }, "ordem=maior-preco&pagina=2"],
+      [
+        "quartos e vagas",
+        { type: "house", minBedrooms: 4, minParkingSpaces: 2 },
+        "tipo=house&quartos=4&vagas=2",
+      ],
+      [
+        "financiamento",
+        { purpose: "sale", acceptsFinancing: true },
+        "finalidade=sale&financiamento=1",
+      ],
+      ["animais", { purpose: "rent", acceptsPets: true }, "finalidade=rent&animais=1"],
+      ["ordem", { purpose: "sale", sort: "price-asc" }, "finalidade=sale&ordem=menor-preco"],
+      [
+        "segunda página",
+        { purpose: "sale", sort: "price-desc", page: 2 },
+        "finalidade=sale&ordem=maior-preco&pagina=2",
+      ],
     ])("%s: os mesmos anúncios do formulário", async (_name, input, query) => {
       const response = await search(app, input);
       expect(response.statusCode).toBe(200);
@@ -247,12 +259,23 @@ describe("WebMCP na busca pública (#295, experimento)", async () => {
     });
 
     it.each<[string, unknown, RegExp]>([
+      ["sem filtro", {}, /pelo menos um filtro/],
+      [
+        "só filtros que refinam",
+        { minBedrooms: 2, sort: "price-asc", locality: "  ", neighborhoods: [] },
+        /pelo menos um filtro/,
+      ],
+      ["página além do teto", { purpose: "sale", page: 6 }, /page/],
       ["filtro desconhecido", { status: "draft" }, /Argumentos inválidos/],
       ["tipo errado", { minBedrooms: "3" }, /minBedrooms/],
       ["finalidade fora da lista", { purpose: "swap" }, /purpose/],
       ["corpo que não é objeto", [1], /Argumentos inválidos/],
       ["preço abaixo de um centavo", { maxPrice: 0 }, /maxPrice/],
-      ["faixa invertida", { minPrice: 500000, maxPrice: 100 }, /maior que o preço até/],
+      [
+        "faixa invertida",
+        { purpose: "sale", minPrice: 500000, maxPrice: 100 },
+        /maior que o preço até/,
+      ],
       ["bairro desconhecido", { neighborhoods: ["nao-existe"] }, /Bairro desconhecido/],
     ])("recusa com o motivo: %s", async (_name, input, message) => {
       const response = await search(app, input);
@@ -262,8 +285,9 @@ describe("WebMCP na busca pública (#295, experimento)", async () => {
     });
 
     it("recusa outra origem, outro método e corpo grande", async () => {
-      expect((await search(app, {}, { origin: "https://outro.test" })).statusCode).toBe(403);
-      expect((await search(app, {}, { origin: TEST_BASE_URL })).statusCode).toBe(200);
+      const sale = { purpose: "sale" };
+      expect((await search(app, sale, { origin: "https://outro.test" })).statusCode).toBe(403);
+      expect((await search(app, sale, { origin: TEST_BASE_URL })).statusCode).toBe(200);
       expect((await app.inject({ method: "GET", url: WEBMCP_SEARCH_PATH })).statusCode).toBe(404);
       const large = await search(app, { locality: "x".repeat(20_000) });
       expect(large.statusCode).toBe(413);
@@ -288,6 +312,48 @@ describe("WebMCP na busca pública (#295, experimento)", async () => {
         `${TEST_BASE_URL}/imoveis/${hidden.id}`,
       ]);
     });
+  });
+
+  describe("tetos contra a cópia do catálogo (#334)", () => {
+    beforeAll(async () => {
+      await reset();
+      await setAgentAccess(db, true);
+    });
+
+    it("cada busca para nos primeiros imóveis, na ordem do formulário", async () => {
+      for (let index = 1; index <= SEARCH_RESULTS_MAX + 3; index++) {
+        await seed({ title: `Casa ${index}` });
+      }
+      const last = (await search(app, { purpose: "sale", page: 5 })).json() as Found;
+      expect(last).toMatchObject({ total: SEARCH_RESULTS_MAX + 3, page: 5, pages: 5 });
+      expect(last.listings).toHaveLength(SEARCH_RESULTS_MAX - 48);
+      const cards = await formCards(app, "finalidade=sale&pagina=5");
+      expect(last.listings.map((listing) => listing.url)).toEqual(cards.slice(0, 2));
+    }, 30_000);
+
+    it("tem um teto por hora somando todos os clientes, e o site continua no ar", async () => {
+      const other = await createTestApp({ WEBMCP_EXPERIMENTAL: "true" });
+      try {
+        const send = (i: number) =>
+          other.app.inject({
+            method: "POST",
+            url: WEBMCP_SEARCH_PATH,
+            // IPs diferentes, cada um bem abaixo do limite por minuto.
+            remoteAddress: `10.0.${Math.floor(i / 100)}.1`,
+            payload: {},
+          });
+        for (let i = 0; i < AGENT_GLOBAL_LIMIT_PER_HOUR; i++) {
+          expect((await send(i)).statusCode).toBe(400);
+        }
+        const limited = await send(AGENT_GLOBAL_LIMIT_PER_HOUR);
+        expect(limited.statusCode).toBe(429);
+        expect(Number(limited.headers["retry-after"])).toBeGreaterThan(60);
+        expect(limited.json().error).toMatch(/Muitas consultas/);
+        expect((await other.app.inject({ method: "GET", url: "/" })).statusCode).toBe(200);
+      } finally {
+        await other.app.close();
+      }
+    }, 30_000);
   });
 
   describe("script da página (assets/webmcp.js)", () => {
@@ -332,7 +398,9 @@ describe("WebMCP na busca pública (#295, experimento)", async () => {
       expect(registered.map((tool) => tool.name)).toEqual(["search_listings"]);
       const [tool] = registered;
       expect(await tool?.execute({ purpose: "sale" })).toMatchObject({ total: 1 });
-      expect(await tool?.execute()).toMatchObject({ total: 1 });
+      expect(await tool?.execute()).toEqual({
+        error: expect.stringContaining("pelo menos um filtro"),
+      });
       expect(await tool?.execute({ status: "draft" })).toEqual({
         error: expect.stringContaining("Argumentos inválidos"),
       });
