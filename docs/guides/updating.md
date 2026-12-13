@@ -25,12 +25,12 @@ UPDATE_WIZARD_URL=https://angelojrp.github.io/imobiliaria-aberta/wizard/
 
 ## Antes de atualizar
 
-1. **Leia as notas da versão.** Elas dizem se a versão muda o banco (seção **Migrações**) ou pede uma variável nova (seção **Configuração**). Se pular várias versões, leia as notas de todas elas.
+1. **Leia as notas da versão.** Elas dizem se a versão muda o banco (seção **Migrações**) ou traz uma variável nova (seção **Configuração**). Se pular várias versões, leia as notas de todas elas.
 2. **Faça o backup.** No painel da hospedagem, gere um backup do **banco** e da **pasta das fotos** (a de `MEDIA_DIR`). Se a hospedagem só faz backup diário automático, gere um sob demanda. Com migração, o backup do banco é o único caminho de volta.
-3. **Crie as variáveis novas antes de publicar.** A versão anterior ignora as variáveis a mais. As **removidas** só se apagam depois de conferir a versão nova, porque a anterior ainda pode usá-las.
+3. **Crie as variáveis obrigatórias novas antes de publicar.** As notas explicam cada variável e dizem se ela é obrigatória. As opcionais não precisam ser criadas. A versão anterior ignora as variáveis a mais. As **removidas** só se apagam depois de conferir a versão nova, porque a anterior ainda pode usá-las.
 4. **Escolha um horário calmo.** O site fica fora do ar por alguns minutos, enquanto o build roda.
 
-O [assistente](https://angelojrp.github.io/imobiliaria-aberta/wizard/) guia essas etapas em qualquer hospedagem, mesmo sem chave de acesso: na tela inicial, escolha **Atualizar um site já instalado** e o provedor (ou **Outro provedor**). Ele mostra as notas das versões com as seções **Migrações** e **Configuração** em destaque, pede a confirmação do backup, monta a linha de cada variável nova para você copiar, aponta o ZIP da versão e, no fim, como conferir e como voltar.
+O [assistente](https://angelojrp.github.io/imobiliaria-aberta/wizard/) guia essas etapas em qualquer hospedagem, mesmo sem chave de acesso: na tela inicial, escolha **Atualizar um site já instalado** e o provedor (ou **Outro provedor**). Ele mostra as notas das versões com as seções **Migrações** e **Configuração** em destaque, pede a confirmação do backup, explica cada variável nova e monta a linha das que você quiser criar, aponta o ZIP da versão e, no fim, como conferir e como voltar.
 
 ## Instalação feita pelo assistente
 
@@ -57,7 +57,7 @@ Se alguma versão a desfazer mudou o banco, a opção não aparece: siga a linha
 Se alguma versão do intervalo mudar o banco ou a configuração, ou se o assistente não conseguir conferir as versões, ele não atualiza sozinho: a revisão mostra as seções **Migrações** e **Configuração** das notas em destaque e o botão **Seguir o roteiro com backup**.
 
 1. **Backup.** O assistente mostra onde gerar, no painel da hospedagem, o backup do banco e o da pasta das fotos. A API da hospedagem não gera backup, então esse passo é seu. Marque as duas confirmações: sem elas, o assistente não segue, e o build da versão nova não começa.
-2. **Configuração.** Se as notas trazem variáveis novas ou alteradas, o assistente mostra um campo para cada uma e monta a linha `NOME=valor` para copiar. Crie as variáveis no painel e salve; a versão anterior, ainda no ar, ignora as variáveis a mais. Os valores ficam só na página, sem ser salvos. Marque **Criei as variáveis no painel e salvei**.
+2. **Configuração.** Se as notas trazem variáveis novas ou alteradas, o assistente diz para que cada uma serve e se é obrigatória. Com só **opcionais**, não há o que criar: é só continuar. Para as **obrigatórias**, ele mostra um campo e monta a linha `NOME=valor` para copiar. Crie-as no painel e salve; a versão anterior, ainda no ar, ignora as variáveis a mais. Os valores ficam só na página, sem ser salvos. Marque então **Criei as variáveis no painel e salvei**.
 3. **Atualizar.** Só então o assistente monta a versão nova, numa pasta nova, como no caso sem migração. O site continua na versão anterior até o build terminar. Na primeira inicialização, a versão nova aplica sozinha as migrações do banco.
 4. **Conferir.** A tela final mostra como conferir: o site, a versão no rodapé do painel e, se aparecer **Site em manutenção**, o `/instalar`, que mostra o diagnóstico do banco (as migrações falharam). Mostra também as variáveis removidas, que você apaga agora.
 5. **Se der errado.** Com migração, voltar é publicar a versão anterior **e** restaurar o backup do banco (veja [Se algo der errado](#se-algo-der-errado)). Sem migração (só configuração), a opção **Voltar à versão anterior** do assistente continua valendo, e as variáveis novas podem ficar.
@@ -92,7 +92,7 @@ Confira:
 
 1. Abra o site e uma página de imóvel. As fotos devem aparecer.
 2. Entre no painel. O rodapé deve mostrar a versão nova, e o aviso deve sumir.
-3. Se as notas pediram uma variável nova, crie-a e reinicie a aplicação.
+3. Se as notas pediram uma variável obrigatória nova que você não criou, crie-a e reinicie a aplicação.
 
 ## Se algo der errado
 

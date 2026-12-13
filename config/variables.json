@@ -1,0 +1,384 @@
+{
+  "variables": [
+    {
+      "name": "DATABASE_URL",
+      "audience": "site",
+      "required": true,
+      "purpose": "Endereço do banco de dados do site, com usuário, senha e nome do banco.",
+      "default": null,
+      "values": "endereço que começa com `mysql://`; na hospedagem, use `127.0.0.1`, e não `localhost`",
+      "example": "mysql://usuario_exemplo:SenhaExemplo123@127.0.0.1:3306/banco_exemplo",
+      "without": "O site não inicia."
+    },
+    {
+      "name": "BASE_URL",
+      "audience": "site",
+      "required": true,
+      "purpose": "Endereço público do site. Os links dos e-mails e as passkeys ficam vinculados a ele.",
+      "default": null,
+      "values": "endereço com `https://`, sem barra no fim",
+      "example": "https://imobiliaria-exemplo.com.br",
+      "without": "O site não inicia."
+    },
+    {
+      "name": "AUTH_SECRET",
+      "audience": "site",
+      "required": true,
+      "purpose": "Segredo que protege as sessões do painel, os formulários e as senhas guardadas pelo site.",
+      "default": null,
+      "values": "pelo menos 32 caracteres aleatórios, só para este site",
+      "example": "exemplo-ficticio-gere-o-seu-0123456789",
+      "without": "O site não inicia."
+    },
+    {
+      "name": "INSTALL_CODE",
+      "audience": "site",
+      "required": true,
+      "purpose": "Código que o instalador pede para criar o acesso de dono. Pode ser apagado depois da instalação.",
+      "default": null,
+      "values": "pelo menos 12 caracteres aleatórios",
+      "example": "codigo-exemplo-1234",
+      "without": "O site inicia, mas o instalador fica fechado. Num site já instalado, não faz falta."
+    },
+    {
+      "name": "MEDIA_DIR",
+      "audience": "site",
+      "required": true,
+      "purpose": "Pasta onde o site guarda as fotos.",
+      "default": "storage/media",
+      "values": "caminho completo de uma pasta que aceite gravação, fora da pasta da aplicação e da pasta pública",
+      "example": "/home/usuario_exemplo/arquivos-do-site",
+      "without": "O site não inicia em produção: o padrão só serve ao ambiente local, porque cada publicação apaga a pasta da aplicação."
+    },
+    {
+      "name": "SMTP_HOST",
+      "audience": "site",
+      "required": false,
+      "purpose": "Servidor que envia os e-mails do site, para quem prefere configurar o envio pela hospedagem, e não pelo painel.",
+      "default": null,
+      "values": "nome do servidor, sem `https://`",
+      "example": "smtp.imobiliaria-exemplo.com.br",
+      "without": "Vale o e-mail de envio configurado no painel do site."
+    },
+    {
+      "name": "SMTP_PORT",
+      "audience": "site",
+      "required": false,
+      "purpose": "Porta do servidor de e-mail.",
+      "default": "587",
+      "values": "`465` (TLS) ou `587` (STARTTLS)",
+      "example": "465",
+      "without": "O site usa a porta 587."
+    },
+    {
+      "name": "SMTP_USER",
+      "audience": "site",
+      "required": false,
+      "purpose": "Usuário da caixa de e-mail que envia as mensagens do site.",
+      "default": null,
+      "values": "em geral, o próprio endereço de e-mail",
+      "example": "painel@imobiliaria-exemplo.com.br",
+      "without": "Vale o e-mail de envio configurado no painel do site."
+    },
+    {
+      "name": "SMTP_PASSWORD",
+      "audience": "site",
+      "required": false,
+      "purpose": "Senha da caixa de e-mail que envia as mensagens do site.",
+      "default": null,
+      "values": "a senha da caixa ou uma senha de aplicativo",
+      "example": "senha-ficticia",
+      "without": "Vale o e-mail de envio configurado no painel do site."
+    },
+    {
+      "name": "SMTP_FROM",
+      "audience": "site",
+      "required": false,
+      "purpose": "Remetente que aparece nos e-mails do site.",
+      "default": null,
+      "values": "um endereço de e-mail, com ou sem o nome antes",
+      "example": "Imobiliária Exemplo <painel@imobiliaria-exemplo.com.br>",
+      "without": "Vale o e-mail de envio configurado no painel do site."
+    },
+    {
+      "name": "INSTALL_METHOD",
+      "audience": "site",
+      "required": false,
+      "purpose": "Diz como o site foi instalado. Só vai nas estatísticas anônimas, se o dono escolher informá-las.",
+      "default": null,
+      "values": "`manual`, `automatic`, `guided` ou `docker`",
+      "example": "manual",
+      "without": "As estatísticas anônimas informam que a forma de instalação é desconhecida."
+    },
+    {
+      "name": "SITE_NAME",
+      "audience": "site",
+      "required": false,
+      "purpose": "Nome do site antes da instalação e em mensagens do acesso ao painel. Nas páginas, vale depois o nome comercial do painel.",
+      "default": "Imobiliária Aberta",
+      "values": "texto de 1 a 120 caracteres",
+      "example": "Imobiliária Exemplo",
+      "without": "O site usa o nome do projeto nesses lugares."
+    },
+    {
+      "name": "TRUST_PROXY",
+      "audience": "site",
+      "required": false,
+      "purpose": "Diz em quais proxies confiar para saber o IP do visitante, usado no limite de tentativas.",
+      "default": "",
+      "values": "vazio (nenhum), `true` (qualquer um) ou uma lista de IPs ou faixas separados por vírgula",
+      "example": "10.0.0.1",
+      "without": "O site usa o IP de quem se conecta a ele. Só mude se a hospedagem informar o endereço do proxy."
+    },
+    {
+      "name": "IDENTITY_PROVIDER_URL",
+      "audience": "site",
+      "required": false,
+      "purpose": "Liga a opção Entrar com Google no painel, pelo provedor de identidade informado.",
+      "default": "",
+      "values": "endereço com `https://`, ou vazio para desligar",
+      "example": "https://login.exemplo.test",
+      "without": "A entrada no painel é só por passkey e por link no e-mail."
+    },
+    {
+      "name": "MARKETPLACE_URL",
+      "audience": "site",
+      "required": false,
+      "purpose": "Nome antigo de `IDENTITY_PROVIDER_URL`, aceito em instalações antigas. Não conecta marketplaces: isso se faz no painel.",
+      "default": "",
+      "values": "endereço com `https://`, ou vazio",
+      "example": "https://login.exemplo.test",
+      "without": "Nada muda: use `IDENTITY_PROVIDER_URL`."
+    },
+    {
+      "name": "UPDATE_CHECK_URL",
+      "audience": "site",
+      "required": false,
+      "purpose": "Lista de versões que o painel consulta, no máximo uma vez por dia, para avisar sobre versão nova.",
+      "default": "https://api.github.com/repos/angelojrp/imobiliaria-aberta/releases?per_page=20",
+      "values": "endereço com `https://`, ou vazio para desligar o aviso",
+      "example": "https://versoes.exemplo.test/releases",
+      "without": "O painel consulta a lista de versões do projeto."
+    },
+    {
+      "name": "UPDATE_WIZARD_URL",
+      "audience": "site",
+      "required": false,
+      "purpose": "Página do assistente aberta pelo aviso de versão nova do painel.",
+      "default": "https://angelojrp.github.io/imobiliaria-aberta/wizard/",
+      "values": "endereço com `https://`, ou vazio para tirar o link",
+      "example": "https://assistente.exemplo.test/wizard/",
+      "without": "O aviso abre o assistente do projeto."
+    },
+    {
+      "name": "NEWS_FEED_URL",
+      "audience": "site",
+      "required": false,
+      "purpose": "Endereço das Novidades do projeto mostradas no painel: avisos de segurança, versões e dicas.",
+      "default": "",
+      "values": "endereço com `https://`, ou vazio para desligar",
+      "example": "https://novidades.exemplo.test/feed.json",
+      "without": "O painel não mostra as Novidades."
+    },
+    {
+      "name": "STATS_URL",
+      "audience": "site",
+      "required": false,
+      "purpose": "Serviço que recebe as estatísticas anônimas do site. Nada é enviado sem a escolha do dono no painel.",
+      "default": "",
+      "values": "endereço com `https://`, ou vazio para desligar",
+      "example": "https://estatisticas.exemplo.test/v1/install-stats",
+      "without": "O site não envia estatísticas nem pergunta sobre elas."
+    },
+    {
+      "name": "AGENCY_DIRECTORY_URL",
+      "audience": "site",
+      "required": false,
+      "purpose": "Serviço da lista pública de imobiliárias. O site só aparece nela com o aceite do dono no painel.",
+      "default": "",
+      "values": "endereço com `https://`, ou vazio para desligar",
+      "example": "https://lista.exemplo.test/v1/agency-directory",
+      "without": "A opção de aparecer na lista não é oferecida. O resto do site funciona igual."
+    },
+    {
+      "name": "WEBMCP_EXPERIMENTAL",
+      "audience": "site",
+      "required": false,
+      "purpose": "Liga um experimento: assistentes de IA do navegador do visitante podem usar a busca do site. Só vale com o acesso ligado em Agentes de IA, no painel.",
+      "default": "false",
+      "values": "`true` ou `false`",
+      "example": "true",
+      "without": "O experimento fica desligado. O resto do site funciona igual."
+    },
+    {
+      "name": "NODE_ENV",
+      "audience": "site",
+      "required": false,
+      "purpose": "Modo em que o site roda. O modo de produção liga as conferências de segurança.",
+      "default": "production",
+      "values": "`production`, `development` ou `test`; na hospedagem, sempre `production`",
+      "example": "production",
+      "without": "O site roda em modo de produção."
+    },
+    {
+      "name": "PORT",
+      "audience": "site",
+      "required": false,
+      "purpose": "Porta em que a aplicação atende. A hospedagem costuma defini-la sozinha.",
+      "default": "3000",
+      "values": "número de 1 a 65535",
+      "example": "3000",
+      "without": "A aplicação usa a porta 3000."
+    },
+    {
+      "name": "LOG_LEVEL",
+      "audience": "site",
+      "required": false,
+      "purpose": "Quantidade de detalhes no log da aplicação.",
+      "default": "info",
+      "values": "`trace`, `debug`, `info`, `warn`, `error`, `fatal` ou `silent`",
+      "example": "warn",
+      "without": "O log usa o nível normal."
+    },
+    {
+      "name": "MIGRATE_ON_START",
+      "audience": "site",
+      "required": false,
+      "purpose": "Cria e atualiza as tabelas do banco quando o site inicia.",
+      "default": "true",
+      "values": "`true` ou `false`",
+      "example": "true",
+      "without": "O site atualiza o banco sozinho, como deve ser na hospedagem."
+    },
+    {
+      "name": "HOST",
+      "audience": "internal",
+      "required": false,
+      "purpose": "Endereço de rede em que a aplicação escuta.",
+      "default": "0.0.0.0",
+      "values": "um endereço IP do servidor",
+      "example": "127.0.0.1",
+      "without": "A aplicação escuta em todos os endereços IPv4 do servidor ou do contêiner."
+    },
+    {
+      "name": "DEMO_MODE",
+      "audience": "internal",
+      "required": false,
+      "purpose": "Transforma a instalação no site de demonstração do projeto: apaga o banco e carrega dados fictícios de tempos em tempos.",
+      "default": "false",
+      "values": "`true` ou `false`; nunca ligue num site real",
+      "example": "true",
+      "without": "O site funciona normalmente, sem apagar nada."
+    },
+    {
+      "name": "DEMO_RESTORE_TOKEN",
+      "audience": "internal",
+      "required": false,
+      "purpose": "Token do endpoint que restaura o site de demonstração na hora. Só vale com `DEMO_MODE`.",
+      "default": null,
+      "values": "pelo menos 32 caracteres aleatórios",
+      "example": "exemplo-ficticio-gere-o-seu-0123456789",
+      "without": "O endpoint de restauração responde 404."
+    },
+    {
+      "name": "DOMAIN",
+      "audience": "docker",
+      "required": true,
+      "purpose": "Domínio do site na instalação por Docker. Dele saem o endereço público e o certificado.",
+      "default": null,
+      "values": "domínio sem `https://`",
+      "example": "imoveis.exemplo.com.br",
+      "without": "O Docker Compose se recusa a subir."
+    },
+    {
+      "name": "DB_PASSWORD",
+      "audience": "docker",
+      "required": true,
+      "purpose": "Senha do banco criado pelo Docker Compose, na instalação por Docker e no ambiente local.",
+      "default": null,
+      "values": "só letras e números na instalação por Docker, porque a senha entra no endereço do banco",
+      "example": "SenhaExemplo123",
+      "without": "O Docker Compose se recusa a subir."
+    },
+    {
+      "name": "DB_NAME",
+      "audience": "development",
+      "required": true,
+      "purpose": "Nome do banco do ambiente local.",
+      "default": null,
+      "values": "o mesmo nome usado em `DATABASE_URL`",
+      "example": "imobiliaria_aberta",
+      "without": "O ambiente local se recusa a subir."
+    },
+    {
+      "name": "DB_USER",
+      "audience": "development",
+      "required": true,
+      "purpose": "Usuário do banco do ambiente local.",
+      "default": null,
+      "values": "o mesmo usuário de `DATABASE_URL`",
+      "example": "imobiliaria_aberta",
+      "without": "O ambiente local se recusa a subir."
+    },
+    {
+      "name": "DB_ROOT_PASSWORD",
+      "audience": "development",
+      "required": true,
+      "purpose": "Senha do administrador do banco do ambiente local.",
+      "default": null,
+      "values": "qualquer texto; só vale na sua máquina",
+      "example": "dev-root-password-change-me",
+      "without": "O ambiente local se recusa a subir."
+    },
+    {
+      "name": "DB_IMAGE",
+      "audience": "development",
+      "required": false,
+      "purpose": "Imagem do banco do ambiente local e da CI, para testar com MySQL ou MariaDB.",
+      "default": "mysql:8.4",
+      "values": "`mysql:8.4` ou `mariadb:11.4`, ou versão superior",
+      "example": "mariadb:11.4",
+      "without": "O ambiente local usa o MySQL 8.4."
+    },
+    {
+      "name": "TEST_DATABASE_URL",
+      "audience": "development",
+      "required": true,
+      "purpose": "Banco separado que os testes usam e apagam.",
+      "default": null,
+      "values": "endereço que começa com `mysql://`, de um banco só para testes",
+      "example": "mysql://imobiliaria_aberta:senha-ficticia@db:3306/imobiliaria_aberta_test",
+      "without": "Os testes não rodam."
+    },
+    {
+      "name": "APP_PORT",
+      "audience": "development",
+      "required": false,
+      "purpose": "Porta da sua máquina em que o ambiente local abre o site.",
+      "default": "3000",
+      "values": "número de porta livre na máquina",
+      "example": "3001",
+      "without": "O site local abre na porta 3000."
+    },
+    {
+      "name": "HOST_UID",
+      "audience": "development",
+      "required": false,
+      "purpose": "Usuário com que o contêiner local grava arquivos. O Makefile preenche com o seu.",
+      "default": "1000",
+      "values": "número de usuário do sistema",
+      "example": "1000",
+      "without": "O contêiner usa o usuário 1000."
+    },
+    {
+      "name": "HOST_GID",
+      "audience": "development",
+      "required": false,
+      "purpose": "Grupo com que o contêiner local grava arquivos. O Makefile preenche com o seu.",
+      "default": "1000",
+      "values": "número de grupo do sistema",
+      "example": "1000",
+      "without": "O contêiner usa o grupo 1000."
+    }
+  ]
+}

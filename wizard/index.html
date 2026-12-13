@@ -736,20 +736,26 @@
 
 <!-- R4 · Roteiro guiado: configuração -->
 <section class="wz-card wz-wide" data-view="upd-config" hidden>
-<h1 tabindex="-1">Crie as variáveis da versão nova</h1>
-<p class="lead">A versão nova usa variáveis que o site ainda não tem, ou com outro valor. Crie-as antes de publicar: a versão anterior ignora as variáveis a mais.</p>
-<h2>No painel da <span data-guided-name></span></h2>
-<ol class="olist" id="g-config-steps"></ol>
+<h1 tabindex="-1">Variáveis da versão nova</h1>
+<p class="lead" id="g-config-lead"></p>
 <p class="callout c-warn" id="g-config-notice" hidden></p>
 <div id="g-vars"></div>
+<div id="g-vars-optional-box" hidden>
+<h2>Opcionais: não precisa criar</h2>
+<div id="g-vars-optional"></div>
+</div>
 <p class="muted" id="g-vars-empty" hidden>As notas não citam nenhuma variável pelo nome.</p>
+<details id="g-config-how">
+<summary><span>Como criar no painel da <span data-guided-name></span></span></summary>
+<ol class="olist" id="g-config-steps"></ol>
+</details>
 <div class="toolbar"><button class="btn btn-s" type="button" id="g-copy-all">Copiar todas as linhas</button></div>
 <p class="status" id="g-copy-status" role="status" aria-live="polite"></p>
 <div class="callout c-info">
 <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>
-<p>Os valores ficam só nesta página: não são salvos no navegador. Variável sem valor fica de fora; confira nas notas se ela é obrigatória.</p>
+<p>Os valores ficam só nesta página: não são salvos no navegador. Variável sem valor fica de fora da cópia.</p>
 </div>
-<label class="check"><input type="checkbox" id="g-vars-done" aria-describedby="e-g-vars"><span>Criei as variáveis no painel e salvei</span></label>
+<label class="check" id="g-vars-done-box"><input type="checkbox" id="g-vars-done" aria-describedby="e-g-vars"><span>Criei as variáveis no painel e salvei</span></label>
 <p class="error" id="e-g-vars" hidden></p>
 <div class="actions">
 <button class="btn btn-s" type="button" id="g-config-back">Voltar</button>

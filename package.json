@@ -15,6 +15,8 @@
     "check:commits": "tsx scripts/check-commits.ts",
     "check:require": "node scripts/check-require.cjs",
     "check:versions": "tsx scripts/check-versions.ts",
+    "check:variables": "tsx scripts/check-variables.ts",
+    "variables:guide": "tsx scripts/check-variables.ts --write",
     "start": "node dist/server.js",
     "typecheck": "tsc --noEmit",
     "lint": "biome check .",
@@ -35,7 +37,8 @@
     "docs:check": "tsx scripts/check-docs.ts",
     "site:build": "tsx scripts/site-build.ts",
     "release:marks": "tsx scripts/release-marks.ts",
-    "release:notes": "tsx scripts/release-notes.ts"
+    "release:notes": "tsx scripts/release-notes.ts",
+    "release:variables": "tsx scripts/release-variables.ts"
   },
   "dependencies": {
     "@better-auth/passkey": "1.7.28",

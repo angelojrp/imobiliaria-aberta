@@ -200,15 +200,96 @@ export function reviewRollback(releases, target, live) {
   return { status: blockers.length > 0 ? "blocked" : "ok", versions, blockers };
 }
 
+/**
+ * Explicação de uma variável de ambiente (`variables` do release.json, #435):
+ * para que serve, se é obrigatória, o padrão ("" é vazio; null, sem padrão), os
+ * valores aceitos, um exemplo e o que acontece sem ela.
+ * @typedef {{
+ *   name: string,
+ *   required: boolean,
+ *   purpose: string,
+ *   default: string | null,
+ *   values: string,
+ *   example: string,
+ *   without: string,
+ * }} VariableInfo
+ *
+ * Uma variável nova ou alterada no intervalo. Sem `info`, o release.json não a
+ * explica, e o assistente a trata como obrigatória.
+ * @typedef {{ name: string, kind: "added" | "changed", info: VariableInfo | null }} PlannedVariable
+ */
+
+/**
+ * Explicações do release.json, pelo nome da variável. Uma entrada incompleta é
+ * ignorada: na dúvida, o assistente pede a confirmação. Um release.json sem a
+ * lista (versões até a v0.12.0) dá um mapa vazio.
+ * @param {unknown} value
+ * @returns {Map<string, VariableInfo>}
+ */
+export function parseVariables(value) {
+  /** @type {Map<string, VariableInfo>} */
+  const found = new Map();
+  if (!Array.isArray(value)) return found;
+  for (const item of value) {
+    if (typeof item !== "object" || item === null) continue;
+    const raw = /** @type {Record<string, unknown>} */ (item);
+    const { name, required, purpose, values, example, without } = raw;
+    if (typeof name !== "string" || !/^[A-Z][A-Z0-9_]*$/.test(name)) continue;
+    if (typeof required !== "boolean") continue;
+    if (raw.default !== null && typeof raw.default !== "string") continue;
+    const texts = [purpose, values, example, without];
+    if (!texts.every((text) => typeof text === "string" && text.trim() !== "")) continue;
+    const [p, v, e, w] = /** @type {string[]} */ (texts).map((text) => text.slice(0, NOTE_LENGTH));
+    found.set(name, {
+      name,
+      required,
+      purpose: p ?? "",
+      default: raw.default,
+      values: v ?? "",
+      example: e ?? "",
+      without: w ?? "",
+    });
+  }
+  return found;
+}
+
 /** Nome de variável de ambiente entre crases, nas linhas da seção Configuração. */
 const ENV_NAME = /`([A-Z][A-Z0-9_]*)`/g;
 
+/** Um ou mais nomes entre crases, separados por vírgula ou "e". */
+const NAMES = "(`[A-Z][A-Z0-9_]*`(?:(?:\\s*,\\s*|\\s+e\\s+)`[A-Z][A-Z0-9_]*`)*)";
+/** "Variável nova: `X`", no começo da linha. */
+const DECLARED = new RegExp(
+  `^vari[aá]ve(?:l|is)\\s+(nova|alterada|removida)s?\\s*:\\s*${NAMES}`,
+  "i",
+);
+/** "`X` muda o formato": a linha que começa pelo nome fala de uma alteração dele. */
+const SUBJECT = new RegExp(`^${NAMES}`);
+
+/**
+ * As variáveis que uma linha da seção Configuração declara. Um nome citado no
+ * meio da explicação não conta (#435). Null quando a linha não declara nada.
+ * @param {string} line
+ * @returns {{ kind: "added" | "changed" | "removed", names: string[] } | null}
+ */
+function declaration(line) {
+  const text = line.replace(/^[-*+]\s+/, "").replace(/^\*\*Incompatível:\*\*\s*/i, "");
+  const declared = text.match(DECLARED);
+  const list = declared ? declared[2] : text.match(SUBJECT)?.[1];
+  if (!list) return null;
+  const word = declared?.[1]?.toLowerCase();
+  return {
+    kind: word === "nova" ? "added" : word === "removida" ? "removed" : "changed",
+    names: [...list.matchAll(ENV_NAME)].map(([, name]) => /** @type {string} */ (name)),
+  };
+}
+
 /**
  * Variáveis que as versões do intervalo criam, alteram ou removem, lidas da
- * seção Configuração das notas (#136). As linhas geradas na publicação dizem
- * "Variável nova: `X`" e "Variável removida: `X`"; qualquer outro nome citado
- * entre crases conta como alterado. As versões são lidas da mais antiga para a
- * mais nova: vale o que a última versão diz de cada variável, mas uma variável
+ * seção Configuração das notas (#136). As linhas dizem "Variável nova: `X`",
+ * "Variável alterada: `X`" ou "Variável removida: `X`"; uma linha que começa
+ * por `X` também conta como alteração. Um nome citado no resto do texto não
+ * conta. As versões são lidas da mais antiga para a mais nova: vale o que a última versão diz de cada variável, mas uma variável
  * nova continua nova se uma versão seguinte a alterar.
  * @param {Release[]} versions as versões do intervalo, da mais antiga para a mais nova
  * @returns {{ added: string[], changed: string[], removed: string[] }}
@@ -218,13 +299,10 @@ export function configChanges(versions) {
   const state = new Map();
   for (const version of versions) {
     for (const line of version.notes?.config ?? []) {
-      const kind = /vari[aá]vel\s+removida/i.test(line)
-        ? "removed"
-        : /vari[aá]vel\s+nova/i.test(line)
-          ? "added"
-          : "changed";
-      for (const [, name] of line.matchAll(ENV_NAME)) {
-        const key = /** @type {string} */ (name);
+      const found = declaration(line);
+      if (!found) continue;
+      const { kind } = found;
+      for (const key of found.names) {
         // Uma variável nova continua nova mesmo se uma versão seguinte a alterar.
         if (kind === "changed" && state.get(key) === "added") continue;
         state.delete(key);
@@ -235,6 +313,44 @@ export function configChanges(versions) {
   /** @param {string} kind */
   const of = (kind) => [...state].filter(([, value]) => value === kind).map(([name]) => name);
   return { added: of("added"), changed: of("changed"), removed: of("removed") };
+}
+
+/**
+ * O que fazer com as variáveis do intervalo:
+ * - `required`: as obrigatórias, e as que o release.json não explica;
+ * - `optional`: as opcionais, que ninguém precisa criar;
+ * - `unclear`: versões que pedem configuração sem dizer qual, porque o texto não
+ *   veio ou porque um item cita uma variável que nenhuma linha declara. O
+ *   corretor confere nas notas.
+ * @param {Release[]} versions as versões do intervalo, da mais antiga para a mais nova
+ * @param {Map<string, VariableInfo>} variables explicações de parseVariables
+ * @returns {{ required: PlannedVariable[], optional: PlannedVariable[], unclear: Release[] }}
+ */
+export function configPlan(versions, variables) {
+  const { added, changed, removed } = configChanges(versions);
+  /** @param {"added" | "changed"} kind */
+  const planned = (kind) => (/** @type {string} */ name) => ({
+    name,
+    kind,
+    info: variables.get(name) ?? null,
+  });
+  const items = [...added.map(planned("added")), ...changed.map(planned("changed"))];
+  const known = new Set([...added, ...changed, ...removed]);
+  const unclear = versions.filter(
+    (item) =>
+      item.config &&
+      (item.notes.config.length === 0 ||
+        item.notes.config.some(
+          (line) =>
+            !declaration(line) &&
+            [...line.matchAll(ENV_NAME)].some(([, name]) => !known.has(name ?? "")),
+        )),
+  );
+  return {
+    required: items.filter((item) => item.info?.required !== false),
+    optional: items.filter((item) => item.info?.required === false),
+    unclear,
+  };
 }
 
 /**

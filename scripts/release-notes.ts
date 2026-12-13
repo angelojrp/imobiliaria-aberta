@@ -14,6 +14,7 @@ import {
   parseGitInput,
   releaseSections,
 } from "./release/conventional.js";
+import { CATALOG_FILE, parseCatalog } from "./variables/catalog.js";
 
 const bodyFile = process.argv[2];
 if (!bodyFile) {
@@ -31,13 +32,22 @@ for (const { message } of input.commits) {
 const previousEnv = envVariables(input.previousEnv ?? "");
 const currentEnv = envVariables(readFileSync(".env.example", "utf8"));
 
+// Só as variáveis do corretor entram nas notas, com a explicação do catálogo.
+const catalog = parseCatalog(readFileSync(CATALOG_FILE, "utf8"));
+if (catalog.errors.length > 0) {
+  console.error(`${CATALOG_FILE}:\n- ${catalog.errors.join("\n- ")}`);
+  process.exit(1);
+}
+
 const sections = releaseSections({
   previousTag: input.previousTag,
   commits,
   migrations: input.files
     .filter(([status, path]) => status === "A" && /^drizzle\/[^/]+\.sql$/.test(path))
     .map(([, path]) => path),
-  configAdded: [...currentEnv].filter((name) => !previousEnv.has(name)),
+  configAdded: catalog.variables.filter(
+    ({ name, audience }) => audience === "site" && currentEnv.has(name) && !previousEnv.has(name),
+  ),
   configRemoved: [...previousEnv].filter((name) => !currentEnv.has(name)),
 });
 
