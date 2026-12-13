@@ -4,6 +4,8 @@ import fastifyFormbody from "@fastify/formbody";
 import fastifyRateLimit from "@fastify/rate-limit";
 import type { TypeBoxTypeProvider } from "@fastify/type-provider-typebox";
 import Fastify, { type FastifyRequest } from "fastify";
+import { directoryOrigins } from "./agency-directory/consent.js";
+import { type AgencyDirectoryService, createAgencyDirectory } from "./agency-directory/sync.js";
 import { ALERT_HOURLY_CAP } from "./alerts/model.js";
 import { AlertDispatcher } from "./alerts/notify.js";
 import { createAuth, isSecureBaseUrl } from "./auth/auth.js";
@@ -42,6 +44,7 @@ import { WeeklyDigestScheduler } from "./pending/digest.js";
 import { createPortalKeys } from "./portals/keys.js";
 import { createPushService, type PushService, type PushTransport } from "./push/service.js";
 import { aboutRoutes } from "./routes/about.js";
+import { agencyDirectoryRoutes } from "./routes/agency-directory.js";
 import { agentRoutes } from "./routes/agents.js";
 import { alertRoutes } from "./routes/alerts.js";
 import { assetRoutes } from "./routes/assets.js";
@@ -135,6 +138,11 @@ export interface AppDeps {
    * desligam por padrão (como o resumo semanal) ou passam o relógio.
    */
   installStats?: boolean | { clock: () => Date };
+  /**
+   * Aviso à lista pública de imobiliárias (ADR-025, #418) disparado pelo acesso.
+   * Os testes o desligam por padrão ou passam o relógio.
+   */
+  agencyDirectory?: boolean | { clock: () => Date };
   /** Restauração da demonstração (ADR-017), só com DEMO_MODE; os testes passam o relógio. */
   demo?: { clock?: () => Date };
 }
@@ -151,6 +159,8 @@ declare module "fastify" {
     newsFeed: NewsFeedService;
     /** Estatísticas anônimas da instalação (#205); envio desligado com STATS_URL vazio. */
     installStats: InstallStatsService;
+    /** Lista pública de imobiliárias (#418); null sem AGENCY_DIRECTORY_URL, na demonstração ou em manutenção. */
+    agencyDirectory: AgencyDirectoryService | null;
     /** Restauração dos dados fictícios (ADR-017); null fora do site de demonstração. */
     demo: DemoRestorer | null;
     /** Gravações registradas (MÉTODO /rota), só com DEMO_MODE; lidas pelo teste da política. */
@@ -192,6 +202,7 @@ export async function buildApp(
     weeklyDigest = true,
     news: newsDeps = {},
     installStats: installStatsDeps = true,
+    agencyDirectory: agencyDirectoryDeps = true,
     demo: demoDeps = {},
   }: AppDeps,
   options: { logStream?: NodeJS.WritableStream } = {},
@@ -346,6 +357,31 @@ export async function buildApp(
     alertCap,
   });
   await app.register(aboutRoutes, { site });
+  // Lista pública de imobiliárias (ADR-025): sem o serviço configurado, e na
+  // demonstração (dados fictícios), o endereço nem existe.
+  const directoryTargets = config.DEMO_MODE
+    ? null
+    : directoryOrigins(config.BASE_URL, config.AGENCY_DIRECTORY_URL);
+  if (directoryTargets) {
+    await app.register(agencyDirectoryRoutes, { db, site, origins: directoryTargets });
+  }
+  // Aviso e situação (#418): nada sai sem o aceite do dono.
+  const directory =
+    directoryTargets && !maintenance
+      ? createAgencyDirectory({
+          db,
+          url: config.AGENCY_DIRECTORY_URL,
+          origins: directoryTargets,
+          log: app.log,
+          ...(typeof agencyDirectoryDeps === "object" ? { now: agencyDirectoryDeps.clock } : {}),
+          ...(fetch ? { fetch } : {}),
+        })
+      : null;
+  app.decorate("agencyDirectory", directory);
+  if (directory) {
+    if (agencyDirectoryDeps) app.addHook("onResponse", async () => directory.trigger());
+    app.addHook("onClose", async () => directory.idle());
+  }
   await app.register(listingRoutes, {
     db,
     site,
@@ -478,6 +514,7 @@ export async function buildApp(
     updates,
     news,
     stats,
+    directory,
     wizardUrl: config.UPDATE_WIZARD_URL,
     baseUrl: config.BASE_URL,
     secret: config.AUTH_SECRET,

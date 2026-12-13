@@ -1,0 +1,95 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Dados do site para a lista · lista pública de imobiliárias 1",
+  "description": "Dados que o site publica para a lista, só com o aceite do dono. Lista fechada de campos (ADR-025 §3). Resposta de GET <site>/.well-known/imobiliaria-aberta-directory. Gerado por npm run agency-directory:schema a partir de src/agency-directory/contract.ts.",
+  "type": "object",
+  "required": ["version", "site", "name", "creci", "cities"],
+  "properties": {
+    "version": {
+      "type": "string",
+      "const": "1",
+      "description": "Versão do contrato."
+    },
+    "site": {
+      "type": "string",
+      "pattern": "^https://([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\\.)+[a-z]([a-z0-9-]{0,61}[a-z0-9])$",
+      "maxLength": 261,
+      "description": "Endereço do site: a origem, sem barra no fim. Precisa ser a origem de onde o documento foi lido."
+    },
+    "name": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 120,
+      "pattern": "^\\S(.*\\S)?$",
+      "description": "Nome comercial mostrado no site. Texto simples."
+    },
+    "creci": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 30,
+      "pattern": "^\\S(.*\\S)?$",
+      "description": "CRECI mostrado no site, da empresa ou do corretor."
+    },
+    "cities": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["ibgeCode", "name", "state"],
+        "properties": {
+          "ibgeCode": {
+            "type": "integer",
+            "minimum": 1000000,
+            "maximum": 9999999,
+            "description": "Código IBGE do município, com 7 dígitos."
+          },
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 120,
+            "pattern": "^\\S(.*\\S)?$",
+            "description": "Nome do município na lista do IBGE."
+          },
+          "state": {
+            "enum": [
+              "AC",
+              "AL",
+              "AM",
+              "AP",
+              "BA",
+              "CE",
+              "DF",
+              "ES",
+              "GO",
+              "MA",
+              "MG",
+              "MS",
+              "MT",
+              "PA",
+              "PB",
+              "PE",
+              "PI",
+              "PR",
+              "RJ",
+              "RN",
+              "RO",
+              "RR",
+              "RS",
+              "SC",
+              "SE",
+              "SP",
+              "TO"
+            ],
+            "description": "Sigla da UF."
+          }
+        },
+        "additionalProperties": false,
+        "description": "Município de atuação."
+      },
+      "minItems": 1,
+      "maxItems": 10,
+      "uniqueItems": true,
+      "description": "Municípios de atuação, na ordem definida pelo dono."
+    }
+  },
+  "additionalProperties": false
+}
