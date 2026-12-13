@@ -29,6 +29,7 @@ import {
   parsePriceCents,
   SEARCH_COUNT_MAX,
   SEARCH_NEIGHBORHOODS_MAX,
+  SEARCH_PAGE_SIZE,
 } from "../catalog/model.js";
 import { currentNeighborhoodSlug } from "../catalog/neighborhoods.js";
 import type { PublicPhoto } from "../catalog/photos.js";
@@ -155,8 +156,6 @@ const SORT_LABELS: [string, string][] = [
   ["maior-preco", "Maior preço"],
 ];
 
-/** Imóveis por página: enche as grades de uma, duas e três colunas. */
-export const PAGE_SIZE = 12;
 /** Onde a lista começa: trocar de página não volta ao alto do site. */
 const LIST_ID = "lista";
 
@@ -1136,7 +1135,7 @@ export const homeRoutes: FastifyPluginAsyncTypebox<HomeOptions> = async (app, op
 
       // Página além da última (o imóvel saiu do ar, link antigo): leva à última que existe.
       const asked = Number((search && request.query.pagina) || 1);
-      const list = pageSlice(offers, asked, PAGE_SIZE);
+      const list = pageSlice(offers, asked, SEARCH_PAGE_SIZE);
       if (asked > list.page) return reply.redirect(searchUrl(values, list.page), 302);
 
       // Busca sem resultado (#175): o bloco do alerta, com os critérios dela. Só

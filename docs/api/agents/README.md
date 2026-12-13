@@ -145,7 +145,7 @@ Todo pedido a `/mcp` responde `404`, como um endereço que não existe.
 
 Experimento da #295 ([ADR-018](../../adr/adr-018-consultas-de-agentes-de-ia.md#atualização--experimento-de-webmcp-na-busca-pública-295)), fora deste contrato e sujeito a mudar. Com `WEBMCP_EXPERIMENTAL=true` e o acesso ligado, a página inicial registra a ferramenta `search_listings` no navegador que oferece `document.modelContext`. Sem suporte, a página funciona como antes.
 
-A entrada são os filtros do formulário: `purpose`, `type`, `locality`, `neighborhoods`, `minPrice`, `maxPrice`, `minBedrooms`, `minParkingSpaces`, `minGuests`, `acceptsFinancing`, `acceptsPets`, `sort` (`recent`, `price-asc`, `price-desc`) e `page` (12 anúncios por página). O script consulta `POST /webmcp/search`, sem cookies:
+A entrada são os filtros do formulário: `purpose`, `type`, `locality`, `neighborhoods`, `minPrice`, `maxPrice`, `minBedrooms`, `minParkingSpaces`, `minGuests`, `acceptsFinancing`, `acceptsPets`, `sort` (`recent`, `price-asc`, `price-desc`) e `page` (12 anúncios por página, até 5). Valem os [tetos contra a cópia do catálogo](#tetos-contra-a-cópia-do-catálogo): pelo menos um entre `purpose`, `type`, `locality` e `neighborhoods`, e só os primeiros 50 imóveis de cada busca (`total` continua completo). O script consulta `POST /webmcp/search`, sem cookies:
 
 ```json
 { "purpose": "sale", "neighborhoods": ["centro"], "maxPrice": 500000 }
@@ -178,7 +178,7 @@ Resposta, com dados fictícios:
 }
 ```
 
-São os anúncios do formulário, na mesma ordem e com a localização que o anúncio mostra, menos as ofertas ocultadas dos agentes. Um filtro desconhecido ou inválido responde `400` com o motivo em `error`; uma busca sem resultado responde `200` com `listings` vazia. Os limites de origem, corpo e pedidos por minuto são os do `/mcp`.
+São os anúncios do formulário, na mesma ordem e com a localização que o anúncio mostra, menos as ofertas ocultadas dos agentes e o que passa dos tetos. Um filtro desconhecido ou inválido responde `400` com o motivo em `error`; uma busca sem resultado responde `200` com `listings` vazia. Os limites de origem, corpo e pedidos por minuto e por hora são os do `/mcp`; o contador por hora é próprio.
 
 ## Versões
 

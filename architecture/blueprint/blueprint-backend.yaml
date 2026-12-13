@@ -810,10 +810,11 @@ agent_access:
   webmcp_experiment:
     status: "experimental (#295), desligado por padrão; adoção adiada até a demonstração em navegador com suporte"
     enabled_when: "WEBMCP_EXPERIMENTAL=true e app_settings agents.enabled"
-    endpoint: "POST /webmcp/search, público, só de leitura, sem cookie; mesmos limites e respostas 404, 403, 413 e 429 do /mcp"
+    endpoint: "POST /webmcp/search, público, só de leitura, sem cookie; mesmos limites e respostas 404, 403, 413 e 429 do /mcp, com contador por hora próprio"
     rules:
       - "Melhoria progressiva: assets/webmcp.js só registra search_listings onde há document.modelContext; sem isso, a busca do site não muda."
       - "Mesma validação (parseSearch) e mesma consulta (listPublishedListings) do formulário, mais o filtro agents; filtro desconhecido ou de tipo errado é recusado, nunca ignorado."
+      - "Tetos da #334: exige purpose, type, locality ou neighborhoods e para nos primeiros 50 imóveis de cada busca."
 
 # ─────────────────────────────────────────────────────────────────────────────
 # AVISOS NO CELULAR (ADR-022, #234)

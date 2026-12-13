@@ -826,6 +826,7 @@ Desligado por padrão: exige `WEBMCP_EXPERIMENTAL=true` e o acesso de agentes li
 
 - **Faça:** um filtro novo no formulário de busca entra também em `WebMcpSearchInput` e em `formQuery`, com um caso no teste de paridade. A consulta passa por `parseSearch`, como a do site.
 - **Faça:** leia com `agents: true` e copie a saída campo a campo, só com o que o cartão da busca mostra.
+- **Faça:** mantenha os tetos da #334: filtro obrigatório (ou `neighborhoods`), até `SEARCH_RESULTS_MAX` imóveis por busca e os limites por IP e por hora.
 - **Não faça:** ligue por padrão antes da demonstração em um navegador com suporte ([ADR-018](../../docs/adr/adr-018-consultas-de-agentes-de-ia.md#atualização--experimento-de-webmcp-na-busca-pública-295)).
 
 ---
