@@ -1,5 +1,37 @@
 # Changelog
 
+## [0.12.0](https://github.com/angelojrp/imobiliaria-aberta/compare/v0.11.0...v0.12.0) (2026-12-13)
+
+
+### ⚠ BREAKING CHANGES
+
+* **agents:** a busca sem finalidade, tipo ou localidade é recusada.
+
+### Novidades
+
+* **agents:** impede que o MCP público sirva para copiar o catálogo ([753b978](https://github.com/angelojrp/imobiliaria-aberta/commit/753b9780baff21195187e60c7ef631c86359fedc))
+* **busca:** registra a busca pública como ferramenta WebMCP experimental ([0bdc1fe](https://github.com/angelojrp/imobiliaria-aberta/commit/0bdc1fe100c592a8371ce5b85172cccd762551c8))
+* **lista:** aparecer na lista pública de imobiliárias ([ce397e3](https://github.com/angelojrp/imobiliaria-aberta/commit/ce397e3679de2489c7ddf5df3a367a792ee25334))
+* **lista:** pede o aceite no painel e avisa a lista de imobiliárias ([2fc2961](https://github.com/angelojrp/imobiliaria-aberta/commit/2fc2961d9b4000c04cf8da29be6203302058527a)), closes [#418](https://github.com/angelojrp/imobiliaria-aberta/issues/418)
+* **lista:** publica no site os dados para a lista de imobiliárias ([cd057e7](https://github.com/angelojrp/imobiliaria-aberta/commit/cd057e79b1d4047b5572ace4b4ae46f81b473e71)), closes [#417](https://github.com/angelojrp/imobiliaria-aberta/issues/417)
+* **marketplace:** carrega a instalação de teste do piloto da busca por agentes ([002e122](https://github.com/angelojrp/imobiliaria-aberta/commit/002e122dd07f752ee8c3d4b3993415c8f0f729bd))
+* **marketplace:** define como as ofertas chegam a agentes de IA por marketplaces ([71417c8](https://github.com/angelojrp/imobiliaria-aberta/commit/71417c80ee55644af04577e7c9952f69347ddb9c))
+* **marketplace:** define o padrão para marketplaces exporem ofertas a agentes de IA ([49a2958](https://github.com/angelojrp/imobiliaria-aberta/commit/49a295870ca7dcc859f47b76666bde108d764065))
+* **marketplace:** informa a marketplaces e ao dono a exposição das ofertas a agentes de IA ([92b107c](https://github.com/angelojrp/imobiliaria-aberta/commit/92b107c7e41c3837881c8695f8002978247ed4e6)), closes [#402](https://github.com/angelojrp/imobiliaria-aberta/issues/402)
+* **marketplace:** mostra no site o link do assistente de busca do marketplace ([d06ac40](https://github.com/angelojrp/imobiliaria-aberta/commit/d06ac401266b9f28d0782471c3a093eb91ee0187)), closes [#302](https://github.com/angelojrp/imobiliaria-aberta/issues/302)
+* **portais:** cria a tela Portais e marketplaces ([bb59c50](https://github.com/angelojrp/imobiliaria-aberta/commit/bb59c50cdb57c8719771353d56996ff504b0dc3e)), closes [#321](https://github.com/angelojrp/imobiliaria-aberta/issues/321)
+* **portais:** divulga as ofertas em vários portais, com escolha por destino ([854d651](https://github.com/angelojrp/imobiliaria-aberta/commit/854d651ba5c7af6b3ddc97df7764b58aed15a369))
+* **portais:** escolhe as ofertas e mostra as pendências na tela de cada destino ([ccbf9ea](https://github.com/angelojrp/imobiliaria-aberta/commit/ccbf9eadadff4b723cf66640e054fa312e1ec131))
+* **portais:** guarda a seleção de ofertas por destino e a aplica nos feeds ([cfe6c7c](https://github.com/angelojrp/imobiliaria-aberta/commit/cfe6c7ce7f70c395dca4e64fe9e8b3af19641546)), closes [#398](https://github.com/angelojrp/imobiliaria-aberta/issues/398)
+* **portais:** guarda vários portais, com um endereço por portal ([ebee92f](https://github.com/angelojrp/imobiliaria-aberta/commit/ebee92f8a28f2b13ee6743691fe53064386ec269)), closes [#320](https://github.com/angelojrp/imobiliaria-aberta/issues/320)
+* **portais:** leva o ponto de partida na exportação e na importação ([7c735e0](https://github.com/angelojrp/imobiliaria-aberta/commit/7c735e0d49c6d43b4d234f6075b9f8e9a2147b93))
+
+
+### Correções
+
+* **busca:** aplica à ferramenta WebMCP os tetos contra a cópia do catálogo ([5b3a287](https://github.com/angelojrp/imobiliaria-aberta/commit/5b3a2879a08fdb4856e9c34c39a06beb54321280))
+* **portais:** não envia oferta retirada ao destino desligado no meio da leitura ([d625614](https://github.com/angelojrp/imobiliaria-aberta/commit/d6256149bfbc82bb22b98312429e6bf4cf7200dc))
+
 ## [0.11.0](https://github.com/angelojrp/imobiliaria-aberta/compare/v0.10.0...v0.11.0) (2026-12-12)
 
 
