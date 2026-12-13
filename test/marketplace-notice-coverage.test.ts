@@ -838,9 +838,10 @@ const REGISTRY: Record<string, Coverage> = {
       await importArchive(db, storage, path, { replaceIdentity: false });
     },
   },
-  "src/demo/restore.ts#restoreDemo": {
+  "src/demo/restore.ts#addDemoCity": {
     kind: "invisible",
-    reason: "a restauração da demonstração apaga as conexões na mesma transação",
+    reason:
+      "a cidade fictícia entra antes de qualquer imóvel dela: na restauração, que apaga as conexões, ou na carga do piloto, só num site sem imóveis",
   },
   "src/demo/sample.ts#seedDemoProfiles": {
     kind: "invisible",

@@ -10,6 +10,8 @@ A pasta é um pacote de [exportação](../docs/adr/adr-012-exportacao-e-importac
 
 Ela fica fora do ZIP da versão e só vai para a branch `demo`.
 
+Nenhuma oferta do pacote é marcada para marketplaces. A [instalação de teste com marketplace](../architecture/handbook/handbook-infra.md#instalação-de-teste-com-marketplace-296) usa o mesmo pacote e marca três ofertas na carga (`src/demo/pilot.ts`); se trocar um desses ids aqui, ajuste lá.
+
 ## Fotos
 
 As 64 fotos (16 imóveis, 4 de cada) foram geradas por IA em 5 e 8 de dezembro de 2026, com o ChatGPT Imagens, e revisadas uma a uma: sem pessoas, textos, marcas, placas nem metadados. Nenhuma mostra um imóvel real.

@@ -207,6 +207,22 @@ describe("site de demonstração", () => {
     }
   });
 
+  // O piloto da busca por agentes usa outra instalação (#296): a demo não autoriza ninguém.
+  it("não autoriza marketplace nenhum", async () => {
+    await start();
+    const consent = await ctx.app.inject("/oauth/authorize?client_id=x&redirect_uri=y");
+    expect(consent.headers.location).toBe("/painel/desligado?motivo=fechado");
+    for (const url of ["/oauth/authorize", "/oauth/token", "/oauth/revoke"]) {
+      const response = await ctx.app.inject({
+        method: "POST",
+        url,
+        headers: { "content-type": "application/x-www-form-urlencoded" },
+        payload: "token=x&code=x",
+      });
+      expect(response.statusCode, url).toBe(303);
+    }
+  });
+
   it("não grava nem envia nada que o visitante preencher no site público", async () => {
     await start();
     const contactsBefore = await total(contacts);
