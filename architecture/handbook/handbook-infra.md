@@ -303,6 +303,25 @@ Edite [`demo/data.json`](../../demo/README.md) e as fotos em `demo/media/`. Para
 - [ ] Tabela nova no schema? Ela entra em `RESTORED_TABLES` ou cai em cascata. O teste acusa.
 - [ ] Imóvel ou oferta usado nos exemplos do painel mudou? Atualize `SAMPLE_OFFERS` em `src/demo/sample.ts` (`test/demo-panel.test.ts` confere).
 
+### Instalação de teste com marketplace (#296)
+
+Para conferir um marketplace de ponta a ponta com ofertas fictícias, use uma instalação **separada** da demonstração ([ADR-017 §7](../../docs/adr/adr-017-site-de-demonstracao.md#7-piloto-da-busca-por-agentes-instalação-separada-296)). A demonstração não muda.
+
+1. Crie um site, um banco vazio e uma pasta de fotos só dele, e publique a branch `demo`, que leva a pasta `demo/`. O ZIP da versão e a imagem Docker não levam essa pasta. A branch precisa ser de uma versão que já tenha `dist/demo/pilot.js`.
+2. Instale como qualquer site, pelo [guia de instalação](../../docs/guides/installation.md): HTTPS, `BASE_URL` e a conta do dono em `/instalar`. **Sem `DEMO_MODE`.**
+3. Carregue os dados **uma vez**, no servidor, com o arquivo de variáveis do site. Sem terminal, um cron que rode Node com essas variáveis serve; apague o cron depois.
+
+   ```sh
+   node --env-file=<arquivo de variáveis do site> dist/demo/pilot.js --confirm
+   ```
+
+   A carga troca a identidade do site pela da imobiliária fictícia, traz os 16 imóveis e marca três ofertas para marketplaces, uma delas oculta dos agentes. Num site que já tem imóveis, ela é recusada sem mudar nada.
+4. No marketplace, peça a conexão e autorize com a conta do dono. Carregue os dados antes de conectar: a carga não envia aviso de mudança.
+5. Confira: o feed `GET /api/marketplace/v2/offers` responde 401 sem a chave, e o marketplace recebe três ofertas, uma com `shareWithAgents: false`.
+6. Não divulgue o endereço: o site aceita pedidos pelos formulários e pode ser indexado. Ao terminar, revogue a conexão e tire o site do ar.
+
+No ambiente local, o equivalente é `npm run demo:pilot -- --confirm`, depois da instalação em `/instalar`.
+
 ---
 
 ## 9. Instalação por Docker
