@@ -154,6 +154,8 @@ export interface PanelOptions {
   identityProvider?: boolean;
   /** Consulta do status da aprovação (#332); por padrão, safeFetchJson em produção. */
   fetchStatus?: FetchConnectionStatus;
+  /** Releitura do documento do cliente (#302); por padrão, safeFetchJson em produção. */
+  fetchDocument?: FetchClientDocument;
   /** Busca da descoberta do marketplace (#333); por padrão, safeFetchJson em produção. */
   fetchDiscovery?: FetchClientDocument;
   /** Site de demonstração (DEMO_MODE, #224): entrada por perfil e fotos de exemplo. */
@@ -500,6 +502,7 @@ export async function panelRoutes(app: FastifyInstance, opts: PanelOptions): Pro
     baseUrl,
     secret,
     ...(opts.fetchStatus ? { fetchStatus: opts.fetchStatus } : {}),
+    ...(opts.fetchDocument ? { fetchDocument: opts.fetchDocument } : {}),
     ...(opts.fetchDiscovery ? { fetchDiscovery: opts.fetchDiscovery } : {}),
   });
   await app.register(agentPanelRoutes, { db, site, baseUrl, prefix: "/agentes" });

@@ -11,8 +11,8 @@ As variáveis citadas aqui são definidas no painel da hospedagem, como as do [r
 | Aviso de versão nova | o site busca | sim | a versão instalada, no `User-Agent` | `UPDATE_CHECK_URL` vazia |
 | Link do assistente de atualização | você clica | não | o domínio e a versão, na URL | `UPDATE_WIZARD_URL` vazia |
 | Entrar com Google pelo provedor de identidade | você entra | não, depende de `IDENTITY_PROVIDER_URL` | o pedido de login | `IDENTITY_PROVIDER_URL` e `MARKETPLACE_URL` vazias |
-| Conexão a marketplaces | cada marketplace conectado lê | não: só depois que você conecta | as ofertas marcadas para divulgação e a versão instalada; ao conectar, o site só lê o documento público do marketplace (a descoberta e o documento do cliente), sem enviar dado seu | desligar a conexão no painel |
-| Agentes de IA | o agente lê | não: só depois que você liga | as ofertas liberadas e os contatos públicos do site | desligar em **Painel → Google e Agentes de IA → Agentes de IA** |
+| Conexão a marketplaces | cada marketplace conectado lê | não: só depois que você conecta | as ofertas marcadas para divulgação e a versão instalada; ao conectar, o site só lê o documento público do marketplace (a descoberta e o documento do cliente), sem enviar dado seu. O marketplace que responde a agentes de IA recebe também a sua escolha sobre agentes em cada oferta | desligar a conexão no painel |
+| Agentes de IA, no seu site | o agente lê | não: só depois que você liga | as ofertas liberadas e os contatos públicos do site | desligar em **Painel → Google e Agentes de IA → Agentes de IA** |
 | Avisos no celular | o site envia | não: só para os aparelhos em que alguém ativou os avisos | a notificação cifrada para o aparelho (tipo do pedido e imóvel) e o endereço do site | remover os aparelhos em **Painel → Minha conta → Avisos no celular** |
 | Novidades do projeto | o site busca | sim | nada além do pedido | `NEWS_FEED_URL` vazia |
 | Estatísticas anônimas | o site envia | **não**: só se você escolher "Informar" | a lista fechada abaixo | desligar em **Painel → Configurações → Estatísticas anônimas**, ou `STATS_URL` vazia |
@@ -34,13 +34,23 @@ O **Entrar com Google** passa por um provedor de identidade, um serviço que faz
 
 - **A conexão a marketplaces** começa desligada. Depois que você conecta, cada marketplace lê o feed das ofertas publicadas, disponíveis e marcadas para divulgação, sem proprietário, contatos, visitas, usuários nem estatísticas, e com a versão da Imobiliária Aberta instalada ([ADR-004](../adr/adr-004-conexao-com-o-marketplace.md), [o que o feed leva](../api/README.md#conteúdo)). Você conecta pelo painel: informa o endereço do marketplace, o site lê o documento público de descoberta dele e leva você até lá. Você aprova na própria instalação, e o marketplace recebe a chave direto do site, sem mostrá-la na tela. Se o marketplace não oferecer isso, você dá um nome à conexão, copia a chave e a informa nele. `MARKETPLACE_URL` não conecta marketplaces. Você pode conectar até 10 marketplaces, cada um com a própria chave, e desligar cada conexão quando quiser, na tela **Marketplace** ou em **Equipe e usuários**: as outras continuam.
 
+- **Marketplace que responde a agentes de IA.** Alguns marketplaces têm uma busca própria para assistentes de IA. Quando é o caso, a tela em que você autoriza avisa e diz quantas das suas ofertas estão liberadas ([ADR-026](../adr/adr-026-ofertas-a-agentes-por-marketplaces.md)).
+  - **O que pode chegar ao assistente:** as ofertas liberadas em **Agentes de IA**, com os dados do anúncio, o seu nome e CRECI e o link. O marketplace é quem responde, e as regras proíbem a ele entregar uma oferta que você ocultou. O site não tem como conferir se ele cumpre.
+  - **Uma conexão feita antes disso não vale para agentes** até você autorizar de novo. **Portais e marketplaces** mostra, em cada conexão, se ela tem essa autorização.
+  - **Como limitar:** desmarque a oferta em **Agentes de IA**. Ela continua nas páginas do marketplace e sai das respostas dele a agentes, em minutos se ele recebe avisos do site, ou em até 24 horas. Para tirar todas, desligue a conexão. Desligar o acesso na tela Agentes de IA **não** vale para os marketplaces.
+- **Link do assistente de um marketplace.** Começa desligado. Se você escolher mostrá-lo em **Portais e marketplaces**, a página inicial e a busca do seu site ganham um link para o assistente daquele marketplace. A página não carrega nada de fora, e o seu site não conta nem informa o clique: quem clica sai do seu site e passa a seguir a política de privacidade de lá. Com o link ligado, o site consulta o status e o documento público do marketplace depois de um acesso, no máximo de hora em hora, sem enviar nada sobre quem visita.
+
 ## Agentes de IA
+
+Esta seção trata das consultas feitas direto ao seu site. As feitas por um marketplace estão [acima](#marketplace).
 
 O acesso começa desligado. Depois que você o liga, qualquer agente de IA que conheça o endereço `/mcp` do site pode buscar os imóveis, sem senha e só para leitura ([ADR-018](../adr/adr-018-consultas-de-agentes-de-ia.md), [o que um agente consulta](../api/agents/README.md#o-que-um-agente-consulta)).
 
 - **O que o agente vê:** as ofertas publicadas, disponíveis e liberadas, com a localização que o anúncio mostra, e os contatos públicos do site. Nunca interessados, visitas, proprietários, usuários nem estatísticas.
+- **Contra cópia:** a busca exige finalidade, tipo ou localidade, mostra até 50 ofertas e o endereço aceita um número limitado de pedidos. Isso dificulta copiar o catálogo por ali, sem impedir: os anúncios são públicos no site.
 - **O que fica no seu banco:** nada sobre quem consultou.
-- **Como limitar:** desmarque ofertas na mesma tela ou desligue o acesso, que para na hora. O anúncio oculto para agentes continua público no site, e um agente ainda pode ler a página dele.
+- **Experimento no navegador:** com `WEBMCP_EXPERIMENTAL=true` e o acesso ligado, o assistente de IA do navegador de um visitante também pode usar a busca da página inicial, com os mesmos limites ([detalhes](../api/agents/README.md#experimento-webmcp-na-página-inicial)). Sem a variável, o padrão, isso não existe.
+- **Como limitar:** desmarque ofertas na mesma tela ou desligue o acesso, que para na hora. A oferta desmarcada some também das respostas dos marketplaces a agentes; o botão de acesso vale só para o seu site. O anúncio oculto para agentes continua público no site, e um agente ainda pode ler a página dele.
 
 ## Avisos no celular
 

@@ -16,7 +16,7 @@ import {
   marketplaceAuthorizations,
   marketplaceConnections,
 } from "../src/db/schema.js";
-import { FEED_V2_PATH } from "../src/marketplace/contract.js";
+import { FEED_V2_LOOKUP_PATH, FEED_V2_PATH } from "../src/marketplace/contract.js";
 import {
   createManualConnection,
   endConnectionByMarketplace,
@@ -39,7 +39,7 @@ import {
   TokenResponse,
 } from "../src/marketplace/protocol.js";
 import { type ResolveAll, safeFetchJson } from "../src/net/safe-fetch.js";
-import { saveStartingPoint } from "../src/routes/panel/sharing.js";
+import { saveAgentSharing, saveStartingPoint } from "../src/routes/panel/sharing.js";
 import {
   browse,
   CookieJar,
@@ -155,6 +155,19 @@ function publish(origin: string, document: unknown, extra: Omit<Served, "body"> 
   });
 }
 
+/** O documento com a busca por agentes de IA (ADR-026) declarada. */
+function agentsDocument(origin: string) {
+  const document = clientDocument(origin);
+  return {
+    ...document,
+    imobiliaria_aberta: {
+      ...document.imobiliaria_aberta,
+      capabilities: ["feed.read", "agents.search"],
+      assistant_uri: "https://assistente.exemplo.test/marketplace-exemplo",
+    },
+  };
+}
+
 const readExample = (name: string) =>
   JSON.parse(
     readFileSync(new URL(`../docs/api/marketplace/examples/${name}.json`, import.meta.url), "utf8"),
@@ -180,6 +193,8 @@ describe("servidor de autorização dos marketplaces (#323)", async () => {
   beforeEach(async () => {
     await db.delete(marketplaceAuthorizations);
     await db.delete(marketplaceConnections);
+    // Outro arquivo pode ter deixado ofertas no banco de testes.
+    await resetCatalogData(db);
     await resetAuthData(db);
     users = await seedUsers(db);
     owner = await loginWithLink(app, mailer, users.owner.email);
@@ -648,6 +663,151 @@ describe("servidor de autorização dos marketplaces (#323)", async () => {
       } finally {
         await resetCatalogData(db);
       }
+    });
+
+    describe("marketplace que responde a agentes de IA (#402)", () => {
+      const NOTICE = "Este marketplace também responde a agentes de IA";
+      let offerIds: string[] = [];
+
+      beforeEach(async () => {
+        offerIds = [];
+        for (const title of ["Casa um", "Casa dois", "Casa três"]) {
+          const id = await createListing(
+            db,
+            {
+              type: "house",
+              title,
+              description: "Quintal amplo, a duas quadras do mar.",
+              bedrooms: 3,
+              bathrooms: 2,
+              parkingSpaces: 1,
+              builtArea: 120,
+              landArea: 360,
+              cityCode: 2925303,
+              city: "",
+              neighborhoodId: null,
+              reference: "",
+              latitude: null,
+              longitude: null,
+              locationPrecision: "city",
+            },
+            { purpose: "sale", priceCents: 45_000_000 },
+          );
+          const offerId = (await findProperty(db, id))?.offers[0]?.id ?? "";
+          await publishOffer(db, id, offerId);
+          offerIds.push(offerId);
+        }
+      });
+      afterAll(() => resetCatalogData(db));
+
+      const marks = async (token: string) => {
+        const { offers } = (await feed(token)).json() as {
+          offers: { id: string; shareWithAgents?: boolean }[];
+        };
+        return new Map(offers.map((offer) => [offer.id, offer.shareWithAgents]));
+      };
+      const consentFor = async () =>
+        (await browse(app, owner, { url: authorizeQuery({ state: connectionToken() }) })).body;
+
+      it("sem a capacidade, a tela não fala de agentes e o feed não leva a marca", async () => {
+        await saveAgentSharing(db, offerIds, []);
+        const { tokens, consent } = await connect(await marketplaceClient(MARKETPLACE));
+        expect(consent.body).not.toContain("data-consent-agents");
+        expect(consent.body).not.toContain("agentes de IA");
+        const response = await feed(tokens.access_token);
+        expect(response.json().offers).toHaveLength(3);
+        expect(response.body).not.toContain("shareWithAgents");
+      });
+
+      it("o aviso conta as ofertas liberadas e as ocultas, entre as que vão para ele", async () => {
+        const [, second = "", third = ""] = offerIds;
+        publish(MARKETPLACE, agentsDocument(MARKETPLACE));
+
+        let body = await consentFor();
+        expect(body).toContain(NOTICE);
+        expect(body).toContain("(3 das 3 que vão para ele)");
+        expect(body).not.toContain("só nas páginas do marketplace");
+        expect(body).toContain('href="/painel/agentes"');
+        expect(body).toContain("não vale para este marketplace");
+
+        await saveAgentSharing(db, offerIds, [second, third]);
+        body = await consentFor();
+        expect(body).toContain("(2 das 3 que vão para ele)");
+        expect(body).toContain("A outra fica só nas páginas do marketplace.");
+
+        // A que não vai para ele não entra na conta.
+        await saveStartingPoint(db, "marketplace", [third], []);
+        expect(await consentFor()).toContain("(1 das 2 que vão para ele)");
+      });
+
+      it("o aviso fala certo com nenhuma liberada, uma só oferta e nenhuma oferta", async () => {
+        const [first = "", ...others] = offerIds;
+        publish(MARKETPLACE, agentsDocument(MARKETPLACE));
+        await saveAgentSharing(db, offerIds, []);
+        expect(await consentFor()).toContain("Nenhuma oferta que vai para ele está liberada");
+        await saveAgentSharing(db, offerIds, offerIds);
+        await saveStartingPoint(db, "marketplace", others, []);
+        expect(await consentFor()).toContain("A oferta que vai para ele está liberada");
+        await saveStartingPoint(db, "marketplace", [first], []);
+        const body = await consentFor();
+        expect(body).toContain(NOTICE);
+        expect(body).toContain("Nenhuma oferta vai para ele agora.");
+      });
+
+      it("depois do aviso, a página e a busca por ids levam a marca, mesmo com o acesso do site desligado", async () => {
+        const [first = "", second = "", third = ""] = offerIds;
+        await saveAgentSharing(db, offerIds, [second, third]);
+        publish(MARKETPLACE, agentsDocument(MARKETPLACE));
+        const { tokens, consent } = await connect(await marketplaceClient(MARKETPLACE));
+        expect(consent.body).toContain(NOTICE);
+        expect((await listConnections(db))[0]?.answersAgents).toBe(true);
+        // O endereço do assistente chega com o consentimento (#302).
+        const [saved] = await db.select().from(marketplaceConnections);
+        expect(saved?.assistantUri).toBe("https://assistente.exemplo.test/marketplace-exemplo");
+
+        // agents.enabled começa desligado e não muda a marca (ADR-026 §3).
+        expect(await marks(tokens.access_token)).toEqual(
+          new Map([
+            [first, false],
+            [second, true],
+            [third, true],
+          ]),
+        );
+        const lookup = await app.inject({
+          url: `${FEED_V2_LOOKUP_PATH}?ids=${first}`,
+          headers: { authorization: `Bearer ${tokens.access_token}` },
+        });
+        expect(lookup.json().offers).toMatchObject([{ id: first, shareWithAgents: false }]);
+      });
+
+      it("a conexão anterior lê o feed sem a marca até a nova autorização, e perde a marca se a capacidade sair", async () => {
+        const marketplace = await marketplaceClient(MARKETPLACE);
+        const before = await connect(marketplace);
+        // O marketplace passa a declarar a capacidade: nada muda sem o dono.
+        publish(MARKETPLACE, agentsDocument(MARKETPLACE));
+        const unmarked = new Map(offerIds.map((id) => [id, undefined]));
+        expect(await marks(before.tokens.access_token)).toEqual(unmarked);
+        expect((await listConnections(db))[0]?.answersAgents).toBe(false);
+
+        const after = await connect(marketplace);
+        expect(after.consent.body).toContain(NOTICE);
+        expect(await marks(after.tokens.access_token)).toEqual(
+          new Map(offerIds.map((id) => [id, true])),
+        );
+
+        publish(MARKETPLACE, clientDocument(MARKETPLACE));
+        const without = await connect(marketplace);
+        expect(without.consent.body).not.toContain(NOTICE);
+        expect(await marks(without.tokens.access_token)).toEqual(unmarked);
+      });
+
+      it("a conexão manual nunca leva a marca", async () => {
+        const manual = await createManualConnection(db, users.owner.id, "Portal Exemplo");
+        if (manual === "limit") throw new Error("limite");
+        const response = await feed(manual.token);
+        expect(response.json().offers).toHaveLength(3);
+        expect(response.body).not.toContain("shareWithAgents");
+      });
     });
 
     it("recusar volta ao marketplace com access_denied, state e iss", async () => {

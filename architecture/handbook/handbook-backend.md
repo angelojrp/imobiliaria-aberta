@@ -32,7 +32,7 @@ src/
   pending/         pendências do Início e resumo semanal (#156): regras (model.ts), grupos e prazo (pending.ts), envio do resumo (digest.ts)
   updates/         versão instalada e consulta das versões publicadas (releases.ts)
   net/             busca de documentos JSON em endereços de terceiros, com proteção de rede (#337): `safeFetchJson`, erros tipados e conferência do IP (safe-fetch.ts); `safePost` envia bytes por POST com as mesmas proteções (#234); `claimOutbound` separa por 1 hora os envios das estatísticas e as requisições da lista pública (outbound-gap.ts, #418)
-  marketplace/     feed do marketplace (#27; v2 no ADR-023): contrato (contract.ts), conexões e a chave de cada uma (credentials.ts, #331), início da conexão pelo painel (discovery.ts, #333), montagem (feed.ts), OpenAPI (openapi.ts), schemas do protocolo de conexão a marketplaces (protocol.ts, ADR-019)
+  marketplace/     feed do marketplace (#27; v2 no ADR-023): contrato (contract.ts), conexões e a chave de cada uma (credentials.ts, #331), início da conexão pelo painel (discovery.ts, #333), montagem (feed.ts), OpenAPI (openapi.ts), schemas do protocolo de conexão a marketplaces (protocol.ts, ADR-019), contrato da busca de marketplaces para agentes (agent-search.ts, ADR-026), link do assistente no site (assistant-link.ts, #302)
   portability/     exportação e importação dos dados do site (#25): formato (format.ts), ZIP (zip.ts), pacote (export.ts), importação (import.ts)
   demo/            site de demonstração (ADR-017): restauração (restore.ts), perfis fictícios (profiles.ts), movimento do painel (sample.ts) e gravações liberadas (policy.ts); o hook e a página de entrada ficam em routes/demo.tsx
   demands/         demandas de compra ou aluguel (#28): estados, visibilidade e projeção para compartilhar (model.ts), formulário (forms.ts), consultas e porta única de saída (demands.ts)
@@ -316,6 +316,10 @@ Use em toda mudança que envolva autenticação, formulários, upload, dados pes
 - [ ] Acesso desligado por padrão; desligado, `/mcp` responde 404 ([§8.11](#811-consultas-de-agentes-de-ia-30)).
 - [ ] Ferramenta só de leitura e só com o que o site mostra: ofertas por `listPublishedOffers({ agents: true })`, sem dados internos nem de terceiros. O teste-sentinela chama toda ferramenta.
 - [ ] Mesma recusa para a oferta oculta, fora do ar e inexistente.
+- [ ] Nenhuma ferramenta enumera o catálogo: busca com filtro obrigatório e teto de resultados, limites por IP e global, e o link do anúncio em cada oferta (#334).
+- [ ] Experimento de WebMCP (#295): 404 sem `WEBMCP_EXPERIMENTAL` ou com o acesso desligado; sem cookies; mesma escolha do dono por oferta ([§8.11](#811-consultas-de-agentes-de-ia-30)).
+- [ ] Marketplaces que respondem a agentes ([ADR-026](../../docs/adr/adr-026-ofertas-a-agentes-por-marketplaces.md)): `shareWithAgents` só para a conexão cujo último consentimento trouxe `agents.search` e mostrou o aviso; ausente nas outras; a oferta oculta vai com `false`, e a mudança da escolha gera aviso ([§8.5](#ofertas-a-agentes-de-ia-por-marketplaces-adr-026)).
+- [ ] Link do assistente (`assistant_uri`, #302): só `https` e só como link, sem credencial nem conteúdo carregado dele; desligado até o dono escolher; só com a conexão aprovada; o que o acesso do visitante dispara roda depois da resposta, com intervalo, e não leva nada dele.
 
 **Site de demonstração ([ADR-017](../../docs/adr/adr-017-site-de-demonstracao.md))**: só com `DEMO_MODE`. Operação no [handbook de infra](handbook-infra.md#8-site-de-demonstração).
 
@@ -664,6 +668,33 @@ Regras e porquê no [ADR-023](../../docs/adr/adr-023-feed-do-marketplace-v2.md);
 - **Faça:** todo caminho novo que grava `revoked_at` apaga o `connection_token` na mesma atualização (#383), como `endConnectionByMarketplace`, `revokeConnectionByTokenHash` e `refreshConnectionStatus`. A conexão encerrada não usa mais o token, e ele não deve ficar num dump ou backup do banco. A exceção é só a de cima, a do `connection.revoked` pendente.
 - **Não faça:** limpe dados guardados com uma migração SQL só por limpeza: toda migração nova marca `catalog.reset` nas conexões com aviso (`runMigrations`). Use um passo idempotente em `runMigrations`, como `purgeRevokedConnectionTokens`.
 
+### Ofertas a agentes de IA por marketplaces (ADR-026)
+
+Regras e porquê no [ADR-026](../../docs/adr/adr-026-ofertas-a-agentes-por-marketplaces.md); regra normativa em `marketplace_agent_search` do blueprint. Quem implementa a busca é o marketplace, pelo [contrato](../../docs/api/marketplace/agent-search/README.md). A instalação só informa a escolha do dono.
+
+| Peça | Onde | Situação |
+| --- | --- | --- |
+| Capacidade `agents.search` (`AGENTS_SEARCH_CAPABILITY`) e `assistant_uri` nos schemas | [`src/marketplace/protocol.ts`](../../src/marketplace/protocol.ts) | Feito (#401) |
+| `shareWithAgents` no contrato do feed 2.2 | [`src/marketplace/contract.ts`](../../src/marketplace/contract.ts) | Feito (#401) |
+| Ferramenta, entrada e resposta da busca | [`src/marketplace/agent-search.ts`](../../src/marketplace/agent-search.ts) | Feito (#401) |
+| Conexão autorizada para agentes (`answersAgents`, `connectionAnswersAgents`) | [`src/marketplace/capabilities.ts`](../../src/marketplace/capabilities.ts) | Feito (#402) |
+| Marca preenchida no feed (`feedOffer`) | [`src/marketplace/feed.ts`](../../src/marketplace/feed.ts) | Feito (#402) |
+| Aviso no consentimento, com a contagem | [`src/views/marketplace-consent.tsx`](../../src/views/marketplace-consent.tsx) e [`src/routes/oauth.tsx`](../../src/routes/oauth.tsx) | Feito (#402) |
+| Aviso de mudança da escolha (`recordAgentChoice`, chamado por `saveAgentSharing`) | [`src/marketplace/notice-marks.ts`](../../src/marketplace/notice-marks.ts) e [`src/routes/panel/sharing.ts`](../../src/routes/panel/sharing.ts) | Feito (#402) |
+| Estado por conexão (`AgentsDetail`) e alcance do botão na tela Agentes de IA | [`src/routes/panel/marketplace.tsx`](../../src/routes/panel/marketplace.tsx) e [`src/routes/panel/agents.tsx`](../../src/routes/panel/agents.tsx) | Feito (#402) |
+| Endereço do assistente: consentimento e releitura (`declaredAssistantUri`, `rereadAssistantUri`) | [`src/marketplace/client-metadata.ts`](../../src/marketplace/client-metadata.ts) e [`src/marketplace/status.ts`](../../src/marketplace/status.ts) | Feito (#302) |
+| Link do assistente no site: escolha do dono e regra de exibição (`siteAssistant`) | [`src/marketplace/assistant-link.ts`](../../src/marketplace/assistant-link.ts), [`src/routes/panel/marketplace.tsx`](../../src/routes/panel/marketplace.tsx) e `AssistantInvite` em [`src/views/site.tsx`](../../src/views/site.tsx) | Feito (#302) |
+
+- **Faça:** trate `agents.search` guardada na conexão como autorização do dono. Ela só é gravada na troca do código, depois do consentimento com o aviso. Nenhum outro caminho (status, releitura do documento, migração) pode acrescentá-la.
+- **Faça:** decida por `answersAgents` se uma conexão pode entregar ofertas a agentes. `shareWithAgents` entra em `feedOffer`, e não em `publicOfferData`, que também serve ao `/mcp`.
+- **Faça:** grave a escolha sobre agentes só por `saveAgentSharing`. Ela avisa as ofertas que mudaram de fato e não toca `updated_at`.
+- **Faça:** depois de mudar `agent-search.ts`, rode `npm run marketplace:schema` e ajuste o guia e os exemplos. [`test/marketplace-agent-search.test.ts`](../../test/marketplace-agent-search.test.ts) falha se algum ficar diferente.
+- **Não faça:** mande `false` a uma conexão sem a capacidade para dizer "não autorizado". O campo ausente já diz isso, e o feed dela não deve mudar.
+- **Faça:** decida por `siteAssistant` se o site mostra o link. Toda consulta nova de status passa por `refreshConnectionStatus`, que também relê o endereço.
+- **Não faça:** carregue ícone, logotipo ou script do assistente nem do marketplace na página pública, nem busque o `assistant_uri`.
+- **Não faça:** ligue a marca a `agents.enabled`. O botão da tela Agentes de IA é só das consultas do próprio site (`/mcp` e o experimento de WebMCP).
+- **Não faça:** importe limites ou schemas de `src/agents/contract.ts` em `agent-search.ts`. Os dois contratos mudam em ritmos diferentes.
+
 ---
 
 ## 8.6. Feed para os portais (#174)
@@ -811,6 +842,7 @@ Regras e porquê no [ADR-018](../../docs/adr/adr-018-consultas-de-agentes-de-ia.
 | Ferramentas (`AGENT_TOOLS`), entradas, saídas e limites | [`src/agents/contract.ts`](../../src/agents/contract.ts) |
 | Consultas (`runAgentTool`) | [`src/agents/queries.ts`](../../src/agents/queries.ts) |
 | Protocolo MCP, versão atual e anteriores (`handleMcp`) | [`src/agents/mcp.ts`](../../src/agents/mcp.ts) |
+| Teto global de pedidos por hora (`createHourlyQuota`) | [`src/agents/limit.ts`](../../src/agents/limit.ts) |
 | Acesso ligado ou desligado (`agents.enabled` em `app_settings`) | [`src/agents/settings.ts`](../../src/agents/settings.ts) |
 | Rota `POST /mcp` | [`src/routes/agents.ts`](../../src/routes/agents.ts) |
 | Tela `/painel/agentes` (só o dono), no item de menu "Google e Agentes de IA" | [`src/routes/panel/agents.tsx`](../../src/routes/panel/agents.tsx) |
@@ -821,9 +853,19 @@ Regras e porquê no [ADR-018](../../docs/adr/adr-018-consultas-de-agentes-de-ia.
 - **Faça:** leia as ofertas só por `listPublishedOffers(db, { agents: true })` e monte a saída a partir de `publicOfferData`. Desde o contrato 1.1 (#364), a temporada entra: toda oferta leva `priceUnit` (`total`, `month`, `day`), e `maxPrice` só compara a diária com `purpose: "seasonal"`.
 - **Faça:** um campo novo entra em `contract.ts`, sobe o MINOR de `AGENT_CONTRACT_VERSION` e regenera o arquivo com `npm run agents:schema`. Copie campo a campo em `queries.ts`, sem espalhar o objeto do feed.
 - **Faça:** recuse com `AgentQueryError` e mensagem fixa; ela volta ao agente como `isError`.
+- **Faça:** mantenha os tetos contra a cópia do catálogo (#334): filtro obrigatório (`purpose`, `type` ou `locality`), até `SEARCH_RESULTS_MAX` ofertas por busca e os limites por IP e global. Ferramenta nova que liste ofertas segue os mesmos.
 - **Não faça:** crie ferramenta que grave, ou que leia contatos, visitas, proprietários, demandas ou estatísticas. O endereço é público: isso pede autenticação e um ADR novo.
 - **Não faça:** valide o corpo pelo schema do Fastify, que converte tipos e mudaria o `id` do JSON-RPC.
 - **Não faça:** guarde quem consultou, nem conte a consulta como visita.
+
+### Experimento: WebMCP na página inicial (#295)
+
+Desligado por padrão: exige `WEBMCP_EXPERIMENTAL=true` e o acesso de agentes ligado. Definição da ferramenta em [`src/webmcp/contract.ts`](../../src/webmcp/contract.ts), rota `POST /webmcp/search` em [`src/routes/webmcp.ts`](../../src/routes/webmcp.ts), registro no navegador em [`assets/webmcp.js`](../../assets/webmcp.js) e testes em [`test/webmcp.test.ts`](../../test/webmcp.test.ts).
+
+- **Faça:** um filtro novo no formulário de busca entra também em `WebMcpSearchInput` e em `formQuery`, com um caso no teste de paridade. A consulta passa por `parseSearch`, como a do site.
+- **Faça:** leia com `agents: true` e copie a saída campo a campo, só com o que o cartão da busca mostra.
+- **Faça:** mantenha os tetos da #334: filtro obrigatório (ou `neighborhoods`), até `SEARCH_RESULTS_MAX` imóveis por busca e os limites por IP e por hora.
+- **Não faça:** ligue por padrão antes da demonstração em um navegador com suporte ([ADR-018](../../docs/adr/adr-018-consultas-de-agentes-de-ia.md#atualização--experimento-de-webmcp-na-busca-pública-295)).
 
 ---
 
@@ -865,7 +907,7 @@ Regras e porquê no [ADR-024](../../docs/adr/adr-024-destinos-de-divulgacao.md);
 - **Faça:** calcule a pendência e a contagem pelo formato do destino, com a mesma função que monta o feed. No VRSync, a unidade é o anúncio (`Listing`), não a oferta.
 - **Faça:** registre a ação nova de um destino dentro de `destinationPanelRoutes`, que exige o dono, e volte para `/painel/destinos` (a escolha de ofertas volta para a tela do destino).
 - **Faça:** grave a escolha de um destino só por `saveDestinationChoice`, que confere que ele continua ligado dentro da trava. O ponto de partida (`saveStartingPoint`) não muda destino que já existe. Não mude o redirecionamento de `/painel/marketplace?voltou=1`: ele faz parte do contrato publicado da conexão.
-- **Não faça:** grave marcação ou desmarcação em `feed_offer_changes`: a mudança de uma conexão avisaria todas.
+- **Não faça:** grave marcação ou desmarcação de um destino em `feed_offer_changes`: a mudança de uma conexão avisaria todas. A escolha sobre agentes de IA passa por lá porque não é de uma conexão (`recordAgentChoice`).
 - **Não faça:** apague linhas de `marketplace_credentials` ou de `portal_feed_keys` ao desligar ou ao tirar da lista: `destination_offers` não tem chave estrangeira para elas, e a seleção guardada depende da conexão.
 - **Não faça:** mude o XML VRSync, o contrato do feed v2, `features.portals` ou a versão da exportação por causa da seleção por destino.
 

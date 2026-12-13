@@ -454,6 +454,14 @@ demo_site:
     - "Nenhuma pessoa, cidade, telefone ou e-mail real em demo/ (test/demo.test.ts)."
     - "Nenhuma credencial da hospedagem no GitHub."
     - "Tabela nova no schema: entra em RESTORED_TABLES ou cai em cascata (test/demo.test.ts)."
+    - "A demonstração não se conecta a marketplaces. A conferência com um marketplace usa a instalação de teste separada (pilot_install)."
+  pilot_install: # ADR-017 §7 (#296)
+    what: "instalação comum, sem DEMO_MODE, com banco, MEDIA_DIR e endereço próprios, publicada da branch demo"
+    data: "src/demo/pilot.ts: importa demo/ num site sem imóveis, marca três ofertas para marketplaces e uma delas como oculta dos agentes"
+    command: "node --env-file=<variáveis do site> dist/demo/pilot.js --confirm"
+    rules:
+      - "Só acrescenta: recusa site com imóveis ou com DEMO_MODE, e não apaga nada."
+      - "Endereço não divulgado; a instalação sai do ar ao fim da conferência."
 
 # ─────────────────────────────────────────────────────────────────────────────
 # INSTALAÇÃO POR DOCKER NUM SERVIDOR PRÓPRIO (ADR-020)

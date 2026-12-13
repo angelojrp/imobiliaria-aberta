@@ -591,7 +591,10 @@ describe("temporada: painel, anúncio, busca e feeds", async () => {
       (await runAgentTool(deps, "search_offers", input)) as Found;
     const names = (found: Found) => found.offers.map((offer) => offer.title).sort();
 
-    const all = await run({});
+    // A busca exige finalidade, tipo ou localidade (#334): o município cobre as quatro.
+    const place = { locality: "porto seguro" };
+
+    const all = await run(place);
     expect(all.total).toBe(4);
     const units = Object.fromEntries(all.offers.map((offer) => [offer.title, offer.priceUnit]));
     expect(units).toEqual({
@@ -604,9 +607,9 @@ describe("temporada: painel, anúncio, busca e feeds", async () => {
 
     expect(names(await run({ purpose: "seasonal" }))).toEqual(["Casa para 10", "Casa para 4"]);
     expect(names(await run({ purpose: "seasonal", maxPrice: 500 }))).toEqual(["Casa para 4"]);
-    expect(names(await run({ minGuests: 6 }))).toEqual(["Casa para 10"]);
+    expect(names(await run({ ...place, minGuests: 6 }))).toEqual(["Casa para 10"]);
     // Sem purpose=seasonal, o preço máximo não compara a diária com aluguel e venda.
-    expect(names(await run({ maxPrice: 1_000 }))).toEqual(["Apto para alugar"]);
+    expect(names(await run({ ...place, maxPrice: 1_000 }))).toEqual(["Apto para alugar"]);
     expect(names(await run({ purpose: "rent", maxPrice: 1_000 }))).toEqual(["Apto para alugar"]);
 
     const detail = (await runAgentTool(deps, "get_offer", { id: small.offerId })) as Record<
@@ -628,7 +631,7 @@ describe("temporada: painel, anúncio, busca e feeds", async () => {
       unknown
     >;
     expect(saleDetail).toMatchObject({ priceUnit: "total", stay: null });
-    await expect(run({ minGuests: 0 })).rejects.toThrow("Argumentos inválidos");
+    await expect(run({ ...place, minGuests: 0 })).rejects.toThrow("Argumentos inválidos");
   });
 
   it("os avisos de mudança ao marketplace deixam a temporada de fora (#363)", async () => {

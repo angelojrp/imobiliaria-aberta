@@ -122,6 +122,8 @@ export const DEMO_CLOSED_WRITES: Readonly<Record<string, string>> = {
   "POST /painel/marketplace/conexoes/:id/verificar": "marketplace",
   "POST /painel/marketplace/conexoes/:id/dispensar": "marketplace",
   "POST /painel/marketplace/ofertas": "marketplace",
+  // Link do assistente no site (#302): o visitante não escolhe o que o site público anuncia.
+  "POST /painel/marketplace/assistente": "marketplace",
   // Autorização de marketplaces pelo OAuth (#323): emite a chave do feed.
   "POST /oauth/authorize": "marketplace",
   "POST /oauth/token": "marketplace",
@@ -142,6 +144,7 @@ export const DEMO_CLOSED_WRITES: Readonly<Record<string, string>> = {
   "POST /painel/agentes/ofertas": "agentes de IA",
   "POST /mcp": "agentes de IA",
   "DELETE /mcp": "agentes de IA",
+  "POST /webmcp/search": "agentes de IA",
   // Avisos no celular (#234): cada aviso é uma chamada ao serviço de notificação do navegador.
   "POST /painel/avisos-no-celular/aparelhos": "serviço externo",
   "POST /painel/avisos-no-celular/conferir": "serviço externo",

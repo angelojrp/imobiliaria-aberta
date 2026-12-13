@@ -116,7 +116,7 @@ Elas deixam de filtrar os feeds. O padrão continua verdadeiro. Separar por tipo
 - **Conteúdo do aviso.** Para cada conexão, `offers.changed` junta:
   - as ofertas alteradas depois da marca d'água dela **e que estão na seleção dela**;
   - as ofertas cuja linha em `destination_offers`, daquela conexão, tem `changed_at` depois da marca d'água, marcadas ou desmarcadas;
-  - as de `feed_offer_changes`, que fica só com o que vale para todas as conexões: oferta apagada, e município ou bairro antigo ligado à lista. A que ainda existe passa pelo filtro da seleção.
+  - as de `feed_offer_changes`, que fica só com o que vale para todas as conexões: oferta apagada, município ou bairro antigo ligado à lista *(e, desde a #402, a escolha sobre agentes de IA, que é por oferta e não por conexão: [ADR-026](adr-026-ofertas-a-agentes-por-marketplaces.md#plano-de-execução))*. A que ainda existe passa pelo filtro da seleção.
 - **Um marketplace não recebe aviso de mudança na seleção de outro.** Marcar ou desmarcar deixa de gravar em `feed_offer_changes`. Só a escolha que mudou de fato atualiza `changed_at`.
 - **Exceção registrada.** O id de uma oferta **apagada** vai a todas as conexões com aviso, mesmo às que não a recebiam, como no ADR-023: a seleção some junto com a oferta. O id é aleatório e não leva dado nenhum, e a busca por ele volta vazia.
 - A seleção copiada ao conectar, ou recuperada ao reconectar, não gera aviso: a marca d'água começa no consentimento, e o marketplace faz a leitura completa ao conectar.

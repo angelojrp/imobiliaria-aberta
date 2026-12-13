@@ -21,6 +21,7 @@
     "format": "biome check --write .",
     "xss": "xss-scan",
     "test": "vitest run",
+    "demo:pilot": "tsx src/demo/pilot.ts",
     "db:generate": "drizzle-kit generate",
     "db:migrate": "tsx src/db/migrate.ts",
     "ibge": "tsx scripts/ibge-localidades.ts",

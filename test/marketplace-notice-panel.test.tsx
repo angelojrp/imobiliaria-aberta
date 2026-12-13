@@ -23,6 +23,8 @@ function connection(overrides: Partial<MarketplaceConnection> = {}): Marketplace
     statusAttemptedAt: minutesAgo(1),
     createdAt: minutesAgo(1000),
     lastUsedAt: null,
+    answersAgents: false,
+    declaresAssistant: false,
     receivesNotice: true,
     noticeDeliveredAt: null,
     noticeFailedAt: null,
@@ -85,5 +87,19 @@ describe("último aviso entregue no painel (#376)", () => {
     expect(noticeFailureLabel("origin")).toBe("endereço inválido");
     expect(noticeFailureLabel("http-410")).toBe("recusado");
     expect(noticeFailureLabel("redirect")).toBe("recusado");
+  });
+});
+
+describe("agentes de IA na conexão (#402)", () => {
+  it("diz se o marketplace foi autorizado a entregar ofertas a agentes", async () => {
+    const authorized = await render(connection({ answersAgents: true }));
+    expect(authorized).toContain('data-agents="sim"');
+    expect(authorized).toContain("Responde a agentes de IA com as ofertas liberadas em");
+    expect(authorized).toContain('href="/painel/agentes"');
+
+    const other = await render(connection());
+    expect(other).toContain('data-agents="nao"');
+    expect(other).toContain("Sem autorização para entregar ofertas a agentes de IA.");
+    expect(other).not.toContain("Responde a agentes de IA");
   });
 });

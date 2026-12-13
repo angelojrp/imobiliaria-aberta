@@ -667,6 +667,7 @@ describe("status da aprovação do marketplace (#332)", async () => {
         {
           db,
           secret: config.AUTH_SECRET,
+          fetchDocument: async () => ({}),
           // O marketplace responde "rejected" enquanto o dono autoriza de novo.
           fetchStatus: async () => {
             replaced = await connect(MARKETPLACE, connectionTokenOf());
@@ -688,6 +689,7 @@ describe("status da aprovação do marketplace (#332)", async () => {
       const deps = {
         db,
         secret: config.AUTH_SECRET,
+        fetchDocument: async () => ({}),
         fetchStatus: async () => {
           count += 1;
           await new Promise((done) => setTimeout(done, 50));

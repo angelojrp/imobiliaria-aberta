@@ -23,10 +23,7 @@ import { createDemoRestorer, type DemoRestorer } from "./demo/restore.js";
 import { parseInstallMethod } from "./install-stats/contract.js";
 import { createInstallStats, type InstallStatsService } from "./install-stats/send.js";
 import { checkDatabase } from "./installer/environment.js";
-import {
-  CLIENT_METADATA_MAX_BYTES,
-  CLIENT_METADATA_TIMEOUT_MS,
-} from "./marketplace/client-metadata.js";
+import { clientDocumentFetcher } from "./marketplace/client-metadata.js";
 import { DISCOVERY_MAX_BYTES, DISCOVERY_TIMEOUT_MS } from "./marketplace/discovery.js";
 import {
   NoticeDispatcher,
@@ -73,6 +70,7 @@ import { installableRoutes } from "./routes/pwa.js";
 import { seoRoutes } from "./routes/seo.js";
 import { teamRoutes } from "./routes/team.js";
 import { themeRoutes } from "./routes/theme.js";
+import { webMcpRoutes } from "./routes/webmcp.js";
 import { createSiteSettings } from "./site/settings.js";
 import { createUpdateChecker } from "./updates/releases.js";
 
@@ -340,6 +338,10 @@ export async function buildApp(
         (({ endpoint, headers, body }) => safePost(endpoint, body, { headers, production })),
     }),
   );
+  // Documentos de marketplaces: o do cliente no consentimento (#323) e na
+  // releitura do endereço do assistente (#302), e o status da aprovação (#332).
+  const fetchClientDocument = clientDocumentFetcher(safeFetch, production);
+  const fetchStatus = statusFetcher(safeFetch, production);
   const scheduler = createRetentionScheduler({ db, log: app.log });
   app.decorate("retention", scheduler);
   if (retention && !maintenance) {
@@ -355,6 +357,14 @@ export async function buildApp(
     baseUrl: config.BASE_URL,
     secret: config.AUTH_SECRET,
     alertCap,
+    webMcp: config.WEBMCP_EXPERIMENTAL,
+    marketplaceStatus: {
+      db,
+      secret: config.AUTH_SECRET,
+      fetchStatus,
+      fetchDocument: fetchClientDocument,
+      log: app.log,
+    },
   });
   await app.register(aboutRoutes, { site });
   // Lista pública de imobiliárias (ADR-025): sem o serviço configurado, e na
@@ -426,18 +436,19 @@ export async function buildApp(
     site,
     baseUrl: config.BASE_URL,
     secret: config.AUTH_SECRET,
-    fetchClientDocument: (url) =>
-      safeFetch(url, {
-        production: config.NODE_ENV === "production",
-        maxBytes: CLIENT_METADATA_MAX_BYTES,
-        timeoutMs: CLIENT_METADATA_TIMEOUT_MS,
-      }),
+    fetchClientDocument,
   });
   // Feed dos portais (#174): a chave do endereço é derivada do AUTH_SECRET.
   const portals = createPortalKeys(config.AUTH_SECRET, config.BASE_URL);
   await app.register(portalFeedRoutes, { db, site, portals, baseUrl: config.BASE_URL });
   // Consultas dos agentes de IA por MCP (ADR-018, #30): 404 até o dono ligar.
   await app.register(agentRoutes, { db, site, baseUrl: config.BASE_URL });
+  // Experimento de WebMCP (#295): 404 sem WEBMCP_EXPERIMENTAL e o acesso ligado.
+  await app.register(webMcpRoutes, {
+    db,
+    baseUrl: config.BASE_URL,
+    experimental: config.WEBMCP_EXPERIMENTAL,
+  });
   await app.register(teamRoutes, { db, site, storage });
   await app.register(contactRoutes, { db, site });
   await app.register(themeRoutes, { site });
@@ -525,7 +536,8 @@ export async function buildApp(
     docker: parseInstallMethod(config.INSTALL_METHOD) === "docker",
     // Status da aprovação do marketplace (#332) e descoberta do início pelo painel
     // (#333), com as proteções de rede de safeFetchJson.
-    fetchStatus: statusFetcher(safeFetch, config.NODE_ENV === "production"),
+    fetchStatus,
+    fetchDocument: fetchClientDocument,
     fetchDiscovery: (url) =>
       safeFetch(url, {
         production: config.NODE_ENV === "production",

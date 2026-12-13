@@ -2,7 +2,14 @@ import type { FastifyPluginAsyncTypebox } from "@fastify/type-provider-typebox";
 import { Type } from "typebox";
 import type { Database } from "../../db/client.js";
 import type { Destination } from "../../destinations/overview.js";
-import type { FetchClientDocument } from "../../marketplace/client-metadata.js";
+import {
+  chooseAssistantConnection,
+  chosenAssistantConnection,
+} from "../../marketplace/assistant-link.js";
+import {
+  clientDocumentFetcher,
+  type FetchClientDocument,
+} from "../../marketplace/client-metadata.js";
 import { FEED_V2_PATH } from "../../marketplace/contract.js";
 import {
   createManualConnection,
@@ -46,6 +53,7 @@ import {
 } from "../../views/forms.js";
 import { Icon } from "../../views/icons.js";
 import {
+  AGENTS_PANEL_PATH,
   Chip,
   type Confirmation,
   ConfirmContent,
@@ -78,6 +86,8 @@ export const verifyPath = (id: string) => `${MARKETPLACE_PANEL_PATH}/conexoes/${
 const dismissPath = (id: string) => `${MARKETPLACE_PANEL_PATH}/conexoes/${id}/dispensar`;
 
 export const MARKETPLACE_SHARING_PATH = `${MARKETPLACE_PANEL_PATH}/ofertas`;
+/** Escolhe o marketplace cujo assistente o site mostra, ou nenhum (#302). */
+export const MARKETPLACE_ASSISTANT_PATH = `${MARKETPLACE_PANEL_PATH}/assistente`;
 
 /** Nome mostrado da conexão: o dado a ela, o host da origem ou, na chave antiga, um nome fixo. */
 export function connectionLabel(connection: MarketplaceConnection): string {
@@ -116,6 +126,12 @@ export const MARKETPLACE_NOTICES: Record<string, NoticeMessage> = {
   "sem-status": warn("Esta conexão não informa o status da aprovação."),
   dispensada: ok("Conexão retirada da lista."),
   salva: ok("Escolha salva. Ela vale para os marketplaces que você conectar daqui em diante."),
+  // Link do assistente no site (#302).
+  "assistente-escolhido": ok("Escolha do link salva."),
+  "assistente-oculto": ok("O site não mostra mais o link de um assistente."),
+  "assistente-indisponivel": warn(
+    "Essa conexão não informa o endereço de um assistente. A escolha não mudou.",
+  ),
 };
 
 const NAME_REQUIRED = "Dê um nome à conexão, por exemplo o nome do marketplace.";
@@ -145,6 +161,14 @@ const ManualBody = Type.Object(
   },
   { additionalProperties: false },
 );
+const AssistantBody = Type.Object(
+  {
+    _csrf: Type.Optional(Type.String({ maxLength: 200 })),
+    // Vazio = não mostrar.
+    assistente: Type.String({ pattern: "^([0-9a-f-]{36})?$" }),
+  },
+  { additionalProperties: false },
+);
 const ConnectionParams = Type.Object(
   { id: Type.String({ pattern: "^[0-9a-f-]{36}$" }) },
   { additionalProperties: false },
@@ -169,6 +193,8 @@ export interface MarketplacePanelOptions {
   secret: string;
   /** Consulta do status da aprovação; por padrão, safeFetchJson. */
   fetchStatus?: FetchConnectionStatus;
+  /** Releitura do documento do cliente, para o endereço do assistente (#302); por padrão, safeFetchJson. */
+  fetchDocument?: FetchClientDocument;
   /** Busca da descoberta do marketplace (#333); por padrão, safeFetchJson. */
   fetchDiscovery?: FetchClientDocument;
 }
@@ -310,6 +336,24 @@ function NoticeDetail({
 }
 
 /**
+ * Se o marketplace entrega ofertas a agentes de IA (ADR-026, #402), pelo último
+ * consentimento. O que passou a declarar a capacidade depois dele fica como não
+ * autorizado até o dono autorizar de novo.
+ */
+function AgentsDetail({ connection }: { connection: MarketplaceConnection }): JSX.Element {
+  return connection.answersAgents ? (
+    <p class="small t2" data-agents="sim">
+      Responde a agentes de IA com as ofertas liberadas em{" "}
+      <a href={AGENTS_PANEL_PATH}>Agentes de IA</a>.
+    </p>
+  ) : (
+    <p class="small t2" data-agents="nao">
+      Sem autorização para entregar ofertas a agentes de IA.
+    </p>
+  );
+}
+
+/**
  * Conexão de antes da atualização (migrada): continua lendo as ofertas, mas
  * não informa o status da aprovação. Sugere reconectar pelo marketplace
  * (#333). Com a origem conhecida, o botão leva direto a ele; a troca da chave
@@ -408,6 +452,7 @@ export function ConnectionList({
               </span>
               <StatusDetail connection={connection} />
               <NoticeDetail connection={connection} now={now} />
+              <AgentsDetail connection={connection} />
               <ReconnectHint connection={connection} csrf={csrf} />
               {destinations ? (
                 <span class="row">
@@ -546,6 +591,82 @@ export function MarketplaceToken({
   );
 }
 
+/** Por que o link escolhido está ou não no site; a mesma regra de siteAssistant. */
+function assistantSituation(chosen: MarketplaceConnection): string {
+  if (!chosen.declaresAssistant) {
+    return "O link não aparece: este marketplace não informa mais o endereço do assistente.";
+  }
+  return chosen.status === "approved"
+    ? "O link aparece na página inicial do site."
+    : "O link não aparece: a conexão não está aprovada pelo marketplace.";
+}
+
+/**
+ * Link do assistente de um marketplace no site (ADR-026 §8, #302). Só aparece na
+ * tela quando há o que escolher ou quando há algo a explicar: uma conexão
+ * autorizada para agentes, ou uma escolha ainda gravada.
+ */
+function AssistantLinkForm({
+  connections,
+  chosenId,
+  csrf,
+}: {
+  connections: readonly MarketplaceConnection[];
+  chosenId: string | null;
+  csrf: string;
+}): JSX.Element {
+  const chosen = connections.find((item) => item.id === chosenId);
+  if (!chosen && !connections.some((item) => item.answersAgents)) return "";
+  // A escolhida continua na lista sem o endereço, para o dono poder desligar.
+  const options = connections.filter((item) => item.declaresAssistant || item === chosen);
+  return (
+    <div class="stack" data-assistant-choice>
+      <h3 class="small">Link do assistente no site</h3>
+      {options.length === 0 ? (
+        <p class="small t2" data-assistant-none>
+          Nenhum marketplace conectado informa o endereço de um assistente de busca.
+        </p>
+      ) : (
+        <form method="post" action={MARKETPLACE_ASSISTANT_PATH} class="stack">
+          <CsrfField token={csrf} />
+          <div class="field">
+            <label class="label" for="assistente-do-site">
+              Mostrar no site o assistente de
+            </label>
+            <select class="select" id="assistente-do-site" name="assistente">
+              <option value="" selected={!chosen}>
+                Não mostrar
+              </option>
+              {options.map((item) => (
+                <option value={item.id} selected={item === chosen} safe>
+                  {item.origin
+                    ? `${connectionLabel(item)} (${new URL(item.origin).host})`
+                    : connectionLabel(item)}
+                </option>
+              ))}
+            </select>
+            <span class="hint">
+              O visitante sai do seu site e faz uma busca que inclui imóveis de outros anunciantes.
+            </span>
+          </div>
+          {chosen ? (
+            <p class="small t2" data-assistant-situation safe>
+              {assistantSituation(chosen)}
+            </p>
+          ) : (
+            ""
+          )}
+          <p>
+            <button type="submit" class="btn btn-secondary btn-sm">
+              Salvar o link
+            </button>
+          </p>
+        </form>
+      )}
+    </div>
+  );
+}
+
 /**
  * Os marketplaces na tela (ADR-004, #27; ADR-019, #331): as conexões ativas,
  * cada uma com o botão de desligar, as encerradas, o início pelo endereço e a
@@ -561,6 +682,7 @@ export function MarketplaceSection({
   address,
   addressError,
   starting,
+  assistant,
 }: {
   connections: readonly MarketplaceConnection[];
   ended: readonly EndedConnection[];
@@ -572,6 +694,8 @@ export function MarketplaceSection({
   addressError?: string | undefined;
   /** Quantas ofertas um marketplace novo recebe (ponto de partida); undefined sem ofertas. */
   starting?: number | undefined;
+  /** Conexão cujo assistente o site mostra (#302), ou null. */
+  assistant: string | null;
 }): JSX.Element {
   const atLimit = connections.length >= MAX_MARKETPLACE_CONNECTIONS;
   return (
@@ -582,6 +706,7 @@ export function MarketplaceSection({
       </p>
       <ConnectionList connections={connections} csrf={csrf} destinations={destinations} />
       <EndedList ended={ended} csrf={csrf} />
+      <AssistantLinkForm connections={connections} chosenId={assistant} csrf={csrf} />
       <p class="hint" data-connection-count safe>
         {`${connections.length} de ${MAX_MARKETPLACE_CONNECTIONS} conexões.`}
       </p>
@@ -681,6 +806,7 @@ export const marketplacePanelRoutes: FastifyPluginAsyncTypebox<
     secret,
     render,
     fetchStatus = statusFetcher(safeFetchJson, true),
+    fetchDocument = clientDocumentFetcher(safeFetchJson, true),
     fetchDiscovery = (url) =>
       safeFetchJson(url, {
         production: true,
@@ -689,7 +815,7 @@ export const marketplacePanelRoutes: FastifyPluginAsyncTypebox<
       }),
   },
 ) => {
-  const statusDeps = { db, secret, fetchStatus, log: app.log };
+  const statusDeps = { db, secret, fetchStatus, fetchDocument, log: app.log };
 
   const back = (aviso: string) => `${DESTINATIONS_PANEL_PATH}?aviso=${aviso}`;
 
@@ -813,6 +939,23 @@ export const marketplacePanelRoutes: FastifyPluginAsyncTypebox<
       return reply.redirect(back("dispensada"), 303);
     },
   );
+
+  // Link do assistente no site (#302): grava só a escolha; vale no acesso seguinte.
+  app.post("/assistente", { schema: { body: AssistantBody } }, async (request, reply) => {
+    const id = request.body.assistente;
+    if (id === "") {
+      await chooseAssistantConnection(db, null);
+      return reply.redirect(back("assistente-oculto"), 303);
+    }
+    const connection = await findActive(id);
+    // Salvar de novo a escolhida vale mesmo que ela tenha parado de informar o endereço.
+    const allowed =
+      connection && (connection.declaresAssistant || id === (await chosenAssistantConnection(db)));
+    if (!allowed) return reply.redirect(back("assistente-indisponivel"), 303);
+    await chooseAssistantConnection(db, id);
+    request.log.info("marketplace: link do assistente escolhido");
+    return reply.redirect(back("assistente-escolhido"), 303);
+  });
 
   app.post("/ofertas", { schema: { body: SharingBody } }, async (request, reply) => {
     const { oferta, enviar = [] } = request.body;
