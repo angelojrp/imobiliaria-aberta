@@ -14,19 +14,26 @@ import {
   okKeep,
   Section,
 } from "../../views/forms.js";
-import { Chip, PanelHead, PanelPage, panelShell } from "../../views/panel.js";
+import {
+  AGENTS_PANEL_PATH,
+  Chip,
+  DESTINATIONS_PANEL_PATH,
+  PanelHead,
+  PanelPage,
+  panelShell,
+} from "../../views/panel.js";
 import { SharingForm, sharingRows } from "../../views/sharing.js";
 import { assetUrl } from "../assets.js";
 import { requireOwner } from "./context.js";
 import { COPY_SCRIPT } from "./google.js";
 import { SharingBody, saveAgentSharing } from "./sharing.js";
 
-export const AGENTS_PANEL_PATH = "/painel/agentes";
-
 const NOTICES: Record<string, NoticeMessage> = {
   ligado: okKeep("Acesso ligado. Agentes de IA já podem consultar as ofertas marcadas."),
   desligado: ok("Acesso desligado. O endereço deixou de responder."),
-  salva: ok("Escolha salva. Vale já na próxima consulta."),
+  salva: ok(
+    "Escolha salva. Vale já na próxima consulta ao site e, nos marketplaces que respondem a agentes, na próxima leitura das ofertas.",
+  ),
 };
 
 const Query = Type.Object(
@@ -43,7 +50,9 @@ const ToggleBody = Type.Object(
 
 /**
  * Tela "Agentes de IA" (/painel/agentes, ADR-018, #30), só do dono: liga e
- * desliga as consultas por MCP e escolhe as ofertas que ficam de fora.
+ * desliga as consultas por MCP e escolhe as ofertas que ficam de fora. O botão
+ * vale só para este site; a escolha por oferta, também para os marketplaces
+ * autorizados a responder a agentes (ADR-026 §3, #402).
  */
 export const agentPanelRoutes: FastifyPluginAsyncTypebox<{
   db: Database;
@@ -100,6 +109,12 @@ export const agentPanelRoutes: FastifyPluginAsyncTypebox<{
             as ofertas publicadas, disponíveis e marcadas abaixo, e os contatos do site. Nunca veem
             interessados, visitas, proprietários, observações nem o endereço oculto.
           </p>
+          <p class="small t2" data-agents-scope>
+            Este botão vale só para as consultas ao seu site. Um marketplace que responde a agentes
+            de IA segue a autorização que você deu ao conectá-lo, mesmo com o acesso desligado aqui.
+            Veja cada conexão em{" "}
+            <a href={`${DESTINATIONS_PANEL_PATH}#marketplaces`}>Portais e marketplaces</a>.
+          </p>
           {enabled ? (
             <p class="row" data-copy>
               <input
@@ -124,8 +139,10 @@ export const agentPanelRoutes: FastifyPluginAsyncTypebox<{
         </Section>
         <Section title="Ofertas" id="ofertas">
           <p class="small t2">
-            Toda oferta nova já vem marcada. Desmarcar vale só para esta consulta: o anúncio
-            continua no site, onde buscadores e agentes podem ler a página.
+            Toda oferta nova já vem marcada. A escolha vale para as consultas ao seu site e para
+            todos os marketplaces conectados que respondem a agentes de IA. A oferta desmarcada
+            continua nas páginas desses marketplaces e no seu site, onde buscadores e agentes podem
+            ler o anúncio.
           </p>
           <SharingForm
             action={`${AGENTS_PANEL_PATH}/ofertas`}

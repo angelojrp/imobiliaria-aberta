@@ -159,18 +159,25 @@ let connectionToken = "";
 let neighborhoodId = "";
 
 /** Conexão por OAuth, com ou sem o aviso; devolve o id. */
-async function connect(webhookEndpoint: string | null = WEBHOOK) {
+async function connect(
+  webhookEndpoint: string | null = WEBHOOK,
+  { origin = MARKETPLACE, agents = false } = {},
+) {
   const result = await activateConnectionKey(
     db,
     generateToken(),
     {
       kind: "oauth",
       name: "Marketplace Exemplo",
-      origin: MARKETPLACE,
+      origin,
       details: {
         clientId: `${MARKETPLACE}/oauth/client.json`,
         policyUri: `${MARKETPLACE}/privacidade`,
-        capabilities: webhookEndpoint ? ["feed.read", "feed.notify"] : ["feed.read"],
+        capabilities: [
+          "feed.read",
+          ...(webhookEndpoint ? ["feed.notify"] : []),
+          ...(agents ? ["agents.search"] : []),
+        ],
         statusEndpoint: `${MARKETPLACE}/api/conexoes/status`,
         webhookEndpoint,
         connectionToken,
@@ -257,6 +264,67 @@ describe("avisos explícitos (#375)", () => {
     expect(await hasNotifiableConnection(db)).toBe(false);
     await recordOfferChanges(db, [offerId]);
     await markCatalogReset(db);
+    expect(await db.select().from(feedOfferChanges)).toEqual([]);
+  });
+
+  it("ocultar e liberar para agentes avisa o marketplace que responde a agentes (#402)", async () => {
+    const { offerId } = await publishedListing();
+    const other = await publishedListing("Casa que não muda");
+    const id = await connect(WEBHOOK, { agents: true });
+    const shown = [offerId, other.offerId];
+    const before = await db.select().from(offers).where(eq(offers.id, offerId));
+
+    await saveAgentSharing(db, shown, [other.offerId]);
+    expect((await connection(id)).noticeDueAt).not.toBeNull();
+    expect(await dispatchLater()).toEqual(["delivered"]);
+    expect(types()).toEqual(["offers.changed"]);
+    // Só a que mudou; ela continua no feed, com a marca.
+    expect(offerIdsOf(sent[0]?.notice)).toEqual([offerId]);
+    expect(await lookup(id, offerId)).toMatchObject([{ id: offerId, shareWithAgents: false }]);
+    expect(await lookup(id, other.offerId)).toMatchObject([{ shareWithAgents: true }]);
+    // É uma escolha do dono, não uma mudança do anúncio.
+    const [after] = await db.select().from(offers).where(eq(offers.id, offerId));
+    expect(after?.updatedAt).toEqual(before[0]?.updatedAt);
+
+    // Salvar a mesma escolha não gera outro aviso.
+    await db.delete(feedOfferChanges);
+    await saveAgentSharing(db, shown, [other.offerId]);
+    expect(await db.select().from(feedOfferChanges)).toEqual([]);
+    expect((await connection(id)).noticeDueAt).toBeNull();
+
+    await saveAgentSharing(db, shown, shown);
+    expect(await dispatchLater()).toEqual(["delivered"]);
+    expect(offerIdsOf(sent.at(-1)?.notice)).toEqual([offerId]);
+    expect(await lookup(id, offerId)).toMatchObject([{ shareWithAgents: true }]);
+  });
+
+  it("a conexão sem a capacidade pode receber o id, mas o feed dela não muda (#402)", async () => {
+    const { offerId } = await publishedListing();
+    await connect(WEBHOOK, { agents: true });
+    const origin = "https://vitrine.exemplo.test";
+    const plain = await connect(`${origin}/api/conexoes/avisos`, { origin });
+    const before = await lookup(plain, offerId);
+    await saveAgentSharing(db, [offerId], []);
+    expect(await dispatchLater()).toEqual(["delivered", "delivered"]);
+    expect(sent.map((item) => offerIdsOf(item.notice))).toEqual([[offerId], [offerId]]);
+    expect(await lookup(plain, offerId)).toEqual(before);
+    expect(before[0]).not.toHaveProperty("shareWithAgents");
+  });
+
+  it("a conexão para agentes fora da seleção ou sem aviso não recebe o id (#402)", async () => {
+    const { offerId } = await publishedListing();
+    const id = await connect(WEBHOOK, { agents: true });
+    await saveDestinationChoice(db, id, [{ shared: false, offerIds: [offerId] }]);
+    expect(await dispatchLater()).toEqual(["delivered"]);
+    const since = new Date(Date.now() + 1);
+    await pause();
+    await saveAgentSharing(db, [offerId], []);
+    expect(await changedOffersSince(db, id, since)).toEqual([]);
+
+    await db.delete(feedOfferChanges);
+    await db.delete(marketplaceConnections);
+    await connect(null, { agents: true });
+    await saveAgentSharing(db, [offerId], [offerId]);
     expect(await db.select().from(feedOfferChanges)).toEqual([]);
   });
 
@@ -692,8 +760,8 @@ const REGISTRY: Record<string, Coverage> = {
   },
 
   "src/routes/panel/sharing.ts#saveAgentSharing": {
-    kind: "invisible",
-    reason: "os agentes de IA não leem o feed do marketplace",
+    kind: "changes",
+    run: (f) => saveAgentSharing(db, [f.offerId], []),
   },
   [`${S}#setStartingPoint`]: {
     kind: "invisible",
@@ -800,7 +868,8 @@ describe("rede de segurança: toda escrita nas tabelas do feed tem aviso (#375)"
     if (coverage.kind === "changes") {
       it(`${key}: a oferta entra no próximo aviso`, async () => {
         const fixture = await publishedListing();
-        const id = await connect();
+        // Autorizada para agentes: só ela tem no feed a marca de saveAgentSharing.
+        const id = await connect(WEBHOOK, { agents: true });
         await coverage.prepare?.(fixture);
         await pause();
         const since = new Date();

@@ -1,6 +1,7 @@
 import { and, eq, inArray, isNotNull, isNull, sql } from "drizzle-orm";
 import type { Database } from "../db/client.js";
 import { feedOfferChanges, marketplaceConnections, offers } from "../db/schema.js";
+import { answersAgents } from "./capabilities.js";
 import { NOTICE_MAX_DELAY_SECONDS, NOTICE_QUIET_SECONDS } from "./protocol.js";
 
 /**
@@ -17,7 +18,8 @@ import { NOTICE_MAX_DELAY_SECONDS, NOTICE_QUIET_SECONDS } from "./protocol.js";
  *   conexões sem mudar essas datas (oferta apagada, município ou bairro antigo
  *   ligado à lista) entra por feed_offer_changes. A oferta marcada ou
  *   desmarcada numa conexão não passa por aqui: o aviso dela lê a data da
- *   escolha (src/destinations/selection.ts, #398).
+ *   escolha (src/destinations/selection.ts, #398). A escolha sobre agentes de
+ *   IA vale para todas as conexões, então passa por aqui (recordAgentChoice).
  * - **Avisos sem ids**: markCatalogReset (importação, migração) e
  *   markAdvertiserChanged (identidade do site). connection.revoked é marcado por
  *   revokeConnection (src/marketplace/credentials.ts).
@@ -108,6 +110,29 @@ export async function recordOfferChanges(
       .onDuplicateKeyUpdate({ set: { changedAt: now } });
   }
   await markNoticePending(db, now);
+}
+
+/**
+ * recordOfferChanges para as ofertas liberadas ou ocultadas dos agentes de IA
+ * (ADR-026, #402). Só a conexão autorizada para agentes recebe a marca no feed:
+ * sem nenhuma com aviso, o feed de ninguém mudou, e nada é gravado. Havendo uma,
+ * as outras conexões com aviso também recebem o id, porque feed_offer_changes
+ * vale para todas; elas leem a oferta como estava.
+ */
+export async function recordAgentChoice(
+  db: Writer,
+  offerIds: readonly string[],
+  now: Date = new Date(),
+): Promise<void> {
+  if (offerIds.length === 0) return;
+  const connections = await db
+    .select({
+      connectedVia: marketplaceConnections.connectedVia,
+      capabilities: marketplaceConnections.capabilities,
+    })
+    .from(marketplaceConnections)
+    .where(notifiable());
+  if (connections.some(answersAgents)) await recordOfferChanges(db, offerIds, now);
 }
 
 /** recordOfferChanges para as ofertas dos imóveis. */

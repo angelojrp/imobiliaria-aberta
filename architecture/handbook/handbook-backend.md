@@ -317,7 +317,7 @@ Use em toda mudança que envolva autenticação, formulários, upload, dados pes
 - [ ] Mesma recusa para a oferta oculta, fora do ar e inexistente.
 - [ ] Nenhuma ferramenta enumera o catálogo: busca com filtro obrigatório e teto de resultados, limites por IP e global, e o link do anúncio em cada oferta (#334).
 - [ ] Experimento de WebMCP (#295): 404 sem `WEBMCP_EXPERIMENTAL` ou com o acesso desligado; sem cookies; mesma escolha do dono por oferta ([§8.11](#811-consultas-de-agentes-de-ia-30)).
-- [ ] Marketplaces que respondem a agentes ([ADR-026](../../docs/adr/adr-026-ofertas-a-agentes-por-marketplaces.md), a implementar na #402): `shareWithAgents` só para a conexão cujo último consentimento trouxe `agents.search` e mostrou o aviso; ausente nas outras; a oferta oculta vai com `false`, e a mudança da escolha gera aviso ([§8.5](#ofertas-a-agentes-de-ia-por-marketplaces-adr-026)).
+- [ ] Marketplaces que respondem a agentes ([ADR-026](../../docs/adr/adr-026-ofertas-a-agentes-por-marketplaces.md)): `shareWithAgents` só para a conexão cujo último consentimento trouxe `agents.search` e mostrou o aviso; ausente nas outras; a oferta oculta vai com `false`, e a mudança da escolha gera aviso ([§8.5](#ofertas-a-agentes-de-ia-por-marketplaces-adr-026)).
 - [ ] `assistant_uri` (a implementar na #302): só `https` e só como link, sem credencial nem conteúdo carregado dele.
 
 **Site de demonstração ([ADR-017](../../docs/adr/adr-017-site-de-demonstracao.md))**: só com `DEMO_MODE`. Operação no [handbook de infra](handbook-infra.md#8-site-de-demonstração).
@@ -668,11 +668,16 @@ Regras e porquê no [ADR-026](../../docs/adr/adr-026-ofertas-a-agentes-por-marke
 | Capacidade `agents.search` (`AGENTS_SEARCH_CAPABILITY`) e `assistant_uri` nos schemas | [`src/marketplace/protocol.ts`](../../src/marketplace/protocol.ts) | Feito (#401) |
 | `shareWithAgents` no contrato do feed 2.2 | [`src/marketplace/contract.ts`](../../src/marketplace/contract.ts) | Feito (#401) |
 | Ferramenta, entrada e resposta da busca | [`src/marketplace/agent-search.ts`](../../src/marketplace/agent-search.ts) | Feito (#401) |
-| Capacidade guardada na conexão, aviso no consentimento, marca preenchida no feed, aviso de mudança e painel | — | **Falta (#402)** |
+| Conexão autorizada para agentes (`answersAgents`, `connectionAnswersAgents`) | [`src/marketplace/capabilities.ts`](../../src/marketplace/capabilities.ts) | Feito (#402) |
+| Marca preenchida no feed (`feedOffer`) | [`src/marketplace/feed.ts`](../../src/marketplace/feed.ts) | Feito (#402) |
+| Aviso no consentimento, com a contagem | [`src/views/marketplace-consent.tsx`](../../src/views/marketplace-consent.tsx) e [`src/routes/oauth.tsx`](../../src/routes/oauth.tsx) | Feito (#402) |
+| Aviso de mudança da escolha (`recordAgentChoice`, chamado por `saveAgentSharing`) | [`src/marketplace/notice-marks.ts`](../../src/marketplace/notice-marks.ts) e [`src/routes/panel/sharing.ts`](../../src/routes/panel/sharing.ts) | Feito (#402) |
+| Estado por conexão (`AgentsDetail`) e alcance do botão na tela Agentes de IA | [`src/routes/panel/marketplace.tsx`](../../src/routes/panel/marketplace.tsx) e [`src/routes/panel/agents.tsx`](../../src/routes/panel/agents.tsx) | Feito (#402) |
 | Link do assistente no site | — | **Falta (#302)** |
 
-- **Faça (#402):** acrescente `agents.search` a `KNOWN_CAPABILITIES` no mesmo PR do aviso no consentimento, nunca antes. Um teste trava isso hoje; troque-o pelo teste do consentimento.
-- **Faça (#402):** preencha `shareWithAgents` a partir das capacidades da conexão dona da chave, e omita o campo para as outras. Ele entra na montagem do feed, e não em `publicOfferData`, que também serve ao `/mcp`.
+- **Faça:** trate `agents.search` guardada na conexão como autorização do dono. Ela só é gravada na troca do código, depois do consentimento com o aviso. Nenhum outro caminho (status, releitura do documento, migração) pode acrescentá-la.
+- **Faça:** decida por `answersAgents` se uma conexão pode entregar ofertas a agentes. `shareWithAgents` entra em `feedOffer`, e não em `publicOfferData`, que também serve ao `/mcp`.
+- **Faça:** grave a escolha sobre agentes só por `saveAgentSharing`. Ela avisa as ofertas que mudaram de fato e não toca `updated_at`.
 - **Faça:** depois de mudar `agent-search.ts`, rode `npm run marketplace:schema` e ajuste o guia e os exemplos. [`test/marketplace-agent-search.test.ts`](../../test/marketplace-agent-search.test.ts) falha se algum ficar diferente.
 - **Não faça:** mande `false` a uma conexão sem a capacidade para dizer "não autorizado". O campo ausente já diz isso, e o feed dela não deve mudar.
 - **Não faça:** ligue a marca a `agents.enabled`. O botão da tela Agentes de IA é só das consultas do próprio site (`/mcp` e o experimento de WebMCP).
@@ -890,7 +895,7 @@ Regras e porquê no [ADR-024](../../docs/adr/adr-024-destinos-de-divulgacao.md);
 - **Faça:** calcule a pendência e a contagem pelo formato do destino, com a mesma função que monta o feed. No VRSync, a unidade é o anúncio (`Listing`), não a oferta.
 - **Faça:** registre a ação nova de um destino dentro de `destinationPanelRoutes`, que exige o dono, e volte para `/painel/destinos` (a escolha de ofertas volta para a tela do destino).
 - **Faça:** grave a escolha de um destino só por `saveDestinationChoice`, que confere que ele continua ligado dentro da trava. O ponto de partida (`saveStartingPoint`) não muda destino que já existe. Não mude o redirecionamento de `/painel/marketplace?voltou=1`: ele faz parte do contrato publicado da conexão.
-- **Não faça:** grave marcação ou desmarcação em `feed_offer_changes`: a mudança de uma conexão avisaria todas.
+- **Não faça:** grave marcação ou desmarcação de um destino em `feed_offer_changes`: a mudança de uma conexão avisaria todas. A escolha sobre agentes de IA passa por lá porque não é de uma conexão (`recordAgentChoice`).
 - **Não faça:** apague linhas de `marketplace_credentials` ou de `portal_feed_keys` ao desligar ou ao tirar da lista: `destination_offers` não tem chave estrangeira para elas, e a seleção guardada depende da conexão.
 - **Não faça:** mude o XML VRSync, o contrato do feed v2, `features.portals` ou a versão da exportação por causa da seleção por destino.
 

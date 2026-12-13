@@ -119,6 +119,8 @@ interface NavItem {
 
 /** Tela Portais e marketplaces (#321). */
 export const DESTINATIONS_PANEL_PATH = "/painel/destinos";
+/** Tela Agentes de IA (#30). */
+export const AGENTS_PANEL_PATH = "/painel/agentes";
 
 /**
  * Menu do painel (#249): a rotina em grupos e, no rodapé, o que se usa pouco.

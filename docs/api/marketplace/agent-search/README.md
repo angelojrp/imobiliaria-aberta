@@ -2,7 +2,7 @@
 
 Contrato da busca que um **marketplace** oferece a agentes de IA com as ofertas dos sites conectados a ele. Basta, com o [protocolo de conexão](../README.md) e o [guia do feed](../../README.md), para implementar a busca sem ler o código da instalação. As decisões e os motivos estão no [ADR-026](../../../adr/adr-026-ofertas-a-agentes-por-marketplaces.md).
 
-> **Situação.** Contrato proposto na #401. O lado da instalação (a marca no feed, o consentimento e o painel) entra na #402. Até lá, nenhuma oferta vem com a marca, e a busca de um marketplace aderente fica vazia.
+> **Situação.** Contrato proposto na #401. O lado da instalação (a marca no feed, o consentimento e o painel) existe desde a #402. De uma instalação anterior, nenhuma oferta vem com a marca, e nenhuma pode ir a agentes.
 
 É **opcional**. Um marketplace que não declara a capacidade `agents.search` continua compatível e não muda nada. Cada operador publica a própria busca, no próprio domínio, e não há marketplace fixo neste contrato.
 

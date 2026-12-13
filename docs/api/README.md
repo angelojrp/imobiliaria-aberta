@@ -349,7 +349,7 @@ Os portais que leem o [VRSync](vrsync/README.md) seguem a mesma regra: cada um t
 
 ## Marca para agentes de IA
 
-> Contrato da 2.2, proposto na #401 ([ADR-026](../adr/adr-026-ofertas-a-agentes-por-marketplaces.md)). A instalação ainda não manda o campo: ele entra na #402, junto com o aviso no consentimento.
+> Desde a 2.2 (#401 e #402, [ADR-026](../adr/adr-026-ofertas-a-agentes-por-marketplaces.md)).
 
 O dono do site pode ocultar uma oferta dos agentes de IA e continuar a divulgá-la. A oferta **continua no feed**, com a marca `shareWithAgents`:
 
@@ -360,7 +360,7 @@ O dono do site pode ocultar uma oferta dos agentes de IA e continuar a divulgá-
 | ausente | A instalação é anterior à 2.2, ou a conexão não foi autorizada para agentes. | O mesmo que `false`. |
 
 - O campo só vem, em todas as ofertas, para a conexão cujo último consentimento trouxe a capacidade [`agents.search`](marketplace/README.md#busca-por-agentes-de-ia). As outras conexões leem o feed como antes.
-- Mudar a escolha gera `offers.changed` com o id da oferta, e a [busca por ids](#busca-por-ids) traz a marca nova.
+- Mudar a escolha gera `offers.changed` com o id da oferta, e a [busca por ids](#busca-por-ids) traz a marca nova. O `updatedAt` da oferta não muda: não o use para decidir se a marca precisa ser gravada. Uma conexão sem a capacidade também pode receber esse id, e a busca volta com a oferta como estava.
 - A marca não diz nada sobre a página do anúncio, que continua pública no site.
 
 O exemplo da [busca por ids](#busca-por-ids) é o de uma conexão autorizada para agentes. O que o marketplace precisa fazer com a marca está no [contrato da busca](marketplace/agent-search/README.md#quais-ofertas-podem-sair).

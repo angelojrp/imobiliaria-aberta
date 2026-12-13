@@ -2,7 +2,7 @@
 
 Esta especificação descreve como um **marketplace** se conecta a uma instalação da Imobiliária Aberta para ler o feed de ofertas e como recebe dela o aviso de mudança. Ela basta, com o [guia do feed](../README.md), para implementar o lado do marketplace sem ler o código da instalação. As decisões e os motivos estão no [ADR-019](../../adr/adr-019-conexao-a-marketplaces-por-oauth.md) e, para o aviso de mudança e o feed v2, no [ADR-023](../../adr/adr-023-feed-do-marketplace-v2.md).
 
-> **Situação.** Versão 1, proposta na #329. A instalação guarda várias conexões, cada uma com a própria chave (#331), e é servidor de autorização: metadados, consentimento, token e revogação (#323). A instalação consulta o [status](#status-da-conexão) da aprovação (#332) e o dono pode começar a conexão pelo painel, pela [descoberta](#descoberta-do-marketplace) do marketplace (#333). A conexão por redirecionamento da #206 foi removida; além do OAuth, a instalação oferece só a conexão manual, descrita no [guia do feed](../README.md#conectar). O [aviso de mudança](#aviso-de-mudança) foi proposto na #372, com o feed v2; a instalação o envia desde a #374, com os avisos explícitos (`advertiser.changed`, `catalog.reset` e `connection.revoked`) desde a #375. A [busca por agentes de IA](#busca-por-agentes-de-ia) foi proposta na #401 e ainda **não** está na instalação: a marca no feed e o consentimento entram na #402, e o link do assistente, na #302.
+> **Situação.** Versão 1, proposta na #329. A instalação guarda várias conexões, cada uma com a própria chave (#331), e é servidor de autorização: metadados, consentimento, token e revogação (#323). A instalação consulta o [status](#status-da-conexão) da aprovação (#332) e o dono pode começar a conexão pelo painel, pela [descoberta](#descoberta-do-marketplace) do marketplace (#333). A conexão por redirecionamento da #206 foi removida; além do OAuth, a instalação oferece só a conexão manual, descrita no [guia do feed](../README.md#conectar). O [aviso de mudança](#aviso-de-mudança) foi proposto na #372, com o feed v2; a instalação o envia desde a #374, com os avisos explícitos (`advertiser.changed`, `catalog.reset` e `connection.revoked`) desde a #375. A [busca por agentes de IA](#busca-por-agentes-de-ia) foi proposta na #401; a marca no feed, o aviso no consentimento e o aviso de mudança da escolha estão na instalação desde a #402, e o link do assistente entra na #302.
 
 Neste documento, **precisa** indica obrigação, **recomenda-se** indica uma prática que só deve ser diferente com motivo, e **pode** indica uma opção.
 
@@ -247,7 +247,7 @@ A instalação:
 
 1. exige o **dono** logado. Quem não está logado entra (passkey, link por e-mail ou Google) e volta ao pedido. Outra pessoa da equipe vê uma recusa, e o navegador não volta ao marketplace;
 2. busca o documento do `client_id` e o confere: esquema, `client_id` idêntico ao endereço, origens, versão do protocolo, `redirect_uri` idêntico a um dos `redirect_uris` e `scope` contido no do documento;
-3. mostra a tela de consentimento: o nome (marcado como informado pelo marketplace), a **origem em destaque**, a região, a política de privacidade, o que será lido (as ofertas marcadas para divulgação, com a quantidade) e a regra de exibição: quando e como as ofertas aparecem é decisão do marketplace. Se o documento declara `agents.search`, mostra também o [aviso sobre agentes de IA](#consentimento-para-agentes) (a partir da #402);
+3. mostra a tela de consentimento: o nome (marcado como informado pelo marketplace), a **origem em destaque**, a região, a política de privacidade, o que será lido (as ofertas marcadas para divulgação, com a quantidade) e a regra de exibição: quando e como as ofertas aparecem é decisão do marketplace. Se o documento declara `agents.search`, mostra também o [aviso sobre agentes de IA](#consentimento-para-agentes);
 4. se já há conexão com a mesma origem, avisa que autorizar troca a chave dela;
 5. se a origem é nova e o site já tem 10 conexões, explica o limite e só deixa recusar.
 
@@ -525,7 +525,7 @@ O aviso **nunca leva a chave do feed** nem dado de oferta. A instalação ignora
 
 | `type` | Quando a instalação manda | O que o marketplace faz |
 | --- | --- | --- |
-| `offers.changed` | Ofertas criadas, editadas, retiradas, despublicadas, desmarcadas para divulgação ou apagadas. | Busca os `offerIds` pela [busca por ids](../README.md#busca-por-ids): publica ou atualiza o que voltou e retira o que não voltou. |
+| `offers.changed` | Ofertas criadas, editadas, retiradas, despublicadas, desmarcadas para divulgação ou apagadas, ou com a [escolha sobre agentes de IA](#busca-por-agentes-de-ia) mudada. | Busca os `offerIds` pela [busca por ids](../README.md#busca-por-ids): publica ou atualiza o que voltou e retira o que não voltou. |
 | `advertiser.changed` | O bloco `advertiser` mudou: nome, endereço do site, CRECI, WhatsApp ou e-mail. | Lê uma página do feed (por exemplo, `limit=1`) e atualiza o anunciante. |
 | `connection.revoked` | O dono desligou a conexão no painel. | Lê o feed. **Só com `401`** retira as ofertas do site e encerra a conexão; com `200`, ignora o aviso. |
 | `catalog.reset` | Muita coisa mudou de uma vez: importação de dados (inclusive a restauração de uma exportação), atualização da instalação que mudou o banco ou mudanças demais para listar. | Faz a [leitura completa](../README.md#leitura-completa). |
@@ -556,7 +556,7 @@ Um aviso falso, repetido ou fora de ordem só provoca buscas, limitadas pelo lim
 
 ## Busca por agentes de IA
 
-> Proposta na #401. A instalação ainda ignora a capacidade: o consentimento e a marca no feed entram na #402.
+> Proposta na #401 e implementada na instalação na #402. Uma instalação anterior ignora a capacidade: o consentimento dela não mostra o aviso, e o feed vem sem a marca. O `assistant_uri` ainda não é usado (#302).
 
 Um marketplace pode oferecer a própria busca a agentes de IA, como um plugin num assistente. A capacidade `agents.search` é **opcional**: sem ela, nada muda na conexão, no feed nem no consentimento, e o marketplace **não pode** entregar ofertas a agentes. O que ela obriga, a ferramenta, a resposta e as regras de exibição estão no [contrato da busca](agent-search/README.md). As decisões e os motivos estão no [ADR-026](../../adr/adr-026-ofertas-a-agentes-por-marketplaces.md).
 
@@ -587,6 +587,8 @@ O marketplace acrescenta `agents.search` a `imobiliaria_aberta.capabilities`, no
 Quando o documento declara `agents.search`, a tela de consentimento mostra este aviso, com as quantidades da conexão:
 
 > **Este marketplace também responde a agentes de IA.** As ofertas que você liberou para agentes (18 das 20 que vão para ele) poderão aparecer em respostas de assistentes, com o seu nome e o link do anúncio. As outras 2 ficam só nas páginas do marketplace. Você muda a escolha de cada oferta em Agentes de IA. O botão que liga o acesso ao seu site não vale para este marketplace.
+
+O texto se ajusta quando todas as ofertas estão liberadas, quando nenhuma está e quando só uma ou nenhuma vai para o marketplace.
 
 A autorização cobre a capacidade porque o dono viu o aviso. Por isso:
 

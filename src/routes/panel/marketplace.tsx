@@ -46,6 +46,7 @@ import {
 } from "../../views/forms.js";
 import { Icon } from "../../views/icons.js";
 import {
+  AGENTS_PANEL_PATH,
   Chip,
   type Confirmation,
   ConfirmContent,
@@ -310,6 +311,24 @@ function NoticeDetail({
 }
 
 /**
+ * Se o marketplace entrega ofertas a agentes de IA (ADR-026, #402), pelo último
+ * consentimento. O que passou a declarar a capacidade depois dele fica como não
+ * autorizado até o dono autorizar de novo.
+ */
+function AgentsDetail({ connection }: { connection: MarketplaceConnection }): JSX.Element {
+  return connection.answersAgents ? (
+    <p class="small t2" data-agents="sim">
+      Responde a agentes de IA com as ofertas liberadas em{" "}
+      <a href={AGENTS_PANEL_PATH}>Agentes de IA</a>.
+    </p>
+  ) : (
+    <p class="small t2" data-agents="nao">
+      Sem autorização para entregar ofertas a agentes de IA.
+    </p>
+  );
+}
+
+/**
  * Conexão de antes da atualização (migrada): continua lendo as ofertas, mas
  * não informa o status da aprovação. Sugere reconectar pelo marketplace
  * (#333). Com a origem conhecida, o botão leva direto a ele; a troca da chave
@@ -408,6 +427,7 @@ export function ConnectionList({
               </span>
               <StatusDetail connection={connection} />
               <NoticeDetail connection={connection} now={now} />
+              <AgentsDetail connection={connection} />
               <ReconnectHint connection={connection} csrf={csrf} />
               {destinations ? (
                 <span class="row">

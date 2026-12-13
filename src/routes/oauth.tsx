@@ -33,6 +33,7 @@ import {
 } from "../marketplace/client-metadata.js";
 import { listConnections } from "../marketplace/credentials.js";
 import {
+  AGENTS_SEARCH_CAPABILITY,
   AUTHORIZATION_SERVER_METADATA_PATH,
   AUTHORIZE_PATH,
   CONNECTION_TOKEN_PARAM,
@@ -287,6 +288,9 @@ export const oauthRoutes: FastifyPluginAsyncTypebox<OAuthRoutesOptions> = async 
       policyUri: pending.client.policyUri,
       region,
       offers: offers.length,
+      agentOffers: pending.client.capabilities.includes(AGENTS_SEARCH_CAPABILITY)
+        ? offers.filter((offer) => offer.shareWithAgents).length
+        : null,
       recovering: "stored" in selection,
       replacing,
       atLimit: !replacing && connections.length >= MAX_MARKETPLACE_CONNECTIONS,
