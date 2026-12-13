@@ -3,9 +3,10 @@ import type { ExternalRedirectTexts } from "./external-redirect.js";
 import { CsrfField } from "./forms.js";
 import { Icon } from "./icons.js";
 import { Layout } from "./layout.js";
+import { AGENTS_PANEL_PATH, DESTINATIONS_PANEL_PATH } from "./panel.js";
 
-/** Tela "Marketplace" do painel, onde o dono vê e desliga as conexões. */
-const MARKETPLACE_PANEL = "/painel/marketplace";
+/** Tela do painel onde o dono vê e desliga as conexões. */
+const MARKETPLACE_PANEL = `${DESTINATIONS_PANEL_PATH}#marketplaces`;
 
 /** Volta ao marketplace depois da decisão (código ou recusa). */
 export const MARKETPLACE_RETURN: ExternalRedirectTexts = {
@@ -25,8 +26,15 @@ export interface ConsentView {
   policyUri: string;
   /** Região descrita em texto, ou null quando o marketplace não informou. */
   region: string | null;
-  /** Ofertas que o feed entrega hoje (publicadas, disponíveis e marcadas). */
+  /** Ofertas que este marketplace vai receber: publicadas, disponíveis e na seleção dele (#398). */
   offers: number;
+  /**
+   * Das `offers`, quantas o dono liberou para agentes de IA; null quando o
+   * marketplace não declara agents.search, e a tela não fala de agentes.
+   */
+  agentOffers: number | null;
+  /** O marketplace já esteve conectado: a escolha de ofertas de antes volta a valer. */
+  recovering: boolean;
   /** Já há conexão com esta origem: autorizar troca a chave dela. */
   replacing: boolean;
   /** Origem nova e 10 conexões ativas: só dá para recusar. */
@@ -38,6 +46,27 @@ function offersText(total: number): string {
   return total === 1
     ? "1 oferta marcada para divulgação está no site agora."
     : `${total} ofertas marcadas para divulgação estão no site agora.`;
+}
+
+/** Quais ofertas podem chegar a agentes por este marketplace (ADR-026 §4). */
+function agentOffersText(released: number, total: number): string {
+  if (total === 0) {
+    return "As ofertas liberadas para agentes poderão aparecer em respostas de assistentes, com o seu nome e o link do anúncio. Nenhuma oferta vai para ele agora.";
+  }
+  if (released === 0) {
+    return "Nenhuma oferta que vai para ele está liberada para agentes agora: todas ficam só nas páginas do marketplace. As que você liberar poderão aparecer em respostas de assistentes, com o seu nome e o link do anúncio.";
+  }
+  if (total === 1) {
+    return "A oferta que vai para ele está liberada para agentes e poderá aparecer em respostas de assistentes, com o seu nome e o link do anúncio.";
+  }
+  const hidden = total - released;
+  const rest =
+    hidden === 0
+      ? ""
+      : hidden === 1
+        ? " A outra fica só nas páginas do marketplace."
+        : ` As outras ${hidden} ficam só nas páginas do marketplace.`;
+  return `As ofertas que você liberou para agentes (${released} das ${total} que vão para ele) poderão aparecer em respostas de assistentes, com o seu nome e o link do anúncio.${rest}`;
 }
 
 /**
@@ -94,7 +123,7 @@ export function ConsentPage(view: ConsentView): JSX.Element {
               <span class="grow stack">
                 <b>O que o marketplace lê</b>
                 <span class="small t2" safe>
-                  {`${offersText(view.offers)} Vai só o que o anúncio mostra: nada do proprietário, dos contatos nem das observações.`}
+                  {`${offersText(view.offers)} ${view.recovering ? "A escolha de ofertas que você tinha feito para ele volta a valer. " : ""}Vai só o que o anúncio mostra: nada do proprietário, dos contatos nem das observações.`}
                 </span>
               </span>
             </li>
@@ -108,6 +137,24 @@ export function ConsentPage(view: ConsentView): JSX.Element {
                 </span>
               </span>
             </li>
+            {view.agentOffers === null ? (
+              ""
+            ) : (
+              <li data-consent-agents>
+                <Icon name="search" />
+                <span class="grow stack">
+                  <b>Este marketplace também responde a agentes de IA</b>
+                  <span class="small t2" safe>
+                    {agentOffersText(view.agentOffers, view.offers)}
+                  </span>
+                  <span class="small t2">
+                    Você muda a escolha de cada oferta em{" "}
+                    <a href={AGENTS_PANEL_PATH}>Agentes de IA</a>. O botão que liga o acesso ao seu
+                    site não vale para este marketplace.
+                  </span>
+                </span>
+              </li>
+            )}
             <li>
               <Icon name="map" />
               <span class="grow stack">
@@ -134,8 +181,8 @@ export function ConsentPage(view: ConsentView): JSX.Element {
             </li>
           </ul>
           <p class="small t2">
-            Você desliga a conexão quando quiser, em <a href={MARKETPLACE_PANEL}>Marketplace</a>, no
-            painel.
+            Você desliga a conexão quando quiser, em{" "}
+            <a href={MARKETPLACE_PANEL}>Portais e marketplaces</a>, no painel.
           </p>
           <form method="post" action={AUTHORIZE_PATH} class="stack">
             <CsrfField token={view.csrf} />
@@ -207,7 +254,7 @@ export function AuthorizeErrorPage({
           <p class="small t2">Nada foi enviado ao marketplace.</p>
           <div class="row">
             <a class="btn btn-secondary" href={MARKETPLACE_PANEL}>
-              Ir para Marketplace no painel
+              Ir para Portais e marketplaces no painel
             </a>
           </div>
         </div>

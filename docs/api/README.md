@@ -1,6 +1,6 @@
 # Feed do marketplace
 
-> O feed VRSync para os portais (#174) tem guia próprio: [`vrsync/`](vrsync/README.md). O formato da exportação dos dados do site (#25) está em [`site-export/`](site-export/README.md). O feed de Novidades que o site busca no projeto (#204) está em [`news-feed/`](news-feed/README.md). As consultas de agentes de IA por MCP (#30) estão em [`agents/`](agents/README.md). O envio das estatísticas anônimas da instalação (#205) está em [`install-stats/`](install-stats/README.md). O "Entrar com Google" pelo provedor de identidade (#37, #330) usa OpenID Connect, e o que o provedor precisa oferecer está no [ADR-003](../adr/adr-003-autenticacao-do-painel.md#o-que-o-provedor-de-identidade-precisa-oferecer). O provedor de identidade não é marketplace e não lê o feed.
+> O feed VRSync para os portais (#174) tem guia próprio: [`vrsync/`](vrsync/README.md). O formato da exportação dos dados do site (#25) está em [`site-export/`](site-export/README.md). O feed de Novidades que o site busca no projeto (#204) está em [`news-feed/`](news-feed/README.md). As consultas de agentes de IA por MCP (#30) estão em [`agents/`](agents/README.md), e a busca que um marketplace oferece a agentes (#401), em [`marketplace/agent-search/`](marketplace/agent-search/README.md). O envio das estatísticas anônimas da instalação (#205) está em [`install-stats/`](install-stats/README.md). O contrato da lista pública de imobiliárias (#416) está em [`agency-directory/`](agency-directory/README.md). O "Entrar com Google" pelo provedor de identidade (#37, #330) usa OpenID Connect, e o que o provedor precisa oferecer está no [ADR-003](../adr/adr-003-autenticacao-do-painel.md#o-que-o-provedor-de-identidade-precisa-oferecer). O provedor de identidade não é marketplace e não lê o feed.
 
 > **Conexão a vários marketplaces.** O protocolo de conexão pelo OAuth 2.0, com a instalação como servidor de autorização, está especificado em [`marketplace/`](marketplace/README.md) ([ADR-019](../adr/adr-019-conexao-a-marketplaces-por-oauth.md), #329). O marketplace se conecta com uma biblioteca comum de cliente OAuth 2.0, e a chave do feed é o token de acesso. O site guarda várias conexões, cada uma com a própria chave (#331).
 
@@ -20,6 +20,8 @@ Neste documento, **precisa** indica obrigação, **recomenda-se** indica uma pr�
 - [Reconciliação](#reconciliação)
 - [Respostas e erros](#respostas-e-erros)
 - [Conteúdo](#conteúdo)
+- [Seleção por destino](#seleção-por-destino)
+- [Marca para agentes de IA](#marca-para-agentes-de-ia)
 - [Versões](#versões)
 
 ## Três mecanismos
@@ -73,7 +75,7 @@ Para receber o [aviso de mudança](#aviso-de-mudança), o marketplace declara no
 
 Para serviços que não implementam o protocolo de conexão:
 
-1. O dono do site abre **Marketplace** no painel, dá um nome à conexão (por exemplo, o nome do marketplace) e clica em "Gerar chave para copiar". Cada vez cria uma conexão manual nova, sem origem.
+1. O dono do site abre **Portais e marketplaces** no painel, dá um nome à conexão (por exemplo, o nome do marketplace) e clica em "Gerar chave para copiar". Cada vez cria uma conexão manual nova, sem origem.
 2. O painel mostra uma vez a chave e o endereço do feed (`https://<site>/api/marketplace/v2/offers`).
 3. O dono informa os dois no marketplace.
 
@@ -131,7 +133,7 @@ No exemplo, a oferta `…0102` foi retirada e `…0301` nunca existiu; só `…0
 
 ```json
 {
-  "version": "2.1",
+  "version": "2.2",
   "generatedAt": "2026-12-11T15:02:00.000Z",
   "installationVersion": "0.4.0",
   "advertiser": {
@@ -175,6 +177,7 @@ No exemplo, a oferta `…0102` foi retirada e `…0301` nunca existiu; só `…0
       "photos": [],
       "attributes": [],
       "responsible": null,
+      "shareWithAgents": true,
       "publishedAt": "2026-10-02T18:45:00.000Z",
       "availabilityCheckedAt": "2026-11-30T10:15:00.000Z",
       "updatedAt": "2026-11-30T10:15:00.000Z"
@@ -272,6 +275,7 @@ O feed traz só ofertas **publicadas, disponíveis e marcadas para divulgação*
 - fotos pela URL pública do site, na ordem da galeria, com as [versões reduzidas](#fotos-e-versões-reduzidas) desde a 2.1;
 - campos adicionais públicos (rótulo, valor e unidade);
 - corretor responsável só se estiver visível no site;
+- a [marca para agentes de IA](#marca-para-agentes-de-ia), desde a 2.2, só para a conexão autorizada a isso;
 - datas de publicação, da última confirmação de disponibilidade e da última mudança;
 - em cada resposta, a versão da Imobiliária Aberta instalada no site (`installationVersion`, `null` quando desconhecida), para saber se a instalação está atualizada.
 
@@ -328,6 +332,39 @@ Desde a 2.1, cada foto pode trazer `variants`: versões da mesma foto reduzidas 
 - **Endereço estável.** Enquanto a foto não muda, o endereço da versão também não muda. Foto nova ganha outro endereço e gera `offers.changed`. Copie a versão uma vez e só baixe de novo quando o endereço mudar.
 - **Concorrência.** A versão pode ser gerada no primeiro pedido, uma por vez, numa hospedagem compartilhada. Baixe no máximo **2 fotos ao mesmo tempo** por instalação.
 
+## Seleção por destino
+
+> Decidido no [ADR-024](../adr/adr-024-destinos-de-divulgacao.md) e implementado na #398. O dono faz a escolha de cada conexão na tela dela, desde a #400.
+
+O dono do site escolhe as ofertas **de cada conexão**. Duas chaves do mesmo site podem, então, receber listas diferentes. O contrato não muda: os caminhos, os campos, o cursor, os erros e a `version` são os mesmos, e o marketplace não precisa alterar nada.
+
+- **O filtro é o da conexão dona da chave**, igual na [leitura completa](#leitura-completa) e na [busca por ids](#busca-por-ids). Onde este guia diz "marcadas para divulgação", leia "marcadas para esta conexão".
+- **Uma oferta que o dono tira da sua conexão se comporta como retirada.** Ela deixa de vir na página e na busca, mesmo que continue no site e em outros marketplaces. A resposta não diz o motivo.
+- **O aviso segue a seleção.** Marcar ou desmarcar uma oferta gera `offers.changed` só para a conexão afetada. Uma oferta fora da sua seleção não gera aviso quando é editada. A exceção é a oferta apagada: o id dela pode chegar a quem nunca a recebeu, e a busca volta sem ela.
+- **Conexão nova** começa com todas as ofertas, menos as que o dono deixou fora dos destinos novos. A oferta criada depois entra em todas as conexões, até o dono a tirar.
+- **Reconectar** pela mesma origem mantém a seleção, mesmo depois de a conexão ter sido desligada. A conexão manual, que não tem origem, começa de novo.
+- **Não compare sites pela quantidade de ofertas.** O feed mostra o que o dono escolheu para a sua conexão, não o catálogo inteiro do site.
+
+Os portais que leem o [VRSync](vrsync/README.md) seguem a mesma regra: cada um tem o próprio endereço e a própria seleção, e o XML não muda.
+
+## Marca para agentes de IA
+
+> Desde a 2.2 (#401 e #402, [ADR-026](../adr/adr-026-ofertas-a-agentes-por-marketplaces.md)).
+
+O dono do site pode ocultar uma oferta dos agentes de IA e continuar a divulgá-la. A oferta **continua no feed**, com a marca `shareWithAgents`:
+
+| `shareWithAgents` | Significado | O marketplace |
+| --- | --- | --- |
+| `true` | Liberada para agentes. | Pode mostrá-la nas páginas e entregá-la a agentes. |
+| `false` | O dono a ocultou dos agentes. | Pode mostrá-la nas páginas. **Não** a entrega a agentes. |
+| ausente | A instalação é anterior à 2.2, ou a conexão não foi autorizada para agentes. | O mesmo que `false`. |
+
+- O campo só vem, em todas as ofertas, para a conexão cujo último consentimento trouxe a capacidade [`agents.search`](marketplace/README.md#busca-por-agentes-de-ia). As outras conexões leem o feed como antes.
+- Mudar a escolha gera `offers.changed` com o id da oferta, e a [busca por ids](#busca-por-ids) traz a marca nova. O `updatedAt` da oferta não muda: não o use para decidir se a marca precisa ser gravada. Uma conexão sem a capacidade também pode receber esse id, e a busca volta com a oferta como estava.
+- A marca não diz nada sobre a página do anúncio, que continua pública no site.
+
+O exemplo da [busca por ids](#busca-por-ids) é o de uma conexão autorizada para agentes. O que o marketplace precisa fazer com a marca está no [contrato da busca](marketplace/agent-search/README.md#quais-ofertas-podem-sair).
+
 ## Versões
 
 | Mudança | Versão |
@@ -341,5 +378,6 @@ Desde a 2.1, cada foto pode trazer `variants`: versões da mesma foto reduzidas 
 | 1.1 | `installationVersion` (#206). |
 | 2.0 | Leitura paginada por cursor, busca por ids e aviso de mudança; substitui o v1 sem convivência (#371, [ADR-023](../adr/adr-023-feed-do-marketplace-v2.md)). |
 | 2.1 | `variants` nas fotos: versões reduzidas pela largura (#387, [Fotos e versões reduzidas](#fotos-e-versões-reduzidas)). |
+| 2.2 | `shareWithAgents` na oferta: a escolha do dono sobre agentes de IA (#401, [Marca para agentes de IA](#marca-para-agentes-de-ia)). |
 
 Depois de mudar o contrato, rode `npm run feed:openapi` e confira o arquivo gerado. O teste [`test/marketplace-feed-v2.test.ts`](../../test/marketplace-feed-v2.test.ts) falha se o OpenAPI ficar diferente do código, se um exemplo não seguir o schema ou se um bloco JSON deste guia não for um dos exemplos.

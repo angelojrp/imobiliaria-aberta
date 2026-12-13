@@ -22,7 +22,7 @@ A agenda de visitas (P19, #169) e as etapas do contato (P20, #170) usam os dados
 
 Restrições que valem para todos os casos:
 
-- **Cada instalação é de um corretor ou imobiliária** ([ADR-001](adr-001-instalacao-individual.md)). O dono da instalação é o **controlador** dos dados, no sentido da LGPD (Lei 13.709/2018). O projeto não recebe, não vê e não guarda nada; a hospedagem e o e-mail de envio contratados por ele são **operadores**.
+- **Cada instalação é de um corretor ou imobiliária** ([ADR-001](adr-001-instalacao-individual.md)). O dono da instalação é o **controlador** dos dados, no sentido da LGPD (Lei 13.709/2018). O projeto não recebe, não vê e não guarda nada desses dados (a [lista pública de imobiliárias](adr-025-lista-publica-de-imobiliarias.md), opcional, leva só dados do próprio dono); a hospedagem e o e-mail de envio contratados por ele são **operadores**.
 - **Hospedagem compartilhada** ([ADR-002](adr-002-stack-da-aplicacao.md)): sem fila, sem cron garantido, e o endereço remoto de toda conexão é `127.0.0.1` sem `TRUST_PROXY`.
 - **CSP só com `'self'`** ([ADR-008](adr-008-identidade-visual.md)): nada de script ou serviço de terceiros no site público, inclusive captcha.
 - **Quem opera é o corretor**, não um técnico: a regra certa tem de ser o caminho padrão, sem configuração.

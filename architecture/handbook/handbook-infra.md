@@ -27,7 +27,7 @@ Configuração no painel da hospedagem:
   - `INSTALL_CODE`: pelo menos 12 caracteres, exigido pelo instalador (`/instalar`) para criar o primeiro dono. Pode sair depois.
   - `MEDIA_DIR`: caminho absoluto de um diretório gravável **fora da pasta de deploy**, onde ficam as fotos (ex.: `/home/usuario/fotos-do-site`). Sem ele, ou com um caminho relativo ou dentro da pasta da aplicação, a aplicação não inicia em produção. O instalador confere a gravação e recusa diretório dentro da aplicação, inclusive por link simbólico. Inclua esse diretório no backup.
 - **E-mail de envio (recomendado):** `SMTP_HOST`, `SMTP_PORT` (465 ou 587), `SMTP_USER`, `SMTP_PASSWORD` e `SMTP_FROM`. Sem os quatro obrigatórios (a porta tem padrão), a aplicação inicia em produção, mas não envia e-mail: o dono entra só com passkey, sem link de acesso nem recuperação por e-mail, e o painel mostra esse aviso a ele ([ADR-003](../../docs/adr/adr-003-autenticacao-do-painel.md)).
-- **Variáveis opcionais:** `TRUST_PROXY` (proxies confiáveis para o IP do visitante, usado no limite de tentativas), `SITE_NAME` (nome exibido só antes da instalação), `UPDATE_CHECK_URL` (lista de versões publicadas; vazio desliga o aviso de versão nova), `UPDATE_WIZARD_URL` (página do assistente de atualização; vazio tira o link do aviso), `IDENTITY_PROVIDER_URL` (endereço do provedor de identidade para "Entrar com Google", `https://` em produção; vazio, o padrão, desliga a opção, [ADR-003](../../docs/adr/adr-003-autenticacao-do-painel.md#atualização--entrar-com-google-pelo-provedor-de-identidade-37)), `MARKETPLACE_URL` (nome antigo de `IDENTITY_PROVIDER_URL`: com ela vazia, liga o "Entrar com Google", com aviso no log, `https://` em produção; não conecta marketplaces, que se conectam pelo painel com o endereço informado pelo dono, [ADR-019](../../docs/adr/adr-019-conexao-a-marketplaces-por-oauth.md#9-marketplace_url-deixa-de-configurar-marketplace)), `NEWS_FEED_URL` (feed de Novidades do projeto) e `STATS_URL` (envio das estatísticas anônimas, só com a escolha do dono), as duas vazias por padrão até o serviço do projeto existir, `INSTALL_METHOD` (`automatic` ou `guided`, gravado pelo assistente, `manual`, pelo roteiro, ou `docker`, definido pela imagem da [instalação por Docker](#9-instalação-por-docker); [ADR-014](../../docs/adr/adr-014-novidades-e-estatisticas-da-instalacao.md)) e as que têm padrão em [`src/config.ts`](../../src/config.ts).
+- **Variáveis opcionais:** `TRUST_PROXY` (proxies confiáveis para o IP do visitante, usado no limite de tentativas), `SITE_NAME` (nome exibido só antes da instalação), `UPDATE_CHECK_URL` (lista de versões publicadas; vazio desliga o aviso de versão nova), `UPDATE_WIZARD_URL` (página do assistente de atualização; vazio tira o link do aviso), `IDENTITY_PROVIDER_URL` (endereço do provedor de identidade para "Entrar com Google", `https://` em produção; vazio, o padrão, desliga a opção, [ADR-003](../../docs/adr/adr-003-autenticacao-do-painel.md#atualização--entrar-com-google-pelo-provedor-de-identidade-37)), `MARKETPLACE_URL` (nome antigo de `IDENTITY_PROVIDER_URL`: com ela vazia, liga o "Entrar com Google", com aviso no log, `https://` em produção; não conecta marketplaces, que se conectam pelo painel com o endereço informado pelo dono, [ADR-019](../../docs/adr/adr-019-conexao-a-marketplaces-por-oauth.md#9-marketplace_url-deixa-de-configurar-marketplace)), `WEBMCP_EXPERIMENTAL` (experimento de WebMCP na busca pública, #295; `false` por padrão), `NEWS_FEED_URL` (feed de Novidades do projeto) e `STATS_URL` (envio das estatísticas anônimas, só com a escolha do dono), as duas vazias por padrão até o serviço do projeto existir, `AGENCY_DIRECTORY_URL` (serviço da [lista pública de imobiliárias](../../docs/adr/adr-025-lista-publica-de-imobiliarias.md), `https` sem querystring; vazia, o padrão, desliga a lista), `INSTALL_METHOD` (`automatic` ou `guided`, gravado pelo assistente, `manual`, pelo roteiro, ou `docker`, definido pela imagem da [instalação por Docker](#9-instalação-por-docker); [ADR-014](../../docs/adr/adr-014-novidades-e-estatisticas-da-instalacao.md)) e as que têm padrão em [`src/config.ts`](../../src/config.ts).
 
 O que a validação mostrou ([ADR-002](../../docs/adr/adr-002-stack-da-aplicacao.md#validação-em-hospedagem-real)):
 
@@ -302,6 +302,25 @@ Edite [`demo/data.json`](../../demo/README.md) e as fotos em `demo/media/`. Para
 - [ ] Contagens do `manifest.json` em dia (`test/demo.test.ts`).
 - [ ] Tabela nova no schema? Ela entra em `RESTORED_TABLES` ou cai em cascata. O teste acusa.
 - [ ] Imóvel ou oferta usado nos exemplos do painel mudou? Atualize `SAMPLE_OFFERS` em `src/demo/sample.ts` (`test/demo-panel.test.ts` confere).
+
+### Instalação de teste com marketplace (#296)
+
+Para conferir um marketplace de ponta a ponta com ofertas fictícias, use uma instalação **separada** da demonstração ([ADR-017 §7](../../docs/adr/adr-017-site-de-demonstracao.md#7-piloto-da-busca-por-agentes-instalação-separada-296)). A demonstração não muda.
+
+1. Crie um site, um banco vazio e uma pasta de fotos só dele, e publique a branch `demo`, que leva a pasta `demo/`. O ZIP da versão e a imagem Docker não levam essa pasta. A branch precisa ser de uma versão que já tenha `dist/demo/pilot.js`.
+2. Instale como qualquer site, pelo [guia de instalação](../../docs/guides/installation.md): HTTPS, `BASE_URL` e a conta do dono em `/instalar`. **Sem `DEMO_MODE`.**
+3. Carregue os dados **uma vez**, no servidor, com o arquivo de variáveis do site. Sem terminal, um cron que rode Node com essas variáveis serve; apague o cron depois.
+
+   ```sh
+   node --env-file=<arquivo de variáveis do site> dist/demo/pilot.js --confirm
+   ```
+
+   A carga troca a identidade do site pela da imobiliária fictícia, traz os 16 imóveis e marca três ofertas para marketplaces, uma delas oculta dos agentes. Num site que já tem imóveis, ela é recusada sem mudar nada.
+4. No marketplace, peça a conexão e autorize com a conta do dono. Carregue os dados antes de conectar: a carga não envia aviso de mudança.
+5. Confira: o feed `GET /api/marketplace/v2/offers` responde 401 sem a chave, e o marketplace recebe três ofertas, uma com `shareWithAgents: false`.
+6. Não divulgue o endereço: o site aceita pedidos pelos formulários e pode ser indexado. Ao terminar, revogue a conexão e tire o site do ar.
+
+No ambiente local, o equivalente é `npm run demo:pilot -- --confirm`, depois da instalação em `/instalar`.
 
 ---
 

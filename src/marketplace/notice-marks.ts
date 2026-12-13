@@ -1,6 +1,7 @@
 import { and, eq, inArray, isNotNull, isNull, sql } from "drizzle-orm";
 import type { Database } from "../db/client.js";
 import { feedOfferChanges, marketplaceConnections, offers } from "../db/schema.js";
+import { answersAgents } from "./capabilities.js";
 import { NOTICE_MAX_DELAY_SECONDS, NOTICE_QUIET_SECONDS } from "./protocol.js";
 
 /**
@@ -13,9 +14,12 @@ import { NOTICE_MAX_DELAY_SECONDS, NOTICE_QUIET_SECONDS } from "./protocol.js";
  *   /painel (migração, tarefa em segundo plano) marca por chamada explícita;
  *   as funções abaixo já marcam.
  * - **Ofertas que a data não registra** (recordOfferChanges): a marca d'água
- *   vê offers.updated_at e properties.updated_at; o que muda o feed sem mudar
- *   essas datas (oferta apagada, divulgação marcada ou desmarcada, município ou
- *   bairro antigo ligado à lista) entra por feed_offer_changes.
+ *   vê offers.updated_at e properties.updated_at; o que muda o feed de todas as
+ *   conexões sem mudar essas datas (oferta apagada, município ou bairro antigo
+ *   ligado à lista) entra por feed_offer_changes. A oferta marcada ou
+ *   desmarcada numa conexão não passa por aqui: o aviso dela lê a data da
+ *   escolha (src/destinations/selection.ts, #398). A escolha sobre agentes de
+ *   IA vale para todas as conexões, então passa por aqui (recordAgentChoice).
  * - **Avisos sem ids**: markCatalogReset (importação, migração) e
  *   markAdvertiserChanged (identidade do site). connection.revoked é marcado por
  *   revokeConnection (src/marketplace/credentials.ts).
@@ -41,7 +45,8 @@ export const seconds = (value: number) => sql.raw(`INTERVAL ${Math.trunc(value)}
 const INSERT_CHUNK = 500;
 
 /**
- * Marca a pendência do aviso em todas as conexões com aviso. Sem chamada de rede.
+ * Marca a pendência do aviso em todas as conexões com aviso ou, com `only`, só
+ * nas desses ids. Sem chamada de rede.
  *
  * O prazo fica em 60 s depois desta mudança, sem passar de 5 min desde a
  * primeira pendente. Durante as novas tentativas (falha anterior), o prazo
@@ -52,7 +57,12 @@ const INSERT_CHUNK = 500;
  * esquerda para a direita, então o prazo é calculado antes de
  * notice_pending_since mudar (a ordem é a das colunas na tabela).
  */
-export async function markNoticePending(db: Writer, now: Date): Promise<number> {
+export async function markNoticePending(
+  db: Writer,
+  now: Date,
+  only?: readonly string[],
+): Promise<number> {
+  if (only?.length === 0) return 0;
   const { noticeAttempts, noticeDueAt, noticePendingSince } = marketplaceConnections;
   const quiet = new Date(now.getTime() + NOTICE_QUIET_SECONDS * 1000);
   const [result] = await db
@@ -62,7 +72,7 @@ export async function markNoticePending(db: Writer, now: Date): Promise<number> 
       noticePendingSince: sql`coalesce(${noticePendingSince}, ${now})`,
       noticeChangedAt: now,
     })
-    .where(notifiable());
+    .where(and(notifiable(), only ? inArray(marketplaceConnections.id, [...only]) : undefined));
   return result.affectedRows;
 }
 
@@ -77,12 +87,12 @@ export async function hasNotifiableConnection(db: Writer): Promise<boolean> {
 }
 
 /**
- * Registra ofertas que mudaram o feed sem mudar a data de alteração: a
- * apagada (o id vai no próximo offers.changed, e a busca por ids não o
- * devolve mais), a marcada ou desmarcada para o marketplace e a do imóvel com
- * o município ou o bairro antigo ligado. Aceita id de oferta que não existe
- * mais. Marca a pendência. Sem conexão com aviso, não grava nada: a conexão
- * criada depois começa a marca d'água dela no consentimento.
+ * Registra ofertas que mudaram o feed de todas as conexões sem mudar a data de
+ * alteração: a apagada (o id vai no próximo offers.changed, e a busca por ids
+ * não o devolve mais) e a do imóvel com o município ou o bairro antigo ligado.
+ * Aceita id de oferta que não existe mais. Marca a pendência. Sem conexão com
+ * aviso, não grava nada: a conexão criada depois começa a marca d'água dela no
+ * consentimento.
  */
 export async function recordOfferChanges(
   db: Writer,
@@ -100,6 +110,29 @@ export async function recordOfferChanges(
       .onDuplicateKeyUpdate({ set: { changedAt: now } });
   }
   await markNoticePending(db, now);
+}
+
+/**
+ * recordOfferChanges para as ofertas liberadas ou ocultadas dos agentes de IA
+ * (ADR-026, #402). Só a conexão autorizada para agentes recebe a marca no feed:
+ * sem nenhuma com aviso, o feed de ninguém mudou, e nada é gravado. Havendo uma,
+ * as outras conexões com aviso também recebem o id, porque feed_offer_changes
+ * vale para todas; elas leem a oferta como estava.
+ */
+export async function recordAgentChoice(
+  db: Writer,
+  offerIds: readonly string[],
+  now: Date = new Date(),
+): Promise<void> {
+  if (offerIds.length === 0) return;
+  const connections = await db
+    .select({
+      connectedVia: marketplaceConnections.connectedVia,
+      capabilities: marketplaceConnections.capabilities,
+    })
+    .from(marketplaceConnections)
+    .where(notifiable());
+  if (connections.some(answersAgents)) await recordOfferChanges(db, offerIds, now);
 }
 
 /** recordOfferChanges para as ofertas dos imóveis. */

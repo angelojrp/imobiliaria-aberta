@@ -1,5 +1,6 @@
 import type { PropsWithChildren } from "@kitajs/html";
 import { OWNER_LEAD_PATH } from "../contacts/owner-lead.js";
+import type { AssistantLink } from "../marketplace/assistant-link.js";
 import { formatCreci } from "../site/creci.js";
 import {
   formatWhatsapp,
@@ -322,6 +323,30 @@ export function AgentBand({ identity }: { identity: SiteIdentity }): JSX.Element
         ""
       )}
     </section>
+  );
+}
+
+/**
+ * Link para o assistente de busca de um marketplace (ADR-026 §8, #302), com o
+ * nome dele: o visitante precisa saber que a busca é de outro site e inclui
+ * imóveis de outros anunciantes. É só um link: nada é carregado de fora.
+ */
+export function AssistantInvite({ link }: { link: AssistantLink | null }): JSX.Element {
+  if (!link) return "";
+  return (
+    <aside class="box-soft invite assistant-invite" aria-label="Busca em um marketplace">
+      <div class="stack">
+        <b safe>{`Busque também com o assistente de ${link.name}`}</b>
+        <span class="t2 small">
+          É uma busca com inteligência artificial, fora deste site, que inclui imóveis de outros
+          anunciantes.
+        </span>
+      </div>
+      <a class="btn btn-secondary" href={link.url} rel="noopener noreferrer" data-assistant-link>
+        <Icon name="search" />
+        <span safe>{`Abrir o assistente de ${link.name}`}</span>
+      </a>
+    </aside>
   );
 }
 

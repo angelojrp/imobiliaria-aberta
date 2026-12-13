@@ -3,6 +3,7 @@ import { Value } from "typebox/value";
 import { describe, expect, it } from "vitest";
 import { FEED_V2_PATH } from "../src/marketplace/contract.js";
 import {
+  AGENTS_SEARCH_CAPABILITY,
   AUTHORIZE_PATH,
   ChangeNotice,
   type ClientMetadata,
@@ -105,6 +106,11 @@ describe("exemplos da especificação", () => {
     const webhook = notify[EXTENSION_KEY].webhook_endpoint;
     expect(webhook && origin(webhook)).toBe(home);
     expect(notify[EXTENSION_KEY].capabilities).toContain("feed.notify");
+    // O assistente pode ficar em outra origem (ADR-026); o resto, não.
+    const agents: ClientMetadata = example("client-metadata-agents");
+    expect(agents.client_id).toBe(client.client_id);
+    expect(agents[EXTENSION_KEY].capabilities).toContain(AGENTS_SEARCH_CAPABILITY);
+    expect(origin(agents[EXTENSION_KEY].assistant_uri ?? "")).not.toBe(home);
     for (const name of ["connection-status-pending", "connection-status-approved"]) {
       const status = example(name);
       if (status.action_url) expect(origin(status.action_url)).toBe(home);
@@ -214,6 +220,14 @@ describe("o que os esquemas recusam", () => {
     const client = example("client-metadata-notify");
     client[EXTENSION_KEY].webhook_endpoint = "http://marketplace.exemplo.test/api/conexoes/avisos";
     expect(check("client-metadata", client)).toBe(false);
+  });
+
+  it("documento do cliente com assistant_uri fora de https", () => {
+    const client = example("client-metadata-agents");
+    for (const uri of ["http://assistente.exemplo.test/", "javascript:alert(1)"]) {
+      client[EXTENSION_KEY].assistant_uri = uri;
+      expect(check("client-metadata", client)).toBe(false);
+    }
   });
 
   it("resposta do token sem Bearer", () => {

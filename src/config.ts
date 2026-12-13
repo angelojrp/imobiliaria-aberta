@@ -58,6 +58,10 @@ export const ConfigSchema = Type.Object({
   // "Informar" do dono, com a lista fechada de campos. Vazio desliga o envio e a pergunta,
   // qualquer que seja a escolha. Começa vazio até o serviço do projeto estar no ar.
   STATS_URL: Type.String({ default: "", pattern: "^(https://[^\\s]+)?$" }),
+  // Serviço da lista pública de imobiliárias (ADR-025). O site só publica os dados dele com o
+  // aceite do dono; vazio desliga a lista, qualquer que seja a escolha. Começa vazio até o
+  // serviço do projeto estar no ar.
+  AGENCY_DIRECTORY_URL: Type.String({ default: "", pattern: "^(https://[^\\s?#]+)?$" }),
   // Forma de instalação, gravada pelo assistente (automatic ou guided) ou pelo roteiro
   // manual (manual). Vai nas estatísticas anônimas; ausente, vazia ou com outro valor,
   // vai "unknown". Um valor errado não impede a aplicação de iniciar: é só um rótulo.
@@ -78,6 +82,10 @@ export const ConfigSchema = Type.Object({
     default: "https://angelojrp.github.io/imobiliaria-aberta/wizard/",
     pattern: "^(https://[^\\s?#]+)?$",
   }),
+
+  // Experimento de WebMCP (#295): a página inicial registra a busca como ferramenta no
+  // navegador que aceitar. Só vale com o acesso de agentes ligado pelo dono (ADR-018).
+  WEBMCP_EXPERIMENTAL: Type.Boolean({ default: false }),
 
   // Site de demonstração do projeto (ADR-017): apaga o banco e carrega os dados fictícios
   // de demo/, de tempos em tempos, e abre o painel por perfis fictícios (#224). Só para o site do projeto: fica

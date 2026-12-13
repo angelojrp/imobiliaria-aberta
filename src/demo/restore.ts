@@ -25,7 +25,7 @@ import {
   verifications,
 } from "../db/schema.js";
 import type { MediaStorage } from "../media/storage.js";
-import { DATA_ENTRY, MANIFEST_ENTRY } from "../portability/format.js";
+import { DATA_ENTRY, type ExportData, MANIFEST_ENTRY } from "../portability/format.js";
 import { importPackage, type PackageSource } from "../portability/import.js";
 import { INSTALLED_VERSION } from "../updates/releases.js";
 import { DEMO_USER_IDS } from "./profiles.js";
@@ -107,6 +107,18 @@ interface DemoFiles {
   fingerprint: string;
 }
 
+/** Põe a cidade fictícia na lista de municípios: o pacote só entra com ela. */
+export async function addDemoCity(tx: Pick<Database, "insert">): Promise<void> {
+  await tx
+    .insert(states)
+    .values(DEMO_STATE)
+    .onDuplicateKeyUpdate({ set: { name: DEMO_STATE.name } });
+  await tx
+    .insert(cities)
+    .values(DEMO_CITY)
+    .onDuplicateKeyUpdate({ set: { name: DEMO_CITY.name } });
+}
+
 /** Lê demo/ uma vez por processo: os arquivos só mudam com uma publicação, que reinicia. */
 export async function readDemoFiles(): Promise<DemoFiles> {
   let manifest: Buffer;
@@ -142,13 +154,19 @@ function shiftDates(value: unknown, offset: number): unknown {
   );
 }
 
-/** Abre demo/ como pacote, com as datas contadas de agora em vez de exportedAt. */
-function demoPackage({ manifest, data }: DemoFiles, now: Date): PackageSource {
+/**
+ * Abre demo/ como pacote, com as datas contadas de agora em vez de exportedAt.
+ * `edit` muda o data.json antes da importação (carga do piloto, pilot.ts).
+ */
+export function demoPackage(
+  { manifest, data }: DemoFiles,
+  now: Date,
+  edit: (data: ExportData) => ExportData = (same) => same,
+): PackageSource {
   const { exportedAt } = JSON.parse(manifest.toString("utf8")) as { exportedAt: string };
   const offset = now.getTime() - Date.parse(exportedAt);
-  const shifted = Buffer.from(
-    JSON.stringify(shiftDates(JSON.parse(data.toString("utf8")), offset)),
-  );
+  const edited = edit(JSON.parse(data.toString("utf8")) as ExportData);
+  const shifted = Buffer.from(JSON.stringify(shiftDates(edited, offset)));
   return {
     // Os nomes das fotos já passaram pelo padrão media/<uuid>.<ext> do formato.
     async read(name, maxBytes) {
@@ -228,14 +246,7 @@ export async function restoreDemo(
     await deleteAllAlerts(tx);
     for (const table of RESTORED_TABLES) await tx.delete(table);
     await tx.delete(appSettings).where(ne(appSettings.key, DEMO_MARKER));
-    await tx
-      .insert(states)
-      .values(DEMO_STATE)
-      .onDuplicateKeyUpdate({ set: { name: DEMO_STATE.name } });
-    await tx
-      .insert(cities)
-      .values(DEMO_CITY)
-      .onDuplicateKeyUpdate({ set: { name: DEMO_CITY.name } });
+    await addDemoCity(tx);
     // A transação tem os métodos de consulta de Database; as internas viram savepoints.
     const tdb = tx as unknown as Database;
     const report = await importPackage(tdb, storage, demoPackage(demo, now), {

@@ -1,10 +1,10 @@
 # ADR-018 — Consultas de agentes de IA por MCP
 
-- **Status:** Aceito · implementado na issue #30; detalhes técnicos a confirmar na revisão do PR · atualizado em 2026-12-11 com a temporada no contrato 1.1 (#364)
+- **Status:** Aceito · implementado na issue #30; detalhes técnicos a confirmar na revisão do PR · atualizado em 2026-12-11 com a temporada no contrato 1.1 (#364) e em 2026-12-12 com os tetos contra a cópia do catálogo (#334) · a escolha por oferta passa a valer também nos marketplaces pelo [ADR-026](adr-026-ofertas-a-agentes-por-marketplaces.md) (proposto na #401, implementado na #402)
 - **Data:** 2026-12-08
 - **Deciders:** mantenedor (angelojrp), nos dados expostos, no acesso público sem chave e na preferência por oferta (§1 a §3); detalhes técnicos (§4 e §5) pelo agente autônomo na issue #30
 - **Escopo:** backend
-- **Relacionado:** [ADR-004](adr-004-conexao-com-o-marketplace.md), [ADR-010](adr-010-estatisticas-sem-rastrear-visitantes.md), [ADR-011](adr-011-dados-pessoais-de-terceiros.md), issue [#30](https://github.com/angelojrp/imobiliaria-aberta/issues/30), [blueprint-backend.yaml](../../architecture/blueprint/blueprint-backend.yaml)
+- **Relacionado:** [ADR-004](adr-004-conexao-com-o-marketplace.md), [ADR-010](adr-010-estatisticas-sem-rastrear-visitantes.md), [ADR-011](adr-011-dados-pessoais-de-terceiros.md), [ADR-026](adr-026-ofertas-a-agentes-por-marketplaces.md) (busca de marketplaces para agentes), issue [#30](https://github.com/angelojrp/imobiliaria-aberta/issues/30), [blueprint-backend.yaml](../../architecture/blueprint/blueprint-backend.yaml)
 
 ---
 
@@ -28,13 +28,13 @@ Três ferramentas, todas de leitura: buscar ofertas, ver uma oferta e ver o anun
 
 ### 2. Público, e desligado até o dono ligar
 
-O endereço `/mcp` não pede chave. Ele só responde depois que o dono liga o acesso em **Google e portais › Agentes de IA** (`/painel/agentes`). Desligado, responde 404. A escolha vale no pedido seguinte e não vai na exportação do site.
+O endereço `/mcp` não pede chave. Ele só responde depois que o dono liga o acesso em **Google e Agentes de IA › Agentes de IA** (`/painel/agentes`). Desligado, responde 404. A escolha vale no pedido seguinte e não vai na exportação do site.
 
 ### 3. Preferência por oferta
 
 Cada oferta tem a própria escolha (`offers.share_with_agents`), separada do marketplace e dos portais. Toda oferta começa liberada, e o dono desmarca as exceções, na mesma lista usada em Portais e Marketplace. A oferta oculta, em rascunho, retirada, indisponível ou inexistente recebe a mesma recusa.
 
-Desmarcar vale só para esta consulta: a página do anúncio continua pública.
+Desmarcar vale só para esta consulta: a página do anúncio continua pública. *(Pelo [ADR-026 §3](adr-026-ofertas-a-agentes-por-marketplaces.md#3-a-escolha-por-oferta-vale-em-todo-lugar-o-botão-de-acesso-só-no-site), a escolha por oferta vale também para os marketplaces que respondem a agentes, desde a #402. O botão que liga o acesso continua só deste site.)*
 
 ### 4. Protocolo sem sessão e sem dependência nova
 
@@ -42,7 +42,7 @@ O servidor fala o MCP `2026-07-28` e também o modo anterior, com `initialize` (
 
 ### 5. Proteções
 
-- Limite de 120 pedidos por minuto por IP e corpo de até 16 KiB.
+- Limite de 120 pedidos por minuto por IP e corpo de até 16 KiB. Os tetos contra a cópia do catálogo estão na [atualização da #334](#atualização--tetos-contra-a-cópia-do-catálogo-334).
 - Pedido de navegador vindo de outra origem recebe 403, como o MCP exige.
 - Argumentos conferidos sem conversão de tipos; o que não está no contrato é recusado.
 - Nada de quem consulta é gravado, e as consultas não contam como visitas ao anúncio.
@@ -106,6 +106,45 @@ A #364 pede que as consultas de agentes reconheçam a temporada, como as demais 
 
 ---
 
+## Atualização — tetos contra a cópia do catálogo (#334)
+
+Sem filtro, `search_offers` listava as ofertas mais recentes, e `limit` 50 com `offset` até 100.000 entregava o catálogo inteiro em poucas chamadas. O site é público e pode ser raspado; o objetivo é o MCP **não ser mais fácil de raspar do que o site**. O contrato sobe para **1.2.0**:
+
+- **Filtro obrigatório.** `search_offers` exige `purpose`, `type` ou `locality` (um `locality` só de espaços não conta). A recusa lista os filtros aceitos. A regra é conferida na consulta, e não no JSON Schema, porque clientes MCP nem sempre aceitam `anyOf` na raiz da entrada; a descrição da ferramenta e a instrução da descoberta a informam.
+- **Teto por busca: 50 ofertas**, somando as páginas. `offset` vai até 49, e a página que passaria de 50 é cortada. `total` continua completo, para o agente saber que precisa refinar.
+- **Teto global: 1.200 pedidos por hora**, de todos os IPs somados, além dos 120 por minuto por IP. O pedido recusado pelo limite do IP não gasta o teto global.
+- **Erro do protocolo.** Os dois limites respondem `429` com o erro JSON-RPC `-32000` e `retry-after`. O restante do site não é afetado.
+- **Origem visível.** Todo resultado mantém `url`, o anúncio no site.
+
+**Alternativas consideradas:**
+
+- *Ferramenta nova em vez de restringir `search_offers`:* rejeitada. A antiga continuaria permitindo a cópia.
+- *Teto de 50 por cliente, somando buscas:* rejeitado. Sem chave, o cliente é só o IP, e o servidor não guarda nada entre pedidos.
+- *Contador no banco:* rejeitado. Grava a cada pedido; a memória do processo basta, como no limite por IP.
+- *Clientes registrados, com chave ou OAuth:* adiado, até o piloto do épico #293 mostrar abuso.
+
+**Trade-offs:** combinar filtros (finalidade, tipo, localidade, preço) ainda alcança mais que 50 ofertas; os tetos encarecem a cópia, sem impedi-la. Os contadores são por processo e zeram na reinicialização. Um cliente abusivo pode gastar o teto global em cerca de 10 minutos e deixar os demais sem o `/mcp` até a hora virar.
+
+---
+
+## Atualização — experimento de WebMCP na busca pública (#295)
+
+- **Status:** experimento, desligado por padrão; a adoção fica adiada até um novo teste.
+- **Data:** 2026-12-12
+- **Decidido por:** agente autônomo na issue #295, a confirmar na revisão do PR
+
+O [WebMCP](https://developer.chrome.com/docs/ai/webmcp) deixa uma página registrar ferramentas para o agente do próprio navegador (`document.modelContext`). Ele complementa o `/mcp`: vale para quem já está com o site aberto, sem conectar endereço nenhum.
+
+- **Ligar.** Só com `WEBMCP_EXPERIMENTAL=true` **e** o acesso ligado em Agentes de IA. A página inicial carrega `/assets/webmcp.js`, que não faz nada num navegador sem suporte.
+- **Ferramenta.** `search_listings`, só de leitura, com os filtros do formulário e os nomes do contrato MCP. A consulta (`POST /webmcp/search`) reusa a validação e a consulta do formulário, com as mesmas páginas e a mesma ordem.
+- **Tetos.** Os da [atualização da #334](#atualização--tetos-contra-a-cópia-do-catálogo-334): a busca exige `purpose`, `type`, `locality` ou `neighborhoods`, para nos primeiros 50 imóveis (cinco páginas) e tem os mesmos limites por IP e por hora, com contador próprio. Por isso o formulário sem filtro, e as páginas além da quinta, não têm equivalente na ferramenta.
+- **Escolha do dono.** A oferta ocultada dos agentes não sai pela ferramenta, embora apareça no formulário. É a mesma escolha do §3, aplicada a outro canal de agentes.
+- **API imperativa.** A declarativa (atributos no formulário) ficou de fora: não faz parte da especificação, não define o que o agente recebe quando o formulário navega para os resultados e enviaria a busca completa do site, sem a escolha do dono.
+
+**Antes de adotar**, falta demonstrar descoberta e chamada da ferramenta num navegador com suporte, em HTTPS. Os testes automatizados usam um `document.modelContext` simulado. A especificação é um rascunho de grupo da comunidade do W3C, e o suporte no Chrome está em origin trial. O uso em uma instalação sem a flag do navegador pediria o token do origin trial, ainda não implementado.
+
+---
+
 ## Plano de execução
 
 Implementado na #30. O contrato e os exemplos estão no [guia das consultas](../api/agents/README.md).
@@ -115,5 +154,5 @@ Implementado na #30. O contrato e os exemplos estão no [guia das consultas](../
 ## Riscos
 
 - **Limite compartilhado.** Sem `TRUST_PROXY`, todos os agentes têm o mesmo IP e dividem o limite. Um cliente abusivo pode deixar os outros sem resposta por até um minuto; o site continua no ar.
-- **Cópia do catálogo.** Ler tudo fica mais fácil. São dados que o site já publica.
+- **Cópia do catálogo.** São dados que o site já publica; os [tetos da #334](#atualização--tetos-contra-a-cópia-do-catálogo-334) evitam que o MCP seja o caminho mais fácil.
 - **Texto malicioso em anúncio.** Só a equipe do painel escreve os anúncios, mas o agente de destino ainda precisa tratá-los como dados.

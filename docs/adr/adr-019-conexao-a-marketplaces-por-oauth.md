@@ -1,10 +1,10 @@
 # ADR-019 — Conexão a marketplaces por OAuth 2.0
 
-- **Status:** Proposto · especificação na issue #329; implementação nas #331, #323, #332 e #333 · aviso de mudança e feed v2 acrescentados pelo [ADR-023](adr-023-feed-do-marketplace-v2.md) (#371)
+- **Status:** Proposto · especificação na issue #329; implementação nas #331, #323, #332 e #333 · aviso de mudança e feed v2 acrescentados pelo [ADR-023](adr-023-feed-do-marketplace-v2.md) (#371) · seleção única de ofertas (§6) substituída pelo [ADR-024](adr-024-destinos-de-divulgacao.md) (implementado na #398) · busca por agentes de IA acrescentada pelo [ADR-026](adr-026-ofertas-a-agentes-por-marketplaces.md) (#401)
 - **Data:** 2026-12-09
 - **Deciders:** angelojrp (dono do produto), no conceito, nos papéis, no consentimento separado da aprovação, nos limites e na migração (épico #328 e issue #329); detalhes técnicos (§5, §11 e §12) pelo agente autônomo na #329, a confirmar na revisão do PR
 - **Escopo:** backend
-- **Relacionado:** [ADR-004](adr-004-conexao-com-o-marketplace.md) (substitui a conexão da #206 e a regra de chave única), [ADR-023](adr-023-feed-do-marketplace-v2.md) (aviso de mudança e feed v2), [ADR-003](adr-003-autenticacao-do-painel.md), [ADR-015](adr-015-identidade-do-projeto.md), [ADR-018](adr-018-consultas-de-agentes-de-ia.md), [especificação do protocolo](../api/marketplace/README.md), épico #328, [blueprint-backend.yaml](../../architecture/blueprint/blueprint-backend.yaml)
+- **Relacionado:** [ADR-004](adr-004-conexao-com-o-marketplace.md) (substitui a conexão da #206 e a regra de chave única), [ADR-023](adr-023-feed-do-marketplace-v2.md) (aviso de mudança e feed v2), [ADR-024](adr-024-destinos-de-divulgacao.md) (seleção de ofertas por conexão), [ADR-026](adr-026-ofertas-a-agentes-por-marketplaces.md) (capacidade `agents.search` e `assistant_uri`), [ADR-003](adr-003-autenticacao-do-painel.md), [ADR-015](adr-015-identidade-do-projeto.md), [ADR-018](adr-018-consultas-de-agentes-de-ia.md), [especificação do protocolo](../api/marketplace/README.md), épico #328, [blueprint-backend.yaml](../../architecture/blueprint/blueprint-backend.yaml)
 
 ---
 
@@ -101,14 +101,14 @@ A instalação implementa o servidor de autorização com código próprio, rest
 - A instalação guarda uma conexão por **origem** do `client_id` (esquema, host e porta). Autorizar de novo o mesmo marketplace **troca a chave** da conexão existente; a anterior deixa de valer na mesma transação em que a nova é emitida.
 - Cada conexão tem a própria chave, o próprio status e a própria revogação. Revogar uma não afeta as outras.
 - Os endereços do documento do cliente que a instalação usa ou mostra (`redirect_uris`, `client_uri`, `logo_uri`, endpoint de status, `action_url`, `connect_uri`) precisam estar na origem do `client_id`. Só a política de privacidade pode estar em outra origem `https`. Assim a origem mostrada no consentimento é a que recebe o código e a que fala com o dono.
-- A seleção de ofertas continua uma só para todos os marketplaces até o épico #325.
+- A seleção de ofertas continua uma só para todos os marketplaces até o épico #325. *(Substituído pelo [ADR-024](adr-024-destinos-de-divulgacao.md): cada conexão tem a própria seleção, e reconectar a mesma origem a recupera. Implementado na #398.)*
 
 ### 7. Consentimento na instalação, aprovação no marketplace
 
 - **Consentimento.** Só o dono autoriza, na tela da instalação. A tela mostra o nome (marcado como informado pelo marketplace), a origem em destaque, a região, a política de privacidade, o que será lido e quantas ofertas. A **chave vale desde o consentimento**.
 - **Aprovação.** O marketplace aprova do lado dele e decide **só a exibição**: se, quando e como as ofertas aparecem. Um marketplace aberto aprova na hora; um com moderação pode deixar a conexão pendente.
 - **Status.** O marketplace publica um endpoint de status, declarado no documento do cliente e obrigatório na versão 1. A instalação o consulta com `Authorization: Bearer <connection_token>` e recebe `{status, updated_at, message?, action_url?}`. Os valores são `pending`, `approved`, `suspended`, `rejected` e `ended`, fechados na versão 1. Com `rejected` ou `ended`, a instalação revoga a chave. `message` é texto livre do marketplace, até 500 caracteres, mostrado como texto simples.
-- **Sem tarefa em segundo plano.** A consulta acontece quando o dono abre a tela do marketplace (no máximo a cada 5 minutos por conexão), quando volta do marketplace (o marketplace leva o dono a `/painel/marketplace?voltou=1`, com piso de 30 segundos) e no botão "Verificar agora" (#332). Falha na consulta não muda a conexão, e a conexão recusada ou encerrada continua visível, com a mensagem, até o dono retirá-la da lista.
+- **Sem tarefa em segundo plano.** A consulta acontece quando o dono abre a tela do marketplace (no máximo a cada 5 minutos por conexão), quando volta do marketplace (o marketplace leva o dono a `/painel/marketplace?voltou=1`, com piso de 30 segundos) e no botão "Verificar agora" (#332). Falha na consulta não muda a conexão, e a conexão recusada ou encerrada continua visível, com a mensagem, até o dono retirá-la da lista. *(Desde a #302, quando o site mostra o [link do assistente](adr-026-ofertas-a-agentes-por-marketplaces.md#8-endereço-público-do-assistente) de um marketplace, um acesso à página inicial também dispara a consulta da conexão dele, depois da resposta e no máximo de hora em hora.)*
 - O `connection_token` é guardado **cifrado**, como a senha SMTP, e nunca vai para a tela nem para o log.
 
 ### 8. Limites
@@ -136,7 +136,7 @@ O dono pode criar uma **conexão manual**, com um nome, para serviços que não 
 - A especificação fica em [`docs/api/marketplace/`](../api/marketplace/README.md): papéis, fluxo, metadados, documento do cliente, descoberta, status, revogação, erros, limites e segurança, com exemplos fictícios.
 - Os documentos trocados têm **JSON Schema** (metadados da instalação e do recurso, documento do cliente, descoberta, resposta do token e status), gerados dos schemas TypeBox de `src/marketplace/protocol.ts`, a fonte única que a instalação usa ao implementar. Os esquemas também servem para conferir o que um marketplace publica e responde. Um teste confere os esquemas, os exemplos e os blocos JSON do guia.
 - **Extensões agrupadas.** Nos documentos de metadados, os campos próprios da Imobiliária Aberta ficam num objeto `imobiliaria_aberta` (por exemplo, `protocol_versions`, `feed_endpoint`, `capabilities`, `connection_status_endpoint` e `region`), para não colidir com nomes que venham a ser registrados para o OAuth. A presença do objeto identifica uma instalação da Imobiliária Aberta.
-- **Capacidades.** O marketplace declara o que implementa (hoje, `feed.read`). A instalação ignora capacidades desconhecidas. Capacidades futuras (aviso ao salvar, aviso ao desligar, retorno de contatos) entram como campos opcionais. *(O aviso ao salvar e o aviso ao desligar viraram a capacidade `feed.notify`, com o `webhook_endpoint` no documento do cliente e o documento `change-notice`, no [ADR-023](adr-023-feed-do-marketplace-v2.md#5-aviso-de-mudança). A versão do protocolo continua `"1"`.)*
+- **Capacidades.** O marketplace declara o que implementa (hoje, `feed.read`). A instalação ignora capacidades desconhecidas. Capacidades futuras (aviso ao salvar, aviso ao desligar, retorno de contatos) entram como campos opcionais. *(O aviso ao salvar e o aviso ao desligar viraram a capacidade `feed.notify`, com o `webhook_endpoint` no documento do cliente e o documento `change-notice`, no [ADR-023](adr-023-feed-do-marketplace-v2.md#5-aviso-de-mudança). A versão do protocolo continua `"1"`.)* *(O [ADR-026](adr-026-ofertas-a-agentes-por-marketplaces.md) acrescenta a capacidade `agents.search`, com o aviso no consentimento, e o `assistant_uri`, que pode estar fora da origem do `client_id`. Implementação nas #402 e #302.)*
 - **Versionamento.** A versão do protocolo é um inteiro (`"1"`), anunciada pelos dois lados em `protocol_versions`. Campos novos e opcionais não mudam a versão; mudança incompatível (campo obrigatório novo, campo removido, sentido alterado, valor novo de `status`) abre a versão `"2"`, anunciada ao lado da `"1"` enquanto houver quem só fale a anterior. O feed mantém a versão própria (ADR-004).
 - **Implementações conhecidas.** A especificação lista o [vitrine-imobiliaria-aberta](https://github.com/angelojrp/vitrine-imobiliaria-aberta) como implementação de exemplo de um marketplace.
 
@@ -199,7 +199,7 @@ As chaves emitidas a partir da #331 usam o prefixo `imobiliaria_aberta_feed_`, s
 | #332 | Consulta e exibição do status da aprovação. |
 | #333 | Início pelo painel (`/.well-known/imobiliaria-aberta`) e retirada do fluxo da #206. |
 
-O blueprint de backend registra as regras como `planned` em `marketplace_connections`; cada issue atualiza o status ao implementar. A #319 decide como as conexões entram na visão de destinos de divulgação.
+O blueprint de backend registra as regras como `planned` em `marketplace_connections`; cada issue atualiza o status ao implementar. A #319 decidiu como as conexões entram na visão de destinos de divulgação, no [ADR-024](adr-024-destinos-de-divulgacao.md).
 
 ---
 

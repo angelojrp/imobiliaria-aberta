@@ -1,0 +1,25 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Situação na lista · lista pública de imobiliárias 1",
+  "description": "Situação do site na lista, sem motivo, data nem outro dado. Resposta de GET <AGENCY_DIRECTORY_URL>?site=<site>. Gerado por npm run agency-directory:schema a partir de src/agency-directory/contract.ts.",
+  "type": "object",
+  "required": ["version", "site", "status"],
+  "properties": {
+    "version": {
+      "type": "string",
+      "const": "1",
+      "description": "Versão do contrato."
+    },
+    "site": {
+      "type": "string",
+      "pattern": "^https://([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\\.)+[a-z]([a-z0-9-]{0,61}[a-z0-9])$",
+      "maxLength": 261,
+      "description": "O site consultado."
+    },
+    "status": {
+      "enum": ["under_review", "listed", "refused", "not_listed"],
+      "description": "under_review: em análise; listed: na lista; refused: recusado; not_listed: fora da lista."
+    }
+  },
+  "additionalProperties": false
+}

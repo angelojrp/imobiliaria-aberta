@@ -2,6 +2,7 @@ import fastifyMultipart from "@fastify/multipart";
 import type { TypeBoxTypeProvider } from "@fastify/type-provider-typebox";
 import type { FastifyInstance, FastifyRequest } from "fastify";
 import { Type } from "typebox";
+import type { AgencyDirectoryService } from "../../agency-directory/sync.js";
 import { listTodayVisits } from "../../agenda/visits.js";
 import type { Auth } from "../../auth/auth.js";
 import { authHeaders, forwardSetCookies, loadPanelContext } from "../../auth/fastify.js";
@@ -44,6 +45,7 @@ import { PENDING_LIMIT, PendingList, pendingSummary } from "../../views/pending.
 import { DEMO_PATH } from "../../views/site.js";
 import { InstalledVersion, UpdateNotice } from "../../views/updates.js";
 import { notFound } from "../errors.js";
+import { agencyDirectoryPanelRoutes } from "./agency-directory.js";
 import { agendaPanelRoutes } from "./agenda.js";
 import { agentPanelRoutes } from "./agents.js";
 import { appInstallRoutes } from "./app-install.js";
@@ -53,14 +55,13 @@ import { contactPanelRoutes } from "./contacts.js";
 import { catalogActorOf, panelOf, requireOwner } from "./context.js";
 import { dataPanelRoutes } from "./data.js";
 import { demandPanelRoutes } from "./demands.js";
+import { destinationPanelRoutes } from "./destinations.js";
 import { distributionPanelRoutes } from "./distribution.js";
 import { emailPanelRoutes } from "./email.js";
 import { googlePanelRoutes } from "./google.js";
 import { installStatsPanelRoutes } from "./install-stats.js";
-import { marketplacePanelRoutes } from "./marketplace.js";
 import { neighborhoodPanelRoutes } from "./neighborhoods.js";
 import { newsPanelRoutes } from "./news.js";
-import { portalPanelRoutes } from "./portals.js";
 import { profileRoutes } from "./profile.js";
 import { pushPanelRoutes } from "./push.js";
 import { securityRoutes } from "./security.js";
@@ -138,6 +139,8 @@ export interface PanelOptions {
   news: NewsFeedService;
   /** Estatísticas anônimas da instalação (#205). */
   stats: InstallStatsService;
+  /** Lista pública de imobiliárias (ADR-025, #418); null sem o serviço ou na demonstração. */
+  directory?: AgencyDirectoryService | null;
   /** Página do assistente de atualização (vazio desliga o link) e endereço público do site. */
   wizardUrl?: string;
   baseUrl?: string;
@@ -145,12 +148,14 @@ export interface PanelOptions {
   secret: string;
   /** E-mail de envio configurável pelo dono (/painel/email). */
   email: AppMailer;
-  /** Endereço e chave do feed dos portais (/painel/portais, #174). */
+  /** Endereço e chave do feed dos portais (tela Portais e marketplaces, #174). */
   portals: PortalKeys;
   /** "Entrar com Google" pelo provedor de identidade (#37, #330). */
   identityProvider?: boolean;
   /** Consulta do status da aprovação (#332); por padrão, safeFetchJson em produção. */
   fetchStatus?: FetchConnectionStatus;
+  /** Releitura do documento do cliente (#302); por padrão, safeFetchJson em produção. */
+  fetchDocument?: FetchClientDocument;
   /** Busca da descoberta do marketplace (#333); por padrão, safeFetchJson em produção. */
   fetchDiscovery?: FetchClientDocument;
   /** Site de demonstração (DEMO_MODE, #224): entrada por perfil e fotos de exemplo. */
@@ -172,6 +177,7 @@ export async function panelRoutes(app: FastifyInstance, opts: PanelOptions): Pro
     updates,
     news,
     stats,
+    directory = null,
     email,
     portals,
     secret,
@@ -482,22 +488,34 @@ export async function panelRoutes(app: FastifyInstance, opts: PanelOptions): Pro
     prefix: "/seguranca",
   });
   await app.register(userRoutes, { db, site, baseUrl, prefix: "/seguranca/usuarios" });
-  await app.register(settingsPanelRoutes, { site, prefix: "/configuracoes" });
+  await app.register(settingsPanelRoutes, {
+    site,
+    directory: directory !== null,
+    prefix: "/configuracoes",
+  });
   await app.register(emailPanelRoutes, { db, site, email, prefix: "/email" });
   await app.register(googlePanelRoutes, { db, site, baseUrl, prefix: "/google" });
-  await app.register(marketplacePanelRoutes, {
+  await app.register(destinationPanelRoutes, {
     db,
     site,
+    portals,
     baseUrl,
     secret,
     ...(opts.fetchStatus ? { fetchStatus: opts.fetchStatus } : {}),
+    ...(opts.fetchDocument ? { fetchDocument: opts.fetchDocument } : {}),
     ...(opts.fetchDiscovery ? { fetchDiscovery: opts.fetchDiscovery } : {}),
-    prefix: "/marketplace",
   });
-  await app.register(portalPanelRoutes, { db, site, portals, prefix: "/portais" });
   await app.register(agentPanelRoutes, { db, site, baseUrl, prefix: "/agentes" });
   await app.register(dataPanelRoutes, { db, site, storage, prefix: "/dados" });
-  await app.register(catalogRoutes, { db, site, storage, baseUrl, secret, prefix: "/imoveis" });
+  await app.register(catalogRoutes, {
+    db,
+    site,
+    storage,
+    baseUrl,
+    secret,
+    portals,
+    prefix: "/imoveis",
+  });
   await app.register(demandPanelRoutes, { db, site, baseUrl, secret, prefix: "/demandas" });
   await app.register(newsPanelRoutes, { db, site, news, prefix: "/novidades" });
   await app.register(installStatsPanelRoutes, {
@@ -506,6 +524,14 @@ export async function panelRoutes(app: FastifyInstance, opts: PanelOptions): Pro
     stats,
     prefix: "/estatisticas-anonimas",
   });
+  // Lista pública de imobiliárias (#418): sem o serviço, nem a opção nem o endereço existem.
+  if (directory) {
+    await app.register(agencyDirectoryPanelRoutes, {
+      site,
+      directory,
+      prefix: "/lista-de-imobiliarias",
+    });
+  }
   await app.register(statsPanelRoutes, { db, site, prefix: "/estatisticas" });
   await app.register(contactPanelRoutes, { db, site, secret, prefix: "/contatos" });
   await app.register(agendaPanelRoutes, { db, site, baseUrl, secret, prefix: "/agenda" });
