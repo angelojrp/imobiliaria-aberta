@@ -52,8 +52,9 @@ Uma melhoria aceita ou um erro corrigido chega ao seu site numa versão nova: o 
 1. Faça um *fork* do repositório e crie a sua branch a partir da `develop`.
 2. Monte o [ambiente local](README.md#desenvolvimento-local); os detalhes estão no [handbook de infra](architecture/handbook/handbook-infra.md#2-ambiente-local).
 3. Escreva os commits no [padrão do projeto](docs/guides/releasing.md#padrão-dos-commits), porque o número da versão sai deles.
-4. Rode `make verify` e `make commit-check`.
-5. Abra o *pull request* para a branch **`develop`**, com título no mesmo padrão dos commits.
+4. Criou ou mudou uma variável de ambiente? Explique-a por completo em [`config/variables.json`](config/variables.json), como pede o [handbook](architecture/handbook/handbook-backend.md#2-configuração). Sem a explicação, o CI falha.
+5. Rode `make verify` e `make commit-check`.
+6. Abra o *pull request* para a branch **`develop`**, com título no mesmo padrão dos commits.
 
 Use só dados fictícios no código, nos testes, nos exemplos e nas imagens.
 

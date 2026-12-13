@@ -564,7 +564,7 @@ export function createAutomatic(deps) {
         "Esta atualização passa pelo roteiro guiado, com backup",
         `${review.blockers.map((item) => item.tag).join(", ")} ${
           review.blockers.length === 1 ? "muda" : "mudam"
-        } o banco de dados ou ${review.blockers.length === 1 ? "pede" : "pedem"} configuração nova. O assistente só atualiza sozinho as versões que não mudam nenhum dos dois. Leia as seções em destaque nas notas: antes de montar a versão nova, o assistente pede o backup do banco e da pasta das fotos e, se for o caso, as variáveis novas.`,
+        } o banco de dados ou a configuração. O assistente só atualiza sozinho as versões que não mudam nenhum dos dois. Leia as seções em destaque nas notas: antes de montar a versão nova, o assistente pede o backup do banco e da pasta das fotos e, se houver variáveis novas, explica cada uma.`,
       ],
       unknown: [
         "O assistente não conseguiu conferir as versões",
@@ -1031,7 +1031,7 @@ export function createAutomatic(deps) {
   });
 
   /**
-   * Depois do backup (e das variáveis) confirmados no roteiro: o build da
+   * Depois do backup (e das variáveis obrigatórias) confirmados no roteiro: o build da
    * versão nova, pelos mesmos passos da atualização automática. O passo de
    * deploy confere `backupConfirmed` de novo antes de pedir o build.
    */
