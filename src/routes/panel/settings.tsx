@@ -1,11 +1,18 @@
 import type { FastifyInstance } from "fastify";
 import type { SiteSettings } from "../../site/settings.js";
+import { DIRECTORY_PANEL_PATH } from "../../views/agency-directory.js";
 import { Icon, type IconName } from "../../views/icons.js";
 import { PanelHead, PanelPage, panelShell } from "../../views/panel.js";
 import { requireOwner } from "./context.js";
 
 /** Ajustes do dono, com uma frase sobre cada destino. */
-const SETTINGS: readonly { href: string; icon: IconName; label: string; text: string }[] = [
+interface SettingsItem {
+  href: string;
+  icon: IconName;
+  label: string;
+  text: string;
+}
+const SETTINGS: readonly SettingsItem[] = [
   {
     href: "/painel/site",
     icon: "palette",
@@ -56,12 +63,21 @@ const SETTINGS: readonly { href: string; icon: IconName; label: string; text: st
   },
 ];
 
+/** Só com o serviço da lista configurado e fora da demonstração (ADR-025). */
+const DIRECTORY_ITEM: SettingsItem = {
+  href: DIRECTORY_PANEL_PATH,
+  icon: "list",
+  label: "Aparecer na lista de imobiliárias",
+  text: "Link para o seu site na lista pública, só com o seu aceite",
+};
+
 /** Página Configurações (/painel/configuracoes, #249), só do dono: leva a cada ajuste. */
 export async function settingsPanelRoutes(
   app: FastifyInstance,
-  { site }: { site: SiteSettings },
+  { site, directory }: { site: SiteSettings; directory: boolean },
 ): Promise<void> {
   app.addHook("onRequest", requireOwner);
+  const items = directory ? [...SETTINGS, DIRECTORY_ITEM] : SETTINGS;
 
   app.get("/", async (request, reply) => {
     const shell = panelShell(request, reply, (await site.identity()).name);
@@ -69,7 +85,7 @@ export async function settingsPanelRoutes(
       <PanelPage shell={shell} title="Configurações" current="configuracoes">
         <PanelHead title="Configurações" />
         <ul class="shortcuts">
-          {SETTINGS.map((item) => (
+          {items.map((item) => (
             <li>
               <a class="box shortcut" href={item.href}>
                 <Icon name={item.icon} size={24} />

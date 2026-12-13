@@ -3,6 +3,7 @@ import type { FastifyBaseLogger } from "fastify";
 import { Value } from "typebox/value";
 import type { Database } from "../db/client.js";
 import { appSettings } from "../db/schema.js";
+import { claimOutbound } from "../net/outbound-gap.js";
 import { digestWeek } from "../pending/model.js";
 import { buildStats, loadFacts } from "./collect.js";
 import { type Consent, LAST_KEY, readConsent, SEND_KEY, sharing } from "./consent.js";
@@ -148,6 +149,9 @@ export function createInstallStats(options: InstallStatsOptions): InstallStatsSe
     if (!sharing(consent)) return false;
     const old = await readValue(SEND_KEY);
     if (!isDue(parseState(old), week, at)) return parseState(old)?.ok === true;
+    // Ao menos 1 hora depois de qualquer saída que identifique o site; antes disso,
+    // a semana continua sem dono e o envio fica para um acesso seguinte.
+    if ((await claimOutbound(db, at)) === null) return false;
     if (!(await claim(old, { week, attemptAt: at.toISOString(), ok: false }))) return false;
 
     const body = JSON.stringify(await collect(consent, at));
