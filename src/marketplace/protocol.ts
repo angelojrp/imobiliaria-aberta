@@ -34,13 +34,17 @@ export const FEED_READ_SCOPE = "feed.read";
 export const FEED_NOTIFY_CAPABILITY = "feed.notify";
 /**
  * Capacidade da busca por agentes de IA (ADR-026): o marketplace entrega a
- * agentes as ofertas que o feed marca com shareWithAgents true. Fica fora de
- * KNOWN_CAPABILITIES até a #402: guardá-la na conexão antes de o consentimento
- * avisar o dono faria uma autorização sem aviso parecer autorização para agentes.
+ * agentes as ofertas que o feed marca com shareWithAgents true. Guardada na
+ * conexão, ela vale como autorização do dono, porque o consentimento mostra o
+ * aviso sempre que o documento a declara (src/views/marketplace-consent.tsx).
  */
 export const AGENTS_SEARCH_CAPABILITY = "agents.search";
 /** Capacidades conhecidas. Capacidades desconhecidas são ignoradas. */
-export const KNOWN_CAPABILITIES = [FEED_READ_SCOPE, FEED_NOTIFY_CAPABILITY] as const;
+export const KNOWN_CAPABILITIES = [
+  FEED_READ_SCOPE,
+  FEED_NOTIFY_CAPABILITY,
+  AGENTS_SEARCH_CAPABILITY,
+] as const;
 
 /** Caminhos da instalação (servidor de autorização). */
 export const AUTHORIZATION_SERVER_METADATA_PATH = "/.well-known/oauth-authorization-server";

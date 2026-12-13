@@ -481,6 +481,11 @@ export interface PublicOffer {
   availabilityCheckedAt: Date | null;
   /** Mudança mais recente da oferta ou do imóvel (fotos e campos adicionais tocam o imóvel). */
   updatedAt: Date;
+  /**
+   * Escolha do dono sobre agentes de IA, para a marca do feed e a contagem do
+   * consentimento (ADR-026). O site público não a mostra.
+   */
+  shareWithAgents: boolean;
   /** Código do IBGE do município (#163); null no imóvel antigo ainda por confirmar. */
   cityCode: number | null;
   /** Precisão autorizada pelo corretor; `location` já vem cortada nela. */
@@ -627,6 +632,7 @@ export async function listPublishedOffers(
       availabilityCheckedAt: offers.availabilityCheckedAt,
       offerUpdatedAt: offers.updatedAt,
       propertyUpdatedAt: properties.updatedAt,
+      shareWithAgents: offers.shareWithAgents,
       cityCode: properties.cityCode,
       condoFeeCents: offers.condoFeeCents,
       iptuCents: offers.iptuCents,
@@ -741,6 +747,7 @@ export async function listPublishedOffers(
       availabilityCheckedAt,
       offerUpdatedAt,
       propertyUpdatedAt,
+      shareWithAgents,
       cityCode,
       condoFeeCents,
       iptuCents,
@@ -780,6 +787,7 @@ export async function listPublishedOffers(
       publishedAt,
       availabilityCheckedAt,
       updatedAt: new Date(Math.max(offerUpdatedAt.getTime(), propertyUpdatedAt.getTime())),
+      shareWithAgents,
       // O município sempre aparece (é a menor precisão), então o código também pode sair.
       cityCode: cityName === null ? null : cityCode,
       locationPrecision,

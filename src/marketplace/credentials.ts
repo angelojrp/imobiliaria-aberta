@@ -12,6 +12,7 @@ import {
   recoverSelection,
   seedSelection,
 } from "../destinations/selection.js";
+import { answersAgents } from "./capabilities.js";
 import { type ClientRegion, MAX_MARKETPLACE_CONNECTIONS } from "./protocol.js";
 
 /**
@@ -80,6 +81,8 @@ export interface MarketplaceConnection {
   statusAttemptedAt: Date | null;
   createdAt: Date;
   lastUsedAt: Date | null;
+  /** Autorizada a entregar ofertas a agentes de IA, no último consentimento (ADR-026, #402). */
+  answersAgents: boolean;
   /** A conexão recebe aviso de mudança (#374): tem endereço de aviso. O endereço em si nunca sai daqui. */
   receivesNotice: boolean;
   /** Último aviso entregue com 2xx (#376). */
@@ -107,6 +110,7 @@ const connectionColumns = {
   statusAttemptedAt: marketplaceConnections.statusAttemptedAt,
   createdAt: marketplaceConnections.createdAt,
   lastUsedAt: marketplaceConnections.lastUsedAt,
+  capabilities: marketplaceConnections.capabilities,
   webhookEndpoint: marketplaceConnections.webhookEndpoint,
   noticeDueAt: marketplaceConnections.noticeDueAt,
   noticeDeliveredAt: marketplaceConnections.noticeDeliveredAt,
@@ -116,11 +120,16 @@ const connectionColumns = {
 
 function toConnection({
   connectedVia,
+  capabilities,
   webhookEndpoint,
   noticeDueAt,
   ...row
-}: Omit<MarketplaceConnection, "kind" | "receivesNotice" | "noticePending" | "keepsSelection"> & {
+}: Omit<
+  MarketplaceConnection,
+  "kind" | "answersAgents" | "receivesNotice" | "noticePending" | "keepsSelection"
+> & {
   connectedVia: MarketplaceConnectionKind | "redirect";
+  capabilities: string | null;
   webhookEndpoint: string | null;
   noticeDueAt: Date | null;
 }): MarketplaceConnection {
@@ -128,6 +137,7 @@ function toConnection({
   return {
     ...row,
     kind: connectedVia === "redirect" ? "migrated" : connectedVia,
+    answersAgents: answersAgents({ connectedVia, capabilities }),
     receivesNotice: Boolean(webhookEndpoint),
     noticePending: Boolean(webhookEndpoint) && noticeDueAt !== null,
     keepsSelection: keepsSelection({ origin: row.origin, connectedVia }),

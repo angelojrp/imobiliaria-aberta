@@ -22,7 +22,6 @@ import {
   FEED_V2_FIRST_PAGE_EXAMPLE,
   FEED_V2_LAST_PAGE_EXAMPLE,
 } from "../src/marketplace/openapi.js";
-import { AGENTS_SEARCH_CAPABILITY, KNOWN_CAPABILITIES } from "../src/marketplace/protocol.js";
 
 /**
  * Contrato da busca que um marketplace oferece a agentes de IA (ADR-026, #401,
@@ -226,11 +225,10 @@ describe("compatibilidade da conexão e do feed", () => {
     }
   });
 
-  it("até a #402, a capacidade é aceita no documento e não é guardada na conexão", () => {
-    expect(KNOWN_CAPABILITIES).not.toContain(AGENTS_SEARCH_CAPABILITY);
+  it("a capacidade declarada no documento é reconhecida e vai para a conexão (#402)", () => {
     const document = readJson(new URL("../examples/client-metadata-agents.json", DIR));
     const checked = checkClientMetadata(document, document.client_id, document.redirect_uris[0]);
     if (!("client" in checked)) throw new Error(`documento recusado: ${checked.reason}`);
-    expect(checked.client.capabilities).toEqual(["feed.read", "feed.notify"]);
+    expect(checked.client.capabilities).toEqual(["feed.read", "feed.notify", "agents.search"]);
   });
 });

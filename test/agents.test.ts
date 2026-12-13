@@ -619,6 +619,9 @@ describe("agentes de IA (MCP)", async () => {
       page = await browse(app, owner, { url: "/painel/agentes" });
       expect(page.body).toContain(`${TEST_BASE_URL}${AGENT_PATH}`);
       expect(page.body).toContain(`name="enviar" value="${offerId}" checked`);
+      // Até onde vão o botão e a escolha por oferta (ADR-026 §3).
+      expect(page.body).toContain("Este botão vale só para as consultas ao seu site.");
+      expect(page.body).toContain("todos os marketplaces conectados que respondem a agentes de IA");
       expect(await searchTitles()).toHaveLength(1);
 
       const other = await seedOffer({ title: "Outra" });
@@ -630,7 +633,7 @@ describe("agentes de IA (MCP)", async () => {
       ]);
       expect(hide.headers.location).toBe("/painel/agentes?aviso=salva");
       expect(await searchTitles()).toEqual(["Outra"]);
-      // A escolha é só dos agentes: marketplace e portais não mudam.
+      // A oferta oculta continua nos destinos: a escolha de marketplaces e portais não muda.
       expect((await findProperty(db, id))?.offers[0]).toMatchObject({
         shareWithAgents: false,
         shareOnMarketplace: true,

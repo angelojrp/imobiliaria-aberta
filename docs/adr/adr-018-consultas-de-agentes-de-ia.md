@@ -1,6 +1,6 @@
 # ADR-018 — Consultas de agentes de IA por MCP
 
-- **Status:** Aceito · implementado na issue #30; detalhes técnicos a confirmar na revisão do PR · atualizado em 2026-12-11 com a temporada no contrato 1.1 (#364) e em 2026-12-12 com os tetos contra a cópia do catálogo (#334) · a escolha por oferta passa a valer também nos marketplaces pelo [ADR-026](adr-026-ofertas-a-agentes-por-marketplaces.md) (proposto na #401, a implementar na #402)
+- **Status:** Aceito · implementado na issue #30; detalhes técnicos a confirmar na revisão do PR · atualizado em 2026-12-11 com a temporada no contrato 1.1 (#364) e em 2026-12-12 com os tetos contra a cópia do catálogo (#334) · a escolha por oferta passa a valer também nos marketplaces pelo [ADR-026](adr-026-ofertas-a-agentes-por-marketplaces.md) (proposto na #401, implementado na #402)
 - **Data:** 2026-12-08
 - **Deciders:** mantenedor (angelojrp), nos dados expostos, no acesso público sem chave e na preferência por oferta (§1 a §3); detalhes técnicos (§4 e §5) pelo agente autônomo na issue #30
 - **Escopo:** backend
@@ -34,7 +34,7 @@ O endereço `/mcp` não pede chave. Ele só responde depois que o dono liga o ac
 
 Cada oferta tem a própria escolha (`offers.share_with_agents`), separada do marketplace e dos portais. Toda oferta começa liberada, e o dono desmarca as exceções, na mesma lista usada em Portais e Marketplace. A oferta oculta, em rascunho, retirada, indisponível ou inexistente recebe a mesma recusa.
 
-Desmarcar vale só para esta consulta: a página do anúncio continua pública. *(Pelo [ADR-026 §3](adr-026-ofertas-a-agentes-por-marketplaces.md#3-a-escolha-por-oferta-vale-em-todo-lugar-o-botão-de-acesso-só-no-site), a escolha por oferta vale também para os marketplaces que respondem a agentes, a partir da #402. O botão que liga o acesso continua só deste site.)*
+Desmarcar vale só para esta consulta: a página do anúncio continua pública. *(Pelo [ADR-026 §3](adr-026-ofertas-a-agentes-por-marketplaces.md#3-a-escolha-por-oferta-vale-em-todo-lugar-o-botão-de-acesso-só-no-site), a escolha por oferta vale também para os marketplaces que respondem a agentes, desde a #402. O botão que liga o acesso continua só deste site.)*
 
 ### 4. Protocolo sem sessão e sem dependência nova
 

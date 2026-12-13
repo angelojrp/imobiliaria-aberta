@@ -204,9 +204,8 @@ export type FeedOfferData = Static<typeof FeedOffer>;
  * Versionamento: o caminho leva o MAJOR (/v2) e o corpo, MAJOR.MINOR.
  * Campo novo e opcional sobe o MINOR; mudança incompatível abre /v3.
  * 2.1: `variants` nas fotos (#387).
- * 2.2: `shareWithAgents` na oferta (ADR-026, #401). A montagem (feed.ts) ainda
- * não o preenche: a #402 o faz, junto com o consentimento que avisa o dono. Até
- * lá nenhuma conexão tem a capacidade, e a ausência é o que o contrato manda.
+ * 2.2: `shareWithAgents` na oferta (ADR-026, #401), só para a conexão cujo
+ * último consentimento trouxe agents.search (feed.ts, #402).
  */
 export const FEED_V2_VERSION = "2.2";
 export const FEED_V2_PATH = "/api/marketplace/v2/offers";

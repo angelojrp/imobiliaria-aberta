@@ -40,7 +40,7 @@ O contrato é publicado no [guia do feed](../api/README.md), no [OpenAPI do v2](
 - O item de oferta do v2 é o mesmo do v1.1 (`FeedOffer`), e o bloco `advertiser` também. Mudam o envelope, a paginação e as rotas. `installationVersion` passa a ser obrigatório, com valor `null` quando a versão é desconhecida.
 - `version` no corpo é `"2.0"`. Campo novo e opcional sobe o MINOR; mudança incompatível abre o `/v3`, que precisa conviver com o `/v2` se houver marketplace em produção. O cliente aceita qualquer `2.x` e ignora campos que não conhece.
 - **Nota de versão (2.1, #387):** cada foto ganhou `variants`, opcional, com as versões reduzidas pela largura. As regras estão no [guia do feed](../api/README.md#fotos-e-versões-reduzidas).
-- **Nota de versão (2.2, #401):** a oferta ganhou `shareWithAgents`, opcional, só para a conexão autorizada a entregar ofertas a agentes de IA ([ADR-026](adr-026-ofertas-a-agentes-por-marketplaces.md)). A instalação passa a mandá-lo na #402.
+- **Nota de versão (2.2, #401):** a oferta ganhou `shareWithAgents`, opcional, só para a conexão autorizada a entregar ofertas a agentes de IA ([ADR-026](adr-026-ofertas-a-agentes-por-marketplaces.md)). A instalação o manda desde a #402, e mudar a escolha gera `offers.changed`.
 - O `feed_endpoint` dos metadados da instalação passa a apontar para o v2 na #373.
 
 ### 2. Leitura completa paginada por cursor

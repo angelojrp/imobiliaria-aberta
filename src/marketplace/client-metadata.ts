@@ -40,7 +40,7 @@ export interface AuthorizedClient {
   clientUri: string;
   policyUri: string;
   region: Static<typeof ClientRegion> | null;
-  /** Capacidades declaradas que a instalação conhece (feed.read e feed.notify). */
+  /** Capacidades declaradas que a instalação conhece (KNOWN_CAPABILITIES). */
   capabilities: string[];
   statusEndpoint: string;
   /**

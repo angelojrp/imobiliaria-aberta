@@ -1,4 +1,4 @@
-import { inArray } from "drizzle-orm";
+import { and, inArray, ne } from "drizzle-orm";
 import { Type } from "typebox";
 import type { Database } from "../../db/client.js";
 import { offers } from "../../db/schema.js";
@@ -9,7 +9,7 @@ import {
   type OfferChoice,
   setStartingPoint,
 } from "../../destinations/selection.js";
-import { markNoticePending } from "../../marketplace/notice-marks.js";
+import { markNoticePending, recordAgentChoice } from "../../marketplace/notice-marks.js";
 
 const OfferIds = (minItems: number) =>
   Type.Array(Type.String({ format: "uuid" }), { minItems, maxItems: 10_000 });
@@ -76,16 +76,31 @@ export async function saveDestinationChoice(
   });
 }
 
-/** Escolha das ofertas que os agentes de IA recebem (#30); eles não são destinos. */
+/**
+ * Escolha das ofertas que os agentes de IA recebem (#30); eles não são destinos.
+ * Vale para as consultas do site e para os marketplaces autorizados a responder
+ * a agentes, que são avisados das ofertas em que ela mudou de fato (ADR-026).
+ * Não toca updated_at: é uma escolha do dono, não uma mudança do anúncio.
+ */
 export async function saveAgentSharing(
   db: Database,
   shown: string[],
   marked: string[],
 ): Promise<void> {
   await db.transaction(async (tx) => {
+    const changed: string[] = [];
     for (const { shared, offerIds } of choicesOf(shown, marked)) {
       if (offerIds.length === 0) continue;
-      await tx.update(offers).set({ shareWithAgents: shared }).where(inArray(offers.id, offerIds));
+      const rows = await tx
+        .select({ id: offers.id })
+        .from(offers)
+        .where(and(inArray(offers.id, offerIds), ne(offers.shareWithAgents, shared)))
+        .for("update");
+      const ids = rows.map((row) => row.id);
+      if (ids.length === 0) continue;
+      await tx.update(offers).set({ shareWithAgents: shared }).where(inArray(offers.id, ids));
+      changed.push(...ids);
     }
+    await recordAgentChoice(tx, changed);
   });
 }
