@@ -2,7 +2,7 @@
 
 Contrato entre a instalação e o serviço que mantém a **lista pública de imobiliárias e corretores** que usam a Imobiliária Aberta ([ADR-025](../../adr/adr-025-lista-publica-de-imobiliarias.md), #416). Este guia basta para implementar o serviço, o do projeto ou o de um fork, sem ler o código da instalação.
 
-> **Situação.** Contrato publicado na #416. O [endereço do site](#dados-do-site) já existe na instalação (#417), mas o dono ainda não tem como aceitar: a tela do aceite, o aviso e a consulta da situação entram na #418.
+> **Situação.** Contrato publicado na #416 e implementado na instalação: o [endereço do site](#dados-do-site) na #417; a tela do aceite, o [aviso](#aviso) e a consulta da [situação](#situação) na #418. `AGENCY_DIRECTORY_URL` continua vazia por padrão até o serviço do projeto estar no ar.
 
 Neste documento, **precisa** indica obrigação, **recomenda-se** indica uma prática que só deve ser diferente com motivo, e **pode** indica uma opção.
 
@@ -102,7 +102,7 @@ A resposta é `404` sem o aceite, depois de desligar, com um dado obrigatório f
 
 ## Situação
 
-`GET <AGENCY_DIRECTORY_URL>?site=<endereço do site>`, com o endereço codificado para URL e os mesmos cabeçalhos do aviso, sem corpo. A resposta é `200`, com `Cache-Control: no-store`:
+`GET <AGENCY_DIRECTORY_URL>?site=<endereço do site>`, com o endereço codificado para URL e o mesmo `User-Agent` do aviso, sem corpo, cookie, `Authorization` nem `Referer`. A resposta é `200`, com `Cache-Control: no-store`:
 
 ```json
 {
@@ -121,7 +121,7 @@ A resposta é `404` sem o aceite, depois de desligar, com um dado obrigatório f
 
 - Um site desconhecido responde `200` com `not_listed`, não `404`. Endereço fora do formato responde `400`.
 - A resposta não traz motivo, data nem outro dado. A consulta não tem senha, então qualquer pessoa que saiba o endereço do site pode fazê-la.
-- A instalação consulta só com a opção ligada, quando o dono abre a tela, no máximo uma vez por hora. Situação desconhecida ou resposta fora do schema conta como falha, e a tela mantém a última situação lida.
+- A instalação consulta só com a opção ligada, quando o dono abre a tela, no máximo uma vez por hora e a partir de uma hora depois do último aviso entregue. Ela lê até 4 KiB da resposta e confere se `site` é o próprio endereço. Situação desconhecida ou resposta fora do schema conta como falha, e a tela mantém a última situação lida.
 
 ## Como o serviço lê o site
 

@@ -79,7 +79,7 @@ export function consentCovers(
 
 /** Grava o aceite. Quem chama confere que é o dono. */
 export async function saveDirectoryConsent(
-  db: Database,
+  db: Pick<Database, "insert">,
   { site, service }: DirectoryOrigins,
   acceptedBy: string,
   now: Date,
@@ -98,7 +98,8 @@ export async function saveDirectoryConsent(
     .onDuplicateKeyUpdate({ set: { value } });
 }
 
-/** Desliga: o endereço público do site passa a responder 404 na hora. */
-export async function removeDirectoryConsent(db: Database): Promise<void> {
-  await db.delete(appSettings).where(eq(appSettings.key, DIRECTORY_CONSENT_KEY));
+/** Desliga: o endereço público do site passa a responder 404 na hora. Diz se havia aceite. */
+export async function removeDirectoryConsent(db: Pick<Database, "delete">): Promise<boolean> {
+  const [result] = await db.delete(appSettings).where(eq(appSettings.key, DIRECTORY_CONSENT_KEY));
+  return result.affectedRows > 0;
 }

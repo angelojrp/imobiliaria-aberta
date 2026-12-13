@@ -1,8 +1,8 @@
 # ADR-025 — Lista pública de imobiliárias
 
-- **Status:** Proposto · regras e contrato na issue #416; endereço público na #417; opção, aviso e situação na #418
+- **Status:** Proposto · implementado nas issues #416 (regras e contrato), #417 (endereço público) e #418 (opção, aviso e situação)
 - **Data:** 2026-12-12
-- **Deciders:** angelojrp (dono do produto), nas regras listadas em [Decisão](#decisão) (épico #419 e issue #416) e na escolha de manter a lista no mesmo serviço das estatísticas, em tabelas separadas e com aprovação de cada site. Os detalhes técnicos (o município pelo código do IBGE no §3, o aviso sem direção e a consulta da situação no §4, o intervalo de uma hora no §5, o vínculo do aceite com os endereços no §2, os prazos do §6 e a avaliação da #294 no §8) são do agente autônomo na #416 e ficam para confirmar na revisão do PR.
+- **Deciders:** angelojrp (dono do produto), nas regras listadas em [Decisão](#decisão) (épico #419 e issue #416) e na escolha de manter a lista no mesmo serviço das estatísticas, em tabelas separadas e com aprovação de cada site. Os detalhes técnicos (o município pelo código do IBGE no §3, o aviso sem direção e a consulta da situação no §4, o intervalo de uma hora no §5, o vínculo do aceite com os endereços no §2, os prazos do §6 e a avaliação da #294 no §8) são do agente autônomo na #416, e os marcados com "(#418)" no §2, no §4 e no §5, do agente autônomo na #418. Todos ficam para confirmar na revisão do PR.
 - **Escopo:** backend
 - **Relacionado:** [ADR-011](adr-011-dados-pessoais-de-terceiros.md), [ADR-012](adr-012-exportacao-e-importacao-dos-dados.md), [ADR-014](adr-014-novidades-e-estatisticas-da-instalacao.md), [ADR-017](adr-017-site-de-demonstracao.md), [ADR-019](adr-019-conexao-a-marketplaces-por-oauth.md), [contrato da lista](../api/agency-directory/README.md), épico [#419](https://github.com/angelojrp/imobiliaria-aberta/issues/419), issue [#416](https://github.com/angelojrp/imobiliaria-aberta/issues/416), [blueprint-backend.yaml](../../architecture/blueprint/blueprint-backend.yaml) (`agency_directory`)
 
@@ -58,6 +58,7 @@ As regras do produto, já decididas pelo dono:
 - Nome, CRECI e ao menos um município são obrigatórios. Faltando um deles, a tela diz o que completar e não oferece o aceite.
 - O **texto do aceite é uma constante versionada** no código, como no [ADR-011](adr-011-dados-pessoais-de-terceiros.md) (`agency-directory-v1`): "Autorizo a publicação do nome, do CRECI, das cidades de atuação e do endereço deste site na lista pública de imobiliárias. Posso sair quando quiser, e os dados são apagados da lista em até 24 horas."
 - O aceite guarda a versão do texto, o momento, quem aceitou e os **dois endereços** para os quais vale: o do site e o do serviço. Se um deles mudar, o aceite deixa de valer, o endereço público responde `404` e a tela pergunta de novo. Assim, um banco copiado para outro domínio não entra na lista sozinho, e uma troca de serviço não leva junto a autorização.
+- O aceite vale para **o que a tela mostrou** (#418): o formulário leva um resumo da prévia e da versão do texto, e o servidor o confere com o documento montado na hora. Se os dados mudaram no meio, nada é gravado, e a tela mostra a prévia nova.
 - O aceite e o estado da lista não entram na [exportação](adr-012-exportacao-e-importacao-dos-dados.md), e a importação não os altera.
 - O **site de demonstração** ([ADR-017](adr-017-site-de-demonstracao.md)) nunca participa: com `DEMO_MODE`, a opção não funciona e o endereço responde `404`.
 
@@ -85,6 +86,9 @@ Com o aceite, o site responde em `/.well-known/imobiliaria-aberta-directory` com
 - Sem cookie, `Authorization`, `Referer` nem versão do sistema no `User-Agent`; `redirect: "error"` e tempo-limite de 5 segundos. Roda depois da resposta do painel e não o trava. A instalação ignora o corpo da resposta.
 - Uma falha é tentada de novo uma hora depois, no acesso seguinte ao site. Depois de desligar, as tentativas param em 24 horas: o serviço já terá lido o `404` na conferência diária.
 - **Situação.** Com a opção ligada, a tela do dono consulta o serviço com o endereço do site, no máximo uma vez por hora, e mostra **em análise**, **na lista**, **recusado** ou **fora da lista**. Falhando a consulta, mostra a última situação lida, com a data. Depois de desligar, a situação é local, e nenhuma consulta sai.
+- A primeira consulta sai **uma hora depois do aviso entregue** (#418). Antes disso, o serviço pode ainda não ter lido o site e responderia "fora da lista" a quem acabou de entrar. Até lá, a tela diz que ainda não há resposta.
+- A tela espera a consulta por até 2 segundos (#418). Passado esse tempo, mostra a última situação lida, e a consulta termina em segundo plano.
+- Faltando um dado obrigatório depois do aceite, a situação também é local (#418): "fora da lista", com o que completar.
 - Se o serviço responder "fora da lista" com a opção ligada (por exemplo, depois de o site ficar dias fora do ar), a instalação avisa de novo, no máximo uma vez por dia.
 
 A consulta da situação não tem senha: quem souber o endereço de um site pode perguntar por ele. A resposta traz só a situação, sem motivo nem data, e o próprio endereço público do site já mostra que ele aceitou participar. A [alternativa D](#alternativas-consideradas) explica por que não há uma chave.
@@ -98,6 +102,7 @@ O mesmo serviço e o mesmo banco podem receber a lista e as estatísticas, e é 
 - Módulos separados: `src/agency-directory/` e `src/install-stats/` não se importam nem leem o estado um do outro. Um teste confere.
 - **Nenhum código de identificação em comum.** O id das estatísticas não aparece no documento, no aviso nem na consulta, e a lista não cria id nenhum.
 - **Momentos diferentes.** Entre uma requisição da lista (aviso ou consulta da situação) e um envio das estatísticas passa ao menos **uma hora**, nos dois sentidos. Quem chega depois espera o próximo acesso. A conferência fica numa peça neutra, que guarda só a hora da última saída, sem dizer qual foi. Sem isso, dois pedidos do mesmo servidor com segundos de diferença ligariam o id ao domínio.
+- Duas requisições **da própria lista** não esperam uma pela outra (#418): as duas já identificam o site, e o aviso de saída não pode atrasar uma hora porque o dono abriu a tela. A lista guarda a hora da própria última saída; se ela ainda for a última da peça neutra, nada de outro saiu no meio. As estatísticas não têm essa exceção.
 - O endereço público da lista não mostra a versão do sistema nem a quantidade de ofertas, que são campos das estatísticas.
 
 **No serviço**

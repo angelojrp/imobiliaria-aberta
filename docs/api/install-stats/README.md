@@ -9,6 +9,7 @@ Formato do envio que a instalação faz a `STATS_URL` quando o dono escolhe **In
 - No máximo um envio bem-sucedido por semana (a partir de segunda-feira, horário de Brasília), no primeiro acesso da semana a qualquer página do site, depois da resposta. A semana é reivindicada no banco antes do envio, para dois processos não enviarem duas vezes.
 - Redirecionamento é tratado como erro. Tempo-limite de 5 segundos.
 - **A resposta é ignorada, exceto o status**: um `2xx` conta como recebido; qualquer outro status, erro de rede ou tempo-limite é uma falha, tentada de novo uma hora depois, dentro da mesma semana. O serviço não manda instruções à instalação por esse canal.
+- Com a [lista pública de imobiliárias](../agency-directory/README.md) em uso, o envio sai com pelo menos uma hora de distância de qualquer requisição dela. O envio adiado sai num acesso seguinte, na mesma semana.
 - Uma semana sem nenhum acesso ao site não tem envio.
 
 ## Campos

@@ -133,6 +133,9 @@ export const DEMO_CLOSED_WRITES: Readonly<Record<string, string>> = {
   "POST /painel/portais/ofertas": "portais",
   "POST /painel/destinos/:id/ofertas": "portais",
   "POST /painel/estatisticas-anonimas/escolha": "envio ao projeto",
+  // Só existem com AGENCY_DIRECTORY_URL e fora da demonstração (ADR-025 §2).
+  "POST /painel/lista-de-imobiliarias/ligar": "lista pública",
+  "POST /painel/lista-de-imobiliarias/desligar": "lista pública",
   "POST /painel/google": "verificação de domínio no Google",
   // Agentes de IA (#30): o acesso fica desligado e o endereço /mcp, fechado.
   "POST /painel/agentes/acesso": "agentes de IA",

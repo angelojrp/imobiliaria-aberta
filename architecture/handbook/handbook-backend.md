@@ -31,7 +31,7 @@ src/
   owners/          proprietário e autorização de venda (#171, ADR-011): vocabulário e formulário (model.ts), acesso e banco (owners.ts); relatório ao proprietário por link privado (#177): chave, validade e contagens (report.ts)
   pending/         pendências do Início e resumo semanal (#156): regras (model.ts), grupos e prazo (pending.ts), envio do resumo (digest.ts)
   updates/         versão instalada e consulta das versões publicadas (releases.ts)
-  net/             busca de documentos JSON em endereços de terceiros, com proteção de rede (#337): `safeFetchJson`, erros tipados e conferência do IP (safe-fetch.ts); `safePost` envia bytes por POST com as mesmas proteções (#234)
+  net/             busca de documentos JSON em endereços de terceiros, com proteção de rede (#337): `safeFetchJson`, erros tipados e conferência do IP (safe-fetch.ts); `safePost` envia bytes por POST com as mesmas proteções (#234); `claimOutbound` separa por 1 hora os envios das estatísticas e as requisições da lista pública (outbound-gap.ts, #418)
   marketplace/     feed do marketplace (#27; v2 no ADR-023): contrato (contract.ts), conexões e a chave de cada uma (credentials.ts, #331), início da conexão pelo painel (discovery.ts, #333), montagem (feed.ts), OpenAPI (openapi.ts), schemas do protocolo de conexão a marketplaces (protocol.ts, ADR-019)
   portability/     exportação e importação dos dados do site (#25): formato (format.ts), ZIP (zip.ts), pacote (export.ts), importação (import.ts)
   demo/            site de demonstração (ADR-017): restauração (restore.ts), perfis fictícios (profiles.ts), movimento do painel (sample.ts) e gravações liberadas (policy.ts); o hook e a página de entrada ficam em routes/demo.tsx
@@ -39,7 +39,7 @@ src/
   pwa/             painel instalável (#233, ADR-021): manifesto, endereços e versão dos ícones (manifest.ts) e a inicial do nome desenhada em traços (initial.ts)
   push/            avisos no celular pela notificação do navegador (#234, ADR-022): VAPID e cifra da mensagem com `node:crypto` (webpush.ts), lista fechada de serviços de notificação (endpoints.ts), chaves de envio do site (keys.ts), aparelhos por sessão (devices.ts) e envio (service.ts)
   agents/          consultas de agentes de IA por MCP (#30, ADR-018): contrato das ferramentas (contract.ts), consultas (queries.ts), protocolo (mcp.ts) e acesso ligado pelo dono (settings.ts)
-  agency-directory/ lista pública de imobiliárias (ADR-025): contrato (contract.ts), aceite do dono (consent.ts) e documento público (profile.ts)
+  agency-directory/ lista pública de imobiliárias (ADR-025): contrato (contract.ts), aceite do dono (consent.ts), documento público (profile.ts), aviso e situação (sync.ts)
   portals/         feed VRSync para os portais (#174): endereço com a chave derivada (keys.ts), pendências e XML (vrsync.ts)
   routes/          um plugin por área (health.ts, theme.ts, identity.ts, installer.tsx, login.tsx, photos.ts, panel/, ...)
   views/           componentes TSX compartilhados (layout, formulários)
@@ -333,7 +333,7 @@ Use em toda mudança que envolva autenticação, formulários, upload, dados pes
 - [ ] Nenhuma estatística sai sem a escolha "Informar" do dono, e o envio tem só os campos da lista fechada (schema com `additionalProperties: false`). Teste confere os dois.
 - [ ] Log das duas tarefas sem o conteúdo do feed, sem o corpo enviado e sem o id da instalação.
 
-**Lista pública de imobiliárias ([ADR-025](../../docs/adr/adr-025-lista-publica-de-imobiliarias.md))**: endereço público na #417; opção, aviso e situação na #418. Detalhes em [§8.13](#813-lista-pública-de-imobiliárias-adr-025).
+**Lista pública de imobiliárias ([ADR-025](../../docs/adr/adr-025-lista-publica-de-imobiliarias.md))**: implementada nas issues #416 a #418. Detalhes em [§8.13](#813-lista-pública-de-imobiliárias-adr-025).
 
 - [ ] Sem o aceite do dono, nada sai e `/.well-known/imobiliaria-aberta-directory` responde `404`; o mesmo depois de desligar, com `AGENCY_DIRECTORY_URL` vazia, com outra origem do site ou do serviço e com `DEMO_MODE`. Teste confere cada caso.
 - [ ] Documento só com a lista fechada, conferido por `AgencyProfile`: sem contatos, equipe, versão do sistema, quantidade de ofertas nem id das estatísticas. Teste falha com campo a mais.
@@ -873,7 +873,7 @@ Regras e porquê no [ADR-024](../../docs/adr/adr-024-destinos-de-divulgacao.md);
 
 ## 8.13. Lista pública de imobiliárias ([ADR-025](../../docs/adr/adr-025-lista-publica-de-imobiliarias.md))
 
-**Parcial.** Existem o contrato (#416) e o endereço público, com a gravação do aceite (#417). A opção na tela, o aviso e a situação entram na #418; até lá, o dono não tem como aceitar. Regras no blueprint (seção `agency_directory`); para o dono, o guia [O que a instalação busca e envia](../../docs/guides/privacy.md#lista-pública-de-imobiliárias); para quem mantém a lista, o [contrato](../../docs/api/agency-directory/README.md).
+Implementada nas issues #416 (contrato), #417 (endereço público) e #418 (opção, aviso e situação). `AGENCY_DIRECTORY_URL` começa vazia até o serviço do projeto estar no ar. Regras no blueprint (seção `agency_directory`); para o dono, o guia [O que a instalação busca e envia](../../docs/guides/privacy.md#lista-pública-de-imobiliárias); para quem mantém a lista, o [contrato](../../docs/api/agency-directory/README.md).
 
 | Peça | Onde |
 | --- | --- |
@@ -881,9 +881,13 @@ Regras e porquê no [ADR-024](../../docs/adr/adr-024-destinos-de-divulgacao.md);
 | Contrato publicado, com exemplos | [`docs/api/agency-directory/`](../../docs/api/agency-directory/README.md) (`npm run agency-directory:schema`) |
 | Teste do contrato | [`test/agency-directory-contract.test.ts`](../../test/agency-directory-contract.test.ts) |
 | Aceite do dono (`app_settings`, texto versionado) | [`src/agency-directory/consent.ts`](../../src/agency-directory/consent.ts) |
-| Documento público (também a prévia da #418) | [`src/agency-directory/profile.ts`](../../src/agency-directory/profile.ts), `buildAgencyProfile` |
+| Documento público e prévia do aceite | [`src/agency-directory/profile.ts`](../../src/agency-directory/profile.ts), `buildAgencyProfile` |
 | Endereço público | [`src/routes/agency-directory.ts`](../../src/routes/agency-directory.ts) |
 | Teste do endereço público | [`test/agency-directory-profile.test.ts`](../../test/agency-directory-profile.test.ts) |
+| Ligar, desligar, aviso e situação (`app.agencyDirectory`) | [`src/agency-directory/sync.ts`](../../src/agency-directory/sync.ts) |
+| Intervalo de 1 hora entre a lista e as estatísticas (`claimOutbound`) | [`src/net/outbound-gap.ts`](../../src/net/outbound-gap.ts) |
+| Tela do dono (`/painel/lista-de-imobiliarias`) | [`src/routes/panel/agency-directory.tsx`](../../src/routes/panel/agency-directory.tsx) e [`src/views/agency-directory.tsx`](../../src/views/agency-directory.tsx) |
+| Teste da tela, do aviso, da situação e do intervalo | [`test/agency-directory-panel.test.ts`](../../test/agency-directory-panel.test.ts) |
 
 ### Faça / não faça
 
@@ -892,7 +896,10 @@ Regras e porquê no [ADR-024](../../docs/adr/adr-024-destinos-de-divulgacao.md);
 - **Faça:** responda o mesmo `404` em todos os casos em que o site não participa, sem dizer o motivo.
 - **Faça:** feche o endereço público ao desligar, antes de tentar o aviso. A saída não depende dele.
 - **Faça:** grave o aceite com a origem do site e a do serviço e confira as duas a cada consulta.
-- **Faça:** guarde só a hora da última saída na peça que separa a lista das estatísticas, fora dos dois módulos.
+- **Faça:** chame `claimOutbound` logo antes de toda requisição nova da lista ou das estatísticas, e desista até o próximo acesso se ela devolver `null`. A peça guarda só a hora da última saída e não importa nenhum dos dois módulos.
+- **Faça:** grave aviso e situação por troca condicional do valor lido (`swap`): desligar no meio de uma requisição não pode recriar o estado.
+- **Faça:** ao mudar o texto do aceite, mude `DIRECTORY_CONSENT_VERSION`. O aceite anterior deixa de valer, e a tela pergunta de novo.
+- **Não faça:** grave o aceite sem conferir o resumo da prévia (`previewDigest`): ele vale para o que o dono viu.
 - **Não faça:** acrescente um campo ao documento sem emendar o ADR-025, abrir a versão 2 e pedir o aceite de novo.
 - **Faça:** monte o documento, e a prévia do aceite, só por `buildAgencyProfile`, copiando cada campo um a um.
 - **Faça:** recuse sem resposta própria (`reply.callNotFound()`): o `404` precisa ser igual ao de um endereço que não existe.
