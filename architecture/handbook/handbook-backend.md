@@ -32,7 +32,7 @@ src/
   pending/         pendências do Início e resumo semanal (#156): regras (model.ts), grupos e prazo (pending.ts), envio do resumo (digest.ts)
   updates/         versão instalada e consulta das versões publicadas (releases.ts)
   net/             busca de documentos JSON em endereços de terceiros, com proteção de rede (#337): `safeFetchJson`, erros tipados e conferência do IP (safe-fetch.ts); `safePost` envia bytes por POST com as mesmas proteções (#234)
-  marketplace/     feed do marketplace (#27; v2 no ADR-023): contrato (contract.ts), conexões e a chave de cada uma (credentials.ts, #331), início da conexão pelo painel (discovery.ts, #333), montagem (feed.ts), OpenAPI (openapi.ts), schemas do protocolo de conexão a marketplaces (protocol.ts, ADR-019)
+  marketplace/     feed do marketplace (#27; v2 no ADR-023): contrato (contract.ts), conexões e a chave de cada uma (credentials.ts, #331), início da conexão pelo painel (discovery.ts, #333), montagem (feed.ts), OpenAPI (openapi.ts), schemas do protocolo de conexão a marketplaces (protocol.ts, ADR-019), contrato da busca de marketplaces para agentes (agent-search.ts, ADR-026)
   portability/     exportação e importação dos dados do site (#25): formato (format.ts), ZIP (zip.ts), pacote (export.ts), importação (import.ts)
   demo/            site de demonstração (ADR-017): restauração (restore.ts), perfis fictícios (profiles.ts), movimento do painel (sample.ts) e gravações liberadas (policy.ts); o hook e a página de entrada ficam em routes/demo.tsx
   demands/         demandas de compra ou aluguel (#28): estados, visibilidade e projeção para compartilhar (model.ts), formulário (forms.ts), consultas e porta única de saída (demands.ts)
@@ -317,6 +317,8 @@ Use em toda mudança que envolva autenticação, formulários, upload, dados pes
 - [ ] Mesma recusa para a oferta oculta, fora do ar e inexistente.
 - [ ] Nenhuma ferramenta enumera o catálogo: busca com filtro obrigatório e teto de resultados, limites por IP e global, e o link do anúncio em cada oferta (#334).
 - [ ] Experimento de WebMCP (#295): 404 sem `WEBMCP_EXPERIMENTAL` ou com o acesso desligado; sem cookies; mesma escolha do dono por oferta ([§8.11](#811-consultas-de-agentes-de-ia-30)).
+- [ ] Marketplaces que respondem a agentes ([ADR-026](../../docs/adr/adr-026-ofertas-a-agentes-por-marketplaces.md), a implementar na #402): `shareWithAgents` só para a conexão cujo último consentimento trouxe `agents.search` e mostrou o aviso; ausente nas outras; a oferta oculta vai com `false`, e a mudança da escolha gera aviso ([§8.5](#ofertas-a-agentes-de-ia-por-marketplaces-adr-026)).
+- [ ] `assistant_uri` (a implementar na #302): só `https` e só como link, sem credencial nem conteúdo carregado dele.
 
 **Site de demonstração ([ADR-017](../../docs/adr/adr-017-site-de-demonstracao.md))**: só com `DEMO_MODE`. Operação no [handbook de infra](handbook-infra.md#8-site-de-demonstração).
 
@@ -656,6 +658,25 @@ Regras e porquê no [ADR-023](../../docs/adr/adr-023-feed-do-marketplace-v2.md);
 - **Não faça:** apague o `connection_token` de uma conexão desligada pelo dono antes da tentativa do `connection.revoked`: `revokeConnection` grava `notice_revoke_at`, e o despachante apaga o token depois de tentar.
 - **Faça:** todo caminho novo que grava `revoked_at` apaga o `connection_token` na mesma atualização (#383), como `endConnectionByMarketplace`, `revokeConnectionByTokenHash` e `refreshConnectionStatus`. A conexão encerrada não usa mais o token, e ele não deve ficar num dump ou backup do banco. A exceção é só a de cima, a do `connection.revoked` pendente.
 - **Não faça:** limpe dados guardados com uma migração SQL só por limpeza: toda migração nova marca `catalog.reset` nas conexões com aviso (`runMigrations`). Use um passo idempotente em `runMigrations`, como `purgeRevokedConnectionTokens`.
+
+### Ofertas a agentes de IA por marketplaces (ADR-026)
+
+Regras e porquê no [ADR-026](../../docs/adr/adr-026-ofertas-a-agentes-por-marketplaces.md); regra normativa em `marketplace_agent_search` do blueprint. Quem implementa a busca é o marketplace, pelo [contrato](../../docs/api/marketplace/agent-search/README.md). A instalação só informa a escolha do dono.
+
+| Peça | Onde | Situação |
+| --- | --- | --- |
+| Capacidade `agents.search` (`AGENTS_SEARCH_CAPABILITY`) e `assistant_uri` nos schemas | [`src/marketplace/protocol.ts`](../../src/marketplace/protocol.ts) | Feito (#401) |
+| `shareWithAgents` no contrato do feed 2.2 | [`src/marketplace/contract.ts`](../../src/marketplace/contract.ts) | Feito (#401) |
+| Ferramenta, entrada e resposta da busca | [`src/marketplace/agent-search.ts`](../../src/marketplace/agent-search.ts) | Feito (#401) |
+| Capacidade guardada na conexão, aviso no consentimento, marca preenchida no feed, aviso de mudança e painel | — | **Falta (#402)** |
+| Link do assistente no site | — | **Falta (#302)** |
+
+- **Faça (#402):** acrescente `agents.search` a `KNOWN_CAPABILITIES` no mesmo PR do aviso no consentimento, nunca antes. Um teste trava isso hoje; troque-o pelo teste do consentimento.
+- **Faça (#402):** preencha `shareWithAgents` a partir das capacidades da conexão dona da chave, e omita o campo para as outras. Ele entra na montagem do feed, e não em `publicOfferData`, que também serve ao `/mcp`.
+- **Faça:** depois de mudar `agent-search.ts`, rode `npm run marketplace:schema` e ajuste o guia e os exemplos. [`test/marketplace-agent-search.test.ts`](../../test/marketplace-agent-search.test.ts) falha se algum ficar diferente.
+- **Não faça:** mande `false` a uma conexão sem a capacidade para dizer "não autorizado". O campo ausente já diz isso, e o feed dela não deve mudar.
+- **Não faça:** ligue a marca a `agents.enabled`. O botão da tela Agentes de IA é só das consultas do próprio site (`/mcp` e o experimento de WebMCP).
+- **Não faça:** importe limites ou schemas de `src/agents/contract.ts` em `agent-search.ts`. Os dois contratos mudam em ritmos diferentes.
 
 ---
 

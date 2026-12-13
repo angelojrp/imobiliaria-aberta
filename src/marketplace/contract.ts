@@ -168,6 +168,12 @@ export const FeedOffer = Type.Object(
         },
       ),
     ),
+    shareWithAgents: Type.Optional(
+      Type.Boolean({
+        description:
+          "Desde a 2.2 (ADR-026): true, o marketplace pode entregar a oferta a agentes de IA; false, o dono a ocultou dos agentes, e ela só aparece nas páginas do marketplace. Só vem quando o último consentimento da conexão trouxe a capacidade agents.search. Ausente vale como false.",
+      }),
+    ),
     publishedAt: DateTime("Última publicação da oferta."),
     availabilityCheckedAt: Nullable(
       DateTime("Última confirmação da disponibilidade pelo corretor; null se nunca."),
@@ -198,8 +204,11 @@ export type FeedOfferData = Static<typeof FeedOffer>;
  * Versionamento: o caminho leva o MAJOR (/v2) e o corpo, MAJOR.MINOR.
  * Campo novo e opcional sobe o MINOR; mudança incompatível abre /v3.
  * 2.1: `variants` nas fotos (#387).
+ * 2.2: `shareWithAgents` na oferta (ADR-026, #401). A montagem (feed.ts) ainda
+ * não o preenche: a #402 o faz, junto com o consentimento que avisa o dono. Até
+ * lá nenhuma conexão tem a capacidade, e a ausência é o que o contrato manda.
  */
-export const FEED_V2_VERSION = "2.1";
+export const FEED_V2_VERSION = "2.2";
 export const FEED_V2_PATH = "/api/marketplace/v2/offers";
 export const FEED_V2_LOOKUP_PATH = "/api/marketplace/v2/offers/lookup";
 /** Tamanho da página sem `limit`, e o maior aceito. */
