@@ -92,7 +92,7 @@ Cuidados:
 
 ### Variáveis opcionais
 
-**Não precisa criar nenhuma destas.** Sem elas, o site usa o padrão. O guia [O que a instalação busca e envia](privacy.md) explica as comunicações do site com serviços de fora, como a [lista pública de imobiliárias](privacy.md#lista-pública-de-imobiliárias), e como desligar cada uma.
+**Não precisa criar nenhuma destas.** Sem elas, o site usa o padrão. O guia [O que a instalação busca e envia](privacy.md) explica as comunicações do site com serviços de fora, como a [lista pública de imobiliárias](privacy.md#lista-pública-de-imobiliárias), e como desligar cada uma. As [estatísticas anônimas](privacy.md#estatísticas-anônimas-da-instalação) e a lista já apontam para o serviço do projeto: o painel oferece as duas opções, e nada sai sem a sua escolha. Para tirar uma delas do site, crie a variável vazia.
 
 <!-- variaveis:opcionais:inicio -->
 
@@ -111,8 +111,8 @@ Cuidados:
 | `UPDATE_CHECK_URL` | Lista de versões que o painel consulta, no máximo uma vez por dia, para avisar sobre versão nova. | endereço com `https://`, ou vazio para desligar o aviso | `https://api.github.com/repos/angelojrp/imobiliaria-aberta/releases?per_page=20` | `https://versoes.exemplo.test/releases` | O painel consulta a lista de versões do projeto. |
 | `UPDATE_WIZARD_URL` | Página do assistente aberta pelo aviso de versão nova do painel. | endereço com `https://`, ou vazio para tirar o link | `https://angelojrp.github.io/imobiliaria-aberta/wizard/` | `https://assistente.exemplo.test/wizard/` | O aviso abre o assistente do projeto. |
 | `NEWS_FEED_URL` | Endereço das Novidades do projeto mostradas no painel: avisos de segurança, versões e dicas. | endereço com `https://`, ou vazio para desligar | vazio | `https://novidades.exemplo.test/feed.json` | O painel não mostra as Novidades. |
-| `STATS_URL` | Serviço que recebe as estatísticas anônimas do site. Nada é enviado sem a escolha do dono no painel. | endereço com `https://`, ou vazio para desligar | vazio | `https://estatisticas.exemplo.test/v1/install-stats` | O site não envia estatísticas nem pergunta sobre elas. |
-| `AGENCY_DIRECTORY_URL` | Serviço da lista pública de imobiliárias. O site só aparece nela com o aceite do dono no painel. | endereço com `https://`, ou vazio para desligar | vazio | `https://lista.exemplo.test/v1/agency-directory` | A opção de aparecer na lista não é oferecida. O resto do site funciona igual. |
+| `STATS_URL` | Serviço que recebe as estatísticas anônimas do site. Nada é enviado sem a escolha do dono no painel. | endereço com `https://`, ou vazio para desligar | `https://rede.imobiliariaaberta.com.br/v1/install-stats` | `https://estatisticas.exemplo.test/v1/install-stats` | O painel pergunta se o dono quer informar as estatísticas ao serviço do projeto. Sem a escolha dele, nada é enviado. |
+| `AGENCY_DIRECTORY_URL` | Serviço da lista pública de imobiliárias. O site só aparece nela com o aceite do dono no painel. | endereço com `https://`, ou vazio para desligar | `https://rede.imobiliariaaberta.com.br/v1/agency-directory` | `https://lista.exemplo.test/v1/agency-directory` | O painel oferece a opção de aparecer na lista do projeto. Sem o aceite do dono, nada é publicado. |
 | `WEBMCP_EXPERIMENTAL` | Liga um experimento: assistentes de IA do navegador do visitante podem usar a busca do site. Só vale com o acesso ligado em Agentes de IA, no painel. | `true` ou `false` | `false` | `true` | O experimento fica desligado. O resto do site funciona igual. |
 | `NODE_ENV` | Modo em que o site roda. O modo de produção liga as conferências de segurança. | `production`, `development` ou `test`; na hospedagem, sempre `production` | `production` | `production` | O site roda em modo de produção. |
 | `PORT` | Porta em que a aplicação atende. A hospedagem costuma defini-la sozinha. | número de 1 a 65535 | `3000` | `3000` | A aplicação usa a porta 3000. |
@@ -163,7 +163,7 @@ Ao clicar em **Criar o acesso de dono**, o site já passa a mostrar o nome, a ci
 1. Dê um nome ao aparelho (por exemplo, "Celular") e clique em **Cadastrar passkey e continuar**.
 2. Confirme com a digital, o rosto ou o PIN do aparelho.
 3. Configure o e-mail de envio (opcional; veja abaixo) ou clique em **Pular por enquanto**.
-4. Se a instalação tiver o endereço das estatísticas (`STATS_URL`), escolha se quer informar as estatísticas anônimas: **Informar** ou **Agora não** (veja abaixo). O painel abre.
+4. Escolha se quer informar as estatísticas anônimas: **Informar** ou **Agora não** (veja abaixo). O painel abre.
 
 Se a página fechar ou der erro antes da passkey, abra `/instalar` de novo nas 24 horas seguintes: ele pede só o código de instalação e volta para o cadastro da passkey.
 
@@ -188,7 +188,7 @@ Se as variáveis `SMTP_*` estiverem definidas na hospedagem, esta etapa é pulad
 
 O último passo pergunta se você quer ajudar o projeto com estatísticas anônimas: uma vez por semana, a versão, o banco, a faixa de ofertas no ar e quais recursos o site usa, sem o domínio, o nome do site nem nenhum dado de pessoas. Nenhuma opção vem marcada, e nada sai sem você clicar em **Informar**. A UF só vai se você marcar a caixa dela. Você muda a escolha e vê o conteúdo exato do último envio em **Painel → Configurações → Estatísticas anônimas**. O guia [O que a instalação busca e envia](privacy.md#estatísticas-anônimas-da-instalação) lista os campos.
 
-Enquanto `STATS_URL` estiver vazio, este passo não aparece.
+Se você criar a variável `STATS_URL` vazia, este passo não aparece.
 
 ### Sem passkey no navegador
 

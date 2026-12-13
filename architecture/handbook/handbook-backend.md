@@ -830,7 +830,7 @@ Novidades implementadas na #204; estatísticas anônimas na #205. Regras no blue
 | Reivindicação da semana, envio e último envio | [`src/install-stats/send.ts`](../../src/install-stats/send.ts) |
 | Passo final do `/instalar`, aviso único no Início e `/painel/estatisticas-anonimas` | [`src/routes/installer.tsx`](../../src/routes/installer.tsx), [`src/routes/panel/index.tsx`](../../src/routes/panel/index.tsx), [`src/routes/panel/install-stats.tsx`](../../src/routes/panel/install-stats.tsx), [`src/views/install-stats.tsx`](../../src/views/install-stats.tsx) |
 | Contratos publicados | [`docs/api/news-feed/`](../../docs/api/news-feed/README.md) e [`docs/api/install-stats/`](../../docs/api/install-stats/README.md) (`npm run news:schema`, `npm run install-stats:schema`) |
-| Variáveis | `NEWS_FEED_URL`, `STATS_URL` e `INSTALL_METHOD` em [`src/config.ts`](../../src/config.ts) |
+| Variáveis | `NEWS_FEED_URL`, `STATS_URL` e `INSTALL_METHOD` em [`src/config.ts`](../../src/config.ts). Sem a variável, `STATS_URL` é o serviço do projeto em produção e vazia em desenvolvimento e nos testes (#434); `NEWS_FEED_URL` começa vazia |
 
 ### Faça / não faça
 
@@ -931,7 +931,7 @@ Regras e porquê no [ADR-024](../../docs/adr/adr-024-destinos-de-divulgacao.md);
 
 ## 8.13. Lista pública de imobiliárias ([ADR-025](../../docs/adr/adr-025-lista-publica-de-imobiliarias.md))
 
-Implementada nas issues #416 (contrato), #417 (endereço público) e #418 (opção, aviso e situação). `AGENCY_DIRECTORY_URL` começa vazia até o serviço do projeto estar no ar. Regras no blueprint (seção `agency_directory`); para o dono, o guia [O que a instalação busca e envia](../../docs/guides/privacy.md#lista-pública-de-imobiliárias); para quem mantém a lista, o [contrato](../../docs/api/agency-directory/README.md).
+Implementada nas issues #416 (contrato), #417 (endereço público) e #418 (opção, aviso e situação). `AGENCY_DIRECTORY_URL` aponta por padrão para o serviço do projeto, só em produção (#434, [`test/project-service.test.ts`](../../test/project-service.test.ts)). Regras no blueprint (seção `agency_directory`); para o dono, o guia [O que a instalação busca e envia](../../docs/guides/privacy.md#lista-pública-de-imobiliárias); para quem mantém a lista, o [contrato](../../docs/api/agency-directory/README.md).
 
 | Peça | Onde |
 | --- | --- |
