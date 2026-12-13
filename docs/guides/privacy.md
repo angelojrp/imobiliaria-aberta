@@ -37,6 +37,7 @@ O **Entrar com Google** passa por um provedor de identidade, um serviço que faz
   - **O que pode chegar ao assistente:** as ofertas liberadas em **Agentes de IA**, com os dados do anúncio, o seu nome e CRECI e o link. O marketplace é quem responde, e as regras proíbem a ele entregar uma oferta que você ocultou. O site não tem como conferir se ele cumpre.
   - **Uma conexão feita antes disso não vale para agentes** até você autorizar de novo. **Portais e marketplaces** mostra, em cada conexão, se ela tem essa autorização.
   - **Como limitar:** desmarque a oferta em **Agentes de IA**. Ela continua nas páginas do marketplace e sai das respostas dele a agentes, em minutos se ele recebe avisos do site, ou em até 24 horas. Para tirar todas, desligue a conexão. Desligar o acesso na tela Agentes de IA **não** vale para os marketplaces.
+- **Link do assistente de um marketplace.** Começa desligado. Se você escolher mostrá-lo em **Portais e marketplaces**, a página inicial e a busca do seu site ganham um link para o assistente daquele marketplace. A página não carrega nada de fora, e o seu site não conta nem informa o clique: quem clica sai do seu site e passa a seguir a política de privacidade de lá. Com o link ligado, o site consulta o status e o documento público do marketplace depois de um acesso, no máximo de hora em hora, sem enviar nada sobre quem visita.
 
 ## Agentes de IA
 

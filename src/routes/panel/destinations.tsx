@@ -5,6 +5,8 @@ import { listPortalOffers, listProperties } from "../../catalog/catalog.js";
 import { listDestinations } from "../../destinations/overview.js";
 import type { DestinationType } from "../../destinations/selection.js";
 import { countSent } from "../../destinations/situation.js";
+import { chosenAssistantConnection } from "../../marketplace/assistant-link.js";
+import { clientDocumentFetcher } from "../../marketplace/client-metadata.js";
 import { listConnections } from "../../marketplace/credentials.js";
 import {
   listEndedConnections,
@@ -168,18 +170,21 @@ export const destinationPanelRoutes: FastifyPluginAsyncTypebox<DestinationPanelO
     baseUrl,
     secret,
     fetchStatus = statusFetcher(safeFetchJson, true),
+    fetchDocument = clientDocumentFetcher(safeFetchJson, true),
   } = options;
   app.addHook("onRequest", requireOwner);
 
   const render: RenderDestinations = async (request, reply, state = {}) => {
-    const [identity, connections, ended, connected, properties, published] = await Promise.all([
-      site.identity(),
-      listConnections(db),
-      listEndedConnections(db),
-      portals.list(db),
-      listProperties(db),
-      listPortalOffers(db),
-    ]);
+    const [identity, connections, ended, connected, properties, published, assistant] =
+      await Promise.all([
+        site.identity(),
+        listConnections(db),
+        listEndedConnections(db),
+        portals.list(db),
+        listProperties(db),
+        listPortalOffers(db),
+        chosenAssistantConnection(db),
+      ]);
     const destinations = new Map(
       (
         await listDestinations(
@@ -239,6 +244,7 @@ export const destinationPanelRoutes: FastifyPluginAsyncTypebox<DestinationPanelO
           address={state.address}
           addressError={state.addressError}
           starting={startingCount("marketplace")}
+          assistant={assistant}
         />
         <PortalSection
           portals={connected}
@@ -258,14 +264,22 @@ export const destinationPanelRoutes: FastifyPluginAsyncTypebox<DestinationPanelO
     const { aviso, voltou } = request.query;
     // Consulta o status das conexões por OAuth: no máximo a cada 5 minutos por
     // conexão, ou a cada 30 segundos quando o dono volta do marketplace (#332).
-    await refreshDueStatuses({ db, secret, fetchStatus, log: app.log }, await listConnections(db), {
-      ...(voltou === "1" ? { minAgeMs: STATUS_RETURN_INTERVAL_MS } : {}),
-    });
+    await refreshDueStatuses(
+      { db, secret, fetchStatus, fetchDocument, log: app.log },
+      await listConnections(db),
+      { ...(voltou === "1" ? { minAgeMs: STATUS_RETURN_INTERVAL_MS } : {}) },
+    );
     const notice = noticeFor(NOTICES, aviso);
     return reply.type("text/html; charset=utf-8").send(await render(request, reply, { notice }));
   });
 
   await app.register(destinationOfferRoutes, { db, site, portals, baseUrl, prefix: "/destinos" });
-  await app.register(marketplacePanelRoutes, { ...options, render, prefix: "/marketplace" });
+  await app.register(marketplacePanelRoutes, {
+    ...options,
+    fetchStatus,
+    fetchDocument,
+    render,
+    prefix: "/marketplace",
+  });
   await app.register(portalPanelRoutes, { ...options, render, prefix: "/portais" });
 };

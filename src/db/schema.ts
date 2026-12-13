@@ -290,6 +290,12 @@ export const marketplaceConnections = mysqlTable(
     region: text("region"),
     /** Capacidades declaradas no documento do cliente (JSON, lista de nomes). */
     capabilities: text("capabilities"),
+    /**
+     * Endereço público do assistente de busca (assistant_uri, ADR-026 §8, #302):
+     * do último consentimento ou da releitura do documento do cliente. Null: o
+     * marketplace não declara um, e o site não tem link a mostrar.
+     */
+    assistantUri: text("assistant_uri"),
     /** Endpoint de status do marketplace (#332). */
     statusEndpoint: varchar("status_endpoint", { length: 2000 }),
     /** connection_token do marketplace, cifrado com sealConnectionToken; nunca em texto. */

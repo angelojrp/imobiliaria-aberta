@@ -1553,6 +1553,16 @@ a.hero-tag {
 .invite .stack {
   gap: 4px;
 }
+/* Link do assistente de um marketplace (#302): o nome dele pode ser longo. */
+.assistant-invite > * {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.assistant-invite .btn {
+  max-width: 100%;
+  padding-block: 8px;
+  white-space: normal;
+}
 
 /* ---------- Rodapé ---------- */
 .ftr {

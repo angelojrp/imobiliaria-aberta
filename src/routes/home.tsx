@@ -35,6 +35,12 @@ import { currentNeighborhoodSlug } from "../catalog/neighborhoods.js";
 import type { PublicPhoto } from "../catalog/photos.js";
 import type { GlobalCap } from "../contacts/form-guard.js";
 import type { Database } from "../db/client.js";
+import {
+  ASSISTANT_REFRESH_INTERVAL_MS,
+  type AssistantLink,
+  siteAssistant,
+} from "../marketplace/assistant-link.js";
+import { refreshConnectionStatus, type StatusDeps } from "../marketplace/status.js";
 import { serializeJsonLd } from "../seo/listing.js";
 import { type SiteIdentity, type SiteSettings, whatsappUrl } from "../site/settings.js";
 import { listPublicTeam, type TeamMember } from "../site/team.js";
@@ -43,7 +49,13 @@ import { Icon, type IconName } from "../views/icons.js";
 import { photoOgUrl, responsivePhoto } from "../views/images.js";
 import { ListingCard, listingUrl, PUBLIC_PHOTO_PREFIX } from "../views/offer-card.js";
 import { type PageSlice, Pagination, pageSlice } from "../views/pagination.js";
-import { AgentBand, EmptyState, IDENTITY_PREFIX, PublicPage } from "../views/site.js";
+import {
+  AgentBand,
+  AssistantInvite,
+  EmptyState,
+  IDENTITY_PREFIX,
+  PublicPage,
+} from "../views/site.js";
 import { MemberBand } from "../views/team.js";
 import { WEBMCP_DATA_ID, WEBMCP_SCRIPT, webMcpData } from "../webmcp/contract.js";
 import { alertFormState, resolveAlertCriteria } from "./alerts.js";
@@ -60,6 +72,8 @@ export interface HomeOptions {
   alertCap: GlobalCap;
   /** WEBMCP_EXPERIMENTAL (#295): a busca como ferramenta do navegador. */
   webMcp: boolean;
+  /** Consulta do marketplace cujo assistente o site mostra (#302), depois da resposta. */
+  marketplaceStatus: StatusDeps;
 }
 
 /**
@@ -858,8 +872,10 @@ function HomeContent({
   list,
   solo,
   hoods,
+  assistant,
 }: {
   hoods: HoodChoice[];
+  assistant: AssistantLink | null;
   identity: SiteIdentity;
   /** Todos os imóveis no ar, para o topo e os atalhos por tipo. */
   offers: PublicListing[];
@@ -887,6 +903,7 @@ function HomeContent({
             ""
           )}
         </EmptyState>
+        <AssistantInvite link={assistant} />
         <ContactBand identity={identity} solo={solo} />
       </div>
     );
@@ -918,7 +935,8 @@ function HomeContent({
           <ListPages list={list} values={EMPTY_SEARCH} />
         </div>
       </section>
-      <div class="wrap sec-end">
+      <div class="wrap sec-end stack">
+        <AssistantInvite link={assistant} />
         <ContactBand identity={identity} solo={solo} />
       </div>
     </>
@@ -936,7 +954,9 @@ function ResultsContent({
   invalid,
   priceError,
   alert,
+  assistant,
 }: {
+  assistant: AssistantLink | null;
   identity: SiteIdentity;
   values: SearchValues;
   /** Nome de cada bairro marcado, pelo endereço. */
@@ -1024,6 +1044,7 @@ function ResultsContent({
           )}
         </>
       )}
+      <AssistantInvite link={assistant} />
       <WhatsappInvite identity={identity} />
     </div>
   );
@@ -1192,6 +1213,18 @@ export const homeRoutes: FastifyPluginAsyncTypebox<HomeOptions> = async (app, op
           ? serializeJsonLd(webMcpData(hoods.map((hood) => hood.slug)))
           : null;
 
+      // Link do assistente de um marketplace (#302). O status e o endereço dele são
+      // consultados depois da resposta, para o link sair sem o dono abrir o painel.
+      const assistant = await siteAssistant(opts.db);
+      const { refreshId } = assistant;
+      if (refreshId) {
+        app.backgroundTasks.run(async () => {
+          await refreshConnectionStatus(opts.marketplaceStatus, refreshId, {
+            minAgeMs: ASSISTANT_REFRESH_INTERVAL_MS,
+          });
+        });
+      }
+
       // Cada página tem título, descrição e endereço canônico próprios. O mapa
       // do site continua com a primeira: as outras são achadas pelos links.
       const asResults = search !== null && (filtered || list.page > 1 || values.ordem !== "");
@@ -1209,9 +1242,17 @@ export const homeRoutes: FastifyPluginAsyncTypebox<HomeOptions> = async (app, op
             invalid={!search}
             priceError={priceError}
             alert={alert}
+            assistant={assistant.link}
           />
         ) : (
-          <HomeContent identity={identity} offers={offers} list={list} solo={solo} hoods={hoods} />
+          <HomeContent
+            identity={identity}
+            offers={offers}
+            list={list}
+            solo={solo}
+            hoods={hoods}
+            assistant={assistant.link}
+          />
         );
 
       const html = await (

@@ -1,6 +1,6 @@
 # ADR-026 — Ofertas a agentes de IA por marketplaces
 
-- **Status:** Proposto · especificação na issue #401; marca no feed, consentimento, aviso de mudança e painel implementados na #402; falta o link do assistente (#302)
+- **Status:** Proposto · especificação na issue #401; marca no feed, consentimento, aviso de mudança e painel implementados na #402; link do assistente no site implementado na #302
 - **Data:** 2026-12-13
 - **Deciders:** angelojrp (dono do produto), em duas regras: a oferta oculta dos agentes continua no feed com uma marca que o marketplace é obrigado a respeitar, e cada operador publica o próprio plugin, sem marketplace fixo (épico #293 e issue #401). O resto é do agente autônomo na #401 e fica para confirmar na revisão do PR: a marca só para a conexão autorizada (§2), o alcance do botão de acesso (§3), o texto do consentimento (§4), o contrato da busca (§5 e §6), o prazo de 24 horas (§7) e o endereço do assistente (§8).
 - **Escopo:** backend
@@ -80,6 +80,14 @@ O marketplace aderente faz uma leitura completa ao menos a cada 24 horas. A ofer
 
 `imobiliaria_aberta.assistant_uri`, opcional, no documento do cliente. É uma página para pessoas, em `https`, e **pode estar fora da origem do `client_id`**, como a `policy_uri`: o plugin costuma ficar no domínio do assistente. A instalação só o usa como link e nunca manda a ele credencial nem dado. Pode relê-lo depois do consentimento, para atualizar ou retirar o link (#302), mas uma releitura nunca acrescenta capacidade.
 
+**Atualização — link no site (#302).** Decisões do agente autônomo, para confirmar na revisão do PR:
+
+- **Escolha do dono.** Desligada por padrão, na tela Portais e marketplaces: nenhum ou uma das conexões que declaram o endereço. Fica em `app_settings`, fora da exportação.
+- **Onde aparece.** Na página inicial e nos resultados da busca do site, com o nome que o marketplace informou e o aviso de que a busca é de fora do site e inclui imóveis de outros anunciantes. É um link comum: a página não carrega nada do assistente, e o clique não é contado.
+- **Só com a conexão aprovada.** O último status lido precisa ser `approved`.
+- **Sem tarefa em segundo plano.** Para o link sair sem ação do dono, o acesso à página inicial dispara, depois da resposta e no máximo de hora em hora, a consulta do status e a releitura do documento da conexão escolhida. A página em andamento ainda mostra o que estava gravado.
+- **Releitura.** Só grava `assistant_uri`. Ela também preenche o endereço de quem autorizou `agents.search` antes desta versão, sem nova autorização. A falha não muda nada; o documento que não declara mais o endereço o apaga.
+
 ### 9. Onde o contrato vive
 
 Os schemas ficam em `src/marketplace/agent-search.ts`, e os arquivos de [`docs/api/marketplace/agent-search/`](../api/marketplace/agent-search/README.md) são gerados por `npm run marketplace:schema`, como os do protocolo. Há dois schemas para a resposta: o `outputSchema` da ferramenta, sem composição, porque clientes MCP nem sempre a aceitam, e o de **conformidade**, com as regras entre os campos. [`test/marketplace-agent-search.test.ts`](../../test/marketplace-agent-search.test.ts) confere arquivos, exemplos e guia.
@@ -135,7 +143,7 @@ Os schemas ficam em `src/marketplace/agent-search.ts`, e os arquivos de [`docs/a
 | --- | --- |
 | #401 | Este ADR, o contrato da busca, a marca no contrato do feed 2.2, a capacidade e o `assistant_uri` no protocolo, schemas, exemplos e testes. |
 | #402 | `agents.search` reconhecida e guardada; aviso no consentimento; `shareWithAgents` na página e na busca por ids; aviso de mudança quando a escolha muda; painel e guia de privacidade. |
-| #302 | Link do assistente no site, a partir do `assistant_uri`. |
+| #302 | Link do assistente no site, a partir do `assistant_uri` (§8, *Atualização*). |
 | #296 | Piloto com a demo, com uma oferta oculta dos agentes. |
 
 **Aviso de mudança (#402).** A escolha que mudou de fato entra em `feed_offer_changes`, sem tocar o `updated_at`: é uma escolha do dono, não uma mudança do anúncio. Ela só é registrada se alguma conexão com aviso tiver a capacidade. Havendo uma, as outras conexões com aviso também recebem o id, porque esse registro vale para todas ([ADR-024 §6](adr-024-destinos-de-divulgacao.md#6-feed-v2-e-aviso-de-mudança-por-conexão)). Para elas, a busca por ids traz a oferta como estava. Evitar esse aviso a mais pediria uma migração, que não se paga.

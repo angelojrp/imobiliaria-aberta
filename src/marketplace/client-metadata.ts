@@ -1,7 +1,13 @@
 import type { Static } from "typebox";
 import { Value } from "typebox/value";
-import { SafeFetchError, type SafeFetchErrorCode, safeFetchMessage } from "../net/safe-fetch.js";
 import {
+  SafeFetchError,
+  type SafeFetchErrorCode,
+  type safeFetchJson,
+  safeFetchMessage,
+} from "../net/safe-fetch.js";
+import {
+  AGENTS_SEARCH_CAPABILITY,
   ClientMetadata,
   type ClientRegion,
   EXTENSION_KEY,
@@ -49,6 +55,12 @@ export interface AuthorizedClient {
    * capacidade feed.notify; senão, null (e ausente nos pedidos gravados antes).
    */
   webhookEndpoint?: string | null;
+  /**
+   * Endereço público do assistente de busca (ADR-026 §8, #302), em https. Só
+   * existe quando o documento declara agents.search; senão, null (e ausente
+   * nos pedidos gravados antes).
+   */
+  assistantUri?: string | null;
 }
 
 /**
@@ -106,6 +118,46 @@ function httpsUrl(value: string): URL | null {
 /** O endereço é `https` e da origem informada. */
 function inOrigin(value: string, origin: string): boolean {
   return httpsUrl(value)?.origin === origin;
+}
+
+/**
+ * assistant_uri da extensão do documento, se valer (ADR-026 §8): só com
+ * agents.search e só `https`, sem usuário e senha, em qualquer origem. A
+ * instalação só o usa como link: nunca o busca nem manda nada a ele.
+ */
+export function declaredAssistantUri(extension: unknown): string | null {
+  const { capabilities, assistant_uri: address } = (extension ?? {}) as {
+    capabilities?: unknown;
+    assistant_uri?: unknown;
+  };
+  if (!Array.isArray(capabilities) || !capabilities.includes(AGENTS_SEARCH_CAPABILITY)) return null;
+  if (typeof address !== "string") return null;
+  const url = httpsUrl(address);
+  return url && url.href.length <= MAX_URL_LENGTH ? url.href : null;
+}
+
+/**
+ * O endereço que o documento relido depois do consentimento declara (#302), ou
+ * null: se ele não é mais deste client_id ou não declara um que valha, o link
+ * sai do site. A releitura só atualiza ou retira o endereço, nunca capacidades.
+ */
+export function rereadAssistantUri(document: unknown, clientId: string): string | null {
+  if (typeof document !== "object" || document === null) return null;
+  const fields = document as Record<string, unknown>;
+  return fields.client_id === clientId ? declaredAssistantUri(fields[EXTENSION_KEY]) : null;
+}
+
+/** Busca do documento do cliente, com as proteções de rede e os limites da especificação. */
+export function clientDocumentFetcher(
+  safeFetch: typeof safeFetchJson,
+  production: boolean,
+): FetchClientDocument {
+  return (url) =>
+    safeFetch(url, {
+      production,
+      maxBytes: CLIENT_METADATA_MAX_BYTES,
+      timeoutMs: CLIENT_METADATA_TIMEOUT_MS,
+    });
 }
 
 /**
@@ -173,6 +225,7 @@ export function checkClientMetadata(
       webhookEndpoint: capabilities.includes(FEED_NOTIFY_CAPABILITY)
         ? (extension.webhook_endpoint ?? null)
         : null,
+      assistantUri: declaredAssistantUri(extension),
     },
     scope: metadata.scope,
   };
