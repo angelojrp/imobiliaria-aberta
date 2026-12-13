@@ -208,6 +208,9 @@ Decisão: [ADR-009](../../docs/adr/adr-009-wizard-de-instalacao.md). Uma página
 
 Decisão: [ADR-015](../../docs/adr/adr-015-identidade-do-projeto.md). Uso do logo e das cores: [guia da marca](../../docs/design/marca-do-projeto.md). A pasta `site/` guarda a [landing page](#7-landing-page-e-link-de-afiliado), a marca, os tokens e a fonte, fora da aplicação instalada e do ZIP da release.
 
+A única marca do projeto no site instalado é o selo do rodapé público ([exceção do ADR-015](../../docs/adr/adr-015-identidade-do-projeto.md#6-alcance)). Como `site/` não vai no ZIP, o símbolo dele é servido de `assets/project-symbol.svg`, e o endereço fica em `PROJECT_PAGE_URL` ([`src/project.ts`](../../src/project.ts)).
+
+- [ ] Mexeu no selo? Mantenha `rel="nofollow noopener noreferrer"`, nada carregado de outro domínio e o símbolo igual a `site/brand/symbol-white.svg` (`test/site-footer.test.ts`). Não leve a marca do projeto ao painel, aos e-mails nem à ficha.
 - [ ] Texto novo com o nome do projeto? Use **Imobiliária Aberta** e diga que é um software.
 - [ ] Identificador novo (cookie, cabeçalho, formato, prefixo, pasta, chave)? Use o espaço de nomes `imobiliaria-aberta`, nunca `open-real-estate` nem a sigla `ORE`; em prefixo curto, evite a sigla "IA".
 - [ ] Não tire a leitura do nome antigo das constantes `LEGACY_*` da [lista do ADR-015](../../docs/adr/adr-015-identidade-do-projeto.md#troca-dos-identificadores-antigos-327): sites já instalados perderiam dados ou links (`test/project-name.test.ts`).

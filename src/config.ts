@@ -1,6 +1,7 @@
 import { isAbsolute, relative, resolve } from "node:path";
 import { envSchema } from "env-schema";
 import { type Static, Type } from "typebox";
+import { PROJECT_PAGE_URL } from "./project.js";
 
 /**
  * Configuração da instalação, lida de variáveis de ambiente.
@@ -80,7 +81,7 @@ export const ConfigSchema = Type.Object({
   // Página do assistente de atualização, aberta pelo link do aviso de versão nova.
   // O link leva só o domínio do site e a versão instalada. Vazio desliga o link.
   UPDATE_WIZARD_URL: Type.String({
-    default: "https://angelojrp.github.io/imobiliaria-aberta/wizard/",
+    default: `${PROJECT_PAGE_URL}wizard/`,
     pattern: "^(https://[^\\s?#]+)?$",
   }),
 
