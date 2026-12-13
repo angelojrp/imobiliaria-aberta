@@ -2,11 +2,11 @@
 
 Guia curto de uso do logo, das cores e da fonte do **projeto**, usados na landing page. A decisão e o porquê estão no [ADR-015](../adr/adr-015-identidade-do-projeto.md).
 
-Este guia não vale para os sites instalados pelos corretores. Lá, a marca é a do corretor, e o visual segue o [guia de identidade visual](identidade-visual.md) e o [ADR-008](../adr/adr-008-identidade-visual.md).
+Este guia não vale para os sites instalados pelos corretores, com uma exceção: o [selo do rodapé](#selo-no-site-instalado). Lá, a marca é a do corretor, e o visual segue o [guia de identidade visual](identidade-visual.md) e o [ADR-008](../adr/adr-008-identidade-visual.md).
 
 | | Projeto (este guia) | Site instalado |
 | --- | --- | --- |
-| Onde aparece | Landing page | Site público e painel do corretor |
+| Onde aparece | Landing page e selo do rodapé dos sites | Site público e painel do corretor |
 | Cor | Índigo `#4338ca`, fixa | A que o corretor escolher |
 | Fonte | Inter | Figtree |
 | Arquivos | [`site/`](../../site/tokens.css), fora do ZIP da release | `assets/`, parte da aplicação |
@@ -53,7 +53,11 @@ Os SVGs ficam em `site/brand/`, com o nome em curvas. O nome do arquivo é `<for
 
 - **Respiro:** deixe em volta, no mínimo, um quarto da altura do símbolo.
 - **Tamanho mínimo:** 24 px de altura no horizontal e 16 px no símbolo. Em 16 px, use o `favicon.svg`.
-- **Não faça:** trocar as cores, girar, esticar, contornar, fechar a abertura de cima ou a de baixo, nem pôr o símbolo dentro de outra moldura além dos ícones de app.
+- **Não faça:** trocar as cores, girar, esticar, contornar, fechar a abertura de cima ou a de baixo, nem pôr o símbolo dentro de outra moldura além dos ícones de app e do selo abaixo.
+
+## Selo no site instalado
+
+Exceção registrada no [ADR-015 §6](../adr/adr-015-identidade-do-projeto.md#6-alcance). O rodapé do site público mostra o símbolo branco (20 px) e o texto "Feito com Imobiliária Aberta · software livre" dentro de um contorno fino, que é a única moldura permitida fora dos ícones de app. Fundo transparente, cantos retos, sem as cores e a fonte do projeto. O selo não aparece no painel, nos e-mails nem na ficha de impressão.
 
 ## Cores
 

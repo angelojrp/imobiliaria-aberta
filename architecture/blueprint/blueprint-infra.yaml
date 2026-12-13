@@ -371,6 +371,7 @@ installation_wizard:
 project_brand:
   name: "Imobiliária Aberta"
   decision: ../../docs/adr/adr-015-identidade-do-projeto.md
+  installed_site_badge: 'Única marca do projeto no site instalado: o selo do rodapé público (#397), com o símbolo servido de assets/project-symbol.svg, endereço em PROJECT_PAGE_URL (src/project.ts) e rel="nofollow noopener noreferrer". Fora do painel, dos e-mails e da ficha.'
   guide: ../../docs/design/marca-do-projeto.md
   location: "site/ — brand/ (SVGs), icons/, favicon, og-image.png, tokens.css e fonts/; export-ignore no .gitattributes"
   rules:

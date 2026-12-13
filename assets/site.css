@@ -1625,6 +1625,24 @@ a.hero-tag {
   border-radius: 0;
   border: 1px solid #4a453e;
 }
+/* Selo do projeto (ADR-015): discreto, para não disputar com a marca do corretor. */
+.ftr .ftr-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  max-width: 100%;
+  min-height: 44px;
+  padding: 6px 12px;
+  border: 1px solid #4a453e;
+  color: #bdb6ab;
+  text-decoration: none;
+}
+.ftr .ftr-badge:hover {
+  color: #fff;
+}
+.ftr-badge img {
+  flex: none;
+}
 .ftr :focus-visible {
   outline-color: #fff;
 }
@@ -1632,6 +1650,7 @@ a.hero-tag {
   display: flex;
   flex-wrap: wrap;
   gap: 8px 16px;
+  align-items: center;
   justify-content: space-between;
   padding-top: 16px;
   border-top: 1px solid #3a3631;

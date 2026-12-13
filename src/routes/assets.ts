@@ -65,6 +65,8 @@ const SOURCES: [url: string, file: string, type: string][] = [
   // Sistema visual (ADR-008): fonte, ícones e CSS base.
   ["/assets/fonts/figtree.woff2", projectAsset("fonts/figtree.woff2"), "font/woff2"],
   ["/assets/icones.svg", projectAsset("icones.svg"), "image/svg+xml"],
+  // Símbolo do projeto, do selo do rodapé (ADR-015): cópia de site/brand/symbol-white.svg.
+  ["/assets/project-symbol.svg", projectAsset("project-symbol.svg"), "image/svg+xml"],
   ["/assets/site.css", projectAsset("site.css"), "text/css; charset=utf-8"],
 ];
 
