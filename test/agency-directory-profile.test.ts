@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { eq } from "drizzle-orm";
 import { Value } from "typebox/value";
 import { afterAll, afterEach, beforeEach, describe, expect, it } from "vitest";
 import {
@@ -8,7 +9,8 @@ import {
   saveDirectoryConsent,
 } from "../src/agency-directory/consent.js";
 import { AGENCY_PROFILE_PATH, AgencyProfile } from "../src/agency-directory/contract.js";
-import { appSettings, teamMembers } from "../src/db/schema.js";
+import { appSettings, cities, states, teamMembers } from "../src/db/schema.js";
+import { DEMO_CITY, DEMO_STATE } from "../src/demo/restore.js";
 import { saveConsent as saveStatsConsent } from "../src/install-stats/consent.js";
 import { identityRows, SITE_KEYS } from "../src/site/settings.js";
 import { type SeededUsers, seedUsers } from "./auth-helpers.js";
@@ -219,6 +221,14 @@ describe("lista de imobiliárias desligada na instalação", () => {
     await resetAuthData(ctx.db);
     await resetCatalogData(ctx.db);
     await ctx.app.close();
+  });
+
+  // A demonstração cria uma UF e uma cidade fictícias; as outras suítes contam só as do IBGE.
+  afterAll(async () => {
+    const { app, db } = await createTestApp();
+    await db.delete(cities).where(eq(cities.ibgeCode, DEMO_CITY.ibgeCode));
+    await db.delete(states).where(eq(states.code, DEMO_STATE.code));
+    await app.close();
   });
 
   it("com AGENCY_DIRECTORY_URL vazia, responde 404 mesmo com o aceite gravado", async () => {

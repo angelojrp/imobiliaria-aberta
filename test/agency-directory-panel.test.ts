@@ -15,7 +15,8 @@ import {
   DIRECTORY_SENT_KEY,
   DIRECTORY_STATUS_KEY,
 } from "../src/agency-directory/sync.js";
-import { appSettings } from "../src/db/schema.js";
+import { appSettings, cities, states } from "../src/db/schema.js";
+import { DEMO_CITY, DEMO_STATE } from "../src/demo/restore.js";
 import { saveConsent as saveStatsConsent } from "../src/install-stats/consent.js";
 import { claimOutbound, OUTBOUND_GAP_KEY, OUTBOUND_GAP_MS } from "../src/net/outbound-gap.js";
 import { identityRows, SITE_KEYS } from "../src/site/settings.js";
@@ -731,6 +732,14 @@ describe("lista de imobiliárias sem o serviço", () => {
     await resetCatalogData(ctx.db);
     await ctx.app.close();
     ctx = undefined;
+  });
+
+  // A demonstração cria uma UF e uma cidade fictícias; as outras suítes contam só as do IBGE.
+  afterAll(async () => {
+    const { app, db } = await createTestApp();
+    await db.delete(cities).where(eq(cities.ibgeCode, DEMO_CITY.ibgeCode));
+    await db.delete(states).where(eq(states.code, DEMO_STATE.code));
+    await app.close();
   });
 
   it("com AGENCY_DIRECTORY_URL vazia, a opção não aparece e nada sai, mesmo com o aceite", async () => {
