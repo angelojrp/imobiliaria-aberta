@@ -136,6 +136,8 @@ export async function createTestApp(
     news?: { keys?: NewsPublicKeys; clock?: () => Date };
     /** Envio das estatísticas anônimas disparado pelo acesso (#205); desligado por padrão. */
     installStats?: boolean | { clock: () => Date };
+    /** Aviso à lista de imobiliárias disparado pelo acesso (#418); desligado por padrão. */
+    agencyDirectory?: boolean | { clock: () => Date };
     /** Relógio da restauração do site de demonstração (ADR-017), com DEMO_MODE. */
     demo?: { clock?: () => Date };
   } = {},
@@ -158,6 +160,8 @@ export async function createTestApp(
     NEWS_FEED_URL: "",
     // Sem estatísticas anônimas pela rede; os testes delas passam o endereço e o fetch.
     STATS_URL: "",
+    // Sem lista pública de imobiliárias; os testes dela passam o endereço do serviço.
+    AGENCY_DIRECTORY_URL: "",
     INSTALL_METHOD: undefined,
     // Sem SMTP_* do ambiente: cada teste diz se a hospedagem define o e-mail de envio.
     SMTP_HOST: undefined,
@@ -176,6 +180,7 @@ export async function createTestApp(
     alertDispatch = false,
     marketplaceNotices = false,
     installStats = false,
+    agencyDirectory = false,
     ...appDeps
   } = deps;
   const mailer = new CapturingMailer(emailConfigured);
@@ -190,6 +195,7 @@ export async function createTestApp(
       alertDispatch,
       marketplaceNotices,
       installStats,
+      agencyDirectory,
       ...appDeps,
     },
     logStream ? { logStream } : {},

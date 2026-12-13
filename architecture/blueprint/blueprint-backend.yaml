@@ -20,6 +20,7 @@ decisions:
   - ../../docs/adr/adr-022-avisos-no-celular.md
   - ../../docs/adr/adr-023-feed-do-marketplace-v2.md
   - ../../docs/adr/adr-024-destinos-de-divulgacao.md
+  - ../../docs/adr/adr-025-lista-publica-de-imobiliarias.md
   - ../../docs/adr/adr-026-ofertas-a-agentes-por-marketplaces.md
 
 description: >
@@ -50,7 +51,7 @@ project_structure:
     - "src/owners/ — proprietário e autorização de venda (#171, ADR-011): vocabulário e formulário (model.ts), matriz de acesso e banco (owners.ts); relatório ao proprietário por link privado (#177): chave, validade e contagens (report.ts)"
     - "src/pending/ — pendências do Início e resumo semanal (#156): regras puras (model.ts), grupos de pendências e prazo de reconfirmação (pending.ts), preferência, texto e envio do resumo (digest.ts)"
     - "src/updates/ — versão instalada e consulta das versões publicadas (releases.ts)"
-    - "src/net/ — busca de documentos JSON em endereços informados por terceiros, com proteção de rede (#337): safeFetchJson, erros tipados e conferência do IP (safe-fetch.ts); safePost (#234) envia bytes por POST com as mesmas proteções e devolve só o status"
+    - "src/net/ — busca de documentos JSON em endereços informados por terceiros, com proteção de rede (#337): safeFetchJson, erros tipados e conferência do IP (safe-fetch.ts); safePost (#234) envia bytes por POST com as mesmas proteções e devolve só o status; outbound-gap.ts (#418) separa por 1 hora os envios das estatísticas anônimas e as requisições da lista pública, guardando só a hora da última saída"
     - "src/marketplace/ — feed do marketplace (ADR-004, #27): contrato TypeBox (contract.ts), chave de somente leitura e escolha das ofertas (credentials.ts), início da conexão pelo painel (discovery.ts, #333: descoberta do marketplace e connect_uri?site=), montagem do feed (feed.ts), OpenAPI gerado (openapi.ts, v1 e v2) e schemas do protocolo de conexão a marketplaces (protocol.ts, ADR-019, com o aviso de mudança do ADR-023; JSON Schema em docs/api/marketplace/) e o contrato da busca de marketplaces para agentes (agent-search.ts, ADR-026; a instalação não o serve, só publica os schemas em docs/api/marketplace/agent-search/)"
     - "src/portability/ — exportação e importação dos dados do site (ADR-012, #25): formato TypeBox (format.ts), ZIP em fluxo e leitura com limites (zip.ts), montagem do pacote (export.ts) e importação com relatório (import.ts); JSON Schema em docs/api/site-export/"
     - "src/demands/ — demandas de compra ou aluguel (ADR-013, #28): estados, visibilidade e projeção para compartilhar (model.ts), formulário (forms.ts), consultas com o ator e a porta única de saída listShareableDemands (demands.ts)"
@@ -58,7 +59,8 @@ project_structure:
     - "src/pwa/ — painel instalável (ADR-021, #233): manifesto, endereços e versão dos ícones (manifest.ts) e a inicial do nome desenhada em traços para o ícone sem logotipo (initial.ts)"
     - "src/push/ — avisos no celular pela notificação do navegador (ADR-022, #234): VAPID e cifra aes128gcm com node:crypto (webpush.ts), lista fechada de serviços de notificação (endpoints.ts), chaves de envio do site (keys.ts), aparelhos por sessão (devices.ts) e envio (service.ts)"
     - "src/agents/ — consultas de agentes de IA por MCP (ADR-018, #30): contrato das ferramentas (contract.ts), consultas (queries.ts), protocolo (mcp.ts), teto global de pedidos (limit.ts) e acesso ligado pelo dono (settings.ts)"
-    - "src/routes/ — um plugin Fastify por área (health, home, seo, theme, maintenance, installer, login, photos, identity, privacy, erasure, alerts, calendar, panel/ com security, site, google, portals, marketplace, data, demands, neighborhoods, stats, catalog, attributes, photos, contacts, agenda, owner, distribution e share; marketplace-feed, portal-feed e owner-report)"
+    - "src/agency-directory/ — lista pública de imobiliárias (ADR-025, #416): contrato TypeBox (contract.ts), aceite do dono em app_settings (consent.ts), montagem do documento público (profile.ts), aviso e situação (sync.ts, #418); JSON Schema em docs/api/agency-directory/"
+    - "src/routes/ — um plugin Fastify por área (health, home, seo, theme, maintenance, installer, login, photos, identity, privacy, erasure, alerts, calendar, panel/ com security, site, google, portals, marketplace, data, demands, neighborhoods, stats, catalog, attributes, photos, contacts, agenda, owner, distribution e share; marketplace-feed, portal-feed, owner-report e agency-directory)"
     - "assets/ — arquivos do navegador servidos por src/routes/assets.ts (sem build, sem inline): passkey.js, photos.js, galeria.js, confirmar.js (diálogo de confirmação do painel), copiar.js (botão Copiar do endereço do mapa), municipios.js, midia.js (vídeo e tour 360° após o toque, #173), etapas.js (arrastar no quadro de etapas, #170), divulgar.js (textos e imagens da tela Divulgar, #172), aplicativo.js (registro do service worker e botão de instalar, #233), avisos-celular.js (ativa, confere e desfaz a inscrição dos avisos no celular, #234), painel-sw.js (service worker do painel, servido em /aplicativo/sw.js, #233; mostra a notificação do aviso, #234), site.css (CSS base), icones.svg (sprite) e fonts/ (Figtree, OFL-1.1)"
     - "src/views/ — componentes TSX compartilhados (layout, formulários, campos do catálogo, aviso de versão)"
     - "drizzle/ — migrações SQL geradas pelo drizzle-kit, versionadas"
@@ -211,6 +213,7 @@ configuration:
       MARKETPLACE_URL,
       NEWS_FEED_URL,
       STATS_URL,
+      AGENCY_DIRECTORY_URL,
       INSTALL_METHOD,
       DEMO_MODE,
       DEMO_RESTORE_TOKEN,
@@ -585,7 +588,7 @@ personal_data:
   status: implemented
   implemented: "Aviso de contato novo a quem atende (#232): e-mail sem dado do titular, depois da resposta, ao corretor atribuído com acesso ou aos donos, com a preferência por pessoa em Minha conta (contact_alert_preferences, src/contacts/new-contact-alert.tsx) e teste-sentinela (test/contact-alert.test.ts). Caso owner_lead (#210): página Anuncie seu imóvel, contato de captação, confirmação por e-mail sem texto livre, conversão em imóvel e teste-sentinela (test/owner-lead.test.ts). Caso search_alert (#175): tabelas search_alerts e search_alert_notifications, bloco do alerta na busca sem resultado com dupla adesão, links de confirmar e cancelar (com descadastro de um clique), limite de confirmações, limpeza dos não confirmados e teste-sentinela (test/alerts.test.ts). Caso contact (#166): tabela contacts, consentimento, formulário público protegido, matriz de acesso, Apagar agora, prazos com limpeza idempotente, /privacidade e teste-sentinela (test/contacts.test.ts). Origem da visita pela lista fechada das estatísticas (trafficSource e TRAFFIC_SOURCES de src/stats/model.ts, ADR-010). E-mail opcional e confirmação na hora (#167): consentimento contact-v2, e-mail de confirmação com até três imóveis parecidos (src/contacts/confirmation.tsx, src/catalog/similar.ts), link Apagar meus dados (src/contacts/link-token.ts, src/routes/erasure.tsx) e limite de uma confirmação por endereço a cada 24 h (test/contact-confirmation.test.ts). Atribuição do pedido ao corretor (#168): o corretor atribuído entra na matriz de acesso (accessFilter em src/contacts/contacts.ts) e é quem o e-mail de confirmação diz que retorna (test/distribution.test.ts). Caso visit (#169): tabela visits ligada ao imóvel, ao usuário que faz a visita e, opcionalmente, ao contato (o nome vem do contato por junção; o avulso fica em guest_name), matriz de acesso, retorno apagado com o contato, nome avulso apagado 6 meses depois da visita (purgeExpiredVisits na mesma limpeza), assinatura com chave e convite ao interessado (test/agenda.test.ts). Caso property_owner (#171): tabela property_owners 1:1 com o imóvel (src/owners/model.ts, src/owners/owners.ts), seção Proprietário na página do imóvel (src/views/owner.tsx, src/routes/panel/owner.tsx) com o mesmo acesso de canManageProperty, Apagar dados do proprietário (a linha sai), aviso de vencimento nas pendências do início (listExpiringAuthorizations) e teste-sentinela (test/owners.test.ts). Relatório ao proprietário (#177): link privado por imóvel (owner_report_links, src/owners/report.ts), gerado e revogado na aba Proprietário, página pública /relatorio?chave= só com contagens (src/routes/owner-report.tsx, src/views/owner-report.tsx), histórico dos dias de confirmação da disponibilidade (offer_availability_checks) e teste-sentinela (test/owner-report.test.ts)."
   decision: ../../docs/adr/adr-011-dados-pessoais-de-terceiros.md
-  controller: "O dono da instalação é o controlador (LGPD); hospedagem e e-mail de envio são operadores. O projeto não recebe dado nenhum."
+  controller: "O dono da instalação é o controlador (LGPD); hospedagem e e-mail de envio são operadores. O projeto não recebe dado nenhum de terceiros. A lista pública de imobiliárias (agency_directory, ADR-025) leva só dados do próprio dono, com o aceite dele, e tem controlador próprio: quem opera o serviço."
   cases:
     contact:
       issues: "#166, #167, #168, #169, #170"
@@ -927,6 +930,7 @@ install_stats:
     - "Lista fechada (ADR-014 §6): version, installationId (UUID v4 criado ao ligar; desligar apaga), week (segunda-feira, dia de Brasília), app.version, database.engine e database.version (MAJOR.MINOR), node.version (MAJOR.MINOR), installMethod, publishedOffers (0, 1-10, 11-50, 51+ das ofertas no ar), features.marketplace, features.portals, features.team (booleanos) e uf (só com a caixa à parte marcada; senão null). Campo novo exige emenda do ADR e MINOR do contrato."
     - "Nunca sai: domínio, endereço, nome comercial, contatos, município, cidades, números exatos, e-mails, nomes, dados de quem visita, dados de terceiros (ADR-011) nem as estatísticas dos anúncios (ADR-010)."
     - "Envio: POST JSON para STATS_URL no primeiro acesso da semana a qualquer página, no hook onResponse, com a semana reivindicada em app_settings por escrita condicional antes de enviar; sem cookie, Authorization nem Referer; User-Agent 'imobiliaria-aberta' ('open-real-estate' antes da #327); redirect error; tempo-limite de 5 s. Só o status da resposta é lido; o corpo é ignorado. Falha vai ao log sem o conteúdo e tenta de novo depois de 1 hora, na mesma semana."
+    - "Separadas da lista pública de imobiliárias (agency_directory, ADR-025 §5): nenhum id nem módulo em comum e ao menos 1 hora entre os envios, reservada por claimOutbound (src/net/outbound-gap.ts) antes da semana; sem a reserva, o envio fica para um acesso seguinte."
     - "As configurações mostram o JSON exato do último envio (data e resultado) e uma prévia do próximo. A escolha, o id e o último envio ficam em app_settings e não entram na exportação; a importação não os altera."
     - "Desligado nos testes por padrão (como o resumo semanal), com relógio e fetch injetáveis."
     - "Com STATS_URL vazio, nem o passo do /instalar nem o aviso do Início aparecem; a página do dono continua e avisa que o envio está desligado."
@@ -934,6 +938,30 @@ install_stats:
     - "A escolha é conferida de novo depois de ler os dados e antes de gravar o resultado: desligar no meio de um envio não recria o registro."
     - "Uma falha ao montar a prévia não derruba /painel/estatisticas-anonimas: a página abre sem a prévia, e o dono continua podendo desligar."
     - "features.team = mais de um usuário do painel; publishedOffers = ofertas com status published e available; features.portals = ao menos um portal ligado (a quantidade não é enviada)."
+
+# ─────────────────────────────────────────────────────────────────────────────
+# LISTA PÚBLICA DE IMOBILIÁRIAS (ADR-025, #416)
+# ─────────────────────────────────────────────────────────────────────────────
+
+agency_directory:
+  status: implemented
+  implemented: "Contrato (#416, contract.ts), endereço público e gravação do aceite (#417, src/routes/agency-directory.ts, profile.ts e consent.ts), aviso e situação (#418, sync.ts) e a tela do dono em /painel/lista-de-imobiliarias (src/routes/panel/agency-directory.tsx e src/views/agency-directory.tsx), registrada só com AGENCY_DIRECTORY_URL e fora do DEMO_MODE."
+  decision: ../../docs/adr/adr-025-lista-publica-de-imobiliarias.md
+  configuration: "AGENCY_DIRECTORY_URL (https sem querystring, ou vazio; vazio desliga: a opção não aparece, nada sai e o endereço público responde 404). Começa vazio e só ganha padrão com o serviço no ar, com a mudança nas notas da versão, em Configuração."
+  schema: "docs/api/agency-directory/, JSON Schema gerado dos schemas TypeBox (npm run agency-directory:schema); teste falha se ficar diferente"
+  endpoints: "GET /.well-known/imobiliaria-aberta-directory (público; 404 sem o aceite)"
+  rules:
+    - "Opt-in: só o dono liga e desliga (requireOwner, CSRF), nas Configurações, desligada por padrão e separada da pergunta das estatísticas. Sem o aceite, nada é enviado nem publicado, inclusive em instalação que já existe (teste obrigatório)."
+    - "A prévia sai da mesma função que monta o documento público. Nome, CRECI e ao menos um município da lista do IBGE são obrigatórios; faltando um, a tela diz o que completar e não oferece o aceite. O formulário leva o resumo da prévia (previewDigest), conferido no servidor: dados que mudaram no meio não são aceitos."
+    - "Aceite guardado em app_settings: versão do texto (agency-directory-v1), momento, quem aceitou, a origem do site e a do serviço. Mudou uma das origens, o aceite deixa de valer: 404 e nova pergunta. Não entra na exportação, e a importação não o altera (ADR-012)."
+    - "Documento público com lista fechada (ADR-025 §3): version, site, name, creci e cities (ibgeCode, name, state), conferido por AgencyProfile antes de sair; Cache-Control no-store e X-Robots-Tag noindex. Cidades da identidade casadas com o IBGE por matchLegacyCity; a que não casar fica de fora."
+    - "Nunca aparece: WhatsApp, telefone, e-mail, endereço do escritório, redes sociais, imagens, equipe, versão do sistema, quantidade de ofertas, dados de imóveis nem o id das estatísticas. Campo novo exige emenda do ADR, versão 2 do contrato e novo aceite."
+    - "404 sem o aceite, depois de desligar (na hora, mesmo que o aviso falhe), com dado obrigatório faltando, com AGENCY_DIRECTORY_URL vazio e com DEMO_MODE, sem dizer o motivo."
+    - "Aviso: POST {version, site} em AGENCY_DIRECTORY_URL ao ligar e ao desligar, com o mesmo corpo, depois da resposta; sem cookie, Authorization, Referer nem versão no User-Agent; redirect error; tempo-limite de 5 s; só o status da resposta é lido. Falha tenta de novo depois de 1 hora, no acesso seguinte; depois de desligar, até 24 horas. Só sai com o aceite valendo ou, na saída, com as mesmas origens do aceite retirado."
+    - "Situação: GET AGENCY_DIRECTORY_URL?site=<origem>, só com a opção ligada, quando o dono abre a tela, no máximo uma vez por hora e 1 hora depois do último aviso entregue; a tela espera até 2 s; resposta de até 4 KiB, conferida por DirectoryStatus (under_review, listed, refused, not_listed). Falha mantém a última lida. Com not_listed e a opção ligada, avisa de novo, no máximo uma vez por dia."
+    - "Separação das estatísticas (ADR-014, ADR-025 §5): src/agency-directory/ e src/install-stats/ não se importam nem leem o estado um do outro (teste); nenhum id em comum; ao menos 1 hora entre uma requisição da lista e um envio das estatísticas, nos dois sentidos, conferida numa peça neutra (src/net/outbound-gap.ts, outbound.last_at) que guarda só a hora da última saída. Duas requisições da própria lista não esperam uma pela outra: agency_directory.sent_at igual a outbound.last_at mostra que nada de outro saiu no meio."
+    - "Chaves em app_settings: agency_directory.consent, agency_directory.notice (aviso por entregar ou o último entregue), agency_directory.status (última situação e última consulta) e agency_directory.sent_at. Escrita condicional pelo valor lido: um processo só envia, e desligar no meio não recria o estado. Desligar apaga o aceite e a situação."
+    - "Estar na lista não cria conexão a marketplace, não entrega chave e não autoriza ler ofertas (ADR-019)."
 
 # ─────────────────────────────────────────────────────────────────────────────
 # TESTES
@@ -954,5 +982,6 @@ testing:
     - "Requisições de teste ao site público que devem contar uma visita mandam um User-Agent de navegador (test/stats.test.ts); o padrão do app.inject não é robô e também conta."
     - "createTestApp() deixa NEWS_FEED_URL vazio; os testes das Novidades passam o endereço, um fetch falso e as chaves de um par Ed25519 gerado na hora (test/news.test.ts)."
     - "createTestApp() deixa STATS_URL vazio, INSTALL_METHOD ausente e o envio das estatísticas desligado; os testes delas passam o endereço, um fetch falso e o relógio (test/install-stats.test.ts)."
+    - "createTestApp() deixa AGENCY_DIRECTORY_URL vazio e o aviso à lista desligado; os testes dela passam o endereço, um fetch falso e o relógio (agencyDirectory.clock, test/agency-directory-panel.test.ts)."
     - "Avisos no celular (#234): os testes passam pushTransport a createTestApp() (CapturingPush, de test/push-helpers.ts, guarda os pedidos e responde o status combinado) e usam FakeDevice, que faz o papel do navegador na RFC 8291 e decifra cada mensagem. O script do navegador roda no happy-dom com um navegador simulado (test/push-script.test.ts)."
     - "createTestApp() grava as fotos num diretório temporário próprio (MEDIA_DIR); as imagens de teste e os metadados fictícios ficam em test/fixtures/images.ts."
