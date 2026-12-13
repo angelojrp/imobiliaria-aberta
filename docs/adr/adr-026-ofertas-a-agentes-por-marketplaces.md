@@ -1,6 +1,6 @@
 # ADR-026 — Ofertas a agentes de IA por marketplaces
 
-- **Status:** Proposto · especificação na issue #401; marca no feed, consentimento, aviso de mudança e painel implementados na #402; link do assistente no site implementado na #302
+- **Status:** Proposto · especificação na issue #401; marca no feed, consentimento, aviso de mudança e painel implementados na #402; link do assistente no site implementado na #302; dados do piloto na #296, com a conferência num marketplace ainda por fazer
 - **Data:** 2026-12-13
 - **Deciders:** angelojrp (dono do produto), em duas regras: a oferta oculta dos agentes continua no feed com uma marca que o marketplace é obrigado a respeitar, e cada operador publica o próprio plugin, sem marketplace fixo (épico #293 e issue #401). O resto é do agente autônomo na #401 e fica para confirmar na revisão do PR: a marca só para a conexão autorizada (§2), o alcance do botão de acesso (§3), o texto do consentimento (§4), o contrato da busca (§5 e §6), o prazo de 24 horas (§7) e o endereço do assistente (§8).
 - **Escopo:** backend
@@ -144,11 +144,11 @@ Os schemas ficam em `src/marketplace/agent-search.ts`, e os arquivos de [`docs/a
 | #401 | Este ADR, o contrato da busca, a marca no contrato do feed 2.2, a capacidade e o `assistant_uri` no protocolo, schemas, exemplos e testes. |
 | #402 | `agents.search` reconhecida e guardada; aviso no consentimento; `shareWithAgents` na página e na busca por ids; aviso de mudança quando a escolha muda; painel e guia de privacidade. |
 | #302 | Link do assistente no site, a partir do `assistant_uri` (§8, *Atualização*). |
-| #296 | Piloto com a demo, com uma oferta oculta dos agentes. |
+| #296 | Carga dos dados do piloto numa instalação de teste separada da demonstração, com uma oferta oculta dos agentes ([ADR-017 §7](adr-017-site-de-demonstracao.md#7-piloto-da-busca-por-agentes-instalação-separada-296)). |
 
 **Aviso de mudança (#402).** A escolha que mudou de fato entra em `feed_offer_changes`, sem tocar o `updated_at`: é uma escolha do dono, não uma mudança do anúncio. Ela só é registrada se alguma conexão com aviso tiver a capacidade. Havendo uma, as outras conexões com aviso também recebem o id, porque esse registro vale para todas ([ADR-024 §6](adr-024-destinos-de-divulgacao.md#6-feed-v2-e-aviso-de-mudança-por-conexão)). Para elas, a busca por ids traz a oferta como estava. Evitar esse aviso a mais pediria uma migração, que não se paga.
 
-O blueprint de backend registra as regras em `marketplace_agent_search`, com `planned` no que falta, e cada issue atualiza o status ao implementar. O que o piloto revelar volta para o contrato.
+O blueprint de backend registra as regras em `marketplace_agent_search`. O que o piloto revelar volta para o contrato.
 
 ---
 
