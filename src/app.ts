@@ -155,7 +155,7 @@ declare module "fastify" {
     marketplaceNotices: NoticeDispatcher | null;
     /** Feed de Novidades do projeto (#204); desligado com NEWS_FEED_URL vazio. */
     newsFeed: NewsFeedService;
-    /** Estatísticas anônimas da instalação (#205); envio desligado com STATS_URL vazio. */
+    /** Estatísticas anônimas da instalação (#205); envio desligado com STATS_URL vazio e na demonstração. */
     installStats: InstallStatsService;
     /** Lista pública de imobiliárias (#418); null sem AGENCY_DIRECTORY_URL, na demonstração ou em manutenção. */
     agencyDirectory: AgencyDirectoryService | null;
@@ -468,10 +468,11 @@ export async function buildApp(
       restoreToken: config.DEMO_RESTORE_TOKEN,
     });
   }
-  // Estatísticas anônimas (#205, ADR-014): só com a escolha "Informar" do dono.
+  // Estatísticas anônimas (#205, ADR-014): só com a escolha "Informar" do dono, e nunca na
+  // demonstração, que não é uma instalação em uso.
   const stats = createInstallStats({
     db,
-    url: maintenance ? "" : config.STATS_URL,
+    url: maintenance || config.DEMO_MODE ? "" : config.STATS_URL,
     installMethod: parseInstallMethod(config.INSTALL_METHOD),
     log: app.log,
     ...(typeof installStatsDeps === "object" ? { now: installStatsDeps.clock } : {}),

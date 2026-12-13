@@ -185,20 +185,20 @@
       "audience": "site",
       "required": false,
       "purpose": "Serviço que recebe as estatísticas anônimas do site. Nada é enviado sem a escolha do dono no painel.",
-      "default": "",
+      "default": "https://rede.imobiliariaaberta.com.br/v1/install-stats",
       "values": "endereço com `https://`, ou vazio para desligar",
       "example": "https://estatisticas.exemplo.test/v1/install-stats",
-      "without": "O site não envia estatísticas nem pergunta sobre elas."
+      "without": "O painel pergunta se o dono quer informar as estatísticas ao serviço do projeto. Sem a escolha dele, nada é enviado."
     },
     {
       "name": "AGENCY_DIRECTORY_URL",
       "audience": "site",
       "required": false,
       "purpose": "Serviço da lista pública de imobiliárias. O site só aparece nela com o aceite do dono no painel.",
-      "default": "",
+      "default": "https://rede.imobiliariaaberta.com.br/v1/agency-directory",
       "values": "endereço com `https://`, ou vazio para desligar",
       "example": "https://lista.exemplo.test/v1/agency-directory",
-      "without": "A opção de aparecer na lista não é oferecida. O resto do site funciona igual."
+      "without": "O painel oferece a opção de aparecer na lista do projeto. Sem o aceite do dono, nada é publicado."
     },
     {
       "name": "WEBMCP_EXPERIMENTAL",

@@ -927,7 +927,7 @@ news:
 install_stats:
   status: implemented
   sources: "src/install-stats/: contract.ts (schema TypeBox fechado e faixas), consent.ts (escolha, id e chaves de app_settings), collect.ts (fatos do site lidos no envio), send.ts (reivindicação da semana, envio e último envio). Telas: passo final do /instalar (src/routes/installer.tsx), aviso único no Início (src/routes/panel/index.tsx) e /painel/estatisticas-anonimas (src/routes/panel/install-stats.tsx), com as views de src/views/install-stats.tsx."
-  configuration: "STATS_URL (https ou vazio; vazio desliga, qualquer que seja a escolha do dono) e INSTALL_METHOD (automatic, guided, manual ou docker, este definido pela imagem da instalação por Docker, ADR-020; ausente, vazio ou outro valor = unknown, sem impedir a inicialização). Contrato 1.1 (docker entrou na 1.1). STATS_URL começa vazio até o serviço do projeto existir."
+  configuration: "STATS_URL (https ou vazio; vazio desliga, qualquer que seja a escolha do dono) e INSTALL_METHOD (automatic, guided, manual ou docker, este definido pela imagem da instalação por Docker, ADR-020; ausente, vazio ou outro valor = unknown, sem impedir a inicialização). Contrato 1.1 (docker entrou na 1.1). Sem a variável, STATS_URL é PROJECT_SERVICE_URLS.STATS_URL (src/config.ts) com NODE_ENV production, e vazio em development e test (#434)."
   schema: "docs/api/install-stats/, JSON Schema gerado dos schemas TypeBox; teste falha se ficar diferente"
   rules:
     - "Opt-in: só o dono escolhe (requireOwner, CSRF), no passo final do /instalar ou no aviso único do Início para instalações que já existem, sem opção pré-marcada, e muda nas configurações. Sem a escolha 'Informar', nenhuma requisição sai (teste obrigatório)."
@@ -937,7 +937,7 @@ install_stats:
     - "Separadas da lista pública de imobiliárias (agency_directory, ADR-025 §5): nenhum id nem módulo em comum e ao menos 1 hora entre os envios, reservada por claimOutbound (src/net/outbound-gap.ts) antes da semana; sem a reserva, o envio fica para um acesso seguinte."
     - "As configurações mostram o JSON exato do último envio (data e resultado) e uma prévia do próximo. A escolha, o id e o último envio ficam em app_settings e não entram na exportação; a importação não os altera."
     - "Desligado nos testes por padrão (como o resumo semanal), com relógio e fetch injetáveis."
-    - "Com STATS_URL vazio, nem o passo do /instalar nem o aviso do Início aparecem; a página do dono continua e avisa que o envio está desligado."
+    - "Com STATS_URL vazio, ou com DEMO_MODE (que ignora o endereço, #434), nada sai, e nem o passo do /instalar nem o aviso do Início aparecem; a página do dono continua e avisa que o envio está desligado."
     - "Chaves em app_settings: install_stats.consent (escolha, id, UF), install_stats.send (semana reivindicada por compare-and-swap do valor) e install_stats.last (o JSON enviado, a data e o status). Desligar apaga o id, install_stats.send e install_stats.last; mudar só a UF mantém o id."
     - "A escolha é conferida de novo depois de ler os dados e antes de gravar o resultado: desligar no meio de um envio não recria o registro."
     - "Uma falha ao montar a prévia não derruba /painel/estatisticas-anonimas: a página abre sem a prévia, e o dono continua podendo desligar."
@@ -951,7 +951,7 @@ agency_directory:
   status: implemented
   implemented: "Contrato (#416, contract.ts), endereço público e gravação do aceite (#417, src/routes/agency-directory.ts, profile.ts e consent.ts), aviso e situação (#418, sync.ts) e a tela do dono em /painel/lista-de-imobiliarias (src/routes/panel/agency-directory.tsx e src/views/agency-directory.tsx), registrada só com AGENCY_DIRECTORY_URL e fora do DEMO_MODE."
   decision: ../../docs/adr/adr-025-lista-publica-de-imobiliarias.md
-  configuration: "AGENCY_DIRECTORY_URL (https sem querystring, ou vazio; vazio desliga: a opção não aparece, nada sai e o endereço público responde 404). Começa vazio e só ganha padrão com o serviço no ar, com a mudança nas notas da versão, em Configuração."
+  configuration: "AGENCY_DIRECTORY_URL (https sem querystring, ou vazio; vazio desliga: a opção não aparece, nada sai e o endereço público responde 404). Sem a variável, é PROJECT_SERVICE_URLS.AGENCY_DIRECTORY_URL (src/config.ts) com NODE_ENV production, e vazio em development e test (#434, test/project-service.test.ts). O padrão só faz a opção aparecer: o aceite continua sendo do dono."
   schema: "docs/api/agency-directory/, JSON Schema gerado dos schemas TypeBox (npm run agency-directory:schema); teste falha se ficar diferente"
   endpoints: "GET /.well-known/imobiliaria-aberta-directory (público; 404 sem o aceite)"
   rules:

@@ -78,7 +78,7 @@ O painel mostra avisos do projeto: falhas de segurança explicadas, dicas de uso
 
 ## Estatísticas anônimas da instalação
 
-> Até o serviço do projeto estar no ar, `STATS_URL` fica vazia: a pergunta não aparece e nada é enviado. A versão que ligar o serviço avisa nas notas, em Configuração. A regra está no [ADR-014](../adr/adr-014-novidades-e-estatisticas-da-instalacao.md), e o formato do envio, no [contrato publicado](../api/install-stats/README.md).
+> O site já vem com o endereço do serviço do projeto (`https://rede.imobiliariaaberta.com.br`), e por isso a pergunta aparece sem você criar nenhuma variável. O envio continua desligado até você escolher "Informar". A regra está no [ADR-014](../adr/adr-014-novidades-e-estatisticas-da-instalacao.md), e o formato do envio, no [contrato publicado](../api/install-stats/README.md).
 
 Com elas, o projeto sabe quantas instalações estão em uso, em quais versões e com qual banco, para priorizar correções e manter a lista de compatibilidade.
 
@@ -95,13 +95,13 @@ Com elas, o projeto sabe quantas instalações estão em uso, em quais versões 
   - a UF, só se você marcar essa opção à parte.
 - **O que nunca é enviado:** domínio, nome comercial, contatos, município, números exatos, e-mails, nomes, dados de quem visita, de interessados ou de proprietários, e as estatísticas dos anúncios.
 - **Ver o que foi enviado:** em **Painel → Configurações → Estatísticas anônimas**, "Ver o que é enviado" mostra o conteúdo exato do último envio, com a data e o resultado, e uma prévia do próximo.
-- **Como desligar:** em **Painel → Configurações → Estatísticas anônimas**, a qualquer momento; o envio para na hora, e o id e o registro do último envio são apagados. A variável `STATS_URL` vazia desliga o envio para todo o site, qualquer que seja a escolha.
+- **Como desligar:** em **Painel → Configurações → Estatísticas anônimas**, a qualquer momento; o envio para na hora, e o id e o registro do último envio são apagados. A variável `STATS_URL`, criada vazia, desliga a pergunta e o envio para todo o site, qualquer que seja a escolha.
 
 A exportação dos dados ([ADR-012](../adr/adr-012-exportacao-e-importacao-dos-dados.md)) não leva a escolha nem o id: um site novo, criado com os dados importados, pergunta de novo.
 
 ## Lista pública de imobiliárias
 
-> Até o serviço do projeto estar no ar, `AGENCY_DIRECTORY_URL` fica vazia: a opção não aparece, e o site não publica nem envia nada para a lista. A versão que ligar o serviço avisa nas notas, em Configuração, e mesmo assim nada sai sem o seu aceite. A regra está no [ADR-025](../adr/adr-025-lista-publica-de-imobiliarias.md), e o formato, no [contrato publicado](../api/agency-directory/README.md).
+> O site já vem com o endereço do serviço do projeto (`https://rede.imobiliariaaberta.com.br`, onde fica a página da lista), e por isso a opção aparece sem você criar nenhuma variável. Ela vem desligada: sem o seu aceite, o site não publica nem envia nada para a lista. A regra está no [ADR-025](../adr/adr-025-lista-publica-de-imobiliarias.md), e o formato, no [contrato publicado](../api/agency-directory/README.md).
 
 É uma página aberta a todos, com as imobiliárias e os corretores que usam a Imobiliária Aberta e aceitaram aparecer, e um link para o site de cada um. Ao contrário das estatísticas anônimas, ela **mostra quem você é**. Por isso tem uma escolha própria: aceitar uma não liga a outra.
 
@@ -114,7 +114,7 @@ A exportação dos dados ([ADR-012](../adr/adr-012-exportacao-e-importacao-dos-d
 - **O que aparece na lista:** esses dados e o link para o site. Cada site novo passa por uma análise antes de aparecer.
 - **O que nunca aparece:** WhatsApp, telefone, e-mail, endereço do escritório, pessoas da equipe, imóveis, quantidade de ofertas e versão do sistema.
 - **O que ela não autoriza:** ler os seus imóveis nem conectar o site a um marketplace.
-- **Como sair:** na mesma tela, escolha **Sair da lista**. O endereço público para de responder na hora, e o site sai da lista em até 24 horas, com os dados apagados. A variável `AGENCY_DIRECTORY_URL` vazia também fecha o endereço. Sem acesso ao painel, peça a retirada pelo canal que a página da lista informa.
+- **Como sair:** na mesma tela, escolha **Sair da lista**. O endereço público para de responder na hora, e o site sai da lista em até 24 horas, com os dados apagados. A variável `AGENCY_DIRECTORY_URL`, criada vazia, também fecha o endereço e tira a opção do painel. Sem acesso ao painel, peça a retirada pelo canal que a página da lista informa.
 - **O que a saída não alcança:** cópias que buscadores ou outras pessoas tenham feito da página enquanto o site estava nela.
 - **Quem responde pela lista:** quem opera o serviço, identificado na página da lista. Você continua respondendo pelo seu site.
 - **Separação das estatísticas anônimas:** o serviço do projeto pode receber as duas, em tabelas separadas e sem nada que ligue uma à outra. O seu site nunca manda as duas com menos de uma hora de intervalo, e o id das estatísticas não aparece na lista.

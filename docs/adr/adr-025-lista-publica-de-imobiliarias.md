@@ -1,6 +1,6 @@
 # ADR-025 — Lista pública de imobiliárias
 
-- **Status:** Proposto · implementado nas issues #416 (regras e contrato), #417 (endereço público) e #418 (opção, aviso e situação)
+- **Status:** Proposto · implementado nas issues #416 (regras e contrato), #417 (endereço público) e #418 (opção, aviso e situação); ligado ao serviço do projeto por padrão na #434
 - **Data:** 2026-12-12
 - **Deciders:** angelojrp (dono do produto), nas regras listadas em [Decisão](#decisão) (épico #419 e issue #416) e na escolha de manter a lista no mesmo serviço das estatísticas, em tabelas separadas e com aprovação de cada site. Os detalhes técnicos (o município pelo código do IBGE no §3, o aviso sem direção e a consulta da situação no §4, o intervalo de uma hora no §5, o vínculo do aceite com os endereços no §2, os prazos do §6 e a avaliação da #294 no §8) são do agente autônomo na #416, e os marcados com "(#418)" no §2, no §4 e no §5, do agente autônomo na #418. Todos ficam para confirmar na revisão do PR.
 - **Escopo:** backend
@@ -48,7 +48,7 @@ As regras do produto, já decididas pelo dono:
 | Variável | `NEWS_FEED_URL` | `STATS_URL` | `AGENCY_DIRECTORY_URL` |
 | Regra | [ADR-014](adr-014-novidades-e-estatisticas-da-instalacao.md) | [ADR-014](adr-014-novidades-e-estatisticas-da-instalacao.md) | este ADR |
 
-`AGENCY_DIRECTORY_URL` começa **vazia** e só ganha um padrão quando o serviço estiver no ar, numa versão nova, com a mudança na seção Configuração das notas. Vazia, a opção não aparece, nada é enviado e o endereço público do site responde `404`, qualquer que seja a escolha gravada. Um fork aponta para o próprio serviço ou a deixa vazia.
+`AGENCY_DIRECTORY_URL` começou **vazia**, até o serviço estar no ar. Desde a [#434](https://github.com/angelojrp/imobiliaria-aberta/issues/434), o padrão é `https://rede.imobiliariaaberta.com.br/v1/agency-directory`, com a mudança na seção Configuração das notas da versão. O padrão fica na aplicação e vale só em produção: em desenvolvimento e nos testes, sem a variável, ela fica vazia. Isso só faz a opção **aparecer**; ela continua desligada até o aceite. Vazia, a opção não aparece, nada é enviado e o endereço público do site responde `404`, qualquer que seja a escolha gravada. Um fork aponta para o próprio serviço ou a deixa vazia.
 
 ### 2. Adesão: só o dono, desligada, com a prévia
 
@@ -211,7 +211,7 @@ A versão é um número inteiro, sem MINOR: com a lista fechada, não existe cam
 
 - [#417](https://github.com/angelojrp/imobiliaria-aberta/issues/417): o endereço público. Documento montado da identidade, `404` sem o aceite, teste da lista fechada e a demonstração fora. Como o `404` depende deles, entram juntos a gravação do aceite (`src/agency-directory/consent.ts`) e `AGENCY_DIRECTORY_URL` em `src/config.ts`, no `.env.example` e na lista de variáveis do blueprint e do handbook de infra.
 - [#418](https://github.com/angelojrp/imobiliaria-aberta/issues/418): a opção nas Configurações, a prévia, o aceite, o aviso, a situação e o intervalo entre a lista e as estatísticas.
-- O serviço fica em outro repositório e começa pelo contrato desta issue. O padrão de `AGENCY_DIRECTORY_URL` só muda quando ele estiver no ar.
+- O serviço fica em outro repositório e começa pelo contrato desta issue. Com ele no ar, a [#434](https://github.com/angelojrp/imobiliaria-aberta/issues/434) mudou o padrão de `AGENCY_DIRECTORY_URL`.
 - Regras normativas no [blueprint backend](../../architecture/blueprint/blueprint-backend.yaml) (`agency_directory`), passos no [handbook backend](../../architecture/handbook/handbook-backend.md#813-lista-pública-de-imobiliárias-adr-025) e no [checklist de segurança](../../architecture/handbook/handbook-backend.md#7-checklist-de-segurança). Para o dono, o guia [O que a instalação busca e envia](../guides/privacy.md#lista-pública-de-imobiliárias).
 
 ---

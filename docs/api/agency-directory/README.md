@@ -2,7 +2,7 @@
 
 Contrato entre a instalação e o serviço que mantém a **lista pública de imobiliárias e corretores** que usam a Imobiliária Aberta ([ADR-025](../../adr/adr-025-lista-publica-de-imobiliarias.md), #416). Este guia basta para implementar o serviço, o do projeto ou o de um fork, sem ler o código da instalação.
 
-> **Situação.** Contrato publicado na #416 e implementado na instalação: o [endereço do site](#dados-do-site) na #417; a tela do aceite, o [aviso](#aviso) e a consulta da [situação](#situação) na #418. `AGENCY_DIRECTORY_URL` continua vazia por padrão até o serviço do projeto estar no ar.
+> **Situação.** Contrato publicado na #416 e implementado na instalação: o [endereço do site](#dados-do-site) na #417; a tela do aceite, o [aviso](#aviso) e a consulta da [situação](#situação) na #418. Desde a #434, `AGENCY_DIRECTORY_URL` aponta por padrão, em produção, para o serviço do projeto: `https://rede.imobiliariaaberta.com.br/v1/agency-directory`.
 
 Neste documento, **precisa** indica obrigação, **recomenda-se** indica uma prática que só deve ser diferente com motivo, e **pode** indica uma opção.
 
