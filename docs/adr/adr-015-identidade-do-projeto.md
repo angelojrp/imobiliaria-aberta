@@ -48,6 +48,15 @@ A pasta `assets/` faz parte da aplicação instalada; a `site/`, não. Ela entra
 
 O nome vale para o projeto todo. O logo, as cores e a fonte valem para a landing: não mudam os sites instalados nem o visual do `wizard/`.
 
+**Exceção: selo no rodapé do site público** ([#397](https://github.com/angelojrp/imobiliaria-aberta/issues/397)). O rodapé de todas as páginas públicas instaladas mostra um selo com o símbolo e o texto "Feito com Imobiliária Aberta · software livre", com link para a [página do projeto](https://angelojrp.github.io/imobiliaria-aberta/), para quem se interessa chegar até ele. Para não disputar atenção com a marca do corretor:
+
+- contorno fino, fundo transparente, cantos retos e símbolo em branco; as cores e a fonte do projeto não entram;
+- o símbolo é servido pela própria instalação (`assets/project-symbol.svg`, cópia de `site/brand/symbol-white.svg`), porque `site/` fica fora do ZIP;
+- o link leva `rel="nofollow noopener noreferrer"`, e nada é carregado de outro domínio;
+- o endereço fica numa constante única, `PROJECT_PAGE_URL` (`src/project.ts`).
+
+Painel, e-mails e ficha de impressão ficam sem o selo, e não há opção para ocultá-lo.
+
 ---
 
 ## Alternativas consideradas

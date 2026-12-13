@@ -66,8 +66,24 @@ Variável nova:
 1. Adicione ao `ConfigSchema` em [`src/config.ts`](../../src/config.ts), com `default` só se não for segredo.
 2. Adicione ao [`.env.example`](../../.env.example) com valor fictício.
 3. Adicione à lista `configuration.variables` do blueprint.
+4. Explique-a em [`config/variables.json`](../../config/variables.json), a fonte única das notas da versão, do roteiro de instalação e do assistente. Todos os campos são obrigatórios:
 
-`DEMO_MODE` e `DEMO_RESTORE_TOKEN` são a exceção ao passo 2: só serve ao [site de demonstração](handbook-infra.md#8-site-de-demonstração), e uma variável nova no `.env.example` tira todos os sites da atualização automática.
+   | Campo | O que colocar |
+   | --- | --- |
+   | `name` | O nome da variável. |
+   | `audience` | `site` (o corretor, na hospedagem), `internal` (só o projeto; nunca aparece ao corretor), `docker` ou `development`. |
+   | `required` | `true` se o site não funciona como deve sem ela. O assistente exige a confirmação só das obrigatórias. |
+   | `purpose` | Para que serve, em frases curtas para quem não é técnico. |
+   | `default` | O mesmo padrão do `ConfigSchema`: `""` é vazio e `null`, sem padrão. |
+   | `values` | Valores aceitos, sem ponto final. |
+   | `example` | Um valor fictício que o `ConfigSchema` aceite. |
+   | `without` | O que acontece sem ela. |
+
+5. Rode `make variables-guide`, que atualiza as tabelas do [roteiro de instalação](../../docs/guides/installation.md#4-defina-as-variáveis-de-ambiente), e `make variables-check`. A conferência faz parte do `make verify`: **o PR falha se uma variável não tiver a explicação completa**. Vale também ao mudar o padrão ou os valores aceitos de uma variável que já existe.
+
+Uma variável booleana vazia vale o padrão: alguns painéis de hospedagem criam a variável sem valor.
+
+`DEMO_MODE` e `DEMO_RESTORE_TOKEN` são a exceção ao passo 2 (`audience` `internal`): só servem ao [site de demonstração](handbook-infra.md#8-site-de-demonstração), e uma variável nova no `.env.example` tira todos os sites da atualização automática.
 
 ---
 

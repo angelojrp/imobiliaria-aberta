@@ -848,6 +848,38 @@ summary {
   border-radius: 12px;
 }
 
+.var-info {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: 4px 12px;
+  margin: 8px 0;
+  font-size: 15px;
+}
+
+.var-info dt {
+  font-weight: 600;
+}
+
+.var-info dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.var .badge {
+  display: inline-block;
+  white-space: nowrap;
+}
+
+.var details {
+  margin-top: 8px;
+}
+
+.var summary,
+#g-config-how summary {
+  color: var(--brand);
+  text-decoration: underline;
+}
+
 .var .code code {
   overflow-wrap: anywhere;
 }

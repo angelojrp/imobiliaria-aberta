@@ -1,7 +1,7 @@
 // Roteiro guiado de atualização (#136): para as versões que mudam o banco ou a
 // configuração, ou quando não dá para conferir as marcas, e para quem atualiza
 // sem chave de acesso. As etapas: ler as notas (com as seções Migrações e
-// Configuração em destaque), fazer o backup, criar as variáveis novas,
+// Configuração em destaque), fazer o backup, criar as variáveis obrigatórias,
 // publicar, conferir e, se der errado, voltar.
 //
 // No caminho automático (auto.js), a revisão das versões faz o papel das notas
@@ -13,6 +13,7 @@
 import { checkBaseUrl, quoteEnvValue } from "./lib/config.js";
 import {
   configChanges,
+  configPlan,
   normalizeTag,
   notesUrl,
   reviewUpdate,
@@ -68,7 +69,7 @@ export function renderStepNav(doc, nav, view) {
 export function marksText(item) {
   const marks = [];
   if (item.migrations) marks.push("muda o banco de dados (Migrações)");
-  if (item.config) marks.push("pede configuração nova (Configuração)");
+  if (item.config) marks.push("muda a configuração (Configuração)");
   if (item.security) marks.push("corrige uma falha de segurança");
   return marks.length ? marks.join("; ") : "sem mudança no banco nem na configuração";
 }
@@ -141,18 +142,27 @@ export function needsRestore(review) {
 }
 
 /**
- * O roteiro precisa da etapa Configuração: há variável nova ou alterada, ou
- * uma versão pede configuração e as notas dela não vieram no release.json, ou
- * não deu para conferir as versões.
+ * O roteiro precisa da etapa Configuração: há variável nova ou alterada, uma
+ * versão pede configuração sem dizer qual, ou não deu para conferir as versões.
  * @param {import("./lib/releases.js").UpdateReview} review
  */
 export function needsConfig(review) {
   if (review.status === "unknown") return true;
-  const changes = configChanges(review.versions);
-  return (
-    changes.added.length + changes.changed.length > 0 ||
-    review.versions.some((item) => item.config && item.notes.config.length === 0)
-  );
+  const { required, optional, unclear } = configPlan(review.versions, new Map());
+  return required.length + optional.length + unclear.length > 0;
+}
+
+/**
+ * A etapa Configuração só segue com a confirmação do corretor: há variável
+ * obrigatória ou sem explicação, ou é preciso conferir nas notas. Só com
+ * variáveis opcionais, não há o que confirmar (#435).
+ * @param {import("./lib/releases.js").UpdateReview} review
+ * @param {Map<string, import("./lib/releases.js").VariableInfo>} variables
+ */
+export function needsConfirmation(review, variables) {
+  if (review.status === "unknown") return true;
+  const { required, unclear } = configPlan(review.versions, variables);
+  return required.length + unclear.length > 0;
 }
 
 /**
@@ -164,6 +174,7 @@ export function needsConfig(review) {
  *     repository: string,
  *     tag: string,
  *     releases: import("./lib/releases.js").Release[],
+ *     variables: Map<string, import("./lib/releases.js").VariableInfo>,
  *   },
  *   display: (view: string) => void,
  *   goHome: () => void,
@@ -225,7 +236,10 @@ export function createGuidedUpdate(deps) {
   }
 
   const changes = () => configChanges(route?.review?.versions ?? []);
+  const plan = () => configPlan(route?.review?.versions ?? [], release.variables);
   const withConfig = () => Boolean(route?.review && needsConfig(route.review));
+  const withConfirmation = () =>
+    Boolean(route?.review && needsConfirmation(route.review, release.variables));
 
   function rich(tag, text) {
     return deps.richText(doc.createElement(tag), text);
@@ -298,7 +312,7 @@ export function createGuidedUpdate(deps) {
         "c-warn",
         `${review.blockers.map((item) => item.tag).join(", ")} ${
           review.blockers.length === 1 ? "muda" : "mudam"
-        } o banco de dados ou ${review.blockers.length === 1 ? "pede" : "pedem"} configuração nova. Leia as seções em destaque: o backup é obrigatório, e as variáveis novas são criadas antes de publicar.`,
+        } o banco de dados ou a configuração. Leia as seções em destaque: o backup é obrigatório, e o assistente explica as variáveis novas antes de publicar.`,
       ],
       unknown: [
         "c-warn",
@@ -345,35 +359,64 @@ export function createGuidedUpdate(deps) {
 
   function renderConfig() {
     fillList("#g-config-steps", route.adapter.updateSteps.config);
-    const { added, changed } = changes();
-    const box = $("#g-vars");
-    box.textContent = "";
-    for (const [name, kind] of [
-      ...added.map((name) => [name, "nova"]),
-      ...changed.map((name) => [name, "alterada"]),
-    ]) {
-      box.append(varField(name, kind));
-    }
-    $("#g-vars-empty").hidden = added.length + changed.length > 0;
-    const missing = (route.review?.versions ?? []).filter(
-      (item) => item.config && item.notes.config.length === 0,
-    );
+    const { required, optional, unclear } = plan();
+    const confirm = withConfirmation();
+    $("#g-config-lead").textContent = confirm
+      ? "Confira o que é obrigatório e crie antes de publicar: a versão anterior ignora as variáveis a mais."
+      : "Não precisa criar nenhuma variável: as desta atualização são opcionais, e o site funciona sem elas. Pode continuar.";
+    $("#g-config-how").open = confirm;
+    $("#g-vars").textContent = "";
+    $("#g-vars").append(...required.map(varField));
+    $("#g-vars-optional-box").hidden = optional.length === 0;
+    $("#g-vars-optional").textContent = "";
+    $("#g-vars-optional").append(...optional.map(varField));
+    $("#g-vars-empty").hidden = required.length + optional.length > 0;
     const unknown = route.review?.status === "unknown";
     const notice = $("#g-config-notice");
-    notice.hidden = !unknown && missing.length === 0;
+    notice.hidden = !unknown && unclear.length === 0;
     notice.textContent = unknown
       ? "O assistente não conseguiu conferir as versões. Abra as notas de cada versão, na etapa anterior, e crie as variáveis da seção Configuração, se houver."
-      : missing.length
-        ? `As notas de ${missing.map((item) => item.tag).join(", ")} pedem configuração, mas o assistente não recebeu o texto delas. Abra as notas e crie as variáveis da seção Configuração.`
+      : unclear.length
+        ? `As notas de ${unclear.map((item) => item.tag).join(", ")} falam de configuração que o assistente não sabe explicar. Abra as notas e confira a seção Configuração.`
         : "";
-    $("#g-copy-all").hidden = added.length + changed.length === 0;
+    $("#g-copy-all").hidden = required.length === 0;
+    $("#g-vars-done-box").hidden = !confirm;
     $("#g-vars-done").checked = varsDone;
     $("#g-config-next").textContent = route.automatic ? "Atualizar agora" : "Continuar";
     $("#g-copy-status").textContent = "";
     setError("vars", "");
   }
 
-  function varField(name, kind) {
+  /** Explicação da variável: para que serve e o que colocar (release.json). */
+  function explanation(info) {
+    const box = doc.createElement("div");
+    const purpose = rich("p", info.purpose);
+    purpose.className = "hint";
+    const list = doc.createElement("dl");
+    list.className = "var-info";
+    const standard =
+      info.default === null ? "nenhum" : info.default === "" ? "vazio" : `\`${info.default}\``;
+    for (const [term, text] of [
+      ["Sem ela", info.without],
+      ["Valores aceitos", info.values],
+      ["Padrão", standard],
+      ["Exemplo", `\`${info.example}\``],
+    ]) {
+      const dt = doc.createElement("dt");
+      dt.textContent = term;
+      list.append(dt, rich("dd", text));
+    }
+    box.append(purpose, list);
+    return box;
+  }
+
+  /**
+   * Uma variável da etapa Configuração. A obrigatória mostra o campo; a
+   * opcional o guarda num bloco fechado, para quem quiser mudar o padrão.
+   * @param {import("./lib/releases.js").PlannedVariable} item
+   */
+  function varField({ name, kind, info }) {
+    const optional = info?.required === false;
     const field = doc.createElement("div");
     field.className = "field var";
     field.dataset.var = name;
@@ -384,10 +427,19 @@ export function createGuidedUpdate(deps) {
     code.textContent = name;
     const badge = doc.createElement("span");
     badge.className = "badge";
-    badge.textContent = kind === "nova" ? "Variável nova" : "Variável alterada";
+    badge.textContent = kind === "added" ? "Variável nova" : "Variável alterada";
     label.append(code, doc.createTextNode(" "), badge);
+    if (info) {
+      const need = doc.createElement("span");
+      need.className = "badge";
+      need.textContent = optional ? "Opcional" : "Obrigatória";
+      label.append(doc.createTextNode(" "), need);
+    }
     field.append(label);
+    if (info) field.append(explanation(info));
     for (const item of route.review?.versions ?? []) {
+      // A linha de uma variável nova repete a explicação; a de uma alterada diz o que mudou.
+      if (info && kind === "added") break;
       for (const line of item.notes?.config ?? []) {
         if (!line.includes(`\`${name}\``)) continue;
         const hint = rich("p", `${item.tag}: ${plain(line.replace(/^[-*+]\s+/, ""))}`);
@@ -433,7 +485,16 @@ export function createGuidedUpdate(deps) {
     };
     input.addEventListener("input", sync);
     sync();
-    field.append(input, row, error);
+    if (optional) {
+      const custom = doc.createElement("details");
+      const title = doc.createElement("summary");
+      title.textContent = "Quero definir um valor";
+      custom.append(title, input, row, error);
+      custom.open = input.value !== "";
+      field.append(custom);
+    } else {
+      field.append(input, row, error);
+    }
     return field;
   }
 
@@ -562,7 +623,7 @@ export function createGuidedUpdate(deps) {
   }
 
   function confirmed() {
-    return backupDb && backupMedia && (!withConfig() || varsDone);
+    return backupDb && backupMedia && (!withConfirmation() || varsDone);
   }
 
   $("#g-version-back").addEventListener("click", () => deps.goUpdateStart());
@@ -627,14 +688,14 @@ export function createGuidedUpdate(deps) {
     setError("vars", "");
   });
   $("#g-copy-all").addEventListener("click", () => {
-    const { added, changed } = changes();
-    const lines = [...added, ...changed].map(envLine).filter(Boolean);
+    const { required, optional } = plan();
+    const lines = [...required, ...optional].map((item) => envLine(item.name)).filter(Boolean);
     if (lines.length) copyText(`${lines.join("\n")}\n`, "Cada linha preenchida");
   });
   $("#g-config-next").addEventListener("click", () => {
     if (!route) return;
     varsDone = $("#g-vars-done").checked;
-    if (!varsDone) {
+    if (withConfirmation() && !varsDone) {
       setError("vars", "Confirme que criou as variáveis no painel e salvou.");
       $("#g-vars-done").focus();
       return;

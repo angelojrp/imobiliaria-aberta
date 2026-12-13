@@ -19,7 +19,7 @@ import {
   toDotenv,
 } from "./lib/config.js";
 import { clearProgress, loadProgress, saveProgress } from "./lib/progress.js";
-import { parseReleases, parseUpdateLink, zipName, zipUrl } from "./lib/releases.js";
+import { parseReleases, parseUpdateLink, parseVariables, zipName, zipUrl } from "./lib/releases.js";
 import { HOSTING_REQUIREMENTS, isStale, orderAdapters, STEP_IDS } from "./providers/contract.js";
 import { adapters as registeredAdapters } from "./providers/index.js";
 
@@ -96,6 +96,8 @@ export function start({
     dist: "",
     /** @type {import("./lib/releases.js").Release[]} */
     releases: [],
+    /** @type {Map<string, import("./lib/releases.js").VariableInfo>} */
+    variables: new Map(),
   };
 
   const $ = (selector, root = doc) => root.querySelector(selector);
@@ -736,6 +738,7 @@ export function start({
         release.dist = data.dist;
       }
       release.releases = parseReleases(data?.releases);
+      release.variables = parseVariables(data?.variables);
       if (state.step === "publish") renderPublish();
       if (state.step === "auto-welcome") automatic.render("auto-welcome");
       if (state.step === "auto-update-start") automatic.render("auto-update-start");

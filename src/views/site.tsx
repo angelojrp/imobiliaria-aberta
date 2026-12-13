@@ -1,6 +1,8 @@
 import type { PropsWithChildren } from "@kitajs/html";
 import { OWNER_LEAD_PATH } from "../contacts/owner-lead.js";
 import type { AssistantLink } from "../marketplace/assistant-link.js";
+import { PROJECT_PAGE_URL } from "../project.js";
+import { assetUrl } from "../routes/assets.js";
 import { formatCreci } from "../site/creci.js";
 import {
   formatWhatsapp,
@@ -186,6 +188,20 @@ export function SiteHeader({
 }
 
 /** Rodapé grafite: nome, cidades, CRECI, menu, WhatsApp e redes sociais. */
+/**
+ * Selo do projeto no rodapé (ADR-015, exceção do logo no site instalado). O
+ * símbolo é servido pela própria instalação, e o `rel` não leva o endereço do
+ * site ao destino.
+ */
+function ProjectBadge(): JSX.Element {
+  return (
+    <a class="ftr-badge" href={PROJECT_PAGE_URL} rel="nofollow noopener noreferrer">
+      <img src={assetUrl("/assets/project-symbol.svg")} width="20" height="20" alt="" />
+      <span>Feito com Imobiliária Aberta · software livre</span>
+    </a>
+  );
+}
+
 export function SiteFooter({ identity }: { identity: SiteIdentity }): JSX.Element {
   const cities = citiesText(identity.cities);
   const pages = sitePages(identity);
@@ -262,7 +278,7 @@ export function SiteFooter({ identity }: { identity: SiteIdentity }): JSX.Elemen
         <div class="ftr-bottom">
           <span safe>{`© ${year} ${identity.name}`}</span>
           <a href="/privacidade">Privacidade</a>
-          <span>Feito com o software livre Imobiliária Aberta</span>
+          <ProjectBadge />
         </div>
       </div>
     </footer>

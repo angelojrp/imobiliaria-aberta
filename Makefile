@@ -17,7 +17,7 @@ COMMIT_RANGE ?= origin/develop..HEAD
 export HOST_UID ?= $(shell id -u)
 export HOST_GID ?= $(shell id -g)
 
-.PHONY: env install up down migrate typecheck lint xss test build require-check license-check version-check commit-check release-notes docs-check verify docker-build docker-smoke shell clean
+.PHONY: env install up down migrate typecheck lint xss test build require-check license-check version-check variables-check variables-guide commit-check release-notes docs-check verify docker-build docker-smoke shell clean
 
 env: ## Cria .env a partir de .env.example, sem sobrescrever
 	@test -f .env || cp .env.example .env
@@ -58,6 +58,12 @@ license-check: env ## Confere se as licenças das dependências são compatívei
 version-check: env ## Confere a mesma versão no package.json, no package-lock.json e no manifest do release-please
 	$(RUN_NODB) npm run --silent check:versions
 
+variables-check: env ## Confere se toda variável de ambiente tem explicação completa em config/variables.json
+	$(RUN_NODB) npm run --silent check:variables
+
+variables-guide: env ## Atualiza as tabelas de variáveis do roteiro de instalação
+	$(RUN_NODB) npm run --silent variables:guide
+
 commit-check: env ## Confere o padrão das mensagens de commit em COMMIT_RANGE (e PR_TITLE, se definido)
 	input=$$(sh scripts/git-input.sh commits "$(COMMIT_RANGE)") && \
 	  printf '%s' "$$input" | $(RUN_PIPE) -e PR_TITLE app npm run --silent check:commits
@@ -69,7 +75,7 @@ release-notes: env ## Notas da release TAG: as do release-please (arquivo BODY) 
 docs-check: env ## Confere links relativos dos Markdown e caminhos dos blueprints
 	$(RUN_NODB) npm run docs:check
 
-verify: install license-check version-check typecheck lint xss build require-check migrate test docs-check ## Executa todas as verificações básicas
+verify: install license-check version-check variables-check typecheck lint xss build require-check migrate test docs-check ## Executa todas as verificações básicas
 
 docker-build: ## Monta a imagem de produção (Dockerfile) como IMAGE
 	docker build -t $(IMAGE) .

@@ -4,6 +4,8 @@
  * publicação acrescenta às notas da release. Convenções em docs/guides/releasing.md.
  */
 
+import { noteLine, type Variable } from "../variables/catalog.js";
+
 /** Tipos aceitos no início da mensagem de commit e do título do PR. */
 export const COMMIT_TYPES = [
   "feat",
@@ -121,8 +123,9 @@ export interface SectionsInput {
   commits: readonly ConventionalCommit[];
   /** Migrações novas (caminhos de drizzle/*.sql). */
   migrations: readonly string[];
-  /** Variáveis que entraram e saíram do .env.example. */
-  configAdded: readonly string[];
+  /** Variáveis do corretor que entraram no .env.example, com a explicação. */
+  configAdded: readonly Variable[];
+  /** Variáveis que saíram do .env.example. */
   configRemoved: readonly string[];
 }
 
@@ -180,7 +183,7 @@ export function releaseSections(input: SectionsInput): string {
 
   const config = [
     ...scoped(input.commits, "config"),
-    ...(first ? [] : input.configAdded.map((name) => `- Variável nova: \`${name}\`.`)),
+    ...(first ? [] : input.configAdded.map(noteLine)),
     ...(first ? [] : input.configRemoved.map((name) => `- Variável removida: \`${name}\`.`)),
   ];
   if (config.length > 0) {
@@ -188,7 +191,7 @@ export function releaseSections(input: SectionsInput): string {
       [
         "### Configuração",
         "",
-        "Confira as variáveis no painel da hospedagem antes de reiniciar a aplicação. O roteiro de instalação descreve cada uma.",
+        "O roteiro de instalação explica todas as variáveis. Crie no painel da hospedagem, antes de publicar, só as obrigatórias.",
         "",
         ...config,
       ].join("\n"),

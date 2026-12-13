@@ -1,4 +1,5 @@
 import { createPublicKey, type KeyObject } from "node:crypto";
+import { PROJECT_PAGE_URL } from "../project.js";
 
 /**
  * Âncoras de confiança do feed de Novidades (ADR-014 §3 e §5). Ficam no código,
@@ -29,7 +30,7 @@ export const MAX_PUBLIC_KEYS = 2;
  */
 export const PROJECT_LINK_PREFIXES: readonly string[] = [
   "https://github.com/angelojrp/imobiliaria-aberta/",
-  "https://angelojrp.github.io/imobiliaria-aberta/",
+  PROJECT_PAGE_URL,
 ];
 
 export type NewsPublicKeys = ReadonlyMap<string, KeyObject>;

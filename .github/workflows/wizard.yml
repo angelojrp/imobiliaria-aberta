@@ -10,6 +10,7 @@ name: wizard
 # Grava ao lado do wizard o release.json
 # com a versão mais recente publicada, que o wizard usa no link direto do ZIP,
 # e a lista das versões com as marcas de migração, configuração e segurança,
+# as explicações das variáveis de ambiente (config/variables.json)
 # e a branch com o ZIP dela (dist), que a instalação automática clona.
 #
 # Roda a cada push na main que muda a landing ou o wizard e ao fim do workflow
@@ -27,6 +28,9 @@ on:
       - "scripts/site-build.ts"
       - "scripts/release/**"
       - "scripts/release-marks.ts"
+      - "scripts/release-variables.ts"
+      - "scripts/variables/**"
+      - "config/variables.json"
       - ".github/workflows/wizard.yml"
   workflow_run:
     workflows: [release]
@@ -75,9 +79,15 @@ jobs:
           # Marcas de cada versão publicada (migrations, config, security), lidas
           # das seções das notas (scripts/release/marks.ts).
           gh api --paginate --slurp "repos/$GITHUB_REPOSITORY/releases" | npm run --silent release:marks > "$RUNNER_TEMP/versoes.json"
+          # Explicações das variáveis (config/variables.json), como eram na versão publicada.
+          # Uma versão sem o catálogo usa o da main (scripts/release-variables.ts).
+          if [ -n "$TAG" ]; then
+            gh api -H "Accept: application/vnd.github.raw+json" "repos/$GITHUB_REPOSITORY/contents/config/variables.json?ref=$TAG" > "$RUNNER_TEMP/catalogo.json" 2>/dev/null || true
+          fi
+          npm run --silent release:variables -- "$RUNNER_TEMP/catalogo.json" > "$RUNNER_TEMP/variaveis.json"
           jq -n --arg repository "$GITHUB_REPOSITORY" --arg tag "$TAG" --arg dist "$DIST" \
-            --slurpfile releases "$RUNNER_TEMP/versoes.json" \
-            '{repository: $repository, tag: $tag, dist: $dist, releases: $releases[0]}' > _site/wizard/release.json
+            --slurpfile releases "$RUNNER_TEMP/versoes.json" --slurpfile variables "$RUNNER_TEMP/variaveis.json" \
+            '{repository: $repository, tag: $tag, dist: $dist, releases: $releases[0], variables: $variables[0]}' > _site/wizard/release.json
           cat _site/wizard/release.json
       - uses: actions/upload-pages-artifact@v3
 

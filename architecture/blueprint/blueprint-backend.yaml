@@ -187,6 +187,9 @@ configuration:
   rules:
     - "Variável obrigatória sem default falha na inicialização."
     - "Toda variável nova entra em ConfigSchema, no .env.example e nesta lista. Exceção: DEMO_MODE e DEMO_RESTORE_TOKEN ficam fora do .env.example, porque só serve ao site de demonstração do projeto e uma variável nova ali tira todos os sites da atualização automática (ADR-017)."
+    - "Toda variável, inclusive as internas, as do Docker e as do ambiente local, tem explicação completa em config/variables.json, a fonte única: para que serve, se é obrigatória, padrão, valores aceitos, exemplo e o que acontece sem ela. make variables-check (no verify) reprova o PR sem ela (#435)."
+    - "audience no catálogo: site (no .env.example; aparece nas notas, no roteiro e no assistente), internal (só no ConfigSchema; nunca aparece ao corretor), docker e development."
+    - "Variável booleana vazia vale o padrão (loadConfig)."
     - "Segredos nunca têm valor padrão no código."
   variables:
     [
@@ -215,6 +218,7 @@ configuration:
       STATS_URL,
       AGENCY_DIRECTORY_URL,
       INSTALL_METHOD,
+      WEBMCP_EXPERIMENTAL,
       DEMO_MODE,
       DEMO_RESTORE_TOKEN,
     ]

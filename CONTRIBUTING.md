@@ -27,6 +27,8 @@ A conta é gratuita. Os botões do GitHub estão em inglês.
 2. Abra a [página de novo pedido](https://github.com/angelojrp/imobiliaria-aberta/issues/new/choose) e escolha **Avisar sobre um erro** ou **Sugerir uma melhoria**.
 3. Preencha o formulário em português e envie no botão **Create**.
 
+Trabalha numa empresa de hospedagem e quer que ela apareça no assistente de instalação? Veja [como entrar na lista](docs/guides/hosting-providers.md) e use o formulário **Incluir minha hospedagem**.
+
 ### 3. Acompanhe
 
 O GitHub avisa por e-mail quando alguém responde ou quando o pedido é encerrado. Os seus pedidos também ficam na [lista dos que você abriu](https://github.com/angelojrp/imobiliaria-aberta/issues?q=is%3Aissue%20author%3A%40me).
@@ -52,8 +54,9 @@ Uma melhoria aceita ou um erro corrigido chega ao seu site numa versão nova: o 
 1. Faça um *fork* do repositório e crie a sua branch a partir da `develop`.
 2. Monte o [ambiente local](README.md#desenvolvimento-local); os detalhes estão no [handbook de infra](architecture/handbook/handbook-infra.md#2-ambiente-local).
 3. Escreva os commits no [padrão do projeto](docs/guides/releasing.md#padrão-dos-commits), porque o número da versão sai deles.
-4. Rode `make verify` e `make commit-check`.
-5. Abra o *pull request* para a branch **`develop`**, com título no mesmo padrão dos commits.
+4. Criou ou mudou uma variável de ambiente? Explique-a por completo em [`config/variables.json`](config/variables.json), como pede o [handbook](architecture/handbook/handbook-backend.md#2-configuração). Sem a explicação, o CI falha.
+5. Rode `make verify` e `make commit-check`.
+6. Abra o *pull request* para a branch **`develop`**, com título no mesmo padrão dos commits.
 
 Use só dados fictícios no código, nos testes, nos exemplos e nas imagens.
 

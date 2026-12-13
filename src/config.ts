@@ -1,10 +1,12 @@
 import { isAbsolute, relative, resolve } from "node:path";
 import { envSchema } from "env-schema";
 import { type Static, Type } from "typebox";
+import { PROJECT_PAGE_URL } from "./project.js";
 
 /**
  * Configuração da instalação, lida de variáveis de ambiente.
- * Toda variável nova entra aqui e no .env.example.
+ * Toda variável nova entra aqui, no .env.example e, com a explicação completa, em
+ * config/variables.json: sem ela, a CI falha (make variables-check).
  */
 export const ConfigSchema = Type.Object({
   NODE_ENV: Type.Union(
@@ -79,7 +81,7 @@ export const ConfigSchema = Type.Object({
   // Página do assistente de atualização, aberta pelo link do aviso de versão nova.
   // O link leva só o domínio do site e a versão instalada. Vazio desliga o link.
   UPDATE_WIZARD_URL: Type.String({
-    default: "https://angelojrp.github.io/imobiliaria-aberta/wizard/",
+    default: `${PROJECT_PAGE_URL}wizard/`,
     pattern: "^(https://[^\\s?#]+)?$",
   }),
 
@@ -99,7 +101,13 @@ export const ConfigSchema = Type.Object({
 export type Config = Static<typeof ConfigSchema>;
 
 export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
-  const config = envSchema<Config>({ schema: ConfigSchema, data: env, dotenv: false });
+  // env: false porque o env-schema juntaria o process.env de novo, com as booleanas vazias.
+  const config = envSchema<Config>({
+    schema: ConfigSchema,
+    data: withoutEmptyBooleans({ ...process.env, ...env }),
+    env: false,
+    dotenv: false,
+  });
   if (config.NODE_ENV === "production" && !config.BASE_URL.startsWith("https://")) {
     throw new Error("BASE_URL precisa usar https:// em produção.");
   }
@@ -111,6 +119,15 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
   }
   if (config.NODE_ENV === "production") checkProductionMediaDir(config.MEDIA_DIR);
   return config;
+}
+
+/** Uma variável booleana criada sem valor no painel da hospedagem vale o padrão. */
+function withoutEmptyBooleans(env: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
+  const values = { ...env };
+  for (const [name, schema] of Object.entries(ConfigSchema.properties)) {
+    if (Type.IsBoolean(schema) && values[name]?.trim() === "") delete values[name];
+  }
+  return values;
 }
 
 /**
