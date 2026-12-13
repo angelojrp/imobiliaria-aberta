@@ -2,6 +2,8 @@
 
 Contrato que cada site oferece a agentes de IA pelo MCP (Model Context Protocol), decidido no [ADR-018](../../adr/adr-018-consultas-de-agentes-de-ia.md) (#30). O documento normativo é o [`mcp-tools.json`](mcp-tools.json), gerado de [`src/agents/contract.ts`](../../../src/agents/contract.ts) por `npm run agents:schema`.
 
+Este contrato é o do **próprio site**, com as ofertas de um anunciante. A busca que um marketplace oferece a agentes, com ofertas de vários sites, tem [contrato próprio](../marketplace/agent-search/README.md) ([ADR-026](../../adr/adr-026-ofertas-a-agentes-por-marketplaces.md)).
+
 ## Conectar
 
 1. O dono do site abre **Google e Agentes de IA › Agentes de IA** no painel e liga o acesso.

@@ -20,6 +20,7 @@ decisions:
   - ../../docs/adr/adr-022-avisos-no-celular.md
   - ../../docs/adr/adr-023-feed-do-marketplace-v2.md
   - ../../docs/adr/adr-024-destinos-de-divulgacao.md
+  - ../../docs/adr/adr-026-ofertas-a-agentes-por-marketplaces.md
 
 description: >
   Escopo backend: código em src/, rotas, views, banco, autenticação, mídia,
@@ -50,7 +51,7 @@ project_structure:
     - "src/pending/ — pendências do Início e resumo semanal (#156): regras puras (model.ts), grupos de pendências e prazo de reconfirmação (pending.ts), preferência, texto e envio do resumo (digest.ts)"
     - "src/updates/ — versão instalada e consulta das versões publicadas (releases.ts)"
     - "src/net/ — busca de documentos JSON em endereços informados por terceiros, com proteção de rede (#337): safeFetchJson, erros tipados e conferência do IP (safe-fetch.ts); safePost (#234) envia bytes por POST com as mesmas proteções e devolve só o status"
-    - "src/marketplace/ — feed do marketplace (ADR-004, #27): contrato TypeBox (contract.ts), chave de somente leitura e escolha das ofertas (credentials.ts), início da conexão pelo painel (discovery.ts, #333: descoberta do marketplace e connect_uri?site=), montagem do feed (feed.ts), OpenAPI gerado (openapi.ts, v1 e v2) e schemas do protocolo de conexão a marketplaces (protocol.ts, ADR-019, com o aviso de mudança do ADR-023; JSON Schema em docs/api/marketplace/)"
+    - "src/marketplace/ — feed do marketplace (ADR-004, #27): contrato TypeBox (contract.ts), chave de somente leitura e escolha das ofertas (credentials.ts), início da conexão pelo painel (discovery.ts, #333: descoberta do marketplace e connect_uri?site=), montagem do feed (feed.ts), OpenAPI gerado (openapi.ts, v1 e v2) e schemas do protocolo de conexão a marketplaces (protocol.ts, ADR-019, com o aviso de mudança do ADR-023; JSON Schema em docs/api/marketplace/) e o contrato da busca de marketplaces para agentes (agent-search.ts, ADR-026; a instalação não o serve, só publica os schemas em docs/api/marketplace/agent-search/)"
     - "src/portability/ — exportação e importação dos dados do site (ADR-012, #25): formato TypeBox (format.ts), ZIP em fluxo e leitura com limites (zip.ts), montagem do pacote (export.ts) e importação com relatório (import.ts); JSON Schema em docs/api/site-export/"
     - "src/demands/ — demandas de compra ou aluguel (ADR-013, #28): estados, visibilidade e projeção para compartilhar (model.ts), formulário (forms.ts), consultas com o ator e a porta única de saída listShareableDemands (demands.ts)"
     - "src/portals/ — feed VRSync para os portais (ADR-004, #174): endereço com a chave derivada (keys.ts), pendências e montagem do XML (vrsync.ts); esquema em docs/api/vrsync/vrsync.xsd"
@@ -739,6 +740,28 @@ marketplace_feed_v2:
     - "implemented (#375): a rede de segurança (test/marketplace-notice-coverage.test.ts) varre src/ com o compilador do TypeScript (test/feed-writers.ts) atrás de .insert, .update e .delete nas tabelas que o feed lê (offers, destination_offers, properties, property_photos, property_attributes, property_attribute_values, neighborhoods, team_members, cities, states). Cada função encontrada precisa estar no registro do teste com a forma de cobertura (changes, reset, via ou invisible, com o motivo), e cada changes e reset roda no banco: a oferta tem de aparecer em changedOffersSince, ou a conexão tem de ficar com o catalog.reset marcado. Função nova sem registro faz o teste falhar."
     - "implemented (#376): a tela Portais e marketplaces mostra, por conexão com aviso, o último aviso entregue, a última falha (só quando é posterior à última entrega) e se há aviso pendente, sem o erro bruto nem o endereço: noticeFailureLabel agrupa o código gravado em três motivos fixos (sem resposta, endereço inválido, recusado)."
     - "implemented (#387): version 2.1 com variants opcional em cada foto: só as variantes de PHOTO_VARIANTS com kind width e largura menor que a da original, em ordem crescente, com url absoluta em /fotos e width e height de variantSize (reducedPhotoVariants em src/media/variants.ts, a mesma conta da geração); sem variants quando a original passa de VARIANT_MAX_PIXELS ou não há largura menor. A variante passa pelo mesmo filtro da original em /fotos/:file (404 sem oferta publicada e disponível). A especificação manda aceitar qualquer 2.x, conferir as dimensões do arquivo recebido e baixar no máximo RECOMMENDED_PHOTO_DOWNLOADS (2) fotos ao mesmo tempo por instalação."
+    - "planned (#402): version 2.2 com shareWithAgents opcional na oferta. O contrato (FeedOffer e OpenAPI) já o tem desde a #401; a montagem ainda não o preenche. Regras em marketplace_agent_search."
+
+# ─────────────────────────────────────────────────────────────────────────────
+# OFERTAS A AGENTES DE IA POR MARKETPLACES (ADR-026, épico #293)
+# ─────────────────────────────────────────────────────────────────────────────
+
+marketplace_agent_search:
+  status: partial
+  implemented: "Só o contrato (#401): capacidade agents.search (AGENTS_SEARCH_CAPABILITY) e assistant_uri em src/marketplace/protocol.ts, shareWithAgents em FeedOffer (src/marketplace/contract.ts), ferramenta, entrada e resposta em src/marketplace/agent-search.ts; arquivos gerados em docs/api/marketplace/agent-search/ por npm run marketplace:schema; test/marketplace-agent-search.test.ts."
+  planned: "#402 (capacidade guardada na conexão, aviso no consentimento, marca no feed, aviso de mudança, painel e guia de privacidade) e #302 (link do assistente no site)."
+  responsibility: "Levar aos marketplaces a escolha do dono sobre agentes de IA e publicar o contrato da busca que eles oferecem a agentes. A busca, o plugin e a interface são de cada marketplace; a instalação não os serve nem chama."
+  contract: "docs/api/marketplace/agent-search/README.md, a seção Busca por agentes de IA de docs/api/marketplace/README.md e a seção Marca para agentes de IA de docs/api/README.md. Mudança de comportamento muda o guia, os schemas e os exemplos no mesmo PR."
+  issues: "#401 (ADR e especificação), #402 (instalação), #302 (link do assistente), #296 (piloto)"
+  rules:
+    - "agents.search é opcional. Sem ela, a conexão, o feed e o consentimento não mudam, e a versão do protocolo continua '1'. Nenhum marketplace ou assistente fica fixo no código."
+    - "planned (#402): agents.search só entra em KNOWN_CAPABILITIES no mesmo PR do aviso no consentimento. Antes disso, a conexão guardaria a capacidade sem que o dono tivesse sido avisado."
+    - "planned (#402): shareWithAgents sai em toda oferta, na página e na busca por ids, só para a conexão por OAuth cujo último consentimento trouxe agents.search, com o valor de offers.share_with_agents. Para as outras (sem a capacidade, anteriores a ela, manuais e migradas), o campo é omitido, nunca mandado como false. Ausente vale como não autorizado."
+    - "planned (#402): a oferta oculta dos agentes continua no feed, com false. Mudar a escolha gera offers.changed com o id, como as outras mudanças do feed."
+    - "planned (#402): com a capacidade declarada, o consentimento mostra o aviso da especificação, com a contagem das ofertas liberadas e ocultas entre as que vão para a conexão. Sem ela, a tela não muda."
+    - "A escolha por oferta (offers.share_with_agents) vale para as consultas do próprio site (agent_access: /mcp e webmcp_experiment) e para os marketplaces com a capacidade. agents.enabled controla só as consultas do próprio site e não altera a marca no feed."
+    - "planned (#302): assistant_uri só vale com agents.search; só https, em qualquer origem, usado só como link, sem credencial, dado do site nem busca do conteúdo. Reler o documento do cliente fora da autorização só atualiza ou retira esse endereço; nunca acrescenta capacidade."
+    - "O contrato da busca não importa limites nem schemas de src/agents/contract.ts: mudar o /mcp não muda o que os marketplaces publicaram. A raiz do inputSchema e do outputSchema fica sem composição (anyOf, allOf, if); as regras entre campos ficam em AgentSearchResult. Os schemas são fechados (additionalProperties false)."
 
 # ─────────────────────────────────────────────────────────────────────────────
 # FEED PARA OS PORTAIS (VRSync, ADR-004, #174)
@@ -799,7 +822,7 @@ agent_access:
   storage: "app_settings agents.enabled ('1' = ligado; sem linha = desligado; fora da exportação) e offers.share_with_agents (padrão true; na exportação desde a 1.3)"
   schema: "docs/api/agents/mcp-tools.json, gerado de src/agents/contract.ts; teste falha se ficar diferente"
   rules:
-    - "Começa desligado. Só o dono liga, desliga e escolhe as ofertas (SharingForm e saveAgentSharing), em /painel/agentes (requireOwner, CSRF). A escolha é lida a cada pedido, sem cache."
+    - "Começa desligado. Só o dono liga, desliga e escolhe as ofertas (SharingForm e saveAgentSharing), em /painel/agentes (requireOwner, CSRF). A escolha é lida a cada pedido, sem cache. O acesso ligado ou desligado vale só para as consultas do próprio site (/mcp e webmcp_experiment); a escolha por oferta vale também para os marketplaces com agents.search (marketplace_agent_search, planned na #402)."
     - "Lista fechada de ferramentas, todas de leitura: search_offers, get_offer e get_advertiser. Ferramenta com dados internos ou escrita exige autenticação e ADR novo."
     - "Leitura só por listPublishedOffers com o filtro agents (publicada, disponível e liberada), com a localização de publicLocation; a saída é copiada campo a campo, a partir de publicOfferData (src/marketplace/feed.ts, a montagem comum ao feed). Valores em reais, com priceUnit (total, month, day) desde a 1.1: a temporada entra com a diária e a hospedagem (#364)."
     - "Oferta oculta, em rascunho, retirada, indisponível ou inexistente recebe a mesma recusa (isError)."
