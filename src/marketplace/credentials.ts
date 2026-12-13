@@ -83,6 +83,8 @@ export interface MarketplaceConnection {
   lastUsedAt: Date | null;
   /** Autorizada a entregar ofertas a agentes de IA, no último consentimento (ADR-026, #402). */
   answersAgents: boolean;
+  /** Autorizada para agentes e com o endereço público de um assistente declarado (#302). */
+  declaresAssistant: boolean;
   /** A conexão recebe aviso de mudança (#374): tem endereço de aviso. O endereço em si nunca sai daqui. */
   receivesNotice: boolean;
   /** Último aviso entregue com 2xx (#376). */
@@ -111,6 +113,7 @@ const connectionColumns = {
   createdAt: marketplaceConnections.createdAt,
   lastUsedAt: marketplaceConnections.lastUsedAt,
   capabilities: marketplaceConnections.capabilities,
+  assistantUri: marketplaceConnections.assistantUri,
   webhookEndpoint: marketplaceConnections.webhookEndpoint,
   noticeDueAt: marketplaceConnections.noticeDueAt,
   noticeDeliveredAt: marketplaceConnections.noticeDeliveredAt,
@@ -121,15 +124,22 @@ const connectionColumns = {
 function toConnection({
   connectedVia,
   capabilities,
+  assistantUri,
   webhookEndpoint,
   noticeDueAt,
   ...row
 }: Omit<
   MarketplaceConnection,
-  "kind" | "answersAgents" | "receivesNotice" | "noticePending" | "keepsSelection"
+  | "kind"
+  | "answersAgents"
+  | "declaresAssistant"
+  | "receivesNotice"
+  | "noticePending"
+  | "keepsSelection"
 > & {
   connectedVia: MarketplaceConnectionKind | "redirect";
   capabilities: string | null;
+  assistantUri: string | null;
   webhookEndpoint: string | null;
   noticeDueAt: Date | null;
 }): MarketplaceConnection {
@@ -138,6 +148,7 @@ function toConnection({
     ...row,
     kind: connectedVia === "redirect" ? "migrated" : connectedVia,
     answersAgents: answersAgents({ connectedVia, capabilities }),
+    declaresAssistant: assistantUri !== null && answersAgents({ connectedVia, capabilities }),
     receivesNotice: Boolean(webhookEndpoint),
     noticePending: Boolean(webhookEndpoint) && noticeDueAt !== null,
     keepsSelection: keepsSelection({ origin: row.origin, connectedVia }),
@@ -181,6 +192,8 @@ export interface OAuthConnectionDetails {
    * declarou feed.notify; já conferido na origem do client_id.
    */
   webhookEndpoint?: string | null | undefined;
+  /** Endereço público do assistente (ADR-026, #302), só quando o documento declarou agents.search. */
+  assistantUri?: string | null | undefined;
   /** connection_token em texto: só é guardado cifrado com o secret. */
   connectionToken: string;
   /** AUTH_SECRET, que cifra o connection_token. */
@@ -243,6 +256,7 @@ export async function activateConnectionKey(
       capabilities: oauth ? JSON.stringify(oauth.capabilities) : null,
       statusEndpoint: oauth?.statusEndpoint ?? null,
       connectionToken: oauth ? encryptSecret(oauth.connectionToken, oauth.secret) : null,
+      assistantUri: oauth?.assistantUri ?? null,
       // Autorização nova: o status anterior não vale mais até a próxima consulta (#332).
       status: null,
       statusMessage: null,

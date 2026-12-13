@@ -761,6 +761,9 @@ describe("servidor de autorização dos marketplaces (#323)", async () => {
         const { tokens, consent } = await connect(await marketplaceClient(MARKETPLACE));
         expect(consent.body).toContain(NOTICE);
         expect((await listConnections(db))[0]?.answersAgents).toBe(true);
+        // O endereço do assistente chega com o consentimento (#302).
+        const [saved] = await db.select().from(marketplaceConnections);
+        expect(saved?.assistantUri).toBe("https://assistente.exemplo.test/marketplace-exemplo");
 
         // agents.enabled começa desligado e não muda a marca (ADR-026 §3).
         expect(await marks(tokens.access_token)).toEqual(

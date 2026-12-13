@@ -24,6 +24,7 @@ function connection(overrides: Partial<MarketplaceConnection> = {}): Marketplace
     createdAt: minutesAgo(1000),
     lastUsedAt: null,
     answersAgents: false,
+    declaresAssistant: false,
     receivesNotice: true,
     noticeDeliveredAt: null,
     noticeFailedAt: null,

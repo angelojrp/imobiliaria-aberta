@@ -3,6 +3,8 @@ import { decryptSecret } from "../auth/email-settings.js";
 import type { Database } from "../db/client.js";
 import { marketplaceConnections } from "../db/schema.js";
 import { SafeFetchError, type safeFetchJson } from "../net/safe-fetch.js";
+import { answersAgents } from "./capabilities.js";
+import { type FetchClientDocument, rereadAssistantUri } from "./client-metadata.js";
 import { originOf } from "./credentials.js";
 import { type ConnectionStatus, readConnectionStatus } from "./protocol.js";
 
@@ -13,7 +15,13 @@ import { type ConnectionStatus, readConnectionStatus } from "./protocol.js";
  * aprova do lado dele e informa o andamento no `connection_status_endpoint`
  * do documento do cliente. Sem tarefa em segundo plano, a instalação consulta
  * quando o dono abre a tela Portais e marketplaces (no máximo a cada 5 minutos por
- * conexão), quando ele volta do marketplace e quando pede "Verificar agora".
+ * conexão), quando ele volta do marketplace, quando pede "Verificar agora" e,
+ * para o marketplace cujo assistente o site mostra, depois de um acesso à página
+ * inicial (no máximo de hora em hora; src/marketplace/assistant-link.ts).
+ *
+ * Junto com o status, a instalação relê o documento do cliente da conexão
+ * autorizada para agentes, só para atualizar ou retirar o assistant_uri
+ * (ADR-026 §8, #302).
  *
  * - `pending`, `approved` e `suspended`: só mostram o andamento; a chave continua valendo.
  * - `rejected` e `ended`: a chave é revogada na mesma gravação.
@@ -70,6 +78,8 @@ export interface StatusDeps {
   /** AUTH_SECRET, que decifra o connection_token. */
   secret: string;
   fetchStatus: FetchConnectionStatus;
+  /** Releitura do documento do cliente (clientDocumentFetcher). */
+  fetchDocument: FetchClientDocument;
   log?: { info(message: string): void; warn(message: string): void };
 }
 
@@ -91,11 +101,64 @@ export type RefreshOutcome = "checked" | "revoked" | "failed" | "skipped";
  * O resultado só é gravado se a conexão ainda tem o mesmo `connection_token`
  * cifrado: uma nova autorização no meio da consulta troca a chave e o token, e
  * um `rejected` da autorização antiga não pode revogar a chave nova.
+ *
+ * Feita a tentativa, o endereço do assistente é relido, mesmo que o endpoint de
+ * status tenha falhado: quem deixou de declará-lo não depende dele para sair.
  */
 export async function refreshConnectionStatus(
   deps: StatusDeps,
   id: string,
-  { minAgeMs = STATUS_CHECK_INTERVAL_MS, now = new Date() } = {},
+  options: { minAgeMs?: number; now?: Date } = {},
+): Promise<RefreshOutcome> {
+  const outcome = await checkStatus(deps, id, options);
+  if (outcome === "checked" || outcome === "failed") await refreshAssistantUri(deps, id);
+  return outcome;
+}
+
+/**
+ * Relê o documento do cliente e atualiza só o assistant_uri. Vale para a
+ * conexão ativa cujo consentimento trouxe agents.search. A falha na busca não
+ * muda nada; o documento lido que não declara mais o endereço o apaga. O
+ * resultado de uma autorização que já foi trocada é descartado.
+ */
+async function refreshAssistantUri(deps: StatusDeps, id: string): Promise<void> {
+  const { db, fetchDocument, log } = deps;
+  const [row] = await db
+    .select({
+      connectedVia: marketplaceConnections.connectedVia,
+      capabilities: marketplaceConnections.capabilities,
+      clientId: marketplaceConnections.clientId,
+      origin: marketplaceConnections.origin,
+      tokenHash: marketplaceConnections.tokenHash,
+    })
+    .from(marketplaceConnections)
+    .where(and(eq(marketplaceConnections.id, id), isNull(marketplaceConnections.revokedAt)))
+    .limit(1);
+  if (!row?.clientId || !answersAgents(row)) return;
+  let document: unknown;
+  try {
+    document = await fetchDocument(row.clientId);
+  } catch (error) {
+    const code = error instanceof SafeFetchError ? error.code : "erro";
+    log?.warn(`marketplace: releitura do documento falhou (${row.origin}: ${code})`);
+    return;
+  }
+  await db
+    .update(marketplaceConnections)
+    .set({ assistantUri: rereadAssistantUri(document, row.clientId) })
+    .where(
+      and(
+        eq(marketplaceConnections.id, id),
+        eq(marketplaceConnections.tokenHash, row.tokenHash),
+        isNull(marketplaceConnections.revokedAt),
+      ),
+    );
+}
+
+async function checkStatus(
+  deps: StatusDeps,
+  id: string,
+  { minAgeMs = STATUS_CHECK_INTERVAL_MS, now = new Date() }: { minAgeMs?: number; now?: Date },
 ): Promise<RefreshOutcome> {
   const { db, secret, fetchStatus, log } = deps;
   const [claim] = await db

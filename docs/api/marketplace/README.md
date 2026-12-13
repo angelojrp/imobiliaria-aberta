@@ -2,7 +2,7 @@
 
 Esta especificação descreve como um **marketplace** se conecta a uma instalação da Imobiliária Aberta para ler o feed de ofertas e como recebe dela o aviso de mudança. Ela basta, com o [guia do feed](../README.md), para implementar o lado do marketplace sem ler o código da instalação. As decisões e os motivos estão no [ADR-019](../../adr/adr-019-conexao-a-marketplaces-por-oauth.md) e, para o aviso de mudança e o feed v2, no [ADR-023](../../adr/adr-023-feed-do-marketplace-v2.md).
 
-> **Situação.** Versão 1, proposta na #329. A instalação guarda várias conexões, cada uma com a própria chave (#331), e é servidor de autorização: metadados, consentimento, token e revogação (#323). A instalação consulta o [status](#status-da-conexão) da aprovação (#332) e o dono pode começar a conexão pelo painel, pela [descoberta](#descoberta-do-marketplace) do marketplace (#333). A conexão por redirecionamento da #206 foi removida; além do OAuth, a instalação oferece só a conexão manual, descrita no [guia do feed](../README.md#conectar). O [aviso de mudança](#aviso-de-mudança) foi proposto na #372, com o feed v2; a instalação o envia desde a #374, com os avisos explícitos (`advertiser.changed`, `catalog.reset` e `connection.revoked`) desde a #375. A [busca por agentes de IA](#busca-por-agentes-de-ia) foi proposta na #401; a marca no feed, o aviso no consentimento e o aviso de mudança da escolha estão na instalação desde a #402, e o link do assistente entra na #302.
+> **Situação.** Versão 1, proposta na #329. A instalação guarda várias conexões, cada uma com a própria chave (#331), e é servidor de autorização: metadados, consentimento, token e revogação (#323). A instalação consulta o [status](#status-da-conexão) da aprovação (#332) e o dono pode começar a conexão pelo painel, pela [descoberta](#descoberta-do-marketplace) do marketplace (#333). A conexão por redirecionamento da #206 foi removida; além do OAuth, a instalação oferece só a conexão manual, descrita no [guia do feed](../README.md#conectar). O [aviso de mudança](#aviso-de-mudança) foi proposto na #372, com o feed v2; a instalação o envia desde a #374, com os avisos explícitos (`advertiser.changed`, `catalog.reset` e `connection.revoked`) desde a #375. A [busca por agentes de IA](#busca-por-agentes-de-ia) foi proposta na #401; a marca no feed, o aviso no consentimento e o aviso de mudança da escolha estão na instalação desde a #402, e o link do assistente no site, desde a #302.
 
 Neste documento, **precisa** indica obrigação, **recomenda-se** indica uma prática que só deve ser diferente com motivo, e **pode** indica uma opção.
 
@@ -377,7 +377,7 @@ Authorization: Bearer mkt_conexao_3f9a7c1e5b2d4f6a8c0e9b7d5f3a1c2e
 Accept: application/json
 ```
 
-O `connection_token` identifica a conexão. A instalação não manda cookie, não segue redirecionamento, espera no máximo 5 segundos e lê até 16 KiB. Como não há tarefa em segundo plano, ela consulta quando o dono abre a tela Portais e marketplaces no painel (no máximo a cada 5 minutos por conexão), quando ele volta do marketplace e quando ele pede "Verificar agora". Não há frequência garantida.
+O `connection_token` identifica a conexão. A instalação não manda cookie, não segue redirecionamento, espera no máximo 5 segundos e lê até 16 KiB. Como não há tarefa em segundo plano, ela consulta quando o dono abre a tela Portais e marketplaces no painel (no máximo a cada 5 minutos por conexão), quando ele volta do marketplace e quando ele pede "Verificar agora". Quando o dono mostra no site o [link do assistente](#endereço-do-assistente) deste marketplace, ela consulta também depois de um acesso à página inicial, no máximo uma vez por hora. Não há frequência garantida.
 
 Para a volta do marketplace, o marketplace pode levar o dono ao painel da instalação em `<site>/painel/marketplace?voltou=1` (por exemplo, no "Voltar ao site" depois de concluir o cadastro). A instalação consulta o status na hora, no máximo uma vez a cada 30 segundos por conexão. O dono precisa estar logado no painel; sem sessão, ele entra e volta.
 
@@ -556,7 +556,7 @@ Um aviso falso, repetido ou fora de ordem só provoca buscas, limitadas pelo lim
 
 ## Busca por agentes de IA
 
-> Proposta na #401 e implementada na instalação na #402. Uma instalação anterior ignora a capacidade: o consentimento dela não mostra o aviso, e o feed vem sem a marca. O `assistant_uri` ainda não é usado (#302).
+> Proposta na #401 e implementada na instalação na #402. Uma instalação anterior ignora a capacidade: o consentimento dela não mostra o aviso, e o feed vem sem a marca. O link do `assistant_uri` no site veio na #302.
 
 Um marketplace pode oferecer a própria busca a agentes de IA, como um plugin num assistente. A capacidade `agents.search` é **opcional**: sem ela, nada muda na conexão, no feed nem no consentimento, e o marketplace **não pode** entregar ofertas a agentes. O que ela obriga, a ferramenta, a resposta e as regras de exibição estão no [contrato da busca](agent-search/README.md). As decisões e os motivos estão no [ADR-026](../../adr/adr-026-ofertas-a-agentes-por-marketplaces.md).
 
@@ -608,6 +608,8 @@ A escolha do dono é **por oferta** e vale para todos os marketplaces com a capa
 - Sem `agents.search`, a instalação ignora o campo.
 - É um endereço para pessoas. O endereço do servidor MCP não entra no documento, porque a instalação não o usa.
 - A instalação pode reler o documento depois do consentimento, só para atualizar ou retirar este endereço. Uma releitura **nunca** acrescenta capacidade.
+- **Quando a instalação relê.** Junto com cada [consulta de status](#status-da-conexão) da conexão autorizada para agentes, ela busca o documento em `client_id`. O documento lido que não declara mais `agents.search` ou um `assistant_uri` válido, ou que traz outro `client_id`, tira o endereço. A falha na busca (rede, erro HTTP, corpo que não é JSON) não muda nada. Voltar a declarar devolve o link.
+- **Quando o link aparece.** Só com a escolha do dono, que vem desligada, e enquanto o último status lido for `approved`. `pending`, `suspended` ou nenhuma resposta ainda escondem o link; `rejected`, `ended` e a conexão desligada o tiram de vez.
 
 ## Com uma biblioteca de cliente OAuth 2.0
 

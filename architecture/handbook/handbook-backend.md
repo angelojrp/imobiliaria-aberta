@@ -32,7 +32,7 @@ src/
   pending/         pendências do Início e resumo semanal (#156): regras (model.ts), grupos e prazo (pending.ts), envio do resumo (digest.ts)
   updates/         versão instalada e consulta das versões publicadas (releases.ts)
   net/             busca de documentos JSON em endereços de terceiros, com proteção de rede (#337): `safeFetchJson`, erros tipados e conferência do IP (safe-fetch.ts); `safePost` envia bytes por POST com as mesmas proteções (#234)
-  marketplace/     feed do marketplace (#27; v2 no ADR-023): contrato (contract.ts), conexões e a chave de cada uma (credentials.ts, #331), início da conexão pelo painel (discovery.ts, #333), montagem (feed.ts), OpenAPI (openapi.ts), schemas do protocolo de conexão a marketplaces (protocol.ts, ADR-019), contrato da busca de marketplaces para agentes (agent-search.ts, ADR-026)
+  marketplace/     feed do marketplace (#27; v2 no ADR-023): contrato (contract.ts), conexões e a chave de cada uma (credentials.ts, #331), início da conexão pelo painel (discovery.ts, #333), montagem (feed.ts), OpenAPI (openapi.ts), schemas do protocolo de conexão a marketplaces (protocol.ts, ADR-019), contrato da busca de marketplaces para agentes (agent-search.ts, ADR-026), link do assistente no site (assistant-link.ts, #302)
   portability/     exportação e importação dos dados do site (#25): formato (format.ts), ZIP (zip.ts), pacote (export.ts), importação (import.ts)
   demo/            site de demonstração (ADR-017): restauração (restore.ts), perfis fictícios (profiles.ts), movimento do painel (sample.ts) e gravações liberadas (policy.ts); o hook e a página de entrada ficam em routes/demo.tsx
   demands/         demandas de compra ou aluguel (#28): estados, visibilidade e projeção para compartilhar (model.ts), formulário (forms.ts), consultas e porta única de saída (demands.ts)
@@ -318,7 +318,7 @@ Use em toda mudança que envolva autenticação, formulários, upload, dados pes
 - [ ] Nenhuma ferramenta enumera o catálogo: busca com filtro obrigatório e teto de resultados, limites por IP e global, e o link do anúncio em cada oferta (#334).
 - [ ] Experimento de WebMCP (#295): 404 sem `WEBMCP_EXPERIMENTAL` ou com o acesso desligado; sem cookies; mesma escolha do dono por oferta ([§8.11](#811-consultas-de-agentes-de-ia-30)).
 - [ ] Marketplaces que respondem a agentes ([ADR-026](../../docs/adr/adr-026-ofertas-a-agentes-por-marketplaces.md)): `shareWithAgents` só para a conexão cujo último consentimento trouxe `agents.search` e mostrou o aviso; ausente nas outras; a oferta oculta vai com `false`, e a mudança da escolha gera aviso ([§8.5](#ofertas-a-agentes-de-ia-por-marketplaces-adr-026)).
-- [ ] `assistant_uri` (a implementar na #302): só `https` e só como link, sem credencial nem conteúdo carregado dele.
+- [ ] Link do assistente (`assistant_uri`, #302): só `https` e só como link, sem credencial nem conteúdo carregado dele; desligado até o dono escolher; só com a conexão aprovada; o que o acesso do visitante dispara roda depois da resposta, com intervalo, e não leva nada dele.
 
 **Site de demonstração ([ADR-017](../../docs/adr/adr-017-site-de-demonstracao.md))**: só com `DEMO_MODE`. Operação no [handbook de infra](handbook-infra.md#8-site-de-demonstração).
 
@@ -673,13 +673,16 @@ Regras e porquê no [ADR-026](../../docs/adr/adr-026-ofertas-a-agentes-por-marke
 | Aviso no consentimento, com a contagem | [`src/views/marketplace-consent.tsx`](../../src/views/marketplace-consent.tsx) e [`src/routes/oauth.tsx`](../../src/routes/oauth.tsx) | Feito (#402) |
 | Aviso de mudança da escolha (`recordAgentChoice`, chamado por `saveAgentSharing`) | [`src/marketplace/notice-marks.ts`](../../src/marketplace/notice-marks.ts) e [`src/routes/panel/sharing.ts`](../../src/routes/panel/sharing.ts) | Feito (#402) |
 | Estado por conexão (`AgentsDetail`) e alcance do botão na tela Agentes de IA | [`src/routes/panel/marketplace.tsx`](../../src/routes/panel/marketplace.tsx) e [`src/routes/panel/agents.tsx`](../../src/routes/panel/agents.tsx) | Feito (#402) |
-| Link do assistente no site | — | **Falta (#302)** |
+| Endereço do assistente: consentimento e releitura (`declaredAssistantUri`, `rereadAssistantUri`) | [`src/marketplace/client-metadata.ts`](../../src/marketplace/client-metadata.ts) e [`src/marketplace/status.ts`](../../src/marketplace/status.ts) | Feito (#302) |
+| Link do assistente no site: escolha do dono e regra de exibição (`siteAssistant`) | [`src/marketplace/assistant-link.ts`](../../src/marketplace/assistant-link.ts), [`src/routes/panel/marketplace.tsx`](../../src/routes/panel/marketplace.tsx) e `AssistantInvite` em [`src/views/site.tsx`](../../src/views/site.tsx) | Feito (#302) |
 
 - **Faça:** trate `agents.search` guardada na conexão como autorização do dono. Ela só é gravada na troca do código, depois do consentimento com o aviso. Nenhum outro caminho (status, releitura do documento, migração) pode acrescentá-la.
 - **Faça:** decida por `answersAgents` se uma conexão pode entregar ofertas a agentes. `shareWithAgents` entra em `feedOffer`, e não em `publicOfferData`, que também serve ao `/mcp`.
 - **Faça:** grave a escolha sobre agentes só por `saveAgentSharing`. Ela avisa as ofertas que mudaram de fato e não toca `updated_at`.
 - **Faça:** depois de mudar `agent-search.ts`, rode `npm run marketplace:schema` e ajuste o guia e os exemplos. [`test/marketplace-agent-search.test.ts`](../../test/marketplace-agent-search.test.ts) falha se algum ficar diferente.
 - **Não faça:** mande `false` a uma conexão sem a capacidade para dizer "não autorizado". O campo ausente já diz isso, e o feed dela não deve mudar.
+- **Faça:** decida por `siteAssistant` se o site mostra o link. Toda consulta nova de status passa por `refreshConnectionStatus`, que também relê o endereço.
+- **Não faça:** carregue ícone, logotipo ou script do assistente nem do marketplace na página pública, nem busque o `assistant_uri`.
 - **Não faça:** ligue a marca a `agents.enabled`. O botão da tela Agentes de IA é só das consultas do próprio site (`/mcp` e o experimento de WebMCP).
 - **Não faça:** importe limites ou schemas de `src/agents/contract.ts` em `agent-search.ts`. Os dois contratos mudam em ritmos diferentes.
 
