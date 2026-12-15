@@ -1,8 +1,17 @@
 import { createHash, randomUUID, timingSafeEqual } from "node:crypto";
 import { and, asc, count, eq, inArray, ne } from "drizzle-orm";
 import type { Database } from "../db/client.js";
-import { appSettings, passkeys, type Role, sessions, teamMembers, users } from "../db/schema.js";
+import {
+  accounts,
+  appSettings,
+  passkeys,
+  type Role,
+  sessions,
+  teamMembers,
+  users,
+} from "../db/schema.js";
 import { insertMember, linkMemberToUser } from "../site/team.js";
+import { IDENTITY_PROVIDER_ID } from "./identity-provider.js";
 
 /** Marca gravada quando o instalador cria o primeiro dono; fecha o instalador. */
 const INSTALLED_KEY = "owner_created_at";
@@ -128,13 +137,31 @@ export async function installOwner(
   db: Database,
   owner: Omit<NewUser, "role">,
   settings: { key: string; value: string }[] = [],
+  /**
+   * `sub` da conta do dono no provedor de identidade (#414): ele nasce vinculado
+   * e com o e-mail confirmado por quem provisiona. Sem a confirmação, a entrada
+   * pelo link, depois de desligado o modo, apagaria o vínculo (Better Auth,
+   * revokeUnprovenAccountAccess).
+   */
+  providerSub?: string,
 ): Promise<string> {
   const row = userRow({ ...owner, role: "owner" });
+  if (providerSub) row.emailVerified = true;
   try {
     await db.transaction(async (tx) => {
       await tx.insert(appSettings).values({ key: INSTALLED_KEY, value: new Date().toISOString() });
       await tx.insert(users).values(row);
       await tx.insert(appSettings).values({ key: INSTALLED_OWNER_KEY, value: row.id });
+      if (providerSub) {
+        await tx.insert(accounts).values({
+          id: randomUUID(),
+          providerId: IDENTITY_PROVIDER_ID,
+          accountId: providerSub,
+          userId: row.id,
+          createdAt: row.createdAt,
+          updatedAt: row.updatedAt,
+        });
+      }
       if (settings.length > 0) await tx.insert(appSettings).values(settings);
     });
   } catch (error) {
@@ -197,9 +224,10 @@ export async function inviteBroker(
 }
 
 /**
- * Usuários com a quantidade de passkeys e de sessões ativas e, do corretor, a
- * pessoa da Equipe. `invited`: nunca entrou (o link de acesso confirma o
- * e-mail, e a passkey exige ter entrado), então o convite ainda vale reenviar.
+ * Usuários com a quantidade de passkeys e de sessões ativas, se têm conta do
+ * provedor de identidade vinculada (`linked`) e, do corretor, a pessoa da Equipe.
+ * `invited`: nunca entrou (o link de acesso confirma o e-mail, e a passkey exige
+ * ter entrado), então o convite ainda vale reenviar.
  */
 export async function listUsers(db: Database) {
   const rows = await db
@@ -222,6 +250,14 @@ export async function listUsers(db: Database) {
     .select({ userId: sessions.userId, total: count() })
     .from(sessions)
     .groupBy(sessions.userId);
+  const linked = new Set(
+    (
+      await db
+        .select({ userId: accounts.userId })
+        .from(accounts)
+        .where(eq(accounts.providerId, IDENTITY_PROVIDER_ID))
+    ).map((item) => item.userId),
+  );
   const byUser = (list: { userId: string; total: number }[], id: string) =>
     list.find((item) => item.userId === id)?.total ?? 0;
   return rows.map(({ emailVerified, ...row }) => {
@@ -230,7 +266,7 @@ export async function listUsers(db: Database) {
       sessions: byUser(sessionCounts, row.id),
     };
     const invited = !emailVerified && counts.passkeys === 0 && counts.sessions === 0;
-    return { ...row, ...counts, invited };
+    return { ...row, ...counts, invited, linked: linked.has(row.id) };
   });
 }
 

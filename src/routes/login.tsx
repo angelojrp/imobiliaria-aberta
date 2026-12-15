@@ -7,19 +7,24 @@ import {
   CLIENT_METADATA_PATH,
   clientMetadata,
   IDENTITY_PROVIDER_ID,
+  type IdentityProviderSetting,
 } from "../auth/identity-provider.js";
+import { INVITE_PATH } from "../auth/invite.js";
+import { findInvite, type PendingInvite } from "../auth/invite-link.js";
 import { sendAccessLink } from "../auth/links.js";
 import type { Mailer } from "../auth/mailer.js";
 import {
+  LOGIN_PATH,
   loginUrl,
   MAX_AUTHORIZE_RETURN_LENGTH,
   PANEL_PATH,
   RETURN_PARAM,
   safeReturnTo,
 } from "../auth/return-to.js";
-import { normalizeEmail } from "../auth/users.js";
+import { isInstalled, normalizeEmail } from "../auth/users.js";
+import type { Database } from "../db/client.js";
 import type { SiteSettings } from "../site/settings.js";
-import { GOOGLE_REDIRECT, sendExternalRedirect } from "../views/external-redirect.js";
+import { identityProviderRedirect, sendExternalRedirect } from "../views/external-redirect.js";
 import { CsrfField, err, Notice, type NoticeMessage, ok } from "../views/forms.js";
 import { Icon } from "../views/icons.js";
 import { Layout } from "../views/layout.js";
@@ -56,6 +61,23 @@ const GoogleBody = Type.Object(
   { additionalProperties: false },
 );
 
+/** Token do convite aceito com a conta do provedor (#414). */
+const InviteToken = Type.String({ pattern: "^[A-Za-z0-9_-]{16,128}$" });
+const InviteQuery = Type.Object({ token: InviteToken }, { additionalProperties: false });
+const InviteBody = Type.Object(
+  { _csrf: Type.Optional(Type.String({ maxLength: 200 })), token: InviteToken },
+  { additionalProperties: false },
+);
+
+/** Rotas que continuam na entrada só pelo provedor (#414); as outras são recusadas. */
+const PROVIDER_ONLY_ROUTES = new Set([
+  LOGIN_PATH,
+  GOOGLE_LOGIN_PATH,
+  LEGACY_GOOGLE_LOGIN_PATH,
+  INVITE_PATH,
+  CLIENT_METADATA_PATH,
+]);
+
 /** Entrada com o código do e-mail (#233), para o painel instalado no iPhone. */
 const CODE_PATH = "/entrar/codigo";
 
@@ -89,32 +111,58 @@ const ConfirmQuery = Type.Object(
 );
 
 export interface LoginOptions {
+  db: Database;
   auth: Auth;
   site: SiteSettings;
   /** Sem e-mail de envio, a tela avisa que o link não chega. */
   mailer: Mailer;
   /** Endereço público do site, para o documento de metadados do cliente OIDC. */
   baseUrl: string;
-  /** "Entrar com Google" pelo provedor de identidade (#37, #330). */
-  identityProvider: boolean;
+  /** "Entrar com Google" pelo provedor de identidade (#37, #330), ou só por ele (#414). */
+  identityProvider: IdentityProviderSetting;
+}
+
+const INVITE_REFUSED = err(
+  "Este convite venceu, já foi usado ou foi trocado por um mais novo. Peça outro ao dono do site.",
+);
+
+function providerUnavailable({
+  name,
+  only,
+}: Pick<IdentityProviderSetting, "name" | "only">): NoticeMessage {
+  return err(
+    only
+      ? `A entrada com ${name} não respondeu. Tente de novo em alguns minutos. Quem já está no painel continua conectado.`
+      : `A entrada com ${name} não respondeu. Entre com a passkey ou o link por e-mail.`,
+  );
 }
 
 /** Mensagens fixas para os erros que o Better Auth devolve na URL. */
-function loginError(code: string | undefined): NoticeMessage | undefined {
+function loginError(
+  code: string | undefined,
+  { name, only }: IdentityProviderSetting,
+): NoticeMessage | undefined {
   if (!code) return undefined;
   if (code === "INVALID_TOKEN" || code === "EXPIRED_TOKEN") {
     return err("Este link de acesso expirou ou já foi usado. Peça um novo.");
   }
   if (code === "new_user_signup_disabled") return err("Este e-mail não tem acesso ao painel.");
+  // Convite aceito com a conta do provedor (#414): vencido ou gasto no meio do caminho.
+  if (code === "unable_to_link_account") return INVITE_REFUSED;
+  if (code === "account_already_linked_to_different_user") {
+    return err(`Esta conta ${name} já está vinculada a outro acesso do painel.`);
+  }
   // Conta Google sem vínculo com um acesso do painel (#37).
   if (code === "account_not_linked" || code === "signup_disabled") {
     return err(
-      "Esta conta do Google não está vinculada a um acesso do painel. Entre com a passkey ou o link por e-mail e vincule a conta em Minha conta.",
+      only
+        ? `Esta conta ${name} não está vinculada a um acesso do painel. Peça um convite ao dono do site.`
+        : `Esta conta ${name} não está vinculada a um acesso do painel. Entre com a passkey ou o link por e-mail e vincule a conta em Minha conta.`,
     );
   }
   // marketplace_unavailable é o código antigo (#330), de uma tela aberta antes da atualização.
   if (code === "google_unavailable" || code === "marketplace_unavailable") {
-    return err("A entrada com Google não respondeu. Entre com a passkey ou o link por e-mail.");
+    return providerUnavailable({ name, only });
   }
   return err("Não foi possível entrar. Tente de novo.");
 }
@@ -129,11 +177,112 @@ function ReturnField({ target }: { target: string | undefined }): JSX.Element {
   return target ? <input type="hidden" name={RETURN_PARAM} value={target} /> : "";
 }
 
-/** Entrada no painel: passkey ou link de acesso por e-mail. */
+/** Entrada no painel: passkey, link de acesso por e-mail e provedor de identidade, ou só ele. */
 export const loginRoutes: FastifyPluginAsyncTypebox<LoginOptions> = async (
   app,
-  { auth, site, mailer, baseUrl, identityProvider },
+  { db, auth, site, mailer, baseUrl, identityProvider },
 ) => {
+  const { name: providerName, only: providerOnly } = identityProvider;
+  const providerEnabled = identityProvider.issuer !== null;
+  const redirectTexts = identityProviderRedirect(providerName);
+
+  // Entrada só pelo provedor (#414): recusa por padrão, antes do CSRF e de ler o corpo.
+  if (providerOnly) {
+    app.addHook("onRequest", async (request, reply) => {
+      if (PROVIDER_ONLY_ROUTES.has(request.routeOptions.url ?? "")) return;
+      return reply.errorPage("provider-only");
+    });
+  }
+
+  /** O que falta na configuração da entrada só pelo provedor, ou undefined. */
+  const providerOnlyProblem = async (): Promise<NoticeMessage | undefined> => {
+    if (!providerEnabled) {
+      return err(
+        "A entrada deste painel está incompleta: falta o endereço do provedor de identidade. Quem hospeda o site precisa definir IDENTITY_PROVIDER_URL e reiniciar a aplicação.",
+      );
+    }
+    if (!(await isInstalled(db))) {
+      return err(
+        "O acesso de dono ainda não foi criado. Quem hospeda o site precisa definir IDENTITY_PROVIDER_OWNER_EMAIL e IDENTITY_PROVIDER_OWNER_SUB e reiniciar a aplicação.",
+      );
+    }
+    return undefined;
+  };
+
+  /** Moldura das telas da entrada só pelo provedor. */
+  const providerPage = async (
+    title: string,
+    notice: NoticeMessage | undefined,
+    body: JSX.Element,
+  ) => {
+    const siteName = (await site.identity()).name;
+    return (
+      <Layout title={`${title} · ${siteName}`} appName={siteName}>
+        <main class="auth">
+          <div class="box auth-card">
+            <div class="stack auth-head">
+              <p class="eyebrow">Painel</p>
+              <h1 safe>{siteName}</h1>
+            </div>
+            <Notice notice={notice} />
+            {body}
+          </div>
+        </main>
+      </Layout>
+    );
+  };
+
+  /** Tela de entrada só com o provedor; com a configuração incompleta, só o aviso. */
+  const providerOnlyPage = (
+    csrf: string,
+    target: string | undefined,
+    notice: NoticeMessage | undefined,
+    ready: boolean,
+  ) =>
+    providerPage(
+      "Entrar",
+      notice,
+      ready ? (
+        <section class="stack" data-provider-login>
+          <h2 safe>{`Entrar com ${providerName}`}</h2>
+          <p class="small t2" safe>
+            {`Este painel usa a sua conta ${providerName}.`}
+          </p>
+          <form method="post" action={GOOGLE_LOGIN_PATH}>
+            <CsrfField token={csrf} />
+            <ReturnField target={target} />
+            <button type="submit" class="btn btn-primary btn-block">
+              <Icon name="external" />
+              <span safe>{`Entrar com ${providerName}`}</span>
+            </button>
+          </form>
+        </section>
+      ) : (
+        ""
+      ),
+    );
+
+  /** Tela do convite (#414): o botão leva ao provedor, e só a volta gasta o convite. */
+  const invitePage = (csrf: string, token: string, invite: PendingInvite, notice?: NoticeMessage) =>
+    providerPage(
+      "Aceitar convite",
+      notice,
+      <section class="stack" data-invite>
+        <h2>Aceitar o convite</h2>
+        <p safe>
+          {`Olá, ${invite.name}. Entre com a sua conta ${providerName}: é com ela que você vai abrir este painel daqui em diante.`}
+        </p>
+        <form method="post" action={INVITE_PATH}>
+          <CsrfField token={csrf} />
+          <input type="hidden" name="token" value={token} />
+          <button type="submit" class="btn btn-primary btn-block">
+            <Icon name="external" />
+            <span safe>{`Entrar com ${providerName}`}</span>
+          </button>
+        </form>
+      </section>,
+    );
+
   const page = async (csrf: string, target: string | undefined, notice?: NoticeMessage) => {
     const siteName = (await site.identity()).name;
     return (
@@ -162,18 +311,20 @@ export const loginRoutes: FastifyPluginAsyncTypebox<LoginOptions> = async (
                 A passkey precisa de JavaScript. Ative-o ou use o link por e-mail.
               </noscript>
             </section>
-            {identityProvider ? (
+            {providerEnabled ? (
               <>
                 <p class="auth-sep">ou</p>
                 <section class="stack" data-google-login>
-                  <h2>Entrar com Google</h2>
-                  <p class="small t2">Se você já vinculou sua conta Google em Minha conta.</p>
+                  <h2 safe>{`Entrar com ${providerName}`}</h2>
+                  <p class="small t2" safe>
+                    {`Se você já vinculou sua conta ${providerName} em Minha conta.`}
+                  </p>
                   <form method="post" action={GOOGLE_LOGIN_PATH}>
                     <CsrfField token={csrf} />
                     <ReturnField target={target} />
                     <button type="submit" class="btn btn-secondary btn-block">
                       <Icon name="external" />
-                      Entrar com Google
+                      <span safe>{`Entrar com ${providerName}`}</span>
                     </button>
                   </form>
                 </section>
@@ -285,7 +436,20 @@ export const loginRoutes: FastifyPluginAsyncTypebox<LoginOptions> = async (
       return reply.redirect(target ?? PANEL_PATH, 303);
     const message = request.query.saiu
       ? ok("Você saiu do painel.")
-      : loginError(request.query.error);
+      : loginError(request.query.error, identityProvider);
+    if (providerOnly) {
+      const problem = await providerOnlyProblem();
+      const html = await providerOnlyPage(
+        reply.generateCsrf(),
+        target,
+        problem ?? message,
+        !problem,
+      );
+      return reply
+        .code(problem ? 503 : 200)
+        .type("text/html; charset=utf-8")
+        .send(html);
+    }
     return reply
       .type("text/html; charset=utf-8")
       .send(await page(reply.generateCsrf(), target, message));
@@ -373,7 +537,7 @@ export const loginRoutes: FastifyPluginAsyncTypebox<LoginOptions> = async (
     },
   );
 
-  if (identityProvider) {
+  if (providerEnabled) {
     // Documento de metadados do cliente: a URL dele é o client_id no provedor de identidade.
     app.get(CLIENT_METADATA_PATH, async (_request, reply) => {
       const siteName = (await site.identity()).name;
@@ -385,13 +549,13 @@ export const loginRoutes: FastifyPluginAsyncTypebox<LoginOptions> = async (
             baseUrl,
             authBasePath: AUTH_BASE_PATH,
             siteName,
-            identityProvider,
+            identityProvider: providerEnabled,
           }),
         );
     });
   }
 
-  if (identityProvider) {
+  if (providerEnabled) {
     // Começa a entrada com Google. O Better Auth gera state, PKCE e nonce e devolve
     // o endereço de autorização; o retorno vai para /api/auth/callback/marketplace.
     app.post(
@@ -399,7 +563,13 @@ export const loginRoutes: FastifyPluginAsyncTypebox<LoginOptions> = async (
       {
         schema: { body: GoogleBody },
         preValidation: app.csrfProtection,
-        config: { rateLimit: { max: 10, timeWindow: "15 minutes" } },
+        // Como única entrada (#414), o mesmo limite da passkey: sem TRUST_PROXY, o IP é um só
+        // para todos, e a equipe inteira dividiria as 10 tentativas.
+        config: {
+          rateLimit: providerOnly
+            ? { max: 30, timeWindow: "1 minute" }
+            : { max: 10, timeWindow: "15 minutes" },
+        },
       },
       async (request, reply) => {
         const target = safeReturnTo(request.body.voltar);
@@ -416,10 +586,10 @@ export const loginRoutes: FastifyPluginAsyncTypebox<LoginOptions> = async (
           });
           forwardSetCookies(reply, result.headers);
           if (result.response.url) {
-            return sendExternalRedirect(reply, result.response.url, GOOGLE_REDIRECT);
+            return sendExternalRedirect(reply, result.response.url, redirectTexts);
           }
         } catch (error) {
-          request.log.warn({ err: error }, "entrada com Google indisponível");
+          request.log.warn({ err: error }, "entrada pelo provedor de identidade indisponível");
         }
         return reply.redirect("/entrar?error=google_unavailable", 303);
       },
@@ -430,6 +600,72 @@ export const loginRoutes: FastifyPluginAsyncTypebox<LoginOptions> = async (
     app.post(LEGACY_GOOGLE_LOGIN_PATH, async (_request, reply) =>
       reply.redirect(GOOGLE_LOGIN_PATH, 308),
     );
+  }
+
+  if (providerOnly && providerEnabled) {
+    app.get(INVITE_PATH, { schema: { querystring: InviteQuery } }, async (request, reply) => {
+      reply
+        .header("referrer-policy", "no-referrer")
+        .header("cache-control", "no-store")
+        .type("text/html; charset=utf-8");
+      const { token } = request.query;
+      const csrf = reply.generateCsrf();
+      const invite = await findInvite(db, token);
+      if (!invite) {
+        return reply.code(400).send(await providerOnlyPage(csrf, undefined, INVITE_REFUSED, true));
+      }
+      return reply.send(await invitePage(csrf, token, invite));
+    });
+
+    app.post(
+      INVITE_PATH,
+      {
+        schema: { body: InviteBody },
+        preValidation: app.csrfProtection,
+        config: { rateLimit: { max: 30, timeWindow: "1 minute" } },
+      },
+      async (request, reply) => {
+        const { token } = request.body;
+        const invite = await findInvite(db, token);
+        if (!invite) {
+          return reply
+            .code(400)
+            .type("text/html; charset=utf-8")
+            .send(await providerOnlyPage(reply.generateCsrf(), undefined, INVITE_REFUSED, true));
+        }
+        try {
+          const result = await auth.api.startInvite({
+            headers: authHeaders(request),
+            body: {
+              provider: IDENTITY_PROVIDER_ID,
+              invite,
+              callbackURL: PANEL_PATH,
+              errorCallbackURL: LOGIN_PATH,
+            },
+            returnHeaders: true,
+          });
+          forwardSetCookies(reply, result.headers);
+          return sendExternalRedirect(reply, result.response.url, redirectTexts);
+        } catch (error) {
+          request.log.warn({ err: error }, "convite: provedor de identidade indisponível");
+        }
+        return reply
+          .code(503)
+          .header("cache-control", "no-store")
+          .type("text/html; charset=utf-8")
+          .send(
+            await invitePage(
+              reply.generateCsrf(),
+              token,
+              invite,
+              providerUnavailable(identityProvider),
+            ),
+          );
+      },
+    );
+  } else if (!providerOnly) {
+    // Convite de antes de a opção ser desligada: a pessoa entra pelo link por e-mail.
+    app.get(INVITE_PATH, async (_request, reply) => reply.redirect(LOGIN_PATH, 303));
   }
 
   // Destino do link do e-mail. Só o botão consome o token, e leitores automáticos

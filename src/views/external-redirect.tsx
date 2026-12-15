@@ -7,11 +7,11 @@ export interface ExternalRedirectTexts {
   action: string;
 }
 
-/** Entrar com Google e vincular a conta Google (#37, #330). */
-export const GOOGLE_REDIRECT: ExternalRedirectTexts = {
-  title: "Abrindo a entrada com Google",
+/** Entrar pelo provedor de identidade e vincular a conta dele (#37, #330, #414). */
+export const identityProviderRedirect = (name: string): ExternalRedirectTexts => ({
+  title: `Abrindo a entrada com ${name}`,
   action: "Continuar",
-};
+});
 
 /** Início da conexão pelo painel (#333): leva o dono ao marketplace. */
 export const MARKETPLACE_REDIRECT: ExternalRedirectTexts = {

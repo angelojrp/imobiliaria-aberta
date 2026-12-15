@@ -22,6 +22,7 @@ export type ErrorKind =
   | "owner-only"
   | "staff-only"
   | "broker-only"
+  | "provider-only"
   | "bad-request"
   | "too-large"
   | "too-many"
@@ -34,6 +35,7 @@ const STATUS: Record<ErrorKind, number> = {
   "owner-only": 403,
   "staff-only": 403,
   "broker-only": 403,
+  "provider-only": 403,
   "bad-request": 400,
   "too-large": 413,
   "too-many": 429,
@@ -143,6 +145,12 @@ function contentOf(kind: ErrorKind, request: FastifyRequest, baseUrl: string): E
         title: "Esta página é do corretor",
         text: "Os dados que aparecem no site ficam em Equipe e usuários.",
         action: home,
+      };
+    case "provider-only":
+      return {
+        title: "Esta forma de entrar está desligada",
+        text: "Este painel só aceita a entrada pelo provedor de identidade escolhido por quem o hospeda.",
+        action: { href: LOGIN_PATH, label: "Ir para a entrada" },
       };
     case "bad-request":
       return {

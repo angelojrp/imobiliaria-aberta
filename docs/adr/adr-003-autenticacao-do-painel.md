@@ -1,10 +1,10 @@
 # ADR-003 — Autenticação do painel
 
-- **Status:** Aceito · biblioteca escolhida (Better Auth) e implementada em 2026-11-28 (ver *Decisão*, item 4, e *Prova da biblioteca*) · revisado em 2026-11-30: SMTP opcional, passkey do dono no instalador e e-mail de envio configurado pelo painel (ver *Revisão de 2026-11-30*) · revisado em 2026-12-01: papel de corretor (ver *Revisão de 2026-12-01*) · atualizado em 2026-12-03: "Entrar com Google" pelo marketplace, proposta em revisão (ver *Atualização — Entrar com Google pelo provedor de identidade (#37)*) · atualizado em 2026-12-09: a entrada com Google passa ao provedor de identidade, separado do marketplace (ver *Revisão de 2026-12-09*) · revisado em 2026-12-10: código no e-mail do link, para o painel instalado (ver *Revisão de 2026-12-10*)
+- **Status:** Aceito · biblioteca escolhida (Better Auth) e implementada em 2026-11-28 (ver *Decisão*, item 4, e *Prova da biblioteca*) · revisado em 2026-11-30: SMTP opcional, passkey do dono no instalador e e-mail de envio configurado pelo painel (ver *Revisão de 2026-11-30*) · revisado em 2026-12-01: papel de corretor (ver *Revisão de 2026-12-01*) · atualizado em 2026-12-03: "Entrar com Google" pelo marketplace, proposta em revisão (ver *Atualização — Entrar com Google pelo provedor de identidade (#37)*) · atualizado em 2026-12-09: a entrada com Google passa ao provedor de identidade, separado do marketplace (ver *Revisão de 2026-12-09*) · revisado em 2026-12-10: código no e-mail do link, para o painel instalado (ver *Revisão de 2026-12-10*) · revisado em 2026-12-15: entrada só pelo provedor de identidade, opcional, proposta em revisão (ver *Revisão de 2026-12-15*)
 - **Data:** 2026-11-28
 - **Deciders:** angelojrp (dono do produto)
 - **Escopo:** backend
-- **Relacionado:** [ADR-001](adr-001-instalacao-individual.md), [ADR-002](adr-002-stack-da-aplicacao.md), [ADR-004](adr-004-conexao-com-o-marketplace.md), issues [#10](https://github.com/angelojrp/imobiliaria-aberta/issues/10), [#37](https://github.com/angelojrp/imobiliaria-aberta/issues/37), [#139](https://github.com/angelojrp/imobiliaria-aberta/issues/139), [#106](https://github.com/angelojrp/imobiliaria-aberta/issues/106) e [#107](https://github.com/angelojrp/imobiliaria-aberta/issues/107), [ADR-009](adr-009-wizard-de-instalacao.md), [ADR-019](adr-019-conexao-a-marketplaces-por-oauth.md), issue [#330](https://github.com/angelojrp/imobiliaria-aberta/issues/330), [ADR-021](adr-021-painel-instalavel.md), issue [#233](https://github.com/angelojrp/imobiliaria-aberta/issues/233), [blueprint-backend.yaml](../../architecture/blueprint/blueprint-backend.yaml), [handbook backend · segurança](../../architecture/handbook/handbook-backend.md#7-checklist-de-segurança)
+- **Relacionado:** [ADR-001](adr-001-instalacao-individual.md), [ADR-002](adr-002-stack-da-aplicacao.md), [ADR-004](adr-004-conexao-com-o-marketplace.md), issues [#10](https://github.com/angelojrp/imobiliaria-aberta/issues/10), [#37](https://github.com/angelojrp/imobiliaria-aberta/issues/37), [#139](https://github.com/angelojrp/imobiliaria-aberta/issues/139), [#106](https://github.com/angelojrp/imobiliaria-aberta/issues/106) e [#107](https://github.com/angelojrp/imobiliaria-aberta/issues/107), [ADR-009](adr-009-wizard-de-instalacao.md), [ADR-019](adr-019-conexao-a-marketplaces-por-oauth.md), issue [#330](https://github.com/angelojrp/imobiliaria-aberta/issues/330), [ADR-021](adr-021-painel-instalavel.md), issue [#233](https://github.com/angelojrp/imobiliaria-aberta/issues/233), issue [#414](https://github.com/angelojrp/imobiliaria-aberta/issues/414), [blueprint-backend.yaml](../../architecture/blueprint/blueprint-backend.yaml), [handbook backend · segurança](../../architecture/handbook/handbook-backend.md#7-checklist-de-segurança)
 
 ---
 
@@ -263,3 +263,46 @@ O painel pode ser instalado no celular ([ADR-021](adr-021-painel-instalavel.md))
 - **Link e código independentes.** Usar um não invalida o outro; os dois vencem juntos, em 15 minutos.
 
 A prova em iPhone real fica com o mantenedor (ADR-021, *Plano de execução*). Se o link passar a levar a sessão ao aplicativo, o código continua útil para quem lê o e-mail em outro aparelho.
+
+---
+
+## Revisão de 2026-12-15
+
+### Entrada só pelo provedor de identidade ([#414](https://github.com/angelojrp/imobiliaria-aberta/issues/414))
+
+Proposta para revisão no PR da #414.
+
+**O que mudou:** uma opção nova, `IDENTITY_PROVIDER_ONLY`, desligada por padrão, faz o painel aceitar **só** a entrada pelo provedor de identidade. Sem ela, nada muda: a passkey continua sendo a forma principal, e o provedor, uma entrada a mais.
+
+**Por quê:** quem já tem um login próprio e mantém várias instalações, como uma rede de imobiliárias com login corporativo ou um desenvolvedor que hospeda os sites dos clientes, teria de pedir uma passkey por site a cada pessoa, e o desligamento de alguém no login central não fecharia as outras entradas.
+
+**Como:**
+
+- **Recusa no servidor, por padrão.** Com a opção ligada, vale uma lista do que passa: em `/api/auth/*`, só o retorno do provedor; na entrada, só a tela, o início pelo provedor e o convite. Passkey, link, código e qualquer rota futura que não entre na lista respondem `403`, e um link pedido antes de ligar a opção também. `/entrar` mostra só o provedor.
+- **Nome do provedor.** `IDENTITY_PROVIDER_NAME` (padrão `Google`) aparece no botão e nos textos, com ou sem a opção.
+- **Primeiro dono.** Quem provisiona informa `IDENTITY_PROVIDER_OWNER_EMAIL` e `IDENTITY_PROVIDER_OWNER_SUB` (e, se quiser, `IDENTITY_PROVIDER_OWNER_NAME`). Na inicialização de um site sem dono, ele é criado já vinculado, na mesma transação da marca de instalação. O `/instalar` fica fechado, inclusive a retomada com o `INSTALL_CODE`. Num site já instalado, essas variáveis não mudam ninguém: trocar a configuração não troca o dono.
+- **E-mail do dono dado como confirmado.** Quem controla a configuração da hospedagem já controla o site. Sem isso, o Better Auth apagaria o vínculo na primeira entrada por link (ele descarta o que veio antes da prova do e-mail), e ligar a opção de novo deixaria o dono de fora.
+- **Vínculo pelo `sub`, byte a byte.** O `sub` diferencia maiúsculas, mas a collation padrão do banco não: uma conta cujo `sub` só diferisse na caixa entraria como o dono. A coluna `accounts.account_id` passa a `utf8mb4_bin`, nos dois modos.
+- **Convite da equipe.** O e-mail do convite leva um token aleatório de 256 bits, de uso único, que vale 7 dias e fica no banco só como hash (`panel_invites`). A pessoa abre o link e entra com a própria conta do provedor; o retorno liga o `sub` dela ao acesso convidado, com o papel definido pelo dono, e abre a sessão. O que liga o convite à conta é a posse do token, e não o e-mail que o provedor informa, que pode ser outro. O convite só é gasto quando o vínculo é criado, de forma atômica: abrir o link ou desistir no provedor não o perde, e duas contas não usam o mesmo. O state, o PKCE, o nonce e a conferência do `id_token` continuam com o Better Auth. Quem já tinha acesso e não vinculou a conta recebe o mesmo convite por "Reenviar convite".
+- **Configuração incompleta.** Sem provedor ou sem dono, o site público continua no ar, o log registra o erro e `/entrar` diz o que falta (`503`). Nenhuma outra entrada abre. O modo não se combina com o site de demonstração: a aplicação não inicia.
+- **Provedor fora do ar.** A tela explica o problema, e as sessões abertas continuam, porque ficam no banco do site.
+- **Sem desvincular.** Minha conta não oferece desvincular nem cadastrar passkey: a pessoa ficaria sem como voltar.
+- **Volta ao modo comum.** Com a opção desligada, o dono entra pelo link por e-mail, se o envio estiver configurado, e cadastra a passkey. O passo a passo está no [roteiro de instalação](../guides/installation.md#entrada-só-pelo-provedor-de-identidade).
+
+**Alternativas consideradas:**
+
+- *Só esconder as outras entradas da tela:* rejeitada. Os endereços continuariam abrindo sessão.
+- *Ligar o convite à conta pelo e-mail que o provedor informa:* rejeitada. O provedor pode deixar a pessoa escolher o e-mail ou reaproveitar o endereço de quem saiu.
+- *Pedir o `sub` de cada pessoa no convite:* rejeitada. O dono do site não conhece esse identificador; quem provisiona conhece o do dono.
+- *Gastar o convite ao começar a entrada:* rejeitada. Desistir ou errar a conta no provedor exigiria um convite novo.
+- *Impedir a aplicação de iniciar com a configuração incompleta:* rejeitada. Derrubaria o site público por um erro que só afeta o painel.
+- *Manter o link por e-mail como reserva escondida:* rejeitada. Seria uma segunda entrada, que é o que a opção existe para fechar.
+
+**Riscos:**
+
+- **Provedor fora do ar ou encerrado.** Ninguém entra de novo até ele voltar. Mitigação: as sessões abertas continuam, e quem hospeda desliga a opção. Sem e-mail de envio, essa volta não funciona para quem não tem passkey: o painel avisa o dono enquanto o envio não está configurado.
+- **Provedor comprometido ou mal configurado.** Ele pode afirmar qualquer `sub`, e aqui não há outra entrada que o contrarie. É o preço da confiança num login central. Mitigação: `id_token` conferido pelas chaves publicadas, com nonce e PKCE.
+- **Troca do provedor com vínculos gravados.** O `sub` só é único dentro de um provedor. Apontar `IDENTITY_PROVIDER_URL` para outro pode fazer um `sub` igual ser de outra pessoa. Antes de trocar, volte ao modo comum e refaça os vínculos.
+- **Convite encaminhado.** Quem tiver o link antes da pessoa convidada fica com o acesso dela. Mitigação: prazo, uso único, aviso no e-mail e remoção do acesso pelo dono. É o mesmo risco do link de acesso por e-mail.
+- **Sessões anteriores à opção.** Uma sessão aberta por passkey ou link continua até vencer. O dono pode encerrá-las em Equipe e usuários.
+- **Desligamento no login central.** Impede entradas novas, mas não encerra a sessão aberta no site (7 dias, renovada com o uso). O dono encerra as sessões ou remove o acesso.

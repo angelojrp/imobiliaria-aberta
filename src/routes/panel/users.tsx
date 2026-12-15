@@ -2,7 +2,9 @@ import type { FastifyPluginAsyncTypebox } from "@fastify/type-provider-typebox";
 import type { FastifyReply, FastifyRequest } from "fastify";
 import { Type } from "typebox";
 import { Value } from "typebox/value";
+import type { IdentityProviderSetting } from "../../auth/identity-provider.js";
 import { sendInvitation } from "../../auth/invite.js";
+import { createInvite } from "../../auth/invite-link.js";
 import {
   type BrokerMember,
   createUser,
@@ -146,6 +148,8 @@ export interface UsersOptions {
   site: SiteSettings;
   /** Endereço público do site, para o link de /entrar no convite. */
   baseUrl: string;
+  /** Entrada só pelo provedor (#414): o convite leva o token que vincula a conta. */
+  identityProvider: IdentityProviderSetting;
 }
 
 /** Campos recusados pelo schema, conferidos um a um para marcar cada um na tela. */
@@ -160,13 +164,24 @@ function invalidInvite(values: InviteValues): InviteErrors {
   return Object.keys(errors).length > 0 ? errors : { name: INVITE_ERRORS.name };
 }
 
+type PanelUser = Awaited<ReturnType<typeof listUsers>>[number];
+
+/**
+ * Quem ainda espera o convite: nunca entrou ou, na entrada só pelo provedor
+ * (#414), não tem conta vinculada, mesmo que entrasse antes por outro meio.
+ */
+const awaitsInvite = (item: PanelUser, { only }: IdentityProviderSetting) =>
+  only ? !item.linked : item.invited;
+
 /** "Corretor (Bia na Equipe) · 2 sessões abertas", ou o convite à espera. */
-function userDetail(item: Awaited<ReturnType<typeof listUsers>>[number]): string {
+function userDetail(item: PanelUser, provider: IdentityProviderSetting): string {
   const role = `${ROLE_LABELS[item.role][0]?.toUpperCase()}${ROLE_LABELS[item.role].slice(1)}`;
   const parts = [item.memberName ? `${role} (${item.memberName} na Equipe)` : role];
   if (item.invited) parts.push("ainda não entrou");
   else {
-    if (item.passkeys > 0) {
+    if (provider.only) {
+      if (!item.linked) parts.push(`sem conta ${provider.name} vinculada`);
+    } else if (item.passkeys > 0) {
       parts.push(`${item.passkeys} ${item.passkeys === 1 ? "passkey" : "passkeys"}`);
     }
     parts.push(
@@ -291,7 +306,7 @@ function InviteForm({
  */
 export const userRoutes: FastifyPluginAsyncTypebox<UsersOptions> = async (
   app,
-  { db, site, baseUrl },
+  { db, site, baseUrl, identityProvider },
 ) => {
   app.addHook("onRequest", requireOwner);
 
@@ -328,14 +343,14 @@ export const userRoutes: FastifyPluginAsyncTypebox<UsersOptions> = async (
                     {item.email}
                   </span>
                   <span class="small t2" safe>
-                    {userDetail(item)}
+                    {userDetail(item, identityProvider)}
                   </span>
                 </span>
                 {item.id === user.id ? (
                   <span class="chip">você</span>
                 ) : (
                   <span class="row">
-                    {item.invited ? (
+                    {awaitsInvite(item, identityProvider) ? (
                       <ActionButton
                         action={`${BASE}/${item.id}/convite`}
                         csrf={csrf}
@@ -409,20 +424,27 @@ export const userRoutes: FastifyPluginAsyncTypebox<UsersOptions> = async (
 
   app.get("/novo", async (request, reply) => invitePage(request, reply));
 
-  /** Manda o convite e devolve o aviso da lista. */
+  /**
+   * Manda o convite e devolve o aviso da lista. Na entrada só pelo provedor, cada
+   * envio troca o token: o convite anterior deixa de valer.
+   */
   const invite = async (
     request: FastifyRequest,
-    target: { email: string; name: string },
+    target: { id: string; email: string; name: string },
     sent: "convite-enviado" | "convite-reenviado",
   ) => {
     const { mailer } = request.server;
     if (!mailer.isConfigured()) return back("convite-sem-email");
+    const provider = identityProvider.only
+      ? { name: identityProvider.name, token: await createInvite(db, target.id) }
+      : undefined;
     const delivered = await sendInvitation(mailer, request.log, {
       to: target.email,
       name: target.name,
       inviterName: panelOf(request).user.name,
       siteName: (await site.identity()).name,
       baseUrl,
+      provider,
     });
     return back(delivered ? sent : "convite-falhou");
   };
@@ -459,9 +481,11 @@ export const userRoutes: FastifyPluginAsyncTypebox<UsersOptions> = async (
         if (!memberId && !normalized) return fail({ whatsapp: INVITE_ERRORS.whatsapp });
         member = memberId ? { memberId } : { whatsapp: normalized as string };
       }
+      let id: string;
       try {
-        if (member) await inviteBroker(db, { name, email }, member);
-        else await createUser(db, { name, email, role });
+        id = member
+          ? await inviteBroker(db, { name, email }, member)
+          : await createUser(db, { name, email, role });
       } catch (error) {
         if (error instanceof EmailTakenError) return fail({ email: EMAIL_TAKEN });
         if (error instanceof MemberUnavailableError) {
@@ -471,7 +495,7 @@ export const userRoutes: FastifyPluginAsyncTypebox<UsersOptions> = async (
         throw error;
       }
       request.log.info({ role }, "painel: acesso criado");
-      return reply.redirect(await invite(request, { email, name }, "convite-enviado"), 303);
+      return reply.redirect(await invite(request, { id, email, name }, "convite-enviado"), 303);
     },
   );
 
@@ -485,7 +509,7 @@ export const userRoutes: FastifyPluginAsyncTypebox<UsersOptions> = async (
     async (request, reply) => {
       const target = (await listUsers(db)).find((item) => item.id === request.params.id);
       if (!target) return reply.redirect(back("nao-encontrado"), 303);
-      if (!target.invited) return reply.redirect(back("ja-entrou"), 303);
+      if (!awaitsInvite(target, identityProvider)) return reply.redirect(back("ja-entrou"), 303);
       return reply.redirect(await invite(request, target, "convite-reenviado"), 303);
     },
   );

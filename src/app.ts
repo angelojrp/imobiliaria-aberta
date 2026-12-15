@@ -12,6 +12,7 @@ import { createAuth, isSecureBaseUrl } from "./auth/auth.js";
 import { authBridgeRoutes } from "./auth/fastify.js";
 import { identityProviderSetting } from "./auth/identity-provider.js";
 import { createMailer, type Mailer, type SmtpTransportFactory } from "./auth/mailer.js";
+import { provisionProviderOwner } from "./auth/provision.js";
 import { type Config, trustProxySetting } from "./config.js";
 import { type BackgroundTasks, createBackgroundTasks } from "./contacts/background.js";
 import { createGlobalCap, type GlobalCap } from "./contacts/form-guard.js";
@@ -272,6 +273,8 @@ export async function buildApp(
   // Modo de manutenção: sem as migrações, só o instalador (diagnóstico) e o tema respondem.
   const maintenance = migrationError !== undefined;
   if (maintenance) app.addHook("onRequest", maintenanceHook);
+  // Entrada só pelo provedor (#414): num site novo, o dono nasce da configuração.
+  if (identityProvider.only && !maintenance) await provisionProviderOwner(config, db, app.log);
 
   // Site de demonstração (ADR-017, #224): o visitante entra no painel por um perfil
   // fictício e grava só o que src/demo/policy.ts libera. Os dados voltam ao original
@@ -457,7 +460,11 @@ export async function buildApp(
   await app.register(identityImageRoutes, { site, storage });
   // Painel instalável (#233, ADR-021): manifesto, ícones e service worker, sem sessão.
   await app.register(installableRoutes, { site, storage });
-  await app.register(authBridgeRoutes, { auth, baseUrl: config.BASE_URL });
+  await app.register(authBridgeRoutes, {
+    auth,
+    baseUrl: config.BASE_URL,
+    providerOnly: identityProvider.only,
+  });
   // Entrada por perfil e explicação (#224): só existem com DEMO_MODE.
   if (demo) {
     await app.register(demoRoutes, {
@@ -493,13 +500,15 @@ export async function buildApp(
     mailer: appMailer,
     email,
     migrationFailed: maintenance,
+    providerOnly: identityProvider.only,
   });
   await app.register(loginRoutes, {
+    db,
     auth,
     site,
     mailer: appMailer,
     baseUrl: config.BASE_URL,
-    identityProvider: identityProvider.issuer !== null,
+    identityProvider,
   });
   const updates = createUpdateChecker({
     db,
@@ -532,7 +541,7 @@ export async function buildApp(
     secret: config.AUTH_SECRET,
     email,
     portals,
-    identityProvider: identityProvider.issuer !== null,
+    identityProvider,
     demo: config.DEMO_MODE,
     docker: parseInstallMethod(config.INSTALL_METHOD) === "docker",
     // Status da aprovação do marketplace (#332) e descoberta do início pelo painel
