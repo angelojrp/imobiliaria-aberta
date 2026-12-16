@@ -70,6 +70,15 @@ Se o painel do seu servidor tem uma tela própria para Docker Compose, cole nela
 
 Guarde uma cópia do `.env` num gerenciador de senhas. Para restaurar o site em outro servidor, você vai precisar do mesmo `AUTH_SECRET` e do mesmo `DOMAIN`.
 
+As [variáveis opcionais](installation.md#variáveis-opcionais), como as da [entrada só pelo provedor de identidade](installation.md#entrada-só-pelo-provedor-de-identidade), não estão no `docker-compose.yml`. Para usá-las, crie ao lado dele um `docker-compose.override.yml`, que o Compose lê sozinho e que as atualizações não trocam:
+
+```yaml
+services:
+  app:
+    environment:
+      IDENTITY_PROVIDER_URL: https://login.exemplo.test
+```
+
 ### 4. Suba o site
 
 ```sh

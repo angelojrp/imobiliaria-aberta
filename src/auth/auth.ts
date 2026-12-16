@@ -15,6 +15,7 @@ import {
   identityProviderSetting,
 } from "./identity-provider.js";
 import { installerSessionPlugin } from "./installer-session.js";
+import { inviteLinkPlugin } from "./invite-link.js";
 import type { Mailer } from "./mailer.js";
 import { RETURN_PARAM, safeReturnTo } from "./return-to.js";
 
@@ -103,7 +104,8 @@ export function createAuth({ config, db, mailer, log }: AuthDeps) {
       // Tokens do provedor de identidade cifrados no banco; o painel não os usa.
       encryptOAuthTokens: true,
       accountLinking: {
-        // Só o vínculo feito em Minha conta, com sessão: nunca pelo e-mail na entrada.
+        // Só o vínculo feito em Minha conta, com sessão, ou pelo convite (invite-link.ts):
+        // nunca pelo e-mail na entrada.
         disableImplicitLinking: true,
         trustedProviders: [IDENTITY_PROVIDER_ID],
         // A conta Google pode ter outro e-mail que o do painel.
@@ -211,6 +213,8 @@ export function createAuth({ config, db, mailer, log }: AuthDeps) {
       installerSessionPlugin(),
       // Entrada por perfil do site de demonstração (#224): só atende com DEMO_MODE.
       demoSessionPlugin({ enabled: config.DEMO_MODE }),
+      // Convite aceito com a conta do provedor (#414): só /entrar/convite o chama.
+      inviteLinkPlugin({ db }),
       ...(identityProvider
         ? [identityProviderPlugin({ issuer: identityProvider, baseUrl: config.BASE_URL })]
         : []),

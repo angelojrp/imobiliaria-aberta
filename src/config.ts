@@ -93,6 +93,20 @@ export const ConfigSchema = Type.Object({
   // conecta marketplaces (a conexão pelo redirecionamento da #206 saiu na #333): só dá, na
   // atualização, a origem da conexão que ela deixou.
   MARKETPLACE_URL: Type.String({ default: "", pattern: "^(https?://[^\\s?#]+)?$" }),
+  // Nome do provedor de identidade no botão e nos textos da entrada (#414).
+  IDENTITY_PROVIDER_NAME: Type.String({ default: "Google", maxLength: 60 }),
+  // Entrar só pelo provedor de identidade (#414): a passkey, o link por e-mail e o /instalar
+  // ficam fechados. Sem provedor, ninguém entra: a configuração incompleta não abre outra porta.
+  IDENTITY_PROVIDER_ONLY: Type.Boolean({ default: false }),
+  // Primeiro dono de uma instalação nova com IDENTITY_PROVIDER_ONLY: e-mail, identificador
+  // da conta no provedor (o `sub`) e nome. Num site já instalado, não mudam nada.
+  IDENTITY_PROVIDER_OWNER_EMAIL: Type.String({
+    default: "",
+    maxLength: 255,
+    pattern: "^([^\\s@<>\"']+@[^\\s@<>\"']+)?$",
+  }),
+  IDENTITY_PROVIDER_OWNER_SUB: Type.String({ default: "", maxLength: 255 }),
+  IDENTITY_PROVIDER_OWNER_NAME: Type.String({ default: "Dono", maxLength: 120 }),
 
   // Página do assistente de atualização, aberta pelo link do aviso de versão nova.
   // O link leva só o domínio do site e a versão instalada. Vazio desliga o link.
@@ -139,6 +153,9 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     if (config.NODE_ENV === "production" && value !== "" && !value.startsWith("https://")) {
       throw new Error(`${name} precisa usar https:// em produção.`);
     }
+  }
+  if (config.IDENTITY_PROVIDER_ONLY && config.DEMO_MODE) {
+    throw new Error("IDENTITY_PROVIDER_ONLY não vale no site de demonstração (DEMO_MODE).");
   }
   if (config.NODE_ENV === "production") checkProductionMediaDir(config.MEDIA_DIR);
   return config;

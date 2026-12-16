@@ -104,6 +104,8 @@ export interface InstallerOptions {
   migrationFailed?: boolean;
   /** Estatísticas anônimas (#205): a escolha é o passo final, com STATS_URL definido. */
   stats: InstallStatsService;
+  /** Entrada só pelo provedor de identidade (#414): o instalador fica fechado. */
+  providerOnly?: boolean;
 }
 
 const STATUS_LABELS: Record<EnvironmentCheck["status"], string> = {
@@ -384,7 +386,7 @@ function PasskeyStep({
  */
 export const installerRoutes: FastifyPluginAsyncTypebox<InstallerOptions> = async (
   app,
-  { db, auth, site, config, mailer, email, migrationFailed = false, stats },
+  { db, auth, site, config, mailer, email, migrationFailed = false, stats, providerOnly = false },
 ) => {
   /**
    * Passo final (#205): a escolha das estatísticas anônimas, só com STATS_URL
@@ -531,6 +533,27 @@ export const installerRoutes: FastifyPluginAsyncTypebox<InstallerOptions> = asyn
       ),
     );
   };
+
+  if (providerOnly) {
+    // O dono vem da configuração (src/auth/provision.ts), e o código de instalação não
+    // abre sessão. Só o diagnóstico do modo de manutenção continua.
+    app.addHook("onRequest", async (request, reply) => {
+      reply.type("text/html; charset=utf-8").header("cache-control", "no-store");
+      if (migrationFailed && request.method === "GET") {
+        return reply.code(503).send(await maintenance());
+      }
+      return reply.code(404).send(
+        await page(
+          <p>
+            Este site é configurado por quem o hospeda, sem esta página.{" "}
+            <a href="/entrar">Entrar no painel</a> · <a href="/">Ver o site</a>.
+          </p>,
+          "Instalação fechada",
+          [],
+        ),
+      );
+    });
+  }
 
   // Limite folgado: cada visita antes da instalação consulta o banco e grava um arquivo de teste.
   app.get(
