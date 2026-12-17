@@ -21,7 +21,7 @@ src/
   csp.ts           política de conteúdo (CSP) do HTML; a exceção da página do imóvel com vídeo
   destinations/    destinos de divulgação (ADR-024): seleção de ofertas por marketplace e por portal (selection.ts), visão comum (overview.ts), situação e contagem (situation.ts)
   installer/       verificações de ambiente do instalador (environment.ts)
-  media/           conferência e limpeza das imagens (images.ts) e armazenamento das fotos (storage.ts)
+  media/           conferência e limpeza das imagens (images.ts), chaves (keys.ts), armazenamento das mídias no disco (storage.ts) ou no S3 (s3.ts, #448), versões reduzidas (variants.ts, pregenerate.ts) e cópia entre disco e S3 (copy.ts)
   site/            identidade do site: nome, cidades, cor, contatos, logotipo e foto (settings.ts)
   seo/             título, descrição e JSON-LD do imóvel (listing.ts); mapa do site e robots.txt (sitemap.ts)
   print/           QR Code da placa (qr.ts) e endereço e texto da ficha para imprimir (flyer.ts)
@@ -81,7 +81,9 @@ Variável nova:
 
 5. Rode `make variables-guide`, que atualiza as tabelas do [roteiro de instalação](../../docs/guides/installation.md#4-defina-as-variáveis-de-ambiente), e `make variables-check`. A conferência faz parte do `make verify`: **o PR falha se uma variável não tiver a explicação completa**. Vale também ao mudar o padrão ou os valores aceitos de uma variável que já existe.
 
-Uma variável booleana vazia vale o padrão: alguns painéis de hospedagem criam a variável sem valor.
+Uma variável booleana vazia vale o padrão: alguns painéis de hospedagem criam a variável sem valor. O mesmo vale para `MEDIA_STORAGE`.
+
+Variáveis que só valem juntas são conferidas em `loadConfig`, com a lista do que falta na mensagem: com `MEDIA_STORAGE=s3`, todas as `S3_*` menos `S3_PREFIX` (`s3Settings`). O `make variables-check` testa o exemplo de `MEDIA_STORAGE` junto com os exemplos das `S3_*`.
 
 `DEMO_MODE` e `DEMO_RESTORE_TOKEN` são a exceção ao passo 2 (`audience` `internal`): só servem ao [site de demonstração](handbook-infra.md#8-site-de-demonstração), e uma variável nova no `.env.example` tira todos os sites da atualização automática.
 
@@ -300,6 +302,7 @@ Use em toda mudança que envolva autenticação, formulários, upload, dados pes
 - [ ] Tipo conferido pelo conteúdo (JPEG, PNG, WebP); SVG recusado.
 - [ ] Metadados removidos antes de publicar, inclusive geolocalização.
 - [ ] Nome aleatório, arquivo fora da pasta pública, `Content-Type` fixo.
+- [ ] Mídias no S3 (#448): bucket privado, sem URL pública nem assinada; toda mídia sai pelas rotas da aplicação, com o mesmo filtro do disco. Erro do serviço vira `MediaStorageError` (503), com operação, HTTP e código, sem o corpo da resposta, o endereço nem as credenciais; a verificação do instalador diz o que corrigir sem mostrar endereço, bucket nem chave.
 - [ ] Envio grande (importação, #25) só com `uploadToDisk` e limite próprio em `multipartOptions`; o temporário é apagado antes da resposta ([§8.7](#87-exportação-e-importação-25)).
 
 **Dados pessoais de terceiros ([ADR-011](../../docs/adr/adr-011-dados-pessoais-de-terceiros.md))**: contatos, pedidos de proprietários, visitas, alertas e proprietários. Detalhes em [§11](#11-dados-pessoais-de-terceiros-adr-011).
@@ -976,7 +979,10 @@ As fotos pertencem ao **imóvel** (`property_photos`), não à oferta. A posiç�
 | Peça | Onde |
 | --- | --- |
 | Conferência do tipo pelo conteúdo e remoção de metadados | [`src/media/images.ts`](../../src/media/images.ts) |
-| Interface de armazenamento e disco local (`MEDIA_DIR`) | [`src/media/storage.ts`](../../src/media/storage.ts) |
+| Interface de armazenamento, escolha por `MEDIA_STORAGE` e disco local (`MEDIA_DIR`) | [`src/media/storage.ts`](../../src/media/storage.ts) |
+| Chaves (`newStorageKey`, formato das originais e das variantes) | [`src/media/keys.ts`](../../src/media/keys.ts) |
+| Serviço compatível com S3 (`MEDIA_STORAGE=s3`, #448) | [`src/media/s3.ts`](../../src/media/s3.ts) |
+| Cópia entre disco e S3 (`node dist/media/copy.js disk s3`) | [`src/media/copy.ts`](../../src/media/copy.ts) |
 | Gravação, ordem, troca, exclusão e leitura pública | [`src/catalog/photos.ts`](../../src/catalog/photos.ts) |
 | Telas e ações do painel (`/painel/imoveis/:id/fotos/*`) | [`src/routes/panel/photos.tsx`](../../src/routes/panel/photos.tsx) |
 | Foto no site (`/fotos/:arquivo`) | [`src/routes/photos.ts`](../../src/routes/photos.ts) |
@@ -993,7 +999,11 @@ Fluxo de um envio: o navegador reduz cada foto (lado maior até 2048 px, JPEG) �
 ### Faça / não faça
 
 - **Faça:** passe todo arquivo enviado por `sanitizeImage` antes de gravar. Ela decide o formato pelo conteúdo; o nome e o `Content-Type` enviados não contam.
-- **Faça:** grave e leia arquivos só pela interface `MediaStorage`, com chaves de `newStorageKey`. Nunca monte caminho com dado do usuário.
+- **Faça:** grave e leia arquivos só pela interface `MediaStorage`, com chaves de `newStorageKey`. Nunca monte caminho com dado do usuário. O código não sabe se o arquivo está no disco ou no S3.
+- **Faça:** para saber se um arquivo existe, use `has`, e não `get`: no S3, `get` baixa o arquivo inteiro.
+- **Faça:** trate `null` (ou `false`) só como "não existe". No S3, isso é só a resposta 404 `NoSuchKey`; bucket inexistente, permissão negada, prazo e rede são erro (`MediaStorageError`, 503), e a página de erro sai com `no-store`.
+- **Faça:** uma operação nova do armazenamento entra na interface, nas duas implementações e em [`test/media-storage-contract.test.ts`](../../test/media-storage-contract.test.ts), que roda os mesmos testes no disco e no S3 local.
+- **Não faça:** entregue mídia direto do bucket (URL pública, assinada ou CDN) nem guarde no S3 o que não é mídia (banco, backup, pacote de exportação): fica fora do escopo do [ADR-002 §3](../../docs/adr/adr-002-stack-da-aplicacao.md#3-fotos).
 - **Faça:** mude a galeria só pelas funções de `src/catalog/photos.ts`: elas travam o imóvel e renumeram as posições.
 - **Faça:** mostre fotos no site só pelas URLs de `PublicPhoto` (`/fotos/:arquivo`). A rota pública aplica o mesmo filtro de `listPublishedOffers`.
 - **Faça:** responda erro de envio com a aba Fotos e vídeo de novo e mensagens fixas por arquivo. O nome do arquivo só aparece escapado (`safe`).
@@ -1013,7 +1023,7 @@ Fluxo de um envio: o navegador reduz cada foto (lado maior até 2048 px, JPEG) �
 - Monte a aplicação com `createTestApp()` de [`test/helpers.ts`](../../test/helpers.ts) e use `app.inject()`.
 - Toda rota nova tem teste do caso feliz e de um caso de erro. Rotas do painel também testam acesso sem sessão e, nas ações do dono, a recusa ao assistente e ao corretor.
 - Para autenticação, use [`test/auth-helpers.ts`](../../test/auth-helpers.ts): `seedUsers()` cria dono e assistente, `seedBroker()` cria um corretor com uma pessoa nova na Equipe, `loginWithLink()` entra pelo link por e-mail e devolve os cookies, `browse()` faz a requisição com os cookies, `SoftAuthenticator` gera respostas WebAuthn reais, `registerPasskey()` cadastra uma passkey com a sessão do navegador simulado e `loginWithPasskey()` entra com ela. Para simular a instalação sem e-mail de envio, passe `{ emailConfigured: false }` a `createTestApp()`; para usar o envio real da configuração (por exemplo, produção sem `SMTP_*`), `{ configMailer: true }`. Depois de um pedido com e-mail, espere `await app.backgroundTasks.settled()` antes de olhar o `CapturingMailer`. Para testar o e-mail de envio do painel, passe `{ smtpTransport: transport.factory }` com um `CapturingTransport` (guarda as mensagens; `fail` simula a recusa do servidor) e, para conferir o log, `logStream` com `LOG_LEVEL: "info"`. O `createTestApp()` ignora as `SMTP_*` do ambiente; passe-as nas opções quando o teste precisar delas. Limpe o banco com `resetAuthData()` no `beforeEach` (nos testes do catálogo, chame `resetCatalogData()` antes; ele também apaga as fotos, os campos adicionais, as demandas, os contatos dos anúncios e as visitas).
-- `createTestApp()` grava as fotos num diretório temporário (`config.MEDIA_DIR`). Imagens mínimas e metadados fictícios para enxertar ficam em [`test/fixtures/images.ts`](../../test/fixtures/images.ts); o corpo multipart de um envio é montado por `multipart()` de [`test/fixtures/multipart.ts`](../../test/fixtures/multipart.ts).
+- `createTestApp()` grava as fotos num diretório temporário (`config.MEDIA_DIR`), qualquer que seja o `MEDIA_STORAGE` do `.env`. Para testar com as mídias no S3, passe `testS3Env()` de [`test/s3-helpers.ts`](../../test/s3-helpers.ts): um prefixo novo no bucket do serviço `s3` do `compose.dev.yaml`, que o `make test` sobe e o `global-setup` prepara. Para um armazenamento com prazo curto ou um cliente falso, passe `{ storage }` nas opções. Imagens mínimas e metadados fictícios para enxertar ficam em [`test/fixtures/images.ts`](../../test/fixtures/images.ts); o corpo multipart de um envio é montado por `multipart()` de [`test/fixtures/multipart.ts`](../../test/fixtures/multipart.ts).
 - Os arquivos de teste rodam um por vez, porque compartilham o banco de testes.
 - Páginas públicas que contam visitas (#154): mande um User-Agent de navegador quando o teste conferir os contadores (veja [`test/stats.test.ts`](../../test/stats.test.ts)); robôs, `HEAD` e o cookie de sessão do painel não contam.
 - Dados fictícios: "Imobiliária Exemplo", telefones e e-mails inventados. O município do imóvel é um código real da lista do IBGE (ex.: `2925303`, Porto Seguro – BA); no formulário, envie `state` e `cityCode`, e num `PropertyInput`, `cityCode` e `city: ""`.

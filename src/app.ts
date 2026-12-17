@@ -84,7 +84,7 @@ export interface AppDeps {
   smtpTransport?: SmtpTransportFactory;
   /** Erro das migrações na inicialização: a aplicação abre em modo de manutenção. */
   migrationError?: unknown;
-  /** Armazenamento das fotos; por padrão, o disco local em MEDIA_DIR. */
+  /** Armazenamento das mídias; por padrão, o escolhido por MEDIA_STORAGE (createStorage). */
   storage?: MediaStorage;
   /** Cliente HTTP da consulta de versões e das chamadas ao marketplace; os testes passam um falso. */
   fetch?: typeof fetch;
@@ -501,6 +501,7 @@ export async function buildApp(
     email,
     migrationFailed: maintenance,
     providerOnly: identityProvider.only,
+    storage,
   });
   await app.register(loginRoutes, {
     db,

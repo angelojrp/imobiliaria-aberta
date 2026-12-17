@@ -43,7 +43,7 @@ project_structure:
     - "src/catalog/ — vocabulário (model.ts), formulários (forms.ts), consultas (catalog.ts), fotos (photos.ts), UFs e municípios do IBGE (places.ts), lista de bairros (neighborhoods.ts, #176) e links de vídeo e tour 360° (media-links.ts) do catálogo"
     - "data/ibge/ — UFs e municípios do IBGE em CSV, versionados, com fonte, data de referência e licença (README.md); scripts/ibge-localidades.ts os baixa e gera a migração de carga"
     - "src/installer/ — verificações de ambiente do instalador (environment.ts)"
-    - "src/media/ — conferência e limpeza das imagens (images.ts) e armazenamento das fotos (storage.ts)"
+    - "src/media/ — conferência e limpeza das imagens (images.ts), chaves (keys.ts), armazenamento das mídias no disco (storage.ts) ou no S3 (s3.ts, #448), versões reduzidas (variants.ts, pregenerate.ts) e cópia entre disco e S3 (copy.ts)"
     - "src/site/ — identidade do site (settings.ts): nome, cidades, cor, WhatsApp, redes sociais, logotipo e foto"
     - "src/seo/ — título, descrição e JSON-LD da página do imóvel (listing.ts) e mapa do site e robots.txt (sitemap.ts), #152"
     - "src/stats/ — estatísticas dos anúncios (ADR-010, #154): origem, robôs, dias e períodos (model.ts); gravação, consolidação e relatório (counters.ts)"
@@ -75,7 +75,7 @@ project_structure:
       environment_checks:
         node: "process.versions.node >= 22.12; abaixo disso, erro"
         database: "conexão, versão >= MySQL 8.4 ou MariaDB 11.4 e tabelas migradas; erro com mensagem por código do driver"
-        storage: "MEDIA_DIR gravável (grava, lê e apaga um arquivo de teste); em produção, absoluto e fora da pasta da aplicação (erro); fora de produção, relativo ou dentro da aplicação só gera aviso"
+        storage: "MEDIA_DIR gravável (grava, lê e apaga um arquivo de teste); em produção, absoluto e fora da pasta da aplicação (erro); fora de produção, relativo ou dentro da aplicação só gera aviso. Com MEDIA_STORAGE=s3 (#448), Gravação no bucket: grava, lê, compara e apaga um arquivo de teste pelo MediaStorage e confere que ele deixou de existir (403 nesse passo: falta a permissão de listar); erro com mensagem pelo código do serviço (bucket, chave, região, prazo, rede), sem endereço, bucket nem credenciais"
         install_code: "INSTALL_CODE definido; sem ele, erro"
         warnings: "e-mail de envio ausente ou SMTP incompleto (recomendação, em qualquer ambiente; nunca erro) e endereço acessado diferente de BASE_URL"
       rules:
@@ -140,10 +140,9 @@ project_structure:
       responsibility: "Imóveis, ofertas, localização, disponibilidade e campo adicional por tipo."
       implemented: "Imóveis, ofertas de venda e aluguel, publicação e retirada (ADR-006, issue #15), disponibilidade (#19) e localização com precisão exibida (#17), com o município da lista do IBGE (#163); campos adicionais por tipo (ADR-007, issue #18)."
     media:
-      status: partial
+      status: implemented
       responsibility: "Upload, validação, remoção de metadados e armazenamento (disco ou S3)."
-      implemented: "Fotos do imóvel com ordem e foto principal, validação pelo conteúdo, remoção de metadados e disco local (#16)."
-      planned: "Armazenamento compatível com S3."
+      implemented: "Fotos do imóvel com ordem e foto principal, validação pelo conteúdo, remoção de metadados e disco local (#16); serviço compatível com S3 por MEDIA_STORAGE=s3 (#448)."
     public_site:
       status: implemented
       responsibility: "Páginas públicas, busca e anúncio com WhatsApp."
@@ -210,6 +209,13 @@ configuration:
       SMTP_PASSWORD,
       SMTP_FROM,
       MEDIA_DIR,
+      MEDIA_STORAGE,
+      S3_ENDPOINT,
+      S3_REGION,
+      S3_BUCKET,
+      S3_ACCESS_KEY_ID,
+      S3_SECRET_ACCESS_KEY,
+      S3_PREFIX,
       UPDATE_CHECK_URL,
       UPDATE_WIZARD_URL,
       IDENTITY_PROVIDER_URL,
@@ -230,7 +236,7 @@ configuration:
   required_in_production:
     - "DATABASE_URL, BASE_URL (https://) e AUTH_SECRET (32+ caracteres)"
     - "INSTALL_CODE (12+ caracteres) até o primeiro dono ser criado; depois pode sair. Com IDENTITY_PROVIDER_ONLY, não é usado: o dono vem de IDENTITY_PROVIDER_OWNER_EMAIL e IDENTITY_PROVIDER_OWNER_SUB (#414)"
-    - "MEDIA_DIR absoluto e fora da pasta da aplicação (o deploy a recria); fora de produção, o padrão é storage/media. O instalador confere a gravação nele antes de liberar a instalação"
+    - "MEDIA_DIR absoluto e fora da pasta da aplicação (o deploy a recria); fora de produção, o padrão é storage/media. O instalador confere a gravação nele antes de liberar a instalação. Com MEDIA_STORAGE=s3 (#448), MEDIA_DIR não é conferido nem usado, e S3_ENDPOINT, S3_REGION, S3_BUCKET, S3_ACCESS_KEY_ID e S3_SECRET_ACCESS_KEY passam a ser obrigatórias: sem alguma, a aplicação não inicia e a mensagem lista as que faltam"
   optional_in_production:
     - "SMTP_HOST, SMTP_USER, SMTP_PASSWORD e SMTP_FROM (SMTP_PORT tem padrão 587): opcionais. O dono também configura o e-mail de envio em /painel/email; definidas, as variáveis têm precedência. Sem e-mail de envio, a aplicação inicia, não envia e-mail e o painel avisa o dono (ADR-003)"
 
@@ -567,8 +573,17 @@ share:
 # ─────────────────────────────────────────────────────────────────────────────
 
 media:
-  status: partial
-  storage_interface: "MediaStorage (src/media/storage.ts): put/get/delete por chave; implementações local_disk (implementada) e s3 (planejada)"
+  status: implemented
+  storage_interface: "MediaStorage (src/media/storage.ts): put, get, has, delete e keys por chave; implementações local_disk (LocalDiskStorage, padrão) e s3 (S3MediaStorage em src/media/s3.ts, #448), escolhidas por MEDIA_STORAGE em createStorage"
+  s3:
+    status: implemented
+    issue: "#448"
+    client: "aws4fetch (MIT, sem dependências), só para a assinatura SigV4, carregado por import() na primeira chamada; as chamadas usam o fetch do Node.js"
+    addressing: "por caminho: S3_ENDPOINT/S3_BUCKET/[S3_PREFIX/]<chave>; serviço que só aceite o bucket no nome do host não é atendido"
+    operations: "PUT (Content-Type pela extensão e x-amz-content-sha256 do conteúdo), GET, GET com Range bytes=0-0 (has), DELETE e ListObjectsV2 com prefix e delimiter=/"
+    timeouts: "S3_READ_TIMEOUT_MS (10 s) para leitura, conferência, exclusão e listagem; S3_WRITE_TIMEOUT_MS (30 s) para gravação; uma nova tentativa em erro de rede, 429 ou 5xx, dentro do mesmo prazo"
+    contract_test: "test/media-storage-contract.test.ts: os mesmos testes no disco e no S3 local (serviço s3 do compose.dev.yaml)"
+    copy: "src/media/copy.ts (node dist/media/copy.js disk s3 | s3 disk, npm run media:copy): copia todas as chaves válidas com o mesmo nome, confere o tamanho de cada cópia e não apaga a origem nem mexe no banco"
   panel_routes: "GET /painel/imoveis/:id/fotos (aba Fotos e vídeo); POST /painel/imoveis/:id/fotos (envio); POST /painel/imoveis/:id/fotos/:photoId/ + substituir, remover, principal, subir ou descer; GET /painel/imoveis/:id/fotos/:arquivo"
   public_route: "GET /fotos/:arquivo (src/routes/photos.ts), também as variantes /fotos/<uuid>-<variante>.jpg; logotipo e foto do site em GET /identidade/:arquivo (site_settings), com as variantes de cada um"
   variants: "src/media/variants.ts (ADR-008 §8): PHOTO_VARIANTS (160, 480, 800, 1200, 1600, og), PORTRAIT_VARIANTS (400, 800) e LOGO_VARIANTS (h128 e os ícones do painel instalável i180, i192, i512 e m512, #233); endereços para as views em src/views/images.ts"
@@ -585,10 +600,15 @@ media:
     - "Variantes (ADR-008 §8): fotos com 160, 480, 800, 1200 e 1600 px de largura e og (1200 x 630, recorte central); retratos 1:1 com 400 e 800 px; logotipo com 128 px de altura (PNG se a original for PNG ou WebP). Nunca ampliam, exceto os ícones do painel instalável (#233, ADR-021): quadrados em PNG de 180, 192 e 512 px com o logotipo inteiro centralizado sobre o branco (72 % do lado; 56 % no m512, maskable). Geradas a partir da original já limpa, com a orientação aplicada e sem metadados, gravadas como <uuid>-<variante>.<ext> ao lado da original."
     - "Fotos de imóvel (#388): depois de salvas (envio e troca pelo painel, importação de dados), as variantes de PHOTO_VARIANTS são geradas em segundo plano pela fila de src/media/pregenerate.ts (app.photoVariants), uma foto por vez, numa tarefa de BackgroundTasks, sem atrasar a resposta. Qualquer variante que falte (foto antiga, geração que falhou ou ainda não terminou) é gerada na primeira leitura. ensureVariant serializa toda geração e compartilha a geração em andamento da mesma chave: o mesmo arquivo nunca é gerado duas vezes. Falha na geração só vai para o log; a foto continua salva. Retratos e logotipo: só na primeira leitura."
     - "A rota de uma variante aplica o mesmo filtro da original (foto pública, foto do imóvel no painel, imagem em uso na identidade) e o mesmo cache. Se a variante não puder ser gerada (VariantError), envia a original."
-    - "Substituir ou excluir uma foto, o logotipo ou a foto profissional apaga a original e todas as variantes possíveis (deleteWithVariants): nada fica órfão em MEDIA_DIR."
+    - "Substituir ou excluir uma foto, o logotipo ou a foto profissional apaga a original e todas as variantes possíveis (deleteWithVariants): nada fica órfão em MEDIA_DIR nem no bucket."
     - "Views usam responsivePhoto, logoImage e portraitImage (src/views/images.ts): srcset só com larguras distintas, width e height sempre."
     - "Chave aleatória (UUID + extensão do formato); nunca usar o nome enviado; arquivos fora da pasta pública, servidos com Content-Type fixo do formato conferido, nosniff e CSP sandbox."
     - "local_disk é o padrão, em MEDIA_DIR, fora da pasta de deploy (que é recriada a cada deploy, ADR-002)."
+    - "s3 (#448) guarda só as mídias: fotos dos imóveis, imagens da identidade do site, fotos da equipe e as versões reduzidas. Banco, backup, pacote de exportação e arquivos estáticos ficam onde estão."
+    - "O bucket é privado. As mídias saem só pelas rotas da aplicação, com o mesmo filtro do disco (foto de rascunho ou de oferta retirada responde 404); nada de URL pública, assinada ou CDN."
+    - "Chave inexistente é null (get) ou false (has) só com a resposta 404 NoSuchKey. Bucket inexistente, 403, redirecionamento, prazo e rede viram MediaStorageError (statusCode 503), com operação, situação HTTP e código; sem o corpo da resposta, o endereço nem as credenciais."
+    - "S3_PREFIX separa as instalações que dividem um bucket: cada uma lê, lista e apaga só debaixo do próprio prefixo, e keys() usa delimiter=/ e o formato da chave, para não pegar um prefixo mais longo nem uma subpasta."
+    - "Leitura limitada a 32 MB por arquivo e 1 MB por resposta de erro ou página da listagem."
     - "Limites de tamanho e quantidade no multipart; um envio com qualquer arquivo recusado não grava nenhum, e a página volta com uma mensagem fixa por arquivo (o nome aparece escapado)."
     - "O @fastify/multipart é registrado no plugin do painel antes do hook de CSRF, depois da sessão: o token vem no corpo multipart e o CSRF é conferido antes do handler."
     - "As fotos pertencem ao imóvel; a posição 1 é a principal. Mudanças na galeria travam o imóvel (SELECT ... FOR UPDATE) e renumeram as posições de 1 a n."
@@ -1000,4 +1020,4 @@ testing:
     - "createTestApp() deixa STATS_URL vazio, INSTALL_METHOD ausente e o envio das estatísticas desligado; os testes delas passam o endereço, um fetch falso e o relógio (test/install-stats.test.ts)."
     - "createTestApp() deixa AGENCY_DIRECTORY_URL vazio e o aviso à lista desligado; os testes dela passam o endereço, um fetch falso e o relógio (agencyDirectory.clock, test/agency-directory-panel.test.ts)."
     - "Avisos no celular (#234): os testes passam pushTransport a createTestApp() (CapturingPush, de test/push-helpers.ts, guarda os pedidos e responde o status combinado) e usam FakeDevice, que faz o papel do navegador na RFC 8291 e decifra cada mensagem. O script do navegador roda no happy-dom com um navegador simulado (test/push-script.test.ts)."
-    - "createTestApp() grava as fotos num diretório temporário próprio (MEDIA_DIR); as imagens de teste e os metadados fictícios ficam em test/fixtures/images.ts."
+    - "createTestApp() grava as fotos num diretório temporário próprio (MEDIA_DIR), qualquer que seja o MEDIA_STORAGE do .env; com testS3Env() (test/s3-helpers.ts), num prefixo novo do bucket de teste do serviço s3 do compose.dev.yaml. As imagens de teste e os metadados fictícios ficam em test/fixtures/images.ts."

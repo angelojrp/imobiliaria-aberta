@@ -44,11 +44,11 @@
       "name": "MEDIA_DIR",
       "audience": "site",
       "required": true,
-      "purpose": "Pasta onde o site guarda as fotos.",
+      "purpose": "Pasta onde o site guarda as fotos, com as mídias no disco (o padrão).",
       "default": "storage/media",
       "values": "caminho completo de uma pasta que aceite gravação, fora da pasta da aplicação e da pasta pública",
       "example": "/home/usuario_exemplo/arquivos-do-site",
-      "without": "O site não inicia em produção: o padrão só serve ao ambiente local, porque cada publicação apaga a pasta da aplicação."
+      "without": "O site não inicia em produção, a menos que as mídias fiquem no S3 (`MEDIA_STORAGE=s3`): o padrão só serve ao ambiente local, porque cada publicação apaga a pasta da aplicação."
     },
     {
       "name": "SMTP_HOST",
@@ -259,6 +259,76 @@
       "values": "`true` ou `false`",
       "example": "true",
       "without": "O experimento fica desligado. O resto do site funciona igual."
+    },
+    {
+      "name": "MEDIA_STORAGE",
+      "audience": "site",
+      "required": false,
+      "purpose": "Onde o site guarda as mídias (fotos dos imóveis, imagens do site e fotos da equipe): na pasta de `MEDIA_DIR` ou num serviço compatível com S3, configurado pelas variáveis `S3_*`.",
+      "default": "disk",
+      "values": "`disk` (pasta) ou `s3` (serviço compatível com S3); vazio vale `disk`",
+      "example": "s3",
+      "without": "As mídias ficam na pasta de `MEDIA_DIR`, como antes."
+    },
+    {
+      "name": "S3_ENDPOINT",
+      "audience": "site",
+      "required": false,
+      "purpose": "Endereço do serviço compatível com S3 que guarda as mídias, com `MEDIA_STORAGE=s3`.",
+      "default": "",
+      "values": "endereço com `https://`, sem o nome do bucket; `http://` só numa rede interna",
+      "example": "https://s3.exemplo.test",
+      "without": "Com `MEDIA_STORAGE=s3`, o site não inicia e diz o que falta. Com as mídias no disco, não faz falta."
+    },
+    {
+      "name": "S3_REGION",
+      "audience": "site",
+      "required": false,
+      "purpose": "Região do bucket das mídias, com `MEDIA_STORAGE=s3`.",
+      "default": "",
+      "values": "o código da região informado pelo serviço; se ele não usa região, `us-east-1` ou `auto`",
+      "example": "us-east-1",
+      "without": "Com `MEDIA_STORAGE=s3`, o site não inicia e diz o que falta. Com as mídias no disco, não faz falta."
+    },
+    {
+      "name": "S3_BUCKET",
+      "audience": "site",
+      "required": false,
+      "purpose": "Nome do bucket das mídias, com `MEDIA_STORAGE=s3`. O bucket fica privado: as fotos saem pelo site, que esconde as de rascunhos e ofertas retiradas.",
+      "default": "",
+      "values": "nome do bucket, com letras minúsculas, números, ponto e hífen",
+      "example": "fotos-imobiliaria-exemplo",
+      "without": "Com `MEDIA_STORAGE=s3`, o site não inicia e diz o que falta. Com as mídias no disco, não faz falta."
+    },
+    {
+      "name": "S3_ACCESS_KEY_ID",
+      "audience": "site",
+      "required": false,
+      "purpose": "Identificador da chave de acesso ao bucket, com `MEDIA_STORAGE=s3`. Use uma chave só deste bucket, com permissão de gravar, ler, apagar e listar.",
+      "default": "",
+      "values": "o identificador informado pelo serviço",
+      "example": "CHAVEFICTICIA0123",
+      "without": "Com `MEDIA_STORAGE=s3`, o site não inicia e diz o que falta. Com as mídias no disco, não faz falta."
+    },
+    {
+      "name": "S3_SECRET_ACCESS_KEY",
+      "audience": "site",
+      "required": false,
+      "purpose": "Segredo da chave de acesso ao bucket, com `MEDIA_STORAGE=s3`.",
+      "default": "",
+      "values": "o segredo informado pelo serviço; guarde-o no gerenciador de senhas",
+      "example": "segredo-ficticio-0123456789abcdef",
+      "without": "Com `MEDIA_STORAGE=s3`, o site não inicia e diz o que falta. Com as mídias no disco, não faz falta."
+    },
+    {
+      "name": "S3_PREFIX",
+      "audience": "site",
+      "required": false,
+      "purpose": "Pasta das mídias dentro do bucket, para mais de um site usar o mesmo bucket sem misturar arquivos.",
+      "default": "",
+      "values": "letras, números, ponto, hífen e sublinhado, com `/` entre as partes e sem `/` nas pontas; ou vazio",
+      "example": "sites/imobiliaria-exemplo",
+      "without": "As mídias ficam na raiz do bucket."
     },
     {
       "name": "NODE_ENV",

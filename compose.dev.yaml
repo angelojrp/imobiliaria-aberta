@@ -25,6 +25,27 @@ services:
       retries: 30
       start_period: 30s
 
+  # Serviço compatível com S3 para os testes de MEDIA_STORAGE=s3 (#448) e para
+  # experimentar o bucket no ambiente local. Credenciais fictícias, só desta rede;
+  # os arquivos ficam no contêiner e somem com ele.
+  s3:
+    image: versity/versitygw:v1.12.0
+    entrypoint: ["/bin/sh", "-c", 'mkdir -p /data && exec /usr/local/bin/versitygw "$$@"', "--"]
+    command:
+      [
+        "--access",
+        "teste-acesso-local",
+        "--secret",
+        "teste-segredo-local-ficticio",
+        "posix",
+        "/data",
+      ]
+    healthcheck:
+      test: ["CMD", "nc", "-z", "127.0.0.1", "7070"]
+      interval: 2s
+      timeout: 2s
+      retries: 30
+
   app:
     image: node:24-bookworm-slim
     working_dir: /app
@@ -35,6 +56,10 @@ services:
     environment:
       HOME: /tmp
       npm_config_update_notifier: "false"
+      # Bucket de teste no serviço s3 acima (test/helpers.ts cria o bucket).
+      TEST_S3_ENDPOINT: http://s3:7070
+      TEST_S3_ACCESS_KEY_ID: teste-acesso-local
+      TEST_S3_SECRET_ACCESS_KEY: teste-segredo-local-ficticio
     command: npm run dev
     ports:
       - "127.0.0.1:${APP_PORT:-3000}:3000"
