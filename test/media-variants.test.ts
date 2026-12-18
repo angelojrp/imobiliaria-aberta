@@ -34,6 +34,9 @@ class MemoryStorage implements MediaStorage {
   async get(key: string) {
     return this.files.get(key) ?? null;
   }
+  async has(key: string) {
+    return this.files.has(key);
+  }
   async delete(key: string) {
     this.files.delete(key);
   }

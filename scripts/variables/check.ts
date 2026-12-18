@@ -43,6 +43,19 @@ const VALID = {
   MEDIA_DIR: "/srv/exemplo/fotos",
 };
 
+/**
+ * Variáveis cujo exemplo só vale com outras: MEDIA_STORAGE=s3 exige as S3_*
+ * (#448), e o exemplo é testado com os exemplos delas.
+ */
+function together(name: string, variables: readonly Variable[]): Record<string, string> {
+  if (name !== "MEDIA_STORAGE") return {};
+  return Object.fromEntries(
+    variables
+      .filter((item) => item.name.startsWith("S3_"))
+      .map((item) => [item.name, item.example]),
+  );
+}
+
 /** Problemas encontrados, um por linha; vazio quando está tudo explicado. */
 export function checkVariables(sources: VariableSources): string[] {
   const schema: Record<string, object> = sources.schema ?? ConfigSchema.properties;
@@ -101,7 +114,7 @@ export function checkVariables(sources: VariableSources): string[] {
     }
     if (!sources.schema) {
       try {
-        loadConfig({ ...VALID, [name]: item.example });
+        loadConfig({ ...VALID, ...together(name, variables), [name]: item.example });
       } catch (error) {
         errors.push(`${name}: o exemplo não é aceito (${(error as Error).message}).`);
       }

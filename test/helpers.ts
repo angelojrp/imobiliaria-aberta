@@ -37,6 +37,7 @@ import {
   verifications,
   visits,
 } from "../src/db/schema.js";
+import type { MediaStorage } from "../src/media/storage.js";
 import type { safeFetchJson } from "../src/net/safe-fetch.js";
 import type { NewsPublicKeys } from "../src/news/trust.js";
 import type { PushTransport } from "../src/push/service.js";
@@ -140,6 +141,8 @@ export async function createTestApp(
     agencyDirectory?: boolean | { clock: () => Date };
     /** Relógio da restauração do site de demonstração (ADR-017), com DEMO_MODE. */
     demo?: { clock?: () => Date };
+    /** Armazenamento das mídias; por padrão, o da configuração (createStorage). */
+    storage?: MediaStorage;
   } = {},
 ) {
   const config = loadConfig({
@@ -152,6 +155,14 @@ export async function createTestApp(
     TRUST_PROXY: "",
     // Cada aplicação de teste grava fotos num diretório temporário próprio.
     MEDIA_DIR: mkdtempSync(join(tmpdir(), "imobiliaria-aberta-media-")),
+    // Mídias no disco, qualquer que seja o .env; os testes do S3 passam testS3Env() (#448).
+    MEDIA_STORAGE: undefined,
+    S3_ENDPOINT: undefined,
+    S3_REGION: undefined,
+    S3_BUCKET: undefined,
+    S3_ACCESS_KEY_ID: undefined,
+    S3_SECRET_ACCESS_KEY: undefined,
+    S3_PREFIX: undefined,
     // Sem consulta de versões pela rede; os testes de atualização passam um fetch falso.
     UPDATE_CHECK_URL: "",
     // Sem link do assistente por padrão; os testes dele passam a URL.
