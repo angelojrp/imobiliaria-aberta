@@ -4,6 +4,15 @@ import { type Static, Type } from "typebox";
 import { PROJECT_PAGE_URL } from "./project.js";
 
 /**
+ * Endereços do serviço do projeto que recebe as estatísticas anônimas (ADR-014) e mantém
+ * a lista pública de imobiliárias (ADR-025). Padrão só em produção: veja loadConfig.
+ */
+export const PROJECT_SERVICE_URLS = {
+  STATS_URL: "https://rede.imobiliariaaberta.com.br/v1/install-stats",
+  AGENCY_DIRECTORY_URL: "https://rede.imobiliariaaberta.com.br/v1/agency-directory",
+} as const;
+
+/**
  * Configuração da instalação, lida de variáveis de ambiente.
  * Toda variável nova entra aqui, no .env.example e, com a explicação completa, em
  * config/variables.json: sem ela, a CI falha (make variables-check).
@@ -58,12 +67,19 @@ export const ConfigSchema = Type.Object({
 
   // Estatísticas anônimas da instalação (ADR-014): envio semanal, só depois da escolha
   // "Informar" do dono, com a lista fechada de campos. Vazio desliga o envio e a pergunta,
-  // qualquer que seja a escolha. Começa vazio até o serviço do projeto estar no ar.
-  STATS_URL: Type.String({ default: "", pattern: "^(https://[^\\s]+)?$" }),
+  // qualquer que seja a escolha. Sem a variável, vale o serviço do projeto em produção, e
+  // vazio em desenvolvimento e nos testes.
+  STATS_URL: Type.String({
+    default: PROJECT_SERVICE_URLS.STATS_URL,
+    pattern: "^(https://[^\\s]+)?$",
+  }),
   // Serviço da lista pública de imobiliárias (ADR-025). O site só publica os dados dele com o
-  // aceite do dono; vazio desliga a lista, qualquer que seja a escolha. Começa vazio até o
-  // serviço do projeto estar no ar.
-  AGENCY_DIRECTORY_URL: Type.String({ default: "", pattern: "^(https://[^\\s?#]+)?$" }),
+  // aceite do dono; vazio desliga a lista, qualquer que seja a escolha. O padrão segue a
+  // regra de STATS_URL.
+  AGENCY_DIRECTORY_URL: Type.String({
+    default: PROJECT_SERVICE_URLS.AGENCY_DIRECTORY_URL,
+    pattern: "^(https://[^\\s?#]+)?$",
+  }),
   // Forma de instalação, gravada pelo assistente (automatic ou guided) ou pelo roteiro
   // manual (manual). Vai nas estatísticas anônimas; ausente, vazia ou com outro valor,
   // vai "unknown". Um valor errado não impede a aplicação de iniciar: é só um rótulo.
@@ -77,6 +93,20 @@ export const ConfigSchema = Type.Object({
   // conecta marketplaces (a conexão pelo redirecionamento da #206 saiu na #333): só dá, na
   // atualização, a origem da conexão que ela deixou.
   MARKETPLACE_URL: Type.String({ default: "", pattern: "^(https?://[^\\s?#]+)?$" }),
+  // Nome do provedor de identidade no botão e nos textos da entrada (#414).
+  IDENTITY_PROVIDER_NAME: Type.String({ default: "Google", maxLength: 60 }),
+  // Entrar só pelo provedor de identidade (#414): a passkey, o link por e-mail e o /instalar
+  // ficam fechados. Sem provedor, ninguém entra: a configuração incompleta não abre outra porta.
+  IDENTITY_PROVIDER_ONLY: Type.Boolean({ default: false }),
+  // Primeiro dono de uma instalação nova com IDENTITY_PROVIDER_ONLY: e-mail, identificador
+  // da conta no provedor (o `sub`) e nome. Num site já instalado, não mudam nada.
+  IDENTITY_PROVIDER_OWNER_EMAIL: Type.String({
+    default: "",
+    maxLength: 255,
+    pattern: "^([^\\s@<>\"']+@[^\\s@<>\"']+)?$",
+  }),
+  IDENTITY_PROVIDER_OWNER_SUB: Type.String({ default: "", maxLength: 255 }),
+  IDENTITY_PROVIDER_OWNER_NAME: Type.String({ default: "Dono", maxLength: 120 }),
 
   // Página do assistente de atualização, aberta pelo link do aviso de versão nova.
   // O link leva só o domínio do site e a versão instalada. Vazio desliga o link.
@@ -102,12 +132,19 @@ export type Config = Static<typeof ConfigSchema>;
 
 export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
   // env: false porque o env-schema juntaria o process.env de novo, com as booleanas vazias.
+  const given = withoutEmptyBooleans({ ...process.env, ...env });
   const config = envSchema<Config>({
     schema: ConfigSchema,
-    data: withoutEmptyBooleans({ ...process.env, ...env }),
+    data: given,
     env: false,
     dotenv: false,
   });
+  // Desenvolvimento e testes só falam com o serviço do projeto se a variável pedir: um
+  // aceite de teste não pode virar um site na lista nem uma instalação nos totais.
+  if (config.NODE_ENV !== "production") {
+    if (given.STATS_URL === undefined) config.STATS_URL = "";
+    if (given.AGENCY_DIRECTORY_URL === undefined) config.AGENCY_DIRECTORY_URL = "";
+  }
   if (config.NODE_ENV === "production" && !config.BASE_URL.startsWith("https://")) {
     throw new Error("BASE_URL precisa usar https:// em produção.");
   }
@@ -116,6 +153,9 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     if (config.NODE_ENV === "production" && value !== "" && !value.startsWith("https://")) {
       throw new Error(`${name} precisa usar https:// em produção.`);
     }
+  }
+  if (config.IDENTITY_PROVIDER_ONLY && config.DEMO_MODE) {
+    throw new Error("IDENTITY_PROVIDER_ONLY não vale no site de demonstração (DEMO_MODE).");
   }
   if (config.NODE_ENV === "production") checkProductionMediaDir(config.MEDIA_DIR);
   return config;

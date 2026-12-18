@@ -1,6 +1,6 @@
 # ADR-014 — Novidades e estatísticas anônimas da instalação
 
-- **Status:** Proposto · [revisão de 2026-12-10](#revisão-de-2026-12-10): valor `docker` na forma de instalação (#242) · [revisão de 2026-12-12](#revisão-de-2026-12-12): separação da lista pública de imobiliárias ([ADR-025](adr-025-lista-publica-de-imobiliarias.md), #416)
+- **Status:** Proposto · [revisão de 2026-12-10](#revisão-de-2026-12-10): valor `docker` na forma de instalação (#242) · [revisão de 2026-12-12](#revisão-de-2026-12-12): separação da lista pública de imobiliárias ([ADR-025](adr-025-lista-publica-de-imobiliarias.md), #416) · [revisão de 2026-12-13](#revisão-de-2026-12-13): estatísticas com endereço padrão (#434)
 - **Data:** 2026-12-04
 - **Deciders:** agente autônomo na issue #203, a confirmar pelo dono do produto (angelojrp) na revisão do PR
 - **Escopo:** backend
@@ -46,7 +46,7 @@ Restrições:
 
 **A busca das Novidades não serve para contar instalações.** Ela não leva identificador, e o serviço não a usa para contar (requisito da [seção 9](#9-o-que-a-instalação-exige-do-serviço-do-projeto)). Só as estatísticas opt-in contam instalações. Os dois fluxos ficam em módulos diferentes e não compartilham estado: a busca das Novidades não lê o id das estatísticas, e o envio das estatísticas não acompanha a busca das Novidades.
 
-Os dois endereços começam **vazios** enquanto o serviço do projeto não estiver no ar. Quando ele existir, o padrão passa a ser o endereço dele numa versão nova, com a mudança registrada na seção Configuração das notas da versão ([guia de publicação](../guides/releasing.md#notas-da-versão)). Um fork aponta os dois para o próprio serviço ou os deixa vazios.
+Cada endereço começa **vazio** enquanto a parte dele no serviço do projeto não estiver no ar. Quando ela existe, o padrão passa a ser o endereço dela numa versão nova, com a mudança registrada na seção Configuração das notas da versão ([guia de publicação](../guides/releasing.md#notas-da-versão)). `STATS_URL` já tem esse padrão ([revisão de 2026-12-13](#revisão-de-2026-12-13)); `NEWS_FEED_URL` continua vazia. Um fork aponta os dois para o próprio serviço ou os deixa vazios.
 
 ### 2. Novidades: a busca não leva nada do site
 
@@ -252,3 +252,17 @@ O [ADR-025](adr-025-lista-publica-de-imobiliarias.md) cria um terceiro fluxo: a 
 - **Momentos diferentes.** O envio da semana espera ao menos uma hora depois de uma requisição da lista, e a lista espera o mesmo depois do envio ([ADR-025 §5](adr-025-lista-publica-de-imobiliarias.md#5-separação-das-estatísticas)). O envio adiado sai num acesso seguinte, na mesma semana. A regra vale desde a #418 ([`src/net/outbound-gap.ts`](../../src/net/outbound-gap.ts)). Ela também separa dois envios das próprias estatísticas: desligar e ligar de novo na mesma hora não manda dois ids seguidos.
 - **No serviço.** A proibição de cruzar com outra base ([seção 9](#9-o-que-a-instalação-exige-do-serviço-do-projeto)) vale também para a lista: tabelas separadas, nenhuma chave em comum e nenhuma consulta que junte as duas. O serviço também não guarda a hora exata do recebimento, só a semana que vem no envio.
 - **A alternativa B continua rejeitada.** O serviço passa a ler um endereço público em cada site que aceitou a lista, mas ele não leva a versão, a quantidade de ofertas nem outro campo das estatísticas.
+
+---
+
+## Revisão de 2026-12-13
+
+### Endereço padrão das estatísticas ([#434](https://github.com/angelojrp/imobiliaria-aberta/issues/434))
+
+O serviço do projeto está no ar. O padrão de `STATS_URL` passa a ser `https://rede.imobiliariaaberta.com.br/v1/install-stats`, por decisão do dono do produto na #434. O da lista pública muda junto ([ADR-025 §1](adr-025-lista-publica-de-imobiliarias.md#1-um-terceiro-fluxo-separado-dos-outros-dois)).
+
+- **O envio continua desligado.** O que passa a vir ligado é a **pergunta**: o passo final do `/instalar` e o aviso único no Início. Sem a resposta "Informar", nada sai ([seção 7](#7-estatísticas-escolha-do-dono-envio-e-transparência)). A alternativa C continua rejeitada.
+- **O padrão fica na aplicação.** Ninguém precisa criar a variável, e uma instalação atualizada passa a perguntar. `STATS_URL` vazia continua desligando a pergunta e o envio.
+- **Só em produção.** Em desenvolvimento e nos testes (`NODE_ENV`), sem a variável, o endereço fica vazio: uma escolha feita para testar a tela não conta como instalação. Detalhe do agente autônomo, a confirmar na revisão do PR.
+- **A demonstração não envia.** Com `DEMO_MODE`, o endereço é ignorado, mesmo com uma escolha gravada no banco, e o aviso do Início não aparece. Também a confirmar na revisão do PR.
+- **Novidades.** `NEWS_FEED_URL` continua vazia até o feed e a chave pública dele existirem.

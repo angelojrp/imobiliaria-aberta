@@ -151,6 +151,56 @@
       "without": "Nada muda: use `IDENTITY_PROVIDER_URL`."
     },
     {
+      "name": "IDENTITY_PROVIDER_NAME",
+      "audience": "site",
+      "required": false,
+      "purpose": "Nome do provedor de identidade no botão e nos textos da entrada do painel.",
+      "default": "Google",
+      "values": "texto de até 60 caracteres",
+      "example": "Rede Exemplo",
+      "without": "As telas dizem Entrar com Google."
+    },
+    {
+      "name": "IDENTITY_PROVIDER_ONLY",
+      "audience": "site",
+      "required": false,
+      "purpose": "Faz o painel aceitar só a entrada pelo provedor de identidade. A passkey, o link por e-mail e o `/instalar` ficam fechados.",
+      "default": "false",
+      "values": "`true` ou `false`",
+      "example": "true",
+      "without": "O provedor é uma opção a mais, e a passkey e o link por e-mail continuam valendo."
+    },
+    {
+      "name": "IDENTITY_PROVIDER_OWNER_EMAIL",
+      "audience": "site",
+      "required": false,
+      "purpose": "E-mail do dono de um site novo com `IDENTITY_PROVIDER_ONLY`. Não muda nada num site já instalado.",
+      "default": "",
+      "values": "um endereço de e-mail",
+      "example": "dona@imobiliaria-exemplo.com.br",
+      "without": "Com `IDENTITY_PROVIDER_ONLY`, o site novo fica sem dono, e ninguém entra no painel."
+    },
+    {
+      "name": "IDENTITY_PROVIDER_OWNER_SUB",
+      "audience": "site",
+      "required": false,
+      "purpose": "Identificador (`sub`) da conta do dono no provedor de identidade, para um site novo com `IDENTITY_PROVIDER_ONLY`.",
+      "default": "",
+      "values": "o `sub` exatamente como o provedor o informa, com maiúsculas e minúsculas",
+      "example": "conta-ficticia-123",
+      "without": "Com `IDENTITY_PROVIDER_ONLY`, o site novo fica sem dono, e ninguém entra no painel."
+    },
+    {
+      "name": "IDENTITY_PROVIDER_OWNER_NAME",
+      "audience": "site",
+      "required": false,
+      "purpose": "Nome do dono de um site novo com `IDENTITY_PROVIDER_ONLY`, mostrado no painel e nos convites.",
+      "default": "Dono",
+      "values": "texto de até 120 caracteres",
+      "example": "Dona Exemplo",
+      "without": "O dono aparece como Dono."
+    },
+    {
       "name": "UPDATE_CHECK_URL",
       "audience": "site",
       "required": false,
@@ -185,20 +235,20 @@
       "audience": "site",
       "required": false,
       "purpose": "Serviço que recebe as estatísticas anônimas do site. Nada é enviado sem a escolha do dono no painel.",
-      "default": "",
+      "default": "https://rede.imobiliariaaberta.com.br/v1/install-stats",
       "values": "endereço com `https://`, ou vazio para desligar",
       "example": "https://estatisticas.exemplo.test/v1/install-stats",
-      "without": "O site não envia estatísticas nem pergunta sobre elas."
+      "without": "O painel pergunta se o dono quer informar as estatísticas ao serviço do projeto. Sem a escolha dele, nada é enviado."
     },
     {
       "name": "AGENCY_DIRECTORY_URL",
       "audience": "site",
       "required": false,
       "purpose": "Serviço da lista pública de imobiliárias. O site só aparece nela com o aceite do dono no painel.",
-      "default": "",
+      "default": "https://rede.imobiliariaaberta.com.br/v1/agency-directory",
       "values": "endereço com `https://`, ou vazio para desligar",
       "example": "https://lista.exemplo.test/v1/agency-directory",
-      "without": "A opção de aparecer na lista não é oferecida. O resto do site funciona igual."
+      "without": "O painel oferece a opção de aparecer na lista do projeto. Sem o aceite do dono, nada é publicado."
     },
     {
       "name": "WEBMCP_EXPERIMENTAL",

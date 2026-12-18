@@ -92,7 +92,7 @@ Cuidados:
 
 ### Variáveis opcionais
 
-**Não precisa criar nenhuma destas.** Sem elas, o site usa o padrão. O guia [O que a instalação busca e envia](privacy.md) explica as comunicações do site com serviços de fora, como a [lista pública de imobiliárias](privacy.md#lista-pública-de-imobiliárias), e como desligar cada uma.
+**Não precisa criar nenhuma destas.** Sem elas, o site usa o padrão. O guia [O que a instalação busca e envia](privacy.md) explica as comunicações do site com serviços de fora, como a [lista pública de imobiliárias](privacy.md#lista-pública-de-imobiliárias), e como desligar cada uma. As [estatísticas anônimas](privacy.md#estatísticas-anônimas-da-instalação) e a lista já apontam para o serviço do projeto: o painel oferece as duas opções, e nada sai sem a sua escolha. Para tirar uma delas do site, crie a variável vazia.
 
 <!-- variaveis:opcionais:inicio -->
 
@@ -108,11 +108,16 @@ Cuidados:
 | `TRUST_PROXY` | Diz em quais proxies confiar para saber o IP do visitante, usado no limite de tentativas. | vazio (nenhum), `true` (qualquer um) ou uma lista de IPs ou faixas separados por vírgula | vazio | `10.0.0.1` | O site usa o IP de quem se conecta a ele. Só mude se a hospedagem informar o endereço do proxy. |
 | `IDENTITY_PROVIDER_URL` | Liga a opção Entrar com Google no painel, pelo provedor de identidade informado. | endereço com `https://`, ou vazio para desligar | vazio | `https://login.exemplo.test` | A entrada no painel é só por passkey e por link no e-mail. |
 | `MARKETPLACE_URL` | Nome antigo de `IDENTITY_PROVIDER_URL`, aceito em instalações antigas. Não conecta marketplaces: isso se faz no painel. | endereço com `https://`, ou vazio | vazio | `https://login.exemplo.test` | Nada muda: use `IDENTITY_PROVIDER_URL`. |
+| `IDENTITY_PROVIDER_NAME` | Nome do provedor de identidade no botão e nos textos da entrada do painel. | texto de até 60 caracteres | `Google` | `Rede Exemplo` | As telas dizem Entrar com Google. |
+| `IDENTITY_PROVIDER_ONLY` | Faz o painel aceitar só a entrada pelo provedor de identidade. A passkey, o link por e-mail e o `/instalar` ficam fechados. | `true` ou `false` | `false` | `true` | O provedor é uma opção a mais, e a passkey e o link por e-mail continuam valendo. |
+| `IDENTITY_PROVIDER_OWNER_EMAIL` | E-mail do dono de um site novo com `IDENTITY_PROVIDER_ONLY`. Não muda nada num site já instalado. | um endereço de e-mail | vazio | `dona@imobiliaria-exemplo.com.br` | Com `IDENTITY_PROVIDER_ONLY`, o site novo fica sem dono, e ninguém entra no painel. |
+| `IDENTITY_PROVIDER_OWNER_SUB` | Identificador (`sub`) da conta do dono no provedor de identidade, para um site novo com `IDENTITY_PROVIDER_ONLY`. | o `sub` exatamente como o provedor o informa, com maiúsculas e minúsculas | vazio | `conta-ficticia-123` | Com `IDENTITY_PROVIDER_ONLY`, o site novo fica sem dono, e ninguém entra no painel. |
+| `IDENTITY_PROVIDER_OWNER_NAME` | Nome do dono de um site novo com `IDENTITY_PROVIDER_ONLY`, mostrado no painel e nos convites. | texto de até 120 caracteres | `Dono` | `Dona Exemplo` | O dono aparece como Dono. |
 | `UPDATE_CHECK_URL` | Lista de versões que o painel consulta, no máximo uma vez por dia, para avisar sobre versão nova. | endereço com `https://`, ou vazio para desligar o aviso | `https://api.github.com/repos/angelojrp/imobiliaria-aberta/releases?per_page=20` | `https://versoes.exemplo.test/releases` | O painel consulta a lista de versões do projeto. |
 | `UPDATE_WIZARD_URL` | Página do assistente aberta pelo aviso de versão nova do painel. | endereço com `https://`, ou vazio para tirar o link | `https://angelojrp.github.io/imobiliaria-aberta/wizard/` | `https://assistente.exemplo.test/wizard/` | O aviso abre o assistente do projeto. |
 | `NEWS_FEED_URL` | Endereço das Novidades do projeto mostradas no painel: avisos de segurança, versões e dicas. | endereço com `https://`, ou vazio para desligar | vazio | `https://novidades.exemplo.test/feed.json` | O painel não mostra as Novidades. |
-| `STATS_URL` | Serviço que recebe as estatísticas anônimas do site. Nada é enviado sem a escolha do dono no painel. | endereço com `https://`, ou vazio para desligar | vazio | `https://estatisticas.exemplo.test/v1/install-stats` | O site não envia estatísticas nem pergunta sobre elas. |
-| `AGENCY_DIRECTORY_URL` | Serviço da lista pública de imobiliárias. O site só aparece nela com o aceite do dono no painel. | endereço com `https://`, ou vazio para desligar | vazio | `https://lista.exemplo.test/v1/agency-directory` | A opção de aparecer na lista não é oferecida. O resto do site funciona igual. |
+| `STATS_URL` | Serviço que recebe as estatísticas anônimas do site. Nada é enviado sem a escolha do dono no painel. | endereço com `https://`, ou vazio para desligar | `https://rede.imobiliariaaberta.com.br/v1/install-stats` | `https://estatisticas.exemplo.test/v1/install-stats` | O painel pergunta se o dono quer informar as estatísticas ao serviço do projeto. Sem a escolha dele, nada é enviado. |
+| `AGENCY_DIRECTORY_URL` | Serviço da lista pública de imobiliárias. O site só aparece nela com o aceite do dono no painel. | endereço com `https://`, ou vazio para desligar | `https://rede.imobiliariaaberta.com.br/v1/agency-directory` | `https://lista.exemplo.test/v1/agency-directory` | O painel oferece a opção de aparecer na lista do projeto. Sem o aceite do dono, nada é publicado. |
 | `WEBMCP_EXPERIMENTAL` | Liga um experimento: assistentes de IA do navegador do visitante podem usar a busca do site. Só vale com o acesso ligado em Agentes de IA, no painel. | `true` ou `false` | `false` | `true` | O experimento fica desligado. O resto do site funciona igual. |
 | `NODE_ENV` | Modo em que o site roda. O modo de produção liga as conferências de segurança. | `production`, `development` ou `test`; na hospedagem, sempre `production` | `production` | `production` | O site roda em modo de produção. |
 | `PORT` | Porta em que a aplicação atende. A hospedagem costuma defini-la sozinha. | número de 1 a 65535 | `3000` | `3000` | A aplicação usa a porta 3000. |
@@ -120,6 +125,39 @@ Cuidados:
 | `MIGRATE_ON_START` | Cria e atualiza as tabelas do banco quando o site inicia. | `true` ou `false` | `true` | `true` | O site atualiza o banco sozinho, como deve ser na hospedagem. |
 
 <!-- variaveis:opcionais:fim -->
+
+### Entrada só pelo provedor de identidade
+
+Esta opção é para quem já tem um login próprio e mantém vários sites, como uma rede de imobiliárias com login corporativo ou quem hospeda os sites dos clientes. O painel passa a abrir **só** com a conta do provedor de identidade, sem passkey, sem link por e-mail e sem o `/instalar`. Se não é o seu caso, pule: sem ela, nada muda. O provedor precisa atender aos [requisitos do ADR-003](../adr/adr-003-autenticacao-do-painel.md#o-que-o-provedor-de-identidade-precisa-oferecer).
+
+**Num site novo**, crie também:
+
+```text
+IDENTITY_PROVIDER_URL=https://login.exemplo.test
+IDENTITY_PROVIDER_ONLY=true
+IDENTITY_PROVIDER_NAME=Rede Exemplo
+IDENTITY_PROVIDER_OWNER_EMAIL=dona@imobiliaria-exemplo.com.br
+IDENTITY_PROVIDER_OWNER_SUB=conta-ficticia-123
+IDENTITY_PROVIDER_OWNER_NAME=Dona Exemplo
+SITE_NAME=Imobiliária Exemplo
+```
+
+O `sub` é o identificador da conta do dono no provedor. Copie-o exatamente como aparece lá, com maiúsculas e minúsculas: quem tiver a conta com esse `sub` é o dono do site. Na primeira inicialização, o dono nasce já vinculado e entra por `/entrar`. O `INSTALL_CODE` não é usado, e as etapas 6 e 7 não existem: o dono define o nome, as cidades e a cor em **Painel → Configurações**.
+
+**Num site já instalado**, as variáveis `IDENTITY_PROVIDER_OWNER_*` não mudam nada. Defina primeiro só `IDENTITY_PROVIDER_URL` e `IDENTITY_PROVIDER_NAME`, entre no painel e vincule a sua conta em **Minha conta**. Só depois ligue `IDENTITY_PROVIDER_ONLY`. As sessões que já estavam abertas continuam até vencer; para encerrá-las, use **Encerrar sessões** em **Equipe e usuários**.
+
+**Equipe.** Configure o e-mail de envio e dê acesso em **Painel → Configurações → Equipe e usuários**. A pessoa recebe um convite pessoal, que vale 7 dias e uma vez só, e o aceita entrando com a própria conta do provedor. Quem já usava o painel por passkey ou link aparece como "sem conta vinculada": use **Reenviar convite**.
+
+**Se a tela de entrada mostrar que a configuração está incompleta**, confira as variáveis acima e reinicie a aplicação. O log diz qual falta. O site público continua no ar.
+
+**Para voltar ao modo comum:**
+
+1. Confira se o e-mail de envio está configurado (no painel ou pelas variáveis `SMTP_*`). Sem ele, o link de acesso não sai.
+2. Apague `IDENTITY_PROVIDER_ONLY` (ou use `false`) e reinicie a aplicação.
+3. Abra `/entrar`, peça o link para o e-mail do dono e entre.
+4. Cadastre a passkey em **Painel → Minha conta**. A equipe faz o mesmo.
+
+As passkeys cadastradas antes de ligar a opção voltam a valer. Enquanto `IDENTITY_PROVIDER_URL` estiver definida, a entrada pelo provedor continua como opção a mais. Antes de ligar a opção de novo, confira em **Minha conta** se a sua conta continua vinculada: a primeira entrada pelo link confirma o e-mail e, por segurança, pode desfazer um vínculo feito antes dela. Este também é o caminho se a conta do dono no provedor mudar: volte ao modo comum, desvincule a conta antiga, vincule a nova e ligue a opção de novo.
 
 ## 5. Publique o site
 
@@ -163,7 +201,7 @@ Ao clicar em **Criar o acesso de dono**, o site já passa a mostrar o nome, a ci
 1. Dê um nome ao aparelho (por exemplo, "Celular") e clique em **Cadastrar passkey e continuar**.
 2. Confirme com a digital, o rosto ou o PIN do aparelho.
 3. Configure o e-mail de envio (opcional; veja abaixo) ou clique em **Pular por enquanto**.
-4. Se a instalação tiver o endereço das estatísticas (`STATS_URL`), escolha se quer informar as estatísticas anônimas: **Informar** ou **Agora não** (veja abaixo). O painel abre.
+4. Escolha se quer informar as estatísticas anônimas: **Informar** ou **Agora não** (veja abaixo). O painel abre.
 
 Se a página fechar ou der erro antes da passkey, abra `/instalar` de novo nas 24 horas seguintes: ele pede só o código de instalação e volta para o cadastro da passkey.
 
@@ -188,7 +226,7 @@ Se as variáveis `SMTP_*` estiverem definidas na hospedagem, esta etapa é pulad
 
 O último passo pergunta se você quer ajudar o projeto com estatísticas anônimas: uma vez por semana, a versão, o banco, a faixa de ofertas no ar e quais recursos o site usa, sem o domínio, o nome do site nem nenhum dado de pessoas. Nenhuma opção vem marcada, e nada sai sem você clicar em **Informar**. A UF só vai se você marcar a caixa dela. Você muda a escolha e vê o conteúdo exato do último envio em **Painel → Configurações → Estatísticas anônimas**. O guia [O que a instalação busca e envia](privacy.md#estatísticas-anônimas-da-instalação) lista os campos.
 
-Enquanto `STATS_URL` estiver vazio, este passo não aparece.
+Se você criar a variável `STATS_URL` vazia, este passo não aparece.
 
 ### Sem passkey no navegador
 

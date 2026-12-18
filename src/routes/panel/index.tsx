@@ -6,6 +6,7 @@ import type { AgencyDirectoryService } from "../../agency-directory/sync.js";
 import { listTodayVisits } from "../../agenda/visits.js";
 import type { Auth } from "../../auth/auth.js";
 import { authHeaders, forwardSetCookies, loadPanelContext } from "../../auth/fastify.js";
+import type { IdentityProviderSetting } from "../../auth/identity-provider.js";
 import type { AppMailer } from "../../auth/mailer.js";
 import { loginUrl } from "../../auth/return-to.js";
 import { listPasskeys } from "../../auth/users.js";
@@ -151,7 +152,7 @@ export interface PanelOptions {
   /** Endereço e chave do feed dos portais (tela Portais e marketplaces, #174). */
   portals: PortalKeys;
   /** "Entrar com Google" pelo provedor de identidade (#37, #330). */
-  identityProvider?: boolean;
+  identityProvider: IdentityProviderSetting;
   /** Consulta do status da aprovação (#332); por padrão, safeFetchJson em produção. */
   fetchStatus?: FetchConnectionStatus;
   /** Releitura do documento do cliente (#302); por padrão, safeFetchJson em produção. */
@@ -346,7 +347,7 @@ export async function panelRoutes(app: FastifyInstance, opts: PanelOptions): Pro
           ""
         )}
         {askStats ? <StatsNotice csrf={shell.csrf} /> : ""}
-        {passkeys.length === 0 && !demo ? (
+        {passkeys.length === 0 && !demo && !opts.identityProvider.only ? (
           <div class="alert alert-info" role="status">
             <Icon name="info" />
             <span>
@@ -484,10 +485,16 @@ export async function panelRoutes(app: FastifyInstance, opts: PanelOptions): Pro
     db,
     auth,
     site,
-    identityProvider: opts.identityProvider ?? false,
+    identityProvider: opts.identityProvider,
     prefix: "/seguranca",
   });
-  await app.register(userRoutes, { db, site, baseUrl, prefix: "/seguranca/usuarios" });
+  await app.register(userRoutes, {
+    db,
+    site,
+    baseUrl,
+    identityProvider: opts.identityProvider,
+    prefix: "/seguranca/usuarios",
+  });
   await app.register(settingsPanelRoutes, {
     site,
     directory: directory !== null,
@@ -542,7 +549,12 @@ export async function panelRoutes(app: FastifyInstance, opts: PanelOptions): Pro
   await app.register(distributionPanelRoutes, { db, site, prefix: "/site/contatos" });
   await app.register(profileRoutes, { db, site, storage, prefix: "/perfil" });
   // Instalar no celular (#233, ADR-021): todos os papéis, aberta por Minha conta.
-  await app.register(appInstallRoutes, { site, baseUrl, prefix: "/aplicativo" });
+  await app.register(appInstallRoutes, {
+    site,
+    baseUrl,
+    identityProvider: opts.identityProvider,
+    prefix: "/aplicativo",
+  });
   // Avisos no celular (#234, ADR-022): dono e corretor, aberta por Minha conta.
   await app.register(pushPanelRoutes, {
     db,

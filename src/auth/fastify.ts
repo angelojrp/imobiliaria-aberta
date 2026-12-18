@@ -1,6 +1,7 @@
 import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 import { ROLES, type Role } from "../db/schema.js";
 import { AUTH_BASE_PATH, type Auth, CLIENT_IP_HEADER } from "./auth.js";
+import { IDENTITY_PROVIDER_ID } from "./identity-provider.js";
 
 /** Usuário e sessão do painel, conferidos no banco a cada requisição. */
 export interface PanelContext {
@@ -55,6 +56,8 @@ const SKIPPED_RESPONSE_HEADERS = new Set(["set-cookie", "content-length", "trans
 export interface AuthBridgeOptions {
   auth: Auth;
   baseUrl: string;
+  /** Entrada só pelo provedor de identidade (#414): só o retorno dele é atendido. */
+  providerOnly: boolean;
 }
 
 /**
@@ -63,13 +66,23 @@ export interface AuthBridgeOptions {
  */
 export async function authBridgeRoutes(
   app: FastifyInstance,
-  { auth, baseUrl }: AuthBridgeOptions,
+  { auth, baseUrl, providerOnly }: AuthBridgeOptions,
 ): Promise<void> {
+  const providerCallback = `${AUTH_BASE_PATH}/callback/${IDENTITY_PROVIDER_ID}`;
   app.route({
     method: ["GET", "POST"],
     url: `${AUTH_BASE_PATH}/*`,
     config: { rateLimit: { max: 30, timeWindow: "1 minute" } },
     handler: async (request, reply) => {
+      // Lista do que passa, e não do que é recusado: um endpoint novo da biblioteca
+      // (ou outra grafia do caminho) não reabre a passkey nem o link por e-mail.
+      if (providerOnly && request.url.split("?", 1)[0] !== providerCallback) {
+        if (request.headers.accept?.includes("text/html")) return reply.errorPage("provider-only");
+        return reply.code(403).send({
+          code: "PROVIDER_ONLY",
+          message: "Este painel só aceita a entrada pelo provedor de identidade.",
+        });
+      }
       const headers = authHeaders(request);
       const init: RequestInit = { method: request.method, headers };
       if (request.method === "POST") {

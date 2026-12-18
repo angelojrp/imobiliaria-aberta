@@ -3,6 +3,7 @@ import {
   bigint,
   boolean,
   char,
+  customType,
   date,
   datetime,
   decimal,
@@ -91,12 +92,22 @@ export const sessions = mysqlTable(
   (table) => [index("sessions_user_id_idx").on(table.userId)],
 );
 
-/** Contas vinculadas (exigida pelo Better Auth; sem senha nem login social no MVP). */
+/**
+ * Identificador comparado byte a byte. A collation padrão do banco ignora
+ * maiúsculas e acentos, e o `sub` do OpenID Connect os diferencia: sem isto,
+ * duas contas do provedor que só diferem na caixa seriam a mesma (#414).
+ */
+const exactVarchar = customType<{ data: string; config: { length: number } }>({
+  dataType: (config) =>
+    `varchar(${config?.length ?? 255}) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin`,
+});
+
+/** Contas vinculadas: o `sub` (account_id) de cada pessoa no provedor de identidade. */
 export const accounts = mysqlTable(
   "accounts",
   {
     id: varchar("id", { length: 36 }).primaryKey(),
-    accountId: varchar("account_id", { length: 255 }).notNull(),
+    accountId: exactVarchar("account_id", { length: 255 }).notNull(),
     providerId: varchar("provider_id", { length: 100 }).notNull(),
     userId: varchar("user_id", { length: 36 })
       .notNull()
@@ -113,6 +124,20 @@ export const accounts = mysqlTable(
   },
   (table) => [index("accounts_user_id_idx").on(table.userId)],
 );
+
+/**
+ * Convites à espera da conta do provedor, no modo em que o painel só aceita a
+ * entrada por ele (#414): um por pessoa, com o token só como hash.
+ */
+export const panelInvites = mysqlTable("panel_invites", {
+  userId: varchar("user_id", { length: 36 })
+    .primaryKey()
+    .references(() => users.id, { onDelete: "cascade" }),
+  /** SHA-256 do token, em hexadecimal. */
+  tokenHash: char("token_hash", { length: 64 }).notNull().unique(),
+  expiresAt: datetime("expires_at", { fsp: 3 }).notNull(),
+  createdAt: datetime("created_at", { fsp: 3 }).notNull(),
+});
 
 /** Valores de uso único: links de acesso (como hash) e desafios de passkey. */
 export const verifications = mysqlTable(

@@ -1,4 +1,5 @@
 import type { FastifyInstance } from "fastify";
+import type { IdentityProviderSetting } from "../../auth/identity-provider.js";
 import type { SiteSettings } from "../../site/settings.js";
 import { Section } from "../../views/forms.js";
 import { Icon } from "../../views/icons.js";
@@ -11,6 +12,8 @@ export interface AppInstallOptions {
   site: SiteSettings;
   /** Endereço público do site: o aplicativo fica preso a ele. */
   baseUrl: string;
+  /** Entrada só pelo provedor (#414): muda como entrar no aplicativo instalado. */
+  identityProvider: IdentityProviderSetting;
 }
 
 /**
@@ -21,12 +24,15 @@ export interface AppInstallOptions {
  */
 export async function appInstallRoutes(
   app: FastifyInstance,
-  { site, baseUrl }: AppInstallOptions,
+  { site, baseUrl, identityProvider }: AppInstallOptions,
 ): Promise<void> {
   app.get("/", async (request, reply) => {
     const identity = await site.identity();
     const shell = panelShell(request, reply, identity.name);
     const address = new URL(baseUrl).host;
+    const howToEnter: string = identityProvider.only
+      ? `Use a sua conta ${identityProvider.name}.`
+      : "Use a passkey ou peça o e-mail e digite o código que vem nele.";
     const html = (
       <PanelPage shell={shell} title="Instalar no celular" current="conta">
         <PanelHead title="Instalar no celular" back={ACCOUNT_BACK} />
@@ -81,8 +87,8 @@ export async function appInstallRoutes(
               Deixe <b>Abrir como app</b> ligado, se aparecer, e toque em <b>Adicionar</b>.
             </li>
             <li>
-              Abra o painel pelo ícone e entre de novo: o aplicativo não usa a sessão do Safari. Use
-              a passkey ou peça o e-mail e digite o código que vem nele.
+              Abra o painel pelo ícone e entre de novo: o aplicativo não usa a sessão do Safari.{" "}
+              <span safe>{howToEnter}</span>
             </li>
           </ol>
         </Section>
