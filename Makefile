@@ -43,7 +43,8 @@ lint: env
 xss: env ## Procura conteúdo sem escape nos templates TSX
 	$(RUN_NODB) npm run xss
 
-test: env
+test: env ## Roda os testes, com o banco e o serviço compatível com S3 local
+	$(COMPOSE) up -d --wait s3
 	$(RUN) npm test
 
 build: env

@@ -86,7 +86,7 @@ Use este caminho se a aplicação foi criada a partir de um arquivo ZIP.
 
 ## Depois de publicar
 
-Na primeira inicialização da versão nova, a aplicação aplica sozinha as migrações do banco. Os dados ficam: imóveis, ofertas, usuários e identidade do site estão no banco, e as fotos ficam na pasta de `MEDIA_DIR`, fora da pasta que a publicação recria.
+Na primeira inicialização da versão nova, a aplicação aplica sozinha as migrações do banco. Os dados ficam: imóveis, ofertas, usuários e identidade do site estão no banco, e as fotos ficam na pasta de `MEDIA_DIR`, fora da pasta que a publicação recria (ou no bucket, com [as mídias no S3](installation.md#mídias-num-serviço-compatível-com-s3)).
 
 Confira:
 
@@ -100,7 +100,7 @@ Confira:
 | --- | --- |
 | O site mostra "Site em manutenção" | As migrações falharam na inicialização. Abra `https://seu-endereco/instalar`: o diagnóstico do banco diz o que corrigir (num site já instalado, ele mostra só o banco). Corrija e reinicie a aplicação. Se o erro continuar depois de uma atualização, volte à versão anterior com o backup do banco (última linha). |
 | A aplicação não inicia | Veja o log no painel da hospedagem. Confira se as notas da versão pediram uma variável nova e se a versão do Node.js continua 22 ou 24. |
-| As fotos sumiram | Confira se `MEDIA_DIR` ainda aponta para a mesma pasta, fora da pasta da aplicação. |
+| As fotos sumiram | Confira se `MEDIA_DIR` ainda aponta para a mesma pasta, fora da pasta da aplicação. Com as mídias no S3, confira `MEDIA_STORAGE` e as variáveis `S3_*`, inclusive `S3_PREFIX`. |
 | Quer voltar à versão anterior | Se a atualização foi feita pelo assistente e a versão nova não mudou o banco, use **Voltar à versão anterior** no assistente (seção acima). Nos outros casos, publique a versão anterior (pelo Git, escolhendo a tag `vX.Y.Z` dela; por ZIP, enviando o arquivo dela, da página da versão). Se a versão nova aplicou migrações, restaure também o **backup do banco** feito antes da atualização e reinicie a aplicação: a versão anterior pode não funcionar com o banco migrado. Os dados cadastrados depois do backup se perdem, inclusive as conexões com marketplaces: refaça-as depois da volta. Sem restaurar o backup, a volta de uma versão com migração não é suportada. |
 
 Detalhes técnicos estão no [handbook de infra](../../architecture/handbook/handbook-infra.md#4-atualizações).

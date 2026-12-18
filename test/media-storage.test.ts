@@ -3,7 +3,8 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 import { loadConfig } from "../src/config.js";
-import { LocalDiskStorage, newStorageKey } from "../src/media/storage.js";
+import { S3MediaStorage } from "../src/media/s3.js";
+import { createStorage, LocalDiskStorage, newStorageKey } from "../src/media/storage.js";
 
 const productionEnv = {
   NODE_ENV: "production",
@@ -54,5 +55,69 @@ describe("armazenamento das fotos", () => {
     expect(loadConfig({ ...productionEnv, NODE_ENV: "development" }).MEDIA_DIR).toBe(
       "storage/media",
     );
+  });
+
+  const s3Env = {
+    MEDIA_STORAGE: "s3",
+    S3_ENDPOINT: "https://s3.exemplo.test",
+    S3_REGION: "us-east-1",
+    S3_BUCKET: "fotos-exemplo",
+    S3_ACCESS_KEY_ID: "chave-ficticia",
+    S3_SECRET_ACCESS_KEY: "segredo-ficticio",
+  };
+
+  it("sem MEDIA_STORAGE, ou com ela vazia, as mídias ficam no disco", () => {
+    const outside = mkdtempSync(join(tmpdir(), "imobiliaria-aberta-media-"));
+    for (const value of [undefined, "", "  "]) {
+      const config = loadConfig({ ...productionEnv, MEDIA_DIR: outside, MEDIA_STORAGE: value });
+      expect(config.MEDIA_STORAGE).toBe("disk");
+      expect(createStorage(config)).toBeInstanceOf(LocalDiskStorage);
+    }
+    expect(() =>
+      loadConfig({ ...productionEnv, MEDIA_DIR: outside, MEDIA_STORAGE: "nuvem" }),
+    ).toThrow();
+  });
+
+  it("com MEDIA_STORAGE=s3, não inicia sem a configuração completa e diz o que falta", () => {
+    expect(() => loadConfig({ ...productionEnv, MEDIA_STORAGE: "s3" })).toThrow(
+      "MEDIA_STORAGE=s3 precisa também de S3_ENDPOINT, S3_REGION, S3_BUCKET, S3_ACCESS_KEY_ID, S3_SECRET_ACCESS_KEY.",
+    );
+    expect(() => loadConfig({ ...productionEnv, ...s3Env, S3_SECRET_ACCESS_KEY: " " })).toThrow(
+      "MEDIA_STORAGE=s3 precisa também de S3_SECRET_ACCESS_KEY.",
+    );
+    // Variáveis do S3 sem MEDIA_STORAGE=s3 não mudam nada.
+    const outside = mkdtempSync(join(tmpdir(), "imobiliaria-aberta-media-"));
+    const disk = loadConfig({
+      ...productionEnv,
+      ...s3Env,
+      MEDIA_STORAGE: "disk",
+      MEDIA_DIR: outside,
+    });
+    expect(createStorage(disk)).toBeInstanceOf(LocalDiskStorage);
+  });
+
+  it("com MEDIA_STORAGE=s3, MEDIA_DIR não é conferido e o armazenamento é o bucket", () => {
+    const config = loadConfig({ ...productionEnv, ...s3Env, S3_PREFIX: "sites/exemplo" });
+    expect(createStorage(config)).toBeInstanceOf(S3MediaStorage);
+  });
+
+  it("recusa endereço, bucket e prefixo fora do formato", () => {
+    for (const [name, value] of [
+      ["S3_ENDPOINT", "s3.exemplo.test"],
+      ["S3_ENDPOINT", "https://chave:segredo@s3.exemplo.test"],
+      ["S3_ENDPOINT", "https://s3.exemplo.test/?x=1"],
+      ["S3_BUCKET", "Fotos_Exemplo"],
+      ["S3_PREFIX", "../outro-site"],
+      ["S3_PREFIX", "sites//exemplo"],
+      ["S3_PREFIX", "/sites"],
+    ] as const) {
+      expect(
+        () => loadConfig({ ...productionEnv, ...s3Env, [name]: value }),
+        `${name}=${value}`,
+      ).toThrow();
+    }
+    expect(
+      loadConfig({ ...productionEnv, ...s3Env, S3_ENDPOINT: "http://s3:7070" }).S3_ENDPOINT,
+    ).toBe("http://s3:7070");
   });
 });

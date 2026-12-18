@@ -75,7 +75,7 @@ Na área de variáveis de ambiente da aplicação, crie:
 | `BASE_URL` | Endereço público do site. Os links dos e-mails e as passkeys ficam vinculados a ele. | endereço com `https://`, sem barra no fim | `https://imobiliaria-exemplo.com.br` | O site não inicia. |
 | `AUTH_SECRET` | Segredo que protege as sessões do painel, os formulários e as senhas guardadas pelo site. | pelo menos 32 caracteres aleatórios, só para este site | `exemplo-ficticio-gere-o-seu-0123456789` | O site não inicia. |
 | `INSTALL_CODE` | Código que o instalador pede para criar o acesso de dono. Pode ser apagado depois da instalação. | pelo menos 12 caracteres aleatórios | `codigo-exemplo-1234` | O site inicia, mas o instalador fica fechado. Num site já instalado, não faz falta. |
-| `MEDIA_DIR` | Pasta onde o site guarda as fotos. | caminho completo de uma pasta que aceite gravação, fora da pasta da aplicação e da pasta pública | `/home/usuario_exemplo/arquivos-do-site` | O site não inicia em produção: o padrão só serve ao ambiente local, porque cada publicação apaga a pasta da aplicação. |
+| `MEDIA_DIR` | Pasta onde o site guarda as fotos, com as mídias no disco (o padrão). | caminho completo de uma pasta que aceite gravação, fora da pasta da aplicação e da pasta pública | `/home/usuario_exemplo/arquivos-do-site` | O site não inicia em produção, a menos que as mídias fiquem no S3 (`MEDIA_STORAGE=s3`): o padrão só serve ao ambiente local, porque cada publicação apaga a pasta da aplicação. |
 
 <!-- variaveis:obrigatorias:fim -->
 
@@ -119,6 +119,13 @@ Cuidados:
 | `STATS_URL` | Serviço que recebe as estatísticas anônimas do site. Nada é enviado sem a escolha do dono no painel. | endereço com `https://`, ou vazio para desligar | `https://rede.imobiliariaaberta.com.br/v1/install-stats` | `https://estatisticas.exemplo.test/v1/install-stats` | O painel pergunta se o dono quer informar as estatísticas ao serviço do projeto. Sem a escolha dele, nada é enviado. |
 | `AGENCY_DIRECTORY_URL` | Serviço da lista pública de imobiliárias. O site só aparece nela com o aceite do dono no painel. | endereço com `https://`, ou vazio para desligar | `https://rede.imobiliariaaberta.com.br/v1/agency-directory` | `https://lista.exemplo.test/v1/agency-directory` | O painel oferece a opção de aparecer na lista do projeto. Sem o aceite do dono, nada é publicado. |
 | `WEBMCP_EXPERIMENTAL` | Liga um experimento: assistentes de IA do navegador do visitante podem usar a busca do site. Só vale com o acesso ligado em Agentes de IA, no painel. | `true` ou `false` | `false` | `true` | O experimento fica desligado. O resto do site funciona igual. |
+| `MEDIA_STORAGE` | Onde o site guarda as mídias (fotos dos imóveis, imagens do site e fotos da equipe): na pasta de `MEDIA_DIR` ou num serviço compatível com S3, configurado pelas variáveis `S3_*`. | `disk` (pasta) ou `s3` (serviço compatível com S3); vazio vale `disk` | `disk` | `s3` | As mídias ficam na pasta de `MEDIA_DIR`, como antes. |
+| `S3_ENDPOINT` | Endereço do serviço compatível com S3 que guarda as mídias, com `MEDIA_STORAGE=s3`. | endereço com `https://`, sem o nome do bucket; `http://` só numa rede interna | vazio | `https://s3.exemplo.test` | Com `MEDIA_STORAGE=s3`, o site não inicia e diz o que falta. Com as mídias no disco, não faz falta. |
+| `S3_REGION` | Região do bucket das mídias, com `MEDIA_STORAGE=s3`. | o código da região informado pelo serviço; se ele não usa região, `us-east-1` ou `auto` | vazio | `us-east-1` | Com `MEDIA_STORAGE=s3`, o site não inicia e diz o que falta. Com as mídias no disco, não faz falta. |
+| `S3_BUCKET` | Nome do bucket das mídias, com `MEDIA_STORAGE=s3`. O bucket fica privado: as fotos saem pelo site, que esconde as de rascunhos e ofertas retiradas. | nome do bucket, com letras minúsculas, números, ponto e hífen | vazio | `fotos-imobiliaria-exemplo` | Com `MEDIA_STORAGE=s3`, o site não inicia e diz o que falta. Com as mídias no disco, não faz falta. |
+| `S3_ACCESS_KEY_ID` | Identificador da chave de acesso ao bucket, com `MEDIA_STORAGE=s3`. Use uma chave só deste bucket, com permissão de gravar, ler, apagar e listar. | o identificador informado pelo serviço | vazio | `CHAVEFICTICIA0123` | Com `MEDIA_STORAGE=s3`, o site não inicia e diz o que falta. Com as mídias no disco, não faz falta. |
+| `S3_SECRET_ACCESS_KEY` | Segredo da chave de acesso ao bucket, com `MEDIA_STORAGE=s3`. | o segredo informado pelo serviço; guarde-o no gerenciador de senhas | vazio | `segredo-ficticio-0123456789abcdef` | Com `MEDIA_STORAGE=s3`, o site não inicia e diz o que falta. Com as mídias no disco, não faz falta. |
+| `S3_PREFIX` | Pasta das mídias dentro do bucket, para mais de um site usar o mesmo bucket sem misturar arquivos. | letras, números, ponto, hífen e sublinhado, com `/` entre as partes e sem `/` nas pontas; ou vazio | vazio | `sites/imobiliaria-exemplo` | As mídias ficam na raiz do bucket. |
 | `NODE_ENV` | Modo em que o site roda. O modo de produção liga as conferências de segurança. | `production`, `development` ou `test`; na hospedagem, sempre `production` | `production` | `production` | O site roda em modo de produção. |
 | `PORT` | Porta em que a aplicação atende. A hospedagem costuma defini-la sozinha. | número de 1 a 65535 | `3000` | `3000` | A aplicação usa a porta 3000. |
 | `LOG_LEVEL` | Quantidade de detalhes no log da aplicação. | `trace`, `debug`, `info`, `warn`, `error`, `fatal` ou `silent` | `info` | `warn` | O log usa o nível normal. |
@@ -159,6 +166,32 @@ O `sub` é o identificador da conta do dono no provedor. Copie-o exatamente como
 
 As passkeys cadastradas antes de ligar a opção voltam a valer. Enquanto `IDENTITY_PROVIDER_URL` estiver definida, a entrada pelo provedor continua como opção a mais. Antes de ligar a opção de novo, confira em **Minha conta** se a sua conta continua vinculada: a primeira entrada pelo link confirma o e-mail e, por segurança, pode desfazer um vínculo feito antes dela. Este também é o caminho se a conta do dono no provedor mudar: volte ao modo comum, desvincule a conta antiga, vincule a nova e ligue a opção de novo.
 
+### Mídias num serviço compatível com S3
+
+Por padrão, as fotos ficam na pasta de `MEDIA_DIR`, e é o caminho recomendado na hospedagem compartilhada. Quem roda o site em contêiner sem um disco que sobreviva às atualizações pode guardar as mídias num serviço compatível com S3. Só as mídias vão para lá: fotos dos imóveis, imagens do site, fotos da equipe e as versões reduzidas. O banco, o backup e a exportação ficam onde estão.
+
+O serviço precisa:
+
+- aceitar a API do S3 com assinatura versão 4 e o bucket no caminho do endereço (`https://servico/bucket/arquivo`);
+- ter um bucket **privado**, só para o site (ou para alguns sites, cada um com o seu `S3_PREFIX`). As fotos continuam saindo pelo site, que esconde as de rascunhos e de ofertas retiradas: o bucket não precisa de acesso público e não deve ter;
+- dar uma chave de acesso só desse bucket, com permissão de **gravar, ler, apagar e listar**. Sem a de listar, o serviço não diz quando um arquivo não existe, e o instalador acusa.
+
+Crie as variáveis `MEDIA_STORAGE=s3`, `S3_ENDPOINT`, `S3_REGION`, `S3_BUCKET`, `S3_ACCESS_KEY_ID` e `S3_SECRET_ACCESS_KEY` (e, se quiser, `S3_PREFIX`), da [tabela acima](#variáveis-opcionais), e reinicie a aplicação. Com alguma faltando, o site não inicia, e o log diz qual. Com o S3, `MEDIA_DIR` não é usado. A verificação **Gravação no bucket** do instalador grava, lê e apaga um arquivo de teste e diz o que corrigir.
+
+Se o serviço sair do ar, o site continua abrindo, e só as fotos falham, depois de no máximo 10 segundos por foto. O erro vai para o log, sem as credenciais.
+
+**Backup.** O backup da hospedagem não inclui o bucket. Ative no serviço a cópia de versões (versionamento) ou outra forma de backup que ele ofereça, ou copie as mídias para um disco de tempos em tempos com o comando abaixo (`s3 disk`).
+
+**Mudar do disco para o S3, ou de volta.** Um comando da aplicação copia as mídias com os mesmos nomes, sem mexer no banco e sem apagar a origem. Ele lê as mesmas variáveis do site (`MEDIA_DIR` e as `S3_*`) e precisa de um terminal no servidor (na instalação por Docker, `docker compose exec app`):
+
+1. Faça o backup do banco e da pasta das fotos.
+2. Crie as variáveis `S3_*`, ainda sem `MEDIA_STORAGE`, e rode `node dist/media/copy.js disk s3`. No fim, ele diz quantos arquivos copiou.
+3. Crie `MEDIA_STORAGE=s3` e reinicie a aplicação. Abra o site e confira as fotos.
+4. Rode o comando de novo, para levar o que alguém enviou entre os passos 2 e 3.
+5. Guarde a pasta antiga até ter certeza de que está tudo no bucket; depois, apague-a.
+
+Para voltar ao disco, faça o mesmo com `node dist/media/copy.js s3 disk` e apague `MEDIA_STORAGE` (ou use `disk`). Na hospedagem sem terminal, rode o comando em outro computador com o código da mesma versão (`npm ci` e `npm run build`), as mesmas variáveis e uma pasta local no lugar de `MEDIA_DIR`, e envie a pasta pelo gerenciador de arquivos.
+
 ## 5. Publique o site
 
 Inicie a publicação (deploy) pelo painel e aguarde o build terminar. Na primeira inicialização, a aplicação cria as tabelas do banco.
@@ -169,7 +202,8 @@ Se a aplicação não iniciar, veja o log no painel da hospedagem. As causas mai
 
 - `BASE_URL` sem `https://`;
 - `AUTH_SECRET` com menos de 32 caracteres;
-- `MEDIA_DIR` sem o caminho completo ou dentro da pasta da aplicação.
+- `MEDIA_DIR` sem o caminho completo ou dentro da pasta da aplicação;
+- `MEDIA_STORAGE=s3` sem alguma das variáveis `S3_*` obrigatórias.
 
 ## 6. Abra o instalador
 
@@ -180,6 +214,7 @@ Abra `https://seu-endereco/instalar` (por exemplo, `https://imobiliaria-exemplo.
 | Versão do Node.js | Escolha o Node.js 22 ou 24 na aplicação e publique de novo. |
 | Banco de dados | Siga a mensagem: confira usuário, senha, nome do banco e o endereço `127.0.0.1:3306` em `DATABASE_URL`, ou escolha uma versão compatível do banco. Se faltarem as tabelas, reinicie a aplicação. |
 | Gravação em disco | Confira se `MEDIA_DIR` tem o caminho completo de uma pasta da sua conta, fora da pasta da aplicação e da pasta pública. |
+| Gravação no bucket (com `MEDIA_STORAGE=s3`) | Siga a mensagem: confira o bucket, a região, o endereço e a chave de acesso nas variáveis `S3_*`, e se a chave pode gravar, ler, apagar e listar ([mídias no S3](#mídias-num-serviço-compatível-com-s3)). |
 | Código de instalação | Crie a variável `INSTALL_CODE` e reinicie a aplicação. |
 
 Itens marcados com **Atenção** não impedem a instalação, mas leia a mensagem. O item **E-mail de envio (recomendado)** aparece quando o e-mail de envio não está configurado: a instalação segue, você entra com passkey e pode configurar o e-mail na última etapa. O aviso **Endereço do site** aparece quando você abre o instalador por um endereço diferente de `BASE_URL`, como um domínio temporário da hospedagem. Nesse caso, abra o site pelo endereço de `BASE_URL`: o link de acesso e a passkey só funcionam nele.
@@ -238,7 +273,7 @@ Se o navegador não aceitar passkey, a página explica o que fazer. Você contin
 - Depois da primeira passkey, apague a variável `INSTALL_CODE` se quiser. Ela não é mais usada. Antes disso, e por 24 horas depois da criação do acesso de dono, ela reabre a etapa da passkey no `/instalar`.
 - Sem e-mail de envio, o painel mostra ao dono o aviso "E-mail de envio não configurado: o cliente não recebe confirmação, o corretor não recebe aviso e o link de acesso não sai". Para tirar o aviso, configure o e-mail em **Painel → Configurações → E-mails e avisos**, como descrito na etapa 7. Vale na hora, sem reiniciar. Com o e-mail configurado, você pode entrar num aparelho novo pelo link de acesso e cadastrar a passkey dele.
 - Se você trocar o `AUTH_SECRET`, a senha do e-mail de envio gravada pelo painel deixa de ser lida: o site para de enviar e-mail, e o painel pede a senha de novo em **Painel → Configurações → E-mails e avisos**.
-- Confira se o backup diário da hospedagem inclui o banco e a pasta de `MEDIA_DIR`.
+- Confira se o backup diário da hospedagem inclui o banco e a pasta de `MEDIA_DIR`. Com as mídias no S3, o backup delas é feito no serviço ([mídias no S3](#mídias-num-serviço-compatível-com-s3)).
 - O rodapé do painel mostra a versão instalada, e o painel avisa quando há versão nova. Para atualizar, siga o [roteiro de atualização](updating.md).
 
 ## Problemas comuns

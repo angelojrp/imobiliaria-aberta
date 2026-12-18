@@ -604,7 +604,7 @@ export async function ensureVariant(
     await storage.put(key, variant.data);
     // A foto pode ter sido excluída ou trocada durante a geração: sem a
     // original, a variante sairia órfã no armazenamento.
-    if (!(await storage.get(originalKey))) {
+    if (!(await storage.has(originalKey))) {
       await storage.delete(key);
       return null;
     }

@@ -6,6 +6,9 @@ import { sql } from "drizzle-orm";
 import type { Config } from "../config.js";
 import type { Database } from "../db/client.js";
 import { appSettings, users } from "../db/schema.js";
+import { newStorageKey } from "../media/keys.js";
+import { MediaStorageError } from "../media/s3.js";
+import type { MediaStorage } from "../media/storage.js";
 
 /**
  * Verificações de ambiente do instalador. Rodam antes de o primeiro dono ser
@@ -260,6 +263,91 @@ export async function checkStorage(
   return { id, label, status: "ok", message: "A pasta das fotos aceita gravação." };
 }
 
+const BUCKET_HINT =
+  "Confira as variáveis S3_* no painel da hospedagem e reinicie a aplicação. O roteiro de instalação explica cada uma.";
+
+/** O que corrigir, pelo código do serviço; nunca o endereço, o bucket nem a chave. */
+function bucketErrorMessage(error: unknown, step: "write" | "read" | "missing"): string {
+  if (!(error instanceof MediaStorageError)) {
+    return `Não foi possível usar o bucket. ${BUCKET_HINT}`;
+  }
+  const { status, code, timeout } = error.failure;
+  if (timeout) {
+    return `O serviço de armazenamento não respondeu dentro do prazo. Confira S3_ENDPOINT e se o servidor alcança o serviço. ${BUCKET_HINT}`;
+  }
+  if (status === undefined) {
+    return `Não foi possível falar com o serviço de armazenamento. Confira S3_ENDPOINT (endereço com https://, sem o bucket). ${BUCKET_HINT}`;
+  }
+  switch (code) {
+    case "NoSuchBucket":
+      return `O bucket não existe nesse serviço. Crie o bucket (privado) ou corrija S3_BUCKET. ${BUCKET_HINT}`;
+    case "InvalidAccessKeyId":
+    case "SignatureDoesNotMatch":
+      return `O serviço recusou a chave de acesso. Confira S3_ACCESS_KEY_ID e S3_SECRET_ACCESS_KEY. ${BUCKET_HINT}`;
+    case "AuthorizationHeaderMalformed":
+    case "PermanentRedirect":
+    case "IllegalLocationConstraintException":
+      return `O bucket fica em outra região. Corrija S3_REGION ou S3_ENDPOINT. ${BUCKET_HINT}`;
+  }
+  if (status >= 300 && status < 400) {
+    return `O serviço mandou a chamada para outro endereço: o bucket pode ficar em outra região. Corrija S3_REGION ou S3_ENDPOINT. ${BUCKET_HINT}`;
+  }
+  if (status === 403 && step === "missing") {
+    return `A chave de acesso grava e lê, mas não pode listar o bucket: sem essa permissão, o serviço não diz quando um arquivo não existe. Dê à chave a permissão de listar o bucket. ${BUCKET_HINT}`;
+  }
+  if (status === 403) {
+    const action = step === "write" ? "gravar" : "ler e apagar";
+    return `A chave de acesso não tem permissão para ${action} no bucket. Ela precisa gravar, ler, apagar e listar. ${BUCKET_HINT}`;
+  }
+  return `O serviço de armazenamento respondeu com erro (HTTP ${status}${code ? `, ${code}` : ""}). ${BUCKET_HINT}`;
+}
+
+/**
+ * Com MEDIA_STORAGE=s3 (#448), a verificação grava, lê e apaga um arquivo de
+ * teste no bucket, pelo mesmo armazenamento das mídias, e confere que o arquivo
+ * apagado deixa de existir. A mensagem diz o que corrigir sem expor o endereço,
+ * o bucket nem as credenciais.
+ */
+export async function checkBucket(storage: MediaStorage): Promise<EnvironmentCheck> {
+  const id = "storage";
+  const label = "Gravação no bucket";
+  const key = newStorageKey("jpg");
+  const content = Buffer.from(`teste de gravação ${randomBytes(6).toString("hex")}`);
+  let step: "write" | "read" | "missing" = "write";
+  try {
+    await storage.put(key, content);
+    step = "read";
+    const read = await storage.get(key);
+    if (!read?.equals(content)) {
+      return {
+        id,
+        label,
+        status: "error",
+        message: `O arquivo gravado no bucket voltou diferente na leitura. ${BUCKET_HINT}`,
+      };
+    }
+    await storage.delete(key);
+    step = "missing";
+    if (await storage.has(key)) {
+      return {
+        id,
+        label,
+        status: "error",
+        message: `O arquivo apagado continua no bucket. Confira se a chave de acesso pode apagar arquivos. ${BUCKET_HINT}`,
+      };
+    }
+  } catch (error) {
+    if (step !== "write") await storage.delete(key).catch(() => undefined);
+    return { id, label, status: "error", message: bucketErrorMessage(error, step) };
+  }
+  return {
+    id,
+    label,
+    status: "ok",
+    message: "O bucket aceita gravar, ler e apagar as mídias.",
+  };
+}
+
 export function checkInstallCode(installCode: string | undefined): EnvironmentCheck {
   const label = "Código de instalação";
   if (installCode) {
@@ -288,11 +376,14 @@ export function checkEmail(production: boolean): EnvironmentCheck {
   };
 }
 
-type CheckConfig = Pick<Config, "NODE_ENV" | "BASE_URL" | "INSTALL_CODE" | "MEDIA_DIR">;
+type CheckConfig = Pick<Config, "NODE_ENV" | "BASE_URL" | "INSTALL_CODE" | "MEDIA_DIR"> &
+  Partial<Pick<Config, "MEDIA_STORAGE">>;
 
 export interface EnvironmentInput {
   db: Database;
   config: CheckConfig;
+  /** Armazenamento das mídias; com MEDIA_STORAGE=s3, a verificação grava no bucket por ele. */
+  storage?: MediaStorage;
   /** Host da requisição (com porta, se houver), para comparar com BASE_URL. */
   requestHost?: string;
   /** O e-mail de envio está configurado (Mailer.isConfigured). */
@@ -307,6 +398,7 @@ export interface EnvironmentInput {
 export async function checkEnvironment({
   db,
   config,
+  storage,
   requestHost,
   emailConfigured,
   migrationFailed = false,
@@ -317,7 +409,9 @@ export async function checkEnvironment({
   const checks: EnvironmentCheck[] = [
     checkNode(nodeVersion),
     await checkDatabase(db, { migrationFailed }),
-    await checkStorage(config.MEDIA_DIR, { production, ...(appRoot ? { appRoot } : {}) }),
+    config.MEDIA_STORAGE === "s3" && storage
+      ? await checkBucket(storage)
+      : await checkStorage(config.MEDIA_DIR, { production, ...(appRoot ? { appRoot } : {}) }),
     checkInstallCode(config.INSTALL_CODE),
   ];
   if (!emailConfigured) checks.push(checkEmail(production));

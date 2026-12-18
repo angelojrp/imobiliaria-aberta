@@ -26,6 +26,7 @@ import {
   type EnvironmentCheck,
   hasBlockingError,
 } from "../installer/environment.js";
+import type { MediaStorage } from "../media/storage.js";
 import { COLOR_PATTERN, DEFAULT_COLOR, identityRows, type SiteSettings } from "../site/settings.js";
 import { CsrfField } from "../views/forms.js";
 import { Icon } from "../views/icons.js";
@@ -106,6 +107,8 @@ export interface InstallerOptions {
   stats: InstallStatsService;
   /** Entrada só pelo provedor de identidade (#414): o instalador fica fechado. */
   providerOnly?: boolean;
+  /** Armazenamento das mídias, conferido pela verificação de gravação (#448). */
+  storage: MediaStorage;
 }
 
 const STATUS_LABELS: Record<EnvironmentCheck["status"], string> = {
@@ -386,7 +389,18 @@ function PasskeyStep({
  */
 export const installerRoutes: FastifyPluginAsyncTypebox<InstallerOptions> = async (
   app,
-  { db, auth, site, config, mailer, email, migrationFailed = false, stats, providerOnly = false },
+  {
+    db,
+    auth,
+    site,
+    config,
+    mailer,
+    email,
+    migrationFailed = false,
+    stats,
+    providerOnly = false,
+    storage,
+  },
 ) => {
   /**
    * Passo final (#205): a escolha das estatísticas anônimas, só com STATS_URL
@@ -430,6 +444,7 @@ export const installerRoutes: FastifyPluginAsyncTypebox<InstallerOptions> = asyn
     checkEnvironment({
       db,
       config,
+      storage,
       requestHost: request.host,
       emailConfigured: mailer.isConfigured(),
       migrationFailed,

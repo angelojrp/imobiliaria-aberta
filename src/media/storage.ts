@@ -1,39 +1,32 @@
 import { randomUUID } from "node:crypto";
-import { mkdir, readdir, readFile, rename, rm, writeFile } from "node:fs/promises";
+import { mkdir, readdir, readFile, rename, rm, stat, writeFile } from "node:fs/promises";
 import { isAbsolute, join, resolve } from "node:path";
-import type { Config } from "../config.js";
+import { type Config, s3Settings } from "../config.js";
+import { assertKey, isStorageKey } from "./keys.js";
+import { S3MediaStorage, type S3Options } from "./s3.js";
+
+export { newStorageKey, STORAGE_KEY_PATTERN } from "./keys.js";
 
 /**
- * Armazenamento das fotos (ADR-002 §3). A aplicação só conhece chaves; a
- * implementação decide onde o arquivo fica. Hoje há o disco local; o serviço
- * compatível com S3 entra como outra implementação desta interface.
+ * Armazenamento das mídias (ADR-002 §3): fotos dos imóveis, imagens da
+ * identidade do site, fotos da equipe e as versões reduzidas. A aplicação só
+ * conhece chaves; a implementação decide onde o arquivo fica: o disco local
+ * (padrão, MEDIA_DIR) ou um serviço compatível com S3 (MEDIA_STORAGE=s3, #448).
+ *
+ * As duas implementações seguem o mesmo contrato (test/media-storage-contract.test.ts):
+ * chave fora do padrão é recusada; arquivo inexistente é null ou false; falha de
+ * rede, de permissão ou de disco é erro, nunca "não existe".
  */
 export interface MediaStorage {
   put(key: string, data: Buffer): Promise<void>;
   /** Conteúdo do arquivo, ou null se a chave não existir. */
   get(key: string): Promise<Buffer | null>;
+  /** O arquivo existe, sem ler o conteúdo inteiro. */
+  has(key: string): Promise<boolean>;
   /** Apaga o arquivo; chave inexistente não é erro. */
   delete(key: string): Promise<void>;
-  /** Todas as chaves guardadas, com as variantes; usado só pela restauração da demonstração. */
+  /** Todas as chaves guardadas, com as variantes (restauração da demonstração e cópia entre armazenamentos). */
   keys(): Promise<string[]>;
-}
-
-/** Chave gerada pela aplicação: UUID aleatório e extensão do formato. Nunca o nome enviado. */
-export const STORAGE_KEY_PATTERN =
-  "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\\.(jpg|png|webp)$";
-/** Chave aceita pelo armazenamento: a original ou uma variante (`<uuid>-<nome>.<ext>`, ADR-008). */
-const KEY =
-  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}(-[a-z0-9]{2,8})?\.(jpg|png|webp)$/;
-
-export function newStorageKey(extension: string): string {
-  const key = `${randomUUID()}.${extension}`;
-  assertKey(key);
-  return key;
-}
-
-function assertKey(key: string): void {
-  // Também impede caminhos como ../ ao montar o nome do arquivo.
-  if (!KEY.test(key)) throw new Error("Chave de armazenamento inválida.");
 }
 
 /** Fotos num diretório do disco, fora da pasta de deploy (recriada a cada deploy). */
@@ -68,13 +61,22 @@ export class LocalDiskStorage implements MediaStorage {
     }
   }
 
+  async has(key: string): Promise<boolean> {
+    try {
+      return (await stat(this.path(key))).isFile();
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code === "ENOENT") return false;
+      throw error;
+    }
+  }
+
   async delete(key: string): Promise<void> {
     await rm(this.path(key), { force: true });
   }
 
   async keys(): Promise<string[]> {
     try {
-      return (await readdir(this.dir)).filter((name) => KEY.test(name));
+      return (await readdir(this.dir)).filter(isStorageKey);
     } catch (error) {
       if ((error as NodeJS.ErrnoException).code === "ENOENT") return [];
       throw error;
@@ -87,6 +89,23 @@ export function mediaDirectory(config: Pick<Config, "MEDIA_DIR">): string {
   return isAbsolute(config.MEDIA_DIR) ? config.MEDIA_DIR : resolve(config.MEDIA_DIR);
 }
 
-export function createStorage(config: Pick<Config, "MEDIA_DIR">): MediaStorage {
+/** Configuração lida por createStorage; sem MEDIA_STORAGE, vale o disco. */
+export type StorageConfig = Pick<Config, "MEDIA_DIR"> &
+  Partial<
+    Pick<
+      Config,
+      | "MEDIA_STORAGE"
+      | "S3_ENDPOINT"
+      | "S3_REGION"
+      | "S3_BUCKET"
+      | "S3_ACCESS_KEY_ID"
+      | "S3_SECRET_ACCESS_KEY"
+      | "S3_PREFIX"
+    >
+  >;
+
+/** O armazenamento escolhido por MEDIA_STORAGE: o disco em MEDIA_DIR (padrão) ou o S3. */
+export function createStorage(config: StorageConfig, options: S3Options = {}): MediaStorage {
+  if (config.MEDIA_STORAGE === "s3") return new S3MediaStorage(s3Settings(config), options);
   return new LocalDiskStorage(mediaDirectory(config));
 }
