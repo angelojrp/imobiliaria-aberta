@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { createDb } from "../src/db/client.js";
 import {
+  checkBucket,
   checkDatabase,
   checkEnvironment,
   checkNode,
@@ -12,9 +13,12 @@ import {
   databaseVersionSupported,
   hasBlockingError,
 } from "../src/installer/environment.js";
+import { MediaStorageError, S3MediaStorage } from "../src/media/s3.js";
+import type { MediaStorage } from "../src/media/storage.js";
 import { themeCss } from "../src/routes/theme.js";
 import { contrastColor, isValidColor } from "../src/site/settings.js";
 import { TEST_BASE_URL, TEST_INSTALL_CODE, testDatabaseUrl } from "./helpers.js";
+import { testS3Settings } from "./s3-helpers.js";
 
 describe("verificações de ambiente", () => {
   const { db, close } = createDb(testDatabaseUrl());
@@ -161,6 +165,112 @@ describe("verificações de ambiente", () => {
 
     expect(checks.map((check) => check.status)).toEqual(["ok", "ok", "ok", "ok"]);
     expect(hasBlockingError(checks)).toBe(false);
+  });
+
+  describe("mídias no S3 (#448)", () => {
+    /** Nada de endereço, bucket, chave nem segredo na mensagem da página pública. */
+    function expectNoSettings(message: string, settings = testS3Settings()) {
+      for (const value of [
+        settings.endpoint,
+        new URL(settings.endpoint).host,
+        settings.bucket,
+        settings.accessKeyId,
+        settings.secretAccessKey,
+      ]) {
+        expect(message).not.toContain(value);
+      }
+    }
+
+    it("grava, lê e apaga no bucket, sem deixar o arquivo de teste", async () => {
+      const storage = new S3MediaStorage(testS3Settings());
+      const checks = await checkEnvironment({
+        db,
+        config: { ...config, MEDIA_DIR: "relativo-e-ignorado", MEDIA_STORAGE: "s3" },
+        storage,
+        requestHost: new URL(TEST_BASE_URL).host,
+        nodeVersion: "24.1.0",
+        emailConfigured: true,
+      });
+      expect(checks.map((check) => check.status)).toEqual(["ok", "ok", "ok", "ok"]);
+      const bucket = checks.find((check) => check.id === "storage");
+      expect(bucket).toMatchObject({ label: "Gravação no bucket", status: "ok" });
+      expect(await storage.keys()).toEqual([]);
+    });
+
+    it("diz o que corrigir quando o bucket não existe ou a chave é recusada", async () => {
+      const settings = testS3Settings();
+      const noBucket = await checkBucket(
+        new S3MediaStorage({ ...settings, bucket: "bucket-que-nao-existe" }),
+      );
+      expect(noBucket.status).toBe("error");
+      expect(noBucket.message).toContain("O bucket não existe nesse serviço");
+      expect(noBucket.message).not.toContain("bucket-que-nao-existe");
+
+      const refused = await checkBucket(
+        new S3MediaStorage({ ...settings, secretAccessKey: "segredo-errado-ficticio" }),
+      );
+      expect(refused.status).toBe("error");
+      expect(refused.message).toContain("O serviço recusou a chave de acesso");
+      expectNoSettings(refused.message);
+      expect(refused.message).not.toContain("segredo-errado-ficticio");
+    });
+
+    it("diz o que corrigir com o serviço fora do ar ou lento", async () => {
+      const offline = await checkBucket(
+        new S3MediaStorage({ ...testS3Settings(), endpoint: "http://127.0.0.1:9" }),
+      );
+      expect(offline.status).toBe("error");
+      expect(offline.message).toContain("Não foi possível falar com o serviço de armazenamento");
+
+      const slow = await checkBucket(
+        new S3MediaStorage(testS3Settings(), {
+          fetch: (_input, init) =>
+            new Promise((_resolve, reject) =>
+              init?.signal?.addEventListener("abort", () => reject(init.signal?.reason)),
+            ),
+          writeTimeoutMs: 50,
+        }),
+      );
+      expect(slow.message).toContain("não respondeu dentro do prazo");
+    });
+
+    it("acusa a chave que grava e lê, mas não pode listar", async () => {
+      const files = new Map<string, Buffer>();
+      const denied = new MediaStorageError("has", { status: 403, code: "AccessDenied" });
+      const storage: MediaStorage = {
+        put: async (key, data) => void files.set(key, data),
+        get: async (key) => files.get(key) ?? null,
+        has: async () => {
+          throw denied;
+        },
+        delete: async (key) => void files.delete(key),
+        keys: async () => [...files.keys()],
+      };
+      const check = await checkBucket(storage);
+      expect(check.status).toBe("error");
+      expect(check.message).toContain("não pode listar o bucket");
+      expect(files.size).toBe(0);
+    });
+
+    it("acusa o arquivo que volta diferente ou que não sai", async () => {
+      const different: MediaStorage = {
+        put: async () => {},
+        get: async () => Buffer.from("outra coisa"),
+        has: async () => true,
+        delete: async () => {},
+        keys: async () => [],
+      };
+      expect((await checkBucket(different)).message).toContain("voltou diferente");
+      const sticky = new Map<string, Buffer>();
+      const undeletable: MediaStorage = {
+        put: async (key, data) => void sticky.set(key, data),
+        get: async (key) => sticky.get(key) ?? null,
+        has: async (key) => sticky.has(key),
+        delete: async () => {},
+        keys: async () => [],
+      };
+      expect((await checkBucket(undeletable)).message).toContain("continua no bucket");
+    });
   });
 
   it("trata o e-mail de envio ausente como recomendação, e não como erro", async () => {

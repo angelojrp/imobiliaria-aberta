@@ -1,6 +1,7 @@
 import { isAbsolute, relative, resolve } from "node:path";
 import { envSchema } from "env-schema";
 import { type Static, Type } from "typebox";
+import type { S3Settings } from "./media/s3.js";
 import { PROJECT_PAGE_URL } from "./project.js";
 
 /**
@@ -52,6 +53,24 @@ export const ConfigSchema = Type.Object({
   // Em produção, caminho absoluto obrigatório; o padrão relativo serve ao ambiente local.
   // O instalador confere se ele aceita gravação.
   MEDIA_DIR: Type.String({ default: "storage/media", minLength: 1 }),
+
+  // Onde ficam as mídias (#448): disk, o padrão, em MEDIA_DIR; ou s3, num serviço compatível
+  // com S3, com as variáveis S3_* abaixo. Vazio vale disk. Só as mídias vão para o S3.
+  MEDIA_STORAGE: Type.Union([Type.Literal("disk"), Type.Literal("s3")], { default: "disk" }),
+  // Endereço do serviço, sem o bucket (o bucket vai no caminho). https:// fora de uma rede interna.
+  S3_ENDPOINT: Type.String({ default: "", pattern: "^(https?://[^\\s?#@]+)?$" }),
+  // Região do bucket; serviços que não usam região costumam aceitar us-east-1 ou auto.
+  S3_REGION: Type.String({ default: "", pattern: "^[A-Za-z0-9_-]*$" }),
+  S3_BUCKET: Type.String({ default: "", pattern: "^([a-z0-9][a-z0-9.-]{1,61}[a-z0-9])?$" }),
+  // Credenciais de uma chave de acesso só deste bucket (gravar, ler, apagar e listar).
+  S3_ACCESS_KEY_ID: Type.String({ default: "" }),
+  S3_SECRET_ACCESS_KEY: Type.String({ default: "" }),
+  // Pasta das mídias no bucket, para mais de uma instalação usar o mesmo bucket sem misturar
+  // arquivos. Segmentos de letras, números, ponto, hífen e sublinhado, separados por barra.
+  S3_PREFIX: Type.String({
+    default: "",
+    pattern: "^([A-Za-z0-9][A-Za-z0-9._-]*(/[A-Za-z0-9][A-Za-z0-9._-]*)*)?$",
+  }),
 
   // Lista das versões publicadas, consultada no máximo uma vez por dia quando o dono
   // abre o painel, para avisar sobre versões novas. Vazio desliga a consulta.
@@ -157,15 +176,54 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
   if (config.IDENTITY_PROVIDER_ONLY && config.DEMO_MODE) {
     throw new Error("IDENTITY_PROVIDER_ONLY não vale no site de demonstração (DEMO_MODE).");
   }
-  if (config.NODE_ENV === "production") checkProductionMediaDir(config.MEDIA_DIR);
+  if (config.MEDIA_STORAGE === "s3") {
+    // Com as mídias no S3, MEDIA_DIR não é usado: só a configuração do bucket conta.
+    s3Settings(config);
+  } else if (config.NODE_ENV === "production") {
+    checkProductionMediaDir(config.MEDIA_DIR);
+  }
   return config;
 }
 
-/** Uma variável booleana criada sem valor no painel da hospedagem vale o padrão. */
+/** Variáveis do S3 que não podem faltar com MEDIA_STORAGE=s3 (S3_PREFIX é opcional). */
+const S3_REQUIRED = [
+  "S3_ENDPOINT",
+  "S3_REGION",
+  "S3_BUCKET",
+  "S3_ACCESS_KEY_ID",
+  "S3_SECRET_ACCESS_KEY",
+] as const;
+
+type S3Config = Partial<Pick<Config, (typeof S3_REQUIRED)[number] | "S3_PREFIX">>;
+
+/**
+ * Configuração do bucket a partir das variáveis S3_*. Com alguma faltando, o
+ * erro diz quais: a aplicação não inicia com a configuração incompleta.
+ */
+export function s3Settings(config: S3Config): S3Settings {
+  const missing = S3_REQUIRED.filter((name) => !config[name]?.trim());
+  if (missing.length > 0) {
+    throw new Error(`MEDIA_STORAGE=s3 precisa também de ${missing.join(", ")}.`);
+  }
+  return {
+    endpoint: (config.S3_ENDPOINT as string).trim(),
+    region: (config.S3_REGION as string).trim(),
+    bucket: (config.S3_BUCKET as string).trim(),
+    accessKeyId: (config.S3_ACCESS_KEY_ID as string).trim(),
+    secretAccessKey: (config.S3_SECRET_ACCESS_KEY as string).trim(),
+    prefix: config.S3_PREFIX ?? "",
+  };
+}
+
+/** Variáveis de escolha que, criadas sem valor no painel, valem o padrão. */
+const EMPTY_MEANS_DEFAULT = new Set(["MEDIA_STORAGE"]);
+
+/** Uma variável booleana (ou de escolha) criada sem valor no painel da hospedagem vale o padrão. */
 function withoutEmptyBooleans(env: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
   const values = { ...env };
   for (const [name, schema] of Object.entries(ConfigSchema.properties)) {
-    if (Type.IsBoolean(schema) && values[name]?.trim() === "") delete values[name];
+    const choice = Type.IsBoolean(schema) || EMPTY_MEANS_DEFAULT.has(name);
+    if (choice && values[name]?.trim() === "") delete values[name];
   }
   return values;
 }

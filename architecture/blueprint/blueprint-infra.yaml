@@ -28,7 +28,7 @@ hosting_requirements:
   database: "MySQL 8.4 ou MariaDB 11.4 ou superior, no mesmo servidor (host 127.0.0.1)"
   deploy: "Repositório Git ou ZIP, com build automático"
   https: "Fornecido pela hospedagem"
-  persistent_storage: "Diretório gravável fora da pasta de deploy (MEDIA_DIR); a pasta da aplicação e a pasta pública são recriadas a cada deploy"
+  persistent_storage: "Diretório gravável fora da pasta de deploy (MEDIA_DIR); a pasta da aplicação e a pasta pública são recriadas a cada deploy. Alternativa (#448): serviço compatível com S3 (MEDIA_STORAGE=s3), com API S3, assinatura versão 4, endereçamento por caminho, bucket privado e chave que grava, lê, apaga e lista"
   smtp: "Recomendado, não obrigatório (ADR-003): SMTP autenticado nas portas 465 ou 587; a porta 25 pode estar bloqueada. Sem SMTP, o dono entra só com passkey"
   build_contract:
     install: "npm install ou npm ci, com devDependencies (o build precisa do tsc). O .npmrc (include=dev) as mantém mesmo com NODE_ENV=production nas variáveis do site, que a hospedagem carrega no build (#118)"
@@ -120,6 +120,12 @@ local_environment:
       image: "${DB_IMAGE}, padrão mysql:8.4; alternativa mariadb:11.4"
       healthcheck: "ping via TCP (127.0.0.1): o servidor temporário da inicialização não aceita rede"
       init: "docker/mysql-init/01-test-database.sh, sem bit de execução (o entrypoint faz source)"
+    s3:
+      image: "versity/versitygw:v1.12.0 (Apache-2.0, amd64 e arm64), backend posix em /data dentro do contêiner"
+      purpose: "Serviço compatível com S3 dos testes de MEDIA_STORAGE=s3 (#448) e para experimentar o bucket no make up; sem profile, para o down o remover"
+      credentials: "fictícias e fixas no compose.dev.yaml (teste-acesso-local / teste-segredo-local-ficticio), passadas ao app como TEST_S3_ENDPOINT, TEST_S3_ACCESS_KEY_ID e TEST_S3_SECRET_ACCESS_KEY"
+      healthcheck: "nc -z 127.0.0.1 7070"
+      bucket: "imobiliaria-aberta-teste, criado pelo test/global-setup.ts; cada teste usa um prefixo próprio. Um diretório em /data é um bucket."
     app:
       image: node:24-bookworm-slim
       user: "${HOST_UID}:${HOST_GID}, exportados pelo Makefile"
@@ -136,12 +142,12 @@ tasks:
   targets:
     env: "Cria .env a partir de .env.example."
     install: "npm ci."
-    up: "Sobe db e app."
+    up: "Sobe db, s3 e app."
     migrate: "Aplica migrações."
     typecheck: "tsc --noEmit."
     lint: "biome check."
     xss: "xss-scan."
-    test: "vitest run."
+    test: "Sobe o s3 (--wait) e roda vitest run."
     build: "tsc -p tsconfig.build.json."
     require-check: "Carrega dist/ com require(), como o carregador da hospedagem."
     license-check: "Licenças do package-lock.json contra dependency_licenses, e licença e NOTICE dos arquivos de terceiros em assets/ e site/."
@@ -505,7 +511,7 @@ docker_installation:
   compose:
     file: ../../docker-compose.yml
     services:
-      app: "imagem com a versão fixa (linha x-release-please-version); volume media em /data/media; TRUST_PROXY=uniquelocal; BASE_URL=https://DOMAIN"
+      app: "imagem com a versão fixa (linha x-release-please-version); volume media em /data/media (vazio com MEDIA_STORAGE=s3, #448; as S3_* entram pelo docker-compose.override.yml); TRUST_PROXY=uniquelocal; BASE_URL=https://DOMAIN"
       db: "mysql:8.4, volume db, MYSQL_RANDOM_ROOT_PASSWORD; healthcheck via TCP"
       proxy: "caddy:2.10 com caddy reverse-proxy --from DOMAIN --to app:3000; volumes caddy-data e caddy-config; portas 80 e 443"
     variables: "DOMAIN, AUTH_SECRET, INSTALL_CODE e DB_PASSWORD, obrigatórias (${VAR:?}), sem valor padrão; DB_PASSWORD só com letras e números (vai no DATABASE_URL)"

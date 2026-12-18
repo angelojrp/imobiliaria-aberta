@@ -4,7 +4,7 @@
 - **Data:** 2026-11-28
 - **Deciders:** angelojrp (dono do produto)
 - **Escopo:** transversal
-- **Relacionado:** [ADR-001](adr-001-instalacao-individual.md), [ADR-003](adr-003-autenticacao-do-painel.md), issues [#9](https://github.com/angelojrp/imobiliaria-aberta/issues/9), [#35](https://github.com/angelojrp/imobiliaria-aberta/issues/35) e [#105](https://github.com/angelojrp/imobiliaria-aberta/issues/105), [blueprint-backend.yaml](../../architecture/blueprint/blueprint-backend.yaml), [blueprint-infra.yaml](../../architecture/blueprint/blueprint-infra.yaml)
+- **Relacionado:** [ADR-001](adr-001-instalacao-individual.md), [ADR-003](adr-003-autenticacao-do-painel.md), issues [#9](https://github.com/angelojrp/imobiliaria-aberta/issues/9), [#35](https://github.com/angelojrp/imobiliaria-aberta/issues/35), [#105](https://github.com/angelojrp/imobiliaria-aberta/issues/105) e [#448](https://github.com/angelojrp/imobiliaria-aberta/issues/448), [blueprint-backend.yaml](../../architecture/blueprint/blueprint-backend.yaml), [blueprint-infra.yaml](../../architecture/blueprint/blueprint-infra.yaml)
 
 ---
 
@@ -38,6 +38,16 @@ O projeto também deve ser eficiente para desenvolvimento com agentes de IA: có
 O armazenamento fica atrás de uma interface com implementação em disco local e em serviço compatível com S3. O redimensionamento é feito no navegador do corretor, e o servidor valida o tipo real do arquivo e remove metadados.
 
 O **disco local é o padrão**, num diretório configurável (`MEDIA_DIR`) **fora da pasta de deploy**, que o instalador confere antes de liberar a instalação. A validação mostrou que cada deploy recria a pasta da aplicação e a pasta pública, e que arquivos fora delas sobrevivem. O serviço compatível com S3 fica como alternativa para quem precisar.
+
+O **serviço compatível com S3** entrou na issue [#448](https://github.com/angelojrp/imobiliaria-aberta/issues/448), para quem roda em contêiner sem volume persistente: o volume prende o site a uma máquina e, em algumas nuvens, tem tamanho mínimo cobrado. Regras:
+
+- **Escolha por variável:** `MEDIA_STORAGE=s3`, com endereço do serviço, região, bucket, chave de acesso e um prefixo opcional (`S3_*`). Sem a variável, nada muda. Com a configuração incompleta, a aplicação não inicia e diz o que falta.
+- **Só as mídias:** fotos dos imóveis, imagens da identidade do site, fotos da equipe e as versões reduzidas, com as mesmas chaves do disco. Banco, backup, pacote de exportação e arquivos estáticos ficam onde estão.
+- **Bucket privado:** as mídias continuam saindo pelas rotas da aplicação, que respondem 404 à foto de um rascunho ou de uma oferta retirada. Entrega direta do bucket (URL pública, assinada ou CDN) e envio direto do navegador ao bucket ficam fora.
+- **Prefixo:** mais de uma instalação pode usar o mesmo bucket; cada uma lê, lista e apaga só debaixo do próprio prefixo.
+- **Falha não é "não existe":** só a resposta 404 `NoSuchKey` vale como arquivo inexistente. Rede, permissão e prazo esgotado são erro, sem credenciais no log. Cada chamada tem prazo, para um serviço lento não prender as requisições.
+- **Cliente:** só a assinatura (aws4fetch, MIT, sem dependências), carregada quando o S3 está ligado; as chamadas usam o `fetch` do Node.js. O SDK oficial foi descartado pelo tamanho e pela memória na hospedagem compartilhada. O endereçamento é por caminho (`endereço/bucket/chave`).
+- **Mudança de armazenamento:** um comando da aplicação copia as mídias do disco para o bucket ou de volta, com as mesmas chaves, sem mexer no banco ([roteiro](../guides/installation.md#mídias-num-serviço-compatível-com-s3)).
 
 ### 4. Ferramentas
 

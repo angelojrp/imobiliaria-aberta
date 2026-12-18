@@ -79,6 +79,28 @@ services:
       IDENTITY_PROVIDER_URL: https://login.exemplo.test
 ```
 
+#### Mídias num serviço compatível com S3 (opcional)
+
+Por padrão, as fotos ficam no volume `media`, que prende o site ao servidor. Para guardá-las num serviço compatível com S3, com bucket privado e uma chave só dele, acrescente ao `docker-compose.override.yml`:
+
+```yaml
+services:
+  app:
+    environment:
+      MEDIA_STORAGE: s3
+      S3_ENDPOINT: https://s3.exemplo.test
+      S3_REGION: us-east-1
+      S3_BUCKET: fotos-imobiliaria-exemplo
+      S3_ACCESS_KEY_ID: ${S3_ACCESS_KEY_ID:?defina S3_ACCESS_KEY_ID}
+      S3_SECRET_ACCESS_KEY: ${S3_SECRET_ACCESS_KEY:?defina S3_SECRET_ACCESS_KEY}
+```
+
+Ponha a chave e o segredo no `.env`, ao lado dos outros segredos. Os requisitos do serviço, o prefixo para dividir um bucket entre sites e a verificação do `/instalar` estão no [roteiro de instalação](installation.md#mídias-num-serviço-compatível-com-s3). Com o S3, o volume `media` fica vazio. Para levar as fotos que já estão no volume, use o comando de cópia do mesmo roteiro:
+
+```sh
+docker compose exec app node dist/media/copy.js disk s3
+```
+
 ### 4. Suba o site
 
 ```sh
@@ -151,7 +173,7 @@ docker compose exec -T db sh -c \
 docker compose exec -T app tar czf - -C /data/media . > fotos-$(date +%F).tar.gz
 ```
 
-Os dois comandos rodam com o site no ar. Agende-os (com o `cron` do servidor, por exemplo) e copie os arquivos para outro lugar. O backup do servidor oferecido pelo provedor, quando existe, é um reforço: ele não substitui uma cópia que você consegue restaurar em outro servidor.
+Os dois comandos rodam com o site no ar. Com as mídias no S3, o segundo comando não leva nada: faça o backup delas no serviço (versionamento ou cópia do bucket) ou traga uma cópia para o servidor com `docker compose exec app node dist/media/copy.js s3 disk` antes do `tar`. Agende-os (com o `cron` do servidor, por exemplo) e copie os arquivos para outro lugar. O backup do servidor oferecido pelo provedor, quando existe, é um reforço: ele não substitui uma cópia que você consegue restaurar em outro servidor.
 
 O `.env` não entra nesse backup. Guarde-o à parte, num gerenciador de senhas.
 
@@ -185,7 +207,7 @@ O CI do projeto roda esses comandos de backup e restauração a cada mudança, n
 
 ## Detalhes técnicos
 
-- A imagem define `NODE_ENV=production`, `MEDIA_DIR=/data/media` e `INSTALL_METHOD=docker`. O último só identifica a forma de instalação: muda o link do aviso de versão nova e vai nas [estatísticas anônimas](privacy.md), se o dono escolher informá-las.
+- A imagem define `NODE_ENV=production`, `MEDIA_DIR=/data/media` e `INSTALL_METHOD=docker`. Com `MEDIA_STORAGE=s3`, a pasta `/data/media` só é usada pelo comando de cópia. O último só identifica a forma de instalação: muda o link do aviso de versão nova e vai nas [estatísticas anônimas](privacy.md), se o dono escolher informá-las.
 - O proxy descarta o `X-Forwarded-For` que vem de fora e informa à aplicação o IP de quem visita. Como só ele alcança a aplicação, o Compose define `TRUST_PROXY=uniquelocal` (endereços da rede interna).
 - As demais variáveis da aplicação (as opcionais do [roteiro de instalação](installation.md#4-defina-as-variáveis-de-ambiente)) podem ser acrescentadas na seção `environment` do serviço `app`.
 - A imagem é publicada a cada versão, para amd64 e arm64, depois de o CI subir este mesmo `docker-compose.yml` e conferir o HTTPS, o `/instalar`, os volumes e o backup.
