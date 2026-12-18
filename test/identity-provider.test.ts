@@ -224,6 +224,20 @@ describe("entrar com Google pelo provedor de identidade", async () => {
     expect(await db.select().from(accounts)).toEqual([]);
   });
 
+  it("o sub em outra caixa é outra conta: não entra no lugar da vinculada (#414)", async () => {
+    const linked = { sub: "Conta-Ab12", email: GOOGLE_OWNER.email };
+    const jar = await loginWithLink(app, mailer, users.owner.email);
+    await link(app, fake, jar, linked);
+
+    for (const sub of ["conta-ab12", "CONTA-AB12", "Cónta-Ab12"]) {
+      const other = await loginWithGoogle(app, fake, { ...linked, sub });
+      expect(other.callback.headers.location, sub).toBe("/entrar?error=signup_disabled");
+      expect(other.jar.get(SESSION_COOKIE), sub).toBeUndefined();
+    }
+    const same = await loginWithGoogle(app, fake, linked);
+    expect(same.callback.headers.location).toBe("/painel");
+  });
+
   it("desvincular remove esse caminho de acesso", async () => {
     const jar = await loginWithLink(app, mailer, users.owner.email);
     await link(app, fake, jar, GOOGLE_OWNER);

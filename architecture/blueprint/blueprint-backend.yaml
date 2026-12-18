@@ -38,7 +38,7 @@ project_structure:
     - "src/app.ts — buildApp(): monta a aplicação sem abrir porta (usado pelos testes)"
     - "src/config.ts — schema TypeBox das variáveis de ambiente"
     - "src/db/ — client, schema Drizzle e migrador"
-    - "src/auth/ — Better Auth (auth.ts), ponte com o Fastify, e-mail, usuários e sessões, entrada com Google pelo provedor de identidade (identity-provider.ts)"
+    - "src/auth/ — Better Auth (auth.ts), ponte com o Fastify, e-mail, usuários e sessões, entrada pelo provedor de identidade (identity-provider.ts), convite aceito com a conta dele (invite-link.ts) e dono criado pela configuração (provision.ts)"
     - "src/agenda/ — agenda de visitas (#169, ADR-011): vocabulário, formulário e horário de Brasília (model.ts), consultas, acesso, conflito e prazo (visits.ts), arquivo iCalendar (ical.ts), assinatura com chave (feeds.ts) e convite por e-mail (invite.tsx)"
     - "src/catalog/ — vocabulário (model.ts), formulários (forms.ts), consultas (catalog.ts), fotos (photos.ts), UFs e municípios do IBGE (places.ts), lista de bairros (neighborhoods.ts, #176) e links de vídeo e tour 360° (media-links.ts) do catálogo"
     - "data/ibge/ — UFs e municípios do IBGE em CSV, versionados, com fonte, data de referência e licença (README.md); scripts/ibge-localidades.ts os baixa e gera a migração de carga"
@@ -214,6 +214,11 @@ configuration:
       UPDATE_WIZARD_URL,
       IDENTITY_PROVIDER_URL,
       MARKETPLACE_URL,
+      IDENTITY_PROVIDER_NAME,
+      IDENTITY_PROVIDER_ONLY,
+      IDENTITY_PROVIDER_OWNER_EMAIL,
+      IDENTITY_PROVIDER_OWNER_SUB,
+      IDENTITY_PROVIDER_OWNER_NAME,
       NEWS_FEED_URL,
       STATS_URL,
       AGENCY_DIRECTORY_URL,
@@ -224,7 +229,7 @@ configuration:
     ]
   required_in_production:
     - "DATABASE_URL, BASE_URL (https://) e AUTH_SECRET (32+ caracteres)"
-    - "INSTALL_CODE (12+ caracteres) até o primeiro dono ser criado; depois pode sair"
+    - "INSTALL_CODE (12+ caracteres) até o primeiro dono ser criado; depois pode sair. Com IDENTITY_PROVIDER_ONLY, não é usado: o dono vem de IDENTITY_PROVIDER_OWNER_EMAIL e IDENTITY_PROVIDER_OWNER_SUB (#414)"
     - "MEDIA_DIR absoluto e fora da pasta da aplicação (o deploy a recria); fora de produção, o padrão é storage/media. O instalador confere a gravação nele antes de liberar a instalação"
   optional_in_production:
     - "SMTP_HOST, SMTP_USER, SMTP_PASSWORD e SMTP_FROM (SMTP_PORT tem padrão 587): opcionais. O dono também configura o e-mail de envio em /painel/email; definidas, as variáveis têm precedência. Sem e-mail de envio, a aplicação inicia, não envia e-mail e o painel avisa o dono (ADR-003)"
@@ -320,7 +325,7 @@ database:
 authentication:
   status: implemented
   library: "better-auth 1.7 + @better-auth/passkey, adaptador Drizzle (mysql), versões fixadas"
-  methods: [passkey, email_link, email_code, marketplace_oidc]
+  methods: [passkey, email_link, email_code, marketplace_oidc] # com IDENTITY_PROVIDER_ONLY, só marketplace_oidc (#414)
   roles:
     owner: "Administra tudo: usuários, segurança, marketplace."
     assistant: "Gerencia todos os imóveis e fotos."
@@ -362,7 +367,14 @@ authentication:
     - "Provedor de identidade (#37): o discovery na inicialização tem prazo de 3 s (DISCOVERY_STARTUP_TIMEOUT_MS); vencido, o provider fica pendente e é buscado de novo só nas requisições da entrada com Google. Provedor fora do ar ou travado nunca bloqueia passkey nem link por e-mail."
     - "Provedor de identidade (#37): tokens do provedor cifrados no banco (account.encryptOAuthTokens). O POST de entrar e de vincular responde a página de passagem (sendExternalRedirect em src/views/external-redirect.tsx, cabeçalho Refresh e link), nunca um redirecionamento para a autorização: o form-action da CSP fica só com 'self' e valeria em cada salto (provedor e Google). Em produção, IDENTITY_PROVIDER_URL e MARKETPLACE_URL exigem https://."
     - "Provedor de identidade (#330): nenhum texto do painel liga a entrada com Google a marketplace; o marketplace não fornece login (ADR-019)."
-    - "Limite de tentativas: POST /entrar/google, 10 a cada 15 minutos por IP."
+    - "Limite de tentativas: POST /entrar/google, 10 a cada 15 minutos por IP; com IDENTITY_PROVIDER_ONLY, POST /entrar/google e POST /entrar/convite, 30 por minuto."
+    - "Nome do provedor (#414): IDENTITY_PROVIDER_NAME (padrão Google; vazia vale o padrão) entra no botão e em todo texto da entrada e de Minha conta, sempre com escape; nenhum texto novo escreve 'Google' fixo para o provedor."
+    - "accounts.account_id (o sub) é comparado byte a byte (COLLATE utf8mb4_bin, migração 0048): o sub diferencia maiúsculas, e a collation padrão do banco as ignora (#414)."
+    - "Entrada só pelo provedor (#414, ADR-003 revisão de 2026-12-15): ligada por IDENTITY_PROVIDER_ONLY, desligada por padrão; recusada com DEMO_MODE (a aplicação não inicia). A recusa é por padrão, numa lista do que passa: em /api/auth/*, só /api/auth/callback/marketplace (src/auth/fastify.ts); no plugin de /entrar, só PROVIDER_ONLY_ROUTES (src/routes/login.tsx). O resto responde 403 antes do CSRF e de ler o corpo. /instalar e as rotas dele respondem 404, inclusive a retomada; no modo de manutenção, o GET mostra a verificação do banco."
+    - "Dono pela configuração (#414): buildApp chama provisionProviderOwner (src/auth/provision.ts) na inicialização, fora do modo de manutenção. Num site sem a marca de instalação, cria o dono com IDENTITY_PROVIDER_OWNER_EMAIL, IDENTITY_PROVIDER_OWNER_SUB e IDENTITY_PROVIDER_OWNER_NAME, já vinculado e com o e-mail confirmado, na mesma transação da marca. Num site instalado, não muda ninguém."
+    - "Configuração incompleta na entrada só pelo provedor (#414): sem IDENTITY_PROVIDER_URL ou sem dono, o site público continua no ar, o log registra o erro e GET /entrar responde 503 com o que falta, sem formulário. Nenhuma outra forma de entrar abre."
+    - "Convite na entrada só pelo provedor (#414, src/auth/invite-link.ts): o e-mail leva /entrar/convite?token=<256 bits>; panel_invites guarda só o SHA-256, um por pessoa, com 7 dias. Reenviar troca o token e vale para quem não tem conta vinculada. Abrir o link não gasta o convite; POST /entrar/convite (CSRF) começa o vínculo por auth.api.startInvite (só de servidor). O convite é apagado de forma atômica na criação da conta (databaseHooks.account.create.before), e sem ele o vínculo é recusado; com o vínculo feito, o retorno abre a sessão. O e-mail informado pelo provedor não é comparado."
+    - "Na entrada só pelo provedor, ninguém se desvincula (#414): /painel/seguranca/google/desvincular volta com aviso, e Minha conta não mostra passkeys. Sessões abertas antes de ligar a opção continuam até vencer ou ser encerradas."
 
 # ─────────────────────────────────────────────────────────────────────────────
 # CATÁLOGO (ADR-006)
@@ -927,7 +939,7 @@ news:
 install_stats:
   status: implemented
   sources: "src/install-stats/: contract.ts (schema TypeBox fechado e faixas), consent.ts (escolha, id e chaves de app_settings), collect.ts (fatos do site lidos no envio), send.ts (reivindicação da semana, envio e último envio). Telas: passo final do /instalar (src/routes/installer.tsx), aviso único no Início (src/routes/panel/index.tsx) e /painel/estatisticas-anonimas (src/routes/panel/install-stats.tsx), com as views de src/views/install-stats.tsx."
-  configuration: "STATS_URL (https ou vazio; vazio desliga, qualquer que seja a escolha do dono) e INSTALL_METHOD (automatic, guided, manual ou docker, este definido pela imagem da instalação por Docker, ADR-020; ausente, vazio ou outro valor = unknown, sem impedir a inicialização). Contrato 1.1 (docker entrou na 1.1). STATS_URL começa vazio até o serviço do projeto existir."
+  configuration: "STATS_URL (https ou vazio; vazio desliga, qualquer que seja a escolha do dono) e INSTALL_METHOD (automatic, guided, manual ou docker, este definido pela imagem da instalação por Docker, ADR-020; ausente, vazio ou outro valor = unknown, sem impedir a inicialização). Contrato 1.1 (docker entrou na 1.1). Sem a variável, STATS_URL é PROJECT_SERVICE_URLS.STATS_URL (src/config.ts) com NODE_ENV production, e vazio em development e test (#434)."
   schema: "docs/api/install-stats/, JSON Schema gerado dos schemas TypeBox; teste falha se ficar diferente"
   rules:
     - "Opt-in: só o dono escolhe (requireOwner, CSRF), no passo final do /instalar ou no aviso único do Início para instalações que já existem, sem opção pré-marcada, e muda nas configurações. Sem a escolha 'Informar', nenhuma requisição sai (teste obrigatório)."
@@ -937,7 +949,7 @@ install_stats:
     - "Separadas da lista pública de imobiliárias (agency_directory, ADR-025 §5): nenhum id nem módulo em comum e ao menos 1 hora entre os envios, reservada por claimOutbound (src/net/outbound-gap.ts) antes da semana; sem a reserva, o envio fica para um acesso seguinte."
     - "As configurações mostram o JSON exato do último envio (data e resultado) e uma prévia do próximo. A escolha, o id e o último envio ficam em app_settings e não entram na exportação; a importação não os altera."
     - "Desligado nos testes por padrão (como o resumo semanal), com relógio e fetch injetáveis."
-    - "Com STATS_URL vazio, nem o passo do /instalar nem o aviso do Início aparecem; a página do dono continua e avisa que o envio está desligado."
+    - "Com STATS_URL vazio, ou com DEMO_MODE (que ignora o endereço, #434), nada sai, e nem o passo do /instalar nem o aviso do Início aparecem; a página do dono continua e avisa que o envio está desligado."
     - "Chaves em app_settings: install_stats.consent (escolha, id, UF), install_stats.send (semana reivindicada por compare-and-swap do valor) e install_stats.last (o JSON enviado, a data e o status). Desligar apaga o id, install_stats.send e install_stats.last; mudar só a UF mantém o id."
     - "A escolha é conferida de novo depois de ler os dados e antes de gravar o resultado: desligar no meio de um envio não recria o registro."
     - "Uma falha ao montar a prévia não derruba /painel/estatisticas-anonimas: a página abre sem a prévia, e o dono continua podendo desligar."
@@ -951,7 +963,7 @@ agency_directory:
   status: implemented
   implemented: "Contrato (#416, contract.ts), endereço público e gravação do aceite (#417, src/routes/agency-directory.ts, profile.ts e consent.ts), aviso e situação (#418, sync.ts) e a tela do dono em /painel/lista-de-imobiliarias (src/routes/panel/agency-directory.tsx e src/views/agency-directory.tsx), registrada só com AGENCY_DIRECTORY_URL e fora do DEMO_MODE."
   decision: ../../docs/adr/adr-025-lista-publica-de-imobiliarias.md
-  configuration: "AGENCY_DIRECTORY_URL (https sem querystring, ou vazio; vazio desliga: a opção não aparece, nada sai e o endereço público responde 404). Começa vazio e só ganha padrão com o serviço no ar, com a mudança nas notas da versão, em Configuração."
+  configuration: "AGENCY_DIRECTORY_URL (https sem querystring, ou vazio; vazio desliga: a opção não aparece, nada sai e o endereço público responde 404). Sem a variável, é PROJECT_SERVICE_URLS.AGENCY_DIRECTORY_URL (src/config.ts) com NODE_ENV production, e vazio em development e test (#434, test/project-service.test.ts). O padrão só faz a opção aparecer: o aceite continua sendo do dono."
   schema: "docs/api/agency-directory/, JSON Schema gerado dos schemas TypeBox (npm run agency-directory:schema); teste falha se ficar diferente"
   endpoints: "GET /.well-known/imobiliaria-aberta-directory (público; 404 sem o aceite)"
   rules:

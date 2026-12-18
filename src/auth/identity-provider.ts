@@ -7,6 +7,7 @@ import { accounts } from "../db/schema.js";
 
 /**
  * "Entrar com Google" pelo provedor de identidade (ADR-003 §6, issues #37 e #330).
+ * O nome "Google" é só o padrão: IDENTITY_PROVIDER_NAME o troca nas telas (#414).
  *
  * A instalação é cliente OpenID Connect de um provedor de identidade, que faz a
  * ponte com o Google. O fluxo é todo do plugin genericOAuth do Better Auth (PKCE,
@@ -52,19 +53,30 @@ export interface IdentityProviderSetting {
   issuer: string | null;
   /** true: veio de MARKETPLACE_URL, aceito só durante a transição (#330). */
   legacyName: boolean;
+  /** Nome do provedor no botão e nos textos. */
+  name: string;
+  /** Entrar só pelo provedor (#414): as outras formas de entrar são recusadas. */
+  only: boolean;
 }
+
+type IdentityProviderConfig = Pick<
+  Config,
+  "IDENTITY_PROVIDER_URL" | "MARKETPLACE_URL" | "IDENTITY_PROVIDER_NAME" | "IDENTITY_PROVIDER_ONLY"
+>;
 
 /**
  * IDENTITY_PROVIDER_URL, ou, vazia, MARKETPLACE_URL, o nome antigo da #37.
  * As duas vazias desligam a entrada com Google.
  */
-export function identityProviderSetting(
-  config: Pick<Config, "IDENTITY_PROVIDER_URL" | "MARKETPLACE_URL">,
-): IdentityProviderSetting {
+export function identityProviderSetting(config: IdentityProviderConfig): IdentityProviderSetting {
+  const shown = {
+    name: config.IDENTITY_PROVIDER_NAME.replace(/\s+/g, " ").trim() || "Google",
+    only: config.IDENTITY_PROVIDER_ONLY,
+  };
   const current = normalizeIssuer(config.IDENTITY_PROVIDER_URL);
-  if (current) return { issuer: current, legacyName: false };
+  if (current) return { issuer: current, legacyName: false, ...shown };
   const legacy = normalizeIssuer(config.MARKETPLACE_URL);
-  return { issuer: legacy, legacyName: legacy !== null };
+  return { issuer: legacy, legacyName: legacy !== null, ...shown };
 }
 
 export function clientMetadataUrl(baseUrl: string): string {

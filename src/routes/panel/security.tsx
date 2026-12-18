@@ -5,6 +5,7 @@ import { authHeaders, forwardSetCookies } from "../../auth/fastify.js";
 import {
   findGoogleAccount,
   IDENTITY_PROVIDER_ID,
+  type IdentityProviderSetting,
   unlinkGoogleAccount,
 } from "../../auth/identity-provider.js";
 import { describeUserAgent } from "../../auth/user-agent.js";
@@ -20,7 +21,7 @@ import type { Database } from "../../db/client.js";
 import { readDigestPreference } from "../../pending/digest.js";
 import { countDevices } from "../../push/devices.js";
 import type { SiteSettings } from "../../site/settings.js";
-import { GOOGLE_REDIRECT, sendExternalRedirect } from "../../views/external-redirect.js";
+import { identityProviderRedirect, sendExternalRedirect } from "../../views/external-redirect.js";
 import {
   ActionButton,
   CsrfField,
@@ -52,15 +53,18 @@ const removePasskey = (name: string | null): Confirmation => ({
   text: "Este aparelho não vai mais entrar com a passkey. Você pode cadastrar de novo depois.",
   confirmLabel: "Remover",
 });
-const UNLINK_GOOGLE: Confirmation = {
-  title: "Desvincular a conta Google?",
-  text: "Você deixa de entrar com Google na hora. As sessões já abertas continuam até você encerrá-las. Dá para vincular de novo depois.",
+const unlinkAccount = (provider: string): Confirmation => ({
+  title: `Desvincular a conta ${provider}?`,
+  text: `Você deixa de entrar com ${provider} na hora. As sessões já abertas continuam até você encerrá-las. Dá para vincular de novo depois.`,
   confirmLabel: "Desvincular",
   icon: "x-circle",
-};
+});
 
 /** Avisos depois de cada ação; a URL só carrega o código, nunca o texto. */
-const NOTICES: Record<string, NoticeMessage> = {
+const noticesFor = ({
+  name: provider,
+  only,
+}: IdentityProviderSetting): Record<string, NoticeMessage> => ({
   "resumo-ligado": ok("Você vai receber o resumo semanal toda segunda-feira."),
   "resumo-desligado": ok("Resumo semanal desligado."),
   "avisos-ligados": ok("Você vai receber por e-mail o aviso de cada contato novo."),
@@ -69,17 +73,25 @@ const NOTICES: Record<string, NoticeMessage> = {
   "passkey-cadastrada": ok("Passkey cadastrada neste aparelho."),
   "passkey-removida": ok("Passkey removida."),
   "nao-encontrado": err("Item não encontrado."),
-  "google-vinculado": ok("Conta vinculada. Você já pode entrar com Google pela tela de entrada."),
+  "google-vinculado": ok(
+    `Conta vinculada. Você já pode entrar com ${provider} pela tela de entrada.`,
+  ),
   "google-desvinculado": okKeep(
     "Conta desvinculada: ela não entra mais no painel. Se suspeitar de acesso indevido, saia de todas as sessões.",
   ),
   "google-sessao-antiga": err(
-    "Para vincular a conta, saia e entre de novo no painel: o vínculo exige uma entrada de menos de 1 dia.",
+    // Na entrada só pelo provedor, sair sem o vínculo deixaria a pessoa de fora (#414).
+    only
+      ? "O vínculo exige uma entrada de menos de 1 dia. Não saia do painel: peça ao dono do site um convite para vincular a conta."
+      : "Para vincular a conta, saia e entre de novo no painel: o vínculo exige uma entrada de menos de 1 dia.",
   ),
-  "google-ja-vinculado": err("Esta conta do Google já está vinculada a outro acesso do painel."),
+  "google-ja-vinculado": err(`Esta conta ${provider} já está vinculada a outro acesso do painel.`),
   "google-erro": err("Não foi possível vincular a conta. Tente de novo."),
-  "google-indisponivel": err("A entrada com Google não respondeu. Tente de novo mais tarde."),
-};
+  "google-indisponivel": err(`A entrada com ${provider} não respondeu. Tente de novo mais tarde.`),
+  "google-obrigatorio": err(
+    `Este painel só abre com a conta ${provider}: sem o vínculo, você ficaria de fora.`,
+  ),
+});
 
 /** Vincular uma forma de entrar exige sessão recente, como cadastrar passkey (ADR-003 §5). */
 const FRESH_SESSION_MS = 24 * 60 * 60 * 1000;
@@ -112,8 +124,8 @@ export interface SecurityOptions {
   db: Database;
   auth: Auth;
   site: SiteSettings;
-  /** "Entrar com Google" pelo provedor de identidade (#37, #330). */
-  identityProvider: boolean;
+  /** "Entrar com Google" pelo provedor de identidade (#37, #330), ou só por ele (#414). */
+  identityProvider: IdentityProviderSetting;
 }
 
 /**
@@ -125,7 +137,12 @@ export const securityRoutes: FastifyPluginAsyncTypebox<SecurityOptions> = async 
   app,
   { db, auth, site, identityProvider },
 ) => {
-  const back = (aviso: keyof typeof NOTICES) => `/painel/seguranca?aviso=${aviso}`;
+  const { name: providerName, only: providerOnly } = identityProvider;
+  const providerEnabled = identityProvider.issuer !== null;
+  const notices = noticesFor(identityProvider);
+  const unlinkConfirmation = unlinkAccount(providerName);
+  const redirectTexts = identityProviderRedirect(providerName);
+  const back = (aviso: string) => `/painel/seguranca?aviso=${aviso}`;
 
   app.get("/", { schema: { querystring: SecurityQuery } }, async (request, reply) => {
     const { user, session } = panelOf(request);
@@ -144,7 +161,7 @@ export const securityRoutes: FastifyPluginAsyncTypebox<SecurityOptions> = async 
         ? "google-ja-vinculado"
         : "google-erro"
       : request.query.aviso;
-    const notice = noticeFor(NOTICES, code);
+    const notice = noticeFor(notices, code);
 
     const shell = panelShell(request, reply, identity.name);
     const csrf = shell.csrf;
@@ -190,51 +207,56 @@ export const securityRoutes: FastifyPluginAsyncTypebox<SecurityOptions> = async 
           </span>
         </a>
 
-        <Section title="Suas passkeys">
-          <p class="small t2">
-            A passkey usa a digital, o rosto ou o PIN do aparelho. É o jeito mais seguro de entrar.
-          </p>
-          {myPasskeys.length === 0 ? (
-            <div class="alert alert-warn" role="status">
-              <Icon name="alert" />
-              <span>
-                <b>Atenção.</b> Nenhuma passkey cadastrada: você só entra pelo link por e-mail ou
-                enquanto esta sessão durar.
-              </span>
-            </div>
-          ) : (
-            <ul class="list">
-              {myPasskeys.map((item) => (
-                <li>
-                  <Icon name="shield" />
-                  <span class="grow">
-                    <b safe>{item.name ?? "Passkey"}</b>
-                    <span class="small t2" safe>
-                      {` · cadastrada em ${formatDate(item.createdAt)}${item.backedUp ? " · sincronizada" : ""}`}
+        {providerOnly ? (
+          ""
+        ) : (
+          <Section title="Suas passkeys">
+            <p class="small t2">
+              A passkey usa a digital, o rosto ou o PIN do aparelho. É o jeito mais seguro de
+              entrar.
+            </p>
+            {myPasskeys.length === 0 ? (
+              <div class="alert alert-warn" role="status">
+                <Icon name="alert" />
+                <span>
+                  <b>Atenção.</b> Nenhuma passkey cadastrada: você só entra pelo link por e-mail ou
+                  enquanto esta sessão durar.
+                </span>
+              </div>
+            ) : (
+              <ul class="list">
+                {myPasskeys.map((item) => (
+                  <li>
+                    <Icon name="shield" />
+                    <span class="grow">
+                      <b safe>{item.name ?? "Passkey"}</b>
+                      <span class="small t2" safe>
+                        {` · cadastrada em ${formatDate(item.createdAt)}${item.backedUp ? " · sincronizada" : ""}`}
+                      </span>
                     </span>
-                  </span>
-                  <ConfirmLink
-                    {...removePasskey(item.name)}
-                    href={`/painel/seguranca/passkeys/${item.id}/excluir`}
-                    action={`/painel/seguranca/passkeys/${item.id}/remover`}
-                    csrf={csrf}
-                    label="Remover"
-                  />
-                </li>
-              ))}
-            </ul>
-          )}
-          <form data-passkey-register class="row passkey-form">
-            <label class="field grow">
-              <span class="label">Nome do aparelho</span>
-              <input class="input" name="name" maxlength="60" placeholder="Celular" />
-            </label>
-            <button type="submit" class="btn btn-primary">
-              Cadastrar passkey neste aparelho
-            </button>
-            <p data-passkey-status role="status"></p>
-          </form>
-        </Section>
+                    <ConfirmLink
+                      {...removePasskey(item.name)}
+                      href={`/painel/seguranca/passkeys/${item.id}/excluir`}
+                      action={`/painel/seguranca/passkeys/${item.id}/remover`}
+                      csrf={csrf}
+                      label="Remover"
+                    />
+                  </li>
+                ))}
+              </ul>
+            )}
+            <form data-passkey-register class="row passkey-form">
+              <label class="field grow">
+                <span class="label">Nome do aparelho</span>
+                <input class="input" name="name" maxlength="60" placeholder="Celular" />
+              </label>
+              <button type="submit" class="btn btn-primary">
+                Cadastrar passkey neste aparelho
+              </button>
+              <p data-passkey-status role="status"></p>
+            </form>
+          </Section>
+        )}
 
         <Section title="Suas sessões">
           <ul class="list">
@@ -271,33 +293,40 @@ export const securityRoutes: FastifyPluginAsyncTypebox<SecurityOptions> = async 
           />
         </Section>
 
-        {identityProvider || google ? (
-          <Section title="Entrar com Google" id="google">
+        {providerEnabled || google ? (
+          <Section title={`Entrar com ${providerName}`} id="google">
             {google ? (
               <>
                 <p class="small t2" data-google-linked safe>
-                  {`Sua conta Google está vinculada desde ${formatDate(google.createdAt)}: você entra com Google pela tela de entrada. A passkey e o link por e-mail continuam valendo.`}
+                  {providerOnly
+                    ? `Sua conta ${providerName} está vinculada desde ${formatDate(google.createdAt)}: é com ela que você entra neste painel.`
+                    : `Sua conta ${providerName} está vinculada desde ${formatDate(google.createdAt)}: você entra com ${providerName} pela tela de entrada. A passkey e o link por e-mail continuam valendo.`}
                 </p>
-                <div class="row">
-                  <ConfirmLink
-                    {...UNLINK_GOOGLE}
-                    href={GOOGLE_UNLINK_PATH}
-                    action={GOOGLE_UNLINK_PATH}
-                    csrf={csrf}
-                    label="Desvincular"
-                  />
-                </div>
+                {providerOnly ? (
+                  ""
+                ) : (
+                  <div class="row">
+                    <ConfirmLink
+                      {...unlinkConfirmation}
+                      href={GOOGLE_UNLINK_PATH}
+                      action={GOOGLE_UNLINK_PATH}
+                      csrf={csrf}
+                      label="Desvincular"
+                    />
+                  </div>
+                )}
               </>
             ) : (
               <>
-                <p class="small t2">
-                  Vincule sua conta Google para entrar com ela pela tela de entrada. A passkey e o
-                  link por e-mail continuam valendo.
+                <p class="small t2" safe>
+                  {providerOnly
+                    ? `Vincule sua conta ${providerName} agora: este painel só abre com ela, e sem o vínculo você não entra de novo quando esta sessão terminar.`
+                    : `Vincule sua conta ${providerName} para entrar com ela pela tela de entrada. A passkey e o link por e-mail continuam valendo.`}
                 </p>
                 <form method="post" action={GOOGLE_LINK_PATH} class="inline">
                   <CsrfField token={csrf} />
-                  <button type="submit" class="btn btn-secondary btn-sm">
-                    Vincular conta Google
+                  <button type="submit" class="btn btn-secondary btn-sm" safe>
+                    {`Vincular conta ${providerName}`}
                   </button>
                 </form>
               </>
@@ -382,7 +411,7 @@ export const securityRoutes: FastifyPluginAsyncTypebox<SecurityOptions> = async 
   // Os caminhos antigos, /painel/seguranca/marketplace/*, redirecionam para os novos:
   // 308 no POST, que o navegador repete com o mesmo corpo e o CSRF; 301 no GET.
 
-  if (identityProvider) {
+  if (providerEnabled) {
     // Vincular: o Better Auth guarda a sessão no state e, no retorno, liga a conta
     // Google a esta pessoa. Exige sessão recente, como a passkey.
     app.post("/google/vincular", { schema: { body: CsrfBody } }, async (request, reply) => {
@@ -403,10 +432,10 @@ export const securityRoutes: FastifyPluginAsyncTypebox<SecurityOptions> = async 
         });
         forwardSetCookies(reply, result.headers);
         if (result.response.url) {
-          return sendExternalRedirect(reply, result.response.url, GOOGLE_REDIRECT);
+          return sendExternalRedirect(reply, result.response.url, redirectTexts);
         }
       } catch (error) {
-        request.log.warn({ err: error }, "vínculo com o Google indisponível");
+        request.log.warn({ err: error }, "vínculo com o provedor de identidade indisponível");
       }
       return reply.redirect(back("google-indisponivel"), 303);
     });
@@ -416,7 +445,9 @@ export const securityRoutes: FastifyPluginAsyncTypebox<SecurityOptions> = async 
   }
 
   // Desvincular vale mesmo com a entrada com Google desligada, para limpar um vínculo antigo.
+  // Na entrada só pelo provedor (#414), não: a pessoa ficaria sem como entrar.
   app.get("/google/desvincular", async (request, reply) => {
+    if (providerOnly) return reply.redirect(back("google-obrigatorio"), 303);
     if (!(await findGoogleAccount(db, panelOf(request).user.id))) {
       return reply.redirect(back("nao-encontrado"), 303);
     }
@@ -424,7 +455,7 @@ export const securityRoutes: FastifyPluginAsyncTypebox<SecurityOptions> = async 
     const html = await (
       <PanelPage shell={shell} title="Desvincular conta" current="conta">
         <ConfirmContent
-          {...UNLINK_GOOGLE}
+          {...unlinkConfirmation}
           action={GOOGLE_UNLINK_PATH}
           csrf={shell.csrf}
           cancelHref="/painel/seguranca"
@@ -435,8 +466,9 @@ export const securityRoutes: FastifyPluginAsyncTypebox<SecurityOptions> = async 
   });
 
   app.post("/google/desvincular", { schema: { body: CsrfBody } }, async (request, reply) => {
+    if (providerOnly) return reply.redirect(back("google-obrigatorio"), 303);
     const removed = await unlinkGoogleAccount(db, panelOf(request).user.id);
-    if (removed) request.log.info("painel: conta Google desvinculada");
+    if (removed) request.log.info("painel: conta do provedor desvinculada");
     return reply.redirect(back(removed ? "google-desvinculado" : "nao-encontrado"), 303);
   });
   app.get("/marketplace/desvincular", async (_request, reply) =>
