@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.15.0](https://github.com/angelojrp/imobiliaria-aberta/compare/v0.14.0...v0.15.0) (2026-12-18)
+
+
+### Manutenção
+
+* libera a versão 0.15.0 ([2871f8c](https://github.com/angelojrp/imobiliaria-aberta/commit/2871f8c14ef49b0b5ebf77eb8dc28ca3c1dc3e8b))
+
 ## [0.14.0](https://github.com/angelojrp/imobiliaria-aberta/compare/v0.13.0...v0.14.0) (2026-12-18)
 
 
