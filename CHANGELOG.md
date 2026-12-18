@@ -1,5 +1,20 @@
 # Changelog
 
+## [0.14.0](https://github.com/angelojrp/imobiliaria-aberta/compare/v0.13.0...v0.14.0) (2026-12-18)
+
+
+### Novidades
+
+* **auth:** permite entrar no painel só pelo provedor de identidade ([ed401ed](https://github.com/angelojrp/imobiliaria-aberta/commit/ed401ed03adc7964a25540c221ab1c499adde17f))
+* **auth:** permite entrar no painel só pelo provedor de identidade ([87a8fad](https://github.com/angelojrp/imobiliaria-aberta/commit/87a8faddc1928ba64219e74dc972ad0f57072e0c)), closes [#414](https://github.com/angelojrp/imobiliaria-aberta/issues/414)
+* **config:** liga por padrão a lista de imobiliárias e as estatísticas anônimas ([9a1bd04](https://github.com/angelojrp/imobiliaria-aberta/commit/9a1bd042898449787a9aed133d1034fcca531cb9))
+* **config:** oferece a lista de imobiliárias e as estatísticas anônimas sem criar variáveis ([f6807a8](https://github.com/angelojrp/imobiliaria-aberta/commit/f6807a837aa2443edb5c13471aba96f1c251469d)), closes [#434](https://github.com/angelojrp/imobiliaria-aberta/issues/434)
+
+
+### Correções
+
+* **security:** diferencia maiúsculas no identificador da conta do provedor de identidade ([d0e0d7d](https://github.com/angelojrp/imobiliaria-aberta/commit/d0e0d7d44d391e341a0e9f84270b4a0350f7307b)), closes [#414](https://github.com/angelojrp/imobiliaria-aberta/issues/414)
+
 ## [0.13.0](https://github.com/angelojrp/imobiliaria-aberta/compare/v0.12.0...v0.13.0) (2026-12-13)
 
 
