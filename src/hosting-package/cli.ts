@@ -253,7 +253,8 @@ async function run(args: string[]): Promise<number> {
       const keys = [...new Set(references.map((item) => item.key))];
       const missing: string[] = [];
       for (const key of keys) {
-        const data = await storage.get(key).catch(() => null);
+        // null só quando a mídia não existe; erro de permissão ou de rede interrompe a cópia.
+        const data = await storage.get(key);
         if (data) await writeFile(join(target, key), data);
         else missing.push(key);
       }

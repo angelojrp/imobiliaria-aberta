@@ -278,12 +278,15 @@ create() {
   echo "Copiando as mídias e gerando o manifesto..." >&2
   want_print=0
   [ -z "$print" ] || want_print=1
-  docker compose run --rm --no-deps -T --user "$uidgid" -v "$work:/work" -e WANT_PRINT="$want_print" \
-    app sh -c "
+  # Como root: as mídias são do usuário da aplicação, só com leitura para ele
+  # (0640). No fim, a pasta de trabalho passa para quem rodou o comando.
+  docker compose run --rm --no-deps -T --user 0:0 -v "$work:/work" -e WANT_PRINT="$want_print" \
+    -e OWNER="$uidgid" app sh -c "
     node $cli snapshot /work/snapshot.json &&
     node $cli copy-media /work/pkg &&
     node $cli manifest /work/pkg /work/snapshot.json &&
-    if [ \"\$WANT_PRINT\" = 1 ]; then node $cli fingerprint /work/fingerprint.json; fi"
+    if [ \"\$WANT_PRINT\" = 1 ]; then node $cli fingerprint /work/fingerprint.json; fi &&
+    chown -R \"\$OWNER\" /work"
   umask 077
   tar -C "$work/pkg" -czf "$output" manifest.json database.sql README.md media
   [ -z "$print" ] || cp "$work/fingerprint.json" "$print"
