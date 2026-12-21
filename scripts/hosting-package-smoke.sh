@@ -130,6 +130,16 @@ rehash() {
     node dist/hosting-package/cli.js rehash /pkg
 }
 
+# A comparação pedida com um retrato ilegível reprova, em vez de sumir do relatório.
+printf '{"engine":' >retrato-cortado.json
+if sh "$tool" verify pacote.tar.gz --image "$image" --reference "$image" --origin retrato-cortado.json \
+  --report r-retrato >/dev/null; then
+  fail "o pacote foi aprovado com um retrato da origem ilegível."
+fi
+grep -qF "Não foi possível comparar com o retrato da origem" r-retrato/report.md ||
+  fail "o relatório não diz que a comparação não rodou."
+echo "Reprovado como esperado: retrato da origem ilegível."
+
 # 3. Uma foto a menos.
 mutated sem-foto
 photo=$(echo 'SELECT storage_key FROM property_photos ORDER BY storage_key LIMIT 1' | sql)

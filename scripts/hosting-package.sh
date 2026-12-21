@@ -212,6 +212,10 @@ verify() {
   if [ -n "$origin" ]; then
     cp "$origin" "$work/origin.json"
     run_cli compare /work/origin.json /work/out/fingerprint.json /work/out >/dev/null || true
+    # Pedida e sem resultado (retrato ilegível ou fora do formato): reprova.
+    [ -f "$out/check-comparison.json" ] ||
+      shell_check comparison "Comparação com a origem" \
+        "Não foi possível comparar com o retrato da origem: o arquivo não é um fingerprint.json do verificador."
   fi
 
   # 5. O site sobe com o pacote, com uma chave nova, e aplica as migrações que faltam.
