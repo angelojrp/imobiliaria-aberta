@@ -108,6 +108,19 @@ jobs:
           ref: ${{ env.REF }}
       - name: Montar e testar a imagem
         run: make docker-smoke IMAGE=imobiliaria-aberta:release
+      # Pacote de mudança (ADR-027): o pacote da imagem com dados fictícios passa
+      # no verificador e os alterados são reprovados. O de MySQL vai para a release:
+      # ele carrega também no MariaDB 11.4, e o do MariaDB não carrega no MySQL.
+      - name: Pacote de mudança
+        run: |
+          PACKAGE_OUT="$RUNNER_TEMP/pacote" sh scripts/hosting-package-smoke.sh imobiliaria-aberta:release mysql:8.4
+          sh scripts/hosting-package-smoke.sh imobiliaria-aberta:release mariadb:11.4
+      - uses: actions/upload-artifact@v4
+        with:
+          name: pacote-de-exemplo
+          path: ${{ runner.temp }}/pacote/
+          if-no-files-found: error
+          retention-days: 14
       - if: env.TAG != ''
         uses: docker/setup-qemu-action@v3
       - if: env.TAG != ''
@@ -150,6 +163,10 @@ jobs:
         with:
           name: zip
           path: dist
+      - uses: actions/download-artifact@v4
+        with:
+          name: pacote-de-exemplo
+          path: pacote
       - name: Conferir a release
         run: |
           if [ "$(gh release view "$TAG" --json isDraft --jq .isDraft)" != true ]; then
@@ -170,6 +187,11 @@ jobs:
       - name: Anexar e publicar
         run: |
           gh release upload "$TAG" dist/*.zip --clobber
+          # Verificador e pacote de exemplo do pacote de mudança (ADR-027).
+          cp pacote/pacote.tar.gz "pacote/pacote-de-exemplo-$TAG.tar.gz"
+          cp pacote/relatorio.md "pacote/relatorio-do-pacote-de-exemplo-$TAG.md"
+          gh release upload "$TAG" scripts/hosting-package.sh \
+            "pacote/pacote-de-exemplo-$TAG.tar.gz" "pacote/relatorio-do-pacote-de-exemplo-$TAG.md" --clobber
           gh release edit "$TAG" --notes-file "$RUNNER_TEMP/notas.md"
           gh release edit "$TAG" --draft=false --latest
       # O caminho automático do wizard pede à hospedagem que clone esta branch

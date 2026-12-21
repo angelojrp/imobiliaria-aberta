@@ -32,3 +32,4 @@ Os ADRs registram **por que** uma regra existe. A regra vigente fica no [bluepri
 | [ADR-024 · Destinos de divulgação: vários portais e seleção por destino](adr-024-destinos-de-divulgacao.md) | backend | Proposto · vários portais implementados na #320, seleção por destino nos feeds na #398, a tela Portais e marketplaces na #321, a exportação e a importação na #399 e a escolha na tela de cada destino na #400 |
 | [ADR-025 · Lista pública de imobiliárias](adr-025-lista-publica-de-imobiliarias.md) | backend | Proposto · implementado nas issues #416, #417 e #418 |
 | [ADR-026 · Ofertas a agentes de IA por marketplaces](adr-026-ofertas-a-agentes-por-marketplaces.md) | backend | Proposto · especificação na issue #401, instalação na #402 e na #302 |
+| [ADR-027 · Pacote de mudança de hospedagem](adr-027-pacote-de-mudanca-de-hospedagem.md) | transversal | Proposto · especificação, verificador e teste no CI na issue #459; primeira homologação pendente |

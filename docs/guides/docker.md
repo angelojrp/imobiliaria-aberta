@@ -191,9 +191,29 @@ docker compose up -d --wait
 docker compose exec -T app tar xzf - -C /data/media < fotos-AAAA-MM-DD.tar.gz
 ```
 
-Aponte o domínio para o servidor novo antes de abrir o site: as passkeys continuam valendo porque ficam vinculadas ao domínio, e não ao servidor. Com outro `AUTH_SECRET`, todos precisam entrar de novo e o e-mail de envio do painel precisa ser configurado outra vez.
+Aponte o domínio para o servidor novo antes de abrir o site: as passkeys continuam valendo porque ficam vinculadas ao domínio, e não ao servidor. Com outro `AUTH_SECRET`, todos precisam entrar de novo e o e-mail de envio do painel precisa ser configurado outra vez. Com outro domínio, o dono entra pelo [link de acesso gerado no servidor](#mudar-de-hospedagem).
 
 O CI do projeto roda esses comandos de backup e restauração a cada mudança, numa instalação zerada ([`scripts/docker-smoke.sh`](../../scripts/docker-smoke.sh)).
+
+## Mudar de hospedagem
+
+Para levar o site inteiro a outro servidor ou a uma hospedagem que entrega o site pronto, gere o [pacote de mudança](../api/hosting-package/README.md): o banco completo, as fotos, o manifesto e as instruções num arquivo só. Baixe o script da versão instalada (ou de uma mais nova) e rode na pasta do `docker-compose.yml`:
+
+```sh
+cd /opt/imobiliaria-aberta
+curl -fsSLO https://github.com/angelojrp/imobiliaria-aberta/releases/latest/download/hosting-package.sh
+sh hosting-package.sh create pacote-$(date +%F).tar.gz
+```
+
+A aplicação para durante a cópia, por alguns segundos, e volta sozinha. O pacote tem dados de clientes: guarde-o como o backup. Antes de levar, confira-o com `sh hosting-package.sh verify pacote-AAAA-MM-DD.tar.gz`, que sobe uma cópia do site com ele, sem saída para a internet, e grava o relatório em `relatorio-pacote/`.
+
+No destino, siga o `README.md` do pacote. Se o endereço do site mudar, a passkey não vale mais: gere no servidor novo um link de acesso de uso único, que vale por 15 minutos, e cadastre uma passkey nova em **Segurança**:
+
+```sh
+docker compose exec app node dist/auth/owner-link.js dono@exemplo.com.br
+```
+
+O `AUTH_SECRET` não vai no pacote. Leve o do `.env` para manter o e-mail de envio do painel, os avisos no celular e os endereços dos feeds dos portais; com outro, o `README.md` do pacote diz o que refazer.
 
 ## Problemas comuns
 
