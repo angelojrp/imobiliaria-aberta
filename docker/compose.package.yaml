@@ -1,0 +1,24 @@
+# Ajustes do teste do pacote de mudança (scripts/hosting-package-smoke.sh) sobre o
+# docker-compose.yml de produção: a imagem montada no CI, o banco da matriz e os
+# dados fictícios do site de demonstração (demo/, copiado ao lado), sem o proxy.
+services:
+  app:
+    image: ${SMOKE_IMAGE:?informe a imagem a testar}
+    environment:
+      DEMO_MODE: "true"
+      # O teste não fala com os serviços do projeto.
+      STATS_URL: ""
+      AGENCY_DIRECTORY_URL: ""
+      UPDATE_CHECK_URL: ""
+    volumes:
+      - ./demo:/app/demo:ro
+
+  db:
+    image: ${SMOKE_DB_IMAGE:-mysql:8.4}
+    healthcheck:
+      # mysqladmin (MySQL) ou mariadb-admin (MariaDB), conforme a imagem.
+      test:
+        - CMD-SHELL
+        - >-
+          (command -v mysqladmin >/dev/null && mysqladmin ping -h 127.0.0.1 -u"$$MYSQL_USER" -p"$$MYSQL_PASSWORD" --silent)
+          || mariadb-admin ping -h 127.0.0.1 -u"$$MYSQL_USER" -p"$$MYSQL_PASSWORD" --silent

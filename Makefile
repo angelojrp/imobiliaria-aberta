@@ -5,6 +5,8 @@
 COMPOSE ?= docker compose -f compose.dev.yaml
 # Imagem de produção montada por make docker-build e testada por make docker-smoke.
 IMAGE ?= imobiliaria-aberta:local
+# Banco do teste do pacote de mudança (make hosting-package-smoke): mysql:8.4 ou mariadb:11.4.
+PACKAGE_DB_IMAGE ?= mysql:8.4
 RUN = $(COMPOSE) run --rm app
 RUN_NODB = $(COMPOSE) run --rm --no-deps app
 # Sem TTY, para receber pela entrada padrão os dados do git extraídos no host.
@@ -17,7 +19,7 @@ COMMIT_RANGE ?= origin/develop..HEAD
 export HOST_UID ?= $(shell id -u)
 export HOST_GID ?= $(shell id -g)
 
-.PHONY: env install up down migrate typecheck lint xss test build require-check license-check version-check variables-check variables-guide commit-check release-notes docs-check verify docker-build docker-smoke shell clean
+.PHONY: env install up down migrate typecheck lint xss test build require-check license-check version-check variables-check variables-guide commit-check release-notes docs-check verify docker-build docker-smoke hosting-package-smoke shell clean
 
 env: ## Cria .env a partir de .env.example, sem sobrescrever
 	@test -f .env || cp .env.example .env
@@ -83,6 +85,9 @@ docker-build: ## Monta a imagem de produção (Dockerfile) como IMAGE
 
 docker-smoke: docker-build ## Sobe o docker-compose.yml de produção com IMAGE e confere HTTPS, /instalar e volumes
 	sh scripts/docker-smoke.sh $(IMAGE)
+
+hosting-package-smoke: docker-build ## Gera o pacote de mudança com IMAGE e PACKAGE_DB_IMAGE e confere o verificador
+	sh scripts/hosting-package-smoke.sh $(IMAGE) $(PACKAGE_DB_IMAGE)
 
 shell: env
 	$(RUN) bash

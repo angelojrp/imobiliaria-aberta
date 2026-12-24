@@ -1,10 +1,10 @@
 # ADR-003 — Autenticação do painel
 
-- **Status:** Aceito · biblioteca escolhida (Better Auth) e implementada em 2026-11-28 (ver *Decisão*, item 4, e *Prova da biblioteca*) · revisado em 2026-11-30: SMTP opcional, passkey do dono no instalador e e-mail de envio configurado pelo painel (ver *Revisão de 2026-11-30*) · revisado em 2026-12-01: papel de corretor (ver *Revisão de 2026-12-01*) · atualizado em 2026-12-03: "Entrar com Google" pelo marketplace, proposta em revisão (ver *Atualização — Entrar com Google pelo provedor de identidade (#37)*) · atualizado em 2026-12-09: a entrada com Google passa ao provedor de identidade, separado do marketplace (ver *Revisão de 2026-12-09*) · revisado em 2026-12-10: código no e-mail do link, para o painel instalado (ver *Revisão de 2026-12-10*) · revisado em 2026-12-15: entrada só pelo provedor de identidade, opcional, proposta em revisão (ver *Revisão de 2026-12-15*)
+- **Status:** Aceito · biblioteca escolhida (Better Auth) e implementada em 2026-11-28 (ver *Decisão*, item 4, e *Prova da biblioteca*) · revisado em 2026-11-30: SMTP opcional, passkey do dono no instalador e e-mail de envio configurado pelo painel (ver *Revisão de 2026-11-30*) · revisado em 2026-12-01: papel de corretor (ver *Revisão de 2026-12-01*) · atualizado em 2026-12-03: "Entrar com Google" pelo marketplace, proposta em revisão (ver *Atualização — Entrar com Google pelo provedor de identidade (#37)*) · atualizado em 2026-12-09: a entrada com Google passa ao provedor de identidade, separado do marketplace (ver *Revisão de 2026-12-09*) · revisado em 2026-12-10: código no e-mail do link, para o painel instalado (ver *Revisão de 2026-12-10*) · revisado em 2026-12-15: entrada só pelo provedor de identidade, opcional, proposta em revisão (ver *Revisão de 2026-12-15*) · revisado em 2026-12-21: link de acesso do dono gerado no servidor, depois da mudança de hospedagem (ver *Revisão de 2026-12-21*)
 - **Data:** 2026-11-28
 - **Deciders:** angelojrp (dono do produto)
 - **Escopo:** backend
-- **Relacionado:** [ADR-001](adr-001-instalacao-individual.md), [ADR-002](adr-002-stack-da-aplicacao.md), [ADR-004](adr-004-conexao-com-o-marketplace.md), issues [#10](https://github.com/angelojrp/imobiliaria-aberta/issues/10), [#37](https://github.com/angelojrp/imobiliaria-aberta/issues/37), [#139](https://github.com/angelojrp/imobiliaria-aberta/issues/139), [#106](https://github.com/angelojrp/imobiliaria-aberta/issues/106) e [#107](https://github.com/angelojrp/imobiliaria-aberta/issues/107), [ADR-009](adr-009-wizard-de-instalacao.md), [ADR-019](adr-019-conexao-a-marketplaces-por-oauth.md), issue [#330](https://github.com/angelojrp/imobiliaria-aberta/issues/330), [ADR-021](adr-021-painel-instalavel.md), issue [#233](https://github.com/angelojrp/imobiliaria-aberta/issues/233), issue [#414](https://github.com/angelojrp/imobiliaria-aberta/issues/414), [blueprint-backend.yaml](../../architecture/blueprint/blueprint-backend.yaml), [handbook backend · segurança](../../architecture/handbook/handbook-backend.md#7-checklist-de-segurança)
+- **Relacionado:** [ADR-001](adr-001-instalacao-individual.md), [ADR-002](adr-002-stack-da-aplicacao.md), [ADR-004](adr-004-conexao-com-o-marketplace.md), issues [#10](https://github.com/angelojrp/imobiliaria-aberta/issues/10), [#37](https://github.com/angelojrp/imobiliaria-aberta/issues/37), [#139](https://github.com/angelojrp/imobiliaria-aberta/issues/139), [#106](https://github.com/angelojrp/imobiliaria-aberta/issues/106) e [#107](https://github.com/angelojrp/imobiliaria-aberta/issues/107), [ADR-009](adr-009-wizard-de-instalacao.md), [ADR-019](adr-019-conexao-a-marketplaces-por-oauth.md), issue [#330](https://github.com/angelojrp/imobiliaria-aberta/issues/330), [ADR-021](adr-021-painel-instalavel.md), issue [#233](https://github.com/angelojrp/imobiliaria-aberta/issues/233), issue [#414](https://github.com/angelojrp/imobiliaria-aberta/issues/414), [ADR-027](adr-027-pacote-de-mudanca-de-hospedagem.md), issue [#459](https://github.com/angelojrp/imobiliaria-aberta/issues/459), [blueprint-backend.yaml](../../architecture/blueprint/blueprint-backend.yaml), [handbook backend · segurança](../../architecture/handbook/handbook-backend.md#7-checklist-de-segurança)
 
 ---
 
@@ -306,3 +306,30 @@ Proposta para revisão no PR da #414.
 - **Convite encaminhado.** Quem tiver o link antes da pessoa convidada fica com o acesso dela. Mitigação: prazo, uso único, aviso no e-mail e remoção do acesso pelo dono. É o mesmo risco do link de acesso por e-mail.
 - **Sessões anteriores à opção.** Uma sessão aberta por passkey ou link continua até vencer. O dono pode encerrá-las em Equipe e usuários.
 - **Desligamento no login central.** Impede entradas novas, mas não encerra a sessão aberta no site (7 dias, renovada com o uso). O dono encerra as sessões ou remove o acesso.
+
+## Revisão de 2026-12-21
+
+### Link de acesso do dono gerado no servidor ([#459](https://github.com/angelojrp/imobiliaria-aberta/issues/459))
+
+Decidido pelo mantenedor na #459, junto com o [pacote de mudança de hospedagem](adr-027-pacote-de-mudanca-de-hospedagem.md#6-acesso-do-dono-no-site-novo).
+
+**O que mudou:** um comando no servidor, `node dist/auth/owner-link.js <e-mail do dono>`, mostra no terminal um link de acesso de uso único para o dono. Na instalação por Docker: `docker compose exec app node dist/auth/owner-link.js dono@exemplo.com.br`.
+
+**Por quê:** a passkey fica presa ao domínio do `BASE_URL`. Depois de levar o site a outro endereço, como quando o corretor usava um endereço da hospedagem antiga, nenhuma passkey vale, e sem e-mail de envio o dono não entra.
+
+**Como:**
+
+- **O mesmo link do e-mail.** O comando pede o link ao Better Auth pelo mesmo caminho do "Receber link por e-mail": token guardado só como hash, 15 minutos de validade, uso único e a página de confirmação antes de gastar o token. Em vez de ir para o e-mail, o link vai para o terminal, e a entrada leva a **Segurança**, onde o dono cadastra a passkey nova e apaga as do endereço antigo.
+- **Só para o dono.** O e-mail precisa ser de alguém com o papel de dono. Assistentes e corretores recebem um convite novo do dono.
+- **Quem pode rodar.** Quem tem acesso ao servidor e às variáveis do site já tem o banco e a chave: o comando não dá a ninguém um acesso que ele já não tenha, e não abre nenhuma página nova.
+- **Entrada só pelo provedor de identidade.** Com `IDENTITY_PROVIDER_ONLY`, o comando recusa: o link não vale nesse modo, e a conta do provedor não é presa ao domínio.
+
+**Alternativas consideradas:**
+
+- *Reabrir o `/instalar` com o `INSTALL_CODE` por uma variável:* rejeitada pelo mantenedor. A página ficaria pública enquanto a variável estivesse ligada.
+- *Exigir o e-mail de envio no site novo:* rejeitada como única saída. O e-mail de envio é opcional; ele continua valendo para a hospedagem sem terminal.
+
+**Riscos:**
+
+- **Link copiado do terminal por outra pessoa.** Mitigação: 15 minutos, uso único e o aviso de não enviar o link. Quem vê o terminal do servidor já tem acesso ao banco.
+

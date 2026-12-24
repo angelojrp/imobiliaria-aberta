@@ -14,7 +14,7 @@ Cada corretor roda a própria instalação ([ADR-001](adr-001-instalacao-individ
 
 ### O que existe hoje (e por que não basta)
 
-O feed do marketplace (#27) e o feed VRSync (#174) levam só o que o anúncio do site mostra: ofertas publicadas, localização cortada pela precisão e campos públicos. Eles não servem para levar o site inteiro, que tem rascunhos, endereço exato, campos internos, equipe e identidade. O backup da hospedagem copia o banco e a pasta de fotos, mas depende do mesmo banco e da mesma versão, e o corretor não consegue abri-lo.
+O feed do marketplace (#27) e o feed VRSync (#174) levam só o que o anúncio do site mostra: ofertas publicadas, localização cortada pela precisão e campos públicos. Eles não servem para levar o site inteiro, que tem rascunhos, endereço exato, campos internos, equipe e identidade. O backup da hospedagem copia o banco e a pasta de fotos, mas depende do mesmo banco e da mesma versão, e o corretor não consegue abri-lo. Para levar o site inteiro entre hospedagens, o [pacote de mudança](adr-027-pacote-de-mudanca-de-hospedagem.md) (#459) padroniza essa cópia.
 
 O [mapeamento VRSync e RESO](../research/vrsync-reso-mapping.md#questões-em-aberto) deixou em aberto se a exportação usaria os nomes do feed próprio ou o esquema do banco.
 
@@ -80,7 +80,7 @@ O ZIP é escrito e lido por código próprio (`src/portability/zip.ts`), com os 
 
 ## Alternativas consideradas
 
-### A — Dump SQL do banco — *rejeitada porque* prende o pacote à versão do esquema e ao banco, não leva as fotos e não deixa a importação conferir cada registro.
+### A — Dump SQL do banco — *rejeitada porque* prende o pacote à versão do esquema e ao banco, não leva as fotos e não deixa a importação conferir cada registro. A cópia completa do banco voltou como [pacote de mudança de hospedagem](adr-027-pacote-de-mudanca-de-hospedagem.md) (#459), para outro fim: a hospedagem o entrega com o registro das migrações e as fotos, e ele sobe numa instalação nova, sem passar pela importação do painel. Esta exportação continua como está.
 
 ### B — XML VRSync ou JSON RESO — *rejeitada porque* esses padrões descrevem anúncios publicados e perderiam rascunhos, campos internos, equipe, identidade e a precisão da localização.
 

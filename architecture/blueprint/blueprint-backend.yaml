@@ -22,6 +22,7 @@ decisions:
   - ../../docs/adr/adr-024-destinos-de-divulgacao.md
   - ../../docs/adr/adr-025-lista-publica-de-imobiliarias.md
   - ../../docs/adr/adr-026-ofertas-a-agentes-por-marketplaces.md
+  - ../../docs/adr/adr-027-pacote-de-mudanca-de-hospedagem.md
 
 description: >
   Escopo backend: código em src/, rotas, views, banco, autenticação, mídia,
@@ -38,11 +39,12 @@ project_structure:
     - "src/app.ts — buildApp(): monta a aplicação sem abrir porta (usado pelos testes)"
     - "src/config.ts — schema TypeBox das variáveis de ambiente"
     - "src/db/ — client, schema Drizzle e migrador"
-    - "src/auth/ — Better Auth (auth.ts), ponte com o Fastify, e-mail, usuários e sessões, entrada pelo provedor de identidade (identity-provider.ts), convite aceito com a conta dele (invite-link.ts) e dono criado pela configuração (provision.ts)"
+    - "src/auth/ — Better Auth (auth.ts), ponte com o Fastify, e-mail, usuários e sessões, entrada pelo provedor de identidade (identity-provider.ts), convite aceito com a conta dele (invite-link.ts), dono criado pela configuração (provision.ts) e link de acesso do dono gerado no servidor (owner-link.ts, #459)"
     - "src/agenda/ — agenda de visitas (#169, ADR-011): vocabulário, formulário e horário de Brasília (model.ts), consultas, acesso, conflito e prazo (visits.ts), arquivo iCalendar (ical.ts), assinatura com chave (feeds.ts) e convite por e-mail (invite.tsx)"
     - "src/catalog/ — vocabulário (model.ts), formulários (forms.ts), consultas (catalog.ts), fotos (photos.ts), UFs e municípios do IBGE (places.ts), lista de bairros (neighborhoods.ts, #176) e links de vídeo e tour 360° (media-links.ts) do catálogo"
     - "data/ibge/ — UFs e municípios do IBGE em CSV, versionados, com fonte, data de referência e licença (README.md); scripts/ibge-localidades.ts os baixa e gera a migração de carga"
     - "src/installer/ — verificações de ambiente do instalador (environment.ts)"
+    - "src/hosting-package/ — pacote de mudança de hospedagem (#459, ADR-027): formato do manifesto (format.ts), arquivos e SQL (files.ts), leituras do banco pelo information_schema e retrato (database.ts), conferências (verify.ts), relatório (report.ts), instruções do pacote (instructions.ts) e comandos (cli.ts), chamados por scripts/hosting-package.sh"
     - "src/media/ — conferência e limpeza das imagens (images.ts), chaves (keys.ts), armazenamento das mídias no disco (storage.ts) ou no S3 (s3.ts, #448), versões reduzidas (variants.ts, pregenerate.ts) e cópia entre disco e S3 (copy.ts)"
     - "src/site/ — identidade do site (settings.ts): nome, cidades, cor, WhatsApp, redes sociais, logotipo e foto"
     - "src/seo/ — título, descrição e JSON-LD da página do imóvel (listing.ts) e mapa do site e robots.txt (sitemap.ts), #152"
@@ -364,6 +366,7 @@ authentication:
     - "Link por e-mail: só para quem já tem acesso, 15 minutos, uso único, guardado como hash; o pedido responde igual exista ou não o e-mail."
     - "O link do e-mail abre /entrar/confirmar; só o botão dessa página consome o token."
     - "O pedido de link é só por /entrar/link (o endpoint /sign-in/magic-link do Better Auth fica desligado)."
+    - "Link de acesso do dono pelo servidor (#459, ADR-003 revisão de 2026-12-21): node dist/auth/owner-link.js <e-mail> pede o mesmo link do e-mail (auth.api.signInMagicLink, só de servidor) e o mostra no terminal, com destino /painel/seguranca. Só para quem tem o papel de dono; recusa com IDENTITY_PROVIDER_ONLY. Não tem rota HTTP nem variável nova."
     - "Código no e-mail do link (#233, ADR-003 revisão de 2026-12-10): o mesmo e-mail leva um código de 8 algarismos (plugin emailOTP; createVerificationOTP, só de servidor, chamado em sendMagicLink), com 15 minutos, uso único, 3 tentativas por código, cadastro desligado e guarda cifrada (storeOTP encrypted). A entrada é só por POST /entrar/codigo (CSRF, auth.api.signInEmailOTP, 303 para o destino de safeReturnTo); código errado, vencido, usado ou de e-mail sem acesso recebem a mesma mensagem (400). Todos os endpoints HTTP do plugin ficam em disabledPaths."
     - "Limite de tentativas: POST /instalar, /instalar/email, /painel/email e /entrar/link, 5 a cada 15 minutos; POST /entrar/codigo, 10 a cada 15 minutos; GET /instalar, /instalar/email e /api/auth/*, 30 por minuto, por IP."
     - "IDs gerados pelo Better Auth em formato UUID (advanced.database.generateId = uuid), para caber em varchar(36)."
@@ -914,6 +917,7 @@ portability:
     - "O envio vai para um temporário do sistema (limite 512 MB), apagado no onSend; a leitura do ZIP não extrai para o disco, lê só as entradas pelo nome, com limite de tamanho declarado e descompactado, e confere tamanho e CRC. Sem ZIP64."
     - "A exportação sai em fluxo, uma imagem por vez; imagem ausente do armazenamento fica de fora do data.json."
     - "As chaves de envio dos avisos no celular (app_settings push.vapid) e os aparelhos (push_subscriptions) ficam fora do pacote (ADR-022, #234); test/push.test.ts confere."
+    - "A exportação do painel continua como está. A cópia completa do banco, com os dados de terceiros, é o pacote de mudança de hospedagem (ADR-027, hosting_package no blueprint de infra), entregue pela hospedagem."
 
 # ─────────────────────────────────────────────────────────────────────────────
 # DEMANDAS DE COMPRA OU ALUGUEL (ADR-013, #28)
