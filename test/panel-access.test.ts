@@ -24,6 +24,7 @@ const SETTINGS_URLS = [
   "/painel/imoveis/bairros",
   "/painel/imoveis/campos",
   "/painel/email",
+  "/painel/redes-sociais",
   "/painel/dados",
   "/painel/estatisticas-anonimas",
 ];

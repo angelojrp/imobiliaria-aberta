@@ -73,6 +73,8 @@ import { teamRoutes } from "./routes/team.js";
 import { themeRoutes } from "./routes/theme.js";
 import { webMcpRoutes } from "./routes/webmcp.js";
 import { createSiteSettings } from "./site/settings.js";
+import { createSocialConnection } from "./social/connection.js";
+import { createIntegrators } from "./social/integrators/index.js";
 import { createUpdateChecker } from "./updates/releases.js";
 
 export interface AppDeps {
@@ -528,6 +530,15 @@ export async function buildApp(
   });
   app.decorate("newsFeed", news);
   app.addHook("onClose", async () => news.idle());
+  // Integrador de redes sociais do dono (ADR-028, #464), com as proteções de rede
+  // de safeFetchJson. Na demonstração, a gravação da chave fica fechada.
+  const social = createSocialConnection({
+    db,
+    secret: config.AUTH_SECRET,
+    integrators: createIntegrators({ safeFetch, production }),
+    log: app.log,
+    run: (task) => backgroundTasks.run(task),
+  });
   await app.register(panelRoutes, {
     db,
     auth,
@@ -537,6 +548,7 @@ export async function buildApp(
     news,
     stats,
     directory,
+    social,
     wizardUrl: config.UPDATE_WIZARD_URL,
     baseUrl: config.BASE_URL,
     secret: config.AUTH_SECRET,

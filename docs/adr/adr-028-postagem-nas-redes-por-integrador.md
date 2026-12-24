@@ -1,6 +1,6 @@
 # ADR-028 — Postagem nas redes sociais por um integrador
 
-- **Status:** Proposto · prova feita na issue #463 · implementação nas issues #464, #465 e #466
+- **Status:** Proposto · prova feita na issue #463 · ligação e guarda da chave implementadas na issue #464 · envio nas issues #465 e #466
 - **Data:** 2026-12-24
 - **Deciders:** angelojrp (dono do produto): integrador escolhido pelo dono do site e aprovação no painel; detalhes marcados com *detalhe a confirmar* pelo agente autônomo, a confirmar na revisão do PR
 - **Escopo:** backend
@@ -81,6 +81,8 @@ Não há calendário, agendamento, edição de postagem publicada nem revisão p
 
 - Cifrada com `encryptSecret`, como a senha do e-mail de envio ([ADR-003](adr-003-autenticacao-do-painel.md)), em campo só de escrita. Nunca volta à tela nem vai para o log.
 - A tela pede só as permissões necessárias: ler os projetos, as contas e as postagens, enviar fotos e criar postagens.
+- A chave é conferida no integrador antes de ser gravada, só com leituras. A permissão de criar postagens não tem leitura que a prove, então a falta dela só aparece na primeira postagem. *(detalhe a confirmar)*
+- A situação da chave e da conta é conferida quando o dono abre a tela e uma vez por dia, depois de um acesso ao painel. Se uma delas deixar de valer, a tela e o Início do dono avisam, com o link para resolver no integrador. Integrador fora do ar não muda a situação. *(detalhe a confirmar)*
 - Desligar apaga a chave da instalação, e a tela lembra de revogá-la também no integrador.
 - Não entra na exportação ([ADR-012](adr-012-exportacao-e-importacao-dos-dados.md)).
 
