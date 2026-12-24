@@ -134,7 +134,7 @@ Lidas na prova para o primeiro integrador e válidas como aviso para qualquer um
 ### Negativas / trade-offs
 
 - A garantia de que nada é postado sem aprovação depende do código da instalação, porque a chave permite publicar.
-- O dono paga a assinatura do integrador.
+- O dono paga a assinatura do integrador e precisa de uma conta comercial ou de criador de conteúdo no Instagram. Conta pessoal não serve, e a tela de ligação avisa disso antes de começar.
 - Quem quiser escolher o horário precisa aprovar na hora certa ou agendar direto no integrador.
 - Cada integrador novo pede um adaptador, até a #466.
 
