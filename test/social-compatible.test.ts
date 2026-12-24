@@ -34,6 +34,7 @@ import {
   checkServiceDocument,
   serviceId,
   serviceOrigin,
+  storedService,
 } from "../src/social/integrators/compatible/service.js";
 import { renderReport, verifyService } from "../src/social/integrators/compatible/verify.js";
 import {
@@ -189,6 +190,22 @@ describe("endereço e apresentação", () => {
       expect(checkServiceDocument({ ...document, ...change }, ORIGIN)).toEqual({ reason });
     }
     expect(checkServiceDocument([], ORIGIN)).toEqual({ reason: "schema" });
+  });
+
+  it("a API na raiz ou com acento no caminho continua valendo depois de gravada", () => {
+    const document = readJson(new URL("service.json", EXAMPLES));
+    for (const [api, expected] of [
+      [ORIGIN, ORIGIN],
+      [`${ORIGIN}/api/..`, ORIGIN],
+      [`${ORIGIN}/integração`, `${ORIGIN}/integra%C3%A7%C3%A3o`],
+    ] as const) {
+      const service = checkServiceDocument({ ...document, api }, ORIGIN);
+      expect(service, api).toMatchObject({ api: expected });
+      expect(storedService(JSON.parse(JSON.stringify(service))), api).toEqual(service);
+    }
+    // Cabe no schema como veio, mas não depois de codificado.
+    const long = `${ORIGIN}/${"ç".repeat(200)}`;
+    expect(checkServiceDocument({ ...document, api: long }, ORIGIN)).toEqual({ reason: "schema" });
   });
 });
 
@@ -607,6 +624,14 @@ describe("ligação e postagem por um serviço compatível", async () => {
     expect((await rows())[0]).toMatchObject({ status: "posted" });
     expect(second.state.published).toHaveLength(1);
     expect(first.state.published).toHaveLength(0);
+  });
+
+  it("liga um serviço com a API na raiz, sem barra dobrada", async () => {
+    rewrite = (document) => ({ ...document, api: ORIGIN });
+    const response = await authorize();
+    // O serviço de exemplo não responde ali: interessa o endereço chamado.
+    expect(response.statusCode).toBe(422);
+    expect(calls.map((call) => call.path)).toContain("/accounts");
   });
 
   it("chave revogada no serviço aparece no painel, com o caminho para resolver", async () => {
