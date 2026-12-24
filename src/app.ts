@@ -75,7 +75,7 @@ import { webMcpRoutes } from "./routes/webmcp.js";
 import { createSiteSettings } from "./site/settings.js";
 import { createSocialConnection } from "./social/connection.js";
 import { SocialPostDispatcher } from "./social/delivery.js";
-import { createIntegrators } from "./social/integrators/index.js";
+import { createCompatibleServices, createIntegrators } from "./social/integrators/index.js";
 import { createSocialPosts } from "./social/posts.js";
 import { createUpdateChecker } from "./updates/releases.js";
 
@@ -546,10 +546,12 @@ export async function buildApp(
   app.addHook("onClose", async () => news.idle());
   // Integrador de redes sociais do dono (ADR-028, #464), com as proteções de rede
   // de safeFetchJson. Na demonstração, a gravação da chave fica fechada.
+  const integratorHttp = { safeFetch, safePost: sendToIntegrator, production };
   const social = createSocialConnection({
     db,
     secret: config.AUTH_SECRET,
-    integrators: createIntegrators({ safeFetch, safePost: sendToIntegrator, production }),
+    integrators: createIntegrators(integratorHttp),
+    compatible: createCompatibleServices(integratorHttp),
     log: app.log,
     run: (task) => backgroundTasks.run(task),
   });

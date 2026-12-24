@@ -3,7 +3,17 @@ import type { FastifyReply, FastifyRequest } from "fastify";
 import { Type } from "typebox";
 import type { SiteSettings } from "../../site/settings.js";
 import { CHECK_ON_OPEN_MS, type SocialConnection } from "../../social/connection.js";
-import { type Integrator, IntegratorError, type SocialAccount } from "../../social/integrator.js";
+import {
+  type CompatibleService,
+  type Integrator,
+  IntegratorError,
+  type SocialAccount,
+} from "../../social/integrator.js";
+import {
+  type ServiceRefusal,
+  serviceDigest,
+  serviceRefusalMessage,
+} from "../../social/integrators/compatible/service.js";
 import type { SocialPosts } from "../../social/posts.js";
 import {
   err,
@@ -28,10 +38,16 @@ import {
   disconnectConfirmation,
   IntegratorList,
   IntegratorSteps,
+  OtherServiceLink,
+  ServiceAddressForm,
+  ServiceData,
+  ServiceReview,
   SOCIAL_ACCOUNT_PATH,
+  SOCIAL_ADDRESS_MAX,
   SOCIAL_DISCONNECT_PATH,
   SOCIAL_KEY_MAX,
   SOCIAL_PANEL_PATH,
+  SOCIAL_SERVICE_PATH,
   SocialIntro,
   SocialKeyForm,
   SocialProblem,
@@ -69,6 +85,19 @@ const IntegratorParams = Type.Object(
 );
 const KeyBody = Type.Object(
   { _csrf: Csrf, chave: Type.String({ maxLength: SOCIAL_KEY_MAX }) },
+  { additionalProperties: false },
+);
+const AddressBody = Type.Object(
+  { _csrf: Csrf, endereco: Type.String({ maxLength: SOCIAL_ADDRESS_MAX }) },
+  { additionalProperties: false },
+);
+const AuthorizeBody = Type.Object(
+  {
+    _csrf: Csrf,
+    endereco: Type.String({ maxLength: SOCIAL_ADDRESS_MAX }),
+    apresentacao: Type.String({ maxLength: 64 }),
+    chave: Type.String({ maxLength: SOCIAL_KEY_MAX }),
+  },
   { additionalProperties: false },
 );
 const AccountBody = Type.Object(
@@ -129,6 +158,11 @@ export const socialPanelRoutes: FastifyPluginAsyncTypebox<{
             <Section title="Trocar" id="trocar">
               <p>A chave nova entra no lugar da atual, que é apagada deste site.</p>
               <IntegratorList integrators={social.integrators} current={view.integrator} />
+              <OtherServiceLink current={view.integrator.service} />
+              <p class="hint">
+                As postagens que já saíram continuam no painel. As que estão à espera saem pelo
+                integrador novo, depois da sua aprovação.
+              </p>
             </Section>
             <Section title="Desligar" id="desligar">
               <p>Desligar apaga a chave deste site. O que já foi postado continua no Instagram.</p>
@@ -157,6 +191,8 @@ export const socialPanelRoutes: FastifyPluginAsyncTypebox<{
                 aparecer.
               </p>
               <IntegratorList integrators={social.integrators} />
+              <p class="hint">Contratou um serviço que não está na lista?</p>
+              <OtherServiceLink />
             </Section>
           </>
         )}
@@ -189,6 +225,157 @@ export const socialPanelRoutes: FastifyPluginAsyncTypebox<{
         </Section>
       </PanelPage>
     );
+  }
+
+  // Serviço compatível (ADR-028 §8, #466): o dono informa o endereço, confere
+  // quem é e o que será enviado, e só então autoriza com a chave.
+  async function renderAddress(
+    request: FastifyRequest,
+    reply: FastifyReply,
+    address: string,
+    error?: string,
+  ) {
+    const shell = await shellOf(request, reply);
+    const title = "Outro serviço compatível";
+    return (
+      <PanelPage shell={shell} title={title} current="configuracoes">
+        <PanelHead title={title} back={{ href: SOCIAL_PANEL_PATH, label: "Redes sociais" }} />
+        <Notice notice={error ? err("Nada foi ligado. Confira o endereço.") : undefined} />
+        <Section title="Antes de começar">
+          <SocialIntro />
+        </Section>
+        <Section title="Informe o endereço" id="endereco">
+          <ServiceAddressForm address={address} csrf={shell.csrf} error={error} />
+        </Section>
+      </PanelPage>
+    );
+  }
+
+  async function renderAuthorize(
+    request: FastifyRequest,
+    reply: FastifyReply,
+    integrator: Integrator,
+    service: CompatibleService,
+    state: { notice?: NoticeMessage; error?: string } = {},
+  ) {
+    const shell = await shellOf(request, reply);
+    // O nome é o que o serviço diz de si: o endereço, que o dono digitou, vem antes dele.
+    const title = "Autorizar o serviço";
+    return (
+      <PanelPage shell={shell} title={title} current="configuracoes">
+        <PanelHead
+          title={title}
+          back={{ href: SOCIAL_SERVICE_PATH, label: "Outro serviço compatível" }}
+        />
+        <Notice notice={state.notice} />
+        <Section title="Confira o serviço" id="servico">
+          <ServiceReview service={service} />
+        </Section>
+        <Section title="O que será enviado" id="dados">
+          <ServiceData service={service} />
+        </Section>
+        <Section title="Antes de autorizar" id="termos">
+          <SocialTerms integrator={integrator} />
+        </Section>
+        <Section title="Passo a passo" id="passos">
+          <IntegratorSteps integrator={integrator} />
+        </Section>
+        <Section title="Autorize com a chave" id="chave">
+          <SocialKeyForm integrator={integrator} csrf={shell.csrf} error={state.error} />
+        </Section>
+      </PanelPage>
+    );
+  }
+
+  const refuseAddress = async (
+    request: FastifyRequest,
+    reply: FastifyReply,
+    address: string,
+    refusal: ServiceRefusal,
+  ) => {
+    request.log.warn(
+      { reason: refusal.reason, ...(refusal.reason === "fetch" ? { code: refusal.code } : {}) },
+      "redes sociais: serviço compatível não aceito",
+    );
+    return reply
+      .code(422)
+      .type("text/html; charset=utf-8")
+      .send(await renderAddress(request, reply, address, serviceRefusalMessage(refusal)));
+  };
+
+  app.get("/ligar/outro-servico", async (request, reply) => {
+    const address = (await social.view())?.integrator.service?.origin ?? "";
+    const html = await renderAddress(request, reply, address);
+    return reply.type("text/html; charset=utf-8").send(html);
+  });
+
+  app.post(
+    "/ligar/outro-servico",
+    { schema: { body: AddressBody }, attachValidation: true, config: RATE_LIMIT },
+    async (request, reply) => {
+      const address = request.validationError ? "" : request.body.endereco;
+      const service = await social.compatible.read(address);
+      if ("reason" in service) return refuseAddress(request, reply, address, service);
+      const integrator = social.compatible.open(service);
+      const html = await renderAuthorize(request, reply, integrator, service);
+      return reply.type("text/html; charset=utf-8").send(html);
+    },
+  );
+
+  app.post(
+    "/ligar/outro-servico/autorizar",
+    { schema: { body: AuthorizeBody }, attachValidation: true, config: RATE_LIMIT },
+    async (request, reply) => {
+      if (request.validationError) return reply.redirect(SOCIAL_SERVICE_PATH, 303);
+      const { endereco, apresentacao, chave } = request.body;
+      const service = await social.compatible.read(endereco);
+      if ("reason" in service) return refuseAddress(request, reply, endereco, service);
+      const integrator = social.compatible.open(service);
+      const refuse = async (status: number, state: { notice?: NoticeMessage; error?: string }) =>
+        reply
+          .code(status)
+          .type("text/html; charset=utf-8")
+          .send(await renderAuthorize(request, reply, integrator, service, state));
+      // A autorização vale para o que a tela mostrou, como na prévia da postagem.
+      if (serviceDigest(service) !== apresentacao) {
+        return refuse(409, {
+          notice: warn("O serviço mudou a apresentação dele. Nada foi salvo. Confira de novo."),
+        });
+      }
+      const failed = err("Nada foi salvo. Confira a chave.");
+      const key = chave.trim();
+      if (!integrator.isKey(key)) {
+        const error = `Isto não parece uma chave. ${integrator.keyHint}`;
+        return refuse(400, { notice: failed, error });
+      }
+      return connectWith(request, reply, integrator, key, (error) =>
+        refuse(422, { notice: failed, error }),
+      );
+    },
+  );
+
+  /** Confere e grava a chave, e leva à escolha do Instagram. */
+  async function connectWith(
+    request: FastifyRequest,
+    reply: FastifyReply,
+    integrator: Integrator,
+    key: string,
+    refuse: (message: string) => Promise<FastifyReply>,
+  ) {
+    const by = panelOf(request).user.id;
+    try {
+      const { account, replaced } = await social.connect(integrator, key);
+      request.log.info({ integrator: integrator.id, by }, "redes sociais: chave salva");
+      const notice = replaced ? "chave-trocada" : "chave-salva";
+      return reply.redirect(account ? back(notice) : `${SOCIAL_ACCOUNT_PATH}?aviso=${notice}`, 303);
+    } catch (error) {
+      if (!(error instanceof IntegratorError)) throw error;
+      request.log.warn(
+        { integrator: integrator.id, code: error.code },
+        "redes sociais: chave não aceita",
+      );
+      return refuse(failureMessage(error, integrator));
+    }
   }
 
   app.get(
@@ -224,23 +411,7 @@ export const socialPanelRoutes: FastifyPluginAsyncTypebox<{
           `Isto não parece uma chave do ${integrator.name}. ${integrator.keyHint}`,
         );
       }
-      const by = panelOf(request).user.id;
-      try {
-        const { account, replaced } = await social.connect(integrator, key);
-        request.log.info({ integrator: integrator.id, by }, "redes sociais: chave salva");
-        const notice = replaced ? "chave-trocada" : "chave-salva";
-        return reply.redirect(
-          account ? back(notice) : `${SOCIAL_ACCOUNT_PATH}?aviso=${notice}`,
-          303,
-        );
-      } catch (error) {
-        if (!(error instanceof IntegratorError)) throw error;
-        request.log.warn(
-          { integrator: integrator.id, code: error.code },
-          "redes sociais: chave não aceita",
-        );
-        return refuse(422, failureMessage(error, integrator));
-      }
+      return connectWith(request, reply, integrator, key, (message) => refuse(422, message));
     },
   );
 

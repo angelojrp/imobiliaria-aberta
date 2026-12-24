@@ -1,0 +1,18 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Foto enviada · integrador de redes sociais 1",
+  "description": "Foto recebida pelo serviço. Resposta de POST <api>/photos e de GET <api>/photos/<id>. Gerado por npm run social-integrator:schema a partir de src/social/integrators/compatible/contract.ts.",
+  "type": "object",
+  "required": ["id", "state"],
+  "properties": {
+    "id": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9._~-]{0,99}$",
+      "description": "Identificador da foto no serviço."
+    },
+    "state": {
+      "enum": ["ready", "processing", "failed"],
+      "description": "ready: pode entrar numa postagem; processing: ainda não; failed: não pode ser usada."
+    }
+  }
+}

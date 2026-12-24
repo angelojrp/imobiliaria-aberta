@@ -1488,6 +1488,11 @@ a.hero-tag {
   font-weight: 650;
   text-align: right;
 }
+/* Endereço longo, sem espaço onde quebrar. */
+.dl .dl-address {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
 
 /* ---------- Resultados da busca ---------- */
 .results-bar {

@@ -1,5 +1,11 @@
 import type { ConnectionProblem, ConnectionView } from "../social/connection.js";
-import type { Integrator, IntegratorLink, SocialAccount } from "../social/integrator.js";
+import type {
+  CompatibleService,
+  Integrator,
+  IntegratorLink,
+  SocialAccount,
+} from "../social/integrator.js";
+import { serviceDigest } from "../social/integrators/compatible/service.js";
 import { CsrfField, FieldError, formatDate, invalidAttrs } from "./forms.js";
 import { Icon } from "./icons.js";
 import { Chip, type Confirmation } from "./panel.js";
@@ -9,11 +15,21 @@ export const SOCIAL_PANEL_PATH = "/painel/redes-sociais";
 export const SOCIAL_ACCOUNT_PATH = `${SOCIAL_PANEL_PATH}/conta`;
 export const SOCIAL_CHECK_PATH = `${SOCIAL_PANEL_PATH}/verificar`;
 export const SOCIAL_DISCONNECT_PATH = `${SOCIAL_PANEL_PATH}/desligar`;
+/** Serviço compatível, pelo endereço (#466). */
+export const SOCIAL_SERVICE_PATH = `${SOCIAL_PANEL_PATH}/ligar/outro-servico`;
+export const SOCIAL_AUTHORIZE_PATH = `${SOCIAL_SERVICE_PATH}/autorizar`;
+/** Contrato público, para quem oferece um serviço. */
+const CONTRACT_URL =
+  "https://github.com/angelojrp/imobiliaria-aberta/blob/main/docs/api/social-integrator/README.md";
 export const socialConnectPath = (integrator: Integrator) =>
-  `${SOCIAL_PANEL_PATH}/ligar/${integrator.id}`;
+  integrator.service ? SOCIAL_SERVICE_PATH : `${SOCIAL_PANEL_PATH}/ligar/${integrator.id}`;
+/** Onde colar outra chave; num serviço compatível, depois de conferir o endereço de novo. */
+const pasteKeyPath = (integrator: Integrator) =>
+  integrator.service ? SOCIAL_SERVICE_PATH : `${socialConnectPath(integrator)}#chave`;
 
-/** Tamanho máximo do campo da chave. */
+/** Tamanho máximo dos campos da chave e do endereço. */
 export const SOCIAL_KEY_MAX = 300;
+export const SOCIAL_ADDRESS_MAX = 500;
 
 /** Link para o serviço do dono, em outra aba. */
 function ServiceLink({ href, label }: IntegratorLink): JSX.Element {
@@ -35,7 +51,7 @@ function problemContent(
   const { name, links } = integrator;
   const profile = account ? `O Instagram ${accountLabel(account.name)}` : "O Instagram escolhido";
   const newKey = { href: links.keys, label: `Criar outra chave no ${name}` };
-  const pasteKey = { href: `${socialConnectPath(integrator)}#chave`, label: "Colar a chave nova" };
+  const pasteKey = { href: pasteKeyPath(integrator), label: "Colar a chave nova" };
   switch (problem) {
     case "invalid-key":
       return {
@@ -68,7 +84,7 @@ function problemContent(
     case "unreadable-key":
       return {
         text: "A chave guardada não pode mais ser lida, porque a chave secreta do site (AUTH_SECRET) mudou.",
-        here: { href: `${socialConnectPath(integrator)}#chave`, label: "Colar a chave de novo" },
+        here: { href: pasteKeyPath(integrator), label: "Colar a chave de novo" },
       };
   }
 }
@@ -190,6 +206,134 @@ export function IntegratorList({
   );
 }
 
+/** Entrada para um serviço fora da lista; `current` quando o ligado é um deles. */
+export function OtherServiceLink({
+  current,
+}: {
+  current?: CompatibleService | undefined;
+}): JSX.Element {
+  const hint = current
+    ? `Trocar a chave do ${current.name} ou usar outro endereço`
+    : "Informar o endereço do serviço que você contratou";
+  return (
+    <ul class="shortcuts" data-other-service>
+      <li>
+        <a class="box shortcut" href={SOCIAL_SERVICE_PATH}>
+          <Icon name={current ? "refresh" : "share"} size={24} />
+          <span>
+            <b>Outro serviço compatível</b>
+            <span class="small t2" safe>
+              {hint}
+            </span>
+          </span>
+        </a>
+      </li>
+    </ul>
+  );
+}
+
+/** Endereço do serviço compatível. */
+export function ServiceAddressForm({
+  address,
+  csrf,
+  error,
+}: {
+  address: string;
+  csrf: string;
+  error?: string | undefined;
+}): JSX.Element {
+  return (
+    <form method="post" action={SOCIAL_SERVICE_PATH} class="pn-form">
+      <CsrfField token={csrf} />
+      <label class="field">
+        <span class="label">Endereço do serviço</span>
+        <input
+          class="input"
+          name="endereco"
+          type="text"
+          inputmode="url"
+          required
+          maxlength={String(SOCIAL_ADDRESS_MAX)}
+          autocomplete="off"
+          autocapitalize="none"
+          spellcheck="false"
+          placeholder="integrador.exemplo.com.br"
+          value={address}
+          {...invalidAttrs("erro-endereco", error)}
+        />
+        <FieldError id="erro-endereco" message={error} />
+        <span class="hint">
+          O serviço informa este endereço a quem o contrata. Nada é ligado agora: antes, você
+          confere quem ele é e o que será enviado.
+        </span>
+      </label>
+      <button type="submit" class="btn btn-primary">
+        Conferir o serviço
+      </button>
+      <p class="hint">
+        Você oferece um serviço desses?{" "}
+        <ServiceLink href={CONTRACT_URL} label="Veja o contrato para integradores" />
+      </p>
+    </form>
+  );
+}
+
+/** O que o dono precisa ver antes de autorizar um serviço fora da lista. */
+export function ServiceReview({ service }: { service: CompatibleService }): JSX.Element {
+  return (
+    <div class="stack" data-service-review>
+      <dl class="dl">
+        <div>
+          <dt>Endereço</dt>
+          <dd class="dl-address" data-service-origin safe>
+            {service.origin}
+          </dd>
+        </div>
+        <div>
+          <dt>Nome que ele informa</dt>
+          <dd safe>{service.name}</dd>
+        </div>
+      </dl>
+      <div class="alert alert-warn">
+        <Icon name="alert" />
+        <span>
+          <b>O projeto Imobiliária Aberta não avaliou este serviço.</b> Continue só se foi você que
+          o contratou e se o endereço acima é o dele. Com a chave, ele publica no seu Instagram.
+        </span>
+      </div>
+    </div>
+  );
+}
+
+/** O que sai da instalação para o serviço, e quando (ADR-028 §6). */
+export function ServiceData({ service }: { service: CompatibleService }): JSX.Element {
+  return (
+    <div class="stack" data-service-data>
+      <ul class="stats-fields">
+        <li>
+          <b>Ao ligar e uma vez por dia:</b> a chave, para conferir se ela vale e ler as contas do
+          Instagram ligadas lá.
+        </li>
+        <li>
+          <b>Em cada postagem que você aprovar:</b> as fotos do anúncio, a legenda e o link do
+          anúncio.
+        </li>
+        <li>
+          <b>Nunca:</b> dados de interessados, proprietários e clientes, a referência interna e as
+          coordenadas do imóvel.
+        </li>
+      </ul>
+      <p>
+        O que ele faz com esses dados está na política dele:{" "}
+        <ServiceLink
+          href={service.links.privacy}
+          label={`Política de privacidade do ${service.name}`}
+        />
+      </p>
+    </div>
+  );
+}
+
 /** Passo a passo do integrador, com as permissões da chave. */
 export function IntegratorSteps({ integrator }: { integrator: Integrator }): JSX.Element {
   return (
@@ -237,7 +381,10 @@ export function IntegratorSteps({ integrator }: { integrator: Integrator }): JSX
   );
 }
 
-/** Campo da chave, só de escrita: o que foi digitado nunca volta à página. */
+/**
+ * Campo da chave, só de escrita: o que foi digitado nunca volta à página. Num
+ * serviço compatível, leva também o endereço e o resumo do que o dono viu.
+ */
 export function SocialKeyForm({
   integrator,
   csrf,
@@ -247,9 +394,22 @@ export function SocialKeyForm({
   csrf: string;
   error?: string | undefined;
 }): JSX.Element {
+  const { service } = integrator;
   return (
-    <form method="post" action={socialConnectPath(integrator)} class="pn-form">
+    <form
+      method="post"
+      action={service ? SOCIAL_AUTHORIZE_PATH : socialConnectPath(integrator)}
+      class="pn-form"
+    >
       <CsrfField token={csrf} />
+      {service ? (
+        <>
+          <input type="hidden" name="endereco" value={service.origin} />
+          <input type="hidden" name="apresentacao" value={serviceDigest(service)} />
+        </>
+      ) : (
+        ""
+      )}
       <label class="field">
         <span class="label" safe>{`Chave do ${integrator.name}`}</span>
         <input
@@ -267,7 +427,7 @@ export function SocialKeyForm({
         </span>
       </label>
       <button type="submit" class="btn btn-primary">
-        Conferir e salvar
+        {service ? "Autorizar e ligar" : "Conferir e salvar"}
       </button>
     </form>
   );
@@ -359,6 +519,16 @@ export function SocialSituation({
           <dt>Integrador</dt>
           <dd safe>{integrator.name}</dd>
         </div>
+        {integrator.service ? (
+          <div>
+            <dt>Endereço</dt>
+            <dd class="dl-address" safe>
+              {integrator.service.origin}
+            </dd>
+          </div>
+        ) : (
+          ""
+        )}
         <div>
           <dt>Instagram</dt>
           <dd safe>{instagram}</dd>

@@ -165,9 +165,8 @@ export function SharePost({
 /** Motivo da falha e onde resolver, em texto fixo. */
 function failureContent(
   failure: PostFailure | null,
-  { integrator, propertyId, post }: PostPage,
+  { integrator, integratorName: name, propertyId, post }: PostPage,
 ): { text: string; href?: string; label?: string } {
-  const name = integrator?.name ?? "integrador";
   const screen = { href: SOCIAL_PANEL_PATH, label: "Abrir Redes sociais" };
   const service = integrator
     ? { href: integrator.links.accounts, label: `Abrir o ${name}` }
@@ -335,10 +334,16 @@ function ApprovalSection({ page, csrf }: { page: PostPage; csrf: string }): JSX.
 }
 
 /** Conta, data e legenda do que foi aprovado. */
-function ApprovedContent({ post }: PostPage): JSX.Element {
+function ApprovedContent({ post, integratorName }: PostPage): JSX.Element {
   return (
     <>
       <dl class="dl">
+        <div>
+          <dt>Integrador</dt>
+          <dd data-post-integrator safe>
+            {integratorName}
+          </dd>
+        </div>
         <div>
           <dt>Instagram</dt>
           <dd safe>{accountLabel(post.accountName ?? "")}</dd>
@@ -360,11 +365,10 @@ function ApprovedContent({ post }: PostPage): JSX.Element {
 
 /** Corpo da tela da postagem, por situação. */
 export function PostContent({ page, csrf }: { page: PostPage; csrf: string }): JSX.Element {
-  const { post, change, integrator } = page;
+  const { post, change, integratorName: name } = page;
   const { status } = post;
   const url = socialPostPath(post.id);
   const failure = failureContent(post.failure, page);
-  const name = integrator?.name ?? "integrador";
   const approvable = status === "pending" || status === "failed" || status === "unconfirmed";
   return (
     <>
@@ -461,7 +465,7 @@ export function PostContent({ page, csrf }: { page: PostPage; csrf: string }): J
           )}
           {status === "unconfirmed" ? (
             <>
-              {post.externalId ? (
+              {post.externalId && page.connection?.integrator.id === post.integrator ? (
                 <ActionButton
                   action={`${url}/consultar`}
                   csrf={csrf}

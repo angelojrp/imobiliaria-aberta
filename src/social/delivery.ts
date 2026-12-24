@@ -167,8 +167,11 @@ export function createDelivery(options: DeliveryOptions, stopped: () => boolean 
         }
         // O envio das fotos leva tempo: a prévia ainda precisa ser a aprovada.
         if ((await currentPreview(post.offerId))?.digest !== post.digest) return askAgain;
-        const integrator = connection.find(post.integrator ?? "");
-        if (!integrator || !post.accountId || !post.projectId) return askAgain;
+        // O resumo cobre o integrador: aqui, o ligado é o aprovado.
+        const integrator = (await connection.view())?.integrator;
+        if (integrator?.id !== post.integrator || !post.accountId || !post.projectId) {
+          return askAgain;
+        }
         const requestBody = integrator.postBody({
           accountId: post.accountId,
           projectId: post.projectId,

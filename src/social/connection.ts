@@ -3,6 +3,7 @@ import { decryptSecret, encryptSecret } from "../auth/email-settings.js";
 import type { Database } from "../db/client.js";
 import { appSettings, socialPosts } from "../db/schema.js";
 import {
+  type CompatibleService,
   type ConnectionErrorCode,
   type Integrator,
   IntegratorError,
@@ -12,6 +13,8 @@ import {
   type PostState,
   type SocialAccount,
 } from "./integrator.js";
+import { storedService } from "./integrators/compatible/service.js";
+import type { CompatibleServices } from "./integrators/index.js";
 
 /**
  * Ligação do site a um integrador de redes sociais (ADR-028 §5, #464): uma por
@@ -54,6 +57,8 @@ export type ChosenAccount = Omit<SocialAccount, "active" | "limits">;
 
 interface StoredConnection {
   integrator: string;
+  /** Serviço compatível que o dono autorizou (#466); ausente nos adaptadores da lista. */
+  service?: CompatibleService;
   /** Chave cifrada (formato de encryptSecret). */
   key: string;
   connectedAt: string;
@@ -114,6 +119,9 @@ export interface PostSender {
 
 export interface SocialConnection {
   readonly integrators: readonly Integrator[];
+  /** Serviços fora da lista, pelo endereço que o dono informa (#466). */
+  readonly compatible: CompatibleServices;
+  /** Integrador da lista; os serviços compatíveis só existem na ligação ({@link view}). */
   find(id: string): Integrator | undefined;
   /** Ligação atual, ou null. Não chama o integrador. */
   view(): Promise<ConnectionView | null>;
@@ -143,6 +151,7 @@ export interface SocialConnectionOptions {
   /** AUTH_SECRET, que cifra a chave. */
   secret: string;
   integrators: readonly Integrator[];
+  compatible: CompatibleServices;
   log: { warn(details: object, message: string): void };
   /** Dispara uma tarefa depois da resposta (createBackgroundTasks). */
   run: (task: () => Promise<void>) => void;
@@ -218,10 +227,18 @@ async function verifiedAccounts(integrator: Integrator, key: string): Promise<So
 }
 
 export function createSocialConnection(options: SocialConnectionOptions): SocialConnection {
-  const { db, secret, integrators, log, run, now = () => new Date() } = options;
+  const { db, secret, integrators, compatible, log, run, now = () => new Date() } = options;
   let nextIdleCheckAt = 0;
 
   const find = (id: string) => integrators.find((integrator) => integrator.id === id);
+
+  /** O integrador da ligação: um da lista ou o serviço que o dono autorizou. */
+  function integratorOf(stored: StoredConnection): Integrator | undefined {
+    if (stored.service === undefined) return find(stored.integrator);
+    const service = storedService(stored.service);
+    const integrator = service ? compatible.open(service) : undefined;
+    return integrator?.id === stored.integrator ? integrator : undefined;
+  }
 
   async function read() {
     const [row] = await db
@@ -230,7 +247,7 @@ export function createSocialConnection(options: SocialConnectionOptions): Social
       .where(eq(appSettings.key, SOCIAL_CONNECTION_KEY))
       .limit(1);
     const stored = row ? parseStored(row.value) : null;
-    const integrator = stored ? find(stored.integrator) : undefined;
+    const integrator = stored ? integratorOf(stored) : undefined;
     if (!row || !stored || !integrator) return null;
     return { raw: row.value, stored, integrator, key: decryptSecret(stored.key, secret) };
   }
@@ -365,6 +382,7 @@ export function createSocialConnection(options: SocialConnectionOptions): Social
 
   return {
     integrators,
+    compatible,
     find,
     sender,
 
@@ -394,6 +412,7 @@ export function createSocialConnection(options: SocialConnectionOptions): Social
       const account = kept ? chosen(kept) : null;
       const value = JSON.stringify({
         integrator: integrator.id,
+        ...(integrator.service ? { service: integrator.service } : {}),
         key: encryptSecret(key, secret),
         connectedAt: at,
         account,

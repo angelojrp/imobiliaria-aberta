@@ -48,8 +48,13 @@ export interface PostItem {
 /** Tudo o que a tela da postagem mostra. */
 export interface PostPage extends PostItem {
   connection: ConnectionView | null;
-  /** O que recebeu a aprovação ou, antes dela, o ligado agora. */
+  /**
+   * O que recebeu a aprovação ou, antes dela, o ligado agora. Falta depois de
+   * trocar ou desligar um serviço compatível: resta o nome.
+   */
   integrator: Integrator | undefined;
+  /** Nome dele, como estava na aprovação. */
+  integratorName: string;
   /** Como a postagem sairia agora; null sem ligação ou com a oferta fora do ar. */
   preview: PostPreview | null;
 }
@@ -250,8 +255,18 @@ export function createSocialPosts(options: SocialPostsOptions): SocialPosts {
       if (!row) return null;
       const view = await connection.view();
       const preview = await previewOf(row.post.offerId, view);
-      const integrator = connection.find(row.post.integrator ?? "") ?? view?.integrator;
-      return { ...toItem(row), connection: view, integrator, preview };
+      const { integrator: approved, integratorName } = row.post;
+      const integrator =
+        !approved || approved === view?.integrator.id
+          ? view?.integrator
+          : connection.find(approved);
+      return {
+        ...toItem(row),
+        connection: view,
+        integrator,
+        integratorName: integratorName ?? integrator?.name ?? "integrador",
+        preview,
+      };
     },
 
     async photo(id, index) {
@@ -266,7 +281,7 @@ export function createSocialPosts(options: SocialPostsOptions): SocialPosts {
       const view = await connection.view();
       const target = targetOf(view);
       const preview = await previewOf(row.post.offerId, view);
-      if (!target || !preview || view?.problem || preview.problem) return "not-ready";
+      if (!view || !target || !preview || view.problem || preview.problem) return "not-ready";
       if (preview.digest !== digest) return "changed";
       const at = now();
       const saved = await move(id, row.post.status, {
@@ -275,6 +290,7 @@ export function createSocialPosts(options: SocialPostsOptions): SocialPosts {
         approvedBy: ownerId,
         digest,
         integrator: target.integrator,
+        integratorName: view.integrator.name,
         accountId: target.account.id,
         accountName: target.account.name,
         projectId: target.account.project.id,

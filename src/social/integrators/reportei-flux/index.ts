@@ -1,13 +1,15 @@
 import { type Static, type TSchema, Type } from "typebox";
 import { Value } from "typebox/value";
-import { SafeFetchError, type safeFetchJson, type safePostJson } from "../../../net/safe-fetch.js";
+import { SafeFetchError } from "../../../net/safe-fetch.js";
 import {
   type Integrator,
   IntegratorError,
+  type IntegratorHttp,
   type PhotoState,
   type PostLimits,
   type SocialAccount,
 } from "../../integrator.js";
+import { postUrl } from "../post-url.js";
 import { LINKS, PERMISSIONS, STEPS } from "./guide.js";
 
 /**
@@ -75,7 +77,6 @@ const Post = Type.Object({
 });
 
 const NAME_MAX = 100;
-const URL_MAX = 500;
 
 /** Os limites da conta, ou null se a resposta não os trouxer no formato esperado. */
 function limitsOf(item: unknown): PostLimits | null {
@@ -88,14 +89,6 @@ function limitsOf(item: unknown): PostLimits | null {
     minRatio: media.image.min_aspect_ratio,
     maxRatio: media.image.max_aspect_ratio,
   };
-}
-
-/** Só aceita um endereço do Instagram: o painel o mostra como link. */
-function postUrl(text: string | null | undefined): string | null {
-  if (!text || text.length > URL_MAX || !URL.canParse(text)) return null;
-  const url = new URL(text);
-  const known = url.hostname === "instagram.com" || url.hostname.endsWith(".instagram.com");
-  return url.protocol === "https:" && known ? url.href : null;
 }
 
 const photoStateOf = (status: string): PhotoState =>
@@ -117,14 +110,6 @@ function photoForm(projectId: string, name: string, file: Buffer, idempotencyKey
     Buffer.from(`\r\n--${boundary}--\r\n`),
   ]);
   return { body, contentType: `multipart/form-data; boundary=${boundary}` };
-}
-
-export interface IntegratorHttp {
-  /** safeFetchJson; os testes passam um integrador simulado. */
-  safeFetch: typeof safeFetchJson;
-  /** safePostJson, para os envios. */
-  safePost: typeof safePostJson;
-  production: boolean;
 }
 
 export function createReporteiFlux({

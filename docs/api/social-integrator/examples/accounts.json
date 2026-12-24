@@ -1,0 +1,25 @@
+{
+  "version": "1",
+  "accounts": [
+    {
+      "id": "conta-88104",
+      "network": "instagram",
+      "name": "imobiliariaexemplo",
+      "active": true,
+      "group": "Imobiliária Exemplo",
+      "limits": {
+        "captionMax": 2200,
+        "photosMax": 10,
+        "photoMaxBytes": 8388608,
+        "minRatio": 0.8,
+        "maxRatio": 1.91
+      }
+    },
+    {
+      "id": "conta-88105",
+      "network": "instagram",
+      "name": "aluguel.exemplo",
+      "active": false
+    }
+  ]
+}
