@@ -142,6 +142,15 @@ function accountProblem(
   return current.active ? null : "account-expired";
 }
 
+/**
+ * Confere as permissões e lê as contas. Toda gravação da situação passa por
+ * aqui: só a lista de contas não mostra a falta de outra permissão.
+ */
+async function verifiedAccounts(integrator: Integrator, key: string): Promise<SocialAccount[]> {
+  await integrator.checkKey(key);
+  return integrator.listAccounts(key);
+}
+
 export function createSocialConnection(options: SocialConnectionOptions): SocialConnection {
   const { db, secret, integrators, log, run, now = () => new Date() } = options;
   let nextIdleCheckAt = 0;
@@ -173,7 +182,7 @@ export function createSocialConnection(options: SocialConnectionOptions): Social
   }
 
   /**
-   * Lê as contas e grava o que a resposta diz da ligação. A tentativa é gravada
+   * Confere a chave, lê as contas e grava o que a resposta diz da ligação. A tentativa é gravada
    * antes da chamada, para duas telas abertas não repetirem a conferência.
    */
   async function probe(
@@ -199,7 +208,7 @@ export function createSocialConnection(options: SocialConnectionOptions): Social
       }
     };
     try {
-      const accounts = await integrator.listAccounts(key);
+      const accounts = await verifiedAccounts(integrator, key);
       await record(accountProblem(stored.account, accounts));
       return accounts;
     } catch (error) {
@@ -244,8 +253,7 @@ export function createSocialConnection(options: SocialConnectionOptions): Social
     },
 
     async connect(integrator, key) {
-      await integrator.checkKey(key);
-      const accounts = await integrator.listAccounts(key);
+      const accounts = await verifiedAccounts(integrator, key);
       const previous = await read();
       const kept =
         previous?.integrator.id === integrator.id && previous.stored.account
@@ -277,7 +285,7 @@ export function createSocialConnection(options: SocialConnectionOptions): Social
     async chooseAccount(id) {
       const current = await read();
       if (!current?.key) return "changed";
-      const accounts = await current.integrator.listAccounts(current.key);
+      const accounts = await verifiedAccounts(current.integrator, current.key);
       const account = accounts.find((item) => item.id === id);
       if (!account) return "not-found";
       if (!account.active) return "expired";

@@ -125,6 +125,8 @@ describe("tela Redes sociais", async () => {
     log = "";
   });
 
+  /** Conferências completas: cada uma lê a lista de contas uma vez. */
+  const checks = () => state.calls.filter(({ url }) => url.searchParams.has("page"));
   const get = (url: string, jar = owner) => browse(app, jar, { url });
   let address = 0;
   async function post(url: string, form: Record<string, string> = {}, jar = owner) {
@@ -382,9 +384,9 @@ describe("tela Redes sociais", async () => {
       expect(state.calls).toHaveLength(0);
       await ageCheck(6 * 60 * 1000);
       await get(PAGE);
-      expect(state.calls).toHaveLength(1);
+      expect(checks()).toHaveLength(1);
       await get(PAGE);
-      expect(state.calls).toHaveLength(1);
+      expect(checks()).toHaveLength(1);
     });
 
     it.each([
@@ -426,6 +428,19 @@ describe("tela Redes sociais", async () => {
       },
     );
 
+    it.each(["/projects", "/posts", "/media/0"])(
+      "permissão perdida em %s vira aviso, mesmo com a lista de contas no ar",
+      async (path) => {
+        state.errors = { [path]: 403 };
+        await post(`${PAGE}/verificar`);
+        expect((await stored()).problem).toBe("missing-permission");
+        // Escolher a conta de novo não apaga o aviso.
+        await post(ACCOUNT, { conta: "88104" });
+        expect((await stored()).problem).toBe("missing-permission");
+        expect((await get("/painel")).body).toContain('data-social-problem="missing-permission"');
+      },
+    );
+
     it("integrador fora do ar não muda a situação", async () => {
       state.down = true;
       const response = await post(`${PAGE}/verificar`);
@@ -441,7 +456,7 @@ describe("tela Redes sociais", async () => {
         await db.delete(appSettings).where(eq(appSettings.key, SOCIAL_CONNECTION_KEY));
       };
       await post(`${PAGE}/verificar`);
-      expect(state.calls).toHaveLength(1);
+      expect(checks()).toHaveLength(1);
       expect(await stored()).toBeNull();
     });
 
@@ -521,7 +536,8 @@ describe("conferência diária", async () => {
     const jar = await loginWithLink(app, mailer, users.owner.email);
     await browse(app, jar, { url: "/painel" });
     await app.backgroundTasks.settled();
-    expect(integrator.state.calls).toHaveLength(1);
+    const lists = integrator.state.calls.filter(({ url }) => url.searchParams.has("page"));
+    expect(lists).toHaveLength(1);
     expect((await browse(app, jar, { url: "/painel" })).body).toContain("account-missing");
   });
 });
