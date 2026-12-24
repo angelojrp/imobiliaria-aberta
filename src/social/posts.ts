@@ -125,14 +125,14 @@ export async function notifyOwners(
   );
 }
 
-/** Marca da mudança, comparada com a última que o dono disse ter tratado. */
-function changeMark(
+/** O que o anúncio tem de diferente da postagem e o dono ainda não tratou. */
+function changeOf(
   post: SocialPost,
   offer: { onAir: boolean; priceCents: number },
-): string | null {
+): ListingChange | null {
   if (post.status !== "posted") return null;
-  if (!offer.onAir) return "offline";
-  return offer.priceCents === post.priceCents ? null : `price:${offer.priceCents}`;
+  if (!offer.onAir) return post.changeSeen === "offline" ? null : "offline";
+  return offer.priceCents === post.priceCents ? null : "price";
 }
 
 export function createSocialPosts(options: SocialPostsOptions): SocialPosts {
@@ -162,10 +162,8 @@ export function createSocialPosts(options: SocialPostsOptions): SocialPosts {
 
   function toItem(row: Row): PostItem {
     const { post, propertyId, title, purpose } = row;
-    const { onAir } = offerOf(row);
-    const mark = changeMark(post, offerOf(row));
-    const change = mark && mark !== post.changeSeen ? (onAir ? "price" : "offline") : null;
-    return { post, propertyId, title, purpose, onAir, change };
+    const offer = offerOf(row);
+    return { post, propertyId, title, purpose, onAir: offer.onAir, change: changeOf(post, offer) };
   }
 
   async function find(id: string): Promise<Row | undefined> {
@@ -329,8 +327,12 @@ export function createSocialPosts(options: SocialPostsOptions): SocialPosts {
 
     async markChangeSeen(id) {
       const row = await find(id);
-      const mark = row ? changeMark(row.post, offerOf(row)) : null;
-      return mark ? move(id, "posted", { changeSeen: mark }) : false;
+      const change = row ? toItem(row).change : null;
+      if (!row || !change) return false;
+      // Preço tratado: a próxima comparação é com ele, e não com o da aprovação.
+      return change === "price"
+        ? move(id, "posted", { priceCents: row.priceCents, changeSeen: null })
+        : move(id, "posted", { changeSeen: "offline" });
     },
 
     async ofOffers(offerIds) {

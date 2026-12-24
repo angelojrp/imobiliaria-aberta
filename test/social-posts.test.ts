@@ -1061,6 +1061,36 @@ describe("postagem do imóvel no Instagram", async () => {
       expect((await get(`${POSTS}/${postId}`)).body).toContain('data-post-change="offline"');
       expect(state.published).toHaveLength(1);
     });
+
+    it("compara com o preço que o dono disse ter corrigido, e não com o da aprovação", async () => {
+      const { id, offerId, publish, postId } = await pending();
+      await approve(postId);
+      await advance(HOUR);
+      const home = async () => (await get("/painel")).body;
+      const solve = () => post(`${POSTS}/${postId}/tratada`);
+      await changePrice(id, offerId, 45_000_000);
+      await solve();
+      expect(await home()).not.toContain('data-pending="postagens"');
+      // O preço volta ao da aprovação, mas o Instagram mostra o corrigido.
+      await changePrice(id, offerId, 48_000_000);
+      expect(await home()).toContain("O preço mudou");
+      expect((await get(`${POSTS}/${postId}`)).body).toContain('data-post-change="price"');
+      await solve();
+      expect(await home()).not.toContain('data-pending="postagens"');
+
+      // Sair do ar e voltar com o mesmo preço não pede nada; com outro preço, pede.
+      await withdrawOffer(db, id, offerId);
+      await solve();
+      expect(await home()).not.toContain('data-pending="postagens"');
+      await post(publish);
+      expect(await home()).not.toContain('data-pending="postagens"');
+      await changePrice(id, offerId, 45_000_000);
+      expect(await home()).toContain("O preço mudou");
+      await solve();
+      // Corrigida de novo, a postagem existe: sair do ar volta a avisar.
+      await withdrawOffer(db, id, offerId);
+      expect(await home()).toContain("O anúncio saiu do ar");
+    });
   });
 
   it("cada oferta do imóvel tem a sua postagem", async () => {
