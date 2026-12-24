@@ -6,7 +6,12 @@ import {
   safeFetchMessage,
 } from "../../../net/safe-fetch.js";
 import type { CompatibleService } from "../../integrator.js";
-import { INTEGRATOR_CONTRACT_VERSION, SERVICE_DOCUMENT_PATH, ServiceDocument } from "./contract.js";
+import {
+  INTEGRATOR_CONTRACT_VERSION,
+  SERVICE_API_MAX,
+  SERVICE_DOCUMENT_PATH,
+  ServiceDocument,
+} from "./contract.js";
 
 /**
  * Serviço que o dono informa pelo endereço (ADR-028 §8, #466): leitura e
@@ -90,10 +95,14 @@ export function checkServiceDocument(
   if (base.origin !== origin || base.username !== "" || base.password !== "") {
     return { reason: "origin" };
   }
+  // O URL acrescenta uma barra à raiz e codifica o caminho: o que é gravado
+  // precisa passar de novo por esta conferência (storedService).
+  const normalized = base.href.replace(/\/+$/, "");
+  if (normalized.length > SERVICE_API_MAX) return { reason: "schema" };
   return {
     origin,
     name: checked.name,
-    api: base.href,
+    api: normalized,
     links: { service, accounts, keys, terms, privacy },
   };
 }

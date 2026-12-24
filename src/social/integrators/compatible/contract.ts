@@ -24,6 +24,9 @@ export const SEND_TIMEOUT_MS = 30_000;
 /** Chave de acesso: caracteres visíveis do ASCII, sem espaço. */
 export const SERVICE_KEY = /^[\x21-\x7e]{16,300}$/;
 
+/** Tamanho máximo do endereço base da API. */
+export const SERVICE_API_MAX = 300;
+
 const Version = Type.Literal(INTEGRATOR_CONTRACT_VERSION, { description: "Versão do contrato." });
 
 /** Uma linha, sem espaço nas pontas. */
@@ -43,7 +46,7 @@ export const ServiceDocument = Type.Object(
     name: Line(60, "Nome do serviço, mostrado ao dono junto do endereço. Texto simples."),
     api: Type.String({
       pattern: "^https://[^\\s?#]*[^\\s?#/]$",
-      maxLength: 300,
+      maxLength: SERVICE_API_MAX,
       description:
         "Endereço base da API, sem barra no fim, na mesma origem deste documento. As chamadas acrescentam /accounts, /photos e /posts.",
     }),
