@@ -36,6 +36,7 @@
     "install-stats:schema": "tsx scripts/install-stats-schema.ts",
     "agency-directory:schema": "tsx scripts/agency-directory-schema.ts",
     "marketplace:schema": "tsx scripts/marketplace-schema.ts",
+    "social-integrator:schema": "tsx scripts/social-integrator-schema.ts",
     "docs:check": "tsx scripts/check-docs.ts",
     "site:build": "tsx scripts/site-build.ts",
     "release:marks": "tsx scripts/release-marks.ts",

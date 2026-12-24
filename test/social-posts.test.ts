@@ -28,7 +28,7 @@ import { exportEntries } from "../src/portability/export.js";
 import { importPackage } from "../src/portability/import.js";
 import { createSocialConnection, SendRefused } from "../src/social/connection.js";
 import { createDelivery } from "../src/social/delivery.js";
-import { createIntegrators } from "../src/social/integrators/index.js";
+import { createCompatibleServices, createIntegrators } from "../src/social/integrators/index.js";
 import { POST_STATUSES, RESEND_LIMIT_MS } from "../src/social/model.js";
 import { createSocialPosts } from "../src/social/posts.js";
 import { frameFor } from "../src/social/preview.js";
@@ -245,6 +245,11 @@ describe("postagem do imóvel no Instagram", async () => {
     db,
     secret: SECRET,
     integrators,
+    compatible: createCompatibleServices({
+      safeFetch: integrator.safeFetch,
+      safePost: integrator.safePostJson,
+      production: false,
+    }),
     log: { warn: () => undefined },
     run: () => undefined,
   });

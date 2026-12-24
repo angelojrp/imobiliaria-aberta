@@ -1,10 +1,34 @@
+import type { safeFetchJson, safePostJson } from "../net/safe-fetch.js";
+
 /**
  * Interface única dos integradores de redes sociais (ADR-028 §1, #464).
  *
  * Integrador é o serviço, contratado pelo dono, que tem o aplicativo aprovado
  * pela rede social e publica pela própria API. Cada um é um adaptador em
  * `src/social/integrators/<id>/`. O painel só conhece esta interface.
+ *
+ * Um serviço sem adaptador entra pelo contrato público (#466): o adaptador
+ * `compatible` serve a todos, e cada um leva os próprios dados em `service`.
  */
+
+/** Chamadas HTTP protegidas que os adaptadores recebem. */
+export interface IntegratorHttp {
+  /** safeFetchJson; os testes passam um integrador simulado. */
+  safeFetch: typeof safeFetchJson;
+  /** safePostJson, para os envios. */
+  safePost: typeof safePostJson;
+  production: boolean;
+}
+
+/** Apresentação conferida de um serviço compatível, como o dono a viu ao autorizar. */
+export interface CompatibleService {
+  /** Endereço que o dono informou, reduzido à origem. */
+  origin: string;
+  name: string;
+  /** Endereço base da API, na mesma origem. */
+  api: string;
+  links: Integrator["links"];
+}
 
 /** Conta do Instagram ligada no integrador. */
 export interface SocialAccount {
@@ -93,10 +117,15 @@ export interface IntegratorStep {
 }
 
 export interface Integrator {
-  /** Nome da pasta do adaptador; aparece na URL do painel, no banco e no log. */
+  /**
+   * Nome da pasta do adaptador ou, num serviço compatível, um id por origem.
+   * Aparece no banco e no log; o do adaptador, também na URL do painel.
+   */
   readonly id: string;
   /** Nome do serviço, só para a tela do painel (ADR-028 §2). */
   readonly name: string;
+  /** Só nos serviços compatíveis: o endereço que o dono autorizou. */
+  readonly service?: CompatibleService;
   readonly links: {
     /** Página do serviço, com o preço. */
     service: string;

@@ -113,7 +113,8 @@ export interface SafeFetchOptions {
    * Cabeçalhos extras (por exemplo `user-agent`). Nunca cookie. `authorization`
    * só para a consulta de status do marketplace (#332), no endereço que o
    * próprio marketplace declarou, e para a API do integrador de redes sociais
-   * (#464, #465), no endereço fixo do adaptador; sem seguir redirecionamentos.
+   * (#464, #465), no endereço fixo do adaptador ou na origem que o dono
+   * autorizou (#466); sem seguir redirecionamentos.
    */
   headers?: Record<string, string>;
   /** Passe `config.NODE_ENV === "production"`: com `localDoubles`, a busca nem começa. */
@@ -437,9 +438,10 @@ export interface SafePostJsonResult {
 /**
  * Envia bytes por POST e devolve o status com o JSON da resposta (#465), com as
  * mesmas proteções de {@link safeFetchJson}. Serve à API do integrador de redes
- * sociais, no endereço fixo do adaptador. Status fora de 2xx **não** é erro
- * aqui: o documento diz o motivo. Uma falha de rede não diz se o pedido foi
- * atendido: quem chama só pode repetir com o mesmo identificador.
+ * sociais, no endereço fixo do adaptador ou na origem que o dono autorizou.
+ * Status fora de 2xx **não** é erro aqui: o documento diz o motivo. Uma falha de
+ * rede não diz se o pedido foi atendido: quem chama só pode repetir com o mesmo
+ * identificador.
  */
 export async function safePostJson(
   address: string,

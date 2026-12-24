@@ -1,0 +1,1 @@
+ALTER TABLE `social_posts` ADD `integrator_name` varchar(100);

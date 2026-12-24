@@ -1294,6 +1294,8 @@ export const socialPosts = mysqlTable(
     digest: char("digest", { length: 64 }),
     /** Integrador e conta para os quais a aprovação vale. */
     integrator: varchar("integrator", { length: 50 }),
+    /** Nome do integrador na aprovação: o histórico o mostra depois de uma troca (#466). */
+    integratorName: varchar("integrator_name", { length: 100 }),
     accountId: varchar("account_id", { length: 100 }),
     accountName: varchar("account_name", { length: 100 }),
     projectId: varchar("project_id", { length: 100 }),

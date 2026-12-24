@@ -1,6 +1,6 @@
 # ADR-028 — Postagem nas redes sociais por um integrador
 
-- **Status:** Proposto · prova feita na issue #463 · ligação e guarda da chave implementadas na issue #464 · aprovação, envio e situação implementados na issue #465 · outros serviços na #466
+- **Status:** Proposto · prova feita na issue #463 · ligação e guarda da chave implementadas na issue #464 · aprovação, envio e situação implementados na issue #465 · contrato público para outros serviços implementado na issue #466
 - **Data:** 2026-12-24
 - **Deciders:** angelojrp (dono do produto): integrador escolhido pelo dono do site e aprovação no painel; detalhes marcados com *detalhe a confirmar* pelo agente autônomo, a confirmar na revisão do PR
 - **Escopo:** backend
@@ -42,7 +42,7 @@ O painel fala com uma interface única, em `src/social/`. Cada integrador é um 
 - enviar as fotos e pedir a publicação sem duplicar;
 - consultar a situação e o link da postagem.
 
-O endereço da API fica fixo no adaptador, e as chamadas usam as proteções de rede de `src/net/safe-fetch.ts`. A opção de informar o endereço de outro serviço compatível é da [#466](https://github.com/angelojrp/imobiliaria-aberta/issues/466).
+O endereço da API fica fixo no adaptador, e as chamadas usam as proteções de rede de `src/net/safe-fetch.ts`. A exceção é o serviço compatível, que o dono informa pelo endereço ([item 8](#8-outro-serviço-compatível)).
 
 ### 2. Regras da lista
 
@@ -115,6 +115,19 @@ Lidas na prova para o primeiro integrador e válidas como aviso para qualquer um
 - Cancelar a assinatura pode não apagar o que já foi enviado. O dono pede a exclusão ao integrador.
 - Desligar no painel não apaga postagens já publicadas.
 
+### 8. Outro serviço compatível
+
+Qualquer empresa pode oferecer um integrador sem esperar uma versão do projeto. Ela segue o [contrato público](../api/social-integrator/README.md), e o dono a liga por **Outro serviço compatível**, fora da lista. *(detalhes a confirmar)*
+
+- **Contrato:** o serviço se apresenta em `/.well-known/imobiliaria-aberta-social-integrator`, na origem que o dono digita, e responde a quatro recursos: contas, fotos, postagens e situação. O adaptador `compatible` serve a todos.
+- **Autorização pela chave**, como nos outros. Um fluxo OAuth custaria mais a quem implementa e não mudaria o que o serviço pode fazer.
+- **Antes de ligar**, a tela mostra o endereço, o que será enviado, os termos e a política de privacidade, e diz que o projeto não avaliou o serviço. O formulário leva o resumo dessa apresentação: se ela mudou, o dono confere de novo.
+- **A chave só vai para a origem mostrada.** A API precisa estar nela. Valem as proteções das outras conexões: só `https`, sem redirecionamento e sem endereço interno.
+- **Cada origem é um integrador.** A aprovação dada para um serviço não vale para outro.
+- **O histórico fica.** Cada postagem guarda o nome do integrador que a recebeu, e trocar ou desligar não apaga nenhuma. A que estava a caminho não sai pelo novo sem outra aprovação.
+- **Verificador:** quem oferece o serviço roda um comando da imagem oficial, que faz os mesmos pedidos do site.
+- Os requisitos do item 2 são da lista. No serviço compatível, quem os confere é o dono. O projeto não o recomenda nem o cita.
+
 ---
 
 ## Alternativas consideradas
@@ -146,7 +159,8 @@ Lidas na prova para o primeiro integrador e válidas como aviso para qualquer um
 - A garantia de que nada é postado sem aprovação depende do código da instalação, porque a chave permite publicar.
 - O dono paga a assinatura do integrador e precisa de uma conta comercial ou de criador de conteúdo no Instagram. Conta pessoal não serve, e a tela de ligação avisa disso antes de começar.
 - Quem quiser escolher o horário precisa aprovar na hora certa ou agendar direto no integrador.
-- Cada integrador novo pede um adaptador, até a #466.
+- Um integrador novo na lista pede um adaptador. Fora dela, o contrato público dispensa a mudança no código, mas o projeto precisa manter as versões dele.
+- No serviço compatível, o projeto não confere quem recebe a chave. A tela avisa, e a escolha é do dono.
 
 ---
 
@@ -154,15 +168,16 @@ Lidas na prova para o primeiro integrador e válidas como aviso para qualquer um
 
 - [#464](https://github.com/angelojrp/imobiliaria-aberta/issues/464): interface, primeiro adaptador, tela de ligação e guarda da chave.
 - [#465](https://github.com/angelojrp/imobiliaria-aberta/issues/465): postagem à espera de aprovação, tela de aprovação, aviso no celular, envio, situação e [guia de privacidade](../guides/privacy.md).
-- [#466](https://github.com/angelojrp/imobiliaria-aberta/issues/466): contrato público para outros serviços.
+- [#466](https://github.com/angelojrp/imobiliaria-aberta/issues/466): [contrato público](../api/social-integrator/README.md) para outros serviços, com o verificador.
 
-O blueprint registra as regras como `planned` em `social_posting`. Cada issue atualiza o status ao implementar.
+O blueprint registra as regras em `social_posting`. Cada issue atualizou o status ao implementar.
 
 ---
 
 ## Riscos
 
 - **O integrador muda a API ou sai do ar.** O painel e a publicação do anúncio não dependem dele. A falha aparece na postagem, com **Tentar de novo**, e a tela Divulgar continua funcionando.
+- **Endereço falso de um serviço compatível.** O dono é enganado e cola a chave num endereço que não é o do serviço dele. Mitigação: a tela mostra o endereço antes do nome, avisa que o projeto não avaliou o serviço, e o endereço nunca vem de um link, só do que o dono digita.
 - **Chave vazada.** Permite postar na conta do dono. Mitigação: chave cifrada, com as permissões mínimas, e revogação explicada na tela.
 - **Postagem duplicada depois de uma falha longa.** Mitigação: estado não confirmado, sem reenvio automático (item 4).
 - **Anúncio que mudou depois de postado.** O painel avisa o dono, que corrige ou apaga a postagem na rede social.

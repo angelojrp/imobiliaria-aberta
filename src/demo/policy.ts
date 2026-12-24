@@ -152,6 +152,8 @@ export const DEMO_CLOSED_WRITES: Readonly<Record<string, string>> = {
   "POST /painel/avisos-no-celular/aparelhos/:id/remover": "serviço externo",
   // Redes sociais (#464): guardaria a chave de um serviço externo e o chamaria.
   "POST /painel/redes-sociais/ligar/:integrator": "serviço externo",
+  "POST /painel/redes-sociais/ligar/outro-servico": "serviço externo",
+  "POST /painel/redes-sociais/ligar/outro-servico/autorizar": "serviço externo",
   "POST /painel/redes-sociais/conta": "serviço externo",
   "POST /painel/redes-sociais/verificar": "serviço externo",
   "POST /painel/redes-sociais/postagens": "serviço externo",
