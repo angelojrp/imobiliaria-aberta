@@ -51,6 +51,8 @@ export interface PostItem {
   onAir: boolean;
   /** Mudança depois de postada que o dono ainda não tratou. */
   change: ListingChange | null;
+  /** A mudança e o preço que a tela mostrou, para o dono só tratar o que viu; null sem mudança. */
+  changeId: string | null;
 }
 
 /** Tudo o que a tela da postagem mostra. */
@@ -107,8 +109,8 @@ export interface SocialPosts {
   confirmPosted(id: string, attempt: string): Promise<boolean>;
   /** Consulta de novo a situação de uma postagem não confirmada que o integrador aceitou. */
   recheck(id: string): Promise<boolean>;
-  /** O dono já corrigiu ou apagou a postagem do anúncio que mudou. */
-  markChangeSeen(id: string): Promise<boolean>;
+  /** O dono já corrigiu ou apagou a postagem do anúncio que mudou; `changeId` é o da tela. */
+  markChangeSeen(id: string, changeId: string): Promise<boolean>;
   /** Por oferta: a última postagem e as que ficaram diferentes do anúncio. */
   ofOffers(offerIds: readonly string[]): Promise<Map<string, PostItem[]>>;
   /** O que espera o dono, para o Início. */
@@ -189,7 +191,9 @@ export function createSocialPosts(options: SocialPostsOptions): SocialPosts {
   function toItem(row: Row): PostItem {
     const { post, propertyId, title, purpose } = row;
     const offer = offerOf(row);
-    return { post, propertyId, title, purpose, onAir: offer.onAir, change: changeOf(post, offer) };
+    const change = changeOf(post, offer);
+    const changeId = change === "price" ? `price.${offer.priceCents}` : change;
+    return { post, propertyId, title, purpose, onAir: offer.onAir, change, changeId };
   }
 
   async function find(id: string): Promise<Row | undefined> {
@@ -374,10 +378,12 @@ export function createSocialPosts(options: SocialPostsOptions): SocialPosts {
       return moved;
     },
 
-    async markChangeSeen(id) {
+    async markChangeSeen(id, seen) {
       const row = await find(id);
-      const change = row ? toItem(row).change : null;
-      if (!row || !change) return false;
+      if (!row) return false;
+      const { change, changeId } = toItem(row);
+      // Outra mudança depois que a tela abriu: a rede social ainda não a mostra.
+      if (!change || changeId !== seen) return false;
       // Preço tratado: a próxima comparação é com ele, e não com o da aprovação.
       return change === "price"
         ? move(row.post, { priceCents: row.priceCents, changeSeen: null })

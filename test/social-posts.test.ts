@@ -370,6 +370,12 @@ describe("postagem do imóvel no Instagram", async () => {
     expect((await post(listing.publish)).statusCode).toBe(303);
     return { ...listing, postId: (await only()).id };
   }
+  /** "Já corrigi ou apaguei", sobre a mudança que a tela mostra agora. */
+  const changeIn = (html: string) => html.match(/name="mudanca" value="([^"]+)"/)?.[1] ?? "";
+  async function solve(id: string) {
+    const mudanca = changeIn((await get(`${POSTS}/${id}`)).body);
+    return post(`${POSTS}/${id}/tratada`, { mudanca });
+  }
   const sends = () => state.media.length + state.posts.length;
   const changePrice = (id: string, offerId: string, priceCents: number) =>
     updateOffer(db, id, offerId, {
@@ -541,7 +547,7 @@ describe("postagem do imóvel no Instagram", async () => {
         [`${page}/dispensar`, { tentativa }],
         [`${page}/saiu`, { tentativa }],
         [`${page}/consultar`, {}],
-        [`${page}/tratada`, {}],
+        [`${page}/tratada`, { mudanca: "offline" }],
       ] as const;
       for (const [url] of writes) {
         const response = await app.inject({ method: "POST", url, payload: {} });
@@ -634,12 +640,27 @@ describe("postagem do imóvel no Instagram", async () => {
         minRatio: 0.75,
         maxRatio: 1.91,
       };
-      expect(frameFor({ width: 4000, height: 3000 }, limits)).toBe("ig43");
-      expect(frameFor({ width: 3000, height: 4000 }, limits)).toBe("ig45");
-      expect(frameFor({ width: 1000, height: 1000 }, limits)).toBe("ig11");
-      expect(frameFor({ width: 1920, height: 1080 }, limits)).toBe("ig169");
-      expect(frameFor({ width: 4000, height: 1000 }, limits)).toBe("ig19");
-      expect(frameFor({ width: 3000, height: 4000 }, { ...limits, minRatio: 1 })).toBe("ig11");
+      expect(frameFor([{ width: 4000, height: 3000 }], limits)).toBe("ig43");
+      expect(frameFor([{ width: 3000, height: 4000 }], limits)).toBe("ig45");
+      expect(frameFor([{ width: 1000, height: 1000 }], limits)).toBe("ig11");
+      expect(frameFor([{ width: 1920, height: 1080 }], limits)).toBe("ig169");
+      expect(frameFor([{ width: 4000, height: 1000 }], limits)).toBe("ig19");
+      expect(frameFor([{ width: 3000, height: 4000 }], { ...limits, minRatio: 1 })).toBe("ig11");
+    });
+
+    it("confere a medida de cada foto que vai sair, e não só a proporção da lista", () => {
+      const limits = {
+        captionMax: 2200,
+        photosMax: 10,
+        photoMaxBytes: 1,
+        minRatio: 0.8,
+        maxRatio: 1.5,
+      };
+      const wide = { width: 1600, height: 900 };
+      expect(frameFor([wide], limits)).toBe("ig32");
+      // Em 3:2, a segunda sairia com 401 x 267: 1,502.
+      expect(frameFor([wide, { width: 401, height: 800 }], limits)).toBe("ig43");
+      expect(frameFor([], limits)).toBe("ig11");
     });
 
     it("o arquivo de uma foto pequena não passa dos limites da rede pelo arredondamento", () => {
@@ -1165,7 +1186,7 @@ describe("postagem do imóvel no Instagram", async () => {
       const page = await get(`${POSTS}/${postId}`);
       expect(page.body).toContain('data-post-change="price"');
       expect(page.body).toContain(`href="${LINK}"`);
-      await post(`${POSTS}/${postId}/tratada`);
+      await solve(postId);
       expect(await home()).not.toContain('data-pending="postagens"');
 
       // Uma mudança nova avisa de novo, inclusive com o integrador desligado.
@@ -1181,29 +1202,44 @@ describe("postagem do imóvel no Instagram", async () => {
       await approve(postId);
       await advance(HOUR);
       const home = async () => (await get("/painel")).body;
-      const solve = () => post(`${POSTS}/${postId}/tratada`);
       await changePrice(id, offerId, 45_000_000);
-      await solve();
+      await solve(postId);
       expect(await home()).not.toContain('data-pending="postagens"');
       // O preço volta ao da aprovação, mas o Instagram mostra o corrigido.
       await changePrice(id, offerId, 48_000_000);
       expect(await home()).toContain("O preço mudou");
       expect((await get(`${POSTS}/${postId}`)).body).toContain('data-post-change="price"');
-      await solve();
+      await solve(postId);
       expect(await home()).not.toContain('data-pending="postagens"');
 
       // Sair do ar e voltar com o mesmo preço não pede nada; com outro preço, pede.
       await withdrawOffer(db, id, offerId);
-      await solve();
+      await solve(postId);
       expect(await home()).not.toContain('data-pending="postagens"');
       await post(publish);
       expect(await home()).not.toContain('data-pending="postagens"');
       await changePrice(id, offerId, 45_000_000);
       expect(await home()).toContain("O preço mudou");
-      await solve();
+      await solve(postId);
       // Corrigida de novo, a postagem existe: sair do ar volta a avisar.
       await withdrawOffer(db, id, offerId);
       expect(await home()).toContain("O anúncio saiu do ar");
+    });
+
+    it("o dono só trata a mudança que a tela mostrou", async () => {
+      const { id, offerId, postId } = await pending();
+      await approve(postId);
+      await advance(HOUR);
+      await changePrice(id, offerId, 45_000_000);
+      const mudanca = changeIn((await get(`${POSTS}/${postId}`)).body);
+      // Outra pessoa muda o preço enquanto o dono corrige o Instagram.
+      await changePrice(id, offerId, 44_000_000);
+      const stale = await post(`${POSTS}/${postId}/tratada`, { mudanca });
+      expect(stale.headers.location).toBe(`${POSTS}/${postId}?aviso=mudou-de-novo`);
+      expect((await get("/painel")).body).toContain("O preço mudou");
+      await solve(postId);
+      expect((await get("/painel")).body).not.toContain('data-pending="postagens"');
+      expect((await only()).priceCents).toBe(44_000_000);
     });
 
     it("avisa a cada saída do ar, mesmo com o preço igual", async () => {
@@ -1211,16 +1247,15 @@ describe("postagem do imóvel no Instagram", async () => {
       await approve(postId);
       await advance(HOUR);
       const home = async () => (await get("/painel")).body;
-      const solve = () => post(`${POSTS}/${postId}/tratada`);
       await setOfferAvailability(db, id, offerId, false);
-      await solve();
+      await solve(postId);
       // Confirmar que segue indisponível não é outra saída.
       await setOfferAvailability(db, id, offerId, false);
       expect(await home()).not.toContain('data-pending="postagens"');
       await setOfferAvailability(db, id, offerId, true);
       await setOfferAvailability(db, id, offerId, false);
       expect(await home()).toContain("O anúncio saiu do ar");
-      await solve();
+      await solve(postId);
       // Retirada e publicada ainda indisponível, a oferta não chegou a voltar.
       await withdrawOffer(db, id, offerId);
       await post(publish);

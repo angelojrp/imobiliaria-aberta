@@ -11,6 +11,7 @@ import {
   SOCIAL_VARIANTS,
   VARIANT_MAX_PIXELS,
   VariantError,
+  variantSize,
 } from "../media/variants.js";
 import { shareTexts } from "../share/texts.js";
 import type { ChosenAccount } from "./connection.js";
@@ -47,19 +48,29 @@ export interface PostPreview {
   digest: string;
 }
 
-/** A proporção da lista mais próxima da foto, entre as que a rede aceita. */
+/**
+ * A proporção da lista mais próxima da primeira foto, entre as que a rede aceita
+ * para todas. Vale a medida de cada arquivo que vai sair: numa foto pequena, o
+ * arredondamento muda um pouco a proporção. O quadrado não arredonda e sempre
+ * cabe: os limites incluem 1.
+ */
 export function frameFor(
-  photo: { width: number; height: number },
+  photos: readonly { width: number; height: number }[],
   limits: PostLimits,
 ): SocialFrame {
-  const ratio = photo.width / photo.height;
+  const [first] = photos;
+  if (!first) return "ig11";
+  const ratio = first.width / first.height;
+  const fits = (spec: (typeof SOCIAL_VARIANTS)[SocialFrame]) =>
+    photos.every((photo) => {
+      const { width, height } = variantSize(spec, photo.width, photo.height);
+      return width / height >= limits.minRatio && width / height <= limits.maxRatio;
+    });
   let best: SocialFrame = "ig11";
   let distance = Number.POSITIVE_INFINITY;
-  for (const [name, { width, height }] of Object.entries(SOCIAL_VARIANTS)) {
-    const candidate = width / height;
-    if (candidate < limits.minRatio || candidate > limits.maxRatio) continue;
-    const gap = Math.abs(Math.log(candidate / ratio));
-    if (gap >= distance) continue;
+  for (const [name, spec] of Object.entries(SOCIAL_VARIANTS)) {
+    const gap = Math.abs(Math.log(spec.width / spec.height / ratio));
+    if (gap >= distance || !fits(spec)) continue;
     best = name as SocialFrame;
     distance = gap;
   }
@@ -97,8 +108,7 @@ export async function buildPreview(
     .filter((photo) => shown.has(photo.storageKey))
     .slice(0, Math.min(limits.photosMax, MAX_POST_PHOTOS))
     .map(({ storageKey, format, width, height }) => ({ key: storageKey, format, width, height }));
-  const [first] = photos;
-  const frame = first ? frameFor(first, limits) : "ig11";
+  const frame = frameFor(photos, limits);
   const caption = shareTexts(listing, baseUrl).instagram;
   const digest = createHash("sha256")
     .update(
@@ -118,11 +128,12 @@ export async function buildPreview(
     photos,
     frame,
     priceCents: listing.featured.priceCents,
-    problem: !first
-      ? "no-photos"
-      : [...caption].length > limits.captionMax
-        ? "caption-too-long"
-        : null,
+    problem:
+      photos.length === 0
+        ? "no-photos"
+        : [...caption].length > limits.captionMax
+          ? "caption-too-long"
+          : null,
     digest,
   };
 }

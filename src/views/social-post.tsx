@@ -368,7 +368,7 @@ function ApprovedContent({ post, integratorName }: PostPage): JSX.Element {
 
 /** Corpo da tela da postagem, por situação. */
 export function PostContent({ page, csrf }: { page: PostPage; csrf: string }): JSX.Element {
-  const { post, change, integratorName: name } = page;
+  const { post, change, changeId, integratorName: name } = page;
   const { status } = post;
   const url = socialPostPath(post.id);
   const failure = failureContent(post.failure, page);
@@ -454,8 +454,13 @@ export function PostContent({ page, csrf }: { page: PostPage; csrf: string }): J
           ) : (
             ""
           )}
-          {change ? (
-            <ActionButton action={`${url}/tratada`} csrf={csrf} label="Já corrigi ou apaguei" />
+          {changeId ? (
+            <ActionButton
+              action={`${url}/tratada`}
+              csrf={csrf}
+              label="Já corrigi ou apaguei"
+              fields={{ mudanca: changeId }}
+            />
           ) : (
             ""
           )}

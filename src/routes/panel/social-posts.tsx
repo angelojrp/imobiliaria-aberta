@@ -21,6 +21,7 @@ const NOTICES: Record<string, NoticeMessage> = {
   dispensada: ok("Postagem dispensada. Nada foi postado."),
   saiu: ok("Anotado: a postagem saiu."),
   consultando: ok("O site está consultando a situação de novo."),
+  "mudou-de-novo": warn("O anúncio mudou depois que a página abriu. Confira o Instagram de novo."),
   tratada: ok("Anotado. O aviso saiu das pendências."),
 };
 
@@ -53,6 +54,10 @@ const PrepareBody = Type.Object(
 const Attempt = Type.String({ maxLength: 60 });
 const DecideBody = Type.Object(
   { _csrf: Csrf, tentativa: Attempt },
+  { additionalProperties: false },
+);
+const ChangeBody = Type.Object(
+  { _csrf: Csrf, mudanca: Type.String({ maxLength: 40 }) },
   { additionalProperties: false },
 );
 const ApproveBody = Type.Object(
@@ -161,19 +166,22 @@ export const socialPostRoutes: FastifyPluginAsyncTypebox<{
     );
   }
 
-  /** Ações sem campos: cada uma vale só a partir da situação dela. */
-  const ACTIONS = [
-    ["consultar", (id: string) => posts.recheck(id), "consultando"],
-    ["tratada", (id: string) => posts.markChangeSeen(id), "tratada"],
-  ] as const;
-  for (const [path, act, notice] of ACTIONS) {
-    app.post(
-      `/:id/${path}`,
-      { schema: { params: Params, body: CsrfBody } },
-      async (request, reply) => {
-        const { id } = request.params;
-        return reply.redirect(back(id, (await act(id)) ? notice : "outra-aba"), 303);
-      },
-    );
-  }
+  app.post(
+    "/:id/tratada",
+    { schema: { params: Params, body: ChangeBody } },
+    async (request, reply) => {
+      const { id } = request.params;
+      const done = await posts.markChangeSeen(id, request.body.mudanca);
+      return reply.redirect(back(id, done ? "tratada" : "mudou-de-novo"), 303);
+    },
+  );
+
+  app.post(
+    "/:id/consultar",
+    { schema: { params: Params, body: CsrfBody } },
+    async (request, reply) => {
+      const { id } = request.params;
+      return reply.redirect(back(id, (await posts.recheck(id)) ? "consultando" : "outra-aba"), 303);
+    },
+  );
 };
