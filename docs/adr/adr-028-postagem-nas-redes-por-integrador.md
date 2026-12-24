@@ -1,4 +1,4 @@
-# ADR-027 — Postagem nas redes sociais por um integrador
+# ADR-028 — Postagem nas redes sociais por um integrador
 
 - **Status:** Proposto · prova feita na issue #463 · implementação nas issues #464, #465 e #466
 - **Data:** 2026-12-24

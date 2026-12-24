@@ -23,7 +23,7 @@ decisions:
   - ../../docs/adr/adr-025-lista-publica-de-imobiliarias.md
   - ../../docs/adr/adr-026-ofertas-a-agentes-por-marketplaces.md
   - ../../docs/adr/adr-027-pacote-de-mudanca-de-hospedagem.md
-  - ../../docs/adr/adr-027-postagem-nas-redes-por-integrador.md
+  - ../../docs/adr/adr-028-postagem-nas-redes-por-integrador.md
 
 description: >
   Escopo backend: código em src/, rotas, views, banco, autenticação, mídia,
@@ -1005,17 +1005,17 @@ agency_directory:
     - "Estar na lista não cria conexão a marketplace, não entrega chave e não autoriza ler ofertas (ADR-019)."
 
 # ─────────────────────────────────────────────────────────────────────────────
-# POSTAGEM NAS REDES SOCIAIS (ADR-027, #467)
+# POSTAGEM NAS REDES SOCIAIS (ADR-028, #467)
 # ─────────────────────────────────────────────────────────────────────────────
 
 social_posting:
   status: planned
-  decision: ../../docs/adr/adr-027-postagem-nas-redes-por-integrador.md
+  decision: ../../docs/adr/adr-028-postagem-nas-redes-por-integrador.md
   issues: "#464 (ligação e chave), #465 (aprovação, envio e situação), #466 (outros serviços compatíveis)"
   layout: "src/social/ — interface única; src/social/integrators/<id>/ — um adaptador por integrador"
   rules:
     - "Integrador é o serviço que tem o aplicativo aprovado pela rede social e publica pela própria API. O dono contrata e escolhe; nenhum é obrigatório. Sem integrador ligado, o painel não muda e a tela Divulgar continua igual. A tela de ligação avisa antes que o Instagram precisa ser conta comercial ou de criador de conteúdo."
-    - "Lista: requisitos iguais (ADR-027 §2), ordem alfabética, nenhum pré-selecionado nem recomendado, nenhum pagamento para aparecer, nenhum link de afiliado. O nome do integrador só aparece na tela do painel, na pasta do adaptador e nos testes dele."
+    - "Lista: requisitos iguais (ADR-028 §2), ordem alfabética, nenhum pré-selecionado nem recomendado, nenhum pagamento para aparecer, nenhum link de afiliado. O nome do integrador só aparece na tela do painel, na pasta do adaptador e nos testes dele."
     - "Aprovação no painel, só pelo dono (requireOwner, CSRF): a postagem fica na instalação até o toque em Aprovar e postar. Nada vai ao integrador antes disso, nem fotos nem rascunho."
     - "A aprovação vale para a prévia mostrada: o formulário leva o resumo dela, conferido no servidor. Oferta que mudou no meio pede nova aprovação."
     - "A função que chama o integrador exige a aprovação gravada (teste obrigatório). A chave permite publicar, então a garantia é do código."

@@ -977,7 +977,7 @@ Implementada nas issues #416 (contrato), #417 (endereço público) e #418 (opç�
 
 ---
 
-## 8.14. Postagem nas redes sociais ([ADR-027](../../docs/adr/adr-027-postagem-nas-redes-por-integrador.md))
+## 8.14. Postagem nas redes sociais ([ADR-028](../../docs/adr/adr-028-postagem-nas-redes-por-integrador.md))
 
 **Planejado:** ainda não há código. A regra normativa está em `social_posting` do blueprint. As issues são a #464 (ligação e chave), a #465 (aprovação e envio) e a #466 (outros serviços).
 
