@@ -27,6 +27,8 @@ O ícone é o logotipo do site sobre fundo branco (um logotipo branco com fundo 
 
 Quando chega um contato pelo site, o celular mostra uma notificação, mesmo com o painel fechado, e o toque abre o contato. A notificação diz só o tipo do pedido e o imóvel ("Novo pedido de visita"); os dados de quem pediu ficam no painel, que pede login. Ela chega para os mesmos pedidos do aviso por e-mail, e os dois canais são independentes. A decisão e os limites estão no [ADR-022](../adr/adr-022-avisos-no-celular.md).
 
+Com um integrador de redes sociais ligado, o dono recebe também um aviso quando uma postagem espera a aprovação dele, não sai ou precisa ser conferida. O toque abre a postagem no painel ([ADR-028](../adr/adr-028-postagem-nas-redes-por-integrador.md)).
+
 **Para ativar:** no celular, abra **Minha conta › Avisos no celular** (`/painel/avisos-no-celular`) e toque em **Receber avisos neste celular**. O navegador pede a permissão de notificações nessa hora. Depois, use **Enviar aviso de teste** para conferir.
 
 - **Android (Chrome):** não é preciso instalar o painel.

@@ -19,12 +19,14 @@ import {
 import { MAX_PHOTOS_PER_PROPERTY } from "../catalog/photos.js";
 import type { OfferDestination } from "../destinations/overview.js";
 import type { TeamMember } from "../site/team.js";
+import type { PostItem } from "../social/posts.js";
 import { characteristicsText, PriceInput, TermsFields } from "./catalog.js";
 import { OfferDestinations } from "./destination.js";
 import { ActionButton, CsrfField, formatDate, Section } from "./forms.js";
 import { Icon, type IconName } from "./icons.js";
 import { Chip } from "./panel.js";
 import { availabilityTexts } from "./pending.js";
+import { OfferPosts } from "./social-post-status.js";
 
 /**
  * Abas da edição do imóvel (#251). Cada uma tem endereço próprio
@@ -168,12 +170,14 @@ function OfferCard({
   offer,
   csrf,
   destinations,
+  posts,
 }: {
   propertyId: string;
   offer: Offer;
   csrf: string;
   /** Em quais destinos a oferta está; só para o dono (#400). */
   destinations?: readonly OfferDestination[] | undefined;
+  posts?: readonly PostItem[] | undefined;
 }): JSX.Element {
   const url = `/painel/imoveis/${propertyId}/ofertas/${offer.id}`;
   const which = OFFER_PURPOSE_LABELS[offer.purpose].toLowerCase();
@@ -229,6 +233,7 @@ function OfferCard({
         <span safe>{checked}</span>
       </p>
       <OfferDestinations destinations={destinations} />
+      <OfferPosts posts={posts} />
       <div class="offer-acts">
         {published ? available : action("publicar", "Publicar no site", "primary")}
         <details class="offer-more">
@@ -324,6 +329,7 @@ export function SummaryTab({
   photoCount,
   csrf,
   destinations,
+  posts,
   children,
 }: PropsWithChildren<{
   property: PropertyWithOffers;
@@ -331,6 +337,8 @@ export function SummaryTab({
   csrf: string;
   /** Destinos de cada oferta, por id; só para o dono (#400). */
   destinations?: ReadonlyMap<string, OfferDestination[]> | undefined;
+  /** Postagens de cada oferta, por id; só para o dono (#465). */
+  posts?: ReadonlyMap<string, PostItem[]> | undefined;
 }>): JSX.Element {
   const items = checkItems(property, photoCount);
   const missing = items.filter((item) => item.state === "missing").length;
@@ -352,6 +360,7 @@ export function SummaryTab({
               offer={offer}
               csrf={csrf}
               destinations={destinations?.get(offer.id)}
+              posts={posts?.get(offer.id)}
             />
           ))}
         </div>

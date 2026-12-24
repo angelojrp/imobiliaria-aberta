@@ -4,6 +4,7 @@ import { Type } from "typebox";
 import type { SiteSettings } from "../../site/settings.js";
 import { CHECK_ON_OPEN_MS, type SocialConnection } from "../../social/connection.js";
 import { type Integrator, IntegratorError, type SocialAccount } from "../../social/integrator.js";
+import type { SocialPosts } from "../../social/posts.js";
 import {
   err,
   Notice,
@@ -38,6 +39,7 @@ import {
   SocialTerms,
 } from "../../views/social.js";
 import { panelOf, requireOwner } from "./context.js";
+import { socialPostRoutes } from "./social-posts.js";
 
 /** Avisos por código fixo; nunca refletidos da URL. */
 const NOTICES: Record<string, NoticeMessage> = {
@@ -50,6 +52,9 @@ const NOTICES: Record<string, NoticeMessage> = {
   verificado: ok("Situação conferida."),
   "sem-resposta": warn("O integrador não respondeu. Tente de novo em alguns minutos."),
   mudou: warn("A ligação mudou em outra aba. Confira a situação e tente de novo."),
+  "sem-postagem": warn(
+    "Não deu para preparar a postagem. Confira se o anúncio está no ar e se o Instagram está escolhido.",
+  ),
 };
 
 const PageQuery = Type.Object(
@@ -86,6 +91,7 @@ function failureMessage(error: IntegratorError, { name }: Integrator): string {
     case "plan-required":
       return `A sua conta no ${name} está sem plano ativo. Ative um plano lá e tente de novo.`;
     case "unavailable":
+    case "rejected":
       return `O ${name} não respondeu. Tente de novo em alguns minutos.`;
   }
 }
@@ -93,13 +99,15 @@ function failureMessage(error: IntegratorError, { name }: Integrator): string {
 /**
  * Tela "Redes sociais" (/painel/redes-sociais, ADR-028, #464), só do dono:
  * escolha do integrador com o passo a passo, chave, Instagram do site, troca e
- * desligamento. Aqui nada é postado.
+ * desligamento. As postagens ficam em `/postagens` (#465).
  */
 export const socialPanelRoutes: FastifyPluginAsyncTypebox<{
   site: SiteSettings;
   social: SocialConnection;
-}> = async (app, { site, social }) => {
+  posts: SocialPosts;
+}> = async (app, { site, social, posts }) => {
   app.addHook("onRequest", requireOwner);
+  await app.register(socialPostRoutes, { site, posts, prefix: "/postagens" });
 
   const shellOf = async (request: FastifyRequest, reply: FastifyReply) =>
     panelShell(request, reply, (await site.identity()).name);

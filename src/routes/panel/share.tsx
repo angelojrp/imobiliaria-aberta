@@ -13,10 +13,12 @@ import {
   shortLink,
 } from "../../share/texts.js";
 import type { SiteSettings } from "../../site/settings.js";
+import type { SocialPosts } from "../../social/posts.js";
 import { responsivePhoto } from "../../views/images.js";
 import { PUBLIC_PHOTO_PREFIX } from "../../views/offer-card.js";
 import { PanelHead, PanelPage, type PanelShell } from "../../views/panel.js";
 import { SHARE_SCRIPT, ShareContent, type SharePhoto } from "../../views/share.js";
+import { SharePost } from "../../views/social-post.js";
 
 const Params = Type.Object(
   { id: Type.String({ format: "uuid" }) },
@@ -39,6 +41,8 @@ export interface ShareOptions {
   unavailable: (reply: FastifyReply, propertyId: string) => FastifyReply;
   notFound: (reply: FastifyReply) => FastifyReply;
   shellOf: (reply: FastifyReply) => Promise<PanelShell>;
+  /** Postagens nas redes sociais (#465): o botão só aparece para o dono, com o integrador ligado. */
+  socialPosts: SocialPosts;
 }
 
 /**
@@ -50,7 +54,7 @@ export interface ShareOptions {
  */
 export const shareRoutes: FastifyPluginAsyncTypebox<ShareOptions> = async (
   app,
-  { db, site, baseUrl, unavailable, notFound, shellOf },
+  { db, site, baseUrl, unavailable, notFound, shellOf, socialPosts },
 ) => {
   const origin = (request: FastifyRequest) => baseUrl || `${request.protocol}://${request.host}`;
 
@@ -83,9 +87,13 @@ export const shareRoutes: FastifyPluginAsyncTypebox<ShareOptions> = async (
         label: OFFER_PURPOSE_LABELS[offer.purpose],
         current: offer.id === listing.featured.id,
       }));
+      const shell = await shellOf(reply);
+      const offerId = listing.featured.id;
+      const canPost = shell.role === "owner" && (await socialPosts.connected());
+      const posts = canPost ? await socialPosts.ofOffers([offerId]) : undefined;
       const html = await (
         <PanelPage
-          shell={await shellOf(reply)}
+          shell={shell}
           title="Divulgar este imóvel"
           current="imoveis"
           scripts={[SHARE_SCRIPT]}
@@ -109,7 +117,13 @@ export const shareRoutes: FastifyPluginAsyncTypebox<ShareOptions> = async (
             photos={photos}
             purposeLinks={purposeLinks}
             print={{ ficha: `${offer}/ficha`, png: `${offer}/qr.png`, svg: `${offer}/qr.svg` }}
-          />
+          >
+            {canPost ? (
+              <SharePost offerId={offerId} last={posts?.get(offerId)?.[0]} csrf={shell.csrf} />
+            ) : (
+              ""
+            )}
+          </ShareContent>
         </PanelPage>
       );
       return reply.header("cache-control", "no-store").type("text/html; charset=utf-8").send(html);

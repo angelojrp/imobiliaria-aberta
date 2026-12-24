@@ -38,7 +38,7 @@ import {
   visits,
 } from "../src/db/schema.js";
 import type { MediaStorage } from "../src/media/storage.js";
-import type { safeFetchJson } from "../src/net/safe-fetch.js";
+import type { safeFetchJson, safePostJson } from "../src/net/safe-fetch.js";
 import type { NewsPublicKeys } from "../src/news/trust.js";
 import type { PushTransport } from "../src/push/service.js";
 
@@ -106,6 +106,8 @@ export async function createTestApp(
     fetch?: typeof fetch;
     /** Busca de JSON de terceiros (#337); os testes do OAuth (#323) levam os endereços a dublês locais. */
     safeFetch?: typeof safeFetchJson;
+    /** Envio ao integrador de redes sociais (#465); os testes passam um simulado. */
+    safePostJson?: typeof safePostJson;
     /** Serviço de notificação falso dos avisos no celular (#234): guarda os pedidos. */
     pushTransport?: PushTransport;
     /** false: o mailer falso diz que não há e-mail de envio. */
@@ -133,6 +135,8 @@ export async function createTestApp(
     alertDispatch?: boolean | { clock: () => Date };
     /** Aviso de mudança ao marketplace (#374); desligado por padrão. */
     marketplaceNotices?: AppDeps["marketplaceNotices"];
+    /** Envio das postagens aprovadas (#465); desligado por padrão. */
+    socialPosts?: AppDeps["socialPosts"];
     /** Novidades (#204): chaves públicas de teste e relógio. */
     news?: { keys?: NewsPublicKeys; clock?: () => Date };
     /** Envio das estatísticas anônimas disparado pelo acesso (#205); desligado por padrão. */
@@ -190,6 +194,7 @@ export async function createTestApp(
     weeklyDigest = false,
     alertDispatch = false,
     marketplaceNotices = false,
+    socialPosts = false,
     installStats = false,
     agencyDirectory = false,
     ...appDeps
@@ -205,6 +210,7 @@ export async function createTestApp(
       weeklyDigest,
       alertDispatch,
       marketplaceNotices,
+      socialPosts,
       installStats,
       agencyDirectory,
       ...appDeps,

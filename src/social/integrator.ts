@@ -16,20 +16,54 @@ export interface SocialAccount {
   project: { id: string; name: string };
   /** false: a autorização caiu, e a conta precisa ser ligada de novo no integrador. */
   active: boolean;
+  /** Limites que o integrador informa para esta conta; null se ele não os disse. */
+  limits: PostLimits | null;
+}
+
+/** O que a rede social aceita numa postagem de fotos com legenda. */
+export interface PostLimits {
+  /** Caracteres da legenda. */
+  captionMax: number;
+  photosMax: number;
+  photoMaxBytes: number;
+  /** Proporção da foto: largura dividida pela altura. */
+  minRatio: number;
+  maxRatio: number;
+}
+
+/** Situação de uma foto enviada; só a `ready` entra numa postagem. */
+export type PhotoState = "ready" | "processing" | "failed";
+
+/** Situação da postagem no integrador. */
+export type PostState =
+  | { state: "publishing" }
+  | { state: "failed" }
+  /** `url`: endereço na rede social, quando o integrador já o tem. */
+  | { state: "published"; url: string | null };
+
+/** Uma foto a enviar, em JPEG. */
+export interface PhotoUpload {
+  projectId: string;
+  /** Nome do arquivo no envio; nunca o nome original. */
+  name: string;
+  file: Buffer;
+  /** Repetir a chave com o mesmo arquivo devolve a mesma foto. */
+  idempotencyKey: string;
 }
 
 /**
  * - `invalid-key`: chave errada, vencida ou revogada;
  * - `missing-permission`: a chave não tem uma permissão de que o site precisa;
  * - `plan-required`: a conta no integrador está sem plano ativo;
+ * - `rejected`: o integrador leu o pedido e o recusou (conteúdo ou conta);
  * - `unavailable`: sem resposta, limite de pedidos ou resposta fora do formato.
- *   Não diz nada sobre a chave: o estado gravado não muda.
+ *   Não diz nada sobre a chave, e o estado gravado não muda. Num envio, também
+ *   não diz se o pedido foi atendido: só dá para repetir com o mesmo
+ *   identificador.
  */
-export type IntegratorErrorCode =
-  | "invalid-key"
-  | "missing-permission"
-  | "plan-required"
-  | "unavailable";
+export type IntegratorErrorCode = ConnectionErrorCode | "rejected" | "unavailable";
+/** Falhas que dizem algo sobre a chave ou a conta no integrador. */
+export type ConnectionErrorCode = "invalid-key" | "missing-permission" | "plan-required";
 
 /** Falha de uma chamada ao integrador. Nunca leva a chave nem o texto da resposta. */
 export class IntegratorError extends Error {
@@ -82,4 +116,26 @@ export interface Integrator {
   checkKey(key: string): Promise<void>;
   /** Contas do Instagram que a chave alcança; falha com {@link IntegratorError}. */
   listAccounts(key: string): Promise<SocialAccount[]>;
+
+  // Envio (#465). As funções que gravam no integrador só são chamadas por
+  // src/social/connection.ts, para uma postagem com a aprovação gravada.
+
+  /** Limites da rede quando a conta não os informa. */
+  readonly limits: PostLimits;
+  /** Envia uma foto; falha com {@link IntegratorError}. */
+  uploadPhoto(key: string, photo: PhotoUpload): Promise<{ id: string; state: PhotoState }>;
+  photoState(key: string, id: string): Promise<PhotoState>;
+  /**
+   * Corpo exato do pedido que publica, na hora, uma postagem de fotos. Quem
+   * chama o grava antes do envio e o repete igual em toda nova tentativa.
+   */
+  postBody(post: {
+    accountId: string;
+    projectId: string;
+    caption: string;
+    photoIds: readonly string[];
+  }): string;
+  /** Publica; devolve o identificador da postagem no integrador. */
+  createPost(key: string, body: string, idempotencyKey: string): Promise<{ id: string }>;
+  postState(key: string, id: string): Promise<PostState>;
 }

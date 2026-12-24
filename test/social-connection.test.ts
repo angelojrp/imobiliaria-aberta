@@ -543,7 +543,11 @@ describe("conferência diária", async () => {
 });
 
 describe("lista de integradores (ADR-028 §2)", () => {
-  const integrators = createIntegrators({ safeFetch: async () => null, production: false });
+  const integrators = createIntegrators({
+    safeFetch: async () => null,
+    safePost: async () => ({ status: 500, document: null }),
+    production: false,
+  });
 
   it("está em ordem alfabética, com id único e links https sem parâmetros de afiliado", () => {
     const names = integrators.map(({ name }) => name);

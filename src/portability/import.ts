@@ -69,7 +69,7 @@ import {
 } from "../media/images.js";
 import type { VariantPregenerator } from "../media/pregenerate.js";
 import { type MediaStorage, newStorageKey } from "../media/storage.js";
-import { deleteWithVariants, PHOTO_VARIANTS } from "../media/variants.js";
+import { deleteWithVariants, STORED_PHOTO_VARIANTS } from "../media/variants.js";
 import {
   loadSiteIdentity,
   parseSearchConsoleCode,
@@ -797,7 +797,7 @@ class Importer {
       } catch (error) {
         if (!this.options.keepPhotoKeys) {
           for (const photo of photos) {
-            await deleteWithVariants(this.storage, photo.key, PHOTO_VARIANTS);
+            await deleteWithVariants(this.storage, photo.key, STORED_PHOTO_VARIANTS);
           }
         }
         if (!isDuplicateKey(error)) throw error;
@@ -974,7 +974,7 @@ class Importer {
       // Com a chave do pacote, o arquivo pode já estar lá: só grava se mudou.
       const current = this.options.keepPhotoKeys ? await this.storage.get(key) : null;
       if (!current?.equals(image.data)) {
-        if (current) await deleteWithVariants(this.storage, key, PHOTO_VARIANTS);
+        if (current) await deleteWithVariants(this.storage, key, STORED_PHOTO_VARIANTS);
         await this.storage.put(key, image.data);
       }
       stored.push({

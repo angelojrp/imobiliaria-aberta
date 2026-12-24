@@ -1,6 +1,6 @@
 # ADR-028 — Postagem nas redes sociais por um integrador
 
-- **Status:** Proposto · prova feita na issue #463 · ligação e guarda da chave implementadas na issue #464 · envio nas issues #465 e #466
+- **Status:** Proposto · prova feita na issue #463 · ligação e guarda da chave implementadas na issue #464 · aprovação, envio e situação implementados na issue #465 · outros serviços na #466
 - **Data:** 2026-12-24
 - **Deciders:** angelojrp (dono do produto): integrador escolhido pelo dono do site e aprovação no painel; detalhes marcados com *detalhe a confirmar* pelo agente autônomo, a confirmar na revisão do PR
 - **Escopo:** backend
@@ -66,16 +66,24 @@ Só o dono aprova, com a permissão conferida no servidor.
 
 **Nenhum outro caminho publica.** A função que chama o integrador exige uma aprovação gravada, e um teste garante isso.
 
+**Quando a postagem é preparada.** A automática nasce só na primeira publicação da oferta, com o integrador já ligado. A oferta que já estava no ar, a que voltou ao ar e a importada usam o botão da tela Divulgar. O botão prepara outra postagem quando a última foi dispensada ou já saiu; nos outros casos, abre a que existe. *(detalhe a confirmar)*
+
+**Quando o celular avisa.** Além da postagem à espera, o dono recebe um aviso quando ela não sai, fica não confirmada ou precisa de nova aprovação. A notificação leva só a situação e o título do imóvel. *(detalhe a confirmar)*
+
 Não há calendário, agendamento, edição de postagem publicada nem revisão por várias pessoas.
 
 ### 4. Envio sem duplicar
 
 - O site grava o identificador do pedido e o corpo exato **antes** de enviar. Toda nova tentativa repete os dois.
-- O envio acontece depois da resposta ao dono, com novas tentativas.
-- As tentativas automáticas param antes de vencer a proteção do integrador. Depois disso, a postagem fica como **não confirmada**: o painel pede ao dono que confira a rede social antes de tentar de novo.
+- O envio acontece depois da resposta ao dono, com novas tentativas depois de 1, 5, 15 e 60 minutos e, daí em diante, a cada 3 horas. *(detalhe a confirmar)*
+- As tentativas automáticas param em 20 horas, antes de vencer a proteção do integrador, que dura 24. *(detalhe a confirmar)* Depois disso, a postagem fica como **não confirmada**: o painel pede ao dono que confira a rede social antes de tentar de novo.
+- **Falhou** só quando é certo que nada saiu: a falha veio antes do pedido que publica, o integrador recusou a primeira tentativa ou informou que a rede social não publicou. Uma recusa numa tentativa repetida não diz o que houve com a anterior, então também vira **não confirmada**. *(detalhe a confirmar)*
+- O anúncio é conferido de novo logo antes do pedido que publica. Se mudou desde a aprovação, nada é publicado, e a postagem volta a esperar o dono.
+- **Tentar de novo** é outra aprovação, com a prévia atual e um identificador novo. Numa postagem não confirmada, o dono marca antes que conferiu a rede social.
 - O site consulta a situação até a postagem sair ou falhar. O integrador não chama a instalação.
 - O painel mostra quando a postagem saiu e o link, sem afirmar que ela continua no ar. Na prova, a API seguiu informando como publicada uma postagem que tinha acabado de ser apagada na rede social.
 - Cada oferta tem uma postagem automática. Retirar e publicar de novo não cria outra.
+- Se o anúncio sai do ar ou muda de preço depois de postado, o painel avisa e leva à postagem na rede social. O site não altera nem apaga o que já foi postado.
 
 ### 5. Guarda da chave
 
@@ -96,7 +104,7 @@ Só depois da aprovação, e só para o integrador escolhido:
 
 **Nunca saem** dados de interessados, proprietários ou clientes, a referência interna nem as coordenadas.
 
-As fotos são ajustadas aos limites da rede antes do envio. No site de demonstração ([ADR-017](adr-017-site-de-demonstracao.md)), nada é enviado.
+As fotos são ajustadas aos limites da rede antes do envio: até 10, com 1080 px de largura e todas na proporção da primeira, que é como a rede social mostra várias fotos. A proporção sai de uma lista fechada (4:5, 1:1, 4:3, 3:2, 16:9 e 1,9:1), a mais próxima da primeira foto dentro dos limites, e o recorte é central. A prévia mostra os mesmos arquivos que serão enviados. *(detalhe a confirmar)* No site de demonstração ([ADR-017](adr-017-site-de-demonstracao.md)), nada é enviado.
 
 ### 7. Restrições de termos e dados
 

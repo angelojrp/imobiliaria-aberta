@@ -34,6 +34,7 @@ import type { PortalKeys } from "../../portals/keys.js";
 import { hasContact, type SiteSettings } from "../../site/settings.js";
 import { memberIdOfUser } from "../../site/team.js";
 import type { SocialConnection } from "../../social/connection.js";
+import type { SocialPosts } from "../../social/posts.js";
 import { INSTALLED_VERSION, type UpdateChecker, updateWizardLink } from "../../updates/releases.js";
 import { NewContactsPending } from "../../views/contacts.js";
 import { Notice, type NoticeMessage, noticeFor, ok } from "../../views/forms.js";
@@ -46,6 +47,7 @@ import { MoreMenu, PanelHead, PanelPage, panelShell } from "../../views/panel.js
 import { PENDING_LIMIT, PendingList, pendingSummary } from "../../views/pending.js";
 import { DEMO_PATH } from "../../views/site.js";
 import { SocialProblem } from "../../views/social.js";
+import { WAITING_POSTS, WaitingPosts } from "../../views/social-post.js";
 import { InstalledVersion, UpdateNotice } from "../../views/updates.js";
 import { notFound } from "../errors.js";
 import { agencyDirectoryPanelRoutes } from "./agency-directory.js";
@@ -147,6 +149,8 @@ export interface PanelOptions {
   directory?: AgencyDirectoryService | null;
   /** Ligação ao integrador de redes sociais (ADR-028, #464). */
   social: SocialConnection;
+  /** Postagens dos imóveis à espera do dono (#465). */
+  socialPosts: SocialPosts;
   /** Página do assistente de atualização (vazio desliga o link) e endereço público do site. */
   wizardUrl?: string;
   baseUrl?: string;
@@ -185,6 +189,7 @@ export async function panelRoutes(app: FastifyInstance, opts: PanelOptions): Pro
     stats,
     directory = null,
     social,
+    socialPosts,
     email,
     portals,
     secret,
@@ -314,9 +319,11 @@ export async function panelRoutes(app: FastifyInstance, opts: PanelOptions): Pro
     const askStats = user.role === "owner" && stats.enabled && (await stats.readConsent()) === null;
     // Só o dono liga o integrador, então só ele vê o aviso de que a ligação caiu (#464).
     const socialView = user.role === "owner" ? await social.view() : null;
+    const waitingPosts = user.role === "owner" ? await socialPosts.waiting() : [];
     const offers = properties.flatMap((property) => property.offers);
     const nothingOnline = !offers.some((offer) => offer.status === "published" && offer.available);
-    const total = pendingCount(pending) + contactTotals.new + expiring.length;
+    const others = contactTotals.new + expiring.length + waitingPosts.length;
+    const total = pendingCount(pending) + others;
     // Instalação nova (#274): só o dono completa os passos, então só ele os vê.
     // Na demonstração, o passo do e-mail nunca se completa (o envio fica desligado).
     const steps =
@@ -379,10 +386,11 @@ export async function panelRoutes(app: FastifyInstance, opts: PanelOptions): Pro
             items={expiring}
             all={request.query.ver === "autorizacoes"}
           />
+          <WaitingPosts items={waitingPosts} all={request.query.ver === WAITING_POSTS} />
           <PendingList
             groups={pending}
             csrf={shell.csrf}
-            others={contactTotals.new + expiring.length}
+            others={others}
             open={request.query.ver}
             nothingOnline={nothingOnline}
           />
@@ -516,7 +524,12 @@ export async function panelRoutes(app: FastifyInstance, opts: PanelOptions): Pro
     prefix: "/configuracoes",
   });
   await app.register(emailPanelRoutes, { db, site, email, prefix: "/email" });
-  await app.register(socialPanelRoutes, { site, social, prefix: "/redes-sociais" });
+  await app.register(socialPanelRoutes, {
+    site,
+    social,
+    posts: socialPosts,
+    prefix: "/redes-sociais",
+  });
   await app.register(googlePanelRoutes, { db, site, baseUrl, prefix: "/google" });
   await app.register(destinationPanelRoutes, {
     db,
@@ -537,6 +550,7 @@ export async function panelRoutes(app: FastifyInstance, opts: PanelOptions): Pro
     baseUrl,
     secret,
     portals,
+    socialPosts,
     prefix: "/imoveis",
   });
   await app.register(demandPanelRoutes, { db, site, baseUrl, secret, prefix: "/demandas" });
