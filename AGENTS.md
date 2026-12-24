@@ -7,6 +7,7 @@
 - Mensagens de commit e títulos de PR seguem `tipo(escopo opcional): descrição` (`feat`, `fix`, `docs`...), porque o número da versão é calculado a partir deles. Marque uma mudança incompatível com `!` e uma correção de segurança com o escopo `security`. Veja o [guia de publicação](docs/guides/releasing.md#padrão-dos-commits) e confira com `make commit-check`.
 - Use dados fictícios nos exemplos. Mantenha credenciais e dados pessoais fora do repositório.
 - Não cite provedores de hospedagem pelo nome. Descreva requisitos (versões, recursos, limites) para que qualquer provedor compatível sirva. Há três exceções: o [plano de referência](docs/adr/adr-002-stack-da-aplicacao.md#plano-de-referência) do ADR-002, que registra onde a validação foi feita; a interface e os adaptadores (`wizard/providers/`) do [wizard de instalação](docs/adr/adr-009-wizard-de-instalacao.md#6-nomes-de-provedores) (ADR-009); e o link de afiliado, com as regras de transparência e neutralidade do [ADR-016](docs/adr/adr-016-link-de-afiliado.md): a hospedagem na landing page (`site/`) e o botão de instalação da seção de Docker do README ([revisão de 2026-12-10](docs/adr/adr-016-link-de-afiliado.md#revisão-de-2026-12-10)).
+- Não cite pelo nome os integradores de redes sociais na documentação. O nome só aparece na tela do painel, na pasta do adaptador e nos testes dele ([ADR-027](docs/adr/adr-027-postagem-nas-redes-por-integrador.md#2-regras-da-lista)).
 
 ## Contexto de arquitetura: leia o handbook antes de codificar
 
