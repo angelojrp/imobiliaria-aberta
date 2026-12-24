@@ -112,7 +112,8 @@ export interface SafeFetchOptions {
   /**
    * Cabeçalhos extras (por exemplo `user-agent`). Nunca cookie. `authorization`
    * só para a consulta de status do marketplace (#332), no endereço que o
-   * próprio marketplace declarou, sem seguir redirecionamentos.
+   * próprio marketplace declarou, e para a API do integrador de redes sociais
+   * (#464), no endereço fixo do adaptador; sem seguir redirecionamentos.
    */
   headers?: Record<string, string>;
   /** Passe `config.NODE_ENV === "production"`: com `localDoubles`, a busca nem começa. */

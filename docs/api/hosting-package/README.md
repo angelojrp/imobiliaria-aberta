@@ -104,6 +104,7 @@ O pacote **nunca** leva o `AUTH_SECRET`. A hospedagem o mostra à parte, na mesm
 | Todos entram de novo no painel | As sessões são assinadas com a chave. |
 | Senha do e-mail de envio configurado pelo painel | Cifrada com a chave; as variáveis `SMTP_*` não mudam. |
 | Avisos no celular | O par de chaves de envio é cifrado com a chave e gerado de novo ([ADR-022](../../adr/adr-022-avisos-no-celular.md)). |
+| Chave do integrador de redes sociais | Cifrada com a chave; o dono a cola de novo no painel ([ADR-028](../../adr/adr-028-postagem-nas-redes-por-integrador.md)). |
 | Endereço do feed de cada portal | É assinado com a chave e muda. |
 | Aviso de mudança e situação da aprovação nos marketplaces | O token da conexão é cifrado com a chave; o feed continua sendo lido. |
 | Endereço da agenda e links do relatório ao proprietário | Continuam valendo, mas o painel não consegue mostrá-los de novo. |

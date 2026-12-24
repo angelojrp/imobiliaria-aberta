@@ -5021,6 +5021,23 @@ span.stage {
   padding-left: 20px;
 }
 
+/* Passo a passo para ligar um serviço externo (#464). */
+.guide-steps {
+  display: grid;
+  gap: 20px;
+  margin: 0;
+  padding-left: 24px;
+}
+.guide-steps ul {
+  display: grid;
+  gap: 4px;
+  margin: 6px 0;
+  padding-left: 18px;
+}
+.guide-steps p {
+  margin: 8px 0 0;
+}
+
 /* Menu do cabeçalho em linha: com todas as páginas (#210), só cabe a partir daqui. */
 @media (min-width: 1100px) {
   .hdr-nav {

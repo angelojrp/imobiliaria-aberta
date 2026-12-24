@@ -40,6 +40,7 @@ src/
   push/            avisos no celular pela notificação do navegador (#234, ADR-022): VAPID e cifra da mensagem com `node:crypto` (webpush.ts), lista fechada de serviços de notificação (endpoints.ts), chaves de envio do site (keys.ts), aparelhos por sessão (devices.ts) e envio (service.ts)
   agents/          consultas de agentes de IA por MCP (#30, ADR-018): contrato das ferramentas (contract.ts), consultas (queries.ts), protocolo (mcp.ts) e acesso ligado pelo dono (settings.ts)
   agency-directory/ lista pública de imobiliárias (ADR-025): contrato (contract.ts), aceite do dono (consent.ts), documento público (profile.ts), aviso e situação (sync.ts)
+  social/          postagem nas redes sociais por um integrador (ADR-028, #464): interface dos adaptadores (integrator.ts), ligação, chave cifrada e situação (connection.ts) e um adaptador por pasta em integrators/<id>/
   portals/         feed VRSync para os portais (#174): endereço com a chave derivada (keys.ts), pendências e XML (vrsync.ts)
   routes/          um plugin por área (health.ts, theme.ts, identity.ts, installer.tsx, login.tsx, photos.ts, panel/, ...)
   views/           componentes TSX compartilhados (layout, formulários)
@@ -299,6 +300,7 @@ Use em toda mudança que envolva autenticação, formulários, upload, dados pes
 - [ ] Erro em produção sem stack trace; log sem dados pessoais nem segredos.
 - [ ] Página pública não guarda nada de quem visita: só os contadores agregados de `countEvent`, sem IP, User-Agent, Referer, cookie ou identificador ([ADR-010](../../docs/adr/adr-010-estatisticas-sem-rastrear-visitantes.md)).
 - [ ] Segredo de terceiro guardado no banco (ex.: a senha do e-mail de envio) cifrado com `encryptSecret`, em campo só de escrita, nunca devolvido ao HTML nem ao log.
+- [ ] Chave do integrador de redes sociais (#464, ADR-028): decifrada só em `src/social/connection.ts`, enviada só no `Authorization` ao endereço fixo do adaptador; a tela, o log e a exportação nunca a levam (teste); telas e ações só do dono, também pelo endereço direto.
 - [ ] Pacote de mudança (#459, ADR-027): o verificador roda numa rede interna, sem saída para a internet; relatório e retrato sem valor de campo nem texto de erro do banco (chave primária por `recordLabel`); o pacote nunca leva o `AUTH_SECRET`.
 
 **Upload**
@@ -770,7 +772,7 @@ Regras e porquê no [ADR-012](../../docs/adr/adr-012-exportacao-e-importacao-dos
 - **Faça:** grave `EXPORT_FORMAT` (`imobiliaria-aberta/site-export`) e aceite na importação os `IMPORT_FORMATS`, que incluem o formato anterior à #327 (`open-real-estate/site-export`).
 - **Faça:** valide cada registro importado com as regras do painel (`parseMember`, `parseSiteProfile`, limites de `forms.ts`) e pule o inválido com uma mensagem fixa no relatório, sem recusar o pacote.
 - **Faça:** passe toda imagem do pacote por `sanitizeImage` e grave com `newStorageKey`; nunca use o nome da entrada como caminho.
-- **Não faça:** exporte usuários, sessões, passkeys, segredos (e-mail de envio, chaves do marketplace e dos portais, chaves de envio e aparelhos dos avisos no celular), estatísticas nem dados de terceiros do [ADR-011](../../docs/adr/adr-011-dados-pessoais-de-terceiros.md) (contatos, visitas, alertas e proprietários).
+- **Não faça:** exporte usuários, sessões, passkeys, segredos (e-mail de envio, chaves do marketplace, dos portais e do integrador de redes sociais, chaves de envio e aparelhos dos avisos no celular), estatísticas nem dados de terceiros do [ADR-011](../../docs/adr/adr-011-dados-pessoais-de-terceiros.md) (contatos, visitas, alertas e proprietários).
 - **Não faça:** apague ou sobrescreva dados na importação: o que já existe é pulado.
 - **Não faça:** exporte os destinos ou a seleção de cada um. O pacote leva só o ponto de partida (`shareOnMarketplace` e `shareOnPortals`), e a importação o aplica também aos destinos que já existem ([§8.12](#812-destinos-de-divulgação-adr-024)).
 - **Não faça:** extraia o ZIP para o disco; leia só as entradas esperadas, com limite.
@@ -979,7 +981,15 @@ Implementada nas issues #416 (contrato), #417 (endereço público) e #418 (opç�
 
 ## 8.14. Postagem nas redes sociais ([ADR-028](../../docs/adr/adr-028-postagem-nas-redes-por-integrador.md))
 
-**Planejado:** ainda não há código. A regra normativa está em `social_posting` do blueprint. As issues são a #464 (ligação e chave), a #465 (aprovação e envio) e a #466 (outros serviços).
+A regra normativa está em `social_posting` do blueprint. A ligação e a guarda da chave estão prontas (#464). *Planejado:* a aprovação e o envio (#465) e outros serviços (#466).
+
+| Peça | Onde |
+| --- | --- |
+| Interface dos adaptadores e erros (`Integrator`, `IntegratorError`) | [`src/social/integrator.ts`](../../src/social/integrator.ts) |
+| Lista de integradores (`createIntegrators`) | [`src/social/integrators/index.ts`](../../src/social/integrators/index.ts) |
+| Ligação, chave cifrada, Instagram escolhido e situação (`createSocialConnection`) | [`src/social/connection.ts`](../../src/social/connection.ts) |
+| Tela do dono (`/painel/redes-sociais`) e aviso no Início (`SocialProblem`) | [`src/routes/panel/social.tsx`](../../src/routes/panel/social.tsx) e [`src/views/social.tsx`](../../src/views/social.tsx) |
+| Teste, com um integrador simulado | [`test/social-connection.test.ts`](../../test/social-connection.test.ts) |
 
 | Termo | Significado |
 | --- | --- |
@@ -989,6 +999,10 @@ Implementada nas issues #416 (contrato), #417 (endereço público) e #418 (opç�
 
 ### Faça / não faça
 
+- **Faça:** um integrador novo é uma pasta em `src/social/integrators/<id>/` com o roteiro, os links e as permissões em dados, incluída na lista de `createIntegrators`. A tela não muda.
+- **Faça:** chame a API só por `safeFetchJson` (ou outra função de `src/net/safe-fetch.ts`), no endereço fixo do adaptador, e converta a falha em `IntegratorError`. Use `unavailable` para tudo o que não prova nada sobre a chave: ele não muda a situação gravada.
+- **Faça:** grave a ligação por troca condicional do valor lido (`swap`): desligar no meio de uma conferência não pode recriar a chave.
+- **Faça:** confira a chave só com leituras. Nada é criado no integrador para testar uma permissão.
 - **Faça:** guarde a postagem na instalação até o dono tocar em **Aprovar e postar**. As fotos também só saem depois disso.
 - **Faça:** exija a aprovação gravada dentro da função que chama o integrador, e não só na rota. A chave permite publicar sem aprovação.
 - **Faça:** confira no servidor o resumo da prévia aprovada, como em `previewDigest` da [lista pública](#813-lista-pública-de-imobiliárias-adr-025).

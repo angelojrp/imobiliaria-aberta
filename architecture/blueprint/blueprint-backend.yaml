@@ -61,6 +61,7 @@ project_structure:
     - "src/portals/ — feed VRSync para os portais (ADR-004, #174): endereço com a chave derivada (keys.ts), pendências e montagem do XML (vrsync.ts); esquema em docs/api/vrsync/vrsync.xsd"
     - "src/pwa/ — painel instalável (ADR-021, #233): manifesto, endereços e versão dos ícones (manifest.ts) e a inicial do nome desenhada em traços para o ícone sem logotipo (initial.ts)"
     - "src/push/ — avisos no celular pela notificação do navegador (ADR-022, #234): VAPID e cifra aes128gcm com node:crypto (webpush.ts), lista fechada de serviços de notificação (endpoints.ts), chaves de envio do site (keys.ts), aparelhos por sessão (devices.ts) e envio (service.ts)"
+    - "src/social/ — postagem nas redes sociais por um integrador (ADR-028, #464): interface dos adaptadores (integrator.ts), ligação, chave cifrada e situação (connection.ts) e um adaptador por pasta em integrators/<id>/"
     - "src/agents/ — consultas de agentes de IA por MCP (ADR-018, #30): contrato das ferramentas (contract.ts), consultas (queries.ts), protocolo (mcp.ts), teto global de pedidos (limit.ts) e acesso ligado pelo dono (settings.ts)"
     - "src/agency-directory/ — lista pública de imobiliárias (ADR-025, #416): contrato TypeBox (contract.ts), aceite do dono em app_settings (consent.ts), montagem do documento público (profile.ts), aviso e situação (sync.ts, #418); JSON Schema em docs/api/agency-directory/"
     - "src/routes/ — um plugin Fastify por área (health, home, seo, theme, maintenance, installer, login, photos, identity, privacy, erasure, alerts, calendar, panel/ com security, site, google, portals, marketplace, data, demands, neighborhoods, stats, catalog, attributes, photos, contacts, agenda, owner, distribution e share; marketplace-feed, portal-feed, owner-report e agency-directory)"
@@ -1009,10 +1010,13 @@ agency_directory:
 # ─────────────────────────────────────────────────────────────────────────────
 
 social_posting:
-  status: planned
+  status: partial
+  implemented: "Ligação e guarda da chave (#464): interface e erros (src/social/integrator.ts), lista (src/social/integrators/index.ts), primeiro adaptador, ligação e situação (src/social/connection.ts) e tela do dono (src/routes/panel/social.tsx e src/views/social.tsx). Aprovação, envio e situação da postagem são da #465."
   decision: ../../docs/adr/adr-028-postagem-nas-redes-por-integrador.md
   issues: "#464 (ligação e chave), #465 (aprovação, envio e situação), #466 (outros serviços compatíveis)"
   layout: "src/social/ — interface única; src/social/integrators/<id>/ — um adaptador por integrador"
+  storage: "app_settings social.connection: JSON com integrator, key (cifrada), connectedAt, account (id, name e project, ou null), checkedAt, attemptAt e problem; uma ligação por instalação, fora da exportação"
+  endpoints: "GET /painel/redes-sociais; GET e POST /painel/redes-sociais/ligar/:integrator, /conta e /desligar; POST /painel/redes-sociais/verificar; só o dono (requireOwner), com CSRF; os POST que chamam o integrador, 10 a cada 15 minutos por IP; fechados na demonstração"
   rules:
     - "Integrador é o serviço que tem o aplicativo aprovado pela rede social e publica pela própria API. O dono contrata e escolhe; nenhum é obrigatório. Sem integrador ligado, o painel não muda e a tela Divulgar continua igual. A tela de ligação avisa antes que o Instagram precisa ser conta comercial ou de criador de conteúdo."
     - "Lista: requisitos iguais (ADR-028 §2), ordem alfabética, nenhum pré-selecionado nem recomendado, nenhum pagamento para aparecer, nenhum link de afiliado. O nome do integrador só aparece na tela do painel, na pasta do adaptador e nos testes dele."
@@ -1024,6 +1028,9 @@ social_posting:
     - "Situação e link por consulta do site até a postagem sair ou falhar; o integrador não chama a instalação. O painel mostra quando saiu, sem afirmar que ela continua no ar: a exclusão na rede social pode não aparecer na API."
     - "Saem só as fotos do anúncio, como arquivo e dentro dos limites da rede, a legenda montada de PublicListing e o link curto com a origem ig. Nunca dado de interessado, proprietário ou cliente, referência interna ou coordenada."
     - "Chave cifrada com encryptSecret, em campo só de escrita, fora da tela, do log e da exportação (ADR-012). Desligar a apaga. Log sem chave nem legenda."
+    - "A chave só é gravada depois de conferida no integrador, só com leituras; chave recusada mantém a ligação anterior. A chave nova substitui a atual e mantém o Instagram escolhido se ainda o alcança. A falta da permissão de criar postagens só aparece na primeira postagem."
+    - "Situação conferida ao abrir a tela (no máximo a cada 5 minutos), em Verificar agora e uma vez por dia depois de um acesso ao painel (1 hora depois de uma falha). Chave inválida, permissão que falta, conta sem plano e Instagram desligado viram problem e aparecem na tela e no Início do dono, com o link para resolver. Integrador sem resposta não muda a situação."
+    - "Escrita condicional pelo valor lido: desligar ou trocar a chave no meio de uma conferência não recria a ligação anterior."
     - "Endereço da API fixo no adaptador e chamadas com as proteções de src/net/safe-fetch.ts. Com DEMO_MODE, nada é enviado."
 
 # ─────────────────────────────────────────────────────────────────────────────
