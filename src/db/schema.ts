@@ -1299,7 +1299,7 @@ export const socialPosts = mysqlTable(
     projectId: varchar("project_id", { length: 100 }),
     /** Legenda aprovada. Só dados do anúncio público. */
     caption: text("caption"),
-    /** Preço na aprovação, para avisar quando a oferta mudar depois de postada. */
+    /** Preço que a postagem mostra: o da aprovação ou, depois, o que o dono disse ter corrigido. */
     priceCents: bigint("price_cents", { mode: "number", unsigned: true }),
     /** Identificadores das fotos já enviadas, na ordem (JSON). */
     mediaIds: text("media_ids"),
@@ -1319,8 +1319,8 @@ export const socialPosts = mysqlTable(
     dueAt: datetime("due_at", { fsp: 3 }),
     claim: varchar("claim", { length: 36 }),
     claimedUntil: datetime("claimed_until", { fsp: 3 }),
-    /** Mudança do anúncio que o dono já tratou na rede social ("offline" ou "price:<centavos>"). */
-    changeSeen: varchar("change_seen", { length: 40 }),
+    /** "offline" depois que o dono tratou, na rede social, a saída do anúncio do ar. */
+    changeSeen: varchar("change_seen", { length: 40 }).$type<"offline">(),
     createdAt: datetime("created_at", { fsp: 3 }).notNull(),
     updatedAt: datetime("updated_at", { fsp: 3 }).notNull(),
   },
