@@ -344,6 +344,13 @@
       "when": 1797345147862,
       "tag": "0048_entrada_so_pelo_provedor",
       "breakpoints": true
+    },
+    {
+      "idx": 49,
+      "version": "5",
+      "when": 1798136250336,
+      "tag": "0049_postagens_nas_redes_sociais",
+      "breakpoints": true
     }
   ]
 }

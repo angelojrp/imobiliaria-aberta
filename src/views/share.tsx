@@ -1,3 +1,4 @@
+import type { PropsWithChildren } from "@kitajs/html";
 import type { PublicListing } from "../catalog/catalog.js";
 import { OFFER_PURPOSE_LABELS } from "../catalog/model.js";
 import {
@@ -42,7 +43,8 @@ export function ShareContent({
   photos,
   purposeLinks,
   print,
-}: {
+  children,
+}: PropsWithChildren<{
   listing: PublicListing;
   texts: Record<ShareChannel, string>;
   links: Record<ShareChannel, string>;
@@ -52,7 +54,7 @@ export function ShareContent({
   purposeLinks: { href: string; label: string; current: boolean }[];
   /** Ficha e QR Code (#155) da oferta divulgada. */
   print: { ficha: string; png: string; svg: string };
-}): JSX.Element {
+}>): JSX.Element {
   const code = listing.id.slice(0, 8).toLowerCase();
   return (
     <>
@@ -191,6 +193,7 @@ export function ShareContent({
             </>
           )}
         </section>
+        {children}
         <section class="box pn-sec" aria-labelledby="divulgar-impressos">
           <h2 id="divulgar-impressos">Ficha e QR Code da placa</h2>
           <p class="small t2">

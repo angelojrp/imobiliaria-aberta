@@ -1,14 +1,28 @@
-import { and, eq } from "drizzle-orm";
+import { and, eq, isNotNull } from "drizzle-orm";
 import { decryptSecret, encryptSecret } from "../auth/email-settings.js";
 import type { Database } from "../db/client.js";
-import { appSettings } from "../db/schema.js";
-import { type Integrator, IntegratorError, type SocialAccount } from "./integrator.js";
+import { appSettings, socialPosts } from "../db/schema.js";
+import {
+  type ConnectionErrorCode,
+  type Integrator,
+  IntegratorError,
+  type PhotoState,
+  type PhotoUpload,
+  type PostLimits,
+  type PostState,
+  type SocialAccount,
+} from "./integrator.js";
 
 /**
  * Ligação do site a um integrador de redes sociais (ADR-028 §5, #464): uma por
  * instalação, numa linha de app_settings, com a chave cifrada por encryptSecret.
  * A chave só é decifrada dentro das funções deste módulo que chamam o
  * integrador: nunca vai para a tela, para o log nem para a exportação (ADR-012).
+ *
+ * Por isso a trava da aprovação também fica aqui (#465): a chave permite
+ * publicar, e as funções de envio só a usam para uma postagem que o banco diz
+ * aprovada pelo dono. Quem envia passa o id da postagem, nunca o conteúdo do
+ * pedido de publicação: ele sai da linha aprovada.
  *
  * Sem tarefa agendada, a situação é conferida quando o dono abre a tela e, uma
  * vez por dia, depois de um acesso ao painel.
@@ -36,7 +50,7 @@ type StoredProblem = (typeof PROBLEMS)[number];
 /** `unreadable-key` não é gravado: o AUTH_SECRET mudou, e a chave não abre mais. */
 export type ConnectionProblem = StoredProblem | "unreadable-key";
 
-export type ChosenAccount = Omit<SocialAccount, "active">;
+export type ChosenAccount = Omit<SocialAccount, "active" | "limits">;
 
 interface StoredConnection {
   integrator: string;
@@ -44,6 +58,8 @@ interface StoredConnection {
   key: string;
   connectedAt: string;
   account: ChosenAccount | null;
+  /** Limites que o integrador informou para a conta escolhida. */
+  limits?: PostLimits | null;
   /** Última conferência em que o integrador respondeu. */
   checkedAt: string;
   /** Última tentativa, com ou sem resposta. */
@@ -56,6 +72,8 @@ export interface ConnectionView {
   integrator: Integrator;
   connectedAt: Date;
   account: ChosenAccount | null;
+  /** Limites da rede para a conta escolhida, sem chamar o integrador. */
+  limits: PostLimits;
   checkedAt: Date;
   /** O integrador não respondeu na última tentativa; vale a situação anterior. */
   lastAttemptFailed: boolean;
@@ -63,6 +81,36 @@ export interface ConnectionView {
 }
 
 export type ChooseResult = "saved" | "not-found" | "expired" | "changed";
+
+/**
+ * O envio não começou, e nada foi ao integrador:
+ * - `not-approved`: não há aprovação gravada para esta postagem em envio;
+ * - `not-connected`: sem integrador, sem Instagram escolhido ou com a chave ilegível;
+ * - `account-changed`: a aprovação vale para outro integrador ou outra conta.
+ */
+export class SendRefused extends Error {
+  override readonly name = "SendRefused";
+
+  constructor(readonly code: "not-approved" | "not-connected" | "account-changed") {
+    super(`redes sociais: ${code}`);
+  }
+}
+
+/** Uma foto da postagem; o projeto vem da aprovação. */
+export type PostPhotoUpload = Omit<PhotoUpload, "projectId">;
+
+/**
+ * Chamadas ao integrador para uma postagem. Todas conferem antes, no banco, que
+ * ela está aprovada, em envio e para a conta ligada agora. Falham com
+ * {@link SendRefused} ou {@link IntegratorError}.
+ */
+export interface PostSender {
+  uploadPhoto(postId: string, photo: PostPhotoUpload): Promise<{ id: string; state: PhotoState }>;
+  photoState(postId: string, photoId: string): Promise<PhotoState>;
+  /** Publica o corpo gravado na linha, com o identificador gravado nela. */
+  createPost(postId: string): Promise<{ id: string }>;
+  postState(postId: string): Promise<PostState>;
+}
 
 export interface SocialConnection {
   readonly integrators: readonly Integrator[];
@@ -86,6 +134,8 @@ export interface SocialConnection {
   disconnect(): Promise<boolean>;
   /** Depois da resposta de uma página do painel: conferência diária, sem esperar. */
   trigger(): void;
+  /** Envio de uma postagem aprovada (#465). */
+  readonly sender: PostSender;
 }
 
 export interface SocialConnectionOptions {
@@ -111,6 +161,16 @@ function isAccount(value: unknown): value is ChosenAccount {
   );
 }
 
+/** Limites gravados; sem eles, ou fora do formato, valem os do adaptador. */
+function storedLimits(value: unknown): PostLimits | null {
+  const limits = value as Partial<PostLimits> | null | undefined;
+  if (!limits) return null;
+  const { captionMax, photosMax, photoMaxBytes, minRatio, maxRatio } = limits;
+  const numbers = [captionMax, photosMax, photoMaxBytes, minRatio, maxRatio];
+  const valid = numbers.every((item) => typeof item === "number" && item > 0);
+  return valid ? (limits as PostLimits) : null;
+}
+
 /** Interpreta a linha gravada; o que não tem o formato esperado conta como sem ligação. */
 function parseStored(json: string): StoredConnection | null {
   try {
@@ -130,6 +190,12 @@ function parseStored(json: string): StoredConnection | null {
 }
 
 const chosen = ({ id, name, project }: SocialAccount): ChosenAccount => ({ id, name, project });
+
+/** A falha diz algo sobre a chave ou a conta; as outras não mudam a situação. */
+export const isConnectionError = (
+  error: IntegratorError,
+): error is IntegratorError & { code: ConnectionErrorCode } =>
+  error.code !== "unavailable" && error.code !== "rejected";
 
 /** Situação da conta escolhida na lista que o integrador devolveu. */
 function accountProblem(
@@ -193,10 +259,14 @@ export function createSocialConnection(options: SocialConnectionOptions): Social
     const attemptAt = now().toISOString();
     const attempt: StoredConnection = { ...stored, attemptAt };
     const reserved = await swap(current.raw, attempt);
-    const record = async (problem: StoredProblem | null) => {
+    const record = async (
+      problem: StoredProblem | null,
+      limits: PostLimits | null | undefined = stored.limits,
+    ) => {
       if (!reserved) return;
       const saved = await swap(JSON.stringify(attempt), {
         ...attempt,
+        ...(limits ? { limits } : {}),
         checkedAt: attemptAt,
         problem,
       });
@@ -209,12 +279,11 @@ export function createSocialConnection(options: SocialConnectionOptions): Social
     };
     try {
       const accounts = await verifiedAccounts(integrator, key);
-      await record(accountProblem(stored.account, accounts));
+      const current = accounts.find((item) => item.id === stored.account?.id);
+      await record(accountProblem(stored.account, accounts), current?.limits ?? stored.limits);
       return accounts;
     } catch (error) {
-      if (error instanceof IntegratorError && error.code !== "unavailable") {
-        await record(error.code);
-      }
+      if (error instanceof IntegratorError && isConnectionError(error)) await record(error.code);
       throw error;
     }
   }
@@ -234,9 +303,70 @@ export function createSocialConnection(options: SocialConnectionOptions): Social
 
   const attemptFailed = (stored: StoredConnection) => stored.attemptAt !== stored.checkedAt;
 
+  /**
+   * A trava: a chave só sai daqui para uma postagem com a aprovação do dono
+   * gravada, em envio, e para a mesma conta que ele aprovou.
+   */
+  async function authorized(postId: string) {
+    const [post] = await db
+      .select({
+        integrator: socialPosts.integrator,
+        accountId: socialPosts.accountId,
+        projectId: socialPosts.projectId,
+        requestKey: socialPosts.requestKey,
+        requestBody: socialPosts.requestBody,
+        externalId: socialPosts.externalId,
+      })
+      .from(socialPosts)
+      .where(
+        and(
+          eq(socialPosts.id, postId),
+          eq(socialPosts.status, "sending"),
+          isNotNull(socialPosts.approvedAt),
+          isNotNull(socialPosts.approvedBy),
+          isNotNull(socialPosts.digest),
+        ),
+      )
+      .limit(1);
+    if (!post) throw new SendRefused("not-approved");
+    const current = await read();
+    const account = current?.stored.account;
+    if (!current?.key || !account) throw new SendRefused("not-connected");
+    if (
+      post.integrator !== current.integrator.id ||
+      post.accountId !== account.id ||
+      post.projectId !== account.project.id
+    ) {
+      throw new SendRefused("account-changed");
+    }
+    return { integrator: current.integrator, key: current.key, account, post };
+  }
+
+  const sender: PostSender = {
+    async uploadPhoto(postId, photo) {
+      const { integrator, key, account } = await authorized(postId);
+      return integrator.uploadPhoto(key, { ...photo, projectId: account.project.id });
+    },
+    async photoState(postId, photoId) {
+      const { integrator, key } = await authorized(postId);
+      return integrator.photoState(key, photoId);
+    },
+    async createPost(postId) {
+      const { integrator, key, post } = await authorized(postId);
+      if (!post.requestBody || !post.requestKey) throw new SendRefused("not-approved");
+      return integrator.createPost(key, post.requestBody, post.requestKey);
+    },
+    async postState(postId) {
+      const { integrator, key, post } = await authorized(postId);
+      if (!post.externalId) throw new SendRefused("not-approved");
+      return integrator.postState(key, post.externalId);
+    },
+  };
+
   return {
     integrators,
     find,
+    sender,
 
     async view() {
       const current = await read();
@@ -246,6 +376,7 @@ export function createSocialConnection(options: SocialConnectionOptions): Social
         integrator,
         connectedAt: new Date(stored.connectedAt),
         account: stored.account,
+        limits: storedLimits(stored.limits) ?? integrator.limits,
         checkedAt: new Date(stored.checkedAt),
         lastAttemptFailed: attemptFailed(stored),
         problem: key === null ? "unreadable-key" : stored.problem,
@@ -266,6 +397,7 @@ export function createSocialConnection(options: SocialConnectionOptions): Social
         key: encryptSecret(key, secret),
         connectedAt: at,
         account,
+        ...(kept?.limits ? { limits: kept.limits } : {}),
         checkedAt: at,
         attemptAt: at,
         problem: null,
@@ -293,6 +425,7 @@ export function createSocialConnection(options: SocialConnectionOptions): Social
       const saved = await swap(current.raw, {
         ...current.stored,
         account: chosen(account),
+        limits: account.limits,
         checkedAt: at,
         attemptAt: at,
         problem: null,

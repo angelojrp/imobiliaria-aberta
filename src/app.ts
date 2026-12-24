@@ -35,7 +35,7 @@ import {
 import { statusFetcher } from "./marketplace/status.js";
 import { createVariantPregenerator, type VariantPregenerator } from "./media/pregenerate.js";
 import { createStorage, type MediaStorage } from "./media/storage.js";
-import { safeFetchJson, safePost } from "./net/safe-fetch.js";
+import { safeFetchJson, safePost, safePostJson } from "./net/safe-fetch.js";
 import { createNewsFeed, type NewsFeedService } from "./news/fetch.js";
 import type { NewsPublicKeys } from "./news/trust.js";
 import { WeeklyDigestScheduler } from "./pending/digest.js";
@@ -74,7 +74,9 @@ import { themeRoutes } from "./routes/theme.js";
 import { webMcpRoutes } from "./routes/webmcp.js";
 import { createSiteSettings } from "./site/settings.js";
 import { createSocialConnection } from "./social/connection.js";
+import { SocialPostDispatcher } from "./social/delivery.js";
 import { createIntegrators } from "./social/integrators/index.js";
+import { createSocialPosts } from "./social/posts.js";
 import { createUpdateChecker } from "./updates/releases.js";
 
 export interface AppDeps {
@@ -96,6 +98,8 @@ export interface AppDeps {
    * exemplo a dublês locais, pelo próprio safeFetchJson com localDoubles.
    */
   safeFetch?: typeof safeFetchJson;
+  /** Envio à API do integrador de redes sociais (#465); os testes passam um integrador simulado. */
+  safePostJson?: typeof safePostJson;
   /**
    * POST ao serviço de notificação do navegador (#234). Por padrão, safePost com
    * as proteções de rede; os testes passam um que guarda os pedidos.
@@ -124,6 +128,12 @@ export interface AppDeps {
    * temporizador e o envio (dublê local por safePost com localDoubles).
    */
   marketplaceNotices?: boolean | { clock?: () => Date; timers?: NoticeTimers; send?: SendNotice };
+  /**
+   * Envio das postagens aprovadas ao integrador (ADR-028, #465), depois da
+   * resposta ou pelo temporizador. Ligado por padrão; os testes o desligam,
+   * menos os da postagem, que passam o relógio e o temporizador.
+   */
+  socialPosts?: boolean | { clock?: () => Date; timers?: NoticeTimers };
   /**
    * Resumo semanal disparado pelo acesso (#156). Ligado por padrão; os testes o
    * desligam, menos os do resumo, que passam o relógio.
@@ -156,6 +166,8 @@ declare module "fastify" {
     alertDispatcher: AlertDispatcher | null;
     /** Despachante do aviso de mudança ao marketplace (#374); null quando desligado ou em manutenção. */
     marketplaceNotices: NoticeDispatcher | null;
+    /** Despachante das postagens aprovadas (#465); null quando desligado, na demonstração ou em manutenção. */
+    socialPosts: SocialPostDispatcher | null;
     /** Feed de Novidades do projeto (#204); desligado com NEWS_FEED_URL vazio. */
     newsFeed: NewsFeedService;
     /** Estatísticas anônimas da instalação (#205); envio desligado com STATS_URL vazio e na demonstração. */
@@ -193,6 +205,7 @@ export async function buildApp(
     storage = createStorage(config),
     fetch,
     safeFetch = safeFetchJson,
+    safePostJson: sendToIntegrator = safePostJson,
     pushTransport,
     retention = true,
     contactCap,
@@ -200,6 +213,7 @@ export async function buildApp(
     alertCap = createGlobalCap(ALERT_HOURLY_CAP),
     alertDispatch = true,
     marketplaceNotices = true,
+    socialPosts: socialPostDeps = true,
     weeklyDigest = true,
     news: newsDeps = {},
     installStats: installStatsDeps = true,
@@ -535,10 +549,44 @@ export async function buildApp(
   const social = createSocialConnection({
     db,
     secret: config.AUTH_SECRET,
-    integrators: createIntegrators({ safeFetch, production }),
+    integrators: createIntegrators({ safeFetch, safePost: sendToIntegrator, production }),
     log: app.log,
     run: (task) => backgroundTasks.run(task),
   });
+  // Postagens dos imóveis (#465): a aprovação só grava a linha; o despachante
+  // envia depois da resposta ou pelo temporizador, sem cron.
+  const postOptions = typeof socialPostDeps === "object" ? socialPostDeps : {};
+  const postDeps = {
+    db,
+    storage,
+    connection: social,
+    push: app.push,
+    baseUrl: config.BASE_URL,
+    ...(postOptions.clock ? { now: postOptions.clock } : {}),
+  };
+  const postDispatcher =
+    socialPostDeps && !maintenance && !config.DEMO_MODE
+      ? new SocialPostDispatcher(
+          { ...postDeps, log: app.log },
+          {
+            ...(postOptions.timers ? { timers: postOptions.timers } : {}),
+            background: backgroundTasks,
+          },
+        )
+      : null;
+  const socialPosts = createSocialPosts({
+    ...postDeps,
+    enabled: !config.DEMO_MODE,
+    run: (task) => backgroundTasks.run(task),
+    wake: () => postDispatcher?.wake(),
+  });
+  app.decorate("socialPosts", postDispatcher);
+  if (postDispatcher) {
+    app.addHook("onResponse", async () => postDispatcher.trigger());
+    // Postagem aprovada antes de reiniciar: a primeira rodada continua do ponto gravado.
+    app.addHook("onReady", async () => postDispatcher.trigger());
+    app.addHook("onClose", async () => postDispatcher.close());
+  }
   await app.register(panelRoutes, {
     db,
     auth,
@@ -549,6 +597,7 @@ export async function buildApp(
     stats,
     directory,
     social,
+    socialPosts,
     wizardUrl: config.UPDATE_WIZARD_URL,
     baseUrl: config.BASE_URL,
     secret: config.AUTH_SECRET,

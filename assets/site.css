@@ -4973,6 +4973,32 @@ span.stage {
   flex: 0 1 135px;
   min-width: 0;
 }
+/* Postagem no Instagram (#465): fotos na ordem, em faixa que rola, e a legenda. */
+.post-photos {
+  display: flex;
+  gap: 8px;
+  margin: 0;
+  padding: 0 0 8px;
+  overflow-x: auto;
+  list-style: none;
+}
+.post-photos li {
+  flex: 0 0 min(240px, 70%);
+}
+.post-photos img {
+  display: block;
+  width: 100%;
+  height: auto;
+  border-radius: var(--r-md);
+  background: var(--surface-2);
+}
+.post-caption {
+  margin: 0;
+  padding: 12px;
+  border-radius: var(--r-md);
+  background: var(--surface-2);
+  overflow-wrap: anywhere;
+}
 /* .stack e .btn mudam o display; o atributo hidden precisa vencer. */
 [data-share-panel][hidden],
 [data-share-images][hidden],

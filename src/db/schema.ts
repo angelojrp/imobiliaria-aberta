@@ -34,6 +34,7 @@ import type { OwnerLeadPurpose } from "../contacts/owner-lead.js";
 import type { DemandStatus, DemandVisibility } from "../demands/model.js";
 import type { ImageFormat } from "../media/images.js";
 import type { AuthorizationType } from "../owners/model.js";
+import type { PostFailure, PostStatus } from "../social/model.js";
 import type { TrafficSource } from "../stats/model.js";
 
 /** Configurações da instalação definidas pelo painel (ex.: dados do instalador). */
@@ -1267,4 +1268,64 @@ export const searchAlertNotifications = mysqlTable(
     notifiedAt: datetime("notified_at", { fsp: 3 }).notNull(),
   },
   (table) => [primaryKey({ columns: [table.alertId, table.offerId] })],
+);
+
+/**
+ * Postagens de uma oferta na rede social (ADR-028, #465): uma linha por
+ * postagem. A linha nasce à espera do dono, e nada vai ao integrador enquanto
+ * `approved_at` e `approved_by` não estiverem gravados (src/social/connection.ts).
+ *
+ * `request_key` e `request_body` são gravados antes do pedido que publica e
+ * repetidos em toda nova tentativa: o integrador os compara para não duplicar.
+ * `claim` e `claimed_until` reservam a linha para um processo por vez.
+ */
+export const socialPosts = mysqlTable(
+  "social_posts",
+  {
+    id: varchar("id", { length: 36 }).primaryKey(),
+    offerId: varchar("offer_id", { length: 36 })
+      .notNull()
+      .references(() => offers.id, { onDelete: "cascade" }),
+    status: varchar("status", { length: 12 }).$type<PostStatus>().notNull(),
+    /** Aprovação do dono e o resumo da prévia que ele viu. */
+    approvedAt: datetime("approved_at", { fsp: 3 }),
+    /** Id de quem aprovou; sem chave estrangeira, para o registro ficar se o acesso sair. */
+    approvedBy: varchar("approved_by", { length: 36 }),
+    digest: char("digest", { length: 64 }),
+    /** Integrador e conta para os quais a aprovação vale. */
+    integrator: varchar("integrator", { length: 50 }),
+    accountId: varchar("account_id", { length: 100 }),
+    accountName: varchar("account_name", { length: 100 }),
+    projectId: varchar("project_id", { length: 100 }),
+    /** Legenda aprovada. Só dados do anúncio público. */
+    caption: text("caption"),
+    /** Preço na aprovação, para avisar quando a oferta mudar depois de postada. */
+    priceCents: bigint("price_cents", { mode: "number", unsigned: true }),
+    /** Identificadores das fotos já enviadas, na ordem (JSON). */
+    mediaIds: text("media_ids"),
+    requestKey: varchar("request_key", { length: 36 }),
+    requestBody: text("request_body"),
+    /** Primeira vez que o pedido de publicação saiu: conta o prazo da proteção contra duplicação. */
+    requestedAt: datetime("requested_at", { fsp: 3 }),
+    /** Identificador da postagem no integrador. */
+    externalId: varchar("external_id", { length: 100 }),
+    /** Endereço da postagem na rede social. */
+    url: varchar("url", { length: 500 }),
+    /** Quando o site soube que a postagem saiu. */
+    postedAt: datetime("posted_at", { fsp: 3 }),
+    failure: varchar("failure", { length: 30 }).$type<PostFailure>(),
+    attempts: smallint("attempts", { unsigned: true }).notNull().default(0),
+    /** Próxima tentativa ou consulta; null quando não há nada a fazer. */
+    dueAt: datetime("due_at", { fsp: 3 }),
+    claim: varchar("claim", { length: 36 }),
+    claimedUntil: datetime("claimed_until", { fsp: 3 }),
+    /** Mudança do anúncio que o dono já tratou na rede social ("offline" ou "price:<centavos>"). */
+    changeSeen: varchar("change_seen", { length: 40 }),
+    createdAt: datetime("created_at", { fsp: 3 }).notNull(),
+    updatedAt: datetime("updated_at", { fsp: 3 }).notNull(),
+  },
+  (table) => [
+    index("social_posts_offer_created_idx").on(table.offerId, table.createdAt),
+    index("social_posts_status_due_idx").on(table.status, table.dueAt),
+  ],
 );
