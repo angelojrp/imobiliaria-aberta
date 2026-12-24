@@ -23,6 +23,7 @@ decisions:
   - ../../docs/adr/adr-025-lista-publica-de-imobiliarias.md
   - ../../docs/adr/adr-026-ofertas-a-agentes-por-marketplaces.md
   - ../../docs/adr/adr-027-pacote-de-mudanca-de-hospedagem.md
+  - ../../docs/adr/adr-027-postagem-nas-redes-por-integrador.md
 
 description: >
   Escopo backend: código em src/, rotas, views, banco, autenticação, mídia,
@@ -1002,6 +1003,28 @@ agency_directory:
     - "Separação das estatísticas (ADR-014, ADR-025 §5): src/agency-directory/ e src/install-stats/ não se importam nem leem o estado um do outro (teste); nenhum id em comum; ao menos 1 hora entre uma requisição da lista e um envio das estatísticas, nos dois sentidos, conferida numa peça neutra (src/net/outbound-gap.ts, outbound.last_at) que guarda só a hora da última saída. Duas requisições da própria lista não esperam uma pela outra: agency_directory.sent_at igual a outbound.last_at mostra que nada de outro saiu no meio."
     - "Chaves em app_settings: agency_directory.consent, agency_directory.notice (aviso por entregar ou o último entregue), agency_directory.status (última situação e última consulta) e agency_directory.sent_at. Escrita condicional pelo valor lido: um processo só envia, e desligar no meio não recria o estado. Desligar apaga o aceite e a situação."
     - "Estar na lista não cria conexão a marketplace, não entrega chave e não autoriza ler ofertas (ADR-019)."
+
+# ─────────────────────────────────────────────────────────────────────────────
+# POSTAGEM NAS REDES SOCIAIS (ADR-027, #467)
+# ─────────────────────────────────────────────────────────────────────────────
+
+social_posting:
+  status: planned
+  decision: ../../docs/adr/adr-027-postagem-nas-redes-por-integrador.md
+  issues: "#464 (ligação e chave), #465 (aprovação, envio e situação), #466 (outros serviços compatíveis)"
+  layout: "src/social/ — interface única; src/social/integrators/<id>/ — um adaptador por integrador"
+  rules:
+    - "Integrador é o serviço que tem o aplicativo aprovado pela rede social e publica pela própria API. O dono contrata e escolhe; nenhum é obrigatório. Sem integrador ligado, o painel não muda e a tela Divulgar continua igual."
+    - "Lista: requisitos iguais (ADR-027 §2), ordem alfabética, nenhum pré-selecionado nem recomendado, nenhum pagamento para aparecer, nenhum link de afiliado. O nome do integrador só aparece na tela do painel, na pasta do adaptador e nos testes dele."
+    - "Aprovação no painel, só pelo dono (requireOwner, CSRF): a postagem fica na instalação até o toque em Aprovar e postar. Nada vai ao integrador antes disso, nem fotos nem rascunho."
+    - "A aprovação vale para a prévia mostrada: o formulário leva o resumo dela, conferido no servidor. Oferta que mudou no meio pede nova aprovação."
+    - "A função que chama o integrador exige a aprovação gravada (teste obrigatório). A chave permite publicar, então a garantia é do código."
+    - "Envio depois da resposta, com o identificador do pedido e o corpo exato gravados antes da primeira tentativa e repetidos nas seguintes. As tentativas automáticas param antes de vencer a proteção contra duplicação do integrador; depois, a postagem fica não confirmada e só o dono tenta de novo."
+    - "Uma postagem automática por oferta: retirar e publicar de novo não cria outra. A importação não gera postagens."
+    - "Situação e link por consulta do site até a postagem sair ou falhar; o integrador não chama a instalação. O painel mostra quando saiu, sem afirmar que ela continua no ar: a exclusão na rede social pode não aparecer na API."
+    - "Saem só as fotos do anúncio, como arquivo e dentro dos limites da rede, a legenda montada de PublicListing e o link curto com a origem ig. Nunca dado de interessado, proprietário ou cliente, referência interna ou coordenada."
+    - "Chave cifrada com encryptSecret, em campo só de escrita, fora da tela, do log e da exportação (ADR-012). Desligar a apaga. Log sem chave nem legenda."
+    - "Endereço da API fixo no adaptador e chamadas com as proteções de src/net/safe-fetch.ts. Com DEMO_MODE, nada é enviado."
 
 # ─────────────────────────────────────────────────────────────────────────────
 # TESTES

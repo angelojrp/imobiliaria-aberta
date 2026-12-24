@@ -977,6 +977,32 @@ Implementada nas issues #416 (contrato), #417 (endereço público) e #418 (opç�
 
 ---
 
+## 8.14. Postagem nas redes sociais ([ADR-027](../../docs/adr/adr-027-postagem-nas-redes-por-integrador.md))
+
+**Planejado:** ainda não há código. A regra normativa está em `social_posting` do blueprint. As issues são a #464 (ligação e chave), a #465 (aprovação e envio) e a #466 (outros serviços).
+
+| Termo | Significado |
+| --- | --- |
+| Integrador | Serviço contratado pelo dono, com o aplicativo aprovado pela rede social, que publica o que o site envia. |
+| Adaptador | Código que fala com um integrador, em `src/social/integrators/<id>/`. |
+| Não confirmada | Postagem enviada sem resposta segura do integrador. Só o dono tenta de novo. |
+
+### Faça / não faça
+
+- **Faça:** guarde a postagem na instalação até o dono tocar em **Aprovar e postar**. As fotos também só saem depois disso.
+- **Faça:** exija a aprovação gravada dentro da função que chama o integrador, e não só na rota. A chave permite publicar sem aprovação.
+- **Faça:** confira no servidor o resumo da prévia aprovada, como em `previewDigest` da [lista pública](#813-lista-pública-de-imobiliárias-adr-025).
+- **Faça:** grave o identificador do pedido e o corpo exato antes de enviar, e repita os dois em cada tentativa. O integrador pode comparar o corpo byte a byte, então não o monte de novo.
+- **Faça:** pare as tentativas automáticas antes de vencer a proteção contra duplicação do integrador.
+- **Faça:** leia os limites da rede pelo adaptador e ajuste as fotos antes do envio.
+- **Faça:** monte a legenda só com `shareTexts`, a partir de `PublicListing`, com a origem `ig`.
+- **Faça:** teste com um integrador simulado, sem chamar o serviço real.
+- **Não faça:** cite o nome de um integrador fora da tela, da pasta do adaptador e dos testes dele.
+- **Não faça:** mostre a chave, grave-a no log ou a inclua na exportação. O log também não leva a legenda.
+- **Não faça:** acrescente calendário, agendamento ou edição de postagem publicada.
+
+---
+
 ## 9. Fotos ([ADR-002 §3](../../docs/adr/adr-002-stack-da-aplicacao.md#3-fotos))
 
 As fotos pertencem ao **imóvel** (`property_photos`), não à oferta. A posição 1 é a **foto principal**; as demais formam a galeria, na ordem salva.
