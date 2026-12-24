@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { and, asc, desc, eq, inArray, ne, or } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, isNull, ne, or } from "drizzle-orm";
 import type { OfferPurpose } from "../catalog/model.js";
 import type { Database } from "../db/client.js";
 import { offers, properties, socialPosts, users } from "../db/schema.js";
@@ -30,8 +30,16 @@ export const socialPostPath = (id: string) => `${SOCIAL_POSTS_PATH}/${id}`;
 
 /** Situações que ainda pedem algo do dono ou do site. */
 const OPEN: readonly PostStatus[] = ["pending", "sending", "failed", "unconfirmed"];
-/** Situações em que o dono pode aprovar o envio. */
+/** Situações em que o dono decide: aprovar o envio ou dispensar a postagem. */
 const APPROVABLE: readonly PostStatus[] = ["pending", "failed", "unconfirmed"];
+
+/**
+ * A situação e o pedido que a tela mostrou. Vai nos formulários que decidem sobre
+ * a postagem: o que o dono conferiu numa tentativa não vale para outra, feita
+ * depois em outra aba.
+ */
+export const attemptOf = ({ status, requestKey }: Pick<SocialPost, "status" | "requestKey">) =>
+  `${status}.${requestKey ?? "0"}`;
 
 /** Uma postagem e a oferta dela. */
 export interface PostItem {
@@ -63,9 +71,21 @@ export interface PostPage extends PostItem {
  * - `approved`: gravada; o envio começa depois da resposta;
  * - `changed`: a prévia mudou, e o dono precisa conferir a nova;
  * - `not-ready`: sem ligação que funcione, fora do ar, sem foto ou com a legenda longa;
- * - `stale`: a postagem já saiu desse estado, em outra aba ou aparelho.
+ * - `unchecked`: não confirmada, e o dono não disse que conferiu a rede social;
+ * - `stale`: a postagem já não é a que a tela mostrou ({@link attemptOf}).
  */
-export type ApproveResult = "approved" | "changed" | "not-ready" | "stale";
+export type ApproveResult = "approved" | "changed" | "not-ready" | "unchecked" | "stale";
+
+/** O que o formulário da aprovação leva. */
+export interface Approval {
+  /** Resumo da prévia mostrada. */
+  digest: string;
+  /** {@link attemptOf} da postagem mostrada. */
+  attempt: string;
+  /** O dono marcou que conferiu a rede social. */
+  checked: boolean;
+  ownerId: string;
+}
 
 export interface SocialPosts {
   /** Há um integrador ligado, com o Instagram escolhido. Não o chama. */
@@ -80,10 +100,11 @@ export interface SocialPosts {
   page(id: string): Promise<PostPage | null>;
   /** Foto da prévia, recortada como vai sair. */
   photo(id: string, index: number): Promise<Buffer | null>;
-  approve(id: string, digest: string, ownerId: string): Promise<ApproveResult>;
-  dismiss(id: string): Promise<boolean>;
+  approve(id: string, approval: Approval): Promise<ApproveResult>;
+  /** O dono desistiu da postagem, antes do envio ou depois de uma falha. */
+  dismiss(id: string, attempt: string): Promise<boolean>;
   /** O dono conferiu na rede social que a postagem não confirmada saiu. */
-  confirmPosted(id: string): Promise<boolean>;
+  confirmPosted(id: string, attempt: string): Promise<boolean>;
   /** Consulta de novo a situação de uma postagem não confirmada que o integrador aceitou. */
   recheck(id: string): Promise<boolean>;
   /** O dono já corrigiu ou apagou a postagem do anúncio que mudou. */
@@ -176,16 +197,21 @@ export function createSocialPosts(options: SocialPostsOptions): SocialPosts {
     return row;
   }
 
-  /** Mudança de situação que só vale a partir do estado que a tela mostrou. */
+  /** Mudança de situação que só vale se a linha ainda estiver na situação e no pedido lidos. */
   async function move(
-    id: string,
-    from: PostStatus,
+    { id, status, requestKey }: SocialPost,
     set: Partial<typeof socialPosts.$inferInsert>,
   ): Promise<boolean> {
     const [result] = await db
       .update(socialPosts)
       .set({ ...set, updatedAt: now() })
-      .where(and(eq(socialPosts.id, id), eq(socialPosts.status, from)));
+      .where(
+        and(
+          eq(socialPosts.id, id),
+          eq(socialPosts.status, status),
+          requestKey ? eq(socialPosts.requestKey, requestKey) : isNull(socialPosts.requestKey),
+        ),
+      );
     return result.affectedRows === 1;
   }
 
@@ -275,16 +301,18 @@ export function createSocialPosts(options: SocialPostsOptions): SocialPosts {
       return preview ? previewPhoto(storage, preview, index) : null;
     },
 
-    async approve(id, digest, ownerId) {
+    async approve(id, { digest, attempt, checked, ownerId }) {
       const row = await find(id);
       if (!enabled || !row || !APPROVABLE.includes(row.post.status)) return "stale";
+      if (attemptOf(row.post) !== attempt) return "stale";
+      if (row.post.status === "unconfirmed" && !checked) return "unchecked";
       const view = await connection.view();
       const target = targetOf(view);
       const preview = await previewOf(row.post.offerId, view);
       if (!view || !target || !preview || view.problem || preview.problem) return "not-ready";
       if (preview.digest !== digest) return "changed";
       const at = now();
-      const saved = await move(id, row.post.status, {
+      const saved = await move(row.post, {
         status: "sending",
         approvedAt: at,
         approvedBy: ownerId,
@@ -316,20 +344,25 @@ export function createSocialPosts(options: SocialPostsOptions): SocialPosts {
       return "approved";
     },
 
-    dismiss: (id) => move(id, "pending", { status: "dismissed", failure: null }),
-
-    async confirmPosted(id) {
+    async dismiss(id, attempt) {
       const row = await find(id);
-      if (!row) return false;
+      if (!row || !APPROVABLE.includes(row.post.status)) return false;
+      if (attemptOf(row.post) !== attempt) return false;
+      return move(row.post, { status: "dismissed", failure: null });
+    },
+
+    async confirmPosted(id, attempt) {
+      const row = await find(id);
+      if (row?.post.status !== "unconfirmed" || attemptOf(row.post) !== attempt) return false;
       // O dono só sabe que saiu: a data é a do pedido de publicação.
       const postedAt = row.post.requestedAt ?? now();
-      return move(id, "unconfirmed", { status: "posted", postedAt, failure: null });
+      return move(row.post, { status: "posted", postedAt, failure: null });
     },
 
     async recheck(id) {
       const row = await find(id);
-      if (!row?.post.externalId) return false;
-      const moved = await move(id, "unconfirmed", {
+      if (row?.post.status !== "unconfirmed" || !row.post.externalId) return false;
+      const moved = await move(row.post, {
         status: "sending",
         failure: null,
         attempts: 0,
@@ -347,8 +380,8 @@ export function createSocialPosts(options: SocialPostsOptions): SocialPosts {
       if (!row || !change) return false;
       // Preço tratado: a próxima comparação é com ele, e não com o da aprovação.
       return change === "price"
-        ? move(id, "posted", { priceCents: row.priceCents, changeSeen: null })
-        : move(id, "posted", { changeSeen: "offline" });
+        ? move(row.post, { priceCents: row.priceCents, changeSeen: null })
+        : move(row.post, { changeSeen: "offline" });
     },
 
     async ofOffers(offerIds) {

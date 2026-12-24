@@ -206,17 +206,35 @@ export function createDelivery(options: DeliveryOptions, stopped: () => boolean 
     }
   }
 
-  /** Passo 3: o que o integrador diz da postagem aceita. */
+  /**
+   * Passo 3: o que o integrador diz da postagem aceita. `postedAt` é gravado na
+   * primeira resposta de que ela saiu, mesmo sem o link: daí em diante, uma
+   * falha só impede de achar o link, e nunca volta a pôr a postagem em dúvida.
+   */
   async function check(post: SocialPost): Promise<Changes> {
+    const { postedAt } = post;
+    const posted = (url: string | null): Changes => ({
+      status: "posted",
+      url,
+      postedAt: postedAt ?? now(),
+      failure: null,
+      dueAt: null,
+    });
+    const seekUrl = post.attempts < URL_CHECKS;
     try {
       const result = await sender.postState(post.id);
-      if (result.state === "failed") return failed("not-published");
-      if (result.state === "publishing") return checkAgain(post);
-      if (!result.url && post.attempts < URL_CHECKS) return checkAgain(post);
-      return { status: "posted", url: result.url, postedAt: now(), failure: null, dueAt: null };
+      if (result.state === "published") {
+        if (result.url || !seekUrl) return posted(result.url);
+        return { ...checkAgain(post), postedAt: postedAt ?? now() };
+      }
+      if (postedAt) return seekUrl ? checkAgain(post) : posted(null);
+      return result.state === "failed" ? failed("not-published") : checkAgain(post);
     } catch (error) {
-      if (error instanceof SendRefused) return refused(error, true);
-      if (!(error instanceof IntegratorError)) throw error;
+      const refusal = error instanceof SendRefused;
+      if (!refusal && !(error instanceof IntegratorError)) throw error;
+      const final = refusal || isConnectionError(error);
+      if (postedAt) return final || !seekUrl ? posted(null) : checkAgain(post);
+      if (refusal) return refused(error, true);
       return isConnectionError(error) ? unconfirmed(error.code) : checkAgain(post);
     }
   }

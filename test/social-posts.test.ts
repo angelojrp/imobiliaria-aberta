@@ -19,6 +19,7 @@ import { offers, properties, propertyPhotos, socialPosts } from "../src/db/schem
 import type { NoticeTimers } from "../src/marketplace/notices.js";
 import { sanitizeImage } from "../src/media/images.js";
 import { createStorage } from "../src/media/storage.js";
+import { SOCIAL_VARIANTS, variantSize } from "../src/media/variants.js";
 import {
   SafeFetchError,
   type SafeFetchOptions,
@@ -348,9 +349,19 @@ describe("postagem do imóvel no Instagram", async () => {
     return row;
   }
   const digestOf = (html: string) => html.match(/name="previa" value="([0-9a-f]{64})"/)?.[1] ?? "";
+  const attemptIn = (html: string) => html.match(/name="tentativa" value="([^"]+)"/)?.[1] ?? "";
+  /** O formulário da aprovação, como a tela o mostra agora. */
+  async function approvalForm(id: string) {
+    const { body } = await get(`${POSTS}/${id}`);
+    return { previa: digestOf(body), tentativa: attemptIn(body) };
+  }
   async function approve(id: string, form: Record<string, string> = {}) {
-    const previa = digestOf((await get(`${POSTS}/${id}`)).body);
-    return post(`${POSTS}/${id}/aprovar`, { previa, ...form });
+    return post(`${POSTS}/${id}/aprovar`, { ...(await approvalForm(id)), ...form });
+  }
+  /** Dispensar ou "a postagem saiu", sobre a tentativa que a tela mostra agora. */
+  async function decide(id: string, action: "dispensar" | "saiu") {
+    const { tentativa } = await approvalForm(id);
+    return post(`${POSTS}/${id}/${action}`, { tentativa });
   }
   /** Imóvel publicado, com a postagem à espera do dono. */
   async function pending(options: Parameters<typeof seed>[0] = {}) {
@@ -419,7 +430,7 @@ describe("postagem do imóvel no Instagram", async () => {
       await withdrawOffer(db, id, offerId);
       await post(publish);
       expect((await only()).id).toBe(postId);
-      await post(`${POSTS}/${postId}/dispensar`);
+      await decide(postId, "dispensar");
       await withdrawOffer(db, id, offerId);
       await post(publish);
       expect(await only()).toMatchObject({ id: postId, status: "dismissed" });
@@ -452,7 +463,8 @@ describe("postagem do imóvel no Instagram", async () => {
       });
       await service.prepareFirst(offerId);
       expect(await service.prepare(offerId)).toBeNull();
-      expect(await service.approve(postId, "0".repeat(64), users.owner.id)).toBe("stale");
+      const approval = { digest: "0".repeat(64), attempt: "pending.0", checked: false };
+      expect(await service.approve(postId, { ...approval, ownerId: users.owner.id })).toBe("stale");
       expect(await rows()).toHaveLength(0);
     });
 
@@ -506,7 +518,7 @@ describe("postagem do imóvel no Instagram", async () => {
       const { id, offerId, postId } = await pending();
       expect((await get(`/painel/imoveis/${id}/divulgar`)).body).not.toContain('name="oferta"');
       expect((await post(POSTS, { oferta: offerId })).headers.location).toBe(`${POSTS}/${postId}`);
-      await post(`${POSTS}/${postId}/dispensar`);
+      await decide(postId, "dispensar");
       current += 1000;
       const share = await get(`/painel/imoveis/${id}/divulgar`);
       expect(share.body).toContain("Preparar outra postagem");
@@ -520,13 +532,14 @@ describe("postagem do imóvel no Instagram", async () => {
   describe("acesso", () => {
     it("só o dono vê, prepara e aprova", async () => {
       const { id, offerId, postId } = await pending();
-      const previa = digestOf((await get(`${POSTS}/${postId}`)).body);
+      const form = await approvalForm(postId);
+      const { tentativa } = form;
       const page = `${POSTS}/${postId}`;
       const writes = [
         [POSTS, { oferta: offerId }],
-        [`${page}/aprovar`, { previa }],
-        [`${page}/dispensar`, {}],
-        [`${page}/saiu`, {}],
+        [`${page}/aprovar`, form],
+        [`${page}/dispensar`, { tentativa }],
+        [`${page}/saiu`, { tentativa }],
         [`${page}/consultar`, {}],
         [`${page}/tratada`, {}],
       ] as const;
@@ -538,8 +551,8 @@ describe("postagem do imóvel no Instagram", async () => {
         const jar = await loginWithLink(app, mailer, email);
         expect((await get(page, jar)).statusCode).toBe(403);
         expect((await get(`${page}/fotos/1`, jar)).statusCode).toBe(403);
-        for (const [url, form] of writes) {
-          expect((await post(url, form, jar)).statusCode, url).toBe(403);
+        for (const [url, fields] of writes) {
+          expect((await post(url, fields, jar)).statusCode, url).toBe(403);
         }
       }
       const assistant = await loginWithLink(app, mailer, users.assistant.email);
@@ -549,7 +562,7 @@ describe("postagem do imóvel no Instagram", async () => {
       const noToken = await browse(app, owner, {
         method: "POST",
         url: `${page}/aprovar`,
-        form: { previa },
+        form,
       });
       expect(noToken.statusCode).toBe(403);
       await advance(HOUR);
@@ -605,7 +618,10 @@ describe("postagem do imóvel no Instagram", async () => {
       const { body } = await get(`${POSTS}/${postId}`);
       expect(body).toContain("data-post-offline");
       expect(body).not.toContain("Aprovar e postar");
-      const refused = await post(`${POSTS}/${postId}/aprovar`, { previa: "0".repeat(64) });
+      const refused = await post(`${POSTS}/${postId}/aprovar`, {
+        previa: "0".repeat(64),
+        tentativa: attemptIn(body),
+      });
       expect(refused.headers.location).toBe(`${POSTS}/${postId}?aviso=nao-pronta`);
       expect(sends()).toBe(0);
     });
@@ -624,6 +640,18 @@ describe("postagem do imóvel no Instagram", async () => {
       expect(frameFor({ width: 1920, height: 1080 }, limits)).toBe("ig169");
       expect(frameFor({ width: 4000, height: 1000 }, limits)).toBe("ig19");
       expect(frameFor({ width: 3000, height: 4000 }, { ...limits, minRatio: 1 })).toBe("ig11");
+    });
+
+    it("o arquivo de uma foto pequena não passa dos limites da rede pelo arredondamento", () => {
+      for (const spec of Object.values(SOCIAL_VARIANTS)) {
+        for (let side = 320; side <= 1400; side++) {
+          for (const [w, h] of [[side, 4000] as const, [4000, side] as const]) {
+            const { width, height } = variantSize(spec, w, h);
+            expect(width / height, `${w}x${h}`).toBeGreaterThanOrEqual(0.8);
+            expect(width / height, `${w}x${h}`).toBeLessThanOrEqual(1.91);
+          }
+        }
+      }
     });
   });
 
@@ -667,9 +695,9 @@ describe("postagem do imóvel no Instagram", async () => {
 
     it("vale para a prévia mostrada: anúncio que mudou pede outra aprovação", async () => {
       const { id, offerId, postId } = await pending();
-      const previa = digestOf((await get(`${POSTS}/${postId}`)).body);
+      const form = await approvalForm(postId);
       await changePrice(id, offerId, 45_000_000);
-      const response = await post(`${POSTS}/${postId}/aprovar`, { previa });
+      const response = await post(`${POSTS}/${postId}/aprovar`, form);
       expect(response.headers.location).toBe(`${POSTS}/${postId}?aviso=mudou`);
       expect((await only()).status).toBe("pending");
       expect(sends()).toBe(0);
@@ -710,9 +738,9 @@ describe("postagem do imóvel no Instagram", async () => {
 
     it("dispensar não envia nada, e a dispensada não é aprovada", async () => {
       const { postId } = await pending();
-      const previa = digestOf((await get(`${POSTS}/${postId}`)).body);
-      await post(`${POSTS}/${postId}/dispensar`);
-      const response = await post(`${POSTS}/${postId}/aprovar`, { previa });
+      const form = await approvalForm(postId);
+      await decide(postId, "dispensar");
+      const response = await post(`${POSTS}/${postId}/aprovar`, form);
       expect(response.headers.location).toBe(`${POSTS}/${postId}?aviso=outra-aba`);
       await advance(24 * HOUR);
       expect((await only()).status).toBe("dismissed");
@@ -721,8 +749,8 @@ describe("postagem do imóvel no Instagram", async () => {
 
     it("dois toques enviam uma vez", async () => {
       const { postId } = await pending();
-      const previa = digestOf((await get(`${POSTS}/${postId}`)).body);
-      await Promise.all([1, 2].map(() => post(`${POSTS}/${postId}/aprovar`, { previa })));
+      const form = await approvalForm(postId);
+      await Promise.all([1, 2].map(() => post(`${POSTS}/${postId}/aprovar`, form)));
       await advance(HOUR);
       expect(state.published).toHaveLength(1);
     });
@@ -848,7 +876,7 @@ describe("postagem do imóvel no Instagram", async () => {
       expect((await approve(postId)).headers.location).toContain("aviso=conferir");
       expect(state.posts).toHaveLength(count);
       // O dono viu a postagem no Instagram.
-      await post(`${POSTS}/${postId}/saiu`);
+      await decide(postId, "saiu");
       expect((await only()).status).toBe("posted");
       expect(state.posts).toHaveLength(count);
     });
@@ -865,6 +893,58 @@ describe("postagem do imóvel no Instagram", async () => {
       expect((await only()).status).toBe("posted");
       expect(state.published).toHaveLength(1);
       expect(state.posts.at(-1)?.key).not.toBe(state.posts[0]?.key);
+    });
+
+    it("a conferência do dono vale só para a tentativa que a tela mostrou", async () => {
+      const { postId } = await pending();
+      const fail = (path: string) => (path === "POST /posts" ? ("after" as const) : null);
+      state.fail = fail;
+      await approve(postId);
+      await advance(24 * HOUR);
+      const old = await approvalForm(postId);
+      expect(old.tentativa).toMatch(/^unconfirmed\./);
+      // Outra aba tenta de novo, e essa tentativa também fica sem resposta.
+      await approve(postId, { conferi: "1" });
+      await advance(24 * HOUR);
+      expect((await only()).status).toBe("unconfirmed");
+      state.fail = null;
+      const count = state.posts.length;
+      const { tentativa } = old;
+      for (const [action, form] of [
+        ["aprovar", { ...old, conferi: "1" }],
+        ["saiu", { tentativa }],
+        ["dispensar", { tentativa }],
+      ] as const) {
+        const response = await post(`${POSTS}/${postId}/${action}`, form);
+        expect(response.headers.location, action).toBe(`${POSTS}/${postId}?aviso=outra-aba`);
+      }
+      expect((await only()).status).toBe("unconfirmed");
+      expect(state.posts).toHaveLength(count);
+    });
+
+    it("o dono pode desistir da que falhou e da não confirmada, e o aviso sai do Início", async () => {
+      const { postId } = await pending();
+      const home = async () => (await get("/painel")).body;
+      state.postStatus = "failed";
+      await approve(postId);
+      await advance(HOUR);
+      expect((await only()).status).toBe("failed");
+      expect(await home()).toContain("A postagem não saiu.");
+      const before = await approvalForm(postId);
+      state.postStatus = "publishing";
+      await approve(postId);
+      // Em envio, não dá mais para desistir.
+      await post(`${POSTS}/${postId}/dispensar`, { tentativa: before.tentativa });
+      expect((await only()).status).toBe("sending");
+      await advance(24 * HOUR);
+      expect((await only()).status).toBe("unconfirmed");
+      await decide(postId, "dispensar");
+      expect((await only()).status).toBe("dismissed");
+      expect(await home()).not.toContain('data-pending="postagens"');
+
+      await db.update(socialPosts).set({ status: "failed", failure: "rejected" });
+      await decide(postId, "dispensar");
+      expect(await only()).toMatchObject({ status: "dismissed", failure: null });
     });
 
     it("processo parado por mais de um dia não reenvia ao voltar", async () => {
@@ -968,6 +1048,35 @@ describe("postagem do imóvel no Instagram", async () => {
       await advance(HOUR);
       expect(await only()).toMatchObject({ status: "posted", url: null });
       expect((await get(`${POSTS}/${postId}`)).body).not.toContain("data-post-link");
+    });
+
+    it("a que já saiu, sem o link, não volta a ficar em dúvida quando a consulta falha", async () => {
+      const cases: (() => Promise<unknown>)[] = [
+        async () => {
+          state.keyValid = false;
+        },
+        () => connection.disconnect(),
+        async () => {
+          state.fail = () => "before";
+        },
+      ];
+      const { postId } = await pending();
+      for (const [index, breakIt] of cases.entries()) {
+        integrator.reset();
+        if (index > 0) {
+          await connect();
+          await db.update(socialPosts).set({ status: "failed" });
+        }
+        state.url = null;
+        await approve(postId);
+        await advance(12_000);
+        const { status, postedAt } = await only();
+        expect(status).toBe("sending");
+        expect(postedAt).not.toBeNull();
+        await breakIt();
+        await advance(24 * HOUR);
+        expect(await only()).toMatchObject({ status: "posted", url: null, postedAt, dueAt: null });
+      }
     });
 
     it("foto em processamento espera; foto recusada falha sem postar", async () => {
@@ -1093,6 +1202,30 @@ describe("postagem do imóvel no Instagram", async () => {
       expect(await home()).toContain("O preço mudou");
       await solve();
       // Corrigida de novo, a postagem existe: sair do ar volta a avisar.
+      await withdrawOffer(db, id, offerId);
+      expect(await home()).toContain("O anúncio saiu do ar");
+    });
+
+    it("avisa a cada saída do ar, mesmo com o preço igual", async () => {
+      const { id, offerId, publish, postId } = await pending();
+      await approve(postId);
+      await advance(HOUR);
+      const home = async () => (await get("/painel")).body;
+      const solve = () => post(`${POSTS}/${postId}/tratada`);
+      await setOfferAvailability(db, id, offerId, false);
+      await solve();
+      // Confirmar que segue indisponível não é outra saída.
+      await setOfferAvailability(db, id, offerId, false);
+      expect(await home()).not.toContain('data-pending="postagens"');
+      await setOfferAvailability(db, id, offerId, true);
+      await setOfferAvailability(db, id, offerId, false);
+      expect(await home()).toContain("O anúncio saiu do ar");
+      await solve();
+      // Retirada e publicada ainda indisponível, a oferta não chegou a voltar.
+      await withdrawOffer(db, id, offerId);
+      await post(publish);
+      expect(await home()).not.toContain('data-pending="postagens"');
+      await setOfferAvailability(db, id, offerId, true);
       await withdrawOffer(db, id, offerId);
       expect(await home()).toContain("O anúncio saiu do ar");
     });

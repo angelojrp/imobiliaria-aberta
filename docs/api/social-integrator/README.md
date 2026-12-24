@@ -164,7 +164,7 @@ A lista vem inteira numa resposta, com até 200 contas. Sem nenhuma conta, `acco
 
 `GET <api>/photos/<id>` responde `200` com o mesmo documento, ou `404` se a foto não existe.
 
-As fotos chegam prontas para a rede: 1080 px de largura, todas na mesma proporção, dentro dos limites da conta. O serviço não precisa conferir as medidas. A foto fica disponível por pelo menos **48 horas** depois do envio, porque o pedido de publicação pode vir bem depois dela, e só vale para a conta em que foi enviada. **Enviar uma foto não publica nada.**
+As fotos chegam prontas para a rede: 1080 px de largura, ou menos se a original for menor, todas na mesma proporção, dentro dos limites da conta. O serviço não precisa conferir as medidas. A foto fica disponível por pelo menos **48 horas** depois do envio, porque o pedido de publicação pode vir bem depois dela, e só vale para a conta em que foi enviada. **Enviar uma foto não publica nada.**
 
 ## Postagem
 

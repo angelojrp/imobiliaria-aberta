@@ -2,6 +2,7 @@ import { OFFER_PURPOSE_LABELS } from "../catalog/model.js";
 import { SOCIAL_VARIANTS } from "../media/variants.js";
 import type { PostFailure } from "../social/model.js";
 import {
+  attemptOf,
   type PostItem,
   type PostPage,
   SOCIAL_POSTS_PATH,
@@ -305,6 +306,7 @@ function ApprovalSection({ page, csrf }: { page: PostPage; csrf: string }): JSX.
         <form method="post" action={`${url}/aprovar`} class="stack" id="aprovar">
           <CsrfField token={csrf} />
           <input type="hidden" name="previa" value={preview.digest} />
+          <input type="hidden" name="tentativa" value={attemptOf(post)} />
           {post.status === "unconfirmed" ? (
             <label class="check">
               <input type="checkbox" name="conferi" value="1" required />
@@ -322,13 +324,14 @@ function ApprovalSection({ page, csrf }: { page: PostPage; csrf: string }): JSX.
       ) : (
         ""
       )}
-      {retry ? (
-        ""
-      ) : (
-        <p>
-          <ActionButton action={`${url}/dispensar`} csrf={csrf} label="Dispensar" />
-        </p>
-      )}
+      <p>
+        <ActionButton
+          action={`${url}/dispensar`}
+          csrf={csrf}
+          label={post.status === "unconfirmed" ? "Não saiu, e não vou tentar" : "Dispensar"}
+          fields={{ tentativa: attemptOf(post) }}
+        />
+      </p>
     </Section>
   );
 }
@@ -391,7 +394,7 @@ export function PostContent({ page, csrf }: { page: PostPage; csrf: string }): J
           )
         ) : status === "dismissed" ? (
           <p>
-            Nada foi enviado. Para postar este imóvel, prepare a postagem de novo na{" "}
+            Nada foi postado. Para postar este imóvel, prepare a postagem de novo na{" "}
             <a href={`${propertyTabUrl(page.propertyId)}/divulgar?finalidade=${page.purpose}`}>
               tela Divulgar
             </a>
@@ -474,7 +477,12 @@ export function PostContent({ page, csrf }: { page: PostPage; csrf: string }): J
               ) : (
                 ""
               )}
-              <ActionButton action={`${url}/saiu`} csrf={csrf} label="A postagem saiu" />
+              <ActionButton
+                action={`${url}/saiu`}
+                csrf={csrf}
+                label="A postagem saiu"
+                fields={{ tentativa: attemptOf(post) }}
+              />
             </>
           ) : (
             ""

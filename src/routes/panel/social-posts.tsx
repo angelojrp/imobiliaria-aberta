@@ -18,7 +18,7 @@ const NOTICES: Record<string, NoticeMessage> = {
   "nao-pronta": warn("Ainda não dá para postar. Veja abaixo o que falta."),
   "outra-aba": warn("A situação da postagem mudou em outra aba. Nada foi feito agora."),
   conferir: warn("Confira o Instagram e marque a caixa antes de tentar de novo."),
-  dispensada: ok("Postagem dispensada. Nada foi enviado."),
+  dispensada: ok("Postagem dispensada. Nada foi postado."),
   saiu: ok("Anotado: a postagem saiu."),
   consultando: ok("O site está consultando a situação de novo."),
   tratada: ok("Anotado. O aviso saiu das pendências."),
@@ -49,9 +49,16 @@ const PrepareBody = Type.Object(
   { _csrf: Csrf, oferta: Type.String({ format: "uuid" }) },
   { additionalProperties: false },
 );
+/** Situação e pedido que a tela mostrou (attemptOf). */
+const Attempt = Type.String({ maxLength: 60 });
+const DecideBody = Type.Object(
+  { _csrf: Csrf, tentativa: Attempt },
+  { additionalProperties: false },
+);
 const ApproveBody = Type.Object(
   {
     _csrf: Csrf,
+    tentativa: Attempt,
     previa: Type.String({ pattern: "^[0-9a-f]{64}$" }),
     conferi: Type.Optional(Type.Literal("1")),
   },
@@ -118,14 +125,10 @@ export const socialPostRoutes: FastifyPluginAsyncTypebox<{
     { schema: { params: Params, body: ApproveBody } },
     async (request, reply) => {
       const { id } = request.params;
-      const { previa, conferi } = request.body;
-      const page = await posts.page(id);
-      if (!page) return reply.errorPage("not-found");
-      if (page.post.status === "unconfirmed" && !conferi) {
-        return reply.redirect(back(id, "conferir"), 303);
-      }
+      const { previa: digest, tentativa: attempt, conferi } = request.body;
       const by = panelOf(request).user.id;
-      switch (await posts.approve(id, previa, by)) {
+      const checked = conferi === "1";
+      switch (await posts.approve(id, { digest, attempt, checked, ownerId: by })) {
         case "approved":
           request.log.info({ post: id, by }, "redes sociais: postagem aprovada pelo dono");
           return reply.redirect(back(id, "aprovada"), 303);
@@ -133,16 +136,33 @@ export const socialPostRoutes: FastifyPluginAsyncTypebox<{
           return reply.redirect(back(id, "mudou"), 303);
         case "not-ready":
           return reply.redirect(back(id, "nao-pronta"), 303);
+        case "unchecked":
+          return reply.redirect(back(id, "conferir"), 303);
         case "stale":
           return reply.redirect(back(id, "outra-aba"), 303);
       }
     },
   );
 
-  /** Ações sem campos: cada uma vale só a partir da situação que a tela mostrou. */
+  /** Decisões do dono sobre a tentativa que a tela mostrou. */
+  const DECISIONS = [
+    ["dispensar", posts.dismiss, "dispensada"],
+    ["saiu", posts.confirmPosted, "saiu"],
+  ] as const;
+  for (const [path, decide, notice] of DECISIONS) {
+    app.post(
+      `/:id/${path}`,
+      { schema: { params: Params, body: DecideBody } },
+      async (request, reply) => {
+        const { id } = request.params;
+        const done = await decide(id, request.body.tentativa);
+        return reply.redirect(back(id, done ? notice : "outra-aba"), 303);
+      },
+    );
+  }
+
+  /** Ações sem campos: cada uma vale só a partir da situação dela. */
   const ACTIONS = [
-    ["dispensar", (id: string) => posts.dismiss(id), "dispensada"],
-    ["saiu", (id: string) => posts.confirmPosted(id), "saiu"],
     ["consultar", (id: string) => posts.recheck(id), "consultando"],
     ["tratada", (id: string) => posts.markChangeSeen(id), "tratada"],
   ] as const;

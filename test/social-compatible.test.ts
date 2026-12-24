@@ -397,8 +397,13 @@ describe("ligação e postagem por um serviço compatível", async () => {
   }
   const rows = () => db.select().from(socialPosts).orderBy(asc(socialPosts.createdAt));
   async function approve(postId: string, form: Record<string, string> = {}) {
-    const previa = digestOf((await get(`${POSTS}/${postId}`)).body, "previa");
-    return post(`${POSTS}/${postId}/aprovar`, { previa, ...form });
+    const { body } = await get(`${POSTS}/${postId}`);
+    const tentativa = body.match(/name="tentativa" value="([^"]+)"/)?.[1] ?? "";
+    return post(`${POSTS}/${postId}/aprovar`, {
+      previa: digestOf(body, "previa"),
+      tentativa,
+      ...form,
+    });
   }
 
   it("a tela oferece a opção sem indicar serviço nenhum, e abrir não chama ninguém", async () => {

@@ -1009,7 +1009,7 @@ A regra normativa está em `social_posting` do blueprint. A ligação e a guarda
 | Postada (`posted`) | O integrador informou que saiu, ou o dono confirmou. Não diz se ela continua no ar. |
 | Falhou (`failed`) | É certo que nada saiu. |
 | Não confirmada (`unconfirmed`) | Postagem enviada sem resposta segura do integrador. Só o dono tenta de novo. |
-| Dispensada (`dismissed`) | O dono não quis postar. Nada saiu. |
+| Dispensada (`dismissed`) | O dono não quis postar, ou desistiu depois de uma falha ou de conferir que nada saiu. |
 
 ### Faça / não faça
 
@@ -1023,8 +1023,9 @@ A regra normativa está em `social_posting` do blueprint. A ligação e a guarda
 - **Faça:** grave o identificador do pedido e o corpo exato antes de enviar, e repita os dois em cada tentativa. O integrador pode comparar o corpo byte a byte, então não o monte de novo.
 - **Faça:** pare as tentativas automáticas antes de vencer a proteção contra duplicação do integrador (`RESEND_LIMIT_MS`).
 - **Faça:** depois que o pedido que publica saiu uma vez, trate qualquer recusa ou falta de resposta como não confirmada. `failed` afirma que nada saiu.
+- **Faça:** leve `attemptOf` no formulário de toda decisão sobre uma tentativa. Sem ele, uma aba antiga aprova de novo e publica em duplicidade.
 - **Faça:** chame o integrador para enviar ou consultar uma postagem só por `connection.sender`, com o id dela. Função nova que use a chave passa por `authorized()` e entra no teste da trava.
-- **Faça:** leia os limites da rede pelo adaptador e ajuste as fotos antes do envio. Proporção nova entra em `SOCIAL_VARIANTS` ([`src/media/variants.ts`](../../src/media/variants.ts)), que a exclusão da foto também apaga.
+- **Faça:** leia os limites da rede pelo adaptador e ajuste as fotos antes do envio. Proporção nova entra em `SOCIAL_VARIANTS` ([`src/media/variants.ts`](../../src/media/variants.ts)), que a exclusão da foto também apaga, com folga dos limites da rede por causa do arredondamento.
 - **Faça:** monte a legenda só com `shareTexts`, a partir de `PublicListing`, com a origem `ig`.
 - **Faça:** mude o contrato público por `contract.ts`, rode `npm run social-integrator:schema` e atualize o guia, os exemplos e o verificador. Campo opcional numa resposta mantém a versão; o resto abre outra.
 - **Faça:** leia o integrador ligado por `connection.view()`. `connection.find` só conhece a lista e não acha um serviço compatível.

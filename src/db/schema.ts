@@ -1313,7 +1313,7 @@ export const socialPosts = mysqlTable(
     externalId: varchar("external_id", { length: 100 }),
     /** Endereço da postagem na rede social. */
     url: varchar("url", { length: 500 }),
-    /** Quando o site soube que a postagem saiu. */
+    /** Quando o site soube que a postagem saiu; gravado antes de `posted` se o link ainda falta. */
     postedAt: datetime("posted_at", { fsp: 3 }),
     failure: varchar("failure", { length: 30 }).$type<PostFailure>(),
     attempts: smallint("attempts", { unsigned: true }).notNull().default(0),
@@ -1321,7 +1321,7 @@ export const socialPosts = mysqlTable(
     dueAt: datetime("due_at", { fsp: 3 }),
     claim: varchar("claim", { length: 36 }),
     claimedUntil: datetime("claimed_until", { fsp: 3 }),
-    /** "offline" depois que o dono tratou, na rede social, a saída do anúncio do ar. */
+    /** "offline" depois que o dono tratou a saída do ar na rede social; null quando a oferta volta. */
     changeSeen: varchar("change_seen", { length: 40 }).$type<"offline">(),
     createdAt: datetime("created_at", { fsp: 3 }).notNull(),
     updatedAt: datetime("updated_at", { fsp: 3 }).notNull(),

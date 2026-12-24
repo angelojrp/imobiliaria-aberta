@@ -47,11 +47,12 @@ export const PHOTO_VARIANTS = {
 /**
  * Recortes para a postagem na rede social (ADR-028, #465), com 1080 px de
  * largura. Uma lista fechada de proporções, dentro do que a rede aceita, para
- * os arquivos serem apagados junto com a foto. Nenhuma fica nos limites exatos:
- * o arredondamento de uma foto pequena os passaria.
+ * os arquivos serem apagados junto com a foto. Nenhuma fica nos limites exatos
+ * (0,8 e 1,91): o arredondamento de uma foto pequena os passaria. Por isso a
+ * ig45 é um pouco mais baixa que 4:5.
  */
 export const SOCIAL_VARIANTS = {
-  ig45: { kind: "cover", width: 1080, height: 1350 },
+  ig45: { kind: "cover", width: 1080, height: 1340 },
   ig11: { kind: "cover", width: 1080, height: 1080 },
   ig43: { kind: "cover", width: 1080, height: 810 },
   ig32: { kind: "cover", width: 1080, height: 720 },

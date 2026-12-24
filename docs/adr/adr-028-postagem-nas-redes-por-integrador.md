@@ -79,11 +79,13 @@ Não há calendário, agendamento, edição de postagem publicada nem revisão p
 - As tentativas automáticas param em 20 horas, antes de vencer a proteção do integrador, que dura 24. *(detalhe a confirmar)* Depois disso, a postagem fica como **não confirmada**: o painel pede ao dono que confira a rede social antes de tentar de novo.
 - **Falhou** só quando é certo que nada saiu: a falha veio antes do pedido que publica, o integrador recusou a primeira tentativa ou informou que a rede social não publicou. Uma recusa numa tentativa repetida não diz o que houve com a anterior, então também vira **não confirmada**. *(detalhe a confirmar)*
 - O anúncio é conferido de novo logo antes do pedido que publica. Se mudou desde a aprovação, nada é publicado, e a postagem volta a esperar o dono.
-- **Tentar de novo** é outra aprovação, com a prévia atual e um identificador novo. Numa postagem não confirmada, o dono marca antes que conferiu a rede social.
+- **Tentar de novo** é outra aprovação, com a prévia atual e um identificador novo. Numa postagem não confirmada, o dono marca antes que conferiu a rede social. A conferência vale só para a tentativa que a tela mostrou: uma aba antiga não aprova, não dispensa nem dá como postada a tentativa seguinte. *(detalhe a confirmar)*
+- **Dispensar** também encerra a que falhou e a não confirmada que o dono viu que não saiu. *(detalhe a confirmar)*
+- Depois que o integrador informa que a postagem saiu, ela não volta a ficar em dúvida: se só o link faltar, o site o procura por alguns minutos e a dá como postada com ou sem ele.
 - O site consulta a situação até a postagem sair ou falhar. O integrador não chama a instalação.
 - O painel mostra quando a postagem saiu e o link, sem afirmar que ela continua no ar. Na prova, a API seguiu informando como publicada uma postagem que tinha acabado de ser apagada na rede social.
 - Cada oferta tem uma postagem automática. Retirar e publicar de novo não cria outra.
-- Se o anúncio sai do ar ou muda de preço depois de postado, o painel avisa e leva à postagem na rede social. O site não altera nem apaga o que já foi postado.
+- Se o anúncio sai do ar ou muda de preço depois de postado, o painel avisa, a cada vez, e leva à postagem na rede social. O site não altera nem apaga o que já foi postado.
 
 ### 5. Guarda da chave
 
@@ -104,7 +106,7 @@ Só depois da aprovação, e só para o integrador escolhido:
 
 **Nunca saem** dados de interessados, proprietários ou clientes, a referência interna nem as coordenadas.
 
-As fotos são ajustadas aos limites da rede antes do envio: até 10, com 1080 px de largura e todas na proporção da primeira, que é como a rede social mostra várias fotos. A proporção sai de uma lista fechada (4:5, 1:1, 4:3, 3:2, 16:9 e 1,9:1), a mais próxima da primeira foto dentro dos limites, e o recorte é central. A prévia mostra os mesmos arquivos que serão enviados. *(detalhe a confirmar)* No site de demonstração ([ADR-017](adr-017-site-de-demonstracao.md)), nada é enviado.
+As fotos são ajustadas aos limites da rede antes do envio: até 10, com até 1080 px de largura e todas na proporção da primeira, que é como a rede social mostra várias fotos. A proporção sai de uma lista fechada (perto de 4:5, 1:1, 4:3, 3:2, 16:9 e 1,9:1), a mais próxima da primeira foto dentro dos limites, e o recorte é central. A prévia mostra os mesmos arquivos que serão enviados. *(detalhe a confirmar)* No site de demonstração ([ADR-017](adr-017-site-de-demonstracao.md)), nada é enviado.
 
 ### 7. Restrições de termos e dados
 

@@ -14,19 +14,25 @@ export type ActionButtonProps = {
   variant?: "primary" | "secondary" | "ghost";
   /** Rótulo acessível, quando o texto visível não basta (ex.: "Subir a foto 3"). */
   ariaLabel?: string;
+  /** Campos ocultos do formulário. */
+  fields?: Readonly<Record<string, string>>;
 };
 
-/** Botão que envia um POST sem campos além do token CSRF. */
+/** Botão que envia um POST só com o token CSRF e, se houver, campos ocultos. */
 export function ActionButton({
   action,
   csrf,
   label,
   variant = "secondary",
   ariaLabel,
+  fields = {},
 }: ActionButtonProps): JSX.Element {
   return (
     <form method="post" action={action} class="inline">
       <CsrfField token={csrf} />
+      {Object.entries(fields).map(([name, value]) => (
+        <input type="hidden" name={name} value={value} />
+      ))}
       <button type="submit" class={`btn btn-${variant} btn-sm`} aria-label={ariaLabel} safe>
         {label}
       </button>
