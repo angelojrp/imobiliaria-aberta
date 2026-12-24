@@ -96,6 +96,7 @@ import type { PortalKeys } from "../../portals/keys.js";
 import { shortCode } from "../../share/texts.js";
 import type { SiteSettings } from "../../site/settings.js";
 import { listTeam } from "../../site/team.js";
+import type { SocialPosts } from "../../social/posts.js";
 import {
   AttributeValueFields,
   DetailsFields,
@@ -452,6 +453,8 @@ export interface CatalogOptions {
   secret: string;
   /** Portais ligados, para dizer ao dono em quais destinos a oferta está (#400). */
   portals: PortalKeys;
+  /** Postagens nas redes sociais (#465): a primeira publicação prepara uma. */
+  socialPosts: SocialPosts;
 }
 
 /**
@@ -461,7 +464,7 @@ export interface CatalogOptions {
  */
 export const catalogRoutes: FastifyPluginAsyncTypebox<CatalogOptions> = async (
   app,
-  { db, site, storage, baseUrl = "", secret, portals },
+  { db, site, storage, baseUrl = "", secret, portals, socialPosts },
 ) => {
   const siteName = async () => (await site.identity()).name;
   const defaultState = async () => (await site.identity()).defaultState;
@@ -848,10 +851,14 @@ export const catalogRoutes: FastifyPluginAsyncTypebox<CatalogOptions> = async (
     ) => Promise<JSX.Element>
   > = {
     resumo: async (property, shell) => {
-      const [photos, team, destinations] = await Promise.all([
+      const [photos, team, destinations, posts] = await Promise.all([
         listPhotos(db, property.id),
         listTeam(db),
         destinationsOf(shell.role, property),
+        // Só o dono aprova, então só ele acompanha as postagens (#465).
+        shell.role === "owner"
+          ? socialPosts.ofOffers(property.offers.map((offer) => offer.id))
+          : undefined,
       ]);
       return (
         <SummaryTab
@@ -859,6 +866,7 @@ export const catalogRoutes: FastifyPluginAsyncTypebox<CatalogOptions> = async (
           photoCount={photos.length}
           csrf={shell.csrf}
           destinations={destinations}
+          posts={posts}
         >
           <ResponsibleSection property={property} team={team} role={shell.role} csrf={shell.csrf} />
         </SummaryTab>
@@ -1280,6 +1288,7 @@ export const catalogRoutes: FastifyPluginAsyncTypebox<CatalogOptions> = async (
     { schema: { params: OfferParams, body: CsrfBody } },
     async (request, reply) => {
       const { id, offerId } = request.params;
+      const before = await findOffer(db, id, offerId);
       const result = await publishOffer(db, id, offerId);
       if (result === "not-found") return notFound(reply);
       // Temporada sem o máximo de hóspedes (#241): a aba que o pede, com o aviso.
@@ -1287,6 +1296,14 @@ export const catalogRoutes: FastifyPluginAsyncTypebox<CatalogOptions> = async (
         return reply.redirect(`${offerTabUrl(id, "seasonal")}&aviso=oferta-incompleta`, 303);
       }
       if (result === "changed") request.log.info("catálogo: oferta publicada");
+      // Primeira publicação (#465): a postagem fica à espera do dono. O anúncio já
+      // está no ar, e uma falha aqui não muda a resposta.
+      if (result === "changed" && before?.publishedAt === null) {
+        await socialPosts.prepareFirst(offerId).catch((error: unknown) => {
+          const { name } = error as { name?: string };
+          request.log.warn({ name }, "redes sociais: postagem não preparada");
+        });
+      }
       return reply.redirect(
         summaryUrl(id, result === "changed" ? "oferta-publicada" : "ja-publicada"),
         303,
@@ -1421,6 +1438,7 @@ export const catalogRoutes: FastifyPluginAsyncTypebox<CatalogOptions> = async (
     unavailable: (reply, id) => reply.redirect(summaryUrl(id, "divulgar-indisponivel"), 303),
     notFound,
     shellOf,
+    socialPosts,
   });
 
   // ── Fotos ──────────────────────────────────────────────────────────────────

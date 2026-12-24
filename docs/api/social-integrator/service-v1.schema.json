@@ -1,0 +1,64 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Apresentação do serviço · integrador de redes sociais 1",
+  "description": "Como o serviço se apresenta ao dono antes de ele autorizar. Resposta de GET <endereço>/.well-known/imobiliaria-aberta-social-integrator. Gerado por npm run social-integrator:schema a partir de src/social/integrators/compatible/contract.ts.",
+  "type": "object",
+  "required": ["version", "name", "api", "links"],
+  "properties": {
+    "version": {
+      "type": "string",
+      "const": "1",
+      "description": "Versão do contrato."
+    },
+    "name": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 60,
+      "pattern": "^\\S(.*\\S)?$",
+      "description": "Nome do serviço, mostrado ao dono junto do endereço. Texto simples."
+    },
+    "api": {
+      "type": "string",
+      "pattern": "^https://[^\\s?#]*[^\\s?#/]$",
+      "maxLength": 300,
+      "description": "Endereço base da API, sem barra no fim, na mesma origem deste documento. As chamadas acrescentam /accounts, /photos e /posts."
+    },
+    "links": {
+      "type": "object",
+      "required": ["service", "accounts", "keys", "terms", "privacy"],
+      "properties": {
+        "service": {
+          "type": "string",
+          "pattern": "^https://[^\\s]+$",
+          "maxLength": 500,
+          "description": "Página do serviço, com o preço."
+        },
+        "accounts": {
+          "type": "string",
+          "pattern": "^https://[^\\s]+$",
+          "maxLength": 500,
+          "description": "Onde o dono liga a conta da rede social."
+        },
+        "keys": {
+          "type": "string",
+          "pattern": "^https://[^\\s]+$",
+          "maxLength": 500,
+          "description": "Onde o dono cria e revoga as chaves."
+        },
+        "terms": {
+          "type": "string",
+          "pattern": "^https://[^\\s]+$",
+          "maxLength": 500,
+          "description": "Termos de serviço."
+        },
+        "privacy": {
+          "type": "string",
+          "pattern": "^https://[^\\s]+$",
+          "maxLength": 500,
+          "description": "Política de privacidade."
+        }
+      },
+      "description": "Páginas públicas, que o painel abre em outra aba."
+    }
+  }
+}

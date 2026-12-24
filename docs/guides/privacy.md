@@ -13,7 +13,8 @@ As variáveis citadas aqui são definidas no painel da hospedagem, como as do [r
 | Entrar com Google pelo provedor de identidade | você entra | não, depende de `IDENTITY_PROVIDER_URL` | o pedido de login | `IDENTITY_PROVIDER_URL` e `MARKETPLACE_URL` vazias |
 | Conexão a marketplaces | cada marketplace conectado lê | não: só depois que você conecta | as ofertas marcadas para divulgação e a versão instalada; ao conectar, o site só lê o documento público do marketplace (a descoberta e o documento do cliente), sem enviar dado seu. O marketplace que responde a agentes de IA recebe também a sua escolha sobre agentes em cada oferta | desligar a conexão no painel |
 | Agentes de IA, no seu site | o agente lê | não: só depois que você liga | as ofertas liberadas e os contatos públicos do site | desligar em **Painel → Google e Agentes de IA → Agentes de IA** |
-| Avisos no celular | o site envia | não: só para os aparelhos em que alguém ativou os avisos | a notificação cifrada para o aparelho (tipo do pedido e imóvel) e o endereço do site | remover os aparelhos em **Painel → Minha conta → Avisos no celular** |
+| Avisos no celular | o site envia | não: só para os aparelhos em que alguém ativou os avisos | a notificação cifrada para o aparelho (tipo do aviso e imóvel) e o endereço do site | remover os aparelhos em **Painel → Minha conta → Avisos no celular** |
+| Integrador de redes sociais | o site consulta e envia | **não**: só depois que você liga um serviço que contratou, e cada postagem só depois que você a aprova | a sua chave, para consultar as contas ligadas; na postagem aprovada, as fotos, a legenda e o link do anúncio | desligar em **Painel → Configurações → Redes sociais** |
 | Novidades do projeto | o site busca | sim | nada além do pedido | `NEWS_FEED_URL` vazia |
 | Estatísticas anônimas | o site envia | **não**: só se você escolher "Informar" | a lista fechada abaixo | desligar em **Painel → Configurações → Estatísticas anônimas**, ou `STATS_URL` vazia |
 | Lista pública de imobiliárias | o site avisa, e o serviço da lista lê | **não**: só se você aceitar | o endereço do site, no aviso; nome, CRECI e cidades, lidos no seu site | desligar em **Painel → Configurações → Aparecer na lista de imobiliárias**, ou `AGENCY_DIRECTORY_URL` vazia |
@@ -60,10 +61,26 @@ Quem atende os contatos pode receber no celular a notificação de cada pedido n
 
 - **Para onde vai:** a notificação não vai direto ao aparelho. O site a entrega ao serviço de notificação do fabricante do navegador daquele aparelho, que a repassa. Só os serviços dos navegadores conhecidos são aceitos; a lista está no [ADR-022](../adr/adr-022-avisos-no-celular.md#2-serviços-de-notificação-aceitos).
 - **O que sai do site:** a mensagem cifrada para o aparelho, que o serviço entrega sem conseguir ler, e o endereço do site, como identificação de quem envia. Dentro da mensagem vão só o tipo do pedido ("Novo pedido de visita"), o título do imóvel, o bairro que o anúncio mostra e o caminho da página do contato no painel.
+- **Avisos das postagens:** com um [integrador de redes sociais](#integrador-de-redes-sociais) ligado, o dono recebe também um aviso quando uma postagem espera a aprovação ou não sai. Ele leva só a situação, o título do imóvel e o caminho da postagem no painel.
 - **O que nunca é enviado:** nome, telefone, e-mail ou mensagem de quem pediu, e o e-mail de quem atende.
 - **O que o serviço fica sabendo:** que o site enviou uma notificação àquele aparelho, e quando.
 - **O que fica no seu banco:** o endereço de cada aparelho ativado e as chaves dele, e as chaves de envio do site. Nada disso entra na exportação dos dados.
 - **Como desligar:** cada pessoa remove os próprios aparelhos em **Painel → Minha conta → Avisos no celular**. Sair da conta num aparelho também encerra os avisos nele. Sem aparelhos ativados, nenhuma notificação sai.
+
+## Integrador de redes sociais
+
+O site pode usar um serviço que você contrata, o integrador, para postar os imóveis no seu Instagram ([ADR-028](../adr/adr-028-postagem-nas-redes-por-integrador.md)). Vem desligado, e só o dono liga, em **Painel → Configurações → Redes sociais**.
+
+- **A chave:** a que você criou no integrador é enviada só a ele, para conferir se ela vale e ler as contas do Instagram ligadas. Isso acontece ao salvar a chave, ao abrir a tela e uma vez por dia, depois de um acesso ao painel.
+- **As postagens, só depois da sua aprovação:** quando você publica uma oferta pela primeira vez, ou pede na tela **Divulgar**, o site prepara a postagem e a guarda no seu banco. Nada vai ao integrador até você tocar em **Aprovar e postar**. **Dispensar** não envia nada.
+- **O que sai em cada postagem aprovada:** até 10 fotos do anúncio, já recortadas, e a legenda que a tela mostra, com o link curto do anúncio. A localização vai só até onde o anúncio mostra.
+- **O que nunca sai:** dados de interessados, proprietários e clientes, a referência interna e as coordenadas do imóvel.
+- **Para quem vai:** o integrador que você escolheu, que publica no seu Instagram. A postagem é pública, e as regras do Instagram passam a valer para ela.
+- **Depois do envio:** o site pergunta ao integrador se a postagem saiu e guarda o link. Ele não sabe se ela continua no ar. Se o anúncio sair do ar ou mudar de preço, o painel avisa, e você corrige ou apaga a postagem no Instagram.
+- **O que fica no seu banco:** a chave cifrada, o Instagram escolhido, a data da última conferência e, de cada postagem, a legenda, a situação, o link, as datas, o nome do integrador e quem aprovou. De um serviço compatível, também o endereço e os links que ele informou. Trocar ou desligar o integrador não apaga as postagens do painel. Nada disso entra na exportação dos dados.
+- **Outro serviço compatível:** você também pode informar o endereço de um serviço que não está na lista ([contrato](../api/social-integrator/README.md)). Ao conferir o endereço, o site só lê a apresentação dele, sem enviar nenhum dado seu. A tela mostra o endereço, o que será enviado e a política de privacidade, e só depois você autoriza com a chave. O projeto não avalia esses serviços.
+- **A conta no integrador é sua:** valem o preço, os termos e a política de privacidade dele, que a tela mostra antes de você ligar. Ele pode guardar dados fora do Brasil.
+- **Como desligar:** na mesma tela, escolha **Desligar**. A chave é apagada do site na hora, e nenhuma postagem sai mais. Desligar não apaga o que já foi postado. Revogue a chave também no integrador e, se quiser, peça a ele a exclusão dos seus dados.
 
 ## Novidades do projeto
 

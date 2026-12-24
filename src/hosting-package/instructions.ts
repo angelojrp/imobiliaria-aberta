@@ -78,6 +78,7 @@ Se o site novo usa outro \`AUTH_SECRET\`, os dados continuam todos lá, mas o qu
 - todos entram de novo no painel;
 - a senha do e-mail de envio configurado pelo painel é digitada de novo (as variáveis \`SMTP_*\` não mudam);
 - cada pessoa ativa de novo os avisos no celular;
+- a chave do integrador de redes sociais é colada de novo no painel;
 - o endereço do feed de cada portal muda e precisa ser trocado no portal;
 - os marketplaces conectados continuam lendo o feed, mas o aviso de mudança e a situação da aprovação só voltam depois de conectar de novo;
 - os endereços da agenda no celular e os links do relatório ao proprietário continuam valendo, mas o painel não consegue mostrá-los: gere outros para copiar;

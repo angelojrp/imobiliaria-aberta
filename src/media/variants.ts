@@ -44,6 +44,25 @@ export const PHOTO_VARIANTS = {
   og: { kind: "cover", width: 1200, height: 630 },
 } as const satisfies Record<string, VariantSpec>;
 
+/**
+ * Recortes para a postagem na rede social (ADR-028, #465), com 1080 px de
+ * largura. Uma lista fechada de proporções, dentro do que a rede aceita, para
+ * os arquivos serem apagados junto com a foto. Nenhuma fica nos limites exatos
+ * (0,8 e 1,91): o arredondamento de uma foto pequena os passaria. Por isso a
+ * ig45 é um pouco mais baixa que 4:5.
+ */
+export const SOCIAL_VARIANTS = {
+  ig45: { kind: "cover", width: 1080, height: 1340 },
+  ig11: { kind: "cover", width: 1080, height: 1080 },
+  ig43: { kind: "cover", width: 1080, height: 810 },
+  ig32: { kind: "cover", width: 1080, height: 720 },
+  ig169: { kind: "cover", width: 1080, height: 608 },
+  ig19: { kind: "cover", width: 1080, height: 568 },
+} as const satisfies Record<string, VariantSpec>;
+
+/** Tudo o que pode ter sido gerado de uma foto de imóvel, para apagar junto com ela. */
+export const STORED_PHOTO_VARIANTS = { ...PHOTO_VARIANTS, ...SOCIAL_VARIANTS } as const;
+
 /** Retratos (foto profissional): quadrados de 400 e 800 px. */
 export const PORTRAIT_VARIANTS = {
   "400": { kind: "square", size: 400 },

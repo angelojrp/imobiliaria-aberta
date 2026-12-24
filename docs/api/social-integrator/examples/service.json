@@ -1,0 +1,12 @@
+{
+  "version": "1",
+  "name": "Integrador Exemplo",
+  "api": "https://integrador.exemplo.test/api/v1",
+  "links": {
+    "service": "https://integrador.exemplo.test/precos",
+    "accounts": "https://integrador.exemplo.test/contas",
+    "keys": "https://integrador.exemplo.test/chaves",
+    "terms": "https://integrador.exemplo.test/termos",
+    "privacy": "https://integrador.exemplo.test/privacidade"
+  }
+}

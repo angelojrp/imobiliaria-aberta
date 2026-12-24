@@ -5,7 +5,7 @@ import { offers, properties, propertyPhotos } from "../db/schema.js";
 import { IMAGE_EXTENSIONS, type ImageFormat, type SanitizedImage } from "../media/images.js";
 import type { StoredPhoto, VariantPregenerator } from "../media/pregenerate.js";
 import { type MediaStorage, newStorageKey } from "../media/storage.js";
-import { deleteWithVariants, PHOTO_VARIANTS } from "../media/variants.js";
+import { deleteWithVariants, STORED_PHOTO_VARIANTS } from "../media/variants.js";
 
 /**
  * Fotos dos imóveis: gravação no armazenamento e no banco, ordem da galeria e
@@ -109,7 +109,7 @@ function storedPhoto(key: string, image: SanitizedImage): StoredPhoto {
 
 /** Apaga as originais e as variantes já geradas: nada fica órfão no armazenamento. */
 async function removeFiles(storage: MediaStorage, keys: string[]): Promise<void> {
-  for (const key of keys) await deleteWithVariants(storage, key, PHOTO_VARIANTS);
+  for (const key of keys) await deleteWithVariants(storage, key, STORED_PHOTO_VARIANTS);
 }
 
 export type AddPhotosResult = "added" | "not-found" | "limit";
