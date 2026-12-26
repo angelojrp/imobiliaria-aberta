@@ -1166,6 +1166,7 @@ A base legal é a que o texto inicial do projeto declara. Os 6 meses são o padr
 | Visita com nome avulso | `visits` | procedimentos preliminares a pedido do titular | nome sai 6 meses depois da data |
 | Inscrito no alerta | `search_alerts` | consentimento, com confirmação por e-mail | não confirmado: 7 dias; confirmado: até o descadastro |
 | Proprietário | `property_owners` (1:1 com o imóvel) | execução de contrato | enquanto o imóvel existir, ou até "Apagar dados do proprietário" |
+| Cliente (planejado, #487) | `customers` | consentimento, registrado pelo corretor | 24 meses depois da última interação ([ficha de cliente](#ficha-de-cliente-486)) |
 
 | Peça | Onde |
 | --- | --- |
@@ -1317,3 +1318,16 @@ A base legal é a que o texto inicial do projeto declara. Os 6 meses são o padr
 3. Crie a variável `<CASO>_RETENTION_MONTHS` pelos passos da [§2](#2-configuração), ou registre no ADR por que o prazo é fixo. Com a variável: uma linha em `RETENTION`, a propriedade no `ConfigSchema` e em `configuredRetention`, a coluna `retention_months` na tabela do caso e a contagem dele em `ERASED` (`overview.ts`). A validação, a carência, as pendências e a tela já valem para ele.
 4. Acrescente a seção em `/privacidade` numa versão nova do texto inicial, com âncora própria. Se o dono já editou a página, a seção aparece no fim dela.
 5. Acrescente o caso ao teste-sentinela.
+
+### Ficha de cliente (#486)
+
+**Situação:** a regra está decidida na [emenda do ADR-011](../../docs/adr/adr-011-dados-pessoais-de-terceiros.md#emenda--ficha-de-cliente-486) e, no blueprint, em `personal_data.cases.customer`. O código vem na #487, e as notas e tarefas, na #489. Siga também os passos do caso novo, acima.
+
+- **Faça:** crie a ficha só a partir de uma ação no painel, com a marcação de que a pessoa foi informada e concordou. Confira a marcação no servidor e grave a versão do termo (`customer`), o prazo em meses, a data e quem registrou.
+- **Faça:** calcule o prazo a partir da última interação, com a data do fato: a chegada do contato, o dia da visita, a nota, a mudança de etapa. Ligar um contato antigo não estende o prazo.
+- **Faça:** aplique ao contato e à visita ligados o prazo da ficha, na limpeza e em toda consulta. Sem ligação, vale `CONTACT_RETENTION_MONTHS`.
+- **Faça:** apague a ficha numa transação que também anonimiza os contatos e as visitas ligados e limpa e encerra as demandas. "Apagar meus dados" num contato ligado faz o mesmo.
+- **Faça:** confira o acesso de cada registro ligado antes de mostrá-lo na ficha. A sugestão pelo telefone só olha as fichas que a pessoa vê.
+- **Não faça:** crie ou ligue uma ficha por rotina, nem a partir do envio do formulário do site.
+- **Não faça:** conte como interação abrir a ficha, corrigir um dado, trocar o responsável ou algo que o sistema fez sozinho.
+- **Não faça:** leve a ficha à exportação aberta, a um aviso ou a uma resposta sem login.

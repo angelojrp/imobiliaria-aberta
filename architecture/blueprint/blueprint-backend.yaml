@@ -680,14 +680,29 @@ personal_data:
       authorization: "tipo (exclusive, non_exclusive), início, validade e comissão (pontos-base) só existem com o tipo escolhido; datas são dias de calendário de Brasília, sem hora; aviso de vencimento 15 dias antes, ligado por padrão (EXPIRY_NOTICE_DAYS)"
       pending: "autorização com aviso ligado e validade em até 15 dias (a vencida também) entra nas pendências do início, só com o título do imóvel e a validade, pela mesma matriz de acesso; o resumo semanal da #156 (sendWeeklyDigests) usa listExpiringAuthorizations"
       report: "Relatório ao proprietário (#177, P16): botão 'Gerar link do relatório' na aba gera um link por imóvel (POST /painel/imoveis/:id/proprietario/relatorio; GET e POST …/relatorio/revogar), para quem canManageProperty libera. Atalhos wa.me e mailto com o telefone e o e-mail do proprietário; o servidor não envia nada. O relatório não lê property_owners."
+    customer:
+      status: "planned (#487)"
+      issues: "#486 (decisão), #487 (ficha), #489 (notas e tarefas)"
+      decision: "ADR-011, emenda da #486"
+      table: customers
+      data: "nome, telefone, e-mail (opcional), observações, responsável (pessoa da Equipe), versão do termo, prazo em meses, data da concordância e quem a registrou, última interação. Sem CPF, endereço ou renda. As preferências de busca ficam nas demandas ligadas."
+      legal_basis: "consentimento (art. 7º, I), dado ao corretor e registrado por ele"
+      origin: "só por ação de quem usa o painel (a partir de contato, de demanda ou em branco); nenhuma rotina cria ficha nem liga registro. Sugestão de duplicado pelo telefone só entre as fichas que a pessoa vê. O pedido do proprietário não vira ficha."
+      agreement: "marcação obrigatória, conferida no servidor, de que a pessoa foi informada do termo em vigor e concordou, com a data (nunca futura); texto ou prazo trocado com a tela aberta devolve a tela com a marcação vazia"
+      retention: "CUSTOMER_RETENTION_MONTHS depois da última interação; aviso nas pendências 30 dias antes; a vencida some das consultas antes da limpeza"
+      interaction: "a data mais recente entre: criação da ficha, chegada de contato ligado, dia de visita ligada não cancelada (mesmo futura), criação ou reabertura de demanda ligada, nota ou retorno registrado e mudança de etapa feita por pessoa. Vale a data do fato, não a da ligação. Não conta: abrir, corrigir dado, trocar responsável, publicar termo nem ação do sistema."
+      linked_records: "contato e visita ligados seguem o prazo da ficha no lugar do próprio, mesmo menor (única exceção à regra do menor prazo), e mantêm a versão e o prazo aceitos no formulário. Desligar devolve o prazo do formulário."
+      erasure: "apaga a linha, com notas e texto das tarefas, no prazo ou a pedido, numa transação; contatos e visitas ligados são anonimizados (o contato aberto vira lost por no_reply); demandas ligadas perdem nome, contato e observações e são encerradas. Caminhos: Apagar agora na ficha (a confirmação avisa que vale para todos os ligados, sem dizer quais a pessoa não vê) e Apagar meus dados no e-mail de um contato ligado. Apagar agora num contato ligado apaga só o contato."
+      portability: "fora da exportação aberta (a demanda ligada vai só com os critérios); dentro do pacote de mudança (ADR-027)"
   access:
     contacts_and_visits: "dono e assistente: todos; corretor: imóveis que canManageProperty libera, contatos atribuídos a ele (#168) e visitas que ele faz (#169)"
     owner_leads: "dono e assistente: todos; corretor: só os atribuídos a ele"
     search_alerts: "dono e assistente; corretor não vê"
     property_owners: "dono e assistente: todos; corretor: imóveis que canManageProperty libera"
+    customers: "dono e assistente: todas; corretor: só as que têm ele como responsável, e só dono e assistente trocam o responsável. Cada registro ligado aparece na ficha só para quem já podia vê-lo (#487)"
     public: "nunca: páginas, busca, sitemap, dados estruturados, Open Graph, feed do marketplace, feed dos portais, ficha A4, estatísticas e relatório ao proprietário; esses canais só levam contagens"
   rules:
-    - "Dado de terceiro só nos casos acima, em tabelas próprias (contacts, owner_leads, visits, search_alerts, property_owners), nunca em colunas de properties ou offers. Consulta pública não lê nem junta essas tabelas; a única exceção é publicSlots (src/agenda/schedule.ts, #495), que lê de visits só o começo e a duração e devolve só os instantes livres."
+    - "Dado de terceiro só nos casos acima, em tabelas próprias (contacts, owner_leads, visits, search_alerts, property_owners e, na #487, customers), nunca em colunas de properties ou offers. Consulta pública não lê nem junta essas tabelas; a única exceção é publicSlots (src/agenda/schedule.ts, #495), que lê de visits só o começo e a duração e devolve só os instantes livres."
     - "Mínimo necessário: sem CPF, RG, dados bancários, data de nascimento, endereço do interessado ou dado sensível. Campo de texto livre leva a orientação de não anotar documentos, dados bancários nem informações sensíveis."
     - "Nada de quem só visita: IP, user-agent, cookie de identificação e identificador de dispositivo nunca entram nas tabelas."
     - "Consentimento: caixa conferida no servidor (sem ela, nada é gravado); texto em versões (contact-v1, contact-v2, alert-v1, owner-lead-v1), no banco (terms, #482); a linha guarda a versão e o momento, e texto novo é versão nova. Texto do pedido (contact-v2, #167): 'Autorizo o uso do meu nome, telefone e e-mail (se informado) só para o contato sobre este imóvel. Os dados são apagados {prazo} depois do atendimento.'"
@@ -724,6 +739,7 @@ personal_data:
       contact: "consentimento do pedido do anúncio; inicial contact-v2 (contact-v1 só como histórico); {prazo} obrigatório"
       alert: "consentimento do alerta de imóvel novo; inicial alert-v1; sem {prazo}, porque o alerta fica até o descadastro"
       owner-lead: "consentimento do proprietário pelo site; inicial owner-lead-v1; {prazo} obrigatório"
+      customer: "ficha de cliente, mostrado na tela Criar ficha do painel; inicial customer-v1; {prazo} obrigatório (planejado, #487)"
       privacy: "página /privacidade; inicial privacy-v2 (a privacy-v1 mais o horário escolhido no anúncio, #495); {prazo} obrigatório"
     rules:
       - "Tabela própria: tipo, identificador da versão, texto com os campos, origem (projeto ou dono), versão do projeto que serviu de base, data e quem publicou; tipo e versão únicos. Versão publicada não muda nem é apagada."
@@ -744,6 +760,7 @@ personal_data:
     decision: "ADR-011, emenda da #481 (§§4 e 5)"
     issues: "#483"
     variable: "CONTACT_RETENTION_MONTHS: inteiro de 6 a 60, padrão 6, lido na inicialização. Vale para contact, owner_lead não convertido e nome avulso de visit."
+    customer_variable: "CUSTOMER_RETENTION_MONTHS: inteiro de 6 a 60, padrão 24, com a mesma validação e a mesma carência. Vale para a ficha de cliente e os contatos e visitas ligados a ela (planejado, #487; ADR-011, emenda da #486)."
     fixed: "alerta não confirmado (7 dias), alerta confirmado (até o descadastro), property_owner (enquanto o imóvel existir) e os prazos técnicos"
     rules:
       - "Valor inválido ou fora dos limites não derruba a inicialização: vale o padrão, com registro no log e pendência do dono. Vazia ou ausente vale o padrão, sem aviso."
