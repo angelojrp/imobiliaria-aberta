@@ -87,6 +87,7 @@ import { newsPanelRoutes } from "./news.js";
 import { profileRoutes } from "./profile.js";
 import { pushPanelRoutes } from "./push.js";
 import { securityRoutes } from "./security.js";
+import { selectionPanelRoutes } from "./selections.js";
 import { settingsPanelRoutes } from "./settings.js";
 import { siteRoutes } from "./site.js";
 import { socialPanelRoutes } from "./social.js";
@@ -628,6 +629,7 @@ export async function panelRoutes(app: FastifyInstance, opts: PanelOptions): Pro
     prefix: "/imoveis",
   });
   await app.register(demandPanelRoutes, { db, site, baseUrl, secret, prefix: "/demandas" });
+  await app.register(selectionPanelRoutes, { db, site, baseUrl, secret, prefix: "/selecoes" });
   await app.register(newsPanelRoutes, { db, site, news, prefix: "/novidades" });
   await app.register(installStatsPanelRoutes, {
     db,

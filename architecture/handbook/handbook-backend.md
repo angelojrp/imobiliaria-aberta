@@ -38,6 +38,7 @@ src/
   retention/       prazos de guarda por variável de ambiente (ADR-011, #483): casos, limites e carência (model.ts), prazo no banco e condição das consultas (settings.ts), contagens e avisos do dono (overview.ts)
   terms/           termos que o titular lê (ADR-011, #482): tipos e limpeza e conferência do texto (model.ts), marcação de /privacidade (page.ts), versão em vigor, aceite e publicação (terms.ts), comparação de textos (diff.ts), pendências e contagens do dono (overview.ts)
   demands/         demandas de compra ou aluguel (#28): estados, visibilidade e projeção para compartilhar (model.ts), formulário (forms.ts), consultas e porta única de saída (demands.ts)
+  selections/      seleção de imóveis enviada por link (#493): limites, formulário e endereço (model.ts), acesso, ordem, link e consulta pública pela chave (selections.ts)
   pwa/             painel instalável (#233, ADR-021): manifesto, endereços e versão dos ícones (manifest.ts) e a inicial do nome desenhada em traços (initial.ts)
   push/            avisos no celular pela notificação do navegador (#234, ADR-022): VAPID e cifra da mensagem com `node:crypto` (webpush.ts), lista fechada de serviços de notificação (endpoints.ts), chaves de envio do site (keys.ts), aparelhos por sessão (devices.ts) e envio (service.ts)
   agents/          consultas de agentes de IA por MCP (#30, ADR-018): contrato das ferramentas (contract.ts), consultas (queries.ts), protocolo (mcp.ts) e acesso ligado pelo dono (settings.ts)
@@ -326,7 +327,7 @@ Use em toda mudança que envolva autenticação, formulários, upload, dados pes
 - [ ] Prazo aplicado pela função de limpeza e escondido nas consultas do painel; apagar um contato anonimiza a linha e o nome nas visitas.
 - [ ] Pedido do proprietário (#210): sem endereço completo, matrícula ou documentos; o corretor vê só o atribuído a ele; converter em imóvel move o titular para `property_owners` e anonimiza o contato na mesma transação.
 - [ ] Link por e-mail com token HMAC na querystring, página de confirmação sem dado pessoal e ação só no POST; link inválido ou usado cai na página neutra.
-- [ ] Endereço com chave (agenda, relatório ao proprietário): chave aleatória guardada como hash, só o mínimo para o uso, revogável pelo painel; o relatório também vence em 30 dias.
+- [ ] Endereço com chave (agenda, relatório ao proprietário, seleção de imóveis): chave aleatória guardada como hash, só o mínimo para o uso, revogável pelo painel; o relatório e a seleção também vencem em 30 dias. Ver [§8.15](#815-endereços-com-chave-e-seleção-de-imóveis-493).
 - [ ] Formulário público com CSRF, campo isca, carimbo de tempo assinado, limite por IP só em memória e teto global.
 - [ ] Log e e-mail sem nome, telefone, e-mail, mensagem, token, chave nem destinatário.
 - [ ] Aviso a quem atende (#232) só com dados do catálogo e listas fechadas (tipo, imóvel, finalidade, código) e o link do painel; nada do titular, com teste-sentinela.
@@ -1043,6 +1044,29 @@ A regra normativa está em `social_posting` do blueprint. A ligação e a guarda
 - **Não faça:** aceite o endereço de um serviço compatível pela URL do painel. Ele só vem do formulário, para um link de terceiro não o preencher.
 - **Não faça:** mostre a chave, grave-a no log ou a inclua na exportação. O log também não leva a legenda.
 - **Não faça:** acrescente calendário, agendamento ou edição de postagem publicada.
+
+---
+
+## 8.15. Endereços com chave e seleção de imóveis (#493)
+
+Uma página aberta sem login por um link difícil de adivinhar: a agenda do celular (`/agenda.ics`), o relatório ao proprietário (`/relatorio`) e a seleção de imóveis (`/selecao`).
+
+| Peça | Onde |
+| --- | --- |
+| Limites, formulário e endereço da seleção | [`src/selections/model.ts`](../../src/selections/model.ts) |
+| Acesso, ordem dos imóveis, link (renovar, encerrar, gerar outro) e consulta pela chave | [`src/selections/selections.ts`](../../src/selections/selections.ts) |
+| Página pública `GET /selecao?chave=` | [`src/routes/selection.tsx`](../../src/routes/selection.tsx) e [`src/views/selection-page.tsx`](../../src/views/selection-page.tsx) |
+| Telas `/painel/selecoes/*` | [`src/routes/panel/selections.tsx`](../../src/routes/panel/selections.tsx) |
+| Acesso, visibilidade, validade, mesma recusa e o que a página mostra | [`test/selections.test.ts`](../../test/selections.test.ts) |
+
+### Faça / não faça
+
+- **Faça:** num endereço com chave novo, gere 32 bytes aleatórios, guarde o hash SHA-256 (e a versão cifrada por `encryptSecret`, se o painel precisar mostrar o link de novo) e ponha a chave na querystring, que o log descarta.
+- **Faça:** responda a mesma página para a chave ausente, malformada, desconhecida, encerrada e vencida, com `Cache-Control: private, no-store`, `X-Robots-Tag: noindex` e `Referrer-Policy: no-referrer`. Não ponha a rota no mapa do site nem em feed.
+- **Faça:** leia os imóveis da seleção só por `listPublishedOffers` e monte os cartões com `selectionListings`: a página não mostra além do anúncio, e o que sai do ar some sozinho.
+- **Faça:** grave a seleção só pelas funções de `src/selections/selections.ts`, com o ator. O corretor vê só as que criou e inclui só os imóveis que mantém.
+- **Não faça:** troque a chave ao renovar: o cliente já recebeu o endereço. Só encerrar ou gerar outro muda o link.
+- **Não faça:** ligue a seleção a um cliente ou a uma demanda, nem sugira no título o nome de alguém.
 
 ---
 

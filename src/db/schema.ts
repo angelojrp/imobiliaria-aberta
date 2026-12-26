@@ -7,6 +7,7 @@ import {
   date,
   datetime,
   decimal,
+  foreignKey,
   index,
   int,
   mediumtext,
@@ -1198,6 +1199,60 @@ export const ownerReportLinks = mysqlTable("owner_report_links", {
   createdAt: datetime("created_at", { fsp: 3 }).notNull(),
   expiresAt: datetime("expires_at", { fsp: 3 }).notNull(),
 });
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Seleção de imóveis enviada por link (#493). Não guarda cliente nem demanda:
+// só o título, o texto e os imóveis que o corretor escolheu (src/selections/).
+// ─────────────────────────────────────────────────────────────────────────────
+
+/** Uma seleção e o link público dela, aberto sem login em /selecao?chave=. */
+export const propertySelections = mysqlTable(
+  "property_selections",
+  {
+    id: varchar("id", { length: 36 }).primaryKey(),
+    /** Aparece na página pública. */
+    title: varchar("title", { length: 80 }).notNull(),
+    /** Texto curto opcional, também público. */
+    intro: varchar("intro", { length: 500 }).notNull().default(""),
+    /** Hash SHA-256 da chave do link; null quando o link foi encerrado. */
+    keyHash: varchar("key_hash", { length: 64 }).unique(),
+    /** A chave cifrada, para o painel mostrar o link de novo; null com o link encerrado. */
+    keyEncrypted: varchar("key_encrypted", { length: 255 }),
+    expiresAt: datetime("expires_at", { fsp: 3 }).notNull(),
+    /** Quem criou: o corretor (#139) só vê as próprias. Null depois que o acesso sai. */
+    createdByUserId: varchar("created_by_user_id", { length: 36 }).references(() => users.id, {
+      onDelete: "set null",
+    }),
+    createdAt: datetime("created_at", { fsp: 3 }).notNull(),
+    updatedAt: datetime("updated_at", { fsp: 3 }).notNull(),
+  },
+  (table) => [index("property_selections_author_idx").on(table.createdByUserId)],
+);
+
+/** Imóveis de uma seleção, na ordem escolhida. */
+export const propertySelectionItems = mysqlTable(
+  "property_selection_items",
+  {
+    selectionId: varchar("selection_id", { length: 36 }).notNull(),
+    propertyId: varchar("property_id", { length: 36 }).notNull(),
+    position: int("position", { unsigned: true }).notNull(),
+    /** Finalidade em destaque (seleção que parte de uma demanda); null = as que estiverem no ar. */
+    purpose: varchar("purpose", { length: 10 }).$type<OfferPurpose>(),
+  },
+  (table) => [
+    primaryKey({ columns: [table.selectionId, table.propertyId] }),
+    foreignKey({
+      name: "property_selection_items_selection_fk",
+      columns: [table.selectionId],
+      foreignColumns: [propertySelections.id],
+    }).onDelete("cascade"),
+    foreignKey({
+      name: "property_selection_items_property_fk",
+      columns: [table.propertyId],
+      foreignColumns: [properties.id],
+    }).onDelete("cascade"),
+  ],
+);
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Demandas de compra ou aluguel (#28, ADR-013). Ficam no painel; os dados do

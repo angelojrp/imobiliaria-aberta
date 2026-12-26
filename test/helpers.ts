@@ -29,6 +29,7 @@ import {
   propertyAttributeValues,
   propertyOwners,
   propertyPhotos,
+  propertySelections,
   searchAlerts,
   sessions,
   teamMembers,
@@ -251,13 +252,14 @@ export async function resetAuthData(db: Database): Promise<void> {
   await db.delete(teamMembers);
 }
 
-/** Apaga imóveis, ofertas, fotos, campos adicionais, bairros, demandas, alertas e os contatos dos anúncios do banco de testes. */
+/** Apaga imóveis, ofertas, fotos, campos adicionais, bairros, demandas, seleções, alertas e os contatos dos anúncios do banco de testes. */
 export async function resetCatalogData(db: Database): Promise<void> {
   await db.delete(searchAlerts);
   await db.delete(visits);
   await db.delete(contacts);
   await db.delete(propertyOwners);
   await db.delete(demands);
+  await db.delete(propertySelections);
   await db.delete(propertyPhotos);
   await db.delete(propertyAttributeValues);
   await db.delete(propertyAttributes);
