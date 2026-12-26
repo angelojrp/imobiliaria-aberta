@@ -1201,6 +1201,13 @@ A base legal é a que o texto inicial do projeto declara. Os 6 meses são fixos 
 - **Faça:** monte o relatório ao proprietário (#177) só por `buildOwnerReport`, que lê contagens: os contadores do ADR-010 (`loadRangeTotals` com o imóvel como escopo), `countVisitRequests` (contatos), `countDoneVisits` (visitas) e os dias de `offer_availability_checks`. Um número novo entra como função que devolve só o total, no módulo dono da tabela; o relatório nunca lê `property_owners` nem um campo de contato ou visita.
 - **Faça:** trate o link do relatório como a assinatura da agenda: chave de 32 bytes guardada como hash e cifrada (`owner_report_links`, uma linha por imóvel), na querystring, válida por `REPORT_LINK_DAYS` (30) dias. Gerar de novo troca a chave, revogar apaga a linha, e toda chave que não vale responde a mesma página 404. A página leva `Cache-Control: private, no-store`, `X-Robots-Tag: noindex` e `Referrer-Policy: no-referrer` e não conta visualização.
 - **Faça:** acrescente ao teste-sentinela toda resposta pública nova e todo dado de terceiro novo.
+- **Não faça:** coloque dado de terceiro em colunas de `properties` ou `offers`, nem leia `contacts`, `owner_leads`, `visits`, `search_alerts` ou `property_owners` numa consulta pública. Relatório, estatística, feed e ficha recebem só contagens.
+- **Não faça:** guarde IP, user-agent ou identificador de quem visita. O limite por IP é só o da memória do `@fastify/rate-limit`.
+- **Faça:** avise quem atende só pelo pedido novo (`saved.outcome === "created"`), com `sendNewContactAlert` dentro de `app.backgroundTasks.run`. A função escolhe quem atende (a pessoa atribuída com acesso ao painel ou, sem ela, os donos), envia o e-mail a quem não o desligou (`alertRecipients`) e a notificação aos aparelhos ativados (#234, `buildNewContactPush`), lê do banco só o que o aviso pode dizer e registra só o código da falha ([emenda #232 do ADR-011](../../docs/adr/adr-011-dados-pessoais-de-terceiros.md#emenda--aviso-de-contato-novo-a-quem-atende-232)).
+- **Não faça:** ponha no aviso a quem atende (#232), nem na notificação do celular (#234), nome, telefone, e-mail, mensagem, bairro digitado ou outro texto do titular, nem no assunto. O botão "Ver contato" e o toque na notificação levam ao painel, que pede login. O bairro do imóvel só entra na notificação pela precisão pública do anúncio.
+- **Não faça:** registre no log nome, telefone, e-mail, mensagem, critério de alerta, token, chave ou destinatário de e-mail.
+- **Não faça:** use captcha ou qualquer serviço de terceiros no formulário.
+- **Não faça:** torne o prazo editável no painel. O dos contatos, dos pedidos do proprietário e das visitas virá só da variável `CONTACT_RETENTION_MONTHS` (#483); os demais continuam fixos no código.
 
 ### Termos editáveis e prazos de guarda (#481)
 
@@ -1229,10 +1236,3 @@ A base legal é a que o texto inicial do projeto declara. Os 6 meses são fixos 
 3. Crie a variável `<CASO>_RETENTION_MONTHS` pelos passos da [§2](#2-configuração), com padrão, limites e carência, ou registre no ADR por que o prazo é fixo.
 4. Acrescente a seção em `/privacidade` numa versão nova do texto inicial. Se o dono já editou a página, a seção aparece no fim dela.
 5. Acrescente o caso ao teste-sentinela.
-- **Não faça:** coloque dado de terceiro em colunas de `properties` ou `offers`, nem leia `contacts`, `owner_leads`, `visits`, `search_alerts` ou `property_owners` numa consulta pública. Relatório, estatística, feed e ficha recebem só contagens.
-- **Não faça:** guarde IP, user-agent ou identificador de quem visita. O limite por IP é só o da memória do `@fastify/rate-limit`.
-- **Faça:** avise quem atende só pelo pedido novo (`saved.outcome === "created"`), com `sendNewContactAlert` dentro de `app.backgroundTasks.run`. A função escolhe quem atende (a pessoa atribuída com acesso ao painel ou, sem ela, os donos), envia o e-mail a quem não o desligou (`alertRecipients`) e a notificação aos aparelhos ativados (#234, `buildNewContactPush`), lê do banco só o que o aviso pode dizer e registra só o código da falha ([emenda #232 do ADR-011](../../docs/adr/adr-011-dados-pessoais-de-terceiros.md#emenda--aviso-de-contato-novo-a-quem-atende-232)).
-- **Não faça:** ponha no aviso a quem atende (#232), nem na notificação do celular (#234), nome, telefone, e-mail, mensagem, bairro digitado ou outro texto do titular, nem no assunto. O botão "Ver contato" e o toque na notificação levam ao painel, que pede login. O bairro do imóvel só entra na notificação pela precisão pública do anúncio.
-- **Não faça:** registre no log nome, telefone, e-mail, mensagem, critério de alerta, token, chave ou destinatário de e-mail.
-- **Não faça:** use captcha ou qualquer serviço de terceiros no formulário.
-- **Não faça:** torne o prazo configurável.
