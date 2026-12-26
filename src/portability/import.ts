@@ -90,7 +90,7 @@ import {
 } from "../site/team.js";
 import { localDay } from "../stats/model.js";
 import { isTermKind, TERMS, termTextError, versionNumber } from "../terms/model.js";
-import { addOwnerTerm, putTermInForce } from "../terms/terms.js";
+import { addOwnerTerm, putTermInForce, TermVersionsFull } from "../terms/terms.js";
 import {
   DATA_ENTRY,
   EXPORT_MAJOR,
@@ -927,7 +927,7 @@ class Importer {
       }
       if (term.origin === "project") continue;
       const { kind } = term;
-      if (!isTermKind(kind) || versionNumber(kind, "owner", term.version) === 0) {
+      if (!isTermKind(kind)) {
         this.skip(`Termo nº ${index + 1}`, "esta versão do sistema não conhece este termo.");
         continue;
       }
@@ -937,23 +937,32 @@ class Importer {
         continue;
       }
       const base = term.baseVersion;
-      const saved = await this.db.transaction(async (tx) => {
-        const result = await addOwnerTerm(
-          tx,
-          kind,
-          {
-            text: term.text,
-            baseVersion: base && versionNumber(kind, "project", base) > 0 ? base : null,
-            publishedAt: new Date(term.publishedAt),
-            publishedByUserId: null,
-          },
-          term.version,
-        );
-        if (term.inForce && this.options.replaceIdentity) {
-          await putTermInForce(tx, kind, result.version);
-        }
-        return result;
-      });
+      const saved = await this.db
+        .transaction(async (tx) => {
+          const result = await addOwnerTerm(
+            tx,
+            kind,
+            {
+              text: term.text,
+              baseVersion: base && versionNumber(kind, "project", base) > 0 ? base : null,
+              publishedAt: new Date(term.publishedAt),
+              publishedByUserId: null,
+            },
+            term.version,
+          );
+          if (term.inForce && this.options.replaceIdentity) {
+            await putTermInForce(tx, kind, result.version);
+          }
+          return result;
+        })
+        .catch((error: unknown) => {
+          if (error instanceof TermVersionsFull) return null;
+          throw error;
+        });
+      if (!saved) {
+        this.skip(`${TERMS[kind].label} (${term.version})`, "não há mais números para este termo.");
+        continue;
+      }
       if (saved.added) this.report.terms.added++;
       else this.report.terms.existing++;
       if (term.inForce && this.options.replaceIdentity) this.report.terms.inForce++;

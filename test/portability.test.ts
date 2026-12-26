@@ -708,6 +708,16 @@ describe("exportação e importação dos dados do site", async () => {
       expect((await termInForce(db, "contact")).version).toBe("contact-local-1");
     });
 
+    it("um identificador que não cabe na coluna recebe outro número, sem parar a importação", async () => {
+      const jar = await loginWithLink(target.app, target.mailer, users.owner.email);
+      const long = { kind: "owner-lead", version: "owner-lead-local-1000", baseVersion: null };
+      const response = await postImport(target.app, jar, await packageWith([term(long)]));
+      expect(response.statusCode).toBe(200);
+      expect(response.body).toContain("Importação concluída sem nenhum registro ignorado.");
+      expect((await ownerTerms()).map((row) => row.version)).toEqual(["owner-lead-local-1"]);
+      expect((await termInForce(db, "owner-lead")).version).toBe("owner-lead-local-1");
+    });
+
     it("um pacote antigo, sem termos, entra e não muda os textos daqui", async () => {
       await publish("Texto daqui. {prazo}");
       const jar = await loginWithLink(target.app, target.mailer, users.owner.email);

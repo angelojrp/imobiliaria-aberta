@@ -128,10 +128,33 @@ export interface OwnerTerm {
   publishedByUserId: string | null;
 }
 
+/** Todos os identificadores do dono que cabem na coluna já estão em uso. */
+export class TermVersionsFull extends Error {
+  constructor(kind: TermKind) {
+    super(`O termo ${kind} não aceita mais versões do dono.`);
+  }
+}
+
+/**
+ * Identificador para uma versão nova: o número seguinte ou, se ele não cabe mais
+ * na coluna (um pacote pode trazer um número alto), o menor livre.
+ */
+function nextOwnerVersion(kind: TermKind, used: string[]): string {
+  const id = (number: number) => `${kind}-local-${number}`;
+  const fits = (version: string) => versionNumber(kind, "owner", version) > 0;
+  const last = Math.max(0, ...used.map((version) => versionNumber(kind, "owner", version)));
+  if (fits(id(last + 1))) return id(last + 1);
+  const taken = new Set(used);
+  for (let number = 1; fits(id(number)); number++) {
+    if (!taken.has(id(number))) return id(number);
+  }
+  throw new TermVersionsFull(kind);
+}
+
 /**
  * Guarda uma versão do dono e devolve o identificador. Um texto igual ao de
  * outra versão do dono a reaproveita. `preferred` é o identificador a usar se
- * estiver livre (importação); ocupado, a versão recebe o número seguinte. Não a
+ * estiver livre (importação); ocupado ou longo demais, a versão recebe outro número. Não a
  * põe em vigor: veja putTermInForce.
  */
 export async function addOwnerTerm(
@@ -154,12 +177,16 @@ export async function addOwnerTerm(
   const owned = rows.filter((row) => row.origin === "owner");
   const same = owned.find((row) => row.text === term.text);
   if (same) return { version: same.version, added: false };
-  const last = Math.max(0, ...owned.map((row) => versionNumber(kind, "owner", row.version)));
   const free =
     preferred !== undefined &&
     versionNumber(kind, "owner", preferred) > 0 &&
     !owned.some((row) => row.version === preferred);
-  const version = free ? preferred : `${kind}-local-${last + 1}`;
+  const version = free
+    ? preferred
+    : nextOwnerVersion(
+        kind,
+        owned.map((row) => row.version),
+      );
   await tx.insert(terms).values({
     kind,
     version,

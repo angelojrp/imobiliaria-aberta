@@ -54,8 +54,15 @@ export function isTermKind(value: string): value is TermKind {
 export const TERM_ORIGINS = ["project", "owner"] as const;
 export type TermOrigin = (typeof TERM_ORIGINS)[number];
 
-/** Número da versão no fim do identificador; 0 se ele não segue o padrão do tipo e da origem. */
+/** Tamanho das colunas que guardam o identificador (terms.version e consent_version). */
+export const TERM_VERSION_MAX = 20;
+
+/**
+ * Número da versão no fim do identificador; 0 se ele não segue o padrão do tipo
+ * e da origem ou não cabe na coluna.
+ */
 export function versionNumber(kind: TermKind, origin: TermOrigin, version: string): number {
+  if (version.length > TERM_VERSION_MAX) return 0;
   const prefix = origin === "project" ? `${kind}-v` : `${kind}-local-`;
   const digits = version.startsWith(prefix) ? version.slice(prefix.length) : "";
   return /^[1-9]\d{0,5}$/.test(digits) ? Number(digits) : 0;
