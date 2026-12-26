@@ -38,7 +38,7 @@ Desde a 1.6, `terms` leva todas as versões dos textos que o titular lê: as aut
 Na importação:
 
 - as versões do projeto são ignoradas, porque já vêm com o sistema;
-- as do dono são acrescentadas. Se o identificador já existe no site de destino com outro texto, a versão recebe o número seguinte; se o texto já existe, nada é criado;
+- as do dono são acrescentadas. Se o identificador já existe no site de destino com outro texto, ou passa de 20 caracteres, a versão recebe outro número; se o texto já existe, nada é criado;
 - a versão do dono que estava em vigor só passa a valer com a opção de substituir a identidade marcada. Se o site de origem seguia o texto do projeto, o termo em vigor no destino não muda;
 - um texto que o painel recusaria (vazio, longo, sem `{prazo}` onde ele é obrigatório, com campo desconhecido ou link inseguro) e um tipo que a instalação não conhece são pulados, com o motivo no relatório;
 - um pacote sem `terms`, de uma versão anterior, entra como antes e não muda os textos do site.

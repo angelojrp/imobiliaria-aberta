@@ -21,6 +21,7 @@ import {
   addOwnerTerm,
   consentInForce,
   putTermInForce,
+  TermVersionsFull,
   termInForce,
   termSettingKey,
 } from "../src/terms/terms.js";
@@ -56,6 +57,9 @@ describe("texto dos termos", () => {
     expect(versionNumber("contact", "project", "contact-local-3")).toBe(0);
     expect(versionNumber("alert", "project", "contact-v2")).toBe(0);
     expect(versionNumber("contact", "owner", "contact-local-0")).toBe(0);
+    // 20 caracteres cabem na coluna; 21, não.
+    expect(versionNumber("owner-lead", "owner", "owner-lead-local-999")).toBe(999);
+    expect(versionNumber("owner-lead", "owner", "owner-lead-local-1000")).toBe(0);
   });
 
   it("recusa texto vazio, longo, sem o prazo, com campo ou link indevido", () => {
@@ -340,6 +344,36 @@ describe("termos em versões no banco (#482)", async () => {
       ]);
       expect(versions).toContain(await publish("contact", "B {prazo}"));
       expect(await db.select().from(terms).where(eq(terms.origin, "owner"))).toHaveLength(3);
+    });
+
+    it("o identificador sempre cabe na coluna, mesmo com um número alto importado", async () => {
+      const add = (text: string, preferred?: string) =>
+        db.transaction((tx) =>
+          addOwnerTerm(
+            tx,
+            "owner-lead",
+            { text, baseVersion: null, publishedAt: new Date(), publishedByUserId: null },
+            preferred,
+          ),
+        );
+      const tooLong = await add("A {prazo}", "owner-lead-local-1000");
+      expect(tooLong.version).toBe("owner-lead-local-1");
+      expect((await add("B {prazo}", "owner-lead-local-999")).version).toBe("owner-lead-local-999");
+      // O número seguinte não cabe: vale o menor livre.
+      expect((await add("C {prazo}")).version).toBe("owner-lead-local-2");
+
+      const taken = Array.from({ length: 999 }, (_, index) => `owner-lead-local-${index + 1}`);
+      await db.delete(terms).where(eq(terms.origin, "owner"));
+      await db.insert(terms).values(
+        taken.map((version) => ({
+          kind: "owner-lead" as const,
+          version,
+          origin: "owner" as const,
+          body: `${version} {prazo}`,
+          publishedAt: new Date(),
+        })),
+      );
+      await expect(add("D {prazo}")).rejects.toThrow(TermVersionsFull);
     });
 
     it("excluir a pessoa que publicou mantém a versão", async () => {
