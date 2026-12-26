@@ -1,0 +1,84 @@
+{
+  "format": "imobiliaria-aberta/hosting-package",
+  "formatVersion": "1.0",
+  "createdAt": "2026-12-21T14:30:00.000Z",
+  "application": {
+    "version": "0.16.0",
+    "modified": false
+  },
+  "database": {
+    "engine": "mysql",
+    "version": "8.4.3"
+  },
+  "counts": {
+    "tables": {
+      "accounts": 0,
+      "app_settings": 13,
+      "calendar_feeds": 0,
+      "cities": 5572,
+      "contacts": 9,
+      "contact_alert_preferences": 0,
+      "demands": 3,
+      "destination_offers": 0,
+      "feed_offer_changes": 0,
+      "marketplace_authorizations": 0,
+      "marketplace_credentials": 0,
+      "neighborhoods": 6,
+      "neighborhood_slugs": 0,
+      "news_reads": 0,
+      "offers": 19,
+      "offer_availability_checks": 19,
+      "offer_daily_stats": 1218,
+      "offer_monthly_stats": 0,
+      "owner_leads": 1,
+      "owner_report_links": 0,
+      "panel_invites": 0,
+      "passkeys": 0,
+      "portal_feed_keys": 0,
+      "properties": 16,
+      "property_attributes": 0,
+      "property_attribute_values": 0,
+      "property_owners": 5,
+      "property_photos": 64,
+      "push_subscriptions": 0,
+      "search_alerts": 1,
+      "search_alert_notifications": 0,
+      "sessions": 0,
+      "states": 28,
+      "team_members": 2,
+      "users": 3,
+      "verifications": 0,
+      "visits": 6,
+      "weekly_digests": 0,
+      "__drizzle_migrations": 49
+    },
+    "media": 3
+  },
+  "files": [
+    {
+      "path": "README.md",
+      "size": 3288,
+      "sha256": "d5234451b1b366218287046b516e1530fc06d5486c0d86d3114420e51c4d3f31"
+    },
+    {
+      "path": "database.sql",
+      "size": 1843210,
+      "sha256": "4424941c1d35032d050197768e1e18e5a5f09258a3a6351d1db4a4f52469ce56"
+    },
+    {
+      "path": "media/033dd7db-1d16-4b40-b8eb-c2f0678f25a7.webp",
+      "size": 96514,
+      "sha256": "0cf018dcde3cdfaea4ea05c4d438bb6d452db7c2df213714df3565d64fc58f67"
+    },
+    {
+      "path": "media/03daf755-7577-4fb2-a626-96aabd3f6242.webp",
+      "size": 176314,
+      "sha256": "60aadd4a35323fee4b9a36eb936c497d5ec41c5d5ae142885996aae48d981a52"
+    },
+    {
+      "path": "media/0472daaf-a9bb-48fd-8213-548b68ace4f3.webp",
+      "size": 279708,
+      "sha256": "0472daafa9bb48fda213548b68ace4f30b96f36b0f44854539111552e3a64a1f"
+    }
+  ]
+}

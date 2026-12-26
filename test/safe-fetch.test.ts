@@ -4,12 +4,14 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import {
   isPublicAddress,
   type ResolveAll,
+  SAFE_POST_JSON_MAX_BYTES,
   SAFE_POST_MAX_BYTES,
   SafeFetchError,
   type SafeFetchErrorCode,
   safeFetchJson,
   safeFetchMessage,
   safePost,
+  safePostJson,
 } from "../src/net/safe-fetch.js";
 
 type Handler = (request: IncomingMessage, response: ServerResponse) => void;
@@ -464,6 +466,83 @@ describe("safePost — envio a endereço de terceiro (#234)", () => {
         safePost(origin, body, { production: false, localDoubles: LOCAL, timeoutMs: 150 }),
       ),
     ).toBe("timeout");
+  });
+});
+
+describe("safePostJson — envio com resposta JSON (#465)", () => {
+  const options = { production: false, localDoubles: LOCAL } as const;
+  // Maior que o limite de safePost: uma foto não cabe em 8 KiB.
+  const body = Buffer.alloc(200_000, 7);
+
+  it("envia os bytes e os cabeçalhos e devolve o status com o documento", async () => {
+    let seen: { headers: IncomingMessage["headers"]; body: Buffer } | undefined;
+    handler = (request, response) => {
+      const chunks: Buffer[] = [];
+      request.on("data", (chunk: Buffer) => chunks.push(chunk));
+      request.on("end", () => {
+        seen = { headers: request.headers, body: Buffer.concat(chunks) };
+        response.writeHead(201, { "content-type": "application/json" });
+        response.end('{"data":{"id":1}}');
+      });
+    };
+    const headers = { "content-type": "multipart/form-data; boundary=x", "idempotency-key": "a" };
+    expect(await safePostJson(origin, body, { ...options, headers })).toEqual({
+      status: 201,
+      document: { data: { id: 1 } },
+    });
+    expect(seen?.body.equals(body)).toBe(true);
+    expect(seen?.headers).toMatchObject({
+      ...headers,
+      accept: "application/json",
+      "content-length": String(body.length),
+    });
+    expect(seen?.headers.cookie).toBeUndefined();
+  });
+
+  it("status de erro não é exceção, e resposta sem JSON legível vira documento nulo", async () => {
+    handler = (_request, response) => {
+      response.writeHead(422, { "content-type": "application/json" });
+      response.end('{"error":{"type":"invalid_request"}}');
+    };
+    expect(await safePostJson(origin, body, options)).toEqual({
+      status: 422,
+      document: { error: { type: "invalid_request" } },
+    });
+    for (const [type, text] of [
+      ["application/json", "{quebrado"],
+      ["text/html", "<p>erro</p>"],
+    ] as const) {
+      handler = (_request, response) => {
+        response.writeHead(502, { "content-type": type });
+        response.end(text);
+      };
+      expect(await safePostJson(origin, body, options)).toEqual({ status: 502, document: null });
+    }
+  });
+
+  it("mantém as recusas, os limites e o tempo-limite", async () => {
+    hits = 0;
+    expect(await codeOf(safePostJson(origin, body, { production: true }))).toBe("not-https");
+    expect(await codeOf(safePostJson("https://10.0.0.1/", body, { production: true }))).toBe(
+      "private-address",
+    );
+    const large = Buffer.alloc(SAFE_POST_JSON_MAX_BYTES + 1);
+    expect(await codeOf(safePostJson(origin, large, options))).toBe("too-large");
+    expect(hits).toBe(0);
+    handler = (_request, response) => {
+      response.writeHead(307, { location: `${origin}/outro` });
+      response.end();
+    };
+    expect(await codeOf(safePostJson(origin, body, options))).toBe("redirect");
+    expect(hits).toBe(1);
+    handler = json(`"${"x".repeat(2000)}"`);
+    expect(await codeOf(safePostJson(origin, body, { ...options, maxBytes: 1000 }))).toBe(
+      "too-large",
+    );
+    handler = () => {};
+    expect(await codeOf(safePostJson(origin, body, { ...options, timeoutMs: 150 }))).toBe(
+      "timeout",
+    );
   });
 });
 

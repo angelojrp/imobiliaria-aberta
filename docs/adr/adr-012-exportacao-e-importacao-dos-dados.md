@@ -14,7 +14,7 @@ Cada corretor roda a própria instalação ([ADR-001](adr-001-instalacao-individ
 
 ### O que existe hoje (e por que não basta)
 
-O feed do marketplace (#27) e o feed VRSync (#174) levam só o que o anúncio do site mostra: ofertas publicadas, localização cortada pela precisão e campos públicos. Eles não servem para levar o site inteiro, que tem rascunhos, endereço exato, campos internos, equipe e identidade. O backup da hospedagem copia o banco e a pasta de fotos, mas depende do mesmo banco e da mesma versão, e o corretor não consegue abri-lo.
+O feed do marketplace (#27) e o feed VRSync (#174) levam só o que o anúncio do site mostra: ofertas publicadas, localização cortada pela precisão e campos públicos. Eles não servem para levar o site inteiro, que tem rascunhos, endereço exato, campos internos, equipe e identidade. O backup da hospedagem copia o banco e a pasta de fotos, mas depende do mesmo banco e da mesma versão, e o corretor não consegue abri-lo. Para levar o site inteiro entre hospedagens, o [pacote de mudança](adr-027-pacote-de-mudanca-de-hospedagem.md) (#459) padroniza essa cópia.
 
 O [mapeamento VRSync e RESO](../research/vrsync-reso-mapping.md#questões-em-aberto) deixou em aberto se a exportação usaria os nomes do feed próprio ou o esquema do banco.
 
@@ -52,6 +52,8 @@ Fica de fora o que pertence à instalação ou a quem acessa o painel:
 | E-mail de envio | A senha é cifrada com o `AUTH_SECRET` da instalação. |
 | Chaves do marketplace, dos portais, da agenda no celular e do relatório ao proprietário | São credenciais da instalação; quem usa gera outras no site novo. |
 | Chaves de envio dos avisos no celular e os aparelhos ativados (#234) | A inscrição de cada aparelho vale só para o par de chaves e o endereço desta instalação ([ADR-022 §4](adr-022-avisos-no-celular.md#4-chaves)); no site novo, cada pessoa ativa de novo. |
+| Chave do integrador de redes sociais e o Instagram escolhido (#464) | É uma credencial do dono, cifrada com o `AUTH_SECRET` ([ADR-028 §5](adr-028-postagem-nas-redes-por-integrador.md#5-guarda-da-chave)); no site novo, ele liga o integrador de novo. |
+| Postagens nas redes sociais (#465) | São o histórico de envios desta instalação, com identificadores que só valem na conta do integrador. A importação também não gera postagens. |
 | Estatísticas e preferências do resumo semanal | Contadores e escolhas da instalação; não fazem parte do catálogo. |
 | Acesso dos agentes de IA ligado ou desligado (#30) | O site de destino decide por conta própria. A escolha de cada oferta (`shareWithAgents`) vai desde a 1.4. |
 | Dados pessoais de terceiros: contatos dos anúncios, visitas da agenda, inscritos em alertas e proprietários | O consentimento e a base legal do [ADR-011](adr-011-dados-pessoais-de-terceiros.md) cobrem o uso nesta instalação, com prazo de guarda e exclusão pelo titular que o pacote não carrega. Levá-los pede revisão deste ADR. A exceção é o cliente da demanda (nome, contato e observações), que vai desde a 1.1 ([ADR-013 §5](adr-013-demandas-de-compra-ou-aluguel.md#5-portabilidade)); a questão em aberto está nos riscos daquele ADR. |
@@ -80,7 +82,7 @@ O ZIP é escrito e lido por código próprio (`src/portability/zip.ts`), com os 
 
 ## Alternativas consideradas
 
-### A — Dump SQL do banco — *rejeitada porque* prende o pacote à versão do esquema e ao banco, não leva as fotos e não deixa a importação conferir cada registro.
+### A — Dump SQL do banco — *rejeitada porque* prende o pacote à versão do esquema e ao banco, não leva as fotos e não deixa a importação conferir cada registro. A cópia completa do banco voltou como [pacote de mudança de hospedagem](adr-027-pacote-de-mudanca-de-hospedagem.md) (#459), para outro fim: a hospedagem o entrega com o registro das migrações e as fotos, e ele sobe numa instalação nova, sem passar pela importação do painel. Esta exportação continua como está.
 
 ### B — XML VRSync ou JSON RESO — *rejeitada porque* esses padrões descrevem anúncios publicados e perderiam rascunhos, campos internos, equipe, identidade e a precisão da localização.
 

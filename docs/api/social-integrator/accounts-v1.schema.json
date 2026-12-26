@@ -1,0 +1,88 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Contas ligadas · integrador de redes sociais 1",
+  "description": "Contas em que a chave pode publicar. Também prova que a chave vale. Resposta de GET <api>/accounts. Gerado por npm run social-integrator:schema a partir de src/social/integrators/compatible/contract.ts.",
+  "type": "object",
+  "required": ["version", "accounts"],
+  "properties": {
+    "version": {
+      "type": "string",
+      "const": "1",
+      "description": "Versão do contrato."
+    },
+    "accounts": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["id", "network", "name", "active"],
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9._~-]{0,99}$",
+            "description": "Identificador da conta no serviço."
+          },
+          "network": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 40,
+            "description": "Rede social: instagram. O site ignora as contas de outras redes."
+          },
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100,
+            "pattern": "^\\S(.*\\S)?$",
+            "description": "Nome do perfil, sem @, para o dono reconhecer."
+          },
+          "active": {
+            "type": "boolean",
+            "description": "false: a rede social não aceita mais a autorização, e o dono precisa refazê-la."
+          },
+          "group": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100,
+            "pattern": "^\\S(.*\\S)?$",
+            "description": "Projeto ou espaço de trabalho da conta no serviço."
+          },
+          "limits": {
+            "type": "object",
+            "required": ["captionMax", "photosMax", "photoMaxBytes", "minRatio", "maxRatio"],
+            "properties": {
+              "captionMax": {
+                "type": "integer",
+                "minimum": 1,
+                "description": "Caracteres da legenda."
+              },
+              "photosMax": {
+                "type": "integer",
+                "minimum": 1,
+                "description": "Fotos por postagem."
+              },
+              "photoMaxBytes": {
+                "type": "integer",
+                "minimum": 1048576,
+                "description": "Tamanho da foto, em bytes."
+              },
+              "minRatio": {
+                "type": "number",
+                "exclusiveMinimum": 0,
+                "maximum": 1,
+                "description": "Menor proporção da foto: largura dividida pela altura."
+              },
+              "maxRatio": {
+                "type": "number",
+                "minimum": 1,
+                "description": "Maior proporção da foto."
+              }
+            },
+            "description": "O que a conta aceita. Sem este campo, valem os limites do guia."
+          }
+        },
+        "description": "Conta da rede social ligada no serviço."
+      },
+      "maxItems": 200,
+      "description": "Todas as contas que a chave alcança, com as que perderam a autorização."
+    }
+  }
+}

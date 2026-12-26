@@ -1,0 +1,37 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Pedido de publicação · integrador de redes sociais 1",
+  "description": "Postagem que o dono já aprovou no painel do site. O serviço publica na hora. Corpo do POST em <api>/posts. Gerado por npm run social-integrator:schema a partir de src/social/integrators/compatible/contract.ts.",
+  "type": "object",
+  "required": ["version", "account", "caption", "photos"],
+  "properties": {
+    "version": {
+      "type": "string",
+      "const": "1",
+      "description": "Versão do contrato."
+    },
+    "account": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9._~-]{0,99}$",
+      "description": "Conta em que a postagem sai."
+    },
+    "caption": {
+      "type": "string",
+      "minLength": 1,
+      "description": "Legenda, com quebras de linha."
+    },
+    "photos": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "pattern": "^[A-Za-z0-9][A-Za-z0-9._~-]{0,99}$",
+        "description": "Foto já enviada e pronta."
+      },
+      "minItems": 1,
+      "maxItems": 10,
+      "uniqueItems": true,
+      "description": "Fotos, na ordem em que saem."
+    }
+  },
+  "additionalProperties": false
+}

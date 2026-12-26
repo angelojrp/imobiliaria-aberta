@@ -25,6 +25,7 @@ import {
   properties,
   propertyAttributes,
   propertyAttributeValues,
+  socialPosts,
   states,
   teamMembers,
 } from "../db/schema.js";
@@ -395,6 +396,7 @@ export async function publishOffer(
       .where(offerOf(propertyId, offerId))
       .limit(1);
     if (offer?.available) await recordAvailabilityCheck(db, offerId, now);
+    await forgetHandledExit(db, offerId);
     await touchProperty(db, propertyId, now);
     return "changed";
   }
@@ -443,9 +445,26 @@ export async function setOfferAvailability(
     .set({ available, availabilityCheckedAt: now, updatedAt: now })
     .where(offerOf(propertyId, offerId));
   if (result.affectedRows === 0) return false;
-  if (available) await recordAvailabilityCheck(db, offerId, now);
+  if (available) {
+    await recordAvailabilityCheck(db, offerId, now);
+    await forgetHandledExit(db, offerId);
+  }
   await touchProperty(db, propertyId, now);
   return true;
+}
+
+/**
+ * A oferta voltou ao ar: a saída que o dono já tratou na rede social (#465)
+ * fica para trás, e a próxima avisa de novo. Não muda nada se ela segue fora.
+ */
+async function forgetHandledExit(db: Database, offerId: string): Promise<void> {
+  const [offer] = await db
+    .select({ status: offers.status, available: offers.available })
+    .from(offers)
+    .where(eq(offers.id, offerId))
+    .limit(1);
+  if (offer?.status !== "published" || !offer.available) return;
+  await db.update(socialPosts).set({ changeSeen: null }).where(eq(socialPosts.offerId, offerId));
 }
 
 /**

@@ -1,0 +1,32 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Situação da postagem · integrador de redes sociais 1",
+  "description": "Situação da postagem no serviço. Resposta de POST <api>/posts e de GET <api>/posts/<id>. Gerado por npm run social-integrator:schema a partir de src/social/integrators/compatible/contract.ts.",
+  "type": "object",
+  "required": ["id", "state"],
+  "properties": {
+    "id": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9._~-]{0,99}$",
+      "description": "Identificador da postagem no serviço."
+    },
+    "state": {
+      "enum": ["publishing", "published", "failed"],
+      "description": "publishing: a caminho; published: a rede social publicou; failed: é certo que não saiu nem vai sair."
+    },
+    "url": {
+      "anyOf": [
+        {
+          "type": "string",
+          "pattern": "^https://[^\\s]+$",
+          "maxLength": 500,
+          "description": "Endereço da postagem na rede social."
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "Link da postagem publicada, assim que o serviço o tiver."
+    }
+  }
+}

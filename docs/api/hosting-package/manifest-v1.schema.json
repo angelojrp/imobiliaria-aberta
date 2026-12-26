@@ -1,0 +1,127 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Manifesto do pacote de mudança da Imobiliária Aberta 1.0",
+  "description": "manifest.json do pacote de mudança de hospedagem. Gerado por npm run hosting-package:schema a partir de src/hosting-package/format.ts.",
+  "type": "object",
+  "required": [
+    "format",
+    "formatVersion",
+    "createdAt",
+    "application",
+    "database",
+    "counts",
+    "files"
+  ],
+  "properties": {
+    "format": {
+      "type": "string",
+      "const": "imobiliaria-aberta/hosting-package",
+      "description": "Identifica o pacote de mudança."
+    },
+    "formatVersion": {
+      "type": "string",
+      "pattern": "^\\d+\\.\\d+$",
+      "description": "Versão do formato (MAJOR.MINOR)."
+    },
+    "createdAt": {
+      "type": "string",
+      "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d{1,3})?(Z|[+-]\\d{2}:\\d{2})$",
+      "description": "Momento da cópia do banco (ISO 8601, com fuso)."
+    },
+    "application": {
+      "type": "object",
+      "required": ["version", "modified"],
+      "properties": {
+        "version": {
+          "type": "string",
+          "pattern": "^(0|[1-9]\\d*)\\.(0|[1-9]\\d*)\\.(0|[1-9]\\d*)$",
+          "description": "Versão oficial publicada cuja estrutura do banco o pacote segue (X.Y.Z, sem o v)."
+        },
+        "modified": {
+          "type": "boolean",
+          "description": "A hospedagem roda uma versão modificada do projeto."
+        },
+        "changes": {
+          "type": "string",
+          "maxLength": 2000,
+          "description": "Com modified: o que a versão modificada muda, em termos simples. O pacote segue a estrutura oficial mesmo assim."
+        }
+      },
+      "additionalProperties": false
+    },
+    "database": {
+      "type": "object",
+      "required": ["engine", "version"],
+      "properties": {
+        "engine": {
+          "anyOf": [
+            {
+              "type": "string",
+              "const": "mysql"
+            },
+            {
+              "type": "string",
+              "const": "mariadb"
+            }
+          ],
+          "description": "Família do banco de origem: o pacote sobe num banco da mesma família."
+        },
+        "version": {
+          "type": "string",
+          "pattern": "^\\d+\\.\\d+(\\.\\d+)?",
+          "description": "Versão do servidor de origem, como SELECT VERSION() responde."
+        }
+      },
+      "additionalProperties": false
+    },
+    "counts": {
+      "type": "object",
+      "required": ["tables", "media"],
+      "properties": {
+        "tables": {
+          "type": "object",
+          "patternProperties": {
+            "^[A-Za-z0-9_]{1,64}$": {
+              "type": "integer",
+              "minimum": 0
+            }
+          },
+          "description": "Quantidade de registros de cada tabela do banco, no momento da cópia."
+        },
+        "media": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Quantidade de arquivos em media/."
+        }
+      },
+      "additionalProperties": false
+    },
+    "files": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["path", "size", "sha256"],
+        "properties": {
+          "path": {
+            "type": "string",
+            "pattern": "^(database\\.sql|README\\.md|media/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\\.(jpg|png|webp))$",
+            "description": "Caminho dentro do pacote: database.sql, README.md ou media/<chave>."
+          },
+          "size": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "Tamanho em bytes."
+          },
+          "sha256": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{64}$",
+            "description": "SHA-256 do arquivo, em hexadecimal."
+          }
+        },
+        "additionalProperties": false
+      },
+      "description": "Todos os arquivos do pacote, menos o próprio manifest.json."
+    }
+  },
+  "additionalProperties": true
+}

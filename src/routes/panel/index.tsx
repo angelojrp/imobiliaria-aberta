@@ -33,6 +33,8 @@ import { loadPending, pendingCount, readStaleDays, writeStaleDays } from "../../
 import type { PortalKeys } from "../../portals/keys.js";
 import { hasContact, type SiteSettings } from "../../site/settings.js";
 import { memberIdOfUser } from "../../site/team.js";
+import type { SocialConnection } from "../../social/connection.js";
+import type { SocialPosts } from "../../social/posts.js";
 import { INSTALLED_VERSION, type UpdateChecker, updateWizardLink } from "../../updates/releases.js";
 import { NewContactsPending } from "../../views/contacts.js";
 import { Notice, type NoticeMessage, noticeFor, ok } from "../../views/forms.js";
@@ -44,6 +46,8 @@ import { ExpiringAuthorizationsPending } from "../../views/owner.js";
 import { MoreMenu, PanelHead, PanelPage, panelShell } from "../../views/panel.js";
 import { PENDING_LIMIT, PendingList, pendingSummary } from "../../views/pending.js";
 import { DEMO_PATH } from "../../views/site.js";
+import { SocialProblem } from "../../views/social.js";
+import { WAITING_POSTS, WaitingPosts } from "../../views/social-post.js";
 import { InstalledVersion, UpdateNotice } from "../../views/updates.js";
 import { notFound } from "../errors.js";
 import { agencyDirectoryPanelRoutes } from "./agency-directory.js";
@@ -68,6 +72,7 @@ import { pushPanelRoutes } from "./push.js";
 import { securityRoutes } from "./security.js";
 import { settingsPanelRoutes } from "./settings.js";
 import { siteRoutes } from "./site.js";
+import { socialPanelRoutes } from "./social.js";
 import { statsPanelRoutes } from "./stats.js";
 import { teamPanelRoutes } from "./team.js";
 import { cleanUploads, saveToDisk } from "./upload.js";
@@ -142,6 +147,10 @@ export interface PanelOptions {
   stats: InstallStatsService;
   /** Lista pública de imobiliárias (ADR-025, #418); null sem o serviço ou na demonstração. */
   directory?: AgencyDirectoryService | null;
+  /** Ligação ao integrador de redes sociais (ADR-028, #464). */
+  social: SocialConnection;
+  /** Postagens dos imóveis à espera do dono (#465). */
+  socialPosts: SocialPosts;
   /** Página do assistente de atualização (vazio desliga o link) e endereço público do site. */
   wizardUrl?: string;
   baseUrl?: string;
@@ -179,6 +188,8 @@ export async function panelRoutes(app: FastifyInstance, opts: PanelOptions): Pro
     news,
     stats,
     directory = null,
+    social,
+    socialPosts,
     email,
     portals,
     secret,
@@ -219,6 +230,12 @@ export async function panelRoutes(app: FastifyInstance, opts: PanelOptions): Pro
   // da resposta, sem segurar a página; a página mostra o feed guardado.
   app.addHook("onResponse", async (request) => {
     if (request.panel && request.method === "GET") news.trigger();
+  });
+
+  // Redes sociais (#464): uma vez por dia, confere depois da resposta se a chave
+  // e a conta ainda valem. Sem integrador ligado, só lê a linha do banco.
+  app.addHook("onResponse", async (request) => {
+    if (request.panel && request.method === "GET") social.trigger();
   });
 
   // Envio de fotos (multipart). Registrado antes do hook de CSRF: o token do
@@ -300,9 +317,13 @@ export async function panelRoutes(app: FastifyInstance, opts: PanelOptions): Pro
     const updateStatus = user.role === "owner" ? await updates.status() : undefined;
     // Aviso único das estatísticas (#205): só para o dono, com STATS_URL e sem resposta.
     const askStats = user.role === "owner" && stats.enabled && (await stats.readConsent()) === null;
+    // Só o dono liga o integrador, então só ele vê o aviso de que a ligação caiu (#464).
+    const socialView = user.role === "owner" ? await social.view() : null;
+    const waitingPosts = user.role === "owner" ? await socialPosts.waiting() : [];
     const offers = properties.flatMap((property) => property.offers);
     const nothingOnline = !offers.some((offer) => offer.status === "published" && offer.available);
-    const total = pendingCount(pending) + contactTotals.new + expiring.length;
+    const others = contactTotals.new + expiring.length + waitingPosts.length;
+    const total = pendingCount(pending) + others;
     // Instalação nova (#274): só o dono completa os passos, então só ele os vê.
     // Na demonstração, o passo do e-mail nunca se completa (o envio fica desligado).
     const steps =
@@ -335,6 +356,7 @@ export async function panelRoutes(app: FastifyInstance, opts: PanelOptions): Pro
         )}
         <Notice notice={notice} />
         <NewsSecurityBanner news={panelNews} csrf={shell.csrf} />
+        <SocialProblem view={socialView} home />
         <TodayVisits visits={visits} userId={user.id} />
         <SetupList steps={steps} />
         {updateStatus ? (
@@ -364,10 +386,11 @@ export async function panelRoutes(app: FastifyInstance, opts: PanelOptions): Pro
             items={expiring}
             all={request.query.ver === "autorizacoes"}
           />
+          <WaitingPosts items={waitingPosts} all={request.query.ver === WAITING_POSTS} />
           <PendingList
             groups={pending}
             csrf={shell.csrf}
-            others={contactTotals.new + expiring.length}
+            others={others}
             open={request.query.ver}
             nothingOnline={nothingOnline}
           />
@@ -501,6 +524,12 @@ export async function panelRoutes(app: FastifyInstance, opts: PanelOptions): Pro
     prefix: "/configuracoes",
   });
   await app.register(emailPanelRoutes, { db, site, email, prefix: "/email" });
+  await app.register(socialPanelRoutes, {
+    site,
+    social,
+    posts: socialPosts,
+    prefix: "/redes-sociais",
+  });
   await app.register(googlePanelRoutes, { db, site, baseUrl, prefix: "/google" });
   await app.register(destinationPanelRoutes, {
     db,
@@ -521,6 +550,7 @@ export async function panelRoutes(app: FastifyInstance, opts: PanelOptions): Pro
     baseUrl,
     secret,
     portals,
+    socialPosts,
     prefix: "/imoveis",
   });
   await app.register(demandPanelRoutes, { db, site, baseUrl, secret, prefix: "/demandas" });

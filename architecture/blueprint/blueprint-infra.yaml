@@ -10,6 +10,7 @@ decisions:
   - ../../docs/adr/adr-009-wizard-de-instalacao.md
   - ../../docs/adr/adr-015-identidade-do-projeto.md
   - ../../docs/adr/adr-020-instalacao-por-docker-compose.md
+  - ../../docs/adr/adr-027-pacote-de-mudanca-de-hospedagem.md
 
 description: >
   Escopo infra: requisitos de hospedagem, build e inicialização, instalação
@@ -83,6 +84,7 @@ root_layout:
   - "docker-compose.yml — instalação por Docker num VPS (ADR-020): app (imagem publicada), db e proxy com HTTPS; funciona sozinho"
   - "Dockerfile e .dockerignore — imagem de produção publicada no GHCR (ADR-020)"
   - "docker/compose.smoke.yaml — ajustes do teste de fumaça sobre o docker-compose.yml (imagem local e porta do HTTPS)"
+  - "docker/compose.package.yaml — ajustes do teste do pacote de mudança sobre o docker-compose.yml (imagem local, banco da matriz e dados fictícios da demo/)"
   - "docker/mysql-init/ — cria o banco de testes (carregado pelo entrypoint do banco)"
   - "Makefile — fonte única dos comandos; o CI chama os mesmos alvos"
   - ".env.example — variáveis do corretor e do ambiente local, valores fictícios"
@@ -108,6 +110,8 @@ root_layout:
   - "scripts/demo-branch.sh — cria o commit da branch demo (release.yml, ADR-017)"
   - "scripts/check-require.cjs — carrega dist/ com require() (sem top-level await)"
   - "scripts/docker-smoke.sh — teste de fumaça do docker-compose.yml de produção (make docker-smoke, ci.yml e release.yml)"
+  - "scripts/hosting-package.sh — verificador e exportador de referência do pacote de mudança (ADR-027), anexado a cada release"
+  - "scripts/hosting-package-smoke.sh — teste do pacote de mudança com a imagem oficial (make hosting-package-smoke, ci.yml e release.yml)"
   - "scripts/prune-production.cjs — deixa na imagem só as dependências que a produção alcança (Dockerfile)"
   - "scripts/check-licenses.cjs — licenças das dependências (dependency_licenses) e dos arquivos de terceiros em assets/ (fonte e ícones, ADR-008) e site/ (fonte e ícones, ADR-015): licença ao lado e aviso no NOTICE"
   - "LICENSE e NOTICE — Apache-2.0 (ADR-005)"
@@ -160,6 +164,7 @@ tasks:
     verify: "install, license-check, version-check, variables-check, typecheck, lint, xss, build, require-check, migrate, test e docs-check."
     docker-build: "Monta a imagem de produção (Dockerfile) como IMAGE (padrão imobiliaria-aberta:local)."
     docker-smoke: "docker-build e scripts/docker-smoke.sh: docker-compose.yml de produção com IMAGE; fora do verify, roda no job docker do CI."
+    hosting-package-smoke: "docker-build e scripts/hosting-package-smoke.sh: pacote de mudança gerado com IMAGE e PACKAGE_DB_IMAGE (mysql:8.4 ou mariadb:11.4), aprovado, e três pacotes alterados reprovados; fora do verify, roda no job hosting-package do CI."
 
 dependency_licenses:
   project: Apache-2.0
@@ -192,11 +197,12 @@ ci:
     - { arch: arm64, db: "mysql:8.4" }
     - { arch: amd64, db: "mariadb:11.4" }
   docker_job: "job docker do ci.yml, em amd64 e arm64: make docker-smoke (imagem montada na arquitetura do runner)"
+  hosting_package_job: "job hosting-package do ci.yml, em amd64, com mysql:8.4 e mariadb:11.4: make hosting-package-smoke (ADR-027)"
   commits_workflow: ../../.github/workflows/commits.yml
   release_workflow: ../../.github/workflows/release.yml
   wizard_workflow: ../../.github/workflows/wizard.yml
   rules:
-    - "Qualquer falha de make verify ou do job docker bloqueia o PR."
+    - "Qualquer falha de make verify, do job docker ou do job hosting-package bloqueia o PR."
     - "main e develop só aceitam código por PR, sem exceções; os workflows abrem PRs (release e back-merge), mas não fazem push nelas."
     - "PRs abertos pelo GITHUB_TOKEN não disparam o CI sozinhos; o CI é disparado à mão na branch do PR."
     - "commits.yml confere os commits que não são merge e o título do PR; o título não é conferido quando a origem é wip/* ou develop."
@@ -530,3 +536,32 @@ docker_installation:
     - "Versão da imagem no docker-compose.yml igual à do package.json (make version-check)."
     - "Documentação genérica: nenhum provedor de VPS pelo nome, exceto o botão do README (hosting_affiliate, revisão do ADR-016), que só entra depois da prova no VPS."
     - "Variável nova obrigatória da aplicação entra no docker-compose.yml, no guia do VPS e no README no mesmo PR."
+
+# ─────────────────────────────────────────────────────────────────────────────
+# PACOTE DE MUDANÇA DE HOSPEDAGEM (ADR-027)
+# ─────────────────────────────────────────────────────────────────────────────
+
+hosting_package:
+  status: implemented # issue #459; primeira homologação de uma empresa pendente
+  decision: ../../docs/adr/adr-027-pacote-de-mudanca-de-hospedagem.md
+  specification: ../../docs/api/hosting-package/README.md
+  homologation_guide: ../../docs/guides/hosting-package.md
+  format: "imobiliaria-aberta/hosting-package 1.0: .tar.gz com database.sql, media/<chave>, manifest.json e README.md; JSON Schema do manifesto gerado de src/hosting-package/format.ts (npm run hosting-package:schema)"
+  verifier:
+    script: ../../scripts/hosting-package.sh
+    commands: "verify (pacote ou pasta), compare (dois retratos) e create (exportador de referência da instalação por Docker)"
+    checks: "manifesto e arquivos; carga num banco vazio com usuário comum; estrutura e registro das migrações iguais aos da versão de referência; quantidades; mídias citadas; site no ar com a imagem oficial e uma chave nova; comparação com o retrato da origem"
+    code: "src/hosting-package/ (cli.js na imagem): lê pelo information_schema, sem o schema do Drizzle"
+  smoke_test:
+    script: ../../scripts/hosting-package-smoke.sh
+    override: ../../docker/compose.package.yaml
+    checks: "pacote da imagem oficial com os dados fictícios da demonstração, mais um proprietário e um alerta, aprovado e igual à origem; pacotes com uma foto, um registro ou uma tabela a menos reprovados com o que faltou"
+    runs_in: "job hosting-package do ci.yml (mysql:8.4 e mariadb:11.4) e job imagem do release.yml, antes de publicar; a release anexa o pacote de exemplo, o relatório e o hosting-package.sh"
+  rules:
+    - "O pacote nunca leva o AUTH_SECRET; o README.md do pacote lista o que refazer com uma chave nova."
+    - "O pacote sobe num banco da mesma família (MySQL ou MariaDB); o verificador sobe o banco da família do manifesto."
+    - "O verificador roda numa rede interna do Docker, sem saída para a internet, com STATS_URL, AGENCY_DIRECTORY_URL, UPDATE_CHECK_URL e NEWS_FEED_URL vazias."
+    - "O relatório e o retrato não levam valor de campo nem o texto de erro do banco: nomes de tabelas e colunas, quantidades, chaves primárias que são identificadores (as outras como o começo de uma soma) e chaves das mídias."
+    - "Mudou o banco de um jeito que cria um campo que cita mídia? Atualize MEDIA_COLUMNS ou MEDIA_SETTINGS em src/hosting-package/format.ts."
+    - "Dado de funcionamento novo, que muda sozinho depois que o site inicia? Avalie VOLATILE_TABLES e VOLATILE_SETTINGS."
+    - "O projeto mantém só o exportador da instalação oficial; a exportação no ambiente de cada empresa é dela."

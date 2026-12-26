@@ -131,6 +131,7 @@ Para testar com MariaDB, defina `DB_IMAGE=mariadb:11.4` no `.env` e rode `make c
 - O [`ci.yml`](../../.github/workflows/ci.yml) roda `make verify` em PRs e em pushes para `main` e `develop`.
 - Matriz: MySQL 8.4 em AMD64 e ARM64, e MariaDB 11.4 em AMD64.
 - O job `docker` roda `make docker-smoke` em AMD64 e ARM64: monta a imagem de produção na arquitetura do runner e sobe o `docker-compose.yml` com ela ([seção 9](#9-instalação-por-docker)).
+- O job `hosting-package` roda `make hosting-package-smoke` em AMD64, com MySQL 8.4 e MariaDB 11.4: gera o pacote de mudança da imagem e confere o verificador ([seção 10](#10-pacote-de-mudança-de-hospedagem)).
 - O [`commits.yml`](../../.github/workflows/commits.yml) roda `make commit-check` em cada PR: commits que não são merge e título no padrão `tipo(escopo opcional): descrição`. Nos PRs com origem em `wip/*` ou `develop`, que entram por merge commit, o título não é conferido.
 - O [`release.yml`](../../.github/workflows/release.yml) roda a cada push na `main`: abre ou atualiza o PR de release e, quando ele é mesclado, publica a versão (seção 4).
 - O [`wizard.yml`](../../.github/workflows/wizard.yml) publica a landing page (seção 7) e o wizard de instalação (seção 5) no GitHub Pages, a partir da `main`.
@@ -150,8 +151,8 @@ O corretor atualiza pelo mesmo caminho da instalação (Git ou ZIP), seguindo o 
 - **Número da versão:** SemVer, calculado pelo [release-please](../../release-please-config.json) a partir dos commits convencionais. `feat` sobe o número do meio, `fix` e `perf` sobem o último. Enquanto a versão for `0.x`, uma mudança incompatível (`!` ou `BREAKING CHANGE:`) também sobe o do meio (`bump-minor-pre-major`). A primeira versão é a `0.1.0` (`initial-version`).
 - **Publicar uma versão:** siga o [guia de publicação](../../docs/guides/releasing.md). A `develop` vai para a `main` por PR. O [`release.yml`](../../.github/workflows/release.yml) abre o PR de release (versão no `package.json`, no `package-lock.json` e no manifest, mais o `CHANGELOG.md`). Mesclar esse PR cria a tag `vX.Y.Z` e a release em rascunho. No mesmo workflow:
   - o job `zip` monta o `imobiliaria-aberta-vX.Y.Z.zip` (até a #327, `open-real-estate-vX.Y.Z.zip`) com os arquivos na raiz ([`scripts/release-zip.sh`](../../scripts/release-zip.sh)) e confere se ele passa no `npm ci`, no build e no `require()`. O que fica fora do ZIP está no [`.gitattributes`](../../.gitattributes), sempre com a barra no começo (`/site/`): sem ela, o padrão tira também `src/site/`;
-  - o job `imagem` monta a imagem, roda o teste de fumaça do `docker-compose.yml` e só então publica amd64 e arm64 no GitHub Container Registry, com a tag `X.Y.Z` (e `latest` na release nova). O disparo manual sem tag só monta e testa ([seção 9](#9-instalação-por-docker));
-  - o job `publicar`, que espera o `zip` e a `imagem`, acrescenta às notas as seções Segurança (escopo `security`), Migrações (escopo `db` e `drizzle/*.sql` novos) e Configuração (escopo `config` e variáveis do corretor que entraram ou saíram do `.env.example`, com a explicação de `config/variables.json`), anexa o ZIP e tira a release do rascunho;
+  - o job `imagem` monta a imagem, roda o teste de fumaça do `docker-compose.yml` e o do pacote de mudança e só então publica amd64 e arm64 no GitHub Container Registry, com a tag `X.Y.Z` (e `latest` na release nova). O disparo manual sem tag só monta e testa ([seção 9](#9-instalação-por-docker)). O pacote de exemplo e o relatório dele saem como artefato para o `publicar` ([seção 10](#10-pacote-de-mudança-de-hospedagem));
+  - o job `publicar`, que espera o `zip` e a `imagem`, acrescenta às notas as seções Segurança (escopo `security`), Migrações (escopo `db` e `drizzle/*.sql` novos) e Configuração (escopo `config` e variáveis do corretor que entraram ou saíram do `.env.example`, com a explicação de `config/variables.json`), anexa o ZIP, o `hosting-package.sh`, o `pacote-de-exemplo-vX.Y.Z.tar.gz` e o relatório dele, e tira a release do rascunho;
   - o job `back-merge` abre o PR da `main` para a `develop`, que deve ser mesclado com merge commit.
 - **Atualização pelo assistente** ([#133](https://github.com/angelojrp/imobiliaria-aberta/issues/133)): o modo Atualizar do wizard (seção 5) atualiza sozinho só as versões cujo intervalo não tem as seções Migrações nem Configuração, pelas marcas do `release.json`. Nos outros casos, guia a atualização com backup obrigatório ([#136](https://github.com/angelojrp/imobiliaria-aberta/issues/136)); o `release.json` traz também o texto dessas seções (`notes`).
 - **Pré-versões** não são geradas pelo fluxo. O disparo manual do `release.yml` numa branch monta o ZIP como artefato, para testar antes de publicar.
@@ -365,4 +366,33 @@ Primeira publicação da imagem: o GitHub Container Registry cria o pacote como 
 - [ ] Dependência de produção com binário nativo? Quebra o build no `BUILDPLATFORM`: a etapa de dependências passa a rodar na arquitetura de destino.
 - [ ] Comando do guia do VPS mudou (backup, restauração, atualização)? Atualize o mesmo comando no `scripts/docker-smoke.sh`.
 - [ ] `make docker-smoke` verde.
+
+---
+
+## 10. Pacote de mudança de hospedagem
+
+Decisão: [ADR-027](../../docs/adr/adr-027-pacote-de-mudanca-de-hospedagem.md). Formato: [especificação](../../docs/api/hosting-package/README.md). Homologação das empresas: [guia](../../docs/guides/hosting-package.md).
+
+| Arquivo | Papel |
+| --- | --- |
+| [`scripts/hosting-package.sh`](../../scripts/hosting-package.sh) | Verificador (`verify`, `compare`) e exportador de referência da instalação por Docker (`create`). Anexado a cada release. Só shell POSIX e Docker. |
+| [`src/hosting-package/`](../../src/hosting-package/cli.ts) | Conferências que leem o pacote e o banco, o retrato e o relatório. Rodam na imagem (`node dist/hosting-package/cli.js`), chamadas pelo script. |
+| [`scripts/hosting-package-smoke.sh`](../../scripts/hosting-package-smoke.sh) e [`docker/compose.package.yaml`](../../docker/compose.package.yaml) | Teste: o `docker-compose.yml` com a imagem local, o banco da matriz e os dados fictícios da `demo/` (montada no contêiner, porque a imagem não a leva). |
+
+Regras:
+
+- **Rede interna.** O `verify` cria uma rede `--internal` para o banco e o site de teste: nenhum e-mail, aviso a marketplace ou estatística sai, mesmo com um pacote de dados reais. Não publique porta nem ligue o contêiner a outra rede.
+- **Usuário comum.** O pacote carrega com um usuário que só tem o banco dele. Não carregue como root: um `GRANT` ou um `DEFINER` no SQL passaria despercebido.
+- **Referência no mesmo servidor.** A estrutura do pacote é comparada com a que a versão de referência monta num banco vazio do mesmo servidor, para a comparação não depender das diferenças entre MySQL e MariaDB.
+- **Relatório sem dados.** Mensagens novas citam tabela, coluna, quantidade, chave primária (por `recordLabel`) ou chave de mídia, nunca um valor nem o texto de um erro do banco. O log do site de teste vai só para a tela.
+- **Arquivos dos contêineres.** Os contêineres que escrevem na pasta de trabalho rodam com o uid do host (`--user`), para a limpeza no fim apagar tudo.
+- **Campo novo que cita mídia.** Entra em `MEDIA_COLUMNS` ou `MEDIA_SETTINGS` ([`format.ts`](../../src/hosting-package/format.ts)), senão o verificador não confere a foto e o exportador não a copia.
+
+O teste (`make hosting-package-smoke`, ou `sh scripts/hosting-package-smoke.sh <imagem> [banco]`) sobe a instalação com a demonstração, acrescenta um proprietário e um alerta, gera o pacote com `create`, confere que ele passa e é igual à origem e que os pacotes com uma foto, um registro ou uma tabela a menos são reprovados com o que faltou. Com `PACKAGE_OUT`, o pacote aprovado e o relatório ficam nessa pasta.
+
+### Checklist antes de mexer no pacote de mudança
+
+- [ ] Mudou o formato do manifesto? Rode `npm run hosting-package:schema`, atualize o [exemplo](../../docs/api/hosting-package/examples/manifest.json) e suba o MINOR (campo novo e opcional) ou o MAJOR.
+- [ ] Mudou as instruções (`instructions.ts`)? Rode `npm run hosting-package:schema`, que gera de novo o `README.md` do exemplo: o teste confere que são iguais.
+- [ ] Mudou um comando do `create` ou do guia do VPS (`mysqldump`, `tar`)? Mantenha os dois iguais e rode `make hosting-package-smoke` com `PACKAGE_DB_IMAGE=mysql:8.4` e `mariadb:11.4`.
 
