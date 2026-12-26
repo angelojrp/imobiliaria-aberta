@@ -42,6 +42,7 @@ import type { Database } from "../../db/client.js";
 import { formatWhatsapp, phoneUrl, type SiteSettings, whatsappUrl } from "../../site/settings.js";
 import { trafficSourceLabel } from "../../stats/model.js";
 import { monthsLabel } from "../../terms/model.js";
+import { acceptedText } from "../../terms/terms.js";
 import {
   ContactStatusChip,
   contactTitle,
@@ -440,6 +441,12 @@ export const contactPanelRoutes: FastifyPluginAsyncTypebox<ContactPanelOptions> 
       const url = `${BASE}/${contact.id}`;
       const chat = chatUrl(contact, identity.name);
       const now = new Date();
+      const accepted = await acceptedText(
+        db,
+        contact.lead ? "owner-lead" : "contact",
+        contact.consent.version,
+        contact.consent.months,
+      );
       const step = nextStep(contact, now);
       const lostReason = lostReasonText(contact);
       const replied =
@@ -623,6 +630,15 @@ export const contactPanelRoutes: FastifyPluginAsyncTypebox<ContactPanelOptions> 
             ) : (
               ""
             )}
+          </section>
+          <section class="box stack lead-detail" aria-labelledby="aceite-h">
+            <h2 id="aceite-h">Autorização aceita</h2>
+            <blockquote class="term-text" data-accepted-term safe>
+              {accepted ?? "O texto desta versão não está guardado."}
+            </blockquote>
+            <p class="small t2" safe>
+              {`Aceita em ${formatDate(contact.consent.at)} · versão ${contact.consent.version}`}
+            </p>
           </section>
           <div class="stack lead-detail">
             <p class="small t2" safe>

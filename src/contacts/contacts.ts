@@ -291,6 +291,8 @@ export interface ContactDetail extends ContactSummary {
   assignedMemberId: string | null;
   /** Meses até os dados serem apagados, depois do encerramento. */
   retentionMonths: number;
+  /** Aceite: a versão do termo, o momento e o prazo que o texto mostrava, em meses. */
+  consent: { version: string; at: Date; months: number };
 }
 
 /** A pessoa atribuída ao contato, ao lado da responsável pelo imóvel. */
@@ -733,6 +735,9 @@ export async function findContact(
     origin: contacts.origin,
     assignedMemberId: contacts.assignedMemberId,
     retentionMonths: contactMonths(),
+    consentVersion: contacts.consentVersion,
+    consentAt: contacts.consentAt,
+    promisedMonths: contacts.retentionMonths,
   })
     .where(and(eq(contacts.id, id), visibleTo(actor, now)))
     .limit(1)) as unknown as (SummaryRow & {
@@ -743,12 +748,26 @@ export async function findContact(
     origin: string;
     assignedMemberId: string | null;
     retentionMonths: number;
+    consentVersion: string;
+    consentAt: Date;
+    promisedMonths: number;
   })[];
   if (!row || row.name === null || row.phone === null) return null;
   const { phone, email, period, message, origin, assignedMemberId, retentionMonths } = row;
   const [detail] = await withNextVisits(db, [toSummary(row, actor)], now);
   if (!detail) return null;
-  return { ...detail, phone, email, period, message, origin, assignedMemberId, retentionMonths };
+  const consent = { version: row.consentVersion, at: row.consentAt, months: row.promisedMonths };
+  return {
+    ...detail,
+    phone,
+    email,
+    period,
+    message,
+    origin,
+    assignedMemberId,
+    retentionMonths,
+    consent,
+  };
 }
 
 /** Resultado de mudar a etapa: o motivo da perda é obrigatório em "Perdido". */
@@ -902,6 +921,19 @@ export async function purgeExpiredContacts(db: Database, now: Date = new Date())
     expired.map((row) => row.id),
     now,
   );
+}
+
+/** Contatos e pedidos de proprietários ainda guardados que aceitaram uma versão do termo (#484). */
+export async function countAcceptedContacts(
+  db: Database,
+  version: string,
+  now: Date,
+): Promise<number> {
+  const [row] = await db
+    .select({ total: count() })
+    .from(contacts)
+    .where(and(eq(contacts.consentVersion, version), activeContact(now)));
+  return row?.total ?? 0;
 }
 
 /** Contatos que saem em `at` só porque o prazo aplicado passou a `months` (fim da carência). */

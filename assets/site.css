@@ -4091,6 +4091,43 @@ select[hidden] {
   line-height: 1.6;
 }
 
+/* ---------- Termos e privacidade (#484) ---------- */
+.term-text {
+  margin: 0;
+  padding: 12px 14px;
+  border-radius: var(--r-md);
+  background: var(--surface-2);
+  line-height: 1.6;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.term-preview {
+  padding: 12px 14px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-md);
+  overflow-wrap: anywhere;
+}
+.term-preview .privacy {
+  padding-bottom: 0;
+}
+.pn-sec del {
+  background: var(--err-soft);
+  color: var(--err);
+  text-decoration: line-through;
+}
+.pn-sec ins {
+  background: var(--ok-soft);
+  color: var(--ok);
+  text-decoration: underline;
+}
+#termo-dica ul {
+  margin: 4px 0 0;
+  padding-left: 20px;
+}
+#termo-dica code {
+  overflow-wrap: anywhere;
+}
+
 /* ---------- Contatos no painel (#166) ---------- */
 .lead-list {
   margin: 0;

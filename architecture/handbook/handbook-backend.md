@@ -36,7 +36,7 @@ src/
   portability/     exportação e importação dos dados do site (#25): formato (format.ts), ZIP (zip.ts), pacote (export.ts), importação (import.ts)
   demo/            site de demonstração (ADR-017): restauração (restore.ts), perfis fictícios (profiles.ts), movimento do painel (sample.ts) e gravações liberadas (policy.ts); o hook e a página de entrada ficam em routes/demo.tsx
   retention/       prazos de guarda por variável de ambiente (ADR-011, #483): casos, limites e carência (model.ts), prazo no banco e condição das consultas (settings.ts), contagens e avisos do dono (overview.ts)
-  terms/           termos que o titular lê (ADR-011, #482): tipos e conferência do texto (model.ts), marcação de /privacidade (page.ts), versão em vigor e aceite (terms.ts)
+  terms/           termos que o titular lê (ADR-011, #482): tipos e limpeza e conferência do texto (model.ts), marcação de /privacidade (page.ts), versão em vigor, aceite e publicação (terms.ts), comparação de textos (diff.ts), pendências e contagens do dono (overview.ts)
   demands/         demandas de compra ou aluguel (#28): estados, visibilidade e projeção para compartilhar (model.ts), formulário (forms.ts), consultas e porta única de saída (demands.ts)
   pwa/             painel instalável (#233, ADR-021): manifesto, endereços e versão dos ícones (manifest.ts) e a inicial do nome desenhada em traços (initial.ts)
   push/            avisos no celular pela notificação do navegador (#234, ADR-022): VAPID e cifra da mensagem com `node:crypto` (webpush.ts), lista fechada de serviços de notificação (endpoints.ts), chaves de envio do site (keys.ts), aparelhos por sessão (devices.ts) e envio (service.ts)
@@ -319,6 +319,7 @@ Use em toda mudança que envolva autenticação, formulários, upload, dados pes
 
 - [ ] Só os dados da tabela do ADR, em tabela própria (`contacts`, `owner_leads`, `visits`, `search_alerts`, `property_owners`); nada de CPF, RG, dados bancários ou dado sensível, e nada de IP, user-agent ou identificador de quem só visita.
 - [ ] Consentimento conferido no servidor, com a versão do texto e o momento gravados; sem a caixa, nada é gravado.
+- [ ] Texto dos termos digitado pelo dono (#484): limpo e conferido no servidor, sem HTML, com links só `https`, `mailto:` ou do próprio site; 404 para assistente e corretor em toda rota; uma versão publicada nunca muda.
 - [ ] Dado novo de terceiro: termo próprio, prazo próprio e seção em `/privacidade`, com emenda ao ADR-011 ([caso novo](#termos-editáveis-e-prazos-de-guarda-481)).
 - [ ] Acesso conferido no servidor pela matriz do ADR (corretor: `canManageProperty` ou contato atribuído a ele), com 404 igual para alheio, inexistente e id malformado.
 - [ ] Nenhuma resposta pública (página, busca, sitemap, dados estruturados, feeds, ficha, relatório) lê ou junta essas tabelas; só contagens. O teste-sentinela cobre a resposta nova.
@@ -1118,9 +1119,13 @@ A base legal é a que o texto inicial do projeto declara. Os 6 meses são o padr
 
 | Peça | Onde |
 | --- | --- |
-| Termos (#482): tipos, campos, limites e conferência do texto (`TERMS`, `termTextError`) | [`src/terms/model.ts`](../../src/terms/model.ts) |
-| Termos: versão em vigor (`termInForce`, `consentInForce`), aceite (`acceptConsent`) e versões do dono (`addOwnerTerm`, `putTermInForce`) | [`src/terms/terms.ts`](../../src/terms/terms.ts) |
-| Termos: marcação limitada de `/privacidade`, sem HTML livre (`renderTermPage`) | [`src/terms/page.ts`](../../src/terms/page.ts) |
+| Termos (#482): tipos, campos, limites, limpeza e conferência do texto (`TERMS`, `cleanTermText`, `termTextError`) | [`src/terms/model.ts`](../../src/terms/model.ts) |
+| Termos: versão em vigor (`termInForce`, `consentInForce`), aceite (`acceptConsent`) e versões do dono (`publishTerm`, `restoreProjectTerm`, `addOwnerTerm`, `putTermInForce`), texto aceito por um registro (`acceptedText`) | [`src/terms/terms.ts`](../../src/terms/terms.ts) |
+| Termos: marcação limitada de `/privacidade`, sem HTML livre (`renderTermPage`), e seções novas do projeto no texto do dono (`withNewSections`) | [`src/terms/page.ts`](../../src/terms/page.ts) |
+| Termos: tela do dono (#484), com prévia, publicação, versões e comparação | [`src/routes/panel/terms.tsx`](../../src/routes/panel/terms.tsx) e [`src/views/terms.tsx`](../../src/views/terms.tsx) |
+| Termos: comparação de dois textos (`diffText`) | [`src/terms/diff.ts`](../../src/terms/diff.ts) |
+| Termos: pendência do texto inicial novo e contagem por versão (`termNotices`, `countAccepted`) | [`src/terms/overview.ts`](../../src/terms/overview.ts) |
+| Termos: acesso, limpeza, prévia, publicação, versões e seção nova | [`test/terms-panel.test.ts`](../../test/terms-panel.test.ts) |
 | Termos: textos iguais aos de antes, migração repetida, texto trocado antes do envio e versão do dono | [`test/terms.test.ts`](../../test/terms.test.ts) |
 | Prazos por variável (#483): casos e limites (`RETENTION`), carência (`nextRetentionState`) | [`src/retention/model.ts`](../../src/retention/model.ts) |
 | Prazos: gravação (`syncRetention`), prazo em vigor (`retentionInForce`), condição das consultas (`recordMonths`, `retentionCutoff`) | [`src/retention/settings.ts`](../../src/retention/settings.ts) |
@@ -1222,7 +1227,7 @@ A base legal é a que o texto inicial do projeto declara. Os 6 meses são o padr
 
 ### Termos editáveis e prazos de guarda (#481)
 
-**Situação:** os termos em versões no banco (#482) e o prazo por variável (#483) estão prontos. A edição no painel (#484) é *planejada*. A decisão está na [emenda do ADR-011](../../docs/adr/adr-011-dados-pessoais-de-terceiros.md#emenda--termos-editáveis-e-prazos-por-variável-de-ambiente-481), e a regra normativa, em `personal_data.terms` e `personal_data.retention_settings` do blueprint.
+**Situação:** os termos em versões no banco (#482), o prazo por variável (#483) e a tela do dono (#484) estão prontos. A decisão está na [emenda do ADR-011](../../docs/adr/adr-011-dados-pessoais-de-terceiros.md#emenda--termos-editáveis-e-prazos-por-variável-de-ambiente-481), e a regra normativa, em `personal_data.terms` e `personal_data.retention_settings` do blueprint.
 
 | Termo | Significado |
 | --- | --- |
@@ -1234,7 +1239,10 @@ A base legal é a que o texto inicial do projeto declara. Os 6 meses são o padr
 - **Faça:** leia o termo em vigor só por `termInForce` ou, no formulário, por `consentInForce`. O formulário mostra `consent.text` e leva `consent.token` (versão e prazo) no campo oculto `termo`.
 - **Faça:** registre o aceite só por `acceptConsent`, que confere a caixa e o campo `termo`. Se o texto mudou, `acceptance` vem `null`: devolva a página com os dados digitados, o texto novo, a mensagem e a caixa desmarcada, sem gravar. As funções que gravam pedem o `Acceptance`. A linha leva a versão, o momento e, no contato, o prazo mostrado (`acceptedMonths`).
 - **Faça:** grave um texto novo do projeto numa migração que possa ser repetida (`INSERT ... ON DUPLICATE KEY UPDATE` sem mudar a linha), com o número seguinte (`contact-v3`). Quem não editou passa a mostrá-lo na atualização.
-- **Faça:** publique uma versão do dono por `termTextError`, `addOwnerTerm` e `putTermInForce`, na mesma transação.
+- **Faça:** publique o texto digitado por `cleanTermText`, `termTextError` e `publishTerm`. Na importação, use `termTextError`, `addOwnerTerm` e `putTermInForce`, na mesma transação.
+- **Faça:** dê uma âncora própria (`## Título {#caso}`) a toda seção nova do texto inicial de `/privacidade`. É por ela que a seção entra no fim da página que o dono editou; sem âncora, ela não aparece.
+- **Faça:** para mostrar o texto que alguém aceitou, use `acceptedText` com a versão e o prazo gravados na linha (`contact.consent`). O `retentionMonths` do detalhe do contato é o prazo aplicado e pode ser menor que o prometido.
+- **Faça:** responda 404 ao assistente e ao corretor em toda rota de `termPanelRoutes`. Ela fica fora de `settingsPanelRoutes` porque `requireOwner` responde 403.
 - **Faça:** escreva `{prazo}` no texto inicial, nunca "6 meses". Vale para toda tela e todo e-mail que cita o prazo: use o valor lido, não um número.
 - **Faça:** na limpeza e nas consultas do painel, use o menor entre o prazo do registro e o prazo aplicado: `retentionCutoff(now, recordMonths(caso, coluna))`. Para mostrar o prazo em vigor, use `retentionInForce`; na tela de um registro, o `retentionMonths` dele. Nenhum deles lê a configuração: a variável só entra no banco por `syncRetention`.
 - **Faça:** trate `CONTACT_RETENTION_MONTHS` inválida como o padrão, com log e pendência. O `ConfigSchema` recusa a inicialização com um valor fora do tipo, então `loadConfig` confere a variável antes e marca o caso em `config.invalidRetention`. Não registre o valor recusado: pode ser um segredo colado no lugar errado.
@@ -1245,7 +1253,7 @@ A base legal é a que o texto inicial do projeto declara. Os 6 meses são o padr
 **Caso novo de guarda de dados:**
 
 1. Emende o ADR-011, com o caso nas tabelas de dados, textos e prazos.
-2. Crie o tipo de termo: uma linha em `TERMS`, com o prazo do caso, e uma migração com o texto inicial (`<tipo>-v1`). A leitura, o aceite, a exportação e a importação já valem para ele.
+2. Crie o tipo de termo: uma linha em `TERMS`, com o prazo do caso, e uma migração com o texto inicial (`<tipo>-v1`). A leitura, o aceite, a tela do dono, a exportação e a importação já valem para ele. Se os registros ficam numa tabela nova, some-os em `countAccepted` (`src/terms/overview.ts`).
 3. Crie a variável `<CASO>_RETENTION_MONTHS` pelos passos da [§2](#2-configuração), ou registre no ADR por que o prazo é fixo. Com a variável: uma linha em `RETENTION`, a propriedade no `ConfigSchema` e em `configuredRetention`, a coluna `retention_months` na tabela do caso e a contagem dele em `ERASED` (`overview.ts`). A validação, a carência, as pendências e a tela já valem para ele.
-4. Acrescente a seção em `/privacidade` numa versão nova do texto inicial. Se o dono já editou a página, a seção aparece no fim dela.
+4. Acrescente a seção em `/privacidade` numa versão nova do texto inicial, com âncora própria. Se o dono já editou a página, a seção aparece no fim dela.
 5. Acrescente o caso ao teste-sentinela.

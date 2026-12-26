@@ -40,6 +40,29 @@ export function safePageLink(href: string): string | null {
   }
 }
 
+/** Seções do texto: a âncora (null sem ela) e o texto, do título ao título seguinte. */
+function pageSections(text: string): { anchor: string | null; text: string }[] {
+  const sections: { anchor: string | null; lines: string[] }[] = [];
+  for (const line of text.replace(/\r\n?/g, "\n").split("\n")) {
+    const heading = HEADING.exec(line.trim());
+    if (heading) sections.push({ anchor: heading[2] ?? null, lines: [line] });
+    else sections.at(-1)?.lines.push(line);
+  }
+  return sections.map(({ anchor, lines }) => ({ anchor, text: lines.join("\n").trim() }));
+}
+
+/**
+ * Texto do dono com as seções que o projeto acrescentou depois (ADR-011, emenda
+ * da #481 §6): as de `latest` cuja âncora não está em `base`, o texto inicial de
+ * onde ele partiu, nem no texto dele. Entram no fim, para o aviso nunca deixar de
+ * descrever um dado que o site passou a guardar.
+ */
+export function withNewSections(own: string, base: string, latest: string): string {
+  const known = new Set([...pageSections(own), ...pageSections(base)].map(({ anchor }) => anchor));
+  const added = pageSections(latest).filter(({ anchor }) => anchor !== null && !known.has(anchor));
+  return [own, ...added.map((section) => section.text)].join("\n\n");
+}
+
 const bold = (escaped: string) => escaped.replace(/\*\*([^*\n]+?)\*\*/g, "<b>$1</b>");
 
 export interface PageFields {

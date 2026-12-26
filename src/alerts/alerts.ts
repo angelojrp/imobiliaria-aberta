@@ -62,6 +62,19 @@ export async function moveNeighborhoodAlerts(
 const alive = (now: Date) =>
   or(isNotNull(searchAlerts.confirmedAt), gt(searchAlerts.createdAt, unconfirmedCutoff(now)));
 
+/** Alertas guardados que aceitaram uma versão do termo (#484): quantos, sem ler quem. */
+export async function countAcceptedAlerts(
+  db: Database,
+  version: string,
+  now: Date,
+): Promise<number> {
+  const [row] = await db
+    .select({ total: count() })
+    .from(searchAlerts)
+    .where(and(eq(searchAlerts.consentVersion, version), alive(now)));
+  return row?.total ?? 0;
+}
+
 /** Mesmos critérios (null casa com null). */
 function sameCriteria(criteria: AlertCriteria) {
   const match = <T>(column: Parameters<typeof eq>[0], value: T | null) =>
