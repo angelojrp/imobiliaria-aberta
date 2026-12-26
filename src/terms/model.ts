@@ -1,4 +1,4 @@
-import { RETENTION_MONTHS } from "../contacts/model.js";
+import type { RetentionCase } from "../retention/model.js";
 import { pageLinks, safePageLink } from "./page.js";
 
 /**
@@ -12,8 +12,8 @@ interface TermDefinition {
   label: string;
   /** "consent": texto puro ao lado da caixa de aceite; "page": página com marcação limitada. */
   format: "consent" | "page";
-  /** Prazo, em meses, que preenche {prazo}; null: o termo não promete prazo. */
-  retentionMonths: number | null;
+  /** Caso cujo prazo em vigor preenche {prazo}; null: o termo não promete prazo. */
+  retention: RetentionCase | null;
 }
 
 /**
@@ -25,19 +25,19 @@ export const TERMS = {
   contact: {
     label: "Autorização do pedido do anúncio",
     format: "consent",
-    retentionMonths: RETENTION_MONTHS,
+    retention: "contact",
   },
   alert: {
     label: "Autorização do alerta de imóvel novo",
     format: "consent",
-    retentionMonths: null,
+    retention: null,
   },
   "owner-lead": {
     label: "Autorização do pedido do proprietário",
     format: "consent",
-    retentionMonths: RETENTION_MONTHS,
+    retention: "contact",
   },
-  privacy: { label: "Aviso de privacidade", format: "page", retentionMonths: RETENTION_MONTHS },
+  privacy: { label: "Aviso de privacidade", format: "page", retention: "contact" },
 } as const satisfies Record<string, TermDefinition>;
 
 export type TermKind = keyof typeof TERMS;
@@ -92,15 +92,15 @@ export function fillConsent(text: string, months: number | null): string {
  * campo {prazo}.
  */
 export function termTextError(kind: TermKind, text: string): string | null {
-  const { format, retentionMonths } = TERMS[kind];
+  const { format, retention } = TERMS[kind];
   const max = format === "consent" ? CONSENT_TEXT_MAX : PAGE_TEXT_MAX;
   if (!text.trim()) return "o texto está vazio.";
   if (text.length > max) return `o texto passa de ${max} caracteres.`;
   if (format === "consent" && /[\r\n]/.test(text)) return "o texto precisa ficar numa linha só.";
   const used = new Set([...text.matchAll(FIELD)].map((match) => match[1] as string));
-  if (retentionMonths !== null && !used.has("prazo")) return "falta o campo {prazo} no texto.";
+  if (retention !== null && !used.has("prazo")) return "falta o campo {prazo} no texto.";
   const allowed = [
-    ...(retentionMonths === null ? [] : ["prazo"]),
+    ...(retention === null ? [] : ["prazo"]),
     ...(format === "page" ? PAGE_FIELDS : []),
   ];
   const unknown = [...used].find((field) => !allowed.includes(field));

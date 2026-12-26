@@ -257,6 +257,7 @@ export async function seedDemoPanel(db: Database, now: Date): Promise<void> {
         assignedMemberId: item.member,
         consentVersion: contactTerm.version,
         consentAt: createdAt,
+        ...(contactTerm.months === null ? {} : { retentionMonths: contactTerm.months }),
         createdAt,
         updatedAt: item.status === "new" ? createdAt : updatedAt,
         closedAt: ENDED.includes(item.status) ? updatedAt : null,
@@ -281,6 +282,7 @@ export async function seedDemoPanel(db: Database, now: Date): Promise<void> {
     assignedMemberId: null,
     consentVersion: leadTerm.version,
     consentAt: leadAt,
+    ...(leadTerm.months === null ? {} : { retentionMonths: leadTerm.months }),
     createdAt: leadAt,
     updatedAt: leadAt,
   });

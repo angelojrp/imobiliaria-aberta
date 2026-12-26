@@ -49,10 +49,11 @@ export const TEST_INSTALL_CODE = "codigo-de-teste-9876";
 export const CONSENT_VERSION = "contact-v2";
 
 /** Aceite pronto, para gravar um pedido ou um alerta sem passar pelo formulário. */
-export const accepted = (consentVersion = CONSENT_VERSION, consentAt = new Date()): Acceptance => ({
-  consentVersion,
-  consentAt,
-});
+export const accepted = (
+  consentVersion = CONSENT_VERSION,
+  consentAt = new Date(),
+  retentionMonths = 6,
+): Acceptance => ({ consentVersion, consentAt, retentionMonths });
 
 /** Campo oculto `termo` da página: a versão e o prazo do termo mostrado (#482). */
 export function termFrom(html: string): string {
@@ -194,6 +195,8 @@ export async function createTestApp(
     // Sem lista pública de imobiliárias; os testes dela passam o endereço do serviço.
     AGENCY_DIRECTORY_URL: "",
     INSTALL_METHOD: undefined,
+    // Prazo de guarda padrão; os testes da mudança de prazo passam o valor (#483).
+    CONTACT_RETENTION_MONTHS: undefined,
     // Sem SMTP_* do ambiente: cada teste diz se a hospedagem define o e-mail de envio.
     SMTP_HOST: undefined,
     SMTP_USER: undefined,

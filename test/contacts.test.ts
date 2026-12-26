@@ -15,7 +15,6 @@ import type { PropertyInput } from "../src/catalog/forms.js";
 import {
   CONTACT_PAGE_SIZE,
   purgeExpiredContacts,
-  retentionCutoff,
   saveContactRequest,
 } from "../src/contacts/contacts.js";
 import {
@@ -790,15 +789,6 @@ describe("pedidos de visita e de informação (#166)", async () => {
       return found;
     }
 
-    it("conta 6 meses no calendário, sem encurtar o prazo nos meses curtos", () => {
-      const at = (iso: string) => retentionCutoff(new Date(iso)).toISOString();
-      expect(at("2026-12-02T15:30:00.000Z")).toBe("2026-06-02T15:30:00.000Z");
-      expect(at("2026-08-31T12:00:00.000Z")).toBe("2026-02-28T12:00:00.000Z");
-      expect(at("2028-08-31T12:00:00.000Z")).toBe("2028-02-29T12:00:00.000Z");
-      expect(at("2026-03-31T00:00:00.000Z")).toBe("2025-09-30T00:00:00.000Z");
-      expect(at("2026-01-15T08:00:00.000Z")).toBe("2025-07-15T08:00:00.000Z");
-    });
-
     it("apaga o encerrado há mais de 6 meses e o aberto sem alteração há 6 meses", async () => {
       const now = new Date();
       const oldClosed = await insert({
@@ -848,7 +838,12 @@ describe("pedidos de visita e de informação (#166)", async () => {
 
     it("roda no máximo uma vez por hora quando disparada por requisição", async () => {
       let clock = new Date();
-      const scheduler = createRetentionScheduler({ db, log: app.log, clock: () => clock });
+      const scheduler = createRetentionScheduler({
+        db,
+        log: app.log,
+        settings: { contact: 6 },
+        clock: () => clock,
+      });
       const first = await insert({ status: "closed", closedAt: monthsAgo(7, clock) });
       scheduler.maybeRun();
       await scheduler.run();

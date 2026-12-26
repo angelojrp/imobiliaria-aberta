@@ -1,6 +1,7 @@
 import type { FastifyInstance } from "fastify";
 import { UNCONFIRMED_DAYS } from "../alerts/model.js";
 import type { Database } from "../db/client.js";
+import { retentionInForce } from "../retention/settings.js";
 import { formatCreci } from "../site/creci.js";
 import {
   formatWhatsapp,
@@ -61,14 +62,18 @@ export async function privacyRoutes(
   { db, site }: PrivacyOptions,
 ): Promise<void> {
   app.get("/privacidade", async (_request, reply) => {
-    const [identity, term] = await Promise.all([site.identity(), termInForce(db, "privacy")]);
+    const [identity, term, months] = await Promise.all([
+      site.identity(),
+      termInForce(db, "privacy"),
+      retentionInForce(db, TERMS.privacy.retention),
+    ]);
     const contacts = await (<Channels identity={identity} />);
     // Texto e campos já escapados por renderTermPage; não há HTML livre no termo.
     const safeBody = renderTermPage(term.text, {
       text: {
         nome: identity.name,
         creci: identity.creci ? `${formatCreci(identity.creci)}.` : "",
-        prazo: monthsLabel(TERMS.privacy.retentionMonths),
+        prazo: monthsLabel(months),
         "prazo-alerta": `${UNCONFIRMED_DAYS} dias`,
       },
       contacts,

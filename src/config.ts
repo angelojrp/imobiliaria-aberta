@@ -3,6 +3,19 @@ import { envSchema } from "env-schema";
 import { type Static, Type } from "typebox";
 import type { S3Settings } from "./media/s3.js";
 import { PROJECT_PAGE_URL } from "./project.js";
+import {
+  parseRetentionMonths,
+  RETENTION,
+  RETENTION_CASES,
+  type RetentionCase,
+  type RetentionMonths,
+} from "./retention/model.js";
+
+/** Prazo de guarda em meses, com o padrão e os limites do caso (src/retention/model.ts). */
+const retentionMonths = (kind: RetentionCase) => {
+  const { default: months, min, max } = RETENTION[kind];
+  return Type.Integer({ default: months, minimum: min, maximum: max });
+};
 
 /**
  * Endereços do serviço do projeto que recebe as estatísticas anônimas (ADR-014) e mantém
@@ -127,6 +140,10 @@ export const ConfigSchema = Type.Object({
   IDENTITY_PROVIDER_OWNER_SUB: Type.String({ default: "", maxLength: 255 }),
   IDENTITY_PROVIDER_OWNER_NAME: Type.String({ default: "Dono", maxLength: 120 }),
 
+  // Prazo de guarda dos contatos, dos pedidos de proprietários e das visitas (#483,
+  // ADR-011), em meses. Um valor inválido vale o padrão, com aviso ao dono: veja loadConfig.
+  CONTACT_RETENTION_MONTHS: retentionMonths("contact"),
+
   // Página do assistente de atualização, aberta pelo link do aviso de versão nova.
   // O link leva só o domínio do site e a versão instalada. Vazio desliga o link.
   UPDATE_WIZARD_URL: Type.String({
@@ -147,17 +164,29 @@ export const ConfigSchema = Type.Object({
   DEMO_RESTORE_TOKEN: Type.Optional(Type.String({ minLength: 32 })),
 });
 
-export type Config = Static<typeof ConfigSchema>;
+export type Config = Static<typeof ConfigSchema> & {
+  /** Casos cuja variável de prazo de guarda não serve: valem o padrão, com pendência ao dono. */
+  invalidRetention: RetentionCase[];
+};
+
+/** Prazo de guarda configurado de cada caso, em meses. */
+export function configuredRetention(config: Config): RetentionMonths {
+  return { contact: config.CONTACT_RETENTION_MONTHS };
+}
 
 export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
   // env: false porque o env-schema juntaria o process.env de novo, com as booleanas vazias.
   const given = withoutEmptyBooleans({ ...process.env, ...env });
-  const config = envSchema<Config>({
-    schema: ConfigSchema,
-    data: given,
-    env: false,
-    dotenv: false,
-  });
+  const invalidRetention = dropInvalidRetention(given);
+  const config: Config = {
+    ...envSchema<Static<typeof ConfigSchema>>({
+      schema: ConfigSchema,
+      data: given,
+      env: false,
+      dotenv: false,
+    }),
+    invalidRetention,
+  };
   // Desenvolvimento e testes só falam com o serviço do projeto se a variável pedir: um
   // aceite de teste não pode virar um site na lista nem uma instalação nos totais.
   if (config.NODE_ENV !== "production") {
@@ -213,6 +242,26 @@ export function s3Settings(config: S3Config): S3Settings {
     secretAccessKey: (config.S3_SECRET_ACCESS_KEY as string).trim(),
     prefix: config.S3_PREFIX ?? "",
   };
+}
+
+/**
+ * Tira de `env` os prazos de guarda que não servem, para valer o padrão, e devolve
+ * os casos deles. Um erro de digitação não derruba o site nem apaga nada na hora:
+ * se o padrão for menor que o prazo que valia, corre a carência (ADR-011). A
+ * variável vazia vale o padrão, sem aviso.
+ */
+function dropInvalidRetention(env: NodeJS.ProcessEnv): RetentionCase[] {
+  return RETENTION_CASES.filter((kind) => {
+    const { variable } = RETENTION[kind];
+    const value = env[variable] ?? "";
+    const months = parseRetentionMonths(kind, value);
+    if (months !== undefined) {
+      env[variable] = String(months);
+      return false;
+    }
+    delete env[variable];
+    return value.trim() !== "";
+  });
 }
 
 /** Variáveis de escolha que, criadas sem valor no painel, valem o padrão. */

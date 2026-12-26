@@ -404,7 +404,7 @@ describe("termos em versões no banco (#482)", async () => {
       expect(consent.token).toBe("contact-v2:6");
       expect((await consentInForce(db, "alert")).token).toBe("alert-v1");
       expect(acceptConsent(consent, { checked: true, shown: consent.token }, now)).toEqual({
-        acceptance: { consentVersion: "contact-v2", consentAt: now },
+        acceptance: { consentVersion: "contact-v2", consentAt: now, retentionMonths: 6 },
         errors: {},
       });
       expect(acceptConsent(consent, { checked: false, shown: consent.token }, now)).toEqual({

@@ -114,7 +114,13 @@ export function checkVariables(sources: VariableSources): string[] {
     }
     if (!sources.schema) {
       try {
-        loadConfig({ ...VALID, ...together(name, variables), [name]: item.example });
+        const { invalidRetention } = loadConfig({
+          ...VALID,
+          ...together(name, variables),
+          [name]: item.example,
+        });
+        // Um prazo de guarda inválido não derruba o site: vale o padrão (#483).
+        if (invalidRetention.length > 0) throw new Error("prazo de guarda fora dos limites");
       } catch (error) {
         errors.push(`${name}: o exemplo não é aceito (${(error as Error).message}).`);
       }

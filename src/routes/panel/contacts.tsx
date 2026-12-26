@@ -29,7 +29,6 @@ import {
   CONTACT_STATUSES,
   type ContactStatus,
   isContactStatus,
-  RETENTION_MONTHS,
   requestSummary,
 } from "../../contacts/model.js";
 import {
@@ -42,6 +41,7 @@ import { convertedProperty, convertOwnerLead } from "../../contacts/owner-leads.
 import type { Database } from "../../db/client.js";
 import { formatWhatsapp, phoneUrl, type SiteSettings, whatsappUrl } from "../../site/settings.js";
 import { trafficSourceLabel } from "../../stats/model.js";
+import { monthsLabel } from "../../terms/model.js";
 import {
   ContactStatusChip,
   contactTitle,
@@ -625,10 +625,10 @@ export const contactPanelRoutes: FastifyPluginAsyncTypebox<ContactPanelOptions> 
             )}
           </section>
           <div class="stack lead-detail">
-            <p class="small t2">
+            <p class="small t2" safe>
               {contact.lead
-                ? `Os dados de contato são apagados ${RETENTION_MONTHS} meses depois do encerramento, se o pedido não virar imóvel.`
-                : `Os dados de contato são apagados ${RETENTION_MONTHS} meses depois do encerramento.`}
+                ? `Os dados de contato são apagados ${monthsLabel(contact.retentionMonths)} depois do encerramento, se o pedido não virar imóvel.`
+                : `Os dados de contato são apagados ${monthsLabel(contact.retentionMonths)} depois do encerramento.`}
             </p>
             <div class="row">
               <ConfirmLink

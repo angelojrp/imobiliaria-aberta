@@ -148,9 +148,20 @@ Quem pede uma visita, cria um alerta ou oferece um imóvel deixa dados pessoais 
 
 - **Textos:** cada formulário mostra um texto de autorização ao lado da caixa de aceite, e a página `/privacidade` explica o que o site guarda. O site grava qual versão do texto a pessoa aceitou e quando.
 - **Os textos que vêm com o sistema são um ponto de partida, não orientação jurídica.** Consulte um advogado para saber se eles servem ao seu negócio.
-- **Contatos, pedidos de proprietários e visitas:** nome, telefone, e-mail e mensagem são apagados 6 meses depois do fim do atendimento, ou depois de 6 meses sem nenhuma alteração. Na visita marcada só com um nome, o nome sai 6 meses depois da data.
+- **Contatos, pedidos de proprietários e visitas:** nome, telefone, e-mail e mensagem são apagados 6 meses depois do fim do atendimento, ou depois de 6 meses sem nenhuma alteração. Na visita marcada só com um nome, o nome sai 6 meses depois da data. Esse prazo [pode mudar](#mudar-o-prazo-de-guarda).
 - **Alertas de imóvel novo:** o que não foi confirmado sai em 7 dias. O confirmado fica até a pessoa cancelar.
 - **Proprietário de imóvel do painel:** fica enquanto o imóvel existir, ou até você usar "Apagar dados do proprietário".
 - **A pedido:** use "Apagar agora" no painel a qualquer momento. Os e-mails enviados à pessoa também trazem um link para ela mesma apagar.
 
-> **Decidido e ainda não disponível** ([épico #485](https://github.com/angelojrp/imobiliaria-aberta/issues/485)): você vai poder editar esses textos no painel e definir o prazo dos contatos, dos pedidos de proprietários e das visitas, de 6 a 60 meses, por uma variável de ambiente. Hoje os textos e os prazos são iguais em todos os sites. Quem não mudar nada continua com os de hoje.
+> **Decidido e ainda não disponível** ([#484](https://github.com/angelojrp/imobiliaria-aberta/issues/484)): você vai poder editar esses textos no painel. Hoje eles são iguais em todos os sites.
+
+### Mudar o prazo de guarda
+
+Os 6 meses são o padrão. Para usar outro prazo, crie a variável `CONTACT_RETENTION_MONTHS` na hospedagem, com um número inteiro de 6 a 60 (meses), e reinicie o site. Ela vale para os contatos, os pedidos de proprietários e as visitas. Os outros prazos são fixos.
+
+O prazo em vigor fica em **Painel → Configurações → Prazos de guarda**, só para o dono e só para leitura. Os textos de autorização e a página `/privacidade` mostram o mesmo número.
+
+- **Prazo maior:** vale só para quem deixar os dados depois da mudança. Quem já aceitou "6 meses" continua sendo apagado em 6 meses, porque foi isso que o texto prometeu.
+- **Prazo menor:** vale na hora para os registros novos. Os antigos ficam no prazo anterior por mais 30 dias. Nesse tempo, o Início e o resumo semanal mostram ao dono a data e quantos registros vão ser apagados.
+- **Desistiu de diminuir?** Volte a variável ao valor anterior e reinicie o site antes dessa data. Nada é apagado por causa da mudança. Depois da data, **o que foi apagado não volta**.
+- **Valor errado** (por exemplo, `3` ou `doze`): o site continua no ar, usa os 6 meses e avisa o dono. Se o prazo de antes era maior, os 30 dias também valem.
