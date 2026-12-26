@@ -16,7 +16,7 @@ Os ADRs registram **por que** uma regra existe. A regra vigente fica no [bluepri
 | [ADR-008 · Identidade visual derivada de uma cor](adr-008-identidade-visual.md) | backend | Aceito · implementação no épico #61 |
 | [ADR-009 · Wizard de instalação com adaptadores por provedor](adr-009-wizard-de-instalacao.md) | transversal | Aceito · implementação no épico #110 |
 | [ADR-010 · Estatísticas dos anúncios sem rastrear visitantes](adr-010-estatisticas-sem-rastrear-visitantes.md) | backend | Aceito · implementado na issue #154 |
-| [ADR-011 · Dados pessoais de interessados, inscritos em alertas e proprietários](adr-011-dados-pessoais-de-terceiros.md) | backend | Aceito · implementado no épico #164 · termos editáveis e prazos por variável de ambiente decididos na #481, implementação no épico #485 |
+| [ADR-011 · Dados pessoais de interessados, inscritos em alertas e proprietários](adr-011-dados-pessoais-de-terceiros.md) | backend | Aceito · implementado no épico #164 · termos editáveis e prazos por variável de ambiente no épico #485 |
 | [ADR-012 · Exportação e importação dos dados do site](adr-012-exportacao-e-importacao-dos-dados.md) | backend | Proposto · implementado na issue #25 |
 | [ADR-013 · Demandas de compra ou aluguel](adr-013-demandas-de-compra-ou-aluguel.md) | backend | Proposto · implementado na issue #28 |
 | [ADR-014 · Novidades e estatísticas anônimas da instalação](adr-014-novidades-e-estatisticas-da-instalacao.md) | backend | Proposto · implementado nas issues #204 e #205 · valor `docker` na #242 · separação da lista pública no ADR-025 |

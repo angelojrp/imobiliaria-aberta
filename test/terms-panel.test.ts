@@ -575,6 +575,28 @@ describe("Termos e privacidade no painel (#484)", async () => {
       expect(await publish("privacy", mine)).toBe("privacy-local-1");
       expect(await site()).not.toContain("Dado novo");
     });
+
+    it("editar a partir de uma versão antiga abre com as seções novas, que ficam no site", async () => {
+      const mine = "## Só isto {#quem}\n\nGuardo por {prazo}.";
+      await publish("privacy", mine);
+      await press("privacy", "voltar");
+      const initial = (await readTerm(db, "privacy")).latest;
+      const added = "## Dado novo {#dado-novo}\n\nGuardamos por {prazo}.";
+      await projectUpdate("privacy", "privacy-v9", `${initial.text}\n\n${added}`);
+
+      for (const [version, text] of [
+        ["privacy-local-1", mine],
+        [initial.version, initial.text],
+      ] as const) {
+        const from = `${PAGE}/privacy?de=${version}`;
+        const editing = field((await get(from)).body);
+        expect(editing, version).toBe(`${text}\n\n${added}`);
+        const response = await submit("privacy", `${editing}\n\nFim.`, "", from);
+        expect(response.headers.location, version).toContain("aviso=publicado");
+        const site = (await app.inject({ url: "/privacidade" })).body;
+        expect(site, version).toContain('<h2 id="dado-novo">Dado novo</h2>');
+      }
+    });
   });
 
   it("nada da tela fica na chave de prazo nem em outra configuração", async () => {

@@ -160,6 +160,17 @@ export function textIfPublished(state: TermState, text: string, base: string): s
   return seen ? withNewSections(text, seen.text, state.latest.text) : text;
 }
 
+/**
+ * O texto com que o campo de edição abre: o que o site mostra ou, a partir de
+ * outra versão, o dela com as seções que o projeto trouxe depois. Quem publica
+ * vê essas seções, então o texto inicial mais novo passa a ser a base.
+ */
+export function textToEdit(state: TermState, from: StoredTerm = state.current): string {
+  if (from.version === state.current.version) return state.shown;
+  const base = from.origin === "project" ? from.version : from.baseVersion;
+  return base === null ? from.text : textIfPublished(state, from.text, base);
+}
+
 /** Versão em vigor de um termo, com o texto que o site mostra. Toda tela que mostra um termo lê por aqui. */
 export async function termInForce(db: Reader, kind: TermKind): Promise<TermVersion> {
   const { current, shown } = await readTerm(db, kind);

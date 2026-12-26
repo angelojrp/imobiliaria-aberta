@@ -21,6 +21,7 @@ import {
   readTerm,
   restoreProjectTerm,
   TermVersionsFull,
+  textToEdit,
 } from "../../terms/terms.js";
 import { FORM_ERROR, Notice, type NoticeMessage, noticeFor, ok, warn } from "../../views/forms.js";
 import {
@@ -123,7 +124,7 @@ export const termPanelRoutes: FastifyPluginAsyncTypebox<{
         <Notice notice={form?.error ? FORM_ERROR : options.notice} />
         <TermEditor
           state={state}
-          form={form ?? { text: start?.text ?? state.shown }}
+          form={form ?? { text: textToEdit(state, start) }}
           months={months}
           identity={identity}
           csrf={shell.csrf}
