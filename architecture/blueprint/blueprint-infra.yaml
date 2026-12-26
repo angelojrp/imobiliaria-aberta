@@ -522,7 +522,7 @@ docker_installation:
       db: "mysql:8.4, volume db, MYSQL_RANDOM_ROOT_PASSWORD; healthcheck via TCP"
       proxy: "caddy:2.10 com caddy reverse-proxy --from DOMAIN --to app:3000; volumes caddy-data e caddy-config; portas 80 e 443"
       scheduler: "opcional, só com COMPOSE_PROFILES=tarefas (#502): a imagem da aplicação com node dist/tasks/caller.js, que chama http://app:3000/tarefas/executar a cada 5 minutos com TASKS_KEY; sem porta e sem a verificação de saúde da imagem"
-    variables: "DOMAIN, AUTH_SECRET, INSTALL_CODE e DB_PASSWORD, obrigatórias (${VAR:?}), sem valor padrão; DB_PASSWORD só com letras e números (vai no DATABASE_URL). Opcionais: COMPOSE_PROFILES e TASKS_KEY (#502)"
+    variables: "DOMAIN, AUTH_SECRET, INSTALL_CODE e DB_PASSWORD, obrigatórias (${VAR:?}), sem valor padrão; DB_PASSWORD só com letras e números (vai no DATABASE_URL). As opcionais, como CONTACT_RETENTION_MONTHS (prazo de guarda, #483), entram pelo docker-compose.override.yml; COMPOSE_PROFILES e TASKS_KEY, do scheduler (#502), vão direto no .env"
   smoke_test:
     script: ../../scripts/docker-smoke.sh
     override: ../../docker/compose.smoke.yaml

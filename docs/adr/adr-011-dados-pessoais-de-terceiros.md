@@ -1,8 +1,8 @@
 # ADR-011 — Dados pessoais de interessados, inscritos em alertas e proprietários
 
-- **Status:** Aceito · emendado em 2026-12-07 pela issue #210 ([proprietário pelo site](#emenda--proprietário-pelo-site-210)) e em 2026-12-10 pela issue #232 ([aviso de contato novo a quem atende](#emenda--aviso-de-contato-novo-a-quem-atende-232)) · regras de produto validadas nos protótipos da rodada de 02/12/2026; detalhes técnicos pelo agente autônomo na issue #165, a confirmar na revisão do PR
+- **Status:** Aceito · emendado em 2026-12-07 pela issue #210 ([proprietário pelo site](#emenda--proprietário-pelo-site-210)), em 2026-12-10 pela issue #232 ([aviso de contato novo a quem atende](#emenda--aviso-de-contato-novo-a-quem-atende-232)) e em 2026-12-26 pela issue #481 ([termos editáveis e prazos por variável de ambiente](#emenda--termos-editáveis-e-prazos-por-variável-de-ambiente-481), implementação no épico #485) · regras de produto validadas nos protótipos da rodada de 02/12/2026; detalhes técnicos pelo agente autônomo na issue #165, a confirmar na revisão do PR
 - **Data:** 2026-12-02
-- **Deciders:** mantenedor (angelojrp), na validação dos protótipos P06, P07, P13, P19, P20 e P23; redação e detalhes técnicos pelo agente autônomo na issue #165
+- **Deciders:** mantenedor (angelojrp), na validação dos protótipos P06, P07, P13, P19, P20 e P23; redação e detalhes técnicos pelo agente autônomo na issue #165. Na emenda de 2026-12-26, o mantenedor decidiu as regras, e o agente autônomo escreveu os detalhes na issue #481, a confirmar na revisão do PR
 - **Escopo:** backend
 - **Relacionado:** [ADR-003](adr-003-autenticacao-do-painel.md), [ADR-004](adr-004-conexao-com-o-marketplace.md), [ADR-006](adr-006-modelo-do-catalogo.md), [ADR-008](adr-008-identidade-visual.md), épico [#164](https://github.com/angelojrp/imobiliaria-aberta/issues/164), issue [#165](https://github.com/angelojrp/imobiliaria-aberta/issues/165), [blueprint-backend.yaml](../../architecture/blueprint/blueprint-backend.yaml)
 
@@ -35,9 +35,11 @@ O checklist de segurança do handbook cobre sessão, entrada e saída, upload e 
 
 ## Decisão
 
-Dados pessoais de terceiros entram no sistema só pelos casos da tabela abaixo, cada um com finalidade, base legal, prazo e forma de exclusão fixos no código, iguais em toda instalação. Eles nunca saem por uma resposta pública, e apagar remove a identificação na hora, mantendo só números agregados.
+Dados pessoais de terceiros entram no sistema só pelos casos da tabela abaixo, cada um com os dados guardados, a finalidade e a forma de exclusão fixos no código, iguais em toda instalação. Os textos e o prazo de guarda são de quem instala, desde a [emenda de 2026-12-26](#emenda--termos-editáveis-e-prazos-por-variável-de-ambiente-481). Os dados nunca saem por uma resposta pública, e apagar remove a identificação na hora, mantendo só números agregados.
 
 ### 1. O que cada caso guarda, para quê e com qual base
+
+A coluna da base legal descreve o que o texto inicial do projeto declara. Quem instala pode rever o texto e a base ([emenda, §1](#1-quem-responde-pelos-termos)).
 
 | Caso | Dados guardados | Finalidade | Base legal (LGPD, art. 7º) |
 | --- | --- | --- | --- |
@@ -51,7 +53,7 @@ Regras comuns:
 
 - **Mínimo necessário.** Nada além da tabela. O sistema não pede nem guarda CPF, RG, dados bancários, data de nascimento, endereço do interessado nem dado sensível (art. 5º, II). Campo de texto livre (mensagem, observações) leva a orientação "Não anote documentos, dados bancários nem informações de saúde, religião ou política".
 - **Nada de quem só visita.** IP, user-agent, cookie de identificação e qualquer identificador de dispositivo ficam fora das tabelas, como já dizia o [ADR-008](adr-008-identidade-visual.md). O único cookie do formulário público é o do CSRF, estritamente necessário.
-- **Consentimento registrado.** O texto de cada consentimento é uma constante versionada no código (por exemplo, `contact-v1`, `alert-v1`, `owner-lead-v1`). A linha guarda a versão e o momento do aceite, porque o ônus da prova é do controlador (art. 8º, § 2º). Mudar o texto cria uma versão nova; as linhas antigas mantêm a delas.
+- **Consentimento registrado.** O texto de cada consentimento é uma constante versionada no código (por exemplo, `contact-v1`, `alert-v1`, `owner-lead-v1`). A linha guarda a versão e o momento do aceite, porque o ônus da prova é do controlador (art. 8º, § 2º). Mudar o texto cria uma versão nova; as linhas antigas mantêm a delas. *Revisto em 2026-12-26: o texto deixa de ser constante do código e passa a ser guardado em versões no banco, editáveis pelo dono ([emenda, §3](#3-versões-e-prova-do-aceite)).*
 - **Sem consentimento, nada é gravado.** O servidor confere a caixa; o formulário sem ela volta com a mensagem fixa e não grava nada.
 - **Texto dos consentimentos.** Pedido do anúncio: "Autorizo o uso do meu nome e telefone só para o contato sobre este imóvel. Os dados são apagados 6 meses depois do atendimento." Com e-mail (#167), versão `contact-v2`: "…do meu nome, telefone e e-mail (se informado)…". O campo de e-mail é opcional, então o texto é um só; as linhas gravadas com a `contact-v1` mantêm a versão delas. O protótipo P06 dizia "apagados em 6 meses"; o texto passa a casar com o prazo do item 3, que conta do encerramento. Alerta: o texto do protótipo P07.
 - **Aviso de privacidade.** O site público ganha a página `/privacidade`, montada pelo sistema a partir da identidade do site: quem é o controlador (nome comercial e contatos), o que cada formulário guarda, a finalidade, a base legal, o prazo, como apagar e o canal para os demais direitos do titular (art. 18). O link "Privacidade" do formulário aponta para ela. Ela nasce com a #166.
@@ -82,7 +84,7 @@ Regras comuns:
 | Alerta confirmado | até o descadastro | linha e ofertas avisadas apagadas |
 | Proprietário | enquanto o imóvel existir no painel | apagado pelo botão "Apagar dados do proprietário" a qualquer momento |
 
-- O prazo é fixo no código, não é configurável: o texto do consentimento promete um prazo, e um prazo maior exigiria outra base legal.
+- *Revisto em 2026-12-26.* A regra original dizia: "O prazo é fixo no código, não é configurável: o texto do consentimento promete um prazo, e um prazo maior exigiria outra base legal." Os 6 meses da tabela passam a ser o padrão de uma variável de ambiente; os demais prazos continuam fixos ([emenda, §4](#4-prazos-de-guarda)).
 - **Limpeza sem depender de cron.** Uma função idempotente aplica todos os prazos. Ela roda na inicialização e, depois, no máximo uma vez por hora, disparada por uma requisição qualquer, sem atrasar a resposta. Quando a tarefa agendada da #156 existir, ela só chama a mesma função. Além disso, **toda consulta** do painel já esconde o que passou do prazo, então um site sem visitas por dias não mostra dado vencido.
 - Cópias de segurança da hospedagem guardam o dado apagado até a rotação delas. O aviso de privacidade diz isso.
 
@@ -186,6 +188,105 @@ O item 8 tratava só do e-mail ao **titular**. O pedido novo passa a gerar tamb�
 
 ---
 
+## Emenda — Termos editáveis e prazos por variável de ambiente (#481)
+
+Em 26/12/2026, o mantenedor decidiu que quem instala edita os termos no painel e responde por eles, e que os prazos de guarda são definidos por variável de ambiente. A decisão vale para todos os termos, inclusive os consentimentos dos formulários do site.
+
+Duas regras deste ADR mudam:
+
+| Regra original | Regra nova | Motivo |
+| --- | --- | --- |
+| Cada texto de consentimento é uma constante versionada no código (item 1) | O texto fica em versões no banco, e o dono edita e publica a dele | O dono é o controlador. O texto diz o que ele promete ao titular, e o projeto não conhece o negócio de cada um |
+| O prazo é fixo no código, não é configurável (item 3) | O prazo vem de uma variável de ambiente, com 6 meses de padrão | O prazo também é decisão do controlador. O receio original, de o texto prometer um prazo e a limpeza aplicar outro, é resolvido pelo campo do prazo (§2) e pelo prazo gravado no registro (§3) |
+
+O que não muda: os dados que cada formulário guarda, a finalidade, a caixa de aceite conferida no servidor, a matriz de acesso, as formas de exclusão e a anonimização. Uma instalação que atualiza e não mexe em nada continua com os textos e os prazos de hoje.
+
+> **Situação:** a #482 está implementada: os textos ficam no banco, em versões, sem nenhuma mudança no que o site mostra. A #483 também: o prazo vem de `CONTACT_RETENTION_MONTHS`, com a carência e os avisos das §§4 e 5. A #484 completa a emenda: o dono edita os textos em Configurações → Termos e privacidade.
+
+### 1. Quem responde pelos termos
+
+- **O dono da instalação** é o controlador e responde pelos termos, pela base legal e pelo prazo que escolhe. Cabe ao corretor ou à imobiliária consultar um advogado.
+- **O texto inicial do projeto é um ponto de partida, não orientação jurídica.** A tela de edição diz isso num aviso fixo.
+- **O projeto não fixa a base legal.** A coluna da tabela do item 1 descreve o que o texto inicial declara. Qualquer que seja a base, a caixa continua obrigatória no formulário: sem ela, nada é gravado.
+- **Só o dono edita.** Assistente e corretor recebem a resposta de página inexistente.
+
+### 2. Textos cobertos
+
+| Termo (`kind`) | Onde aparece | Texto inicial | Campo do prazo |
+| --- | --- | --- | --- |
+| Consentimento do pedido do anúncio (`contact`) | caixa do formulário do anúncio | `contact-v2`: "Autorizo o uso do meu nome, telefone e e-mail (se informado) só para o contato sobre este imóvel. Os dados são apagados {prazo} depois do atendimento." | obrigatório |
+| Consentimento do alerta de imóvel novo (`alert`) | caixa do alerta, na busca sem resultado | `alert-v1`: "Quero receber por e-mail os imóveis novos com estes critérios. Posso cancelar a qualquer momento pelo link do próprio e-mail." | não se aplica: o alerta fica até o descadastro |
+| Consentimento do proprietário pelo site (`owner-lead`) | caixa de "Anuncie seu imóvel" | `owner-lead-v1`: "Autorizo o uso do meu nome, telefone e e-mail (se informado) só para o contato sobre este imóvel. Se ele não for cadastrado para anúncio, os dados são apagados {prazo} depois do atendimento." | obrigatório |
+| Aviso de privacidade (`privacy`) | página `/privacidade` | `privacy-v1`: o conteúdo atual da página | obrigatório |
+
+- **Campos.** O sistema preenche `{prazo}` com o prazo em vigor, número e unidade ("6 meses"). Nos consentimentos, é o único campo. A página `/privacidade` tem também o nome comercial, o CRECI, os contatos e o prazo do alerta não confirmado. Com o padrão, o resultado é igual ao texto de hoje.
+- **Texto e prazo andam juntos.** Um texto vazio, ou sem o campo do prazo onde ele é obrigatório, não é publicado.
+- **Formato.** O consentimento é uma frase curta, com limite de tamanho, em texto puro. A página aceita títulos de seção, parágrafos, listas, negrito e links, sem HTML livre. O servidor escapa o texto e confere o destino dos links.
+- **Fora da edição.** O aceite da lista pública de imobiliárias (`agency-directory-v1`) é dado pelo próprio dono a quem opera o serviço ([ADR-025](adr-025-lista-publica-de-imobiliarias.md)) e continua fixo. O cliente da demanda continua como questão em aberto no [ADR-013](adr-013-demandas-de-compra-ou-aluguel.md#riscos).
+
+### 3. Versões e prova do aceite
+
+- **Tabela própria**, com o tipo, o identificador da versão, o texto com os campos, a origem (projeto ou dono), a versão do projeto que serviu de base, a data e quem publicou. O par tipo e versão é único.
+- **Versão publicada não muda nem é apagada.** Publicar cria outra. Os termos não são dados pessoais de terceiros e não têm prazo de guarda.
+- **Identificadores.** Os do projeto continuam os atuais (`contact-v1`, `contact-v2`, `alert-v1`, `owner-lead-v1`), e a página começa em `privacy-v1`. Os do dono levam `-local-` e um número (`contact-local-1`), para nunca coincidir com uma versão futura do projeto. Cabem nos 20 caracteres de `consent_version`. A `contact-v1` entra só como histórico, porque há registros que a aceitaram.
+- **Versão em vigor.** Há uma por tipo. Enquanto o dono não edita, é a mais nova do projeto. Depois que ele publica, é a dele, e uma atualização do sistema não a troca: o dono recebe uma pendência para comparar com o texto inicial novo. "Voltar ao texto inicial" volta a seguir o projeto.
+- **O que o registro guarda.** A linha do contato, do pedido do proprietário e do alerta guarda a versão aceita e o momento, como hoje. A do contato guarda também o **prazo em meses** que o texto mostrava. O texto da versão com esse prazo é exatamente o que a pessoa leu, e o painel o mostra assim na tela do contato. Os alertas não têm tela própria: cada versão mostra o texto e quantos registros a aceitaram, sem o e-mail de ninguém. Por isso os consentimentos não têm outro campo: o nome comercial, por exemplo, pode mudar depois.
+- **Aceite do que foi mostrado.** O formulário leva a versão e o prazo que mostrou. Se um dos dois mudou antes do envio, a página volta com os dados digitados, o texto novo e a caixa desmarcada, e nada é gravado.
+- **Pedido repetido em 24 horas** (item 7): é um aceite novo, então a linha passa a ter a versão, o prazo e o momento dele.
+- **Quem já está cadastrado** mantém a versão que aceitou. Avisar essas pessoas quando o termo muda fica a critério do dono, e a tela lembra disso. O sistema não envia aviso sozinho.
+- **Exportação e mudança de hospedagem.** Os termos entram na exportação aberta ([ADR-012](adr-012-exportacao-e-importacao-dos-dados.md#4-o-que-vai-e-o-que-fica)) e, com o resto do banco, no pacote de mudança ([ADR-027](adr-027-pacote-de-mudanca-de-hospedagem.md)). Na importação aditiva, um termo do dono recebe um número novo se o identificador já existir com outro texto, e só entra em vigor se o dono marcar a opção de substituir a identidade do site.
+
+### 4. Prazos de guarda
+
+Uma variável só, `CONTACT_RETENTION_MONTHS`, vale para os casos que hoje usam o mesmo prazo:
+
+| Dado | Prazo | Padrão | Limites |
+| --- | --- | --- | --- |
+| Contato do interessado, depois do encerramento | `CONTACT_RETENTION_MONTHS` | 6 meses | 6 a 60 meses |
+| Contato aberto sem nenhuma alteração | `CONTACT_RETENTION_MONTHS` | 6 meses | 6 a 60 meses |
+| Proprietário pelo site que não virou imóvel | `CONTACT_RETENTION_MONTHS` | 6 meses | 6 a 60 meses |
+| Visita com nome avulso, depois da data | `CONTACT_RETENTION_MONTHS` | 6 meses | 6 a 60 meses |
+| Alerta não confirmado | fixo | 7 dias | — |
+| Alerta confirmado | fixo | até o descadastro | — |
+| Proprietário de imóvel do painel | fixo | enquanto o imóvel existir, ou até "Apagar dados do proprietário" | — |
+
+Os demais prazos técnicos (links, chaves, janelas de repetição e limites) também continuam fixos.
+
+- **Valor.** Número inteiro de meses, lido na inicialização. Ausente ou vazia, a variável vale 6.
+- **Valor inválido ou fora dos limites** não impede o site de subir: vale o padrão, com registro no log e uma pendência para o dono. Se isso encurta o prazo que valia, segue a regra da redução (§5), então um erro de digitação não apaga nada na hora.
+- **Só para leitura no painel.** Configurações mostra os prazos em vigor.
+- **Um valor só em todo lugar.** A limpeza, as consultas do painel, os termos e as demais telas e e-mails que citam o prazo leem do mesmo lugar. A tela de um registro mostra o prazo dele (§5).
+
+### 5. Quando o prazo muda
+
+O site guarda no banco o prazo que a limpeza aplica, para perceber a mudança na inicialização. O contato e a visita guardam o prazo que valia quando o dado entrou. As linhas que já existem recebem 6 meses, o prazo que todas as versões até aqui prometeram.
+
+**A limpeza e as consultas usam, em cada registro, o menor entre o prazo dele e o prazo aplicado.**
+
+- **Aumento.** Vale para os registros novos. Quem aceitou "6 meses" continua sendo apagado em 6 meses, porque foi isso que o texto prometeu. A tela de Configurações explica a diferença.
+- **Redução.** Vale para todos, depois de uma **carência de 30 dias**:
+  - os termos mostram o prazo novo na hora, e os registros novos já o seguem;
+  - para os registros antigos, o prazo aplicado continua o anterior durante a carência. O que venceria só por causa da mudança segue visível e não é apagado; o que vence pelo prazo anterior sai normalmente;
+  - uma pendência do dono diz o prazo antigo, o novo, a data em que a limpeza passa a valer e quantos registros ela vai apagar;
+  - terminada a carência, o prazo aplicado passa a ser o novo, e a limpeza seguinte apaga de uma vez o que venceu. Isso não tem volta.
+- **Outra mudança durante a carência.** Se o valor volta ao prazo aplicado ou o supera, a redução é cancelada e nada é apagado por ela. Se continua menor, os 30 dias recomeçam.
+- **Exclusão a pedido** (item 4) não espera a carência.
+
+Assim, nenhum registro fica além do prazo que o texto aceito prometeu. Depois de uma redução, ele pode sair antes. Durante a carência, `/privacidade` já mostra o prazo novo, e um registro antigo pode passar dele por até 30 dias, sempre dentro do prazo que valia quando o dado entrou.
+
+### 6. Um caso novo de guarda de dados
+
+A issue que cria o caso começa por uma emenda a este ADR, com a linha dele nas tabelas do item 1, do item 3 e das §§2 e 4 desta emenda. Depois, acrescenta, sem mudar o mecanismo:
+
+1. **O próprio termo:** um tipo novo com o texto inicial, gravado como a primeira versão. Ele aparece sozinho na tela de edição.
+2. **O próprio prazo:** uma variável `<CASO>_RETENTION_MONTHS`, com padrão, limites, a mesma validação e a mesma carência, ou um prazo fixo, com o motivo. O caso não reaproveita `CONTACT_RETENTION_MONTHS`: cada termo promete o prazo do próprio caso.
+3. **A própria seção em `/privacidade`,** numa versão nova do texto inicial, com uma âncora própria no título (`{#caso}`), que é o que identifica a seção. Se o dono já editou a página, a seção nova aparece no fim dela até ele publicar uma versão a partir desse texto. O campo de edição já abre com ela, e marcar o texto como comparado não a tira do site. O formulário nunca coleta um dado que o aviso não descreve.
+4. **O caso no teste-sentinela** (item 8) e os testes do prazo e da carência.
+
+**Trade-offs:** o projeto deixa de garantir o conteúdo dos termos, e um dono pode publicar um texto ruim. O prazo pode chegar a 60 meses, com mais dado pessoal guardado por mais tempo. Os registros de uma mesma instalação podem ter prazos diferentes. A mudança de prazo exige acesso às variáveis da hospedagem e um reinício.
+
+---
+
 ## Alternativas consideradas
 
 ### A — Captcha de terceiros — *rejeitada porque* exige liberar a CSP, envia dados do visitante a outro provedor e piora a acessibilidade. Isca, tempo mínimo e limites resolvem o volume esperado de um site de corretor.
@@ -194,13 +295,25 @@ O item 8 tratava só do e-mail ao **titular**. O pedido novo passa a gerar tamb�
 
 ### C — Token aleatório guardado como hash para cada link — *rejeitada porque* cada e-mail ao titular precisa do link, o que exigiria uma tabela de tokens e uma escrita por envio. O HMAC sem estado dá o mesmo efeito, e o uso único vem do próprio registro.
 
-### D — Prazo de guarda configurável pelo dono — *rejeitada porque* o texto do consentimento promete um prazo, e um prazo longo sem base legal transfere ao corretor uma decisão jurídica. Seis meses cobrem o atendimento e o retorno.
+### D — Prazo de guarda configurável pelo dono — *rejeitada porque* o texto do consentimento promete um prazo, e um prazo longo sem base legal transfere ao corretor uma decisão jurídica. Seis meses cobrem o atendimento e o retorno. *Revista em 2026-12-26 pela [emenda da #481](#emenda--termos-editáveis-e-prazos-por-variável-de-ambiente-481): o prazo passa a ser definido por variável de ambiente, e o texto mostra sempre o prazo em vigor. O prazo editável no painel continua rejeitado (alternativa H).*
 
 ### E — Cifrar no banco nome, telefone e e-mail — *rejeitada por ora porque* a chave fica no mesmo servidor (o `AUTH_SECRET`), então não protege de quem invade a aplicação, e impede busca e ordenação no banco. O acesso ao banco é a fronteira; a chave da agenda, que é um segredo, é cifrada.
 
 ### F — Guardar o IP para bloquear spam — *rejeitada porque* o IP é dado pessoal, guardá-lo contraria o [ADR-008](adr-008-identidade-visual.md), e a contagem em memória basta para a janela do limite.
 
 ### G — Exclusão só a pedido, feita pelo dono — *rejeitada porque* deixa o titular dependente da resposta do corretor. O link do e-mail resolve sem login; o "Apagar agora" do painel cobre quem pede por outro canal.
+
+As alternativas H a L são da emenda de 2026-12-26 (#481).
+
+### H — Prazo de guarda editável no painel — *rejeitada porque* reduzir o prazo apaga dados de uma vez e sem volta, e um campo de tela torna isso fácil demais. A variável de ambiente separa essa escolha do uso diário do painel, que mostra o prazo só para leitura.
+
+### I — Termos fixos, com a base legal escolhida pelo projeto — *rejeitada porque* o controlador é o dono da instalação. O projeto não conhece o negócio dele, não presta orientação jurídica e não responde pelo que cada um promete ao titular.
+
+### J — Uma variável de prazo para cada formulário — *rejeitada porque* o contato, o pedido do proprietário e a visita são o mesmo atendimento e hoje usam o mesmo prazo. Três valores confundiriam quem instala e o texto de `/privacidade`.
+
+### K — Aplicar o prazo aumentado aos registros antigos — *rejeitada porque* guardaria o dado além do que a pessoa aceitou. Gravar o prazo no registro custa uma coluna e mantém a prova completa.
+
+### L — Apagar na hora o que vence com a redução — *rejeitada porque* um valor digitado errado, ou esquecido numa mudança de hospedagem, apagaria atendimentos sem chance de correção.
 
 ---
 
@@ -238,6 +351,11 @@ O item 8 tratava só do e-mail ao **titular**. O pedido novo passa a gerar tamb�
 | #232 | aviso de contato novo por e-mail a quem atende, sem dado do titular, e a preferência `contact_alert_preferences` ([emenda](#emenda--aviso-de-contato-novo-a-quem-atende-232)) |
 | #234 | o mesmo aviso como notificação no celular, sem dado do titular ([ADR-022](adr-022-avisos-no-celular.md)) |
 | #152, #154, #155, #174, #177 | só contagens; acrescentam o próprio caso ao teste-sentinela |
+| #482 | tabela dos termos em versões, com os textos de hoje como versões iniciais, e o aceite do que foi mostrado ([emenda, §3](#3-versões-e-prova-do-aceite)) |
+| #483 | `CONTACT_RETENTION_MONTHS`, prazo gravado no registro, carência e pendências ([emenda, §4](#4-prazos-de-guarda) e [§5](#5-quando-o-prazo-muda)) |
+| #484 | tela "Termos e privacidade", só para o dono ([emenda, §2](#2-textos-cobertos)) |
+
+A #482 e a #483 são independentes. A que entrar primeiro preenche `{prazo}` com o valor que existir (a constante ou a variável), e a segunda liga as duas partes. A #484 vem depois delas.
 
 As regras normativas estão no [blueprint backend](../../architecture/blueprint/blueprint-backend.yaml) (`personal_data`) e no [handbook backend](../../architecture/handbook/handbook-backend.md#11-dados-pessoais-de-terceiros-adr-011), com o checklist em [§7](../../architecture/handbook/handbook-backend.md#7-checklist-de-segurança).
 
@@ -249,4 +367,6 @@ As regras normativas estão no [blueprint backend](../../architecture/blueprint/
 - **Conversa fora do sistema:** o que o interessado manda pelo WhatsApp fica no celular do corretor, fora deste ADR. O aviso de privacidade diz que o site só responde pelo que guarda.
 - **Obrigações do corretor:** registros exigidos do corretor por conselho de classe ou por normas de prevenção à lavagem de dinheiro não são papel do painel. O corretor os guarda por conta própria.
 - **Reidentificação de linhas anonimizadas:** num site com poucos contatos, dia, imóvel e origem podem sugerir quem pediu. A linha não guarda hora, e as telas só a mostram em contagens.
+- **Prazo escrito à mão (#481):** o dono pode publicar um texto com o campo do prazo e, ao lado, outro número. O campo obrigatório reduz o risco, mas não o elimina; a revisão do texto cabe a ele.
+- **Página editada que envelhece (#481):** a versão do dono não acompanha uma mudança no que o sistema guarda. A pendência para comparar com o texto inicial novo e a seção acrescentada no fim ([emenda, §6](#6-um-caso-novo-de-guarda-de-dados)) limitam isso.
 - **Este ADR não é parecer jurídico.** Ele traduz a LGPD em regras de produto para o caso comum; o controlador continua responsável pelo uso que faz dos dados.

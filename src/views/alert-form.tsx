@@ -1,5 +1,6 @@
-import { ALERT_CONSENT_TEXT, type AlertFormErrors, unsavedFilterLabels } from "../alerts/model.js";
+import { type AlertFormErrors, unsavedFilterLabels } from "../alerts/model.js";
 import { HONEYPOT_FIELD } from "../contacts/form-guard.js";
+import type { ShownConsent } from "../terms/terms.js";
 import { CsrfField } from "./forms.js";
 import { Icon } from "./icons.js";
 
@@ -22,6 +23,8 @@ export type AlertFormState =
       csrf: string;
       /** Carimbo de horário assinado (src/contacts/form-guard.ts). */
       stamp: string;
+      /** Texto da caixa de aceite, em vigor (src/terms/terms.ts). */
+      consent: ShownConsent;
       search: AlertSearchFields;
       /** Critérios em palavras (criteriaLabels). */
       criteria: string[];
@@ -116,6 +119,7 @@ export function AlertBlock({
         )}
         <CsrfField token={state.csrf} />
         <input type="hidden" name="t" value={state.stamp} />
+        <input type="hidden" name="termo" value={state.consent.token} />
         <input type="hidden" name="finalidade" value={search.finalidade} />
         <input type="hidden" name="tipo" value={search.tipo} />
         <input type="hidden" name="local" value={search.local} />
@@ -182,7 +186,7 @@ export function AlertBlock({
               aria-describedby={errors.consent ? "alerta-consent-erro" : undefined}
             />
             <span>
-              <span>{ALERT_CONSENT_TEXT}</span> <a href="/privacidade#alerta">Privacidade</a>
+              <span safe>{state.consent.text}</span> <a href="/privacidade#alerta">Privacidade</a>
             </span>
           </label>
           <FieldError id="alerta-consent-erro" message={errors.consent} />

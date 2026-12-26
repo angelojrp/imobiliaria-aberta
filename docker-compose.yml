@@ -20,7 +20,7 @@ name: imobiliaria-aberta
 
 services:
   app:
-    image: ghcr.io/angelojrp/imobiliaria-aberta:0.15.0 # x-release-please-version
+    image: ghcr.io/angelojrp/imobiliaria-aberta:0.16.0 # x-release-please-version
     restart: unless-stopped
     environment:
       BASE_URL: https://${DOMAIN:?defina DOMAIN, o domínio do site}
@@ -65,7 +65,7 @@ services:
   #
   # Depois, docker compose up -d. Sem COMPOSE_PROFILES, este serviço não existe.
   scheduler:
-    image: ghcr.io/angelojrp/imobiliaria-aberta:0.15.0 # x-release-please-version
+    image: ghcr.io/angelojrp/imobiliaria-aberta:0.16.0 # x-release-please-version
     profiles: [tarefas]
     restart: unless-stopped
     # Pela rede interna, sem passar pelo proxy.

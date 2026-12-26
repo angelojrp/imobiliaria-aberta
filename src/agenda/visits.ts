@@ -27,7 +27,6 @@ import {
   contactPhones,
   findContact,
   isListingContact,
-  retentionCutoff,
 } from "../contacts/contacts.js";
 import type { Database } from "../db/client.js";
 import {
@@ -39,6 +38,7 @@ import {
   users,
   visits,
 } from "../db/schema.js";
+import { recordMonths, retentionCutoff, retentionInForce } from "../retention/settings.js";
 import {
   addDays,
   brasiliaToDate,
@@ -52,7 +52,7 @@ import {
  * Visitas da agenda (#169) e as regras do ADR-011: quem vê (dono e assistente,
  * todas; o corretor, as dos imóveis que mantém e as que ele faz), o nome do
  * interessado só enquanto o contato está no prazo, e a limpeza do nome avulso
- * 6 meses depois da visita. Nenhuma consulta pública passa por aqui, exceto a
+ * depois do prazo de guarda. Nenhuma consulta pública passa por aqui, exceto a
  * assinatura com chave (src/agenda/feeds.ts), que lê só o mínimo.
  */
 
@@ -66,16 +66,12 @@ function accessFilter(actor: CatalogActor): SQL | undefined {
   return or(managed, eq(visits.agentUserId, actor.userId));
 }
 
-/** Nome que a visita pode mostrar: o do contato no prazo ou o avulso até 6 meses depois da visita. */
-function visibleName(
-  row: { contactId: string | null; contactName: string | null; guestName: string | null },
-  startsAt: Date,
-  now: Date,
-): string | null {
-  if (row.contactId !== null) return row.contactName;
-  if (startsAt < retentionCutoff(now)) return null;
-  return row.guestName;
-}
+/** Prazo de uma visita com nome avulso, em meses: o menor entre o dela e o aplicado (ADR-011). */
+const visitMonths = (applied?: number) => recordMonths("contact", visits.retentionMonths, applied);
+
+/** Nome avulso que a visita ainda pode mostrar; null depois do prazo, contado da data dela. */
+export const activeGuestName = (now: Date): SQL<string | null> =>
+  sql`case when ${visits.startsAt} >= ${retentionCutoff(now, visitMonths())} then ${visits.guestName} end`;
 
 /** Visita de uma lista ou do detalhe. */
 export interface VisitSummary {
@@ -94,9 +90,11 @@ export interface VisitSummary {
   /** Retorno registrado; null se não houver ou se já foi apagado. */
   feedback: string | null;
   sequence: number;
+  /** Meses até o nome avulso ser apagado, depois da data da visita. */
+  retentionMonths: number;
 }
 
-const summaryColumns = {
+const summaryColumns = (now: Date) => ({
   id: visits.id,
   startsAt: visits.startsAt,
   status: visits.status,
@@ -104,12 +102,13 @@ const summaryColumns = {
   propertyTitle: properties.title,
   contactId: visits.contactId,
   contactName: contacts.name,
-  guestName: visits.guestName,
+  guestName: activeGuestName(now),
   agentUserId: visits.agentUserId,
   agentName: users.name,
   feedback: visits.feedback,
   sequence: visits.sequence,
-};
+  retentionMonths: visitMonths(),
+});
 
 type SummaryRow = Omit<VisitSummary, "name"> & {
   contactName: string | null;
@@ -118,16 +117,16 @@ type SummaryRow = Omit<VisitSummary, "name"> & {
 
 function baseQuery(db: Database, now: Date) {
   return db
-    .select(summaryColumns)
+    .select(summaryColumns(now))
     .from(visits)
     .innerJoin(properties, eq(visits.propertyId, properties.id))
     .leftJoin(contacts, and(eq(visits.contactId, contacts.id), activeContact(now)))
     .leftJoin(users, eq(visits.agentUserId, users.id));
 }
 
-function toSummary(row: SummaryRow, now: Date): VisitSummary {
+function toSummary(row: SummaryRow): VisitSummary {
   const { contactName, guestName, ...rest } = row;
-  const name = visibleName({ contactId: row.contactId, contactName, guestName }, row.startsAt, now);
+  const name = row.contactId !== null ? contactName : guestName;
   // Sem nome, o retorno também não aparece: ele fala do interessado.
   return { ...rest, name, feedback: name === null ? null : row.feedback };
 }
@@ -143,7 +142,7 @@ export async function listVisits(
   const rows = await baseQuery(db, now)
     .where(and(gte(visits.startsAt, from), lt(visits.startsAt, to), accessFilter(actor)))
     .orderBy(asc(visits.startsAt), asc(visits.id));
-  return rows.map((row) => toSummary(row, now));
+  return rows.map(toSummary);
 }
 
 /** Visita do dia, com o telefone do contato quando o ator vê o contato. */
@@ -185,7 +184,7 @@ export async function findVisit(
   const [row] = await baseQuery(db, now)
     .where(and(eq(visits.id, id), accessFilter(actor)))
     .limit(1);
-  return row ? toSummary(row, now) : null;
+  return row ? toSummary(row) : null;
 }
 
 /** Visita que já ocupa o horário: outra, do mesmo usuário, não cancelada, a menos de uma hora. */
@@ -408,6 +407,7 @@ export async function createVisit(
   await db.transaction(async (tx) => {
     await tx.insert(visits).values({
       id,
+      retentionMonths: await retentionInForce(tx, "contact"),
       propertyId: draft.propertyId,
       contactId: draft.contactId,
       guestName: draft.guestName,
@@ -502,25 +502,24 @@ function dayOf(date: Date): Date {
   return new Date(Date.UTC(date.getUTCFullYear(), date.getUTCMonth(), date.getUTCDate()));
 }
 
+/** Visita sem contato que ainda guarda o nome avulso ou o retorno. */
+const withGuestData = and(
+  isNull(visits.contactId),
+  isNull(visits.anonymizedAt),
+  or(isNotNull(visits.guestName), isNotNull(visits.feedback)),
+);
+
 /**
- * Aplica o prazo das visitas (ADR-011 §3), idempotente: 6 meses depois da
+ * Aplica o prazo das visitas (ADR-011 §3), idempotente: vencido o prazo desde a
  * data, a visita com nome avulso perde o nome e o retorno. A visita fica para
  * as contagens (dia, hora, imóvel, corretor e situação). A visita ligada a um
  * contato segue o prazo do contato (purgeExpiredContacts). Devolve quantas mudaram.
  */
 export async function purgeExpiredVisits(db: Database, now: Date = new Date()): Promise<number> {
-  const cutoff = retentionCutoff(now);
   const expired = await db
     .select({ id: visits.id })
     .from(visits)
-    .where(
-      and(
-        isNull(visits.contactId),
-        isNull(visits.anonymizedAt),
-        lt(visits.startsAt, cutoff),
-        or(isNotNull(visits.guestName), isNotNull(visits.feedback)),
-      ),
-    );
+    .where(and(withGuestData, lt(visits.startsAt, retentionCutoff(now, visitMonths()))));
   for (const row of expired) {
     await db
       .update(visits)
@@ -528,6 +527,25 @@ export async function purgeExpiredVisits(db: Database, now: Date = new Date()): 
       .where(eq(visits.id, row.id));
   }
   return expired.length;
+}
+
+/** Visitas que perdem o nome em `at` só porque o prazo aplicado passou a `months`. */
+export async function countVisitsErasedByReduction(
+  db: Database,
+  months: number,
+  at: Date,
+): Promise<number> {
+  const [row] = await db
+    .select({ total: count() })
+    .from(visits)
+    .where(
+      and(
+        withGuestData,
+        gte(visits.startsAt, retentionCutoff(at, visitMonths())),
+        lt(visits.startsAt, retentionCutoff(at, visitMonths(months))),
+      ),
+    );
+  return row?.total ?? 0;
 }
 
 /**

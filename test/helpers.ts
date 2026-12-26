@@ -15,7 +15,6 @@ import { createNeighborhood, listNeighborhoods } from "../src/catalog/neighborho
 import { findCity } from "../src/catalog/places.js";
 import { type Config, loadConfig } from "../src/config.js";
 import type { GlobalCap } from "../src/contacts/form-guard.js";
-import { CONSENT_VERSION } from "../src/contacts/model.js";
 import { createDb, type Database } from "../src/db/client.js";
 import {
   accounts,
@@ -41,9 +40,27 @@ import type { MediaStorage } from "../src/media/storage.js";
 import type { safeFetchJson, safePostJson } from "../src/net/safe-fetch.js";
 import type { NewsPublicKeys } from "../src/news/trust.js";
 import type { PushTransport } from "../src/push/service.js";
+import type { Acceptance } from "../src/terms/terms.js";
 
 export const TEST_BASE_URL = "https://imobiliaria-exemplo.test";
 export const TEST_INSTALL_CODE = "codigo-de-teste-9876";
+
+/** Versão em vigor da autorização do pedido do anúncio, para as linhas montadas à mão. */
+export const CONSENT_VERSION = "contact-v2";
+
+/** Aceite pronto, para gravar um pedido ou um alerta sem passar pelo formulário. */
+export const accepted = (
+  consentVersion = CONSENT_VERSION,
+  consentAt = new Date(),
+  retentionMonths = 6,
+): Acceptance => ({ consentVersion, consentAt, retentionMonths });
+
+/** Campo oculto `termo` da página: a versão e o prazo do termo mostrado (#482). */
+export function termFrom(html: string): string {
+  const match = html.match(/name="termo" value="([^"]+)"/);
+  if (!match?.[1]) throw new Error("Página sem o termo do formulário.");
+  return match[1];
+}
 
 export function testDatabaseUrl(): string {
   const url = process.env.TEST_DATABASE_URL;
@@ -178,6 +195,8 @@ export async function createTestApp(
     // Sem lista pública de imobiliárias; os testes dela passam o endereço do serviço.
     AGENCY_DIRECTORY_URL: "",
     INSTALL_METHOD: undefined,
+    // Prazo de guarda padrão; os testes da mudança de prazo passam o valor (#483).
+    CONTACT_RETENTION_MONTHS: undefined,
     // Sem SMTP_* do ambiente: cada teste diz se a hospedagem define o e-mail de envio.
     SMTP_HOST: undefined,
     SMTP_USER: undefined,

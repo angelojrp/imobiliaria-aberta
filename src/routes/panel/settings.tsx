@@ -1,10 +1,15 @@
 import type { FastifyInstance } from "fastify";
+import type { Database } from "../../db/client.js";
+import type { RetentionCase } from "../../retention/model.js";
+import { loadRetentionOverview, retentionNotices } from "../../retention/overview.js";
 import type { SiteSettings } from "../../site/settings.js";
 import { DIRECTORY_PANEL_PATH } from "../../views/agency-directory.js";
 import { Icon, type IconName } from "../../views/icons.js";
 import { PanelHead, PanelPage, panelShell } from "../../views/panel.js";
+import { RETENTION_PATH, RetentionSettings } from "../../views/retention.js";
 import { SOCIAL_PANEL_PATH } from "../../views/social.js";
 import { TASKS_PANEL_PATH } from "../../views/tasks.js";
+import { TERMS_PATH } from "../../views/terms.js";
 import { requireOwner } from "./context.js";
 
 /** Ajustes do dono, com uma frase sobre cada destino. */
@@ -70,6 +75,18 @@ const SETTINGS: readonly SettingsItem[] = [
     text: "Cópia dos dados e das fotos",
   },
   {
+    href: TERMS_PATH,
+    icon: "shield",
+    label: "Termos e privacidade",
+    text: "Textos de autorização dos formulários e a página de privacidade",
+  },
+  {
+    href: RETENTION_PATH,
+    icon: "clock",
+    label: "Prazos de guarda",
+    text: "Quando o site apaga os dados de contatos e visitas",
+  },
+  {
     href: "/painel/estatisticas-anonimas",
     icon: "chart",
     label: "Estatísticas anônimas",
@@ -88,7 +105,17 @@ const DIRECTORY_ITEM: SettingsItem = {
 /** Página Configurações (/painel/configuracoes, #249), só do dono: leva a cada ajuste. */
 export async function settingsPanelRoutes(
   app: FastifyInstance,
-  { site, directory }: { site: SiteSettings; directory: boolean },
+  {
+    db,
+    site,
+    directory,
+    invalidRetention,
+  }: {
+    db: Database;
+    site: SiteSettings;
+    directory: boolean;
+    invalidRetention: readonly RetentionCase[];
+  },
 ): Promise<void> {
   app.addHook("onRequest", requireOwner);
   const items = directory ? [...SETTINGS, DIRECTORY_ITEM] : SETTINGS;
@@ -113,6 +140,25 @@ export async function settingsPanelRoutes(
             </li>
           ))}
         </ul>
+      </PanelPage>
+    );
+    return reply.type("text/html; charset=utf-8").send(html);
+  });
+
+  // Prazos de guarda (#483): só para leitura. Quem os define é a variável de ambiente.
+  app.get("/prazos", async (request, reply) => {
+    const [identity, overview] = await Promise.all([
+      site.identity(),
+      loadRetentionOverview(db, invalidRetention, new Date()),
+    ]);
+    const shell = panelShell(request, reply, identity.name);
+    const html = await (
+      <PanelPage shell={shell} title="Prazos de guarda" current="configuracoes">
+        <PanelHead
+          title="Prazos de guarda"
+          back={{ href: "/painel/configuracoes", label: "Configurações" }}
+        />
+        <RetentionSettings overview={overview} notices={retentionNotices(overview)} />
       </PanelPage>
     );
     return reply.type("text/html; charset=utf-8").send(html);

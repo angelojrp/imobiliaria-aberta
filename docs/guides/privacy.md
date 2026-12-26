@@ -4,6 +4,8 @@ Este guia é para o dono do site. Ele lista cada comunicação do site com servi
 
 As variáveis citadas aqui são definidas no painel da hospedagem, como as do [roteiro de instalação](installation.md#4-defina-as-variáveis-de-ambiente). Depois de mudar uma variável, reinicie a aplicação.
 
+Os dados que as pessoas deixam nos formulários do seu site ficam só no seu banco. Quem responde por eles e por quanto tempo eles ficam está em [Termos e prazos de guarda](#termos-e-prazos-de-guarda), no fim do guia.
+
 ## Resumo
 
 | Comunicação | Sentido | Ligada sem você escolher? | O que sai do site | Como desligar |
@@ -139,3 +141,41 @@ A exportação dos dados ([ADR-012](../adr/adr-012-exportacao-e-importacao-dos-d
 - **Separação das estatísticas anônimas:** o serviço do projeto pode receber as duas, em tabelas separadas e sem nada que ligue uma à outra. O seu site nunca manda as duas com menos de uma hora de intervalo, e o id das estatísticas não aparece na lista.
 
 A exportação dos dados não leva o aceite, e um site em outro endereço pergunta de novo.
+
+## Termos e prazos de guarda
+
+Quem pede uma visita, cria um alerta ou oferece um imóvel deixa dados pessoais no seu site. **Você decide o que é feito com eles e responde por isso** (é o controlador, na Lei Geral de Proteção de Dados). A regra está no [ADR-011](../adr/adr-011-dados-pessoais-de-terceiros.md).
+
+- **Textos:** cada formulário mostra um texto de autorização ao lado da caixa de aceite, e a página `/privacidade` explica o que o site guarda. O site grava qual versão do texto a pessoa aceitou e quando.
+- **Os textos que vêm com o sistema são um ponto de partida, não orientação jurídica.** Consulte um advogado para saber se eles servem ao seu negócio. Você pode [mudar cada um pelo painel](#mudar-os-textos).
+- **O que a pessoa aceitou:** a página de cada contato, em **Painel → Contatos**, mostra o texto exato que ela leu, com a data.
+- **Contatos, pedidos de proprietários e visitas:** nome, telefone, e-mail e mensagem são apagados 6 meses depois do fim do atendimento, ou depois de 6 meses sem nenhuma alteração. Na visita marcada só com um nome, o nome sai 6 meses depois da data. Esse prazo [pode mudar](#mudar-o-prazo-de-guarda).
+- **Alertas de imóvel novo:** o que não foi confirmado sai em 7 dias. O confirmado fica até a pessoa cancelar.
+- **Proprietário de imóvel do painel:** fica enquanto o imóvel existir, ou até você usar "Apagar dados do proprietário".
+- **A pedido:** use "Apagar agora" no painel a qualquer momento. Os e-mails enviados à pessoa também trazem um link para ela mesma apagar.
+
+### Mudar os textos
+
+Os textos ficam em **Painel → Configurações → Termos e privacidade**, só para o dono: a autorização do pedido do anúncio, a do alerta de imóvel novo, a do pedido do proprietário e a página `/privacidade`.
+
+1. Toque em **Editar** no texto que quer mudar.
+2. Escreva. A autorização é uma frase curta, de até 500 caracteres, porque fica ao lado da caixa de aceite. A página de privacidade aceita títulos, listas, negrito e links, com as marcas explicadas na tela.
+3. Toque em **Ver como fica** para conferir. Nada é publicado nesse passo.
+4. Toque em **Publicar**. O site mostra o texto novo na hora.
+
+- **Campos entre chaves:** onde está `{prazo}`, o site escreve o prazo de guarda em vigor, como "6 meses". Mantenha esse campo: sem ele, o texto que promete um prazo não é publicado. Não escreva o número à mão, porque ele não acompanha uma mudança do prazo. Na página de privacidade, há campos também para o nome, o CRECI e os contatos.
+- **Quem já deixou os dados** continua com o texto que aceitou. O site não avisa essas pessoas da mudança. Veja com o seu advogado se você precisa avisar.
+- **Versões:** cada publicação vira uma versão, e nenhuma é apagada. A tela compara o texto em vigor com o anterior, ou com qualquer outro, e diz quantos registros aceitaram cada um. Os alertas de imóvel novo entram nessa conta.
+- **Voltar ao texto inicial:** o site volta a mostrar o texto que vem com o sistema. O seu continua guardado, e você pode publicá-lo de novo.
+- **Quando uma atualização traz um texto inicial novo:** se você nunca editou, o site passa a usá-lo. Se editou, o seu continua, e o Início pede para comparar os dois. Se o sistema passar a guardar um dado novo, a seção que o explica aparece no fim da sua página de privacidade até você publicar um texto a partir dela.
+
+### Mudar o prazo de guarda
+
+Os 6 meses são o padrão. Para usar outro prazo, crie a variável `CONTACT_RETENTION_MONTHS` na hospedagem, com um número inteiro de 6 a 60 (meses), e reinicie o site. Ela vale para os contatos, os pedidos de proprietários e as visitas. Os outros prazos são fixos.
+
+O prazo em vigor fica em **Painel → Configurações → Prazos de guarda**, só para o dono e só para leitura. Os textos de autorização e a página `/privacidade` mostram o mesmo número.
+
+- **Prazo maior:** vale só para quem deixar os dados depois da mudança. Quem já aceitou "6 meses" continua sendo apagado em 6 meses, porque foi isso que o texto prometeu.
+- **Prazo menor:** vale na hora para os registros novos. Os antigos ficam no prazo anterior por mais 30 dias. Nesse tempo, o Início e o resumo semanal mostram ao dono a data e quantos registros vão ser apagados.
+- **Desistiu de diminuir?** Volte a variável ao valor anterior e reinicie o site antes dessa data. Nada é apagado por causa da mudança. Depois da data, **o que foi apagado não volta**.
+- **Valor errado** (por exemplo, `3` ou `doze`): o site continua no ar, usa os 6 meses e avisa o dono. Se o prazo de antes era maior, os 30 dias também valem.

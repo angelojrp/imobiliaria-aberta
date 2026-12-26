@@ -9,6 +9,7 @@ import {
 } from "../agenda/model.js";
 import type { AgentChoice, PropertyChoice, VisitConflict, VisitSummary } from "../agenda/visits.js";
 import { CONTACT_KIND_LABELS, type ContactKind } from "../contacts/model.js";
+import { monthsLabel } from "../terms/model.js";
 import { CsrfField } from "./forms.js";
 import { Icon, type IconName } from "./icons.js";
 import { Chip } from "./panel.js";
@@ -239,6 +240,8 @@ export interface VisitFormProps {
   fixedName?: string | undefined;
   /** O convite por e-mail pode sair: o interessado é ou pode ser um pedido com e-mail. */
   canInvite: boolean;
+  /** Meses até o nome avulso ser apagado, depois da data da visita. */
+  retentionMonths: number;
 }
 
 /**
@@ -328,8 +331,8 @@ export function VisitForm(props: VisitFormProps): JSX.Element {
               aria-describedby={described("guestName") ?? `${prefix}-nome-dica`}
               autofocus={focus("guestName")}
             />
-            <span class="hint" id={`${prefix}-nome-dica`}>
-              Só o nome. O sistema o apaga 6 meses depois da visita.
+            <span class="hint" id={`${prefix}-nome-dica`} safe>
+              {`Só o nome. O sistema o apaga ${monthsLabel(props.retentionMonths)} depois da visita.`}
             </span>
             <FieldError id={`${prefix}-guestName-erro`} message={errors.guestName} />
           </div>

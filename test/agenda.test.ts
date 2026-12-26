@@ -15,7 +15,6 @@ import { removeUser } from "../src/auth/users.js";
 import { createListing, findProperty, publishOffer } from "../src/catalog/catalog.js";
 import type { PropertyInput } from "../src/catalog/forms.js";
 import { eraseContact, purgeExpiredContacts } from "../src/contacts/contacts.js";
-import { CONSENT_VERSION } from "../src/contacts/model.js";
 import { appSettings, calendarFeeds, contacts, properties, visits } from "../src/db/schema.js";
 import { identityRows, SITE_KEYS } from "../src/site/settings.js";
 import {
@@ -29,7 +28,13 @@ import {
   seedBroker,
   seedUsers,
 } from "./auth-helpers.js";
-import { createTestApp, resetAuthData, resetCatalogData, seedNeighborhood } from "./helpers.js";
+import {
+  CONSENT_VERSION,
+  createTestApp,
+  resetAuthData,
+  resetCatalogData,
+  seedNeighborhood,
+} from "./helpers.js";
 
 const house: PropertyInput = {
   type: "house",

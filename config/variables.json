@@ -331,6 +331,16 @@
       "without": "As mídias ficam na raiz do bucket."
     },
     {
+      "name": "CONTACT_RETENTION_MONTHS",
+      "audience": "site",
+      "required": false,
+      "purpose": "Meses até o site apagar os dados dos contatos, dos pedidos de proprietários e das visitas.",
+      "default": "6",
+      "values": "número inteiro de 6 a 60",
+      "example": "12",
+      "without": "Os dados são apagados depois de 6 meses."
+    },
+    {
       "name": "NODE_ENV",
       "audience": "site",
       "required": false,

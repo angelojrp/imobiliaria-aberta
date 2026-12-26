@@ -79,6 +79,8 @@ services:
       IDENTITY_PROVIDER_URL: https://login.exemplo.test
 ```
 
+O [prazo de guarda](privacy.md#mudar-o-prazo-de-guarda) dos contatos e das visitas também se muda aí, com `CONTACT_RETENTION_MONTHS: "12"`, por exemplo. Sem a variável, são 6 meses. Depois, rode `docker compose up -d`.
+
 #### Mídias num serviço compatível com S3 (opcional)
 
 Por padrão, as fotos ficam no volume `media`, que prende o site ao servidor. Para guardá-las num serviço compatível com S3, com bucket privado e uma chave só dele, acrescente ao `docker-compose.override.yml`:

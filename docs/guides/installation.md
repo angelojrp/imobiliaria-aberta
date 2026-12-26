@@ -92,7 +92,7 @@ Cuidados:
 
 ### Variáveis opcionais
 
-**Não precisa criar nenhuma destas.** Sem elas, o site usa o padrão. O guia [O que a instalação busca e envia](privacy.md) explica as comunicações do site com serviços de fora, como a [lista pública de imobiliárias](privacy.md#lista-pública-de-imobiliárias), e como desligar cada uma. As [estatísticas anônimas](privacy.md#estatísticas-anônimas-da-instalação) e a lista já apontam para o serviço do projeto: o painel oferece as duas opções, e nada sai sem a sua escolha. Para tirar uma delas do site, crie a variável vazia.
+**Não precisa criar nenhuma destas.** Sem elas, o site usa o padrão. O guia [O que a instalação busca e envia](privacy.md) explica as comunicações do site com serviços de fora, como a [lista pública de imobiliárias](privacy.md#lista-pública-de-imobiliárias), e como desligar cada uma. As [estatísticas anônimas](privacy.md#estatísticas-anônimas-da-instalação) e a lista já apontam para o serviço do projeto: o painel oferece as duas opções, e nada sai sem a sua escolha. Para tirar uma delas do site, crie a variável vazia. Antes de usar `CONTACT_RETENTION_MONTHS`, leia [o que acontece quando o prazo de guarda muda](privacy.md#mudar-o-prazo-de-guarda).
 
 <!-- variaveis:opcionais:inicio -->
 
@@ -126,6 +126,7 @@ Cuidados:
 | `S3_ACCESS_KEY_ID` | Identificador da chave de acesso ao bucket, com `MEDIA_STORAGE=s3`. Use uma chave só deste bucket, com permissão de gravar, ler, apagar e listar. | o identificador informado pelo serviço | vazio | `CHAVEFICTICIA0123` | Com `MEDIA_STORAGE=s3`, o site não inicia e diz o que falta. Com as mídias no disco, não faz falta. |
 | `S3_SECRET_ACCESS_KEY` | Segredo da chave de acesso ao bucket, com `MEDIA_STORAGE=s3`. | o segredo informado pelo serviço; guarde-o no gerenciador de senhas | vazio | `segredo-ficticio-0123456789abcdef` | Com `MEDIA_STORAGE=s3`, o site não inicia e diz o que falta. Com as mídias no disco, não faz falta. |
 | `S3_PREFIX` | Pasta das mídias dentro do bucket, para mais de um site usar o mesmo bucket sem misturar arquivos. | letras, números, ponto, hífen e sublinhado, com `/` entre as partes e sem `/` nas pontas; ou vazio | vazio | `sites/imobiliaria-exemplo` | As mídias ficam na raiz do bucket. |
+| `CONTACT_RETENTION_MONTHS` | Meses até o site apagar os dados dos contatos, dos pedidos de proprietários e das visitas. | número inteiro de 6 a 60 | `6` | `12` | Os dados são apagados depois de 6 meses. |
 | `NODE_ENV` | Modo em que o site roda. O modo de produção liga as conferências de segurança. | `production`, `development` ou `test`; na hospedagem, sempre `production` | `production` | `production` | O site roda em modo de produção. |
 | `PORT` | Porta em que a aplicação atende. A hospedagem costuma defini-la sozinha. | número de 1 a 65535 | `3000` | `3000` | A aplicação usa a porta 3000. |
 | `LOG_LEVEL` | Quantidade de detalhes no log da aplicação. | `trace`, `debug`, `info`, `warn`, `error`, `fatal` ou `silent` | `info` | `warn` | O log usa o nível normal. |

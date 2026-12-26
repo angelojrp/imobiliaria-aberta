@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { eq } from "drizzle-orm";
 import { Value } from "typebox/value";
-import { afterAll, beforeEach, describe, expect, it } from "vitest";
+import { afterAll, afterEach, beforeEach, describe, expect, it } from "vitest";
 import {
   addOffer,
   createAttribute,
@@ -24,6 +24,7 @@ import {
   properties,
   propertyAttributeValues,
   teamMembers,
+  terms,
 } from "../src/db/schema.js";
 import { createDemand, setDemandStatus } from "../src/demands/demands.js";
 import type { DemandInput } from "../src/demands/forms.js";
@@ -36,6 +37,7 @@ import {
   EXPORT_FORMAT,
   ExportData,
   ExportManifest,
+  type ExportTerm,
   exportJsonSchema,
   LEGACY_EXPORT_FORMAT,
   MANIFEST_ENTRY,
@@ -49,6 +51,7 @@ import {
   saveSiteProfile,
 } from "../src/site/settings.js";
 import { createMember, listTeam, setMemberPhoto } from "../src/site/team.js";
+import { addOwnerTerm, publishTerm, putTermInForce, termInForce } from "../src/terms/terms.js";
 import {
   browse,
   type CookieJar,
@@ -374,7 +377,7 @@ describe("exportação e importação dos dados do site", async () => {
     expect(Value.Check(ExportData, data)).toBe(true);
     expect(manifest).toMatchObject({
       format: EXPORT_FORMAT,
-      version: "1.5",
+      version: "1.6",
       siteName: "Imobiliária Exemplo",
       counts: {
         properties: 2,
@@ -384,6 +387,7 @@ describe("exportação e importação dos dados do site", async () => {
         neighborhoods: 1,
         attributes: 2,
         demands: 2,
+        terms: 5,
       },
     });
     expect([...zip.entries.keys()].filter((name) => name.startsWith("media/"))).toHaveLength(4);
@@ -602,6 +606,187 @@ describe("exportação e importação dos dados do site", async () => {
     expect(await db.select().from(properties)).toHaveLength(2);
     expect(await db.select().from(teamMembers)).toHaveLength(1);
     expect(await db.select().from(demands)).toHaveLength(2);
+  });
+
+  describe("termos (#482)", () => {
+    const ownerTerms = () =>
+      db
+        .select({ version: terms.version, text: terms.body, by: terms.publishedByUserId })
+        .from(terms)
+        .where(eq(terms.origin, "owner"))
+        .orderBy(terms.version);
+    const dropOwnerTerms = () => db.delete(terms).where(eq(terms.origin, "owner"));
+    afterEach(dropOwnerTerms);
+
+    const publish = (text: string) =>
+      db.transaction(async (tx) => {
+        const { version } = await addOwnerTerm(tx, "contact", {
+          text,
+          baseVersion: "contact-v2",
+          publishedAt: new Date("2026-12-20T12:00:00.000Z"),
+          publishedByUserId: users.owner.id,
+        });
+        await putTermInForce(tx, "contact", version);
+      });
+
+    /** Pacote só com os termos; sem `records`, o de uma versão anterior à 1.6. */
+    const packageWith = (records?: unknown[], version = "1.6") =>
+      zipBuffer([
+        {
+          name: DATA_ENTRY,
+          data: Buffer.from(
+            JSON.stringify({
+              site: null,
+              team: [],
+              neighborhoods: [],
+              attributes: [],
+              properties: [],
+              ...(records ? { terms: records } : {}),
+            }),
+          ),
+        },
+        {
+          name: MANIFEST_ENTRY,
+          data: Buffer.from(JSON.stringify({ format: EXPORT_FORMAT, version })),
+        },
+      ]);
+
+    const term = (overrides: Record<string, unknown> = {}) => ({
+      kind: "contact",
+      version: "contact-local-1",
+      origin: "owner",
+      text: "Texto do pacote. {prazo}",
+      baseVersion: "contact-v2",
+      publishedAt: "2026-12-20T12:00:00.000Z",
+      inForce: true,
+      ...overrides,
+    });
+
+    it("leva as versões do dono, que só valem com a identidade substituída", async () => {
+      await publish("Texto do dono. {prazo}");
+      const sourceJar = await loginWithLink(source.app, source.mailer, users.owner.email);
+      const archive = (await exportFrom(sourceJar)).rawPayload;
+      expect(archive.toString("latin1")).not.toContain(users.owner.id);
+      const zip = await openZip(archive);
+      const data = JSON.parse(String(await zip.read(DATA_ENTRY, 10_000_000)));
+      await zip.close();
+      expect(Value.Check(ExportData, data)).toBe(true);
+      const contactTerms = (data.terms as ExportTerm[]).filter((item) => item.kind === "contact");
+      expect(contactTerms.map((item) => [item.version, item.inForce])).toEqual([
+        ["contact-v1", false],
+        ["contact-v2", false],
+        ["contact-local-1", true],
+      ]);
+
+      await dropOwnerTerms();
+      const jar = await freshTarget();
+      const kept = await postImport(target.app, jar, archive, {});
+      expect(kept.body).toContain("1 versão de termo importada.");
+      expect(kept.body).toContain("privacidade deste site não mudaram.");
+      expect((await termInForce(db, "contact")).version).toBe("contact-v2");
+
+      const replaced = await postImport(target.app, jar, archive);
+      expect(replaced.body).toContain("0 versões de termos importadas.");
+      expect(replaced.body).toContain("passaram a valer neste site.");
+      expect((await termInForce(db, "contact")).text).toBe("Texto do dono. {prazo}");
+      expect(await ownerTerms()).toEqual([
+        { version: "contact-local-1", text: "Texto do dono. {prazo}", by: null },
+      ]);
+    });
+
+    it("a seção que o dono tirou não volta à página depois de exportar e importar", async () => {
+      const mine = "## Só isto {#quem}\n\nGuardo por {prazo}.";
+      const send = (text: string, base: string) =>
+        publishTerm(db, "privacy", { text, base, userId: users.owner.id, now: new Date() });
+      const { version: old, text: initial } = await termInForce(db, "privacy");
+      try {
+        await send(mine, old);
+        await db.insert(terms).values({
+          kind: "privacy",
+          version: "privacy-v9",
+          origin: "project",
+          body: `${initial}\n\n## Dado novo {#dado-novo}\n\nGuardamos por {prazo}.`,
+          publishedAt: new Date(),
+        });
+        expect((await termInForce(db, "privacy")).text).toContain("Dado novo");
+        // Republica o texto antigo com o novo à vista: a versão é a mesma, a base não.
+        await send(`${mine}\n\nMais.`, "privacy-v9");
+        await send(mine, "privacy-v9");
+        expect(await termInForce(db, "privacy")).toMatchObject({
+          version: "privacy-local-1",
+          text: mine,
+        });
+        const sourceJar = await loginWithLink(source.app, source.mailer, users.owner.email);
+        const archive = (await exportFrom(sourceJar)).rawPayload;
+
+        // No mesmo banco, a versão já existe com a base antiga; num site novo, não existe.
+        for (const reset of [
+          () => putTermInForce(db, "privacy", "privacy-local-1", old),
+          dropOwnerTerms,
+        ]) {
+          await reset();
+          expect((await termInForce(db, "privacy")).text).toContain("Dado novo");
+          const jar = await loginWithLink(target.app, target.mailer, users.owner.email);
+          expect((await postImport(target.app, jar, archive)).statusCode).toBe(200);
+          expect((await termInForce(db, "privacy")).text).toBe(mine);
+        }
+      } finally {
+        await db.delete(terms).where(eq(terms.version, "privacy-v9"));
+      }
+    });
+
+    it("com o identificador ocupado por outro texto, a versão importada recebe um número novo", async () => {
+      await publish("Texto daqui. {prazo}");
+      const archive = await packageWith([term()]);
+      const jar = await loginWithLink(target.app, target.mailer, users.owner.email);
+      for (let times = 0; times < 2; times++) {
+        expect((await postImport(target.app, jar, archive, {})).statusCode).toBe(200);
+      }
+      expect((await ownerTerms()).map((row) => [row.version, row.text])).toEqual([
+        ["contact-local-1", "Texto daqui. {prazo}"],
+        ["contact-local-2", "Texto do pacote. {prazo}"],
+      ]);
+      expect((await termInForce(db, "contact")).version).toBe("contact-local-1");
+    });
+
+    it("um identificador que não cabe na coluna recebe outro número, sem parar a importação", async () => {
+      const jar = await loginWithLink(target.app, target.mailer, users.owner.email);
+      const long = { kind: "owner-lead", version: "owner-lead-local-1000", baseVersion: null };
+      const response = await postImport(target.app, jar, await packageWith([term(long)]));
+      expect(response.statusCode).toBe(200);
+      expect(response.body).toContain("Importação concluída sem nenhum registro ignorado.");
+      expect((await ownerTerms()).map((row) => row.version)).toEqual(["owner-lead-local-1"]);
+      expect((await termInForce(db, "owner-lead")).version).toBe("owner-lead-local-1");
+    });
+
+    it("um pacote antigo, sem termos, entra e não muda os textos daqui", async () => {
+      await publish("Texto daqui. {prazo}");
+      const jar = await loginWithLink(target.app, target.mailer, users.owner.email);
+      const response = await postImport(target.app, jar, await packageWith(undefined, "1.5"));
+      expect(response.statusCode).toBe(200);
+      expect(response.body).toContain("Importação concluída sem nenhum registro ignorado.");
+      expect(response.body).not.toContain("termo importad");
+      expect((await termInForce(db, "contact")).version).toBe("contact-local-1");
+    });
+
+    it("não grava versão do projeto vinda do pacote nem texto que o painel recusaria", async () => {
+      const jar = await loginWithLink(target.app, target.mailer, users.owner.email);
+      const before = await db.$count(terms);
+      const archive = await packageWith([
+        term({ version: "contact-v99", origin: "project" }),
+        term({ text: "Sem o prazo." }),
+        term({ kind: "novo-caso", version: "novo-caso-local-1" }),
+        term({ kind: "privacy", version: "privacy-local-1", text: "{prazo} [x](javascript:1)" }),
+        { kind: "contact" },
+      ]);
+      const response = await postImport(target.app, jar, archive);
+      expect(response.body).toContain("Importação concluída com 4 registros ignorados.");
+      expect(response.body).toContain("falta o campo {prazo} no texto.");
+      expect(response.body).toContain("não conhece este termo.");
+      expect(response.body).toContain("um link do texto não é https");
+      expect(await db.$count(terms)).toBe(before);
+      expect((await termInForce(db, "contact")).version).toBe("contact-v2");
+    });
   });
 
   it("pula registros e imagens inválidos e importa o resto", async () => {

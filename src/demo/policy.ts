@@ -49,6 +49,8 @@ export const DEMO_ALLOWED_WRITES: readonly string[] = [
   "POST /painel/imoveis/bairros/:neighborhoodId",
   "POST /painel/imoveis/bairros/:neighborhoodId/unir",
   "POST /painel/imoveis/bairros/:neighborhoodId/excluir",
+  // Prévia dos termos (#484): mostra o texto digitado e não grava nada.
+  "POST /painel/configuracoes/termos/:kind/previa",
   // Contatos, agenda e demandas.
   "POST /painel/contatos/busca",
   "POST /painel/contatos/:id/responder",
@@ -138,6 +140,10 @@ export const DEMO_CLOSED_WRITES: Readonly<Record<string, string>> = {
   // Só existem com AGENCY_DIRECTORY_URL e fora da demonstração (ADR-025 §2).
   "POST /painel/lista-de-imobiliarias/ligar": "lista pública",
   "POST /painel/lista-de-imobiliarias/desligar": "lista pública",
+  // Termos (#484): a página de privacidade aceita links, e o endereço é o do projeto.
+  "POST /painel/configuracoes/termos/:kind": "texto público com links",
+  "POST /painel/configuracoes/termos/:kind/voltar": "texto público com links",
+  "POST /painel/configuracoes/termos/:kind/manter": "texto público com links",
   "POST /painel/google": "verificação de domínio no Google",
   // Agentes de IA (#30): o acesso fica desligado e o endereço /mcp, fechado.
   "POST /painel/agentes/acesso": "agentes de IA",
