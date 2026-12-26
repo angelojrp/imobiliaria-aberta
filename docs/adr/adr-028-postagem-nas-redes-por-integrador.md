@@ -95,7 +95,7 @@ Não há calendário, agendamento, edição de postagem publicada nem revisão p
    - Depois da aprovação, o site cria o rascunho, grava o id dele e só então pede a publicação desse id. Nenhum rascunho nasce antes da aprovação.
    - Se a resposta da criação se perder, o site cria outro rascunho. O primeiro pode sobrar na conta do dono, sem ficar público.
    - O pedido de publicação é registrado antes de sair, como sem resposta. Assim, uma queda do processo no meio também leva à consulta, e não a outro pedido.
-   - Se a resposta da publicação se perder, o site consulta a situação antes de repetir, e só repete o pedido do mesmo id enquanto ele ainda for rascunho. O anúncio também é conferido de novo antes de cada pedido.
+   - Se a resposta da publicação se perder, o site consulta a situação antes de repetir, e só repete o pedido do mesmo id enquanto ele ainda for rascunho. O anúncio também é conferido de novo antes de cada pedido. Se ele mudou e nenhum pedido saiu, a postagem volta a esperar o dono. Se um pedido já saiu sem resposta, ela fica não confirmada, porque a situação pode demorar a mudar e outra aprovação criaria outra postagem.
    - Um pedido que o integrador aceitou nunca é repetido. Se a postagem continuar como rascunho depois de algumas consultas, ela fica não confirmada.
    - A recusa de uma repetição não prova que a postagem saiu. Quem diz isso é a consulta da situação.
    - Uma postagem que o integrador deu como não publicada não é reenviada pelo mesmo id. **Tentar de novo** cria outro rascunho, com outra aprovação.

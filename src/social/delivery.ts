@@ -259,7 +259,11 @@ export function createDelivery(options: DeliveryOptions, stopped: () => boolean 
       return resend ? unconfirmed("unavailable") : failed("unavailable");
     }
     try {
-      if ((await currentPreview(post.offerId))?.digest !== post.digest) return askAgain;
+      if ((await currentPreview(post.offerId))?.digest !== post.digest) {
+        // O pedido anterior pode ter sido atendido, e a consulta ainda não o mostrar:
+        // outra aprovação criaria outra postagem. O dono confere a rede social antes.
+        return resend ? unconfirmed("changed") : askAgain;
+      }
       guard();
       // Sem resposta até prova em contrário: uma queda aqui não deixa o pedido esquecido.
       await save({ requestedAt, failure: "unavailable" });

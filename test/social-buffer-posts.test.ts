@@ -471,14 +471,32 @@ describe("postagem pelo Buffer, em duas etapas", async () => {
       expect(state.posts[1]?.input.text).toContain("500.000,00");
     });
 
-    it("antes de repetir um pedido que não chegou: também", async () => {
+    it("depois de um pedido sem resposta: não confirmada, sem repetir", async () => {
       const { postId, changePrice } = await pending();
-      failFirst("publishPostNow", "before");
+      // O pedido foi atendido, mas a primeira consulta ainda o mostra como rascunho.
+      failFirst("publishPostNow", "after");
       await approve(postId);
+      const [item] = state.posts;
+      if (!item) throw new Error("sem rascunho");
+      item.status = "draft";
       await changePrice(50_000_000);
       await advance(24 * HOUR);
-      expect(await only()).toMatchObject({ status: "pending", failure: "changed" });
-      expect(state.published).toEqual([]);
+      expect(await only()).toMatchObject({
+        status: "unconfirmed",
+        failure: "changed",
+        externalId: "rascunho-1",
+        requestedAt: expect.any(Date),
+      });
+      expect(count("publishPostNow")).toBe(1);
+      expect((await get(`${POSTS}/${postId}`)).body).toContain("O anúncio mudou, e o Buffer");
+
+      // Sem marcar que conferiu o Instagram, nada sai de novo. A consulta a encontra.
+      await approve(postId);
+      expect(count("createPost")).toBe(1);
+      item.status = "sent";
+      await post(`${POSTS}/${postId}/consultar`);
+      expect(await only()).toMatchObject({ status: "posted", url: BUFFER_LINK });
+      expect(state.published).toEqual(["rascunho-1"]);
     });
   });
 

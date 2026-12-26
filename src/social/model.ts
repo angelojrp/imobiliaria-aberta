@@ -24,7 +24,10 @@ export type PostStatus = (typeof POST_STATUSES)[number];
 
 /** Motivo gravado, em código fixo: nunca o texto da resposta do integrador. */
 export type PostFailure =
-  /** O anúncio mudou depois da aprovação: a postagem voltou a esperar o dono. */
+  /**
+   * O anúncio mudou depois da aprovação. Em `pending`, a postagem voltou a esperar
+   * o dono; em `unconfirmed`, um pedido de publicação já tinha saído sem resposta.
+   */
   | "changed"
   | "invalid-key"
   | "missing-permission"

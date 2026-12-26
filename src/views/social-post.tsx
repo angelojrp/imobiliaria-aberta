@@ -173,6 +173,10 @@ function failureContent(
     ? { href: integrator.links.accounts, label: `Abrir o ${name}` }
     : screen;
   switch (failure) {
+    case "changed":
+      return {
+        text: `O anúncio mudou, e o ${name} não confirmou se a postagem com os dados antigos saiu.`,
+      };
     case "invalid-key":
       return {
         text: `A chave do ${name} deixou de valer: ela venceu ou foi revogada. Crie outra e cole em Redes sociais.`,
