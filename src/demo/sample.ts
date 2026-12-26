@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { eq } from "drizzle-orm";
-import { CONSENT_VERSION, type ContactStatus, type LostReason } from "../contacts/model.js";
+import type { ContactStatus, LostReason } from "../contacts/model.js";
 import type { Database } from "../db/client.js";
 import {
   contacts,
@@ -14,6 +14,7 @@ import {
 } from "../db/schema.js";
 import { saveOwner } from "../owners/owners.js";
 import { addDays, localDay, TRAFFIC_SOURCES, type TrafficSource } from "../stats/model.js";
+import { consentInForce } from "../terms/terms.js";
 import { DEMO_PROFILES } from "./profiles.js";
 
 /**
@@ -232,6 +233,8 @@ export async function seedDemoPanel(db: Database, now: Date): Promise<void> {
   const owner = DEMO_PROFILES[0]?.userId ?? null;
   const broker = DEMO_PROFILES.find((profile) => profile.role === "broker")?.userId ?? null;
   const ids = new Map<string, string>();
+  const contactTerm = await consentInForce(db, "contact");
+  const leadTerm = await consentInForce(db, "owner-lead");
 
   await db.insert(contacts).values(
     CONTACTS.map((item) => {
@@ -252,8 +255,9 @@ export async function seedDemoPanel(db: Database, now: Date): Promise<void> {
         status: item.status,
         lostReason: item.lostReason ?? null,
         assignedMemberId: item.member,
-        consentVersion: CONSENT_VERSION,
+        consentVersion: contactTerm.version,
         consentAt: createdAt,
+        ...(contactTerm.months === null ? {} : { retentionMonths: contactTerm.months }),
         createdAt,
         updatedAt: item.status === "new" ? createdAt : updatedAt,
         closedAt: ENDED.includes(item.status) ? updatedAt : null,
@@ -276,8 +280,9 @@ export async function seedDemoPanel(db: Database, now: Date): Promise<void> {
     origin: "site",
     status: "new",
     assignedMemberId: null,
-    consentVersion: CONSENT_VERSION,
+    consentVersion: leadTerm.version,
     consentAt: leadAt,
+    ...(leadTerm.months === null ? {} : { retentionMonths: leadTerm.months }),
     createdAt: leadAt,
     updatedAt: leadAt,
   });

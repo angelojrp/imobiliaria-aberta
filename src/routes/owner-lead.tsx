@@ -26,6 +26,7 @@ import { saveOwnerLead } from "../contacts/owner-leads.js";
 import type { Database } from "../db/client.js";
 import { type SiteIdentity, type SiteSettings, whatsappUrl } from "../site/settings.js";
 import { isTrafficSource, SOURCE_PARAM, trafficSource } from "../stats/model.js";
+import { acceptConsent, consentInForce, type ShownConsent } from "../terms/terms.js";
 import { ERRORS_SCRIPT } from "../views/forms.js";
 import {
   OWNER_LEAD_CITIES_PATH,
@@ -68,6 +69,8 @@ const Body = Type.Object(
     _csrf: Type.Optional(Type.String()),
     origem: Type.Optional(Type.String({ maxLength: 20 })),
     t: Type.Optional(Type.String({ maxLength: 80 })),
+    /** Versão e prazo do termo que a página mostrou (acceptConsent). */
+    termo: Type.Optional(Type.String({ maxLength: 40 })),
     [HONEYPOT_FIELD]: Type.Optional(Type.String({ maxLength: 500 })),
     finalidade: Type.Optional(Type.String({ maxLength: 20 })),
     tipo: Type.Optional(Type.String({ maxLength: 20 })),
@@ -93,7 +96,8 @@ const CitiesResponse = Type.Array(
   Type.Object({ code: Type.Integer(), name: Type.String() }, { additionalProperties: false }),
 );
 
-function inputOf(body: Static<typeof Body>): OwnerLeadFormInput {
+/** `consent`: a caixa vale (marcada no texto em vigor), por acceptConsent. */
+function inputOf(body: Static<typeof Body>, consent: boolean): OwnerLeadFormInput {
   const origin = body.origem ?? "";
   return {
     purpose: body.finalidade ?? "",
@@ -107,13 +111,17 @@ function inputOf(body: Static<typeof Body>): OwnerLeadFormInput {
     phone: body.telefone ?? "",
     email: body.email ?? "",
     message: body.mensagem ?? "",
-    consent: body.consentimento === "sim",
+    consent,
     origin: isTrafficSource(origin) ? origin : "direct",
   };
 }
 
 const chatLink = (whatsapp: string, text: string) =>
   `${whatsappUrl(whatsapp)}?text=${encodeURIComponent(text)}`;
+
+/** O aceite do formulário, conferido com o termo em vigor. */
+const accept = (consent: ShownConsent, body: Static<typeof Body>, now: Date) =>
+  acceptConsent(consent, { checked: body.consentimento === "sim", shown: body.termo }, now);
 
 /**
  * "Anuncie seu imóvel" (/anuncie-seu-imovel, #210, ADR-011): o proprietário que
@@ -176,6 +184,7 @@ export const ownerLeadRoutes: FastifyPluginAsyncTypebox<OwnerLeadOptions> = asyn
   /** Formulário com carimbo e CSRF novos, ou o aviso do teto. */
   async function formState(
     reply: FastifyReply,
+    consent: ShownConsent,
     values: OwnerLeadFormInput,
     errors: OwnerLeadFormErrors = {},
   ): Promise<OwnerLeadState> {
@@ -185,6 +194,7 @@ export const ownerLeadRoutes: FastifyPluginAsyncTypebox<OwnerLeadOptions> = asyn
       mode: "form",
       csrf: reply.generateCsrf(),
       stamp: signFormStamp(secret, new Date()),
+      consent,
       values,
       errors,
       states,
@@ -203,8 +213,9 @@ export const ownerLeadRoutes: FastifyPluginAsyncTypebox<OwnerLeadOptions> = asyn
       referer: request.headers.referer,
       siteHost,
     });
-    const blank = { ...inputOf({}), state: identity.defaultState ?? "", origin };
-    return sendPage(reply, identity, await formState(reply, blank));
+    const consent = await consentInForce(db, "owner-lead");
+    const blank = { ...inputOf({}, false), state: identity.defaultState ?? "", origin };
+    return sendPage(reply, identity, await formState(reply, consent, blank));
   });
 
   // Municípios de uma UF para assets/municipios.js: a lista do IBGE é pública.
@@ -228,8 +239,12 @@ export const ownerLeadRoutes: FastifyPluginAsyncTypebox<OwnerLeadOptions> = asyn
       preValidation: app.csrfProtection,
       config: { rateLimit: { max: 30, timeWindow: "15 minutes" } },
     },
-    async (request, reply) =>
-      sendPage(reply, await site.identity(), await formState(reply, inputOf(request.body))),
+    async (request, reply) => {
+      const consent = await consentInForce(db, "owner-lead");
+      const { acceptance, errors } = accept(consent, request.body, new Date());
+      const input = inputOf(request.body, acceptance !== null);
+      return sendPage(reply, await site.identity(), await formState(reply, consent, input, errors));
+    },
   );
 
   app.post(
@@ -245,16 +260,20 @@ export const ownerLeadRoutes: FastifyPluginAsyncTypebox<OwnerLeadOptions> = asyn
       if (request.body[HONEYPOT_FIELD]) return reply.redirect(sent, 303);
       const identity = await site.identity();
       const now = new Date();
-      const input = inputOf(request.body);
+      const consent = await consentInForce(db, "owner-lead");
+      const accepted = accept(consent, request.body, now);
+      // Texto que mudou desde a abertura: a caixa volta desmarcada.
+      const input = inputOf(request.body, accepted.acceptance !== null);
       // Carimbo inválido, rápido demais ou vencido: a página volta com os dados e a mensagem fixa.
       const parsed = checkFormStamp(secret, request.body.t ?? "", now)
         ? parseOwnerLeadForm(input, await findCity(db, parseCityCode(input.cityCode)))
         : { ok: false as const, errors: { form: CONTACT_FORM_MESSAGES.stamp } };
-      if (!parsed.ok) {
-        return sendPage(reply, identity, await formState(reply, input, parsed.errors), 400);
+      if (!parsed.ok || !accepted.acceptance) {
+        const errors = { ...(parsed.ok ? {} : parsed.errors), ...accepted.errors };
+        return sendPage(reply, identity, await formState(reply, consent, input, errors), 400);
       }
       if (!cap.take(now)) return sendPage(reply, identity, { mode: "capped" });
-      const saved = await saveOwnerLead(db, parsed.value, now);
+      const saved = await saveOwnerLead(db, parsed.value, accepted.acceptance, now);
       // Aviso a quem atende (#232, #234): só pedido novo, depois da resposta.
       if (saved.outcome === "created") {
         background.run(() =>

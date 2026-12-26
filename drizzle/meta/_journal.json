@@ -358,6 +358,20 @@
       "when": 1798138874917,
       "tag": "0050_nome_do_integrador_na_postagem",
       "breakpoints": true
+    },
+    {
+      "idx": 51,
+      "version": "5",
+      "when": 1798294807862,
+      "tag": "0051_termos_em_versoes",
+      "breakpoints": true
+    },
+    {
+      "idx": 52,
+      "version": "5",
+      "when": 1798297606882,
+      "tag": "0052_prazo_de_guarda_no_registro",
+      "breakpoints": true
     }
   ]
 }

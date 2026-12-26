@@ -9,14 +9,14 @@ Um arquivo `.zip` (sem ZIP64, métodos "armazenado" ou "deflate") com:
 | Entrada | Conteúdo |
 | --- | --- |
 | `manifest.json` | `format` (`imobiliaria-aberta/site-export`; a importação também aceita o anterior à [#327](../../adr/adr-015-identidade-do-projeto.md#troca-dos-identificadores-antigos-327), `open-real-estate/site-export`, e uma instalação anterior à #327 não reconhece o novo), `version` (`MAJOR.MINOR`), `appVersion`, `exportedAt`, `siteName` e as contagens (`$defs.Manifest`). |
-| `data.json` | `site`, `team`, `neighborhoods`, `attributes`, `properties` e, desde a 1.1, `demands` (`$defs.Data`). |
+| `data.json` | `site`, `team`, `neighborhoods`, `attributes`, `properties`, desde a 1.1, `demands` e, desde a 1.6, `terms` (`$defs.Data`). |
 | `media/<uuid>.<jpg\|png\|webp>` | Arquivo original de cada imagem citada em `data.json` pelo campo `file`. |
 
 Os nomes seguem o modelo do projeto, com os mesmos códigos do [feed do marketplace](../README.md) (`sale`, `rent`, `house`, `published`...). Preços em centavos de real; datas em ISO 8601 (UTC); coordenadas em graus decimais, como texto.
 
 ## O que vai e o que fica
 
-Vai: identidade do site com as imagens, equipe (sem a ligação com acessos), bairros, campos adicionais, imóveis com a localização completa e, desde a 1.2, os links de vídeo e tour, ofertas (inclusive rascunhos e retiradas) com custos, condições e escolhas de divulgação (nos marketplaces e portais, só o [ponto de partida](#divulgação-nos-marketplaces-e-portais)), valores dos campos, fotos na ordem da galeria e, desde a 1.1, as demandas de compra ou aluguel ([ADR-013](../../adr/adr-013-demandas-de-compra-ou-aluguel.md)) com o nome e o contato do cliente.
+Vai: identidade do site com as imagens, equipe (sem a ligação com acessos), bairros, campos adicionais, imóveis com a localização completa e, desde a 1.2, os links de vídeo e tour, ofertas (inclusive rascunhos e retiradas) com custos, condições e escolhas de divulgação (nos marketplaces e portais, só o [ponto de partida](#divulgação-nos-marketplaces-e-portais)), valores dos campos, fotos na ordem da galeria, desde a 1.1, as demandas de compra ou aluguel ([ADR-013](../../adr/adr-013-demandas-de-compra-ou-aluguel.md)) com o nome e o contato do cliente e, desde a 1.6, os [termos](#termos).
 
 Fica de fora: usuários, sessões e passkeys, e-mail de envio, conexões a marketplaces e portais (endereços, chaves, tokens e a seleção de ofertas de cada um), estatísticas e preferências do resumo semanal. O pacote tem endereço exato, contatos da equipe e contatos dos clientes das demandas: guarde-o como um documento.
 
@@ -30,6 +30,18 @@ Na importação:
 
 - as duas marcas viram o ponto de partida do site de destino, inclusive as de pacotes 1.x anteriores à seleção por destino;
 - se o site já tem destinos, a oferta importada entra neles pelo ponto de partida. A marca falsa a deixa fora de todos os destinos daquele tipo, inclusive da seleção guardada de um marketplace desligado.
+
+## Termos
+
+Desde a 1.6, `terms` leva todas as versões dos textos que o titular lê: as autorizações dos formulários (`contact`, `alert`, `owner-lead`) e a página `/privacidade` (`privacy`) ([ADR-011](../../adr/adr-011-dados-pessoais-de-terceiros.md#3-versões-e-prova-do-aceite)). Cada versão tem o tipo, o identificador, a origem (`project` ou `owner`), o texto com os campos que o sistema preenche (`{prazo}`), a versão do projeto que serviu de base, a data e `inForce`, que marca a que o site de origem mostra. Quem publicou não vai.
+
+Na importação:
+
+- as versões do projeto são ignoradas, porque já vêm com o sistema;
+- as do dono são acrescentadas. Se o identificador já existe no site de destino com outro texto, ou passa de 20 caracteres, a versão recebe outro número; se o texto já existe, nada é criado;
+- a versão do dono que estava em vigor só passa a valer com a opção de substituir a identidade marcada. Se o site de origem seguia o texto do projeto, o termo em vigor no destino não muda;
+- um texto que o painel recusaria (vazio, longo, sem `{prazo}` onde ele é obrigatório, com campo desconhecido ou link inseguro) e um tipo que a instalação não conhece são pulados, com o motivo no relatório;
+- um pacote sem `terms`, de uma versão anterior, entra como antes e não muda os textos do site.
 
 ## Importação
 
@@ -51,5 +63,6 @@ Na importação:
 | 1.3 | `previousSlugs` em cada bairro, opcional: os endereços antigos da página (#274). |
 | 1.4 | `shareWithAgents` em cada oferta, opcional; ausente vale liberada (#30). |
 | 1.5 | Finalidade `seasonal` (temporada) na oferta e na demanda, e `maxGuests`, `minNights`, `cleaningFeeCents` e `seasonalRules` em cada oferta, opcionais (#241). Uma instalação anterior à 1.5 pula o imóvel com oferta de temporada e a demanda de temporada. |
+| 1.6 | `terms` em `data.json` e `counts.terms` no manifest, opcionais: as versões dos textos de autorização e de privacidade (#482). |
 
 Um campo novo e opcional sobe o MINOR; a instalação ignora os campos que não conhece. Tirar um campo ou mudar o tipo ou o sentido dele sobe o MAJOR, e a instalação mais antiga recusa o pacote.

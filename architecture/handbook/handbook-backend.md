@@ -35,6 +35,8 @@ src/
   marketplace/     feed do marketplace (#27; v2 no ADR-023): contrato (contract.ts), conexões e a chave de cada uma (credentials.ts, #331), início da conexão pelo painel (discovery.ts, #333), montagem (feed.ts), OpenAPI (openapi.ts), schemas do protocolo de conexão a marketplaces (protocol.ts, ADR-019), contrato da busca de marketplaces para agentes (agent-search.ts, ADR-026), link do assistente no site (assistant-link.ts, #302)
   portability/     exportação e importação dos dados do site (#25): formato (format.ts), ZIP (zip.ts), pacote (export.ts), importação (import.ts)
   demo/            site de demonstração (ADR-017): restauração (restore.ts), perfis fictícios (profiles.ts), movimento do painel (sample.ts) e gravações liberadas (policy.ts); o hook e a página de entrada ficam em routes/demo.tsx
+  retention/       prazos de guarda por variável de ambiente (ADR-011, #483): casos, limites e carência (model.ts), prazo no banco e condição das consultas (settings.ts), contagens e avisos do dono (overview.ts)
+  terms/           termos que o titular lê (ADR-011, #482): tipos e limpeza e conferência do texto (model.ts), marcação de /privacidade (page.ts), versão em vigor, aceite e publicação (terms.ts), comparação de textos (diff.ts), pendências e contagens do dono (overview.ts)
   demands/         demandas de compra ou aluguel (#28): estados, visibilidade e projeção para compartilhar (model.ts), formulário (forms.ts), consultas e porta única de saída (demands.ts)
   pwa/             painel instalável (#233, ADR-021): manifesto, endereços e versão dos ícones (manifest.ts) e a inicial do nome desenhada em traços (initial.ts)
   push/            avisos no celular pela notificação do navegador (#234, ADR-022): VAPID e cifra da mensagem com `node:crypto` (webpush.ts), lista fechada de serviços de notificação (endpoints.ts), chaves de envio do site (keys.ts), aparelhos por sessão (devices.ts) e envio (service.ts)
@@ -317,6 +319,8 @@ Use em toda mudança que envolva autenticação, formulários, upload, dados pes
 
 - [ ] Só os dados da tabela do ADR, em tabela própria (`contacts`, `owner_leads`, `visits`, `search_alerts`, `property_owners`); nada de CPF, RG, dados bancários ou dado sensível, e nada de IP, user-agent ou identificador de quem só visita.
 - [ ] Consentimento conferido no servidor, com a versão do texto e o momento gravados; sem a caixa, nada é gravado.
+- [ ] Texto dos termos digitado pelo dono (#484): limpo e conferido no servidor, sem HTML, com links só `https`, `mailto:` ou do próprio site; 404 para assistente e corretor em toda rota; uma versão publicada nunca muda.
+- [ ] Dado novo de terceiro: termo próprio, prazo próprio e seção em `/privacidade`, com emenda ao ADR-011 ([caso novo](#termos-editáveis-e-prazos-de-guarda-481)).
 - [ ] Acesso conferido no servidor pela matriz do ADR (corretor: `canManageProperty` ou contato atribuído a ele), com 404 igual para alheio, inexistente e id malformado.
 - [ ] Nenhuma resposta pública (página, busca, sitemap, dados estruturados, feeds, ficha, relatório) lê ou junta essas tabelas; só contagens. O teste-sentinela cobre a resposta nova.
 - [ ] Prazo aplicado pela função de limpeza e escondido nas consultas do painel; apagar um contato anonimiza a linha e o nome nas visitas.
@@ -769,7 +773,8 @@ Regras e porquê no [ADR-012](../../docs/adr/adr-012-exportacao-e-importacao-dos
 
 ### Faça / não faça
 
-- **Faça:** um campo novo entra primeiro em `format.ts`, como opcional, sobe o MINOR de `EXPORT_VERSION` e regenera o schema (`npm run export:schema`). O teste falha se o arquivo de `docs/api/site-export/` ficar diferente. A 1.5 trouxe a temporada e a hospedagem da oferta (#241); a oferta de temporada publicada sem hóspedes é pulada na importação.
+- **Faça:** um campo novo entra primeiro em `format.ts`, como opcional, sobe o MINOR de `EXPORT_VERSION` e regenera o schema (`npm run export:schema`). O teste falha se o arquivo de `docs/api/site-export/` ficar diferente. A 1.5 trouxe a temporada e a hospedagem da oferta (#241); a oferta de temporada publicada sem hóspedes é pulada na importação. A 1.6 trouxe as versões dos termos (#482).
+- **Faça:** na importação de termos, grave só as versões do dono, por `termTextError` e `addOwnerTerm`, e ponha em vigor só com a opção de substituir a identidade.
 - **Faça:** grave `EXPORT_FORMAT` (`imobiliaria-aberta/site-export`) e aceite na importação os `IMPORT_FORMATS`, que incluem o formato anterior à #327 (`open-real-estate/site-export`).
 - **Faça:** valide cada registro importado com as regras do painel (`parseMember`, `parseSiteProfile`, limites de `forms.ts`) e pule o inválido com uma mensagem fixa no relatório, sem recusar o pacote.
 - **Faça:** passe toda imagem do pacote por `sanitizeImage` e grave com `newStorageKey`; nunca use o nome da entrada como caminho.
@@ -1102,6 +1107,8 @@ Fluxo de um envio: o navegador reduz cada foto (lado maior até 2048 px, JPEG) �
 
 O site guarda dados de três tipos de terceiro: o **interessado** que pede visita ou informação no anúncio, o **inscrito** num alerta de imóvel novo e o **proprietário**, que pede pelo site para anunciar ou já tem o imóvel captado. O dono da instalação é o controlador desses dados (LGPD).
 
+A base legal é a que o texto inicial do projeto declara. Os 6 meses são o padrão de `CONTACT_RETENTION_MONTHS` (#483).
+
 | Caso | Tabela | Base legal | Prazo |
 | --- | --- | --- | --- |
 | Interessado | `contacts` (e `visits`) | consentimento | 6 meses depois do encerramento; aberto sem alteração por 6 meses também sai |
@@ -1112,7 +1119,19 @@ O site guarda dados de três tipos de terceiro: o **interessado** que pede visit
 
 | Peça | Onde |
 | --- | --- |
-| Vocabulário, texto e versão do consentimento, prazo e conferência do formulário | [`src/contacts/model.ts`](../../src/contacts/model.ts) |
+| Termos (#482): tipos, campos, limites, limpeza e conferência do texto (`TERMS`, `cleanTermText`, `termTextError`) | [`src/terms/model.ts`](../../src/terms/model.ts) |
+| Termos: versão em vigor (`termInForce`, `consentInForce`), aceite (`acceptConsent`) e versões do dono (`publishTerm`, `restoreProjectTerm`, `addOwnerTerm`, `putTermInForce`), texto aceito por um registro (`acceptedText`) | [`src/terms/terms.ts`](../../src/terms/terms.ts) |
+| Termos: marcação limitada de `/privacidade`, sem HTML livre (`renderTermPage`), e seções novas do projeto no texto do dono (`withNewSections`) | [`src/terms/page.ts`](../../src/terms/page.ts) |
+| Termos: tela do dono (#484), com prévia, publicação, versões e comparação | [`src/routes/panel/terms.tsx`](../../src/routes/panel/terms.tsx) e [`src/views/terms.tsx`](../../src/views/terms.tsx) |
+| Termos: comparação de dois textos (`diffText`) | [`src/terms/diff.ts`](../../src/terms/diff.ts) |
+| Termos: pendência do texto inicial novo e contagem por versão (`termNotices`, `countAccepted`) | [`src/terms/overview.ts`](../../src/terms/overview.ts) |
+| Termos: acesso, limpeza, prévia, publicação, versões e seção nova | [`test/terms-panel.test.ts`](../../test/terms-panel.test.ts) |
+| Termos: textos iguais aos de antes, migração repetida, texto trocado antes do envio e versão do dono | [`test/terms.test.ts`](../../test/terms.test.ts) |
+| Prazos por variável (#483): casos e limites (`RETENTION`), carência (`nextRetentionState`) | [`src/retention/model.ts`](../../src/retention/model.ts) |
+| Prazos: gravação (`syncRetention`), prazo em vigor (`retentionInForce`), condição das consultas (`recordMonths`, `retentionCutoff`) | [`src/retention/settings.ts`](../../src/retention/settings.ts) |
+| Prazos: contagem do que uma redução apaga e avisos do dono (`loadRetentionOverview`, `retentionNotices`) | [`src/retention/overview.ts`](../../src/retention/overview.ts) |
+| Prazos: padrão, aumento, redução, carência, volta atrás e valor inválido | [`test/retention.test.ts`](../../test/retention.test.ts) |
+| Vocabulário e conferência do formulário | [`src/contacts/model.ts`](../../src/contacts/model.ts) |
 | Gravação, repetição em 24 h, consultas do painel com a matriz de acesso, situação, anonimização e limpeza | [`src/contacts/contacts.ts`](../../src/contacts/contacts.ts) |
 | Limpeza na inicialização e no máximo uma vez por hora (`app.retention`) | [`src/contacts/retention.ts`](../../src/contacts/retention.ts) |
 | Campo isca, carimbo assinado e teto global | [`src/contacts/form-guard.ts`](../../src/contacts/form-guard.ts) |
@@ -1129,7 +1148,7 @@ O site guarda dados de três tipos de terceiro: o **interessado** que pede visit
 | E-mail de confirmação do pedido (assunto, texto e HTML com a marca do site) e quem retorna | [`src/contacts/confirmation.tsx`](../../src/contacts/confirmation.tsx) e [`src/contacts/notify.ts`](../../src/contacts/notify.ts) |
 | Imóveis parecidos (mesma finalidade e tipo, preço a até 30%) | [`src/catalog/similar.ts`](../../src/catalog/similar.ts) |
 | Token HMAC dos links por e-mail (`contact-erase`, `alert-confirm`, `alert-cancel`) | [`src/contacts/link-token.ts`](../../src/contacts/link-token.ts) |
-| Alerta (#175): critérios, texto e versão do consentimento (`alert-v1`), prazo e conferência do formulário | [`src/alerts/model.ts`](../../src/alerts/model.ts) |
+| Alerta (#175): critérios, prazo e conferência do formulário | [`src/alerts/model.ts`](../../src/alerts/model.ts) |
 | Alerta: gravação serializada pela trava `alerts.intake_lock` (sem alerta duplicado), limite de uma confirmação por endereço em 24 h, confirmação, descadastro, limpeza e reivindicação dos avisos | [`src/alerts/alerts.ts`](../../src/alerts/alerts.ts) |
 | Alerta: e-mails de confirmação e de aviso, com `List-Unsubscribe` (RFC 8058) | [`src/alerts/emails.tsx`](../../src/alerts/emails.tsx) |
 | Alerta: links, envio da confirmação, rodada de avisos (`dispatchAlerts`) e disparo sem fila (`app.alertDispatcher`) | [`src/alerts/notify.ts`](../../src/alerts/notify.ts) |
@@ -1170,7 +1189,7 @@ O site guarda dados de três tipos de terceiro: o **interessado** que pede visit
 - **Faça:** ofereça a mudança de etapa por botões (`StageButtons`), num formulário POST para `/painel/contatos/:id/etapa` (teclado, sem JavaScript); "Perdido" abre `?etapa=lost`, com um botão por motivo. O arrastar do quadro (`assets/etapas.js`) só acrescenta o atalho, envia o token no cabeçalho `x-csrf-token` e, ao soltar em Perdido, abre a página para o motivo. O próximo passo sugerido (`nextStep`) é só texto: sem tarefa, meta nem automação.
 - **Faça:** o resumo do mês (`monthSummary`) e os totais do quadro devolvem só contagens, pela mesma matriz de acesso do painel, no mês de Brasília. O contato apagado continua contado: a linha mantém etapa e motivo, e o aberto apagado ou vencido vira `lost` por `no_reply`.
 - **Faça:** guarde só os campos da tabela do [ADR §1](../../docs/adr/adr-011-dados-pessoais-de-terceiros.md#1-o-que-cada-caso-guarda-para-quê-e-com-qual-base). Campo de texto livre leva a orientação "Não anote documentos, dados bancários nem informações de saúde, religião ou política".
-- **Faça:** grave o consentimento com a versão do texto (`contact-v1`, `alert-v1`) e o momento. Texto novo é versão nova; não reescreva a versão das linhas antigas.
+- **Faça:** grave o consentimento com a versão do texto (`contact-v2`, `alert-v1`) e o momento. Texto novo é versão nova; não reescreva a versão das linhas antigas. O texto vem da tabela de termos ([abaixo](#termos-editáveis-e-prazos-de-guarda-481)).
 - **Faça:** confira o acesso no servidor, falhando fechado. Contatos e visitas: dono e assistente veem todos; o corretor, os de imóveis que `canManageProperty` libera e os atribuídos a ele. Alertas: só dono e assistente. Proprietário: dono, assistente e corretor com `canManageProperty`.
 - **Faça:** leia e grave o proprietário só por `findOwner`, `saveOwner` e `eraseOwner` (`src/owners/owners.ts`): cada uma confere `canManageProperty` e falha fechado (imóvel inexistente ou alheio devolve `null`, `"not-found"` ou `false`). As rotas ficam dentro do plugin do catálogo, cujo hook já responde o 404 comum ao corretor sem acesso. Nenhum outro módulo importa `propertyOwners`: o teste confere isso, e a consulta pública nunca junta a tabela.
 - **Faça:** converta o pedido do proprietário (#210) só por `convertOwnerLead`. Ele trava o contato, cria o imóvel com o bairro e a oferta conferidos em `GET /painel/contatos/:id/converter` (#274; sem preço, nasce sem oferta), grava o titular por `insertOwner` e anonimiza o contato, tudo numa transação. Não copie o titular para `property_owners` por outro caminho: ele ficaria em dois lugares, com dois prazos.
@@ -1186,7 +1205,7 @@ O site guarda dados de três tipos de terceiro: o **interessado** que pede visit
 - **Faça:** na assinatura da agenda (`/agenda.ics?chave=`), mostre só as visitas do usuário, de 30 dias atrás a 180 à frente, com o primeiro nome do interessado, o imóvel, a referência e a `publicLocation`. A chave é guardada como hash SHA-256 e cifrada com `encryptSecret` (`calendar_feeds`, uma linha por usuário, apagada em cascata com o acesso); "Trocar endereço" revoga na hora.
 - **Faça:** carregue a visita da URL por `findVisit(db, ator, id)`, que aplica a matriz (o corretor vê as visitas dos imóveis que mantém e as que ele faz) e responde `null` para alheia e inexistente. Antes de gravar, passe o formulário por `parseVisitForm` e `checkVisitDraft`: o corretor marca só para si, em imóvel que mantém ou no imóvel de um pedido que ele vê.
 - **Faça:** na página da visita (#274), mostre o telefone só com o contato lido por `findContact` e o local só por `findVisitPlace`: completo para quem mantém o imóvel, o do anúncio para quem só faz a visita. "Como chegar" exige ponto ou referência. Para listar visitas de um período em outra tela, use `listVisits`.
-- **Faça:** leia o nome do interessado da visita ligada pelo contato (junção com `activeContact`), nunca copie para `visits`: apagar o contato já tira o nome da agenda, e a anonimização limpa o retorno das visitas ligadas. Só a visita com nome avulso guarda `guest_name`, apagado por `purgeExpiredVisits` 6 meses depois da data ou na hora pelo "Apagar agora" da visita (`eraseVisitName`, com confirmação). O aviso de horário ocupado só mostra hora e imóvel da outra visita se o ator a vê.
+- **Faça:** leia o nome do interessado da visita ligada pelo contato (junção com `activeContact`), nunca copie para `visits`: apagar o contato já tira o nome da agenda, e a anonimização limpa o retorno das visitas ligadas. Só a visita com nome avulso guarda `guest_name`, apagado por `purgeExpiredVisits` depois do prazo de guarda, contado da data, ou na hora pelo "Apagar agora" da visita (`eraseVisitName`, com confirmação). O aviso de horário ocupado só mostra hora e imóvel da outra visita se o ator a vê.
 - **Faça:** digite e mostre dia e hora no horário de Brasília (`brasiliaToDate`, `dateToBrasilia`) e grave em UTC. O `.ics` vai em UTC, com o mesmo `UID` em todas as versões e `SEQUENCE` que sobe quando a visita muda de horário ou de imóvel.
 - **Faça:** o convite da visita sai só para o contato com e-mail, por `app.backgroundTasks.run`, com o link `eraseLink`; sem e-mail de envio configurado, a visita é gravada e o aviso diz que o convite não saiu.
 - **Faça:** atribua o pedido novo só por `chooseAssignee`, dentro da transação de `saveContactRequest` (#168): o responsável do imóvel, sempre; sem responsável e com o rodízio ligado, o próximo da fila (`nextInQueue`); senão, ninguém (o número do site). A fila segue a ordem da Equipe a partir do ponteiro `contacts.rotation_last` e pula quem não cabe (`isEligible`: marcada, visível no site e com WhatsApp válido). Quem é desmarcado, ocultado ou excluído sai da fila na hora; se a última pessoa saiu, a fila recomeça pela primeira.
@@ -1204,4 +1223,37 @@ O site guarda dados de três tipos de terceiro: o **interessado** que pede visit
 - **Não faça:** ponha no aviso a quem atende (#232), nem na notificação do celular (#234), nome, telefone, e-mail, mensagem, bairro digitado ou outro texto do titular, nem no assunto. O botão "Ver contato" e o toque na notificação levam ao painel, que pede login. O bairro do imóvel só entra na notificação pela precisão pública do anúncio.
 - **Não faça:** registre no log nome, telefone, e-mail, mensagem, critério de alerta, token, chave ou destinatário de e-mail.
 - **Não faça:** use captcha ou qualquer serviço de terceiros no formulário.
-- **Não faça:** torne o prazo configurável.
+- **Não faça:** torne o prazo editável no painel. O dos contatos, dos pedidos do proprietário e das visitas vem só da variável `CONTACT_RETENTION_MONTHS` (#483); os demais são fixos no código.
+
+### Termos editáveis e prazos de guarda (#481)
+
+**Situação:** os termos em versões no banco (#482), o prazo por variável (#483) e a tela do dono (#484) estão prontos. A decisão está na [emenda do ADR-011](../../docs/adr/adr-011-dados-pessoais-de-terceiros.md#emenda--termos-editáveis-e-prazos-por-variável-de-ambiente-481), e a regra normativa, em `personal_data.terms` e `personal_data.retention_settings` do blueprint.
+
+| Termo | Significado |
+| --- | --- |
+| Termo | Texto que o titular lê: os três consentimentos (`contact`, `alert`, `owner-lead`) e a página `/privacidade` (`privacy`). |
+| Versão em vigor | A que o site mostra agora: a mais nova do projeto ou, se o dono editou, a dele (`<tipo>-local-<n>`). |
+| Prazo do registro | Meses que valiam quando o dado entrou, gravados na linha. |
+| Prazo aplicado | Meses que a limpeza usa, guardados no banco. Só acompanha uma redução depois da carência de 30 dias. |
+
+- **Faça:** leia o termo em vigor só por `termInForce` ou, no formulário, por `consentInForce`. O formulário mostra `consent.text` e leva `consent.token` (versão e prazo) no campo oculto `termo`.
+- **Faça:** registre o aceite só por `acceptConsent`, que confere a caixa e o campo `termo`. Se o texto mudou, `acceptance` vem `null`: devolva a página com os dados digitados, o texto novo, a mensagem e a caixa desmarcada, sem gravar. As funções que gravam pedem o `Acceptance`. A linha leva a versão, o momento e, no contato, o prazo mostrado (`acceptedMonths`).
+- **Faça:** grave um texto novo do projeto numa migração que possa ser repetida (`INSERT ... ON DUPLICATE KEY UPDATE` sem mudar a linha), com o número seguinte (`contact-v3`). Quem não editou passa a mostrá-lo na atualização.
+- **Faça:** publique o texto digitado por `cleanTermText`, `termTextError` e `publishTerm`. Na importação, use `termTextError`, `addOwnerTerm` e `putTermInForce`, na mesma transação.
+- **Faça:** dê uma âncora própria (`## Título {#caso}`) a toda seção nova do texto inicial de `/privacidade`. É por ela que a seção entra no fim da página que o dono editou; sem âncora, ela não aparece. O campo de edição abre só por `textToEdit`, que traz essas seções também a partir de uma versão antiga.
+- **Faça:** para mostrar o texto que alguém aceitou, use `acceptedText` com a versão e o prazo gravados na linha (`contact.consent`). O `retentionMonths` do detalhe do contato é o prazo aplicado e pode ser menor que o prometido.
+- **Faça:** responda 404 ao assistente e ao corretor em toda rota de `termPanelRoutes`. Ela fica fora de `settingsPanelRoutes` porque `requireOwner` responde 403.
+- **Faça:** escreva `{prazo}` no texto inicial, nunca "6 meses". Vale para toda tela e todo e-mail que cita o prazo: use o valor lido, não um número.
+- **Faça:** na limpeza e nas consultas do painel, use o menor entre o prazo do registro e o prazo aplicado: `retentionCutoff(now, recordMonths(caso, coluna))`. Para mostrar o prazo em vigor, use `retentionInForce`; na tela de um registro, o `retentionMonths` dele. Nenhum deles lê a configuração: a variável só entra no banco por `syncRetention`.
+- **Faça:** trate `CONTACT_RETENTION_MONTHS` inválida como o padrão, com log e pendência. O `ConfigSchema` recusa a inicialização com um valor fora do tipo, então `loadConfig` confere a variável antes e marca o caso em `config.invalidRetention`. Não registre o valor recusado: pode ser um segredo colado no lugar errado.
+- **Faça:** teste com relógio controlado o aumento, a redução, a carência, a volta atrás e o valor inválido.
+- **Não faça:** mude ou apague uma versão publicada, nem troque o texto do dono numa atualização.
+- **Não faça:** aplique um prazo maior a um registro antigo. A pessoa aceitou o menor.
+
+**Caso novo de guarda de dados:**
+
+1. Emende o ADR-011, com o caso nas tabelas de dados, textos e prazos.
+2. Crie o tipo de termo: uma linha em `TERMS`, com o prazo do caso, e uma migração com o texto inicial (`<tipo>-v1`). A leitura, o aceite, a tela do dono, a exportação e a importação já valem para ele. Se os registros ficam numa tabela nova, some-os em `countAccepted` (`src/terms/overview.ts`).
+3. Crie a variável `<CASO>_RETENTION_MONTHS` pelos passos da [§2](#2-configuração), ou registre no ADR por que o prazo é fixo. Com a variável: uma linha em `RETENTION`, a propriedade no `ConfigSchema` e em `configuredRetention`, a coluna `retention_months` na tabela do caso e a contagem dele em `ERASED` (`overview.ts`). A validação, a carência, as pendências e a tela já valem para ele.
+4. Acrescente a seção em `/privacidade` numa versão nova do texto inicial, com âncora própria. Se o dono já editou a página, a seção aparece no fim dela.
+5. Acrescente o caso ao teste-sentinela.

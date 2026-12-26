@@ -59,8 +59,8 @@ function ExportSection(): JSX.Element {
       <p>
         Baixe um arquivo .zip com tudo o que foi cadastrado no painel: identidade do site, equipe,
         bairros, campos adicionais, imóveis com as ofertas (inclusive rascunhos e retiradas), as
-        fotos originais e as demandas dos clientes. Com ele, você leva o site para outra hospedagem
-        ou guarda uma cópia.
+        fotos originais, as demandas dos clientes e os textos de autorização e de privacidade. Com
+        ele, você leva o site para outra hospedagem ou guarda uma cópia.
       </p>
       <p class="t2">
         Ficam de fora os acessos ao painel (cada site cria os seus), o e-mail de envio, as chaves do
@@ -148,6 +148,17 @@ const IDENTITY_SUMMARY: Record<ImportReport["identity"], string | undefined> = {
   invalid: "Identidade do site mantida: a do arquivo não passou na validação.",
 };
 
+/** Só quando o arquivo traz textos publicados pelo dono (#482). */
+function termsSummary({ added, existing, inForce }: ImportReport["terms"]): string | undefined {
+  if (added + existing === 0) return undefined;
+  const saved = `${plural(added, "versão de termo importada", "versões de termos importadas")}.`;
+  return `${saved} ${
+    inForce > 0
+      ? "Os textos de autorização e de privacidade do arquivo passaram a valer neste site."
+      : "Os textos de autorização e de privacidade deste site não mudaram."
+  }`;
+}
+
 function ReportSection({ report }: { report: ImportReport }): JSX.Element {
   const lines = [
     IDENTITY_SUMMARY[report.identity],
@@ -156,6 +167,7 @@ function ReportSection({ report }: { report: ImportReport }): JSX.Element {
     `${plural(report.neighborhoods.added, "bairro criado", "bairros criados")} e ${plural(report.neighborhoods.matched, "aproveitado", "aproveitados")}.`,
     `${plural(report.attributes.added, "campo adicional criado", "campos adicionais criados")} e ${plural(report.attributes.matched, "aproveitado", "aproveitados")}.`,
     `${plural(report.demands.added, "demanda importada", "demandas importadas")}.`,
+    termsSummary(report.terms),
   ].filter((line): line is string => line !== undefined);
   return (
     <Section title="Resultado da importação" id="resultado">

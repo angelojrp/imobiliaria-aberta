@@ -45,8 +45,9 @@ import type { CatalogActor } from "../../catalog/access.js";
 import { findPublicListing } from "../../catalog/catalog.js";
 import type { PublicLocation } from "../../catalog/model.js";
 import { findContact, isListingContact, listOpenContacts } from "../../contacts/contacts.js";
-import { FREE_TEXT_GUIDANCE, RETENTION_MONTHS } from "../../contacts/model.js";
+import { FREE_TEXT_GUIDANCE } from "../../contacts/model.js";
 import type { Database } from "../../db/client.js";
+import { retentionInForce } from "../../retention/settings.js";
 import {
   addressGeoUrl,
   addressMapUrl,
@@ -54,6 +55,7 @@ import {
   type SiteSettings,
   whatsappUrl,
 } from "../../site/settings.js";
+import { monthsLabel } from "../../terms/model.js";
 import {
   type ContactChoice,
   conflictText,
@@ -344,9 +346,10 @@ export const agendaPanelRoutes: FastifyPluginAsyncTypebox<AgendaPanelOptions> = 
     } = {},
   ) {
     const { preset } = options;
-    const [identity, choices] = await Promise.all([
+    const [identity, choices, months] = await Promise.all([
       site.identity(),
       formOptions(catalogActorOf(request), new Date(), preset ? { contact: preset } : {}),
+      retentionInForce(db, "contact"),
     ]);
     const shell = panelShell(request, reply, identity.name);
     const fixed = options.fixed && preset ? preset : null;
@@ -373,6 +376,7 @@ export const agendaPanelRoutes: FastifyPluginAsyncTypebox<AgendaPanelOptions> = 
             properties={choices.properties}
             agents={choices.agents}
             fixedName={fixed?.name}
+            retentionMonths={months}
             canInvite={fixed ? fixed.hasEmail : choices.contacts.length > 0}
           />
         </section>
@@ -902,8 +906,8 @@ export const agendaPanelRoutes: FastifyPluginAsyncTypebox<AgendaPanelOptions> = 
                 >
                   {visit.feedback ?? ""}
                 </textarea>
-                <span class="hint" id="retorno-dica">
-                  {`O que o interessado achou e o próximo passo. ${FREE_TEXT_GUIDANCE} Apagado com o contato, ou ${RETENTION_MONTHS} meses depois da visita.`}
+                <span class="hint" id="retorno-dica" safe>
+                  {`O que o interessado achou e o próximo passo. ${FREE_TEXT_GUIDANCE} Apagado com o contato, ou ${monthsLabel(visit.retentionMonths)} depois da visita.`}
                 </span>
               </div>
               <button class="btn btn-primary" type="submit">
@@ -982,6 +986,7 @@ export const agendaPanelRoutes: FastifyPluginAsyncTypebox<AgendaPanelOptions> = 
             properties={choices.properties}
             agents={choices.agents}
             fixedName={visit.contactId !== null ? visitName(visit) : undefined}
+            retentionMonths={visit.retentionMonths}
             canInvite={visit.contactId !== null && visit.name !== null}
           />
         </section>

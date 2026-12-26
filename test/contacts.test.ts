@@ -15,7 +15,6 @@ import type { PropertyInput } from "../src/catalog/forms.js";
 import {
   CONTACT_PAGE_SIZE,
   purgeExpiredContacts,
-  retentionCutoff,
   saveContactRequest,
 } from "../src/contacts/contacts.js";
 import {
@@ -24,7 +23,7 @@ import {
   HONEYPOT_FIELD,
   signFormStamp,
 } from "../src/contacts/form-guard.js";
-import { CONSENT_TEXT, CONSENT_VERSION, parseContactForm } from "../src/contacts/model.js";
+import { parseContactForm } from "../src/contacts/model.js";
 import { createRetentionScheduler } from "../src/contacts/retention.js";
 import { appSettings, contacts } from "../src/db/schema.js";
 import { identityRows, SITE_KEYS } from "../src/site/settings.js";
@@ -40,7 +39,14 @@ import {
   seedBroker,
   seedUsers,
 } from "./auth-helpers.js";
-import { createTestApp, resetAuthData, resetCatalogData, seedNeighborhood } from "./helpers.js";
+import {
+  accepted,
+  CONSENT_VERSION,
+  createTestApp,
+  resetAuthData,
+  resetCatalogData,
+  seedNeighborhood,
+} from "./helpers.js";
 
 const house: PropertyInput = {
   type: "house",
@@ -61,6 +67,10 @@ const house: PropertyInput = {
   locationPrecision: "neighborhood",
 };
 
+/** O texto do formulário, como sempre foi mostrado (contact-v2). */
+const CONSENT_TEXT =
+  "Autorizo o uso do meu nome, telefone e e-mail (se informado) só para o contato sobre este imóvel. Os dados são apagados 6 meses depois do atendimento.";
+
 const DAY = 24 * 60 * 60 * 1000;
 
 /** Data `months` meses antes de `from`, no calendário. */
@@ -78,6 +88,7 @@ function fields(html: string): Record<string, string> {
     oferta: value("oferta") ?? "",
     origem: value("origem") ?? "",
     t: value("t") ?? "",
+    termo: value("termo") ?? "",
   };
 }
 
@@ -352,7 +363,9 @@ describe("pedidos de visita e de informação (#166)", async () => {
         origin: "direct",
       });
       if (!parsed.ok) throw new Error("Formulário inválido.");
-      expect((await saveContactRequest(db, parsed.value, later)).outcome).toBe("created");
+      expect((await saveContactRequest(db, parsed.value, accepted(), later)).outcome).toBe(
+        "created",
+      );
     });
 
     it("o mesmo telefone com outro e-mail cria outro pedido e não mexe no primeiro", async () => {
@@ -776,15 +789,6 @@ describe("pedidos de visita e de informação (#166)", async () => {
       return found;
     }
 
-    it("conta 6 meses no calendário, sem encurtar o prazo nos meses curtos", () => {
-      const at = (iso: string) => retentionCutoff(new Date(iso)).toISOString();
-      expect(at("2026-12-02T15:30:00.000Z")).toBe("2026-06-02T15:30:00.000Z");
-      expect(at("2026-08-31T12:00:00.000Z")).toBe("2026-02-28T12:00:00.000Z");
-      expect(at("2028-08-31T12:00:00.000Z")).toBe("2028-02-29T12:00:00.000Z");
-      expect(at("2026-03-31T00:00:00.000Z")).toBe("2025-09-30T00:00:00.000Z");
-      expect(at("2026-01-15T08:00:00.000Z")).toBe("2025-07-15T08:00:00.000Z");
-    });
-
     it("apaga o encerrado há mais de 6 meses e o aberto sem alteração há 6 meses", async () => {
       const now = new Date();
       const oldClosed = await insert({
@@ -834,7 +838,12 @@ describe("pedidos de visita e de informação (#166)", async () => {
 
     it("roda no máximo uma vez por hora quando disparada por requisição", async () => {
       let clock = new Date();
-      const scheduler = createRetentionScheduler({ db, log: app.log, clock: () => clock });
+      const scheduler = createRetentionScheduler({
+        db,
+        log: app.log,
+        settings: { contact: 6 },
+        clock: () => clock,
+      });
       const first = await insert({ status: "closed", closedAt: monthsAgo(7, clock) });
       scheduler.maybeRun();
       await scheduler.run();

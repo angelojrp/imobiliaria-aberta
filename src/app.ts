@@ -13,10 +13,14 @@ import { authBridgeRoutes } from "./auth/fastify.js";
 import { identityProviderSetting } from "./auth/identity-provider.js";
 import { createMailer, type Mailer, type SmtpTransportFactory } from "./auth/mailer.js";
 import { provisionProviderOwner } from "./auth/provision.js";
-import { type Config, trustProxySetting } from "./config.js";
+import { type Config, configuredRetention, trustProxySetting } from "./config.js";
 import { type BackgroundTasks, createBackgroundTasks } from "./contacts/background.js";
 import { createGlobalCap, type GlobalCap } from "./contacts/form-guard.js";
-import { createRetentionScheduler, type RetentionScheduler } from "./contacts/retention.js";
+import {
+  applyRetentionSettings,
+  createRetentionScheduler,
+  type RetentionScheduler,
+} from "./contacts/retention.js";
 import { contentSecurityPolicy } from "./csp.js";
 import type { Database } from "./db/client.js";
 import { demoRouteKey } from "./demo/policy.js";
@@ -41,6 +45,7 @@ import type { NewsPublicKeys } from "./news/trust.js";
 import { WeeklyDigestScheduler } from "./pending/digest.js";
 import { createPortalKeys } from "./portals/keys.js";
 import { createPushService, type PushService, type PushTransport } from "./push/service.js";
+import { RETENTION } from "./retention/model.js";
 import { aboutRoutes } from "./routes/about.js";
 import { agencyDirectoryRoutes } from "./routes/agency-directory.js";
 import { agentRoutes } from "./routes/agents.js";
@@ -361,7 +366,25 @@ export async function buildApp(
   // releitura do endereço do assistente (#302), e o status da aprovação (#332).
   const fetchClientDocument = clientDocumentFetcher(safeFetch, production);
   const fetchStatus = statusFetcher(safeFetch, production);
-  const scheduler = createRetentionScheduler({ db, log: app.log });
+  for (const kind of config.invalidRetention) {
+    const { variable, min, max, default: months } = RETENTION[kind];
+    app.log.warn(
+      `${variable} precisa ser um número inteiro de ${min} a ${max}: vale o padrão, ${months} meses.`,
+    );
+  }
+  // Antes das rotas, para o primeiro termo já mostrar o prazo configurado (#483). Uma falha
+  // não derruba o site: a limpeza confere de novo antes de apagar. Na demonstração, espera a
+  // carga dos dados, que só aceita um banco vazio.
+  const settings = configuredRetention(config);
+  if (!maintenance && !config.DEMO_MODE) {
+    await applyRetentionSettings(db, app.log, settings, new Date()).catch((error: unknown) => {
+      app.log.error(
+        { error: error instanceof Error ? error.name : "unknown" },
+        "Falha ao conferir os prazos de guarda.",
+      );
+    });
+  }
+  const scheduler = createRetentionScheduler({ db, log: app.log, settings });
   app.decorate("retention", scheduler);
   if (retention && !maintenance) {
     app.addHook("onResponse", async () => {
@@ -438,7 +461,7 @@ export async function buildApp(
     cap: alertCap,
     background: backgroundTasks,
   });
-  await app.register(privacyRoutes, { site });
+  await app.register(privacyRoutes, { db, site });
   await app.register(calendarFeedRoutes, { db, site, baseUrl: config.BASE_URL });
   await app.register(ownerReportRoutes, { db, site });
   await app.register(marketplaceFeedRoutes, {
@@ -608,6 +631,7 @@ export async function buildApp(
     identityProvider,
     demo: config.DEMO_MODE,
     docker: parseInstallMethod(config.INSTALL_METHOD) === "docker",
+    invalidRetention: config.invalidRetention,
     // Status da aprovação do marketplace (#332) e descoberta do início pelo painel
     // (#333), com as proteções de rede de safeFetchJson.
     fetchStatus,
@@ -626,7 +650,15 @@ export async function buildApp(
   const digest =
     weeklyDigest && !maintenance
       ? new WeeklyDigestScheduler(
-          { db, mailer: appMailer, site, baseUrl: config.BASE_URL, log: app.log, news },
+          {
+            db,
+            mailer: appMailer,
+            site,
+            baseUrl: config.BASE_URL,
+            log: app.log,
+            news,
+            invalidRetention: config.invalidRetention,
+          },
           typeof weeklyDigest === "object" ? weeklyDigest.clock : undefined,
         )
       : null;

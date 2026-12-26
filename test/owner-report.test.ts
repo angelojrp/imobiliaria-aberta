@@ -5,7 +5,6 @@ import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import { addDays } from "../src/agenda/model.js";
 import { createListing, findProperty, publishOffer } from "../src/catalog/catalog.js";
 import type { PropertyInput } from "../src/catalog/forms.js";
-import { CONSENT_VERSION } from "../src/contacts/model.js";
 import {
   appSettings,
   contacts,
@@ -35,6 +34,7 @@ import {
   seedUsers,
 } from "./auth-helpers.js";
 import {
+  CONSENT_VERSION,
   createTestApp,
   expectNoThirdPartyData,
   resetAuthData,

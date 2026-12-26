@@ -31,10 +31,13 @@ import { writeDigestPreference } from "../../pending/digest.js";
 import { parseStaleDays } from "../../pending/model.js";
 import { loadPending, pendingCount, readStaleDays, writeStaleDays } from "../../pending/pending.js";
 import type { PortalKeys } from "../../portals/keys.js";
+import type { RetentionCase } from "../../retention/model.js";
+import { loadRetentionOverview, retentionNotices } from "../../retention/overview.js";
 import { hasContact, type SiteSettings } from "../../site/settings.js";
 import { memberIdOfUser } from "../../site/team.js";
 import type { SocialConnection } from "../../social/connection.js";
 import type { SocialPosts } from "../../social/posts.js";
+import { loadTerms, termNotices } from "../../terms/overview.js";
 import { INSTALLED_VERSION, type UpdateChecker, updateWizardLink } from "../../updates/releases.js";
 import { NewContactsPending } from "../../views/contacts.js";
 import { Notice, type NoticeMessage, noticeFor, ok } from "../../views/forms.js";
@@ -45,9 +48,11 @@ import { NewsCard, NewsSecurityBanner } from "../../views/news.js";
 import { ExpiringAuthorizationsPending } from "../../views/owner.js";
 import { MoreMenu, PanelHead, PanelPage, panelShell } from "../../views/panel.js";
 import { PENDING_LIMIT, PendingList, pendingSummary } from "../../views/pending.js";
+import { RetentionPending } from "../../views/retention.js";
 import { DEMO_PATH } from "../../views/site.js";
 import { SocialProblem } from "../../views/social.js";
 import { WAITING_POSTS, WaitingPosts } from "../../views/social-post.js";
+import { TERMS_PATH, TermsPending } from "../../views/terms.js";
 import { InstalledVersion, UpdateNotice } from "../../views/updates.js";
 import { notFound } from "../errors.js";
 import { agencyDirectoryPanelRoutes } from "./agency-directory.js";
@@ -75,6 +80,7 @@ import { siteRoutes } from "./site.js";
 import { socialPanelRoutes } from "./social.js";
 import { statsPanelRoutes } from "./stats.js";
 import { teamPanelRoutes } from "./team.js";
+import { termPanelRoutes } from "./terms.js";
 import { cleanUploads, saveToDisk } from "./upload.js";
 import { userRoutes } from "./users.js";
 
@@ -172,6 +178,8 @@ export interface PanelOptions {
   demo?: boolean;
   /** Instalação por Docker (INSTALL_METHOD=docker, ADR-020): o aviso de versão leva ao guia do VPS. */
   docker?: boolean;
+  /** Prazos de guarda cuja variável não serve (#483): pendência do dono. */
+  invalidRetention?: readonly RetentionCase[];
 }
 
 /**
@@ -197,6 +205,7 @@ export async function panelRoutes(app: FastifyInstance, opts: PanelOptions): Pro
     baseUrl = "",
     demo = false,
     docker = false,
+    invalidRetention = [],
   } = opts;
   app.decorateRequest("panel", null);
   app.decorate("countNewContacts", (request: FastifyRequest) =>
@@ -320,9 +329,17 @@ export async function panelRoutes(app: FastifyInstance, opts: PanelOptions): Pro
     // Só o dono liga o integrador, então só ele vê o aviso de que a ligação caiu (#464).
     const socialView = user.role === "owner" ? await social.view() : null;
     const waitingPosts = user.role === "owner" ? await socialPosts.waiting() : [];
+    // Só o dono muda as variáveis da hospedagem, então só ele vê os avisos dos prazos (#483).
+    const retention =
+      user.role === "owner"
+        ? retentionNotices(await loadRetentionOverview(db, invalidRetention, now))
+        : [];
+    // Só o dono edita os termos, então só ele compara o texto inicial novo (#484).
+    const terms = user.role === "owner" ? termNotices(await loadTerms(db)) : [];
     const offers = properties.flatMap((property) => property.offers);
     const nothingOnline = !offers.some((offer) => offer.status === "published" && offer.available);
-    const others = contactTotals.new + expiring.length + waitingPosts.length;
+    const others =
+      contactTotals.new + expiring.length + waitingPosts.length + retention.length + terms.length;
     const total = pendingCount(pending) + others;
     // Instalação nova (#274): só o dono completa os passos, então só ele os vê.
     // Na demonstração, o passo do e-mail nunca se completa (o envio fica desligado).
@@ -381,6 +398,8 @@ export async function panelRoutes(app: FastifyInstance, opts: PanelOptions): Pro
           ""
         )}
         <div class="stack" id="pendencias">
+          <RetentionPending items={retention} />
+          <TermsPending items={terms} />
           <NewContactsPending total={contactTotals.new} items={newContacts} now={now} />
           <ExpiringAuthorizationsPending
             items={expiring}
@@ -519,9 +538,17 @@ export async function panelRoutes(app: FastifyInstance, opts: PanelOptions): Pro
     prefix: "/seguranca/usuarios",
   });
   await app.register(settingsPanelRoutes, {
+    db,
+    invalidRetention,
     site,
     directory: directory !== null,
     prefix: "/configuracoes",
+  });
+  // Fora de settingsPanelRoutes: para quem não é o dono, a tela não existe (404, e não 403).
+  await app.register(termPanelRoutes, {
+    db,
+    site,
+    prefix: TERMS_PATH.slice("/painel".length),
   });
   await app.register(emailPanelRoutes, { db, site, email, prefix: "/email" });
   await app.register(socialPanelRoutes, {

@@ -12,10 +12,17 @@ import type { NewsFeedService } from "../news/fetch.js";
 import { weekNews } from "../news/news.js";
 import { AUTHORIZATION_TYPE_LABELS, expiryBadge } from "../owners/model.js";
 import { type ExpiringAuthorization, listExpiringAuthorizations } from "../owners/owners.js";
+import type { RetentionCase } from "../retention/model.js";
+import {
+  loadRetentionOverview,
+  type RetentionNotice,
+  retentionNotices,
+} from "../retention/overview.js";
 import type { SiteSettings } from "../site/settings.js";
 import { memberIdOfUser } from "../site/team.js";
 import { loadRangeTotals } from "../stats/counters.js";
 import { type DayRange, localDay } from "../stats/model.js";
+import { loadTerms, type TermNotice, termNotices } from "../terms/overview.js";
 import { digestEnabled, digestRanges, digestWeek, isDigestDue, plural, shortDay } from "./model.js";
 import { loadPending, type PendingGroup, pendingCount, readStaleDays } from "./pending.js";
 
@@ -79,14 +86,28 @@ export interface DigestContent {
   newContacts: number;
   /** Autorizações de venda perto de vencer (#171): título do imóvel e validade. */
   authorizations: ExpiringAuthorization[];
+  /** Avisos dos prazos de guarda (#483), só para o dono. */
+  retention?: RetentionNotice[];
+  /** Textos iniciais novos para comparar (#484), só para o dono. */
+  terms?: TermNotice[];
   /** Novidades do projeto da semana (#204), já filtradas para a pessoa: tipo e título. */
   news?: Pick<NewsItem, "type" | "title">[];
 }
 
 /** Assunto e texto do resumo. O assunto não leva dado cadastrado, só números fixos. */
 export function digestMessage(content: DigestContent): Omit<MailMessage, "to"> {
-  const { totals, previous, groups, newContacts, authorizations, news = [] } = content;
-  const count = pendingCount(groups) + newContacts + authorizations.length;
+  const {
+    totals,
+    previous,
+    groups,
+    newContacts,
+    authorizations,
+    retention = [],
+    terms = [],
+    news = [],
+  } = content;
+  const count =
+    pendingCount(groups) + newContacts + authorizations.length + retention.length + terms.length;
   const lines = [
     `Olá, ${content.name}.`,
     "",
@@ -100,6 +121,16 @@ export function digestMessage(content: DigestContent): Omit<MailMessage, "to"> {
     lines.push("Nenhuma pendência. Bom trabalho!", "");
   } else {
     lines.push(`${plural(count, "pendência", "pendências")}:`, "");
+    if (retention.length > 0) {
+      lines.push(`Prazos de guarda (${retention.length}):`);
+      for (const item of retention) lines.push(`- ${item.title}. ${item.text}`);
+      lines.push("");
+    }
+    if (terms.length > 0) {
+      lines.push(`Termos e privacidade (${terms.length}):`);
+      for (const item of terms) lines.push(`- ${item.title}. ${item.text}`);
+      lines.push("");
+    }
     if (newContacts > 0) {
       lines.push(
         `Contatos sem resposta (${newContacts}): responda pelo painel, em ${content.baseUrl}/painel/contatos`,
@@ -164,6 +195,8 @@ export interface DigestDeps {
   log: FastifyBaseLogger;
   /** Feed de Novidades guardado (#204): os itens da semana entram no resumo. */
   news?: NewsFeedService;
+  /** Prazos de guarda cuja variável não serve (#483). */
+  invalidRetention?: readonly RetentionCase[];
 }
 
 export interface DigestRunResult {
@@ -233,6 +266,10 @@ export async function sendWeeklyDigests(deps: DigestDeps, now: Date): Promise<Di
   ]);
   const { current, previous } = digestRanges(week);
   const profile = feed && feed.items.length > 0 ? await loadInstallationProfile(db) : null;
+  const retention = retentionNotices(
+    await loadRetentionOverview(db, deps.invalidRetention ?? [], now),
+  );
+  const terms = termNotices(await loadTerms(db));
   let sent = 0;
   for (const user of recipients) {
     if (!(await claimWeek(db, user.id, week, now))) continue;
@@ -257,6 +294,8 @@ export async function sendWeeklyDigests(deps: DigestDeps, now: Date): Promise<Di
         groups,
         newContacts: contactTotals.new,
         authorizations,
+        retention: user.role === "owner" ? retention : [],
+        terms: user.role === "owner" ? terms : [],
         news: feed && profile ? weekNews(feed.items, profile, user.role, current) : [],
       });
       await mailer.send({ to: user.email, ...message });

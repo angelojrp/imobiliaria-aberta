@@ -36,6 +36,7 @@ import type { ImageFormat } from "../media/images.js";
 import type { AuthorizationType } from "../owners/model.js";
 import type { PostFailure, PostStatus } from "../social/model.js";
 import type { TrafficSource } from "../stats/model.js";
+import type { TermKind, TermOrigin } from "../terms/model.js";
 
 /** Configurações da instalação definidas pelo painel (ex.: dados do instalador). */
 export const appSettings = mysqlTable("app_settings", {
@@ -963,6 +964,34 @@ export const teamMembers = mysqlTable(
 // ─────────────────────────────────────────────────────────────────────────────
 
 /**
+ * Termos que o titular lê, em versões (#482, emenda da #481): os consentimentos
+ * dos formulários e a página /privacidade. Não são dados pessoais. Uma versão
+ * publicada não muda nem é apagada: as linhas de contacts e search_alerts citam a
+ * versão aceita. As do projeto entram por migração; a do dono em vigor fica em
+ * app_settings (src/terms/terms.ts).
+ */
+export const terms = mysqlTable(
+  "terms",
+  {
+    kind: varchar("kind", { length: 20 }).$type<TermKind>().notNull(),
+    /** `<tipo>-v<n>` (projeto) ou `<tipo>-local-<n>` (dono); cabe em consent_version. */
+    version: varchar("version", { length: 20 }).notNull(),
+    origin: varchar("origin", { length: 10 }).$type<TermOrigin>().notNull(),
+    /** Texto com os campos preenchidos pelo sistema ({prazo}...). */
+    body: text("body").notNull(),
+    /** Versão do projeto que serviu de base à do dono. */
+    baseVersion: varchar("base_version", { length: 20 }),
+    /** Publicação; na versão do projeto, quando o texto entrou no projeto. */
+    publishedAt: datetime("published_at", { fsp: 3 }).notNull(),
+    /** Quem publicou; null na versão do projeto, na importada ou sem o acesso da pessoa. */
+    publishedByUserId: varchar("published_by_user_id", { length: 36 }).references(() => users.id, {
+      onDelete: "set null",
+    }),
+  },
+  (table) => [primaryKey({ columns: [table.kind, table.version] })],
+);
+
+/**
  * Pedidos de visita e de informação feitos no anúncio (#166) e pedidos do
  * proprietário que quer anunciar (kind "owner", #210). Apagar um
  * contato anonimiza a linha (src/contacts/contacts.ts): nome, telefone e
@@ -1001,13 +1030,19 @@ export const contacts = mysqlTable(
       (): AnyMySqlColumn => teamMembers.id,
       { onDelete: "set null" },
     ),
-    /** Versão do texto do consentimento (contact-v1) e o momento do aceite. */
+    /** Versão do termo aceito (terms.version, ex.: contact-v2) e o momento do aceite. */
     consentVersion: varchar("consent_version", { length: 20 }).notNull(),
     consentAt: datetime("consent_at", { fsp: 3 }).notNull(),
+    /**
+     * Prazo de guarda em meses (#483, ADR-011): o que o texto aceito mostrava. A limpeza
+     * usa o menor entre ele e o prazo aplicado (recordMonths). As linhas anteriores à
+     * coluna têm 6, o prazo prometido até então.
+     */
+    retentionMonths: smallint("retention_months", { unsigned: true }).notNull().default(6),
     createdAt: datetime("created_at", { fsp: 3 }).notNull(),
     /** Última alteração; conta o prazo do contato aberto esquecido. */
     updatedAt: datetime("updated_at", { fsp: 3 }).notNull(),
-    /** Encerramento; conta o prazo de 6 meses. */
+    /** Encerramento; conta o prazo de guarda. */
     closedAt: datetime("closed_at", { fsp: 3 }),
     /** Quando a confirmação saiu por e-mail (#167); limita o envio a um por endereço a cada 24 horas. */
     confirmationSentAt: datetime("confirmation_sent_at", { fsp: 3 }),
@@ -1075,6 +1110,12 @@ export const visits = mysqlTable(
     status: varchar("status", { length: 10 }).$type<VisitStatus>().notNull(),
     /** Retorno registrado depois da visita feita (texto livre); null depois de apagado. */
     feedback: varchar("feedback", { length: 500 }),
+    /**
+     * Prazo de guarda em meses (#483, ADR-011): o que valia quando a visita foi marcada. A
+     * limpeza usa o menor entre ele e o prazo aplicado (recordMonths). As linhas anteriores
+     * à coluna têm 6, o prazo prometido até então.
+     */
+    retentionMonths: smallint("retention_months", { unsigned: true }).notNull().default(6),
     /** Versão do convite (.ics, SEQUENCE): sobe a cada remarcação. */
     sequence: int("sequence", { unsigned: true }).notNull().default(0),
     createdByUserId: varchar("created_by_user_id", { length: 36 }).references(() => users.id, {
@@ -1237,7 +1278,7 @@ export const searchAlerts = mysqlTable(
       onDelete: "cascade",
     }),
     maxPriceCents: bigint("max_price_cents", { mode: "number", unsigned: true }),
-    /** Versão do texto do consentimento (alert-v1) e o momento do aceite. */
+    /** Versão do termo aceito (terms.version, ex.: alert-v1) e o momento do aceite. */
     consentVersion: varchar("consent_version", { length: 20 }).notNull(),
     consentAt: datetime("consent_at", { fsp: 3 }).notNull(),
     createdAt: datetime("created_at", { fsp: 3 }).notNull(),
