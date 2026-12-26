@@ -8,6 +8,7 @@ import { Icon, type IconName } from "../../views/icons.js";
 import { PanelHead, PanelPage, panelShell } from "../../views/panel.js";
 import { RETENTION_PATH, RetentionSettings } from "../../views/retention.js";
 import { SOCIAL_PANEL_PATH } from "../../views/social.js";
+import { TERMS_PATH } from "../../views/terms.js";
 import { requireOwner } from "./context.js";
 
 /** Ajustes do dono, com uma frase sobre cada destino. */
@@ -65,6 +66,12 @@ const SETTINGS: readonly SettingsItem[] = [
     icon: "download",
     label: "Exportar e importar",
     text: "Cópia dos dados e das fotos",
+  },
+  {
+    href: TERMS_PATH,
+    icon: "shield",
+    label: "Termos e privacidade",
+    text: "Textos de autorização dos formulários e a página de privacidade",
   },
   {
     href: RETENTION_PATH,

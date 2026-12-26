@@ -22,6 +22,7 @@ import type { SiteSettings } from "../site/settings.js";
 import { memberIdOfUser } from "../site/team.js";
 import { loadRangeTotals } from "../stats/counters.js";
 import { type DayRange, localDay } from "../stats/model.js";
+import { loadTerms, type TermNotice, termNotices } from "../terms/overview.js";
 import { digestEnabled, digestRanges, digestWeek, isDigestDue, plural, shortDay } from "./model.js";
 import { loadPending, type PendingGroup, pendingCount, readStaleDays } from "./pending.js";
 
@@ -87,6 +88,8 @@ export interface DigestContent {
   authorizations: ExpiringAuthorization[];
   /** Avisos dos prazos de guarda (#483), só para o dono. */
   retention?: RetentionNotice[];
+  /** Textos iniciais novos para comparar (#484), só para o dono. */
+  terms?: TermNotice[];
   /** Novidades do projeto da semana (#204), já filtradas para a pessoa: tipo e título. */
   news?: Pick<NewsItem, "type" | "title">[];
 }
@@ -100,9 +103,11 @@ export function digestMessage(content: DigestContent): Omit<MailMessage, "to"> {
     newContacts,
     authorizations,
     retention = [],
+    terms = [],
     news = [],
   } = content;
-  const count = pendingCount(groups) + newContacts + authorizations.length + retention.length;
+  const count =
+    pendingCount(groups) + newContacts + authorizations.length + retention.length + terms.length;
   const lines = [
     `Olá, ${content.name}.`,
     "",
@@ -119,6 +124,11 @@ export function digestMessage(content: DigestContent): Omit<MailMessage, "to"> {
     if (retention.length > 0) {
       lines.push(`Prazos de guarda (${retention.length}):`);
       for (const item of retention) lines.push(`- ${item.title}. ${item.text}`);
+      lines.push("");
+    }
+    if (terms.length > 0) {
+      lines.push(`Termos e privacidade (${terms.length}):`);
+      for (const item of terms) lines.push(`- ${item.title}. ${item.text}`);
       lines.push("");
     }
     if (newContacts > 0) {
@@ -259,6 +269,7 @@ export async function sendWeeklyDigests(deps: DigestDeps, now: Date): Promise<Di
   const retention = retentionNotices(
     await loadRetentionOverview(db, deps.invalidRetention ?? [], now),
   );
+  const terms = termNotices(await loadTerms(db));
   let sent = 0;
   for (const user of recipients) {
     if (!(await claimWeek(db, user.id, week, now))) continue;
@@ -284,6 +295,7 @@ export async function sendWeeklyDigests(deps: DigestDeps, now: Date): Promise<Di
         newContacts: contactTotals.new,
         authorizations,
         retention: user.role === "owner" ? retention : [],
+        terms: user.role === "owner" ? terms : [],
         news: feed && profile ? weekNews(feed.items, profile, user.role, current) : [],
       });
       await mailer.send({ to: user.email, ...message });

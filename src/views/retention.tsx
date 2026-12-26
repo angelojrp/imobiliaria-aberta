@@ -5,6 +5,7 @@ import { monthsLabel } from "../terms/model.js";
 import { Section } from "./forms.js";
 import { Icon } from "./icons.js";
 import { Chip } from "./panel.js";
+import { TERMS_PATH } from "./terms.js";
 
 /** Prazos de guarda (#483): pendências do dono e a tela só para leitura em Configurações. */
 
@@ -97,7 +98,7 @@ export function RetentionSettings({
           dias. O Início avisa quantos registros vão ser apagados.
         </p>
         <p>
-          O prazo aparece nos textos de autorização e na{" "}
+          O prazo aparece nos <a href={TERMS_PATH}>textos de autorização</a> e na{" "}
           <a href="/privacidade">página de privacidade</a>.
         </p>
       </Section>

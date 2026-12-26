@@ -37,6 +37,7 @@ import { hasContact, type SiteSettings } from "../../site/settings.js";
 import { memberIdOfUser } from "../../site/team.js";
 import type { SocialConnection } from "../../social/connection.js";
 import type { SocialPosts } from "../../social/posts.js";
+import { loadTerms, termNotices } from "../../terms/overview.js";
 import { INSTALLED_VERSION, type UpdateChecker, updateWizardLink } from "../../updates/releases.js";
 import { NewContactsPending } from "../../views/contacts.js";
 import { Notice, type NoticeMessage, noticeFor, ok } from "../../views/forms.js";
@@ -51,6 +52,7 @@ import { RetentionPending } from "../../views/retention.js";
 import { DEMO_PATH } from "../../views/site.js";
 import { SocialProblem } from "../../views/social.js";
 import { WAITING_POSTS, WaitingPosts } from "../../views/social-post.js";
+import { TERMS_PATH, TermsPending } from "../../views/terms.js";
 import { InstalledVersion, UpdateNotice } from "../../views/updates.js";
 import { notFound } from "../errors.js";
 import { agencyDirectoryPanelRoutes } from "./agency-directory.js";
@@ -78,6 +80,7 @@ import { siteRoutes } from "./site.js";
 import { socialPanelRoutes } from "./social.js";
 import { statsPanelRoutes } from "./stats.js";
 import { teamPanelRoutes } from "./team.js";
+import { termPanelRoutes } from "./terms.js";
 import { cleanUploads, saveToDisk } from "./upload.js";
 import { userRoutes } from "./users.js";
 
@@ -331,9 +334,12 @@ export async function panelRoutes(app: FastifyInstance, opts: PanelOptions): Pro
       user.role === "owner"
         ? retentionNotices(await loadRetentionOverview(db, invalidRetention, now))
         : [];
+    // Só o dono edita os termos, então só ele compara o texto inicial novo (#484).
+    const terms = user.role === "owner" ? termNotices(await loadTerms(db)) : [];
     const offers = properties.flatMap((property) => property.offers);
     const nothingOnline = !offers.some((offer) => offer.status === "published" && offer.available);
-    const others = contactTotals.new + expiring.length + waitingPosts.length + retention.length;
+    const others =
+      contactTotals.new + expiring.length + waitingPosts.length + retention.length + terms.length;
     const total = pendingCount(pending) + others;
     // Instalação nova (#274): só o dono completa os passos, então só ele os vê.
     // Na demonstração, o passo do e-mail nunca se completa (o envio fica desligado).
@@ -393,6 +399,7 @@ export async function panelRoutes(app: FastifyInstance, opts: PanelOptions): Pro
         )}
         <div class="stack" id="pendencias">
           <RetentionPending items={retention} />
+          <TermsPending items={terms} />
           <NewContactsPending total={contactTotals.new} items={newContacts} now={now} />
           <ExpiringAuthorizationsPending
             items={expiring}
@@ -536,6 +543,12 @@ export async function panelRoutes(app: FastifyInstance, opts: PanelOptions): Pro
     site,
     directory: directory !== null,
     prefix: "/configuracoes",
+  });
+  // Fora de settingsPanelRoutes: para quem não é o dono, a tela não existe (404, e não 403).
+  await app.register(termPanelRoutes, {
+    db,
+    site,
+    prefix: TERMS_PATH.slice("/painel".length),
   });
   await app.register(emailPanelRoutes, { db, site, email, prefix: "/email" });
   await app.register(socialPanelRoutes, {

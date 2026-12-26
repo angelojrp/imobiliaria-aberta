@@ -201,7 +201,7 @@ Duas regras deste ADR mudam:
 
 O que não muda: os dados que cada formulário guarda, a finalidade, a caixa de aceite conferida no servidor, a matriz de acesso, as formas de exclusão e a anonimização. Uma instalação que atualiza e não mexe em nada continua com os textos e os prazos de hoje.
 
-> **Situação:** a #482 está implementada: os textos ficam no banco, em versões, sem nenhuma mudança no que o site mostra. A #483 também: o prazo vem de `CONTACT_RETENTION_MONTHS`, com a carência e os avisos das §§4 e 5. Até a #484, valem os textos iniciais do projeto.
+> **Situação:** a #482 está implementada: os textos ficam no banco, em versões, sem nenhuma mudança no que o site mostra. A #483 também: o prazo vem de `CONTACT_RETENTION_MONTHS`, com a carência e os avisos das §§4 e 5. A #484 completa a emenda: o dono edita os textos em Configurações → Termos e privacidade.
 
 ### 1. Quem responde pelos termos
 
@@ -230,7 +230,7 @@ O que não muda: os dados que cada formulário guarda, a finalidade, a caixa de 
 - **Versão publicada não muda nem é apagada.** Publicar cria outra. Os termos não são dados pessoais de terceiros e não têm prazo de guarda.
 - **Identificadores.** Os do projeto continuam os atuais (`contact-v1`, `contact-v2`, `alert-v1`, `owner-lead-v1`), e a página começa em `privacy-v1`. Os do dono levam `-local-` e um número (`contact-local-1`), para nunca coincidir com uma versão futura do projeto. Cabem nos 20 caracteres de `consent_version`. A `contact-v1` entra só como histórico, porque há registros que a aceitaram.
 - **Versão em vigor.** Há uma por tipo. Enquanto o dono não edita, é a mais nova do projeto. Depois que ele publica, é a dele, e uma atualização do sistema não a troca: o dono recebe uma pendência para comparar com o texto inicial novo. "Voltar ao texto inicial" volta a seguir o projeto.
-- **O que o registro guarda.** A linha do contato, do pedido do proprietário e do alerta guarda a versão aceita e o momento, como hoje. A do contato guarda também o **prazo em meses** que o texto mostrava. O texto da versão com esse prazo é exatamente o que a pessoa leu, e o painel o mostra assim. Por isso os consentimentos não têm outro campo: o nome comercial, por exemplo, pode mudar depois.
+- **O que o registro guarda.** A linha do contato, do pedido do proprietário e do alerta guarda a versão aceita e o momento, como hoje. A do contato guarda também o **prazo em meses** que o texto mostrava. O texto da versão com esse prazo é exatamente o que a pessoa leu, e o painel o mostra assim na tela do contato. Os alertas não têm tela própria: cada versão mostra o texto e quantos registros a aceitaram, sem o e-mail de ninguém. Por isso os consentimentos não têm outro campo: o nome comercial, por exemplo, pode mudar depois.
 - **Aceite do que foi mostrado.** O formulário leva a versão e o prazo que mostrou. Se um dos dois mudou antes do envio, a página volta com os dados digitados, o texto novo e a caixa desmarcada, e nada é gravado.
 - **Pedido repetido em 24 horas** (item 7): é um aceite novo, então a linha passa a ter a versão, o prazo e o momento dele.
 - **Quem já está cadastrado** mantém a versão que aceitou. Avisar essas pessoas quando o termo muda fica a critério do dono, e a tela lembra disso. O sistema não envia aviso sozinho.
@@ -280,7 +280,7 @@ A issue que cria o caso começa por uma emenda a este ADR, com a linha dele nas 
 
 1. **O próprio termo:** um tipo novo com o texto inicial, gravado como a primeira versão. Ele aparece sozinho na tela de edição.
 2. **O próprio prazo:** uma variável `<CASO>_RETENTION_MONTHS`, com padrão, limites, a mesma validação e a mesma carência, ou um prazo fixo, com o motivo. O caso não reaproveita `CONTACT_RETENTION_MONTHS`: cada termo promete o prazo do próprio caso.
-3. **A própria seção em `/privacidade`,** numa versão nova do texto inicial. Se o dono já editou a página, a seção nova aparece no fim dela até ele publicar uma versão a partir desse texto. O formulário nunca coleta um dado que o aviso não descreve.
+3. **A própria seção em `/privacidade`,** numa versão nova do texto inicial, com uma âncora própria no título (`{#caso}`), que é o que identifica a seção. Se o dono já editou a página, a seção nova aparece no fim dela até ele publicar uma versão a partir desse texto. O campo de edição já abre com ela, e marcar o texto como comparado não a tira do site. O formulário nunca coleta um dado que o aviso não descreve.
 4. **O caso no teste-sentinela** (item 8) e os testes do prazo e da carência.
 
 **Trade-offs:** o projeto deixa de garantir o conteúdo dos termos, e um dono pode publicar um texto ruim. O prazo pode chegar a 60 meses, com mais dado pessoal guardado por mais tempo. Os registros de uma mesma instalação podem ter prazos diferentes. A mudança de prazo exige acesso às variáveis da hospedagem e um reinício.

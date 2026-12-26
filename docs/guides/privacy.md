@@ -147,13 +147,27 @@ A exportação dos dados não leva o aceite, e um site em outro endereço pergun
 Quem pede uma visita, cria um alerta ou oferece um imóvel deixa dados pessoais no seu site. **Você decide o que é feito com eles e responde por isso** (é o controlador, na Lei Geral de Proteção de Dados). A regra está no [ADR-011](../adr/adr-011-dados-pessoais-de-terceiros.md).
 
 - **Textos:** cada formulário mostra um texto de autorização ao lado da caixa de aceite, e a página `/privacidade` explica o que o site guarda. O site grava qual versão do texto a pessoa aceitou e quando.
-- **Os textos que vêm com o sistema são um ponto de partida, não orientação jurídica.** Consulte um advogado para saber se eles servem ao seu negócio.
+- **Os textos que vêm com o sistema são um ponto de partida, não orientação jurídica.** Consulte um advogado para saber se eles servem ao seu negócio. Você pode [mudar cada um pelo painel](#mudar-os-textos).
+- **O que a pessoa aceitou:** a página de cada contato, em **Painel → Contatos**, mostra o texto exato que ela leu, com a data.
 - **Contatos, pedidos de proprietários e visitas:** nome, telefone, e-mail e mensagem são apagados 6 meses depois do fim do atendimento, ou depois de 6 meses sem nenhuma alteração. Na visita marcada só com um nome, o nome sai 6 meses depois da data. Esse prazo [pode mudar](#mudar-o-prazo-de-guarda).
 - **Alertas de imóvel novo:** o que não foi confirmado sai em 7 dias. O confirmado fica até a pessoa cancelar.
 - **Proprietário de imóvel do painel:** fica enquanto o imóvel existir, ou até você usar "Apagar dados do proprietário".
 - **A pedido:** use "Apagar agora" no painel a qualquer momento. Os e-mails enviados à pessoa também trazem um link para ela mesma apagar.
 
-> **Decidido e ainda não disponível** ([#484](https://github.com/angelojrp/imobiliaria-aberta/issues/484)): você vai poder editar esses textos no painel. Hoje eles são iguais em todos os sites.
+### Mudar os textos
+
+Os textos ficam em **Painel → Configurações → Termos e privacidade**, só para o dono: a autorização do pedido do anúncio, a do alerta de imóvel novo, a do pedido do proprietário e a página `/privacidade`.
+
+1. Toque em **Editar** no texto que quer mudar.
+2. Escreva. A autorização é uma frase curta, de até 500 caracteres, porque fica ao lado da caixa de aceite. A página de privacidade aceita títulos, listas, negrito e links, com as marcas explicadas na tela.
+3. Toque em **Ver como fica** para conferir. Nada é publicado nesse passo.
+4. Toque em **Publicar**. O site mostra o texto novo na hora.
+
+- **Campos entre chaves:** onde está `{prazo}`, o site escreve o prazo de guarda em vigor, como "6 meses". Mantenha esse campo: sem ele, o texto que promete um prazo não é publicado. Não escreva o número à mão, porque ele não acompanha uma mudança do prazo. Na página de privacidade, há campos também para o nome, o CRECI e os contatos.
+- **Quem já deixou os dados** continua com o texto que aceitou. O site não avisa essas pessoas da mudança. Veja com o seu advogado se você precisa avisar.
+- **Versões:** cada publicação vira uma versão, e nenhuma é apagada. A tela compara o texto em vigor com o anterior, ou com qualquer outro, e diz quantos registros aceitaram cada um. Os alertas de imóvel novo entram nessa conta.
+- **Voltar ao texto inicial:** o site volta a mostrar o texto que vem com o sistema. O seu continua guardado, e você pode publicá-lo de novo.
+- **Quando uma atualização traz um texto inicial novo:** se você nunca editou, o site passa a usá-lo. Se editou, o seu continua, e o Início pede para comparar os dois. Se o sistema passar a guardar um dado novo, a seção que o explica aparece no fim da sua página de privacidade até você publicar um texto a partir dela.
 
 ### Mudar o prazo de guarda
 
