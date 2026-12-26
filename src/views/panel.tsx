@@ -144,6 +144,8 @@ const NAV = [
       { id: "agenda", href: "/painel/agenda", label: "Agenda", icon: "calendar" },
       // Demandas de compra ou aluguel (#28): todos os papéis; o corretor vê só as dele.
       { id: "demandas", href: "/painel/demandas", label: "Demandas", icon: "users" },
+      // Imóveis escolhidos para mandar por link (#493); o corretor vê só as dele.
+      { id: "selecoes", href: "/painel/selecoes", label: "Seleções", icon: "star" },
     ],
   },
   {

@@ -858,6 +858,19 @@ export const demandPanelRoutes: FastifyPluginAsyncTypebox<DemandPanelOptions> = 
               {matches.total === 0 ? (
                 ""
               ) : (
+                <p>
+                  <a
+                    class="btn btn-secondary btn-sm"
+                    href={`/painel/selecoes/nova?demanda=${demand.id}`}
+                  >
+                    <Icon name="star" size={18} />
+                    Montar seleção para enviar
+                  </a>
+                </p>
+              )}
+              {matches.total === 0 ? (
+                ""
+              ) : (
                 <ul class="box prop-list">
                   {matches.items.map((listing) =>
                     matchRow(listing, phone, matchMessage(demand, listing, sender)),

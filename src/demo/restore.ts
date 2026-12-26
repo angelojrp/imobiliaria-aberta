@@ -19,6 +19,7 @@ import {
   propertyAttributes,
   propertyAttributeValues,
   propertyPhotos,
+  propertySelections,
   states,
   teamMembers,
   users,
@@ -78,6 +79,7 @@ export const DEMO_CITY = { ibgeCode: 5999999, name: "Cidade Exemplo", stateCode:
 export const RESTORED_TABLES = [
   contacts,
   demands,
+  propertySelections,
   propertyAttributeValues,
   propertyAttributes,
   properties,

@@ -171,6 +171,17 @@ export const DEMO_CLOSED_WRITES: Readonly<Record<string, string>> = {
   "POST /painel/agenda/assinatura/desligar": "endereço secreto",
   "POST /painel/imoveis/:id/proprietario/relatorio": "endereço secreto",
   "POST /painel/imoveis/:id/proprietario/relatorio/revogar": "endereço secreto",
+  // Seleções por link (#493): endereço secreto com texto livre numa página pública.
+  "POST /painel/selecoes": "endereço secreto",
+  "POST /painel/selecoes/:selectionId": "endereço secreto",
+  "POST /painel/selecoes/:selectionId/imoveis": "endereço secreto",
+  "POST /painel/selecoes/:selectionId/imoveis/:propertyId/subir": "endereço secreto",
+  "POST /painel/selecoes/:selectionId/imoveis/:propertyId/descer": "endereço secreto",
+  "POST /painel/selecoes/:selectionId/imoveis/:propertyId/remover": "endereço secreto",
+  "POST /painel/selecoes/:selectionId/renovar": "endereço secreto",
+  "POST /painel/selecoes/:selectionId/link": "endereço secreto",
+  "POST /painel/selecoes/:selectionId/encerrar": "endereço secreto",
+  "POST /painel/selecoes/:selectionId/excluir": "endereço secreto",
   // Formulários do site público: dados pessoais reais ficariam visíveis a todos.
   "POST /imoveis/:id/pedido": "formulário público",
   "POST /anuncie-seu-imovel": "formulário público",
