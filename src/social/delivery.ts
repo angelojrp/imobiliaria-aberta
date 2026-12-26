@@ -273,7 +273,7 @@ export function createDelivery(options: DeliveryOptions, stopped: () => boolean 
   }
 
   /** Uma rodada de uma postagem: reserva, avança o que der e grava o resultado. */
-  async function deliver(id: string): Promise<void> {
+  async function deliver(id: string, onFailure: (reason: unknown) => void): Promise<void> {
     const claim = randomUUID();
     const at = now();
     const [claimed] = await db
@@ -299,6 +299,10 @@ export function createDelivery(options: DeliveryOptions, stopped: () => boolean 
     try {
       const changes = post.externalId ? await check(post) : await publish(post, save);
       await save({ ...changes, claim: null, claimedUntil: null });
+      // Não saiu, ou não se sabe: a tela Tarefas agendadas também mostra (#502).
+      if (changes.status === "failed" || changes.status === "unconfirmed") {
+        onFailure(changes.failure ?? changes.status);
+      }
       await report(post, changes);
     } catch (error) {
       if (error instanceof ClaimLost) return;
@@ -325,7 +329,7 @@ export function createDelivery(options: DeliveryOptions, stopped: () => boolean 
       for (const { id } of rows) {
         if (stopped()) return;
         try {
-          await deliver(id);
+          await deliver(id, onFailure);
         } catch (error) {
           // Só o tipo do erro: a mensagem do banco levaria a legenda.
           const { name, cause } = error as { name?: string; cause?: { code?: string } };

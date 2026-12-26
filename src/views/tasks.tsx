@@ -241,6 +241,12 @@ const OLD_FAILURE_MS = 7 * 24 * 60 * 60 * 1000;
 const showsFailure = ({ ok, failedAt }: TaskState, now: Date) =>
   failedAt !== null && (ok === false || now.getTime() - Date.parse(failedAt) < OLD_FAILURE_MS);
 
+/** O que acontece depois da falha. A postagem que não saiu espera o dono: não há nova tentativa. */
+const afterFailure = (id: TaskId) =>
+  id === "social-posts"
+    ? "A postagem que espera uma decisão sua aparece no Início do painel."
+    : "O site tenta de novo sozinho; o registro do servidor tem os detalhes.";
+
 /** Uma linha por tarefa ligada, com a última rodada e a última falha. */
 export function TaskList({
   ids,
@@ -272,7 +278,7 @@ export function TaskList({
             )}
             {state?.failedAt && showsFailure(state, now) ? (
               <p class="small t2" safe>
-                {`Última falha em ${formatDate(new Date(state.failedAt))} (código ${state.failure ?? "erro"}). O site tenta de novo sozinho; o registro do servidor tem os detalhes.`}
+                {`Última falha em ${formatDate(new Date(state.failedAt))} (código ${state.failure ?? "erro"}). ${afterFailure(id)}`}
               </p>
             ) : (
               ""

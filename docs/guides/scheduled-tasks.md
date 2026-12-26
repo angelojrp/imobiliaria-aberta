@@ -78,7 +78,7 @@ Volte a **Configurações → Tarefas agendadas** depois de alguns minutos. A te
 | `429` | Houve muitas tentativas em 1 minuto. Espere e confira se há um só agendamento, a cada 5 minutos. |
 | `503` | O site está em manutenção. Abra `/instalar` para ver o diagnóstico. |
 | `{"ran":false}` | O disparo anterior ainda estava em andamento. Não é erro: o próximo continua. |
-| Uma tarefa aparece como **Falhou** | As outras continuam, e o site tenta de novo sozinho. O código `EAUTH`, por exemplo, é senha recusada pelo servidor de e-mail: confira **Configurações → E-mails e avisos**. |
+| Uma tarefa aparece como **Falhou** | As outras continuam, e o site tenta de novo sozinho. O código `EAUTH`, por exemplo, é senha recusada pelo servidor de e-mail: confira **Configurações → E-mails e avisos**. A exceção são as postagens nas redes: a que não saiu espera uma decisão sua, no **Início** do painel. |
 
 ## Desligar
 

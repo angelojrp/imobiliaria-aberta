@@ -1066,7 +1066,7 @@ periodic_tasks:
     - "A rodada acontece dentro do guarda (createTaskGuard): trava de 5 min e intervalo gravados por troca condicional em app_settings, então dois processos, ou o disparo externo junto com um acesso, não rodam a mesma tarefa. force dispensa o intervalo, nunca a trava: só quando há algo novo a fazer."
     - "claim: item (avisos aos marketplaces e postagens) só registra o resultado, porque a tarefa já reserva cada item e tem temporizador próprio."
     - "O portão em memória vem antes da trava: um acesso não consulta o banco sem a tarefa estar na hora."
-    - "Uma parte que falha sem interromper a rodada chama run.fail(). O resultado guarda só um código curto (failureCode), nunca a mensagem do erro."
+    - "Uma parte que falha sem interromper a rodada chama run.fail(), também quando a tarefa trata a falha e a grava em outra tabela (postagem recusada ou não confirmada). O resultado guarda só um código curto (failureCode), nunca a mensagem do erro."
     - "Nenhum recurso depende do disparo externo: ele melhora a pontualidade, e o acesso ao site continua disparando tudo."
     - "POST /tarefas/executar: chave de 256 bits só no Authorization: Bearer. Sem chave gerada, com a chave errada ou sem nenhuma, o mesmo 404 vazio. A chave é conferida antes dos limites: 10 recusas/min por IP e 10 disparos/min por chave."
     - "A resposta só tem ran (true ou false, este quando o disparo anterior não acabou) e espera as tarefas por até 25 s. Falha de tarefa não muda a resposta."
