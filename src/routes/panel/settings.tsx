@@ -5,6 +5,7 @@ import { Icon, type IconName } from "../../views/icons.js";
 import { PanelHead, PanelPage, panelShell } from "../../views/panel.js";
 import { SOCIAL_PANEL_PATH } from "../../views/social.js";
 import { requireOwner } from "./context.js";
+import { MESSAGES_PATH } from "./messages.js";
 
 /** Ajustes do dono, com uma frase sobre cada destino. */
 interface SettingsItem {
@@ -43,6 +44,12 @@ const SETTINGS: readonly SettingsItem[] = [
     icon: "chat",
     label: "Distribuição de contatos",
     text: "Quem recebe os pedidos do site",
+  },
+  {
+    href: MESSAGES_PATH,
+    icon: "chat",
+    label: "Modelos de mensagem",
+    text: "Textos prontos para o WhatsApp",
   },
   {
     href: "/painel/email",

@@ -1391,3 +1391,22 @@ export const socialPosts = mysqlTable(
     index("social_posts_status_due_idx").on(table.status, table.dueAt),
   ],
 );
+
+/**
+ * Modelos de mensagem do WhatsApp mudados no painel (#494). Os iniciais ficam no
+ * código. `scope` é vazio nos modelos do site e o id da pessoa da Equipe nos do
+ * corretor; some com a pessoa.
+ */
+export const messageTemplates = mysqlTable(
+  "message_templates",
+  {
+    scope: varchar("scope", { length: 36 }).notNull(),
+    situation: varchar("situation", { length: 30 }).notNull(),
+    memberId: varchar("member_id", { length: 36 }).references(() => teamMembers.id, {
+      onDelete: "cascade",
+    }),
+    body: text("body").notNull(),
+    updatedAt: timestamp("updated_at").notNull().defaultNow().onUpdateNow(),
+  },
+  (table) => [primaryKey({ columns: [table.scope, table.situation] })],
+);

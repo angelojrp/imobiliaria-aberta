@@ -58,6 +58,7 @@ project_structure:
     - "src/marketplace/ — feed do marketplace (ADR-004, #27): contrato TypeBox (contract.ts), chave de somente leitura e escolha das ofertas (credentials.ts), início da conexão pelo painel (discovery.ts, #333: descoberta do marketplace e connect_uri?site=), montagem do feed (feed.ts), OpenAPI gerado (openapi.ts, v1 e v2) e schemas do protocolo de conexão a marketplaces (protocol.ts, ADR-019, com o aviso de mudança do ADR-023; JSON Schema em docs/api/marketplace/) e o contrato da busca de marketplaces para agentes (agent-search.ts, ADR-026; a instalação não o serve, só publica os schemas em docs/api/marketplace/agent-search/)"
     - "src/portability/ — exportação e importação dos dados do site (ADR-012, #25): formato TypeBox (format.ts), ZIP em fluxo e leitura com limites (zip.ts), montagem do pacote (export.ts) e importação com relatório (import.ts); JSON Schema em docs/api/site-export/"
     - "src/demands/ — demandas de compra ou aluguel (ADR-013, #28): estados, visibilidade e projeção para compartilhar (model.ts), formulário (forms.ts), consultas com o ator e a porta única de saída listShareableDemands (demands.ts)"
+    - "src/messages/ — modelos de mensagem do WhatsApp (#494): situações, campos e preenchimento (model.ts), modelos gravados e mensagem pronta (templates.ts)"
     - "src/selections/ — seleção de imóveis enviada por link (#493): limites, formulário e endereço (model.ts), acesso, ordem, link e consulta pública pela chave (selections.ts)"
     - "src/portals/ — feed VRSync para os portais (ADR-004, #174): endereço com a chave derivada (keys.ts), pendências e montagem do XML (vrsync.ts); esquema em docs/api/vrsync/vrsync.xsd"
     - "src/pwa/ — painel instalável (ADR-021, #233): manifesto, endereços e versão dos ícones (manifest.ts) e a inicial do nome desenhada em traços para o ícone sem logotipo (initial.ts)"
@@ -65,7 +66,7 @@ project_structure:
     - "src/social/ — postagem nas redes sociais por um integrador (ADR-028, #464, #465): interface dos adaptadores (integrator.ts), ligação, chave cifrada, situação e trava da aprovação (connection.ts), prévia (preview.ts), aprovação e consultas (posts.ts), envio (delivery.ts), estados e prazos (model.ts) e um adaptador por pasta em integrators/<id>/"
     - "src/agents/ — consultas de agentes de IA por MCP (ADR-018, #30): contrato das ferramentas (contract.ts), consultas (queries.ts), protocolo (mcp.ts), teto global de pedidos (limit.ts) e acesso ligado pelo dono (settings.ts)"
     - "src/agency-directory/ — lista pública de imobiliárias (ADR-025, #416): contrato TypeBox (contract.ts), aceite do dono em app_settings (consent.ts), montagem do documento público (profile.ts), aviso e situação (sync.ts, #418); JSON Schema em docs/api/agency-directory/"
-    - "src/routes/ — um plugin Fastify por área (health, home, seo, theme, maintenance, installer, login, photos, identity, privacy, erasure, alerts, calendar, panel/ com security, site, google, portals, marketplace, data, demands, selections, neighborhoods, stats, catalog, attributes, photos, contacts, agenda, owner, distribution e share; marketplace-feed, portal-feed, owner-report, selection e agency-directory)"
+    - "src/routes/ — um plugin Fastify por área (health, home, seo, theme, maintenance, installer, login, photos, identity, privacy, erasure, alerts, calendar, panel/ com security, site, google, portals, marketplace, data, demands, selections, messages, neighborhoods, stats, catalog, attributes, photos, contacts, agenda, owner, distribution e share; marketplace-feed, portal-feed, owner-report, selection e agency-directory)"
     - "assets/ — arquivos do navegador servidos por src/routes/assets.ts (sem build, sem inline): passkey.js, photos.js, galeria.js, confirmar.js (diálogo de confirmação do painel), copiar.js (botão Copiar do endereço do mapa), municipios.js, midia.js (vídeo e tour 360° após o toque, #173), etapas.js (arrastar no quadro de etapas, #170), divulgar.js (textos e imagens da tela Divulgar, #172), aplicativo.js (registro do service worker e botão de instalar, #233), avisos-celular.js (ativa, confere e desfaz a inscrição dos avisos no celular, #234), painel-sw.js (service worker do painel, servido em /aplicativo/sw.js, #233; mostra a notificação do aviso, #234), site.css (CSS base), icones.svg (sprite) e fonts/ (Figtree, OFL-1.1)"
     - "src/views/ — componentes TSX compartilhados (layout, formulários, campos do catálogo, aviso de versão)"
     - "drizzle/ — migrações SQL geradas pelo drizzle-kit, versionadas"
@@ -943,6 +944,15 @@ demands:
 # ─────────────────────────────────────────────────────────────────────────────
 # SELEÇÕES DE IMÓVEIS POR LINK (#493)
 # ─────────────────────────────────────────────────────────────────────────────
+
+message_templates:
+  status: "implemented (#494)"
+  endpoints: "Painel (dono e corretor, com CSRF): GET /painel/modelos, POST /painel/modelos/:situation e …/restaurar"
+  storage: "message_templates (chave scope + situation; scope vazio = site, senão a pessoa da Equipe, com member_id em cascata). Só o que foi mudado; os iniciais ficam no código. Vão na exportação (1.7)."
+  rules:
+    - "O sistema não envia mensagem: só monta o link wa.me, que funciona sem JavaScript."
+    - "Título e link do anúncio só entram com o anúncio público; nenhum campo traz dado que o anúncio não publica, além do nome do cliente, do dia e hora da visita e do nome de quem envia."
+    - "Campo sem valor não deixa marcador no texto: o trecho entre colchetes some."
 
 selections:
   status: implemented
