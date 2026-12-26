@@ -393,6 +393,13 @@
       "when": 1798304889282,
       "tag": "0055_modelos_de_mensagem",
       "breakpoints": true
+    },
+    {
+      "idx": 56,
+      "version": "5",
+      "when": 1798304942635,
+      "tag": "0056_horarios_de_visita",
+      "breakpoints": true
     }
   ]
 }

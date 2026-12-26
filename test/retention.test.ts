@@ -288,6 +288,7 @@ describe("prazo no banco", async () => {
           },
           contact: null,
           property: {} as never,
+          durationMinutes: 60,
         },
         now,
       );

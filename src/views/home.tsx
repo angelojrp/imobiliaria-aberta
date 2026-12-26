@@ -44,7 +44,7 @@ export function TodayVisits({
                 <span class="small t2" safe>
                   {agent ? `${person} · com ${agent}` : person}
                 </span>
-                {visit.status === "pending" ? (
+                {visit.status === "pending" || visit.status === "requested" ? (
                   <span>
                     <VisitStatusChip status={visit.status} />
                   </span>

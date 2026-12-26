@@ -15,7 +15,7 @@ import {
 import { listingCode } from "../routes/listing.js";
 import { locationText } from "../views/catalog.js";
 import { buildCalendar, type CalendarEvent } from "./ical.js";
-import { firstName, VISIT_DURATION_MS, VISIT_STATUS_LABELS, type VisitStatus } from "./model.js";
+import { firstName, VISIT_STATUS_LABELS, type VisitStatus, visitEnd } from "./model.js";
 import { activeGuestName } from "./visits.js";
 
 /**
@@ -114,6 +114,7 @@ export async function findFeedUser(db: Database, key: string): Promise<string | 
 }
 
 const STATUS_ICAL: Record<VisitStatus, CalendarEvent["status"]> = {
+  requested: "TENTATIVE",
   pending: "TENTATIVE",
   confirmed: "CONFIRMED",
   done: "CONFIRMED",
@@ -143,6 +144,7 @@ export async function buildFeed({
     .select({
       id: visits.id,
       startsAt: visits.startsAt,
+      durationMinutes: visits.durationMinutes,
       status: visits.status,
       sequence: visits.sequence,
       contactId: visits.contactId,
@@ -184,7 +186,7 @@ export async function buildFeed({
       uid: `visita-${row.id}@${host}`,
       sequence: row.sequence,
       start: row.startsAt,
-      end: new Date(row.startsAt.getTime() + VISIT_DURATION_MS),
+      end: visitEnd(row),
       stamp: now,
       summary: first ? `Visita: ${first} · ${row.title}` : `Visita · ${row.title}`,
       description: [

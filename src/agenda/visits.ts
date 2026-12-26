@@ -3,8 +3,8 @@ import {
   and,
   asc,
   count,
+  desc,
   eq,
-  gt,
   gte,
   inArray,
   isNotNull,
@@ -28,6 +28,7 @@ import {
   findContact,
   isListingContact,
 } from "../contacts/contacts.js";
+import { lockIntake } from "../contacts/distribution.js";
 import type { Database } from "../db/client.js";
 import {
   cities,
@@ -39,21 +40,26 @@ import {
   visits,
 } from "../db/schema.js";
 import { recordMonths, retentionCutoff, retentionInForce } from "../retention/settings.js";
+import type { Transaction } from "../site/team.js";
 import {
   addDays,
   brasiliaToDate,
   dateToBrasilia,
-  VISIT_DURATION_MS,
+  MAX_VISIT_MINUTES,
   type VisitDraft,
   type VisitStatus,
+  visitEnd,
+  visitsOverlap,
 } from "./model.js";
+import { visitMinutes } from "./schedule.js";
 
 /**
  * Visitas da agenda (#169) e as regras do ADR-011: quem vê (dono e assistente,
  * todas; o corretor, as dos imóveis que mantém e as que ele faz), o nome do
  * interessado só enquanto o contato está no prazo, e a limpeza do nome avulso
  * depois do prazo de guarda. Nenhuma consulta pública passa por aqui, exceto a
- * assinatura com chave (src/agenda/feeds.ts), que lê só o mínimo.
+ * assinatura com chave (src/agenda/feeds.ts), que lê só o mínimo. Os horários
+ * livres do anúncio (#495) saem de src/agenda/schedule.ts.
  */
 
 /**
@@ -92,6 +98,9 @@ export interface VisitSummary {
   sequence: number;
   /** Meses até o nome avulso ser apagado, depois da data da visita. */
   retentionMonths: number;
+  durationMinutes: number;
+  /** O interessado escolheu o horário no anúncio (#495). */
+  fromSite: boolean;
 }
 
 const summaryColumns = (now: Date) => ({
@@ -108,6 +117,8 @@ const summaryColumns = (now: Date) => ({
   feedback: visits.feedback,
   sequence: visits.sequence,
   retentionMonths: visitMonths(),
+  durationMinutes: visits.durationMinutes,
+  fromSite: visits.fromSite,
 });
 
 type SummaryRow = Omit<VisitSummary, "name"> & {
@@ -160,7 +171,7 @@ export async function listTodayVisits(
   const from = brasiliaToDate(day, "00:00") as Date;
   const to = brasiliaToDate(addDays(day, 1), "00:00") as Date;
   const open = (await listVisits(db, actor, from, to, now)).filter(
-    (visit) => visit.status === "pending" || visit.status === "confirmed",
+    (visit) => visit.status !== "done" && visit.status !== "canceled",
   );
   const phones = await contactPhones(
     db,
@@ -187,7 +198,21 @@ export async function findVisit(
   return row ? toSummary(row) : null;
 }
 
-/** Visita que já ocupa o horário: outra, do mesmo usuário, não cancelada, a menos de uma hora. */
+/** Horário que o interessado pediu no site e ainda espera o corretor (#495). */
+export async function findRequestedVisit(
+  db: Database,
+  contactId: string,
+): Promise<{ id: string; startsAt: Date } | null> {
+  const [row] = await db
+    .select({ id: visits.id, startsAt: visits.startsAt })
+    .from(visits)
+    .where(and(eq(visits.contactId, contactId), eq(visits.status, "requested")))
+    .orderBy(desc(visits.startsAt))
+    .limit(1);
+  return row ?? null;
+}
+
+/** Visita que já ocupa o horário: outra, do mesmo usuário, não cancelada, que se sobrepõe. */
 export interface VisitConflict {
   id: string;
   startsAt: Date;
@@ -195,31 +220,38 @@ export interface VisitConflict {
 }
 
 /**
- * Procura outra visita do mesmo usuário que se sobreponha ao bloco de uma hora
- * que começa em `startsAt`. A visita que está sendo remarcada não conta.
+ * Procura outra visita do mesmo usuário que se sobreponha à que começa em
+ * `startsAt` e dura `durationMinutes`. A que está sendo remarcada não conta.
  */
 export async function findConflict(
   db: Database,
   agentUserId: string,
-  startsAt: Date,
+  slot: { startsAt: Date; durationMinutes: number },
   excludeId?: string,
 ): Promise<VisitConflict | null> {
-  const [row] = await db
-    .select({ id: visits.id, startsAt: visits.startsAt, propertyTitle: properties.title })
+  const rows = await db
+    .select({
+      id: visits.id,
+      startsAt: visits.startsAt,
+      durationMinutes: visits.durationMinutes,
+      propertyTitle: properties.title,
+    })
     .from(visits)
     .innerJoin(properties, eq(visits.propertyId, properties.id))
     .where(
       and(
         eq(visits.agentUserId, agentUserId),
         ne(visits.status, "canceled"),
-        gt(visits.startsAt, new Date(startsAt.getTime() - VISIT_DURATION_MS)),
-        lt(visits.startsAt, new Date(startsAt.getTime() + VISIT_DURATION_MS)),
+        gte(visits.startsAt, new Date(slot.startsAt.getTime() - MAX_VISIT_MINUTES * 60 * 1000)),
+        lt(visits.startsAt, visitEnd(slot)),
         excludeId ? ne(visits.id, excludeId) : undefined,
       ),
     )
-    .orderBy(asc(visits.startsAt))
-    .limit(1);
-  return row ?? null;
+    .orderBy(asc(visits.startsAt));
+  const found = rows.find((visit) => visitsOverlap(slot, visit));
+  if (!found) return null;
+  const { durationMinutes: _duration, ...conflict } = found;
+  return conflict;
 }
 
 /** Imóvel que pode receber uma visita: o id e o título. */
@@ -273,6 +305,8 @@ export interface CheckedVisit {
   /** Contato ligado (visível ao ator e no prazo), com o e-mail para o convite. */
   contact: { id: string; name: string; email: string | null; propertyId: string } | null;
   property: { id: string; title: string } & LocationData;
+  /** Duração: a da visita remarcada ou a de quem a faz (#495). */
+  durationMinutes: number;
 }
 
 /** Imóvel da visita, com a localização completa e os campos que decidem quem o mantém. */
@@ -351,7 +385,7 @@ export async function checkVisitDraft(
   db: Database,
   actor: CatalogActor,
   draft: VisitDraft,
-  current?: Pick<VisitSummary, "propertyId" | "agentUserId" | "contactId">,
+  current?: Pick<VisitSummary, "propertyId" | "agentUserId" | "contactId" | "durationMinutes">,
   now: Date = new Date(),
 ): Promise<{ ok: true; value: CheckedVisit } | { ok: false; reason: VisitRejection }> {
   let contact: CheckedVisit["contact"] = null;
@@ -390,7 +424,29 @@ export async function checkVisitDraft(
     if (!agent) return { ok: false, reason: "agent" };
   }
   const { createdByUserId: _author, responsibleMemberId: _responsible, ...location } = property;
-  return { ok: true, value: { draft: { ...draft, agentUserId }, contact, property: location } };
+  const durationMinutes =
+    current?.agentUserId === agentUserId
+      ? current.durationMinutes
+      : await visitMinutes(db, agentUserId);
+  return {
+    ok: true,
+    value: { draft: { ...draft, agentUserId }, contact, property: location, durationMinutes },
+  };
+}
+
+/** A visita combinada passa o contato "Novo" ou "Em conversa" à etapa "Visita marcada" (#170). */
+async function markScheduled(tx: Transaction, contactId: string | null, now: Date): Promise<void> {
+  if (contactId === null) return;
+  await tx
+    .update(contacts)
+    .set({ status: "visit_scheduled", updatedAt: now })
+    .where(
+      and(
+        eq(contacts.id, contactId),
+        inArray(contacts.status, ["new", "talking"]),
+        isNull(contacts.anonymizedAt),
+      ),
+    );
 }
 
 /**
@@ -400,7 +456,7 @@ export async function checkVisitDraft(
 export async function createVisit(
   db: Database,
   actor: CatalogActor,
-  { draft }: CheckedVisit,
+  { draft, durationMinutes }: CheckedVisit,
   now: Date = new Date(),
 ): Promise<string> {
   const id = randomUUID();
@@ -413,37 +469,37 @@ export async function createVisit(
       guestName: draft.guestName,
       agentUserId: draft.agentUserId,
       startsAt: draft.startsAt,
+      durationMinutes,
       status: "pending",
       createdByUserId: actor.userId,
       createdAt: now,
       updatedAt: now,
     });
-    if (draft.contactId !== null) {
-      await tx
-        .update(contacts)
-        .set({ status: "visit_scheduled", updatedAt: now })
-        .where(
-          and(
-            eq(contacts.id, draft.contactId),
-            inArray(contacts.status, ["new", "talking"]),
-            isNull(contacts.anonymizedAt),
-          ),
-        );
-    }
+    await markScheduled(tx, draft.contactId, now);
   });
   return id;
+}
+
+/** O corretor está propondo outro horário para o pedido do site (#495)? */
+export function isProposal(
+  current: Pick<VisitSummary, "status" | "startsAt">,
+  startsAt: Date,
+): boolean {
+  return current.status === "requested" && current.startsAt.getTime() !== startsAt.getTime();
 }
 
 /**
  * Remarca a visita: imóvel, quem faz, dia e hora (e o nome avulso). Mudar o
  * horário, o imóvel ou quem acompanha (vai no .ics do convite) sobe a versão
  * do convite, para o calendário do interessado trocar o evento em vez de
- * ignorar a atualização. Devolve a versão nova.
+ * ignorar a atualização. Devolve a versão nova. Outro horário para a visita
+ * pedida no site (#495) é uma proposta: ela passa a aguardar a resposta do
+ * interessado, em vez de se confirmar.
  */
 export async function rescheduleVisit(
   db: Database,
   current: VisitSummary,
-  { draft }: CheckedVisit,
+  { draft, durationMinutes }: CheckedVisit,
   now: Date = new Date(),
 ): Promise<number> {
   const moved =
@@ -451,19 +507,25 @@ export async function rescheduleVisit(
     draft.propertyId !== current.propertyId ||
     draft.agentUserId !== current.agentUserId;
   const sequence = moved ? current.sequence + 1 : current.sequence;
-  await db
-    .update(visits)
-    .set({
-      propertyId: draft.propertyId,
-      agentUserId: draft.agentUserId,
-      startsAt: draft.startsAt,
-      sequence,
-      updatedAt: now,
-      ...(current.contactId === null && current.name !== null && draft.guestName !== null
-        ? { guestName: draft.guestName }
-        : {}),
-    })
-    .where(eq(visits.id, current.id));
+  const proposed = isProposal(current, draft.startsAt);
+  await db.transaction(async (tx) => {
+    await tx
+      .update(visits)
+      .set({
+        propertyId: draft.propertyId,
+        agentUserId: draft.agentUserId,
+        startsAt: draft.startsAt,
+        durationMinutes,
+        sequence,
+        updatedAt: now,
+        ...(proposed ? { status: "pending" as const } : {}),
+        ...(current.contactId === null && current.name !== null && draft.guestName !== null
+          ? { guestName: draft.guestName }
+          : {}),
+      })
+      .where(eq(visits.id, current.id));
+    if (proposed) await markScheduled(tx, current.contactId, now);
+  });
   return sequence;
 }
 
@@ -479,6 +541,68 @@ export async function setVisitStatus(
     .update(visits)
     .set({ status, feedback: current.name === null ? null : feedback, updatedAt: now })
     .where(eq(visits.id, current.id));
+}
+
+/** Resultado de confirmar uma visita pedida no site. */
+export type ConfirmResult = "confirmed" | "taken" | "changed";
+
+/**
+ * Confirma a visita cujo horário o interessado escolheu no anúncio (#495). A
+ * trava da entrada dos pedidos (lockIntake) serializa as confirmações entre si e
+ * com os pedidos novos: "taken" se outra visita vinda do site já está confirmada
+ * no mesmo intervalo, "changed" se o horário mudou desde a leitura de `current`.
+ */
+export async function confirmRequestedVisit(
+  db: Database,
+  current: VisitSummary,
+  now: Date = new Date(),
+): Promise<ConfirmResult> {
+  return db.transaction(async (tx) => {
+    await lockIntake(tx);
+    const [visit] = await tx
+      .select({
+        startsAt: visits.startsAt,
+        durationMinutes: visits.durationMinutes,
+        agentUserId: visits.agentUserId,
+        status: visits.status,
+      })
+      .from(visits)
+      .where(eq(visits.id, current.id))
+      .limit(1)
+      .for("update");
+    if (
+      !visit ||
+      visit.status !== current.status ||
+      visit.startsAt.getTime() !== current.startsAt.getTime()
+    ) {
+      return "changed";
+    }
+    if (visit.agentUserId !== null) {
+      const confirmed = await tx
+        .select({ startsAt: visits.startsAt, durationMinutes: visits.durationMinutes })
+        .from(visits)
+        .where(
+          and(
+            eq(visits.agentUserId, visit.agentUserId),
+            eq(visits.fromSite, true),
+            eq(visits.status, "confirmed"),
+            ne(visits.id, current.id),
+            gte(
+              visits.startsAt,
+              new Date(visit.startsAt.getTime() - MAX_VISIT_MINUTES * 60 * 1000),
+            ),
+            lt(visits.startsAt, visitEnd(visit)),
+          ),
+        );
+      if (confirmed.some((other) => visitsOverlap(visit, other))) return "taken";
+    }
+    await tx
+      .update(visits)
+      .set({ status: "confirmed", updatedAt: now })
+      .where(eq(visits.id, current.id));
+    await markScheduled(tx, current.contactId, now);
+    return "confirmed";
+  });
 }
 
 /**

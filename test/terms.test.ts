@@ -31,7 +31,7 @@ import { createTestApp, resetAuthData, resetCatalogData, termFrom } from "./help
 /**
  * Termos em versões no banco (#482). Os arquivos de test/fixtures/terms/ foram
  * gerados com o código anterior à mudança: são o que o site mostrava com os
- * textos ainda no código.
+ * textos ainda no código. Os da página levam também as frases da privacy-v2 (#495).
  */
 const fixture = (name: string) =>
   readFileSync(new URL(`fixtures/terms/${name}`, import.meta.url), "utf8").trim();
@@ -45,7 +45,14 @@ const MIGRATION = readFileSync(
   "utf8",
 );
 
-const PROJECT_VERSIONS = ["alert-v1", "contact-v1", "contact-v2", "owner-lead-v1", "privacy-v1"];
+const PROJECT_VERSIONS = [
+  "alert-v1",
+  "contact-v1",
+  "contact-v2",
+  "owner-lead-v1",
+  "privacy-v1",
+  "privacy-v2",
+];
 
 describe("texto dos termos", () => {
   it("preenche o prazo e reconhece o número da versão de cada origem", () => {

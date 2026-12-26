@@ -1,6 +1,6 @@
 # ADR-011 — Dados pessoais de interessados, inscritos em alertas e proprietários
 
-- **Status:** Aceito · emendado em 2026-12-07 pela issue #210 ([proprietário pelo site](#emenda--proprietário-pelo-site-210)), em 2026-12-10 pela issue #232 ([aviso de contato novo a quem atende](#emenda--aviso-de-contato-novo-a-quem-atende-232)) e em 2026-12-26 pela issue #481 ([termos editáveis e prazos por variável de ambiente](#emenda--termos-editáveis-e-prazos-por-variável-de-ambiente-481), implementação no épico #485) · regras de produto validadas nos protótipos da rodada de 02/12/2026; detalhes técnicos pelo agente autônomo na issue #165, a confirmar na revisão do PR
+- **Status:** Aceito · emendado em 2026-12-07 pela issue #210 ([proprietário pelo site](#emenda--proprietário-pelo-site-210)), em 2026-12-10 pela issue #232 ([aviso de contato novo a quem atende](#emenda--aviso-de-contato-novo-a-quem-atende-232)), em 2026-12-26 pela issue #481 ([termos editáveis e prazos por variável de ambiente](#emenda--termos-editáveis-e-prazos-por-variável-de-ambiente-481), implementação no épico #485) e na mesma data pela issue #495 ([horário da visita escolhido no anúncio](#emenda--horário-da-visita-escolhido-no-anúncio-495)) · regras de produto validadas nos protótipos da rodada de 02/12/2026; detalhes técnicos pelo agente autônomo na issue #165, a confirmar na revisão do PR
 - **Data:** 2026-12-02
 - **Deciders:** mantenedor (angelojrp), na validação dos protótipos P06, P07, P13, P19, P20 e P23; redação e detalhes técnicos pelo agente autônomo na issue #165. Na emenda de 2026-12-26, o mantenedor decidiu as regras, e o agente autônomo escreveu os detalhes na issue #481, a confirmar na revisão do PR
 - **Escopo:** backend
@@ -43,7 +43,7 @@ A coluna da base legal descreve o que o texto inicial do projeto declara. Quem i
 
 | Caso | Dados guardados | Finalidade | Base legal (LGPD, art. 7º) |
 | --- | --- | --- | --- |
-| Interessado | nome, telefone com DDD, e-mail (opcional, #167), tipo do pedido (visita ou informação), melhor período, mensagem curta (opcional, até 500 caracteres), oferta, origem da visita (lista fechada da #154), corretor atribuído, etapa e motivo da perda, versão do texto do consentimento e o momento em que foi dado | retornar o contato sobre **aquele** imóvel e acompanhar o atendimento | **consentimento** (inciso I), dado na caixa do formulário |
+| Interessado | nome, telefone com DDD, e-mail (opcional, #167), tipo do pedido (visita ou informação), melhor período, horário pedido para a visita (opcional, #495), mensagem curta (opcional, até 500 caracteres), oferta, origem da visita (lista fechada da #154), corretor atribuído, etapa e motivo da perda, versão do texto do consentimento e o momento em que foi dado | retornar o contato sobre **aquele** imóvel e acompanhar o atendimento | **consentimento** (inciso I), dado na caixa do formulário |
 | Inscrito no alerta | e-mail, critérios da busca (tipo, finalidade, localidade, preço máximo), versão do consentimento, momento da inscrição e da confirmação, ofertas já avisadas | avisar por e-mail quando surgir oferta compatível | **consentimento** (inciso I), com confirmação por e-mail (dupla adesão) |
 | Visita com nome avulso (#169) | nome da pessoa que pediu a visita por outro canal (WhatsApp, telefone), dia, hora, oferta e corretor | marcar e fazer a visita | **procedimentos preliminares a contrato**, a pedido do titular (inciso V) |
 | Proprietário pelo site (#210) | nome, telefone com DDD, e-mail (opcional), o que quer fazer (vender, alugar ou avaliar), tipo do imóvel, município, bairro, área aproximada, quartos, mensagem curta (opcional, até 500 caracteres), origem da visita, corretor atribuído, etapa e motivo da perda, versão do texto do consentimento e o momento em que foi dado | retornar o contato sobre o imóvel que a pessoa quer vender, alugar ou avaliar | **consentimento** (inciso I), dado na caixa do formulário |
@@ -69,7 +69,7 @@ Regras comuns:
 
 - A checagem é no servidor e falha fechado, como a do catálogo: para o corretor, o registro alheio, o inexistente e o id malformado respondem o mesmo 404.
 - "Nunca" vale para toda resposta sem login: páginas do site, busca, `sitemap.xml`, dados estruturados e Open Graph (#152), feed do marketplace ([ADR-004](adr-004-conexao-com-o-marketplace.md)), feed dos portais (#174), ficha A4 e QR Code (#155), estatísticas (#154) e o relatório ao proprietário (#177). Esses canais só podem levar **contagens** (por exemplo, "4 visitas no mês"), nunca nome, telefone ou e-mail de interessado.
-- Os dados de terceiros ficam em **tabelas próprias**, nunca em colunas de `properties` ou `offers`: `contacts`, `owner_leads` (1:1 com o contato, #210), `visits`, `search_alerts` e `property_owners` (1:1 com o imóvel). As consultas públicas de `src/catalog/catalog.ts` não as leem, e nenhuma consulta pública junta com elas.
+- Os dados de terceiros ficam em **tabelas próprias**, nunca em colunas de `properties` ou `offers`: `contacts`, `owner_leads` (1:1 com o contato, #210), `visits`, `search_alerts` e `property_owners` (1:1 com o imóvel). As consultas públicas de `src/catalog/catalog.ts` não as leem, e nenhuma consulta pública junta com elas. A única exceção são os horários livres do anúncio, na [emenda #495](#emenda--horário-da-visita-escolhido-no-anúncio-495).
 - A exportação de portabilidade para o próprio dono (MVP, P1) é outra decisão: o [ADR-012](adr-012-exportacao-e-importacao-dos-dados.md#4-o-que-vai-e-o-que-fica) deixa esses dados de fora do pacote.
 
 ### 3. Prazo de guarda
@@ -288,6 +288,23 @@ A issue que cria o caso começa por uma emenda a este ADR, com a linha dele nas 
 
 ---
 
+## Emenda — Horário da visita escolhido no anúncio (#495)
+
+O formulário do anúncio passa a oferecer os horários livres de quem atende, para o corretor não ter de combinar a hora por mensagem. Isso cria uma leitura pública derivada de `visits`, que o item 2 proibia, e um dado novo do interessado: o horário pedido.
+
+- **O que a página mostra:** só os instantes livres dos próximos 14 dias, numa lista. Não diz de quem são, por que um horário falta, nem cita outra visita, outro imóvel ou outra pessoa. `publicSlots` (`src/agenda/schedule.ts`) é a única função pública que lê `visits`, e só o começo e a duração. Há teste-sentinela.
+- **De quem são os horários:** da pessoa responsável pelo imóvel, se ela tem acesso ao painel; sem ela, do dono, na mesma ordem do aviso de contato novo (#232). Sem horários configurados, com mais de um dono com horários, no rodízio de imóvel sem responsável (quem atende só é conhecido no envio) e na temporada, o formulário pede só o melhor período, como antes.
+- **O que é guardado:** o horário, na linha de `visits` ligada ao contato, com a situação "A confirmar" e a marca de que veio do site. A finalidade, a base (consentimento) e o prazo são os do contato. O texto do consentimento não muda, porque o dado continua servindo só ao contato sobre aquele imóvel. A página `/privacidade` passa a citar o horário, na versão `privacy-v2` do texto inicial (migração 0056); quem editou a página recebe a pendência para comparar.
+- **A visita não se confirma sozinha.** O horário pedido fica reservado até o corretor confirmar, propor outro ou cancelar. O interessado recebe a resposta pelos canais que já existiam: o convite por e-mail, se deixou o endereço, e o WhatsApp aberto por quem atende.
+- **Dois pedidos para o mesmo horário:** os pedidos entram um por vez (`lockIntake`), e o horário é conferido de novo na gravação. O segundo volta ao formulário, e nada dele é gravado. A confirmação usa a mesma trava e recusa a segunda visita vinda do site no mesmo intervalo.
+- **Limite por telefone:** até 3 visitas a confirmar por telefone, no site todo. No limite, o formulário volta com uma mensagem neutra e a opção de enviar sem horário. Valem também a isca, o carimbo, o limite por IP e o teto por hora do item 7.
+- **Pedido repetido:** o que atualiza um contato aberto (item 7) troca o horário ainda sem acordo (a confirmar, ou com outro horário proposto pelo corretor) em vez de ocupar outro. Quem atende é avisado do primeiro horário pedido num contato já aberto e do que responde a uma proposta; a troca de um horário ainda a confirmar não gera aviso. O aviso continua sem dado do titular e não leva o horário.
+- **Exclusão:** apagar o contato cancela a visita ainda a confirmar, porque ninguém poderia responder, e o horário volta a ficar livre.
+
+**Trade-offs:** quem acompanha a lista por dias percebe que horários somem, o que é próprio de qualquer agenda pública. Quem conhece o telefone de alguém pode inferir, com vários pedidos, que já há visitas a confirmar com ele; cada tentativa cria um pedido visível ao corretor e gasta os limites do item 7.
+
+---
+
 ## Alternativas consideradas
 
 ### A — Captcha de terceiros — *rejeitada porque* exige liberar a CSP, envia dados do visitante a outro provedor e piora a acessibilidade. Isca, tempo mínimo e limites resolvem o volume esperado de um site de corretor.
@@ -351,6 +368,7 @@ As alternativas H a L são da emenda de 2026-12-26 (#481).
 | #210 | página "Anuncie seu imóvel", tabela `owner_leads`, consentimento `owner-lead-v1` e "Converter em imóvel" ([emenda](#emenda--proprietário-pelo-site-210)) |
 | #232 | aviso de contato novo por e-mail a quem atende, sem dado do titular, e a preferência `contact_alert_preferences` ([emenda](#emenda--aviso-de-contato-novo-a-quem-atende-232)) |
 | #234 | o mesmo aviso como notificação no celular, sem dado do titular ([ADR-022](adr-022-avisos-no-celular.md)) |
+| #495 | horários livres no anúncio, pedido com horário a confirmar e limite por telefone ([emenda](#emenda--horário-da-visita-escolhido-no-anúncio-495)) |
 | #152, #154, #155, #174, #177 | só contagens; acrescentam o próprio caso ao teste-sentinela |
 | #482 | tabela dos termos em versões, com os textos de hoje como versões iniciais, e o aceite do que foi mostrado ([emenda, §3](#3-versões-e-prova-do-aceite)) |
 | #483 | `CONTACT_RETENTION_MONTHS`, prazo gravado no registro, carência e pendências ([emenda, §4](#4-prazos-de-guarda) e [§5](#5-quando-o-prazo-muda)) |

@@ -37,7 +37,7 @@ export async function saveOwnerLead(
   request: OwnerLeadRequest,
   acceptance: Acceptance,
   now: Date = new Date(),
-): Promise<SavedContact> {
+): Promise<Omit<SavedContact, "visit">> {
   return db.transaction(async (tx) => {
     await lockIntake(tx);
     const recent = await tx

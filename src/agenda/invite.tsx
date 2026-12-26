@@ -11,14 +11,32 @@ import { locationText } from "../views/catalog.js";
 import { logoImage } from "../views/images.js";
 import { IDENTITY_PREFIX } from "../views/site.js";
 import { buildCalendar } from "./ical.js";
-import { firstName, VISIT_DURATION_MS } from "./model.js";
+import { firstName, visitEnd } from "./model.js";
 
 /**
  * Convite da visita ao interessado (#169, ADR-011 §6 e §8): e-mail fixo, sem
  * IA, com dia, hora, imóvel, a localização permitida pela precisão do anúncio,
  * o nome e o telefone públicos de quem acompanha, o .ics da visita e o link
- * "Apagar meus dados". Sai só para o contato do site que deixou e-mail.
+ * "Apagar meus dados". Sai só para o contato do site que deixou e-mail. O
+ * horário escolhido no anúncio (#495) usa o mesmo e-mail: o corretor confirma,
+ * com o .ics, ou propõe outro horário, sem o .ics, porque ainda não vale.
  */
+
+/** O que aconteceu com a visita. */
+export type InviteKind = "scheduled" | "rescheduled" | "confirmed" | "proposed";
+
+const HEADLINES: Record<InviteKind, string> = {
+  scheduled: "Sua visita está marcada",
+  rescheduled: "Sua visita foi remarcada",
+  confirmed: "Sua visita está confirmada",
+  proposed: "Novo horário proposto para a sua visita",
+};
+const SUBJECTS: Record<InviteKind, string> = {
+  scheduled: "Visita marcada",
+  rescheduled: "Visita remarcada",
+  confirmed: "Visita confirmada",
+  proposed: "Novo horário proposto",
+};
 
 export interface InviteInput {
   identity: SiteIdentity;
@@ -27,13 +45,13 @@ export interface InviteInput {
   visitId: string;
   sequence: number;
   startsAt: Date;
+  durationMinutes: number;
   /** Nome do interessado (só o primeiro vai no texto). */
   name: string;
   property: { title: string } & LocationData;
   /** Quem acompanha a visita, com o telefone público. */
   agent: ReplyContact;
-  /** A visita mudou de horário ou de imóvel: o texto diz "remarcada". */
-  rescheduled: boolean;
+  kind: InviteKind;
   /** Link "Apagar meus dados" do contato. */
   eraseUrl: string;
 }
@@ -42,8 +60,8 @@ export interface InviteEmail {
   subject: string;
   text: string;
   html: string;
-  /** Arquivo .ics da visita (METHOD:PUBLISH). */
-  calendar: string;
+  /** Arquivo .ics da visita (METHOD:PUBLISH); null no horário só proposto. */
+  calendar: string | null;
 }
 
 const dayFormat = new Intl.DateTimeFormat("pt-BR", {
@@ -89,12 +107,15 @@ export async function publicAgent(
   return { name: identity.name, phone: identity.whatsapp ?? identity.phone };
 }
 
-function headline(rescheduled: boolean): string {
-  return rescheduled ? "Sua visita foi remarcada" : "Sua visita está marcada";
-}
-
 function agentLine(agent: ReplyContact): string {
   return agent.phone ? `${agent.name}, pelo telefone ${formatWhatsapp(agent.phone)}` : agent.name;
+}
+
+/** O que fazer com a mensagem: guardar o convite ou responder à proposta. */
+function nextStepText(input: InviteInput): string {
+  return input.kind === "proposed"
+    ? `O corretor não pode no horário pedido e propõe este. Ele ainda não está confirmado: responda a ${agentLine(input.agent)}.`
+    : "O convite de agenda vai anexo: abra-o para guardar a visita no seu calendário.";
 }
 
 function facts(input: InviteInput): [string, string][] {
@@ -120,11 +141,11 @@ function textVersion(input: InviteInput): string {
   return [
     `Olá, ${firstName(input.name)}!`,
     "",
-    `${headline(input.rescheduled)} com ${input.identity.name}.`,
+    `${HEADLINES[input.kind]} com ${input.identity.name}.`,
     "",
     ...facts(input).map(([label, value]) => `${label}: ${value}`),
     "",
-    "O convite de agenda vai anexo: abra-o para guardar a visita no seu calendário.",
+    nextStepText(input),
     "",
     "--",
     ...footer(input),
@@ -148,7 +169,7 @@ async function htmlVersion(input: InviteInput): Promise<string> {
       <head>
         <meta charset="utf-8" />
         <meta name="viewport" content="width=device-width, initial-scale=1" />
-        <title safe>{headline(input.rescheduled)}</title>
+        <title safe>{HEADLINES[input.kind]}</title>
       </head>
       <body style={`margin:0;padding:0;background:#f2f4f7;${FONT}`}>
         <table role="presentation" width="100%" cellpadding="0" cellspacing="0">
@@ -183,7 +204,7 @@ async function htmlVersion(input: InviteInput): Promise<string> {
                 <tr>
                   <td style={`padding:24px;color:${INK};${FONT}`}>
                     <h1 style="margin:0 0 8px;font-size:22px;line-height:1.3" safe>
-                      {headline(input.rescheduled)}
+                      {HEADLINES[input.kind]}
                     </h1>
                     <p style="margin:0 0 16px;font-size:15px;line-height:1.5" safe>
                       {`Olá, ${firstName(input.name)}! Confira os dados da visita com ${identity.name}.`}
@@ -207,8 +228,8 @@ async function htmlVersion(input: InviteInput): Promise<string> {
                         </tr>
                       ))}
                     </table>
-                    <p style="margin:20px 0 0;font-size:15px;line-height:1.5">
-                      O convite de agenda vai anexo: abra-o para guardar a visita no seu calendário.
+                    <p style="margin:20px 0 0;font-size:15px;line-height:1.5" safe>
+                      {nextStepText(input)}
                     </p>
                   </td>
                 </tr>
@@ -251,7 +272,7 @@ function inviteCalendar(input: InviteInput, now: Date): string {
         uid: `visita-${input.visitId}@${new URL(input.baseUrl).host}`,
         sequence: input.sequence,
         start: input.startsAt,
-        end: new Date(input.startsAt.getTime() + VISIT_DURATION_MS),
+        end: visitEnd(input),
         stamp: now,
         summary: `Visita: ${input.property.title} · ${input.identity.name}`,
         description: [
@@ -271,10 +292,10 @@ export async function buildInviteEmail(
   now: Date = new Date(),
 ): Promise<InviteEmail> {
   return {
-    subject: `${input.rescheduled ? "Visita remarcada" : "Visita marcada"} · ${input.property.title}`,
+    subject: `${SUBJECTS[input.kind]} · ${input.property.title}`,
     text: textVersion(input),
     html: await htmlVersion(input),
-    calendar: inviteCalendar(input, now),
+    calendar: input.kind === "proposed" ? null : inviteCalendar(input, now),
   };
 }
 
@@ -313,7 +334,11 @@ export async function sendInvite(
       subject: message.subject,
       text: message.text,
       html: message.html,
-      icalEvent: { method: "PUBLISH", filename: "visita.ics", content: message.calendar },
+      ...(message.calendar === null
+        ? {}
+        : {
+            icalEvent: { method: "PUBLISH", filename: "visita.ics", content: message.calendar },
+          }),
     });
   } catch (error) {
     const { code } = (error ?? {}) as { code?: unknown };

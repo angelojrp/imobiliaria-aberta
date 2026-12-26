@@ -98,6 +98,7 @@ export function sendConfirmation(
       name: request.name,
       kind: request.kind,
       period: request.period,
+      visitAt: request.visitAt ?? null,
       reply: assigned ?? replyContact(listing, identity),
       chatUrl,
       eraseUrl,

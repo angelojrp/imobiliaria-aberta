@@ -1,3 +1,4 @@
+import { brasiliaToDate, dateToBrasilia, weekdayOf } from "../agenda/time.js";
 import { normalizeEmail, normalizeWhatsapp } from "../site/settings.js";
 import { isTrafficSource, type TrafficSource } from "../stats/model.js";
 
@@ -126,13 +127,18 @@ export interface ContactFormInput {
   phone: string;
   email: string;
   period: string;
+  /** Horário escolhido para a visita (slotValue, #495); vazio: combinar com o corretor. */
+  slot?: string;
   message: string;
   consent: boolean;
   origin: string;
 }
 
 export type ContactFormErrors = Partial<
-  Record<"kind" | "name" | "phone" | "email" | "period" | "message" | "consent" | "form", string>
+  Record<
+    "kind" | "name" | "phone" | "email" | "period" | "slot" | "message" | "consent" | "form",
+    string
+  >
 >;
 
 /** Pedido conferido, pronto para gravar. */
@@ -145,6 +151,8 @@ export interface ContactRequest {
   /** E-mail opcional, já normalizado; null quando não informado. */
   email: string | null;
   period: ContactPeriod;
+  /** Início da visita pedida (#495); sem ele, o corretor combina o horário. */
+  visitAt?: Date | null;
   message: string | null;
   /** Origem da visita (TRAFFIC_SOURCES, ADR-010). */
   origin: TrafficSource;
@@ -157,15 +165,33 @@ export const CONTACT_FORM_MESSAGES = {
   phone: "Informe um telefone com DDD, por exemplo (11) 90000-0000.",
   email: "Informe um e-mail válido, como nome@exemplo.com.br, ou deixe o campo em branco.",
   period: "Escolha o melhor período.",
+  slot: "Escolha um horário da lista.",
+  slotTaken: "Este horário não está mais livre. Escolha outro ou combine com o corretor.",
+  slotLimit:
+    'Não foi possível pedir um horário agora. Escolha "Combinar com o corretor" e o melhor período.',
   message: `A mensagem pode ter até ${MESSAGE_MAX} caracteres.`,
   consent: "Marque a autorização para enviarmos o pedido.",
   stamp: "Confira os dados e envie de novo.",
 } as const;
 
+/** Valor do horário no formulário: "2026-12-03T10:00", no horário de Brasília. */
+export function slotValue(startsAt: Date): string {
+  const { day, time } = dateToBrasilia(startsAt);
+  return `${day}T${time}`;
+}
+
+/** Período do horário escolhido, para as telas e contagens que usam o período. */
+function periodOf(startsAt: Date): ContactPeriod {
+  const { day, time } = dateToBrasilia(startsAt);
+  if (weekdayOf(day) === 6) return "saturday";
+  return time < "12:00" ? "morning" : "afternoon";
+}
+
 /**
  * Confere o formulário do anúncio. Sem o consentimento marcado, o pedido não
  * é aceito (ADR-011 §1). O telefone usa a regra do WhatsApp do site (DDD e 8
- * ou 9 dígitos).
+ * ou 9 dígitos). O horário da visita (#495) dispensa o período; se ele está
+ * livre, quem decide é a gravação.
  */
 export function parseContactForm(
   input: ContactFormInput,
@@ -182,8 +208,11 @@ export function parseContactForm(
   const typedEmail = input.email.trim();
   const email = typedEmail ? normalizeEmail(typedEmail) : null;
   if (typedEmail && !email) errors.email = CONTACT_FORM_MESSAGES.email;
-  const period = PERIOD_VALUES[input.period];
-  if (!period) errors.period = CONTACT_FORM_MESSAGES.period;
+  const [day = "", time = ""] = kind === "visit" ? (input.slot ?? "").split("T") : [];
+  const visitAt = day ? brasiliaToDate(day, time) : null;
+  if (day && !visitAt) errors.slot = CONTACT_FORM_MESSAGES.slot;
+  const period = visitAt ? periodOf(visitAt) : PERIOD_VALUES[input.period];
+  if (!period && !errors.slot) errors.period = CONTACT_FORM_MESSAGES.period;
   const message = input.message.trim().replace(/\r\n/g, "\n");
   if ([...message].length > MESSAGE_MAX) errors.message = CONTACT_FORM_MESSAGES.message;
   if (!input.consent) errors.consent = CONTACT_FORM_MESSAGES.consent;
@@ -197,6 +226,7 @@ export function parseContactForm(
       phone,
       email,
       period,
+      visitAt,
       message: message || null,
       origin: isTrafficSource(input.origin) ? input.origin : "direct",
     },
