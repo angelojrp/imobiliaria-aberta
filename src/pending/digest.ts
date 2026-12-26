@@ -3,7 +3,8 @@ import type { FastifyBaseLogger } from "fastify";
 import type { Mailer, MailMessage } from "../auth/mailer.js";
 import { type CatalogActor, managedPropertiesFilter } from "../catalog/access.js";
 import { OFFER_PURPOSE_LABELS } from "../catalog/model.js";
-import { countContacts } from "../contacts/contacts.js";
+import { countContacts, listStalledContacts } from "../contacts/contacts.js";
+import { readStalledDays } from "../contacts/stalled.js";
 import type { Database } from "../db/client.js";
 import { type Role, users, weeklyDigests } from "../db/schema.js";
 import { loadInstallationProfile } from "../news/audience.js";
@@ -84,6 +85,8 @@ export interface DigestContent {
   groups: PendingGroup[];
   /** Contatos novos sem resposta (#166): só a contagem, nunca nome ou telefone. */
   newContacts: number;
+  /** Contatos em atendimento parados (#490): só a contagem. */
+  stalledContacts?: number;
   /** Autorizações de venda perto de vencer (#171): título do imóvel e validade. */
   authorizations: ExpiringAuthorization[];
   /** Avisos dos prazos de guarda (#483), só para o dono. */
@@ -101,13 +104,19 @@ export function digestMessage(content: DigestContent): Omit<MailMessage, "to"> {
     previous,
     groups,
     newContacts,
+    stalledContacts = 0,
     authorizations,
     retention = [],
     terms = [],
     news = [],
   } = content;
   const count =
-    pendingCount(groups) + newContacts + authorizations.length + retention.length + terms.length;
+    pendingCount(groups) +
+    newContacts +
+    stalledContacts +
+    authorizations.length +
+    retention.length +
+    terms.length;
   const lines = [
     `Olá, ${content.name}.`,
     "",
@@ -134,6 +143,12 @@ export function digestMessage(content: DigestContent): Omit<MailMessage, "to"> {
     if (newContacts > 0) {
       lines.push(
         `Contatos sem resposta (${newContacts}): responda pelo painel, em ${content.baseUrl}/painel/contatos`,
+        "",
+      );
+    }
+    if (stalledContacts > 0) {
+      lines.push(
+        `Contatos parados (${stalledContacts}): veja pelo painel, em ${content.baseUrl}/painel`,
         "",
       );
     }
@@ -259,9 +274,10 @@ export async function sendWeeklyDigests(deps: DigestDeps, now: Date): Promise<Di
   );
   if (recipients.length === 0) return { week, sent: 0 };
 
-  const [identity, staleDays, feed] = await Promise.all([
+  const [identity, staleDays, stalledDays, feed] = await Promise.all([
     site.identity(),
     readStaleDays(db),
+    readStalledDays(db),
     deps.news ? deps.news.current() : null,
   ]);
   const { current, previous } = digestRanges(week);
@@ -277,13 +293,15 @@ export async function sendWeeklyDigests(deps: DigestDeps, now: Date): Promise<Di
       const memberId = user.role === "broker" ? await memberIdOfUser(db, user.id) : null;
       const actor: CatalogActor = { userId: user.id, role: user.role, memberId };
       const scope = managedPropertiesFilter(actor);
-      const [totals, previousTotals, groups, contactTotals, authorizations] = await Promise.all([
-        loadRangeTotals(db, { range: current, scope }),
-        loadRangeTotals(db, { range: previous, scope }),
-        loadPending({ db, scope, now, staleDays }),
-        countContacts(db, actor, now),
-        listExpiringAuthorizations(db, actor, now),
-      ]);
+      const [totals, previousTotals, groups, contactTotals, stalled, authorizations] =
+        await Promise.all([
+          loadRangeTotals(db, { range: current, scope }),
+          loadRangeTotals(db, { range: previous, scope }),
+          loadPending({ db, scope, now, staleDays }),
+          countContacts(db, actor, now),
+          listStalledContacts(db, actor, now, stalledDays),
+          listExpiringAuthorizations(db, actor, now),
+        ]);
       const message = digestMessage({
         name: user.name,
         siteName: identity.name,
@@ -293,6 +311,7 @@ export async function sendWeeklyDigests(deps: DigestDeps, now: Date): Promise<Di
         previous: previousTotals,
         groups,
         newContacts: contactTotals.new,
+        stalledContacts: stalled.length,
         authorizations,
         retention: user.role === "owner" ? retention : [],
         terms: user.role === "owner" ? terms : [],

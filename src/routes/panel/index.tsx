@@ -13,11 +13,17 @@ import { listPasskeys } from "../../auth/users.js";
 import { managedPropertiesFilter } from "../../catalog/access.js";
 import { listProperties } from "../../catalog/catalog.js";
 import { MAX_PHOTO_BYTES, MAX_PHOTOS_PER_UPLOAD } from "../../catalog/photos.js";
-import { countContacts, countNewContacts, listWaitingContacts } from "../../contacts/contacts.js";
+import {
+  countContacts,
+  countNewContacts,
+  listStalledContacts,
+  listWaitingContacts,
+} from "../../contacts/contacts.js";
 import {
   CONTACT_ALERT_SECTION,
   writeContactAlertPreference,
 } from "../../contacts/new-contact-alert.js";
+import { parseStalledDays, readStalledDays, writeStalledDays } from "../../contacts/stalled.js";
 import type { Database } from "../../db/client.js";
 import { sampleDemoPhoto } from "../../demo/photos.js";
 import type { InstallStatsService } from "../../install-stats/send.js";
@@ -39,7 +45,11 @@ import type { SocialConnection } from "../../social/connection.js";
 import type { SocialPosts } from "../../social/posts.js";
 import { loadTerms, termNotices } from "../../terms/overview.js";
 import { INSTALLED_VERSION, type UpdateChecker, updateWizardLink } from "../../updates/releases.js";
-import { NewContactsPending } from "../../views/contacts.js";
+import {
+  NewContactsPending,
+  STALLED_PENDING,
+  StalledContactsPending,
+} from "../../views/contacts.js";
 import { Notice, type NoticeMessage, noticeFor, ok } from "../../views/forms.js";
 import { SetupList, setupSteps, TodayVisits } from "../../views/home.js";
 import { Icon } from "../../views/icons.js";
@@ -299,7 +309,7 @@ export async function panelRoutes(app: FastifyInstance, opts: PanelOptions): Pro
     const actor = catalogActorOf(request);
     const scope = managedPropertiesFilter(actor);
     const now = new Date();
-    const staleDays = await readStaleDays(db);
+    const [staleDays, stalledDays] = await Promise.all([readStaleDays(db), readStalledDays(db)]);
     const [
       passkeys,
       identity,
@@ -307,6 +317,7 @@ export async function panelRoutes(app: FastifyInstance, opts: PanelOptions): Pro
       pending,
       contactTotals,
       newContacts,
+      stalled,
       visits,
       expiring,
       panelNews,
@@ -317,6 +328,7 @@ export async function panelRoutes(app: FastifyInstance, opts: PanelOptions): Pro
       loadPending({ db, scope, now, staleDays }),
       countContacts(db, actor, now),
       listWaitingContacts(db, actor, now, PENDING_LIMIT),
+      listStalledContacts(db, actor, now, stalledDays),
       listTodayVisits(db, actor, now),
       listExpiringAuthorizations(db, actor, now),
       loadPanelNews(db, news, user),
@@ -339,7 +351,12 @@ export async function panelRoutes(app: FastifyInstance, opts: PanelOptions): Pro
     const offers = properties.flatMap((property) => property.offers);
     const nothingOnline = !offers.some((offer) => offer.status === "published" && offer.available);
     const others =
-      contactTotals.new + expiring.length + waitingPosts.length + retention.length + terms.length;
+      contactTotals.new +
+      stalled.length +
+      expiring.length +
+      waitingPosts.length +
+      retention.length +
+      terms.length;
     const total = pendingCount(pending) + others;
     // Instalação nova (#274): só o dono completa os passos, então só ele os vê.
     // Na demonstração, o passo do e-mail nunca se completa (o envio fica desligado).
@@ -400,7 +417,18 @@ export async function panelRoutes(app: FastifyInstance, opts: PanelOptions): Pro
         <div class="stack" id="pendencias">
           <RetentionPending items={retention} />
           <TermsPending items={terms} />
-          <NewContactsPending total={contactTotals.new} items={newContacts} now={now} />
+          <NewContactsPending
+            total={contactTotals.new}
+            items={newContacts}
+            now={now}
+            stalledDays={stalledDays}
+          />
+          <StalledContactsPending
+            items={stalled}
+            now={now}
+            stalledDays={stalledDays}
+            all={request.query.ver === STALLED_PENDING}
+          />
           <ExpiringAuthorizationsPending
             items={expiring}
             all={request.query.ver === "autorizacoes"}
@@ -517,6 +545,20 @@ export async function panelRoutes(app: FastifyInstance, opts: PanelOptions): Pro
     },
   );
 
+  // Prazo para o contato aparecer como parado: só o dono muda (#490).
+  typed.post(
+    "/pendencias/contatos-parados",
+    { schema: { body: StaleDaysBody }, onRequest: requireOwner },
+    async (request, reply) => {
+      const days = parseStalledDays(request.body.dias);
+      if (days === undefined)
+        return reply.redirect("/painel/email?aviso=parados-invalido#contatos-parados", 303);
+      await writeStalledDays(db, days);
+      request.log.info("pendências: prazo do contato parado salvo");
+      return reply.redirect("/painel/email?aviso=parados-salvo", 303);
+    },
+  );
+
   app.post("/sair", async (request, reply) => {
     const result = await auth.api.signOut({ headers: authHeaders(request), returnHeaders: true });
     forwardSetCookies(reply, result.headers);
@@ -597,7 +639,7 @@ export async function panelRoutes(app: FastifyInstance, opts: PanelOptions): Pro
     });
   }
   await app.register(statsPanelRoutes, { db, site, prefix: "/estatisticas" });
-  await app.register(contactPanelRoutes, { db, site, secret, prefix: "/contatos" });
+  await app.register(contactPanelRoutes, { db, site, secret, baseUrl, prefix: "/contatos" });
   await app.register(agendaPanelRoutes, { db, site, baseUrl, secret, prefix: "/agenda" });
   await app.register(attributeRoutes, { db, site, prefix: "/imoveis/campos" });
   await app.register(neighborhoodPanelRoutes, { db, site, prefix: "/imoveis/bairros" });

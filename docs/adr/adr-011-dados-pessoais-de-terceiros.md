@@ -62,7 +62,7 @@ Regras comuns:
 
 | Dado | Dono | Assistente | Corretor | Site, feed e exportações públicas |
 | --- | --- | --- | --- | --- |
-| Contatos e visitas | todos | todos | os de imóveis que ele mantém (`canManageProperty`) e os atribuídos a ele (rodízio, #168) | **nunca** |
+| Contatos e visitas | todos | todos | os de imóveis que ele mantém (`canManageProperty`) e os atribuídos a ele (rodízio, #168, ou troca pelo dono ou assistente, #490) | **nunca** |
 | Proprietário pelo site (#210) | todos | todos | só os atribuídos a ele | **nunca** |
 | Alertas | todos | todos | nenhum (o alerta não é de um imóvel) | **nunca** |
 | Proprietário e autorização | todos | todos | os de imóveis que ele mantém (`canManageProperty`) | **nunca** |
@@ -177,6 +177,7 @@ O proprietário que quer vender, alugar ou avaliar o imóvel passa a deixar o pe
 O item 8 tratava só do e-mail ao **titular**. O pedido novo passa a gerar também um e-mail a **quem atende**, para o corretor não depender de entrar no painel ou do resumo semanal. A caixa de e-mail fica fora do controle de acesso do painel (item 2), então o aviso não leva dado do titular.
 
 - **Quando:** logo depois de gravar um pedido **novo** (do anúncio ou do proprietário), fora da resposta ao visitante. O pedido repetido, que só atualiza um contato aberto (item 7), não gera outro aviso.
+- **Na troca de responsável (#490):** quando o dono ou o assistente passa um contato aberto a outra pessoa, ela recebe este mesmo aviso, pelos mesmos canais e com o mesmo conteúdo.
 - **Para quem:** a pessoa atribuída ao pedido (#168), se ela tem acesso ao painel. Sem pessoa atribuída, ou com pessoa sem acesso, os donos. O assistente não recebe. Quem desligou o aviso não recebe, e o aviso não passa para os donos no lugar do corretor que desligou.
 - **O que leva:** o tipo do pedido, o título do imóvel, a finalidade e o código do anúncio, com o botão "Ver contato" para `/painel/contatos/:id`, que exige login e confere o acesso. No pedido do proprietário, a finalidade e o tipo do imóvel. **Nunca** vão nome, telefone, e-mail, mensagem, bairro digitado ou qualquer texto livre do titular, nem no assunto. Há teste-sentinela para isso.
 - **Preferência:** "Avisos de contato novo" em Minha conta, por pessoa, com o e-mail ligado por padrão (tabela `contact_alert_preferences`; sem linha, ligado). O rodapé do aviso diz por que a pessoa o recebeu e onde desligá-lo.

@@ -23,14 +23,17 @@ import {
   findContact,
   listContacts,
   monthSummary,
+  reassignContact,
   setContactStage,
 } from "../../contacts/contacts.js";
 import {
   CONTACT_STATUSES,
   type ContactStatus,
+  ENDED_CONTACT_STATUSES,
   isContactStatus,
   requestSummary,
 } from "../../contacts/model.js";
+import { sendNewContactAlert } from "../../contacts/new-contact-alert.js";
 import {
   leadPurposeText,
   leadSizeText,
@@ -38,8 +41,10 @@ import {
   type OwnerLead,
 } from "../../contacts/owner-lead.js";
 import { convertedProperty, convertOwnerLead } from "../../contacts/owner-leads.js";
+import { readStalledDays } from "../../contacts/stalled.js";
 import type { Database } from "../../db/client.js";
 import { formatWhatsapp, phoneUrl, type SiteSettings, whatsappUrl } from "../../site/settings.js";
+import { listTeam, type TeamMember } from "../../site/team.js";
 import { trafficSourceLabel } from "../../stats/model.js";
 import { monthsLabel } from "../../terms/model.js";
 import { acceptedText } from "../../terms/terms.js";
@@ -54,6 +59,7 @@ import {
   STAGE_TABS,
   StageBoard,
   StageButtons,
+  StalledChip,
   sendWhatsappPassage,
   whenText,
 } from "../../views/contacts.js";
@@ -81,7 +87,7 @@ import {
 import { PrivateSearch } from "../../views/panel-search.js";
 import { assetUrl } from "../assets.js";
 import { listingCode } from "../listing.js";
-import { catalogActorOf } from "./context.js";
+import { catalogActorOf, denyBroker } from "./context.js";
 
 const ERASE_CONTACT: Confirmation = {
   title: "Apagar este contato?",
@@ -106,6 +112,8 @@ export interface ContactPanelOptions {
   site: SiteSettings;
   /** Segredo de autenticação, para cifrar o termo da busca na URL. */
   secret: string;
+  /** Endereço público do site, para o link do aviso ao novo responsável. */
+  baseUrl: string;
 }
 
 const BASE = "/painel/contatos";
@@ -129,6 +137,7 @@ const NOTICES: Record<string, NoticeMessage> = {
   etapa: ok("Etapa atualizada."),
   desfeito: ok("O contato voltou para Novo."),
   apagado: ok("Contato apagado. Ficou só a contagem, sem nome nem telefone."),
+  responsavel: ok("Responsável trocado. A pessoa recebe o aviso do contato."),
 };
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
@@ -182,6 +191,13 @@ const StageBody = Type.Object(
   },
   { additionalProperties: false },
 );
+const AssigneeBody = Type.Object(
+  {
+    _csrf: Type.Optional(Type.String()),
+    responsavel: Type.String({ maxLength: 60 }),
+  },
+  { additionalProperties: false },
+);
 const CsrfBody = Type.Object(
   { _csrf: Type.Optional(Type.String()) },
   { additionalProperties: false },
@@ -203,6 +219,54 @@ function chatUrl(contact: ContactDetail, siteName: string): string {
 }
 
 /**
+ * "Trocar responsável" (#490), para o dono e o assistente, no contato ainda
+ * aberto. Quem não tem acesso ao painel vem marcado: o aviso vai aos donos.
+ */
+function AssigneeForm({
+  url,
+  csrf,
+  team,
+  assignedMemberId,
+}: {
+  url: string;
+  csrf: string;
+  team: TeamMember[];
+  assignedMemberId: string | null;
+}): JSX.Element {
+  return (
+    <section class="box stack lead-detail" aria-labelledby="responsavel-h">
+      <h2 id="responsavel-h">Responsável pelo atendimento</h2>
+      <form method="post" action={`${url}/responsavel`} class="pn-form">
+        <CsrfField token={csrf} />
+        <label class="field">
+          <span class="label">Quem atende este contato</span>
+          <select class="select" name="responsavel" required>
+            {assignedMemberId === null ? (
+              <option value="" selected>
+                Número da imobiliária
+              </option>
+            ) : (
+              ""
+            )}
+            {team.map((member) => (
+              <option value={member.id} selected={member.id === assignedMemberId} safe>
+                {member.userId ? member.name : `${member.name} (sem acesso ao painel)`}
+              </option>
+            ))}
+          </select>
+          <span class="hint">
+            A pessoa escolhida recebe o aviso de contato novo. A vez do rodízio não muda.
+          </span>
+        </label>
+        <button type="submit" class="btn btn-secondary btn-sm">
+          Trocar responsável
+        </button>
+      </form>
+    </section>
+  );
+}
+
+/**
  * Contatos do painel (/painel/contatos, #166, protótipo P06): pedidos de visita
  * e de informação feitos no anúncio, acompanhados por etapa até o fechamento
  * (#170, protótipo P20), em lista ou em quadro, e o "Apagar agora". Dono e assistente veem todos; o corretor, só os dos imóveis que ele
@@ -212,7 +276,7 @@ function chatUrl(contact: ContactDetail, siteName: string): string {
  */
 export const contactPanelRoutes: FastifyPluginAsyncTypebox<ContactPanelOptions> = async (
   app,
-  { db, site, secret },
+  { db, site, secret, baseUrl },
 ) => {
   const send = (reply: FastifyReply, html: string) =>
     reply.type("text/html; charset=utf-8").send(html);
@@ -257,11 +321,12 @@ export const contactPanelRoutes: FastifyPluginAsyncTypebox<ContactPanelOptions> 
     if (!tab) throw new Error("Abas dos contatos vazias.");
     const now = new Date();
     const search = board ? "" : openSearchTerm(request.query.busca, secret, actor.userId);
-    const [identity, totals, summary, columns] = await Promise.all([
+    const [identity, totals, summary, columns, stalledDays] = await Promise.all([
       site.identity(),
       countContacts(db, actor, now, search),
       search ? Promise.resolve(null) : monthSummary(db, actor, now),
       board ? listColumns(actor, now) : Promise.resolve(null),
+      readStalledDays(db),
     ]);
     const notice = noticeFor(NOTICES, request.query.aviso);
     const shell = panelShell(request, reply, identity.name);
@@ -336,7 +401,13 @@ export const contactPanelRoutes: FastifyPluginAsyncTypebox<ContactPanelOptions> 
           )}
         </nav>
         {columns ? (
-          <StageBoard columns={columns} totals={totals} csrf={shell.csrf} now={now} />
+          <StageBoard
+            columns={columns}
+            totals={totals}
+            csrf={shell.csrf}
+            now={now}
+            stalledDays={stalledDays}
+          />
         ) : (
           <>
             <PrivateSearch
@@ -406,6 +477,7 @@ export const contactPanelRoutes: FastifyPluginAsyncTypebox<ContactPanelOptions> 
                     </span>
                     <span class="lead-when">
                       {filter === "all" ? <ContactStatusChip status={contact.status} /> : ""}
+                      <StalledChip contact={contact} now={now} stalledDays={stalledDays} />
                       <span class="small t2" safe>
                         {lostReasonText(contact) ?? whenText(contact.createdAt, now)}
                       </span>
@@ -449,6 +521,13 @@ export const contactPanelRoutes: FastifyPluginAsyncTypebox<ContactPanelOptions> 
       );
       const step = nextStep(contact, now);
       const lostReason = lostReasonText(contact);
+      const stalledDays = await readStalledDays(db);
+      // Só o dono e o assistente trocam o responsável, e só com o atendimento aberto.
+      const team =
+        catalogActorOf(request).role !== "broker" &&
+        !ENDED_CONTACT_STATUSES.includes(contact.status)
+          ? await listTeam(db)
+          : [];
       const replied =
         contact.status === "talking" && request.cookies[REPLIED_COOKIE] === contact.id;
       // Negócio fechado com o anúncio no ar: oferece tirar, pela rota do catálogo, só a quem mantém o imóvel.
@@ -505,6 +584,7 @@ export const contactPanelRoutes: FastifyPluginAsyncTypebox<ContactPanelOptions> 
           <section class="box stack lead-detail" aria-label="Pedido">
             <div class="row">
               <ContactStatusChip status={contact.status} />
+              <StalledChip contact={contact} now={now} stalledDays={stalledDays} />
               {lostReason ? (
                 <span class="small t2" safe>
                   {lostReason}
@@ -620,6 +700,16 @@ export const contactPanelRoutes: FastifyPluginAsyncTypebox<ContactPanelOptions> 
               )}
             </dl>
           </section>
+          {team.length > 0 ? (
+            <AssigneeForm
+              url={url}
+              csrf={shell.csrf}
+              team={team}
+              assignedMemberId={contact.assignedMemberId}
+            />
+          ) : (
+            ""
+          )}
           <section class="box stack lead-detail" aria-labelledby="etapa-h">
             <h2 id="etapa-h">Etapa</h2>
             <StageButtons url={url} csrf={shell.csrf} status={contact.status} />
@@ -659,6 +749,28 @@ export const contactPanelRoutes: FastifyPluginAsyncTypebox<ContactPanelOptions> 
         </PanelPage>
       );
       return send(reply, await html);
+    },
+  );
+
+  // "Trocar responsável" (#490): o corretor não passa; o aviso sai depois da resposta.
+  app.post(
+    "/:id/responsavel",
+    { schema: { params: Params, body: AssigneeBody }, onRequest: denyBroker },
+    async (request, reply) => {
+      const contact = await load(request, request.params.id);
+      if (!contact) return hidden(reply);
+      const result = await reassignContact(db, contact.id, request.body.responsavel);
+      const url = `${BASE}/${contact.id}`;
+      if (result === "not-found") return hidden(reply);
+      if (result !== "changed") return reply.redirect(url, 303);
+      app.backgroundTasks.run(() =>
+        sendNewContactAlert(
+          { db, mailer: app.mailer, push: app.push, site, log: app.log, baseUrl },
+          contact.id,
+        ),
+      );
+      request.log.info("contatos: responsável trocado");
+      return reply.redirect(`${url}?aviso=responsavel`, 303);
     },
   );
 

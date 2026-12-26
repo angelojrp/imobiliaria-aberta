@@ -17,6 +17,7 @@ export const DEMO_ALLOWED_WRITES: readonly string[] = [
   "POST /painel/sair",
   // Início e pendências.
   "POST /painel/pendencias/prazo",
+  "POST /painel/pendencias/contatos-parados",
   "POST /painel/novidades/lida",
   // Minha conta: nome e foto (a foto enviada vira uma foto de exemplo).
   "POST /painel/perfil",
@@ -56,6 +57,7 @@ export const DEMO_ALLOWED_WRITES: readonly string[] = [
   "POST /painel/contatos/:id/responder",
   "POST /painel/contatos/:id/desfazer",
   "POST /painel/contatos/:id/etapa",
+  "POST /painel/contatos/:id/responsavel",
   "POST /painel/contatos/:id/converter",
   "POST /painel/contatos/:id/apagar",
   "POST /painel/agenda/nova",

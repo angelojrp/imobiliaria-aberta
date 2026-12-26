@@ -1,5 +1,6 @@
 import { OFFER_PURPOSE_LABELS, type OfferPurpose } from "../catalog/model.js";
 import { CONTACT_ALERT_SECTION } from "../contacts/model.js";
+import { DEFAULT_STALLED_DAYS, MAX_STALLED_DAYS, MIN_STALLED_DAYS } from "../contacts/stalled.js";
 import { MAX_STALE_DAYS, MIN_STALE_DAYS, plural } from "../pending/model.js";
 import type { PendingGroup, PendingItem } from "../pending/pending.js";
 import { CsrfField, Section } from "./forms.js";
@@ -337,6 +338,55 @@ export function StaleDaysSection({
         {invalid ? (
           <p class="err-msg" id="erro-prazo" role="alert">
             {`Informe um prazo de ${MIN_STALE_DAYS} a ${MAX_STALE_DAYS} dias.`}
+          </p>
+        ) : (
+          ""
+        )}
+        <button type="submit" class="btn btn-secondary btn-sm">
+          Salvar o prazo
+        </button>
+      </form>
+    </Section>
+  );
+}
+
+/** Prazo do "Parado há N dias" (#490), do dono, em E-mails e avisos. */
+export function StalledDaysSection({
+  stalledDays,
+  invalid,
+  csrf,
+}: {
+  stalledDays: number;
+  invalid: boolean;
+  csrf: string;
+}): JSX.Element {
+  return (
+    <Section title="Contatos parados" id="contatos-parados">
+      <p class="small t2">
+        Passado o prazo sem alteração, o contato em atendimento ganha a marca "Parado há N dias" e
+        entra nas pendências do Início e no resumo semanal. Ninguém é redistribuído sozinho.
+      </p>
+      <form method="post" action="/painel/pendencias/contatos-parados" class="pn-form">
+        <CsrfField token={csrf} />
+        <label class="field">
+          <span class="label">Marcar como parado depois de quantos dias</span>
+          <input
+            class="input"
+            type="number"
+            name="dias"
+            inputmode="numeric"
+            min={String(MIN_STALLED_DAYS)}
+            max={String(MAX_STALLED_DAYS)}
+            required
+            value={String(stalledDays)}
+            aria-invalid={invalid ? "true" : undefined}
+            aria-describedby={invalid ? "erro-parados" : undefined}
+          />
+          <span class="hint">{`Vale para todos os contatos. Padrão: ${DEFAULT_STALLED_DAYS} dias.`}</span>
+        </label>
+        {invalid ? (
+          <p class="err-msg" id="erro-parados" role="alert">
+            {`Informe um prazo de ${MIN_STALLED_DAYS} a ${MAX_STALLED_DAYS} dias.`}
           </p>
         ) : (
           ""
