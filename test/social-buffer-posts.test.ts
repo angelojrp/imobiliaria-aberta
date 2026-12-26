@@ -365,6 +365,27 @@ describe("postagem pelo Buffer, em duas etapas", async () => {
       expect(state.published).toHaveLength(1);
     });
 
+    it("a confirmação lida depois da recusa não se perde se a chave vencer em seguida", async () => {
+      const { postId } = await pending();
+      failFirst("publishPostNow", "before");
+      await approve(postId);
+      state.fail = null;
+      state.link = null;
+      // Outra pessoa publicou o rascunho na tela do serviço, logo depois da consulta.
+      state.onCall = async (name) => {
+        const [item] = state.posts;
+        if (name === "publishPostNow" && item) item.status = "sent";
+      };
+      await advance(65_000);
+      expect(count("publishPostNow")).toBe(2);
+      const { status, postedAt } = await only();
+      expect(status).toBe("sending");
+      expect(postedAt).not.toBeNull();
+      state.keys.clear();
+      await advance(24 * HOUR);
+      expect(await only()).toMatchObject({ status: "posted", url: null, postedAt });
+    });
+
     it("repetição recusada e situação ainda rascunho: não confirmada", async () => {
       const { postId } = await pending();
       failFirst("publishPostNow", "before");
