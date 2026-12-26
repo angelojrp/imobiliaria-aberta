@@ -630,6 +630,8 @@ personal_data:
   implemented: "Aviso de contato novo a quem atende (#232): e-mail sem dado do titular, depois da resposta, ao corretor atribuído com acesso ou aos donos, com a preferência por pessoa em Minha conta (contact_alert_preferences, src/contacts/new-contact-alert.tsx) e teste-sentinela (test/contact-alert.test.ts). Caso owner_lead (#210): página Anuncie seu imóvel, contato de captação, confirmação por e-mail sem texto livre, conversão em imóvel e teste-sentinela (test/owner-lead.test.ts). Caso search_alert (#175): tabelas search_alerts e search_alert_notifications, bloco do alerta na busca sem resultado com dupla adesão, links de confirmar e cancelar (com descadastro de um clique), limite de confirmações, limpeza dos não confirmados e teste-sentinela (test/alerts.test.ts). Caso contact (#166): tabela contacts, consentimento, formulário público protegido, matriz de acesso, Apagar agora, prazos com limpeza idempotente, /privacidade e teste-sentinela (test/contacts.test.ts). Origem da visita pela lista fechada das estatísticas (trafficSource e TRAFFIC_SOURCES de src/stats/model.ts, ADR-010). E-mail opcional e confirmação na hora (#167): consentimento contact-v2, e-mail de confirmação com até três imóveis parecidos (src/contacts/confirmation.tsx, src/catalog/similar.ts), link Apagar meus dados (src/contacts/link-token.ts, src/routes/erasure.tsx) e limite de uma confirmação por endereço a cada 24 h (test/contact-confirmation.test.ts). Atribuição do pedido ao corretor (#168): o corretor atribuído entra na matriz de acesso (accessFilter em src/contacts/contacts.ts) e é quem o e-mail de confirmação diz que retorna (test/distribution.test.ts). Caso visit (#169): tabela visits ligada ao imóvel, ao usuário que faz a visita e, opcionalmente, ao contato (o nome vem do contato por junção; o avulso fica em guest_name), matriz de acesso, retorno apagado com o contato, nome avulso apagado 6 meses depois da visita (purgeExpiredVisits na mesma limpeza), assinatura com chave e convite ao interessado (test/agenda.test.ts). Caso property_owner (#171): tabela property_owners 1:1 com o imóvel (src/owners/model.ts, src/owners/owners.ts), seção Proprietário na página do imóvel (src/views/owner.tsx, src/routes/panel/owner.tsx) com o mesmo acesso de canManageProperty, Apagar dados do proprietário (a linha sai), aviso de vencimento nas pendências do início (listExpiringAuthorizations) e teste-sentinela (test/owners.test.ts). Relatório ao proprietário (#177): link privado por imóvel (owner_report_links, src/owners/report.ts), gerado e revogado na aba Proprietário, página pública /relatorio?chave= só com contagens (src/routes/owner-report.tsx, src/views/owner-report.tsx), histórico dos dias de confirmação da disponibilidade (offer_availability_checks) e teste-sentinela (test/owner-report.test.ts)."
   decision: ../../docs/adr/adr-011-dados-pessoais-de-terceiros.md
   controller: "O dono da instalação é o controlador (LGPD); hospedagem e e-mail de envio são operadores. O projeto não recebe dado nenhum de terceiros. A lista pública de imobiliárias (agency_directory, ADR-025) leva só dados do próprio dono, com o aceite dele, e tem controlador próprio: quem opera o serviço."
+  # legal_basis descreve o texto inicial do projeto; quem instala pode rever o texto e a base (terms).
+  # Os 6 meses de retention são fixos no código até a #483, que os lê de CONTACT_RETENTION_MONTHS (retention_settings).
   cases:
     contact:
       issues: "#166, #167, #168, #169, #170"
@@ -681,10 +683,10 @@ personal_data:
     - "Dado de terceiro só nos casos acima, em tabelas próprias (contacts, owner_leads, visits, search_alerts, property_owners), nunca em colunas de properties ou offers. Consulta pública não lê nem junta essas tabelas."
     - "Mínimo necessário: sem CPF, RG, dados bancários, data de nascimento, endereço do interessado ou dado sensível. Campo de texto livre leva a orientação de não anotar documentos, dados bancários nem informações sensíveis."
     - "Nada de quem só visita: IP, user-agent, cookie de identificação e identificador de dispositivo nunca entram nas tabelas."
-    - "Consentimento: caixa conferida no servidor (sem ela, nada é gravado); texto versionado no código (contact-v1, contact-v2, alert-v1, owner-lead-v1); a linha guarda a versão e o momento, e texto novo é versão nova. Texto do pedido (contact-v2, #167): 'Autorizo o uso do meu nome, telefone e e-mail (se informado) só para o contato sobre este imóvel. Os dados são apagados 6 meses depois do atendimento.'"
+    - "Consentimento: caixa conferida no servidor (sem ela, nada é gravado); texto em versões (contact-v1, contact-v2, alert-v1, owner-lead-v1), hoje constantes do código e, a partir da #482, no banco (terms); a linha guarda a versão e o momento, e texto novo é versão nova. Texto do pedido (contact-v2, #167): 'Autorizo o uso do meu nome, telefone e e-mail (se informado) só para o contato sobre este imóvel. Os dados são apagados 6 meses depois do atendimento.'"
     - "Aviso de privacidade em /privacidade, montado a partir da identidade do site: controlador, dados por formulário, finalidade, base legal, prazo, como apagar e canal para os direitos do titular (#166)."
     - "Acesso conferido no servidor e fechado por padrão: para o corretor, registro alheio, inexistente ou id malformado respondem o mesmo 404."
-    - "Prazos fixos no código, não configuráveis. Uma função idempotente aplica todos; roda na inicialização e no máximo uma vez por hora a partir de uma requisição, sem atrasar a resposta; a tarefa agendada da #156 só a chama. Toda consulta do painel já esconde o que passou do prazo."
+    - "Prazos hoje fixos no código; a partir da #483, o do contato, do pedido do proprietário e da visita com nome avulso vem de CONTACT_RETENTION_MONTHS (retention_settings), e os demais continuam fixos. Uma função idempotente aplica todos; roda na inicialização e no máximo uma vez por hora a partir de uma requisição, sem atrasar a resposta; a tarefa agendada da #156 só a chama. Toda consulta do painel já esconde o que passou do prazo."
     - "Apagar um contato (prazo, Apagar agora, Apagar meus dados) anonimiza a linha numa transação: apaga nome, telefone, e-mail, mensagem, texto livre e o nome nas visitas; mantém oferta, corretor, tipo, origem, etapa, motivo, dia de chegada e dia de encerramento (sem hora). A linha anonimizada só entra em contagens; o painel mostra 'Contato apagado'."
     - "Apagar alerta ou proprietário remove as linhas."
     - "Apagar agora no painel segue o padrão de ação destrutiva (GET de confirmação com ConfirmContent e POST), para quem vê o registro."
@@ -702,6 +704,41 @@ personal_data:
     - "Aviso de contato novo no celular (#234, ADR-022): a mesma função (sendNewContactAlert) avisa os aparelhos de quem atende, pelas mesmas pessoas do e-mail, sem depender do e-mail de envio nem da preferência do e-mail. A notificação leva só o tipo do pedido, o título do imóvel e o bairro quando a precisão pública do anúncio o mostra (no pedido do proprietário, tipo do imóvel e finalidade) e o caminho /painel/contatos/:id; nunca dado do titular. O teste-sentinela decifra a mensagem enviada."
     - "Log sem nome, telefone, e-mail, mensagem, critério de alerta, token ou chave; falha de envio registra só o código do SMTP, nunca o destinatário."
     - "Teste-sentinela: contato, visita, alerta e proprietário gravados com textos marcados não aparecem em nenhuma resposta pública; cada issue que cria resposta pública ou dado de terceiro acrescenta o seu caso. Prazos e anonimização com relógio controlado; matriz de acesso testada por papel."
+  terms:
+    status: planned
+    decision: "ADR-011, emenda da #481 (§§1 a 3)"
+    issues: "#482 (versões no banco, sem mudar nenhum texto), #484 (edição no painel)"
+    responsible: "O dono da instalação edita os termos e responde por eles, pela base legal e pelo prazo. O texto inicial do projeto é ponto de partida, não orientação jurídica; a tela diz isso num aviso fixo."
+    kinds:
+      contact: "consentimento do pedido do anúncio; inicial contact-v2 (contact-v1 só como histórico); {prazo} obrigatório"
+      alert: "consentimento do alerta de imóvel novo; inicial alert-v1; sem {prazo}, porque o alerta fica até o descadastro"
+      owner-lead: "consentimento do proprietário pelo site; inicial owner-lead-v1; {prazo} obrigatório"
+      privacy: "página /privacidade; inicial privacy-v1, com o conteúdo atual; {prazo} obrigatório"
+    rules:
+      - "Tabela própria: tipo, identificador da versão, texto com os campos, origem (projeto ou dono), versão do projeto que serviu de base, data e quem publicou; tipo e versão únicos. Versão publicada não muda nem é apagada."
+      - "Identificador do projeto: <tipo>-v<n>. Do dono: <tipo>-local-<n>. Até 20 caracteres (consent_version)."
+      - "Uma versão em vigor por tipo: a mais nova do projeto, enquanto o dono não edita; depois, a dele, que uma atualização do sistema não troca (pendência para comparar). Voltar ao texto inicial volta a seguir o projeto."
+      - "Campos preenchidos pelo sistema. Nos consentimentos, só {prazo} (número e unidade, '6 meses'). Em /privacidade, também nome comercial, CRECI, contatos e o prazo do alerta não confirmado. Texto vazio ou sem o campo obrigatório não é publicado."
+      - "Consentimento em texto puro, curto. /privacidade com títulos de seção, parágrafos, listas, negrito e links, sem HTML livre. Escape e conferência dos links no servidor."
+      - "A linha guarda a versão, o momento e, no contato, o prazo em meses mostrado: versão e prazo reproduzem o texto exato que a pessoa aceitou, e o painel o mostra."
+      - "O formulário leva a versão e o prazo mostrados. Se um deles mudou antes do envio, a página volta com os dados digitados, o texto novo e a caixa desmarcada, e nada é gravado. O pedido repetido em 24 h grava o aceite novo."
+      - "Edição só pelo dono (requireOwner, CSRF); assistente e corretor recebem o 404. Sem envio automático de aviso a quem já está cadastrado."
+      - "Os termos vão na exportação (ADR-012) e no pacote de mudança (ADR-027). Na importação, um termo do dono recebe número novo se o identificador já existir com outro texto e só entra em vigor com a opção de substituir a identidade do site."
+      - "Fora da edição: o aceite da lista pública de imobiliárias (agency-directory-v1, ADR-025)."
+  retention_settings:
+    status: planned
+    decision: "ADR-011, emenda da #481 (§§4 e 5)"
+    issues: "#483"
+    variable: "CONTACT_RETENTION_MONTHS: inteiro de 6 a 60, padrão 6, lido na inicialização. Vale para contact, owner_lead não convertido e nome avulso de visit. Entra em configuration.variables com a #483."
+    fixed: "alerta não confirmado (7 dias), alerta confirmado (até o descadastro), property_owner (enquanto o imóvel existir) e os prazos técnicos"
+    rules:
+      - "Valor inválido ou fora dos limites não derruba a inicialização: vale o padrão, com registro no log e pendência do dono. Vazia ou ausente vale o padrão, sem aviso."
+      - "O contato e a visita guardam o prazo em meses que valia quando o dado entrou; as linhas que já existem recebem 6. O banco guarda também o prazo que a limpeza aplica. Limpeza e consultas usam o menor entre os dois."
+      - "Aumento: só para registros novos."
+      - "Redução: os termos e os registros novos seguem o prazo novo na hora; para os antigos, o prazo aplicado continua o anterior por 30 dias (carência), com pendência do dono (prazo antigo, prazo novo, data e quantos registros saem). Voltar ao prazo aplicado ou superá-lo cancela a redução; outro valor menor recomeça os 30 dias. Exclusão a pedido não espera."
+      - "Limpeza, consultas, termos, telas e e-mails leem o prazo do mesmo lugar, nunca um número escrito no texto. Configurações mostra os prazos em vigor, só para leitura."
+  new_case:
+    - "Caso novo de guarda de dados: emenda ao ADR-011, tipo próprio em terms, prazo próprio (<CASO>_RETENTION_MONTHS com padrão, limites e carência, ou fixo com o motivo), seção em /privacidade numa versão nova do texto inicial (no fim da página, se o dono já a editou) e teste-sentinela. Não reaproveita CONTACT_RETENTION_MONTHS."
 
 # ─────────────────────────────────────────────────────────────────────────────
 # FEED DO MARKETPLACE (ADR-004)
