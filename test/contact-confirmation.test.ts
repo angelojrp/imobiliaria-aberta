@@ -24,7 +24,7 @@ import {
 } from "../src/contacts/contacts.js";
 import { signFormStamp } from "../src/contacts/form-guard.js";
 import { signLinkToken, verifyLinkToken } from "../src/contacts/link-token.js";
-import { CONSENT_TEXT, CONSENT_VERSION, parseContactForm } from "../src/contacts/model.js";
+import { parseContactForm } from "../src/contacts/model.js";
 import { appSettings, contacts } from "../src/db/schema.js";
 import {
   DEFAULT_REPLY_DEADLINE,
@@ -42,7 +42,14 @@ import {
   seedBroker,
   seedUsers,
 } from "./auth-helpers.js";
-import { createTestApp, resetAuthData, resetCatalogData, seedNeighborhood } from "./helpers.js";
+import {
+  accepted,
+  CONSENT_VERSION,
+  createTestApp,
+  resetAuthData,
+  resetCatalogData,
+  seedNeighborhood,
+} from "./helpers.js";
 
 const house: PropertyInput = {
   type: "house",
@@ -73,8 +80,13 @@ function fields(html: string): Record<string, string> {
     oferta: value("oferta") ?? "",
     origem: value("origem") ?? "",
     t: value("t") ?? "",
+    termo: value("termo") ?? "",
   };
 }
+
+/** O texto do formulário, como sempre foi mostrado (contact-v2). */
+const CONSENT_TEXT =
+  "Autorizo o uso do meu nome, telefone e e-mail (se informado) só para o contato sobre este imóvel. Os dados são apagados 6 meses depois do atendimento.";
 
 describe("confirmação do pedido por e-mail (#167)", async () => {
   const { app, db, mailer, config } = await createTestApp();
@@ -351,8 +363,8 @@ describe("confirmação do pedido por e-mail (#167)", async () => {
         if (!parsed.ok) throw new Error("Formulário inválido.");
         return parsed.value;
       };
-      const first = await saveContactRequest(db, request("11900000001"));
-      const second = await saveContactRequest(db, request("11900000002"));
+      const first = await saveContactRequest(db, request("11900000001"), accepted());
+      const second = await saveContactRequest(db, request("11900000002"), accepted());
       const claims = await Promise.all([
         claimConfirmation(db, first.id),
         claimConfirmation(db, second.id),

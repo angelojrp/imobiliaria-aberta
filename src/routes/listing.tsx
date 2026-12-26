@@ -58,6 +58,7 @@ import {
   type TrafficSource,
   trafficSource,
 } from "../stats/model.js";
+import { acceptConsent, consentInForce, type ShownConsent } from "../terms/terms.js";
 import {
   attributeValueText,
   characteristicItems,
@@ -142,6 +143,8 @@ const ContactBody = Type.Object(
     oferta: Type.String({ maxLength: 60 }),
     origem: Type.Optional(Type.String({ maxLength: 20 })),
     t: Type.Optional(Type.String({ maxLength: 80 })),
+    /** Versão e prazo do termo que a página mostrou (acceptConsent). */
+    termo: Type.Optional(Type.String({ maxLength: 40 })),
     [HONEYPOT_FIELD]: Type.Optional(Type.String({ maxLength: 500 })),
     tipo: Type.Optional(Type.String({ maxLength: 20 })),
     nome: Type.Optional(Type.String({ maxLength: 500 })),
@@ -1046,6 +1049,7 @@ export const listingRoutes: FastifyPluginAsyncTypebox<ListingOptions> = async (
   /** Formulário em branco (ou com o que foi digitado), com carimbo e CSRF novos. */
   function formState(
     reply: FastifyReply,
+    consent: ShownConsent,
     offerId: string,
     origin: string,
     extra: Pick<Extract<ContactFormState, { mode: "form" }>, "values" | "errors"> = {},
@@ -1055,6 +1059,7 @@ export const listingRoutes: FastifyPluginAsyncTypebox<ListingOptions> = async (
       mode: "form",
       csrf: reply.generateCsrf(),
       stamp: signFormStamp(secret, clock()),
+      consent,
       offerId,
       origin,
       ...extra,
@@ -1075,7 +1080,7 @@ export const listingRoutes: FastifyPluginAsyncTypebox<ListingOptions> = async (
       const contact: ContactFormState =
         request.query.pedido === "enviado" || request.query.pedido === "enviado-email"
           ? { mode: "sent", emailed: request.query.pedido === "enviado-email" }
-          : formState(reply, listing.featured.id, source);
+          : formState(reply, await consentInForce(db, "contact"), listing.featured.id, source);
       // A volta do formulário (303 para ?pedido=...) é a mesma visita: não conta de novo.
       if (!request.query.pedido) await count(request, listing.featured.id, source, "view");
       return sendListing(reply, identity, listing, contact, source);
@@ -1115,6 +1120,12 @@ export const listingRoutes: FastifyPluginAsyncTypebox<ListingOptions> = async (
       // Campo isca preenchido: a mesma resposta do sucesso, e nada é gravado.
       if (body[HONEYPOT_FIELD]) return reply.redirect(sent, 303);
       const now = clock();
+      const consent = await consentInForce(db, "contact");
+      const accepted = acceptConsent(
+        consent,
+        { checked: body.consentimento === "sim", shown: body.termo },
+        now,
+      );
       const input = {
         offerId: offer.id,
         kind: body.tipo ?? "",
@@ -1123,7 +1134,8 @@ export const listingRoutes: FastifyPluginAsyncTypebox<ListingOptions> = async (
         email: body.email ?? "",
         period: body.periodo ?? "",
         message: body.mensagem ?? "",
-        consent: body.consentimento === "sim",
+        // Texto que mudou desde a abertura: a caixa volta desmarcada.
+        consent: accepted.acceptance !== null,
         origin: body.origem ?? "",
       };
       const origin = isTrafficSource(input.origin) ? input.origin : "direct";
@@ -1133,28 +1145,29 @@ export const listingRoutes: FastifyPluginAsyncTypebox<ListingOptions> = async (
           reply,
           identity,
           listing,
-          formState(reply, offer.id, origin, {
+          formState(reply, consent, offer.id, origin, {
             values: input,
-            errors: { form: CONTACT_FORM_MESSAGES.stamp },
+            errors: { form: CONTACT_FORM_MESSAGES.stamp, ...accepted.errors },
           }),
           origin,
           400,
         );
       }
       const parsed = parseContactForm({ ...input, origin });
-      if (!parsed.ok) {
+      if (!parsed.ok || !accepted.acceptance) {
+        const errors = { ...(parsed.ok ? {} : parsed.errors), ...accepted.errors };
         return sendListing(
           reply,
           identity,
           listing,
-          formState(reply, offer.id, origin, { values: input, errors: parsed.errors }),
+          formState(reply, consent, offer.id, origin, { values: input, errors }),
           origin,
           400,
         );
       }
       if (!contactCap.take(now))
         return sendListing(reply, identity, listing, { mode: "capped" }, origin);
-      const saved = await saveContactRequest(db, parsed.value, now);
+      const saved = await saveContactRequest(db, parsed.value, accepted.acceptance, now);
       // Aviso a quem atende (#232, #234): só pedido novo, depois da resposta; o repetido não avisa de novo.
       if (saved.outcome === "created") {
         background.run(() =>

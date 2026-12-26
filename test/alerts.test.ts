@@ -9,13 +9,7 @@ import {
   createAlert,
   purgeExpiredAlerts,
 } from "../src/alerts/alerts.js";
-import {
-  ALERT_CONSENT_TEXT,
-  ALERT_CONSENT_VERSION,
-  type AlertCriteria,
-  criteriaLabels,
-  parseAlertSearch,
-} from "../src/alerts/model.js";
+import { type AlertCriteria, criteriaLabels, parseAlertSearch } from "../src/alerts/model.js";
 import { cancelLink, confirmLink, dispatchAlerts } from "../src/alerts/notify.js";
 import type { Mailer, MailMessage } from "../src/auth/mailer.js";
 import { createListing, findProperty, publishOffer } from "../src/catalog/catalog.js";
@@ -35,7 +29,14 @@ import {
   type SeededUsers,
   seedUsers,
 } from "./auth-helpers.js";
-import { createTestApp, resetAuthData, resetCatalogData, seedNeighborhood } from "./helpers.js";
+import {
+  accepted,
+  createTestApp,
+  resetAuthData,
+  resetCatalogData,
+  seedNeighborhood,
+  termFrom,
+} from "./helpers.js";
 
 const house: PropertyInput = {
   type: "house",
@@ -63,6 +64,11 @@ const DAY = 24 * HOUR;
 /** "Até R$ 450.000,00", com o espaço do Intl. */
 const UP_TO = `Até ${formatPrice(45_000_000)}`;
 
+const ALERT_CONSENT_VERSION = "alert-v1";
+/** O texto do formulário, como sempre foi mostrado (alert-v1). */
+const ALERT_CONSENT_TEXT =
+  "Quero receber por e-mail os imóveis novos com estes critérios. Posso cancelar a qualquer momento pelo link do próprio e-mail.";
+
 /** Valores ocultos do bloco do alerta, como o navegador envia. */
 function hiddenFields(html: string): Record<string, string> {
   const block = html.slice(html.indexOf('action="/alertas'));
@@ -70,6 +76,7 @@ function hiddenFields(html: string): Record<string, string> {
     block.match(new RegExp(`name="${name}" value="([^"]*)"`))?.[1]?.replaceAll("&amp;", "&") ?? "";
   return {
     _csrf: csrfFrom(html),
+    termo: termFrom(html),
     finalidade: value("finalidade"),
     tipo: value("tipo"),
     local: value("local"),
@@ -377,16 +384,23 @@ describe("alerta de imóvel novo (#175)", async () => {
 
     it("a confirmação sai no máximo uma vez por endereço a cada 24 horas", async () => {
       const now = new Date();
-      const first = await createAlert(db, EMAIL, criteria(), now);
+      const first = await createAlert(db, EMAIL, criteria(), accepted("alert-v1"), now);
       expect(first.sendConfirmation).toBe(true);
       // Mesmo e-mail e critérios: a mesma linha, sem outra confirmação.
-      const again = await createAlert(db, EMAIL, criteria(), new Date(now.getTime() + 1000));
+      const again = await createAlert(
+        db,
+        EMAIL,
+        criteria(),
+        accepted("alert-v1"),
+        new Date(now.getTime() + 1000),
+      );
       expect(again).toEqual({ id: first.id, sendConfirmation: false });
       // Outros critérios: outra linha, mas a confirmação espera as 24 horas.
       const other = await createAlert(
         db,
         EMAIL,
         { ...criteria(), maxPriceCents: null },
+        accepted("alert-v1"),
         new Date(now.getTime() + HOUR),
       );
       expect(other.id).not.toBe(first.id);
@@ -395,17 +409,22 @@ describe("alerta de imóvel novo (#175)", async () => {
         db,
         EMAIL,
         { ...criteria(), propertyType: null },
+        accepted("alert-v1"),
         new Date(now.getTime() + DAY + 1000),
       );
       expect(later.sendConfirmation).toBe(true);
       // Outro endereço não espera.
-      expect((await createAlert(db, SECOND, criteria(), now)).sendConfirmation).toBe(true);
+      expect(
+        (await createAlert(db, SECOND, criteria(), accepted("alert-v1"), now)).sendConfirmation,
+      ).toBe(true);
     });
 
     it("inscrições simultâneas do mesmo e-mail criam um alerta e uma confirmação", async () => {
       const now = new Date();
       const results = await Promise.all(
-        Array.from({ length: 5 }, () => createAlert(db, EMAIL, criteria(), now)),
+        Array.from({ length: 5 }, () =>
+          createAlert(db, EMAIL, criteria(), accepted("alert-v1"), now),
+        ),
       );
       expect(await rows()).toHaveLength(1);
       expect(results.filter((result) => result.sendConfirmation)).toHaveLength(1);
@@ -470,7 +489,7 @@ describe("alerta de imóvel novo (#175)", async () => {
 
     it("oferta publicada antes da confirmação não é avisada", async () => {
       await seedListing({ title: "Casa antiga" });
-      const { id } = await createAlert(db, EMAIL, criteria(), new Date());
+      const { id } = await createAlert(db, EMAIL, criteria(), accepted("alert-v1"), new Date());
       await db
         .update(searchAlerts)
         .set({ confirmedAt: new Date(Date.now() + 1000) })
@@ -479,14 +498,14 @@ describe("alerta de imóvel novo (#175)", async () => {
     });
 
     it("a reivindicação impede o segundo envio da mesma oferta", async () => {
-      const { id } = await createAlert(db, EMAIL, criteria(), new Date());
+      const { id } = await createAlert(db, EMAIL, criteria(), accepted("alert-v1"), new Date());
       const { offerId } = await seedListing({ publish: false });
       expect(await claimNotification(db, id, offerId, new Date())).toBe(true);
       expect(await claimNotification(db, id, offerId, new Date())).toBe(false);
     });
 
     it("falha de envio devolve a reserva e registra só o código", async () => {
-      const { id } = await createAlert(db, EMAIL, criteria(), new Date());
+      const { id } = await createAlert(db, EMAIL, criteria(), accepted("alert-v1"), new Date());
       await db
         .update(searchAlerts)
         .set({ confirmedAt: new Date(Date.now() - 1000) })
@@ -511,7 +530,7 @@ describe("alerta de imóvel novo (#175)", async () => {
       const live = await createTestApp({}, { alertDispatch: true });
       try {
         const users: SeededUsers = await seedUsers(db);
-        const { id } = await createAlert(db, EMAIL, criteria(), new Date());
+        const { id } = await createAlert(db, EMAIL, criteria(), accepted("alert-v1"), new Date());
         await db
           .update(searchAlerts)
           .set({ confirmedAt: new Date(Date.now() - 1000) })
@@ -580,7 +599,7 @@ describe("alerta de imóvel novo (#175)", async () => {
     });
 
     it("o descadastro de um clique (RFC 8058) apaga sem cookie nem CSRF", async () => {
-      const { id } = await createAlert(db, EMAIL, criteria(), new Date());
+      const { id } = await createAlert(db, EMAIL, criteria(), accepted("alert-v1"), new Date());
       await claimNotification(db, id, (await seedListing()).offerId, new Date());
       const response = await app.inject({
         method: "POST",
@@ -594,7 +613,7 @@ describe("alerta de imóvel novo (#175)", async () => {
     });
 
     it("o descadastro de um clique também aceita multipart/form-data", async () => {
-      const { id } = await createAlert(db, EMAIL, criteria(), new Date());
+      const { id } = await createAlert(db, EMAIL, criteria(), accepted("alert-v1"), new Date());
       const boundary = "----exemplo";
       const response = await app.inject({
         method: "POST",
@@ -607,7 +626,7 @@ describe("alerta de imóvel novo (#175)", async () => {
     });
 
     it("token adulterado, de outra finalidade ou de alerta inexistente cai na página neutra", async () => {
-      const { id } = await createAlert(db, EMAIL, criteria(), new Date());
+      const { id } = await createAlert(db, EMAIL, criteria(), accepted("alert-v1"), new Date());
       const confirm = new URL(confirmLink(baseUrl, secret, id));
       const cancel = new URL(cancelLink(baseUrl, secret, id));
       const wrongPurpose = `/alertas/cancelar?a=${id}&t=${confirm.searchParams.get("t")}`;
@@ -633,8 +652,8 @@ describe("alerta de imóvel novo (#175)", async () => {
   describe("prazos", () => {
     it("apaga o alerta não confirmado depois de 7 dias e mantém o confirmado", async () => {
       const now = new Date();
-      const pending = await createAlert(db, EMAIL, criteria(), now);
-      const kept = await createAlert(db, SECOND, criteria(), now);
+      const pending = await createAlert(db, EMAIL, criteria(), accepted("alert-v1"), now);
+      const kept = await createAlert(db, SECOND, criteria(), accepted("alert-v1"), now);
       await db.update(searchAlerts).set({ confirmedAt: now }).where(eq(searchAlerts.id, kept.id));
       expect(await purgeExpiredAlerts(db, new Date(now.getTime() + 6 * DAY))).toBe(0);
       // Vencido, o link de confirmação já responde como inexistente, antes da limpeza.
@@ -649,7 +668,7 @@ describe("alerta de imóvel novo (#175)", async () => {
     });
 
     it("descadastro apaga a linha e as ofertas avisadas", async () => {
-      const { id } = await createAlert(db, EMAIL, criteria(), new Date());
+      const { id } = await createAlert(db, EMAIL, criteria(), accepted("alert-v1"), new Date());
       await claimNotification(db, id, (await seedListing()).offerId, new Date());
       expect(await cancelAlert(db, id)).toBe(true);
       expect(await db.select().from(searchAlertNotifications)).toHaveLength(0);
@@ -684,6 +703,7 @@ describe("alerta de imóvel novo (#175)", async () => {
         db,
         marker,
         { ...criteria(), locality: "Sentinela175" },
+        accepted("alert-v1"),
         new Date(),
       );
       await db.update(searchAlerts).set({ confirmedAt: new Date() }).where(eq(searchAlerts.id, id));

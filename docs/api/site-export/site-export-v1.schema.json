@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "title": "Exportação da Imobiliária Aberta 1.5",
+  "title": "Exportação da Imobiliária Aberta 1.6",
   "description": "Pacote ZIP com manifest.json (Manifest), data.json (Data) e media/<chave> com as imagens. Gerado por npm run export:schema a partir de src/portability/format.ts.",
   "$defs": {
     "Manifest": {
@@ -76,6 +76,11 @@
               "type": "integer",
               "minimum": 0,
               "description": "Demandas (desde a versão 1.1)."
+            },
+            "terms": {
+              "type": "integer",
+              "minimum": 0,
+              "description": "Versões de termos (desde a versão 1.6)."
             }
           },
           "additionalProperties": false
@@ -1270,6 +1275,62 @@
             "description": "Demanda de compra ou aluguel (#28, ADR-013), desde a versão 1.1. Sem quem cadastrou: no site novo, só o dono e o assistente a veem."
           },
           "description": "Desde a versão 1.1."
+        },
+        "terms": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "kind",
+              "version",
+              "origin",
+              "text",
+              "baseVersion",
+              "publishedAt",
+              "inForce"
+            ],
+            "properties": {
+              "kind": {
+                "type": "string",
+                "description": "Tipo: contact (pedido do anúncio), alert (alerta de imóvel novo), owner-lead (pedido do proprietário) ou privacy (página /privacidade). Um tipo novo não muda o formato."
+              },
+              "version": {
+                "type": "string",
+                "description": "Identificador da versão: <tipo>-v<n> (projeto) ou <tipo>-local-<n> (dono)."
+              },
+              "origin": {
+                "enum": ["project", "owner"],
+                "description": "project (texto inicial do projeto) ou owner (publicado pelo dono)."
+              },
+              "text": {
+                "type": "string",
+                "description": "Texto publicado, com os campos que o sistema preenche, como {prazo}."
+              },
+              "baseVersion": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "description": "Versão do projeto que serviu de base à do dono."
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "publishedAt": {
+                "type": "string",
+                "format": "date-time",
+                "description": "Publicação."
+              },
+              "inForce": {
+                "type": "boolean",
+                "description": "É a versão que o site de origem mostra."
+              }
+            },
+            "additionalProperties": false,
+            "description": "Versão de um termo (ADR-011, #482), desde a versão 1.6. Sem quem publicou. A importação só grava as do dono: as do projeto vêm com o sistema."
+          },
+          "description": "Desde a versão 1.6."
         }
       },
       "additionalProperties": false,

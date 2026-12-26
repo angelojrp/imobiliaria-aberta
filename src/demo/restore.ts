@@ -21,6 +21,7 @@ import {
   propertyPhotos,
   states,
   teamMembers,
+  terms,
   users,
   verifications,
 } from "../db/schema.js";
@@ -73,7 +74,8 @@ export const DEMO_CITY = { ibgeCode: 5999999, name: "Cidade Exemplo", stateCode:
  * Tabelas esvaziadas, na ordem das chaves estrangeiras. As que não estão aqui
  * caem em cascata (visitas e proprietários, do ADR-011, e as sessões, passkeys e
  * preferências das contas) ou são do IBGE. Os alertas saem por deleteAllAlerts:
- * só o módulo deles lê a tabela.
+ * só o módulo deles lê a tabela. Dos termos (#482) saem só as versões do dono: as
+ * do projeto vêm com as migrações.
  */
 export const RESTORED_TABLES = [
   contacts,
@@ -245,6 +247,7 @@ export async function restoreDemo(
 
     await deleteAllAlerts(tx);
     for (const table of RESTORED_TABLES) await tx.delete(table);
+    await tx.delete(terms).where(eq(terms.origin, "owner"));
     await tx.delete(appSettings).where(ne(appSettings.key, DEMO_MARKER));
     await addDemoCity(tx);
     // A transação tem os métodos de consulta de Database; as internas viram savepoints.

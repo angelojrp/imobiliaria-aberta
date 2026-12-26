@@ -49,6 +49,7 @@ import {
   resetCatalogData,
   seedNeighborhood,
   TEST_BASE_URL,
+  termFrom,
 } from "./helpers.js";
 import { CapturingPush, FakeDevice, readVapid } from "./push-helpers.js";
 import { loadWorker, SW_SOURCE } from "./service-worker-harness.js";
@@ -315,6 +316,7 @@ describe("avisos no celular (#234)", async () => {
       url: `/imoveis/${id}/pedido`,
       form: {
         _csrf: csrfFrom(page.body),
+        termo: termFrom(page.body),
         oferta: value("oferta"),
         origem: value("origem"),
         t: signFormStamp(secret, new Date(Date.now() - 10_000)),
@@ -773,6 +775,7 @@ describe("avisos no celular (#234)", async () => {
       url: OWNER_LEAD_PATH,
       form: {
         _csrf: csrfFrom(page.body),
+        termo: termFrom(page.body),
         t: signFormStamp(secret, new Date(Date.now() - 10_000)),
         finalidade: "vender",
         tipo: "house",
@@ -870,6 +873,7 @@ describe("avisos no celular (#234)", async () => {
         url: `/imoveis/${id}/pedido`,
         form: {
           _csrf: csrfFrom(page.body),
+          termo: termFrom(page.body),
           oferta: value("oferta"),
           origem: value("origem"),
           t: signFormStamp(secret, new Date(Date.now() - 10_000)),

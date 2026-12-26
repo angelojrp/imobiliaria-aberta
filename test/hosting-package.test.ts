@@ -233,6 +233,28 @@ describe("banco", () => {
     expect(text).toContain("não informa a quantidade de: properties");
   });
 
+  it("confere a tabela dos termos: estrutura, quantidade e cada versão (#482)", async () => {
+    const shape = await schemaShape(connection);
+    const without = structuredClone(shape);
+    delete without.terms;
+    expect(compareSchemas(shape, without).join("\n")).toContain("falta a tabela terms");
+
+    const origin = await fingerprint(connection);
+    const snapshot = await takeSnapshot(connection);
+    const manifest = { ...validManifest(), counts: { tables: { ...snapshot.counts }, media: 0 } };
+    await connection.query("START TRANSACTION");
+    try {
+      await connection.query("DELETE FROM terms WHERE version = 'contact-v1'");
+      await connection.query("UPDATE terms SET body = 'Outro {prazo}' WHERE version = 'alert-v1'");
+      expect(messages(await checkCounts(connection, manifest))).toContain("terms: o manifesto diz");
+      const text = messages(compareFingerprints(origin, await fingerprint(connection)));
+      expect(text).toContain("terms: faltam 1 registros: contact/contact-v1.");
+      expect(text).toContain("terms: 1 registros mudaram: alert/alert-v1.");
+    } finally {
+      await connection.query("ROLLBACK");
+    }
+  });
+
   it("aponta a foto citada que falta em media/", async () => {
     const key = "9e8d7c6b-5a4f-4e3d-8c2b-1a0f9e8d7c6b.webp";
     await connection.query(
