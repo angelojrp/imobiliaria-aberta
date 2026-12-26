@@ -1,8 +1,8 @@
-# ADR-011 — Dados pessoais de interessados, inscritos em alertas e proprietários
+# ADR-011 — Dados pessoais de interessados, inscritos em alertas, proprietários e clientes
 
-- **Status:** Aceito · emendado em 2026-12-07 pela issue #210 ([proprietário pelo site](#emenda--proprietário-pelo-site-210)), em 2026-12-10 pela issue #232 ([aviso de contato novo a quem atende](#emenda--aviso-de-contato-novo-a-quem-atende-232)), em 2026-12-26 pela issue #481 ([termos editáveis e prazos por variável de ambiente](#emenda--termos-editáveis-e-prazos-por-variável-de-ambiente-481), implementação no épico #485) e na mesma data pela issue #495 ([horário da visita escolhido no anúncio](#emenda--horário-da-visita-escolhido-no-anúncio-495)) · regras de produto validadas nos protótipos da rodada de 02/12/2026; detalhes técnicos pelo agente autônomo na issue #165, a confirmar na revisão do PR
+- **Status:** Aceito · emendado em 2026-12-07 pela issue #210 ([proprietário pelo site](#emenda--proprietário-pelo-site-210)), em 2026-12-10 pela issue #232 ([aviso de contato novo a quem atende](#emenda--aviso-de-contato-novo-a-quem-atende-232)), em 2026-12-26 pela issue #481 ([termos editáveis e prazos por variável de ambiente](#emenda--termos-editáveis-e-prazos-por-variável-de-ambiente-481), implementação no épico #485) e na mesma data pela issue #495 ([horário da visita escolhido no anúncio](#emenda--horário-da-visita-escolhido-no-anúncio-495)) e ainda na mesma data pela issue #486 ([ficha de cliente](#emenda--ficha-de-cliente-486), implementação na #487) · regras de produto validadas nos protótipos da rodada de 02/12/2026; detalhes técnicos pelo agente autônomo na issue #165, a confirmar na revisão do PR
 - **Data:** 2026-12-02
-- **Deciders:** mantenedor (angelojrp), na validação dos protótipos P06, P07, P13, P19, P20 e P23; redação e detalhes técnicos pelo agente autônomo na issue #165. Na emenda de 2026-12-26, o mantenedor decidiu as regras, e o agente autônomo escreveu os detalhes na issue #481, a confirmar na revisão do PR
+- **Deciders:** mantenedor (angelojrp), na validação dos protótipos P06, P07, P13, P19, P20 e P23; redação e detalhes técnicos pelo agente autônomo na issue #165. Na emenda de 2026-12-26, o mantenedor decidiu as regras, e o agente autônomo escreveu os detalhes nas issues #481 e #486, a confirmar na revisão do PR
 - **Escopo:** backend
 - **Relacionado:** [ADR-003](adr-003-autenticacao-do-painel.md), [ADR-004](adr-004-conexao-com-o-marketplace.md), [ADR-006](adr-006-modelo-do-catalogo.md), [ADR-008](adr-008-identidade-visual.md), épico [#164](https://github.com/angelojrp/imobiliaria-aberta/issues/164), issue [#165](https://github.com/angelojrp/imobiliaria-aberta/issues/165), [blueprint-backend.yaml](../../architecture/blueprint/blueprint-backend.yaml)
 
@@ -48,6 +48,7 @@ A coluna da base legal descreve o que o texto inicial do projeto declara. Quem i
 | Visita com nome avulso (#169) | nome da pessoa que pediu a visita por outro canal (WhatsApp, telefone), dia, hora, oferta e corretor | marcar e fazer a visita | **procedimentos preliminares a contrato**, a pedido do titular (inciso V) |
 | Proprietário pelo site (#210) | nome, telefone com DDD, e-mail (opcional), o que quer fazer (vender, alugar ou avaliar), tipo do imóvel, município, bairro, área aproximada, quartos, mensagem curta (opcional, até 500 caracteres), origem da visita, corretor atribuído, etapa e motivo da perda, versão do texto do consentimento e o momento em que foi dado | retornar o contato sobre o imóvel que a pessoa quer vender, alugar ou avaliar | **consentimento** (inciso I), dado na caixa do formulário |
 | Proprietário | nome, telefone, e-mail, observações; autorização de venda: tipo (exclusiva ou não), início, validade, comissão combinada e o aviso de vencimento | captar e anunciar o imóvel e cumprir a autorização de venda | **execução de contrato** ou de procedimentos preliminares a pedido do titular (inciso V) |
+| Cliente ([#486](#emenda--ficha-de-cliente-486)) | nome, telefone com DDD, e-mail (opcional), observações, corretor responsável, versão do termo, prazo em meses, momento em que a pessoa concordou e quem registrou, data da última interação; as preferências de busca ficam nas demandas ligadas ([ADR-013](adr-013-demandas-de-compra-ou-aluguel.md)) | continuar o atendimento de quem procura um imóvel, além de um anúncio | **consentimento** (inciso I), dado ao corretor e registrado por ele |
 
 Regras comuns:
 
@@ -66,10 +67,11 @@ Regras comuns:
 | Proprietário pelo site (#210) | todos | todos | só os atribuídos a ele | **nunca** |
 | Alertas | todos | todos | nenhum (o alerta não é de um imóvel) | **nunca** |
 | Proprietário e autorização | todos | todos | os de imóveis que ele mantém (`canManageProperty`) | **nunca** |
+| Fichas de cliente ([#486](#emenda--ficha-de-cliente-486)) | todas | todas | só as que têm ele como responsável | **nunca** |
 
 - A checagem é no servidor e falha fechado, como a do catálogo: para o corretor, o registro alheio, o inexistente e o id malformado respondem o mesmo 404.
 - "Nunca" vale para toda resposta sem login: páginas do site, busca, `sitemap.xml`, dados estruturados e Open Graph (#152), feed do marketplace ([ADR-004](adr-004-conexao-com-o-marketplace.md)), feed dos portais (#174), ficha A4 e QR Code (#155), estatísticas (#154) e o relatório ao proprietário (#177). Esses canais só podem levar **contagens** (por exemplo, "4 visitas no mês"), nunca nome, telefone ou e-mail de interessado.
-- Os dados de terceiros ficam em **tabelas próprias**, nunca em colunas de `properties` ou `offers`: `contacts`, `owner_leads` (1:1 com o contato, #210), `visits`, `search_alerts` e `property_owners` (1:1 com o imóvel). As consultas públicas de `src/catalog/catalog.ts` não as leem, e nenhuma consulta pública junta com elas. A única exceção são os horários livres do anúncio, na [emenda #495](#emenda--horário-da-visita-escolhido-no-anúncio-495).
+- Os dados de terceiros ficam em **tabelas próprias**, nunca em colunas de `properties` ou `offers`: `contacts`, `owner_leads` (1:1 com o contato, #210), `visits`, `search_alerts`, `property_owners` (1:1 com o imóvel) e `customers` (#486). As consultas públicas de `src/catalog/catalog.ts` não as leem, e nenhuma consulta pública junta com elas. A única exceção são os horários livres do anúncio, na [emenda #495](#emenda--horário-da-visita-escolhido-no-anúncio-495).
 - A exportação de portabilidade para o próprio dono (MVP, P1) é outra decisão: o [ADR-012](adr-012-exportacao-e-importacao-dos-dados.md#4-o-que-vai-e-o-que-fica) deixa esses dados de fora do pacote.
 
 ### 3. Prazo de guarda
@@ -83,6 +85,8 @@ Regras comuns:
 | Alerta não confirmado | 7 dias depois da inscrição | linha apagada |
 | Alerta confirmado | até o descadastro | linha e ofertas avisadas apagadas |
 | Proprietário | enquanto o imóvel existir no painel | apagado pelo botão "Apagar dados do proprietário" a qualquer momento |
+| Ficha de cliente ([#486](#emenda--ficha-de-cliente-486)) | **24 meses depois da última interação** | ficha apagada; contatos e visitas ligados perdem a identificação (item 5) |
+| Contato e visita ligados a uma ficha | o da ficha, enquanto a ligação existir | o mesmo da ficha |
 
 - *Revisto em 2026-12-26.* A regra original dizia: "O prazo é fixo no código, não é configurável: o texto do consentimento promete um prazo, e um prazo maior exigiria outra base legal." Os 6 meses da tabela passam a ser o padrão de uma variável de ambiente; os demais prazos continuam fixos ([emenda, §4](#4-prazos-de-guarda)).
 - **Limpeza sem depender de cron.** Uma função idempotente aplica todos os prazos. Ela roda na inicialização e, depois, no máximo uma vez por hora, disparada por uma requisição qualquer, sem atrasar a resposta. Quando a tarefa agendada da #156 existir, ela só chama a mesma função. Além disso, **toda consulta** do painel já esconde o que passou do prazo, então um site sem visitas por dias não mostra dado vencido.
@@ -218,6 +222,7 @@ O que não muda: os dados que cada formulário guarda, a finalidade, a caixa de 
 | Consentimento do pedido do anúncio (`contact`) | caixa do formulário do anúncio | `contact-v2`: "Autorizo o uso do meu nome, telefone e e-mail (se informado) só para o contato sobre este imóvel. Os dados são apagados {prazo} depois do atendimento." | obrigatório |
 | Consentimento do alerta de imóvel novo (`alert`) | caixa do alerta, na busca sem resultado | `alert-v1`: "Quero receber por e-mail os imóveis novos com estes critérios. Posso cancelar a qualquer momento pelo link do próprio e-mail." | não se aplica: o alerta fica até o descadastro |
 | Consentimento do proprietário pelo site (`owner-lead`) | caixa de "Anuncie seu imóvel" | `owner-lead-v1`: "Autorizo o uso do meu nome, telefone e e-mail (se informado) só para o contato sobre este imóvel. Se ele não for cadastrado para anúncio, os dados são apagados {prazo} depois do atendimento." | obrigatório |
+| Ficha de cliente (`customer`, [#486](#emenda--ficha-de-cliente-486)) | tela "Criar ficha", no painel | `customer-v1`, na [emenda](#emenda--ficha-de-cliente-486) | obrigatório |
 | Aviso de privacidade (`privacy`) | página `/privacidade` | `privacy-v1`: o conteúdo atual da página | obrigatório |
 
 - **Campos.** O sistema preenche `{prazo}` com o prazo em vigor, número e unidade ("6 meses"). Nos consentimentos, é o único campo. A página `/privacidade` tem também o nome comercial, o CRECI, os contatos e o prazo do alerta não confirmado. Com o padrão, o resultado é igual ao texto de hoje.
@@ -247,6 +252,7 @@ Uma variável só, `CONTACT_RETENTION_MONTHS`, vale para os casos que hoje usam 
 | Contato aberto sem nenhuma alteração | `CONTACT_RETENTION_MONTHS` | 6 meses | 6 a 60 meses |
 | Proprietário pelo site que não virou imóvel | `CONTACT_RETENTION_MONTHS` | 6 meses | 6 a 60 meses |
 | Visita com nome avulso, depois da data | `CONTACT_RETENTION_MONTHS` | 6 meses | 6 a 60 meses |
+| Ficha de cliente, depois da última interação ([#486](#emenda--ficha-de-cliente-486)) | `CUSTOMER_RETENTION_MONTHS` | 24 meses | 6 a 60 meses |
 | Alerta não confirmado | fixo | 7 dias | — |
 | Alerta confirmado | fixo | até o descadastro | — |
 | Proprietário de imóvel do painel | fixo | enquanto o imóvel existir, ou até "Apagar dados do proprietário" | — |
@@ -305,6 +311,86 @@ O formulário do anúncio passa a oferecer os horários livres de quem atende, p
 
 ---
 
+## Emenda — Ficha de cliente (#486)
+
+Hoje o contato é um pedido ligado a um imóvel e perde a identificação no fim do prazo. A mesma pessoa que pede dois imóveis, faz uma visita e tem uma demanda aparece em registros soltos. O site passa a ter uma **ficha de cliente**, que une esses registros e dura mais que o pedido.
+
+O mantenedor decidiu em 26/12/2026:
+
+- O site pode guardar dados de clientes por mais de 6 meses.
+- A ficha nasce só por ação do corretor, depois de falar com a pessoa. O pedido do site não vira ficha sozinho.
+- O prazo é de 24 meses sem interação, por variável de ambiente, com 24 como padrão.
+- A ficha tem um termo próprio, que o dono edita como os demais.
+
+> **Situação:** esta emenda define a regra. A ficha, o termo, a variável e a seção em `/privacidade` são criados na #487. Até lá, nada muda no que o site guarda.
+
+### O que a ficha guarda
+
+- **Dados:** os da linha "Cliente" do item 1. Sem CPF, endereço ou renda. As observações levam a orientação de texto livre do item 1.
+- **Preferências de busca:** ficam nas demandas ligadas, e não repetidas na ficha.
+- **Tabela própria:** `customers`, com o contato, a visita e a demanda apontando para ela.
+- **O pedido do proprietário não vira ficha.** A finalidade é outra, e ele já tem o caminho dele: "Converter em imóvel" ([#210](#emenda--proprietário-pelo-site-210)). Quem também procura um imóvel ganha uma ficha criada à parte.
+
+### Como nasce e como a concordância é registrada
+
+- **Só por ação de quem usa o painel**, a partir de um contato, de uma demanda ou em branco. Nenhuma rotina cria uma ficha nem liga um registro a ela. O sistema pode sugerir a ficha com o mesmo telefone, só entre as que a pessoa vê.
+- **Marcação obrigatória.** Não há caixa de aceite do titular, porque ele não está na tela. A tela mostra o termo em vigor, e quem cria a ficha marca "A pessoa foi informada deste texto e concordou", com a data em que isso aconteceu (hoje, por padrão; nunca no futuro). O servidor confere a marcação: sem ela, nada é gravado.
+- **A ficha guarda** a versão do termo, o prazo em meses que ele mostrava, a data da concordância e quem a registrou. Vale a regra do [aceite do que foi mostrado](#3-versões-e-prova-do-aceite): se o texto ou o prazo mudou com a tela aberta, ela volta com o texto novo e a marcação vazia.
+- **Texto inicial** (`customer-v1`): "Guardamos seu nome, telefone, e-mail (se informado), o que você procura e as anotações do atendimento para continuar ajudando você a encontrar um imóvel. Os dados são apagados {prazo} depois do último atendimento, ou antes, se você pedir."
+
+### Prazo e interação
+
+O prazo vem de `CUSTOMER_RETENTION_MONTHS`: número inteiro de 6 a 60, com 24 de padrão. Valem as regras da emenda da #481 para [valor inválido](#4-prazos-de-guarda), [aumento, redução e carência](#5-quando-o-prazo-muda). A ficha guarda o prazo em meses que valia quando foi criada.
+
+A conta começa na **última interação**, que é a data mais recente entre:
+
+| Conta como interação | Data usada |
+| --- | --- |
+| Criação da ficha | a da criação |
+| Contato novo ligado à ficha, do site ou registrado no painel | a da chegada do contato |
+| Visita ligada, que não foi cancelada | o dia da visita, mesmo no futuro |
+| Demanda ligada, criada ou reaberta | a da criação ou da reabertura |
+| Nota ou retorno registrado por quem atende (#489) | a do registro |
+| Mudança de etapa feita por uma pessoa | a da mudança |
+
+- **Não conta:** abrir a ficha, corrigir um dado, trocar o responsável, publicar um termo, nem o que o sistema faz sozinho (avisos, encerramento por prazo).
+- **Vale a data do fato, não a da ligação.** Ligar hoje um contato de um ano atrás não estende o prazo.
+- **Aviso 30 dias antes** nas pendências de quem vê a ficha.
+- **Ficha vencida some das consultas na hora**, mesmo que a limpeza ainda não tenha rodado.
+
+### Relação com o pedido do site
+
+- **O pedido que não virou ficha** segue o prazo do formulário, `CONTACT_RETENTION_MONTHS`.
+- **O contato e a visita ligados a uma ficha** seguem o prazo dela, no lugar do próprio, mesmo que seja menor. É a única exceção à regra do menor prazo da [emenda da #481](#5-quando-o-prazo-muda), e só existe porque a pessoa concordou com outro termo. O contato mantém a versão e o prazo que aceitou no formulário, como prova.
+- **Desligar um contato da ficha** devolve o prazo do formulário. Se ele já venceu, a identificação sai na limpeza seguinte, e a tela avisa antes.
+
+### Quem vê
+
+- Dono e assistente veem todas. O corretor vê as que têm ele como responsável. Para ele, a ficha alheia, a inexistente e o id malformado respondem o mesmo 404.
+- Quem cria a ficha é o responsável, se for corretor. Só o dono e o assistente trocam o responsável. Sem responsável com acesso ao painel, só eles a veem.
+- **Ver a ficha não abre os registros ligados.** Cada contato, visita ou demanda aparece nela só para quem já podia vê-lo.
+- A ficha não sai em nenhuma resposta sem login, nos avisos por e-mail ou no celular, nem na exportação aberta ([ADR-012](adr-012-exportacao-e-importacao-dos-dados.md#4-o-que-vai-e-o-que-fica)). A demanda ligada vai na exportação só com os critérios. O pacote de mudança de hospedagem ([ADR-027](adr-027-pacote-de-mudanca-de-hospedagem.md)) leva a ficha com o resto do banco.
+
+### Exclusão
+
+A ficha é **apagada**, e não anonimizada, porque nenhuma contagem depende dela. O efeito é o mesmo no fim do prazo e a pedido, numa transação:
+
+- a linha da ficha é removida, com as notas e o texto das tarefas dela (#489);
+- os contatos e as visitas ligados perdem a identificação pela regra do item 5 e continuam nas contagens. O contato ainda aberto é encerrado como perdido, motivo "sem retorno";
+- as demandas ligadas perdem nome, contato e observações e são encerradas. Os critérios, sem identificação, ficam.
+
+Os caminhos são:
+
+1. **"Apagar agora"** na ficha, para quem a vê, no padrão do item 4. A confirmação avisa que a exclusão vale para todos os registros ligados, inclusive os que a pessoa não vê, sem dizer quais são.
+2. **Pedido do titular** pelo canal de `/privacidade`, que o dono atende com o "Apagar agora".
+3. **"Apagar meus dados"**, no e-mail de um contato ligado, apaga também a ficha. O link promete apagar os dados da pessoa, e ela não sabe que há dois registros.
+
+"Apagar agora" num contato ligado apaga só aquele contato. A ficha continua.
+
+**Trade-offs:** a prova da concordância é a declaração de quem atende, mais fraca que uma caixa marcada pelo titular. O nome e o telefone de quem virou cliente ficam por mais tempo no site. Quem apaga pelo link do e-mail leva junto o histórico que o corretor montou.
+
+---
+
 ## Alternativas consideradas
 
 ### A — Captcha de terceiros — *rejeitada porque* exige liberar a CSP, envia dados do visitante a outro provedor e piora a acessibilidade. Isca, tempo mínimo e limites resolvem o volume esperado de um site de corretor.
@@ -332,6 +418,16 @@ As alternativas H a L são da emenda de 2026-12-26 (#481).
 ### K — Aplicar o prazo aumentado aos registros antigos — *rejeitada porque* guardaria o dado além do que a pessoa aceitou. Gravar o prazo no registro custa uma coluna e mantém a prova completa.
 
 ### L — Apagar na hora o que vence com a redução — *rejeitada porque* um valor digitado errado, ou esquecido numa mudança de hospedagem, apagaria atendimentos sem chance de correção.
+
+As alternativas M a P são da [emenda da #486](#emenda--ficha-de-cliente-486).
+
+### M — Criar a ficha sozinha a partir do pedido do site — *rejeitada porque* o formulário pede autorização só para o contato sobre aquele imóvel, com o prazo dele. Guardar por mais tempo e para outro fim pede uma concordância nova, depois de uma conversa.
+
+### N — Anonimizar a ficha vencida, como o contato — *rejeitada porque* nenhuma contagem depende dela. Uma ficha sem nome nem telefone não serve para nada.
+
+### O — Usar `CONTACT_RETENTION_MONTHS` também na ficha — *rejeitada porque* o texto do formulário promete esse prazo a quem só pediu uma informação. Aumentá-lo por causa das fichas guardaria todos os pedidos por mais tempo.
+
+### P — Pedir a confirmação da pessoa por um link — *rejeitada por ora porque* o e-mail é opcional, muitos clientes só têm WhatsApp, e a ficha ficaria parada à espera do clique. Pode voltar se o piloto mostrar que a declaração do corretor não basta.
 
 ---
 
@@ -373,6 +469,8 @@ As alternativas H a L são da emenda de 2026-12-26 (#481).
 | #482 | tabela dos termos em versões, com os textos de hoje como versões iniciais, e o aceite do que foi mostrado ([emenda, §3](#3-versões-e-prova-do-aceite)) |
 | #483 | `CONTACT_RETENTION_MONTHS`, prazo gravado no registro, carência e pendências ([emenda, §4](#4-prazos-de-guarda) e [§5](#5-quando-o-prazo-muda)) |
 | #484 | tela "Termos e privacidade", só para o dono ([emenda, §2](#2-textos-cobertos)) |
+| #487 | tabela `customers`, termo `customer`, `CUSTOMER_RETENTION_MONTHS`, ligação com contatos, visitas e demandas, seção `{#cliente}` em `/privacidade` e teste-sentinela ([emenda](#emenda--ficha-de-cliente-486)) |
+| #489 | notas, retornos e tarefas, apagados com a ficha ou o contato, e a interação que eles contam ([emenda](#emenda--ficha-de-cliente-486)) |
 
 A #482 e a #483 são independentes. A que entrar primeiro preenche `{prazo}` com o valor que existir (a constante ou a variável), e a segunda liga as duas partes. A #484 vem depois delas.
 
@@ -388,4 +486,5 @@ As regras normativas estão no [blueprint backend](../../architecture/blueprint/
 - **Reidentificação de linhas anonimizadas:** num site com poucos contatos, dia, imóvel e origem podem sugerir quem pediu. A linha não guarda hora, e as telas só a mostram em contagens.
 - **Prazo escrito à mão (#481):** o dono pode publicar um texto com o campo do prazo e, ao lado, outro número. O campo obrigatório reduz o risco, mas não o elimina; a revisão do texto cabe a ele.
 - **Página editada que envelhece (#481):** a versão do dono não acompanha uma mudança no que o sistema guarda. A pendência para comparar com o texto inicial novo e a seção acrescentada no fim ([emenda, §6](#6-um-caso-novo-de-guarda-de-dados)) limitam isso.
+- **Concordância marcada sem conversa (#486):** quem atende pode marcar que a pessoa concordou sem ter falado com ela. O registro guarda quem marcou e quando, e o termo fica à vista na tela; o resto depende da orientação do dono à equipe.
 - **Este ADR não é parecer jurídico.** Ele traduz a LGPD em regras de produto para o caso comum; o controlador continua responsável pelo uso que faz dos dados.
