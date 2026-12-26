@@ -1310,7 +1310,7 @@
                 "anyOf": [
                   {
                     "type": "string",
-                    "description": "Versão do projeto que serviu de base à do dono."
+                    "description": "Versão do projeto que serviu de base à do dono; na que está em vigor, a que o dono tinha à vista ao publicar."
                   },
                   {
                     "type": "null"

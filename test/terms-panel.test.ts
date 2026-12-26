@@ -515,6 +515,35 @@ describe("Termos e privacidade no painel (#484)", async () => {
       expect((await readTerm(db, "contact")).outdated).toBe(false);
     });
 
+    it("a prévia e a recusa mantêm o texto inicial que estava à vista quando chega outro", async () => {
+      const mine = "## Só isto {#quem}\n\nGuardo por {prazo}.";
+      const page = await get(`${PAGE}/privacy`);
+      const { version: seen, text: initial } = (await readTerm(db, "privacy")).latest;
+      await projectUpdate(
+        "privacy",
+        "privacy-v9",
+        `${initial}\n\n## Dado novo {#dado-novo}\n\nGuardamos por {prazo}.`,
+      );
+      const send = (action: string, base: string, texto: string) =>
+        browse(app, owner, {
+          method: "POST",
+          url: `${PAGE}/privacy${action}`,
+          form: { _csrf: csrfFrom(page.body), base, texto },
+        });
+      const baseOf = (body: string) => body.match(/name="base" value="([^"]+)"/)?.[1] ?? "";
+      expect(baseOf((await send("", seen, "Sem o campo.")).body)).toBe(seen);
+      expect(baseOf((await send("/previa", seen, "Sem o campo.")).body)).toBe(seen);
+      const shown = await send("/previa", seen, mine);
+      expect(baseOf(shown.body)).toBe(seen);
+      // A prévia já mostra a seção que o site vai acrescentar; o campo, só o que ele digitou.
+      expect(preview(shown.body)).toContain('<h2 id="dado-novo">Dado novo</h2>');
+      expect(field(shown.body)).toBe(mine);
+
+      expect((await send("", baseOf(shown.body), mine)).statusCode).toBe(303);
+      expect((await readTerm(db, "privacy")).outdated).toBe(true);
+      expect((await app.inject({ url: "/privacidade" })).body).toContain("Dado novo");
+    });
+
     it("a seção nova entra no fim da página editada até o dono publicar a partir dela", async () => {
       const mine = "## Só isto {#quem}\n\nGuardo por {prazo}.";
       await publish("privacy", mine);

@@ -2,7 +2,7 @@ import type { SiteIdentity } from "../site/settings.js";
 import type { DiffPart } from "../terms/diff.js";
 import { fillConsent, TERMS, type TermKind, termFields, termTextMax } from "../terms/model.js";
 import type { TermNotice } from "../terms/overview.js";
-import type { StoredTerm, TermState } from "../terms/terms.js";
+import { type StoredTerm, type TermState, textIfPublished } from "../terms/terms.js";
 import { ActionButton, CsrfField, FieldError, formatDate, invalidAttrs, Section } from "./forms.js";
 import { Icon } from "./icons.js";
 import { Chip, type Confirmation, ConfirmLink } from "./panel.js";
@@ -262,6 +262,11 @@ function VersionList({ state }: { state: TermState }): JSX.Element {
 export interface TermForm {
   /** Texto no campo: o que o site mostra, o de outra versão ou o digitado. */
   text: string;
+  /**
+   * Texto inicial que o dono tinha à vista ao digitar: volta igual na prévia e na
+   * recusa, mesmo que uma atualização tenha trazido outro. Sem ele, o mais novo.
+   */
+  base?: string;
   error?: string;
   /** O texto do campo foi digitado e conferido: a prévia é dele. */
   preview?: boolean;
@@ -284,6 +289,7 @@ export function TermEditor({
   const { kind, current, shown, latest, previous, outdated } = state;
   const { format, place } = TERMS[kind];
   const url = termUrl(kind);
+  const base = form.base ?? latest.version;
   const error = form.error && `Não dá para publicar: ${form.error}`;
   const invalid = invalidAttrs("termo-texto-erro", error);
   return (
@@ -307,7 +313,7 @@ export function TermEditor({
         <p class="small t2">{place}</p>
         <form class="stack" method="post" action={url}>
           <CsrfField token={csrf} />
-          <input type="hidden" name="base" value={latest.version} />
+          <input type="hidden" name="base" value={base} />
           <div class="field">
             <label class="label" for="termo-texto">
               Texto do termo
@@ -348,7 +354,7 @@ export function TermEditor({
         {form.preview ? <p class="small t2">Ainda não publicado. Para valer, use Publicar.</p> : ""}
         <TermPreview
           kind={kind}
-          text={form.preview ? form.text : shown}
+          text={form.preview ? textIfPublished(state, form.text, base) : shown}
           months={months}
           identity={identity}
         />

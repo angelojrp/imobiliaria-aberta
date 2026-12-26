@@ -173,7 +173,7 @@ export const termPanelRoutes: FastifyPluginAsyncTypebox<{
       const text = cleanTermText(kind, request.body.texto);
       const error = termTextError(kind, text);
       return editor(request, reply, kind, {
-        form: error ? { text, error } : { text, preview: true },
+        form: { text, base: request.body.base, ...(error ? { error } : { preview: true }) },
       });
     },
   );
@@ -181,13 +181,14 @@ export const termPanelRoutes: FastifyPluginAsyncTypebox<{
   app.post("/:kind", { schema: { params: Params, body: TextBody } }, async (request, reply) => {
     const { kind } = request.params;
     if (!isTermKind(kind)) return notFound(reply);
+    const { base } = request.body;
     const text = cleanTermText(kind, request.body.texto);
     const error = termTextError(kind, text);
-    if (error) return editor(request, reply, kind, { form: { text, error } });
+    if (error) return editor(request, reply, kind, { form: { text, base, error } });
     try {
       const result = await publishTerm(db, kind, {
         text,
-        base: request.body.base,
+        base,
         userId: panelOf(request).user.id,
         now: new Date(),
       });
@@ -197,7 +198,7 @@ export const termPanelRoutes: FastifyPluginAsyncTypebox<{
     } catch (failure) {
       if (!(failure instanceof TermVersionsFull)) throw failure;
       return editor(request, reply, kind, {
-        form: { text, error: "este termo já tem o máximo de versões." },
+        form: { text, base, error: "este termo já tem o máximo de versões." },
       });
     }
   });

@@ -51,7 +51,7 @@ import {
   saveSiteProfile,
 } from "../src/site/settings.js";
 import { createMember, listTeam, setMemberPhoto } from "../src/site/team.js";
-import { addOwnerTerm, putTermInForce, termInForce } from "../src/terms/terms.js";
+import { addOwnerTerm, publishTerm, putTermInForce, termInForce } from "../src/terms/terms.js";
 import {
   browse,
   type CookieJar,
@@ -692,6 +692,47 @@ describe("exportação e importação dos dados do site", async () => {
       expect(await ownerTerms()).toEqual([
         { version: "contact-local-1", text: "Texto do dono. {prazo}", by: null },
       ]);
+    });
+
+    it("a seção que o dono tirou não volta à página depois de exportar e importar", async () => {
+      const mine = "## Só isto {#quem}\n\nGuardo por {prazo}.";
+      const send = (text: string, base: string) =>
+        publishTerm(db, "privacy", { text, base, userId: users.owner.id, now: new Date() });
+      const { version: old, text: initial } = await termInForce(db, "privacy");
+      try {
+        await send(mine, old);
+        await db.insert(terms).values({
+          kind: "privacy",
+          version: "privacy-v9",
+          origin: "project",
+          body: `${initial}\n\n## Dado novo {#dado-novo}\n\nGuardamos por {prazo}.`,
+          publishedAt: new Date(),
+        });
+        expect((await termInForce(db, "privacy")).text).toContain("Dado novo");
+        // Republica o texto antigo com o novo à vista: a versão é a mesma, a base não.
+        await send(`${mine}\n\nMais.`, "privacy-v9");
+        await send(mine, "privacy-v9");
+        expect(await termInForce(db, "privacy")).toMatchObject({
+          version: "privacy-local-1",
+          text: mine,
+        });
+        const sourceJar = await loginWithLink(source.app, source.mailer, users.owner.email);
+        const archive = (await exportFrom(sourceJar)).rawPayload;
+
+        // No mesmo banco, a versão já existe com a base antiga; num site novo, não existe.
+        for (const reset of [
+          () => putTermInForce(db, "privacy", "privacy-local-1", old),
+          dropOwnerTerms,
+        ]) {
+          await reset();
+          expect((await termInForce(db, "privacy")).text).toContain("Dado novo");
+          const jar = await loginWithLink(target.app, target.mailer, users.owner.email);
+          expect((await postImport(target.app, jar, archive)).statusCode).toBe(200);
+          expect((await termInForce(db, "privacy")).text).toBe(mine);
+        }
+      } finally {
+        await db.delete(terms).where(eq(terms.version, "privacy-v9"));
+      }
     });
 
     it("com o identificador ocupado por outro texto, a versão importada recebe um número novo", async () => {

@@ -936,7 +936,8 @@ class Importer {
         this.skip(`${TERMS[kind].label} (${term.version})`, reason);
         continue;
       }
-      const base = term.baseVersion;
+      const cited = term.baseVersion;
+      const base = cited && versionNumber(kind, "project", cited) > 0 ? cited : null;
       const saved = await this.db
         .transaction(async (tx) => {
           const result = await addOwnerTerm(
@@ -944,14 +945,15 @@ class Importer {
             kind,
             {
               text: term.text,
-              baseVersion: base && versionNumber(kind, "project", base) > 0 ? base : null,
+              baseVersion: base,
               publishedAt: new Date(term.publishedAt),
               publishedByUserId: null,
             },
             term.version,
           );
           if (term.inForce && this.options.replaceIdentity) {
-            await putTermInForce(tx, kind, result.version);
+            // O texto pode já existir aqui com outra base: vale a do pacote.
+            await putTermInForce(tx, kind, result.version, base);
           }
           return result;
         })
