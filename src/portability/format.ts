@@ -13,6 +13,7 @@ import {
 import { DEMAND_STATUSES, DEMAND_VISIBILITIES } from "../demands/model.js";
 import { IMAGE_FORMATS } from "../media/images.js";
 import { STORAGE_KEY_PATTERN } from "../media/storage.js";
+import { MESSAGE_SITUATIONS } from "../messages/model.js";
 import { APPEARANCES } from "../site/settings.js";
 
 /**
@@ -24,7 +25,7 @@ import { APPEARANCES } from "../site/settings.js";
  * O pacote é um ZIP com:
  * - manifest.json: formato, versão e contagens;
  * - data.json: identidade, equipe, bairros, campos adicionais, imóveis (com os
- *   links de vídeo e tour desde a 1.2) e demandas (1.1);
+ *   links de vídeo e tour desde a 1.2), demandas (1.1) e modelos de mensagem (1.7);
  * - media/<chave>: os arquivos originais das imagens citadas no data.json.
  *
  * Versionamento: MAJOR.MINOR. Um campo novo e opcional sobe o MINOR, e uma
@@ -41,7 +42,7 @@ export const EXPORT_FORMAT = "imobiliaria-aberta/site-export";
 export const LEGACY_EXPORT_FORMAT = "open-real-estate/site-export";
 /** Formatos que a importação aceita. */
 export const IMPORT_FORMATS: readonly string[] = [EXPORT_FORMAT, LEGACY_EXPORT_FORMAT];
-export const EXPORT_VERSION = "1.6";
+export const EXPORT_VERSION = "1.7";
 export const EXPORT_MAJOR = 1;
 
 /** Nomes das entradas do ZIP. */
@@ -334,6 +335,22 @@ export const ExportDemand = Type.Object(
   },
 );
 
+export const ExportMessageTemplate = Type.Object(
+  {
+    situation: Enum(
+      MESSAGE_SITUATIONS,
+      "first_reply (primeiro retorno), visit_confirmation (confirmação de visita), after_visit (depois da visita), new_listing (imóvel novo) ou follow_up (retomada).",
+    ),
+    memberId: Nullable(Uuid("Pessoa da Equipe dona do modelo (team[].id); null = modelo do site.")),
+    text: Text("Texto com os campos entre chaves e os trechos opcionais entre colchetes."),
+  },
+  {
+    additionalProperties: false,
+    description:
+      "Modelo de mensagem do WhatsApp mudado no painel (#494), desde a versão 1.7. Os iniciais não vão no pacote.",
+  },
+);
+
 export const ExportData = Type.Object(
   {
     site: Nullable(ExportSite),
@@ -342,6 +359,9 @@ export const ExportData = Type.Object(
     attributes: Type.Array(ExportAttribute),
     properties: Type.Array(ExportProperty),
     demands: Type.Optional(Type.Array(ExportDemand, { description: "Desde a versão 1.1." })),
+    messageTemplates: Type.Optional(
+      Type.Array(ExportMessageTemplate, { description: "Desde a versão 1.7." }),
+    ),
   },
   { additionalProperties: false, description: "Conteúdo de data.json." },
 );
@@ -357,6 +377,7 @@ export const ExportEnvelope = Type.Object({
   attributes: Type.Array(Type.Unknown()),
   properties: Type.Array(Type.Unknown()),
   demands: Type.Optional(Type.Array(Type.Unknown())),
+  messageTemplates: Type.Optional(Type.Array(Type.Unknown())),
 });
 
 export const ExportManifest = Type.Object(
@@ -380,6 +401,7 @@ export const ExportManifest = Type.Object(
         neighborhoods: Count("Bairros."),
         attributes: Count("Campos adicionais."),
         demands: Type.Optional(Count("Demandas (desde a versão 1.1).")),
+        messageTemplates: Type.Optional(Count("Modelos de mensagem (desde a versão 1.7).")),
       },
       { additionalProperties: false },
     ),
@@ -395,6 +417,7 @@ export type ExportAttribute = Static<typeof ExportAttribute>;
 export type ExportOffer = Static<typeof ExportOffer>;
 export type ExportProperty = Static<typeof ExportProperty>;
 export type ExportDemand = Static<typeof ExportDemand>;
+export type ExportMessageTemplate = Static<typeof ExportMessageTemplate>;
 export type ExportData = Static<typeof ExportData>;
 export type ExportManifest = Static<typeof ExportManifest>;
 

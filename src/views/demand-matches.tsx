@@ -5,6 +5,7 @@ import { cityLabel } from "../catalog/places.js";
 import { demandMatchesPath, matchHeadline, type NewPropertyMatch } from "../demands/alerts.js";
 import type { DemandListItem } from "../demands/demands.js";
 import type { DemandMatch } from "../demands/matches.js";
+import { messageFor, type Sender } from "../messages/templates.js";
 import { shortLink } from "../share/texts.js";
 import { normalizeWhatsapp, whatsappUrl } from "../site/settings.js";
 import { Section } from "./forms.js";
@@ -88,12 +89,18 @@ export function greeting(item: DemandListItem, siteName: string): string {
 export function matchMessage(
   demand: DemandListItem,
   listing: PublicListing,
-  { siteName, origin }: { siteName: string; origin: string },
+  { siteName, origin, sender }: { siteName: string; origin: string; sender: Sender },
 ): string {
   // `listing` só traz a oferta que combina: com a outra também no ar, o link abre esta.
   const link = new URL(shortLink(origin, listing, "wa"));
   link.searchParams.set("finalidade", demand.purpose);
-  return `${greeting(demand, siteName)} Este imóvel combina com o que você procura: ${listing.property.title}. ${link.href}`;
+  return messageFor(sender, "new_listing", {
+    siteName,
+    origin,
+    client: demand.clientName,
+    listing,
+    link: link.href,
+  });
 }
 
 /**
@@ -118,11 +125,13 @@ export function MatchingDemandList({
   matches,
   siteName,
   origin,
+  sender,
   boxed = true,
 }: {
   matches: readonly DemandMatch<DemandListItem, PublicOffer>[];
   siteName: string;
   origin: string;
+  sender: Sender;
   /** Falso dentro de um cartão, para não desenhar um cartão dentro do outro. */
   boxed?: boolean;
 }): JSX.Element {
@@ -131,7 +140,7 @@ export function MatchingDemandList({
       {matches.map(({ demand, offer }) => {
         const [listing] = groupListings([offer], demand.purpose);
         if (!listing) return "";
-        const message = matchMessage(demand, listing, { siteName, origin });
+        const message = matchMessage(demand, listing, { siteName, origin, sender });
         const phone = normalizeWhatsapp(demand.clientContact);
         const minimums = minimumsText(demand);
         return (
@@ -171,12 +180,14 @@ export function PropertyDemandsSection({
   matches,
   siteName,
   origin,
+  sender,
   own,
 }: {
   /** Só as demandas que a pessoa pode ver. */
   matches: readonly DemandMatch<DemandListItem, PublicOffer>[];
   siteName: string;
   origin: string;
+  sender: Sender;
   /** A pessoa vê só as próprias demandas (corretor). */
   own: boolean;
 }): JSX.Element {
@@ -196,7 +207,13 @@ export function PropertyDemandsSection({
               ? "1 demanda combina com este imóvel."
               : `${matches.length} demandas combinam com este imóvel.`}
           </p>
-          <MatchingDemandList matches={matches} siteName={siteName} origin={origin} boxed={false} />
+          <MatchingDemandList
+            matches={matches}
+            siteName={siteName}
+            origin={origin}
+            sender={sender}
+            boxed={false}
+          />
         </>
       )}
     </Section>

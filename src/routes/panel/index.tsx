@@ -77,6 +77,7 @@ import { distributionPanelRoutes } from "./distribution.js";
 import { emailPanelRoutes } from "./email.js";
 import { googlePanelRoutes } from "./google.js";
 import { installStatsPanelRoutes } from "./install-stats.js";
+import { messagePanelRoutes } from "./messages.js";
 import { neighborhoodPanelRoutes } from "./neighborhoods.js";
 import { newsPanelRoutes } from "./news.js";
 import { profileRoutes } from "./profile.js";
@@ -598,6 +599,7 @@ export async function panelRoutes(app: FastifyInstance, opts: PanelOptions): Pro
   });
   await app.register(demandPanelRoutes, { db, site, baseUrl, secret, prefix: "/demandas" });
   await app.register(selectionPanelRoutes, { db, site, baseUrl, secret, prefix: "/selecoes" });
+  await app.register(messagePanelRoutes, { db, site, prefix: "/modelos" });
   await app.register(newsPanelRoutes, { db, site, news, prefix: "/novidades" });
   await app.register(installStatsPanelRoutes, {
     db,

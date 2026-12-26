@@ -1,7 +1,6 @@
 import {
   addDays,
   dateToBrasilia,
-  firstName,
   VISIT_STATUS_LABELS,
   type VisitFormErrors,
   type VisitFormInput,
@@ -9,6 +8,12 @@ import {
 } from "../agenda/model.js";
 import type { AgentChoice, PropertyChoice, VisitConflict, VisitSummary } from "../agenda/visits.js";
 import { CONTACT_KIND_LABELS, type ContactKind } from "../contacts/model.js";
+import {
+  fillMessage,
+  type MessageContext,
+  messageFor,
+  type Sender,
+} from "../messages/templates.js";
 import { CsrfField } from "./forms.js";
 import { Icon, type IconName } from "./icons.js";
 import { Chip } from "./panel.js";
@@ -78,23 +83,26 @@ export function visitWhen(startsAt: Date): string {
   return `dia ${shortDay(when.day)} às ${when.time}`;
 }
 
+/** Aviso de cancelamento: não é um dos modelos que se editam. */
+const CANCELED_VISIT =
+  'Olá[, {nome}]! Aqui é[ {corretor},] de {imobiliaria}. A visita[ ao imóvel "{titulo}"][ do dia {dia}][ às {hora}] foi cancelada. Quer marcar outro dia?';
+
 /** Mensagem pronta do WhatsApp para o interessado, conforme a situação e se a visita já passou. */
 export function visitMessage(
-  visit: Pick<VisitSummary, "status" | "startsAt" | "propertyTitle">,
-  name: string,
-  siteName: string,
+  visit: Pick<VisitSummary, "status" | "startsAt">,
+  sender: Sender,
+  context: Omit<MessageContext, "visitAt">,
   now: Date,
 ): string {
-  const hello = `Olá, ${firstName(name)}! Aqui é de ${siteName}.`;
-  const when = visitWhen(visit.startsAt);
-  const property = `ao imóvel "${visit.propertyTitle}"`;
-  if (visit.startsAt > now && visit.status === "canceled") {
-    return `${hello} A visita ${property} do ${when} foi cancelada. Quer marcar outro dia?`;
+  const full = { ...context, visitAt: visit.startsAt };
+  const ahead = visit.startsAt > now;
+  if (visit.status === "canceled") {
+    return ahead
+      ? fillMessage(CANCELED_VISIT, sender.name, full)
+      : messageFor(sender, "follow_up", full);
   }
-  if (visit.startsAt > now && visit.status === "pending") {
-    return `${hello} Podemos confirmar a visita ${property} no ${when}?`;
-  }
-  return `${hello} É sobre a visita ${property} do ${when}.`;
+  const before = ahead && visit.status !== "done";
+  return messageFor(sender, before ? "visit_confirmation" : "after_visit", full);
 }
 
 /** "3 visitas", sem contar as canceladas. */

@@ -59,8 +59,8 @@ function ExportSection(): JSX.Element {
       <p>
         Baixe um arquivo .zip com tudo o que foi cadastrado no painel: identidade do site, equipe,
         bairros, campos adicionais, imóveis com as ofertas (inclusive rascunhos e retiradas), as
-        fotos originais e as demandas dos clientes. Com ele, você leva o site para outra hospedagem
-        ou guarda uma cópia.
+        fotos originais, as demandas dos clientes e os modelos de mensagem. Com ele, você leva o
+        site para outra hospedagem ou guarda uma cópia.
       </p>
       <p class="t2">
         Ficam de fora os acessos ao painel (cada site cria os seus), o e-mail de envio, as chaves do
@@ -156,6 +156,9 @@ function ReportSection({ report }: { report: ImportReport }): JSX.Element {
     `${plural(report.neighborhoods.added, "bairro criado", "bairros criados")} e ${plural(report.neighborhoods.matched, "aproveitado", "aproveitados")}.`,
     `${plural(report.attributes.added, "campo adicional criado", "campos adicionais criados")} e ${plural(report.attributes.matched, "aproveitado", "aproveitados")}.`,
     `${plural(report.demands.added, "demanda importada", "demandas importadas")}.`,
+    report.messageTemplates.added > 0
+      ? `${plural(report.messageTemplates.added, "modelo de mensagem importado", "modelos de mensagem importados")}.`
+      : undefined,
   ].filter((line): line is string => line !== undefined);
   return (
     <Section title="Resultado da importação" id="resultado">

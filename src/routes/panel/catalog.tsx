@@ -95,6 +95,7 @@ import { type DemandMatch, matchingDemands } from "../../demands/matches.js";
 import { destinationsOfOffers } from "../../destinations/overview.js";
 import { listConnections } from "../../marketplace/credentials.js";
 import type { MediaStorage } from "../../media/storage.js";
+import { loadSender, type Sender } from "../../messages/templates.js";
 import { findOwner } from "../../owners/owners.js";
 import { readReportLink, reportUrl } from "../../owners/report.js";
 import type { PortalKeys } from "../../portals/keys.js";
@@ -355,6 +356,7 @@ interface TabState {
     matches: DemandMatch<DemandListItem, PublicOffer>[];
     siteName: string;
     origin: string;
+    sender: Sender;
   };
 }
 
@@ -1100,6 +1102,7 @@ export const catalogRoutes: FastifyPluginAsyncTypebox<CatalogOptions> = async (
               matches: demandMatches,
               siteName: await siteName(),
               origin: baseUrl || `${reply.request.protocol}://${reply.request.host}`,
+              sender: await loadSender(db, actor),
             },
           }
         : state,

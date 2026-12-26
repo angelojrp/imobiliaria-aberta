@@ -30,6 +30,7 @@ import type { DemandInput } from "../src/demands/forms.js";
 import { sanitizeImage } from "../src/media/images.js";
 import { createStorage, type MediaStorage } from "../src/media/storage.js";
 import { PHOTO_VARIANTS, variantKey } from "../src/media/variants.js";
+import { importTemplate, listStoredTemplates } from "../src/messages/templates.js";
 import { exportFileName } from "../src/portability/export.js";
 import {
   DATA_ENTRY,
@@ -363,6 +364,9 @@ describe("exportação e importação dos dados do site", async () => {
     const seeded = await seedSource(sourceStorage);
     // Oferta que o dono ocultou dos agentes de IA (#30): a escolha vai no pacote.
     await db.update(offers).set({ shareWithAgents: false }).where(eq(offers.id, seeded.saleId));
+    // Modelos de mensagem (#494): o do site e o de uma pessoa da Equipe.
+    await importTemplate(db, null, "follow_up", "Oi, {nome}!");
+    await importTemplate(db, seeded.memberId, "after_visit", "E aí, {nome}?");
     const sourceJar = await loginWithLink(source.app, source.mailer, users.owner.email);
     const response = await exportFrom(sourceJar);
     expect(response.headers["content-type"]).toBe("application/zip");
@@ -380,7 +384,7 @@ describe("exportação e importação dos dados do site", async () => {
     expect(Value.Check(ExportData, data)).toBe(true);
     expect(manifest).toMatchObject({
       format: EXPORT_FORMAT,
-      version: "1.6",
+      version: "1.7",
       siteName: "Imobiliária Exemplo",
       counts: {
         properties: 2,
@@ -390,6 +394,7 @@ describe("exportação e importação dos dados do site", async () => {
         neighborhoods: 1,
         attributes: 2,
         demands: 2,
+        messageTemplates: 2,
       },
     });
     expect([...zip.entries.keys()].filter((name) => name.startsWith("media/"))).toHaveLength(4);
@@ -428,6 +433,10 @@ describe("exportação e importação dos dados do site", async () => {
 
     const [member] = await listTeam(db);
     expect(member).toMatchObject({ id: seeded.memberId, name: "Ana Exemplo", userId: null });
+    expect(await listStoredTemplates(db)).toEqual([
+      { situation: "follow_up", memberId: null, text: "Oi, {nome}!" },
+      { situation: "after_visit", memberId: seeded.memberId, text: "E aí, {nome}?" },
+    ]);
     expect(member?.photoKey && (await targetStorage.get(member.photoKey))).toBeTruthy();
 
     const property = await findProperty(db, seeded.propertyId);
