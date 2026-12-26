@@ -332,6 +332,8 @@ export async function requestVisit(
     throw new VisitSlotError("taken");
   }
   const fields = {
+    // O corretor pode ter proposto outro imóvel: vale o do anúncio em que a pessoa pediu.
+    propertyId: offer.propertyId,
     agentUserId: agent.userId,
     startsAt: request.startsAt,
     durationMinutes: agent.schedule.durationMinutes,
@@ -350,7 +352,6 @@ export async function requestVisit(
   await tx.insert(visits).values({
     ...fields,
     id: request.id,
-    propertyId: offer.propertyId,
     contactId: request.contactId,
     status: "requested",
     fromSite: true,

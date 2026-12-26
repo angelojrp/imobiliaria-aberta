@@ -167,6 +167,7 @@ export const CONTACT_FORM_MESSAGES = {
   period: "Escolha o melhor período.",
   slot: "Escolha um horário da lista.",
   slotTaken: "Este horário não está mais livre. Escolha outro ou combine com o corretor.",
+  slotNone: "O horário não pôde ser reservado, e não há outro livre. Escolha o melhor período.",
   slotLimit:
     'Não foi possível pedir um horário agora. Escolha "Combinar com o corretor" e o melhor período.',
   message: `A mensagem pode ter até ${MESSAGE_MAX} caracteres.`,

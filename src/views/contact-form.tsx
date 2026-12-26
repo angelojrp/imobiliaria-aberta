@@ -1,6 +1,7 @@
 import { dateToBrasilia, dayTimeText } from "../agenda/time.js";
 import { HONEYPOT_FIELD } from "../contacts/form-guard.js";
 import {
+  CONTACT_FORM_MESSAGES,
   CONTACT_PERIOD_LABELS,
   CONTACT_PERIODS,
   type ContactFormErrors,
@@ -200,6 +201,8 @@ export function ContactRequestBlock({
   const invalid = (field: keyof ContactFormErrors) => (errors[field] ? "true" : undefined);
   const describedBy = (field: keyof ContactFormErrors) =>
     errors[field] ? `pedido-${field}-erro` : undefined;
+  // Recusado sem outro horário livre (#495): o campo sumiu, e o motivo vai para o período.
+  const slotGone = errors.slot !== undefined && state.slots.length === 0;
   const hasErrors = Object.keys(errors).length > 0;
   return (
     <>
@@ -322,7 +325,10 @@ export function ContactRequestBlock({
           ) : (
             ""
           )}
-          <fieldset class="field contact-req-set" aria-describedby={describedBy("period")}>
+          <fieldset
+            class="field contact-req-set"
+            aria-describedby={slotGone ? "pedido-slot-erro" : describedBy("period")}
+          >
             <legend class="label">
               {state.slots.length > 0
                 ? "Melhor período, se não escolher o horário"
@@ -341,7 +347,11 @@ export function ContactRequestBlock({
                 </label>
               ))}
             </div>
-            <FieldError id="pedido-period-erro" message={errors.period} />
+            {slotGone ? (
+              <FieldError id="pedido-slot-erro" message={CONTACT_FORM_MESSAGES.slotNone} />
+            ) : (
+              <FieldError id="pedido-period-erro" message={errors.period} />
+            )}
           </fieldset>
           <div class="field">
             <label class="label" for="pedido-mensagem">
