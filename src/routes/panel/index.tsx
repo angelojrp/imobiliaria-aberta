@@ -91,6 +91,7 @@ import { statsPanelRoutes } from "./stats.js";
 import { teamPanelRoutes } from "./team.js";
 import { cleanUploads, saveToDisk } from "./upload.js";
 import { userRoutes } from "./users.js";
+import { visitHoursRoutes } from "./visit-hours.js";
 
 /** Contatos novos listados nas pendências do início; o resto fica no link para a lista. */
 /** Números do Início: imóveis de cada situação, com a lista já filtrada no link. */
@@ -617,6 +618,7 @@ export async function panelRoutes(app: FastifyInstance, opts: PanelOptions): Pro
   }
   await app.register(statsPanelRoutes, { db, site, prefix: "/estatisticas" });
   await app.register(contactPanelRoutes, { db, site, secret, baseUrl, prefix: "/contatos" });
+  await app.register(visitHoursRoutes, { db, site, prefix: "/agenda/horarios" });
   await app.register(agendaPanelRoutes, { db, site, baseUrl, secret, prefix: "/agenda" });
   await app.register(attributeRoutes, { db, site, prefix: "/imoveis/campos" });
   await app.register(neighborhoodPanelRoutes, { db, site, prefix: "/imoveis/bairros" });

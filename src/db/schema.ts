@@ -1071,8 +1071,12 @@ export const visits = mysqlTable(
     agentUserId: varchar("agent_user_id", { length: 36 }).references(() => users.id, {
       onDelete: "set null",
     }),
-    /** Início da visita (UTC); toda visita dura uma hora. */
+    /** Início da visita (UTC). */
     startsAt: datetime("starts_at", { fsp: 3 }).notNull(),
+    /** Duração escolhida por quem faz a visita (#495); 60 nas anteriores. */
+    durationMinutes: smallint("duration_minutes", { unsigned: true }).notNull().default(60),
+    /** O interessado escolheu o horário no anúncio (#495); a visita nasce "requested". */
+    fromSite: boolean("from_site").notNull().default(false),
     status: varchar("status", { length: 10 }).$type<VisitStatus>().notNull(),
     /** Retorno registrado depois da visita feita (texto livre); null depois de apagado. */
     feedback: varchar("feedback", { length: 500 }),
@@ -1092,6 +1096,21 @@ export const visits = mysqlTable(
     index("visits_contact_idx").on(table.contactId),
   ],
 );
+
+/**
+ * Dias e horários em que a pessoa atende visitas e quanto dura cada uma (#495).
+ * Sem linha, o formulário do anúncio pede só o melhor período. `windows` é a
+ * lista de períodos em JSON (VisitWindow de src/agenda/schedule.ts), no horário
+ * de Brasília.
+ */
+export const visitSchedules = mysqlTable("visit_schedules", {
+  userId: varchar("user_id", { length: 36 })
+    .primaryKey()
+    .references(() => users.id, { onDelete: "cascade" }),
+  durationMinutes: smallint("duration_minutes", { unsigned: true }).notNull(),
+  windows: text("windows").notNull(),
+  updatedAt: datetime("updated_at", { fsp: 3 }).notNull(),
+});
 
 /**
  * Endereço da agenda que o calendário do celular assina (#169, ADR-011 §6):

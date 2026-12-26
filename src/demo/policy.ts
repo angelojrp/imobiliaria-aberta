@@ -58,6 +58,7 @@ export const DEMO_ALLOWED_WRITES: readonly string[] = [
   "POST /painel/contatos/:id/responsavel",
   "POST /painel/contatos/:id/converter",
   "POST /painel/contatos/:id/apagar",
+  "POST /painel/agenda/horarios",
   "POST /painel/agenda/nova",
   "POST /painel/agenda/:id/remarcar",
   "POST /painel/agenda/:id/situacao",

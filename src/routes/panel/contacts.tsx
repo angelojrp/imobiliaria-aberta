@@ -1,6 +1,8 @@
 import type { FastifyPluginAsyncTypebox } from "@fastify/type-provider-typebox";
 import type { FastifyReply, FastifyRequest } from "fastify";
 import { Type } from "typebox";
+import { dayTimeText } from "../../agenda/time.js";
+import { findRequestedVisit, findVisit } from "../../agenda/visits.js";
 import {
   cleanSearchTerm,
   openSearchTerm,
@@ -576,6 +578,12 @@ export const contactPanelRoutes: FastifyPluginAsyncTypebox<ContactPanelOptions> 
       const step = nextStep(contact, now);
       const lostReason = lostReasonText(contact);
       const stalledDays = await readStalledDays(db);
+      // Horário escolhido no anúncio (#495); a visita só abre para quem a vê na agenda.
+      const requested = await findRequestedVisit(db, contact.id);
+      const requestedUrl =
+        requested && (await findVisit(db, catalogActorOf(request), requested.id))
+          ? `/painel/agenda/${requested.id}`
+          : null;
       // Só o dono e o assistente trocam o responsável, e só com o atendimento aberto.
       const team =
         catalogActorOf(request).role !== "broker" &&
@@ -670,6 +678,11 @@ export const contactPanelRoutes: FastifyPluginAsyncTypebox<ContactPanelOptions> 
                   <Icon name="house" />
                   Converter em imóvel
                 </a>
+              ) : requestedUrl ? (
+                <a class="btn btn-secondary" href={requestedUrl}>
+                  <Icon name="calendar" />
+                  Confirmar horário
+                </a>
               ) : (
                 <a class="btn btn-secondary" href={`/painel/agenda/nova?contato=${contact.id}`}>
                   <Icon name="calendar" />
@@ -721,6 +734,14 @@ export const contactPanelRoutes: FastifyPluginAsyncTypebox<ContactPanelOptions> 
                     : requestSummary(contact.kind, contact.period)}
                 </dd>
               </div>
+              {requested ? (
+                <div>
+                  <dt>Horário pedido</dt>
+                  <dd safe>{`${dayTimeText(requested.startsAt)}, a confirmar`}</dd>
+                </div>
+              ) : (
+                ""
+              )}
               <div>
                 <dt>Imóvel</dt>
                 {contact.propertyId && contact.canManageProperty ? (

@@ -2,6 +2,7 @@ import type { FastifyPluginAsyncTypebox } from "@fastify/type-provider-typebox";
 import { eq } from "drizzle-orm";
 import type { FastifyReply, FastifyRequest } from "fastify";
 import { Type } from "typebox";
+import { publicSlots, VisitSlotError } from "../agenda/schedule.js";
 import {
   findPublicListing,
   findShortLinkProperty,
@@ -19,7 +20,7 @@ import {
 } from "../catalog/model.js";
 import type { PublicPhoto } from "../catalog/photos.js";
 import type { BackgroundTasks } from "../contacts/background.js";
-import { claimConfirmation, saveContactRequest } from "../contacts/contacts.js";
+import { claimConfirmation, type SavedContact, saveContactRequest } from "../contacts/contacts.js";
 import { assignedContact } from "../contacts/distribution.js";
 import {
   checkFormStamp,
@@ -148,6 +149,7 @@ const ContactBody = Type.Object(
     telefone: Type.Optional(Type.String({ maxLength: 100 })),
     email: Type.Optional(Type.String({ maxLength: 500 })),
     periodo: Type.Optional(Type.String({ maxLength: 20 })),
+    horario: Type.Optional(Type.String({ maxLength: 20 })),
     mensagem: Type.Optional(Type.String({ maxLength: 4000 })),
     consentimento: Type.Optional(Type.String({ maxLength: 10 })),
   },
@@ -182,6 +184,14 @@ export const CONTACT_PREFIX = "/whatsapp/";
 export function contactPath(offerId: string, source: TrafficSource): string {
   return `${CONTACT_PREFIX}${offerId}?${SOURCE_PARAM}=${source}`;
 }
+
+/** Avisos depois do envio (?pedido=): com ou sem a confirmação por e-mail e o horário (#495). */
+const SENT_STATES: ReadonlyMap<string, { emailed: boolean; slot: boolean }> = new Map([
+  ["enviado", { emailed: false, slot: false }],
+  ["enviado-email", { emailed: true, slot: false }],
+  ["horario", { emailed: false, slot: true }],
+  ["horario-email", { emailed: true, slot: true }],
+]);
 
 /** Código curto do imóvel, para a mensagem e o cabeçalho: o começo do id. */
 export function listingCode(id: string): string {
@@ -1044,19 +1054,22 @@ export const listingRoutes: FastifyPluginAsyncTypebox<ListingOptions> = async (
   }
 
   /** Formulário em branco (ou com o que foi digitado), com carimbo e CSRF novos. */
-  function formState(
+  async function formState(
     reply: FastifyReply,
-    offerId: string,
+    listing: PublicListing,
     origin: string,
     extra: Pick<Extract<ContactFormState, { mode: "form" }>, "values" | "errors"> = {},
-  ): ContactFormState {
+  ): Promise<ContactFormState> {
     if (contactCap.reached(clock())) return { mode: "capped" };
+    const offer = listing.featured;
     return {
       mode: "form",
       csrf: reply.generateCsrf(),
       stamp: signFormStamp(secret, clock()),
-      offerId,
+      offerId: offer.id,
       origin,
+      // Na temporada, o pedido é para consultar datas (#241): sem horário de visita.
+      slots: offer.purpose === "seasonal" ? [] : await publicSlots(db, listing.id, clock()),
       ...extra,
     };
   }
@@ -1072,10 +1085,10 @@ export const listingRoutes: FastifyPluginAsyncTypebox<ListingOptions> = async (
       if (!listing) return notFound(reply, identity);
       if (listing === "gone") return gone(reply, identity);
       const source = sourceOf(request, request.query[SOURCE_PARAM]);
-      const contact: ContactFormState =
-        request.query.pedido === "enviado" || request.query.pedido === "enviado-email"
-          ? { mode: "sent", emailed: request.query.pedido === "enviado-email" }
-          : formState(reply, listing.featured.id, source);
+      const sent = SENT_STATES.get(request.query.pedido ?? "");
+      const contact: ContactFormState = sent
+        ? { mode: "sent", ...sent }
+        : await formState(reply, listing, source);
       // A volta do formulário (303 para ?pedido=...) é a mesma visita: não conta de novo.
       if (!request.query.pedido) await count(request, listing.featured.id, source, "view");
       return sendListing(reply, identity, listing, contact, source);
@@ -1109,9 +1122,10 @@ export const listingRoutes: FastifyPluginAsyncTypebox<ListingOptions> = async (
       const listing = reloaded;
       // Imóvel com venda e aluguel: a volta destaca a oferta do pedido.
       const purpose = found.offers.length > 1 ? `&finalidade=${offer.purpose}` : "";
-      const sentUrl = (code: "enviado" | "enviado-email") =>
-        `/imoveis/${listing.id}?pedido=${code}${purpose}#${CONTACT_FORM_ID}`;
-      const sent = sentUrl("enviado");
+      const withSlot = body.tipo === "visita" && !!body.horario;
+      const sentUrl = (emailed: boolean) =>
+        `/imoveis/${listing.id}?pedido=${withSlot ? "horario" : "enviado"}${emailed ? "-email" : ""}${purpose}#${CONTACT_FORM_ID}`;
+      const sent = sentUrl(false);
       // Campo isca preenchido: a mesma resposta do sucesso, e nada é gravado.
       if (body[HONEYPOT_FIELD]) return reply.redirect(sent, 303);
       const now = clock();
@@ -1122,6 +1136,7 @@ export const listingRoutes: FastifyPluginAsyncTypebox<ListingOptions> = async (
         phone: body.telefone ?? "",
         email: body.email ?? "",
         period: body.periodo ?? "",
+        slot: body.horario ?? "",
         message: body.mensagem ?? "",
         consent: body.consentimento === "sim",
         origin: body.origem ?? "",
@@ -1133,7 +1148,7 @@ export const listingRoutes: FastifyPluginAsyncTypebox<ListingOptions> = async (
           reply,
           identity,
           listing,
-          formState(reply, offer.id, origin, {
+          await formState(reply, listing, origin, {
             values: input,
             errors: { form: CONTACT_FORM_MESSAGES.stamp },
           }),
@@ -1147,16 +1162,36 @@ export const listingRoutes: FastifyPluginAsyncTypebox<ListingOptions> = async (
           reply,
           identity,
           listing,
-          formState(reply, offer.id, origin, { values: input, errors: parsed.errors }),
+          await formState(reply, listing, origin, { values: input, errors: parsed.errors }),
           origin,
           400,
         );
       }
       if (!contactCap.take(now))
         return sendListing(reply, identity, listing, { mode: "capped" }, origin);
-      const saved = await saveContactRequest(db, parsed.value, now);
-      // Aviso a quem atende (#232, #234): só pedido novo, depois da resposta; o repetido não avisa de novo.
-      if (saved.outcome === "created") {
+      let saved: SavedContact;
+      try {
+        saved = await saveContactRequest(db, parsed.value, now);
+      } catch (error) {
+        if (!(error instanceof VisitSlotError)) throw error;
+        // O horário foi ocupado ou o telefone chegou ao limite (#495): nada foi gravado.
+        const taken = error.reason === "taken";
+        const message = taken ? CONTACT_FORM_MESSAGES.slotTaken : CONTACT_FORM_MESSAGES.slotLimit;
+        return sendListing(
+          reply,
+          identity,
+          listing,
+          await formState(reply, listing, origin, {
+            values: { ...input, slot: "" },
+            errors: { slot: message },
+          }),
+          origin,
+          409,
+        );
+      }
+      // Aviso a quem atende (#232, #234): só pedido novo ou horário novo (#495), depois da
+      // resposta; o repetido não avisa de novo.
+      if (saved.outcome === "created" || saved.visit === "created") {
         background.run(() =>
           sendNewContactAlert(
             { db, mailer: app.mailer, push: app.push, site, log: app.log, baseUrl },
@@ -1188,7 +1223,7 @@ export const listingRoutes: FastifyPluginAsyncTypebox<ListingOptions> = async (
           },
         ),
       );
-      return reply.redirect(sentUrl("enviado-email"), 303);
+      return reply.redirect(sentUrl(true), 303);
     },
   );
 

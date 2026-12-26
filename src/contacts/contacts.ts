@@ -17,6 +17,7 @@ import {
 } from "drizzle-orm";
 import { alias } from "drizzle-orm/mysql-core";
 import { brasiliaToDate, dateToBrasilia } from "../agenda/model.js";
+import { requestVisit } from "../agenda/schedule.js";
 import {
   type CatalogActor,
   canManageProperty,
@@ -129,6 +130,8 @@ export interface SavedContact {
   outcome: "created" | "updated";
   /** Corretor que atende o pedido (#168); null: o número do site. */
   assignedMemberId: string | null;
+  /** Horário pedido no anúncio (#495): pedido novo ao corretor, só a troca da hora ou nenhum. */
+  visit: "created" | "updated" | null;
 }
 
 /**
@@ -137,7 +140,9 @@ export interface SavedContact {
  * esse pedido em vez de criar outro, e ele mantém quem já o atende. Com outro
  * e-mail, é um pedido novo: quem só sabe o telefone de alguém não troca o
  * e-mail do pedido dessa pessoa nem recebe o link "Apagar meus dados" dele. Um pedido novo é atribuído na mesma transação
- * (chooseAssignee, #168).
+ * (chooseAssignee, #168). O horário escolhido entra junto, como visita a
+ * confirmar (requestVisit, #495); se ele não está mais livre, VisitSlotError
+ * desfaz a transação e nada é gravado.
  */
 export async function saveContactRequest(
   db: Database,
@@ -146,6 +151,20 @@ export async function saveContactRequest(
 ): Promise<SavedContact> {
   return db.transaction(async (tx) => {
     await lockIntake(tx);
+    const reserve = (contactId: string) =>
+      request.visitAt
+        ? requestVisit(
+            tx,
+            {
+              id: randomUUID(),
+              contactId,
+              offerId: request.offerId,
+              phone: request.phone,
+              startsAt: request.visitAt,
+            },
+            now,
+          )
+        : null;
     const [open] = await tx
       .select({ id: contacts.id, assignedMemberId: contacts.assignedMemberId })
       .from(contacts)
@@ -174,7 +193,12 @@ export async function saveContactRequest(
     };
     if (open) {
       await tx.update(contacts).set(fields).where(eq(contacts.id, open.id));
-      return { id: open.id, outcome: "updated", assignedMemberId: open.assignedMemberId };
+      return {
+        id: open.id,
+        outcome: "updated",
+        assignedMemberId: open.assignedMemberId,
+        visit: await reserve(open.id),
+      };
     }
     const id = randomUUID();
     const assignedMemberId = await chooseAssignee(tx, request.offerId);
@@ -188,7 +212,7 @@ export async function saveContactRequest(
       status: "new",
       createdAt: now,
     });
-    return { id, outcome: "created", assignedMemberId };
+    return { id, outcome: "created", assignedMemberId, visit: await reserve(id) };
   });
 }
 
@@ -418,7 +442,7 @@ function toSummary(row: SummaryRow, actor: CatalogActor): ContactSummary {
 }
 
 /**
- * Próxima visita por fazer (aguardando resposta ou confirmada, ainda sem
+ * Próxima visita por fazer (a confirmar, aguardando resposta ou confirmada, ainda sem
  * passar) de cada contato da lista, sem olhar a matriz de acesso das visitas:
  * o ator já vê o contato, e só o dia entra no texto do cartão.
  */
@@ -435,7 +459,7 @@ async function withNextVisits(
     .where(
       and(
         inArray(visits.contactId, ids),
-        inArray(visits.status, ["pending", "confirmed"]),
+        inArray(visits.status, ["requested", "pending", "confirmed"]),
         gte(visits.startsAt, new Date(now.getTime() - VISIT_GRACE_MS)),
       ),
     )
@@ -923,15 +947,16 @@ export async function anonymizeIn(tx: Transaction, ids: string[], now: Date): Pr
         rows.map((row) => row.id),
       ),
     );
+    const ofContacts = inArray(
+      visits.contactId,
+      rows.map((row) => row.id),
+    );
+    await tx.update(visits).set({ feedback: null, guestName: null }).where(ofContacts);
+    // Sem o contato, ninguém confirma o horário pedido no site (#495): ele volta a ficar livre.
     await tx
       .update(visits)
-      .set({ feedback: null, guestName: null })
-      .where(
-        inArray(
-          visits.contactId,
-          rows.map((row) => row.id),
-        ),
-      );
+      .set({ status: "canceled" })
+      .where(and(ofContacts, eq(visits.status, "requested")));
   }
   return rows.length;
 }

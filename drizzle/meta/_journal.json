@@ -379,6 +379,13 @@
       "when": 1798299727824,
       "tag": "0053_modelos_de_mensagem",
       "breakpoints": true
+    },
+    {
+      "idx": 54,
+      "version": "5",
+      "when": 1798302436280,
+      "tag": "0054_horarios_de_visita",
+      "breakpoints": true
     }
   ]
 }

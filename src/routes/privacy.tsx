@@ -84,8 +84,8 @@ export async function privacyRoutes(app: FastifyInstance, { site }: PrivacyOptio
                 <li>seu nome e telefone com DDD;</li>
                 <li>seu e-mail, só se você informar (o campo é opcional);</li>
                 <li>
-                  se o pedido é de visita ou de informação, o melhor período e a mensagem, se
-                  houver;
+                  se o pedido é de visita ou de informação, o melhor período ou o horário que você
+                  escolher e a mensagem, se houver;
                 </li>
                 <li>o imóvel do anúncio e por onde você chegou a ele (busca, QR Code, link);</li>
                 <li>a versão do texto de autorização que você marcou e o momento em que marcou.</li>
@@ -144,7 +144,9 @@ export async function privacyRoutes(app: FastifyInstance, { site }: PrivacyOptio
               <h2 id="visita-marcada">Visita marcada</h2>
               <p>
                 Quando a visita é marcada, guardamos o dia, a hora, o imóvel e quem acompanha. Se o
-                pedido veio pelo site, a visita usa os dados dele e segue o mesmo prazo. Se você
+                pedido veio pelo site, a visita usa os dados dele e segue o mesmo prazo. O horário
+                que você escolhe no anúncio fica reservado até o corretor confirmar ou propor outro.
+                O anúncio mostra só os horários livres, sem dizer quem ocupou os demais. Se você
                 pediu a visita por outro canal (WhatsApp ou telefone), guardamos só o seu nome, a
                 seu pedido, para marcar e fazer a visita (art. 7º, V).
               </p>

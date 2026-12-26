@@ -10,7 +10,7 @@ import {
   renewFeedKey,
   webcalUrl,
 } from "../../agenda/feeds.js";
-import { sendInvite } from "../../agenda/invite.js";
+import { type InviteKind, sendInvite } from "../../agenda/invite.js";
 import {
   addDays,
   brasiliaToDate,
@@ -24,14 +24,17 @@ import {
   type VisitFormInput,
   type VisitStatus,
 } from "../../agenda/model.js";
+import { shortDay } from "../../agenda/time.js";
 import {
   type CheckedVisit,
   checkVisitDraft,
+  confirmRequestedVisit,
   createVisit,
   eraseVisitName,
   findConflict,
   findVisit,
   findVisitPlace,
+  isProposal,
   listAgentChoices,
   listPropertyChoices,
   listVisits,
@@ -59,7 +62,6 @@ import {
   type ContactChoice,
   conflictText,
   dayLabel,
-  shortDay,
   VisitForm,
   VisitPeriod,
   VisitStatusChip,
@@ -70,6 +72,7 @@ import {
 import { locationText, pointGeoUrl, pointMapUrl } from "../../views/catalog.js";
 import {
   CsrfField,
+  err,
   FORM_ERROR,
   Notice,
   type NoticeMessage,
@@ -89,6 +92,7 @@ import {
 } from "../../views/panel.js";
 import { listingCode } from "../listing.js";
 import { catalogActorOf, panelOf } from "./context.js";
+import { VISIT_HOURS_PATH } from "./visit-hours.js";
 
 const RENEW_FEED: Confirmation = {
   title: "Trocar o endereço da agenda?",
@@ -136,6 +140,29 @@ const NOTICES: Record<string, NoticeMessage> = {
   ),
   "remarcada-sem-envio": warn(
     "Visita remarcada. O convite não saiu: o e-mail de envio do site não está configurado.",
+  ),
+  // Horário escolhido no anúncio (#495): o corretor confirma ou propõe outro.
+  atualizada: ok("Visita atualizada. O horário continua a confirmar."),
+  proposta: ok("Novo horário salvo. Avise o interessado."),
+  "proposta-convite": ok("Novo horário salvo. A proposta vai para o e-mail do interessado."),
+  "proposta-sem-email": warn(
+    "Novo horário salvo. O interessado não deixou e-mail: avise pelo WhatsApp.",
+  ),
+  "proposta-sem-envio": warn(
+    "Novo horário salvo. O e-mail de envio do site não está configurado: avise pelo WhatsApp.",
+  ),
+  "confirmada-convite": ok("Visita confirmada. O convite vai para o e-mail do interessado."),
+  "confirmada-sem-email": warn(
+    "Visita confirmada. O interessado não deixou e-mail: avise pelo WhatsApp.",
+  ),
+  "confirmada-sem-envio": warn(
+    "Visita confirmada. O e-mail de envio do site não está configurado: avise pelo WhatsApp.",
+  ),
+  "horario-ocupado": err(
+    "A visita não foi confirmada: outra visita pedida no site já está confirmada nesse horário. Proponha outro.",
+  ),
+  "horario-mudou": warn(
+    "A visita mudou enquanto a página estava aberta. Confira e confirme de novo.",
   ),
   situacao: ok("Situação da visita atualizada."),
   confirmada: ok("Visita confirmada."),
@@ -185,6 +212,8 @@ const StatusBody = Type.Object(
     _csrf: Type.Optional(Type.String()),
     /** Ausente: salva só o retorno. */
     situacao: Type.Optional(Type.String({ maxLength: 20 })),
+    /** Horário que a página mostrava: o interessado pode trocá-lo no anúncio (#495). */
+    inicio: Type.Optional(Type.String({ maxLength: 30 })),
     retorno: Type.Optional(Type.String({ maxLength: 2000 })),
   },
   { additionalProperties: false },
@@ -256,6 +285,7 @@ function directions(location: PublicLocation): { web: string; app: string } | nu
 
 /** Avisos de cada mudança de situação. */
 const STATUS_NOTICES: Record<VisitStatus, string> = {
+  requested: "situacao",
   pending: "situacao",
   confirmed: "confirmada",
   done: "feita",
@@ -478,6 +508,13 @@ export const agendaPanelRoutes: FastifyPluginAsyncTypebox<AgendaPanelOptions> = 
         <p>
           <a href={`${BASE}/assinatura`}>Ver as visitas no calendário do celular</a>
         </p>
+        {actor.role === "assistant" ? (
+          ""
+        ) : (
+          <p>
+            <a href={VISIT_HOURS_PATH}>Meus horários de visita no anúncio</a>
+          </p>
+        )}
       </PanelPage>
     );
     return send(reply, html);
@@ -513,7 +550,12 @@ export const agendaPanelRoutes: FastifyPluginAsyncTypebox<AgendaPanelOptions> = 
     }
     const { draft } = checked.value;
     if (body.mesmo_assim !== "1") {
-      const conflict = await findConflict(db, draft.agentUserId, draft.startsAt, current?.id);
+      const conflict = await findConflict(
+        db,
+        draft.agentUserId,
+        { startsAt: draft.startsAt, durationMinutes: checked.value.durationMinutes },
+        current?.id,
+      );
       if (conflict) {
         const own = draft.agentUserId === actor.userId;
         // Hora e imóvel da outra visita só aparecem se o ator a vê (ADR-011 §2).
@@ -541,9 +583,9 @@ export const agendaPanelRoutes: FastifyPluginAsyncTypebox<AgendaPanelOptions> = 
     request: FastifyRequest,
     checked: CheckedVisit,
     visit: { id: string; sequence: number; agentUserId: string | null },
-    rescheduled: boolean,
+    kind: InviteKind,
   ): Promise<string> {
-    const { draft, contact, property } = checked;
+    const { draft, contact, property, durationMinutes } = checked;
     if (!draft.sendInvite || !contact) return "";
     if (!contact.email) return "-sem-email";
     if (!request.server.mailer.isConfigured()) return "-sem-envio";
@@ -557,9 +599,10 @@ export const agendaPanelRoutes: FastifyPluginAsyncTypebox<AgendaPanelOptions> = 
           visitId: visit.id,
           sequence: visit.sequence,
           startsAt: draft.startsAt,
+          durationMinutes,
           name: contact.name,
           property,
-          rescheduled,
+          kind,
           contactId: contact.id,
           email,
           agentUserId: visit.agentUserId,
@@ -587,7 +630,7 @@ export const agendaPanelRoutes: FastifyPluginAsyncTypebox<AgendaPanelOptions> = 
       request,
       result.checked,
       { id, sequence: 0, agentUserId: result.checked.draft.agentUserId },
-      false,
+      "scheduled",
     );
     return reply.redirect(`${BASE}/${id}?aviso=marcada${suffix}`, 303);
   });
@@ -785,6 +828,13 @@ export const agendaPanelRoutes: FastifyPluginAsyncTypebox<AgendaPanelOptions> = 
         <section class="box stack visit-detail" aria-label="Visita">
           <div class="row">
             <VisitStatusChip status={visit.status} />
+            {visit.status === "requested" ? (
+              <span class="small t2">
+                O interessado escolheu este horário no anúncio e espera a sua confirmação.
+              </span>
+            ) : (
+              ""
+            )}
           </div>
           {contact || map || propertyUrl ? (
             <div class="act-grid act-pairs">
@@ -875,14 +925,20 @@ export const agendaPanelRoutes: FastifyPluginAsyncTypebox<AgendaPanelOptions> = 
           </dl>
           <form class="visit-acts" method="post" action={`${url}/situacao`}>
             <CsrfField token={shell.csrf} />
-            {visit.status === "pending" ? setStatus("confirmed", "Confirmar") : ""}
-            {visit.status === "pending" || visit.status === "confirmed" ? (
+            <input type="hidden" name="inicio" value={visit.startsAt.toISOString()} />
+            {visit.status === "pending" || visit.status === "requested"
+              ? setStatus("confirmed", "Confirmar")
+              : ""}
+            {visit.status === "done" || visit.status === "canceled" ? (
+              setStatus(visit.fromSite ? "requested" : "pending", "Reabrir visita")
+            ) : (
               <>
-                {setStatus("done", "Feita")}
+                {/* O pedido ainda não combinado (#495) só pode ter sido feito depois da hora. */}
+                {visit.status === "requested" && visit.startsAt > now
+                  ? ""
+                  : setStatus("done", "Feita")}
                 {setStatus("canceled", "Cancelar", true)}
               </>
-            ) : (
-              setStatus("pending", "Reabrir visita")
             )}
           </form>
         </section>
@@ -920,7 +976,7 @@ export const agendaPanelRoutes: FastifyPluginAsyncTypebox<AgendaPanelOptions> = 
           <div class="row">
             <a class="btn btn-secondary btn-sm" href={`${url}/remarcar`}>
               <Icon name="edit" size={18} />
-              Remarcar
+              {visit.status === "requested" ? "Propor outro horário" : "Remarcar"}
             </a>
             {erasable(visit) ? (
               <ConfirmLink
@@ -968,11 +1024,13 @@ export const agendaPanelRoutes: FastifyPluginAsyncTypebox<AgendaPanelOptions> = 
       time: when.time,
       sendInvite: visit.contactId !== null,
     };
+    const proposal = visit.status === "requested";
+    const title = proposal ? "Propor outro horário" : "Remarcar visita";
     const html = await (
-      <PanelPage shell={shell} title="Remarcar visita" current="agenda">
-        <PanelHead title="Remarcar visita" back={{ href: url, label: "Visita" }} />
+      <PanelPage shell={shell} title={title} current="agenda">
+        <PanelHead title={title} back={{ href: url, label: "Visita" }} />
         <Notice notice={options.state?.errors ? FORM_ERROR : undefined} />
-        <section class="box visit-detail" aria-label="Remarcar visita">
+        <section class="box visit-detail" aria-label={title}>
           <VisitForm
             action={`${url}/remarcar`}
             csrf={shell.csrf}
@@ -985,6 +1043,7 @@ export const agendaPanelRoutes: FastifyPluginAsyncTypebox<AgendaPanelOptions> = 
             agents={choices.agents}
             fixedName={visit.contactId !== null ? visitName(visit) : undefined}
             canInvite={visit.contactId !== null && visit.name !== null}
+            proposal={proposal}
           />
         </section>
       </PanelPage>
@@ -1028,16 +1087,45 @@ export const agendaPanelRoutes: FastifyPluginAsyncTypebox<AgendaPanelOptions> = 
       if (!result.ok) {
         return renderReschedule(request, reply, visit, { state: result.state, code: result.code });
       }
+      const { startsAt, agentUserId } = result.checked.draft;
       const sequence = await rescheduleVisit(db, visit, result.checked);
+      // Só o imóvel ou o corretor mudou, e o horário pedido no site (#495) segue sem confirmação.
+      if (visit.status === "requested" && !isProposal(visit, startsAt)) {
+        return reply.redirect(`${BASE}/${visit.id}?aviso=atualizada`, 303);
+      }
+      // Até a primeira confirmação, todo horário novo do pedido do site é uma proposta.
+      const proposed =
+        visit.fromSite && (visit.status === "requested" || visit.status === "pending");
       const suffix = await maybeInvite(
         request,
         result.checked,
-        { id: visit.id, sequence, agentUserId: result.checked.draft.agentUserId },
-        true,
+        { id: visit.id, sequence, agentUserId },
+        proposed ? "proposed" : "rescheduled",
       );
-      return reply.redirect(`${BASE}/${visit.id}?aviso=remarcada${suffix}`, 303);
+      const aviso = proposed ? "proposta" : "remarcada";
+      return reply.redirect(`${BASE}/${visit.id}?aviso=${aviso}${suffix}`, 303);
     },
   );
+
+  /** Convite da visita confirmada que o interessado pediu no anúncio (#495), só se ela ainda vai acontecer. */
+  async function inviteConfirmed(request: FastifyRequest, visit: VisitSummary): Promise<string> {
+    if (visit.startsAt <= new Date() || visit.name === null) return "";
+    const actor = catalogActorOf(request);
+    const checked = await checkVisitDraft(
+      db,
+      actor,
+      {
+        contactId: visit.contactId,
+        guestName: null,
+        propertyId: visit.propertyId,
+        agentUserId: visit.agentUserId ?? actor.userId,
+        startsAt: visit.startsAt,
+        sendInvite: true,
+      },
+      visit,
+    );
+    return checked.ok ? maybeInvite(request, checked.value, visit, "confirmed") : "";
+  }
 
   app.post(
     "/:id/situacao",
@@ -1048,6 +1136,24 @@ export const agendaPanelRoutes: FastifyPluginAsyncTypebox<AgendaPanelOptions> = 
       // Sem a situação, o formulário é o do retorno: a visita continua como está.
       const status = request.body.situacao ?? visit.status;
       if (!isVisitStatus(status)) return reply.redirect(`${BASE}/${visit.id}`, 303);
+      // "A confirmar" é só do horário escolhido no anúncio.
+      if (status === "requested" && !visit.fromSite) {
+        return reply.redirect(`${BASE}/${visit.id}`, 303);
+      }
+      if (status === "confirmed" && visit.fromSite && visit.status !== "confirmed") {
+        const { inicio } = request.body;
+        const result =
+          inicio !== undefined && inicio !== visit.startsAt.toISOString()
+            ? "changed"
+            : await confirmRequestedVisit(db, visit);
+        const aviso =
+          result === "taken"
+            ? "horario-ocupado"
+            : result === "changed"
+              ? "horario-mudou"
+              : `confirmada${await inviteConfirmed(request, visit)}`;
+        return reply.redirect(`${BASE}/${visit.id}?aviso=${aviso}`, 303);
+      }
       const typed = (request.body.retorno ?? visit.feedback ?? "").trim().replace(/\r\n/g, "\n");
       // Retorno além do limite é cortado: o campo já limita no navegador.
       const feedback = [...typed].slice(0, FEEDBACK_MAX).join("") || null;

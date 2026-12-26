@@ -3930,6 +3930,10 @@ form.inline {
 .contact-req .check {
   line-height: 1.45;
 }
+/* Quem pede informação não escolhe horário (#495); o servidor ignora o campo de todo jeito. */
+.contact-req form:has(input[name="tipo"][value="informacao"]:checked) .contact-req-slot {
+  display: none;
+}
 /* "Marcar uma visita" (#257): só no computador; no celular, o formulário fica à vista. */
 .visit {
   display: none;
@@ -4485,6 +4489,36 @@ span.stage {
 }
 .visit-detail {
   max-width: 560px;
+}
+/* Meus horários de visita (#495): um dia por bloco, com os dois períodos lado a lado. */
+.visit-hours {
+  max-width: 640px;
+}
+.visit-hours fieldset {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  min-width: 0;
+}
+.visit-hours legend {
+  margin-bottom: 6px;
+  padding: 0;
+}
+.visit-window {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  align-items: center;
+  gap: 8px;
+}
+.visit-windows {
+  display: grid;
+  gap: 8px;
+}
+@media (min-width: 560px) {
+  .visit-windows {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 20px;
+  }
 }
 /* Confirmar, Feita e Cancelar na mesma linha, com a mesma largura. */
 .visit-acts {
