@@ -34,6 +34,8 @@ Os dois canais são independentes. A notificação sai mesmo sem e-mail de envio
 
 Não há preferência por pessoa para a notificação: ela é ligada **por aparelho**, pelo botão "Receber avisos neste celular", e desligada removendo o aparelho.
 
+**Outros avisos no mesmo canal.** Depois da #234, os mesmos aparelhos passaram a receber também o aviso da postagem nas redes ([ADR-028](adr-028-postagem-nas-redes-por-integrador.md), só o dono) e o de imóvel compatível com as demandas ([ADR-013 §6](adr-013-demandas-de-compra-ou-aluguel.md#6-imóvel-compatível-492), #492): a contagem e o título do anúncio, sem dado de cliente, a quem cadastrou a demanda. Também sem preferência própria.
+
 ### 2. Serviços de notificação aceitos
 
 O endereço do aparelho só é aceito, e só recebe requisição, se for `https`, na porta padrão, sem usuário e senha, e de um destes serviços:

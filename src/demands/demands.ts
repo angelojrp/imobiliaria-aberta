@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { and, desc, eq, type SQL } from "drizzle-orm";
+import { and, desc, eq, isNull, or, type SQL } from "drizzle-orm";
 import { type CatalogActor, isScoped } from "../catalog/access.js";
 import type { Database } from "../db/client.js";
 import { cities, demands, neighborhoods } from "../db/schema.js";
@@ -31,6 +31,9 @@ const columns = {
   neighborhoodId: demands.neighborhoodId,
   minPriceCents: demands.minPriceCents,
   maxPriceCents: demands.maxPriceCents,
+  minBedrooms: demands.minBedrooms,
+  minParkingSpaces: demands.minParkingSpaces,
+  minArea: demands.minArea,
   clientName: demands.clientName,
   clientContact: demands.clientContact,
   notes: demands.notes,
@@ -78,6 +81,33 @@ export async function listDemands(
   return listQuery(db)
     .where(and(managedDemandsFilter(actor), status ? eq(demands.status, status) : undefined))
     .orderBy(desc(demands.updatedAt));
+}
+
+/**
+ * Condição das demandas pelas quais a pessoa responde (#492): as que cadastrou
+ * e, para o dono, também as que ficaram sem autor (acesso removido ou importação).
+ */
+function responsibleFilter(actor: Pick<CatalogActor, "userId" | "role">): SQL | undefined {
+  const own = eq(demands.createdByUserId, actor.userId);
+  return actor.role === "owner" ? or(own, isNull(demands.createdByUserId)) : own;
+}
+
+/** Demandas ativas pelas quais a pessoa responde: é sobre elas que ela é avisada. */
+export async function listResponsibleDemands(
+  db: Database,
+  actor: Pick<CatalogActor, "userId" | "role">,
+): Promise<DemandListItem[]> {
+  return listQuery(db)
+    .where(and(eq(demands.status, "active"), responsibleFilter(actor)))
+    .orderBy(desc(demands.updatedAt));
+}
+
+/**
+ * Todas as demandas ativas, sem escopo: só para o aviso no celular (#492), que
+ * separa por responsável antes de contar. Nenhuma tela usa esta leitura.
+ */
+export async function listAllActiveDemands(db: Database): Promise<DemandListItem[]> {
+  return listQuery(db).where(eq(demands.status, "active"));
 }
 
 /** A demanda da página de leitura, com a região; a mesma regra de findDemand. */
