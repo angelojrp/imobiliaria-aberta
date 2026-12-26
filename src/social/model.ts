@@ -29,6 +29,8 @@ export type PostFailure =
   | "invalid-key"
   | "missing-permission"
   | "plan-required"
+  /** O limite de pedidos ou de postagens do plano acabou. */
+  | "limit-reached"
   /** O integrador não respondeu até o fim do prazo. */
   | "unavailable"
   /** O integrador recusou o conteúdo ou a conta. */
@@ -71,6 +73,12 @@ export const CHECK_DELAYS_MS: readonly number[] = [
 
 /** Consultas a mais por uma postagem publicada que ainda veio sem o link. */
 export const URL_CHECKS = 5;
+
+/**
+ * Consultas por uma postagem que o integrador aceitou publicar e ainda diz ser
+ * rascunho. Depois delas, não confirmada: o site não repete um pedido aceito.
+ */
+export const DRAFT_CHECKS = 4;
 
 /** Reserva da linha por um processo, renovada a cada passo do envio. */
 export const POST_CLAIM_MS = 5 * MINUTE;

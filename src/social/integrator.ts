@@ -66,6 +66,8 @@ export type PhotoState = "ready" | "processing" | "failed";
 
 /** Situação da postagem no integrador. */
 export type PostState =
+  /** Só no envio em duas etapas: criada, sem publicação em andamento. */
+  | { state: "draft" }
   | { state: "publishing" }
   | { state: "failed" }
   /** `url`: endereço na rede social, quando o integrador já o tem. */
@@ -86,12 +88,18 @@ export interface PhotoUpload {
  * - `missing-permission`: a chave não tem uma permissão de que o site precisa;
  * - `plan-required`: a conta no integrador está sem plano ativo;
  * - `rejected`: o integrador leu o pedido e o recusou (conteúdo ou conta);
- * - `unavailable`: sem resposta, limite de pedidos ou resposta fora do formato.
+ * - `limit-reached`: o limite de pedidos ou de postagens do plano acabou. O pedido
+ *   não foi atendido, e repetir mais tarde pode dar certo;
+ * - `unavailable`: sem resposta ou resposta fora do formato.
  *   Não diz nada sobre a chave, e o estado gravado não muda. Num envio, também
  *   não diz se o pedido foi atendido: só dá para repetir com o mesmo
  *   identificador.
  */
-export type IntegratorErrorCode = ConnectionErrorCode | "rejected" | "unavailable";
+export type IntegratorErrorCode =
+  | ConnectionErrorCode
+  | "rejected"
+  | "limit-reached"
+  | "unavailable";
 /** Falhas que dizem algo sobre a chave ou a conta no integrador. */
 export type ConnectionErrorCode = "invalid-key" | "missing-permission" | "plan-required";
 
@@ -159,6 +167,8 @@ export interface Integrator {
 
   /** Limites da rede quando a conta não os informa. */
   readonly limits: PostLimits;
+  /** Tamanho da legenda como o serviço o conta; sem a função, um por caractere. */
+  captionLength?(caption: string): number;
   /** Envia uma foto; falha com {@link IntegratorError}. */
   uploadPhoto(key: string, photo: PhotoUpload): Promise<{ id: string; state: PhotoState }>;
   photoState(key: string, id: string): Promise<PhotoState>;
@@ -172,7 +182,17 @@ export interface Integrator {
     caption: string;
     photoIds: readonly string[];
   }): string;
-  /** Publica; devolve o identificador da postagem no integrador. */
+  /**
+   * Publica; devolve o identificador da postagem no integrador. Num serviço de
+   * duas etapas ({@link publishPost}), só cria o rascunho, que não é público.
+   */
   createPost(key: string, body: string, idempotencyKey: string): Promise<{ id: string }>;
+  /**
+   * Só no serviço que não aceita um identificador do pedido, mas recusa publicar
+   * duas vezes a mesma postagem (ADR-028 §4): publica o rascunho de `createPost`.
+   * `rejected` não diz se a postagem saiu num pedido anterior: quem chama
+   * consulta a situação.
+   */
+  publishPost?(key: string, id: string): Promise<void>;
   postState(key: string, id: string): Promise<PostState>;
 }

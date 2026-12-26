@@ -27,6 +27,7 @@ export const LINKS: Integrator["links"] = {
 export const NOTES: readonly string[] = [
   "Toda chave vence, no máximo em um ano. Quando vencer, é preciso criar outra e colar aqui.",
   "O plano gratuito limita o número de canais e de pedidos que o site pode fazer.",
+  "Se a internet cair no meio de um envio, um rascunho pode sobrar no Buffer. Ele não é publicado, e você pode apagá-lo lá.",
   "Se a chave vazar, os termos da API dão 24 horas para avisar o Buffer.",
 ];
 

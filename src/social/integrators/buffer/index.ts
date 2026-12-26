@@ -6,19 +6,29 @@ import {
   IntegratorError,
   type IntegratorHttp,
   type PostLimits,
+  type PostState,
   type SocialAccount,
 } from "../../integrator.js";
+import { postUrl } from "../post-url.js";
 import { LINKS, NOTES, PERMISSIONS, STEPS } from "./guide.js";
 
 /**
  * Adaptador do Buffer (API GraphQL, https://developers.buffer.com), escrito só
- * com as operações e os campos que o site usa (ADR-028 §7). O endereço é fixo, e
- * a chave só vai para ele, no `Authorization`.
+ * com as operações e os campos que o site usa (ADR-028 §7). Os dois endereços são
+ * fixos, e a chave só vai para eles, no `Authorization`.
  *
- * Aqui só há leituras, para ligar o site (#469). O envio, em duas etapas, é a
- * #470: até lá, as funções de envio recusam sem chamar o serviço.
+ * O serviço não aceita um identificador do pedido: criar de novo cria outra
+ * postagem. Por isso o envio tem duas etapas (ADR-028 §4, #470): `createPost`
+ * cria só um rascunho, e `publishPost` o publica. O serviço recusa publicar uma
+ * postagem em envio ou já publicada, mas reenvia uma que deu erro: quem repete
+ * consulta a situação antes (src/social/delivery.ts).
  */
 export const BUFFER_API = "https://api.buffer.com";
+/** Recebe os arquivos, um por pedido. Não conta no limite de pedidos do plano. */
+export const BUFFER_UPLOADS = "https://uploads.buffer.com/uploads";
+
+/** Um envio de foto pode demorar numa hospedagem com pouca banda de saída. */
+const SEND_TIMEOUT_MS = 30_000;
 
 /** Bem acima do que uma imobiliária tem; uma lista cortada esconderia contas. */
 const MAX_ORGANIZATIONS = 10;
@@ -37,6 +47,11 @@ const CHANNELS_QUERY =
   "query($organization: OrganizationId!) { channels(input: { organizationId: $organization }) { id name service type isDisconnected isLocked } }";
 const POSTS_QUERY =
   "query($organization: OrganizationId!) { posts(first: 1, input: { organizationId: $organization }) { edges { node { id } } } }";
+const CREATE_DRAFT =
+  "mutation($input: CreatePostInput!) { createPost(input: $input) { __typename ... on PostActionSuccess { post { id } } } }";
+const PUBLISH =
+  "mutation($input: PublishPostNowInput!) { publishPostNow(input: $input) { __typename } }";
+const POST_QUERY = "query($input: PostInput!) { post(input: $input) { status externalLink } }";
 
 // Só os campos pedidos acima; o resto da resposta é ignorado.
 const Id = Type.String({ minLength: 1, maxLength: 100 });
@@ -61,6 +76,20 @@ const Channels = Type.Object({
   ),
 });
 const Posts = Type.Object({ posts: Type.Object({ edges: Type.Array(Type.Unknown()) }) });
+const Created = Type.Object({
+  createPost: Type.Object({
+    __typename: Type.String(),
+    post: Type.Optional(Type.Object({ id: Id })),
+  }),
+});
+const Published = Type.Object({ publishPostNow: Type.Object({ __typename: Type.String() }) });
+const Post = Type.Object({
+  post: Type.Object({
+    status: Type.String(),
+    externalLink: Type.Union([Type.String(), Type.Null()]),
+  }),
+});
+const Upload = Type.Object({ id: Id, status: Type.Literal("ready") });
 
 const Reply = Type.Object({
   data: Type.Optional(Type.Unknown()),
@@ -87,39 +116,82 @@ function failure(status: number, codes: readonly string[], permission: string): 
   if (status === 403 || has("FORBIDDEN", "INSUFFICIENT_SCOPE")) {
     return new IntegratorError("missing-permission", [permission]);
   }
-  // Limite de pedidos, erro do serviço ou pedido que ele não entendeu.
+  if (status === 429 || has("RATE_LIMIT_EXCEEDED")) return new IntegratorError("limit-reached");
+  // Erro do serviço ou pedido que ele não entendeu.
   return new IntegratorError("unavailable");
 }
 
-/** O envio ainda não existe (#470): nada é pedido ao serviço. */
-const notYet = async (): Promise<never> => {
-  throw new IntegratorError("rejected");
-};
+/** O que diz a resposta de uma gravação que não deu certo. */
+function refusal(type: string): IntegratorError {
+  switch (type) {
+    case "InvalidInputError":
+    case "NotFoundError":
+    // Também é a recusa de publicar de novo uma postagem em envio ou publicada.
+    case "UnauthorizedError":
+      return new IntegratorError("rejected");
+    case "LimitReachedError":
+      return new IntegratorError("limit-reached");
+    default:
+      // Erro interno: não diz se o pedido foi atendido.
+      return new IntegratorError("unavailable");
+  }
+}
+
+function stateOf({ status, externalLink }: Static<typeof Post>["post"]): PostState {
+  switch (status) {
+    case "sent":
+      return { state: "published", url: postUrl(externalLink) };
+    case "error":
+      return { state: "failed" };
+    case "draft":
+      return { state: "draft" };
+    default:
+      // Em envio, ou agendada por alguém na tela do serviço.
+      return { state: "publishing" };
+  }
+}
+
+const base64 = (text: string) => Buffer.from(text).toString("base64");
 
 export function createBuffer({ safePost, production }: IntegratorHttp): Integrator {
-  /** Uma consulta. `permission` é a que ela exige, para a mensagem da recusa. */
-  async function query<T extends TSchema>(
+  async function send(
+    address: string,
     key: string,
-    schema: T,
-    permission: string,
-    text: string,
-    variables: Record<string, string> = {},
-  ): Promise<Static<T>> {
-    let result: SafePostJsonResult;
+    body: Buffer,
+    headers: Record<string, string>,
+    timeoutMs?: number,
+  ): Promise<SafePostJsonResult> {
     try {
-      result = await safePost(BUFFER_API, Buffer.from(JSON.stringify({ query: text, variables })), {
+      return await safePost(address, body, {
         production,
+        ...(timeoutMs ? { timeoutMs } : {}),
         headers: {
           authorization: `Bearer ${key}`,
-          "content-type": "application/json",
           "user-agent": "imobiliaria-aberta",
+          ...headers,
         },
       });
     } catch (error) {
       if (!(error instanceof SafeFetchError)) throw error;
       throw new IntegratorError("unavailable");
     }
-    const { status, document } = result;
+  }
+
+  /** Um pedido já montado. `permission` é a que ele exige, para a mensagem da recusa. */
+  async function request<T extends TSchema>(
+    key: string,
+    schema: T,
+    permission: string,
+    body: string,
+    timeoutMs?: number,
+  ): Promise<Static<T>> {
+    const { status, document } = await send(
+      BUFFER_API,
+      key,
+      Buffer.from(body),
+      { "content-type": "application/json" },
+      timeoutMs,
+    );
     const reply = Value.Check(Reply, document) ? (document as Static<typeof Reply>) : null;
     const codes = reply?.errors?.map((error) => error.extensions?.code ?? "") ?? [];
     if (status !== 200 || codes.length > 0) throw failure(status, codes, permission);
@@ -127,6 +199,14 @@ export function createBuffer({ safePost, production }: IntegratorHttp): Integrat
     if (!Value.Check(schema, data)) throw new IntegratorError("unavailable");
     return data as Static<T>;
   }
+
+  const query = <T extends TSchema>(
+    key: string,
+    schema: T,
+    permission: string,
+    text: string,
+    variables: Record<string, unknown> = {},
+  ) => request(key, schema, permission, JSON.stringify({ query: text, variables }));
 
   async function organizations(key: string) {
     const data = await query(key, Organizations, PERMISSIONS.account, ORGANIZATIONS_QUERY);
@@ -183,11 +263,80 @@ export function createBuffer({ safePost, production }: IntegratorHttp): Integrat
     },
 
     limits: LIMITS,
-    uploadPhoto: notYet,
-    photoState: notYet,
+
+    // Unidades UTF-16 (um emoji vale 2 ou mais), e cada quebra de linha vale 2.
+    captionLength: (caption) => caption.length + caption.split("\n").length - 1,
+
+    /** Repetir deixa um arquivo solto, que o serviço apaga sozinho. */
+    async uploadPhoto(key, { projectId, name, file }) {
+      const { status, document } = await send(
+        BUFFER_UPLOADS,
+        key,
+        file,
+        {
+          "content-type": "application/offset+octet-stream",
+          "tus-resumable": "1.0.0",
+          "upload-length": String(file.length),
+          "upload-metadata": `filename ${base64(name)},organizationId ${base64(projectId)}`,
+        },
+        SEND_TIMEOUT_MS,
+      );
+      // Arquivo grande demais, de formato recusado ou que o serviço não leu.
+      if ([413, 415, 422].includes(status)) return { id: "", state: "failed" };
+      if (status !== 200 && status !== 201) throw failure(status, [], PERMISSIONS.media);
+      if (!Value.Check(Upload, document)) throw new IntegratorError("unavailable");
+      return { id: (document as Static<typeof Upload>).id, state: "ready" };
+    },
+
+    /**
+     * Só uma foto já pronta tem o id gravado. Consultar de novo pediria mais uma
+     * permissão na chave; se a foto sumiu, a criação do rascunho é recusada.
+     */
+    photoState: async () => "ready",
+
     postBody: ({ accountId, caption, photoIds }) =>
-      JSON.stringify({ channelId: accountId, text: caption, photoIds }),
-    createPost: notYet,
-    postState: notYet,
+      JSON.stringify({
+        query: CREATE_DRAFT,
+        variables: {
+          input: {
+            channelId: accountId,
+            text: caption,
+            schedulingType: "automatic",
+            mode: "shareNow",
+            saveToDraft: true,
+            assets: photoIds.map((id) => ({ image: { id } })),
+            metadata: { instagram: { type: "post", shouldShareToFeed: true } },
+          },
+        },
+      }),
+
+    async createPost(key, body) {
+      const { createPost } = await request(
+        key,
+        Created,
+        PERMISSIONS.createPosts,
+        body,
+        SEND_TIMEOUT_MS,
+      );
+      if (!createPost.post) throw refusal(createPost.__typename);
+      return { id: createPost.post.id };
+    },
+
+    async publishPost(key, id) {
+      const { publishPostNow } = await request(
+        key,
+        Published,
+        PERMISSIONS.createPosts,
+        JSON.stringify({ query: PUBLISH, variables: { input: { id } } }),
+        SEND_TIMEOUT_MS,
+      );
+      const { __typename: type } = publishPostNow;
+      if (type !== "PostActionSuccess") throw refusal(type);
+    },
+
+    async postState(key, id) {
+      const { post } = await query(key, Post, PERMISSIONS.posts, POST_QUERY, { input: { id } });
+      return stateOf(post);
+    },
   };
 }

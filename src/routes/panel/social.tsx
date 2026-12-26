@@ -68,6 +68,9 @@ const NOTICES: Record<string, NoticeMessage> = {
   desligado: okKeep("Desligado. A chave foi apagada deste site. Revogue-a também no integrador."),
   verificado: ok("Situação conferida."),
   "sem-resposta": warn("O integrador não respondeu. Tente de novo em alguns minutos."),
+  limite: warn(
+    "O integrador informou que o limite de pedidos do seu plano acabou por enquanto. Tente de novo mais tarde.",
+  ),
   mudou: warn("A ligação mudou em outra aba. Confira a situação e tente de novo."),
   "sem-postagem": warn(
     "Não deu para preparar a postagem. Confira se o anúncio está no ar e se o Instagram está escolhido.",
@@ -120,6 +123,8 @@ function failureMessage(error: IntegratorError, { name }: Integrator): string {
       return `Falta permissão na chave: ${error.permissions.join(", ")}. Crie outra chave com as permissões do passo a passo.`;
     case "plan-required":
       return `A sua conta no ${name} está sem plano ativo. Ative um plano lá e tente de novo.`;
+    case "limit-reached":
+      return `O limite de pedidos do seu plano no ${name} acabou por enquanto. Tente de novo mais tarde.`;
     case "unavailable":
     case "rejected":
       return `O ${name} não respondeu. Tente de novo em alguns minutos.`;
@@ -533,10 +538,13 @@ export const socialPanelRoutes: FastifyPluginAsyncTypebox<{
         if (!(error instanceof IntegratorError)) throw error;
         // A tela mostra a situação que a conferência gravar.
         await social.check(0);
-        return reply.redirect(
-          error.code === "unavailable" ? back("sem-resposta") : SOCIAL_PANEL_PATH,
-          303,
-        );
+        const notice =
+          error.code === "unavailable"
+            ? back("sem-resposta")
+            : error.code === "limit-reached"
+              ? back("limite")
+              : SOCIAL_PANEL_PATH;
+        return reply.redirect(notice, 303);
       }
     },
   );

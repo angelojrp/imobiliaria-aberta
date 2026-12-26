@@ -1,6 +1,6 @@
 # ADR-028 — Postagem nas redes sociais por um integrador
 
-- **Status:** Proposto · prova feita na issue #463 · ligação e guarda da chave implementadas na issue #464 · aprovação, envio e situação implementados na issue #465 · contrato público para outros serviços implementado na issue #466 · envio em duas etapas, troca de integrador e termos revistos na issue #468 · ligação do segundo integrador da lista implementada na issue #469 · envio em duas etapas, na #470, ainda sem código
+- **Status:** Proposto · prova feita na issue #463 · ligação e guarda da chave implementadas na issue #464 · aprovação, envio e situação implementados na issue #465 · contrato público para outros serviços implementado na issue #466 · envio em duas etapas, troca de integrador e termos revistos na issue #468 · ligação do segundo integrador da lista implementada na issue #469 · envio em duas etapas implementado na issue #470
 - **Data:** 2026-12-24 · revisto em 2026-12-26
 - **Deciders:** angelojrp (dono do produto): integrador escolhido pelo dono do site e aprovação no painel; detalhes marcados com *detalhe a confirmar* pelo agente autônomo, a confirmar na revisão do PR
 - **Escopo:** backend
@@ -94,10 +94,14 @@ Não há calendário, agendamento, edição de postagem publicada nem revisão p
 2. **Duas etapas** *(detalhes a confirmar)*: para o integrador que não aceita um identificador, mas recusa publicar duas vezes o mesmo rascunho.
    - Depois da aprovação, o site cria o rascunho, grava o id dele e só então pede a publicação desse id. Nenhum rascunho nasce antes da aprovação.
    - Se a resposta da criação se perder, o site cria outro rascunho. O primeiro pode sobrar na conta do dono, sem ficar público.
-   - Se a resposta da publicação se perder, o site consulta a situação antes de repetir, e só repete o pedido do mesmo id enquanto ele ainda for rascunho.
+   - O pedido de publicação é registrado antes de sair, como sem resposta. Assim, uma queda do processo no meio também leva à consulta, e não a outro pedido.
+   - Se a resposta da publicação se perder, o site consulta a situação antes de repetir, e só repete o pedido do mesmo id enquanto ele ainda for rascunho. O anúncio também é conferido de novo antes de cada pedido.
+   - Um pedido que o integrador aceitou nunca é repetido. Se a postagem continuar como rascunho depois de algumas consultas, ela fica não confirmada.
    - A recusa de uma repetição não prova que a postagem saiu. Quem diz isso é a consulta da situação.
    - Uma postagem que o integrador deu como não publicada não é reenviada pelo mesmo id. **Tentar de novo** cria outro rascunho, com outra aprovação.
    - O prazo de 20 horas e a situação **não confirmada** valem do mesmo jeito.
+
+**Limite do plano.** Quando o integrador responde que o limite de pedidos ou de postagens acabou, a tela diz isso, e o site tenta de novo nos mesmos prazos. No fim deles, a postagem falha ou, se o pedido de publicação já tinha saído, fica não confirmada. As consultas da situação têm intervalos crescentes e param depois de dez, para caber num plano gratuito. *(detalhe a confirmar)*
 
 ### 5. Guarda da chave
 

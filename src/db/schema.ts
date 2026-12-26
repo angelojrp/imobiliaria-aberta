@@ -1307,7 +1307,11 @@ export const socialPosts = mysqlTable(
     mediaIds: text("media_ids"),
     requestKey: varchar("request_key", { length: 36 }),
     requestBody: text("request_body"),
-    /** Primeira vez que o pedido de publicação saiu: conta o prazo da proteção contra duplicação. */
+    /**
+     * Primeira vez que o pedido de publicação saiu: conta o prazo da proteção contra
+     * duplicação. No envio em duas etapas, é o da segunda: external_id sem ele é um
+     * rascunho que ninguém pediu para publicar.
+     */
     requestedAt: datetime("requested_at", { fsp: 3 }),
     /** Identificador da postagem no integrador. */
     externalId: varchar("external_id", { length: 100 }),
@@ -1315,6 +1319,7 @@ export const socialPosts = mysqlTable(
     url: varchar("url", { length: 500 }),
     /** Quando o site soube que a postagem saiu; gravado antes de `posted` se o link ainda falta. */
     postedAt: datetime("posted_at", { fsp: 3 }),
+    /** Em `sending`, por que o último pedido ficou sem resposta; null depois de atendido. */
     failure: varchar("failure", { length: 30 }).$type<PostFailure>(),
     attempts: smallint("attempts", { unsigned: true }).notNull().default(0),
     /** Próxima tentativa ou consulta; null quando não há nada a fazer. */
