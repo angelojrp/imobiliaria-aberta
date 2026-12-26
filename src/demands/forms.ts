@@ -1,5 +1,12 @@
 import { Type } from "typebox";
-import type { FieldErrors, FormValues, ParseResult } from "../catalog/forms.js";
+import {
+  AREA_MAX,
+  type FieldErrors,
+  type FormValues,
+  optionalArea,
+  optionalInteger,
+  type ParseResult,
+} from "../catalog/forms.js";
 import {
   formatPriceInput,
   isOfferPurpose,
@@ -7,6 +14,7 @@ import {
   type OfferPurpose,
   type PropertyType,
   parsePriceCents,
+  SEARCH_COUNT_MAX,
 } from "../catalog/model.js";
 import type { Neighborhood } from "../catalog/neighborhoods.js";
 import type { City } from "../catalog/places.js";
@@ -35,6 +43,9 @@ export const DEMAND_FIELDS = [
   "neighborhoodId",
   "minPrice",
   "maxPrice",
+  "minBedrooms",
+  "minParkingSpaces",
+  "minArea",
   "clientName",
   "clientContact",
   "notes",
@@ -52,6 +63,9 @@ export const DemandBody = Type.Object(
     neighborhoodId: text(60),
     minPrice: text(30),
     maxPrice: text(30),
+    minBedrooms: text(10),
+    minParkingSpaces: text(10),
+    minArea: text(20),
     clientName: text(DEMAND_CLIENT_NAME_MAX * 2),
     clientContact: text(DEMAND_CLIENT_CONTACT_MAX * 2),
     notes: text(DEMAND_NOTES_MAX * 2),
@@ -68,6 +82,9 @@ export interface DemandInput {
   neighborhoodId: string | null;
   minPriceCents: number | null;
   maxPriceCents: number | null;
+  minBedrooms: number | null;
+  minParkingSpaces: number | null;
+  minArea: number | null;
   clientName: string;
   clientContact: string;
   notes: string;
@@ -86,7 +103,8 @@ function optionalMoney(raw: string | undefined): number | null | undefined {
 /**
  * Regras da demanda: finalidade obrigatória; tipo opcional (qualquer); município
  * da lista do IBGE, da UF escolhida; bairro opcional, da lista do dono e do
- * mesmo município; faixa de preço opcional, com o mínimo até o máximo; a
+ * mesmo município; faixa de preço opcional, com o mínimo até o máximo; quartos,
+ * vagas e área mínimos opcionais (#492); a
  * visibilidade é escolhida de propósito (sem valor, o formulário é recusado).
  *
  * `city` e `neighborhood` são lidos do banco pela rota a partir dos ids enviados.
@@ -134,6 +152,18 @@ export function parseDemand(
     errors.maxPrice = "O valor máximo precisa ser maior ou igual ao mínimo.";
   }
 
+  // Quartos e vagas nos limites da busca pública (#492).
+  const countError = `Use um número de 1 a ${SEARCH_COUNT_MAX}, ou deixe em branco.`;
+  const minBedrooms = optionalInteger(body.minBedrooms, 1, SEARCH_COUNT_MAX);
+  const minParkingSpaces = optionalInteger(body.minParkingSpaces, 1, SEARCH_COUNT_MAX);
+  if (minBedrooms === undefined) errors.minBedrooms = countError;
+  if (minParkingSpaces === undefined) errors.minParkingSpaces = countError;
+  const minArea = optionalArea(body.minArea, AREA_MAX);
+  if (minArea === undefined) {
+    errors.minArea =
+      "Use a área em m², com até uma casa decimal (ex.: 120 ou 120,5), ou deixe em branco.";
+  }
+
   const clientName = oneLine(body.clientName);
   if (clientName.length > DEMAND_CLIENT_NAME_MAX) {
     errors.clientName = `O nome pode ter até ${DEMAND_CLIENT_NAME_MAX} caracteres.`;
@@ -158,6 +188,9 @@ export function parseDemand(
     !city ||
     minPriceCents === undefined ||
     maxPriceCents === undefined ||
+    minBedrooms === undefined ||
+    minParkingSpaces === undefined ||
+    minArea === undefined ||
     !isDemandVisibility(visibility)
   ) {
     return { ok: false, errors };
@@ -171,6 +204,9 @@ export function parseDemand(
       neighborhoodId: neighborhoodId === "" ? null : neighborhoodId,
       minPriceCents,
       maxPriceCents,
+      minBedrooms,
+      minParkingSpaces,
+      minArea,
       clientName,
       clientContact,
       notes,
@@ -189,6 +225,9 @@ export function demandValues(demand: Demand, stateCode: string): FormValues {
     neighborhoodId: demand.neighborhoodId ?? "",
     minPrice: demand.minPriceCents === null ? "" : formatPriceInput(demand.minPriceCents),
     maxPrice: demand.maxPriceCents === null ? "" : formatPriceInput(demand.maxPriceCents),
+    minBedrooms: demand.minBedrooms === null ? "" : String(demand.minBedrooms),
+    minParkingSpaces: demand.minParkingSpaces === null ? "" : String(demand.minParkingSpaces),
+    minArea: demand.minArea === null ? "" : String(demand.minArea).replace(".", ","),
     clientName: demand.clientName,
     clientContact: demand.clientContact,
     notes: demand.notes,

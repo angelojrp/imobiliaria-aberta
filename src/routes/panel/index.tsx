@@ -25,6 +25,7 @@ import {
 } from "../../contacts/new-contact-alert.js";
 import { parseStalledDays, readStalledDays, writeStalledDays } from "../../contacts/stalled.js";
 import type { Database } from "../../db/client.js";
+import { listNewPropertyMatches } from "../../demands/alerts.js";
 import { sampleDemoPhoto } from "../../demo/photos.js";
 import type { InstallStatsService } from "../../install-stats/send.js";
 import type { FetchClientDocument } from "../../marketplace/client-metadata.js";
@@ -50,6 +51,7 @@ import {
   STALLED_PENDING,
   StalledContactsPending,
 } from "../../views/contacts.js";
+import { NEW_MATCHES, NewPropertyMatches } from "../../views/demand-matches.js";
 import { Notice, type NoticeMessage, noticeFor, ok } from "../../views/forms.js";
 import { SetupList, setupSteps, TodayVisits } from "../../views/home.js";
 import { Icon } from "../../views/icons.js";
@@ -321,6 +323,7 @@ export async function panelRoutes(app: FastifyInstance, opts: PanelOptions): Pro
       visits,
       expiring,
       panelNews,
+      newMatches,
     ] = await Promise.all([
       listPasskeys(db, user.id),
       site.identity(),
@@ -332,6 +335,7 @@ export async function panelRoutes(app: FastifyInstance, opts: PanelOptions): Pro
       listTodayVisits(db, actor, now),
       listExpiringAuthorizations(db, actor, now),
       loadPanelNews(db, news, user),
+      listNewPropertyMatches(db, actor, now),
     ]);
     const notice = noticeFor(HOME_NOTICES, request.query.aviso);
     // Só o dono atualiza o site, então só ele dispara a consulta e vê o aviso.
@@ -434,6 +438,7 @@ export async function panelRoutes(app: FastifyInstance, opts: PanelOptions): Pro
             all={request.query.ver === "autorizacoes"}
           />
           <WaitingPosts items={waitingPosts} all={request.query.ver === WAITING_POSTS} />
+          <NewPropertyMatches items={newMatches} all={request.query.ver === NEW_MATCHES} />
           <PendingList
             groups={pending}
             csrf={shell.csrf}

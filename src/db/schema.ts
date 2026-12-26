@@ -1205,7 +1205,7 @@ export const ownerReportLinks = mysqlTable("owner_report_links", {
 // ativa com visibility = "marketplace" pode ser compartilhada (src/demands/).
 // ─────────────────────────────────────────────────────────────────────────────
 
-/** Intenção de compra ou aluguel de um cliente: finalidade, tipo, região e faixa de preço. */
+/** Intenção de compra ou aluguel de um cliente: finalidade, tipo, região, preço e mínimos. */
 export const demands = mysqlTable(
   "demands",
   {
@@ -1225,6 +1225,11 @@ export const demands = mysqlTable(
     /** Faixa de preço em centavos (venda: total; aluguel: por mês); null = sem limite. */
     minPriceCents: bigint("min_price_cents", { mode: "number", unsigned: true }),
     maxPriceCents: bigint("max_price_cents", { mode: "number", unsigned: true }),
+    /** Mínimos opcionais (#492), como os filtros da busca pública; null = não restringe. */
+    minBedrooms: int("min_bedrooms", { unsigned: true }),
+    minParkingSpaces: int("min_parking_spaces", { unsigned: true }),
+    /** Área mínima em m²: a do terreno em terreno e rural, a construída nos demais (#492). */
+    minArea: decimal("min_area", { precision: 10, scale: 1, mode: "number" }),
     /** Dados do cliente: só no painel e na exportação, nunca compartilhados. */
     clientName: varchar("client_name", { length: 120 }).notNull().default(""),
     clientContact: varchar("client_contact", { length: 120 }).notNull().default(""),

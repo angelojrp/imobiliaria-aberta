@@ -1,7 +1,6 @@
 import type { FastifyPluginAsyncTypebox } from "@fastify/type-provider-typebox";
 import type { FastifyReply, FastifyRequest } from "fastify";
 import { Type } from "typebox";
-import { firstName } from "../../agenda/model.js";
 import {
   cleanSearchTerm,
   openSearchTerm,
@@ -12,10 +11,8 @@ import {
 import { groupListings, listPublishedOffers, type PublicListing } from "../../catalog/catalog.js";
 import type { FieldErrors, FormValues } from "../../catalog/forms.js";
 import {
-  formatOfferPrice,
   normalizeSearchText,
   OFFER_PURPOSES,
-  type OfferPurpose,
   offerPriceLabel,
   PROPERTY_TYPE_LABELS,
   PROPERTY_TYPES,
@@ -26,7 +23,6 @@ import {
   type NeighborhoodWithCity,
 } from "../../catalog/neighborhoods.js";
 import {
-  cityLabel,
   findCity,
   initialPlace,
   listCities,
@@ -40,11 +36,12 @@ import {
   findDemand,
   findDemandItem,
   listDemands,
+  listResponsibleDemands,
   setDemandStatus,
   updateDemand,
 } from "../../demands/demands.js";
 import { DEMAND_FIELDS, DemandBody, demandValues, parseDemand } from "../../demands/forms.js";
-import { offerMatches } from "../../demands/matches.js";
+import { matchingDemands, offerMatches } from "../../demands/matches.js";
 import {
   DEMAND_CLIENT_CONTACT_MAX,
   DEMAND_CLIENT_NAME_MAX,
@@ -53,14 +50,21 @@ import {
   DEMAND_VISIBILITY_LABELS,
   type DemandStatus,
 } from "../../demands/model.js";
-import { shortLink } from "../../share/texts.js";
-import {
-  normalizeWhatsapp,
-  phoneUrl,
-  type SiteSettings,
-  whatsappUrl,
-} from "../../site/settings.js";
+import { normalizeWhatsapp, phoneUrl, type SiteSettings } from "../../site/settings.js";
 import { CityFields, locationText, NeighborhoodSelect } from "../../views/catalog.js";
+import {
+  CopyMessage,
+  chatUrl,
+  clientTitle,
+  DEMAND_PURPOSE_LABELS,
+  demandTitle,
+  greeting,
+  MatchingDemandList,
+  matchMessage,
+  minimumsText,
+  priceRangeText,
+  regionText,
+} from "../../views/demand-matches.js";
 import {
   ActionButton,
   CsrfField,
@@ -80,6 +84,7 @@ import { Chip, PanelHead, PanelPage, panelShell } from "../../views/panel.js";
 import { PrivateSearch } from "../../views/panel-search.js";
 import { assetUrl } from "../assets.js";
 import { catalogActorOf } from "./context.js";
+import { COPY_SCRIPT } from "./google.js";
 
 /** Avisos por código fixo; nunca refletidos da URL. */
 const NOTICES: Record<string, NoticeMessage> = {
@@ -132,6 +137,10 @@ const DetailQuery = Type.Object(
   },
   { additionalProperties: false },
 );
+const MatchParams = Type.Object(
+  { propertyId: Type.String({ format: "uuid" }) },
+  { additionalProperties: false },
+);
 const CsrfBody = Type.Object(
   { _csrf: Type.Optional(Type.String({ maxLength: 200 })) },
   { additionalProperties: false },
@@ -145,39 +154,6 @@ function formValues(body: unknown): FormValues {
     if (typeof value === "string") values[field] = value.slice(0, DEMAND_NOTES_MAX * 2);
   }
   return values;
-}
-
-/** "Até R$ 500.000,00", "A partir de R$ 2.000,00/mês", "Até R$ 600,00/diária", "Sem faixa de preço". */
-export function priceRangeText(item: {
-  purpose: OfferPurpose;
-  minPriceCents: number | null;
-  maxPriceCents: number | null;
-}): string {
-  const price = (cents: number | null) =>
-    cents === null ? null : formatOfferPrice(item.purpose, cents);
-  const min = price(item.minPriceCents);
-  const max = price(item.maxPriceCents);
-  if (min && max) return `De ${min} a ${max}`;
-  if (max) return `Até ${max}`;
-  if (min) return `A partir de ${min}`;
-  return "Sem faixa de preço";
-}
-
-/** Finalidade da demanda, do lado de quem procura: compra, aluguel ou temporada (#241). */
-const DEMAND_PURPOSE_LABELS: Record<OfferPurpose, string> = {
-  sale: "Compra",
-  rent: "Aluguel",
-  seasonal: "Temporada",
-};
-
-function demandTitle(item: DemandListItem): string {
-  const type = item.propertyType ? PROPERTY_TYPE_LABELS[item.propertyType] : "Qualquer tipo";
-  return `${DEMAND_PURPOSE_LABELS[item.purpose]} · ${type}`;
-}
-
-function regionText(item: DemandListItem): string {
-  const city = cityLabel({ name: item.cityName, stateCode: item.stateCode });
-  return item.neighborhoodName ? `${item.neighborhoodName}, ${city}` : city;
 }
 
 function StatusChip({ status }: { status: DemandStatus }): JSX.Element {
@@ -200,9 +176,6 @@ function SharedChip(): JSX.Element {
   );
 }
 
-const clientTitle = (item: Pick<DemandListItem, "clientName">) =>
-  item.clientName || "Cliente sem nome";
-
 /**
  * Cada palavra está no nome, no contato ou na região, sem diferença de acento.
  * Um telefone se acha pelos dígitos, com ou sem pontuação.
@@ -218,16 +191,6 @@ function matchesSearch(item: DemandListItem, search: string): boolean {
   return normalizeSearchText(search)
     .split(" ")
     .every((word) => text.includes(word));
-}
-
-/** Conversa com o cliente; sem telefone no contato, o WhatsApp pergunta para quem enviar. */
-function chatUrl(phone: string | null, text: string): string {
-  return `${whatsappUrl(phone ?? "")}?text=${encodeURIComponent(text)}`;
-}
-
-function greeting(item: DemandListItem, siteName: string): string {
-  const name = firstName(item.clientName);
-  return `Olá${name ? `, ${name}` : ""}! Aqui é de ${siteName}.`;
 }
 
 function FieldError({ name, errors }: { name: string; errors: FieldErrors }): JSX.Element {
@@ -259,7 +222,7 @@ function TextField({
   errors: FieldErrors;
   maxlength: number;
   hint?: string;
-  inputmode?: "decimal";
+  inputmode?: "decimal" | "numeric";
 }): JSX.Element {
   return (
     <p>
@@ -351,6 +314,33 @@ function DemandFields({
           maxlength={30}
           inputmode="decimal"
           hint="Opcional."
+        />
+        <TextField
+          name="minBedrooms"
+          label="Quartos, no mínimo"
+          values={values}
+          errors={errors}
+          maxlength={10}
+          inputmode="numeric"
+          hint="Opcional."
+        />
+        <TextField
+          name="minParkingSpaces"
+          label="Vagas, no mínimo"
+          values={values}
+          errors={errors}
+          maxlength={10}
+          inputmode="numeric"
+          hint="Opcional."
+        />
+        <TextField
+          name="minArea"
+          label="Área mínima (m²)"
+          values={values}
+          errors={errors}
+          maxlength={20}
+          inputmode="decimal"
+          hint="Opcional. Em terreno e rural, a área do terreno; nos demais, a área útil."
         />
       </fieldset>
       <fieldset>
@@ -604,7 +594,7 @@ export const demandPanelRoutes: FastifyPluginAsyncTypebox<DemandPanelOptions> = 
                       {`${demandTitle(item)} · ${regionText(item)}`}
                     </span>
                     <span class="small t2" safe>
-                      {priceRangeText(item)}
+                      {[priceRangeText(item), minimumsText(item)].filter(Boolean).join(" · ")}
                     </span>
                     {matches > 0 ? (
                       <b class="small" safe>
@@ -705,7 +695,7 @@ export const demandPanelRoutes: FastifyPluginAsyncTypebox<DemandPanelOptions> = 
   );
 
   /** Um imóvel que combina, com o anúncio e o envio do link curto ao cliente. */
-  const matchRow = (listing: PublicListing, sendUrl: string) => {
+  const matchRow = (listing: PublicListing, phone: string | null, message: string) => {
     const cover = listing.photos[0];
     return (
       <li class="prop-row">
@@ -732,6 +722,7 @@ export const demandPanelRoutes: FastifyPluginAsyncTypebox<DemandPanelOptions> = 
           <span class="small t2" safe>
             {locationText({ ...listing.location, reference: "" })}
           </span>
+          <CopyMessage message={message} about={listing.property.title} />
         </div>
         <div class="acts">
           <a
@@ -743,7 +734,7 @@ export const demandPanelRoutes: FastifyPluginAsyncTypebox<DemandPanelOptions> = 
           </a>
           <a
             class="btn btn-secondary btn-sm"
-            href={sendUrl}
+            href={chatUrl(phone, message)}
             rel="noopener noreferrer"
             aria-label={`Enviar no WhatsApp: ${listing.property.title}`}
           >
@@ -779,17 +770,14 @@ export const demandPanelRoutes: FastifyPluginAsyncTypebox<DemandPanelOptions> = 
       const url = `${base}/${demand.id}`;
       const phone = normalizeWhatsapp(demand.clientContact);
       const hello = greeting(demand, identity.name);
-      const sendUrl = (listing: PublicListing) => {
-        // `listing` só traz a oferta que combina: com a outra também no ar, o link abre esta.
-        const link = new URL(shortLink(origin(request), listing, "wa"));
-        link.searchParams.set("finalidade", demand.purpose);
-        return chatUrl(
-          phone,
-          `${hello} Este imóvel combina com o que você procura: ${listing.property.title}. ${link.href}`,
-        );
-      };
+      const sender = { siteName: identity.name, origin: origin(request) };
       const html = (
-        <PanelPage shell={shell} title={clientTitle(demand)} current="demandas">
+        <PanelPage
+          shell={shell}
+          title={clientTitle(demand)}
+          current="demandas"
+          scripts={[assetUrl(COPY_SCRIPT)]}
+        >
           <PanelHead title={clientTitle(demand)} back={{ href: base, label: "Demandas" }} />
           <Notice notice={noticeFor(NOTICES, request.query.aviso)} />
           <section class="box stack lead-detail" aria-label="Demanda">
@@ -824,6 +812,14 @@ export const demandPanelRoutes: FastifyPluginAsyncTypebox<DemandPanelOptions> = 
                 <dt>Preço</dt>
                 <dd safe>{priceRangeText(demand)}</dd>
               </div>
+              {minimumsText(demand) ? (
+                <div>
+                  <dt>No mínimo</dt>
+                  <dd safe>{minimumsText(demand)}</dd>
+                </div>
+              ) : (
+                ""
+              )}
               {demand.clientContact ? (
                 <div>
                   <dt>Contato</dt>
@@ -863,7 +859,9 @@ export const demandPanelRoutes: FastifyPluginAsyncTypebox<DemandPanelOptions> = 
                 ""
               ) : (
                 <ul class="box prop-list">
-                  {matches.items.map((listing) => matchRow(listing, sendUrl(listing)))}
+                  {matches.items.map((listing) =>
+                    matchRow(listing, phone, matchMessage(demand, listing, sender)),
+                  )}
                 </ul>
               )}
               <Pagination
@@ -881,6 +879,60 @@ export const demandPanelRoutes: FastifyPluginAsyncTypebox<DemandPanelOptions> = 
       return send(reply, await html);
     },
   );
+
+  // Para onde vão o aviso no celular e o cartão do Início (#492).
+  app.get("/combinam/:propertyId", { schema: { params: MatchParams } }, async (request, reply) => {
+    const actor = catalogActorOf(request);
+    const { propertyId } = request.params;
+    const [identity, responsible, visible, offers] = await Promise.all([
+      site.identity(),
+      listResponsibleDemands(db, actor),
+      listDemands(db, actor, "active"),
+      listPublishedOffers(db, { propertyId }),
+    ]);
+    // A contagem é a do aviso: as demandas pelas quais a pessoa responde.
+    const matches = matchingDemands(responsible, offers);
+    const others = matchingDemands(visible, offers).length - matches.length;
+    const title = offers[0]?.property.title;
+    const shell = panelShell(request, reply, identity.name);
+    const html = (
+      <PanelPage
+        shell={shell}
+        title="Demandas que combinam"
+        current="demandas"
+        scripts={[assetUrl(COPY_SCRIPT)]}
+      >
+        <PanelHead title="Demandas que combinam" back={{ href: base, label: "Demandas" }} />
+        {title ? (
+          <p class="t2">
+            <a href={`/imoveis/${propertyId}`} safe>
+              {title}
+            </a>
+          </p>
+        ) : (
+          <p>Este imóvel não está no ar.</p>
+        )}
+        {title && matches.length === 0 ? <p>Nenhuma demanda sua combina com este imóvel.</p> : ""}
+        {matches.length > 0 ? (
+          <MatchingDemandList matches={matches} siteName={identity.name} origin={origin(request)} />
+        ) : (
+          ""
+        )}
+        {others > 0 ? (
+          <p>
+            <a href={`/painel/imoveis/${propertyId}#quem-procura`} safe>
+              {others === 1
+                ? "Ver no imóvel a outra demanda que também combina"
+                : `Ver no imóvel as outras ${others} demandas que também combinam`}
+            </a>
+          </p>
+        ) : (
+          ""
+        )}
+      </PanelPage>
+    );
+    return send(reply, await html);
+  });
 
   app.get("/:demandId/editar", { schema: { params: DemandParams } }, async (request, reply) => {
     const demand = await findDemand(db, catalogActorOf(request), request.params.demandId);

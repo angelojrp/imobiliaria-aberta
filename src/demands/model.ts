@@ -58,6 +58,11 @@ export interface Demand {
   /** Faixa de preço em centavos (venda: total; aluguel: por mês; temporada: diária); null = sem limite. */
   minPriceCents: number | null;
   maxPriceCents: number | null;
+  /** Mínimos opcionais (#492); null = não restringe. Não saem na ShareableDemand. */
+  minBedrooms: number | null;
+  minParkingSpaces: number | null;
+  /** Área em m²: do terreno em terreno e rural, construída nos demais. */
+  minArea: number | null;
   clientName: string;
   clientContact: string;
   notes: string;

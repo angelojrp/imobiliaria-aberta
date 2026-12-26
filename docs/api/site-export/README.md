@@ -64,5 +64,6 @@ Na importação:
 | 1.4 | `shareWithAgents` em cada oferta, opcional; ausente vale liberada (#30). |
 | 1.5 | Finalidade `seasonal` (temporada) na oferta e na demanda, e `maxGuests`, `minNights`, `cleaningFeeCents` e `seasonalRules` em cada oferta, opcionais (#241). Uma instalação anterior à 1.5 pula o imóvel com oferta de temporada e a demanda de temporada. |
 | 1.6 | `terms` em `data.json` e `counts.terms` no manifest, opcionais: as versões dos textos de autorização e de privacidade (#482). |
+| 1.7 | `minBedrooms`, `minParkingSpaces` e `minArea` em cada demanda, opcionais (#492). Uma instalação anterior importa a demanda sem os mínimos. |
 
 Um campo novo e opcional sobe o MINOR; a instalação ignora os campos que não conhece. Tirar um campo ou mudar o tipo ou o sentido dele sobe o MAJOR, e a instalação mais antiga recusa o pacote.

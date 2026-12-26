@@ -20,7 +20,9 @@ import {
   findProperty,
   listPortalOffers,
   listProperties,
+  listPublishedOffers,
   type PropertyWithOffers,
+  type PublicOffer,
   propertyLocation,
   publishOffer,
   setOfferAvailability,
@@ -87,6 +89,9 @@ import {
 } from "../../catalog/places.js";
 import type { Database } from "../../db/client.js";
 import type { Role } from "../../db/schema.js";
+import { sendDemandMatchAlert } from "../../demands/alerts.js";
+import { type DemandListItem, listDemands } from "../../demands/demands.js";
+import { type DemandMatch, matchingDemands } from "../../demands/matches.js";
 import { destinationsOfOffers } from "../../destinations/overview.js";
 import { listConnections } from "../../marketplace/credentials.js";
 import type { MediaStorage } from "../../media/storage.js";
@@ -106,6 +111,7 @@ import {
   MediaFields,
   type PlaceOptions,
 } from "../../views/catalog.js";
+import { PropertyDemandsSection } from "../../views/demand-matches.js";
 import {
   CsrfField,
   err,
@@ -344,6 +350,12 @@ interface TabState {
   form?: { values: FormValues; errors: FieldErrors };
   /** Mensagens do envio de fotos que falhou. */
   photoErrors?: string[];
+  /** Quem procura algo assim (#492), no Resumo do imóvel no ar. */
+  demands?: {
+    matches: DemandMatch<DemandListItem, PublicOffer>[];
+    siteName: string;
+    origin: string;
+  };
 }
 
 /** Filtros da lista de imóveis por situação das ofertas. */
@@ -850,7 +862,7 @@ export const catalogRoutes: FastifyPluginAsyncTypebox<CatalogOptions> = async (
       actor: CatalogActor,
     ) => Promise<JSX.Element>
   > = {
-    resumo: async (property, shell) => {
+    resumo: async (property, shell, state) => {
       const [photos, team, destinations, posts] = await Promise.all([
         listPhotos(db, property.id),
         listTeam(db),
@@ -869,6 +881,11 @@ export const catalogRoutes: FastifyPluginAsyncTypebox<CatalogOptions> = async (
           posts={posts}
         >
           <ResponsibleSection property={property} team={team} role={shell.role} csrf={shell.csrf} />
+          {state.demands ? (
+            <PropertyDemandsSection {...state.demands} own={shell.role === "broker"} />
+          ) : (
+            ""
+          )}
         </SummaryTab>
       );
     },
@@ -1034,9 +1051,17 @@ export const catalogRoutes: FastifyPluginAsyncTypebox<CatalogOptions> = async (
   };
 
   const TAB_SCRIPTS: Partial<Record<PropertyTab, string[]>> = {
+    resumo: [assetUrl(COPY_SCRIPT)],
     fotos: PHOTO_SCRIPTS,
     localizacao: CITY_SCRIPTS,
     proprietario: [assetUrl(COPY_SCRIPT)],
+  };
+
+  /** As demandas que o ator pode ver e que as ofertas no ar do imóvel atendem (#492). */
+  const matchesOfProperty = async (actor: CatalogActor, propertyId: string) => {
+    const demands = await listDemands(db, actor, "active");
+    if (demands.length === 0) return [];
+    return matchingDemands(demands, await listPublishedOffers(db, { propertyId }));
   };
 
   /** Mostra uma aba; com `state`, o formulário dela que falhou volta preenchido. */
@@ -1050,11 +1075,35 @@ export const catalogRoutes: FastifyPluginAsyncTypebox<CatalogOptions> = async (
     const property = await findProperty(db, id);
     if (!property) return notFound(reply);
     const shell = await shellOf(reply);
+    const actor = catalogActorOf(reply.request);
+    // Quem procura algo assim (#492): só no Resumo e com o imóvel no ar.
+    const demandMatches =
+      tab === "resumo" && property.offers.some(isOnAir)
+        ? await matchesOfProperty(actor, id)
+        : undefined;
+    // Logo depois de publicar, o aviso diz quantas demandas combinam.
+    const published = NOTICES["oferta-publicada"];
+    const count = demandMatches?.length ?? 0;
+    const notice =
+      state.notice === published && published && count > 0
+        ? ok(
+            `${published.text} ${count === 1 ? "1 demanda combina" : `${count} demandas combinam`} com este imóvel.`,
+          )
+        : state.notice;
     const safeContent = await tabContent[tab](
       property,
       shell,
-      state,
-      catalogActorOf(reply.request),
+      demandMatches
+        ? {
+            ...state,
+            demands: {
+              matches: demandMatches,
+              siteName: await siteName(),
+              origin: baseUrl || `${reply.request.protocol}://${reply.request.host}`,
+            },
+          }
+        : state,
+      actor,
     );
     const html = await (
       <PanelPage
@@ -1080,7 +1129,7 @@ export const catalogRoutes: FastifyPluginAsyncTypebox<CatalogOptions> = async (
           )}
         </PanelHead>
         <PropertyTabs id={property.id} current={tab} />
-        <Notice notice={state.notice} />
+        <Notice notice={notice} />
         {property.place ? (
           ""
         ) : (
@@ -1303,6 +1352,9 @@ export const catalogRoutes: FastifyPluginAsyncTypebox<CatalogOptions> = async (
           const { name } = error as { name?: string };
           request.log.warn({ name }, "redes sociais: postagem não preparada");
         });
+        // Aviso aos responsáveis pelas demandas compatíveis (#492), depois da resposta.
+        const { backgroundTasks, push } = request.server;
+        backgroundTasks.run(() => sendDemandMatchAlert({ db, push, log: request.log }, offerId));
       }
       return reply.redirect(
         summaryUrl(id, result === "changed" ? "oferta-publicada" : "ja-publicada"),

@@ -865,6 +865,10 @@ class Importer {
           neighborhoodId,
           minPrice: money(demand.minPriceCents),
           maxPrice: money(demand.maxPriceCents),
+          minBedrooms: String(demand.minBedrooms ?? ""),
+          minParkingSpaces: String(demand.minParkingSpaces ?? ""),
+          // Uma casa decimal, como a coluna guarda.
+          minArea: demand.minArea == null ? "" : String(Math.round(demand.minArea * 10) / 10),
           clientName: demand.clientName,
           clientContact: demand.clientContact,
           notes: demand.notes,
