@@ -982,7 +982,7 @@ Implementada nas issues #416 (contrato), #417 (endereço público) e #418 (opç�
 
 ## 8.14. Postagem nas redes sociais ([ADR-028](../../docs/adr/adr-028-postagem-nas-redes-por-integrador.md))
 
-A regra normativa está em `social_posting` do blueprint. A ligação e a guarda da chave (#464), a aprovação e o envio (#465) estão prontos, assim como o contrato público para outros serviços (#466, [especificação](../../docs/api/social-integrator/README.md)).
+A regra normativa está em `social_posting` do blueprint. A ligação e a guarda da chave (#464), a aprovação e o envio (#465) estão prontos, assim como o contrato público para outros serviços (#466, [especificação](../../docs/api/social-integrator/README.md)) e o envio em duas etapas (#470).
 
 | Peça | Onde |
 | --- | --- |
@@ -997,7 +997,7 @@ A regra normativa está em `social_posting` do blueprint. A ligação e a guarda
 | Envio, novas tentativas e consultas (`createDelivery`, `SocialPostDispatcher`, em `app.socialPosts`) | [`src/social/delivery.ts`](../../src/social/delivery.ts) |
 | Estados e prazos | [`src/social/model.ts`](../../src/social/model.ts) |
 | Tela da postagem (`/painel/redes-sociais/postagens/:id`), Início, Resumo do imóvel e Divulgar | [`src/routes/panel/social-posts.tsx`](../../src/routes/panel/social-posts.tsx), [`src/views/social-post.tsx`](../../src/views/social-post.tsx) e [`src/views/social-post-status.tsx`](../../src/views/social-post-status.tsx) |
-| Testes, com um integrador simulado | [`test/social-connection.test.ts`](../../test/social-connection.test.ts) e [`test/social-posts.test.ts`](../../test/social-posts.test.ts); serviço compatível e verificador, com o [serviço de exemplo](../../docs/api/social-integrator/examples/service.mjs), em [`test/social-compatible.test.ts`](../../test/social-compatible.test.ts) |
+| Testes, com um integrador simulado | [`test/social-connection.test.ts`](../../test/social-connection.test.ts) e [`test/social-posts.test.ts`](../../test/social-posts.test.ts); serviço compatível e verificador, com o [serviço de exemplo](../../docs/api/social-integrator/examples/service.mjs), em [`test/social-compatible.test.ts`](../../test/social-compatible.test.ts); envio em duas etapas, com falha em cada uma, em `test/social-*-posts.test.ts` |
 
 | Termo | Significado |
 | --- | --- |
@@ -1017,10 +1017,15 @@ A regra normativa está em `social_posting` do blueprint. A ligação e a guarda
 - **Faça:** chame a API só por `safeFetchJson` (ou outra função de `src/net/safe-fetch.ts`), no endereço fixo do adaptador ou na origem que o dono autorizou, e converta a falha em `IntegratorError`. Use `unavailable` para tudo o que não prova nada sobre a chave: ele não muda a situação gravada.
 - **Faça:** grave a ligação por troca condicional do valor lido (`swap`): desligar no meio de uma conferência não pode recriar a chave.
 - **Faça:** confira a chave só com leituras. Nada é criado no integrador para testar uma permissão.
+- **Faça:** marque em `SocialAccount.blocker` a conta que o integrador não publica sozinho (pessoal ou bloqueada). A escolha a mostra sem deixar marcar.
+- **Faça:** ponha em `notes` do adaptador as restrições só daquele serviço. As que valem para todos ficam em `SocialTerms`.
 - **Faça:** guarde a postagem na instalação até o dono tocar em **Aprovar e postar**. As fotos também só saem depois disso.
 - **Faça:** exija a aprovação gravada dentro da função que chama o integrador, e não só na rota. A chave permite publicar sem aprovação.
 - **Faça:** confira no servidor o resumo da prévia aprovada, como em `previewDigest` da [lista pública](#813-lista-pública-de-imobiliárias-adr-025).
 - **Faça:** grave o identificador do pedido e o corpo exato antes de enviar, e repita os dois em cada tentativa. O integrador pode comparar o corpo byte a byte, então não o monte de novo.
+- **Faça:** se o integrador não aceita um identificador do pedido, envie em duas etapas (ADR-028, item 4): no adaptador, `createPost` só cria o rascunho, e `publishPost` o publica. `delivery.ts` grava o id entre as duas, registra o pedido antes de ele sair e consulta a situação antes de repetir.
+- **Faça:** conte a legenda como o serviço conta, em `captionLength`, se quebras de linha ou emojis valerem mais de um caractere.
+- **Faça:** use `limit-reached` quando o serviço disser que o limite do plano acabou, e `unavailable` quando a resposta não disser se o pedido foi atendido.
 - **Faça:** pare as tentativas automáticas antes de vencer a proteção contra duplicação do integrador (`RESEND_LIMIT_MS`).
 - **Faça:** depois que o pedido que publica saiu uma vez, trate qualquer recusa ou falta de resposta como não confirmada. `failed` afirma que nada saiu.
 - **Faça:** leve `attemptOf` no formulário de toda decisão sobre uma tentativa. Sem ele, uma aba antiga aprova de novo e publica em duplicidade.
@@ -1030,6 +1035,7 @@ A regra normativa está em `social_posting` do blueprint. A ligação e a guarda
 - **Faça:** mude o contrato público por `contract.ts`, rode `npm run social-integrator:schema` e atualize o guia, os exemplos e o verificador. Campo opcional numa resposta mantém a versão; o resto abre outra.
 - **Faça:** leia o integrador ligado por `connection.view()`. `connection.find` só conhece a lista e não acha um serviço compatível.
 - **Faça:** teste com um integrador simulado, sem chamar o serviço real.
+- **Não faça:** copie para o repositório esquema, documentação, exemplos, SDK ou respostas reais da API de um integrador sem licença que o permita, nem lance uma versão com um adaptador que tenha dúvida aberta nos termos (ADR-028, itens 2 e 7).
 - **Não faça:** cite o nome de um integrador fora da tela, da pasta do adaptador e dos testes dele.
 - **Não faça:** aceite o endereço de um serviço compatível pela URL do painel. Ele só vem do formulário, para um link de terceiro não o preencher.
 - **Não faça:** mostre a chave, grave-a no log ou a inclua na exportação. O log também não leva a legenda.

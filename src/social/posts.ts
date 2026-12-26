@@ -136,7 +136,8 @@ export interface SocialPostsOptions {
 /** Onde a postagem sairia agora, ou null sem Instagram escolhido. */
 export function targetOf(view: ConnectionView | null): PostTarget | null {
   if (!view?.account) return null;
-  return { integrator: view.integrator.id, account: view.account, limits: view.limits };
+  const { id, captionLength } = view.integrator;
+  return { integrator: id, account: view.account, limits: view.limits, captionLength };
 }
 
 /** Avisa os donos no celular. O texto só leva o título público do anúncio. */

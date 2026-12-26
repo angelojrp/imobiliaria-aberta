@@ -15,7 +15,7 @@ import {
 } from "../media/variants.js";
 import { shareTexts } from "../share/texts.js";
 import type { ChosenAccount } from "./connection.js";
-import type { PostLimits } from "./integrator.js";
+import type { Integrator, PostLimits } from "./integrator.js";
 import { MAX_POST_PHOTOS } from "./model.js";
 
 /**
@@ -33,6 +33,8 @@ export interface PostTarget {
   integrator: string;
   account: ChosenAccount;
   limits: PostLimits;
+  /** Como o integrador conta a legenda ({@link Integrator.captionLength}). */
+  captionLength?: Integrator["captionLength"];
 }
 
 export interface PostPreview {
@@ -97,7 +99,7 @@ export async function buildPreview(
   db: Database,
   offerId: string,
   baseUrl: string,
-  { integrator, account, limits }: PostTarget,
+  { integrator, account, limits, captionLength = (text) => [...text].length }: PostTarget,
 ): Promise<PostPreview | null> {
   const listing = await findOfferListing(db, offerId);
   if (!listing) return null;
@@ -131,7 +133,7 @@ export async function buildPreview(
     problem:
       photos.length === 0
         ? "no-photos"
-        : [...caption].length > limits.captionMax
+        : captionLength(caption) > limits.captionMax
           ? "caption-too-long"
           : null,
     digest,
