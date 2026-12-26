@@ -3,6 +3,7 @@ import { and, eq, isNotNull, isNull, lte, or } from "drizzle-orm";
 import type { BackgroundTasks } from "../contacts/background.js";
 import { offers, properties, socialPosts } from "../db/schema.js";
 import { type NoticeTimers, realTimers } from "../marketplace/notices.js";
+import { type TaskGuard, unguarded } from "../tasks/runs.js";
 import { isConnectionError, SendRefused } from "./connection.js";
 import { IntegratorError, type PhotoState } from "./integrator.js";
 import {
@@ -315,7 +316,7 @@ export function createDelivery(options: DeliveryOptions, stopped: () => boolean 
 
   return {
     /** Avança as postagens vencidas, uma por vez: o integrador limita os envios por minuto. */
-    async deliverDue(): Promise<void> {
+    async deliverDue(onFailure: (error: unknown) => void = () => undefined): Promise<void> {
       const rows = await db
         .select({ id: socialPosts.id })
         .from(socialPosts)
@@ -329,6 +330,7 @@ export function createDelivery(options: DeliveryOptions, stopped: () => boolean 
           // Só o tipo do erro: a mensagem do banco levaria a legenda.
           const { name, cause } = error as { name?: string; cause?: { code?: string } };
           log.warn({ post: id, name, code: cause?.code }, "redes sociais: envio interrompido");
+          onFailure(cause?.code ?? name);
         }
       }
     },
@@ -350,6 +352,8 @@ export function createDelivery(options: DeliveryOptions, stopped: () => boolean 
 export interface DispatcherOptions {
   timers?: NoticeTimers;
   background?: BackgroundTasks;
+  /** Resultado da tarefa (#502); a reserva de cada postagem continua aqui. */
+  guard?: TaskGuard;
 }
 
 /**
@@ -391,7 +395,9 @@ export class SocialPostDispatcher {
     if (this.closed || this.running) return;
     if (!this.awake && this.now().getTime() < this.nextCheckAt) return;
     this.awake = false;
-    const round = this.round()
+    const guard = this.options.guard ?? unguarded;
+    const round = guard(this.now(), (run) => this.round(run.fail))
+      .then(() => undefined)
       .catch((error: unknown) => {
         const { name } = error as { name?: string };
         this.deps.log.warn({ name }, "redes sociais: falha ao procurar postagens a enviar");
@@ -406,8 +412,8 @@ export class SocialPostDispatcher {
     this.options.background?.run(() => round);
   }
 
-  private async round(): Promise<void> {
-    await this.delivery.deliverDue();
+  private async round(onFailure: (error: unknown) => void): Promise<void> {
+    await this.delivery.deliverDue(onFailure);
     this.schedule(await this.delivery.nextDue());
   }
 

@@ -4,7 +4,7 @@
 - **Data:** 2026-11-28
 - **Deciders:** angelojrp (dono do produto)
 - **Escopo:** transversal
-- **Relacionado:** [ADR-001](adr-001-instalacao-individual.md), [ADR-003](adr-003-autenticacao-do-painel.md), issues [#9](https://github.com/angelojrp/imobiliaria-aberta/issues/9), [#35](https://github.com/angelojrp/imobiliaria-aberta/issues/35), [#105](https://github.com/angelojrp/imobiliaria-aberta/issues/105) e [#448](https://github.com/angelojrp/imobiliaria-aberta/issues/448), [blueprint-backend.yaml](../../architecture/blueprint/blueprint-backend.yaml), [blueprint-infra.yaml](../../architecture/blueprint/blueprint-infra.yaml)
+- **Relacionado:** [ADR-001](adr-001-instalacao-individual.md), [ADR-003](adr-003-autenticacao-do-painel.md), issues [#502](https://github.com/angelojrp/imobiliaria-aberta/issues/502), [#9](https://github.com/angelojrp/imobiliaria-aberta/issues/9), [#35](https://github.com/angelojrp/imobiliaria-aberta/issues/35), [#105](https://github.com/angelojrp/imobiliaria-aberta/issues/105) e [#448](https://github.com/angelojrp/imobiliaria-aberta/issues/448), [blueprint-backend.yaml](../../architecture/blueprint/blueprint-backend.yaml), [blueprint-infra.yaml](../../architecture/blueprint/blueprint-infra.yaml)
 
 ---
 
@@ -52,6 +52,19 @@ O **serviço compatível com S3** entrou na issue [#448](https://github.com/ange
 ### 4. Ferramentas
 
 Vitest com `fastify.inject()` para testes, Biome para lint e formatação, e Docker Compose com `make verify` no ambiente local e no CI.
+
+### 5. Tarefas periódicas (revisão de 2026-12-26)
+
+A hospedagem compartilhada não garante tarefa agendada, então o que é periódico roda **quando alguém acessa o site**, depois da resposta. A issue [#502](https://github.com/angelojrp/imobiliaria-aberta/issues/502) acrescenta um **disparo externo opcional**, para as tarefas que precisam sair mesmo num dia sem visitas. Antes, um cron chamando uma rota protegida tinha sido descartado, por exigir um segredo e um passo a mais na instalação. Como opção ligada pelo painel, ele não pesa em quem não o usa.
+
+- **O acesso continua como reserva.** Sem chave gerada, o endereço responde 404 e nada muda. Nenhum recurso pode depender do disparo externo para funcionar: ele só melhora a pontualidade.
+- **Endereço:** `POST /tarefas/executar`, com a chave no cabeçalho `Authorization: Bearer`, nunca na URL. O dono gera, troca e apaga a chave em `/painel/tarefas`. Ela tem 256 bits, aparece uma única vez e fica no banco como SHA-256, fora da exportação.
+- **Recusa única:** sem chave, com a chave errada ou num site sem chave gerada, a resposta é o mesmo 404 vazio. As recusas têm limite por IP. A chave certa é conferida antes e tem limite próprio, porque sem `TRUST_PROXY` todos chegam com o mesmo IP.
+- **Resposta mínima:** só `{"ran": true}` ou `{"ran": false}` (o disparo anterior ainda não acabou). A falha de uma tarefa aparece na tela e no log.
+- **Registro único** (`src/tasks/`): cada tarefa declara nome e intervalo e é idempotente. O acesso e o disparo externo passam pelas mesmas funções, com uma trava por tarefa no banco.
+- **Quem agenda é de fora:** o agendador da hospedagem, o serviço opcional `scheduler` do `docker-compose.yml` ou um serviço de chamadas periódicas ([guia](../guides/scheduled-tasks.md)). A aplicação não ganha fila nem processo em segundo plano. O intervalo recomendado é de 5 minutos.
+
+O disparo da restauração do site de demonstração ([ADR-017](adr-017-site-de-demonstracao.md)) continua separado, com outra chave e só com `DEMO_MODE`. O wizard ainda não configura o agendador da hospedagem.
 
 ---
 

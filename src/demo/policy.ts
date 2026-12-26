@@ -163,6 +163,11 @@ export const DEMO_CLOSED_WRITES: Readonly<Record<string, string>> = {
   "POST /painel/redes-sociais/postagens/:id/consultar": "serviço externo",
   "POST /painel/redes-sociais/postagens/:id/tratada": "serviço externo",
   "POST /painel/redes-sociais/desligar": "serviço externo",
+  // Disparo externo das tarefas (#502): a demonstração tem o próprio (/demonstracao/restaurar).
+  "POST /tarefas/executar": "chave secreta",
+  "POST /painel/tarefas/chave": "chave secreta",
+  "POST /painel/tarefas/chave/:id/trocar": "chave secreta",
+  "POST /painel/tarefas/desligar": "chave secreta",
   // Endereços secretos: a agenda do celular e o relatório ao proprietário.
   "POST /painel/agenda/assinatura": "endereço secreto",
   "POST /painel/agenda/assinatura/trocar": "endereço secreto",

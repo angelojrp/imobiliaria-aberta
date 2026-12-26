@@ -274,6 +274,7 @@ Se o navegador não aceitar passkey, a página explica o que fazer. Você contin
 - Sem e-mail de envio, o painel mostra ao dono o aviso "E-mail de envio não configurado: o cliente não recebe confirmação, o corretor não recebe aviso e o link de acesso não sai". Para tirar o aviso, configure o e-mail em **Painel → Configurações → E-mails e avisos**, como descrito na etapa 7. Vale na hora, sem reiniciar. Com o e-mail configurado, você pode entrar num aparelho novo pelo link de acesso e cadastrar a passkey dele.
 - Se você trocar o `AUTH_SECRET`, a senha do e-mail de envio gravada pelo painel deixa de ser lida: o site para de enviar e-mail, e o painel pede a senha de novo em **Painel → Configurações → E-mails e avisos**.
 - Confira se o backup diário da hospedagem inclui o banco e a pasta de `MEDIA_DIR`. Com as mídias no S3, o backup delas é feito no serviço ([mídias no S3](#mídias-num-serviço-compatível-com-s3)).
+- Opcional: para o resumo semanal e as outras tarefas saírem na hora certa mesmo num dia sem visitas, [agende as tarefas](scheduled-tasks.md) em **Painel → Configurações → Tarefas agendadas**. Sem isso, elas rodam quando alguém acessa o site.
 - O rodapé do painel mostra a versão instalada, e o painel avisa quando há versão nova. Para atualizar, siga o [roteiro de atualização](updating.md).
 
 ## Problemas comuns

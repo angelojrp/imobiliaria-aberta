@@ -74,6 +74,7 @@ import { settingsPanelRoutes } from "./settings.js";
 import { siteRoutes } from "./site.js";
 import { socialPanelRoutes } from "./social.js";
 import { statsPanelRoutes } from "./stats.js";
+import { taskPanelRoutes } from "./tasks.js";
 import { teamPanelRoutes } from "./team.js";
 import { cleanUploads, saveToDisk } from "./upload.js";
 import { userRoutes } from "./users.js";
@@ -530,6 +531,7 @@ export async function panelRoutes(app: FastifyInstance, opts: PanelOptions): Pro
     posts: socialPosts,
     prefix: "/redes-sociais",
   });
+  await app.register(taskPanelRoutes, { db, site, baseUrl, tasks: app.tasks, prefix: "/tarefas" });
   await app.register(googlePanelRoutes, { db, site, baseUrl, prefix: "/google" });
   await app.register(destinationPanelRoutes, {
     db,

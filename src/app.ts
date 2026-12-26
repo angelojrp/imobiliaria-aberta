@@ -69,6 +69,7 @@ import { portalFeedRoutes } from "./routes/portal-feed.js";
 import { privacyRoutes } from "./routes/privacy.js";
 import { installableRoutes } from "./routes/pwa.js";
 import { seoRoutes } from "./routes/seo.js";
+import { taskRoutes } from "./routes/tasks.js";
 import { teamRoutes } from "./routes/team.js";
 import { themeRoutes } from "./routes/theme.js";
 import { webMcpRoutes } from "./routes/webmcp.js";
@@ -77,6 +78,9 @@ import { createSocialConnection } from "./social/connection.js";
 import { SocialPostDispatcher } from "./social/delivery.js";
 import { createCompatibleServices, createIntegrators } from "./social/integrators/index.js";
 import { createSocialPosts } from "./social/posts.js";
+import type { TaskId } from "./tasks/model.js";
+import { TaskRegistry } from "./tasks/registry.js";
+import { createTaskGuard } from "./tasks/runs.js";
 import { createUpdateChecker } from "./updates/releases.js";
 
 export interface AppDeps {
@@ -191,6 +195,8 @@ declare module "fastify" {
     photoVariants: VariantPregenerator;
     /** Avisos no celular pela notificação do navegador (#234, ADR-022). */
     push: PushService;
+    /** Tarefas periódicas ligadas nesta instalação (#502). */
+    tasks: TaskRegistry;
   }
 }
 
@@ -361,12 +367,20 @@ export async function buildApp(
   // releitura do endereço do assistente (#302), e o status da aprovação (#332).
   const fetchClientDocument = clientDocumentFetcher(safeFetch, production);
   const fetchStatus = statusFetcher(safeFetch, production);
-  const scheduler = createRetentionScheduler({ db, log: app.log });
+  // Registro das tarefas periódicas (#502): o acesso ao site e o disparo externo
+  // começam por ele. Cada tarefa entra abaixo, junto do que ela precisa.
+  const tasks = new TaskRegistry(app.log);
+  app.decorate("tasks", tasks);
+  const taskGuard = (id: TaskId) => createTaskGuard({ db, log: app.log, id });
+  const scheduler = createRetentionScheduler({ db, log: app.log, guard: taskGuard("retention") });
   app.decorate("retention", scheduler);
   if (retention && !maintenance) {
-    app.addHook("onResponse", async () => {
-      scheduler.maybeRun();
+    tasks.register({
+      id: "retention",
+      trigger: () => scheduler.maybeRun(),
+      idle: () => scheduler.idle(),
     });
+    app.addHook("onClose", async () => scheduler.idle());
   }
 
   await app.register(healthRoutes, { db });
@@ -402,13 +416,20 @@ export async function buildApp(
           url: config.AGENCY_DIRECTORY_URL,
           origins: directoryTargets,
           log: app.log,
+          guard: taskGuard("agency-directory"),
           ...(typeof agencyDirectoryDeps === "object" ? { now: agencyDirectoryDeps.clock } : {}),
           ...(fetch ? { fetch } : {}),
         })
       : null;
   app.decorate("agencyDirectory", directory);
   if (directory) {
-    if (agencyDirectoryDeps) app.addHook("onResponse", async () => directory.trigger());
+    if (agencyDirectoryDeps) {
+      tasks.register({
+        id: "agency-directory",
+        trigger: () => directory.trigger(),
+        idle: () => directory.idle(),
+      });
+    }
     app.addHook("onClose", async () => directory.idle());
   }
   await app.register(listingRoutes, {
@@ -470,6 +491,8 @@ export async function buildApp(
   });
   await app.register(teamRoutes, { db, site, storage });
   await app.register(contactRoutes, { db, site });
+  // Disparo externo das tarefas periódicas (#502): 404 até o dono gerar a chave.
+  await app.register(taskRoutes, { db, tasks });
   await app.register(themeRoutes, { site });
   await app.register(assetRoutes);
   await app.register(publicPhotoRoutes, { db, storage });
@@ -498,13 +521,18 @@ export async function buildApp(
     url: maintenance || config.DEMO_MODE ? "" : config.STATS_URL,
     installMethod: parseInstallMethod(config.INSTALL_METHOD),
     log: app.log,
+    guard: taskGuard("install-stats"),
     ...(typeof installStatsDeps === "object" ? { now: installStatsDeps.clock } : {}),
     ...(fetch ? { fetch } : {}),
   });
   app.decorate("installStats", stats);
   if (installStatsDeps && stats.enabled) {
     // Primeiro acesso da semana a qualquer página, depois da resposta.
-    app.addHook("onResponse", async () => stats.trigger());
+    tasks.register({
+      id: "install-stats",
+      trigger: () => stats.trigger(),
+      idle: () => stats.idle(),
+    });
   }
   app.addHook("onClose", async () => stats.idle());
   await app.register(installerRoutes, {
@@ -573,6 +601,7 @@ export async function buildApp(
           {
             ...(postOptions.timers ? { timers: postOptions.timers } : {}),
             background: backgroundTasks,
+            guard: taskGuard("social-posts"),
           },
         )
       : null;
@@ -584,7 +613,11 @@ export async function buildApp(
   });
   app.decorate("socialPosts", postDispatcher);
   if (postDispatcher) {
-    app.addHook("onResponse", async () => postDispatcher.trigger());
+    tasks.register({
+      id: "social-posts",
+      trigger: () => postDispatcher.trigger(),
+      idle: () => postDispatcher.idle(),
+    });
     // Postagem aprovada antes de reiniciar: a primeira rodada continua do ponto gravado.
     app.addHook("onReady", async () => postDispatcher.trigger());
     app.addHook("onClose", async () => postDispatcher.close());
@@ -628,11 +661,16 @@ export async function buildApp(
       ? new WeeklyDigestScheduler(
           { db, mailer: appMailer, site, baseUrl: config.BASE_URL, log: app.log, news },
           typeof weeklyDigest === "object" ? weeklyDigest.clock : undefined,
+          taskGuard("weekly-digest"),
         )
       : null;
   app.decorate("weeklyDigest", digest);
   if (digest) {
-    app.addHook("onResponse", async () => digest.trigger());
+    tasks.register({
+      id: "weekly-digest",
+      trigger: () => digest.trigger(),
+      idle: () => digest.idle(),
+    });
     app.addHook("onClose", async () => digest.idle());
   }
 
@@ -651,13 +689,18 @@ export async function buildApp(
             baseUrl: config.BASE_URL,
           },
           typeof alertDispatch === "object" ? alertDispatch.clock : undefined,
+          taskGuard("alerts"),
         )
       : null;
   app.decorate("alertDispatcher", alerts);
   if (alerts) {
     app.addHook("onResponse", async (request) => {
       if (request.method === "POST" && request.url.startsWith("/painel")) alerts.touch();
-      alerts.trigger();
+    });
+    tasks.register({
+      id: "alerts",
+      trigger: () => alerts.trigger(),
+      idle: () => alerts.idle(),
     });
     app.addHook("onClose", async () => alerts.idle());
   }
@@ -679,6 +722,7 @@ export async function buildApp(
             ...(noticeOptions.clock ? { clock: noticeOptions.clock } : {}),
             ...(noticeOptions.timers ? { timers: noticeOptions.timers } : {}),
             background: backgroundTasks,
+            guard: taskGuard("marketplace-notices"),
           },
         )
       : null;
@@ -692,12 +736,20 @@ export async function buildApp(
       ) {
         notices.touch();
       }
-      notices.trigger();
+    });
+    tasks.register({
+      id: "marketplace-notices",
+      trigger: () => notices.trigger(),
+      idle: () => notices.idle(),
     });
     // Pendência que sobrou de antes de reiniciar: a primeira rodada programa o temporizador.
     app.addHook("onReady", async () => notices.trigger());
     app.addHook("onClose", async () => notices.close());
   }
+
+  // Depois dos hooks que marcam o que mudou no painel: o acesso ao site começa as
+  // tarefas que estiverem na hora, sem segurar a resposta e sem cron.
+  app.addHook("onResponse", async () => tasks.trigger());
 
   return app;
 }

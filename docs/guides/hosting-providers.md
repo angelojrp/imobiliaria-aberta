@@ -29,6 +29,8 @@ São os [requisitos de hospedagem](../../README.md#requisitos-de-hospedagem) do 
 - Pelo menos **1 GB de RAM** e **10 GB de disco**, com **backup diário** do banco e dos arquivos.
 - Recomendado: **SMTP autenticado** nas portas 465 ou 587, da própria hospedagem ou de um serviço externo. Sem ele, o site funciona e o dono entra só com passkey.
 
+Não é requisito, mas ajuda: um **agendador** no painel que rode um comando com `curl` a cada 5 minutos, para as [tarefas agendadas](scheduled-tasks.md). Sem ele, as tarefas rodam quando alguém acessa o site.
+
 O corretor instala sem conta no GitHub. Por isso, conectar uma conta do GitHub ao painel não pode ser o único jeito de publicar.
 
 ## Requisitos do modo guiado

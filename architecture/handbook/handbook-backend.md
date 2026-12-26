@@ -41,6 +41,7 @@ src/
   agents/          consultas de agentes de IA por MCP (#30, ADR-018): contrato das ferramentas (contract.ts), consultas (queries.ts), protocolo (mcp.ts) e acesso ligado pelo dono (settings.ts)
   agency-directory/ lista pública de imobiliárias (ADR-025): contrato (contract.ts), aceite do dono (consent.ts), documento público (profile.ts), aviso e situação (sync.ts)
   social/          postagem nas redes sociais por um integrador (ADR-028, #464, #465): interface dos adaptadores (integrator.ts), ligação, chave cifrada, situação e trava da aprovação (connection.ts), prévia (preview.ts), aprovação e consultas (posts.ts), envio (delivery.ts), estados e prazos (model.ts) e um adaptador por pasta em integrators/<id>/
+  tasks/           tarefas periódicas (#502, ADR-002 §5): nomes e intervalos (model.ts), registro único (registry.ts), trava e resultado (runs.ts), chave do disparo externo (trigger-key.ts) e agendador da instalação por Docker (caller.ts)
   portals/         feed VRSync para os portais (#174): endereço com a chave derivada (keys.ts), pendências e XML (vrsync.ts)
   routes/          um plugin por área (health.ts, theme.ts, identity.ts, installer.tsx, login.tsx, photos.ts, panel/, ...)
   views/           componentes TSX compartilhados (layout, formulários)
@@ -302,6 +303,7 @@ Use em toda mudança que envolva autenticação, formulários, upload, dados pes
 - [ ] Segredo de terceiro guardado no banco (ex.: a senha do e-mail de envio) cifrado com `encryptSecret`, em campo só de escrita, nunca devolvido ao HTML nem ao log.
 - [ ] Chave do integrador de redes sociais (#464, ADR-028): decifrada só em `src/social/connection.ts`, enviada só no `Authorization` ao endereço fixo do adaptador ou à origem do serviço compatível que o dono autorizou (#466); a tela, o log e a exportação nunca a levam (teste); telas e ações só do dono, também pelo endereço direto.
 - [ ] Postagem nas redes sociais (#465, ADR-028): nada vai ao integrador sem aprovação gravada, conferida dentro de `connection.sender` a cada chamada (teste em todas as situações); só o dono prepara, vê e aprova; a legenda sai só de `shareTexts`; o log leva o id da postagem e o motivo, nunca a chave, a legenda nem o corpo.
+- [ ] Disparo externo das tarefas (#502): chave só no `Authorization`, guardada como hash e mostrada uma vez; o mesmo 404 vazio sem chave, com a errada ou sem nenhuma gerada; limite nas recusas sem gastar o de quem tem a chave; resposta só com `ran`; chave e mensagem de erro fora do log, da tela e da exportação ([§8.15](#815-tarefas-periódicas-502)).
 - [ ] Pacote de mudança (#459, ADR-027): o verificador roda numa rede interna, sem saída para a internet; relatório e retrato sem valor de campo nem texto de erro do banco (chave primária por `recordLabel`); o pacote nunca leva o `AUTH_SECRET`.
 
 **Upload**
@@ -1034,6 +1036,31 @@ A regra normativa está em `social_posting` do blueprint. A ligação e a guarda
 - **Não faça:** aceite o endereço de um serviço compatível pela URL do painel. Ele só vem do formulário, para um link de terceiro não o preencher.
 - **Não faça:** mostre a chave, grave-a no log ou a inclua na exportação. O log também não leva a legenda.
 - **Não faça:** acrescente calendário, agendamento ou edição de postagem publicada.
+
+---
+
+## 8.15. Tarefas periódicas (#502)
+
+Decisão: [ADR-002 §5](../../docs/adr/adr-002-stack-da-aplicacao.md#5-tarefas-periódicas-revisão-de-2026-12-26). Guia para o dono: [tarefas agendadas](../../docs/guides/scheduled-tasks.md).
+
+O acesso ao site (um hook `onResponse`) e o disparo externo (`POST /tarefas/executar`) chamam o mesmo registro, `app.tasks`. Cada tarefa decide em memória se já está na hora e roda dentro do guarda, que grava a trava, o intervalo e o resultado em `app_settings`.
+
+**Tarefa nova:**
+
+1. Acrescente o nome, o intervalo e `claim: "task"` a `TASKS`, e a chave a `TASK_STATE_KEYS`, em [`src/tasks/model.ts`](../../src/tasks/model.ts).
+2. Escreva a rodada de forma idempotente: reserve no banco o que vai enviar, antes de enviar.
+3. Rode-a dentro de `createTaskGuard`. Ele devolve `null` se rodou ou o momento de tentar de novo, que vira o próximo portão em memória. Chame `run.fail(erro)` para uma parte que falhou sem interromper as outras.
+4. Registre `{ id, trigger, idle }` em `app.tasks`, em [`src/app.ts`](../../src/app.ts).
+
+### Faça / não faça
+
+| Faça | Não faça |
+| --- | --- |
+| Portão em memória antes do guarda | Consultar o banco a cada acesso |
+| `force` quando o dono mudou algo que pede uma rodada já | `force` em toda rodada |
+| Deixar o recurso funcionar só com o acesso | Exigir o disparo externo |
+| Mostrar o código curto da falha | Gravar ou mostrar a mensagem do erro |
+| Um hook `onResponse` só, o do registro | Um hook por tarefa |
 
 ---
 

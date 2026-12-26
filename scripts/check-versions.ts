@@ -20,12 +20,15 @@ const found: Record<string, unknown> = {
   "docker-compose.yml (imagem da aplicação)": composeImageVersion(),
 };
 
-/** Versão da imagem da aplicação no docker-compose.yml, na linha marcada para o release-please. */
+/**
+ * Versão da imagem da aplicação no docker-compose.yml, nas linhas marcadas para o
+ * release-please: a da aplicação e a do agendador, que precisam ser iguais.
+ */
 function composeImageVersion(): string | undefined {
   const compose = readFileSync(resolve(root, "docker-compose.yml"), "utf8");
-  return compose.match(
-    /^\s*image: ghcr\.io\/angelojrp\/imobiliaria-aberta:(\S+) # x-release-please-version$/m,
-  )?.[1];
+  const images = compose.match(/^\s*image: ghcr\.io\/angelojrp\/imobiliaria-aberta:.*$/gm) ?? [];
+  const versions = images.map((line) => line.match(/:(\S+) # x-release-please-version$/)?.[1]);
+  return new Set(versions).size === 1 ? versions[0] : versions.map(String).join(" e ");
 }
 
 const errors: string[] = [];

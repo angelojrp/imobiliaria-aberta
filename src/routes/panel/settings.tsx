@@ -4,6 +4,7 @@ import { DIRECTORY_PANEL_PATH } from "../../views/agency-directory.js";
 import { Icon, type IconName } from "../../views/icons.js";
 import { PanelHead, PanelPage, panelShell } from "../../views/panel.js";
 import { SOCIAL_PANEL_PATH } from "../../views/social.js";
+import { TASKS_PANEL_PATH } from "../../views/tasks.js";
 import { requireOwner } from "./context.js";
 
 /** Ajustes do dono, com uma frase sobre cada destino. */
@@ -55,6 +56,12 @@ const SETTINGS: readonly SettingsItem[] = [
     icon: "instagram",
     label: "Redes sociais",
     text: "Postar os imóveis no Instagram, com a sua aprovação",
+  },
+  {
+    href: TASKS_PANEL_PATH,
+    icon: "clock",
+    label: "Tarefas agendadas",
+    text: "Fazer o site trabalhar na hora certa, mesmo sem visitas",
   },
   {
     href: "/painel/dados",

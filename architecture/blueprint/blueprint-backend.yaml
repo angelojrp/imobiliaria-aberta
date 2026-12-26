@@ -62,6 +62,7 @@ project_structure:
     - "src/pwa/ — painel instalável (ADR-021, #233): manifesto, endereços e versão dos ícones (manifest.ts) e a inicial do nome desenhada em traços para o ícone sem logotipo (initial.ts)"
     - "src/push/ — avisos no celular pela notificação do navegador (ADR-022, #234): VAPID e cifra aes128gcm com node:crypto (webpush.ts), lista fechada de serviços de notificação (endpoints.ts), chaves de envio do site (keys.ts), aparelhos por sessão (devices.ts) e envio (service.ts)"
     - "src/social/ — postagem nas redes sociais por um integrador (ADR-028, #464, #465): interface dos adaptadores (integrator.ts), ligação, chave cifrada, situação e trava da aprovação (connection.ts), prévia (preview.ts), aprovação e consultas (posts.ts), envio (delivery.ts), estados e prazos (model.ts) e um adaptador por pasta em integrators/<id>/"
+    - "src/tasks/ — tarefas periódicas (ADR-002 §5, #502): nomes, intervalos e endereço (model.ts), registro único (registry.ts), trava e resultado por tarefa (runs.ts), chave do disparo externo (trigger-key.ts) e o agendador da instalação por Docker (caller.ts)"
     - "src/agents/ — consultas de agentes de IA por MCP (ADR-018, #30): contrato das ferramentas (contract.ts), consultas (queries.ts), protocolo (mcp.ts), teto global de pedidos (limit.ts) e acesso ligado pelo dono (settings.ts)"
     - "src/agency-directory/ — lista pública de imobiliárias (ADR-025, #416): contrato TypeBox (contract.ts), aceite do dono em app_settings (consent.ts), montagem do documento público (profile.ts), aviso e situação (sync.ts, #418); JSON Schema em docs/api/agency-directory/"
     - "src/routes/ — um plugin Fastify por área (health, home, seo, theme, maintenance, installer, login, photos, identity, privacy, erasure, alerts, calendar, panel/ com security, site, google, portals, marketplace, data, demands, neighborhoods, stats, catalog, attributes, photos, contacts, agenda, owner, distribution e share; marketplace-feed, portal-feed, owner-report e agency-directory)"
@@ -1042,6 +1043,35 @@ social_posting:
     - "Id do serviço compatível: compativel-<resumo da origem>, um por origem, para a aprovação de um não valer para outro. connection.find só conhece a lista: quem precisa do integrador ligado usa connection.view()."
     - "Trocar ou desligar o integrador não apaga linhas de social_posts, e a tela da postagem mostra integrator_name."
     - "O contrato é público: schemas em contract.ts, publicados por npm run social-integrator:schema. Resposta do serviço com campo a mais é aceita; campo obrigatório novo ou mudança no pedido de publicação abre outra versão. O verificador (cli.ts) roda na imagem oficial, recebe a chave só pelo ambiente e só publica com --publish."
+
+periodic_tasks:
+  status: implemented # #502
+  decision: ../../docs/adr/adr-002-stack-da-aplicacao.md
+  guide: ../../docs/guides/scheduled-tasks.md
+  layout: "src/tasks/; rota pública em src/routes/tasks.ts; tela em src/routes/panel/tasks.tsx e src/views/tasks.tsx"
+  storage: "app_settings, fora da exportação: tasks.key (id, hash SHA-256 e createdAt), tasks.last_call (id da chave e hora) e tasks.state.<tarefa> (startedAt, claim, leaseUntil, finishedAt, ok, failedAt, failure)"
+  tasks:
+    [
+      retention,
+      weekly-digest,
+      alerts,
+      marketplace-notices,
+      social-posts,
+      install-stats,
+      agency-directory,
+    ]
+  rules:
+    - "Toda tarefa periódica entra em TASKS (src/tasks/model.ts), com nome e intervalo, e é registrada em app.tasks (src/app.ts). Um só hook onResponse chama tasks.trigger(); nenhuma tarefa cria o próprio hook de disparo."
+    - "A tarefa é idempotente: rodar de novo, depois de uma falha ou de um processo encerrado no meio, não repete o efeito. O que ela envia é reservado no banco antes."
+    - "A rodada acontece dentro do guarda (createTaskGuard): trava de 5 min e intervalo gravados por troca condicional em app_settings, então dois processos, ou o disparo externo junto com um acesso, não rodam a mesma tarefa. force dispensa o intervalo, nunca a trava: só quando há algo novo a fazer."
+    - "claim: item (avisos aos marketplaces e postagens) só registra o resultado, porque a tarefa já reserva cada item e tem temporizador próprio."
+    - "O portão em memória vem antes da trava: um acesso não consulta o banco sem a tarefa estar na hora."
+    - "Uma parte que falha sem interromper a rodada chama run.fail(). O resultado guarda só um código curto (failureCode), nunca a mensagem do erro."
+    - "Nenhum recurso depende do disparo externo: ele melhora a pontualidade, e o acesso ao site continua disparando tudo."
+    - "POST /tarefas/executar: chave de 256 bits só no Authorization: Bearer. Sem chave gerada, com a chave errada ou sem nenhuma, o mesmo 404 vazio. A chave é conferida antes dos limites: 10 recusas/min por IP e 10 disparos/min por chave."
+    - "A resposta só tem ran (true ou false, este quando o disparo anterior não acabou) e espera as tarefas por até 25 s. Falha de tarefa não muda a resposta."
+    - "A chave aparece uma única vez, na resposta que a gerou. O formulário leva o id da chave trocada: reenviar não gera outra."
+    - "A tela avisa depois de 1 hora sem disparo (TRIGGER_LATE_MS). Na demonstração, a chave e o endereço ficam fechados."
 
 # ─────────────────────────────────────────────────────────────────────────────
 # TESTES

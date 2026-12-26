@@ -16,6 +16,8 @@ import type { SiteSettings } from "../site/settings.js";
 import { memberIdOfUser } from "../site/team.js";
 import { loadRangeTotals } from "../stats/counters.js";
 import { type DayRange, localDay } from "../stats/model.js";
+import { TASKS } from "../tasks/model.js";
+import { type TaskGuard, unguarded } from "../tasks/runs.js";
 import { digestEnabled, digestRanges, digestWeek, isDigestDue, plural, shortDay } from "./model.js";
 import { loadPending, type PendingGroup, pendingCount, readStaleDays } from "./pending.js";
 
@@ -199,8 +201,13 @@ async function claimWeek(db: Database, userId: string, week: string, now: Date) 
  * Manda o resumo da semana de `now` a quem o tem ligado e ainda não o recebeu.
  * Quem passou a ter acesso nesta semana espera a próxima segunda. Sem e-mail
  * de envio, não reivindica nada: o resumo sai quando o dono configurar.
+ * `onFailure` recebe o erro de cada resumo que não saiu.
  */
-export async function sendWeeklyDigests(deps: DigestDeps, now: Date): Promise<DigestRunResult> {
+export async function sendWeeklyDigests(
+  deps: DigestDeps,
+  now: Date,
+  onFailure: (error: unknown) => void = () => undefined,
+): Promise<DigestRunResult> {
   const { db, mailer, site, baseUrl, log } = deps;
   const week = digestWeek(now);
   if (!isDigestDue(now)) return { week, sent: 0, skipped: "not-due" };
@@ -265,6 +272,7 @@ export async function sendWeeklyDigests(deps: DigestDeps, now: Date): Promise<Di
       // A semana já foi reivindicada: melhor perder um resumo que mandar dois.
       const { name, code } = error as { name?: string; code?: string };
       log.warn({ error: name, code }, "resumo semanal: envio falhou");
+      onFailure(error);
     }
   }
   if (sent > 0) log.info(`resumo semanal: ${sent} enviado(s)`);
@@ -272,7 +280,7 @@ export async function sendWeeklyDigests(deps: DigestDeps, now: Date): Promise<Di
 }
 
 /** Intervalo mínimo entre tentativas quando a semana ainda não fechou (sem e-mail, falha). */
-const RETRY_MS = 15 * 60 * 1000;
+const RETRY_MS = TASKS["weekly-digest"].intervalMs;
 
 /**
  * Dispara o resumo no primeiro acesso da semana, sem segurar a resposta. Guarda
@@ -288,6 +296,7 @@ export class WeeklyDigestScheduler {
   constructor(
     private readonly deps: DigestDeps,
     private readonly clock: () => Date = () => new Date(),
+    private readonly guard: TaskGuard = unguarded,
   ) {}
 
   trigger(): void {
@@ -296,9 +305,12 @@ export class WeeklyDigestScheduler {
     if (!isDigestDue(now)) return;
     if (this.doneWeek === digestWeek(now) || now.getTime() < this.nextAttemptAt) return;
     this.nextAttemptAt = now.getTime() + RETRY_MS;
-    this.running = sendWeeklyDigests(this.deps, now)
-      .then((result) => {
-        if (!result.skipped) this.doneWeek = result.week;
+    this.running = this.guard(now, async (run) => {
+      const result = await sendWeeklyDigests(this.deps, now, run.fail);
+      if (!result.skipped) this.doneWeek = result.week;
+    })
+      .then((retryAt) => {
+        if (retryAt) this.nextAttemptAt = retryAt.getTime();
       })
       .catch((error: unknown) => {
         const { name } = error as { name?: string };

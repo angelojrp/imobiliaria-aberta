@@ -4,6 +4,8 @@ import { groupListings, listPublishedOffers, type PublicOfferFilters } from "../
 import { signLinkToken } from "../contacts/link-token.js";
 import type { Database } from "../db/client.js";
 import type { SiteSettings } from "../site/settings.js";
+import { TASKS } from "../tasks/model.js";
+import { type TaskGuard, unguarded } from "../tasks/runs.js";
 import {
   claimNotification,
   listConfirmedAlerts,
@@ -85,9 +87,13 @@ export async function sendAlertConfirmation(
  * (alerta, oferta) é reivindicado antes do envio, então dois processos ou duas
  * rodadas nunca repetem a mesma oferta. Um e-mail por inscrito a cada rodada;
  * falha de envio devolve as reservas. Sem e-mail de envio, nada acontece.
- * Devolve quantos e-mails saíram.
+ * Devolve quantos e-mails saíram; `onFailure` recebe o erro de cada um que não saiu.
  */
-export async function dispatchAlerts(deps: AlertMailDeps, now: Date): Promise<number> {
+export async function dispatchAlerts(
+  deps: AlertMailDeps,
+  now: Date,
+  onFailure: (error: unknown) => void = () => undefined,
+): Promise<number> {
   const { db, mailer, log } = deps;
   if (!mailer.isConfigured()) return 0;
   const alerts = await listConfirmedAlerts(db);
@@ -138,6 +144,7 @@ export async function dispatchAlerts(deps: AlertMailDeps, now: Date): Promise<nu
       sent += 1;
     } catch (error) {
       log.warn({ code: errorCode(error) }, "aviso do alerta não enviado");
+      onFailure(error);
       await releaseNotifications(db, alert.id, claimedIds).catch(() => undefined);
     }
   }
@@ -145,24 +152,27 @@ export async function dispatchAlerts(deps: AlertMailDeps, now: Date): Promise<nu
 }
 
 /** Intervalo da rodada sem nada novo no painel. */
-export const ALERT_DISPATCH_INTERVAL_MS = 15 * 60 * 1000;
+export const ALERT_DISPATCH_INTERVAL_MS = TASKS.alerts.intervalMs;
 
 /**
  * Disparo dos avisos sem fila (#175), na estratégia da #156 (handbook de
- * infra, "Tarefas periódicas sem cron"): um hook onResponse chama `trigger`
+ * infra, "Tarefas periódicas"): um hook onResponse chama `trigger`
  * depois de cada resposta. Uma mudança no painel (`touch`, a cada POST) faz a
  * próxima rodada sair já; sem ela, a rodada sai no máximo a cada 15 minutos.
  * Uma rodada por vez no processo; a reivindicação no banco evita a repetição
  * entre processos.
  */
 export class AlertDispatcher {
-  private lastRun = 0;
+  private nextRun = 0;
+  /** Outro processo está com a rodada: a mudança do painel espera até aqui. */
+  private blockedUntil = 0;
   private dirty = false;
   private running: Promise<void> | null = null;
 
   constructor(
     private readonly deps: AlertMailDeps,
     private readonly clock: () => Date = () => new Date(),
+    private readonly guard: TaskGuard = unguarded,
   ) {}
 
   /** Algo mudou no catálogo: a próxima rodada sai sem esperar o intervalo. */
@@ -173,11 +183,24 @@ export class AlertDispatcher {
   trigger(): void {
     if (this.running) return;
     const now = this.clock();
-    if (!this.dirty && now.getTime() - this.lastRun < ALERT_DISPATCH_INTERVAL_MS) return;
+    if (now.getTime() < (this.dirty ? this.blockedUntil : this.nextRun)) return;
+    const force = this.dirty;
     this.dirty = false;
-    this.lastRun = now.getTime();
-    this.running = dispatchAlerts(this.deps, now)
-      .then(() => undefined)
+    this.nextRun = now.getTime() + ALERT_DISPATCH_INTERVAL_MS;
+    this.running = this.guard(
+      now,
+      async (run) => {
+        await dispatchAlerts(this.deps, now, run.fail);
+      },
+      { force },
+    )
+      .then((retryAt) => {
+        if (!retryAt) return;
+        this.nextRun = retryAt.getTime();
+        if (!force) return;
+        this.dirty = true;
+        this.blockedUntil = retryAt.getTime();
+      })
       .catch((error: unknown) => {
         const { name } = error as { name?: string };
         this.deps.log.warn({ error: name }, "alertas: falha ao preparar os avisos");
