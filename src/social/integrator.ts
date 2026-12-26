@@ -40,6 +40,12 @@ export interface SocialAccount {
   project: { id: string; name: string };
   /** false: a autorização caiu, e a conta precisa ser ligada de novo no integrador. */
   active: boolean;
+  /**
+   * Por que o integrador não publica sozinho nesta conta, mesmo autorizada:
+   * `personal`, conta pessoal do Instagram; `locked`, bloqueada no integrador,
+   * em geral pelo limite do plano.
+   */
+  blocker?: "personal" | "locked";
   /** Limites que o integrador informa para esta conta; null se ele não os disse. */
   limits: PostLimits | null;
 }
@@ -137,6 +143,8 @@ export interface Integrator {
     privacy: string;
   };
   readonly steps: readonly IntegratorStep[];
+  /** Restrições só deste serviço, além das que a tela diz para todos. */
+  readonly notes?: readonly string[];
   /** Como a chave começa, para a dica do campo. */
   readonly keyHint: string;
   /** O texto tem o formato de uma chave deste integrador (sem chamar a API). */

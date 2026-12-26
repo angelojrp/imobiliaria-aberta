@@ -1017,6 +1017,8 @@ A regra normativa está em `social_posting` do blueprint. A ligação e a guarda
 - **Faça:** chame a API só por `safeFetchJson` (ou outra função de `src/net/safe-fetch.ts`), no endereço fixo do adaptador ou na origem que o dono autorizou, e converta a falha em `IntegratorError`. Use `unavailable` para tudo o que não prova nada sobre a chave: ele não muda a situação gravada.
 - **Faça:** grave a ligação por troca condicional do valor lido (`swap`): desligar no meio de uma conferência não pode recriar a chave.
 - **Faça:** confira a chave só com leituras. Nada é criado no integrador para testar uma permissão.
+- **Faça:** marque em `SocialAccount.blocker` a conta que o integrador não publica sozinho (pessoal ou bloqueada). A escolha a mostra sem deixar marcar.
+- **Faça:** ponha em `notes` do adaptador as restrições só daquele serviço. As que valem para todos ficam em `SocialTerms`.
 - **Faça:** guarde a postagem na instalação até o dono tocar em **Aprovar e postar**. As fotos também só saem depois disso.
 - **Faça:** exija a aprovação gravada dentro da função que chama o integrador, e não só na rota. A chave permite publicar sem aprovação.
 - **Faça:** confira no servidor o resumo da prévia aprovada, como em `previewDigest` da [lista pública](#813-lista-pública-de-imobiliárias-adr-025).

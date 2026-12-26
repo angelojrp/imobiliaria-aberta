@@ -200,7 +200,7 @@ function failureContent(
         label: "Abrir as fotos",
       };
     case "not-connected":
-      return { text: "O integrador foi desligado antes da resposta.", ...screen };
+      return { text: "O integrador foi desligado ou trocado antes da resposta.", ...screen };
     case "account-changed":
       return { text: "O Instagram do site foi trocado antes da resposta.", ...screen };
     default:

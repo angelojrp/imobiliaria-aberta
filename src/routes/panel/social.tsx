@@ -53,6 +53,7 @@ import {
   SocialProblem,
   SocialSituation,
   SocialTerms,
+  SwitchNotice,
 } from "../../views/social.js";
 import { panelOf, requireOwner } from "./context.js";
 import { socialPostRoutes } from "./social-posts.js";
@@ -159,10 +160,7 @@ export const socialPanelRoutes: FastifyPluginAsyncTypebox<{
               <p>A chave nova entra no lugar da atual, que é apagada deste site.</p>
               <IntegratorList integrators={social.integrators} current={view.integrator} />
               <OtherServiceLink current={view.integrator.service} />
-              <p class="hint">
-                As postagens que já saíram continuam no painel. As que estão à espera saem pelo
-                integrador novo, depois da sua aprovação.
-              </p>
+              <SwitchNotice current={view.integrator} />
             </Section>
             <Section title="Desligar" id="desligar">
               <p>Desligar apaga a chave deste site. O que já foi postado continua no Instagram.</p>
@@ -208,6 +206,7 @@ export const socialPanelRoutes: FastifyPluginAsyncTypebox<{
     error?: string,
   ) {
     const shell = await shellOf(request, reply);
+    const current = (await social.view())?.integrator;
     const title = `Ligar o ${integrator.name}`;
     return (
       <PanelPage shell={shell} title={title} current="configuracoes">
@@ -217,6 +216,13 @@ export const socialPanelRoutes: FastifyPluginAsyncTypebox<{
           <SocialIntro />
           <SocialTerms integrator={integrator} />
         </Section>
+        {current && current.id !== integrator.id ? (
+          <Section title="Ao trocar" id="troca">
+            <SwitchNotice current={current} />
+          </Section>
+        ) : (
+          ""
+        )}
         <Section title="Passo a passo" id="passos">
           <IntegratorSteps integrator={integrator} />
         </Section>
@@ -259,6 +265,7 @@ export const socialPanelRoutes: FastifyPluginAsyncTypebox<{
     state: { notice?: NoticeMessage; error?: string } = {},
   ) {
     const shell = await shellOf(request, reply);
+    const current = (await social.view())?.integrator;
     // O nome é o que o serviço diz de si: o endereço, que o dono digitou, vem antes dele.
     const title = "Autorizar o serviço";
     return (
@@ -277,6 +284,13 @@ export const socialPanelRoutes: FastifyPluginAsyncTypebox<{
         <Section title="Antes de autorizar" id="termos">
           <SocialTerms integrator={integrator} />
         </Section>
+        {current && current.id !== integrator.id ? (
+          <Section title="Ao trocar" id="troca">
+            <SwitchNotice current={current} />
+          </Section>
+        ) : (
+          ""
+        )}
         <Section title="Passo a passo" id="passos">
           <IntegratorSteps integrator={integrator} />
         </Section>
@@ -506,6 +520,12 @@ export const socialPanelRoutes: FastifyPluginAsyncTypebox<{
             return reply.redirect(back("mudou"), 303);
           case "expired":
             return refuse("Este Instagram perdeu a autorização. Ligue-o de novo no integrador.");
+          case "personal":
+            return refuse(
+              "Este Instagram é uma conta pessoal, e só a conta profissional posta sozinha.",
+            );
+          case "locked":
+            return refuse("Este Instagram está bloqueado no integrador. Resolva lá.");
           case "not-found":
             return refuse("Este Instagram não está mais na lista. Escolha outro.");
         }

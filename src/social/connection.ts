@@ -48,12 +48,14 @@ const PROBLEMS = [
   "plan-required",
   "account-expired",
   "account-missing",
+  "account-personal",
+  "account-locked",
 ] as const;
 type StoredProblem = (typeof PROBLEMS)[number];
 /** `unreadable-key` não é gravado: o AUTH_SECRET mudou, e a chave não abre mais. */
 export type ConnectionProblem = StoredProblem | "unreadable-key";
 
-export type ChosenAccount = Omit<SocialAccount, "active" | "limits">;
+export type ChosenAccount = Omit<SocialAccount, "active" | "blocker" | "limits">;
 
 interface StoredConnection {
   integrator: string;
@@ -85,7 +87,7 @@ export interface ConnectionView {
   problem: ConnectionProblem | null;
 }
 
-export type ChooseResult = "saved" | "not-found" | "expired" | "changed";
+export type ChooseResult = "saved" | "not-found" | "expired" | "personal" | "locked" | "changed";
 
 /**
  * O envio não começou, e nada foi ao integrador:
@@ -214,7 +216,8 @@ function accountProblem(
   if (!account) return null;
   const current = accounts.find((item) => item.id === account.id);
   if (!current) return "account-missing";
-  return current.active ? null : "account-expired";
+  if (!current.active) return "account-expired";
+  return current.blocker ? `account-${current.blocker}` : null;
 }
 
 /**
@@ -406,7 +409,9 @@ export function createSocialConnection(options: SocialConnectionOptions): Social
       const previous = await read();
       const kept =
         previous?.integrator.id === integrator.id && previous.stored.account
-          ? accounts.find((item) => item.active && item.id === previous.stored.account?.id)
+          ? accounts.find(
+              (item) => item.active && !item.blocker && item.id === previous.stored.account?.id,
+            )
           : undefined;
       const at = now().toISOString();
       const account = kept ? chosen(kept) : null;
@@ -440,6 +445,7 @@ export function createSocialConnection(options: SocialConnectionOptions): Social
       const account = accounts.find((item) => item.id === id);
       if (!account) return "not-found";
       if (!account.active) return "expired";
+      if (account.blocker) return account.blocker;
       const at = now().toISOString();
       const saved = await swap(current.raw, {
         ...current.stored,
