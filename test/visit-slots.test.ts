@@ -412,6 +412,18 @@ describe("visita com horário escolhido no anúncio (#495)", async () => {
       expect(await allVisits()).toHaveLength(1);
     });
 
+    it("diz por que recusou quando não sobra nenhum horário", async () => {
+      const { id } = await seedListing(broker.memberId);
+      await saveSchedule(db, broker.id, { durationMinutes: 60, windows: [] });
+      const refused = await submit(id, { horario: slotValue(ten) });
+      expect(refused.statusCode).toBe(409);
+      expect(refused.body).not.toContain('name="horario"');
+      expect(refused.body).toContain("O horário não pôde ser reservado, e não há outro livre");
+      expect(await db.select().from(contacts)).toHaveLength(0);
+      const period = await submit(id, { periodo: "manha" });
+      expect(period.statusCode).toBe(303);
+    });
+
     it("dois pedidos ao mesmo tempo para o mesmo horário: só um entra", async () => {
       const { offerId } = await seedListing(broker.memberId);
       const results = await Promise.allSettled(
@@ -557,6 +569,24 @@ describe("visita com horário escolhido no anúncio (#495)", async () => {
       await post(jar, visit.id, { situacao: "confirmed" });
       await app.backgroundTasks.settled();
       expect(mailer.messages[1]?.icalEvent?.content).toContain("STATUS:CONFIRMED");
+    });
+
+    it("o pedido que responde a uma proposta vale para o imóvel do anúncio", async () => {
+      const { propertyId, visit } = await requested();
+      const other = await seedListing(broker.memberId);
+      // O corretor propôs outro horário e outro imóvel.
+      await db
+        .update(visits)
+        .set({ propertyId: other.id, status: "pending", startsAt: at(tomorrow, "15:00") })
+        .where(eq(visits.id, visit.id));
+      const [contact] = await db.select().from(contacts);
+      await saveContactRequest(db, {
+        ...request(contact?.offerId ?? "", "5511900000001", eleven),
+        email: "ana@exemplo.test",
+      });
+      const list = await allVisits();
+      expect(list).toHaveLength(1);
+      expect(list[0]).toMatchObject({ propertyId, status: "requested", startsAt: eleven });
     });
 
     it("não confirma dois pedidos do mesmo horário, nem reaberto nem ao mesmo tempo", async () => {
