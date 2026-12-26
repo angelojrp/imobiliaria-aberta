@@ -123,6 +123,15 @@ export function createDelivery(options: DeliveryOptions, stopped: () => boolean 
     dueAt: after(now(), CHECK_DELAYS_MS[0] as number),
   });
 
+  /** O integrador confirmou que saiu; a data é a da primeira confirmação. */
+  const posted = ({ postedAt }: SocialPost, url: string | null): Changes => ({
+    status: "posted",
+    url,
+    postedAt: postedAt ?? now(),
+    failure: null,
+    dueAt: null,
+  });
+
   /** Próxima consulta, ou `unconfirmed` quando elas acabam. */
   function checkAgain({ attempts }: SocialPost): Changes {
     const delay = CHECK_DELAYS_MS[attempts + 1];
@@ -268,9 +277,13 @@ export function createDelivery(options: DeliveryOptions, stopped: () => boolean 
   /** O integrador recusou publicar o rascunho: a situação diz se é porque ele já saiu. */
   async function afterRefusal(post: SocialPost, resend: boolean): Promise<Changes> {
     try {
-      const { state } = await sender.postState(post.id);
-      if (state === "failed") return failed("not-published");
-      if (state !== "draft") return accepted(post);
+      const result = await sender.postState(post.id);
+      if (result.state === "published") {
+        // A confirmação já vale, mesmo que só falte o link.
+        return result.url ? posted(post, result.url) : { ...accepted(post), postedAt: now() };
+      }
+      if (result.state === "failed") return failed("not-published");
+      if (result.state === "publishing") return accepted(post);
       return resend ? unconfirmed("rejected") : failed("rejected");
     } catch (error) {
       if (error instanceof SendRefused) return refused(error, true);
@@ -295,13 +308,6 @@ export function createDelivery(options: DeliveryOptions, stopped: () => boolean 
     if (!approvedAt) return askAgain;
     const sent = requestedAt !== null;
     const unanswered = !postedAt && (!sent || post.failure !== null);
-    const posted = (url: string | null): Changes => ({
-      status: "posted",
-      url,
-      postedAt: postedAt ?? now(),
-      failure: null,
-      dueAt: null,
-    });
     // Sem resposta, `attempts` conta os pedidos, e não as consultas.
     const seekUrl = unanswered || post.attempts < URL_CHECKS;
     const checkNext = () => (unanswered ? accepted(post) : checkAgain(post));
@@ -309,10 +315,10 @@ export function createDelivery(options: DeliveryOptions, stopped: () => boolean 
       if (!sent && (await currentPreview(post.offerId))?.digest !== post.digest) return askAgain;
       const result = await sender.postState(post.id);
       if (result.state === "published") {
-        if (result.url || !seekUrl) return posted(result.url);
+        if (result.url || !seekUrl) return posted(post, result.url);
         return { ...checkNext(), postedAt: postedAt ?? now() };
       }
-      if (postedAt) return seekUrl ? checkAgain(post) : posted(null);
+      if (postedAt) return seekUrl ? checkAgain(post) : posted(post, null);
       if (result.state === "failed") return failed("not-published");
       if (result.state === "publishing") return checkNext();
       if (unanswered) return publishDraft(post, save);
@@ -321,7 +327,7 @@ export function createDelivery(options: DeliveryOptions, stopped: () => boolean 
       const refusal = error instanceof SendRefused;
       if (!refusal && !(error instanceof IntegratorError)) throw error;
       const final = refusal || isConnectionError(error);
-      if (postedAt) return final || !seekUrl ? posted(null) : checkAgain(post);
+      if (postedAt) return final || !seekUrl ? posted(post, null) : checkAgain(post);
       if (refusal) return refused(error, sent);
       const giveUp = sent ? unconfirmed(error.code) : failed(error.code);
       if (isConnectionError(error)) return giveUp;
