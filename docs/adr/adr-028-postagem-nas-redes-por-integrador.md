@@ -1,7 +1,7 @@
 # ADR-028 — Postagem nas redes sociais por um integrador
 
-- **Status:** Proposto · prova feita na issue #463 · ligação e guarda da chave implementadas na issue #464 · aprovação, envio e situação implementados na issue #465 · contrato público para outros serviços implementado na issue #466
-- **Data:** 2026-12-24
+- **Status:** Proposto · prova feita na issue #463 · ligação e guarda da chave implementadas na issue #464 · aprovação, envio e situação implementados na issue #465 · contrato público para outros serviços implementado na issue #466 · envio em duas etapas, troca de integrador e termos revistos na issue #468, ainda sem código
+- **Data:** 2026-12-24 · revisto em 2026-12-26
 - **Deciders:** angelojrp (dono do produto): integrador escolhido pelo dono do site e aprovação no painel; detalhes marcados com *detalhe a confirmar* pelo agente autônomo, a confirmar na revisão do PR
 - **Escopo:** backend
 - **Relacionado:** [ADR-009](adr-009-wizard-de-instalacao.md) (adaptadores e nomes de provedores), [ADR-012](adr-012-exportacao-e-importacao-dos-dados.md), [ADR-016](adr-016-link-de-afiliado.md), [ADR-022](adr-022-avisos-no-celular.md), [ADR-025](adr-025-lista-publica-de-imobiliarias.md) (aceite preso à prévia), épico [#467](https://github.com/angelojrp/imobiliaria-aberta/issues/467), issue [#463](https://github.com/angelojrp/imobiliaria-aberta/issues/463), [blueprint-backend.yaml](../../architecture/blueprint/blueprint-backend.yaml)
@@ -46,7 +46,8 @@ O endereço da API fica fixo no adaptador, e as chamadas usam as proteções de 
 
 ### 2. Regras da lista
 
-- **Requisitos iguais para todos:** aplicativo aprovado pela rede; API documentada em público; publicação de várias fotos com legenda; proteção contra duplicação; consulta da situação e do link; chave que o dono cria e revoga sozinho; preço, termos e política de privacidade públicos.
+- **Requisitos iguais para todos:** aplicativo aprovado pela rede; API documentada em público; publicação de várias fotos com legenda; proteção contra duplicação, por um dos dois caminhos do [item 4](#4-envio-sem-duplicar); consulta da situação e do link; chave que o dono cria e revoga sozinho; preço, termos e política de privacidade públicos; termos que aceitem a chave do dono num programa de código aberto que ele instala.
+- **Termos em dúvida:** o projeto pergunta ao integrador e pode desenvolver o adaptador enquanto espera. Nenhuma versão sai com ele antes de uma resposta que o permita. Se ela for negativa, o adaptador é retirado do código.
 - **Ordem alfabética**, sem nenhum pré-selecionado nem marcado como recomendado.
 - **Nenhum pagamento para aparecer**, e nenhum link de afiliado na aplicação instalada ([ADR-016](adr-016-link-de-afiliado.md)).
 - A tela diz que a conta é do dono, com preço e termos do integrador.
@@ -87,12 +88,24 @@ Não há calendário, agendamento, edição de postagem publicada nem revisão p
 - Cada oferta tem uma postagem automática. Retirar e publicar de novo não cria outra.
 - Se o anúncio sai do ar ou muda de preço depois de postado, o painel avisa, a cada vez, e leva à postagem na rede social. O site não altera nem apaga o que já foi postado.
 
+**Dois caminhos contra a duplicação.** O integrador precisa oferecer um deles:
+
+1. **Identificador do pedido:** repetir o pedido com o mesmo identificador devolve a mesma postagem. É o caminho descrito acima.
+2. **Duas etapas** *(detalhes a confirmar)*: para o integrador que não aceita um identificador, mas recusa publicar duas vezes o mesmo rascunho.
+   - Depois da aprovação, o site cria o rascunho, grava o id dele e só então pede a publicação desse id. Nenhum rascunho nasce antes da aprovação.
+   - Se a resposta da criação se perder, o site cria outro rascunho. O primeiro pode sobrar na conta do dono, sem ficar público.
+   - Se a resposta da publicação se perder, o site consulta a situação antes de repetir, e só repete o pedido do mesmo id enquanto ele ainda for rascunho.
+   - A recusa de uma repetição não prova que a postagem saiu. Quem diz isso é a consulta da situação.
+   - Uma postagem que o integrador deu como não publicada não é reenviada pelo mesmo id. **Tentar de novo** cria outro rascunho, com outra aprovação.
+   - O prazo de 20 horas e a situação **não confirmada** valem do mesmo jeito.
+
 ### 5. Guarda da chave
 
 - Cifrada com `encryptSecret`, como a senha do e-mail de envio ([ADR-003](adr-003-autenticacao-do-painel.md)), em campo só de escrita. Nunca volta à tela nem vai para o log.
 - A tela pede só as permissões necessárias: ler os projetos, as contas e as postagens, enviar fotos e criar postagens.
 - A chave é conferida no integrador antes de ser gravada, só com leituras. A permissão de criar postagens não tem leitura que a prove, então a falta dela só aparece na primeira postagem. *(detalhe a confirmar)*
 - A situação da chave e da conta é conferida quando o dono abre a tela e uma vez por dia, depois de um acesso ao painel. Se uma delas deixar de valer, a tela e o Início do dono avisam, com o link para resolver no integrador. Integrador fora do ar não muda a situação. *(detalhe a confirmar)*
+- Se o integrador só cria chaves com vencimento, o roteiro indica o prazo mais longo e explica como trocar a chave. A chave vencida aparece como a que deixou de valer. *(detalhe a confirmar)*
 - Desligar apaga a chave da instalação, e a tela lembra de revogá-la também no integrador.
 - Não entra na exportação ([ADR-012](adr-012-exportacao-e-importacao-dos-dados.md)).
 
@@ -106,7 +119,7 @@ Só depois da aprovação, e só para o integrador escolhido:
 
 **Nunca saem** dados de interessados, proprietários ou clientes, a referência interna nem as coordenadas.
 
-As fotos são ajustadas aos limites da rede antes do envio: até 10, com até 1080 px de largura e todas na proporção da primeira, que é como a rede social mostra várias fotos. A proporção sai de uma lista fechada (perto de 4:5, 1:1, 4:3, 3:2, 16:9 e 1,9:1), a mais próxima da primeira foto dentro dos limites, e o recorte é central. A prévia mostra os mesmos arquivos que serão enviados. *(detalhe a confirmar)* No site de demonstração ([ADR-017](adr-017-site-de-demonstracao.md)), nada é enviado.
+As fotos são ajustadas aos limites da rede antes do envio: até 10, com até 1080 px de largura e todas na proporção da primeira, que é como a rede social mostra várias fotos. A proporção sai de uma lista fechada (perto de 4:5, 1:1, 4:3, 3:2, 16:9 e 1,9:1), a mais próxima da primeira foto dentro dos limites, e o recorte é central. A prévia mostra os mesmos arquivos que serão enviados. *(detalhe a confirmar)* O tamanho da legenda é contado como o integrador conta, porque quebras de linha e emojis podem valer mais de um caractere. No site de demonstração ([ADR-017](adr-017-site-de-demonstracao.md)), nada é enviado.
 
 ### 7. Restrições de termos e dados
 
@@ -114,8 +127,15 @@ Lidas na prova para o primeiro integrador e válidas como aviso para qualquer um
 
 - A conta e o contrato são do dono. O integrador pode suspender a conta e mudar os termos.
 - Os dados podem ser guardados fora do Brasil, por fornecedores do integrador.
-- Cancelar a assinatura pode não apagar o que já foi enviado. O dono pede a exclusão ao integrador.
+- Cancelar a assinatura pode não apagar o que já foi enviado, que pode ficar guardado por anos. O dono pede a exclusão ao integrador.
+- Se a chave vazar, o dono a revoga no integrador e o avisa. Os termos podem dar um prazo curto para o aviso.
 - Desligar no painel não apaga postagens já publicadas.
+
+Outras restrições valem para o projeto, ao escrever um adaptador:
+
+- O código é próprio e tem só o necessário para as chamadas. Esquema, documentação, exemplos, SDK e respostas reais da API do integrador não entram no repositório sem uma licença que o permita.
+- O nome do integrador aparece em texto, sem logotipo nem sugestão de parceria.
+- O resultado de uma prova só é publicado se os termos deixarem.
 
 ### 8. Outro serviço compatível
 
@@ -129,6 +149,19 @@ Qualquer empresa pode oferecer um integrador sem esperar uma versão do projeto.
 - **O histórico fica.** Cada postagem guarda o nome do integrador que a recebeu, e trocar ou desligar não apaga nenhuma. A que estava a caminho não sai pelo novo sem outra aprovação.
 - **Verificador:** quem oferece o serviço roda um comando da imagem oficial, que faz os mesmos pedidos do site.
 - Os requisitos do item 2 são da lista. No serviço compatível, quem os confere é o dono. O projeto não o recomenda nem o cita.
+
+### 9. Troca de integrador com postagens pendentes
+
+Há um integrador ligado por vez. Trocar apaga a chave anterior, e nenhuma postagem passa para o novo sem o dono aprovar:
+
+| Postagem | O que acontece |
+| --- | --- |
+| À espera do dono | Continua à espera, com a prévia do integrador novo |
+| Aprovada, sem pedido de publicação enviado | Não sai. O dono aprova de novo |
+| Com pedido de publicação enviado, sem confirmação | Fica **não confirmada**, porque o site perde a chave que a consultaria |
+| Postada, dispensada ou falhou | Fica no histórico, com o nome do integrador que a recebeu |
+
+Um rascunho criado no integrador anterior e ainda não publicado fica lá, sem ficar público. A tela de troca avisa. *(detalhe a confirmar)*
 
 ---
 
@@ -146,6 +179,8 @@ Qualquer empresa pode oferecer um integrador sem esperar uma versão do projeto.
 
 ### F — Postar sem aprovação — *rejeitada porque* um erro no anúncio iria a público na conta do dono sem ninguém conferir.
 
+### G — Autorização por OAuth, em vez da chave do dono — *rejeitada porque* cada instalação tem o próprio domínio, e o aplicativo registrado no integrador aceita poucos endereços de retorno. Seria preciso um servidor central do projeto no meio da ligação.
+
 ---
 
 ## Consequências
@@ -161,6 +196,8 @@ Qualquer empresa pode oferecer um integrador sem esperar uma versão do projeto.
 - A garantia de que nada é postado sem aprovação depende do código da instalação, porque a chave permite publicar.
 - O dono paga a assinatura do integrador e precisa de uma conta comercial ou de criador de conteúdo no Instagram. Conta pessoal não serve, e a tela de ligação avisa disso antes de começar.
 - Quem quiser escolher o horário precisa aprovar na hora certa ou agendar direto no integrador.
+- O envio em duas etapas pode deixar um rascunho esquecido na conta do dono, e pede um passo a mais na interface dos adaptadores.
+- Uma chave com vencimento obriga o dono a trocá-la de tempos em tempos.
 - Um integrador novo na lista pede um adaptador. Fora dela, o contrato público dispensa a mudança no código, mas o projeto precisa manter as versões dele.
 - No serviço compatível, o projeto não confere quem recebe a chave. A tela avisa, e a escolha é do dono.
 
@@ -171,8 +208,10 @@ Qualquer empresa pode oferecer um integrador sem esperar uma versão do projeto.
 - [#464](https://github.com/angelojrp/imobiliaria-aberta/issues/464): interface, primeiro adaptador, tela de ligação e guarda da chave.
 - [#465](https://github.com/angelojrp/imobiliaria-aberta/issues/465): postagem à espera de aprovação, tela de aprovação, aviso no celular, envio, situação e [guia de privacidade](../guides/privacy.md).
 - [#466](https://github.com/angelojrp/imobiliaria-aberta/issues/466): [contrato público](../api/social-integrator/README.md) para outros serviços, com o verificador.
+- [#468](https://github.com/angelojrp/imobiliaria-aberta/issues/468): esta revisão, para um segundo integrador na lista.
+- [#469](https://github.com/angelojrp/imobiliaria-aberta/issues/469) (ligação) e [#470](https://github.com/angelojrp/imobiliaria-aberta/issues/470) (envio em duas etapas): **seguem, com uma condição.** O desenvolvimento segue no repositório, mas nenhuma versão é lançada com o adaptador antes de o integrador responder às dúvidas sobre os termos. Se a resposta não permitir, o adaptador é retirado, e as duas são encerradas.
 
-O blueprint registra as regras em `social_posting`. Cada issue atualizou o status ao implementar.
+O blueprint registra as regras em `social_posting`. Cada issue atualiza o status ao implementar.
 
 ---
 
