@@ -6,8 +6,11 @@ import { appSettings } from "../src/db/schema.js";
 import { createStorage } from "../src/media/storage.js";
 import { exportEntries } from "../src/portability/export.js";
 import { SOCIAL_CONNECTION_KEY } from "../src/social/connection.js";
-import { IntegratorError } from "../src/social/integrator.js";
-import { BUFFER_API, createBuffer } from "../src/social/integrators/buffer/index.js";
+import {
+  BUFFER_API,
+  BUFFER_UPLOADS,
+  createBuffer,
+} from "../src/social/integrators/buffer/index.js";
 import {
   browse,
   type CookieJar,
@@ -142,7 +145,7 @@ describe("Buffer na tela Redes sociais", async () => {
     [
       "limite de pedidos",
       () => Object.assign(state.errors, { account: { status: 429, code: "RATE_LIMIT_EXCEEDED" } }),
-      "não respondeu",
+      "O limite de pedidos do seu plano",
     ],
     ["serviço fora do ar", () => Object.assign(state, { down: true }), "não respondeu"],
   ] as const)("%s: nada é salvo", async (_name, breakIt, message) => {
@@ -252,21 +255,42 @@ describe("adaptador do Buffer", () => {
     expect(asked).toEqual(["org-exemplo", "org-outra"]);
   });
 
-  it("até o envio existir (#470), recusa sem pedir nada ao serviço", async () => {
-    const sends = [
-      adapter.uploadPhoto(BUFFER_KEY, {
-        projectId: "org-exemplo",
-        name: "foto-1.jpg",
-        file: Buffer.alloc(1),
-        idempotencyKey: "a",
-      }),
-      adapter.photoState(BUFFER_KEY, "1"),
-      adapter.createPost(BUFFER_KEY, "{}", "a"),
-      adapter.postState(BUFFER_KEY, "1"),
-    ];
-    for (const send of sends) {
-      await expect(send).rejects.toEqual(new IntegratorError("rejected"));
+  it("conta a legenda como o serviço: UTF-16, com cada quebra de linha valendo 2", () => {
+    const length = (text: string) => adapter.captionLength?.(text);
+    expect(length("Casa à venda")).toBe(12);
+    expect(length("a\nb\n\nc")).toBe(9);
+    expect(length("🏡")).toBe(2);
+  });
+
+  it("envia a foto no endereço de arquivos, com a organização, e só aceita a que ficou pronta", async () => {
+    const photo = {
+      projectId: "org-exemplo",
+      name: "foto-1.jpg",
+      file: Buffer.from("foto fictícia"),
+      idempotencyKey: "a",
+    };
+    expect(await adapter.uploadPhoto(BUFFER_KEY, photo)).toEqual({ id: "foto-1", state: "ready" });
+    const [call] = buffer.state.calls;
+    expect(call?.address).toBe(BUFFER_UPLOADS);
+    expect(call?.body.equals(photo.file)).toBe(true);
+    const metadata = call?.options.headers?.["upload-metadata"] ?? "";
+    const values = metadata
+      .split(",")
+      .map((pair) => Buffer.from(pair.split(" ")[1] ?? "", "base64").toString());
+    expect(values).toEqual(["foto-1.jpg", "org-exemplo"]);
+
+    for (const [status, expected] of [
+      [401, "invalid-key"],
+      [403, "missing-permission"],
+      [429, "limit-reached"],
+      [500, "unavailable"],
+    ] as const) {
+      buffer.state.fail = () => status;
+      await expect(adapter.uploadPhoto(BUFFER_KEY, photo)).rejects.toMatchObject({
+        code: expected,
+      });
     }
-    expect(buffer.state.calls).toHaveLength(0);
+    buffer.state.fail = () => 422;
+    expect((await adapter.uploadPhoto(BUFFER_KEY, photo)).state).toBe("failed");
   });
 });

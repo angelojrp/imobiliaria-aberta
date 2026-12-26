@@ -982,7 +982,7 @@ Implementada nas issues #416 (contrato), #417 (endereço público) e #418 (opç�
 
 ## 8.14. Postagem nas redes sociais ([ADR-028](../../docs/adr/adr-028-postagem-nas-redes-por-integrador.md))
 
-A regra normativa está em `social_posting` do blueprint. A ligação e a guarda da chave (#464), a aprovação e o envio (#465) estão prontos, assim como o contrato público para outros serviços (#466, [especificação](../../docs/api/social-integrator/README.md)).
+A regra normativa está em `social_posting` do blueprint. A ligação e a guarda da chave (#464), a aprovação e o envio (#465) estão prontos, assim como o contrato público para outros serviços (#466, [especificação](../../docs/api/social-integrator/README.md)) e o envio em duas etapas (#470).
 
 | Peça | Onde |
 | --- | --- |
@@ -997,7 +997,7 @@ A regra normativa está em `social_posting` do blueprint. A ligação e a guarda
 | Envio, novas tentativas e consultas (`createDelivery`, `SocialPostDispatcher`, em `app.socialPosts`) | [`src/social/delivery.ts`](../../src/social/delivery.ts) |
 | Estados e prazos | [`src/social/model.ts`](../../src/social/model.ts) |
 | Tela da postagem (`/painel/redes-sociais/postagens/:id`), Início, Resumo do imóvel e Divulgar | [`src/routes/panel/social-posts.tsx`](../../src/routes/panel/social-posts.tsx), [`src/views/social-post.tsx`](../../src/views/social-post.tsx) e [`src/views/social-post-status.tsx`](../../src/views/social-post-status.tsx) |
-| Testes, com um integrador simulado | [`test/social-connection.test.ts`](../../test/social-connection.test.ts) e [`test/social-posts.test.ts`](../../test/social-posts.test.ts); serviço compatível e verificador, com o [serviço de exemplo](../../docs/api/social-integrator/examples/service.mjs), em [`test/social-compatible.test.ts`](../../test/social-compatible.test.ts) |
+| Testes, com um integrador simulado | [`test/social-connection.test.ts`](../../test/social-connection.test.ts) e [`test/social-posts.test.ts`](../../test/social-posts.test.ts); serviço compatível e verificador, com o [serviço de exemplo](../../docs/api/social-integrator/examples/service.mjs), em [`test/social-compatible.test.ts`](../../test/social-compatible.test.ts); envio em duas etapas, com falha em cada uma, em `test/social-*-posts.test.ts` |
 
 | Termo | Significado |
 | --- | --- |
@@ -1023,7 +1023,9 @@ A regra normativa está em `social_posting` do blueprint. A ligação e a guarda
 - **Faça:** exija a aprovação gravada dentro da função que chama o integrador, e não só na rota. A chave permite publicar sem aprovação.
 - **Faça:** confira no servidor o resumo da prévia aprovada, como em `previewDigest` da [lista pública](#813-lista-pública-de-imobiliárias-adr-025).
 - **Faça:** grave o identificador do pedido e o corpo exato antes de enviar, e repita os dois em cada tentativa. O integrador pode comparar o corpo byte a byte, então não o monte de novo.
-- **Faça:** se o integrador não aceita um identificador do pedido, envie em duas etapas (ADR-028, item 4; planejado na #470): crie o rascunho depois da aprovação, grave o id e só então publique esse id. Sem resposta, consulte a situação antes de repetir.
+- **Faça:** se o integrador não aceita um identificador do pedido, envie em duas etapas (ADR-028, item 4): no adaptador, `createPost` só cria o rascunho, e `publishPost` o publica. `delivery.ts` grava o id entre as duas, registra o pedido antes de ele sair e consulta a situação antes de repetir.
+- **Faça:** conte a legenda como o serviço conta, em `captionLength`, se quebras de linha ou emojis valerem mais de um caractere.
+- **Faça:** use `limit-reached` quando o serviço disser que o limite do plano acabou, e `unavailable` quando a resposta não disser se o pedido foi atendido.
 - **Faça:** pare as tentativas automáticas antes de vencer a proteção contra duplicação do integrador (`RESEND_LIMIT_MS`).
 - **Faça:** depois que o pedido que publica saiu uma vez, trate qualquer recusa ou falta de resposta como não confirmada. `failed` afirma que nada saiu.
 - **Faça:** leve `attemptOf` no formulário de toda decisão sobre uma tentativa. Sem ele, uma aba antiga aprova de novo e publica em duplicidade.

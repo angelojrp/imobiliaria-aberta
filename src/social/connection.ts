@@ -114,8 +114,13 @@ export type PostPhotoUpload = Omit<PhotoUpload, "projectId">;
 export interface PostSender {
   uploadPhoto(postId: string, photo: PostPhotoUpload): Promise<{ id: string; state: PhotoState }>;
   photoState(postId: string, photoId: string): Promise<PhotoState>;
-  /** Publica o corpo gravado na linha, com o identificador gravado nela. */
+  /**
+   * Envia o corpo gravado na linha, com o identificador gravado nela. Publica ou,
+   * num integrador de duas etapas, só cria o rascunho.
+   */
   createPost(postId: string): Promise<{ id: string }>;
+  /** Segunda etapa: publica o rascunho gravado na linha, com o pedido já registrado nela. */
+  publishPost(postId: string): Promise<void>;
   postState(postId: string): Promise<PostState>;
 }
 
@@ -206,7 +211,7 @@ const chosen = ({ id, name, project }: SocialAccount): ChosenAccount => ({ id, n
 export const isConnectionError = (
   error: IntegratorError,
 ): error is IntegratorError & { code: ConnectionErrorCode } =>
-  error.code !== "unavailable" && error.code !== "rejected";
+  error.code !== "unavailable" && error.code !== "limit-reached" && error.code !== "rejected";
 
 /** Situação da conta escolhida na lista que o integrador devolveu. */
 function accountProblem(
@@ -335,6 +340,7 @@ export function createSocialConnection(options: SocialConnectionOptions): Social
         projectId: socialPosts.projectId,
         requestKey: socialPosts.requestKey,
         requestBody: socialPosts.requestBody,
+        requestedAt: socialPosts.requestedAt,
         externalId: socialPosts.externalId,
       })
       .from(socialPosts)
@@ -375,6 +381,13 @@ export function createSocialConnection(options: SocialConnectionOptions): Social
       const { integrator, key, post } = await authorized(postId);
       if (!post.requestBody || !post.requestKey) throw new SendRefused("not-approved");
       return integrator.createPost(key, post.requestBody, post.requestKey);
+    },
+    async publishPost(postId) {
+      const { integrator, key, post } = await authorized(postId);
+      if (!integrator.publishPost || !post.externalId || !post.requestedAt) {
+        throw new SendRefused("not-approved");
+      }
+      return integrator.publishPost(key, post.externalId);
     },
     async postState(postId) {
       const { integrator, key, post } = await authorized(postId);

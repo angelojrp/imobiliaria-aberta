@@ -29,7 +29,6 @@ import { exportEntries } from "../src/portability/export.js";
 import { importPackage } from "../src/portability/import.js";
 import { createSocialConnection, SendRefused } from "../src/social/connection.js";
 import { createDelivery } from "../src/social/delivery.js";
-import { BUFFER_API } from "../src/social/integrators/buffer/index.js";
 import { createCompatibleServices, createIntegrators } from "../src/social/integrators/index.js";
 import { POST_STATUSES, RESEND_LIMIT_MS } from "../src/social/model.js";
 import { createSocialPosts } from "../src/social/posts.js";
@@ -43,7 +42,7 @@ import {
   seedBroker,
   seedUsers,
 } from "./auth-helpers.js";
-import { BUFFER_KEY, fakeBuffer } from "./buffer-helpers.js";
+import { BUFFER_KEY, BUFFER_LINK, fakeBuffer, isBuffer } from "./buffer-helpers.js";
 import {
   createTestApp,
   resetAuthData,
@@ -223,7 +222,7 @@ describe("postagem do imóvel no Instagram", async () => {
   // O segundo integrador, para a troca: cada um só recebe o que vai ao endereço dele.
   const buffer = fakeBuffer();
   const safePostJson: typeof integrator.safePostJson = (address, body, options) =>
-    address === BUFFER_API
+    isBuffer(address)
       ? buffer.safePostJson(address, body, options)
       : integrator.safePostJson(address, body, options);
   let log = "";
@@ -796,6 +795,7 @@ describe("postagem do imóvel no Instagram", async () => {
       projectId: "3312",
       requestKey: randomUUID(),
       requestBody: "{}",
+      requestedAt: new Date(),
       externalId: "1",
     };
 
@@ -808,6 +808,7 @@ describe("postagem do imóvel no Instagram", async () => {
         () => sender.uploadPhoto(postId, file),
         () => sender.photoState(postId, "1"),
         () => sender.createPost(postId),
+        () => sender.publishPost(postId),
         () => sender.postState(postId),
       ]) {
         const error = await call().then(
@@ -918,14 +919,17 @@ describe("postagem do imóvel no Instagram", async () => {
       expect((await get(`${POSTS}/${posted}`)).body).toContain("Reportei Flux");
       expect((await get(`${POSTS}/${waiting}`)).body).toContain("@imobiliariaexemplo");
 
-      // O envio pelo segundo integrador é a #470: a aprovada falha sem sair nada.
+      // Nada foi criado no integrador novo antes da aprovação.
+      expect(buffer.state.uploads).toHaveLength(0);
+      expect(buffer.state.posts).toHaveLength(0);
       await approve(waiting);
+      await advance(HOUR);
       expect(await rowOf(waiting)).toMatchObject({
-        status: "failed",
-        failure: "rejected",
+        status: "posted",
+        url: BUFFER_LINK,
         integratorName: "Buffer",
       });
-      expect(buffer.state.calls.every(({ query }) => query.startsWith("query"))).toBe(true);
+      expect(buffer.state.published).toHaveLength(1);
       expect(sends()).toBe(before);
 
       await switchTo("reportei-flux");
@@ -936,12 +940,13 @@ describe("postagem do imóvel no Instagram", async () => {
         integratorName: "Reportei Flux",
       });
       expect((await get(`${POSTS}/${waiting}`)).body).toContain("Buffer");
-      await approve(waiting);
+      await approve(approved);
       await advance(HOUR);
-      expect(await rowOf(waiting)).toMatchObject({
+      expect(await rowOf(approved)).toMatchObject({
         status: "posted",
         integratorName: "Reportei Flux",
       });
+      expect(buffer.state.published).toHaveLength(1);
     });
   });
 
