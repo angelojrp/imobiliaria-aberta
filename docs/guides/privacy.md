@@ -153,6 +153,7 @@ Quem pede uma visita, cria um alerta ou oferece um imóvel deixa dados pessoais 
 - **Contatos, pedidos de proprietários e visitas:** nome, telefone, e-mail e mensagem são apagados 6 meses depois do fim do atendimento, ou depois de 6 meses sem nenhuma alteração. Na visita marcada só com um nome, o nome sai 6 meses depois da data. Esse prazo [pode mudar](#mudar-o-prazo-de-guarda).
 - **Alertas de imóvel novo:** o que não foi confirmado sai em 7 dias. O confirmado fica até a pessoa cancelar.
 - **Proprietário de imóvel do painel:** fica enquanto o imóvel existir, ou até você usar "Apagar dados do proprietário".
+- **Ficha de cliente (ainda não disponível):** uma próxima versão vai permitir criar, no painel, uma ficha para quem você atende. Ela só existe se você a criar, depois de falar com a pessoa e de registrar que ela concordou. O padrão será apagar a ficha 24 meses depois do último atendimento, com texto e prazo próprios. O pedido do site que não virar ficha continua no prazo dele. A regra está no [ADR-011](../adr/adr-011-dados-pessoais-de-terceiros.md#emenda--ficha-de-cliente-486).
 - **A pedido:** use "Apagar agora" no painel a qualquer momento. Os e-mails enviados à pessoa também trazem um link para ela mesma apagar.
 
 ### Mudar os textos
