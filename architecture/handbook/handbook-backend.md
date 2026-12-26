@@ -1021,6 +1021,7 @@ A regra normativa está em `social_posting` do blueprint. A ligação e a guarda
 - **Faça:** exija a aprovação gravada dentro da função que chama o integrador, e não só na rota. A chave permite publicar sem aprovação.
 - **Faça:** confira no servidor o resumo da prévia aprovada, como em `previewDigest` da [lista pública](#813-lista-pública-de-imobiliárias-adr-025).
 - **Faça:** grave o identificador do pedido e o corpo exato antes de enviar, e repita os dois em cada tentativa. O integrador pode comparar o corpo byte a byte, então não o monte de novo.
+- **Faça:** se o integrador não aceita um identificador do pedido, envie em duas etapas (ADR-028, item 4; planejado na #470): crie o rascunho depois da aprovação, grave o id e só então publique esse id. Sem resposta, consulte a situação antes de repetir.
 - **Faça:** pare as tentativas automáticas antes de vencer a proteção contra duplicação do integrador (`RESEND_LIMIT_MS`).
 - **Faça:** depois que o pedido que publica saiu uma vez, trate qualquer recusa ou falta de resposta como não confirmada. `failed` afirma que nada saiu.
 - **Faça:** leve `attemptOf` no formulário de toda decisão sobre uma tentativa. Sem ele, uma aba antiga aprova de novo e publica em duplicidade.
@@ -1030,6 +1031,7 @@ A regra normativa está em `social_posting` do blueprint. A ligação e a guarda
 - **Faça:** mude o contrato público por `contract.ts`, rode `npm run social-integrator:schema` e atualize o guia, os exemplos e o verificador. Campo opcional numa resposta mantém a versão; o resto abre outra.
 - **Faça:** leia o integrador ligado por `connection.view()`. `connection.find` só conhece a lista e não acha um serviço compatível.
 - **Faça:** teste com um integrador simulado, sem chamar o serviço real.
+- **Não faça:** copie para o repositório esquema, documentação, exemplos, SDK ou respostas reais da API de um integrador sem licença que o permita, nem lance uma versão com um adaptador que tenha dúvida aberta nos termos (ADR-028, itens 2 e 7).
 - **Não faça:** cite o nome de um integrador fora da tela, da pasta do adaptador e dos testes dele.
 - **Não faça:** aceite o endereço de um serviço compatível pela URL do painel. Ele só vem do formulário, para um link de terceiro não o preencher.
 - **Não faça:** mostre a chave, grave-a no log ou a inclua na exportação. O log também não leva a legenda.
