@@ -4,16 +4,20 @@ import { purgeExpiredAlerts } from "../alerts/alerts.js";
 import type { Database } from "../db/client.js";
 import { RETENTION, RETENTION_CASES, type RetentionMonths } from "../retention/model.js";
 import { syncRetention } from "../retention/settings.js";
+import { TASKS } from "../tasks/model.js";
+import { type TaskGuard, unguarded } from "../tasks/runs.js";
 import { purgeExpiredContacts } from "./contacts.js";
 
 /** Intervalo mínimo entre duas limpezas disparadas por requisição (ADR-011 §3). */
-export const RETENTION_INTERVAL_MS = 60 * 60 * 1000;
+export const RETENTION_INTERVAL_MS = TASKS.retention.intervalMs;
 
 export interface RetentionScheduler {
-  /** Roda a limpeza agora (inicialização, testes e, no futuro, a tarefa agendada da #156). */
+  /** Roda a limpeza agora, sem esperar o intervalo (inicialização e testes). */
   run(): Promise<void>;
   /** Roda em segundo plano se a última foi há mais de uma hora; não atrasa a resposta. */
   maybeRun(): void;
+  /** Espera a limpeza em andamento, se houver. */
+  idle(): Promise<void>;
 }
 
 /**
@@ -53,32 +57,40 @@ export function createRetentionScheduler({
   log,
   settings,
   clock = () => new Date(),
+  guard = unguarded,
 }: {
   db: Database;
   log: FastifyBaseLogger;
   /** Prazos configurados (configuredRetention). */
   settings: RetentionMonths;
   clock?: () => Date;
+  /** Trava e resultado da tarefa (#502). */
+  guard?: TaskGuard;
 }): RetentionScheduler {
-  let lastRun = 0;
+  let nextRun = 0;
   let running: Promise<void> | null = null;
 
-  const run = (): Promise<void> => {
+  const purge = async (now: Date): Promise<void> => {
+    await applyRetentionSettings(db, log, settings, now);
+    const erased = await purgeExpiredContacts(db, now);
+    if (erased > 0) log.info({ erased }, "Contatos vencidos apagados (ADR-011).");
+    const visitsErased = await purgeExpiredVisits(db, now);
+    if (visitsErased > 0) {
+      log.info({ visits: visitsErased }, "Nomes de visitas vencidas apagados (ADR-011).");
+    }
+    const alertsErased = await purgeExpiredAlerts(db, now);
+    if (alertsErased > 0) {
+      log.info({ alerts: alertsErased }, "Alertas não confirmados apagados (ADR-011).");
+    }
+  };
+
+  const start = (force: boolean): Promise<void> => {
     if (running) return running;
     const now = clock();
-    lastRun = now.getTime();
-    running = applyRetentionSettings(db, log, settings, now)
-      .then(() => purgeExpiredContacts(db, now))
-      .then(async (erased) => {
-        if (erased > 0) log.info({ erased }, "Contatos vencidos apagados (ADR-011).");
-        const visitsErased = await purgeExpiredVisits(db, now);
-        if (visitsErased > 0) {
-          log.info({ visits: visitsErased }, "Nomes de visitas vencidas apagados (ADR-011).");
-        }
-        const alertsErased = await purgeExpiredAlerts(db, now);
-        if (alertsErased > 0) {
-          log.info({ alerts: alertsErased }, "Alertas não confirmados apagados (ADR-011).");
-        }
+    nextRun = now.getTime() + RETENTION_INTERVAL_MS;
+    running = guard(now, () => purge(now), { force })
+      .then((retryAt) => {
+        if (retryAt) nextRun = retryAt.getTime();
       })
       .catch((error: unknown) => {
         log.error(
@@ -93,10 +105,13 @@ export function createRetentionScheduler({
   };
 
   return {
-    run,
+    run: () => start(true),
     maybeRun() {
-      if (clock().getTime() - lastRun < RETENTION_INTERVAL_MS) return;
-      void run();
+      if (clock().getTime() < nextRun) return;
+      void start(false);
+    },
+    async idle() {
+      await running;
     },
   };
 }

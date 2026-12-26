@@ -6,6 +6,8 @@ import type { Database } from "../db/client.js";
 import { appSettings } from "../db/schema.js";
 import { claimOutbound } from "../net/outbound-gap.js";
 import type { SiteIdentity } from "../site/settings.js";
+import { TASKS } from "../tasks/model.js";
+import { type TaskGuard, unguarded } from "../tasks/runs.js";
 import {
   consentCovers,
   DIRECTORY_CONSENT_VERSION,
@@ -51,7 +53,7 @@ export const STATUS_WAIT_MS = 2000;
 /** Uma situação tem menos de 400 bytes; o que passar disso não é lido. */
 const MAX_STATUS_BYTES = 4096;
 /** Intervalo mínimo entre consultas ao banco quando não há aviso a entregar. */
-const IDLE_CHECK_MS = 10 * 60 * 1000;
+const IDLE_CHECK_MS = TASKS["agency-directory"].intervalMs;
 
 /** Cabeçalhos das duas requisições: só estes, iguais em toda instalação. */
 export const DIRECTORY_STATUS_HEADERS = { "user-agent": "imobiliaria-aberta" } as const;
@@ -96,6 +98,8 @@ export interface AgencyDirectoryServiceOptions {
   log: FastifyBaseLogger;
   fetch?: typeof fetch;
   now?: () => Date;
+  /** Trava e resultado da tarefa (#502). */
+  guard?: TaskGuard;
 }
 
 export type EnableResult = "enabled" | "already" | "changed" | "missing";
@@ -176,10 +180,13 @@ export function createAgencyDirectory(
   options: AgencyDirectoryServiceOptions,
 ): AgencyDirectoryService {
   const { db, url, origins, log, fetch: fetchFn = fetch, now = () => new Date() } = options;
+  const guard = options.guard ?? unguarded;
   let running: Promise<void> | null = null;
   /** A opção mudou durante uma entrega: há outro aviso a entregar logo depois dela. */
   let changedWhileRunning = false;
   let nextCheckAt = 0;
+  /** Há aviso novo a entregar: a próxima rodada não espera o intervalo da tarefa. */
+  let force = false;
   const queries = new Set<Promise<void>>();
 
   async function readText(key: string): Promise<string | undefined> {
@@ -231,12 +238,13 @@ export function createAgencyDirectory(
 
   function noticeChanged() {
     nextCheckAt = 0;
+    force = true;
     if (running) changedWhileRunning = true;
   }
 
   const isOn = async () => consentCovers(await readDirectoryConsent(db), origins);
 
-  async function deliver(): Promise<void> {
+  async function deliver(onFailure: (reason: unknown) => void = () => undefined): Promise<void> {
     const at = now();
     const old = await readText(DIRECTORY_NOTICE_KEY);
     const notice = parseNotice(old);
@@ -278,10 +286,12 @@ export function createAgencyDirectory(
         { error: errorName(error) },
         "lista de imobiliárias: aviso falhou; nova tentativa em 1 hora",
       );
+      onFailure(error);
     }
     if (status === null) return;
     if (status < 200 || status >= 300) {
       log.warn({ status }, "lista de imobiliárias: aviso recusado; nova tentativa em 1 hora");
+      onFailure(`http-${status}`);
       return;
     }
     // Se a opção mudou durante o envio, há outro aviso no lugar, e ele fica.
@@ -357,7 +367,14 @@ export function createAgencyDirectory(
   }
 
   function start(): void {
-    running = deliver()
+    const forced = force;
+    force = false;
+    running = guard(now(), (task) => deliver(task.fail), { force: forced })
+      .then((retryAt) => {
+        if (!retryAt) return;
+        nextCheckAt = retryAt.getTime();
+        force ||= forced;
+      })
       .catch((error: unknown) => {
         log.warn({ error: errorName(error) }, "lista de imobiliárias: falha ao preparar o aviso");
       })

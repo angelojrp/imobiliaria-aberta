@@ -431,6 +431,16 @@
       "without": "O Docker Compose se recusa a subir."
     },
     {
+      "name": "TASKS_KEY",
+      "audience": "docker",
+      "required": false,
+      "purpose": "Chave do agendador da instalação por Docker, para as tarefas com hora marcada saírem mesmo sem visitas. Só vale com `COMPOSE_PROFILES=tarefas`.",
+      "default": null,
+      "values": "a chave gerada no painel, em Configurações › Tarefas agendadas",
+      "example": "imobiliaria_aberta_tarefas_ExemploFicticio0000000000000000000000000000",
+      "without": "As tarefas rodam só quando alguém acessa o site."
+    },
+    {
       "name": "DB_NAME",
       "audience": "development",
       "required": true,

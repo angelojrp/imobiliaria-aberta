@@ -1,6 +1,7 @@
 import { type Static, Type } from "typebox";
 import { Value } from "typebox/value";
 import { STORAGE_KEY_PATTERN } from "../media/keys.js";
+import { TASK_STATE_KEYS, TASKS_LAST_CALL_SETTING } from "../tasks/model.js";
 
 /**
  * Pacote de mudança de hospedagem (#459, ADR-027). Quem entrega o pacote é a
@@ -154,6 +155,8 @@ export const VOLATILE_SETTINGS = [
   "agency_directory.sent_at",
   "agency_directory.status",
   "outbound.last_at",
+  TASKS_LAST_CALL_SETTING,
+  ...Object.values(TASK_STATE_KEYS),
 ];
 
 export function manifestJsonSchema() {

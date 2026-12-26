@@ -10,7 +10,7 @@ O [`docker-compose.yml`](../../docker-compose.yml) da raiz do repositório funci
 | `db` | `mysql:8.4` | O banco, no volume `db`. Não fica exposto à internet. |
 | `proxy` | `caddy:2.10` | Recebe as portas 80 e 443, obtém e renova sozinho o certificado HTTPS do domínio e repassa à aplicação. |
 
-Só o proxy publica portas, e só a 80 e a 443.
+Só o proxy publica portas, e só a 80 e a 443. Um quarto serviço, `scheduler`, é [opcional](#7-agende-as-tarefas-opcional) e vem desligado.
 
 ## Requisitos
 
@@ -121,6 +121,17 @@ O `INSTALL_CODE` pode continuar no `.env`: depois que o primeiro dono existe, o 
 ### 6. Configure o e-mail de envio
 
 Na última etapa do instalador ou depois, em **Painel → Configurações → E-mails e avisos**, informe o servidor SMTP, a porta (465 ou 587), o usuário, a senha e o remetente. A configuração só passa a valer depois que um e-mail de teste chega ao dono. Muitos provedores de VPS bloqueiam a porta 25: use 465 ou 587 com autenticação.
+
+### 7. Agende as tarefas (opcional)
+
+Algumas tarefas, como o resumo semanal, só rodam quando alguém acessa o site. Para saírem na hora certa mesmo sem visitas, gere a chave em **Painel → Configurações → Tarefas agendadas** e ligue o serviço `scheduler`, que já está no `docker-compose.yml`, com duas linhas no `.env`:
+
+```sh
+COMPOSE_PROFILES=tarefas
+TASKS_KEY=SUA-CHAVE
+```
+
+Depois, `docker compose up -d`. O serviço usa a mesma imagem do site e o chama a cada 5 minutos pela rede interna. Veja o [guia das tarefas agendadas](scheduled-tasks.md).
 
 ## Atualizar
 

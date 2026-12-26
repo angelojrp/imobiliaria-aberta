@@ -5,6 +5,8 @@ import type { Database } from "../db/client.js";
 import { appSettings } from "../db/schema.js";
 import { claimOutbound } from "../net/outbound-gap.js";
 import { digestWeek } from "../pending/model.js";
+import { TASKS } from "../tasks/model.js";
+import { type TaskGuard, unguarded } from "../tasks/runs.js";
 import { buildStats, loadFacts } from "./collect.js";
 import { type Consent, LAST_KEY, readConsent, SEND_KEY, sharing } from "./consent.js";
 import { type InstallMethod, InstallStats } from "./contract.js";
@@ -24,7 +26,7 @@ export const STATS_TIMEOUT_MS = 5000;
 /** Nova tentativa depois de uma falha, dentro da mesma semana. */
 export const STATS_RETRY_MS = 60 * 60 * 1000;
 /** Intervalo mínimo entre consultas ao banco quando não há envio a fazer. */
-const IDLE_CHECK_MS = 10 * 60 * 1000;
+const IDLE_CHECK_MS = TASKS["install-stats"].intervalMs;
 
 /** Cabeçalhos do envio: só estes, iguais em toda instalação. */
 export const STATS_REQUEST_HEADERS = {
@@ -58,6 +60,8 @@ export interface InstallStatsOptions {
   log: FastifyBaseLogger;
   fetch?: typeof fetch;
   now?: () => Date;
+  /** Trava e resultado da tarefa (#502). */
+  guard?: TaskGuard;
 }
 
 export interface InstallStatsService {
@@ -90,11 +94,14 @@ function parseState(value: string | undefined): SendState | null {
 
 export function createInstallStats(options: InstallStatsOptions): InstallStatsService {
   const { db, url, installMethod, log, fetch: fetchFn = fetch, now = () => new Date() } = options;
+  const guard = options.guard ?? unguarded;
   const enabled = url !== "";
   let running: Promise<void> | null = null;
   /** Semana com envio bem-sucedido neste processo, e a próxima consulta ao banco. */
   let doneWeek: string | null = null;
   let nextCheckAt = 0;
+  /** A escolha mudou: a próxima rodada não espera o intervalo da tarefa. */
+  let force = false;
 
   async function readValue(key: string): Promise<string | undefined> {
     const [row] = await db
@@ -141,7 +148,7 @@ export function createInstallStats(options: InstallStatsOptions): InstallStatsSe
   }
 
   /** Volta true quando não há mais nada a fazer nesta semana. */
-  async function run(): Promise<boolean> {
+  async function run(onFailure: (reason: unknown) => void = () => undefined): Promise<boolean> {
     if (!enabled) return true;
     const at = now();
     const week = digestWeek(at);
@@ -178,6 +185,7 @@ export function createInstallStats(options: InstallStatsOptions): InstallStatsSe
         { error: (error as { name?: string }).name ?? "" },
         "estatísticas anônimas: envio falhou; nova tentativa em 1 hora",
       );
+      onFailure(error);
     }
     const ok = status !== null && status >= 200 && status < 300;
     if (status !== null && !ok) {
@@ -185,6 +193,7 @@ export function createInstallStats(options: InstallStatsOptions): InstallStatsSe
         { status },
         "estatísticas anônimas: o serviço recusou o envio; nova tentativa em 1 hora",
       );
+      onFailure(`http-${status}`);
     }
     // Desligar no meio do envio apaga o registro; não o recria depois.
     const still = await readConsent(db);
@@ -230,9 +239,19 @@ export function createInstallStats(options: InstallStatsOptions): InstallStatsSe
       const week = digestWeek(at);
       if (doneWeek === week || at.getTime() < nextCheckAt) return;
       nextCheckAt = at.getTime() + IDLE_CHECK_MS;
-      running = run()
-        .then((done) => {
-          if (done) doneWeek = week;
+      const forced = force;
+      force = false;
+      running = guard(
+        at,
+        async (task) => {
+          if (await run(task.fail)) doneWeek = week;
+        },
+        { force: forced },
+      )
+        .then((retryAt) => {
+          if (!retryAt) return;
+          nextCheckAt = retryAt.getTime();
+          force ||= forced;
         })
         .catch((error: unknown) => {
           const { name } = error as { name?: string };
@@ -245,6 +264,7 @@ export function createInstallStats(options: InstallStatsOptions): InstallStatsSe
     invalidate() {
       doneWeek = null;
       nextCheckAt = 0;
+      force = true;
     },
     async idle() {
       await running;
