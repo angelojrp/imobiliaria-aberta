@@ -114,9 +114,6 @@ export function isContactStatus(value: string): value is ContactStatus {
 export const FREE_TEXT_GUIDANCE =
   "Não anote documentos, dados bancários nem informações de saúde, religião ou política.";
 
-/** Prazo de guarda, fixo no código (ADR-011 §3): não é configurável. */
-export const RETENTION_MONTHS = 6;
-
 export const NAME_MIN = 2;
 export const NAME_MAX = 120;
 export const MESSAGE_MAX = 500;

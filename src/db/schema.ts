@@ -1033,10 +1033,15 @@ export const contacts = mysqlTable(
     /** Versão do termo aceito (terms.version, ex.: contact-v2) e o momento do aceite. */
     consentVersion: varchar("consent_version", { length: 20 }).notNull(),
     consentAt: datetime("consent_at", { fsp: 3 }).notNull(),
+    /**
+     * Prazo de guarda em meses (#483, ADR-011): o que o texto aceito mostrava. A limpeza usa o menor entre ele e o prazo aplicado
+     * (recordMonths). As linhas anteriores à coluna têm 6, o prazo prometido até então.
+     */
+    retentionMonths: smallint("retention_months", { unsigned: true }).notNull().default(6),
     createdAt: datetime("created_at", { fsp: 3 }).notNull(),
     /** Última alteração; conta o prazo do contato aberto esquecido. */
     updatedAt: datetime("updated_at", { fsp: 3 }).notNull(),
-    /** Encerramento; conta o prazo de 6 meses. */
+    /** Encerramento; conta o prazo de guarda. */
     closedAt: datetime("closed_at", { fsp: 3 }),
     /** Quando a confirmação saiu por e-mail (#167); limita o envio a um por endereço a cada 24 horas. */
     confirmationSentAt: datetime("confirmation_sent_at", { fsp: 3 }),
@@ -1104,6 +1109,11 @@ export const visits = mysqlTable(
     status: varchar("status", { length: 10 }).$type<VisitStatus>().notNull(),
     /** Retorno registrado depois da visita feita (texto livre); null depois de apagado. */
     feedback: varchar("feedback", { length: 500 }),
+    /**
+     * Prazo de guarda em meses (#483, ADR-011): o que valia quando a visita foi marcada. A limpeza usa o menor entre ele e o prazo aplicado
+     * (recordMonths). As linhas anteriores à coluna têm 6, o prazo prometido até então.
+     */
+    retentionMonths: smallint("retention_months", { unsigned: true }).notNull().default(6),
     /** Versão do convite (.ics, SEQUENCE): sobe a cada remarcação. */
     sequence: int("sequence", { unsigned: true }).notNull().default(0),
     createdByUserId: varchar("created_by_user_id", { length: 36 }).references(() => users.id, {

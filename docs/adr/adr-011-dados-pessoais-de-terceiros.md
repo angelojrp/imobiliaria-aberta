@@ -201,7 +201,7 @@ Duas regras deste ADR mudam:
 
 O que não muda: os dados que cada formulário guarda, a finalidade, a caixa de aceite conferida no servidor, a matriz de acesso, as formas de exclusão e a anonimização. Uma instalação que atualiza e não mexe em nada continua com os textos e os prazos de hoje.
 
-> **Situação:** a #482 está implementada: os textos ficam no banco, em versões, sem nenhuma mudança no que o site mostra. Até a #483 entrar, valem os 6 meses fixos do código; até a #484, os textos iniciais do projeto.
+> **Situação:** a #482 está implementada: os textos ficam no banco, em versões, sem nenhuma mudança no que o site mostra. A #483 também: o prazo vem de `CONTACT_RETENTION_MONTHS`, com a carência e os avisos das §§4 e 5. Até a #484, valem os textos iniciais do projeto.
 
 ### 1. Quem responde pelos termos
 

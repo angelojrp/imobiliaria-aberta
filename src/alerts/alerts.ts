@@ -103,9 +103,10 @@ export async function createAlert(
   db: Database,
   email: string,
   criteria: AlertCriteria,
-  acceptance: Acceptance,
+  { consentVersion, consentAt }: Acceptance,
   now: Date,
 ): Promise<CreatedAlert> {
+  const acceptance = { consentVersion, consentAt };
   return db.transaction(async (tx) => {
     await tx
       .insert(appSettings)

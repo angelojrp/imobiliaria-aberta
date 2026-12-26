@@ -1,6 +1,7 @@
 import { and, asc, eq } from "drizzle-orm";
 import type { Database } from "../db/client.js";
 import { appSettings, terms } from "../db/schema.js";
+import { retentionInForce } from "../retention/settings.js";
 import type { Transaction } from "../site/team.js";
 import {
   type ConsentKind,
@@ -81,15 +82,19 @@ export interface ShownConsent {
    * o devolve, e o servidor confere se o texto ainda é o mesmo.
    */
   token: string;
+  /** Prazo mostrado, em meses; null se o termo não promete prazo. */
+  months: number | null;
 }
 
 export async function consentInForce(db: Reader, kind: ConsentKind): Promise<ShownConsent> {
   const { version, text } = await termInForce(db, kind);
-  const months = TERMS[kind].retentionMonths;
+  const { retention } = TERMS[kind];
+  const months = retention === null ? null : await retentionInForce(db, retention);
   return {
     version,
     text: fillConsent(text, months),
     token: months === null ? version : `${version}:${months}`,
+    months,
   };
 }
 
@@ -97,6 +102,8 @@ export async function consentInForce(db: Reader, kind: ConsentKind): Promise<Sho
 export interface Acceptance {
   consentVersion: string;
   consentAt: Date;
+  /** Prazo que o texto mostrava, em meses: vai na linha do contato, e não na do alerta. */
+  retentionMonths: number | null;
 }
 
 /**
@@ -113,7 +120,14 @@ export function acceptConsent(
   if (form.shown !== consent.token) {
     return { acceptance: null, errors: { consent: TERM_CHANGED_MESSAGE } };
   }
-  return { acceptance: { consentVersion: consent.version, consentAt: now }, errors: {} };
+  return {
+    acceptance: {
+      consentVersion: consent.version,
+      consentAt: now,
+      retentionMonths: consent.months,
+    },
+    errors: {},
+  };
 }
 
 /** Linha de app_settings que só serve de trava: serializa as versões do dono (addOwnerTerm). */

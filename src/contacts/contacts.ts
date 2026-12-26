@@ -11,6 +11,7 @@ import {
   isNull,
   like,
   lt,
+  not,
   or,
   type SQL,
 } from "drizzle-orm";
@@ -32,6 +33,8 @@ import {
   teamMembers,
   visits,
 } from "../db/schema.js";
+import { RETENTION } from "../retention/model.js";
+import { recordMonths, retentionCutoff } from "../retention/settings.js";
 import type { Transaction } from "../site/team.js";
 import type { Acceptance } from "../terms/terms.js";
 import { chooseAssignee, lockIntake } from "./distribution.js";
@@ -45,7 +48,6 @@ import {
   LOST_REASONS,
   type LostReason,
   OPEN_CONTACT_STATUSES,
-  RETENTION_MONTHS,
 } from "./model.js";
 import { leadTitle, type OwnerLead } from "./owner-lead.js";
 
@@ -62,19 +64,13 @@ const ENDED_STATUSES = [...ENDED_CONTACT_STATUSES];
 /** Janela em que o mesmo telefone na mesma oferta atualiza o pedido aberto (ADR-011 §7). */
 export const REPEAT_WINDOW_MS = 24 * 60 * 60 * 1000;
 
-/**
- * Limite do prazo de guarda: 6 meses antes de `now`, no calendário. Num mês
- * mais curto, o dia fica no último do mês (31/08 → 28/02 ou 29/02), para o
- * prazo nunca encurtar.
- */
-export function retentionCutoff(now: Date): Date {
-  const year = now.getUTCFullYear();
-  const month = now.getUTCMonth() - RETENTION_MONTHS;
-  const lastDay = new Date(Date.UTC(year, month + 1, 0)).getUTCDate();
-  const cutoff = new Date(now);
-  cutoff.setUTCFullYear(year, month, Math.min(now.getUTCDate(), lastDay));
-  return cutoff;
-}
+/** Prazo de um contato, em meses: o menor entre o dele e o aplicado (ADR-011). */
+const contactMonths = (applied?: number) =>
+  recordMonths("contact", contacts.retentionMonths, applied);
+
+/** Prazo a gravar com o aceite; sem prazo no termo, o padrão, que nunca passa do prometido. */
+export const acceptedMonths = (acceptance: Acceptance): number =>
+  acceptance.retentionMonths ?? RETENTION.contact.default;
 
 /**
  * Só o dia, sem a hora (ADR-011 §5): o que fica de uma linha anonimizada. É a
@@ -92,9 +88,10 @@ function dayOf(date: Date): Date {
  * Contato que o painel pode mostrar: ainda com os dados e dentro do prazo. As
  * consultas escondem o vencido mesmo antes da limpeza rodar (ADR-011 §3). A
  * agenda (#169) usa a mesma condição para mostrar o nome do interessado.
+ * `applied` simula outro prazo aplicado (countErasedByReduction).
  */
-export function activeContact(now: Date): SQL {
-  const cutoff = retentionCutoff(now);
+export function activeContact(now: Date, applied?: number): SQL {
+  const cutoff = retentionCutoff(now, contactMonths(applied));
   return and(
     isNull(contacts.anonymizedAt),
     or(
@@ -169,6 +166,7 @@ export async function saveContactRequest(
       email: request.email,
       message: request.message,
       ...acceptance,
+      retentionMonths: acceptedMonths(acceptance),
       updatedAt: now,
     };
     if (open) {
@@ -291,6 +289,8 @@ export interface ContactDetail extends ContactSummary {
   message: string | null;
   origin: string;
   assignedMemberId: string | null;
+  /** Meses até os dados serem apagados, depois do encerramento. */
+  retentionMonths: number;
 }
 
 /** A pessoa atribuída ao contato, ao lado da responsável pelo imóvel. */
@@ -732,6 +732,7 @@ export async function findContact(
     message: contacts.message,
     origin: contacts.origin,
     assignedMemberId: contacts.assignedMemberId,
+    retentionMonths: contactMonths(),
   })
     .where(and(eq(contacts.id, id), visibleTo(actor, now)))
     .limit(1)) as unknown as (SummaryRow & {
@@ -741,12 +742,13 @@ export async function findContact(
     message: string | null;
     origin: string;
     assignedMemberId: string | null;
+    retentionMonths: number;
   })[];
   if (!row || row.name === null || row.phone === null) return null;
-  const { phone, email, period, message, origin, assignedMemberId } = row;
+  const { phone, email, period, message, origin, assignedMemberId, retentionMonths } = row;
   const [detail] = await withNextVisits(db, [toSummary(row, actor)], now);
   if (!detail) return null;
-  return { ...detail, phone, email, period, message, origin, assignedMemberId };
+  return { ...detail, phone, email, period, message, origin, assignedMemberId, retentionMonths };
 }
 
 /** Resultado de mudar a etapa: o motivo da perda é obrigatório em "Perdido". */
@@ -754,7 +756,7 @@ export type StageResult = "changed" | "unchanged" | "reason-required" | "not-fou
 
 /**
  * Muda a etapa (#170). Encerrar (fechado ou perdido) marca o início do prazo
- * de 6 meses; reabrir o limpa, junto com o motivo. "Perdido" exige um dos
+ * de guarda; reabrir o limpa, junto com o motivo. "Perdido" exige um dos
  * cinco motivos: sem ele, nada muda. O motivo de outra etapa é descartado.
  * Com `from`, só muda o contato que ainda está nessa etapa.
  */
@@ -875,11 +877,11 @@ export async function eraseContact(
 
 /**
  * Aplica o prazo de guarda (ADR-011 §3), idempotente: anonimiza os contatos
- * fechados ou perdidos há mais de 6 meses e encerra e anonimiza os abertos sem nenhuma
- * alteração há 6 meses. Devolve quantos foram apagados.
+ * fechados ou perdidos há mais tempo que o prazo e encerra e anonimiza os abertos sem
+ * nenhuma alteração no mesmo prazo. Devolve quantos foram apagados.
  */
 export async function purgeExpiredContacts(db: Database, now: Date = new Date()): Promise<number> {
-  const cutoff = retentionCutoff(now);
+  const cutoff = retentionCutoff(now, contactMonths());
   const expired = await db
     .select({ id: contacts.id })
     .from(contacts)
@@ -900,4 +902,17 @@ export async function purgeExpiredContacts(db: Database, now: Date = new Date())
     expired.map((row) => row.id),
     now,
   );
+}
+
+/** Contatos que saem em `at` só porque o prazo aplicado passou a `months` (fim da carência). */
+export async function countErasedByReduction(
+  db: Database,
+  months: number,
+  at: Date,
+): Promise<number> {
+  const [row] = await db
+    .select({ total: count() })
+    .from(contacts)
+    .where(and(activeContact(at), not(activeContact(at, months))));
+  return row?.total ?? 0;
 }

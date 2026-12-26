@@ -520,7 +520,7 @@ docker_installation:
       app: "imagem com a versão fixa (linha x-release-please-version); volume media em /data/media (vazio com MEDIA_STORAGE=s3, #448; as S3_* entram pelo docker-compose.override.yml); TRUST_PROXY=uniquelocal; BASE_URL=https://DOMAIN"
       db: "mysql:8.4, volume db, MYSQL_RANDOM_ROOT_PASSWORD; healthcheck via TCP"
       proxy: "caddy:2.10 com caddy reverse-proxy --from DOMAIN --to app:3000; volumes caddy-data e caddy-config; portas 80 e 443"
-    variables: "DOMAIN, AUTH_SECRET, INSTALL_CODE e DB_PASSWORD, obrigatórias (${VAR:?}), sem valor padrão; DB_PASSWORD só com letras e números (vai no DATABASE_URL)"
+    variables: "DOMAIN, AUTH_SECRET, INSTALL_CODE e DB_PASSWORD, obrigatórias (${VAR:?}), sem valor padrão; DB_PASSWORD só com letras e números (vai no DATABASE_URL). As opcionais, como CONTACT_RETENTION_MONTHS (prazo de guarda, #483), entram pelo docker-compose.override.yml"
   smoke_test:
     script: ../../scripts/docker-smoke.sh
     override: ../../docker/compose.smoke.yaml

@@ -9,7 +9,13 @@ import type { Database } from "../db/client.js";
 import { contacts, ownerLeads } from "../db/schema.js";
 import { insertOwner } from "../owners/owners.js";
 import type { Acceptance } from "../terms/terms.js";
-import { anonymizeIn, findContact, REPEAT_WINDOW_MS, type SavedContact } from "./contacts.js";
+import {
+  acceptedMonths,
+  anonymizeIn,
+  findContact,
+  REPEAT_WINDOW_MS,
+  type SavedContact,
+} from "./contacts.js";
 import { chooseAssignee, lockIntake } from "./distribution.js";
 import { OPEN_CONTACT_STATUSES } from "./model.js";
 import { draftTitle, type OwnerLeadRequest, ownerNotes } from "./owner-lead.js";
@@ -68,6 +74,7 @@ export async function saveOwnerLead(
       name: request.name,
       message: request.message,
       ...acceptance,
+      retentionMonths: acceptedMonths(acceptance),
       updatedAt: now,
     };
     if (open) {
