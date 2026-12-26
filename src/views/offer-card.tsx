@@ -189,10 +189,13 @@ export function ListingCard({
   listing,
   highlight,
   eager = false,
+  href,
 }: {
   listing: PublicListing;
   highlight?: OfferPurpose | undefined;
   eager?: boolean;
+  /** Outro endereço para o anúncio, como o com a origem da visita (#493). */
+  href?: string | undefined;
 }) {
   const [cover] = listing.photos;
   const image = cover ? responsivePhoto(PUBLIC_PHOTO_PREFIX, cover, 400) : undefined;
@@ -241,7 +244,7 @@ export function ListingCard({
           <MonthlyTotal offer={listing.featured} />
           <SeasonalNotice offer={listing.featured} />
           <h3 class="card-title">
-            <a class="card-link" href={listingUrl(listing.id, highlight)} safe>
+            <a class="card-link" href={href ?? listingUrl(listing.id, highlight)} safe>
               {listing.property.title}
             </a>
           </h3>

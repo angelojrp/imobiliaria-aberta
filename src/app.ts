@@ -68,6 +68,7 @@ import { publicPhotoRoutes } from "./routes/photos.js";
 import { portalFeedRoutes } from "./routes/portal-feed.js";
 import { privacyRoutes } from "./routes/privacy.js";
 import { installableRoutes } from "./routes/pwa.js";
+import { selectionRoutes } from "./routes/selection.js";
 import { seoRoutes } from "./routes/seo.js";
 import { teamRoutes } from "./routes/team.js";
 import { themeRoutes } from "./routes/theme.js";
@@ -441,6 +442,7 @@ export async function buildApp(
   await app.register(privacyRoutes, { site });
   await app.register(calendarFeedRoutes, { db, site, baseUrl: config.BASE_URL });
   await app.register(ownerReportRoutes, { db, site });
+  await app.register(selectionRoutes, { db, site });
   await app.register(marketplaceFeedRoutes, {
     db,
     site,

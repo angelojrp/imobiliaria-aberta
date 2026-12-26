@@ -365,6 +365,13 @@
       "when": 1798294743172,
       "tag": "0051_detalhes_da_demanda",
       "breakpoints": true
+    },
+    {
+      "idx": 52,
+      "version": "5",
+      "when": 1798297191487,
+      "tag": "0052_selecao_de_imoveis",
+      "breakpoints": true
     }
   ]
 }
