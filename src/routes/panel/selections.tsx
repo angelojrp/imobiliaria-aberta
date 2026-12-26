@@ -699,7 +699,11 @@ export const selectionPanelRoutes: FastifyPluginAsyncTypebox<SelectionPanelOptio
                                 Fora do ar
                               </Chip>
                             </span>
-                            <span class="small t2">Não aparece na página.</span>
+                            <span class="small t2" safe>
+                              {item.purpose
+                                ? `Sem oferta ${PURPOSE_PHRASES[item.purpose]} no ar: não aparece na página.`
+                                : "Não aparece na página."}
+                            </span>
                           </>
                         )}
                       </div>
