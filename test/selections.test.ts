@@ -441,6 +441,11 @@ describe("seleção de imóveis por link (#493)", async () => {
       expect(page).not.toContain(secret);
     }
 
+    // Sem o aluguel no ar, o painel diz qual oferta falta.
+    await withdrawOffer(db, rent.id, rent.offerId);
+    const detail = (await browse(app, broker, { url: `/painel/selecoes/${id}` })).body;
+    expect(detail).toContain("Sem oferta para alugar no ar: não aparece na página.");
+
     // A demanda de outra pessoa não é revelada.
     const stranger = await seedBroker(db, "Caio", "caio@imobiliaria-exemplo.test", "5573999991002");
     const caio = await loginWithLink(app, mailer, stranger.email);
