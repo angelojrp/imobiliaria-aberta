@@ -41,7 +41,7 @@ export const EXPORT_FORMAT = "imobiliaria-aberta/site-export";
 export const LEGACY_EXPORT_FORMAT = "open-real-estate/site-export";
 /** Formatos que a importação aceita. */
 export const IMPORT_FORMATS: readonly string[] = [EXPORT_FORMAT, LEGACY_EXPORT_FORMAT];
-export const EXPORT_VERSION = "1.5";
+export const EXPORT_VERSION = "1.6";
 export const EXPORT_MAJOR = 1;
 
 /** Nomes das entradas do ZIP. */
@@ -300,6 +300,21 @@ export const ExportDemand = Type.Object(
     ),
     minPriceCents: Nullable(Cents("Valor mínimo em centavos (compra: total; aluguel: por mês).")),
     maxPriceCents: Nullable(Cents("Valor máximo em centavos (compra: total; aluguel: por mês).")),
+    minBedrooms: Type.Optional(
+      Nullable(Count("Quartos mínimos. Desde a versão 1.6; null ou ausente não restringe.")),
+    ),
+    minParkingSpaces: Type.Optional(
+      Nullable(Count("Vagas mínimas. Desde a versão 1.6; null ou ausente não restringe.")),
+    ),
+    minArea: Type.Optional(
+      Nullable(
+        Type.Number({
+          minimum: 0,
+          description:
+            "Área mínima em m² (do terreno em terreno e rural, útil nos demais). Desde a versão 1.6; null ou ausente não restringe.",
+        }),
+      ),
+    ),
     clientName: Text("Nome do cliente; vazio se não informado. Dado pessoal."),
     clientContact: Text("Telefone ou e-mail do cliente; vazio se não informado. Dado pessoal."),
     notes: Text("Observações internas; vazio se não escritas."),

@@ -137,7 +137,9 @@ export const pushPanelRoutes: FastifyPluginAsyncTypebox<PushPanelOptions> = asyn
         <p class="t2">
           Quando chega um contato pelo site, a notificação aparece na tela do celular, mesmo com o
           painel fechado, e o toque abre o contato. Ela diz só o tipo do pedido e o imóvel: os dados
-          de quem pediu ficam no painel, que pede login. O aviso por e-mail continua valendo.
+          de quem pediu ficam no painel, que pede login. O aviso por e-mail continua valendo. Chega
+          também um aviso quando um imóvel novo combina com as suas demandas, só com a quantidade e
+          o título do anúncio.
         </p>
         <Notice notice={noticeFor(NOTICES, request.query.aviso)} />
 

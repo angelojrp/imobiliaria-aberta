@@ -69,6 +69,9 @@ const demandInput: DemandInput = {
   neighborhoodId: null,
   minPriceCents: 30_000_000,
   maxPriceCents: 50_000_000,
+  minBedrooms: null,
+  minParkingSpaces: null,
+  minArea: null,
   clientName: "Cliente Exemplo",
   clientContact: "(73) 99999-0002",
   notes: "Quer quintal.",
@@ -306,6 +309,9 @@ describe("exportação e importação dos dados do site", async () => {
       ...demandInput,
       neighborhoodId: centro,
       visibility: "marketplace",
+      minBedrooms: 3,
+      minParkingSpaces: 1,
+      minArea: 90.5,
     });
     await setDemandStatus(db, actor, demandWithArea, "closed");
     const privateDemand = await createDemand(db, actor, {
@@ -374,7 +380,7 @@ describe("exportação e importação dos dados do site", async () => {
     expect(Value.Check(ExportData, data)).toBe(true);
     expect(manifest).toMatchObject({
       format: EXPORT_FORMAT,
-      version: "1.5",
+      version: "1.6",
       siteName: "Imobiliária Exemplo",
       counts: {
         properties: 2,
@@ -494,6 +500,9 @@ describe("exportação e importação dos dados do site", async () => {
       visibility: "marketplace",
       status: "closed",
       createdByUserId: null,
+      minBedrooms: 3,
+      minParkingSpaces: 1,
+      minArea: 90.5,
     });
     expect(closed?.closedAt).toBeInstanceOf(Date);
     const [open] = await db.select().from(demands).where(eq(demands.id, seeded.privateDemand));
@@ -506,6 +515,9 @@ describe("exportação e importação dos dados do site", async () => {
       visibility: "private",
       status: "active",
       closedAt: null,
+      minBedrooms: null,
+      minParkingSpaces: null,
+      minArea: null,
     });
 
     // O anúncio continua no mesmo endereço.

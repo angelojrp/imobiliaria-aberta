@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "title": "Exportação da Imobiliária Aberta 1.5",
+  "title": "Exportação da Imobiliária Aberta 1.6",
   "description": "Pacote ZIP com manifest.json (Manifest), data.json (Data) e media/<chave> com as imagens. Gerado por npm run export:schema a partir de src/portability/format.ts.",
   "$defs": {
     "Manifest": {
@@ -1217,6 +1217,42 @@
                     "type": "integer",
                     "minimum": 0,
                     "description": "Valor máximo em centavos (compra: total; aluguel: por mês)."
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "minBedrooms": {
+                "anyOf": [
+                  {
+                    "type": "integer",
+                    "minimum": 0,
+                    "description": "Quartos mínimos. Desde a versão 1.6; null ou ausente não restringe."
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "minParkingSpaces": {
+                "anyOf": [
+                  {
+                    "type": "integer",
+                    "minimum": 0,
+                    "description": "Vagas mínimas. Desde a versão 1.6; null ou ausente não restringe."
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "minArea": {
+                "anyOf": [
+                  {
+                    "type": "number",
+                    "minimum": 0,
+                    "description": "Área mínima em m² (do terreno em terreno e rural, útil nos demais). Desde a versão 1.6; null ou ausente não restringe."
                   },
                   {
                     "type": "null"
