@@ -33,9 +33,9 @@ import {
   visits,
 } from "../db/schema.js";
 import type { Transaction } from "../site/team.js";
+import type { Acceptance } from "../terms/terms.js";
 import { chooseAssignee, lockIntake } from "./distribution.js";
 import {
-  CONSENT_VERSION,
   type ContactKind,
   type ContactPeriod,
   type ContactRequest,
@@ -135,11 +135,13 @@ export interface SavedContact {
  * esse pedido em vez de criar outro, e ele mantém quem já o atende. Com outro
  * e-mail, é um pedido novo: quem só sabe o telefone de alguém não troca o
  * e-mail do pedido dessa pessoa nem recebe o link "Apagar meus dados" dele. Um pedido novo é atribuído na mesma transação
- * (chooseAssignee, #168).
+ * (chooseAssignee, #168). `acceptance` é a prova do aceite (acceptConsent); o
+ * pedido repetido é um aceite novo.
  */
 export async function saveContactRequest(
   db: Database,
   request: ContactRequest,
+  acceptance: Acceptance,
   now: Date = new Date(),
 ): Promise<SavedContact> {
   return db.transaction(async (tx) => {
@@ -166,8 +168,7 @@ export async function saveContactRequest(
       name: request.name,
       email: request.email,
       message: request.message,
-      consentVersion: CONSENT_VERSION,
-      consentAt: now,
+      ...acceptance,
       updatedAt: now,
     };
     if (open) {

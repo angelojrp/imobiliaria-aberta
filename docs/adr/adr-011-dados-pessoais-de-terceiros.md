@@ -201,7 +201,7 @@ Duas regras deste ADR mudam:
 
 O que não muda: os dados que cada formulário guarda, a finalidade, a caixa de aceite conferida no servidor, a matriz de acesso, as formas de exclusão e a anonimização. Uma instalação que atualiza e não mexe em nada continua com os textos e os prazos de hoje.
 
-> **Situação:** decisão registrada, sem código. Até a #482, a #483 e a #484 entrarem, valem os textos e os 6 meses fixos do código.
+> **Situação:** a #482 está implementada: os textos ficam no banco, em versões, sem nenhuma mudança no que o site mostra. Até a #483 entrar, valem os 6 meses fixos do código; até a #484, os textos iniciais do projeto.
 
 ### 1. Quem responde pelos termos
 

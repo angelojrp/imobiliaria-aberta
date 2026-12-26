@@ -20,7 +20,6 @@ import {
   setContactStage,
 } from "../src/contacts/contacts.js";
 import {
-  CONSENT_VERSION,
   CONTACT_STATUS_LABELS,
   CONTACT_STATUSES,
   LOST_REASON_LABELS,
@@ -38,7 +37,13 @@ import {
   seedBroker,
   seedUsers,
 } from "./auth-helpers.js";
-import { createTestApp, resetAuthData, resetCatalogData, seedNeighborhood } from "./helpers.js";
+import {
+  CONSENT_VERSION,
+  createTestApp,
+  resetAuthData,
+  resetCatalogData,
+  seedNeighborhood,
+} from "./helpers.js";
 
 const house: PropertyInput = {
   type: "house",

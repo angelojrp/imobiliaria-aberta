@@ -438,7 +438,7 @@ export async function buildApp(
     cap: alertCap,
     background: backgroundTasks,
   });
-  await app.register(privacyRoutes, { site });
+  await app.register(privacyRoutes, { db, site });
   await app.register(calendarFeedRoutes, { db, site, baseUrl: config.BASE_URL });
   await app.register(ownerReportRoutes, { db, site });
   await app.register(marketplaceFeedRoutes, {

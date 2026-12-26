@@ -89,6 +89,8 @@ import {
   setMemberPhoto,
 } from "../site/team.js";
 import { localDay } from "../stats/model.js";
+import { isTermKind, TERMS, termTextError, versionNumber } from "../terms/model.js";
+import { addOwnerTerm, putTermInForce } from "../terms/terms.js";
 import {
   DATA_ENTRY,
   EXPORT_MAJOR,
@@ -101,6 +103,7 @@ import {
   ExportProperty,
   ExportSite,
   ExportTeamMember,
+  ExportTerm,
   IMPORT_FORMATS,
   MANIFEST_ENTRY,
   MEDIA_PREFIX,
@@ -157,6 +160,8 @@ export interface ImportReport {
   properties: { added: number; existing: number };
   /** Demandas (#28), desde a versão 1.1 do formato. */
   demands: { added: number; existing: number };
+  /** Versões dos termos publicadas pelo dono (#482), desde a versão 1.6 do formato. */
+  terms: { added: number; existing: number; inForce: number };
   offers: number;
   photos: number;
   skipped: ImportIssue[];
@@ -272,6 +277,7 @@ class Importer {
     attributes: { added: 0, matched: 0 },
     properties: { added: 0, existing: 0 },
     demands: { added: 0, existing: 0 },
+    terms: { added: 0, existing: 0, inForce: 0 },
     offers: 0,
     photos: 0,
     skipped: [],
@@ -906,6 +912,54 @@ class Importer {
     }
   }
 
+  /**
+   * Termos (#482): só as versões do dono entram, porque as do projeto vêm com o
+   * sistema. Um identificador já usado aqui por outro texto recebe um número
+   * novo. A versão só entra em vigor com a opção de substituir a identidade: sem
+   * ela, os textos que este site mostra não mudam.
+   */
+  async terms(records: unknown[]): Promise<void> {
+    for (const [index, raw] of records.entries()) {
+      const term = checked(ExportTerm, raw) as ExportTerm | null;
+      if (!term) {
+        this.skip(`Termo nº ${index + 1}`, "dados fora do formato.");
+        continue;
+      }
+      if (term.origin === "project") continue;
+      const { kind } = term;
+      if (!isTermKind(kind) || versionNumber(kind, "owner", term.version) === 0) {
+        this.skip(`Termo nº ${index + 1}`, "esta versão do sistema não conhece este termo.");
+        continue;
+      }
+      const reason = termTextError(kind, term.text);
+      if (reason) {
+        this.skip(`${TERMS[kind].label} (${term.version})`, reason);
+        continue;
+      }
+      const base = term.baseVersion;
+      const saved = await this.db.transaction(async (tx) => {
+        const result = await addOwnerTerm(
+          tx,
+          kind,
+          {
+            text: term.text,
+            baseVersion: base && versionNumber(kind, "project", base) > 0 ? base : null,
+            publishedAt: new Date(term.publishedAt),
+            publishedByUserId: null,
+          },
+          term.version,
+        );
+        if (term.inForce && this.options.replaceIdentity) {
+          await putTermInForce(tx, kind, result.version);
+        }
+        return result;
+      });
+      if (saved.added) this.report.terms.added++;
+      else this.report.terms.existing++;
+      if (term.inForce && this.options.replaceIdentity) this.report.terms.inForce++;
+    }
+  }
+
   private valueRows(property: ExportProperty, subject: string, updatedAt: Date) {
     const rows = [];
     const seen = new Set<string>();
@@ -1037,6 +1091,7 @@ export async function importPackage(
   await importer.attributes(data.attributes);
   await importer.properties(data.properties);
   await importer.demands(data.demands ?? []);
+  await importer.terms(data.terms ?? []);
   // Bairros que não casaram ficaram como texto: a lista os cria e liga.
   await linkLegacyNeighborhoods(db);
   // Os imóveis importados guardam as datas do pacote, que a marca d'água do

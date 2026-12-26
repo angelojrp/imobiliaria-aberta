@@ -1,6 +1,5 @@
 import { HONEYPOT_FIELD } from "../contacts/form-guard.js";
 import {
-  CONSENT_TEXT,
   CONTACT_PERIOD_LABELS,
   CONTACT_PERIODS,
   type ContactFormErrors,
@@ -10,6 +9,7 @@ import {
   NAME_MAX,
   PERIOD_FORM_VALUES,
 } from "../contacts/model.js";
+import type { ShownConsent } from "../terms/terms.js";
 import { CsrfField, FieldError } from "./forms.js";
 import { Icon } from "./icons.js";
 
@@ -23,6 +23,8 @@ export type ContactFormState =
       csrf: string;
       /** Carimbo de horário assinado (src/contacts/form-guard.ts). */
       stamp: string;
+      /** Texto da caixa de aceite, em vigor (src/terms/terms.ts). */
+      consent: ShownConsent;
       offerId: string;
       origin: string;
       values?: ContactFormInput;
@@ -168,6 +170,7 @@ export function ContactRequestBlock({
           <input type="hidden" name="oferta" value={state.offerId} />
           <input type="hidden" name="origem" value={state.origin} />
           <input type="hidden" name="t" value={state.stamp} />
+          <input type="hidden" name="termo" value={state.consent.token} />
           <div class="hp" aria-hidden="true">
             <label>
               Deixe este campo em branco
@@ -302,7 +305,7 @@ export function ContactRequestBlock({
                 aria-describedby={describedBy("consent")}
               />
               <span>
-                <span>{CONSENT_TEXT}</span> <a href="/privacidade">Privacidade</a>
+                <span safe>{state.consent.text}</span> <a href="/privacidade">Privacidade</a>
               </span>
             </label>
             <FieldError id="pedido-consent-erro" message={errors.consent} />

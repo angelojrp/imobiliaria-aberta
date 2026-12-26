@@ -30,6 +30,7 @@ import {
 import { verifyLinkToken } from "../contacts/link-token.js";
 import type { Database } from "../db/client.js";
 import { type SiteIdentity, type SiteSettings, whatsappUrl } from "../site/settings.js";
+import { acceptConsent, consentInForce, type ShownConsent } from "../terms/terms.js";
 import {
   ALERT_FORM_ID,
   AlertBlock,
@@ -95,6 +96,7 @@ export interface AlertFormDeps {
 export function alertFormState(
   reply: FastifyReply,
   deps: AlertFormDeps,
+  consent: ShownConsent,
   search: AlertSearchFields,
   labels: string[],
   extra: {
@@ -109,6 +111,7 @@ export function alertFormState(
     mode: "form",
     csrf: reply.generateCsrf(),
     stamp: signFormStamp(deps.secret, deps.clock()),
+    consent,
     search,
     criteria: labels,
     carry: extra.carry ?? "",
@@ -132,6 +135,8 @@ const CreateBody = Type.Object(
   {
     _csrf: Type.Optional(Type.String()),
     t: Type.Optional(Type.String({ maxLength: 80 })),
+    /** Versão e prazo do termo que a página mostrou (acceptConsent). */
+    termo: Type.Optional(Type.String({ maxLength: 40 })),
     [HONEYPOT_FIELD]: Type.Optional(Type.String({ maxLength: 500 })),
     finalidade: Type.Optional(Type.String({ maxLength: 20 })),
     tipo: Type.Optional(Type.String({ maxLength: 20 })),
@@ -252,35 +257,48 @@ export const alertRoutes: FastifyPluginAsyncTypebox<AlertRoutesOptions> = async 
       if (body[HONEYPOT_FIELD]) return reply.redirect(sent, 303);
       // Sem e-mail de envio, ninguém confirmaria o alerta: nada é gravado.
       if (!app.mailer.isConfigured()) return reply.redirect(alertSearchUrl(search, {}, carry), 303);
-      const values = { email: body.email ?? "", consent: body.consentimento === "sim" };
       const now = clock();
+      const consent = await consentInForce(db, "alert");
+      const accepted = acceptConsent(
+        consent,
+        { checked: body.consentimento === "sim", shown: body.termo },
+        now,
+      );
+      // Texto que mudou desde a abertura: a caixa volta desmarcada.
+      const values = { email: body.email ?? "", consent: accepted.acceptance !== null };
       if (!checkFormStamp(secret, body.t ?? "", now)) {
         return formAgain(
           reply,
           identity,
-          alertFormState(reply, formDeps, search, resolved.labels, {
+          alertFormState(reply, formDeps, consent, search, resolved.labels, {
             values,
             carry,
-            errors: { form: ALERT_FORM_MESSAGES.stamp },
+            errors: { form: ALERT_FORM_MESSAGES.stamp, ...accepted.errors },
           }),
           400,
         );
       }
       const parsed = parseAlertForm(values);
-      if (!parsed.ok) {
+      if (!parsed.ok || !accepted.acceptance) {
         return formAgain(
           reply,
           identity,
-          alertFormState(reply, formDeps, search, resolved.labels, {
+          alertFormState(reply, formDeps, consent, search, resolved.labels, {
             values,
             carry,
-            errors: parsed.errors,
+            errors: { ...(parsed.ok ? {} : parsed.errors), ...accepted.errors },
           }),
           400,
         );
       }
       if (!cap.take(now)) return formAgain(reply, identity, { mode: "capped" }, 200);
-      const created = await createAlert(db, parsed.email, resolved.criteria, now);
+      const created = await createAlert(
+        db,
+        parsed.email,
+        resolved.criteria,
+        accepted.acceptance,
+        now,
+      );
       if (created.sendConfirmation) {
         background.run(() =>
           sendAlertConfirmation(

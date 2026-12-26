@@ -110,15 +110,6 @@ export function isContactStatus(value: string): value is ContactStatus {
   return (CONTACT_STATUSES as readonly string[]).includes(value);
 }
 
-/**
- * Texto do consentimento, versionado (ADR-011 §1). Mudar o texto cria uma
- * versão nova; as linhas antigas mantêm a delas. A v2 (#167) acrescenta o
- * e-mail, que o formulário passa a aceitar; as linhas da v1 seguem com a v1.
- */
-export const CONSENT_VERSION = "contact-v2";
-export const CONSENT_TEXT =
-  "Autorizo o uso do meu nome, telefone e e-mail (se informado) só para o contato sobre este imóvel. Os dados são apagados 6 meses depois do atendimento.";
-
 /** Orientação junto de todo campo de texto livre (ADR-011 §1). */
 export const FREE_TEXT_GUIDANCE =
   "Não anote documentos, dados bancários nem informações de saúde, religião ou política.";

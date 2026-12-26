@@ -7,12 +7,8 @@ import {
   searchAlertNotifications,
   searchAlerts,
 } from "../db/schema.js";
-import {
-  ALERT_CONSENT_VERSION,
-  type AlertCriteria,
-  CONFIRMATION_INTERVAL_MS,
-  unconfirmedCutoff,
-} from "./model.js";
+import type { Acceptance } from "../terms/terms.js";
+import { type AlertCriteria, CONFIRMATION_INTERVAL_MS, unconfirmedCutoff } from "./model.js";
 
 /**
  * Alertas no banco (#175, ADR-011). Só este módulo e o disparo (notify.ts)
@@ -107,6 +103,7 @@ export async function createAlert(
   db: Database,
   email: string,
   criteria: AlertCriteria,
+  acceptance: Acceptance,
   now: Date,
 ): Promise<CreatedAlert> {
   return db.transaction(async (tx) => {
@@ -123,18 +120,14 @@ export async function createAlert(
     if (existing) {
       id = existing.id;
       if (existing.confirmedAt) return { id, sendConfirmation: false };
-      await tx
-        .update(searchAlerts)
-        .set({ consentVersion: ALERT_CONSENT_VERSION, consentAt: now })
-        .where(eq(searchAlerts.id, id));
+      await tx.update(searchAlerts).set(acceptance).where(eq(searchAlerts.id, id));
     } else {
       id = randomUUID();
       await tx.insert(searchAlerts).values({
         id,
         email,
         ...criteria,
-        consentVersion: ALERT_CONSENT_VERSION,
-        consentAt: now,
+        ...acceptance,
         createdAt: now,
       });
     }

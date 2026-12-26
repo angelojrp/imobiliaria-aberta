@@ -6,7 +6,7 @@ import type { OfferPurpose } from "../src/catalog/model.js";
 import { listNeighborhoods } from "../src/catalog/neighborhoods.js";
 import { signFormStamp } from "../src/contacts/form-guard.js";
 import { browse, CookieJar, csrfFrom } from "./auth-helpers.js";
-import { createTestApp, resetCatalogData, seedNeighborhood } from "./helpers.js";
+import { createTestApp, resetCatalogData, seedNeighborhood, termFrom } from "./helpers.js";
 
 const base: PropertyInput = {
   type: "apartment",
@@ -373,6 +373,7 @@ describe("filtros e ordem da busca (#235)", async () => {
         url: "/alertas",
         form: {
           _csrf: csrfFrom(page.body),
+          termo: termFrom(page.body),
           t: signFormStamp(config.AUTH_SECRET, new Date(Date.now() - 10_000)),
           finalidade: "sale",
           tipo: "apartment",

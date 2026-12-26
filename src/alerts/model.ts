@@ -19,12 +19,6 @@ import { normalizeEmail } from "../site/settings.js";
  * resultado; os critérios são os da busca.
  */
 
-/** Versão do texto do consentimento gravada na linha (ADR-011 §1). Texto novo é versão nova. */
-export const ALERT_CONSENT_VERSION = "alert-v1";
-/** Texto da caixa do formulário, o do protótipo P07. */
-export const ALERT_CONSENT_TEXT =
-  "Quero receber por e-mail os imóveis novos com estes critérios. Posso cancelar a qualquer momento pelo link do próprio e-mail.";
-
 /** Alerta não confirmado sai 7 dias depois da inscrição (ADR-011 §3). */
 export const UNCONFIRMED_DAYS = 7;
 /** A confirmação sai no máximo uma vez por endereço nesse intervalo (ADR-011 §7). */

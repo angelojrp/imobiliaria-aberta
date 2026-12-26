@@ -14,6 +14,7 @@ import { DEMAND_STATUSES, DEMAND_VISIBILITIES } from "../demands/model.js";
 import { IMAGE_FORMATS } from "../media/images.js";
 import { STORAGE_KEY_PATTERN } from "../media/storage.js";
 import { APPEARANCES } from "../site/settings.js";
+import { TERM_ORIGINS } from "../terms/model.js";
 
 /**
  * Formato da exportação dos dados do site (#25, ADR-012). Estes schemas são a
@@ -24,7 +25,7 @@ import { APPEARANCES } from "../site/settings.js";
  * O pacote é um ZIP com:
  * - manifest.json: formato, versão e contagens;
  * - data.json: identidade, equipe, bairros, campos adicionais, imóveis (com os
- *   links de vídeo e tour desde a 1.2) e demandas (1.1);
+ *   links de vídeo e tour desde a 1.2), demandas (1.1) e termos (1.6);
  * - media/<chave>: os arquivos originais das imagens citadas no data.json.
  *
  * Versionamento: MAJOR.MINOR. Um campo novo e opcional sobe o MINOR, e uma
@@ -41,7 +42,7 @@ export const EXPORT_FORMAT = "imobiliaria-aberta/site-export";
 export const LEGACY_EXPORT_FORMAT = "open-real-estate/site-export";
 /** Formatos que a importação aceita. */
 export const IMPORT_FORMATS: readonly string[] = [EXPORT_FORMAT, LEGACY_EXPORT_FORMAT];
-export const EXPORT_VERSION = "1.5";
+export const EXPORT_VERSION = "1.6";
 export const EXPORT_MAJOR = 1;
 
 /** Nomes das entradas do ZIP. */
@@ -319,6 +320,28 @@ export const ExportDemand = Type.Object(
   },
 );
 
+export const ExportTerm = Type.Object(
+  {
+    kind: Text(
+      "Tipo: contact (pedido do anúncio), alert (alerta de imóvel novo), owner-lead (pedido do proprietário) ou privacy (página /privacidade). Um tipo novo não muda o formato.",
+    ),
+    version: Text("Identificador da versão: <tipo>-v<n> (projeto) ou <tipo>-local-<n> (dono)."),
+    origin: Enum(
+      TERM_ORIGINS,
+      "project (texto inicial do projeto) ou owner (publicado pelo dono).",
+    ),
+    text: Text("Texto publicado, com os campos que o sistema preenche, como {prazo}."),
+    baseVersion: Nullable(Text("Versão do projeto que serviu de base à do dono.")),
+    publishedAt: DateTime("Publicação."),
+    inForce: Type.Boolean({ description: "É a versão que o site de origem mostra." }),
+  },
+  {
+    additionalProperties: false,
+    description:
+      "Versão de um termo (ADR-011, #482), desde a versão 1.6. Sem quem publicou. A importação só grava as do dono: as do projeto vêm com o sistema.",
+  },
+);
+
 export const ExportData = Type.Object(
   {
     site: Nullable(ExportSite),
@@ -327,6 +350,7 @@ export const ExportData = Type.Object(
     attributes: Type.Array(ExportAttribute),
     properties: Type.Array(ExportProperty),
     demands: Type.Optional(Type.Array(ExportDemand, { description: "Desde a versão 1.1." })),
+    terms: Type.Optional(Type.Array(ExportTerm, { description: "Desde a versão 1.6." })),
   },
   { additionalProperties: false, description: "Conteúdo de data.json." },
 );
@@ -342,6 +366,7 @@ export const ExportEnvelope = Type.Object({
   attributes: Type.Array(Type.Unknown()),
   properties: Type.Array(Type.Unknown()),
   demands: Type.Optional(Type.Array(Type.Unknown())),
+  terms: Type.Optional(Type.Array(Type.Unknown())),
 });
 
 export const ExportManifest = Type.Object(
@@ -365,6 +390,7 @@ export const ExportManifest = Type.Object(
         neighborhoods: Count("Bairros."),
         attributes: Count("Campos adicionais."),
         demands: Type.Optional(Count("Demandas (desde a versão 1.1).")),
+        terms: Type.Optional(Count("Versões de termos (desde a versão 1.6).")),
       },
       { additionalProperties: false },
     ),
@@ -380,6 +406,7 @@ export type ExportAttribute = Static<typeof ExportAttribute>;
 export type ExportOffer = Static<typeof ExportOffer>;
 export type ExportProperty = Static<typeof ExportProperty>;
 export type ExportDemand = Static<typeof ExportDemand>;
+export type ExportTerm = Static<typeof ExportTerm>;
 export type ExportData = Static<typeof ExportData>;
 export type ExportManifest = Static<typeof ExportManifest>;
 

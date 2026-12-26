@@ -24,7 +24,7 @@ import {
   HONEYPOT_FIELD,
   signFormStamp,
 } from "../src/contacts/form-guard.js";
-import { CONSENT_TEXT, CONSENT_VERSION, parseContactForm } from "../src/contacts/model.js";
+import { parseContactForm } from "../src/contacts/model.js";
 import { createRetentionScheduler } from "../src/contacts/retention.js";
 import { appSettings, contacts } from "../src/db/schema.js";
 import { identityRows, SITE_KEYS } from "../src/site/settings.js";
@@ -40,7 +40,14 @@ import {
   seedBroker,
   seedUsers,
 } from "./auth-helpers.js";
-import { createTestApp, resetAuthData, resetCatalogData, seedNeighborhood } from "./helpers.js";
+import {
+  accepted,
+  CONSENT_VERSION,
+  createTestApp,
+  resetAuthData,
+  resetCatalogData,
+  seedNeighborhood,
+} from "./helpers.js";
 
 const house: PropertyInput = {
   type: "house",
@@ -61,6 +68,10 @@ const house: PropertyInput = {
   locationPrecision: "neighborhood",
 };
 
+/** O texto do formulário, como sempre foi mostrado (contact-v2). */
+const CONSENT_TEXT =
+  "Autorizo o uso do meu nome, telefone e e-mail (se informado) só para o contato sobre este imóvel. Os dados são apagados 6 meses depois do atendimento.";
+
 const DAY = 24 * 60 * 60 * 1000;
 
 /** Data `months` meses antes de `from`, no calendário. */
@@ -78,6 +89,7 @@ function fields(html: string): Record<string, string> {
     oferta: value("oferta") ?? "",
     origem: value("origem") ?? "",
     t: value("t") ?? "",
+    termo: value("termo") ?? "",
   };
 }
 
@@ -352,7 +364,9 @@ describe("pedidos de visita e de informação (#166)", async () => {
         origin: "direct",
       });
       if (!parsed.ok) throw new Error("Formulário inválido.");
-      expect((await saveContactRequest(db, parsed.value, later)).outcome).toBe("created");
+      expect((await saveContactRequest(db, parsed.value, accepted(), later)).outcome).toBe(
+        "created",
+      );
     });
 
     it("o mesmo telefone com outro e-mail cria outro pedido e não mexe no primeiro", async () => {

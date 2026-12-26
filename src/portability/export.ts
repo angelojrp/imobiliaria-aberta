@@ -16,6 +16,7 @@ import { type MediaStorage, STORAGE_KEY_PATTERN } from "../media/storage.js";
 import { loadSiteIdentity, type SiteImage } from "../site/settings.js";
 import { listTeam, memberPhoto } from "../site/team.js";
 import { localDay } from "../stats/model.js";
+import { listTermVersions } from "../terms/terms.js";
 import { INSTALLED_VERSION } from "../updates/releases.js";
 import {
   DATA_ENTRY,
@@ -71,6 +72,7 @@ async function loadSnapshot(db: Database) {
     .select()
     .from(demands)
     .orderBy(asc(demands.createdAt), asc(demands.id));
+  const termRows = await listTermVersions(db);
   return {
     identity,
     team,
@@ -82,6 +84,7 @@ async function loadSnapshot(db: Database) {
     valueRows,
     photoRows,
     demandRows,
+    termRows,
   };
 }
 
@@ -279,6 +282,15 @@ function buildData(snapshot: Snapshot, present: Set<string>): ExportData {
       updatedAt: demand.updatedAt.toISOString(),
       closedAt: demand.closedAt?.toISOString() ?? null,
     })),
+    terms: snapshot.termRows.map((term) => ({
+      kind: term.kind,
+      version: term.version,
+      origin: term.origin,
+      text: term.text,
+      baseVersion: term.baseVersion,
+      publishedAt: term.publishedAt.toISOString(),
+      inForce: term.inForce,
+    })),
   };
 }
 
@@ -297,6 +309,7 @@ function manifestOf(data: ExportData, now: Date): ExportManifest {
       neighborhoods: data.neighborhoods.length,
       attributes: data.attributes.length,
       demands: data.demands?.length ?? 0,
+      terms: data.terms?.length ?? 0,
     },
   };
 }
