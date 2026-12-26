@@ -131,8 +131,15 @@ async function portal(name: string) {
   return added;
 }
 
+/**
+ * Cada conexão com um instante depois da anterior: no mesmo milissegundo, a
+ * lista desempata pelo id, que é aleatório, e a ordem dos destinos mudaria.
+ */
+let lastConnectionAt = 0;
 async function marketplace(name: string) {
-  const created = await createManualConnection(db, users.owner.id, name);
+  lastConnectionAt = Math.max(Date.now(), lastConnectionAt + 1);
+  const at = new Date(lastConnectionAt);
+  const created = await createManualConnection(db, users.owner.id, name, at);
   if (created === "limit") throw new Error("limite");
   return { id: created.id, key: created.token };
 }
