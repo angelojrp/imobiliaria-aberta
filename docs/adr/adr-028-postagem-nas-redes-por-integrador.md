@@ -1,6 +1,6 @@
 # ADR-028 — Postagem nas redes sociais por um integrador
 
-- **Status:** Proposto · prova feita na issue #463 · ligação e guarda da chave implementadas na issue #464 · aprovação, envio e situação implementados na issue #465 · contrato público para outros serviços implementado na issue #466 · envio em duas etapas, troca de integrador e termos revistos na issue #468, ainda sem código
+- **Status:** Proposto · prova feita na issue #463 · ligação e guarda da chave implementadas na issue #464 · aprovação, envio e situação implementados na issue #465 · contrato público para outros serviços implementado na issue #466 · envio em duas etapas, troca de integrador e termos revistos na issue #468 · ligação do segundo integrador da lista implementada na issue #469 · envio em duas etapas, na #470, ainda sem código
 - **Data:** 2026-12-24 · revisto em 2026-12-26
 - **Deciders:** angelojrp (dono do produto): integrador escolhido pelo dono do site e aprovação no painel; detalhes marcados com *detalhe a confirmar* pelo agente autônomo, a confirmar na revisão do PR
 - **Escopo:** backend
@@ -104,6 +104,7 @@ Não há calendário, agendamento, edição de postagem publicada nem revisão p
 - Cifrada com `encryptSecret`, como a senha do e-mail de envio ([ADR-003](adr-003-autenticacao-do-painel.md)), em campo só de escrita. Nunca volta à tela nem vai para o log.
 - A tela pede só as permissões necessárias: ler os projetos, as contas e as postagens, enviar fotos e criar postagens.
 - A chave é conferida no integrador antes de ser gravada, só com leituras. A permissão de criar postagens não tem leitura que a prove, então a falta dela só aparece na primeira postagem. *(detalhe a confirmar)*
+- Quando o integrador diz que a conta é pessoal ou que a bloqueou, a escolha do Instagram a mostra sem deixar marcar, com o motivo. A conta escolhida que passa a um desses casos vira aviso, como a que perdeu a autorização. *(detalhe a confirmar)*
 - A situação da chave e da conta é conferida quando o dono abre a tela e uma vez por dia, depois de um acesso ao painel. Se uma delas deixar de valer, a tela e o Início do dono avisam, com o link para resolver no integrador. Integrador fora do ar não muda a situação. *(detalhe a confirmar)*
 - Se o integrador só cria chaves com vencimento, o roteiro indica o prazo mais longo e explica como trocar a chave. A chave vencida aparece como a que deixou de valer. *(detalhe a confirmar)*
 - Desligar apaga a chave da instalação, e a tela lembra de revogá-la também no integrador.
