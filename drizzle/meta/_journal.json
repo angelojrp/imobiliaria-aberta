@@ -386,6 +386,13 @@
       "when": 1798304871953,
       "tag": "0054_selecao_de_imoveis",
       "breakpoints": true
+    },
+    {
+      "idx": 55,
+      "version": "5",
+      "when": 1798304889282,
+      "tag": "0055_modelos_de_mensagem",
+      "breakpoints": true
     }
   ]
 }

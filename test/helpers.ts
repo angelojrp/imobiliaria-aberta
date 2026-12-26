@@ -21,6 +21,7 @@ import {
   appSettings,
   contacts,
   demands,
+  messageTemplates,
   neighborhoods,
   offers,
   passkeys,
@@ -260,6 +261,7 @@ export async function resetCatalogData(db: Database): Promise<void> {
   await db.delete(propertyOwners);
   await db.delete(demands);
   await db.delete(propertySelections);
+  await db.delete(messageTemplates);
   await db.delete(propertyPhotos);
   await db.delete(propertyAttributeValues);
   await db.delete(propertyAttributes);

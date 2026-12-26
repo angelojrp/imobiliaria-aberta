@@ -47,6 +47,7 @@ import type { PublicLocation } from "../../catalog/model.js";
 import { findContact, isListingContact, listOpenContacts } from "../../contacts/contacts.js";
 import { FREE_TEXT_GUIDANCE } from "../../contacts/model.js";
 import type { Database } from "../../db/client.js";
+import { loadSender } from "../../messages/templates.js";
 import { retentionInForce } from "../../retention/settings.js";
 import {
   addressGeoUrl,
@@ -746,7 +747,7 @@ export const agendaPanelRoutes: FastifyPluginAsyncTypebox<AgendaPanelOptions> = 
   ) {
     const actor = catalogActorOf(request);
     const now = new Date();
-    const [identity, contact, place, listing] = await Promise.all([
+    const [identity, contact, place, listing, sender] = await Promise.all([
       site.identity(),
       // O telefone só aparece para quem vê o contato (ADR-011 §2).
       visit.contactId && visit.name !== null
@@ -754,6 +755,7 @@ export const agendaPanelRoutes: FastifyPluginAsyncTypebox<AgendaPanelOptions> = 
         : Promise.resolve(null),
       findVisitPlace(db, actor, visit.propertyId),
       findPublicListing(db, visit.propertyId),
+      loadSender(db, actor),
     ]);
     const shell = panelShell(request, reply, identity.name);
     const url = `${BASE}/${visit.id}`;
@@ -794,7 +796,7 @@ export const agendaPanelRoutes: FastifyPluginAsyncTypebox<AgendaPanelOptions> = 
                 <>
                   <a
                     class={`btn btn-primary${canceledAhead ? " act-wide" : ""}`}
-                    href={`${whatsappUrl(contact.phone)}?text=${encodeURIComponent(visitMessage(visit, contact.name, identity.name, now))}`}
+                    href={`${whatsappUrl(contact.phone)}?text=${encodeURIComponent(visitMessage(visit, sender, { siteName: identity.name, origin: baseUrl, client: contact.name, listing }, now))}`}
                     rel="noopener noreferrer"
                   >
                     <Icon name="chat" />

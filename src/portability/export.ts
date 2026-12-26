@@ -13,6 +13,7 @@ import {
 } from "../db/schema.js";
 import type { ImageFormat } from "../media/images.js";
 import { type MediaStorage, STORAGE_KEY_PATTERN } from "../media/storage.js";
+import { listStoredTemplates } from "../messages/templates.js";
 import { loadSiteIdentity, type SiteImage } from "../site/settings.js";
 import { listTeam, memberPhoto } from "../site/team.js";
 import { localDay } from "../stats/model.js";
@@ -85,6 +86,7 @@ async function loadSnapshot(db: Database) {
     photoRows,
     demandRows,
     termRows,
+    templateRows: await listStoredTemplates(db),
   };
 }
 
@@ -265,6 +267,7 @@ function buildData(snapshot: Snapshot, present: Set<string>): ExportData {
         }),
       }),
     ),
+    messageTemplates: snapshot.templateRows,
     demands: snapshot.demandRows.map((demand) => ({
       id: demand.id,
       purpose: demand.purpose,
@@ -313,6 +316,7 @@ function manifestOf(data: ExportData, now: Date): ExportManifest {
       attributes: data.attributes.length,
       demands: data.demands?.length ?? 0,
       terms: data.terms?.length ?? 0,
+      messageTemplates: data.messageTemplates?.length ?? 0,
     },
   };
 }

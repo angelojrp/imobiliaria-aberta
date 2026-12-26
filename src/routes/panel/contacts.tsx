@@ -8,7 +8,8 @@ import {
   SEARCH_TERM_MAX,
   sealSearchTerm,
 } from "../../auth/search-term.js";
-import { canCreateNeighborhoods } from "../../catalog/access.js";
+import { type CatalogActor, canCreateNeighborhoods } from "../../catalog/access.js";
+import { findPublicListing } from "../../catalog/catalog.js";
 import { type FieldErrors, type FormValues, parseOffer } from "../../catalog/forms.js";
 import { OFFER_PURPOSE_LABELS } from "../../catalog/model.js";
 import { readNeighborhoodField } from "../../catalog/neighborhood-field.js";
@@ -43,6 +44,8 @@ import {
 import { convertedProperty, convertOwnerLead } from "../../contacts/owner-leads.js";
 import { readStalledDays } from "../../contacts/stalled.js";
 import type { Database } from "../../db/client.js";
+import { type MessageSituation, SITUATION_LABELS } from "../../messages/model.js";
+import { loadSender, messageFor } from "../../messages/templates.js";
 import { formatWhatsapp, phoneUrl, type SiteSettings, whatsappUrl } from "../../site/settings.js";
 import { listTeam, type TeamMember } from "../../site/team.js";
 import { trafficSourceLabel } from "../../stats/model.js";
@@ -88,6 +91,7 @@ import { PrivateSearch } from "../../views/panel-search.js";
 import { assetUrl } from "../assets.js";
 import { listingCode } from "../listing.js";
 import { catalogActorOf, denyBroker } from "./context.js";
+import { MESSAGES_PATH } from "./messages.js";
 
 const ERASE_CONTACT: Confirmation = {
   title: "Apagar este contato?",
@@ -203,19 +207,61 @@ const CsrfBody = Type.Object(
   { additionalProperties: false },
 );
 
-/** Mensagem pronta do "Responder no WhatsApp". */
-function replyMessage(contact: ContactDetail, siteName: string): string {
-  const first = contact.name.split(" ")[0] ?? contact.name;
-  if (contact.lead) {
-    return `Olá, ${first}! Aqui é de ${siteName}, sobre o imóvel que você quer ${OWNER_LEAD_PURPOSE_VALUES[contact.lead.purpose]}: ${contact.propertyTitle}.`;
-  }
-  if (!contact.propertyId) return `Olá, ${first}! Aqui é de ${siteName}, sobre o seu pedido.`;
-  return `Olá, ${first}! Aqui é de ${siteName}, sobre o seu pedido do imóvel "${contact.propertyTitle}" (cód. ${listingCode(contact.propertyId)}).`;
+/** A situação que o botão usa, pela etapa do contato. */
+function suggestedSituation(contact: ContactDetail): MessageSituation {
+  if (contact.status === "new") return "first_reply";
+  if (contact.status !== "visit_scheduled") return "follow_up";
+  return contact.nextVisit ? "visit_confirmation" : "after_visit";
 }
 
-/** Conversa no WhatsApp com a mensagem pronta. */
-function chatUrl(contact: ContactDetail, siteName: string): string {
-  return `${whatsappUrl(contact.phone)}?text=${encodeURIComponent(replyMessage(contact, siteName))}`;
+/** As outras mensagens que fazem sentido para o contato já respondido. */
+function otherSituations(contact: ContactDetail): MessageSituation[] {
+  if (contact.status === "new" || contact.lead) return [];
+  const options: MessageSituation[] = ["first_reply", "follow_up"];
+  if (contact.nextVisit) options.push("visit_confirmation");
+  if (contact.status === "visit_scheduled" || contact.status === "proposal") {
+    options.push("after_visit");
+  }
+  return options.filter((situation) => situation !== suggestedSituation(contact));
+}
+
+/** Os links que abrem a conversa no WhatsApp com a mensagem pronta. */
+async function contactChats(
+  { db, baseUrl }: { db: Database; baseUrl: string },
+  actor: CatalogActor,
+  contact: ContactDetail,
+  siteName: string,
+) {
+  const url = (text: string) => `${whatsappUrl(contact.phone)}?text=${encodeURIComponent(text)}`;
+  // O pedido do proprietário não é sobre um anúncio: fica o texto de captação.
+  if (contact.lead) {
+    const first = contact.name.split(" ")[0] ?? contact.name;
+    const text = `Olá, ${first}! Aqui é de ${siteName}, sobre o imóvel que você quer ${OWNER_LEAD_PURPOSE_VALUES[contact.lead.purpose]}: ${contact.propertyTitle}.`;
+    return { main: url(text), others: [] };
+  }
+  const [sender, listing] = await Promise.all([
+    loadSender(db, actor),
+    contact.propertyId
+      ? findPublicListing(db, contact.propertyId, contact.offer?.purpose)
+      : Promise.resolve(null),
+  ]);
+  const chat = (situation: MessageSituation) =>
+    url(
+      messageFor(sender, situation, {
+        siteName,
+        origin: baseUrl,
+        client: contact.name,
+        listing,
+        visitAt: contact.nextVisit?.startsAt,
+      }),
+    );
+  return {
+    main: chat(suggestedSituation(contact)),
+    others: otherSituations(contact).map((situation) => ({
+      label: SITUATION_LABELS[situation],
+      href: chat(situation),
+    })),
+  };
 }
 
 /**
@@ -373,6 +419,14 @@ export const contactPanelRoutes: FastifyPluginAsyncTypebox<ContactPanelOptions> 
           ) : (
             ""
           )}
+          {actor.role === "assistant" ? (
+            ""
+          ) : (
+            <>
+              {" "}
+              <a href={MESSAGES_PATH}>Modelos de mensagem</a>
+            </>
+          )}
         </p>
         <Notice notice={notice} />
         {summary ? <MonthSummaryBox summary={summary} /> : ""}
@@ -511,7 +565,13 @@ export const contactPanelRoutes: FastifyPluginAsyncTypebox<ContactPanelOptions> 
       const shell = panelShell(request, reply, identity.name);
       const notice = noticeFor(NOTICES, request.query.aviso);
       const url = `${BASE}/${contact.id}`;
-      const chat = chatUrl(contact, identity.name);
+      const chats = await contactChats(
+        { db, baseUrl },
+        catalogActorOf(request),
+        contact,
+        identity.name,
+      );
+      const chat = chats.main;
       const now = new Date();
       const accepted = await acceptedText(
         db,
@@ -623,6 +683,21 @@ export const contactPanelRoutes: FastifyPluginAsyncTypebox<ContactPanelOptions> 
                 </a>
               )}
             </div>
+            {chats.others.length > 0 ? (
+              <details>
+                <summary class="small">Outra mensagem no WhatsApp</summary>
+                <div class="row">
+                  {chats.others.map((other) => (
+                    <a class="btn btn-secondary btn-sm" href={other.href} rel="noopener noreferrer">
+                      <Icon name="chat" size={18} />
+                      <span safe>{other.label}</span>
+                    </a>
+                  ))}
+                </div>
+              </details>
+            ) : (
+              ""
+            )}
             <dl class="dl">
               <div>
                 <dt>Telefone</dt>
@@ -799,7 +874,13 @@ export const contactPanelRoutes: FastifyPluginAsyncTypebox<ContactPanelOptions> 
   app.get("/:id/whatsapp", { schema: { params: Params } }, async (request, reply) => {
     const contact = await load(request, request.params.id);
     if (!contact) return hidden(reply);
-    const url = chatUrl(contact, (await site.identity()).name);
+    const { name } = await site.identity();
+    const { main: url } = await contactChats(
+      { db, baseUrl },
+      catalogActorOf(request),
+      contact,
+      name,
+    );
     return sendWhatsappPassage(reply, { url, back: `${BASE}/${contact.id}` });
   });
 

@@ -50,6 +50,7 @@ import {
   DEMAND_VISIBILITY_LABELS,
   type DemandStatus,
 } from "../../demands/model.js";
+import { loadSender } from "../../messages/templates.js";
 import { normalizeWhatsapp, phoneUrl, type SiteSettings } from "../../site/settings.js";
 import { CityFields, locationText, NeighborhoodSelect } from "../../views/catalog.js";
 import {
@@ -770,7 +771,11 @@ export const demandPanelRoutes: FastifyPluginAsyncTypebox<DemandPanelOptions> = 
       const url = `${base}/${demand.id}`;
       const phone = normalizeWhatsapp(demand.clientContact);
       const hello = greeting(demand, identity.name);
-      const sender = { siteName: identity.name, origin: origin(request) };
+      const sender = {
+        siteName: identity.name,
+        origin: origin(request),
+        sender: await loadSender(db, catalogActorOf(request)),
+      };
       const html = (
         <PanelPage
           shell={shell}
@@ -927,7 +932,12 @@ export const demandPanelRoutes: FastifyPluginAsyncTypebox<DemandPanelOptions> = 
         )}
         {title && matches.length === 0 ? <p>Nenhuma demanda sua combina com este imóvel.</p> : ""}
         {matches.length > 0 ? (
-          <MatchingDemandList matches={matches} siteName={identity.name} origin={origin(request)} />
+          <MatchingDemandList
+            matches={matches}
+            siteName={identity.name}
+            origin={origin(request)}
+            sender={await loadSender(db, catalogActorOf(request))}
+          />
         ) : (
           ""
         )}

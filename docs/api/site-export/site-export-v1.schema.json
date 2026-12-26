@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "title": "Exportação da Imobiliária Aberta 1.7",
+  "title": "Exportação da Imobiliária Aberta 1.8",
   "description": "Pacote ZIP com manifest.json (Manifest), data.json (Data) e media/<chave> com as imagens. Gerado por npm run export:schema a partir de src/portability/format.ts.",
   "$defs": {
     "Manifest": {
@@ -81,6 +81,11 @@
               "type": "integer",
               "minimum": 0,
               "description": "Versões de termos (desde a versão 1.6)."
+            },
+            "messageTemplates": {
+              "type": "integer",
+              "minimum": 0,
+              "description": "Modelos de mensagem (desde a versão 1.8)."
             }
           },
           "additionalProperties": false
@@ -1367,6 +1372,44 @@
             "description": "Versão de um termo (ADR-011, #482), desde a versão 1.6. Sem quem publicou. A importação só grava as do dono: as do projeto vêm com o sistema."
           },
           "description": "Desde a versão 1.6."
+        },
+        "messageTemplates": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["situation", "memberId", "text"],
+            "properties": {
+              "situation": {
+                "enum": [
+                  "first_reply",
+                  "visit_confirmation",
+                  "after_visit",
+                  "new_listing",
+                  "follow_up"
+                ],
+                "description": "first_reply (primeiro retorno), visit_confirmation (confirmação de visita), after_visit (depois da visita), new_listing (imóvel novo) ou follow_up (retomada)."
+              },
+              "memberId": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "format": "uuid",
+                    "description": "Pessoa da Equipe dona do modelo (team[].id); null = modelo do site."
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "text": {
+                "type": "string",
+                "description": "Texto com os campos entre chaves e os trechos opcionais entre colchetes."
+              }
+            },
+            "additionalProperties": false,
+            "description": "Modelo de mensagem do WhatsApp mudado no painel (#494), desde a versão 1.8. Os iniciais não vão no pacote."
+          },
+          "description": "Desde a versão 1.8."
         }
       },
       "additionalProperties": false,

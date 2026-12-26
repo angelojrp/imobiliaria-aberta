@@ -70,6 +70,8 @@ import {
 import type { VariantPregenerator } from "../media/pregenerate.js";
 import { type MediaStorage, newStorageKey } from "../media/storage.js";
 import { deleteWithVariants, STORED_PHOTO_VARIANTS } from "../media/variants.js";
+import { normalizeTemplate, templateError } from "../messages/model.js";
+import { importTemplate } from "../messages/templates.js";
 import {
   loadSiteIdentity,
   parseSearchConsoleCode,
@@ -98,6 +100,7 @@ import {
   ExportDemand,
   ExportEnvelope,
   type ExportImage,
+  ExportMessageTemplate,
   ExportNeighborhood,
   type ExportOffer,
   ExportProperty,
@@ -162,6 +165,7 @@ export interface ImportReport {
   demands: { added: number; existing: number };
   /** Versões dos termos publicadas pelo dono (#482), desde a versão 1.6 do formato. */
   terms: { added: number; existing: number; inForce: number };
+  messageTemplates: { added: number; existing: number };
   offers: number;
   photos: number;
   skipped: ImportIssue[];
@@ -278,6 +282,7 @@ class Importer {
     properties: { added: 0, existing: 0 },
     demands: { added: 0, existing: 0 },
     terms: { added: 0, existing: 0, inForce: 0 },
+    messageTemplates: { added: 0, existing: 0 },
     offers: 0,
     photos: 0,
     skipped: [],
@@ -417,6 +422,30 @@ class Importer {
         if (typeof image === "string") this.skip(`Foto de ${collapse(member.name)}`, image);
         else await setMemberPhoto(this.db, this.storage, id, image);
       }
+    }
+  }
+
+  /** Modelos de mensagem (#494): o que já existe aqui não é trocado. Depois da equipe. */
+  async messageTemplates(records: unknown[]): Promise<void> {
+    for (const [index, raw] of records.entries()) {
+      const subject = `Modelo de mensagem nº ${index + 1}`;
+      const template = checked(ExportMessageTemplate, raw) as ExportMessageTemplate | null;
+      if (!template) {
+        this.skip(subject, "dados fora do formato.");
+        continue;
+      }
+      const body = normalizeTemplate(template.text);
+      const error = templateError(body);
+      if (error) {
+        this.skip(subject, error);
+        continue;
+      }
+      if (template.memberId !== null && !this.memberIds.has(template.memberId)) {
+        this.skip(subject, "a pessoa da equipe dona do modelo não entrou neste site.");
+        continue;
+      }
+      const added = await importTemplate(this.db, template.memberId, template.situation, body);
+      this.report.messageTemplates[added ? "added" : "existing"]++;
     }
   }
 
@@ -1107,6 +1136,7 @@ export async function importPackage(
   await importer.properties(data.properties);
   await importer.demands(data.demands ?? []);
   await importer.terms(data.terms ?? []);
+  await importer.messageTemplates(data.messageTemplates ?? []);
   // Bairros que não casaram ficaram como texto: a lista os cria e liga.
   await linkLegacyNeighborhoods(db);
   // Os imóveis importados guardam as datas do pacote, que a marca d'água do

@@ -38,6 +38,7 @@ src/
   retention/       prazos de guarda por variável de ambiente (ADR-011, #483): casos, limites e carência (model.ts), prazo no banco e condição das consultas (settings.ts), contagens e avisos do dono (overview.ts)
   terms/           termos que o titular lê (ADR-011, #482): tipos e limpeza e conferência do texto (model.ts), marcação de /privacidade (page.ts), versão em vigor, aceite e publicação (terms.ts), comparação de textos (diff.ts), pendências e contagens do dono (overview.ts)
   demands/         demandas de compra ou aluguel (#28): estados, visibilidade e projeção para compartilhar (model.ts), formulário (forms.ts), consultas e porta única de saída (demands.ts)
+  messages/        modelos de mensagem do WhatsApp (#494): situações, campos e preenchimento (model.ts), modelos gravados e mensagem pronta (templates.ts)
   selections/      seleção de imóveis enviada por link (#493): limites, formulário e endereço (model.ts), acesso, ordem, link e consulta pública pela chave (selections.ts)
   pwa/             painel instalável (#233, ADR-021): manifesto, endereços e versão dos ícones (manifest.ts) e a inicial do nome desenhada em traços (initial.ts)
   push/            avisos no celular pela notificação do navegador (#234, ADR-022): VAPID e cifra da mensagem com `node:crypto` (webpush.ts), lista fechada de serviços de notificação (endpoints.ts), chaves de envio do site (keys.ts), aparelhos por sessão (devices.ts) e envio (service.ts)
@@ -1067,6 +1068,26 @@ Uma página aberta sem login por um link difícil de adivinhar: a agenda do celu
 - **Faça:** grave a seleção só pelas funções de `src/selections/selections.ts`, com o ator. O corretor vê só as que criou e inclui só os imóveis que mantém.
 - **Não faça:** troque a chave ao renovar: o cliente já recebeu o endereço. Só encerrar ou gerar outro muda o link.
 - **Não faça:** ligue a seleção a um cliente ou a uma demanda, nem sugira no título o nome de alguém.
+
+---
+
+## 8.16. Modelos de mensagem do WhatsApp (#494)
+
+O painel abre a conversa (`wa.me`) com o texto pronto; a pessoa revisa e envia. O sistema não envia nada.
+
+| Peça | Onde |
+| --- | --- |
+| Situações, campos, modelos iniciais, validação e preenchimento | [`src/messages/model.ts`](../../src/messages/model.ts) |
+| Modelos gravados (do corretor, do site, inicial) e mensagem pronta | [`src/messages/templates.ts`](../../src/messages/templates.ts) |
+| Tela `/painel/modelos` (dono: os do site; corretor: os próprios) | [`src/routes/panel/messages.tsx`](../../src/routes/panel/messages.tsx) |
+| Testes | [`test/messages.test.ts`](../../test/messages.test.ts) e [`test/message-templates.test.ts`](../../test/message-templates.test.ts) |
+
+### Faça / não faça
+
+- **Faça:** monte a mensagem de um link novo por `messageFor`, com o anúncio vindo de `findPublicListing` ou de `listPublishedOffers`: título e link só entram com o anúncio no ar.
+- **Faça:** ponha entre colchetes, no modelo inicial, todo trecho que depende de um campo que pode faltar.
+- **Não faça:** crie campo com dado que o anúncio não publica (endereço exato, proprietário, observações).
+- **Não faça:** envie a mensagem pelo servidor.
 
 ---
 
