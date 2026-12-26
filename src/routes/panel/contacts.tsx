@@ -230,6 +230,7 @@ async function contactChats(
   actor: CatalogActor,
   contact: ContactDetail,
   siteName: string,
+  suggested: MessageSituation = suggestedSituation(contact),
 ) {
   const url = (text: string) => `${whatsappUrl(contact.phone)}?text=${encodeURIComponent(text)}`;
   // O pedido do proprietário não é sobre um anúncio: fica o texto de captação.
@@ -255,7 +256,7 @@ async function contactChats(
       }),
     );
   return {
-    main: chat(suggestedSituation(contact)),
+    main: chat(suggested),
     others: otherSituations(contact).map((situation) => ({
       label: SITUATION_LABELS[situation],
       href: chat(situation),
@@ -859,11 +860,14 @@ export const contactPanelRoutes: FastifyPluginAsyncTypebox<ContactPanelOptions> 
     const contact = await load(request, request.params.id);
     if (!contact) return hidden(reply);
     const { name } = await site.identity();
+    // Só o "Responder" leva aqui, e ele já passou o contato para Em conversa:
+    // a situação é a do primeiro retorno, e não a da etapa nova.
     const { main: url } = await contactChats(
       { db, baseUrl },
       catalogActorOf(request),
       contact,
       name,
+      "first_reply",
     );
     return sendWhatsappPassage(reply, { url, back: `${BASE}/${contact.id}` });
   });
