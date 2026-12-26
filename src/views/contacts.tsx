@@ -11,10 +11,13 @@ import {
   LOST_REASONS,
   lostReasonLabel,
 } from "../contacts/model.js";
+import { stalledFor } from "../contacts/stalled.js";
+import { plural } from "../pending/model.js";
 import { CsrfField } from "./forms.js";
 import { Icon, type IconName } from "./icons.js";
 import { Layout } from "./layout.js";
 import { Chip } from "./panel.js";
+import { MoreLink, PENDING_LIMIT } from "./pending.js";
 
 const dayFormat = new Intl.DateTimeFormat("pt-BR", {
   day: "2-digit",
@@ -59,6 +62,26 @@ export function ContactStatusChip({ status }: { status: ContactStatus }): JSX.El
   return (
     <Chip tone={chip.tone} icon={chip.icon}>
       <span safe>{CONTACT_STATUS_LABELS[status]}</span>
+    </Chip>
+  );
+}
+
+/** Marca "Parado há N dias" (#490); vazia enquanto o contato não passa do prazo. */
+export function StalledChip({
+  contact,
+  now,
+  stalledDays,
+}: {
+  contact: Pick<ContactSummary, "status" | "updatedAt">;
+  now: Date;
+  /** Prazo em dias escolhido pelo dono. */
+  stalledDays: number;
+}): JSX.Element {
+  const days = stalledFor(contact, now, stalledDays);
+  if (days === null) return "";
+  return (
+    <Chip tone="warn" icon="clock">
+      <span safe>{`Parado há ${plural(days, "dia", "dias")}`}</span>
     </Chip>
   );
 }
@@ -160,10 +183,12 @@ export function NewContactsPending({
   total,
   items,
   now,
+  stalledDays,
 }: {
   total: number;
   items: ContactSummary[];
   now: Date;
+  stalledDays: number;
 }): JSX.Element {
   if (total === 0) return "";
   return (
@@ -181,6 +206,9 @@ export function NewContactsPending({
               <b safe>{contactTitle(contact)}</b>
               <span class="small t2" safe>
                 {`${contact.propertyTitle} · ${whenText(contact.createdAt, now)}`}
+              </span>
+              <span class="row">
+                <StalledChip contact={contact} now={now} stalledDays={stalledDays} />
               </span>
             </span>
             <a class="btn btn-secondary btn-sm" href={`/painel/contatos/${contact.id}`}>
@@ -200,6 +228,70 @@ export function NewContactsPending({
     </section>
   );
 }
+
+/**
+ * Pendência "Contatos parados" do início do painel (#490): os já respondidos
+ * sem alteração há mais tempo. Os novos ficam em "Contatos sem resposta".
+ */
+export function StalledContactsPending({
+  items,
+  now,
+  stalledDays,
+  all = false,
+}: {
+  items: ContactSummary[];
+  now: Date;
+  stalledDays: number;
+  /** Mostra todos, sem o limite. */
+  all?: boolean;
+}): JSX.Element {
+  if (items.length === 0) return "";
+  const shown = all ? items : items.slice(0, PENDING_LIMIT);
+  return (
+    <section class="box stack pending" id="contatos-parados" aria-labelledby="pendencia-parados">
+      <div class="pending-h">
+        <h2 id="pendencia-parados">Contatos parados</h2>
+        <span class="chip chip-warn" safe>
+          {String(items.length)}
+        </span>
+      </div>
+      <ul class="pending-list">
+        {shown.map((contact) => (
+          <li class="pending-item">
+            <span class="stack pending-text">
+              <b safe>{contactTitle(contact)}</b>
+              <span class="small t2" safe>
+                {`${contact.propertyTitle} · ${contact.assignedName ?? "Número da imobiliária"}`}
+              </span>
+              <span class="row">
+                <StalledChip contact={contact} now={now} stalledDays={stalledDays} />
+              </span>
+            </span>
+            <a
+              class="btn btn-secondary btn-sm"
+              href={`/painel/contatos/${contact.id}`}
+              aria-label={`Ver o contato: ${contactTitle(contact)}`}
+            >
+              Ver contato
+            </a>
+          </li>
+        ))}
+      </ul>
+      {shown.length < items.length ? (
+        <MoreLink
+          href={`/painel?ver=${STALLED_PENDING}#${STALLED_PENDING}`}
+          count={items.length - shown.length}
+          label="contatos parados"
+        />
+      ) : (
+        ""
+      )}
+    </section>
+  );
+}
+
+/** Valor de `?ver=` no Início e âncora do bloco dos contatos parados. */
+export const STALLED_PENDING = "contatos-parados";
 
 /** "4 por preço": o motivo mais comum da perda no mês, ou null sem perdidos. */
 export function topReasonText(summary: MonthSummary): string | null {
@@ -374,11 +466,13 @@ export function StageBoard({
   totals,
   csrf,
   now,
+  stalledDays,
 }: {
   columns: Record<ContactStatus, ContactSummary[]>;
   totals: Record<ContactStatus, number>;
   csrf: string;
   now: Date;
+  stalledDays: number;
 }): JSX.Element {
   return (
     <div class="board" data-board data-csrf={csrf}>
@@ -409,6 +503,7 @@ export function StageBoard({
                       <span class="small t2" safe>
                         {contact.propertyTitle}
                       </span>
+                      <StalledChip contact={contact} now={now} stalledDays={stalledDays} />
                       {step ? (
                         <span class="board-step small" safe>
                           {step}

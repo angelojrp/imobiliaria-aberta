@@ -11,6 +11,7 @@ import {
   isNull,
   like,
   lt,
+  lte,
   or,
   type SQL,
 } from "drizzle-orm";
@@ -32,6 +33,7 @@ import {
   teamMembers,
   visits,
 } from "../db/schema.js";
+import { staleBefore } from "../pending/model.js";
 import type { Transaction } from "../site/team.js";
 import { chooseAssignee, lockIntake } from "./distribution.js";
 import {
@@ -261,6 +263,8 @@ export interface ContactSummary {
   /** Motivo da perda; só com a etapa "Perdido". */
   lostReason: LostReason | null;
   createdAt: Date;
+  /** Última alteração do contato: base do "Parado há N dias" (#490). */
+  updatedAt: Date;
   /** Imóvel do anúncio; null no pedido do proprietário (#210). */
   propertyId: string | null;
   /** Título do imóvel ou, no pedido do proprietário, o imóvel descrito ("Casa · Centro, ..."). */
@@ -302,6 +306,7 @@ const summaryColumns = {
   status: contacts.status,
   lostReason: contacts.lostReason,
   createdAt: contacts.createdAt,
+  updatedAt: contacts.updatedAt,
   propertyId: properties.id,
   propertyTitle: properties.title,
   responsibleName: teamMembers.name,
@@ -391,6 +396,7 @@ function toSummary(row: SummaryRow, actor: CatalogActor): ContactSummary {
     status: row.status,
     lostReason: row.lostReason,
     createdAt: row.createdAt,
+    updatedAt: row.updatedAt,
     propertyId: row.propertyId,
     propertyTitle: row.propertyTitle ?? (lead ? leadTitle(lead) : ""),
     lead,
@@ -509,6 +515,73 @@ export async function listWaitingContacts(
     .orderBy(asc(contacts.createdAt), asc(contacts.id))
     .limit(limit)) as unknown as SummaryRow[];
   return rows.map((row) => toSummary(row, actor));
+}
+
+/** Etapas da pendência "Contatos parados": o contato novo já está em "Contatos sem resposta". */
+const STALLED_PENDING_STATUSES = OPEN_STATUSES.filter((status) => status !== "new");
+
+/**
+ * Contatos já respondidos que o ator vê e estão parados há `days` dias ou mais
+ * (#490), do mais esquecido para o mais recente: a pendência do Início e a
+ * contagem do resumo semanal. A mesma regra de stalledFor, em SQL.
+ */
+export async function listStalledContacts(
+  db: Database,
+  actor: CatalogActor,
+  now: Date,
+  days: number,
+): Promise<ContactSummary[]> {
+  const rows = (await baseQuery(db, summaryColumns)
+    .where(
+      and(
+        visibleTo(actor, now),
+        inArray(contacts.status, STALLED_PENDING_STATUSES),
+        lte(contacts.updatedAt, staleBefore(now, days)),
+      ),
+    )
+    .orderBy(asc(contacts.updatedAt), asc(contacts.id))) as unknown as SummaryRow[];
+  return rows.map((row) => toSummary(row, actor));
+}
+
+/** Resultado de trocar o responsável pelo atendimento (#490). */
+export type ReassignResult = "changed" | "unchanged" | "closed" | "invalid-member" | "not-found";
+
+/**
+ * Passa o atendimento de um contato aberto a outra pessoa da Equipe (#490).
+ * Só muda quem atende e a data da alteração: o ponteiro do rodízio e o
+ * responsável pelo imóvel ficam como estão. Quem chama já conferiu o papel.
+ * A pessoa é travada antes do contato, na ordem da exclusão da Equipe (que
+ * trava a pessoa e depois limpa os contatos dela).
+ */
+export async function reassignContact(
+  db: Database,
+  id: string,
+  memberId: string,
+  now: Date = new Date(),
+): Promise<ReassignResult> {
+  return db.transaction(async (tx) => {
+    const [member] = await tx
+      .select({ id: teamMembers.id })
+      .from(teamMembers)
+      .where(eq(teamMembers.id, memberId))
+      .limit(1)
+      .for("update");
+    if (!member) return "invalid-member";
+    const [current] = await tx
+      .select({ status: contacts.status, assignedMemberId: contacts.assignedMemberId })
+      .from(contacts)
+      .where(and(eq(contacts.id, id), activeContact(now)))
+      .limit(1)
+      .for("update");
+    if (!current) return "not-found";
+    if (ENDED_STATUSES.includes(current.status)) return "closed";
+    if (current.assignedMemberId === member.id) return "unchanged";
+    await tx
+      .update(contacts)
+      .set({ assignedMemberId: member.id, updatedAt: now })
+      .where(eq(contacts.id, id));
+    return "changed";
+  });
 }
 
 /**
