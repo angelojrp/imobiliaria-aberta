@@ -120,12 +120,13 @@ describe("modelos de mensagem do WhatsApp (#494)", async () => {
     const [first] = chatTexts(
       (await browse(app, jar, { url: passage.headers.location as string })).body,
     );
-    expect(first).toContain("Você ainda está procurando um imóvel?");
+    expect(first).toContain('Recebi o seu pedido sobre o imóvel "Casa azul"');
 
     const page = await browse(app, jar, { url: `/painel/contatos/${id}` });
     expect(page.body).toContain("Outra mensagem no WhatsApp");
     const texts = chatTexts(page.body);
     expect(texts).toHaveLength(2);
+    expect(texts[0]).toContain("Você ainda está procurando um imóvel?");
     expect(texts[1]).toContain('Recebi o seu pedido sobre o imóvel "Casa azul"');
     expect(texts.join(" ")).not.toContain("Souza");
   });
