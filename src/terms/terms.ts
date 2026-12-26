@@ -149,6 +149,17 @@ export async function readTerm(db: Reader, kind: TermKind): Promise<TermState> {
   };
 }
 
+/**
+ * O que o site mostraria se `text` fosse publicado por quem tinha o texto
+ * inicial `base` à vista: as seções que o projeto trouxe depois dele continuam
+ * no fim da página.
+ */
+export function textIfPublished(state: TermState, text: string, base: string): string {
+  if (TERMS[state.kind].format !== "page") return text;
+  const seen = state.versions.find((row) => row.origin === "project" && row.version === base);
+  return seen ? withNewSections(text, seen.text, state.latest.text) : text;
+}
+
 /** Versão em vigor de um termo, com o texto que o site mostra. Toda tela que mostra um termo lê por aqui. */
 export async function termInForce(db: Reader, kind: TermKind): Promise<TermVersion> {
   const { current, shown } = await readTerm(db, kind);
@@ -173,18 +184,28 @@ export async function acceptedText(
   return row ? fillConsent(row.text, months) : null;
 }
 
-/** Todas as versões guardadas, da mais antiga à mais nova de cada tipo, para a exportação. */
+/**
+ * Todas as versões guardadas, da mais antiga à mais nova de cada tipo, para a
+ * exportação. A em vigor leva a base que vale (`TermState.base`), que muda sem
+ * versão nova quando o dono republica um texto antigo: é ela que diz que seções
+ * o site acrescenta.
+ */
 export async function listTermVersions(db: Reader) {
   const rows = await db.select().from(terms).orderBy(asc(terms.kind), asc(terms.publishedAt));
-  const current = new Map<TermKind, string>();
+  const states = new Map<TermKind, TermState>();
   for (const { kind } of rows) {
-    if (!current.has(kind)) current.set(kind, (await termInForce(db, kind)).version);
+    if (!states.has(kind)) states.set(kind, await readTerm(db, kind));
   }
-  return rows.map(({ body, ...row }) => ({
-    ...row,
-    text: body,
-    inForce: current.get(row.kind) === row.version,
-  }));
+  return rows.map(({ body, ...row }) => {
+    const state = states.get(row.kind);
+    const inForce = state?.current.version === row.version;
+    return {
+      ...row,
+      text: body,
+      baseVersion: (inForce ? state.base?.version : null) ?? row.baseVersion,
+      inForce,
+    };
+  });
 }
 
 /** Consentimento como o formulário o mostra. */
@@ -343,8 +364,8 @@ export async function addOwnerTerm(
 
 /**
  * Põe em vigor uma versão do dono e guarda a que valia antes. `base` é o texto
- * inicial que ele tinha à vista ao publicar; sem ele (importação), vale o que a
- * versão cita.
+ * inicial que ele tinha à vista ao publicar, aqui ou no site de origem do pacote
+ * importado; sem ele, vale o que a versão cita.
  */
 export async function putTermInForce(
   tx: Pick<Database, "select" | "insert">,

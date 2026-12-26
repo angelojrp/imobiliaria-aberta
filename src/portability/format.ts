@@ -331,7 +331,11 @@ export const ExportTerm = Type.Object(
       "project (texto inicial do projeto) ou owner (publicado pelo dono).",
     ),
     text: Text("Texto publicado, com os campos que o sistema preenche, como {prazo}."),
-    baseVersion: Nullable(Text("Versão do projeto que serviu de base à do dono.")),
+    baseVersion: Nullable(
+      Text(
+        "Versão do projeto que serviu de base à do dono; na que está em vigor, a que o dono tinha à vista ao publicar.",
+      ),
+    ),
     publishedAt: DateTime("Publicação."),
     inForce: Type.Boolean({ description: "É a versão que o site de origem mostra." }),
   },
