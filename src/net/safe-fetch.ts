@@ -22,8 +22,8 @@ import { BlockList, isIP } from "node:net";
  * - tempo-limite total curto e corpo com tamanho máximo;
  * - Content-Type `application/json` (ou `+json`).
  *
- * Não depende do marketplace: serve a quem precisar de JSON externo. O envio
- * por POST ({@link safePost}) usa a mesma conexão protegida.
+ * Não depende do marketplace: serve a quem precisar de JSON externo. Os envios
+ * por POST ({@link safePost} e {@link safePostJson}) usam a mesma conexão protegida.
  */
 
 /** Motivo da recusa; a tela mostra a mensagem de {@link safeFetchMessage}. */
@@ -112,7 +112,9 @@ export interface SafeFetchOptions {
   /**
    * Cabeçalhos extras (por exemplo `user-agent`). Nunca cookie. `authorization`
    * só para a consulta de status do marketplace (#332), no endereço que o
-   * próprio marketplace declarou, sem seguir redirecionamentos.
+   * próprio marketplace declarou, e para a API do integrador de redes sociais
+   * (#464, #465), no endereço fixo do adaptador ou na origem que o dono
+   * autorizou (#466); sem seguir redirecionamentos.
    */
   headers?: Record<string, string>;
   /** Passe `config.NODE_ENV === "production"`: com `localDoubles`, a busca nem começa. */
@@ -334,6 +336,29 @@ async function guardedRequest<T>(
   });
 }
 
+/** Lê o corpo da resposta até `maxBytes`; mais que isso é `too-large`. */
+function readBody(response: IncomingMessage, maxBytes: number, finish: Finish<Buffer>): void {
+  const declared = Number(response.headers["content-length"]);
+  if (Number.isFinite(declared) && declared > maxBytes) {
+    response.resume();
+    finish(new SafeFetchError("too-large"));
+    return;
+  }
+  const chunks: Buffer[] = [];
+  let size = 0;
+  response.on("data", (chunk: Buffer) => {
+    size += chunk.length;
+    if (size > maxBytes) {
+      finish(new SafeFetchError("too-large"));
+      return;
+    }
+    chunks.push(chunk);
+  });
+  response.on("end", () => finish(null, Buffer.concat(chunks)));
+  response.on("error", () => finish(new SafeFetchError("network")));
+  response.on("aborted", () => finish(new SafeFetchError("network")));
+}
+
 /**
  * Busca um documento JSON e o devolve já lido. Falha sempre com
  * {@link SafeFetchError}: o código diz o que mostrar na tela.
@@ -356,31 +381,14 @@ export async function safeFetchJson(address: string, options: SafeFetchOptions):
         finish(new SafeFetchError("unsupported-content-type"));
         return;
       }
-      const declared = Number(response.headers["content-length"]);
-      if (Number.isFinite(declared) && declared > maxBytes) {
-        response.resume();
-        finish(new SafeFetchError("too-large"));
-        return;
-      }
-      const chunks: Buffer[] = [];
-      let size = 0;
-      response.on("data", (chunk: Buffer) => {
-        size += chunk.length;
-        if (size > maxBytes) {
-          finish(new SafeFetchError("too-large"));
-          return;
-        }
-        chunks.push(chunk);
-      });
-      response.on("end", () => {
+      readBody(response, maxBytes, (error, body) => {
+        if (!body) return finish(error);
         try {
-          finish(null, JSON.parse(Buffer.concat(chunks).toString("utf8")));
+          finish(null, JSON.parse(body.toString("utf8")));
         } catch {
           finish(new SafeFetchError("invalid-document"));
         }
       });
-      response.on("error", () => finish(new SafeFetchError("network")));
-      response.on("aborted", () => finish(new SafeFetchError("network")));
     },
   );
 }
@@ -414,6 +422,58 @@ export async function safePost(
       // O corpo da resposta não interessa: a conexão fecha sem que ele seja lido.
       finish(null, { status: response.statusCode ?? 0 });
       response.destroy();
+    },
+  );
+}
+
+/** Corpo máximo de um envio por {@link safePostJson}: uma foto e os campos do formulário. */
+export const SAFE_POST_JSON_MAX_BYTES = 10 * 1024 * 1024;
+
+export interface SafePostJsonResult {
+  status: number;
+  /** Documento da resposta, ou null se ela não trouxe um JSON legível. */
+  document: unknown;
+}
+
+/**
+ * Envia bytes por POST e devolve o status com o JSON da resposta (#465), com as
+ * mesmas proteções de {@link safeFetchJson}. Serve à API do integrador de redes
+ * sociais, no endereço fixo do adaptador ou na origem que o dono autorizou.
+ * Status fora de 2xx **não** é erro aqui: o documento diz o motivo. Uma falha de
+ * rede não diz se o pedido foi atendido: quem chama só pode repetir com o mesmo
+ * identificador.
+ */
+export async function safePostJson(
+  address: string,
+  body: Buffer,
+  options: SafeFetchOptions,
+): Promise<SafePostJsonResult> {
+  if (body.length > SAFE_POST_JSON_MAX_BYTES) throw new SafeFetchError("too-large");
+  return guardedRequest<SafePostJsonResult>(
+    address,
+    options,
+    {
+      method: "POST",
+      headers: {
+        ...options.headers,
+        accept: "application/json",
+        "content-length": String(body.length),
+      },
+      body,
+    },
+    (response, finish) => {
+      const status = response.statusCode ?? 0;
+      const isJson = isJsonContentType(response.headers["content-type"]);
+      readBody(response, options.maxBytes ?? SAFE_FETCH_MAX_BYTES, (error, data) => {
+        if (!data) return finish(error);
+        let document: unknown = null;
+        try {
+          if (isJson) document = JSON.parse(data.toString("utf8"));
+        } catch {
+          // Sem documento: o status basta para decidir.
+        }
+        finish(null, { status, document });
+      });
     },
   );
 }

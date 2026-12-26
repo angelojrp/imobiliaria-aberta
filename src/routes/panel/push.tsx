@@ -35,6 +35,7 @@ import {
   PUSH_PATH,
   panelShell,
 } from "../../views/panel.js";
+import { SOCIAL_PANEL_PATH } from "../../views/social.js";
 import { APP_INSTALL_PATH } from "./app-install.js";
 import { panelOf } from "./context.js";
 
@@ -262,6 +263,14 @@ export const pushPanelRoutes: FastifyPluginAsyncTypebox<PushPanelOptions> = asyn
                 ? "O aviso chega para os mesmos pedidos do e-mail: os que não têm corretor com acesso ao painel."
                 : "O aviso chega para os mesmos pedidos do e-mail: os atribuídos a você."}
             </li>
+            {user.role === "owner" ? (
+              <li>
+                Com um integrador de <a href={SOCIAL_PANEL_PATH}>redes sociais</a> ligado, chega
+                também um aviso quando uma postagem espera a sua aprovação ou não sai.
+              </li>
+            ) : (
+              ""
+            )}
             <li>
               Os avisos valem para o endereço atual do site, <b safe>{address}</b>. Se o endereço
               mudar, ative os avisos de novo em cada aparelho.

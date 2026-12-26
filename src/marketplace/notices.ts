@@ -651,7 +651,7 @@ export interface NoticeTimers {
   clear(handle: unknown): void;
 }
 
-const realTimers: NoticeTimers = {
+export const realTimers: NoticeTimers = {
   set(callback, delayMs) {
     const handle = setTimeout(callback, delayMs);
     // O temporizador não segura o processo: o desligamento não espera por ele.

@@ -65,6 +65,10 @@ A evidência mostra que uma instalação completa funciona no plano indicado. Us
 
 Para instalar, siga o [roteiro de instalação](installation.md); para atualizar, o [roteiro de atualização](updating.md).
 
+## Pacote de mudança
+
+O corretor precisa poder sair da hospedagem com os dados completos, sem contratar ninguém. A empresa que entrega o site pronto oferece, no painel do cliente, o [pacote de mudança](../api/hosting-package/README.md) e passa pela [homologação](hosting-package.md) com o verificador do projeto antes de entrar na lista e a cada 12 meses.
+
 ## Etapas até entrar na lista
 
 1. **Candidatura.** A hospedagem preenche o [formulário](https://github.com/angelojrp/imobiliaria-aberta/issues/new?template=hospedagem.yml), que vira uma issue pública. Toda a conversa fica nela.

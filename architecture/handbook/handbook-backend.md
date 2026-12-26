@@ -31,7 +31,7 @@ src/
   owners/          proprietário e autorização de venda (#171, ADR-011): vocabulário e formulário (model.ts), acesso e banco (owners.ts); relatório ao proprietário por link privado (#177): chave, validade e contagens (report.ts)
   pending/         pendências do Início e resumo semanal (#156): regras (model.ts), grupos e prazo (pending.ts), envio do resumo (digest.ts)
   updates/         versão instalada e consulta das versões publicadas (releases.ts)
-  net/             busca de documentos JSON em endereços de terceiros, com proteção de rede (#337): `safeFetchJson`, erros tipados e conferência do IP (safe-fetch.ts); `safePost` envia bytes por POST com as mesmas proteções (#234); `claimOutbound` separa por 1 hora os envios das estatísticas e as requisições da lista pública (outbound-gap.ts, #418)
+  net/             busca de documentos JSON em endereços de terceiros, com proteção de rede (#337): `safeFetchJson`, erros tipados e conferência do IP (safe-fetch.ts); `safePost` envia bytes por POST com as mesmas proteções (#234); `safePostJson` envia até 10 MB e devolve o status e o JSON (#465); `claimOutbound` separa por 1 hora os envios das estatísticas e as requisições da lista pública (outbound-gap.ts, #418)
   marketplace/     feed do marketplace (#27; v2 no ADR-023): contrato (contract.ts), conexões e a chave de cada uma (credentials.ts, #331), início da conexão pelo painel (discovery.ts, #333), montagem (feed.ts), OpenAPI (openapi.ts), schemas do protocolo de conexão a marketplaces (protocol.ts, ADR-019), contrato da busca de marketplaces para agentes (agent-search.ts, ADR-026), link do assistente no site (assistant-link.ts, #302)
   portability/     exportação e importação dos dados do site (#25): formato (format.ts), ZIP (zip.ts), pacote (export.ts), importação (import.ts)
   demo/            site de demonstração (ADR-017): restauração (restore.ts), perfis fictícios (profiles.ts), movimento do painel (sample.ts) e gravações liberadas (policy.ts); o hook e a página de entrada ficam em routes/demo.tsx
@@ -40,6 +40,7 @@ src/
   push/            avisos no celular pela notificação do navegador (#234, ADR-022): VAPID e cifra da mensagem com `node:crypto` (webpush.ts), lista fechada de serviços de notificação (endpoints.ts), chaves de envio do site (keys.ts), aparelhos por sessão (devices.ts) e envio (service.ts)
   agents/          consultas de agentes de IA por MCP (#30, ADR-018): contrato das ferramentas (contract.ts), consultas (queries.ts), protocolo (mcp.ts) e acesso ligado pelo dono (settings.ts)
   agency-directory/ lista pública de imobiliárias (ADR-025): contrato (contract.ts), aceite do dono (consent.ts), documento público (profile.ts), aviso e situação (sync.ts)
+  social/          postagem nas redes sociais por um integrador (ADR-028, #464, #465): interface dos adaptadores (integrator.ts), ligação, chave cifrada, situação e trava da aprovação (connection.ts), prévia (preview.ts), aprovação e consultas (posts.ts), envio (delivery.ts), estados e prazos (model.ts) e um adaptador por pasta em integrators/<id>/
   portals/         feed VRSync para os portais (#174): endereço com a chave derivada (keys.ts), pendências e XML (vrsync.ts)
   routes/          um plugin por área (health.ts, theme.ts, identity.ts, installer.tsx, login.tsx, photos.ts, panel/, ...)
   views/           componentes TSX compartilhados (layout, formulários)
@@ -188,10 +189,13 @@ A autenticação usa o **Better Auth** (adaptador Drizzle, plugins de link por e
 | Código no e-mail do link (#233): `/entrar/codigo`, plugin `emailOTP` | `sendMagicLink` e `emailOTP` em [`src/auth/auth.ts`](../../src/auth/auth.ts), rotas em [`src/routes/login.tsx`](../../src/routes/login.tsx) |
 | "Entrar com Google" pelo provedor de identidade (#37, #330): provider OIDC, vínculo e desvínculo | [`src/auth/identity-provider.ts`](../../src/auth/identity-provider.ts), `/entrar/google` em [`src/routes/login.tsx`](../../src/routes/login.tsx) e `/painel/seguranca/google/*` em [`src/routes/panel/security.tsx`](../../src/routes/panel/security.tsx) |
 | Entrada só pelo provedor (#414): dono pela configuração e convite aceito com a conta do provedor | [`src/auth/provision.ts`](../../src/auth/provision.ts), [`src/auth/invite-link.ts`](../../src/auth/invite-link.ts) e `/entrar/convite` em [`src/routes/login.tsx`](../../src/routes/login.tsx) |
+| Link de acesso do dono gerado no servidor, depois da mudança de hospedagem (#459): `node dist/auth/owner-link.js <e-mail>` | [`src/auth/owner-link.ts`](../../src/auth/owner-link.ts) |
 
 **Entrar com Google (#37, #330).** Só existe com `IDENTITY_PROVIDER_URL` ou, vazia, com o nome antigo `MARKETPLACE_URL` (regra em `identityProviderSetting`). O provedor de identidade não é marketplace: não use "marketplace" em texto do painel sobre a entrada com Google. A conta Google entra no painel apenas depois que a própria pessoa a vincula em Minha conta (sessão de até 1 dia); nunca cria usuário nem é ligada pelo e-mail. Para mexer no fluxo, mude a configuração do provider em `identity-provider.ts` ou do `accountLinking` em `auth.ts`; não reabra os endpoints HTTP do Better Auth listados em `disabledPaths`. Não troque `IDENTITY_PROVIDER_ID` (`"marketplace"`): é o `providerId` dos vínculos gravados e define o retorno que o provedor confere ([ADR-003](../../docs/adr/adr-003-autenticacao-do-painel.md#revisão-de-2026-12-09)). Leve o navegador à autorização com `sendExternalRedirect` ([`src/views/external-redirect.tsx`](../../src/views/external-redirect.tsx)), nunca com `reply.redirect`: o `form-action` da CSP é só `'self'` e o navegador o confere em cada salto do formulário. Os testes ([`test/identity-provider.test.ts`](../../test/identity-provider.test.ts)) usam o provedor falso de [`test/fake-identity-provider.ts`](../../test/fake-identity-provider.ts), com id_token assinado de verdade. Ele não faz papel de marketplace: o marketplace da conexão do feed é um cliente OAuth de verdade (`openid-client`).
 
 **Entrada só pelo provedor (#414).** Com `IDENTITY_PROVIDER_ONLY`, o painel só abre pelo provedor de identidade ([ADR-003](../../docs/adr/adr-003-autenticacao-do-painel.md#revisão-de-2026-12-15)). A recusa das outras entradas é por padrão: uma rota nova em `login.tsx` nasce fechada nesse modo e só abre se entrar em `PROVIDER_ONLY_ROUTES`; em `/api/auth/*`, só o retorno do provedor passa. Todo código novo que abra sessão precisa respeitar o modo. Use `identityProviderSetting(config)` para saber se ele está ligado (`only`) e o nome do provedor (`name`): não escreva "Google" fixo em texto da entrada. O convite se liga à conta pelo token do e-mail, nunca pelo e-mail que o provedor informa, e só é gasto na criação do vínculo. O `sub` é comparado byte a byte (`exactVarchar` em [`src/db/schema.ts`](../../src/db/schema.ts)): não troque a coluna por um `varchar` comum. Os testes ficam em [`test/provider-only.test.ts`](../../test/provider-only.test.ts).
+
+**Link do dono pelo servidor (#459).** Depois de levar o site a outro domínio, a passkey do dono não vale mais ([ADR-003](../../docs/adr/adr-003-autenticacao-do-painel.md#revisão-de-2026-12-21)). O comando `owner-link.ts` pede ao Better Auth o mesmo link do e-mail (`auth.api.signInMagicLink`, com um mailer que só guarda a mensagem) e o mostra no terminal, com destino `/painel/seguranca`. Não crie rota HTTP nem variável para isso: quem roda o comando já tem o servidor. Só sai para o papel de dono e nunca com `IDENTITY_PROVIDER_ONLY`. Se mudar o texto do e-mail do link em `sendMagicLink`, mantenha o endereço de `/entrar/confirmar` numa linha própria, que o comando procura. Os testes ficam em [`test/owner-link.test.ts`](../../test/owner-link.test.ts).
 
 **Código no e-mail (#233).** O e-mail do link leva também um código de 8 algarismos, para o painel instalado no iPhone, que não recebe a sessão aberta pelo link no Safari ([ADR-003](../../docs/adr/adr-003-autenticacao-do-painel.md#revisão-de-2026-12-10)). O código sai de `auth.api.createVerificationOTP` dentro de `sendMagicLink`, só para quem tem acesso, e a entrada é só por `POST /entrar/codigo`, com `auth.api.signInEmailOTP`. Não reabra os endpoints HTTP do plugin (`disabledPaths`), não troque a guarda cifrada (`storeOTP: "encrypted"`) por hash e mantenha a mesma mensagem para toda recusa. Os testes leem o código do e-mail com o padrão `1234 5678` ([`test/auth-code.test.ts`](../../test/auth-code.test.ts)).
 
@@ -285,6 +289,7 @@ Use em toda mudança que envolva autenticação, formulários, upload, dados pes
 - [ ] Avisos no celular (#234): aparelho preso à sessão (sair, encerrar a sessão e remover o acesso o apagam); a conferência nunca ativa um aparelho; cada pessoa lista, testa e remove só os próprios; chave privada de envio e segredo do aparelho cifrados com `encryptSecret`, fora da tela, do log e da exportação.
 - [ ] Entrada por provedor de identidade (#37, #330): só conta vinculada explicitamente, sem cadastro nem vínculo pelo e-mail; id_token conferido pelas chaves do provedor, com nonce e PKCE; o acesso local não depende do provedor estar no ar.
 - [ ] Entrada só pelo provedor (#414): passkey, link, código e `/instalar` recusados no servidor, por uma lista do que passa; `sub` comparado byte a byte; convite de uso único, com prazo, guardado como hash e gasto de forma atômica; configuração incompleta não abre outra entrada.
+- [ ] Link do dono pelo servidor (#459): só pelo comando `owner-link.ts`, sem rota HTTP; só para o papel de dono; o mesmo link do e-mail (15 minutos, uso único, hash, página de confirmação); recusado com `IDENTITY_PROVIDER_ONLY`.
 
 **Entrada e saída**
 
@@ -295,6 +300,9 @@ Use em toda mudança que envolva autenticação, formulários, upload, dados pes
 - [ ] Erro em produção sem stack trace; log sem dados pessoais nem segredos.
 - [ ] Página pública não guarda nada de quem visita: só os contadores agregados de `countEvent`, sem IP, User-Agent, Referer, cookie ou identificador ([ADR-010](../../docs/adr/adr-010-estatisticas-sem-rastrear-visitantes.md)).
 - [ ] Segredo de terceiro guardado no banco (ex.: a senha do e-mail de envio) cifrado com `encryptSecret`, em campo só de escrita, nunca devolvido ao HTML nem ao log.
+- [ ] Chave do integrador de redes sociais (#464, ADR-028): decifrada só em `src/social/connection.ts`, enviada só no `Authorization` ao endereço fixo do adaptador ou à origem do serviço compatível que o dono autorizou (#466); a tela, o log e a exportação nunca a levam (teste); telas e ações só do dono, também pelo endereço direto.
+- [ ] Postagem nas redes sociais (#465, ADR-028): nada vai ao integrador sem aprovação gravada, conferida dentro de `connection.sender` a cada chamada (teste em todas as situações); só o dono prepara, vê e aprova; a legenda sai só de `shareTexts`; o log leva o id da postagem e o motivo, nunca a chave, a legenda nem o corpo.
+- [ ] Pacote de mudança (#459, ADR-027): o verificador roda numa rede interna, sem saída para a internet; relatório e retrato sem valor de campo nem texto de erro do banco (chave primária por `recordLabel`); o pacote nunca leva o `AUTH_SECRET`.
 
 **Upload**
 
@@ -765,7 +773,7 @@ Regras e porquê no [ADR-012](../../docs/adr/adr-012-exportacao-e-importacao-dos
 - **Faça:** grave `EXPORT_FORMAT` (`imobiliaria-aberta/site-export`) e aceite na importação os `IMPORT_FORMATS`, que incluem o formato anterior à #327 (`open-real-estate/site-export`).
 - **Faça:** valide cada registro importado com as regras do painel (`parseMember`, `parseSiteProfile`, limites de `forms.ts`) e pule o inválido com uma mensagem fixa no relatório, sem recusar o pacote.
 - **Faça:** passe toda imagem do pacote por `sanitizeImage` e grave com `newStorageKey`; nunca use o nome da entrada como caminho.
-- **Não faça:** exporte usuários, sessões, passkeys, segredos (e-mail de envio, chaves do marketplace e dos portais, chaves de envio e aparelhos dos avisos no celular), estatísticas nem dados de terceiros do [ADR-011](../../docs/adr/adr-011-dados-pessoais-de-terceiros.md) (contatos, visitas, alertas e proprietários).
+- **Não faça:** exporte usuários, sessões, passkeys, segredos (e-mail de envio, chaves do marketplace, dos portais e do integrador de redes sociais, chaves de envio e aparelhos dos avisos no celular), estatísticas nem dados de terceiros do [ADR-011](../../docs/adr/adr-011-dados-pessoais-de-terceiros.md) (contatos, visitas, alertas e proprietários).
 - **Não faça:** apague ou sobrescreva dados na importação: o que já existe é pulado.
 - **Não faça:** exporte os destinos ou a seleção de cada um. O pacote leva só o ponto de partida (`shareOnMarketplace` e `shareOnPortals`), e a importação o aplica também aos destinos que já existem ([§8.12](#812-destinos-de-divulgação-adr-024)).
 - **Não faça:** extraia o ZIP para o disco; leia só as entradas esperadas, com limite.
@@ -969,6 +977,63 @@ Implementada nas issues #416 (contrato), #417 (endereço público) e #418 (opç�
 - **Não faça:** importe `src/install-stats/` em `src/agency-directory/`, nem o contrário. A lista de UFs comum fica em [`src/catalog/ufs.ts`](../../src/catalog/ufs.ts).
 - **Não faça:** diga no aviso se é entrada ou saída, nem leia o corpo da resposta como instrução.
 - **Não faça:** ofereça a lista no `/instalar` ou junto da pergunta das estatísticas.
+
+---
+
+## 8.14. Postagem nas redes sociais ([ADR-028](../../docs/adr/adr-028-postagem-nas-redes-por-integrador.md))
+
+A regra normativa está em `social_posting` do blueprint. A ligação e a guarda da chave (#464), a aprovação e o envio (#465) estão prontos, assim como o contrato público para outros serviços (#466, [especificação](../../docs/api/social-integrator/README.md)).
+
+| Peça | Onde |
+| --- | --- |
+| Interface dos adaptadores e erros (`Integrator`, `IntegratorError`) | [`src/social/integrator.ts`](../../src/social/integrator.ts) |
+| Lista de integradores (`createIntegrators`) | [`src/social/integrators/index.ts`](../../src/social/integrators/index.ts) |
+| Serviço compatível: contrato, leitura da apresentação, adaptador e verificador | [`src/social/integrators/compatible/`](../../src/social/integrators/compatible/contract.ts) |
+| Ligação, chave cifrada, Instagram escolhido e situação (`createSocialConnection`) | [`src/social/connection.ts`](../../src/social/connection.ts) |
+| Tela do dono (`/painel/redes-sociais`) e aviso no Início (`SocialProblem`) | [`src/routes/panel/social.tsx`](../../src/routes/panel/social.tsx) e [`src/views/social.tsx`](../../src/views/social.tsx) |
+| Trava da aprovação (`connection.sender`, `SendRefused`) | [`src/social/connection.ts`](../../src/social/connection.ts) |
+| Prévia, proporção das fotos e resumo (`buildPreview`, `frameFor`) | [`src/social/preview.ts`](../../src/social/preview.ts) |
+| Preparar, aprovar, dispensar e listar (`createSocialPosts`) | [`src/social/posts.ts`](../../src/social/posts.ts) |
+| Envio, novas tentativas e consultas (`createDelivery`, `SocialPostDispatcher`, em `app.socialPosts`) | [`src/social/delivery.ts`](../../src/social/delivery.ts) |
+| Estados e prazos | [`src/social/model.ts`](../../src/social/model.ts) |
+| Tela da postagem (`/painel/redes-sociais/postagens/:id`), Início, Resumo do imóvel e Divulgar | [`src/routes/panel/social-posts.tsx`](../../src/routes/panel/social-posts.tsx), [`src/views/social-post.tsx`](../../src/views/social-post.tsx) e [`src/views/social-post-status.tsx`](../../src/views/social-post-status.tsx) |
+| Testes, com um integrador simulado | [`test/social-connection.test.ts`](../../test/social-connection.test.ts) e [`test/social-posts.test.ts`](../../test/social-posts.test.ts); serviço compatível e verificador, com o [serviço de exemplo](../../docs/api/social-integrator/examples/service.mjs), em [`test/social-compatible.test.ts`](../../test/social-compatible.test.ts) |
+
+| Termo | Significado |
+| --- | --- |
+| Integrador | Serviço contratado pelo dono, com o aplicativo aprovado pela rede social, que publica o que o site envia. |
+| Adaptador | Código que fala com um integrador, em `src/social/integrators/<id>/`. |
+| Serviço compatível | Integrador fora da lista, que segue o contrato público e que o dono informa pelo endereço. |
+| Aguardando aprovação (`pending`) | Postagem guardada na instalação, à espera do dono. |
+| Enviando (`sending`) | Aprovada; o site envia, tenta de novo ou consulta a situação. |
+| Postada (`posted`) | O integrador informou que saiu, ou o dono confirmou. Não diz se ela continua no ar. |
+| Falhou (`failed`) | É certo que nada saiu. |
+| Não confirmada (`unconfirmed`) | Postagem enviada sem resposta segura do integrador. Só o dono tenta de novo. |
+| Dispensada (`dismissed`) | O dono não quis postar, ou desistiu depois de uma falha ou de conferir que nada saiu. |
+
+### Faça / não faça
+
+- **Faça:** um integrador novo é uma pasta em `src/social/integrators/<id>/` com o roteiro, os links e as permissões em dados, incluída na lista de `createIntegrators`. A tela não muda.
+- **Faça:** chame a API só por `safeFetchJson` (ou outra função de `src/net/safe-fetch.ts`), no endereço fixo do adaptador ou na origem que o dono autorizou, e converta a falha em `IntegratorError`. Use `unavailable` para tudo o que não prova nada sobre a chave: ele não muda a situação gravada.
+- **Faça:** grave a ligação por troca condicional do valor lido (`swap`): desligar no meio de uma conferência não pode recriar a chave.
+- **Faça:** confira a chave só com leituras. Nada é criado no integrador para testar uma permissão.
+- **Faça:** guarde a postagem na instalação até o dono tocar em **Aprovar e postar**. As fotos também só saem depois disso.
+- **Faça:** exija a aprovação gravada dentro da função que chama o integrador, e não só na rota. A chave permite publicar sem aprovação.
+- **Faça:** confira no servidor o resumo da prévia aprovada, como em `previewDigest` da [lista pública](#813-lista-pública-de-imobiliárias-adr-025).
+- **Faça:** grave o identificador do pedido e o corpo exato antes de enviar, e repita os dois em cada tentativa. O integrador pode comparar o corpo byte a byte, então não o monte de novo.
+- **Faça:** pare as tentativas automáticas antes de vencer a proteção contra duplicação do integrador (`RESEND_LIMIT_MS`).
+- **Faça:** depois que o pedido que publica saiu uma vez, trate qualquer recusa ou falta de resposta como não confirmada. `failed` afirma que nada saiu.
+- **Faça:** leve `attemptOf` no formulário de toda decisão sobre uma tentativa. Sem ele, uma aba antiga aprova de novo e publica em duplicidade.
+- **Faça:** chame o integrador para enviar ou consultar uma postagem só por `connection.sender`, com o id dela. Função nova que use a chave passa por `authorized()` e entra no teste da trava.
+- **Faça:** leia os limites da rede pelo adaptador e ajuste as fotos antes do envio. Proporção nova entra em `SOCIAL_VARIANTS` ([`src/media/variants.ts`](../../src/media/variants.ts)), que a exclusão da foto também apaga, com folga dos limites da rede por causa do arredondamento.
+- **Faça:** monte a legenda só com `shareTexts`, a partir de `PublicListing`, com a origem `ig`.
+- **Faça:** mude o contrato público por `contract.ts`, rode `npm run social-integrator:schema` e atualize o guia, os exemplos e o verificador. Campo opcional numa resposta mantém a versão; o resto abre outra.
+- **Faça:** leia o integrador ligado por `connection.view()`. `connection.find` só conhece a lista e não acha um serviço compatível.
+- **Faça:** teste com um integrador simulado, sem chamar o serviço real.
+- **Não faça:** cite o nome de um integrador fora da tela, da pasta do adaptador e dos testes dele.
+- **Não faça:** aceite o endereço de um serviço compatível pela URL do painel. Ele só vem do formulário, para um link de terceiro não o preencher.
+- **Não faça:** mostre a chave, grave-a no log ou a inclua na exportação. O log também não leva a legenda.
+- **Não faça:** acrescente calendário, agendamento ou edição de postagem publicada.
 
 ---
 

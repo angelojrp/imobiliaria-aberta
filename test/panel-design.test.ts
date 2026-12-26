@@ -98,7 +98,7 @@ describe("painel no sistema visual", async () => {
     const urls = [...settings.matchAll(/class="box shortcut" href="([^"]+)"/g)].map(
       ([, href]) => href as string,
     );
-    expect(urls).toHaveLength(8);
+    expect(urls).toHaveLength(9);
     for (const url of [...urls, "/painel/site/sobre", "/painel/seguranca/usuarios"]) {
       const page = await browse(app, owner, { url });
       expect(page.statusCode, url).toBe(200);
