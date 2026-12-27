@@ -230,19 +230,22 @@ A única marca do projeto no site instalado é o selo do rodapé público ([exce
 
 ## 7. Landing page e link de afiliado
 
-Cinco páginas estáticas em `site/` apresentam o projeto ao corretor ([#57](https://github.com/angelojrp/imobiliaria-aberta/issues/57)): `index.html`, `recursos.html`, `instalacao.html`, `software-livre.html` e `perguntas.html`. Decisão do link de afiliado: [ADR-016](../../docs/adr/adr-016-link-de-afiliado.md).
+Páginas estáticas em `site/` apresentam o projeto ([#57](https://github.com/angelojrp/imobiliaria-aberta/issues/57)): `index.html`, `recursos.html`, `instalacao.html`, `software-livre.html` e `perguntas.html`, para o corretor, e `para-quem-instala.html` e `folha-de-instalacao.html`, para quem instala o site para ele ([#533](https://github.com/angelojrp/imobiliaria-aberta/issues/533)). Decisão do link de afiliado: [ADR-016](../../docs/adr/adr-016-link-de-afiliado.md).
 
 - **Publicação:** <https://angelojrp.github.io/imobiliaria-aberta/>, pelo [`wizard.yml`](../../.github/workflows/wizard.yml), com a landing na raiz e o wizard em `/wizard/`. O único passo de montagem é `npm run site:build -- <destino>` ([`scripts/site-build.ts`](../../scripts/site-build.ts)), que copia `site/` e aplica o link de afiliado.
 - **Link de afiliado:** o mantenedor define `HOSTING_AFFILIATE_URL` em **Settings › Secrets and variables › Actions › Variables** e aciona o workflow à mão. O que depende dela fica entre `<!-- afiliado:inicio -->` e `<!-- afiliado:fim -->` e sai da página quando a variável falta ou não é `https://`.
 - **Sem JavaScript nem recurso de terceiros:** a CSP em `<meta>` só libera CSS, fonte, imagens e manifesto do próprio site. Nada de `style=`. Caminhos relativos, porque o Pages publica numa subpasta.
+- **Corretor e quem instala:** `instalacao.html` responde o que contratar, quanto tempo leva e o que fazer depois, sem termo de instalação (versões, nomes de banco, variáveis de ambiente, `.env`). Requisitos técnicos e guias ficam em `para-quem-instala.html`. A folha cabe numa A4 e não tem campo para preencher.
 - **Testes:** `test/site-landing.test.ts` (link de afiliado, CSP, textos e peso) e `make docs-check` (links).
 
 ### Checklist antes de mexer na landing
 
 - [ ] O texto descreve só o que já existe e não cita marketplace, piloto nem localidade.
-- [ ] Cabeçalho e rodapé iguais nas cinco páginas, e a responsabilidade do corretor antes do último botão Instalar.
+- [ ] Cabeçalho e rodapé iguais em todas as páginas, e a responsabilidade do corretor antes do último botão Instalar.
+- [ ] Requisito ou variável obrigatória que muda entra em `para-quem-instala.html` e na folha.
 - [ ] Captura nova com dados fictícios, a legenda dizendo isso e sem nome de provedor.
 - [ ] Página conferida em 1280 px e 360 px.
+- [ ] Folha mudou: conferida na impressão, em uma página A4.
 
 ### Checklist do link de afiliado
 
