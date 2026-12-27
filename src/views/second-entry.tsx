@@ -17,7 +17,7 @@ function risk(forms: EntryForms, providerName: string): { title: string; text: s
   if (countEntryForms(forms) === 0) {
     return {
       title: "Você ainda não tem como entrar de novo no painel.",
-      text: "Quando esta sessão terminar, ou se perder este aparelho, você fica sem acesso.",
+      text: "Quando esta sessão terminar, ou se perder este aparelho, você fica sem acesso. Não saia do painel antes de ter outra forma de entrar.",
     };
   }
   const title = "Você só tem uma forma de entrar no painel.";

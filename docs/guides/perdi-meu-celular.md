@@ -13,7 +13,10 @@ Siga o primeiro caso que serve para você:
 Vale para um computador ou outro celular em que o painel já está aberto, ou que já tem a passkey cadastrada.
 
 1. Abra o painel nele. Se pedir a entrada, use **Entrar com passkey**.
-2. [Feche o acesso do celular perdido](#depois-de-entrar-feche-o-acesso-do-celular-perdido).
+2. Se o painel já estava aberto nele, **não saia**. Antes, abra **Minha conta** e, se este aparelho ainda não tem passkey, toque em **Cadastrar passkey neste aparelho**.
+3. [Feche o acesso do celular perdido](#depois-de-entrar-feche-o-acesso-do-celular-perdido).
+
+**Se o cadastro pedir para sair e entrar de novo.** Isso acontece quando a entrada tem mais de 1 dia. Só saia depois de garantir a volta: o dono do site [configura o e-mail de envio](installation.md#e-mail-de-envio-opcional), em **Painel › Configurações › E-mails e avisos** (quem não é o dono pede a ele). Com o e-mail funcionando, saia, [entre pelo link](#recebo-o-link-de-acesso-por-e-mail) e cadastre a passkey.
 
 **Celular novo com a mesma conta.** Muitas passkeys são guardadas na conta do próprio aparelho (a conta Apple ou Google, ou um gerenciador de senhas). Em **Minha conta**, elas aparecem como **sincronizadas**. Se a sua é assim, entre com essa mesma conta no celular novo, abra o painel e toque em **Entrar com passkey**.
 
@@ -52,8 +55,8 @@ Não envie o link de acesso, senhas nem o conteúdo dessas variáveis por mensag
 
 Em **Minha conta**:
 
-1. Em **Suas sessões**, toque em **Encerrar** na sessão do celular perdido, ou em **Sair de todas as sessões**. Isso também encerra os avisos no celular.
-2. Em **Suas passkeys**, toque em **Remover** na passkey dele. Se ela for **sincronizada** e você vai usá-la no celular novo, mantenha, e proteja a conta em que ela fica guardada (troque a senha e apague o aparelho perdido por ela).
+1. Em **Suas sessões**, toque em **Encerrar** na sessão do celular perdido. Isso também encerra os avisos nele, e você continua no painel. **Sair de todas as sessões** encerra também a sessão deste aparelho: use só se você já consegue entrar de novo, com a passkey dele ou pelo link por e-mail.
+2. Em **Suas passkeys**, toque em **Remover** na passkey dele, depois de conferir que você tem outra forma de entrar. Se ela for **sincronizada** e você vai usá-la no celular novo, mantenha, e proteja a conta em que ela fica guardada (troque a senha e apague o aparelho perdido por ela).
 
 ## Cadastrar outro aparelho
 
