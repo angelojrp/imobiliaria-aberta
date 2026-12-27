@@ -619,6 +619,20 @@ a.chip-x {
 .alert-info > .i {
   color: var(--ink);
 }
+/* Aviso da segunda forma de entrada no Início (#530): caminhos em lista e o botão de adiar. */
+.second-entry {
+  gap: 8px;
+}
+.second-entry p,
+.second-entry ul {
+  margin: 0;
+}
+.second-entry ul {
+  padding-left: 20px;
+}
+.second-entry form {
+  align-self: flex-start;
+}
 /* Sucesso no painel: aviso no alto da tela, por cima do conteúdo (assets/avisos.js). */
 .pn .toast {
   position: fixed;

@@ -137,6 +137,9 @@ describe("instalação nova só com o provedor de identidade", () => {
       expect(panel.statusCode).toBe(200);
       expect(panel.body).toContain("Olá, Dona Exemplo");
       expect(panel.body).not.toContain("cadastre este aparelho");
+      // Não há segunda forma a oferecer (#530); o link de ajuda continua na entrada.
+      expect(panel.body).not.toContain("data-second-entry");
+      expect((await app.inject("/entrar")).body).toContain("Perdi meu celular");
     }));
 
   it("iniciar de novo, com outro dono na configuração, não muda ninguém", async () => {

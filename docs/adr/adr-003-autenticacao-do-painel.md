@@ -1,6 +1,6 @@
 # ADR-003 — Autenticação do painel
 
-- **Status:** Aceito · biblioteca escolhida (Better Auth) e implementada em 2026-11-28 (ver *Decisão*, item 4, e *Prova da biblioteca*) · revisado em 2026-11-30: SMTP opcional, passkey do dono no instalador e e-mail de envio configurado pelo painel (ver *Revisão de 2026-11-30*) · revisado em 2026-12-01: papel de corretor (ver *Revisão de 2026-12-01*) · atualizado em 2026-12-03: "Entrar com Google" pelo marketplace, proposta em revisão (ver *Atualização — Entrar com Google pelo provedor de identidade (#37)*) · atualizado em 2026-12-09: a entrada com Google passa ao provedor de identidade, separado do marketplace (ver *Revisão de 2026-12-09*) · revisado em 2026-12-10: código no e-mail do link, para o painel instalado (ver *Revisão de 2026-12-10*) · revisado em 2026-12-15: entrada só pelo provedor de identidade, opcional, proposta em revisão (ver *Revisão de 2026-12-15*) · revisado em 2026-12-21: link de acesso do dono gerado no servidor, depois da mudança de hospedagem (ver *Revisão de 2026-12-21*)
+- **Status:** Aceito · biblioteca escolhida (Better Auth) e implementada em 2026-11-28 (ver *Decisão*, item 4, e *Prova da biblioteca*) · revisado em 2026-11-30: SMTP opcional, passkey do dono no instalador e e-mail de envio configurado pelo painel (ver *Revisão de 2026-11-30*) · revisado em 2026-12-01: papel de corretor (ver *Revisão de 2026-12-01*) · atualizado em 2026-12-03: "Entrar com Google" pelo marketplace, proposta em revisão (ver *Atualização — Entrar com Google pelo provedor de identidade (#37)*) · atualizado em 2026-12-09: a entrada com Google passa ao provedor de identidade, separado do marketplace (ver *Revisão de 2026-12-09*) · revisado em 2026-12-10: código no e-mail do link, para o painel instalado (ver *Revisão de 2026-12-10*) · revisado em 2026-12-15: entrada só pelo provedor de identidade, opcional, proposta em revisão (ver *Revisão de 2026-12-15*) · revisado em 2026-12-21: link de acesso do dono gerado no servidor, depois da mudança de hospedagem (ver *Revisão de 2026-12-21*) · revisado em 2026-12-27: aviso da segunda forma de entrada e guia para quem perdeu o celular (ver *Revisão de 2026-12-27*)
 - **Data:** 2026-11-28
 - **Deciders:** angelojrp (dono do produto)
 - **Escopo:** backend
@@ -183,6 +183,28 @@ Prova da biblioteca e implementação na issue [#10](https://github.com/angelojr
 - *Dar ao corretor a tela da Equipe com os campos restritos:* rejeitada. A tela é do dono e trabalha com o id da pessoa na URL; uma tela própria, que acha a pessoa pela sessão, não depende de esconder campos nem de conferir o id.
 - *Guardar a pessoa do corretor na sessão:* rejeitada. A troca de responsável e a exclusão da pessoa só valeriam na sessão seguinte.
 - *Juntar o assistente e o corretor num papel com escopo configurável:* adiada. O pedido é de um papel fechado; um escopo configurável pediria uma tela de permissões, fora do MVP.
+
+---
+
+## Revisão de 2026-12-27
+
+### Segunda forma de entrada ([#530](https://github.com/angelojrp/imobiliaria-aberta/issues/530))
+
+**O que mudou:** o Início do painel avisa a pessoa que tem menos de duas formas de entrar e aponta os caminhos: cadastrar a passkey (neste aparelho ou em outro) e, para o dono, configurar o e-mail de envio. A tela de entrada ganhou o link para o guia [Perdi meu celular](../guides/perdi-meu-celular.md). Nenhum caminho novo de recuperação: a issue só orienta e avisa.
+
+**Por quê:** sem e-mail de envio e com uma passkey que não é sincronizada, perder o celular é perder a entrada no painel.
+
+**Como:**
+
+- **O que conta:** cada passkey da pessoa, o e-mail de envio configurado e a conta vinculada do provedor de identidade ligado. Uma passkey sincronizada conta como uma forma: perder a conta que a guarda também tira o acesso.
+- **Adiar:** "Lembrar daqui a 30 dias" vale para a pessoa, em qualquer aparelho. A data fica em `app_settings`, sem tabela nova.
+- **Fora do aviso:** a demonstração e a entrada só pelo provedor, que não têm segunda forma a oferecer.
+
+**Alternativas consideradas:**
+
+- *Considerar segura a passkey sincronizada:* rejeitada. A pessoa continua dependendo de uma só conta, e o aviso pode ser adiado.
+- *Guardar o adiamento num cookie:* rejeitada. Valeria só no aparelho em que a pessoa tocou.
+- *Mostrar na tela de entrada o que aquele e-mail tem cadastrado:* rejeitada. Revelaria quem tem acesso ao painel; o link de ajuda é igual para todos.
 
 ---
 

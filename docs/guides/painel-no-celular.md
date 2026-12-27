@@ -63,6 +63,8 @@ A tela lista os aparelhos ativados, com **Enviar aviso de teste** e **Remover** 
 
 Nenhum dado do painel fica guardado no aparelho, só a sessão. Em outro aparelho, entre no painel e encerre a sessão do celular perdido em **Minha conta › Suas sessões**: isso também encerra os avisos nele. Remova também a passkey dele, se ela não for sincronizada com outros aparelhos.
 
+Se você não tem outro aparelho para entrar, siga o guia [Perdi meu celular](perdi-meu-celular.md).
+
 ## Para quem mantém o site
 
 - O manifesto (`/aplicativo/manifesto.webmanifest`), os ícones (`/aplicativo/icone-*.png`) e o service worker (`/aplicativo/sw.js`) são servidos pela aplicação, sem configuração. O site precisa de HTTPS, como já exige a passkey.

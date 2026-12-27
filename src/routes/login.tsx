@@ -28,6 +28,7 @@ import { identityProviderRedirect, sendExternalRedirect } from "../views/externa
 import { CsrfField, err, Notice, type NoticeMessage, ok } from "../views/forms.js";
 import { Icon } from "../views/icons.js";
 import { Layout } from "../views/layout.js";
+import { LOST_PHONE_GUIDE_URL } from "../views/second-entry.js";
 import { PASSKEY_SCRIPTS } from "./assets.js";
 
 /** Destino depois do login (#274): lido só por safeReturnTo, que limita o tamanho por destino. */
@@ -177,6 +178,17 @@ function ReturnField({ target }: { target: string | undefined }): JSX.Element {
   return target ? <input type="hidden" name={RETURN_PARAM} value={target} /> : "";
 }
 
+/** Ajuda fixa da entrada (#530): a mesma para todos, sem depender do e-mail digitado. */
+function LostPhoneLink(): JSX.Element {
+  return (
+    <p class="small">
+      <a href={LOST_PHONE_GUIDE_URL} rel="noopener noreferrer" target="_blank">
+        Perdi meu celular
+      </a>
+    </p>
+  );
+}
+
 /** Entrada no painel: passkey, link de acesso por e-mail e provedor de identidade, ou só ele. */
 export const loginRoutes: FastifyPluginAsyncTypebox<LoginOptions> = async (
   app,
@@ -256,6 +268,7 @@ export const loginRoutes: FastifyPluginAsyncTypebox<LoginOptions> = async (
               <span safe>{`Entrar com ${providerName}`}</span>
             </button>
           </form>
+          <LostPhoneLink />
         </section>
       ) : (
         ""
@@ -358,6 +371,7 @@ export const loginRoutes: FastifyPluginAsyncTypebox<LoginOptions> = async (
                 <a href={withReturn(CODE_PATH, target)}>Já recebi o e-mail: digitar o código</a>
               </p>
             </section>
+            <LostPhoneLink />
           </div>
         </main>
       </Layout>
