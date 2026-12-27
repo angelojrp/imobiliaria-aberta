@@ -411,6 +411,14 @@ describe("tarefas do atendimento (#499)", async () => {
       // Outro horário é outro lembrete.
       await post(jar, `${url}/editar`, form());
       expect(await task(id)).toMatchObject({ text: "Mandar as fotos", remindedAt: null });
+      // Outra pessoa também: ela não recebeu o lembrete que já saiu.
+      const reminded = { text: "Mandar as fotos", dueAt: late, assigneeUserId: broker.id };
+      await db.update(serviceTasks).set({ ...reminded, remindedAt: late });
+      expect(await updateTask(db, id, reminded)).toBe(true);
+      expect(await task(id)).toMatchObject({ remindedAt: late });
+      expect(await updateTask(db, id, { ...reminded, assigneeUserId: users.owner.id })).toBe(true);
+      expect(await task(id)).toMatchObject({ assigneeUserId: users.owner.id, remindedAt: null });
+      await updateTask(db, id, reminded);
 
       const done = await post(jar, `${url}/concluir`, { voltar: "registro" });
       expect(done.headers.location).toBe(`/painel/contatos/${contactId}?aviso=tarefa-concluida`);

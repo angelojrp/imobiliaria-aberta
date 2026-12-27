@@ -381,22 +381,24 @@ export async function createTask(
 }
 
 /**
- * Corrige uma tarefa aberta; false se ela já foi concluída ou apagada. Outro horário é
- * outro lembrete. Não conta como atendimento.
+ * Corrige uma tarefa aberta; false se ela já foi concluída ou apagada. Outro horário ou
+ * outra pessoa é outro lembrete. Não conta como atendimento.
  */
 export async function updateTask(db: Database, id: string, data: TaskData): Promise<boolean> {
   return db.transaction(async (tx) => {
     const [current] = await tx
-      .select({ dueAt: serviceTasks.dueAt })
+      .select({ dueAt: serviceTasks.dueAt, assigneeUserId: serviceTasks.assigneeUserId })
       .from(serviceTasks)
       .where(and(eq(serviceTasks.id, id), isNull(serviceTasks.completedAt)))
       .limit(1)
       .for("update");
     if (!current) return false;
-    const moved = current.dueAt.getTime() !== data.dueAt.getTime();
+    const remindAgain =
+      current.dueAt.getTime() !== data.dueAt.getTime() ||
+      current.assigneeUserId !== data.assigneeUserId;
     await tx
       .update(serviceTasks)
-      .set({ ...data, ...(moved ? { remindedAt: null } : {}) })
+      .set({ ...data, ...(remindAgain ? { remindedAt: null } : {}) })
       .where(eq(serviceTasks.id, id));
     return true;
   });
