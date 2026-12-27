@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "title": "Exportação da Imobiliária Aberta 1.9",
+  "title": "Exportação da Imobiliária Aberta 1.10",
   "description": "Pacote ZIP com manifest.json (Manifest), data.json (Data) e media/<chave> com as imagens. Gerado por npm run export:schema a partir de src/portability/format.ts.",
   "$defs": {
     "Manifest": {
@@ -1150,6 +1150,64 @@
                   "description": "Imagem guardada no pacote."
                 },
                 "description": "Fotos na ordem da galeria; a primeira é a principal."
+              },
+              "partner": {
+                "anyOf": [
+                  {
+                    "type": "object",
+                    "required": ["name", "creci", "phone", "shareBp", "notes"],
+                    "properties": {
+                      "name": {
+                        "type": "string",
+                        "description": "Nome do corretor parceiro. Dado pessoal."
+                      },
+                      "creci": {
+                        "anyOf": [
+                          {
+                            "type": "string",
+                            "description": "CRECI do parceiro."
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "phone": {
+                        "anyOf": [
+                          {
+                            "type": "string",
+                            "description": "Telefone, só dígitos com o DDI 55. Dado pessoal."
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "shareBp": {
+                        "anyOf": [
+                          {
+                            "type": "integer",
+                            "minimum": 1,
+                            "maximum": 10000,
+                            "description": "Parte da comissão que fica com o parceiro, em pontos-base (5000 = 50%)."
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "notes": {
+                        "type": "string",
+                        "description": "Observação interna; vazia se não escrita."
+                      }
+                    },
+                    "additionalProperties": false,
+                    "description": "Corretor parceiro do imóvel (#528), desde a versão 1.10. Só do painel: nunca aparece no site."
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
               }
             },
             "additionalProperties": false,

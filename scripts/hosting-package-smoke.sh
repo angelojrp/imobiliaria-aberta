@@ -71,16 +71,20 @@ until [ "$(echo 'SELECT COUNT(*) FROM properties' | sql 2>/dev/null || echo 0)" 
   sleep 2
 done
 docker compose stop app >/dev/null
-# Proprietário e alerta, que a demonstração não tem: o pacote leva os dados de terceiros.
+# Proprietário, parceiro e alerta, que a demonstração não tem: o pacote leva os dados de terceiros.
 sql <<'SQL'
 INSERT INTO property_owners (property_id, name, phone, email, notify_before_expiry, created_at, updated_at)
   SELECT p.id, 'Proprietária Fictícia', '5571999990000', 'proprietaria@exemplo.com.br', 1, NOW(3), NOW(3)
   FROM properties p LEFT JOIN property_owners o ON o.property_id = p.id
   WHERE o.property_id IS NULL ORDER BY p.id LIMIT 1;
+INSERT INTO partnerships (id, property_id, name, phone, share_bp, created_at, updated_at)
+  SELECT '00000000-0000-4000-8000-000000000528', p.id, 'Parceiro Fictício', '5571999990001', 5000, NOW(3), NOW(3)
+  FROM properties p LEFT JOIN partnerships s ON s.property_id = p.id
+  WHERE s.property_id IS NULL ORDER BY p.id LIMIT 1;
 INSERT INTO search_alerts (id, email, consent_version, consent_at, created_at)
   VALUES ('00000000-0000-4000-8000-000000000459', 'alerta@exemplo.com.br', 'alert-v1', NOW(3), NOW(3));
 SQL
-for table in contacts customers service_history service_tasks visits property_owners search_alerts property_photos terms; do
+for table in contacts customers service_history service_tasks visits property_owners partnerships search_alerts property_photos terms; do
   [ "$(echo "SELECT COUNT(*) FROM $table" | sql)" -gt 0 ] || fail "a origem não tem registros em $table."
 done
 echo "Origem: instalação com dados fictícios, inclusive contatos, fichas de cliente, visitas, proprietários e alertas."

@@ -39,6 +39,7 @@ src/
   terms/           termos que o titular lê (ADR-011, #482): tipos e limpeza e conferência do texto (model.ts), marcação de /privacidade (page.ts), versão em vigor, aceite e publicação (terms.ts), comparação de textos (diff.ts), pendências e contagens do dono (overview.ts)
   customers/       ficha de cliente (ADR-011, #487): vocabulário e formulário (model.ts), acesso, última interação e prazo em SQL (conditions.ts), consultas, ligação, exclusão e limpeza (customers.ts)
   history/         histórico do atendimento (ADR-011, #498): tipos e nota (model.ts), gravação e última data usadas por contatos, fichas e agenda (entries.ts), retorno, nota, exclusão e linha do tempo (history.ts)
+  partners/        corretor parceiro do imóvel, do contato e da ficha (ADR-011, #528): formulário (model.ts), exclusão usada pelos contatos (entries.ts), leitura e gravação (partners.ts)
   service-tasks/   tarefas do atendimento (ADR-011, #499): regras e formulário (model.ts), exclusão e última data usadas pelos contatos (entries.ts), acesso, consultas e ações (tasks.ts), lembrete, preferência e disparo (reminders.tsx)
   demands/         demandas de compra ou aluguel (#28): estados, visibilidade e projeção para compartilhar (model.ts), formulário (forms.ts), consultas e porta única de saída (demands.ts)
   messages/        modelos de mensagem do WhatsApp (#494): situações, campos e preenchimento (model.ts), modelos gravados e mensagem pronta (templates.ts)
@@ -324,11 +325,12 @@ Use em toda mudança que envolva autenticação, formulários, upload, dados pes
 
 **Dados pessoais de terceiros ([ADR-011](../../docs/adr/adr-011-dados-pessoais-de-terceiros.md))**: contatos, pedidos de proprietários, visitas, alertas e proprietários. Detalhes em [§11](#11-dados-pessoais-de-terceiros-adr-011).
 
-- [ ] Só os dados da tabela do ADR, em tabela própria (`contacts`, `owner_leads`, `visits`, `search_alerts`, `property_owners`, `customers`, `service_history`, `service_tasks`); nada de CPF, RG, dados bancários ou dado sensível, e nada de IP, user-agent ou identificador de quem só visita.
+- [ ] Só os dados da tabela do ADR, em tabela própria (`contacts`, `owner_leads`, `visits`, `search_alerts`, `property_owners`, `customers`, `service_history`, `service_tasks`, `partnerships`); nada de CPF, RG, dados bancários ou dado sensível, e nada de IP, user-agent ou identificador de quem só visita.
 - [ ] Consentimento conferido no servidor, com a versão do texto e o momento gravados; sem a caixa, nada é gravado.
 - [ ] Contato registrado no painel (#488): sem aceite nem origem inventados; imóvel conferido por `canManageProperty`; telefone repetido só entre os contatos que a pessoa vê; confirmação por e-mail só com a marcação.
 - [ ] Histórico do atendimento (#498): lido e gravado só depois de carregar o contato ou a ficha pela matriz de acesso; nota escapada na tela e fora do log; apagado com o registro, em todo caminho de exclusão.
 - [ ] Tarefas do atendimento (#499): lidas só por `src/service-tasks/tasks.ts`, com o ator; responsável conferido no servidor entre quem vê o registro; texto escapado, fora do log, do lembrete e do resumo; apagadas com o registro, em todo caminho de exclusão.
+- [ ] Corretor parceiro (#528): lido e gravado só depois de carregar o imóvel, o contato ou a ficha pela matriz de acesso; fora do log e de toda resposta sem login; apagado com o registro, em todo caminho de exclusão.
 - [ ] Texto dos termos digitado pelo dono (#484): limpo e conferido no servidor, sem HTML, com links só `https`, `mailto:` ou do próprio site; 404 para assistente e corretor em toda rota; uma versão publicada nunca muda.
 - [ ] Dado novo de terceiro: termo próprio, prazo próprio e seção em `/privacidade`, com emenda ao ADR-011 ([caso novo](#termos-editáveis-e-prazos-de-guarda-481)).
 - [ ] Acesso conferido no servidor pela matriz do ADR (corretor: `canManageProperty` ou contato atribuído a ele), com 404 igual para alheio, inexistente e id malformado.
@@ -447,7 +449,7 @@ No fim de cada aba, `PropertySteps` mostra Anterior e Próximo (#274). São link
 - **Faça:** grave só os campos da aba. `updateProperty` recebe só as colunas enviadas; o schema de cada rota descarta os campos das outras abas.
 - **Faça:** em erro, responda com `showTab(reply, id, aba, { form }, 400)`; em sucesso, redirecione para a mesma aba com `?aviso=`. Link para uma aba, só por `propertyTabUrl`, nunca por âncora.
 - **Faça:** ponha `data-unsaved` no formulário novo de uma aba, para o aviso de alterações não salvas.
-- **Não faça:** leia os dados do proprietário fora da aba Proprietário ([ADR-011](../../docs/adr/adr-011-dados-pessoais-de-terceiros.md)).
+- **Não faça:** leia os dados do proprietário ou do corretor parceiro (#528) fora da aba Proprietário ([ADR-011](../../docs/adr/adr-011-dados-pessoais-de-terceiros.md)).
 
 ### Bairros e páginas por bairro (#176)
 
@@ -793,7 +795,7 @@ Regras e porquê no [ADR-012](../../docs/adr/adr-012-exportacao-e-importacao-dos
 - **Faça:** grave `EXPORT_FORMAT` (`imobiliaria-aberta/site-export`) e aceite na importação os `IMPORT_FORMATS`, que incluem o formato anterior à #327 (`open-real-estate/site-export`).
 - **Faça:** valide cada registro importado com as regras do painel (`parseMember`, `parseSiteProfile`, limites de `forms.ts`) e pule o inválido com uma mensagem fixa no relatório, sem recusar o pacote.
 - **Faça:** passe toda imagem do pacote por `sanitizeImage` e grave com `newStorageKey`; nunca use o nome da entrada como caminho.
-- **Não faça:** exporte usuários, sessões, passkeys, segredos (e-mail de envio, chaves do marketplace, dos portais e do integrador de redes sociais, chaves de envio e aparelhos dos avisos no celular), estatísticas nem dados de terceiros do [ADR-011](../../docs/adr/adr-011-dados-pessoais-de-terceiros.md) (contatos, visitas, alertas e proprietários).
+- **Não faça:** exporte usuários, sessões, passkeys, segredos (e-mail de envio, chaves do marketplace, dos portais e do integrador de redes sociais, chaves de envio e aparelhos dos avisos no celular), estatísticas nem dados de terceiros do [ADR-011](../../docs/adr/adr-011-dados-pessoais-de-terceiros.md) (contatos, visitas, alertas e proprietários). A exceção é o corretor parceiro do imóvel (#528), desde a 1.10; o de um contato ou de uma ficha não vai.
 - **Não faça:** apague ou sobrescreva dados na importação: o que já existe é pulado.
 - **Não faça:** exporte os destinos ou a seleção de cada um. O pacote leva só o ponto de partida (`shareOnMarketplace` e `shareOnPortals`), e a importação o aplica também aos destinos que já existem ([§8.12](#812-destinos-de-divulgação-adr-024)).
 - **Não faça:** extraia o ZIP para o disco; leia só as entradas esperadas, com limite.
@@ -1204,6 +1206,7 @@ A base legal é a que o texto inicial do projeto declara. Os 6 meses são o padr
 | Inscrito no alerta | `search_alerts` | consentimento, com confirmação por e-mail | não confirmado: 7 dias; confirmado: até o descadastro |
 | Proprietário | `property_owners` (1:1 com o imóvel) | execução de contrato | enquanto o imóvel existir, ou até "Apagar dados do proprietário" |
 | Cliente (#487) | `customers` | consentimento, registrado pelo corretor | 24 meses depois da última interação ([ficha de cliente](#ficha-de-cliente-486)) |
+| Corretor parceiro (#528) | `partnerships` | execução de contrato | o do imóvel, do contato ou da ficha a que pertence ([corretor parceiro](#corretor-parceiro-528)) |
 
 | Peça | Onde |
 | --- | --- |
@@ -1274,6 +1277,9 @@ A base legal é a que o texto inicial do projeto declara. Os 6 meses são o padr
 | Tarefas (#499): regras, acesso, ações e lembrete | [`src/service-tasks/model.ts`](../../src/service-tasks/model.ts), [`src/service-tasks/tasks.ts`](../../src/service-tasks/tasks.ts), [`src/service-tasks/entries.ts`](../../src/service-tasks/entries.ts) e [`src/service-tasks/reminders.tsx`](../../src/service-tasks/reminders.tsx) |
 | Tarefas: telas (`/painel/atendimento/tarefas/*`), a seção do contato, da ficha e do imóvel (`TasksSection`) e a pendência (`DueTasksPending`) | [`src/routes/panel/service-tasks.tsx`](../../src/routes/panel/service-tasks.tsx) e [`src/views/service-tasks.tsx`](../../src/views/service-tasks.tsx) |
 | Tarefas: acesso, pendências, exclusão, prazo, lembrete único e sem dados do cliente | [`test/service-tasks.test.ts`](../../test/service-tasks.test.ts) |
+| Corretor parceiro (#528): regras, leitura, gravação e exclusão | [`src/partners/model.ts`](../../src/partners/model.ts), [`src/partners/partners.ts`](../../src/partners/partners.ts) e [`src/partners/entries.ts`](../../src/partners/entries.ts) |
+| Corretor parceiro: rotas dos três registros (`partnerPanelRoutes`) e o bloco da tela (`PartnerSection`) | [`src/routes/panel/partner.tsx`](../../src/routes/panel/partner.tsx) e [`src/views/partner.tsx`](../../src/views/partner.tsx) |
+| Corretor parceiro: acesso, exclusão, prazo e formulário | [`test/partners.test.ts`](../../test/partners.test.ts) |
 | Teste-sentinela, prazos e matriz de acesso | [`test/contacts.test.ts`](../../test/contacts.test.ts) e [`test/agenda.test.ts`](../../test/agenda.test.ts) |
 | Etapas, motivo da perda, quadro e resumo do mês | [`test/stages.test.ts`](../../test/stages.test.ts) |
 | Proprietário, autorização, pendência de vencimento e teste-sentinela | [`test/owners.test.ts`](../../test/owners.test.ts) |
@@ -1338,7 +1344,7 @@ A base legal é a que o texto inicial do projeto declara. Os 6 meses são o padr
 - **Faça:** monte o relatório ao proprietário (#177) só por `buildOwnerReport`, que lê contagens: os contadores do ADR-010 (`loadRangeTotals` com o imóvel como escopo), `countVisitRequests` (contatos), `countDoneVisits` (visitas) e os dias de `offer_availability_checks`. Um número novo entra como função que devolve só o total, no módulo dono da tabela; o relatório nunca lê `property_owners` nem um campo de contato ou visita.
 - **Faça:** trate o link do relatório como a assinatura da agenda: chave de 32 bytes guardada como hash e cifrada (`owner_report_links`, uma linha por imóvel), na querystring, válida por `REPORT_LINK_DAYS` (30) dias. Gerar de novo troca a chave, revogar apaga a linha, e toda chave que não vale responde a mesma página 404. A página leva `Cache-Control: private, no-store`, `X-Robots-Tag: noindex` e `Referrer-Policy: no-referrer` e não conta visualização.
 - **Faça:** acrescente ao teste-sentinela toda resposta pública nova e todo dado de terceiro novo.
-- **Não faça:** coloque dado de terceiro em colunas de `properties` ou `offers`, nem leia `contacts`, `owner_leads`, `visits`, `search_alerts`, `property_owners`, `customers`, `service_history` ou `service_tasks` numa consulta pública. Relatório, estatística, feed e ficha recebem só contagens.
+- **Não faça:** coloque dado de terceiro em colunas de `properties` ou `offers`, nem leia `contacts`, `owner_leads`, `visits`, `search_alerts`, `property_owners`, `customers`, `service_history`, `service_tasks` ou `partnerships` numa consulta pública. Relatório, estatística, feed e ficha recebem só contagens.
 - **Não faça:** guarde IP, user-agent ou identificador de quem visita. O limite por IP é só o da memória do `@fastify/rate-limit`.
 - **Faça:** avise quem atende só pelo pedido novo (`saved.outcome === "created"`) ou pelo primeiro horário pedido num contato aberto (`saved.visit === "created"`, #495), com `sendNewContactAlert` dentro de `app.backgroundTasks.run`. A função escolhe quem atende (a pessoa atribuída com acesso ao painel ou, sem ela, os donos), envia o e-mail a quem não o desligou (`alertRecipients`) e a notificação aos aparelhos ativados (#234, `buildNewContactPush`), lê do banco só o que o aviso pode dizer e registra só o código da falha ([emenda #232 do ADR-011](../../docs/adr/adr-011-dados-pessoais-de-terceiros.md#emenda--aviso-de-contato-novo-a-quem-atende-232)).
 - **Não faça:** ponha no aviso a quem atende (#232), nem na notificação do celular (#234), nome, telefone, e-mail, mensagem, bairro digitado ou outro texto do titular, nem no assunto. O botão "Ver contato" e o toque na notificação levam ao painel, que pede login. O bairro do imóvel só entra na notificação pela precisão pública do anúncio.
@@ -1421,3 +1427,14 @@ A regra está na [emenda do ADR-011](../../docs/adr/adr-011-dados-pessoais-de-te
 - **Não faça:** ponha o texto da tarefa ou um dado do cliente no lembrete, no resumo semanal ou no log. O texto é livre e pode ter o nome ou o telefone da pessoa.
 - **Não faça:** faça a pendência depender do lembrete. `listDueTasks` lê o horário marcado, tenha o lembrete saído ou não.
 - **Não faça:** conte o dia marcado como interação da ficha.
+
+### Corretor parceiro (#528)
+
+A regra está na [emenda do ADR-011](../../docs/adr/adr-011-dados-pessoais-de-terceiros.md#emenda--corretor-parceiro-528) e, no blueprint, em `personal_data.cases.partnership`.
+
+- **Faça:** carregue o imóvel, o contato ou a ficha pela matriz de acesso antes de chamar `findPartner`, `savePartner` ou `erasePartner`: elas não recebem o ator. Nas rotas, isso é o `load` de `partnerPanelRoutes`.
+- **Faça:** grave só por `savePartner`. Ela trava o registro e recusa o que já saiu ou venceu, para a parceria não sobreviver à exclusão.
+- **Faça:** apague a parceria em todo caminho que apaga ou anonimiza o registro. Hoje, isso acontece em `anonymizeIn`, no contato, e em cascata, na ficha e no imóvel.
+- **Não faça:** conte a parceria como atendimento nem mude `contacts.updated_at` ao gravá-la.
+- **Não faça:** leve a parceria a uma resposta sem login, ao log, a um aviso ou ao relatório ao proprietário.
+- **Não faça:** calcule valores nem registre pagamento a partir do percentual.

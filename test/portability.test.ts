@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { mkdtempSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -19,9 +20,11 @@ import { addPhotos, listPhotos } from "../src/catalog/photos.js";
 import { editContactList, listStoredContactLists } from "../src/contacts/funnels.js";
 import {
   appSettings,
+  contacts,
   demands,
   offerAvailabilityChecks,
   offers,
+  partnerships,
   properties,
   propertyAttributeValues,
   teamMembers,
@@ -33,6 +36,8 @@ import { sanitizeImage } from "../src/media/images.js";
 import { createStorage, type MediaStorage } from "../src/media/storage.js";
 import { PHOTO_VARIANTS, variantKey } from "../src/media/variants.js";
 import { importTemplate, listStoredTemplates } from "../src/messages/templates.js";
+import type { PartnerData } from "../src/partners/model.js";
+import { findPartner, savePartner } from "../src/partners/partners.js";
 import { exportFileName } from "../src/portability/export.js";
 import {
   DATA_ENTRY,
@@ -81,6 +86,14 @@ const demandInput: DemandInput = {
   clientContact: "(73) 99999-0002",
   notes: "Quer quintal.",
   visibility: "private",
+};
+
+const PARTNER: PartnerData = {
+  name: "Paulo Parceiro",
+  creci: "00002-F",
+  phone: "5573999990003",
+  shareBp: 3350,
+  notes: "Ele acompanha as visitas.",
 };
 
 const scratch = () => mkdtempSync(join(tmpdir(), "imobiliaria-aberta-teste-zip-"));
@@ -375,6 +388,22 @@ describe("exportação e importação dos dados do site", async () => {
     await editContactList(db, "rent", { action: "add", label: "Análise de crédito" });
     await editContactList(db, "lost_reason", { action: "disable", code: "sold" });
     const lists = await listStoredContactLists(db);
+    // Corretor parceiro (#528): o do imóvel vai; o de um contato fica.
+    await savePartner(db, { kind: "property", id: seeded.propertyId }, PARTNER);
+    const contactId = randomUUID();
+    const now = new Date();
+    await db.insert(contacts).values({
+      id: contactId,
+      offerId: seeded.saleId,
+      kind: "visit",
+      name: "Pessoa Exemplo",
+      phone: "5573999990004",
+      status: "new",
+      createdAt: now,
+      updatedAt: now,
+    });
+    const other = { ...PARTNER, name: "Parceiro Do Contato" };
+    expect(await savePartner(db, { kind: "contact", id: contactId }, other)).toBe(true);
     const sourceJar = await loginWithLink(source.app, source.mailer, users.owner.email);
     const response = await exportFrom(sourceJar);
     expect(response.headers["content-type"]).toBe("application/zip");
@@ -392,7 +421,7 @@ describe("exportação e importação dos dados do site", async () => {
     expect(Value.Check(ExportData, data)).toBe(true);
     expect(manifest).toMatchObject({
       format: EXPORT_FORMAT,
-      version: "1.9",
+      version: "1.10",
       siteName: "Imobiliária Exemplo",
       counts: {
         properties: 2,
@@ -402,7 +431,7 @@ describe("exportação e importação dos dados do site", async () => {
         neighborhoods: 1,
         attributes: 2,
         demands: 2,
-        terms: 10,
+        terms: 11,
         messageTemplates: 2,
         contactLists: 2,
       },
@@ -412,6 +441,7 @@ describe("exportação e importação dos dados do site", async () => {
     const text = archive.toString("latin1");
     expect(text).not.toContain(users.owner.email);
     expect(text).not.toContain(users.assistant.email);
+    expect(JSON.stringify(data)).not.toContain("Parceiro Do Contato");
 
     // Outra instalação: outro dono, banco vazio e outra pasta de fotos.
     const jar = await freshTarget();
@@ -467,6 +497,9 @@ describe("exportação e importação dos dados do site", async () => {
       tourUrl: "https://tour.exemplo.test/casa-com-quintal",
     });
     expect(property?.area?.name).toBe("Centro");
+    // Só a parceria do imóvel vai no pacote (#528); a do contato e a da ficha, não.
+    expect(await findPartner(db, { kind: "property", id: seeded.propertyId })).toEqual(PARTNER);
+    expect(await db.select().from(partnerships)).toHaveLength(1);
     const sale = property?.offers.find((offer) => offer.id === seeded.saleId);
     expect(sale).toMatchObject({
       status: "published",
@@ -613,6 +646,39 @@ describe("exportação e importação dos dados do site", async () => {
     expect((await findProperty(db, bare))?.offers).toEqual([]);
     const page = await target.app.inject({ url: `/imoveis/${id}` });
     expect(page.body.replace(/\u00a0/g, " ")).toContain("R$ 500,00");
+  });
+
+  it("aceita um pacote sem a parceria e pula só a parceria inválida (#528)", async () => {
+    const { propertyId } = await seedSource(sourceStorage);
+    await savePartner(db, { kind: "property", id: propertyId }, PARTNER);
+    const sourceJar = await loginWithLink(source.app, source.mailer, users.owner.email);
+    const zip = await openZip((await exportFrom(sourceJar)).rawPayload);
+    const manifest = JSON.parse(String(await zip.read(MANIFEST_ENTRY, 65_536)));
+    const data = JSON.parse(String(await zip.read(DATA_ENTRY, 10_000_000)));
+    await zip.close();
+    const pack = (version: string, edit: (property: Record<string, unknown>) => unknown) =>
+      zipBuffer([
+        {
+          name: DATA_ENTRY,
+          data: Buffer.from(JSON.stringify({ ...data, properties: data.properties.map(edit) })),
+        },
+        { name: MANIFEST_ENTRY, data: Buffer.from(JSON.stringify({ ...manifest, version })) },
+      ]);
+
+    const old = await pack("1.9", ({ partner: _partner, ...property }) => property);
+    const oldImport = await postImport(target.app, await freshTarget(), old);
+    expect(oldImport.statusCode).toBe(200);
+    expect(oldImport.body).toContain("2 imóveis importados");
+    expect(oldImport.body).not.toContain("parceria");
+    expect(await db.select().from(partnerships)).toHaveLength(0);
+
+    const broken = await pack("1.10", (property) =>
+      property.partner ? { ...property, partner: { ...PARTNER, phone: "123" } } : property,
+    );
+    const brokenImport = await postImport(target.app, await freshTarget(), broken);
+    expect(brokenImport.body).toContain("2 imóveis importados");
+    expect(brokenImport.body).toContain("dados do corretor parceiro inválidos.");
+    expect(await db.select().from(partnerships)).toHaveLength(0);
   });
 
   it("importar de novo pula o que já existe e lista os registros ignorados", async () => {

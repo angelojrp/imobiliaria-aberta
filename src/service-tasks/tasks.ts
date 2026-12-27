@@ -309,11 +309,15 @@ async function readOwnership(db: Database, target: TaskTarget): Promise<RecordOw
 const REPEAT_MS = 60 * 1000;
 
 /**
- * Trava o registro da tarefa, na ordem da exclusão dele. False se ele já saiu ou venceu:
- * criar ou concluir uma tarefa conta como atendimento e traria de volta uma ficha que a
- * limpeza ainda não apagou.
+ * Trava o registro da tarefa ou da parceria (#528), na ordem da exclusão dele. False se
+ * ele já saiu ou venceu: criar ou concluir uma tarefa conta como atendimento e traria de
+ * volta uma ficha que a limpeza ainda não apagou.
  */
-async function lockRecord(tx: Transaction, { kind, id }: TaskTarget, now: Date): Promise<boolean> {
+export async function lockRecord(
+  tx: Transaction,
+  { kind, id }: TaskTarget,
+  now: Date,
+): Promise<boolean> {
   if (kind === "customer") return lockActiveCustomer(tx, id, now);
   if (kind === "property") {
     const [row] = await tx

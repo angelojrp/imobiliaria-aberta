@@ -1,6 +1,6 @@
 # ADR-011 — Dados pessoais de interessados, inscritos em alertas, proprietários e clientes
 
-- **Status:** Aceito · emendado em 2026-12-07 pela issue #210 ([proprietário pelo site](#emenda--proprietário-pelo-site-210)), em 2026-12-10 pela issue #232 ([aviso de contato novo a quem atende](#emenda--aviso-de-contato-novo-a-quem-atende-232)), em 2026-12-26 pela issue #481 ([termos editáveis e prazos por variável de ambiente](#emenda--termos-editáveis-e-prazos-por-variável-de-ambiente-481), implementação no épico #485) e na mesma data pela issue #495 ([horário da visita escolhido no anúncio](#emenda--horário-da-visita-escolhido-no-anúncio-495)) e ainda na mesma data pela issue #486 ([ficha de cliente](#emenda--ficha-de-cliente-486), implementada na #487), em 2026-12-27 pela issue #488 ([contato registrado no painel](#emenda--contato-registrado-no-painel-488)) e na mesma data pela issue #498 ([histórico do atendimento](#emenda--histórico-do-atendimento-498)) e pela issue #499 ([tarefas do atendimento](#emenda--tarefas-do-atendimento-499)) · regras de produto validadas nos protótipos da rodada de 02/12/2026; detalhes técnicos pelo agente autônomo na issue #165, a confirmar na revisão do PR
+- **Status:** Aceito · emendado em 2026-12-07 pela issue #210 ([proprietário pelo site](#emenda--proprietário-pelo-site-210)), em 2026-12-10 pela issue #232 ([aviso de contato novo a quem atende](#emenda--aviso-de-contato-novo-a-quem-atende-232)), em 2026-12-26 pela issue #481 ([termos editáveis e prazos por variável de ambiente](#emenda--termos-editáveis-e-prazos-por-variável-de-ambiente-481), implementação no épico #485) e na mesma data pela issue #495 ([horário da visita escolhido no anúncio](#emenda--horário-da-visita-escolhido-no-anúncio-495)) e ainda na mesma data pela issue #486 ([ficha de cliente](#emenda--ficha-de-cliente-486), implementada na #487), em 2026-12-27 pela issue #488 ([contato registrado no painel](#emenda--contato-registrado-no-painel-488)) e na mesma data pela issue #498 ([histórico do atendimento](#emenda--histórico-do-atendimento-498)) pela issue #499 ([tarefas do atendimento](#emenda--tarefas-do-atendimento-499)) e pela issue #528 ([corretor parceiro](#emenda--corretor-parceiro-528)) · regras de produto validadas nos protótipos da rodada de 02/12/2026; detalhes técnicos pelo agente autônomo na issue #165, a confirmar na revisão do PR
 - **Data:** 2026-12-02
 - **Deciders:** mantenedor (angelojrp), na validação dos protótipos P06, P07, P13, P19, P20 e P23; redação e detalhes técnicos pelo agente autônomo na issue #165. Na emenda de 2026-12-26, o mantenedor decidiu as regras, e o agente autônomo escreveu os detalhes nas issues #481 e #486, a confirmar na revisão do PR
 - **Escopo:** backend
@@ -50,6 +50,7 @@ A coluna da base legal descreve o que o texto inicial do projeto declara. Quem i
 | Proprietário pelo site (#210) | nome, telefone com DDD, e-mail (opcional), o que quer fazer (vender, alugar ou avaliar), tipo do imóvel, município, bairro, área aproximada, quartos, mensagem curta (opcional, até 500 caracteres), origem da visita, corretor atribuído, etapa e motivo da perda, versão do texto do consentimento e o momento em que foi dado | retornar o contato sobre o imóvel que a pessoa quer vender, alugar ou avaliar | **consentimento** (inciso I), dado na caixa do formulário |
 | Proprietário | nome, telefone, e-mail, observações; autorização de venda: tipo (exclusiva ou não), início, validade, comissão combinada e o aviso de vencimento | captar e anunciar o imóvel e cumprir a autorização de venda | **execução de contrato** ou de procedimentos preliminares a pedido do titular (inciso V) |
 | Cliente ([#486](#emenda--ficha-de-cliente-486)) | nome, telefone com DDD, e-mail (opcional), observações, corretor responsável, versão do termo, prazo em meses, dia em que a pessoa concordou e quem registrou; a última interação é calculada pelos registros ligados; as preferências de busca ficam nas demandas ligadas ([ADR-013](adr-013-demandas-de-compra-ou-aluguel.md)) | continuar o atendimento de quem procura um imóvel, além de um anúncio | **consentimento** (inciso I), dado ao corretor e registrado por ele |
+| Corretor parceiro ([#528](#emenda--corretor-parceiro-528)) | dado profissional: nome, CRECI, telefone, percentual combinado e observação curta (até 300 caracteres); só o nome é obrigatório | cumprir a parceria combinada num imóvel ou no atendimento de um cliente | **execução de contrato** de que o parceiro é parte (inciso V) |
 
 O contato, dos três tipos, e a ficha de cliente guardam também as notas e os retornos de quem atende, como dados do atendimento, com a finalidade, a base e o prazo do registro a que pertencem ([#498](#emenda--histórico-do-atendimento-498)). As tarefas seguem a mesma regra ([#499](#emenda--tarefas-do-atendimento-499)).
 
@@ -73,11 +74,12 @@ Regras comuns:
 | Fichas de cliente ([#486](#emenda--ficha-de-cliente-486)) | todas | todas | só as que têm ele como responsável | **nunca** |
 | Histórico do atendimento ([#498](#emenda--histórico-do-atendimento-498)) | todo | todo | o dos contatos e das fichas que ele vê | **nunca** |
 | Tarefas do atendimento ([#499](#emenda--tarefas-do-atendimento-499)) | todas | todas | as dele e as dos registros que ele vê | **nunca** |
+| Corretor parceiro ([#528](#emenda--corretor-parceiro-528)) | todos | todos | o dos imóveis que ele mantém (`canManageProperty`) e o dos contatos e das fichas que ele vê | **nunca** |
 
 - A checagem é no servidor e falha fechado, como a do catálogo: para o corretor, o registro alheio, o inexistente e o id malformado respondem o mesmo 404.
 - "Nunca" vale para toda resposta sem login: páginas do site, busca, `sitemap.xml`, dados estruturados e Open Graph (#152), feed do marketplace ([ADR-004](adr-004-conexao-com-o-marketplace.md)), feed dos portais (#174), ficha A4 e QR Code (#155), estatísticas (#154) e o relatório ao proprietário (#177). Esses canais só podem levar **contagens** (por exemplo, "4 visitas no mês"), nunca nome, telefone ou e-mail de interessado.
-- Os dados de terceiros ficam em **tabelas próprias**, nunca em colunas de `properties` ou `offers`: `contacts`, `owner_leads` (1:1 com o contato, #210), `visits`, `search_alerts`, `property_owners` (1:1 com o imóvel), `customers` (#486), `service_history` (#498) e `service_tasks` (#499). As consultas públicas de `src/catalog/catalog.ts` não as leem, e nenhuma consulta pública junta com elas. A única exceção são os horários livres do anúncio, na [emenda #495](#emenda--horário-da-visita-escolhido-no-anúncio-495).
-- A exportação de portabilidade para o próprio dono (MVP, P1) é outra decisão: o [ADR-012](adr-012-exportacao-e-importacao-dos-dados.md#4-o-que-vai-e-o-que-fica) deixa esses dados de fora do pacote.
+- Os dados de terceiros ficam em **tabelas próprias**, nunca em colunas de `properties` ou `offers`: `contacts`, `owner_leads` (1:1 com o contato, #210), `visits`, `search_alerts`, `property_owners` (1:1 com o imóvel), `customers` (#486), `service_history` (#498), `service_tasks` (#499) e `partnerships` (#528). As consultas públicas de `src/catalog/catalog.ts` não as leem, e nenhuma consulta pública junta com elas. A única exceção são os horários livres do anúncio, na [emenda #495](#emenda--horário-da-visita-escolhido-no-anúncio-495).
+- A exportação de portabilidade para o próprio dono (MVP, P1) é outra decisão: o [ADR-012](adr-012-exportacao-e-importacao-dos-dados.md#4-o-que-vai-e-o-que-fica) deixa esses dados de fora do pacote. A exceção é o corretor parceiro do imóvel ([#528](#emenda--corretor-parceiro-528)).
 
 ### 3. Prazo de guarda
 
@@ -95,6 +97,7 @@ Regras comuns:
 | Contato e visita ligados a uma ficha | o da ficha, enquanto a ligação existir | o mesmo da ficha |
 | Notas, retornos e demais linhas do histórico ([#498](#emenda--histórico-do-atendimento-498)) | o do contato ou da ficha a que pertencem | linhas apagadas |
 | Tarefas ([#499](#emenda--tarefas-do-atendimento-499)) | o do contato ou da ficha a que pertencem; a de um imóvel, enquanto ele existir | linhas apagadas |
+| Corretor parceiro ([#528](#emenda--corretor-parceiro-528)) | o do imóvel, do contato ou da ficha a que pertence | linha apagada, também por "Apagar parceria" a qualquer momento |
 
 - *Revisto em 2026-12-26.* A regra original dizia: "O prazo é fixo no código, não é configurável: o texto do consentimento promete um prazo, e um prazo maior exigiria outra base legal." Os 6 meses da tabela passam a ser o padrão de uma variável de ambiente; os demais prazos continuam fixos ([emenda, §4](#4-prazos-de-guarda)).
 - **Limpeza sem depender de cron.** Uma função idempotente aplica todos os prazos. Ela roda na inicialização e, depois, no máximo uma vez por hora, disparada por uma requisição qualquer, sem atrasar a resposta. Quando a tarefa agendada da #156 existir, ela só chama a mesma função. Além disso, **toda consulta** do painel já esconde o que passou do prazo, então um site sem visitas por dias não mostra dado vencido.
@@ -122,7 +125,7 @@ Regras dos links por e-mail:
 Apagar um contato **anonimiza a linha** numa transação:
 
 - apaga nome, telefone, e-mail, mensagem e qualquer texto livre sobre o interessado (observações das etapas, registro de retorno da visita);
-- apaga o histórico do atendimento, com as notas e os retornos (#498), e as tarefas (#499);
+- apaga o histórico do atendimento, com as notas e os retornos (#498), as tarefas (#499) e a parceria (#528);
 - apaga o nome nas visitas ligadas e o nome avulso de visitas sem contato;
 - mantém, sem identificação: oferta, corretor atribuído, tipo do pedido, origem da visita, como chegou, portal e quem registrou (#488), etapa, motivo da perda, dia de chegada, dia do primeiro retorno (#498) e dia de encerramento; e, nas visitas, dia, hora, imóvel, corretor e situação.
 
@@ -407,7 +410,7 @@ A conta começa na **última interação**, que é a data mais recente entre:
 
 A ficha é **apagada**, e não anonimizada, porque nenhuma contagem depende dela. O efeito é o mesmo no fim do prazo e a pedido, numa transação:
 
-- a linha da ficha é removida, com as notas (#498) e o texto das tarefas dela (#499);
+- a linha da ficha é removida, com as notas (#498), o texto das tarefas (#499) e a parceria dela (#528);
 - os contatos e as visitas ligados perdem a identificação pela regra do item 5 e continuam nas contagens. O contato ainda aberto é encerrado como perdido, motivo "sem retorno";
 - as demandas ligadas perdem nome, contato e observações e são encerradas. Os critérios, sem identificação, ficam só para consulta: a demanda não é mais editada, reaberta nem ligada a outra ficha, e um formulário aberto antes não traz os dados de volta (#487).
 
@@ -460,6 +463,25 @@ O site mostrava o que já tinha sido feito num atendimento, mas não o que falta
 - **Prazo:** criar e concluir uma tarefa contam como [interação](#prazo-e-interação) da ficha, na data em que aconteceram. O dia marcado não conta: uma tarefa para daqui a um ano não estica a guarda dos dados. No contato sem ficha, criar e concluir contam como alteração, como a nota.
 
 **Trade-offs:** quem recebe o lembrete precisa abrir o painel para saber o que fazer. O texto livre pode receber um dado que não devia estar ali, e na tarefa de imóvel ele não sai por prazo; só a orientação da tela evita isso. Quem perde o acesso a um contato continua lendo o texto das tarefas que estão com ele, até que o dono ou o assistente as passe a outra pessoa.
+
+---
+
+## Emenda — Corretor parceiro (#528)
+
+Corretores dividem negócios: um tem o imóvel, o outro traz o cliente. Isso era combinado por mensagem, e o painel não tinha onde anotar. O imóvel, o contato e a ficha de cliente ganham o bloco **"Parceria"**.
+
+- **O que é guardado:** na tabela `partnerships` (migração 0061), cada linha pertence a um imóvel, a um contato **ou** a uma ficha, e a só um deles, com no máximo uma por registro. Ela tem o nome do corretor parceiro, o CRECI, o telefone, a parte da comissão que fica com ele e uma observação de até 300 caracteres, com a orientação de texto livre do item 1.
+- **É dado profissional de terceiro.** O parceiro é parte do que foi combinado, então a base é a execução de contrato (art. 7º, V), e não há termo de consentimento. A página `/privacidade` ganha a seção "Corretor parceiro" (`privacy-v6`).
+- **Prazo:** o do registro a que pertence, sem variável própria. Anotar ou corrigir a parceria não conta como atendimento: não adia o prazo do contato nem o da ficha.
+- **Exclusão:** a parceria some com o registro. O imóvel e a ficha a levam em cascata, e a anonimização do contato a apaga na mesma transação, em qualquer caminho: "Apagar agora", "Apagar meus dados" e a limpeza por prazo. "Apagar parceria" atende o parceiro que pede, sem mexer no resto. "Apagar dados do proprietário" não a apaga, porque o parceiro é outra pessoa; a confirmação avisa.
+- **Quem vê:** no imóvel, quem vê os dados do proprietário; no contato e na ficha, quem vê aquele registro. A parceria de um contato ligado não aparece na ficha, nem a da ficha no contato. O registro alheio responde o mesmo 404.
+- **O pedido do proprietário não tem o bloco.** Nele não há cliente trazido por um parceiro. Depois de "Converter em imóvel", a parceria é anotada no imóvel.
+- **Exportação:** a parceria do imóvel vai no pacote do dono desde a versão 1.10 do formato, porque faz parte do cadastro dele. A do contato e a da ficha ficam, como os próprios contatos e fichas ([ADR-012](adr-012-exportacao-e-importacao-dos-dados.md#4-o-que-vai-e-o-que-fica)). O pacote de mudança de hospedagem leva todas.
+- **Nunca sai sem login:** site, feeds, agentes, seleção por link, relatório ao proprietário e ficha impressa não leem a tabela. O teste-sentinela confere.
+
+O site não calcula valores, não registra pagamento e não troca a parceria com outros sites.
+
+**Trade-offs:** a parceria anotada num contato ou numa ficha não vai para outra instalação pela exportação. Quem anota a mesma parceria no imóvel e no contato a escreve duas vezes.
 
 ---
 
@@ -547,6 +569,7 @@ As alternativas M a P são da [emenda da #486](#emenda--ficha-de-cliente-486), e
 | #488 | "Novo contato" no painel, colunas `channel`, `destination_id` e `registered_by_user_id` em `contacts`, seção `{#contato-registrado}` em `/privacidade` e teste-sentinela ([emenda](#emenda--contato-registrado-no-painel-488)) |
 | #498 | tabela `service_history`, coluna `contacts.first_return_at`, linha do tempo no contato e na ficha, `privacy-v5` e teste-sentinela ([emenda](#emenda--histórico-do-atendimento-498)) |
 | #499 | tabela `service_tasks`, tarefas no contato, na ficha e no imóvel, lembrete por e-mail e no celular, apagadas com o registro, e teste-sentinela ([emenda](#emenda--tarefas-do-atendimento-499)) |
+| #528 | tabela `partnerships`, bloco "Parceria" no imóvel, no contato e na ficha, seção `{#parceiro}` em `/privacidade` (`privacy-v6`), exportação 1.10 e teste-sentinela ([emenda](#emenda--corretor-parceiro-528)) |
 
 A #482 e a #483 são independentes. A que entrar primeiro preenche `{prazo}` com o valor que existir (a constante ou a variável), e a segunda liga as duas partes. A #484 vem depois delas.
 
