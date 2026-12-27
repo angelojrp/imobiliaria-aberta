@@ -20,6 +20,7 @@ import {
   accounts,
   appSettings,
   contacts,
+  customers,
   demands,
   messageTemplates,
   neighborhoods,
@@ -49,6 +50,8 @@ export const TEST_INSTALL_CODE = "codigo-de-teste-9876";
 
 /** Versão em vigor da autorização do pedido do anúncio, para as linhas montadas à mão. */
 export const CONSENT_VERSION = "contact-v2";
+/** Versão em vigor da concordância da ficha de cliente (#487). */
+export const CUSTOMER_CONSENT_VERSION = "customer-v1";
 
 /** Aceite pronto, para gravar um pedido ou um alerta sem passar pelo formulário. */
 export const accepted = (
@@ -199,6 +202,7 @@ export async function createTestApp(
     INSTALL_METHOD: undefined,
     // Prazo de guarda padrão; os testes da mudança de prazo passam o valor (#483).
     CONTACT_RETENTION_MONTHS: undefined,
+    CUSTOMER_RETENTION_MONTHS: undefined,
     // Sem SMTP_* do ambiente: cada teste diz se a hospedagem define o e-mail de envio.
     SMTP_HOST: undefined,
     SMTP_USER: undefined,
@@ -260,6 +264,7 @@ export async function resetCatalogData(db: Database): Promise<void> {
   await db.delete(contacts);
   await db.delete(propertyOwners);
   await db.delete(demands);
+  await db.delete(customers);
   await db.delete(propertySelections);
   await db.delete(messageTemplates);
   await db.delete(propertyPhotos);
@@ -290,9 +295,10 @@ export async function seedNeighborhood(
 }
 
 /**
- * Teste-sentinela do ADR-011 (§8): grava um contato e o proprietário de um
- * imóvel com textos marcados por `marker`, para conferir que uma resposta
- * pública não os leva. Telefone de ambos: 5511987654321.
+ * Teste-sentinela do ADR-011 (§8): grava um contato, a ficha de cliente dele
+ * (#487), com uma visita e uma demanda, e o proprietário de um imóvel com textos
+ * marcados por `marker`, para conferir que uma resposta pública não os leva.
+ * Telefone de todos: 5511987654321.
  */
 export async function seedThirdPartyData(
   db: Database,
@@ -300,8 +306,45 @@ export async function seedThirdPartyData(
   marker: string,
 ): Promise<void> {
   const now = new Date();
+  const customerId = randomUUID();
+  await db.insert(customers).values({
+    id: customerId,
+    name: `Cliente ${marker}`,
+    phone: "5511987654321",
+    email: `cliente-${marker.toLowerCase()}@exemplo.test`,
+    notes: `Ficha ${marker}`,
+    consentVersion: CUSTOMER_CONSENT_VERSION,
+    consentOn: now.toISOString().slice(0, 10),
+    retentionMonths: 24,
+    interactedAt: now,
+    createdAt: now,
+    updatedAt: now,
+  });
+  await db.insert(visits).values({
+    id: randomUUID(),
+    propertyId: ids.propertyId,
+    customerId,
+    guestName: `Visitante ${marker}`,
+    startsAt: now,
+    status: "pending",
+    feedback: `Retorno ${marker}`,
+    createdAt: now,
+    updatedAt: now,
+  });
+  await db.insert(demands).values({
+    id: randomUUID(),
+    customerId,
+    purpose: "sale",
+    cityCode: 2925303,
+    notes: `Demanda ${marker}`,
+    visibility: "marketplace",
+    status: "active",
+    createdAt: now,
+    updatedAt: now,
+  });
   await db.insert(contacts).values({
     id: randomUUID(),
+    customerId,
     offerId: ids.offerId,
     kind: "visit",
     period: "morning",

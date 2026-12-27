@@ -6,6 +6,7 @@ import {
   desc,
   eq,
   gte,
+  inArray,
   isNotNull,
   isNull,
   lt,
@@ -26,10 +27,13 @@ import {
   contactPhones,
   findContact,
   isListingContact,
+  keepInteraction,
   lockContactStage,
+  lockCustomer,
 } from "../contacts/contacts.js";
 import { lockIntake } from "../contacts/distribution.js";
 import { readContactConfig, visitAdvances } from "../contacts/funnels.js";
+import { linkedToActiveCustomer } from "../customers/conditions.js";
 import type { Database } from "../db/client.js";
 import {
   cities,
@@ -76,9 +80,18 @@ function accessFilter(actor: CatalogActor): SQL | undefined {
 /** Prazo de uma visita com nome avulso, em meses: o menor entre o dela e o aplicado (ADR-011). */
 const visitMonths = (applied?: number) => recordMonths("contact", visits.retentionMonths, applied);
 
-/** Nome avulso que a visita ainda pode mostrar; null depois do prazo, contado da data dela. */
+/** A visita com nome avulso ainda está no prazo dela, contado da data. Só vale sem ficha de cliente. */
+const withinOwnTerm = (now: Date): SQL => gte(visits.startsAt, retentionCutoff(now, visitMonths()));
+
+/**
+ * Nome avulso que a visita ainda pode mostrar; null depois do prazo. A visita
+ * ligada a uma ficha de cliente (#487) segue o prazo dela, no lugar do próprio.
+ */
 export const activeGuestName = (now: Date): SQL<string | null> =>
-  sql`case when ${visits.startsAt} >= ${retentionCutoff(now, visitMonths())} then ${visits.guestName} end`;
+  sql`case when ${or(
+    and(isNull(visits.customerId), withinOwnTerm(now)),
+    linkedToActiveCustomer(visits.customerId, now),
+  )} then ${visits.guestName} end`;
 
 /** Visita de uma lista ou do detalhe. */
 export interface VisitSummary {
@@ -91,6 +104,8 @@ export interface VisitSummary {
   name: string | null;
   /** O contato do site que originou a visita; null na visita com nome avulso. */
   contactId: string | null;
+  /** Ficha de cliente da visita com nome avulso (#487); a do contato fica no contato. */
+  customerId: string | null;
   agentUserId: string | null;
   /** Quem faz a visita; null se o acesso foi removido. */
   agentName: string | null;
@@ -111,6 +126,7 @@ const summaryColumns = (now: Date) => ({
   propertyId: properties.id,
   propertyTitle: properties.title,
   contactId: visits.contactId,
+  customerId: visits.customerId,
   contactName: contacts.name,
   guestName: activeGuestName(now),
   agentUserId: visits.agentUserId,
@@ -155,6 +171,34 @@ export async function listVisits(
     .where(and(gte(visits.startsAt, from), lt(visits.startsAt, to), accessFilter(actor)))
     .orderBy(asc(visits.startsAt), asc(visits.id));
   return rows.map(toSummary);
+}
+
+/** Visitas de uma ficha de cliente que o ator já podia ver (#487), diretas ou dos contatos dela. */
+export async function listCustomerVisits(
+  db: Database,
+  actor: CatalogActor,
+  customerId: string,
+  now: Date = new Date(),
+): Promise<VisitSummary[]> {
+  const rows = await baseQuery(db, now)
+    .where(
+      and(
+        or(eq(visits.customerId, customerId), eq(contacts.customerId, customerId)),
+        accessFilter(actor),
+      ),
+    )
+    .orderBy(desc(visits.startsAt), desc(visits.id));
+  return rows.map(toSummary);
+}
+
+/** A visita já passou do prazo dela: sem a ficha, a limpeza seguinte apaga o nome (#487). */
+export async function pastVisitTerm(db: Database, id: string, now: Date): Promise<boolean> {
+  const [row] = await db
+    .select({ id: visits.id })
+    .from(visits)
+    .where(and(eq(visits.id, id), withinOwnTerm(now)))
+    .limit(1);
+  return row === undefined;
 }
 
 /** Visita do dia, com o telefone do contato quando o ator vê o contato. */
@@ -446,7 +490,7 @@ async function markScheduled(tx: Transaction, contactId: string | null, now: Dat
   if (!visitAdvances(await readContactConfig(tx), contact.funnel, contact.status)) return;
   await tx
     .update(contacts)
-    .set({ status: "visit_scheduled", updatedAt: now })
+    .set({ status: "visit_scheduled", updatedAt: now, stageChangedAt: now })
     .where(eq(contacts.id, contactId));
 }
 
@@ -609,17 +653,44 @@ export async function confirmRequestedVisit(
 /**
  * "Apagar agora" da visita com nome avulso (ADR-011 §4): o nome e o retorno
  * somem; dia, hora, imóvel, corretor e situação ficam para as contagens. A
- * visita de um contato se apaga pelo contato. Quem chama já conferiu o acesso.
+ * visita de um contato se apaga pelo contato. A ficha de cliente ligada (#487)
+ * continua, com o dia da visita. Quem chama já conferiu o acesso.
  */
 export async function eraseVisitName(
   db: Database,
   id: string,
   now: Date = new Date(),
 ): Promise<void> {
-  await db
+  await db.transaction(async (tx) => {
+    // A mesma trava de quem liga a visita a uma ficha: a ligação lida não muda no meio.
+    await lockIntake(tx);
+    const [row] = await tx
+      .select({
+        customerId: visits.customerId,
+        startsAt: visits.startsAt,
+        status: visits.status,
+      })
+      .from(visits)
+      .where(eq(visits.id, id))
+      .limit(1);
+    if (row?.customerId && (await lockCustomer(tx, row.customerId)) && row.status !== "canceled") {
+      await keepInteraction(tx, row.customerId, row.startsAt);
+    }
+    await eraseVisitNamesIn(tx, [id], now);
+    await tx
+      .update(visits)
+      .set({ updatedAt: now })
+      .where(and(eq(visits.id, id), isNull(visits.contactId)));
+  });
+}
+
+/** Tira o nome avulso, o retorno e a ficha de cliente das visitas sem contato, na transação aberta. */
+export async function eraseVisitNamesIn(tx: Transaction, ids: string[], now: Date): Promise<void> {
+  if (ids.length === 0) return;
+  await tx
     .update(visits)
-    .set({ guestName: null, feedback: null, anonymizedAt: dayOf(now), updatedAt: now })
-    .where(and(eq(visits.id, id), isNull(visits.contactId)));
+    .set({ guestName: null, feedback: null, customerId: null, anonymizedAt: dayOf(now) })
+    .where(and(inArray(visits.id, ids), isNull(visits.contactId)));
 }
 
 /** Só o dia, sem a hora (ADR-011 §5). */
@@ -627,9 +698,10 @@ function dayOf(date: Date): Date {
   return new Date(Date.UTC(date.getUTCFullYear(), date.getUTCMonth(), date.getUTCDate()));
 }
 
-/** Visita sem contato que ainda guarda o nome avulso ou o retorno. */
+/** Visita sem contato nem ficha de cliente que ainda guarda o nome avulso ou o retorno. */
 const withGuestData = and(
   isNull(visits.contactId),
+  isNull(visits.customerId),
   isNull(visits.anonymizedAt),
   or(isNotNull(visits.guestName), isNotNull(visits.feedback)),
 );
@@ -638,7 +710,8 @@ const withGuestData = and(
  * Aplica o prazo das visitas (ADR-011 §3), idempotente: vencido o prazo desde a
  * data, a visita com nome avulso perde o nome e o retorno. A visita fica para
  * as contagens (dia, hora, imóvel, corretor e situação). A visita ligada a um
- * contato segue o prazo do contato (purgeExpiredContacts). Devolve quantas mudaram.
+ * contato segue o prazo do contato (purgeExpiredContacts), e a ligada a uma ficha
+ * de cliente sai com ela (purgeExpiredCustomers). Devolve quantas mudaram.
  */
 export async function purgeExpiredVisits(db: Database, now: Date = new Date()): Promise<number> {
   const expired = await db

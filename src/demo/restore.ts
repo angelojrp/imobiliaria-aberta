@@ -10,6 +10,7 @@ import {
   appSettings,
   cities,
   contacts,
+  customers,
   demands,
   feedOfferChanges,
   marketplaceConnections,
@@ -82,6 +83,7 @@ export const DEMO_CITY = { ibgeCode: 5999999, name: "Cidade Exemplo", stateCode:
 export const RESTORED_TABLES = [
   contacts,
   demands,
+  customers,
   propertySelections,
   messageTemplates,
   propertyAttributeValues,

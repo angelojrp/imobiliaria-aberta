@@ -143,6 +143,8 @@ export const ConfigSchema = Type.Object({
   // Prazo de guarda dos contatos, dos pedidos de proprietários e das visitas (#483,
   // ADR-011), em meses. Um valor inválido vale o padrão, com aviso ao dono: veja loadConfig.
   CONTACT_RETENTION_MONTHS: retentionMonths("contact"),
+  // Prazo de guarda das fichas de cliente (#487, ADR-011), em meses, com a mesma regra.
+  CUSTOMER_RETENTION_MONTHS: retentionMonths("customer"),
 
   // Página do assistente de atualização, aberta pelo link do aviso de versão nova.
   // O link leva só o domínio do site e a versão instalada. Vazio desliga o link.
@@ -171,7 +173,10 @@ export type Config = Static<typeof ConfigSchema> & {
 
 /** Prazo de guarda configurado de cada caso, em meses. */
 export function configuredRetention(config: Config): RetentionMonths {
-  return { contact: config.CONTACT_RETENTION_MONTHS };
+  return {
+    contact: config.CONTACT_RETENTION_MONTHS,
+    customer: config.CUSTOMER_RETENTION_MONTHS,
+  };
 }
 
 export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {

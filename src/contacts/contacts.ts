@@ -12,13 +12,15 @@ import {
   like,
   lt,
   lte,
+  max,
   ne,
   not,
   notInArray,
   or,
   type SQL,
+  sql,
 } from "drizzle-orm";
-import { alias } from "drizzle-orm/mysql-core";
+import { type AnyMySqlColumn, alias } from "drizzle-orm/mysql-core";
 import { brasiliaToDate, dateToBrasilia } from "../agenda/model.js";
 import { requestVisit } from "../agenda/schedule.js";
 import {
@@ -27,10 +29,12 @@ import {
   managedPropertiesFilter,
 } from "../catalog/access.js";
 import type { OfferPurpose, OfferStatus } from "../catalog/model.js";
+import { linkedToActiveCustomer } from "../customers/conditions.js";
 import type { Database } from "../db/client.js";
 import {
   cities,
   contacts,
+  customers,
   offers,
   ownerLeads,
   properties,
@@ -96,12 +100,24 @@ export const acceptedMonths = (acceptance: Acceptance): number =>
   acceptance.retentionMonths ?? RETENTION.contact.default;
 
 /**
+ * O contato ainda está no prazo dele: o do formulário, contado do encerramento ou,
+ * no aberto, da última alteração. Só vale para o contato sem ficha de cliente.
+ */
+function withinOwnTerm(now: Date, applied?: number): SQL {
+  const cutoff = retentionCutoff(now, contactMonths(applied));
+  return or(
+    and(inArray(contacts.status, ENDED_STATUSES), gte(contacts.closedAt, cutoff)),
+    and(isOpen(), gte(contacts.updatedAt, cutoff)),
+  ) as SQL;
+}
+
+/**
  * Só o dia, sem a hora (ADR-011 §5): o que fica de uma linha anonimizada. É a
  * meia-noite de Brasília (03:00 UTC), o mesmo relógio das contagens do mês
  * (monthSummary, monthStart): truncar em UTC levaria um contato do dia 1º
  * para o mês anterior.
  */
-function dayOf(date: Date): Date {
+export function dayOf(date: Date): Date {
   const start = brasiliaToDate(dateToBrasilia(date).day, "00:00");
   if (!start) throw new Error("Dia inválido.");
   return start;
@@ -110,16 +126,16 @@ function dayOf(date: Date): Date {
 /**
  * Contato que o painel pode mostrar: ainda com os dados e dentro do prazo. As
  * consultas escondem o vencido mesmo antes da limpeza rodar (ADR-011 §3). A
- * agenda (#169) usa a mesma condição para mostrar o nome do interessado.
- * `applied` simula outro prazo aplicado (countErasedByReduction).
+ * agenda (#169) usa a mesma condição para mostrar o nome do interessado. O
+ * contato ligado a uma ficha de cliente (#487) segue o prazo dela, no lugar do
+ * próprio. `applied` simula outro prazo aplicado (countErasedByReduction).
  */
 export function activeContact(now: Date, applied?: number): SQL {
-  const cutoff = retentionCutoff(now, contactMonths(applied));
   return and(
     isNull(contacts.anonymizedAt),
     or(
-      and(inArray(contacts.status, ENDED_STATUSES), gte(contacts.closedAt, cutoff)),
-      and(isOpen(), gte(contacts.updatedAt, cutoff)),
+      and(isNull(contacts.customerId), withinOwnTerm(now, applied)),
+      linkedToActiveCustomer(contacts.customerId, now),
     ),
   ) as SQL;
 }
@@ -440,7 +456,9 @@ export interface ContactDetail extends ContactSummary {
   /** Quem registrou no painel; null no pedido do site ou sem o acesso da pessoa. */
   registeredByName: string | null;
   assignedMemberId: string | null;
-  /** Meses até os dados serem apagados, depois do encerramento. */
+  /** Ficha de cliente ligada (#487). Quem vê o contato pode não ver a ficha. */
+  customerId: string | null;
+  /** Meses até os dados serem apagados, depois do encerramento; sem efeito com uma ficha. */
   retentionMonths: number;
   /**
    * Aceite: a versão do termo, o momento e o prazo que o texto mostrava, em meses.
@@ -632,16 +650,20 @@ export const CONTACT_PAGE_SIZE = 30;
 const contains = (text: string) => `%${text.replace(/[\\%_]/g, "\\$&")}%`;
 
 /**
- * Busca por nome (todas as palavras) ou, sem letras e com 3 dígitos ou mais,
+ * Busca dos contatos e das fichas de cliente, por nome (todas as palavras) ou, sem letras e com 3 dígitos ou mais,
  * por telefone, com ou sem pontuação e o zero do DDD. Acento e caixa seguem a
  * colação da tabela, que os ignora.
  */
-function searchFilter(search: string): SQL | undefined {
+export function personSearch(
+  columns: { name: AnyMySqlColumn; phone: AnyMySqlColumn },
+  search: string,
+): SQL | undefined {
   if (!search) return undefined;
   const digits = search.replace(/\D/g, "").replace(/^0(?=\d{10})/, "");
-  if (!/\p{L}/u.test(search) && digits.length >= 3) return like(contacts.phone, contains(digits));
-  return and(...search.split(" ").map((word) => like(contacts.name, contains(word))));
+  if (!/\p{L}/u.test(search) && digits.length >= 3) return like(columns.phone, contains(digits));
+  return and(...search.split(" ").map((word) => like(columns.name, contains(word))));
 }
+const searchFilter = (search: string) => personSearch(contacts, search);
 
 /** Contatos do ator numa aba, num funil ou numa busca, dos mais recentes aos mais antigos. */
 export async function listContacts(
@@ -673,6 +695,37 @@ export async function listContacts(
     rows.map((row) => toSummary(row, actor)),
     now,
   );
+}
+
+/** Contatos de uma ficha de cliente que o ator já podia ver (#487), dos mais recentes aos mais antigos. */
+export async function listCustomerContacts(
+  db: Database,
+  actor: CatalogActor,
+  customerId: string,
+  now: Date = new Date(),
+): Promise<ContactSummary[]> {
+  const rows = (await baseQuery(db, summaryColumns)
+    .where(and(eq(contacts.customerId, customerId), visibleTo(actor, now)))
+    .orderBy(desc(contacts.createdAt), desc(contacts.id))) as unknown as SummaryRow[];
+  return withNextVisits(
+    db,
+    rows.map((row) => toSummary(row, actor)),
+    now,
+  );
+}
+
+/** O contato já passou do prazo do formulário: sem a ficha, a limpeza seguinte o apaga (#487). */
+export async function pastOwnTerm(
+  db: Database | Transaction,
+  id: string,
+  now: Date,
+): Promise<boolean> {
+  const [row] = await db
+    .select({ id: contacts.id })
+    .from(contacts)
+    .where(and(eq(contacts.id, id), isNull(contacts.anonymizedAt), withinOwnTerm(now)))
+    .limit(1);
+  return row === undefined;
 }
 
 /**
@@ -1018,6 +1071,7 @@ export async function findContact(
     destinationId: contacts.destinationId,
     registeredByUserId: contacts.registeredByUserId,
     assignedMemberId: contacts.assignedMemberId,
+    customerId: contacts.customerId,
     retentionMonths: contactMonths(),
     consentVersion: contacts.consentVersion,
     consentAt: contacts.consentAt,
@@ -1034,6 +1088,7 @@ export async function findContact(
     destinationId: string | null;
     registeredByUserId: string | null;
     assignedMemberId: string | null;
+    customerId: string | null;
     retentionMonths: number;
     consentVersion: string | null;
     consentAt: Date | null;
@@ -1065,6 +1120,7 @@ export async function findContact(
     destinationName: row.destinationId ? await destinationName(db, row.destinationId) : null,
     registeredByName: registeredBy?.name ?? null,
     assignedMemberId,
+    customerId: row.customerId,
     retentionMonths,
     consent,
   };
@@ -1139,14 +1195,15 @@ export async function setContactStage(
     }
     if (current.status === stage.code && current.lostReason === reason) return "unchanged";
     const ended = ENDED_STATUSES.includes(stage.code);
-    const keepClosedAt = current.status === stage.code;
+    const sameStage = current.status === stage.code;
     await tx
       .update(contacts)
       .set({
         status: stage.code,
         lostReason: reason,
         updatedAt: now,
-        ...(keepClosedAt ? {} : { closedAt: ended ? now : null }),
+        // Corrigir só o motivo não é mudança de etapa: o prazo não recomeça, nem o da ficha (#487).
+        ...(sameStage ? {} : { closedAt: ended ? now : null, stageChangedAt: now }),
       })
       .where(eq(contacts.id, id));
     return "changed";
@@ -1161,6 +1218,8 @@ export async function setContactStage(
  * registrou e os dias de chegada e de encerramento.
  * Nas visitas ligadas (#169), some o retorno; o nome delas já vem do contato.
  * No pedido do proprietário (#210), sai a linha com o imóvel descrito.
+ * A linha também deixa de apontar para a ficha de cliente (#487), que a
+ * identificaria de novo; a ficha guarda só o dia da interação.
  */
 async function anonymize(db: Database, ids: string[], now: Date): Promise<number> {
   return ids.length === 0 ? 0 : db.transaction((tx) => anonymizeIn(tx, ids, now));
@@ -1176,15 +1235,27 @@ export async function anonymizeIn(tx: Transaction, ids: string[], now: Date): Pr
       closedAt: contacts.closedAt,
       status: contacts.status,
       lostReason: contacts.lostReason,
+      customerId: contacts.customerId,
+      stageChangedAt: contacts.stageChangedAt,
     })
     .from(contacts)
     .where(and(inArray(contacts.id, ids), isNull(contacts.anonymizedAt)))
     .for("update");
   const day = dayOf(now);
   for (const row of rows) {
+    if (row.customerId) {
+      await keepInteraction(tx, row.customerId, row.createdAt, row.stageChangedAt);
+      const [visit] = await tx
+        .select({ last: max(visits.startsAt) })
+        .from(visits)
+        .where(and(eq(visits.contactId, row.id), ne(visits.status, "canceled")));
+      await keepInteraction(tx, row.customerId, visit?.last ?? null);
+    }
     await tx
       .update(contacts)
       .set({
+        customerId: null,
+        stageChangedAt: null,
         name: null,
         phone: null,
         email: null,
@@ -1222,19 +1293,63 @@ export async function anonymizeIn(tx: Transaction, ids: string[], now: Date): Pr
   return rows.length;
 }
 
-/** "Apagar agora" do painel. Quem chama já conferiu que o ator vê o contato. */
+/**
+ * Guarda na ficha o dia das interações de um registro que vai deixar de apontar
+ * para ela por ter sido apagado (#487). Sem isso, apagar um contato poderia vencer
+ * a ficha na mesma hora.
+ */
+export async function keepInteraction(
+  tx: Transaction,
+  customerId: string,
+  ...dates: (Date | null)[]
+): Promise<void> {
+  const times = dates.flatMap((date) => (date ? [date.getTime()] : []));
+  if (times.length === 0) return;
+  const last = sql.param(dayOf(new Date(Math.max(...times))), customers.interactedAt);
+  await tx
+    .update(customers)
+    .set({ interactedAt: sql`greatest(${customers.interactedAt}, ${last})` })
+    .where(eq(customers.id, customerId));
+}
+
+/** Trava a ficha antes dos registros dela, na mesma ordem da exclusão da ficha. */
+export async function lockCustomer(tx: Transaction, id: string): Promise<boolean> {
+  const [row] = await tx
+    .select({ id: customers.id })
+    .from(customers)
+    .where(eq(customers.id, id))
+    .limit(1)
+    .for("update");
+  return row !== undefined;
+}
+
+/**
+ * "Apagar agora" do painel, só deste contato: a ficha de cliente ligada continua.
+ * Quem chama já conferiu que o ator vê o contato. A trava da entrada (lockIntake) é a
+ * mesma de quem liga o contato a uma ficha: a ligação lida aqui não muda no meio.
+ */
 export async function eraseContact(
   db: Database,
   id: string,
   now: Date = new Date(),
 ): Promise<void> {
-  await anonymize(db, [id], now);
+  await db.transaction(async (tx) => {
+    await lockIntake(tx);
+    const [row] = await tx
+      .select({ customerId: contacts.customerId })
+      .from(contacts)
+      .where(eq(contacts.id, id))
+      .limit(1);
+    if (row?.customerId) await lockCustomer(tx, row.customerId);
+    await anonymizeIn(tx, [id], now);
+  });
 }
 
 /**
  * Aplica o prazo de guarda (ADR-011 §3), idempotente: anonimiza os contatos
  * fechados ou perdidos há mais tempo que o prazo e encerra e anonimiza os abertos sem
- * nenhuma alteração no mesmo prazo. Devolve quantos foram apagados.
+ * nenhuma alteração no mesmo prazo. O contato ligado a uma ficha de cliente sai
+ * com ela (purgeExpiredCustomers). Devolve quantos foram apagados.
  */
 export async function purgeExpiredContacts(db: Database, now: Date = new Date()): Promise<number> {
   const cutoff = retentionCutoff(now, contactMonths());
@@ -1244,6 +1359,7 @@ export async function purgeExpiredContacts(db: Database, now: Date = new Date())
     .where(
       and(
         isNull(contacts.anonymizedAt),
+        isNull(contacts.customerId),
         or(
           and(
             inArray(contacts.status, ENDED_STATUSES),

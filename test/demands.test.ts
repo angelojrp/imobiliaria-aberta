@@ -153,6 +153,8 @@ describe("regras da demanda (#28)", async () => {
     const demand: Demand = {
       ...input,
       id: crypto.randomUUID(),
+      customerId: null,
+      erased: false,
       visibility: "marketplace",
       status: "active",
       createdByUserId: null,

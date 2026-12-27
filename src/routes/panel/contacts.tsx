@@ -65,6 +65,7 @@ import {
 } from "../../contacts/owner-lead.js";
 import { convertedProperty, convertOwnerLead } from "../../contacts/owner-leads.js";
 import { readStalledDays } from "../../contacts/stalled.js";
+import { loadCustomerLink } from "../../customers/customers.js";
 import type { Database } from "../../db/client.js";
 import { listDestinationNames } from "../../destinations/names.js";
 import { type MessageSituation, SITUATION_LABELS } from "../../messages/model.js";
@@ -91,6 +92,7 @@ import {
   sendWhatsappPassage,
   whenText,
 } from "../../views/contacts.js";
+import { CustomerSection } from "../../views/customers.js";
 import {
   CsrfField,
   FORM_ERROR,
@@ -126,6 +128,14 @@ const ERASE_CONTACT: Confirmation = {
   text: "O nome, o telefone e a mensagem somem agora e não voltam. Fica só a contagem do pedido, sem identificação.",
   confirmLabel: "Apagar agora",
 };
+/** Com ficha de cliente (#487), sai só o pedido: a pessoa continua na ficha. */
+const eraseContactConfirmation = (contact: Pick<ContactDetail, "customerId">): Confirmation =>
+  contact.customerId === null
+    ? ERASE_CONTACT
+    : {
+        ...ERASE_CONTACT,
+        text: `${ERASE_CONTACT.text} A ficha de cliente ligada continua. Para apagar tudo da pessoa, use Apagar agora na ficha.`,
+      };
 
 /** Arrastar os cartões do quadro de etapas (melhoria progressiva, #170). */
 const BOARD_SCRIPT = assetUrl("/assets/etapas.js");
@@ -900,6 +910,10 @@ export const contactPanelRoutes: FastifyPluginAsyncTypebox<ContactPanelOptions> 
         !ENDED_CONTACT_STATUSES.includes(contact.status)
           ? await listTeam(db)
           : [];
+      // O pedido do proprietário não vira ficha de cliente (ADR-011).
+      const customer = contact.lead
+        ? null
+        : await loadCustomerLink(db, catalogActorOf(request), contact, now);
       const replied =
         contact.status === repliedStage(config, contact.funnel) &&
         request.cookies[REPLIED_COOKIE] === contact.id;
@@ -1140,6 +1154,15 @@ export const contactPanelRoutes: FastifyPluginAsyncTypebox<ContactPanelOptions> 
               ""
             )}
           </section>
+          {customer ? (
+            <CustomerSection
+              link={customer}
+              record={{ kind: "contact", id: contact.id }}
+              csrf={shell.csrf}
+            />
+          ) : (
+            ""
+          )}
           {consent ? (
             <section class="box stack lead-detail" aria-labelledby="aceite-h">
               <h2 id="aceite-h">Autorização aceita</h2>
@@ -1160,13 +1183,15 @@ export const contactPanelRoutes: FastifyPluginAsyncTypebox<ContactPanelOptions> 
           )}
           <div class="stack lead-detail">
             <p class="small t2" safe>
-              {contact.lead
-                ? `Os dados de contato são apagados ${monthsLabel(contact.retentionMonths)} depois do encerramento, se o pedido não virar imóvel.`
-                : `Os dados de contato são apagados ${monthsLabel(contact.retentionMonths)} depois do encerramento.`}
+              {contact.customerId !== null
+                ? "Os dados de contato seguem o prazo da ficha de cliente e são apagados junto com ela."
+                : contact.lead
+                  ? `Os dados de contato são apagados ${monthsLabel(contact.retentionMonths)} depois do encerramento, se o pedido não virar imóvel.`
+                  : `Os dados de contato são apagados ${monthsLabel(contact.retentionMonths)} depois do encerramento.`}
             </p>
             <div class="row">
               <ConfirmLink
-                {...ERASE_CONTACT}
+                {...eraseContactConfirmation(contact)}
                 href={`${url}/apagar`}
                 action={`${url}/apagar`}
                 csrf={shell.csrf}
@@ -1467,7 +1492,7 @@ export const contactPanelRoutes: FastifyPluginAsyncTypebox<ContactPanelOptions> 
     const html = await (
       <PanelPage shell={shell} title="Apagar contato" current="contatos">
         <ConfirmContent
-          {...ERASE_CONTACT}
+          {...eraseContactConfirmation(contact)}
           action={`${url}/apagar`}
           csrf={shell.csrf}
           cancelHref={url}

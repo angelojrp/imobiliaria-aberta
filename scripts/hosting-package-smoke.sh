@@ -80,10 +80,10 @@ INSERT INTO property_owners (property_id, name, phone, email, notify_before_expi
 INSERT INTO search_alerts (id, email, consent_version, consent_at, created_at)
   VALUES ('00000000-0000-4000-8000-000000000459', 'alerta@exemplo.com.br', 'alert-v1', NOW(3), NOW(3));
 SQL
-for table in contacts visits property_owners search_alerts property_photos terms; do
+for table in contacts customers visits property_owners search_alerts property_photos terms; do
   [ "$(echo "SELECT COUNT(*) FROM $table" | sql)" -gt 0 ] || fail "a origem não tem registros em $table."
 done
-echo "Origem: instalação com dados fictícios, inclusive contatos, visitas, proprietários e alertas."
+echo "Origem: instalação com dados fictícios, inclusive contatos, fichas de cliente, visitas, proprietários e alertas."
 
 # 2. O pacote da própria imagem oficial passa no verificador, igual à origem.
 sh "$tool" create pacote.tar.gz --fingerprint origem.json

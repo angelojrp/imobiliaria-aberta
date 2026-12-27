@@ -1,6 +1,6 @@
 # ADR-011 — Dados pessoais de interessados, inscritos em alertas, proprietários e clientes
 
-- **Status:** Aceito · emendado em 2026-12-07 pela issue #210 ([proprietário pelo site](#emenda--proprietário-pelo-site-210)), em 2026-12-10 pela issue #232 ([aviso de contato novo a quem atende](#emenda--aviso-de-contato-novo-a-quem-atende-232)), em 2026-12-26 pela issue #481 ([termos editáveis e prazos por variável de ambiente](#emenda--termos-editáveis-e-prazos-por-variável-de-ambiente-481), implementação no épico #485) e na mesma data pela issue #495 ([horário da visita escolhido no anúncio](#emenda--horário-da-visita-escolhido-no-anúncio-495)) e ainda na mesma data pela issue #486 ([ficha de cliente](#emenda--ficha-de-cliente-486), implementação na #487), em 2026-12-27 pela issue #488 ([contato registrado no painel](#emenda--contato-registrado-no-painel-488)) · regras de produto validadas nos protótipos da rodada de 02/12/2026; detalhes técnicos pelo agente autônomo na issue #165, a confirmar na revisão do PR
+- **Status:** Aceito · emendado em 2026-12-07 pela issue #210 ([proprietário pelo site](#emenda--proprietário-pelo-site-210)), em 2026-12-10 pela issue #232 ([aviso de contato novo a quem atende](#emenda--aviso-de-contato-novo-a-quem-atende-232)), em 2026-12-26 pela issue #481 ([termos editáveis e prazos por variável de ambiente](#emenda--termos-editáveis-e-prazos-por-variável-de-ambiente-481), implementação no épico #485) e na mesma data pela issue #495 ([horário da visita escolhido no anúncio](#emenda--horário-da-visita-escolhido-no-anúncio-495)) e ainda na mesma data pela issue #486 ([ficha de cliente](#emenda--ficha-de-cliente-486), implementada na #487), em 2026-12-27 pela issue #488 ([contato registrado no painel](#emenda--contato-registrado-no-painel-488)) · regras de produto validadas nos protótipos da rodada de 02/12/2026; detalhes técnicos pelo agente autônomo na issue #165, a confirmar na revisão do PR
 - **Data:** 2026-12-02
 - **Deciders:** mantenedor (angelojrp), na validação dos protótipos P06, P07, P13, P19, P20 e P23; redação e detalhes técnicos pelo agente autônomo na issue #165. Na emenda de 2026-12-26, o mantenedor decidiu as regras, e o agente autônomo escreveu os detalhes nas issues #481 e #486, a confirmar na revisão do PR
 - **Escopo:** backend
@@ -49,7 +49,7 @@ A coluna da base legal descreve o que o texto inicial do projeto declara. Quem i
 | Visita com nome avulso (#169) | nome da pessoa que pediu a visita por outro canal (WhatsApp, telefone), dia, hora, oferta e corretor | marcar e fazer a visita | **procedimentos preliminares a contrato**, a pedido do titular (inciso V) |
 | Proprietário pelo site (#210) | nome, telefone com DDD, e-mail (opcional), o que quer fazer (vender, alugar ou avaliar), tipo do imóvel, município, bairro, área aproximada, quartos, mensagem curta (opcional, até 500 caracteres), origem da visita, corretor atribuído, etapa e motivo da perda, versão do texto do consentimento e o momento em que foi dado | retornar o contato sobre o imóvel que a pessoa quer vender, alugar ou avaliar | **consentimento** (inciso I), dado na caixa do formulário |
 | Proprietário | nome, telefone, e-mail, observações; autorização de venda: tipo (exclusiva ou não), início, validade, comissão combinada e o aviso de vencimento | captar e anunciar o imóvel e cumprir a autorização de venda | **execução de contrato** ou de procedimentos preliminares a pedido do titular (inciso V) |
-| Cliente ([#486](#emenda--ficha-de-cliente-486)) | nome, telefone com DDD, e-mail (opcional), observações, corretor responsável, versão do termo, prazo em meses, momento em que a pessoa concordou e quem registrou, data da última interação; as preferências de busca ficam nas demandas ligadas ([ADR-013](adr-013-demandas-de-compra-ou-aluguel.md)) | continuar o atendimento de quem procura um imóvel, além de um anúncio | **consentimento** (inciso I), dado ao corretor e registrado por ele |
+| Cliente ([#486](#emenda--ficha-de-cliente-486)) | nome, telefone com DDD, e-mail (opcional), observações, corretor responsável, versão do termo, prazo em meses, dia em que a pessoa concordou e quem registrou; a última interação é calculada pelos registros ligados; as preferências de busca ficam nas demandas ligadas ([ADR-013](adr-013-demandas-de-compra-ou-aluguel.md)) | continuar o atendimento de quem procura um imóvel, além de um anúncio | **consentimento** (inciso I), dado ao corretor e registrado por ele |
 
 Regras comuns:
 
@@ -227,7 +227,7 @@ O que não muda: os dados que cada formulário guarda, a finalidade, a caixa de 
 | Ficha de cliente (`customer`, [#486](#emenda--ficha-de-cliente-486)) | tela "Criar ficha", no painel | `customer-v1`, na [emenda](#emenda--ficha-de-cliente-486) | obrigatório |
 | Aviso de privacidade (`privacy`) | página `/privacidade` | `privacy-v1`: o conteúdo atual da página | obrigatório |
 
-- **Campos.** O sistema preenche `{prazo}` com o prazo em vigor, número e unidade ("6 meses"). Nos consentimentos, é o único campo. A página `/privacidade` tem também o nome comercial, o CRECI, os contatos e o prazo do alerta não confirmado. Com o padrão, o resultado é igual ao texto de hoje.
+- **Campos.** O sistema preenche `{prazo}` com o prazo em vigor, número e unidade ("6 meses"). Nos consentimentos, é o único campo. A página `/privacidade` tem também o nome comercial, o CRECI, os contatos, o prazo do alerta não confirmado e o da ficha de cliente (`{prazo-ficha}`, #487). Com o padrão, o resultado é igual ao texto de hoje.
 - **Texto e prazo andam juntos.** Um texto vazio, ou sem o campo do prazo onde ele é obrigatório, não é publicado.
 - **Formato.** O consentimento é uma frase curta, com limite de tamanho, em texto puro. A página aceita títulos de seção, parágrafos, listas, negrito e links, sem HTML livre. O servidor escapa o texto e confere o destino dos links.
 - **Fora da edição.** O aceite da lista pública de imobiliárias (`agency-directory-v1`) é dado pelo próprio dono a quem opera o serviço ([ADR-025](adr-025-lista-publica-de-imobiliarias.md)) e continua fixo. O cliente da demanda continua como questão em aberto no [ADR-013](adr-013-demandas-de-compra-ou-aluguel.md#riscos).
@@ -344,7 +344,7 @@ O mantenedor decidiu em 26/12/2026:
 - O prazo é de 24 meses sem interação, por variável de ambiente, com 24 como padrão.
 - A ficha tem um termo próprio, que o dono edita como os demais.
 
-> **Situação:** esta emenda define a regra. A ficha, o termo, a variável e a seção em `/privacidade` são criados na #487. Até lá, nada muda no que o site guarda.
+> **Situação:** implementada na #487, com o termo `customer-v1`, a variável `CUSTOMER_RETENTION_MONTHS` e a seção "Ficha de cliente" em `/privacidade` (`privacy-v4`). As notas e as tarefas vêm na #489.
 
 ### O que a ficha guarda
 
@@ -377,8 +377,9 @@ A conta começa na **última interação**, que é a data mais recente entre:
 
 - **Não conta:** abrir a ficha, corrigir um dado, trocar o responsável, publicar um termo, nem o que o sistema faz sozinho (avisos, encerramento por prazo).
 - **Vale a data do fato, não a da ligação.** Ligar hoje um contato de um ano atrás não estende o prazo.
+- **A data é calculada, não guardada** (#487). A consulta e a limpeza leem os fatos nos registros ligados, então desligar ou cancelar um deles corrige o prazo sozinho. A ficha guarda só o que não dá para recalcular: o momento da criação e, quando um registro ligado é apagado, o dia da última interação dele, sem hora.
 - **Aviso 30 dias antes** nas pendências de quem vê a ficha.
-- **Ficha vencida some das consultas na hora**, mesmo que a limpeza ainda não tenha rodado.
+- **Ficha vencida some das consultas na hora**, mesmo que a limpeza ainda não tenha rodado. Agir num registro ligado a ela, nesse intervalo, não a traz de volta.
 
 ### Relação com o pedido do site
 
@@ -389,8 +390,9 @@ A conta começa na **última interação**, que é a data mais recente entre:
 ### Quem vê
 
 - Dono e assistente veem todas. O corretor vê as que têm ele como responsável. Para ele, a ficha alheia, a inexistente e o id malformado respondem o mesmo 404.
-- Quem cria a ficha é o responsável, se for corretor. Só o dono e o assistente trocam o responsável. Sem responsável com acesso ao painel, só eles a veem.
+- Quem cria a ficha é o responsável, se for corretor. O corretor sem pessoa na Equipe não cria ficha, porque não a veria (#487). Só o dono e o assistente trocam o responsável. Sem responsável com acesso ao painel, só eles a veem.
 - **Ver a ficha não abre os registros ligados.** Cada contato, visita ou demanda aparece nela só para quem já podia vê-lo.
+- **Ver o registro não abre a ficha.** Quem vê uma demanda ligada a uma ficha alheia lê "Cliente com ficha", sem o nome nem o contato (#487).
 - A ficha não sai em nenhuma resposta sem login, nos avisos por e-mail ou no celular, nem na exportação aberta ([ADR-012](adr-012-exportacao-e-importacao-dos-dados.md#4-o-que-vai-e-o-que-fica)). A demanda ligada vai na exportação só com os critérios. O pacote de mudança de hospedagem ([ADR-027](adr-027-pacote-de-mudanca-de-hospedagem.md)) leva a ficha com o resto do banco.
 
 ### Exclusão
@@ -399,7 +401,7 @@ A ficha é **apagada**, e não anonimizada, porque nenhuma contagem depende dela
 
 - a linha da ficha é removida, com as notas e o texto das tarefas dela (#489);
 - os contatos e as visitas ligados perdem a identificação pela regra do item 5 e continuam nas contagens. O contato ainda aberto é encerrado como perdido, motivo "sem retorno";
-- as demandas ligadas perdem nome, contato e observações e são encerradas. Os critérios, sem identificação, ficam.
+- as demandas ligadas perdem nome, contato e observações e são encerradas. Os critérios, sem identificação, ficam só para consulta: a demanda não é mais editada, reaberta nem ligada a outra ficha, e um formulário aberto antes não traz os dados de volta (#487).
 
 Os caminhos são:
 

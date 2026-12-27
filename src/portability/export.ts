@@ -4,7 +4,6 @@ import { trimDecimal } from "../catalog/model.js";
 import { listStoredContactLists } from "../contacts/funnels.js";
 import type { Database } from "../db/client.js";
 import {
-  demands,
   neighborhoodSlugs,
   neighborhoods,
   offers,
@@ -12,6 +11,7 @@ import {
   propertyAttributeValues,
   propertyPhotos,
 } from "../db/schema.js";
+import { listAllDemands } from "../demands/demands.js";
 import type { ImageFormat } from "../media/images.js";
 import { type MediaStorage, STORAGE_KEY_PATTERN } from "../media/storage.js";
 import { listStoredTemplates } from "../messages/templates.js";
@@ -70,10 +70,7 @@ async function loadSnapshot(db: Database) {
     .select()
     .from(propertyPhotos)
     .orderBy(asc(propertyPhotos.position), asc(propertyPhotos.createdAt));
-  const demandRows = await db
-    .select()
-    .from(demands)
-    .orderBy(asc(demands.createdAt), asc(demands.id));
+  const demandRows = await listAllDemands(db);
   const termRows = await listTermVersions(db);
   return {
     identity,

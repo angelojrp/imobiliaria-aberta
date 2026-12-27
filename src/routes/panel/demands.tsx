@@ -29,6 +29,7 @@ import {
   listStates,
   parseCityCode,
 } from "../../catalog/places.js";
+import { type CustomerSummary, findCustomer, loadCustomerLink } from "../../customers/customers.js";
 import type { Database } from "../../db/client.js";
 import {
   createDemand,
@@ -48,11 +49,13 @@ import {
   DEMAND_NOTES_MAX,
   DEMAND_VISIBILITIES,
   DEMAND_VISIBILITY_LABELS,
+  type Demand,
   type DemandStatus,
 } from "../../demands/model.js";
 import { loadSender } from "../../messages/templates.js";
 import { normalizeWhatsapp, phoneUrl, type SiteSettings } from "../../site/settings.js";
 import { CityFields, locationText, NeighborhoodSelect } from "../../views/catalog.js";
+import { CustomerSection, customerUrl } from "../../views/customers.js";
 import {
   CopyMessage,
   chatUrl,
@@ -125,6 +128,10 @@ const SearchBody = Type.Object(
     _csrf: Type.Optional(Type.String({ maxLength: 200 })),
     termo: Type.String({ maxLength: SEARCH_TERM_MAX }),
   },
+  { additionalProperties: false },
+);
+const NewQuery = Type.Object(
+  { cliente: Type.Optional(Type.String({ maxLength: 60 })) },
   { additionalProperties: false },
 );
 const DemandParams = Type.Object(
@@ -243,14 +250,19 @@ function TextField({
   );
 }
 
+/** Ficha de cliente da demanda no formulário: a que a pessoa vê, a que não vê ou nenhuma. */
+type FormCustomer = Pick<CustomerSummary, "id" | "name"> | "hidden" | null;
+
 /** Campos da demanda, comuns ao cadastro e à edição. */
 function DemandFields({
   values,
   errors,
   places,
+  customer,
 }: {
   values: FormValues;
   errors: FieldErrors;
+  customer: FormCustomer;
   places: {
     states: Awaited<ReturnType<typeof listStates>>;
     cities: Awaited<ReturnType<typeof listCities>>;
@@ -357,22 +369,36 @@ function DemandFields({
       </fieldset>
       <fieldset>
         <legend>Cliente (só no painel)</legend>
-        <TextField
-          name="clientName"
-          label="Nome"
-          values={values}
-          errors={errors}
-          maxlength={DEMAND_CLIENT_NAME_MAX}
-          hint="Opcional."
-        />
-        <TextField
-          name="clientContact"
-          label="Contato"
-          values={values}
-          errors={errors}
-          maxlength={DEMAND_CLIENT_CONTACT_MAX}
-          hint="Opcional. Telefone ou e-mail."
-        />
+        {customer === "hidden" ? (
+          <p>O nome e o contato estão em uma ficha de cliente que você não vê.</p>
+        ) : customer ? (
+          <p>
+            O nome e o contato vêm da ficha de{" "}
+            <a href={customerUrl(customer.id)} safe>
+              {customer.name}
+            </a>
+            .
+          </p>
+        ) : (
+          <>
+            <TextField
+              name="clientName"
+              label="Nome"
+              values={values}
+              errors={errors}
+              maxlength={DEMAND_CLIENT_NAME_MAX}
+              hint="Opcional."
+            />
+            <TextField
+              name="clientContact"
+              label="Contato"
+              values={values}
+              errors={errors}
+              maxlength={DEMAND_CLIENT_CONTACT_MAX}
+              hint="Opcional. Telefone ou e-mail."
+            />
+          </>
+        )}
         <p>
           <label>
             Observações{" "}
@@ -417,6 +443,10 @@ function DemandFields({
   );
 }
 
+/** A ficha da demanda gravada. O nome só vem preenchido para quem vê a ficha. */
+const formCustomer = ({ customerId, clientName }: Demand): FormCustomer =>
+  customerId === null ? null : clientName ? { id: customerId, name: clientName } : "hidden";
+
 export interface DemandPanelOptions {
   db: Database;
   site: SiteSettings;
@@ -459,6 +489,7 @@ export const demandPanelRoutes: FastifyPluginAsyncTypebox<DemandPanelOptions> = 
       values: FormValues;
       errors: FieldErrors;
       notice?: NoticeMessage | undefined;
+      customer: FormCustomer;
     },
   ) {
     const identity = await site.identity();
@@ -477,9 +508,15 @@ export const demandPanelRoutes: FastifyPluginAsyncTypebox<DemandPanelOptions> = 
         />
         <form method="post" action={action} class="box pn-form">
           <CsrfField token={shell.csrf} />
+          {!editing && form.customer && form.customer !== "hidden" ? (
+            <input type="hidden" name="cliente" value={form.customer.id} />
+          ) : (
+            ""
+          )}
           <DemandFields
             values={form.values}
             errors={form.errors}
+            customer={form.customer}
             places={await places(form.values)}
           />
           <button type="submit" class="btn btn-primary">
@@ -643,17 +680,23 @@ export const demandPanelRoutes: FastifyPluginAsyncTypebox<DemandPanelOptions> = 
     return reply.redirect(`${base}?busca=${sealed}`, 303);
   });
 
-  app.get("/nova", async (request, reply) => {
+  /** Ficha de uma demanda nova (#487): undefined para a que a pessoa não vê, que responde 404. */
+  const newCustomer = async (request: FastifyRequest, id: string | undefined) =>
+    id ? ((await findCustomer(db, catalogActorOf(request), id, new Date())) ?? undefined) : null;
+
+  app.get("/nova", { schema: { querystring: NewQuery } }, async (request, reply) => {
+    const customer = await newCustomer(request, request.query.cliente);
+    if (customer === undefined) return hiddenDemand(request, reply);
     const place = await initialPlace(db, catalogActorOf(request), await site.identity());
     const values: FormValues = { visibility: "private", ...place };
-    return send(reply, await formPage(request, reply, { values, errors: {} }));
+    return send(reply, await formPage(request, reply, { values, errors: {}, customer }));
   });
 
   /** Lê e valida o formulário; null quando a resposta já saiu (erro ou atualizar municípios). */
   async function readForm(
     request: FastifyRequest,
     reply: FastifyReply,
-    form: { demandId?: string },
+    form: { demandId?: string; customer: FormCustomer },
   ) {
     const values = formValues(request.body);
     if (request.validationError) {
@@ -687,9 +730,18 @@ export const demandPanelRoutes: FastifyPluginAsyncTypebox<DemandPanelOptions> = 
     "/",
     { schema: { body: DemandBody }, attachValidation: true },
     async (request, reply) => {
-      const input = await readForm(request, reply, {});
+      const { cliente } = request.validationError ? {} : request.body;
+      const customer = await newCustomer(request, cliente);
+      if (customer === undefined) return hiddenDemand(request, reply);
+      const input = await readForm(request, reply, { customer });
       if (!input) return reply;
-      const id = await createDemand(db, catalogActorOf(request), input);
+      const id = await createDemand(
+        db,
+        catalogActorOf(request),
+        input,
+        new Date(),
+        customer?.id ?? null,
+      );
       request.log.info("demandas: demanda cadastrada");
       return reply.redirect(`${base}/${id}?aviso=demanda-criada`, 303);
     },
@@ -759,6 +811,12 @@ export const demandPanelRoutes: FastifyPluginAsyncTypebox<DemandPanelOptions> = 
         site.identity(),
         active ? listPublishedOffers(db, { purpose: demand.purpose }) : Promise.resolve([]),
       ]);
+      const customer = await loadCustomerLink(
+        db,
+        catalogActorOf(request),
+        { customerId: demand.customerId, phone: normalizeWhatsapp(demand.clientContact) },
+        new Date(),
+      );
       const matches = pageSlice(
         groupListings(
           offers.filter((offer) => offerMatches(demand, offer)),
@@ -841,18 +899,33 @@ export const demandPanelRoutes: FastifyPluginAsyncTypebox<DemandPanelOptions> = 
             ) : (
               ""
             )}
-            <div class="row">
-              <a class="btn btn-secondary btn-sm" href={`${url}/editar`}>
-                <Icon name="edit" size={18} />
-                Editar
-              </a>
-              <ActionButton
-                action={`${url}/${active ? "encerrar" : "reabrir"}`}
-                csrf={shell.csrf}
-                label={active ? "Encerrar demanda" : "Reabrir demanda"}
-              />
-            </div>
+            {demand.erased ? (
+              <p class="small t2">
+                Os dados do cliente foram apagados. A demanda fica só para consulta.
+              </p>
+            ) : (
+              <div class="row">
+                <a class="btn btn-secondary btn-sm" href={`${url}/editar`}>
+                  <Icon name="edit" size={18} />
+                  Editar
+                </a>
+                <ActionButton
+                  action={`${url}/${active ? "encerrar" : "reabrir"}`}
+                  csrf={shell.csrf}
+                  label={active ? "Encerrar demanda" : "Reabrir demanda"}
+                />
+              </div>
+            )}
           </section>
+          {demand.erased ? (
+            ""
+          ) : (
+            <CustomerSection
+              link={customer}
+              record={{ kind: "demand", id: demand.id }}
+              csrf={shell.csrf}
+            />
+          )}
           {active ? (
             <section class="stack" aria-labelledby="combinam">
               <h2 id="combinam" safe>
@@ -959,7 +1032,7 @@ export const demandPanelRoutes: FastifyPluginAsyncTypebox<DemandPanelOptions> = 
 
   app.get("/:demandId/editar", { schema: { params: DemandParams } }, async (request, reply) => {
     const demand = await findDemand(db, catalogActorOf(request), request.params.demandId);
-    if (!demand) return hiddenDemand(request, reply);
+    if (!demand || demand.erased) return hiddenDemand(request, reply);
     const city = await findCity(db, demand.cityCode);
     return send(
       reply,
@@ -967,6 +1040,7 @@ export const demandPanelRoutes: FastifyPluginAsyncTypebox<DemandPanelOptions> = 
         demandId: demand.id,
         values: demandValues(demand, city?.stateCode ?? ""),
         errors: {},
+        customer: formCustomer(demand),
       }),
     );
   });
@@ -977,8 +1051,11 @@ export const demandPanelRoutes: FastifyPluginAsyncTypebox<DemandPanelOptions> = 
     async (request, reply) => {
       const actor = catalogActorOf(request);
       const demand = await findDemand(db, actor, request.params.demandId);
-      if (!demand) return hiddenDemand(request, reply);
-      const input = await readForm(request, reply, { demandId: demand.id });
+      if (!demand || demand.erased) return hiddenDemand(request, reply);
+      const input = await readForm(request, reply, {
+        demandId: demand.id,
+        customer: formCustomer(demand),
+      });
       if (!input) return reply;
       if (!(await updateDemand(db, actor, demand.id, input))) return hiddenDemand(request, reply);
       request.log.info("demandas: demanda salva");

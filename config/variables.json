@@ -341,6 +341,16 @@
       "without": "Os dados são apagados depois de 6 meses."
     },
     {
+      "name": "CUSTOMER_RETENTION_MONTHS",
+      "audience": "site",
+      "required": false,
+      "purpose": "Meses, depois do último atendimento, até o site apagar a ficha de cliente e os dados dos contatos e das visitas ligados a ela.",
+      "default": "24",
+      "values": "número inteiro de 6 a 60",
+      "example": "36",
+      "without": "As fichas são apagadas 24 meses depois do último atendimento."
+    },
+    {
       "name": "NODE_ENV",
       "audience": "site",
       "required": false,

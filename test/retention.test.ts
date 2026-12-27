@@ -193,7 +193,7 @@ describe("prazo no banco", async () => {
     createRetentionScheduler({
       db,
       log: app.log,
-      settings: { contact: months },
+      settings: { contact: months, customer: 24 },
       clock: () => now,
     });
 

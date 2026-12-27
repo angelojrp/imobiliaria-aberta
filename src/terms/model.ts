@@ -42,6 +42,12 @@ export const TERMS = {
     format: "consent",
     retention: "contact",
   },
+  customer: {
+    label: "Concordância da ficha de cliente",
+    place: "Tela Criar ficha, no painel: quem atende lê ou envia o texto à pessoa",
+    format: "consent",
+    retention: "customer",
+  },
   privacy: {
     label: "Aviso de privacidade",
     place: "Página de privacidade do site, com link nos formulários e nos e-mails",
@@ -83,7 +89,7 @@ export const CONSENT_TEXT_MAX = 500;
 export const PAGE_TEXT_MAX = 15_000;
 
 /** Campos aceitos em cada formato, além de {prazo}, que depende do tipo. */
-const PAGE_FIELDS = ["nome", "creci", "contatos", "prazo-alerta"];
+const PAGE_FIELDS = ["nome", "creci", "contatos", "prazo-alerta", "prazo-ficha"];
 /** Qualquer coisa entre chaves, menos a âncora de um título ({#prazo}). */
 const FIELD = /\{(?!#)([^{}\n]*)\}/g;
 /** Etiqueta ou comentário de HTML; "2 < 3" e "<nome@exemplo.test>" não são. */

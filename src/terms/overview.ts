@@ -1,5 +1,6 @@
 import { countAcceptedAlerts } from "../alerts/alerts.js";
 import { countAcceptedContacts } from "../contacts/contacts.js";
+import { countAcceptedCustomers } from "../customers/customers.js";
 import type { Database } from "../db/client.js";
 import { TERMS, type TermKind } from "./model.js";
 import { readTerm, type TermState } from "./terms.js";
@@ -18,6 +19,7 @@ export async function countAccepted(db: Database, version: string, now: Date): P
   const totals = await Promise.all([
     countAcceptedContacts(db, version, now),
     countAcceptedAlerts(db, version, now),
+    countAcceptedCustomers(db, version, now),
   ]);
   return totals.reduce((sum, total) => sum + total, 0);
 }

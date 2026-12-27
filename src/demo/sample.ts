@@ -4,6 +4,7 @@ import type { ContactStatus, LostReason } from "../contacts/model.js";
 import type { Database } from "../db/client.js";
 import {
   contacts,
+  customers,
   demands,
   neighborhoods,
   offerDailyStats,
@@ -13,13 +14,14 @@ import {
   visits,
 } from "../db/schema.js";
 import { saveOwner } from "../owners/owners.js";
+import { RETENTION } from "../retention/model.js";
 import { addDays, localDay, TRAFFIC_SOURCES, type TrafficSource } from "../stats/model.js";
 import { consentInForce } from "../terms/terms.js";
 import { DEMO_PROFILES } from "./profiles.js";
 
 /**
  * Movimento do painel da demonstração (#224): contas dos três perfis, contatos,
- * visitas, proprietários, demandas e números, todos fictícios e contados a
+ * visitas, fichas de cliente, proprietários, demandas e números, todos fictícios e contados a
  * partir da restauração. O pacote demo/ (ADR-012) não leva dados de terceiros,
  * por isso eles nascem aqui. Telefones com o DDD 23, que não existe.
  */
@@ -235,6 +237,51 @@ export async function seedDemoPanel(db: Database, now: Date): Promise<void> {
   const ids = new Map<string, string>();
   const contactTerm = await consentInForce(db, "contact");
   const leadTerm = await consentInForce(db, "owner-lead");
+  const customerTerm = await consentInForce(db, "customer");
+
+  // Fichas de cliente (#487): a do corretor, de uma demanda, e a de outro, de um contato com visita.
+  const customer = (
+    name: string,
+    phone: string,
+    notes: string,
+    member: string,
+    registeredBy: string | null,
+    ageDays: number,
+  ) => {
+    const createdAt = new Date(now.getTime() - ageDays * DAY);
+    return {
+      id: randomUUID(),
+      name,
+      phone,
+      email: null,
+      notes,
+      assignedMemberId: member,
+      consentVersion: customerTerm.version,
+      consentOn: localDay(createdAt),
+      retentionMonths: customerTerm.months ?? RETENTION.customer.default,
+      registeredByUserId: registeredBy,
+      interactedAt: createdAt,
+      createdAt,
+      updatedAt: createdAt,
+    };
+  };
+  const beatriz = customer(
+    "Beatriz Exemplo",
+    "5523900003001",
+    "Prefere mensagem depois das 18h.",
+    ANA,
+    broker,
+    3,
+  );
+  const marina = customer(
+    "Marina Exemplo",
+    "5523900001005",
+    "Vai se mudar no meio do ano.",
+    BRUNO,
+    owner,
+    2,
+  );
+  await db.insert(customers).values([beatriz, marina]);
 
   await db.insert(contacts).values(
     CONTACTS.map((item) => {
@@ -255,6 +302,7 @@ export async function seedDemoPanel(db: Database, now: Date): Promise<void> {
         status: item.status,
         lostReason: item.lostReason ?? null,
         assignedMemberId: item.member,
+        customerId: item.key === "marina" ? marina.id : null,
         consentVersion: contactTerm.version,
         consentAt: createdAt,
         ...(contactTerm.months === null ? {} : { retentionMonths: contactTerm.months }),
@@ -377,8 +425,10 @@ export async function seedDemoPanel(db: Database, now: Date): Promise<void> {
     notes: string,
     createdBy: string | null,
     ageDays: number,
+    customerId: string | null = null,
   ) => ({
     id: randomUUID(),
+    customerId,
     purpose,
     propertyType,
     cityCode: CITY_CODE,
@@ -402,11 +452,12 @@ export async function seedDemoPanel(db: Database, now: Date): Promise<void> {
         "house",
         place("jardim-exemplo"),
         40_000_000,
-        "Beatriz Exemplo",
-        "(23) 90000-3001",
+        "",
+        "",
         "Casa com quintal para dois cachorros.",
         broker,
         3,
+        beatriz.id,
       ),
       demand(
         "rent",

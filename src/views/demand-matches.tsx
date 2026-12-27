@@ -2,6 +2,7 @@ import { firstName } from "../agenda/model.js";
 import { groupListings, type PublicListing, type PublicOffer } from "../catalog/catalog.js";
 import { formatOfferPrice, type OfferPurpose, PROPERTY_TYPE_LABELS } from "../catalog/model.js";
 import { cityLabel } from "../catalog/places.js";
+import { HIDDEN_CUSTOMER } from "../customers/model.js";
 import { demandMatchesPath, matchHeadline, type NewPropertyMatch } from "../demands/alerts.js";
 import type { DemandListItem } from "../demands/demands.js";
 import type { DemandMatch } from "../demands/matches.js";
@@ -72,8 +73,9 @@ export function minimumsText(item: {
   return parts.join(" · ");
 }
 
-export const clientTitle = (item: Pick<DemandListItem, "clientName">) =>
-  item.clientName || "Cliente sem nome";
+/** Nome do cliente. Na demanda ligada a uma ficha (#487), só quem vê a ficha lê o nome. */
+export const clientTitle = (item: Pick<DemandListItem, "clientName" | "customerId">) =>
+  item.clientName || (item.customerId === null ? "Cliente sem nome" : HIDDEN_CUSTOMER);
 
 /** Conversa com o cliente; sem telefone no contato, o WhatsApp pergunta para quem enviar. */
 export function chatUrl(phone: string | null, text: string): string {

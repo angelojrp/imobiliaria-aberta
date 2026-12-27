@@ -49,6 +49,7 @@ import { findPublicListing } from "../../catalog/catalog.js";
 import type { PublicLocation } from "../../catalog/model.js";
 import { findContact, isListingContact, listOpenContacts } from "../../contacts/contacts.js";
 import { FREE_TEXT_GUIDANCE } from "../../contacts/model.js";
+import { loadCustomerLink, settleVisitCustomer } from "../../customers/customers.js";
 import type { Database } from "../../db/client.js";
 import { loadSender } from "../../messages/templates.js";
 import { retentionInForce } from "../../retention/settings.js";
@@ -72,6 +73,7 @@ import {
   visitName,
 } from "../../views/agenda.js";
 import { locationText, pointGeoUrl, pointMapUrl } from "../../views/catalog.js";
+import { CustomerSection } from "../../views/customers.js";
 import {
   CsrfField,
   err,
@@ -96,6 +98,12 @@ import { listingCode } from "../listing.js";
 import { catalogActorOf, panelOf } from "./context.js";
 import { VISIT_HOURS_PATH } from "./visit-hours.js";
 
+/** Quando o retorno da visita é apagado: a ficha de cliente vale no lugar do prazo da visita. */
+const feedbackTerm = (visit: VisitSummary): string =>
+  visit.customerId === null
+    ? `Apagado com o contato, ou ${monthsLabel(visit.retentionMonths)} depois da visita.`
+    : "Apagado com a ficha de cliente.";
+
 const RENEW_FEED: Confirmation = {
   title: "Trocar o endereço da agenda?",
   text: "O endereço atual para de funcionar agora. Depois, assine o endereço novo no celular.",
@@ -113,6 +121,14 @@ const ERASE_VISIT: Confirmation = {
   text: "O nome e o retorno somem agora e não voltam. Ficam o dia, a hora, o imóvel e a situação, sem identificação.",
   confirmLabel: "Apagar agora",
 };
+/** Com ficha de cliente (#487), sai só a visita: a pessoa continua na ficha. */
+const eraseVisitConfirmation = (visit: Pick<VisitSummary, "customerId">): Confirmation =>
+  visit.customerId === null
+    ? ERASE_VISIT
+    : {
+        ...ERASE_VISIT,
+        text: `${ERASE_VISIT.text} A ficha de cliente ligada continua. Para apagar tudo da pessoa, use Apagar agora na ficha.`,
+      };
 
 export interface AgendaPanelOptions {
   db: Database;
@@ -800,6 +816,11 @@ export const agendaPanelRoutes: FastifyPluginAsyncTypebox<AgendaPanelOptions> = 
       findPublicListing(db, visit.propertyId),
       loadSender(db, actor),
     ]);
+    // A ficha de cliente da visita de um contato fica na página do contato (#487).
+    const customer =
+      visit.contactId === null && visit.name !== null
+        ? await loadCustomerLink(db, actor, { customerId: visit.customerId, phone: null }, now)
+        : null;
     const shell = panelShell(request, reply, identity.name);
     const url = `${BASE}/${visit.id}`;
     const when = dateToBrasilia(visit.startsAt);
@@ -965,7 +986,7 @@ export const agendaPanelRoutes: FastifyPluginAsyncTypebox<AgendaPanelOptions> = 
                   {visit.feedback ?? ""}
                 </textarea>
                 <span class="hint" id="retorno-dica" safe>
-                  {`O que o interessado achou e o próximo passo. ${FREE_TEXT_GUIDANCE} Apagado com o contato, ou ${monthsLabel(visit.retentionMonths)} depois da visita.`}
+                  {`O que o interessado achou e o próximo passo. ${FREE_TEXT_GUIDANCE} ${feedbackTerm(visit)}`}
                 </span>
               </div>
               <button class="btn btn-primary" type="submit">
@@ -973,6 +994,15 @@ export const agendaPanelRoutes: FastifyPluginAsyncTypebox<AgendaPanelOptions> = 
               </button>
             </form>
           </section>
+        ) : (
+          ""
+        )}
+        {customer ? (
+          <CustomerSection
+            link={customer}
+            record={{ kind: "visit", id: visit.id }}
+            csrf={shell.csrf}
+          />
         ) : (
           ""
         )}
@@ -984,7 +1014,7 @@ export const agendaPanelRoutes: FastifyPluginAsyncTypebox<AgendaPanelOptions> = 
             </a>
             {erasable(visit) ? (
               <ConfirmLink
-                {...ERASE_VISIT}
+                {...eraseVisitConfirmation(visit)}
                 href={`${url}/apagar`}
                 action={`${url}/apagar`}
                 csrf={shell.csrf}
@@ -1077,6 +1107,7 @@ export const agendaPanelRoutes: FastifyPluginAsyncTypebox<AgendaPanelOptions> = 
     "/:id/remarcar",
     { schema: { params: Params, body: VisitBody } },
     async (request, reply) => {
+      await settleVisitCustomer(db, request.params.id);
       const visit = await load(request, request.params.id);
       if (!visit) return hidden(reply);
       if (!reschedulable(visit)) return reply.redirect(`${BASE}/${visit.id}`, 303);
@@ -1136,6 +1167,7 @@ export const agendaPanelRoutes: FastifyPluginAsyncTypebox<AgendaPanelOptions> = 
     "/:id/situacao",
     { schema: { params: Params, body: StatusBody } },
     async (request, reply) => {
+      await settleVisitCustomer(db, request.params.id);
       const visit = await load(request, request.params.id);
       if (!visit) return hidden(reply);
       // Sem a situação, o formulário é o do retorno: a visita continua como está.
@@ -1181,7 +1213,7 @@ export const agendaPanelRoutes: FastifyPluginAsyncTypebox<AgendaPanelOptions> = 
     const html = await (
       <PanelPage shell={shell} title="Apagar o nome da visita" current="agenda">
         <ConfirmContent
-          {...ERASE_VISIT}
+          {...eraseVisitConfirmation(visit)}
           action={`${url}/apagar`}
           csrf={shell.csrf}
           cancelHref={url}
