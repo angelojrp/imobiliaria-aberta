@@ -672,13 +672,20 @@ describe("exportação e importação dos dados do site", async () => {
     expect(oldImport.body).not.toContain("parceria");
     expect(await db.select().from(partnerships)).toHaveLength(0);
 
-    const broken = await pack("1.10", (property) =>
-      property.partner ? { ...property, partner: { ...PARTNER, phone: "123" } } : property,
-    );
-    const brokenImport = await postImport(target.app, await freshTarget(), broken);
-    expect(brokenImport.body).toContain("2 imóveis importados");
-    expect(brokenImport.body).toContain("dados do corretor parceiro inválidos.");
-    expect(await db.select().from(partnerships)).toHaveLength(0);
+    // Recusada pela regra do painel (telefone) ou já pelo formato (percentual, tipo).
+    for (const partner of [
+      { ...PARTNER, phone: "123" },
+      { ...PARTNER, shareBp: 10_001 },
+      "Paulo Parceiro",
+    ]) {
+      const broken = await pack("1.10", (property) =>
+        property.partner ? { ...property, partner } : property,
+      );
+      const brokenImport = await postImport(target.app, await freshTarget(), broken);
+      expect(brokenImport.body).toContain("2 imóveis importados");
+      expect(brokenImport.body).toContain("dados do corretor parceiro inválidos.");
+      expect(await db.select().from(partnerships)).toHaveLength(0);
+    }
   });
 
   it("importar de novo pula o que já existe e lista os registros ignorados", async () => {
