@@ -33,6 +33,8 @@ const SOURCES: [url: string, file: string, type: string][] = [
   ["/assets/photos.js", projectAsset("photos.js"), JS],
   // Municípios da UF e busca no formulário do imóvel (#163, melhoria progressiva).
   ["/assets/municipios.js", projectAsset("municipios.js"), JS],
+  // "Usar onde estou" na aba Localização do imóvel (#527, melhoria progressiva).
+  ["/assets/localizacao.js", projectAsset("localizacao.js"), JS],
   // Aviso de alterações não salvas nas abas da edição do imóvel (#251, melhoria progressiva).
   ["/assets/edicao.js", projectAsset("edicao.js"), JS],
   // Carrossel e lightbox da página do imóvel (melhoria progressiva, #21).
