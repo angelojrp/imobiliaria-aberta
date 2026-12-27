@@ -1124,7 +1124,7 @@ export const agendaPanelRoutes: FastifyPluginAsyncTypebox<AgendaPanelOptions> = 
         return renderReschedule(request, reply, visit, { state: result.state, code: result.code });
       }
       const { startsAt, agentUserId } = result.checked.draft;
-      const sequence = await rescheduleVisit(db, visit, result.checked);
+      const sequence = await rescheduleVisit(db, visit, result.checked, new Date(), actor.userId);
       // Só o imóvel ou o corretor mudou, e o horário pedido no site (#495) segue sem confirmação.
       if (visit.status === "requested" && !isProposal(visit, startsAt)) {
         return reply.redirect(`${BASE}/${visit.id}?aviso=atualizada`, 303);
@@ -1182,7 +1182,7 @@ export const agendaPanelRoutes: FastifyPluginAsyncTypebox<AgendaPanelOptions> = 
         const result =
           inicio !== undefined && inicio !== visit.startsAt.toISOString()
             ? "changed"
-            : await confirmRequestedVisit(db, visit);
+            : await confirmRequestedVisit(db, visit, new Date(), catalogActorOf(request).userId);
         const aviso =
           result === "taken"
             ? "horario-ocupado"

@@ -39,6 +39,7 @@ import type {
 } from "../contacts/model.js";
 import type { OwnerLeadPurpose } from "../contacts/owner-lead.js";
 import type { DemandStatus, DemandVisibility } from "../demands/model.js";
+import type { HistoryKind } from "../history/model.js";
 import type { ImageFormat } from "../media/images.js";
 import type { AuthorizationType } from "../owners/model.js";
 import type { PostFailure, PostStatus } from "../social/model.js";
@@ -1130,6 +1131,11 @@ export const contacts = mysqlTable(
     updatedAt: datetime("updated_at", { fsp: 3 }).notNull(),
     /** Encerramento; conta o prazo de guarda. */
     closedAt: datetime("closed_at", { fsp: 3 }),
+    /**
+     * Primeiro retorno registrado (#498), para medir depois o tempo de resposta. Só o
+     * dia depois da anonimização, como as demais datas.
+     */
+    firstReturnAt: datetime("first_return_at", { fsp: 3 }),
     /** Quando a confirmação saiu por e-mail (#167); limita o envio a um por endereço a cada 24 horas. */
     confirmationSentAt: datetime("confirmation_sent_at", { fsp: 3 }),
     anonymizedAt: datetime("anonymized_at", { fsp: 3 }),
@@ -1229,6 +1235,49 @@ export const visits = mysqlTable(
     index("visits_agent_starts_idx").on(table.agentUserId, table.startsAt),
     index("visits_contact_idx").on(table.contactId),
     index("visits_customer_idx").on(table.customerId),
+  ],
+);
+
+/**
+ * Histórico do atendimento (#498, ADR-011): as notas e os retornos de quem atende, a
+ * mudança de etapa e a troca de responsável. Cada linha é de um contato ou de uma
+ * ficha de cliente, nunca dos dois, e sai com ele. A chegada do pedido e as visitas
+ * não se repetem aqui: a tela as lê dos próprios registros. Dado do painel: nenhuma
+ * consulta pública lê esta tabela.
+ */
+export const serviceHistory = mysqlTable(
+  "service_history",
+  {
+    id: varchar("id", { length: 36 }).primaryKey(),
+    /** O contato só é apagado de fato com a oferta; ao anonimizar, eraseContactEntries. */
+    contactId: varchar("contact_id", { length: 36 }).references(() => contacts.id, {
+      onDelete: "cascade",
+    }),
+    customerId: varchar("customer_id", { length: 36 }).references(() => customers.id, {
+      onDelete: "cascade",
+    }),
+    kind: varchar("kind", { length: 12 }).$type<HistoryKind>().notNull(),
+    /** Texto livre da nota; null nos demais. */
+    note: varchar("note", { length: 1000 }),
+    /** Códigos da etapa e do motivo da perda, com kind "stage". */
+    stage: varchar("stage", { length: 20 }).$type<ContactStatus>(),
+    lostReason: varchar("lost_reason", { length: 12 }).$type<LostReason>(),
+    /** Quem passou a atender, com kind "assigned"; null depois que a pessoa sai da Equipe. */
+    memberId: varchar("member_id", { length: 36 }).references(
+      (): AnyMySqlColumn => teamMembers.id,
+      {
+        onDelete: "set null",
+      },
+    ),
+    /** Quem registrou; null sem o acesso da pessoa. */
+    authorUserId: varchar("author_user_id", { length: 36 }).references(() => users.id, {
+      onDelete: "set null",
+    }),
+    createdAt: datetime("created_at", { fsp: 3 }).notNull(),
+  },
+  (table) => [
+    index("service_history_contact_idx").on(table.contactId, table.createdAt),
+    index("service_history_customer_idx").on(table.customerId, table.createdAt),
   ],
 );
 

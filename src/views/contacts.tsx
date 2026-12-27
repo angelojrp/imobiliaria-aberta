@@ -79,7 +79,7 @@ export function StalledChip({
   now,
   stalledDays,
 }: {
-  contact: Pick<ContactSummary, "status" | "updatedAt">;
+  contact: Pick<ContactSummary, "status" | "updatedAt" | "lastReturnAt">;
   now: Date;
   /** Prazo em dias escolhido pelo dono. */
   stalledDays: number;
@@ -242,7 +242,7 @@ export function NewContactsPending({
 
 /**
  * Pendência "Contatos parados" do início do painel (#490): os já respondidos
- * sem alteração há mais tempo. Os novos ficam em "Contatos sem resposta".
+ * sem retorno há mais tempo. Os novos ficam em "Contatos sem resposta".
  */
 export function StalledContactsPending({
   items,

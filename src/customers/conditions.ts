@@ -1,7 +1,8 @@
 import { type AnyColumn, eq, gte, type SQL, sql } from "drizzle-orm";
 import { alias } from "drizzle-orm/mysql-core";
 import { type CatalogActor, isScoped } from "../catalog/access.js";
-import { contacts, customers, demands, visits } from "../db/schema.js";
+import { contacts, customers, demands, serviceHistory, visits } from "../db/schema.js";
+import { PERSON_KINDS } from "../history/model.js";
 import { recordMonths, retentionCutoff } from "../retention/settings.js";
 
 /**
@@ -44,13 +45,17 @@ const visitContact = alias(contacts, "visit_contact");
 const contactVisit = alias(visits, "contact_visit");
 const linkedVisit = alias(visits, "linked_visit");
 const linkedDemand = alias(demands, "linked_demand");
+const ownEntry = alias(serviceHistory, "own_entry");
+const entryContact = alias(contacts, "entry_contact");
+const contactEntry = alias(serviceHistory, "contact_entry");
 
 /**
  * Data da última interação da ficha da consulta, calculada dos fatos e não de uma
  * cópia: a chegada e a última mudança de etapa dos contatos ligados, o dia das
- * visitas não canceladas (mesmo no futuro), a criação e a reabertura das demandas
- * e o que a própria ficha guarda (`interacted_at`). Vale a data do fato, não a da
- * ligação. Com `without`, a data que ficaria sem esse registro.
+ * visitas não canceladas (mesmo no futuro), a criação e a reabertura das demandas, as
+ * notas e os retornos (#498) da ficha e dos contatos dela e o que a própria ficha
+ * guarda (`interacted_at`). Vale a data do fato, não a da ligação. Com `without`, a
+ * data que ficaria sem esse registro.
  */
 export function lastInteraction(without?: LinkedRecord): SQL<Date> {
   const base = customers.interactedAt;
@@ -69,9 +74,25 @@ export function lastInteraction(without?: LinkedRecord): SQL<Date> {
   const demandFacts = sql`(select max(greatest(${linkedDemand.createdAt}, coalesce(${linkedDemand.reopenedAt}, ${linkedDemand.createdAt})))
     from ${demands} ${sql.identifier("linked_demand")}
     where ${linkedDemand.customerId} = ${customers.id}${other("demand", linkedDemand.id)})`;
-  const facts = [contactFacts, contactVisits, ownVisits, demandFacts].map(
-    (fact) => sql`coalesce(${fact}, ${base})`,
+  const personKinds = sql.join(
+    PERSON_KINDS.map((kind) => sql`${kind}`),
+    sql`, `,
   );
+  const ownEntries = sql`(select max(${ownEntry.createdAt})
+    from ${serviceHistory} ${sql.identifier("own_entry")}
+    where ${ownEntry.customerId} = ${customers.id} and ${ownEntry.kind} in (${personKinds}))`;
+  const contactEntries = sql`(select max(${contactEntry.createdAt})
+    from ${contacts} ${sql.identifier("entry_contact")}
+    join ${serviceHistory} ${sql.identifier("contact_entry")} on ${contactEntry.contactId} = ${entryContact.id}
+    where ${entryContact.customerId} = ${customers.id} and ${contactEntry.kind} in (${personKinds})${other("contact", entryContact.id)})`;
+  const facts = [
+    contactFacts,
+    contactVisits,
+    ownVisits,
+    demandFacts,
+    ownEntries,
+    contactEntries,
+  ].map((fact) => sql`coalesce(${fact}, ${base})`);
   // O sql de fora mantém o nome da tabela nas colunas: numa consulta de uma tabela só, o
   // Drizzle o tira das colunas do primeiro nível.
   return sql`${sql`greatest(${base}, ${sql.join(facts, sql`, `)})`}`.mapWith(base) as SQL<Date>;

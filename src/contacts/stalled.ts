@@ -5,9 +5,9 @@ import { daysSince } from "../pending/model.js";
 import { type ContactStatus, ENDED_CONTACT_STATUSES } from "./model.js";
 
 /**
- * Contato parado (#490): atendimento aberto sem alteração há N dias. A data de
- * referência é a última alteração do contato (contacts.updated_at); com o
- * histórico do atendimento, passa a ser a do último retorno, só aqui.
+ * Contato parado (#490): atendimento aberto sem retorno há N dias. A data de
+ * referência é a do último retorno registrado (#498) e, no contato que ainda não tem
+ * nenhum, a da última alteração (contacts.updated_at).
  * Fechado, perdido e apagado nunca são parados.
  */
 
@@ -27,12 +27,12 @@ export function parseStalledDays(value: unknown): number | undefined {
 
 /** Há quantos dias o contato está parado; null se ainda não passou do prazo ou já encerrou. */
 export function stalledFor(
-  contact: { status: ContactStatus; updatedAt: Date },
+  contact: { status: ContactStatus; updatedAt: Date; lastReturnAt: Date | null },
   now: Date,
   threshold: number,
 ): number | null {
   if (ENDED_CONTACT_STATUSES.includes(contact.status)) return null;
-  const days = daysSince(contact.updatedAt, now);
+  const days = daysSince(contact.lastReturnAt ?? contact.updatedAt, now);
   return days >= threshold ? days : null;
 }
 

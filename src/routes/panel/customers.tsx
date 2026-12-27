@@ -43,6 +43,7 @@ import {
 } from "../../customers/model.js";
 import type { Database } from "../../db/client.js";
 import { listCustomerDemands } from "../../demands/demands.js";
+import { addCustomerEntry, customerTimeline } from "../../history/history.js";
 import {
   formatWhatsapp,
   normalizeWhatsapp,
@@ -76,6 +77,7 @@ import {
   noticeFor,
   ok,
 } from "../../views/forms.js";
+import { HistorySection, type RefusedNote } from "../../views/history.js";
 import { Icon } from "../../views/icons.js";
 import { dayText } from "../../views/owner.js";
 import { Pagination } from "../../views/pagination.js";
@@ -88,9 +90,11 @@ import {
 } from "../../views/panel.js";
 import { PrivateSearch } from "../../views/panel-search.js";
 import { catalogActorOf, denyBroker } from "./context.js";
+import { HISTORY_NOTICES, historyPanelRoutes } from "./history.js";
 
 /** Avisos por código fixo; nunca refletidos da URL. */
 const NOTICES: Record<string, NoticeMessage> = {
+  ...HISTORY_NOTICES,
   criada: ok("Ficha criada."),
   salva: ok("Ficha salva."),
   ligada: ok("Ligado à ficha."),
@@ -586,189 +590,227 @@ export const customerPanelRoutes: FastifyPluginAsyncTypebox<CustomerPanelOptions
 
   // ── A ficha ─────────────────────────────────────────────────────────────────
 
+  /** A página da ficha; com `refused`, a nota recusada volta ao campo. */
+  const detailPage = async (
+    request: FastifyRequest,
+    reply: FastifyReply,
+    customer: CustomerDetail,
+    { notice, refused }: { notice?: NoticeMessage | undefined; refused?: RefusedNote },
+  ) => {
+    const actor = catalogActorOf(request);
+    const now = new Date();
+    const url = customerUrl(customer.id);
+    const [contacts, visits, demands, config, team, accepted] = await Promise.all([
+      listCustomerContacts(db, actor, customer.id, now),
+      listCustomerVisits(db, actor, customer.id, now),
+      listCustomerDemands(db, actor, customer.id, now),
+      readContactConfig(db),
+      actor.role === "broker" ? null : listTeam(db),
+      acceptedText(db, "customer", customer.consentVersion, customer.promisedMonths),
+    ]);
+    const linked = {
+      contacts,
+      visits,
+      demands: demands.map((demand) => ({ demand, title: demandTitle(demand) })),
+    };
+    const history = await customerTimeline(db, actor, customer, linked, config);
+    /** "Desligar" de um registro: só nos ligados direto à ficha. */
+    const unlink = (param: LinkParam, recordId: string, about: string) => (
+      <a
+        class="btn btn-secondary btn-sm"
+        href={`${url}/desligar?${param}=${recordId}`}
+        aria-label={`Desligar da ficha: ${about}`}
+      >
+        Desligar
+      </a>
+    );
+    return page(request, reply, customer.name, (shell) => (
+      <>
+        <PanelHead title={customer.name} back={{ href: BASE, label: "Clientes" }} />
+        <Notice notice={notice} />
+        <section class="box stack lead-detail" aria-label="Ficha">
+          <div class="act-grid act-pairs">
+            <a class="btn btn-primary" href={whatsappUrl(customer.phone)} rel="noopener noreferrer">
+              <Icon name="chat" />
+              WhatsApp
+            </a>
+            <a class="btn btn-secondary" href={phoneUrl(customer.phone)}>
+              <Icon name="phone" />
+              Ligar
+            </a>
+          </div>
+          <dl class="dl">
+            <div>
+              <dt>Telefone</dt>
+              <dd class="num" safe>
+                {formatWhatsapp(customer.phone)}
+              </dd>
+            </div>
+            {customer.email ? (
+              <div>
+                <dt>E-mail</dt>
+                <dd>
+                  <a href={`mailto:${customer.email}`} safe>
+                    {customer.email}
+                  </a>
+                </dd>
+              </div>
+            ) : (
+              ""
+            )}
+            <div>
+              <dt>Responsável</dt>
+              <dd safe>{customer.assignedName ?? "Sem corretor"}</dd>
+            </div>
+            <div>
+              <dt>Último atendimento</dt>
+              <dd safe>{formatDate(customer.lastInteraction)}</dd>
+            </div>
+          </dl>
+          {customer.notes ? (
+            <p class="pre" safe>
+              {customer.notes}
+            </p>
+          ) : (
+            ""
+          )}
+          <div class="row">
+            <a class="btn btn-secondary btn-sm" href={`${url}/editar`}>
+              <Icon name="edit" size={18} />
+              Editar
+            </a>
+            <a
+              class="btn btn-secondary btn-sm"
+              href={`/painel/demandas/nova?cliente=${customer.id}`}
+            >
+              <Icon name="plus" size={18} />
+              Nova demanda
+            </a>
+          </div>
+        </section>
+        <HistorySection
+          url={url}
+          csrf={shell.csrf}
+          items={history}
+          refused={refused}
+          hint="Vale como atendimento desta ficha. A marca de parado de um contato só muda com o retorno registrado nele."
+        />
+        <section class="box stack lead-detail" aria-labelledby="contatos-h">
+          <h2 id="contatos-h">Contatos</h2>
+          {contacts.length === 0 ? <p class="t2">Nenhum contato para mostrar.</p> : ""}
+          <ul class="pending-list">
+            {contacts.map((contact) => (
+              <li class="pending-item">
+                <span class="stack pending-text">
+                  <a href={`/painel/contatos/${contact.id}`} safe>
+                    {contact.propertyTitle}
+                  </a>
+                  <span class="row small t2">
+                    <ContactStatusChip stage={stageOf(config, contact)} />
+                    <span safe>{`Chegou em ${formatDate(contact.createdAt)}`}</span>
+                  </span>
+                </span>
+                {unlink("contato", contact.id, contact.propertyTitle)}
+              </li>
+            ))}
+          </ul>
+        </section>
+        <section class="box stack lead-detail" aria-labelledby="visitas-h">
+          <h2 id="visitas-h">Visitas</h2>
+          {visits.length === 0 ? <p class="t2">Nenhuma visita para mostrar.</p> : ""}
+          <ul class="pending-list">
+            {visits.map((visit) => (
+              <li class="pending-item">
+                <span class="stack pending-text">
+                  <a href={`/painel/agenda/${visit.id}`} safe>
+                    {visit.propertyTitle}
+                  </a>
+                  <span class="row small t2">
+                    <VisitStatusChip status={visit.status} />
+                    <span safe>{dayTimeText(visit.startsAt)}</span>
+                  </span>
+                </span>
+                {visit.customerId === customer.id
+                  ? unlink("visita", visit.id, visit.propertyTitle)
+                  : ""}
+              </li>
+            ))}
+          </ul>
+        </section>
+        <section class="box stack lead-detail" aria-labelledby="demandas-h">
+          <h2 id="demandas-h">Demandas</h2>
+          {demands.length === 0 ? <p class="t2">Nenhuma demanda para mostrar.</p> : ""}
+          <ul class="pending-list">
+            {demands.map((demand) => (
+              <li class="pending-item">
+                <span class="stack pending-text">
+                  <a href={`/painel/demandas/${demand.id}`} safe>
+                    {demandTitle(demand)}
+                  </a>
+                  <span class="small t2" safe>
+                    {`${regionText(demand)} · ${demand.status === "active" ? "Ativa" : "Encerrada"}`}
+                  </span>
+                </span>
+                {unlink("demanda", demand.id, demandTitle(demand))}
+              </li>
+            ))}
+          </ul>
+        </section>
+        {team ? <CustomerAssigneeForm customer={customer} team={team} csrf={shell.csrf} /> : ""}
+        <section class="box stack lead-detail" aria-labelledby="concordancia-h">
+          <h2 id="concordancia-h">Concordância</h2>
+          <blockquote class="term-text" data-accepted-term safe>
+            {accepted ?? "O texto desta versão não está guardado."}
+          </blockquote>
+          <p class="small t2" safe>
+            {`Concordou em ${dayText(customer.consentOn)} · versão ${customer.consentVersion} · registrado por ${customer.registeredByName ?? "alguém da equipe"}`}
+          </p>
+        </section>
+        <div class="stack lead-detail">
+          <p class="small t2" safe>
+            {`Os dados são apagados ${monthsLabel(customer.months)} depois do último atendimento: em ${formatDate(customer.expiresAt)}, se não houver outro. Os contatos e as visitas ligados seguem este prazo.`}
+          </p>
+          <div class="row">
+            <ConfirmLink
+              {...ERASE_CUSTOMER}
+              href={`${url}/apagar`}
+              action={`${url}/apagar`}
+              csrf={shell.csrf}
+              label="Apagar agora"
+            />
+          </div>
+        </div>
+      </>
+    ));
+  };
+
   app.get(
     "/:id",
     { schema: { params: Params, querystring: DetailQuery } },
     async (request, reply) => {
       const customer = await load(request, request.params.id);
       if (!customer) return hidden(request, reply);
-      const actor = catalogActorOf(request);
-      const now = new Date();
-      const url = customerUrl(customer.id);
-      const [contacts, visits, demands, config, team, accepted] = await Promise.all([
-        listCustomerContacts(db, actor, customer.id, now),
-        listCustomerVisits(db, actor, customer.id, now),
-        listCustomerDemands(db, actor, customer.id, now),
-        readContactConfig(db),
-        actor.role === "broker" ? null : listTeam(db),
-        acceptedText(db, "customer", customer.consentVersion, customer.promisedMonths),
-      ]);
-      /** "Desligar" de um registro: só nos ligados direto à ficha. */
-      const unlink = (param: LinkParam, recordId: string, about: string) => (
-        <a
-          class="btn btn-secondary btn-sm"
-          href={`${url}/desligar?${param}=${recordId}`}
-          aria-label={`Desligar da ficha: ${about}`}
-        >
-          Desligar
-        </a>
-      );
-      return page(request, reply, customer.name, (shell) => (
-        <>
-          <PanelHead title={customer.name} back={{ href: BASE, label: "Clientes" }} />
-          <Notice notice={noticeFor(NOTICES, request.query.aviso)} />
-          <section class="box stack lead-detail" aria-label="Ficha">
-            <div class="act-grid act-pairs">
-              <a
-                class="btn btn-primary"
-                href={whatsappUrl(customer.phone)}
-                rel="noopener noreferrer"
-              >
-                <Icon name="chat" />
-                WhatsApp
-              </a>
-              <a class="btn btn-secondary" href={phoneUrl(customer.phone)}>
-                <Icon name="phone" />
-                Ligar
-              </a>
-            </div>
-            <dl class="dl">
-              <div>
-                <dt>Telefone</dt>
-                <dd class="num" safe>
-                  {formatWhatsapp(customer.phone)}
-                </dd>
-              </div>
-              {customer.email ? (
-                <div>
-                  <dt>E-mail</dt>
-                  <dd>
-                    <a href={`mailto:${customer.email}`} safe>
-                      {customer.email}
-                    </a>
-                  </dd>
-                </div>
-              ) : (
-                ""
-              )}
-              <div>
-                <dt>Responsável</dt>
-                <dd safe>{customer.assignedName ?? "Sem corretor"}</dd>
-              </div>
-              <div>
-                <dt>Último atendimento</dt>
-                <dd safe>{formatDate(customer.lastInteraction)}</dd>
-              </div>
-            </dl>
-            {customer.notes ? (
-              <p class="pre" safe>
-                {customer.notes}
-              </p>
-            ) : (
-              ""
-            )}
-            <div class="row">
-              <a class="btn btn-secondary btn-sm" href={`${url}/editar`}>
-                <Icon name="edit" size={18} />
-                Editar
-              </a>
-              <a
-                class="btn btn-secondary btn-sm"
-                href={`/painel/demandas/nova?cliente=${customer.id}`}
-              >
-                <Icon name="plus" size={18} />
-                Nova demanda
-              </a>
-            </div>
-          </section>
-          <section class="box stack lead-detail" aria-labelledby="contatos-h">
-            <h2 id="contatos-h">Contatos</h2>
-            {contacts.length === 0 ? <p class="t2">Nenhum contato para mostrar.</p> : ""}
-            <ul class="pending-list">
-              {contacts.map((contact) => (
-                <li class="pending-item">
-                  <span class="stack pending-text">
-                    <a href={`/painel/contatos/${contact.id}`} safe>
-                      {contact.propertyTitle}
-                    </a>
-                    <span class="row small t2">
-                      <ContactStatusChip stage={stageOf(config, contact)} />
-                      <span safe>{`Chegou em ${formatDate(contact.createdAt)}`}</span>
-                    </span>
-                  </span>
-                  {unlink("contato", contact.id, contact.propertyTitle)}
-                </li>
-              ))}
-            </ul>
-          </section>
-          <section class="box stack lead-detail" aria-labelledby="visitas-h">
-            <h2 id="visitas-h">Visitas</h2>
-            {visits.length === 0 ? <p class="t2">Nenhuma visita para mostrar.</p> : ""}
-            <ul class="pending-list">
-              {visits.map((visit) => (
-                <li class="pending-item">
-                  <span class="stack pending-text">
-                    <a href={`/painel/agenda/${visit.id}`} safe>
-                      {visit.propertyTitle}
-                    </a>
-                    <span class="row small t2">
-                      <VisitStatusChip status={visit.status} />
-                      <span safe>{dayTimeText(visit.startsAt)}</span>
-                    </span>
-                  </span>
-                  {visit.customerId === customer.id
-                    ? unlink("visita", visit.id, visit.propertyTitle)
-                    : ""}
-                </li>
-              ))}
-            </ul>
-          </section>
-          <section class="box stack lead-detail" aria-labelledby="demandas-h">
-            <h2 id="demandas-h">Demandas</h2>
-            {demands.length === 0 ? <p class="t2">Nenhuma demanda para mostrar.</p> : ""}
-            <ul class="pending-list">
-              {demands.map((demand) => (
-                <li class="pending-item">
-                  <span class="stack pending-text">
-                    <a href={`/painel/demandas/${demand.id}`} safe>
-                      {demandTitle(demand)}
-                    </a>
-                    <span class="small t2" safe>
-                      {`${regionText(demand)} · ${demand.status === "active" ? "Ativa" : "Encerrada"}`}
-                    </span>
-                  </span>
-                  {unlink("demanda", demand.id, demandTitle(demand))}
-                </li>
-              ))}
-            </ul>
-          </section>
-          {team ? <CustomerAssigneeForm customer={customer} team={team} csrf={shell.csrf} /> : ""}
-          <section class="box stack lead-detail" aria-labelledby="concordancia-h">
-            <h2 id="concordancia-h">Concordância</h2>
-            <blockquote class="term-text" data-accepted-term safe>
-              {accepted ?? "O texto desta versão não está guardado."}
-            </blockquote>
-            <p class="small t2" safe>
-              {`Concordou em ${dayText(customer.consentOn)} · versão ${customer.consentVersion} · registrado por ${customer.registeredByName ?? "alguém da equipe"}`}
-            </p>
-          </section>
-          <div class="stack lead-detail">
-            <p class="small t2" safe>
-              {`Os dados são apagados ${monthsLabel(customer.months)} depois do último atendimento: em ${formatDate(customer.expiresAt)}, se não houver outro. Os contatos e as visitas ligados seguem este prazo.`}
-            </p>
-            <div class="row">
-              <ConfirmLink
-                {...ERASE_CUSTOMER}
-                href={`${url}/apagar`}
-                action={`${url}/apagar`}
-                csrf={shell.csrf}
-                label="Apagar agora"
-              />
-            </div>
-          </div>
-        </>
-      ));
+      return detailPage(request, reply, customer, {
+        notice: noticeFor(NOTICES, request.query.aviso),
+      });
     },
+  );
+
+  // Retorno de um toque, nota e apagar uma das duas (#498).
+  await app.register(
+    historyPanelRoutes<CustomerDetail>({
+      db,
+      siteName: async () => (await site.identity()).name,
+      base: BASE,
+      current: "clientes",
+      area: "clientes",
+      load,
+      hidden,
+      target: ({ id }) => ({ customerId: id }),
+      add: (customer, entry, actor) => addCustomerEntry(db, customer.id, entry, actor.userId),
+      detail: (request, reply, customer, refused) =>
+        detailPage(request, reply, customer, { notice: FORM_ERROR, refused }),
+    }),
   );
 
   const editPage = (
@@ -838,7 +880,13 @@ export const customerPanelRoutes: FastifyPluginAsyncTypebox<CustomerPanelOptions
       const url = customerUrl(customer.id);
       // Pessoa que saiu da Equipe com a tela aberta: a lista nova já não a traz.
       if (memberId !== null && !UUID.test(memberId)) return reply.redirect(url, 303);
-      const result = await reassignCustomer(db, customer.id, memberId, new Date());
+      const result = await reassignCustomer(
+        db,
+        customer.id,
+        memberId,
+        new Date(),
+        catalogActorOf(request).userId,
+      );
       if (result === "not-found") return hidden(request, reply);
       if (result === "invalid-member") return reply.redirect(url, 303);
       request.log.info("clientes: responsável trocado");

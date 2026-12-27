@@ -44,6 +44,7 @@ import {
   users,
   visits,
 } from "../db/schema.js";
+import { insertEntry } from "../history/entries.js";
 import { recordMonths, retentionCutoff, retentionInForce } from "../retention/settings.js";
 import type { Transaction } from "../site/team.js";
 import {
@@ -97,6 +98,8 @@ export const activeGuestName = (now: Date): SQL<string | null> =>
 export interface VisitSummary {
   id: string;
   startsAt: Date;
+  /** Quando foi marcada ou pedida no site. */
+  createdAt: Date;
   status: VisitStatus;
   propertyId: string;
   propertyTitle: string;
@@ -122,6 +125,7 @@ export interface VisitSummary {
 const summaryColumns = (now: Date) => ({
   id: visits.id,
   startsAt: visits.startsAt,
+  createdAt: visits.createdAt,
   status: visits.status,
   propertyId: properties.id,
   propertyTitle: properties.title,
@@ -187,6 +191,19 @@ export async function listCustomerVisits(
         accessFilter(actor),
       ),
     )
+    .orderBy(desc(visits.startsAt), desc(visits.id));
+  return rows.map(toSummary);
+}
+
+/** Visitas de um contato que o ator já podia ver (#498), das mais recentes às mais antigas. */
+export async function listContactVisits(
+  db: Database,
+  actor: CatalogActor,
+  contactId: string,
+  now: Date = new Date(),
+): Promise<VisitSummary[]> {
+  const rows = await baseQuery(db, now)
+    .where(and(eq(visits.contactId, contactId), accessFilter(actor)))
     .orderBy(desc(visits.startsAt), desc(visits.id));
   return rows.map(toSummary);
 }
@@ -483,7 +500,12 @@ export async function checkVisitDraft(
  * A visita combinada adianta o contato à etapa "Visita marcada" (#170), se ela
  * está ativa no funil dele e ainda não ficou para trás (visitAdvances, #491).
  */
-async function markScheduled(tx: Transaction, contactId: string | null, now: Date): Promise<void> {
+async function markScheduled(
+  tx: Transaction,
+  contactId: string | null,
+  authorUserId: string | null,
+  now: Date,
+): Promise<void> {
   if (contactId === null) return;
   const contact = await lockContactStage(tx, contactId);
   if (!contact) return;
@@ -492,6 +514,8 @@ async function markScheduled(tx: Transaction, contactId: string | null, now: Dat
     .update(contacts)
     .set({ status: "visit_scheduled", updatedAt: now, stageChangedAt: now })
     .where(eq(contacts.id, contactId));
+  const entry = { kind: "stage", stage: "visit_scheduled" } as const;
+  await insertEntry(tx, { contactId }, entry, authorUserId, now);
 }
 
 /**
@@ -520,7 +544,7 @@ export async function createVisit(
       createdAt: now,
       updatedAt: now,
     });
-    await markScheduled(tx, draft.contactId, now);
+    await markScheduled(tx, draft.contactId, actor.userId, now);
   });
   return id;
 }
@@ -546,6 +570,7 @@ export async function rescheduleVisit(
   current: VisitSummary,
   { draft, durationMinutes }: CheckedVisit,
   now: Date = new Date(),
+  authorUserId: string | null = null,
 ): Promise<number> {
   const moved =
     draft.startsAt.getTime() !== current.startsAt.getTime() ||
@@ -569,7 +594,7 @@ export async function rescheduleVisit(
           : {}),
       })
       .where(eq(visits.id, current.id));
-    if (proposed) await markScheduled(tx, current.contactId, now);
+    if (proposed) await markScheduled(tx, current.contactId, authorUserId, now);
   });
   return sequence;
 }
@@ -601,6 +626,7 @@ export async function confirmRequestedVisit(
   db: Database,
   current: VisitSummary,
   now: Date = new Date(),
+  authorUserId: string | null = null,
 ): Promise<ConfirmResult> {
   return db.transaction(async (tx) => {
     await lockIntake(tx);
@@ -645,7 +671,7 @@ export async function confirmRequestedVisit(
       .update(visits)
       .set({ status: "confirmed", updatedAt: now })
       .where(eq(visits.id, current.id));
-    await markScheduled(tx, current.contactId, now);
+    await markScheduled(tx, current.contactId, authorUserId, now);
     return "confirmed";
   });
 }
