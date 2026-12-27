@@ -63,6 +63,7 @@ describe("sem e-mail de envio", async () => {
     const html = await home(app, jar);
     expect(warning(html)).toContain("Você ainda não tem como entrar de novo no painel.");
     expect(warning(html)).toContain("Cadastrar a passkey deste aparelho");
+    expect(warning(html)).toContain("Não saia do painel");
     expect(html).not.toContain("cadastre este aparelho");
   });
 
