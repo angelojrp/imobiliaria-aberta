@@ -218,8 +218,16 @@ export async function restoreDemo(
   db: Database,
   storage: MediaStorage,
   now: Date,
-  files?: DemoFiles,
-  { force = false }: { force?: boolean } = {},
+  {
+    secret,
+    files,
+    force = false,
+  }: {
+    /** AUTH_SECRET: cifra a chave do link da seleção de exemplo. */
+    secret: string;
+    files?: DemoFiles;
+    force?: boolean;
+  },
 ): Promise<{ restored: boolean; at: number }> {
   const demo = files ?? (await readDemoFiles());
   const { fingerprint } = demo;
@@ -265,7 +273,7 @@ export async function restoreDemo(
     const [issue] = report.skipped;
     if (issue) throw new Error(`Pacote da demonstração: ${issue.subject}: ${issue.reason}`);
     await seedDemoProfiles(tdb, now);
-    await seedDemoPanel(tdb, now);
+    await seedDemoPanel(tdb, now, secret);
     const value = JSON.stringify({ at: now.getTime(), fingerprint } satisfies Marker);
     await tx
       .insert(appSettings)
@@ -310,11 +318,13 @@ export function createDemoRestorer({
   db,
   storage,
   log,
+  secret,
   now = () => new Date(),
 }: {
   db: Database;
   storage: MediaStorage;
   log: FastifyBaseLogger;
+  secret: string;
   now?: () => Date;
 }): DemoRestorer {
   let restoredAt = 0;
@@ -326,16 +336,14 @@ export function createDemoRestorer({
   async function run(force = false): Promise<void> {
     files ??= readDemoFiles();
     const current = now();
-    const { restored, at } = await restoreDemo(
-      db,
-      storage,
-      current,
-      await files.catch((error) => {
+    const { restored, at } = await restoreDemo(db, storage, current, {
+      secret,
+      files: await files.catch((error) => {
         files = undefined;
         throw error;
       }),
-      { force },
-    );
+      force,
+    });
     restoredAt = at;
     checkAt = Math.min(at + RESTORE_INTERVAL_MS, current.getTime() + MARKER_CHECK_MS);
     if (restored) log.info("Demonstração: dados fictícios restaurados.");
