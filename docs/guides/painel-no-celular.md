@@ -29,7 +29,7 @@ Quando chega um contato pelo site, o celular mostra uma notificação, mesmo com
 
 Com um integrador de redes sociais ligado, o dono recebe também um aviso quando uma postagem espera a aprovação dele, não sai ou precisa ser conferida. O toque abre a postagem no painel ([ADR-028](../adr/adr-028-postagem-nas-redes-por-integrador.md)).
 
-Quando um imóvel é publicado pela primeira vez e combina com o que há em **Clientes procurando**, quem as cadastrou recebe um aviso como "1 imóvel novo combina com 3 procuras de clientes", com o título do anúncio e sem dados de cliente. O toque abre a lista das procuras, para enviar o link ou copiar a mensagem ([ADR-013](../adr/adr-013-demandas-de-compra-ou-aluguel.md#6-imóvel-compatível-492)).
+Quando um imóvel é publicado pela primeira vez e combina com alguma procura de **Clientes procurando**, quem a cadastrou recebe um aviso como "1 imóvel novo combina com 3 procuras de clientes", com o título do anúncio e sem dados de cliente. O toque abre a lista das procuras, para enviar o link ou copiar a mensagem ([ADR-013](../adr/adr-013-demandas-de-compra-ou-aluguel.md#6-imóvel-compatível-492)).
 
 As suas tarefas também geram um lembrete, com o horário e o imóvel, sem o que fazer nem dados do cliente. O toque abre a tarefa. O lembrete sai no primeiro acesso ao site, de qualquer pessoa, depois da hora marcada. Por isso, **num site com poucos acessos ele pode atrasar**, a não ser que o dono ligue as [tarefas agendadas](scheduled-tasks.md). A tarefa vencida aparece no Início do painel de qualquer jeito. O mesmo lembrete vai por e-mail, e cada pessoa o desliga em **Minha conta › Lembretes de tarefas** ([ADR-011](../adr/adr-011-dados-pessoais-de-terceiros.md#emenda--tarefas-do-atendimento-499)).
 

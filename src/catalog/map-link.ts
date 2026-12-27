@@ -82,17 +82,33 @@ function fromGoogle(url: URL): Pair | null {
 }
 
 function fromOpenStreetMap(url: URL): Pair | null {
-  const latitude = url.searchParams.get("mlat");
-  const longitude = url.searchParams.get("mlon");
+  const params = url.searchParams;
+  // Numa rota ou numa busca, o centro da tela (#map=) não é o imóvel.
+  if (url.pathname.startsWith("/directions")) {
+    // to=lat,lon ou, nos links antigos, route=origem;destino.
+    return pairOf(params.has("to") ? params.get("to") : params.get("route")?.split(";")[1]);
+  }
+  if (url.pathname.startsWith("/search")) return fromParams(params, "query");
+  const latitude = params.get("mlat");
+  const longitude = params.get("mlon");
   if (latitude && longitude) return pairOf(`${latitude},${longitude}`);
   const view = url.hash.match(new RegExp(String.raw`map=\d+(?:\.\d+)?/(${NUMBER})/(${NUMBER})`));
   return view?.[1] && view[2] ? [view[1], view[2]] : null;
 }
 
 function fromBing(url: URL): Pair | null {
-  const point = url.searchParams.get("sp")?.match(new RegExp(`^point\\.(${NUMBER})_(${NUMBER})`));
-  if (point?.[1] && point[2]) return [point[1], point[2]];
-  return pairOf(url.searchParams.get("cp")?.replace("~", ","));
+  const params = url.searchParams;
+  const pointOf = (value: string | null | undefined, kind: "point" | "pos"): Pair | null => {
+    const point = value?.match(new RegExp(`^${kind}\\.(${NUMBER})_(${NUMBER})`));
+    return point?.[1] && point[2] ? [point[1], point[2]] : null;
+  };
+  // Numa rota ou numa busca, o centro da tela (cp) não é o imóvel.
+  const route = params.get("rtp");
+  if (route !== null) return pointOf(route.split("~")[1], "pos");
+  const point = pointOf(params.get("sp"), "point");
+  if (point) return point;
+  if (params.has("q") || params.has("where1")) return fromParams(params, "q", "where1");
+  return pairOf(params.get("cp")?.replace("~", ","));
 }
 
 function isShortLink(host: string, path: string): boolean {
@@ -109,10 +125,11 @@ function fromWebUrl(url: URL): Pair | null | "short" {
   if (isShortLink(host, url.pathname)) return "short";
   if (GOOGLE_HOST.test(host)) return fromGoogle(url);
   if (host === "maps.apple.com" || host === "maps.apple") {
-    // Numa rota, ll e sll são o centro da tela: vale só o destino.
+    // Numa rota, ll é o centro da tela: vale só o destino. O sll é sempre o centro
+    // da busca, nunca o lugar.
     return url.searchParams.has("daddr")
       ? fromParams(url.searchParams, "daddr")
-      : fromParams(url.searchParams, "coordinate", "ll", "q", "sll");
+      : fromParams(url.searchParams, "coordinate", "ll", "q");
   }
   if (host === "openstreetmap.org" || host === "osm.org") return fromOpenStreetMap(url);
   if (host === "waze.com" || host === "ul.waze.com") {
