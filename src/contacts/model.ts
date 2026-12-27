@@ -66,7 +66,8 @@ export const CONTACT_PERIOD_LABELS: Record<ContactPeriod, string> = {
 /**
  * Etapa do contato no funil (#170), da chegada ao fechamento. O código
  * "closed" já existia na #166 (então "Encerrado"): hoje é o negócio fechado, e
- * o contato que não deu em nada vai para "lost", sempre com o motivo.
+ * o contato que não deu em nada vai para "lost", sempre com o motivo. Estas são
+ * as etapas iniciais: o dono muda as do meio em cada funil (#491, funnels.ts).
  */
 export const CONTACT_STATUSES = [
   "new",
@@ -76,9 +77,11 @@ export const CONTACT_STATUSES = [
   "closed",
   "lost",
 ] as const;
-export type ContactStatus = (typeof CONTACT_STATUSES)[number];
+/** Etapa criada pelo dono (#491): "s_" e 8 dígitos hexadecimais. */
+export type CustomStage = `s_${string}`;
+export type ContactStatus = (typeof CONTACT_STATUSES)[number] | CustomStage;
 
-export const CONTACT_STATUS_LABELS: Record<ContactStatus, string> = {
+export const CONTACT_STATUS_LABELS: Record<(typeof CONTACT_STATUSES)[number], string> = {
   new: "Novo",
   talking: "Em conversa",
   visit_scheduled: "Visita marcada",
@@ -87,39 +90,28 @@ export const CONTACT_STATUS_LABELS: Record<ContactStatus, string> = {
   lost: "Perdido",
 };
 
-/** Etapas em que o atendimento segue aberto. */
-export const OPEN_CONTACT_STATUSES: readonly ContactStatus[] = [
-  "new",
-  "talking",
-  "visit_scheduled",
-  "proposal",
-];
-
-/** Etapas que encerram o atendimento e iniciam o prazo de guarda (ADR-011 §3). */
+/**
+ * Etapas que encerram o atendimento e iniciam o prazo de guarda (ADR-011 §3).
+ * Qualquer outra, inclusive a criada ou desativada pelo dono, é atendimento aberto.
+ */
 export const ENDED_CONTACT_STATUSES: readonly ContactStatus[] = ["closed", "lost"];
 
-/** Motivo da perda (#170): obrigatório ao marcar o contato como perdido. */
+/**
+ * Motivo da perda (#170): obrigatório ao marcar o contato como perdido. Estes
+ * são os iniciais; o dono muda a lista (#491, funnels.ts).
+ */
 export const LOST_REASONS = ["price", "sold", "gave_up", "other_broker", "no_reply"] as const;
-export type LostReason = (typeof LOST_REASONS)[number];
+/** Motivo criado pelo dono (#491): "r_" e 8 dígitos hexadecimais. */
+export type CustomReason = `r_${string}`;
+export type LostReason = (typeof LOST_REASONS)[number] | CustomReason;
 
-export const LOST_REASON_LABELS: Record<LostReason, string> = {
+export const LOST_REASON_LABELS: Record<(typeof LOST_REASONS)[number], string> = {
   price: "Preço",
   sold: "Imóvel vendido",
   gave_up: "Desistiu",
   other_broker: "Comprou com outro",
   no_reply: "Sem retorno",
 };
-
-/** Rótulo do motivo: quem quer anunciar (#210) fecha com outro corretor, não compra. */
-export function lostReasonLabel(reason: LostReason, kind: ContactKind): string {
-  return kind === "owner" && reason === "other_broker"
-    ? "Fechou com outro corretor"
-    : LOST_REASON_LABELS[reason];
-}
-
-export function isLostReason(value: string): value is LostReason {
-  return (LOST_REASONS as readonly string[]).includes(value);
-}
 
 /** Valores do formulário público (em português) para os códigos do banco. */
 const KIND_VALUES: Record<string, ListingContactKind> = { visita: "visit", informacao: "info" };
@@ -137,10 +129,6 @@ export const PERIOD_FORM_VALUES: Record<ContactPeriod, string> = {
   afternoon: "tarde",
   saturday: "sabado",
 };
-
-export function isContactStatus(value: string): value is ContactStatus {
-  return (CONTACT_STATUSES as readonly string[]).includes(value);
-}
 
 /** Orientação junto de todo campo de texto livre (ADR-011 §1). */
 export const FREE_TEXT_GUIDANCE =

@@ -49,6 +49,7 @@ import {
 } from "../catalog/neighborhoods.js";
 import { MAX_PHOTO_BYTES, MAX_PHOTOS_PER_PROPERTY } from "../catalog/photos.js";
 import { type City, findCity, listStates } from "../catalog/places.js";
+import { type ContactList, FUNNEL_LABELS, importContactList } from "../contacts/funnels.js";
 import type { Database } from "../db/client.js";
 import {
   demands,
@@ -97,6 +98,7 @@ import {
   DATA_ENTRY,
   EXPORT_MAJOR,
   ExportAttribute,
+  ExportContactList,
   ExportDemand,
   ExportEnvelope,
   type ExportImage,
@@ -166,6 +168,8 @@ export interface ImportReport {
   /** Versões dos termos publicadas pelo dono (#482), desde a versão 1.6 do formato. */
   terms: { added: number; existing: number; inForce: number };
   messageTemplates: { added: number; existing: number };
+  /** Funis e motivos da perda (#491), desde a versão 1.9 do formato. */
+  contactLists: { added: number; existing: number };
   offers: number;
   photos: number;
   skipped: ImportIssue[];
@@ -283,6 +287,7 @@ class Importer {
     demands: { added: 0, existing: 0 },
     terms: { added: 0, existing: 0, inForce: 0 },
     messageTemplates: { added: 0, existing: 0 },
+    contactLists: { added: 0, existing: 0 },
     offers: 0,
     photos: 0,
     skipped: [],
@@ -446,6 +451,31 @@ class Importer {
       }
       const added = await importTemplate(this.db, template.memberId, template.situation, body);
       this.report.messageTemplates[added ? "added" : "existing"]++;
+    }
+  }
+
+  /** Etapas e motivos da perda (#491): a lista que o dono já mudou aqui não é trocada. */
+  async contactLists(records: unknown[]): Promise<void> {
+    const names: Record<ContactList, string> = {
+      sale: `Etapas de ${FUNNEL_LABELS.sale}`,
+      rent: `Etapas de ${FUNNEL_LABELS.rent}`,
+      owner: `Etapas de ${FUNNEL_LABELS.owner}`,
+      lost_reason: "Motivos de perda",
+    };
+    for (const [index, raw] of records.entries()) {
+      const record = checked(ExportContactList, raw) as ExportContactList | null;
+      if (!record) {
+        this.skip(`Lista de etapas nº ${index + 1}`, "dados fora do formato.");
+        continue;
+      }
+      const result = await importContactList(this.db, record.list, record.items);
+      if (typeof result === "object") this.skip(names[record.list], result.error);
+      else {
+        this.report.contactLists[result]++;
+        if (result === "existing") {
+          this.skip(names[record.list], "já foram mudadas neste site; não foram alteradas.");
+        }
+      }
     }
   }
 
@@ -1137,6 +1167,7 @@ export async function importPackage(
   await importer.demands(data.demands ?? []);
   await importer.terms(data.terms ?? []);
   await importer.messageTemplates(data.messageTemplates ?? []);
+  await importer.contactLists(data.contactLists ?? []);
   // Bairros que não casaram ficaram como texto: a lista os cria e liga.
   await linkLegacyNeighborhoods(db);
   // Os imóveis importados guardam as datas do pacote, que a marca d'água do

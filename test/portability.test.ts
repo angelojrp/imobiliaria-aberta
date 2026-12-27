@@ -16,6 +16,7 @@ import type { PropertyInput } from "../src/catalog/forms.js";
 import { noConditions } from "../src/catalog/model.js";
 import { addOldSlugs, currentNeighborhoodSlug } from "../src/catalog/neighborhoods.js";
 import { addPhotos, listPhotos } from "../src/catalog/photos.js";
+import { editContactList, listStoredContactLists } from "../src/contacts/funnels.js";
 import {
   appSettings,
   demands,
@@ -370,6 +371,10 @@ describe("exportação e importação dos dados do site", async () => {
     // Modelos de mensagem (#494): o do site e o de uma pessoa da Equipe.
     await importTemplate(db, null, "follow_up", "Oi, {nome}!");
     await importTemplate(db, seeded.memberId, "after_visit", "E aí, {nome}?");
+    // Etapas de um funil e motivos de perda mudados pelo dono (#491).
+    await editContactList(db, "rent", { action: "add", label: "Análise de crédito" });
+    await editContactList(db, "lost_reason", { action: "disable", code: "sold" });
+    const lists = await listStoredContactLists(db);
     const sourceJar = await loginWithLink(source.app, source.mailer, users.owner.email);
     const response = await exportFrom(sourceJar);
     expect(response.headers["content-type"]).toBe("application/zip");
@@ -387,7 +392,7 @@ describe("exportação e importação dos dados do site", async () => {
     expect(Value.Check(ExportData, data)).toBe(true);
     expect(manifest).toMatchObject({
       format: EXPORT_FORMAT,
-      version: "1.8",
+      version: "1.9",
       siteName: "Imobiliária Exemplo",
       counts: {
         properties: 2,
@@ -399,6 +404,7 @@ describe("exportação e importação dos dados do site", async () => {
         demands: 2,
         terms: 7,
         messageTemplates: 2,
+        contactLists: 2,
       },
     });
     expect([...zip.entries.keys()].filter((name) => name.startsWith("media/"))).toHaveLength(4);
@@ -441,6 +447,8 @@ describe("exportação e importação dos dados do site", async () => {
       { situation: "follow_up", memberId: null, text: "Oi, {nome}!" },
       { situation: "after_visit", memberId: seeded.memberId, text: "E aí, {nome}?" },
     ]);
+    expect(lists.map((item) => item.list)).toEqual(["rent", "lost_reason"]);
+    expect(await listStoredContactLists(db)).toEqual(lists);
     expect(member?.photoKey && (await targetStorage.get(member.photoKey))).toBeTruthy();
 
     const property = await findProperty(db, seeded.propertyId);

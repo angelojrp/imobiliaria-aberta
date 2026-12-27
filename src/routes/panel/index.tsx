@@ -80,6 +80,7 @@ import { demandPanelRoutes } from "./demands.js";
 import { destinationPanelRoutes } from "./destinations.js";
 import { distributionPanelRoutes } from "./distribution.js";
 import { emailPanelRoutes } from "./email.js";
+import { FUNNELS_PATH, funnelPanelRoutes } from "./funnels.js";
 import { googlePanelRoutes } from "./google.js";
 import { installStatsPanelRoutes } from "./install-stats.js";
 import { messagePanelRoutes } from "./messages.js";
@@ -599,6 +600,11 @@ export async function panelRoutes(app: FastifyInstance, opts: PanelOptions): Pro
     db,
     site,
     prefix: TERMS_PATH.slice("/painel".length),
+  });
+  await app.register(funnelPanelRoutes, {
+    db,
+    site,
+    prefix: FUNNELS_PATH.slice("/painel".length),
   });
   await app.register(emailPanelRoutes, { db, site, email, prefix: "/email" });
   await app.register(socialPanelRoutes, {

@@ -1,6 +1,7 @@
 import { asc } from "drizzle-orm";
 import { listAttributes } from "../catalog/catalog.js";
 import { trimDecimal } from "../catalog/model.js";
+import { listStoredContactLists } from "../contacts/funnels.js";
 import type { Database } from "../db/client.js";
 import {
   demands,
@@ -87,6 +88,7 @@ async function loadSnapshot(db: Database) {
     demandRows,
     termRows,
     templateRows: await listStoredTemplates(db),
+    contactLists: await listStoredContactLists(db),
   };
 }
 
@@ -268,6 +270,7 @@ function buildData(snapshot: Snapshot, present: Set<string>): ExportData {
       }),
     ),
     messageTemplates: snapshot.templateRows,
+    contactLists: snapshot.contactLists,
     demands: snapshot.demandRows.map((demand) => ({
       id: demand.id,
       purpose: demand.purpose,
@@ -317,6 +320,7 @@ function manifestOf(data: ExportData, now: Date): ExportManifest {
       demands: data.demands?.length ?? 0,
       terms: data.terms?.length ?? 0,
       messageTemplates: data.messageTemplates?.length ?? 0,
+      contactLists: data.contactLists?.length ?? 0,
     },
   };
 }

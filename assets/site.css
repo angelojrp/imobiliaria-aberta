@@ -4256,6 +4256,31 @@ a.stage:hover {
 span.stage {
   cursor: default;
 }
+/* Edição das etapas e dos motivos (#491): o nome e o botão na mesma linha. */
+.prop-row.funnel-row {
+  grid-template-columns: minmax(0, 1fr);
+}
+.funnel-name {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  max-width: 480px;
+}
+.funnel-name .input {
+  flex: 1;
+  min-width: 0;
+}
+.funnel-name .btn {
+  flex: none;
+}
+@media (min-width: 900px) {
+  .prop-row.funnel-row {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+  .prop-row.funnel-row .acts {
+    grid-column: 2;
+  }
+}
 /* Etapas dos contatos (#170) */
 .month-summary {
   display: grid;

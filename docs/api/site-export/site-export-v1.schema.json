@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "title": "Exportação da Imobiliária Aberta 1.8",
+  "title": "Exportação da Imobiliária Aberta 1.9",
   "description": "Pacote ZIP com manifest.json (Manifest), data.json (Data) e media/<chave> com as imagens. Gerado por npm run export:schema a partir de src/portability/format.ts.",
   "$defs": {
     "Manifest": {
@@ -86,6 +86,11 @@
               "type": "integer",
               "minimum": 0,
               "description": "Modelos de mensagem (desde a versão 1.8)."
+            },
+            "contactLists": {
+              "type": "integer",
+              "minimum": 0,
+              "description": "Funis e lista de motivos mudados (desde a versão 1.9)."
             }
           },
           "additionalProperties": false
@@ -1410,6 +1415,45 @@
             "description": "Modelo de mensagem do WhatsApp mudado no painel (#494), desde a versão 1.8. Os iniciais não vão no pacote."
           },
           "description": "Desde a versão 1.8."
+        },
+        "contactLists": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["list", "items"],
+            "properties": {
+              "list": {
+                "enum": ["sale", "rent", "owner", "lost_reason"],
+                "description": "sale (etapas do funil de venda), rent (locação, com a temporada), owner (captação) ou lost_reason (motivos da perda, dos três funis)."
+              },
+              "items": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "required": ["code", "label", "active"],
+                  "properties": {
+                    "code": {
+                      "type": "string",
+                      "description": "Código, que não muda com o nome: o de uma etapa ou motivo inicial (talking, visit_scheduled, proposal; price, sold, gave_up, other_broker, no_reply) ou o criado pelo dono (s_ ou r_ e 8 dígitos hexadecimais)."
+                    },
+                    "label": {
+                      "type": "string",
+                      "description": "Nome mostrado no painel."
+                    },
+                    "active": {
+                      "type": "boolean",
+                      "description": "false: desativado, fora das escolhas novas."
+                    }
+                  },
+                  "additionalProperties": false
+                },
+                "description": "Na ordem do painel. As etapas fixas (new, closed e lost) não vão: são iguais em todo site."
+              }
+            },
+            "additionalProperties": false,
+            "description": "Etapas de um funil ou motivos da perda mudados pelo dono (#491), desde a versão 1.9. A lista que segue a inicial não vai no pacote."
+          },
+          "description": "Desde a versão 1.9."
         }
       },
       "additionalProperties": false,

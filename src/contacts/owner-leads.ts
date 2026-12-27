@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { and, desc, eq, gte, inArray, isNull } from "drizzle-orm";
+import { and, desc, eq, gte, isNull, notInArray } from "drizzle-orm";
 import { type CatalogActor, canManageProperty, findPropertyOwnership } from "../catalog/access.js";
 import { insertOffer, insertProperty } from "../catalog/catalog.js";
 import type { OfferInput } from "../catalog/forms.js";
@@ -17,7 +17,7 @@ import {
   type SavedContact,
 } from "./contacts.js";
 import { chooseAssignee, lockIntake } from "./distribution.js";
-import { OPEN_CONTACT_STATUSES } from "./model.js";
+import { ENDED_CONTACT_STATUSES } from "./model.js";
 import { draftTitle, type OwnerLeadRequest, ownerNotes } from "./owner-lead.js";
 
 /**
@@ -56,7 +56,7 @@ export async function saveOwnerLead(
           eq(contacts.phone, request.phone),
           request.email === null ? isNull(contacts.email) : eq(contacts.email, request.email),
           isNull(contacts.anonymizedAt),
-          inArray(contacts.status, [...OPEN_CONTACT_STATUSES]),
+          notInArray(contacts.status, [...ENDED_CONTACT_STATUSES]),
           gte(contacts.createdAt, new Date(now.getTime() - REPEAT_WINDOW_MS)),
           eq(ownerLeads.propertyType, request.propertyType),
           eq(ownerLeads.cityCode, request.city.ibgeCode),

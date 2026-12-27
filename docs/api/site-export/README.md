@@ -9,14 +9,14 @@ Um arquivo `.zip` (sem ZIP64, métodos "armazenado" ou "deflate") com:
 | Entrada | Conteúdo |
 | --- | --- |
 | `manifest.json` | `format` (`imobiliaria-aberta/site-export`; a importação também aceita o anterior à [#327](../../adr/adr-015-identidade-do-projeto.md#troca-dos-identificadores-antigos-327), `open-real-estate/site-export`, e uma instalação anterior à #327 não reconhece o novo), `version` (`MAJOR.MINOR`), `appVersion`, `exportedAt`, `siteName` e as contagens (`$defs.Manifest`). |
-| `data.json` | `site`, `team`, `neighborhoods`, `attributes`, `properties`, desde a 1.1, `demands`, desde a 1.6, `terms` e, desde a 1.8, `messageTemplates` (`$defs.Data`). |
+| `data.json` | `site`, `team`, `neighborhoods`, `attributes`, `properties`, desde a 1.1, `demands`, desde a 1.6, `terms`, desde a 1.8, `messageTemplates` e, desde a 1.9, `contactLists` (`$defs.Data`). |
 | `media/<uuid>.<jpg\|png\|webp>` | Arquivo original de cada imagem citada em `data.json` pelo campo `file`. |
 
 Os nomes seguem o modelo do projeto, com os mesmos códigos do [feed do marketplace](../README.md) (`sale`, `rent`, `house`, `published`...). Preços em centavos de real; datas em ISO 8601 (UTC); coordenadas em graus decimais, como texto.
 
 ## O que vai e o que fica
 
-Vai: identidade do site com as imagens, equipe (sem a ligação com acessos), bairros, campos adicionais, imóveis com a localização completa e, desde a 1.2, os links de vídeo e tour, ofertas (inclusive rascunhos e retiradas) com custos, condições e escolhas de divulgação (nos marketplaces e portais, só o [ponto de partida](#divulgação-nos-marketplaces-e-portais)), valores dos campos, fotos na ordem da galeria, desde a 1.1, as demandas de compra ou aluguel ([ADR-013](../../adr/adr-013-demandas-de-compra-ou-aluguel.md)) com o nome e o contato do cliente e, desde a 1.6, os [termos](#termos). Desde a 1.8, vão os modelos de mensagem do WhatsApp mudados no painel, do site e das pessoas da equipe (#494); os modelos iniciais não vão.
+Vai: identidade do site com as imagens, equipe (sem a ligação com acessos), bairros, campos adicionais, imóveis com a localização completa e, desde a 1.2, os links de vídeo e tour, ofertas (inclusive rascunhos e retiradas) com custos, condições e escolhas de divulgação (nos marketplaces e portais, só o [ponto de partida](#divulgação-nos-marketplaces-e-portais)), valores dos campos, fotos na ordem da galeria, desde a 1.1, as demandas de compra ou aluguel ([ADR-013](../../adr/adr-013-demandas-de-compra-ou-aluguel.md)) com o nome e o contato do cliente e, desde a 1.6, os [termos](#termos). Desde a 1.8, vão os modelos de mensagem do WhatsApp mudados no painel, do site e das pessoas da equipe (#494); os modelos iniciais não vão. Desde a 1.9, vão as [etapas do atendimento](#etapas-do-atendimento) e os motivos de perda mudados pelo dono (#491). Os contatos não vão.
 
 Fica de fora: usuários, sessões e passkeys, e-mail de envio, conexões a marketplaces e portais (endereços, chaves, tokens e a seleção de ofertas de cada um), estatísticas e preferências do resumo semanal. O pacote tem endereço exato, contatos da equipe e contatos dos clientes das demandas: guarde-o como um documento.
 
@@ -43,6 +43,17 @@ Na importação:
 - um texto que o painel recusaria (vazio, longo, sem `{prazo}` onde ele é obrigatório, com campo desconhecido ou link inseguro) e um tipo que a instalação não conhece são pulados, com o motivo no relatório;
 - um pacote sem `terms`, de uma versão anterior, entra como antes e não muda os textos do site.
 
+## Etapas do atendimento
+
+Desde a 1.9, `contactLists` leva cada lista que o dono mudou: as etapas do funil de venda (`sale`), de locação (`rent`, com a temporada) e de captação (`owner`) e os motivos de perda (`lost_reason`), estes dos três funis. Cada item tem `code`, `label` e `active`, na ordem do painel. A lista que segue a inicial não vai, e as etapas fixas (`new`, `closed` e `lost`) também não.
+
+Na importação:
+
+- a lista só entra se a do site de destino ainda for a inicial; a que o dono já mudou não é trocada;
+- um item inicial que falte no pacote entra desativado, porque o site pode ter contatos nele;
+- a lista inteira é pulada, com o motivo no relatório, se tiver código desconhecido, nome repetido ou mais itens ativos que o permitido (8 etapas por funil, contando as três fixas, e 10 motivos);
+- um pacote sem `contactLists`, de uma versão anterior, entra como antes e não muda as etapas.
+
 ## Importação
 
 - Acrescenta e não apaga nada. Imóveis, ofertas, demandas e pessoas da equipe mantêm o `id`; o que já existe é pulado. Enviar o mesmo arquivo de novo continua uma importação interrompida.
@@ -67,5 +78,6 @@ Na importação:
 | 1.6 | `terms` em `data.json` e `counts.terms` no manifest, opcionais: as versões dos textos de autorização e de privacidade (#482). |
 | 1.7 | `minBedrooms`, `minParkingSpaces` e `minArea` em cada demanda, opcionais (#492). Uma instalação anterior importa a demanda sem os mínimos. |
 | 1.8 | `messageTemplates` em `data.json` e `counts.messageTemplates` no manifest, opcionais (#494). Uma instalação anterior importa o resto. |
+| 1.9 | `contactLists` em `data.json` e `counts.contactLists` no manifest, opcionais (#491). Uma instalação anterior importa o resto. |
 
 Um campo novo e opcional sobe o MINOR; a instalação ignora os campos que não conhece. Tirar um campo ou mudar o tipo ou o sentido dele sobe o MAJOR, e a instalação mais antiga recusa o pacote.
