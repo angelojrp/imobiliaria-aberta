@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { eq, getTableName, is } from "drizzle-orm";
 import { MySqlTable } from "drizzle-orm/mysql-core";
 import type { FastifyInstance } from "fastify";
-import { afterAll, beforeEach, describe, expect, it } from "vitest";
+import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { createListing, findProperty } from "../src/catalog/catalog.js";
 import type { PropertyInput } from "../src/catalog/forms.js";
 import * as schema from "../src/db/schema.js";
@@ -13,7 +13,7 @@ import { appSettings, demands } from "../src/db/schema.js";
 import { EXPORT_EXCLUDES, EXPORT_INCLUDES, UNLISTED_TABLES } from "../src/portability/contents.js";
 import { DATA_ENTRY, ExportData } from "../src/portability/format.js";
 import { LAST_EXPORT_KEY } from "../src/portability/last-export.js";
-import { ZipReader } from "../src/portability/zip.js";
+import * as zip from "../src/portability/zip.js";
 import { identityRows } from "../src/site/settings.js";
 import { addDays, localDay } from "../src/stats/model.js";
 import {
@@ -66,6 +66,15 @@ const listed = (html: string, name: string) => {
   return [...list.matchAll(/data-item="([^"]+)"/g)].map((match) => match[1]);
 };
 
+/** Promessa resolvida de fora, para parar a resposta num ponto. */
+function signal() {
+  let resolve = () => {};
+  const promise = new Promise<void>((done) => {
+    resolve = done;
+  });
+  return { promise, resolve };
+}
+
 describe("cópia dos dados", async () => {
   const { app, db, mailer } = await createTestApp();
   let seeded: SeededUsers;
@@ -102,11 +111,12 @@ describe("cópia dos dados", async () => {
   async function exportData(jar: CookieJar): Promise<Record<string, unknown>> {
     const response = await browse(app, jar, { url: "/painel/dados/exportar" });
     expect(response.statusCode).toBe(200);
+    await app.backgroundTasks.settled();
     const path = join(mkdtempSync(join(tmpdir(), "imobiliaria-aberta-copia-")), "pacote.zip");
     writeFileSync(path, response.rawPayload);
-    const zip = await ZipReader.open(path);
-    const data = JSON.parse(String(await zip.read(DATA_ENTRY, 10_000_000)));
-    await zip.close();
+    const archive = await zip.ZipReader.open(path);
+    const data = JSON.parse(String(await archive.read(DATA_ENTRY, 10_000_000)));
+    await archive.close();
     return data;
   }
 
@@ -173,6 +183,7 @@ describe("cópia dos dados", async () => {
       url: "/painel/dados/exportar",
       headers: { cookie: jar.header() },
     });
+    await app.backgroundTasks.settled();
     expect(await storedDay()).toBeUndefined();
 
     await exportData(jar);
@@ -180,6 +191,35 @@ describe("cópia dos dados", async () => {
     expect(await storedDay()).toBe(today);
     const [year, month, day] = today.split("-");
     expect(await page()).toContain(`Última exportação: ${day}/${month}/${year}.`);
+  });
+
+  it("um download cortado, mesmo depois da última entrada, não conta como cópia", async () => {
+    const jar = await login();
+    // Conexão de verdade: o inject não simula o cliente que desliga no meio.
+    const address = await app.listen({ port: 0, host: "127.0.0.1" });
+    // Segura a resposta antes do diretório central do ZIP, que é o último pedaço.
+    const end = signal();
+    const release = signal();
+    const spy = vi.spyOn(zip, "writeZip").mockImplementation(async function* (entries) {
+      for await (const entry of entries) yield Buffer.from(entry.data);
+      end.resolve();
+      await release.promise;
+      yield Buffer.from("fim");
+    });
+    const abort = new AbortController();
+    const response = await fetch(`${address}/painel/dados/exportar`, {
+      headers: { cookie: jar.header() },
+      signal: abort.signal,
+    });
+    expect(response.status).toBe(200);
+    await end.promise;
+    abort.abort();
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    release.resolve();
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    await app.backgroundTasks.settled();
+    expect(await storedDay()).toBeUndefined();
+    spy.mockRestore();
   });
 
   it("lembra o dono sem cópia ou com mais de 30 dias, e some com a cópia nova", async () => {

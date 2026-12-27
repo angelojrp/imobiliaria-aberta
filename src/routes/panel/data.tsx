@@ -1,4 +1,4 @@
-import { Readable } from "node:stream";
+import { finished, Readable } from "node:stream";
 import type { FastifyPluginAsyncTypebox } from "@fastify/type-provider-typebox";
 import type { FastifyReply, FastifyRequest } from "fastify";
 import { Type } from "typebox";
@@ -282,15 +282,6 @@ export const dataPanelRoutes: FastifyPluginAsyncTypebox<DataPanelOptions> = asyn
     );
   }
 
-  /**
-   * O dia da cópia só é gravado depois da última entrada: um download
-   * interrompido (ou o HEAD) não conta como cópia feita.
-   */
-  async function* entries(now: Date, record: boolean) {
-    yield* exportEntries(db, storage, now);
-    if (record) await recordExport(db, now);
-  }
-
   app.get("/", async (request, reply) =>
     reply.type("text/html; charset=utf-8").send(await render(request, reply)),
   );
@@ -298,10 +289,22 @@ export const dataPanelRoutes: FastifyPluginAsyncTypebox<DataPanelOptions> = asyn
   app.get("/exportar", async (request, reply) => {
     const now = new Date();
     request.log.info("dados: exportação baixada");
+    // A cópia só conta quando a resposta saiu inteira: um download interrompido,
+    // em qualquer ponto, e o HEAD não gravam o dia (#531).
+    if (request.method === "GET") {
+      finished(reply.raw, (error) => {
+        if (error || reply.raw.statusCode !== 200) return;
+        request.server.backgroundTasks.run(() =>
+          recordExport(db, now).catch((cause) => {
+            request.log.error({ err: cause }, "dados: dia da exportação não gravado");
+          }),
+        );
+      });
+    }
     return reply
       .type("application/zip")
       .header("content-disposition", `attachment; filename="${exportFileName(now)}"`)
-      .send(Readable.from(writeZip(entries(now, request.method === "GET"), now)));
+      .send(Readable.from(writeZip(exportEntries(db, storage, now), now)));
   });
 
   // O dono dispensa o lembrete do Início por um tempo (#531).
