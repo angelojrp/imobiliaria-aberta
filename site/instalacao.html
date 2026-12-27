@@ -10,7 +10,7 @@
     <title>Instalação · Imobiliária Aberta</title>
     <meta
       name="description"
-      content="Como instalar a Imobiliária Aberta na sua hospedagem, o que contratar e como atualizar o site."
+      content="O que contratar, quanto tempo leva para instalar a Imobiliária Aberta e o que fazer depois."
     />
     <link rel="icon" href="favicon.ico" sizes="32x32" />
     <link rel="icon" href="favicon.svg" type="image/svg+xml" />
@@ -23,7 +23,7 @@
     <meta property="og:title" content="Instalação · Imobiliária Aberta" />
     <meta
       property="og:description"
-      content="Como instalar a Imobiliária Aberta na sua hospedagem, o que contratar e como atualizar o site."
+      content="O que contratar, quanto tempo leva para instalar a Imobiliária Aberta e o que fazer depois."
     />
     <meta property="og:url" content="https://angelojrp.github.io/imobiliaria-aberta/instalacao.html" />
     <meta property="og:image" content="https://angelojrp.github.io/imobiliaria-aberta/og-image.png" />
@@ -59,13 +59,110 @@
           </div>
           <p class="row center">
             <a class="btn btn-main btn-big" href="wizard/">Instalar</a
-            ><a href="#hospedagem">Ver o que contratar</a>
+            ><a href="folha-de-instalacao.html">Folha para entregar a quem vai instalar</a>
+          </p>
+          <nav class="jump" aria-label="Nesta página">
+            <a href="#hospedagem">O que preciso contratar?</a><a href="#instalador">Quanto tempo leva?</a
+            ><a href="#depois">O que faço depois?</a>
+          </nav>
+        </div>
+      </section>
+      <section class="sec alt" id="hospedagem">
+        <div class="wrap">
+          <div class="head">
+            <p class="eyebrow">Hospedagem</p>
+            <h2>O que preciso contratar?</h2>
+            <p class="lead">
+              Uma hospedagem, o serviço que mantém o seu site no ar.
+              <strong>Qualquer hospedagem compatível serve.</strong> Se quiser um endereço próprio, contrate
+              também um domínio.
+            </p>
+          </div>
+          <div class="two wide-left">
+            <div class="card">
+              <h3>A hospedagem precisa ter</h3>
+              <ul class="list">
+                <li>
+                  <svg class="i" aria-hidden="true"><use href="icons/lucide.svg#check" /></svg
+                  ><span
+                    ><strong>Suporte a este tipo de sistema.</strong> Uma hospedagem só de páginas simples não
+                    serve.</span
+                  >
+                </li>
+                <li>
+                  <svg class="i" aria-hidden="true"><use href="icons/lucide.svg#check" /></svg
+                  ><span><strong>Banco de dados</strong>, onde ficam os seus cadastros.</span>
+                </li>
+                <li>
+                  <svg class="i" aria-hidden="true"><use href="icons/lucide.svg#check" /></svg
+                  ><span
+                    ><strong>Uma pasta para as fotos</strong> que continua lá depois de cada
+                    atualização.</span
+                  >
+                </li>
+                <li>
+                  <svg class="i" aria-hidden="true"><use href="icons/lucide.svg#check" /></svg
+                  ><span><strong>HTTPS</strong>, o cadeado do navegador.</span>
+                </li>
+                <li>
+                  <svg class="i" aria-hidden="true"><use href="icons/lucide.svg#check" /></svg
+                  ><span
+                    ><strong>1 GB de memória e 10 GB de espaço</strong>, no mínimo, com cópia de segurança
+                    diária.</span
+                  >
+                </li>
+              </ul>
+              <p>Recomendado: um e-mail de envio, para o site mandar avisos e o link de acesso.</p>
+              <p><a href="para-quem-instala.html#requisitos">Ver os requisitos técnicos</a></p>
+            </div>
+            <div class="stack">
+              <div class="card">
+                <h3>Contrate no seu nome</h3>
+                <p>
+                  A conta da hospedagem e o domínio ficam no seu nome e com o seu e-mail, mesmo que outra
+                  pessoa faça a instalação.
+                </p>
+              </div>
+              <div class="card soft">
+                <h3>Não sabe se a sua serve?</h3>
+                <p>Copie e mande para o suporte da hospedagem:</p>
+                <blockquote>
+                  Quero instalar um site de imóveis. O meu plano atende aos requisitos desta página?
+                  <a href="para-quem-instala.html"
+                    >https://angelojrp.github.io/imobiliaria-aberta/para-quem-instala.html</a
+                  >
+                </blockquote>
+              </div>
+              <!-- afiliado:inicio -->
+              <div class="card">
+                <h3>Ainda não tem hospedagem?</h3>
+                <p>A Hostinger tem planos compatíveis, que funcionam com a instalação automática.</p>
+                <p>
+                  <a href="{{HOSTING_AFFILIATE_URL}}" rel="sponsored noopener">Conhecer a Hostinger</a>
+                  <span class="tag">link de afiliado</span>
+                </p>
+              </div>
+              <!-- afiliado:fim -->
+            </div>
+          </div>
+          <p class="note gap-top">
+            Trabalha numa empresa de hospedagem?
+            <a href="https://github.com/angelojrp/imobiliaria-aberta/blob/main/docs/guides/hosting-providers.md"
+              >Veja como entrar na lista do instalador</a
+            >. A lista não é paga nem é recomendação.
           </p>
         </div>
       </section>
-      <section class="sec alt" id="instalador">
+      <section class="sec" id="instalador">
         <div class="wrap">
-          <h2 class="sr">Como funciona</h2>
+          <div class="head">
+            <p class="eyebrow">Tempo</p>
+            <h2>Quanto tempo leva?</h2>
+            <p class="lead">
+              Cerca de 10 minutos na hospedagem com instalação automática. Nas outras, cerca de 30, porque
+              você faz cada etapa no painel da hospedagem.
+            </p>
+          </div>
           <ol class="steps">
             <li>
               <h3>Escolha a hospedagem</h3>
@@ -106,7 +203,7 @@
               </ul>
               <!-- afiliado:inicio -->
               <p>
-                Disponível hoje na Hostinger, nos planos com Node.js.
+                Disponível hoje na Hostinger, nos planos de hospedagem de aplicações web.
                 <a href="{{HOSTING_AFFILIATE_URL}}" rel="sponsored noopener">Conhecer a Hostinger</a>
                 <span class="tag">link de afiliado</span>
               </p>
@@ -135,173 +232,101 @@
               </ul>
             </div>
           </div>
+          <div class="card soft gap-top">
+            <h3>Não vai instalar sozinho?</h3>
+            <p>
+              Peça a alguém de confiança ou contrate um profissional. Entregue a essa pessoa a
+              <a href="folha-de-instalacao.html">folha de uma página</a>, para imprimir ou enviar, com o que
+              ela precisa fazer e o que entrega a você no fim. Os detalhes técnicos estão em
+              <a href="para-quem-instala.html">Para quem vai instalar</a>.
+            </p>
+          </div>
         </div>
       </section>
-      <section class="sec" id="seguranca">
+      <section class="sec alt" id="depois">
         <div class="wrap">
           <div class="head">
-            <p class="eyebrow">Segurança</p>
-            <h2>Instale sem medo de estragar nada</h2>
+            <p class="eyebrow">Depois de instalar</p>
+            <h2>O que faço depois?</h2>
+            <p class="lead">Com o site no ar, o resto é no painel, pelo celular ou pelo computador.</p>
           </div>
           <ul class="grid2">
             <li class="card">
-              <svg class="i" aria-hidden="true"><use href="icons/lucide.svg#lock" /></svg>
-              <h3>A chave não fica guardada</h3>
+              <h3>Publique os imóveis</h3>
               <p>
-                Ela tem validade curta e fica só na memória da página. No fim, o instalador mostra como
-                apagá-la.
+                Confira o nome, a cor e os seus contatos. Depois, cadastre os imóveis com as fotos e publique.
               </p>
             </li>
             <li class="card">
-              <svg class="i" aria-hidden="true"><use href="icons/lucide.svg#code" /></svg>
-              <h3>Nada passa pelo projeto</h3>
+              <h3>Guarde uma cópia dos dados</h3>
               <p>
-                O instalador roda no seu navegador, gera as senhas ali mesmo e fala direto com a sua
-                hospedagem.
+                De tempos em tempos, baixe o arquivo em Configurações, Exportar e importar. Os contatos
+                recebidos não vão nele: para esses, confira a cópia diária da hospedagem.
+              </p>
+            </li>
+            <li class="card" id="atualizacoes">
+              <h3>Atualize quando o painel avisar</h3>
+              <p>
+                O painel avisa quando há versão nova e destaca as correções de segurança. O mesmo instalador
+                ajuda a atualizar. Se a versão nova mudou o banco de dados, só dá para voltar atrás com a
+                cópia de segurança.
               </p>
             </li>
             <li class="card">
-              <svg class="i" aria-hidden="true"><use href="icons/lucide.svg#house" /></svg>
-              <h3>Os seus outros sites ficam como estão</h3>
+              <h3>Cuide dos acessos</h3>
               <p>
-                O instalador não apaga nem substitui um site que já existe. O "desfazer" remove só o que ele
-                criou.
+                Convide a equipe em Configurações, Equipe e usuários, e retire o acesso de quem não precisa
+                mais dele.
               </p>
-            </li>
-            <li class="card">
-              <svg class="i" aria-hidden="true"><use href="icons/lucide.svg#resume" /></svg>
-              <h3>Retoma de onde parou</h3>
-              <p>Uma falha no meio não obriga você a recomeçar.</p>
             </li>
           </ul>
-        </div>
-      </section>
-      <section class="sec alt" id="hospedagem">
-        <div class="wrap">
-          <div class="head">
-            <p class="eyebrow">Hospedagem</p>
-            <h2>O que contratar</h2>
-            <p class="lead">
-              Hospedagem é o serviço que mantém o seu site no ar.
-              <strong>Qualquer hospedagem compatível serve.</strong>
-            </p>
-          </div>
-          <div class="two wide-left">
-            <div class="card">
-              <h3>A hospedagem precisa ter</h3>
-              <ul class="list">
-                <li>
-                  <svg class="i" aria-hidden="true"><use href="icons/lucide.svg#check" /></svg
-                  ><span
-                    ><strong>Aplicações Node.js</strong>, versão 22.12 ou mais nova, com publicação por
-                    arquivo ZIP ou Git. É o que faz o sistema rodar.</span
-                  >
-                </li>
-                <li>
-                  <svg class="i" aria-hidden="true"><use href="icons/lucide.svg#check" /></svg
-                  ><span
-                    ><strong>Banco de dados</strong> MySQL 8.4 ou MariaDB 11.4, ou mais novo, no mesmo
-                    servidor do site. É onde ficam os seus cadastros.</span
-                  >
-                </li>
-                <li>
-                  <svg class="i" aria-hidden="true"><use href="icons/lucide.svg#check" /></svg
-                  ><span
-                    ><strong>Variáveis de ambiente</strong> no painel. É onde fica a configuração do
-                    site.</span
-                  >
-                </li>
-                <li>
-                  <svg class="i" aria-hidden="true"><use href="icons/lucide.svg#check" /></svg
-                  ><span
-                    ><strong>Uma pasta para as fotos</strong> fora da área de publicação, para elas
-                    continuarem lá depois de cada atualização.</span
-                  >
-                </li>
-                <li>
-                  <svg class="i" aria-hidden="true"><use href="icons/lucide.svg#check" /></svg
-                  ><span><strong>HTTPS</strong>, o cadeado do navegador.</span>
-                </li>
-                <li>
-                  <svg class="i" aria-hidden="true"><use href="icons/lucide.svg#check" /></svg
-                  ><span
-                    ><strong>1 GB de memória e 10 GB de espaço</strong>, no mínimo, com cópia de segurança
-                    diária.</span
-                  >
-                </li>
-              </ul>
-              <p>
-                Recomendado: um e-mail de envio (SMTP).
-                <a href="https://github.com/angelojrp/imobiliaria-aberta#requisitos-de-hospedagem"
-                  >Ver os requisitos completos</a
+          <div class="card gap-top" id="conferir">
+            <h3>Outra pessoa instalou? Confira ao receber o site</h3>
+            <ul class="list">
+              <li>
+                <svg class="i" aria-hidden="true"><use href="icons/lucide.svg#check" /></svg
+                ><span>A conta da hospedagem e o domínio estão no seu nome e com o seu e-mail.</span>
+              </li>
+              <li>
+                <svg class="i" aria-hidden="true"><use href="icons/lucide.svg#check" /></svg
+                ><span>Só você sabe a senha da hospedagem. Se a passou a quem instalou, troque.</span>
+              </li>
+              <li>
+                <svg class="i" aria-hidden="true"><use href="icons/lucide.svg#check" /></svg
+                ><span>A chave de acesso criada para o instalador, se houve uma, foi apagada.</span>
+              </li>
+              <li>
+                <svg class="i" aria-hidden="true"><use href="icons/lucide.svg#check" /></svg
+                ><span>O site abre no endereço combinado, com o cadeado do navegador.</span>
+              </li>
+              <li>
+                <svg class="i" aria-hidden="true"><use href="icons/lucide.svg#check" /></svg
+                ><span
+                  >Você entra no painel (o endereço do site com /painel no fim) no seu aparelho, e o dono é
+                  você.</span
                 >
-              </p>
-            </div>
-            <div class="stack">
-              <div class="card soft">
-                <h3>Não sabe se a sua serve?</h3>
-                <p>Copie e mande para o suporte da hospedagem:</p>
-                <blockquote>
-                  Meu plano roda aplicações Node.js 22.12 ou mais novo, com variáveis de ambiente, banco MySQL
-                  8.4 ou MariaDB 11.4 no mesmo servidor e uma pasta de arquivos fora da área de publicação?
-                </blockquote>
-              </div>
-              <!-- afiliado:inicio -->
-              <div class="card">
-                <h3>Ainda não tem hospedagem?</h3>
-                <p>A Hostinger tem planos com Node.js e funciona com a instalação automática.</p>
-                <p>
-                  <a href="{{HOSTING_AFFILIATE_URL}}" rel="sponsored noopener">Conhecer a Hostinger</a>
-                  <span class="tag">link de afiliado</span>
-                </p>
-              </div>
-              <!-- afiliado:fim -->
-            </div>
+              </li>
+              <li>
+                <svg class="i" aria-hidden="true"><use href="icons/lucide.svg#check" /></svg
+                ><span>Em Configurações, Equipe e usuários, só aparece quem você conhece.</span>
+              </li>
+              <li>
+                <svg class="i" aria-hidden="true"><use href="icons/lucide.svg#check" /></svg
+                ><span
+                  >O e-mail de teste chegou (Configurações, E-mails e avisos), ou você sabe que o site está
+                  sem e-mail de envio.</span
+                >
+              </li>
+              <li>
+                <svg class="i" aria-hidden="true"><use href="icons/lucide.svg#check" /></svg
+                ><span>Você guardou a cópia dos dados, e a hospedagem copia o site todo dia.</span>
+              </li>
+              <li>
+                <svg class="i" aria-hidden="true"><use href="icons/lucide.svg#check" /></svg
+                ><span>Ficou combinado quem atualiza o site.</span>
+              </li>
+            </ul>
           </div>
-          <p class="note gap-top">
-            Trabalha numa empresa de hospedagem?
-            <a href="https://github.com/angelojrp/imobiliaria-aberta/blob/main/docs/guides/hosting-providers.md"
-              >Veja como entrar na lista do instalador</a
-            >. A lista não é paga nem é recomendação.
-          </p>
-        </div>
-      </section>
-      <section class="sec" id="atualizacoes">
-        <div class="wrap">
-          <div class="head">
-            <p class="eyebrow">Atualizações</p>
-            <h2>Versões novas, com os seus dados no lugar</h2>
-            <p class="lead">
-              O painel avisa quando há versão nova e destaca as correções de segurança. Quem atualiza é você,
-              com a ajuda do mesmo instalador.
-            </p>
-          </div>
-          <ul class="grid3">
-            <li class="card">
-              <h3>Versão simples</h3>
-              <p>
-                Se o site foi instalado pelo caminho automático, o instalador atualiza com poucos cliques.
-              </p>
-            </li>
-            <li class="card">
-              <h3>Versão que muda o banco ou a configuração</h3>
-              <p>O instalador guia você, com a cópia de segurança antes.</p>
-            </li>
-            <li class="card">
-              <h3>Não deu certo?</h3>
-              <p>
-                Se a versão nova não mudou o banco, o instalador pode voltar à anterior. Se mudou, é preciso
-                restaurar a cópia de segurança.
-              </p>
-            </li>
-          </ul>
-          <p class="row center gap-top">
-            <a href="https://github.com/angelojrp/imobiliaria-aberta/blob/main/docs/guides/installation.md"
-              >Roteiro para instalar à mão</a
-            ><a href="https://github.com/angelojrp/imobiliaria-aberta/blob/main/docs/guides/updating.md"
-              >Roteiro de atualização</a
-            >
-          </p>
         </div>
       </section>
       <section class="sec band" id="responsabilidade">
@@ -361,6 +386,7 @@
             <ul>
               <li><a href="recursos.html">Recursos</a></li>
               <li><a href="instalacao.html">Instalação</a></li>
+              <li><a href="para-quem-instala.html">Para quem vai instalar</a></li>
               <li><a href="software-livre.html">Software livre</a></li>
               <li><a href="perguntas.html">Perguntas</a></li>
               <li><a href="https://demo.imobiliariaaberta.com.br">Site de exemplo</a></li>

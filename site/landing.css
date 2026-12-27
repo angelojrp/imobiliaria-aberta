@@ -772,6 +772,67 @@ details > p {
   }
 }
 
+/* Folha para quem vai instalar (folha-de-instalacao.html): lida na tela e impressa numa A4 */
+blockquote,
+.sheet {
+  overflow-wrap: anywhere;
+}
+.sheet {
+  padding-block: var(--site-space-7);
+}
+.sheet h1 {
+  max-width: none;
+  margin: 0 0 var(--site-space-3);
+  font-size: var(--site-size-h2);
+}
+.sheet h2 {
+  margin: var(--site-space-5) 0 var(--site-space-2);
+  font-size: var(--site-size-lead);
+  letter-spacing: normal;
+}
+.sheet p {
+  margin-top: var(--site-space-3);
+}
+.sheet ol,
+.sheet ul {
+  display: grid;
+  gap: var(--site-space-1);
+  padding-left: 1.5em;
+}
+.sheet ol {
+  list-style: decimal;
+}
+.sheet ul {
+  list-style: disc;
+}
+@page {
+  size: A4;
+  margin: 14mm;
+}
+@media print {
+  .print-sheet {
+    background: var(--site-surface);
+  }
+  .print-sheet .skip,
+  .print-sheet .top,
+  .print-sheet .foot,
+  .print-sheet .noprint {
+    display: none;
+  }
+  .sheet {
+    padding: 0;
+  }
+  .sheet .wrap {
+    max-width: none;
+    padding: 0;
+  }
+  .sheet .card {
+    padding: 0;
+    border: 0;
+    box-shadow: none;
+  }
+}
+
 /* Celular: logotipo e botão na mesma linha, e as quatro páginas visíveis no menu */
 @media (max-width: 59.99em) {
   .top-in {

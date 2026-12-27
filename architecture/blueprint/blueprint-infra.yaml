@@ -411,7 +411,7 @@ project_brand:
 # ─────────────────────────────────────────────────────────────────────────────
 landing_page:
   status: implemented # #57
-  location: "site/ — index, recursos, instalacao, software-livre e perguntas (.html), landing.css, icons/lucide.svg e img/"
+  location: "site/ — index, recursos, instalacao, software-livre, perguntas, para-quem-instala e folha-de-instalacao (.html), landing.css, icons/lucide.svg e img/"
   publish:
     url: "https://angelojrp.github.io/imobiliaria-aberta/"
     workflow: ../../.github/workflows/wizard.yml
@@ -424,6 +424,8 @@ landing_page:
     - "Só o que já existe no produto; nada de marketplace, piloto, localidade, depoimento ou número de usuários."
     - "Responsabilidade do corretor em toda página, antes do último botão Instalar; software livre explicado na primeira vez em que aparece."
     - "Capturas reais, com dados fictícios e legenda, sem nome de provedor."
+    - "instalacao.html é do corretor (o que contratar, quanto tempo leva e o que fazer depois) e não cita termo de instalação (Node.js, banco pelo nome, variáveis de ambiente, .env); os requisitos técnicos e os guias ficam em para-quem-instala.html (#533)."
+    - "folha-de-instalacao.html cabe numa página A4 na impressão, não tem campo para preencher e diz que a conta da hospedagem e o domínio ficam no nome do corretor (#533)."
 
 # ─────────────────────────────────────────────────────────────────────────────
 # LINK DE AFILIADO DE HOSPEDAGEM (ADR-016)
