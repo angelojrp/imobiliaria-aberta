@@ -11,9 +11,9 @@ import {
   sealSearchTerm,
 } from "../../auth/search-term.js";
 import { type CatalogActor, canCreateNeighborhoods } from "../../catalog/access.js";
-import { findPublicListing } from "../../catalog/catalog.js";
+import { findPublicListing, offerWhatsapp } from "../../catalog/catalog.js";
 import { type FieldErrors, type FormValues, parseOffer } from "../../catalog/forms.js";
-import { OFFER_PURPOSE_LABELS } from "../../catalog/model.js";
+import { OFFER_PURPOSE_LABELS, type OfferPurpose } from "../../catalog/model.js";
 import { readNeighborhoodField } from "../../catalog/neighborhood-field.js";
 import { listNeighborhoods, suggestNeighborhood } from "../../catalog/neighborhoods.js";
 import {
@@ -21,22 +21,34 @@ import {
   type ContactDetail,
   type ContactFilter,
   type ContactSummary,
+  claimConfirmation,
   countContacts,
   eraseContact,
   findContact,
+  listContactOffers,
   listContacts,
   monthSummary,
   reassignContact,
+  saveManualContact,
   setContactStage,
 } from "../../contacts/contacts.js";
+import { assignedContact } from "../../contacts/distribution.js";
 import {
+  CONTACT_CHANNEL_LABELS,
   CONTACT_STATUSES,
   type ContactStatus,
   ENDED_CONTACT_STATUSES,
   isContactStatus,
+  KIND_FORM_VALUES,
+  MANUAL_CONTACT_MESSAGES,
+  type ManualContact,
+  type ManualContactErrors,
+  type ManualContactInput,
+  parseManualContact,
   requestSummary,
 } from "../../contacts/model.js";
 import { sendNewContactAlert } from "../../contacts/new-contact-alert.js";
+import { sendConfirmation } from "../../contacts/notify.js";
 import {
   leadPurposeText,
   leadSizeText,
@@ -46,13 +58,16 @@ import {
 import { convertedProperty, convertOwnerLead } from "../../contacts/owner-leads.js";
 import { readStalledDays } from "../../contacts/stalled.js";
 import type { Database } from "../../db/client.js";
+import { listDestinationNames } from "../../destinations/names.js";
 import { type MessageSituation, SITUATION_LABELS } from "../../messages/model.js";
 import { loadSender, messageFor } from "../../messages/templates.js";
+import { retentionInForce } from "../../retention/settings.js";
 import { formatWhatsapp, phoneUrl, type SiteSettings, whatsappUrl } from "../../site/settings.js";
 import { listTeam, type TeamMember } from "../../site/team.js";
 import { trafficSourceLabel } from "../../stats/model.js";
 import { monthsLabel } from "../../terms/model.js";
 import { acceptedText } from "../../terms/terms.js";
+import { NewContactForm } from "../../views/contact-new.js";
 import {
   ContactStatusChip,
   contactTitle,
@@ -77,6 +92,7 @@ import {
   type NoticeMessage,
   noticeFor,
   ok,
+  warn,
 } from "../../views/forms.js";
 import { Icon } from "../../views/icons.js";
 import { ConvertLeadForm } from "../../views/owner-lead-convert.js";
@@ -91,7 +107,7 @@ import {
 } from "../../views/panel.js";
 import { PrivateSearch } from "../../views/panel-search.js";
 import { assetUrl } from "../assets.js";
-import { listingCode } from "../listing.js";
+import { listingCode, whatsappMessage } from "../listing.js";
 import { catalogActorOf, denyBroker } from "./context.js";
 import { MESSAGES_PATH } from "./messages.js";
 
@@ -116,9 +132,9 @@ const REPLIED_SECONDS = 15 * 60;
 export interface ContactPanelOptions {
   db: Database;
   site: SiteSettings;
-  /** Segredo de autenticação, para cifrar o termo da busca na URL. */
+  /** Segredo de autenticação: cifra o termo da busca na URL e assina o link de apagar da confirmação. */
   secret: string;
-  /** Endereço público do site, para o link do aviso ao novo responsável. */
+  /** Endereço público do site, para os links do aviso a quem atende e da confirmação. */
   baseUrl: string;
 }
 
@@ -144,6 +160,11 @@ const NOTICES: Record<string, NoticeMessage> = {
   desfeito: ok("O contato voltou para Novo."),
   apagado: ok("Contato apagado. Ficou só a contagem, sem nome nem telefone."),
   responsavel: ok("Responsável trocado. A pessoa recebe o aviso do contato."),
+  registrado: ok("Contato registrado."),
+  "registrado-email": ok("Contato registrado. A confirmação vai para o e-mail da pessoa."),
+  "registrado-sem-email": warn(
+    "Contato registrado. A confirmação não saiu: o anúncio está fora do site ou o endereço já recebeu uma nas últimas 24 horas.",
+  ),
 };
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
@@ -201,6 +222,21 @@ const AssigneeBody = Type.Object(
   {
     _csrf: Type.Optional(Type.String()),
     responsavel: Type.String({ maxLength: 60 }),
+  },
+  { additionalProperties: false },
+);
+const NewContactBody = Type.Object(
+  {
+    _csrf: Type.Optional(Type.String({ maxLength: 200 })),
+    oferta: Type.Optional(Type.String({ maxLength: 60 })),
+    nome: Type.Optional(Type.String({ maxLength: 400 })),
+    telefone: Type.Optional(Type.String({ maxLength: 60 })),
+    email: Type.Optional(Type.String({ maxLength: 400 })),
+    tipo: Type.Optional(Type.String({ maxLength: 20 })),
+    canal: Type.Optional(Type.String({ maxLength: 20 })),
+    portal: Type.Optional(Type.String({ maxLength: 60 })),
+    confirmacao: Type.Optional(Type.String({ maxLength: 5 })),
+    mesmo_assim: Type.Optional(Type.String({ maxLength: 5 })),
   },
   { additionalProperties: false },
 );
@@ -319,7 +355,8 @@ function AssigneeForm({
  * Contatos do painel (/painel/contatos, #166, protótipo P06): pedidos de visita
  * e de informação feitos no anúncio, acompanhados por etapa até o fechamento
  * (#170, protótipo P20), em lista ou em quadro, e o "Apagar agora". Dono e assistente veem todos; o corretor, só os dos imóveis que ele
- * mantém e os atribuídos a ele (ADR-011 §2). O pedido do proprietário (#210) é um
+ * mantém e os atribuídos a ele (ADR-011 §2). "Novo contato" (#488) registra quem
+ * chegou por outro canal, num imóvel que a pessoa mantém. O pedido do proprietário (#210) é um
  * contato de captação, com o "Converter em imóvel". Contato alheio, inexistente, apagado ou com id
  * malformado: o mesmo 404.
  */
@@ -409,7 +446,12 @@ export const contactPanelRoutes: FastifyPluginAsyncTypebox<ContactPanelOptions> 
         current="contatos"
         scripts={board ? [BOARD_SCRIPT] : []}
       >
-        <PanelHead title="Contatos" />
+        <PanelHead title="Contatos">
+          <a class="btn btn-primary" href={`${BASE}/novo`}>
+            <Icon name="plus" />
+            Novo contato
+          </a>
+        </PanelHead>
         <p class="t2">
           {actor.role === "broker"
             ? "Pedidos dos imóveis que você atende e os que chegaram para você."
@@ -515,6 +557,7 @@ export const contactPanelRoutes: FastifyPluginAsyncTypebox<ContactPanelOptions> 
                 <h2>Nenhum contato nesta etapa.</h2>
                 <p>
                   Os pedidos feitos no anúncio de um imóvel e em Anuncie seu imóvel aparecem aqui.
+                  Quem ligou ou veio de um portal entra por Novo contato.
                 </p>
               </div>
             ) : (
@@ -558,6 +601,177 @@ export const contactPanelRoutes: FastifyPluginAsyncTypebox<ContactPanelOptions> 
     return reply.redirect(`${BASE}?busca=${sealed}`, 303);
   });
 
+  /** Página do "Novo contato" (também a resposta 400 ou 409, com o que foi digitado). */
+  const newContactPage = async (
+    request: FastifyRequest,
+    reply: FastifyReply,
+    form: {
+      values: ManualContactInput;
+      errors?: ManualContactErrors;
+      samePhone?: ContactSummary[];
+      notice?: NoticeMessage;
+      code?: number;
+    },
+  ) => {
+    const [identity, offers, destinations, months] = await Promise.all([
+      site.identity(),
+      listContactOffers(db, catalogActorOf(request)),
+      listDestinationNames(db),
+      retentionInForce(db, "contact"),
+    ]);
+    const shell = panelShell(request, reply, identity.name);
+    const html = await (
+      <PanelPage shell={shell} title="Novo contato" current="contatos">
+        <PanelHead title="Novo contato" back={{ href: BASE, label: "Contatos" }} />
+        <Notice notice={form.notice ?? (form.errors ? FORM_ERROR : undefined)} />
+        <p class="t2">
+          Para quem ligou, chamou no WhatsApp ou veio de um portal. A pessoa ainda não escolheu um
+          imóvel? <a href="/painel/demandas/nova">Cadastre uma demanda</a>.
+        </p>
+        {offers.length === 0 ? (
+          <div class="empty">
+            <span class="ic">
+              <Icon name="house" size={28} />
+            </span>
+            <h2>Nenhum imóvel para escolher.</h2>
+            <p>O contato é sobre um imóvel que você mantém, com preço de venda ou de aluguel.</p>
+          </div>
+        ) : (
+          <section class="box lead-detail" aria-label="Novo contato">
+            <NewContactForm
+              csrf={shell.csrf}
+              values={form.values}
+              errors={form.errors ?? {}}
+              samePhone={form.samePhone ?? []}
+              offers={offers}
+              destinations={destinations}
+              canConfirm={app.mailer.isConfigured()}
+              retention={monthsLabel(months)}
+            />
+          </section>
+        )}
+      </PanelPage>
+    );
+    return send(reply.code(form.code ?? 200), html);
+  };
+
+  const blankContact: ManualContactInput = {
+    offerId: "",
+    kind: KIND_FORM_VALUES.info,
+    name: "",
+    phone: "",
+    email: "",
+    channel: "",
+    destination: "",
+    sendConfirmation: false,
+  };
+
+  /**
+   * Confirmação por e-mail do contato registrado, só com a marcação de quem
+   * registrou (ADR-011, emenda da #488). Precisa do anúncio no ar, que é o que
+   * a mensagem mostra. Devolve se ela vai sair.
+   */
+  const confirmManual = async (
+    contactId: string,
+    contact: ManualContact,
+    assignedMemberId: string | null,
+    offer: { propertyId: string; purpose: OfferPurpose },
+  ): Promise<boolean> => {
+    const listing = await findPublicListing(db, offer.propertyId, offer.purpose);
+    if (!listing || listing === "gone" || listing.featured.id !== contact.offerId) return false;
+    if (!app.mailer.isConfigured()) return false;
+    const email = await claimConfirmation(db, contactId);
+    if (!email) return false;
+    const identity = await site.identity();
+    const assigned = await assignedContact(db, assignedMemberId);
+    const whatsapp = assigned?.phone ?? offerWhatsapp(listing, identity.whatsapp);
+    const url = new URL(`/imoveis/${listing.id}`, baseUrl).href;
+    app.backgroundTasks.run(() =>
+      sendConfirmation(
+        { db, mailer: app.mailer, log: app.log, secret, baseUrl },
+        {
+          contactId,
+          email,
+          request: { name: contact.name, kind: contact.kind, period: null },
+          registered: true,
+          listing,
+          identity,
+          assigned,
+          chatUrl: whatsapp
+            ? `${whatsappUrl(whatsapp)}?text=${encodeURIComponent(whatsappMessage(listing, url))}`
+            : undefined,
+        },
+      ),
+    );
+    return true;
+  };
+
+  app.get("/novo", (request, reply) => newContactPage(request, reply, { values: blankContact }));
+
+  app.post(
+    "/novo",
+    { schema: { body: NewContactBody }, attachValidation: true },
+    async (request, reply) => {
+      if (request.validationError) {
+        return newContactPage(request, reply, {
+          values: blankContact,
+          notice: INVALID_FORM,
+          code: 400,
+        });
+      }
+      const { body } = request;
+      const actor = catalogActorOf(request);
+      const values: ManualContactInput = {
+        offerId: body.oferta ?? "",
+        kind: body.tipo ?? "",
+        name: body.nome ?? "",
+        phone: body.telefone ?? "",
+        email: body.email ?? "",
+        channel: body.canal ?? "",
+        destination: body.portal ?? "",
+        sendConfirmation: body.confirmacao === "1",
+      };
+      const [offers, destinations] = await Promise.all([
+        listContactOffers(db, actor),
+        listDestinationNames(db),
+      ]);
+      const parsed = parseManualContact(values, {
+        offerIds: offers.map((offer) => offer.id),
+        destinationIds: destinations.map((destination) => destination.id),
+      });
+      if (!parsed.ok) {
+        return newContactPage(request, reply, { values, errors: parsed.errors, code: 400 });
+      }
+      const contact = parsed.value;
+      const offer = offers.find((item) => item.id === contact.offerId);
+      const saved = await saveManualContact(db, actor, contact, {
+        allowSamePhone: body.mesmo_assim === "1",
+      });
+      if (!offer || saved.outcome === "not-found") {
+        const errors = { offer: MANUAL_CONTACT_MESSAGES.offer };
+        return newContactPage(request, reply, { values, errors, code: 400 });
+      }
+      if (saved.outcome === "same-phone") {
+        return newContactPage(request, reply, { values, samePhone: saved.contacts, code: 409 });
+      }
+      // Quem atende é avisado, menos quem acabou de registrar.
+      app.backgroundTasks.run(() =>
+        sendNewContactAlert(
+          { db, mailer: app.mailer, push: app.push, site, log: app.log, baseUrl },
+          saved.id,
+          actor.userId,
+        ),
+      );
+      request.log.info("contatos: contato registrado no painel");
+      let notice = "registrado";
+      if (values.sendConfirmation) {
+        const sent = await confirmManual(saved.id, contact, saved.assignedMemberId, offer);
+        notice = sent ? "registrado-email" : "registrado-sem-email";
+      }
+      return reply.redirect(`${BASE}/${saved.id}?aviso=${notice}`, 303);
+    },
+  );
+
   app.get(
     "/:id",
     { schema: { params: Params, querystring: DetailQuery } },
@@ -576,12 +790,15 @@ export const contactPanelRoutes: FastifyPluginAsyncTypebox<ContactPanelOptions> 
       );
       const chat = chats.main;
       const now = new Date();
-      const accepted = await acceptedText(
-        db,
-        contact.lead ? "owner-lead" : "contact",
-        contact.consent.version,
-        contact.consent.months,
-      );
+      const { consent } = contact;
+      const accepted = consent
+        ? await acceptedText(
+            db,
+            contact.lead ? "owner-lead" : "contact",
+            consent.version,
+            consent.months,
+          )
+        : null;
       const step = nextStep(contact, now);
       const lostReason = lostReasonText(contact);
       const stalledDays = await readStalledDays(db);
@@ -780,9 +997,21 @@ export const contactPanelRoutes: FastifyPluginAsyncTypebox<ContactPanelOptions> 
                 ""
               )}
               <div>
-                <dt>Veio de</dt>
-                <dd safe>{trafficSourceLabel(contact.origin)}</dd>
+                <dt>Como chegou</dt>
+                <dd safe>
+                  {[CONTACT_CHANNEL_LABELS[contact.channel], contact.destinationName]
+                    .filter(Boolean)
+                    .join(" · ")}
+                </dd>
               </div>
+              {contact.origin ? (
+                <div>
+                  <dt>Veio de</dt>
+                  <dd safe>{trafficSourceLabel(contact.origin)}</dd>
+                </div>
+              ) : (
+                ""
+              )}
               <div>
                 <dt>Atendido por</dt>
                 <dd safe>{contact.assignedName ?? "Número da imobiliária"}</dd>
@@ -818,15 +1047,24 @@ export const contactPanelRoutes: FastifyPluginAsyncTypebox<ContactPanelOptions> 
               ""
             )}
           </section>
-          <section class="box stack lead-detail" aria-labelledby="aceite-h">
-            <h2 id="aceite-h">Autorização aceita</h2>
-            <blockquote class="term-text" data-accepted-term safe>
-              {accepted ?? "O texto desta versão não está guardado."}
-            </blockquote>
-            <p class="small t2" safe>
-              {`Aceita em ${formatDate(contact.consent.at)} · versão ${contact.consent.version}`}
-            </p>
-          </section>
+          {consent ? (
+            <section class="box stack lead-detail" aria-labelledby="aceite-h">
+              <h2 id="aceite-h">Autorização aceita</h2>
+              <blockquote class="term-text" data-accepted-term safe>
+                {accepted ?? "O texto desta versão não está guardado."}
+              </blockquote>
+              <p class="small t2" safe>
+                {`Aceita em ${formatDate(consent.at)} · versão ${consent.version}`}
+              </p>
+            </section>
+          ) : (
+            <section class="box stack lead-detail" aria-labelledby="registro-h">
+              <h2 id="registro-h">Registrado no painel</h2>
+              <p safe>
+                {`${contact.registeredByName ?? "Alguém da equipe"} registrou este contato em ${formatDate(contact.createdAt)}, a pedido da pessoa. Ela não marcou a autorização do site.`}
+              </p>
+            </section>
+          )}
           <div class="stack lead-detail">
             <p class="small t2" safe>
               {contact.lead

@@ -19,6 +19,37 @@ export const CONTACT_KIND_LABELS: Record<ContactKind, string> = {
   owner: "captação",
 };
 
+/**
+ * Como o contato chegou (#488): pelo formulário do site ou, registrado no painel
+ * por quem atende, por outro canal. É outra coisa que a origem da visita ao site
+ * (TRAFFIC_SOURCES, ADR-010), que alimenta as estatísticas dos anúncios.
+ */
+export const CONTACT_CHANNELS = [
+  "site",
+  "phone",
+  "whatsapp",
+  "portal",
+  "sign",
+  "referral",
+  "in_person",
+] as const;
+export type ContactChannel = (typeof CONTACT_CHANNELS)[number];
+/** Canais que quem atende escolhe no "Novo contato". */
+export type ManualChannel = Exclude<ContactChannel, "site">;
+export const MANUAL_CHANNELS = CONTACT_CHANNELS.filter(
+  (channel): channel is ManualChannel => channel !== "site",
+);
+
+export const CONTACT_CHANNEL_LABELS: Record<ContactChannel, string> = {
+  site: "Site",
+  phone: "Telefone",
+  whatsapp: "WhatsApp",
+  portal: "Portal",
+  sign: "Placa",
+  referral: "Indicação",
+  in_person: "Presencial",
+};
+
 /** Âncora da seção "Avisos de contato novo" (#232) em Minha conta. */
 export const CONTACT_ALERT_SECTION = "avisos-de-contato";
 
@@ -175,6 +206,23 @@ export const CONTACT_FORM_MESSAGES = {
   stamp: "Confira os dados e envie de novo.",
 } as const;
 
+/** Nome, telefone e e-mail conferidos; a mensagem de cada campo recusado vai para `errors`. */
+function parsePerson(
+  input: Pick<ContactFormInput, "name" | "phone" | "email">,
+  errors: Partial<Record<"name" | "phone" | "email", string>>,
+) {
+  const name = input.name.trim().replace(/\s+/g, " ");
+  if ([...name].length < NAME_MIN || [...name].length > NAME_MAX) {
+    errors.name = CONTACT_FORM_MESSAGES.name;
+  }
+  const phone = normalizeWhatsapp(input.phone.trim());
+  if (!phone) errors.phone = CONTACT_FORM_MESSAGES.phone;
+  const typedEmail = input.email.trim();
+  const email = typedEmail ? normalizeEmail(typedEmail) : null;
+  if (typedEmail && !email) errors.email = CONTACT_FORM_MESSAGES.email;
+  return { name, phone, email };
+}
+
 /** Valor do horário no formulário: "2026-12-03T10:00", no horário de Brasília. */
 export function slotValue(startsAt: Date): string {
   const { day, time } = dateToBrasilia(startsAt);
@@ -200,15 +248,7 @@ export function parseContactForm(
   const errors: ContactFormErrors = {};
   const kind = KIND_VALUES[input.kind];
   if (!kind) errors.kind = CONTACT_FORM_MESSAGES.kind;
-  const name = input.name.trim().replace(/\s+/g, " ");
-  if ([...name].length < NAME_MIN || [...name].length > NAME_MAX) {
-    errors.name = CONTACT_FORM_MESSAGES.name;
-  }
-  const phone = normalizeWhatsapp(input.phone.trim());
-  if (!phone) errors.phone = CONTACT_FORM_MESSAGES.phone;
-  const typedEmail = input.email.trim();
-  const email = typedEmail ? normalizeEmail(typedEmail) : null;
-  if (typedEmail && !email) errors.email = CONTACT_FORM_MESSAGES.email;
+  const { name, phone, email } = parsePerson(input, errors);
   const [day = "", time = ""] = kind === "visit" ? (input.slot ?? "").split("T") : [];
   const visitAt = day ? brasiliaToDate(day, time) : null;
   if (day && !visitAt) errors.slot = CONTACT_FORM_MESSAGES.slot;
@@ -231,6 +271,79 @@ export function parseContactForm(
       message: message || null,
       origin: isTrafficSource(input.origin) ? input.origin : "direct",
     },
+  };
+}
+
+/** Valor do campo "Qual portal" para o portal que não é um destino de Divulgação. */
+export const OTHER_PORTAL = "outro";
+
+/** Campos do "Novo contato" (#488) como chegaram. */
+export interface ManualContactInput {
+  offerId: string;
+  kind: string;
+  name: string;
+  phone: string;
+  email: string;
+  channel: string;
+  /** Id do destino ou OTHER_PORTAL; só vale com o canal "portal". */
+  destination: string;
+  /** A pessoa pediu a confirmação por e-mail. */
+  sendConfirmation: boolean;
+}
+
+export type ManualContactErrors = Partial<
+  Record<"offer" | "kind" | "name" | "phone" | "email" | "channel" | "destination", string>
+>;
+
+/** Contato registrado no painel, conferido; quem grava ainda confere o imóvel (saveManualContact). */
+export interface ManualContact {
+  offerId: string;
+  kind: ListingContactKind;
+  name: string;
+  /** Só dígitos, com o DDI 55. */
+  phone: string;
+  email: string | null;
+  channel: ManualChannel;
+  destinationId: string | null;
+}
+
+export const MANUAL_CONTACT_MESSAGES = {
+  offer: "Escolha um imóvel da lista.",
+  kind: "Escolha entre visita e informação.",
+  name: `Informe o nome (de ${NAME_MIN} a ${NAME_MAX} letras).`,
+  channel: "Escolha como o contato chegou.",
+  destination: "Escolha o portal.",
+  confirmation: "Informe o e-mail para enviar a confirmação.",
+} as const;
+
+/**
+ * Confere o "Novo contato". `offerIds` e `destinationIds` são as opções que a
+ * tela oferece a quem registra: um valor de fora é recusado.
+ */
+export function parseManualContact(
+  input: ManualContactInput,
+  { offerIds, destinationIds }: { offerIds: string[]; destinationIds: string[] },
+): { ok: true; value: ManualContact } | { ok: false; errors: ManualContactErrors } {
+  const errors: ManualContactErrors = {};
+  if (!offerIds.includes(input.offerId)) errors.offer = MANUAL_CONTACT_MESSAGES.offer;
+  const kind = KIND_VALUES[input.kind];
+  if (!kind) errors.kind = MANUAL_CONTACT_MESSAGES.kind;
+  const { name, phone, email } = parsePerson(input, errors);
+  if (errors.name) errors.name = MANUAL_CONTACT_MESSAGES.name;
+  if (input.sendConfirmation && !input.email.trim()) {
+    errors.email = MANUAL_CONTACT_MESSAGES.confirmation;
+  }
+  const channel = MANUAL_CHANNELS.find((item) => item === input.channel);
+  if (!channel) errors.channel = MANUAL_CONTACT_MESSAGES.channel;
+  let destinationId: string | null = null;
+  if (channel === "portal" && input.destination !== OTHER_PORTAL) {
+    if (destinationIds.includes(input.destination)) destinationId = input.destination;
+    else errors.destination = MANUAL_CONTACT_MESSAGES.destination;
+  }
+  if (!kind || !phone || !channel || Object.keys(errors).length > 0) return { ok: false, errors };
+  return {
+    ok: true,
+    value: { offerId: input.offerId, kind, name, phone, email, channel, destinationId },
   };
 }
 

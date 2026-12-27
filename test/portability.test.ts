@@ -397,7 +397,7 @@ describe("exportação e importação dos dados do site", async () => {
         neighborhoods: 1,
         attributes: 2,
         demands: 2,
-        terms: 6,
+        terms: 7,
         messageTemplates: 2,
       },
     });

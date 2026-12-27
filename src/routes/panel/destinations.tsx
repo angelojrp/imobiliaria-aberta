@@ -7,7 +7,7 @@ import type { DestinationType } from "../../destinations/selection.js";
 import { countSent } from "../../destinations/situation.js";
 import { chosenAssistantConnection } from "../../marketplace/assistant-link.js";
 import { clientDocumentFetcher } from "../../marketplace/client-metadata.js";
-import { listConnections } from "../../marketplace/credentials.js";
+import { connectionLabel, listConnections } from "../../marketplace/credentials.js";
 import {
   listEndedConnections,
   refreshDueStatuses,
@@ -32,7 +32,6 @@ import {
 } from "./destination-offers.js";
 import { COPY_SCRIPT } from "./google.js";
 import {
-  connectionLabel,
   MARKETPLACE_NOTICES,
   MARKETPLACE_SHARING_PATH,
   type MarketplacePanelOptions,

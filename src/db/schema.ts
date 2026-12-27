@@ -30,7 +30,13 @@ import type {
   PropertySubtype,
   PropertyType,
 } from "../catalog/model.js";
-import type { ContactKind, ContactPeriod, ContactStatus, LostReason } from "../contacts/model.js";
+import type {
+  ContactChannel,
+  ContactKind,
+  ContactPeriod,
+  ContactStatus,
+  LostReason,
+} from "../contacts/model.js";
 import type { OwnerLeadPurpose } from "../contacts/owner-lead.js";
 import type { DemandStatus, DemandVisibility } from "../demands/model.js";
 import type { ImageFormat } from "../media/images.js";
@@ -993,8 +999,9 @@ export const terms = mysqlTable(
 );
 
 /**
- * Pedidos de visita e de informação feitos no anúncio (#166) e pedidos do
- * proprietário que quer anunciar (kind "owner", #210). Apagar um
+ * Pedidos de visita e de informação feitos no anúncio (#166), os registrados no
+ * painel por quem atende (#488, `channel`) e os do proprietário que quer
+ * anunciar (kind "owner", #210). Apagar um
  * contato anonimiza a linha (src/contacts/contacts.ts): nome, telefone e
  * mensagem viram null, as datas perdem a hora e anonymized_at é preenchido; a
  * linha fica só para as contagens.
@@ -1008,7 +1015,7 @@ export const contacts = mysqlTable(
       onDelete: "cascade",
     }),
     kind: varchar("kind", { length: 10 }).$type<ContactKind>().notNull(),
-    /** Melhor período; null no pedido do proprietário, que não o pergunta. */
+    /** Melhor período; null no pedido do proprietário e no registrado no painel, que não o perguntam. */
     period: varchar("period", { length: 10 }).$type<ContactPeriod>(),
     /** Nome, telefone (dígitos com o DDI 55) e mensagem: null depois de apagados. */
     name: varchar("name", { length: 120 }),
@@ -1016,8 +1023,24 @@ export const contacts = mysqlTable(
     /** E-mail opcional (#167), em minúsculas no domínio; null sem e-mail ou depois de apagado. */
     email: varchar("email", { length: 254 }),
     message: varchar("message", { length: 500 }),
-    /** Origem da visita (TRAFFIC_SOURCES de src/stats/model.ts, ADR-010). */
-    origin: varchar("origin", { length: 10 }).$type<TrafficSource>().notNull(),
+    /**
+     * Origem da visita ao site (TRAFFIC_SOURCES de src/stats/model.ts, ADR-010);
+     * null no contato registrado no painel (#488), que não veio de uma visita.
+     */
+    origin: varchar("origin", { length: 10 }).$type<TrafficSource>(),
+    /** Como o contato chegou (#488): "site" nos formulários; os demais, registrados no painel. */
+    channel: varchar("channel", { length: 12 }).$type<ContactChannel>().notNull().default("site"),
+    /**
+     * Destino de divulgação de onde veio, com o canal "portal"; null: portal não
+     * cadastrado. Sem chave estrangeira, como em destination_offers: o destino é uma
+     * conexão de marketplace ou um portal.
+     */
+    destinationId: varchar("destination_id", { length: 36 }),
+    /** Quem registrou no painel (#488); null no formulário do site ou sem o acesso da pessoa. */
+    registeredByUserId: varchar("registered_by_user_id", { length: 36 }).references(
+      () => users.id,
+      { onDelete: "set null" },
+    ),
     /** Etapa do funil (#170); o código fica em varchar, sem migração para etapa nova. */
     status: varchar("status", { length: 20 }).$type<ContactStatus>().notNull(),
     /** Motivo da perda (#170): preenchido só com status "lost"; sobrevive à anonimização. */
@@ -1031,11 +1054,15 @@ export const contacts = mysqlTable(
       (): AnyMySqlColumn => teamMembers.id,
       { onDelete: "set null" },
     ),
-    /** Versão do termo aceito (terms.version, ex.: contact-v2) e o momento do aceite. */
-    consentVersion: varchar("consent_version", { length: 20 }).notNull(),
-    consentAt: datetime("consent_at", { fsp: 3 }).notNull(),
     /**
-     * Prazo de guarda em meses (#483, ADR-011): o que o texto aceito mostrava. A limpeza
+     * Versão do termo aceito (terms.version, ex.: contact-v2) e o momento do aceite.
+     * Null no contato registrado no painel (#488): ninguém marcou a caixa do site.
+     */
+    consentVersion: varchar("consent_version", { length: 20 }),
+    consentAt: datetime("consent_at", { fsp: 3 }),
+    /**
+     * Prazo de guarda em meses (#483, ADR-011): o que o texto aceito mostrava ou, no
+     * registrado no painel, o que estava em vigor. A limpeza
      * usa o menor entre ele e o prazo aplicado (recordMonths). As linhas anteriores à
      * coluna têm 6, o prazo prometido até então.
      */

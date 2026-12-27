@@ -4519,6 +4519,20 @@ span.stage {
 .visit-form .check .hint {
   display: block;
 }
+/* Novo contato (#488): o grupo do tipo sem a moldura dos fieldsets do painel. */
+.new-contact fieldset {
+  gap: 0;
+  padding: 0;
+  border: 0;
+  min-width: 0;
+}
+.new-contact legend {
+  padding: 0;
+}
+/* Qual portal só aparece com "Portal" escolhido. */
+.new-contact:has(#novo-canal option:checked:not([value="portal"])) .new-contact-portal {
+  display: none;
+}
 .visit-when {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));

@@ -51,7 +51,11 @@ export interface ConfirmationDeps {
 export interface ConfirmationRequest {
   contactId: string;
   email: string;
-  request: ContactRequest;
+  request: Pick<ContactRequest, "name" | "kind" | "visitAt"> & {
+    period: ContactRequest["period"] | null;
+  };
+  /** Registrado no painel (#488): o texto não diz que o pedido veio do anúncio. */
+  registered?: boolean;
   listing: PublicListing;
   identity: SiteIdentity;
   chatUrl: string | undefined;
@@ -87,7 +91,16 @@ async function deliver(
 /** Confirmação do pedido de visita ou de informação (#167). */
 export function sendConfirmation(
   deps: ConfirmationDeps,
-  { contactId, email, request, listing, identity, chatUrl, assigned }: ConfirmationRequest,
+  {
+    contactId,
+    email,
+    request,
+    registered,
+    listing,
+    identity,
+    chatUrl,
+    assigned,
+  }: ConfirmationRequest,
 ): Promise<void> {
   return deliver(deps, contactId, email, async (eraseUrl) =>
     buildConfirmationEmail({
@@ -99,6 +112,7 @@ export function sendConfirmation(
       kind: request.kind,
       period: request.period,
       visitAt: request.visitAt ?? null,
+      registered,
       reply: assigned ?? replyContact(listing, identity),
       chatUrl,
       eraseUrl,
@@ -116,7 +130,9 @@ export function sendOwnerLeadConfirmation(
     identity,
     chatUrl,
     assigned,
-  }: Omit<ConfirmationRequest, "listing" | "request"> & { request: OwnerLeadRequest },
+  }: Omit<ConfirmationRequest, "listing" | "request" | "registered"> & {
+    request: OwnerLeadRequest;
+  },
 ): Promise<void> {
   return deliver(deps, contactId, email, (eraseUrl) =>
     buildOwnerLeadEmail({

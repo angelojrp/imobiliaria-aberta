@@ -15,7 +15,7 @@ import {
   type OfferSituation,
   offerSituation,
 } from "../../destinations/situation.js";
-import { listConnections } from "../../marketplace/credentials.js";
+import { connectionLabel, listConnections } from "../../marketplace/credentials.js";
 import type { PortalKeys } from "../../portals/keys.js";
 import { offerIssues, siteIssues } from "../../portals/vrsync.js";
 import type { SiteIdentity, SiteSettings } from "../../site/settings.js";
@@ -39,7 +39,6 @@ import {
 } from "../../views/panel.js";
 import { propertyTabUrl } from "../../views/property-tabs.js";
 import { offlineLabel } from "../../views/sharing.js";
-import { connectionLabel } from "./marketplace.js";
 import { ISSUE_TABS } from "./portals.js";
 import { choicesOf, SHARING_FIELDS, saveDestinationChoice } from "./sharing.js";
 
