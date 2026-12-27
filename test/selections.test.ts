@@ -422,7 +422,7 @@ describe("seleção de imóveis por link (#493)", async () => {
 
     const form = (await browse(app, broker, { url: `/painel/selecoes/nova?demanda=${demandId}` }))
       .body;
-    expect(form).toContain("Combinam com a demanda");
+    expect(form).toContain("Combinam com a procura");
     expect(form).toContain('value="Imóveis para alugar em Porto Seguro"');
     expect(form).toMatch(new RegExp(`value="${rent.id}" checked`));
     expect(form).not.toContain(colleague.id);

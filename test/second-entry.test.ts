@@ -48,7 +48,7 @@ describe("sem e-mail de envio", async () => {
     const html = await home(app, jar);
     const notice = warning(html);
     expect(notice).toContain("Você só tem uma forma de entrar no painel.");
-    expect(notice).toContain("Se perder o aparelho da sua passkey");
+    expect(notice).toContain("Se perder o aparelho em que entra com a digital ou o rosto");
     expect(notice).toContain(`${LOST_PHONE_GUIDE_URL}#cadastrar-outro-aparelho`);
     expect(notice).toContain('href="/painel/email"');
     expect(html).not.toContain("cadastre este aparelho");
@@ -62,7 +62,9 @@ describe("sem e-mail de envio", async () => {
 
     const html = await home(app, jar);
     expect(warning(html)).toContain("Você ainda não tem como entrar de novo no painel.");
-    expect(warning(html)).toContain("Cadastrar a passkey deste aparelho");
+    expect(warning(html)).toContain(
+      "Cadastrar este aparelho, para entrar com a digital ou o rosto",
+    );
     expect(warning(html)).toContain("Não saia do painel");
     expect(html).not.toContain("cadastre este aparelho");
   });
@@ -72,7 +74,7 @@ describe("sem e-mail de envio", async () => {
     await registerPasskey(app, jar);
 
     const notice = warning(await home(app, jar));
-    expect(notice).toContain("em outro aparelho");
+    expect(notice).toContain("Cadastre outro aparelho");
     expect(notice).not.toContain("/painel/email");
   });
 
@@ -153,7 +155,7 @@ describe("com e-mail de envio", async () => {
 
     const notice = warning(await home(app, jar));
     expect(notice).toContain("Hoje você só entra pelo link enviado ao seu e-mail.");
-    expect(notice).toContain("Cadastrar a passkey deste aparelho");
+    expect(notice).toContain("Cadastrar este aparelho, para entrar com a digital ou o rosto");
     expect(notice).not.toContain("/painel/email");
 
     await registerPasskey(app, jar);

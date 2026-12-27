@@ -734,7 +734,7 @@ export const contactPanelRoutes: FastifyPluginAsyncTypebox<ContactPanelOptions> 
         <Notice notice={form.notice ?? (form.errors ? FORM_ERROR : undefined)} />
         <p class="t2">
           Para quem ligou, chamou no WhatsApp ou veio de um portal. A pessoa ainda não escolheu um
-          imóvel? <a href="/painel/demandas/nova">Cadastre uma demanda</a>.
+          imóvel? <a href="/painel/demandas/nova">Anote o que ela procura</a>.
         </p>
         {offers.length === 0 ? (
           <div class="empty">

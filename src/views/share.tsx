@@ -3,7 +3,6 @@ import type { PublicListing } from "../catalog/catalog.js";
 import { OFFER_PURPOSE_LABELS } from "../catalog/model.js";
 import {
   SHARE_CHANNEL_LABELS,
-  SHARE_CHANNEL_SOURCES,
   SHARE_CHANNELS,
   SHARE_TEXT_LABELS,
   type ShareChannel,
@@ -152,8 +151,8 @@ export function ShareContent({
               </p>
             </div>
           ))}
-          <p class="small t2" safe>
-            {`O link curto leva a marca do canal (o=${SHARE_CHANNEL_SOURCES.whatsapp} no WhatsApp e no texto curto, o=${SHARE_CHANNEL_SOURCES.instagram} no Instagram) para as estatísticas mostrarem de onde vieram as visitas.`}
+          <p class="small t2">
+            Cada canal tem o seu link, para as estatísticas mostrarem de onde vieram as visitas.
           </p>
         </section>
         <section class="box pn-sec" aria-labelledby="divulgar-imagens">
@@ -235,10 +234,10 @@ export function ShareContent({
               Imprimir ficha
             </a>
             <a class="btn btn-secondary btn-sm" href={print.png}>
-              Baixar QR Code (PNG)
+              QR Code para celular
             </a>
             <a class="btn btn-secondary btn-sm" href={print.svg}>
-              Baixar QR Code (SVG)
+              QR Code para gráfica
             </a>
           </div>
         </section>

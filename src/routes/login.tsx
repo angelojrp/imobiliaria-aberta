@@ -134,7 +134,7 @@ function providerUnavailable({
   return err(
     only
       ? `A entrada com ${name} não respondeu. Tente de novo em alguns minutos. Quem já está no painel continua conectado.`
-      : `A entrada com ${name} não respondeu. Entre com a passkey ou o link por e-mail.`,
+      : `A entrada com ${name} não respondeu. Entre com a digital ou o rosto, ou com o link por e-mail.`,
   );
 }
 
@@ -158,7 +158,7 @@ function loginError(
     return err(
       only
         ? `Esta conta ${name} não está vinculada a um acesso do painel. Peça um convite ao dono do site.`
-        : `Esta conta ${name} não está vinculada a um acesso do painel. Entre com a passkey ou o link por e-mail e vincule a conta em Minha conta.`,
+        : `Esta conta ${name} não está vinculada a um acesso do painel. Entre com a digital ou o rosto, ou com o link por e-mail, e vincule a conta em Minha conta.`,
     );
   }
   // marketplace_unavailable é o código antigo (#330), de uma tela aberta antes da atualização.
@@ -308,7 +308,7 @@ export const loginRoutes: FastifyPluginAsyncTypebox<LoginOptions> = async (
             </div>
             <Notice notice={notice} />
             <section class="stack">
-              <h2>Entrar com passkey</h2>
+              <h2>Entrar com a digital ou o rosto (passkey)</h2>
               <p class="small t2">Use a digital, o rosto ou o PIN deste aparelho.</p>
               <button
                 type="button"
@@ -317,11 +317,11 @@ export const loginRoutes: FastifyPluginAsyncTypebox<LoginOptions> = async (
                 data-passkey-next={target}
               >
                 <Icon name="shield" />
-                Entrar com passkey
+                Entrar com a digital ou o rosto
               </button>
               <p data-passkey-status role="status"></p>
               <noscript>
-                A passkey precisa de JavaScript. Ative-o ou use o link por e-mail.
+                Para entrar com a digital ou o rosto, ative o JavaScript ou use o link por e-mail.
               </noscript>
             </section>
             {providerEnabled ? (
@@ -349,11 +349,11 @@ export const loginRoutes: FastifyPluginAsyncTypebox<LoginOptions> = async (
             <section class="stack">
               <h2>Receber link por e-mail</h2>
               {mailer.isConfigured() ? (
-                <p class="small t2">Para um aparelho novo ou se você perdeu a passkey.</p>
+                <p class="small t2">Para um aparelho novo ou se você perdeu o seu.</p>
               ) : (
                 <p class="small t2" data-email-missing>
                   O e-mail de envio deste site não está configurado: o link não chega. Entre com a
-                  passkey.
+                  digital ou o rosto.
                 </p>
               )}
               <form method="post" action="/entrar/link" class="stack">
@@ -435,7 +435,7 @@ export const loginRoutes: FastifyPluginAsyncTypebox<LoginOptions> = async (
                 </button>
               </form>
               <p class="small">
-                <a href={loginUrl(target)}>Pedir outro e-mail ou usar a passkey</a>
+                <a href={loginUrl(target)}>Pedir outro e-mail ou usar a digital ou o rosto</a>
               </p>
             </section>
           </div>
@@ -489,7 +489,7 @@ export const loginRoutes: FastifyPluginAsyncTypebox<LoginOptions> = async (
       // Mesma resposta exista ou não o e-mail: não revela quem tem acesso.
       if (!mailer.isConfigured()) {
         const message = err(
-          "O e-mail de envio deste site não está configurado: nenhum link foi enviado. Entre com a passkey.",
+          "O e-mail de envio deste site não está configurado: nenhum link foi enviado. Entre com a digital ou o rosto.",
         );
         return reply.send(await page(csrf, target, message));
       }

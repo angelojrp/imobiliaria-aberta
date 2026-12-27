@@ -495,7 +495,7 @@ export const selectionPanelRoutes: FastifyPluginAsyncTypebox<SelectionPanelOptio
               <TextFields values={values} errors={errors} />
               {matching.length > 0 ? (
                 <fieldset>
-                  <legend>Combinam com a demanda</legend>
+                  <legend>Combinam com a procura</legend>
                   <PropertyChecks listings={matching} prices={prices} checked={checked} />
                 </fieldset>
               ) : (

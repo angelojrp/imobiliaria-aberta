@@ -235,14 +235,14 @@ Preencha o formulário:
 
 Ao clicar em **Criar o acesso de dono**, o site já passa a mostrar o nome, a cidade e a cor, e você entra no painel neste navegador, sem esperar e-mail. Em seguida, o instalador pede a passkey:
 
-1. Dê um nome ao aparelho (por exemplo, "Celular") e clique em **Cadastrar passkey e continuar**.
+1. Dê um nome ao aparelho (por exemplo, "Celular") e clique em **Cadastrar e continuar** (é o cadastro da passkey).
 2. Confirme com a digital, o rosto ou o PIN do aparelho.
 3. Configure o e-mail de envio (opcional; veja abaixo) ou clique em **Pular por enquanto**.
 4. Escolha se quer informar as estatísticas anônimas: **Informar** ou **Agora não** (veja abaixo). O painel abre.
 
 Se a página fechar ou der erro antes da passkey, abra `/instalar` de novo nas 24 horas seguintes: ele pede só o código de instalação e volta para o cadastro da passkey.
 
-Nos próximos acessos, abra `/entrar` e use **Entrar com passkey**.
+Nos próximos acessos, abra `/entrar` e use **Entrar com a digital ou o rosto**.
 
 ### E-mail de envio (opcional)
 
@@ -250,7 +250,7 @@ Sem o e-mail de envio, o cliente não recebe a confirmação do pedido, o convit
 
 Informe o **e-mail que envia** e a **senha** dele. Com verificação em duas etapas, crie uma senha de aplicativo no seu serviço de e-mail. O resto sai daí; mude em **Avançado** só se o seu serviço pedir:
 
-- **Servidor de envio (SMTP):** em branco, `smtp.` mais o domínio do e-mail (por exemplo, `smtp.imobiliaria-exemplo.com.br`). Informe sem `https://`.
+- **Servidor desse e-mail** (SMTP): em branco, `smtp.` mais o domínio do e-mail (por exemplo, `smtp.imobiliaria-exemplo.com.br`). Informe sem `https://`.
 - **Porta:** 587 (STARTTLS) ou 465 (TLS). Outras portas não são aceitas.
 - **Usuário:** em branco, o próprio e-mail.
 - **Nome do remetente:** em branco, o nome do site.

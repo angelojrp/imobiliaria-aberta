@@ -233,6 +233,10 @@ export const destinationPanelRoutes: FastifyPluginAsyncTypebox<DestinationPanelO
           só o que o anúncio mostra; nada do proprietário, dos interessados nem das observações.
           Desligar um não afeta os outros.
         </p>
+        <p class="t2" data-destination-kinds>
+          <b>Portal</b> é um site de anúncios que copia os seus imóveis pelo endereço que você cola
+          nele. <b>Marketplace</b> é um site que você conecta e autoriza a ler os seus imóveis.
+        </p>
         <MarketplaceSection
           connections={connections}
           ended={ended}

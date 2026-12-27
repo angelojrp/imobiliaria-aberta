@@ -247,8 +247,8 @@ function ResumeForm({ csrf, error }: { csrf: string; error?: string | undefined 
   return (
     <section class="stack">
       <p>
-        O acesso de dono já foi criado, mas a passkey ainda não foi cadastrada. Informe o código de
-        instalação para continuar de onde parou.
+        O acesso de dono já foi criado, mas a entrada com a digital ou o rosto (passkey) ainda não
+        foi cadastrada. Informe o código de instalação para continuar de onde parou.
       </p>
       <form method="post" action="/instalar/retomar" class="stack">
         <CsrfField token={csrf} />
@@ -292,16 +292,17 @@ function PasskeyUnsupportedBeforeInstall(): JSX.Element {
       <div class="alert alert-warn" role="status" data-passkey-unsupported hidden>
         <Icon name="alert" />
         <span>
-          <b>Este navegador não aceita passkey.</b> A passkey é o seu acesso ao painel. Sem ela,
-          você só entra pelo navegador em que concluir a instalação, enquanto a sessão durar. Abra
-          este endereço num navegador atualizado (Chrome, Edge, Safari ou Firefox), num aparelho com
-          bloqueio de tela (PIN, digital ou rosto), e conclua a instalação por lá.
+          <b>Este navegador não aceita a entrada com a digital ou o rosto.</b> Ela é o seu acesso ao
+          painel. Sem ela, você só entra pelo navegador em que concluir a instalação, enquanto a
+          sessão durar. Abra este endereço num navegador atualizado (Chrome, Edge, Safari ou
+          Firefox), num aparelho com bloqueio de tela (PIN, digital ou rosto), e conclua a
+          instalação por lá.
         </span>
       </div>
       <noscript>
         <p class="alert alert-warn">
-          A passkey precisa de JavaScript. Ative o JavaScript neste navegador antes de concluir a
-          instalação.
+          Para entrar com a digital ou o rosto, ative o JavaScript neste navegador antes de concluir
+          a instalação.
         </p>
       </noscript>
     </>
@@ -324,8 +325,8 @@ function PasskeyStep({
     <>
       <p>
         Pronto, o site está instalado e você já entrou no painel neste navegador. Falta o principal:
-        cadastrar a passkey, o seu acesso nos próximos dias. O aparelho usa a digital, o rosto ou o
-        PIN, sem senha.
+        cadastrar a digital ou o rosto deste aparelho (passkey), o seu acesso nos próximos dias.
+        Também vale o PIN do aparelho, sempre sem senha.
       </p>
       {emailConfigured ? (
         ""
@@ -333,30 +334,30 @@ function PasskeyStep({
         <div class="alert alert-warn" role="status" data-email-missing>
           <Icon name="alert" />
           <span>
-            <b>{EMAIL_MISSING_WARNING}.</b> A passkey é o seu único acesso fora deste navegador.
-            Você pode configurar o e-mail na próxima etapa ou depois, pelo painel.
+            <b>{EMAIL_MISSING_WARNING}.</b> A digital ou o rosto será o seu único acesso fora deste
+            navegador. Você pode configurar o e-mail na próxima etapa ou depois, pelo painel.
           </span>
         </div>
       )}
       <section class="stack">
-        <h2>3. Cadastre a passkey deste aparelho</h2>
+        <h2>3. Cadastre a digital ou o rosto deste aparelho</h2>
         <form data-passkey-register data-passkey-next={next} class="stack">
           <label>
             Nome do aparelho <input name="name" maxlength="60" placeholder="Celular" />
           </label>
           <button type="submit" class="btn btn-primary btn-block">
             <Icon name="shield" />
-            Cadastrar passkey e continuar
+            Cadastrar e continuar
           </button>
           <p data-passkey-status role="status"></p>
         </form>
         <div class="alert alert-warn" role="status" data-passkey-unsupported hidden>
           <Icon name="alert" />
           <span>
-            <b>Este navegador não aceita passkey.</b> Você já está no painel por este navegador, e a
-            sessão vale 7 dias, renovada a cada dia de uso. Para não perder o acesso, atualize este
-            navegador ou ative o bloqueio de tela do aparelho (PIN, digital ou rosto) e cadastre a
-            passkey em Painel › Minha conta, neste mesmo navegador.
+            <b>Este navegador não aceita a entrada com a digital ou o rosto.</b> Você já está no
+            painel por este navegador, e a sessão vale 7 dias, renovada a cada dia de uso. Para não
+            perder o acesso, atualize este navegador ou ative o bloqueio de tela do aparelho (PIN,
+            digital ou rosto) e faça o cadastro em Painel › Minha conta, neste mesmo navegador.
             {emailConfigured
               ? " Se perder o acesso, peça um link por e-mail em /entrar."
               : " Configure também o e-mail de envio, para poder receber o link de acesso."}
@@ -364,7 +365,7 @@ function PasskeyStep({
         </div>
         <noscript>
           <p class="alert alert-warn">
-            A passkey precisa de JavaScript. Ative o JavaScript e cadastre a passkey em Painel ›
+            Para entrar com a digital ou o rosto, ative o JavaScript e faça o cadastro em Painel ›
             Minha conta, neste mesmo navegador.
           </p>
         </noscript>
@@ -373,8 +374,8 @@ function PasskeyStep({
         <a href={next}>Cadastrar depois e continuar</a> · <a href="/">Ver o site</a>
       </p>
       <p class="small t2">
-        Se sair antes de cadastrar a passkey, volte a /instalar com o código de instalação: nas 24
-        horas seguintes à criação do acesso de dono, ele reabre esta etapa. Depois da passkey, o
+        Se sair antes do cadastro, volte a /instalar com o código de instalação: nas 24 horas
+        seguintes à criação do acesso de dono, ele reabre esta etapa. Depois do cadastro, o
         instalador fecha de vez, e você pode apagar a variável INSTALL_CODE no painel da hospedagem.
       </p>
     </>
@@ -453,7 +454,7 @@ export const installerRoutes: FastifyPluginAsyncTypebox<InstallerOptions> = asyn
   const intro = (
     <p>
       Bem-vindo. Confira o ambiente da hospedagem e informe o código de instalação para criar o seu
-      acesso de dono. Em seguida, você cadastra a passkey deste aparelho.
+      acesso de dono. Em seguida, você cadastra a digital ou o rosto deste aparelho (passkey).
     </p>
   );
 

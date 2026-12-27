@@ -363,6 +363,11 @@ describe("divulgar o anúncio nas redes (#172)", async () => {
         /<option value="\/fotos\/[0-9a-f-]+-1600\.jpg">Foto principal<\/option>/,
       );
       expect(html).toContain("Baixar as duas imagens");
+      // Palavras do corretor (#529): o código de origem vai só nos links, não na explicação.
+      expect(html).toContain("Cada canal tem o seu link");
+      expect(html).not.toContain("o=wa no WhatsApp");
+      expect(html).toContain("QR Code para celular");
+      expect(html).toContain("QR Code para gráfica");
       expect(html).toContain("/assets/divulgar.js");
       // CSP atual: sem script inline nem origem externa; o canvas usa só a foto do site.
       expect(html).not.toMatch(/<script(?![^>]*\bsrc=)[^>]*>/);

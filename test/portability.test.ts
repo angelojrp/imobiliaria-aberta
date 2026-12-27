@@ -540,7 +540,7 @@ describe("exportação e importação dos dados do site", async () => {
     expect(await currentNeighborhoodSlug(db, "centro-antigo")).toBe("centro");
 
     // As demandas entram com o bairro casado, o estado e a visibilidade, sem quem cadastrou.
-    expect(imported.body).toContain("2 demandas importadas.");
+    expect(imported.body).toContain("2 procuras importadas.");
     const [closed] = await db.select().from(demands).where(eq(demands.id, seeded.demandWithArea));
     expect(closed).toMatchObject({
       purpose: "sale",
@@ -727,7 +727,7 @@ describe("exportação e importação dos dados do site", async () => {
     const again = await postImport(target.app, jar, archive, {});
     expect(again.statusCode).toBe(200);
     expect(again.body).toContain("Importação concluída com 5 registros ignorados.");
-    expect(again.body).toContain("0 demandas importadas.");
+    expect(again.body).toContain("0 procuras importadas.");
     expect(again.body).toContain("0 imóveis importados");
     expect(again.body).toContain("Identidade do site mantida, como pedido.");
     expect(again.body).toContain("0 bairros criados e 1 aproveitado.");

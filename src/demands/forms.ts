@@ -181,7 +181,7 @@ export function parseDemand(
 
   const visibility = (body.visibility ?? "").trim();
   if (!isDemandVisibility(visibility)) {
-    errors.visibility = "Escolha onde a demanda pode aparecer.";
+    errors.visibility = "Escolha onde a procura pode aparecer.";
   }
 
   if (

@@ -198,16 +198,16 @@ export function PropertyDemandsSection({
       {matches.length === 0 ? (
         <p class="small t2">
           {own
-            ? "Nenhuma das suas demandas ativas combina com este imóvel."
-            : "Nenhuma demanda ativa combina com este imóvel."}{" "}
-          <a href="/painel/demandas/nova">Cadastrar demanda</a>
+            ? "Nenhuma das suas procuras ativas combina com este imóvel."
+            : "Nenhuma procura ativa combina com este imóvel."}{" "}
+          <a href="/painel/demandas/nova">Cadastrar procura</a>
         </p>
       ) : (
         <>
           <p class="small t2" safe>
             {matches.length === 1
-              ? "1 demanda combina com este imóvel."
-              : `${matches.length} demandas combinam com este imóvel.`}
+              ? "1 procura de cliente combina com este imóvel."
+              : `${matches.length} procuras de clientes combinam com este imóvel.`}
           </p>
           <MatchingDemandList
             matches={matches}
@@ -238,7 +238,7 @@ export function NewPropertyMatches({
   return (
     <section class="box pending" data-pending={NEW_MATCHES} aria-labelledby="p-compativeis">
       <div class="pending-h">
-        <h2 id="p-compativeis">Imóveis novos para as suas demandas</h2>
+        <h2 id="p-compativeis">Imóveis novos para quem está procurando</h2>
         <Chip tone="brand" icon="users">
           <span safe>{String(items.length)}</span>
         </Chip>
@@ -257,9 +257,9 @@ export function NewPropertyMatches({
             <a
               class="btn btn-secondary btn-sm"
               href={demandMatchesPath(item.propertyId)}
-              aria-label={`Ver demandas: ${item.title}`}
+              aria-label={`Ver procuras: ${item.title}`}
             >
-              Ver demandas
+              Ver procuras
             </a>
           </li>
         ))}
@@ -268,7 +268,7 @@ export function NewPropertyMatches({
         <MoreLink
           href={`/painel?ver=${NEW_MATCHES}#p-compativeis`}
           count={items.length - shown.length}
-          label="em Imóveis novos para as suas demandas"
+          label="em Imóveis novos para quem está procurando"
         />
       ) : (
         ""

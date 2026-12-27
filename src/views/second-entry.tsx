@@ -22,7 +22,10 @@ function risk(forms: EntryForms, providerName: string): { title: string; text: s
   }
   const title = "Você só tem uma forma de entrar no painel.";
   if (forms.passkeys > 0) {
-    return { title, text: "Se perder o aparelho da sua passkey, pode ficar sem acesso." };
+    return {
+      title,
+      text: "Se perder o aparelho em que entra com a digital ou o rosto, pode ficar sem acesso.",
+    };
   }
   if (forms.emailConfigured) {
     return { title, text: "Hoje você só entra pelo link enviado ao seu e-mail." };
@@ -56,10 +59,12 @@ export function SecondEntryNotice({
         <ul>
           <li>
             {forms.passkeys === 0 ? (
-              <a href="/painel/seguranca">Cadastrar a passkey deste aparelho</a>
+              <a href="/painel/seguranca">
+                Cadastrar este aparelho, para entrar com a digital ou o rosto
+              </a>
             ) : (
               <>
-                Cadastre a passkey em outro aparelho, como o computador ou outro celular:{" "}
+                Cadastre outro aparelho, como o computador ou outro celular:{" "}
                 <a
                   href={`${LOST_PHONE_GUIDE_URL}#cadastrar-outro-aparelho`}
                   rel="noopener noreferrer"

@@ -38,7 +38,7 @@ export const recordUrl = ({ kind, id }: LinkedRecord): string =>
 /** "este contato": como as telas chamam o registro. */
 export const RECORD_NAMES: Record<LinkKind, { this: string; label: string }> = {
   contact: { this: "este contato", label: "Contato" },
-  demand: { this: "esta demanda", label: "Demanda" },
+  demand: { this: "esta procura", label: "Procura" },
   visit: { this: "esta visita", label: "Visita" },
 };
 
@@ -48,7 +48,7 @@ export const RECORD_NAMES: Record<LinkKind, { this: string; label: string }> = {
  */
 export const ERASE_CUSTOMER: Confirmation = {
   title: "Apagar esta ficha de cliente?",
-  text: "Os dados da pessoa, a parceria e o histórico, com as notas e as tarefas, somem agora e não voltam, na ficha e em todos os contatos, visitas e demandas ligados a ela, inclusive os que você não vê. Os contatos e as visitas ficam só para as contagens, e as demandas são encerradas sem o nome.",
+  text: "Os dados da pessoa, a parceria e o histórico, com as notas e as tarefas, somem agora e não voltam, na ficha e em todos os contatos, visitas e procuras ligados a ela, inclusive os que você não vê. Os contatos e as visitas ficam só para as contagens, e as procuras são encerradas sem o nome.",
   confirmLabel: "Apagar agora",
 };
 
@@ -469,7 +469,7 @@ export function CustomerAssigneeForm({
             <AssigneeOptions team={team} selected={customer.assignedMemberId} />
           </select>
           <span class="hint">
-            O corretor só vê as fichas dele. Os contatos, as visitas e as demandas ligados continuam
+            O corretor só vê as fichas dele. Os contatos, as visitas e as procuras ligados continuam
             com quem os atende.
           </span>
         </label>

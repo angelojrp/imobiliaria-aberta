@@ -307,7 +307,7 @@ describe("tarefas do atendimento (#499)", async () => {
         url: `/painel/atendimento/tarefas/nova?contato=${id}`,
       });
       expect(page.statusCode).toBe(200);
-      expect(page.body).toContain("Num site sem visitas, ele pode atrasar.");
+      expect(page.body).toContain("Num site com poucos acessos, ele pode atrasar.");
       expect(page.body).toContain("Não anote documentos");
       // O corretor cria só para ele: o campo não aparece, e um valor forjado não vale.
       expect(page.body).not.toContain('name="quem"');

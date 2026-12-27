@@ -68,7 +68,7 @@ const SETTINGS: readonly SettingsItem[] = [
     href: "/painel/email",
     icon: "mail",
     label: "E-mails e avisos",
-    text: "Servidor de envio e prazo de reconfirmação dos imóveis",
+    text: "E-mail que o site usa para enviar mensagens e prazo de reconfirmação dos imóveis",
   },
   {
     href: SOCIAL_PANEL_PATH,
