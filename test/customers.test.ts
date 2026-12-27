@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { eq } from "drizzle-orm";
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
+import { renewFeedKey } from "../src/agenda/feeds.js";
 import { dateToBrasilia } from "../src/agenda/model.js";
 import { findVisit } from "../src/agenda/visits.js";
 import type { CatalogActor } from "../src/catalog/access.js";
@@ -1218,6 +1219,24 @@ describe("ficha de cliente (#487)", async () => {
         const response = await app.inject({ url });
         expect(response.statusCode, url).toBe(303);
         expect(response.headers.location, url).toContain("/entrar");
+      }
+    });
+
+    it("a agenda assinada no celular leva só o primeiro nome, e nada da ficha", async () => {
+      const id = await seedCustomer({ notes: "Anotação da ficha" });
+      const listing = await seedListing();
+      const contactId = await seedContact(listing.offerId, { customerId: id });
+      const startsAt = new Date(Date.now() + DAY);
+      await seedVisit(listing.id, { customerId: id, startsAt });
+      await seedVisit(listing.id, { contactId, startsAt: new Date(startsAt.getTime() + DAY) });
+      const key = await renewFeedKey(db, broker.id, config.AUTH_SECRET ?? "");
+      const { statusCode, body } = await app.inject({ url: `/agenda.ics?chave=${key}` });
+      expect(statusCode).toBe(200);
+      const text = body.replace(/\r?\n[ \t]/g, "");
+      expect(text.match(/BEGIN:VEVENT/g)).toHaveLength(2);
+      expect(text).toContain("Ana");
+      for (const hidden of ["Souza", PHONE, "90000-0000", "ana@exemplo.test", "Anotação", id]) {
+        expect(text).not.toContain(hidden);
       }
     });
 
