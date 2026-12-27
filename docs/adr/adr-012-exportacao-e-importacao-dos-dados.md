@@ -63,7 +63,13 @@ Fica de fora o que pertence à instalação ou a quem acessa o painel:
 | Histórico das confirmações de disponibilidade (#177) | Só a última confirmação de cada oferta vai no pacote; a importação a grava como o primeiro dia do histórico, como a migração que criou o histórico fez. |
 | Prazo de retorno do pedido do anúncio (#167) | Ainda fora do formato: a importação mantém o prazo que o site de destino já tem. Entra como campo opcional num MINOR futuro. |
 
-Só o dono exporta e importa. O arquivo tem dados pessoais (endereço exato, contatos da equipe, corretores parceiros), e a tela avisa para guardá-lo com cuidado.
+Só o dono exporta e importa. O arquivo tem dados pessoais (endereço exato, contatos da equipe, corretores parceiros, clientes das demandas sem ficha), e a tela avisa para guardá-lo com cuidado.
+
+#### A tela diz o que vai e o que fica (#531)
+
+A tela lista o que vai no arquivo e o que não vai, a partir de `src/portability/contents.ts`. Um teste confere a lista contra o `data.json` de um pacote de verdade e contra as tabelas do banco: um campo novo do pacote ou uma tabela nova precisam ser declarados lá.
+
+A instalação guarda só o **dia** (horário de Brasília) da última exportação, sem quem baixou nem de onde; um download interrompido não conta. A tela mostra essa data, e o Início lembra o dono quando ela tem mais de 30 dias ou não existe. Ele pode adiar o lembrete por 30 dias. Na demonstração, onde a exportação é fechada, não há lembrete. A data não vai no pacote.
 
 ### 5. Importação aditiva e repetível
 

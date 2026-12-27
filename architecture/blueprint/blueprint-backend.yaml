@@ -174,7 +174,7 @@ project_structure:
     portability:
       status: implemented
       responsibility: "Exportação e importação dos dados do site (ADR-012)."
-      implemented: "Tela /painel/dados, só do dono (src/routes/panel/data.tsx, #25): GET /painel/dados/exportar baixa o ZIP; POST /painel/dados/importar recebe o pacote no disco (uploadToDisk) e mostra o relatório. Formato em docs/api/site-export/ (JSON Schema gerado por npm run export:schema)."
+      implemented: "Tela /painel/dados, só do dono (src/routes/panel/data.tsx, #25): GET /painel/dados/exportar baixa o ZIP; POST /painel/dados/importar recebe o pacote no disco (uploadToDisk) e mostra o relatório. Formato em docs/api/site-export/ (JSON Schema gerado por npm run export:schema). A tela lista o que vai e o que fica (src/portability/contents.ts, #531; campo ou tabela nova entra na lista); só o dia da última exportação é guardado (sem quem nem de onde) e o Início lembra o dono após 30 dias ou sem cópia."
     demands:
       status: implemented
       responsibility: "Demandas de compra ou aluguel com visibilidade definida antes de qualquer compartilhamento (ADR-013)."
