@@ -282,7 +282,7 @@ Não há passo manual. Ao publicar uma versão, o job `demo` do [`release.yml`](
 
 ### Restaurar
 
-[`src/demo/restore.ts`](../../src/demo/restore.ts) apaga o conteúdo do banco, importa `demo/` de novo, recria as contas dos três perfis ([`profiles.ts`](../../src/demo/profiles.ts)) e o movimento do painel ([`sample.ts`](../../src/demo/sample.ts)), numa transação. Depois, apaga os arquivos que nenhuma foto do pacote usa:
+[`src/demo/restore.ts`](../../src/demo/restore.ts) apaga o conteúdo do banco, importa `demo/` de novo, recria as contas dos três perfis ([`profiles.ts`](../../src/demo/profiles.ts)) e o movimento do painel ([`sample.ts`](../../src/demo/sample.ts)), numa transação. O link da seleção de exemplo é cifrado com o `AUTH_SECRET` e muda a cada restauração. Ao criar uma função que o visitante deva conhecer, acrescente o exemplo dela em `demo/` ou em `sample.ts`. Depois, apaga os arquivos que nenhuma foto do pacote usa:
 
 - **a cada versão:** na inicialização, quando a versão ou o pacote mudou;
 - **a cada 2 horas:** no primeiro acesso depois do prazo, **antes da resposta**. Sem acesso, nada roda.

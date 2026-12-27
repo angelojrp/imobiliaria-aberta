@@ -322,6 +322,7 @@ export async function buildApp(
           db,
           storage,
           log: app.log,
+          secret: config.AUTH_SECRET,
           ...(demoDeps.clock ? { now: demoDeps.clock } : {}),
         })
       : null;

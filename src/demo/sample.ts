@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { eq } from "drizzle-orm";
+import { saveManualContact } from "../contacts/contacts.js";
 import type { ContactStatus, LostReason } from "../contacts/model.js";
 import type { Database } from "../db/client.js";
 import {
@@ -16,15 +17,17 @@ import {
   visits,
 } from "../db/schema.js";
 import { saveOwner } from "../owners/owners.js";
+import { savePartner } from "../partners/partners.js";
 import { RETENTION } from "../retention/model.js";
+import { createSelection } from "../selections/selections.js";
 import { addDays, localDay, TRAFFIC_SOURCES, type TrafficSource } from "../stats/model.js";
 import { consentInForce } from "../terms/terms.js";
 import { DEMO_PROFILES } from "./profiles.js";
 
 /**
  * Movimento do painel da demonstração (#224): contas dos três perfis, contatos,
- * visitas, fichas de cliente, proprietários, demandas e números, todos fictícios e contados a
- * partir da restauração. O pacote demo/ (ADR-012) não leva dados de terceiros,
+ * visitas, fichas de cliente, tarefas, seleção por link, proprietários, parceria, demandas e
+ * números, todos fictícios e contados a partir da restauração. O pacote demo/ (ADR-012) não leva dados de terceiros,
  * por isso eles nascem aqui. Telefones com o DDD 23, que não existe.
  */
 
@@ -57,6 +60,11 @@ export const SAMPLE_OFFERS = {
   chacara: {
     propertyId: "40579835-e9d9-46bb-8a46-5cc77b40c60d",
     offerId: "3eba4a14-eb5f-45b4-846f-4047b52d26ec",
+  },
+  /** Oferta de temporada (#241) do imóvel que também está à venda. */
+  temporada: {
+    propertyId: "b361474f-7e66-4961-99c8-42b7e564c6c0",
+    offerId: "c7a2f4d1-5b3e-4c8a-9f16-2d7e8a4b6c31",
   },
   galpao: {
     propertyId: "96fde1ff-ac24-4d84-af89-d759d674f5c4",
@@ -227,7 +235,8 @@ export async function seedDemoProfiles(db: Database, now: Date): Promise<void> {
   }
 }
 
-export async function seedDemoPanel(db: Database, now: Date): Promise<void> {
+/** `secret` é o AUTH_SECRET, que cifra a chave do link da seleção. */
+export async function seedDemoPanel(db: Database, now: Date, secret: string): Promise<void> {
   const today = localDay(now);
   // A importação dá identificador novo aos bairros: a busca é pelo endereço.
   const places = await db
@@ -236,6 +245,10 @@ export async function seedDemoPanel(db: Database, now: Date): Promise<void> {
   const place = (slug: string) => places.find((item) => item.slug === slug)?.id ?? null;
   const owner = DEMO_PROFILES[0]?.userId ?? null;
   const broker = DEMO_PROFILES.find((profile) => profile.role === "broker")?.userId ?? null;
+  const assistant = DEMO_PROFILES.find((profile) => profile.role === "assistant")?.userId ?? null;
+  // Os módulos abaixo conferem o acesso de quem grava.
+  const actor = { userId: owner ?? "", role: "owner" as const, memberId: null };
+  const brokerActor = { userId: broker ?? "", role: "broker" as const, memberId: ANA };
   const ids = new Map<string, string>();
   const contactTerm = await consentInForce(db, "contact");
   const leadTerm = await consentInForce(db, "owner-lead");
@@ -319,6 +332,23 @@ export async function seedDemoPanel(db: Database, now: Date): Promise<void> {
     }),
   );
 
+  // Contato registrado no painel (#488): chegou por telefone, sobre a temporada.
+  const phoned = await saveManualContact(
+    db,
+    actor,
+    {
+      offerId: SAMPLE_OFFERS.temporada.offerId,
+      kind: "info",
+      name: "Sofia Exemplo",
+      phone: "5523900001010",
+      email: null,
+      channel: "phone",
+      destinationId: null,
+    },
+    { allowSamePhone: true, now: new Date(now.getTime() - 4 * HOUR) },
+  );
+  if (phoned.outcome !== "created") throw new Error("Contato por telefone da demonstração.");
+
   // Histórico (#498): o retorno dos já respondidos e uma nota no contato e na ficha.
   const entry = { note: null, authorUserId: broker };
   await db.insert(serviceHistory).values([
@@ -341,6 +371,15 @@ export async function seedDemoPanel(db: Database, now: Date): Promise<void> {
     {
       ...entry,
       id: randomUUID(),
+      contactId: phoned.id,
+      kind: "note" as const,
+      note: "Ligou perguntando pelo feriado. São 6 pessoas e um cachorro.",
+      authorUserId: owner,
+      createdAt: new Date(now.getTime() - 4 * HOUR),
+    },
+    {
+      ...entry,
+      id: randomUUID(),
       customerId: beatriz.id,
       kind: "called" as const,
       createdAt: new Date(now.getTime() - DAY),
@@ -355,7 +394,8 @@ export async function seedDemoPanel(db: Database, now: Date): Promise<void> {
     },
   ]);
 
-  // Tarefas (#499): uma atrasada, uma de hoje, uma de amanhã e uma concluída.
+  // Tarefas (#499): uma atrasada, uma de amanhã, uma concluída e uma de hoje para cada
+  // perfil, porque o Início só mostra as da própria pessoa.
   const task = {
     assigneeUserId: broker,
     authorUserId: broker,
@@ -375,6 +415,24 @@ export async function seedDemoPanel(db: Database, now: Date): Promise<void> {
       customerId: beatriz.id,
       text: "Ligar para combinar a visita de sábado",
       dueAt: at(today, 18),
+    },
+    {
+      ...task,
+      id: randomUUID(),
+      contactId: phoned.id,
+      text: "Confirmar as datas do feriado",
+      dueAt: at(today, 17),
+      assigneeUserId: owner,
+      authorUserId: owner,
+    },
+    {
+      ...task,
+      id: randomUUID(),
+      propertyId: SAMPLE_OFFERS.temporada.propertyId,
+      text: "Agendar a limpeza antes da próxima estadia",
+      dueAt: at(today, 15),
+      assigneeUserId: assistant,
+      authorUserId: owner,
     },
     {
       ...task,
@@ -470,7 +528,6 @@ export async function seedDemoPanel(db: Database, now: Date): Promise<void> {
 
   // Proprietários: um com autorização perto do vencimento, que aparece no Início.
   // Pelo módulo do proprietário (ADR-011): só ele grava na tabela.
-  const actor = { userId: owner ?? "", role: "owner" as const, memberId: null };
   const owners = [
     ["casaQuintal", "Vera Exemplo", "5523900002001", true, -170, 10, "Prefere contato à tarde."],
     ["cobertura", "Wagner Modelo", "5523900002002", false, -60, 120, null],
@@ -496,6 +553,37 @@ export async function seedDemoPanel(db: Database, now: Date): Promise<void> {
       now,
     );
   }
+
+  // Corretor parceiro (#528), que só o painel mostra.
+  await savePartner(
+    db,
+    { kind: "property", id: SAMPLE_OFFERS.chacara.propertyId },
+    {
+      name: "Otávio Modelo",
+      creci: "00000-F",
+      phone: "5523900004001",
+      shareBp: 5000,
+      notes: "Trouxe o proprietário. Divide a comissão ao meio.",
+    },
+    now,
+  );
+
+  // Seleção pronta (#493), do corretor, só com imóveis que ele mantém.
+  const selection = await createSelection(
+    db,
+    brokerActor,
+    {
+      title: "Opções para a Beatriz",
+      intro: "Separei estes imóveis pelo que conversamos. Qual você quer visitar?",
+    },
+    (["casaQuintal", "garden", "apartamento2"] as const).map(
+      (name) => SAMPLE_OFFERS[name].propertyId,
+    ),
+    secret,
+    () => null,
+    now,
+  );
+  if (!selection.ok) throw new Error("Seleção de imóveis da demonstração.");
 
   // Demandas: a do corretor ele vê; as do dono, só o dono e o assistente.
   const demand = (
