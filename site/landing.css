@@ -272,6 +272,19 @@ h1 em {
   max-width: var(--site-measure);
   margin: 0 auto var(--site-space-6);
 }
+.scope {
+  max-width: var(--site-measure);
+  margin: 0 auto var(--site-space-6);
+  color: var(--site-text-soft);
+  font-size: var(--site-size-small);
+  text-wrap: balance;
+}
+.sub .scope {
+  margin: var(--site-space-5) auto 0;
+}
+.scope strong {
+  color: var(--site-text);
+}
 .ticks {
   display: flex;
   flex-wrap: wrap;
