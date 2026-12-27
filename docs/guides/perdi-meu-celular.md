@@ -1,6 +1,6 @@
 # Perdi meu celular
 
-Os imóveis, os contatos e as fotos não ficam no celular: ficam no seu site. O que o aparelho guarda é a **entrada no painel**, pela passkey (a digital, o rosto ou o PIN) e pela sessão que ficou aberta. Este guia mostra como voltar a entrar e como fechar o acesso do aparelho perdido.
+Os imóveis, os contatos e as fotos não ficam no celular: ficam no seu site. O que o aparelho guarda é a **entrada no painel**, pela digital, pelo rosto ou pelo PIN do aparelho (passkey) e pela sessão que ficou aberta. Este guia mostra como voltar a entrar e como fechar o acesso do aparelho perdido.
 
 Siga o primeiro caso que serve para você:
 
@@ -10,15 +10,15 @@ Siga o primeiro caso que serve para você:
 
 ## Tenho outro aparelho que entra no painel
 
-Vale para um computador ou outro celular em que o painel já está aberto, ou que já tem a passkey cadastrada.
+Vale para um computador ou outro celular em que o painel já está aberto, ou que já está cadastrado para entrar com a digital ou o rosto.
 
-1. Abra o painel nele. Se pedir a entrada, use **Entrar com passkey**.
-2. Se o painel já estava aberto nele, **não saia**. Antes, abra **Minha conta** e, se este aparelho ainda não tem passkey, toque em **Cadastrar passkey neste aparelho**.
+1. Abra o painel nele. Se pedir a entrada, use **Entrar com a digital ou o rosto**.
+2. Se o painel já estava aberto nele, **não saia**. Antes, abra **Minha conta** e, se este aparelho ainda não aparece em **Entrar com a digital ou o rosto**, toque em **Cadastrar este aparelho**.
 3. [Feche o acesso do celular perdido](#depois-de-entrar-feche-o-acesso-do-celular-perdido).
 
-**Se o cadastro pedir para sair e entrar de novo.** Isso acontece quando a entrada tem mais de 1 dia. Só saia depois de garantir a volta: o dono do site [configura o e-mail de envio](installation.md#e-mail-de-envio-opcional), em **Painel › Configurações › E-mails e avisos** (quem não é o dono pede a ele). Com o e-mail funcionando, saia, [entre pelo link](#recebo-o-link-de-acesso-por-e-mail) e cadastre a passkey.
+**Se o cadastro pedir para sair e entrar de novo.** Isso acontece quando a entrada tem mais de 1 dia. Só saia depois de garantir a volta: o dono do site [configura o e-mail de envio](installation.md#e-mail-de-envio-opcional), em **Painel › Configurações › E-mails e avisos** (quem não é o dono pede a ele). Com o e-mail funcionando, saia, [entre pelo link](#recebo-o-link-de-acesso-por-e-mail) e cadastre o aparelho.
 
-**Celular novo com a mesma conta.** Muitas passkeys são guardadas na conta do próprio aparelho (a conta Apple ou Google, ou um gerenciador de senhas). Em **Minha conta**, elas aparecem como **sincronizadas**. Se a sua é assim, entre com essa mesma conta no celular novo, abra o painel e toque em **Entrar com passkey**.
+**Celular novo com a mesma conta.** Muitas vezes esse cadastro fica guardado na conta do próprio aparelho (a conta Apple ou Google, ou um gerenciador de senhas). Em **Minha conta**, o aparelho aparece como **sincronizado**. Se o seu é assim, entre com essa mesma conta no celular novo, abra o painel e toque em **Entrar com a digital ou o rosto**.
 
 **Conta Google vinculada.** Se você vinculou a sua conta Google (ou outra conta oferecida pelo site) em **Minha conta**, toque em **Entrar com Google** na tela de entrada, em qualquer aparelho.
 
@@ -29,7 +29,7 @@ Vale quando o e-mail de envio do site está configurado.
 1. Em qualquer aparelho, abra o endereço do site seguido de `/entrar`.
 2. Em **Receber link por e-mail**, digite o e-mail com que você usa o painel e toque em **Enviar link**.
 3. Abra o e-mail e toque no link, ou digite na tela o código de 8 números. Eles valem por 15 minutos e uma vez só. Se não chegar, procure na caixa de spam.
-4. Depois de entrar, cadastre a passkey do aparelho novo em **Minha conta › Cadastrar passkey neste aparelho**.
+4. Depois de entrar, cadastre o aparelho novo em **Minha conta › Cadastrar este aparelho**.
 5. [Feche o acesso do celular perdido](#depois-de-entrar-feche-o-acesso-do-celular-perdido).
 
 A tela mostra a mesma resposta para qualquer e-mail: ela não diz quem tem acesso ao painel.
@@ -55,16 +55,16 @@ Não envie o link de acesso, senhas nem o conteúdo dessas variáveis por mensag
 
 Em **Minha conta**:
 
-1. Em **Suas sessões**, toque em **Encerrar** na sessão do celular perdido. Isso também encerra os avisos nele, e você continua no painel. **Sair de todas as sessões** encerra também a sessão deste aparelho: use só se você já consegue entrar de novo, com a passkey dele ou pelo link por e-mail.
-2. Em **Suas passkeys**, toque em **Remover** na passkey dele, depois de conferir que você tem outra forma de entrar. Se ela for **sincronizada** e você vai usá-la no celular novo, mantenha, e proteja a conta em que ela fica guardada (troque a senha e apague o aparelho perdido por ela).
+1. Em **Suas sessões**, toque em **Encerrar** na sessão do celular perdido. Isso também encerra os avisos nele, e você continua no painel. **Sair de todas as sessões** encerra também a sessão deste aparelho: use só se você já consegue entrar de novo, com a digital ou o rosto dele, ou pelo link por e-mail.
+2. Em **Entrar com a digital ou o rosto**, toque em **Remover** no celular perdido, depois de conferir que você tem outra forma de entrar. Se ele aparecer como **sincronizado** e você vai usar o mesmo cadastro no celular novo, mantenha, e proteja a conta em que ele fica guardado (troque a senha e apague o aparelho perdido por ela).
 
 ## Cadastrar outro aparelho
 
 Faça isto **antes** de precisar: com duas formas de entrar, perder um aparelho não tira o seu acesso. O outro aparelho pode ser um computador ou o celular de reserva.
 
 1. No outro aparelho, abra o endereço do site seguido de `/entrar`.
-2. Entre no painel. Com o e-mail de envio configurado, peça o link por e-mail. Sem ele, toque em **Entrar com passkey**, escolha a opção de **usar um celular ou outro dispositivo** e leia o código QR com o celular que já tem a passkey. O nome da opção muda conforme o navegador, e os dois aparelhos precisam estar próximos, com o Bluetooth ligado.
-3. No outro aparelho, abra **Minha conta**, dê um nome a ele (por exemplo, "Computador") e toque em **Cadastrar passkey neste aparelho**.
+2. Entre no painel. Com o e-mail de envio configurado, peça o link por e-mail. Sem ele, toque em **Entrar com a digital ou o rosto**, escolha a opção de **usar um celular ou outro dispositivo** e leia o código QR com o celular que já está cadastrado. O nome da opção muda conforme o navegador, e os dois aparelhos precisam estar próximos, com o Bluetooth ligado.
+3. No outro aparelho, abra **Minha conta**, dê um nome a ele (por exemplo, "Computador") e toque em **Cadastrar este aparelho**.
 
 O dono do site também pode [configurar o e-mail de envio](installation.md#e-mail-de-envio-opcional): com ele, dá para pedir o link de acesso em qualquer aparelho.
 

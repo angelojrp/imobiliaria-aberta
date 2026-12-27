@@ -26,7 +26,7 @@ export const demandMatchesPath = (propertyId: string): string =>
 
 /** "1 imóvel novo combina com 3 demandas". */
 export function matchHeadline(demandCount: number): string {
-  return `1 imóvel novo combina com ${demandCount === 1 ? "1 demanda" : `${demandCount} demandas`}`;
+  return `1 imóvel novo combina com ${demandCount === 1 ? "1 procura de cliente" : `${demandCount} procuras de clientes`}`;
 }
 
 /** Um imóvel novo e quantas demandas da pessoa ele atende. */

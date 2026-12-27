@@ -513,7 +513,7 @@ describe("bairro padronizado e páginas por bairro (#176)", async () => {
         .where(eq(properties.id, property.id));
       await linkAlertAndDemand(centro);
       const confirm = await browse(app, jar, { url: `${LIST}/${centro}/excluir` });
-      expect(confirm.body).toContain("1 demanda fica sem bairro.");
+      expect(confirm.body).toContain("1 procura fica sem bairro.");
       expect(confirm.body).toContain("1 visitante deixa de receber alertas deste bairro.");
       // Só a contagem: a tela não mostra quem se inscreveu.
       expect(confirm.body).not.toContain("visitante@example.test");
@@ -538,7 +538,7 @@ describe("bairro padronizado e páginas por bairro (#176)", async () => {
       expect(choose.body).not.toContain(elsewhere);
       const review = await browse(app, jar, { url: `${LIST}/${source}/unir?destino=${target}` });
       expect(review.body).toContain(
-        "1 imóvel, 1 demanda e 1 alerta de visitante passam para São José.",
+        "1 imóvel, 1 procura e 1 alerta de visitante passam para São José.",
       );
 
       // Outro município, ele mesmo ou bairro inexistente: nada muda.

@@ -511,7 +511,7 @@ export async function customerTimeline(
       item({
         at: demand.createdAt,
         kind: "demand",
-        title: "Demanda registrada",
+        title: "Procura registrada",
         link: { href: `/painel/demandas/${demand.id}`, label: title },
       }),
     ),

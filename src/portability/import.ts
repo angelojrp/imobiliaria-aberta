@@ -921,7 +921,7 @@ class Importer {
   async demands(records: unknown[]): Promise<void> {
     for (const [index, raw] of records.entries()) {
       const demand = checked(ExportDemand, raw) as ExportDemand | null;
-      const subject = `Demanda nº ${index + 1}`;
+      const subject = `Procura nº ${index + 1}`;
       if (!demand) {
         this.skip(subject, "dados fora do formato.");
         continue;
@@ -945,7 +945,7 @@ class Importer {
       if (demand.neighborhoodId !== null) {
         const local = this.areaIds.get(demand.neighborhoodId);
         if (!local) {
-          this.skip(subject, "o bairro da demanda não entrou neste site.");
+          this.skip(subject, "o bairro da procura não entrou neste site.");
           continue;
         }
         neighborhoodId = local;

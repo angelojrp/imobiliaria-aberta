@@ -118,7 +118,7 @@ const NOTICES: Record<string, NoticeMessage> = {
 const UNLINK_TEXTS: Record<LinkKind, string> = {
   contact: "O contato volta ao prazo de guarda do próprio pedido, no lugar do prazo da ficha.",
   visit: "A visita volta ao prazo de guarda dela, no lugar do prazo da ficha.",
-  demand: "A demanda continua como está, mas sem o nome e o contato da pessoa: eles são da ficha.",
+  demand: "A procura continua como está, mas sem o nome e o contato da pessoa: eles são da ficha.",
 };
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
@@ -295,8 +295,8 @@ export const customerPanelRoutes: FastifyPluginAsyncTypebox<CustomerPanelOptions
             </span>
             <h2>Nenhuma ficha de cliente.</h2>
             <p>
-              A ficha reúne os contatos, as visitas e as demandas de uma pessoa. Crie pelo contato,
-              pela demanda ou aqui, com a concordância dela.
+              A ficha reúne os contatos, as visitas e as procuras de uma pessoa. Crie pelo contato,
+              pela procura ou aqui, com a concordância dela.
             </p>
           </div>
         )}
@@ -696,7 +696,7 @@ export const customerPanelRoutes: FastifyPluginAsyncTypebox<CustomerPanelOptions
               href={`/painel/demandas/nova?cliente=${customer.id}`}
             >
               <Icon name="plus" size={18} />
-              Nova demanda
+              Nova procura
             </a>
             {/* A seleção não guarda ligação com a pessoa: o endereço não leva a ficha (#493). */}
             <a class="btn btn-secondary btn-sm" href="/painel/selecoes/nova">
@@ -761,8 +761,8 @@ export const customerPanelRoutes: FastifyPluginAsyncTypebox<CustomerPanelOptions
           </ul>
         </section>
         <section class="box stack lead-detail" aria-labelledby="demandas-h">
-          <h2 id="demandas-h">Demandas</h2>
-          {demands.length === 0 ? <p class="t2">Nenhuma demanda para mostrar.</p> : ""}
+          <h2 id="demandas-h">Procuras</h2>
+          {demands.length === 0 ? <p class="t2">Nenhuma procura para mostrar.</p> : ""}
           <ul class="pending-list">
             {demands.map((demand) => (
               <li class="pending-item">

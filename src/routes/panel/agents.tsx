@@ -85,8 +85,8 @@ export const agentPanelRoutes: FastifyPluginAsyncTypebox<{
         <Notice notice={notice} />
         <Section title="Acesso">
           <p>
-            Com o acesso ligado, assistentes e outros agentes de IA compatíveis com MCP podem buscar
-            os seus imóveis e responder com o link do anúncio.
+            Com o acesso ligado, assistentes e outros agentes de IA podem buscar os seus imóveis e
+            responder com o link do anúncio.
           </p>
           <p class="row">
             {enabled ? (
@@ -116,16 +116,22 @@ export const agentPanelRoutes: FastifyPluginAsyncTypebox<{
             <a href={`${DESTINATIONS_PANEL_PATH}#marketplaces`}>Portais e marketplaces</a>.
           </p>
           {enabled ? (
-            <p class="row" data-copy>
-              <input
-                id="endereco-mcp"
-                class="input"
-                readonly
-                value={address}
-                aria-label="Endereço para agentes (MCP)"
-                size="60"
-              />
-            </p>
+            <details class="fold">
+              <summary>Avançado</summary>
+              <div class="stack">
+                <p class="small t2">Endereço para informar ao configurar um agente de IA:</p>
+                <p class="row" data-copy>
+                  <input
+                    id="endereco-mcp"
+                    class="input"
+                    readonly
+                    value={address}
+                    aria-label="Endereço para agentes de IA"
+                    size="60"
+                  />
+                </p>
+              </div>
+            </details>
           ) : (
             ""
           )}

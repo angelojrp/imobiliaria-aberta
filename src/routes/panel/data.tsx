@@ -110,7 +110,7 @@ function ExportSection({ lastExport }: { lastExport: string | null }): JSX.Eleme
         <Icon name="alert" />
         <span>
           O arquivo tem o endereço exato dos imóveis, os contatos da equipe e os dos clientes das
-          demandas. Guarde-o com o mesmo cuidado de um documento.
+          procuras de clientes. Guarde-o com o mesmo cuidado de um documento.
         </span>
       </div>
       <a class="btn btn-primary" href={EXPORT_PATH} download="">
@@ -151,7 +151,7 @@ function ImportSection({
     <Section title="Importar" id="importar">
       <p>
         Envie o .zip exportado por um site feito com o software Imobiliária Aberta. A importação
-        acrescenta o que falta e não apaga nada: imóveis, demandas e pessoas da equipe que já
+        acrescenta o que falta e não apaga nada: imóveis, procuras e pessoas da equipe que já
         existem aqui são pulados, e bairros e campos adicionais com o mesmo nome são aproveitados.
         Se ela parar no meio, envie o mesmo arquivo de novo para continuar.
       </p>
@@ -205,7 +205,7 @@ function ReportSection({ report }: { report: ImportReport }): JSX.Element {
     `${plural(report.team.added, "pessoa", "pessoas")} da equipe ${report.team.added === 1 ? "importada" : "importadas"}.`,
     `${plural(report.neighborhoods.added, "bairro criado", "bairros criados")} e ${plural(report.neighborhoods.matched, "aproveitado", "aproveitados")}.`,
     `${plural(report.attributes.added, "campo adicional criado", "campos adicionais criados")} e ${plural(report.attributes.matched, "aproveitado", "aproveitados")}.`,
-    `${plural(report.demands.added, "demanda importada", "demandas importadas")}.`,
+    `${plural(report.demands.added, "procura importada", "procuras importadas")}.`,
     termsSummary(report.terms),
     report.messageTemplates.added > 0
       ? `${plural(report.messageTemplates.added, "modelo de mensagem importado", "modelos de mensagem importados")}.`

@@ -278,7 +278,7 @@ describe("demanda detalhada e aviso de imóvel compatível (#492)", async () => 
     const jar = await loginWithLink(app, mailer, bia.email);
     const page = await browse(app, jar, { url: `/painel/imoveis/${id}` });
     expect(page.body).toContain("Quem procura algo assim");
-    expect(page.body).toContain("1 demanda combina com este imóvel.");
+    expect(page.body).toContain("1 procura de cliente combina com este imóvel.");
     expect(page.body).toContain(`/painel/demandas/${own}`);
     expect(page.body).not.toContain(foreign);
     expect(page.body).not.toContain("Cliente do Caio");
@@ -289,7 +289,7 @@ describe("demanda detalhada e aviso de imóvel compatível (#492)", async () => 
 
     const owner = await loginWithLink(app, mailer, users.owner.email);
     const all = await browse(app, owner, { url: `/painel/imoveis/${id}` });
-    expect(all.body).toContain("2 demandas combinam com este imóvel.");
+    expect(all.body).toContain("2 procuras de clientes combinam com este imóvel.");
     expect(all.body).toContain("Cliente do Caio");
 
     await db.update(offers).set({ available: false }).where(eq(offers.propertyId, id));
@@ -337,7 +337,7 @@ describe("demanda detalhada e aviso de imóvel compatível (#492)", async () => 
 
     const jar = await loginWithLink(app, mailer, bia.email);
     const home = await browse(app, jar, { url: "/painel" });
-    expect(home.body).toContain("1 imóvel novo combina com 2 demandas");
+    expect(home.body).toContain("1 imóvel novo combina com 2 procuras de clientes");
     expect(home.body).toContain(`href="/painel/demandas/combinam/${id}"`);
     expect(home.body).not.toContain("Cliente Sigiloso");
     expect(home.body).not.toContain("Casa Antiga</a>");
@@ -347,7 +347,7 @@ describe("demanda detalhada e aviso de imóvel compatível (#492)", async () => 
     expect(match.body).not.toContain("também combina");
     const owner = await loginWithLink(app, mailer, users.owner.email);
     const ownerMatch = await browse(app, owner, { url: `/painel/demandas/combinam/${id}` });
-    expect(ownerMatch.body).toContain("Ver no imóvel as outras 3 demandas que também combinam");
+    expect(ownerMatch.body).toContain("Ver no imóvel as outras 3 procuras que também combinam");
   });
 
   it("publicar mostra a contagem e avisa no celular cada responsável, sem o cliente", async () => {
@@ -370,18 +370,20 @@ describe("demanda detalhada e aviso de imóvel compatível (#492)", async () => 
     expect(published.statusCode).toBe(303);
     await app.backgroundTasks.settled();
     const screen = await browse(app, owner.jar, { url: published.headers.location as string });
-    expect(screen.body).toContain("Oferta publicada. Ela já aparece no site. 3 demandas combinam");
+    expect(screen.body).toContain(
+      "Oferta publicada. Ela já aparece no site. 3 procuras de clientes combinam",
+    );
 
     expect(received(biaPhone.device)).toEqual([
       {
-        title: "1 imóvel novo combina com 2 demandas",
+        title: "1 imóvel novo combina com 2 procuras de clientes",
         body: "Casa a Publicar",
         path: `/painel/demandas/combinam/${id}`,
         tag: `demandas-${id}`,
       },
     ]);
     expect(received(caioPhone.device).map((item) => item.title)).toEqual([
-      "1 imóvel novo combina com 1 demanda",
+      "1 imóvel novo combina com 1 procura de cliente",
     ]);
     // O dono não cadastrou nenhuma delas.
     expect(received(owner.device)).toEqual([]);

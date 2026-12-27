@@ -49,7 +49,7 @@ export const EXPORT_INCLUDES: readonly IncludedItem[] = [
   {
     id: "demandas",
     label:
-      "Demandas de compra e aluguel, com o nome, o contato e as observações do cliente. Na demanda ligada a uma ficha de cliente, vão só os critérios",
+      "Clientes procurando para comprar ou alugar, com o nome, o contato e as observações de cada um. Na procura ligada a uma ficha de cliente, vão só os critérios",
     data: ["demands"],
     tables: ["demands"],
   },

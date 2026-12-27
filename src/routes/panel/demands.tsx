@@ -98,11 +98,11 @@ import { COPY_SCRIPT } from "./google.js";
 
 /** Avisos por código fixo; nunca refletidos da URL. */
 const NOTICES: Record<string, NoticeMessage> = {
-  "demanda-criada": ok("Demanda cadastrada."),
-  "demanda-salva": ok("Demanda salva."),
-  "demanda-encerrada": ok("Demanda encerrada. Ela não é mais compartilhada."),
-  "demanda-reaberta": ok("Demanda reaberta."),
-  "nao-encontrada": err("Demanda não encontrada."),
+  "demanda-criada": ok("Procura cadastrada."),
+  "demanda-salva": ok("Procura salva."),
+  "demanda-encerrada": ok("Procura encerrada. Ela não é mais compartilhada."),
+  "demanda-reaberta": ok("Procura reaberta."),
+  "nao-encontrada": err("Procura não encontrada."),
 };
 
 const CITY_SCRIPTS = [assetUrl("/assets/municipios.js")];
@@ -423,7 +423,7 @@ function DemandFields({
         </p>
       </fieldset>
       <fieldset aria-describedby={describedBy(errors, "visibility")}>
-        <legend>Onde a demanda pode aparecer</legend>
+        <legend>Onde a procura pode aparecer</legend>
         {DEMAND_VISIBILITIES.map((visibility) => (
           <label class="check">
             <input
@@ -439,8 +439,8 @@ function DemandFields({
         <p>
           <small>
             O nome, o contato e as observações nunca saem do painel. Com o marketplace, vão só a
-            finalidade, o tipo, a região e a faixa de preço, enquanto a demanda estiver ativa e o
-            marketplace estiver conectado pelo dono. A demanda de temporada fica só no painel.
+            finalidade, o tipo, a região e a faixa de preço, enquanto a procura estiver ativa e o
+            marketplace estiver conectado pelo dono. A procura de temporada fica só no painel.
           </small>{" "}
           <FieldError name="visibility" errors={errors} />
         </p>
@@ -502,12 +502,16 @@ export const demandPanelRoutes: FastifyPluginAsyncTypebox<DemandPanelOptions> = 
     const shell = panelShell(request, reply, identity.name);
     const editing = form.demandId !== undefined;
     const action = editing ? `${base}/${form.demandId}` : base;
-    const title = editing ? "Editar demanda" : "Nova demanda";
+    const title = editing ? "Editar procura" : "Nova procura";
     return (
       <PanelPage shell={shell} title={title} current="demandas" scripts={CITY_SCRIPTS}>
         <PanelHead
           title={title}
-          back={editing ? { href: action, label: "Demanda" } : { href: base, label: "Demandas" }}
+          back={
+            editing
+              ? { href: action, label: "Procura" }
+              : { href: base, label: "Clientes procurando" }
+          }
         />
         <Notice
           notice={form.errors && Object.keys(form.errors).length > 0 ? FORM_ERROR : form.notice}
@@ -526,7 +530,7 @@ export const demandPanelRoutes: FastifyPluginAsyncTypebox<DemandPanelOptions> = 
             places={await places(form.values)}
           />
           <button type="submit" class="btn btn-primary">
-            {editing ? "Salvar demanda" : "Cadastrar demanda"}
+            {editing ? "Salvar procura" : "Cadastrar procura"}
           </button>
         </form>
       </PanelPage>
@@ -539,9 +543,12 @@ export const demandPanelRoutes: FastifyPluginAsyncTypebox<DemandPanelOptions> = 
     return send(
       reply.code(404),
       await (
-        <PanelPage shell={shell} title="Demanda não encontrada" current="demandas">
-          <PanelHead title="Demanda não encontrada" back={{ href: base, label: "Demandas" }} />
-          <p>Esta demanda não existe ou não está entre as suas.</p>
+        <PanelPage shell={shell} title="Procura não encontrada" current="demandas">
+          <PanelHead
+            title="Procura não encontrada"
+            back={{ href: base, label: "Clientes procurando" }}
+          />
+          <p>Esta procura não existe ou não está entre as suas.</p>
         </PanelPage>
       ),
     );
@@ -569,11 +576,11 @@ export const demandPanelRoutes: FastifyPluginAsyncTypebox<DemandPanelOptions> = 
       { id: "todas", label: "Todas" },
     ];
     const html = (
-      <PanelPage shell={shell} title="Demandas" current="demandas">
-        <PanelHead title="Demandas">
+      <PanelPage shell={shell} title="Clientes procurando" current="demandas">
+        <PanelHead title="Clientes procurando">
           <a class="btn btn-primary" href={`${base}/nova`}>
             <Icon name="plus" />
-            Nova demanda
+            Nova procura
           </a>
         </PanelHead>
         <Notice notice={notice} />
@@ -583,12 +590,12 @@ export const demandPanelRoutes: FastifyPluginAsyncTypebox<DemandPanelOptions> = 
             base={base}
             csrf={shell.csrf}
             value={search}
-            name="Buscar demandas"
+            name="Buscar clientes procurando"
             fields="Nome ou telefone"
             found={
               items.length === 0
-                ? "Nenhuma demanda encontrada"
-                : `${items.length} ${items.length === 1 ? "demanda encontrada" : "demandas encontradas"}`
+                ? "Nenhuma procura encontrada"
+                : `${items.length} ${items.length === 1 ? "procura encontrada" : "procuras encontradas"}`
             }
           />
         ) : (
@@ -597,7 +604,7 @@ export const demandPanelRoutes: FastifyPluginAsyncTypebox<DemandPanelOptions> = 
         {search ? (
           ""
         ) : (
-          <nav class="tabs" aria-label="Filtrar demandas">
+          <nav class="tabs" aria-label="Filtrar procuras">
             {tabs.map((tab) => (
               <a
                 class="tab"
@@ -617,7 +624,7 @@ export const demandPanelRoutes: FastifyPluginAsyncTypebox<DemandPanelOptions> = 
             ""
           ) : (
             <div class="empty">
-              <p>Nenhuma demanda nesta lista.</p>
+              <p>Nenhuma procura nesta lista.</p>
             </div>
           )
         ) : (
@@ -859,9 +866,12 @@ export const demandPanelRoutes: FastifyPluginAsyncTypebox<DemandPanelOptions> = 
           current="demandas"
           scripts={[assetUrl(COPY_SCRIPT)]}
         >
-          <PanelHead title={clientTitle(demand)} back={{ href: base, label: "Demandas" }} />
+          <PanelHead
+            title={clientTitle(demand)}
+            back={{ href: base, label: "Clientes procurando" }}
+          />
           <Notice notice={noticeFor(NOTICES, request.query.aviso)} />
-          <section class="box stack lead-detail" aria-label="Demanda">
+          <section class="box stack lead-detail" aria-label="Procura">
             <div class="row">
               <StatusChip status={demand.status} />
               {demand.visibility === "marketplace" ? <SharedChip /> : ""}
@@ -919,7 +929,7 @@ export const demandPanelRoutes: FastifyPluginAsyncTypebox<DemandPanelOptions> = 
             )}
             {demand.erased ? (
               <p class="small t2">
-                Os dados do cliente foram apagados. A demanda fica só para consulta.
+                Os dados do cliente foram apagados. A procura fica só para consulta.
               </p>
             ) : (
               <div class="row">
@@ -930,7 +940,7 @@ export const demandPanelRoutes: FastifyPluginAsyncTypebox<DemandPanelOptions> = 
                 <ActionButton
                   action={`${url}/${active ? "encerrar" : "reabrir"}`}
                   csrf={shell.csrf}
-                  label={active ? "Encerrar demanda" : "Reabrir demanda"}
+                  label={active ? "Encerrar procura" : "Reabrir procura"}
                 />
               </div>
             )}
@@ -1012,11 +1022,14 @@ export const demandPanelRoutes: FastifyPluginAsyncTypebox<DemandPanelOptions> = 
     const html = (
       <PanelPage
         shell={shell}
-        title="Demandas que combinam"
+        title="Procuras que combinam"
         current="demandas"
         scripts={[assetUrl(COPY_SCRIPT)]}
       >
-        <PanelHead title="Demandas que combinam" back={{ href: base, label: "Demandas" }} />
+        <PanelHead
+          title="Procuras que combinam"
+          back={{ href: base, label: "Clientes procurando" }}
+        />
         {title ? (
           <p class="t2">
             <a href={`/imoveis/${propertyId}`} safe>
@@ -1026,7 +1039,7 @@ export const demandPanelRoutes: FastifyPluginAsyncTypebox<DemandPanelOptions> = 
         ) : (
           <p>Este imóvel não está no ar.</p>
         )}
-        {title && matches.length === 0 ? <p>Nenhuma demanda sua combina com este imóvel.</p> : ""}
+        {title && matches.length === 0 ? <p>Nenhuma procura sua combina com este imóvel.</p> : ""}
         {matches.length > 0 ? (
           <MatchingDemandList
             matches={matches}
@@ -1041,8 +1054,8 @@ export const demandPanelRoutes: FastifyPluginAsyncTypebox<DemandPanelOptions> = 
           <p>
             <a href={`/painel/imoveis/${propertyId}#quem-procura`} safe>
               {others === 1
-                ? "Ver no imóvel a outra demanda que também combina"
-                : `Ver no imóvel as outras ${others} demandas que também combinam`}
+                ? "Ver no imóvel a outra procura que também combina"
+                : `Ver no imóvel as outras ${others} procuras que também combinam`}
             </a>
           </p>
         ) : (

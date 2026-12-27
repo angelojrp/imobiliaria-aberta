@@ -1114,7 +1114,7 @@ export const catalogRoutes: FastifyPluginAsyncTypebox<CatalogOptions> = async (
     const notice =
       state.notice === published && published && count > 0
         ? ok(
-            `${published.text} ${count === 1 ? "1 demanda combina" : `${count} demandas combinam`} com este imóvel.`,
+            `${published.text} ${count === 1 ? "1 procura de cliente combina" : `${count} procuras de clientes combinam`} com este imóvel.`,
           )
         : state.notice;
     const safeContent = await tabContent[tab](

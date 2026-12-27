@@ -50,8 +50,8 @@ import { APP_INSTALL_PATH } from "./app-install.js";
 import { panelOf, ROLE_LABELS } from "./context.js";
 
 const removePasskey = (name: string | null): Confirmation => ({
-  title: `Remover a passkey ${name ?? "Passkey"}?`,
-  text: "Este aparelho não vai mais entrar com a passkey. Você pode cadastrar de novo depois.",
+  title: `Remover o aparelho ${name ?? "sem nome"}?`,
+  text: "Ele não vai mais entrar com a digital ou o rosto. Você pode cadastrar de novo depois.",
   confirmLabel: "Remover",
 });
 const unlinkAccount = (provider: string): Confirmation => ({
@@ -73,8 +73,8 @@ const noticesFor = ({
   "lembretes-ligados": ok("Você vai receber por e-mail o lembrete das suas tarefas."),
   "lembretes-desligados": ok("Lembrete de tarefas por e-mail desligado."),
   "sessao-encerrada": ok("Sessão encerrada."),
-  "passkey-cadastrada": ok("Passkey cadastrada neste aparelho."),
-  "passkey-removida": ok("Passkey removida."),
+  "passkey-cadastrada": ok("Pronto: este aparelho já entra com a digital ou o rosto."),
+  "passkey-removida": ok("Aparelho removido da entrada com a digital ou o rosto."),
   "nao-encontrado": err("Item não encontrado."),
   "google-vinculado": ok(
     `Conta vinculada. Você já pode entrar com ${provider} pela tela de entrada.`,
@@ -222,16 +222,16 @@ export const securityRoutes: FastifyPluginAsyncTypebox<SecurityOptions> = async 
         {providerOnly ? (
           ""
         ) : (
-          <Section title="Suas passkeys">
+          <Section title="Entrar com a digital ou o rosto (passkey)">
             <p class="small t2">
-              A passkey usa a digital, o rosto ou o PIN do aparelho. É o jeito mais seguro de
-              entrar.
+              Cada aparelho cadastrado abre o painel com a digital, o rosto ou o PIN dele, sem
+              senha. É o jeito mais seguro de entrar, e a digital e o rosto não saem do aparelho.
             </p>
             {myPasskeys.length === 0 ? (
               <div class="alert alert-warn" role="status">
                 <Icon name="alert" />
                 <span>
-                  <b>Atenção.</b> Nenhuma passkey cadastrada: você só entra pelo link por e-mail ou
+                  <b>Atenção.</b> Nenhum aparelho cadastrado: você só entra pelo link por e-mail ou
                   enquanto esta sessão durar.
                 </span>
               </div>
@@ -241,9 +241,9 @@ export const securityRoutes: FastifyPluginAsyncTypebox<SecurityOptions> = async 
                   <li>
                     <Icon name="shield" />
                     <span class="grow">
-                      <b safe>{item.name ?? "Passkey"}</b>
+                      <b safe>{item.name ?? "Aparelho sem nome"}</b>
                       <span class="small t2" safe>
-                        {` · cadastrada em ${formatDate(item.createdAt)}${item.backedUp ? " · sincronizada" : ""}`}
+                        {` · cadastrado em ${formatDate(item.createdAt)}${item.backedUp ? " · sincronizado" : ""}`}
                       </span>
                     </span>
                     <ConfirmLink
@@ -263,7 +263,7 @@ export const securityRoutes: FastifyPluginAsyncTypebox<SecurityOptions> = async 
                 <input class="input" name="name" maxlength="60" placeholder="Celular" />
               </label>
               <button type="submit" class="btn btn-primary">
-                Cadastrar passkey neste aparelho
+                Cadastrar este aparelho
               </button>
               <p data-passkey-status role="status"></p>
             </form>
@@ -312,7 +312,7 @@ export const securityRoutes: FastifyPluginAsyncTypebox<SecurityOptions> = async 
                 <p class="small t2" data-google-linked safe>
                   {providerOnly
                     ? `Sua conta ${providerName} está vinculada desde ${formatDate(google.createdAt)}: é com ela que você entra neste painel.`
-                    : `Sua conta ${providerName} está vinculada desde ${formatDate(google.createdAt)}: você entra com ${providerName} pela tela de entrada. A passkey e o link por e-mail continuam valendo.`}
+                    : `Sua conta ${providerName} está vinculada desde ${formatDate(google.createdAt)}: você entra com ${providerName} pela tela de entrada. A digital ou o rosto e o link por e-mail continuam valendo.`}
                 </p>
                 {providerOnly ? (
                   ""
@@ -333,7 +333,7 @@ export const securityRoutes: FastifyPluginAsyncTypebox<SecurityOptions> = async 
                 <p class="small t2" safe>
                   {providerOnly
                     ? `Vincule sua conta ${providerName} agora: este painel só abre com ela, e sem o vínculo você não entra de novo quando esta sessão terminar.`
-                    : `Vincule sua conta ${providerName} para entrar com ela pela tela de entrada. A passkey e o link por e-mail continuam valendo.`}
+                    : `Vincule sua conta ${providerName} para entrar com ela pela tela de entrada. A digital ou o rosto e o link por e-mail continuam valendo.`}
                 </p>
                 <form method="post" action={GOOGLE_LINK_PATH} class="inline">
                   <CsrfField token={csrf} />
@@ -389,7 +389,7 @@ export const securityRoutes: FastifyPluginAsyncTypebox<SecurityOptions> = async 
     if (!passkey) return reply.redirect(back("nao-encontrado"), 303);
     const shell = panelShell(request, reply, (await site.identity()).name);
     const html = await (
-      <PanelPage shell={shell} title="Remover passkey" current="conta">
+      <PanelPage shell={shell} title="Remover aparelho" current="conta">
         <ConfirmContent
           {...removePasskey(passkey.name)}
           action={`/painel/seguranca/passkeys/${passkey.id}/remover`}

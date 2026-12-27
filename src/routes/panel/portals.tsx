@@ -258,8 +258,8 @@ export function PortalSection({
   return (
     <Section title="Portais" id="portais">
       <p class="small t2">
-        Cadastre uma vez aqui e os portais copiam os anúncios. Vai também o CEP dos imóveis que
-        mostram o bairro.
+        Envia seus anúncios aos portais: adicione cada um aqui uma vez. Vai também o CEP dos imóveis
+        que mostram o bairro.
       </p>
       {siteWarnings.map((message) => (
         <div class="alert alert-warn" role="status">
@@ -273,8 +273,8 @@ export function PortalSection({
       {portals.length > 0 ? (
         <>
           <p class="small t2">
-            Cole o endereço na área de integração do portal. Se ele perguntar o formato, é VRSync.
-            Use um endereço para cada portal: assim você troca ou desliga um sem parar os outros.
+            Cole o endereço na área de integração do portal. Use um endereço para cada portal: assim
+            você troca ou desliga um sem parar os outros.
           </p>
           <ul class="list" data-portals>
             {portals.map((portal) => (
@@ -284,6 +284,10 @@ export function PortalSection({
           <p class="hint" data-portal-count safe>
             {`${portals.length} de ${MAX_PORTALS} portais.`}
           </p>
+          <details class="fold">
+            <summary>Avançado</summary>
+            <p class="small t2">O portal perguntou o formato do arquivo? É VRSync.</p>
+          </details>
           {portals.length >= MAX_PORTALS ? (
             <div class="alert alert-warn" role="status">
               <Icon name="alert" />
