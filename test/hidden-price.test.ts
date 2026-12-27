@@ -71,8 +71,12 @@ const ON_REQUEST = "Preço sob consulta";
 /** O valor em cada forma que uma saída usa: R$ 731.234,00, 731234.00, 731234 e centavos. */
 const LEAKS = ["731.234", "731234", "73123400", "4.379", "4379", "437900", "4.992", "4992"];
 
+/** Ids de imóveis e nomes de fotos são aleatórios e podem conter os dígitos de um valor. */
+const UUID = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/gi;
+
 function expectNoPrice(body: string, where: string): void {
-  for (const leak of LEAKS) expect(body.includes(leak), `${where}: ${leak}`).toBe(false);
+  const text = body.replace(UUID, "");
+  for (const leak of LEAKS) expect(text.includes(leak), `${where}: ${leak}`).toBe(false);
 }
 
 const house: PropertyInput = {
