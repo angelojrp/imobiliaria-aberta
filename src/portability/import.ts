@@ -108,6 +108,7 @@ import {
   ExportMessageTemplate,
   ExportNeighborhood,
   type ExportOffer,
+  ExportPartner,
   ExportProperty,
   ExportSite,
   ExportTeamMember,
@@ -787,23 +788,28 @@ class Importer {
   }
 
   /** Corretor parceiro (#528), pelas regras do painel; ausente nos pacotes anteriores à 1.10. */
-  private partner({ partner }: ExportProperty, subject: string): PartnerData | null {
-    if (!partner) return null;
-    const parsed = parsePartner({
-      name: partner.name,
-      creci: partner.creci ?? "",
-      phone: partner.phone ?? "",
-      share: partner.shareBp === null ? "" : commissionText(partner.shareBp),
-      notes: partner.notes,
-    });
-    if (parsed.ok) return parsed.value;
+  private partner(raw: unknown, subject: string): PartnerData | null {
+    if (raw === undefined || raw === null) return null;
+    const partner = checked(ExportPartner, raw) as ExportPartner | null;
+    if (partner) {
+      const parsed = parsePartner({
+        name: partner.name,
+        creci: partner.creci ?? "",
+        phone: partner.phone ?? "",
+        share: partner.shareBp === null ? "" : commissionText(partner.shareBp),
+        notes: partner.notes,
+      });
+      if (parsed.ok) return parsed.value;
+    }
     this.skip(`${subject}: parceria`, "dados do corretor parceiro inválidos.");
     return null;
   }
 
   async properties(records: unknown[]): Promise<void> {
     for (const [index, raw] of records.entries()) {
-      const property = checked(ExportProperty, raw) as ExportProperty | null;
+      // A parceria é conferida à parte: fora do formato, só ela fica de fora (#528).
+      const { partner: rawPartner, ...record } = Object(raw) as Record<string, unknown>;
+      const property = checked(ExportProperty, record) as ExportProperty | null;
       if (!property) {
         this.skip(`Imóvel nº ${index + 1}`, "dados fora do formato.");
         continue;
@@ -841,7 +847,7 @@ class Importer {
         offerRows.push(offerRow);
       }
       const valueRows = this.valueRows(property, subject, row.updatedAt);
-      const partner = this.partner(property, subject);
+      const partner = this.partner(rawPartner, subject);
       const photos = await this.storePhotos(property, subject);
       try {
         await this.db.transaction(async (tx) => {
