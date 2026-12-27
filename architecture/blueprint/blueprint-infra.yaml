@@ -422,6 +422,8 @@ landing_page:
     - "HTML e CSS estáticos, sem JavaScript, estilo inline nem recurso de terceiros; CSP em <meta> com default-src 'none' e só recursos do próprio site; caminhos relativos."
     - "Cada página com menos de 300 KB sem as imagens, legível em 360 px e com contraste AA."
     - "Só o que já existe no produto; nada de marketplace, piloto, localidade, depoimento ou número de usuários."
+    - "Instalação sem conhecimento técnico só é prometida no caminho em que isso vale: as páginas apresentam os dois caminhos (instalar sozinho ou pedir a alguém, com o link para para-quem-instala.html). index.html e instalacao.html dizem o que o sistema não tem antes do primeiro botão Instalar do conteúdo (#534)."
+    - "Custo pago a terceiros (hospedagem e domínio) sem valores, com o aviso de que a renovação costuma custar mais que o primeiro ano (#534)."
     - "Responsabilidade do corretor em toda página, antes do último botão Instalar; software livre explicado na primeira vez em que aparece."
     - "Capturas reais, com dados fictícios e legenda, sem nome de provedor."
     - "instalacao.html é do corretor (o que contratar, quanto tempo leva e o que fazer depois) e não cita termo de instalação (Node.js, banco pelo nome, variáveis de ambiente, .env); os requisitos técnicos e os guias ficam em para-quem-instala.html (#533)."

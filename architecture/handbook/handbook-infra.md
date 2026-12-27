@@ -241,6 +241,9 @@ Páginas estáticas em `site/` apresentam o projeto ([#57](https://github.com/an
 ### Checklist antes de mexer na landing
 
 - [ ] O texto descreve só o que já existe e não cita marketplace, piloto nem localidade.
+- [ ] Nada promete instalação sem conhecimento técnico fora do caminho em que isso vale: os textos apresentam instalar sozinho ou pedir a alguém ([#534](https://github.com/angelojrp/imobiliaria-aberta/issues/534)).
+- [ ] Em `index.html` e `instalacao.html`, o que o sistema não tem vem antes do primeiro botão Instalar do conteúdo. Recurso novo que muda essa lista atualiza também o quadro "O que fica de fora" de `recursos.html`.
+- [ ] Custo com hospedagem e domínio sem valores, avisando que a renovação costuma custar mais que o primeiro ano.
 - [ ] Cabeçalho e rodapé iguais em todas as páginas, e a responsabilidade do corretor antes do último botão Instalar.
 - [ ] Requisito ou variável obrigatória que muda entra em `para-quem-instala.html` e na folha.
 - [ ] Captura nova com dados fictícios, a legenda dizendo isso e sem nome de provedor.
