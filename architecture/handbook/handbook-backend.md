@@ -321,6 +321,7 @@ Use em toda mudança que envolva autenticação, formulários, upload, dados pes
 
 - [ ] Só os dados da tabela do ADR, em tabela própria (`contacts`, `owner_leads`, `visits`, `search_alerts`, `property_owners`); nada de CPF, RG, dados bancários ou dado sensível, e nada de IP, user-agent ou identificador de quem só visita.
 - [ ] Consentimento conferido no servidor, com a versão do texto e o momento gravados; sem a caixa, nada é gravado.
+- [ ] Contato registrado no painel (#488): sem aceite nem origem inventados; imóvel conferido por `canManageProperty`; telefone repetido só entre os contatos que a pessoa vê; confirmação por e-mail só com a marcação.
 - [ ] Texto dos termos digitado pelo dono (#484): limpo e conferido no servidor, sem HTML, com links só `https`, `mailto:` ou do próprio site; 404 para assistente e corretor em toda rota; uma versão publicada nunca muda.
 - [ ] Dado novo de terceiro: termo próprio, prazo próprio e seção em `/privacidade`, com emenda ao ADR-011 ([caso novo](#termos-editáveis-e-prazos-de-guarda-481)).
 - [ ] Acesso conferido no servidor pela matriz do ADR (corretor: `canManageProperty` ou contato atribuído a ele), com 404 igual para alheio, inexistente e id malformado.
@@ -1162,6 +1163,7 @@ A base legal é a que o texto inicial do projeto declara. Os 6 meses são o padr
 | Caso | Tabela | Base legal | Prazo |
 | --- | --- | --- | --- |
 | Interessado | `contacts` (e `visits`) | consentimento | 6 meses depois do encerramento; aberto sem alteração por 6 meses também sai |
+| Contato registrado no painel (#488) | `contacts` (`channel` diferente de `site`) | procedimentos preliminares a pedido do titular | o do interessado |
 | Proprietário pelo site (#210) | `contacts` (tipo `owner`) e `owner_leads` | consentimento | o do interessado, se não virar imóvel; convertido, o do proprietário |
 | Visita com nome avulso | `visits` | procedimentos preliminares a pedido do titular | nome sai 6 meses depois da data |
 | Inscrito no alerta | `search_alerts` | consentimento, com confirmação por e-mail | não confirmado: 7 dias; confirmado: até o descadastro |
@@ -1206,6 +1208,8 @@ A base legal é a que o texto inicial do projeto declara. Os 6 meses são o padr
 | Bloco do alerta na busca sem resultado e rotas `POST /alertas`, `/alertas/confirmar` e `/alertas/cancelar` | [`src/views/alert-form.tsx`](../../src/views/alert-form.tsx), [`src/routes/home.tsx`](../../src/routes/home.tsx) e [`src/routes/alerts.tsx`](../../src/routes/alerts.tsx) |
 | "Apagar meus dados" (`GET`/`POST /privacidade/apagar`) | [`src/routes/erasure.tsx`](../../src/routes/erasure.tsx) |
 | Quem recebe o pedido (#168): atribuição, fila do rodízio, trava dos pedidos e contagem do mês | [`src/contacts/distribution.ts`](../../src/contacts/distribution.ts) |
+| Novo contato no painel (#488): canais e conferência (`parseManualContact`), gravação (`saveManualContact`), tela e nome dos destinos (`listDestinationNames`) | [`src/contacts/model.ts`](../../src/contacts/model.ts), [`src/contacts/contacts.ts`](../../src/contacts/contacts.ts), [`src/views/contact-new.tsx`](../../src/views/contact-new.tsx) e [`src/destinations/names.ts`](../../src/destinations/names.ts) |
+| Novo contato: acesso, telefone repetido, confirmação, prazo, resumo do mês e teste-sentinela | [`test/manual-contact.test.ts`](../../test/manual-contact.test.ts) |
 | Trocar o responsável e contato parado (#490): troca, marca, pendência, prazo e matriz de acesso | [`src/contacts/contacts.ts`](../../src/contacts/contacts.ts), [`src/contacts/stalled.ts`](../../src/contacts/stalled.ts) e [`test/stalled-contacts.test.ts`](../../test/stalled-contacts.test.ts) |
 | Tela Configurações › Distribuição de contatos (`/painel/site/contatos`, só o dono) | [`src/routes/panel/distribution.tsx`](../../src/routes/panel/distribution.tsx) |
 | Envio depois da resposta (`app.backgroundTasks`) | [`src/contacts/background.ts`](../../src/contacts/background.ts) |
@@ -1247,6 +1251,9 @@ A base legal é a que o texto inicial do projeto declara. Os 6 meses são o padr
 - **Faça:** guarde só os campos da tabela do [ADR §1](../../docs/adr/adr-011-dados-pessoais-de-terceiros.md#1-o-que-cada-caso-guarda-para-quê-e-com-qual-base). Campo de texto livre leva a orientação "Não anote documentos, dados bancários nem informações de saúde, religião ou política".
 - **Faça:** grave o consentimento com a versão do texto (`contact-v2`, `alert-v1`) e o momento. Texto novo é versão nova; não reescreva a versão das linhas antigas. O texto vem da tabela de termos ([abaixo](#termos-editáveis-e-prazos-de-guarda-481)).
 - **Faça:** troque quem atende só por `reassignContact` (#490), numa rota com `denyBroker`: dono e assistente passam um contato aberto a uma pessoa da Equipe. A visibilidade segue o `assigned_member_id`, então o anterior deixa de ver, salvo se mantiver o imóvel. A troca não lê nem grava o ponteiro do rodízio, e o novo responsável recebe o `sendNewContactAlert`, depois da resposta. Ela grava `updated_at`, o que zera a contagem do contato parado e reinicia o prazo do contato aberto esquecido.
+- **Faça:** registre o contato que chegou por outro canal só por `saveManualContact` (#488). Ele confere `canManageProperty` na transação, atribui sem o rodízio e procura o telefone repetido só entre os contatos visíveis ao ator.
+- **Faça:** trate `contact.consent` e `contact.origin` como opcionais: o contato registrado no painel não tem nenhum dos dois. Canal novo entra em `CONTACT_CHANNELS`, com rótulo, e o resumo do mês (`byChannel`) já o conta.
+- **Não faça:** grave versão de termo, momento de aceite ou origem de visita num contato registrado no painel, nem some esse contato às estatísticas dos anúncios. Não envie a confirmação por e-mail sem a marcação de quem registrou.
 - **Faça:** confira o acesso no servidor, falhando fechado. Contatos e visitas: dono e assistente veem todos; o corretor, os de imóveis que `canManageProperty` libera e os atribuídos a ele. Alertas: só dono e assistente. Proprietário: dono, assistente e corretor com `canManageProperty`.
 - **Faça:** leia e grave o proprietário só por `findOwner`, `saveOwner` e `eraseOwner` (`src/owners/owners.ts`): cada uma confere `canManageProperty` e falha fechado (imóvel inexistente ou alheio devolve `null`, `"not-found"` ou `false`). As rotas ficam dentro do plugin do catálogo, cujo hook já responde o 404 comum ao corretor sem acesso. Nenhum outro módulo importa `propertyOwners`: o teste confere isso, e a consulta pública nunca junta a tabela.
 - **Faça:** converta o pedido do proprietário (#210) só por `convertOwnerLead`. Ele trava o contato, cria o imóvel com o bairro e a oferta conferidos em `GET /painel/contatos/:id/converter` (#274; sem preço, nasce sem oferta), grava o titular por `insertOwner` e anonimiza o contato, tudo numa transação. Não copie o titular para `property_owners` por outro caminho: ele ficaria em dois lugares, com dois prazos.

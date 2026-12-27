@@ -93,7 +93,7 @@ import { sendDemandMatchAlert } from "../../demands/alerts.js";
 import { type DemandListItem, listDemands } from "../../demands/demands.js";
 import { type DemandMatch, matchingDemands } from "../../demands/matches.js";
 import { destinationsOfOffers } from "../../destinations/overview.js";
-import { listConnections } from "../../marketplace/credentials.js";
+import { connectionLabel, listConnections } from "../../marketplace/credentials.js";
 import type { MediaStorage } from "../../media/storage.js";
 import { loadSender, type Sender } from "../../messages/templates.js";
 import { findOwner } from "../../owners/owners.js";
@@ -156,7 +156,6 @@ import {
 import { assetUrl } from "../assets.js";
 import { catalogActorOf, denyBroker, panelOf } from "./context.js";
 import { COPY_SCRIPT } from "./google.js";
-import { connectionLabel } from "./marketplace.js";
 import { ownerRoutes } from "./owner.js";
 import { PHOTO_NOTICES, PHOTO_SCRIPTS, PhotosSection, photoRoutes } from "./photos.js";
 import { printRoutes } from "./print.js";

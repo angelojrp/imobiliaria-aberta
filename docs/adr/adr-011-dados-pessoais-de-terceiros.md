@@ -1,6 +1,6 @@
 # ADR-011 — Dados pessoais de interessados, inscritos em alertas, proprietários e clientes
 
-- **Status:** Aceito · emendado em 2026-12-07 pela issue #210 ([proprietário pelo site](#emenda--proprietário-pelo-site-210)), em 2026-12-10 pela issue #232 ([aviso de contato novo a quem atende](#emenda--aviso-de-contato-novo-a-quem-atende-232)), em 2026-12-26 pela issue #481 ([termos editáveis e prazos por variável de ambiente](#emenda--termos-editáveis-e-prazos-por-variável-de-ambiente-481), implementação no épico #485) e na mesma data pela issue #495 ([horário da visita escolhido no anúncio](#emenda--horário-da-visita-escolhido-no-anúncio-495)) e ainda na mesma data pela issue #486 ([ficha de cliente](#emenda--ficha-de-cliente-486), implementação na #487) · regras de produto validadas nos protótipos da rodada de 02/12/2026; detalhes técnicos pelo agente autônomo na issue #165, a confirmar na revisão do PR
+- **Status:** Aceito · emendado em 2026-12-07 pela issue #210 ([proprietário pelo site](#emenda--proprietário-pelo-site-210)), em 2026-12-10 pela issue #232 ([aviso de contato novo a quem atende](#emenda--aviso-de-contato-novo-a-quem-atende-232)), em 2026-12-26 pela issue #481 ([termos editáveis e prazos por variável de ambiente](#emenda--termos-editáveis-e-prazos-por-variável-de-ambiente-481), implementação no épico #485) e na mesma data pela issue #495 ([horário da visita escolhido no anúncio](#emenda--horário-da-visita-escolhido-no-anúncio-495)) e ainda na mesma data pela issue #486 ([ficha de cliente](#emenda--ficha-de-cliente-486), implementação na #487), em 2026-12-27 pela issue #488 ([contato registrado no painel](#emenda--contato-registrado-no-painel-488)) · regras de produto validadas nos protótipos da rodada de 02/12/2026; detalhes técnicos pelo agente autônomo na issue #165, a confirmar na revisão do PR
 - **Data:** 2026-12-02
 - **Deciders:** mantenedor (angelojrp), na validação dos protótipos P06, P07, P13, P19, P20 e P23; redação e detalhes técnicos pelo agente autônomo na issue #165. Na emenda de 2026-12-26, o mantenedor decidiu as regras, e o agente autônomo escreveu os detalhes nas issues #481 e #486, a confirmar na revisão do PR
 - **Escopo:** backend
@@ -44,6 +44,7 @@ A coluna da base legal descreve o que o texto inicial do projeto declara. Quem i
 | Caso | Dados guardados | Finalidade | Base legal (LGPD, art. 7º) |
 | --- | --- | --- | --- |
 | Interessado | nome, telefone com DDD, e-mail (opcional, #167), tipo do pedido (visita ou informação), melhor período, horário pedido para a visita (opcional, #495), mensagem curta (opcional, até 500 caracteres), oferta, origem da visita (lista fechada da #154), corretor atribuído, etapa e motivo da perda, versão do texto do consentimento e o momento em que foi dado | retornar o contato sobre **aquele** imóvel e acompanhar o atendimento | **consentimento** (inciso I), dado na caixa do formulário |
+| Contato registrado no painel ([#488](#emenda--contato-registrado-no-painel-488)) | nome, telefone com DDD, e-mail (opcional), tipo do pedido (visita ou informação), oferta, como chegou (lista fechada) e, se veio de um portal, qual, quem registrou, corretor atribuído, etapa e motivo da perda | retornar o contato sobre **aquele** imóvel e acompanhar o atendimento | **procedimentos preliminares a contrato**, a pedido do titular (inciso V) |
 | Inscrito no alerta | e-mail, critérios da busca (tipo, finalidade, localidade, preço máximo), versão do consentimento, momento da inscrição e da confirmação, ofertas já avisadas | avisar por e-mail quando surgir oferta compatível | **consentimento** (inciso I), com confirmação por e-mail (dupla adesão) |
 | Visita com nome avulso (#169) | nome da pessoa que pediu a visita por outro canal (WhatsApp, telefone), dia, hora, oferta e corretor | marcar e fazer a visita | **procedimentos preliminares a contrato**, a pedido do titular (inciso V) |
 | Proprietário pelo site (#210) | nome, telefone com DDD, e-mail (opcional), o que quer fazer (vender, alugar ou avaliar), tipo do imóvel, município, bairro, área aproximada, quartos, mensagem curta (opcional, até 500 caracteres), origem da visita, corretor atribuído, etapa e motivo da perda, versão do texto do consentimento e o momento em que foi dado | retornar o contato sobre o imóvel que a pessoa quer vender, alugar ou avaliar | **consentimento** (inciso I), dado na caixa do formulário |
@@ -80,6 +81,7 @@ Regras comuns:
 | --- | --- | --- |
 | Contato do interessado | **6 meses depois do encerramento** (fechado, perdido ou "Encerrado" na #166) | identificação apagada (item 5) |
 | Proprietário pelo site (#210) | o do contato do interessado, se o pedido não virar imóvel | identificação e imóvel descrito apagados; se virar imóvel, vale a linha "Proprietário" |
+| Contato registrado no painel ([#488](#emenda--contato-registrado-no-painel-488)) | o do contato do interessado, com os meses em vigor no dia do registro | o mesmo |
 | Contato aberto esquecido | 6 meses **sem nenhuma alteração** | encerrado como perdido, motivo "sem retorno", e identificação apagada |
 | Visita com nome avulso (sem contato, #169) | 6 meses depois da data da visita | nome apagado; a visita fica para as contagens |
 | Alerta não confirmado | 7 dias depois da inscrição | linha apagada |
@@ -115,7 +117,7 @@ Apagar um contato **anonimiza a linha** numa transação:
 
 - apaga nome, telefone, e-mail, mensagem e qualquer texto livre sobre o interessado (observações das etapas, registro de retorno da visita);
 - apaga o nome nas visitas ligadas e o nome avulso de visitas sem contato;
-- mantém, sem identificação: oferta, corretor atribuído, tipo do pedido, origem da visita, etapa, motivo da perda, dia de chegada e dia de encerramento; e, nas visitas, dia, hora, imóvel, corretor e situação.
+- mantém, sem identificação: oferta, corretor atribuído, tipo do pedido, origem da visita, como chegou, portal e quem registrou (#488), etapa, motivo da perda, dia de chegada e dia de encerramento; e, nas visitas, dia, hora, imóvel, corretor e situação.
 
 Com isso, o resumo do mês das etapas (P20), a contagem do rodízio (P17), as estatísticas (P05) e o relatório ao proprietário (P16) continuam certos, e o painel mostra "Contato apagado" no lugar do nome. A linha anonimizada não volta a ser contato: não aparece nas listas de atendimento, só nas contagens.
 
@@ -148,7 +150,7 @@ Os formulários públicos (pedido do anúncio, alerta e pedido do proprietário)
 1. **Campo isca:** um campo escondido pelo CSS (`display: none`, fora da ordem do teclado), que pessoas não preenchem. Preenchido, a resposta é a mesma do sucesso e nada é gravado nem enviado.
 2. **Tempo de preenchimento:** o formulário leva um carimbo de horário assinado com HMAC (chave derivada do `AUTH_SECRET`). Envio com menos de 3 segundos, com mais de 24 horas ou com assinatura inválida volta à página com os dados digitados, um carimbo novo e a mensagem fixa "Confira os dados e envie de novo".
 3. **Limite por janela sem guardar IP:** o `@fastify/rate-limit` conta por IP (de `TRUST_PROXY`) **só na memória**, durante a janela (por exemplo, 5 envios em 15 minutos por formulário); o IP não vai para o banco. Um **teto global por hora** por formulário cobre a hospedagem sem `TRUST_PROXY`, em que todos os visitantes têm o mesmo IP. Atingido o teto, o formulário dá lugar ao link do WhatsApp.
-4. **Repetição:** o mesmo telefone e o mesmo e-mail (ou os dois sem e-mail) na mesma oferta em 24 horas atualizam o pedido aberto em vez de criar outro. Com outro e-mail, é um pedido novo: quem só sabe o telefone de alguém não troca o e-mail do pedido dessa pessoa nem recebe o link "Apagar meus dados" dele. O e-mail de confirmação do alerta sai no máximo uma vez por endereço a cada 24 horas, para que o site não seja usado para encher a caixa de um terceiro. A confirmação do pedido do anúncio (#167) segue a mesma regra: no máximo uma por endereço a cada 24 horas.
+4. **Repetição:** o mesmo telefone e o mesmo e-mail (ou os dois sem e-mail) na mesma oferta em 24 horas atualizam o pedido aberto em vez de criar outro. Só um pedido do site é atualizado, nunca o contato registrado no painel (#488). Com outro e-mail, é um pedido novo: quem só sabe o telefone de alguém não troca o e-mail do pedido dessa pessoa nem recebe o link "Apagar meus dados" dele. O e-mail de confirmação do alerta sai no máximo uma vez por endereço a cada 24 horas, para que o site não seja usado para encher a caixa de um terceiro. A confirmação do pedido do anúncio (#167) segue a mesma regra: no máximo uma por endereço a cada 24 horas.
 
 Nenhum serviço de terceiros entra no site, e a tentativa recusada não é registrada com dados do formulário.
 
@@ -311,6 +313,26 @@ O formulário do anúncio passa a oferecer os horários livres de quem atende, p
 
 ---
 
+## Emenda — Contato registrado no painel (#488)
+
+Quem liga, chama no WhatsApp, vem de um portal ou para diante da placa não passa pelo formulário e ficava fora da lista, das etapas e do resumo do mês. O painel passa a ter **"Novo contato"**, em que quem atende registra essa pessoa num imóvel. É um caso novo: o dado não nasce no site, e o titular não está na tela.
+
+- **O registro não finge um consentimento.** Ninguém marcou a caixa do site, então a versão do termo e o momento do aceite ficam vazios, e a página do contato diz quem registrou e quando, no lugar da autorização aceita. A base é a da visita com nome avulso: procedimentos preliminares, a pedido do titular (art. 7º, V). Só se registra quem pediu o contato, e a tela diz isso.
+- **O que é guardado:** os dados da linha do item 1. Sem mensagem nem outro texto livre.
+- **"Como chegou"** é uma lista fechada: telefone, WhatsApp, portal, placa, indicação ou presencial. É outra coisa que a origem da visita ao site ([ADR-010](adr-010-estatisticas-sem-rastrear-visitantes.md)), que fica vazia. Registrar um contato não muda nenhuma estatística do anúncio. Os pedidos dos formulários têm o valor "Site".
+- **Qual portal:** um dos destinos ligados em Divulgação ([ADR-024](adr-024-destinos-de-divulgacao.md)) ou "Outro portal". Todos os papéis veem só o nome do destino; a chave, o endereço e a seleção continuam só do dono.
+- **Quem registra:** dono e assistente, em qualquer imóvel; o corretor, só nos que mantém (`canManageProperty`), conferido no servidor.
+- **Quem atende:** o corretor que registrou. No registro do dono ou do assistente, o responsável pelo imóvel ou, sem ele, ninguém. A vez do rodízio não é gasta: ela é dos pedidos do site. Quem atende recebe o [aviso de contato novo](#emenda--aviso-de-contato-novo-a-quem-atende-232), com o mesmo conteúdo, menos quando foi ele quem registrou.
+- **O resto é igual ao dos demais contatos:** etapas, agenda, matriz de acesso, prazo (`CONTACT_RETENTION_MONTHS` em vigor no registro), "Apagar agora" e anonimização.
+- **Telefone repetido:** com outro contato aberto do mesmo telefone, nada é gravado, e a tela mostra os que já existem e a opção "Registrar mesmo assim". Só entram os contatos que a pessoa vê. Os que ela não vê não são citados nem contados.
+- **E-mail:** a confirmação do pedido só sai se quem registra marcar que a pessoa informou o endereço para recebê-la. A marcação vem desligada. O texto diz que o pedido foi registrado pela equipe e leva o link "Apagar meus dados". Vale o limite de uma confirmação por endereço a cada 24 horas. O convite da visita segue a regra da #169.
+- **Textos:** a página `/privacidade` ganha a seção `{#contato-registrado}`, na versão `privacy-v3` do texto inicial (migração 0057). Nenhum termo de consentimento novo é criado, porque não há aceite a registrar.
+- **Quem ainda não escolheu um imóvel** continua em Demandas ([ADR-013](adr-013-demandas-de-compra-ou-aluguel.md)). A tela tem o atalho.
+
+**Trade-offs:** o titular pode não saber que foi registrado, porque nada é enviado a ele por padrão. A página `/privacidade` explica o caso, e ele pode pedir a exclusão pelos canais dela. O aviso de telefone repetido não conta ao corretor que outra pessoa da equipe já atende o mesmo telefone, porque isso revelaria um contato que ele não pode ver.
+
+---
+
 ## Emenda — Ficha de cliente (#486)
 
 Hoje o contato é um pedido ligado a um imóvel e perde a identificação no fim do prazo. A mesma pessoa que pede dois imóveis, faz uma visita e tem uma demanda aparece em registros soltos. O site passa a ter uma **ficha de cliente**, que une esses registros e dura mais que o pedido.
@@ -470,6 +492,7 @@ As alternativas M a P são da [emenda da #486](#emenda--ficha-de-cliente-486).
 | #483 | `CONTACT_RETENTION_MONTHS`, prazo gravado no registro, carência e pendências ([emenda, §4](#4-prazos-de-guarda) e [§5](#5-quando-o-prazo-muda)) |
 | #484 | tela "Termos e privacidade", só para o dono ([emenda, §2](#2-textos-cobertos)) |
 | #487 | tabela `customers`, termo `customer`, `CUSTOMER_RETENTION_MONTHS`, ligação com contatos, visitas e demandas, seção `{#cliente}` em `/privacidade` e teste-sentinela ([emenda](#emenda--ficha-de-cliente-486)) |
+| #488 | "Novo contato" no painel, colunas `channel`, `destination_id` e `registered_by_user_id` em `contacts`, seção `{#contato-registrado}` em `/privacidade` e teste-sentinela ([emenda](#emenda--contato-registrado-no-painel-488)) |
 | #489 | notas, retornos e tarefas, apagados com a ficha ou o contato, e a interação que eles contam ([emenda](#emenda--ficha-de-cliente-486)) |
 
 A #482 e a #483 são independentes. A que entrar primeiro preenche `{prazo}` com o valor que existir (a constante ou a variável), e a segunda liga as duas partes. A #484 vem depois delas.
@@ -487,4 +510,5 @@ As regras normativas estão no [blueprint backend](../../architecture/blueprint/
 - **Prazo escrito à mão (#481):** o dono pode publicar um texto com o campo do prazo e, ao lado, outro número. O campo obrigatório reduz o risco, mas não o elimina; a revisão do texto cabe a ele.
 - **Página editada que envelhece (#481):** a versão do dono não acompanha uma mudança no que o sistema guarda. A pendência para comparar com o texto inicial novo e a seção acrescentada no fim ([emenda, §6](#6-um-caso-novo-de-guarda-de-dados)) limitam isso.
 - **Concordância marcada sem conversa (#486):** quem atende pode marcar que a pessoa concordou sem ter falado com ela. O registro guarda quem marcou e quando, e o termo fica à vista na tela; o resto depende da orientação do dono à equipe.
+- **Registro sem pedido (#488):** quem atende pode registrar alguém que não pediu contato. A linha guarda quem registrou e quando, e a tela lembra a regra; o resto depende da orientação do dono à equipe.
 - **Este ADR não é parecer jurídico.** Ele traduz a LGPD em regras de produto para o caso comum; o controlador continua responsável pelo uso que faz dos dados.

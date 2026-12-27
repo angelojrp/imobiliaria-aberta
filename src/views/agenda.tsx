@@ -436,7 +436,7 @@ export function VisitForm(props: VisitFormProps): JSX.Element {
           <span>
             {props.proposal ? "Enviar a proposta por e-mail" : "Enviar o convite por e-mail"}
             <span class="hint" id={`${prefix}-convite-dica`}>
-              {props.fixedName === undefined ? "Só para pedido do site com e-mail. " : ""}
+              {props.fixedName === undefined ? "Só para contato com e-mail. " : ""}
               Leva o dia, a hora e o local que o anúncio mostra.
             </span>
           </span>

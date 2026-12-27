@@ -33,15 +33,19 @@ import {
   ownerLeads,
   properties,
   teamMembers,
+  users,
   visits,
 } from "../db/schema.js";
+import { destinationName } from "../destinations/names.js";
 import { staleBefore } from "../pending/model.js";
 import { RETENTION } from "../retention/model.js";
-import { recordMonths, retentionCutoff } from "../retention/settings.js";
+import { recordMonths, retentionCutoff, retentionInForce } from "../retention/settings.js";
 import type { Transaction } from "../site/team.js";
 import type { Acceptance } from "../terms/terms.js";
 import { chooseAssignee, lockIntake } from "./distribution.js";
 import {
+  CONTACT_CHANNELS,
+  type ContactChannel,
   type ContactKind,
   type ContactPeriod,
   type ContactRequest,
@@ -50,6 +54,7 @@ import {
   isLostReason,
   LOST_REASONS,
   type LostReason,
+  type ManualContact,
   OPEN_CONTACT_STATUSES,
 } from "./model.js";
 import { leadTitle, type OwnerLead } from "./owner-lead.js";
@@ -140,7 +145,8 @@ export interface SavedContact {
  * (chooseAssignee, #168). `acceptance` é a prova do aceite (acceptConsent); o
  * pedido repetido é um aceite novo. O horário escolhido entra junto, como visita
  * a confirmar (requestVisit, #495); se ele não está mais livre, VisitSlotError
- * desfaz a transação e nada é gravado.
+ * desfaz a transação e nada é gravado. Só um pedido do site é atualizado: o
+ * contato registrado no painel (#488) fica como quem atende o escreveu.
  */
 export async function saveContactRequest(
   db: Database,
@@ -172,6 +178,7 @@ export async function saveContactRequest(
           eq(contacts.offerId, request.offerId),
           eq(contacts.phone, request.phone),
           request.email === null ? isNull(contacts.email) : eq(contacts.email, request.email),
+          eq(contacts.channel, "site"),
           isNull(contacts.anonymizedAt),
           inArray(contacts.status, OPEN_STATUSES),
           gte(contacts.createdAt, new Date(now.getTime() - REPEAT_WINDOW_MS)),
@@ -212,6 +219,104 @@ export async function saveContactRequest(
       createdAt: now,
     });
     return { id, outcome: "created", assignedMemberId, visit: await reserve(id) };
+  });
+}
+
+/** Oferta que pode receber um contato registrado no painel (#488). */
+export interface ContactOfferChoice {
+  id: string;
+  propertyId: string;
+  title: string;
+  purpose: OfferPurpose;
+  published: boolean;
+}
+
+/** As ofertas dos imóveis que o ator mantém, em ordem de título, no ar ou não. */
+export async function listContactOffers(
+  db: Database,
+  actor: CatalogActor,
+): Promise<ContactOfferChoice[]> {
+  const rows = await db
+    .select({
+      id: offers.id,
+      propertyId: properties.id,
+      title: properties.title,
+      purpose: offers.purpose,
+      status: offers.status,
+    })
+    .from(offers)
+    .innerJoin(properties, eq(offers.propertyId, properties.id))
+    .where(managedPropertiesFilter(actor))
+    .orderBy(asc(properties.title), asc(properties.id), asc(offers.purpose));
+  return rows.map(({ status, ...row }) => ({ ...row, published: status === "published" }));
+}
+
+/** Contatos mostrados no aviso de telefone repetido (#488). */
+const SAME_PHONE_LIMIT = 5;
+
+/** Resultado de registrar um contato no painel (#488). */
+export type ManualContactResult =
+  | { outcome: "created"; id: string; assignedMemberId: string | null }
+  /** Já há contato aberto com o telefone, entre os que o ator vê: nada foi gravado. */
+  | { outcome: "same-phone"; contacts: ContactSummary[] }
+  /** A oferta não existe ou é de um imóvel que o ator não mantém. */
+  | { outcome: "not-found" };
+
+/**
+ * Registra no painel o contato que chegou por outro canal (#488, ADR-011). Sem
+ * aceite nem origem de visita: ninguém marcou a caixa do site. O prazo é o em
+ * vigor, e as etapas, a agenda e a exclusão são as dos demais contatos. O
+ * corretor que registra é quem atende; dono e assistente deixam com o responsável
+ * pelo imóvel, sem gastar a vez do rodízio. Com `allowSamePhone`, grava mesmo com
+ * outro contato aberto do mesmo telefone.
+ */
+export async function saveManualContact(
+  db: Database,
+  actor: CatalogActor,
+  contact: ManualContact,
+  { allowSamePhone, now = new Date() }: { allowSamePhone: boolean; now?: Date },
+): Promise<ManualContactResult> {
+  return db.transaction(async (tx) => {
+    await lockIntake(tx);
+    const [property] = await tx
+      .select({
+        createdByUserId: properties.createdByUserId,
+        responsibleMemberId: properties.responsibleMemberId,
+      })
+      .from(offers)
+      .innerJoin(properties, eq(offers.propertyId, properties.id))
+      .where(eq(offers.id, contact.offerId))
+      .limit(1);
+    if (!property || !canManageProperty(actor, property)) return { outcome: "not-found" };
+    if (!allowSamePhone) {
+      const open = (await baseQuery(tx, summaryColumns)
+        .where(
+          and(
+            visibleTo(actor, now),
+            inArray(contacts.status, OPEN_STATUSES),
+            eq(contacts.phone, contact.phone),
+          ),
+        )
+        .orderBy(desc(contacts.createdAt), desc(contacts.id))
+        .limit(SAME_PHONE_LIMIT)) as unknown as SummaryRow[];
+      if (open.length > 0) {
+        return { outcome: "same-phone", contacts: open.map((row) => toSummary(row, actor)) };
+      }
+    }
+    const id = randomUUID();
+    const assignedMemberId =
+      (actor.role === "broker" ? actor.memberId : null) ?? property.responsibleMemberId;
+    await tx.insert(contacts).values({
+      ...contact,
+      id,
+      registeredByUserId: actor.userId,
+      assignedMemberId,
+      status: "new",
+      retentionMonths: await retentionInForce(tx, "contact"),
+      createdAt: now,
+      updatedAt: now,
+    });
+    return { outcome: "created", id, assignedMemberId };
   });
 }
 
@@ -315,12 +420,22 @@ export interface ContactDetail extends ContactSummary {
   email: string | null;
   period: ContactPeriod | null;
   message: string | null;
-  origin: string;
+  /** Origem da visita ao site; null no contato registrado no painel (#488). */
+  origin: string | null;
+  /** Como chegou (#488). */
+  channel: ContactChannel;
+  /** Nome do destino de divulgação, com o canal "portal"; null: não informado. */
+  destinationName: string | null;
+  /** Quem registrou no painel; null no pedido do site ou sem o acesso da pessoa. */
+  registeredByName: string | null;
   assignedMemberId: string | null;
   /** Meses até os dados serem apagados, depois do encerramento. */
   retentionMonths: number;
-  /** Aceite: a versão do termo, o momento e o prazo que o texto mostrava, em meses. */
-  consent: { version: string; at: Date; months: number };
+  /**
+   * Aceite: a versão do termo, o momento e o prazo que o texto mostrava, em meses.
+   * Null no contato registrado no painel (#488), que não passou pela caixa do site.
+   */
+  consent: { version: string; at: Date; months: number } | null;
 }
 
 /** A pessoa atribuída ao contato, ao lado da responsável pelo imóvel. */
@@ -687,6 +802,8 @@ export interface MonthSummary {
   lost: number;
   /** Motivo mais comum entre os perdidos do mês; null sem perdidos. */
   topReason: { reason: LostReason; count: number } | null;
+  /** Como chegaram os contatos do mês (#488), na ordem da lista fixa, só os canais com contato. */
+  byChannel: { channel: ContactChannel; count: number }[];
 }
 
 /**
@@ -717,9 +834,13 @@ export async function monthSummary(
       .from(contacts)
       .leftJoin(offers, eq(contacts.offerId, offers.id))
       .leftJoin(properties, eq(offers.propertyId, properties.id));
-  const [arrived] = await from().where(
-    scoped(gte(contacts.createdAt, start), lt(contacts.createdAt, end)),
-  );
+  const arrived = await db
+    .select({ channel: contacts.channel, total: count() })
+    .from(contacts)
+    .leftJoin(offers, eq(contacts.offerId, offers.id))
+    .leftJoin(properties, eq(offers.propertyId, properties.id))
+    .where(scoped(gte(contacts.createdAt, start), lt(contacts.createdAt, end)))
+    .groupBy(contacts.channel);
   const endedIn = (status: ContactStatus) =>
     and(eq(contacts.status, status), gte(contacts.closedAt, start), lt(contacts.closedAt, end));
   const [won] = await from().where(scoped(endedIn("closed")));
@@ -743,16 +864,21 @@ export async function monthSummary(
     if (total > (topReason?.count ?? 0)) topReason = { reason, count: total };
   }
   return {
-    total: Number(arrived?.total ?? 0),
+    total: arrived.reduce((sum, row) => sum + Number(row.total), 0),
     closed: Number(won?.total ?? 0),
     lost,
     topReason,
+    byChannel: CONTACT_CHANNELS.flatMap((channel) => {
+      const total = Number(arrived.find((row) => row.channel === channel)?.total ?? 0);
+      return total > 0 ? [{ channel, count: total }] : [];
+    }),
   };
 }
 
 /**
- * Pedidos de visita feitos nos anúncios de um imóvel entre `from` (incluído) e
- * `to` (excluído), para o relatório ao proprietário (#177). Só a contagem:
+ * Pedidos de visita de um imóvel entre `from` (incluído) e `to` (excluído), do
+ * anúncio ou registrados no painel (#488), para o relatório ao proprietário
+ * (#177). Só a contagem:
  * conta também o pedido apagado, porque a linha anonimizada guarda o tipo e o
  * dia (ADR-011 §5). Nenhum campo do contato sai daqui.
  */
@@ -830,6 +956,9 @@ export async function findContact(
     period: contacts.period,
     message: contacts.message,
     origin: contacts.origin,
+    channel: contacts.channel,
+    destinationId: contacts.destinationId,
+    registeredByUserId: contacts.registeredByUserId,
     assignedMemberId: contacts.assignedMemberId,
     retentionMonths: contactMonths(),
     consentVersion: contacts.consentVersion,
@@ -842,18 +971,31 @@ export async function findContact(
     email: string | null;
     period: ContactPeriod | null;
     message: string | null;
-    origin: string;
+    origin: string | null;
+    channel: ContactChannel;
+    destinationId: string | null;
+    registeredByUserId: string | null;
     assignedMemberId: string | null;
     retentionMonths: number;
-    consentVersion: string;
-    consentAt: Date;
+    consentVersion: string | null;
+    consentAt: Date | null;
     promisedMonths: number;
   })[];
   if (!row || row.name === null || row.phone === null) return null;
-  const { phone, email, period, message, origin, assignedMemberId, retentionMonths } = row;
+  const { phone, email, period, message, origin, channel, assignedMemberId, retentionMonths } = row;
   const [detail] = await withNextVisits(db, [toSummary(row, actor)], now);
   if (!detail) return null;
-  const consent = { version: row.consentVersion, at: row.consentAt, months: row.promisedMonths };
+  const consent =
+    row.consentVersion !== null && row.consentAt !== null
+      ? { version: row.consentVersion, at: row.consentAt, months: row.promisedMonths }
+      : null;
+  const [registeredBy] = row.registeredByUserId
+    ? await db
+        .select({ name: users.name })
+        .from(users)
+        .where(eq(users.id, row.registeredByUserId))
+        .limit(1)
+    : [];
   return {
     ...detail,
     phone,
@@ -861,6 +1003,9 @@ export async function findContact(
     period,
     message,
     origin,
+    channel,
+    destinationName: row.destinationId ? await destinationName(db, row.destinationId) : null,
+    registeredByName: registeredBy?.name ?? null,
     assignedMemberId,
     retentionMonths,
     consent,
@@ -918,8 +1063,8 @@ export async function setContactStage(
  * Apaga a identificação de contatos (ADR-011 §5): nome, telefone, e-mail e
  * mensagem somem e as datas ficam só com o dia. O contato fechado ou perdido
  * mantém a etapa e o motivo; o que estava aberto passa a perdido, "sem
- * retorno". Ficam a oferta, o tipo, o período, a origem e os dias de chegada
- * e de encerramento.
+ * retorno". Ficam a oferta, o tipo, o período, a origem, como chegou, quem
+ * registrou e os dias de chegada e de encerramento.
  * Nas visitas ligadas (#169), some o retorno; o nome delas já vem do contato.
  * No pedido do proprietário (#210), sai a linha com o imóvel descrito.
  */
@@ -955,7 +1100,7 @@ export async function anonymizeIn(tx: Transaction, ids: string[], now: Date): Pr
           ? {}
           : { status: "lost" as const, lostReason: "no_reply" as const }),
         createdAt: dayOf(row.createdAt),
-        consentAt: dayOf(row.consentAt),
+        consentAt: row.consentAt ? dayOf(row.consentAt) : null,
         closedAt: row.closedAt ? dayOf(row.closedAt) : day,
         updatedAt: day,
         anonymizedAt: day,

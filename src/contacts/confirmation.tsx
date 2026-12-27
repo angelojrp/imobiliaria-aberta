@@ -42,7 +42,8 @@ export interface ConfirmationInput {
   similar: PublicListing[];
   name: string;
   kind: ContactKind;
-  period: ContactPeriod;
+  /** Null no contato registrado no painel (#488), que não pergunta o período. */
+  period: ContactPeriod | null;
   /** Horário pedido para a visita (#495), ainda a confirmar; null sem horário. */
   visitAt: Date | null;
   reply: ReplyContact;
@@ -50,6 +51,8 @@ export interface ConfirmationInput {
   chatUrl: string | undefined;
   /** Link "Apagar meus dados" (id e token do contato). */
   eraseUrl: string;
+  /** Registrado no painel por quem atende (#488), e não enviado pelo anúncio. */
+  registered?: boolean | undefined;
 }
 
 export interface ConfirmationEmail {
@@ -91,16 +94,33 @@ function whenFact({
   kind,
   period,
   visitAt,
-}: Pick<ConfirmationInput, "kind" | "period" | "visitAt">): [string, string] {
+}: Pick<ConfirmationInput, "kind" | "period" | "visitAt">): [string, string] | null {
   if (visitAt) return ["Horário pedido", `${dayTimeText(visitAt)}, ainda a confirmar`];
+  if (!period) return null;
   return [
     kind === "visit" ? "Período escolhido" : "Melhor período para o retorno",
     CONTACT_PERIOD_LABELS[period],
   ];
 }
 
+/** Por que a pessoa recebeu a mensagem, até o convite a usar o link de apagar. */
+function reasonText({
+  identity,
+  kind,
+  period,
+  visitAt,
+  registered,
+}: Pick<ConfirmationInput, "identity" | "kind" | "period" | "visitAt" | "registered">): string {
+  const request = requestSummary(kind, visitAt ? null : period).toLocaleLowerCase("pt-BR");
+  const where = registered
+    ? `registrado pela equipe de ${identity.name}, para receber esta confirmação`
+    : "feito no anúncio";
+  return `Você recebeu este e-mail porque este endereço foi informado num pedido (${request}) ${where}. Se não foi você, ou se quiser apagar seus dados, use o link`;
+}
+
 function textVersion(input: ConfirmationInput): string {
-  const { identity, baseUrl, listing, similar, reply, kind, period } = input;
+  const { identity, baseUrl, listing, similar, reply, kind } = input;
+  const when = whenFact(input);
   const offer = listing.featured;
   const lines = [
     `Olá, ${firstName(input.name)}!`,
@@ -109,7 +129,7 @@ function textVersion(input: ConfirmationInput): string {
     "",
     `Quem retorna: ${replyLine(reply)}`,
     `Retorno previsto: ${identity.replyDeadline ?? DEFAULT_REPLY_DEADLINE}`,
-    whenFact(input).join(": "),
+    ...(when ? [when.join(": ")] : []),
     "",
     "Seu pedido",
     `${listing.property.title} · ${PURPOSE_BADGES[offer.purpose]} · ${offerPriceLabel(offer.purpose, offer.priceCents)}`,
@@ -131,7 +151,7 @@ function textVersion(input: ConfirmationInput): string {
     "",
     "--",
     `Esta é uma mensagem automática do site de ${identity.name}. Ela não foi escrita por uma pessoa: quem responde o seu pedido é ${reply.name}.`,
-    `Você recebeu este e-mail porque este endereço foi informado num pedido (${requestSummary(kind, input.visitAt ? null : period).toLocaleLowerCase("pt-BR")}) feito no anúncio. Se não foi você, ou se quiser apagar seus dados, use o link abaixo.`,
+    `${reasonText(input)} abaixo.`,
     `Apagar meus dados: ${input.eraseUrl}`,
     `Como cuidamos dos seus dados: ${absolute(baseUrl, "/privacidade")}`,
   );
@@ -217,8 +237,8 @@ export function Fact({ label, value }: { label: string; value: string }): JSX.El
 }
 
 async function htmlVersion(input: ConfirmationInput): Promise<string> {
-  const { identity, baseUrl, listing, similar, reply, kind, period } = input;
-  const [whenLabel, whenValue] = whenFact(input);
+  const { identity, baseUrl, listing, similar, reply, kind } = input;
+  const when = whenFact(input);
   const accent = identity.color;
   const onAccent = contrastColor(accent);
   const logo = identity.logo ? logoImage(IDENTITY_PREFIX, identity.logo, 36) : undefined;
@@ -271,7 +291,7 @@ async function htmlVersion(input: ConfirmationInput): Promise<string> {
                         label="Retorno previsto"
                         value={identity.replyDeadline ?? DEFAULT_REPLY_DEADLINE}
                       />
-                      <Fact label={whenLabel} value={whenValue} />
+                      {when ? <Fact label={when[0]} value={when[1]} /> : ""}
                     </table>
                     <div style="height:20px" />
                     <PropertyCard baseUrl={baseUrl} listing={listing} accent={accent} />
@@ -314,9 +334,7 @@ async function htmlVersion(input: ConfirmationInput): Promise<string> {
                       {`Esta é uma mensagem automática do site de ${identity.name}. Ela não foi escrita por uma pessoa: quem responde o seu pedido é ${reply.name}.`}
                     </p>
                     <p style="margin:0 0 8px">
-                      <span safe>
-                        {`Você recebeu este e-mail porque este endereço foi informado num pedido (${requestSummary(kind, input.visitAt ? null : period).toLocaleLowerCase("pt-BR")}) feito no anúncio. Se não foi você, ou se quiser apagar seus dados, use o link `}
-                      </span>
+                      <span safe>{`${reasonText(input)} `}</span>
                       <a href={input.eraseUrl} style={`color:${INK}`}>
                         Apagar meus dados
                       </a>

@@ -54,6 +54,7 @@ export const DEMO_ALLOWED_WRITES: readonly string[] = [
   "POST /painel/configuracoes/termos/:kind/previa",
   // Contatos, agenda e demandas.
   "POST /painel/contatos/busca",
+  "POST /painel/contatos/novo",
   "POST /painel/contatos/:id/responder",
   "POST /painel/contatos/:id/desfazer",
   "POST /painel/contatos/:id/etapa",

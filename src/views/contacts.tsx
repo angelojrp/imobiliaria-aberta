@@ -2,6 +2,7 @@ import type { FastifyReply } from "fastify";
 import { dateToBrasilia } from "../agenda/model.js";
 import type { ContactSummary, MonthSummary } from "../contacts/contacts.js";
 import {
+  CONTACT_CHANNEL_LABELS,
   CONTACT_KIND_LABELS,
   CONTACT_STATUS_LABELS,
   CONTACT_STATUSES,
@@ -300,9 +301,18 @@ export function topReasonText(summary: MonthSummary): string | null {
   return `${summary.topReason.count} por ${reason}`;
 }
 
-/** Resumo do mês no topo de Contatos: chegaram, fechados, perdidos e o motivo mais comum. */
+/** "Site 5 · Telefone 2": como chegaram os contatos do mês (#488), ou null sem nenhum. */
+export function channelsText({ byChannel }: Pick<MonthSummary, "byChannel">): string | null {
+  if (byChannel.length === 0) return null;
+  return byChannel
+    .map(({ channel, count }) => `${CONTACT_CHANNEL_LABELS[channel]} ${count}`)
+    .join(" · ");
+}
+
+/** Resumo do mês no topo de Contatos: chegaram (e como), fechados, perdidos e o motivo mais comum. */
 export function MonthSummaryBox({ summary }: { summary: MonthSummary }): JSX.Element {
   const top = topReasonText(summary);
+  const channels = channelsText(summary);
   return (
     <section class="box month-summary" aria-labelledby="resumo-mes">
       <h2 id="resumo-mes" class="month-h">
@@ -335,6 +345,13 @@ export function MonthSummaryBox({ summary }: { summary: MonthSummary }): JSX.Ele
           )}
         </div>
       </dl>
+      {channels ? (
+        <p class="small t2" safe>
+          {`Como chegaram: ${channels}`}
+        </p>
+      ) : (
+        ""
+      )}
     </section>
   );
 }

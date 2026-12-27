@@ -131,6 +131,8 @@ export type AlertSubject =
       purpose: keyof typeof OFFER_PURPOSE_LABELS;
       /** Bairro, só quando o anúncio o mostra (precisão pública); senão, null. */
       neighborhood: string | null;
+      /** Registrado no painel por outra pessoa (#488), e não enviado pelo site. */
+      registered?: boolean;
     }
   | {
       kind: "owner";
@@ -177,8 +179,9 @@ export async function buildNewContactAlert(
   const settings = absolute(baseUrl, CONTACT_ALERT_SETTINGS_PATH);
   const lines = facts(subject);
   const why = `Você recebeu este aviso porque atende os contatos do site de ${identity.name}. Os dados de quem pediu ficam só no painel, que pede login.`;
+  const where = subject.kind !== "owner" && subject.registered ? "registrado no painel" : "no site";
   const text = [
-    `${title} no site de ${identity.name}.`,
+    `${title} ${where} de ${identity.name}.`,
     "",
     ...lines.map(([label, value]) => `${label}: ${value}`),
     "",
@@ -272,6 +275,7 @@ async function loadAlertSubject(
   const [row] = await db
     .select({
       kind: contacts.kind,
+      channel: contacts.channel,
       assignedMemberId: contacts.assignedMemberId,
       propertyId: properties.id,
       propertyTitle: properties.title,
@@ -319,6 +323,7 @@ async function loadAlertSubject(
       propertyTitle: row.propertyTitle,
       purpose: row.offerPurpose,
       neighborhood,
+      registered: row.channel !== "site",
     },
   };
 }
@@ -339,18 +344,22 @@ export interface NewContactAlertDeps {
  * o pedido já está gravado, e nenhuma falha volta ao visitante. Os dois canais
  * não dependem um do outro: sem e-mail de envio, só a notificação sai; a falha
  * de um não impede o outro. Uma falha registra só o código do erro, nunca o
- * destinatário (ADR-011 §8).
+ * destinatário (ADR-011 §8). `exceptUserId` é quem registrou o contato no
+ * painel (#488), que já sabe dele.
  */
 export async function sendNewContactAlert(
   deps: NewContactAlertDeps,
   contactId: string,
+  exceptUserId?: string,
 ): Promise<void> {
   let loaded: Awaited<ReturnType<typeof loadAlertSubject>>;
   let audience: AlertAudience[];
   try {
     loaded = await loadAlertSubject(deps.db, contactId);
     if (!loaded) return;
-    audience = await alertAudience(deps.db, loaded.assignedMemberId);
+    audience = (await alertAudience(deps.db, loaded.assignedMemberId)).filter(
+      (person) => person.userId !== exceptUserId,
+    );
   } catch (error) {
     logFailure(deps.log, error);
     return;

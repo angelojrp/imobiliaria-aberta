@@ -400,6 +400,13 @@
       "when": 1798304942635,
       "tag": "0056_horarios_de_visita",
       "breakpoints": true
+    },
+    {
+      "idx": 57,
+      "version": "5",
+      "when": 1798331667970,
+      "tag": "0057_contato_registrado_no_painel",
+      "breakpoints": true
     }
   ]
 }

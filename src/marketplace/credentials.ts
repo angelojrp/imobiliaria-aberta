@@ -155,6 +155,15 @@ function toConnection({
   };
 }
 
+/** Nome mostrado da conexão: o dado a ela, o host da origem ou, na chave antiga, um nome fixo. */
+export function connectionLabel(
+  connection: Pick<MarketplaceConnection, "name" | "origin">,
+): string {
+  if (connection.name) return connection.name;
+  if (connection.origin) return new URL(connection.origin).host;
+  return "Chave copiada antes da atualização";
+}
+
 /** Conexões ativas, da mais antiga para a mais nova. */
 export async function listConnections(db: Database): Promise<MarketplaceConnection[]> {
   const rows = await db

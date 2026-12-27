@@ -724,6 +724,7 @@ describe("etapas dos contatos (#170)", async () => {
         closed: 2,
         lost: 6,
         topReason: { reason: "price", count: 4 },
+        byChannel: [{ channel: "site", count: 8 }],
       });
     });
 
@@ -734,6 +735,7 @@ describe("etapas dos contatos (#170)", async () => {
         closed: 0,
         lost: 0,
         topReason: null,
+        byChannel: [],
       });
       const day = new Date("2026-12-10T15:00:00.000Z");
       for (const reason of ["sold", "price"] as const) {
@@ -803,6 +805,7 @@ describe("etapas dos contatos (#170)", async () => {
         closed: 1,
         lost: 0,
         topReason: null,
+        byChannel: [{ channel: "site", count: 1 }],
       });
     });
 
