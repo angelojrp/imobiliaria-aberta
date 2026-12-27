@@ -13,7 +13,15 @@ import {
   type VisitWindow,
 } from "../src/agenda/schedule.js";
 import { addDays, brasiliaToDate, dateToBrasilia, dayTimeText } from "../src/agenda/time.js";
-import { confirmRequestedVisit, findVisit } from "../src/agenda/visits.js";
+import {
+  checkVisitDraft,
+  confirmRequestedVisit,
+  createVisit,
+  findVisit,
+  rescheduleVisit,
+  setVisitStatus,
+  VisitConflictError,
+} from "../src/agenda/visits.js";
 import {
   createListing,
   findProperty,
@@ -658,6 +666,84 @@ describe("visita com horário escolhido no anúncio (#495)", async () => {
       });
       expect(response.headers.location).toContain("aviso=horario-mudou");
       expect((await allVisits())[0]?.status).toBe("requested");
+    });
+
+    it("não cancela, conclui nem remarca o horário que o interessado trocou nesse meio-tempo", async () => {
+      const { propertyId, visit, jar } = await requested();
+      const form = await browse(app, jar, { url: `/painel/agenda/${visit.id}/remarcar` });
+      expect(form.body).toContain(`name="inicio" value="${ten.toISOString()}"`);
+      await db.update(visits).set({ startsAt: eleven }).where(eq(visits.id, visit.id));
+      const inicio = ten.toISOString();
+      const proposal = { imovel: propertyId, dia: tomorrow, hora: "15:00", convite: "1", inicio };
+      const responses = [
+        await post(jar, visit.id, { situacao: "canceled", inicio }),
+        await post(jar, visit.id, { situacao: "done", inicio }),
+        await post(jar, visit.id, proposal, "remarcar"),
+      ];
+      for (const response of responses) {
+        expect(response.headers.location).toContain("aviso=horario-mudou");
+      }
+      expect((await allVisits())[0]).toMatchObject({ status: "requested", startsAt: eleven });
+
+      // A troca que entra entre a leitura e a gravação também não se perde.
+      const actor = { userId: broker.id, role: "broker" as const, memberId: broker.memberId };
+      const read = await findVisit(db, actor, visit.id);
+      if (!read) throw new Error("Visita não encontrada.");
+      const stale = { ...read, startsAt: ten };
+      expect(await setVisitStatus(db, stale, "canceled", null)).toBe(false);
+      const checked = await checkVisitDraft(
+        db,
+        actor,
+        {
+          contactId: read.contactId,
+          guestName: null,
+          propertyId,
+          agentUserId: broker.id,
+          startsAt: at(tomorrow, "15:00"),
+          sendInvite: false,
+        },
+        read,
+      );
+      if (!checked.ok) throw new Error("Visita recusada.");
+      expect(await rescheduleVisit(db, stale, checked.value)).toBeNull();
+      expect((await allVisits())[0]).toMatchObject({ status: "requested", startsAt: eleven });
+      await app.backgroundTasks.settled();
+      expect(mailer.messages).toEqual([]);
+    });
+
+    it("a visita marcada no painel e o pedido do site não ficam no mesmo horário", async () => {
+      const { propertyId, contactId } = await requested();
+      const [contact] = await db.select().from(contacts).where(eq(contacts.id, contactId));
+      const actor = { userId: broker.id, role: "broker" as const, memberId: broker.memberId };
+      const checked = await checkVisitDraft(db, actor, {
+        contactId: null,
+        guestName: "Carla Nunes",
+        propertyId,
+        agentUserId: broker.id,
+        startsAt: eleven,
+        sendInvite: false,
+      });
+      if (!checked.ok) throw new Error("Visita recusada.");
+      const results = await Promise.allSettled([
+        createVisit(db, actor, checked.value),
+        saveContactRequest(
+          db,
+          request(contact?.offerId ?? "", "5511900000002", eleven),
+          accepted(),
+        ),
+      ]);
+      expect(results.filter((result) => result.status === "fulfilled")).toHaveLength(1);
+      const [refused] = results.flatMap((result) =>
+        result.status === "rejected" ? [result.reason] : [],
+      );
+      expect(refused instanceof VisitConflictError || refused instanceof VisitSlotError).toBe(true);
+      const atEleven = (await allVisits()).filter(
+        (row) => row.startsAt.getTime() === eleven.getTime(),
+      );
+      expect(atEleven).toHaveLength(1);
+      // "Salvar mesmo assim" continua valendo.
+      await createVisit(db, actor, checked.value, new Date(), { allowConflict: true });
+      expect(await allVisits()).toHaveLength(3);
     });
   });
 

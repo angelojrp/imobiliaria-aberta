@@ -285,13 +285,13 @@ export interface VisitConflict {
  * Procura outra visita do mesmo usuário que se sobreponha à que começa em
  * `startsAt` e dura `durationMinutes`. A que está sendo remarcada não conta.
  */
-export async function findConflict(
-  db: Database,
+async function findConflict(
+  tx: Transaction,
   agentUserId: string,
   slot: { startsAt: Date; durationMinutes: number },
   excludeId?: string,
 ): Promise<VisitConflict | null> {
-  const rows = await db
+  const rows = await tx
     .select({
       id: visits.id,
       startsAt: visits.startsAt,
@@ -314,6 +314,28 @@ export async function findConflict(
   if (!found) return null;
   const { durationMinutes: _duration, ...conflict } = found;
   return conflict;
+}
+
+/** O horário da visita já está ocupado; nada foi gravado. */
+export class VisitConflictError extends Error {
+  constructor(readonly conflict: VisitConflict) {
+    super("Horário de visita ocupado.");
+  }
+}
+
+/**
+ * Recusa o horário ocupado, dentro da transação que grava a visita e já tomou
+ * lockIntake: o pedido do site que chega ao mesmo tempo (#495) entra antes ou
+ * depois, nunca no meio.
+ */
+async function refuseConflict(
+  tx: Transaction,
+  { draft, durationMinutes }: CheckedVisit,
+  excludeId?: string,
+): Promise<void> {
+  const slot = { startsAt: draft.startsAt, durationMinutes };
+  const conflict = await findConflict(tx, draft.agentUserId, slot, excludeId);
+  if (conflict) throw new VisitConflictError(conflict);
 }
 
 /** Imóvel que pode receber uma visita: o id e o título. */
@@ -520,16 +542,22 @@ async function markScheduled(
 
 /**
  * Grava a visita nova, aguardando a resposta do interessado. Marcar a visita de
- * um contato pode adiantá-lo à etapa "Visita marcada" (markScheduled).
+ * um contato pode adiantá-lo à etapa "Visita marcada" (markScheduled). Lança
+ * VisitConflictError se o horário está ocupado, menos com `allowConflict`
+ * ("Salvar mesmo assim").
  */
 export async function createVisit(
   db: Database,
   actor: CatalogActor,
-  { draft, durationMinutes }: CheckedVisit,
+  checked: CheckedVisit,
   now: Date = new Date(),
+  { allowConflict = false }: { allowConflict?: boolean } = {},
 ): Promise<string> {
+  const { draft, durationMinutes } = checked;
   const id = randomUUID();
   await db.transaction(async (tx) => {
+    await lockIntake(tx);
+    if (!allowConflict) await refuseConflict(tx, checked);
     await tx.insert(visits).values({
       id,
       retentionMonths: await retentionInForce(tx, "contact"),
@@ -563,22 +591,38 @@ export function isProposal(
  * do convite, para o calendário do interessado trocar o evento em vez de
  * ignorar a atualização. Devolve a versão nova. Outro horário para a visita
  * pedida no site (#495) é uma proposta: ela passa a aguardar a resposta do
- * interessado, em vez de se confirmar.
+ * interessado, em vez de se confirmar. Null, sem gravar nada, se a visita mudou
+ * desde a leitura de `current`: o interessado pode ter trocado o horário no
+ * anúncio. Lança VisitConflictError se o horário novo está ocupado, menos com
+ * `allowConflict`.
  */
 export async function rescheduleVisit(
   db: Database,
   current: VisitSummary,
-  { draft, durationMinutes }: CheckedVisit,
+  checked: CheckedVisit,
   now: Date = new Date(),
-  authorUserId: string | null = null,
-): Promise<number> {
+  {
+    authorUserId = null,
+    allowConflict = false,
+  }: { authorUserId?: string | null; allowConflict?: boolean } = {},
+): Promise<number | null> {
+  const { draft, durationMinutes } = checked;
   const moved =
     draft.startsAt.getTime() !== current.startsAt.getTime() ||
     draft.propertyId !== current.propertyId ||
     draft.agentUserId !== current.agentUserId;
   const sequence = moved ? current.sequence + 1 : current.sequence;
   const proposed = isProposal(current, draft.startsAt);
-  await db.transaction(async (tx) => {
+  return db.transaction(async (tx) => {
+    await lockIntake(tx);
+    const [visit] = await tx
+      .select({ status: visits.status, startsAt: visits.startsAt })
+      .from(visits)
+      .where(eq(visits.id, current.id))
+      .limit(1)
+      .for("update");
+    if (!visit || !sameVisit(visit, current)) return null;
+    if (!allowConflict) await refuseConflict(tx, checked, current.id);
     await tx
       .update(visits)
       .set({
@@ -595,22 +639,39 @@ export async function rescheduleVisit(
       })
       .where(eq(visits.id, current.id));
     if (proposed) await markScheduled(tx, current.contactId, authorUserId, now);
+    return sequence;
   });
-  return sequence;
 }
 
-/** Muda a situação e o retorno (texto livre, guardado só enquanto há nome). */
+/** A visita continua com a situação e o horário lidos antes? */
+const sameVisit = (
+  visit: Pick<VisitSummary, "status" | "startsAt">,
+  current: Pick<VisitSummary, "status" | "startsAt">,
+): boolean =>
+  visit.status === current.status && visit.startsAt.getTime() === current.startsAt.getTime();
+
+/**
+ * Muda a situação e o retorno (texto livre, guardado só enquanto há nome). False,
+ * sem gravar nada, se a situação ou o horário mudou desde a leitura de `current`.
+ */
 export async function setVisitStatus(
   db: Database,
   current: VisitSummary,
   status: VisitStatus,
   feedback: string | null,
   now: Date = new Date(),
-): Promise<void> {
-  await db
+): Promise<boolean> {
+  const [result] = await db
     .update(visits)
     .set({ status, feedback: current.name === null ? null : feedback, updatedAt: now })
-    .where(eq(visits.id, current.id));
+    .where(
+      and(
+        eq(visits.id, current.id),
+        eq(visits.status, current.status),
+        eq(visits.startsAt, current.startsAt),
+      ),
+    );
+  return result.affectedRows === 1;
 }
 
 /** Resultado de confirmar uma visita pedida no site. */
@@ -641,13 +702,7 @@ export async function confirmRequestedVisit(
       .where(eq(visits.id, current.id))
       .limit(1)
       .for("update");
-    if (
-      !visit ||
-      visit.status !== current.status ||
-      visit.startsAt.getTime() !== current.startsAt.getTime()
-    ) {
-      return "changed";
-    }
+    if (!visit || !sameVisit(visit, current)) return "changed";
     if (visit.agentUserId !== null) {
       const confirmed = await tx
         .select({ startsAt: visits.startsAt, durationMinutes: visits.durationMinutes })

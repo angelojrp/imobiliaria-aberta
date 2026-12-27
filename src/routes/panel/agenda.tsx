@@ -31,7 +31,6 @@ import {
   confirmRequestedVisit,
   createVisit,
   eraseVisitName,
-  findConflict,
   findVisit,
   findVisitPlace,
   isProposal,
@@ -42,6 +41,7 @@ import {
   rescheduleVisit,
   setVisitStatus,
   userName,
+  VisitConflictError,
   type VisitSummary,
 } from "../../agenda/visits.js";
 import type { CatalogActor } from "../../catalog/access.js";
@@ -179,9 +179,7 @@ const NOTICES: Record<string, NoticeMessage> = {
   "horario-ocupado": err(
     "A visita não foi confirmada: outra visita pedida no site já está confirmada nesse horário. Proponha outro.",
   ),
-  "horario-mudou": warn(
-    "A visita mudou enquanto a página estava aberta. Confira e confirme de novo.",
-  ),
+  "horario-mudou": warn("A visita mudou enquanto a página estava aberta. Confira e tente de novo."),
   situacao: ok("Situação da visita atualizada."),
   confirmada: ok("Visita confirmada."),
   feita: ok("Visita feita. Anote o retorno para não esquecer."),
@@ -222,6 +220,8 @@ const VisitBody = Type.Object(
     fixo: Type.Optional(Type.String({ maxLength: 5 })),
     convite: Type.Optional(Type.String({ maxLength: 5 })),
     mesmo_assim: Type.Optional(Type.String({ maxLength: 5 })),
+    /** Horário da visita quando a página de remarcar abriu, como em StatusBody. */
+    inicio: Type.Optional(Type.String({ maxLength: 30 })),
   },
   { additionalProperties: false },
 );
@@ -552,12 +552,12 @@ export const agendaPanelRoutes: FastifyPluginAsyncTypebox<AgendaPanelOptions> = 
   });
 
   /**
-   * Confere o formulário, o acesso e o horário. Devolve a visita pronta para
-   * gravar ou o estado para mostrar a tela de novo, com o código da resposta.
+   * Confere o formulário e o acesso. Devolve a visita pronta para gravar ou o
+   * estado para mostrar a tela de novo, com o código da resposta. O horário
+   * ocupado é conferido na gravação (saveOrConflict).
    */
   async function checkForm(
     request: FastifyRequest,
-    body: VisitBodyType,
     values: VisitFormInput,
     current?: VisitSummary,
   ): Promise<{ ok: true; checked: CheckedVisit } | { ok: false; state: FormState; code: number }> {
@@ -568,30 +568,29 @@ export const agendaPanelRoutes: FastifyPluginAsyncTypebox<AgendaPanelOptions> = 
     if (!checked.ok) {
       return { ok: false, state: { values, errors: rejectionErrors(checked.reason) }, code: 400 };
     }
-    const { draft } = checked.value;
-    if (body.mesmo_assim !== "1") {
-      const conflict = await findConflict(
-        db,
-        draft.agentUserId,
-        { startsAt: draft.startsAt, durationMinutes: checked.value.durationMinutes },
-        current?.id,
-      );
-      if (conflict) {
-        const own = draft.agentUserId === actor.userId;
-        // Hora e imóvel da outra visita só aparecem se o ator a vê (ADR-011 §2).
-        const visible = (await findVisit(db, actor, conflict.id)) !== null;
-        const agentName = own ? null : await userName(db, draft.agentUserId);
-        return {
-          ok: false,
-          state: {
-            values,
-            conflict: { text: conflictText(visible ? conflict : null, own, agentName) },
-          },
-          code: 409,
-        };
-      }
-    }
     return { ok: true, checked: checked.value };
+  }
+
+  /** Grava a visita; com o horário ocupado, devolve o estado do aviso para a tela de novo. */
+  async function saveOrConflict<T>(
+    request: FastifyRequest,
+    values: VisitFormInput,
+    { draft }: CheckedVisit,
+    save: () => Promise<T>,
+  ): Promise<{ ok: true; saved: T } | { ok: false; state: FormState }> {
+    try {
+      return { ok: true, saved: await save() };
+    } catch (error) {
+      if (!(error instanceof VisitConflictError)) throw error;
+      const { conflict } = error;
+      const actor = catalogActorOf(request);
+      const own = draft.agentUserId === actor.userId;
+      // Hora e imóvel da outra visita só aparecem se o ator a vê (ADR-011 §2).
+      const visible = (await findVisit(db, actor, conflict.id)) !== null;
+      const agentName = own ? null : await userName(db, draft.agentUserId);
+      const text = conflictText(visible ? conflict : null, own, agentName);
+      return { ok: false, state: { values, conflict: { text } } };
+    }
   }
 
   /**
@@ -635,17 +634,21 @@ export const agendaPanelRoutes: FastifyPluginAsyncTypebox<AgendaPanelOptions> = 
   app.post("/nova", { schema: { body: VisitBody } }, async (request, reply) => {
     const actor = catalogActorOf(request);
     const values = formInput(request.body, actor);
-    const result = await checkForm(request, request.body, values);
-    if (!result.ok) {
-      // O contato escolhido continua na lista mesmo se já não estiver aberto (veio de ?contato=).
-      const preset = await presetContact(actor, values.contact);
-      return renderNew(request, reply, result.state, {
-        code: result.code,
-        preset,
+    const again = async (state: FormState, code: number) =>
+      renderNew(request, reply, state, {
+        code,
+        // O contato escolhido continua na lista mesmo se já não estiver aberto (veio de ?contato=).
+        preset: await presetContact(actor, values.contact),
         fixed: request.body.fixo === "1",
       });
-    }
-    const id = await createVisit(db, actor, result.checked);
+    const result = await checkForm(request, values);
+    if (!result.ok) return again(result.state, result.code);
+    const allowConflict = request.body.mesmo_assim === "1";
+    const visit = await saveOrConflict(request, values, result.checked, () =>
+      createVisit(db, actor, result.checked, new Date(), { allowConflict }),
+    );
+    if (!visit.ok) return again(visit.state, 409);
+    const id = visit.saved;
     const suffix = await maybeInvite(
       request,
       result.checked,
@@ -1070,6 +1073,7 @@ export const agendaPanelRoutes: FastifyPluginAsyncTypebox<AgendaPanelOptions> = 
             csrf={shell.csrf}
             mode="edit"
             values={values}
+            shownStart={visit.startsAt}
             errors={options.state?.errors}
             conflict={options.state?.conflict}
             contacts={[]}
@@ -1103,6 +1107,15 @@ export const agendaPanelRoutes: FastifyPluginAsyncTypebox<AgendaPanelOptions> = 
     return renderReschedule(request, reply, visit);
   });
 
+  /**
+   * A visita mudou de horário depois que a página abriu? O interessado pode trocá-lo no
+   * anúncio (#495), e a ação do corretor valeria para um horário que ele não viu.
+   */
+  const changedSince = (shown: string | undefined, visit: VisitSummary): boolean =>
+    shown !== undefined && shown !== visit.startsAt.toISOString();
+  const visitChanged = (reply: FastifyReply, visit: VisitSummary) =>
+    reply.redirect(`${BASE}/${visit.id}?aviso=horario-mudou`, 303);
+
   app.post(
     "/:id/remarcar",
     { schema: { params: Params, body: VisitBody } },
@@ -1111,6 +1124,7 @@ export const agendaPanelRoutes: FastifyPluginAsyncTypebox<AgendaPanelOptions> = 
       const visit = await load(request, request.params.id);
       if (!visit) return hidden(reply);
       if (!reschedulable(visit)) return reply.redirect(`${BASE}/${visit.id}`, 303);
+      if (changedSince(request.body.inicio, visit)) return visitChanged(reply, visit);
       const actor = catalogActorOf(request);
       const values: VisitFormInput = {
         ...formInput(request.body, actor),
@@ -1119,12 +1133,21 @@ export const agendaPanelRoutes: FastifyPluginAsyncTypebox<AgendaPanelOptions> = 
         guestName: visit.contactId === null ? (request.body.nome ?? visit.name ?? "") : "",
       };
       if (actor.role === "broker") values.agent = visit.agentUserId ?? actor.userId;
-      const result = await checkForm(request, request.body, values, visit);
+      const result = await checkForm(request, values, visit);
       if (!result.ok) {
         return renderReschedule(request, reply, visit, { state: result.state, code: result.code });
       }
       const { startsAt, agentUserId } = result.checked.draft;
-      const sequence = await rescheduleVisit(db, visit, result.checked, new Date(), actor.userId);
+      const moved = await saveOrConflict(request, values, result.checked, () =>
+        rescheduleVisit(db, visit, result.checked, new Date(), {
+          authorUserId: actor.userId,
+          allowConflict: request.body.mesmo_assim === "1",
+        }),
+      );
+      if (!moved.ok)
+        return renderReschedule(request, reply, visit, { state: moved.state, code: 409 });
+      const sequence = moved.saved;
+      if (sequence === null) return visitChanged(reply, visit);
       // Só o imóvel ou o corretor mudou, e o horário pedido no site (#495) segue sem confirmação.
       if (visit.status === "requested" && !isProposal(visit, startsAt)) {
         return reply.redirect(`${BASE}/${visit.id}?aviso=atualizada`, 303);
@@ -1177,12 +1200,10 @@ export const agendaPanelRoutes: FastifyPluginAsyncTypebox<AgendaPanelOptions> = 
       if (status === "requested" && !visit.fromSite) {
         return reply.redirect(`${BASE}/${visit.id}`, 303);
       }
+      if (changedSince(request.body.inicio, visit)) return visitChanged(reply, visit);
       if (status === "confirmed" && visit.fromSite && visit.status !== "confirmed") {
-        const { inicio } = request.body;
-        const result =
-          inicio !== undefined && inicio !== visit.startsAt.toISOString()
-            ? "changed"
-            : await confirmRequestedVisit(db, visit, new Date(), catalogActorOf(request).userId);
+        const author = catalogActorOf(request).userId;
+        const result = await confirmRequestedVisit(db, visit, new Date(), author);
         const aviso =
           result === "taken"
             ? "horario-ocupado"
@@ -1194,7 +1215,7 @@ export const agendaPanelRoutes: FastifyPluginAsyncTypebox<AgendaPanelOptions> = 
       const typed = (request.body.retorno ?? visit.feedback ?? "").trim().replace(/\r\n/g, "\n");
       // Retorno além do limite é cortado: o campo já limita no navegador.
       const feedback = [...typed].slice(0, FEEDBACK_MAX).join("") || null;
-      await setVisitStatus(db, visit, status, feedback);
+      if (!(await setVisitStatus(db, visit, status, feedback))) return visitChanged(reply, visit);
       const aviso = request.body.situacao === undefined ? "retorno" : STATUS_NOTICES[status];
       return reply.redirect(`${BASE}/${visit.id}?aviso=${aviso}`, 303);
     },

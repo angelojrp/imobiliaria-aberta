@@ -232,6 +232,8 @@ export interface VisitFormProps {
   /** "create": escolhe o interessado; "edit": remarca a visita que já existe. */
   mode: "create" | "edit";
   values: VisitFormInput;
+  /** Horário da visita que está sendo remarcada: se mudar até o envio, nada é gravado. */
+  shownStart?: Date;
   errors?: VisitFormErrors | undefined;
   /** Horário ocupado: o aviso e o botão "Salvar mesmo assim". */
   conflict?: { text: string } | undefined;
@@ -268,6 +270,11 @@ export function VisitForm(props: VisitFormProps): JSX.Element {
   return (
     <form class="stack visit-form" method="post" action={props.action} novalidate>
       <CsrfField token={props.csrf} />
+      {props.shownStart ? (
+        <input type="hidden" name="inicio" value={props.shownStart.toISOString()} />
+      ) : (
+        ""
+      )}
       {props.conflict ? (
         <div class="alert alert-err" role="alert" id={`${prefix}-ocupado`}>
           <Icon name="alert" />

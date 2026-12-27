@@ -416,7 +416,7 @@ describe("funis no banco e no painel (#491)", async () => {
           sendInvite: false,
         });
         if (!checked.ok) throw new Error(checked.reason);
-        await createVisit(db, owner(), checked.value);
+        await createVisit(db, owner(), checked.value, new Date(), { allowConflict: true });
       };
       const first = await seedContact({ status: code });
       await schedule(first);
