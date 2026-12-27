@@ -842,6 +842,7 @@ Regras e porquê no [ADR-013](../../docs/adr/adr-013-demandas-de-compra-ou-alugu
 - **Faça:** monte o link de cada canal só por `shortLink`, com a origem de `SHARE_CHANNEL_SOURCES` (valores da lista do [§8.2](#82-estatísticas-dos-anúncios-154)). O `/i/<código>` só repassa a origem e a finalidade e não conta nada: a visita conta na página do imóvel.
 - **Faça:** alimente os textos e as imagens só com `PublicListing`. A referência e as coordenadas nunca entram no texto.
 - **Faça:** monte as imagens no navegador, com a foto do próprio site (`/fotos`, mesma origem) e os dados em atributos `data-*`. Nada de script inline, imagem de terceiros nem processamento no servidor.
+- **Faça:** assine textos e imagens só por `shareSignature` (#525): nome e CRECI da mesma pessoa, o responsável visível no site ou, na falta, o site. Sem CRECI, nada é acrescentado e a tela avisa. Peça nova de divulgação leva a mesma assinatura.
 - **Não faça:** grave o texto editado: ele fica no navegador de quem divulga.
 - **Não faça:** abra a tela ou o link curto para rascunho: a tela pede oferta publicada e disponível, e o link curto, imóvel já publicado.
 

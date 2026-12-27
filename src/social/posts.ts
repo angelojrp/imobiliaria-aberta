@@ -5,6 +5,7 @@ import type { Database } from "../db/client.js";
 import { offers, properties, socialPosts, users } from "../db/schema.js";
 import type { MediaStorage } from "../media/storage.js";
 import type { PushService } from "../push/service.js";
+import type { SiteSettings } from "../site/settings.js";
 import type { ConnectionView, SocialConnection } from "./connection.js";
 import type { Integrator } from "./integrator.js";
 import type { ListingChange, PostStatus } from "./model.js";
@@ -124,6 +125,8 @@ export interface SocialPostsOptions {
   push: Pick<PushService, "notifyUsers">;
   /** BASE_URL, para o link curto da legenda. */
   baseUrl: string;
+  /** Nome e CRECI do site, que assinam a legenda (#525). */
+  site: Pick<SiteSettings, "identity">;
   /** false na demonstração: nenhuma postagem é preparada nem enviada (ADR-017). */
   enabled: boolean;
   /** Dispara uma tarefa depois da resposta (createBackgroundTasks). */
@@ -164,7 +167,17 @@ function changeOf(
 }
 
 export function createSocialPosts(options: SocialPostsOptions): SocialPosts {
-  const { db, storage, connection, baseUrl, enabled, run, wake, now = () => new Date() } = options;
+  const {
+    db,
+    storage,
+    connection,
+    baseUrl,
+    site,
+    enabled,
+    run,
+    wake,
+    now = () => new Date(),
+  } = options;
 
   const itemQuery = () =>
     db
@@ -247,7 +260,9 @@ export function createSocialPosts(options: SocialPostsOptions): SocialPosts {
   /** Recorta as fotos antes de o dono abrir a tela: cada uma leva cerca de um segundo. */
   async function warmPhotos(offerId: string): Promise<void> {
     const target = targetOf(await connection.view());
-    const preview = target ? await buildPreview(db, offerId, baseUrl, target) : null;
+    const preview = target
+      ? await buildPreview(db, offerId, baseUrl, await site.identity(), target)
+      : null;
     for (let index = 0; preview && index < preview.photos.length; index++) {
       await previewPhoto(storage, preview, index);
     }
@@ -255,7 +270,7 @@ export function createSocialPosts(options: SocialPostsOptions): SocialPosts {
 
   async function previewOf(offerId: string, view: ConnectionView | null) {
     const target = targetOf(view);
-    return target ? buildPreview(db, offerId, baseUrl, target) : null;
+    return target ? buildPreview(db, offerId, baseUrl, await site.identity(), target) : null;
   }
 
   return {
