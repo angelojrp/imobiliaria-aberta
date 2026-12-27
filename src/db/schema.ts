@@ -999,6 +999,55 @@ export const terms = mysqlTable(
 );
 
 /**
+ * Fichas de cliente (#487, ADR-011, emenda da #486): quem procura um imóvel, além
+ * de um anúncio. O contato, a visita e a demanda apontam para ela. A ficha é
+ * apagada, e não anonimizada (src/customers/customers.ts): por isso nome e
+ * telefone nunca são nulos. A data da última interação, que conta o prazo, é
+ * calculada dos registros ligados (src/customers/conditions.ts).
+ */
+export const customers = mysqlTable(
+  "customers",
+  {
+    id: varchar("id", { length: 36 }).primaryKey(),
+    name: varchar("name", { length: 120 }).notNull(),
+    /** Só dígitos, com o DDI 55, como o do contato. */
+    phone: varchar("phone", { length: 15 }).notNull(),
+    email: varchar("email", { length: 254 }),
+    notes: text("notes").notNull(),
+    /**
+     * Pessoa da Equipe responsável: o corretor (#139) só vê as fichas dele. Null: só
+     * o dono e o assistente veem. Excluir a pessoa limpa o campo.
+     */
+    assignedMemberId: varchar("assigned_member_id", { length: 36 }).references(
+      (): AnyMySqlColumn => teamMembers.id,
+      { onDelete: "set null" },
+    ),
+    /** Versão do termo `customer` que a pessoa ouviu ou leu (terms.version). */
+    consentVersion: varchar("consent_version", { length: 20 }).notNull(),
+    /** Dia em que a pessoa concordou, informado por quem criou a ficha. */
+    consentOn: date("consent_on", { mode: "string" }).notNull(),
+    /** Prazo de guarda em meses que o texto mostrava; a limpeza usa o menor entre ele e o aplicado. */
+    retentionMonths: smallint("retention_months", { unsigned: true }).notNull(),
+    /** Quem criou a ficha e registrou a concordância; null sem o acesso da pessoa. */
+    registeredByUserId: varchar("registered_by_user_id", { length: 36 }).references(
+      () => users.id,
+      { onDelete: "set null" },
+    ),
+    /**
+     * Última interação que nenhum registro ligado guarda: a criação da ficha ou a de
+     * um contato ou visita que foi apagado sozinho e deixou de apontar para ela.
+     */
+    interactedAt: datetime("interacted_at", { fsp: 3 }).notNull(),
+    createdAt: datetime("created_at", { fsp: 3 }).notNull(),
+    updatedAt: datetime("updated_at", { fsp: 3 }).notNull(),
+  },
+  (table) => [
+    index("customers_phone_idx").on(table.phone),
+    index("customers_assigned_idx").on(table.assignedMemberId),
+  ],
+);
+
+/**
  * Pedidos de visita e de informação feitos no anúncio (#166), os registrados no
  * painel por quem atende (#488, `channel`) e os do proprietário que quer
  * anunciar (kind "owner", #210). Apagar um
@@ -1041,8 +1090,17 @@ export const contacts = mysqlTable(
       () => users.id,
       { onDelete: "set null" },
     ),
+    /**
+     * Ficha de cliente (#487): enquanto existir, o contato segue o prazo dela. Nunca
+     * preenchido no pedido do proprietário nem na linha já anonimizada.
+     */
+    customerId: varchar("customer_id", { length: 36 }).references(() => customers.id, {
+      onDelete: "set null",
+    }),
     /** Etapa do funil (#170); o código fica em varchar, sem migração para etapa nova. */
     status: varchar("status", { length: 20 }).$type<ContactStatus>().notNull(),
+    /** Última mudança de etapa feita por uma pessoa (#487): conta como interação da ficha. */
+    stageChangedAt: datetime("stage_changed_at", { fsp: 3 }),
     /** Motivo da perda (#170): preenchido só com status "lost"; sobrevive à anonimização. */
     lostReason: varchar("lost_reason", { length: 12 }).$type<LostReason>(),
     /**
@@ -1086,6 +1144,7 @@ export const contacts = mysqlTable(
     index("contacts_offer_phone_idx").on(table.offerId, table.phone),
     index("contacts_email_idx").on(table.email),
     index("contacts_assigned_created_idx").on(table.assignedMemberId, table.createdAt),
+    index("contacts_customer_idx").on(table.customerId),
   ],
 );
 
@@ -1127,6 +1186,13 @@ export const visits = mysqlTable(
     contactId: varchar("contact_id", { length: 36 }).references(() => contacts.id, {
       onDelete: "set null",
     }),
+    /**
+     * Ficha de cliente (#487) da visita com nome avulso. A visita de um contato segue
+     * a ficha do contato, e aqui fica null.
+     */
+    customerId: varchar("customer_id", { length: 36 }).references(() => customers.id, {
+      onDelete: "set null",
+    }),
     /** Nome avulso (sem contato); null na visita ligada a um contato e depois do prazo. */
     guestName: varchar("guest_name", { length: 120 }),
     /** Usuário do painel que faz a visita; remover o acesso deixa a visita sem corretor. */
@@ -1162,6 +1228,7 @@ export const visits = mysqlTable(
     index("visits_starts_at_idx").on(table.startsAt),
     index("visits_agent_starts_idx").on(table.agentUserId, table.startsAt),
     index("visits_contact_idx").on(table.contactId),
+    index("visits_customer_idx").on(table.customerId),
   ],
 );
 
@@ -1331,6 +1398,10 @@ export const demands = mysqlTable(
     minParkingSpaces: int("min_parking_spaces", { unsigned: true }),
     /** Área mínima em m²: a do terreno em terreno e rural, a construída nos demais (#492). */
     minArea: decimal("min_area", { precision: 10, scale: 1, mode: "number" }),
+    /** Ficha de cliente (#487): com ela, o nome e o contato vêm da ficha e os campos abaixo ficam vazios. */
+    customerId: varchar("customer_id", { length: 36 }).references(() => customers.id, {
+      onDelete: "set null",
+    }),
     /** Dados do cliente: só no painel e na exportação, nunca compartilhados. */
     clientName: varchar("client_name", { length: 120 }).notNull().default(""),
     clientContact: varchar("client_contact", { length: 120 }).notNull().default(""),
@@ -1348,12 +1419,17 @@ export const demands = mysqlTable(
     }),
     createdAt: datetime("created_at", { fsp: 3 }).notNull(),
     updatedAt: datetime("updated_at", { fsp: 3 }).notNull(),
+    /** Dia em que os dados do cliente saíram junto com a ficha (#487); a demanda vira só consulta. */
+    anonymizedAt: datetime("anonymized_at", { fsp: 3 }),
     /** Quando foi encerrada; null enquanto ativa. */
     closedAt: datetime("closed_at", { fsp: 3 }),
+    /** Quando foi reaberta pela última vez (#487): conta como interação da ficha. */
+    reopenedAt: datetime("reopened_at", { fsp: 3 }),
   },
   (table) => [
     index("demands_status_updated_idx").on(table.status, table.updatedAt),
     index("demands_created_by_idx").on(table.createdByUserId),
+    index("demands_customer_idx").on(table.customerId),
   ],
 );
 

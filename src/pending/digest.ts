@@ -5,6 +5,7 @@ import { type CatalogActor, managedPropertiesFilter } from "../catalog/access.js
 import { OFFER_PURPOSE_LABELS } from "../catalog/model.js";
 import { countContacts, listStalledContacts } from "../contacts/contacts.js";
 import { readStalledDays } from "../contacts/stalled.js";
+import { listExpiringCustomers } from "../customers/customers.js";
 import type { Database } from "../db/client.js";
 import { type Role, users, weeklyDigests } from "../db/schema.js";
 import { loadInstallationProfile } from "../news/audience.js";
@@ -87,6 +88,8 @@ export interface DigestContent {
   newContacts: number;
   /** Contatos em atendimento parados (#490): só a contagem. */
   stalledContacts?: number;
+  /** Fichas de cliente perto de sair (#487): só a contagem, nunca o nome (ADR-011). */
+  expiringCustomers?: number;
   /** Autorizações de venda perto de vencer (#171): título do imóvel e validade. */
   authorizations: ExpiringAuthorization[];
   /** Avisos dos prazos de guarda (#483), só para o dono. */
@@ -105,6 +108,7 @@ export function digestMessage(content: DigestContent): Omit<MailMessage, "to"> {
     groups,
     newContacts,
     stalledContacts = 0,
+    expiringCustomers = 0,
     authorizations,
     retention = [],
     terms = [],
@@ -114,6 +118,7 @@ export function digestMessage(content: DigestContent): Omit<MailMessage, "to"> {
     pendingCount(groups) +
     newContacts +
     stalledContacts +
+    expiringCustomers +
     authorizations.length +
     retention.length +
     terms.length;
@@ -149,6 +154,12 @@ export function digestMessage(content: DigestContent): Omit<MailMessage, "to"> {
     if (stalledContacts > 0) {
       lines.push(
         `Contatos parados (${stalledContacts}): veja pelo painel, em ${content.baseUrl}/painel`,
+        "",
+      );
+    }
+    if (expiringCustomers > 0) {
+      lines.push(
+        `Fichas de cliente perto de sair (${expiringCustomers}): veja pelo painel, em ${content.baseUrl}/painel`,
         "",
       );
     }
@@ -293,7 +304,7 @@ export async function sendWeeklyDigests(deps: DigestDeps, now: Date): Promise<Di
       const memberId = user.role === "broker" ? await memberIdOfUser(db, user.id) : null;
       const actor: CatalogActor = { userId: user.id, role: user.role, memberId };
       const scope = managedPropertiesFilter(actor);
-      const [totals, previousTotals, groups, contactTotals, stalled, authorizations] =
+      const [totals, previousTotals, groups, contactTotals, stalled, authorizations, customers] =
         await Promise.all([
           loadRangeTotals(db, { range: current, scope }),
           loadRangeTotals(db, { range: previous, scope }),
@@ -301,6 +312,7 @@ export async function sendWeeklyDigests(deps: DigestDeps, now: Date): Promise<Di
           countContacts(db, actor, now),
           listStalledContacts(db, actor, now, stalledDays),
           listExpiringAuthorizations(db, actor, now),
+          listExpiringCustomers(db, actor, now),
         ]);
       const message = digestMessage({
         name: user.name,
@@ -312,6 +324,7 @@ export async function sendWeeklyDigests(deps: DigestDeps, now: Date): Promise<Di
         groups,
         newContacts: contactTotals.new,
         stalledContacts: stalled.length,
+        expiringCustomers: customers.length,
         authorizations,
         retention: user.role === "owner" ? retention : [],
         terms: user.role === "owner" ? terms : [],

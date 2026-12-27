@@ -841,7 +841,7 @@ describe("pedidos de visita e de informação (#166)", async () => {
       const scheduler = createRetentionScheduler({
         db,
         log: app.log,
-        settings: { contact: 6 },
+        settings: { contact: 6, customer: 24 },
         clock: () => clock,
       });
       const first = await insert({ status: "closed", closedAt: monthsAgo(7, clock) });

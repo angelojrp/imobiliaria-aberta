@@ -37,6 +37,7 @@ src/
   demo/            site de demonstração (ADR-017): restauração (restore.ts), perfis fictícios (profiles.ts), movimento do painel (sample.ts) e gravações liberadas (policy.ts); o hook e a página de entrada ficam em routes/demo.tsx
   retention/       prazos de guarda por variável de ambiente (ADR-011, #483): casos, limites e carência (model.ts), prazo no banco e condição das consultas (settings.ts), contagens e avisos do dono (overview.ts)
   terms/           termos que o titular lê (ADR-011, #482): tipos e limpeza e conferência do texto (model.ts), marcação de /privacidade (page.ts), versão em vigor, aceite e publicação (terms.ts), comparação de textos (diff.ts), pendências e contagens do dono (overview.ts)
+  customers/       ficha de cliente (ADR-011, #487): vocabulário e formulário (model.ts), acesso, última interação e prazo em SQL (conditions.ts), consultas, ligação, exclusão e limpeza (customers.ts)
   demands/         demandas de compra ou aluguel (#28): estados, visibilidade e projeção para compartilhar (model.ts), formulário (forms.ts), consultas e porta única de saída (demands.ts)
   messages/        modelos de mensagem do WhatsApp (#494): situações, campos e preenchimento (model.ts), modelos gravados e mensagem pronta (templates.ts)
   selections/      seleção de imóveis enviada por link (#493): limites, formulário e endereço (model.ts), acesso, ordem, link e consulta pública pela chave (selections.ts)
@@ -802,6 +803,7 @@ Regras e porquê no [ADR-013](../../docs/adr/adr-013-demandas-de-compra-ou-alugu
 | Schema e validação do formulário (`DemandBody`, `parseDemand`, `demandValues`) | [`src/demands/forms.ts`](../../src/demands/forms.ts) |
 | Consultas e gravações com o ator (`listDemands`, `findDemand`, `createDemand`, `updateDemand`, `setDemandStatus`), escopo (`managedDemandsFilter`, `canManageDemand`) e a saída `listShareableDemands` | [`src/demands/demands.ts`](../../src/demands/demands.ts) |
 | Tela `/painel/demandas` (todos os papéis) | [`src/routes/panel/demands.tsx`](../../src/routes/panel/demands.tsx) |
+| Cliente da demanda (#487): com ficha, o nome vem dela e só para quem a vê (`withClient`); a coluna fica vazia | [`src/demands/demands.ts`](../../src/demands/demands.ts) |
 | Tabela `demands` | [`src/db/schema.ts`](../../src/db/schema.ts) |
 
 ### Faça / não faça
@@ -1154,11 +1156,11 @@ Fluxo de um envio: o navegador reduz cada foto (lado maior até 2048 px, JPEG) �
 
 ## 11. Dados pessoais de terceiros ([ADR-011](../../docs/adr/adr-011-dados-pessoais-de-terceiros.md))
 
-> *Implementado.* O caso do interessado existe desde a #166 (tabela `contacts`), com o e-mail opcional, a confirmação e o "Apagar meus dados" da #167, a atribuição ao corretor e o rodízio da #168 e as visitas da agenda da #169 (tabela `visits`). As etapas do funil e o motivo da perda vêm da #170, os três funis editáveis, da #491, e o proprietário com a autorização de venda (tabela `property_owners`), da #171. O alerta de imóvel novo (tabelas `search_alerts` e `search_alert_notifications`) vem da #175, e o relatório ao proprietário por link privado (tabela `owner_report_links`, só contagens), da #177. O pedido do proprietário pelo site (tabela `owner_leads`) vem da #210.
+> *Implementado.* O caso do interessado existe desde a #166 (tabela `contacts`), com o e-mail opcional, a confirmação e o "Apagar meus dados" da #167, a atribuição ao corretor e o rodízio da #168 e as visitas da agenda da #169 (tabela `visits`). As etapas do funil e o motivo da perda vêm da #170, os três funis editáveis, da #491, e o proprietário com a autorização de venda (tabela `property_owners`), da #171. O alerta de imóvel novo (tabelas `search_alerts` e `search_alert_notifications`) vem da #175, e o relatório ao proprietário por link privado (tabela `owner_report_links`, só contagens), da #177. O pedido do proprietário pelo site (tabela `owner_leads`) vem da #210, e a ficha de cliente (tabela `customers`), da #487.
 
-O site guarda dados de três tipos de terceiro: o **interessado** que pede visita ou informação no anúncio, o **inscrito** num alerta de imóvel novo e o **proprietário**, que pede pelo site para anunciar ou já tem o imóvel captado. O dono da instalação é o controlador desses dados (LGPD).
+O site guarda dados de quatro tipos de terceiro: o **interessado** que pede visita ou informação no anúncio, o **inscrito** num alerta de imóvel novo e o **proprietário**, que pede pelo site para anunciar ou já tem o imóvel captado, e o **cliente**, com a ficha criada por quem o atende. O dono da instalação é o controlador desses dados (LGPD).
 
-A base legal é a que o texto inicial do projeto declara. Os 6 meses são o padrão de `CONTACT_RETENTION_MONTHS` (#483).
+A base legal é a que o texto inicial do projeto declara. Os 6 meses são o padrão de `CONTACT_RETENTION_MONTHS` (#483), e os 24, o de `CUSTOMER_RETENTION_MONTHS` (#487).
 
 | Caso | Tabela | Base legal | Prazo |
 | --- | --- | --- | --- |
@@ -1168,7 +1170,7 @@ A base legal é a que o texto inicial do projeto declara. Os 6 meses são o padr
 | Visita com nome avulso | `visits` | procedimentos preliminares a pedido do titular | nome sai 6 meses depois da data |
 | Inscrito no alerta | `search_alerts` | consentimento, com confirmação por e-mail | não confirmado: 7 dias; confirmado: até o descadastro |
 | Proprietário | `property_owners` (1:1 com o imóvel) | execução de contrato | enquanto o imóvel existir, ou até "Apagar dados do proprietário" |
-| Cliente (planejado, #487) | `customers` | consentimento, registrado pelo corretor | 24 meses depois da última interação ([ficha de cliente](#ficha-de-cliente-486)) |
+| Cliente (#487) | `customers` | consentimento, registrado pelo corretor | 24 meses depois da última interação ([ficha de cliente](#ficha-de-cliente-486)) |
 
 | Peça | Onde |
 | --- | --- |
@@ -1229,6 +1231,10 @@ A base legal é a que o texto inicial do projeto declara. Os 6 meses são o padr
 | Proprietário e autorização de venda (#171): vocabulário, conferência do formulário, dias até a validade e selo | [`src/owners/model.ts`](../../src/owners/model.ts) |
 | Proprietário: matriz de acesso, gravar, "Apagar dados do proprietário" e a consulta das pendências | [`src/owners/owners.ts`](../../src/owners/owners.ts) |
 | Aba Proprietário do imóvel (`GET` e `POST /painel/imoveis/:id/proprietario`, `GET`/`POST …/apagar`) e a pendência do início | [`src/routes/panel/owner.tsx`](../../src/routes/panel/owner.tsx) e [`src/views/owner.tsx`](../../src/views/owner.tsx) |
+| Ficha de cliente (#487): acesso, última interação e prazo em SQL | [`src/customers/conditions.ts`](../../src/customers/conditions.ts) |
+| Ficha: consultas, criação, ligação, exclusão, limpeza e fichas a vencer | [`src/customers/customers.ts`](../../src/customers/customers.ts) e [`src/customers/model.ts`](../../src/customers/model.ts) |
+| Ficha: telas (`/painel/clientes/*`) e a seção mostrada no contato, na visita e na demanda (`CustomerSection`) | [`src/routes/panel/customers.tsx`](../../src/routes/panel/customers.tsx) e [`src/views/customers.tsx`](../../src/views/customers.tsx) |
+| Ficha: concordância, acesso, prazo, ligação, exclusão e teste-sentinela | [`test/customers.test.ts`](../../test/customers.test.ts) |
 | Teste-sentinela, prazos e matriz de acesso | [`test/contacts.test.ts`](../../test/contacts.test.ts) e [`test/agenda.test.ts`](../../test/agenda.test.ts) |
 | Etapas, motivo da perda, quadro e resumo do mês | [`test/stages.test.ts`](../../test/stages.test.ts) |
 | Proprietário, autorização, pendência de vencimento e teste-sentinela | [`test/owners.test.ts`](../../test/owners.test.ts) |
@@ -1292,13 +1298,13 @@ A base legal é a que o texto inicial do projeto declara. Os 6 meses são o padr
 - **Faça:** monte o relatório ao proprietário (#177) só por `buildOwnerReport`, que lê contagens: os contadores do ADR-010 (`loadRangeTotals` com o imóvel como escopo), `countVisitRequests` (contatos), `countDoneVisits` (visitas) e os dias de `offer_availability_checks`. Um número novo entra como função que devolve só o total, no módulo dono da tabela; o relatório nunca lê `property_owners` nem um campo de contato ou visita.
 - **Faça:** trate o link do relatório como a assinatura da agenda: chave de 32 bytes guardada como hash e cifrada (`owner_report_links`, uma linha por imóvel), na querystring, válida por `REPORT_LINK_DAYS` (30) dias. Gerar de novo troca a chave, revogar apaga a linha, e toda chave que não vale responde a mesma página 404. A página leva `Cache-Control: private, no-store`, `X-Robots-Tag: noindex` e `Referrer-Policy: no-referrer` e não conta visualização.
 - **Faça:** acrescente ao teste-sentinela toda resposta pública nova e todo dado de terceiro novo.
-- **Não faça:** coloque dado de terceiro em colunas de `properties` ou `offers`, nem leia `contacts`, `owner_leads`, `visits`, `search_alerts` ou `property_owners` numa consulta pública. Relatório, estatística, feed e ficha recebem só contagens.
+- **Não faça:** coloque dado de terceiro em colunas de `properties` ou `offers`, nem leia `contacts`, `owner_leads`, `visits`, `search_alerts`, `property_owners` ou `customers` numa consulta pública. Relatório, estatística, feed e ficha recebem só contagens.
 - **Não faça:** guarde IP, user-agent ou identificador de quem visita. O limite por IP é só o da memória do `@fastify/rate-limit`.
 - **Faça:** avise quem atende só pelo pedido novo (`saved.outcome === "created"`) ou pelo primeiro horário pedido num contato aberto (`saved.visit === "created"`, #495), com `sendNewContactAlert` dentro de `app.backgroundTasks.run`. A função escolhe quem atende (a pessoa atribuída com acesso ao painel ou, sem ela, os donos), envia o e-mail a quem não o desligou (`alertRecipients`) e a notificação aos aparelhos ativados (#234, `buildNewContactPush`), lê do banco só o que o aviso pode dizer e registra só o código da falha ([emenda #232 do ADR-011](../../docs/adr/adr-011-dados-pessoais-de-terceiros.md#emenda--aviso-de-contato-novo-a-quem-atende-232)).
 - **Não faça:** ponha no aviso a quem atende (#232), nem na notificação do celular (#234), nome, telefone, e-mail, mensagem, bairro digitado ou outro texto do titular, nem no assunto. O botão "Ver contato" e o toque na notificação levam ao painel, que pede login. O bairro do imóvel só entra na notificação pela precisão pública do anúncio.
 - **Não faça:** registre no log nome, telefone, e-mail, mensagem, critério de alerta, token, chave ou destinatário de e-mail.
 - **Não faça:** use captcha ou qualquer serviço de terceiros no formulário.
-- **Não faça:** torne o prazo editável no painel. O dos contatos, dos pedidos do proprietário e das visitas vem só da variável `CONTACT_RETENTION_MONTHS` (#483); os demais são fixos no código.
+- **Não faça:** torne o prazo editável no painel. O dos contatos, dos pedidos do proprietário e das visitas vem só da variável `CONTACT_RETENTION_MONTHS` (#483), e o da ficha de cliente, de `CUSTOMER_RETENTION_MONTHS` (#487); os demais são fixos no código.
 
 ### Termos editáveis e prazos de guarda (#481)
 
@@ -1306,7 +1312,7 @@ A base legal é a que o texto inicial do projeto declara. Os 6 meses são o padr
 
 | Termo | Significado |
 | --- | --- |
-| Termo | Texto que o titular lê: os três consentimentos (`contact`, `alert`, `owner-lead`) e a página `/privacidade` (`privacy`). |
+| Termo | Texto que o titular lê: os quatro consentimentos (`contact`, `alert`, `owner-lead`, `customer`) e a página `/privacidade` (`privacy`). |
 | Versão em vigor | A que o site mostra agora: a mais nova do projeto ou, se o dono editou, a dele (`<tipo>-local-<n>`). |
 | Prazo do registro | Meses que valiam quando o dado entrou, gravados na linha. |
 | Prazo aplicado | Meses que a limpeza usa, guardados no banco. Só acompanha uma redução depois da carência de 30 dias. |
@@ -1320,7 +1326,7 @@ A base legal é a que o texto inicial do projeto declara. Os 6 meses são o padr
 - **Faça:** responda 404 ao assistente e ao corretor em toda rota de `termPanelRoutes`. Ela fica fora de `settingsPanelRoutes` porque `requireOwner` responde 403.
 - **Faça:** escreva `{prazo}` no texto inicial, nunca "6 meses". Vale para toda tela e todo e-mail que cita o prazo: use o valor lido, não um número.
 - **Faça:** na limpeza e nas consultas do painel, use o menor entre o prazo do registro e o prazo aplicado: `retentionCutoff(now, recordMonths(caso, coluna))`. Para mostrar o prazo em vigor, use `retentionInForce`; na tela de um registro, o `retentionMonths` dele. Nenhum deles lê a configuração: a variável só entra no banco por `syncRetention`.
-- **Faça:** trate `CONTACT_RETENTION_MONTHS` inválida como o padrão, com log e pendência. O `ConfigSchema` recusa a inicialização com um valor fora do tipo, então `loadConfig` confere a variável antes e marca o caso em `config.invalidRetention`. Não registre o valor recusado: pode ser um segredo colado no lugar errado.
+- **Faça:** trate `CONTACT_RETENTION_MONTHS` ou `CUSTOMER_RETENTION_MONTHS` inválida como o padrão, com log e pendência. O `ConfigSchema` recusa a inicialização com um valor fora do tipo, então `loadConfig` confere as variáveis antes e marca o caso em `config.invalidRetention`. Não registre o valor recusado: pode ser um segredo colado no lugar errado.
 - **Faça:** teste com relógio controlado o aumento, a redução, a carência, a volta atrás e o valor inválido.
 - **Não faça:** mude ou apague uma versão publicada, nem troque o texto do dono numa atualização.
 - **Não faça:** aplique um prazo maior a um registro antigo. A pessoa aceitou o menor.
@@ -1335,12 +1341,17 @@ A base legal é a que o texto inicial do projeto declara. Os 6 meses são o padr
 
 ### Ficha de cliente (#486)
 
-**Situação:** a regra está decidida na [emenda do ADR-011](../../docs/adr/adr-011-dados-pessoais-de-terceiros.md#emenda--ficha-de-cliente-486) e, no blueprint, em `personal_data.cases.customer`. O código vem na #487, e as notas e tarefas, na #489. Siga também os passos do caso novo, acima.
+**Situação:** a regra está decidida na [emenda do ADR-011](../../docs/adr/adr-011-dados-pessoais-de-terceiros.md#emenda--ficha-de-cliente-486) e, no blueprint, em `personal_data.cases.customer`. O código está pronto (#487), e as notas e tarefas vêm na #489.
 
 - **Faça:** crie a ficha só a partir de uma ação no painel, com a marcação de que a pessoa foi informada e concordou. Confira a marcação no servidor e grave a versão do termo (`customer`), o prazo em meses, a data e quem registrou.
+- **Faça:** leia e grave a ficha só por [`src/customers/customers.ts`](../../src/customers/customers.ts), com o ator de `catalogActorOf(request)`. Toda consulta usa `customerAccess` e `activeCustomer`: a alheia, a vencida, a inexistente e o id malformado dão o mesmo 404.
 - **Faça:** calcule o prazo a partir da última interação, com a data do fato: a chegada do contato, o dia da visita, a nota, a mudança de etapa. Ligar um contato antigo não estende o prazo.
-- **Faça:** aplique ao contato e à visita ligados o prazo da ficha, na limpeza e em toda consulta. Sem ligação, vale `CONTACT_RETENTION_MONTHS`.
+- **Faça:** acrescente um fato novo (nota ou retorno, #489) em `lastInteraction`, e não numa coluna atualizada a cada ação. Quem apaga um registro ligado guarda antes o dia da interação dele (`keepInteraction`), para a ficha não vencer por causa disso.
+- **Faça:** aplique ao contato e à visita ligados o prazo da ficha, na limpeza e em toda consulta (`linkedToActiveCustomer`). Sem ligação, vale `CONTACT_RETENTION_MONTHS`.
 - **Faça:** apague a ficha numa transação que também anonimiza os contatos e as visitas ligados e limpa e encerra as demandas. "Apagar meus dados" num contato ligado faz o mesmo.
+- **Faça:** antes de uma ação que conte como interação, confira que a ficha não venceu: a demanda, por `erased`; a visita, por `settleVisitCustomer`. Sem isso, a ação traria de volta uma ficha que a limpeza ainda não apagou.
+- **Faça:** ligue e apague com a trava da entrada (`lockIntake`) e, depois dela, a da ficha (`lockCustomer`), sempre nessa ordem.
+- **Faça:** mostre o nome de uma demanda ligada só a quem vê a ficha; aos demais, `HIDDEN_CUSTOMER`. A ligação apaga o nome e o contato em texto livre da demanda.
 - **Faça:** confira o acesso de cada registro ligado antes de mostrá-lo na ficha. A sugestão pelo telefone só olha as fichas que a pessoa vê.
 - **Não faça:** crie ou ligue uma ficha por rotina, nem a partir do envio do formulário do site.
 - **Não faça:** conte como interação abrir a ficha, corrigir um dado, trocar o responsável ou algo que o sistema fez sozinho.

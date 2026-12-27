@@ -1,9 +1,10 @@
 import type { FastifyPluginAsyncTypebox } from "@fastify/type-provider-typebox";
 import type { FastifyReply } from "fastify";
 import { Type } from "typebox";
-import { eraseContact, hasPersonalData } from "../contacts/contacts.js";
+import { hasPersonalData } from "../contacts/contacts.js";
 import { verifyLinkToken } from "../contacts/link-token.js";
 import { ERASE_PATH } from "../contacts/notify.js";
+import { eraseContactPerson } from "../customers/customers.js";
 import type { Database } from "../db/client.js";
 import type { SiteIdentity, SiteSettings } from "../site/settings.js";
 import { CsrfField } from "../views/forms.js";
@@ -32,7 +33,7 @@ const Body = Type.Object(
 
 /**
  * "Apagar meus dados" (#167, ADR-011 §4): o link do e-mail de confirmação
- * apaga o contato sem login. O token é um HMAC sem estado e o "uso único" vem do
+ * apaga o contato sem login, e a ficha de cliente dele, se houver (#487). O token é um HMAC sem estado e o "uso único" vem do
  * registro: depois de apagado, o mesmo link cai na página neutra, igual à de um
  * link inválido, que nunca diz se o registro existiu. O GET só mostra a página
  * de confirmação (leitores automáticos de e-mail visitam links); só o POST apaga.
@@ -111,6 +112,11 @@ export const contactErasureRoutes: FastifyPluginAsyncTypebox<ErasureOptions> = a
             Vamos apagar seu nome, telefone, e-mail e a mensagem do pedido que você fez neste site.
             Depois disso, o corretor não consegue mais ver quem pediu. Isso não pode ser desfeito.
           </p>
+          <p>
+            Se quem atende você criou uma <a href="/privacidade#cliente">ficha de cliente</a> a
+            partir deste pedido, ela também é apagada, com os outros pedidos e visitas ligados a
+            ela.
+          </p>
           <div class="dlg-acts">
             <a class="btn btn-secondary" href="/">
               Cancelar
@@ -141,7 +147,7 @@ export const contactErasureRoutes: FastifyPluginAsyncTypebox<ErasureOptions> = a
       if (request.validationError) return neutral(reply, identity);
       const id = await erasable(request.query.c, request.query.t);
       if (!id) return neutral(reply, identity);
-      await eraseContact(db, id);
+      await eraseContactPerson(db, id);
       return page(
         reply,
         identity,
@@ -151,8 +157,8 @@ export const contactErasureRoutes: FastifyPluginAsyncTypebox<ErasureOptions> = a
           <div class="alert alert-ok" role="status">
             <Icon name="check-circle" />
             <span>
-              Apagamos seus dados deste pedido. Se você ainda quiser falar com a gente, é só fazer
-              um novo pedido pelo site.
+              Apagamos seus dados deste pedido e a ficha de cliente ligada a ele, se havia uma. Se
+              você ainda quiser falar com a gente, é só fazer um novo pedido pelo site.
             </span>
           </div>
         </>,

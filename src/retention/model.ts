@@ -8,6 +8,8 @@ interface RetentionDefinition {
   variable: string;
   /** De quem são os dados, nas telas do dono. */
   label: string;
+  /** De quando o prazo conta, nas telas do dono: "6 meses depois do ...". */
+  countsFrom: string;
   /** Prazo sem a variável. */
   default: number;
   min: number;
@@ -24,7 +26,17 @@ export const RETENTION = {
   contact: {
     variable: "CONTACT_RETENTION_MONTHS",
     label: "Contatos, pedidos de proprietários e visitas",
+    countsFrom: "fim do atendimento, da visita ou da última alteração",
     default: 6,
+    min: 6,
+    max: 60,
+  },
+  /** Ficha de cliente (#487): vale também para os contatos e as visitas ligados a ela. */
+  customer: {
+    variable: "CUSTOMER_RETENTION_MONTHS",
+    label: "Fichas de cliente, com os contatos e as visitas ligados",
+    countsFrom: "último atendimento",
+    default: 24,
     min: 6,
     max: 60,
   },

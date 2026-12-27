@@ -154,19 +154,19 @@ Quem pede uma visita, cria um alerta ou oferece um imóvel deixa dados pessoais 
 - **Contatos, pedidos de proprietários e visitas:** nome, telefone, e-mail e mensagem são apagados 6 meses depois do fim do atendimento, ou depois de 6 meses sem nenhuma alteração. Na visita marcada só com um nome, o nome sai 6 meses depois da data. Esse prazo [pode mudar](#mudar-o-prazo-de-guarda).
 - **Alertas de imóvel novo:** o que não foi confirmado sai em 7 dias. O confirmado fica até a pessoa cancelar.
 - **Proprietário de imóvel do painel:** fica enquanto o imóvel existir, ou até você usar "Apagar dados do proprietário".
-- **Ficha de cliente (ainda não disponível):** uma próxima versão vai permitir criar, no painel, uma ficha para quem você atende. Ela só existe se você a criar, depois de falar com a pessoa e de registrar que ela concordou. O padrão será apagar a ficha 24 meses depois do último atendimento, com texto e prazo próprios. O pedido do site que não virar ficha continua no prazo dele. A regra está no [ADR-011](../adr/adr-011-dados-pessoais-de-terceiros.md#emenda--ficha-de-cliente-486).
-- **A pedido:** use "Apagar agora" no painel a qualquer momento. Os e-mails enviados à pessoa também trazem um link para ela mesma apagar.
+- **Ficha de cliente:** em **Painel → Clientes**, ou pelo botão **Criar ficha** de um contato ou de uma demanda, você junta os contatos, as visitas e as demandas de quem atende. Ela só existe se você a criar, depois de falar com a pessoa e de registrar que ela concordou com o texto da tela. É apagada 24 meses depois do último atendimento, e o Início avisa 30 dias antes. Os contatos e as visitas ligados seguem o prazo dela. O pedido do site que não vira ficha continua no prazo dele. A regra está no [ADR-011](../adr/adr-011-dados-pessoais-de-terceiros.md#emenda--ficha-de-cliente-486).
+- **A pedido:** use "Apagar agora" no painel a qualquer momento. Os e-mails enviados à pessoa também trazem um link para ela mesma apagar. Se o contato está ligado a uma ficha, esse link apaga também a ficha. O "Apagar agora" da ficha tira a identificação de tudo o que está ligado a ela, e o de um contato apaga só ele.
 
 ### Mudar os textos
 
-Os textos ficam em **Painel → Configurações → Termos e privacidade**, só para o dono: a autorização do pedido do anúncio, a do alerta de imóvel novo, a do pedido do proprietário e a página `/privacidade`.
+Os textos ficam em **Painel → Configurações → Termos e privacidade**, só para o dono: a autorização do pedido do anúncio, a do alerta de imóvel novo, a do pedido do proprietário, a da ficha de cliente e a página `/privacidade`.
 
 1. Toque em **Editar** no texto que quer mudar.
 2. Escreva. A autorização é uma frase curta, de até 500 caracteres, porque fica ao lado da caixa de aceite. A página de privacidade aceita títulos, listas, negrito e links, com as marcas explicadas na tela.
 3. Toque em **Ver como fica** para conferir. Nada é publicado nesse passo.
 4. Toque em **Publicar**. O site mostra o texto novo na hora.
 
-- **Campos entre chaves:** onde está `{prazo}`, o site escreve o prazo de guarda em vigor, como "6 meses". Mantenha esse campo: sem ele, o texto que promete um prazo não é publicado. Não escreva o número à mão, porque ele não acompanha uma mudança do prazo. Na página de privacidade, há campos também para o nome, o CRECI e os contatos.
+- **Campos entre chaves:** onde está `{prazo}`, o site escreve o prazo de guarda em vigor, como "6 meses". Mantenha esse campo: sem ele, o texto que promete um prazo não é publicado. Não escreva o número à mão, porque ele não acompanha uma mudança do prazo. Na página de privacidade, há campos também para o nome, o CRECI, os contatos e o prazo da ficha de cliente (`{prazo-ficha}`).
 - **Quem já deixou os dados** continua com o texto que aceitou. O site não avisa essas pessoas da mudança. Veja com o seu advogado se você precisa avisar.
 - **Versões:** cada publicação vira uma versão, e nenhuma é apagada. A tela compara o texto em vigor com o anterior, ou com qualquer outro, e diz quantos registros aceitaram cada um. Os alertas de imóvel novo entram nessa conta.
 - **Voltar ao texto inicial:** o site volta a mostrar o texto que vem com o sistema. O seu continua guardado, e você pode publicá-lo de novo.
@@ -174,11 +174,11 @@ Os textos ficam em **Painel → Configurações → Termos e privacidade**, só 
 
 ### Mudar o prazo de guarda
 
-Os 6 meses são o padrão. Para usar outro prazo, crie a variável `CONTACT_RETENTION_MONTHS` na hospedagem, com um número inteiro de 6 a 60 (meses), e reinicie o site. Ela vale para os contatos, os pedidos de proprietários e as visitas. Os outros prazos são fixos.
+Os 6 meses são o padrão. Para usar outro prazo, crie a variável `CONTACT_RETENTION_MONTHS` na hospedagem, com um número inteiro de 6 a 60 (meses), e reinicie o site. Ela vale para os contatos, os pedidos de proprietários e as visitas. O das fichas de cliente, com os contatos e as visitas ligados a elas, é outro: `CUSTOMER_RETENTION_MONTHS`, também de 6 a 60, com 24 meses de padrão. As regras abaixo valem para as duas. Os outros prazos são fixos.
 
 O prazo em vigor fica em **Painel → Configurações → Prazos de guarda**, só para o dono e só para leitura. Os textos de autorização e a página `/privacidade` mostram o mesmo número.
 
 - **Prazo maior:** vale só para quem deixar os dados depois da mudança. Quem já aceitou "6 meses" continua sendo apagado em 6 meses, porque foi isso que o texto prometeu.
 - **Prazo menor:** vale na hora para os registros novos. Os antigos ficam no prazo anterior por mais 30 dias. Nesse tempo, o Início e o resumo semanal mostram ao dono a data e quantos registros vão ser apagados.
 - **Desistiu de diminuir?** Volte a variável ao valor anterior e reinicie o site antes dessa data. Nada é apagado por causa da mudança. Depois da data, **o que foi apagado não volta**.
-- **Valor errado** (por exemplo, `3` ou `doze`): o site continua no ar, usa os 6 meses e avisa o dono. Se o prazo de antes era maior, os 30 dias também valem.
+- **Valor errado** (por exemplo, `3` ou `doze`): o site continua no ar, usa o padrão (6 meses, ou 24 na ficha) e avisa o dono. Se o prazo de antes era maior, os 30 dias também valem.

@@ -24,6 +24,7 @@ import {
   writeContactAlertPreference,
 } from "../../contacts/new-contact-alert.js";
 import { parseStalledDays, readStalledDays, writeStalledDays } from "../../contacts/stalled.js";
+import { listExpiringCustomers } from "../../customers/customers.js";
 import type { Database } from "../../db/client.js";
 import { listNewPropertyMatches } from "../../demands/alerts.js";
 import { sampleDemoPhoto } from "../../demo/photos.js";
@@ -51,6 +52,7 @@ import {
   STALLED_PENDING,
   StalledContactsPending,
 } from "../../views/contacts.js";
+import { EXPIRING_CUSTOMERS, ExpiringCustomersPending } from "../../views/customers.js";
 import { NEW_MATCHES, NewPropertyMatches } from "../../views/demand-matches.js";
 import { Notice, type NoticeMessage, noticeFor, ok } from "../../views/forms.js";
 import { SetupList, setupSteps, TodayVisits } from "../../views/home.js";
@@ -75,6 +77,7 @@ import { attributeRoutes } from "./attributes.js";
 import { catalogRoutes, LIST_FILTERS } from "./catalog.js";
 import { contactPanelRoutes } from "./contacts.js";
 import { catalogActorOf, panelOf, requireOwner } from "./context.js";
+import { customerPanelRoutes } from "./customers.js";
 import { dataPanelRoutes } from "./data.js";
 import { demandPanelRoutes } from "./demands.js";
 import { destinationPanelRoutes } from "./destinations.js";
@@ -328,6 +331,7 @@ export async function panelRoutes(app: FastifyInstance, opts: PanelOptions): Pro
       expiring,
       panelNews,
       newMatches,
+      expiringCustomers,
     ] = await Promise.all([
       listPasskeys(db, user.id),
       site.identity(),
@@ -340,6 +344,7 @@ export async function panelRoutes(app: FastifyInstance, opts: PanelOptions): Pro
       listExpiringAuthorizations(db, actor, now),
       loadPanelNews(db, news, user),
       listNewPropertyMatches(db, actor, now),
+      listExpiringCustomers(db, actor, now),
     ]);
     const notice = noticeFor(HOME_NOTICES, request.query.aviso);
     // Só o dono atualiza o site, então só ele dispara a consulta e vê o aviso.
@@ -362,6 +367,7 @@ export async function panelRoutes(app: FastifyInstance, opts: PanelOptions): Pro
       contactTotals.new +
       stalled.length +
       expiring.length +
+      expiringCustomers.length +
       waitingPosts.length +
       retention.length +
       terms.length;
@@ -440,6 +446,10 @@ export async function panelRoutes(app: FastifyInstance, opts: PanelOptions): Pro
           <ExpiringAuthorizationsPending
             items={expiring}
             all={request.query.ver === "autorizacoes"}
+          />
+          <ExpiringCustomersPending
+            items={expiringCustomers}
+            all={request.query.ver === EXPIRING_CUSTOMERS}
           />
           <WaitingPosts items={waitingPosts} all={request.query.ver === WAITING_POSTS} />
           <NewPropertyMatches items={newMatches} all={request.query.ver === NEW_MATCHES} />
@@ -636,6 +646,7 @@ export async function panelRoutes(app: FastifyInstance, opts: PanelOptions): Pro
     socialPosts,
     prefix: "/imoveis",
   });
+  await app.register(customerPanelRoutes, { db, site, secret, prefix: "/clientes" });
   await app.register(demandPanelRoutes, { db, site, baseUrl, secret, prefix: "/demandas" });
   await app.register(selectionPanelRoutes, { db, site, baseUrl, secret, prefix: "/selecoes" });
   await app.register(messagePanelRoutes, { db, site, prefix: "/modelos" });

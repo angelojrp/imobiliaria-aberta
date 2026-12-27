@@ -91,7 +91,7 @@ const SETTINGS: readonly SettingsItem[] = [
     href: RETENTION_PATH,
     icon: "clock",
     label: "Prazos de guarda",
-    text: "Quando o site apaga os dados de contatos e visitas",
+    text: "Quando o site apaga os dados de contatos, visitas e fichas de cliente",
   },
   {
     href: "/painel/estatisticas-anonimas",

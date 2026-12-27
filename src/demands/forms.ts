@@ -70,6 +70,8 @@ export const DemandBody = Type.Object(
     clientContact: text(DEMAND_CLIENT_CONTACT_MAX * 2),
     notes: text(DEMAND_NOTES_MAX * 2),
     visibility: text(20),
+    /** Ficha de cliente de uma demanda nova (#487): ocupa o lugar do nome e do contato. */
+    cliente: text(60),
   },
   { additionalProperties: false },
 );

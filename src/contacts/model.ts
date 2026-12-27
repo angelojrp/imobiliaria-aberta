@@ -195,7 +195,7 @@ export const CONTACT_FORM_MESSAGES = {
 } as const;
 
 /** Nome, telefone e e-mail conferidos; a mensagem de cada campo recusado vai para `errors`. */
-function parsePerson(
+export function parsePerson(
   input: Pick<ContactFormInput, "name" | "phone" | "email">,
   errors: Partial<Record<"name" | "phone" | "email", string>>,
 ) {

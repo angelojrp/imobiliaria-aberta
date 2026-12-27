@@ -1,5 +1,6 @@
 import { countVisitsErasedByReduction } from "../agenda/visits.js";
 import { countErasedByReduction } from "../contacts/contacts.js";
+import { countCustomersErasedByReduction } from "../customers/customers.js";
 import type { Database } from "../db/client.js";
 import { monthsLabel } from "../terms/model.js";
 import {
@@ -22,6 +23,8 @@ const ERASED: Record<RetentionCase, (db: Database, months: number, at: Date) => 
   contact: async (db, months, at) =>
     (await countErasedByReduction(db, months, at)) +
     (await countVisitsErasedByReduction(db, months, at)),
+  // Só as fichas: cada uma leva os contatos e as visitas ligados, que o rótulo do caso cita.
+  customer: countCustomersErasedByReduction,
 };
 
 export interface RetentionOverview {

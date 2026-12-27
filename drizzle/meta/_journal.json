@@ -407,6 +407,13 @@
       "when": 1798331667970,
       "tag": "0057_contato_registrado_no_painel",
       "breakpoints": true
+    },
+    {
+      "idx": 58,
+      "version": "5",
+      "when": 1798335504189,
+      "tag": "0058_ficha_de_cliente",
+      "breakpoints": true
     }
   ]
 }
