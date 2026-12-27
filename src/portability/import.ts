@@ -55,6 +55,7 @@ import {
   demands,
   offerAvailabilityChecks,
   offers,
+  partnerships,
   properties,
   propertyAttributeValues,
   propertyPhotos,
@@ -73,6 +74,8 @@ import { type MediaStorage, newStorageKey } from "../media/storage.js";
 import { deleteWithVariants, STORED_PHOTO_VARIANTS } from "../media/variants.js";
 import { normalizeTemplate, templateError } from "../messages/model.js";
 import { importTemplate } from "../messages/templates.js";
+import { commissionText } from "../owners/model.js";
+import { type PartnerData, parsePartner } from "../partners/model.js";
 import {
   loadSiteIdentity,
   parseSearchConsoleCode,
@@ -783,6 +786,21 @@ class Importer {
     };
   }
 
+  /** Corretor parceiro (#528), pelas regras do painel; ausente nos pacotes anteriores à 1.10. */
+  private partner({ partner }: ExportProperty, subject: string): PartnerData | null {
+    if (!partner) return null;
+    const parsed = parsePartner({
+      name: partner.name,
+      creci: partner.creci ?? "",
+      phone: partner.phone ?? "",
+      share: partner.shareBp === null ? "" : commissionText(partner.shareBp),
+      notes: partner.notes,
+    });
+    if (parsed.ok) return parsed.value;
+    this.skip(`${subject}: parceria`, "dados do corretor parceiro inválidos.");
+    return null;
+  }
+
   async properties(records: unknown[]): Promise<void> {
     for (const [index, raw] of records.entries()) {
       const property = checked(ExportProperty, raw) as ExportProperty | null;
@@ -823,6 +841,7 @@ class Importer {
         offerRows.push(offerRow);
       }
       const valueRows = this.valueRows(property, subject, row.updatedAt);
+      const partner = this.partner(property, subject);
       const photos = await this.storePhotos(property, subject);
       try {
         await this.db.transaction(async (tx) => {
@@ -842,6 +861,15 @@ class Importer {
           );
           if (checks.length > 0) await tx.insert(offerAvailabilityChecks).values(checks);
           if (valueRows.length > 0) await tx.insert(propertyAttributeValues).values(valueRows);
+          if (partner) {
+            await tx.insert(partnerships).values({
+              ...partner,
+              id: randomUUID(),
+              propertyId: property.id,
+              createdAt: row.createdAt,
+              updatedAt: row.updatedAt,
+            });
+          }
           if (photos.length > 0) {
             await tx.insert(propertyPhotos).values(
               photos.map((photo, position) => ({

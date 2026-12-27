@@ -1,4 +1,4 @@
-import { asc } from "drizzle-orm";
+import { asc, isNotNull } from "drizzle-orm";
 import { listAttributes } from "../catalog/catalog.js";
 import { trimDecimal } from "../catalog/model.js";
 import { listStoredContactLists } from "../contacts/funnels.js";
@@ -7,6 +7,7 @@ import {
   neighborhoodSlugs,
   neighborhoods,
   offers,
+  partnerships,
   properties,
   propertyAttributeValues,
   propertyPhotos,
@@ -27,6 +28,7 @@ import {
   type ExportData,
   type ExportImage,
   type ExportManifest,
+  type ExportPartner,
   type ExportProperty,
   type ExportSite,
   MANIFEST_ENTRY,
@@ -70,6 +72,11 @@ async function loadSnapshot(db: Database) {
     .select()
     .from(propertyPhotos)
     .orderBy(asc(propertyPhotos.position), asc(propertyPhotos.createdAt));
+  // Só a parceria do imóvel: contatos e fichas não vão no pacote (ADR-012 §4).
+  const partnerRows = await db
+    .select()
+    .from(partnerships)
+    .where(isNotNull(partnerships.propertyId));
   const demandRows = await listAllDemands(db);
   const termRows = await listTermVersions(db);
   return {
@@ -82,6 +89,7 @@ async function loadSnapshot(db: Database) {
     offerRows,
     valueRows,
     photoRows,
+    partnerRows,
     demandRows,
     termRows,
     templateRows: await listStoredTemplates(db),
@@ -113,6 +121,17 @@ function mediaKeys(snapshot: Snapshot): string[] {
   ];
   return [...new Set(keys)].filter((key) => STORAGE_KEY.test(key));
 }
+
+const partnerEntry = (row: Snapshot["partnerRows"][number] | undefined): ExportPartner | null =>
+  row
+    ? {
+        name: row.name,
+        creci: row.creci,
+        phone: row.phone,
+        shareBp: row.shareBp,
+        notes: row.notes ?? "",
+      }
+    : null;
 
 function buildData(snapshot: Snapshot, present: Set<string>): ExportData {
   const image = (ref: ImageRef | SiteImage | undefined | null): ExportImage | null =>
@@ -154,6 +173,7 @@ function buildData(snapshot: Snapshot, present: Set<string>): ExportData {
   const offersOf = groupBy(snapshot.offerRows, (row) => row.propertyId);
   const valuesOf = groupBy(snapshot.valueRows, (row) => row.propertyId);
   const photosOf = groupBy(snapshot.photoRows, (row) => row.propertyId);
+  const partnerOf = new Map(snapshot.partnerRows.map((row) => [row.propertyId, row]));
   const attributeTypes = new Map(
     snapshot.attributes.map((attribute) => [attribute.id, attribute.valueType]),
   );
@@ -264,6 +284,7 @@ function buildData(snapshot: Snapshot, present: Set<string>): ExportData {
           });
           return ref ? [ref] : [];
         }),
+        partner: partnerEntry(partnerOf.get(property.id)),
       }),
     ),
     messageTemplates: snapshot.templateRows,

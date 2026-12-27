@@ -44,6 +44,7 @@ import {
 import type { Database } from "../../db/client.js";
 import { listCustomerDemands } from "../../demands/demands.js";
 import { addCustomerEntry, customerTimeline } from "../../history/history.js";
+import { findPartner } from "../../partners/partners.js";
 import { listRecordTasks } from "../../service-tasks/tasks.js";
 import {
   formatWhatsapp,
@@ -90,15 +91,18 @@ import {
   panelShell,
 } from "../../views/panel.js";
 import { PrivateSearch } from "../../views/panel-search.js";
+import { PartnerSection } from "../../views/partner.js";
 import { TasksSection } from "../../views/service-tasks.js";
 import { catalogActorOf, denyBroker } from "./context.js";
 import { HISTORY_NOTICES, historyPanelRoutes } from "./history.js";
+import { PARTNER_NOTICES, partnerPanelRoutes } from "./partner.js";
 import { TASK_NOTICES } from "./service-tasks.js";
 
 /** Avisos por código fixo; nunca refletidos da URL. */
 const NOTICES: Record<string, NoticeMessage> = {
   ...HISTORY_NOTICES,
   ...TASK_NOTICES,
+  ...PARTNER_NOTICES,
   criada: ok("Ficha criada."),
   salva: ok("Ficha salva."),
   ligada: ok("Ligado à ficha."),
@@ -600,13 +604,14 @@ export const customerPanelRoutes: FastifyPluginAsyncTypebox<CustomerPanelOptions
     const actor = catalogActorOf(request);
     const now = new Date();
     const url = customerUrl(customer.id);
-    const [contacts, visits, demands, config, team, accepted] = await Promise.all([
+    const [contacts, visits, demands, config, team, accepted, partner] = await Promise.all([
       listCustomerContacts(db, actor, customer.id, now),
       listCustomerVisits(db, actor, customer.id, now),
       listCustomerDemands(db, actor, customer.id, now),
       readContactConfig(db),
       actor.role === "broker" ? null : listTeam(db),
       acceptedText(db, "customer", customer.consentVersion, customer.promisedMonths),
+      findPartner(db, { kind: "customer", id: customer.id }),
     ]);
     const tasks = await listRecordTasks(
       db,
@@ -774,6 +779,7 @@ export const customerPanelRoutes: FastifyPluginAsyncTypebox<CustomerPanelOptions
             ))}
           </ul>
         </section>
+        <PartnerSection kind="customer" url={`${url}/parceria`} partner={partner} />
         {team ? <CustomerAssigneeForm customer={customer} team={team} csrf={shell.csrf} /> : ""}
         <section class="box stack lead-detail" aria-labelledby="concordancia-h">
           <h2 id="concordancia-h">Concordância</h2>
@@ -828,6 +834,19 @@ export const customerPanelRoutes: FastifyPluginAsyncTypebox<CustomerPanelOptions
       add: (customer, entry, actor) => addCustomerEntry(db, customer.id, entry, actor.userId),
       detail: (request, reply, customer, refused) =>
         detailPage(request, reply, customer, { notice: FORM_ERROR, refused }),
+    }),
+  );
+
+  // Corretor parceiro que trouxe o cliente (#528).
+  await app.register(
+    partnerPanelRoutes({
+      db,
+      siteName: async () => (await site.identity()).name,
+      kind: "customer",
+      base: BASE,
+      current: "clientes",
+      load,
+      hidden,
     }),
   );
 

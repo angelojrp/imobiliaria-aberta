@@ -1398,6 +1398,35 @@ export const propertyOwners = mysqlTable(
 );
 
 /**
+ * Corretor parceiro e divisão da comissão (#528, ADR-011): uma linha por imóvel, contato
+ * ou ficha de cliente, e só de um deles. Dado profissional de terceiro, privado: nenhuma
+ * consulta pública lê esta tabela. Sai com o registro, em cascata; ao anonimizar o
+ * contato, por eraseContactPartners.
+ */
+export const partnerships = mysqlTable("partnerships", {
+  id: varchar("id", { length: 36 }).primaryKey(),
+  propertyId: varchar("property_id", { length: 36 })
+    .unique()
+    .references(() => properties.id, { onDelete: "cascade" }),
+  contactId: varchar("contact_id", { length: 36 })
+    .unique()
+    .references(() => contacts.id, { onDelete: "cascade" }),
+  customerId: varchar("customer_id", { length: 36 })
+    .unique()
+    .references(() => customers.id, { onDelete: "cascade" }),
+  name: varchar("name", { length: 120 }).notNull(),
+  creci: varchar("creci", { length: 30 }),
+  /** Dígitos com o DDI 55; null sem telefone. */
+  phone: varchar("phone", { length: 15 }),
+  /** Parte da comissão que fica com o parceiro, em pontos-base (5000 = 50%). */
+  shareBp: smallint("share_bp", { unsigned: true }),
+  /** Texto livre, com a orientação de não anotar dado sensível. */
+  notes: varchar("notes", { length: 300 }),
+  createdAt: datetime("created_at", { fsp: 3 }).notNull(),
+  updatedAt: datetime("updated_at", { fsp: 3 }).notNull(),
+});
+
+/**
  * Link privado do relatório ao proprietário (#177, ADR-011 §6): um por imóvel,
  * aberto sem login em /relatorio?chave=. A chave é aleatória, guardada como
  * hash SHA-256 (para achar o imóvel) e cifrada com encryptSecret (para o painel
