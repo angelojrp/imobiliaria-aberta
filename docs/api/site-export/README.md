@@ -81,5 +81,6 @@ Na importação:
 | 1.8 | `messageTemplates` em `data.json` e `counts.messageTemplates` no manifest, opcionais (#494). Uma instalação anterior importa o resto. |
 | 1.9 | `contactLists` em `data.json` e `counts.contactLists` no manifest, opcionais (#491). Uma instalação anterior importa o resto. |
 | 1.10 | `partner` em cada imóvel, opcional: o corretor parceiro e a parte dele na comissão (#528). Uma instalação anterior importa o imóvel sem ele. |
+| 1.11 | `hidePrice` em cada oferta, opcional: o anúncio diz "Preço sob consulta" e `priceCents` fica só no painel; ausente = o preço aparece (#526). Uma instalação anterior ignora o campo e **mostra o preço** no site: confira as ofertas antes de abrir o site. |
 
 Um campo novo e opcional sobe o MINOR; a instalação ignora os campos que não conhece. Tirar um campo ou mudar o tipo ou o sentido dele sobe o MAJOR, e a instalação mais antiga recusa o pacote.

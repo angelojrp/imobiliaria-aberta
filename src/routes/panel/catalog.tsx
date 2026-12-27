@@ -18,11 +18,11 @@ import {
   DuplicatePurposeError,
   findOffer,
   findProperty,
+  listPanelOffers,
   listPortalOffers,
   listProperties,
-  listPublishedOffers,
+  type PanelOffer,
   type PropertyWithOffers,
-  type PublicOffer,
   propertyLocation,
   publishOffer,
   setOfferAvailability,
@@ -56,7 +56,6 @@ import {
 import {
   COMMON_CONDITIONS,
   conditionsFor,
-  formatOfferPrice,
   formatPostalCode,
   formatPriceInput,
   isOfferPurpose,
@@ -67,6 +66,7 @@ import {
   type OfferPurpose,
   PROPERTY_TYPE_LABELS,
   type PropertyType,
+  panelPriceLabel,
   publicLocation,
   RENT_CONDITIONS,
   SALE_CONDITIONS,
@@ -273,6 +273,7 @@ function formValues(body: unknown, fields: readonly string[]): FormValues {
 const OFFER_FIELDS = [
   "purpose",
   "price",
+  "hidePrice",
   "condoFee",
   "iptu",
   "iptuPeriod",
@@ -290,6 +291,7 @@ function offerValues(offer: PropertyWithOffers["offers"][number]): FormValues {
   const money = (cents: number | null) => (cents === null ? "" : formatPriceInput(cents));
   const values: FormValues = {
     price: formatPriceInput(offer.priceCents),
+    hidePrice: offer.hidePrice ? "1" : "",
     condoFee: money(offer.condoFeeCents),
     iptu: money(offer.iptuCents),
     iptuPeriod: offer.iptuPeriod,
@@ -360,7 +362,7 @@ interface TabState {
   photoErrors?: string[];
   /** Quem procura algo assim (#492), no Resumo do imóvel no ar. */
   demands?: {
-    matches: DemandMatch<DemandListItem, PublicOffer>[];
+    matches: DemandMatch<DemandListItem, PanelOffer>[];
     siteName: string;
     origin: string;
     sender: Sender;
@@ -705,7 +707,7 @@ export const catalogRoutes: FastifyPluginAsyncTypebox<CatalogOptions> = async (
                                 {OFFER_PURPOSE_LABELS[offer.purpose]}
                               </b>
                               <span class="small num" safe>
-                                {formatOfferPrice(offer.purpose, offer.priceCents)}
+                                {panelPriceLabel(offer.purpose, offer.priceCents, offer.hidePrice)}
                               </span>
                               <OfferStatusChip status={offer.status} />
                               <AvailabilityChip available={offer.available} />
@@ -1086,7 +1088,7 @@ export const catalogRoutes: FastifyPluginAsyncTypebox<CatalogOptions> = async (
   const matchesOfProperty = async (actor: CatalogActor, propertyId: string) => {
     const demands = await listDemands(db, actor, "active");
     if (demands.length === 0) return [];
-    return matchingDemands(demands, await listPublishedOffers(db, { propertyId }));
+    return matchingDemands(demands, await listPanelOffers(db, { propertyId }));
   };
 
   /** Mostra uma aba; com `state`, o formulário dela que falhou volta preenchido. */

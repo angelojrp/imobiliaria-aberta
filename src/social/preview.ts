@@ -42,7 +42,8 @@ export interface PostPreview {
   photos: readonly StoredPhoto[];
   /** Recorte de todas as fotos: a rede usa a proporção da primeira no carrossel inteiro. */
   frame: SocialFrame;
-  priceCents: number;
+  /** Null com "Preço sob consulta" (#526). */
+  priceCents: number | null;
   /** O que falta para poder postar. */
   problem: "no-photos" | "caption-too-long" | null;
   digest: string;

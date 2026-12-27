@@ -1,5 +1,5 @@
 {
-  "version": "1.2.0",
+  "version": "1.3.0",
   "tools": [
     {
       "name": "search_offers",
@@ -26,7 +26,7 @@
             "type": "number",
             "minimum": 0,
             "maximum": 10000000000,
-            "description": "Preço máximo em reais: total na venda, mensal no aluguel, diária na temporada. Combine com purpose: sem purpose=seasonal, as ofertas de temporada ficam fora da faixa."
+            "description": "Preço máximo em reais: total na venda, mensal no aluguel, diária na temporada. Combine com purpose: sem purpose=seasonal, as ofertas de temporada ficam fora da faixa. As de preço sob consulta (price null) também ficam fora."
           },
           "minGuests": {
             "type": "integer",
@@ -120,9 +120,16 @@
                   "description": "sale (venda), rent (aluguel mensal) ou seasonal (temporada, por diária)."
                 },
                 "price": {
-                  "type": "number",
-                  "minimum": 0,
-                  "description": "Preço em reais, na unidade de priceUnit: total na venda, mensal no aluguel e, na temporada, a diária a partir da qual o valor é combinado."
+                  "anyOf": [
+                    {
+                      "type": "number",
+                      "minimum": 0,
+                      "description": "Preço em reais, na unidade de priceUnit: total na venda, mensal no aluguel e, na temporada, a diária a partir da qual o valor é combinado. null = preço sob consulta, só com o anunciante."
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
                 },
                 "priceUnit": {
                   "enum": ["total", "month", "day"],
@@ -306,9 +313,16 @@
             "description": "sale (venda), rent (aluguel mensal) ou seasonal (temporada, por diária)."
           },
           "price": {
-            "type": "number",
-            "minimum": 0,
-            "description": "Preço em reais, na unidade de priceUnit: total na venda, mensal no aluguel e, na temporada, a diária a partir da qual o valor é combinado."
+            "anyOf": [
+              {
+                "type": "number",
+                "minimum": 0,
+                "description": "Preço em reais, na unidade de priceUnit: total na venda, mensal no aluguel e, na temporada, a diária a partir da qual o valor é combinado. null = preço sob consulta, só com o anunciante."
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "priceUnit": {
             "enum": ["total", "month", "day"],

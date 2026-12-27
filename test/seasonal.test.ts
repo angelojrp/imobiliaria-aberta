@@ -133,6 +133,7 @@ describe("temporada: regras", () => {
     expect(parsed.value).toEqual({
       purpose: "seasonal",
       priceCents: 50_000,
+      hidePrice: false,
       terms: {
         condoFeeCents: null,
         iptuCents: null,

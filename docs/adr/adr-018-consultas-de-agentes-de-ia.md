@@ -1,6 +1,6 @@
 # ADR-018 — Consultas de agentes de IA por MCP
 
-- **Status:** Aceito · implementado na issue #30; detalhes técnicos a confirmar na revisão do PR · atualizado em 2026-12-11 com a temporada no contrato 1.1 (#364) e em 2026-12-12 com os tetos contra a cópia do catálogo (#334) · a escolha por oferta passa a valer também nos marketplaces pelo [ADR-026](adr-026-ofertas-a-agentes-por-marketplaces.md) (proposto na #401, implementado na #402)
+- **Status:** Aceito · implementado na issue #30; detalhes técnicos a confirmar na revisão do PR · atualizado em 2026-12-11 com a temporada no contrato 1.1 (#364), em 2026-12-12 com os tetos contra a cópia do catálogo (#334) e em 2026-12-27 com o preço sob consulta no contrato 1.3 (#526) · a escolha por oferta passa a valer também nos marketplaces pelo [ADR-026](adr-026-ofertas-a-agentes-por-marketplaces.md) (proposto na #401, implementado na #402)
 - **Data:** 2026-12-08
 - **Deciders:** mantenedor (angelojrp), nos dados expostos, no acesso público sem chave e na preferência por oferta (§1 a §3); detalhes técnicos (§4 e §5) pelo agente autônomo na issue #30
 - **Escopo:** backend
@@ -142,6 +142,17 @@ O [WebMCP](https://developer.chrome.com/docs/ai/webmcp) deixa uma página regist
 - **API imperativa.** A declarativa (atributos no formulário) ficou de fora: não faz parte da especificação, não define o que o agente recebe quando o formulário navega para os resultados e enviaria a busca completa do site, sem a escolha do dono.
 
 **Antes de adotar**, falta demonstrar descoberta e chamada da ferramenta num navegador com suporte, em HTTPS. Os testes automatizados usam um `document.modelContext` simulado. A especificação é um rascunho de grupo da comunidade do W3C, e o suporte no Chrome está em origin trial. O uso em uma instalação sem a flag do navegador pediria o token do origin trial, ainda não implementado.
+
+---
+
+## Atualização — preço sob consulta no contrato 1.3 (#526)
+
+- **Data:** 2026-12-27
+- **Decidido por:** agente autônomo na issue #526, a confirmar na revisão do PR
+
+A oferta que o anúncio mostra com "Preço sob consulta" ([ADR-006](adr-006-modelo-do-catalogo.md#atualização--preço-sob-consulta-526)) continua nas consultas, com `price: null`. O contrato sobe para **1.3.0**: `price` passa a aceitar `null` em `search_offers`, `get_offer` e na ferramenta do WebMCP, e a descrição pede que o agente diga que o preço é sob consulta, sem estimar. Com `maxPrice`, a oferta fica de fora em qualquer valor, para a busca não revelar a faixa. O total mensal do aluguel também sai `null`.
+
+**Alternativa considerada:** *esconder a oferta dos agentes:* rejeitada. O anúncio é público, e o cliente que pergunta ao agente perderia um imóvel que o site mostra.
 
 ---
 

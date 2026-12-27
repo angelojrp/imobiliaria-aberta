@@ -1,6 +1,6 @@
 import { eq } from "drizzle-orm";
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
-import { listPublishedOffers } from "../src/catalog/catalog.js";
+import { listPanelOffers } from "../src/catalog/catalog.js";
 import { findCity } from "../src/catalog/places.js";
 import { appSettings, demands, offers, properties, pushSubscriptions } from "../src/db/schema.js";
 import { listNewPropertyMatches } from "../src/demands/alerts.js";
@@ -229,7 +229,7 @@ describe("demanda detalhada e aviso de imóvel compatível (#492)", async () => 
     const area = await createDemand(db, brokerActor(bia), { ...input, minArea: 120 });
     const big = await createDemand(db, brokerActor(bia), { ...input, minArea: 301 });
 
-    const all = await listPublishedOffers(db);
+    const all = await listPanelOffers(db);
     const items = await listDemands(db, brokerActor(bia));
     const titles = (demand: DemandListItem) =>
       all

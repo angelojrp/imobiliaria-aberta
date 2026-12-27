@@ -4,7 +4,7 @@ import {
   formatPrice,
   normalizeSearchText,
   OFFER_PURPOSE_LABELS,
-  type OfferPurpose,
+  OFFER_PURPOSE_PHRASES,
   offerPriceLabel,
   PROPERTY_TYPE_LABELS,
   SEASONAL_NOTICE,
@@ -74,12 +74,6 @@ export function shortLink(baseUrl: string, listing: PublicListing, source: Traff
   return url.href;
 }
 
-const PURPOSE_PHRASES: Record<OfferPurpose, string> = {
-  sale: "à venda",
-  rent: "para alugar",
-  seasonal: "para temporada",
-};
-
 /** "Casa", "Terreno ou lote", "Rural": o tipo sem o parêntese. */
 function kindLabel(listing: PublicListing): string {
   return PROPERTY_TYPE_LABELS[listing.property.type].replace(/ \(.*\)$/, "");
@@ -134,7 +128,7 @@ export function hashtag(text: string): string {
 /** "Casa à venda · R$ 480.000,00"; "Casa para temporada · A partir de R$ 500,00/diária" (#241). */
 function headline(listing: PublicListing): string {
   const offer = listing.featured;
-  return `${kindLabel(listing)} ${PURPOSE_PHRASES[offer.purpose]} · ${offerPriceLabel(offer.purpose, offer.priceCents)}`;
+  return `${kindLabel(listing)} ${OFFER_PURPOSE_PHRASES[offer.purpose]} · ${offerPriceLabel(offer.purpose, offer.priceCents)}`;
 }
 
 /** Do site, a divulgação usa só o nome e o CRECI. */
@@ -194,7 +188,7 @@ function instagramText(listing: PublicListing, link: string): string {
   const location = listing.location;
   const tags = [
     "#imoveis",
-    hashtag(`${kindLabel(listing)} ${PURPOSE_PHRASES[listing.featured.purpose]}`),
+    hashtag(`${kindLabel(listing)} ${OFFER_PURPOSE_PHRASES[listing.featured.purpose]}`),
     hashtag(location.city),
     location.neighborhood ? hashtag(location.neighborhood) : "",
   ].filter((tag, index, all) => tag && all.indexOf(tag) === index);

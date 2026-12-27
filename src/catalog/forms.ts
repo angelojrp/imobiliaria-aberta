@@ -115,6 +115,7 @@ const termsFields = {
 const offerFields = {
   purpose: text(10),
   price: text(30),
+  hidePrice: text(5),
   ...termsFields,
 };
 
@@ -147,7 +148,7 @@ export const NewOfferBody = Type.Object(
 );
 /** Oferta que já existe: preço, custos e condições; a finalidade não muda. */
 export const OfferBody = Type.Object(
-  { ...csrf, price: text(30), ...termsFields },
+  { ...csrf, price: offerFields.price, hidePrice: offerFields.hidePrice, ...termsFields },
   { additionalProperties: false },
 );
 
@@ -220,6 +221,8 @@ export interface OfferTermsInput {
 export interface OfferInput {
   purpose: OfferPurpose;
   priceCents: number;
+  /** "Não mostrar o preço" (#526). Ausente: a oferta nova o mostra, e a gravada não muda. */
+  hidePrice?: boolean;
   /** Sem custos nem condições quando ausente (ofertas criadas por código, sem formulário). */
   terms?: OfferTermsInput;
 }
@@ -628,7 +631,15 @@ export function parseOffer(
   const terms = isOfferPurpose(purpose) ? parseTerms(body, purpose, options) : undefined;
   if (terms && !terms.ok) Object.assign(errors, terms.errors);
   if (!isOfferPurpose(purpose) || !price.ok || !terms?.ok) return { ok: false, errors };
-  return { ok: true, value: { purpose, priceCents: price.value, terms: terms.value } };
+  return {
+    ok: true,
+    value: {
+      purpose,
+      priceCents: price.value,
+      hidePrice: body.hidePrice === "1",
+      terms: terms.value,
+    },
+  };
 }
 
 // ── Campos adicionais (ADR-007) ──────────────────────────────────────────────

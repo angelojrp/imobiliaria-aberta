@@ -759,6 +759,8 @@ class Importer {
       propertyId,
       purpose: offer.purpose,
       priceCents: offer.priceCents,
+      // Pacote anterior à 1.11: o preço aparece, como antes.
+      hidePrice: offer.hidePrice ?? false,
       condoFeeCents: seasonal ? null : offer.condoFeeCents,
       iptuCents: seasonal ? null : offer.iptuCents,
       iptuPeriod: seasonal ? "month" : offer.iptuPeriod,

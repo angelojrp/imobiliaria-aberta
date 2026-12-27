@@ -421,7 +421,7 @@ describe("exportação e importação dos dados do site", async () => {
     expect(Value.Check(ExportData, data)).toBe(true);
     expect(manifest).toMatchObject({
       format: EXPORT_FORMAT,
-      version: "1.10",
+      version: "1.11",
       siteName: "Imobiliária Exemplo",
       counts: {
         properties: 2,
@@ -686,6 +686,35 @@ describe("exportação e importação dos dados do site", async () => {
       expect(brokenImport.body).toContain("dados do corretor parceiro inválidos.");
       expect(await db.select().from(partnerships)).toHaveLength(0);
     }
+  });
+
+  it("leva e traz a escolha de não mostrar o preço, e um pacote sem ela mostra (#526)", async () => {
+    const { propertyId, saleId } = await seedSource(sourceStorage);
+    await db.update(offers).set({ hidePrice: true }).where(eq(offers.id, saleId));
+    const saleOf = async () =>
+      (await findProperty(db, propertyId))?.offers.find((offer) => offer.purpose === "sale");
+    const priceCents = (await saleOf())?.priceCents;
+    const sourceJar = await loginWithLink(source.app, source.mailer, users.owner.email);
+    const archive = (await exportFrom(sourceJar)).rawPayload;
+    const zip = await openZip(archive);
+    const manifest = JSON.parse(String(await zip.read(MANIFEST_ENTRY, 65_536)));
+    const data = JSON.parse(String(await zip.read(DATA_ENTRY, 10_000_000)));
+    await zip.close();
+    expect(Value.Check(ExportData, data)).toBe(true);
+
+    expect((await postImport(target.app, await freshTarget(), archive)).statusCode).toBe(200);
+    expect(await saleOf()).toMatchObject({ hidePrice: true, priceCents });
+
+    // Pacote da 1.10, de antes do campo.
+    for (const property of data.properties) {
+      for (const offer of property.offers) delete offer.hidePrice;
+    }
+    const old = await zipBuffer([
+      { name: DATA_ENTRY, data: Buffer.from(JSON.stringify(data)) },
+      { name: MANIFEST_ENTRY, data: Buffer.from(JSON.stringify({ ...manifest, version: "1.10" })) },
+    ]);
+    expect((await postImport(target.app, await freshTarget(), old)).statusCode).toBe(200);
+    expect(await saleOf()).toMatchObject({ hidePrice: false, priceCents });
   });
 
   it("importar de novo pula o que já existe e lista os registros ignorados", async () => {

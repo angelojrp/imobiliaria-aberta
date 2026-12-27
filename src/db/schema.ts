@@ -684,6 +684,11 @@ export const offers = mysqlTable(
     /** Preço em centavos de real: valor total na venda, mensal no aluguel. */
     priceCents: bigint("price_cents", { mode: "number", unsigned: true }).notNull(),
     /**
+     * "Não mostrar o preço" (#526): o valor fica só no painel, e tudo o que sai
+     * sem login diz "Preço sob consulta". O corte é de listPublishedOffers.
+     */
+    hidePrice: boolean("hide_price").notNull().default(false),
+    /**
      * Custos mensais (#153), em centavos como o preço. Null = não informado;
      * sem condomínio e sem IPTU, o anúncio não mostra o bloco de custos.
      */
@@ -1654,7 +1659,10 @@ export const socialPosts = mysqlTable(
     projectId: varchar("project_id", { length: 100 }),
     /** Legenda aprovada. Só dados do anúncio público. */
     caption: text("caption"),
-    /** Preço que a postagem mostra: o da aprovação ou, depois, o que o dono disse ter corrigido. */
+    /**
+     * Preço que a postagem mostra: o da aprovação ou, depois, o que o dono disse
+     * ter corrigido. Null na aprovada com "Preço sob consulta" (#526).
+     */
     priceCents: bigint("price_cents", { mode: "number", unsigned: true }),
     /** Identificadores das fotos já enviadas, na ordem (JSON). */
     mediaIds: text("media_ids"),

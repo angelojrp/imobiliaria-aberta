@@ -8,12 +8,17 @@ import {
   SEARCH_TERM_MAX,
   sealSearchTerm,
 } from "../../auth/search-term.js";
-import { groupListings, listPublishedOffers, type PublicListing } from "../../catalog/catalog.js";
+import {
+  groupListings,
+  listPanelOffers,
+  type PublicListing,
+  panelOfferPrice,
+  panelPrices,
+} from "../../catalog/catalog.js";
 import type { FieldErrors, FormValues } from "../../catalog/forms.js";
 import {
   normalizeSearchText,
   OFFER_PURPOSES,
-  offerPriceLabel,
   PROPERTY_TYPE_LABELS,
   PROPERTY_TYPES,
 } from "../../catalog/model.js";
@@ -53,6 +58,7 @@ import {
   type DemandStatus,
 } from "../../demands/model.js";
 import { loadSender } from "../../messages/templates.js";
+import { managedPropertyIds } from "../../selections/selections.js";
 import { normalizeWhatsapp, phoneUrl, type SiteSettings } from "../../site/settings.js";
 import { CityFields, locationText, NeighborhoodSelect } from "../../views/catalog.js";
 import { CustomerSection, customerUrl } from "../../views/customers.js";
@@ -550,7 +556,7 @@ export const demandPanelRoutes: FastifyPluginAsyncTypebox<DemandPanelOptions> = 
     const [identity, all, offers] = await Promise.all([
       site.identity(),
       listDemands(db, actor),
-      listPublishedOffers(db),
+      listPanelOffers(db),
     ]);
     const inFilter = (id: ListFilter) =>
       all.filter((item) => !LIST_FILTERS[id] || item.status === LIST_FILTERS[id]);
@@ -748,7 +754,12 @@ export const demandPanelRoutes: FastifyPluginAsyncTypebox<DemandPanelOptions> = 
   );
 
   /** Um imóvel que combina, com o anúncio e o envio do link curto ao cliente. */
-  const matchRow = (listing: PublicListing, phone: string | null, message: string) => {
+  const matchRow = (
+    listing: PublicListing,
+    price: string,
+    phone: string | null,
+    message: string,
+  ) => {
     const cover = listing.photos[0];
     return (
       <li class="prop-row">
@@ -770,7 +781,7 @@ export const demandPanelRoutes: FastifyPluginAsyncTypebox<DemandPanelOptions> = 
         <div class="stack prop-info">
           <b safe>{listing.property.title}</b>
           <span class="small num" safe>
-            {offerPriceLabel(listing.featured.purpose, listing.featured.priceCents)}
+            {price}
           </span>
           <span class="small t2" safe>
             {locationText({ ...listing.location, reference: "" })}
@@ -806,10 +817,10 @@ export const demandPanelRoutes: FastifyPluginAsyncTypebox<DemandPanelOptions> = 
       const demand = await findDemandItem(db, catalogActorOf(request), request.params.demandId);
       if (!demand) return hiddenDemand(request, reply);
       const active = demand.status === "active";
-      // Só leitura, sobre o que o site já mostra a todos.
+      // Só leitura, sobre o que está no ar.
       const [identity, offers] = await Promise.all([
         site.identity(),
-        active ? listPublishedOffers(db, { purpose: demand.purpose }) : Promise.resolve([]),
+        active ? listPanelOffers(db, { purpose: demand.purpose }) : Promise.resolve([]),
       ]);
       const customer = await loadCustomerLink(
         db,
@@ -825,6 +836,13 @@ export const demandPanelRoutes: FastifyPluginAsyncTypebox<DemandPanelOptions> = 
         Number(request.query.pagina ?? 1),
         MATCH_PAGE_SIZE,
       );
+      // O valor que o anúncio não mostra (#526) só aparece a quem mantém o imóvel.
+      const managed = await managedPropertyIds(
+        db,
+        catalogActorOf(request),
+        matches.items.map((listing) => listing.id),
+      );
+      const prices = panelPrices(offers.filter((offer) => managed.has(offer.propertyId)));
       const shell = panelShell(request, reply, identity.name);
       const url = `${base}/${demand.id}`;
       const phone = normalizeWhatsapp(demand.clientContact);
@@ -951,7 +969,12 @@ export const demandPanelRoutes: FastifyPluginAsyncTypebox<DemandPanelOptions> = 
               ) : (
                 <ul class="box prop-list">
                   {matches.items.map((listing) =>
-                    matchRow(listing, phone, matchMessage(demand, listing, sender)),
+                    matchRow(
+                      listing,
+                      panelOfferPrice(listing.featured, prices),
+                      phone,
+                      matchMessage(demand, listing, sender),
+                    ),
                   )}
                 </ul>
               )}
@@ -979,7 +1002,7 @@ export const demandPanelRoutes: FastifyPluginAsyncTypebox<DemandPanelOptions> = 
       site.identity(),
       listResponsibleDemands(db, actor),
       listDemands(db, actor, "active"),
-      listPublishedOffers(db, { propertyId }),
+      listPanelOffers(db, { propertyId }),
     ]);
     // A contagem é a do aviso: as demandas pelas quais a pessoa responde.
     const matches = matchingDemands(responsible, offers);

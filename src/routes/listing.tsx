@@ -14,6 +14,7 @@ import { MEDIA_LABELS, type MediaLink } from "../catalog/media-links.js";
 import {
   formatOfferPrice,
   isOfferPurpose,
+  OFFER_PURPOSE_PHRASES,
   type OfferPurpose,
   offerPriceLabel,
   PROPERTY_TYPE_LABELS,
@@ -221,7 +222,11 @@ const WHATSAPP_QUESTIONS: Record<OfferPurpose, string> = {
 /** Mensagem pré-preenchida do WhatsApp (tela Compartilhar da proposta). */
 export function whatsappMessage(listing: PublicListing, url: string): string {
   const offer = listing.featured;
-  return `Olá! Vi no site o imóvel "${listing.property.title}" (cód. ${listingCode(listing.id)}), ${PURPOSE_PHRASES[offer.purpose]} ${formatOfferPrice(offer.purpose, offer.priceCents)}. ${WHATSAPP_QUESTIONS[offer.purpose]}\n${url}`;
+  const price =
+    offer.priceCents === null
+      ? `${OFFER_PURPOSE_PHRASES[offer.purpose]}, com preço sob consulta`
+      : `${PURPOSE_PHRASES[offer.purpose]} ${formatOfferPrice(offer.purpose, offer.priceCents)}`;
+  return `Olá! Vi no site o imóvel "${listing.property.title}" (cód. ${listingCode(listing.id)}), ${price}. ${WHATSAPP_QUESTIONS[offer.purpose]}\n${url}`;
 }
 
 /** Outra oferta do imóvel, com o link que a destaca. */
