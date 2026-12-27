@@ -145,6 +145,8 @@ export const DEMO_CLOSED_WRITES: Readonly<Record<string, string>> = {
   "POST /painel/seguranca/usuarios/:id/remover": "usuários",
   "POST /painel/seguranca/usuarios/:id/encerrar-sessoes": "usuários",
   "POST /painel/seguranca/passkeys/:id/remover": "passkeys",
+  // Aviso da segunda forma de entrada (#530): não aparece na demonstração.
+  "POST /painel/segunda-entrada/adiar": "passkeys",
   "POST /painel/seguranca/sessoes/encerrar-todas": "sessões",
   "POST /painel/seguranca/sessoes/:id/encerrar": "sessões",
   "POST /painel/seguranca/google/vincular": "conta Google",
