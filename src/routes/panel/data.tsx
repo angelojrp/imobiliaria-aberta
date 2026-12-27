@@ -5,6 +5,7 @@ import { Type } from "typebox";
 import type { Database } from "../../db/client.js";
 import { properties } from "../../db/schema.js";
 import type { MediaStorage } from "../../media/storage.js";
+import { type ContentItem, EXPORT_EXCLUDES, EXPORT_INCLUDES } from "../../portability/contents.js";
 import { exportEntries, exportFileName } from "../../portability/export.js";
 import { EXPORT_VERSION } from "../../portability/format.js";
 import {
@@ -13,8 +14,14 @@ import {
   importArchive,
   MAX_IMPORT_BYTES,
 } from "../../portability/import.js";
+import {
+  readLastExport,
+  recordExport,
+  snoozeExportReminder,
+} from "../../portability/last-export.js";
 import { writeZip } from "../../portability/zip.js";
 import type { SiteIdentity, SiteSettings } from "../../site/settings.js";
+import { BACKUP_PAGE_PATH, BACKUP_SNOOZE_PATH, brazilianDay } from "../../views/backup.js";
 import { CsrfField, err, Notice, Section } from "../../views/forms.js";
 import { Icon } from "../../views/icons.js";
 import { PanelHead, PanelPage, panelShell, SETTINGS_BACK } from "../../views/panel.js";
@@ -22,7 +29,7 @@ import { requireOwner } from "./context.js";
 import { isDiskUpload } from "./upload.js";
 
 /** Endereços da tela. */
-export const DATA_PANEL_PATH = "/painel/dados";
+export const DATA_PANEL_PATH = BACKUP_PAGE_PATH;
 const EXPORT_PATH = `${DATA_PANEL_PATH}/exportar`;
 const IMPORT_PATH = `${DATA_PANEL_PATH}/importar`;
 
@@ -34,6 +41,11 @@ const ImportBody = Type.Object(
     identidade: Type.Optional(Type.Literal("1")),
     pacote: Type.Optional(Type.Unknown()),
   },
+  { additionalProperties: false },
+);
+
+const SnoozeBody = Type.Object(
+  { _csrf: Type.Optional(Type.String({ maxLength: 200 })) },
   { additionalProperties: false },
 );
 
@@ -53,26 +65,52 @@ const integer = new Intl.NumberFormat("pt-BR");
 const plural = (count: number, one: string, many: string) =>
   `${integer.format(count)} ${count === 1 ? one : many}`;
 
-function ExportSection(): JSX.Element {
+function ContentList({
+  title,
+  name,
+  items,
+}: {
+  title: string;
+  name: "vai" | "nao-vai";
+  items: readonly ContentItem[];
+}): JSX.Element {
+  return (
+    <>
+      <h3 safe>{title}</h3>
+      <ul data-export-list={name}>
+        {items.map((item) => (
+          <li data-item={item.id} safe>
+            {item.label}
+          </li>
+        ))}
+      </ul>
+    </>
+  );
+}
+
+function ExportSection({ lastExport }: { lastExport: string | null }): JSX.Element {
   return (
     <Section title="Exportar">
       <p>
-        Baixe um arquivo .zip com tudo o que foi cadastrado no painel: identidade do site, equipe,
-        bairros, campos adicionais, imóveis com as ofertas (inclusive rascunhos e retiradas), as
-        fotos originais, as demandas dos clientes, os textos de autorização e de privacidade, os
-        modelos de mensagem e as etapas do atendimento. Com ele, você leva o site para outra
+        Baixe um arquivo .zip com o que você cadastrou. Com ele, você leva o site para outra
         hospedagem ou guarda uma cópia.
       </p>
+      <p data-last-export>
+        {lastExport
+          ? `Última exportação: ${brazilianDay(lastExport)}.`
+          : "Você ainda não baixou nenhuma exportação."}
+      </p>
+      <ContentList title="Vai no arquivo" name="vai" items={EXPORT_INCLUDES} />
+      <ContentList title="Não vai no arquivo" name="nao-vai" items={EXPORT_EXCLUDES} />
       <p class="t2">
-        Ficam de fora os acessos ao painel (cada site cria os seus), o e-mail de envio, as chaves do
-        marketplace e dos portais e as estatísticas. Depois de importar em outro site, configure de
-        novo o que precisar.
+        O que não vai continua só neste site. Depois de importar em outro, configure de novo o que
+        precisar.
       </p>
       <div class="alert alert-warn" role="note">
         <Icon name="alert" />
         <span>
-          O arquivo tem o endereço exato dos imóveis e os contatos da equipe. Guarde-o com o mesmo
-          cuidado de um documento.
+          O arquivo tem o endereço exato dos imóveis, os contatos da equipe e os dos clientes das
+          demandas. Guarde-o com o mesmo cuidado de um documento.
         </span>
       </div>
       <a class="btn btn-primary" href={EXPORT_PATH} download="">
@@ -228,16 +266,29 @@ export const dataPanelRoutes: FastifyPluginAsyncTypebox<DataPanelOptions> = asyn
     reply: FastifyReply,
     state: { error?: string; report?: ImportReport } = {},
   ) {
-    const [identity, total] = await Promise.all([site.identity(), db.$count(properties)]);
+    const [identity, total, lastExport] = await Promise.all([
+      site.identity(),
+      db.$count(properties),
+      readLastExport(db),
+    ]);
     const shell = panelShell(request, reply, identity.name);
     return (
       <PanelPage shell={shell} title="Exportar e importar" current="configuracoes">
         <PanelHead title="Exportar e importar" back={SETTINGS_BACK} />
         {state.report ? <ReportSection report={state.report} /> : ""}
-        <ExportSection />
+        <ExportSection lastExport={lastExport} />
         <ImportSection csrf={shell.csrf} fresh={isFreshSite(identity, total)} error={state.error} />
       </PanelPage>
     );
+  }
+
+  /**
+   * O dia da cópia só é gravado depois da última entrada: um download
+   * interrompido (ou o HEAD) não conta como cópia feita.
+   */
+  async function* entries(now: Date, record: boolean) {
+    yield* exportEntries(db, storage, now);
+    if (record) await recordExport(db, now);
   }
 
   app.get("/", async (request, reply) =>
@@ -250,8 +301,18 @@ export const dataPanelRoutes: FastifyPluginAsyncTypebox<DataPanelOptions> = asyn
     return reply
       .type("application/zip")
       .header("content-disposition", `attachment; filename="${exportFileName(now)}"`)
-      .send(Readable.from(writeZip(exportEntries(db, storage, now), now)));
+      .send(Readable.from(writeZip(entries(now, request.method === "GET"), now)));
   });
+
+  // O dono dispensa o lembrete do Início por um tempo (#531).
+  app.post(
+    BACKUP_SNOOZE_PATH.slice(DATA_PANEL_PATH.length),
+    { schema: { body: SnoozeBody } },
+    async (_request, reply) => {
+      await snoozeExportReminder(db, new Date());
+      return reply.redirect("/painel?aviso=copia-adiada", 303);
+    },
+  );
 
   app.post(
     "/importar",

@@ -44,6 +44,7 @@ import { listExpiringAuthorizations } from "../../owners/owners.js";
 import { writeDigestPreference } from "../../pending/digest.js";
 import { parseStaleDays } from "../../pending/model.js";
 import { loadPending, pendingCount, readStaleDays, writeStaleDays } from "../../pending/pending.js";
+import { EXPORT_SNOOZE_DAYS, loadExportReminder } from "../../portability/last-export.js";
 import type { PortalKeys } from "../../portals/keys.js";
 import type { RetentionCase } from "../../retention/model.js";
 import { loadRetentionOverview, retentionNotices } from "../../retention/overview.js";
@@ -56,6 +57,7 @@ import type { SocialConnection } from "../../social/connection.js";
 import type { SocialPosts } from "../../social/posts.js";
 import { loadTerms, termNotices } from "../../terms/overview.js";
 import { INSTALLED_VERSION, type UpdateChecker, updateWizardLink } from "../../updates/releases.js";
+import { BackupReminder } from "../../views/backup.js";
 import {
   NewContactsPending,
   STALLED_PENDING,
@@ -130,6 +132,7 @@ const HOME_NOTICES = {
   "disponibilidade-confirmada": ok("Disponibilidade confirmada."),
   "oferta-indisponivel": ok("A oferta saiu do site."),
   "entrada-adiada": ok(`Tudo bem. O aviso volta daqui a ${SECOND_ENTRY_SNOOZE_DAYS} dias.`),
+  "copia-adiada": ok(`Tudo bem. O lembrete volta daqui a ${EXPORT_SNOOZE_DAYS} dias.`),
   "estatisticas-ligadas": ok(
     "Obrigado. As estatísticas anônimas vão uma vez por semana; veja o que é enviado em Estatísticas anônimas.",
   ),
@@ -418,6 +421,9 @@ export async function panelRoutes(app: FastifyInstance, opts: PanelOptions): Pro
     };
     const singleEntry = !demo && !identityProvider.only && countEntryForms(entryForms) < 2;
     const warnSecondEntry = singleEntry && !(await isSecondEntrySnoozed(db, user.id, now));
+    // Cópia dos dados (#531): só o dono exporta, e na demonstração a exportação é fechada.
+    const backupReminder =
+      user.role === "owner" && !demo ? await loadExportReminder(db, now) : null;
     const shell = panelShell(request, reply, identity.name);
     // O passo do e-mail já diz o que o aviso fixo diria.
     if (settingUp) shell.emailMissing = false;
@@ -461,6 +467,7 @@ export async function panelRoutes(app: FastifyInstance, opts: PanelOptions): Pro
         ) : (
           ""
         )}
+        {backupReminder ? <BackupReminder reminder={backupReminder} csrf={shell.csrf} /> : ""}
         {passkeys.length === 0 && !singleEntry && !demo && !identityProvider.only ? (
           <div class="alert alert-info" role="status">
             <Icon name="info" />

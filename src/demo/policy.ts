@@ -157,6 +157,7 @@ export const DEMO_CLOSED_WRITES: Readonly<Record<string, string>> = {
   "POST /api/auth/*": "autenticação",
   // Importar e exportar dados.
   "POST /painel/dados/importar": "importação",
+  "POST /painel/dados/lembrete/adiar": "exportação",
   // Marketplace, portais e serviços externos.
   "POST /painel/marketplace/conectar": "marketplace",
   "POST /painel/marketplace/iniciar": "marketplace",

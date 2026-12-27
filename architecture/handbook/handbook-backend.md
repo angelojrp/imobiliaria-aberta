@@ -799,6 +799,8 @@ Regras e porquê no [ADR-012](../../docs/adr/adr-012-exportacao-e-importacao-dos
 | Schemas do pacote (`ExportData`, `ExportManifest`...), `EXPORT_VERSION` e `exportJsonSchema` | [`src/portability/format.ts`](../../src/portability/format.ts) |
 | ZIP em fluxo (`writeZip`) e leitura com limites (`ZipReader`) | [`src/portability/zip.ts`](../../src/portability/zip.ts) |
 | Montagem do pacote (`exportEntries`) | [`src/portability/export.ts`](../../src/portability/export.ts) |
+| Lista do que vai e do que fica, mostrada na tela (#531) | [`src/portability/contents.ts`](../../src/portability/contents.ts) e [`test/backup.test.ts`](../../test/backup.test.ts) |
+| Dia da última exportação e lembrete do Início (#531) | [`src/portability/last-export.ts`](../../src/portability/last-export.ts) e [`src/views/backup.tsx`](../../src/views/backup.tsx) |
 | Importação com relatório (`importArchive`, `ImportRejected`) | [`src/portability/import.ts`](../../src/portability/import.ts) |
 | Tela `/painel/dados` (só o dono) | [`src/routes/panel/data.tsx`](../../src/routes/panel/data.tsx) |
 | Envio para o disco (`uploadToDisk`, `saveToDisk`, `cleanUploads`) | [`src/routes/panel/upload.ts`](../../src/routes/panel/upload.ts) |
@@ -811,6 +813,8 @@ Regras e porquê no [ADR-012](../../docs/adr/adr-012-exportacao-e-importacao-dos
 - **Faça:** valide cada registro importado com as regras do painel (`parseMember`, `parseSiteProfile`, limites de `forms.ts`) e pule o inválido com uma mensagem fixa no relatório, sem recusar o pacote.
 - **Faça:** passe toda imagem do pacote por `sanitizeImage` e grave com `newStorageKey`; nunca use o nome da entrada como caminho.
 - **Não faça:** exporte usuários, sessões, passkeys, segredos (e-mail de envio, chaves do marketplace, dos portais e do integrador de redes sociais, chaves de envio e aparelhos dos avisos no celular), estatísticas nem dados de terceiros do [ADR-011](../../docs/adr/adr-011-dados-pessoais-de-terceiros.md) (contatos, visitas, alertas e proprietários). A exceção é o corretor parceiro do imóvel (#528), desde a 1.10; o de um contato ou de uma ficha não vai.
+- **Faça:** declare em `contents.ts` todo campo novo do `data.json` e toda tabela nova, no que vai ou no que não vai, com o texto em linguagem do corretor (#531). O teste falha sem isso.
+- **Não faça:** grave junto da data da última exportação quem baixou, o endereço de rede ou o aparelho (#531).
 - **Não faça:** apague ou sobrescreva dados na importação: o que já existe é pulado.
 - **Não faça:** exporte os destinos ou a seleção de cada um. O pacote leva só o ponto de partida (`shareOnMarketplace` e `shareOnPortals`), e a importação o aplica também aos destinos que já existem ([§8.12](#812-destinos-de-divulgação-adr-024)).
 - **Não faça:** extraia o ZIP para o disco; leia só as entradas esperadas, com limite.
