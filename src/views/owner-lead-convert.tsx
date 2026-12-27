@@ -54,7 +54,7 @@ export function ConvertLeadForm({
       </dl>
       <p class="small t2">
         O nome, o telefone, o e-mail e a mensagem vão para o cadastro do proprietário. O histórico
-        do contato, com as notas, é apagado.
+        do contato, com as notas e as tarefas, é apagado.
       </p>
       <PurposeRadios values={values} errors={errors} />
       <PriceInput

@@ -30,6 +30,8 @@ const ITEM_ICONS: Record<TimelineItem["kind"], IconName> = {
   visit_done: "check-circle",
   customer: "user",
   demand: "search",
+  task: "clock",
+  task_done: "check-circle",
 };
 
 /** Linhas à vista; as mais antigas ficam em "Ver mais", que abre sem JavaScript. */

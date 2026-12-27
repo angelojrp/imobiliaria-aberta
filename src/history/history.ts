@@ -3,11 +3,11 @@ import { dayTimeText } from "../agenda/time.js";
 import { listContactVisits, type VisitSummary } from "../agenda/visits.js";
 import { type CatalogActor, isScoped } from "../catalog/access.js";
 import {
-  activeContact,
   type ContactDetail,
   type ContactSummary,
+  lockActiveContact,
+  lockActiveCustomer,
   lockContactStage,
-  lockCustomer,
   setContactStageIn,
 } from "../contacts/contacts.js";
 import {
@@ -24,12 +24,12 @@ import {
   type ContactStatus,
   type LostReason,
 } from "../contacts/model.js";
-import { activeCustomer } from "../customers/conditions.js";
 import type { CustomerDetail } from "../customers/customers.js";
 import type { Database } from "../db/client.js";
-import { contacts, customers, serviceHistory, teamMembers, users } from "../db/schema.js";
+import { contacts, serviceHistory, teamMembers, users } from "../db/schema.js";
 import type { DemandListItem } from "../demands/demands.js";
 import type { Transaction } from "../site/team.js";
+import type { TaskSummary } from "../tasks/tasks.js";
 import { firstReturn, type HistoryTarget, insertEntry } from "./entries.js";
 import {
   ANSWER_KINDS,
@@ -87,28 +87,6 @@ async function isRepeated(
 }
 
 /**
- * Trava o contato, depois da ficha dele, na ordem da exclusão da ficha. Null se ele
- * já não pode ser mostrado: agir num registro vencido traria de volta uma ficha que a
- * limpeza ainda não apagou.
- */
-async function lockActiveContact(
-  tx: Transaction,
-  id: string,
-  customerId: string | null,
-  now: Date,
-) {
-  if (customerId !== null) await lockCustomer(tx, customerId);
-  const locked = await lockContactStage(tx, id);
-  if (!locked) return null;
-  const [active] = await tx
-    .select({ firstReturnAt: contacts.firstReturnAt })
-    .from(contacts)
-    .where(and(eq(contacts.id, id), activeContact(now)))
-    .limit(1);
-  return active ? { ...locked, ...active } : null;
-}
-
-/**
  * Registra uma nota ou um retorno num contato. O primeiro retorno guarda a hora
  * (`first_return_at`), e o que responde à pessoa tira o contato de Novo, pela mesma
  * regra do "Responder no WhatsApp" (repliedStage). Com `onlyNew`, só age num contato
@@ -155,13 +133,7 @@ export async function addCustomerEntry(
   now: Date = new Date(),
 ): Promise<AddResult> {
   return db.transaction(async (tx) => {
-    if (!(await lockCustomer(tx, customerId))) return "not-found";
-    const [active] = await tx
-      .select({ id: customers.id })
-      .from(customers)
-      .where(and(eq(customers.id, customerId), activeCustomer(now)))
-      .limit(1);
-    if (!active) return "not-found";
+    if (!(await lockActiveCustomer(tx, customerId, now))) return "not-found";
     if (await isRepeated(tx, { customerId }, entry, authorUserId, now)) return "repeated";
     await insertEntry(tx, { customerId }, entry, authorUserId, now);
     return "added";
@@ -277,7 +249,7 @@ export async function removeEntry(
 // ── Linha do tempo ──────────────────────────────────────────────────────────
 
 /** Fato que não está na tabela do histórico: vem do próprio registro. */
-type RecordKind = "request" | "visit" | "visit_done" | "customer" | "demand";
+type RecordKind = "request" | "visit" | "visit_done" | "customer" | "demand" | "task" | "task_done";
 
 export interface TimelineItem {
   at: Date;
@@ -445,11 +417,40 @@ function visitItems(visit: VisitSummary): TimelineItem[] {
   return items;
 }
 
+/**
+ * A tarefa criada e a concluída (#499), lidas da própria tarefa: reaberta, a conclusão
+ * sai da linha do tempo; apagada, saem as duas.
+ */
+function taskItems(task: TaskSummary): TimelineItem[] {
+  const items = [
+    item({
+      at: task.createdAt,
+      kind: "task",
+      title: `Tarefa criada para ${dayTimeText(task.dueAt)}`,
+      note: task.text,
+      authorName: task.authorName,
+    }),
+  ];
+  if (task.completedAt) {
+    items.push(
+      item({
+        at: task.completedAt,
+        kind: "task_done",
+        title: "Tarefa concluída",
+        note: task.text,
+        authorName: task.completedByName,
+      }),
+    );
+  }
+  return items;
+}
+
 /** Tudo o que o site sabe do atendimento de um contato, do mais recente ao mais antigo. */
 export async function contactTimeline(
   db: Database,
   actor: CatalogActor,
   contact: ContactDetail,
+  tasks: TaskSummary[],
   config: ContactConfig,
   now: Date,
 ): Promise<TimelineItem[]> {
@@ -460,6 +461,7 @@ export async function contactTimeline(
   return newestFirst([
     ...entries.map((row) => entryItem(row, config, contact, actor)),
     ...visits.flatMap(visitItems),
+    ...tasks.flatMap(taskItems),
     ...contactFacts(contact, entries, config, contact.registeredByName),
   ]);
 }
@@ -477,6 +479,8 @@ export async function customerTimeline(
     contacts: ContactSummary[];
     visits: VisitSummary[];
     demands: { demand: DemandListItem; title: string }[];
+    /** Da ficha e dos contatos ligados. */
+    tasks: TaskSummary[];
   },
   config: ContactConfig,
 ): Promise<TimelineItem[]> {
@@ -492,12 +496,14 @@ export async function customerTimeline(
     entries.filter((row) => row.contactId === contactId);
   return newestFirst([
     ...entriesOf(null).map((row) => entryItem(row, config, null, actor)),
+    ...linked.tasks.filter(({ record }) => record.kind === "customer").flatMap(taskItems),
     ...linked.contacts.flatMap((contact) => {
       const rows = entriesOf(contact.id);
       const link = { href: `/painel/contatos/${contact.id}`, label: contact.propertyTitle };
       return [
         ...rows.map((row) => entryItem(row, config, contact, null)),
         ...contactFacts(contact, rows, config),
+        ...linked.tasks.filter(({ record }) => record.id === contact.id).flatMap(taskItems),
       ].map((entry) => ({ ...entry, link }));
     }),
     ...linked.visits.flatMap(visitItems),

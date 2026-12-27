@@ -204,16 +204,18 @@ export const weeklyDigests = mysqlTable("weekly_digests", {
 });
 
 /**
- * Avisos de contato novo (#232), por pessoa. Sem linha, o aviso por e-mail
- * fica ligado. O aviso no celular (#234) não tem coluna aqui: ele é ligado por
+ * Avisos por e-mail de contato novo (#232) e de tarefa (#499), por pessoa. Sem linha,
+ * os dois ficam ligados. O aviso no celular (#234) não tem coluna aqui: ele é ligado por
  * aparelho, em `push_subscriptions`.
  */
 export const contactAlertPreferences = mysqlTable("contact_alert_preferences", {
   userId: varchar("user_id", { length: 36 })
     .primaryKey()
     .references(() => users.id, { onDelete: "cascade" }),
-  /** Receber o aviso por e-mail. */
-  email: boolean("email").notNull(),
+  /** Receber o aviso de contato novo por e-mail. */
+  email: boolean("email").notNull().default(true),
+  /** Receber o lembrete das tarefas por e-mail. */
+  taskEmail: boolean("task_email").notNull().default(true),
   updatedAt: datetime("updated_at", { fsp: 3 }).notNull(),
 });
 
@@ -1278,6 +1280,56 @@ export const serviceHistory = mysqlTable(
   (table) => [
     index("service_history_contact_idx").on(table.contactId, table.createdAt),
     index("service_history_customer_idx").on(table.customerId, table.createdAt),
+  ],
+);
+
+/**
+ * Tarefas do atendimento (#499, ADR-011): o que fazer, quando e quem faz. Cada linha é
+ * de um contato, de uma ficha de cliente ou de um imóvel, só de um deles, e sai com
+ * ele. O histórico as lê daqui, sem cópia em `service_history`. Dado do painel: nenhuma
+ * consulta pública lê esta tabela.
+ */
+export const serviceTasks = mysqlTable(
+  "service_tasks",
+  {
+    id: varchar("id", { length: 36 }).primaryKey(),
+    /** O contato só é apagado de fato com a oferta; ao anonimizar, eraseContactTasks. */
+    contactId: varchar("contact_id", { length: 36 }).references(() => contacts.id, {
+      onDelete: "cascade",
+    }),
+    customerId: varchar("customer_id", { length: 36 }).references(() => customers.id, {
+      onDelete: "cascade",
+    }),
+    propertyId: varchar("property_id", { length: 36 }).references(() => properties.id, {
+      onDelete: "cascade",
+    }),
+    /** O que fazer (texto livre, ADR-011 §1). Nunca vai no lembrete. */
+    text: varchar("text", { length: 200 }).notNull(),
+    dueAt: datetime("due_at", { fsp: 3 }).notNull(),
+    /** Quem faz; null depois que o acesso da pessoa é removido. */
+    assigneeUserId: varchar("assignee_user_id", { length: 36 }).references(() => users.id, {
+      onDelete: "set null",
+    }),
+    /** Quem criou; null sem o acesso da pessoa. */
+    authorUserId: varchar("author_user_id", { length: 36 }).references(() => users.id, {
+      onDelete: "set null",
+    }),
+    completedAt: datetime("completed_at", { fsp: 3 }),
+    completedByUserId: varchar("completed_by_user_id", { length: 36 }).references(() => users.id, {
+      onDelete: "set null",
+    }),
+    /**
+     * Quando o lembrete foi reivindicado: um UPDATE condicional antes do envio, para ele
+     * sair uma vez só. Volta a null se a tarefa muda de horário.
+     */
+    remindedAt: datetime("reminded_at", { fsp: 3 }),
+    createdAt: datetime("created_at", { fsp: 3 }).notNull(),
+  },
+  (table) => [
+    index("service_tasks_contact_idx").on(table.contactId),
+    index("service_tasks_customer_idx").on(table.customerId),
+    index("service_tasks_property_idx").on(table.propertyId),
+    index("service_tasks_due_idx").on(table.completedAt, table.dueAt),
   ],
 );
 

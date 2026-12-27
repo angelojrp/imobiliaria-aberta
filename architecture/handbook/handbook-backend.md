@@ -39,6 +39,7 @@ src/
   terms/           termos que o titular lê (ADR-011, #482): tipos e limpeza e conferência do texto (model.ts), marcação de /privacidade (page.ts), versão em vigor, aceite e publicação (terms.ts), comparação de textos (diff.ts), pendências e contagens do dono (overview.ts)
   customers/       ficha de cliente (ADR-011, #487): vocabulário e formulário (model.ts), acesso, última interação e prazo em SQL (conditions.ts), consultas, ligação, exclusão e limpeza (customers.ts)
   history/         histórico do atendimento (ADR-011, #498): tipos e nota (model.ts), gravação e última data usadas por contatos, fichas e agenda (entries.ts), retorno, nota, exclusão e linha do tempo (history.ts)
+  tasks/           tarefas do atendimento (ADR-011, #499): regras e formulário (model.ts), exclusão e última data usadas pelos contatos (entries.ts), acesso, consultas e ações (tasks.ts), lembrete, preferência e disparo (reminders.tsx)
   demands/         demandas de compra ou aluguel (#28): estados, visibilidade e projeção para compartilhar (model.ts), formulário (forms.ts), consultas e porta única de saída (demands.ts)
   messages/        modelos de mensagem do WhatsApp (#494): situações, campos e preenchimento (model.ts), modelos gravados e mensagem pronta (templates.ts)
   selections/      seleção de imóveis enviada por link (#493): limites, formulário e endereço (model.ts), acesso, ordem, link e consulta pública pela chave (selections.ts)
@@ -180,7 +181,7 @@ A autenticação usa o **Better Auth** (adaptador Drizzle, plugins de link por e
 | Entrada (`/entrar`, `/entrar/link`, `/entrar/confirmar`) | [`src/routes/login.tsx`](../../src/routes/login.tsx) |
 | Volta à página pedida depois do login (`?voltar=`, #274) | [`src/auth/return-to.ts`](../../src/auth/return-to.ts) |
 | Painel (`/painel/*`) | [`src/routes/panel/`](../../src/routes/panel/index.tsx) |
-| Minha conta (`/painel/seguranca`, todos os papéis): perfil do corretor, passkeys, sessões, avisos de contato novo, resumo semanal e Sair | [`src/routes/panel/security.tsx`](../../src/routes/panel/security.tsx) |
+| Minha conta (`/painel/seguranca`, todos os papéis): perfil do corretor, passkeys, sessões, avisos de contato novo, lembretes de tarefas, resumo semanal e Sair | [`src/routes/panel/security.tsx`](../../src/routes/panel/security.tsx) |
 | Usuários (`/painel/seguranca/usuarios`, só o dono), aberta por Configurações › Equipe e usuários | [`src/routes/panel/users.tsx`](../../src/routes/panel/users.tsx) |
 | Configurações (`/painel/configuracoes`, só o dono): leva a cada ajuste | [`src/routes/panel/settings.tsx`](../../src/routes/panel/settings.tsx) |
 | Usuários, sessões e passkeys no banco, convite do corretor (`inviteBroker`) | [`src/auth/users.ts`](../../src/auth/users.ts) |
@@ -191,7 +192,7 @@ A autenticação usa o **Better Auth** (adaptador Drizzle, plugins de link por e
 | Envio de e-mail (opcional): configuração ativa, SMTP_* ou painel | [`src/auth/mailer.ts`](../../src/auth/mailer.ts) |
 | Configuração do e-mail de envio no banco, com a senha cifrada | [`src/auth/email-settings.ts`](../../src/auth/email-settings.ts) |
 | Etapa "E-mail de envio" (`/painel/email` e `/instalar/email`) | [`src/routes/email-settings.tsx`](../../src/routes/email-settings.tsx) e [`src/routes/panel/email.tsx`](../../src/routes/panel/email.tsx) |
-| Avisos no celular (#234): `/painel/avisos-no-celular`, para o dono e o corretor | [`src/routes/panel/push.tsx`](../../src/routes/panel/push.tsx), [`assets/avisos-celular.js`](../../assets/avisos-celular.js) e [`src/push/`](../../src/push/service.ts) |
+| Avisos no celular (#234): `/painel/avisos-no-celular`, para todos os papéis | [`src/routes/panel/push.tsx`](../../src/routes/panel/push.tsx), [`assets/avisos-celular.js`](../../assets/avisos-celular.js) e [`src/push/`](../../src/push/service.ts) |
 | Código no e-mail do link (#233): `/entrar/codigo`, plugin `emailOTP` | `sendMagicLink` e `emailOTP` em [`src/auth/auth.ts`](../../src/auth/auth.ts), rotas em [`src/routes/login.tsx`](../../src/routes/login.tsx) |
 | "Entrar com Google" pelo provedor de identidade (#37, #330): provider OIDC, vínculo e desvínculo | [`src/auth/identity-provider.ts`](../../src/auth/identity-provider.ts), `/entrar/google` em [`src/routes/login.tsx`](../../src/routes/login.tsx) e `/painel/seguranca/google/*` em [`src/routes/panel/security.tsx`](../../src/routes/panel/security.tsx) |
 | Entrada só pelo provedor (#414): dono pela configuração e convite aceito com a conta do provedor | [`src/auth/provision.ts`](../../src/auth/provision.ts), [`src/auth/invite-link.ts`](../../src/auth/invite-link.ts) e `/entrar/convite` em [`src/routes/login.tsx`](../../src/routes/login.tsx) |
@@ -215,7 +216,7 @@ A autenticação usa o **Better Auth** (adaptador Drizzle, plugins de link por e
 
 ### Avisos no celular ([ADR-022](../../docs/adr/adr-022-avisos-no-celular.md), #234)
 
-O aviso de contato novo sai também como notificação do navegador (Web Push), nos aparelhos em que a pessoa tocou em "Receber avisos neste celular".
+O aviso de contato novo e o lembrete de tarefa (#499) saem também como notificação do navegador (Web Push), nos aparelhos em que a pessoa tocou em "Receber avisos neste celular".
 
 | Peça | Onde |
 | --- | --- |
@@ -321,10 +322,11 @@ Use em toda mudança que envolva autenticação, formulários, upload, dados pes
 
 **Dados pessoais de terceiros ([ADR-011](../../docs/adr/adr-011-dados-pessoais-de-terceiros.md))**: contatos, pedidos de proprietários, visitas, alertas e proprietários. Detalhes em [§11](#11-dados-pessoais-de-terceiros-adr-011).
 
-- [ ] Só os dados da tabela do ADR, em tabela própria (`contacts`, `owner_leads`, `visits`, `search_alerts`, `property_owners`, `customers`, `service_history`); nada de CPF, RG, dados bancários ou dado sensível, e nada de IP, user-agent ou identificador de quem só visita.
+- [ ] Só os dados da tabela do ADR, em tabela própria (`contacts`, `owner_leads`, `visits`, `search_alerts`, `property_owners`, `customers`, `service_history`, `service_tasks`); nada de CPF, RG, dados bancários ou dado sensível, e nada de IP, user-agent ou identificador de quem só visita.
 - [ ] Consentimento conferido no servidor, com a versão do texto e o momento gravados; sem a caixa, nada é gravado.
 - [ ] Contato registrado no painel (#488): sem aceite nem origem inventados; imóvel conferido por `canManageProperty`; telefone repetido só entre os contatos que a pessoa vê; confirmação por e-mail só com a marcação.
 - [ ] Histórico do atendimento (#498): lido e gravado só depois de carregar o contato ou a ficha pela matriz de acesso; nota escapada na tela e fora do log; apagado com o registro, em todo caminho de exclusão.
+- [ ] Tarefas do atendimento (#499): lidas só por `src/tasks/tasks.ts`, com o ator; responsável conferido no servidor entre quem vê o registro; texto escapado, fora do log, do lembrete e do resumo; apagadas com o registro, em todo caminho de exclusão.
 - [ ] Texto dos termos digitado pelo dono (#484): limpo e conferido no servidor, sem HTML, com links só `https`, `mailto:` ou do próprio site; 404 para assistente e corretor em toda rota; uma versão publicada nunca muda.
 - [ ] Dado novo de terceiro: termo próprio, prazo próprio e seção em `/privacidade`, com emenda ao ADR-011 ([caso novo](#termos-editáveis-e-prazos-de-guarda-481)).
 - [ ] Acesso conferido no servidor pela matriz do ADR (corretor: `canManageProperty` ou contato atribuído a ele), com 404 igual para alheio, inexistente e id malformado.
@@ -594,6 +596,7 @@ O Início do painel lista o que fazer hoje, e quem quiser recebe toda segunda um
 - **Faça:** um tipo novo de pendência de oferta é um carregador a mais em `PENDING_LOADERS`, que recebe `scope` (o `managedPropertiesFilter` do ator) e devolve um `PendingGroup`. A tela e o resumo o mostram sem outra mudança; a ação da linha fica em `ItemAction`.
 - **Faça:** contatos sem resposta (#166) e autorizações perto de vencer (#171) não são ofertas e seguem a matriz de acesso do próprio módulo (o corretor atribuído também vê o contato), então ficam fora de `PENDING_LOADERS`: o Início mostra os blocos `NewContactsPending` e `ExpiringAuthorizationsPending` dentro de `#pendencias`, soma as duas contagens na frase do topo e as passa em `others` ao `PendingList`, que só diz "Nenhuma pendência" quando tudo está zerado. O resumo semanal recebe `newContacts` (só a contagem, nunca nome ou telefone) e `authorizations` (título do imóvel e validade) pelas mesmas consultas, `countContacts` e `listExpiringAuthorizations`, com o ator da pessoa.
 - **Faça:** o contato parado (#490) é o atendimento aberto sem retorno há N dias; o dono ajusta N em E-mails e avisos (`StalledDaysSection`, `POST /painel/pendencias/contatos-parados`). O bloco `StalledContactsPending` lista só os já respondidos (`talking`, `visit_scheduled`, `proposal`): o contato novo continua em "Contatos sem resposta", com a marca (`StalledChip`), para não contar duas vezes. O resumo semanal recebe só a contagem (`stalledContacts`).
+- **Faça:** as tarefas de hoje e atrasadas (#499) também ficam fora de `PENDING_LOADERS`: o bloco `DueTasksPending` lista as da pessoa e as sem responsável que ela vê (`listDueTasks`), entra em `others`, e o resumo semanal recebe só a contagem (`dueTasks`).
 - **Faça:** conte o contato parado do último retorno registrado nele (`lastReturnAt`, #498) e, sem nenhum, de `contacts.updated_at`. `stalledFor` e `listStalledContacts` aplicam a mesma regra: mude as duas juntas.
 - **Faça:** a ação que resolve uma pendência de imóvel usa a rota do catálogo (dentro de `catalogRoutes`, com `canManageProperty`) e volta ao Início por um parâmetro fixo (`voltar=inicio`), nunca por um endereço vindo do formulário.
 - **Faça:** envie o resumo só por `sendWeeklyDigests`, que reivindica a semana de cada pessoa em `weekly_digests` antes de mandar. É essa escrita condicional, e não a memória do processo, que impede o envio duplicado.
@@ -1240,6 +1243,9 @@ A base legal é a que o texto inicial do projeto declara. Os 6 meses são o padr
 | Histórico (#498): tipos, gravação, linha do tempo e exclusão | [`src/history/model.ts`](../../src/history/model.ts), [`src/history/entries.ts`](../../src/history/entries.ts) e [`src/history/history.ts`](../../src/history/history.ts) |
 | Histórico: rotas do contato e da ficha (`historyPanelRoutes`) e a seção da tela (`HistorySection`) | [`src/routes/panel/history.tsx`](../../src/routes/panel/history.tsx) e [`src/views/history.tsx`](../../src/views/history.tsx) |
 | Histórico: retorno, nota, acesso, prazo e exclusão | [`test/history.test.ts`](../../test/history.test.ts) |
+| Tarefas (#499): regras, acesso, ações e lembrete | [`src/tasks/model.ts`](../../src/tasks/model.ts), [`src/tasks/tasks.ts`](../../src/tasks/tasks.ts), [`src/tasks/entries.ts`](../../src/tasks/entries.ts) e [`src/tasks/reminders.tsx`](../../src/tasks/reminders.tsx) |
+| Tarefas: telas (`/painel/tarefas/*`), a seção do contato, da ficha e do imóvel (`TasksSection`) e a pendência (`DueTasksPending`) | [`src/routes/panel/tasks.tsx`](../../src/routes/panel/tasks.tsx) e [`src/views/tasks.tsx`](../../src/views/tasks.tsx) |
+| Tarefas: acesso, pendências, exclusão, prazo, lembrete único e sem dados do cliente | [`test/tasks.test.ts`](../../test/tasks.test.ts) |
 | Teste-sentinela, prazos e matriz de acesso | [`test/contacts.test.ts`](../../test/contacts.test.ts) e [`test/agenda.test.ts`](../../test/agenda.test.ts) |
 | Etapas, motivo da perda, quadro e resumo do mês | [`test/stages.test.ts`](../../test/stages.test.ts) |
 | Proprietário, autorização, pendência de vencimento e teste-sentinela | [`test/owners.test.ts`](../../test/owners.test.ts) |
@@ -1303,7 +1309,7 @@ A base legal é a que o texto inicial do projeto declara. Os 6 meses são o padr
 - **Faça:** monte o relatório ao proprietário (#177) só por `buildOwnerReport`, que lê contagens: os contadores do ADR-010 (`loadRangeTotals` com o imóvel como escopo), `countVisitRequests` (contatos), `countDoneVisits` (visitas) e os dias de `offer_availability_checks`. Um número novo entra como função que devolve só o total, no módulo dono da tabela; o relatório nunca lê `property_owners` nem um campo de contato ou visita.
 - **Faça:** trate o link do relatório como a assinatura da agenda: chave de 32 bytes guardada como hash e cifrada (`owner_report_links`, uma linha por imóvel), na querystring, válida por `REPORT_LINK_DAYS` (30) dias. Gerar de novo troca a chave, revogar apaga a linha, e toda chave que não vale responde a mesma página 404. A página leva `Cache-Control: private, no-store`, `X-Robots-Tag: noindex` e `Referrer-Policy: no-referrer` e não conta visualização.
 - **Faça:** acrescente ao teste-sentinela toda resposta pública nova e todo dado de terceiro novo.
-- **Não faça:** coloque dado de terceiro em colunas de `properties` ou `offers`, nem leia `contacts`, `owner_leads`, `visits`, `search_alerts`, `property_owners`, `customers` ou `service_history` numa consulta pública. Relatório, estatística, feed e ficha recebem só contagens.
+- **Não faça:** coloque dado de terceiro em colunas de `properties` ou `offers`, nem leia `contacts`, `owner_leads`, `visits`, `search_alerts`, `property_owners`, `customers`, `service_history` ou `service_tasks` numa consulta pública. Relatório, estatística, feed e ficha recebem só contagens.
 - **Não faça:** guarde IP, user-agent ou identificador de quem visita. O limite por IP é só o da memória do `@fastify/rate-limit`.
 - **Faça:** avise quem atende só pelo pedido novo (`saved.outcome === "created"`) ou pelo primeiro horário pedido num contato aberto (`saved.visit === "created"`, #495), com `sendNewContactAlert` dentro de `app.backgroundTasks.run`. A função escolhe quem atende (a pessoa atribuída com acesso ao painel ou, sem ela, os donos), envia o e-mail a quem não o desligou (`alertRecipients`) e a notificação aos aparelhos ativados (#234, `buildNewContactPush`), lê do banco só o que o aviso pode dizer e registra só o código da falha ([emenda #232 do ADR-011](../../docs/adr/adr-011-dados-pessoais-de-terceiros.md#emenda--aviso-de-contato-novo-a-quem-atende-232)).
 - **Não faça:** ponha no aviso a quem atende (#232), nem na notificação do celular (#234), nome, telefone, e-mail, mensagem, bairro digitado ou outro texto do titular, nem no assunto. O botão "Ver contato" e o toque na notificação levam ao painel, que pede login. O bairro do imóvel só entra na notificação pela precisão pública do anúncio.
@@ -1346,12 +1352,12 @@ A base legal é a que o texto inicial do projeto declara. Os 6 meses são o padr
 
 ### Ficha de cliente (#486)
 
-**Situação:** a regra está decidida na [emenda do ADR-011](../../docs/adr/adr-011-dados-pessoais-de-terceiros.md#emenda--ficha-de-cliente-486) e, no blueprint, em `personal_data.cases.customer`. O código está pronto (#487), com as notas e os retornos ([#498](#histórico-do-atendimento-498)). As tarefas vêm na #499.
+**Situação:** a regra está decidida na [emenda do ADR-011](../../docs/adr/adr-011-dados-pessoais-de-terceiros.md#emenda--ficha-de-cliente-486) e, no blueprint, em `personal_data.cases.customer`. O código está pronto (#487), com as notas e os retornos ([#498](#histórico-do-atendimento-498)). As tarefas vieram na [#499](#tarefas-do-atendimento-499).
 
 - **Faça:** crie a ficha só a partir de uma ação no painel, com a marcação de que a pessoa foi informada e concordou. Confira a marcação no servidor e grave a versão do termo (`customer`), o prazo em meses, a data e quem registrou.
 - **Faça:** leia e grave a ficha só por [`src/customers/customers.ts`](../../src/customers/customers.ts), com o ator de `catalogActorOf(request)`. Toda consulta usa `customerAccess` e `activeCustomer`: a alheia, a vencida, a inexistente e o id malformado dão o mesmo 404.
 - **Faça:** calcule o prazo a partir da última interação, com a data do fato: a chegada do contato, o dia da visita, a nota, a mudança de etapa. Ligar um contato antigo não estende o prazo.
-- **Faça:** acrescente um fato novo em `lastInteraction`, como a nota e o retorno (#498), e não numa coluna atualizada a cada ação. Quem apaga um registro ligado guarda antes o dia da interação dele (`keepInteraction`), para a ficha não vencer por causa disso.
+- **Faça:** acrescente um fato novo em `lastInteraction`, como a nota e o retorno (#498) ou a tarefa criada e a concluída (#499), e não numa coluna atualizada a cada ação. Quem apaga um registro ligado guarda antes o dia da interação dele (`keepInteraction`), para a ficha não vencer por causa disso.
 - **Faça:** aplique ao contato e à visita ligados o prazo da ficha, na limpeza e em toda consulta (`linkedToActiveCustomer`). Sem ligação, vale `CONTACT_RETENTION_MONTHS`.
 - **Faça:** apague a ficha numa transação que também anonimiza os contatos e as visitas ligados e limpa e encerra as demandas. "Apagar meus dados" num contato ligado faz o mesmo.
 - **Faça:** antes de uma ação que conte como interação, confira que a ficha não venceu: a demanda, por `erased`; a visita, por `settleVisitCustomer`. Sem isso, a ação traria de volta uma ficha que a limpeza ainda não apagou.
@@ -1370,5 +1376,19 @@ A regra está na [emenda do ADR-011](../../docs/adr/adr-011-dados-pessoais-de-te
 - **Faça:** registre a nota e o retorno por `addContactEntry` ou `addCustomerEntry`. Elas travam o registro, recusam o vencido e não repetem o mesmo toque da mesma pessoa em 60 segundos.
 - **Faça:** ao criar um caminho que muda a etapa ou o responsável, passe o autor a `setContactStageIn`, `reassignContact` ou `reassignCustomer`: a linha do histórico sai dali, na mesma transação.
 - **Faça:** apague o histórico em todo caminho que apaga ou anonimiza o registro. Hoje, isso acontece em `anonymizeIn`, no contato, e em cascata, na ficha.
-- **Não faça:** grave no histórico o que já está em outro registro (pedido, visita, demanda). A linha do tempo lê do registro, na hora.
+- **Não faça:** grave no histórico o que já está em outro registro (pedido, visita, demanda, tarefa). A linha do tempo lê do registro, na hora.
 - **Não faça:** escreva a nota no log, num aviso, na exportação aberta ou numa resposta sem login.
+
+### Tarefas do atendimento (#499)
+
+A regra está na [emenda do ADR-011](../../docs/adr/adr-011-dados-pessoais-de-terceiros.md#emenda--tarefas-do-atendimento-499) e, no blueprint, em `personal_data.cases.service_tasks`.
+
+- **Faça:** leia as tarefas só por `findTask`, `listRecordTasks` e `listDueTasks`, com o ator. `recordName` vem nulo para quem está com a tarefa e não vê o registro: nesse caso, a tela não mostra o nome nem o link.
+- **Faça:** crie e conclua por `createTask` e `completeTask`. Elas travam o registro na ordem da exclusão e recusam o vencido. Carregue antes o contato, a ficha ou o imóvel pela matriz de acesso de cada um.
+- **Faça:** ofereça como responsável só quem `listAssigneeChoices` devolve e confira a escolha no servidor (`parseTask`).
+- **Faça:** apague as tarefas em todo caminho que apaga ou anonimiza o registro. Hoje, isso acontece em `anonymizeIn`, no contato, e em cascata, na ficha e no imóvel.
+- **Faça:** envie o lembrete só por `sendTaskReminders`, que reivindica cada tarefa em `reminded_at` antes de mandar. É essa escrita condicional, e não a memória do processo, que impede o envio duplicado. Quem muda o horário da tarefa volta `reminded_at` a nulo (`updateTask`).
+- **Faça:** nos testes, o disparo pelo acesso vem desligado (`createTestApp`). Para testá-lo, passe `taskReminders: { clock }` e espere `app.taskReminders.idle()`.
+- **Não faça:** ponha o texto da tarefa ou um dado do cliente no lembrete, no resumo semanal ou no log. O texto é livre e pode ter o nome ou o telefone da pessoa.
+- **Não faça:** faça a pendência depender do lembrete. `listDueTasks` lê o horário marcado, tenha o lembrete saído ou não.
+- **Não faça:** conte o dia marcado como interação da ficha.

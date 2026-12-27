@@ -31,13 +31,15 @@ Com um integrador de redes sociais ligado, o dono recebe também um aviso quando
 
 Quando um imóvel é publicado pela primeira vez e combina com demandas ativas, quem as cadastrou recebe um aviso como "1 imóvel novo combina com 3 demandas", com o título do anúncio e sem dados de cliente. O toque abre a lista das demandas, para enviar o link ou copiar a mensagem ([ADR-013](../adr/adr-013-demandas-de-compra-ou-aluguel.md#6-imóvel-compatível-492)).
 
+As suas tarefas também geram um lembrete, com o horário e o imóvel, sem o que fazer nem dados do cliente. O toque abre a tarefa. O lembrete sai no primeiro acesso ao site, de qualquer pessoa, depois da hora marcada. Por isso, **num site sem visitas ele pode atrasar**. A tarefa vencida aparece no Início do painel de qualquer jeito. O mesmo lembrete vai por e-mail, e cada pessoa o desliga em **Minha conta › Lembretes de tarefas** ([ADR-011](../adr/adr-011-dados-pessoais-de-terceiros.md#emenda--tarefas-do-atendimento-499)).
+
 **Para ativar:** no celular, abra **Minha conta › Avisos no celular** (`/painel/avisos-no-celular`) e toque em **Receber avisos neste celular**. O navegador pede a permissão de notificações nessa hora. Depois, use **Enviar aviso de teste** para conferir.
 
 - **Android (Chrome):** não é preciso instalar o painel.
 - **iPhone:** só funciona no painel instalado na Tela de Início, com o iOS 16.4 ou mais novo. Instale primeiro, abra o painel pelo ícone e ative por lá.
 - **Computador:** também funciona, nos navegadores que mostram notificações de sites.
 
-A tela lista os aparelhos ativados, com **Enviar aviso de teste** e **Remover** em cada um. O assistente não tem essa tela, porque não recebe o aviso de contato novo.
+A tela lista os aparelhos ativados, com **Enviar aviso de teste** e **Remover** em cada um. O assistente também tem essa tela: ele não recebe o aviso de contato novo, mas recebe os lembretes das tarefas dele.
 
 **O que desliga os avisos num aparelho:** sair da conta nele, encerrar a sessão dele em Minha conta, remover o aparelho da lista ou perder o acesso ao painel. Depois de entrar de novo, ative outra vez. Se a sessão só venceu por falta de uso, os avisos continuam, e entrar de novo no mesmo aparelho os mantém.
 

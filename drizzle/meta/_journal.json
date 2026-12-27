@@ -421,6 +421,13 @@
       "when": 1798338681639,
       "tag": "0059_historico_do_atendimento",
       "breakpoints": true
+    },
+    {
+      "idx": 60,
+      "version": "5",
+      "when": 1798341421811,
+      "tag": "0060_tarefas_do_atendimento",
+      "breakpoints": true
     }
   ]
 }

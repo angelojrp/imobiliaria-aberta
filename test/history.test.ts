@@ -205,7 +205,7 @@ describe("histórico do atendimento (#498)", async () => {
   const timeline = async (actor: CatalogActor, id: string, now = new Date()) => {
     const contact = await findContact(db, actor, id, now);
     if (!contact) throw new Error("Contato não visível.");
-    return contactTimeline(db, actor, contact, await readContactConfig(db), now);
+    return contactTimeline(db, actor, contact, [], await readContactConfig(db), now);
   };
   const add = async (
     id: string,

@@ -34,6 +34,7 @@ import {
   propertySelections,
   searchAlerts,
   serviceHistory,
+  serviceTasks,
   sessions,
   teamMembers,
   users,
@@ -150,6 +151,8 @@ export async function createTestApp(
     contactCap?: GlobalCap;
     /** Resumo semanal disparado pelo acesso, com o relógio do teste; desligado por padrão. */
     weeklyDigest?: { clock: () => Date };
+    /** Lembretes das tarefas disparados pelo acesso (#499); desligados por padrão. */
+    taskReminders?: { clock: () => Date };
     /** Teto global de pedidos de proprietários por hora (#210). */
     ownerLeadCap?: GlobalCap;
     /** Teto global de alertas por hora (#175). */
@@ -218,6 +221,7 @@ export async function createTestApp(
     logStream,
     retention = false,
     weeklyDigest = false,
+    taskReminders = false,
     alertDispatch = false,
     marketplaceNotices = false,
     socialPosts = false,
@@ -234,6 +238,7 @@ export async function createTestApp(
       retention,
       ...(useConfig ? {} : { mailer }),
       weeklyDigest,
+      taskReminders,
       alertDispatch,
       marketplaceNotices,
       socialPosts,
@@ -297,7 +302,8 @@ export async function seedNeighborhood(
 
 /**
  * Teste-sentinela do ADR-011 (§8): grava um contato, a ficha de cliente dele
- * (#487), com uma visita, uma demanda e o histórico dos dois (#498), e o proprietário de um imóvel com textos
+ * (#487), com uma visita, uma demanda, o histórico (#498) e as tarefas (#499) deles, e o proprietário
+ * de um imóvel (com uma tarefa) com textos
  * marcados por `marker`, para conferir que uma resposta pública não os leva.
  * Telefone de todos: 5511987654321.
  */
@@ -364,6 +370,12 @@ export async function seedThirdPartyData(
   await db.insert(serviceHistory).values([
     { id: randomUUID(), contactId, kind: "note", note: `Nota ${marker}`, createdAt: now },
     { id: randomUUID(), customerId, kind: "note", note: `Nota da ficha ${marker}`, createdAt: now },
+  ]);
+  const task = { dueAt: now, createdAt: now };
+  await db.insert(serviceTasks).values([
+    { ...task, id: randomUUID(), contactId, text: `Tarefa ${marker}` },
+    { ...task, id: randomUUID(), customerId, text: `Tarefa da ficha ${marker}` },
+    { ...task, id: randomUUID(), propertyId: ids.propertyId, text: `Tarefa do imóvel ${marker}` },
   ]);
   await db.insert(propertyOwners).values({
     propertyId: ids.propertyId,

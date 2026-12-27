@@ -45,6 +45,9 @@ import { hasContact, type SiteSettings } from "../../site/settings.js";
 import { memberIdOfUser } from "../../site/team.js";
 import type { SocialConnection } from "../../social/connection.js";
 import type { SocialPosts } from "../../social/posts.js";
+import { TASK_REMINDER_SECTION } from "../../tasks/model.js";
+import { writeTaskReminderPreference } from "../../tasks/reminders.js";
+import { listDueTasks } from "../../tasks/tasks.js";
 import { loadTerms, termNotices } from "../../terms/overview.js";
 import { INSTALLED_VERSION, type UpdateChecker, updateWizardLink } from "../../updates/releases.js";
 import {
@@ -66,6 +69,7 @@ import { RetentionPending } from "../../views/retention.js";
 import { DEMO_PATH } from "../../views/site.js";
 import { SocialProblem } from "../../views/social.js";
 import { WAITING_POSTS, WaitingPosts } from "../../views/social-post.js";
+import { DUE_TASKS, DueTasksPending, TASKS_PATH } from "../../views/tasks.js";
 import { TERMS_PATH, TermsPending } from "../../views/terms.js";
 import { InstalledVersion, UpdateNotice } from "../../views/updates.js";
 import { notFound } from "../errors.js";
@@ -97,6 +101,7 @@ import { settingsPanelRoutes } from "./settings.js";
 import { siteRoutes } from "./site.js";
 import { socialPanelRoutes } from "./social.js";
 import { statsPanelRoutes } from "./stats.js";
+import { TASK_NOTICES, taskPanelRoutes } from "./tasks.js";
 import { teamPanelRoutes } from "./team.js";
 import { termPanelRoutes } from "./terms.js";
 import { cleanUploads, saveToDisk } from "./upload.js";
@@ -113,6 +118,7 @@ const HOME_NUMBERS = [
 
 /** Avisos do Início (#156), por código fixo; nunca refletidos da URL. */
 const HOME_NOTICES = {
+  ...TASK_NOTICES,
   "disponibilidade-confirmada": ok("Disponibilidade confirmada."),
   "oferta-indisponivel": ok("A oferta saiu do site."),
   "estatisticas-ligadas": ok(
@@ -137,7 +143,7 @@ const DemoOffQuery = Type.Object(
   { additionalProperties: false },
 );
 
-const ContactAlertBody = Type.Object(
+const EmailAlertBody = Type.Object(
   {
     _csrf: Type.Optional(Type.String({ maxLength: 200 })),
     email: Type.Optional(Type.Literal("1")),
@@ -332,6 +338,7 @@ export async function panelRoutes(app: FastifyInstance, opts: PanelOptions): Pro
       panelNews,
       newMatches,
       expiringCustomers,
+      dueTasks,
     ] = await Promise.all([
       listPasskeys(db, user.id),
       site.identity(),
@@ -345,6 +352,7 @@ export async function panelRoutes(app: FastifyInstance, opts: PanelOptions): Pro
       loadPanelNews(db, news, user),
       listNewPropertyMatches(db, actor, now),
       listExpiringCustomers(db, actor, now),
+      listDueTasks(db, actor, now),
     ]);
     const notice = noticeFor(HOME_NOTICES, request.query.aviso);
     // Só o dono atualiza o site, então só ele dispara a consulta e vê o aviso.
@@ -364,6 +372,7 @@ export async function panelRoutes(app: FastifyInstance, opts: PanelOptions): Pro
     const offers = properties.flatMap((property) => property.offers);
     const nothingOnline = !offers.some((offer) => offer.status === "published" && offer.available);
     const others =
+      dueTasks.length +
       contactTotals.new +
       stalled.length +
       expiring.length +
@@ -431,6 +440,12 @@ export async function panelRoutes(app: FastifyInstance, opts: PanelOptions): Pro
         <div class="stack" id="pendencias">
           <RetentionPending items={retention} />
           <TermsPending items={terms} />
+          <DueTasksPending
+            items={dueTasks}
+            now={now}
+            csrf={shell.csrf}
+            all={request.query.ver === DUE_TASKS}
+          />
           <NewContactsPending
             total={contactTotals.new}
             items={newContacts}
@@ -525,15 +540,25 @@ export async function panelRoutes(app: FastifyInstance, opts: PanelOptions): Pro
   });
 
   // Cada pessoa liga ou desliga o próprio aviso de contato novo por e-mail (#232).
+  typed.post("/avisos-de-contato", { schema: { body: EmailAlertBody } }, async (request, reply) => {
+    const { user } = panelOf(request);
+    const enabled = request.body.email === "1";
+    await writeContactAlertPreference(db, user.id, enabled);
+    return reply.redirect(
+      `/painel/seguranca?aviso=avisos-${enabled ? "ligados" : "desligados"}#${CONTACT_ALERT_SECTION}`,
+      303,
+    );
+  });
+
+  // Cada pessoa liga ou desliga o próprio lembrete das tarefas por e-mail (#499).
   typed.post(
-    "/avisos-de-contato",
-    { schema: { body: ContactAlertBody } },
+    "/lembretes-de-tarefas",
+    { schema: { body: EmailAlertBody } },
     async (request, reply) => {
-      const { user } = panelOf(request);
       const enabled = request.body.email === "1";
-      await writeContactAlertPreference(db, user.id, enabled);
+      await writeTaskReminderPreference(db, panelOf(request).user.id, enabled);
       return reply.redirect(
-        `/painel/seguranca?aviso=avisos-${enabled ? "ligados" : "desligados"}#${CONTACT_ALERT_SECTION}`,
+        `/painel/seguranca?aviso=lembretes-${enabled ? "ligados" : "desligados"}#${TASK_REMINDER_SECTION}`,
         303,
       );
     },
@@ -616,6 +641,7 @@ export async function panelRoutes(app: FastifyInstance, opts: PanelOptions): Pro
     site,
     prefix: FUNNELS_PATH.slice("/painel".length),
   });
+  await app.register(taskPanelRoutes, { db, site, prefix: TASKS_PATH.slice("/painel".length) });
   await app.register(emailPanelRoutes, { db, site, email, prefix: "/email" });
   await app.register(socialPanelRoutes, {
     site,

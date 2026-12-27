@@ -83,6 +83,7 @@ import { createSocialConnection } from "./social/connection.js";
 import { SocialPostDispatcher } from "./social/delivery.js";
 import { createCompatibleServices, createIntegrators } from "./social/integrators/index.js";
 import { createSocialPosts } from "./social/posts.js";
+import { TaskReminderDispatcher } from "./tasks/reminders.js";
 import { createUpdateChecker } from "./updates/releases.js";
 
 export interface AppDeps {
@@ -146,6 +147,11 @@ export interface AppDeps {
    */
   weeklyDigest?: boolean | { clock: () => Date };
   /**
+   * Lembretes das tarefas (#499) disparados pelo acesso. Ligados por padrão; os testes os
+   * desligam, menos os dos lembretes, que passam o relógio.
+   */
+  taskReminders?: boolean | { clock: () => Date };
+  /**
    * Novidades do projeto (#204): os testes passam as chaves públicas de um par
    * gerado na hora e o relógio. Sem NEWS_FEED_URL, a busca fica desligada.
    */
@@ -168,6 +174,8 @@ declare module "fastify" {
   interface FastifyInstance {
     /** Disparo do resumo semanal; null quando desligado ou em manutenção. */
     weeklyDigest: WeeklyDigestScheduler | null;
+    /** Disparo dos lembretes das tarefas (#499); null quando desligado ou em manutenção. */
+    taskReminders: TaskReminderDispatcher | null;
     /** Disparo dos avisos do alerta de imóvel novo (#175); null quando desligado ou em manutenção. */
     alertDispatcher: AlertDispatcher | null;
     /** Despachante do aviso de mudança ao marketplace (#374); null quando desligado ou em manutenção. */
@@ -221,6 +229,7 @@ export async function buildApp(
     marketplaceNotices = true,
     socialPosts: socialPostDeps = true,
     weeklyDigest = true,
+    taskReminders = true,
     news: newsDeps = {},
     installStats: installStatsDeps = true,
     agencyDirectory: agencyDirectoryDeps = true,
@@ -668,6 +677,27 @@ export async function buildApp(
   if (digest) {
     app.addHook("onResponse", async () => digest.trigger());
     app.addHook("onClose", async () => digest.idle());
+  }
+
+  // Lembretes das tarefas (#499): o primeiro acesso depois da hora marcada os dispara.
+  const reminders =
+    taskReminders && !maintenance
+      ? new TaskReminderDispatcher(
+          {
+            db,
+            mailer: appMailer,
+            push: app.push,
+            site,
+            baseUrl: config.BASE_URL,
+            log: app.log,
+          },
+          typeof taskReminders === "object" ? taskReminders.clock : undefined,
+        )
+      : null;
+  app.decorate("taskReminders", reminders);
+  if (reminders) {
+    app.addHook("onResponse", async () => reminders.trigger());
+    app.addHook("onClose", async () => reminders.idle());
   }
 
   // Alerta de imóvel novo (#175): sem fila, na mesma estratégia do resumo. Um

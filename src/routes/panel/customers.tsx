@@ -52,6 +52,7 @@ import {
   whatsappUrl,
 } from "../../site/settings.js";
 import { listTeam } from "../../site/team.js";
+import { listRecordTasks } from "../../tasks/tasks.js";
 import { monthsLabel } from "../../terms/model.js";
 import { acceptConsent, acceptedText, consentInForce } from "../../terms/terms.js";
 import { VisitStatusChip } from "../../views/agenda.js";
@@ -89,12 +90,15 @@ import {
   panelShell,
 } from "../../views/panel.js";
 import { PrivateSearch } from "../../views/panel-search.js";
+import { TasksSection } from "../../views/tasks.js";
 import { catalogActorOf, denyBroker } from "./context.js";
 import { HISTORY_NOTICES, historyPanelRoutes } from "./history.js";
+import { TASK_NOTICES } from "./tasks.js";
 
 /** Avisos por código fixo; nunca refletidos da URL. */
 const NOTICES: Record<string, NoticeMessage> = {
   ...HISTORY_NOTICES,
+  ...TASK_NOTICES,
   criada: ok("Ficha criada."),
   salva: ok("Ficha salva."),
   ligada: ok("Ligado à ficha."),
@@ -608,8 +612,15 @@ export const customerPanelRoutes: FastifyPluginAsyncTypebox<CustomerPanelOptions
       actor.role === "broker" ? null : listTeam(db),
       acceptedText(db, "customer", customer.consentVersion, customer.promisedMonths),
     ]);
+    const tasks = await listRecordTasks(
+      db,
+      actor,
+      { customerId: customer.id, contactIds: contacts.map((contact) => contact.id) },
+      now,
+    );
     const linked = {
       contacts,
+      tasks,
       visits,
       demands: demands.map((demand) => ({ demand, title: demandTitle(demand) })),
     };
@@ -688,6 +699,12 @@ export const customerPanelRoutes: FastifyPluginAsyncTypebox<CustomerPanelOptions
             </a>
           </div>
         </section>
+        <TasksSection
+          target={{ kind: "customer", id: customer.id }}
+          tasks={tasks}
+          now={now}
+          csrf={shell.csrf}
+        />
         <HistorySection
           url={url}
           csrf={shell.csrf}

@@ -21,6 +21,7 @@ import type { Database } from "../../db/client.js";
 import { readDigestPreference } from "../../pending/digest.js";
 import { countDevices } from "../../push/devices.js";
 import type { SiteSettings } from "../../site/settings.js";
+import { readTaskReminderPreference } from "../../tasks/reminders.js";
 import { identityProviderRedirect, sendExternalRedirect } from "../../views/external-redirect.js";
 import {
   ActionButton,
@@ -43,7 +44,7 @@ import {
   PanelPage,
   panelShell,
 } from "../../views/panel.js";
-import { ContactAlertSection, DigestSection } from "../../views/pending.js";
+import { ContactAlertSection, DigestSection, TaskReminderSection } from "../../views/pending.js";
 import { PASSKEY_SCRIPTS } from "../assets.js";
 import { APP_INSTALL_PATH } from "./app-install.js";
 import { panelOf, ROLE_LABELS } from "./context.js";
@@ -69,6 +70,8 @@ const noticesFor = ({
   "resumo-desligado": ok("Resumo semanal desligado."),
   "avisos-ligados": ok("Você vai receber por e-mail o aviso de cada contato novo."),
   "avisos-desligados": ok("Aviso de contato novo por e-mail desligado."),
+  "lembretes-ligados": ok("Você vai receber por e-mail o lembrete das suas tarefas."),
+  "lembretes-desligados": ok("Lembrete de tarefas por e-mail desligado."),
   "sessao-encerrada": ok("Sessão encerrada."),
   "passkey-cadastrada": ok("Passkey cadastrada neste aparelho."),
   "passkey-removida": ok("Passkey removida."),
@@ -146,16 +149,25 @@ export const securityRoutes: FastifyPluginAsyncTypebox<SecurityOptions> = async 
 
   app.get("/", { schema: { querystring: SecurityQuery } }, async (request, reply) => {
     const { user, session } = panelOf(request);
-    const [myPasskeys, mySessions, identity, google, digestOn, contactAlertOn, pushDevices] =
-      await Promise.all([
-        listPasskeys(db, user.id),
-        listSessions(db, user.id),
-        site.identity(),
-        findGoogleAccount(db, user.id),
-        readDigestPreference(db, user),
-        readContactAlertPreference(db, user.id),
-        countDevices(db, user.id),
-      ]);
+    const [
+      myPasskeys,
+      mySessions,
+      identity,
+      google,
+      digestOn,
+      contactAlertOn,
+      reminderOn,
+      pushDevices,
+    ] = await Promise.all([
+      listPasskeys(db, user.id),
+      listSessions(db, user.id),
+      site.identity(),
+      findGoogleAccount(db, user.id),
+      readDigestPreference(db, user),
+      readContactAlertPreference(db, user.id),
+      readTaskReminderPreference(db, user.id),
+      countDevices(db, user.id),
+    ]);
     const code = request.query.error
       ? request.query.error === "account_already_linked_to_different_user"
         ? "google-ja-vinculado"
@@ -348,6 +360,14 @@ export const securityRoutes: FastifyPluginAsyncTypebox<SecurityOptions> = async 
             csrf={csrf}
           />
         )}
+
+        <TaskReminderSection
+          enabled={reminderOn}
+          emailConfigured={request.server.mailer.isConfigured()}
+          isOwner={user.role === "owner"}
+          pushDevices={pushDevices}
+          csrf={csrf}
+        />
 
         <DigestSection
           enabled={digestOn}

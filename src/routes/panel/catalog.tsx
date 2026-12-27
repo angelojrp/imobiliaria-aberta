@@ -103,6 +103,7 @@ import { shortCode } from "../../share/texts.js";
 import type { SiteSettings } from "../../site/settings.js";
 import { listTeam } from "../../site/team.js";
 import type { SocialPosts } from "../../social/posts.js";
+import { listRecordTasks } from "../../tasks/tasks.js";
 import {
   AttributeValueFields,
   DetailsFields,
@@ -153,6 +154,7 @@ import {
   StepQuery,
   SummaryTab,
 } from "../../views/property-tabs.js";
+import { TasksSection } from "../../views/tasks.js";
 import { assetUrl } from "../assets.js";
 import { catalogActorOf, denyBroker, panelOf } from "./context.js";
 import { COPY_SCRIPT } from "./google.js";
@@ -160,12 +162,14 @@ import { ownerRoutes } from "./owner.js";
 import { PHOTO_NOTICES, PHOTO_SCRIPTS, PhotosSection, photoRoutes } from "./photos.js";
 import { printRoutes } from "./print.js";
 import { shareRoutes } from "./share.js";
+import { TASK_NOTICES } from "./tasks.js";
 
 const FICHA_UNAVAILABLE =
   "Publique a oferta e confirme que está disponível antes de imprimir a ficha: o QR Code só abre um anúncio que está no ar.";
 
 /** Avisos depois de cada ação; a URL só carrega o código, nunca o texto. */
 const NOTICES: Record<string, NoticeMessage> = {
+  ...TASK_NOTICES,
   "imovel-criado": ok("Rascunho criado. Siga os passos e, quando quiser, publique no Resumo."),
   "captacao-oferta": ok(
     "Rascunho criado, com o proprietário e o preço. Siga os passos e, quando quiser, publique no Resumo.",
@@ -863,8 +867,9 @@ export const catalogRoutes: FastifyPluginAsyncTypebox<CatalogOptions> = async (
       actor: CatalogActor,
     ) => Promise<JSX.Element>
   > = {
-    resumo: async (property, shell, state) => {
-      const [photos, team, destinations, posts] = await Promise.all([
+    resumo: async (property, shell, state, actor) => {
+      const now = new Date();
+      const [photos, team, destinations, posts, tasks] = await Promise.all([
         listPhotos(db, property.id),
         listTeam(db),
         destinationsOf(shell.role, property),
@@ -872,6 +877,7 @@ export const catalogRoutes: FastifyPluginAsyncTypebox<CatalogOptions> = async (
         shell.role === "owner"
           ? socialPosts.ofOffers(property.offers.map((offer) => offer.id))
           : undefined,
+        listRecordTasks(db, actor, { propertyId: property.id }, now),
       ]);
       return (
         <SummaryTab
@@ -882,6 +888,12 @@ export const catalogRoutes: FastifyPluginAsyncTypebox<CatalogOptions> = async (
           posts={posts}
         >
           <ResponsibleSection property={property} team={team} role={shell.role} csrf={shell.csrf} />
+          <TasksSection
+            target={{ kind: "property", id: property.id }}
+            tasks={tasks}
+            now={now}
+            csrf={shell.csrf}
+          />
           {state.demands ? (
             <PropertyDemandsSection {...state.demands} own={shell.role === "broker"} />
           ) : (

@@ -3,6 +3,7 @@ import { CONTACT_ALERT_SECTION } from "../contacts/model.js";
 import { DEFAULT_STALLED_DAYS, MAX_STALLED_DAYS, MIN_STALLED_DAYS } from "../contacts/stalled.js";
 import { MAX_STALE_DAYS, MIN_STALE_DAYS, plural } from "../pending/model.js";
 import type { PendingGroup, PendingItem } from "../pending/pending.js";
+import { TASK_REMINDER_SECTION } from "../tasks/model.js";
 import { CsrfField, Section } from "./forms.js";
 import { Icon } from "./icons.js";
 import { Chip, PUSH_PATH } from "./panel.js";
@@ -246,6 +247,68 @@ const devicesText = (total: number) =>
       ? "1 aparelho ativado."
       : `${total} aparelhos ativados.`;
 
+/** Atalho para a tela dos aparelhos, com quantos a pessoa ativou. */
+function PushShortcut({ devices }: { devices: number }): JSX.Element {
+  return (
+    <div class="row" data-push-shortcut>
+      <a class="btn btn-secondary btn-sm" href={PUSH_PATH}>
+        <Icon name="phone" />
+        Avisos no celular
+      </a>
+      <span class="small t2" safe>
+        {devicesText(devices)}
+      </span>
+    </div>
+  );
+}
+
+/** Lembrete das tarefas (#499) por e-mail e no celular, em Minha conta, para todos os papéis. */
+export function TaskReminderSection({
+  enabled,
+  emailConfigured,
+  isOwner,
+  pushDevices,
+  csrf,
+}: {
+  enabled: boolean;
+  emailConfigured: boolean;
+  isOwner: boolean;
+  /** Aparelhos em que a pessoa ativou a notificação. */
+  pushDevices: number;
+  csrf: string;
+}): JSX.Element {
+  return (
+    <Section title="Lembretes de tarefas" id={TASK_REMINDER_SECTION}>
+      <p class="small t2">
+        Um lembrete de cada tarefa sua, por e-mail e no celular, no primeiro acesso ao site depois
+        da hora marcada. Ele diz o horário e o imóvel; o que fazer e os dados do cliente ficam só no
+        painel.
+      </p>
+      <PushShortcut devices={pushDevices} />
+      {emailConfigured || isOwner ? (
+        ""
+      ) : (
+        <div class="alert alert-warn" role="status">
+          <Icon name="alert" />
+          <span>
+            Sem o e-mail de envio, o lembrete por e-mail não sai. As tarefas continuam no Início.
+          </span>
+        </div>
+      )}
+      <form method="post" action="/painel/lembretes-de-tarefas" class="pn-form">
+        <CsrfField token={csrf} />
+        <label class="check">
+          <input type="checkbox" name="email" value="1" checked={enabled} />
+          <span>Receber por e-mail</span>
+        </label>
+        <button type="submit" class="btn btn-secondary btn-sm">
+          Salvar
+        </button>
+      </form>
+    </Section>
+  );
+}
+
 /** Aviso de contato novo por e-mail (#232) e no celular (#234), em Minha conta. */
 export function ContactAlertSection({
   enabled,
@@ -269,15 +332,7 @@ export function ContactAlertSection({
           : "Um aviso a cada pedido do site atribuído a você, por e-mail e no celular."}{" "}
         O aviso diz o tipo do pedido e o imóvel; os dados de quem pediu ficam só no painel.
       </p>
-      <div class="row" data-push-shortcut>
-        <a class="btn btn-secondary btn-sm" href={PUSH_PATH}>
-          <Icon name="phone" />
-          Avisos no celular
-        </a>
-        <span class="small t2" safe>
-          {devicesText(pushDevices)}
-        </span>
-      </div>
+      <PushShortcut devices={pushDevices} />
       {emailConfigured || isOwner ? (
         ""
       ) : (
