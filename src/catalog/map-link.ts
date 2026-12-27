@@ -43,26 +43,40 @@ function decodePath(path: string): string {
   }
 }
 
+/**
+ * Numa rota, o imóvel é o destino, nunca a origem nem o centro da tela: sem o
+ * ponto do destino no texto, o link não é reconhecido.
+ */
+function fromGoogleRoute(url: URL, path: string): Pair | null {
+  const params = url.searchParams;
+  if (params.has("destination") || params.has("daddr")) {
+    return fromParams(params, "destination", "daddr");
+  }
+  // /maps/dir/origem/destino, seguido do centro da tela (@) e dos dados (data=).
+  const stops = path
+    .slice(path.indexOf("/dir/") + "/dir/".length)
+    .split("/")
+    .filter((stop) => stop !== "" && !stop.startsWith("@") && !stop.startsWith("data="));
+  return stops.length > 1 ? pairOf(stops.at(-1)) : null;
+}
+
 function fromGoogle(url: URL): Pair | null {
   const path = decodePath(url.pathname);
+  const params = url.searchParams;
+  if (path.includes("/dir/") || params.has("destination") || params.has("daddr")) {
+    return fromGoogleRoute(url, path);
+  }
   // !3d!4d é o marcador do lugar; o @ é só o centro da tela, e vale por último.
   const marker = [...path.matchAll(new RegExp(`!3d(${NUMBER})!4d(${NUMBER})`, "g"))].at(-1);
   if (marker?.[1] && marker[2]) return [marker[1], marker[2]];
-  const fromQuery = fromParams(
-    url.searchParams,
-    "q",
-    "query",
-    "destination",
-    "daddr",
-    "ll",
-    "center",
-  );
+  const fromQuery = fromParams(params, "q", "query", "ll", "center");
   if (fromQuery) return fromQuery;
-  // Em /maps/dir/origem/destino, o ponto é o último.
-  for (const segment of path.split("/").reverse()) {
+  for (const segment of path.split("/")) {
     const pair = pairOf(segment);
     if (pair) return pair;
   }
+  // Numa busca por texto, o centro da tela não é o que se procurou.
+  if (path.includes("/search/")) return null;
   const center = path.match(new RegExp(`@(${NUMBER}),(${NUMBER})`));
   return center?.[1] && center[2] ? [center[1], center[2]] : null;
 }
@@ -95,7 +109,10 @@ function fromWebUrl(url: URL): Pair | null | "short" {
   if (isShortLink(host, url.pathname)) return "short";
   if (GOOGLE_HOST.test(host)) return fromGoogle(url);
   if (host === "maps.apple.com" || host === "maps.apple") {
-    return fromParams(url.searchParams, "coordinate", "ll", "daddr", "q", "sll");
+    // Numa rota, ll e sll são o centro da tela: vale só o destino.
+    return url.searchParams.has("daddr")
+      ? fromParams(url.searchParams, "daddr")
+      : fromParams(url.searchParams, "coordinate", "ll", "q", "sll");
   }
   if (host === "openstreetmap.org" || host === "osm.org") return fromOpenStreetMap(url);
   if (host === "waze.com" || host === "ul.waze.com") {
