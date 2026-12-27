@@ -1078,7 +1078,7 @@ export const catalogRoutes: FastifyPluginAsyncTypebox<CatalogOptions> = async (
   const TAB_SCRIPTS: Partial<Record<PropertyTab, string[]>> = {
     resumo: [assetUrl(COPY_SCRIPT)],
     fotos: PHOTO_SCRIPTS,
-    localizacao: CITY_SCRIPTS,
+    localizacao: [...CITY_SCRIPTS, assetUrl("/assets/localizacao.js")],
     proprietario: [assetUrl(COPY_SCRIPT)],
   };
 

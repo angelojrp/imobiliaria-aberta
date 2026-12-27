@@ -145,6 +145,7 @@ A precisão é um vocabulário fechado em `src/catalog/model.ts`, cumulativo:
 - Publicar não exige coordenadas.
 - O corte acontece em `publicLocation` (`src/catalog/model.ts`), chamado por `listPublishedOffers`. O que não foi autorizado não sai do módulo do catálogo; a busca (#20), a página da oferta (#21) e o feed ([ADR-004](adr-004-conexao-com-o-marketplace.md)) usam o mesmo corte.
 - O site mostra o ponto como texto e como link web de mapas e link `geo:`, que abre o aplicativo de mapas do celular sem depender de um serviço de mapas externo. Um mapa embutido fica para a página da oferta (#21), se o piloto pedir.
+- O corretor não precisa digitar as coordenadas (#527): o painel lê o ponto do link de mapa ou do endereço `geo:` colado, sem acessar o endereço (o link encurtado é recusado), ou da localização do navegador, pedida só no clique em "Usar onde estou". Informar o ponto não muda a precisão exibida.
 - O formulário aceita coordenadas com ponto ou vírgula decimal (`-16,2861`), até seis casas.
 
 Fora do escopo: estado (UF) e CEP, porque a instalação atende um mercado local (a UF entrou com a #163, abaixo); geocodificação de endereço, que dependeria de um serviço externo; e ponto aproximado (deslocado), que pode entrar como mais um nível de precisão.

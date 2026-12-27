@@ -1,0 +1,145 @@
+/**
+ * "Cole o link do mapa" (#527): lê o ponto do texto colado pelo corretor, nos
+ * formatos de link dos aplicativos de mapa mais comuns, no formato `geo:` e no
+ * par "latitude, longitude". Só lê o texto: o painel nunca acessa o endereço,
+ * e por isso o link encurtado, que não traz o ponto, é recusado.
+ */
+import { parseCoordinate } from "./model.js";
+
+export type MapLinkResult =
+  | { ok: true; latitude: string; longitude: string }
+  | { ok: false; reason: "short" | "unknown" };
+
+/** Par de coordenadas como texto, ainda sem arredondar nem conferir o limite. */
+type Pair = [latitude: string, longitude: string];
+
+const NUMBER = String.raw`[+-]?\d{1,3}(?:\.\d+)?`;
+/** "lat,lon" no começo do valor; o resto (altitude, rótulo) não importa. */
+const PAIR = new RegExp(String.raw`^(?:loc:|ll\.)?\s*(${NUMBER})\s*,\s*(${NUMBER})`);
+/** Coordenadas coladas sem link, como o menu do mapa no computador as copia. */
+const BARE = /^\(?\s*([+-]?\d{1,2}\.\d+)\s*,\s*([+-]?\d{1,3}\.\d+)\s*\)?$/;
+
+const GOOGLE_HOST = /^(?:www\.|maps\.)?google\.(?:com(?:\.[a-z]{2})?|co\.[a-z]{2}|[a-z]{2})$/;
+
+function pairOf(value: string | null | undefined, pattern = PAIR): Pair | null {
+  const match = value?.trim().match(pattern);
+  return match?.[1] && match[2] ? [match[1], match[2]] : null;
+}
+
+/** O primeiro parâmetro, na ordem dada, que traz um par de coordenadas. */
+function fromParams(params: URLSearchParams, ...names: string[]): Pair | null {
+  for (const name of names) {
+    const pair = pairOf(params.get(name));
+    if (pair) return pair;
+  }
+  return null;
+}
+
+function decodePath(path: string): string {
+  try {
+    return decodeURIComponent(path).replaceAll("+", " ");
+  } catch {
+    return path;
+  }
+}
+
+function fromGoogle(url: URL): Pair | null {
+  const path = decodePath(url.pathname);
+  // !3d!4d é o marcador do lugar; o @ é só o centro da tela, e vale por último.
+  const marker = [...path.matchAll(new RegExp(`!3d(${NUMBER})!4d(${NUMBER})`, "g"))].at(-1);
+  if (marker?.[1] && marker[2]) return [marker[1], marker[2]];
+  const fromQuery = fromParams(
+    url.searchParams,
+    "q",
+    "query",
+    "destination",
+    "daddr",
+    "ll",
+    "center",
+  );
+  if (fromQuery) return fromQuery;
+  // Em /maps/dir/origem/destino, o ponto é o último.
+  for (const segment of path.split("/").reverse()) {
+    const pair = pairOf(segment);
+    if (pair) return pair;
+  }
+  const center = path.match(new RegExp(`@(${NUMBER}),(${NUMBER})`));
+  return center?.[1] && center[2] ? [center[1], center[2]] : null;
+}
+
+function fromOpenStreetMap(url: URL): Pair | null {
+  const latitude = url.searchParams.get("mlat");
+  const longitude = url.searchParams.get("mlon");
+  if (latitude && longitude) return pairOf(`${latitude},${longitude}`);
+  const view = url.hash.match(new RegExp(String.raw`map=\d+(?:\.\d+)?/(${NUMBER})/(${NUMBER})`));
+  return view?.[1] && view[2] ? [view[1], view[2]] : null;
+}
+
+function fromBing(url: URL): Pair | null {
+  const point = url.searchParams.get("sp")?.match(new RegExp(`^point\\.(${NUMBER})_(${NUMBER})`));
+  if (point?.[1] && point[2]) return [point[1], point[2]];
+  return pairOf(url.searchParams.get("cp")?.replace("~", ","));
+}
+
+function isShortLink(host: string, path: string): boolean {
+  return (
+    ["maps.app.goo.gl", "goo.gl", "g.co", "bit.ly", "tinyurl.com"].includes(host) ||
+    (host === "maps.apple" && path.startsWith("/p/")) ||
+    (host === "waze.com" && path.startsWith("/ul/h")) ||
+    ((host === "osm.org" || host === "openstreetmap.org") && path.startsWith("/go/"))
+  );
+}
+
+function fromWebUrl(url: URL): Pair | null | "short" {
+  const host = url.hostname.toLowerCase().replace(/^www\./, "");
+  if (isShortLink(host, url.pathname)) return "short";
+  if (GOOGLE_HOST.test(host)) return fromGoogle(url);
+  if (host === "maps.apple.com" || host === "maps.apple") {
+    return fromParams(url.searchParams, "coordinate", "ll", "daddr", "q", "sll");
+  }
+  if (host === "openstreetmap.org" || host === "osm.org") return fromOpenStreetMap(url);
+  if (host === "waze.com" || host === "ul.waze.com") {
+    return fromParams(url.searchParams, "ll", "to", "latlng");
+  }
+  if (host === "bing.com") return fromBing(url);
+  return null;
+}
+
+/** `geo:lat,lon`; o Android usa `geo:0,0?q=lat,lon(rótulo)` para um marcador. */
+function fromGeo(link: string): Pair | null {
+  const [path = "", query = ""] = link.slice("geo:".length).split("?");
+  const marker = pairOf(new URLSearchParams(query).get("q"));
+  if (marker) return marker;
+  const pair = pairOf(path);
+  return pair && (Number(pair[0]) !== 0 || Number(pair[1]) !== 0) ? pair : null;
+}
+
+/** Até 6 casas, como a coluna guarda; null fora do limite. */
+function coordinate(value: string, limit: 90 | 180): string | null {
+  const rounded = Number(value)
+    .toFixed(6)
+    .replace(/\.?0+$/, "");
+  return parseCoordinate(rounded, limit);
+}
+
+export function parseMapLink(input: string): MapLinkResult {
+  const text = input.trim();
+  // O "compartilhar" dos aplicativos costuma mandar o nome do lugar antes do link.
+  const link =
+    text.match(/(?:https?:\/\/|geo:)\S+/i)?.[0] ??
+    (/^(?:www\.|maps\.)\S+$/i.test(text) ? `https://${text}` : "");
+  let found: Pair | null | "short" = null;
+  if (/^geo:/i.test(link)) {
+    found = fromGeo(link);
+  } else if (link) {
+    const url = URL.parse(link);
+    found = url ? fromWebUrl(url) : null;
+  } else {
+    found = pairOf(text, BARE);
+  }
+  if (found === "short") return { ok: false, reason: "short" };
+  const latitude = found ? coordinate(found[0], 90) : null;
+  const longitude = found ? coordinate(found[1], 180) : null;
+  if (latitude === null || longitude === null) return { ok: false, reason: "unknown" };
+  return { ok: true, latitude, longitude };
+}

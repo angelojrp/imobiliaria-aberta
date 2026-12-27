@@ -13,6 +13,7 @@ import {
   SEO_TITLE_MAX,
   TITLE_MAX,
 } from "../catalog/forms.js";
+import { parseMapLink } from "../catalog/map-link.js";
 import {
   ATTRIBUTE_VALUE_TYPE_LABELS,
   ATTRIBUTE_VALUE_TYPES,
@@ -34,6 +35,7 @@ import {
   PROPERTY_TYPE_LABELS,
   PROPERTY_TYPES,
   type PublicLocation,
+  parseCoordinate,
   RENT_CONDITIONS,
   SALE_CONDITIONS,
   SEASONAL_CONDITIONS,
@@ -481,6 +483,23 @@ export function MediaFields({
   );
 }
 
+/** O ponto que será salvo, em texto, para o corretor conferir antes e depois. */
+function FormPoint({ values }: { values: FormValues }): JSX.Element {
+  const link = values.mapLink?.trim() ? parseMapLink(values.mapLink) : undefined;
+  const latitude = link?.ok ? link.latitude : parseCoordinate(values.latitude ?? "", 90);
+  const longitude = link?.ok ? link.longitude : parseCoordinate(values.longitude ?? "", 180);
+  const point = latitude !== null && longitude !== null ? { latitude, longitude } : undefined;
+  return (
+    <p data-map-point hidden={!point}>
+      <span>{point ? `Ponto informado: ${latitude}, ${longitude}` : ""}</span>
+      {" · "}
+      <a href={point ? pointMapUrl(point) : MAP_WEB} target="_blank" rel="noopener noreferrer">
+        Conferir no mapa
+      </a>
+    </p>
+  );
+}
+
 /** Aba Localização: onde fica o imóvel e o que o anúncio pode mostrar. */
 export function LocationFields({
   values,
@@ -527,15 +546,24 @@ export function LocationFields({
           O site mostra só o que você escolher aqui. Os demais dados ficam guardados no painel.
         </small>
       </p>
-      <details
-        class="fold"
-        open={
-          filled(errors, ["latitude", "longitude"]) ||
-          (values.locationPrecision === "point" && Boolean(errors.locationPrecision)) ||
-          filled(values, ["latitude", "longitude"])
-        }
-      >
-        <summary>Ponto no mapa (opcional)</summary>
+      <Input
+        name="mapLink"
+        label="Cole o link do mapa (opcional)"
+        values={values}
+        errors={errors}
+        inputmode="url"
+        hint="Marque o imóvel no seu aplicativo de mapas e cole aqui o link ou o endereço geo:"
+      />
+      <FormPoint values={values} />
+      {/* assets/localizacao.js mostra o botão; sem ele, ficam o link e os campos. */}
+      <p data-locate hidden>
+        <button type="button" class="btn">
+          Usar onde estou
+        </button>{" "}
+        <small role="status" />
+      </p>
+      <details class="fold" open={filled(errors, ["latitude", "longitude"])}>
+        <summary>Digitar latitude e longitude</summary>
         <div class="form-grid two">
           <Input
             name="latitude"
