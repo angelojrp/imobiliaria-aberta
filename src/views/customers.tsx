@@ -48,7 +48,7 @@ export const RECORD_NAMES: Record<LinkKind, { this: string; label: string }> = {
  */
 export const ERASE_CUSTOMER: Confirmation = {
   title: "Apagar esta ficha de cliente?",
-  text: "Os dados da pessoa somem agora e não voltam, na ficha e em todos os contatos, visitas e demandas ligados a ela, inclusive os que você não vê. Os contatos e as visitas ficam só para as contagens, e as demandas são encerradas sem o nome.",
+  text: "Os dados da pessoa e o histórico, com as notas, somem agora e não voltam, na ficha e em todos os contatos, visitas e demandas ligados a ela, inclusive os que você não vê. Os contatos e as visitas ficam só para as contagens, e as demandas são encerradas sem o nome.",
   confirmLabel: "Apagar agora",
 };
 

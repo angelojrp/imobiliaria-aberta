@@ -9,6 +9,7 @@ import {
   neighborhoods,
   offerDailyStats,
   ownerLeads,
+  serviceHistory,
   teamMembers,
   users,
   visits,
@@ -283,12 +284,15 @@ export async function seedDemoPanel(db: Database, now: Date): Promise<void> {
   );
   await db.insert(customers).values([beatriz, marina]);
 
+  const arrivedAt = (item: SampleContact) => new Date(now.getTime() - item.ageHours * HOUR);
+  const repliedAt = (item: SampleContact) =>
+    new Date(Math.min(now.getTime(), arrivedAt(item).getTime() + 3 * HOUR));
   await db.insert(contacts).values(
     CONTACTS.map((item) => {
       const id = randomUUID();
       ids.set(item.key, id);
-      const createdAt = new Date(now.getTime() - item.ageHours * HOUR);
-      const updatedAt = new Date(Math.min(now.getTime(), createdAt.getTime() + 3 * HOUR));
+      const createdAt = arrivedAt(item);
+      const updatedAt = repliedAt(item);
       return {
         id,
         offerId: SAMPLE_OFFERS[item.offer].offerId,
@@ -308,10 +312,47 @@ export async function seedDemoPanel(db: Database, now: Date): Promise<void> {
         ...(contactTerm.months === null ? {} : { retentionMonths: contactTerm.months }),
         createdAt,
         updatedAt: item.status === "new" ? createdAt : updatedAt,
+        firstReturnAt: item.status === "new" ? null : updatedAt,
         closedAt: ENDED.includes(item.status) ? updatedAt : null,
       };
     }),
   );
+
+  // Histórico (#498): o retorno dos já respondidos e uma nota no contato e na ficha.
+  const entry = { note: null, authorUserId: broker };
+  await db.insert(serviceHistory).values([
+    ...CONTACTS.filter((item) => item.status !== "new").map((item) => ({
+      ...entry,
+      id: randomUUID(),
+      contactId: ids.get(item.key) ?? null,
+      kind: "messaged" as const,
+      authorUserId: item.member === ANA ? broker : owner,
+      createdAt: repliedAt(item),
+    })),
+    {
+      ...entry,
+      id: randomUUID(),
+      contactId: ids.get("julia") ?? null,
+      kind: "note" as const,
+      note: "Quer ver o apartamento de dia, por causa da luz.",
+      createdAt: new Date(now.getTime() - 20 * HOUR),
+    },
+    {
+      ...entry,
+      id: randomUUID(),
+      customerId: beatriz.id,
+      kind: "called" as const,
+      createdAt: new Date(now.getTime() - DAY),
+    },
+    {
+      ...entry,
+      id: randomUUID(),
+      customerId: beatriz.id,
+      kind: "note" as const,
+      note: "Pode visitar aos sábados de manhã.",
+      createdAt: new Date(now.getTime() - DAY + HOUR),
+    },
+  ]);
 
   // Pedido de proprietário que quer anunciar (#210), para o "Converter em imóvel".
   const leadId = randomUUID();
@@ -363,7 +404,7 @@ export async function seedDemoPanel(db: Database, now: Date): Promise<void> {
     status,
     feedback,
     createdByUserId: owner,
-    createdAt: new Date(now.getTime() - DAY),
+    createdAt: new Date(Math.min(now.getTime(), startsAt.getTime()) - DAY),
     updatedAt: new Date(now.getTime() - DAY),
   });
   await db

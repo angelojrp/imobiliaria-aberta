@@ -1,6 +1,6 @@
 # ADR-011 — Dados pessoais de interessados, inscritos em alertas, proprietários e clientes
 
-- **Status:** Aceito · emendado em 2026-12-07 pela issue #210 ([proprietário pelo site](#emenda--proprietário-pelo-site-210)), em 2026-12-10 pela issue #232 ([aviso de contato novo a quem atende](#emenda--aviso-de-contato-novo-a-quem-atende-232)), em 2026-12-26 pela issue #481 ([termos editáveis e prazos por variável de ambiente](#emenda--termos-editáveis-e-prazos-por-variável-de-ambiente-481), implementação no épico #485) e na mesma data pela issue #495 ([horário da visita escolhido no anúncio](#emenda--horário-da-visita-escolhido-no-anúncio-495)) e ainda na mesma data pela issue #486 ([ficha de cliente](#emenda--ficha-de-cliente-486), implementada na #487), em 2026-12-27 pela issue #488 ([contato registrado no painel](#emenda--contato-registrado-no-painel-488)) · regras de produto validadas nos protótipos da rodada de 02/12/2026; detalhes técnicos pelo agente autônomo na issue #165, a confirmar na revisão do PR
+- **Status:** Aceito · emendado em 2026-12-07 pela issue #210 ([proprietário pelo site](#emenda--proprietário-pelo-site-210)), em 2026-12-10 pela issue #232 ([aviso de contato novo a quem atende](#emenda--aviso-de-contato-novo-a-quem-atende-232)), em 2026-12-26 pela issue #481 ([termos editáveis e prazos por variável de ambiente](#emenda--termos-editáveis-e-prazos-por-variável-de-ambiente-481), implementação no épico #485) e na mesma data pela issue #495 ([horário da visita escolhido no anúncio](#emenda--horário-da-visita-escolhido-no-anúncio-495)) e ainda na mesma data pela issue #486 ([ficha de cliente](#emenda--ficha-de-cliente-486), implementada na #487), em 2026-12-27 pela issue #488 ([contato registrado no painel](#emenda--contato-registrado-no-painel-488)) e na mesma data pela issue #498 ([histórico do atendimento](#emenda--histórico-do-atendimento-498)) · regras de produto validadas nos protótipos da rodada de 02/12/2026; detalhes técnicos pelo agente autônomo na issue #165, a confirmar na revisão do PR
 - **Data:** 2026-12-02
 - **Deciders:** mantenedor (angelojrp), na validação dos protótipos P06, P07, P13, P19, P20 e P23; redação e detalhes técnicos pelo agente autônomo na issue #165. Na emenda de 2026-12-26, o mantenedor decidiu as regras, e o agente autônomo escreveu os detalhes nas issues #481 e #486, a confirmar na revisão do PR
 - **Escopo:** backend
@@ -51,6 +51,8 @@ A coluna da base legal descreve o que o texto inicial do projeto declara. Quem i
 | Proprietário | nome, telefone, e-mail, observações; autorização de venda: tipo (exclusiva ou não), início, validade, comissão combinada e o aviso de vencimento | captar e anunciar o imóvel e cumprir a autorização de venda | **execução de contrato** ou de procedimentos preliminares a pedido do titular (inciso V) |
 | Cliente ([#486](#emenda--ficha-de-cliente-486)) | nome, telefone com DDD, e-mail (opcional), observações, corretor responsável, versão do termo, prazo em meses, dia em que a pessoa concordou e quem registrou; a última interação é calculada pelos registros ligados; as preferências de busca ficam nas demandas ligadas ([ADR-013](adr-013-demandas-de-compra-ou-aluguel.md)) | continuar o atendimento de quem procura um imóvel, além de um anúncio | **consentimento** (inciso I), dado ao corretor e registrado por ele |
 
+O contato, dos três tipos, e a ficha de cliente guardam também as notas e os retornos de quem atende, como dados do atendimento, com a finalidade, a base e o prazo do registro a que pertencem ([#498](#emenda--histórico-do-atendimento-498)).
+
 Regras comuns:
 
 - **Mínimo necessário.** Nada além da tabela. O sistema não pede nem guarda CPF, RG, dados bancários, data de nascimento, endereço do interessado nem dado sensível (art. 5º, II). Campo de texto livre (mensagem, observações) leva a orientação "Não anote documentos, dados bancários nem informações de saúde, religião ou política".
@@ -69,10 +71,11 @@ Regras comuns:
 | Alertas | todos | todos | nenhum (o alerta não é de um imóvel) | **nunca** |
 | Proprietário e autorização | todos | todos | os de imóveis que ele mantém (`canManageProperty`) | **nunca** |
 | Fichas de cliente ([#486](#emenda--ficha-de-cliente-486)) | todas | todas | só as que têm ele como responsável | **nunca** |
+| Histórico do atendimento ([#498](#emenda--histórico-do-atendimento-498)) | todo | todo | o dos contatos e das fichas que ele vê | **nunca** |
 
 - A checagem é no servidor e falha fechado, como a do catálogo: para o corretor, o registro alheio, o inexistente e o id malformado respondem o mesmo 404.
 - "Nunca" vale para toda resposta sem login: páginas do site, busca, `sitemap.xml`, dados estruturados e Open Graph (#152), feed do marketplace ([ADR-004](adr-004-conexao-com-o-marketplace.md)), feed dos portais (#174), ficha A4 e QR Code (#155), estatísticas (#154) e o relatório ao proprietário (#177). Esses canais só podem levar **contagens** (por exemplo, "4 visitas no mês"), nunca nome, telefone ou e-mail de interessado.
-- Os dados de terceiros ficam em **tabelas próprias**, nunca em colunas de `properties` ou `offers`: `contacts`, `owner_leads` (1:1 com o contato, #210), `visits`, `search_alerts`, `property_owners` (1:1 com o imóvel) e `customers` (#486). As consultas públicas de `src/catalog/catalog.ts` não as leem, e nenhuma consulta pública junta com elas. A única exceção são os horários livres do anúncio, na [emenda #495](#emenda--horário-da-visita-escolhido-no-anúncio-495).
+- Os dados de terceiros ficam em **tabelas próprias**, nunca em colunas de `properties` ou `offers`: `contacts`, `owner_leads` (1:1 com o contato, #210), `visits`, `search_alerts`, `property_owners` (1:1 com o imóvel), `customers` (#486) e `service_history` (#498). As consultas públicas de `src/catalog/catalog.ts` não as leem, e nenhuma consulta pública junta com elas. A única exceção são os horários livres do anúncio, na [emenda #495](#emenda--horário-da-visita-escolhido-no-anúncio-495).
 - A exportação de portabilidade para o próprio dono (MVP, P1) é outra decisão: o [ADR-012](adr-012-exportacao-e-importacao-dos-dados.md#4-o-que-vai-e-o-que-fica) deixa esses dados de fora do pacote.
 
 ### 3. Prazo de guarda
@@ -89,6 +92,7 @@ Regras comuns:
 | Proprietário | enquanto o imóvel existir no painel | apagado pelo botão "Apagar dados do proprietário" a qualquer momento |
 | Ficha de cliente ([#486](#emenda--ficha-de-cliente-486)) | **24 meses depois da última interação** | ficha apagada; contatos e visitas ligados perdem a identificação (item 5) |
 | Contato e visita ligados a uma ficha | o da ficha, enquanto a ligação existir | o mesmo da ficha |
+| Notas, retornos e demais linhas do histórico ([#498](#emenda--histórico-do-atendimento-498)) | o do contato ou da ficha a que pertencem | linhas apagadas |
 
 - *Revisto em 2026-12-26.* A regra original dizia: "O prazo é fixo no código, não é configurável: o texto do consentimento promete um prazo, e um prazo maior exigiria outra base legal." Os 6 meses da tabela passam a ser o padrão de uma variável de ambiente; os demais prazos continuam fixos ([emenda, §4](#4-prazos-de-guarda)).
 - **Limpeza sem depender de cron.** Uma função idempotente aplica todos os prazos. Ela roda na inicialização e, depois, no máximo uma vez por hora, disparada por uma requisição qualquer, sem atrasar a resposta. Quando a tarefa agendada da #156 existir, ela só chama a mesma função. Além disso, **toda consulta** do painel já esconde o que passou do prazo, então um site sem visitas por dias não mostra dado vencido.
@@ -116,8 +120,9 @@ Regras dos links por e-mail:
 Apagar um contato **anonimiza a linha** numa transação:
 
 - apaga nome, telefone, e-mail, mensagem e qualquer texto livre sobre o interessado (observações das etapas, registro de retorno da visita);
+- apaga o histórico do atendimento, com as notas e os retornos (#498);
 - apaga o nome nas visitas ligadas e o nome avulso de visitas sem contato;
-- mantém, sem identificação: oferta, corretor atribuído, tipo do pedido, origem da visita, como chegou, portal e quem registrou (#488), etapa, motivo da perda, dia de chegada e dia de encerramento; e, nas visitas, dia, hora, imóvel, corretor e situação.
+- mantém, sem identificação: oferta, corretor atribuído, tipo do pedido, origem da visita, como chegou, portal e quem registrou (#488), etapa, motivo da perda, dia de chegada, dia do primeiro retorno (#498) e dia de encerramento; e, nas visitas, dia, hora, imóvel, corretor e situação.
 
 Com isso, o resumo do mês das etapas (P20), a contagem do rodízio (P17), as estatísticas (P05) e o relatório ao proprietário (P16) continuam certos, e o painel mostra "Contato apagado" no lugar do nome. A linha anonimizada não volta a ser contato: não aparece nas listas de atendimento, só nas contagens.
 
@@ -344,7 +349,7 @@ O mantenedor decidiu em 26/12/2026:
 - O prazo é de 24 meses sem interação, por variável de ambiente, com 24 como padrão.
 - A ficha tem um termo próprio, que o dono edita como os demais.
 
-> **Situação:** implementada na #487, com o termo `customer-v1`, a variável `CUSTOMER_RETENTION_MONTHS` e a seção "Ficha de cliente" em `/privacidade` (`privacy-v4`). As notas e as tarefas vêm na #489.
+> **Situação:** implementada na #487, com o termo `customer-v1`, a variável `CUSTOMER_RETENTION_MONTHS` e a seção "Ficha de cliente" em `/privacidade` (`privacy-v4`). As notas e os retornos vieram na [#498](#emenda--histórico-do-atendimento-498), e as tarefas vêm na #499.
 
 ### O que a ficha guarda
 
@@ -372,7 +377,7 @@ A conta começa na **última interação**, que é a data mais recente entre:
 | Contato novo ligado à ficha, do site ou registrado no painel | a da chegada do contato |
 | Visita ligada, que não foi cancelada | o dia da visita, mesmo no futuro |
 | Demanda ligada, criada ou reaberta | a da criação ou da reabertura |
-| Nota ou retorno registrado por quem atende (#489) | a do registro |
+| Nota ou retorno registrado por quem atende, na ficha ou num contato ligado (#498) | a do registro |
 | Mudança de etapa feita por uma pessoa | a da mudança |
 
 - **Não conta:** abrir a ficha, corrigir um dado, trocar o responsável, publicar um termo, nem o que o sistema faz sozinho (avisos, encerramento por prazo).
@@ -399,7 +404,7 @@ A conta começa na **última interação**, que é a data mais recente entre:
 
 A ficha é **apagada**, e não anonimizada, porque nenhuma contagem depende dela. O efeito é o mesmo no fim do prazo e a pedido, numa transação:
 
-- a linha da ficha é removida, com as notas e o texto das tarefas dela (#489);
+- a linha da ficha é removida, com as notas (#498) e o texto das tarefas dela (#499);
 - os contatos e as visitas ligados perdem a identificação pela regra do item 5 e continuam nas contagens. O contato ainda aberto é encerrado como perdido, motivo "sem retorno";
 - as demandas ligadas perdem nome, contato e observações e são encerradas. Os critérios, sem identificação, ficam só para consulta: a demanda não é mais editada, reaberta nem ligada a outra ficha, e um formulário aberto antes não traz os dados de volta (#487).
 
@@ -412,6 +417,25 @@ Os caminhos são:
 "Apagar agora" num contato ligado apaga só aquele contato. A ficha continua.
 
 **Trade-offs:** a prova da concordância é a declaração de quem atende, mais fraca que uma caixa marcada pelo titular. O nome e o telefone de quem virou cliente ficam por mais tempo no site. Quem apaga pelo link do e-mail leva junto o histórico que o corretor montou.
+
+---
+
+## Emenda — Histórico do atendimento (#498)
+
+O contato e a ficha guardavam só a situação de hoje. Quem recebia um contato de outra pessoa não sabia o que já tinha sido dito, e o site não sabia quando alguém retornou. As duas telas ganham o **"Histórico"**: uma linha do tempo, do mais recente ao mais antigo, com o que o site registra sozinho e o que a pessoa anota.
+
+- **O que é guardado:** na tabela `service_history`, cada linha pertence a um contato **ou** a uma ficha e tem o tipo, a hora e quem registrou. Os tipos são a nota (texto livre, até 1.000 caracteres), o retorno ("Liguei", "Mandei mensagem" ou "Não atendeu"), a mudança de etapa, com o motivo da perda, e a troca de responsável.
+- **O que não é repetido:** o pedido, a visita, a demanda e a criação da ficha são lidos dos próprios registros quando a tela abre. Assim, uma visita apagada ou alheia não deixa cópia no histórico. O contato antigo, sem nenhuma linha, mostra a chegada, as visitas e a última mudança de etapa que o site conhece.
+- **As notas são dados do atendimento.** Têm a finalidade, a base e o prazo do registro a que pertencem, e a tela mostra a orientação de texto livre do item 1. Nenhum termo de consentimento muda. A página `/privacidade` passa a citar as anotações e as datas de retorno nos três tipos de pedido (`privacy-v5`, migração 0059); a seção da ficha já citava as anotações.
+- **Exclusão:** as linhas somem com o registro. A ficha as leva em cascata, e a anonimização do contato as apaga na mesma transação, em qualquer caminho: "Apagar agora", "Apagar meus dados", "Converter em imóvel" e a limpeza por prazo.
+- **Quem vê:** quem vê o contato vê o histórico dele, e quem vê a ficha vê o dela. Na ficha, as linhas de um contato, de uma visita ou de uma demanda ligados só aparecem para quem já podia ver esse registro. A nota da ficha não aparece no contato.
+- **Corrigir:** quem registrou, o dono e o assistente apagam uma nota ou um retorno, com confirmação. Não há edição. As linhas do sistema não se apagam uma a uma.
+- **Primeiro retorno:** o contato guarda a hora do primeiro retorno registrado (`first_return_at`), para medir o tempo de resposta. "Não atendeu" conta, porque é uma tentativa. Quando o contato é apagado, sobra só o dia.
+- **Etapa:** "Liguei" e "Mandei mensagem" tiram o contato de Novo, como o botão "Responder no WhatsApp", que passa a registrar "Mandei mensagem". "Desfazer" retira esse registro. "Não atendeu" não muda a etapa.
+- **Contato parado (#490):** os dias contam do último retorno registrado no contato. Sem nenhum, contam da última alteração, como antes. Nota e mudança de etapa não são retorno. O retorno registrado na ficha não muda a marca dos contatos ligados, porque não diz de qual deles se tratou.
+- **Prazo:** nota e retorno contam como [interação](#prazo-e-interação) da ficha, na data em que foram registrados. No contato sem ficha, contam como alteração: o contato aberto não vence como esquecido, e o encerrado mantém o prazo contado do encerramento. Apagar o contato guarda na ficha só o dia da última nota ou retorno.
+
+**Trade-offs:** o texto livre pode receber um dado que não devia estar ali, e só a orientação da tela evita isso. Quem perde o acesso ao contato perde também as notas que escreveu nele. Converter um pedido de proprietário em imóvel apaga o histórico, porque o cadastro do proprietário tem outra finalidade; a tela avisa antes.
 
 ---
 
@@ -443,7 +467,7 @@ As alternativas H a L são da emenda de 2026-12-26 (#481).
 
 ### L — Apagar na hora o que vence com a redução — *rejeitada porque* um valor digitado errado, ou esquecido numa mudança de hospedagem, apagaria atendimentos sem chance de correção.
 
-As alternativas M a P são da [emenda da #486](#emenda--ficha-de-cliente-486).
+As alternativas M a P são da [emenda da #486](#emenda--ficha-de-cliente-486), e a Q, da [emenda da #498](#emenda--histórico-do-atendimento-498).
 
 ### M — Criar a ficha sozinha a partir do pedido do site — *rejeitada porque* o formulário pede autorização só para o contato sobre aquele imóvel, com o prazo dele. Guardar por mais tempo e para outro fim pede uma concordância nova, depois de uma conversa.
 
@@ -452,6 +476,8 @@ As alternativas M a P são da [emenda da #486](#emenda--ficha-de-cliente-486).
 ### O — Usar `CONTACT_RETENTION_MONTHS` também na ficha — *rejeitada porque* o texto do formulário promete esse prazo a quem só pediu uma informação. Aumentá-lo por causa das fichas guardaria todos os pedidos por mais tempo.
 
 ### P — Pedir a confirmação da pessoa por um link — *rejeitada por ora porque* o e-mail é opcional, muitos clientes só têm WhatsApp, e a ficha ficaria parada à espera do clique. Pode voltar se o piloto mostrar que a declaração do corretor não basta.
+
+### Q — Gravar todos os fatos no histórico, inclusive o pedido e a visita — *rejeitada porque* a cópia ficaria para trás quando a visita fosse remarcada, cancelada ou apagada, e mostraria uma visita a quem não pode vê-la. Os contatos antigos também precisariam de uma carga inicial.
 
 ---
 
@@ -495,7 +521,8 @@ As alternativas M a P são da [emenda da #486](#emenda--ficha-de-cliente-486).
 | #484 | tela "Termos e privacidade", só para o dono ([emenda, §2](#2-textos-cobertos)) |
 | #487 | tabela `customers`, termo `customer`, `CUSTOMER_RETENTION_MONTHS`, ligação com contatos, visitas e demandas, seção `{#cliente}` em `/privacidade` e teste-sentinela ([emenda](#emenda--ficha-de-cliente-486)) |
 | #488 | "Novo contato" no painel, colunas `channel`, `destination_id` e `registered_by_user_id` em `contacts`, seção `{#contato-registrado}` em `/privacidade` e teste-sentinela ([emenda](#emenda--contato-registrado-no-painel-488)) |
-| #489 | notas, retornos e tarefas, apagados com a ficha ou o contato, e a interação que eles contam ([emenda](#emenda--ficha-de-cliente-486)) |
+| #498 | tabela `service_history`, coluna `contacts.first_return_at`, linha do tempo no contato e na ficha, `privacy-v5` e teste-sentinela ([emenda](#emenda--histórico-do-atendimento-498)) |
+| #499 | tarefas do atendimento, apagadas com a ficha ou o contato |
 
 A #482 e a #483 são independentes. A que entrar primeiro preenche `{prazo}` com o valor que existir (a constante ou a variável), e a segunda liga as duas partes. A #484 vem depois delas.
 

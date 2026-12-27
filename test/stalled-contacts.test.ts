@@ -63,14 +63,20 @@ describe("prazo do contato parado (#490)", () => {
   const since = (days: number) => new Date(now.getTime() - days * DAY);
 
   it("marca o contato aberto a partir do prazo, em dias inteiros", () => {
-    expect(stalledFor({ status: "talking", updatedAt: since(1.9) }, now, 2)).toBeNull();
-    expect(stalledFor({ status: "talking", updatedAt: since(2) }, now, 2)).toBe(2);
-    expect(stalledFor({ status: "new", updatedAt: since(5.5) }, now, 2)).toBe(5);
+    expect(
+      stalledFor({ status: "talking", updatedAt: since(1.9), lastReturnAt: null }, now, 2),
+    ).toBeNull();
+    expect(stalledFor({ status: "talking", updatedAt: since(2), lastReturnAt: null }, now, 2)).toBe(
+      2,
+    );
+    expect(stalledFor({ status: "new", updatedAt: since(5.5), lastReturnAt: null }, now, 2)).toBe(
+      5,
+    );
   });
 
   it("nunca marca o contato fechado ou perdido", () => {
     for (const status of ["closed", "lost"] as ContactStatus[]) {
-      expect(stalledFor({ status, updatedAt: since(30) }, now, 2)).toBeNull();
+      expect(stalledFor({ status, updatedAt: since(30), lastReturnAt: null }, now, 2)).toBeNull();
     }
   });
 

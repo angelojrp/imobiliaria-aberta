@@ -14,6 +14,7 @@ import { lockIntake } from "../contacts/distribution.js";
 import type { Database } from "../db/client.js";
 import { contacts, customers, demands, teamMembers, users, visits } from "../db/schema.js";
 import { findDemand } from "../demands/demands.js";
+import { insertEntry } from "../history/entries.js";
 import { readRetention } from "../retention/settings.js";
 import { normalizeEmail, normalizeWhatsapp } from "../site/settings.js";
 import type { Transaction } from "../site/team.js";
@@ -490,14 +491,28 @@ export async function reassignCustomer(
   id: string,
   memberId: string | null,
   now: Date,
+  authorUserId: string | null = null,
 ): Promise<"changed" | "invalid-member" | "not-found"> {
   return db.transaction(async (tx) => {
     if (memberId !== null && !(await lockMember(tx, memberId))) return "invalid-member";
     if (!(await lockCustomer(tx, id))) return "not-found";
+    const [current] = await tx
+      .select({ memberId: customers.assignedMemberId })
+      .from(customers)
+      .where(eq(customers.id, id))
+      .limit(1);
+    if (current?.memberId === memberId) return "changed";
     await tx
       .update(customers)
       .set({ assignedMemberId: memberId, updatedAt: now })
       .where(eq(customers.id, id));
+    await insertEntry(
+      tx,
+      { customerId: id },
+      memberId === null ? { kind: "unassigned" } : { kind: "assigned", memberId },
+      authorUserId,
+      now,
+    );
     return "changed";
   });
 }
@@ -505,10 +520,10 @@ export async function reassignCustomer(
 // ── Exclusão e prazo ────────────────────────────────────────────────────────
 
 /**
- * Apaga a ficha e o que identifica a pessoa nos registros ligados, tudo na mesma
- * transação (ADR-011): o contato e a visita ficam só para as contagens, e a demanda
- * perde o nome, o contato e as observações, é encerrada e fica só para consulta. Com
- * `onlyExpired`, confere de novo o prazo depois da trava: um atendimento de última
+ * Apaga a ficha, com o histórico dela (#498, em cascata), e o que identifica a pessoa
+ * nos registros ligados, tudo na mesma transação (ADR-011): o contato e a visita ficam
+ * só para as contagens, e a demanda perde o nome, o contato e as observações, é
+ * encerrada e fica só para consulta. Com `onlyExpired`, confere de novo o prazo depois da trava: um atendimento de última
  * hora salva a ficha.
  */
 export async function eraseCustomer(

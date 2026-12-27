@@ -363,8 +363,9 @@ export function StalledDaysSection({
   return (
     <Section title="Contatos parados" id="contatos-parados">
       <p class="small t2">
-        Passado o prazo sem alteração, o contato em atendimento ganha a marca "Parado há N dias" e
-        entra nas pendências do Início e no resumo semanal. Ninguém é redistribuído sozinho.
+        Passado o prazo desde o último retorno registrado, o contato em atendimento ganha a marca
+        "Parado há N dias". Sem nenhum retorno, vale a última alteração do contato. Ele também entra
+        nas pendências do Início e no resumo semanal. Ninguém é redistribuído sozinho.
       </p>
       <form method="post" action="/painel/pendencias/contatos-parados" class="pn-form">
         <CsrfField token={csrf} />

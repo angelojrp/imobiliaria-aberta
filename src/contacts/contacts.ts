@@ -43,6 +43,12 @@ import {
   visits,
 } from "../db/schema.js";
 import { destinationName } from "../destinations/names.js";
+import {
+  eraseContactEntries,
+  insertEntry,
+  lastPersonEntry,
+  lastReturnAt,
+} from "../history/entries.js";
 import { staleBefore } from "../pending/model.js";
 import { RETENTION } from "../retention/model.js";
 import { recordMonths, retentionCutoff, retentionInForce } from "../retention/settings.js";
@@ -418,8 +424,14 @@ export interface ContactSummary {
   /** Motivo da perda; só com a etapa "Perdido". */
   lostReason: LostReason | null;
   createdAt: Date;
-  /** Última alteração do contato: base do "Parado há N dias" (#490). */
+  /** Última alteração do contato. */
   updatedAt: Date;
+  /** Último retorno registrado (#498): base do "Parado há N dias"; null sem nenhum. */
+  lastReturnAt: Date | null;
+  /** Última mudança de etapa feita por uma pessoa; null se não há registro dela. */
+  stageChangedAt: Date | null;
+  /** Como chegou (#488). */
+  channel: ContactChannel;
   /** Imóvel do anúncio; null no pedido do proprietário (#210). */
   propertyId: string | null;
   /** Título do imóvel ou, no pedido do proprietário, o imóvel descrito ("Casa · Centro, ..."). */
@@ -449,8 +461,6 @@ export interface ContactDetail extends ContactSummary {
   message: string | null;
   /** Origem da visita ao site; null no contato registrado no painel (#488). */
   origin: string | null;
-  /** Como chegou (#488). */
-  channel: ContactChannel;
   /** Nome do destino de divulgação, com o canal "portal"; null: não informado. */
   destinationName: string | null;
   /** Quem registrou no painel; null no pedido do site ou sem o acesso da pessoa. */
@@ -478,6 +488,9 @@ const summaryColumns = {
   lostReason: contacts.lostReason,
   createdAt: contacts.createdAt,
   updatedAt: contacts.updatedAt,
+  lastReturnAt: lastReturnAt(),
+  stageChangedAt: contacts.stageChangedAt,
+  channel: contacts.channel,
   propertyId: properties.id,
   propertyTitle: properties.title,
   responsibleName: teamMembers.name,
@@ -585,6 +598,9 @@ function toSummary(row: SummaryRow, actor: CatalogActor): ContactSummary {
     lostReason: row.lostReason,
     createdAt: row.createdAt,
     updatedAt: row.updatedAt,
+    lastReturnAt: row.lastReturnAt,
+    stageChangedAt: row.stageChangedAt,
+    channel: row.channel,
     propertyId: row.propertyId,
     propertyTitle: row.propertyTitle ?? (lead ? leadTitle(lead) : ""),
     lead,
@@ -746,9 +762,9 @@ export async function listWaitingContacts(
 }
 
 /**
- * Contatos já respondidos que o ator vê e estão parados há `days` dias ou mais
- * (#490), do mais esquecido para o mais recente: a pendência do Início e a
- * contagem do resumo semanal. A mesma regra de stalledFor, em SQL. O contato
+ * Contatos já respondidos que o ator vê e estão parados há `days` dias ou mais (#490),
+ * desde o último retorno ou, sem nenhum, desde a última alteração, do mais esquecido
+ * para o mais recente: a pendência do Início e a contagem do resumo semanal. A mesma regra de stalledFor, em SQL. O contato
  * novo fica de fora: já está em "Contatos sem resposta".
  */
 export async function listStalledContacts(
@@ -757,15 +773,17 @@ export async function listStalledContacts(
   now: Date,
   days: number,
 ): Promise<ContactSummary[]> {
+  const since = sql`coalesce(${lastReturnAt()}, ${contacts.updatedAt})`;
+  const limit = sql.param(staleBefore(now, days), contacts.updatedAt);
   const rows = (await baseQuery(db, summaryColumns)
     .where(
       and(
         visibleTo(actor, now),
         notInArray(contacts.status, ["new", ...ENDED_STATUSES]),
-        lte(contacts.updatedAt, staleBefore(now, days)),
+        lte(since, limit),
       ),
     )
-    .orderBy(asc(contacts.updatedAt), asc(contacts.id))) as unknown as SummaryRow[];
+    .orderBy(asc(since), asc(contacts.id))) as unknown as SummaryRow[];
   return rows.map((row) => toSummary(row, actor));
 }
 
@@ -784,6 +802,7 @@ export async function reassignContact(
   id: string,
   memberId: string,
   now: Date = new Date(),
+  authorUserId: string | null = null,
 ): Promise<ReassignResult> {
   return db.transaction(async (tx) => {
     const [member] = await tx
@@ -806,6 +825,13 @@ export async function reassignContact(
       .update(contacts)
       .set({ assignedMemberId: member.id, updatedAt: now })
       .where(eq(contacts.id, id));
+    await insertEntry(
+      tx,
+      { contactId: id },
+      { kind: "assigned", memberId: member.id },
+      authorUserId,
+      now,
+    );
     return "changed";
   });
 }
@@ -1067,7 +1093,6 @@ export async function findContact(
     period: contacts.period,
     message: contacts.message,
     origin: contacts.origin,
-    channel: contacts.channel,
     destinationId: contacts.destinationId,
     registeredByUserId: contacts.registeredByUserId,
     assignedMemberId: contacts.assignedMemberId,
@@ -1084,7 +1109,6 @@ export async function findContact(
     period: ContactPeriod | null;
     message: string | null;
     origin: string | null;
-    channel: ContactChannel;
     destinationId: string | null;
     registeredByUserId: string | null;
     assignedMemberId: string | null;
@@ -1095,7 +1119,7 @@ export async function findContact(
     promisedMonths: number;
   })[];
   if (!row || row.name === null || row.phone === null) return null;
-  const { phone, email, period, message, origin, channel, assignedMemberId, retentionMonths } = row;
+  const { phone, email, period, message, origin, assignedMemberId, retentionMonths } = row;
   const [detail] = await withNextVisits(db, [toSummary(row, actor)], now);
   if (!detail) return null;
   const consent =
@@ -1116,7 +1140,6 @@ export async function findContact(
     period,
     message,
     origin,
-    channel,
     destinationName: row.destinationId ? await destinationName(db, row.destinationId) : null,
     registeredByName: registeredBy?.name ?? null,
     assignedMemberId,
@@ -1165,7 +1188,7 @@ export type StageResult =
  * (fechado ou perdido) marca o início do prazo de guarda; reabrir o limpa, junto
  * com o motivo. "Perdido" exige um dos motivos ativos: sem ele, nada muda. O
  * motivo de outra etapa é descartado. Com `from`, só muda o contato que ainda
- * está nessa etapa.
+ * está nessa etapa. A mudança entra no histórico (#498), com quem a fez.
  */
 export async function setContactStage(
   db: Database,
@@ -1174,40 +1197,63 @@ export async function setContactStage(
   lostReason: string | null,
   now: Date = new Date(),
   from?: ContactStatus,
+  authorUserId: string | null = null,
 ): Promise<StageResult> {
-  return db.transaction(async (tx) => {
-    const current = await lockContactStage(tx, id);
-    if (!current) return "not-found";
-    if (from && current.status !== from) return "unchanged";
-    const config = await readContactConfig(tx);
-    // A etapa e o motivo em que o contato já está valem mesmo desativados.
-    const stage = funnelStages(config, current.funnel).find(
-      ({ code, active }) => code === status && (active || code === current.status),
-    );
-    if (!stage) return "unknown-stage";
-    let reason: LostReason | null = null;
-    if (stage.code === "lost") {
-      reason =
-        config.reasons.find(
-          ({ code, active }) => code === lostReason && (active || code === current.lostReason),
-        )?.code ?? null;
-      if (!reason) return "reason-required";
-    }
-    if (current.status === stage.code && current.lostReason === reason) return "unchanged";
-    const ended = ENDED_STATUSES.includes(stage.code);
-    const sameStage = current.status === stage.code;
-    await tx
-      .update(contacts)
-      .set({
-        status: stage.code,
-        lostReason: reason,
-        updatedAt: now,
-        // Corrigir só o motivo não é mudança de etapa: o prazo não recomeça, nem o da ficha (#487).
-        ...(sameStage ? {} : { closedAt: ended ? now : null, stageChangedAt: now }),
-      })
-      .where(eq(contacts.id, id));
-    return "changed";
-  });
+  return db.transaction((tx) =>
+    setContactStageIn(tx, id, status, lostReason, { now, from, authorUserId }),
+  );
+}
+
+/** setContactStage dentro de uma transação já aberta. */
+export async function setContactStageIn(
+  tx: Transaction,
+  id: string,
+  status: string,
+  lostReason: string | null,
+  {
+    now,
+    from,
+    authorUserId,
+  }: { now: Date; from?: ContactStatus | undefined; authorUserId: string | null },
+): Promise<StageResult> {
+  const current = await lockContactStage(tx, id);
+  if (!current) return "not-found";
+  if (from && current.status !== from) return "unchanged";
+  const config = await readContactConfig(tx);
+  // A etapa e o motivo em que o contato já está valem mesmo desativados.
+  const stage = funnelStages(config, current.funnel).find(
+    ({ code, active }) => code === status && (active || code === current.status),
+  );
+  if (!stage) return "unknown-stage";
+  let reason: LostReason | null = null;
+  if (stage.code === "lost") {
+    reason =
+      config.reasons.find(
+        ({ code, active }) => code === lostReason && (active || code === current.lostReason),
+      )?.code ?? null;
+    if (!reason) return "reason-required";
+  }
+  if (current.status === stage.code && current.lostReason === reason) return "unchanged";
+  const ended = ENDED_STATUSES.includes(stage.code);
+  const sameStage = current.status === stage.code;
+  await tx
+    .update(contacts)
+    .set({
+      status: stage.code,
+      lostReason: reason,
+      updatedAt: now,
+      // Corrigir só o motivo não é mudança de etapa: o prazo não recomeça, nem o da ficha (#487).
+      ...(sameStage ? {} : { closedAt: ended ? now : null, stageChangedAt: now }),
+    })
+    .where(eq(contacts.id, id));
+  await insertEntry(
+    tx,
+    { contactId: id },
+    { kind: "stage", stage: stage.code, lostReason: reason },
+    authorUserId,
+    now,
+  );
+  return "changed";
 }
 
 /**
@@ -1217,6 +1263,7 @@ export async function setContactStage(
  * retorno". Ficam a oferta, o tipo, o período, a origem, como chegou, quem
  * registrou e os dias de chegada e de encerramento.
  * Nas visitas ligadas (#169), some o retorno; o nome delas já vem do contato.
+ * O histórico do contato (#498), com as notas, sai inteiro; do primeiro retorno fica o dia.
  * No pedido do proprietário (#210), sai a linha com o imóvel descrito.
  * A linha também deixa de apontar para a ficha de cliente (#487), que a
  * identificaria de novo; a ficha guarda só o dia da interação.
@@ -1233,6 +1280,7 @@ export async function anonymizeIn(tx: Transaction, ids: string[], now: Date): Pr
       createdAt: contacts.createdAt,
       consentAt: contacts.consentAt,
       closedAt: contacts.closedAt,
+      firstReturnAt: contacts.firstReturnAt,
       status: contacts.status,
       lostReason: contacts.lostReason,
       customerId: contacts.customerId,
@@ -1249,7 +1297,12 @@ export async function anonymizeIn(tx: Transaction, ids: string[], now: Date): Pr
         .select({ last: max(visits.startsAt) })
         .from(visits)
         .where(and(eq(visits.contactId, row.id), ne(visits.status, "canceled")));
-      await keepInteraction(tx, row.customerId, visit?.last ?? null);
+      await keepInteraction(
+        tx,
+        row.customerId,
+        visit?.last ?? null,
+        await lastPersonEntry(tx, row.id),
+      );
     }
     await tx
       .update(contacts)
@@ -1267,11 +1320,16 @@ export async function anonymizeIn(tx: Transaction, ids: string[], now: Date): Pr
         createdAt: dayOf(row.createdAt),
         consentAt: row.consentAt ? dayOf(row.consentAt) : null,
         closedAt: row.closedAt ? dayOf(row.closedAt) : day,
+        firstReturnAt: row.firstReturnAt ? dayOf(row.firstReturnAt) : null,
         updatedAt: day,
         anonymizedAt: day,
       })
       .where(eq(contacts.id, row.id));
   }
+  await eraseContactEntries(
+    tx,
+    rows.map((row) => row.id),
+  );
   if (rows.length > 0) {
     await tx.delete(ownerLeads).where(
       inArray(

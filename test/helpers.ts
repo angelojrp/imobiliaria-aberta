@@ -33,6 +33,7 @@ import {
   propertyPhotos,
   propertySelections,
   searchAlerts,
+  serviceHistory,
   sessions,
   teamMembers,
   users,
@@ -296,7 +297,7 @@ export async function seedNeighborhood(
 
 /**
  * Teste-sentinela do ADR-011 (§8): grava um contato, a ficha de cliente dele
- * (#487), com uma visita e uma demanda, e o proprietário de um imóvel com textos
+ * (#487), com uma visita, uma demanda e o histórico dos dois (#498), e o proprietário de um imóvel com textos
  * marcados por `marker`, para conferir que uma resposta pública não os leva.
  * Telefone de todos: 5511987654321.
  */
@@ -342,8 +343,9 @@ export async function seedThirdPartyData(
     createdAt: now,
     updatedAt: now,
   });
+  const contactId = randomUUID();
   await db.insert(contacts).values({
-    id: randomUUID(),
+    id: contactId,
     customerId,
     offerId: ids.offerId,
     kind: "visit",
@@ -359,6 +361,10 @@ export async function seedThirdPartyData(
     createdAt: now,
     updatedAt: now,
   });
+  await db.insert(serviceHistory).values([
+    { id: randomUUID(), contactId, kind: "note", note: `Nota ${marker}`, createdAt: now },
+    { id: randomUUID(), customerId, kind: "note", note: `Nota da ficha ${marker}`, createdAt: now },
+  ]);
   await db.insert(propertyOwners).values({
     propertyId: ids.propertyId,
     name: `Proprietário ${marker}`,

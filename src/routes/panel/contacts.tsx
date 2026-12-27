@@ -68,6 +68,7 @@ import { readStalledDays } from "../../contacts/stalled.js";
 import { loadCustomerLink } from "../../customers/customers.js";
 import type { Database } from "../../db/client.js";
 import { listDestinationNames } from "../../destinations/names.js";
+import { addContactEntry, contactTimeline, undoReply } from "../../history/history.js";
 import { type MessageSituation, SITUATION_LABELS } from "../../messages/model.js";
 import { loadSender, messageFor } from "../../messages/templates.js";
 import { retentionInForce } from "../../retention/settings.js";
@@ -104,6 +105,7 @@ import {
   ok,
   warn,
 } from "../../views/forms.js";
+import { HistorySection, type RefusedNote } from "../../views/history.js";
 import { Icon } from "../../views/icons.js";
 import { ConvertLeadForm } from "../../views/owner-lead-convert.js";
 import { Pagination } from "../../views/pagination.js";
@@ -121,11 +123,12 @@ import { assetUrl } from "../assets.js";
 import { listingCode, whatsappMessage } from "../listing.js";
 import { catalogActorOf, denyBroker } from "./context.js";
 import { FUNNEL_SLUGS, FUNNELS_PATH } from "./funnels.js";
+import { HISTORY_NOTICES, historyPanelRoutes } from "./history.js";
 import { MESSAGES_PATH } from "./messages.js";
 
 const ERASE_CONTACT: Confirmation = {
   title: "Apagar este contato?",
-  text: "O nome, o telefone e a mensagem somem agora e não voltam. Fica só a contagem do pedido, sem identificação.",
+  text: "O nome, o telefone, a mensagem e o histórico, com as notas, somem agora e não voltam. Fica só a contagem do pedido, sem identificação.",
   confirmLabel: "Apagar agora",
 };
 /** Com ficha de cliente (#487), sai só o pedido: a pessoa continua na ficha. */
@@ -208,6 +211,7 @@ const BOARD_COLUMN_LIMIT = 30;
 
 /** Avisos fixos depois de uma ação: nada da URL é refletido. */
 const NOTICES: Record<string, NoticeMessage> = {
+  ...HISTORY_NOTICES,
   etapa: ok("Etapa atualizada."),
   desfeito: ok("O contato voltou para Novo."),
   apagado: ok("Contato apagado. Ficou só a contagem, sem nome nem telefone."),
@@ -866,343 +870,382 @@ export const contactPanelRoutes: FastifyPluginAsyncTypebox<ContactPanelOptions> 
     },
   );
 
+  /** A página do contato; com `refused`, a nota recusada volta ao campo. */
+  const detailPage = async (
+    request: FastifyRequest,
+    reply: FastifyReply,
+    contact: ContactDetail,
+    { notice, refused }: { notice?: NoticeMessage | undefined; refused?: RefusedNote },
+  ) => {
+    const identity = await site.identity();
+    const shell = panelShell(request, reply, identity.name);
+    const url = `${BASE}/${contact.id}`;
+    const chats = await contactChats(
+      { db, baseUrl },
+      catalogActorOf(request),
+      contact,
+      identity.name,
+    );
+    const chat = chats.main;
+    const now = new Date();
+    const { consent } = contact;
+    const accepted = consent
+      ? await acceptedText(
+          db,
+          contact.lead ? "owner-lead" : "contact",
+          consent.version,
+          consent.months,
+        )
+      : null;
+    const config = await readContactConfig(db);
+    const stage = stageOf(config, contact);
+    const step = nextStep(contact, now, stage);
+    const lostReason = lostReasonText(contact, config);
+    const stalledDays = await readStalledDays(db);
+    const history = await contactTimeline(db, catalogActorOf(request), contact, config, now);
+    // Horário escolhido no anúncio (#495); a visita só abre para quem a vê na agenda.
+    const requested = await findRequestedVisit(db, contact.id);
+    const requestedUrl =
+      requested && (await findVisit(db, catalogActorOf(request), requested.id))
+        ? `/painel/agenda/${requested.id}`
+        : null;
+    // Só o dono e o assistente trocam o responsável, e só com o atendimento aberto.
+    const team =
+      catalogActorOf(request).role !== "broker" && !ENDED_CONTACT_STATUSES.includes(contact.status)
+        ? await listTeam(db)
+        : [];
+    // O pedido do proprietário não vira ficha de cliente (ADR-011).
+    const customer = contact.lead
+      ? null
+      : await loadCustomerLink(db, catalogActorOf(request), contact, now);
+    const replied =
+      contact.status === repliedStage(config, contact.funnel) &&
+      request.cookies[REPLIED_COOKIE] === contact.id;
+    // Negócio fechado com o anúncio no ar: oferece tirar, pela rota do catálogo, só a quem mantém o imóvel.
+    const toRemove =
+      contact.status === "closed" &&
+      contact.canManageProperty &&
+      contact.offerAvailable &&
+      contact.offer?.published
+        ? contact.offer
+        : null;
+    const html = await (
+      <PanelPage
+        shell={shell}
+        title={contact.name}
+        current="contatos"
+        scripts={contact.status === "new" ? [REPLY_SCRIPT] : []}
+      >
+        <PanelHead title={contact.name} back={{ href: BASE, label: "Contatos" }} />
+        <Notice notice={notice} />
+        {replied ? (
+          <form
+            class="alert alert-ok alert-act lead-detail"
+            method="post"
+            action={`${url}/desfazer`}
+          >
+            <CsrfField token={shell.csrf} />
+            <Icon name="check-circle" />
+            <span role="status">Resposta registrada.</span>
+            <button class="btn btn-secondary btn-sm" type="submit">
+              Desfazer
+            </button>
+          </form>
+        ) : (
+          ""
+        )}
+        {toRemove ? (
+          <form
+            class="alert alert-warn alert-act lead-detail"
+            method="post"
+            action={`/painel/imoveis/${contact.propertyId}/ofertas/${toRemove.id}/indisponivel`}
+          >
+            <CsrfField token={shell.csrf} />
+            <Icon name="house" />
+            <span safe>
+              {`Negócio fechado. A oferta de ${OFFER_PURPOSE_LABELS[toRemove.purpose].toLocaleLowerCase("pt-BR")} continua no site.`}
+            </span>
+            <button class="btn btn-secondary btn-sm" type="submit">
+              Tirar do site
+            </button>
+          </form>
+        ) : (
+          ""
+        )}
+        <section class="box stack lead-detail" aria-label="Pedido">
+          <div class="row">
+            <ContactStatusChip stage={stage} />
+            <StalledChip contact={contact} now={now} stalledDays={stalledDays} />
+            {lostReason ? (
+              <span class="small t2" safe>
+                {lostReason}
+              </span>
+            ) : (
+              ""
+            )}
+            <span class="small t2" safe>
+              {`Chegou em ${formatDate(contact.createdAt)}`}
+            </span>
+          </div>
+          <div class="act-grid">
+            {contact.status === "new" ? (
+              <form method="post" action={`${url}/responder`} data-reply={chat}>
+                <CsrfField token={shell.csrf} />
+                <button class="btn btn-primary btn-block" type="submit">
+                  <Icon name="chat" />
+                  Responder no WhatsApp
+                </button>
+              </form>
+            ) : (
+              <a class="btn btn-primary" href={chat} rel="noopener noreferrer">
+                <Icon name="chat" />
+                Abrir no WhatsApp
+              </a>
+            )}
+            {contact.lead ? (
+              <a class="btn btn-secondary" href={`${url}/converter`}>
+                <Icon name="house" />
+                Converter em imóvel
+              </a>
+            ) : requestedUrl ? (
+              <a class="btn btn-secondary" href={requestedUrl}>
+                <Icon name="calendar" />
+                Confirmar horário
+              </a>
+            ) : (
+              <a class="btn btn-secondary" href={`/painel/agenda/nova?contato=${contact.id}`}>
+                <Icon name="calendar" />
+                Marcar visita
+              </a>
+            )}
+          </div>
+          {chats.others.length > 0 ? (
+            <details>
+              <summary class="small">Outra mensagem no WhatsApp</summary>
+              <div class="row">
+                {chats.others.map((other) => (
+                  <a class="btn btn-secondary btn-sm" href={other.href} rel="noopener noreferrer">
+                    <Icon name="chat" size={18} />
+                    <span safe>{other.label}</span>
+                  </a>
+                ))}
+              </div>
+            </details>
+          ) : (
+            ""
+          )}
+          <dl class="dl">
+            <div>
+              <dt>Telefone</dt>
+              <dd>
+                <a class="num" href={phoneUrl(contact.phone)} safe>
+                  {formatWhatsapp(contact.phone)}
+                </a>
+              </dd>
+            </div>
+            {contact.email ? (
+              <div>
+                <dt>E-mail</dt>
+                <dd>
+                  <a href={`mailto:${contact.email}`} safe>
+                    {contact.email}
+                  </a>
+                </dd>
+              </div>
+            ) : (
+              ""
+            )}
+            <div>
+              <dt>Pedido</dt>
+              <dd safe>
+                {contact.lead
+                  ? `Captação · ${leadPurposeText(contact.lead.purpose).toLocaleLowerCase("pt-BR")}`
+                  : requestSummary(contact.kind, contact.period)}
+              </dd>
+            </div>
+            {requested ? (
+              <div>
+                <dt>Horário pedido</dt>
+                <dd safe>{`${dayTimeText(requested.startsAt)}, a confirmar`}</dd>
+              </div>
+            ) : (
+              ""
+            )}
+            <div>
+              <dt>Imóvel</dt>
+              {contact.propertyId && contact.canManageProperty ? (
+                <dd>
+                  <a href={`/painel/imoveis/${contact.propertyId}`} safe>
+                    {`${contact.propertyTitle} (cód. ${listingCode(contact.propertyId)})`}
+                  </a>
+                </dd>
+              ) : (
+                <dd safe>
+                  {[
+                    contact.propertyTitle,
+                    contact.propertyId ? `cód. ${listingCode(contact.propertyId)}` : "",
+                    contact.lead ? leadSizeText(contact.lead) : "",
+                  ]
+                    .filter(Boolean)
+                    .join(" · ")}
+                </dd>
+              )}
+            </div>
+            {contact.message ? (
+              <div>
+                <dt>Mensagem</dt>
+                <dd class="pre" safe>
+                  {contact.message}
+                </dd>
+              </div>
+            ) : (
+              ""
+            )}
+            <div>
+              <dt>Como chegou</dt>
+              <dd safe>
+                {[CONTACT_CHANNEL_LABELS[contact.channel], contact.destinationName]
+                  .filter(Boolean)
+                  .join(" · ")}
+              </dd>
+            </div>
+            {contact.origin ? (
+              <div>
+                <dt>Veio de</dt>
+                <dd safe>{trafficSourceLabel(contact.origin)}</dd>
+              </div>
+            ) : (
+              ""
+            )}
+            <div>
+              <dt>Atendido por</dt>
+              <dd safe>{contact.assignedName ?? "Número da imobiliária"}</dd>
+            </div>
+            {contact.lead ? (
+              ""
+            ) : (
+              <div>
+                <dt>Responsável pelo imóvel</dt>
+                <dd safe>{contact.responsibleName ?? "Sem responsável"}</dd>
+              </div>
+            )}
+          </dl>
+        </section>
+        <HistorySection
+          url={url}
+          csrf={shell.csrf}
+          items={history}
+          refused={refused}
+          hint={
+            contact.status === "new"
+              ? "Liguei e Mandei mensagem tiram o contato de Novo. Não atendeu só registra a tentativa."
+              : "O último retorno é a data que conta para a marca de contato parado."
+          }
+        />
+        {team.length > 0 ? (
+          <AssigneeForm
+            url={url}
+            csrf={shell.csrf}
+            team={team}
+            assignedMemberId={contact.assignedMemberId}
+          />
+        ) : (
+          ""
+        )}
+        <section class="box stack lead-detail" aria-labelledby="etapa-h">
+          <h2 id="etapa-h">Etapa</h2>
+          <p class="small t2" safe>{`Funil: ${FUNNEL_LABELS[contact.funnel]}`}</p>
+          <StageButtons
+            url={url}
+            csrf={shell.csrf}
+            stages={funnelStages(config, contact.funnel)}
+            status={contact.status}
+          />
+          {step && !toRemove ? (
+            <p class="small lead-next">
+              <b>Próximo passo:</b> <span safe>{step}</span>
+            </p>
+          ) : (
+            ""
+          )}
+        </section>
+        {customer ? (
+          <CustomerSection
+            link={customer}
+            record={{ kind: "contact", id: contact.id }}
+            csrf={shell.csrf}
+          />
+        ) : (
+          ""
+        )}
+        {consent ? (
+          <section class="box stack lead-detail" aria-labelledby="aceite-h">
+            <h2 id="aceite-h">Autorização aceita</h2>
+            <blockquote class="term-text" data-accepted-term safe>
+              {accepted ?? "O texto desta versão não está guardado."}
+            </blockquote>
+            <p class="small t2" safe>
+              {`Aceita em ${formatDate(consent.at)} · versão ${consent.version}`}
+            </p>
+          </section>
+        ) : (
+          <section class="box stack lead-detail" aria-labelledby="registro-h">
+            <h2 id="registro-h">Registrado no painel</h2>
+            <p safe>
+              {`${contact.registeredByName ?? "Alguém da equipe"} registrou este contato em ${formatDate(contact.createdAt)}, a pedido da pessoa. Ela não marcou a autorização do site.`}
+            </p>
+          </section>
+        )}
+        <div class="stack lead-detail">
+          <p class="small t2" safe>
+            {contact.customerId !== null
+              ? "Os dados de contato seguem o prazo da ficha de cliente e são apagados junto com ela."
+              : contact.lead
+                ? `Os dados de contato são apagados ${monthsLabel(contact.retentionMonths)} depois do encerramento, se o pedido não virar imóvel.`
+                : `Os dados de contato são apagados ${monthsLabel(contact.retentionMonths)} depois do encerramento.`}
+          </p>
+          <div class="row">
+            <ConfirmLink
+              {...eraseContactConfirmation(contact)}
+              href={`${url}/apagar`}
+              action={`${url}/apagar`}
+              csrf={shell.csrf}
+              label="Apagar agora"
+            />
+          </div>
+        </div>
+      </PanelPage>
+    );
+    return send(reply, await html);
+  };
+
   app.get(
     "/:id",
     { schema: { params: Params, querystring: DetailQuery } },
     async (request, reply) => {
       const contact = await load(request, request.params.id);
       if (!contact) return convertedOrHidden(request, reply, request.params.id);
-      const identity = await site.identity();
-      const shell = panelShell(request, reply, identity.name);
-      const notice = noticeFor(NOTICES, request.query.aviso);
-      const url = `${BASE}/${contact.id}`;
-      const chats = await contactChats(
-        { db, baseUrl },
-        catalogActorOf(request),
-        contact,
-        identity.name,
-      );
-      const chat = chats.main;
-      const now = new Date();
-      const { consent } = contact;
-      const accepted = consent
-        ? await acceptedText(
-            db,
-            contact.lead ? "owner-lead" : "contact",
-            consent.version,
-            consent.months,
-          )
-        : null;
-      const config = await readContactConfig(db);
-      const stage = stageOf(config, contact);
-      const step = nextStep(contact, now, stage);
-      const lostReason = lostReasonText(contact, config);
-      const stalledDays = await readStalledDays(db);
-      // Horário escolhido no anúncio (#495); a visita só abre para quem a vê na agenda.
-      const requested = await findRequestedVisit(db, contact.id);
-      const requestedUrl =
-        requested && (await findVisit(db, catalogActorOf(request), requested.id))
-          ? `/painel/agenda/${requested.id}`
-          : null;
-      // Só o dono e o assistente trocam o responsável, e só com o atendimento aberto.
-      const team =
-        catalogActorOf(request).role !== "broker" &&
-        !ENDED_CONTACT_STATUSES.includes(contact.status)
-          ? await listTeam(db)
-          : [];
-      // O pedido do proprietário não vira ficha de cliente (ADR-011).
-      const customer = contact.lead
-        ? null
-        : await loadCustomerLink(db, catalogActorOf(request), contact, now);
-      const replied =
-        contact.status === repliedStage(config, contact.funnel) &&
-        request.cookies[REPLIED_COOKIE] === contact.id;
-      // Negócio fechado com o anúncio no ar: oferece tirar, pela rota do catálogo, só a quem mantém o imóvel.
-      const toRemove =
-        contact.status === "closed" &&
-        contact.canManageProperty &&
-        contact.offerAvailable &&
-        contact.offer?.published
-          ? contact.offer
-          : null;
-      const html = await (
-        <PanelPage
-          shell={shell}
-          title={contact.name}
-          current="contatos"
-          scripts={contact.status === "new" ? [REPLY_SCRIPT] : []}
-        >
-          <PanelHead title={contact.name} back={{ href: BASE, label: "Contatos" }} />
-          <Notice notice={notice} />
-          {replied ? (
-            <form
-              class="alert alert-ok alert-act lead-detail"
-              method="post"
-              action={`${url}/desfazer`}
-            >
-              <CsrfField token={shell.csrf} />
-              <Icon name="check-circle" />
-              <span role="status">Resposta registrada.</span>
-              <button class="btn btn-secondary btn-sm" type="submit">
-                Desfazer
-              </button>
-            </form>
-          ) : (
-            ""
-          )}
-          {toRemove ? (
-            <form
-              class="alert alert-warn alert-act lead-detail"
-              method="post"
-              action={`/painel/imoveis/${contact.propertyId}/ofertas/${toRemove.id}/indisponivel`}
-            >
-              <CsrfField token={shell.csrf} />
-              <Icon name="house" />
-              <span safe>
-                {`Negócio fechado. A oferta de ${OFFER_PURPOSE_LABELS[toRemove.purpose].toLocaleLowerCase("pt-BR")} continua no site.`}
-              </span>
-              <button class="btn btn-secondary btn-sm" type="submit">
-                Tirar do site
-              </button>
-            </form>
-          ) : (
-            ""
-          )}
-          <section class="box stack lead-detail" aria-label="Pedido">
-            <div class="row">
-              <ContactStatusChip stage={stage} />
-              <StalledChip contact={contact} now={now} stalledDays={stalledDays} />
-              {lostReason ? (
-                <span class="small t2" safe>
-                  {lostReason}
-                </span>
-              ) : (
-                ""
-              )}
-              <span class="small t2" safe>
-                {`Chegou em ${formatDate(contact.createdAt)}`}
-              </span>
-            </div>
-            <div class="act-grid">
-              {contact.status === "new" ? (
-                <form method="post" action={`${url}/responder`} data-reply={chat}>
-                  <CsrfField token={shell.csrf} />
-                  <button class="btn btn-primary btn-block" type="submit">
-                    <Icon name="chat" />
-                    Responder no WhatsApp
-                  </button>
-                </form>
-              ) : (
-                <a class="btn btn-primary" href={chat} rel="noopener noreferrer">
-                  <Icon name="chat" />
-                  Abrir no WhatsApp
-                </a>
-              )}
-              {contact.lead ? (
-                <a class="btn btn-secondary" href={`${url}/converter`}>
-                  <Icon name="house" />
-                  Converter em imóvel
-                </a>
-              ) : requestedUrl ? (
-                <a class="btn btn-secondary" href={requestedUrl}>
-                  <Icon name="calendar" />
-                  Confirmar horário
-                </a>
-              ) : (
-                <a class="btn btn-secondary" href={`/painel/agenda/nova?contato=${contact.id}`}>
-                  <Icon name="calendar" />
-                  Marcar visita
-                </a>
-              )}
-            </div>
-            {chats.others.length > 0 ? (
-              <details>
-                <summary class="small">Outra mensagem no WhatsApp</summary>
-                <div class="row">
-                  {chats.others.map((other) => (
-                    <a class="btn btn-secondary btn-sm" href={other.href} rel="noopener noreferrer">
-                      <Icon name="chat" size={18} />
-                      <span safe>{other.label}</span>
-                    </a>
-                  ))}
-                </div>
-              </details>
-            ) : (
-              ""
-            )}
-            <dl class="dl">
-              <div>
-                <dt>Telefone</dt>
-                <dd>
-                  <a class="num" href={phoneUrl(contact.phone)} safe>
-                    {formatWhatsapp(contact.phone)}
-                  </a>
-                </dd>
-              </div>
-              {contact.email ? (
-                <div>
-                  <dt>E-mail</dt>
-                  <dd>
-                    <a href={`mailto:${contact.email}`} safe>
-                      {contact.email}
-                    </a>
-                  </dd>
-                </div>
-              ) : (
-                ""
-              )}
-              <div>
-                <dt>Pedido</dt>
-                <dd safe>
-                  {contact.lead
-                    ? `Captação · ${leadPurposeText(contact.lead.purpose).toLocaleLowerCase("pt-BR")}`
-                    : requestSummary(contact.kind, contact.period)}
-                </dd>
-              </div>
-              {requested ? (
-                <div>
-                  <dt>Horário pedido</dt>
-                  <dd safe>{`${dayTimeText(requested.startsAt)}, a confirmar`}</dd>
-                </div>
-              ) : (
-                ""
-              )}
-              <div>
-                <dt>Imóvel</dt>
-                {contact.propertyId && contact.canManageProperty ? (
-                  <dd>
-                    <a href={`/painel/imoveis/${contact.propertyId}`} safe>
-                      {`${contact.propertyTitle} (cód. ${listingCode(contact.propertyId)})`}
-                    </a>
-                  </dd>
-                ) : (
-                  <dd safe>
-                    {[
-                      contact.propertyTitle,
-                      contact.propertyId ? `cód. ${listingCode(contact.propertyId)}` : "",
-                      contact.lead ? leadSizeText(contact.lead) : "",
-                    ]
-                      .filter(Boolean)
-                      .join(" · ")}
-                  </dd>
-                )}
-              </div>
-              {contact.message ? (
-                <div>
-                  <dt>Mensagem</dt>
-                  <dd class="pre" safe>
-                    {contact.message}
-                  </dd>
-                </div>
-              ) : (
-                ""
-              )}
-              <div>
-                <dt>Como chegou</dt>
-                <dd safe>
-                  {[CONTACT_CHANNEL_LABELS[contact.channel], contact.destinationName]
-                    .filter(Boolean)
-                    .join(" · ")}
-                </dd>
-              </div>
-              {contact.origin ? (
-                <div>
-                  <dt>Veio de</dt>
-                  <dd safe>{trafficSourceLabel(contact.origin)}</dd>
-                </div>
-              ) : (
-                ""
-              )}
-              <div>
-                <dt>Atendido por</dt>
-                <dd safe>{contact.assignedName ?? "Número da imobiliária"}</dd>
-              </div>
-              {contact.lead ? (
-                ""
-              ) : (
-                <div>
-                  <dt>Responsável pelo imóvel</dt>
-                  <dd safe>{contact.responsibleName ?? "Sem responsável"}</dd>
-                </div>
-              )}
-            </dl>
-          </section>
-          {team.length > 0 ? (
-            <AssigneeForm
-              url={url}
-              csrf={shell.csrf}
-              team={team}
-              assignedMemberId={contact.assignedMemberId}
-            />
-          ) : (
-            ""
-          )}
-          <section class="box stack lead-detail" aria-labelledby="etapa-h">
-            <h2 id="etapa-h">Etapa</h2>
-            <p class="small t2" safe>{`Funil: ${FUNNEL_LABELS[contact.funnel]}`}</p>
-            <StageButtons
-              url={url}
-              csrf={shell.csrf}
-              stages={funnelStages(config, contact.funnel)}
-              status={contact.status}
-            />
-            {step && !toRemove ? (
-              <p class="small lead-next">
-                <b>Próximo passo:</b> <span safe>{step}</span>
-              </p>
-            ) : (
-              ""
-            )}
-          </section>
-          {customer ? (
-            <CustomerSection
-              link={customer}
-              record={{ kind: "contact", id: contact.id }}
-              csrf={shell.csrf}
-            />
-          ) : (
-            ""
-          )}
-          {consent ? (
-            <section class="box stack lead-detail" aria-labelledby="aceite-h">
-              <h2 id="aceite-h">Autorização aceita</h2>
-              <blockquote class="term-text" data-accepted-term safe>
-                {accepted ?? "O texto desta versão não está guardado."}
-              </blockquote>
-              <p class="small t2" safe>
-                {`Aceita em ${formatDate(consent.at)} · versão ${consent.version}`}
-              </p>
-            </section>
-          ) : (
-            <section class="box stack lead-detail" aria-labelledby="registro-h">
-              <h2 id="registro-h">Registrado no painel</h2>
-              <p safe>
-                {`${contact.registeredByName ?? "Alguém da equipe"} registrou este contato em ${formatDate(contact.createdAt)}, a pedido da pessoa. Ela não marcou a autorização do site.`}
-              </p>
-            </section>
-          )}
-          <div class="stack lead-detail">
-            <p class="small t2" safe>
-              {contact.customerId !== null
-                ? "Os dados de contato seguem o prazo da ficha de cliente e são apagados junto com ela."
-                : contact.lead
-                  ? `Os dados de contato são apagados ${monthsLabel(contact.retentionMonths)} depois do encerramento, se o pedido não virar imóvel.`
-                  : `Os dados de contato são apagados ${monthsLabel(contact.retentionMonths)} depois do encerramento.`}
-            </p>
-            <div class="row">
-              <ConfirmLink
-                {...eraseContactConfirmation(contact)}
-                href={`${url}/apagar`}
-                action={`${url}/apagar`}
-                csrf={shell.csrf}
-                label="Apagar agora"
-              />
-            </div>
-          </div>
-        </PanelPage>
-      );
-      return send(reply, await html);
+      return detailPage(request, reply, contact, {
+        notice: noticeFor(NOTICES, request.query.aviso),
+      });
     },
+  );
+
+  // Retorno de um toque, nota e apagar uma das duas (#498).
+  await app.register(
+    historyPanelRoutes<ContactDetail>({
+      db,
+      siteName: async () => (await site.identity()).name,
+      base: BASE,
+      current: "contatos",
+      area: "contatos",
+      load,
+      hidden: (_request, reply) => hidden(reply),
+      target: ({ id }) => ({ contactId: id }),
+      add: (contact, entry, actor) => addContactEntry(db, contact, entry, actor.userId),
+      detail: (request, reply, contact, refused) =>
+        detailPage(request, reply, contact, { notice: FORM_ERROR, refused }),
+    }),
   );
 
   // "Trocar responsável" (#490): o corretor não passa; o aviso sai depois da resposta.
@@ -1212,7 +1255,13 @@ export const contactPanelRoutes: FastifyPluginAsyncTypebox<ContactPanelOptions> 
     async (request, reply) => {
       const contact = await load(request, request.params.id);
       if (!contact) return hidden(reply);
-      const result = await reassignContact(db, contact.id, request.body.responsavel);
+      const result = await reassignContact(
+        db,
+        contact.id,
+        request.body.responsavel,
+        new Date(),
+        catalogActorOf(request).userId,
+      );
       const url = `${BASE}/${contact.id}`;
       if (result === "not-found") return hidden(reply);
       if (result !== "changed") return reply.redirect(url, 303);
@@ -1234,8 +1283,12 @@ export const contactPanelRoutes: FastifyPluginAsyncTypebox<ContactPanelOptions> 
     async (request, reply) => {
       const contact = await load(request, request.params.id);
       if (!contact) return hidden(reply);
-      const replied = repliedStage(await readContactConfig(db), contact.funnel);
-      if ((await setContactStage(db, contact.id, replied, null, new Date(), "new")) === "changed") {
+      const { userId } = catalogActorOf(request);
+      const entry = { kind: "messaged" } as const;
+      const saved = await addContactEntry(db, contact, entry, userId, new Date(), {
+        onlyNew: true,
+      });
+      if (saved === "added") {
         reply.setCookie(REPLIED_COOKIE, contact.id, {
           path: BASE,
           httpOnly: true,
@@ -1271,17 +1324,10 @@ export const contactPanelRoutes: FastifyPluginAsyncTypebox<ContactPanelOptions> 
     async (request, reply) => {
       const contact = await load(request, request.params.id);
       if (!contact) return hidden(reply);
-      const result = await setContactStage(
-        db,
-        contact.id,
-        "new",
-        null,
-        new Date(),
-        repliedStage(await readContactConfig(db), contact.funnel),
-      );
+      const undone = await undoReply(db, contact.id, catalogActorOf(request).userId);
       reply.clearCookie(REPLIED_COOKIE, { path: BASE });
       const url = `${BASE}/${contact.id}`;
-      return reply.redirect(result === "changed" ? `${url}?aviso=desfeito` : url, 303);
+      return reply.redirect(undone ? `${url}?aviso=desfeito` : url, 303);
     },
   );
 
@@ -1376,7 +1422,15 @@ export const contactPanelRoutes: FastifyPluginAsyncTypebox<ContactPanelOptions> 
       if (!contact) return hidden(reply);
       const board = boardOf(request.body.voltar);
       const { etapa, motivo } = request.body;
-      const result = await setContactStage(db, contact.id, etapa, motivo ?? null);
+      const result = await setContactStage(
+        db,
+        contact.id,
+        etapa,
+        motivo ?? null,
+        new Date(),
+        undefined,
+        catalogActorOf(request).userId,
+      );
       if (result === "unknown-stage") {
         const error = STAGE_FORM_MESSAGES.stage;
         return stagePage(request, reply, contact, { lost: false, board, error });

@@ -4175,6 +4175,43 @@ select[hidden] {
 .lead-detail h2 {
   font-size: 18px;
 }
+/* Histórico do atendimento (#498): retornos de um toque e linha do tempo. */
+.history-returns {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.history-returns > .btn {
+  flex: 1 1 auto;
+}
+.history {
+  display: grid;
+  gap: 12px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.history-item {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  gap: 10px;
+  align-items: start;
+}
+.history-item > .i {
+  margin-top: 2px;
+  color: var(--text-2);
+}
+.history-text {
+  display: grid;
+  gap: 2px;
+  overflow-wrap: anywhere;
+}
+.history-text > .pre {
+  margin: 0;
+}
+details > .history {
+  margin-top: 12px;
+}
 /* Ações principais de um contato ou de uma visita: botões da mesma largura. */
 .act-grid {
   display: grid;
