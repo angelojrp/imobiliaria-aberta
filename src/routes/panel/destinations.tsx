@@ -26,7 +26,7 @@ import { assetUrl } from "../assets.js";
 import { requireOwner } from "./context.js";
 import {
   destinationOfferRoutes,
-  portalIssuesOf,
+  issuesOf,
   type SharedOfferRow,
   sharedOfferRows,
 } from "./destination-offers.js";
@@ -141,7 +141,7 @@ function NewDestinations({
                 purpose: row.offer.purpose,
                 checked: row.offer[mark],
                 status: offlineLabel(row.offer),
-                issues: type === "portal" ? portalIssuesOf(row, identity) : [],
+                issues: issuesOf(type, row, identity),
               }))}
             />
           </details>

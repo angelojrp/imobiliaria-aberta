@@ -95,6 +95,7 @@ export interface PortalPanelOptions {
 
 /** Aba do imóvel que resolve cada pendência. */
 export const ISSUE_TABS: Record<PortalIssue["code"], PropertyTab> = {
+  price: "preco",
   city: "localizacao",
   neighborhood: "localizacao",
   "postal-code": "localizacao",

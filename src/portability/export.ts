@@ -241,6 +241,7 @@ function buildData(snapshot: Snapshot, present: Set<string>): ExportData {
           id: offer.id,
           purpose: offer.purpose,
           priceCents: offer.priceCents,
+          hidePrice: offer.hidePrice,
           condoFeeCents: offer.condoFeeCents,
           iptuCents: offer.iptuCents,
           iptuPeriod: offer.iptuPeriod,

@@ -1,12 +1,25 @@
 import type { PortalOffer } from "../catalog/catalog.js";
-import { countVrsyncListings, offerIssues, siteIssues } from "../portals/vrsync.js";
+import {
+  countVrsyncListings,
+  HIDDEN_PRICE_ISSUE,
+  offerIssues,
+  type PortalIssue,
+  siteIssues,
+} from "../portals/vrsync.js";
 import type { SiteIdentity } from "../site/settings.js";
 import type { DestinationType } from "./selection.js";
 
 /**
  * Situação de uma oferta num destino e a contagem pelo formato dele (ADR-024
- * §7, #400). O feed-v2 não tem pendência: as do VRSync só valem nos portais.
+ * §7, #400). O feed-v2 só tem a pendência do preço que o anúncio não mostra
+ * (#526); as outras são do VRSync e só valem nos portais.
  */
+
+/** O que impede a oferta no ar de ir a um destino do tipo, fora o que falta no site. */
+export function destinationIssues(type: DestinationType, offer: PortalOffer): PortalIssue[] {
+  if (type === "portal") return offerIssues(offer);
+  return offer.priceCents === null ? [HIDDEN_PRICE_ISSUE] : [];
+}
 
 /**
  * - `sent`: vai no feed;
@@ -29,7 +42,8 @@ export function offerSituation(
   if (!selected) return "excluded";
   if (!published) return "offline";
   const pending =
-    type === "portal" && (siteIssues(identity).length > 0 || offerIssues(published).length > 0);
+    destinationIssues(type, published).length > 0 ||
+    (type === "portal" && siteIssues(identity).length > 0);
   return pending ? "pending" : "sent";
 }
 
@@ -44,7 +58,8 @@ export function countSent(
   identity: SiteIdentity,
   baseUrl: string,
 ): number {
-  return type === "portal" ? countVrsyncListings(offers, identity, baseUrl) : offers.length;
+  if (type === "portal") return countVrsyncListings(offers, identity, baseUrl);
+  return offers.filter((offer) => destinationIssues(type, offer).length === 0).length;
 }
 
 /** "1 anúncio" ou "3 ofertas": a unidade que o destino cobra ou mostra. */

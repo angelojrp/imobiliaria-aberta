@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "title": "Exportação da Imobiliária Aberta 1.10",
+  "title": "Exportação da Imobiliária Aberta 1.11",
   "description": "Pacote ZIP com manifest.json (Manifest), data.json (Data) e media/<chave> com as imagens. Gerado por npm run export:schema a partir de src/portability/format.ts.",
   "$defs": {
     "Manifest": {
@@ -914,6 +914,10 @@
                       "type": "integer",
                       "minimum": 0,
                       "description": "Preço em centavos de real: total na venda, mensal no aluguel, a diária mínima na temporada."
+                    },
+                    "hidePrice": {
+                      "type": "boolean",
+                      "description": "O anúncio diz \"Preço sob consulta\", e o valor fica só no painel. Desde a versão 1.11; ausente = o preço aparece."
                     },
                     "condoFeeCents": {
                       "anyOf": [

@@ -59,7 +59,8 @@ function summary(offer: PublicOfferData): OfferSummary {
     propertyId: offer.propertyId,
     url: offer.url,
     purpose: offer.purpose,
-    price: reais(offer.priceCents),
+    // Sem preço público (#526), null: o site diz "Preço sob consulta".
+    price: offer.priceCents === null ? null : reais(offer.priceCents),
     priceUnit: PRICE_UNIT[offer.purpose],
     type: property.type,
     title: property.title,

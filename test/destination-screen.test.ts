@@ -238,11 +238,10 @@ describe("escolha na tela do destino", () => {
 
     const onMarketplace = await screen(connection.id);
     expect(onMarketplace.body).not.toContain("Pelo menos 5 fotos");
-    expect(onMarketplace.body).not.toContain("Com pendência");
     expect(listOf((await screen(connection.id, "no-feed")).body).shown).toEqual([short.saleId]);
     expect(await feedIds(connection)).toEqual([short.saleId]);
-    // O filtro de pendência não existe no marketplace: mostra todas.
-    expect(listOf((await screen(connection.id, "pendencia")).body).shown).toEqual([short.saleId]);
+    // No marketplace, a única pendência é o preço que o anúncio não mostra (#526).
+    expect(listOf((await screen(connection.id, "pendencia")).body).shown).toEqual([]);
   });
 
   it("o portal conta anúncios, como o XML, e o marketplace conta ofertas, como o feed", async () => {

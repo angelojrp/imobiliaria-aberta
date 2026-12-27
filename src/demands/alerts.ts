@@ -1,7 +1,7 @@
 import { eq } from "drizzle-orm";
 import type { FastifyBaseLogger } from "fastify";
 import type { CatalogActor } from "../catalog/access.js";
-import { listPublishedOffers, type PublicOffer } from "../catalog/catalog.js";
+import { listPanelOffers, type PanelOffer } from "../catalog/catalog.js";
 import type { Database } from "../db/client.js";
 import { users } from "../db/schema.js";
 import type { PushMessage, PushService } from "../push/service.js";
@@ -37,8 +37,8 @@ export interface NewPropertyMatch {
 }
 
 /** As ofertas de cada imóvel, na ordem das mais recentes. */
-function byProperty(offers: readonly PublicOffer[]): PublicOffer[][] {
-  const groups = new Map<string, PublicOffer[]>();
+function byProperty(offers: readonly PanelOffer[]): PanelOffer[][] {
+  const groups = new Map<string, PanelOffer[]>();
   for (const offer of offers) {
     const group = groups.get(offer.propertyId) ?? [];
     group.push(offer);
@@ -55,7 +55,7 @@ export async function listNewPropertyMatches(
 ): Promise<NewPropertyMatch[]> {
   const demands = await listResponsibleDemands(db, actor);
   if (demands.length === 0) return [];
-  const offers = await listPublishedOffers(db, {
+  const offers = await listPanelOffers(db, {
     publishedSince: new Date(now.getTime() - NEW_PROPERTY_DAYS * 86_400_000),
   });
   return byProperty(offers).flatMap((group) => {
@@ -92,7 +92,7 @@ export async function sendDemandMatchAlert(
   offerId: string,
 ): Promise<void> {
   try {
-    const offers = await listPublishedOffers(db, { offerId });
+    const offers = await listPanelOffers(db, { offerId });
     const [offer] = offers;
     if (!offer) return;
     const matches = matchingDemands(await listAllActiveDemands(db), offers);

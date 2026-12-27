@@ -1,5 +1,5 @@
 import { firstName } from "../agenda/model.js";
-import { groupListings, type PublicListing, type PublicOffer } from "../catalog/catalog.js";
+import { groupListings, type PanelOffer, type PublicListing } from "../catalog/catalog.js";
 import { formatOfferPrice, type OfferPurpose, PROPERTY_TYPE_LABELS } from "../catalog/model.js";
 import { cityLabel } from "../catalog/places.js";
 import { HIDDEN_CUSTOMER } from "../customers/model.js";
@@ -130,7 +130,7 @@ export function MatchingDemandList({
   sender,
   boxed = true,
 }: {
-  matches: readonly DemandMatch<DemandListItem, PublicOffer>[];
+  matches: readonly DemandMatch<DemandListItem, PanelOffer>[];
   siteName: string;
   origin: string;
   sender: Sender;
@@ -186,7 +186,7 @@ export function PropertyDemandsSection({
   own,
 }: {
   /** Só as demandas que a pessoa pode ver. */
-  matches: readonly DemandMatch<DemandListItem, PublicOffer>[];
+  matches: readonly DemandMatch<DemandListItem, PanelOffer>[];
   siteName: string;
   origin: string;
   sender: Sender;

@@ -30,6 +30,7 @@ import {
   OFFER_PURPOSES,
   type OfferCondition,
   type OfferPurpose,
+  PRICE_ON_REQUEST,
   PROPERTY_SUBTYPE_LABELS,
   PROPERTY_SUBTYPES,
   PROPERTY_TYPE_LABELS,
@@ -996,6 +997,29 @@ export function PriceInput({
       maxlength={30}
       hint={hint}
     />
+  );
+}
+
+/** "Não mostrar o preço" (#526): o valor continua obrigatório e fica só no painel. */
+export function HidePriceField({ values }: { values: FormValues }): JSX.Element {
+  return (
+    <div class="field">
+      <label class="check">
+        <input
+          type="checkbox"
+          name="hidePrice"
+          value="1"
+          checked={values.hidePrice === "1"}
+          aria-describedby="dica-hidePrice"
+        />{" "}
+        <span>Não mostrar o preço</span>
+      </label>
+      <small id="dica-hidePrice">
+        O site e a divulgação dizem “{PRICE_ON_REQUEST}”, e o valor fica só no painel. A oferta sai
+        da busca por faixa de preço e não vai a portais nem a marketplaces. Confira se o título, a
+        descrição e os textos do Google não citam o valor.
+      </small>
+    </div>
   );
 }
 

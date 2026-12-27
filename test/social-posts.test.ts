@@ -1221,6 +1221,38 @@ describe("postagem do imóvel no Instagram", async () => {
       expect(state.published).toHaveLength(1);
     });
 
+    it("esconder o preço pede a correção da postagem, e o novo valor oculto não (#526)", async () => {
+      const { id, offerId, postId } = await pending();
+      await approve(postId);
+      await advance(HOUR);
+      const home = async () => (await get("/painel")).body;
+      const hide = (priceCents: number, hidePrice: boolean) =>
+        updateOffer(db, id, offerId, { priceCents, hidePrice });
+      await hide(48_000_000, true);
+      expect(await home()).toContain('data-pending="postagens"');
+      expect((await get(`${POSTS}/${postId}`)).body).toContain('data-post-change="price"');
+      await solve(postId);
+      expect(await home()).not.toContain('data-pending="postagens"');
+      await hide(49_000_000, true);
+      expect(await home()).not.toContain('data-pending="postagens"');
+      await hide(49_000_000, false);
+      expect(await home()).toContain('data-pending="postagens"');
+    });
+
+    it("a prévia aprovada depois de esconder o preço sai sem o valor (#526)", async () => {
+      const { id, offerId, postId } = await pending();
+      const form = await approvalForm(postId);
+      await updateOffer(db, id, offerId, { priceCents: 48_000_000, hidePrice: true });
+      const stale = await post(`${POSTS}/${postId}/aprovar`, form);
+      expect(stale.headers.location).toBe(`${POSTS}/${postId}?aviso=mudou`);
+      expect(sends()).toBe(0);
+      await approve(postId);
+      const { caption } = JSON.parse(state.posts[0]?.body ?? "");
+      expect(caption).toContain("Preço sob consulta");
+      expect(caption).not.toContain("480.000");
+      expect(await only()).toMatchObject({ priceCents: null });
+    });
+
     it("compara com o preço que o dono disse ter corrigido, e não com o da aprovação", async () => {
       const { id, offerId, publish, postId } = await pending();
       await approve(postId);

@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { and, asc, desc, eq, inArray, isNull, ne, or } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, isNull, ne, or, sql } from "drizzle-orm";
 import type { OfferPurpose } from "../catalog/model.js";
 import type { Database } from "../db/client.js";
 import { offers, properties, socialPosts, users } from "../db/schema.js";
@@ -156,10 +156,15 @@ export async function notifyOwners(
   );
 }
 
+/** O preço que o anúncio mostra: null com "Preço sob consulta" (#526). */
+const shownPrice = sql<number | null>`if(${offers.hidePrice}, null, ${offers.priceCents})`.mapWith(
+  offers.priceCents,
+);
+
 /** O que o anúncio tem de diferente da postagem e o dono ainda não tratou. */
 function changeOf(
   post: SocialPost,
-  offer: { onAir: boolean; priceCents: number },
+  offer: { onAir: boolean; priceCents: number | null },
 ): ListingChange | null {
   if (post.status !== "posted") return null;
   if (!offer.onAir) return post.changeSeen === "offline" ? null : "offline";
@@ -188,7 +193,7 @@ export function createSocialPosts(options: SocialPostsOptions): SocialPosts {
         purpose: offers.purpose,
         status: offers.status,
         available: offers.available,
-        priceCents: offers.priceCents,
+        priceCents: shownPrice,
       })
       .from(socialPosts)
       .innerJoin(offers, eq(offers.id, socialPosts.offerId))
@@ -205,7 +210,7 @@ export function createSocialPosts(options: SocialPostsOptions): SocialPosts {
     const { post, propertyId, title, purpose } = row;
     const offer = offerOf(row);
     const change = changeOf(post, offer);
-    const changeId = change === "price" ? `price.${offer.priceCents}` : change;
+    const changeId = change === "price" ? `price.${offer.priceCents ?? "sob-consulta"}` : change;
     return { post, propertyId, title, purpose, onAir: offer.onAir, change, changeId };
   }
 
@@ -437,7 +442,8 @@ export function createSocialPosts(options: SocialPostsOptions): SocialPosts {
               or(
                 ne(offers.status, "published"),
                 eq(offers.available, false),
-                ne(offers.priceCents, socialPosts.priceCents),
+                // <=> compara também o null, dos dois lados.
+                sql`not (${shownPrice} <=> ${socialPosts.priceCents})`,
               ),
             ),
           ),

@@ -29,7 +29,7 @@ A resposta sai com `Cache-Control: no-store`. O painel mostra quando cada portal
 
 ## Conteúdo
 
-- Um `Listing` por imóvel (`ListingID` = id do imóvel), com as ofertas enviadas e sem pendência: `For Sale`, `For Rent` ou `Sale/Rent`.
+- Um `Listing` por imóvel (`ListingID` = id do imóvel), com as ofertas enviadas e sem pendência: `For Sale`, `For Rent` ou `Sale/Rent`. A oferta com preço sob consulta não vai, porque o formato exige o valor.
 - Preços, condomínio e IPTU em reais inteiros (`currency="BRL"`); o aluguel é mensal. Condomínio e IPTU vêm do aluguel quando há as duas ofertas.
 - Áreas em m² inteiros. `PropertyType` e `UsageType` vêm do subtipo do imóvel.
 - Localização com `displayAddress="Neighborhood"`: país, UF, município, bairro e CEP. Coordenadas só quando o anúncio mostra o ponto. Nunca rua, número ou referência.
