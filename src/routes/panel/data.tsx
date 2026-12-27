@@ -59,8 +59,9 @@ function ExportSection(): JSX.Element {
       <p>
         Baixe um arquivo .zip com tudo o que foi cadastrado no painel: identidade do site, equipe,
         bairros, campos adicionais, imóveis com as ofertas (inclusive rascunhos e retiradas), as
-        fotos originais, as demandas dos clientes, os textos de autorização e de privacidade e os
-        modelos de mensagem. Com ele, você leva o site para outra hospedagem ou guarda uma cópia.
+        fotos originais, as demandas dos clientes, os textos de autorização e de privacidade, os
+        modelos de mensagem e as etapas do atendimento. Com ele, você leva o site para outra
+        hospedagem ou guarda uma cópia.
       </p>
       <p class="t2">
         Ficam de fora os acessos ao painel (cada site cria os seus), o e-mail de envio, as chaves do
@@ -170,6 +171,9 @@ function ReportSection({ report }: { report: ImportReport }): JSX.Element {
     termsSummary(report.terms),
     report.messageTemplates.added > 0
       ? `${plural(report.messageTemplates.added, "modelo de mensagem importado", "modelos de mensagem importados")}.`
+      : undefined,
+    report.contactLists.added > 0
+      ? "Etapas do atendimento ou motivos de perda importados."
       : undefined,
   ].filter((line): line is string => line !== undefined);
   return (

@@ -1,7 +1,9 @@
 // Quadro de etapas dos contatos (#170), como melhoria progressiva: sem este
 // script, cada cartão tem o botão "Mudar etapa" (teclado, sem JavaScript). Com
 // ele, o cartão também se arrasta para outra coluna. Soltar em "Perdido" abre a
-// página da mudança de etapa, porque o motivo da perda é obrigatório.
+// página da mudança de etapa, porque o motivo da perda é obrigatório. Cada coluna
+// diz, em data-stages, a etapa ativa de cada funil: sem a do funil do cartão, ela
+// não o recebe.
 (() => {
   const board = document.querySelector("[data-board]");
   if (!board || !window.fetch) return;
@@ -27,10 +29,15 @@
     });
   }
 
+  /** Etapa da coluna no funil do cartão; undefined se o funil não a tem ou se ela está desativada. */
+  const stageFor = (column, card) => JSON.parse(column.dataset.stages)[card.dataset.funnel];
+
   async function move(card, stage) {
     const id = card.dataset.contact;
     if (stage === "lost") {
-      window.location.assign(`/painel/contatos/${id}/etapa?etapa=lost&voltar=etapas`);
+      window.location.assign(
+        `/painel/contatos/${id}/etapa?etapa=lost&voltar=${board.dataset.back}`,
+      );
       return;
     }
     announce("Mudando a etapa…");
@@ -41,11 +48,11 @@
           "content-type": "application/x-www-form-urlencoded",
           "x-csrf-token": board.dataset.csrf,
         },
-        body: new URLSearchParams({ etapa: stage, voltar: "etapas" }),
+        body: new URLSearchParams({ etapa: stage, voltar: board.dataset.back }),
         credentials: "same-origin",
       });
       if (!response.ok) throw new Error("falhou");
-      window.location.assign("/painel/contatos?vista=etapas&aviso=etapa");
+      window.location.assign(board.dataset.done);
     } catch {
       announce("Não foi possível mudar a etapa. Use o botão Mudar etapa do cartão.");
     }
@@ -53,7 +60,7 @@
 
   for (const column of board.querySelectorAll("[data-stage]")) {
     column.addEventListener("dragover", (event) => {
-      if (!dragged) return;
+      if (!dragged || !stageFor(column, dragged)) return;
       event.preventDefault();
       event.dataTransfer.dropEffect = "move";
       column.setAttribute("data-over", "");
@@ -66,7 +73,8 @@
       column.removeAttribute("data-over");
       const card = dragged;
       if (!card || card.closest("[data-stage]") === column) return;
-      move(card, column.dataset.stage);
+      const stage = stageFor(column, card);
+      if (stage) move(card, stage);
     });
   }
 })();

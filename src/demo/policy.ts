@@ -74,6 +74,13 @@ export const DEMO_ALLOWED_WRITES: readonly string[] = [
   // Modelos de mensagem do WhatsApp (#494): só mudam o texto dos links.
   "POST /painel/modelos/:situation",
   "POST /painel/modelos/:situation/restaurar",
+  // Etapas dos funis e motivos de perda (#491): só aparecem no painel.
+  "POST /painel/configuracoes/etapas/:list",
+  "POST /painel/configuracoes/etapas/:list/:code",
+  "POST /painel/configuracoes/etapas/:list/:code/subir",
+  "POST /painel/configuracoes/etapas/:list/:code/descer",
+  "POST /painel/configuracoes/etapas/:list/:code/desativar",
+  "POST /painel/configuracoes/etapas/:list/:code/ativar",
   // Aparência do site, equipe e rodízio dos contatos.
   "POST /painel/site",
   "POST /painel/site/inicio",

@@ -10,6 +10,7 @@ import { RETENTION_PATH, RetentionSettings } from "../../views/retention.js";
 import { SOCIAL_PANEL_PATH } from "../../views/social.js";
 import { TERMS_PATH } from "../../views/terms.js";
 import { requireOwner } from "./context.js";
+import { FUNNELS_PATH } from "./funnels.js";
 import { MESSAGES_PATH } from "./messages.js";
 
 /** Ajustes do dono, com uma frase sobre cada destino. */
@@ -49,6 +50,12 @@ const SETTINGS: readonly SettingsItem[] = [
     icon: "chat",
     label: "Distribuição de contatos",
     text: "Quem recebe os pedidos do site",
+  },
+  {
+    href: FUNNELS_PATH,
+    icon: "list",
+    label: "Etapas do atendimento",
+    text: "Etapas de venda, locação e captação, e motivos de perda",
   },
   {
     href: MESSAGES_PATH,

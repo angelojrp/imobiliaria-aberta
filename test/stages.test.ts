@@ -599,7 +599,7 @@ describe("etapas dos contatos (#170)", async () => {
       expect(page.body).toContain(">Mudar etapa</a>");
       expect(page.body).toContain('aria-current="page"');
       // O arrastar é só melhoria: o script entra, mas o botão já funciona sem ele.
-      expect(page.body).toContain('<script src="/assets/etapas.js" defer></script>');
+      expect(page.body).toMatch(/<script src="\/assets\/etapas\.js\?v=[0-9a-f]+" defer><\/script>/);
       const script = await app.inject({
         url: "/assets/etapas.js",
       });

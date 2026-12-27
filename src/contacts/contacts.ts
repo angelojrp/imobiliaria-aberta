@@ -12,7 +12,9 @@ import {
   like,
   lt,
   lte,
+  ne,
   not,
+  notInArray,
   or,
   type SQL,
 } from "drizzle-orm";
@@ -43,19 +45,18 @@ import { recordMonths, retentionCutoff, retentionInForce } from "../retention/se
 import type { Transaction } from "../site/team.js";
 import type { Acceptance } from "../terms/terms.js";
 import { chooseAssignee, lockIntake } from "./distribution.js";
+import { type Funnel, funnelOf, funnelStages, readContactConfig } from "./funnels.js";
 import {
   CONTACT_CHANNELS,
+  type CONTACT_STATUSES,
   type ContactChannel,
   type ContactKind,
   type ContactPeriod,
   type ContactRequest,
   type ContactStatus,
   ENDED_CONTACT_STATUSES,
-  isLostReason,
-  LOST_REASONS,
   type LostReason,
   type ManualContact,
-  OPEN_CONTACT_STATUSES,
 } from "./model.js";
 import { leadTitle, type OwnerLead } from "./owner-lead.js";
 
@@ -65,9 +66,23 @@ import { leadTitle, type OwnerLead } from "./owner-lead.js";
  * limpeza idempotente. Nenhuma consulta pública passa por aqui.
  */
 
-/** Etapas que contam como atendimento aberto (#170: novo até proposta). */
-const OPEN_STATUSES = [...OPEN_CONTACT_STATUSES];
 const ENDED_STATUSES = [...ENDED_CONTACT_STATUSES];
+/**
+ * Atendimento aberto: o que não foi fechado nem perdido, qualquer que seja a
+ * etapa (#491). O prazo de guarda não depende das etapas que o dono configurou.
+ */
+const isOpen = () => notInArray(contacts.status, ENDED_STATUSES);
+
+/** O contato está no funil (funnelOf, em SQL). A consulta precisa da oferta. */
+function inFunnel(funnel: Funnel): SQL {
+  if (funnel === "owner") return eq(contacts.kind, "owner");
+  // Sem oferta, a finalidade é nula: fica em locação, como em funnelOf.
+  const purpose =
+    funnel === "sale"
+      ? eq(offers.purpose, "sale")
+      : or(ne(offers.purpose, "sale"), isNull(offers.purpose));
+  return and(ne(contacts.kind, "owner"), purpose) as SQL;
+}
 
 /** Janela em que o mesmo telefone na mesma oferta atualiza o pedido aberto (ADR-011 §7). */
 export const REPEAT_WINDOW_MS = 24 * 60 * 60 * 1000;
@@ -104,7 +119,7 @@ export function activeContact(now: Date, applied?: number): SQL {
     isNull(contacts.anonymizedAt),
     or(
       and(inArray(contacts.status, ENDED_STATUSES), gte(contacts.closedAt, cutoff)),
-      and(inArray(contacts.status, OPEN_STATUSES), gte(contacts.updatedAt, cutoff)),
+      and(isOpen(), gte(contacts.updatedAt, cutoff)),
     ),
   ) as SQL;
 }
@@ -180,7 +195,7 @@ export async function saveContactRequest(
           request.email === null ? isNull(contacts.email) : eq(contacts.email, request.email),
           eq(contacts.channel, "site"),
           isNull(contacts.anonymizedAt),
-          inArray(contacts.status, OPEN_STATUSES),
+          isOpen(),
           gte(contacts.createdAt, new Date(now.getTime() - REPEAT_WINDOW_MS)),
         ),
       )
@@ -290,13 +305,7 @@ export async function saveManualContact(
     if (!property || !canManageProperty(actor, property)) return { outcome: "not-found" };
     if (!allowSamePhone) {
       const open = (await baseQuery(tx, summaryColumns)
-        .where(
-          and(
-            visibleTo(actor, now),
-            inArray(contacts.status, OPEN_STATUSES),
-            eq(contacts.phone, contact.phone),
-          ),
-        )
+        .where(and(visibleTo(actor, now), isOpen(), eq(contacts.phone, contact.phone)))
         .orderBy(desc(contacts.createdAt), desc(contacts.id))
         .limit(SAME_PHONE_LIMIT)) as unknown as SummaryRow[];
       if (open.length > 0) {
@@ -387,6 +396,8 @@ export interface ContactSummary {
   id: string;
   name: string;
   kind: ContactKind;
+  /** Funil do pedido (#491): venda, locação ou captação. */
+  funnel: Funnel;
   status: ContactStatus;
   /** Motivo da perda; só com a etapa "Perdido". */
   lostReason: LostReason | null;
@@ -469,8 +480,17 @@ const summaryColumns = {
   leadStateCode: cities.stateCode,
 };
 
-/** Filtro das abas do painel: uma etapa ou todas. */
-export type ContactFilter = ContactStatus | "all";
+/** Filtro das abas do painel: uma etapa, as etapas de alguns funis (StageGroup) ou todas. */
+export type ContactFilter =
+  | ContactStatus
+  | "all"
+  | readonly { funnel: Funnel; code: ContactStatus }[];
+
+function stageFilter(filter: ContactFilter): SQL | undefined {
+  if (filter === "all") return undefined;
+  if (typeof filter === "string") return eq(contacts.status, filter);
+  return or(...filter.map(({ funnel, code }) => and(inFunnel(funnel), eq(contacts.status, code))));
+}
 
 function baseQuery<T extends Record<string, unknown>>(db: Database | Transaction, columns: T) {
   return db
@@ -487,7 +507,14 @@ function baseQuery<T extends Record<string, unknown>>(db: Database | Transaction
 /** Linha crua da consulta de resumo, antes de virar ContactSummary. */
 type SummaryRow = Omit<
   ContactSummary,
-  "name" | "propertyTitle" | "offer" | "offerAvailable" | "lead" | "canManageProperty" | "nextVisit"
+  | "name"
+  | "funnel"
+  | "propertyTitle"
+  | "offer"
+  | "offerAvailable"
+  | "lead"
+  | "canManageProperty"
+  | "nextVisit"
 > & {
   name: string | null;
   propertyTitle: string | null;
@@ -535,6 +562,7 @@ function toSummary(row: SummaryRow, actor: CatalogActor): ContactSummary {
     id: row.id,
     name: row.name ?? "",
     kind: row.kind,
+    funnel: funnelOf(row.kind, row.offerPurpose),
     status: row.status,
     lostReason: row.lostReason,
     createdAt: row.createdAt,
@@ -615,20 +643,25 @@ function searchFilter(search: string): SQL | undefined {
   return and(...search.split(" ").map((word) => like(contacts.name, contains(word))));
 }
 
-/** Contatos do ator numa aba ou numa busca, dos mais recentes aos mais antigos. */
+/** Contatos do ator numa aba, num funil ou numa busca, dos mais recentes aos mais antigos. */
 export async function listContacts(
   db: Database,
   actor: CatalogActor,
   filter: ContactFilter,
   now: Date = new Date(),
   limit = CONTACT_PAGE_SIZE,
-  { offset = 0, search = "" }: { offset?: number; search?: string } = {},
+  {
+    offset = 0,
+    search = "",
+    funnel,
+  }: { offset?: number; search?: string; funnel?: Funnel | undefined } = {},
 ): Promise<ContactSummary[]> {
   const rows = (await baseQuery(db, summaryColumns)
     .where(
       and(
         visibleTo(actor, now),
-        filter === "all" ? undefined : eq(contacts.status, filter),
+        stageFilter(filter),
+        funnel ? inFunnel(funnel) : undefined,
         searchFilter(search),
       ),
     )
@@ -659,13 +692,11 @@ export async function listWaitingContacts(
   return rows.map((row) => toSummary(row, actor));
 }
 
-/** Etapas da pendência "Contatos parados": o contato novo já está em "Contatos sem resposta". */
-const STALLED_PENDING_STATUSES = OPEN_STATUSES.filter((status) => status !== "new");
-
 /**
  * Contatos já respondidos que o ator vê e estão parados há `days` dias ou mais
  * (#490), do mais esquecido para o mais recente: a pendência do Início e a
- * contagem do resumo semanal. A mesma regra de stalledFor, em SQL.
+ * contagem do resumo semanal. A mesma regra de stalledFor, em SQL. O contato
+ * novo fica de fora: já está em "Contatos sem resposta".
  */
 export async function listStalledContacts(
   db: Database,
@@ -677,7 +708,7 @@ export async function listStalledContacts(
     .where(
       and(
         visibleTo(actor, now),
-        inArray(contacts.status, STALLED_PENDING_STATUSES),
+        notInArray(contacts.status, ["new", ...ENDED_STATUSES]),
         lte(contacts.updatedAt, staleBefore(now, days)),
       ),
     )
@@ -746,29 +777,58 @@ export async function contactPhones(
   return new Map(rows.flatMap((row) => (row.phone ? [[row.id, row.phone] as const] : [])));
 }
 
-/** Quantos contatos o ator vê em cada etapa; com `search`, só os da busca. */
-export async function countContacts(
+/** Contatos de cada etapa: as iniciais sempre aparecem, e as criadas pelo dono, só com contato. */
+export type StageTotals = Record<(typeof CONTACT_STATUSES)[number], number> &
+  Partial<Record<ContactStatus, number>>;
+
+const noTotals = (): StageTotals => ({
+  new: 0,
+  talking: 0,
+  visit_scheduled: 0,
+  proposal: 0,
+  closed: 0,
+  lost: 0,
+});
+
+/** Quantos contatos o ator vê em cada etapa de cada funil; com `search`, só os da busca. */
+export async function countByFunnel(
   db: Database,
   actor: CatalogActor,
   now: Date = new Date(),
   search = "",
-): Promise<Record<ContactStatus, number>> {
-  const rows = (await db
-    .select({ status: contacts.status, total: count() })
+): Promise<Record<Funnel, StageTotals>> {
+  const rows = await db
+    .select({
+      kind: contacts.kind,
+      purpose: offers.purpose,
+      status: contacts.status,
+      total: count(),
+    })
     .from(contacts)
     .leftJoin(offers, eq(contacts.offerId, offers.id))
     .leftJoin(properties, eq(offers.propertyId, properties.id))
     .where(and(visibleTo(actor, now), searchFilter(search)))
-    .groupBy(contacts.status)) as { status: ContactStatus; total: number }[];
-  const totals: Record<ContactStatus, number> = {
-    new: 0,
-    talking: 0,
-    visit_scheduled: 0,
-    proposal: 0,
-    closed: 0,
-    lost: 0,
-  };
-  for (const row of rows) if (row.status in totals) totals[row.status] = Number(row.total);
+    .groupBy(contacts.kind, offers.purpose, contacts.status);
+  const totals = { sale: noTotals(), rent: noTotals(), owner: noTotals() };
+  for (const row of rows) {
+    const funnel = totals[funnelOf(row.kind, row.purpose)];
+    funnel[row.status] = (funnel[row.status] ?? 0) + Number(row.total);
+  }
+  return totals;
+}
+
+/** Quantos contatos o ator vê em cada etapa, somando os funis. */
+export async function countContacts(
+  db: Database,
+  actor: CatalogActor,
+  now: Date = new Date(),
+): Promise<StageTotals> {
+  const totals = noTotals();
+  for (const funnel of Object.values(await countByFunnel(db, actor, now))) {
+    for (const [status, total] of Object.entries(funnel) as [ContactStatus, number][]) {
+      totals[status] = (totals[status] ?? 0) + total;
+    }
+  }
   return totals;
 }
 
@@ -810,12 +870,15 @@ export interface MonthSummary {
  * Totais do mês do ator: contatos que chegaram, fechados e perdidos (pelo dia
  * do encerramento) e o motivo mais comum da perda. Só contagens: conta também
  * o contato já anonimizado, porque a linha guarda a etapa e o motivo sem
- * identificação (ADR-011 §5). Empate no motivo vale o primeiro da lista fixa.
+ * identificação (ADR-011 §5). A conta é pelo código da etapa e do motivo, que
+ * não muda com o nome (#491). Empate no motivo vale o primeiro da lista do dono.
+ * Com `funnel`, só os contatos dele.
  */
 export async function monthSummary(
   db: Database,
   actor: CatalogActor,
   now: Date = new Date(),
+  funnel?: Funnel,
 ): Promise<MonthSummary> {
   const today = dateToBrasilia(now).day;
   const [year, month] = today.split("-").map(Number) as [number, number];
@@ -827,7 +890,8 @@ export async function monthSummary(
   );
   if (!start || !end) throw new Error("Mês inválido.");
   const access = accessFilter(actor);
-  const scoped = (...conditions: (SQL | undefined)[]) => and(access, ...conditions);
+  const scoped = (...conditions: (SQL | undefined)[]) =>
+    and(access, funnel ? inFunnel(funnel) : undefined, ...conditions);
   const from = () =>
     db
       .select({ total: count() })
@@ -856,10 +920,10 @@ export async function monthSummary(
   for (const row of reasons) {
     const total = Number(row.total);
     lost += total;
-    if (row.reason && isLostReason(row.reason)) byReason.set(row.reason, total);
+    if (row.reason) byReason.set(row.reason, total);
   }
   let topReason: MonthSummary["topReason"] = null;
-  for (const reason of LOST_REASONS) {
+  for (const { code: reason } of (await readContactConfig(db)).reasons) {
     const total = byReason.get(reason) ?? 0;
     if (total > (topReason?.count ?? 0)) topReason = { reason, count: total };
   }
@@ -915,9 +979,9 @@ export function isListingContact<T extends ContactSummary>(
 export const OPEN_CONTACT_CHOICES = 200;
 
 /**
- * Pedidos abertos (OPEN_STATUSES: novo, em conversa, visita marcada e proposta)
- * que o ator vê, dos mais recentes aos mais antigos: as opções de interessado
- * do "Marcar visita" (#169). Quem já tem visita ou proposta pode marcar outra.
+ * Pedidos abertos (nem fechados nem perdidos) que o ator vê, dos mais recentes
+ * aos mais antigos: as opções de interessado do "Marcar visita" (#169). Quem já
+ * tem visita ou proposta pode marcar outra.
  * O pedido do proprietário (#210) fica de fora: a visita é de um imóvel do painel.
  */
 export async function listOpenContacts(
@@ -927,13 +991,7 @@ export async function listOpenContacts(
   limit = OPEN_CONTACT_CHOICES,
 ): Promise<ListingContact[]> {
   const rows = (await baseQuery(db, summaryColumns)
-    .where(
-      and(
-        visibleTo(actor, now),
-        inArray(contacts.status, OPEN_STATUSES),
-        isNotNull(contacts.offerId),
-      ),
-    )
+    .where(and(visibleTo(actor, now), isOpen(), isNotNull(contacts.offerId)))
     .orderBy(desc(contacts.createdAt), desc(contacts.id))
     .limit(limit)) as unknown as SummaryRow[];
   return rows.map((row) => toSummary(row, actor)).filter(isListingContact);
@@ -1012,44 +1070,80 @@ export async function findContact(
   };
 }
 
+/** Trava o contato ainda com dados e devolve a etapa, o motivo e o funil dele; ou null. */
+export async function lockContactStage(tx: Transaction, id: string) {
+  const [row] = await tx
+    .select({
+      status: contacts.status,
+      lostReason: contacts.lostReason,
+      kind: contacts.kind,
+      offerId: contacts.offerId,
+    })
+    .from(contacts)
+    .where(and(eq(contacts.id, id), isNull(contacts.anonymizedAt)))
+    .limit(1)
+    .for("update");
+  if (!row) return null;
+  const [offer] = row.offerId
+    ? await tx
+        .select({ purpose: offers.purpose })
+        .from(offers)
+        .where(eq(offers.id, row.offerId))
+        .limit(1)
+    : [];
+  const { status, lostReason } = row;
+  return { status, lostReason, funnel: funnelOf(row.kind, offer?.purpose ?? null) };
+}
+
 /** Resultado de mudar a etapa: o motivo da perda é obrigatório em "Perdido". */
-export type StageResult = "changed" | "unchanged" | "reason-required" | "not-found";
+export type StageResult =
+  | "changed"
+  | "unchanged"
+  | "reason-required"
+  /** A etapa não existe no funil do contato ou está desativada. */
+  | "unknown-stage"
+  | "not-found";
 
 /**
- * Muda a etapa (#170). Encerrar (fechado ou perdido) marca o início do prazo
- * de guarda; reabrir o limpa, junto com o motivo. "Perdido" exige um dos
- * cinco motivos: sem ele, nada muda. O motivo de outra etapa é descartado.
- * Com `from`, só muda o contato que ainda está nessa etapa.
+ * Muda a etapa (#170), para uma das ativas no funil do contato (#491). Encerrar
+ * (fechado ou perdido) marca o início do prazo de guarda; reabrir o limpa, junto
+ * com o motivo. "Perdido" exige um dos motivos ativos: sem ele, nada muda. O
+ * motivo de outra etapa é descartado. Com `from`, só muda o contato que ainda
+ * está nessa etapa.
  */
 export async function setContactStage(
   db: Database,
   id: string,
-  status: ContactStatus,
+  status: string,
   lostReason: string | null,
   now: Date = new Date(),
   from?: ContactStatus,
 ): Promise<StageResult> {
-  let reason: LostReason | null = null;
-  if (status === "lost") {
-    if (lostReason === null || !isLostReason(lostReason)) return "reason-required";
-    reason = lostReason;
-  }
   return db.transaction(async (tx) => {
-    const [current] = await tx
-      .select({ status: contacts.status, lostReason: contacts.lostReason })
-      .from(contacts)
-      .where(and(eq(contacts.id, id), isNull(contacts.anonymizedAt)))
-      .limit(1)
-      .for("update");
+    const current = await lockContactStage(tx, id);
     if (!current) return "not-found";
     if (from && current.status !== from) return "unchanged";
-    if (current.status === status && current.lostReason === reason) return "unchanged";
-    const ended = ENDED_STATUSES.includes(status);
-    const keepClosedAt = current.status === status;
+    const config = await readContactConfig(tx);
+    // A etapa e o motivo em que o contato já está valem mesmo desativados.
+    const stage = funnelStages(config, current.funnel).find(
+      ({ code, active }) => code === status && (active || code === current.status),
+    );
+    if (!stage) return "unknown-stage";
+    let reason: LostReason | null = null;
+    if (stage.code === "lost") {
+      reason =
+        config.reasons.find(
+          ({ code, active }) => code === lostReason && (active || code === current.lostReason),
+        )?.code ?? null;
+      if (!reason) return "reason-required";
+    }
+    if (current.status === stage.code && current.lostReason === reason) return "unchanged";
+    const ended = ENDED_STATUSES.includes(stage.code);
+    const keepClosedAt = current.status === stage.code;
     await tx
       .update(contacts)
       .set({
-        status,
+        status: stage.code,
         lostReason: reason,
         updatedAt: now,
         ...(keepClosedAt ? {} : { closedAt: ended ? now : null }),
@@ -1155,7 +1249,7 @@ export async function purgeExpiredContacts(db: Database, now: Date = new Date())
             inArray(contacts.status, ENDED_STATUSES),
             or(isNull(contacts.closedAt), lt(contacts.closedAt, cutoff)),
           ),
-          and(inArray(contacts.status, OPEN_STATUSES), lt(contacts.updatedAt, cutoff)),
+          and(isOpen(), lt(contacts.updatedAt, cutoff)),
         ),
       ),
     );

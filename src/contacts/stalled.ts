@@ -2,7 +2,7 @@ import { eq } from "drizzle-orm";
 import type { Database } from "../db/client.js";
 import { appSettings } from "../db/schema.js";
 import { daysSince } from "../pending/model.js";
-import { type ContactStatus, OPEN_CONTACT_STATUSES } from "./model.js";
+import { type ContactStatus, ENDED_CONTACT_STATUSES } from "./model.js";
 
 /**
  * Contato parado (#490): atendimento aberto sem alteração há N dias. A data de
@@ -31,7 +31,7 @@ export function stalledFor(
   now: Date,
   threshold: number,
 ): number | null {
-  if (!OPEN_CONTACT_STATUSES.includes(contact.status)) return null;
+  if (ENDED_CONTACT_STATUSES.includes(contact.status)) return null;
   const days = daysSince(contact.updatedAt, now);
   return days >= threshold ? days : null;
 }

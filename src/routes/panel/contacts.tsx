@@ -19,10 +19,9 @@ import { listNeighborhoods, suggestNeighborhood } from "../../catalog/neighborho
 import {
   CONTACT_PAGE_SIZE,
   type ContactDetail,
-  type ContactFilter,
   type ContactSummary,
   claimConfirmation,
-  countContacts,
+  countByFunnel,
   eraseContact,
   findContact,
   listContactOffers,
@@ -34,11 +33,20 @@ import {
 } from "../../contacts/contacts.js";
 import { assignedContact } from "../../contacts/distribution.js";
 import {
+  type ContactConfig,
+  FUNNEL_LABELS,
+  FUNNELS,
+  type Funnel,
+  funnelStages,
+  readContactConfig,
+  repliedStage,
+  type StageGroup,
+  stageGroups,
+  stageOf,
+} from "../../contacts/funnels.js";
+import {
   CONTACT_CHANNEL_LABELS,
-  CONTACT_STATUSES,
-  type ContactStatus,
   ENDED_CONTACT_STATUSES,
-  isContactStatus,
   KIND_FORM_VALUES,
   MANUAL_CONTACT_MESSAGES,
   type ManualContact,
@@ -69,6 +77,7 @@ import { monthsLabel } from "../../terms/model.js";
 import { acceptedText } from "../../terms/terms.js";
 import { NewContactForm } from "../../views/contact-new.js";
 import {
+  type BoardColumn,
   ContactStatusChip,
   contactTitle,
   LostReasonButtons,
@@ -76,7 +85,6 @@ import {
   MonthSummaryBox,
   nextStep,
   STAGE_FORM_MESSAGES,
-  STAGE_TABS,
   StageBoard,
   StageButtons,
   StalledChip,
@@ -103,12 +111,14 @@ import {
   ConfirmLink,
   PanelHead,
   PanelPage,
+  PanelTabs,
   panelShell,
 } from "../../views/panel.js";
 import { PrivateSearch } from "../../views/panel-search.js";
 import { assetUrl } from "../assets.js";
 import { listingCode, whatsappMessage } from "../listing.js";
 import { catalogActorOf, denyBroker } from "./context.js";
+import { FUNNEL_SLUGS, FUNNELS_PATH } from "./funnels.js";
 import { MESSAGES_PATH } from "./messages.js";
 
 const ERASE_CONTACT: Confirmation = {
@@ -118,7 +128,7 @@ const ERASE_CONTACT: Confirmation = {
 };
 
 /** Arrastar os cartões do quadro de etapas (melhoria progressiva, #170). */
-const BOARD_SCRIPT = "/assets/etapas.js";
+const BOARD_SCRIPT = assetUrl("/assets/etapas.js");
 /** "Responder no WhatsApp" direto na conversa, sem a página de passagem (melhoria progressiva). */
 const REPLY_SCRIPT = assetUrl("/assets/responder.js");
 
@@ -140,16 +150,48 @@ export interface ContactPanelOptions {
 
 const BASE = "/painel/contatos";
 
-/** Abas da lista: chave da URL, filtro e rótulo. */
-const TABS: { key: string; filter: ContactFilter; label: string }[] = [
-  { key: STAGE_TABS.new, filter: "new", label: "Novos" },
-  { key: STAGE_TABS.talking, filter: "talking", label: "Em conversa" },
-  { key: STAGE_TABS.visit_scheduled, filter: "visit_scheduled", label: "Visita marcada" },
-  { key: STAGE_TABS.proposal, filter: "proposal", label: "Proposta" },
-  { key: STAGE_TABS.closed, filter: "closed", label: "Fechados" },
-  { key: STAGE_TABS.lost, filter: "lost", label: "Perdidos" },
-  { key: "todos", filter: "all", label: "Todos" },
-];
+/** Nome da aba na lista: no plural, para as etapas fixas. */
+const TAB_LABELS: Record<string, string> = {
+  novos: "Novos",
+  fechados: "Fechados",
+  perdidos: "Perdidos",
+};
+const FIRST_TAB = "novos";
+const ALL_TAB = "todos";
+
+const funnelOfSlug = (slug: string | undefined): Funnel | undefined =>
+  FUNNELS.find((funnel) => FUNNEL_SLUGS[funnel] === slug);
+
+/** Endereço da tela de Contatos; o que é o padrão não entra. */
+function contactsUrl(query: {
+  busca?: string | undefined;
+  vista?: "etapas";
+  funil?: Funnel | undefined;
+  situacao?: string;
+  pagina?: number;
+  aviso?: string;
+}): string {
+  const params = new URLSearchParams();
+  if (query.busca) params.set("busca", query.busca);
+  if (query.vista) params.set("vista", query.vista);
+  if (query.funil) params.set("funil", FUNNEL_SLUGS[query.funil]);
+  if (query.situacao) params.set("situacao", query.situacao);
+  if (query.pagina && query.pagina > 1) params.set("pagina", String(query.pagina));
+  if (query.aviso) params.set("aviso", query.aviso);
+  return params.size > 0 ? `${BASE}?${params}` : BASE;
+}
+
+/** Valor de `voltar` do quadro: "etapas" ou, com o funil escolhido, "etapas-venda". */
+const boardBack = (funnel: Funnel | undefined): string =>
+  funnel ? `etapas-${FUNNEL_SLUGS[funnel]}` : "etapas";
+
+/** O quadro de onde a pessoa veio; undefined para qualquer outro valor de `voltar`. */
+function boardOf(
+  back: string | undefined,
+): { back: string; funnel: Funnel | undefined } | undefined {
+  const funnel = FUNNELS.find((item) => boardBack(item) === back);
+  return funnel || back === "etapas" ? { back: boardBack(funnel), funnel } : undefined;
+}
 
 /** Contatos por coluna do quadro de etapas; a coluna avisa quando há mais. */
 const BOARD_COLUMN_LIMIT = 30;
@@ -172,6 +214,7 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 const ListQuery = Type.Object(
   {
     situacao: Type.Optional(Type.String({ maxLength: 20 })),
+    funil: Type.Optional(Type.String({ maxLength: 20 })),
     vista: Type.Optional(Type.String({ maxLength: 10 })),
     aviso: Type.Optional(Type.String({ maxLength: 40 })),
     /** Termo cifrado por sealSearchTerm. */
@@ -195,7 +238,7 @@ const DetailQuery = Type.Object(
 const StageQuery = Type.Object(
   {
     etapa: Type.Optional(Type.String({ maxLength: 20 })),
-    voltar: Type.Optional(Type.String({ maxLength: 10 })),
+    voltar: Type.Optional(Type.String({ maxLength: 20 })),
   },
   { additionalProperties: false },
 );
@@ -214,7 +257,7 @@ const StageBody = Type.Object(
     _csrf: Type.Optional(Type.String()),
     etapa: Type.String({ maxLength: 20 }),
     motivo: Type.Optional(Type.String({ maxLength: 20 })),
-    voltar: Type.Optional(Type.String({ maxLength: 10 })),
+    voltar: Type.Optional(Type.String({ maxLength: 20 })),
   },
   { additionalProperties: false },
 );
@@ -354,7 +397,8 @@ function AssigneeForm({
 /**
  * Contatos do painel (/painel/contatos, #166, protótipo P06): pedidos de visita
  * e de informação feitos no anúncio, acompanhados por etapa até o fechamento
- * (#170, protótipo P20), em lista ou em quadro, e o "Apagar agora". Dono e assistente veem todos; o corretor, só os dos imóveis que ele
+ * (#170, protótipo P20), em lista ou em quadro, de um funil ou de todos (#491), e o
+ * "Apagar agora". Dono e assistente veem todos; o corretor, só os dos imóveis que ele
  * mantém e os atribuídos a ele (ADR-011 §2). "Novo contato" (#488) registra quem
  * chegou por outro canal, num imóvel que a pessoa mantém. O pedido do proprietário (#210) é um
  * contato de captação, com o "Converter em imóvel". Contato alheio, inexistente, apagado ou com id
@@ -378,16 +422,6 @@ export const contactPanelRoutes: FastifyPluginAsyncTypebox<ContactPanelOptions> 
     return reply.code(404).type("text/html; charset=utf-8").send(html);
   };
 
-  /** Os contatos de cada etapa para o quadro, até BOARD_COLUMN_LIMIT por coluna. */
-  const listColumns = async (actor: ReturnType<typeof catalogActorOf>, now: Date) => {
-    const lists = await Promise.all(
-      CONTACT_STATUSES.map((status) => listContacts(db, actor, status, now, BOARD_COLUMN_LIMIT)),
-    );
-    return Object.fromEntries(
-      CONTACT_STATUSES.map((status, index) => [status, lists[index]]),
-    ) as Record<ContactStatus, ContactSummary[]>;
-  };
-
   /** Contato da URL que o usuário vê, ou null (e a rota responde 404). */
   const load = (request: FastifyRequest, id: string) =>
     UUID.test(id) ? findContact(db, catalogActorOf(request), id) : Promise.resolve(null);
@@ -403,42 +437,76 @@ export const contactPanelRoutes: FastifyPluginAsyncTypebox<ContactPanelOptions> 
   app.get("/", { schema: { querystring: ListQuery } }, async (request, reply) => {
     const actor = catalogActorOf(request);
     const board = request.query.vista === "etapas";
-    const tab = TABS.find((item) => item.key === request.query.situacao) ?? TABS[0];
-    if (!tab) throw new Error("Abas dos contatos vazias.");
     const now = new Date();
     const search = board ? "" : openSearchTerm(request.query.busca, secret, actor.userId);
-    const [identity, totals, summary, columns, stalledDays] = await Promise.all([
+    // A busca olha todos os funis e todas as etapas.
+    const funnel = search ? undefined : funnelOfSlug(request.query.funil);
+    const [identity, byFunnel, summary, config, stalledDays] = await Promise.all([
       site.identity(),
-      countContacts(db, actor, now, search),
-      search ? Promise.resolve(null) : monthSummary(db, actor, now),
-      board ? listColumns(actor, now) : Promise.resolve(null),
+      countByFunnel(db, actor, now, search),
+      search ? Promise.resolve(null) : monthSummary(db, actor, now, funnel),
+      readContactConfig(db),
       readStalledDays(db),
     ]);
     const notice = noticeFor(NOTICES, request.query.aviso);
     const shell = panelShell(request, reply, identity.name);
-    const count = (filter: ContactFilter) =>
-      filter === "all"
-        ? CONTACT_STATUSES.reduce((sum, status) => sum + totals[status], 0)
-        : totals[filter];
-    // A busca olha todas as etapas.
-    const filter = search ? "all" : tab.filter;
-    const total = count(filter);
+    const totalOf = ({ stages }: Pick<StageGroup, "stages">) =>
+      stages.reduce((sum, stage) => sum + (byFunnel[stage.funnel][stage.code] ?? 0), 0);
+    const everyone = (funnel ? [funnel] : FUNNELS)
+      .flatMap((item) => Object.values(byFunnel[item]))
+      .reduce<number>((sum, total) => sum + (total ?? 0), 0);
+    // A etapa desativada só aparece enquanto houver contato nela.
+    const groups = stageGroups(config, funnel ? [funnel] : FUNNELS).filter(
+      (group) => group.active || totalOf(group) > 0,
+    );
+    const asked = search ? ALL_TAB : request.query.situacao;
+    const tab =
+      asked === ALL_TAB
+        ? undefined
+        : (groups.find((group) => group.key === asked) ??
+          groups.find((group) => group.key === FIRST_TAB));
+    const tabKey = tab?.key ?? ALL_TAB;
+    const total = tab ? totalOf(tab) : everyone;
     const pages = Math.max(1, Math.ceil(total / CONTACT_PAGE_SIZE));
     const page = Math.min(Number(request.query.pagina ?? 1), pages);
+    const columns: BoardColumn[] | null = board
+      ? await Promise.all(
+          groups.map(async (group) => ({
+            group,
+            total: totalOf(group),
+            cards: await listContacts(db, actor, group.stages, now, BOARD_COLUMN_LIMIT),
+          })),
+        )
+      : null;
     const list =
       board || total === 0
         ? []
-        : await listContacts(db, actor, filter, now, CONTACT_PAGE_SIZE, {
+        : await listContacts(db, actor, tab?.stages ?? "all", now, CONTACT_PAGE_SIZE, {
             offset: (page - 1) * CONTACT_PAGE_SIZE,
             search,
+            funnel,
           });
-    const pageUrl = (target: number) => {
-      const query = new URLSearchParams();
-      if (search) query.set("busca", request.query.busca ?? "");
-      else if (tab.key !== "novos") query.set("situacao", tab.key);
-      if (target > 1) query.set("pagina", String(target));
-      return query.size > 0 ? `${BASE}?${query}` : BASE;
-    };
+    const tabUrl = (key: string) =>
+      contactsUrl({ funil: funnel, ...(key === FIRST_TAB ? {} : { situacao: key }) });
+    const pageUrl = (target: number) =>
+      search
+        ? contactsUrl({ busca: request.query.busca, pagina: target })
+        : contactsUrl({
+            funil: funnel,
+            ...(tabKey === FIRST_TAB ? {} : { situacao: tabKey }),
+            pagina: target,
+          });
+    const viewUrl = (item: Funnel | undefined) =>
+      contactsUrl({ funil: item, ...(board ? { vista: "etapas" as const } : {}) });
+    const listTabs = [
+      ...groups.map((group) => ({
+        key: group.key,
+        label: TAB_LABELS[group.key] ?? group.label,
+        active: group.active,
+        total: totalOf(group),
+      })),
+      { key: ALL_TAB, label: "Todos", active: true, total: everyone },
+    ];
     const html = await (
       <PanelPage
         shell={shell}
@@ -459,7 +527,8 @@ export const contactPanelRoutes: FastifyPluginAsyncTypebox<ContactPanelOptions> 
           {actor.role === "owner" ? (
             <>
               {" "}
-              <a href="/painel/site/contatos">Quem recebe os contatos do site</a>
+              <a href="/painel/site/contatos">Quem recebe os contatos do site</a>{" "}
+              <a href={FUNNELS_PATH}>Etapas do atendimento</a>
             </>
           ) : (
             ""
@@ -474,26 +543,38 @@ export const contactPanelRoutes: FastifyPluginAsyncTypebox<ContactPanelOptions> 
           )}
         </p>
         <Notice notice={notice} />
-        {summary ? <MonthSummaryBox summary={summary} /> : ""}
+        {summary ? <MonthSummaryBox summary={summary} config={config} funnel={funnel} /> : ""}
+        {search ? (
+          ""
+        ) : (
+          <PanelTabs
+            label="Funil"
+            tabs={[
+              { href: viewUrl(undefined), label: "Todos os funis" },
+              ...FUNNELS.map((item) => ({ href: viewUrl(item), label: FUNNEL_LABELS[item] })),
+            ]}
+            current={viewUrl(funnel)}
+          />
+        )}
         <nav class="view-switch" aria-label="Forma de ver os contatos">
           {board ? (
-            <a href={BASE}>
+            <a href={contactsUrl({ funil: funnel })}>
               <Icon name="list" size={18} />
               Lista
             </a>
           ) : (
-            <a href={BASE} aria-current="page">
+            <a href={contactsUrl({ funil: funnel })} aria-current="page">
               <Icon name="list" size={18} />
               Lista
             </a>
           )}
           {board ? (
-            <a href={`${BASE}?vista=etapas`} aria-current="page">
+            <a href={contactsUrl({ vista: "etapas", funil: funnel })} aria-current="page">
               <Icon name="tag" size={18} />
               Etapas
             </a>
           ) : (
-            <a href={`${BASE}?vista=etapas`}>
+            <a href={contactsUrl({ vista: "etapas", funil: funnel })}>
               <Icon name="tag" size={18} />
               Etapas
             </a>
@@ -502,10 +583,13 @@ export const contactPanelRoutes: FastifyPluginAsyncTypebox<ContactPanelOptions> 
         {columns ? (
           <StageBoard
             columns={columns}
-            totals={totals}
+            config={config}
             csrf={shell.csrf}
             now={now}
             stalledDays={stalledDays}
+            back={boardBack(funnel)}
+            boardUrl={contactsUrl({ vista: "etapas", funil: funnel, aviso: "etapa" })}
+            listUrl={(group) => contactsUrl({ funil: funnel, situacao: group.key })}
           />
         ) : (
           <>
@@ -525,17 +609,17 @@ export const contactPanelRoutes: FastifyPluginAsyncTypebox<ContactPanelOptions> 
               ""
             ) : (
               <nav class="tabs" aria-label="Filtrar por etapa">
-                {TABS.map((item) => {
-                  const href = item.key === "novos" ? BASE : `${BASE}?situacao=${item.key}`;
+                {listTabs.map((item) => {
+                  const href = tabUrl(item.key);
                   const label = (
                     <>
-                      <span safe>{item.label}</span>
+                      <span safe>{item.active ? item.label : `${item.label} (desativada)`}</span>
                       <span class="n" safe>
-                        {String(count(item.filter))}
+                        {String(item.total)}
                       </span>
                     </>
                   );
-                  return item.key === tab.key ? (
+                  return item.key === tabKey ? (
                     <a class="tab" href={href} aria-current="page">
                       {label}
                     </a>
@@ -576,10 +660,10 @@ export const contactPanelRoutes: FastifyPluginAsyncTypebox<ContactPanelOptions> 
                       {contact.assignedName ?? contact.responsibleName ?? "Sem responsável"}
                     </span>
                     <span class="lead-when">
-                      {filter === "all" ? <ContactStatusChip status={contact.status} /> : ""}
+                      {tab ? "" : <ContactStatusChip stage={stageOf(config, contact)} />}
                       <StalledChip contact={contact} now={now} stalledDays={stalledDays} />
                       <span class="small t2" safe>
-                        {lostReasonText(contact) ?? whenText(contact.createdAt, now)}
+                        {lostReasonText(contact, config) ?? whenText(contact.createdAt, now)}
                       </span>
                     </span>
                   </li>
@@ -799,8 +883,10 @@ export const contactPanelRoutes: FastifyPluginAsyncTypebox<ContactPanelOptions> 
             consent.months,
           )
         : null;
-      const step = nextStep(contact, now);
-      const lostReason = lostReasonText(contact);
+      const config = await readContactConfig(db);
+      const stage = stageOf(config, contact);
+      const step = nextStep(contact, now, stage);
+      const lostReason = lostReasonText(contact, config);
       const stalledDays = await readStalledDays(db);
       // Horário escolhido no anúncio (#495); a visita só abre para quem a vê na agenda.
       const requested = await findRequestedVisit(db, contact.id);
@@ -815,7 +901,8 @@ export const contactPanelRoutes: FastifyPluginAsyncTypebox<ContactPanelOptions> 
           ? await listTeam(db)
           : [];
       const replied =
-        contact.status === "talking" && request.cookies[REPLIED_COOKIE] === contact.id;
+        contact.status === repliedStage(config, contact.funnel) &&
+        request.cookies[REPLIED_COOKIE] === contact.id;
       // Negócio fechado com o anúncio no ar: oferece tirar, pela rota do catálogo, só a quem mantém o imóvel.
       const toRemove =
         contact.status === "closed" &&
@@ -869,7 +956,7 @@ export const contactPanelRoutes: FastifyPluginAsyncTypebox<ContactPanelOptions> 
           )}
           <section class="box stack lead-detail" aria-label="Pedido">
             <div class="row">
-              <ContactStatusChip status={contact.status} />
+              <ContactStatusChip stage={stage} />
               <StalledChip contact={contact} now={now} stalledDays={stalledDays} />
               {lostReason ? (
                 <span class="small t2" safe>
@@ -1038,7 +1125,13 @@ export const contactPanelRoutes: FastifyPluginAsyncTypebox<ContactPanelOptions> 
           )}
           <section class="box stack lead-detail" aria-labelledby="etapa-h">
             <h2 id="etapa-h">Etapa</h2>
-            <StageButtons url={url} csrf={shell.csrf} status={contact.status} />
+            <p class="small t2" safe>{`Funil: ${FUNNEL_LABELS[contact.funnel]}`}</p>
+            <StageButtons
+              url={url}
+              csrf={shell.csrf}
+              stages={funnelStages(config, contact.funnel)}
+              status={contact.status}
+            />
             {step && !toRemove ? (
               <p class="small lead-next">
                 <b>Próximo passo:</b> <span safe>{step}</span>
@@ -1116,9 +1209,8 @@ export const contactPanelRoutes: FastifyPluginAsyncTypebox<ContactPanelOptions> 
     async (request, reply) => {
       const contact = await load(request, request.params.id);
       if (!contact) return hidden(reply);
-      if (
-        (await setContactStage(db, contact.id, "talking", null, new Date(), "new")) === "changed"
-      ) {
+      const replied = repliedStage(await readContactConfig(db), contact.funnel);
+      if ((await setContactStage(db, contact.id, replied, null, new Date(), "new")) === "changed") {
         reply.setCookie(REPLIED_COOKIE, contact.id, {
           path: BASE,
           httpOnly: true,
@@ -1135,7 +1227,7 @@ export const contactPanelRoutes: FastifyPluginAsyncTypebox<ContactPanelOptions> 
     const contact = await load(request, request.params.id);
     if (!contact) return hidden(reply);
     const { name } = await site.identity();
-    // Só o "Responder" leva aqui, e ele já passou o contato para Em conversa:
+    // Só o "Responder" leva aqui, e ele já tirou o contato de Novo:
     // a situação é a do primeiro retorno, e não a da etapa nova.
     const { main: url } = await contactChats(
       { db, baseUrl },
@@ -1147,14 +1239,21 @@ export const contactPanelRoutes: FastifyPluginAsyncTypebox<ContactPanelOptions> 
     return sendWhatsappPassage(reply, { url, back: `${BASE}/${contact.id}` });
   });
 
-  // "Desfazer" a resposta: só volta para Novo o contato que ainda está Em conversa.
+  // "Desfazer" a resposta: só volta para Novo o contato que ainda está na etapa da resposta.
   app.post(
     "/:id/desfazer",
     { schema: { params: Params, body: CsrfBody } },
     async (request, reply) => {
       const contact = await load(request, request.params.id);
       if (!contact) return hidden(reply);
-      const result = await setContactStage(db, contact.id, "new", null, new Date(), "talking");
+      const result = await setContactStage(
+        db,
+        contact.id,
+        "new",
+        null,
+        new Date(),
+        repliedStage(await readContactConfig(db), contact.funnel),
+      );
       reply.clearCookie(REPLIED_COOKIE, { path: BASE });
       const url = `${BASE}/${contact.id}`;
       return reply.redirect(result === "changed" ? `${url}?aviso=desfeito` : url, 303);
@@ -1163,14 +1262,16 @@ export const contactPanelRoutes: FastifyPluginAsyncTypebox<ContactPanelOptions> 
 
   /**
    * Página da etapa, aberta pelo quadro e por "Perdido" (com `lost`, pede o
-   * motivo). Também é a resposta 400 quando falta o motivo ou a etapa não existe.
+   * motivo). Também é a resposta 400 quando falta o motivo ou a etapa não serve.
    */
   const stagePage = async (
     request: FastifyRequest,
     reply: FastifyReply,
     contact: ContactDetail,
-    form: { lost: boolean; back: "etapas" | undefined; error?: string },
+    form: { lost: boolean; board: ReturnType<typeof boardOf>; error?: string },
   ) => {
+    const config: ContactConfig = await readContactConfig(db);
+    const back = form.board?.back;
     const shell = panelShell(request, reply, (await site.identity()).name);
     const url = `${BASE}/${contact.id}`;
     const title = form.lost ? "Por que o contato foi perdido?" : "Mudar etapa";
@@ -1179,8 +1280,11 @@ export const contactPanelRoutes: FastifyPluginAsyncTypebox<ContactPanelOptions> 
         <PanelHead
           title={title}
           back={
-            form.back
-              ? { href: `${BASE}?vista=etapas`, label: "Contatos" }
+            form.board
+              ? {
+                  href: contactsUrl({ vista: "etapas", funil: form.board.funnel }),
+                  label: "Contatos",
+                }
               : { href: url, label: contact.name }
           }
         />
@@ -1201,9 +1305,21 @@ export const contactPanelRoutes: FastifyPluginAsyncTypebox<ContactPanelOptions> 
             </span>
           </p>
           {form.lost ? (
-            <LostReasonButtons url={url} csrf={shell.csrf} kind={contact.kind} back={form.back} />
+            <LostReasonButtons
+              url={url}
+              csrf={shell.csrf}
+              kind={contact.kind}
+              config={config}
+              back={back}
+            />
           ) : (
-            <StageButtons url={url} csrf={shell.csrf} status={contact.status} back={form.back} />
+            <StageButtons
+              url={url}
+              csrf={shell.csrf}
+              stages={funnelStages(config, contact.funnel)}
+              status={contact.status}
+              back={back}
+            />
           )}
         </section>
       </PanelPage>
@@ -1222,7 +1338,7 @@ export const contactPanelRoutes: FastifyPluginAsyncTypebox<ContactPanelOptions> 
       if (!contact) return hidden(reply);
       return stagePage(request, reply, contact, {
         lost: request.query.etapa === "lost",
-        back: request.query.voltar === "etapas" ? "etapas" : undefined,
+        board: boardOf(request.query.voltar),
       });
     },
   );
@@ -1233,20 +1349,22 @@ export const contactPanelRoutes: FastifyPluginAsyncTypebox<ContactPanelOptions> 
     async (request, reply) => {
       const contact = await load(request, request.params.id);
       if (!contact) return hidden(reply);
-      const back = request.body.voltar === "etapas" ? "etapas" : undefined;
-      const status = request.body.etapa;
-      if (!isContactStatus(status)) {
+      const board = boardOf(request.body.voltar);
+      const { etapa, motivo } = request.body;
+      const result = await setContactStage(db, contact.id, etapa, motivo ?? null);
+      if (result === "unknown-stage") {
         const error = STAGE_FORM_MESSAGES.stage;
-        return stagePage(request, reply, contact, { lost: false, back, error });
+        return stagePage(request, reply, contact, { lost: false, board, error });
       }
-      const result = await setContactStage(db, contact.id, status, request.body.motivo ?? null);
       if (result === "reason-required") {
         const error = STAGE_FORM_MESSAGES.reason;
-        return stagePage(request, reply, contact, { lost: true, back, error });
+        return stagePage(request, reply, contact, { lost: true, board, error });
       }
       if (result === "not-found") return hidden(reply);
       return reply.redirect(
-        back ? `${BASE}?vista=etapas&aviso=etapa` : `${BASE}/${contact.id}?aviso=etapa`,
+        board
+          ? contactsUrl({ vista: "etapas", funil: board.funnel, aviso: "etapa" })
+          : `${BASE}/${contact.id}?aviso=etapa`,
         303,
       );
     },

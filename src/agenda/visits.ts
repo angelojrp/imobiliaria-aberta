@@ -6,7 +6,6 @@ import {
   desc,
   eq,
   gte,
-  inArray,
   isNotNull,
   isNull,
   lt,
@@ -27,8 +26,10 @@ import {
   contactPhones,
   findContact,
   isListingContact,
+  lockContactStage,
 } from "../contacts/contacts.js";
 import { lockIntake } from "../contacts/distribution.js";
+import { readContactConfig, visitAdvances } from "../contacts/funnels.js";
 import type { Database } from "../db/client.js";
 import {
   cities,
@@ -434,24 +435,24 @@ export async function checkVisitDraft(
   };
 }
 
-/** A visita combinada passa o contato "Novo" ou "Em conversa" à etapa "Visita marcada" (#170). */
+/**
+ * A visita combinada adianta o contato à etapa "Visita marcada" (#170), se ela
+ * está ativa no funil dele e ainda não ficou para trás (visitAdvances, #491).
+ */
 async function markScheduled(tx: Transaction, contactId: string | null, now: Date): Promise<void> {
   if (contactId === null) return;
+  const contact = await lockContactStage(tx, contactId);
+  if (!contact) return;
+  if (!visitAdvances(await readContactConfig(tx), contact.funnel, contact.status)) return;
   await tx
     .update(contacts)
     .set({ status: "visit_scheduled", updatedAt: now })
-    .where(
-      and(
-        eq(contacts.id, contactId),
-        inArray(contacts.status, ["new", "talking"]),
-        isNull(contacts.anonymizedAt),
-      ),
-    );
+    .where(eq(contacts.id, contactId));
 }
 
 /**
  * Grava a visita nova, aguardando a resposta do interessado. Marcar a visita de
- * um contato "Novo" ou "Em conversa" o passa à etapa "Visita marcada" (#170).
+ * um contato pode adiantá-lo à etapa "Visita marcada" (markScheduled).
  */
 export async function createVisit(
   db: Database,
