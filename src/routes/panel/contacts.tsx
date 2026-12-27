@@ -1324,7 +1324,7 @@ export const contactPanelRoutes: FastifyPluginAsyncTypebox<ContactPanelOptions> 
     async (request, reply) => {
       const contact = await load(request, request.params.id);
       if (!contact) return hidden(reply);
-      const undone = await undoReply(db, contact.id, catalogActorOf(request).userId);
+      const undone = await undoReply(db, contact.id, catalogActorOf(request));
       reply.clearCookie(REPLIED_COOKIE, { path: BASE });
       const url = `${BASE}/${contact.id}`;
       return reply.redirect(undone ? `${url}?aviso=desfeito` : url, 303);

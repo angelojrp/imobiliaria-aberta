@@ -349,6 +349,21 @@ describe("histórico do atendimento (#498)", async () => {
       expect(await kinds()).toEqual(["no_answer", "stage", "stage"]);
     });
 
+    it("Desfazer não apaga a resposta de outra pessoa; dono e assistente podem", async () => {
+      const { offerId } = await seedListing();
+      const id = await seedContact(offerId);
+      const url = `/painel/contatos/${id}`;
+      await post(await login(users.owner), `${url}/responder`);
+      const [saved, before] = [await row(id), await entries()];
+      const refused = await post(await login(broker), `${url}/desfazer`);
+      expect(refused.headers.location).toBe(url);
+      expect(await row(id)).toEqual(saved);
+      expect(await entries()).toEqual(before);
+      await post(await login(users.assistant), `${url}/desfazer`);
+      expect(await row(id)).toMatchObject({ status: "new", firstReturnAt: null });
+      expect(await kinds()).toEqual(["stage", "stage"]);
+    });
+
     it("o sistema registra a etapa, com o motivo, a visita e a troca de responsável", async () => {
       const { id: propertyId, offerId } = await seedListing();
       const id = await seedContact(offerId);

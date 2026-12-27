@@ -170,12 +170,13 @@ export async function addCustomerEntry(
 
 /**
  * "Desfazer" o "Responder no WhatsApp": o contato que ainda está na etapa da resposta
- * volta para Novo, e o retorno registrado com ela sai. False se ele já mudou.
+ * volta para Novo, e o retorno registrado com ela sai. False se ele já mudou ou se o
+ * retorno é de outra pessoa e o ator não pode apagá-lo (canRemove): nada muda.
  */
 export async function undoReply(
   db: Database,
   id: string,
-  authorUserId: string,
+  actor: CatalogActor,
   now: Date = new Date(),
 ): Promise<boolean> {
   return db.transaction(async (tx) => {
@@ -186,20 +187,30 @@ export async function undoReply(
       .from(contacts)
       .where(eq(contacts.id, id))
       .limit(1);
+    // A resposta grava o retorno e a etapa com a mesma hora.
+    const [reply] = row?.repliedAt
+      ? await tx
+          .select({ id: serviceHistory.id, authorUserId: serviceHistory.authorUserId })
+          .from(serviceHistory)
+          .where(
+            and(
+              eq(serviceHistory.contactId, id),
+              eq(serviceHistory.kind, "messaged"),
+              eq(serviceHistory.createdAt, row.repliedAt),
+            ),
+          )
+          .limit(1)
+      : [];
+    if (reply && !canRemove(actor, reply.authorUserId)) return false;
     const from = repliedStage(await readContactConfig(tx), current.funnel);
-    const result = await setContactStageIn(tx, id, "new", null, { now, from, authorUserId });
+    const result = await setContactStageIn(tx, id, "new", null, {
+      now,
+      from,
+      authorUserId: actor.userId,
+    });
     if (result !== "changed") return false;
-    if (row?.repliedAt) {
-      // A resposta grava o retorno e a etapa com a mesma hora.
-      await tx
-        .delete(serviceHistory)
-        .where(
-          and(
-            eq(serviceHistory.contactId, id),
-            eq(serviceHistory.kind, "messaged"),
-            eq(serviceHistory.createdAt, row.repliedAt),
-          ),
-        );
+    if (reply) {
+      await tx.delete(serviceHistory).where(eq(serviceHistory.id, reply.id));
       await settleFirstReturn(tx, id);
     }
     return true;
