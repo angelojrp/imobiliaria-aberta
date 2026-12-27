@@ -646,7 +646,7 @@ describe("agenda de visitas (#169)", async () => {
         .where(eq(properties.id, id));
       const bare = await browse(app, jar, { url });
       expect(bare.body).toContain("https://wa.me/5511900000000?text=");
-      expect(bare.body).toContain(encodeURIComponent("Podemos confirmar a visita"));
+      expect(bare.body).toContain(encodeURIComponent("Confirmando a visita"));
       expect(bare.body).toContain('href="tel:+5511900000000"');
       expect(bare.body).toContain(`href="/painel/imoveis/${id}"`);
       expect(bare.body).not.toContain("Como chegar");

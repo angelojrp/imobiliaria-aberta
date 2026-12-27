@@ -1,14 +1,20 @@
 import {
   addDays,
   dateToBrasilia,
-  firstName,
   VISIT_STATUS_LABELS,
   type VisitFormErrors,
   type VisitFormInput,
   type VisitStatus,
 } from "../agenda/model.js";
+import { shortDay, weekdayName, weekdayOf } from "../agenda/time.js";
 import type { AgentChoice, PropertyChoice, VisitConflict, VisitSummary } from "../agenda/visits.js";
 import { CONTACT_KIND_LABELS, type ContactKind } from "../contacts/model.js";
+import {
+  fillMessage,
+  type MessageContext,
+  messageFor,
+  type Sender,
+} from "../messages/templates.js";
 import { monthsLabel } from "../terms/model.js";
 import { CsrfField } from "./forms.js";
 import { Icon, type IconName } from "./icons.js";
@@ -23,6 +29,7 @@ const STATUS_CHIPS: Record<
   VisitStatus,
   { tone: "warn" | "ok" | "brand" | "line"; icon: IconName }
 > = {
+  requested: { tone: "warn", icon: "alert" },
   pending: { tone: "warn", icon: "clock" },
   confirmed: { tone: "ok", icon: "check" },
   done: { tone: "brand", icon: "check-circle" },
@@ -39,18 +46,9 @@ export function VisitStatusChip({ status }: { status: VisitStatus }): JSX.Elemen
   );
 }
 
-const WEEKDAYS = ["domingo", "segunda", "terça", "quarta", "quinta", "sexta", "sábado"];
-
-/** "30/11" a partir do dia "2026-11-30". */
-export function shortDay(day: string): string {
-  return `${day.slice(8, 10)}/${day.slice(5, 7)}`;
-}
-
 /** "Hoje · quarta, 02/12", "Ontem · terça, 01/12" ou "Quinta, 03/12". */
 export function dayLabel(day: string, today: string): string {
-  const [year, month, date] = day.split("-").map(Number) as [number, number, number];
-  const weekday = WEEKDAYS[new Date(Date.UTC(year, month - 1, date)).getUTCDay()] ?? "";
-  const text = `${weekday}, ${shortDay(day)}`;
+  const text = `${weekdayName(weekdayOf(day))}, ${shortDay(day)}`;
   const prefix =
     day === today
       ? "Hoje"
@@ -79,23 +77,28 @@ export function visitWhen(startsAt: Date): string {
   return `dia ${shortDay(when.day)} às ${when.time}`;
 }
 
+/** Aviso de cancelamento: não é um dos modelos que se editam. */
+const CANCELED_VISIT =
+  'Olá[, {nome}]! Aqui é[ {corretor},] de {imobiliaria}. A visita[ ao imóvel "{titulo}"][ do dia {dia}][ às {hora}] foi cancelada. Quer marcar outro dia?';
+
 /** Mensagem pronta do WhatsApp para o interessado, conforme a situação e se a visita já passou. */
 export function visitMessage(
-  visit: Pick<VisitSummary, "status" | "startsAt" | "propertyTitle">,
-  name: string,
-  siteName: string,
+  visit: Pick<VisitSummary, "status" | "startsAt">,
+  sender: Sender,
+  context: Omit<MessageContext, "visitAt">,
   now: Date,
 ): string {
-  const hello = `Olá, ${firstName(name)}! Aqui é de ${siteName}.`;
-  const when = visitWhen(visit.startsAt);
-  const property = `ao imóvel "${visit.propertyTitle}"`;
-  if (visit.startsAt > now && visit.status === "canceled") {
-    return `${hello} A visita ${property} do ${when} foi cancelada. Quer marcar outro dia?`;
+  const full = { ...context, visitAt: visit.startsAt };
+  const ahead = visit.startsAt > now;
+  if (visit.status === "canceled") {
+    return ahead
+      ? fillMessage(CANCELED_VISIT, sender.name, full)
+      : messageFor(sender, "follow_up", full);
   }
-  if (visit.startsAt > now && visit.status === "pending") {
-    return `${hello} Podemos confirmar a visita ${property} no ${when}?`;
-  }
-  return `${hello} É sobre a visita ${property} do ${when}.`;
+  // O pedido do site que passou sem resposta (#495) não foi uma visita: retoma a conversa.
+  if (visit.status === "requested" && !ahead) return messageFor(sender, "follow_up", full);
+  const before = ahead && visit.status !== "done";
+  return messageFor(sender, before ? "visit_confirmation" : "after_visit", full);
 }
 
 /** "3 visitas", sem contar as canceladas. */
@@ -229,6 +232,8 @@ export interface VisitFormProps {
   /** "create": escolhe o interessado; "edit": remarca a visita que já existe. */
   mode: "create" | "edit";
   values: VisitFormInput;
+  /** Horário da visita que está sendo remarcada: se mudar até o envio, nada é gravado. */
+  shownStart?: Date;
   errors?: VisitFormErrors | undefined;
   /** Horário ocupado: o aviso e o botão "Salvar mesmo assim". */
   conflict?: { text: string } | undefined;
@@ -242,6 +247,8 @@ export interface VisitFormProps {
   canInvite: boolean;
   /** Meses até o nome avulso ser apagado, depois da data da visita. */
   retentionMonths: number;
+  /** Outro horário para o pedido do site (#495): o interessado ainda precisa aceitar. */
+  proposal?: boolean;
 }
 
 /**
@@ -263,6 +270,11 @@ export function VisitForm(props: VisitFormProps): JSX.Element {
   return (
     <form class="stack visit-form" method="post" action={props.action} novalidate>
       <CsrfField token={props.csrf} />
+      {props.shownStart ? (
+        <input type="hidden" name="inicio" value={props.shownStart.toISOString()} />
+      ) : (
+        ""
+      )}
       {props.conflict ? (
         <div class="alert alert-err" role="alert" id={`${prefix}-ocupado`}>
           <Icon name="alert" />
@@ -429,9 +441,9 @@ export function VisitForm(props: VisitFormProps): JSX.Element {
             aria-describedby={`${prefix}-convite-dica`}
           />
           <span>
-            Enviar o convite por e-mail
+            {props.proposal ? "Enviar a proposta por e-mail" : "Enviar o convite por e-mail"}
             <span class="hint" id={`${prefix}-convite-dica`}>
-              {props.fixedName === undefined ? "Só para pedido do site com e-mail. " : ""}
+              {props.fixedName === undefined ? "Só para contato com e-mail. " : ""}
               Leva o dia, a hora e o local que o anúncio mostra.
             </span>
           </span>
@@ -441,7 +453,11 @@ export function VisitForm(props: VisitFormProps): JSX.Element {
       )}
       <div class="row">
         <button class="btn btn-primary" type="submit">
-          {mode === "create" ? "Salvar visita" : "Salvar remarcação"}
+          {mode === "create"
+            ? "Salvar visita"
+            : props.proposal
+              ? "Propor horário"
+              : "Salvar remarcação"}
         </button>
         {props.conflict ? (
           <button class="btn btn-secondary" type="submit" name="mesmo_assim" value="1">

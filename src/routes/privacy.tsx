@@ -22,10 +22,11 @@ export async function privacyRoutes(
   { db, site }: PrivacyOptions,
 ): Promise<void> {
   app.get("/privacidade", async (_request, reply) => {
-    const [identity, term, months] = await Promise.all([
+    const [identity, term, months, customerMonths] = await Promise.all([
       site.identity(),
       termInForce(db, "privacy"),
       retentionInForce(db, TERMS.privacy.retention),
+      retentionInForce(db, "customer"),
     ]);
     const html = await (
       <PublicPage identity={identity} title={`Privacidade · ${identity.name}`} current="">
@@ -34,7 +35,12 @@ export async function privacyRoutes(
             <p class="eyebrow">Privacidade</p>
             <h1>Como cuidamos dos seus dados</h1>
           </div>
-          <TermPageBody identity={identity} text={term.text} months={months} />
+          <TermPageBody
+            identity={identity}
+            text={term.text}
+            months={months}
+            customerMonths={customerMonths}
+          />
         </div>
       </PublicPage>
     );

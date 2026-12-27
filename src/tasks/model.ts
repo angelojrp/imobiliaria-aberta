@@ -35,6 +35,11 @@ export const TASKS = {
     intervalMs: 15 * MINUTE_MS,
     claim: "task",
   },
+  "task-reminders": {
+    label: "Lembretes das tarefas do atendimento",
+    intervalMs: MINUTE_MS,
+    claim: "item",
+  },
   "marketplace-notices": {
     label: "Avisos aos marketplaces",
     intervalMs: MINUTE_MS,
@@ -64,6 +69,7 @@ export const TASK_STATE_KEYS = {
   retention: "tasks.state.retention",
   "weekly-digest": "tasks.state.weekly-digest",
   alerts: "tasks.state.alerts",
+  "task-reminders": "tasks.state.task-reminders",
   "marketplace-notices": "tasks.state.marketplace-notices",
   "social-posts": "tasks.state.social-posts",
   "install-stats": "tasks.state.install-stats",

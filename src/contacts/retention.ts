@@ -1,6 +1,7 @@
 import type { FastifyBaseLogger } from "fastify";
 import { purgeExpiredVisits } from "../agenda/visits.js";
 import { purgeExpiredAlerts } from "../alerts/alerts.js";
+import { purgeExpiredCustomers } from "../customers/customers.js";
 import type { Database } from "../db/client.js";
 import { RETENTION, RETENTION_CASES, type RetentionMonths } from "../retention/model.js";
 import { syncRetention } from "../retention/settings.js";
@@ -72,6 +73,11 @@ export function createRetentionScheduler({
 
   const purge = async (now: Date): Promise<void> => {
     await applyRetentionSettings(db, log, settings, now);
+    // A ficha vem antes: ela leva os contatos e as visitas ligados (#487).
+    const customersErased = await purgeExpiredCustomers(db, now);
+    if (customersErased > 0) {
+      log.info({ customers: customersErased }, "Fichas de cliente vencidas apagadas (ADR-011).");
+    }
     const erased = await purgeExpiredContacts(db, now);
     if (erased > 0) log.info({ erased }, "Contatos vencidos apagados (ADR-011).");
     const visitsErased = await purgeExpiredVisits(db, now);

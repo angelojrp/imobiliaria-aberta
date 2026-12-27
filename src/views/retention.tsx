@@ -66,9 +66,7 @@ export function RetentionSettings({
           {overview.map(({ kind, months }) => (
             <div>
               <dt>{RETENTION[kind].label}</dt>
-              <dd safe>
-                {`${monthsLabel(months)} depois do fim do atendimento, da visita ou da última alteração`}
-              </dd>
+              <dd safe>{`${monthsLabel(months)} depois do ${RETENTION[kind].countsFrom}`}</dd>
             </div>
           ))}
           <div>
@@ -86,9 +84,10 @@ export function RetentionSettings({
       <Section title="Como mudar um prazo">
         {overview.map(({ kind }) => (
           <p safe>
-            {`${RETENTION[kind].label}: crie a variável ${RETENTION[kind].variable} na hospedagem, com um número de ${RETENTION[kind].min} a ${RETENTION[kind].max} (meses), e reinicie o site. Os outros prazos são fixos.`}
+            {`${RETENTION[kind].label}: crie a variável ${RETENTION[kind].variable} na hospedagem, com um número de ${RETENTION[kind].min} a ${RETENTION[kind].max} (meses), e reinicie o site.`}
           </p>
         ))}
+        <p>Os outros prazos são fixos.</p>
         <p>
           <b>Aumento:</b> vale só para os registros novos. Quem já deixou os dados continua com o
           prazo que o texto prometeu.

@@ -108,10 +108,11 @@ export const termPanelRoutes: FastifyPluginAsyncTypebox<{
     kind: TermKind,
     options: { form?: TermForm; from?: string; notice?: NoticeMessage | undefined },
   ) => {
-    const [identity, state, months] = await Promise.all([
+    const [identity, state, months, customerMonths] = await Promise.all([
       site.identity(),
       readTerm(db, kind),
       monthsOf(kind),
+      retentionInForce(db, "customer"),
     ]);
     const { form, from } = options;
     const start = from ? state.versions.find((term) => term.version === from) : undefined;
@@ -126,6 +127,7 @@ export const termPanelRoutes: FastifyPluginAsyncTypebox<{
           state={state}
           form={form ?? { text: textToEdit(state, start) }}
           months={months}
+          customerMonths={customerMonths}
           identity={identity}
           csrf={shell.csrf}
         />

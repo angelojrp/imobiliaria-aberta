@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "title": "Exportação da Imobiliária Aberta 1.6",
+  "title": "Exportação da Imobiliária Aberta 1.9",
   "description": "Pacote ZIP com manifest.json (Manifest), data.json (Data) e media/<chave> com as imagens. Gerado por npm run export:schema a partir de src/portability/format.ts.",
   "$defs": {
     "Manifest": {
@@ -81,6 +81,16 @@
               "type": "integer",
               "minimum": 0,
               "description": "Versões de termos (desde a versão 1.6)."
+            },
+            "messageTemplates": {
+              "type": "integer",
+              "minimum": 0,
+              "description": "Modelos de mensagem (desde a versão 1.8)."
+            },
+            "contactLists": {
+              "type": "integer",
+              "minimum": 0,
+              "description": "Funis e lista de motivos mudados (desde a versão 1.9)."
             }
           },
           "additionalProperties": false
@@ -1228,6 +1238,42 @@
                   }
                 ]
               },
+              "minBedrooms": {
+                "anyOf": [
+                  {
+                    "type": "integer",
+                    "minimum": 0,
+                    "description": "Quartos mínimos. Desde a versão 1.7; null ou ausente não restringe."
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "minParkingSpaces": {
+                "anyOf": [
+                  {
+                    "type": "integer",
+                    "minimum": 0,
+                    "description": "Vagas mínimas. Desde a versão 1.7; null ou ausente não restringe."
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "minArea": {
+                "anyOf": [
+                  {
+                    "type": "number",
+                    "minimum": 0,
+                    "description": "Área mínima em m² (do terreno em terreno e rural, útil nos demais). Desde a versão 1.7; null ou ausente não restringe."
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
               "clientName": {
                 "type": "string",
                 "description": "Nome do cliente; vazio se não informado. Dado pessoal."
@@ -1331,6 +1377,83 @@
             "description": "Versão de um termo (ADR-011, #482), desde a versão 1.6. Sem quem publicou. A importação só grava as do dono: as do projeto vêm com o sistema."
           },
           "description": "Desde a versão 1.6."
+        },
+        "messageTemplates": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["situation", "memberId", "text"],
+            "properties": {
+              "situation": {
+                "enum": [
+                  "first_reply",
+                  "visit_confirmation",
+                  "after_visit",
+                  "new_listing",
+                  "follow_up"
+                ],
+                "description": "first_reply (primeiro retorno), visit_confirmation (confirmação de visita), after_visit (depois da visita), new_listing (imóvel novo) ou follow_up (retomada)."
+              },
+              "memberId": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "format": "uuid",
+                    "description": "Pessoa da Equipe dona do modelo (team[].id); null = modelo do site."
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "text": {
+                "type": "string",
+                "description": "Texto com os campos entre chaves e os trechos opcionais entre colchetes."
+              }
+            },
+            "additionalProperties": false,
+            "description": "Modelo de mensagem do WhatsApp mudado no painel (#494), desde a versão 1.8. Os iniciais não vão no pacote."
+          },
+          "description": "Desde a versão 1.8."
+        },
+        "contactLists": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["list", "items"],
+            "properties": {
+              "list": {
+                "enum": ["sale", "rent", "owner", "lost_reason"],
+                "description": "sale (etapas do funil de venda), rent (locação, com a temporada), owner (captação) ou lost_reason (motivos da perda, dos três funis)."
+              },
+              "items": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "required": ["code", "label", "active"],
+                  "properties": {
+                    "code": {
+                      "type": "string",
+                      "description": "Código, que não muda com o nome: o de uma etapa ou motivo inicial (talking, visit_scheduled, proposal; price, sold, gave_up, other_broker, no_reply) ou o criado pelo dono (s_ ou r_ e 8 dígitos hexadecimais)."
+                    },
+                    "label": {
+                      "type": "string",
+                      "description": "Nome mostrado no painel."
+                    },
+                    "active": {
+                      "type": "boolean",
+                      "description": "false: desativado, fora das escolhas novas."
+                    }
+                  },
+                  "additionalProperties": false
+                },
+                "description": "Na ordem do painel. As etapas fixas (new, closed e lost) não vão: são iguais em todo site."
+              }
+            },
+            "additionalProperties": false,
+            "description": "Etapas de um funil ou motivos da perda mudados pelo dono (#491), desde a versão 1.9. A lista que segue a inicial não vai no pacote."
+          },
+          "description": "Desde a versão 1.9."
         }
       },
       "additionalProperties": false,

@@ -2,12 +2,13 @@ import type { FastifyPluginAsyncTypebox } from "@fastify/type-provider-typebox";
 import type { FastifyReply, FastifyRequest } from "fastify";
 import { Type } from "typebox";
 import type { AppMailer } from "../../auth/mailer.js";
+import { readStalledDays } from "../../contacts/stalled.js";
 import type { Database } from "../../db/client.js";
 import { readStaleDays } from "../../pending/pending.js";
 import type { SiteSettings } from "../../site/settings.js";
 import { Notice, type NoticeMessage, noticeFor, ok, Section } from "../../views/forms.js";
 import { PanelHead, PanelPage, panelShell, SETTINGS_BACK } from "../../views/panel.js";
-import { StaleDaysSection } from "../../views/pending.js";
+import { StaleDaysSection, StalledDaysSection } from "../../views/pending.js";
 import {
   EmailBody,
   type EmailFormErrors,
@@ -23,6 +24,7 @@ import { panelOf, requireOwner } from "./context.js";
 const NOTICES: Record<string, NoticeMessage> = {
   "email-configurado": ok("E-mail de teste enviado e configuração salva. O site já envia e-mails."),
   "prazo-salvo": ok("Prazo de reconfirmação salvo."),
+  "parados-salvo": ok("Prazo do contato parado salvo."),
 };
 
 const EmailQuery = Type.Object(
@@ -56,10 +58,15 @@ export const emailPanelRoutes: FastifyPluginAsyncTypebox<EmailPanelOptions> = as
       error?: string | undefined;
       errors?: EmailFormErrors | undefined;
       invalidDays?: boolean;
+      invalidStalledDays?: boolean;
     },
   ) => {
     const { user } = panelOf(request);
-    const [identity, staleDays] = await Promise.all([site.identity(), readStaleDays(db)]);
+    const [identity, staleDays, stalledDays] = await Promise.all([
+      site.identity(),
+      readStaleDays(db),
+      readStalledDays(db),
+    ]);
     const shell = panelShell(request, reply, identity.name);
     return (
       <PanelPage shell={shell} title="E-mails e avisos" current="configuracoes">
@@ -82,6 +89,11 @@ export const emailPanelRoutes: FastifyPluginAsyncTypebox<EmailPanelOptions> = as
           invalid={state.invalidDays ?? false}
           csrf={shell.csrf}
         />
+        <StalledDaysSection
+          stalledDays={stalledDays}
+          invalid={state.invalidStalledDays ?? false}
+          csrf={shell.csrf}
+        />
       </PanelPage>
     );
   };
@@ -92,6 +104,7 @@ export const emailPanelRoutes: FastifyPluginAsyncTypebox<EmailPanelOptions> = as
       values: statusValues(email.status(), (await site.identity()).name),
       notice,
       invalidDays: request.query.aviso === "prazo-invalido",
+      invalidStalledDays: request.query.aviso === "parados-invalido",
     });
     return reply.type("text/html; charset=utf-8").send(html);
   });

@@ -35,6 +35,7 @@ import {
   PUSH_PATH,
   panelShell,
 } from "../../views/panel.js";
+import { REMINDER_DELAY } from "../../views/service-tasks.js";
 import { SOCIAL_PANEL_PATH } from "../../views/social.js";
 import { APP_INSTALL_PATH } from "./app-install.js";
 import { panelOf } from "./context.js";
@@ -101,19 +102,15 @@ export interface PushPanelOptions {
 }
 
 /**
- * Avisos no celular (#234, ADR-022): a pessoa ativa a notificação de contato
- * novo no aparelho em que está, vê os aparelhos ativados, envia um aviso de
- * teste e remove. Para o dono e o corretor; o assistente não recebe o aviso de
- * contato novo (#232), então a tela não existe para ele.
+ * Avisos no celular (#234, ADR-022): a pessoa ativa as notificações no aparelho em
+ * que está, vê os aparelhos ativados, envia um aviso de teste e remove. Para todos os
+ * papéis: o assistente não recebe o aviso de contato novo (#232), mas recebe o lembrete
+ * das tarefas dele (#499).
  */
 export const pushPanelRoutes: FastifyPluginAsyncTypebox<PushPanelOptions> = async (
   app,
   { db, site, push, secret, baseUrl },
 ) => {
-  app.addHook("onRequest", async (request, reply) => {
-    if (panelOf(request).user.role === "assistant") return reply.errorPage("not-found");
-  });
-
   const back = (aviso: keyof typeof NOTICES) => `${PUSH_PATH}?aviso=${aviso}`;
   const ownerOf = (request: FastifyRequest) => {
     const { user, session } = panelOf(request);
@@ -134,11 +131,23 @@ export const pushPanelRoutes: FastifyPluginAsyncTypebox<PushPanelOptions> = asyn
     const html = (
       <PanelPage shell={shell} title="Avisos no celular" current="conta">
         <PanelHead title="Avisos no celular" back={ACCOUNT_BACK} />
-        <p class="t2">
-          Quando chega um contato pelo site, a notificação aparece na tela do celular, mesmo com o
-          painel fechado, e o toque abre o contato. Ela diz só o tipo do pedido e o imóvel: os dados
-          de quem pediu ficam no painel, que pede login. O aviso por e-mail continua valendo.
-        </p>
+        {user.role === "assistant" ? (
+          <p class="t2">
+            O lembrete das suas tarefas aparece na tela do celular, mesmo com o painel fechado, e o
+            toque abre a tarefa. Ele diz só o horário e o imóvel: o que fazer e os dados do cliente
+            ficam no painel, que pede login. O lembrete por e-mail continua valendo. Chega também um
+            aviso quando um imóvel novo combina com as demandas que você cadastrou.
+          </p>
+        ) : (
+          <p class="t2">
+            Quando chega um contato pelo site, a notificação aparece na tela do celular, mesmo com o
+            painel fechado, e o toque abre o contato. Ela diz só o tipo do pedido e o imóvel: os
+            dados de quem pediu ficam no painel, que pede login. O aviso por e-mail continua
+            valendo. Chegam também o lembrete das suas tarefas, com o horário e o imóvel, e um aviso
+            quando um imóvel novo combina com as suas demandas, só com a quantidade e o título do
+            anúncio.
+          </p>
+        )}
         <Notice notice={noticeFor(NOTICES, request.query.aviso)} />
 
         <Section title="Neste aparelho" id="neste-aparelho">
@@ -258,11 +267,16 @@ export const pushPanelRoutes: FastifyPluginAsyncTypebox<PushPanelOptions> = asyn
 
         <Section title="Bom saber">
           <ul class="how-to">
-            <li>
-              {user.role === "owner"
-                ? "O aviso chega para os mesmos pedidos do e-mail: os que não têm corretor com acesso ao painel."
-                : "O aviso chega para os mesmos pedidos do e-mail: os atribuídos a você."}
-            </li>
+            {user.role === "assistant" ? (
+              ""
+            ) : (
+              <li>
+                {user.role === "owner"
+                  ? "O aviso de contato chega para os mesmos pedidos do e-mail: os que não têm corretor com acesso ao painel."
+                  : "O aviso de contato chega para os mesmos pedidos do e-mail: os atribuídos a você."}
+              </li>
+            )}
+            <li>{REMINDER_DELAY}</li>
             {user.role === "owner" ? (
               <li>
                 Com um integrador de <a href={SOCIAL_PANEL_PATH}>redes sociais</a> ligado, chega

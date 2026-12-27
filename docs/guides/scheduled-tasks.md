@@ -1,6 +1,6 @@
 # Tarefas agendadas
 
-O site faz algumas tarefas sozinho: manda o resumo semanal, avisa quem pediu alerta de imóvel novo, apaga os dados com prazo vencido. Sem ajuda, elas esperam alguém acessar o site. Para saírem na hora certa mesmo num dia sem visitas, um **agendador** precisa chamar o site a cada 5 minutos.
+O site faz algumas tarefas sozinho: manda o resumo semanal, avisa quem pediu alerta de imóvel novo, lembra cada pessoa das tarefas do atendimento, apaga os dados com prazo vencido. Sem ajuda, elas esperam alguém acessar o site. Para saírem na hora certa mesmo num dia sem visitas, um **agendador** precisa chamar o site a cada 5 minutos.
 
 É **opcional**. Sem agendador, o site funciona como sempre: as tarefas rodam quando alguém acessa.
 

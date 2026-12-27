@@ -11,6 +11,8 @@ import { SOCIAL_PANEL_PATH } from "../../views/social.js";
 import { TASKS_PANEL_PATH } from "../../views/tasks.js";
 import { TERMS_PATH } from "../../views/terms.js";
 import { requireOwner } from "./context.js";
+import { FUNNELS_PATH } from "./funnels.js";
+import { MESSAGES_PATH } from "./messages.js";
 
 /** Ajustes do dono, com uma frase sobre cada destino. */
 interface SettingsItem {
@@ -51,6 +53,18 @@ const SETTINGS: readonly SettingsItem[] = [
     text: "Quem recebe os pedidos do site",
   },
   {
+    href: FUNNELS_PATH,
+    icon: "list",
+    label: "Etapas do atendimento",
+    text: "Etapas de venda, locação e captação, e motivos de perda",
+  },
+  {
+    href: MESSAGES_PATH,
+    icon: "chat",
+    label: "Modelos de mensagem",
+    text: "Textos prontos para o WhatsApp",
+  },
+  {
     href: "/painel/email",
     icon: "mail",
     label: "E-mails e avisos",
@@ -84,7 +98,7 @@ const SETTINGS: readonly SettingsItem[] = [
     href: RETENTION_PATH,
     icon: "clock",
     label: "Prazos de guarda",
-    text: "Quando o site apaga os dados de contatos e visitas",
+    text: "Quando o site apaga os dados de contatos, visitas e fichas de cliente",
   },
   {
     href: "/painel/estatisticas-anonimas",

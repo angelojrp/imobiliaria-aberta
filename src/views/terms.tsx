@@ -128,6 +128,7 @@ const FIELD_HELP: Record<string, string> = {
   creci: "o CRECI, se estiver preenchido",
   contatos: "a lista dos seus contatos; use sozinho, numa linha",
   "prazo-alerta": "o prazo do alerta não confirmado",
+  "prazo-ficha": "o prazo de guarda da ficha de cliente",
 };
 
 /** Marcas aceitas na página. */
@@ -191,17 +192,34 @@ function TermPreview({
   kind,
   text,
   months,
+  customerMonths,
   identity,
 }: {
   kind: TermKind;
   text: string;
   months: number | null;
+  customerMonths: number;
   identity: SiteIdentity;
 }): JSX.Element {
   if (TERMS[kind].format === "page") {
     return (
       <div class="term-preview" data-term-preview>
-        <TermPageBody identity={identity} text={text} months={months} />
+        <TermPageBody
+          identity={identity}
+          text={text}
+          months={months}
+          customerMonths={customerMonths}
+        />
+      </div>
+    );
+  }
+  // Na ficha de cliente, quem atende é que lê o texto e marca a concordância (#487).
+  if (kind === "customer") {
+    return (
+      <div class="term-preview" data-term-preview>
+        <blockquote class="term-text" safe>
+          {fillConsent(text, months)}
+        </blockquote>
       </div>
     );
   }
@@ -277,12 +295,15 @@ export function TermEditor({
   state,
   form,
   months,
+  customerMonths,
   identity,
   csrf,
 }: {
   state: TermState;
   form: TermForm;
   months: number | null;
+  /** Prazo das fichas de cliente, que a página de privacidade também mostra. */
+  customerMonths: number;
   identity: SiteIdentity;
   csrf: string;
 }): JSX.Element {
@@ -350,12 +371,22 @@ export function TermEditor({
           </div>
         </form>
       </Section>
-      <Section title={form.preview ? "Como o seu texto fica" : "Como está no site"} id="previa">
+      <Section
+        title={
+          form.preview
+            ? "Como o seu texto fica"
+            : kind === "customer"
+              ? "Como está no painel"
+              : "Como está no site"
+        }
+        id="previa"
+      >
         {form.preview ? <p class="small t2">Ainda não publicado. Para valer, use Publicar.</p> : ""}
         <TermPreview
           kind={kind}
           text={form.preview ? textIfPublished(state, form.text, base) : shown}
           months={months}
+          customerMonths={customerMonths}
           identity={identity}
         />
       </Section>
@@ -493,8 +524,8 @@ export function TermVersionView({
         )}
         {TERMS[kind].retention && accepted !== null ? (
           <p class="small t2">
-            No lugar de {"{prazo}"}, cada pessoa leu o prazo que valia no dia. A página do contato
-            mostra o texto já preenchido.
+            No lugar de {"{prazo}"}, cada pessoa leu o prazo que valia no dia. A página{" "}
+            {kind === "customer" ? "da ficha" : "do contato"} mostra o texto já preenchido.
           </p>
         ) : (
           ""

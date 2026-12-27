@@ -37,9 +37,9 @@ import { changedOffersSince } from "../src/marketplace/notices.js";
 import { createPortalKeys } from "../src/portals/keys.js";
 import { loadVrsyncFeed } from "../src/portals/vrsync.js";
 import { whatsappMessage } from "../src/routes/listing.js";
-import { priceRangeText } from "../src/routes/panel/demands.js";
 import { shareImageData, shareTexts } from "../src/share/texts.js";
 import { identityRows, loadSiteIdentity, SITE_KEYS } from "../src/site/settings.js";
+import { priceRangeText } from "../src/views/demand-matches.js";
 import { browse, csrfToken, loginWithLink, seedUsers } from "./auth-helpers.js";
 import {
   createTestApp,

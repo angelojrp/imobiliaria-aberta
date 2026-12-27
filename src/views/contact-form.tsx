@@ -1,5 +1,7 @@
+import { dateToBrasilia, dayTimeText } from "../agenda/time.js";
 import { HONEYPOT_FIELD } from "../contacts/form-guard.js";
 import {
+  CONTACT_FORM_MESSAGES,
   CONTACT_PERIOD_LABELS,
   CONTACT_PERIODS,
   type ContactFormErrors,
@@ -8,6 +10,7 @@ import {
   MESSAGE_MAX,
   NAME_MAX,
   PERIOD_FORM_VALUES,
+  slotValue,
 } from "../contacts/model.js";
 import type { ShownConsent } from "../terms/terms.js";
 import { CsrfField, FieldError } from "./forms.js";
@@ -27,14 +30,17 @@ export type ContactFormState =
       consent: ShownConsent;
       offerId: string;
       origin: string;
+      /** Horários livres para a visita (#495); vazio: o formulário pede só o período. */
+      slots: Date[];
       values?: ContactFormInput;
       errors?: ContactFormErrors;
     }
   /**
    * Pedido recebido (ou isca preenchida: a mesma resposta). `emailed`: a
-   * confirmação saiu para o e-mail informado (#167).
+   * confirmação saiu para o e-mail informado (#167). `slot`: o pedido foi com
+   * horário, que ainda depende do corretor (#495).
    */
-  | { mode: "sent"; emailed?: boolean }
+  | { mode: "sent"; emailed?: boolean; slot?: boolean }
   /** Teto global da hora atingido: o formulário dá lugar ao WhatsApp. */
   | { mode: "capped" };
 
@@ -76,6 +82,61 @@ export function requestOpenLabel(seasonal: boolean): string {
   return REQUEST_TEXTS[seasonal ? "seasonal" : "default"].open;
 }
 
+/** "Quinta, 03/12 às 10:00". */
+function slotLabel(startsAt: Date): string {
+  const text = dayTimeText(startsAt);
+  return text.charAt(0).toLocaleUpperCase("pt-BR") + text.slice(1);
+}
+
+/**
+ * Horários livres num campo de lista, agrupados por dia: funciona sem
+ * JavaScript e cabe no celular. A lista não diz por que um horário falta.
+ */
+function SlotField({
+  slots,
+  value,
+  error,
+}: {
+  slots: Date[];
+  value: string;
+  error: string | undefined;
+}): JSX.Element {
+  const days = new Map<string, Date[]>();
+  for (const slot of slots) {
+    const { day } = dateToBrasilia(slot);
+    days.set(day, [...(days.get(day) ?? []), slot]);
+  }
+  return (
+    <div class="field contact-req-slot">
+      <label class="label" for="pedido-horario">
+        Horário da visita
+      </label>
+      <select
+        class="select"
+        id="pedido-horario"
+        name="horario"
+        aria-invalid={error ? "true" : undefined}
+        aria-describedby={`pedido-horario-dica${error ? " pedido-slot-erro" : ""}`}
+      >
+        <option value="">Combinar com o corretor</option>
+        {[...days.values()].map((times) => (
+          <optgroup label={slotLabel(times[0] as Date).split(" às ")[0] ?? ""}>
+            {times.map((slot) => (
+              <option value={slotValue(slot)} selected={slotValue(slot) === value} safe>
+                {slotLabel(slot)}
+              </option>
+            ))}
+          </optgroup>
+        ))}
+      </select>
+      <span class="hint" id="pedido-horario-dica">
+        Horário de Brasília. A visita só vale depois que o corretor confirmar.
+      </span>
+      <FieldError id="pedido-slot-erro" message={error} />
+    </div>
+  );
+}
+
 /**
  * Bloco "Quero visitar este imóvel" (#166, protótipo P06): nome, telefone,
  * visita ou informação, melhor período, mensagem opcional e o consentimento.
@@ -105,7 +166,9 @@ export function ContactRequestBlock({
         <div class="alert alert-ok" role="status">
           <Icon name="check-circle" />
           <span>
-            Recebemos seu pedido. O corretor responsável retorna pelo telefone ou WhatsApp.
+            {state.slot
+              ? "Recebemos seu pedido. O horário ainda não está confirmado: o corretor responsável confirma ou propõe outro."
+              : "Recebemos seu pedido. O corretor responsável retorna pelo telefone ou WhatsApp."}
           </span>
         </div>
         {state.emailed ? (
@@ -138,6 +201,8 @@ export function ContactRequestBlock({
   const invalid = (field: keyof ContactFormErrors) => (errors[field] ? "true" : undefined);
   const describedBy = (field: keyof ContactFormErrors) =>
     errors[field] ? `pedido-${field}-erro` : undefined;
+  // Recusado sem outro horário livre (#495): o campo sumiu, e o motivo vai para o período.
+  const slotGone = errors.slot !== undefined && state.slots.length === 0;
   const hasErrors = Object.keys(errors).length > 0;
   return (
     <>
@@ -255,8 +320,20 @@ export function ContactRequestBlock({
             </span>
             <FieldError id="pedido-email-erro" message={errors.email} />
           </div>
-          <fieldset class="field contact-req-set" aria-describedby={describedBy("period")}>
-            <legend class="label">Melhor período</legend>
+          {state.slots.length > 0 ? (
+            <SlotField slots={state.slots} value={values?.slot ?? ""} error={errors.slot} />
+          ) : (
+            ""
+          )}
+          <fieldset
+            class="field contact-req-set"
+            aria-describedby={slotGone ? "pedido-slot-erro" : describedBy("period")}
+          >
+            <legend class="label">
+              {state.slots.length > 0
+                ? "Melhor período, se não escolher o horário"
+                : "Melhor período"}
+            </legend>
             <div class="seg">
               {CONTACT_PERIODS.map((period) => (
                 <label>
@@ -270,7 +347,11 @@ export function ContactRequestBlock({
                 </label>
               ))}
             </div>
-            <FieldError id="pedido-period-erro" message={errors.period} />
+            {slotGone ? (
+              <FieldError id="pedido-slot-erro" message={CONTACT_FORM_MESSAGES.slotNone} />
+            ) : (
+              <FieldError id="pedido-period-erro" message={errors.period} />
+            )}
           </fieldset>
           <div class="field">
             <label class="label" for="pedido-mensagem">

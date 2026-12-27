@@ -7,6 +7,7 @@ import {
   date,
   datetime,
   decimal,
+  foreignKey,
   index,
   int,
   mediumtext,
@@ -29,9 +30,16 @@ import type {
   PropertySubtype,
   PropertyType,
 } from "../catalog/model.js";
-import type { ContactKind, ContactPeriod, ContactStatus, LostReason } from "../contacts/model.js";
+import type {
+  ContactChannel,
+  ContactKind,
+  ContactPeriod,
+  ContactStatus,
+  LostReason,
+} from "../contacts/model.js";
 import type { OwnerLeadPurpose } from "../contacts/owner-lead.js";
 import type { DemandStatus, DemandVisibility } from "../demands/model.js";
+import type { HistoryKind } from "../history/model.js";
 import type { ImageFormat } from "../media/images.js";
 import type { AuthorizationType } from "../owners/model.js";
 import type { PostFailure, PostStatus } from "../social/model.js";
@@ -196,16 +204,18 @@ export const weeklyDigests = mysqlTable("weekly_digests", {
 });
 
 /**
- * Avisos de contato novo (#232), por pessoa. Sem linha, o aviso por e-mail
- * fica ligado. O aviso no celular (#234) não tem coluna aqui: ele é ligado por
+ * Avisos por e-mail de contato novo (#232) e de tarefa (#499), por pessoa. Sem linha,
+ * os dois ficam ligados. O aviso no celular (#234) não tem coluna aqui: ele é ligado por
  * aparelho, em `push_subscriptions`.
  */
 export const contactAlertPreferences = mysqlTable("contact_alert_preferences", {
   userId: varchar("user_id", { length: 36 })
     .primaryKey()
     .references(() => users.id, { onDelete: "cascade" }),
-  /** Receber o aviso por e-mail. */
-  email: boolean("email").notNull(),
+  /** Receber o aviso de contato novo por e-mail. */
+  email: boolean("email").notNull().default(true),
+  /** Receber o lembrete das tarefas por e-mail. */
+  taskEmail: boolean("task_email").notNull().default(true),
   updatedAt: datetime("updated_at", { fsp: 3 }).notNull(),
 });
 
@@ -992,8 +1002,58 @@ export const terms = mysqlTable(
 );
 
 /**
- * Pedidos de visita e de informação feitos no anúncio (#166) e pedidos do
- * proprietário que quer anunciar (kind "owner", #210). Apagar um
+ * Fichas de cliente (#487, ADR-011, emenda da #486): quem procura um imóvel, além
+ * de um anúncio. O contato, a visita e a demanda apontam para ela. A ficha é
+ * apagada, e não anonimizada (src/customers/customers.ts): por isso nome e
+ * telefone nunca são nulos. A data da última interação, que conta o prazo, é
+ * calculada dos registros ligados (src/customers/conditions.ts).
+ */
+export const customers = mysqlTable(
+  "customers",
+  {
+    id: varchar("id", { length: 36 }).primaryKey(),
+    name: varchar("name", { length: 120 }).notNull(),
+    /** Só dígitos, com o DDI 55, como o do contato. */
+    phone: varchar("phone", { length: 15 }).notNull(),
+    email: varchar("email", { length: 254 }),
+    notes: text("notes").notNull(),
+    /**
+     * Pessoa da Equipe responsável: o corretor (#139) só vê as fichas dele. Null: só
+     * o dono e o assistente veem. Excluir a pessoa limpa o campo.
+     */
+    assignedMemberId: varchar("assigned_member_id", { length: 36 }).references(
+      (): AnyMySqlColumn => teamMembers.id,
+      { onDelete: "set null" },
+    ),
+    /** Versão do termo `customer` que a pessoa ouviu ou leu (terms.version). */
+    consentVersion: varchar("consent_version", { length: 20 }).notNull(),
+    /** Dia em que a pessoa concordou, informado por quem criou a ficha. */
+    consentOn: date("consent_on", { mode: "string" }).notNull(),
+    /** Prazo de guarda em meses que o texto mostrava; a limpeza usa o menor entre ele e o aplicado. */
+    retentionMonths: smallint("retention_months", { unsigned: true }).notNull(),
+    /** Quem criou a ficha e registrou a concordância; null sem o acesso da pessoa. */
+    registeredByUserId: varchar("registered_by_user_id", { length: 36 }).references(
+      () => users.id,
+      { onDelete: "set null" },
+    ),
+    /**
+     * Última interação que nenhum registro ligado guarda: a criação da ficha ou a de
+     * um contato ou visita que foi apagado sozinho e deixou de apontar para ela.
+     */
+    interactedAt: datetime("interacted_at", { fsp: 3 }).notNull(),
+    createdAt: datetime("created_at", { fsp: 3 }).notNull(),
+    updatedAt: datetime("updated_at", { fsp: 3 }).notNull(),
+  },
+  (table) => [
+    index("customers_phone_idx").on(table.phone),
+    index("customers_assigned_idx").on(table.assignedMemberId),
+  ],
+);
+
+/**
+ * Pedidos de visita e de informação feitos no anúncio (#166), os registrados no
+ * painel por quem atende (#488, `channel`) e os do proprietário que quer
+ * anunciar (kind "owner", #210). Apagar um
  * contato anonimiza a linha (src/contacts/contacts.ts): nome, telefone e
  * mensagem viram null, as datas perdem a hora e anonymized_at é preenchido; a
  * linha fica só para as contagens.
@@ -1007,7 +1067,7 @@ export const contacts = mysqlTable(
       onDelete: "cascade",
     }),
     kind: varchar("kind", { length: 10 }).$type<ContactKind>().notNull(),
-    /** Melhor período; null no pedido do proprietário, que não o pergunta. */
+    /** Melhor período; null no pedido do proprietário e no registrado no painel, que não o perguntam. */
     period: varchar("period", { length: 10 }).$type<ContactPeriod>(),
     /** Nome, telefone (dígitos com o DDI 55) e mensagem: null depois de apagados. */
     name: varchar("name", { length: 120 }),
@@ -1015,10 +1075,35 @@ export const contacts = mysqlTable(
     /** E-mail opcional (#167), em minúsculas no domínio; null sem e-mail ou depois de apagado. */
     email: varchar("email", { length: 254 }),
     message: varchar("message", { length: 500 }),
-    /** Origem da visita (TRAFFIC_SOURCES de src/stats/model.ts, ADR-010). */
-    origin: varchar("origin", { length: 10 }).$type<TrafficSource>().notNull(),
+    /**
+     * Origem da visita ao site (TRAFFIC_SOURCES de src/stats/model.ts, ADR-010);
+     * null no contato registrado no painel (#488), que não veio de uma visita.
+     */
+    origin: varchar("origin", { length: 10 }).$type<TrafficSource>(),
+    /** Como o contato chegou (#488): "site" nos formulários; os demais, registrados no painel. */
+    channel: varchar("channel", { length: 12 }).$type<ContactChannel>().notNull().default("site"),
+    /**
+     * Destino de divulgação de onde veio, com o canal "portal"; null: portal não
+     * cadastrado. Sem chave estrangeira, como em destination_offers: o destino é uma
+     * conexão de marketplace ou um portal.
+     */
+    destinationId: varchar("destination_id", { length: 36 }),
+    /** Quem registrou no painel (#488); null no formulário do site ou sem o acesso da pessoa. */
+    registeredByUserId: varchar("registered_by_user_id", { length: 36 }).references(
+      () => users.id,
+      { onDelete: "set null" },
+    ),
+    /**
+     * Ficha de cliente (#487): enquanto existir, o contato segue o prazo dela. Nunca
+     * preenchido no pedido do proprietário nem na linha já anonimizada.
+     */
+    customerId: varchar("customer_id", { length: 36 }).references(() => customers.id, {
+      onDelete: "set null",
+    }),
     /** Etapa do funil (#170); o código fica em varchar, sem migração para etapa nova. */
     status: varchar("status", { length: 20 }).$type<ContactStatus>().notNull(),
+    /** Última mudança de etapa feita por uma pessoa (#487): conta como interação da ficha. */
+    stageChangedAt: datetime("stage_changed_at", { fsp: 3 }),
     /** Motivo da perda (#170): preenchido só com status "lost"; sobrevive à anonimização. */
     lostReason: varchar("lost_reason", { length: 12 }).$type<LostReason>(),
     /**
@@ -1030,11 +1115,15 @@ export const contacts = mysqlTable(
       (): AnyMySqlColumn => teamMembers.id,
       { onDelete: "set null" },
     ),
-    /** Versão do termo aceito (terms.version, ex.: contact-v2) e o momento do aceite. */
-    consentVersion: varchar("consent_version", { length: 20 }).notNull(),
-    consentAt: datetime("consent_at", { fsp: 3 }).notNull(),
     /**
-     * Prazo de guarda em meses (#483, ADR-011): o que o texto aceito mostrava. A limpeza
+     * Versão do termo aceito (terms.version, ex.: contact-v2) e o momento do aceite.
+     * Null no contato registrado no painel (#488): ninguém marcou a caixa do site.
+     */
+    consentVersion: varchar("consent_version", { length: 20 }),
+    consentAt: datetime("consent_at", { fsp: 3 }),
+    /**
+     * Prazo de guarda em meses (#483, ADR-011): o que o texto aceito mostrava ou, no
+     * registrado no painel, o que estava em vigor. A limpeza
      * usa o menor entre ele e o prazo aplicado (recordMonths). As linhas anteriores à
      * coluna têm 6, o prazo prometido até então.
      */
@@ -1044,6 +1133,11 @@ export const contacts = mysqlTable(
     updatedAt: datetime("updated_at", { fsp: 3 }).notNull(),
     /** Encerramento; conta o prazo de guarda. */
     closedAt: datetime("closed_at", { fsp: 3 }),
+    /**
+     * Primeiro retorno registrado (#498), para medir depois o tempo de resposta. Só o
+     * dia depois da anonimização, como as demais datas.
+     */
+    firstReturnAt: datetime("first_return_at", { fsp: 3 }),
     /** Quando a confirmação saiu por e-mail (#167); limita o envio a um por endereço a cada 24 horas. */
     confirmationSentAt: datetime("confirmation_sent_at", { fsp: 3 }),
     anonymizedAt: datetime("anonymized_at", { fsp: 3 }),
@@ -1058,6 +1152,7 @@ export const contacts = mysqlTable(
     index("contacts_offer_phone_idx").on(table.offerId, table.phone),
     index("contacts_email_idx").on(table.email),
     index("contacts_assigned_created_idx").on(table.assignedMemberId, table.createdAt),
+    index("contacts_customer_idx").on(table.customerId),
   ],
 );
 
@@ -1099,14 +1194,25 @@ export const visits = mysqlTable(
     contactId: varchar("contact_id", { length: 36 }).references(() => contacts.id, {
       onDelete: "set null",
     }),
+    /**
+     * Ficha de cliente (#487) da visita com nome avulso. A visita de um contato segue
+     * a ficha do contato, e aqui fica null.
+     */
+    customerId: varchar("customer_id", { length: 36 }).references(() => customers.id, {
+      onDelete: "set null",
+    }),
     /** Nome avulso (sem contato); null na visita ligada a um contato e depois do prazo. */
     guestName: varchar("guest_name", { length: 120 }),
     /** Usuário do painel que faz a visita; remover o acesso deixa a visita sem corretor. */
     agentUserId: varchar("agent_user_id", { length: 36 }).references(() => users.id, {
       onDelete: "set null",
     }),
-    /** Início da visita (UTC); toda visita dura uma hora. */
+    /** Início da visita (UTC). */
     startsAt: datetime("starts_at", { fsp: 3 }).notNull(),
+    /** Duração escolhida por quem faz a visita (#495); 60 nas anteriores. */
+    durationMinutes: smallint("duration_minutes", { unsigned: true }).notNull().default(60),
+    /** O interessado escolheu o horário no anúncio (#495); a visita nasce "requested". */
+    fromSite: boolean("from_site").notNull().default(false),
     status: varchar("status", { length: 10 }).$type<VisitStatus>().notNull(),
     /** Retorno registrado depois da visita feita (texto livre); null depois de apagado. */
     feedback: varchar("feedback", { length: 500 }),
@@ -1130,8 +1236,117 @@ export const visits = mysqlTable(
     index("visits_starts_at_idx").on(table.startsAt),
     index("visits_agent_starts_idx").on(table.agentUserId, table.startsAt),
     index("visits_contact_idx").on(table.contactId),
+    index("visits_customer_idx").on(table.customerId),
   ],
 );
+
+/**
+ * Histórico do atendimento (#498, ADR-011): as notas e os retornos de quem atende, a
+ * mudança de etapa e a troca de responsável. Cada linha é de um contato ou de uma
+ * ficha de cliente, nunca dos dois, e sai com ele. A chegada do pedido e as visitas
+ * não se repetem aqui: a tela as lê dos próprios registros. Dado do painel: nenhuma
+ * consulta pública lê esta tabela.
+ */
+export const serviceHistory = mysqlTable(
+  "service_history",
+  {
+    id: varchar("id", { length: 36 }).primaryKey(),
+    /** O contato só é apagado de fato com a oferta; ao anonimizar, eraseContactEntries. */
+    contactId: varchar("contact_id", { length: 36 }).references(() => contacts.id, {
+      onDelete: "cascade",
+    }),
+    customerId: varchar("customer_id", { length: 36 }).references(() => customers.id, {
+      onDelete: "cascade",
+    }),
+    kind: varchar("kind", { length: 12 }).$type<HistoryKind>().notNull(),
+    /** Texto livre da nota; null nos demais. */
+    note: varchar("note", { length: 1000 }),
+    /** Códigos da etapa e do motivo da perda, com kind "stage". */
+    stage: varchar("stage", { length: 20 }).$type<ContactStatus>(),
+    lostReason: varchar("lost_reason", { length: 12 }).$type<LostReason>(),
+    /** Quem passou a atender, com kind "assigned"; null depois que a pessoa sai da Equipe. */
+    memberId: varchar("member_id", { length: 36 }).references(
+      (): AnyMySqlColumn => teamMembers.id,
+      {
+        onDelete: "set null",
+      },
+    ),
+    /** Quem registrou; null sem o acesso da pessoa. */
+    authorUserId: varchar("author_user_id", { length: 36 }).references(() => users.id, {
+      onDelete: "set null",
+    }),
+    createdAt: datetime("created_at", { fsp: 3 }).notNull(),
+  },
+  (table) => [
+    index("service_history_contact_idx").on(table.contactId, table.createdAt),
+    index("service_history_customer_idx").on(table.customerId, table.createdAt),
+  ],
+);
+
+/**
+ * Tarefas do atendimento (#499, ADR-011): o que fazer, quando e quem faz. Cada linha é
+ * de um contato, de uma ficha de cliente ou de um imóvel, só de um deles, e sai com
+ * ele. O histórico as lê daqui, sem cópia em `service_history`. Dado do painel: nenhuma
+ * consulta pública lê esta tabela.
+ */
+export const serviceTasks = mysqlTable(
+  "service_tasks",
+  {
+    id: varchar("id", { length: 36 }).primaryKey(),
+    /** O contato só é apagado de fato com a oferta; ao anonimizar, eraseContactTasks. */
+    contactId: varchar("contact_id", { length: 36 }).references(() => contacts.id, {
+      onDelete: "cascade",
+    }),
+    customerId: varchar("customer_id", { length: 36 }).references(() => customers.id, {
+      onDelete: "cascade",
+    }),
+    propertyId: varchar("property_id", { length: 36 }).references(() => properties.id, {
+      onDelete: "cascade",
+    }),
+    /** O que fazer (texto livre, ADR-011 §1). Nunca vai no lembrete. */
+    text: varchar("text", { length: 200 }).notNull(),
+    dueAt: datetime("due_at", { fsp: 3 }).notNull(),
+    /** Quem faz; null depois que o acesso da pessoa é removido. */
+    assigneeUserId: varchar("assignee_user_id", { length: 36 }).references(() => users.id, {
+      onDelete: "set null",
+    }),
+    /** Quem criou; null sem o acesso da pessoa. */
+    authorUserId: varchar("author_user_id", { length: 36 }).references(() => users.id, {
+      onDelete: "set null",
+    }),
+    completedAt: datetime("completed_at", { fsp: 3 }),
+    completedByUserId: varchar("completed_by_user_id", { length: 36 }).references(() => users.id, {
+      onDelete: "set null",
+    }),
+    /**
+     * Quando o lembrete foi reivindicado: um UPDATE condicional antes do envio, para ele
+     * sair uma vez só. Volta a null se a tarefa muda de horário.
+     */
+    remindedAt: datetime("reminded_at", { fsp: 3 }),
+    createdAt: datetime("created_at", { fsp: 3 }).notNull(),
+  },
+  (table) => [
+    index("service_tasks_contact_idx").on(table.contactId),
+    index("service_tasks_customer_idx").on(table.customerId),
+    index("service_tasks_property_idx").on(table.propertyId),
+    index("service_tasks_due_idx").on(table.completedAt, table.dueAt),
+  ],
+);
+
+/**
+ * Dias e horários em que a pessoa atende visitas e quanto dura cada uma (#495).
+ * Sem linha, o formulário do anúncio pede só o melhor período. `windows` é a
+ * lista de períodos em JSON (VisitWindow de src/agenda/schedule.ts), no horário
+ * de Brasília.
+ */
+export const visitSchedules = mysqlTable("visit_schedules", {
+  userId: varchar("user_id", { length: 36 })
+    .primaryKey()
+    .references(() => users.id, { onDelete: "cascade" }),
+  durationMinutes: smallint("duration_minutes", { unsigned: true }).notNull(),
+  windows: text("windows").notNull(),
+  updatedAt: datetime("updated_at", { fsp: 3 }).notNull(),
+});
 
 /**
  * Endereço da agenda que o calendário do celular assina (#169, ADR-011 §6):
@@ -1200,12 +1415,66 @@ export const ownerReportLinks = mysqlTable("owner_report_links", {
 });
 
 // ─────────────────────────────────────────────────────────────────────────────
+// Seleção de imóveis enviada por link (#493). Não guarda cliente nem demanda:
+// só o título, o texto e os imóveis que o corretor escolheu (src/selections/).
+// ─────────────────────────────────────────────────────────────────────────────
+
+/** Uma seleção e o link público dela, aberto sem login em /selecao?chave=. */
+export const propertySelections = mysqlTable(
+  "property_selections",
+  {
+    id: varchar("id", { length: 36 }).primaryKey(),
+    /** Aparece na página pública. */
+    title: varchar("title", { length: 80 }).notNull(),
+    /** Texto curto opcional, também público. */
+    intro: varchar("intro", { length: 500 }).notNull().default(""),
+    /** Hash SHA-256 da chave do link; null quando o link foi encerrado. */
+    keyHash: varchar("key_hash", { length: 64 }).unique(),
+    /** A chave cifrada, para o painel mostrar o link de novo; null com o link encerrado. */
+    keyEncrypted: varchar("key_encrypted", { length: 255 }),
+    expiresAt: datetime("expires_at", { fsp: 3 }).notNull(),
+    /** Quem criou: o corretor (#139) só vê as próprias. Null depois que o acesso sai. */
+    createdByUserId: varchar("created_by_user_id", { length: 36 }).references(() => users.id, {
+      onDelete: "set null",
+    }),
+    createdAt: datetime("created_at", { fsp: 3 }).notNull(),
+    updatedAt: datetime("updated_at", { fsp: 3 }).notNull(),
+  },
+  (table) => [index("property_selections_author_idx").on(table.createdByUserId)],
+);
+
+/** Imóveis de uma seleção, na ordem escolhida. */
+export const propertySelectionItems = mysqlTable(
+  "property_selection_items",
+  {
+    selectionId: varchar("selection_id", { length: 36 }).notNull(),
+    propertyId: varchar("property_id", { length: 36 }).notNull(),
+    position: int("position", { unsigned: true }).notNull(),
+    /** Finalidade em destaque (seleção que parte de uma demanda); null = as que estiverem no ar. */
+    purpose: varchar("purpose", { length: 10 }).$type<OfferPurpose>(),
+  },
+  (table) => [
+    primaryKey({ columns: [table.selectionId, table.propertyId] }),
+    foreignKey({
+      name: "property_selection_items_selection_fk",
+      columns: [table.selectionId],
+      foreignColumns: [propertySelections.id],
+    }).onDelete("cascade"),
+    foreignKey({
+      name: "property_selection_items_property_fk",
+      columns: [table.propertyId],
+      foreignColumns: [properties.id],
+    }).onDelete("cascade"),
+  ],
+);
+
+// ─────────────────────────────────────────────────────────────────────────────
 // Demandas de compra ou aluguel (#28, ADR-013). Ficam no painel; os dados do
 // cliente (nome, contato, observações) nunca saem da instalação, e só a demanda
 // ativa com visibility = "marketplace" pode ser compartilhada (src/demands/).
 // ─────────────────────────────────────────────────────────────────────────────
 
-/** Intenção de compra ou aluguel de um cliente: finalidade, tipo, região e faixa de preço. */
+/** Intenção de compra ou aluguel de um cliente: finalidade, tipo, região, preço e mínimos. */
 export const demands = mysqlTable(
   "demands",
   {
@@ -1225,6 +1494,15 @@ export const demands = mysqlTable(
     /** Faixa de preço em centavos (venda: total; aluguel: por mês); null = sem limite. */
     minPriceCents: bigint("min_price_cents", { mode: "number", unsigned: true }),
     maxPriceCents: bigint("max_price_cents", { mode: "number", unsigned: true }),
+    /** Mínimos opcionais (#492), como os filtros da busca pública; null = não restringe. */
+    minBedrooms: int("min_bedrooms", { unsigned: true }),
+    minParkingSpaces: int("min_parking_spaces", { unsigned: true }),
+    /** Área mínima em m²: a do terreno em terreno e rural, a construída nos demais (#492). */
+    minArea: decimal("min_area", { precision: 10, scale: 1, mode: "number" }),
+    /** Ficha de cliente (#487): com ela, o nome e o contato vêm da ficha e os campos abaixo ficam vazios. */
+    customerId: varchar("customer_id", { length: 36 }).references(() => customers.id, {
+      onDelete: "set null",
+    }),
     /** Dados do cliente: só no painel e na exportação, nunca compartilhados. */
     clientName: varchar("client_name", { length: 120 }).notNull().default(""),
     clientContact: varchar("client_contact", { length: 120 }).notNull().default(""),
@@ -1242,12 +1520,17 @@ export const demands = mysqlTable(
     }),
     createdAt: datetime("created_at", { fsp: 3 }).notNull(),
     updatedAt: datetime("updated_at", { fsp: 3 }).notNull(),
+    /** Dia em que os dados do cliente saíram junto com a ficha (#487); a demanda vira só consulta. */
+    anonymizedAt: datetime("anonymized_at", { fsp: 3 }),
     /** Quando foi encerrada; null enquanto ativa. */
     closedAt: datetime("closed_at", { fsp: 3 }),
+    /** Quando foi reaberta pela última vez (#487): conta como interação da ficha. */
+    reopenedAt: datetime("reopened_at", { fsp: 3 }),
   },
   (table) => [
     index("demands_status_updated_idx").on(table.status, table.updatedAt),
     index("demands_created_by_idx").on(table.createdByUserId),
+    index("demands_customer_idx").on(table.customerId),
   ],
 );
 
@@ -1371,4 +1654,23 @@ export const socialPosts = mysqlTable(
     index("social_posts_offer_created_idx").on(table.offerId, table.createdAt),
     index("social_posts_status_due_idx").on(table.status, table.dueAt),
   ],
+);
+
+/**
+ * Modelos de mensagem do WhatsApp mudados no painel (#494). Os iniciais ficam no
+ * código. `scope` é vazio nos modelos do site e o id da pessoa da Equipe nos do
+ * corretor; some com a pessoa.
+ */
+export const messageTemplates = mysqlTable(
+  "message_templates",
+  {
+    scope: varchar("scope", { length: 36 }).notNull(),
+    situation: varchar("situation", { length: 30 }).notNull(),
+    memberId: varchar("member_id", { length: 36 }).references(() => teamMembers.id, {
+      onDelete: "cascade",
+    }),
+    body: text("body").notNull(),
+    updatedAt: timestamp("updated_at").notNull().defaultNow().onUpdateNow(),
+  },
+  (table) => [primaryKey({ columns: [table.scope, table.situation] })],
 );

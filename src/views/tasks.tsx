@@ -241,11 +241,16 @@ const OLD_FAILURE_MS = 7 * 24 * 60 * 60 * 1000;
 const showsFailure = ({ ok, failedAt }: TaskState, now: Date) =>
   failedAt !== null && (ok === false || now.getTime() - Date.parse(failedAt) < OLD_FAILURE_MS);
 
-/** O que acontece depois da falha. A postagem que não saiu espera o dono: não há nova tentativa. */
-const afterFailure = (id: TaskId) =>
-  id === "social-posts"
-    ? "A postagem que espera uma decisão sua aparece no Início do painel."
-    : "O site tenta de novo sozinho; o registro do servidor tem os detalhes.";
+/** O que acontece depois da falha. A postagem espera o dono, e o lembrete não sai em dobro. */
+function afterFailure(id: TaskId): string {
+  if (id === "social-posts") {
+    return "A postagem que espera uma decisão sua aparece no Início do painel.";
+  }
+  if (id === "task-reminders") {
+    return "O lembrete não é enviado de novo; a tarefa continua no Início de quem está com ela.";
+  }
+  return "O site tenta de novo sozinho; o registro do servidor tem os detalhes.";
+}
 
 /** Uma linha por tarefa ligada, com a última rodada e a última falha. */
 export function TaskList({

@@ -1,9 +1,9 @@
 import { asc } from "drizzle-orm";
 import { listAttributes } from "../catalog/catalog.js";
 import { trimDecimal } from "../catalog/model.js";
+import { listStoredContactLists } from "../contacts/funnels.js";
 import type { Database } from "../db/client.js";
 import {
-  demands,
   neighborhoodSlugs,
   neighborhoods,
   offers,
@@ -11,8 +11,10 @@ import {
   propertyAttributeValues,
   propertyPhotos,
 } from "../db/schema.js";
+import { listAllDemands } from "../demands/demands.js";
 import type { ImageFormat } from "../media/images.js";
 import { type MediaStorage, STORAGE_KEY_PATTERN } from "../media/storage.js";
+import { listStoredTemplates } from "../messages/templates.js";
 import { loadSiteIdentity, type SiteImage } from "../site/settings.js";
 import { listTeam, memberPhoto } from "../site/team.js";
 import { localDay } from "../stats/model.js";
@@ -68,10 +70,7 @@ async function loadSnapshot(db: Database) {
     .select()
     .from(propertyPhotos)
     .orderBy(asc(propertyPhotos.position), asc(propertyPhotos.createdAt));
-  const demandRows = await db
-    .select()
-    .from(demands)
-    .orderBy(asc(demands.createdAt), asc(demands.id));
+  const demandRows = await listAllDemands(db);
   const termRows = await listTermVersions(db);
   return {
     identity,
@@ -85,6 +84,8 @@ async function loadSnapshot(db: Database) {
     photoRows,
     demandRows,
     termRows,
+    templateRows: await listStoredTemplates(db),
+    contactLists: await listStoredContactLists(db),
   };
 }
 
@@ -265,6 +266,8 @@ function buildData(snapshot: Snapshot, present: Set<string>): ExportData {
         }),
       }),
     ),
+    messageTemplates: snapshot.templateRows,
+    contactLists: snapshot.contactLists,
     demands: snapshot.demandRows.map((demand) => ({
       id: demand.id,
       purpose: demand.purpose,
@@ -273,6 +276,9 @@ function buildData(snapshot: Snapshot, present: Set<string>): ExportData {
       neighborhoodId: demand.neighborhoodId,
       minPriceCents: demand.minPriceCents,
       maxPriceCents: demand.maxPriceCents,
+      minBedrooms: demand.minBedrooms,
+      minParkingSpaces: demand.minParkingSpaces,
+      minArea: demand.minArea,
       clientName: demand.clientName,
       clientContact: demand.clientContact,
       notes: demand.notes,
@@ -310,6 +316,8 @@ function manifestOf(data: ExportData, now: Date): ExportManifest {
       attributes: data.attributes.length,
       demands: data.demands?.length ?? 0,
       terms: data.terms?.length ?? 0,
+      messageTemplates: data.messageTemplates?.length ?? 0,
+      contactLists: data.contactLists?.length ?? 0,
     },
   };
 }

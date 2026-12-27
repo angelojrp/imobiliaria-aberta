@@ -60,6 +60,9 @@ const input: DemandInput = {
   neighborhoodId: null,
   minPriceCents: 30_000_000,
   maxPriceCents: 50_000_000,
+  minBedrooms: null,
+  minParkingSpaces: null,
+  minArea: null,
   clientName: "Cliente Exemplo",
   clientContact: "(73) 99999-0002",
   notes: "Observação interna",
@@ -150,6 +153,8 @@ describe("regras da demanda (#28)", async () => {
     const demand: Demand = {
       ...input,
       id: crypto.randomUUID(),
+      customerId: null,
+      erased: false,
       visibility: "marketplace",
       status: "active",
       createdByUserId: null,

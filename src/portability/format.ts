@@ -10,9 +10,11 @@ import {
   RENT_CONDITIONS,
   SALE_CONDITIONS,
 } from "../catalog/model.js";
+import { CONTACT_LISTS } from "../contacts/funnels.js";
 import { DEMAND_STATUSES, DEMAND_VISIBILITIES } from "../demands/model.js";
 import { IMAGE_FORMATS } from "../media/images.js";
 import { STORAGE_KEY_PATTERN } from "../media/storage.js";
+import { MESSAGE_SITUATIONS } from "../messages/model.js";
 import { APPEARANCES } from "../site/settings.js";
 import { TERM_ORIGINS } from "../terms/model.js";
 
@@ -25,7 +27,8 @@ import { TERM_ORIGINS } from "../terms/model.js";
  * O pacote é um ZIP com:
  * - manifest.json: formato, versão e contagens;
  * - data.json: identidade, equipe, bairros, campos adicionais, imóveis (com os
- *   links de vídeo e tour desde a 1.2), demandas (1.1) e termos (1.6);
+ *   links de vídeo e tour desde a 1.2), demandas (1.1), termos (1.6), modelos
+ *   de mensagem (1.8) e etapas do atendimento (1.9);
  * - media/<chave>: os arquivos originais das imagens citadas no data.json.
  *
  * Versionamento: MAJOR.MINOR. Um campo novo e opcional sobe o MINOR, e uma
@@ -42,7 +45,7 @@ export const EXPORT_FORMAT = "imobiliaria-aberta/site-export";
 export const LEGACY_EXPORT_FORMAT = "open-real-estate/site-export";
 /** Formatos que a importação aceita. */
 export const IMPORT_FORMATS: readonly string[] = [EXPORT_FORMAT, LEGACY_EXPORT_FORMAT];
-export const EXPORT_VERSION = "1.6";
+export const EXPORT_VERSION = "1.9";
 export const EXPORT_MAJOR = 1;
 
 /** Nomes das entradas do ZIP. */
@@ -301,6 +304,21 @@ export const ExportDemand = Type.Object(
     ),
     minPriceCents: Nullable(Cents("Valor mínimo em centavos (compra: total; aluguel: por mês).")),
     maxPriceCents: Nullable(Cents("Valor máximo em centavos (compra: total; aluguel: por mês).")),
+    minBedrooms: Type.Optional(
+      Nullable(Count("Quartos mínimos. Desde a versão 1.7; null ou ausente não restringe.")),
+    ),
+    minParkingSpaces: Type.Optional(
+      Nullable(Count("Vagas mínimas. Desde a versão 1.7; null ou ausente não restringe.")),
+    ),
+    minArea: Type.Optional(
+      Nullable(
+        Type.Number({
+          minimum: 0,
+          description:
+            "Área mínima em m² (do terreno em terreno e rural, útil nos demais). Desde a versão 1.7; null ou ausente não restringe.",
+        }),
+      ),
+    ),
     clientName: Text("Nome do cliente; vazio se não informado. Dado pessoal."),
     clientContact: Text("Telefone ou e-mail do cliente; vazio se não informado. Dado pessoal."),
     notes: Text("Observações internas; vazio se não escritas."),
@@ -346,6 +364,52 @@ export const ExportTerm = Type.Object(
   },
 );
 
+export const ExportMessageTemplate = Type.Object(
+  {
+    situation: Enum(
+      MESSAGE_SITUATIONS,
+      "first_reply (primeiro retorno), visit_confirmation (confirmação de visita), after_visit (depois da visita), new_listing (imóvel novo) ou follow_up (retomada).",
+    ),
+    memberId: Nullable(Uuid("Pessoa da Equipe dona do modelo (team[].id); null = modelo do site.")),
+    text: Text("Texto com os campos entre chaves e os trechos opcionais entre colchetes."),
+  },
+  {
+    additionalProperties: false,
+    description:
+      "Modelo de mensagem do WhatsApp mudado no painel (#494), desde a versão 1.8. Os iniciais não vão no pacote.",
+  },
+);
+
+export const ExportContactList = Type.Object(
+  {
+    list: Enum(
+      CONTACT_LISTS,
+      "sale (etapas do funil de venda), rent (locação, com a temporada), owner (captação) ou lost_reason (motivos da perda, dos três funis).",
+    ),
+    items: Type.Array(
+      Type.Object(
+        {
+          code: Text(
+            "Código, que não muda com o nome: o de uma etapa ou motivo inicial (talking, visit_scheduled, proposal; price, sold, gave_up, other_broker, no_reply) ou o criado pelo dono (s_ ou r_ e 8 dígitos hexadecimais).",
+          ),
+          label: Text("Nome mostrado no painel."),
+          active: Type.Boolean({ description: "false: desativado, fora das escolhas novas." }),
+        },
+        { additionalProperties: false },
+      ),
+      {
+        description:
+          "Na ordem do painel. As etapas fixas (new, closed e lost) não vão: são iguais em todo site.",
+      },
+    ),
+  },
+  {
+    additionalProperties: false,
+    description:
+      "Etapas de um funil ou motivos da perda mudados pelo dono (#491), desde a versão 1.9. A lista que segue a inicial não vai no pacote.",
+  },
+);
+
 export const ExportData = Type.Object(
   {
     site: Nullable(ExportSite),
@@ -355,6 +419,12 @@ export const ExportData = Type.Object(
     properties: Type.Array(ExportProperty),
     demands: Type.Optional(Type.Array(ExportDemand, { description: "Desde a versão 1.1." })),
     terms: Type.Optional(Type.Array(ExportTerm, { description: "Desde a versão 1.6." })),
+    messageTemplates: Type.Optional(
+      Type.Array(ExportMessageTemplate, { description: "Desde a versão 1.8." }),
+    ),
+    contactLists: Type.Optional(
+      Type.Array(ExportContactList, { description: "Desde a versão 1.9." }),
+    ),
   },
   { additionalProperties: false, description: "Conteúdo de data.json." },
 );
@@ -371,6 +441,8 @@ export const ExportEnvelope = Type.Object({
   properties: Type.Array(Type.Unknown()),
   demands: Type.Optional(Type.Array(Type.Unknown())),
   terms: Type.Optional(Type.Array(Type.Unknown())),
+  messageTemplates: Type.Optional(Type.Array(Type.Unknown())),
+  contactLists: Type.Optional(Type.Array(Type.Unknown())),
 });
 
 export const ExportManifest = Type.Object(
@@ -395,6 +467,10 @@ export const ExportManifest = Type.Object(
         attributes: Count("Campos adicionais."),
         demands: Type.Optional(Count("Demandas (desde a versão 1.1).")),
         terms: Type.Optional(Count("Versões de termos (desde a versão 1.6).")),
+        messageTemplates: Type.Optional(Count("Modelos de mensagem (desde a versão 1.8).")),
+        contactLists: Type.Optional(
+          Count("Funis e lista de motivos mudados (desde a versão 1.9)."),
+        ),
       },
       { additionalProperties: false },
     ),
@@ -411,6 +487,8 @@ export type ExportOffer = Static<typeof ExportOffer>;
 export type ExportProperty = Static<typeof ExportProperty>;
 export type ExportDemand = Static<typeof ExportDemand>;
 export type ExportTerm = Static<typeof ExportTerm>;
+export type ExportContactList = Static<typeof ExportContactList>;
+export type ExportMessageTemplate = Static<typeof ExportMessageTemplate>;
 export type ExportData = Static<typeof ExportData>;
 export type ExportManifest = Static<typeof ExportManifest>;
 

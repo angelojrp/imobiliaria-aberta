@@ -569,6 +569,8 @@ export interface PublicOfferFilters {
   locality?: string;
   /** Só as ofertas de um imóvel (página do imóvel, #21). */
   propertyId?: string;
+  /** Só as ofertas destes imóveis (seleção enviada por link, #493); lista vazia não traz nada. */
+  propertyIds?: string[];
   /**
    * Só os imóveis do bairro com esse endereço (#176) e que mostram o bairro no
    * anúncio: o filtro vale depois do corte de precisão, como a localidade.
@@ -708,6 +710,11 @@ export async function listPublishedOffers(
         filters.purpose ? eq(offers.purpose, filters.purpose) : undefined,
         filters.type ? eq(properties.type, filters.type) : undefined,
         filters.propertyId ? eq(properties.id, filters.propertyId) : undefined,
+        filters.propertyIds
+          ? filters.propertyIds.length > 0
+            ? inArray(properties.id, filters.propertyIds)
+            : sql`false`
+          : undefined,
         filters.neighborhoodSlug ? eq(neighborhoods.slug, filters.neighborhoodSlug) : undefined,
         filters.neighborhoodSlugs
           ? inArray(neighborhoods.slug, filters.neighborhoodSlugs)

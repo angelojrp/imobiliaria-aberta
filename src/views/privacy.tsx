@@ -46,11 +46,14 @@ export async function TermPageBody({
   identity,
   text,
   months,
+  customerMonths,
 }: {
   identity: SiteIdentity;
   text: string;
   /** Prazo em vigor, em meses; null se o termo não promete prazo. */
   months: number | null;
+  /** Prazo em vigor das fichas de cliente (#487), em meses. */
+  customerMonths: number;
 }): Promise<string> {
   const contacts = await (<Channels identity={identity} />);
   // Texto e campos já escapados por renderTermPage; não há HTML livre no termo.
@@ -60,6 +63,7 @@ export async function TermPageBody({
       creci: identity.creci ? `${formatCreci(identity.creci)}.` : "",
       prazo: months === null ? "" : monthsLabel(months),
       "prazo-alerta": `${UNCONFIRMED_DAYS} dias`,
+      "prazo-ficha": monthsLabel(customerMonths),
     },
     contacts,
   });
