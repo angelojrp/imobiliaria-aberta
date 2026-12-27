@@ -42,7 +42,7 @@ export interface PanelShell {
   /**
    * Marca da sessão para a conferência dos avisos no celular (#234): o script
    * confere a inscrição do aparelho uma vez por sessão. Não é o id nem o token
-   * da sessão. null para quem não recebe o aviso (assistente) e na demonstração.
+   * da sessão. null na demonstração.
    */
   pushSync: string | null;
 }
@@ -65,10 +65,9 @@ export function panelShell(
     demo: request.server.demo
       ? { name: panel.user.name, nextRestoreAt: request.server.demo.nextRestoreAt() }
       : null,
-    pushSync:
-      panel.user.role === "assistant" || request.server.demo
-        ? null
-        : createHash("sha256").update(`push-sync:${panel.session.id}`).digest("hex").slice(0, 16),
+    pushSync: request.server.demo
+      ? null
+      : createHash("sha256").update(`push-sync:${panel.session.id}`).digest("hex").slice(0, 16),
   };
 }
 

@@ -29,7 +29,7 @@ import {
   managedPropertiesFilter,
 } from "../catalog/access.js";
 import type { OfferPurpose, OfferStatus } from "../catalog/model.js";
-import { linkedToActiveCustomer } from "../customers/conditions.js";
+import { activeCustomer, linkedToActiveCustomer } from "../customers/conditions.js";
 import type { Database } from "../db/client.js";
 import {
   cities,
@@ -53,6 +53,7 @@ import { staleBefore } from "../pending/model.js";
 import { RETENTION } from "../retention/model.js";
 import { recordMonths, retentionCutoff, retentionInForce } from "../retention/settings.js";
 import type { Transaction } from "../site/team.js";
+import { eraseContactTasks, lastTaskFact } from "../tasks/entries.js";
 import type { Acceptance } from "../terms/terms.js";
 import { chooseAssignee, lockIntake } from "./distribution.js";
 import { type Funnel, funnelOf, funnelStages, readContactConfig } from "./funnels.js";
@@ -152,7 +153,7 @@ export function activeContact(now: Date, applied?: number): SQL {
  * O pedido do proprietário (#210) não tem imóvel: o corretor só vê o atribuído
  * a ele, porque a comparação com o imóvel ausente (NULL) nunca é verdadeira.
  */
-function accessFilter(actor: CatalogActor): SQL | undefined {
+export function contactAccess(actor: CatalogActor): SQL | undefined {
   const managed = managedPropertiesFilter(actor);
   if (!managed || actor.memberId === null) return managed;
   return or(managed, eq(contacts.assignedMemberId, actor.memberId));
@@ -160,7 +161,7 @@ function accessFilter(actor: CatalogActor): SQL | undefined {
 
 /** Contatos visíveis para o ator, dentro do prazo. */
 function visibleTo(actor: CatalogActor, now: Date): SQL {
-  return and(activeContact(now), accessFilter(actor)) as SQL;
+  return and(activeContact(now), contactAccess(actor)) as SQL;
 }
 
 /** Pedido gravado: o contato e se ele é novo ou atualizou um pedido aberto. */
@@ -968,7 +969,7 @@ export async function monthSummary(
     "00:00",
   );
   if (!start || !end) throw new Error("Mês inválido.");
-  const access = accessFilter(actor);
+  const access = contactAccess(actor);
   const scoped = (...conditions: (SQL | undefined)[]) =>
     and(access, funnel ? inFunnel(funnel) : undefined, ...conditions);
   const from = () =>
@@ -1263,7 +1264,8 @@ export async function setContactStageIn(
  * retorno". Ficam a oferta, o tipo, o período, a origem, como chegou, quem
  * registrou e os dias de chegada e de encerramento.
  * Nas visitas ligadas (#169), some o retorno; o nome delas já vem do contato.
- * O histórico do contato (#498), com as notas, sai inteiro; do primeiro retorno fica o dia.
+ * O histórico do contato (#498), com as notas, e as tarefas (#499) saem inteiros; do
+ * primeiro retorno fica o dia.
  * No pedido do proprietário (#210), sai a linha com o imóvel descrito.
  * A linha também deixa de apontar para a ficha de cliente (#487), que a
  * identificaria de novo; a ficha guarda só o dia da interação.
@@ -1302,6 +1304,7 @@ export async function anonymizeIn(tx: Transaction, ids: string[], now: Date): Pr
         row.customerId,
         visit?.last ?? null,
         await lastPersonEntry(tx, row.id),
+        await lastTaskFact(tx, row.id),
       );
     }
     await tx
@@ -1326,10 +1329,9 @@ export async function anonymizeIn(tx: Transaction, ids: string[], now: Date): Pr
       })
       .where(eq(contacts.id, row.id));
   }
-  await eraseContactEntries(
-    tx,
-    rows.map((row) => row.id),
-  );
+  const erased = rows.map((row) => row.id);
+  await eraseContactEntries(tx, erased);
+  await eraseContactTasks(tx, erased);
   if (rows.length > 0) {
     await tx.delete(ownerLeads).where(
       inArray(
@@ -1379,6 +1381,39 @@ export async function lockCustomer(tx: Transaction, id: string): Promise<boolean
     .limit(1)
     .for("update");
   return row !== undefined;
+}
+
+/**
+ * Trava o contato, depois da ficha dele, na ordem da exclusão da ficha. Null se ele
+ * já não pode ser mostrado: agir num registro vencido traria de volta uma ficha que a
+ * limpeza ainda não apagou.
+ */
+export async function lockActiveContact(
+  tx: Transaction,
+  id: string,
+  customerId: string | null,
+  now: Date,
+) {
+  if (customerId !== null) await lockCustomer(tx, customerId);
+  const locked = await lockContactStage(tx, id);
+  if (!locked) return null;
+  const [active] = await tx
+    .select({ firstReturnAt: contacts.firstReturnAt })
+    .from(contacts)
+    .where(and(eq(contacts.id, id), activeContact(now)))
+    .limit(1);
+  return active ? { ...locked, ...active } : null;
+}
+
+/** Trava a ficha ainda no prazo; false se ela já venceu ou saiu. */
+export async function lockActiveCustomer(tx: Transaction, id: string, now: Date): Promise<boolean> {
+  if (!(await lockCustomer(tx, id))) return false;
+  const [active] = await tx
+    .select({ id: customers.id })
+    .from(customers)
+    .where(and(eq(customers.id, id), activeCustomer(now)))
+    .limit(1);
+  return active !== undefined;
 }
 
 /**

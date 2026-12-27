@@ -1,7 +1,14 @@
 import { type AnyColumn, eq, gte, type SQL, sql } from "drizzle-orm";
 import { alias } from "drizzle-orm/mysql-core";
 import { type CatalogActor, isScoped } from "../catalog/access.js";
-import { contacts, customers, demands, serviceHistory, visits } from "../db/schema.js";
+import {
+  contacts,
+  customers,
+  demands,
+  serviceHistory,
+  serviceTasks,
+  visits,
+} from "../db/schema.js";
 import { PERSON_KINDS } from "../history/model.js";
 import { recordMonths, retentionCutoff } from "../retention/settings.js";
 
@@ -48,13 +55,17 @@ const linkedDemand = alias(demands, "linked_demand");
 const ownEntry = alias(serviceHistory, "own_entry");
 const entryContact = alias(contacts, "entry_contact");
 const contactEntry = alias(serviceHistory, "contact_entry");
+const ownTask = alias(serviceTasks, "own_task");
+const taskContact = alias(contacts, "task_contact");
+const contactTask = alias(serviceTasks, "contact_task");
 
 /**
  * Data da última interação da ficha da consulta, calculada dos fatos e não de uma
  * cópia: a chegada e a última mudança de etapa dos contatos ligados, o dia das
  * visitas não canceladas (mesmo no futuro), a criação e a reabertura das demandas, as
- * notas e os retornos (#498) da ficha e dos contatos dela e o que a própria ficha
- * guarda (`interacted_at`). Vale a data do fato, não a da ligação. Com `without`, a
+ * notas e os retornos (#498) e a criação e a conclusão das tarefas (#499) da ficha e dos
+ * contatos dela e o que a própria ficha guarda (`interacted_at`). O dia marcado na tarefa
+ * não conta. Vale a data do fato, não a da ligação. Com `without`, a
  * data que ficaria sem esse registro.
  */
 export function lastInteraction(without?: LinkedRecord): SQL<Date> {
@@ -85,6 +96,13 @@ export function lastInteraction(without?: LinkedRecord): SQL<Date> {
     from ${contacts} ${sql.identifier("entry_contact")}
     join ${serviceHistory} ${sql.identifier("contact_entry")} on ${contactEntry.contactId} = ${entryContact.id}
     where ${entryContact.customerId} = ${customers.id} and ${contactEntry.kind} in (${personKinds})${other("contact", entryContact.id)})`;
+  const ownTasks = sql`(select max(greatest(${ownTask.createdAt}, coalesce(${ownTask.completedAt}, ${ownTask.createdAt})))
+    from ${serviceTasks} ${sql.identifier("own_task")}
+    where ${ownTask.customerId} = ${customers.id})`;
+  const contactTasks = sql`(select max(greatest(${contactTask.createdAt}, coalesce(${contactTask.completedAt}, ${contactTask.createdAt})))
+    from ${contacts} ${sql.identifier("task_contact")}
+    join ${serviceTasks} ${sql.identifier("contact_task")} on ${contactTask.contactId} = ${taskContact.id}
+    where ${taskContact.customerId} = ${customers.id}${other("contact", taskContact.id)})`;
   const facts = [
     contactFacts,
     contactVisits,
@@ -92,6 +110,8 @@ export function lastInteraction(without?: LinkedRecord): SQL<Date> {
     demandFacts,
     ownEntries,
     contactEntries,
+    ownTasks,
+    contactTasks,
   ].map((fact) => sql`coalesce(${fact}, ${base})`);
   // O sql de fora mantém o nome da tabela nas colunas: numa consulta de uma tabela só, o
   // Drizzle o tira das colunas do primeiro nível.

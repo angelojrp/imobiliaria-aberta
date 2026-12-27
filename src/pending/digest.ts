@@ -24,6 +24,7 @@ import type { SiteSettings } from "../site/settings.js";
 import { memberIdOfUser } from "../site/team.js";
 import { loadRangeTotals } from "../stats/counters.js";
 import { type DayRange, localDay } from "../stats/model.js";
+import { listDueTasks } from "../tasks/tasks.js";
 import { loadTerms, type TermNotice, termNotices } from "../terms/overview.js";
 import { digestEnabled, digestRanges, digestWeek, isDigestDue, plural, shortDay } from "./model.js";
 import { loadPending, type PendingGroup, pendingCount, readStaleDays } from "./pending.js";
@@ -86,6 +87,8 @@ export interface DigestContent {
   groups: PendingGroup[];
   /** Contatos novos sem resposta (#166): só a contagem, nunca nome ou telefone. */
   newContacts: number;
+  /** Tarefas de hoje e atrasadas da pessoa (#499): só a contagem, nunca o texto. */
+  dueTasks?: number;
   /** Contatos em atendimento parados (#490): só a contagem. */
   stalledContacts?: number;
   /** Fichas de cliente perto de sair (#487): só a contagem, nunca o nome (ADR-011). */
@@ -107,6 +110,7 @@ export function digestMessage(content: DigestContent): Omit<MailMessage, "to"> {
     previous,
     groups,
     newContacts,
+    dueTasks = 0,
     stalledContacts = 0,
     expiringCustomers = 0,
     authorizations,
@@ -117,6 +121,7 @@ export function digestMessage(content: DigestContent): Omit<MailMessage, "to"> {
   const count =
     pendingCount(groups) +
     newContacts +
+    dueTasks +
     stalledContacts +
     expiringCustomers +
     authorizations.length +
@@ -144,6 +149,12 @@ export function digestMessage(content: DigestContent): Omit<MailMessage, "to"> {
       lines.push(`Termos e privacidade (${terms.length}):`);
       for (const item of terms) lines.push(`- ${item.title}. ${item.text}`);
       lines.push("");
+    }
+    if (dueTasks > 0) {
+      lines.push(
+        `Tarefas de hoje e atrasadas (${dueTasks}): veja pelo painel, em ${content.baseUrl}/painel`,
+        "",
+      );
     }
     if (newContacts > 0) {
       lines.push(
@@ -304,16 +315,25 @@ export async function sendWeeklyDigests(deps: DigestDeps, now: Date): Promise<Di
       const memberId = user.role === "broker" ? await memberIdOfUser(db, user.id) : null;
       const actor: CatalogActor = { userId: user.id, role: user.role, memberId };
       const scope = managedPropertiesFilter(actor);
-      const [totals, previousTotals, groups, contactTotals, stalled, authorizations, customers] =
-        await Promise.all([
-          loadRangeTotals(db, { range: current, scope }),
-          loadRangeTotals(db, { range: previous, scope }),
-          loadPending({ db, scope, now, staleDays }),
-          countContacts(db, actor, now),
-          listStalledContacts(db, actor, now, stalledDays),
-          listExpiringAuthorizations(db, actor, now),
-          listExpiringCustomers(db, actor, now),
-        ]);
+      const [
+        totals,
+        previousTotals,
+        groups,
+        contactTotals,
+        stalled,
+        authorizations,
+        customers,
+        tasks,
+      ] = await Promise.all([
+        loadRangeTotals(db, { range: current, scope }),
+        loadRangeTotals(db, { range: previous, scope }),
+        loadPending({ db, scope, now, staleDays }),
+        countContacts(db, actor, now),
+        listStalledContacts(db, actor, now, stalledDays),
+        listExpiringAuthorizations(db, actor, now),
+        listExpiringCustomers(db, actor, now),
+        listDueTasks(db, actor, now),
+      ]);
       const message = digestMessage({
         name: user.name,
         siteName: identity.name,
@@ -323,6 +343,7 @@ export async function sendWeeklyDigests(deps: DigestDeps, now: Date): Promise<Di
         previous: previousTotals,
         groups,
         newContacts: contactTotals.new,
+        dueTasks: tasks.length,
         stalledContacts: stalled.length,
         expiringCustomers: customers.length,
         authorizations,

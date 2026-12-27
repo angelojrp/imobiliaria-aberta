@@ -75,6 +75,7 @@ import { retentionInForce } from "../../retention/settings.js";
 import { formatWhatsapp, phoneUrl, type SiteSettings, whatsappUrl } from "../../site/settings.js";
 import { listTeam, type TeamMember } from "../../site/team.js";
 import { trafficSourceLabel } from "../../stats/model.js";
+import { listRecordTasks } from "../../tasks/tasks.js";
 import { monthsLabel } from "../../terms/model.js";
 import { acceptedText } from "../../terms/terms.js";
 import { NewContactForm } from "../../views/contact-new.js";
@@ -119,16 +120,18 @@ import {
   panelShell,
 } from "../../views/panel.js";
 import { PrivateSearch } from "../../views/panel-search.js";
+import { TasksSection } from "../../views/tasks.js";
 import { assetUrl } from "../assets.js";
 import { listingCode, whatsappMessage } from "../listing.js";
 import { catalogActorOf, denyBroker } from "./context.js";
 import { FUNNEL_SLUGS, FUNNELS_PATH } from "./funnels.js";
 import { HISTORY_NOTICES, historyPanelRoutes } from "./history.js";
 import { MESSAGES_PATH } from "./messages.js";
+import { TASK_NOTICES } from "./tasks.js";
 
 const ERASE_CONTACT: Confirmation = {
   title: "Apagar este contato?",
-  text: "O nome, o telefone, a mensagem e o histórico, com as notas, somem agora e não voltam. Fica só a contagem do pedido, sem identificação.",
+  text: "O nome, o telefone, a mensagem e o histórico, com as notas e as tarefas, somem agora e não voltam. Fica só a contagem do pedido, sem identificação.",
   confirmLabel: "Apagar agora",
 };
 /** Com ficha de cliente (#487), sai só o pedido: a pessoa continua na ficha. */
@@ -212,6 +215,7 @@ const BOARD_COLUMN_LIMIT = 30;
 /** Avisos fixos depois de uma ação: nada da URL é refletido. */
 const NOTICES: Record<string, NoticeMessage> = {
   ...HISTORY_NOTICES,
+  ...TASK_NOTICES,
   etapa: ok("Etapa atualizada."),
   desfeito: ok("O contato voltou para Novo."),
   apagado: ok("Contato apagado. Ficou só a contagem, sem nome nem telefone."),
@@ -902,7 +906,13 @@ export const contactPanelRoutes: FastifyPluginAsyncTypebox<ContactPanelOptions> 
     const step = nextStep(contact, now, stage);
     const lostReason = lostReasonText(contact, config);
     const stalledDays = await readStalledDays(db);
-    const history = await contactTimeline(db, catalogActorOf(request), contact, config, now);
+    const tasks = await listRecordTasks(
+      db,
+      catalogActorOf(request),
+      { contactIds: [contact.id] },
+      now,
+    );
+    const history = await contactTimeline(db, catalogActorOf(request), contact, tasks, config, now);
     // Horário escolhido no anúncio (#495); a visita só abre para quem a vê na agenda.
     const requested = await findRequestedVisit(db, contact.id);
     const requestedUrl =
@@ -1131,6 +1141,12 @@ export const contactPanelRoutes: FastifyPluginAsyncTypebox<ContactPanelOptions> 
             )}
           </dl>
         </section>
+        <TasksSection
+          target={{ kind: "contact", id: contact.id }}
+          tasks={tasks}
+          now={now}
+          csrf={shell.csrf}
+        />
         <HistorySection
           url={url}
           csrf={shell.csrf}

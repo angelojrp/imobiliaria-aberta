@@ -1,6 +1,6 @@
 # ADR-022 — Avisos no celular pela notificação do navegador
 
-- **Status:** Proposto · implementado na issue [#234](https://github.com/angelojrp/imobiliaria-aberta/issues/234) · conferência em Android e iPhone reais pendente
+- **Status:** Proposto · implementado na issue [#234](https://github.com/angelojrp/imobiliaria-aberta/issues/234) · conferência em Android e iPhone reais pendente · lembrete de tarefa e tela para o assistente na issue #499
 - **Data:** 2026-12-10
 - **Deciders:** angelojrp (dono do produto)
 - **Escopo:** backend
@@ -28,13 +28,15 @@ O aviso por e-mail depende do e-mail de envio configurado e de a pessoa abrir a 
 
 ### 1. Mesmo aviso, outro canal
 
-A notificação sai para as mesmas pessoas e no mesmo momento do e-mail da #232: pedido novo (o repetido não avisa), depois da resposta ao visitante, para a pessoa atribuída com acesso ao painel ou, sem ela, para os donos. O assistente não recebe.
+A notificação sai para as mesmas pessoas e no mesmo momento do e-mail da #232: pedido novo (o repetido não avisa), depois da resposta ao visitante, para a pessoa atribuída com acesso ao painel ou, sem ela, para os donos. O assistente não recebe este aviso.
 
 Os dois canais são independentes. A notificação sai mesmo sem e-mail de envio configurado e mesmo para quem desligou o e-mail; a falha de um não impede o outro, e nenhuma falha impede a gravação do pedido.
 
 Não há preferência por pessoa para a notificação: ela é ligada **por aparelho**, pelo botão "Receber avisos neste celular", e desligada removendo o aparelho.
 
 **Outros avisos no mesmo canal.** Depois da #234, os mesmos aparelhos passaram a receber também o aviso da postagem nas redes ([ADR-028](adr-028-postagem-nas-redes-por-integrador.md), só o dono) e o de imóvel compatível com as demandas ([ADR-013 §6](adr-013-demandas-de-compra-ou-aluguel.md#6-imóvel-compatível-492), #492): a contagem e o título do anúncio, sem dado de cliente, a quem cadastrou a demanda. Também sem preferência própria.
+
+**Lembrete de tarefa (#499).** Os mesmos aparelhos recebem o lembrete das tarefas de cada pessoa, com o horário, o tipo do registro e o título do imóvel, nunca o texto da tarefa nem dado do cliente ([ADR-011](adr-011-dados-pessoais-de-terceiros.md#emenda--tarefas-do-atendimento-499)). Ele não sai com um pedido, e sim no primeiro acesso ao site depois da hora marcada. Como o assistente também tem tarefas, a tela "Avisos no celular" passou a valer para todos os papéis; até a #499, ela não existia para ele. O assistente recebe só os lembretes das tarefas dele e os avisos das demandas que cadastrou.
 
 ### 2. Serviços de notificação aceitos
 

@@ -339,10 +339,11 @@ describe("script dos avisos no celular (assets/avisos-celular.js)", async () => 
     expect(plain.submit('form[action="/painel/sair"]')).toBe(true);
   });
 
-  it("o assistente não carrega o script", () => {
-    expect(account).toContain('src="/assets/avisos-celular.js"');
-    expect(account).toMatch(/<div class="pn" data-push-sync="[0-9a-f]{16}" data-csrf="[^"]+">/);
-    expect(assistantAccount).not.toContain("avisos-celular.js");
-    expect(assistantAccount).not.toContain("data-push-sync");
+  it("o painel carrega o script para todos os papéis", () => {
+    // O assistente também recebe: o lembrete das tarefas dele (#499).
+    for (const page of [account, assistantAccount]) {
+      expect(page).toContain('src="/assets/avisos-celular.js"');
+      expect(page).toMatch(/<div class="pn" data-push-sync="[0-9a-f]{16}" data-csrf="[^"]+">/);
+    }
   });
 });

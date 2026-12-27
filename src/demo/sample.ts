@@ -10,6 +10,7 @@ import {
   offerDailyStats,
   ownerLeads,
   serviceHistory,
+  serviceTasks,
   teamMembers,
   users,
   visits,
@@ -351,6 +352,47 @@ export async function seedDemoPanel(db: Database, now: Date): Promise<void> {
       kind: "note" as const,
       note: "Pode visitar aos sábados de manhã.",
       createdAt: new Date(now.getTime() - DAY + HOUR),
+    },
+  ]);
+
+  // Tarefas (#499): uma atrasada, uma de hoje, uma de amanhã e uma concluída.
+  const task = {
+    assigneeUserId: broker,
+    authorUserId: broker,
+    createdAt: new Date(now.getTime() - DAY),
+  };
+  await db.insert(serviceTasks).values([
+    {
+      ...task,
+      id: randomUUID(),
+      contactId: ids.get("julia") ?? null,
+      text: "Mandar as fotos da varanda",
+      dueAt: at(addDays(today, -1), 17),
+    },
+    {
+      ...task,
+      id: randomUUID(),
+      customerId: beatriz.id,
+      text: "Ligar para combinar a visita de sábado",
+      dueAt: at(today, 18),
+    },
+    {
+      ...task,
+      id: randomUUID(),
+      propertyId: SAMPLE_OFFERS.garden.propertyId,
+      text: "Conferir as chaves e a luz da garagem",
+      dueAt: at(addDays(today, 1), 9),
+      assigneeUserId: owner,
+      authorUserId: owner,
+    },
+    {
+      ...task,
+      id: randomUUID(),
+      contactId: ids.get("julia") ?? null,
+      text: "Perguntar o melhor horário",
+      dueAt: at(addDays(today, -1), 10),
+      completedAt: new Date(now.getTime() - 12 * HOUR),
+      completedByUserId: broker,
     },
   ]);
 
