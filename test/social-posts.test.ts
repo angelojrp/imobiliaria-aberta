@@ -27,6 +27,7 @@ import {
 } from "../src/net/safe-fetch.js";
 import { exportEntries } from "../src/portability/export.js";
 import { importPackage } from "../src/portability/import.js";
+import { createSiteSettings } from "../src/site/settings.js";
 import { createSocialConnection, SendRefused } from "../src/social/connection.js";
 import { createDelivery } from "../src/social/delivery.js";
 import { createCompatibleServices, createIntegrators } from "../src/social/integrators/index.js";
@@ -262,6 +263,7 @@ describe("postagem do imóvel no Instagram", async () => {
     connection,
     push: { notifyUsers: async () => undefined },
     baseUrl: TEST_BASE_URL,
+    site: createSiteSettings(db, "Imobiliária Exemplo"),
     log: quiet,
     now: clock,
   };

@@ -27,6 +27,12 @@ export interface SharePhoto {
   label: string;
 }
 
+/** Onde quem está na tela preenche o CRECI que falta. */
+export interface CreciFix {
+  href: string;
+  label: string;
+}
+
 const panelId = (channel: ShareChannel) => `texto-${channel}`;
 
 /**
@@ -43,12 +49,15 @@ export function ShareContent({
   photos,
   purposeLinks,
   print,
+  creciFix,
   children,
 }: PropsWithChildren<{
   listing: PublicListing;
   texts: Record<ShareChannel, string>;
   links: Record<ShareChannel, string>;
   image: ShareImageData;
+  /** Presente sem CRECI: a tela avisa. Vazio quando só o dono pode preencher. */
+  creciFix?: CreciFix[] | undefined;
   photos: SharePhoto[];
   /** Com venda e aluguel no ar: o link para divulgar cada oferta. */
   purposeLinks: { href: string; label: string; current: boolean }[];
@@ -75,6 +84,26 @@ export function ShareContent({
             ))}
           </ul>
         </nav>
+      ) : (
+        ""
+      )}
+      {creciFix ? (
+        <div class="alert alert-warn" role="status">
+          <p>
+            A divulgação está saindo sem CRECI, e todo anúncio deve trazer o número de inscrição.{" "}
+            {creciFix.length > 0 ? (
+              creciFix.map((fix) => (
+                <>
+                  <a href={fix.href} safe>
+                    {fix.label}
+                  </a>{" "}
+                </>
+              ))
+            ) : (
+              <>Peça ao dono do site para preencher o CRECI.</>
+            )}
+          </p>
+        </div>
       ) : (
         ""
       )}
@@ -147,6 +176,8 @@ export function ShareContent({
                 data-place={image.place}
                 data-features={image.features}
                 data-site={image.siteName}
+                data-creci={image.creci}
+                data-creci-name={image.creciName}
               >
                 <div class="share-previews">
                   {(["feed", "story"] as const).map((format) => {

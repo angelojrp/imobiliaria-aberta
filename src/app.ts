@@ -631,6 +631,7 @@ export async function buildApp(
     connection: social,
     push: app.push,
     baseUrl: config.BASE_URL,
+    site,
     ...(postOptions.clock ? { now: postOptions.clock } : {}),
   };
   const postDispatcher =

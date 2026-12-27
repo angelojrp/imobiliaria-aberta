@@ -10,6 +10,8 @@ import {
   SEASONAL_NOTICE,
   seasonalFacts,
 } from "../catalog/model.js";
+import { formatCreci } from "../site/creci.js";
+import type { SiteIdentity } from "../site/settings.js";
 import { SOURCE_PARAM, type TrafficSource } from "../stats/model.js";
 import { characteristicItems, locationText } from "../views/catalog.js";
 
@@ -135,6 +137,29 @@ function headline(listing: PublicListing): string {
   return `${kindLabel(listing)} ${PURPOSE_PHRASES[offer.purpose]} · ${offerPriceLabel(offer.purpose, offer.priceCents)}`;
 }
 
+/** Do site, a divulgação usa só o nome e o CRECI. */
+export type ShareIdentity = Pick<SiteIdentity, "name" | "creci">;
+
+/** Quem assina o anúncio divulgado (#525): o nome e o CRECI já formatado, da mesma pessoa. */
+export interface ShareSignature {
+  name: string;
+  creci: string;
+}
+
+/**
+ * O CRECI do corretor responsável visível no site e, na falta, o do site, sempre
+ * com o nome de quem é o registro. Sem nenhum dos dois, null: a divulgação sai
+ * sem assinatura.
+ */
+export function shareSignature(
+  listing: PublicListing,
+  identity: ShareIdentity,
+): ShareSignature | null {
+  const signer = listing.responsible?.creci?.trim() ? listing.responsible : identity;
+  const creci = signer.creci?.trim();
+  return creci ? { name: signer.name, creci: formatCreci(creci) } : null;
+}
+
 /** Mensagem do WhatsApp: título em negrito, local, preço, tópicos e o link. */
 function whatsappText(listing: PublicListing, link: string): string {
   const place = placeText(listing);
@@ -196,13 +221,22 @@ function shortText(listing: PublicListing, link: string): string {
 }
 
 /** Textos prontos de cada canal, cada um com o link curto da sua origem. */
-export function shareTexts(listing: PublicListing, baseUrl: string): Record<ShareChannel, string> {
+export function shareTexts(
+  listing: PublicListing,
+  baseUrl: string,
+  identity: ShareIdentity,
+): Record<ShareChannel, string> {
+  const signature = shareSignature(listing, identity);
+  const signed = signature ? `${signature.name} · ${signature.creci}` : "";
+  // Os textos terminam na assinatura: em parágrafo próprio ou, no curto, na mesma linha.
+  const sign = (text: string, separator = "\n\n") =>
+    signed ? `${text}${separator}${signed}` : text;
   const link = (channel: ShareChannel) =>
     shortLink(baseUrl, listing, SHARE_CHANNEL_SOURCES[channel]);
   return {
-    whatsapp: whatsappText(listing, link("whatsapp")),
-    instagram: instagramText(listing, link("instagram")),
-    short: shortText(listing, link("short")),
+    whatsapp: sign(whatsappText(listing, link("whatsapp"))),
+    instagram: sign(instagramText(listing, link("instagram"))),
+    short: sign(shortText(listing, link("short")), " · "),
   };
 }
 
@@ -217,9 +251,14 @@ export interface ShareImageData {
   place: string;
   features: string;
   siteName: string;
+  /** CRECI formatado; vazio sem CRECI, e a imagem sai só com o nome do site. */
+  creci: string;
+  /** Nome do responsável, quando o CRECI é o dele e o nome não é o do site. */
+  creciName: string;
 }
 
-export function shareImageData(listing: PublicListing, siteName: string): ShareImageData {
+export function shareImageData(listing: PublicListing, identity: ShareIdentity): ShareImageData {
+  const signature = shareSignature(listing, identity);
   const offer = listing.featured;
   const location = listing.location;
   const city = location.state ? `${location.city} – ${location.state}` : location.city;
@@ -231,6 +270,8 @@ export function shareImageData(listing: PublicListing, siteName: string): ShareI
       .slice(0, 3)
       .map((item) => item.text)
       .join(" · "),
-    siteName,
+    siteName: identity.name,
+    creci: signature?.creci ?? "",
+    creciName: signature && signature.name !== identity.name ? signature.name : "",
   };
 }
