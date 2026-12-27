@@ -69,7 +69,7 @@ Só o dono exporta e importa. O arquivo tem dados pessoais (endereço exato, con
 
 A tela lista o que vai no arquivo e o que não vai, a partir de `src/portability/contents.ts`. Um teste confere a lista contra o `data.json` de um pacote de verdade e contra as tabelas do banco: um campo novo do pacote ou uma tabela nova precisam ser declarados lá.
 
-A instalação guarda só o **dia** (horário de Brasília) da última exportação, sem quem baixou nem de onde; um download interrompido não conta. A tela mostra essa data, e o Início lembra o dono quando ela tem mais de 30 dias ou não existe. Ele pode adiar o lembrete por 30 dias. Na demonstração, onde a exportação é fechada, não há lembrete. A data não vai no pacote.
+A instalação guarda só o **dia** (horário de Brasília) da última exportação, sem quem baixou nem de onde; o dia só é gravado quando a resposta termina de ser enviada, então um download interrompido não conta. A tela mostra essa data, e o Início lembra o dono quando ela tem mais de 30 dias ou não existe. Ele pode adiar o lembrete por 30 dias. Na demonstração, onde a exportação é fechada, não há lembrete. A data não vai no pacote.
 
 ### 5. Importação aditiva e repetível
 
